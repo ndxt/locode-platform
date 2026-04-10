@@ -375,6 +375,68 @@ describe('AgentLoop', () => {
     expect(statuses).toContain('Repairing specialist response');
   });
 
+  it('lets specialists recover when replace_json content is not a JSON object', async () => {
+    const client = createStreamingClient([
+      '<execution_plan>\n{"summary":"准备补详情页。","tasks":[{"id":"task-page-detail","owner":"page-specialist","action":"modify","docType":"page","fileName":"opportunityDetail.page.json.txt","purpose":"补详情页结构","acceptanceCriteria":["详情页存在完整对象内容"]}]}\n</execution_plan>',
+      '<tool name="read_json">\n{"name":"opportunityDetail.page.json.txt"}\n</tool>',
+      '<tool name="replace_json">\n{"name":"opportunityDetail.page.json.txt","content":[{"name":"detail"}]}\n</tool>',
+      '<tool name="replace_json">\n{"name":"opportunityDetail.page.json.txt","content":{"name":"opportunityDetail","components":[]}}\n</tool>',
+      '页面任务已完成。',
+    ]);
+    const readJson = vi.fn(async () => ({
+      summary: 'Read opportunityDetail.page.json.txt',
+      output: {
+        file: { fileId: 'page-detail-file', name: 'opportunityDetail.page.json.txt', docType: 'page' },
+        content: { name: 'opportunityDetail', components: [] },
+      },
+    }));
+    const replaceJson = vi
+      .fn()
+      .mockRejectedValueOnce(new Error('replace_json content must be a JSON object'))
+      .mockResolvedValueOnce({
+        summary: 'Replaced opportunityDetail.page.json.txt',
+        output: {
+          file: { fileId: 'page-detail-file', name: 'opportunityDetail.page.json.txt', docType: 'page' },
+        },
+      });
+    const statuses: string[] = [];
+    const loop = createLoop(
+      client,
+      new ToolRegistry([
+        { name: 'list_files', description: 'List files', inputSchema: '{}', execute: vi.fn() },
+        { name: 'read_json', description: 'Read file', inputSchema: '{}', execute: vi.fn() },
+      ]),
+      new ToolRegistry([
+        { name: 'list_files', description: 'List files', inputSchema: '{}', execute: vi.fn() },
+        { name: 'read_json', description: 'Read file', inputSchema: '{}', execute: readJson },
+        { name: 'create_json_file', description: 'Create file', inputSchema: '{}', execute: vi.fn() },
+        { name: 'patch_json', description: 'Patch file', inputSchema: '{}', execute: vi.fn() },
+        { name: 'replace_json', description: 'Replace file', inputSchema: '{}', execute: replaceJson },
+        { name: 'modify_json', description: 'Modify file', inputSchema: '{}', execute: vi.fn() },
+        { name: 'delete_json_file', description: 'Delete file', inputSchema: '{}', execute: vi.fn() },
+      ]),
+    );
+
+    await expect(
+      loop.run({
+        history: [],
+        prompt: '补充商机详情页',
+        model: 'demo-model',
+        thinkingEnabled: false,
+        requestExecutionConfirmation: vi.fn(async () => 'confirmed' as const),
+        onEvent(event) {
+          if (event.type === 'status') {
+            statuses.push(event.message);
+          }
+        },
+      }),
+    ).resolves.toBe('');
+
+    expect(readJson).toHaveBeenCalledTimes(1);
+    expect(replaceJson).toHaveBeenCalledTimes(2);
+    expect(statuses).toContain('Repairing specialist response');
+  });
+
   it('cancels without executing writes when execution plan is rejected', async () => {
     const client = createStreamingClient([
       '<execution_plan>\n{"summary":"准备删除页面文档。","tasks":[{"id":"task-delete-page","owner":"cleanup-specialist","action":"delete","docType":"page","fileName":"orders.page.json.txt","purpose":"删除旧页面","acceptanceCriteria":["删除 orders.page.json.txt"]}]}\n</execution_plan>',

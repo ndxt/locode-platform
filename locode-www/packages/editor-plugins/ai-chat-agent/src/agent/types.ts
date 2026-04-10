@@ -1,3 +1,6 @@
+import type { RunAttachmentInput } from '@shenbi/ai-contracts';
+import type { ChatAttachmentRef } from '@shenbi/editor-plugin-ai-chat';
+
 export type AgentSummaryDocType = 'page' | 'api' | 'model' | 'unknown';
 export type AgentSummaryChangeKind = 'created' | 'modified' | 'deleted';
 export type AgentTurnStatus = 'completed' | 'completed_no_writes' | 'cancelled' | 'failed';
@@ -82,6 +85,8 @@ export interface AgentUserTextMessage extends AgentMessageBase {
   kind: 'user_text';
   role: 'user';
   content: string;
+  attachments?: ChatAttachmentRef[];
+  requestContent?: string;
 }
 
 export interface AgentAssistantTextMessage extends AgentMessageBase {
@@ -179,12 +184,14 @@ export type AgentLoopEvent =
   | { type: 'assistant_delta'; delta: string }
   | { type: 'tool_call'; agentRole: AgentRuntimeRole; taskId?: string; toolName: string; input: Record<string, unknown> }
   | { type: 'tool_result'; agentRole: AgentRuntimeRole; taskId?: string; toolName: string; ok: boolean; summary: string; output?: unknown }
+  | { type: 'prepared_user_message'; content: string }
   | { type: 'error'; message: string; agentRole?: AgentRuntimeRole; taskId?: string }
   | { type: 'done'; content: string };
 
 export interface AgentRunOptions {
   history: AgentDisplayMessage[];
   prompt: string;
+  attachments?: RunAttachmentInput[];
   model: string;
   thinkingEnabled: boolean;
   signal?: AbortSignal;

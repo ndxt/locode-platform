@@ -22,20 +22,29 @@ export interface TabManagerSnapshot {
 
 type TabManagerListener = (snapshot: TabManagerSnapshot) => void;
 
+export interface OpenTabOptions {
+  activate?: boolean;
+}
+
 export class TabManager {
   private tabs = new Map<string, TabState>();
   private tabOrder: string[] = [];
   private activeTabId: string | undefined;
   private listeners = new Set<TabManagerListener>();
 
-  openTab(fileId: string, state: Omit<TabState, 'fileId'>): void {
+  openTab(fileId: string, state: Omit<TabState, 'fileId'>, options?: OpenTabOptions): void {
+    const activate = options?.activate ?? true;
     if (this.tabs.has(fileId)) {
-      this.activateTab(fileId);
+      if (activate) {
+        this.activateTab(fileId);
+      }
       return;
     }
     this.tabs.set(fileId, { ...state, fileId });
     this.tabOrder.push(fileId);
-    this.activeTabId = fileId;
+    if (activate || !this.activeTabId) {
+      this.activeTabId = fileId;
+    }
     this.notify();
   }
 

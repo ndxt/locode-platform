@@ -27,7 +27,7 @@ vi.mock('word-extractor', () => ({
   },
 }));
 
-import { buildUserMessageContent, prepareRunRequest } from './request-attachments.ts';
+import { buildUserMessageContent, prepareChatRequest, prepareRunRequest } from './request-attachments.ts';
 
 describe('request attachments', () => {
   beforeEach(() => {
@@ -97,5 +97,30 @@ describe('request attachments', () => {
         extractedTextPreview: expect.stringContaining('看板'),
       }),
     ]);
+  });
+
+  it('supports text/plain attachments for chat and returns prepared user content', async () => {
+    const prepared = await prepareChatRequest({
+      model: 'demo-model',
+      messages: [
+        { role: 'system', content: 'You are helpful.' },
+        { role: 'user', content: '请阅读附件。' },
+      ],
+      attachments: [
+        {
+          id: 'txt-1',
+          kind: 'document',
+          name: 'brief.txt',
+          mimeType: 'text/plain',
+          sizeBytes: 24,
+          dataUrl: `data:text/plain;base64,${Buffer.from('第一行\n第二行', 'utf8').toString('base64')}`,
+        },
+      ],
+    });
+
+    expect(prepared.messages[1]?.content).toContain('Attached document excerpts:');
+    expect(prepared.messages[1]?.content).toContain('[Attached Document: brief.txt]');
+    expect(prepared._preparedUserMessage).toContain('第一行');
+    expect(prepared.attachments).toBeUndefined();
   });
 });

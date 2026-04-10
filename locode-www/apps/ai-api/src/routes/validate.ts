@@ -196,6 +196,55 @@ export function validateChatRequest(body: unknown): ChatRequest {
     }),
   };
 
+  if (body['attachments'] !== undefined) {
+    if (!Array.isArray(body['attachments'])) {
+      throw new ValidationError('attachments must be an array');
+    }
+    request.attachments = body['attachments'].map((attachment, index) => {
+      if (!isRecord(attachment)) {
+        throw new ValidationError(`attachments[${index}] must be an object`);
+      }
+
+      const kind = attachment['kind'];
+      const name = attachment['name'];
+      const mimeType = attachment['mimeType'];
+      const sizeBytes = attachment['sizeBytes'];
+      const dataUrl = attachment['dataUrl'];
+      const id = attachment['id'];
+
+      if (typeof id !== 'string' || id.trim() === '') {
+        throw new ValidationError(`attachments[${index}].id must be a non-empty string`);
+      }
+      if (kind !== 'image' && kind !== 'document') {
+        throw new ValidationError(`attachments[${index}].kind must be "image" or "document"`);
+      }
+      if (typeof name !== 'string' || name.trim() === '') {
+        throw new ValidationError(`attachments[${index}].name must be a non-empty string`);
+      }
+      if (!isValidAttachmentMime(kind, mimeType)) {
+        throw new ValidationError(`attachments[${index}].mimeType is not supported`);
+      }
+      if (!Number.isFinite(sizeBytes) || Number(sizeBytes) <= 0 || Number(sizeBytes) > MAX_ATTACHMENT_BYTES) {
+        throw new ValidationError(`attachments[${index}].sizeBytes must be between 1 and ${MAX_ATTACHMENT_BYTES}`);
+      }
+      if (
+        typeof dataUrl !== 'string'
+        || !dataUrl.startsWith(`data:${mimeType};base64,`)
+      ) {
+        throw new ValidationError(`attachments[${index}].dataUrl must be a matching base64 data URL`);
+      }
+
+      return {
+        id: id.trim(),
+        kind,
+        name: name.trim(),
+        mimeType: mimeType as string,
+        sizeBytes: Number(sizeBytes),
+        dataUrl,
+      };
+    });
+  }
+
   if (body['maxTokens'] !== undefined) {
     if (!Number.isInteger(body['maxTokens']) || Number(body['maxTokens']) <= 0) {
       throw new ValidationError('maxTokens must be a positive integer');

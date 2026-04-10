@@ -1,5 +1,5 @@
 import type { AgentMemoryAttachment } from '@shenbi/ai-agents';
-import type { RunAttachmentInput, RunRequest } from '@shenbi/ai-contracts';
+import type { ChatRequest, RunAttachmentInput, RunRequest } from '@shenbi/ai-contracts';
 import { ValidationError } from '../adapters/errors.ts';
 import type { OpenAICompatibleContentPart, OpenAICompatibleMessage } from '../adapters/openai-compatible.ts';
 
@@ -8,6 +8,7 @@ const MAX_DOCUMENT_PREVIEW_CHARS = 600;
 
 export const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 export const SUPPORTED_DOCUMENT_MIME_TYPES = new Set([
+  'text/plain',
   'application/pdf',
   'application/msword',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
@@ -18,6 +19,10 @@ export const SUPPORTED_DOCUMENT_MIME_TYPES = new Set([
 type PreparedRunRequest = RunRequest & {
   _originalPrompt?: string;
   _memoryAttachments?: AgentMemoryAttachment[];
+};
+
+type PreparedChatRequest = ChatRequest & {
+  _preparedUserMessage?: string;
 };
 
 function normalizeWhitespace(text: string): string {
@@ -182,6 +187,12 @@ async function extractDocumentText(attachment: RunAttachmentInput): Promise<stri
   }
 
   if (
+    attachment.mimeType === 'text/plain'
+  ) {
+    return normalizeWhitespace(buffer.toString('utf8'));
+  }
+
+  if (
     attachment.mimeType === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
     || attachment.mimeType === 'application/vnd.ms-excel'
   ) {
@@ -288,5 +299,66 @@ export async function prepareRunRequest(request: RunRequest): Promise<PreparedRu
     ...(imageAttachments.length > 0 ? { attachments: imageAttachments } : {}),
     _originalPrompt: request.prompt,
     ...(memoryAttachments.length > 0 ? { _memoryAttachments: memoryAttachments } : {}),
+  };
+}
+
+export async function prepareChatRequest(request: ChatRequest): Promise<PreparedChatRequest> {
+  if (!request.attachments || request.attachments.length === 0) {
+    return request as PreparedChatRequest;
+  }
+
+  let lastUserIndex = -1;
+  for (let index = request.messages.length - 1; index >= 0; index -= 1) {
+    if (request.messages[index]?.role === 'user') {
+      lastUserIndex = index;
+      break;
+    }
+  }
+
+  if (lastUserIndex < 0) {
+    return {
+      ...request,
+      attachments: [],
+    };
+  }
+
+  const imageAttachments: RunAttachmentInput[] = [];
+  const documentSections: string[] = [];
+
+  for (const attachment of request.attachments) {
+    if (attachment.kind === 'image') {
+      imageAttachments.push(attachment);
+      continue;
+    }
+
+    const extractedText = await extractDocumentText(attachment);
+    if (!extractedText) {
+      throw new ValidationError(`Failed to extract usable text from "${attachment.name}"`);
+    }
+    documentSections.push(buildDocumentSection(attachment, extractedText));
+  }
+
+  const messages = request.messages.map((message) => ({ ...message }));
+  const currentUserMessage = messages[lastUserIndex]!;
+  const preparedUserMessage = documentSections.length > 0
+    ? [
+        currentUserMessage.content,
+        'Attached document excerpts:',
+        ...documentSections,
+      ].join('\n\n')
+    : currentUserMessage.content;
+
+  messages[lastUserIndex] = {
+    ...currentUserMessage,
+    content: preparedUserMessage,
+  };
+
+  const { attachments: _attachments, ...restRequest } = request;
+
+  return {
+    ...restRequest,
+    messages,
+    ...(imageAttachments.length > 0 ? { attachments: imageAttachments } : {}),
+    ...(documentSections.length > 0 ? { _preparedUserMessage: preparedUserMessage } : {}),
   };
 }

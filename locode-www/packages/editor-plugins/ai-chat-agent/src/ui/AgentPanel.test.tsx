@@ -22,6 +22,30 @@ function createPersistence(initialValue?: unknown): PluginPersistenceService {
   };
 }
 
+function createPersistenceHandle(initialValue?: unknown): {
+  persistence: PluginPersistenceService;
+  read(): unknown;
+} {
+  const store = new Map<string, unknown>();
+  if (initialValue !== undefined) {
+    store.set('ai-chat-agent:session', initialValue);
+  }
+  return {
+    persistence: {
+      getJSON: vi.fn(async (namespace: string, key: string) => {
+        return store.get(`${namespace}:${key}`) as any;
+      }),
+      setJSON: vi.fn(async (namespace: string, key: string, value: unknown) => {
+        store.set(`${namespace}:${key}`, value);
+      }),
+      remove: vi.fn(async (namespace: string, key: string) => {
+        store.delete(`${namespace}:${key}`);
+      }),
+    },
+    read: () => store.get('ai-chat-agent:session'),
+  };
+}
+
 function mockModelList() {
   vi.stubGlobal(
     'fetch',
@@ -110,19 +134,85 @@ describe('AgentPanel', () => {
       { name: 'orders' },
       undefined,
     );
-    expect(execute).not.toHaveBeenCalledWith('tab.open', { fileId: 'created-orders-page' });
+    expect(execute).toHaveBeenCalledWith('tab.open', {
+      fileId: 'created-orders-page',
+      activate: false,
+    });
   });
 
-  it('confirms before clearing conversation', async () => {
+  it('background-opens a changed file immediately and only once across multiple patches', async () => {
     mockModelList();
-    const confirm = vi.fn(async () => false);
+
+    const persistence = createPersistence();
+    const execute = vi.fn(async () => undefined);
+    const pluginContext = {
+      persistence,
+      commands: {
+        execute,
+      },
+      filesystem: {
+        createFile: vi.fn(),
+        readFile: vi.fn(async () => ({
+          title: '旧标题',
+          components: [],
+        })),
+        writeFile: vi.fn(),
+        deleteFile: vi.fn(),
+        queryFileOptions: vi.fn(() => [
+          { label: 'orders.page.json.txt', rawValue: 'page-file', path: 'db.page-file' },
+        ]),
+      },
+    } satisfies PluginContext;
+
+    const responses = [
+      '<execution_plan>\n{"summary":"准备更新订单页面文档。","tasks":[{"id":"task-page-orders","owner":"page-specialist","action":"modify","docType":"page","fileName":"orders.page.json.txt","purpose":"补充订单页面信息","acceptanceCriteria":["更新 orders.page.json.txt"]}]}\n</execution_plan>',
+      '<think>先读取已有页面文档</think>\n<tool name="read_json">\n{"name":"orders.page.json.txt"}\n</tool>',
+      '<think>第一次局部更新</think>\n<tool name="patch_json">\n{"name":"orders.page.json.txt","operations":[{"op":"replace","path":"/title","value":"订单页"}]}\n</tool>',
+      '<think>第二次局部更新</think>\n<tool name="patch_json">\n{"name":"orders.page.json.txt","operations":[{"op":"add","path":"/metadata","value":{"version":1}}]}\n</tool>',
+      '已完成订单页面文档更新。',
+    ];
+    const client: AgentChatClient = {
+      chatStream: vi.fn(async function* () {
+        yield { delta: responses.shift() ?? '' };
+      }),
+    };
+
+    render(<AgentPanel pluginContext={pluginContext} client={client} />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('combobox')).toHaveValue('demo-model');
+    });
+
+    fireEvent.change(screen.getByRole('textbox'), {
+      target: { value: '更新订单页面文档' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '发送' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('执行计划确认')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: '确认执行' }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/已完成更新 1 个页面文档。/)).toBeInTheDocument();
+    });
+
+    const backgroundOpenCalls = execute.mock.calls.filter(
+      ([commandId, payload]) =>
+        commandId === 'tab.open'
+        && (payload as { fileId?: string; activate?: boolean }).fileId === 'page-file'
+        && (payload as { activate?: boolean }).activate === false,
+    );
+    expect(backgroundOpenCalls).toHaveLength(1);
+  });
+
+  it('clears conversation immediately without confirmation', async () => {
+    mockModelList();
 
     const persistence = createPersistence();
     const pluginContext = {
       persistence,
-      dialogs: {
-        confirm,
-      },
       filesystem: {
         createFile: vi.fn(),
         readFile: vi.fn(),
@@ -155,11 +245,8 @@ describe('AgentPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: '清空对话' }));
 
     await waitFor(() => {
-      expect(confirm).toHaveBeenCalledWith(
-        '确认清空当前对话吗？这只会清空聊天记录，不会删除已生成的文件。',
-      );
+      expect(screen.queryByText('已回复。')).not.toBeInTheDocument();
     });
-    expect(screen.getByText('已回复。')).toBeInTheDocument();
   });
 
   it('uses the same execution plan confirmation flow before deleting and deletes through fs.deleteNode', async () => {
@@ -221,6 +308,10 @@ describe('AgentPanel', () => {
     });
 
     expect(pluginContext.filesystem.deleteFile).not.toHaveBeenCalled();
+    expect(execute).not.toHaveBeenCalledWith('tab.open', {
+      fileId: 'page-file',
+      activate: false,
+    });
     expect(screen.queryByText('本轮总结')).not.toBeInTheDocument();
   });
 
@@ -541,6 +632,81 @@ describe('AgentPanel', () => {
       expect(screen.getByText('已完成。')).toBeInTheDocument();
       expect(document.activeElement).toBe(screen.getByRole('textbox'));
     });
+  });
+
+  it('sends attachments, persists refs only, and keeps original user text while storing prepared request content', async () => {
+    mockModelList();
+
+    const persistenceHandle = createPersistenceHandle();
+    const pluginContext = {
+      persistence: persistenceHandle.persistence,
+      filesystem: {
+        createFile: vi.fn(),
+        readFile: vi.fn(),
+        writeFile: vi.fn(),
+        deleteFile: vi.fn(),
+        queryFileOptions: vi.fn(() => []),
+      },
+    } satisfies PluginContext;
+    const client: AgentChatClient = {
+      chatStream: vi.fn(async function* (request) {
+        expect(request.attachments).toHaveLength(1);
+        expect(request.attachments?.[0]).toMatchObject({
+          kind: 'document',
+          name: 'brief.txt',
+          mimeType: 'text/plain',
+        });
+        yield {
+          preparedUserMessage: '请阅读附件。\n\nAttached document excerpts:\n\n[Attached Document: brief.txt]\n第一行',
+        };
+        yield { delta: '我已阅读附件。' };
+      }),
+    };
+
+    const { container } = render(<AgentPanel pluginContext={pluginContext} client={client} />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('combobox')).toHaveValue('demo-model');
+    });
+
+    const fileInput = container.querySelector('input[type="file"]') as HTMLInputElement | null;
+    expect(fileInput).not.toBeNull();
+
+    const file = new File(['第一行\n第二行'], 'brief.txt', { type: 'text/plain' });
+    fireEvent.change(fileInput!, {
+      target: { files: [file] },
+    });
+
+    await waitFor(() => {
+      expect(screen.getAllByText('brief.txt').length).toBeGreaterThan(0);
+    });
+
+    fireEvent.change(screen.getByRole('textbox'), {
+      target: { value: '请阅读附件。' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '发送' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('我已阅读附件。')).toBeInTheDocument();
+    });
+
+    const persisted = persistenceHandle.read() as {
+      messages?: Array<Record<string, unknown>>;
+    } | undefined;
+    const userMessage = persisted?.messages?.find((message) => message.kind === 'user_text');
+    expect(userMessage).toMatchObject({
+      kind: 'user_text',
+      content: '请阅读附件。',
+      requestContent: '请阅读附件。\n\nAttached document excerpts:\n\n[Attached Document: brief.txt]\n第一行',
+    });
+    expect((userMessage?.attachments as Array<Record<string, unknown>> | undefined)?.[0]).toMatchObject({
+      name: 'brief.txt',
+      mimeType: 'text/plain',
+      kind: 'document',
+    });
+    expect(
+      (userMessage?.attachments as Array<Record<string, unknown>> | undefined)?.[0],
+    ).not.toHaveProperty('dataUrl');
   });
 
   it('sends on Enter and keeps newline on Shift+Enter', async () => {

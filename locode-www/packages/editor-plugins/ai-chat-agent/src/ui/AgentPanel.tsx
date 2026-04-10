@@ -1,12 +1,20 @@
 import React, { type ChangeEvent } from 'react';
 import { BrushCleaning, LoaderCircle, Sparkles } from 'lucide-react';
 import {
+  type ChatAttachmentRef,
+  createPendingAttachment,
+  materializeAttachmentRefs,
+  materializePendingAttachments,
+  type PendingAttachment,
+} from '@shenbi/editor-plugin-ai-chat';
+import {
   getPluginCommandAccess,
   getPluginFeedbackAccess,
   getPluginStorageAccess,
   type PluginContext,
   type PluginPersistenceService,
 } from '@shenbi/editor-plugin-api';
+import type { RunAttachmentInput } from '@shenbi/ai-contracts';
 import type { AgentChatClient } from '../agent/agent-loop';
 import type {
   AgentDisplayMessage,
@@ -714,8 +722,11 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
   );
   const confirmationResolversRef = React.useRef(new Map<string, (outcome: 'confirmed' | 'cancelled') => void>());
   const activeDebugRecorderRef = React.useRef<((event: string, detail: Record<string, unknown>) => void) | null>(null);
-  const [draft, setDraft] = React.useState('');
-  const lastFailureReasonRef = React.useRef<string | undefined>(undefined);
+    const [draft, setDraft] = React.useState('');
+    const [pendingAttachments, setPendingAttachments] = React.useState<PendingAttachment[]>([]);
+    const lastFailureReasonRef = React.useRef<string | undefined>(undefined);
+    const lastSubmittedMessageIdRef = React.useRef<string | null>(null);
+    const lastSubmittedAttachmentRefsRef = React.useRef<ChatAttachmentRef[]>([]);
 
   const resolveAllPendingConfirmations = React.useCallback(
     (outcome: 'confirmed' | 'cancelled', resultMessage: string) => {
@@ -826,24 +837,9 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
     if (isRunning) {
       return;
     }
-    if (messages.length > 0) {
-      const confirmMessage = '确认清空当前对话吗？这只会清空聊天记录，不会删除已生成的文件。';
-      if (feedback.dialogs?.confirm) {
-        const ok = await feedback.dialogs.confirm(confirmMessage);
-        if (!ok) {
-          return;
-        }
-      } else if (
-        typeof window !== 'undefined'
-        && typeof window.confirm === 'function'
-        && !window.confirm(confirmMessage)
-      ) {
-        return;
-      }
-    }
     clearSession();
     setDraft('');
-  }, [clearSession, feedback.dialogs, isRunning, messages.length]);
+  }, [clearSession, isRunning]);
 
   const handleOpenFile = React.useCallback(
     (file: AgentSummaryFileChange) => {
@@ -854,6 +850,45 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
     },
     [commands],
   );
+
+  const openChangedFilesInBackground = React.useCallback(async (files: AgentSummaryFileChange[]) => {
+      const openedFileIds: string[] = [];
+      if (!commands.canExecute()) {
+        return { openedFileIds };
+      }
+      const dedupedFiles = files.filter((file, index, array) =>
+        file.change !== 'deleted'
+        && array.findIndex((candidate) => candidate.fileId === file.fileId) === index,
+      );
+      for (const file of dedupedFiles) {
+        try {
+          await commands.execute('tab.open', {
+            fileId: file.fileId,
+            activate: false,
+          });
+          openedFileIds.push(file.fileId);
+        } catch {
+          await new Promise((resolve) => {
+            window.setTimeout(resolve, 120);
+          });
+          try {
+            await commands.execute('tab.open', {
+              fileId: file.fileId,
+              activate: false,
+            });
+            openedFileIds.push(file.fileId);
+          } catch (retryError) {
+            const reason = retryError instanceof Error ? retryError.message : '未知错误';
+            const warningMessage = `后台打开文件失败：${file.name}（${reason}）`;
+            feedback.notifications?.warning?.(warningMessage);
+            if (typeof console !== 'undefined' && typeof console.warn === 'function') {
+              console.warn(warningMessage);
+            }
+          }
+        }
+      }
+      return { openedFileIds };
+    }, [commands, feedback.notifications]);
 
   const handleToggleThought = React.useCallback((messageId: string) => {
     updateMessage(messageId, (previous) => {
@@ -879,20 +914,73 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
     });
   }, [updateMessage]);
 
-  const startTurn = React.useCallback((rawPrompt: string, options?: { clearDraft?: boolean }) => {
-    const prompt = rawPrompt.trim();
-    if (!prompt || !sessionHydrated) {
-      return;
+  const handleAddFiles = React.useCallback((files: File[]) => {
+    const nextAttachments: PendingAttachment[] = [];
+    for (const file of files) {
+      const attachment = createPendingAttachment(file);
+      if (!attachment) {
+        addMessage(createStatusLogMessage(`不支持的附件类型：${file.name}`, 'error'));
+        continue;
+      }
+      nextAttachments.push(attachment);
     }
-    if (modelBlocked) {
-      addMessage(createStatusLogMessage(error ?? 'Model list is not ready yet.', 'error'));
-      return;
+    if (nextAttachments.length > 0) {
+      setPendingAttachments((previous) => [...previous, ...nextAttachments]);
     }
+  }, [addMessage]);
 
-    const history = [...messages];
+  const handleRemoveAttachment = React.useCallback((attachmentId: string) => {
+    setPendingAttachments((previous) =>
+      previous.filter((attachment) => attachment.id !== attachmentId),
+    );
+  }, []);
+
+  const startTurn = React.useCallback(async (
+      rawPrompt: string,
+      options?: {
+        clearDraft?: boolean;
+        attachments?: PendingAttachment[];
+        retryAttachmentRefs?: ChatAttachmentRef[];
+      },
+    ) => {
+      const prompt = rawPrompt.trim();
+      const turnAttachments = options?.attachments ?? [];
+      const retryAttachmentRefs = options?.retryAttachmentRefs ?? [];
+      if ((!prompt && turnAttachments.length === 0 && retryAttachmentRefs.length === 0) || !sessionHydrated) {
+        return;
+      }
+      if (modelBlocked) {
+        addMessage(createStatusLogMessage(error ?? 'Model list is not ready yet.', 'error'));
+        return;
+      }
+
+      let runAttachments: RunAttachmentInput[] = [];
+      let attachmentRefs: ChatAttachmentRef[] = [];
+      try {
+        if (retryAttachmentRefs.length > 0) {
+          runAttachments = await materializeAttachmentRefs(retryAttachmentRefs);
+          attachmentRefs = retryAttachmentRefs;
+        } else if (turnAttachments.length > 0) {
+          const materialized = await materializePendingAttachments(turnAttachments);
+          runAttachments = materialized.runAttachments;
+          attachmentRefs = materialized.refs;
+        }
+      } catch (materializeError) {
+        addMessage(
+          createStatusLogMessage(
+            `附件处理失败：${materializeError instanceof Error ? materializeError.message : '未知错误'}`,
+            'error',
+          ),
+        );
+        return;
+      }
+
+      const history = [...messages];
     const debugLogName = createDebugLogName(Date.now());
     const debugEvents: AgentTurnDebugLog['events'] = [];
-    let changedFiles = new Map<string, AgentSummaryFileChange>();
+      let changedFiles = new Map<string, AgentSummaryFileChange>();
+      const autoOpenedFileIds = new Set<string>();
+      const autoOpeningFileIds = new Set<string>();
     let latestStage = '梳理需求与现状';
     let assistantContent = '';
     let finalized = false;
@@ -910,8 +998,30 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
       }
       finalized = true;
       activeDebugRecorderRef.current = null;
-      const finalChangedFiles = Array.from(changedFiles.values());
-      for (const actorKey of Array.from(thoughtMessageIds.keys())) {
+        const finalChangedFiles = Array.from(changedFiles.values());
+        window.setTimeout(() => {
+          const unopenedChangedFiles = finalChangedFiles.filter(
+            (file) =>
+              file.change !== 'deleted'
+              && !autoOpenedFileIds.has(file.fileId)
+              && !autoOpeningFileIds.has(file.fileId),
+          );
+          if (unopenedChangedFiles.length === 0) {
+            return;
+          }
+          for (const file of unopenedChangedFiles) {
+            autoOpeningFileIds.add(file.fileId);
+          }
+          void openChangedFilesInBackground(unopenedChangedFiles).then(({ openedFileIds }) => {
+            for (const fileId of openedFileIds) {
+              autoOpenedFileIds.add(fileId);
+            }
+            for (const file of unopenedChangedFiles) {
+              autoOpeningFileIds.delete(file.fileId);
+            }
+          });
+        }, 180);
+        for (const actorKey of Array.from(thoughtMessageIds.keys())) {
         const [agentRole, rawTaskId] = actorKey.split(':');
         syncThoughtMessage(
           agentRole as AgentRuntimeRole,
@@ -994,11 +1104,19 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
       thinkingEnabled,
       historyCount: history.length,
     });
-    addMessage({
-      kind: 'user_text',
-      role: 'user',
-      content: prompt,
-    });
+      const userMessageId = addMessage({
+        kind: 'user_text',
+        role: 'user',
+        content: prompt,
+        ...(attachmentRefs.length > 0 ? { attachments: attachmentRefs } : {}),
+        ...(prompt ? { requestContent: prompt } : {}),
+      });
+      lastSubmittedMessageIdRef.current = userMessageId;
+      lastSubmittedAttachmentRefsRef.current = attachmentRefs;
+      if (options?.clearDraft) {
+        setDraft('');
+        setPendingAttachments([]);
+      }
     let assistantMessageId: string | null = null;
     const thoughtMessageIds = new Map<string, string>();
     const thoughtContents = new Map<string, string>();
@@ -1022,6 +1140,29 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
         content: '',
       });
       return assistantMessageId;
+    };
+
+    const autoOpenSuccessfulFiles = (files: AgentSummaryFileChange[]) => {
+      const unopenedFiles = files.filter(
+        (file) =>
+          file.change !== 'deleted'
+          && !autoOpenedFileIds.has(file.fileId)
+          && !autoOpeningFileIds.has(file.fileId),
+      );
+      if (unopenedFiles.length === 0) {
+        return;
+      }
+      for (const file of unopenedFiles) {
+        autoOpeningFileIds.add(file.fileId);
+      }
+      void openChangedFilesInBackground(unopenedFiles).then(({ openedFileIds }) => {
+        for (const fileId of openedFileIds) {
+          autoOpenedFileIds.add(fileId);
+        }
+        for (const file of unopenedFiles) {
+          autoOpeningFileIds.delete(file.fileId);
+        }
+      });
     };
 
     const getActorTitle = (
@@ -1246,11 +1387,12 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
       syncTurnActivityMessage(agentRole, taskId);
     };
 
-    void run({
-      history,
-      prompt,
-      model,
-      thinkingEnabled,
+      void run({
+        history,
+        prompt,
+        ...(runAttachments.length > 0 ? { attachments: runAttachments } : {}),
+        model,
+        thinkingEnabled,
       requestExecutionConfirmation: async (plan) => {
         usedExecutionPlan = true;
         for (const task of plan.tasks) {
@@ -1279,8 +1421,25 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
           confirmationResolversRef.current.set(messageId, resolve);
         });
       },
-      onEvent: (event) => {
-        if (event.type === 'status') {
+        onEvent: (event) => {
+          if (event.type === 'prepared_user_message') {
+            recordDebugEvent('prepared_user_message', {
+              length: event.content.length,
+            });
+            if (lastSubmittedMessageIdRef.current) {
+              updateMessage(lastSubmittedMessageIdRef.current, (previous) => {
+                if (previous.kind !== 'user_text') {
+                  return previous;
+                }
+                return {
+                  ...previous,
+                  requestContent: event.content,
+                };
+              });
+            }
+            return;
+          }
+          if (event.type === 'status') {
           latestStage = describeStage(event.message, event.agentRole);
           const actorKey = createActorKey(event.agentRole, event.taskId);
           latestStageByActor.set(actorKey, latestStage);
@@ -1421,6 +1580,7 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
             for (const changedFile of nextChangedFiles) {
               changedFiles = mergeChangedFile(changedFiles, changedFile);
             }
+            autoOpenSuccessfulFiles(nextChangedFiles);
           }
           const nextContent = describeToolResult(event.toolName, event.ok, event.summary, event.output);
           if (!event.ok) {
@@ -1493,6 +1653,7 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
     messages,
     model,
     modelBlocked,
+    openChangedFilesInBackground,
     persistence,
     resolveAllPendingConfirmations,
     removeMessage,
@@ -1503,15 +1664,19 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
   ]);
 
   const handleSend = React.useCallback(() => {
-    startTurn(draft, { clearDraft: true });
-  }, [draft, startTurn]);
+    void startTurn(draft, { clearDraft: true, attachments: pendingAttachments });
+  }, [draft, pendingAttachments, startTurn]);
 
   const handleRetryFailedTurn = React.useCallback(() => {
-    const prompt = lastSubmittedPromptRef.current;
-    if (!prompt || isRunning) {
+    const prompt = lastSubmittedPromptRef.current ?? '';
+    const hasRetryAttachments = lastSubmittedAttachmentRefsRef.current.length > 0;
+    if ((!prompt && !hasRetryAttachments) || isRunning) {
       return;
     }
-    startTurn(prompt, { clearDraft: false });
+    void startTurn(prompt, {
+      clearDraft: false,
+      retryAttachmentRefs: lastSubmittedAttachmentRefsRef.current,
+    });
   }, [isRunning, startTurn]);
 
   return (
@@ -1613,15 +1778,18 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
       </div>
 
         <div className="shrink-0 border-t border-border-ide bg-bg-panel p-3">
-          <AgentComposer
-            value={draft}
-            onChange={setDraft}
-            onSend={handleSend}
-            onCancel={handleCancelRun}
-            isRunning={isRunning}
-            disabled={modelBlocked}
-            textareaRef={composerTextareaRef}
-          />
+            <AgentComposer
+              value={draft}
+              onChange={setDraft}
+              onSend={handleSend}
+              onCancel={handleCancelRun}
+              isRunning={isRunning}
+              disabled={modelBlocked}
+              textareaRef={composerTextareaRef}
+              attachments={pendingAttachments}
+              onAddFiles={handleAddFiles}
+              onRemoveAttachment={handleRemoveAttachment}
+            />
         </div>
     </div>
   );

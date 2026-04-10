@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { PluginPersistenceService } from '@shenbi/editor-plugin-api';
+import type { ChatAttachmentRef } from '@shenbi/editor-plugin-ai-chat';
 import type {
   AgentConfirmationRequestMessage,
   AgentDisplayMessage,
@@ -20,7 +21,7 @@ const PERSISTENCE_NAMESPACE = 'ai-chat-agent';
 const PERSISTENCE_KEY = 'session';
 
 interface StoredSessionState {
-  version?: 2;
+  version?: 3;
   messages?: AgentDisplayMessage[];
   conversationId?: string;
   thinkingEnabled?: boolean;
@@ -37,6 +38,42 @@ interface LegacyStoredMessage {
 type AgentMessageDraft = {
   [K in AgentDisplayMessage['kind']]: Omit<Extract<AgentDisplayMessage, { kind: K }>, 'id' | 'timestamp'>;
 }[AgentDisplayMessage['kind']];
+
+function normalizeAttachmentRefs(value: unknown): ChatAttachmentRef[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  return value.flatMap((item) => {
+    if (!item || typeof item !== 'object') {
+      return [];
+    }
+    const attachmentId = typeof (item as { attachmentId?: unknown }).attachmentId === 'string'
+      ? (item as { attachmentId: string }).attachmentId
+      : '';
+    const kind = (item as { kind?: unknown }).kind;
+    const name = typeof (item as { name?: unknown }).name === 'string'
+      ? (item as { name: string }).name
+      : '';
+    const mimeType = typeof (item as { mimeType?: unknown }).mimeType === 'string'
+      ? (item as { mimeType: string }).mimeType
+      : '';
+    const sizeBytes = (item as { sizeBytes?: unknown }).sizeBytes;
+    const previewable = typeof (item as { previewable?: unknown }).previewable === 'boolean'
+      ? (item as { previewable: boolean }).previewable
+      : kind === 'image';
+    if (!attachmentId || (kind !== 'image' && kind !== 'document') || !name || !mimeType || !Number.isFinite(sizeBytes)) {
+      return [];
+    }
+    return [{
+      attachmentId,
+      kind,
+      name,
+      mimeType,
+      sizeBytes: Number(sizeBytes),
+      previewable,
+    }];
+  });
+}
 
 function createConversationId(): string {
   return `agent-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -331,8 +368,14 @@ function normalizeTurnActivityMessage(message: AgentDisplayMessage): AgentTurnAc
 function normalizeNewMessage(message: AgentDisplayMessage): AgentDisplayMessage[] {
   switch (message.kind) {
     case 'user_text':
-      return typeof message.content === 'string' && message.content.trim().length > 0
-        ? [message]
+      return typeof message.content === 'string' && (message.content.trim().length > 0 || normalizeAttachmentRefs((message as { attachments?: unknown }).attachments).length > 0)
+        ? [{
+          ...(message as AgentDisplayMessage & { kind: 'user_text' }),
+          attachments: normalizeAttachmentRefs((message as { attachments?: unknown }).attachments),
+          ...(typeof (message as { requestContent?: unknown }).requestContent === 'string'
+            ? { requestContent: (message as { requestContent: string }).requestContent }
+            : {}),
+        }]
         : [];
     case 'assistant_text':
       return typeof message.content === 'string' && message.content.trim().length > 0
@@ -500,7 +543,7 @@ export function useAgentSession(persistence?: PluginPersistenceService) {
     }
     void persistence
       .setJSON(PERSISTENCE_NAMESPACE, PERSISTENCE_KEY, {
-        version: 2,
+        version: 3,
         messages,
         conversationId,
         thinkingEnabled,

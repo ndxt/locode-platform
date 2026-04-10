@@ -34,7 +34,7 @@ const DB_VERSION = 1;
 const STORE_NAME = 'attachments';
 const memoryFallback = new Map<string, StoredAttachmentRecord>();
 
-export const CHAT_ATTACHMENT_ACCEPT = 'image/*,.pdf,.doc,.docx,.xls,.xlsx';
+export const CHAT_ATTACHMENT_ACCEPT = 'image/*,.txt,.pdf,.doc,.docx,.xls,.xlsx';
 
 function createAttachmentId(): string {
   if (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function') {
@@ -49,7 +49,7 @@ function getExtension(name: string): string {
 }
 
 function isDocumentExtension(extension: string): boolean {
-  return extension === '.pdf' || extension === '.doc' || extension === '.docx'
+  return extension === '.txt' || extension === '.pdf' || extension === '.doc' || extension === '.docx'
     || extension === '.xls' || extension === '.xlsx';
 }
 
@@ -128,7 +128,8 @@ export function getAttachmentKind(file: Pick<File, 'name' | 'type'>): RunAttachm
     return 'image';
   }
   if (
-    file.type === 'application/pdf'
+    file.type === 'text/plain'
+    || file.type === 'application/pdf'
     || file.type === 'application/msword'
     || file.type === 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
     || file.type === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
@@ -146,7 +147,9 @@ export function createPendingAttachment(file: File): PendingAttachment | undefin
     return undefined;
   }
   const mimeType = file.type || (
-    getExtension(file.name) === '.pdf'
+    getExtension(file.name) === '.txt'
+      ? 'text/plain'
+      : getExtension(file.name) === '.pdf'
       ? 'application/pdf'
       : getExtension(file.name) === '.doc'
         ? 'application/msword'
@@ -198,4 +201,26 @@ export async function materializePendingAttachments(
       previewable: attachment.previewable,
     })),
   };
+}
+
+export async function materializeAttachmentRefs(
+  attachments: ChatAttachmentRef[],
+): Promise<RunAttachmentInput[]> {
+  return Promise.all(
+    attachments.map(async (attachment) => {
+      const storedAttachment = await getStoredAttachment(attachment.attachmentId);
+      if (!storedAttachment) {
+        throw new Error(`Attachment "${attachment.name}" is no longer available`);
+      }
+      const dataUrl = await readBlobAsDataUrl(storedAttachment.blob);
+      return {
+        id: attachment.attachmentId,
+        kind: attachment.kind,
+        name: attachment.name,
+        mimeType: attachment.mimeType,
+        sizeBytes: attachment.sizeBytes,
+        dataUrl,
+      };
+    }),
+  );
 }

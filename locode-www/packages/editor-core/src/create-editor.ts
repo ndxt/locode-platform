@@ -164,6 +164,22 @@ function extractFileIdFromArgs(args: unknown): string {
   return args.fileId.trim();
 }
 
+function extractTabOpenArgs(args: unknown): { fileId: string; activate: boolean } {
+  if (!isRecord(args) || typeof args.fileId !== 'string' || args.fileId.trim().length === 0) {
+    throw new Error('tab.open expects args: { fileId: string, activate?: boolean }');
+  }
+  if (
+    Object.prototype.hasOwnProperty.call(args, 'activate')
+    && typeof args.activate !== 'boolean'
+  ) {
+    throw new Error('tab.open expects args: { fileId: string, activate?: boolean }');
+  }
+  return {
+    fileId: args.fileId.trim(),
+    activate: typeof args.activate === 'boolean' ? args.activate : true,
+  };
+}
+
 function extractOptionalFileIdFromArgs(args: unknown): string | undefined {
   if (!isRecord(args) || args.fileId === undefined) {
     return undefined;
@@ -1088,20 +1104,19 @@ function registerTabCommands(
     label: 'Open Tab',
     recordHistory: false,
     async execute(currentState, args) {
-      if (!isRecord(args) || typeof args.fileId !== 'string') {
-        throw new Error('tab.open expects args: { fileId }');
-      }
-      const fileId = args.fileId;
+      const { fileId, activate } = extractTabOpenArgs(args);
       const existingTab = tabManager.getTab(fileId);
 
       if (existingTab) {
-        const currentTab = tabManager.getActiveTab();
-        if (currentTab && currentTab.fileId !== fileId) {
-          syncEditorStateToTab(currentTab, currentState);
+        if (activate) {
+          const currentTab = tabManager.getActiveTab();
+          if (currentTab && currentTab.fileId !== fileId) {
+            syncEditorStateToTab(currentTab, currentState);
+          }
+          await restoreEditorForTab(existingTab);
+          tabManager.activateTab(fileId);
+          eventBus.emit('tab:activated', { fileId });
         }
-        await restoreEditorForTab(existingTab);
-        tabManager.activateTab(fileId);
-        eventBus.emit('tab:activated', { fileId });
         return;
       }
 
@@ -1122,9 +1137,11 @@ function registerTabCommands(
         content,
       });
 
-      const currentTab = tabManager.getActiveTab();
-      if (currentTab) {
-        syncEditorStateToTab(currentTab, currentState);
+      if (activate) {
+        const currentTab = tabManager.getActiveTab();
+        if (currentTab) {
+          syncEditorStateToTab(currentTab, currentState);
+        }
       }
 
       tabManager.openTab(fileId, {
@@ -1132,10 +1149,12 @@ function registerTabCommands(
         fileType,
         fileName: node.name,
         isDirty: session.dirty,
-      });
-      await restoreEditorForTab(tabManager.getTab(fileId)!);
+      }, { activate });
       eventBus.emit('tab:opened', { fileId });
-      eventBus.emit('tab:activated', { fileId });
+      if (activate) {
+        await restoreEditorForTab(tabManager.getTab(fileId)!);
+        eventBus.emit('tab:activated', { fileId });
+      }
     },
   });
 

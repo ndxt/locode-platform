@@ -14,6 +14,7 @@ export interface ChatMessageInput {
 export interface ChatRequest {
   messages: ChatMessageInput[];
   model: string;
+  attachments?: RunAttachmentInput[];
   maxTokens?: number;
   thinking?: ThinkingConfig;
   stream?: boolean;
@@ -21,6 +22,7 @@ export interface ChatRequest {
 
 export interface ChatResponse {
   content: string;
+  preparedUserMessage?: string;
   tokensUsed?: {
     input?: number;
     output?: number;

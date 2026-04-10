@@ -46,7 +46,10 @@ export interface RunStreamOptions {
 export interface AIClient {
   runStream(request: RunRequest, options?: RunStreamOptions): AsyncIterable<AgentEvent>;
   chat(request: ChatRequest): Promise<ChatResponse>;
-  chatStream(request: ChatRequest, options?: RunStreamOptions): AsyncIterable<{ delta: string }>;
+  chatStream(
+    request: ChatRequest,
+    options?: RunStreamOptions,
+  ): AsyncIterable<{ delta?: string; preparedUserMessage?: string }>;
   finalize(request: FinalizeRequest): Promise<FinalizeResult>;
   classifyRoute(request: ClassifyRouteRequest): Promise<ClassifyRouteResponse>;
 }

@@ -1,6 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from 'react';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
 import { FetchAIClient } from '@shenbi/editor-plugin-ai-chat';
+import type { RunAttachmentInput } from '@shenbi/ai-contracts';
 import type { AgentDisplayMessage, AgentExecutionPlan, AgentLoopEvent } from '../agent/types';
 import { AgentLoop, type AgentChatClient } from '../agent/agent-loop';
 import { createPlannerSkillRegistry } from '../skills/registry';
@@ -107,6 +108,7 @@ export function useAgentRunner(pluginContext?: PluginContext, client?: AgentChat
     async (options: {
       history: AgentDisplayMessage[];
       prompt: string;
+      attachments?: RunAttachmentInput[];
       model: string;
       thinkingEnabled: boolean;
       requestExecutionConfirmation?: (plan: AgentExecutionPlan) => Promise<'confirmed' | 'cancelled'>;

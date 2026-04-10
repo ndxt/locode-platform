@@ -8,9 +8,16 @@ export class Conversation {
     this.messages = [{ role: 'system', content: systemPrompt }];
     for (const message of history) {
       if (isAgentConversationMessage(message) && message.content.trim().length > 0) {
+        const content =
+          message.kind === 'user_text'
+            ? (message.requestContent ?? message.content)
+            : message.content;
+        if (!content.trim()) {
+          continue;
+        }
         this.messages.push({
           role: message.role,
-          content: message.content,
+          content,
         });
       }
     }

@@ -1,4 +1,4 @@
-import type { ChatRequest, ThinkingConfig } from '@shenbi/ai-contracts';
+import type { ChatRequest, RunAttachmentInput, ThinkingConfig } from '@shenbi/ai-contracts';
 import { Conversation } from './conversation';
 import { buildPlannerSystemPrompt, buildSpecialistSystemPrompt } from './prompt';
 import { parseExecutionPlan, parseToolCall } from './tool-parser';
@@ -16,7 +16,7 @@ export interface AgentChatClient {
   chatStream(
     request: ChatRequest,
     options?: { signal?: AbortSignal },
-  ): AsyncIterable<{ delta: string }>;
+  ): AsyncIterable<{ delta?: string; preparedUserMessage?: string }>;
 }
 
 export interface AgentLoopOptions {
@@ -209,6 +209,35 @@ function createDuplicateCreateFallbackPrompt(task: AgentExecutionTask, message: 
     '你的下一条回复只输出一个 XML 工具块，不要附带解释文字。',
     '<tool name="read_json">',
     JSON.stringify({ name: task.fileName }, null, 2),
+    '</tool>',
+  ].join('\n');
+}
+
+function createObjectContentFallbackPrompt(
+  task: AgentExecutionTask,
+  toolName: 'create_json_file' | 'replace_json',
+  message: string,
+) {
+  const baseName = task.fileName.replace(/\.(page|api|model)\.json\.txt$/, '');
+  const sampleContent =
+    task.docType === 'model'
+      ? { name: baseName, fields: [] }
+      : task.docType === 'api'
+        ? { name: baseName, interfaces: [] }
+        : { name: baseName, components: [] };
+  const sampleToolInput =
+    toolName === 'create_json_file'
+      ? { docType: task.docType, baseName, content: sampleContent }
+      : { name: task.fileName, content: sampleContent };
+
+  return [
+    `你刚刚对任务 ${task.id}（${task.fileName}）调用 ${toolName} 时失败了。`,
+    `失败原因：${message}`,
+    `${toolName}.content 的顶层必须是 JSON object。不要输出数组 [...]、字符串或 null。`,
+    '即使核心结构是 fields/components/interfaces 数组，也必须包在对象字段里。',
+    '请直接重新输出一个合法的 XML 工具块；下一条回复不要附带解释文字。',
+    `<tool name="${toolName}">`,
+    JSON.stringify(sampleToolInput, null, 2),
     '</tool>',
   ].join('\n');
 }
@@ -434,7 +463,13 @@ export class AgentLoop {
       request,
       { ...(options.signal ? { signal: options.signal } : {}) },
     )) {
-      responseText += chunk.delta;
+      if (chunk.preparedUserMessage) {
+        options.onEvent?.({
+          type: 'prepared_user_message',
+          content: chunk.preparedUserMessage,
+        });
+      }
+      responseText += chunk.delta ?? '';
       const nextThoughtText = extractThoughtArtifacts(responseText);
       if (nextThoughtText.startsWith(streamedThoughtText)) {
         const thoughtDelta = nextThoughtText.slice(streamedThoughtText.length);
@@ -548,6 +583,7 @@ export class AgentLoop {
     let hasExecutedMutatingTool = false;
     let attemptedPatchFallback = false;
     let attemptedDuplicateCreateFallback = false;
+    let attemptedObjectContentFallback = false;
 
     for (let iteration = 0; iteration < this.maxIterations; iteration += 1) {
       this.emitStatus(
@@ -654,6 +690,16 @@ export class AgentLoop {
           this.emitStatus(options, task.owner, 'Repairing specialist response', task.id);
           continue;
         }
+        if (
+          (parsedToolCall.name === 'create_json_file' || parsedToolCall.name === 'replace_json')
+          && !attemptedObjectContentFallback
+          && /content must be a JSON object/i.test(message)
+        ) {
+          attemptedObjectContentFallback = true;
+          conversation.addUserMessage(createObjectContentFallbackPrompt(task, parsedToolCall.name, message));
+          this.emitStatus(options, task.owner, 'Repairing specialist response', task.id);
+          continue;
+        }
         throw new Error(createExecutionFailurePrompt(task, message));
       }
     }
@@ -753,6 +799,7 @@ export class AgentLoop {
       options.history,
     );
     conversation.addUserMessage(options.prompt);
+    let remainingTurnAttachments: RunAttachmentInput[] | undefined = options.attachments;
 
     const thinking: ThinkingConfig = {
       type: options.thinkingEnabled ? 'enabled' : 'disabled',
@@ -764,20 +811,22 @@ export class AgentLoop {
         'planner',
         iteration === 0 ? 'Planning request' : `Continuing planning after inspection ${iteration}`,
       );
-      const { responseText, streamedAssistantText, streamedThoughtText } = await this.streamResponse(
-        {
-          messages: conversation.toChatMessages(),
-          model: options.model,
-          thinking,
-          stream: true,
-        },
+        const { responseText, streamedAssistantText, streamedThoughtText } = await this.streamResponse(
+          {
+            messages: conversation.toChatMessages(),
+            model: options.model,
+            ...(remainingTurnAttachments ? { attachments: remainingTurnAttachments } : {}),
+            thinking,
+            stream: true,
+          },
         {
           ...(options.signal ? { signal: options.signal } : {}),
           ...(options.onEvent ? { onEvent: options.onEvent } : {}),
           agentRole: 'planner',
           emitAssistantDeltas: true,
-        },
-      );
+          },
+        );
+        remainingTurnAttachments = undefined;
 
       if (streamedThoughtText) {
         options.onEvent?.({
