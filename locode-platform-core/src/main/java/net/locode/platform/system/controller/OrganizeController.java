@@ -11,6 +11,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.PageQueryResult;
+import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
@@ -90,7 +91,7 @@ public class OrganizeController extends BaseController {
 
     @GetMapping("/list/unit")
     @WrapUpResponseBody
-    @Operation(summary = "获取机构信息")
+    @Operation(summary = "查询机构信息列表")
     @CertificateFilter(topUnit = "topUnit")
     public PageQueryResult<UnitInfo> queryUnits(String topUnit, PageDesc pageDesc, HttpServletRequest request) {
         Map<String, Object> filters = BaseController.collectRequestParameters(request);
@@ -98,30 +99,55 @@ public class OrganizeController extends BaseController {
         return PageQueryResult.createResult(units, pageDesc);
     }
 
-    @GetMapping("/list/subUnit")
+    @GetMapping("/subUnit/{parentCode}")
     @WrapUpResponseBody
     @Operation(summary = "查询子机构")
     @CertificateFilter(topUnit = "topUnit")
-    public JSONArray listSubUnits(String parentUnitCodes, String topUnit) {
-        if(StringUtils.isBlank(parentUnitCodes)){
+    public JSONArray listSubUnits(@PathVariable("parentCode") String parentCode, String topUnit) {
+        if(StringUtils.isBlank(parentCode)){
             return organizeManager.listSubUnits(topUnit, List.of(topUnit));
         }
-        String[] parentUnitCode = parentUnitCodes.split(",");
-        return organizeManager.listSubUnits(topUnit, CollectionsOpt.arrayToList(parentUnitCode));
+        return organizeManager.listSubUnits(topUnit, List.of(parentCode));
     }
 
-    @GetMapping("/list/subUnitUser")
+    @GetMapping("/subUnitUser/{parentCode}")
     @WrapUpResponseBody
     @Operation(summary = "查询子机构")
     @CertificateFilter(topUnit = "topUnit")
-    public JSONArray listSubUnitsWithUser(String parentUnitCodes, String topUnit) {
-        if(StringUtils.isBlank(parentUnitCodes)){
+    public JSONArray listSubUnitsWithUser(@PathVariable("parentCode") String parentCode, String topUnit) {
+        if(StringUtils.isBlank(parentCode)){
             return organizeManager.listSubUnitsWithUser(topUnit, List.of(topUnit));
         }
-        String[] parentUnitCode = parentUnitCodes.split(",");
-        return organizeManager.listSubUnitsWithUser(topUnit, CollectionsOpt.arrayToList(parentUnitCode));
+        return organizeManager.listSubUnitsWithUser(topUnit, List.of(parentCode));
     }
 
+    @GetMapping("/managedUnit")
+    @WrapUpResponseBody
+    @Operation(summary = "管理的组织，只有组织管理员可以调用这个接口")
+    @CertificateFilter(topUnit = "topUnit", groupRole = ConstValueRepo.GROUP_ROLE_ORGANIZE_ADMIN)
+    public JSONArray listManagedUnits(String topUnit, HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        String parentUnitCodes = SecurityMetadata.getUserGroupRoleParameter(topUnit, currentUser.getUserCode(), topUnit);
+        if(StringUtils.isBlank(parentUnitCodes)){
+            throw new ObjectException(ResponseData.ERROR_FORBIDDEN, "没有正确的配置组织管理员权限");
+        }
+        String[] unitCodeList = parentUnitCodes.split(",");
+        return organizeManager.listSubUnits(topUnit, CollectionsOpt.arrayToList(unitCodeList));
+    }
+
+    @GetMapping("/managedUnitUser")
+    @WrapUpResponseBody
+    @Operation(summary = "管理的组织用户，只有组织管理员可以调用这个接口")
+    @CertificateFilter(topUnit = "topUnit", groupRole = ConstValueRepo.GROUP_ROLE_ORGANIZE_ADMIN)
+    public JSONArray listManagedUnitUsers(String topUnit, HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        String parentUnitCodes = SecurityMetadata.getUserGroupRoleParameter(topUnit, currentUser.getUserCode(), topUnit);
+        if(StringUtils.isBlank(parentUnitCodes)){
+            throw new ObjectException(ResponseData.ERROR_FORBIDDEN, "没有正确的配置组织管理员权限");
+        }
+        String[] unitCodeList = parentUnitCodes.split(",");
+        return organizeManager.listSubUnitsWithUser(topUnit, CollectionsOpt.arrayToList(unitCodeList));
+    }
 
     // 用户机构关系管理接口
     @PostMapping("/userUnit")

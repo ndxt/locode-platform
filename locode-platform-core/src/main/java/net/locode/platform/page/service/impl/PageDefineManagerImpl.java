@@ -82,22 +82,11 @@ public class PageDefineManagerImpl implements PageDefineManager {
             pageDefine = new PageDefine();
             pageDefine.setPageId(pageId);
         }
-
         // 从草稿复制内容到正式定义
-        pageDefine.setPageName(pageDraft.getPageName());
-        pageDefine.setModuleId(pageDraft.getModuleId());
-        pageDefine.setApplicationId(pageDraft.getApplicationId());
-        pageDefine.setModelComment(pageDraft.getModelComment());
-        pageDefine.setAppPageDefinition(pageDraft.getAppPageDefinition());
-        pageDefine.setPageDefinition(pageDraft.getPageDefinition());
-        pageDefine.setDataStructure(pageDraft.getDataStructure());
-        pageDefine.setPageTag(pageDraft.getPageTag());
-        pageDefine.setSourceId(pageDraft.getSourceId());
-
-        pageDefine.setPublishTime(DatetimeOpt.currentUtilDate());
+        pageDefine.copyForm(pageDraft);
         pageDefine.setLastUpdator(optUser);
-        pageDefine.setLastUpdateTime(DatetimeOpt.currentUtilDate());
         pageDefine.setDeleted(false);
+        pageDefine.setPublishTime(DatetimeOpt.currentUtilDate());
 
         if (existingDefine != null) {
             pageDefineDao.updateObject(pageDefine);

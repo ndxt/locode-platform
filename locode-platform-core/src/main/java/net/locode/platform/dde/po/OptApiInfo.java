@@ -221,4 +221,29 @@ public class OptApiInfo implements IOptApiInfo, Serializable {
         return new DataOptStep(innerDataOptStep.getNodeMap(), innerDataOptStep.getLinkMap());
     }
 
+    public void copyFrom(OptApiDraft apiDraft) {
+        // 从草稿复制内容到正式定义
+        this.setOptName(apiDraft.getOptName());
+        this.setTopUnit(apiDraft.getTopUnit());
+        this.setApplicationId(apiDraft.getApplicationId());
+        this.setModuleId(apiDraft.getModuleId());
+        this.setOptDesc(apiDraft.getOptDesc());
+        this.setRouteUrl(apiDraft.getRouteUrl());
+        this.setOptOrder(apiDraft.getOptOrder());
+        this.setDataOptDescJson(apiDraft.getDataOptDescJson());
+        this.setExtProps(apiDraft.getExtProps());
+        this.setSchemaProps(apiDraft.getSchemaProps());
+        this.setTaskType(apiDraft.getTaskType());
+        this.setTaskCron(apiDraft.getTaskCron());
+        this.setOptStatus(apiDraft.getOptStatus());
+        this.setExitWhenError(apiDraft.getExitWhenError());
+        this.setBufferFreshPeriod(apiDraft.getBufferFreshPeriod());
+        this.setBufferFreshPeriodType(apiDraft.getBufferFreshPeriodType());
+        this.setLogLevel(apiDraft.getLogLevel());
+        this.setDeleted(apiDraft.isDeleted());
+        this.setRequestBodyType(apiDraft.getRequestBodyType());
+        this.setFallBackLevel(apiDraft.getFallBackLevel());
+        this.setApiTag(apiDraft.getApiTag());
+        this.setSourceId(apiDraft.getSourceId());
+    }
 }
