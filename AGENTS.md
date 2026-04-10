@@ -34,15 +34,24 @@ module's pom.xml first.
 cd locode-www
 
 pnpm install                # install dependencies
-pnpm -r build               # build all packages
+pnpm build                  # build all workspace packages/apps
 pnpm lint                   # eslint (js/ts, cached)
 pnpm lint:fix               # eslint --fix
 pnpm format                 # prettier --write
 pnpm format:check           # prettier --check
+pnpm type-check             # workspace typecheck + plugin boundary checks
+pnpm test                   # run package tests
+pnpm --filter @shenbi/preview test:e2e   # preview Playwright e2e
 pnpm gen                    # scaffold a new package (Plop.js)
 ```
 
-Testing: No test runner is configured. No Vitest/Jest. The `test` script just exits with error.
+Testing: `locode-www` now has real tests in the active monorepo. Many packages use Vitest, and
+`apps/preview` also has Playwright E2E coverage.
+
+Frontend note: the actively maintained frontend work is in the `locode-www` pnpm monorepo
+(`apps/*`, `packages/*`, `packages/editor-plugins/*`). Unless the user explicitly asks for legacy
+Vue code, do **not** spend time in `locode-www/packages/base/` or
+`locode-www/packages/base_vue/`.
 
 ## Project Layout
 
@@ -146,11 +155,17 @@ No static imports. Wildcard imports used selectively for annotation-heavy packag
 
 ### Workspace & Build
 
-- pnpm 10 workspaces with multiple packages. **重要：`base`（React）已废弃，前端统一使用 `base_vue`（Vue 3 / Ant Design Vue / Vuex / Vite）。所有前端开发只在 `packages/base_vue/` 下进行，不要修改 `packages/base/`。**
-- 其他包：`materials`（纯 TS 库，`tsc` 编译）。
+- pnpm 10 workspace monorepo. Active work is under `apps/*`, `packages/*`,
+  `packages/editor-plugins/*`.
+- `locode-www/AGENTS.md` contains the detailed guidance for the active editor shell, preview app,
+  schema packages, and Gateway editor plugin. Read that file before changing the modern frontend.
+- `packages/base/` and `packages/base_vue/` are legacy and out of scope unless the user explicitly
+  asks for them.
+- `materials`（纯 TS 库，`tsc` 编译）。
 - Shared `tsconfig.base.json`: `target: ESNext`, `module: ESNext`, `moduleResolution: Bundler`,
   `strict: true`, `isolatedModules: true`.
-- Note: `base_vue/` 中主要使用 JS + Vue SFC，尽管有 TS 工具配置。
+- Active editor/frontend packages are mainly React + TypeScript; legacy Vue notes only apply when
+  the user explicitly points to those directories.
 
 ### Formatting & Linting
 
@@ -174,3 +189,21 @@ No static imports. Wildcard imports used selectively for annotation-heavy packag
 - Barrel files (`index.js`) re-export defaults as named exports.
 - API modules export named object literals grouping related endpoints.
 - Named imports preferred; default imports for single-export modules.
+
+### Gateway Editor Landmarks
+
+- The current Gateway visual editor lives in `locode-www/packages/editor-plugins/gateway`, not in
+  legacy Vue pages.
+- Palette drag sources come from
+  `locode-www/packages/editor-plugins/gateway/src/components/GatewayNodePanel.tsx` and
+  `gateway-palette-assets.ts`. They build shared palette payloads with `kind: 'gateway-node'`.
+- Dropping a node onto the Gateway canvas is handled in
+  `locode-www/packages/editor-plugins/gateway/src/components/GatewayCanvas.tsx`. The drop handler:
+  reads the palette payload, resolves the node contract, computes the React Flow position, creates a
+  `GatewayNode`, and immediately emits updated document JSON.
+- The canonical `.api.json` shape is defined by
+  `locode-www/packages/editor-plugins/gateway/src/types.ts`, and the graph/document conversion is in
+  `locode-www/packages/editor-plugins/gateway/src/gateway-document.ts`.
+- Gateway node kinds, ports, colors, and component contract metadata come from
+  `locode-www/packages/schema/contracts/gateway-contracts.ts`; if drag/drop or generated node JSON
+  looks wrong, inspect contracts there before patching the canvas.
