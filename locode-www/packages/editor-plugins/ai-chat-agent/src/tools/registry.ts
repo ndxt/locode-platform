@@ -1,4 +1,5 @@
 import type { PluginContext } from '@shenbi/editor-plugin-api';
+import { createComponentContractTools } from './component-contract-tools';
 import { createJsonFileTools } from './json-file-tools';
 import type { AgentTool, AgentToolResult } from './types';
 
@@ -34,11 +35,15 @@ export class ToolRegistry {
 }
 
 export function createDefaultToolRegistry(context: PluginContext): ToolRegistry {
-  return new ToolRegistry(createJsonFileTools(context));
+  return new ToolRegistry([...createJsonFileTools(context), ...createComponentContractTools()]);
 }
 
 export function createPlannerToolRegistry(context: PluginContext): ToolRegistry {
-  return createDefaultToolRegistry(context).subset(['list_files', 'read_json']);
+  return createDefaultToolRegistry(context).subset([
+    'list_files',
+    'read_json',
+    'list_component_contracts',
+  ]);
 }
 
 export function createSpecialistToolRegistry(
@@ -48,9 +53,26 @@ export function createSpecialistToolRegistry(
   const registry = createDefaultToolRegistry(context);
   switch (role) {
     case 'page-specialist':
+      return registry.subset([
+        'list_files',
+        'read_json',
+        'list_component_contracts',
+        'read_component_contracts',
+        'create_json_file',
+        'patch_json',
+        'replace_json',
+        'modify_json',
+      ]);
     case 'api-specialist':
     case 'model-specialist':
-      return registry.subset(['list_files', 'read_json', 'create_json_file', 'patch_json', 'replace_json', 'modify_json']);
+      return registry.subset([
+        'list_files',
+        'read_json',
+        'create_json_file',
+        'patch_json',
+        'replace_json',
+        'modify_json',
+      ]);
     case 'cleanup-specialist':
       return registry.subset(['list_files', 'read_json', 'delete_json_file']);
   }

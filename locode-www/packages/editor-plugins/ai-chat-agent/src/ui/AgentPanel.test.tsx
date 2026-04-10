@@ -86,7 +86,7 @@ describe('AgentPanel', () => {
     } satisfies PluginContext;
 
     const responses = [
-      '<execution_plan>\n{"summary":"准备创建订单页面文档。","tasks":[{"id":"task-page-orders","owner":"page-specialist","action":"create","docType":"page","fileName":"orders.page.json.txt","purpose":"创建订单列表页面文档","acceptanceCriteria":["生成 orders.page.json.txt","页面结构能表达订单列表场景"]}]}\n</execution_plan>',
+      '<execution_plan>\n{"summary":"准备创建订单页面文档。","tasks":[{"id":"task-page-orders","owner":"page-specialist","action":"create","docType":"page","fileName":"orders.page.json","purpose":"创建订单列表页面文档","acceptanceCriteria":["生成 orders.page.json","页面结构能表达订单列表场景"]}]}\n</execution_plan>',
       '<think>根据任务简报创建订单页面文档</think>\n<tool name="create_json_file">\n{"docType":"page","baseName":"orders","content":{"name":"orders"}}\n</tool>',
       '已完成订单页面文档创建。',
     ];
@@ -110,18 +110,20 @@ describe('AgentPanel', () => {
     await waitFor(() => {
       expect(screen.getByText('执行计划确认')).toBeInTheDocument();
       expect(screen.getByText('准备创建订单页面文档。')).toBeInTheDocument();
-      expect(screen.getByText('orders.page.json.txt')).toBeInTheDocument();
+      expect(screen.getByText('orders.page.json')).toBeInTheDocument();
     });
 
     fireEvent.click(screen.getByRole('button', { name: '确认执行' }));
 
     await waitFor(() => {
       const assistantCards = screen.getAllByText('AI Agent');
-      const latestAssistantCard = assistantCards[assistantCards.length - 1]?.closest('div[class*="rounded-lg"]');
+      const latestAssistantCard = assistantCards[assistantCards.length - 1]?.closest(
+        'div[class*="rounded-lg"]',
+      );
       const text = latestAssistantCard?.textContent ?? '';
       expect(text).toContain('已完成创建 1 个页面文档。');
       expect(text).toContain('已创建：');
-      expect(text).toContain('orders.page.json.txt');
+      expect(text).toContain('orders.page.json');
       expect(screen.getByText(/调试日志：ai-agent-turn-.*\.json/)).toBeInTheDocument();
       expect(screen.getAllByText('执行步骤').length).toBeGreaterThan(0);
     });
@@ -129,8 +131,8 @@ describe('AgentPanel', () => {
     expect(screen.queryByText('本轮总结')).not.toBeInTheDocument();
     expect(screen.queryByText('结果')).not.toBeInTheDocument();
     expect(pluginContext.filesystem.createFile).toHaveBeenCalledWith(
-      'orders.page.json.txt',
-      'db',
+      'orders',
+      'page',
       { name: 'orders' },
       undefined,
     );
@@ -163,7 +165,7 @@ describe('AgentPanel', () => {
         await firstEventReady;
         yield {
           delta:
-            '<execution_plan>\n{"summary":"准备创建订单页面文档。","tasks":[{"id":"task-page-orders","owner":"page-specialist","action":"create","docType":"page","fileName":"orders.page.json.txt","purpose":"创建订单列表页面文档","acceptanceCriteria":["生成 orders.page.json.txt"]}]}\n</execution_plan>',
+            '<execution_plan>\n{"summary":"准备创建订单页面文档。","tasks":[{"id":"task-page-orders","owner":"page-specialist","action":"create","docType":"page","fileName":"orders.page.json","purpose":"创建订单列表页面文档","acceptanceCriteria":["生成 orders.page.json"]}]}\n</execution_plan>',
         };
       }),
     };
@@ -209,17 +211,19 @@ describe('AgentPanel', () => {
         })),
         writeFile: vi.fn(),
         deleteFile: vi.fn(),
-        queryFileOptions: vi.fn(() => [
-          { label: 'orders.page.json.txt', rawValue: 'page-file', path: 'db.page-file' },
-        ]),
+        queryFileOptions: vi.fn((fileType) =>
+          fileType === 'page'
+            ? [{ label: 'orders', rawValue: 'page-file', path: 'page.page-file' }]
+            : [],
+        ),
       },
     } satisfies PluginContext;
 
     const responses = [
-      '<execution_plan>\n{"summary":"准备更新订单页面文档。","tasks":[{"id":"task-page-orders","owner":"page-specialist","action":"modify","docType":"page","fileName":"orders.page.json.txt","purpose":"补充订单页面信息","acceptanceCriteria":["更新 orders.page.json.txt"]}]}\n</execution_plan>',
-      '<think>先读取已有页面文档</think>\n<tool name="read_json">\n{"name":"orders.page.json.txt"}\n</tool>',
-      '<think>第一次局部更新</think>\n<tool name="patch_json">\n{"name":"orders.page.json.txt","operations":[{"op":"replace","path":"/title","value":"订单页"}]}\n</tool>',
-      '<think>第二次局部更新</think>\n<tool name="patch_json">\n{"name":"orders.page.json.txt","operations":[{"op":"add","path":"/metadata","value":{"version":1}}]}\n</tool>',
+      '<execution_plan>\n{"summary":"准备更新订单页面文档。","tasks":[{"id":"task-page-orders","owner":"page-specialist","action":"modify","docType":"page","fileName":"orders.page.json","purpose":"补充订单页面信息","acceptanceCriteria":["更新 orders.page.json"]}]}\n</execution_plan>',
+      '<think>先读取已有页面文档</think>\n<tool name="read_json">\n{"name":"orders.page.json"}\n</tool>',
+      '<think>第一次局部更新</think>\n<tool name="patch_json">\n{"name":"orders.page.json","operations":[{"op":"replace","path":"/title","value":"订单页"}]}\n</tool>',
+      '<think>第二次局部更新</think>\n<tool name="patch_json">\n{"name":"orders.page.json","operations":[{"op":"add","path":"/metadata","value":{"version":1}}]}\n</tool>',
       '已完成订单页面文档更新。',
     ];
     const client: AgentChatClient = {
@@ -251,9 +255,9 @@ describe('AgentPanel', () => {
 
     const backgroundOpenCalls = execute.mock.calls.filter(
       ([commandId, payload]) =>
-        commandId === 'tab.open'
-        && (payload as { fileId?: string; activate?: boolean }).fileId === 'page-file'
-        && (payload as { activate?: boolean }).activate === false,
+        commandId === 'tab.open' &&
+        (payload as { fileId?: string; activate?: boolean }).fileId === 'page-file' &&
+        (payload as { activate?: boolean }).activate === false,
     );
     expect(backgroundOpenCalls).toHaveLength(1);
   });
@@ -318,14 +322,16 @@ describe('AgentPanel', () => {
         readFile: vi.fn(),
         writeFile: vi.fn(),
         deleteFile: vi.fn(),
-        queryFileOptions: vi.fn(() => [
-          { label: 'orders.page.json.txt', rawValue: 'page-file', path: 'db.page-file' },
-        ]),
+        queryFileOptions: vi.fn((fileType) =>
+          fileType === 'page'
+            ? [{ label: 'orders', rawValue: 'page-file', path: 'page.page-file' }]
+            : [],
+        ),
       },
     } satisfies PluginContext;
     const responses = [
-      '<execution_plan>\n{"summary":"准备删除订单页面文档。","tasks":[{"id":"task-delete-orders","owner":"cleanup-specialist","action":"delete","docType":"page","fileName":"orders.page.json.txt","purpose":"删除旧页面文档","acceptanceCriteria":["删除 orders.page.json.txt","删除后不再保留对应 tab"]}]}\n</execution_plan>',
-      '<think>确认删除目标后执行删除</think>\n<tool name="delete_json_file">\n{"name":"orders.page.json.txt"}\n</tool>',
+      '<execution_plan>\n{"summary":"准备删除订单页面文档。","tasks":[{"id":"task-delete-orders","owner":"cleanup-specialist","action":"delete","docType":"page","fileName":"orders.page.json","purpose":"删除旧页面文档","acceptanceCriteria":["删除 orders.page.json","删除后不再保留对应 tab"]}]}\n</execution_plan>',
+      '<think>确认删除目标后执行删除</think>\n<tool name="delete_json_file">\n{"name":"orders.page.json"}\n</tool>',
       '已删除订单页面文档。',
     ];
     const client: AgentChatClient = {
@@ -467,10 +473,7 @@ describe('AgentPanel', () => {
         queryFileOptions: vi.fn(() => []),
       },
     } satisfies PluginContext;
-    const responses = [
-      '用户',
-      '请先说明你要继续修改哪个文档或字段。',
-    ];
+    const responses = ['用户', '请先说明你要继续修改哪个文档或字段。'];
     const client: AgentChatClient = {
       chatStream: vi.fn(async function* () {
         yield { delta: responses.shift() ?? '' };
@@ -506,14 +509,16 @@ describe('AgentPanel', () => {
         readFile: vi.fn(async () => ({ name: 'orders' })),
         writeFile: vi.fn(),
         deleteFile: vi.fn(),
-        queryFileOptions: vi.fn(() => [
-          { label: 'orders.page.json.txt', rawValue: 'orders-page', path: 'db.orders-page' },
-        ]),
+        queryFileOptions: vi.fn((fileType) =>
+          fileType === 'page'
+            ? [{ label: 'orders', rawValue: 'orders-page', path: 'page.orders-page' }]
+            : [],
+        ),
       },
     } satisfies PluginContext;
     const responses = [
-      '<tool name="read_json">\n{"name":"orders.page.json.txt"}\n</tool>',
-      '<execution_plan>\n{"summary":"准备补订单页面。","tasks":[{"id":"task-page-orders","owner":"page-specialist","action":"modify","docType":"page","fileName":"orders.page.json.txt","purpose":"补充页面字段","acceptanceCriteria":["页面字段已补充"]}]}\n</execution_plan>',
+      '<tool name="read_json">\n{"name":"orders.page.json"}\n</tool>',
+      '<execution_plan>\n{"summary":"准备补订单页面。","tasks":[{"id":"task-page-orders","owner":"page-specialist","action":"modify","docType":"page","fileName":"orders.page.json","purpose":"补充页面字段","acceptanceCriteria":["页面字段已补充"]}]}\n</execution_plan>',
     ];
     const client: AgentChatClient = {
       chatStream: vi.fn(async function* () {
@@ -614,10 +619,7 @@ describe('AgentPanel', () => {
         queryFileOptions: vi.fn(() => []),
       },
     } satisfies PluginContext;
-    const responses = [
-      '<tool name="list_files">\nnot-json\n</tool>',
-      '已重新执行成功。',
-    ];
+    const responses = ['<tool name="list_files">\nnot-json\n</tool>', '已重新执行成功。'];
     const client: AgentChatClient = {
       chatStream: vi.fn(async function* () {
         yield { delta: responses.shift() ?? '' };
@@ -636,7 +638,9 @@ describe('AgentPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: '发送' }));
 
     await waitFor(() => {
-      expect(screen.getByText(/失败原因：Tool "list_files" input must be a valid JSON object/)).toBeInTheDocument();
+      expect(
+        screen.getByText(/失败原因：Tool "list_files" input must be a valid JSON object/),
+      ).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
     });
 
@@ -708,7 +712,8 @@ describe('AgentPanel', () => {
           mimeType: 'text/plain',
         });
         yield {
-          preparedUserMessage: '请阅读附件。\n\nAttached document excerpts:\n\n[Attached Document: brief.txt]\n第一行',
+          preparedUserMessage:
+            '请阅读附件。\n\nAttached document excerpts:\n\n[Attached Document: brief.txt]\n第一行',
         };
         yield { delta: '我已阅读附件。' };
       }),
@@ -741,16 +746,21 @@ describe('AgentPanel', () => {
       expect(screen.getByText('我已阅读附件。')).toBeInTheDocument();
     });
 
-    const persisted = persistenceHandle.read() as {
-      messages?: Array<Record<string, unknown>>;
-    } | undefined;
+    const persisted = persistenceHandle.read() as
+      | {
+          messages?: Array<Record<string, unknown>>;
+        }
+      | undefined;
     const userMessage = persisted?.messages?.find((message) => message.kind === 'user_text');
     expect(userMessage).toMatchObject({
       kind: 'user_text',
       content: '请阅读附件。',
-      requestContent: '请阅读附件。\n\nAttached document excerpts:\n\n[Attached Document: brief.txt]\n第一行',
+      requestContent:
+        '请阅读附件。\n\nAttached document excerpts:\n\n[Attached Document: brief.txt]\n第一行',
     });
-    expect((userMessage?.attachments as Array<Record<string, unknown>> | undefined)?.[0]).toMatchObject({
+    expect(
+      (userMessage?.attachments as Array<Record<string, unknown>> | undefined)?.[0],
+    ).toMatchObject({
       name: 'brief.txt',
       mimeType: 'text/plain',
       kind: 'document',
@@ -836,7 +846,7 @@ describe('AgentPanel', () => {
       },
     } satisfies PluginContext;
     const responses = [
-      '<execution_plan>\n{"summary":"准备同时处理接口和页面文档。","tasks":[{"id":"task-api-orders","owner":"api-specialist","action":"create","docType":"api","fileName":"orders.api.json.txt","purpose":"创建订单接口文档","acceptanceCriteria":["生成 orders.api.json.txt"]},{"id":"task-page-details","owner":"page-specialist","action":"create","docType":"page","fileName":"details.page.json.txt","purpose":"创建详情页面文档","acceptanceCriteria":["生成 details.page.json.txt"]}]}\n</execution_plan>',
+      '<execution_plan>\n{"summary":"准备同时处理接口和页面文档。","tasks":[{"id":"task-api-orders","owner":"api-specialist","action":"create","docType":"api","fileName":"orders.api.json.txt","purpose":"创建订单接口文档","acceptanceCriteria":["生成 orders.api.json.txt"]},{"id":"task-page-details","owner":"page-specialist","action":"create","docType":"page","fileName":"details.page.json","purpose":"创建详情页面文档","acceptanceCriteria":["生成 details.page.json"]}]}\n</execution_plan>',
       '<tool name="unknown_tool">\n{}\n</tool>',
       '<tool name="create_json_file">\n{"docType":"page","baseName":"details","content":{"name":"details"}}\n</tool>',
       '已完成详情页面文档创建。',
@@ -866,7 +876,9 @@ describe('AgentPanel', () => {
 
     await waitFor(() => {
       expect(
-        screen.getAllByText(/任务 task-api-orders（orders\.api\.json\.txt）执行失败：Unknown tool: unknown_tool/u).length,
+        screen.getAllByText(
+          /任务 task-api-orders（orders\.api\.json\.txt）执行失败：Unknown tool: unknown_tool/u,
+        ).length,
       ).toBeGreaterThan(0);
       expect(screen.getByText(/已完成创建 1 个页面文档/u)).toBeInTheDocument();
     });
@@ -878,7 +890,7 @@ describe('AgentPanel', () => {
     expect(failedApiHeader).toBeTruthy();
 
     const successfulPageHeader = screen
-      .getAllByText('页面专家 · details.page.json.txt')
+      .getAllByText('页面专家 · details.page.json')
       .map((element) => element.parentElement?.textContent ?? '')
       .find((text) => text.includes('已完成'));
     expect(successfulPageHeader).toBeTruthy();

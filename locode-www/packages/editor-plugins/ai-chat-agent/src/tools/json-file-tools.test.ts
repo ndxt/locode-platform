@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { PluginCommandService, PluginContext, PluginFileSystemService } from '@shenbi/editor-plugin-api';
+import type {
+  PluginCommandService,
+  PluginContext,
+  PluginFileSystemService,
+} from '@shenbi/editor-plugin-api';
 import { createJsonFileTools } from './json-file-tools';
 
 function createFilesystem(): PluginFileSystemService {
@@ -27,11 +31,15 @@ function createFilesystem(): PluginFileSystemService {
     deleteFile: vi.fn(async (fileId: string) => {
       files.delete(fileId);
     }),
-    queryFileOptions: vi.fn(() => [
-      { label: 'orders.page.json.txt', rawValue: 'page-file', path: 'db.page-file' },
-      { label: 'orders.api.json.txt', rawValue: 'api-file', path: 'db.api-file' },
-      { label: 'ignore.page.json', rawValue: 'legacy-file', path: 'page.legacy-file' },
-    ]),
+    queryFileOptions: vi.fn((fileType) => {
+      if (fileType === 'page') {
+        return [{ label: 'orders', rawValue: 'page-file', path: 'page.page-file' }];
+      }
+      if (fileType === 'db') {
+        return [{ label: 'orders.api.json.txt', rawValue: 'api-file', path: 'db.api-file' }];
+      }
+      return [];
+    }),
   };
 }
 
@@ -42,7 +50,7 @@ function createCommands(): PluginCommandService {
 }
 
 describe('createJsonFileTools', () => {
-  it('lists only supported txt json db files', async () => {
+  it('lists formal page files and supported txt json db files', async () => {
     const filesystem = createFilesystem();
     const tools = createJsonFileTools({ filesystem } satisfies PluginContext);
     const listFiles = tools.find((tool) => tool.name === 'list_files');
@@ -56,12 +64,16 @@ describe('createJsonFileTools', () => {
           name: 'orders.api.json.txt',
           path: 'db.api-file',
           docType: 'api',
+          storageFileType: 'db',
+          storageName: 'orders.api.json.txt',
         },
         {
           fileId: 'page-file',
-          name: 'orders.page.json.txt',
-          path: 'db.page-file',
+          name: 'orders.page.json',
+          path: 'page.page-file',
           docType: 'page',
+          storageFileType: 'page',
+          storageName: 'orders',
         },
       ],
     });
@@ -95,7 +107,7 @@ describe('createJsonFileTools', () => {
       value: 'Orders',
     });
 
-    expect(modified.summary).toBe('Updated orders.page.json.txt at $.title');
+    expect(modified.summary).toBe('Updated orders.page.json at $.title');
     expect(filesystem.writeFile).toHaveBeenCalledWith('page-file', {
       name: 'orders-page',
       title: 'Orders',
@@ -122,60 +134,61 @@ describe('createJsonFileTools', () => {
 
     expect(created.output).toEqual({
       file: {
-        fileId: 'created-opportunityList.page.json.txt',
-        name: 'opportunityList.page.json.txt',
-        path: 'db.created-opportunityList.page.json.txt',
+        fileId: 'created-opportunityList',
+        name: 'opportunityList.page.json',
+        path: 'page.created-opportunityList',
         docType: 'page',
+        storageFileType: 'page',
+        storageName: 'opportunityList',
       },
     });
 
     const readResult = await readJson!.execute({
-      fileId: 'created-opportunityList.page.json.txt',
+      fileId: 'created-opportunityList',
     });
-    expect(readResult.summary).toBe('Read opportunityList.page.json.txt');
-    expect(filesystem.readFile).toHaveBeenCalledWith('created-opportunityList.page.json.txt');
+    expect(readResult.summary).toBe('Read opportunityList.page.json');
+    expect(filesystem.readFile).toHaveBeenCalledWith('created-opportunityList');
 
     const replaced = await replaceJson!.execute({
-      fileId: 'created-opportunityList.page.json.txt',
+      fileId: 'created-opportunityList',
       content: {
         name: 'opportunityList',
         title: '商机列表（更新）',
       },
     });
-    expect(replaced.summary).toBe('Replaced opportunityList.page.json.txt');
+    expect(replaced.summary).toBe('Replaced opportunityList.page.json');
 
     const modified = await modifyJson!.execute({
-      name: 'opportunityList.page.json.txt',
+      name: 'opportunityList.page.json',
       path: '$.description',
       value: '列表页描述',
     });
-    expect(modified.summary).toBe('Updated opportunityList.page.json.txt at $.description');
-    expect(filesystem.writeFile).toHaveBeenLastCalledWith(
-      'created-opportunityList.page.json.txt',
-      {
-        name: 'opportunityList',
-        title: '商机列表（更新）',
-        description: '列表页描述',
-      },
-    );
+    expect(modified.summary).toBe('Updated opportunityList.page.json at $.description');
+    expect(filesystem.writeFile).toHaveBeenLastCalledWith('created-opportunityList', {
+      name: 'opportunityList',
+      title: '商机列表（更新）',
+      description: '列表页描述',
+    });
 
     const patched = await patchJson!.execute({
-      name: 'opportunityList.page.json.txt',
+      name: 'opportunityList.page.json',
       operations: [
         { op: 'set', path: '$.status', value: 'draft' },
-        { op: 'replace', path: '$.title', value: '商机列表（Patch）', oldValue: '商机列表（更新）' },
+        {
+          op: 'replace',
+          path: '$.title',
+          value: '商机列表（Patch）',
+          oldValue: '商机列表（更新）',
+        },
       ],
     });
-    expect(patched.summary).toBe('Patched opportunityList.page.json.txt with 2 operation(s)');
-    expect(filesystem.writeFile).toHaveBeenLastCalledWith(
-      'created-opportunityList.page.json.txt',
-      {
-        name: 'opportunityList',
-        title: '商机列表（Patch）',
-        description: '列表页描述',
-        status: 'draft',
-      },
-    );
+    expect(patched.summary).toBe('Patched opportunityList.page.json with 2 operation(s)');
+    expect(filesystem.writeFile).toHaveBeenLastCalledWith('created-opportunityList', {
+      name: 'opportunityList',
+      title: '商机列表（Patch）',
+      description: '列表页描述',
+      status: 'draft',
+    });
   });
 
   it('applies batch patch operations for objects and arrays', async () => {
@@ -188,10 +201,7 @@ describe('createJsonFileTools', () => {
       fileId: 'page-file',
       content: {
         title: 'Orders',
-        fields: [
-          { name: 'code' },
-          { name: 'amount' },
-        ],
+        fields: [{ name: 'code' }, { name: 'amount' }],
       },
     });
 
@@ -208,9 +218,11 @@ describe('createJsonFileTools', () => {
     expect(result.output).toEqual({
       file: {
         fileId: 'page-file',
-        name: 'orders.page.json.txt',
-        path: 'db.page-file',
+        name: 'orders.page.json',
+        path: 'page.page-file',
         docType: 'page',
+        storageFileType: 'page',
+        storageName: 'orders',
       },
       mode: 'patch_json',
       operations: [
@@ -232,10 +244,7 @@ describe('createJsonFileTools', () => {
     expect(filesystem.writeFile).toHaveBeenLastCalledWith('page-file', {
       title: 'Orders',
       description: '订单页',
-      fields: [
-        { name: 'orderCode' },
-        { name: 'status' },
-      ],
+      fields: [{ name: 'orderCode' }, { name: 'status' }],
     });
   });
 
@@ -249,9 +258,7 @@ describe('createJsonFileTools', () => {
       fileId: 'page-file',
       content: {
         title: 'Orders',
-        fields: [
-          { name: 'code' },
-        ],
+        fields: [{ name: 'code' }],
         metadata: {},
       },
     });
@@ -270,9 +277,11 @@ describe('createJsonFileTools', () => {
     expect(result.output).toEqual({
       file: {
         fileId: 'page-file',
-        name: 'orders.page.json.txt',
-        path: 'db.page-file',
+        name: 'orders.page.json',
+        path: 'page.page-file',
         docType: 'page',
+        storageFileType: 'page',
+        storageName: 'orders',
       },
       mode: 'patch_json',
       operations: [
@@ -294,9 +303,7 @@ describe('createJsonFileTools', () => {
     });
     expect(filesystem.writeFile).toHaveBeenLastCalledWith('page-file', {
       title: 'Orders',
-      fields: [
-        { name: 'orderCode' },
-      ],
+      fields: [{ name: 'orderCode' }],
       metadata: {
         title: '订单页',
       },
@@ -347,9 +354,7 @@ describe('createJsonFileTools', () => {
     await expect(
       patchJson!.execute({
         fileId: 'page-file',
-        operations: [
-          { op: 'add', path: '$.components/-/tabs/-', value: { name: 'approval' } },
-        ],
+        operations: [{ op: 'add', path: '$.components/-/tabs/-', value: { name: 'approval' } }],
       }),
     ).rejects.toThrow(
       'patch_json add $.components/-/tabs/-: Append token "-" can only be used as the final segment of a path',
@@ -381,9 +386,7 @@ describe('createJsonFileTools', () => {
     await expect(
       patchJson!.execute({
         fileId: 'page-file',
-        operations: [
-          { op: 'test', path: '/name', value: 'unexpected' },
-        ],
+        operations: [{ op: 'test', path: '/name', value: 'unexpected' }],
       }),
     ).rejects.toThrow('patch_json test /name: Test operation failed');
 
@@ -397,10 +400,10 @@ describe('createJsonFileTools', () => {
     const createFile = tools.find((tool) => tool.name === 'create_json_file');
 
     const readResult = await readJson!.execute({
-      name: 'orders.page.json.txt',
+      name: 'orders.page.json',
     });
 
-    expect(readResult.summary).toBe('Read orders.page.json.txt');
+    expect(readResult.summary).toBe('Read orders.page.json');
     expect(filesystem.readFile).toHaveBeenCalledWith('page-file');
 
     await expect(
@@ -412,7 +415,7 @@ describe('createJsonFileTools', () => {
         },
       }),
     ).rejects.toThrow(
-      'Supported txt JSON document already exists: orders.page.json.txt. Use replace_json or modify_json instead.',
+      'Supported JSON document already exists: orders.page.json. Use replace_json or modify_json instead.',
     );
   });
 
@@ -424,7 +427,7 @@ describe('createJsonFileTools', () => {
 
     const result = await deleteJson!.execute({
       fileIds: ['api-file'],
-      names: ['orders.page.json.txt'],
+      names: ['orders.page.json'],
     });
 
     expect(commands.execute).toHaveBeenCalledWith('fs.deleteNode', { nodeId: 'api-file' });
@@ -438,12 +441,16 @@ describe('createJsonFileTools', () => {
           name: 'orders.api.json.txt',
           path: 'db.api-file',
           docType: 'api',
+          storageFileType: 'db',
+          storageName: 'orders.api.json.txt',
         },
         {
           fileId: 'page-file',
-          name: 'orders.page.json.txt',
-          path: 'db.page-file',
+          name: 'orders.page.json',
+          path: 'page.page-file',
           docType: 'page',
+          storageFileType: 'page',
+          storageName: 'orders',
         },
       ],
     });
@@ -456,7 +463,7 @@ describe('createJsonFileTools', () => {
 
     await expect(
       deleteJson!.execute({
-        name: 'orders.page.json.txt',
+        name: 'orders.page.json',
       }),
     ).rejects.toThrow('Plugin command service is unavailable');
   });

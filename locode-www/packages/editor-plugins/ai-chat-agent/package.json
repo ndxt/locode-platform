@@ -23,6 +23,7 @@
     "@shenbi/ai-contracts": "workspace:*",
     "@shenbi/editor-plugin-ai-chat": "workspace:*",
     "@shenbi/editor-plugin-api": "workspace:*",
+    "@shenbi/schema": "workspace:*",
     "lucide-react": "^0.575.0",
     "markdown-it": "^14.1.1"
   },

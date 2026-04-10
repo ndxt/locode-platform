@@ -1,5 +1,9 @@
 import type { PluginContext, PluginFileSystemService } from '@shenbi/editor-plugin-api';
-import { applyJsonPatchOperations, setJsonPathValue, type JsonPatchOperationType } from './json-path';
+import {
+  applyJsonPatchOperations,
+  setJsonPathValue,
+  type JsonPatchOperationType,
+} from './json-path';
 import type { AgentTool } from './types';
 
 export type SupportedDocType = 'page' | 'api' | 'model';
@@ -10,12 +14,14 @@ export interface SupportedJsonFile {
   path: string;
   docType: SupportedDocType;
   parentId?: string;
+  storageFileType: 'page' | 'db';
+  storageName: string;
 }
 
-const DOC_SUFFIXES: Record<SupportedDocType, string> = {
-  page: '.page.json.txt',
-  api: '.api.json.txt',
-  model: '.model.json.txt',
+const DOC_CONFIG: Record<SupportedDocType, { suffix: string; fileType: 'page' | 'db' }> = {
+  page: { suffix: '.page.json', fileType: 'page' },
+  api: { suffix: '.api.json.txt', fileType: 'db' },
+  model: { suffix: '.model.json.txt', fileType: 'db' },
 };
 
 interface FileOptionLike {
@@ -48,14 +54,28 @@ function requireCommandService(context: PluginContext) {
   return context.commands;
 }
 
+function getDocSuffix(docType: SupportedDocType): string {
+  return DOC_CONFIG[docType].suffix;
+}
+
+function ensureDisplayName(name: string, docType: SupportedDocType): string {
+  const suffix = getDocSuffix(docType);
+  return name.endsWith(suffix) ? name : `${name}${suffix}`;
+}
+
+function stripDisplaySuffix(name: string, docType: SupportedDocType): string {
+  const suffix = getDocSuffix(docType);
+  return name.endsWith(suffix) ? name.slice(0, -suffix.length) : name;
+}
+
 function inferDocType(name: string): SupportedDocType | null {
-  if (name.endsWith(DOC_SUFFIXES.page)) {
+  if (name.endsWith(getDocSuffix('page'))) {
     return 'page';
   }
-  if (name.endsWith(DOC_SUFFIXES.api)) {
+  if (name.endsWith(getDocSuffix('api'))) {
     return 'api';
   }
-  if (name.endsWith(DOC_SUFFIXES.model)) {
+  if (name.endsWith(getDocSuffix('model'))) {
     return 'model';
   }
   return null;
@@ -76,19 +96,35 @@ async function listSupportedFiles(
   cache?: SupportedFileCache,
 ): Promise<SupportedJsonFile[]> {
   const filesystem = requireFilesystem(context);
-  const options = filesystem.queryFileOptions?.('db') ?? [];
-  const discovered = (options as FileOptionLike[])
-    .map((option) => {
-      const name = option.label ?? '';
-      const docType = inferDocType(name);
+  const discovered = (Object.keys(DOC_CONFIG) as SupportedDocType[])
+    .flatMap((requestedDocType) => {
+      const config = DOC_CONFIG[requestedDocType];
+      return (filesystem.queryFileOptions?.(config.fileType) ?? []).map((option) => ({
+        option: option as FileOptionLike,
+        requestedDocType,
+      }));
+    })
+    .map(({ option, requestedDocType }) => {
+      const optionLabel = option.label ?? '';
+      const docType =
+        DOC_CONFIG[requestedDocType].fileType === 'page'
+          ? requestedDocType
+          : inferDocType(optionLabel);
       if (!option.rawValue || !docType) {
         return null;
       }
+      const storageName =
+        DOC_CONFIG[docType].fileType === 'page'
+          ? stripDisplaySuffix(optionLabel, docType)
+          : optionLabel;
+      const name = ensureDisplayName(storageName, docType);
       return {
         fileId: option.rawValue,
         name,
-        path: option.path ?? `db.${option.rawValue}`,
+        path: option.path ?? `${DOC_CONFIG[docType].fileType}.${option.rawValue}`,
         docType,
+        storageFileType: DOC_CONFIG[docType].fileType,
+        storageName,
         ...(option.parentId ? { parentId: option.parentId } : {}),
       } satisfies SupportedJsonFile;
     })
@@ -118,9 +154,14 @@ async function readSupportedFile(
 ): Promise<{ meta: SupportedJsonFile; content: Record<string, unknown> }> {
   const files = await listSupportedFiles(context, cache);
   const normalizedIdentifier = fileIdentifier.trim();
-  const meta = files.find((file) => file.fileId === normalizedIdentifier || file.name === normalizedIdentifier);
+  const meta = files.find(
+    (file) =>
+      file.fileId === normalizedIdentifier ||
+      file.name === normalizedIdentifier ||
+      file.storageName === normalizedIdentifier,
+  );
   if (!meta) {
-    throw new Error(`Supported txt JSON document not found: ${fileIdentifier}`);
+    throw new Error(`Supported JSON document not found: ${fileIdentifier}`);
   }
   const content = await requireFilesystem(context).readFile(meta.fileId);
   return { meta, content };
@@ -130,8 +171,12 @@ function normalizeFileIdentifiers(input: Record<string, unknown>): string[] {
   const identifiers = [
     typeof input.fileId === 'string' ? input.fileId : '',
     typeof input.name === 'string' ? input.name : '',
-    ...(Array.isArray(input.fileIds) ? input.fileIds.filter((value): value is string => typeof value === 'string') : []),
-    ...(Array.isArray(input.names) ? input.names.filter((value): value is string => typeof value === 'string') : []),
+    ...(Array.isArray(input.fileIds)
+      ? input.fileIds.filter((value): value is string => typeof value === 'string')
+      : []),
+    ...(Array.isArray(input.names)
+      ? input.names.filter((value): value is string => typeof value === 'string')
+      : []),
   ]
     .map((value) => value.trim())
     .filter(Boolean);
@@ -151,15 +196,21 @@ async function resolveSupportedFiles(
 
   const files = await listSupportedFiles(context, cache);
   const resolved = identifiers.map((identifier) => {
-    const matched = files.find((file) => file.fileId === identifier || file.name === identifier);
+    const matched = files.find(
+      (file) =>
+        file.fileId === identifier || file.name === identifier || file.storageName === identifier,
+    );
     if (!matched) {
-      throw new Error(`Supported txt JSON document not found: ${identifier}`);
+      throw new Error(`Supported JSON document not found: ${identifier}`);
     }
     return matched;
   });
 
   return resolved
-    .filter((file, index, list) => list.findIndex((candidate) => candidate.fileId === file.fileId) === index)
+    .filter(
+      (file, index, list) =>
+        list.findIndex((candidate) => candidate.fileId === file.fileId) === index,
+    )
     .sort((left, right) => left.name.localeCompare(right.name));
 }
 
@@ -173,21 +224,34 @@ function normalizePatchOperations(value: unknown): PatchJsonOperationInput[] {
       return [];
     }
     const op = (item as { op?: unknown }).op;
-    const path = typeof (item as { path?: unknown }).path === 'string'
-      ? (item as { path: string }).path.trim()
-      : '';
+    const path =
+      typeof (item as { path?: unknown }).path === 'string'
+        ? (item as { path: string }).path.trim()
+        : '';
     if (
-      (op !== 'set' && op !== 'delete' && op !== 'insert' && op !== 'replace' && op !== 'add' && op !== 'remove' && op !== 'test')
-      || !path
+      (op !== 'set' &&
+        op !== 'delete' &&
+        op !== 'insert' &&
+        op !== 'replace' &&
+        op !== 'add' &&
+        op !== 'remove' &&
+        op !== 'test') ||
+      !path
     ) {
       return [];
     }
-    return [{
-      op,
-      path,
-      ...((item as { value?: unknown }).value !== undefined ? { value: (item as { value?: unknown }).value } : {}),
-      ...(Object.prototype.hasOwnProperty.call(item, 'oldValue') ? { oldValue: (item as { oldValue?: unknown }).oldValue } : {}),
-    }];
+    return [
+      {
+        op,
+        path,
+        ...((item as { value?: unknown }).value !== undefined
+          ? { value: (item as { value?: unknown }).value }
+          : {}),
+        ...(Object.prototype.hasOwnProperty.call(item, 'oldValue')
+          ? { oldValue: (item as { oldValue?: unknown }).oldValue }
+          : {}),
+      },
+    ];
   });
 }
 
@@ -217,7 +281,8 @@ export function createJsonFileTools(context: PluginContext): AgentTool[] {
   return [
     {
       name: 'list_files',
-      description: 'List supported .page.json.txt, .api.json.txt, and .model.json.txt db files.',
+      description:
+        'List supported formal .page.json page files and .api.json.txt/.model.json.txt shadow docs.',
       inputSchema: '{ "docType"?: "page" | "api" | "model" }',
       async execute(input) {
         const requestedType =
@@ -225,12 +290,14 @@ export function createJsonFileTools(context: PluginContext): AgentTool[] {
             ? input.docType
             : undefined;
         const files = await listSupportedFiles(context, fileCache);
-        const filtered = requestedType ? files.filter((file) => file.docType === requestedType) : files;
+        const filtered = requestedType
+          ? files.filter((file) => file.docType === requestedType)
+          : files;
         return {
           summary:
             filtered.length > 0
               ? `Found ${filtered.length} supported file(s)`
-              : 'No supported txt JSON files found',
+              : 'No supported JSON files found',
           output: {
             files: filtered,
           },
@@ -239,12 +306,16 @@ export function createJsonFileTools(context: PluginContext): AgentTool[] {
     },
     {
       name: 'read_json',
-      description: 'Read a supported JSON txt document by fileId.',
-      inputSchema: '{ "fileId": "..." } or { "name": "...page.json.txt" }',
+      description: 'Read a supported JSON document by fileId or name.',
+      inputSchema:
+        '{ "fileId": "..." } or { "name": "...page.json" | "...api.json.txt" | "...model.json.txt" }',
       async execute(input) {
-        const fileIdentifier = typeof input.fileId === 'string'
-          ? input.fileId
-          : (typeof input.name === 'string' ? input.name : '');
+        const fileIdentifier =
+          typeof input.fileId === 'string'
+            ? input.fileId
+            : typeof input.name === 'string'
+              ? input.name
+              : '';
         if (!fileIdentifier) {
           throw new Error('read_json requires fileId or name');
         }
@@ -260,7 +331,8 @@ export function createJsonFileTools(context: PluginContext): AgentTool[] {
     },
     {
       name: 'create_json_file',
-      description: 'Create a new supported JSON txt document as a db file.',
+      description:
+        'Create a supported JSON document. Page docs are formal page files; api/model docs are db shadow docs.',
       inputSchema:
         '{ "docType": "page" | "api" | "model", "baseName": "...", "parentId"?: "...", "content": { ... } }',
       async execute(input) {
@@ -277,22 +349,32 @@ export function createJsonFileTools(context: PluginContext): AgentTool[] {
           throw new Error('create_json_file content must be a JSON object');
         }
         const safeBaseName = sanitizeBaseName(baseName, docType);
-        const fileName = `${safeBaseName}.${docType}.json.txt`;
-        const existing = (await listSupportedFiles(context, fileCache)).find((file) => file.name === fileName);
+        const storageName =
+          DOC_CONFIG[docType].fileType === 'page'
+            ? stripDisplaySuffix(safeBaseName, docType) || `untitled-${docType}`
+            : ensureDisplayName(safeBaseName, docType);
+        const fileName = ensureDisplayName(storageName, docType);
+        const existing = (await listSupportedFiles(context, fileCache)).find(
+          (file) => file.name === fileName,
+        );
         if (existing) {
-          throw new Error(`Supported txt JSON document already exists: ${fileName}. Use replace_json or modify_json instead.`);
+          throw new Error(
+            `Supported JSON document already exists: ${fileName}. Use replace_json or modify_json instead.`,
+          );
         }
         const fileId = await requireFilesystem(context).createFile(
-          fileName,
-          'db',
+          storageName,
+          DOC_CONFIG[docType].fileType,
           content as Record<string, unknown>,
           typeof input.parentId === 'string' ? input.parentId : undefined,
         );
         const createdMeta: SupportedJsonFile = {
           fileId,
           name: fileName,
-          path: `db.${fileId}`,
+          path: `${DOC_CONFIG[docType].fileType}.${fileId}`,
           docType,
+          storageFileType: DOC_CONFIG[docType].fileType,
+          storageName,
           ...(typeof input.parentId === 'string' ? { parentId: input.parentId } : {}),
         };
         fileCache.set(fileId, createdMeta);
@@ -306,7 +388,7 @@ export function createJsonFileTools(context: PluginContext): AgentTool[] {
     },
     {
       name: 'delete_json_file',
-      description: 'Delete one or more supported JSON txt documents.',
+      description: 'Delete one or more supported JSON documents.',
       inputSchema:
         '{ "fileId": "..." } or { "name": "...json.txt" } or { "fileIds": ["..."] } or { "names": ["...json.txt"] }',
       async execute(input) {
@@ -318,7 +400,8 @@ export function createJsonFileTools(context: PluginContext): AgentTool[] {
         }
 
         return {
-          summary: files.length === 1 ? `已删除 ${files[0]?.name}` : `已删除 ${files.length} 个文档`,
+          summary:
+            files.length === 1 ? `已删除 ${files[0]?.name}` : `已删除 ${files.length} 个文档`,
           output: {
             files,
           },
@@ -327,12 +410,16 @@ export function createJsonFileTools(context: PluginContext): AgentTool[] {
     },
     {
       name: 'replace_json',
-      description: 'Replace the full JSON content of a supported txt document.',
-      inputSchema: '{ "fileId": "...", "content": { ... } } or { "name": "...", "content": { ... } }',
+      description: 'Replace the full JSON content of a supported JSON document.',
+      inputSchema:
+        '{ "fileId": "...", "content": { ... } } or { "name": "...", "content": { ... } }',
       async execute(input) {
-        const fileIdentifier = typeof input.fileId === 'string'
-          ? input.fileId
-          : (typeof input.name === 'string' ? input.name : '');
+        const fileIdentifier =
+          typeof input.fileId === 'string'
+            ? input.fileId
+            : typeof input.name === 'string'
+              ? input.name
+              : '';
         const content = input.content;
         if (!fileIdentifier) {
           throw new Error('replace_json requires fileId or name');
@@ -352,13 +439,16 @@ export function createJsonFileTools(context: PluginContext): AgentTool[] {
     },
     {
       name: 'modify_json',
-      description: 'Update one JSON path in a supported txt document.',
+      description: 'Update one JSON path in a supported JSON document.',
       inputSchema:
         '{ "fileId": "...", "path": "$.field" | "/field/0", "value": <json value> } or { "name": "...", ... }',
       async execute(input) {
-        const fileIdentifier = typeof input.fileId === 'string'
-          ? input.fileId
-          : (typeof input.name === 'string' ? input.name : '');
+        const fileIdentifier =
+          typeof input.fileId === 'string'
+            ? input.fileId
+            : typeof input.name === 'string'
+              ? input.name
+              : '';
         const path = typeof input.path === 'string' ? input.path : '';
         if (!fileIdentifier) {
           throw new Error('modify_json requires fileId or name');
@@ -380,13 +470,16 @@ export function createJsonFileTools(context: PluginContext): AgentTool[] {
     },
     {
       name: 'patch_json',
-      description: 'Apply multiple JSON patch operations to one supported txt document.',
+      description: 'Apply multiple JSON patch operations to one supported JSON document.',
       inputSchema:
         '{ "fileId": "..." | "name": "...", "operations": [{ "op": "set" | "delete" | "insert" | "replace" | "add" | "remove" | "test", "path": "$.field" | "$.items[0]" | "/field/0" | "/field/-", "value"?: <json>, "oldValue"?: <json> }] }',
       async execute(input) {
-        const fileIdentifier = typeof input.fileId === 'string'
-          ? input.fileId
-          : (typeof input.name === 'string' ? input.name : '');
+        const fileIdentifier =
+          typeof input.fileId === 'string'
+            ? input.fileId
+            : typeof input.name === 'string'
+              ? input.name
+              : '';
         if (!fileIdentifier) {
           throw new Error('patch_json requires fileId or name');
         }
@@ -409,10 +502,14 @@ export function createJsonFileTools(context: PluginContext): AgentTool[] {
             changeSummary: operationSummary,
             stats: {
               total: operations.length,
-              set: operations.filter((operation) => operation.op === 'set' || operation.op === 'add').length,
+              set: operations.filter(
+                (operation) => operation.op === 'set' || operation.op === 'add',
+              ).length,
               replace: operations.filter((operation) => operation.op === 'replace').length,
               insert: operations.filter((operation) => operation.op === 'insert').length,
-              delete: operations.filter((operation) => operation.op === 'delete' || operation.op === 'remove').length,
+              delete: operations.filter(
+                (operation) => operation.op === 'delete' || operation.op === 'remove',
+              ).length,
               test: operations.filter((operation) => operation.op === 'test').length,
             },
           },
@@ -423,5 +520,5 @@ export function createJsonFileTools(context: PluginContext): AgentTool[] {
 }
 
 export function getSupportedDocSuffixes(): string[] {
-  return Object.values(DOC_SUFFIXES);
+  return Object.values(DOC_CONFIG).map((config) => config.suffix);
 }

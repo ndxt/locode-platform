@@ -13,7 +13,7 @@ const TOOL_CALL_PATTERN = /<tool\s+name="([^"]+)"\s*>([\s\S]*?)<\/tool>/i;
 const EXECUTION_PLAN_PATTERN = /<execution_plan\s*>([\s\S]*?)<\/execution_plan>/i;
 
 const DOC_SUFFIXES = {
-  page: '.page.json.txt',
+  page: '.page.json',
   api: '.api.json.txt',
   model: '.model.json.txt',
 } as const;
@@ -23,7 +23,10 @@ function stripCodeFence(text: string): string {
   if (!trimmed.startsWith('```')) {
     return trimmed;
   }
-  return trimmed.replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/i, '').trim();
+  return trimmed
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
 }
 
 function closeBalancedJsonObject(source: string): string {
@@ -178,22 +181,18 @@ function normalizeDocType(value: unknown): AgentSummaryDocType {
 }
 
 function normalizeChange(value: unknown): AgentSummaryChangeKind {
-  return value === 'created' || value === 'modified' || value === 'deleted'
-    ? value
-    : 'modified';
+  return value === 'created' || value === 'modified' || value === 'deleted' ? value : 'modified';
 }
 
 function normalizeTaskAction(value: unknown): AgentTaskAction | null {
-  return value === 'create' || value === 'modify' || value === 'delete'
-    ? value
-    : null;
+  return value === 'create' || value === 'modify' || value === 'delete' ? value : null;
 }
 
 function normalizeWorkerRole(value: unknown): AgentWorkerRole | null {
-  return value === 'page-specialist'
-    || value === 'api-specialist'
-    || value === 'model-specialist'
-    || value === 'cleanup-specialist'
+  return value === 'page-specialist' ||
+    value === 'api-specialist' ||
+    value === 'model-specialist' ||
+    value === 'cleanup-specialist'
     ? value
     : null;
 }
@@ -228,10 +227,10 @@ function hasValidTaskFileName(
   }
   const normalized = fileName.trim().toLowerCase();
   if (
-    normalized === '(none)'
-    || normalized === 'none'
-    || normalized === 'n/a'
-    || normalized === 'null'
+    normalized === '(none)' ||
+    normalized === 'none' ||
+    normalized === 'n/a' ||
+    normalized === 'null'
   ) {
     return false;
   }
@@ -261,40 +260,43 @@ function parseExecutionPlanObject(rawInput: string): ParsedExecutionPlan['plan']
     if (!task || typeof task !== 'object') {
       return [];
     }
-    const id = typeof (task as { id?: unknown }).id === 'string'
-      ? (task as { id: string }).id.trim()
-      : '';
+    const id =
+      typeof (task as { id?: unknown }).id === 'string' ? (task as { id: string }).id.trim() : '';
     const owner = normalizeWorkerRole((task as { owner?: unknown }).owner);
     const action = normalizeTaskAction((task as { action?: unknown }).action);
     const docType = normalizeDocType((task as { docType?: unknown }).docType);
-    const fileName = typeof (task as { fileName?: unknown }).fileName === 'string'
-      ? (task as { fileName: string }).fileName.trim()
-      : '';
-    const purpose = typeof (task as { purpose?: unknown }).purpose === 'string'
-      ? (task as { purpose: string }).purpose.trim()
-      : '';
-    const acceptanceCriteria = Array.isArray((task as { acceptanceCriteria?: unknown }).acceptanceCriteria)
+    const fileName =
+      typeof (task as { fileName?: unknown }).fileName === 'string'
+        ? (task as { fileName: string }).fileName.trim()
+        : '';
+    const purpose =
+      typeof (task as { purpose?: unknown }).purpose === 'string'
+        ? (task as { purpose: string }).purpose.trim()
+        : '';
+    const acceptanceCriteria = Array.isArray(
+      (task as { acceptanceCriteria?: unknown }).acceptanceCriteria,
+    )
       ? (task as { acceptanceCriteria: unknown[] }).acceptanceCriteria.filter(
-        (value): value is string => typeof value === 'string' && value.trim().length > 0,
-      )
+          (value): value is string => typeof value === 'string' && value.trim().length > 0,
+        )
       : [];
     const dependsOn = Array.isArray((task as { dependsOn?: unknown }).dependsOn)
       ? (task as { dependsOn: unknown[] }).dependsOn.filter(
-        (value): value is string => typeof value === 'string' && value.trim().length > 0,
-      )
+          (value): value is string => typeof value === 'string' && value.trim().length > 0,
+        )
       : [];
     const contextHints = Array.isArray((task as { contextHints?: unknown }).contextHints)
       ? (task as { contextHints: unknown[] }).contextHints.filter(
-        (value): value is string => typeof value === 'string' && value.trim().length > 0,
-      )
+          (value): value is string => typeof value === 'string' && value.trim().length > 0,
+        )
       : [];
     if (
-      !id
-      || !owner
-      || !action
-      || (docType !== 'page' && docType !== 'api' && docType !== 'model')
-      || !hasValidTaskFileName(action, docType, fileName)
-      || acceptanceCriteria.length === 0
+      !id ||
+      !owner ||
+      !action ||
+      (docType !== 'page' && docType !== 'api' && docType !== 'model') ||
+      !hasValidTaskFileName(action, docType, fileName) ||
+      acceptanceCriteria.length === 0
     ) {
       return [];
     }
@@ -320,10 +322,10 @@ function parseExecutionPlanObject(rawInput: string): ParsedExecutionPlan['plan']
     tasks,
     ...(Array.isArray(parsed.nextSuggestions)
       ? {
-        nextSuggestions: parsed.nextSuggestions.filter(
-          (value): value is string => typeof value === 'string' && value.trim().length > 0,
-        ),
-      }
+          nextSuggestions: parsed.nextSuggestions.filter(
+            (value): value is string => typeof value === 'string' && value.trim().length > 0,
+          ),
+        }
       : {}),
   };
 }

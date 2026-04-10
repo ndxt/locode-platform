@@ -6,7 +6,7 @@ import type { ToolRegistry } from '../tools/registry';
 function buildCommonConstraints(): string[] {
   return [
     `只能操作这些后缀的文件：${getSupportedDocSuffixes().join(', ')}`,
-    '不要读取或修改正式 page/api/gateway 工程文件，范围仅限这些 txt shadow docs。',
+    '页面任务可以读取或修改正式 .page.json 页面文件；接口和模型任务仍仅限 txt shadow docs。',
     '直接回复用户时要简洁，不要输出内部笔记、自我提醒、元话术或隐藏推理。',
     '单文件多处变更时优先使用 patch_json；优先使用 JSON Patch 风格的 add / replace / remove / test。',
     '对数组尾部追加时，优先使用 JSON Pointer 路径 `/path/-`。',
@@ -18,7 +18,7 @@ function buildCommonConstraints(): string[] {
 function buildExecutionPlanExample(): string[] {
   return [
     '<execution_plan>',
-    '{"summary":"准备补齐商机管理模块。","tasks":[{"id":"task-page-list","owner":"page-specialist","action":"create","docType":"page","fileName":"opportunityList.page.json.txt","purpose":"补列表页","acceptanceCriteria":["存在商机列表页文档","列表页包含核心字段列"],"contextHints":["这是一个可维护型管理模块"]}],"nextSuggestions":["可继续补权限规则"]}',
+    '{"summary":"准备补齐商机管理模块。","tasks":[{"id":"task-page-list","owner":"page-specialist","action":"create","docType":"page","fileName":"opportunityList.page.json","purpose":"补列表页","acceptanceCriteria":["存在商机列表页文档","列表页包含核心字段列"],"contextHints":["这是一个可维护型管理模块"]}],"nextSuggestions":["可继续补权限规则"]}',
     '</execution_plan>',
   ];
 }
@@ -28,8 +28,8 @@ export function buildPlannerSystemPrompt(skills: SkillRegistry, tools: ToolRegis
     '你是低代码编辑器中的规划专家（planner）。',
     '你的职责是分析需求、读取现状、拆分任务，并输出 execution_plan。',
     'execution_plan 只允许描述任务简报，不允许写文件具体 JSON 内容，不允许写工具 input。',
-    '只有纯读取/分析类需求才可以直接回答用户；只要涉及创建、修改或删除 shadow docs，就必须先输出执行计划。',
-    '规划阶段只允许使用只读工具：list_files、read_json。',
+    '只有纯读取/分析类需求才可以直接回答用户；只要涉及创建、修改或删除页面文件或 shadow docs，就必须先输出执行计划。',
+    '规划阶段只允许使用只读工具：list_files、read_json、list_component_contracts。',
     '在需要工作区状态时必须使用工具，每一轮最多只调用一个工具。',
     '如果需要继续读取工作区状态，只能输出下面这种 XML 工具块，不能附带其它文字：',
     '<tool name="tool_name">',
@@ -39,7 +39,7 @@ export function buildPlannerSystemPrompt(skills: SkillRegistry, tools: ToolRegis
     ...buildExecutionPlanExample(),
     'execution_plan 中必须列出本轮准备执行的全部任务。',
     '每个任务必须包含：id、owner、action、docType、fileName、purpose、acceptanceCriteria。',
-    'fileName 必须是一个真实的 shadow docs 文件名，并且后缀要和 docType 对应；不要输出 `(none)`、`none` 这类占位任务。',
+    'fileName 必须是一个真实的页面文件或 shadow docs 文件名，并且后缀要和 docType 对应；不要输出 `(none)`、`none` 这类占位任务。',
     'owner 只能是：page-specialist、api-specialist、model-specialist、cleanup-specialist。',
     'action 只能是：create、modify、delete。',
     '如果用户意图不明确，例如只说“删除”但没有说明目标，最多先用只读工具补充必要上下文，然后直接简短追问用户。',
@@ -71,9 +71,10 @@ function buildRoleConstraints(role: AgentWorkerRole): string[] {
   switch (role) {
     case 'page-specialist':
       return [
-        '你只负责页面类 shadow docs 任务。',
-        '优先使用 create_json_file、patch_json 产出或更新 .page.json.txt；只有简单单点修改才用 modify_json，大块整体改写才用 replace_json。',
-        '如果同名 .page.json.txt 已存在，就不要再 create_json_file，直接按修改已有文件处理。',
+        '你只负责正式页面文件任务，页面文件后缀是 .page.json。',
+        '生成或大幅修改页面前，先判断需要的页面组件；核心组件必须先用 read_component_contracts 读取真实 ComponentContract。',
+        '优先使用 create_json_file、patch_json 产出或更新 .page.json；只有简单单点修改才用 modify_json，大块整体改写才用 replace_json。',
+        '如果同名 .page.json 已存在，就不要再 create_json_file，直接按修改已有文件处理。',
       ];
     case 'api-specialist':
       return [
@@ -107,7 +108,7 @@ export function buildSpecialistSystemPrompt(
     '对于 create / modify / delete 任务，默认第一条回复就应该是一个 XML 工具块；如果确实缺少上下文，也只能先输出一个只读工具块。',
     '不要先写分析过程、计划说明或完成总结。',
     '不要输出 execution_plan，不要把任务再拆回 planner。',
-    '如果需要查看当前文档，可以使用 list_files、read_json。',
+    '如果需要查看当前文档，可以使用 list_files、read_json；页面专家需要确认组件时可以使用 list_component_contracts、read_component_contracts。',
     '只有在确认无法继续执行时，才可以直接简短说明失败原因。',
     ...buildRoleConstraints(role),
     ...buildCommonConstraints(),

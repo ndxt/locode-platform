@@ -17,7 +17,9 @@ describe('parseToolCall', () => {
   });
 
   it('recovers a missing closing brace in tool input', () => {
-    const parsed = parseToolCall('<tool name="create_json_file">\n{"docType":"model","content":{"name":"user"}\n</tool>');
+    const parsed = parseToolCall(
+      '<tool name="create_json_file">\n{"docType":"model","content":{"name":"user"}\n</tool>',
+    );
     expect(parsed?.input).toEqual({
       docType: 'model',
       content: {
@@ -35,11 +37,11 @@ describe('parseToolCall', () => {
 describe('parseExecutionPlan', () => {
   it('parses an execution plan block', () => {
     const parsed = parseExecutionPlan(
-      '<execution_plan>\n{"summary":"准备创建订单页。","tasks":[{"id":"task-page-orders","owner":"page-specialist","action":"create","docType":"page","fileName":"orders.page.json.txt","purpose":"列表页","acceptanceCriteria":["存在订单列表页文档","列表页包含订单字段列"]}]}\n</execution_plan>',
+      '<execution_plan>\n{"summary":"准备创建订单页。","tasks":[{"id":"task-page-orders","owner":"page-specialist","action":"create","docType":"page","fileName":"orders.page.json","purpose":"列表页","acceptanceCriteria":["存在订单列表页文档","列表页包含订单字段列"]}]}\n</execution_plan>',
     );
 
     expect(parsed).toEqual({
-      raw: '<execution_plan>\n{"summary":"准备创建订单页。","tasks":[{"id":"task-page-orders","owner":"page-specialist","action":"create","docType":"page","fileName":"orders.page.json.txt","purpose":"列表页","acceptanceCriteria":["存在订单列表页文档","列表页包含订单字段列"]}]}\n</execution_plan>',
+      raw: '<execution_plan>\n{"summary":"准备创建订单页。","tasks":[{"id":"task-page-orders","owner":"page-specialist","action":"create","docType":"page","fileName":"orders.page.json","purpose":"列表页","acceptanceCriteria":["存在订单列表页文档","列表页包含订单字段列"]}]}\n</execution_plan>',
       plan: {
         summary: '准备创建订单页。',
         tasks: [
@@ -48,7 +50,7 @@ describe('parseExecutionPlan', () => {
             owner: 'page-specialist',
             action: 'create',
             docType: 'page',
-            fileName: 'orders.page.json.txt',
+            fileName: 'orders.page.json',
             purpose: '列表页',
             acceptanceCriteria: ['存在订单列表页文档', '列表页包含订单字段列'],
           },

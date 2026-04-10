@@ -5,7 +5,9 @@ import { ToolRegistry } from '../tools/registry';
 
 type StreamingChunk = string | { delta?: string; preparedUserMessage?: string };
 
-function createStreamingClient(responses: Array<StreamingChunk | StreamingChunk[]>): AgentChatClient {
+function createStreamingClient(
+  responses: Array<StreamingChunk | StreamingChunk[]>,
+): AgentChatClient {
   return {
     chatStream: vi.fn(async function* () {
       const next = responses.shift() ?? '';
@@ -21,7 +23,11 @@ function createStreamingClient(responses: Array<StreamingChunk | StreamingChunk[
   };
 }
 
-function createLoop(client: AgentChatClient, plannerTools: ToolRegistry, executionTools: ToolRegistry) {
+function createLoop(
+  client: AgentChatClient,
+  plannerTools: ToolRegistry,
+  executionTools: ToolRegistry,
+) {
   return new AgentLoop({
     client,
     plannerTools,
@@ -35,7 +41,7 @@ describe('AgentLoop', () => {
   it('uses planner tasks plus specialists to execute confirmed work', async () => {
     const client = createStreamingClient([
       '<tool name="list_files">\n{}\n</tool>',
-      '<execution_plan>\n{"summary":"准备创建商机列表与模型文档。","tasks":[{"id":"task-page-list","owner":"page-specialist","action":"create","docType":"page","fileName":"opportunityList.page.json.txt","purpose":"补列表页","acceptanceCriteria":["存在商机列表页文档"]},{"id":"task-model-core","owner":"model-specialist","action":"create","docType":"model","fileName":"opportunity.model.json.txt","purpose":"补商机模型","acceptanceCriteria":["存在商机模型文档"]}]}\n</execution_plan>',
+      '<execution_plan>\n{"summary":"准备创建商机列表与模型文档。","tasks":[{"id":"task-page-list","owner":"page-specialist","action":"create","docType":"page","fileName":"opportunityList.page.json","purpose":"补列表页","acceptanceCriteria":["存在商机列表页文档"]},{"id":"task-model-core","owner":"model-specialist","action":"create","docType":"model","fileName":"opportunity.model.json.txt","purpose":"补商机模型","acceptanceCriteria":["存在商机模型文档"]}]}\n</execution_plan>',
       '<tool name="create_json_file">\n{"docType":"page","baseName":"opportunityList","content":{"name":"opportunityList"}}\n</tool>',
       '页面任务已完成。',
       '<tool name="create_json_file">\n{"docType":"model","baseName":"opportunity","content":{"name":"opportunity"}}\n</tool>',
@@ -48,12 +54,16 @@ describe('AgentLoop', () => {
     const createFile = vi
       .fn()
       .mockResolvedValueOnce({
-        summary: 'Created opportunityList.page.json.txt',
-        output: { file: { fileId: 'page-file', name: 'opportunityList.page.json.txt', docType: 'page' } },
+        summary: 'Created opportunityList.page.json',
+        output: {
+          file: { fileId: 'page-file', name: 'opportunityList.page.json', docType: 'page' },
+        },
       })
       .mockResolvedValueOnce({
         summary: 'Created opportunity.model.json.txt',
-        output: { file: { fileId: 'model-file', name: 'opportunity.model.json.txt', docType: 'model' } },
+        output: {
+          file: { fileId: 'model-file', name: 'opportunity.model.json.txt', docType: 'model' },
+        },
       });
 
     const plannerTools = new ToolRegistry([
@@ -63,7 +73,12 @@ describe('AgentLoop', () => {
     const executionTools = new ToolRegistry([
       { name: 'list_files', description: 'List files', inputSchema: '{}', execute: listFiles },
       { name: 'read_json', description: 'Read file', inputSchema: '{}', execute: vi.fn() },
-      { name: 'create_json_file', description: 'Create file', inputSchema: '{}', execute: createFile },
+      {
+        name: 'create_json_file',
+        description: 'Create file',
+        inputSchema: '{}',
+        execute: createFile,
+      },
       { name: 'replace_json', description: 'Replace file', inputSchema: '{}', execute: vi.fn() },
       { name: 'modify_json', description: 'Modify file', inputSchema: '{}', execute: vi.fn() },
       { name: 'delete_json_file', description: 'Delete file', inputSchema: '{}', execute: vi.fn() },
@@ -93,8 +108,14 @@ describe('AgentLoop', () => {
       expect.objectContaining({
         summary: '准备创建商机列表与模型文档。',
         tasks: expect.arrayContaining([
-          expect.objectContaining({ owner: 'page-specialist', fileName: 'opportunityList.page.json.txt' }),
-          expect.objectContaining({ owner: 'model-specialist', fileName: 'opportunity.model.json.txt' }),
+          expect.objectContaining({
+            owner: 'page-specialist',
+            fileName: 'opportunityList.page.json',
+          }),
+          expect.objectContaining({
+            owner: 'model-specialist',
+            fileName: 'opportunity.model.json.txt',
+          }),
         ]),
       }),
     );
@@ -105,16 +126,76 @@ describe('AgentLoop', () => {
     expect(events).toContain('done');
   });
 
+  it('lets page specialists read component contracts before creating PageSchema files', async () => {
+    const client = createStreamingClient([
+      '<execution_plan>\n{"summary":"准备创建商机列表页。","tasks":[{"id":"task-page-list","owner":"page-specialist","action":"create","docType":"page","fileName":"opportunityList.page.json","purpose":"补列表页","acceptanceCriteria":["存在符合 PageSchema 的商机列表页"]}]}\n</execution_plan>',
+      '<tool name="read_component_contracts">\n{"componentTypes":["Container","Table"]}\n</tool>',
+      '<tool name="create_json_file">\n{"docType":"page","baseName":"opportunityList","content":{"name":"opportunityList","body":[{"component":"Container","children":[{"component":"Table","props":{"dataSource":"{{ state.tableData }}"},"columns":[] }]}]}}\n</tool>',
+      '页面任务已完成。',
+    ]);
+    const readContracts = vi.fn(async () => ({
+      summary: 'Read 2 page component contract(s)',
+      output: {
+        contracts: [{ componentType: 'Container' }, { componentType: 'Table' }],
+        missingComponentTypes: [],
+      },
+    }));
+    const createFile = vi.fn(async () => ({
+      summary: 'Created opportunityList.page.json',
+      output: {
+        file: { fileId: 'page-file', name: 'opportunityList.page.json', docType: 'page' },
+      },
+    }));
+    const loop = createLoop(
+      client,
+      new ToolRegistry([
+        { name: 'list_files', description: 'List files', inputSchema: '{}', execute: vi.fn() },
+        { name: 'read_json', description: 'Read file', inputSchema: '{}', execute: vi.fn() },
+      ]),
+      new ToolRegistry([
+        { name: 'list_files', description: 'List files', inputSchema: '{}', execute: vi.fn() },
+        { name: 'read_json', description: 'Read file', inputSchema: '{}', execute: vi.fn() },
+        {
+          name: 'read_component_contracts',
+          description: 'Read contracts',
+          inputSchema: '{}',
+          execute: readContracts,
+        },
+        {
+          name: 'create_json_file',
+          description: 'Create file',
+          inputSchema: '{}',
+          execute: createFile,
+        },
+      ]),
+    );
+
+    await expect(
+      loop.run({
+        history: [],
+        prompt: '创建商机列表页',
+        model: 'demo-model',
+        thinkingEnabled: false,
+        requestExecutionConfirmation: async () => 'confirmed',
+      }),
+    ).resolves.toBe('');
+
+    expect(readContracts).toHaveBeenCalledWith({ componentTypes: ['Container', 'Table'] });
+    expect(createFile).toHaveBeenCalledTimes(1);
+  });
+
   it('repairs an invalid execution plan instead of failing the whole turn immediately', async () => {
     const client = createStreamingClient([
       '<execution_plan>\nsummary: 准备创建商机页面\ninvalid\n</execution_plan>',
-      '<execution_plan>\n{"summary":"准备创建商机页面。","tasks":[{"id":"task-page-list","owner":"page-specialist","action":"create","docType":"page","fileName":"opportunityList.page.json.txt","purpose":"补列表页","acceptanceCriteria":["存在商机列表页文档"]}]}\n</execution_plan>',
+      '<execution_plan>\n{"summary":"准备创建商机页面。","tasks":[{"id":"task-page-list","owner":"page-specialist","action":"create","docType":"page","fileName":"opportunityList.page.json","purpose":"补列表页","acceptanceCriteria":["存在商机列表页文档"]}]}\n</execution_plan>',
       '<tool name="create_json_file">\n{"docType":"page","baseName":"opportunityList","content":{"name":"opportunityList"}}\n</tool>',
       '页面任务已完成。',
     ]);
     const createFile = vi.fn(async () => ({
-      summary: 'Created opportunityList.page.json.txt',
-      output: { file: { fileId: 'page-file', name: 'opportunityList.page.json.txt', docType: 'page' } },
+      summary: 'Created opportunityList.page.json',
+      output: {
+        file: { fileId: 'page-file', name: 'opportunityList.page.json', docType: 'page' },
+      },
     }));
     const plannerTools = new ToolRegistry([
       { name: 'list_files', description: 'List files', inputSchema: '{}', execute: vi.fn() },
@@ -123,7 +204,12 @@ describe('AgentLoop', () => {
     const executionTools = new ToolRegistry([
       { name: 'list_files', description: 'List files', inputSchema: '{}', execute: vi.fn() },
       { name: 'read_json', description: 'Read file', inputSchema: '{}', execute: vi.fn() },
-      { name: 'create_json_file', description: 'Create file', inputSchema: '{}', execute: createFile },
+      {
+        name: 'create_json_file',
+        description: 'Create file',
+        inputSchema: '{}',
+        execute: createFile,
+      },
       { name: 'replace_json', description: 'Replace file', inputSchema: '{}', execute: vi.fn() },
       { name: 'modify_json', description: 'Modify file', inputSchema: '{}', execute: vi.fn() },
       { name: 'delete_json_file', description: 'Delete file', inputSchema: '{}', execute: vi.fn() },
@@ -152,14 +238,16 @@ describe('AgentLoop', () => {
 
   it('forces specialists to execute a mutating tool instead of only replying with text', async () => {
     const client = createStreamingClient([
-      '<execution_plan>\n{"summary":"准备创建商机页面。","tasks":[{"id":"task-page-list","owner":"page-specialist","action":"create","docType":"page","fileName":"opportunityList.page.json.txt","purpose":"补列表页","acceptanceCriteria":["存在商机列表页文档"]}]}\n</execution_plan>',
+      '<execution_plan>\n{"summary":"准备创建商机页面。","tasks":[{"id":"task-page-list","owner":"page-specialist","action":"create","docType":"page","fileName":"opportunityList.page.json","purpose":"补列表页","acceptanceCriteria":["存在商机列表页文档"]}]}\n</execution_plan>',
       '我已经完成页面文档创建。',
       '<tool name="create_json_file">\n{"docType":"page","baseName":"opportunityList","content":{"name":"opportunityList"}}\n</tool>',
       '页面任务已完成。',
     ]);
     const createFile = vi.fn(async () => ({
-      summary: 'Created opportunityList.page.json.txt',
-      output: { file: { fileId: 'page-file', name: 'opportunityList.page.json.txt', docType: 'page' } },
+      summary: 'Created opportunityList.page.json',
+      output: {
+        file: { fileId: 'page-file', name: 'opportunityList.page.json', docType: 'page' },
+      },
     }));
     const statuses: string[] = [];
     const loop = createLoop(
@@ -171,10 +259,20 @@ describe('AgentLoop', () => {
       new ToolRegistry([
         { name: 'list_files', description: 'List files', inputSchema: '{}', execute: vi.fn() },
         { name: 'read_json', description: 'Read file', inputSchema: '{}', execute: vi.fn() },
-        { name: 'create_json_file', description: 'Create file', inputSchema: '{}', execute: createFile },
+        {
+          name: 'create_json_file',
+          description: 'Create file',
+          inputSchema: '{}',
+          execute: createFile,
+        },
         { name: 'replace_json', description: 'Replace file', inputSchema: '{}', execute: vi.fn() },
         { name: 'modify_json', description: 'Modify file', inputSchema: '{}', execute: vi.fn() },
-        { name: 'delete_json_file', description: 'Delete file', inputSchema: '{}', execute: vi.fn() },
+        {
+          name: 'delete_json_file',
+          description: 'Delete file',
+          inputSchema: '{}',
+          execute: vi.fn(),
+        },
       ]),
     );
 
@@ -199,22 +297,29 @@ describe('AgentLoop', () => {
 
   it('lets specialists recover from patch_json failure by rereading and falling back to replace_json', async () => {
     const client = createStreamingClient([
-      '<execution_plan>\n{"summary":"准备修改商机页面。","tasks":[{"id":"task-page-form","owner":"page-specialist","action":"modify","docType":"page","fileName":"opportunityForm.page.json.txt","purpose":"补合同字段","acceptanceCriteria":["表单页包含合同字段"]}]}\n</execution_plan>',
-      '<tool name="patch_json">\n{"name":"opportunityForm.page.json.txt","operations":[{"op":"replace","path":"$.fields.contract","value":{"name":"contract"}}]}\n</tool>',
-      '<tool name="read_json">\n{"name":"opportunityForm.page.json.txt"}\n</tool>',
-      '<tool name="replace_json">\n{"name":"opportunityForm.page.json.txt","content":{"name":"opportunityForm","fields":[{"name":"contract"}]}}\n</tool>',
+      '<execution_plan>\n{"summary":"准备修改商机页面。","tasks":[{"id":"task-page-form","owner":"page-specialist","action":"modify","docType":"page","fileName":"opportunityForm.page.json","purpose":"补合同字段","acceptanceCriteria":["表单页包含合同字段"]}]}\n</execution_plan>',
+      '<tool name="patch_json">\n{"name":"opportunityForm.page.json","operations":[{"op":"replace","path":"$.fields.contract","value":{"name":"contract"}}]}\n</tool>',
+      '<tool name="read_json">\n{"name":"opportunityForm.page.json"}\n</tool>',
+      '<tool name="replace_json">\n{"name":"opportunityForm.page.json","content":{"name":"opportunityForm","fields":[{"name":"contract"}]}}\n</tool>',
       '页面任务已完成。',
     ]);
     const patchJson = vi.fn(async () => {
-      throw new Error('patch_json replace $.fields.contract: Final object segment can only be used on objects');
+      throw new Error(
+        'patch_json replace $.fields.contract: Final object segment can only be used on objects',
+      );
     });
     const readJson = vi.fn(async () => ({
-      summary: 'Read opportunityForm.page.json.txt',
-      output: { file: { fileId: 'page-file', name: 'opportunityForm.page.json.txt', docType: 'page' }, content: { name: 'opportunityForm', fields: [] } },
+      summary: 'Read opportunityForm.page.json',
+      output: {
+        file: { fileId: 'page-file', name: 'opportunityForm.page.json', docType: 'page' },
+        content: { name: 'opportunityForm', fields: [] },
+      },
     }));
     const replaceJson = vi.fn(async () => ({
-      summary: 'Replaced opportunityForm.page.json.txt',
-      output: { file: { fileId: 'page-file', name: 'opportunityForm.page.json.txt', docType: 'page' } },
+      summary: 'Replaced opportunityForm.page.json',
+      output: {
+        file: { fileId: 'page-file', name: 'opportunityForm.page.json', docType: 'page' },
+      },
     }));
     const statuses: string[] = [];
     const loop = createLoop(
@@ -226,11 +331,26 @@ describe('AgentLoop', () => {
       new ToolRegistry([
         { name: 'list_files', description: 'List files', inputSchema: '{}', execute: vi.fn() },
         { name: 'read_json', description: 'Read file', inputSchema: '{}', execute: readJson },
-        { name: 'create_json_file', description: 'Create file', inputSchema: '{}', execute: vi.fn() },
+        {
+          name: 'create_json_file',
+          description: 'Create file',
+          inputSchema: '{}',
+          execute: vi.fn(),
+        },
         { name: 'patch_json', description: 'Patch file', inputSchema: '{}', execute: patchJson },
-        { name: 'replace_json', description: 'Replace file', inputSchema: '{}', execute: replaceJson },
+        {
+          name: 'replace_json',
+          description: 'Replace file',
+          inputSchema: '{}',
+          execute: replaceJson,
+        },
         { name: 'modify_json', description: 'Modify file', inputSchema: '{}', execute: vi.fn() },
-        { name: 'delete_json_file', description: 'Delete file', inputSchema: '{}', execute: vi.fn() },
+        {
+          name: 'delete_json_file',
+          description: 'Delete file',
+          inputSchema: '{}',
+          execute: vi.fn(),
+        },
       ]),
     );
 
@@ -257,29 +377,38 @@ describe('AgentLoop', () => {
 
   it('lets create tasks recover from duplicate create_json_file by rereading and switching tools', async () => {
     const client = createStreamingClient([
-      '<execution_plan>\n{"summary":"准备创建商机表单页。","tasks":[{"id":"task-page-form","owner":"page-specialist","action":"create","docType":"page","fileName":"opportunityForm.page.json.txt","purpose":"补表单页","acceptanceCriteria":["存在商机表单页文档"]}]}\n</execution_plan>',
+      '<execution_plan>\n{"summary":"准备创建商机表单页。","tasks":[{"id":"task-page-form","owner":"page-specialist","action":"create","docType":"page","fileName":"opportunityForm.page.json","purpose":"补表单页","acceptanceCriteria":["存在商机表单页文档"]}]}\n</execution_plan>',
       '<tool name="create_json_file">\n{"docType":"page","baseName":"opportunityForm","content":{"name":"opportunityForm"}}\n</tool>',
       '<tool name="create_json_file">\n{"docType":"page","baseName":"opportunityForm","content":{"name":"opportunityForm","title":"商机表单"}}\n</tool>',
-      '<tool name="read_json">\n{"name":"opportunityForm.page.json.txt"}\n</tool>',
-      '<tool name="replace_json">\n{"name":"opportunityForm.page.json.txt","content":{"name":"opportunityForm","title":"商机表单"}}\n</tool>',
+      '<tool name="read_json">\n{"name":"opportunityForm.page.json"}\n</tool>',
+      '<tool name="replace_json">\n{"name":"opportunityForm.page.json","content":{"name":"opportunityForm","title":"商机表单"}}\n</tool>',
       '页面任务已完成。',
     ]);
     const createFile = vi
       .fn()
       .mockResolvedValueOnce({
-        summary: 'Created opportunityForm.page.json.txt',
-        output: { file: { fileId: 'page-file', name: 'opportunityForm.page.json.txt', docType: 'page' } },
+        summary: 'Created opportunityForm.page.json',
+        output: {
+          file: { fileId: 'page-file', name: 'opportunityForm.page.json', docType: 'page' },
+        },
       })
       .mockRejectedValueOnce(
-        new Error('Supported txt JSON document already exists: opportunityForm.page.json.txt. Use replace_json or modify_json instead.'),
+        new Error(
+          'Supported JSON document already exists: opportunityForm.page.json. Use replace_json or modify_json instead.',
+        ),
       );
     const readJson = vi.fn(async () => ({
-      summary: 'Read opportunityForm.page.json.txt',
-      output: { file: { fileId: 'page-file', name: 'opportunityForm.page.json.txt', docType: 'page' }, content: { name: 'opportunityForm' } },
+      summary: 'Read opportunityForm.page.json',
+      output: {
+        file: { fileId: 'page-file', name: 'opportunityForm.page.json', docType: 'page' },
+        content: { name: 'opportunityForm' },
+      },
     }));
     const replaceJson = vi.fn(async () => ({
-      summary: 'Replaced opportunityForm.page.json.txt',
-      output: { file: { fileId: 'page-file', name: 'opportunityForm.page.json.txt', docType: 'page' } },
+      summary: 'Replaced opportunityForm.page.json',
+      output: {
+        file: { fileId: 'page-file', name: 'opportunityForm.page.json', docType: 'page' },
+      },
     }));
     const statuses: string[] = [];
     const loop = createLoop(
@@ -291,11 +420,26 @@ describe('AgentLoop', () => {
       new ToolRegistry([
         { name: 'list_files', description: 'List files', inputSchema: '{}', execute: vi.fn() },
         { name: 'read_json', description: 'Read file', inputSchema: '{}', execute: readJson },
-        { name: 'create_json_file', description: 'Create file', inputSchema: '{}', execute: createFile },
+        {
+          name: 'create_json_file',
+          description: 'Create file',
+          inputSchema: '{}',
+          execute: createFile,
+        },
         { name: 'patch_json', description: 'Patch file', inputSchema: '{}', execute: vi.fn() },
-        { name: 'replace_json', description: 'Replace file', inputSchema: '{}', execute: replaceJson },
+        {
+          name: 'replace_json',
+          description: 'Replace file',
+          inputSchema: '{}',
+          execute: replaceJson,
+        },
         { name: 'modify_json', description: 'Modify file', inputSchema: '{}', execute: vi.fn() },
-        { name: 'delete_json_file', description: 'Delete file', inputSchema: '{}', execute: vi.fn() },
+        {
+          name: 'delete_json_file',
+          description: 'Delete file',
+          inputSchema: '{}',
+          execute: vi.fn(),
+        },
       ]),
     );
 
@@ -328,9 +472,13 @@ describe('AgentLoop', () => {
       '<tool name="replace_json">\n{"name":"opportunity.api.json.txt","content":{"name":"opportunityApi","interfaces":[{"name":"submitApproval"}]}}\n</tool>',
       '接口任务已完成。',
     ]);
-    const createFile = vi.fn().mockRejectedValue(
-      new Error('Supported txt JSON document already exists: opportunity.api.json.txt. Use replace_json or modify_json instead.'),
-    );
+    const createFile = vi
+      .fn()
+      .mockRejectedValue(
+        new Error(
+          'Supported JSON document already exists: opportunity.api.json.txt. Use replace_json or modify_json instead.',
+        ),
+      );
     const readJson = vi.fn(async () => ({
       summary: 'Read opportunity.api.json.txt',
       output: {
@@ -352,11 +500,26 @@ describe('AgentLoop', () => {
       new ToolRegistry([
         { name: 'list_files', description: 'List files', inputSchema: '{}', execute: vi.fn() },
         { name: 'read_json', description: 'Read file', inputSchema: '{}', execute: readJson },
-        { name: 'create_json_file', description: 'Create file', inputSchema: '{}', execute: createFile },
+        {
+          name: 'create_json_file',
+          description: 'Create file',
+          inputSchema: '{}',
+          execute: createFile,
+        },
         { name: 'patch_json', description: 'Patch file', inputSchema: '{}', execute: vi.fn() },
-        { name: 'replace_json', description: 'Replace file', inputSchema: '{}', execute: replaceJson },
+        {
+          name: 'replace_json',
+          description: 'Replace file',
+          inputSchema: '{}',
+          execute: replaceJson,
+        },
         { name: 'modify_json', description: 'Modify file', inputSchema: '{}', execute: vi.fn() },
-        { name: 'delete_json_file', description: 'Delete file', inputSchema: '{}', execute: vi.fn() },
+        {
+          name: 'delete_json_file',
+          description: 'Delete file',
+          inputSchema: '{}',
+          execute: vi.fn(),
+        },
       ]),
     );
 
@@ -383,16 +546,20 @@ describe('AgentLoop', () => {
 
   it('lets specialists recover when replace_json content is not a JSON object', async () => {
     const client = createStreamingClient([
-      '<execution_plan>\n{"summary":"准备补详情页。","tasks":[{"id":"task-page-detail","owner":"page-specialist","action":"modify","docType":"page","fileName":"opportunityDetail.page.json.txt","purpose":"补详情页结构","acceptanceCriteria":["详情页存在完整对象内容"]}]}\n</execution_plan>',
-      '<tool name="read_json">\n{"name":"opportunityDetail.page.json.txt"}\n</tool>',
-      '<tool name="replace_json">\n{"name":"opportunityDetail.page.json.txt","content":[{"name":"detail"}]}\n</tool>',
-      '<tool name="replace_json">\n{"name":"opportunityDetail.page.json.txt","content":{"name":"opportunityDetail","components":[]}}\n</tool>',
+      '<execution_plan>\n{"summary":"准备补详情页。","tasks":[{"id":"task-page-detail","owner":"page-specialist","action":"modify","docType":"page","fileName":"opportunityDetail.page.json","purpose":"补详情页结构","acceptanceCriteria":["详情页存在完整对象内容"]}]}\n</execution_plan>',
+      '<tool name="read_json">\n{"name":"opportunityDetail.page.json"}\n</tool>',
+      '<tool name="replace_json">\n{"name":"opportunityDetail.page.json","content":[{"name":"detail"}]}\n</tool>',
+      '<tool name="replace_json">\n{"name":"opportunityDetail.page.json","content":{"name":"opportunityDetail","components":[]}}\n</tool>',
       '页面任务已完成。',
     ]);
     const readJson = vi.fn(async () => ({
-      summary: 'Read opportunityDetail.page.json.txt',
+      summary: 'Read opportunityDetail.page.json',
       output: {
-        file: { fileId: 'page-detail-file', name: 'opportunityDetail.page.json.txt', docType: 'page' },
+        file: {
+          fileId: 'page-detail-file',
+          name: 'opportunityDetail.page.json',
+          docType: 'page',
+        },
         content: { name: 'opportunityDetail', components: [] },
       },
     }));
@@ -400,9 +567,13 @@ describe('AgentLoop', () => {
       .fn()
       .mockRejectedValueOnce(new Error('replace_json content must be a JSON object'))
       .mockResolvedValueOnce({
-        summary: 'Replaced opportunityDetail.page.json.txt',
+        summary: 'Replaced opportunityDetail.page.json',
         output: {
-          file: { fileId: 'page-detail-file', name: 'opportunityDetail.page.json.txt', docType: 'page' },
+          file: {
+            fileId: 'page-detail-file',
+            name: 'opportunityDetail.page.json',
+            docType: 'page',
+          },
         },
       });
     const statuses: string[] = [];
@@ -415,11 +586,26 @@ describe('AgentLoop', () => {
       new ToolRegistry([
         { name: 'list_files', description: 'List files', inputSchema: '{}', execute: vi.fn() },
         { name: 'read_json', description: 'Read file', inputSchema: '{}', execute: readJson },
-        { name: 'create_json_file', description: 'Create file', inputSchema: '{}', execute: vi.fn() },
+        {
+          name: 'create_json_file',
+          description: 'Create file',
+          inputSchema: '{}',
+          execute: vi.fn(),
+        },
         { name: 'patch_json', description: 'Patch file', inputSchema: '{}', execute: vi.fn() },
-        { name: 'replace_json', description: 'Replace file', inputSchema: '{}', execute: replaceJson },
+        {
+          name: 'replace_json',
+          description: 'Replace file',
+          inputSchema: '{}',
+          execute: replaceJson,
+        },
         { name: 'modify_json', description: 'Modify file', inputSchema: '{}', execute: vi.fn() },
-        { name: 'delete_json_file', description: 'Delete file', inputSchema: '{}', execute: vi.fn() },
+        {
+          name: 'delete_json_file',
+          description: 'Delete file',
+          inputSchema: '{}',
+          execute: vi.fn(),
+        },
       ]),
     );
 
@@ -445,13 +631,18 @@ describe('AgentLoop', () => {
 
   it('cancels without executing writes when execution plan is rejected', async () => {
     const client = createStreamingClient([
-      '<execution_plan>\n{"summary":"准备删除页面文档。","tasks":[{"id":"task-delete-page","owner":"cleanup-specialist","action":"delete","docType":"page","fileName":"orders.page.json.txt","purpose":"删除旧页面","acceptanceCriteria":["删除 orders.page.json.txt"]}]}\n</execution_plan>',
+      '<execution_plan>\n{"summary":"准备删除页面文档。","tasks":[{"id":"task-delete-page","owner":"cleanup-specialist","action":"delete","docType":"page","fileName":"orders.page.json","purpose":"删除旧页面","acceptanceCriteria":["删除 orders.page.json"]}]}\n</execution_plan>',
     ]);
     const deleteToolExecute = vi.fn();
     const executionTools = new ToolRegistry([
       { name: 'list_files', description: 'List files', inputSchema: '{}', execute: vi.fn() },
       { name: 'read_json', description: 'Read file', inputSchema: '{}', execute: vi.fn() },
-      { name: 'delete_json_file', description: 'Delete file', inputSchema: '{}', execute: deleteToolExecute },
+      {
+        name: 'delete_json_file',
+        description: 'Delete file',
+        inputSchema: '{}',
+        execute: deleteToolExecute,
+      },
     ]);
 
     const loop = createLoop(
@@ -478,11 +669,7 @@ describe('AgentLoop', () => {
 
   it('streams assistant text chunks before the final done event for read-only answers', async () => {
     const client = createStreamingClient([['已检查当前文档。', ' 当前没有可继续分析的内容。']]);
-    const loop = createLoop(
-      client,
-      new ToolRegistry([]),
-      new ToolRegistry([]),
-    );
+    const loop = createLoop(client, new ToolRegistry([]), new ToolRegistry([]));
     const deltas: string[] = [];
 
     await expect(
@@ -503,12 +690,10 @@ describe('AgentLoop', () => {
   });
 
   it('does not leak low-signal assistant fragments like isolated 用户 during streaming', async () => {
-    const client = createStreamingClient([['用户', '要求继续规划。', '\n\n请先确认要继续补哪些字段。']]);
-    const loop = createLoop(
-      client,
-      new ToolRegistry([]),
-      new ToolRegistry([]),
-    );
+    const client = createStreamingClient([
+      ['用户', '要求继续规划。', '\n\n请先确认要继续补哪些字段。'],
+    ]);
+    const loop = createLoop(client, new ToolRegistry([]), new ToolRegistry([]));
     const deltas: string[] = [];
 
     await expect(
@@ -530,16 +715,9 @@ describe('AgentLoop', () => {
   });
 
   it('repairs planner responses that contain only internal meta text and continues the turn', async () => {
-    const client = createStreamingClient([
-      '用户',
-      '请先说明你要继续修改哪个文档或字段。',
-    ]);
+    const client = createStreamingClient(['用户', '请先说明你要继续修改哪个文档或字段。']);
     const statuses: string[] = [];
-    const loop = createLoop(
-      client,
-      new ToolRegistry([]),
-      new ToolRegistry([]),
-    );
+    const loop = createLoop(client, new ToolRegistry([]), new ToolRegistry([]));
 
     await expect(
       loop.run({
@@ -564,7 +742,7 @@ describe('AgentLoop', () => {
       '当前没有找到目标文档，你可以直接让我新建相关 shadow docs。',
     ]);
     const readJson = vi.fn(async () => {
-      throw new Error('Supported txt JSON document not found: missing');
+      throw new Error('Supported JSON document not found: missing');
     });
     const loop = createLoop(
       client,
@@ -587,7 +765,7 @@ describe('AgentLoop', () => {
   it('emits visible thought events tagged by planner and specialists', async () => {
     const client = createStreamingClient([
       '<think>先看看当前有没有相关文档</think>\n<tool name="list_files">\n{"docType":"page"}\n</tool>',
-      '<execution_plan>\n{"summary":"准备创建商机页面。","tasks":[{"id":"task-page-list","owner":"page-specialist","action":"create","docType":"page","fileName":"opportunityList.page.json.txt","purpose":"补列表页","acceptanceCriteria":["存在商机列表页文档"]}]}\n</execution_plan>',
+      '<execution_plan>\n{"summary":"准备创建商机页面。","tasks":[{"id":"task-page-list","owner":"page-specialist","action":"create","docType":"page","fileName":"opportunityList.page.json","purpose":"补列表页","acceptanceCriteria":["存在商机列表页文档"]}]}\n</execution_plan>',
       '<think>先创建页面文档</think>\n<tool name="create_json_file">\n{"docType":"page","baseName":"opportunityList","content":{"name":"opportunityList"}}\n</tool>',
       '页面任务已完成。',
     ]);
@@ -599,7 +777,10 @@ describe('AgentLoop', () => {
           name: 'list_files',
           description: 'List files',
           inputSchema: '{}',
-          execute: vi.fn(async () => ({ summary: 'Found 0 supported file(s)', output: { files: [] } })),
+          execute: vi.fn(async () => ({
+            summary: 'Found 0 supported file(s)',
+            output: { files: [] },
+          })),
         },
       ]),
       new ToolRegistry([
@@ -610,8 +791,10 @@ describe('AgentLoop', () => {
           description: 'Create file',
           inputSchema: '{}',
           execute: vi.fn(async () => ({
-            summary: 'Created opportunityList.page.json.txt',
-            output: { file: { fileId: 'page-file', name: 'opportunityList.page.json.txt', docType: 'page' } },
+            summary: 'Created opportunityList.page.json',
+            output: {
+              file: { fileId: 'page-file', name: 'opportunityList.page.json', docType: 'page' },
+            },
           })),
         },
         { name: 'replace_json', description: 'Replace file', inputSchema: '{}', execute: vi.fn() },
@@ -634,19 +817,27 @@ describe('AgentLoop', () => {
       }),
     ).resolves.toBe('');
 
-    expect(thoughtEvents.some((event) => event.role === 'planner' && event.delta?.includes('先看看当前有没有相关文档'))).toBe(true);
-    expect(thoughtEvents.some((event) => event.role === 'page-specialist' && event.delta?.includes('先创建页面文档'))).toBe(true);
+    expect(
+      thoughtEvents.some(
+        (event) => event.role === 'planner' && event.delta?.includes('先看看当前有没有相关文档'),
+      ),
+    ).toBe(true);
+    expect(
+      thoughtEvents.some(
+        (event) => event.role === 'page-specialist' && event.delta?.includes('先创建页面文档'),
+      ),
+    ).toBe(true);
   });
 
   it('batches consecutive cleanup delete tasks into one delete_json_file call', async () => {
     const client = createStreamingClient([
-      '<execution_plan>\n{"summary":"准备删除旧的 shadow docs。","tasks":[{"id":"task-delete-page","owner":"cleanup-specialist","action":"delete","docType":"page","fileName":"opportunityList.page.json.txt","purpose":"删除旧列表页","acceptanceCriteria":["删除 opportunityList.page.json.txt"]},{"id":"task-delete-api","owner":"cleanup-specialist","action":"delete","docType":"api","fileName":"opportunityList.api.json.txt","purpose":"删除旧接口","acceptanceCriteria":["删除 opportunityList.api.json.txt"]},{"id":"task-delete-model","owner":"cleanup-specialist","action":"delete","docType":"model","fileName":"opportunity.model.json.txt","purpose":"删除旧模型","acceptanceCriteria":["删除 opportunity.model.json.txt"]},{"id":"task-verify-empty","owner":"cleanup-specialist","action":"delete","docType":"page","fileName":"(none)","purpose":"验证工作区已清空","acceptanceCriteria":["工作区为空"]}]}\n</execution_plan>',
+      '<execution_plan>\n{"summary":"准备删除旧的 shadow docs。","tasks":[{"id":"task-delete-page","owner":"cleanup-specialist","action":"delete","docType":"page","fileName":"opportunityList.page.json","purpose":"删除旧列表页","acceptanceCriteria":["删除 opportunityList.page.json"]},{"id":"task-delete-api","owner":"cleanup-specialist","action":"delete","docType":"api","fileName":"opportunityList.api.json.txt","purpose":"删除旧接口","acceptanceCriteria":["删除 opportunityList.api.json.txt"]},{"id":"task-delete-model","owner":"cleanup-specialist","action":"delete","docType":"model","fileName":"opportunity.model.json.txt","purpose":"删除旧模型","acceptanceCriteria":["删除 opportunity.model.json.txt"]},{"id":"task-verify-empty","owner":"cleanup-specialist","action":"delete","docType":"page","fileName":"(none)","purpose":"验证工作区已清空","acceptanceCriteria":["工作区为空"]}]}\n</execution_plan>',
     ]);
     const deleteToolExecute = vi.fn(async () => ({
       summary: '已删除 3 个文档',
       output: {
         files: [
-          { fileId: 'page-file', name: 'opportunityList.page.json.txt', docType: 'page' },
+          { fileId: 'page-file', name: 'opportunityList.page.json', docType: 'page' },
           { fileId: 'api-file', name: 'opportunityList.api.json.txt', docType: 'api' },
           { fileId: 'model-file', name: 'opportunity.model.json.txt', docType: 'model' },
         ],
@@ -661,7 +852,12 @@ describe('AgentLoop', () => {
       new ToolRegistry([
         { name: 'list_files', description: 'List files', inputSchema: '{}', execute: vi.fn() },
         { name: 'read_json', description: 'Read file', inputSchema: '{}', execute: vi.fn() },
-        { name: 'delete_json_file', description: 'Delete file', inputSchema: '{}', execute: deleteToolExecute },
+        {
+          name: 'delete_json_file',
+          description: 'Delete file',
+          inputSchema: '{}',
+          execute: deleteToolExecute,
+        },
       ]),
     );
 
@@ -678,7 +874,7 @@ describe('AgentLoop', () => {
     expect(deleteToolExecute).toHaveBeenCalledTimes(1);
     expect(deleteToolExecute).toHaveBeenCalledWith({
       names: [
-        'opportunityList.page.json.txt',
+        'opportunityList.page.json',
         'opportunityList.api.json.txt',
         'opportunity.model.json.txt',
       ],
@@ -734,7 +930,8 @@ describe('AgentLoop', () => {
             name: 'brief.docx',
             mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
             sizeBytes: 128,
-            dataUrl: 'data:application/vnd.openxmlformats-officedocument.wordprocessingml.document;base64,Zm9v',
+            dataUrl:
+              'data:application/vnd.openxmlformats-officedocument.wordprocessingml.document;base64,Zm9v',
           },
         ],
         model: 'demo-model',
@@ -743,11 +940,17 @@ describe('AgentLoop', () => {
     ).resolves.toContain('待办事项跟踪管理系统需求');
 
     expect(capturedRequests).toHaveLength(2);
-    expect(capturedRequests[1]?.messages.some((message) =>
-      message.role === 'user' && message.content.includes('Attached document excerpts:'),
-    )).toBe(true);
-    expect(capturedRequests[1]?.messages.some((message) =>
-      message.role === 'user' && message.content.includes('待办事项跟踪管理系统需求描述'),
-    )).toBe(true);
+    expect(
+      capturedRequests[1]?.messages.some(
+        (message) =>
+          message.role === 'user' && message.content.includes('Attached document excerpts:'),
+      ),
+    ).toBe(true);
+    expect(
+      capturedRequests[1]?.messages.some(
+        (message) =>
+          message.role === 'user' && message.content.includes('待办事项跟踪管理系统需求描述'),
+      ),
+    ).toBe(true);
   });
 });

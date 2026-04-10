@@ -28,7 +28,9 @@ export interface AgentLoopOptions {
 }
 
 function isMetaParagraph(paragraph: string): boolean {
-  return /现在应该直接(回复|回答)用户|现在需要(?:向)?用户|现在需要直接|用户要求|用户只说了|我已经完成了|should[\s\S]{0,80}(answer|reply|respond|provide)[\s\S]{0,40}user|direct(?:ly)?[\s\S]{0,20}(answer|reply|respond)[\s\S]{0,20}user|根据规则|这是一个读取操作|首先[,，]?\s*我应该|让我(?:先|直接|继续|再)|我(?:需要|应该|先|再)(?:先)?(?:了解|查看|确认|询问|列出|判断|检查|回复)|可以使用.*工具|<tool|execution_plan|list_files|read_json|create_json_file|modify_json|replace_json|delete_json_file/i.test(paragraph);
+  return /现在应该直接(回复|回答)用户|现在需要(?:向)?用户|现在需要直接|用户要求|用户只说了|我已经完成了|should[\s\S]{0,80}(answer|reply|respond|provide)[\s\S]{0,40}user|direct(?:ly)?[\s\S]{0,20}(answer|reply|respond)[\s\S]{0,20}user|根据规则|这是一个读取操作|首先[,，]?\s*我应该|让我(?:先|直接|继续|再)|我(?:需要|应该|先|再)(?:先)?(?:了解|查看|确认|询问|列出|判断|检查|回复)|可以使用.*工具|<tool|execution_plan|list_files|read_json|list_component_contracts|read_component_contracts|create_json_file|modify_json|replace_json|delete_json_file/i.test(
+    paragraph,
+  );
 }
 
 function splitParagraphs(text: string): string[] {
@@ -64,7 +66,10 @@ function stripThinkingArtifacts(text: string): string {
 }
 
 function isLowSignalAssistantText(text: string): boolean {
-  const normalized = text.replace(/[：:。.!?？,，、\s]/gu, '').trim().toLowerCase();
+  const normalized = text
+    .replace(/[：:。.!?？,，、\s]/gu, '')
+    .trim()
+    .toLowerCase();
   return normalized === '用户' || normalized === 'user';
 }
 
@@ -88,8 +93,9 @@ function extractThoughtArtifacts(text: string): string {
     .map((block) => stripControlBlocks(block))
     .filter(Boolean);
   const normalized = stripControlBlocks(stripThinkTags(text));
-  const metaParagraphs = splitParagraphs(normalized)
-    .filter((paragraph) => isMetaParagraph(paragraph) && !containsControlTag(paragraph));
+  const metaParagraphs = splitParagraphs(normalized).filter(
+    (paragraph) => isMetaParagraph(paragraph) && !containsControlTag(paragraph),
+  );
   return [...sanitizedThinkBlocks, ...metaParagraphs].join('\n\n').trim();
 }
 
@@ -254,19 +260,28 @@ function createSpecialistToolCallExample(task: AgentExecutionTask): string[] {
   if (task.action === 'modify') {
     return [
       '<tool name="patch_json">',
-      JSON.stringify({
-        name: task.fileName,
-        operations: [
-          { op: 'set', path: '$.exampleField', value: 'example' },
-        ],
-      }, null, 2),
+      JSON.stringify(
+        {
+          name: task.fileName,
+          operations: [{ op: 'set', path: '$.exampleField', value: 'example' }],
+        },
+        null,
+        2,
+      ),
       '</tool>',
     ];
   }
 
   return [
     '<tool name="create_json_file">',
-    JSON.stringify({ docType: task.docType, baseName: task.fileName.replace(/\.(page|api|model)\.json\.txt$/, '') }, null, 2),
+    JSON.stringify(
+      {
+        docType: task.docType,
+        baseName: task.fileName.replace(/\.(page|api|model)\.json\.txt$/, ''),
+      },
+      null,
+      2,
+    ),
     '</tool>',
   ];
 }
@@ -282,10 +297,7 @@ function createMissingTaskExecutionPrompt(task: AgentExecutionTask) {
 }
 
 function createSpecialistKickoffPrompt(task: AgentExecutionTask): string {
-  const actionText =
-    task.action === 'create' ? '创建'
-      : task.action === 'modify' ? '修改'
-        : '删除';
+  const actionText = task.action === 'create' ? '创建' : task.action === 'modify' ? '修改' : '删除';
   return [
     `当前任务是${actionText}${task.fileName}。`,
     '如果当前简报已经足够，请直接输出一个 XML 工具块开始执行，不要先写分析说明。',
@@ -308,7 +320,11 @@ function describeSpecialistRole(role: AgentWorkerRole): string {
   }
 }
 
-function createTaskPrompt(originalPrompt: string, plan: AgentExecutionPlan, task: AgentExecutionTask): string {
+function createTaskPrompt(
+  originalPrompt: string,
+  plan: AgentExecutionPlan,
+  task: AgentExecutionTask,
+): string {
   return [
     `原始用户需求：${originalPrompt}`,
     `本轮计划摘要：${plan.summary}`,
@@ -369,6 +385,15 @@ function createSpecialistToolObservationPrompt(
   ].join('\n');
 }
 
+function isReadOnlyToolName(toolName: string): boolean {
+  return [
+    'list_files',
+    'read_json',
+    'list_component_contracts',
+    'read_component_contracts',
+  ].includes(toolName);
+}
+
 function sortTasksByDependency(tasks: AgentExecutionTask[]): AgentExecutionTask[] {
   const byId = new Map(tasks.map((task) => [task.id, task]));
   const ordered: AgentExecutionTask[] = [];
@@ -400,15 +425,37 @@ function sortTasksByDependency(tasks: AgentExecutionTask[]): AgentExecutionTask[
     visit(task);
   }
 
-  return ordered.filter((task, index, list) => list.findIndex((candidate) => candidate.id === task.id) === index);
+  return ordered.filter(
+    (task, index, list) => list.findIndex((candidate) => candidate.id === task.id) === index,
+  );
 }
 
-function getSpecialistToolRegistry(executionTools: ToolRegistry, role: AgentWorkerRole): ToolRegistry {
+function getSpecialistToolRegistry(
+  executionTools: ToolRegistry,
+  role: AgentWorkerRole,
+): ToolRegistry {
   switch (role) {
     case 'page-specialist':
+      return executionTools.subset([
+        'list_files',
+        'read_json',
+        'list_component_contracts',
+        'read_component_contracts',
+        'create_json_file',
+        'patch_json',
+        'replace_json',
+        'modify_json',
+      ]);
     case 'api-specialist':
     case 'model-specialist':
-      return executionTools.subset(['list_files', 'read_json', 'create_json_file', 'patch_json', 'replace_json', 'modify_json']);
+      return executionTools.subset([
+        'list_files',
+        'read_json',
+        'create_json_file',
+        'patch_json',
+        'replace_json',
+        'modify_json',
+      ]);
     case 'cleanup-specialist':
       return executionTools.subset(['list_files', 'read_json', 'delete_json_file']);
   }
@@ -449,10 +496,7 @@ export class AgentLoop {
     });
   }
 
-  private async streamResponse(
-    request: ChatRequest,
-    options: StreamResponseOptions,
-  ) {
+  private async streamResponse(request: ChatRequest, options: StreamResponseOptions) {
     let responseText = '';
     let streamedAssistantText = '';
     let streamedThoughtText = '';
@@ -460,10 +504,9 @@ export class AgentLoop {
     let responseMode: 'assistant' | 'tool' | 'undecided' = 'undecided';
     let resetAssistantText = false;
 
-    for await (const chunk of this.client.chatStream(
-      request,
-      { ...(options.signal ? { signal: options.signal } : {}) },
-    )) {
+    for await (const chunk of this.client.chatStream(request, {
+      ...(options.signal ? { signal: options.signal } : {}),
+    })) {
       if (chunk.preparedUserMessage) {
         preparedUserMessage = chunk.preparedUserMessage;
         options.onEvent?.({
@@ -649,7 +692,7 @@ export class AgentLoop {
           task.owner,
           task.id,
         );
-        if (!['list_files', 'read_json'].includes(parsedToolCall.name)) {
+        if (!isReadOnlyToolName(parsedToolCall.name)) {
           hasExecutedMutatingTool = true;
         }
         conversation.addUserMessage(
@@ -673,9 +716,11 @@ export class AgentLoop {
           output: { error: message },
         });
         if (
-          parsedToolCall.name === 'patch_json'
-          && !attemptedPatchFallback
-          && /Current value does not match oldValue|patch_json .*?:|Object segment can only be used on objects|Array segment can only be used on arrays|Final object segment can only be used on objects|Final array segment can only be used on arrays|Replace target does not exist|Delete target does not exist|Insert index is out of bounds|Add index is out of bounds|Append token|Test operation failed/i.test(message)
+          parsedToolCall.name === 'patch_json' &&
+          !attemptedPatchFallback &&
+          /Current value does not match oldValue|patch_json .*?:|Object segment can only be used on objects|Array segment can only be used on arrays|Final object segment can only be used on objects|Final array segment can only be used on arrays|Replace target does not exist|Delete target does not exist|Insert index is out of bounds|Add index is out of bounds|Append token|Test operation failed/i.test(
+            message,
+          )
         ) {
           attemptedPatchFallback = true;
           conversation.addUserMessage(createPatchFallbackPrompt(task, message));
@@ -683,10 +728,10 @@ export class AgentLoop {
           continue;
         }
         if (
-          parsedToolCall.name === 'create_json_file'
-          && task.action === 'create'
-          && !attemptedDuplicateCreateFallback
-          && /already exists/i.test(message)
+          parsedToolCall.name === 'create_json_file' &&
+          task.action === 'create' &&
+          !attemptedDuplicateCreateFallback &&
+          /already exists/i.test(message)
         ) {
           attemptedDuplicateCreateFallback = true;
           conversation.addUserMessage(createDuplicateCreateFallbackPrompt(task, message));
@@ -694,12 +739,14 @@ export class AgentLoop {
           continue;
         }
         if (
-          (parsedToolCall.name === 'create_json_file' || parsedToolCall.name === 'replace_json')
-          && !attemptedObjectContentFallback
-          && /content must be a JSON object/i.test(message)
+          (parsedToolCall.name === 'create_json_file' || parsedToolCall.name === 'replace_json') &&
+          !attemptedObjectContentFallback &&
+          /content must be a JSON object/i.test(message)
         ) {
           attemptedObjectContentFallback = true;
-          conversation.addUserMessage(createObjectContentFallbackPrompt(task, parsedToolCall.name, message));
+          conversation.addUserMessage(
+            createObjectContentFallbackPrompt(task, parsedToolCall.name, message),
+          );
           this.emitStatus(options, task.owner, 'Repairing specialist response', task.id);
           continue;
         }
@@ -732,7 +779,9 @@ export class AgentLoop {
 
     for (let index = 0; index < orderedTasks.length; index += 1) {
       const task = orderedTasks[index]!;
-      const failedDependencies = (task.dependsOn ?? []).filter((dependency) => failed.has(dependency));
+      const failedDependencies = (task.dependsOn ?? []).filter((dependency) =>
+        failed.has(dependency),
+      );
       if (failedDependencies.length > 0) {
         const message = createDependencyFailurePrompt(task, failedDependencies);
         failed.set(task.id, message);
@@ -814,7 +863,8 @@ export class AgentLoop {
         'planner',
         iteration === 0 ? 'Planning request' : `Continuing planning after inspection ${iteration}`,
       );
-        const { responseText, streamedAssistantText, streamedThoughtText, preparedUserMessage } = await this.streamResponse(
+      const { responseText, streamedAssistantText, streamedThoughtText, preparedUserMessage } =
+        await this.streamResponse(
           {
             messages: conversation.toChatMessages(),
             model: options.model,
@@ -822,17 +872,17 @@ export class AgentLoop {
             thinking,
             stream: true,
           },
-        {
-          ...(options.signal ? { signal: options.signal } : {}),
-          ...(options.onEvent ? { onEvent: options.onEvent } : {}),
-          agentRole: 'planner',
-          emitAssistantDeltas: true,
+          {
+            ...(options.signal ? { signal: options.signal } : {}),
+            ...(options.onEvent ? { onEvent: options.onEvent } : {}),
+            agentRole: 'planner',
+            emitAssistantDeltas: true,
           },
         );
-        if (preparedUserMessage) {
-          conversation.replaceLastUserMessage(preparedUserMessage);
-        }
-        remainingTurnAttachments = undefined;
+      if (preparedUserMessage) {
+        conversation.replaceLastUserMessage(preparedUserMessage);
+      }
+      remainingTurnAttachments = undefined;
 
       if (streamedThoughtText) {
         options.onEvent?.({
@@ -904,7 +954,7 @@ export class AgentLoop {
       }
 
       conversation.addAssistantMessage(parsedToolCall.raw);
-      if (!['list_files', 'read_json'].includes(parsedToolCall.name)) {
+      if (!isReadOnlyToolName(parsedToolCall.name)) {
         conversation.addToolObservation(
           parsedToolCall.name,
           'Planning stage blocked a mutating tool call.',
