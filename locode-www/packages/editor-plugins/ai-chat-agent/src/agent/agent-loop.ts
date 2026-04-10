@@ -63,6 +63,19 @@ function stripThinkingArtifacts(text: string): string {
   return '';
 }
 
+function isLowSignalAssistantText(text: string): boolean {
+  const normalized = text.replace(/[：:。.!?？,，、\s]/gu, '').trim().toLowerCase();
+  return normalized === '用户' || normalized === 'user';
+}
+
+function extractUserFacingAssistantText(text: string): string {
+  const normalized = stripThinkingArtifacts(text);
+  if (!normalized) {
+    return '';
+  }
+  return isLowSignalAssistantText(normalized) ? '' : normalized;
+}
+
 function extractThinkBlocks(text: string): string[] {
   return Array.from(text.matchAll(/<think>([\s\S]*?)<\/think>/gi))
     .map((match) => match[1]?.trim() ?? '')
@@ -151,6 +164,17 @@ function createExecutionPlanRepairPrompt(message: string) {
     `错误原因：${message}`,
     '请重新输出完整且合法的 execution_plan XML。',
     '只允许输出 <execution_plan> ... </execution_plan>，不要附带解释文字。',
+  ].join('\n');
+}
+
+function createPlannerResponseRepairPrompt() {
+  return [
+    '你刚刚没有给出可直接展示给用户的有效回复，也没有输出合法的工具调用或 execution_plan。',
+    '请继续完成当前轮次，只允许以下三种形式之一：',
+    '1. 输出一个只读工具 XML（list_files 或 read_json）',
+    '2. 输出完整且合法的 execution_plan XML',
+    '3. 直接给用户一句简短明确的中文回复',
+    '不要输出内部分析、元话术、工具名解释或残留词。',
   ].join('\n');
 }
 
@@ -382,7 +406,14 @@ export class AgentLoop {
       if (responseMode !== 'tool') {
         responseMode = detectResponseMode(responseText);
         if (responseMode === 'assistant' && options.emitAssistantDeltas) {
-          const nextAssistantText = stripThinkingArtifacts(responseText);
+          const nextAssistantText = extractUserFacingAssistantText(responseText);
+          if (!nextAssistantText && streamedAssistantText) {
+            options.onEvent?.({
+              type: 'assistant_reset',
+            });
+            streamedAssistantText = '';
+            continue;
+          }
           if (nextAssistantText.startsWith(streamedAssistantText)) {
             const delta = nextAssistantText.slice(streamedAssistantText.length);
             if (delta) {
@@ -390,6 +421,19 @@ export class AgentLoop {
               options.onEvent?.({
                 type: 'assistant_delta',
                 delta,
+              });
+            }
+          } else if (nextAssistantText !== streamedAssistantText) {
+            if (streamedAssistantText) {
+              options.onEvent?.({
+                type: 'assistant_reset',
+              });
+            }
+            streamedAssistantText = nextAssistantText;
+            if (nextAssistantText) {
+              options.onEvent?.({
+                type: 'assistant_delta',
+                delta: nextAssistantText,
               });
             }
           }
@@ -487,7 +531,7 @@ export class AgentLoop {
 
       const parsedToolCall = parseToolCall(responseText);
       if (!parsedToolCall) {
-        const finalText = stripThinkingArtifacts(responseText);
+        const finalText = extractUserFacingAssistantText(responseText);
         if (!hasExecutedMutatingTool) {
           conversation.addUserMessage(createMissingTaskExecutionPrompt(task));
           this.emitStatus(options, task.owner, 'Repairing specialist response', task.id);
@@ -645,7 +689,13 @@ export class AgentLoop {
 
       const parsedToolCall = parseToolCall(responseText);
       if (!parsedToolCall) {
-        const finalText = stripThinkingArtifacts(responseText);
+        const finalText = extractUserFacingAssistantText(responseText);
+        if (!finalText) {
+          options.onEvent?.({ type: 'assistant_reset' });
+          conversation.addUserMessage(createPlannerResponseRepairPrompt());
+          this.emitStatus(options, 'planner', 'Repairing planner response');
+          continue;
+        }
         if (finalText.startsWith(streamedAssistantText)) {
           const remainingDelta = finalText.slice(streamedAssistantText.length);
           if (remainingDelta) {

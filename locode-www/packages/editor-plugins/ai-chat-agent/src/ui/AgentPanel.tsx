@@ -632,6 +632,7 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
   } = useAgentSession(persistence);
   const { isRunning, statusText, run, cancel } = useAgentRunner(pluginContext, client);
   const endRef = React.useRef<HTMLDivElement | null>(null);
+  const lastSubmittedPromptRef = React.useRef<string | null>(null);
   const latestMessageSignature = React.useMemo(
     () => describeMessageAutoScrollSignature(messages[messages.length - 1]),
     [messages],
@@ -786,8 +787,8 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
     });
   }, [updateMessage]);
 
-  const handleSend = React.useCallback(() => {
-    const prompt = draft.trim();
+  const startTurn = React.useCallback((rawPrompt: string, options?: { clearDraft?: boolean }) => {
+    const prompt = rawPrompt.trim();
     if (!prompt || !sessionHydrated) {
       return;
     }
@@ -893,6 +894,7 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
 
     activeDebugRecorderRef.current = recordDebugEvent;
     lastFailureReasonRef.current = undefined;
+    lastSubmittedPromptRef.current = prompt;
     recordDebugEvent('turn_started', {
       prompt,
       model,
@@ -913,7 +915,9 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
     const activeToolEntryIds = new Map<string, string | null>();
     const latestStageByActor = new Map<string, string>();
     const taskTitles = new Map<string, string>();
-    setDraft('');
+    if (options?.clearDraft ?? true) {
+      setDraft('');
+    }
 
     const ensureAssistantMessage = () => {
       if (assistantMessageId) {
@@ -1378,7 +1382,6 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
     });
   }, [
     addMessage,
-    draft,
     error,
     feedback.notifications,
     handleToggleActivity,
@@ -1394,6 +1397,18 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
     thinkingEnabled,
     updateMessage,
   ]);
+
+  const handleSend = React.useCallback(() => {
+    startTurn(draft, { clearDraft: true });
+  }, [draft, startTurn]);
+
+  const handleRetryFailedTurn = React.useCallback(() => {
+    const prompt = lastSubmittedPromptRef.current;
+    if (!prompt || isRunning) {
+      return;
+    }
+    startTurn(prompt, { clearDraft: false });
+  }, [isRunning, startTurn]);
 
   return (
     <div className="flex h-full w-full min-w-0 flex-col overflow-hidden border-l border-border-ide bg-bg-panel">
@@ -1477,6 +1492,7 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
             onToggleActivity={handleToggleActivity}
             onConfirmRequest={handleConfirmRequest}
             onCancelRequest={handleCancelRequest}
+            onRetryFailedTurn={handleRetryFailedTurn}
           />
         )}
         <div ref={endRef} />

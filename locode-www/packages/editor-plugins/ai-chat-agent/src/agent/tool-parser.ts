@@ -76,11 +76,78 @@ function closeBalancedJsonObject(source: string): string {
   return `${result}${closers.reverse().join('')}`;
 }
 
+function extractFirstJsonObject(source: string): string {
+  const start = source.indexOf('{');
+  if (start === -1) {
+    return source;
+  }
+
+  const closers: string[] = [];
+  let inString = false;
+  let escaped = false;
+  let result = '';
+
+  for (let index = start; index < source.length; index += 1) {
+    const char = source[index]!;
+    result += char;
+
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+        continue;
+      }
+      if (char === '\\') {
+        escaped = true;
+        continue;
+      }
+      if (char === '"') {
+        inString = false;
+      }
+      continue;
+    }
+
+    if (char === '"') {
+      inString = true;
+      continue;
+    }
+    if (char === '{') {
+      closers.push('}');
+      continue;
+    }
+    if (char === '[') {
+      closers.push(']');
+      continue;
+    }
+    if ((char === '}' || char === ']') && closers.length > 0) {
+      const expected = closers[closers.length - 1];
+      if (expected === char) {
+        closers.pop();
+        if (closers.length === 0) {
+          return result;
+        }
+      }
+    }
+  }
+
+  return result || source;
+}
+
 function parseJsonObject(name: string, rawInput: string, label: string): Record<string, unknown> {
   const normalized = stripCodeFence(rawInput);
-  const attempts = [normalized, closeBalancedJsonObject(normalized)];
+  if (!normalized && name === 'list_files') {
+    return {};
+  }
+  const attempts = [
+    normalized,
+    closeBalancedJsonObject(normalized),
+    extractFirstJsonObject(normalized),
+    closeBalancedJsonObject(extractFirstJsonObject(normalized)),
+  ];
 
   for (const candidate of attempts) {
+    if (!candidate && name === 'list_files') {
+      return {};
+    }
     try {
       const parsed = JSON.parse(candidate) as unknown;
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {

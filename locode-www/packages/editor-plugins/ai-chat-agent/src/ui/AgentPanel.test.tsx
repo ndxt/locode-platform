@@ -308,6 +308,48 @@ describe('AgentPanel', () => {
     });
   });
 
+  it('does not render isolated 用户 as a standalone assistant bubble when planner repairs an invalid reply', async () => {
+    mockModelList();
+
+    const persistence = createPersistence();
+    const pluginContext = {
+      persistence,
+      filesystem: {
+        createFile: vi.fn(),
+        readFile: vi.fn(),
+        writeFile: vi.fn(),
+        deleteFile: vi.fn(),
+        queryFileOptions: vi.fn(() => []),
+      },
+    } satisfies PluginContext;
+    const responses = [
+      '用户',
+      '请先说明你要继续修改哪个文档或字段。',
+    ];
+    const client: AgentChatClient = {
+      chatStream: vi.fn(async function* () {
+        yield { delta: responses.shift() ?? '' };
+      }),
+    };
+
+    render(<AgentPanel pluginContext={pluginContext} client={client} />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('combobox')).toHaveValue('demo-model');
+    });
+
+    fireEvent.change(screen.getByRole('textbox'), {
+      target: { value: '继续' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '发送' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('请先说明你要继续修改哪个文档或字段。')).toBeInTheDocument();
+    });
+
+    expect(screen.queryByText(/^用户$/)).not.toBeInTheDocument();
+  });
+
   it('keeps legacy summary messages readable after session hydration', async () => {
     mockModelList();
 
@@ -366,6 +408,53 @@ describe('AgentPanel', () => {
       expect(screen.getByText('旧回答')).toBeInTheDocument();
       expect(screen.getByText('本轮总结')).toBeInTheDocument();
       expect(screen.getByText('旧总结')).toBeInTheDocument();
+    });
+  });
+
+  it('shows a retry button on failed assistant results and retries the last prompt', async () => {
+    mockModelList();
+
+    const persistence = createPersistence();
+    const pluginContext = {
+      persistence,
+      filesystem: {
+        createFile: vi.fn(),
+        readFile: vi.fn(),
+        writeFile: vi.fn(),
+        deleteFile: vi.fn(),
+        queryFileOptions: vi.fn(() => []),
+      },
+    } satisfies PluginContext;
+    const responses = [
+      '<tool name="list_files">\nnot-json\n</tool>',
+      '已重新执行成功。',
+    ];
+    const client: AgentChatClient = {
+      chatStream: vi.fn(async function* () {
+        yield { delta: responses.shift() ?? '' };
+      }),
+    };
+
+    render(<AgentPanel pluginContext={pluginContext} client={client} />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('combobox')).toHaveValue('demo-model');
+    });
+
+    fireEvent.change(screen.getByRole('textbox'), {
+      target: { value: '商机管理系统' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '发送' }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/失败原因：Tool "list_files" input must be a valid JSON object/)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('已重新执行成功。')).toBeInTheDocument();
     });
   });
 });

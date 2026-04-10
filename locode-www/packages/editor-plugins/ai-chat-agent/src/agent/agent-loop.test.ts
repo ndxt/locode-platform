@@ -250,6 +250,62 @@ describe('AgentLoop', () => {
     expect(deltas.length).toBeGreaterThan(0);
   });
 
+  it('does not leak low-signal assistant fragments like isolated 用户 during streaming', async () => {
+    const client = createStreamingClient([['用户', '要求继续规划。', '\n\n请先确认要继续补哪些字段。']]);
+    const loop = createLoop(
+      client,
+      new ToolRegistry([]),
+      new ToolRegistry([]),
+    );
+    const deltas: string[] = [];
+
+    await expect(
+      loop.run({
+        history: [],
+        prompt: '继续',
+        model: 'demo-model',
+        thinkingEnabled: false,
+        onEvent: (event) => {
+          if (event.type === 'assistant_delta') {
+            deltas.push(event.delta);
+          }
+        },
+      }),
+    ).resolves.toBe('请先确认要继续补哪些字段。');
+
+    expect(deltas.join('')).toBe('请先确认要继续补哪些字段。');
+    expect(deltas.join('')).not.toContain('用户');
+  });
+
+  it('repairs planner responses that contain only internal meta text and continues the turn', async () => {
+    const client = createStreamingClient([
+      '用户',
+      '请先说明你要继续修改哪个文档或字段。',
+    ]);
+    const statuses: string[] = [];
+    const loop = createLoop(
+      client,
+      new ToolRegistry([]),
+      new ToolRegistry([]),
+    );
+
+    await expect(
+      loop.run({
+        history: [],
+        prompt: '继续',
+        model: 'demo-model',
+        thinkingEnabled: false,
+        onEvent: (event) => {
+          if (event.type === 'status') {
+            statuses.push(event.message);
+          }
+        },
+      }),
+    ).resolves.toBe('请先说明你要继续修改哪个文档或字段。');
+
+    expect(statuses).toContain('Repairing planner response');
+  });
+
   it('feeds read-only tool errors back into planning and still allows a final answer', async () => {
     const client = createStreamingClient([
       '<tool name="read_json">\n{"fileId":"missing"}\n</tool>',

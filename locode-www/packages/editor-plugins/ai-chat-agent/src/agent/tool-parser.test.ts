@@ -25,6 +25,11 @@ describe('parseToolCall', () => {
       },
     });
   });
+
+  it('defaults list_files to an empty object when the input is blank', () => {
+    const parsed = parseToolCall('<tool name="list_files">\n\n</tool>');
+    expect(parsed?.input).toEqual({});
+  });
 });
 
 describe('parseExecutionPlan', () => {

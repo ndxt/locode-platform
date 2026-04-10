@@ -6,8 +6,8 @@ import {
   CircleAlert,
   LoaderCircle,
   PauseCircle,
-  Sparkles,
 } from 'lucide-react';
+import type { ReactElement } from 'react';
 import type {
   AgentAssistantTextMessage,
   AgentConfirmationRequestMessage,
@@ -27,17 +27,16 @@ interface AgentMessageListProps {
   onToggleActivity?(messageId: string): void;
   onConfirmRequest?(messageId: string): void;
   onCancelRequest?(messageId: string): void;
+  onRetryFailedTurn?(): void;
 }
 
-type TurnFlowMessage =
-  | AgentThoughtTraceMessage
-  | AgentTurnActivityMessage
-  | AgentStatusLogMessage
-  | AgentConfirmationRequestMessage;
+type ActorScopedMessage = AgentThoughtTraceMessage | AgentTurnActivityMessage;
 
-type TurnBlock =
+type MessageBlock =
   | { kind: 'single'; message: AgentDisplayMessage }
-  | { kind: 'turn'; messages: TurnFlowMessage[] };
+  | { kind: 'actor'; actorKey: string; messages: ActorScopedMessage[] }
+  | { kind: 'confirmation'; message: AgentConfirmationRequestMessage }
+  | { kind: 'status'; message: AgentStatusLogMessage };
 
 function formatTimestamp(timestamp: number): string {
   const date = new Date(timestamp);
@@ -45,6 +44,16 @@ function formatTimestamp(timestamp: number): string {
     hour: '2-digit',
     minute: '2-digit',
   });
+}
+
+function getRetryLabel(): string {
+  if (typeof navigator !== 'undefined') {
+    const language = navigator.language.toLowerCase();
+    if (language.startsWith('zh')) {
+      return '重试';
+    }
+  }
+  return 'Retry';
 }
 
 function describeConversationRole(message: AgentUserTextMessage | AgentAssistantTextMessage): string {
@@ -59,126 +68,6 @@ function describeStatusLevel(level: AgentStatusLogMessage['level']): string {
     return '结果';
   }
   return '过程';
-}
-
-function isTurnFlowMessage(message: AgentDisplayMessage): message is TurnFlowMessage {
-  return (
-    message.kind === 'thought_trace'
-    || message.kind === 'turn_activity'
-    || message.kind === 'status_log'
-    || message.kind === 'confirmation_request'
-  );
-}
-
-function describeFlowTitle(
-  confirmation: AgentConfirmationRequestMessage | undefined,
-  activity: AgentTurnActivityMessage | undefined,
-): string {
-  if (confirmation?.state === 'pending') {
-    return '等待你确认';
-  }
-  if (confirmation?.state === 'cancelled') {
-    return '本轮已取消';
-  }
-  if (confirmation?.state === 'confirmed' && !activity) {
-    return '执行计划已确认';
-  }
-  if (!activity) {
-    return '本轮执行';
-  }
-  switch (activity.status) {
-    case 'waiting':
-      return '等待你确认';
-    case 'running':
-      return '执行中';
-    case 'failed':
-      return '执行失败';
-    case 'cancelled':
-      return '本轮已取消';
-    case 'completed':
-      return '执行完成';
-    default:
-      return '本轮执行';
-  }
-}
-
-function describeFlowAccent(
-  confirmation: AgentConfirmationRequestMessage | undefined,
-  activity: AgentTurnActivityMessage | undefined,
-): string {
-  if (confirmation?.state === 'cancelled' || activity?.status === 'cancelled') {
-    return 'bg-slate-400';
-  }
-  if (confirmation?.state === 'pending' || activity?.status === 'waiting') {
-    return 'bg-amber-400';
-  }
-  if (activity?.status === 'failed') {
-    return 'bg-red-400';
-  }
-  if (activity?.status === 'running') {
-    return 'bg-cyan-400';
-  }
-  if (confirmation?.state === 'confirmed' || activity?.status === 'completed') {
-    return 'bg-emerald-400';
-  }
-  return 'bg-cyan-400';
-}
-
-function describeFlowState(
-  confirmation: AgentConfirmationRequestMessage | undefined,
-  activity: AgentTurnActivityMessage | undefined,
-): string {
-  if (confirmation?.state === 'pending') {
-    return '待确认';
-  }
-  if (confirmation?.state === 'cancelled' || activity?.status === 'cancelled') {
-    return '已取消';
-  }
-  if (activity?.status === 'waiting') {
-    return '等待确认';
-  }
-  if (activity?.status === 'running') {
-    return '执行中';
-  }
-  if (activity?.status === 'failed') {
-    return '失败';
-  }
-  if (confirmation?.state === 'confirmed' || activity?.status === 'completed') {
-    return '已完成';
-  }
-  return '处理中';
-}
-
-function describeThoughtLabel(message: AgentThoughtTraceMessage): string {
-  return message.title;
-}
-
-function describeActivityIcon(
-  confirmation: AgentConfirmationRequestMessage | undefined,
-  activity: AgentTurnActivityMessage | undefined,
-) {
-  if (confirmation?.state === 'pending' || activity?.status === 'waiting') {
-    return <PauseCircle size={14} className="text-amber-400" />;
-  }
-  if (activity?.status === 'running') {
-    return <LoaderCircle size={14} className="animate-spin text-cyan-400" />;
-  }
-  if (activity?.status === 'failed') {
-    return <CircleAlert size={14} className="text-red-400" />;
-  }
-  if (confirmation?.state === 'cancelled' || activity?.status === 'cancelled') {
-    return <CircleAlert size={14} className="text-slate-400" />;
-  }
-  return <CheckCircle2 size={14} className="text-emerald-400" />;
-}
-
-function PendingIndicator() {
-  return (
-    <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] text-amber-300">
-      <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-amber-400" />
-      <span>等待确认中</span>
-    </span>
-  );
 }
 
 function isDangerousConfirmation(message: AgentConfirmationRequestMessage): boolean {
@@ -227,22 +116,48 @@ function describePlanOwner(owner?: AgentConfirmationRequestMessage['targets'][nu
   return null;
 }
 
+function PendingIndicator() {
+  return (
+    <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] text-amber-300">
+      <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-amber-400" />
+      <span>等待确认中</span>
+    </span>
+  );
+}
+
 function ConversationMessageCard({
   message,
+  onRetryFailedTurn,
 }: {
   message: AgentUserTextMessage | AgentAssistantTextMessage;
+  onRetryFailedTurn?: () => void;
 }) {
   const isUser = message.role === 'user';
   if (!isUser && !message.content) {
     return null;
   }
+  const isSuccessfulAssistant =
+    message.role === 'assistant'
+    && (
+      /^本轮已完成/u.test(message.content)
+      || /^已完成(?:创建|修改|删除)/u.test(message.content)
+    )
+    && !/本轮已完成分析/u.test(message.content);
+  const isFailedAssistant =
+    message.role === 'assistant'
+    && /^本轮未完整完成/u.test(message.content)
+    && /失败原因：/u.test(message.content);
   return (
     <div className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}>
       <div
         className={`max-w-[92%] rounded-lg border px-3 py-2 text-[12px] leading-5 whitespace-pre-wrap ${
           isUser
             ? 'border-primary/40 bg-primary/12 text-text-primary'
-            : 'border-border-ide bg-bg-panel text-text-primary'
+            : isSuccessfulAssistant
+              ? 'border-emerald-400/40 bg-emerald-500/[0.08] text-text-primary'
+            : isFailedAssistant
+              ? 'border-red-400/40 bg-red-500/[0.06] text-text-primary'
+              : 'border-border-ide bg-bg-panel text-text-primary'
         }`}
       >
         <div className="mb-1 flex items-center justify-between gap-3 text-[10px] uppercase tracking-wider text-text-secondary">
@@ -250,6 +165,21 @@ function ConversationMessageCard({
           <span>{formatTimestamp(message.timestamp)}</span>
         </div>
         <div>{message.content}</div>
+        {isFailedAssistant && onRetryFailedTurn ? (
+          <div className="mt-3 flex justify-end">
+            <button
+              type="button"
+              className="rounded px-2 py-1 text-[11px] transition-opacity hover:opacity-90"
+              style={{
+                background: 'var(--color-danger)',
+                color: 'var(--color-text-inverse)',
+              }}
+              onClick={onRetryFailedTurn}
+            >
+              {getRetryLabel()}
+            </button>
+          </div>
+        ) : null}
       </div>
     </div>
   );
@@ -264,19 +194,90 @@ function StatusLogCard({ message }: { message: AgentStatusLogMessage }) {
         : 'text-text-secondary';
 
   return (
-    <div className="flex justify-start">
-      <div className="max-w-[92%] rounded-lg border border-border-ide bg-bg-canvas px-3 py-2 text-[12px] leading-5 whitespace-pre-wrap">
+    <div className="ml-2 border-l border-border-ide/80 pl-3">
+      <div className="rounded-lg border border-border-ide bg-bg-canvas px-3 py-2">
         <div className="mb-1 flex items-center justify-between gap-3 text-[10px] uppercase tracking-wider text-text-secondary">
           <span>{describeStatusLevel(message.level)}</span>
           <span>{formatTimestamp(message.timestamp)}</span>
         </div>
-        <div className={textClassName}>{message.content}</div>
+        <div className={`text-[12px] leading-5 whitespace-pre-wrap ${textClassName}`}>{message.content}</div>
       </div>
     </div>
   );
 }
 
-function TurnThoughtItem({
+function createActorKey(message: ActorScopedMessage): string {
+  return `${message.agentRole}:${message.taskId ?? 'session'}`;
+}
+
+function stripActorSuffix(title: string): string {
+  return title.replace(/\s*·\s*(思考过程|执行过程)\s*$/u, '');
+}
+
+function describeActorState(messages: ActorScopedMessage[]): {
+  label: string;
+  icon: ReactElement;
+  waiting: boolean;
+} {
+  const latestActivity = [...messages]
+    .reverse()
+    .find((message): message is AgentTurnActivityMessage => message.kind === 'turn_activity');
+  const latestThought = [...messages]
+    .reverse()
+    .find((message): message is AgentThoughtTraceMessage => message.kind === 'thought_trace');
+
+  if (latestActivity?.status === 'waiting') {
+    return {
+      label: '等待确认',
+      icon: <PauseCircle size={14} className="text-amber-400" />,
+      waiting: true,
+    };
+  }
+  if (latestActivity?.status === 'running' || latestThought?.phase === 'streaming') {
+    return {
+      label: '执行中',
+      icon: <LoaderCircle size={14} className="animate-spin text-cyan-400" />,
+      waiting: false,
+    };
+  }
+  if (latestActivity?.status === 'failed') {
+    return {
+      label: '失败',
+      icon: <CircleAlert size={14} className="text-red-400" />,
+      waiting: false,
+    };
+  }
+  if (latestActivity?.status === 'cancelled') {
+    return {
+      label: '已取消',
+      icon: <CircleAlert size={14} className="text-slate-400" />,
+      waiting: false,
+    };
+  }
+  return {
+    label: '已完成',
+    icon: <CheckCircle2 size={14} className="text-emerald-400" />,
+    waiting: false,
+  };
+}
+
+function describeActorSummary(messages: ActorScopedMessage[]): string {
+  const latestActivity = [...messages]
+    .reverse()
+    .find((message): message is AgentTurnActivityMessage => message.kind === 'turn_activity');
+  if (latestActivity) {
+    return latestActivity.summary;
+  }
+  const latestThought = [...messages]
+    .reverse()
+    .find((message): message is AgentThoughtTraceMessage => message.kind === 'thought_trace');
+  if (!latestThought) {
+    return '处理中';
+  }
+  return latestThought.phase === 'streaming' ? '思考中...' : '查看下面的系统说明';
+}
+
+function ThoughtDetails({
   message,
   onToggleThought,
 }: {
@@ -284,10 +285,10 @@ function TurnThoughtItem({
   onToggleThought: ((messageId: string) => void) | undefined;
 }) {
   return (
-    <div className="rounded-md border border-cyan-500/15 bg-cyan-500/[0.03] px-2.5 py-2">
+    <div className="rounded-md border border-cyan-500/15 bg-cyan-500/[0.03]">
       <button
         type="button"
-        className="flex w-full items-start gap-2 text-left"
+        className="flex w-full items-start gap-2 px-2.5 py-2 text-left"
         onClick={() => onToggleThought?.(message.id)}
         aria-label={message.collapsed ? '展开思考' : '收起思考'}
       >
@@ -298,7 +299,7 @@ function TurnThoughtItem({
         )}
         <Brain size={12} className="mt-0.5 shrink-0 text-cyan-400" />
         <div className="min-w-0 flex-1">
-          <div className="text-[10px] tracking-wide text-text-secondary">{describeThoughtLabel(message)}</div>
+          <div className="text-[10px] tracking-wide text-text-secondary">{message.title}</div>
           <div className="text-[12px] leading-5 text-text-primary">{message.summary}</div>
         </div>
         {message.phase === 'streaming' ? (
@@ -306,7 +307,7 @@ function TurnThoughtItem({
         ) : null}
       </button>
       {!message.collapsed ? (
-        <div className="mt-2 whitespace-pre-wrap rounded-md border border-border-ide/80 bg-bg-panel/70 px-2.5 py-2 text-[12px] leading-5 text-text-secondary">
+        <div className="border-t border-cyan-500/10 bg-bg-panel/70 px-2.5 py-2 text-[12px] leading-5 whitespace-pre-wrap text-text-secondary">
           {message.content}
         </div>
       ) : null}
@@ -314,7 +315,7 @@ function TurnThoughtItem({
   );
 }
 
-function TurnActivityItem({
+function ActivityDetails({
   message,
   onToggleActivity,
 }: {
@@ -322,10 +323,10 @@ function TurnActivityItem({
   onToggleActivity: ((messageId: string) => void) | undefined;
 }) {
   return (
-    <div className="rounded-md border border-border-ide bg-bg-panel/60 px-2.5 py-2">
+    <div className="rounded-md border border-border-ide bg-bg-panel/60">
       <button
         type="button"
-        className="flex w-full items-start gap-2 text-left"
+        className="flex w-full items-start gap-2 px-2.5 py-2 text-left"
         onClick={() => onToggleActivity?.(message.id)}
         aria-label={message.collapsed ? '展开执行细节' : '收起执行细节'}
       >
@@ -334,14 +335,14 @@ function TurnActivityItem({
         ) : (
           <ChevronDown size={13} className="mt-0.5 shrink-0 text-text-secondary" />
         )}
-        {describeActivityIcon(undefined, message)}
+        <CheckCircle2 size={12} className="mt-0.5 shrink-0 text-emerald-400" />
         <div className="min-w-0 flex-1">
           <div className="text-[10px] tracking-wide text-text-secondary">{message.title}</div>
           <div className="text-[12px] leading-5 text-text-primary">{message.summary}</div>
         </div>
       </button>
       {!message.collapsed ? (
-        <div className="mt-2 flex flex-col gap-1.5">
+        <div className="flex flex-col gap-1.5 border-t border-border-ide/70 px-2.5 py-2">
           {message.entries.map((entry) => (
             <div
               key={entry.id}
@@ -363,7 +364,62 @@ function TurnActivityItem({
   );
 }
 
-function TurnConfirmationSection({
+function ActorTimelineNode({
+  messages,
+  onToggleThought,
+  onToggleActivity,
+}: {
+  messages: ActorScopedMessage[];
+  onToggleThought: ((messageId: string) => void) | undefined;
+  onToggleActivity: ((messageId: string) => void) | undefined;
+}) {
+  const latestTimestamp = messages[messages.length - 1]?.timestamp ?? Date.now();
+  const firstTitle = messages[0]?.title ?? '执行节点';
+  const actorTitle = stripActorSuffix(firstTitle);
+  const { label, icon, waiting } = describeActorState(messages);
+  const summary = describeActorSummary(messages);
+
+  return (
+    <section className="ml-2 border-l border-border-ide/80 pl-3">
+      <div className="rounded-lg border border-border-ide bg-bg-canvas px-3 py-2.5">
+        <div className="flex items-start gap-2">
+          {icon}
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2 text-[10px] tracking-wide text-text-secondary">
+              <span>{actorTitle}</span>
+              <span>{label}</span>
+              {waiting ? <PendingIndicator /> : null}
+            </div>
+            <div className="mt-0.5 text-[12px] leading-5 text-text-primary">{summary}</div>
+          </div>
+          <span className="shrink-0 text-[10px] tracking-wide text-text-secondary">
+            {formatTimestamp(latestTimestamp)}
+          </span>
+        </div>
+
+        <div className="mt-2.5 flex flex-col gap-2">
+          {messages.map((message) => (
+            message.kind === 'turn_activity' ? (
+              <ActivityDetails
+                key={message.id}
+                message={message}
+                onToggleActivity={onToggleActivity}
+              />
+            ) : (
+              <ThoughtDetails
+                key={message.id}
+                message={message}
+                onToggleThought={onToggleThought}
+              />
+            )
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}
+
+function ConfirmationTimelineNode({
   message,
   onConfirmRequest,
   onCancelRequest,
@@ -375,164 +431,68 @@ function TurnConfirmationSection({
   const isDangerous = isDangerousConfirmation(message);
 
   return (
-    <div className="rounded-md border border-amber-500/25 bg-amber-500/[0.04] px-2.5 py-2">
-      <div className="mb-1 flex items-center justify-between gap-2 text-[10px] tracking-wide text-text-secondary">
-        <span>执行计划确认</span>
-        <div className="flex items-center gap-2">
-          {message.state === 'pending' ? <PendingIndicator /> : null}
-          <span>{message.state === 'pending' ? '待确认' : message.state === 'confirmed' ? '已确认' : '已取消'}</span>
+    <section className="ml-2 border-l border-border-ide/80 pl-3">
+      <div className="rounded-lg border border-amber-500/25 bg-amber-500/[0.04] px-3 py-2.5">
+        <div className="mb-1 flex items-center justify-between gap-3 text-[10px] tracking-wide text-text-secondary">
+          <div className="flex items-center gap-2">
+            <span>执行计划确认</span>
+            {message.state === 'pending' ? <PendingIndicator /> : null}
+          </div>
+          <div className="flex items-center gap-2">
+            <span>{message.state === 'pending' ? '待确认' : message.state === 'confirmed' ? '已确认' : '已取消'}</span>
+            <span>{formatTimestamp(message.timestamp)}</span>
+          </div>
         </div>
-      </div>
-      <div className="text-[12px] leading-5 text-text-primary">{message.description}</div>
-      <div className="mt-2 rounded-md border border-border-ide bg-bg-panel px-2 py-1.5">
-        {message.targets.map((target) => (
-          <div
-            key={`${target.change}-${target.name}`}
-            className="grid grid-cols-[auto_auto_1fr] items-start gap-x-2 gap-y-0.5 border-b border-border-ide/70 py-1.5 last:border-b-0"
-          >
-            <span className="text-[10px] tracking-wide text-text-secondary">
-              {describePlanChange(target.change)}
-            </span>
-            <span className="text-[10px] tracking-wide text-text-secondary">
-              {describePlanDocType(target.docType)}
-            </span>
-            <div className="min-w-0">
-              <div className="truncate text-[12px] text-text-primary">{target.name}</div>
-              <div className="truncate text-[11px] text-text-secondary">
-                {[describePlanOwner(target.owner), target.purpose].filter(Boolean).join(' · ')}
+        <div className="text-[12px] leading-5 text-text-primary">{message.description}</div>
+        <div className="mt-2 rounded-md border border-border-ide bg-bg-panel px-2 py-1.5">
+          {message.targets.map((target) => (
+            <div
+              key={`${target.change}-${target.name}`}
+              className="grid grid-cols-[auto_auto_1fr] items-start gap-x-2 gap-y-0.5 border-b border-border-ide/70 py-1.5 last:border-b-0"
+            >
+              <span className="text-[10px] tracking-wide text-text-secondary">
+                {describePlanChange(target.change)}
+              </span>
+              <span className="text-[10px] tracking-wide text-text-secondary">
+                {describePlanDocType(target.docType)}
+              </span>
+              <div className="min-w-0">
+                <div className="truncate text-[12px] text-text-primary">{target.name}</div>
+                <div className="truncate text-[11px] text-text-secondary">
+                  {[describePlanOwner(target.owner), target.purpose].filter(Boolean).join(' · ')}
+                </div>
               </div>
             </div>
+          ))}
+        </div>
+        {message.note ? (
+          <div className="mt-2 text-[11px] leading-5 text-text-secondary">{message.note}</div>
+        ) : null}
+        {message.resultMessage ? (
+          <div className="mt-2 text-[11px] leading-5 text-text-secondary">{message.resultMessage}</div>
+        ) : null}
+        {message.state === 'pending' ? (
+          <div className="mt-2.5 flex items-center justify-end gap-2">
+            <button
+              type="button"
+              className="rounded border border-border-ide px-2.5 py-1 text-[12px] text-text-secondary transition-colors hover:bg-bg-canvas hover:text-text-primary"
+              onClick={() => onCancelRequest?.(message.id)}
+            >
+              {message.cancelLabel}
+            </button>
+            <button
+              type="button"
+              className="rounded px-2.5 py-1 text-[12px] transition-opacity hover:opacity-90"
+              style={{
+                background: isDangerous ? 'var(--color-danger)' : 'var(--color-primary)',
+                color: 'var(--color-text-inverse)',
+              }}
+              onClick={() => onConfirmRequest?.(message.id)}
+            >
+              {message.confirmLabel}
+            </button>
           </div>
-        ))}
-      </div>
-      {message.note ? (
-        <div className="mt-2 text-[11px] leading-5 text-text-secondary">{message.note}</div>
-      ) : null}
-      {message.resultMessage ? (
-        <div className="mt-2 text-[11px] leading-5 text-text-secondary">{message.resultMessage}</div>
-      ) : null}
-      {message.state === 'pending' ? (
-        <div className="mt-2.5 flex items-center justify-end gap-2">
-          <button
-            type="button"
-            className="rounded border border-border-ide px-2.5 py-1 text-[12px] text-text-secondary transition-colors hover:bg-bg-canvas hover:text-text-primary"
-            onClick={() => onCancelRequest?.(message.id)}
-          >
-            {message.cancelLabel}
-          </button>
-          <button
-            type="button"
-            className="rounded px-2.5 py-1 text-[12px] transition-opacity hover:opacity-90"
-            style={{
-              background: isDangerous ? 'var(--color-danger)' : 'var(--color-primary)',
-              color: 'var(--color-text-inverse)',
-            }}
-            onClick={() => onConfirmRequest?.(message.id)}
-          >
-            {message.confirmLabel}
-          </button>
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-function UnifiedTurnFlowCard({
-  messages,
-  onToggleThought,
-  onToggleActivity,
-  onConfirmRequest,
-  onCancelRequest,
-}: {
-  messages: TurnFlowMessage[];
-  onToggleThought: ((messageId: string) => void) | undefined;
-  onToggleActivity: ((messageId: string) => void) | undefined;
-  onConfirmRequest: ((messageId: string) => void) | undefined;
-  onCancelRequest: ((messageId: string) => void) | undefined;
-}) {
-  const activities = messages.filter((message): message is AgentTurnActivityMessage => message.kind === 'turn_activity');
-  const latestActivity = activities.length > 0 ? activities[activities.length - 1] : undefined;
-  const latestConfirmation = [...messages]
-    .reverse()
-    .find((message): message is AgentConfirmationRequestMessage => message.kind === 'confirmation_request');
-  const latestTimestamp = messages[messages.length - 1]?.timestamp ?? Date.now();
-  const title = describeFlowTitle(latestConfirmation, latestActivity);
-  const state = describeFlowState(latestConfirmation, latestActivity);
-  const accent = describeFlowAccent(latestConfirmation, latestActivity);
-  const summary =
-    latestConfirmation?.state === 'pending'
-      ? '已生成执行计划，等待你确认后继续。'
-      : latestConfirmation?.state === 'cancelled'
-        ? latestConfirmation.resultMessage ?? '已取消执行，未进行变更。'
-        : latestActivity?.summary
-          ?? latestConfirmation?.description
-          ?? '本轮正在处理中。';
-
-  return (
-    <section className="mr-6 ml-2 border-l border-border-ide/80 pl-3">
-      <div className="mb-2 flex items-center justify-between gap-3 text-[10px] tracking-wide text-text-secondary">
-        <div className="flex items-center gap-2">
-          <span className={`h-1.5 w-1.5 rounded-full ${accent}`} />
-          <span>本轮任务</span>
-        </div>
-        <span>{formatTimestamp(latestTimestamp)}</span>
-      </div>
-      <div className="rounded-xl border border-border-ide bg-bg-canvas px-3 py-2.5">
-        <div className="flex items-start gap-2">
-          <Sparkles size={14} className="mt-0.5 shrink-0 text-cyan-400" />
-          <div className="min-w-0 flex-1">
-            <div className="flex items-center gap-2 text-[10px] tracking-wide text-text-secondary">
-              <span>{title}</span>
-              <span>{state}</span>
-              {(latestConfirmation?.state === 'pending' || latestActivity?.status === 'waiting') ? (
-                <PendingIndicator />
-              ) : null}
-            </div>
-            <div className="mt-0.5 text-[12px] leading-5 text-text-primary">{summary}</div>
-          </div>
-          {describeActivityIcon(latestConfirmation, latestActivity)}
-        </div>
-
-        <div className="mt-3 flex flex-col gap-2">
-          {messages.map((message) => {
-            switch (message.kind) {
-              case 'thought_trace':
-                return (
-                  <TurnThoughtItem
-                    key={message.id}
-                    message={message}
-                    onToggleThought={onToggleThought}
-                  />
-                );
-              case 'confirmation_request':
-                return (
-                  <TurnConfirmationSection
-                    key={message.id}
-                    message={message}
-                    onConfirmRequest={onConfirmRequest}
-                    onCancelRequest={onCancelRequest}
-                  />
-                );
-              case 'turn_activity':
-                return (
-                  <TurnActivityItem
-                    key={message.id}
-                    message={message}
-                    onToggleActivity={onToggleActivity}
-                  />
-                );
-              case 'status_log':
-                return (
-                  <div key={message.id} className="rounded-md border border-border-ide bg-bg-panel/60 px-2.5 py-2">
-                    <div className="text-[10px] tracking-wide text-text-secondary">{describeStatusLevel(message.level)}</div>
-                    <div className="mt-0.5 text-[11px] leading-4 text-text-secondary">{message.content}</div>
-                  </div>
-                );
-              default:
-                return null;
-            }
-          })}
-        </div>
+        ) : null}
       </div>
     </section>
   );
@@ -545,58 +505,89 @@ export function AgentMessageList({
   onToggleActivity,
   onConfirmRequest,
   onCancelRequest,
+  onRetryFailedTurn,
 }: AgentMessageListProps) {
-  const blocks: TurnBlock[] = [];
+  const blocks: MessageBlock[] = [];
 
   for (const message of messages) {
-    if (!isTurnFlowMessage(message)) {
-      blocks.push({ kind: 'single', message });
+    if (message.kind === 'thought_trace' || message.kind === 'turn_activity') {
+      const actorKey = createActorKey(message);
+      const previous = blocks[blocks.length - 1];
+      if (previous?.kind === 'actor' && previous.actorKey === actorKey) {
+        previous.messages.push(message);
+      } else {
+        blocks.push({ kind: 'actor', actorKey, messages: [message] });
+      }
       continue;
     }
-    const previous = blocks[blocks.length - 1];
-    if (previous?.kind === 'turn') {
-      previous.messages.push(message);
+
+    if (message.kind === 'confirmation_request') {
+      blocks.push({ kind: 'confirmation', message });
       continue;
     }
-    blocks.push({ kind: 'turn', messages: [message] });
+
+    if (message.kind === 'status_log') {
+      blocks.push({ kind: 'status', message });
+      continue;
+    }
+
+    blocks.push({ kind: 'single', message });
   }
 
   return (
     <div className="flex flex-col gap-3">
       {blocks.map((block, index) => {
-        if (block.kind === 'turn') {
-          return (
-            <UnifiedTurnFlowCard
-              key={`turn-${index}`}
-              messages={block.messages}
-              onToggleThought={onToggleThought}
-              onToggleActivity={onToggleActivity}
-              onConfirmRequest={onConfirmRequest}
-              onCancelRequest={onCancelRequest}
-            />
-          );
-        }
-
-        const { message } = block;
-        switch (message.kind) {
-          case 'user_text':
-          case 'assistant_text':
-            return <ConversationMessageCard key={message.id} message={message} />;
-          case 'status_log':
-            return <StatusLogCard key={message.id} message={message} />;
-          case 'turn_summary':
+        switch (block.kind) {
+          case 'actor':
             return (
-              <div key={message.id} className="max-w-[92%]">
-                <AgentTurnSummaryCard
-                  summary={message.summary}
-                  {...(onOpenFile ? { onOpenFile } : {})}
-                />
-              </div>
+              <ActorTimelineNode
+                key={`actor-${index}`}
+                messages={block.messages}
+                onToggleThought={onToggleThought}
+                onToggleActivity={onToggleActivity}
+              />
             );
-          case 'thought_trace':
-          case 'turn_activity':
-          case 'confirmation_request':
-            return null;
+          case 'confirmation':
+            return (
+              <ConfirmationTimelineNode
+                key={block.message.id}
+                message={block.message}
+                onConfirmRequest={onConfirmRequest}
+                onCancelRequest={onCancelRequest}
+              />
+            );
+          case 'status':
+            return <StatusLogCard key={block.message.id} message={block.message} />;
+          case 'single': {
+            const { message } = block;
+            switch (message.kind) {
+              case 'user_text':
+              case 'assistant_text':
+                return (
+                  <ConversationMessageCard
+                    key={message.id}
+                    message={message}
+                    {...(onRetryFailedTurn ? { onRetryFailedTurn } : {})}
+                  />
+                );
+              case 'turn_summary':
+                return (
+                  <div key={message.id} className="max-w-[92%]">
+                    <AgentTurnSummaryCard
+                      summary={message.summary}
+                      {...(onOpenFile ? { onOpenFile } : {})}
+                    />
+                  </div>
+                );
+              case 'status_log':
+              case 'thought_trace':
+              case 'turn_activity':
+              case 'confirmation_request':
+                return null;
+              default:
+                return null;
+            }
+          }
           default:
             return null;
         }
