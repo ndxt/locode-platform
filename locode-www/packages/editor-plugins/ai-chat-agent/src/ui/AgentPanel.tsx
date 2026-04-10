@@ -98,6 +98,48 @@ function describeStatus(statusText: string | null, isRunning: boolean): string |
   return `正在执行：${statusText}`;
 }
 
+function describeMessageAutoScrollSignature(message: AgentDisplayMessage | undefined): string {
+  if (!message) {
+    return 'none';
+  }
+
+  switch (message.kind) {
+    case 'user_text':
+    case 'assistant_text':
+      return `${message.kind}:${message.id}:${message.content}`;
+    case 'thought_trace':
+      return `${message.kind}:${message.id}:${message.phase}:${message.summary}:${message.content}`;
+    case 'turn_activity': {
+      const lastEntry = message.entries[message.entries.length - 1];
+      return [
+        message.kind,
+        message.id,
+        message.status,
+        message.summary,
+        message.entries.length,
+        lastEntry?.label ?? '',
+        lastEntry?.detail ?? '',
+        lastEntry?.status ?? '',
+      ].join(':');
+    }
+    case 'status_log':
+      return `${message.kind}:${message.id}:${message.level}:${message.content}`;
+    case 'turn_summary':
+      return `${message.kind}:${message.id}:${message.summary.status}:${message.summary.outcome}`;
+    case 'confirmation_request':
+      return [
+        message.kind,
+        message.id,
+        message.state,
+        message.description,
+        message.targets.length,
+        message.resultMessage ?? '',
+      ].join(':');
+  }
+
+  return 'unknown';
+}
+
 function describeStage(toolNameOrStatus: string, agentRole: AgentRuntimeRole): string {
   if (toolNameOrStatus === 'Planning request') {
     return '梳理需求与现状';
@@ -590,6 +632,10 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
   } = useAgentSession(persistence);
   const { isRunning, statusText, run, cancel } = useAgentRunner(pluginContext, client);
   const endRef = React.useRef<HTMLDivElement | null>(null);
+  const latestMessageSignature = React.useMemo(
+    () => describeMessageAutoScrollSignature(messages[messages.length - 1]),
+    [messages],
+  );
   const confirmationResolversRef = React.useRef(new Map<string, (outcome: 'confirmed' | 'cancelled') => void>());
   const activeDebugRecorderRef = React.useRef<((event: string, detail: Record<string, unknown>) => void) | null>(null);
   const [draft, setDraft] = React.useState('');
@@ -627,7 +673,7 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
     if (typeof endRef.current?.scrollIntoView === 'function') {
       endRef.current.scrollIntoView({ block: 'end', behavior: 'smooth' });
     }
-  }, [messages, statusText]);
+  }, [messages.length, latestMessageSignature, statusText]);
 
   const modelBlocked = !sessionHydrated || isLoading || Boolean(error) || groups.length === 0;
   const statusDescription = describeStatus(statusText, isRunning);
