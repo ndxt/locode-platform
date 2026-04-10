@@ -48,10 +48,8 @@
         <a-tree v-if="Object.keys(roleMenu.selected).length" blockNode checkable autoExpandParent
           v-model:checkedKeys="rolePower.optIds" :selectable="false" :treeData="rolePower.power"
           @check="rolePower.check">
-          <template #title="{ title, optApiId, moduleName, children }">
-            <span :class="{ orange: optApiId }">{{ title }}
-              {{ `${moduleName && children?.length ? `（${children.length}）` : ''}` }}
-            </span>
+          <template #title="{ title, optApiId, isBlue }">
+            <span :class="{ orange: optApiId, blue: isBlue }">{{ title }}</span>
           </template>
         </a-tree>
         <Empty v-else class="center" />
@@ -94,6 +92,7 @@ const roleMenu = reactive({
     roleMenu.loading = true
     roleMenu.data = []
     roleMenu.selected = {}
+    rolePower.optIds = []
     const children = [...DEFAULT_ROLE]
     const { code, data } = await powerApi.listRole({
       topUnit: topUnit.value,
@@ -179,12 +178,14 @@ const rolePower = reactive({
     if (code === 0) {
       rolePower.handleData(data)
       rolePower.power = data || []
+      rolePower.markParentBlue()
     }
   },
   reload: async () => {
     const { code, data } = await powerApi.listRolePower(roleMenu.selected.roleCode)
     if (code === 0) {
       rolePower.optIds = data.map(m => m.optApiId)
+      rolePower.markParentBlue()
     }
   },
   handleData: (data = []) => {
@@ -204,6 +205,21 @@ const rolePower = reactive({
       }
     })
   },
+  markParentBlue: () => {
+    const selectedOptIds = new Set(rolePower.optIds.map(String))
+    const mark = (nodes = []) => {
+      let hasSelectedChild = false
+      nodes.forEach(node => {
+        node.isBlue = false
+        const selfSelected = node.optApiId ? selectedOptIds.has(String(node.optApiId)) : false
+        const childSelected = node.children?.length ? mark(node.children) : false
+        node.isBlue = !node.optApiId && childSelected
+        hasSelectedChild = hasSelectedChild || selfSelected || childSelected
+      })
+      return hasSelectedChild
+    }
+    mark(rolePower.power)
+  },
   check: async (_, { node: { dataRef, checked } = {} }) => {
     if (!dataRef.optApiId) return
     if (!checked) {
@@ -220,6 +236,7 @@ const rolePower = reactive({
         message.success('设置成功')
       }
     }
+    rolePower.markParentBlue()
   },
 })
 
