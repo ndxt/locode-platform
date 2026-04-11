@@ -2,8 +2,10 @@ import React, { useCallback } from 'react';
 import { useExecutionStore } from '../store/executionStore';
 import { usePageDebugStore } from '../store/pageDebugStore';
 
-import { ArrowDown, ArrowUp, Copy, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Copy, Trash2, Sparkles } from 'lucide-react';
 import {
+  type CanvasRendererContribution,
+  type CanvasRendererMatchContext,
   type EditorDiagnostic,
   type EditorDiagnosticFileContext,
   type CanvasRendererHostRuntime,
@@ -332,6 +334,26 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
+function resolveCanvasRenderer(
+  renderers: CanvasRendererContribution[],
+  context: CanvasRendererMatchContext | null,
+): CanvasRendererContribution | undefined {
+  if (!context?.file.type) {
+    return undefined;
+  }
+  return renderers.find((renderer) => {
+    if (!renderer.fileTypes.includes(context.file.type!)) {
+      return false;
+    }
+    return renderer.matches ? renderer.matches(context) : true;
+  });
+}
+
+function getRendererTabSchema(tab: TabState | undefined): Record<string, unknown> | undefined {
+  const schema = (tab as (TabState & { schema?: unknown }) | undefined)?.schema;
+  return isRecord(schema) ? schema : undefined;
+}
+
 interface StoredLayoutState {
   showSidebar?: boolean;
   showInspector?: boolean;
@@ -633,6 +655,31 @@ export function AppShell({
     activeEditorTab?.filePath,
     activeEditorTab?.fileType,
   ]);
+  const canvasRendererMatchContext = React.useMemo<CanvasRendererMatchContext | null>(() => {
+    if (!activeEditorTab?.fileType) {
+      return null;
+    }
+    const matchContent =
+      activeEditorTab.fileType === 'page'
+        ? undefined
+        : (getRendererContent?.(activeEditorTab.fileId) ?? getRendererTabSchema(activeEditorTab));
+    return {
+      file: {
+        id: activeEditorTab.fileId,
+        ...(activeEditorTab.fileName ? { name: activeEditorTab.fileName } : {}),
+        type: activeEditorTab.fileType,
+        ...(activeEditorTab.filePath ? { path: activeEditorTab.filePath } : {}),
+      },
+      ...(matchContent ? { content: matchContent } : {}),
+    };
+  }, [
+    activeEditorTab?.fileId,
+    activeEditorTab?.fileName,
+    activeEditorTab?.filePath,
+    activeEditorTab?.fileType,
+    activeEditorTab,
+    getRendererContent,
+  ]);
   const isTabWorkspace = tabs !== undefined;
   const hasOpenEditorTab = Boolean(activeEditorTab);
   const problemCountByFileId = React.useMemo(() => {
@@ -662,11 +709,8 @@ export function AppShell({
     if (isTabWorkspace && !activeEditorTab) {
       return undefined;
     }
-    const fileType = activeEditorTab?.fileType ?? 'page';
-    return pluginContributes.canvasRenderers.find((renderer) =>
-      renderer.fileTypes.includes(fileType),
-    );
-  }, [activeEditorTab, isTabWorkspace, pluginContributes.canvasRenderers]);
+    return resolveCanvasRenderer(pluginContributes.canvasRenderers, canvasRendererMatchContext);
+  }, [activeEditorTab, canvasRendererMatchContext, isTabWorkspace, pluginContributes.canvasRenderers]);
   const fileContextTabs = React.useMemo(() => {
     const fileType = activeEditorTab?.fileType;
     // Show file context panels for page files and for files that have a canvas renderer
@@ -696,6 +740,7 @@ export function AppShell({
                     id: activeEditorTab.fileId,
                     name: activeEditorTab.fileName,
                     type: activeEditorTab.fileType,
+                    path: activeEditorTab.filePath,
                   },
                 }),
             }
@@ -707,6 +752,7 @@ export function AppShell({
               id: activeEditorTab.fileId,
               name: activeEditorTab.fileName,
               type: activeEditorTab.fileType,
+              path: activeEditorTab.filePath,
             },
           }),
       }));
@@ -777,10 +823,10 @@ export function AppShell({
     primaryPanels,
   ]);
   React.useEffect(() => {
-    if (activeEditorTab?.fileType === 'page' || activeCanvasRenderer) {
+    if (fileContextTabs.length > 0) {
       setShowFileContextPanel(true);
     }
-  }, [activeEditorTab?.fileType, activeCanvasRenderer]);
+  }, [fileContextTabs.length]);
   const auxiliaryPanels = React.useMemo(() => {
     const panels = [...pluginContributes.auxiliaryPanels];
     if (aiPanelProps) {
@@ -789,6 +835,10 @@ export function AppShell({
         label: 'AI Assistant',
         order: 1000,
         defaultWidth: 300,
+        titleBarButton: {
+          icon: Sparkles,
+          title: 'AI Assistant',
+        },
         render: (panelContext) => <AIPanel {...aiPanelProps} pluginContext={panelContext} />,
       });
     }
@@ -798,6 +848,30 @@ export function AppShell({
     () =>
       auxiliaryPanels.find((panel) => panel.id === activeAuxiliaryPanelId) ?? auxiliaryPanels[0],
     [activeAuxiliaryPanelId, auxiliaryPanels],
+  );
+  const assistantPanelButtons = React.useMemo(
+    () =>
+      auxiliaryPanels
+        .filter((panel) => panel.titleBarButton)
+        .map((panel) => ({
+          id: panel.id,
+          label: panel.label,
+          icon: panel.titleBarButton!.icon,
+          ...(panel.titleBarButton?.activeColorClassName
+            ? { activeColorClassName: panel.titleBarButton.activeColorClassName }
+            : {}),
+          ...(panel.titleBarButton?.inactiveColorClassName
+            ? { inactiveColorClassName: panel.titleBarButton.inactiveColorClassName }
+            : {}),
+          ...(panel.titleBarButton?.activeStyle
+            ? { activeStyle: panel.titleBarButton.activeStyle }
+            : {}),
+          ...(panel.titleBarButton?.inactiveStyle
+            ? { inactiveStyle: panel.titleBarButton.inactiveStyle }
+            : {}),
+          ...(panel.titleBarButton?.title ? { title: panel.titleBarButton.title } : {}),
+        })),
+    [auxiliaryPanels],
   );
   const assistantPanelSize = aiPanelSize;
   const hostCommands = React.useMemo(
@@ -1449,7 +1523,7 @@ export function AppShell({
       return;
     }
     setActiveFileContextTabId(tabId);
-    if (activeEditorTab?.fileType === 'page' || activeCanvasRenderer) {
+    if (fileContextTabs.length > 0) {
       setShowFileContextPanel(true);
     }
     if (!showSidebar && item.target?.type === 'panel') {
@@ -1775,9 +1849,15 @@ export function AppShell({
     () => ({
       ...(activeEditorTab?.fileId ? { id: activeEditorTab.fileId } : {}),
       ...(activeEditorTab?.fileName ? { name: activeEditorTab.fileName } : {}),
+      ...(activeEditorTab?.filePath ? { path: activeEditorTab.filePath } : {}),
       ...(activeEditorTab?.fileType ? { type: activeEditorTab.fileType } : {}),
     }),
-    [activeEditorTab?.fileId, activeEditorTab?.fileName, activeEditorTab?.fileType],
+    [
+      activeEditorTab?.fileId,
+      activeEditorTab?.fileName,
+      activeEditorTab?.filePath,
+      activeEditorTab?.fileType,
+    ],
   );
   const canvasRendererSurface = React.useMemo(
     () => ({
@@ -2056,9 +2136,30 @@ export function AppShell({
     showConsole,
   ]);
 
+  const handleToggleAssistantPanel = React.useCallback((panelId: string) => {
+    if (auxiliaryPanels.length === 0) {
+      return;
+    }
+
+    const fallbackPanel = auxiliaryPanels.find((panel) => panel.defaultOpen) ?? auxiliaryPanels[0];
+    const nextPanelId = panelId || fallbackPanel?.id;
+    if (!nextPanelId) {
+      return;
+    }
+
+    if (showAssistantPanel && activeAuxiliaryPanelId === nextPanelId) {
+      setShowAssistantPanel(false);
+      return;
+    }
+
+    setActiveAuxiliaryPanelId(nextPanelId);
+    setShowAssistantPanel(true);
+    setIsMaximized(false);
+  }, [activeAuxiliaryPanelId, auxiliaryPanels, showAssistantPanel]);
+
   const shouldRenderFileContextPanel =
     Boolean(activeEditorTab) &&
-    (activeEditorTab?.fileType === 'page' || Boolean(activeCanvasRenderer)) &&
+    fileContextTabs.length > 0 &&
     showFileContextPanel;
 
   return (
@@ -2086,15 +2187,10 @@ export function AppShell({
           setShowConsole(!showConsole);
           setIsMaximized(false);
         }}
-        hasAssistantPanel={auxiliaryPanels.length > 0}
+        assistantPanelButtons={assistantPanelButtons}
         showAssistantPanel={showAssistantPanel}
-        onToggleAssistantPanel={() => {
-          if (auxiliaryPanels.length === 0) {
-            return;
-          }
-          setShowAssistantPanel(!showAssistantPanel);
-          setIsMaximized(false);
-        }}
+        activeAuxiliaryPanelId={activeAuxiliaryPanelId}
+        onToggleAssistantPanel={handleToggleAssistantPanel}
         isMaximized={isMaximized}
         onToggleMaximize={toggleMaximize}
         onOpenCommandPalette={() => setShowCommandPalette(true)}

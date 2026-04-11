@@ -1,5 +1,9 @@
 import {
+  backendDraftToGatewayDocument,
+  buildGatewayExtProps,
+  buildGatewaySchemaProps,
   createDefaultGatewayDocument,
+  gatewayDocumentToBackendFlow,
   type GatewayDocumentSchema,
 } from '@shenbi/editor-plugin-gateway';
 import { message } from 'antd';
@@ -62,6 +66,17 @@ interface OptApiDraft {
   moduleId: string;
   optName: string;
   dataOptDescJson?: unknown;
+  extProps?: unknown;
+  schemaProps?: unknown;
+  routeUrl?: string;
+  taskType?: string;
+  taskCron?: string;
+  requestBodyType?: string;
+  optDesc?: string;
+  exitWhenError?: boolean;
+  logLevel?: number;
+  apiTag?: string;
+  fakeData?: string;
   topUnit?: string;
   appName?: string;
   createTime?: unknown;
@@ -191,13 +206,25 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
         },
       });
     } else if (fileType === 'api') {
+      const gatewayDocument = content as unknown as GatewayDocumentSchema;
       await this.client.request<OptApiDraft>('/dde/info/draft', {
         method: 'POST',
         body: {
           applicationId: this.context.applicationId,
           moduleId,
           optName: name,
-          dataOptDescJson: content as Record<string, unknown>,
+          dataOptDescJson: gatewayDocumentToBackendFlow(gatewayDocument),
+          schemaProps: buildGatewaySchemaProps(gatewayDocument),
+          extProps: buildGatewayExtProps(gatewayDocument),
+          routeUrl: gatewayDocument.meta?.routeUrl,
+          taskType: gatewayDocument.meta?.taskType,
+          taskCron: gatewayDocument.meta?.taskCron,
+          requestBodyType: gatewayDocument.meta?.requestBodyType,
+          optDesc: gatewayDocument.meta?.optDesc,
+          exitWhenError: gatewayDocument.meta?.exitWhenError,
+          logLevel: gatewayDocument.meta?.logLevel,
+          apiTag: gatewayDocument.meta?.apiTag,
+          fakeData: gatewayDocument.meta?.fakeData,
           topUnit: appInfo.topUnit,
           appName: appInfo.appName,
         },
@@ -265,13 +292,25 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
 
     if (node.fileType === 'api') {
       const api = await this.fetchApi(fileId);
+      const gatewayDocument = content as unknown as GatewayDocumentSchema;
       await this.client.request('/dde/info/draft', {
         method: 'PUT',
         body: {
           ...api,
           optApiId: fileId,
           optName: this.extractSchemaName(content, node.name),
-          dataOptDescJson: content as Record<string, unknown>,
+          dataOptDescJson: gatewayDocumentToBackendFlow(gatewayDocument),
+          schemaProps: buildGatewaySchemaProps(gatewayDocument),
+          extProps: buildGatewayExtProps(gatewayDocument, parseJsonObject<Record<string, unknown>>(api.extProps, {})),
+          routeUrl: gatewayDocument.meta?.routeUrl,
+          taskType: gatewayDocument.meta?.taskType,
+          taskCron: gatewayDocument.meta?.taskCron,
+          requestBodyType: gatewayDocument.meta?.requestBodyType,
+          optDesc: gatewayDocument.meta?.optDesc,
+          exitWhenError: gatewayDocument.meta?.exitWhenError,
+          logLevel: gatewayDocument.meta?.logLevel,
+          apiTag: gatewayDocument.meta?.apiTag,
+          fakeData: gatewayDocument.meta?.fakeData,
         },
       });
       await this.loadTree();
@@ -685,10 +724,10 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
   }
 
   private readApiContent(api: OptApiDraft): GatewayDocumentSchema {
-    return parseJsonObject<GatewayDocumentSchema>(
-      api.dataOptDescJson,
-      createDefaultGatewayDocument(api.optApiId, api.optName),
-    );
+    return backendDraftToGatewayDocument(api, {
+      id: api.optApiId,
+      name: api.optName,
+    });
   }
 
   private extractSchemaName(content: FileContent, fallback: string): string {

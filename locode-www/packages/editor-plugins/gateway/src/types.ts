@@ -118,6 +118,27 @@ export type GatewayNodeKind =
   | 'session-data'
   | 'work-calendar';
 
+export type GatewayTaskType = 'G' | 'P' | 'U' | 'D' | 'T' | 'M' | 'S';
+
+export interface GatewayBranchCondition {
+  id: string;
+  name: string;
+  expression: string;
+  order: number;
+}
+
+export interface GatewayDocumentMeta {
+  taskType: GatewayTaskType;
+  routeUrl: string;
+  taskCron?: string | undefined;
+  requestBodyType?: string | undefined;
+  optDesc?: string | undefined;
+  exitWhenError?: boolean | undefined;
+  logLevel?: number | undefined;
+  apiTag?: string | undefined;
+  fakeData?: string | undefined;
+}
+
 /** Runtime data stored on each React Flow node */
 export interface GatewayNodeData extends Record<string, unknown> {
   kind: GatewayNodeKind;
@@ -131,6 +152,14 @@ export type GatewayNode = Node<GatewayNodeData>;
 export const DEFAULT_GATEWAY_NODE_WIDTH = 200;
 export const DEFAULT_GATEWAY_NODE_HEIGHT = 60;
 export const DEFAULT_GATEWAY_HANDLE_SIZE = 16;
+export const GATEWAY_DEFAULT_LOG_LEVEL = 1;
+export const DEFAULT_GATEWAY_DOCUMENT_META: GatewayDocumentMeta = {
+  taskType: 'G',
+  routeUrl: '/',
+  requestBodyType: 'obj',
+  exitWhenError: false,
+  logLevel: GATEWAY_DEFAULT_LOG_LEVEL,
+};
 
 type GatewayNodeHandle = NonNullable<GatewayNode['handles']>[number];
 
@@ -144,12 +173,13 @@ function resolveGatewayHandleOffset(index: number, count: number, nodeHeight: nu
 
 export function buildGatewayNodeHandles(
   kind: GatewayNodeKind,
+  config?: Record<string, unknown>,
   nodeWidth = DEFAULT_GATEWAY_NODE_WIDTH,
   nodeHeight = DEFAULT_GATEWAY_NODE_HEIGHT,
 ): GatewayNodeHandle[] {
   const contract = getNodeContract(kind);
-  const inputs = getContractInputs(contract);
-  const outputs = getContractOutputs(contract);
+  const inputs = getNodeInputs(kind, config, contract);
+  const outputs = getNodeOutputs(kind, config, contract);
 
   return [
     ...inputs.map((port, index) => ({
@@ -174,20 +204,26 @@ export function buildGatewayNodeHandles(
 }
 
 export function withGatewayNodeRuntime<T extends GatewayNode>(node: T): T {
-  const width = node.width ?? DEFAULT_GATEWAY_NODE_WIDTH;
-  const height = node.height ?? DEFAULT_GATEWAY_NODE_HEIGHT;
+  const width = node.width ?? node.measured?.width ?? DEFAULT_GATEWAY_NODE_WIDTH;
+  const resolvedHeight = node.measured?.height ?? node.height;
 
   return {
     ...node,
     width,
-    height,
     initialWidth: node.initialWidth ?? width,
-    initialHeight: node.initialHeight ?? height,
+    ...(node.height !== undefined ? { height: node.height } : {}),
+    initialHeight: node.initialHeight ?? resolvedHeight ?? DEFAULT_GATEWAY_NODE_HEIGHT,
     measured: {
+      ...(node.measured ?? {}),
       width,
-      height,
+      ...(resolvedHeight !== undefined ? { height: resolvedHeight } : {}),
     },
-    handles: buildGatewayNodeHandles(node.data.kind, width, height),
+    handles: buildGatewayNodeHandles(
+      node.data.kind,
+      node.data.config,
+      width,
+      resolvedHeight ?? DEFAULT_GATEWAY_NODE_HEIGHT,
+    ),
   };
 }
 
@@ -220,6 +256,7 @@ export interface GatewayDocumentSchema {
     targetHandle: string;
   }>;
   params?: Record<string, unknown> | undefined;
+  meta?: GatewayDocumentMeta | undefined;
   viewport?: { x: number; y: number; zoom: number } | undefined;
 }
 
@@ -247,6 +284,83 @@ export function getContractInputs(contract: ComponentContract): ContractPort[] {
 /** Convenience: get output ports from a contract */
 export function getContractOutputs(contract: ComponentContract): ContractPort[] {
   return contract.ports?.outputs ?? [];
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function normalizeBranchConditions(config?: Record<string, unknown>): GatewayBranchCondition[] {
+  const rawConditions = Array.isArray(config?.conditions) ? config.conditions : [];
+  const conditions = rawConditions
+    .map((condition, index) => {
+      if (!isRecord(condition)) {
+        return null;
+      }
+      const id = typeof condition.id === 'string' && condition.id.trim()
+        ? condition.id.trim()
+        : `condition-${index + 1}`;
+      return {
+        id,
+        name: typeof condition.name === 'string' && condition.name.trim()
+          ? condition.name.trim()
+          : `条件 ${index + 1}`,
+        expression: typeof condition.expression === 'string' ? condition.expression : '',
+        order: typeof condition.order === 'number' ? condition.order : index + 1,
+      } satisfies GatewayBranchCondition;
+    })
+    .filter((condition): condition is GatewayBranchCondition => Boolean(condition))
+    .sort((left, right) => left.order - right.order);
+
+  if (conditions.length > 0) {
+    return conditions;
+  }
+
+  return [
+    { id: 'true', name: '是', expression: '', order: 1 },
+    { id: 'false', name: '否', expression: '', order: 2 },
+  ];
+}
+
+export function getNodeInputs(
+  kind: GatewayNodeKind,
+  config?: Record<string, unknown>,
+  contract = getNodeContract(kind),
+): ContractPort[] {
+  void config;
+  return getContractInputs(contract);
+}
+
+export function getNodeOutputs(
+  kind: GatewayNodeKind,
+  config?: Record<string, unknown>,
+  contract = getNodeContract(kind),
+): ContractPort[] {
+  if (kind === 'branch') {
+    const dynamicOutputs = normalizeBranchConditions(config).map((condition) => ({
+      id: condition.id,
+      label: condition.name,
+      dataType: 'any' as const,
+    }));
+
+    const includeElse = config?.elseBranch !== false;
+    return includeElse
+      ? [...dynamicOutputs, { id: 'else', label: '否则', dataType: 'any' as const }]
+      : dynamicOutputs;
+  }
+
+  return getContractOutputs(contract);
+}
+
+export function getGatewayDefaultMeta(overrides?: Partial<GatewayDocumentMeta>): GatewayDocumentMeta {
+  return {
+    ...DEFAULT_GATEWAY_DOCUMENT_META,
+    ...overrides,
+  };
+}
+
+export function getBranchConditions(config?: Record<string, unknown>): GatewayBranchCondition[] {
+  return normalizeBranchConditions(config);
 }
 
 /**

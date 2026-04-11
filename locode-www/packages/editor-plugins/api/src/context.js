@@ -28,6 +28,7 @@ export function getPluginCommandAccess(context) {
 export function getPluginFeedbackAccess(context) {
     return {
         notifications: context.notifications,
+        dialogs: context.dialogs,
     };
 }
 export function getPluginWorkspaceAccess(context) {

@@ -48,6 +48,7 @@ describe('plugin context helpers', () => {
   it('prefers service-based commands and notifications', () => {
     const execute = vi.fn();
     const success = vi.fn();
+    const confirm = vi.fn(async () => true);
     const context: PluginContext = {
       commands: {
         execute,
@@ -55,13 +56,18 @@ describe('plugin context helpers', () => {
       notifications: {
         success,
       },
+      dialogs: {
+        confirm,
+      },
     };
 
     getPluginCommandAccess(context).execute('cmd.run', { ok: true });
     getPluginFeedbackAccess(context).notifications?.success?.('done');
+    void getPluginFeedbackAccess(context).dialogs?.confirm?.('are you sure');
 
     expect(execute).toHaveBeenCalledWith('cmd.run', { ok: true });
     expect(success).toHaveBeenCalledWith('done');
+    expect(confirm).toHaveBeenCalledWith('are you sure');
   });
 
   it('reports command availability through grouped command access', () => {
@@ -102,6 +108,7 @@ describe('plugin context helpers', () => {
       createFile: vi.fn(),
       readFile: vi.fn(),
       writeFile: vi.fn(),
+      deleteFile: vi.fn(),
     };
     const context: PluginContext = {
       workspace: { getWorkspaceId },

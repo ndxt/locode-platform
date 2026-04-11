@@ -15,6 +15,12 @@ import {
   gatewayDocumentToGraph,
   isGatewayDocumentSchema,
 } from '../gateway-document';
+import {
+  applyGatewayMetaToDocument,
+  getGatewayDebugHttpMethod,
+  getGatewayRouteUrl,
+  isHttpGatewayTaskType,
+} from '../backend-flow';
 import type { GatewayHostAdapter } from '../gateway-host-adapter';
 import { useGatewayHistory } from '../hooks/useGatewayHistory';
 
@@ -48,14 +54,14 @@ export function GatewayEditor({
   documentContext,
 }: GatewayEditorProps) {
   const fallbackDocument = useMemo(() => (
-    createDefaultGatewayDocument(
+    applyGatewayMetaToDocument(createDefaultGatewayDocument(
       hostAdapter?.fileId ?? documentSchema?.id ?? 'gateway',
       hostAdapter?.fileName ?? documentSchema?.name ?? 'API Workflow',
-    )
+    ))
   ), [documentSchema?.id, documentSchema?.name, hostAdapter?.fileId, hostAdapter?.fileName]);
 
   // History integration
-  const history = useGatewayHistory(documentSchema ?? fallbackDocument, {
+  const history = useGatewayHistory(applyGatewayMetaToDocument(documentSchema ?? fallbackDocument), {
     cacheKey: hostAdapter?.fileId ?? documentSchema?.id,
   });
 
@@ -96,9 +102,13 @@ export function GatewayEditor({
 
       void (async () => {
         try {
-          const startNode = history.document.nodes.find(n => n.kind === 'start');
-          const method = (startNode?.config?.httpMethod as string) || 'GET';
-          const path = (startNode?.config?.path as string) || '/';
+          const currentDocument = applyGatewayMetaToDocument(history.document);
+          const taskType = currentDocument.meta?.taskType;
+          if (!isHttpGatewayTaskType(taskType)) {
+            throw new Error(`当前接口类型 ${taskType ?? 'unknown'} 不支持 HTTP 调试`);
+          }
+          const method = getGatewayDebugHttpMethod(currentDocument) || 'GET';
+          const path = getGatewayRouteUrl(currentDocument);
           
           let query = {};
           let body: any = null;
@@ -127,7 +137,7 @@ export function GatewayEditor({
                 },
               )
             : (() => {
-                const runtime = createGatewayRuntime(history.document as any);
+                const runtime = createGatewayRuntime(currentDocument as any);
                 return runtime.execute(req as any, executionStore.runTargetNodeId || undefined);
               })();
           executionStore.setExecutionResult(res as any);
@@ -183,7 +193,7 @@ export function GatewayEditor({
   const incomingFileId = hostAdapter?.fileId ?? documentSchema?.id;
   useEffect(() => {
     const nextDocument = documentSchema && isGatewayDocumentSchema(documentSchema)
-      ? documentSchema
+      ? applyGatewayMetaToDocument(documentSchema)
       : fallbackDocument;
 
     if (incomingFileId === currentFileIdRef.current) {
@@ -388,19 +398,30 @@ export function GatewayEditor({
         onNodesChange={setNodes}
         onEdgesChange={setEdges}
         onDocumentChange={(nextDocument) => {
-          setViewport(nextDocument.viewport);
-          persistDocument(nextDocument);
+          const normalizedDocument = applyGatewayMetaToDocument(nextDocument);
+          setViewport(normalizedDocument.viewport);
+          persistDocument(normalizedDocument);
         }}
         onInteractionEnd={flushPendingDocument}
         {...(onDirty ? { onDirty } : {})}
         {...(viewport ? { initialViewport: viewport } : {})}
         documentParams={history.document.params}
+        documentMeta={history.document.meta}
         onDocumentParamsChange={(nextParams) => {
           const currentDoc = lastLocalDocumentRef.current ?? history.document;
-          const nextDocument: GatewayDocumentSchema = {
+          const nextDocument: GatewayDocumentSchema = applyGatewayMetaToDocument({
             ...currentDoc,
             params: Object.keys(nextParams).length > 0 ? nextParams : undefined,
-          };
+          });
+          persistDocument(nextDocument);
+          onDirty?.();
+        }}
+        onDocumentMetaChange={(nextMeta) => {
+          const currentDoc = lastLocalDocumentRef.current ?? history.document;
+          const nextDocument = applyGatewayMetaToDocument({
+            ...currentDoc,
+            meta: nextMeta,
+          });
           persistDocument(nextDocument);
           onDirty?.();
         }}

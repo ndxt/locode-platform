@@ -417,6 +417,43 @@ describe('createEditor', () => {
     expect(editor.commands.has('tab.syncState')).toBe(true);
   });
 
+  it('tab.open with activate false opens a background tab without changing the active tab', async () => {
+    const initial = createSchema('page-active');
+    const vfs = createMemoryVFS(initial);
+    const tabManager = new TabManager();
+    const editor = createEditor({
+      initialSchema: initial,
+      tabManager,
+      vfs,
+      projectId: 'project-1',
+    });
+    const opened = vi.fn();
+    const activated = vi.fn();
+    editor.eventBus.on('tab:opened', opened);
+    editor.eventBus.on('tab:activated', activated);
+
+    await editor.commands.execute('tab.open', { fileId: 'demo' });
+    const backgroundNode = await vfs.createFile(
+      'project-1',
+      null,
+      '后台页面',
+      'page',
+      createSchema('page-background'),
+    );
+
+    await editor.commands.execute('tab.open', {
+      fileId: backgroundNode.id,
+      activate: false,
+    });
+
+    expect(tabManager.getTab(backgroundNode.id)).toBeTruthy();
+    expect(tabManager.getActiveTabId()).toBe('demo');
+    expect(editor.state.getCurrentFileId()).toBe('demo');
+    expect(editor.state.getSchema().name).toBe('page-active');
+    expect(opened).toHaveBeenCalledWith({ fileId: backgroundNode.id });
+    expect(activated).not.toHaveBeenCalledWith({ fileId: backgroundNode.id });
+  });
+
   it('uses VFS-backed file commands when VFS is configured', async () => {
     const vfs = createMemoryVFS(createSchema('page-a'));
     const editor = createEditor({

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { PageSchema } from '@shenbi/schema';
 import {
   appendSchemaNode,
+  buildEditorTree,
   getSchemaNodeByTreeId,
   getTreeIdBySchemaNodeId,
   insertSchemaNodeAt,
@@ -112,6 +113,65 @@ describe('schema-editor/patchSchemaNodeEvents', () => {
 
     const cleared = patchSchemaNodeColumns(updated, 'body', null);
     expect(getSchemaNodeByTreeId(cleared, 'body')?.columns).toBeUndefined();
+  });
+
+  it('列树能兼容从 props.columns 读取旧格式表格定义', () => {
+    const schema: PageSchema = {
+      id: 'table-page',
+      name: 'table-page',
+      body: {
+        id: 'table-node',
+        component: 'Table',
+        props: {
+          columns: [
+            { title: '姓名', dataIndex: 'name' },
+            {
+              title: '状态',
+              dataIndex: 'status',
+              render: {
+                id: 'status-tag',
+                component: 'Tag',
+                children: '{{text}}',
+              },
+            },
+          ],
+        },
+      },
+    };
+
+    const tree = buildEditorTree(schema);
+    expect(tree[0]?.children?.map((node) => node.name)).toEqual(['姓名', '状态']);
+    expect(getTreeIdBySchemaNodeId(schema, 'status-tag')).toBe('body.columns.1.render');
+  });
+
+  it('列树能兼容从 Table.children 里误写的列定义读取旧脏数据', () => {
+    const schema: PageSchema = {
+      id: 'table-page',
+      name: 'table-page',
+      body: {
+        id: 'table-node',
+        component: 'Table',
+        columns: [{ title: '姓名', dataIndex: 'name' }],
+        children: [
+          null,
+          {
+            columns: {
+              title: '状态',
+              dataIndex: 'status',
+              render: {
+                id: 'status-tag',
+                component: 'Tag',
+                children: '{{text}}',
+              },
+            },
+          },
+        ],
+      } as any,
+    };
+
+    const tree = buildEditorTree(schema);
+    expect(tree[0]?.children?.map((node) => node.name)).toEqual(['姓名', '状态']);
+    expect(getTreeIdBySchemaNodeId(schema, 'status-tag')).toBe('body.columns.1.render');
   });
 
   it('能向根 body 追加节点，且会把单节点 body 提升为数组', () => {

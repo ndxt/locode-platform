@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef } from 'react';
 import type { PageSchema, SchemaNode } from '@shenbi/schema';
 import type {
   PluginContext,
+  PluginDialogService,
   PluginFileSystemService,
 } from '@shenbi/editor-plugin-api';
 
@@ -18,6 +19,7 @@ export interface UsePluginContextOptions {
   patchSelectedNode: PluginPatchSelectedNodeService;
   executeCommand: (commandId: string, payload?: unknown) => unknown | Promise<unknown>;
   notifications?: PluginNotificationService;
+  dialogs?: PluginDialogService;
   filesystem?: PluginFileSystemService;
 }
 
@@ -71,6 +73,14 @@ export function usePluginContext(options: UsePluginContextOptions): PluginContex
       execute: options.executeCommand,
     },
     ...(options.notifications ? { notifications: options.notifications } : {}),
+    ...(options.dialogs ? { dialogs: options.dialogs } : {}),
     ...(options.filesystem ? { filesystem: options.filesystem } : {}),
-  }), [options.executeCommand, options.filesystem, options.notifications, options.patchSelectedNode, options.replaceSchema]);
+  }), [
+    options.dialogs,
+    options.executeCommand,
+    options.filesystem,
+    options.notifications,
+    options.patchSelectedNode,
+    options.replaceSchema,
+  ]);
 }

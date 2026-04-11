@@ -6,6 +6,7 @@ import type {
   GatewayNodeData,
 } from './types';
 import { withGatewayNodeRuntime } from './types';
+import { applyGatewayMetaToDocument, mapGatewayEdgeToRuntime } from './backend-flow';
 
 export interface GatewayGraphState {
   nodes: GatewayNode[];
@@ -47,12 +48,12 @@ export function createDefaultGatewayDocument(
   id = 'gateway',
   name = 'API Workflow',
 ): GatewayDocumentSchema {
-  return gatewayGraphToDocument({
+  return applyGatewayMetaToDocument(gatewayGraphToDocument({
     id,
     name,
     nodes: createDefaultNodes(),
     edges: createDefaultEdges(),
-  });
+  }));
 }
 
 export function isGatewayDocumentSchema(value: unknown): value is GatewayDocumentSchema {
@@ -75,8 +76,9 @@ export function gatewayDocumentToGraph(
     };
   }
 
-  const rawNodes = Array.isArray(documentSchema.nodes) ? documentSchema.nodes : [];
-  const rawEdges = Array.isArray(documentSchema.edges) ? documentSchema.edges : [];
+  const normalizedDocument = applyGatewayMetaToDocument(documentSchema);
+  const rawNodes = Array.isArray(normalizedDocument.nodes) ? normalizedDocument.nodes : [];
+  const rawEdges = Array.isArray(normalizedDocument.edges) ? normalizedDocument.edges : [];
 
   const nodes = rawNodes.length > 0
     ? rawNodes.map((node) => withGatewayNodeRuntime({
@@ -92,20 +94,13 @@ export function gatewayDocumentToGraph(
     : createDefaultNodes();
 
   const edges = rawEdges.length > 0
-    ? rawEdges.map((edge) => ({
-        id: edge.id,
-        source: edge.source,
-        sourceHandle: edge.sourceHandle,
-        target: edge.target,
-        targetHandle: edge.targetHandle,
-        type: 'typed',
-      }))
+    ? rawEdges.map((edge) => mapGatewayEdgeToRuntime(edge))
     : createDefaultEdges();
 
   return {
     nodes,
     edges,
-    ...(documentSchema.viewport ? { viewport: documentSchema.viewport } : {}),
+    ...(normalizedDocument.viewport ? { viewport: normalizedDocument.viewport } : {}),
   };
 }
 
@@ -116,12 +111,14 @@ export function gatewayGraphToDocument({
   edges,
   viewport,
   params,
+  meta,
 }: {
   id: string;
   name: string;
   params?: Record<string, unknown> | undefined;
+  meta?: GatewayDocumentSchema['meta'];
 } & GatewayGraphState): GatewayDocumentSchema {
-  return {
+  return applyGatewayMetaToDocument({
     id,
     name,
     type: 'api-gateway',
@@ -140,6 +137,7 @@ export function gatewayGraphToDocument({
       targetHandle: edge.targetHandle ?? '',
     })),
     ...(params && Object.keys(params).length > 0 ? { params } : {}),
+    ...(meta ? { meta } : {}),
     ...(viewport ? { viewport } : {}),
-  };
+  });
 }

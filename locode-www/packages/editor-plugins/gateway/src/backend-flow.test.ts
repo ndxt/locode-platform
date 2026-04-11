@@ -1,0 +1,331 @@
+import { describe, expect, it } from 'vitest';
+import type { GatewayDocumentSchema } from './types';
+import {
+  applyGatewayMetaToDocument,
+  backendDraftToGatewayDocument,
+  gatewayDocumentToBackendFlow,
+} from './backend-flow';
+
+function createBranchDocument(): GatewayDocumentSchema {
+  return applyGatewayMetaToDocument({
+    id: 'api-branch',
+    name: 'Branch API',
+    type: 'api-gateway',
+    meta: {
+      taskType: 'P',
+      routeUrl: '/orders/submit',
+      requestBodyType: 'obj',
+      logLevel: 7,
+      exitWhenError: true,
+      optDesc: '订单提交',
+    },
+    nodes: [
+      {
+        id: 'start-1',
+        kind: 'start',
+        label: '开始',
+        position: { x: 20, y: 80 },
+        config: {
+          path: '/orders/submit',
+          httpMethod: 'POST',
+        },
+      },
+      {
+        id: 'branch-1',
+        kind: 'branch',
+        label: '条件分支',
+        position: { x: 280, y: 80 },
+        config: {
+          conditions: [
+            { id: 'condition-1', name: '库存足够', expression: '${stock > 0}', order: 1 },
+            { id: 'condition-2', name: '需要补货', expression: '${stock == 0}', order: 2 },
+            { id: 'condition-3', name: '非法库存', expression: '${stock < 0}', order: 3 },
+          ],
+          elseBranch: true,
+        },
+      },
+      {
+        id: 'http-1',
+        kind: 'http',
+        label: 'HTTP 请求',
+        position: { x: 560, y: 0 },
+        config: {
+          url: 'https://example.test/ok',
+        },
+      },
+      {
+        id: 'script-1',
+        kind: 'script',
+        label: '脚本',
+        position: { x: 560, y: 80 },
+        config: {
+          scriptType: 'js',
+          scriptText: 'return 1;',
+        },
+      },
+      {
+        id: 'query-1',
+        kind: 'query',
+        label: '查询',
+        position: { x: 560, y: 160 },
+        config: {
+          description: '查询数据库中所有运行中的项目记录',
+          exceptionAsError: true,
+          logLevel: 'debug',
+          databaseId: 'db-1',
+        },
+      },
+      {
+        id: 'end-1',
+        kind: 'end',
+        label: '返回结果',
+        position: { x: 820, y: 80 },
+        config: {
+          resultType: 'data',
+          returnData: 'resultData',
+        },
+      },
+    ],
+    edges: [
+      { id: 'edge-1', source: 'start-1', sourceHandle: 'request', target: 'branch-1', targetHandle: 'condition' },
+      { id: 'edge-2', source: 'branch-1', sourceHandle: 'condition-1', target: 'http-1', targetHandle: 'request' },
+      { id: 'edge-3', source: 'branch-1', sourceHandle: 'condition-2', target: 'script-1', targetHandle: 'input' },
+      { id: 'edge-4', source: 'branch-1', sourceHandle: 'condition-3', target: 'query-1', targetHandle: 'params' },
+      { id: 'edge-5', source: 'branch-1', sourceHandle: 'else', target: 'end-1', targetHandle: 'result' },
+    ],
+    params: {
+      orderId: 1,
+    },
+    viewport: { x: 10, y: 20, zoom: 1.2 },
+  });
+}
+
+describe('backend-flow', () => {
+  it('treats document meta as the source of truth for HTTP taskType and routeUrl', () => {
+    const document = applyGatewayMetaToDocument({
+      id: 'api-http-meta',
+      name: 'HTTP Meta API',
+      type: 'api-gateway',
+      meta: {
+        taskType: 'P',
+        routeUrl: '/api/orders',
+      },
+      nodes: [
+        {
+          id: 'start-1',
+          kind: 'start',
+          label: '开始',
+          position: { x: 0, y: 0 },
+          config: {
+            httpMethod: 'GET',
+            path: '/legacy-path',
+          },
+        },
+        {
+          id: 'end-1',
+          kind: 'end',
+          label: '结束',
+          position: { x: 320, y: 0 },
+          config: {},
+        },
+      ],
+      edges: [
+        { id: 'edge-1', source: 'start-1', sourceHandle: 'request', target: 'end-1', targetHandle: 'result' },
+      ],
+    });
+
+    expect(document.meta).toEqual(expect.objectContaining({
+      taskType: 'P',
+      routeUrl: '/api/orders',
+    }));
+    expect(document.nodes.find((node) => node.id === 'start-1')?.config).toEqual(expect.objectContaining({
+      httpMethod: 'POST',
+      path: '/api/orders',
+    }));
+  });
+
+  it('converts gateway documents into backend optFlow structures', () => {
+    const flow = gatewayDocumentToBackendFlow(createBranchDocument());
+
+    expect(flow.description).toBe('订单提交');
+    expect(flow.nodes).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        id: 'start-1',
+        type: 'start',
+        callParams: {},
+      }),
+      expect.objectContaining({
+        id: 'end-1',
+        type: 'results',
+        callParams: expect.objectContaining({
+          resultType: 'data',
+          returnData: 'resultData',
+        }),
+      }),
+      expect.objectContaining({
+        id: 'query-1',
+        type: 'query',
+        name: '查询',
+        description: '查询数据库中所有运行中的项目记录',
+        exceptionAsError: true,
+        logLevel: 'debug',
+      }),
+    ]));
+
+    expect(flow.edges).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        id: 'edge-2',
+        sourceNodeId: 'branch-1',
+        targetNodeId: 'http-1',
+        edgeType: 'T',
+        expression: '${stock > 0}',
+        stepOrder: '1',
+      }),
+      expect.objectContaining({
+        id: 'edge-5',
+        sourceNodeId: 'branch-1',
+        targetNodeId: 'end-1',
+        expression: 'else',
+        stepOrder: '4',
+      }),
+    ]));
+  });
+
+  it('rebuilds gateway documents from backend drafts and preserves multi-branch semantics', () => {
+    const original = createBranchDocument();
+    const flow = gatewayDocumentToBackendFlow(original);
+    const rebuilt = backendDraftToGatewayDocument({
+      optApiId: 'api-branch',
+      optName: 'Branch API',
+      optDesc: '订单提交',
+      routeUrl: '/orders/submit',
+      taskType: 'P',
+      requestBodyType: 'obj',
+      logLevel: 7,
+      exitWhenError: true,
+      dataOptDescJson: flow,
+      extProps: {
+        params: {
+          orderId: 1,
+        },
+      },
+    });
+
+    expect(rebuilt.meta).toEqual(expect.objectContaining({
+      taskType: 'P',
+      routeUrl: '/orders/submit',
+      requestBodyType: 'obj',
+      logLevel: 7,
+      exitWhenError: true,
+      optDesc: '订单提交',
+    }));
+
+    const branchNode = rebuilt.nodes.find((node) => node.id === 'branch-1');
+    expect(branchNode?.kind).toBe('branch');
+    expect(branchNode?.config.conditions).toEqual([
+      expect.objectContaining({ id: 'condition-1', expression: '${stock > 0}', order: 1 }),
+      expect.objectContaining({ id: 'condition-2', expression: '${stock == 0}', order: 2 }),
+      expect.objectContaining({ id: 'condition-3', expression: '${stock < 0}', order: 3 }),
+    ]);
+    expect(branchNode?.config.elseBranch).toBe(true);
+
+    expect(rebuilt.edges).toEqual(expect.arrayContaining([
+      expect.objectContaining({ id: 'edge-2', sourceHandle: 'condition-1', target: 'http-1' }),
+      expect.objectContaining({ id: 'edge-5', sourceHandle: 'else', target: 'end-1' }),
+    ]));
+    expect(rebuilt.nodes.find((node) => node.id === 'query-1')).toEqual(expect.objectContaining({
+      label: '查询',
+      config: expect.objectContaining({
+        description: '查询数据库中所有运行中的项目记录',
+        exceptionAsError: true,
+        logLevel: 'debug',
+      }),
+    }));
+  });
+
+  it('prefers schemaProps gateway editor documents while merging backend metadata fields', () => {
+    const storedDocument = createBranchDocument();
+    const rebuilt = backendDraftToGatewayDocument({
+      optApiId: 'api-stored',
+      optName: 'Stored API',
+      routeUrl: '/stored/debug',
+      taskType: 'D',
+      schemaProps: {
+        gatewayEditorDocument: storedDocument,
+      },
+      extProps: {
+        params: {
+          debug: true,
+        },
+      },
+    });
+
+    expect(rebuilt.id).toBe('api-stored');
+    expect(rebuilt.name).toBe('Stored API');
+    expect(rebuilt.meta?.taskType).toBe('D');
+    expect(rebuilt.meta?.routeUrl).toBe('/stored/debug');
+    expect(rebuilt.params).toEqual({ debug: true });
+    expect(rebuilt.viewport).toEqual({ x: 10, y: 20, zoom: 1.2 });
+  });
+
+  it('migrates legacy stored node fields to the new backend-aligned config keys', () => {
+    const rebuilt = backendDraftToGatewayDocument({
+      optApiId: 'api-legacy',
+      optName: 'Legacy API',
+      schemaProps: {
+        gatewayEditorDocument: {
+          id: 'api-legacy',
+          name: 'Legacy API',
+          type: 'api-gateway',
+          nodes: [
+            {
+              id: 'start-1',
+              kind: 'start',
+              label: '开始',
+              position: { x: 0, y: 0 },
+              config: {
+                httpMethod: 'GET',
+                path: '/legacy',
+              },
+            },
+            {
+              id: 'script-1',
+              kind: 'script',
+              label: '脚本',
+              position: { x: 200, y: 0 },
+              config: {
+                code: 'return 1;',
+                variableName: 'legacyResult',
+              },
+            },
+            {
+              id: 'end-1',
+              kind: 'end',
+              label: '结束',
+              position: { x: 400, y: 0 },
+              config: {
+                resultType: 'data',
+                resultDataName: 'legacyResult',
+              },
+            },
+          ],
+          edges: [
+            { id: 'edge-1', source: 'start-1', sourceHandle: 'request', target: 'script-1', targetHandle: 'input' },
+            { id: 'edge-2', source: 'script-1', sourceHandle: 'output', target: 'end-1', targetHandle: 'result' },
+          ],
+        },
+      },
+    });
+
+    expect(rebuilt.nodes.find((node) => node.id === 'script-1')?.config).toEqual(expect.objectContaining({
+      scriptType: 'js',
+      scriptText: 'return 1;',
+    }));
+    expect(rebuilt.nodes.find((node) => node.id === 'end-1')?.config).toEqual(expect.objectContaining({
+      resultType: 'data',
+      returnData: 'legacyResult',
+    }));
+    expect(rebuilt.nodes.find((node) => node.id === 'script-1')?.config).not.toHaveProperty('code');
+    expect(rebuilt.nodes.find((node) => node.id === 'end-1')?.config).not.toHaveProperty('resultDataName');
+  });
+});

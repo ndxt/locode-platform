@@ -19,6 +19,95 @@ function isSchemaNode(value: unknown): value is SchemaNode {
   return Boolean(value) && typeof value === 'object' && typeof (value as SchemaNode).component === 'string';
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isColumnLike(value: unknown): value is Record<string, unknown> {
+  if (!isRecord(value)) {
+    return false;
+  }
+
+  return ['title', 'dataIndex', 'key', 'render', 'editRender'].some((key) =>
+    Object.prototype.hasOwnProperty.call(value, key),
+  );
+}
+
+function normalizeColumnsValue(value: unknown) {
+  if (Array.isArray(value)) {
+    return value.filter(isRecord);
+  }
+
+  return isColumnLike(value) ? [value] : undefined;
+}
+
+function extractColumnsFromChildren(children: unknown) {
+  if (isRecord(children) && typeof children.component !== 'string') {
+    const columns: Record<string, unknown>[] = [];
+    const wrappedColumns = normalizeColumnsValue(children.columns);
+    if (wrappedColumns) {
+      columns.push(...wrappedColumns);
+    }
+
+    const directColumnCandidate = Object.fromEntries(
+      Object.entries(children).filter(([key]) => key !== 'columns'),
+    );
+    if (isColumnLike(directColumnCandidate)) {
+      columns.push(directColumnCandidate);
+    }
+
+    return columns.length > 0 ? columns : undefined;
+  }
+
+  if (!Array.isArray(children)) {
+    return undefined;
+  }
+
+  const columns = children.flatMap((child) => {
+    if (!isRecord(child) || typeof child.component === 'string') {
+      return [];
+    }
+
+    const columns: Record<string, unknown>[] = [];
+    const wrappedColumns = normalizeColumnsValue(child.columns);
+    if (wrappedColumns) {
+      columns.push(...wrappedColumns);
+    }
+
+    const directColumnCandidate = Object.fromEntries(
+      Object.entries(child).filter(([key]) => key !== 'columns'),
+    );
+    if (isColumnLike(directColumnCandidate)) {
+      columns.push(directColumnCandidate);
+    }
+
+    return columns;
+  });
+
+  return columns.length > 0 ? columns : undefined;
+}
+
+function getNodeColumns(node: SchemaNode) {
+  const directColumns = normalizeColumnsValue(node.columns);
+  if (Array.isArray(directColumns) && directColumns.length > 0) {
+    const childColumns = extractColumnsFromChildren(node.children);
+    return childColumns ? [...directColumns, ...childColumns] : directColumns;
+  }
+
+  const propColumns =
+    node.props && typeof node.props === 'object' && !Array.isArray(node.props)
+      ? (node.props as Record<string, unknown>).columns
+      : undefined;
+  const normalizedPropColumns = normalizeColumnsValue(propColumns);
+  const childColumns = extractColumnsFromChildren(node.children);
+
+  if (Array.isArray(normalizedPropColumns) && normalizedPropColumns.length > 0) {
+    return childColumns ? [...normalizedPropColumns, ...childColumns] : normalizedPropColumns;
+  }
+
+  return childColumns;
+}
+
 function getNodeLabel(node: SchemaNode): string {
   if (typeof node.id === 'string' && node.id.trim().length > 0) {
     return `${node.id} (${node.component})`;
@@ -33,8 +122,9 @@ function buildTreeNode(node: SchemaNode, path: string): EditorTreeNode {
         .map((child, index) => buildTreeNode(child, `${path}.children.${index}`))
     : [];
 
-  if (Array.isArray(node.columns)) {
-    node.columns.forEach((col, index) => {
+  const columns = getNodeColumns(node);
+  if (Array.isArray(columns)) {
+    columns.forEach((col, index) => {
       const colPath = `${path}.columns.${index}`;
       const colChildren: EditorTreeNode[] = [];
 
@@ -73,9 +163,10 @@ function findTreePathBySchemaId(node: SchemaNode, path: string, schemaNodeId: st
     return path;
   }
 
-  if (Array.isArray(node.columns)) {
-    for (let index = 0; index < node.columns.length; index += 1) {
-      const col = node.columns[index];
+  const columns = getNodeColumns(node);
+  if (Array.isArray(columns)) {
+    for (let index = 0; index < columns.length; index += 1) {
+      const col = columns[index];
       if (!col) continue;
       const colPath = `${path}.columns.${index}`;
       if (isSchemaNode(col.render)) {

@@ -9,7 +9,31 @@ import {
 } from '@shenbi/editor-plugin-api';
 import { GatewayNodePanel } from './components/GatewayNodePanel';
 import { GatewayEditor } from './components/GatewayEditor';
+import { createGatewayInspectorPropsTab } from './components/GatewayInspectorPropsTab';
+import { GatewayOutlinePanel } from './components/GatewayOutlinePanel';
+import { GatewayContextPanel } from './components/GatewayContextPanel';
 import { createGatewayHostAdapter } from './gateway-host-adapter';
+import { gatewayDiagnosticProvider } from './gateway-diagnostics';
+import { useDiagnosticStore } from '@shenbi/editor-ui';
+
+function getGatewayOutlineBadgeCount(fileId?: string): number {
+  if (!fileId) {
+    return 0;
+  }
+  const diagnostics = useDiagnosticStore.getState().getFileDiagnostics(fileId);
+  return diagnostics.filter((diagnostic) => diagnostic.level === 'error' && diagnostic.anchors?.nodeId).length;
+}
+
+function getGatewayContextBadgeCount(fileId?: string): number {
+  if (!fileId) {
+    return 0;
+  }
+  const diagnostics = useDiagnosticStore.getState().getFileDiagnostics(fileId);
+  return diagnostics.filter((diagnostic) => (
+    diagnostic.level === 'error'
+    && (!diagnostic.anchors?.nodeId || diagnostic.code.startsWith('GW_CONTEXT_'))
+  )).length;
+}
 
 export function createGatewayPlugin(): EditorPluginManifest {
   return defineEditorPlugin({
@@ -25,6 +49,25 @@ export function createGatewayPlugin(): EditorPluginManifest {
           order: 10,
           render: () => <GatewayNodePanel />,
         },
+        {
+          id: 'outline',
+          label: '大纲',
+          fileTypes: ['api'],
+          order: 20,
+          badgeCount: (context) => getGatewayOutlineBadgeCount(context.file?.id),
+          render: () => <GatewayOutlinePanel />,
+        },
+        {
+          id: 'context',
+          label: '上下文',
+          fileTypes: ['api'],
+          order: 30,
+          badgeCount: (context) => getGatewayContextBadgeCount(context.file?.id),
+          render: () => <GatewayContextPanel />,
+        },
+      ],
+      inspectorTabs: [
+        createGatewayInspectorPropsTab(),
       ],
       canvasRenderers: [
         {
@@ -46,6 +89,9 @@ export function createGatewayPlugin(): EditorPluginManifest {
             );
           },
         },
+      ],
+      diagnosticProviders: [
+        gatewayDiagnosticProvider,
       ],
     },
   });

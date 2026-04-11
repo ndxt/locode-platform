@@ -1,0 +1,1029 @@
+import type { ChatRequest, RunAttachmentInput, ThinkingConfig } from '@shenbi/ai-contracts';
+import { Conversation } from './conversation';
+import { buildPlannerSystemPrompt, buildSpecialistSystemPrompt } from './prompt';
+import { parseExecutionPlan, parseToolCall } from './tool-parser';
+import type {
+  AgentExecutionPlan,
+  AgentExecutionTask,
+  AgentRunOptions,
+  AgentRuntimeRole,
+  AgentWorkerRole,
+} from './types';
+import { createSpecialistSkillRegistry, type SkillRegistry } from '../skills/registry';
+import type { ToolRegistry } from '../tools/registry';
+
+export interface AgentChatClient {
+  chatStream(
+    request: ChatRequest,
+    options?: { signal?: AbortSignal },
+  ): AsyncIterable<{ delta?: string; preparedUserMessage?: string }>;
+}
+
+export interface AgentLoopOptions {
+  client: AgentChatClient;
+  plannerTools: ToolRegistry;
+  executionTools: ToolRegistry;
+  plannerSkills: SkillRegistry;
+  maxIterations?: number;
+}
+
+function isMetaParagraph(paragraph: string): boolean {
+  return /现在应该直接(回复|回答)用户|现在需要(?:向)?用户|现在需要直接|用户要求|用户只说了|我已经完成了|should[\s\S]{0,80}(answer|reply|respond|provide)[\s\S]{0,40}user|direct(?:ly)?[\s\S]{0,20}(answer|reply|respond)[\s\S]{0,20}user|根据规则|这是一个读取操作|首先[,，]?\s*我应该|让我(?:先|直接|继续|再)|我(?:需要|应该|先|再)(?:先)?(?:了解|查看|确认|询问|列出|判断|检查|回复)|可以使用.*工具|<tool|execution_plan|list_files|read_json|list_component_contracts|read_component_contracts|create_json_file|modify_json|replace_json|delete_json_file/i.test(
+    paragraph,
+  );
+}
+
+function splitParagraphs(text: string): string[] {
+  return text
+    .split(/\n\s*\n/)
+    .map((paragraph) => paragraph.trim())
+    .filter(Boolean);
+}
+
+function stripThinkTags(text: string): string {
+  return text
+    .replace(/<think>[\s\S]*?<\/think>/gi, '')
+    .replace(/<\/think>/gi, '')
+    .replace(/<think>/gi, '')
+    .trim();
+}
+
+function stripControlBlocks(text: string): string {
+  return text
+    .replace(/<tool\b[\s\S]*?<\/tool>/gi, '')
+    .replace(/<execution_plan\b[\s\S]*?<\/execution_plan>/gi, '')
+    .trim();
+}
+
+function stripThinkingArtifacts(text: string): string {
+  const normalized = stripControlBlocks(stripThinkTags(text));
+  const paragraphs = splitParagraphs(normalized);
+  const firstUserFacingIndex = paragraphs.findIndex((paragraph) => !isMetaParagraph(paragraph));
+  if (firstUserFacingIndex >= 0) {
+    return paragraphs.slice(firstUserFacingIndex).join('\n\n').trim();
+  }
+  return '';
+}
+
+function isLowSignalAssistantText(text: string): boolean {
+  const normalized = text
+    .replace(/[：:。.!?？,，、\s]/gu, '')
+    .trim()
+    .toLowerCase();
+  return normalized === '用户' || normalized === 'user';
+}
+
+function extractUserFacingAssistantText(text: string): string {
+  const normalized = stripThinkingArtifacts(text);
+  if (!normalized) {
+    return '';
+  }
+  return isLowSignalAssistantText(normalized) ? '' : normalized;
+}
+
+function extractThinkBlocks(text: string): string[] {
+  return Array.from(text.matchAll(/<think>([\s\S]*?)<\/think>/gi))
+    .map((match) => match[1]?.trim() ?? '')
+    .filter(Boolean);
+}
+
+function extractThoughtArtifacts(text: string): string {
+  const thinkBlocks = extractThinkBlocks(text);
+  const sanitizedThinkBlocks = thinkBlocks
+    .map((block) => stripControlBlocks(block))
+    .filter(Boolean);
+  const normalized = stripControlBlocks(stripThinkTags(text));
+  const metaParagraphs = splitParagraphs(normalized).filter(
+    (paragraph) => isMetaParagraph(paragraph) && !containsControlTag(paragraph),
+  );
+  return [...sanitizedThinkBlocks, ...metaParagraphs].join('\n\n').trim();
+}
+
+function containsControlTag(text: string): boolean {
+  return /<tool\b|<execution_plan\b/i.test(text);
+}
+
+function stripLeadingClosedThinkBlocks(text: string): string | null {
+  let remaining = text;
+  while (true) {
+    const trimmed = remaining.trimStart();
+    if (!trimmed.toLowerCase().startsWith('<think>')) {
+      return remaining;
+    }
+    const closeIndex = trimmed.toLowerCase().indexOf('</think>');
+    if (closeIndex === -1) {
+      return null;
+    }
+    remaining = trimmed.slice(closeIndex + '</think>'.length);
+  }
+}
+
+function detectResponseMode(responseText: string): 'assistant' | 'tool' | 'undecided' {
+  const withoutLeadingThink = stripLeadingClosedThinkBlocks(responseText);
+  if (withoutLeadingThink === null) {
+    return 'undecided';
+  }
+
+  const trimmed = withoutLeadingThink.trimStart();
+  if (!trimmed) {
+    return 'undecided';
+  }
+  if (trimmed.startsWith('<tool')) {
+    return 'tool';
+  }
+  if (trimmed.startsWith('<')) {
+    return 'undecided';
+  }
+  return 'assistant';
+}
+
+function createAbortError(message: string): Error {
+  const error = new Error(message);
+  error.name = 'AbortError';
+  return error;
+}
+
+function createPlanningContinuationPrompt(toolName: string, summary: string, output: unknown) {
+  return [
+    `只读工具 "${toolName}" 已完成。`,
+    `摘要：${summary}`,
+    '结果 JSON：',
+    JSON.stringify(output, null, 2),
+    '继续规划。接下来只能再调用一个只读工具，或输出 execution_plan，或直接回答用户。',
+  ].join('\n');
+}
+
+function createBlockedMutatingToolPrompt(toolName: string) {
+  return [
+    `规划阶段不能直接执行写操作工具 "${toolName}"。`,
+    '请改为输出 execution_plan，并把本轮准备执行的全部任务列出来。',
+  ].join('\n');
+}
+
+function createExecutionFailurePrompt(task: AgentExecutionTask, message: string) {
+  return `任务 ${task.id}（${task.fileName}）执行失败：${message}`;
+}
+
+function createExecutionPlanRepairPrompt(message: string) {
+  return [
+    '你刚刚输出了 execution_plan，但其中的 JSON 不合法，暂时无法继续执行。',
+    `错误原因：${message}`,
+    '请重新输出完整且合法的 execution_plan XML。',
+    '只允许输出 <execution_plan> ... </execution_plan>，不要附带解释文字。',
+  ].join('\n');
+}
+
+function createPlannerResponseRepairPrompt() {
+  return [
+    '你刚刚没有给出可直接展示给用户的有效回复，也没有输出合法的工具调用或 execution_plan。',
+    '请继续完成当前轮次，只允许以下三种形式之一：',
+    '1. 输出一个只读工具 XML（list_files 或 read_json）',
+    '2. 输出完整且合法的 execution_plan XML',
+    '3. 直接给用户一句简短明确的中文回复',
+    '不要输出内部分析、元话术、工具名解释或残留词。',
+  ].join('\n');
+}
+
+function createSpecialistRepairPrompt() {
+  return [
+    '你是执行专家，不要输出 execution_plan。',
+    '请直接调用工具执行当前任务，或在无法执行时直接简短说明原因。',
+  ].join('\n');
+}
+
+function createPatchFallbackPrompt(task: AgentExecutionTask, message: string) {
+  return [
+    `你刚刚对任务 ${task.id}（${task.fileName}）使用 patch_json 失败了。`,
+    `失败原因：${message}`,
+    '请先重新读取当前文件结构，再决定继续使用 patch_json，还是降级为 modify_json 或 replace_json。',
+    '如果要追加数组项，优先使用 JSON Patch 风格的 add，并使用 `/path/-` 这类数组尾部路径。',
+    '如果只是单点明确修改，可以用 modify_json；如果要整体重写某段结构，可以用 replace_json。',
+    '你的下一条回复只输出一个 XML 工具块，不要附带解释文字。',
+    '<tool name="read_json">',
+    JSON.stringify({ name: task.fileName }, null, 2),
+    '</tool>',
+  ].join('\n');
+}
+
+function createDuplicateCreateFallbackPrompt(task: AgentExecutionTask, message: string) {
+  return [
+    `你刚刚对任务 ${task.id}（${task.fileName}）再次调用 create_json_file，但该文件已经存在。`,
+    `失败原因：${message}`,
+    '这说明当前任务对应的目标文件已经存在；不要再继续 create_json_file。',
+    '从现在起把这个任务当成“修改已有文件”来处理。',
+    '请先读取当前文件，然后改用 patch_json、modify_json 或 replace_json 完成后续补充。',
+    '你的下一条回复只输出一个 XML 工具块，不要附带解释文字。',
+    '<tool name="read_json">',
+    JSON.stringify({ name: task.fileName }, null, 2),
+    '</tool>',
+  ].join('\n');
+}
+
+function stripTaskFileSuffix(fileName: string): string {
+  return fileName.replace(/\.page\.json$/, '').replace(/\.(api|model)\.json\.txt$/, '');
+}
+
+function createMalformedSpecialistToolInputRepairPrompt(task: AgentExecutionTask, message: string) {
+  return [
+    `你刚刚对任务 ${task.id}（${task.fileName}）输出了工具调用，但工具输入不是合法 JSON object。`,
+    `失败原因：${message}`,
+    '请重新输出同一个任务需要的 XML 工具块；<tool> 内部必须是单个合法 JSON object。',
+    '常见错误包括：字符串值里包含未转义换行、尾随逗号、中文引号、把对象包成数组、或在 JSON 外附带解释文字。',
+    '如果 JSFunction.body 需要多行，请写成 JSON 字符串中的 \\n，或改成单行字符串。',
+    '下一条回复只输出一个 XML 工具块，不要附带解释文字。',
+  ].join('\n');
+}
+
+function createObjectContentFallbackPrompt(
+  task: AgentExecutionTask,
+  toolName: 'create_json_file' | 'replace_json',
+  message: string,
+) {
+  const baseName = stripTaskFileSuffix(task.fileName);
+  const sampleContent =
+    task.docType === 'model'
+      ? { name: baseName, fields: [] }
+      : task.docType === 'api'
+        ? { name: baseName, interfaces: [] }
+        : { name: baseName, components: [] };
+  const sampleToolInput =
+    toolName === 'create_json_file'
+      ? { docType: task.docType, baseName, content: sampleContent }
+      : { name: task.fileName, content: sampleContent };
+
+  return [
+    `你刚刚对任务 ${task.id}（${task.fileName}）调用 ${toolName} 时失败了。`,
+    `失败原因：${message}`,
+    `${toolName}.content 的顶层必须是 JSON object。不要输出数组 [...]、字符串或 null。`,
+    '即使核心结构是 fields/components/interfaces 数组，也必须包在对象字段里。',
+    '请直接重新输出一个合法的 XML 工具块；下一条回复不要附带解释文字。',
+    `<tool name="${toolName}">`,
+    JSON.stringify(sampleToolInput, null, 2),
+    '</tool>',
+  ].join('\n');
+}
+
+function createSpecialistToolCallExample(task: AgentExecutionTask): string[] {
+  if (task.action === 'delete') {
+    return [
+      '<tool name="delete_json_file">',
+      JSON.stringify({ name: task.fileName }, null, 2),
+      '</tool>',
+    ];
+  }
+
+  if (task.action === 'modify') {
+    return [
+      '<tool name="patch_json">',
+      JSON.stringify(
+        {
+          name: task.fileName,
+          operations: [{ op: 'set', path: '$.exampleField', value: 'example' }],
+        },
+        null,
+        2,
+      ),
+      '</tool>',
+    ];
+  }
+
+  return [
+    '<tool name="create_json_file">',
+    JSON.stringify(
+      {
+        docType: task.docType,
+        baseName: stripTaskFileSuffix(task.fileName),
+      },
+      null,
+      2,
+    ),
+    '</tool>',
+  ];
+}
+
+function createMissingTaskExecutionPrompt(task: AgentExecutionTask) {
+  return [
+    `你还没有真正执行任务 ${task.id}（${task.fileName}）。`,
+    '当前任务不是纯分析任务，不能只给口头说明。',
+    '请继续调用合适的工具真实完成这个任务；如果缺少上下文，可以先使用 list_files 或 read_json。',
+    '你的下一条回复优先只输出一个 XML 工具块，不要附带解释文字。可参考：',
+    ...createSpecialistToolCallExample(task),
+  ].join('\n');
+}
+
+function createSpecialistKickoffPrompt(task: AgentExecutionTask): string {
+  const actionText = task.action === 'create' ? '创建' : task.action === 'modify' ? '修改' : '删除';
+  return [
+    `当前任务是${actionText}${task.fileName}。`,
+    '如果当前简报已经足够，请直接输出一个 XML 工具块开始执行，不要先写分析说明。',
+    '如果信息不足，可以先只输出一个 list_files 或 read_json 工具块补充上下文。',
+    task.action === 'create'
+      ? '创建文件时，必须一次性在 create_json_file 的 content 中提供完整内容，不要先创建骨架再 patch。'
+      : '',
+    '示例：',
+    ...createSpecialistToolCallExample(task),
+  ].filter(Boolean).join('\n');
+}
+
+function describeSpecialistRole(role: AgentWorkerRole): string {
+  switch (role) {
+    case 'page-specialist':
+      return '页面专家';
+    case 'api-specialist':
+      return '接口专家';
+    case 'model-specialist':
+      return '模型专家';
+    case 'cleanup-specialist':
+      return '清理专家';
+  }
+}
+
+function createTaskPrompt(
+  originalPrompt: string,
+  plan: AgentExecutionPlan,
+  task: AgentExecutionTask,
+): string {
+  return [
+    `原始用户需求：${originalPrompt}`,
+    `本轮计划摘要：${plan.summary}`,
+    `你的身份：${describeSpecialistRole(task.owner)}`,
+    '当前只需要完成下面这个已确认任务：',
+    JSON.stringify(task, null, 2),
+    '请根据这个任务简报和当前工作区状态，决定具体文件内容并真实执行工具。',
+    '如果需要查看现有文档，可以先 list_files 或 read_json。',
+    '不要输出 execution_plan。',
+    createSpecialistKickoffPrompt(task),
+  ].join('\n');
+}
+
+function createDependencyFailurePrompt(task: AgentExecutionTask, failedDependencies: string[]) {
+  return `任务 ${task.id}（${task.fileName}）因依赖失败未执行：${failedDependencies.join('、')}`;
+}
+
+function isCleanupDeleteTask(task: AgentExecutionTask): boolean {
+  return task.owner === 'cleanup-specialist' && task.action === 'delete';
+}
+
+function canBatchCleanupDeleteTask(
+  task: AgentExecutionTask,
+  currentBatch: AgentExecutionTask[],
+  failed: Map<string, string>,
+): boolean {
+  if (!isCleanupDeleteTask(task)) {
+    return false;
+  }
+  const failedDependencies = (task.dependsOn ?? []).filter((dependency) => failed.has(dependency));
+  if (failedDependencies.length > 0) {
+    return false;
+  }
+  const currentBatchIds = new Set(currentBatch.map((item) => item.id));
+  return !(task.dependsOn ?? []).some((dependency) => currentBatchIds.has(dependency));
+}
+
+function createSpecialistToolObservationPrompt(
+  task: AgentExecutionTask,
+  toolName: string,
+  summary: string,
+  output: unknown,
+  hasExecutedMutatingTool: boolean,
+) {
+  const nextStepGuidance =
+    toolName === 'create_json_file'
+      ? '文件已创建成功。正常情况下文件应已包含完整内容，你可以直接用一句简短中文说明已完成。如果确实遗漏了关键内容，可以改用 patch_json 或 replace_json 补充，但不能再次 create_json_file。'
+      : hasExecutedMutatingTool
+        ? '如果任务已经完成，可以直接用一句简短中文说明已完成；否则继续只调用一个工具。'
+        : '你还没有真正完成任务。下一条回复必须继续输出一个 XML 工具块，不要直接总结。';
+  return [
+    `工具 "${toolName}" 已执行完成。`,
+    `摘要：${summary}`,
+    '结果 JSON：',
+    JSON.stringify(output, null, 2),
+    `当前任务：${task.id}（${task.fileName}）`,
+    nextStepGuidance,
+  ].join('\n');
+}
+
+function isReadOnlyToolName(toolName: string): boolean {
+  return [
+    'list_files',
+    'read_json',
+    'list_component_contracts',
+    'read_component_contracts',
+  ].includes(toolName);
+}
+
+function sortTasksByDependency(tasks: AgentExecutionTask[]): AgentExecutionTask[] {
+  const byId = new Map(tasks.map((task) => [task.id, task]));
+  const ordered: AgentExecutionTask[] = [];
+  const visited = new Set<string>();
+  const visiting = new Set<string>();
+
+  const visit = (task: AgentExecutionTask) => {
+    if (visited.has(task.id)) {
+      return;
+    }
+    if (visiting.has(task.id)) {
+      ordered.push(task);
+      visited.add(task.id);
+      return;
+    }
+    visiting.add(task.id);
+    for (const dependency of task.dependsOn ?? []) {
+      const dependentTask = byId.get(dependency);
+      if (dependentTask) {
+        visit(dependentTask);
+      }
+    }
+    visiting.delete(task.id);
+    visited.add(task.id);
+    ordered.push(task);
+  };
+
+  for (const task of tasks) {
+    visit(task);
+  }
+
+  return ordered.filter(
+    (task, index, list) => list.findIndex((candidate) => candidate.id === task.id) === index,
+  );
+}
+
+function getSpecialistToolRegistry(
+  executionTools: ToolRegistry,
+  role: AgentWorkerRole,
+): ToolRegistry {
+  switch (role) {
+    case 'page-specialist':
+      return executionTools.subset([
+        'list_files',
+        'read_json',
+        'list_component_contracts',
+        'read_component_contracts',
+        'create_json_file',
+        'patch_json',
+        'replace_json',
+        'modify_json',
+      ]);
+    case 'api-specialist':
+    case 'model-specialist':
+      return executionTools.subset([
+        'list_files',
+        'read_json',
+        'create_json_file',
+        'patch_json',
+        'replace_json',
+        'modify_json',
+      ]);
+    case 'cleanup-specialist':
+      return executionTools.subset(['list_files', 'read_json', 'delete_json_file']);
+  }
+}
+
+interface StreamResponseOptions extends Pick<AgentRunOptions, 'signal' | 'onEvent'> {
+  agentRole: AgentRuntimeRole;
+  taskId?: string;
+  emitAssistantDeltas: boolean;
+}
+
+export class AgentLoop {
+  private readonly client: AgentChatClient;
+  private readonly plannerTools: ToolRegistry;
+  private readonly executionTools: ToolRegistry;
+  private readonly plannerSkills: SkillRegistry;
+  private readonly maxIterations: number;
+
+  constructor(options: AgentLoopOptions) {
+    this.client = options.client;
+    this.plannerTools = options.plannerTools;
+    this.executionTools = options.executionTools;
+    this.plannerSkills = options.plannerSkills;
+    this.maxIterations = options.maxIterations ?? 10;
+  }
+
+  private emitStatus(
+    options: Pick<AgentRunOptions, 'onEvent'>,
+    agentRole: AgentRuntimeRole,
+    message: string,
+    taskId?: string,
+  ) {
+    options.onEvent?.({
+      type: 'status',
+      agentRole,
+      ...(taskId ? { taskId } : {}),
+      message,
+    });
+  }
+
+  private async streamResponse(request: ChatRequest, options: StreamResponseOptions) {
+    let responseText = '';
+    let streamedAssistantText = '';
+    let streamedThoughtText = '';
+    let preparedUserMessage: string | undefined;
+    let responseMode: 'assistant' | 'tool' | 'undecided' = 'undecided';
+    let resetAssistantText = false;
+
+    for await (const chunk of this.client.chatStream(request, {
+      ...(options.signal ? { signal: options.signal } : {}),
+    })) {
+      if (chunk.preparedUserMessage) {
+        preparedUserMessage = chunk.preparedUserMessage;
+        options.onEvent?.({
+          type: 'prepared_user_message',
+          content: chunk.preparedUserMessage,
+        });
+      }
+      responseText += chunk.delta ?? '';
+      const nextThoughtText = extractThoughtArtifacts(responseText);
+      if (nextThoughtText.startsWith(streamedThoughtText)) {
+        const thoughtDelta = nextThoughtText.slice(streamedThoughtText.length);
+        if (thoughtDelta) {
+          streamedThoughtText = nextThoughtText;
+          options.onEvent?.({
+            type: 'thought_delta',
+            agentRole: options.agentRole,
+            ...(options.taskId ? { taskId: options.taskId } : {}),
+            delta: thoughtDelta,
+          });
+        }
+      }
+      if (containsControlTag(responseText)) {
+        if (streamedAssistantText && !resetAssistantText && options.emitAssistantDeltas) {
+          options.onEvent?.({
+            type: 'assistant_reset',
+          });
+          resetAssistantText = true;
+          streamedAssistantText = '';
+        }
+        responseMode = 'tool';
+        continue;
+      }
+      if (responseMode !== 'tool') {
+        responseMode = detectResponseMode(responseText);
+        if (responseMode === 'assistant' && options.emitAssistantDeltas) {
+          const nextAssistantText = extractUserFacingAssistantText(responseText);
+          if (!nextAssistantText && streamedAssistantText) {
+            options.onEvent?.({
+              type: 'assistant_reset',
+            });
+            streamedAssistantText = '';
+            continue;
+          }
+          if (nextAssistantText.startsWith(streamedAssistantText)) {
+            const delta = nextAssistantText.slice(streamedAssistantText.length);
+            if (delta) {
+              streamedAssistantText = nextAssistantText;
+              options.onEvent?.({
+                type: 'assistant_delta',
+                delta,
+              });
+            }
+          } else if (nextAssistantText !== streamedAssistantText) {
+            if (streamedAssistantText) {
+              options.onEvent?.({
+                type: 'assistant_reset',
+              });
+            }
+            streamedAssistantText = nextAssistantText;
+            if (nextAssistantText) {
+              options.onEvent?.({
+                type: 'assistant_delta',
+                delta: nextAssistantText,
+              });
+            }
+          }
+        }
+      }
+    }
+
+    return {
+      responseText,
+      streamedAssistantText,
+      streamedThoughtText,
+      preparedUserMessage,
+    };
+  }
+
+  private async executeTool(
+    registry: ToolRegistry,
+    toolName: string,
+    input: Record<string, unknown>,
+    options: Pick<AgentRunOptions, 'onEvent'>,
+    agentRole: AgentRuntimeRole,
+    taskId?: string,
+  ) {
+    options.onEvent?.({
+      type: 'tool_call',
+      agentRole,
+      ...(taskId ? { taskId } : {}),
+      toolName,
+      input,
+    });
+    const result = await registry.execute(toolName, input);
+    options.onEvent?.({
+      type: 'tool_result',
+      agentRole,
+      ...(taskId ? { taskId } : {}),
+      toolName,
+      ok: true,
+      summary: result.summary,
+      ...(result.output !== undefined ? { output: result.output } : {}),
+    });
+    return result;
+  }
+
+  private async runSpecialistTask(
+    task: AgentExecutionTask,
+    plan: AgentExecutionPlan,
+    options: AgentRunOptions,
+  ): Promise<string> {
+    const tools = getSpecialistToolRegistry(this.executionTools, task.owner);
+    const skills = createSpecialistSkillRegistry(task.owner);
+    const conversation = new Conversation(buildSpecialistSystemPrompt(task.owner, skills, tools));
+    conversation.addUserMessage(createTaskPrompt(options.prompt, plan, task));
+
+    const thinking: ThinkingConfig = {
+      type: options.thinkingEnabled ? 'enabled' : 'disabled',
+    };
+    let hasExecutedMutatingTool = false;
+    let attemptedPatchFallback = false;
+    let attemptedDuplicateCreateFallback = false;
+    let attemptedObjectContentFallback = false;
+
+    for (let iteration = 0; iteration < this.maxIterations; iteration += 1) {
+      this.emitStatus(
+        options,
+        task.owner,
+        iteration === 0 ? 'Starting specialist task' : `Continuing specialist task ${iteration}`,
+        task.id,
+      );
+      const { responseText, streamedThoughtText } = await this.streamResponse(
+        {
+          messages: conversation.toChatMessages(),
+          model: options.model,
+          thinking,
+          stream: true,
+        },
+        {
+          ...(options.signal ? { signal: options.signal } : {}),
+          ...(options.onEvent ? { onEvent: options.onEvent } : {}),
+          agentRole: task.owner,
+          taskId: task.id,
+          emitAssistantDeltas: false,
+        },
+      );
+
+      if (streamedThoughtText) {
+        options.onEvent?.({
+          type: 'thought_complete',
+          agentRole: task.owner,
+          taskId: task.id,
+          summary: '已完成思考过程，点击查看',
+        });
+      }
+
+      if (/<execution_plan\b/i.test(responseText)) {
+        conversation.addUserMessage(createSpecialistRepairPrompt());
+        this.emitStatus(options, task.owner, 'Repairing specialist response', task.id);
+        continue;
+      }
+
+      let parsedToolCall = null;
+      try {
+        parsedToolCall = parseToolCall(responseText);
+      } catch (error) {
+        if (/<tool\b/i.test(responseText)) {
+          const message = error instanceof Error ? error.message : 'Tool input is invalid';
+          conversation.addUserMessage(
+            createMalformedSpecialistToolInputRepairPrompt(task, message),
+          );
+          this.emitStatus(options, task.owner, 'Repairing specialist response', task.id);
+          continue;
+        }
+        throw error;
+      }
+      if (!parsedToolCall) {
+        const finalText = extractUserFacingAssistantText(responseText);
+        if (!hasExecutedMutatingTool) {
+          conversation.addUserMessage(createMissingTaskExecutionPrompt(task));
+          this.emitStatus(options, task.owner, 'Repairing specialist response', task.id);
+          continue;
+        }
+        if (finalText) {
+          conversation.addAssistantMessage(finalText);
+        }
+        return finalText;
+      }
+
+      try {
+        const result = await this.executeTool(
+          tools,
+          parsedToolCall.name,
+          parsedToolCall.input,
+          options,
+          task.owner,
+          task.id,
+        );
+        if (!isReadOnlyToolName(parsedToolCall.name)) {
+          hasExecutedMutatingTool = true;
+        }
+        conversation.addUserMessage(
+          createSpecialistToolObservationPrompt(
+            task,
+            parsedToolCall.name,
+            result.summary,
+            result.output,
+            hasExecutedMutatingTool,
+          ),
+        );
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Tool execution failed';
+        options.onEvent?.({
+          type: 'tool_result',
+          agentRole: task.owner,
+          taskId: task.id,
+          toolName: parsedToolCall.name,
+          ok: false,
+          summary: message,
+          output: { error: message },
+        });
+        if (
+          parsedToolCall.name === 'patch_json' &&
+          !attemptedPatchFallback &&
+          /Current value does not match oldValue|patch_json .*?:|Object segment can only be used on objects|Array segment can only be used on arrays|Final object segment can only be used on objects|Final array segment can only be used on arrays|Replace target does not exist|Delete target does not exist|Insert index is out of bounds|Add index is out of bounds|Append token|Test operation failed/i.test(
+            message,
+          )
+        ) {
+          attemptedPatchFallback = true;
+          conversation.addUserMessage(createPatchFallbackPrompt(task, message));
+          this.emitStatus(options, task.owner, 'Repairing specialist response', task.id);
+          continue;
+        }
+        if (
+          parsedToolCall.name === 'create_json_file' &&
+          task.action === 'create' &&
+          !attemptedDuplicateCreateFallback &&
+          /already exists/i.test(message)
+        ) {
+          attemptedDuplicateCreateFallback = true;
+          conversation.addUserMessage(createDuplicateCreateFallbackPrompt(task, message));
+          this.emitStatus(options, task.owner, 'Repairing specialist response', task.id);
+          continue;
+        }
+        if (
+          (parsedToolCall.name === 'create_json_file' || parsedToolCall.name === 'replace_json') &&
+          !attemptedObjectContentFallback &&
+          /content must be a JSON object/i.test(message)
+        ) {
+          attemptedObjectContentFallback = true;
+          conversation.addUserMessage(
+            createObjectContentFallbackPrompt(task, parsedToolCall.name, message),
+          );
+          this.emitStatus(options, task.owner, 'Repairing specialist response', task.id);
+          continue;
+        }
+        throw new Error(createExecutionFailurePrompt(task, message));
+      }
+    }
+
+    throw new Error(`任务 ${task.id}（${task.fileName}）超过最大执行轮次`);
+  }
+
+  private async runCleanupBatch(
+    tasks: AgentExecutionTask[],
+    options: AgentRunOptions,
+  ): Promise<void> {
+    const tools = getSpecialistToolRegistry(this.executionTools, 'cleanup-specialist');
+    this.emitStatus(options, 'cleanup-specialist', 'Starting specialist task');
+    await this.executeTool(
+      tools,
+      'delete_json_file',
+      { names: tasks.map((task) => task.fileName) },
+      options,
+      'cleanup-specialist',
+    );
+  }
+
+  private async executePlan(plan: AgentExecutionPlan, options: AgentRunOptions) {
+    const orderedTasks = sortTasksByDependency(plan.tasks);
+    const succeeded = new Set<string>();
+    const failed = new Map<string, string>();
+
+    for (let index = 0; index < orderedTasks.length; index += 1) {
+      const task = orderedTasks[index]!;
+      const failedDependencies = (task.dependsOn ?? []).filter((dependency) =>
+        failed.has(dependency),
+      );
+      if (failedDependencies.length > 0) {
+        const message = createDependencyFailurePrompt(task, failedDependencies);
+        failed.set(task.id, message);
+        options.onEvent?.({ type: 'error', message, agentRole: task.owner, taskId: task.id });
+        continue;
+      }
+
+      if (isCleanupDeleteTask(task)) {
+        const batch: AgentExecutionTask[] = [task];
+        let cursor = index + 1;
+        while (cursor < orderedTasks.length) {
+          const candidate = orderedTasks[cursor]!;
+          if (!canBatchCleanupDeleteTask(candidate, batch, failed)) {
+            break;
+          }
+          batch.push(candidate);
+          cursor += 1;
+        }
+
+        if (batch.length > 1) {
+          try {
+            await this.runCleanupBatch(batch, options);
+            for (const item of batch) {
+              succeeded.add(item.id);
+            }
+          } catch (error) {
+            const message = error instanceof Error ? error.message : '批量删除执行失败';
+            for (const item of batch) {
+              const failureMessage = createExecutionFailurePrompt(item, message);
+              failed.set(item.id, failureMessage);
+              options.onEvent?.({
+                type: 'error',
+                message: failureMessage,
+                agentRole: item.owner,
+                taskId: item.id,
+              });
+            }
+          }
+          index = cursor - 1;
+          continue;
+        }
+      }
+
+      try {
+        await this.runSpecialistTask(task, plan, options);
+        succeeded.add(task.id);
+      } catch (error) {
+        failed.set(task.id, error instanceof Error ? error.message : '任务执行失败');
+        options.onEvent?.({
+          type: 'error',
+          message: failed.get(task.id) ?? '任务执行失败',
+          agentRole: task.owner,
+          taskId: task.id,
+        });
+      }
+    }
+
+    if (failed.size > 0) {
+      throw new Error(Array.from(failed.values()).join('；'));
+    }
+    return succeeded;
+  }
+
+  async run(options: AgentRunOptions): Promise<string> {
+    const conversation = new Conversation(
+      buildPlannerSystemPrompt(this.plannerSkills, this.plannerTools),
+      options.history,
+    );
+    conversation.addUserMessage(options.prompt);
+    let remainingTurnAttachments: RunAttachmentInput[] | undefined = options.attachments;
+
+    const thinking: ThinkingConfig = {
+      type: options.thinkingEnabled ? 'enabled' : 'disabled',
+    };
+
+    for (let iteration = 0; iteration < this.maxIterations; iteration += 1) {
+      this.emitStatus(
+        options,
+        'planner',
+        iteration === 0 ? 'Planning request' : `Continuing planning after inspection ${iteration}`,
+      );
+      const { responseText, streamedAssistantText, streamedThoughtText, preparedUserMessage } =
+        await this.streamResponse(
+          {
+            messages: conversation.toChatMessages(),
+            model: options.model,
+            ...(remainingTurnAttachments ? { attachments: remainingTurnAttachments } : {}),
+            thinking,
+            stream: true,
+          },
+          {
+            ...(options.signal ? { signal: options.signal } : {}),
+            ...(options.onEvent ? { onEvent: options.onEvent } : {}),
+            agentRole: 'planner',
+            emitAssistantDeltas: true,
+          },
+        );
+      if (preparedUserMessage) {
+        conversation.replaceLastUserMessage(preparedUserMessage);
+      }
+      remainingTurnAttachments = undefined;
+
+      if (streamedThoughtText) {
+        options.onEvent?.({
+          type: 'thought_complete',
+          agentRole: 'planner',
+          summary: '已完成思考过程，点击查看',
+        });
+      }
+
+      let parsedExecutionPlan = null;
+      try {
+        parsedExecutionPlan = parseExecutionPlan(responseText);
+      } catch (error) {
+        if (/<execution_plan\b/i.test(responseText)) {
+          const message = error instanceof Error ? error.message : 'Execution plan is invalid';
+          conversation.addUserMessage(createExecutionPlanRepairPrompt(message));
+          this.emitStatus(options, 'planner', 'Repairing execution plan');
+          continue;
+        }
+        throw error;
+      }
+
+      if (parsedExecutionPlan) {
+        conversation.addAssistantMessage(parsedExecutionPlan.raw);
+        if (!options.requestExecutionConfirmation) {
+          throw new Error('Execution confirmation callback is unavailable');
+        }
+
+        this.emitStatus(options, 'planner', 'Waiting for execution confirmation');
+        const confirmation = await options.requestExecutionConfirmation(parsedExecutionPlan.plan);
+        if (confirmation !== 'confirmed') {
+          throw createAbortError('Execution plan cancelled');
+        }
+
+        this.emitStatus(options, 'planner', 'Executing approved plan');
+        await this.executePlan(parsedExecutionPlan.plan, options);
+        options.onEvent?.({ type: 'done', content: '' });
+        return '';
+      }
+
+      const parsedToolCall = parseToolCall(responseText);
+      if (!parsedToolCall) {
+        const finalText = extractUserFacingAssistantText(responseText);
+        if (!finalText) {
+          options.onEvent?.({ type: 'assistant_reset' });
+          conversation.addUserMessage(createPlannerResponseRepairPrompt());
+          this.emitStatus(options, 'planner', 'Repairing planner response');
+          continue;
+        }
+        if (finalText.startsWith(streamedAssistantText)) {
+          const remainingDelta = finalText.slice(streamedAssistantText.length);
+          if (remainingDelta) {
+            options.onEvent?.({
+              type: 'assistant_delta',
+              delta: remainingDelta,
+            });
+          }
+        } else if (finalText && !streamedAssistantText) {
+          options.onEvent?.({
+            type: 'assistant_delta',
+            delta: finalText,
+          });
+        }
+        if (finalText) {
+          conversation.addAssistantMessage(finalText);
+        }
+        options.onEvent?.({ type: 'done', content: finalText });
+        return finalText;
+      }
+
+      conversation.addAssistantMessage(parsedToolCall.raw);
+      if (!isReadOnlyToolName(parsedToolCall.name)) {
+        conversation.addToolObservation(
+          parsedToolCall.name,
+          'Planning stage blocked a mutating tool call.',
+          { guidance: createBlockedMutatingToolPrompt(parsedToolCall.name) },
+        );
+        this.emitStatus(options, 'planner', 'Preparing execution plan');
+        continue;
+      }
+
+      try {
+        const result = await this.executeTool(
+          this.plannerTools,
+          parsedToolCall.name,
+          parsedToolCall.input,
+          options,
+          'planner',
+        );
+        conversation.addUserMessage(
+          createPlanningContinuationPrompt(parsedToolCall.name, result.summary, result.output),
+        );
+      } catch (error) {
+        const message = error instanceof Error ? error.message : 'Tool execution failed';
+        conversation.addUserMessage(
+          createPlanningContinuationPrompt(parsedToolCall.name, message, { error: message }),
+        );
+        options.onEvent?.({
+          type: 'tool_result',
+          agentRole: 'planner',
+          toolName: parsedToolCall.name,
+          ok: false,
+          summary: message,
+          output: { error: message },
+        });
+      }
+    }
+
+    const timeoutMessage = 'Agent stopped after reaching the maximum number of planning iterations';
+    options.onEvent?.({ type: 'error', message: timeoutMessage });
+    throw new Error(timeoutMessage);
+  }
+}

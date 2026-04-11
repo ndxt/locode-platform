@@ -5,7 +5,7 @@
       <SetDde @ok="reload" />
     </template>
   </Form>
-  <Table ref="TableRef" column="developDdeColumn" :query="ddeApi.list">
+  <Table ref="TableRef" column="developDdeColumn" :query="ddeApi.query">
     <template #optName="row">
       <a-tooltip title="查看" placement="left">
         <div class="to" @click="to(row)">{{ row.optName }}</div>
@@ -30,6 +30,7 @@
           </a-tooltip>
         </a-popconfirm>
       </template>
+      <SetDdePower v-else :row="row" @ok="reload" />
       <a-popconfirm :title="`删除（${row.optName}）？`" placement="topRight" @confirm="remove(row)">
         <DeleteOutlined class="red" />
       </a-popconfirm>
@@ -42,11 +43,13 @@ import { ref, reactive, computed, nextTick, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
+import { DeleteOutlined, SendOutlined } from '@ant-design/icons-vue'
 import { ddeApi } from '@/api'
 import { Form, Table } from '@/components'
 import { developDdeItems } from '../form_items'
 import SetDde from './operation/setDde.vue'
 import CopyChunk from './operation/copyChunk.vue'
+import SetDdePower from './operation/setDdePower.vue'
 
 const route = useRoute()
 const store = useStore()

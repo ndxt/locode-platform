@@ -16,6 +16,6 @@ export interface AgentRuntime {
   run(request: RunRequest): Promise<{ events: AgentEvent[]; metadata: RunMetadata }>;
   runStream(request: RunRequest): AsyncIterable<AgentEvent>;
   chat(request: ChatRequest): Promise<ChatResponse>;
-  chatStream(request: ChatRequest): AsyncIterable<{ delta: string }>;
+  chatStream(request: ChatRequest): AsyncIterable<{ delta?: string; preparedUserMessage?: string }>;
   finalize(request: FinalizeRequest): Promise<FinalizeResult>;
 }

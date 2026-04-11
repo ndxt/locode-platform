@@ -3,6 +3,9 @@ import type { LocodeShellContext } from './context';
 import { LocodeApiClient, clearLocodeAuthCache, setAccessToken } from './client';
 
 const LOCODE_AUTH_REQUIRED_EVENT = 'locode-auth-required';
+const DEV_AUTH_BYPASS_KEY = 'locode.devAuthBypass';
+const DEV_AUTH_USER_CODE_KEY = 'locode.devAuthUserCode';
+const DEV_AUTH_TOP_UNIT_KEY = 'locode.devAuthTopUnit';
 
 export interface LocodeSessionUser {
   displayName: string;
@@ -99,6 +102,76 @@ function firstString(record: Record<string, unknown>, keys: string[]): string | 
   return undefined;
 }
 
+function isTruthyFlag(value: string | null): boolean {
+  return value === '1' || value === 'true' || value === 'yes' || value === 'on';
+}
+
+function isFalsyFlag(value: string | null): boolean {
+  return value === '0' || value === 'false' || value === 'no' || value === 'off';
+}
+
+function readDevAuthBypass(context: LocodeShellContext | null): LocodeAuthState | undefined {
+  const viteEnv = (import.meta as unknown as { env?: { DEV?: boolean } }).env;
+  if (viteEnv?.DEV !== true || typeof window === 'undefined') {
+    return undefined;
+  }
+  const params = new URLSearchParams(window.location.search);
+  const bypassFlag = params.get('locodeDevAuth') ?? params.get('devAuth');
+  if (isFalsyFlag(bypassFlag)) {
+    window.localStorage.removeItem(DEV_AUTH_BYPASS_KEY);
+    return undefined;
+  }
+  if (isTruthyFlag(bypassFlag)) {
+    window.localStorage.setItem(DEV_AUTH_BYPASS_KEY, '1');
+  }
+  const userCode =
+    params.get('devUser')?.trim() ||
+    window.localStorage.getItem(DEV_AUTH_USER_CODE_KEY)?.trim() ||
+    'admin';
+  const topUnit =
+    params.get('devTopUnit')?.trim() ||
+    window.localStorage.getItem(DEV_AUTH_TOP_UNIT_KEY)?.trim() ||
+    undefined;
+  if (params.has('devUser')) {
+    window.localStorage.setItem(DEV_AUTH_USER_CODE_KEY, userCode);
+  }
+  if (params.has('devTopUnit')) {
+    if (topUnit) {
+      window.localStorage.setItem(DEV_AUTH_TOP_UNIT_KEY, topUnit);
+    } else {
+      window.localStorage.removeItem(DEV_AUTH_TOP_UNIT_KEY);
+    }
+  }
+  if (
+    !isTruthyFlag(bypassFlag) &&
+    !isTruthyFlag(window.localStorage.getItem(DEV_AUTH_BYPASS_KEY))
+  ) {
+    return undefined;
+  }
+  return {
+    status: 'authenticated',
+    user: {
+      displayName: `Dev ${userCode}`,
+      loginName: userCode,
+      userCode,
+      raw: {
+        devAuthBypass: true,
+        userCode,
+      },
+    },
+    loginInfo: {
+      ...(topUnit ? { topUnit } : {}),
+      ...(context?.applicationId ? { applicationId: context.applicationId } : {}),
+      loginType: 'dev-auth-bypass',
+      raw: {
+        devAuthBypass: true,
+        ...(topUnit ? { topUnit } : {}),
+        ...(context?.applicationId ? { applicationId: context.applicationId } : {}),
+      },
+    },
+  };
+}
+
 function normalizeUser(payload: unknown): LocodeSessionUser {
   const raw = isRecord(payload) ? payload : {};
   const displayName = firstString(raw, [
@@ -173,11 +246,21 @@ export function useLocodeAuth(context: LocodeShellContext | null) {
   const refreshTicketRef = useRef(0);
 
   const markUnauthenticated = useCallback(() => {
+    const devBypassState = readDevAuthBypass(context);
+    if (devBypassState) {
+      setState(devBypassState);
+      return;
+    }
     clearLocodeAuthCache();
     setState({ status: 'unauthenticated' });
-  }, []);
+  }, [context]);
 
   const refreshSession = useCallback(async () => {
+    const devBypassState = readDevAuthBypass(context);
+    if (devBypassState) {
+      setState(devBypassState);
+      return true;
+    }
     const ticket = Date.now();
     refreshTicketRef.current = ticket;
     setState((previous) => ({

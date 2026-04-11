@@ -25,8 +25,9 @@
 - `selection`
 - `commands`
 - `notifications`
+- `dialogs`
 
-`workspace / persistence / filesystem` 仍然存在于 `PluginContext`，但它们属于宿主桥接能力，不是默认鼓励所有插件直接扩张依赖的通用服务面。插件侧如果直接读取 `pluginContext.filesystem / persistence / workspace`，仓库根 `pnpm lint:plugin-context-boundaries` 会直接拦截。
+`workspace / persistence / filesystem` 仍然存在于 `PluginContext`，但它们属于宿主桥接能力，不是默认鼓励所有插件直接扩张依赖的通用服务面。当前 `filesystem` bridge 可由宿主按需兑现 `create/read/write/delete/query` 等文件能力。插件侧如果直接读取 `pluginContext.filesystem / persistence / workspace`，仓库根 `pnpm lint:plugin-context-boundaries` 会直接拦截。
 
 ## Accessor 风格
 
@@ -51,6 +52,11 @@
 1. 插件 bridge / adapter 层优先消费这些 grouped accessor，不要直读 `context.document?.subscribe`、`context.selection?.subscribe` 之类的细节服务。
 2. 新 helper 若只是 `getPluginXxxField()` 这种字段级包装，不进入包根导出面。
 3. 如果某类访问还不值得形成一组能力，就优先直接使用 `PluginContext` 的稳定服务面，而不是继续堆新的 helper 名称。
+
+`getPluginFeedbackAccess(context)` 当前聚合两类宿主反馈能力：
+
+- `notifications`
+- `dialogs`
 
 ## 导出面原则
 
@@ -95,6 +101,14 @@
 - `PluginShortcutContribution` 使用独立的 `priority` 解决冲突
 - `order` 只用于展示排序，不承担冲突优先级语义
 - 输入框聚焦时，快捷键默认不触发；只有显式声明相关条件时才放行
+
+## Canvas Renderer 选择规则
+
+- `canvasRenderer.fileTypes` 仍然是第一层粗匹配条件。
+- `canvasRenderer.matches(context)` 是可选的第二层匹配函数，适合按文件名后缀、路径或内容细分同一 `fileType`。
+- `matches` 的 `context.file` 至少包含 `id / name / type / path`，并可携带当前 `content`。
+- 宿主会先筛出 `fileTypes` 命中的 renderer，再对声明了 `matches` 的 renderer 执行二次判断，最后按 `order` 选择第一个命中的 renderer。
+- 未声明 `matches` 的旧插件保持兼容，仍然只按 `fileTypes` 参与匹配。
 
 ## 变更规则
 

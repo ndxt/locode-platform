@@ -3,7 +3,9 @@ import {
   type ActionChain,
   type ColumnSchema,
   type ComponentContract,
+  type ContractEnumOption,
   type ContractProp,
+  type ContractPropSetterConfig,
   type LifecycleDef,
   type PageSchema,
   type SchemaNode,
@@ -22,6 +24,7 @@ export interface SetterPanelProps {
   selectedNode?: SchemaNode;
   contract?: ComponentContract;
   schema?: PageSchema;
+  fieldErrors?: Record<string, string | undefined>;
   onPatchSchema?: (patch: Partial<PageSchema>) => void;
   onPatchProps?: (patch: Record<string, unknown>) => void;
   onPatchColumns?: (columns: unknown[]) => void;
@@ -31,12 +34,14 @@ export interface SetterPanelProps {
   activeTab?: 'props' | 'style' | 'events' | 'logic';
   pluginContext?: PluginContext;
   currentFileId?: string;
+  showLogicSection?: boolean;
 }
 
 export function SetterPanel({
   selectedNode,
   contract,
   schema,
+  fieldErrors,
   onPatchSchema,
   onPatchProps,
   onPatchColumns,
@@ -46,6 +51,7 @@ export function SetterPanel({
   activeTab = 'props',
   pluginContext,
   currentFileId,
+  showLogicSection = true,
 }: SetterPanelProps) {
   if (activeTab === 'props') {
     return (
@@ -53,11 +59,13 @@ export function SetterPanel({
         {...(selectedNode ? { selectedNode } : {})}
         {...(contract ? { contract } : {})}
         {...(schema ? { schema } : {})}
+        {...(fieldErrors ? { fieldErrors } : {})}
         {...(onPatchProps ? { onPatchProps } : {})}
         {...(onPatchColumns ? { onPatchColumns } : {})}
         {...(onPatchLogic ? { onPatchLogic } : {})}
         {...(pluginContext ? { pluginContext } : {})}
         {...(currentFileId ? { currentFileId } : {})}
+        showLogicSection={showLogicSection}
       />
     );
   }
@@ -77,6 +85,15 @@ export function SetterPanel({
         {...(schema ? { schema } : {})}
         {...(onPatchSchema ? { onPatchSchema } : {})}
         {...(onPatchEvents ? { onPatchEvents } : {})}
+      />
+    );
+  }
+
+  if (activeTab === 'logic') {
+    return (
+      <LogicSetter
+        {...(selectedNode ? { selectedNode } : {})}
+        {...(onPatchLogic ? { onPatchLogic } : {})}
       />
     );
   }
@@ -180,12 +197,76 @@ function parseValueByContractType(raw: unknown, contractProp: ContractProp): unk
 type PropControlType = 'input' | 'select' | 'number' | 'checkbox' | 'textarea';
 type PropEntry = [string, ContractProp];
 type RuleObject = Record<string, unknown>;
+type EnumPrimitiveValue = string | number | boolean;
 
-function resolvePropControlType(contractProp: ContractProp, currentValue: unknown): PropControlType {
-  if (
+interface SelectOption {
+  domValue: string;
+  rawValue: EnumPrimitiveValue;
+  label: string;
+}
+
+function isEnumPrimitiveValue(value: unknown): value is EnumPrimitiveValue {
+  return typeof value === 'string' || typeof value === 'number';
+}
+
+function isContractEnumOption(value: unknown): value is ContractEnumOption {
+  return Boolean(
+    value
+    && typeof value === 'object'
+    && 'value' in value
+    && isEnumPrimitiveValue((value as { value?: unknown }).value),
+  );
+}
+
+function encodeEnumDomValue(value: EnumPrimitiveValue): string {
+  return `${typeof value}:${String(value)}`;
+}
+
+function areEnumValuesEqual(left: unknown, right: unknown): boolean {
+  if (Object.is(left, right)) {
+    return true;
+  }
+  if (isEnumPrimitiveValue(left) && isEnumPrimitiveValue(right)) {
+    return String(left) === String(right);
+  }
+  return false;
+}
+
+function normalizeSetterConfig(contractProp: ContractProp): ContractPropSetterConfig | undefined {
+  if (!contractProp.setter) {
+    return undefined;
+  }
+  if (typeof contractProp.setter === 'string') {
+    return { type: contractProp.setter };
+  }
+  return contractProp.setter;
+}
+
+function shouldUseExpressionEditor(contractProp: ContractProp, currentValue: unknown): boolean {
+  const setter = normalizeSetterConfig(contractProp);
+  if (setter?.type === 'expression' || setter?.type === 'rightValue') {
+    return true;
+  }
+  return Boolean(
     contractProp.allowExpression
     && typeof currentValue === 'string'
     && isExpressionLiteral(currentValue)
+  );
+}
+
+function resolvePropControlType(contractProp: ContractProp, currentValue: unknown): PropControlType {
+  const setter = normalizeSetterConfig(contractProp);
+  if (setter?.type === 'enum') {
+    return 'select';
+  }
+  if (setter?.type === 'textarea' || setter?.type === 'json') {
+    return 'textarea';
+  }
+  if (setter?.type === 'text' || setter?.type === 'expression' || setter?.type === 'variable' || setter?.type === 'rightValue') {
+    return 'input';
+  }
+  if (
+    shouldUseExpressionEditor(contractProp, currentValue)
   ) {
     return 'input';
   }
@@ -202,6 +283,18 @@ function resolvePropControlType(contractProp: ContractProp, currentValue: unknow
     return 'textarea';
   }
   return 'input';
+}
+
+function isCustomStructuredSetter(contractProp: ContractProp): boolean {
+  const setterType = normalizeSetterConfig(contractProp)?.type;
+  return (
+    setterType === 'variable'
+    || setterType === 'rightValue'
+    || setterType === 'keyValueList'
+    || setterType === 'objectList'
+    || setterType === 'mapTable'
+    || setterType === 'stringList'
+  );
 }
 
 function getNodePropCurrentValue(node: SchemaNode, propName: string, fallback: unknown): unknown {
@@ -235,6 +328,9 @@ function parseFormItemName(raw: string, previousValue: unknown): string | string
 }
 
 function isStructuredContractType(contractProp: ContractProp): boolean {
+  if (isCustomStructuredSetter(contractProp)) {
+    return true;
+  }
   return (
     contractProp.type === 'object'
     || contractProp.type === 'array'
@@ -320,22 +416,26 @@ interface PropsSetterProps {
   selectedNode?: SchemaNode;
   contract?: ComponentContract;
   schema?: PageSchema | undefined;
+  fieldErrors?: Record<string, string | undefined>;
   onPatchProps?: (patch: Record<string, unknown>) => void;
   onPatchColumns?: (columns: unknown[]) => void;
   onPatchLogic?: (patch: Record<string, unknown>) => void;
   pluginContext?: PluginContext | undefined;
   currentFileId?: string;
+  showLogicSection?: boolean;
 }
 
 function PropsSetter({
   selectedNode,
   contract,
   schema,
+  fieldErrors = {},
   onPatchProps,
   onPatchColumns,
   onPatchLogic,
   pluginContext,
   currentFileId,
+  showLogicSection = true,
 }: PropsSetterProps) {
   const { t } = useTranslation('pluginSetter');
   const [drafts, setDrafts] = useState<Record<string, string>>({});
@@ -464,6 +564,7 @@ function PropsSetter({
                 schema={schema}
                 drafts={drafts}
                 errors={errors}
+                fieldErrors={fieldErrors}
                 pluginContext={pluginContext}
                 currentFileId={currentFileId}
                 onChangeDraft={(propName, next) => {
@@ -481,6 +582,7 @@ function PropsSetter({
                 schema={schema}
                 drafts={drafts}
                 errors={errors}
+                fieldErrors={fieldErrors}
                 pluginContext={pluginContext}
                 currentFileId={currentFileId}
                 onChangeDraft={(propName, next) => {
@@ -493,7 +595,9 @@ function PropsSetter({
         )}
       </SetterGroup>
 
-      <LogicSetter selectedNode={selectedNode} {...(onPatchLogic ? { onPatchLogic } : {})} />
+      {showLogicSection ? (
+        <LogicSetter selectedNode={selectedNode} {...(onPatchLogic ? { onPatchLogic } : {})} />
+      ) : null}
 
       <SetterGroup title={t('panel.advancedProps')}>
         <button
@@ -552,6 +656,7 @@ interface PropsGroupProps {
   schema?: PageSchema | undefined;
   drafts: Record<string, string>;
   errors: Record<string, string | undefined>;
+  fieldErrors: Record<string, string | undefined>;
   onChangeDraft: (propName: string, next: string) => void;
   onCommit: (propName: string, propMeta: ContractProp, next: unknown) => void;
   pluginContext?: PluginContext | undefined;
@@ -565,6 +670,7 @@ function PropsGroup({
   schema,
   drafts,
   errors,
+  fieldErrors,
   onChangeDraft,
   onCommit,
   pluginContext,
@@ -583,7 +689,7 @@ function PropsGroup({
             && !(typeof currentValue === 'string' && isExpressionLiteral(currentValue))
           );
           if (isFormItemRulesField) {
-            const error = errors[propName];
+            const error = errors[propName] ?? fieldErrors[propName];
             return (
               <div key={propName} className="flex flex-col gap-1">
                 <FormItemRulesField
@@ -598,7 +704,7 @@ function PropsGroup({
           const isFormItemNameField = selectedNode.component === 'Form.Item' && propName === 'name';
           if (isFormItemNameField) {
             const rawName = drafts[propName] ?? formatFormItemName(currentValue);
-            const error = errors[propName];
+            const error = errors[propName] ?? fieldErrors[propName];
             return (
               <div key={propName} className="flex flex-col gap-1">
                 <PropertyField
@@ -612,6 +718,7 @@ function PropsGroup({
                   onReset={() => onCommit(propName, propMeta, propMeta.default)}
                   {...(propMeta.description ? { description: propMeta.description } : {})}
                   {...(propMeta.required ? { required: true } : {})}
+                  {...(error ? { error } : {})}
                   onChange={(next) => {
                     if (typeof next === 'string') {
                       onChangeDraft(propName, next);
@@ -624,7 +731,6 @@ function PropsGroup({
                     onCommit(propName, propMeta, nextName);
                   }}
                 />
-                {error ? <div className="text-[11px] text-red-400">{error}</div> : null}
               </div>
             );
           }
@@ -634,7 +740,7 @@ function PropsGroup({
           if (isModelFileIdField) {
             const fileOptions = pluginContext?.filesystem?.queryFileOptions?.('page') ?? [];
             const rawValue = drafts[propName] ?? formatValue(currentValue, propMeta.default);
-            const error = errors[propName];
+            const error = errors[propName] ?? fieldErrors[propName];
             return (
               <div key={propName} className="flex flex-col gap-1">
                 <div className="flex items-center gap-1">
@@ -677,7 +783,7 @@ function PropsGroup({
           const isTableColumnsField = selectedNode.component === 'Table' && propName === 'columns';
           if (isTableColumnsField) {
             const nextColumns = Array.isArray(currentValue) ? currentValue : [];
-            const error = errors[propName];
+            const error = errors[propName] ?? fieldErrors[propName];
             return (
               <div key={propName} className="flex flex-col gap-1">
                 <TableColumnsField
@@ -689,27 +795,50 @@ function PropsGroup({
               </div>
             );
           }
+          if (isCustomStructuredSetter(propMeta)) {
+            const error = errors[propName] ?? fieldErrors[propName];
+            return (
+              <div key={propName} className="flex flex-col gap-1">
+                <ContractStructuredField
+                  label={propName}
+                  propKey={propName}
+                  propMeta={propMeta}
+                  value={currentValue}
+                  schema={schema}
+                  canReset={canReset}
+                  onReset={() => onCommit(propName, propMeta, propMeta.default)}
+                  onCommit={(next) => onCommit(propName, propMeta, next)}
+                />
+                {error ? <div className="text-[11px] text-red-400">{error}</div> : null}
+              </div>
+            );
+          }
           const controlType = resolvePropControlType(propMeta, currentValue);
           const rawValue = drafts[propName] ?? formatValue(currentValue, propMeta.default);
-          const enumOptions = Array.isArray(propMeta.enum)
-            ? propMeta.enum.map((item) => String(item))
-            : [];
-          const error = errors[propName];
+          const error = errors[propName] ?? fieldErrors[propName];
 
           return (
             <div key={propName} className="flex flex-col gap-1">
               <PropertyField
                 label={propName}
                 propKey={propName}
-                value={controlType === 'checkbox' ? Boolean(currentValue) : rawValue}
+                value={
+                  controlType === 'checkbox'
+                    ? Boolean(currentValue)
+                    : controlType === 'select'
+                      ? (currentValue ?? propMeta.default ?? '')
+                      : rawValue
+                }
                 schema={schema}
-                isExpression={Boolean(propMeta.allowExpression)}
+                isExpression={shouldUseExpressionEditor(propMeta, currentValue)}
                 controlType={controlType}
                 canReset={canReset}
+                readOnly={Boolean(normalizeSetterConfig(propMeta)?.readOnly)}
                 onReset={() => onCommit(propName, propMeta, propMeta.default)}
-                options={enumOptions}
+                options={propMeta.enum}
                 {...(propMeta.description ? { description: propMeta.description } : {})}
                 {...(propMeta.required ? { required: true } : {})}
+                {...(error ? { error } : {})}
                 onChange={(next) => {
                   if (typeof next === 'string') {
                     onChangeDraft(propName, next);
@@ -717,12 +846,355 @@ function PropsGroup({
                 }}
                 onCommit={(next) => onCommit(propName, propMeta, next)}
               />
-              {error ? <div className="text-[11px] text-red-400">{error}</div> : null}
             </div>
           );
         })}
       </div>
     </div>
+  );
+}
+
+function buildStructuredFieldId(label: string, index: number, key?: string): string {
+  return key ? `${label}-${index}-${key}` : `${label}-${index}`;
+}
+
+function normalizeObjectArray(value: unknown): Array<Record<string, unknown>> {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  return value
+    .filter((item): item is Record<string, unknown> => isRecord(item))
+    .map((item) => ({ ...item }));
+}
+
+function normalizeStringArray(value: unknown): string[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  return value.map((item) => String(item ?? ''));
+}
+
+function normalizeMapEntries(value: unknown): Array<{ key: string; value: string }> {
+  if (!isRecord(value)) {
+    return [];
+  }
+  return Object.entries(value).map(([key, entryValue]) => ({
+    key,
+    value: typeof entryValue === 'string' ? entryValue : formatValue(entryValue, ''),
+  }));
+}
+
+function resolveStructuredDraftValue(value: unknown, fallback: unknown): string {
+  if (isRecord(value) && typeof value.value === 'string') {
+    return value.value;
+  }
+  if (typeof value === 'string') {
+    return value;
+  }
+  if (value === undefined || value === null) {
+    return formatValue(fallback, '');
+  }
+  return formatValue(value, fallback);
+}
+
+function ContractStructuredField({
+  label,
+  propKey,
+  propMeta,
+  value,
+  schema,
+  canReset,
+  onReset,
+  onCommit,
+}: {
+  label: string;
+  propKey: string;
+  propMeta: ContractProp;
+  value: unknown;
+  schema?: PageSchema | undefined;
+  canReset?: boolean;
+  onReset?: (() => void) | undefined;
+  onCommit: (value: unknown) => void;
+}) {
+  const setter = normalizeSetterConfig(propMeta);
+  const setterType = setter?.type;
+  const description = propMeta.description;
+  const required = propMeta.required;
+  const readOnly = Boolean(setter?.readOnly);
+  const variableValue = resolveStructuredDraftValue(value, propMeta.default);
+
+  if (setterType === 'variable' || setterType === 'rightValue') {
+    return (
+      <PropertyField
+        label={label}
+        propKey={propKey}
+        value={variableValue}
+        schema={schema}
+        controlType="input"
+        isExpression={Boolean(propMeta.allowExpression)}
+        readOnly={readOnly}
+        canReset={Boolean(canReset)}
+        {...(onReset ? { onReset } : {})}
+        {...(description ? { description } : {})}
+        {...(required ? { required } : {})}
+        onChange={(next) => onCommit({
+          __type__: setterType,
+          value: typeof next === 'string' ? next : String(next ?? ''),
+        })}
+        onCommit={(next) => onCommit({
+          __type__: setterType,
+          value: typeof next === 'string' ? next : String(next ?? ''),
+        })}
+      />
+    );
+  }
+
+  if (setterType === 'stringList') {
+    const items = normalizeStringArray(value ?? propMeta.default);
+    return (
+      <div className="flex flex-col gap-2 rounded border border-border-ide p-2 bg-bg-canvas">
+        <div className="flex items-center justify-between">
+          <span className="text-[10px] uppercase text-text-secondary">{label}</span>
+          <div className="flex items-center gap-2">
+            {canReset ? (
+              <button
+                type="button"
+                aria-label={`${label}-reset`}
+                onClick={onReset}
+                className="rounded border border-border-ide px-1.5 py-0.5 text-[9px] text-text-secondary hover:text-text-primary hover:bg-bg-activity-bar"
+              >
+                Reset
+              </button>
+            ) : null}
+            {!readOnly ? (
+              <button
+                type="button"
+                onClick={() => onCommit([...items, ''])}
+                className="text-[11px] text-primary hover:text-blue-300"
+              >
+                Add
+              </button>
+            ) : null}
+          </div>
+        </div>
+        {items.length === 0 ? <div className="text-[11px] text-text-secondary">No items</div> : null}
+        {items.map((item, index) => (
+          <div key={buildStructuredFieldId(label, index)} className="flex items-center gap-2">
+            <input
+              aria-label={buildStructuredFieldId(label, index)}
+              className="flex-1 bg-bg-sidebar border border-border-ide rounded px-2 py-1 text-[11px]"
+              value={item}
+              disabled={readOnly}
+              onChange={(event) => {
+                const nextItems = items.map((entry, itemIndex) => itemIndex === index ? event.target.value : entry);
+                onCommit(nextItems);
+              }}
+            />
+            {!readOnly ? (
+              <button
+                type="button"
+                aria-label={`${label}-remove-${index}`}
+                className="text-[11px] text-red-400 hover:text-red-300"
+                onClick={() => onCommit(items.filter((_, itemIndex) => itemIndex !== index))}
+              >
+                Remove
+              </button>
+            ) : null}
+          </div>
+        ))}
+        {description ? <div className="text-[11px] text-text-secondary">{description}</div> : null}
+      </div>
+    );
+  }
+
+  if (setterType === 'mapTable') {
+    const entries = normalizeMapEntries(value ?? propMeta.default);
+    return (
+      <div className="flex flex-col gap-2 rounded border border-border-ide p-2 bg-bg-canvas">
+        <div className="flex items-center justify-between">
+          <span className="text-[10px] uppercase text-text-secondary">{label}</span>
+          <div className="flex items-center gap-2">
+            {canReset ? (
+              <button
+                type="button"
+                aria-label={`${label}-reset`}
+                onClick={onReset}
+                className="rounded border border-border-ide px-1.5 py-0.5 text-[9px] text-text-secondary hover:text-text-primary hover:bg-bg-activity-bar"
+              >
+                Reset
+              </button>
+            ) : null}
+            {!readOnly ? (
+              <button
+                type="button"
+                onClick={() => onCommit(Object.fromEntries([
+                  ...entries,
+                  { key: `field${entries.length + 1}`, value: '' },
+                ].map((entry) => [entry.key, entry.value])))}
+                className="text-[11px] text-primary hover:text-blue-300"
+              >
+                Add
+              </button>
+            ) : null}
+          </div>
+        </div>
+        {entries.length === 0 ? <div className="text-[11px] text-text-secondary">No mappings</div> : null}
+        {entries.map((entry, index) => (
+          <div key={buildStructuredFieldId(label, index)} className="grid grid-cols-[1fr_1fr_auto] gap-2">
+            <input
+              aria-label={buildStructuredFieldId(label, index, 'key')}
+              className="bg-bg-sidebar border border-border-ide rounded px-2 py-1 text-[11px]"
+              value={entry.key}
+              disabled={readOnly}
+              placeholder="key"
+              onChange={(event) => {
+                const nextEntries = entries.map((current, itemIndex) => itemIndex === index ? {
+                  ...current,
+                  key: event.target.value,
+                } : current);
+                onCommit(Object.fromEntries(nextEntries.filter((item) => item.key.trim()).map((item) => [item.key, item.value])));
+              }}
+            />
+            <input
+              aria-label={buildStructuredFieldId(label, index, 'value')}
+              className="bg-bg-sidebar border border-border-ide rounded px-2 py-1 text-[11px]"
+              value={entry.value}
+              disabled={readOnly}
+              placeholder="value"
+              onChange={(event) => {
+                const nextEntries = entries.map((current, itemIndex) => itemIndex === index ? {
+                  ...current,
+                  value: event.target.value,
+                } : current);
+                onCommit(Object.fromEntries(nextEntries.filter((item) => item.key.trim()).map((item) => [item.key, item.value])));
+              }}
+            />
+            {!readOnly ? (
+              <button
+                type="button"
+                aria-label={`${label}-remove-${index}`}
+                className="text-[11px] text-red-400 hover:text-red-300"
+                onClick={() => onCommit(Object.fromEntries(
+                  entries
+                    .filter((_, itemIndex) => itemIndex !== index)
+                    .filter((item) => item.key.trim())
+                    .map((item) => [item.key, item.value]),
+                ))}
+              >
+                Remove
+              </button>
+            ) : null}
+          </div>
+        ))}
+        {description ? <div className="text-[11px] text-text-secondary">{description}</div> : null}
+      </div>
+    );
+  }
+
+  if (setterType === 'keyValueList' || setterType === 'objectList') {
+    const rows = normalizeObjectArray(value ?? propMeta.default);
+    const columns = setter?.columns ?? [];
+    const rowTemplate = setter?.rowTemplate ?? {};
+    return (
+      <div className="flex flex-col gap-2 rounded border border-border-ide p-2 bg-bg-canvas">
+        <div className="flex items-center justify-between">
+          <span className="text-[10px] uppercase text-text-secondary">{label}</span>
+          <div className="flex items-center gap-2">
+            {canReset ? (
+              <button
+                type="button"
+                aria-label={`${label}-reset`}
+                onClick={onReset}
+                className="rounded border border-border-ide px-1.5 py-0.5 text-[9px] text-text-secondary hover:text-text-primary hover:bg-bg-activity-bar"
+              >
+                Reset
+              </button>
+            ) : null}
+            {!readOnly ? (
+              <button
+                type="button"
+                onClick={() => onCommit([...rows, { ...rowTemplate }])}
+                className="text-[11px] text-primary hover:text-blue-300"
+              >
+                Add
+              </button>
+            ) : null}
+          </div>
+        </div>
+        {rows.length === 0 ? <div className="text-[11px] text-text-secondary">No rows</div> : null}
+        {rows.map((row, rowIndex) => (
+          <div key={buildStructuredFieldId(label, rowIndex)} className="rounded border border-border-ide p-2 bg-bg-sidebar flex flex-col gap-2">
+            {columns.map((column) => {
+              const columnValue = row[column.key] ?? column.prop.default;
+              const columnControlType = resolvePropControlType(column.prop, columnValue);
+              const rawColumnValue = formatValue(columnValue, column.prop.default);
+              const commitRowValue = (next: unknown) => {
+                const nextRows = rows.map((currentRow, currentIndex) => {
+                  if (currentIndex !== rowIndex) {
+                    return currentRow;
+                  }
+                  return {
+                    ...currentRow,
+                    [column.key]: parseValueByContractType(next, column.prop),
+                  };
+                });
+                onCommit(nextRows);
+              };
+              return (
+                <PropertyField
+                  key={column.key}
+                  label={column.label ?? column.key}
+                  propKey={buildStructuredFieldId(label, rowIndex, column.key)}
+                  value={columnControlType === 'checkbox' ? Boolean(columnValue) : rawColumnValue}
+                  schema={schema}
+                  controlType={columnControlType}
+                  isExpression={shouldUseExpressionEditor(column.prop, columnValue)}
+                  readOnly={readOnly || Boolean(normalizeSetterConfig(column.prop)?.readOnly)}
+                  {...(column.prop.description ? { description: column.prop.description } : {})}
+                  {...(column.prop.required ? { required: true } : {})}
+                  options={Array.isArray(column.prop.enum) ? column.prop.enum.map((item) => String(item)) : []}
+                  onChange={(next) => {
+                    if (columnControlType === 'checkbox' || columnControlType === 'select') {
+                      return;
+                    }
+                    commitRowValue(next);
+                  }}
+                  onCommit={commitRowValue}
+                />
+              );
+            })}
+            {!readOnly ? (
+              <button
+                type="button"
+                aria-label={`${label}-remove-${rowIndex}`}
+                className="self-end text-[11px] text-red-400 hover:text-red-300"
+                onClick={() => onCommit(rows.filter((_, currentIndex) => currentIndex !== rowIndex))}
+              >
+                Remove
+              </button>
+            ) : null}
+          </div>
+        ))}
+        {description ? <div className="text-[11px] text-text-secondary">{description}</div> : null}
+      </div>
+    );
+  }
+
+  return (
+    <PropertyField
+      label={label}
+      propKey={propKey}
+      value={variableValue}
+      schema={schema}
+      controlType={resolvePropControlType(propMeta, value)}
+      isExpression={shouldUseExpressionEditor(propMeta, value)}
+      readOnly={readOnly}
+      canReset={Boolean(canReset)}
+      {...(onReset ? { onReset } : {})}
+      {...(description ? { description } : {})}
+      {...(required ? { required } : {})}
+      onCommit={(next) => onCommit(next)}
+    />
   );
 }
 
@@ -1606,15 +2078,17 @@ function SetterGroup({ title, children }: { title: string; children: React.React
 interface PropertyFieldProps {
   label: string;
   propKey?: string; // 原始英文属性名，用于 hover tooltip
-  value: string | boolean;
+  value: unknown;
   schema?: PageSchema | undefined;
   controlType?: PropControlType;
-  options?: string[];
+  options?: ContractProp['enum'];
   isColor?: boolean;
   isExpression?: boolean;
   required?: boolean;
   description?: string;
+  error?: string;
   canReset?: boolean;
+  readOnly?: boolean;
   onReset?: () => void;
   onChange?: (next: unknown) => void;
   onCommit?: (next: unknown) => void;
@@ -1631,7 +2105,9 @@ function PropertyField({
   isExpression = false,
   required = false,
   description,
+  error,
   canReset = false,
+  readOnly = false,
   onReset,
   onChange,
   onCommit,
@@ -1640,25 +2116,68 @@ function PropertyField({
   // 使用翻译后的标签，若没有翻译则回退到原始 label
   const displayLabel = t(`propLabels.${label}`, label);
   const inputId = `setter-${label}`;
-  const displayValue = typeof value === 'boolean' ? String(value) : value;
+  const ariaLabel = propKey ?? label;
+  const displayValue = typeof value === 'boolean' ? String(value) : formatValue(value, '');
   const expressionDraftRef = React.useRef(displayValue);
   useEffect(() => {
     expressionDraftRef.current = displayValue;
   }, [displayValue]);
-  const selectOptions = options.includes(displayValue) || !displayValue
-    ? options
-    : [displayValue, ...options];
+  const selectOptions = React.useMemo<SelectOption[]>(() => {
+    const normalized = Array.isArray(options)
+      ? options.flatMap((item) => {
+        if (isContractEnumOption(item)) {
+          const rawValue = item.value;
+          const fallbackLabel = item.label ?? String(rawValue);
+          return [{
+            domValue: encodeEnumDomValue(rawValue),
+            rawValue,
+            label: t(`propEnumLabels.${propKey ?? label}.${String(rawValue)}`, fallbackLabel),
+          }];
+        }
+        if (isEnumPrimitiveValue(item)) {
+          return [{
+            domValue: encodeEnumDomValue(item),
+            rawValue: item,
+            label: t(`propEnumLabels.${propKey ?? label}.${String(item)}`, String(item)),
+          }];
+        }
+        return [];
+      })
+      : [];
+
+    if (isEnumPrimitiveValue(value) && !normalized.some((option) => areEnumValuesEqual(option.rawValue, value))) {
+      normalized.unshift({
+        domValue: encodeEnumDomValue(value),
+        rawValue: value,
+        label: t(`propEnumLabels.${propKey ?? label}.${String(value)}`, String(value)),
+      });
+    }
+
+    return normalized;
+  }, [label, options, propKey, t, value]);
+  const selectedOption = selectOptions.find((option) => areEnumValuesEqual(option.rawValue, value));
+  const selectedOptionValue = selectedOption?.domValue ?? (
+    isEnumPrimitiveValue(value)
+      ? encodeEnumDomValue(value)
+      : ''
+  );
   const useExpressionInput = isExpression && (controlType === 'input' || controlType === 'textarea');
+  const labelClassName = `text-[10px] uppercase block mb-1 flex justify-between items-center whitespace-nowrap overflow-hidden ${
+    error ? 'text-red-500' : 'text-text-secondary'
+  }`;
+  const controlClassName = error
+    ? 'border-red-400/70 focus:border-red-500 focus:ring-red-500/20'
+    : 'border-border-ide focus:border-primary/50 focus:ring-primary/20';
   return (
     <div className="flex flex-col">
       <label
         htmlFor={inputId}
         title={propKey ?? label} // hover 显示英文 key
-        className="text-[10px] text-text-secondary uppercase block mb-1 flex justify-between items-center whitespace-nowrap overflow-hidden"
+        className={labelClassName}
       >
         <span className="truncate flex items-center gap-1">
           {displayLabel}
-          {required ? ' *' : ''}
+          {required ? <span className="text-red-500"> *</span> : null}
           {description ? (
             <span title={t(`propDescriptions.${label}`, description)} className="text-text-muted cursor-help">
               <CircleHelp size={10} />
@@ -1693,22 +2212,24 @@ function PropertyField({
         {controlType === 'checkbox' ? (
           <input
             id={inputId}
-            aria-label={label}
+            aria-label={ariaLabel}
             type="checkbox"
             checked={Boolean(value)}
+            disabled={readOnly}
             onChange={(event) => {
               onChange?.(event.target.checked);
               onCommit?.(event.target.checked);
             }}
-            className="size-4 accent-primary"
+            className={`size-4 accent-primary ${error ? 'ring-1 ring-red-400' : ''}`}
           />
         ) : null}
 
         {controlType === 'input' && !useExpressionInput ? (
           <input
             id={inputId}
-            aria-label={label}
+            aria-label={ariaLabel}
             value={displayValue}
+            readOnly={readOnly}
             onChange={(event) => onChange?.(event.target.value)}
             onBlur={(event) => onCommit?.(event.target.value)}
             onKeyDown={(event) => {
@@ -1716,7 +2237,7 @@ function PropertyField({
                 onCommit?.((event.target as HTMLInputElement).value);
               }
             }}
-            className={`flex-1 bg-bg-canvas border border-border-ide rounded px-2 py-1 text-[12px] text-text-primary focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/20 w-full min-w-0 ${
+            className={`flex-1 bg-bg-canvas border rounded px-2 py-1 text-[12px] text-text-primary focus:outline-none focus:ring-1 w-full min-w-0 ${controlClassName} ${
               isExpression ? 'font-mono text-yellow-400 border-yellow-500/50 bg-yellow-500/5' : ''
             }`}
           />
@@ -1725,9 +2246,10 @@ function PropertyField({
         {controlType === 'input' && useExpressionInput ? (
           <ExpressionInput
             value={displayValue}
-            ariaLabel={label}
+            ariaLabel={ariaLabel}
             schema={schema}
             singleLine={true}
+            disabled={readOnly}
             onChange={(text) => {
               expressionDraftRef.current = text;
               onChange?.(text);
@@ -1740,7 +2262,7 @@ function PropertyField({
                 onCommit?.(expressionDraftRef.current);
               }
             }}
-            className={`flex-1 w-full min-w-0 ${
+            className={`flex-1 w-full min-w-0 ${error ? 'border-red-400/70 ring-1 ring-red-500/20 rounded' : ''} ${
               isExpression ? 'font-mono text-yellow-400 border-yellow-500/50 bg-yellow-500/5' : ''
             }`}
           />
@@ -1749,12 +2271,13 @@ function PropertyField({
         {controlType === 'number' ? (
           <input
             id={inputId}
-            aria-label={label}
+            aria-label={ariaLabel}
             type="number"
             value={displayValue}
+            readOnly={readOnly}
             onChange={(event) => onChange?.(event.target.value)}
             onBlur={(event) => onCommit?.(event.target.value)}
-            className={`flex-1 bg-bg-canvas border border-border-ide rounded px-2 py-1 text-[12px] text-text-primary focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/20 w-full min-w-0 ${
+            className={`flex-1 bg-bg-canvas border rounded px-2 py-1 text-[12px] text-text-primary focus:outline-none focus:ring-1 w-full min-w-0 ${controlClassName} ${
               isExpression ? 'font-mono text-yellow-400 border-yellow-500/50 bg-yellow-500/5' : ''
             }`}
           />
@@ -1763,17 +2286,23 @@ function PropertyField({
         {controlType === 'select' ? (
           <select
             id={inputId}
-            aria-label={label}
-            value={displayValue}
+            aria-label={ariaLabel}
+            value={selectedOptionValue}
+            disabled={readOnly}
             onChange={(event) => {
-              onChange?.(event.target.value);
-              onCommit?.(event.target.value);
+              const nextOption = selectOptions.find((option) => option.domValue === event.target.value);
+              const nextValue = nextOption?.rawValue ?? (
+                selectOptions.find((option) => String(option.rawValue) === event.target.value)?.rawValue
+                ?? event.target.value
+              );
+              onChange?.(nextValue);
+              onCommit?.(nextValue);
             }}
-            className="flex-1 bg-bg-canvas border border-border-ide rounded px-2 py-1 text-[12px] text-text-primary focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/20 appearance-none w-full min-w-0"
+            className={`flex-1 bg-bg-canvas border rounded px-2 py-1 text-[12px] text-text-primary focus:outline-none focus:ring-1 appearance-none w-full min-w-0 ${controlClassName}`}
           >
             {selectOptions.map((opt) => (
-              <option key={opt} value={opt}>
-                {opt}
+              <option key={opt.domValue} value={opt.domValue}>
+                {opt.label}
               </option>
             ))}
           </select>
@@ -1782,11 +2311,12 @@ function PropertyField({
         {controlType === 'textarea' && !useExpressionInput ? (
           <textarea
             id={inputId}
-            aria-label={label}
+            aria-label={ariaLabel}
             value={displayValue}
+            readOnly={readOnly}
             onChange={(event) => onChange?.(event.target.value)}
             onBlur={(event) => onCommit?.(event.target.value)}
-            className={`flex-1 min-h-[88px] bg-bg-canvas border border-border-ide rounded px-2 py-1 text-[11px] font-mono text-text-primary focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/20 w-full min-w-0 ${
+            className={`flex-1 min-h-[88px] bg-bg-canvas border rounded px-2 py-1 text-[11px] font-mono text-text-primary focus:outline-none focus:ring-1 w-full min-w-0 ${controlClassName} ${
               isExpression ? 'text-yellow-400 border-yellow-500/50 bg-yellow-500/5' : ''
             }`}
           />
@@ -1795,9 +2325,10 @@ function PropertyField({
         {controlType === 'textarea' && useExpressionInput ? (
           <ExpressionInput
             value={displayValue}
-            ariaLabel={label}
+            ariaLabel={ariaLabel}
             schema={schema}
             singleLine={false}
+            disabled={readOnly}
             onChange={(text) => {
               expressionDraftRef.current = text;
               onChange?.(text);
@@ -1805,12 +2336,13 @@ function PropertyField({
             onBlur={() => {
               onCommit?.(expressionDraftRef.current);
             }}
-            className={`flex-1 min-h-[88px] w-full min-w-0 ${
+            className={`flex-1 min-h-[88px] w-full min-w-0 ${error ? 'border-red-400/70 ring-1 ring-red-500/20 rounded' : ''} ${
               isExpression ? 'text-yellow-400 border-yellow-500/50 bg-yellow-500/5' : ''
             }`}
           />
         ) : null}
       </div>
+      {error ? <div className="mt-1 text-[11px] text-red-400">{error}</div> : null}
     </div>
   );
 }

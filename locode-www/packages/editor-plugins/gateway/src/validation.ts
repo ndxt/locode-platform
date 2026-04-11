@@ -13,7 +13,7 @@ import type {
   GatewayNodeData,
   GatewayNodeKind,
 } from './types';
-import { getNodeContract, getContractInputs, getContractOutputs } from './types';
+import { getNodeContract, getNodeInputs, getNodeOutputs } from './types';
 
 /**
  * Check if two port data types are compatible for connection.
@@ -45,17 +45,18 @@ export function isPortTypeCompatible(
  * Find a port schema by handle id from a node contract.
  */
 function findPort(
-  nodeKind: string,
+  node: GatewayNode,
   handleId: string,
   direction: 'input' | 'output',
 ): ContractPort | undefined {
-  const contract = getNodeContract(nodeKind as GatewayNodeKind);
+  const nodeData = node.data as GatewayNodeData;
+  const contract = getNodeContract(nodeData.kind as GatewayNodeKind);
   if (!contract) {
     return undefined;
   }
   const ports = direction === 'input'
-    ? getContractInputs(contract)
-    : getContractOutputs(contract);
+    ? getNodeInputs(nodeData.kind as GatewayNodeKind, nodeData.config, contract)
+    : getNodeOutputs(nodeData.kind as GatewayNodeKind, nodeData.config, contract);
   return ports.find((port) => port.id === handleId);
 }
 
@@ -97,8 +98,8 @@ export function isValidConnection(
   const targetData = targetNode.data as GatewayNodeData;
 
   // 3. Find port schemas
-  const sourcePort = findPort(sourceData.kind, sourceHandle, 'output');
-  const targetPort = findPort(targetData.kind, targetHandle, 'input');
+  const sourcePort = findPort(sourceNode, sourceHandle, 'output');
+  const targetPort = findPort(targetNode, targetHandle, 'input');
 
   if (!sourcePort || !targetPort) {
     return false;

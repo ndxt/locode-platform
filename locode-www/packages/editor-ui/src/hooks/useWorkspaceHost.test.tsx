@@ -1,4 +1,4 @@
-import { renderHook } from '@testing-library/react';
+import { renderHook, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { TabManager, type EditorStateSnapshot } from '@shenbi/editor-core';
 import type { PageSchema } from '@shenbi/schema';
@@ -34,6 +34,7 @@ function createVfs() {
     createFile: vi.fn(async () => ({ id: 'new-file' })),
     readFile: vi.fn(async () => createSchema('read-file')),
     writeFile: vi.fn(async () => undefined),
+    deleteFile: vi.fn(async () => undefined),
     createDirectory: vi.fn(async () => undefined),
   };
 }
@@ -407,6 +408,64 @@ describe('useWorkspaceHost', () => {
     expect(notifications.success).toHaveBeenCalledWith('导入成功');
     expect(notifications.error).not.toHaveBeenCalledWith('读取失败');
     expect(event.target.value).toBe('');
+  });
+
+  it('exposes filesystem deleteFile and refreshes the tree after deletion', async () => {
+    Object.defineProperty(globalThis, 'indexedDB', {
+      configurable: true,
+      value: {},
+    });
+    useFileWorkspaceMock.mockReturnValue(createWorkspaceFileState());
+    const vfs = createVfs();
+
+    const { result } = renderHook(() => useWorkspaceHost({
+      appMode: 'shell',
+      activeProjectId: 'project-1',
+      activeScenarioSnapshot: createSnapshot('scenario'),
+      consumePendingMigration: () => null,
+      fileEditor: {
+        commands: { execute: vi.fn(async () => undefined) },
+        eventBus: { on: vi.fn(() => () => undefined) },
+      },
+      shellSnapshot: {
+        schema: createSchema('shell'),
+        currentFileId: 'page-1',
+        isDirty: false,
+        canUndo: false,
+        canRedo: false,
+      },
+      tabManager: new TabManager(),
+      vfs,
+      createEmptySchema: () => createSchema('empty'),
+      messages: createMessages(),
+      notifications: {
+        warning: vi.fn(),
+        error: vi.fn(),
+        success: vi.fn(),
+      },
+      activeDocument: {
+        fileId: 'page-1',
+        fileType: 'page',
+        state: { isDirty: false, canUndo: false, canRedo: false },
+        actions: {
+          save: vi.fn(),
+          undo: vi.fn(),
+          redo: vi.fn(),
+        },
+      },
+    }));
+
+    await waitFor(() => {
+      expect(result.current.filesystemService).toBeDefined();
+    });
+
+    const initialListTreeCalls = vfs.listTree.mock.calls.length;
+    await result.current.filesystemService!.deleteFile('page-1');
+
+    expect(vfs.deleteFile).toHaveBeenCalledWith('project-1', 'page-1');
+    await waitFor(() => {
+      expect(vfs.listTree.mock.calls.length).toBeGreaterThan(initialListTreeCalls);
+    });
   });
 
   it('reports invalid json during import without falling through to read errors', async () => {

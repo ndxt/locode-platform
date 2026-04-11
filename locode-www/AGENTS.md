@@ -163,6 +163,7 @@ pnpm test:plugin-context-boundaries
 - Do not push editor-only behavior into `packages/engine`.
 - Do not duplicate schema patch logic in apps; keep it in `packages/editor-core`.
 - When a change affects stable contracts, update the related package README if the documented boundary changed.
+- For Gateway editor work, ignore `packages/base/` and `packages/base_vue/` completely unless the user explicitly asks for legacy code.
 
 ## Files And Paths Worth Knowing
 
@@ -228,6 +229,38 @@ pnpm test:plugin-context-boundaries
 - `apps/preview/src/App.tsx`
   - Preview-side composition point where page `activeDocument`, page provider state, renderer document state, and shell snapshot are merged.
   - Start here when page-only tab dirty markers, toolbar save state, or tab-switch behavior differs from Gateway.
+
+### Gateway editor drag/drop and document JSON
+
+- `packages/editor-plugins/gateway/src/plugin.tsx`
+  - Registers the `api` file canvas renderer and the Gateway component panel.
+  - Start here when the Gateway editor does not mount in the shell or the wrong panel appears.
+- `packages/editor-plugins/gateway/src/components/GatewayNodePanel.tsx`
+  - Sidebar palette entry point.
+  - Uses `buildGatewayPaletteAssets()` to render draggable Gateway node items.
+- `packages/editor-plugins/gateway/src/components/gateway-palette-assets.ts`
+  - Builds the actual palette metadata.
+  - Converts schema contracts into shared drag payloads with `kind: 'gateway-node'`, `type`, label, icon, and visibility flags for sidebar / quick-insert / edge-insert.
+- `packages/editor-plugins/gateway/src/components/GatewayCanvas.tsx`
+  - Main React Flow canvas.
+  - `handleDrop()` reads the shared palette payload with `readPaletteDragPayload`, validates `payload.kind === 'gateway-node'`, looks up the node contract, computes the drop position with `screenToFlowPosition()`, creates a `GatewayNode`, and emits document updates.
+  - Also owns edge creation, node move/change handling, deferred document emits during drag/pan, and config-panel-driven node updates.
+- `packages/editor-plugins/gateway/src/gateway-document.ts`
+  - Source of truth for Gateway graph <-> document conversion.
+  - `gatewayDocumentToGraph()` hydrates `.api.json` into React Flow nodes/edges with runtime handles.
+  - `gatewayGraphToDocument()` serializes canvas state back to the persisted JSON shape.
+- `packages/editor-plugins/gateway/src/components/GatewayEditor.tsx`
+  - File-level orchestration for Gateway documents.
+  - Owns local `nodes` / `edges` / `viewport`, history integration, save/dirty bridging, and synchronization with host document context.
+- `packages/editor-plugins/gateway/src/types.ts`
+  - Canonical runtime/document types for Gateway nodes, edges, and `.api.json`.
+  - `GatewayDocumentSchema` is the persisted format: `{ id, name, type: 'api-gateway', nodes, edges, params?, viewport? }`.
+- `packages/schema/contracts/gateway-contracts.ts`
+  - Contract source of truth for Gateway node kinds, port definitions, prop metadata, icons, and colors.
+  - If dropped nodes have the wrong handles, labels, or max-instance behavior, start here before editing React Flow code.
+- Distinguish this from page-schema drag/drop:
+  - Page canvas drag/drop lives in `packages/editor-ui/src/hooks/useCanvasDragDrop.ts` and `packages/editor-core/src/schema-tree-utils.ts`.
+  - Gateway canvas drag/drop is a separate React Flow implementation and does not use `SchemaNode` insertion logic.
 
 ### Canvas interaction and selection
 

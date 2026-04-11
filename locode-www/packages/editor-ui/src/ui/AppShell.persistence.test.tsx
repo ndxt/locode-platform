@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { defineEditorPlugin } from '@shenbi/editor-plugin-api';
 import { changeLanguage } from '@shenbi/i18n';
@@ -35,6 +35,39 @@ function createAuxiliaryPanelPlugin() {
   });
 }
 
+function createMultiAuxiliaryPanelPlugin() {
+  return defineEditorPlugin({
+    id: 'plugin.multi-ai-width',
+    name: 'Multi AI Width Plugin',
+    contributes: {
+      auxiliaryPanels: [
+        {
+          id: 'plugin-ai-chat-width',
+          label: 'PluginAIChatWidth',
+          order: 98,
+          defaultWidth: 300,
+          titleBarButton: {
+            title: 'Plugin AI Chat',
+            icon: () => <span>Chat</span>,
+          },
+          render: () => <div>Plugin AI Chat Width Panel</div>,
+        },
+        {
+          id: 'plugin-ai-agent-width',
+          label: 'PluginAIAgentWidth',
+          order: 99,
+          defaultWidth: 300,
+          titleBarButton: {
+            title: 'Plugin AI Agent',
+            icon: () => <span>Agent</span>,
+          },
+          render: () => <div>Plugin AI Agent Width Panel</div>,
+        },
+      ],
+    },
+  });
+}
+
 describe('AppShell persistence', () => {
   beforeEach(async () => {
     window.localStorage.clear();
@@ -43,6 +76,7 @@ describe('AppShell persistence', () => {
   });
 
   afterEach(async () => {
+    cleanup();
     await changeLanguage('en-US');
   });
 
@@ -85,6 +119,85 @@ describe('AppShell persistence', () => {
       expect(document.querySelector('[data-shenbi-shortcut-area="sidebar"]')).toBeNull();
     });
     const secondPanel = (await screen.findByText('Plugin AI Width Panel')).closest('div[style]');
+    expect(secondPanel).not.toBeNull();
+    await waitFor(() => {
+      expect(secondPanel).toHaveStyle({ width: '400px' });
+    });
+  });
+
+  it('会恢复右侧检查器面板宽度', async () => {
+    const firstRender = render(
+      <AppShell workspaceId={TEST_WORKSPACE_ID}>
+        <div>Content</div>
+      </AppShell>,
+    );
+
+    const firstInspector = document.querySelector(
+      '[data-shenbi-shortcut-area="inspector"]',
+    ) as HTMLElement | null;
+    expect(firstInspector).not.toBeNull();
+
+    const resizeHandle = firstInspector?.querySelector('.cursor-col-resize');
+    expect(resizeHandle).not.toBeNull();
+    fireEvent.mouseDown(resizeHandle as Element, { clientX: 1000 });
+    fireEvent.mouseMove(document, { clientX: 900 });
+    fireEvent.mouseUp(document);
+
+    await waitFor(() => {
+      expect(firstInspector).toHaveStyle({ width: '356px' });
+    });
+
+    firstRender.unmount();
+
+    render(
+      <AppShell workspaceId={TEST_WORKSPACE_ID}>
+        <div>Content</div>
+      </AppShell>,
+    );
+
+    const secondInspector = document.querySelector(
+      '[data-shenbi-shortcut-area="inspector"]',
+    ) as HTMLElement | null;
+    expect(secondInspector).not.toBeNull();
+    await waitFor(() => {
+      expect(secondInspector).toHaveStyle({ width: '356px' });
+    });
+  });
+
+  it('会恢复当前打开的辅助面板和宽度', async () => {
+    const plugins = [createMultiAuxiliaryPanelPlugin()];
+
+    const firstRender = render(
+      <AppShell workspaceId={TEST_WORKSPACE_ID} plugins={plugins}>
+        <div>Content</div>
+      </AppShell>,
+    );
+
+    fireEvent.click(screen.getByTitle('Plugin AI Agent'));
+
+    const firstPanel = screen.getByText('Plugin AI Agent Width Panel').closest('div[style]');
+    expect(firstPanel).not.toBeNull();
+    const resizeHandle = firstPanel?.querySelector('.cursor-col-resize');
+    expect(resizeHandle).not.toBeNull();
+    fireEvent.mouseDown(resizeHandle as Element, { clientX: 1000 });
+    fireEvent.mouseMove(document, { clientX: 900 });
+    fireEvent.mouseUp(document);
+
+    await waitFor(() => {
+      expect(firstPanel).toHaveStyle({ width: '400px' });
+    });
+
+    firstRender.unmount();
+
+    render(
+      <AppShell workspaceId={TEST_WORKSPACE_ID} plugins={plugins}>
+        <div>Content</div>
+      </AppShell>,
+    );
+
+    const secondPanel = (await screen.findByText('Plugin AI Agent Width Panel')).closest(
+      'div[style]',
+    );
     expect(secondPanel).not.toBeNull();
     await waitFor(() => {
       expect(secondPanel).toHaveStyle({ width: '400px' });
@@ -166,7 +279,7 @@ describe('AppShell persistence', () => {
 
     await waitFor(() => {
       expect(document.documentElement.classList.contains('theme-dark')).toBe(true);
-      expect(screen.getByTitle('Change Theme')).toBeInTheDocument();
+      expect(screen.getByTitle(/Change Theme|切换主题/)).toBeInTheDocument();
     });
   });
 
@@ -209,7 +322,7 @@ describe('AppShell persistence', () => {
     });
 
     fireEvent.click(screen.getByTitle('Change Theme'));
-    fireEvent.click(screen.getByRole('button', { name: 'Shenbi Dark' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Locode Dark' }));
 
     await waitFor(() => {
       expect(adapter.setJSON).toHaveBeenCalledWith(

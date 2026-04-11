@@ -6,6 +6,7 @@ import {
   gatewayGraphToDocument,
   isGatewayDocumentSchema,
 } from './gateway-document';
+import { buildGatewayNodeHandles } from './types';
 
 describe('gateway-document', () => {
   it('creates a default gateway document', () => {
@@ -16,6 +17,10 @@ describe('gateway-document', () => {
     expect(document.type).toBe('api-gateway');
     expect(document.nodes).toHaveLength(2);
     expect(document.edges).toHaveLength(1);
+    expect(document.meta).toEqual(expect.objectContaining({
+      taskType: 'G',
+      routeUrl: '/',
+    }));
   });
 
   it('round-trips between graph and document representations', () => {
@@ -32,27 +37,30 @@ describe('gateway-document', () => {
     expect(next.nodes).toHaveLength(original.nodes.length);
     expect(next.edges).toHaveLength(original.edges.length);
     expect(next.viewport).toEqual({ x: 10, y: 20, zoom: 1.5 });
+    expect(next.meta).toEqual(expect.objectContaining({
+      taskType: 'G',
+      routeUrl: '/',
+    }));
   });
 
   it('hydrates graph nodes with stable default dimensions for React Flow', () => {
     const graph = gatewayDocumentToGraph(createDefaultGatewayDocument('api-3', 'Visible API'));
 
     expect(graph.nodes).toHaveLength(2);
-    expect(graph.nodes.every((node) => node.width === 200 && node.height === 60)).toBe(true);
+    expect(graph.nodes.every((node) => node.width === 200 && node.height === undefined)).toBe(true);
     expect(graph.nodes.every((node) => (
       node.initialWidth === 200
       && node.initialHeight === 60
       && node.measured?.width === 200
-      && node.measured?.height === 60
+      && node.measured?.height === undefined
     ))).toBe(true);
   });
 
-  it('hydrates fallback handles from unified contract ports', () => {
-    const graph = gatewayDocumentToGraph(createDefaultGatewayDocument('api-4', 'Connected API'));
-    const startNode = graph.nodes.find((node) => node.id === 'start-1');
-    const endNode = graph.nodes.find((node) => node.id === 'end-1');
+  it('builds fallback handles from unified contract ports when needed', () => {
+    const startHandles = buildGatewayNodeHandles('start', {});
+    const endHandles = buildGatewayNodeHandles('end', {});
 
-    expect(startNode?.handles).toEqual(expect.arrayContaining([
+    expect(startHandles).toEqual(expect.arrayContaining([
       expect.objectContaining({
         id: 'request',
         type: 'source',
@@ -61,7 +69,7 @@ describe('gateway-document', () => {
         height: 16,
       }),
     ]));
-    expect(endNode?.handles).toEqual(expect.arrayContaining([
+    expect(endHandles).toEqual(expect.arrayContaining([
       expect.objectContaining({
         id: 'result',
         type: 'target',

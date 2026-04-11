@@ -12,6 +12,7 @@ test-results
 .env.*.local
 .ai-debug/
 pnpm-lock.yaml
+lowcode-agent/
 
 # Build artifacts
 *.d.ts
