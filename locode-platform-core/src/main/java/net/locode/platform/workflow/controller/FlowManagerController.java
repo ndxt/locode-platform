@@ -10,6 +10,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.service.ApplicationManager;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.PageQueryResult;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.controller.BaseController;
@@ -182,7 +183,8 @@ public class FlowManagerController extends BaseController {
             }
             return ResponseData.makeResponseData(flowInstIds);
         }
-        throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "缺少流程实例ID");
+        throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+            I18nSupport.getMessage("workflow.611.flow_inst_id_required"));
     }
 
     @Operation(summary = "暂停节点")
@@ -341,7 +343,8 @@ public class FlowManagerController extends BaseController {
     public ResponseData batchDeleteFlowInst(@RequestBody JSONObject jsonObject, HttpServletRequest request) {
         JSONArray ids = jsonObject.getJSONArray("flowInstIds");
         if (ids == null || ids.isEmpty()) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "缺少 flowInstIds");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("workflow.611.flow_inst_ids_required"));
         }
         for (int i = 0; i < ids.size(); i++) {
             FlowOptAuthUtil.assertFlowInstance(flowEngine, ids.getString(i), request, true);

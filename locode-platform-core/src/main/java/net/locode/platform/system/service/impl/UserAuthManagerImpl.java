@@ -9,6 +9,7 @@ import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.dde.dao.RolePowerDao;
 import net.locode.platform.framework.certification.PasswordEncoder;
 import net.locode.platform.framework.certification.SecurityMetadata;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.common.WebOptUtils;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
@@ -81,7 +82,8 @@ public class UserAuthManagerImpl implements UserAuthManager {
     public UserInfo userLogin(LoginDto loginUser, HttpServletRequest request){
         UserInfo userInfo = this.fetchLoginUser(loginUser.getUsername());
         if(userInfo == null){
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "用户不存在！");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("error.604.user_not_exist"));
         }
         if(ConstValueRepo.DATA_VALID_STATUS_FALSE.equals(userInfo.getUserStatus())){
             throw new ObjectException(ResponseData.ERROR_USER_LOGIN_ERROR,
@@ -137,11 +139,13 @@ public class UserAuthManagerImpl implements UserAuthManager {
     public UserInfo userAutoLogin(LoginDto loginUser, HttpServletRequest request){
         LoginInfo loginInfo = loginInfoDao.fetchLoginInfo(loginUser.getUserCode(), loginUser.getAccessToken());
         if(loginInfo == null){
-            throw new ObjectException(ResponseData.ERROR_USER_LOGIN_ERROR, "用户token失效，请重新登录！");
+            throw new ObjectException(ResponseData.ERROR_USER_LOGIN_ERROR,
+                I18nSupport.getMessage("error.611.autologin_error"));
         }
         UserInfo userInfo = this.fetchLoginUser(loginUser.getUsername());
         if(userInfo == null){
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "用户不存在！");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("error.604.user_not_exist"));
         }
         loginInfo.setAuthLevel(1);
         if(StringUtils.isNotBlank(loginUser.getTopUnit())) {
@@ -169,7 +173,7 @@ public class UserAuthManagerImpl implements UserAuthManager {
     public Set<String> getUserOptPowers(String userCode, String applicationId) {
         ApplicationInfo applicationInfo = applicationInfoDao.getObjectById(applicationId);
         if (applicationInfo == null) {
-            throw new ObjectException("应用不存在：" + applicationId);
+            throw new ObjectException(I18nSupport.getMessage("error.604.application_not_found", applicationId));
         }
 
         List<String> userRoles = SecurityMetadata.getUserRolesByTopUnit(applicationInfo.getTopUnit(), userCode);

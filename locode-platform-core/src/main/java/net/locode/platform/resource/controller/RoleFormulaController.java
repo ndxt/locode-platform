@@ -11,6 +11,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.certification.SecurityMetadata;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.PageQueryResult;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.controller.BaseController;
@@ -74,7 +75,8 @@ public class RoleFormulaController extends BaseController {
             HttpServletRequest request) {
         if (StringUtils.isNotBlank(roleFormula.getFormulaCode())
                 && roleFormulaManager.getRoleFormulaByCode(roleFormula.getFormulaCode()) != null) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "表达式代码已存在");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("error.702.role_formula_code_exists"));
         }
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         roleFormula.setLastUpdator(currentUser.getUserCode());
@@ -91,7 +93,8 @@ public class RoleFormulaController extends BaseController {
             @Parameter(description = "权限表达式", required = true) @RequestBody RoleFormula roleFormula,
             HttpServletRequest request) {
         if (StringUtils.isBlank(roleFormula.getFormulaCode())) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "表达式代码不能为空");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("error.611.role_formula_code_required"));
         }
         RoleFormula dbRoleFormula = roleFormulaManager.getRoleFormulaByCode(roleFormula.getFormulaCode());
         if (dbRoleFormula == null) {

@@ -5,6 +5,7 @@ import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.PageQueryResult;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.dictionary.CodeRepositoryUtil;
@@ -93,11 +94,13 @@ public class ViewFlowManagerImpl implements ViewFlowManager {
         if ("V".equals(queryType)) {
             String flowInstId = StringBaseOpt.castObjectToString(searchColumn.get("flowInstId"));
             if (StringUtils.isBlank(flowInstId)) {
-                throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID, "缺少参数 flowInstId ");
+                throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                    I18nSupport.getMessage("workflow.611.flow_inst_id_required"));
             }
             FlowInstance flowInst = flowInstanceDao.getObjectById(flowInstId);
             if (flowInst == null) {
-                throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID, "找不到对应的流程 flowInstId ");
+                throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                    I18nSupport.getMessage("workflow.652.flow_inst_not_found", flowInstId));
             }
             return PageQueryResult.createJSONArrayResult(
                     nodeInstanceDao.viewFlowNodes(flowInstId, flowInst.getFlowCode(), flowInst.getFlowVersion()),
@@ -115,7 +118,8 @@ public class ViewFlowManagerImpl implements ViewFlowManager {
         }
         String flowCode = StringBaseOpt.castObjectToString(searchColumn.get("flowCode"));
         if (StringUtils.isBlank(flowCode)) {
-            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID, "缺少参数 flowInstId 或者 flowCode ");
+            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                I18nSupport.getMessage("workflow.611.flow_inst_or_code_required"));
         }
         long version = flowInfoDao.getLastVersion(flowCode);
         return PageQueryResult.createJSONArrayResult(

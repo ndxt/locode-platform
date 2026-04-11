@@ -10,6 +10,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.service.ApplicationManager;
 import net.locode.platform.framework.certification.CertificateFilter;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
@@ -99,6 +100,7 @@ public class ViewFlowController extends BaseController {
             searchColumn.putIfAbsent("topUnit", applicationInfo.getTopUnit());
             return viewFlowManager.statNodeInstance(searchColumn, pageDesc);
         }
-        throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "缺少 flowInstId 或 flowCode 或 applicationId");
+        throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+            I18nSupport.getMessage("workflow.611.flow_query_params_required"));
     }
 }

@@ -13,6 +13,7 @@ import net.locode.platform.dde.engine.RouteMetadata;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.po.OptApiInfo;
 import net.locode.platform.dde.utils.ConstantValue;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.JsonResultUtils;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.session.SessionDataUtils;
@@ -95,7 +96,8 @@ public class ApiFakeController extends DoApiController {
         Pair<String, List<String>> apiInfo = routeMetadata.mapUrlToApiId(request.getRequestURI(),
                 "GET");
         if(apiInfo == null){
-            throw new ObjectException(ResponseData.HTTP_NOT_FOUND, "未找到对应的api接口, GET:"+request.getRequestURI().replaceAll("[\\r\\n]", ""));
+            throw new ObjectException(ResponseData.HTTP_NOT_FOUND,
+                I18nSupport.getMessage("dde.604.api_not_found_by_uri", "GET", request.getRequestURI().replaceAll("[\\r\\n]", "")));
         }
         returnFakeData(apiInfo.getLeft(), ConstantValue.TASK_TYPE_GET,
                 null, request, response);
@@ -108,7 +110,8 @@ public class ApiFakeController extends DoApiController {
         Pair<String, List<String>> apiInfo = routeMetadata.mapUrlToApiId(request.getRequestURI(),
                 "POST");
         if(apiInfo == null){
-            throw new ObjectException(ResponseData.HTTP_NOT_FOUND, "未找到对应的api接口, POST:"+request.getRequestURI().replaceAll("[\\r\\n]", ""));
+            throw new ObjectException(ResponseData.HTTP_NOT_FOUND,
+                I18nSupport.getMessage("dde.604.api_not_found_by_uri", "POST", request.getRequestURI().replaceAll("[\\r\\n]", "")));
         }
         returnFakeData(apiInfo.getLeft(), ConstantValue.TASK_TYPE_POST,
                 null, request, response);
@@ -121,7 +124,8 @@ public class ApiFakeController extends DoApiController {
         Pair<String, List<String>> apiInfo = routeMetadata.mapUrlToApiId(request.getRequestURI(),
                 "PUT");
         if(apiInfo == null){
-            throw new ObjectException(ResponseData.HTTP_NOT_FOUND, "未找到对应的api接口, PUT:"+request.getRequestURI().replaceAll("[\\r\\n]", ""));
+            throw new ObjectException(ResponseData.HTTP_NOT_FOUND,
+                I18nSupport.getMessage("dde.604.api_not_found_by_uri", "PUT", request.getRequestURI().replaceAll("[\\r\\n]", "")));
         }
         returnFakeData(apiInfo.getLeft(), ConstantValue.TASK_TYPE_PUT,
                 null, request, response);
@@ -134,7 +138,8 @@ public class ApiFakeController extends DoApiController {
         Pair<String, List<String>> apiInfo = routeMetadata.mapUrlToApiId(request.getRequestURI(),
                 "DELETE");
         if(apiInfo == null){
-            throw new ObjectException(ResponseData.HTTP_NOT_FOUND, "未找到对应的api接口, DELETE:"+request.getRequestURI().replaceAll("[\\r\\n]", ""));
+            throw new ObjectException(ResponseData.HTTP_NOT_FOUND,
+                I18nSupport.getMessage("dde.604.api_not_found_by_uri", "DELETE", request.getRequestURI().replaceAll("[\\r\\n]", "")));
         }
         returnFakeData(apiInfo.getLeft(), ConstantValue.TASK_TYPE_DELETE,
                 null, request, response);

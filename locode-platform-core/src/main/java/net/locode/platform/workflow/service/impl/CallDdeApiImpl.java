@@ -8,6 +8,7 @@ import com.centit.support.compiler.Lexer;
 import com.centit.support.json.DefaultJSONTransformDataSupport;
 import com.centit.support.json.JSONTransformer;
 import net.locode.platform.dde.engine.RunOptApi;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.workflow.commons.WorkflowException;
 import net.locode.platform.workflow.po.FlowInstance;
 import net.locode.platform.workflow.po.NodeInfo;
@@ -72,7 +73,8 @@ public class CallDdeApiImpl implements CallDdeApi {
             runOptApi.directCallApi(nodeInfo.getOptCode(), params);
             return true;
         } catch (Exception e) {
-            throw new ObjectException(WorkflowException.AutoRunNodeDubboError,"api自动运行节点 " + nodeInst.getNodeInstId() + "出错." + e.getMessage());
+            throw new ObjectException(WorkflowException.AutoRunNodeDubboError,
+                I18nSupport.getMessage("workflow.704.auto_run_node_error", nodeInst.getNodeInstId()));
         }
     }
 }

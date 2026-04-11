@@ -6,6 +6,7 @@ import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.application.dao.HistoryVersionDao;
 import net.locode.platform.application.po.HistoryVersion;
 import net.locode.platform.application.service.HistoryManager;
+import net.locode.platform.framework.common.I18nSupport;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,7 +29,8 @@ public class HistoryManagerImpl implements HistoryManager {
     @Override
     public void updateHistoryVersion(HistoryVersion historyVersion) {
         if (historyVersion.getVersionId() == null) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "版本ID不能为空");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("error.611.version_id_required"));
         }
         historyVersionDao.updateHistoryVersion(historyVersion);
     }

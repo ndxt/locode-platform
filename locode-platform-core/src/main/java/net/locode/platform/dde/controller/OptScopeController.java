@@ -13,6 +13,7 @@ import net.locode.platform.application.service.ModuleManager;
 import net.locode.platform.dde.po.OptDataScope;
 import net.locode.platform.dde.service.OptDataScopeManager;
 import net.locode.platform.framework.certification.SecurityMetadata;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.po.UserInfo;
@@ -40,7 +41,8 @@ public class OptScopeController extends DoApiController {
     private void checkOptModulePower(String moduleId, UserInfo currentUser) {
         ModuleInfo moduleInfo = moduleManager.getModuleById(moduleId);
         if (moduleInfo == null) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "模块"+moduleId+"不存在");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("error.604.module_not_found", moduleId));
         }
         ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(moduleInfo.getApplicationId());
         assert applicationInfo != null;

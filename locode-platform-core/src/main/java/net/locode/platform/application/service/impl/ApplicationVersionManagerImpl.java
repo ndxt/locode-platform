@@ -1076,7 +1076,7 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
                             }
                         }
                     } catch (IOException e) {
-                        throw new ObjectException("解压文件失败: " + entry.getName(), e);
+                        throw new ObjectException(I18nSupport.getMessage("error.500.unzip_failed", entry.getName()), e);
                     }
                 });
             }

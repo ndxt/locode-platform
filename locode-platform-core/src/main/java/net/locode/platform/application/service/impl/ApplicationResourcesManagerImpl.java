@@ -10,6 +10,7 @@ import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.po.ApplicationResources;
 import net.locode.platform.application.service.ApplicationResourcesManager;
 import net.locode.platform.framework.certification.SecurityMetadata;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.resource.dao.DataServiceDao;
@@ -41,11 +42,13 @@ public class ApplicationResourcesManagerImpl implements ApplicationResourcesMana
     @Override
     public void assertResourcePower(String resourceId, String userCode) {
         if (StringUtils.isBlank(resourceId)) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "资源代码不能为空");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("error.611.resource_code_required"));
         }
         DataService dataService = dataServiceDao.getDataServiceById(resourceId);
         if (dataService == null) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "资源信息不存在");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("error.604.resource_not_found"));
         }
         String userGroupRole = SecurityMetadata.getUserGroupRoleCode(dataService.getTopUnit(), userCode, dataService.getTopUnit());
         if(StringUtils.equalsAny(userGroupRole,
@@ -71,7 +74,8 @@ public class ApplicationResourcesManagerImpl implements ApplicationResourcesMana
     public void configureApplicationResources(ApplicationResources applicationResources, UserInfo currentUser) {
         ApplicationInfo existingApp = applicationInfoDao.getObjectById(applicationResources.getApplicationId());
         if (existingApp == null) {
-            throw new ObjectException(ResponseData.ERROR_NOT_FOUND, "应用不存在");
+            throw new ObjectException(ResponseData.ERROR_NOT_FOUND,
+                I18nSupport.getMessage("error.604.application_not_found"));
         }
         applicationResources.setTopUnit(existingApp.getTopUnit());
         applicationResources.setAllotTime(new Date());

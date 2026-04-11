@@ -12,6 +12,7 @@ import net.locode.platform.application.service.ApplicationManager;
 import net.locode.platform.config.ApplicationProperties;
 import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.certification.SecurityMetadata;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.PageQueryResult;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.controller.BaseController;
@@ -84,7 +85,8 @@ public class DataServiceController extends BaseController {
             HttpServletRequest request) {
         if (StringUtils.isNotBlank(dataService.getServiceId())) {
             if (dataServiceManager.getDataService(dataService.getServiceId()) != null) {
-                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "资源代码已存在");
+                throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("error.702.resource_code_exists"));
             }
         }
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
@@ -102,7 +104,8 @@ public class DataServiceController extends BaseController {
             @Parameter(description = "资源信息", required = true) @RequestBody DataService dataService,
             HttpServletRequest request) {
         if (StringUtils.isBlank(dataService.getServiceId())) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "资源代码不能为空");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("error.611.resource_code_required"));
         }
         DataService dbResource = dataServiceManager.getDataService(dataService.getServiceId());
         if (dbResource == null || !dbResource.getTopUnit().equals(dataService.getTopUnit())) {
@@ -208,7 +211,8 @@ public class DataServiceController extends BaseController {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(applicationId);
         if (applicationInfo == null) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "应用信息不存在");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("error.604.application_not_found"));
         }
         SecurityMetadata.assertAdminOrDeveloper(applicationInfo.getTopUnit(), applicationId, currentUser.getUserCode());
         if (dataServiceManager.getDataService(applicationId) != null) {
