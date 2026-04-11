@@ -12,6 +12,7 @@ import { createShadowDocsViewerPlugin } from '@shenbi/editor-plugin-shadow-docs-
 import { type CreateFilesPluginOptions } from '@shenbi/editor-plugin-files';
 import { createSetterPlugin } from '@shenbi/editor-plugin-setter';
 import { createGatewayPlugin } from '@shenbi/editor-plugin-gateway';
+import { databaseErPlugin } from '@shenbi/editor-plugin-database-er';
 import { createPageCanvasPlugin } from '@shenbi/editor-plugin-page-canvas';
 import { createGitLabSyncPlugin } from '../../../packages/editor-plugins/gitlab-sync/src';
 import type {
@@ -257,6 +258,12 @@ export const PREVIEW_PLUGIN_REGISTRATIONS: PreviewPluginRegistration[] = [
     order: 55,
     when: () => true,
     create: () => createShadowDocsViewerPlugin(),
+  },
+  {
+    id: 'shenbi.plugin.database-er',
+    order: 56,
+    when: () => true,
+    create: () => databaseErPlugin,
   },
   {
     id: 'shenbi.plugin.page-canvas',

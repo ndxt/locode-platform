@@ -197,6 +197,7 @@ describe('preview-plugin-registry', () => {
       'shenbi.plugin.ai-chat-agent',
       'shenbi.plugin.gateway',
       'shenbi.plugin.shadow-docs-viewer',
+      'shenbi.plugin.database-er',
       'shenbi.plugin.page-canvas',
       'shenbi.plugin.files',
       'shenbi.plugin.files.commands',
@@ -212,6 +213,7 @@ describe('preview-plugin-registry', () => {
       'shenbi.plugin.ai-chat-agent',
       'shenbi.plugin.gateway',
       'shenbi.plugin.shadow-docs-viewer',
+      'database-er',
       'shenbi.plugin.page-canvas',
       'shenbi.plugin.files',
       'shenbi.plugin.files.commands',
@@ -229,6 +231,7 @@ describe('preview-plugin-registry', () => {
       'shenbi.plugin.ai-chat-agent',
       'shenbi.plugin.gateway',
       'shenbi.plugin.shadow-docs-viewer',
+      'shenbi.plugin.database-er',
       'shenbi.plugin.page-canvas',
     ]);
   });

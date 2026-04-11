@@ -1,0 +1,116 @@
+import { describe, expect, it } from 'vitest';
+import {
+  applyPullToDocument,
+  applyPushToRemoteSnapshot,
+  buildDisplayNodes,
+  compareDatabaseSchemas,
+  createMockRemoteSnapshot,
+} from './compare';
+import { ALL_DATABASE_GROUP_ID, createEmptyDatabaseDocument, getVisibleDatabaseGraph } from './document';
+
+describe('database compare helpers', () => {
+  it('builds mock compare result with all schema states', () => {
+    const document = createEmptyDatabaseDocument('demo');
+    const compareResult = compareDatabaseSchemas(document, createMockRemoteSnapshot(document));
+
+    expect(compareResult.tables.some((table) => table.status === 'synced')).toBe(true);
+    expect(compareResult.tables.some((table) => table.status === 'remote_only')).toBe(true);
+    expect(compareResult.tables.some((table) => table.status === 'local_only')).toBe(true);
+    expect(compareResult.tables.some((table) => table.status === 'different')).toBe(true);
+  });
+
+  it('projects remote only tables into display nodes', () => {
+    const document = createEmptyDatabaseDocument('demo');
+    const compareResult = compareDatabaseSchemas(document, createMockRemoteSnapshot(document));
+    const displayNodes = buildDisplayNodes(document, compareResult);
+
+    expect(displayNodes.some((node) => (
+      node.data.tableName === 'LOCATION'
+      && node.data.schemaStatus === 'remote_only'
+      && node.data.displayStatus === 'remote_missing'
+    ))).toBe(true);
+    expect(displayNodes.some((node) => (
+      node.data.tableName === 'ARCHIVE_LOG'
+      && node.data.schemaStatus === 'remote_only'
+      && node.data.displayStatus === 'deleted_intent'
+    ))).toBe(true);
+  });
+
+  it('places remote only projection next to nodes in the same group', () => {
+    const document = createEmptyDatabaseDocument('demo');
+    const compareResult = compareDatabaseSchemas(document, createMockRemoteSnapshot(document));
+    const displayNodes = buildDisplayNodes(document, compareResult);
+    const remoteLocation = displayNodes.find((node) => node.data.tableName === 'LOCATION');
+    const tradeNodes = document.nodes.filter((node) => node.data.groupId === 'group-trade');
+    const maxTradeX = Math.max(...tradeNodes.map((node) => node.position.x));
+    const maxTradeY = Math.max(...tradeNodes.map((node) => node.position.y));
+
+    expect(remoteLocation).toBeDefined();
+    expect(remoteLocation?.position).toEqual({
+      x: maxTradeX + 360,
+      y: maxTradeY,
+    });
+  });
+
+  it('keeps remote only tables visible in the all-group graph', () => {
+    const document = createEmptyDatabaseDocument('demo');
+    const compareResult = compareDatabaseSchemas(document, createMockRemoteSnapshot(document));
+    const displayDocument = {
+      ...document,
+      nodes: buildDisplayNodes(document, compareResult),
+    };
+    const visibleGraph = getVisibleDatabaseGraph(displayDocument, ALL_DATABASE_GROUP_ID);
+
+    expect(visibleGraph.nodes.some((node) => node.data.tableName === 'LOCATION')).toBe(true);
+  });
+
+  it('projects remote only fields into different tables for display', () => {
+    const document = createEmptyDatabaseDocument('demo');
+    const compareResult = compareDatabaseSchemas(document, createMockRemoteSnapshot(document));
+    const displayNodes = buildDisplayNodes(document, compareResult);
+    const salesOrder = displayNodes.find((node) => node.data.tableName === 'SALES_ORDER');
+    const employee = displayNodes.find((node) => node.data.tableName === 'EMPLOYEE');
+    const archiveLog = displayNodes.find((node) => node.data.tableName === 'ARCHIVE_LOG');
+
+    const orderStatus = salesOrder?.data.columns.find((column) => column.name === 'ORDER_STATUS');
+    const paymentChannel = salesOrder?.data.columns.find((column) => column.name === 'PAYMENT_CHANNEL');
+    const phoneExt = employee?.data.columns.find((column) => column.name === 'PHONE_EXT');
+    const legacyEmpNo = employee?.data.columns.find((column) => column.name === 'LEGACY_EMP_NO');
+
+    expect(orderStatus).toBeDefined();
+    expect(orderStatus?.schemaStatus).toBe('remote_only');
+    expect(orderStatus?.displayStatus).toBe('deleted_intent');
+    expect(orderStatus?.isProjected).toBe(true);
+    expect(paymentChannel?.displayStatus).toBe('remote_missing');
+    expect(phoneExt).toBeDefined();
+    expect(phoneExt?.schemaStatus).toBe('remote_only');
+    expect(phoneExt?.displayStatus).toBe('remote_missing');
+    expect(phoneExt?.isProjected).toBe(true);
+    expect(legacyEmpNo?.displayStatus).toBe('deleted_intent');
+    expect(archiveLog?.data.displayStatus).toBe('deleted_intent');
+    expect(archiveLog?.data.columns.every((column) => column.displayStatus === 'deleted_intent')).toBe(true);
+  });
+
+  it('pull merges remote-only fields while keeping local-only fields', () => {
+    const document = createEmptyDatabaseDocument('demo');
+    const compareResult = compareDatabaseSchemas(document, createMockRemoteSnapshot(document));
+    const pulledDocument = applyPullToDocument(document, compareResult);
+    const employee = pulledDocument.nodes.find((node) => node.data.tableName === 'EMPLOYEE');
+
+    expect(employee?.data.columns.some((column) => column.name === 'PHONE_EXT')).toBe(true);
+    expect(employee?.data.columns.some((column) => column.name === 'EMAIL')).toBe(true);
+    expect(employee?.data.columns.find((column) => column.name === 'EMPLOYEE_NAME')?.type).toBe('VARCHAR(120)');
+  });
+
+  it('push writes local-only and different changes into remote snapshot', () => {
+    const document = createEmptyDatabaseDocument('demo');
+    const compareResult = compareDatabaseSchemas(document, createMockRemoteSnapshot(document));
+    const pushedSnapshot = applyPushToRemoteSnapshot(document, compareResult.remoteSnapshot, compareResult);
+    const orderItem = pushedSnapshot.tables.find((table) => table.tableName === 'ORDER_ITEM');
+    const salesOrder = pushedSnapshot.tables.find((table) => table.tableName === 'SALES_ORDER');
+
+    expect(orderItem).toBeDefined();
+    expect(salesOrder?.columns.some((column) => column.name === 'SALES_ID')).toBe(true);
+    expect(salesOrder?.columns.find((column) => column.name === 'ORDER_AMOUNT')?.type).toBe('DECIMAL(10,2)');
+  });
+});
