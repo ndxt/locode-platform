@@ -808,7 +808,7 @@ function ConfirmationTimelineNode({
                       {canOpenTarget ? (
                         <button
                           type="button"
-                          className="block w-full rounded-md px-1.5 py-1 text-left transition-colors hover:bg-bg-panel focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/40"
+                          className="block w-full cursor-pointer rounded-md px-1.5 py-1 text-left transition-colors hover:bg-bg-panel focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/40"
                           onClick={() =>
                             onOpenFile?.({
                               fileId: target.fileId!,
@@ -821,7 +821,9 @@ function ConfirmationTimelineNode({
                           {content}
                         </button>
                       ) : (
-                        content
+                        <div className="cursor-pointer rounded-md px-1.5 py-1 transition-colors hover:bg-bg-panel">
+                          {content}
+                        </div>
                       )}
                     </div>
                   );
