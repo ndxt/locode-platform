@@ -8,6 +8,7 @@ import type {
 
 export const ALL_DATABASE_GROUP_ID = '__all__';
 const DEMO_TEMPLATE_VERSION = 'demo-v3';
+const BLANK_TEMPLATE_VERSION = 'blank-v1';
 
 const DEMO_EDGE_FIXTURES = {
   'edge-employee-department': {
@@ -319,6 +320,22 @@ export function createEmptyDatabaseDocument(
     groups: createDemoGroups(),
     templateVersion: DEMO_TEMPLATE_VERSION,
     viewport: { x: -120, y: -30, zoom: 0.78 },
+  };
+}
+
+export function createBlankDatabaseDocument(
+  name = '未命名数据库',
+  databaseType: DatabaseType = 'generic',
+): DatabaseERDocument {
+  return {
+    id: `db-${Date.now()}`,
+    name,
+    databaseType,
+    nodes: [],
+    edges: [],
+    groups: [],
+    templateVersion: BLANK_TEMPLATE_VERSION,
+    viewport: { x: 0, y: 0, zoom: 1 },
   };
 }
 

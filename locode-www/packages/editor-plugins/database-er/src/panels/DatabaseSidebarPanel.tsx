@@ -11,7 +11,11 @@ import {
   normalizeDatabaseDocument,
   parseDatabaseType,
 } from '../document';
-import { createMockDatabaseResources } from '../mock-data';
+import {
+  createMockDatabaseResources,
+  isMockDatabaseDocument,
+  rehydrateMockDatabaseDocument,
+} from '../mock-data';
 import { useDatabaseErStore } from '../store';
 import type { DatabaseERDocument, DatabaseType } from '../types';
 import '../styles/er.css';
@@ -114,17 +118,35 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
         const cachedDocument = documentsByFileId[item.rawValue];
         if (cachedDocument) {
           return {
-            ...item,
+            label: cachedDocument.name,
+            rawValue: item.rawValue,
             type: cachedDocument.databaseType ?? 'generic',
           };
         }
 
         const content = await storageAccess?.filesystem?.readFile?.(item.rawValue).catch(() => undefined);
         const document = content ? normalizeDatabaseDocument(content, item.label) : undefined;
+        let effectiveDocument = document;
+
+        if (document && isMockDatabaseDocument(document)) {
+          const hydratedDocument = rehydrateMockDatabaseDocument(document);
+          if (JSON.stringify(hydratedDocument) !== JSON.stringify(document)) {
+            await storageAccess?.filesystem?.writeFile?.(item.rawValue, hydratedDocument as unknown as Record<string, unknown>);
+          }
+          if (hydratedDocument.name !== item.label) {
+            await commandAccess?.execute('fs.rename', {
+              nodeId: item.rawValue,
+              newName: hydratedDocument.name,
+            });
+          }
+          setDocument(item.rawValue, hydratedDocument);
+          effectiveDocument = hydratedDocument;
+        }
 
         return {
-          ...item,
-          type: document?.databaseType ?? 'generic',
+          label: effectiveDocument?.name ?? item.label,
+          rawValue: item.rawValue,
+          type: effectiveDocument?.databaseType ?? 'generic',
         };
       }));
 
@@ -138,7 +160,7 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
     return () => {
       canceled = true;
     };
-  }, [documentsByFileId, fileEntries, fileEntriesKey, storageAccess]);
+  }, [commandAccess, documentsByFileId, fileEntries, fileEntriesKey, setDocument, storageAccess]);
 
   useEffect(() => {
     let canceled = false;

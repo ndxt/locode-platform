@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   ALL_DATABASE_GROUP_ID,
+  createBlankDatabaseDocument,
   createEmptyDatabaseDocument,
   getVisibleDatabaseGraph,
   normalizeDatabaseDocument,
@@ -54,6 +55,17 @@ describe('database document helpers', () => {
     expect(document.databaseType).toBe('oracle');
     expect(document.templateVersion).toBeUndefined();
     expect(document.nodes.map((node) => node.id)).toEqual(['table-a']);
+  });
+
+  it('creates blank database documents without demo groups or tables', () => {
+    const document = createBlankDatabaseDocument('测试 MySQL', 'mysql');
+
+    expect(document.name).toBe('测试 MySQL');
+    expect(document.databaseType).toBe('mysql');
+    expect(document.templateVersion).toBe('blank-v1');
+    expect(document.groups).toEqual([]);
+    expect(document.nodes).toEqual([]);
+    expect(document.edges).toEqual([]);
   });
 
   it('infers database type from legacy names when explicit metadata is missing', () => {

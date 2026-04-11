@@ -6,7 +6,12 @@ import {
   compareDatabaseSchemas,
   createMockRemoteSnapshot,
 } from './compare';
-import { ALL_DATABASE_GROUP_ID, createEmptyDatabaseDocument, getVisibleDatabaseGraph } from './document';
+import {
+  ALL_DATABASE_GROUP_ID,
+  createBlankDatabaseDocument,
+  createEmptyDatabaseDocument,
+  getVisibleDatabaseGraph,
+} from './document';
 
 describe('database compare helpers', () => {
   it('builds mock compare result with all schema states', () => {
@@ -112,5 +117,21 @@ describe('database compare helpers', () => {
     expect(orderItem).toBeDefined();
     expect(salesOrder?.columns.some((column) => column.name === 'SALES_ID')).toBe(true);
     expect(salesOrder?.columns.find((column) => column.name === 'ORDER_AMOUNT')?.type).toBe('DECIMAL(10,2)');
+  });
+
+  it('keeps the test mysql mock remote snapshot empty for a blank baseline', () => {
+    const document = {
+      ...createBlankDatabaseDocument('测试 MySQL', 'mysql'),
+      mockResourceKey: 'production-mysql' as const,
+      mockResourceVersion: 'mock-db-v2',
+    };
+
+    const remoteSnapshot = createMockRemoteSnapshot(document);
+    const compareResult = compareDatabaseSchemas(document, remoteSnapshot);
+
+    expect(remoteSnapshot.tables).toEqual([]);
+    expect(compareResult.tables).toEqual([]);
+    expect(compareResult.pullPreview).toEqual([]);
+    expect(compareResult.pushPreview).toEqual([]);
   });
 });

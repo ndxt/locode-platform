@@ -11,6 +11,7 @@ import type {
   TableCompareState,
   TableNode,
 } from './types';
+import { rehydrateMockDatabaseDocument } from './mock-data';
 
 const REMOTE_PROJECTION_PREFIX = '__remote_projection__';
 const MOCK_REMOTE_SNAPSHOT_VERSION = 'mock-v2';
@@ -337,6 +338,21 @@ export function isCurrentMockRemoteSnapshot(
 }
 
 export function createMockRemoteSnapshot(document: DatabaseERDocument): RemoteDatabaseSnapshot {
+  const mockBaseline = document.mockResourceKey ? rehydrateMockDatabaseDocument(document) : undefined;
+  if (
+    mockBaseline?.mockResourceKey === 'production-mysql'
+    && mockBaseline.nodes.length === 0
+    && mockBaseline.edges.length === 0
+    && mockBaseline.groups.length === 0
+  ) {
+    return {
+      id: getCurrentMockRemoteSnapshotId(document),
+      name: `${document.name}-remote`,
+      ...(document.databaseType ? { databaseType: document.databaseType } : {}),
+      tables: [],
+    };
+  }
+
   const remoteTables: RemoteTableSnapshot[] = document.nodes
     .map((node) => buildMockRemoteTable(node.data.tableName, node))
     .filter((table): table is RemoteTableSnapshot => Boolean(table));
