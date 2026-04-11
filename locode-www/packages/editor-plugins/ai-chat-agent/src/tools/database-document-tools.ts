@@ -2,6 +2,7 @@ import type { PluginContext, PluginFileSystemService } from '@shenbi/editor-plug
 import { setJsonPathValue } from './json-path';
 import type { AgentTool } from './types';
 import { normalizeDatabaseDocumentContent } from './database-document-contract';
+import type { DatabaseERDocument } from '../../../database-er/src/types';
 
 export interface DatabaseDocumentFile {
   fileId: string;
@@ -69,7 +70,7 @@ async function readDatabaseDocument(
   context: PluginContext,
   identifier: string,
   cache?: DatabaseFileCache,
-): Promise<{ file: DatabaseDocumentFile; content: Record<string, unknown> }> {
+): Promise<{ file: DatabaseDocumentFile; content: DatabaseERDocument }> {
   const files = await listDatabaseDocuments(context, cache);
   const normalizedIdentifier = identifier.trim();
   const file = files.find(
@@ -149,7 +150,7 @@ export function createDatabaseDocumentTools(context: PluginContext): AgentTool[]
         }
         const { file } = await readDatabaseDocument(context, identifier, fileCache);
         const content = normalizeDatabaseDocumentContent(input.content, file.name);
-        await requireFilesystem(context).writeFile(file.fileId, content);
+        await requireFilesystem(context).writeFile(file.fileId, content as unknown as Record<string, unknown>);
         return {
           summary: `Replaced ${file.name}`,
           output: {
@@ -179,10 +180,10 @@ export function createDatabaseDocumentTools(context: PluginContext): AgentTool[]
         }
         const { file, content } = await readDatabaseDocument(context, identifier, fileCache);
         const nextContent = normalizeDatabaseDocumentContent(
-          setJsonPathValue(content, path, input.value),
+          setJsonPathValue(content as unknown as Record<string, unknown>, path, input.value),
           file.name,
         );
-        await requireFilesystem(context).writeFile(file.fileId, nextContent);
+        await requireFilesystem(context).writeFile(file.fileId, nextContent as unknown as Record<string, unknown>);
         return {
           summary: `Updated ${file.name} at ${path}`,
           output: {

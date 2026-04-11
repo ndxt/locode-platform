@@ -459,7 +459,11 @@ function extractChangedFiles(toolName: string, output: unknown): AgentSummaryFil
       ? 'created'
       : toolName === 'delete_json_file'
         ? 'deleted'
-        : toolName === 'modify_json' || toolName === 'replace_json' || toolName === 'patch_json'
+        : toolName === 'modify_json'
+            || toolName === 'replace_json'
+            || toolName === 'patch_json'
+            || toolName === 'replace_database_document'
+            || toolName === 'modify_database_document'
           ? 'modified'
           : null;
   if (!change || !output || typeof output !== 'object') {
@@ -1115,8 +1119,8 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
         // 如果文件 tab 已经打开（tab.open 会跳过已有 tab），需要刷新 session 内容。
         // 否则 AI 修改后的文件内容不会传入画布渲染，导致画布空白。
         if (
-          file.docType === 'page' &&
-          (file.change === 'created' || file.change === 'modified')
+          (file.docType === 'page' || file.docType === 'api' || file.docType === 'model')
+          && (file.change === 'created' || file.change === 'modified')
         ) {
           try {
             const freshContent = await commands.execute('fs.readFile', {
@@ -1724,7 +1728,6 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
             purpose: candidate.path ? `数据库文档：${candidate.path}` : '数据库文档',
             owner: 'model-specialist',
           }));
-          const selectedTargetFileId = candidates[0]?.fileId;
           const messageId = addMessage({
             kind: 'confirmation_request',
             requestType: 'database_selection',
@@ -1739,12 +1742,10 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
             confirmLabel: '确认数据库',
             cancelLabel: '取消',
             note: '确认后会将这些模型任务顺序写入所选数据库文档，不再生成 .model.json.txt。',
-            ...(selectedTargetFileId ? { selectedTargetFileId } : {}),
           });
           recordDebugEvent('database_selection_required', {
             candidateCount: candidates.length,
             taskCount: tasks.length,
-            selectedTargetFileId,
           });
           return await new Promise<AgentDatabaseSelectionResult>((resolve) => {
             confirmationResolversRef.current.set(messageId, {

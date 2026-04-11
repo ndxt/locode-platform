@@ -60,7 +60,8 @@ describe('createDatabaseDocumentTools', () => {
       },
     });
 
-    await expect(readDocument!.execute({ fileId: 'db-file' })).resolves.toEqual({
+    const result = await readDocument!.execute({ fileId: 'db-file' });
+    expect(result).toEqual({
       summary: 'Read 测试MySQL',
       output: {
         file: {
@@ -70,17 +71,18 @@ describe('createDatabaseDocumentTools', () => {
           docType: 'model',
           storageFileType: 'db',
         },
-        content: {
+        content: expect.objectContaining({
           id: 'test-mysql',
           name: '测试MySQL',
           databaseType: 'mysql',
-          nodes: [],
-          edges: [],
-          groups: [],
-          viewport: { x: 0, y: 0, zoom: 1 },
-        },
+          templateVersion: 'demo-v3',
+          viewport: { x: -120, y: -30, zoom: 0.78 },
+        }),
       },
     });
+    expect(result.output.content.nodes.length).toBeGreaterThan(0);
+    expect(result.output.content.edges.length).toBeGreaterThan(0);
+    expect(result.output.content.groups.length).toBeGreaterThan(0);
   });
 
   it('replaces and modifies a real database document', async () => {
@@ -152,5 +154,68 @@ describe('createDatabaseDocumentTools', () => {
         },
       }),
     ).rejects.toThrow(/Legacy shadow model payload is no longer supported/);
+  });
+
+  it('normalizes database documents with the same rules as database-er', async () => {
+    const filesystem = createFilesystem();
+    const readFile = vi.mocked(filesystem.readFile);
+    readFile.mockResolvedValueOnce({
+      id: 'db-legacy-demo',
+      name: '测试MySQL',
+      templateVersion: 'demo-v2',
+      nodes: [
+        {
+          id: 'table-job',
+          type: 'table',
+          position: { x: 0, y: 0 },
+          data: { tableName: 'JOB', columns: [] },
+        },
+        {
+          id: 'table-employee',
+          type: 'table',
+          position: { x: 0, y: 0 },
+          data: { tableName: 'EMPLOYEE', columns: [] },
+        },
+      ],
+      edges: [
+        {
+          id: 'edge-employee-job',
+          type: 'relation',
+          source: 'table-job',
+          target: 'table-employee',
+          data: { relationType: '1:N' },
+        },
+      ],
+      groups: [{ id: 'group-organization', name: '组织架构', order: 10 }],
+    });
+
+    const tools = createDatabaseDocumentTools({ filesystem } satisfies PluginContext);
+    const readDocument = tools.find((tool) => tool.name === 'read_database_document');
+
+    const result = await readDocument!.execute({ fileId: 'db-file' });
+    expect(result.output).toEqual({
+      file: {
+        fileId: 'db-file',
+        name: '测试MySQL',
+        path: 'db.db-file',
+        docType: 'model',
+        storageFileType: 'db',
+      },
+      content: expect.objectContaining({
+        id: 'db-legacy-demo',
+        name: '测试MySQL',
+        templateVersion: 'demo-v3',
+        edges: [
+          expect.objectContaining({
+            id: 'edge-employee-job',
+            source: 'table-job',
+            target: 'table-employee',
+            sourceHandle: 'source-JOB_ID',
+            targetHandle: 'target-JOB_ID',
+            data: expect.objectContaining({ relationType: '1:N' }),
+          }),
+        ],
+      }),
+    });
   });
 });

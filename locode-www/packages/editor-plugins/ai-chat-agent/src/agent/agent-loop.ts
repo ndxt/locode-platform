@@ -718,6 +718,10 @@ function normalizeLookupValue(value: string | undefined): string {
   return value?.trim().toLowerCase() ?? '';
 }
 
+function normalizePromptText(value: string): string {
+  return value.replace(/\s+/g, '').toLowerCase();
+}
+
 interface StreamResponseOptions extends Pick<AgentRunOptions, 'signal' | 'onEvent'> {
   agentRole: AgentRuntimeRole;
   taskId?: string;
@@ -931,18 +935,11 @@ export class AgentLoop {
       ...(task.dependsOn ? { dependsOn: [...task.dependsOn] } : {}),
     }));
     const unresolvedTaskIndexes: number[] = [];
+    const normalizedPrompt = normalizePromptText(options.prompt);
 
     for (let index = 0; index < nextTasks.length; index += 1) {
       const task = nextTasks[index]!;
       if (task.docType !== 'model') {
-        continue;
-      }
-
-      const matched = this.matchDatabaseCandidate(task, candidates);
-      if (matched) {
-        task.targetDatabaseFileId = matched.fileId;
-        task.targetDatabaseName = matched.name;
-        task.fileName = matched.name;
         continue;
       }
 
@@ -951,6 +948,20 @@ export class AgentLoop {
         task.targetDatabaseFileId = onlyCandidate.fileId;
         task.targetDatabaseName = onlyCandidate.name;
         task.fileName = onlyCandidate.name;
+        continue;
+      }
+
+      const matched = this.matchDatabaseCandidate(task, candidates);
+      if (matched) {
+        const explicitByPrompt = normalizedPrompt.includes(normalizePromptText(matched.name));
+        if (explicitByPrompt) {
+          task.targetDatabaseFileId = matched.fileId;
+          task.targetDatabaseName = matched.name;
+          task.fileName = matched.name;
+          continue;
+        }
+
+        unresolvedTaskIndexes.push(index);
         continue;
       }
 

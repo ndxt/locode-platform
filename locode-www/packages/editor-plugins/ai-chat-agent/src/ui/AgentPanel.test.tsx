@@ -275,6 +275,111 @@ describe('AgentPanel', () => {
     expect(backgroundOpenCalls).toHaveLength(1);
   });
 
+  it('syncs an already-open database tab after AI updates the model document', async () => {
+    mockModelList();
+
+    const persistence = createPersistence();
+    const execute = vi.fn(async (commandId: string, payload?: unknown) => {
+      if (commandId === 'fs.readFile') {
+        return {
+          id: 'db-test-mysql',
+          name: '测试 MySQL',
+          databaseType: 'mysql',
+          nodes: [
+            {
+              id: 'table-opportunity',
+              type: 'table',
+              position: { x: 80, y: 80 },
+              data: {
+                tableName: 'OPPORTUNITY',
+                columns: [{ name: 'ID', type: 'VARCHAR(32)' }],
+              },
+            },
+          ],
+          edges: [],
+          groups: [{ id: 'group-crm', name: 'CRM业务组', order: 10 }],
+          templateVersion: 'blank-v1',
+          viewport: { x: 0, y: 0, zoom: 1 },
+        };
+      }
+      return undefined;
+    });
+    const pluginContext = {
+      persistence,
+      commands: {
+        execute,
+        canExecute: vi.fn(() => true),
+      },
+      filesystem: {
+        createFile: vi.fn(),
+        readFile: vi.fn(async () => ({
+          id: 'db-test-mysql',
+          name: '测试 MySQL',
+          databaseType: 'mysql',
+          nodes: [],
+          edges: [],
+          groups: [],
+          templateVersion: 'blank-v1',
+          viewport: { x: 0, y: 0, zoom: 1 },
+        })),
+        writeFile: vi.fn(async () => undefined),
+        deleteFile: vi.fn(),
+        queryFileOptions: vi.fn((fileType) =>
+          fileType === 'db'
+            ? [{ label: '测试 MySQL', rawValue: 'db-file', path: 'db.db-file' }]
+            : [],
+        ),
+      },
+    } satisfies PluginContext;
+
+    const responses = [
+      '<execution_plan>\n{"summary":"准备更新商机模型。","tasks":[{"id":"task-model-opportunity","owner":"model-specialist","action":"modify","docType":"model","fileName":"测试 MySQL","purpose":"在测试 MySQL 中补充商机模型","acceptanceCriteria":["更新测试 MySQL 数据库文档"],"targetDatabaseFileId":"db-file","targetDatabaseName":"测试 MySQL"}]}\n</execution_plan>',
+      '<tool name="replace_database_document">\n{"fileId":"db-file","content":{"id":"db-test-mysql","name":"测试 MySQL","databaseType":"mysql","nodes":[{"id":"table-opportunity","type":"table","position":{"x":80,"y":80},"data":{"tableName":"OPPORTUNITY","columns":[{"name":"ID","type":"VARCHAR(32)"}]}}],"edges":[],"groups":[{"id":"group-crm","name":"CRM业务组","order":10}],"templateVersion":"blank-v1","viewport":{"x":0,"y":0,"zoom":1}}}\n</tool>',
+      '已完成商机模型更新。',
+    ];
+    const client: AgentChatClient = {
+      chatStream: vi.fn(async function* () {
+        yield { delta: responses.shift() ?? '' };
+      }),
+    };
+
+    render(<AgentPanel pluginContext={pluginContext} client={client} />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('combobox')).toHaveValue('demo-model');
+    });
+
+    fireEvent.change(screen.getByRole('textbox'), {
+      target: { value: '生成商机模型' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '发送' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('执行计划确认')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: '确认执行' }));
+
+    await waitFor(() => {
+      expect(execute).toHaveBeenCalledWith('tab.open', {
+        fileId: 'db-file',
+        activate: false,
+      });
+      expect(execute).toHaveBeenCalledWith('fs.readFile', {
+        fileId: 'db-file',
+      });
+      expect(execute).toHaveBeenCalledWith('tab.syncState', {
+        fileId: 'db-file',
+        schema: expect.objectContaining({
+          id: 'db-test-mysql',
+          name: '测试 MySQL',
+          databaseType: 'mysql',
+        }),
+        isDirty: false,
+      });
+    });
+  });
+
   it('clears conversation immediately without confirmation', async () => {
     mockModelList();
 
