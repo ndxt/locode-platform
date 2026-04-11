@@ -1066,6 +1066,11 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
     }
     clearSession();
     setDraft('');
+    setPendingAttachments([]);
+    lastSubmittedPromptRef.current = null;
+    lastSubmittedMessageIdRef.current = null;
+    lastSubmittedAttachmentRefsRef.current = [];
+    lastFailureReasonRef.current = undefined;
   }, [clearSession, isRunning]);
 
   const handleOpenFile = React.useCallback(

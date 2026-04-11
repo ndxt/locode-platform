@@ -7,19 +7,20 @@ export class Conversation {
   constructor(systemPrompt: string, history: AgentDisplayMessage[] = []) {
     this.messages = [{ role: 'system', content: systemPrompt }];
     for (const message of history) {
-      if (isAgentConversationMessage(message) && message.content.trim().length > 0) {
-        const content =
-          message.kind === 'user_text'
-            ? (message.requestContent ?? message.content)
-            : message.content;
-        if (!content.trim()) {
-          continue;
-        }
-        this.messages.push({
-          role: message.role,
-          content,
-        });
+      if (!isAgentConversationMessage(message)) {
+        continue;
       }
+      const content =
+        message.kind === 'user_text'
+          ? (message.requestContent ?? message.content)
+          : message.content;
+      if (!content.trim()) {
+        continue;
+      }
+      this.messages.push({
+        role: message.role,
+        content,
+      });
     }
   }
 

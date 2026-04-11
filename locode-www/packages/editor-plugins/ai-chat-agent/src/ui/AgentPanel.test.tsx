@@ -415,10 +415,24 @@ describe('AgentPanel', () => {
       expect(screen.getByText('已回复。')).toBeInTheDocument();
     });
 
+    const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement | null;
+    expect(fileInput).not.toBeNull();
+
+    fireEvent.change(fileInput!, {
+      target: {
+        files: [new File(['待清空内容'], 'pending-clear.txt', { type: 'text/plain' })],
+      },
+    });
+
+    await waitFor(() => {
+      expect(screen.getAllByText('pending-clear.txt').length).toBeGreaterThan(0);
+    });
+
     fireEvent.click(screen.getByRole('button', { name: '清空对话' }));
 
     await waitFor(() => {
       expect(screen.queryByText('已回复。')).not.toBeInTheDocument();
+      expect(screen.queryByText('pending-clear.txt')).not.toBeInTheDocument();
     });
   });
 
