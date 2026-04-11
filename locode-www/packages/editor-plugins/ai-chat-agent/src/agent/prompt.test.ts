@@ -52,6 +52,10 @@ describe('buildSystemPrompt', () => {
     expect(prompt).toContain('每个 SchemaNode 都必须带唯一 id');
     expect(prompt).toContain('Table 的列应该写在 Table 节点的 `columns` 数组');
     expect(prompt).toContain('不要写到 `props.columns`');
+    expect(prompt).toContain('不要把表格列误写到 `Table.children`');
+    expect(prompt).toContain('默认理解为修改 Table 的 `columns`');
+    expect(prompt).toContain('先 `read_json` 确认目标 Table 节点和现有 `columns`');
+    expect(prompt).toContain('优先使用 JSON Pointer 的 `/.../columns/-`');
     expect(prompt).toContain('JSFunction 必须使用当前格式');
     expect(prompt).toContain(
       '`methods.{name}` 使用 `{ "params": ["values"], "body": ActionChain }`',

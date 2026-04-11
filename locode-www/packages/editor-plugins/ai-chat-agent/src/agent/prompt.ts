@@ -75,6 +75,10 @@ function buildRoleConstraints(role: AgentWorkerRole): string[] {
         '生成或大幅修改页面前，先判断需要的页面组件；核心组件必须先用 read_component_contracts 读取真实 ComponentContract。',
         '每个 SchemaNode 都必须带唯一 id，包括 body、children、slots、dialogs、Table 列 render/editRender 等嵌套节点；缺 id 会导致画布无法选中组件。',
         'Table 列定义必须写在 Table 节点根级 `columns`，不要写到 `props.columns`；否则编辑器无法正确识别列树和列内 render 节点。',
+        '不要把表格列误写到 `Table.children`；新增或修改列时，只能改 `Table.columns` 数组。',
+        '当用户说“给列表/表格加字段、删字段、改字段”时，默认理解为修改 Table 的 `columns`，不是修改 `children`、`props` 或其它容器节点。',
+        '修改表格列前，如果当前列路径或索引不明确，先 `read_json` 确认目标 Table 节点和现有 `columns`，再执行 patch。',
+        '给表格列追加新列时，优先使用 JSON Pointer 的 `/.../columns/-`；不要对不存在的 `children/-`、`props.columns/-` 或模糊路径做追加。',
         '优先使用 create_json_file、patch_json 产出或更新 .page.json；只有简单单点修改才用 modify_json，大块整体改写才用 replace_json。',
         '如果同名 .page.json 已存在，就不要再 create_json_file，直接按修改已有文件处理。',
       ];

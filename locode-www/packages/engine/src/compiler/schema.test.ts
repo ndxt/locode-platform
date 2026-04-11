@@ -347,11 +347,38 @@ describe('compiler/schema', () => {
     expect(compiled.compiledColumns?.[0]?.compiledRender?.componentType).toBe('Tag');
   });
 
-  it('遇到非法的非数组 columns 配置时不会崩溃', () => {
+  it('兼容从 Table.children 里误写的列定义读取表格列', () => {
+    const resolver = createResolver({ Table: 'table', Tag: 'span' });
+    const schema: SchemaNode = {
+      component: 'Table',
+      columns: [{ title: '商机名称', dataIndex: 'name' }],
+      children: [
+        null,
+        {
+          columns: {
+            title: '部门',
+            dataIndex: 'department',
+            render: { component: 'Tag', children: '{{text}}' },
+          },
+        },
+      ],
+    } as any;
+
+    const compiled = compileSchema(schema, resolver);
+    if (Array.isArray(compiled)) {
+      throw new Error('预期编译结果为单节点');
+    }
+
+    expect(compiled.compiledColumns).toHaveLength(2);
+    expect(compiled.compiledColumns?.[1]?.config.dataIndex).toBe('department');
+    expect(compiled.compiledColumns?.[1]?.compiledRender?.componentType).toBe('Tag');
+  });
+
+  it('遇到不像列定义的非数组 columns 配置时不会崩溃', () => {
     const resolver = createResolver({ Table: 'table' });
     const schema: SchemaNode = {
       component: 'Table',
-      columns: { title: '状态' } as any,
+      columns: { foo: 'bar' } as any,
     };
 
     const compiled = compileSchema(schema, resolver);

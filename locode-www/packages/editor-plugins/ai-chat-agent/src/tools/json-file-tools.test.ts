@@ -340,6 +340,66 @@ describe('createJsonFileTools', () => {
     });
   });
 
+  it('repairs malformed Table child entries into the root-level columns field during patch updates', async () => {
+    const filesystem = createFilesystem();
+    const tools = createJsonFileTools({ filesystem } satisfies PluginContext);
+    const createFile = tools.find((tool) => tool.name === 'create_json_file');
+    const patchJson = tools.find((tool) => tool.name === 'patch_json');
+
+    await createFile!.execute({
+      docType: 'page',
+      baseName: 'opportunityList',
+      content: {
+        name: 'opportunityList',
+        body: [
+          {
+            id: 'table-node',
+            component: 'Table',
+            columns: [{ title: '商机名称', dataIndex: 'name', key: 'name' }],
+          },
+        ],
+      },
+    });
+
+    await patchJson!.execute({
+      fileId: 'created-opportunityList',
+      operations: [
+        {
+          op: 'add',
+          path: '/body/0/children/-',
+          value: {
+            columns: {
+              title: '部门',
+              dataIndex: 'department',
+              key: 'department',
+            },
+          },
+        },
+        {
+          op: 'add',
+          path: '/body/0/children/-',
+          value: {
+            title: '负责人',
+            dataIndex: 'owner',
+            key: 'owner',
+          },
+        },
+      ],
+    });
+
+    const patchedContent = (filesystem.writeFile as ReturnType<typeof vi.fn>).mock.calls.at(-1)?.[1] as {
+      body?: Array<Record<string, unknown>>;
+    };
+    const tableNode = patchedContent.body?.[0];
+
+    expect((tableNode?.columns as Array<Record<string, unknown>>).map((column) => column.dataIndex)).toEqual([
+      'name',
+      'department',
+      'owner',
+    ]);
+    expect(tableNode?.children).toBeUndefined();
+  });
+
   it('applies batch patch operations for objects and arrays', async () => {
     const filesystem = createFilesystem();
     const tools = createJsonFileTools({ filesystem } satisfies PluginContext);

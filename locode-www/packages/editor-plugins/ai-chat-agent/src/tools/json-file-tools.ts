@@ -40,6 +40,10 @@ interface PatchJsonOperationInput {
   oldValue?: unknown;
 }
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
 function createGeneratedNodeId(componentType: string, usedIds: Set<string>): string {
   const normalized =
     componentType
@@ -61,6 +65,85 @@ function createGeneratedNodeId(componentType: string, usedIds: Set<string>): str
   return candidate;
 }
 
+function isTableColumnLike(value: unknown): value is Record<string, unknown> {
+  if (!isRecord(value)) {
+    return false;
+  }
+
+  return ['title', 'dataIndex', 'key', 'render', 'editRender'].some((key) =>
+    Object.prototype.hasOwnProperty.call(value, key),
+  );
+}
+
+function normalizeTableColumnsValue(value: unknown): Record<string, unknown>[] | undefined {
+  if (Array.isArray(value)) {
+    return value.filter(isRecord);
+  }
+
+  return isTableColumnLike(value) ? [value] : undefined;
+}
+
+function extractColumnsFromTableChildren(value: unknown): {
+  columns: Record<string, unknown>[];
+  children: unknown[] | undefined;
+} {
+  if (isRecord(value) && typeof value.component !== 'string') {
+    const columns: Record<string, unknown>[] = [];
+    const wrappedColumns = normalizeTableColumnsValue(value.columns);
+    if (wrappedColumns) {
+      columns.push(...wrappedColumns);
+    }
+
+    const directColumnCandidate = Object.fromEntries(
+      Object.entries(value).filter(([key]) => key !== 'columns'),
+    );
+    if (isTableColumnLike(directColumnCandidate)) {
+      columns.push(directColumnCandidate);
+    }
+
+    return { columns, children: undefined };
+  }
+
+  if (!Array.isArray(value)) {
+    return { columns: [], children: undefined };
+  }
+
+  const columns: Record<string, unknown>[] = [];
+  const children: unknown[] = [];
+
+  value.forEach((child) => {
+    if (child == null) {
+      return;
+    }
+
+    if (isRecord(child) && typeof child.component !== 'string') {
+      const wrappedColumns = normalizeTableColumnsValue(child.columns);
+      if (wrappedColumns) {
+        columns.push(...wrappedColumns);
+      }
+
+      const directColumnCandidate = Object.fromEntries(
+        Object.entries(child).filter(([key]) => key !== 'columns'),
+      );
+      if (isTableColumnLike(directColumnCandidate)) {
+        columns.push(directColumnCandidate);
+        return;
+      }
+
+      if (wrappedColumns) {
+        return;
+      }
+    }
+
+    children.push(child);
+  });
+
+  return {
+    columns,
+    children: children.length > 0 ? children : undefined,
+  };
+}
+
 function normalizePageSchemaNodeIds<T>(value: T, usedIds: Set<string>): T {
   if (Array.isArray(value)) {
     return value.map((item) => normalizePageSchemaNodeIds(item, usedIds)) as T;
@@ -78,18 +161,37 @@ function normalizePageSchemaNodeIds<T>(value: T, usedIds: Set<string>): T {
   const normalizedRecord = Object.fromEntries(normalizedEntries) as Record<string, unknown>;
 
   if (typeof normalizedRecord.component === 'string') {
-    if (
-      normalizedRecord.component === 'Table' &&
-      !Array.isArray(normalizedRecord.columns) &&
-      normalizedRecord.props &&
-      typeof normalizedRecord.props === 'object' &&
-      !Array.isArray(normalizedRecord.props) &&
-      Array.isArray((normalizedRecord.props as Record<string, unknown>).columns)
-    ) {
-      const nextProps = { ...(normalizedRecord.props as Record<string, unknown>) };
-      normalizedRecord.columns = nextProps.columns as unknown[];
-      delete nextProps.columns;
-      normalizedRecord.props = nextProps;
+    if (normalizedRecord.component === 'Table') {
+      let columns = normalizeTableColumnsValue(normalizedRecord.columns);
+
+      if (isRecord(normalizedRecord.props)) {
+        const nextProps = { ...normalizedRecord.props };
+        const propColumns = normalizeTableColumnsValue(nextProps.columns);
+        if (!columns && propColumns) {
+          columns = propColumns;
+        }
+        if (Object.prototype.hasOwnProperty.call(nextProps, 'columns')) {
+          delete nextProps.columns;
+        }
+        normalizedRecord.props = nextProps;
+      }
+
+      const extracted = extractColumnsFromTableChildren(normalizedRecord.children);
+      if (extracted.columns.length > 0) {
+        columns = [...(columns ?? []), ...extracted.columns];
+      }
+
+      if (columns && columns.length > 0) {
+        normalizedRecord.columns = columns;
+      } else {
+        delete normalizedRecord.columns;
+      }
+
+      if (extracted.children) {
+        normalizedRecord.children = extracted.children;
+      } else {
+        delete normalizedRecord.children;
+      }
     }
 
     const existingId =
