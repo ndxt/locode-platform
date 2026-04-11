@@ -100,15 +100,15 @@ function describePlanChange(change: AgentConfirmationRequestMessage['targets'][n
 
 function describePlanDocType(docType: AgentConfirmationRequestMessage['targets'][number]['docType']): string {
   if (docType === 'page') {
-    return 'Page';
+    return '页面';
   }
   if (docType === 'api') {
-    return 'API';
+    return '接口';
   }
   if (docType === 'model') {
-    return 'Model';
+    return '模型';
   }
-  return 'Doc';
+  return '文档';
 }
 
 function describePlanOwner(owner?: AgentConfirmationRequestMessage['targets'][number]['owner']): string | null {
@@ -125,6 +125,64 @@ function describePlanOwner(owner?: AgentConfirmationRequestMessage['targets'][nu
     return '清理';
   }
   return null;
+}
+
+function describePlanDocTypeBadgeClass(
+  docType: AgentConfirmationRequestMessage['targets'][number]['docType'],
+): string {
+  if (docType === 'page') {
+    return 'border-sky-400/25 bg-sky-500/[0.08] text-text-primary';
+  }
+  if (docType === 'api') {
+    return 'border-violet-400/25 bg-violet-500/[0.08] text-text-primary';
+  }
+  if (docType === 'model') {
+    return 'border-emerald-400/25 bg-emerald-500/[0.08] text-text-primary';
+  }
+  return 'border-border-ide bg-bg-canvas text-text-secondary';
+}
+
+function describePlanChangeBadgeClass(
+  change: AgentConfirmationRequestMessage['targets'][number]['change'],
+): string {
+  if (change === 'created') {
+    return 'border-emerald-400/25 bg-emerald-500/[0.08] text-text-primary';
+  }
+  if (change === 'deleted') {
+    return 'border-red-400/25 bg-red-500/[0.08] text-text-primary';
+  }
+  return 'border-amber-400/25 bg-amber-500/[0.08] text-text-primary';
+}
+
+function getPlanDocTypeOrder(
+  docType: AgentConfirmationRequestMessage['targets'][number]['docType'],
+): number {
+  if (docType === 'page') {
+    return 0;
+  }
+  if (docType === 'api') {
+    return 1;
+  }
+  if (docType === 'model') {
+    return 2;
+  }
+  return 3;
+}
+
+function getGroupedPlanTargets(targets: AgentConfirmationRequestMessage['targets']) {
+  const grouped = new Map<
+    AgentConfirmationRequestMessage['targets'][number]['docType'],
+    AgentConfirmationRequestMessage['targets']
+  >();
+
+  for (const target of targets) {
+    const current = grouped.get(target.docType) ?? [];
+    grouped.set(target.docType, [...current, target]);
+  }
+
+  return [...grouped.entries()]
+    .sort(([leftType], [rightType]) => getPlanDocTypeOrder(leftType) - getPlanDocTypeOrder(rightType))
+    .map(([docType, items]) => ({ docType, items }));
 }
 
 function PendingIndicator() {
@@ -642,63 +700,136 @@ function ConfirmationTimelineNode({
   onCancelRequest: ((messageId: string) => void) | undefined;
 }) {
   const isDangerous = isDangerousConfirmation(message);
+  const groupedTargets = getGroupedPlanTargets(message.targets);
+  const pageCount = message.targets.filter((target) => target.docType === 'page').length;
+  const apiCount = message.targets.filter((target) => target.docType === 'api').length;
+  const modelCount = message.targets.filter((target) => target.docType === 'model').length;
+  const unknownCount = message.targets.filter((target) => target.docType === 'unknown').length;
 
   return (
     <section className="ml-2 border-l border-border-ide/80 pl-3">
-      <div className="rounded-lg border border-amber-500/25 bg-amber-500/[0.04] px-3 py-2.5">
-        <div className="mb-1 flex items-center justify-between gap-3 text-[10px] tracking-wide text-text-secondary">
-          <div className="flex items-center gap-2">
-            <span>执行计划确认</span>
-            {message.state === 'pending' ? <PendingIndicator /> : null}
+      <div className="rounded-lg border border-amber-500/20 bg-bg-panel px-3 py-2.5">
+        <div className="flex items-start justify-between gap-3 text-[10px] tracking-wide text-text-secondary">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <span className="font-medium text-text-primary">执行计划确认</span>
+              <span
+                className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] ${
+                  message.state === 'pending'
+                    ? 'border-amber-500/30 bg-amber-500/[0.08] text-text-primary'
+                    : message.state === 'confirmed'
+                      ? 'border-emerald-400/25 bg-emerald-500/[0.08] text-text-primary'
+                      : 'border-border-ide bg-bg-canvas text-text-secondary'
+                }`}
+              >
+                {message.state === 'pending' ? '待确认' : message.state === 'confirmed' ? '已确认' : '已取消'}
+              </span>
+              {message.state === 'pending' ? <PendingIndicator /> : null}
+            </div>
+            <div className="mt-1 text-[12px] leading-5 text-text-primary">{message.description}</div>
           </div>
-          <div className="flex items-center gap-2">
-            <span>{message.state === 'pending' ? '待确认' : message.state === 'confirmed' ? '已确认' : '已取消'}</span>
-            <span>{formatTimestamp(message.timestamp)}</span>
-          </div>
+          <span className="shrink-0 pt-0.5 text-[10px] tracking-wide text-text-secondary">
+            {formatTimestamp(message.timestamp)}
+          </span>
         </div>
-        <div className="text-[12px] leading-5 text-text-primary">{message.description}</div>
-        <div className="mt-2 rounded-md border border-border-ide bg-bg-panel px-2 py-1.5">
-          {message.targets.map((target) => (
-            <div
-              key={`${target.change}-${target.name}`}
-              className="grid grid-cols-[auto_auto_1fr] items-start gap-x-2 gap-y-0.5 border-b border-border-ide/70 py-1.5 last:border-b-0"
-            >
-              <span className="text-[10px] tracking-wide text-text-secondary">
-                {describePlanChange(target.change)}
-              </span>
-              <span className="text-[10px] tracking-wide text-text-secondary">
-                {describePlanDocType(target.docType)}
-              </span>
-              <div className="min-w-0">
-                <div className="truncate text-[12px] text-text-primary">{target.name}</div>
-                <div className="truncate text-[11px] text-text-secondary">
-                  {[describePlanOwner(target.owner), target.purpose].filter(Boolean).join(' · ')}
+
+        <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          {pageCount > 0 ? (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-400/25 bg-sky-500/[0.08] px-2 py-0.5 text-[10px] text-text-primary">
+              <span className="h-1.5 w-1.5 rounded-full bg-sky-400" />
+              <span>页面 {pageCount}</span>
+            </span>
+          ) : null}
+          {apiCount > 0 ? (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-violet-400/25 bg-violet-500/[0.08] px-2 py-0.5 text-[10px] text-text-primary">
+              <span className="h-1.5 w-1.5 rounded-full bg-violet-400" />
+              <span>接口 {apiCount}</span>
+            </span>
+          ) : null}
+          {modelCount > 0 ? (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/25 bg-emerald-500/[0.08] px-2 py-0.5 text-[10px] text-text-primary">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+              <span>模型 {modelCount}</span>
+            </span>
+          ) : null}
+          {unknownCount > 0 ? (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-border-ide bg-bg-canvas px-2 py-0.5 text-[10px] text-text-secondary">
+              <span className="h-1.5 w-1.5 rounded-full bg-text-secondary" />
+              <span>其他 {unknownCount}</span>
+            </span>
+          ) : null}
+        </div>
+
+        <div className="mt-2.5 flex flex-col gap-1.5">
+          {groupedTargets.map(({ docType, items }) => (
+            <div key={docType} className="overflow-hidden rounded-md border border-border-ide bg-bg-canvas">
+              <div className="flex items-center justify-between border-b border-border-ide/70 px-2.5 py-1.5">
+                <div className="flex items-center gap-2">
+                  <span
+                    className={`inline-flex rounded-full border px-1.5 py-0.5 text-[10px] tracking-wide ${describePlanDocTypeBadgeClass(docType)}`}
+                  >
+                    {describePlanDocType(docType)}
+                  </span>
+                  <span className="text-[11px] text-text-secondary">{items.length} 项</span>
                 </div>
+              </div>
+              <div className="divide-y divide-border-ide/60">
+                {items.map((target) => (
+                  <div
+                    key={`${target.change}-${target.name}`}
+                    className="px-2.5 py-1.5"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5">
+                          <span
+                            className={`inline-flex rounded-full border px-1.5 py-0.5 text-[10px] tracking-wide ${describePlanChangeBadgeClass(target.change)}`}
+                          >
+                            {describePlanChange(target.change)}
+                          </span>
+                          <div className="min-w-0 truncate font-mono text-[12px] leading-4.5 text-text-primary">
+                            {target.name}
+                          </div>
+                        </div>
+                        {target.purpose ? (
+                          <div className="mt-1 text-[11px] leading-4.5 text-text-secondary">
+                            {target.purpose}
+                          </div>
+                        ) : null}
+                      </div>
+                    </div>
+                  </div>
+                ))}
               </div>
             </div>
           ))}
         </div>
+
         {message.note ? (
-          <div className="mt-2 text-[11px] leading-5 text-text-secondary">{message.note}</div>
+          <div className="mt-3 rounded-lg border border-border-ide/70 bg-bg-canvas/70 px-3 py-2 text-[11px] leading-5 text-text-secondary">
+            {message.note}
+          </div>
         ) : null}
         {message.state === 'pending' ? (
           <ElapsedSecondsLabel startTimestamp={message.timestamp} mode="waiting" />
         ) : null}
         {message.resultMessage ? (
-          <div className="mt-2 text-[11px] leading-5 text-text-secondary">{message.resultMessage}</div>
+          <div className="mt-2 rounded-lg border border-border-ide/70 bg-bg-canvas/70 px-3 py-2 text-[11px] leading-5 text-text-secondary">
+            {message.resultMessage}
+          </div>
         ) : null}
         {message.state === 'pending' ? (
           <div className="mt-2.5 flex items-center justify-end gap-2">
             <button
               type="button"
-              className="rounded border border-border-ide px-2.5 py-1 text-[12px] text-text-secondary transition-colors hover:bg-bg-canvas hover:text-text-primary"
+              className="rounded-md border border-border-ide px-2.5 py-1 text-[12px] text-text-secondary transition-colors hover:bg-bg-canvas hover:text-text-primary"
               onClick={() => onCancelRequest?.(message.id)}
             >
               {message.cancelLabel}
             </button>
             <button
               type="button"
-              className="rounded px-2.5 py-1 text-[12px] transition-opacity hover:opacity-90"
+              className="rounded-md px-2.5 py-1 text-[12px] font-medium transition-opacity hover:opacity-90"
               style={{
                 background: isDangerous ? 'var(--color-danger)' : 'var(--color-primary)',
                 color: 'var(--color-text-inverse)',
