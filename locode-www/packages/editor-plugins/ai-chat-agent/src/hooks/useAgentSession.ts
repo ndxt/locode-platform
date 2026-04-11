@@ -209,6 +209,12 @@ function normalizeExecutionTasks(value: unknown): AgentExecutionTask[] {
       action,
       docType,
       fileName,
+      ...(typeof (item as { targetDatabaseFileId?: unknown }).targetDatabaseFileId === 'string'
+        ? { targetDatabaseFileId: (item as { targetDatabaseFileId: string }).targetDatabaseFileId }
+        : {}),
+      ...(typeof (item as { targetDatabaseName?: unknown }).targetDatabaseName === 'string'
+        ? { targetDatabaseName: (item as { targetDatabaseName: string }).targetDatabaseName }
+        : {}),
       acceptanceCriteria,
       ...(typeof (item as { purpose?: unknown }).purpose === 'string'
         ? { purpose: (item as { purpose: string }).purpose }
@@ -400,7 +406,9 @@ function normalizeNewMessage(message: AgentDisplayMessage): AgentDisplayMessage[
         ...(message as AgentConfirmationRequestMessage),
         targets: normalizedTargets,
         requestType:
-          message.requestType === 'execution_plan' || message.requestType === 'delete_shadow_docs'
+          message.requestType === 'execution_plan'
+          || message.requestType === 'delete_shadow_docs'
+          || message.requestType === 'database_selection'
             ? message.requestType
             : 'execution_plan',
         state:
@@ -409,6 +417,11 @@ function normalizeNewMessage(message: AgentDisplayMessage): AgentDisplayMessage[
             ? message.state
             : 'cancelled',
         ...(typeof message.note === 'string' ? { note: message.note } : {}),
+        ...(typeof (message as { selectedTargetFileId?: unknown }).selectedTargetFileId === 'string'
+          ? {
+            selectedTargetFileId: (message as { selectedTargetFileId: string }).selectedTargetFileId,
+          }
+          : {}),
         ...(message.state === 'pending' && !message.resultMessage
           ? { resultMessage: '会话已恢复，如需重新执行，请再次发起。' }
           : {}),

@@ -25,10 +25,14 @@ describe('buildSystemPrompt', () => {
     expect(prompt).toContain('不要输出 `(none)`、`none` 这类占位任务');
     expect(prompt).toContain('execution_plan 只允许描述任务简报');
     expect(prompt).toContain('默认把它理解为可查询且可维护的业务模块');
-    expect(prompt).toContain('API 任务必须使用 `.api.json`');
+    expect(prompt).toContain('api 任务必须使用 `.api.json`');
     expect(prompt).toContain('查询、新增、更新、删除是四类独立接口任务');
     expect(prompt).toContain('dependsOn');
     expect(prompt).toContain('contextHints');
+    expect(prompt).toContain('list_database_documents');
+    expect(prompt).toContain('read_database_document');
+    expect(prompt).toContain('targetDatabaseFileId');
+    expect(prompt).toContain('targetDatabaseName');
     expect(prompt).toContain('BusinessModuleSkill');
     expect(prompt).toContain('PlannerRoutingSkill');
     expect(prompt).not.toContain('PageCompositionSkill');
@@ -100,5 +104,23 @@ describe('buildSystemPrompt', () => {
     expect(prompt).toContain('read_gateway_node_contracts');
     expect(prompt).not.toContain('.api.json.txt');
     expect(prompt).not.toContain('interfaces');
+  });
+
+  it('builds a model specialist prompt around real database documents', () => {
+    const prompt = buildSpecialistSystemPrompt(
+      'model-specialist',
+      createSpecialistSkillRegistry('model-specialist'),
+      createDefaultToolRegistry({} satisfies PluginContext),
+    );
+
+    expect(prompt).toContain('DatabaseCompositionSkill');
+    expect(prompt).toContain('DatabaseERDocument');
+    expect(prompt).toContain('list_database_documents');
+    expect(prompt).toContain('read_database_document');
+    expect(prompt).toContain('replace_database_document');
+    expect(prompt).toContain('modify_database_document');
+    expect(prompt).toContain('targetDatabaseFileId');
+    expect(prompt).not.toContain('.model.json.txt');
+    expect(prompt).toContain('`fields` / `indexes`');
   });
 });

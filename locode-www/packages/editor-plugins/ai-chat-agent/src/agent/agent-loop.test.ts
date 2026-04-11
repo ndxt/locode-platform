@@ -41,30 +41,36 @@ describe('AgentLoop', () => {
   it('uses planner tasks plus specialists to execute confirmed work', async () => {
     const client = createStreamingClient([
       '<tool name="list_files">\n{}\n</tool>',
-      '<execution_plan>\n{"summary":"准备创建商机列表与模型文档。","tasks":[{"id":"task-page-list","owner":"page-specialist","action":"create","docType":"page","fileName":"opportunityList.page.json","purpose":"补列表页","acceptanceCriteria":["存在商机列表页文档"]},{"id":"task-model-core","owner":"model-specialist","action":"create","docType":"model","fileName":"opportunity.model.json.txt","purpose":"补商机模型","acceptanceCriteria":["存在商机模型文档"]}]}\n</execution_plan>',
+      '<execution_plan>\n{"summary":"准备创建商机列表并更新模型数据库。","tasks":[{"id":"task-page-list","owner":"page-specialist","action":"create","docType":"page","fileName":"opportunityList.page.json","purpose":"补列表页","acceptanceCriteria":["存在商机列表页文档"]},{"id":"task-model-core","owner":"model-specialist","action":"modify","docType":"model","fileName":"测试MySQL","purpose":"补商机模型","acceptanceCriteria":["数据库中存在商机表"]}]}\n</execution_plan>',
       '<tool name="create_json_file">\n{"docType":"page","baseName":"opportunityList","content":{"name":"opportunityList"}}\n</tool>',
       '页面任务已完成。',
-      '<tool name="create_json_file">\n{"docType":"model","baseName":"opportunity","content":{"name":"opportunity"}}\n</tool>',
+      '<tool name="replace_database_document">\n{"fileId":"db-file","content":{"id":"test-mysql","name":"测试MySQL","databaseType":"mysql","nodes":[],"edges":[],"groups":[],"viewport":{"x":0,"y":0,"zoom":1}}}\n</tool>',
       '模型任务已完成。',
     ]);
     const listFiles = vi.fn(async () => ({
       summary: 'Found 0 supported file(s)',
       output: { files: [] },
     }));
+    const listDatabaseDocuments = vi.fn(async () => ({
+      summary: 'Found 1 database document(s)',
+      output: {
+        files: [{ fileId: 'db-file', name: '测试MySQL', path: 'db.db-file', docType: 'model' }],
+      },
+    }));
     const createFile = vi
       .fn()
-      .mockResolvedValueOnce({
+      .mockResolvedValue({
         summary: 'Created opportunityList.page.json',
         output: {
           file: { fileId: 'page-file', name: 'opportunityList.page.json', docType: 'page' },
         },
-      })
-      .mockResolvedValueOnce({
-        summary: 'Created opportunity.model.json.txt',
-        output: {
-          file: { fileId: 'model-file', name: 'opportunity.model.json.txt', docType: 'model' },
-        },
       });
+    const replaceDatabaseDocument = vi.fn(async () => ({
+      summary: 'Replaced 测试MySQL',
+      output: {
+        file: { fileId: 'db-file', name: '测试MySQL', docType: 'model' },
+      },
+    }));
 
     const plannerTools = new ToolRegistry([
       { name: 'list_files', description: 'List files', inputSchema: '{}', execute: listFiles },
@@ -78,6 +84,30 @@ describe('AgentLoop', () => {
         description: 'Create file',
         inputSchema: '{}',
         execute: createFile,
+      },
+      {
+        name: 'list_database_documents',
+        description: 'List databases',
+        inputSchema: '{}',
+        execute: listDatabaseDocuments,
+      },
+      {
+        name: 'read_database_document',
+        description: 'Read database',
+        inputSchema: '{}',
+        execute: vi.fn(),
+      },
+      {
+        name: 'replace_database_document',
+        description: 'Replace database',
+        inputSchema: '{}',
+        execute: replaceDatabaseDocument,
+      },
+      {
+        name: 'modify_database_document',
+        description: 'Modify database',
+        inputSchema: '{}',
+        execute: vi.fn(),
       },
       { name: 'replace_json', description: 'Replace file', inputSchema: '{}', execute: vi.fn() },
       { name: 'modify_json', description: 'Modify file', inputSchema: '{}', execute: vi.fn() },
@@ -106,7 +136,7 @@ describe('AgentLoop', () => {
     expect(result).toBe('');
     expect(requestExecutionConfirmation).toHaveBeenCalledWith(
       expect.objectContaining({
-        summary: '准备创建商机列表与模型文档。',
+        summary: '准备创建商机列表并更新模型数据库。',
         tasks: expect.arrayContaining([
           expect.objectContaining({
             owner: 'page-specialist',
@@ -114,16 +144,80 @@ describe('AgentLoop', () => {
           }),
           expect.objectContaining({
             owner: 'model-specialist',
-            fileName: 'opportunity.model.json.txt',
+            fileName: '测试MySQL',
+            targetDatabaseFileId: 'db-file',
+            targetDatabaseName: '测试MySQL',
           }),
         ]),
       }),
     );
-    expect(createFile).toHaveBeenCalledTimes(2);
+    expect(createFile).toHaveBeenCalledTimes(1);
+    expect(replaceDatabaseDocument).toHaveBeenCalledTimes(1);
     expect(roles).toContain('planner');
     expect(roles).toContain('page-specialist');
     expect(roles).toContain('model-specialist');
     expect(events).toContain('done');
+  });
+
+  it('requests database selection for unresolved model tasks and injects the selected target into the plan', async () => {
+    const client = createStreamingClient([
+      '<execution_plan>\n{"summary":"准备更新模型数据库。","tasks":[{"id":"task-model-core","owner":"model-specialist","action":"modify","docType":"model","fileName":"商机模型","purpose":"补商机模型","acceptanceCriteria":["数据库中存在商机表"]}]}\n</execution_plan>',
+    ]);
+    const requestDatabaseSelection = vi.fn(async () => ({
+      outcome: 'confirmed' as const,
+      fileId: 'db-2',
+      name: '测试MySQL',
+    }));
+    const requestExecutionConfirmation = vi.fn(async () => 'cancelled' as const);
+
+    const loop = createLoop(
+      client,
+      new ToolRegistry([
+        { name: 'list_files', description: 'List files', inputSchema: '{}', execute: vi.fn() },
+        { name: 'read_json', description: 'Read file', inputSchema: '{}', execute: vi.fn() },
+      ]),
+      new ToolRegistry([
+        {
+          name: 'list_database_documents',
+          description: 'List databases',
+          inputSchema: '{}',
+          execute: vi.fn(async () => ({
+            summary: 'Found 2 database document(s)',
+            output: {
+              files: [
+                { fileId: 'db-1', name: '本地PostgreSQL', docType: 'model' },
+                { fileId: 'db-2', name: '测试MySQL', docType: 'model' },
+              ],
+            },
+          })),
+        },
+      ]),
+    );
+
+    await expect(
+      loop.run({
+        history: [],
+        prompt: '给商机模块补数据库模型',
+        model: 'demo-model',
+        thinkingEnabled: false,
+        requestDatabaseSelection,
+        requestExecutionConfirmation,
+      }),
+    ).rejects.toMatchObject({ name: 'AbortError' });
+
+    expect(requestDatabaseSelection).toHaveBeenCalledTimes(1);
+    expect(requestExecutionConfirmation).toHaveBeenCalledWith(
+      expect.objectContaining({
+        tasks: [
+          expect.objectContaining({
+            owner: 'model-specialist',
+            fileName: '测试MySQL',
+            targetDatabaseFileId: 'db-2',
+            targetDatabaseName: '测试MySQL',
+          }),
+        ],
+      }),
+    );
   });
 
   it('injects dependsOn gateway artifacts into later page tasks', async () => {
@@ -1014,15 +1108,14 @@ describe('AgentLoop', () => {
 
   it('batches consecutive cleanup delete tasks into one delete_json_file call', async () => {
     const client = createStreamingClient([
-      '<execution_plan>\n{"summary":"准备删除旧文件。","tasks":[{"id":"task-delete-page","owner":"cleanup-specialist","action":"delete","docType":"page","fileName":"opportunityList.page.json","purpose":"删除旧列表页","acceptanceCriteria":["删除 opportunityList.page.json"]},{"id":"task-delete-api","owner":"cleanup-specialist","action":"delete","docType":"api","fileName":"opportunityList.api.json","purpose":"删除旧接口","acceptanceCriteria":["删除 opportunityList.api.json"]},{"id":"task-delete-model","owner":"cleanup-specialist","action":"delete","docType":"model","fileName":"opportunity.model.json.txt","purpose":"删除旧模型","acceptanceCriteria":["删除 opportunity.model.json.txt"]},{"id":"task-verify-empty","owner":"cleanup-specialist","action":"delete","docType":"page","fileName":"(none)","purpose":"验证工作区已清空","acceptanceCriteria":["工作区为空"]}]}\n</execution_plan>',
+      '<execution_plan>\n{"summary":"准备删除旧文件。","tasks":[{"id":"task-delete-page","owner":"cleanup-specialist","action":"delete","docType":"page","fileName":"opportunityList.page.json","purpose":"删除旧列表页","acceptanceCriteria":["删除 opportunityList.page.json"]},{"id":"task-delete-api","owner":"cleanup-specialist","action":"delete","docType":"api","fileName":"opportunityList.api.json","purpose":"删除旧接口","acceptanceCriteria":["删除 opportunityList.api.json"]},{"id":"task-verify-empty","owner":"cleanup-specialist","action":"delete","docType":"page","fileName":"(none)","purpose":"验证工作区已清空","acceptanceCriteria":["工作区为空"]}]}\n</execution_plan>',
     ]);
     const deleteToolExecute = vi.fn(async () => ({
-      summary: '已删除 3 个文档',
+      summary: '已删除 2 个文档',
       output: {
         files: [
           { fileId: 'page-file', name: 'opportunityList.page.json', docType: 'page' },
           { fileId: 'api-file', name: 'opportunityList.api.json', docType: 'api' },
-          { fileId: 'model-file', name: 'opportunity.model.json.txt', docType: 'model' },
         ],
       },
     }));
@@ -1059,7 +1152,6 @@ describe('AgentLoop', () => {
       names: [
         'opportunityList.page.json',
         'opportunityList.api.json',
-        'opportunity.model.json.txt',
       ],
     });
   });

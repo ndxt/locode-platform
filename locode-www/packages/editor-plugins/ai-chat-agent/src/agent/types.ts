@@ -36,6 +36,8 @@ export interface AgentExecutionTask {
   action: AgentTaskAction;
   docType: Extract<AgentSummaryDocType, 'page' | 'api' | 'model'>;
   fileName: string;
+  targetDatabaseFileId?: string;
+  targetDatabaseName?: string;
   purpose?: string;
   acceptanceCriteria: string[];
   dependsOn?: string[];
@@ -77,7 +79,10 @@ export type AgentMessageKind =
   | 'turn_summary'
   | 'confirmation_request';
 export type AgentStatusLogLevel = 'info' | 'success' | 'error';
-export type AgentConfirmationRequestType = 'execution_plan' | 'delete_shadow_docs';
+export type AgentConfirmationRequestType =
+  | 'execution_plan'
+  | 'delete_shadow_docs'
+  | 'database_selection';
 export type AgentConfirmationState = 'pending' | 'confirmed' | 'cancelled';
 export type AgentThoughtTracePhase = 'streaming' | 'completed';
 export type AgentTurnActivityStatus = 'running' | 'waiting' | 'completed' | 'failed' | 'cancelled';
@@ -152,12 +157,23 @@ export interface AgentConfirmationRequestMessage extends AgentMessageBase {
   description: string;
   targets: AgentPlanTarget[];
   tasks?: AgentExecutionTask[];
+  selectedTargetFileId?: string;
   state: AgentConfirmationState;
   confirmLabel: string;
   cancelLabel: string;
   note?: string;
   resultMessage?: string;
 }
+
+export interface AgentDatabaseSelectionCandidate {
+  fileId: string;
+  name: string;
+  path?: string;
+}
+
+export type AgentDatabaseSelectionResult =
+  | { outcome: 'confirmed'; fileId: string; name: string }
+  | { outcome: 'cancelled' };
 
 export type AgentConversationMessage = AgentUserTextMessage | AgentAssistantTextMessage;
 export type AgentDisplayMessage =
@@ -205,5 +221,9 @@ export interface AgentRunOptions {
   thinkingEnabled: boolean;
   signal?: AbortSignal;
   requestExecutionConfirmation?: (plan: AgentExecutionPlan) => Promise<'confirmed' | 'cancelled'>;
+  requestDatabaseSelection?: (
+    candidates: AgentDatabaseSelectionCandidate[],
+    tasks: AgentExecutionTask[],
+  ) => Promise<AgentDatabaseSelectionResult>;
   onEvent?: (event: AgentLoopEvent) => void;
 }

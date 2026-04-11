@@ -6,7 +6,8 @@ import {
 } from './json-path';
 import type { AgentTool } from './types';
 
-export type SupportedDocType = 'page' | 'api' | 'model';
+export type SupportedDocType = 'page' | 'api';
+export type WritableJsonDocType = SupportedDocType;
 
 export interface SupportedJsonFile {
   fileId: string;
@@ -14,16 +15,14 @@ export interface SupportedJsonFile {
   path: string;
   docType: SupportedDocType;
   parentId?: string;
-  storageFileType: 'page' | 'api' | 'db';
+  storageFileType: 'page' | 'api';
   storageName: string;
 }
 
-const DOC_CONFIG: Record<SupportedDocType, { suffix: string; fileType: 'page' | 'api' | 'db' }> =
-  {
+const DOC_CONFIG: Record<WritableJsonDocType, { suffix: string; fileType: 'page' | 'api' }> = {
   page: { suffix: '.page.json', fileType: 'page' },
   api: { suffix: '.api.json', fileType: 'api' },
-  model: { suffix: '.model.json.txt', fileType: 'db' },
-  };
+};
 
 interface FileOptionLike {
   label?: string;
@@ -438,7 +437,7 @@ function normalizeGatewayDocumentContent(content: Record<string, unknown>): Reco
 }
 
 function normalizeContentForDocType(
-  docType: SupportedDocType,
+  docType: WritableJsonDocType,
   content: Record<string, unknown>,
 ): Record<string, unknown> {
   if (docType === 'page') {
@@ -464,34 +463,21 @@ function requireCommandService(context: PluginContext) {
   return context.commands;
 }
 
-function getDocSuffix(docType: SupportedDocType): string {
+function getDocSuffix(docType: WritableJsonDocType): string {
   return DOC_CONFIG[docType].suffix;
 }
 
-function ensureDisplayName(name: string, docType: SupportedDocType): string {
+function ensureDisplayName(name: string, docType: WritableJsonDocType): string {
   const suffix = getDocSuffix(docType);
   return name.endsWith(suffix) ? name : `${name}${suffix}`;
 }
 
-function stripDisplaySuffix(name: string, docType: SupportedDocType): string {
+function stripDisplaySuffix(name: string, docType: WritableJsonDocType): string {
   const suffix = getDocSuffix(docType);
   return name.endsWith(suffix) ? name.slice(0, -suffix.length) : name;
 }
 
-function inferDocType(name: string): SupportedDocType | null {
-  if (name.endsWith(getDocSuffix('page'))) {
-    return 'page';
-  }
-  if (name.endsWith(getDocSuffix('api'))) {
-    return 'api';
-  }
-  if (name.endsWith(getDocSuffix('model'))) {
-    return 'model';
-  }
-  return null;
-}
-
-function sanitizeBaseName(baseName: string, docType: SupportedDocType): string {
+function sanitizeBaseName(baseName: string, docType: WritableJsonDocType): string {
   const normalized = baseName
     .trim()
     .replace(/[\\/:*?"<>|]+/g, '-')
@@ -506,9 +492,9 @@ async function listSupportedFiles(
   cache?: SupportedFileCache,
 ): Promise<SupportedJsonFile[]> {
   const filesystem = requireFilesystem(context);
-  const discovered = (Object.keys(DOC_CONFIG) as SupportedDocType[])
+  const discovered = (Object.keys(DOC_CONFIG) as WritableJsonDocType[])
     .flatMap((requestedDocType) => {
-      const config = DOC_CONFIG[requestedDocType];
+      const config = DOC_CONFIG[requestedDocType as WritableJsonDocType];
       return (filesystem.queryFileOptions?.(config.fileType) ?? []).map((option) => ({
         option: option as FileOptionLike,
         requestedDocType,
@@ -516,15 +502,12 @@ async function listSupportedFiles(
     })
     .map(({ option, requestedDocType }) => {
       const optionLabel = option.label ?? '';
-      const docType =
-        DOC_CONFIG[requestedDocType].fileType === 'db' ? inferDocType(optionLabel) : requestedDocType;
-      if (!option.rawValue || !docType) {
+      if (!option.rawValue) {
         return null;
       }
+      const docType = requestedDocType as WritableJsonDocType;
       const storageName =
-        DOC_CONFIG[docType].fileType === 'page'
-          ? stripDisplaySuffix(optionLabel, docType)
-          : optionLabel;
+        DOC_CONFIG[docType].fileType === 'page' ? stripDisplaySuffix(optionLabel, docType) : optionLabel;
       const name = ensureDisplayName(storageName, docType);
       return {
         fileId: option.rawValue,
@@ -690,11 +673,11 @@ export function createJsonFileTools(context: PluginContext): AgentTool[] {
     {
       name: 'list_files',
       description:
-        'List supported .page.json page files, .api.json Gateway files, and .model.json.txt model docs.',
-      inputSchema: '{ "docType"?: "page" | "api" | "model" }',
+        'List supported .page.json page files and .api.json Gateway files.',
+      inputSchema: '{ "docType"?: "page" | "api" }',
       async execute(input) {
         const requestedType =
-          input.docType === 'page' || input.docType === 'api' || input.docType === 'model'
+          input.docType === 'page' || input.docType === 'api'
             ? input.docType
             : undefined;
         const files = await listSupportedFiles(context, fileCache);
@@ -716,7 +699,7 @@ export function createJsonFileTools(context: PluginContext): AgentTool[] {
       name: 'read_json',
       description: 'Read a supported JSON document by fileId or name.',
       inputSchema:
-        '{ "fileId": "..." } or { "name": "...page.json" | "...api.json" | "...model.json.txt" }',
+        '{ "fileId": "..." } or { "name": "...page.json" | "...api.json" }',
       async execute(input) {
         const fileIdentifier =
           typeof input.fileId === 'string'
@@ -740,12 +723,12 @@ export function createJsonFileTools(context: PluginContext): AgentTool[] {
     {
       name: 'create_json_file',
       description:
-        'Create a supported JSON document. Page docs use .page.json, api docs use real Gateway .api.json, model docs use .model.json.txt.',
+        'Create a supported JSON document. Page docs use .page.json, api docs use real Gateway .api.json.',
       inputSchema:
-        '{ "docType": "page" | "api" | "model", "baseName": "...", "parentId"?: "...", "content": { ... } }',
+        '{ "docType": "page" | "api", "baseName": "...", "parentId"?: "...", "content": { ... } }',
       async execute(input) {
         const docType =
-          input.docType === 'page' || input.docType === 'api' || input.docType === 'model'
+          input.docType === 'page' || input.docType === 'api'
             ? input.docType
             : null;
         if (!docType) {
@@ -756,15 +739,10 @@ export function createJsonFileTools(context: PluginContext): AgentTool[] {
         if (!content || typeof content !== 'object' || Array.isArray(content)) {
           throw new Error('create_json_file content must be a JSON object');
         }
-        const normalizedContent = normalizeContentForDocType(
-          docType,
-          content as Record<string, unknown>,
-        );
+        const normalizedContent = normalizeContentForDocType(docType, content as Record<string, unknown>);
         const safeBaseName = sanitizeBaseName(baseName, docType);
         const storageName =
-          DOC_CONFIG[docType].fileType === 'page' || DOC_CONFIG[docType].fileType === 'api'
-            ? stripDisplaySuffix(safeBaseName, docType) || `untitled-${docType}`
-            : ensureDisplayName(safeBaseName, docType);
+          stripDisplaySuffix(safeBaseName, docType) || `untitled-${docType}`;
         const fileName = ensureDisplayName(storageName, docType);
         const existing = (await listSupportedFiles(context, fileCache)).find(
           (file) => file.name === fileName,
@@ -802,7 +780,7 @@ export function createJsonFileTools(context: PluginContext): AgentTool[] {
       name: 'delete_json_file',
       description: 'Delete one or more supported JSON documents.',
       inputSchema:
-        '{ "fileId": "..." } or { "name": "...page.json|...api.json|...model.json.txt" } or { "fileIds": ["..."] } or { "names": ["...page.json|...api.json|...model.json.txt"] }',
+        '{ "fileId": "..." } or { "name": "...page.json|...api.json" } or { "fileIds": ["..."] } or { "names": ["...page.json|...api.json"] }',
       async execute(input) {
         const files = await resolveSupportedFiles(context, input, fileCache);
         const commands = requireCommandService(context);

@@ -17,6 +17,7 @@ import {
 import type { RunAttachmentInput } from '@shenbi/ai-contracts';
 import type { AgentChatClient } from '../agent/agent-loop';
 import type {
+  AgentDatabaseSelectionResult,
   AgentDisplayMessage,
   AgentExecutionTask,
   AgentPlanTarget,
@@ -63,6 +64,16 @@ interface AgentTurnDebugLog {
     changedFiles: AgentSummaryFileChange[];
   };
 }
+
+type ConfirmationResolver =
+  | {
+    requestType: 'execution_plan' | 'delete_shadow_docs';
+    resolve: (outcome: 'confirmed' | 'cancelled') => void;
+  }
+  | {
+    requestType: 'database_selection';
+    resolve: (result: AgentDatabaseSelectionResult) => void;
+  };
 
 function createStatusLogMessage(
   content: string,
@@ -186,6 +197,10 @@ function describeStage(toolNameOrStatus: string, agentRole: AgentRuntimeRole): s
       return '检查已有文档';
     case 'read_json':
       return '读取已有文档';
+    case 'list_database_documents':
+      return '检查可用数据库';
+    case 'read_database_document':
+      return '读取目标数据库';
     case 'create_json_file':
       return '创建文档';
     case 'delete_json_file':
@@ -193,6 +208,8 @@ function describeStage(toolNameOrStatus: string, agentRole: AgentRuntimeRole): s
     case 'patch_json':
     case 'modify_json':
     case 'replace_json':
+    case 'replace_database_document':
+    case 'modify_database_document':
       return '更新文档';
     default:
       return '处理中';
@@ -206,6 +223,10 @@ function describeToolAction(toolName: string, agentRole: AgentRuntimeRole): stri
       return `${roleText}正在查看当前已有文档`;
     case 'read_json':
       return `${roleText}正在读取已有文档内容`;
+    case 'list_database_documents':
+      return `${roleText}正在查看可用数据库`;
+    case 'read_database_document':
+      return `${roleText}正在读取目标数据库`;
     case 'create_json_file':
       return `${roleText}正在创建计划中的文档`;
     case 'delete_json_file':
@@ -213,6 +234,8 @@ function describeToolAction(toolName: string, agentRole: AgentRuntimeRole): stri
     case 'patch_json':
     case 'modify_json':
     case 'replace_json':
+    case 'replace_database_document':
+    case 'modify_database_document':
       return `${roleText}正在更新计划中的文档`;
     default:
       return `${roleText}正在执行计划中的变更`;
@@ -242,7 +265,7 @@ function describeStatusEntry(
     case 'Executing approved plan':
       return {
         label: '开始执行',
-        detail: '已确认，正在执行本轮页面文件和 shadow docs 变更。',
+        detail: '已确认，正在执行本轮正式文档与数据库变更。',
       };
     case 'Starting specialist task':
       return {
@@ -277,6 +300,14 @@ function describeToolResult(
       return typeof (output as { file?: { name?: unknown } }).file?.name === 'string'
         ? `已读取 ${(output as { file: { name: string } }).file.name}。`
         : '已读取当前文档内容。';
+    case 'list_database_documents':
+      return Array.isArray((output as { files?: unknown }).files)
+        ? `已检查可用数据库，找到 ${(output as { files: unknown[] }).files.length} 个候选。`
+        : '已检查可用数据库。';
+    case 'read_database_document':
+      return typeof (output as { file?: { name?: unknown } }).file?.name === 'string'
+        ? `已读取数据库 ${(output as { file: { name: string } }).file.name}。`
+        : '已读取目标数据库。';
     case 'create_json_file':
       return typeof (output as { file?: { name?: unknown } }).file?.name === 'string'
         ? `已创建 ${(output as { file: { name: string } }).file.name}。`
@@ -303,6 +334,8 @@ function describeToolResult(
     }
     case 'modify_json':
     case 'replace_json':
+    case 'replace_database_document':
+    case 'modify_database_document':
       return typeof (output as { file?: { name?: unknown } }).file?.name === 'string'
         ? `已更新 ${(output as { file: { name: string } }).file.name}。`
         : '已更新文档。';
@@ -414,11 +447,8 @@ function inferDocType(name: string, docType?: unknown): AgentSummaryDocType {
   if (name.endsWith('.page.json')) {
     return 'page';
   }
-  if (name.endsWith('.api.json.txt')) {
+  if (name.endsWith('.api.json')) {
     return 'api';
-  }
-  if (name.endsWith('.model.json.txt')) {
-    return 'model';
   }
   return 'unknown';
 }
@@ -636,8 +666,14 @@ function dedupePlanTargets(targets: AgentPlanTarget[]): AgentPlanTarget[] {
   return Array.from(map.values());
 }
 
-function getPlanTargetQueryFileType(docType: AgentExecutionTask['docType']): 'page' | 'db' {
-  return docType === 'page' ? 'page' : 'db';
+function getPlanTargetQueryFileType(docType: AgentExecutionTask['docType']): 'page' | 'api' | 'db' {
+  if (docType === 'page') {
+    return 'page';
+  }
+  if (docType === 'api') {
+    return 'api';
+  }
+  return 'db';
 }
 
 function getPlanTargetStorageName(fileName: string, docType: AgentExecutionTask['docType']): string {
@@ -645,15 +681,18 @@ function getPlanTargetStorageName(fileName: string, docType: AgentExecutionTask[
     return fileName.endsWith('.page.json') ? fileName.slice(0, -'.page.json'.length) : fileName;
   }
   if (docType === 'api') {
-    return fileName.endsWith('.api.json.txt') ? fileName : `${fileName}.api.json.txt`;
+    return fileName.endsWith('.api.json') ? fileName : `${fileName}.api.json`;
   }
-  return fileName.endsWith('.model.json.txt') ? fileName : `${fileName}.model.json.txt`;
+  return fileName;
 }
 
 function resolvePlanTargetFileId(
   task: AgentExecutionTask,
   pluginContext?: PluginContext,
 ): string | undefined {
+  if (task.docType === 'model' && task.targetDatabaseFileId) {
+    return task.targetDatabaseFileId;
+  }
   const options = pluginContext?.filesystem?.queryFileOptions?.(getPlanTargetQueryFileType(task.docType)) ?? [];
   if (options.length === 0) {
     return undefined;
@@ -679,27 +718,39 @@ function resolvePlanTargetFileId(
 function planTasksToTargets(tasks: AgentExecutionTask[], pluginContext?: PluginContext): AgentPlanTarget[] {
   return tasks.map((task) => {
     const fileId =
-      task.action === 'modify' || task.action === 'delete'
+      task.docType === 'model'
+        ? task.targetDatabaseFileId
+        : task.action === 'modify' || task.action === 'delete'
         ? resolvePlanTargetFileId(task, pluginContext)
         : undefined;
     return {
-      name: task.fileName,
+      name: task.docType === 'model' ? (task.targetDatabaseName ?? task.fileName) : task.fileName,
       docType: task.docType,
       change:
-        task.action === 'create' ? 'created' : task.action === 'delete' ? 'deleted' : 'modified',
+        task.docType === 'model'
+          ? 'modified'
+          : task.action === 'create'
+            ? 'created'
+            : task.action === 'delete'
+              ? 'deleted'
+              : 'modified',
       ...(fileId ? { fileId } : {}),
       ...(task.purpose ? { purpose: task.purpose } : {}),
       owner: task.owner,
       acceptanceCriteria: task.acceptanceCriteria,
+      ...(task.docType === 'model' && task.targetDatabaseName
+        ? { purpose: task.purpose ?? `写入数据库：${task.targetDatabaseName}` }
+        : {}),
     };
   });
 }
 
 function buildExecutionConfirmationNote(targets: AgentPlanTarget[]): string {
   const hasDelete = targets.some((target) => target.change === 'deleted');
+  const hasModel = targets.some((target) => target.docType === 'model');
   return hasDelete
-    ? '确认后会开始执行这些页面文件和 shadow docs 变更，其中删除操作不可恢复。'
-    : '确认后会开始执行这些页面文件和 shadow docs 变更。';
+    ? `确认后会开始执行这些正式文档变更${hasModel ? '与数据库结构更新' : ''}，其中删除操作不可恢复。`
+    : `确认后会开始执行这些正式文档变更${hasModel ? '与数据库结构更新' : ''}。`;
 }
 
 function groupFilesByChange(
@@ -744,7 +795,7 @@ function buildStructuredResultMessage(
   failureReason?: string,
 ): string {
   if (status === 'completed_no_writes') {
-    return `本轮已完成分析，但没有实际创建、修改或删除页面文件或 shadow docs。\n\n${formatDebugLogReference(debugLogName)}`;
+    return `本轮已完成分析，但没有实际创建、修改或删除正式文档。\n\n${formatDebugLogReference(debugLogName)}`;
   }
 
   if (status === 'cancelled') {
@@ -758,7 +809,7 @@ function buildStructuredResultMessage(
           '',
           formatDebugLogReference(debugLogName),
         ].join('\n')
-      : `本轮已取消，未执行任何页面文件或 shadow docs 变更。\n\n${formatDebugLogReference(debugLogName)}`;
+      : `本轮已取消，未执行任何正式文档或数据库变更。\n\n${formatDebugLogReference(debugLogName)}`;
   }
 
   if (status === 'failed') {
@@ -821,9 +872,7 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
     () => describeMessageAutoScrollSignature(messages[messages.length - 1]),
     [messages],
   );
-  const confirmationResolversRef = React.useRef(
-    new Map<string, (outcome: 'confirmed' | 'cancelled') => void>(),
-  );
+  const confirmationResolversRef = React.useRef(new Map<string, ConfirmationResolver>());
   const activeDebugRecorderRef = React.useRef<
     ((event: string, detail: Record<string, unknown>) => void) | null
   >(null);
@@ -836,8 +885,8 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
   const resolveAllPendingConfirmations = React.useCallback(
     (outcome: 'confirmed' | 'cancelled', resultMessage: string) => {
       for (const messageId of Array.from(confirmationResolversRef.current.keys())) {
-        const resolver = confirmationResolversRef.current.get(messageId);
-        if (!resolver) {
+        const resolverEntry = confirmationResolversRef.current.get(messageId);
+        if (!resolverEntry) {
           continue;
         }
         confirmationResolversRef.current.delete(messageId);
@@ -855,7 +904,11 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
           messageId,
           outcome,
         });
-        resolver(outcome);
+        if (resolverEntry.requestType === 'database_selection') {
+          resolverEntry.resolve({ outcome: 'cancelled' });
+        } else {
+          resolverEntry.resolve(outcome);
+        }
       }
     },
     [updateMessage],
@@ -889,10 +942,50 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
 
   const handleConfirmRequest = React.useCallback(
     (messageId: string) => {
-      const resolver = confirmationResolversRef.current.get(messageId);
-      if (!resolver) {
+      const resolverEntry = confirmationResolversRef.current.get(messageId);
+      if (!resolverEntry) {
         return;
       }
+      const message = messages.find(
+        (candidate): candidate is Extract<AgentDisplayMessage, { kind: 'confirmation_request' }> =>
+          candidate.kind === 'confirmation_request' && candidate.id === messageId,
+      );
+      if (!message) {
+        return;
+      }
+
+      if (resolverEntry.requestType === 'database_selection') {
+        const selectedTarget = message.targets.find(
+          (target) => target.fileId && target.fileId === message.selectedTargetFileId,
+        );
+        if (!selectedTarget?.fileId) {
+          return;
+        }
+
+        confirmationResolversRef.current.delete(messageId);
+        updateMessage(messageId, (previous) => {
+          if (previous.kind !== 'confirmation_request') {
+            return previous;
+          }
+          return {
+            ...previous,
+            state: 'confirmed',
+            resultMessage: `已选择数据库 ${selectedTarget.name}，正在继续执行。`,
+          };
+        });
+        activeDebugRecorderRef.current?.('confirmation_resolved', {
+          messageId,
+          outcome: 'confirmed',
+          selectedTargetFileId: selectedTarget.fileId,
+        });
+        resolverEntry.resolve({
+          outcome: 'confirmed',
+          fileId: selectedTarget.fileId,
+          name: selectedTarget.name,
+        });
+        return;
+      }
+
       confirmationResolversRef.current.delete(messageId);
       updateMessage(messageId, (previous) => {
         if (previous.kind !== 'confirmation_request') {
@@ -908,15 +1001,15 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
         messageId,
         outcome: 'confirmed',
       });
-      resolver('confirmed');
+      resolverEntry.resolve('confirmed');
     },
-    [updateMessage],
+    [messages, updateMessage],
   );
 
   const handleCancelRequest = React.useCallback(
     (messageId: string) => {
-      const resolver = confirmationResolversRef.current.get(messageId);
-      if (!resolver) {
+      const resolverEntry = confirmationResolversRef.current.get(messageId);
+      if (!resolverEntry) {
         return;
       }
       confirmationResolversRef.current.delete(messageId);
@@ -934,7 +1027,26 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
         messageId,
         outcome: 'cancelled',
       });
-      resolver('cancelled');
+      if (resolverEntry.requestType === 'database_selection') {
+        resolverEntry.resolve({ outcome: 'cancelled' });
+      } else {
+        resolverEntry.resolve('cancelled');
+      }
+    },
+    [updateMessage],
+  );
+
+  const handleSelectRequest = React.useCallback(
+    (messageId: string, fileId: string) => {
+      updateMessage(messageId, (previous) => {
+        if (previous.kind !== 'confirmation_request' || previous.requestType !== 'database_selection') {
+          return previous;
+        }
+        return {
+          ...previous,
+          selectedTargetFileId: fileId,
+        };
+      });
     },
     [updateMessage],
   );
@@ -1592,7 +1704,53 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
             tasks: plan.tasks,
           });
           return await new Promise<'confirmed' | 'cancelled'>((resolve) => {
-            confirmationResolversRef.current.set(messageId, resolve);
+            confirmationResolversRef.current.set(messageId, {
+              requestType: 'execution_plan',
+              resolve,
+            });
+          });
+        },
+        requestDatabaseSelection: async (candidates, tasks) => {
+          if (initialStatusMessageId) {
+            removeMessage(initialStatusMessageId);
+            initialStatusMessageId = null;
+          }
+
+          const targets: AgentPlanTarget[] = candidates.map((candidate) => ({
+            name: candidate.name,
+            docType: 'model',
+            change: 'modified',
+            fileId: candidate.fileId,
+            purpose: candidate.path ? `数据库文档：${candidate.path}` : '数据库文档',
+            owner: 'model-specialist',
+          }));
+          const selectedTargetFileId = candidates[0]?.fileId;
+          const messageId = addMessage({
+            kind: 'confirmation_request',
+            requestType: 'database_selection',
+            title: '选择目标数据库',
+            description:
+              tasks.length === 1
+                ? `模型任务将写入真实数据库文档。请选择 ${tasks[0]!.fileName} 对应的目标数据库。`
+                : `本轮有 ${tasks.length} 个模型任务需要写入同一数据库，请先选择目标数据库。`,
+            targets,
+            tasks,
+            state: 'pending',
+            confirmLabel: '确认数据库',
+            cancelLabel: '取消',
+            note: '确认后会将这些模型任务顺序写入所选数据库文档，不再生成 .model.json.txt。',
+            ...(selectedTargetFileId ? { selectedTargetFileId } : {}),
+          });
+          recordDebugEvent('database_selection_required', {
+            candidateCount: candidates.length,
+            taskCount: tasks.length,
+            selectedTargetFileId,
+          });
+          return await new Promise<AgentDatabaseSelectionResult>((resolve) => {
+            confirmationResolversRef.current.set(messageId, {
+              requestType: 'database_selection',
+              resolve,
+            });
           });
         },
         onEvent: (event) => {
@@ -1965,6 +2123,7 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
             onToggleActivity={handleToggleActivity}
             onConfirmRequest={handleConfirmRequest}
             onCancelRequest={handleCancelRequest}
+            onSelectRequest={handleSelectRequest}
             onRetryFailedTurn={handleRetryFailedTurn}
           />
         )}

@@ -15,7 +15,6 @@ const EXECUTION_PLAN_PATTERN = /<execution_plan\s*>([\s\S]*?)<\/execution_plan>/
 const DOC_SUFFIXES = {
   page: '.page.json',
   api: '.api.json',
-  model: '.model.json.txt',
 } as const;
 
 function stripCodeFence(text: string): string {
@@ -234,10 +233,20 @@ function hasValidTaskFileName(
   ) {
     return false;
   }
+  if (docType === 'model') {
+    return normalized !== '.model.json.txt';
+  }
   if (action === 'delete' || action === 'modify' || action === 'create') {
     return normalized.endsWith(DOC_SUFFIXES[docType]);
   }
   return true;
+}
+
+function normalizeModelTaskFileName(fileName: string): string {
+  const normalized = fileName.trim();
+  return normalized.endsWith('.model.json.txt')
+    ? normalized.slice(0, -'.model.json.txt'.length)
+    : normalized;
 }
 
 function hasBundledCrudDescription(value: string): boolean {
@@ -352,8 +361,16 @@ function parseExecutionPlanObject(rawInput: string): ParsedExecutionPlan['plan']
       owner: normalizeTaskOwner(action, owner, docType),
       action,
       docType,
-      fileName,
+      fileName: docType === 'model' ? normalizeModelTaskFileName(fileName) : fileName,
       acceptanceCriteria,
+      ...(typeof (task as { targetDatabaseFileId?: unknown }).targetDatabaseFileId === 'string'
+        && (task as { targetDatabaseFileId: string }).targetDatabaseFileId.trim()
+        ? { targetDatabaseFileId: (task as { targetDatabaseFileId: string }).targetDatabaseFileId.trim() }
+        : {}),
+      ...(typeof (task as { targetDatabaseName?: unknown }).targetDatabaseName === 'string'
+        && (task as { targetDatabaseName: string }).targetDatabaseName.trim()
+        ? { targetDatabaseName: (task as { targetDatabaseName: string }).targetDatabaseName.trim() }
+        : {}),
       ...(purpose ? { purpose } : {}),
       ...(dependsOn.length > 0 ? { dependsOn } : {}),
       ...(contextHints.length > 0 ? { contextHints } : {}),

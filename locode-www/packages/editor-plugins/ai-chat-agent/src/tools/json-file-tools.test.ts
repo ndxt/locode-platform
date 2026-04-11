@@ -121,7 +121,7 @@ function collectSchemaNodeIds(value: unknown): string[] {
 }
 
 describe('createJsonFileTools', () => {
-  it('lists formal page files and supported api/model files', async () => {
+  it('lists formal page files and supported api files', async () => {
     const filesystem = createFilesystem();
     const tools = createJsonFileTools({ filesystem } satisfies PluginContext);
     const listFiles = tools.find((tool) => tool.name === 'list_files');
@@ -150,25 +150,25 @@ describe('createJsonFileTools', () => {
     });
   });
 
-  it('creates supported files and modifies existing content', async () => {
+  it('creates supported page files and modifies existing content', async () => {
     const filesystem = createFilesystem();
     const tools = createJsonFileTools({ filesystem } satisfies PluginContext);
     const createFile = tools.find((tool) => tool.name === 'create_json_file');
     const modifyJson = tools.find((tool) => tool.name === 'modify_json');
 
     const created = await createFile!.execute({
-      docType: 'model',
-      baseName: 'Customer Schema',
+      docType: 'page',
+      baseName: 'CustomerSchema',
       content: {
-        name: 'customer',
+        name: 'customerSchema',
       },
     });
 
-    expect(created.summary).toBe('Created Customer-Schema.model.json.txt');
+    expect(created.summary).toBe('Created CustomerSchema.page.json');
     expect(filesystem.createFile).toHaveBeenCalledWith(
-      'Customer-Schema.model.json.txt',
-      'db',
-      { name: 'customer' },
+      'CustomerSchema',
+      'page',
+      { name: 'customerSchema' },
       undefined,
     );
 

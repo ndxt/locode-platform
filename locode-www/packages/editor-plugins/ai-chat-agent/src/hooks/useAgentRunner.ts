@@ -2,7 +2,14 @@ import { useCallback, useMemo, useRef, useState } from 'react';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
 import { FetchAIClient } from '@shenbi/editor-plugin-ai-chat';
 import type { RunAttachmentInput } from '@shenbi/ai-contracts';
-import type { AgentDisplayMessage, AgentExecutionPlan, AgentLoopEvent } from '../agent/types';
+import type {
+  AgentDatabaseSelectionCandidate,
+  AgentDatabaseSelectionResult,
+  AgentDisplayMessage,
+  AgentExecutionPlan,
+  AgentExecutionTask,
+  AgentLoopEvent,
+} from '../agent/types';
 import { AgentLoop, type AgentChatClient } from '../agent/agent-loop';
 import { createPlannerSkillRegistry } from '../skills/registry';
 import { createDefaultToolRegistry, createPlannerToolRegistry } from '../tools/registry';
@@ -64,12 +71,18 @@ function describeRunnerStatus(event: AgentLoopEvent): string | null {
         return `${prefix}正在查看当前文档`;
       case 'read_json':
         return `${prefix}正在读取已有文档`;
+      case 'list_database_documents':
+        return `${prefix}正在查看可用数据库`;
+      case 'read_database_document':
+        return `${prefix}正在读取目标数据库`;
       case 'create_json_file':
         return `${prefix}正在创建文档`;
       case 'delete_json_file':
         return `${prefix}正在删除文档`;
       case 'modify_json':
       case 'replace_json':
+      case 'replace_database_document':
+      case 'modify_database_document':
         return `${prefix}正在更新文档`;
       default:
         return '处理中';
@@ -112,6 +125,10 @@ export function useAgentRunner(pluginContext?: PluginContext, client?: AgentChat
       model: string;
       thinkingEnabled: boolean;
       requestExecutionConfirmation?: (plan: AgentExecutionPlan) => Promise<'confirmed' | 'cancelled'>;
+      requestDatabaseSelection?: (
+        candidates: AgentDatabaseSelectionCandidate[],
+        tasks: AgentExecutionTask[],
+      ) => Promise<AgentDatabaseSelectionResult>;
       onEvent?: (event: AgentLoopEvent) => void;
     }) => {
       controllerRef.current?.abort();

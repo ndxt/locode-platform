@@ -3,6 +3,7 @@ import { Conversation } from './conversation';
 import { buildPlannerSystemPrompt, buildSpecialistSystemPrompt } from './prompt';
 import { parseExecutionPlan, parseToolCall } from './tool-parser';
 import type {
+  AgentDatabaseSelectionCandidate,
   AgentExecutionPlan,
   AgentExecutionTask,
   AgentRunOptions,
@@ -12,6 +13,10 @@ import type {
 } from './types';
 import { createSpecialistSkillRegistry, type SkillRegistry } from '../skills/registry';
 import type { ToolRegistry } from '../tools/registry';
+import {
+  createDatabaseDocumentRepairHint,
+  createDatabaseDocumentSkeleton,
+} from '../tools/database-document-contract';
 
 export interface AgentChatClient {
   chatStream(
@@ -29,7 +34,7 @@ export interface AgentLoopOptions {
 }
 
 function isMetaParagraph(paragraph: string): boolean {
-  return /现在应该直接(回复|回答)用户|现在需要(?:向)?用户|现在需要直接|用户要求|用户只说了|我已经完成了|should[\s\S]{0,80}(answer|reply|respond|provide)[\s\S]{0,40}user|direct(?:ly)?[\s\S]{0,20}(answer|reply|respond)[\s\S]{0,20}user|根据规则|这是一个读取操作|首先[,，]?\s*我应该|让我(?:先|直接|继续|再)|我(?:需要|应该|先|再)(?:先)?(?:了解|查看|确认|询问|列出|判断|检查|回复)|可以使用.*工具|<tool|execution_plan|list_files|read_json|list_component_contracts|read_component_contracts|create_json_file|modify_json|replace_json|delete_json_file/i.test(
+  return /现在应该直接(回复|回答)用户|现在需要(?:向)?用户|现在需要直接|用户要求|用户只说了|我已经完成了|should[\s\S]{0,80}(answer|reply|respond|provide)[\s\S]{0,40}user|direct(?:ly)?[\s\S]{0,20}(answer|reply|respond)[\s\S]{0,20}user|根据规则|这是一个读取操作|首先[,，]?\s*我应该|让我(?:先|直接|继续|再)|我(?:需要|应该|先|再)(?:先)?(?:了解|查看|确认|询问|列出|判断|检查|回复)|可以使用.*工具|<tool|execution_plan|list_files|read_json|list_component_contracts|read_component_contracts|list_database_documents|read_database_document|create_json_file|modify_json|replace_json|delete_json_file|replace_database_document|modify_database_document/i.test(
     paragraph,
   );
 }
@@ -178,7 +183,7 @@ function createPlannerResponseRepairPrompt() {
   return [
     '你刚刚没有给出可直接展示给用户的有效回复，也没有输出合法的工具调用或 execution_plan。',
     '请继续完成当前轮次，只允许以下三种形式之一：',
-    '1. 输出一个只读工具 XML（list_files 或 read_json）',
+    '1. 输出一个只读工具 XML（list_files、read_json、list_database_documents 或 read_database_document）',
     '2. 输出完整且合法的 execution_plan XML',
     '3. 直接给用户一句简短明确的中文回复',
     '不要输出内部分析、元话术、工具名解释或残留词。',
@@ -223,8 +228,7 @@ function createDuplicateCreateFallbackPrompt(task: AgentExecutionTask, message: 
 function stripTaskFileSuffix(fileName: string): string {
   return fileName
     .replace(/\.page\.json$/, '')
-    .replace(/\.api\.json$/, '')
-    .replace(/\.model\.json\.txt$/, '');
+    .replace(/\.api\.json$/, '');
 }
 
 function mapGatewayTaskTypeFromFileName(fileName: string): 'G' | 'P' | 'U' | 'D' {
@@ -313,26 +317,35 @@ function createMalformedSpecialistToolInputRepairPrompt(task: AgentExecutionTask
 
 function createObjectContentFallbackPrompt(
   task: AgentExecutionTask,
-  toolName: 'create_json_file' | 'replace_json',
+  toolName: 'create_json_file' | 'replace_json' | 'replace_database_document',
   message: string,
 ) {
   const baseName = stripTaskFileSuffix(task.fileName);
   const sampleContent =
     task.docType === 'model'
-      ? { name: baseName, fields: [] }
+      ? createDatabaseDocumentSkeleton(task.targetDatabaseName ?? task.fileName)
       : task.docType === 'api'
         ? createGatewayFallbackContent(task.fileName)
         : { name: baseName, components: [] };
   const sampleToolInput =
     toolName === 'create_json_file'
       ? { docType: task.docType, baseName, content: sampleContent }
-      : { name: task.fileName, content: sampleContent };
+      : toolName === 'replace_database_document'
+        ? {
+          ...(task.targetDatabaseFileId
+            ? { fileId: task.targetDatabaseFileId }
+            : { name: task.targetDatabaseName ?? task.fileName }),
+          content: sampleContent,
+        }
+        : { name: task.fileName, content: sampleContent };
 
   return [
     `你刚刚对任务 ${task.id}（${task.fileName}）调用 ${toolName} 时失败了。`,
     `失败原因：${message}`,
     `${toolName}.content 的顶层必须是 JSON object。不要输出数组 [...]、字符串或 null。`,
-    '即使核心结构是 fields/components/nodes 数组，也必须包在对象字段里。',
+    task.docType === 'model'
+      ? `模型任务必须写入真实 DatabaseERDocument。${createDatabaseDocumentRepairHint(task.targetDatabaseName ?? task.fileName)}`
+      : '即使核心结构是 components/nodes 数组，也必须包在对象字段里。',
     '请直接重新输出一个合法的 XML 工具块；下一条回复不要附带解释文字。',
     `<tool name="${toolName}">`,
     JSON.stringify(sampleToolInput, null, 2),
@@ -340,7 +353,49 @@ function createObjectContentFallbackPrompt(
   ].join('\n');
 }
 
+function getTaskInspectionToolHint(task: AgentExecutionTask): string {
+  if (task.docType === 'model') {
+    return '如果信息不足，可以先只输出一个 list_database_documents 或 read_database_document 工具块补充上下文。';
+  }
+  return '如果信息不足，可以先只输出一个 list_files 或 read_json 工具块补充上下文。';
+}
+
 function createSpecialistToolCallExample(task: AgentExecutionTask): string[] {
+  if (task.docType === 'model') {
+    if (task.action === 'modify') {
+      return [
+        '<tool name="modify_database_document">',
+        JSON.stringify(
+          {
+            ...(task.targetDatabaseFileId
+              ? { fileId: task.targetDatabaseFileId }
+              : { name: task.targetDatabaseName ?? task.fileName }),
+            path: '$.groups',
+            value: [],
+          },
+          null,
+          2,
+        ),
+        '</tool>',
+      ];
+    }
+
+    return [
+      '<tool name="replace_database_document">',
+      JSON.stringify(
+        {
+          ...(task.targetDatabaseFileId
+            ? { fileId: task.targetDatabaseFileId }
+            : { name: task.targetDatabaseName ?? task.fileName }),
+          content: createDatabaseDocumentSkeleton(task.targetDatabaseName ?? task.fileName),
+        },
+        null,
+        2,
+      ),
+      '</tool>',
+    ];
+  }
+
   if (task.action === 'delete') {
     return [
       '<tool name="delete_json_file">',
@@ -382,7 +437,7 @@ function createMissingTaskExecutionPrompt(task: AgentExecutionTask) {
   return [
     `你还没有真正执行任务 ${task.id}（${task.fileName}）。`,
     '当前任务不是纯分析任务，不能只给口头说明。',
-    '请继续调用合适的工具真实完成这个任务；如果缺少上下文，可以先使用 list_files 或 read_json。',
+    `请继续调用合适的工具真实完成这个任务；${getTaskInspectionToolHint(task)}`,
     '你的下一条回复优先只输出一个 XML 工具块，不要附带解释文字。可参考：',
     ...createSpecialistToolCallExample(task),
   ].join('\n');
@@ -393,8 +448,11 @@ function createSpecialistKickoffPrompt(task: AgentExecutionTask): string {
   return [
     `当前任务是${actionText}${task.fileName}。`,
     '如果当前简报已经足够，请直接输出一个 XML 工具块开始执行，不要先写分析说明。',
-    '如果信息不足，可以先只输出一个 list_files 或 read_json 工具块补充上下文。',
-    task.action === 'create'
+    getTaskInspectionToolHint(task),
+    task.docType === 'model'
+      ? `这是一个真实数据库文档任务，目标数据库是 ${task.targetDatabaseName ?? task.fileName}。必须先读取数据库，再写入 nodes / edges / groups。`
+      : '',
+    task.action === 'create' && task.docType !== 'model'
       ? '创建文件时，必须一次性在 create_json_file 的 content 中提供完整内容，不要先创建骨架再 patch。'
       : '',
     '示例：',
@@ -427,6 +485,9 @@ function createTaskPrompt(
     `你的身份：${describeSpecialistRole(task.owner)}`,
     '当前只需要完成下面这个已确认任务：',
     JSON.stringify(task, null, 2),
+    task.docType === 'model'
+      ? `目标数据库：${task.targetDatabaseName ?? task.fileName}${task.targetDatabaseFileId ? `（fileId: ${task.targetDatabaseFileId}）` : ''}`
+      : '',
     dependencyArtifacts.length > 0
       ? ['已完成依赖任务产物：', JSON.stringify(dependencyArtifacts, null, 2)].join('\n')
       : '',
@@ -434,7 +495,12 @@ function createTaskPrompt(
     task.owner === 'page-specialist' && dependencyArtifacts.some((artifact) => artifact.docType === 'api')
       ? '当前依赖里已经包含 Gateway 任务产物。页面中的 callGateway 必须写真实的 callGateway.gatewayFileId，并直接使用这些 artifact.fileId；不要写 path、routeUrl 或占位字符串。'
       : '',
-    '如果需要查看现有文档，可以先 list_files 或 read_json。',
+    task.owner === 'model-specialist'
+      ? '模型任务不再生成 .model.json.txt。只能修改已选中的真实 db 文档；若数据库信息缺失，必须中止，不能猜测。'
+      : '',
+    task.docType === 'model'
+      ? '如果需要补充上下文，只能先用 list_database_documents 或 read_database_document。'
+      : '如果需要查看现有文档，可以先 list_files 或 read_json。',
     '不要输出 execution_plan。',
     createSpecialistKickoffPrompt(task),
   ].join('\n');
@@ -495,6 +561,8 @@ function isReadOnlyToolName(toolName: string): boolean {
     'read_component_contracts',
     'list_gateway_node_contracts',
     'read_gateway_node_contracts',
+    'list_database_documents',
+    'read_database_document',
   ].includes(toolName);
 }
 
@@ -563,12 +631,10 @@ function getSpecialistToolRegistry(
       ]);
     case 'model-specialist':
       return executionTools.subset([
-        'list_files',
-        'read_json',
-        'create_json_file',
-        'patch_json',
-        'replace_json',
-        'modify_json',
+        'list_database_documents',
+        'read_database_document',
+        'replace_database_document',
+        'modify_database_document',
       ]);
     case 'cleanup-specialist':
       return executionTools.subset(['list_files', 'read_json', 'delete_json_file']);
@@ -632,7 +698,24 @@ function resolveDependencyArtifacts(
     );
   }
 
+  if (task.owner === 'model-specialist' && !task.targetDatabaseFileId) {
+    throw new Error(`任务 ${task.id}（${task.fileName}）缺少 targetDatabaseFileId，无法执行真实数据库写入`);
+  }
+
   return artifacts;
+}
+
+function isDatabaseCandidateLike(value: unknown): value is AgentDatabaseSelectionCandidate {
+  return (
+    Boolean(value) &&
+    typeof value === 'object' &&
+    typeof (value as { fileId?: unknown }).fileId === 'string' &&
+    typeof (value as { name?: unknown }).name === 'string'
+  );
+}
+
+function normalizeLookupValue(value: string | undefined): string {
+  return value?.trim().toLowerCase() ?? '';
 }
 
 interface StreamResponseOptions extends Pick<AgentRunOptions, 'signal' | 'onEvent'> {
@@ -787,6 +870,138 @@ export class AgentLoop {
     return result;
   }
 
+  private async listDatabaseSelectionCandidates(
+    options: Pick<AgentRunOptions, 'onEvent'>,
+  ): Promise<AgentDatabaseSelectionCandidate[]> {
+    const result = await this.executeTool(
+      this.executionTools.subset(['list_database_documents']),
+      'list_database_documents',
+      {},
+      options,
+      'planner',
+    );
+    const files = Array.isArray((result.output as { files?: unknown }).files)
+      ? (result.output as { files: unknown[] }).files
+      : [];
+    return files
+      .filter(isDatabaseCandidateLike)
+      .map((candidate) => ({
+        fileId: candidate.fileId,
+        name: candidate.name,
+        ...(typeof candidate.path === 'string' ? { path: candidate.path } : {}),
+      }));
+  }
+
+  private matchDatabaseCandidate(
+    task: AgentExecutionTask,
+    candidates: AgentDatabaseSelectionCandidate[],
+  ): AgentDatabaseSelectionCandidate | undefined {
+    if (task.targetDatabaseFileId) {
+      return candidates.find((candidate) => candidate.fileId === task.targetDatabaseFileId);
+    }
+
+    const exactNames = new Set(
+      [task.targetDatabaseName, task.fileName]
+        .map((value) => normalizeLookupValue(value))
+        .filter(Boolean),
+    );
+    if (exactNames.size === 0) {
+      return undefined;
+    }
+
+    return candidates.find((candidate) => exactNames.has(normalizeLookupValue(candidate.name)));
+  }
+
+  private async bindModelTaskDatabases(
+    plan: AgentExecutionPlan,
+    options: AgentRunOptions,
+  ): Promise<AgentExecutionPlan> {
+    const modelTasks = plan.tasks.filter((task) => task.docType === 'model');
+    if (modelTasks.length === 0) {
+      return plan;
+    }
+
+    const candidates = await this.listDatabaseSelectionCandidates(options);
+    if (candidates.length === 0) {
+      throw new Error('当前没有可用数据库文档，模型任务无法继续执行。');
+    }
+
+    const nextTasks = plan.tasks.map((task) => ({
+      ...task,
+      ...(task.dependsOn ? { dependsOn: [...task.dependsOn] } : {}),
+    }));
+    const unresolvedTaskIndexes: number[] = [];
+
+    for (let index = 0; index < nextTasks.length; index += 1) {
+      const task = nextTasks[index]!;
+      if (task.docType !== 'model') {
+        continue;
+      }
+
+      const matched = this.matchDatabaseCandidate(task, candidates);
+      if (matched) {
+        task.targetDatabaseFileId = matched.fileId;
+        task.targetDatabaseName = matched.name;
+        task.fileName = matched.name;
+        continue;
+      }
+
+      if (candidates.length === 1) {
+        const onlyCandidate = candidates[0]!;
+        task.targetDatabaseFileId = onlyCandidate.fileId;
+        task.targetDatabaseName = onlyCandidate.name;
+        task.fileName = onlyCandidate.name;
+        continue;
+      }
+
+      unresolvedTaskIndexes.push(index);
+    }
+
+    if (unresolvedTaskIndexes.length > 0) {
+      if (!options.requestDatabaseSelection) {
+        throw new Error('存在多个数据库候选，且当前环境无法请求用户选择目标数据库。');
+      }
+
+      const unresolvedTasks = unresolvedTaskIndexes.map((index) => nextTasks[index]!);
+      const selection = await options.requestDatabaseSelection(candidates, unresolvedTasks);
+      if (selection.outcome !== 'confirmed') {
+        throw createAbortError('Database selection cancelled');
+      }
+
+      const selectedCandidate = candidates.find((candidate) => candidate.fileId === selection.fileId);
+      if (!selectedCandidate) {
+        throw new Error(`所选数据库不存在：${selection.fileId}`);
+      }
+
+      for (const index of unresolvedTaskIndexes) {
+        const task = nextTasks[index]!;
+        task.targetDatabaseFileId = selectedCandidate.fileId;
+        task.targetDatabaseName = selectedCandidate.name;
+        task.fileName = selectedCandidate.name;
+      }
+    }
+
+    const previousTaskByDatabase = new Map<string, string>();
+    for (const task of nextTasks) {
+      if (task.docType !== 'model' || !task.targetDatabaseFileId) {
+        continue;
+      }
+      const previousTaskId = previousTaskByDatabase.get(task.targetDatabaseFileId);
+      if (previousTaskId) {
+        const dependsOn = task.dependsOn ?? [];
+        if (!dependsOn.includes(previousTaskId)) {
+          task.dependsOn = [...dependsOn, previousTaskId];
+        }
+      }
+      previousTaskByDatabase.set(task.targetDatabaseFileId, task.id);
+    }
+
+    return {
+      ...plan,
+      tasks: nextTasks,
+    };
+  }
+
   private async runSpecialistTask(
     task: AgentExecutionTask,
     plan: AgentExecutionPlan,
@@ -934,7 +1149,11 @@ export class AgentLoop {
           continue;
         }
         if (
-          (parsedToolCall.name === 'create_json_file' || parsedToolCall.name === 'replace_json') &&
+          (
+            parsedToolCall.name === 'create_json_file' ||
+            parsedToolCall.name === 'replace_json' ||
+            parsedToolCall.name === 'replace_database_document'
+          ) &&
           !attemptedObjectContentFallback &&
           /content must be a JSON object/i.test(message)
         ) {
@@ -1112,14 +1331,15 @@ export class AgentLoop {
           throw new Error('Execution confirmation callback is unavailable');
         }
 
+        const executablePlan = await this.bindModelTaskDatabases(parsedExecutionPlan.plan, options);
         this.emitStatus(options, 'planner', 'Waiting for execution confirmation');
-        const confirmation = await options.requestExecutionConfirmation(parsedExecutionPlan.plan);
+        const confirmation = await options.requestExecutionConfirmation(executablePlan);
         if (confirmation !== 'confirmed') {
           throw createAbortError('Execution plan cancelled');
         }
 
         this.emitStatus(options, 'planner', 'Executing approved plan');
-        await this.executePlan(parsedExecutionPlan.plan, options);
+        await this.executePlan(executablePlan, options);
         options.onEvent?.({ type: 'done', content: '' });
         return '';
       }

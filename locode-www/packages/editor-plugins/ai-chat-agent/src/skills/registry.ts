@@ -42,8 +42,8 @@ const plannerRoutingSkill: AgentSkill = {
   id: 'planner-routing',
   name: 'PlannerRoutingSkill',
   prompt: [
-    '你只负责判断要创建、修改或删除哪些正式页面文件、真实 Gateway 文件或模型文档，并把任务分配给合适的 specialist。',
-    '不要在 execution_plan 里写具体页面 JSON、接口 JSON 或模型 JSON 内容。',
+    '你只负责判断要创建、修改或删除哪些正式页面文件、真实 Gateway 文件或真实数据库文档，并把任务分配给合适的 specialist。',
+    '不要在 execution_plan 里写具体页面 JSON、接口 JSON 或数据库 JSON 内容。',
     '页面相关任务只描述页面职责、文件名、验收点，并分配给 page-specialist。',
     '接口相关任务分配给 api-specialist；模型相关任务分配给 model-specialist；删除清理任务分配给 cleanup-specialist。',
     '如果需要知道可用页面组件，只能使用 list_component_contracts 获取轻量索引；不要读取或展开完整组件契约。',
@@ -205,36 +205,42 @@ const gatewayCompositionSkill: AgentSkill = {
   ].join('\n'),
 };
 
-const modelEvolutionSkill: AgentSkill = {
-  id: 'model-evolution',
-  name: 'ModelEvolutionSkill',
+const databaseCompositionSkill: AgentSkill = {
+  id: 'database-composition',
+  name: 'DatabaseCompositionSkill',
   prompt: [
-    '模型文档使用 `.model.json.txt` 后缀。',
-    '推荐字段：`name`, `displayName`, `fields`, `indexes`。',
-    '字段设计要和页面展示、接口入参出参保持一致。',
-    '已有模型如果要同时新增多个字段、索引或状态枚举，优先使用 patch_json 一次完成多处局部调整。',
-    '如果要往 `fields` 或 `indexes` 数组追加项，优先使用 JSON Patch 风格的 `add` 和 `/fields/-`、`/indexes/-` 这类路径。',
-    '不要写 `/fields/-/children/-` 这类中间带 `/-` 的嵌套追加路径；如果要补嵌套数组内容，先追加完整对象，或先 read_json 获取明确索引后再 patch。',
+    '模型正式产物不再是旧 shadow model，而是直接修改真实数据库文档。',
+    '模型内容必须是 DatabaseERDocument JSON object，顶层必须包含 `id`、`name`、`databaseType`、`nodes`、`edges`、`groups`。',
+    '绝对禁止输出旧 shadow model 的 `name` / `displayName` / `fields` / `indexes` 结构。',
+    '执行前先使用 `list_database_documents` 或 `read_database_document` 读取目标数据库。',
+    '单次请求默认做“增量改造当前数据库”，不是创建新的独立模型文件。',
+    '新增表时要补 `nodes`；新增字段时要写入目标表的 `data.columns`；新增关系时要同步写 `edges`；需要分组时同步维护 `groups`。',
     '如果需求新增业务字段，要同步考虑列表展示字段、详情字段、接口返回字段和可编辑字段。',
-    '如果需求涉及流程或审批，要考虑状态字段、审批人/审批时间、审批意见、审批历史等是否需要建模。',
-    '基础示例：',
+    '如果需求涉及流程或审批，要考虑状态字段、审批人/审批时间、审批意见、审批历史以及相关关系是否需要入库。',
+    '真实数据库骨架示例：',
     '{',
-    '  "name": "customer",',
-    '  "displayName": "客户",',
-    '  "fields": [',
-    '    { "name": "id", "type": "string", "required": true }',
+    '  "id": "db-opportunity",',
+    '  "name": "商机数据库",',
+    '  "databaseType": "mysql",',
+    '  "nodes": [',
+    '    {',
+    '      "id": "table-opportunity",',
+    '      "type": "table",',
+    '      "position": { "x": 120, "y": 120 },',
+    '      "data": {',
+    '        "tableName": "OPPORTUNITY",',
+    '        "groupId": "group-business",',
+    '        "columns": [',
+    '          { "name": "ID", "type": "VARCHAR(32)", "isPrimaryKey": true, "notNull": true },',
+    '          { "name": "NAME", "type": "VARCHAR(200)", "notNull": true },',
+    '          { "name": "STATUS", "type": "VARCHAR(32)" }',
+    '        ]',
+    '      }',
+    '    }',
     '  ],',
-    '  "indexes": []',
-    '}',
-    '审批扩展示例：',
-    '{',
-    '  "name": "opportunity",',
-    '  "displayName": "商机",',
-    '  "fields": [',
-    '    { "name": "approvalStatus", "type": "string", "required": false },',
-    '    { "name": "approvalHistory", "type": "array", "required": false }',
-    '  ],',
-    '  "indexes": []',
+    '  "edges": [],',
+    '  "groups": [{ "id": "group-business", "name": "业务分组", "order": 10 }],',
+    '  "viewport": { "x": 0, "y": 0, "zoom": 1 }',
     '}',
   ].join('\n'),
 };
@@ -257,7 +263,7 @@ export function createBuiltinSkillRegistry(): SkillRegistry {
     plannerRoutingSkill,
     pageCompositionSkill,
     gatewayCompositionSkill,
-    modelEvolutionSkill,
+    databaseCompositionSkill,
     consistencyCheckSkill,
   ]);
 }
@@ -276,7 +282,7 @@ export function createSpecialistSkillRegistry(
     case 'api-specialist':
       return registry.subset(['business-module', 'gateway-composition', 'consistency-check']);
     case 'model-specialist':
-      return registry.subset(['business-module', 'model-evolution', 'consistency-check']);
+      return registry.subset(['business-module', 'database-composition', 'consistency-check']);
     case 'cleanup-specialist':
       return registry.subset(['consistency-check']);
   }
