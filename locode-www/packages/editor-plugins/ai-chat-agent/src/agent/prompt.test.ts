@@ -26,6 +26,7 @@ describe('buildSystemPrompt', () => {
     expect(prompt).toContain('execution_plan 只允许描述任务简报');
     expect(prompt).toContain('默认把它理解为可查询且可维护的业务模块');
     expect(prompt).toContain('API 任务必须使用 `.api.json`');
+    expect(prompt).toContain('查询、新增、更新、删除是四类独立接口任务');
     expect(prompt).toContain('dependsOn');
     expect(prompt).toContain('contextHints');
     expect(prompt).toContain('BusinessModuleSkill');
@@ -90,6 +91,8 @@ describe('buildSystemPrompt', () => {
     expect(prompt).toContain('GatewayDocumentSchema');
     expect(prompt).toContain('真实节点契约');
     expect(prompt).toContain('一请求一文件');
+    expect(prompt).toContain('查询、新增、更新、删除、详情、提交等动作都必须拆成独立 Gateway 文件');
+    expect(prompt).toContain('绝对不要生成“管理接口”');
     expect(prompt).toContain('gatewayFileId');
     expect(prompt).toContain('list_gateway_node_contracts');
     expect(prompt).toContain('read_gateway_node_contracts');

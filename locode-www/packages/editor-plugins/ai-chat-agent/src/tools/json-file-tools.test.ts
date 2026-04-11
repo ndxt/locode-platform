@@ -241,16 +241,16 @@ describe('createJsonFileTools', () => {
 
     expect(created.output).toEqual({
       file: {
-        fileId: 'created-opportunity-query.api.json',
+        fileId: 'created-opportunity-query',
         name: 'opportunity-query.api.json',
-        path: 'api.created-opportunity-query.api.json',
+        path: 'api.created-opportunity-query',
         docType: 'api',
         storageFileType: 'api',
-        storageName: 'opportunity-query.api.json',
+        storageName: 'opportunity-query',
       },
     });
     expect(filesystem.createFile).toHaveBeenLastCalledWith(
-      'opportunity-query.api.json',
+      'opportunity-query',
       'api',
       expect.objectContaining({
         type: 'api-gateway',

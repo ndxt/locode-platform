@@ -240,6 +240,48 @@ function hasValidTaskFileName(
   return true;
 }
 
+function hasBundledCrudDescription(value: string): boolean {
+  const normalized = value.trim().toLowerCase();
+  if (!normalized) {
+    return false;
+  }
+
+  return (
+    /增删改查|删改查|crud/.test(normalized) ||
+    (normalized.includes('管理接口') && !normalized.includes('详情')) ||
+    (normalized.includes('管理') && normalized.includes('接口')) ||
+    ((normalized.includes('create') || normalized.includes('新增')) &&
+      (normalized.includes('delete') || normalized.includes('删除')) &&
+      (normalized.includes('update') || normalized.includes('更新') || normalized.includes('修改')) &&
+      (normalized.includes('query') || normalized.includes('list') || normalized.includes('查询')))
+  );
+}
+
+function isBundledCrudApiTask(
+  docType: Extract<AgentSummaryDocType, 'page' | 'api' | 'model'>,
+  fileName: string,
+  purpose: string,
+  acceptanceCriteria: string[],
+): boolean {
+  if (docType !== 'api') {
+    return false;
+  }
+
+  const normalizedFileName = fileName.trim().toLowerCase();
+  if (
+    /(?:^|[-_])(manage|manager|crud|api)(?:\.api\.json)$/.test(normalizedFileName) ||
+    /(?:manage|manager|crud)\.api\.json$/.test(normalizedFileName)
+  ) {
+    return true;
+  }
+
+  if (hasBundledCrudDescription(purpose)) {
+    return true;
+  }
+
+  return acceptanceCriteria.some((criterion) => hasBundledCrudDescription(criterion));
+}
+
 function parseExecutionPlanObject(rawInput: string): ParsedExecutionPlan['plan'] {
   const parsed = parseJsonObject('execution_plan', rawInput, 'Execution plan');
   if (Array.isArray((parsed as { steps?: unknown }).steps)) {
@@ -299,6 +341,11 @@ function parseExecutionPlanObject(rawInput: string): ParsedExecutionPlan['plan']
       acceptanceCriteria.length === 0
     ) {
       return [];
+    }
+    if (isBundledCrudApiTask(docType, fileName, purpose, acceptanceCriteria)) {
+      throw new Error(
+        `API task "${fileName}" bundles multiple CRUD actions. Query/create/update/delete must be split into separate .api.json files`,
+      );
     }
     const normalizedTask: AgentExecutionTask = {
       id,

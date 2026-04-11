@@ -88,4 +88,14 @@ describe('parseExecutionPlan', () => {
       },
     ]);
   });
+
+  it('rejects bundled CRUD api tasks that try to use one gateway file for all actions', () => {
+    expect(() =>
+      parseExecutionPlan(
+        '<execution_plan>\n{"summary":"准备创建会议信息接口。","tasks":[{"id":"task-api-meeting","owner":"api-specialist","action":"create","docType":"api","fileName":"meeting_manage.api.json","purpose":"提供会议信息的增删改查接口","acceptanceCriteria":["生成会议信息增删改查接口"]}]}\n</execution_plan>',
+      ),
+    ).toThrow(
+      'API task "meeting_manage.api.json" bundles multiple CRUD actions. Query/create/update/delete must be split into separate .api.json files',
+    );
+  });
 });

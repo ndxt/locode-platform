@@ -40,6 +40,7 @@ export function buildPlannerSystemPrompt(skills: SkillRegistry, tools: ToolRegis
     'execution_plan 中必须列出本轮准备执行的全部任务。',
     '每个任务必须包含：id、owner、action、docType、fileName、purpose、acceptanceCriteria。',
     'fileName 必须是一个真实文件名，并且后缀要和 docType 对应；API 任务必须使用 `.api.json`；不要输出 `(none)`、`none` 这类占位任务。',
+    '查询、新增、更新、删除是四类独立接口任务；如果业务同时需要增删改查，必须拆成多个 api 任务和多个 `.api.json` 文件，不能规划成一个总接口文件。',
     'owner 只能是：page-specialist、api-specialist、model-specialist、cleanup-specialist。',
     'action 只能是：create、modify、delete。',
     '如果页面会调用本轮新建 Gateway，页面任务必须声明 dependsOn 对应 api 任务，并在 contextHints 里明确页面动作/方法与 Gateway 任务的绑定关系。',
@@ -89,7 +90,8 @@ function buildRoleConstraints(role: AgentWorkerRole): string[] {
         '开始创建或修改 Gateway 前，必须先使用 list_gateway_node_contracts 或 read_gateway_node_contracts 查看真实节点契约。',
         '你产出的 content 必须是 GatewayDocumentSchema，顶层必须包含 `type: "api-gateway"`、`meta`、`nodes`、`edges`。',
         '绝对禁止生成旧 mock 接口文档；不要再产出 request/response 风格占位结构。',
-        '一请求一文件；列表、详情、保存、删除、提交等动作要拆成独立 Gateway 文件。',
+        '一请求一文件；查询、新增、更新、删除、详情、提交等动作都必须拆成独立 Gateway 文件。',
+        '绝对不要生成“管理接口”“增删改查接口”“CRUD 接口”这类总接口文件。',
         '优先使用 create_json_file、patch_json 产出或更新 .api.json；只有简单单点修改才用 modify_json，大块整体改写才用 replace_json。',
         '如果同名 .api.json 已存在，就不要再 create_json_file，直接按修改已有文件处理。',
       ];

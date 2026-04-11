@@ -762,7 +762,7 @@ export function createJsonFileTools(context: PluginContext): AgentTool[] {
         );
         const safeBaseName = sanitizeBaseName(baseName, docType);
         const storageName =
-          DOC_CONFIG[docType].fileType === 'page'
+          DOC_CONFIG[docType].fileType === 'page' || DOC_CONFIG[docType].fileType === 'api'
             ? stripDisplaySuffix(safeBaseName, docType) || `untitled-${docType}`
             : ensureDisplayName(safeBaseName, docType);
         const fileName = ensureDisplayName(storageName, docType);
