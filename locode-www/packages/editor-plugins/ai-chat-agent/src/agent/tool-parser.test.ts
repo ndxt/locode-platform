@@ -73,7 +73,7 @@ describe('parseExecutionPlan', () => {
 
   it('normalizes delete tasks to cleanup-specialist even when the planner assigns another owner', () => {
     const parsed = parseExecutionPlan(
-      '<execution_plan>\n{"summary":"准备删除旧接口。","tasks":[{"id":"task-delete-update","owner":"api-specialist","action":"delete","docType":"api","fileName":"opportunityUpdate.api.json.txt","purpose":"删除旧更新接口","acceptanceCriteria":["删除旧接口文档"]}]}\n</execution_plan>',
+      '<execution_plan>\n{"summary":"准备删除旧接口。","tasks":[{"id":"task-delete-update","owner":"api-specialist","action":"delete","docType":"api","fileName":"opportunityUpdate.api.json","purpose":"删除旧更新接口","acceptanceCriteria":["删除旧接口文档"]}]}\n</execution_plan>',
     );
 
     expect(parsed?.plan.tasks).toEqual([
@@ -82,7 +82,7 @@ describe('parseExecutionPlan', () => {
         owner: 'cleanup-specialist',
         action: 'delete',
         docType: 'api',
-        fileName: 'opportunityUpdate.api.json.txt',
+        fileName: 'opportunityUpdate.api.json',
         purpose: '删除旧更新接口',
         acceptanceCriteria: ['删除旧接口文档'],
       },

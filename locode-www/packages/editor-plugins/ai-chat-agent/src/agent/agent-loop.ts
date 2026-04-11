@@ -7,6 +7,7 @@ import type {
   AgentExecutionTask,
   AgentRunOptions,
   AgentRuntimeRole,
+  AgentTaskArtifact,
   AgentWorkerRole,
 } from './types';
 import { createSpecialistSkillRegistry, type SkillRegistry } from '../skills/registry';
@@ -220,7 +221,83 @@ function createDuplicateCreateFallbackPrompt(task: AgentExecutionTask, message: 
 }
 
 function stripTaskFileSuffix(fileName: string): string {
-  return fileName.replace(/\.page\.json$/, '').replace(/\.(api|model)\.json\.txt$/, '');
+  return fileName
+    .replace(/\.page\.json$/, '')
+    .replace(/\.api\.json$/, '')
+    .replace(/\.model\.json\.txt$/, '');
+}
+
+function mapGatewayTaskTypeFromFileName(fileName: string): 'G' | 'P' | 'U' | 'D' {
+  const normalized = fileName.toLowerCase();
+  if (/(save|create|add|submit|post)\.api\.json$/.test(normalized)) {
+    return 'P';
+  }
+  if (/(update|edit|modify|put|patch)\.api\.json$/.test(normalized)) {
+    return 'U';
+  }
+  if (/(delete|remove)\.api\.json$/.test(normalized)) {
+    return 'D';
+  }
+  return 'G';
+}
+
+function createGatewayFallbackContent(fileName: string): Record<string, unknown> {
+  const baseName = stripTaskFileSuffix(fileName);
+  const routeUrl = `/${baseName.replace(/[A-Z]/g, (char) => `-${char.toLowerCase()}`).replace(/^-/, '')}`;
+  return {
+    id: baseName,
+    name: baseName,
+    type: 'api-gateway',
+    meta: {
+      taskType: mapGatewayTaskTypeFromFileName(fileName),
+      routeUrl,
+      requestBodyType: 'obj',
+      exitWhenError: false,
+      logLevel: 1,
+    },
+    nodes: [
+      {
+        id: 'node-start',
+        kind: 'start',
+        label: '开始',
+        position: { x: 80, y: 180 },
+        config: {
+          httpMethod: mapGatewayTaskTypeFromFileName(fileName) === 'G' ? 'GET' : 'POST',
+          path: routeUrl,
+        },
+      },
+      {
+        id: 'node-service',
+        kind: mapGatewayTaskTypeFromFileName(fileName) === 'G' ? 'query' : 'update',
+        label: '业务节点',
+        position: { x: 320, y: 180 },
+        config: {},
+      },
+      {
+        id: 'node-end',
+        kind: 'end',
+        label: '结束',
+        position: { x: 560, y: 180 },
+        config: { resultType: 'data', returnData: '{{ result }}' },
+      },
+    ],
+    edges: [
+      {
+        id: 'edge-start-service',
+        source: 'node-start',
+        sourceHandle: 'next',
+        target: 'node-service',
+        targetHandle: 'input',
+      },
+      {
+        id: 'edge-service-end',
+        source: 'node-service',
+        sourceHandle: 'result',
+        target: 'node-end',
+        targetHandle: 'input',
+      },
+    ],
+  };
 }
 
 function createMalformedSpecialistToolInputRepairPrompt(task: AgentExecutionTask, message: string) {
@@ -244,7 +321,7 @@ function createObjectContentFallbackPrompt(
     task.docType === 'model'
       ? { name: baseName, fields: [] }
       : task.docType === 'api'
-        ? { name: baseName, interfaces: [] }
+        ? createGatewayFallbackContent(task.fileName)
         : { name: baseName, components: [] };
   const sampleToolInput =
     toolName === 'create_json_file'
@@ -255,7 +332,7 @@ function createObjectContentFallbackPrompt(
     `你刚刚对任务 ${task.id}（${task.fileName}）调用 ${toolName} 时失败了。`,
     `失败原因：${message}`,
     `${toolName}.content 的顶层必须是 JSON object。不要输出数组 [...]、字符串或 null。`,
-    '即使核心结构是 fields/components/interfaces 数组，也必须包在对象字段里。',
+    '即使核心结构是 fields/components/nodes 数组，也必须包在对象字段里。',
     '请直接重新输出一个合法的 XML 工具块；下一条回复不要附带解释文字。',
     `<tool name="${toolName}">`,
     JSON.stringify(sampleToolInput, null, 2),
@@ -342,6 +419,7 @@ function createTaskPrompt(
   originalPrompt: string,
   plan: AgentExecutionPlan,
   task: AgentExecutionTask,
+  dependencyArtifacts: AgentTaskArtifact[],
 ): string {
   return [
     `原始用户需求：${originalPrompt}`,
@@ -349,7 +427,13 @@ function createTaskPrompt(
     `你的身份：${describeSpecialistRole(task.owner)}`,
     '当前只需要完成下面这个已确认任务：',
     JSON.stringify(task, null, 2),
+    dependencyArtifacts.length > 0
+      ? ['已完成依赖任务产物：', JSON.stringify(dependencyArtifacts, null, 2)].join('\n')
+      : '',
     '请根据这个任务简报和当前工作区状态，决定具体文件内容并真实执行工具。',
+    task.owner === 'page-specialist' && dependencyArtifacts.some((artifact) => artifact.docType === 'api')
+      ? '当前依赖里已经包含 Gateway 任务产物。页面中的 callGateway 必须写真实的 callGateway.gatewayFileId，并直接使用这些 artifact.fileId；不要写 path、routeUrl 或占位字符串。'
+      : '',
     '如果需要查看现有文档，可以先 list_files 或 read_json。',
     '不要输出 execution_plan。',
     createSpecialistKickoffPrompt(task),
@@ -409,6 +493,8 @@ function isReadOnlyToolName(toolName: string): boolean {
     'read_json',
     'list_component_contracts',
     'read_component_contracts',
+    'list_gateway_node_contracts',
+    'read_gateway_node_contracts',
   ].includes(toolName);
 }
 
@@ -465,6 +551,16 @@ function getSpecialistToolRegistry(
         'modify_json',
       ]);
     case 'api-specialist':
+      return executionTools.subset([
+        'list_files',
+        'read_json',
+        'list_gateway_node_contracts',
+        'read_gateway_node_contracts',
+        'create_json_file',
+        'patch_json',
+        'replace_json',
+        'modify_json',
+      ]);
     case 'model-specialist':
       return executionTools.subset([
         'list_files',
@@ -477,6 +573,66 @@ function getSpecialistToolRegistry(
     case 'cleanup-specialist':
       return executionTools.subset(['list_files', 'read_json', 'delete_json_file']);
   }
+}
+
+function isArtifactLike(value: unknown): value is {
+  fileId: string;
+  name: string;
+  path?: string;
+  docType?: AgentExecutionTask['docType'];
+} {
+  return Boolean(value) && typeof value === 'object' && typeof (value as { fileId?: unknown }).fileId === 'string' && typeof (value as { name?: unknown }).name === 'string';
+}
+
+function extractArtifactsFromToolOutput(
+  task: AgentExecutionTask,
+  output: unknown,
+): AgentTaskArtifact[] {
+  if (!output || typeof output !== 'object') {
+    return [];
+  }
+
+  const record = output as { file?: unknown; files?: unknown };
+  const files = [
+    ...(isArtifactLike(record.file) ? [record.file] : []),
+    ...(Array.isArray(record.files) ? record.files.filter(isArtifactLike) : []),
+  ];
+
+  return files.map((file) => ({
+    taskId: task.id,
+    fileId: file.fileId,
+    name: file.name,
+    ...(typeof file.path === 'string' ? { path: file.path } : {}),
+    docType: file.docType ?? task.docType,
+    ...(task.purpose ? { purpose: task.purpose } : {}),
+  }));
+}
+
+function resolveDependencyArtifacts(
+  task: AgentExecutionTask,
+  tasksById: Map<string, AgentExecutionTask>,
+  artifactStore: Map<string, AgentTaskArtifact[]>,
+): AgentTaskArtifact[] {
+  const dependencyIds = task.dependsOn ?? [];
+  const artifacts = dependencyIds.flatMap((dependencyId) => artifactStore.get(dependencyId) ?? []);
+  const requiredApiDependencies = dependencyIds.flatMap((dependencyId) => {
+    const dependencyTask = tasksById.get(dependencyId);
+    return dependencyTask && dependencyTask.docType === 'api' ? [dependencyTask] : [];
+  });
+
+  if (
+    task.owner === 'page-specialist' &&
+    requiredApiDependencies.length > 0 &&
+    !requiredApiDependencies.every((dependencyTask) =>
+      artifacts.some((artifact) => artifact.taskId === dependencyTask.id && artifact.docType === 'api'),
+    )
+  ) {
+    throw new Error(
+      `任务 ${task.id}（${task.fileName}）依赖的 Gateway 任务未产出可用 fileId，无法回填 callGateway.gatewayFileId`,
+    );
+  }
+
+  return artifacts;
 }
 
 interface StreamResponseOptions extends Pick<AgentRunOptions, 'signal' | 'onEvent'> {
@@ -635,11 +791,12 @@ export class AgentLoop {
     task: AgentExecutionTask,
     plan: AgentExecutionPlan,
     options: AgentRunOptions,
-  ): Promise<string> {
+    dependencyArtifacts: AgentTaskArtifact[],
+  ): Promise<{ message: string; artifacts: AgentTaskArtifact[] }> {
     const tools = getSpecialistToolRegistry(this.executionTools, task.owner);
     const skills = createSpecialistSkillRegistry(task.owner);
     const conversation = new Conversation(buildSpecialistSystemPrompt(task.owner, skills, tools));
-    conversation.addUserMessage(createTaskPrompt(options.prompt, plan, task));
+    conversation.addUserMessage(createTaskPrompt(options.prompt, plan, task, dependencyArtifacts));
 
     const thinking: ThinkingConfig = {
       type: options.thinkingEnabled ? 'enabled' : 'disabled',
@@ -648,6 +805,7 @@ export class AgentLoop {
     let attemptedPatchFallback = false;
     let attemptedDuplicateCreateFallback = false;
     let attemptedObjectContentFallback = false;
+    const artifactMap = new Map<string, AgentTaskArtifact>();
 
     for (let iteration = 0; iteration < this.maxIterations; iteration += 1) {
       this.emitStatus(
@@ -711,7 +869,10 @@ export class AgentLoop {
         if (finalText) {
           conversation.addAssistantMessage(finalText);
         }
-        return finalText;
+        return {
+          message: finalText,
+          artifacts: Array.from(artifactMap.values()),
+        };
       }
 
       try {
@@ -725,6 +886,9 @@ export class AgentLoop {
         );
         if (!isReadOnlyToolName(parsedToolCall.name)) {
           hasExecutedMutatingTool = true;
+        }
+        for (const artifact of extractArtifactsFromToolOutput(task, result.output)) {
+          artifactMap.set(`${artifact.taskId}:${artifact.fileId}`, artifact);
         }
         conversation.addUserMessage(
           createSpecialistToolObservationPrompt(
@@ -805,8 +969,10 @@ export class AgentLoop {
 
   private async executePlan(plan: AgentExecutionPlan, options: AgentRunOptions) {
     const orderedTasks = sortTasksByDependency(plan.tasks);
+    const tasksById = new Map(orderedTasks.map((task) => [task.id, task]));
     const succeeded = new Set<string>();
     const failed = new Map<string, string>();
+    const artifactStore = new Map<string, AgentTaskArtifact[]>();
 
     for (let index = 0; index < orderedTasks.length; index += 1) {
       const task = orderedTasks[index]!;
@@ -857,7 +1023,11 @@ export class AgentLoop {
       }
 
       try {
-        await this.runSpecialistTask(task, plan, options);
+        const dependencyArtifacts = resolveDependencyArtifacts(task, tasksById, artifactStore);
+        const result = await this.runSpecialistTask(task, plan, options, dependencyArtifacts);
+        if (result.artifacts.length > 0) {
+          artifactStore.set(task.id, result.artifacts);
+        }
         succeeded.add(task.id);
       } catch (error) {
         failed.set(task.id, error instanceof Error ? error.message : '任务执行失败');

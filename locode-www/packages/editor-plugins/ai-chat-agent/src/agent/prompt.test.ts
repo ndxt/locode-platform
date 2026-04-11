@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import type { PluginContext } from '@shenbi/editor-plugin-api';
 import { buildSpecialistSystemPrompt, buildSystemPrompt } from './prompt';
 import { createComponentContractTools } from '../tools/component-contract-tools';
 import { createPlannerSkillRegistry, createSpecialistSkillRegistry } from '../skills/registry';
-import { ToolRegistry } from '../tools/registry';
+import { createDefaultToolRegistry, ToolRegistry } from '../tools/registry';
 
 describe('buildSystemPrompt', () => {
   it('keeps planner focused on task routing instead of detailed page schema generation', () => {
@@ -24,6 +25,9 @@ describe('buildSystemPrompt', () => {
     expect(prompt).toContain('不要输出 `(none)`、`none` 这类占位任务');
     expect(prompt).toContain('execution_plan 只允许描述任务简报');
     expect(prompt).toContain('默认把它理解为可查询且可维护的业务模块');
+    expect(prompt).toContain('API 任务必须使用 `.api.json`');
+    expect(prompt).toContain('dependsOn');
+    expect(prompt).toContain('contextHints');
     expect(prompt).toContain('BusinessModuleSkill');
     expect(prompt).toContain('PlannerRoutingSkill');
     expect(prompt).not.toContain('PageCompositionSkill');
@@ -76,11 +80,20 @@ describe('buildSystemPrompt', () => {
     const prompt = buildSpecialistSystemPrompt(
       'api-specialist',
       createSpecialistSkillRegistry('api-specialist'),
-      new ToolRegistry(createComponentContractTools()),
+      createDefaultToolRegistry({} satisfies PluginContext),
     );
 
-    expect(prompt).toContain('ApiSurfaceSkill');
+    expect(prompt).toContain('GatewayCompositionSkill');
     expect(prompt).not.toContain('PageCompositionSkill');
     expect(prompt).not.toContain('PageSchema 的渲染入口');
+    expect(prompt).toContain('.api.json');
+    expect(prompt).toContain('GatewayDocumentSchema');
+    expect(prompt).toContain('真实节点契约');
+    expect(prompt).toContain('一请求一文件');
+    expect(prompt).toContain('gatewayFileId');
+    expect(prompt).toContain('list_gateway_node_contracts');
+    expect(prompt).toContain('read_gateway_node_contracts');
+    expect(prompt).not.toContain('.api.json.txt');
+    expect(prompt).not.toContain('interfaces');
   });
 });

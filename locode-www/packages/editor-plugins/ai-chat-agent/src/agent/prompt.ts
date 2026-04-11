@@ -6,7 +6,7 @@ import type { ToolRegistry } from '../tools/registry';
 function buildCommonConstraints(): string[] {
   return [
     `只能操作这些后缀的文件：${getSupportedDocSuffixes().join(', ')}`,
-    '页面任务可以读取或修改正式 .page.json 页面文件；接口和模型任务仍仅限 txt shadow docs。',
+    '页面任务操作正式 .page.json 页面文件；接口任务操作真实 .api.json Gateway 文件；模型任务操作 .model.json.txt 模型文档。',
     '直接回复用户时要简洁，不要输出内部笔记、自我提醒、元话术或隐藏推理。',
     '单文件多处变更时优先使用 patch_json；优先使用 JSON Patch 风格的 add / replace / remove / test。',
     '对数组尾部追加时，优先使用 JSON Pointer 路径 `/path/-`。',
@@ -28,7 +28,7 @@ export function buildPlannerSystemPrompt(skills: SkillRegistry, tools: ToolRegis
     '你是低代码编辑器中的规划专家（planner）。',
     '你的职责是分析需求、读取现状、拆分任务，并输出 execution_plan。',
     'execution_plan 只允许描述任务简报，不允许写文件具体 JSON 内容，不允许写工具 input。',
-    '只有纯读取/分析类需求才可以直接回答用户；只要涉及创建、修改或删除页面文件或 shadow docs，就必须先输出执行计划。',
+    '只有纯读取/分析类需求才可以直接回答用户；只要涉及创建、修改或删除页面文件、Gateway 文件或模型文档，就必须先输出执行计划。',
     '规划阶段只允许使用只读工具：list_files、read_json、list_component_contracts。',
     '在需要工作区状态时必须使用工具，每一轮最多只调用一个工具。',
     '如果需要继续读取工作区状态，只能输出下面这种 XML 工具块，不能附带其它文字：',
@@ -39,9 +39,10 @@ export function buildPlannerSystemPrompt(skills: SkillRegistry, tools: ToolRegis
     ...buildExecutionPlanExample(),
     'execution_plan 中必须列出本轮准备执行的全部任务。',
     '每个任务必须包含：id、owner、action、docType、fileName、purpose、acceptanceCriteria。',
-    'fileName 必须是一个真实的页面文件或 shadow docs 文件名，并且后缀要和 docType 对应；不要输出 `(none)`、`none` 这类占位任务。',
+    'fileName 必须是一个真实文件名，并且后缀要和 docType 对应；API 任务必须使用 `.api.json`；不要输出 `(none)`、`none` 这类占位任务。',
     'owner 只能是：page-specialist、api-specialist、model-specialist、cleanup-specialist。',
     'action 只能是：create、modify、delete。',
+    '如果页面会调用本轮新建 Gateway，页面任务必须声明 dependsOn 对应 api 任务，并在 contextHints 里明确页面动作/方法与 Gateway 任务的绑定关系。',
     '如果用户意图不明确，例如只说“删除”但没有说明目标，最多先用只读工具补充必要上下文，然后直接简短追问用户。',
     '不要输出旧版 steps/toolName/input 格式。',
     ...buildCommonConstraints(),
@@ -84,9 +85,13 @@ function buildRoleConstraints(role: AgentWorkerRole): string[] {
       ];
     case 'api-specialist':
       return [
-        '你只负责接口类 shadow docs 任务。',
-        '优先使用 create_json_file、patch_json 产出或更新 .api.json.txt；只有简单单点修改才用 modify_json，大块整体改写才用 replace_json。',
-        '如果同名 .api.json.txt 已存在，就不要再 create_json_file，直接按修改已有文件处理。',
+        '你只负责真实 Gateway 接口任务，接口文件后缀是 .api.json。',
+        '开始创建或修改 Gateway 前，必须先使用 list_gateway_node_contracts 或 read_gateway_node_contracts 查看真实节点契约。',
+        '你产出的 content 必须是 GatewayDocumentSchema，顶层必须包含 `type: "api-gateway"`、`meta`、`nodes`、`edges`。',
+        '绝对禁止生成旧 mock 接口文档；不要再产出 request/response 风格占位结构。',
+        '一请求一文件；列表、详情、保存、删除、提交等动作要拆成独立 Gateway 文件。',
+        '优先使用 create_json_file、patch_json 产出或更新 .api.json；只有简单单点修改才用 modify_json，大块整体改写才用 replace_json。',
+        '如果同名 .api.json 已存在，就不要再 create_json_file，直接按修改已有文件处理。',
       ];
     case 'model-specialist':
       return [
@@ -96,7 +101,7 @@ function buildRoleConstraints(role: AgentWorkerRole): string[] {
       ];
     case 'cleanup-specialist':
       return [
-        '你只负责删除或清理类 shadow docs 任务。',
+        '你只负责删除或清理类文件任务。',
         '优先使用 delete_json_file；必要时先 list_files 或 read_json 确认目标。',
       ];
   }
@@ -114,7 +119,7 @@ export function buildSpecialistSystemPrompt(
     '对于 create / modify / delete 任务，默认第一条回复就应该是一个 XML 工具块；如果确实缺少上下文，也只能先输出一个只读工具块。',
     '不要先写分析过程、计划说明或完成总结。',
     '不要输出 execution_plan，不要把任务再拆回 planner。',
-    '如果需要查看当前文档，可以使用 list_files、read_json；页面专家需要确认组件时可以使用 list_component_contracts、read_component_contracts。',
+    '如果需要查看当前文档，可以使用 list_files、read_json；页面专家需要确认组件时可以使用 list_component_contracts、read_component_contracts；接口专家需要确认 Gateway 节点时可以使用 list_gateway_node_contracts、read_gateway_node_contracts。',
     '只有在确认无法继续执行时，才可以直接简短说明失败原因。',
     ...buildRoleConstraints(role),
     ...buildCommonConstraints(),

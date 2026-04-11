@@ -64,6 +64,16 @@ export function createSpecialistToolRegistry(
         'modify_json',
       ]);
     case 'api-specialist':
+      return registry.subset([
+        'list_files',
+        'read_json',
+        'list_gateway_node_contracts',
+        'read_gateway_node_contracts',
+        'create_json_file',
+        'patch_json',
+        'replace_json',
+        'modify_json',
+      ]);
     case 'model-specialist':
       return registry.subset([
         'list_files',

@@ -42,6 +42,15 @@ export interface AgentExecutionTask {
   contextHints?: string[];
 }
 
+export interface AgentTaskArtifact {
+  taskId: string;
+  fileId: string;
+  name: string;
+  path?: string;
+  docType: Extract<AgentSummaryDocType, 'page' | 'api' | 'model'>;
+  purpose?: string;
+}
+
 export interface AgentExecutionPlan {
   summary: string;
   tasks: AgentExecutionTask[];

@@ -857,12 +857,12 @@ describe('AgentPanel', () => {
         writeFile: vi.fn(),
         deleteFile: vi.fn(),
         queryFileOptions: vi.fn(() => [
-          { label: 'orders.api.json.txt', rawValue: 'orders-api', path: 'db.orders-api' },
+          { label: 'orders.api.json', rawValue: 'orders-api', path: 'api.orders-api' },
         ]),
       },
     } satisfies PluginContext;
     const responses = [
-      '<execution_plan>\n{"summary":"准备同时处理接口和页面文档。","tasks":[{"id":"task-api-orders","owner":"api-specialist","action":"create","docType":"api","fileName":"orders.api.json.txt","purpose":"创建订单接口文档","acceptanceCriteria":["生成 orders.api.json.txt"]},{"id":"task-page-details","owner":"page-specialist","action":"create","docType":"page","fileName":"details.page.json","purpose":"创建详情页面文档","acceptanceCriteria":["生成 details.page.json"]}]}\n</execution_plan>',
+      '<execution_plan>\n{"summary":"准备同时处理接口和页面文档。","tasks":[{"id":"task-api-orders","owner":"api-specialist","action":"create","docType":"api","fileName":"orders.api.json","purpose":"创建订单接口文档","acceptanceCriteria":["生成 orders.api.json"]},{"id":"task-page-details","owner":"page-specialist","action":"create","docType":"page","fileName":"details.page.json","purpose":"创建详情页面文档","acceptanceCriteria":["生成 details.page.json"]}]}\n</execution_plan>',
       '<tool name="unknown_tool">\n{}\n</tool>',
       '<tool name="create_json_file">\n{"docType":"page","baseName":"details","content":{"name":"details"}}\n</tool>',
       '已完成详情页面文档创建。',
@@ -893,14 +893,14 @@ describe('AgentPanel', () => {
     await waitFor(() => {
       expect(
         screen.getAllByText(
-          /任务 task-api-orders（orders\.api\.json\.txt）执行失败：Unknown tool: unknown_tool/u,
+          /任务 task-api-orders（orders\.api\.json）执行失败：Unknown tool: unknown_tool/u,
         ).length,
       ).toBeGreaterThan(0);
       expect(screen.getByText(/已完成创建 1 个页面文档/u)).toBeInTheDocument();
     });
 
     const failedApiHeader = screen
-      .getAllByText('接口专家 · orders.api.json.txt')
+      .getAllByText('接口专家 · orders.api.json')
       .map((element) => element.parentElement?.textContent ?? '')
       .find((text) => text.includes('失败'));
     expect(failedApiHeader).toBeTruthy();

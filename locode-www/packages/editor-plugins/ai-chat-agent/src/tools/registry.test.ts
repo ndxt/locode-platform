@@ -38,4 +38,23 @@ describe('tool registry specialization', () => {
     expect(cleanupNames).not.toContain('list_component_contracts');
     expect(cleanupNames).not.toContain('read_component_contracts');
   });
+
+  it('exposes gateway contract tools only to the api specialist', () => {
+    const pageNames = toolNames(
+      createSpecialistToolRegistry({} satisfies PluginContext, 'page-specialist'),
+    );
+    const apiNames = toolNames(
+      createSpecialistToolRegistry({} satisfies PluginContext, 'api-specialist'),
+    );
+    const modelNames = toolNames(
+      createSpecialistToolRegistry({} satisfies PluginContext, 'model-specialist'),
+    );
+
+    expect(apiNames).toContain('list_gateway_node_contracts');
+    expect(apiNames).toContain('read_gateway_node_contracts');
+    expect(pageNames).not.toContain('list_gateway_node_contracts');
+    expect(pageNames).not.toContain('read_gateway_node_contracts');
+    expect(modelNames).not.toContain('list_gateway_node_contracts');
+    expect(modelNames).not.toContain('read_gateway_node_contracts');
+  });
 });

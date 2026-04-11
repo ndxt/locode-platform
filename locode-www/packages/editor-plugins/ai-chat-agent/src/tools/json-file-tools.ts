@@ -14,15 +14,16 @@ export interface SupportedJsonFile {
   path: string;
   docType: SupportedDocType;
   parentId?: string;
-  storageFileType: 'page' | 'db';
+  storageFileType: 'page' | 'api' | 'db';
   storageName: string;
 }
 
-const DOC_CONFIG: Record<SupportedDocType, { suffix: string; fileType: 'page' | 'db' }> = {
+const DOC_CONFIG: Record<SupportedDocType, { suffix: string; fileType: 'page' | 'api' | 'db' }> =
+  {
   page: { suffix: '.page.json', fileType: 'page' },
-  api: { suffix: '.api.json.txt', fileType: 'db' },
+  api: { suffix: '.api.json', fileType: 'api' },
   model: { suffix: '.model.json.txt', fileType: 'db' },
-};
+  };
 
 interface FileOptionLike {
   label?: string;
@@ -38,6 +39,17 @@ interface PatchJsonOperationInput {
   path: string;
   value?: unknown;
   oldValue?: unknown;
+}
+
+interface NormalizedGatewayNode extends Record<string, unknown> {
+  id: string;
+  kind: string;
+  label: string;
+  position: {
+    x: number;
+    y: number;
+  };
+  config: Record<string, unknown>;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -212,12 +224,228 @@ function normalizePageSchemaContent(content: Record<string, unknown>): Record<st
   return normalizePageSchemaNodeIds(content, new Set<string>());
 }
 
+function sanitizeGatewayId(value: string): string {
+  return value
+    .trim()
+    .replace(/[^a-zA-Z0-9_-]+/g, '-')
+    .replace(/-+/g, '-')
+    .replace(/^-|-$/g, '');
+}
+
+function mapGatewayHttpMethodToTaskType(value: unknown): 'G' | 'P' | 'U' | 'D' | 'T' | 'M' | 'S' {
+  const method = typeof value === 'string' ? value.trim().toUpperCase() : '';
+  switch (method) {
+    case 'POST':
+      return 'P';
+    case 'PUT':
+    case 'PATCH':
+      return 'U';
+    case 'DELETE':
+      return 'D';
+    default:
+      return 'G';
+  }
+}
+
+function createGatewayDocumentRepairHint(baseName: string): string {
+  return JSON.stringify(
+    {
+      id: sanitizeGatewayId(baseName) || 'gateway-task',
+      name: baseName || 'gatewayTask',
+      type: 'api-gateway',
+      meta: {
+        taskType: 'G',
+        routeUrl: '/example/path',
+        requestBodyType: 'obj',
+        exitWhenError: false,
+        logLevel: 1,
+      },
+      nodes: [
+        {
+          id: 'node-start',
+          kind: 'start',
+          label: '开始',
+          position: { x: 80, y: 180 },
+          config: { httpMethod: 'GET', path: '/example/path' },
+        },
+        {
+          id: 'node-query',
+          kind: 'query',
+          label: '查询数据',
+          position: { x: 320, y: 180 },
+          config: { tableId: 'table-id', queryType: 'list' },
+        },
+        {
+          id: 'node-end',
+          kind: 'end',
+          label: '结束',
+          position: { x: 560, y: 180 },
+          config: { resultType: 'data', returnData: '{{ query.result }}' },
+        },
+      ],
+      edges: [
+        {
+          id: 'edge-start-query',
+          source: 'node-start',
+          sourceHandle: 'next',
+          target: 'node-query',
+          targetHandle: 'input',
+        },
+        {
+          id: 'edge-query-end',
+          source: 'node-query',
+          sourceHandle: 'result',
+          target: 'node-end',
+          targetHandle: 'input',
+        },
+      ],
+    },
+    null,
+    2,
+  );
+}
+
+function normalizeGatewayDocumentContent(content: Record<string, unknown>): Record<string, unknown> {
+  const inferredBaseName =
+    typeof content.name === 'string' && content.name.trim()
+      ? content.name.trim()
+      : typeof content.id === 'string' && content.id.trim()
+        ? content.id.trim()
+        : 'gatewayTask';
+
+  if (Object.prototype.hasOwnProperty.call(content, 'interfaces')) {
+    throw new Error(
+      [
+        'Legacy mock api payload with "interfaces" is no longer supported.',
+        'API documents must be real GatewayDocumentSchema objects with type "api-gateway", meta, nodes, and edges.',
+        `Gateway skeleton example:\n${createGatewayDocumentRepairHint(inferredBaseName)}`,
+      ].join('\n'),
+    );
+  }
+
+  const id =
+    typeof content.id === 'string' && content.id.trim()
+      ? content.id.trim()
+      : sanitizeGatewayId(inferredBaseName);
+  const name =
+    typeof content.name === 'string' && content.name.trim() ? content.name.trim() : id;
+  const type = typeof content.type === 'string' ? content.type.trim() : '';
+  if (type !== 'api-gateway') {
+    throw new Error(
+      `GatewayDocumentSchema.type must be "api-gateway". Gateway skeleton example:\n${createGatewayDocumentRepairHint(name)}`,
+    );
+  }
+
+  if (!Array.isArray(content.nodes)) {
+    throw new Error(
+      `GatewayDocumentSchema.nodes must be an array. Gateway skeleton example:\n${createGatewayDocumentRepairHint(name)}`,
+    );
+  }
+  if (!Array.isArray(content.edges)) {
+    throw new Error(
+      `GatewayDocumentSchema.edges must be an array. Gateway skeleton example:\n${createGatewayDocumentRepairHint(name)}`,
+    );
+  }
+
+  const nodes: NormalizedGatewayNode[] = content.nodes.map((node, index) => {
+    if (!isRecord(node)) {
+      throw new Error(`GatewayDocumentSchema.nodes[${index}] must be an object`);
+    }
+    const nodeId = typeof node.id === 'string' ? node.id.trim() : '';
+    if (!nodeId) {
+      throw new Error(`GatewayDocumentSchema.nodes[${index}].id must be a non-empty string`);
+    }
+    const nodeKind = typeof node.kind === 'string' ? node.kind.trim() : '';
+    if (!nodeKind) {
+      throw new Error(`GatewayDocumentSchema.nodes[${index}].kind must be a non-empty string`);
+    }
+    if (!isRecord(node.position)) {
+      throw new Error(`GatewayDocumentSchema.nodes[${index}].position must be an object`);
+    }
+    const positionX = node.position.x;
+    const positionY = node.position.y;
+    if (typeof positionX !== 'number' || typeof positionY !== 'number') {
+      throw new Error(
+        `GatewayDocumentSchema.nodes[${index}].position must include numeric x and y`,
+      );
+    }
+    const nodeConfig = isRecord(node.config) ? node.config : null;
+    if (!nodeConfig) {
+      throw new Error(`GatewayDocumentSchema.nodes[${index}].config must be an object`);
+    }
+    const label = typeof node.label === 'string' && node.label.trim() ? node.label.trim() : nodeKind;
+    return {
+      ...node,
+      id: nodeId,
+      kind: nodeKind,
+      label,
+      position: { x: positionX, y: positionY },
+      config: nodeConfig,
+    };
+  });
+
+  const edges = content.edges.map((edge, index) => {
+    if (!isRecord(edge)) {
+      throw new Error(`GatewayDocumentSchema.edges[${index}] must be an object`);
+    }
+    for (const field of ['id', 'source', 'sourceHandle', 'target', 'targetHandle'] as const) {
+      if (typeof edge[field] !== 'string' || !(edge[field] as string).trim()) {
+        throw new Error(
+          `GatewayDocumentSchema.edges[${index}].${field} must be a non-empty string`,
+        );
+      }
+    }
+    return edge;
+  });
+
+  const startNode = nodes.find((node) => node.kind === 'start');
+  const startConfig = startNode && isRecord(startNode.config) ? startNode.config : {};
+  const metaCandidate = isRecord(content.meta) ? content.meta : {};
+  const routeUrl =
+    typeof metaCandidate.routeUrl === 'string' && metaCandidate.routeUrl.trim()
+      ? metaCandidate.routeUrl.trim()
+      : typeof startConfig.path === 'string' && startConfig.path.trim()
+        ? startConfig.path.trim()
+        : '/';
+  const taskType =
+    typeof metaCandidate.taskType === 'string' && metaCandidate.taskType.trim()
+      ? metaCandidate.taskType.trim()
+      : mapGatewayHttpMethodToTaskType(startConfig.httpMethod);
+
+  return {
+    ...content,
+    id,
+    name,
+    type: 'api-gateway',
+    nodes,
+    edges,
+    meta: {
+      taskType,
+      routeUrl,
+      requestBodyType:
+        typeof metaCandidate.requestBodyType === 'string' && metaCandidate.requestBodyType.trim()
+          ? metaCandidate.requestBodyType.trim()
+          : 'obj',
+      exitWhenError:
+        typeof metaCandidate.exitWhenError === 'boolean' ? metaCandidate.exitWhenError : false,
+      logLevel: typeof metaCandidate.logLevel === 'number' ? metaCandidate.logLevel : 1,
+      ...(typeof metaCandidate.taskCron === 'string' ? { taskCron: metaCandidate.taskCron } : {}),
+      ...(typeof metaCandidate.optDesc === 'string' ? { optDesc: metaCandidate.optDesc } : {}),
+      ...(typeof metaCandidate.apiTag === 'string' ? { apiTag: metaCandidate.apiTag } : {}),
+      ...(typeof metaCandidate.fakeData === 'string' ? { fakeData: metaCandidate.fakeData } : {}),
+    },
+  };
+}
+
 function normalizeContentForDocType(
   docType: SupportedDocType,
   content: Record<string, unknown>,
 ): Record<string, unknown> {
   if (docType === 'page') {
     return normalizePageSchemaContent(content);
+  }
+  if (docType === 'api') {
+    return normalizeGatewayDocumentContent(content);
   }
   return content;
 }
@@ -289,9 +517,7 @@ async function listSupportedFiles(
     .map(({ option, requestedDocType }) => {
       const optionLabel = option.label ?? '';
       const docType =
-        DOC_CONFIG[requestedDocType].fileType === 'page'
-          ? requestedDocType
-          : inferDocType(optionLabel);
+        DOC_CONFIG[requestedDocType].fileType === 'db' ? inferDocType(optionLabel) : requestedDocType;
       if (!option.rawValue || !docType) {
         return null;
       }
@@ -464,7 +690,7 @@ export function createJsonFileTools(context: PluginContext): AgentTool[] {
     {
       name: 'list_files',
       description:
-        'List supported formal .page.json page files and .api.json.txt/.model.json.txt shadow docs.',
+        'List supported .page.json page files, .api.json Gateway files, and .model.json.txt model docs.',
       inputSchema: '{ "docType"?: "page" | "api" | "model" }',
       async execute(input) {
         const requestedType =
@@ -490,7 +716,7 @@ export function createJsonFileTools(context: PluginContext): AgentTool[] {
       name: 'read_json',
       description: 'Read a supported JSON document by fileId or name.',
       inputSchema:
-        '{ "fileId": "..." } or { "name": "...page.json" | "...api.json.txt" | "...model.json.txt" }',
+        '{ "fileId": "..." } or { "name": "...page.json" | "...api.json" | "...model.json.txt" }',
       async execute(input) {
         const fileIdentifier =
           typeof input.fileId === 'string'
@@ -514,7 +740,7 @@ export function createJsonFileTools(context: PluginContext): AgentTool[] {
     {
       name: 'create_json_file',
       description:
-        'Create a supported JSON document. Page docs are formal page files; api/model docs are db shadow docs.',
+        'Create a supported JSON document. Page docs use .page.json, api docs use real Gateway .api.json, model docs use .model.json.txt.',
       inputSchema:
         '{ "docType": "page" | "api" | "model", "baseName": "...", "parentId"?: "...", "content": { ... } }',
       async execute(input) {
@@ -576,7 +802,7 @@ export function createJsonFileTools(context: PluginContext): AgentTool[] {
       name: 'delete_json_file',
       description: 'Delete one or more supported JSON documents.',
       inputSchema:
-        '{ "fileId": "..." } or { "name": "...json.txt" } or { "fileIds": ["..."] } or { "names": ["...json.txt"] }',
+        '{ "fileId": "..." } or { "name": "...page.json|...api.json|...model.json.txt" } or { "fileIds": ["..."] } or { "names": ["...page.json|...api.json|...model.json.txt"] }',
       async execute(input) {
         const files = await resolveSupportedFiles(context, input, fileCache);
         const commands = requireCommandService(context);

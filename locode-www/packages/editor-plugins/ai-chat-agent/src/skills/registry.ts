@@ -42,11 +42,14 @@ const plannerRoutingSkill: AgentSkill = {
   id: 'planner-routing',
   name: 'PlannerRoutingSkill',
   prompt: [
-    '你只负责判断要创建、修改或删除哪些正式页面文件或 shadow docs，并把任务分配给合适的 specialist。',
+    '你只负责判断要创建、修改或删除哪些正式页面文件、真实 Gateway 文件或模型文档，并把任务分配给合适的 specialist。',
     '不要在 execution_plan 里写具体页面 JSON、接口 JSON 或模型 JSON 内容。',
     '页面相关任务只描述页面职责、文件名、验收点，并分配给 page-specialist。',
     '接口相关任务分配给 api-specialist；模型相关任务分配给 model-specialist；删除清理任务分配给 cleanup-specialist。',
     '如果需要知道可用页面组件，只能使用 list_component_contracts 获取轻量索引；不要读取或展开完整组件契约。',
+    '接口任务的 fileName 必须使用真实 `.api.json` 后缀，且一请求一文件，不要把多个动作塞进同一个 Gateway 文件。',
+    '如果页面会调用本轮新建 Gateway，页面任务必须声明 dependsOn 对应接口任务，并在 contextHints 里明确“哪个页面动作/方法绑定哪个 Gateway 任务”。',
+    '例如：列表页依赖查询 Gateway；表单页依赖保存 Gateway；详情页依赖详情 Gateway。',
   ].join('\n'),
 };
 
@@ -162,38 +165,37 @@ const pageCompositionSkill: AgentSkill = {
   ].join('\n'),
 };
 
-const apiSurfaceSkill: AgentSkill = {
-  id: 'api-surface',
-  name: 'ApiSurfaceSkill',
+const gatewayCompositionSkill: AgentSkill = {
+  id: 'gateway-composition',
+  name: 'GatewayCompositionSkill',
   prompt: [
-    '接口文档使用 `.api.json.txt` 后缀。',
-    '不要默认所有业务都要完整 CRUD，也不要只因为已有列表接口就忽略明显需要的动作接口。',
-    '先判断这是查询接口、详情接口、创建接口、更新接口、删除接口，还是提交/审批/驳回/历史等流程接口。',
-    '如果用户需求涉及新增、编辑、删除或维护，通常要考虑 create/update/delete 相关接口。',
-    '如果需求涉及详情查看，通常要考虑 detail 接口。',
-    '如果需求是“管理系统”且未明确限制范围，先检查列表接口之外是否还需要 detail/create/update 等维护接口。',
-    '如果需求涉及审批或受控变更，通常要考虑 submit/approve/reject/history 或专门的动作接口。',
-    '已有接口文档需要同时补多个请求/响应字段或动作时，优先使用 patch_json，而不是连续多次单点 modify_json。',
-    '如果同名接口文档已经存在，就把任务当成修改已有文档，不要再次 create_json_file。',
-    '如果要往 `interfaces`、`actions`、`request.body`、`response.items` 这类数组追加项，优先使用 JSON Patch 风格的 `add` 和 `/interfaces/-` 这类路径。',
-    '不要写 `/interfaces/-/fields/-` 这类中间带 `/-` 的嵌套追加路径；要么一次性追加完整接口对象，要么先 read_json 获取明确索引后再继续 patch。',
-    '列表型接口示例：',
+    '接口正式文件使用 `.api.json` 后缀，不再生成旧 txt shadow doc。',
+    '接口文件内容必须是可执行的 GatewayDocumentSchema，顶层必须包含 `id`、`name`、`type: "api-gateway"`、`meta`、`nodes`、`edges`。',
+    '绝对禁止生成旧 mock 接口文档或 request/response 占位结构；如果需要新增接口，就是新增真实 Gateway 文件。',
+    '每个请求独立一个 Gateway 文件，文件名使用 `{module}-{action}.api.json`；不要把 list/detail/save/delete/submit 合并进同一个文件。',
+    '创建或修改 Gateway 前，先用 `list_gateway_node_contracts` 或 `read_gateway_node_contracts` 读取真实节点契约，再决定节点 kind、props、ports。',
+    '默认最小可执行骨架是 `start -> 业务节点 -> end`。',
+    '查询类请求优先选择与契约匹配的 `query`、`sql-query`、`data-definition`、`script` 等节点组合。',
+    '提交、保存、更新、删除类请求优先选择与契约匹配的 `update`、`sql-write`、`sql-run` 等节点组合。',
+    '如果页面需要调用本轮新建 Gateway，页面动作最终必须写 `callGateway.gatewayFileId`，值来自依赖任务产物里的真实 `fileId`，不能写 path、routeUrl 或占位字符串。',
+    '如果同名 `.api.json` 已存在，就把任务当成修改已有 Gateway 文件，不要再次 create_json_file。',
+    '已有 Gateway 文档需要同时补多个节点、边或 meta 字段时，优先使用 patch_json，而不是连续多次单点 modify_json。',
+    '修改节点或边前，如果当前结构不明确，先 read_json 看清实际 nodes / edges，再决定 patch_json、modify_json 或 replace_json。',
+    'Gateway CRUD 示例片段：',
     '{',
-    '  "name": "listCustomers",',
-    '  "method": "GET",',
-    '  "path": "/api/customers",',
-    '  "summary": "客户列表",',
-    '  "request": { "query": [] },',
-    '  "response": { "items": [] }',
-    '}',
-    '动作型接口示例：',
-    '{',
-    '  "name": "submitContractAmountApproval",',
-    '  "method": "POST",',
-    '  "path": "/api/opportunities/{id}/contract-amount/approval",',
-    '  "summary": "提交合同金额变更审批",',
-    '  "request": { "body": [] },',
-    '  "response": { "success": true }',
+    '  "id": "opportunity-save",',
+    '  "name": "保存商机",',
+    '  "type": "api-gateway",',
+    '  "meta": { "taskType": "P", "routeUrl": "/opportunity/save", "requestBodyType": "obj", "exitWhenError": false, "logLevel": 1 },',
+    '  "nodes": [',
+    '    { "id": "node-start", "kind": "start", "label": "开始", "position": { "x": 80, "y": 180 }, "config": { "httpMethod": "POST", "path": "/opportunity/save" } },',
+    '    { "id": "node-update", "kind": "update", "label": "保存商机", "position": { "x": 320, "y": 180 }, "config": { "tableId": "opportunity", "updateType": "new", "data": { "__type__": "variable", "value": "request.body" } } },',
+    '    { "id": "node-end", "kind": "end", "label": "结束", "position": { "x": 560, "y": 180 }, "config": { "resultType": "data", "returnData": "{{ update.result }}" } }',
+    '  ],',
+    '  "edges": [',
+    '    { "id": "edge-start-update", "source": "node-start", "sourceHandle": "next", "target": "node-update", "targetHandle": "input" },',
+    '    { "id": "edge-update-end", "source": "node-update", "sourceHandle": "result", "target": "node-end", "targetHandle": "input" }',
+    '  ]',
     '}',
   ].join('\n'),
 };
@@ -249,7 +251,7 @@ export function createBuiltinSkillRegistry(): SkillRegistry {
     businessModuleSkill,
     plannerRoutingSkill,
     pageCompositionSkill,
-    apiSurfaceSkill,
+    gatewayCompositionSkill,
     modelEvolutionSkill,
     consistencyCheckSkill,
   ]);
@@ -267,7 +269,7 @@ export function createSpecialistSkillRegistry(
     case 'page-specialist':
       return registry.subset(['business-module', 'page-composition', 'consistency-check']);
     case 'api-specialist':
-      return registry.subset(['business-module', 'api-surface', 'consistency-check']);
+      return registry.subset(['business-module', 'gateway-composition', 'consistency-check']);
     case 'model-specialist':
       return registry.subset(['business-module', 'model-evolution', 'consistency-check']);
     case 'cleanup-specialist':

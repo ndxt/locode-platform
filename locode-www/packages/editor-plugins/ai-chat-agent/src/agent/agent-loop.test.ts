@@ -126,6 +126,119 @@ describe('AgentLoop', () => {
     expect(events).toContain('done');
   });
 
+  it('injects dependsOn gateway artifacts into later page tasks', async () => {
+    const capturedRequests: Array<{ messages: Array<{ role: string; content: string }> }> = [];
+    const responses: Array<string> = [
+      '<execution_plan>\n{"summary":"准备创建查询接口和列表页。","tasks":[{"id":"task-api-query","owner":"api-specialist","action":"create","docType":"api","fileName":"opportunity-query.api.json","purpose":"补查询 Gateway","acceptanceCriteria":["存在查询 Gateway 文档"]},{"id":"task-page-list","owner":"page-specialist","action":"create","docType":"page","fileName":"opportunityList.page.json","purpose":"补列表页","acceptanceCriteria":["列表页绑定查询 Gateway"],"dependsOn":["task-api-query"],"contextHints":["query 方法绑定 task-api-query，并把 fileId 回填到 callGateway.gatewayFileId"]}]}\n</execution_plan>',
+      '<tool name="create_json_file">\n{"docType":"api","baseName":"opportunity-query","content":{"id":"opportunity-query","name":"opportunityQuery","type":"api-gateway","meta":{"taskType":"G","routeUrl":"/opportunity/query","requestBodyType":"obj","exitWhenError":false,"logLevel":1},"nodes":[],"edges":[]}}\n</tool>',
+      '接口任务已完成。',
+      '<tool name="create_json_file">\n{"docType":"page","baseName":"opportunityList","content":{"name":"opportunityList","methods":{"query":{"params":[],"body":[{"type":"callGateway","gatewayFileId":"api-query-file"}]}}}}\n</tool>',
+      '页面任务已完成。',
+    ];
+    const client: AgentChatClient = {
+      chatStream: vi.fn(async function* (request) {
+        capturedRequests.push({
+          messages: request.messages.map((message) => ({
+            role: message.role,
+            content: message.content,
+          })),
+        });
+        yield { delta: responses.shift() ?? '' };
+      }),
+    };
+    const createFile = vi
+      .fn()
+      .mockResolvedValueOnce({
+        summary: 'Created opportunity-query.api.json',
+        output: {
+          file: {
+            fileId: 'api-query-file',
+            name: 'opportunity-query.api.json',
+            path: 'api.api-query-file',
+            docType: 'api',
+          },
+        },
+      })
+      .mockResolvedValueOnce({
+        summary: 'Created opportunityList.page.json',
+        output: {
+          file: {
+            fileId: 'page-list-file',
+            name: 'opportunityList.page.json',
+            path: 'page.page-list-file',
+            docType: 'page',
+          },
+        },
+      });
+    const loop = createLoop(
+      client,
+      new ToolRegistry([
+        { name: 'list_files', description: 'List files', inputSchema: '{}', execute: vi.fn() },
+        { name: 'read_json', description: 'Read file', inputSchema: '{}', execute: vi.fn() },
+      ]),
+      new ToolRegistry([
+        { name: 'list_files', description: 'List files', inputSchema: '{}', execute: vi.fn() },
+        { name: 'read_json', description: 'Read file', inputSchema: '{}', execute: vi.fn() },
+        {
+          name: 'create_json_file',
+          description: 'Create file',
+          inputSchema: '{}',
+          execute: createFile,
+        },
+        { name: 'patch_json', description: 'Patch file', inputSchema: '{}', execute: vi.fn() },
+        { name: 'replace_json', description: 'Replace file', inputSchema: '{}', execute: vi.fn() },
+        { name: 'modify_json', description: 'Modify file', inputSchema: '{}', execute: vi.fn() },
+      ]),
+    );
+
+    await expect(
+      loop.run({
+        history: [],
+        prompt: '创建商机查询接口并绑定列表页',
+        model: 'demo-model',
+        thinkingEnabled: false,
+        requestExecutionConfirmation: async () => 'confirmed',
+      }),
+    ).resolves.toBe('');
+
+    const pageRequest = capturedRequests.find((entry) =>
+      entry.messages.some(
+        (message) =>
+          message.role === 'user' &&
+          message.content.includes('"task-page-list"') &&
+          message.content.includes('api-query-file'),
+      ),
+    );
+
+    expect(pageRequest).toBeTruthy();
+    expect(
+      pageRequest?.messages.some(
+        (message) =>
+          message.role === 'user' &&
+          message.content.includes('callGateway.gatewayFileId') &&
+          message.content.includes('api-query-file'),
+      ),
+    ).toBe(true);
+    expect(createFile).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        docType: 'page',
+        content: expect.objectContaining({
+          methods: expect.objectContaining({
+            query: expect.objectContaining({
+              body: expect.arrayContaining([
+                expect.objectContaining({
+                  type: 'callGateway',
+                  gatewayFileId: 'api-query-file',
+                }),
+              ]),
+            }),
+          }),
+        }),
+      }),
+    );
+  });
+
   it('repairs malformed specialist tool JSON before failing the task', async () => {
     const createFile = vi.fn(async () => ({
       summary: 'Created opportunityList.page.json',
@@ -529,29 +642,36 @@ describe('AgentLoop', () => {
 
   it('lets create tasks recover when the first create_json_file already conflicts with an existing file', async () => {
     const client = createStreamingClient([
-      '<execution_plan>\n{"summary":"准备补机会审批接口。","tasks":[{"id":"task-api-approval","owner":"api-specialist","action":"create","docType":"api","fileName":"opportunity.api.json.txt","purpose":"补审批接口","acceptanceCriteria":["接口文档包含审批相关动作"]}]}\n</execution_plan>',
-      '<tool name="create_json_file">\n{"docType":"api","baseName":"opportunity","content":{"name":"opportunityApi"}}\n</tool>',
-      '<tool name="read_json">\n{"name":"opportunity.api.json.txt"}\n</tool>',
-      '<tool name="replace_json">\n{"name":"opportunity.api.json.txt","content":{"name":"opportunityApi","interfaces":[{"name":"submitApproval"}]}}\n</tool>',
+      '<execution_plan>\n{"summary":"准备补机会审批接口。","tasks":[{"id":"task-api-approval","owner":"api-specialist","action":"create","docType":"api","fileName":"opportunity-submit.api.json","purpose":"补审批接口","acceptanceCriteria":["接口文档包含审批相关动作"]}]}\n</execution_plan>',
+      '<tool name="create_json_file">\n{"docType":"api","baseName":"opportunity-submit","content":{"id":"opportunity-submit","name":"opportunitySubmit","type":"api-gateway","meta":{"taskType":"P","routeUrl":"/opportunity/submit","requestBodyType":"obj","exitWhenError":false,"logLevel":1},"nodes":[],"edges":[]}}\n</tool>',
+      '<tool name="read_json">\n{"name":"opportunity-submit.api.json"}\n</tool>',
+      '<tool name="replace_json">\n{"name":"opportunity-submit.api.json","content":{"id":"opportunity-submit","name":"opportunitySubmit","type":"api-gateway","meta":{"taskType":"P","routeUrl":"/opportunity/submit","requestBodyType":"obj","exitWhenError":false,"logLevel":1},"nodes":[],"edges":[]}}\n</tool>',
       '接口任务已完成。',
     ]);
     const createFile = vi
       .fn()
       .mockRejectedValue(
         new Error(
-          'Supported JSON document already exists: opportunity.api.json.txt. Use replace_json or modify_json instead.',
+          'Supported JSON document already exists: opportunity-submit.api.json. Use replace_json or modify_json instead.',
         ),
       );
     const readJson = vi.fn(async () => ({
-      summary: 'Read opportunity.api.json.txt',
+      summary: 'Read opportunity-submit.api.json',
       output: {
-        file: { fileId: 'api-file', name: 'opportunity.api.json.txt', docType: 'api' },
-        content: { name: 'opportunityApi', interfaces: [] },
+        file: { fileId: 'api-file', name: 'opportunity-submit.api.json', docType: 'api' },
+        content: {
+          id: 'opportunity-submit',
+          name: 'opportunitySubmit',
+          type: 'api-gateway',
+          meta: { taskType: 'P', routeUrl: '/opportunity/submit' },
+          nodes: [],
+          edges: [],
+        },
       },
     }));
     const replaceJson = vi.fn(async () => ({
-      summary: 'Replaced opportunity.api.json.txt',
-      output: { file: { fileId: 'api-file', name: 'opportunity.api.json.txt', docType: 'api' } },
+      summary: 'Replaced opportunity-submit.api.json',
+      output: { file: { fileId: 'api-file', name: 'opportunity-submit.api.json', docType: 'api' } },
     }));
     const statuses: string[] = [];
     const loop = createLoop(
@@ -802,7 +922,7 @@ describe('AgentLoop', () => {
   it('feeds read-only tool errors back into planning and still allows a final answer', async () => {
     const client = createStreamingClient([
       '<tool name="read_json">\n{"fileId":"missing"}\n</tool>',
-      '当前没有找到目标文档，你可以直接让我新建相关 shadow docs。',
+      '当前没有找到目标文档，你可以直接让我新建相关页面、Gateway 或模型文件。',
     ]);
     const readJson = vi.fn(async () => {
       throw new Error('Supported JSON document not found: missing');
@@ -894,14 +1014,14 @@ describe('AgentLoop', () => {
 
   it('batches consecutive cleanup delete tasks into one delete_json_file call', async () => {
     const client = createStreamingClient([
-      '<execution_plan>\n{"summary":"准备删除旧的 shadow docs。","tasks":[{"id":"task-delete-page","owner":"cleanup-specialist","action":"delete","docType":"page","fileName":"opportunityList.page.json","purpose":"删除旧列表页","acceptanceCriteria":["删除 opportunityList.page.json"]},{"id":"task-delete-api","owner":"cleanup-specialist","action":"delete","docType":"api","fileName":"opportunityList.api.json.txt","purpose":"删除旧接口","acceptanceCriteria":["删除 opportunityList.api.json.txt"]},{"id":"task-delete-model","owner":"cleanup-specialist","action":"delete","docType":"model","fileName":"opportunity.model.json.txt","purpose":"删除旧模型","acceptanceCriteria":["删除 opportunity.model.json.txt"]},{"id":"task-verify-empty","owner":"cleanup-specialist","action":"delete","docType":"page","fileName":"(none)","purpose":"验证工作区已清空","acceptanceCriteria":["工作区为空"]}]}\n</execution_plan>',
+      '<execution_plan>\n{"summary":"准备删除旧文件。","tasks":[{"id":"task-delete-page","owner":"cleanup-specialist","action":"delete","docType":"page","fileName":"opportunityList.page.json","purpose":"删除旧列表页","acceptanceCriteria":["删除 opportunityList.page.json"]},{"id":"task-delete-api","owner":"cleanup-specialist","action":"delete","docType":"api","fileName":"opportunityList.api.json","purpose":"删除旧接口","acceptanceCriteria":["删除 opportunityList.api.json"]},{"id":"task-delete-model","owner":"cleanup-specialist","action":"delete","docType":"model","fileName":"opportunity.model.json.txt","purpose":"删除旧模型","acceptanceCriteria":["删除 opportunity.model.json.txt"]},{"id":"task-verify-empty","owner":"cleanup-specialist","action":"delete","docType":"page","fileName":"(none)","purpose":"验证工作区已清空","acceptanceCriteria":["工作区为空"]}]}\n</execution_plan>',
     ]);
     const deleteToolExecute = vi.fn(async () => ({
       summary: '已删除 3 个文档',
       output: {
         files: [
           { fileId: 'page-file', name: 'opportunityList.page.json', docType: 'page' },
-          { fileId: 'api-file', name: 'opportunityList.api.json.txt', docType: 'api' },
+          { fileId: 'api-file', name: 'opportunityList.api.json', docType: 'api' },
           { fileId: 'model-file', name: 'opportunity.model.json.txt', docType: 'model' },
         ],
       },
@@ -927,7 +1047,7 @@ describe('AgentLoop', () => {
     await expect(
       loop.run({
         history: [],
-        prompt: '删除全部 shadow docs',
+        prompt: '删除全部旧文件',
         model: 'demo-model',
         thinkingEnabled: false,
         requestExecutionConfirmation: async () => 'confirmed',
@@ -938,7 +1058,7 @@ describe('AgentLoop', () => {
     expect(deleteToolExecute).toHaveBeenCalledWith({
       names: [
         'opportunityList.page.json',
-        'opportunityList.api.json.txt',
+        'opportunityList.api.json',
         'opportunity.model.json.txt',
       ],
     });

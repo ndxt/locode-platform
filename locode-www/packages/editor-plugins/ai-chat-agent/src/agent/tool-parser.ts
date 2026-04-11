@@ -14,7 +14,7 @@ const EXECUTION_PLAN_PATTERN = /<execution_plan\s*>([\s\S]*?)<\/execution_plan>/
 
 const DOC_SUFFIXES = {
   page: '.page.json',
-  api: '.api.json.txt',
+  api: '.api.json',
   model: '.model.json.txt',
 } as const;
 
