@@ -80,6 +80,8 @@ const pageCompositionSkill: AgentSkill = {
     'JSFunction 必须使用当前格式：`{ "type": "JSFunction", "params": ["record"], "body": "return record.id" }`；不要生成旧 `__type` 格式。',
     '绝对禁止把 JSFunction 对象放在 `children` 位置。`children` 只接受三种值：纯字符串、表达式字符串 `"{{ ... }}"`、SchemaNode 数组。如果需要动态文本，用表达式字符串即可，不要用 JSFunction。',
     '组件契约中 `type: "function"` 的 prop（如 `pagination.showTotal`、`rowSelection.getCheckboxProps`、`columns[].sorter`）必须使用 JSFunction 格式，不要写成普通字符串或模板字面量。',
+    '如果组件契约里的 prop 类型是 `string` 但 `allowExpression: true`，那就只能写普通字符串或表达式字符串 `"{{ ... }}"`，不要写 JSFunction 对象。',
+    '例如 `Tag.props.color` 必须写成 `"green"` 或 `"{{ record.status === \'done\' ? \'green\' : \'orange\' }}"`，不能写 `{ "type": "JSFunction", ... }`。',
     '示例：`"showTotal": { "type": "JSFunction", "params": ["total"], "body": "return \\`共 ${total} 条\\`" }`。',
     '`state` 中每个字段使用 `{ "type": "string|number|boolean|object|array", "default": ... }`。',
     '`params` 用来定义页面入参，例如 `{ "id": { "type": "string", "description": "记录ID" } }`。',

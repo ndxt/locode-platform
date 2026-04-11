@@ -83,6 +83,7 @@ function buildRoleConstraints(role: AgentWorkerRole): string[] {
         '给表格列追加新列时，优先使用 JSON Pointer 的 `/.../columns/-`；不要对不存在的 `children/-`、`props.columns/-` 或模糊路径做追加。',
         '优先使用 create_json_file、patch_json 产出或更新 .page.json；只有简单单点修改才用 modify_json，大块整体改写才用 replace_json。',
         '如果同名 .page.json 已存在，就不要再 create_json_file，直接按修改已有文件处理。',
+        '像 `Tag.props.color` 这种字符串型 prop，如果需要动态值，只能写表达式字符串 `"{{ ... }}"`，不能写 JSFunction；否则运行时会把它当字符串处理并报错。',
       ];
     case 'api-specialist':
       return [

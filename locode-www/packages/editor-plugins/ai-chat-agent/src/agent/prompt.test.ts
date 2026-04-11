@@ -62,6 +62,8 @@ describe('buildSystemPrompt', () => {
     expect(prompt).toContain('先 `read_json` 确认目标 Table 节点和现有 `columns`');
     expect(prompt).toContain('优先使用 JSON Pointer 的 `/.../columns/-`');
     expect(prompt).toContain('JSFunction 必须使用当前格式');
+    expect(prompt).toContain('Tag.props.color');
+    expect(prompt).toContain('只能写表达式字符串 `"{{ ... }}"`');
     expect(prompt).toContain(
       '`methods.{name}` 使用 `{ "params": ["values"], "body": ActionChain }`',
     );
