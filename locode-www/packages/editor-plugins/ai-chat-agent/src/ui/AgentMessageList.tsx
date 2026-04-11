@@ -692,10 +692,12 @@ function ActorTimelineNode({
 
 function ConfirmationTimelineNode({
   message,
+  onOpenFile,
   onConfirmRequest,
   onCancelRequest,
 }: {
   message: AgentConfirmationRequestMessage;
+  onOpenFile: ((file: AgentSummaryFileChange) => void) | undefined;
   onConfirmRequest: ((messageId: string) => void) | undefined;
   onCancelRequest: ((messageId: string) => void) | undefined;
 }) {
@@ -774,11 +776,12 @@ function ConfirmationTimelineNode({
                 </div>
               </div>
               <div className="divide-y divide-border-ide/60">
-                {items.map((target) => (
-                  <div
-                    key={`${target.change}-${target.name}`}
-                    className="px-2.5 py-1.5"
-                  >
+                {items.map((target) => {
+                  const canOpenTarget =
+                    Boolean(onOpenFile && target.fileId) &&
+                    (target.change === 'modified' || target.change === 'deleted');
+
+                  const content = (
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-1.5">
@@ -798,8 +801,31 @@ function ConfirmationTimelineNode({
                         ) : null}
                       </div>
                     </div>
-                  </div>
-                ))}
+                  );
+
+                  return (
+                    <div key={`${target.change}-${target.name}`} className="px-2.5 py-1.5">
+                      {canOpenTarget ? (
+                        <button
+                          type="button"
+                          className="block w-full rounded-md px-1.5 py-1 text-left transition-colors hover:bg-bg-panel focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/40"
+                          onClick={() =>
+                            onOpenFile?.({
+                              fileId: target.fileId!,
+                              name: target.name,
+                              docType: target.docType,
+                              change: target.change,
+                            })
+                          }
+                        >
+                          {content}
+                        </button>
+                      ) : (
+                        content
+                      )}
+                    </div>
+                  );
+                })}
               </div>
             </div>
           ))}
@@ -899,6 +925,7 @@ export function AgentMessageList({
               <ConfirmationTimelineNode
                 key={block.message.id}
                 message={block.message}
+                onOpenFile={onOpenFile}
                 onConfirmRequest={onConfirmRequest}
                 onCancelRequest={onCancelRequest}
               />

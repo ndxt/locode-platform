@@ -257,6 +257,9 @@ describe('AgentPanel', () => {
       expect(screen.getByText('执行计划确认')).toBeInTheDocument();
     });
 
+    fireEvent.click(screen.getByText('orders.page.json'));
+    expect(execute).toHaveBeenCalledWith('tab.open', { fileId: 'page-file' });
+
     fireEvent.click(screen.getByRole('button', { name: '确认执行' }));
 
     await waitFor(() => {
@@ -367,6 +370,9 @@ describe('AgentPanel', () => {
     });
 
     expect(pluginContext.dialogs.confirm).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByText('orders.page.json'));
+    expect(execute).toHaveBeenCalledWith('tab.open', { fileId: 'page-file' });
+
     fireEvent.click(screen.getByRole('button', { name: '确认执行' }));
 
     await waitFor(() => {

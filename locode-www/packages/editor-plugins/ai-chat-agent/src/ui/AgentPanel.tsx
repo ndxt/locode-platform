@@ -636,16 +636,63 @@ function dedupePlanTargets(targets: AgentPlanTarget[]): AgentPlanTarget[] {
   return Array.from(map.values());
 }
 
-function planTasksToTargets(tasks: AgentExecutionTask[]): AgentPlanTarget[] {
-  return tasks.map((task) => ({
-    name: task.fileName,
-    docType: task.docType,
-    change:
-      task.action === 'create' ? 'created' : task.action === 'delete' ? 'deleted' : 'modified',
-    ...(task.purpose ? { purpose: task.purpose } : {}),
-    owner: task.owner,
-    acceptanceCriteria: task.acceptanceCriteria,
-  }));
+function getPlanTargetQueryFileType(docType: AgentExecutionTask['docType']): 'page' | 'db' {
+  return docType === 'page' ? 'page' : 'db';
+}
+
+function getPlanTargetStorageName(fileName: string, docType: AgentExecutionTask['docType']): string {
+  if (docType === 'page') {
+    return fileName.endsWith('.page.json') ? fileName.slice(0, -'.page.json'.length) : fileName;
+  }
+  if (docType === 'api') {
+    return fileName.endsWith('.api.json.txt') ? fileName : `${fileName}.api.json.txt`;
+  }
+  return fileName.endsWith('.model.json.txt') ? fileName : `${fileName}.model.json.txt`;
+}
+
+function resolvePlanTargetFileId(
+  task: AgentExecutionTask,
+  pluginContext?: PluginContext,
+): string | undefined {
+  const options = pluginContext?.filesystem?.queryFileOptions?.(getPlanTargetQueryFileType(task.docType)) ?? [];
+  if (options.length === 0) {
+    return undefined;
+  }
+  const fullName = task.fileName.trim();
+  const storageName = getPlanTargetStorageName(fullName, task.docType);
+  const normalizedCandidates = new Set(
+    [fullName, storageName]
+      .map((value) => value.trim().toLowerCase())
+      .filter(Boolean),
+  );
+
+  const matched = options.find((option) => {
+    const label = typeof option.label === 'string' ? option.label.trim().toLowerCase() : '';
+    return normalizedCandidates.has(label);
+  });
+
+  return typeof matched?.rawValue === 'string' && matched.rawValue.trim()
+    ? matched.rawValue
+    : undefined;
+}
+
+function planTasksToTargets(tasks: AgentExecutionTask[], pluginContext?: PluginContext): AgentPlanTarget[] {
+  return tasks.map((task) => {
+    const fileId =
+      task.action === 'modify' || task.action === 'delete'
+        ? resolvePlanTargetFileId(task, pluginContext)
+        : undefined;
+    return {
+      name: task.fileName,
+      docType: task.docType,
+      change:
+        task.action === 'create' ? 'created' : task.action === 'delete' ? 'deleted' : 'modified',
+      ...(fileId ? { fileId } : {}),
+      ...(task.purpose ? { purpose: task.purpose } : {}),
+      owner: task.owner,
+      acceptanceCriteria: task.acceptanceCriteria,
+    };
+  });
 }
 
 function buildExecutionConfirmationNote(targets: AgentPlanTarget[]): string {
@@ -1525,7 +1572,7 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
           for (const task of plan.tasks) {
             taskTitles.set(task.id, `${describeAgentRole(task.owner)} · ${task.fileName}`);
           }
-          const targets = dedupePlanTargets(planTasksToTargets(plan.tasks));
+          const targets = dedupePlanTargets(planTasksToTargets(plan.tasks, pluginContext));
           const messageId = addMessage({
             kind: 'confirmation_request',
             requestType: 'execution_plan',
