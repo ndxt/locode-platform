@@ -1,6 +1,18 @@
-import type { ChatRequest, RunAttachmentInput, ThinkingConfig } from '@shenbi/ai-contracts';
+import type {
+  AgentTracePromptSection,
+  ChatRequest,
+  ChatStreamChunk,
+  RunAttachmentInput,
+  ThinkingConfig,
+} from '@shenbi/ai-contracts';
 import { Conversation } from './conversation';
-import { buildPlannerSystemPrompt, buildSpecialistSystemPrompt } from './prompt';
+import {
+  buildPlannerPromptSections,
+  buildPlannerSystemPrompt,
+  buildSpecialistPromptSections,
+  buildSpecialistSystemPrompt,
+  createPromptSection,
+} from './prompt';
 import { parseExecutionPlan, parseToolCall } from './tool-parser';
 import type {
   AgentDatabaseSelectionCandidate,
@@ -9,6 +21,7 @@ import type {
   AgentRunOptions,
   AgentRuntimeRole,
   AgentTaskArtifact,
+  AgentTurnTraceDraft,
   AgentWorkerRole,
 } from './types';
 import { createSpecialistSkillRegistry, type SkillRegistry } from '../skills/registry';
@@ -22,7 +35,7 @@ export interface AgentChatClient {
   chatStream(
     request: ChatRequest,
     options?: { signal?: AbortSignal },
-  ): AsyncIterable<{ delta?: string; preparedUserMessage?: string }>;
+  ): AsyncIterable<ChatStreamChunk>;
 }
 
 export interface AgentLoopOptions {
@@ -147,6 +160,92 @@ function createAbortError(message: string): Error {
   const error = new Error(message);
   error.name = 'AbortError';
   return error;
+}
+
+function createTraceId(prefix: string): string {
+  return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+function buildConversationHistorySection(messages: ChatRequest['messages']): AgentTracePromptSection | null {
+  if (messages.length <= 2) {
+    return null;
+  }
+  const historyLines = messages
+    .slice(1, -1)
+    .map((message) => `${message.role.toUpperCase()}:\n${message.content}`)
+    .join('\n\n');
+  if (!historyLines.trim()) {
+    return null;
+  }
+  return createPromptSection({
+    id: 'conversation-history',
+    kind: 'conversation_history',
+    title: 'Conversation History',
+    source: 'conversation/history',
+    content: historyLines,
+  });
+}
+
+function buildTraceRequest(
+  request: Omit<ChatRequest, 'trace'>,
+  traceSessionId: string | undefined,
+  traceDraft: AgentTurnTraceDraft,
+): ChatRequest {
+  const historySection = buildConversationHistorySection(request.messages);
+  const promptSections = historySection
+    ? [...traceDraft.promptSections, historySection]
+    : [...traceDraft.promptSections];
+  return {
+    ...request,
+    ...(traceSessionId
+      ? {
+        trace: {
+          traceSessionId,
+          clientCallId: createTraceId('call'),
+          turnId: createTraceId('turn'),
+          role: traceDraft.role,
+          ...(traceDraft.taskId ? { taskId: traceDraft.taskId } : {}),
+          iteration: traceDraft.iteration,
+          phase: traceDraft.phase,
+          skillIds: [...traceDraft.skillIds],
+          toolNames: [...traceDraft.toolNames],
+          taskSummary: traceDraft.taskSummary,
+          promptSections,
+          ...(traceDraft.breakpointPolicy ? { breakpointPolicy: traceDraft.breakpointPolicy } : {}),
+        },
+      }
+      : {}),
+  };
+}
+
+function createTaskBriefSection(content: string, source: string): AgentTracePromptSection {
+  return createPromptSection({
+    id: createTraceId('task'),
+    kind: 'task_brief',
+    title: 'Task Brief',
+    source,
+    content,
+  });
+}
+
+function createRepairSection(content: string, source: string): AgentTracePromptSection {
+  return createPromptSection({
+    id: createTraceId('repair'),
+    kind: 'repair_prompt',
+    title: 'Repair Prompt',
+    source,
+    content,
+  });
+}
+
+function createToolObservationSection(content: string, source: string): AgentTracePromptSection {
+  return createPromptSection({
+    id: createTraceId('tool-observation'),
+    kind: 'tool_observation',
+    title: 'Tool Observation',
+    source,
+    content,
+  });
 }
 
 function createPlanningContinuationPrompt(toolName: string, summary: string, output: unknown) {
@@ -1021,8 +1120,10 @@ export class AgentLoop {
   ): Promise<{ message: string; artifacts: AgentTaskArtifact[] }> {
     const tools = getSpecialistToolRegistry(this.executionTools, task.owner);
     const skills = createSpecialistSkillRegistry(task.owner);
+    const systemPromptSections = buildSpecialistPromptSections(task.owner, skills, tools);
     const conversation = new Conversation(buildSpecialistSystemPrompt(task.owner, skills, tools));
-    conversation.addUserMessage(createTaskPrompt(options.prompt, plan, task, dependencyArtifacts));
+    const taskPrompt = createTaskPrompt(options.prompt, plan, task, dependencyArtifacts);
+    conversation.addUserMessage(taskPrompt);
 
     const thinking: ThinkingConfig = {
       type: options.thinkingEnabled ? 'enabled' : 'disabled',
@@ -1032,6 +1133,19 @@ export class AgentLoop {
     let attemptedDuplicateCreateFallback = false;
     let attemptedObjectContentFallback = false;
     const artifactMap = new Map<string, AgentTaskArtifact>();
+    let nextTraceSections: AgentTracePromptSection[] = [
+      createTaskBriefSection(taskPrompt, `${task.owner}/task-brief`),
+      ...(dependencyArtifacts.length > 0
+        ? [createPromptSection({
+          id: `${task.id}-dependency-artifacts`,
+          kind: 'dependency_artifacts',
+          title: 'Dependency Artifacts',
+          source: `${task.owner}/dependencies`,
+          content: JSON.stringify(dependencyArtifacts, null, 2),
+        })]
+        : []),
+    ];
+    let phase = 'task_execution';
 
     for (let iteration = 0; iteration < this.maxIterations; iteration += 1) {
       this.emitStatus(
@@ -1040,13 +1154,28 @@ export class AgentLoop {
         iteration === 0 ? 'Starting specialist task' : `Continuing specialist task ${iteration}`,
         task.id,
       );
-      const { responseText, streamedThoughtText } = await this.streamResponse(
+      const traceRequest = buildTraceRequest(
         {
           messages: conversation.toChatMessages(),
           model: options.model,
           thinking,
           stream: true,
         },
+        options.traceSessionId,
+        {
+          role: task.owner,
+          taskId: task.id,
+          iteration,
+          phase,
+          taskSummary: `${task.id}: ${task.fileName}`,
+          promptSections: [...systemPromptSections, ...nextTraceSections],
+          toolNames: tools.list().map((tool) => tool.name),
+          skillIds: skills.list().map((skill) => skill.id),
+        },
+      );
+      const turnId = traceRequest.trace?.turnId;
+      const { responseText, streamedThoughtText } = await this.streamResponse(
+        traceRequest,
         {
           ...(options.signal ? { signal: options.signal } : {}),
           ...(options.onEvent ? { onEvent: options.onEvent } : {}),
@@ -1066,7 +1195,18 @@ export class AgentLoop {
       }
 
       if (/<execution_plan\b/i.test(responseText)) {
-        conversation.addUserMessage(createSpecialistRepairPrompt());
+        const repairPrompt = createSpecialistRepairPrompt();
+        conversation.addUserMessage(repairPrompt);
+        nextTraceSections = [createRepairSection(repairPrompt, `${task.owner}/execution-plan-repair`)];
+        phase = 'repair';
+        options.onEvent?.({
+          type: 'repair_triggered',
+          agentRole: task.owner,
+          taskId: task.id,
+          reason: 'specialist 输出了 execution_plan',
+          repairPrompt,
+          ...(turnId ? { turnId } : {}),
+        });
         this.emitStatus(options, task.owner, 'Repairing specialist response', task.id);
         continue;
       }
@@ -1077,9 +1217,18 @@ export class AgentLoop {
       } catch (error) {
         if (/<tool\b/i.test(responseText)) {
           const message = error instanceof Error ? error.message : 'Tool input is invalid';
-          conversation.addUserMessage(
-            createMalformedSpecialistToolInputRepairPrompt(task, message),
-          );
+          const repairPrompt = createMalformedSpecialistToolInputRepairPrompt(task, message);
+          conversation.addUserMessage(repairPrompt);
+          nextTraceSections = [createRepairSection(repairPrompt, `${task.owner}/tool-json-repair`)];
+          phase = 'repair';
+          options.onEvent?.({
+            type: 'repair_triggered',
+            agentRole: task.owner,
+            taskId: task.id,
+            reason: message,
+            repairPrompt,
+            ...(turnId ? { turnId } : {}),
+          });
           this.emitStatus(options, task.owner, 'Repairing specialist response', task.id);
           continue;
         }
@@ -1088,7 +1237,18 @@ export class AgentLoop {
       if (!parsedToolCall) {
         const finalText = extractUserFacingAssistantText(responseText);
         if (!hasExecutedMutatingTool) {
-          conversation.addUserMessage(createMissingTaskExecutionPrompt(task));
+          const repairPrompt = createMissingTaskExecutionPrompt(task);
+          conversation.addUserMessage(repairPrompt);
+          nextTraceSections = [createRepairSection(repairPrompt, `${task.owner}/missing-execution-repair`)];
+          phase = 'repair';
+          options.onEvent?.({
+            type: 'repair_triggered',
+            agentRole: task.owner,
+            taskId: task.id,
+            reason: 'specialist 尚未执行写工具',
+            repairPrompt,
+            ...(turnId ? { turnId } : {}),
+          });
           this.emitStatus(options, task.owner, 'Repairing specialist response', task.id);
           continue;
         }
@@ -1116,15 +1276,21 @@ export class AgentLoop {
         for (const artifact of extractArtifactsFromToolOutput(task, result.output)) {
           artifactMap.set(`${artifact.taskId}:${artifact.fileId}`, artifact);
         }
-        conversation.addUserMessage(
-          createSpecialistToolObservationPrompt(
-            task,
-            parsedToolCall.name,
-            result.summary,
-            result.output,
-            hasExecutedMutatingTool,
-          ),
+        const observationPrompt = createSpecialistToolObservationPrompt(
+          task,
+          parsedToolCall.name,
+          result.summary,
+          result.output,
+          hasExecutedMutatingTool,
         );
+        conversation.addUserMessage(observationPrompt);
+        nextTraceSections = [
+          createToolObservationSection(
+            observationPrompt,
+            `${task.owner}/tool/${parsedToolCall.name}`,
+          ),
+        ];
+        phase = 'tool_observation';
       } catch (error) {
         const message = error instanceof Error ? error.message : 'Tool execution failed';
         options.onEvent?.({
@@ -1144,7 +1310,18 @@ export class AgentLoop {
           )
         ) {
           attemptedPatchFallback = true;
-          conversation.addUserMessage(createPatchFallbackPrompt(task, message));
+          const repairPrompt = createPatchFallbackPrompt(task, message);
+          conversation.addUserMessage(repairPrompt);
+          nextTraceSections = [createRepairSection(repairPrompt, `${task.owner}/patch-fallback`)];
+          phase = 'repair';
+          options.onEvent?.({
+            type: 'repair_triggered',
+            agentRole: task.owner,
+            taskId: task.id,
+            reason: message,
+            repairPrompt,
+            ...(turnId ? { turnId } : {}),
+          });
           this.emitStatus(options, task.owner, 'Repairing specialist response', task.id);
           continue;
         }
@@ -1155,7 +1332,18 @@ export class AgentLoop {
           /already exists/i.test(message)
         ) {
           attemptedDuplicateCreateFallback = true;
-          conversation.addUserMessage(createDuplicateCreateFallbackPrompt(task, message));
+          const repairPrompt = createDuplicateCreateFallbackPrompt(task, message);
+          conversation.addUserMessage(repairPrompt);
+          nextTraceSections = [createRepairSection(repairPrompt, `${task.owner}/duplicate-create-fallback`)];
+          phase = 'repair';
+          options.onEvent?.({
+            type: 'repair_triggered',
+            agentRole: task.owner,
+            taskId: task.id,
+            reason: message,
+            repairPrompt,
+            ...(turnId ? { turnId } : {}),
+          });
           this.emitStatus(options, task.owner, 'Repairing specialist response', task.id);
           continue;
         }
@@ -1169,9 +1357,18 @@ export class AgentLoop {
           /content must be a JSON object/i.test(message)
         ) {
           attemptedObjectContentFallback = true;
-          conversation.addUserMessage(
-            createObjectContentFallbackPrompt(task, parsedToolCall.name, message),
-          );
+          const repairPrompt = createObjectContentFallbackPrompt(task, parsedToolCall.name, message);
+          conversation.addUserMessage(repairPrompt);
+          nextTraceSections = [createRepairSection(repairPrompt, `${task.owner}/object-content-fallback`)];
+          phase = 'repair';
+          options.onEvent?.({
+            type: 'repair_triggered',
+            agentRole: task.owner,
+            taskId: task.id,
+            reason: message,
+            repairPrompt,
+            ...(turnId ? { turnId } : {}),
+          });
           this.emitStatus(options, task.owner, 'Repairing specialist response', task.id);
           continue;
         }
@@ -1277,6 +1474,7 @@ export class AgentLoop {
   }
 
   async run(options: AgentRunOptions): Promise<string> {
+    const plannerPromptSections = buildPlannerPromptSections(this.plannerSkills, this.plannerTools);
     const conversation = new Conversation(
       buildPlannerSystemPrompt(this.plannerSkills, this.plannerTools),
       options.history,
@@ -1287,6 +1485,10 @@ export class AgentLoop {
     const thinking: ThinkingConfig = {
       type: options.thinkingEnabled ? 'enabled' : 'disabled',
     };
+    let nextTraceSections: AgentTracePromptSection[] = [
+      createTaskBriefSection(options.prompt, 'planner/task-brief'),
+    ];
+    let phase = 'planning';
 
     for (let iteration = 0; iteration < this.maxIterations; iteration += 1) {
       this.emitStatus(
@@ -1294,15 +1496,30 @@ export class AgentLoop {
         'planner',
         iteration === 0 ? 'Planning request' : `Continuing planning after inspection ${iteration}`,
       );
+      const traceRequest = buildTraceRequest(
+        {
+          messages: conversation.toChatMessages(),
+          model: options.model,
+          ...(remainingTurnAttachments ? { attachments: remainingTurnAttachments } : {}),
+          thinking,
+          stream: true,
+        },
+        options.traceSessionId,
+        {
+          role: 'planner',
+          iteration,
+          phase,
+          taskSummary: options.prompt,
+          promptSections: [...plannerPromptSections, ...nextTraceSections],
+          toolNames: this.plannerTools.list().map((tool) => tool.name),
+          skillIds: this.plannerSkills.list().map((skill) => skill.id),
+          ...(options.breakpointPolicy ? { breakpointPolicy: options.breakpointPolicy } : {}),
+        },
+      );
+      const turnId = traceRequest.trace?.turnId;
       const { responseText, streamedAssistantText, streamedThoughtText, preparedUserMessage } =
         await this.streamResponse(
-          {
-            messages: conversation.toChatMessages(),
-            model: options.model,
-            ...(remainingTurnAttachments ? { attachments: remainingTurnAttachments } : {}),
-            thinking,
-            stream: true,
-          },
+          traceRequest,
           {
             ...(options.signal ? { signal: options.signal } : {}),
             ...(options.onEvent ? { onEvent: options.onEvent } : {}),
@@ -1322,6 +1539,17 @@ export class AgentLoop {
           summary: '已完成思考过程，点击查看',
         });
       }
+      if (
+        iteration === 0
+        && options.breakpointPolicy === 'after_planner_first_turn'
+        && options.waitForPlannerResume
+      ) {
+        await options.waitForPlannerResume({
+          responseText,
+          ...(preparedUserMessage ? { preparedUserMessage } : {}),
+          thoughtText: streamedThoughtText,
+        });
+      }
 
       let parsedExecutionPlan = null;
       try {
@@ -1329,7 +1557,17 @@ export class AgentLoop {
       } catch (error) {
         if (/<execution_plan\b/i.test(responseText)) {
           const message = error instanceof Error ? error.message : 'Execution plan is invalid';
-          conversation.addUserMessage(createExecutionPlanRepairPrompt(message));
+          const repairPrompt = createExecutionPlanRepairPrompt(message);
+          conversation.addUserMessage(repairPrompt);
+          nextTraceSections = [createRepairSection(repairPrompt, 'planner/execution-plan-repair')];
+          phase = 'repair';
+          options.onEvent?.({
+            type: 'repair_triggered',
+            agentRole: 'planner',
+            reason: message,
+            repairPrompt,
+            ...(turnId ? { turnId } : {}),
+          });
           this.emitStatus(options, 'planner', 'Repairing execution plan');
           continue;
         }
@@ -1343,6 +1581,11 @@ export class AgentLoop {
         }
 
         const executablePlan = await this.bindModelTaskDatabases(parsedExecutionPlan.plan, options);
+        options.onEvent?.({
+          type: 'plan_parsed',
+          agentRole: 'planner',
+          plan: executablePlan,
+        });
         this.emitStatus(options, 'planner', 'Waiting for execution confirmation');
         const confirmation = await options.requestExecutionConfirmation(executablePlan);
         if (confirmation !== 'confirmed') {
@@ -1360,7 +1603,17 @@ export class AgentLoop {
         const finalText = extractUserFacingAssistantText(responseText);
         if (!finalText) {
           options.onEvent?.({ type: 'assistant_reset' });
-          conversation.addUserMessage(createPlannerResponseRepairPrompt());
+          const repairPrompt = createPlannerResponseRepairPrompt();
+          conversation.addUserMessage(repairPrompt);
+          nextTraceSections = [createRepairSection(repairPrompt, 'planner/response-repair')];
+          phase = 'repair';
+          options.onEvent?.({
+            type: 'repair_triggered',
+            agentRole: 'planner',
+            reason: 'planner 没有输出合法回复、工具或 execution_plan',
+            repairPrompt,
+            ...(turnId ? { turnId } : {}),
+          });
           this.emitStatus(options, 'planner', 'Repairing planner response');
           continue;
         }
@@ -1387,11 +1640,18 @@ export class AgentLoop {
 
       conversation.addAssistantMessage(parsedToolCall.raw);
       if (!isReadOnlyToolName(parsedToolCall.name)) {
-        conversation.addToolObservation(
+        const observationPrompt = conversation.addToolObservation(
           parsedToolCall.name,
           'Planning stage blocked a mutating tool call.',
           { guidance: createBlockedMutatingToolPrompt(parsedToolCall.name) },
         );
+        nextTraceSections = [
+          createToolObservationSection(
+            observationPrompt,
+            `planner/blocked-tool/${parsedToolCall.name}`,
+          ),
+        ];
+        phase = 'tool_observation';
         this.emitStatus(options, 'planner', 'Preparing execution plan');
         continue;
       }
@@ -1404,14 +1664,34 @@ export class AgentLoop {
           options,
           'planner',
         );
-        conversation.addUserMessage(
-          createPlanningContinuationPrompt(parsedToolCall.name, result.summary, result.output),
+        const observationPrompt = createPlanningContinuationPrompt(
+          parsedToolCall.name,
+          result.summary,
+          result.output,
         );
+        conversation.addUserMessage(observationPrompt);
+        nextTraceSections = [
+          createToolObservationSection(
+            observationPrompt,
+            `planner/tool/${parsedToolCall.name}`,
+          ),
+        ];
+        phase = 'tool_observation';
       } catch (error) {
         const message = error instanceof Error ? error.message : 'Tool execution failed';
-        conversation.addUserMessage(
-          createPlanningContinuationPrompt(parsedToolCall.name, message, { error: message }),
+        const observationPrompt = createPlanningContinuationPrompt(
+          parsedToolCall.name,
+          message,
+          { error: message },
         );
+        conversation.addUserMessage(observationPrompt);
+        nextTraceSections = [
+          createToolObservationSection(
+            observationPrompt,
+            `planner/tool-error/${parsedToolCall.name}`,
+          ),
+        ];
+        phase = 'tool_observation';
         options.onEvent?.({
           type: 'tool_result',
           agentRole: 'planner',

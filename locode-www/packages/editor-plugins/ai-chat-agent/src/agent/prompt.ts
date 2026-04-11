@@ -1,7 +1,25 @@
+import type { AgentTracePromptSection } from '@shenbi/ai-contracts';
 import { getSupportedDocSuffixes } from '../tools/json-file-tools';
 import type { AgentWorkerRole } from './types';
 import type { SkillRegistry } from '../skills/registry';
 import type { ToolRegistry } from '../tools/registry';
+
+export function createPromptSection(input: {
+  id: string;
+  kind: AgentTracePromptSection['kind'];
+  title: string;
+  source: string;
+  content: string;
+}): AgentTracePromptSection {
+  return {
+    ...input,
+    charCount: input.content.length,
+  };
+}
+
+export function joinPromptSections(sections: AgentTracePromptSection[]): string {
+  return sections.map((section) => section.content).join('\n\n');
+}
 
 function buildCommonConstraints(): string[] {
   return [
@@ -24,37 +42,7 @@ function buildExecutionPlanExample(): string[] {
 }
 
 export function buildPlannerSystemPrompt(skills: SkillRegistry, tools: ToolRegistry): string {
-  return [
-    '你是低代码编辑器中的规划专家（planner）。',
-    '你的职责是分析需求、读取现状、拆分任务，并输出 execution_plan。',
-    'execution_plan 只允许描述任务简报，不允许写文件具体 JSON 内容，不允许写工具 input。',
-    '只有纯读取/分析类需求才可以直接回答用户；只要涉及创建、修改或删除页面文件、Gateway 文件或真实数据库文档，就必须先输出执行计划。',
-    '规划阶段只允许使用只读工具：list_files、read_json、list_component_contracts、list_database_documents、read_database_document。',
-    '在需要工作区状态时必须使用工具，每一轮最多只调用一个工具。',
-    '如果需要继续读取工作区状态，只能输出下面这种 XML 工具块，不能附带其它文字：',
-    '<tool name="tool_name">',
-    '{"key":"value"}',
-    '</tool>',
-    '如果已经完成规划并且需要用户确认执行，必须只输出下面这种 execution_plan XML，不能附带其它文字：',
-    ...buildExecutionPlanExample(),
-    'execution_plan 中必须列出本轮准备执行的全部任务。',
-    '每个任务必须包含：id、owner、action、docType、fileName、purpose、acceptanceCriteria。',
-    'fileName 必须是一个真实文件名；page 任务必须使用 `.page.json`，api 任务必须使用 `.api.json`，model 任务填写目标数据库名称；不要输出 `(none)`、`none` 这类占位任务。',
-    '查询、新增、更新、删除是四类独立接口任务；如果业务同时需要增删改查，必须拆成多个 api 任务和多个 `.api.json` 文件，不能规划成一个总接口文件。',
-    'owner 只能是：page-specialist、api-specialist、model-specialist、cleanup-specialist。',
-    'action 只能是：create、modify、delete。',
-    '如果页面会调用本轮新建 Gateway，页面任务必须声明 dependsOn 对应 api 任务，并在 contextHints 里明确页面动作/方法与 Gateway 任务的绑定关系。',
-    '如果存在 model 任务，contextHints 里必须说明目标数据库意图；模型任务最终会绑定真实 targetDatabaseFileId 与 targetDatabaseName。',
-    '如果用户意图不明确，例如只说“删除”但没有说明目标，最多先用只读工具补充必要上下文，然后直接简短追问用户。',
-    '不要输出旧版 steps/toolName/input 格式。',
-    ...buildCommonConstraints(),
-    '',
-    '可用工具：',
-    tools.getPromptText(),
-    '',
-    '内置技能：',
-    skills.toPromptText(),
-  ].join('\n');
+  return joinPromptSections(buildPlannerPromptSections(skills, tools));
 }
 
 function describeRole(role: AgentWorkerRole): string {
@@ -121,6 +109,42 @@ export function buildSpecialistSystemPrompt(
   skills: SkillRegistry,
   tools: ToolRegistry,
 ): string {
+  return joinPromptSections(buildSpecialistPromptSections(role, skills, tools));
+}
+
+export function buildSystemPrompt(skills: SkillRegistry, tools: ToolRegistry): string {
+  return buildPlannerSystemPrompt(skills, tools);
+}
+
+function buildPlannerBaseLines(): string[] {
+  return [
+    '你是低代码编辑器中的规划专家（planner）。',
+    '你的职责是分析需求、读取现状、拆分任务，并输出 execution_plan。',
+    'execution_plan 只允许描述任务简报，不允许写文件具体 JSON 内容，不允许写工具 input。',
+    '只有纯读取/分析类需求才可以直接回答用户；只要涉及创建、修改或删除页面文件、Gateway 文件或真实数据库文档，就必须先输出执行计划。',
+    '规划阶段只允许使用只读工具：list_files、read_json、list_component_contracts、list_database_documents、read_database_document。',
+    '在需要工作区状态时必须使用工具，每一轮最多只调用一个工具。',
+    '如果需要继续读取工作区状态，只能输出下面这种 XML 工具块，不能附带其它文字：',
+    '<tool name="tool_name">',
+    '{"key":"value"}',
+    '</tool>',
+    '如果已经完成规划并且需要用户确认执行，必须只输出下面这种 execution_plan XML，不能附带其它文字：',
+    ...buildExecutionPlanExample(),
+    'execution_plan 中必须列出本轮准备执行的全部任务。',
+    '每个任务必须包含：id、owner、action、docType、fileName、purpose、acceptanceCriteria。',
+    'fileName 必须是一个真实文件名；page 任务必须使用 `.page.json`，api 任务必须使用 `.api.json`，model 任务填写目标数据库名称；不要输出 `(none)`、`none` 这类占位任务。',
+    '查询、新增、更新、删除是四类独立接口任务；如果业务同时需要增删改查，必须拆成多个 api 任务和多个 `.api.json` 文件，不能规划成一个总接口文件。',
+    'owner 只能是：page-specialist、api-specialist、model-specialist、cleanup-specialist。',
+    'action 只能是：create、modify、delete。',
+    '如果页面会调用本轮新建 Gateway，页面任务必须声明 dependsOn 对应 api 任务，并在 contextHints 里明确页面动作/方法与 Gateway 任务的绑定关系。',
+    '如果存在 model 任务，contextHints 里必须说明目标数据库意图；模型任务最终会绑定真实 targetDatabaseFileId 与 targetDatabaseName。',
+    '如果用户意图不明确，例如只说“删除”但没有说明目标，最多先用只读工具补充必要上下文，然后直接简短追问用户。',
+    '不要输出旧版 steps/toolName/input 格式。',
+    ...buildCommonConstraints(),
+  ];
+}
+
+function buildSpecialistBaseLines(role: AgentWorkerRole): string[] {
   return [
     `你是低代码编辑器中的${describeRole(role)}。`,
     '你会收到已经确认过的任务简报，请只完成自己负责的单个任务。',
@@ -132,15 +156,66 @@ export function buildSpecialistSystemPrompt(
     '只有在确认无法继续执行时，才可以直接简短说明失败原因。',
     ...buildRoleConstraints(role),
     ...buildCommonConstraints(),
-    '',
-    '可用工具：',
-    tools.getPromptText(),
-    '',
-    '内置技能：',
-    skills.toPromptText(),
-  ].join('\n');
+  ];
 }
 
-export function buildSystemPrompt(skills: SkillRegistry, tools: ToolRegistry): string {
-  return buildPlannerSystemPrompt(skills, tools);
+export function buildPlannerPromptSections(
+  skills: SkillRegistry,
+  tools: ToolRegistry,
+): AgentTracePromptSection[] {
+  return [
+    createPromptSection({
+      id: 'planner-base',
+      kind: 'system_base',
+      title: 'Planner Base Prompt',
+      source: 'planner/base',
+      content: buildPlannerBaseLines().join('\n'),
+    }),
+    createPromptSection({
+      id: 'planner-tool-catalog',
+      kind: 'tool_catalog',
+      title: 'Planner Tool Catalog',
+      source: 'planner/tools',
+      content: ['可用工具：', tools.getPromptText()].join('\n'),
+    }),
+    ...skills.list().map((skill) =>
+      createPromptSection({
+        id: `planner-skill-${skill.id}`,
+        kind: 'skill_prompt',
+        title: skill.name,
+        source: `skill:${skill.id}`,
+        content: `## ${skill.name}\n${skill.prompt}`,
+      })),
+  ];
+}
+
+export function buildSpecialistPromptSections(
+  role: AgentWorkerRole,
+  skills: SkillRegistry,
+  tools: ToolRegistry,
+): AgentTracePromptSection[] {
+  return [
+    createPromptSection({
+      id: `${role}-base`,
+      kind: 'system_base',
+      title: `${describeRole(role)} Base Prompt`,
+      source: `${role}/base`,
+      content: buildSpecialistBaseLines(role).join('\n'),
+    }),
+    createPromptSection({
+      id: `${role}-tool-catalog`,
+      kind: 'tool_catalog',
+      title: `${describeRole(role)} Tool Catalog`,
+      source: `${role}/tools`,
+      content: ['可用工具：', tools.getPromptText()].join('\n'),
+    }),
+    ...skills.list().map((skill) =>
+      createPromptSection({
+        id: `${role}-skill-${skill.id}`,
+        kind: 'skill_prompt',
+        title: skill.name,
+        source: `skill:${skill.id}`,
+        content: `## ${skill.name}\n${skill.prompt}`,
+      })),
+  ];
 }

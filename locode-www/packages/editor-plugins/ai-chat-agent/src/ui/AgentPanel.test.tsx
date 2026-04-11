@@ -1,8 +1,9 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PluginContext, PluginPersistenceService } from '@shenbi/editor-plugin-api';
 import { AgentPanel } from './AgentPanel';
 import type { AgentChatClient } from '../agent/agent-loop';
+import { resetAgentTraceClientState } from '../trace/client-state';
 
 function createPersistence(initialValue?: unknown): PluginPersistenceService {
   const store = new Map<string, unknown>();
@@ -47,25 +48,118 @@ function createPersistenceHandle(initialValue?: unknown): {
 }
 
 function mockModelList() {
+  const traceDetails = new Map<string, unknown>();
   vi.stubGlobal(
     'fetch',
-    vi.fn(async () => ({
-      ok: true,
-      json: async () => ({
-        success: true,
-        data: [
-          {
-            id: 'demo-model',
-            name: 'Demo Model',
-            provider: 'demo',
+    vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/api/ai/models')) {
+        return {
+          ok: true,
+          json: async () => ({
+            success: true,
+            data: [
+              {
+                id: 'demo-model',
+                name: 'Demo Model',
+                provider: 'demo',
+              },
+            ],
+          }),
+        };
+      }
+      if (url.endsWith('/api/ai/debug/agent-traces/sessions')) {
+        const sessionId = 'trace-session-1';
+        const detail = {
+          id: sessionId,
+          status: 'running',
+          paused: false,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+          taskSummary: '测试 Trace',
+          roles: [],
+          breakpointPolicy: 'none',
+          turnCount: 0,
+          repairCount: 0,
+          warningCount: 0,
+          highRisk: false,
+          totalDurationMs: 0,
+          slowestTurnMs: 0,
+          maxPromptChars: 0,
+          maxOutputBytes: 0,
+          modelTurns: [],
+          clientEvents: [],
+          scorecard: {
+            summary: {
+              totalDurationMs: 0,
+              slowestTurnMs: 0,
+              turnCount: 0,
+              repairCount: 0,
+              toolRetryCount: 0,
+              maxPromptChars: 0,
+              maxOutputBytes: 0,
+              hasContextBloat: false,
+              hasLargeJsonRisk: false,
+              templateCandidate: false,
+            },
+            warnings: [],
+            highRisk: false,
+            highlights: [],
           },
-        ],
-      }),
-    })),
+        };
+        traceDetails.set(sessionId, detail);
+        return {
+          ok: true,
+          json: async () => ({
+            success: true,
+            data: {
+              sessionId,
+              session: detail,
+            },
+          }),
+        };
+      }
+      if (url.includes('/api/ai/debug/agent-traces/sessions/trace-session-1/events')) {
+        return {
+          ok: true,
+          json: async () => ({
+            success: true,
+            data: traceDetails.get('trace-session-1'),
+          }),
+        };
+      }
+      if (url.includes('/api/ai/debug/agent-traces/sessions/trace-session-1')) {
+        return {
+          ok: true,
+          json: async () => ({
+            success: true,
+            data: traceDetails.get('trace-session-1'),
+          }),
+        };
+      }
+      return {
+        ok: true,
+        json: async () => ({
+          success: true,
+          data: {
+            traceFile: '.ai-debug/agent-turns/mock.json',
+          },
+        }),
+      };
+    }),
   );
 }
 
 describe('AgentPanel', () => {
+  beforeEach(() => {
+    resetAgentTraceClientState();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    resetAgentTraceClientState();
+  });
+
   it('shows an execution plan confirmation before creating files and renders a single final result message', async () => {
     mockModelList();
 
@@ -201,6 +295,168 @@ describe('AgentPanel', () => {
       expect(screen.queryByText('正在理解需求，请稍候。')).not.toBeInTheDocument();
       expect(screen.getByText('执行计划确认')).toBeInTheDocument();
     });
+  });
+
+  it('pauses after the first planner turn and resumes without re-requesting planner', async () => {
+    const traceEvents: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.includes('/api/ai/models')) {
+          return {
+            ok: true,
+            json: async () => ({
+              success: true,
+              data: [{ id: 'demo-model', name: 'Demo Model', provider: 'demo' }],
+            }),
+          };
+        }
+        if (url.endsWith('/api/ai/debug/agent-traces/sessions')) {
+          return {
+            ok: true,
+            json: async () => ({
+              success: true,
+              data: {
+                sessionId: 'trace-session-1',
+                session: {
+                  id: 'trace-session-1',
+                  status: 'running',
+                  paused: false,
+                  createdAt: new Date().toISOString(),
+                  updatedAt: new Date().toISOString(),
+                  taskSummary: '创建订单页面',
+                  roles: [],
+                  breakpointPolicy: 'after_planner_first_turn',
+                  turnCount: 0,
+                  repairCount: 0,
+                  warningCount: 0,
+                  highRisk: false,
+                  totalDurationMs: 0,
+                  slowestTurnMs: 0,
+                  maxPromptChars: 0,
+                  maxOutputBytes: 0,
+                },
+              },
+            }),
+          };
+        }
+        if (url.includes('/api/ai/debug/agent-traces/sessions/trace-session-1/events')) {
+          traceEvents.push(String(init?.body ?? ''));
+          return {
+            ok: true,
+            json: async () => ({
+              success: true,
+              data: {
+                id: 'trace-session-1',
+                status: 'running',
+                paused: false,
+                createdAt: new Date().toISOString(),
+                updatedAt: new Date().toISOString(),
+                taskSummary: '创建订单页面',
+                roles: [],
+                breakpointPolicy: 'after_planner_first_turn',
+                turnCount: 0,
+                repairCount: 0,
+                warningCount: 0,
+                highRisk: false,
+                totalDurationMs: 0,
+                slowestTurnMs: 0,
+                maxPromptChars: 0,
+                maxOutputBytes: 0,
+                modelTurns: [],
+                clientEvents: [],
+                scorecard: {
+                  summary: {
+                    totalDurationMs: 0,
+                    slowestTurnMs: 0,
+                    turnCount: 0,
+                    repairCount: 0,
+                    toolRetryCount: 0,
+                    maxPromptChars: 0,
+                    maxOutputBytes: 0,
+                    hasContextBloat: false,
+                    hasLargeJsonRisk: false,
+                    templateCandidate: false,
+                  },
+                  warnings: [],
+                  highRisk: false,
+                  highlights: [],
+                },
+              },
+            }),
+          };
+        }
+        if (url.includes('/__shenbi_ai_agent_debug_log')) {
+          return {
+            ok: true,
+            json: async () => ({ success: true, data: { traceFile: 'mock' } }),
+          };
+        }
+        throw new Error(`Unexpected fetch url: ${url}`);
+      }),
+    );
+
+    const persistence = createPersistence();
+    const pluginContext = {
+      persistence,
+      commands: {
+        execute: vi.fn(),
+      },
+      filesystem: {
+        createFile: vi.fn(async () => 'created-orders-page'),
+        readFile: vi.fn(),
+        writeFile: vi.fn(),
+        deleteFile: vi.fn(),
+        queryFileOptions: vi.fn(() => []),
+      },
+    } satisfies PluginContext;
+
+    const responses = [
+      '<execution_plan>\n{"summary":"准备创建订单页面。","tasks":[{"id":"task-page-orders","owner":"page-specialist","action":"create","docType":"page","fileName":"orders.page.json","purpose":"创建订单页面","acceptanceCriteria":["生成 orders.page.json"]}]}\n</execution_plan>',
+      '<tool name="create_json_file">\n{"docType":"page","baseName":"orders","content":{"name":"orders"}}\n</tool>',
+      '已完成订单页面创建。',
+    ];
+    const client: AgentChatClient = {
+      chatStream: vi.fn(async function* () {
+        yield { delta: responses.shift() ?? '' };
+      }),
+    };
+
+    render(<AgentPanel pluginContext={pluginContext} client={client} />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('combobox')).toHaveValue('demo-model');
+    });
+
+    fireEvent.click(screen.getByLabelText('断点'));
+    fireEvent.change(screen.getByRole('textbox'), {
+      target: { value: '创建订单页面' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '发送' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Planner 首轮已暂停，可先查看 Trace 面板后继续执行。')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: '继续执行' })).toBeInTheDocument();
+    });
+
+    expect(client.chatStream).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: '继续执行' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('执行计划确认')).toBeInTheDocument();
+    });
+    expect(client.chatStream).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: '确认执行' }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/已完成创建 1 个页面文档。/)).toBeInTheDocument();
+    });
+
+    expect(client.chatStream).toHaveBeenCalledTimes(3);
+    expect(traceEvents.some((body) => body.includes('"kind":"pause"'))).toBe(true);
+    expect(traceEvents.some((body) => body.includes('"kind":"resume"'))).toBe(true);
   });
 
   it('background-opens a changed file immediately and only once across multiple patches', async () => {

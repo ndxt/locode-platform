@@ -45,16 +45,18 @@ export class Conversation {
   }
 
   addToolObservation(toolName: string, summary: string, output: unknown) {
+    const content = [
+      `Tool "${toolName}" finished.`,
+      `Summary: ${summary}`,
+      'Result JSON:',
+      JSON.stringify(output, null, 2),
+      'Continue. Either call exactly one next tool or answer the user directly.',
+    ].join('\n');
     this.messages.push({
       role: 'user',
-      content: [
-        `Tool "${toolName}" finished.`,
-        `Summary: ${summary}`,
-        'Result JSON:',
-        JSON.stringify(output, null, 2),
-        'Continue. Either call exactly one next tool or answer the user directly.',
-      ].join('\n'),
+      content,
     });
+    return content;
   }
 
   toChatMessages(): ChatMessageInput[] {

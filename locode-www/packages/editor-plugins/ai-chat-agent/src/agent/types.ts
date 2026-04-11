@@ -1,4 +1,8 @@
-import type { RunAttachmentInput } from '@shenbi/ai-contracts';
+import type {
+  AgentTraceBreakpointPolicy,
+  AgentTracePromptSection,
+  RunAttachmentInput,
+} from '@shenbi/ai-contracts';
 import type { ChatAttachmentRef } from '@shenbi/editor-plugin-ai-chat';
 
 export type AgentSummaryDocType = 'page' | 'api' | 'model' | 'unknown';
@@ -209,6 +213,8 @@ export type AgentLoopEvent =
   | { type: 'assistant_delta'; delta: string }
   | { type: 'tool_call'; agentRole: AgentRuntimeRole; taskId?: string; toolName: string; input: Record<string, unknown> }
   | { type: 'tool_result'; agentRole: AgentRuntimeRole; taskId?: string; toolName: string; ok: boolean; summary: string; output?: unknown }
+  | { type: 'plan_parsed'; agentRole: 'planner'; plan: AgentExecutionPlan }
+  | { type: 'repair_triggered'; agentRole: AgentRuntimeRole; taskId?: string; reason: string; repairPrompt: string; turnId?: string }
   | { type: 'prepared_user_message'; content: string }
   | { type: 'error'; message: string; agentRole?: AgentRuntimeRole; taskId?: string }
   | { type: 'done'; content: string };
@@ -225,5 +231,24 @@ export interface AgentRunOptions {
     candidates: AgentDatabaseSelectionCandidate[],
     tasks: AgentExecutionTask[],
   ) => Promise<AgentDatabaseSelectionResult>;
+  traceSessionId?: string;
+  breakpointPolicy?: AgentTraceBreakpointPolicy;
+  waitForPlannerResume?: (checkpoint: {
+    responseText: string;
+    preparedUserMessage?: string;
+    thoughtText: string;
+  }) => Promise<void>;
   onEvent?: (event: AgentLoopEvent) => void;
+}
+
+export interface AgentTurnTraceDraft {
+  role: AgentRuntimeRole;
+  taskId?: string;
+  iteration: number;
+  phase: string;
+  taskSummary: string;
+  promptSections: AgentTracePromptSection[];
+  toolNames: string[];
+  skillIds: string[];
+  breakpointPolicy?: AgentTraceBreakpointPolicy;
 }

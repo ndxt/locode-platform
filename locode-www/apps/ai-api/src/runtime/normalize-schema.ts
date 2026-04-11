@@ -320,7 +320,7 @@ function sanitizePropByContract(
       pushDiagnostic(diagnostics, componentType, propPath, value, 'drop', 'type=string');
       return undefined;
     case 'enum':
-      if (prop.enum?.includes(value)) {
+      if ((prop.enum ?? []).some((candidate) => candidate === value)) {
         return value;
       }
       pushDiagnostic(

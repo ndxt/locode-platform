@@ -1786,10 +1786,14 @@ function createRuntimeDeps(memory: AgentMemoryStore, trace?: RunTraceRecord): Ag
         const client = createClient(chatModelRef.provider);
         const model = requireModel(chatModelRef.model ?? requestedChatModel, 'chat');
         const thinking = getThinkingFromUnknown(request);
-        yield* client.streamChat(model, [
+        for await (const chunk of client.streamChat(model, [
           { role: 'system', content: 'You are a helpful low-code assistant.' },
           { role: 'user', content: buildUserMessageContent(prompt, attachments) },
-        ], thinking);
+        ], thinking)) {
+          if (chunk.text) {
+            yield { text: chunk.text };
+          }
+        }
       },
     },
     tools: createToolRegistry([
@@ -2061,6 +2065,11 @@ export function createAgentRuntime(memory: AgentMemoryStore = defaultMemory): Ag
             ? { preparedUserMessage: preparedRequest._preparedUserMessage }
             : {}),
           ...(result.durationMs !== undefined ? { durationMs: result.durationMs } : {}),
+          ...(result.requestId ? { requestId: result.requestId } : {}),
+          ...(result.reasoning !== undefined ? { providerReasoning: result.reasoning } : {}),
+          ...(result.providerReasoningUnavailable !== undefined
+            ? { providerReasoningUnavailable: result.providerReasoningUnavailable }
+            : {}),
           ...(result.inputTokens !== undefined || result.outputTokens !== undefined || result.tokensUsed !== undefined
             ? {
               tokensUsed: {
@@ -2095,7 +2104,23 @@ export function createAgentRuntime(memory: AgentMemoryStore = defaultMemory): Ag
           yield { preparedUserMessage: preparedRequest._preparedUserMessage };
         }
         for await (const chunk of client.streamChat(model, messages, request.thinking)) {
-          yield { delta: chunk.text };
+          yield {
+            ...(chunk.text !== undefined ? { delta: chunk.text } : {}),
+            ...(chunk.reasoningText !== undefined ? { providerReasoningDelta: chunk.reasoningText } : {}),
+            ...(chunk.requestId ? { requestId: chunk.requestId } : {}),
+            ...(chunk.providerReasoningUnavailable !== undefined
+              ? { providerReasoningUnavailable: chunk.providerReasoningUnavailable }
+              : {}),
+            ...(chunk.inputTokens !== undefined || chunk.outputTokens !== undefined || chunk.tokensUsed !== undefined
+              ? {
+                tokensUsed: {
+                  ...(chunk.inputTokens !== undefined ? { input: chunk.inputTokens } : {}),
+                  ...(chunk.outputTokens !== undefined ? { output: chunk.outputTokens } : {}),
+                  ...(chunk.tokensUsed !== undefined ? { total: chunk.tokensUsed } : {}),
+                },
+              }
+              : {}),
+          };
         }
       },
 

@@ -34,6 +34,8 @@ import type {
 import { useAgentModels } from '../hooks/useAgentModels';
 import { useAgentRunner } from '../hooks/useAgentRunner';
 import { useAgentSession } from '../hooks/useAgentSession';
+import { appendAgentTraceClientEvent } from '../trace/api';
+import { useAgentTraceClientState } from '../trace/client-state';
 import { AgentComposer } from './AgentComposer';
 import { AgentMessageList } from './AgentMessageList';
 import { ModelSelector } from './ModelSelector';
@@ -866,7 +868,8 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
     removeMessage,
     clearSession,
   } = useAgentSession(persistence);
-  const { isRunning, statusText, run, cancel } = useAgentRunner(pluginContext, client);
+  const { isRunning, isPaused, statusText, run, cancel, resume } = useAgentRunner(pluginContext, client);
+  const traceClientState = useAgentTraceClientState();
   const endRef = React.useRef<HTMLDivElement | null>(null);
   const composerTextareaRef = React.useRef<HTMLTextAreaElement | null>(null);
   const wasRunningRef = React.useRef(false);
@@ -882,6 +885,7 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
   >(null);
   const [draft, setDraft] = React.useState('');
   const [pendingAttachments, setPendingAttachments] = React.useState<PendingAttachment[]>([]);
+  const [breakpointPolicy, setBreakpointPolicy] = React.useState<'none' | 'after_planner_first_turn'>('none');
   const lastFailureReasonRef = React.useRef<string | undefined>(undefined);
   const lastSubmittedMessageIdRef = React.useRef<string | null>(null);
   const lastSubmittedAttachmentRefsRef = React.useRef<ChatAttachmentRef[]>([]);
@@ -925,7 +929,9 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
   }, [messages.length, latestMessageSignature, statusText]);
 
   const modelBlocked = !sessionHydrated || isLoading || Boolean(error) || groups.length === 0;
-  const statusDescription = describeStatus(statusText, isRunning);
+  const statusDescription = isPaused
+    ? 'Planner 首轮已暂停，可先查看 Trace 面板后继续执行。'
+    : describeStatus(statusText, isRunning);
 
   React.useEffect(() => {
     if (!sessionHydrated || modelBlocked) {
@@ -1079,8 +1085,21 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
         return;
       }
       void commands.execute('tab.open', { fileId: file.fileId });
+      if (traceClientState.currentSessionId) {
+        void appendAgentTraceClientEvent(traceClientState.currentSessionId, {
+          event: {
+            kind: 'file_opened',
+            summary: file.name,
+            payload: {
+              fileId: file.fileId,
+              name: file.name,
+              docType: file.docType,
+            },
+          },
+        }).catch(() => undefined);
+      }
     },
-    [commands],
+    [commands, traceClientState.currentSessionId],
   );
 
   const openChangedFilesInBackground = React.useCallback(
@@ -1101,6 +1120,19 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
             activate: false,
           });
           openedFileIds.push(file.fileId);
+          if (traceClientState.currentSessionId) {
+            void appendAgentTraceClientEvent(traceClientState.currentSessionId, {
+              event: {
+                kind: 'file_opened',
+                summary: file.name,
+                payload: {
+                  fileId: file.fileId,
+                  name: file.name,
+                  background: true,
+                },
+              },
+            }).catch(() => undefined);
+          }
         } catch {
           await new Promise((resolve) => {
             window.setTimeout(resolve, 120);
@@ -1111,6 +1143,19 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
               activate: false,
             });
             openedFileIds.push(file.fileId);
+            if (traceClientState.currentSessionId) {
+              void appendAgentTraceClientEvent(traceClientState.currentSessionId, {
+                event: {
+                  kind: 'file_opened',
+                  summary: file.name,
+                  payload: {
+                    fileId: file.fileId,
+                    name: file.name,
+                    background: true,
+                  },
+                },
+              }).catch(() => undefined);
+            }
           } catch (retryError) {
             const reason = retryError instanceof Error ? retryError.message : '未知错误';
             const warningMessage = `后台打开文件失败：${file.name}（${reason}）`;
@@ -1145,7 +1190,7 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
       }
       return { openedFileIds };
     },
-    [commands, feedback.notifications],
+    [commands, feedback.notifications, traceClientState.currentSessionId],
   );
 
   const handleToggleThought = React.useCallback(
@@ -1684,6 +1729,7 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
         ...(runAttachments.length > 0 ? { attachments: runAttachments } : {}),
         model,
         thinkingEnabled,
+        breakpointPolicy,
         requestExecutionConfirmation: async (plan) => {
           usedExecutionPlan = true;
           if (initialStatusMessageId) {
@@ -2017,6 +2063,7 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
       model,
       modelBlocked,
       openChangedFilesInBackground,
+      breakpointPolicy,
       persistence,
       resolveAllPendingConfirmations,
       removeMessage,
@@ -2096,6 +2143,33 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
             disabled={isRunning || !sessionHydrated}
           />
         </label>
+        <label className="flex shrink-0 cursor-pointer items-center gap-1.5 select-none pt-4">
+          <span className="text-[10px] uppercase tracking-wider text-text-secondary">断点</span>
+          <div
+            className={`relative inline-flex h-[18px] w-8 items-center rounded-full transition-colors ${
+              breakpointPolicy === 'after_planner_first_turn'
+                ? 'bg-[var(--debug-accent)]'
+                : 'border border-border-ide bg-bg-canvas'
+            }`}
+          >
+            <span
+              className={`inline-block h-[12px] w-[12px] rounded-full transition-transform ${
+                breakpointPolicy === 'after_planner_first_turn'
+                  ? 'translate-x-[18px] bg-white'
+                  : 'translate-x-[2px] bg-text-secondary'
+              }`}
+            />
+          </div>
+          <input
+            type="checkbox"
+            className="sr-only"
+            checked={breakpointPolicy === 'after_planner_first_turn'}
+            onChange={(event: ChangeEvent<HTMLInputElement>) =>
+              setBreakpointPolicy(event.target.checked ? 'after_planner_first_turn' : 'none')
+            }
+            disabled={isRunning || !sessionHydrated}
+          />
+        </label>
       </div>
 
       {!sessionHydrated ? (
@@ -2137,11 +2211,25 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
           <div className="mt-3 ml-2 border-l border-border-ide/80 pl-3">
             <div className="rounded-lg border border-cyan-400/20 bg-cyan-500/5 px-3 py-2 text-[11px] text-text-secondary">
               <div className="flex items-center gap-2">
-                {isRunning ? (
+                {isRunning && !isPaused ? (
                   <LoaderCircle size={12} className="animate-spin text-cyan-400" />
                 ) : null}
                 <span>{statusDescription}</span>
               </div>
+              {isPaused ? (
+                <div className="mt-2 flex items-center gap-2">
+                  <button
+                    type="button"
+                    className="rounded border border-border-ide bg-bg-canvas px-2 py-1 text-[11px] text-text-primary transition-colors hover:bg-hover-bg"
+                    onClick={resume}
+                  >
+                    继续执行
+                  </button>
+                  <span className="text-[10px] text-text-muted">
+                    当前不会重复请求 planner 首轮模型。
+                  </span>
+                </div>
+              ) : null}
             </div>
           </div>
         ) : null}
