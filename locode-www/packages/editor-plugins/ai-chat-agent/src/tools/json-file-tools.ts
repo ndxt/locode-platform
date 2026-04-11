@@ -40,6 +40,86 @@ interface PatchJsonOperationInput {
   oldValue?: unknown;
 }
 
+function createGeneratedNodeId(componentType: string, usedIds: Set<string>): string {
+  const normalized =
+    componentType
+      .trim()
+      .replace(/[^a-zA-Z0-9]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .toLowerCase() || 'node';
+
+  let candidate = '';
+  do {
+    const randomSuffix =
+      typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID().slice(0, 8)
+        : Math.random().toString(36).slice(2, 10);
+    candidate = `${normalized}-${randomSuffix}`;
+  } while (usedIds.has(candidate));
+
+  usedIds.add(candidate);
+  return candidate;
+}
+
+function normalizePageSchemaNodeIds<T>(value: T, usedIds: Set<string>): T {
+  if (Array.isArray(value)) {
+    return value.map((item) => normalizePageSchemaNodeIds(item, usedIds)) as T;
+  }
+
+  if (!value || typeof value !== 'object') {
+    return value;
+  }
+
+  const record = value as Record<string, unknown>;
+  const normalizedEntries = Object.entries(record).map(([key, child]) => [
+    key,
+    normalizePageSchemaNodeIds(child, usedIds),
+  ]);
+  const normalizedRecord = Object.fromEntries(normalizedEntries) as Record<string, unknown>;
+
+  if (typeof normalizedRecord.component === 'string') {
+    if (
+      normalizedRecord.component === 'Table' &&
+      !Array.isArray(normalizedRecord.columns) &&
+      normalizedRecord.props &&
+      typeof normalizedRecord.props === 'object' &&
+      !Array.isArray(normalizedRecord.props) &&
+      Array.isArray((normalizedRecord.props as Record<string, unknown>).columns)
+    ) {
+      const nextProps = { ...(normalizedRecord.props as Record<string, unknown>) };
+      normalizedRecord.columns = nextProps.columns as unknown[];
+      delete nextProps.columns;
+      normalizedRecord.props = nextProps;
+    }
+
+    const existingId =
+      typeof normalizedRecord.id === 'string' ? normalizedRecord.id.trim() : '';
+
+    if (existingId && !usedIds.has(existingId)) {
+      usedIds.add(existingId);
+      normalizedRecord.id = existingId;
+    } else {
+      normalizedRecord.id = createGeneratedNodeId(normalizedRecord.component, usedIds);
+    }
+  }
+
+  return normalizedRecord as T;
+}
+
+function normalizePageSchemaContent(content: Record<string, unknown>): Record<string, unknown> {
+  return normalizePageSchemaNodeIds(content, new Set<string>());
+}
+
+function normalizeContentForDocType(
+  docType: SupportedDocType,
+  content: Record<string, unknown>,
+): Record<string, unknown> {
+  if (docType === 'page') {
+    return normalizePageSchemaContent(content);
+  }
+  return content;
+}
+
 function requireFilesystem(context: PluginContext): PluginFileSystemService {
   if (!context.filesystem) {
     throw new Error('Plugin filesystem service is unavailable');
@@ -348,6 +428,10 @@ export function createJsonFileTools(context: PluginContext): AgentTool[] {
         if (!content || typeof content !== 'object' || Array.isArray(content)) {
           throw new Error('create_json_file content must be a JSON object');
         }
+        const normalizedContent = normalizeContentForDocType(
+          docType,
+          content as Record<string, unknown>,
+        );
         const safeBaseName = sanitizeBaseName(baseName, docType);
         const storageName =
           DOC_CONFIG[docType].fileType === 'page'
@@ -365,7 +449,7 @@ export function createJsonFileTools(context: PluginContext): AgentTool[] {
         const fileId = await requireFilesystem(context).createFile(
           storageName,
           DOC_CONFIG[docType].fileType,
-          content as Record<string, unknown>,
+          normalizedContent,
           typeof input.parentId === 'string' ? input.parentId : undefined,
         );
         const createdMeta: SupportedJsonFile = {
@@ -428,7 +512,11 @@ export function createJsonFileTools(context: PluginContext): AgentTool[] {
           throw new Error('replace_json content must be a JSON object');
         }
         const { meta } = await readSupportedFile(context, fileIdentifier, fileCache);
-        await requireFilesystem(context).writeFile(meta.fileId, content as Record<string, unknown>);
+        const normalizedContent = normalizeContentForDocType(
+          meta.docType,
+          content as Record<string, unknown>,
+        );
+        await requireFilesystem(context).writeFile(meta.fileId, normalizedContent);
         return {
           summary: `Replaced ${meta.name}`,
           output: {
@@ -457,7 +545,10 @@ export function createJsonFileTools(context: PluginContext): AgentTool[] {
           throw new Error('modify_json requires path');
         }
         const { meta, content } = await readSupportedFile(context, fileIdentifier, fileCache);
-        const nextContent = setJsonPathValue(content, path, input.value);
+        const nextContent = normalizeContentForDocType(
+          meta.docType,
+          setJsonPathValue(content, path, input.value),
+        );
         await requireFilesystem(context).writeFile(meta.fileId, nextContent);
         return {
           summary: `Updated ${meta.name} at ${path}`,
@@ -490,7 +581,10 @@ export function createJsonFileTools(context: PluginContext): AgentTool[] {
         }
 
         const { meta, content } = await readSupportedFile(context, fileIdentifier, fileCache);
-        const nextContent = applyJsonPatchOperations(content, operations);
+        const nextContent = normalizeContentForDocType(
+          meta.docType,
+          applyJsonPatchOperations(content, operations),
+        );
         await requireFilesystem(context).writeFile(meta.fileId, nextContent);
         const operationSummary = summarizePatchOperations(operations);
         return {

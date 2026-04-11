@@ -322,6 +322,46 @@ describe('compiler/schema', () => {
     expect(compiled.compiledColumns?.[0]?.ifFn?.fn(createCtx({ showColumn: true }))).toBe(true);
   });
 
+  it('兼容从 props.columns 读取表格列定义', () => {
+    const resolver = createResolver({ Table: 'table', Tag: 'span' });
+    const schema: SchemaNode = {
+      component: 'Table',
+      props: {
+        columns: [
+          {
+            title: '状态',
+            dataIndex: 'status',
+            render: { component: 'Tag', children: '{{text}}' },
+          },
+        ],
+      } as any,
+    };
+
+    const compiled = compileSchema(schema, resolver);
+    if (Array.isArray(compiled)) {
+      throw new Error('预期编译结果为单节点');
+    }
+
+    expect(compiled.compiledColumns).toHaveLength(1);
+    expect(compiled.compiledColumns?.[0]?.config.dataIndex).toBe('status');
+    expect(compiled.compiledColumns?.[0]?.compiledRender?.componentType).toBe('Tag');
+  });
+
+  it('遇到非法的非数组 columns 配置时不会崩溃', () => {
+    const resolver = createResolver({ Table: 'table' });
+    const schema: SchemaNode = {
+      component: 'Table',
+      columns: { title: '状态' } as any,
+    };
+
+    const compiled = compileSchema(schema, resolver);
+    if (Array.isArray(compiled)) {
+      throw new Error('预期编译结果为单节点');
+    }
+
+    expect(compiled.compiledColumns).toBeUndefined();
+  });
+
   it('loop 会分离为 dataFn/keyFn/body', () => {
     const resolver = createResolver({ Tag: 'span' });
     const schema: SchemaNode = {

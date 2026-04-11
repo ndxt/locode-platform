@@ -268,7 +268,7 @@ function compileStyle(style: SchemaNode['style']): Record<string, any> | Compile
 }
 
 function compileColumns(columns: SchemaNode['columns'], resolver: ComponentResolver, parentNodeId?: string): CompiledColumn[] | undefined {
-  if (!columns || columns.length === 0) {
+  if (!Array.isArray(columns) || columns.length === 0) {
     return undefined;
   }
 
@@ -334,6 +334,18 @@ function compileColumns(columns: SchemaNode['columns'], resolver: ComponentResol
 
     return compiled;
   });
+}
+
+function resolveNodeColumns(node: SchemaNode): SchemaNode['columns'] {
+  if (Array.isArray(node.columns)) {
+    return node.columns;
+  }
+
+  const propColumns = node.props && typeof node.props === 'object' && !Array.isArray(node.props)
+    ? (node.props as Record<string, unknown>).columns
+    : undefined;
+
+  return Array.isArray(propColumns) ? (propColumns as SchemaNode['columns']) : undefined;
 }
 
 function compileChildren(
@@ -557,7 +569,7 @@ function compileNode(node: SchemaNode, resolver: ComponentResolver): CompiledNod
   const style = compileStyle(node.style);
   const compiledChildrenInfo = compileChildren(node, resolver);
   const compiledSlots = compileSlots(node.slots, resolver);
-  const compiledColumns = compileColumns(node.columns, resolver, node.id);
+  const compiledColumns = compileColumns(resolveNodeColumns(node), resolver, node.id);
   const loop = compileLoop(node.loop, node, resolver);
 
   if (compiledChildrenInfo.staticChildren !== undefined) {

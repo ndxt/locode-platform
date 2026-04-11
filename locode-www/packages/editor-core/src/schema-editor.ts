@@ -19,6 +19,19 @@ function isSchemaNode(value: unknown): value is SchemaNode {
   return Boolean(value) && typeof value === 'object' && typeof (value as SchemaNode).component === 'string';
 }
 
+function getNodeColumns(node: SchemaNode) {
+  if (Array.isArray(node.columns)) {
+    return node.columns;
+  }
+
+  const propColumns =
+    node.props && typeof node.props === 'object' && !Array.isArray(node.props)
+      ? (node.props as Record<string, unknown>).columns
+      : undefined;
+
+  return Array.isArray(propColumns) ? propColumns : undefined;
+}
+
 function getNodeLabel(node: SchemaNode): string {
   if (typeof node.id === 'string' && node.id.trim().length > 0) {
     return `${node.id} (${node.component})`;
@@ -33,8 +46,9 @@ function buildTreeNode(node: SchemaNode, path: string): EditorTreeNode {
         .map((child, index) => buildTreeNode(child, `${path}.children.${index}`))
     : [];
 
-  if (Array.isArray(node.columns)) {
-    node.columns.forEach((col, index) => {
+  const columns = getNodeColumns(node);
+  if (Array.isArray(columns)) {
+    columns.forEach((col, index) => {
       const colPath = `${path}.columns.${index}`;
       const colChildren: EditorTreeNode[] = [];
 
@@ -73,9 +87,10 @@ function findTreePathBySchemaId(node: SchemaNode, path: string, schemaNodeId: st
     return path;
   }
 
-  if (Array.isArray(node.columns)) {
-    for (let index = 0; index < node.columns.length; index += 1) {
-      const col = node.columns[index];
+  const columns = getNodeColumns(node);
+  if (Array.isArray(columns)) {
+    for (let index = 0; index < columns.length; index += 1) {
+      const col = columns[index];
       if (!col) continue;
       const colPath = `${path}.columns.${index}`;
       if (isSchemaNode(col.render)) {

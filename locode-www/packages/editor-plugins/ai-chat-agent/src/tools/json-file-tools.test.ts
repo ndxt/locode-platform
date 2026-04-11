@@ -49,6 +49,24 @@ function createCommands(): PluginCommandService {
   };
 }
 
+function collectSchemaNodeIds(value: unknown): string[] {
+  if (Array.isArray(value)) {
+    return value.flatMap((item) => collectSchemaNodeIds(item));
+  }
+
+  if (!value || typeof value !== 'object') {
+    return [];
+  }
+
+  const record = value as Record<string, unknown>;
+  const nested = Object.values(record).flatMap((item) => collectSchemaNodeIds(item));
+  if (typeof record.component !== 'string') {
+    return nested;
+  }
+
+  return [typeof record.id === 'string' ? record.id : '', ...nested];
+}
+
 describe('createJsonFileTools', () => {
   it('lists formal page files and supported txt json db files', async () => {
     const filesystem = createFilesystem();
@@ -188,6 +206,137 @@ describe('createJsonFileTools', () => {
       title: '商机列表（Patch）',
       description: '列表页描述',
       status: 'draft',
+    });
+  });
+
+  it('ensures every page schema node has a unique id during create and patch updates', async () => {
+    const filesystem = createFilesystem();
+    const tools = createJsonFileTools({ filesystem } satisfies PluginContext);
+    const createFile = tools.find((tool) => tool.name === 'create_json_file');
+    const patchJson = tools.find((tool) => tool.name === 'patch_json');
+
+    await createFile!.execute({
+      docType: 'page',
+      baseName: 'opportunityForm',
+      content: {
+        name: 'opportunityForm',
+        body: [
+          {
+            component: 'Container',
+            children: [
+              {
+                id: 'preset-form',
+                component: 'Form',
+                children: [
+                  {
+                    component: 'Form.Item',
+                    children: [{ component: 'Input' }],
+                  },
+                ],
+              },
+              {
+                id: 'preset-form',
+                component: 'Button',
+                children: '提交',
+              },
+            ],
+          },
+        ],
+      },
+    });
+
+    const createdContent = (filesystem.createFile as ReturnType<typeof vi.fn>).mock.calls[0]?.[2];
+    const createdIds = collectSchemaNodeIds(createdContent);
+
+    expect(createdIds.length).toBeGreaterThan(0);
+    expect(createdIds.every((id) => typeof id === 'string' && id.length > 0)).toBe(true);
+    expect(new Set(createdIds).size).toBe(createdIds.length);
+    expect(createdIds).toContain('preset-form');
+
+    await patchJson!.execute({
+      fileId: 'created-opportunityForm',
+      operations: [
+        {
+          op: 'add',
+          path: '/dialogs',
+          value: [
+            {
+              component: 'Modal',
+              children: [
+                {
+                  component: 'Descriptions',
+                  children: [
+                    {
+                      component: 'Descriptions.Item',
+                      children: {
+                        component: 'Tag',
+                        children: '高优先级',
+                      },
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+
+    const patchedContent = (filesystem.writeFile as ReturnType<typeof vi.fn>).mock.calls.at(-1)?.[1];
+    const patchedIds = collectSchemaNodeIds(patchedContent);
+
+    expect(patchedIds.length).toBeGreaterThan(createdIds.length);
+    expect(patchedIds.every((id) => typeof id === 'string' && id.length > 0)).toBe(true);
+    expect(new Set(patchedIds).size).toBe(patchedIds.length);
+    expect((patchedContent as { dialogs?: unknown[] }).dialogs).toHaveLength(1);
+  });
+
+  it('moves Table columns from props.columns to the root-level columns field', async () => {
+    const filesystem = createFilesystem();
+    const tools = createJsonFileTools({ filesystem } satisfies PluginContext);
+    const createFile = tools.find((tool) => tool.name === 'create_json_file');
+
+    await createFile!.execute({
+      docType: 'page',
+      baseName: 'opportunityList',
+      content: {
+        name: 'opportunityList',
+        body: [
+          {
+            component: 'Table',
+            props: {
+              rowKey: 'id',
+              columns: [
+                {
+                  title: '商机名称',
+                  dataIndex: 'name',
+                  key: 'name',
+                },
+                {
+                  title: '状态',
+                  dataIndex: 'status',
+                  key: 'status',
+                  render: {
+                    component: 'Tag',
+                    children: '{{ record.status }}',
+                  },
+                },
+              ],
+            },
+          },
+        ],
+      },
+    });
+
+    const createdContent = (filesystem.createFile as ReturnType<typeof vi.fn>).mock.calls.at(-1)?.[2] as {
+      body?: Array<Record<string, unknown>>;
+    };
+    const tableNode = createdContent.body?.[0];
+
+    expect(Array.isArray(tableNode?.columns)).toBe(true);
+    expect(Array.isArray((tableNode?.props as Record<string, unknown> | undefined)?.columns)).toBe(false);
+    expect((tableNode?.columns as Array<Record<string, unknown>>)[1]?.render).toMatchObject({
+      component: 'Tag',
     });
   });
 

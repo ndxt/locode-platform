@@ -73,6 +73,8 @@ function buildRoleConstraints(role: AgentWorkerRole): string[] {
       return [
         '你只负责正式页面文件任务，页面文件后缀是 .page.json。',
         '生成或大幅修改页面前，先判断需要的页面组件；核心组件必须先用 read_component_contracts 读取真实 ComponentContract。',
+        '每个 SchemaNode 都必须带唯一 id，包括 body、children、slots、dialogs、Table 列 render/editRender 等嵌套节点；缺 id 会导致画布无法选中组件。',
+        'Table 列定义必须写在 Table 节点根级 `columns`，不要写到 `props.columns`；否则编辑器无法正确识别列树和列内 render 节点。',
         '优先使用 create_json_file、patch_json 产出或更新 .page.json；只有简单单点修改才用 modify_json，大块整体改写才用 replace_json。',
         '如果同名 .page.json 已存在，就不要再 create_json_file，直接按修改已有文件处理。',
       ];

@@ -49,7 +49,9 @@ describe('buildSystemPrompt', () => {
     );
     expect(prompt).toContain('PageSchema 的渲染入口必须是 `body: SchemaNode | SchemaNode[]`');
     expect(prompt).toContain('组件节点必须使用 SchemaNode');
+    expect(prompt).toContain('每个 SchemaNode 都必须带唯一 id');
     expect(prompt).toContain('Table 的列应该写在 Table 节点的 `columns` 数组');
+    expect(prompt).toContain('不要写到 `props.columns`');
     expect(prompt).toContain('JSFunction 必须使用当前格式');
     expect(prompt).toContain(
       '`methods.{name}` 使用 `{ "params": ["values"], "body": ActionChain }`',
