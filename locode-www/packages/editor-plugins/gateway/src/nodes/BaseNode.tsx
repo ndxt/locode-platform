@@ -4,10 +4,13 @@
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Handle, Position, type NodeProps, useUpdateNodeInternals } from '@xyflow/react';
+import { useDiagnosticStore } from '@shenbi/editor-ui';
 import type { GatewayNodeData, GatewayNodeKind } from '../types';
-import { NODE_CONTRACTS, PORT_TYPE_COLORS, getContractInputs, getContractOutputs } from '../types';
+import { NODE_CONTRACTS, PORT_TYPE_COLORS, getNodeInputs, getNodeOutputs } from '../types';
 import { useGatewayCanvasCallbacks } from '../components/GatewayCanvasContext';
+import { useGatewaySidebarState } from '../components/gateway-sidebar-state';
 import {
+  Box,
   Play,
   Square,
   Variable,
@@ -23,27 +26,32 @@ import {
   Trash2,
   ArrowLeftRight,
 } from 'lucide-react';
-
-const iconMap = {
-  Play,
-  Square,
-  Variable,
-  FileJson,
-  Database,
-  GitBranch,
-  Repeat,
-  Plus,
-  LogOut,
-  SkipForward,
-} as const;
-
-type IconName = keyof typeof iconMap;
+import * as LucideIcons from 'lucide-react';
 
 export type NodeMenuAction = 'duplicate' | 'delete' | 'change';
 
 export interface BaseNodeProps extends NodeProps {
   data: GatewayNodeData;
   children?: React.ReactNode;
+}
+
+type LucideIconComponent = React.ComponentType<{
+  size?: number;
+  className?: string;
+  strokeWidth?: number;
+}>;
+
+function renderNodeIcon(iconName?: string): React.ReactNode {
+  if (!iconName) {
+    return <Box size={14} className="gateway-node__icon" />;
+  }
+
+  const Icon = (LucideIcons as unknown as Record<string, LucideIconComponent>)[iconName];
+  if (!Icon) {
+    return <Box size={14} className="gateway-node__icon" />;
+  }
+
+  return <Icon size={14} className="gateway-node__icon" />;
 }
 
 function getHandleStyle(
@@ -138,12 +146,30 @@ function NodeContextMenu({ nodeId, kind, description, onAction, onClose }: NodeC
 
 export function BaseNode({ id, data, selected, children }: BaseNodeProps) {
   const { onAddNode, onNodeMenuAction, onRunToNode } = useGatewayCanvasCallbacks();
+  const sidebarState = useGatewaySidebarState();
+  const diagnosticUpdatedAt = useDiagnosticStore((state) =>
+    sidebarState.fileId ? state.files[sidebarState.fileId]?.updatedAt : undefined,
+  );
+  void diagnosticUpdatedAt;
   const [mouseDownTime, setMouseDownTime] = useState<number>(0);
   const [menuOpen, setMenuOpen] = useState(false);
+  const nodeRef = useRef<HTMLDivElement>(null);
   const contract = NODE_CONTRACTS[data.kind as GatewayNodeKind];
-  const inputs = contract ? getContractInputs(contract) : [];
-  const outputs = contract ? getContractOutputs(contract) : [];
+  const inputs = contract ? getNodeInputs(data.kind as GatewayNodeKind, data.config, contract) : [];
+  const outputs = contract ? getNodeOutputs(data.kind as GatewayNodeKind, data.config, contract) : [];
   const updateNodeInternals = useUpdateNodeInternals();
+  const displayType = contract?.displayNameKey ?? '';
+  const displayName = data.label;
+  const showType = Boolean(displayType && displayType !== displayName);
+  const displayDescription = typeof data.config?.description === 'string' && data.config.description.trim()
+    ? data.config.description.trim()
+    : '';
+  const hasDescription = Boolean(displayDescription);
+  const diagnosticProjection = sidebarState.fileId
+    ? useDiagnosticStore.getState().getFileProjection(sidebarState.fileId)
+    : undefined;
+  const errorCount = id && diagnosticProjection ? (diagnosticProjection.nodeErrorCount[id] ?? 0) : 0;
+  const firstErrorMessage = id && diagnosticProjection ? diagnosticProjection.nodeFirstMessage[id] : undefined;
 
   if (!contract) {
     return <div className="gateway-node gateway-node--unknown">Unknown node</div>;
@@ -166,14 +192,33 @@ export function BaseNode({ id, data, selected, children }: BaseNodeProps) {
 
   useEffect(() => {
     if (id) {
-      updateNodeInternals(id);
+      requestAnimationFrame(() => {
+        updateNodeInternals(id);
+      });
     }
-  }, [inputs.length, outputs.length, id, updateNodeInternals]);
+  }, [displayDescription, displayName, inputs.length, outputs.length, id, showType, updateNodeInternals]);
+
+  useEffect(() => {
+    if (!id || !nodeRef.current || typeof ResizeObserver === 'undefined') {
+      return undefined;
+    }
+
+    const observer = new ResizeObserver(() => {
+      requestAnimationFrame(() => {
+        updateNodeInternals(id);
+      });
+    });
+
+    observer.observe(nodeRef.current);
+    return () => observer.disconnect();
+  }, [id, updateNodeInternals]);
 
   return (
     <div
-      className={`gateway-node ${selected ? 'gateway-node--selected' : ''} ${menuOpen ? 'gateway-node--menu-open' : ''}`}
+      ref={nodeRef}
+      className={`gateway-node ${selected ? 'gateway-node--selected' : ''} ${menuOpen ? 'gateway-node--menu-open' : ''} ${errorCount > 0 ? 'gateway-node--error' : ''}`}
       style={{ '--node-color': contract.color } as React.CSSProperties}
+      title={firstErrorMessage}
       onContextMenu={(e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -217,6 +262,12 @@ export function BaseNode({ id, data, selected, children }: BaseNodeProps) {
         />
       ) : null}
 
+      {errorCount > 0 ? (
+        <span className="gateway-node__error-badge" aria-label={`${errorCount} errors`}>
+          {errorCount > 9 ? '9+' : errorCount}
+        </span>
+      ) : null}
+
       {/* Input Handles */}
       {inputs.map((port, index) => {
         const isSingleInput = inputs.length === 1;
@@ -233,18 +284,20 @@ export function BaseNode({ id, data, selected, children }: BaseNodeProps) {
       })}
 
       {/* Node Content */}
-      <div className="gateway-node__content">
+      <div className={`gateway-node__content ${hasDescription ? 'gateway-node__content--with-description' : 'gateway-node__content--compact'}`}>
         <div className="gateway-node__icon-wrapper" style={{ backgroundColor: contract.color }}>
-          {(() => {
-            const Icon = iconMap[contract.icon as IconName];
-            return Icon ? <Icon size={14} className="gateway-node__icon" /> : null;
-          })()}
+          {renderNodeIcon(contract.icon)}
         </div>
         <div className="gateway-node__text">
-          <div className="gateway-node__label">{data.label.toUpperCase()}</div>
-          {typeof data.config?.description === 'string' && data.config.description && (
-            <div className="gateway-node__description">{data.config.description}</div>
-          )}
+          <div className="gateway-node__label-row">
+            <div className="gateway-node__label">{displayName}</div>
+            {showType ? (
+              <div className="gateway-node__type">{displayType}</div>
+            ) : null}
+          </div>
+          {displayDescription ? (
+            <div className="gateway-node__description">{displayDescription}</div>
+          ) : null}
         </div>
       </div>
 

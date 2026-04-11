@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import type { PageSchema, SchemaNode } from '@shenbi/schema';
+import type { ComponentContract, PageSchema, SchemaNode } from '@shenbi/schema';
 import { buttonContract, formItemContract, tableContract } from '@shenbi/schema';
 import { VariableSelectInput } from '@shenbi/expression-input';
 import { SetterPanel } from './SetterPanel';
@@ -52,9 +52,89 @@ describe('SetterPanel/Props contract-driven controls', () => {
     );
 
     const typeSelect = screen.getByLabelText('type') as HTMLSelectElement;
-    fireEvent.change(typeSelect, { target: { value: 'link' } });
+    const linkOptionValue = Array.from(typeSelect.options).find((option) => option.text === 'link')?.value;
+    expect(linkOptionValue).toBeTruthy();
+    fireEvent.change(typeSelect, { target: { value: linkOptionValue } });
 
     expect(onPatchProps).toHaveBeenCalledWith({ type: 'link' });
+  });
+
+  it('enum 选项支持 label/value，并显示标签但回写原始值', () => {
+    const onPatchProps = vi.fn();
+    const contract: ComponentContract = {
+      componentType: 'Gateway.ApiMeta',
+      version: '1.0.0',
+      props: {
+        logLevel: {
+          type: 'enum',
+          default: 1,
+          enum: [
+            { value: 1, label: 'Error' },
+            { value: 3, label: 'Info' },
+            { value: 7, label: 'Debug' },
+          ],
+        },
+      },
+    };
+    const selectedNode: SchemaNode = {
+      id: 'api-meta-1',
+      component: 'Gateway.ApiMeta',
+      props: { logLevel: 1 },
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={contract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+      />,
+    );
+
+    const logLevelSelect = screen.getByLabelText('logLevel') as HTMLSelectElement;
+    expect(screen.getByRole('option', { name: '错误日志' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: '信息日志' })).toBeInTheDocument();
+    expect(screen.getByRole('option', { name: '调试日志' })).toBeInTheDocument();
+
+    fireEvent.change(logLevelSelect, { target: { value: 'number:7' } });
+
+    expect(onPatchProps).toHaveBeenCalledWith({ logLevel: 7 });
+  });
+
+  it('必填字段显示星号，外部字段错误会显示红框和错误文案', () => {
+    const contract: ComponentContract = {
+      componentType: 'Gateway.Query',
+      version: '1.0.0',
+      props: {
+        tableId: {
+          type: 'string',
+          default: '',
+          required: true,
+          description: '元数据表 ID',
+        },
+      },
+    };
+    const selectedNode: SchemaNode = {
+      id: 'query-1',
+      component: 'Gateway.Query',
+      props: {
+        tableId: '',
+      },
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={contract}
+        fieldErrors={{ tableId: '元数据查询 缺少必填配置：tableId' }}
+        activeTab="props"
+      />,
+    );
+
+    expect(screen.getByTitle('tableId')).toHaveTextContent('元数据表 *');
+    const input = screen.getByRole('textbox', { name: 'tableId' });
+    expect(input).toHaveClass('border-red-400/70');
+    expect(screen.getByText('元数据查询 缺少必填配置：tableId')).toBeInTheDocument();
   });
 
   it('属性值偏离默认值时可一键重置为默认值', () => {
@@ -75,7 +155,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
       />,
     );
 
-    fireEvent.click(screen.getByLabelText('type-reset'));
+    fireEvent.click(screen.getByLabelText('类型-reset'));
     expect(onPatchProps).toHaveBeenCalledWith({ type: 'default' });
   });
 
@@ -101,7 +181,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
     fireEvent.blur(editor);
 
     expect(onPatchProps).not.toHaveBeenCalled();
-    expect(screen.getByText('Property value must be a valid JSON object')).toBeInTheDocument();
+    expect(screen.getAllByText('属性值必须是object JSON')).toHaveLength(1);
   });
 
   it('allowExpression 的 boolean 遇到表达式时降级为文本输入', () => {
@@ -120,9 +200,9 @@ describe('SetterPanel/Props contract-driven controls', () => {
       />,
     );
 
-    const input = screen.getByLabelText('disabled') as HTMLInputElement;
-    expect(input.type).toBe('text');
-    expect(input.value).toBe('{{state.locked}}');
+    const input = screen.getByLabelText('disabled');
+    expect(input.getAttribute('type')).not.toBe('checkbox');
+    expect(input.textContent ?? '').toContain('state.locked');
   });
 
   it('Props 按基础属性与结构属性分组展示', () => {
@@ -143,8 +223,8 @@ describe('SetterPanel/Props contract-driven controls', () => {
       />,
     );
 
-    expect(screen.getByText('Basic Props')).toBeInTheDocument();
-    expect(screen.getByText('Structural Props')).toBeInTheDocument();
+    expect(screen.getByText('基础属性')).toBeInTheDocument();
+    expect(screen.getByText('结构属性')).toBeInTheDocument();
   });
 
   it('高级属性 JSON 视图可回写 props patch', () => {
@@ -165,7 +245,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Open JSON View' }));
+    fireEvent.click(screen.getByRole('button', { name: '打开 JSON 视图' }));
     const editor = screen.getByLabelText('props json');
     fireEvent.change(editor, {
       target: {
@@ -195,13 +275,13 @@ describe('SetterPanel/Props contract-driven controls', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Open JSON View' }));
+    fireEvent.click(screen.getByRole('button', { name: '打开 JSON 视图' }));
     const editor = screen.getByLabelText('props json');
     fireEvent.change(editor, { target: { value: '[]' } });
     fireEvent.blur(editor);
 
     expect(onPatchProps).not.toHaveBeenCalled();
-    expect(screen.getByText('props must be a valid JSON object')).toBeInTheDocument();
+    expect(screen.getByText('props 必须是对象 JSON')).toBeInTheDocument();
   });
 
   it('Table.columns 可视化编辑会回写 onPatchColumns', () => {
@@ -223,7 +303,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
       />,
     );
 
-    const titleInput = screen.getByLabelText('Column 1 Title');
+    const titleInput = screen.getByLabelText('列1 标题');
     fireEvent.change(titleInput, { target: { value: '用户名' } });
 
     expect(onPatchColumns).toHaveBeenCalled();
@@ -251,7 +331,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Open JSON View' }));
+    fireEvent.click(screen.getByRole('button', { name: '打开 JSON 视图' }));
     const editor = screen.getByLabelText('props json');
     fireEvent.change(editor, {
       target: {
@@ -365,6 +445,197 @@ describe('SetterPanel/Props contract-driven controls', () => {
     expect(onPatchProps).toHaveBeenCalled();
     const lastPatch = onPatchProps.mock.calls.at(-1)?.[0] as Record<string, unknown>;
     expect(lastPatch.rules).toEqual([{ required: true, message: '手机号不能为空' }]);
+  });
+
+  it('rightValue setter 使用统一输入框并回写后端字段', () => {
+    const onPatchProps = vi.fn();
+    const contract: ComponentContract = {
+      componentType: 'Gateway.Append',
+      version: '1.0.0',
+      props: {
+        targetData: {
+          type: 'object',
+          default: { __type__: 'rightValue', value: '' },
+          setter: { type: 'rightValue' },
+        },
+      },
+    };
+    const selectedNode: SchemaNode = {
+      id: 'gateway-append-1',
+      component: 'Gateway.Append',
+      props: { targetData: { __type__: 'rightValue', value: 'ctx.data' } },
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={contract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+      />,
+    );
+
+    const input = screen.getByRole('textbox', { name: 'targetData' }) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: 'orders.rows' } });
+    fireEvent.blur(input);
+
+    expect(onPatchProps).toHaveBeenCalledWith({
+      targetData: { __type__: 'rightValue', value: 'orders.rows' },
+    });
+  });
+
+  it('keyValueList setter 可结构化编辑数组项', () => {
+    const onPatchProps = vi.fn();
+    const contract: ComponentContract = {
+      componentType: 'Gateway.Query',
+      version: '1.0.0',
+      props: {
+        queryParams: {
+          type: 'array',
+          default: [],
+          setter: {
+            type: 'keyValueList',
+            columns: [
+              { key: 'key', label: '请求参数名', prop: { type: 'string', default: '' } },
+              { key: 'template', label: '模板', prop: { type: 'string', default: '' } },
+              { key: 'value', label: '常量值', prop: { type: 'string', default: '' } },
+            ],
+            rowTemplate: { key: '', template: '', value: '' },
+          },
+        },
+      },
+    };
+    function Host() {
+      const [selectedNode, setSelectedNode] = useState<SchemaNode>({
+        id: 'gateway-query-1',
+        component: 'Gateway.Query',
+        props: { queryParams: [] },
+      });
+      return (
+        <SetterPanel
+          selectedNode={selectedNode}
+          contract={contract}
+          onPatchProps={(patch) => {
+            onPatchProps(patch);
+            setSelectedNode((prev) => ({
+              ...prev,
+              props: {
+                ...(prev.props ?? {}),
+                ...patch,
+              },
+            }));
+          }}
+          activeTab="props"
+        />
+      );
+    }
+
+    render(<Host />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'queryParams-0-key' }), { target: { value: 'orderId' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'queryParams-0-template' }), { target: { value: '=params.orderId' } });
+
+    expect(onPatchProps).toHaveBeenLastCalledWith({
+      queryParams: [{ key: 'orderId', template: '=params.orderId', value: '' }],
+    });
+  });
+
+  it('mapTable setter 可回写对象映射', () => {
+    const onPatchProps = vi.fn();
+    const contract: ComponentContract = {
+      componentType: 'Gateway.Append',
+      version: '1.0.0',
+      props: {
+        fieldMap: {
+          type: 'object',
+          default: {},
+          setter: { type: 'mapTable' },
+        },
+      },
+    };
+    function Host() {
+      const [selectedNode, setSelectedNode] = useState<SchemaNode>({
+        id: 'gateway-append-2',
+        component: 'Gateway.Append',
+        props: { fieldMap: {} },
+      });
+      return (
+        <SetterPanel
+          selectedNode={selectedNode}
+          contract={contract}
+          onPatchProps={(patch) => {
+            onPatchProps(patch);
+            setSelectedNode((prev) => ({
+              ...prev,
+              props: {
+                ...(prev.props ?? {}),
+                ...patch,
+              },
+            }));
+          }}
+          activeTab="props"
+        />
+      );
+    }
+
+    render(<Host />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'fieldMap-0-key' }), { target: { value: 'statusText' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'fieldMap-0-value' }), { target: { value: '=state.label' } });
+
+    expect(onPatchProps).toHaveBeenLastCalledWith({
+      fieldMap: { statusText: '=state.label' },
+    });
+  });
+
+  it('stringList setter 可编辑字符串数组', () => {
+    const onPatchProps = vi.fn();
+    const contract: ComponentContract = {
+      componentType: 'Gateway.Check',
+      version: '1.0.0',
+      props: {
+        ruleRefTableMate: {
+          type: 'array',
+          default: [],
+          setter: { type: 'stringList' },
+        },
+      },
+    };
+    function Host() {
+      const [selectedNode, setSelectedNode] = useState<SchemaNode>({
+        id: 'gateway-check-1',
+        component: 'Gateway.Check',
+        props: { ruleRefTableMate: [] },
+      });
+      return (
+        <SetterPanel
+          selectedNode={selectedNode}
+          contract={contract}
+          onPatchProps={(patch) => {
+            onPatchProps(patch);
+            setSelectedNode((prev) => ({
+              ...prev,
+              props: {
+                ...(prev.props ?? {}),
+                ...patch,
+              },
+            }));
+          }}
+          activeTab="props"
+        />
+      );
+    }
+
+    render(<Host />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'ruleRefTableMate-0' }), { target: { value: 'T_DEMO' } });
+
+    expect(onPatchProps).toHaveBeenLastCalledWith({
+      ruleRefTableMate: ['T_DEMO'],
+    });
   });
 });
 
@@ -563,7 +834,7 @@ describe('SetterPanel/Events watchers', () => {
     }
 
     render(<Host />);
-    fireEvent.click(screen.getByRole('button', { name: /\+\s*add/i }));
+    fireEvent.click(screen.getByRole('button', { name: /\+\s*新增/ }));
 
     const input = getWatcherInput();
     fireEvent.focus(input);
@@ -592,7 +863,7 @@ describe('SetterPanel/Events watchers', () => {
     }
 
     render(<Host />);
-    fireEvent.click(screen.getByRole('button', { name: /\+\s*add/i }));
+    fireEvent.click(screen.getByRole('button', { name: /\+\s*新增/ }));
 
     const input = getWatcherInput();
     fireEvent.focus(input);
@@ -636,7 +907,7 @@ describe('SetterPanel/Events watchers', () => {
     }
 
     render(<Host />);
-    fireEvent.click(screen.getByRole('button', { name: /\+\s*add/i }));
+    fireEvent.click(screen.getByRole('button', { name: /\+\s*新增/ }));
 
     const input = getWatcherInput();
     fireEvent.focus(input);

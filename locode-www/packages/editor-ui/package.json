@@ -13,6 +13,7 @@
     "test": "node ./node_modules/vitest/vitest.mjs run --passWithNoTests"
   },
   "dependencies": {
+    "@shenbi/engine": "workspace:*",
     "@shenbi/editor-core": "workspace:*",
     "@shenbi/expression-input": "workspace:*",
     "@shenbi/editor-plugin-ai-chat": "workspace:*",

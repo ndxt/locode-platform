@@ -151,6 +151,111 @@ describe('GatewayCanvas', () => {
     });
   });
 
+  it('renders contract icons for nodes that are not in the legacy static icon map', async () => {
+    vi.stubGlobal('ResizeObserver', ResizeObserverMock);
+    vi.stubGlobal('DOMMatrixReadOnly', DOMMatrixReadOnlyMock);
+
+    render(
+      <GatewayCanvas
+        nodes={[
+          {
+            id: 'query-1',
+            type: 'query',
+            position: { x: 180, y: 160 },
+            width: 200,
+            height: 60,
+            data: {
+              kind: 'query',
+              label: '元数据查询',
+              config: {},
+            },
+          } as GatewayNode,
+        ]}
+        edges={[]}
+        onNodesChange={vi.fn()}
+        onEdgesChange={vi.fn()}
+      />,
+    );
+
+    const node = await screen.findByTestId('rf__node-query-1');
+    await waitFor(() => {
+      expect(node).toHaveStyle({ visibility: 'visible' });
+    });
+    expect(node.querySelector('.gateway-node__icon-wrapper svg')).toBeInTheDocument();
+  });
+
+  it('renders business node name, original type name, and full description on the card', async () => {
+    vi.stubGlobal('ResizeObserver', ResizeObserverMock);
+    vi.stubGlobal('DOMMatrixReadOnly', DOMMatrixReadOnlyMock);
+
+    render(
+      <GatewayCanvas
+        nodes={[
+          {
+            id: 'update-1',
+            type: 'update',
+            position: { x: 180, y: 160 },
+            width: 200,
+            height: 60,
+            data: {
+              kind: 'update',
+              label: '获取在运行的所有项目',
+              config: {
+                description: '查询数据库中所有运行中的项目记录',
+              },
+            },
+          } as GatewayNode,
+        ]}
+        edges={[]}
+        onNodesChange={vi.fn()}
+        onEdgesChange={vi.fn()}
+      />,
+    );
+
+    const node = await screen.findByTestId('rf__node-update-1');
+    await waitFor(() => {
+      expect(node).toHaveStyle({ visibility: 'visible' });
+    });
+
+    expect(screen.getByText('获取在运行的所有项目')).toBeInTheDocument();
+    expect(screen.getByText('元数据更新')).toBeInTheDocument();
+    expect(screen.getByText('查询数据库中所有运行中的项目记录')).toBeInTheDocument();
+  });
+
+  it('does not repeat the original type name when the business name is unchanged', async () => {
+    vi.stubGlobal('ResizeObserver', ResizeObserverMock);
+    vi.stubGlobal('DOMMatrixReadOnly', DOMMatrixReadOnlyMock);
+
+    render(
+      <GatewayCanvas
+        nodes={[
+          {
+            id: 'query-unchanged-1',
+            type: 'query',
+            position: { x: 180, y: 160 },
+            width: 200,
+            height: 60,
+            data: {
+              kind: 'query',
+              label: '元数据查询',
+              config: {},
+            },
+          } as GatewayNode,
+        ]}
+        edges={[]}
+        onNodesChange={vi.fn()}
+        onEdgesChange={vi.fn()}
+      />,
+    );
+
+    const node = await screen.findByTestId('rf__node-query-unchanged-1');
+    await waitFor(() => {
+      expect(node).toHaveStyle({ visibility: 'visible' });
+    });
+
+    expect(screen.getAllByText('元数据查询')).toHaveLength(1);
+  });
+
   it('renders default gateway edges when nodes include runtime handles', async () => {
     vi.stubGlobal('ResizeObserver', ResizeObserverMock);
     vi.stubGlobal('DOMMatrixReadOnly', DOMMatrixReadOnlyMock);
@@ -195,6 +300,90 @@ describe('GatewayCanvas', () => {
     });
 
     expect(onDocumentChange).not.toHaveBeenCalled();
+  });
+
+  it('only opens node config after an explicit node click', async () => {
+    vi.stubGlobal('ResizeObserver', ResizeObserverMock);
+    vi.stubGlobal('DOMMatrixReadOnly', DOMMatrixReadOnlyMock);
+
+    const onNodesChange = vi.fn();
+
+    const { container } = render(
+      <GatewayCanvas
+        nodes={[
+          {
+            id: 'script-1',
+            type: 'script',
+            position: { x: 240, y: 180 },
+            selected: true,
+            data: {
+              kind: 'script',
+              label: '脚本',
+              config: {
+                scriptType: 'js',
+                scriptText: 'return 1;',
+              },
+            },
+          } as GatewayNode,
+        ]}
+        edges={[]}
+        onNodesChange={onNodesChange}
+        onEdgesChange={vi.fn()}
+      />,
+    );
+
+    expect(container.querySelector('.gateway-config-panel--floating')).not.toBeInTheDocument();
+
+    fireEvent.click(await screen.findByTestId('rf__node-script-1'));
+
+    const scriptText = await screen.findByRole('textbox', { name: 'scriptText' });
+    expect(container.querySelector('.gateway-config-panel--floating')).toBeInTheDocument();
+
+    fireEvent.change(scriptText, {
+      target: { value: 'return 2;' },
+    });
+    fireEvent.blur(scriptText);
+
+    expect(onNodesChange).toHaveBeenCalledWith([
+      expect.objectContaining({
+        id: 'script-1',
+        data: expect.objectContaining({
+          config: expect.objectContaining({
+            scriptType: 'js',
+            scriptText: 'return 2;',
+          }),
+        }),
+      }),
+    ]);
+  });
+
+  it('does not render node floating config when no configurable node is selected', () => {
+    vi.stubGlobal('ResizeObserver', ResizeObserverMock);
+    vi.stubGlobal('DOMMatrixReadOnly', DOMMatrixReadOnlyMock);
+
+    const { container } = render(
+      <GatewayCanvas
+        nodes={[
+          {
+            id: 'start-1',
+            type: 'start',
+            position: { x: 100, y: 120 },
+            selected: false,
+            data: {
+              kind: 'start',
+              label: '开始',
+              config: {},
+            },
+          } as GatewayNode,
+        ]}
+        edges={[]}
+        onNodesChange={vi.fn()}
+        onEdgesChange={vi.fn()}
+      />,
+    );
+
+    expect(container.querySelector('.gateway-config-panel--floating')).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'httpMethod' })).not.toBeInTheDocument();
   });
 
   it('adds dropped nodes with runtime dimensions and contract-derived handles', async () => {
@@ -265,12 +454,13 @@ describe('GatewayCanvas', () => {
     expect(nextNodes[0]).toEqual(expect.objectContaining({
       type: 'sql-query',
       width: 200,
-      height: 60,
+      initialHeight: 60,
       data: expect.objectContaining({
         kind: 'sql-query',
         label: 'SQL 查询',
       }),
     }));
+    expect(nextNodes[0]?.height).toBeUndefined();
     expect(nextNodes[0]?.handles).toEqual(expect.arrayContaining([
       expect.objectContaining({
         id: 'params',
@@ -281,5 +471,74 @@ describe('GatewayCanvas', () => {
         type: 'source',
       }),
     ]));
+  });
+
+  it('does not render the document-level config panel inside the canvas layer', async () => {
+    vi.stubGlobal('ResizeObserver', ResizeObserverMock);
+    vi.stubGlobal('DOMMatrixReadOnly', DOMMatrixReadOnlyMock);
+
+    render(
+      <GatewayCanvas
+        documentId="api-meta"
+        documentName="Meta API"
+        nodes={[]}
+        edges={[]}
+        onNodesChange={vi.fn()}
+        onEdgesChange={vi.fn()}
+        documentMeta={{
+          taskType: 'G',
+          routeUrl: '/meta',
+          requestBodyType: 'obj',
+          logLevel: 3,
+          exitWhenError: false,
+        }}
+        onDocumentMetaChange={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(document.querySelector('.react-flow__viewport')).toBeInTheDocument();
+    });
+
+    expect(screen.queryByText('接口配置')).not.toBeInTheDocument();
+  });
+
+  it('renders dynamic branch outputs from branch conditions', async () => {
+    vi.stubGlobal('ResizeObserver', ResizeObserverMock);
+    vi.stubGlobal('DOMMatrixReadOnly', DOMMatrixReadOnlyMock);
+
+    const branchNode: GatewayNode = {
+      id: 'branch-1',
+      type: 'branch',
+      position: { x: 120, y: 100 },
+      width: 200,
+      height: 60,
+      data: {
+        kind: 'branch',
+        label: '条件分支',
+        config: {
+          conditions: [
+            { id: 'condition-1', name: '库存足够', expression: '${stock > 0}', order: 1 },
+            { id: 'condition-2', name: '需要补货', expression: '${stock == 0}', order: 2 },
+          ],
+          elseBranch: true,
+        },
+      },
+    } as GatewayNode;
+
+    render(
+      <GatewayCanvas
+        nodes={[branchNode]}
+        edges={[]}
+        onNodesChange={vi.fn()}
+        onEdgesChange={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('库存足够')).toBeInTheDocument();
+      expect(screen.getByText('需要补货')).toBeInTheDocument();
+      expect(screen.getByText('否则')).toBeInTheDocument();
+    });
   });
 });

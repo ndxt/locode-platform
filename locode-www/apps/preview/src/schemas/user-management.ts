@@ -1,3 +1,5 @@
+/// <reference types="vite/client" />
+
 import type { PageSchema } from '@shenbi/schema';
 
 const PREVIEW_API_BASE = import.meta.env.PROD ? '/locode/shenbi/api' : '/api';

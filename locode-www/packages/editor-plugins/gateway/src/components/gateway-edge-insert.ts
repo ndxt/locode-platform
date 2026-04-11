@@ -3,8 +3,9 @@ import { isPortTypeCompatible } from '../validation';
 import type {
   GatewayNode,
   PortDataType,
+  GatewayNodeKind,
 } from '../types';
-import { getNodeContract, getContractInputs, getContractOutputs } from '../types';
+import { GATEWAY_COMPONENT_TYPE_TO_KIND, getContractOutputs, getNodeContract, getNodeInputs, getNodeOutputs } from '../types';
 
 function findTargetInputType(
   targetNode: GatewayNode | null,
@@ -15,7 +16,8 @@ function findTargetInputType(
   }
 
   const contract = getNodeContract(targetNode.data.kind);
-  return getContractInputs(contract).find((port) => port.id === targetHandle)?.dataType;
+  return getNodeInputs(targetNode.data.kind as GatewayNodeKind, targetNode.data.config, contract)
+    .find((port) => port.id === targetHandle)?.dataType;
 }
 
 export function resolveBridgeOutputHandle(
@@ -23,7 +25,10 @@ export function resolveBridgeOutputHandle(
   targetNode: GatewayNode | null,
   targetHandle?: string,
 ): string | undefined {
-  const outputs = getContractOutputs(contract);
+  const contractKind = GATEWAY_COMPONENT_TYPE_TO_KIND[contract.componentType as keyof typeof GATEWAY_COMPONENT_TYPE_TO_KIND] as GatewayNodeKind | undefined;
+  const outputs = contractKind
+    ? getNodeOutputs(contractKind, undefined, contract)
+    : getContractOutputs(contract);
   if (outputs.length === 0) {
     return undefined;
   }
