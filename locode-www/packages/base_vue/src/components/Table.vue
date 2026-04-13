@@ -23,6 +23,7 @@ const props = defineProps({
     data: { type: Array, default: null },
     selection: { type: Object, default: null },
     useOrder: { type: Boolean, default: true },
+    banOperation: { type: Boolean, default: false },
 })
 const emits = defineEmits(['select', 'expand'])
 const colData = reactive({})
@@ -32,14 +33,14 @@ for (const [key, module] of Object.entries(colJs)) {
         Object.keys(col).forEach(name => {
             colData[name] = col[name].map(m => ({ ...m, ellipsis: true }))
             if (props.useOrder) {
-                colData[name].unshift({ title: '', dataIndex: 'index', width: 40, align: 'center' })
+                colData[name].unshift({ title: '', dataIndex: 'index', width: 40, align: 'center' }) // 默认添加序号列
             }
         })
     })
 }
 const slots = useSlots()
 const columns = computed(() => {
-    const { column, trendsColumn, useOrder } = props
+    const { column, trendsColumn, useOrder, banOperation } = props
     let col = colData?.[column] ?? []
     if (trendsColumn && trendsColumn.length) {
         if (useOrder) {
@@ -55,6 +56,7 @@ const columns = computed(() => {
             }
         })
     }
+    banOperation && col.splice(col.findIndex(f => f.dataIndex === 'operation'), 1) // 禁用操作列
     return col
 })
 const loading = ref(false)
@@ -112,15 +114,6 @@ const reload = async (params, page, sort) => {
         }
     }
     loading.value = false
-    // dataSource.value = [{
-    //     key: 1,
-    //     index: 1,
-    //     applicationId: 1,
-    //     appName: 'testApp',
-    //     appType: 'T',
-    //     appStatus: 'N',
-    //     creator: "U0000000"
-    // }]
     return dataSource.value
 }
 const change = ({ current, pageSize }, filters, { field, order }) => {

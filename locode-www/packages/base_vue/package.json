@@ -5,7 +5,9 @@
     "scripts": {
         "dev": "vite --mode production",
         "build": "vite build --mode testline",
-        "publish": "pscp -r -pw centit.1 ./dist/* front@192.168.128.71:/nfsdata/pvc-ecccf426-31dd-4c48-94d1-9f0bb841e201"
+        "build:cloud": "vite build --mode cloud",
+        "publish": "pscp -r -pw centit.1 ./dist/* front@192.168.128.71:/nfsdata/pvc-ecccf426-31dd-4c48-94d1-9f0bb841e201",
+        "publish:cloud": "npm run build:cloud && pscp -r -pw centit.1 ./dist/* front@192.168.128.71:/nfsdata/pvc-27cefccb-6a40-42a8-ac16-811e20e301af/v2"
     },
     "dependencies": {
         "@ant-design/icons-vue": "^6.1.0",

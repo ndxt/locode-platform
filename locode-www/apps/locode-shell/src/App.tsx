@@ -1,7 +1,8 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { message, Spin } from 'antd';
 import { useDialog } from '@shenbi/editor-ui';
 import { PreviewShellApp } from '../../preview/src/App';
+import { buildCanonicalProjectUrl } from '../../preview/src/hooks/useProjectIdFromUrl';
 import { parseLocodeShellContext } from './locode/context';
 import { useLocodePreviewHost } from './locode/useLocodePreviewHost';
 
@@ -10,25 +11,41 @@ const LOCODE_SHELL_WORKSPACE_ID = 'shenbi-locode-shell';
 export function App() {
   const context = useMemo(() => parseLocodeShellContext(), []);
   const { custom, closeCustom, DialogPortal } = useDialog();
-  const { auth, previewShellProps } = useLocodePreviewHost({
+  const { auth, projectBootstrap, previewShellProps } = useLocodePreviewHost({
     context,
     custom,
     closeCustom,
     notifyWarning: message.warning,
   });
 
+  useEffect(() => {
+    const canonicalUrl = buildCanonicalProjectUrl(
+      window.location.pathname,
+      window.location.search,
+      window.location.hash,
+    );
+    if (canonicalUrl) {
+      window.history.replaceState(null, '', canonicalUrl);
+    }
+  }, []);
+
   const previewProps = {
     workspaceId: LOCODE_SHELL_WORKSPACE_ID,
-    projectId: context.projectId,
+    ...(projectBootstrap.projectId !== undefined ? { projectId: projectBootstrap.projectId } : {}),
+    ...(projectBootstrap.urlProjectIdOverride !== undefined
+      ? { urlProjectIdOverride: projectBootstrap.urlProjectIdOverride }
+      : {}),
     disableProjectChrome: false,
-    enableGitlabSync: false,
+    enableGitlabSync: true,
     ...(previewShellProps.title !== undefined ? { title: previewShellProps.title } : {}),
     ...(previewShellProps.subtitle !== undefined ? { subtitle: previewShellProps.subtitle } : {}),
     ...(previewShellProps.userName !== undefined ? { userName: previewShellProps.userName } : {}),
     ...(previewShellProps.userAvatarUrl !== undefined
       ? { userAvatarUrl: previewShellProps.userAvatarUrl }
       : {}),
-    ...(previewShellProps.vfsAdapter !== undefined ? { vfsAdapter: previewShellProps.vfsAdapter } : {}),
+    ...(previewShellProps.vfsAdapter !== undefined
+      ? { vfsAdapter: previewShellProps.vfsAdapter }
+      : {}),
     onLogout: previewShellProps.onLogout,
     onCreateProject: previewShellProps.onCreateProject,
     backendApplications: previewShellProps.backendApplications,
@@ -36,13 +53,26 @@ export function App() {
 
   return (
     <>
-      {auth.state.status === 'authenticated' ? (
+      {auth.state.status === 'authenticated' && projectBootstrap.status === 'ready' ? (
         <PreviewShellApp {...previewProps} />
       ) : (
-        <div style={{ height: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        <div
+          style={{
+            height: '100vh',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+          }}
+        >
           <Spin
             size="large"
-            tip={auth.state.status === 'checking' ? '正在校验乐扣登录状态...' : '请先登录乐扣后台...'}
+            tip={
+              auth.state.status === 'checking'
+                ? '正在校验乐扣登录状态...'
+                : auth.state.status === 'authenticated'
+                  ? '正在初始化项目...'
+                  : '请先登录乐扣后台...'
+            }
           />
         </div>
       )}

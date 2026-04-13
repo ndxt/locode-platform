@@ -13,7 +13,7 @@
       <template #operation="row">
         <template v-if="topUnit === row.topUnit">
           <SetRule :row="row" @ok="reload" />
-          <a-popconfirm :title="`删除规则（${row.formulaName}）？`" @confirm="remove(row)" placement="topRight">
+          <a-popconfirm :title="`删除规则（${row.ruleName}）？`" @confirm="remove(row)" placement="topRight">
             <DeleteOutlined class="red" />
           </a-popconfirm>
         </template>

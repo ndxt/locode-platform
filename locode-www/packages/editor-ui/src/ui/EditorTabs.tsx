@@ -1,9 +1,9 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { X, FileCode, FileJson, Workflow, Database, BookOpen, ChevronLeft, ChevronRight, Plug } from 'lucide-react';
+import { X, FileCode, Workflow, Database, BookOpen, ChevronLeft, ChevronRight, Plug, Activity } from 'lucide-react';
 import type { FileType, TabState } from '@shenbi/editor-core';
 import { useTranslation } from '@shenbi/i18n';
 
-function getTabIcon(fileType?: FileType) {
+function getFileTabIcon(fileType?: FileType) {
   switch (fileType) {
     case 'page': return FileCode;
     case 'api': return Plug;
@@ -12,6 +12,13 @@ function getTabIcon(fileType?: FileType) {
     case 'dict': return BookOpen;
     default: return FileCode;
   }
+}
+
+function getTabIcon(tab: TabState) {
+  if (tab.kind === 'workbench') {
+    return Activity;
+  }
+  return getFileTabIcon(tab.fileType);
 }
 
 export interface EditorTabsProps {
@@ -258,7 +265,7 @@ export function EditorTabs({
           className="h-full flex items-center overflow-x-auto scrollbar-hide"
         >
           {tabs.map((tab, index) => {
-            const Icon = getTabIcon(tab.fileType);
+            const Icon = getTabIcon(tab);
             const ds = dropTarget?.index === index ? dropTarget.side : null;
             return (
               <TabItem

@@ -1,7 +1,13 @@
 export interface LocodeShellContext {
   source: 'locode';
-  projectId: string;
+  /** Canonical route/public entry key from the shell URL. */
+  projectId?: string;
+  /** Locode backend application identifier used by auth/VFS/API calls. */
   applicationId?: string;
+  /** External bootstrap topUnit hint from the shell URL. */
+  bootstrapTopUnit?: string;
+  /** External bootstrap x-auth-token hint from the shell URL. */
+  bootstrapToken?: string;
   moduleId?: string;
   moduleName?: string;
   fileId?: string;
@@ -12,18 +18,21 @@ export interface LocodeShellContext {
 
 export function parseLocodeShellContext(search = window.location.search): LocodeShellContext {
   const params = new URLSearchParams(search);
-  const applicationId = params.get('applicationId');
+  const id = params.get('id')?.trim() || undefined;
+  const legacyApplicationId = params.get('applicationId')?.trim() || undefined;
+  const routeId = id ?? legacyApplicationId;
+  const applicationId = routeId;
+  const bootstrapTopUnit = params.get('unit')?.trim() || undefined;
+  const bootstrapToken = params.get('token')?.trim() || undefined;
   const resourceType = params.get('resourceType');
-  const normalizedResourceType = resourceType === 'api' ? 'api' : resourceType === 'page' ? 'page' : undefined;
+  const normalizedResourceType =
+    resourceType === 'api' ? 'api' : resourceType === 'page' ? 'page' : undefined;
   const fileId =
-    params.get('fileId')
-    || params.get('pageId')
-    || params.get('optApiId')
-    || undefined;
+    params.get('fileId') || params.get('pageId') || params.get('optApiId') || undefined;
 
   return {
     source: 'locode',
-    projectId: params.get('id') || (applicationId ? `locode-${applicationId}` : 'locode-shell'),
+    ...(routeId ? { projectId: routeId } : {}),
     resourceTypeLabel:
       normalizedResourceType === 'api'
         ? '后台接口'
@@ -31,6 +40,8 @@ export function parseLocodeShellContext(search = window.location.search): Locode
           ? '后台页面'
           : '后台资源',
     ...(applicationId ? { applicationId } : {}),
+    ...(bootstrapTopUnit ? { bootstrapTopUnit } : {}),
+    ...(bootstrapToken ? { bootstrapToken } : {}),
     ...(params.get('moduleId') ? { moduleId: params.get('moduleId')! } : {}),
     ...(params.get('moduleName') ? { moduleName: params.get('moduleName')! } : {}),
     ...(fileId ? { fileId } : {}),

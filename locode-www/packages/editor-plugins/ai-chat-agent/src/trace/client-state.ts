@@ -2,9 +2,7 @@ import { useSyncExternalStore } from 'react';
 import type { AgentTraceBreakpointPolicy } from '@shenbi/ai-contracts';
 
 export interface AgentTraceClientState {
-  currentSessionId?: string;
-  selectedSessionId?: string;
-  selectionPinnedByUser: boolean;
+  currentSessionId?: string | undefined;
   runState: 'idle' | 'running' | 'paused';
   breakpointPolicy: AgentTraceBreakpointPolicy;
 }
@@ -12,7 +10,6 @@ export interface AgentTraceClientState {
 const listeners = new Set<() => void>();
 
 let state: AgentTraceClientState = {
-  selectionPinnedByUser: false,
   runState: 'idle',
   breakpointPolicy: 'none',
 };
@@ -29,7 +26,6 @@ export function getAgentTraceClientState(): AgentTraceClientState {
 
 export function resetAgentTraceClientState(): AgentTraceClientState {
   state = {
-    selectionPinnedByUser: false,
     runState: 'idle',
     breakpointPolicy: 'none',
   };

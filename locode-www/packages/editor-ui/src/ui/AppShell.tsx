@@ -18,7 +18,7 @@ import {
   type PluginContext,
   mergeContributions,
 } from '@shenbi/editor-plugin-api';
-import type { TabState } from '@shenbi/editor-core';
+import { isFileTabState, isWorkbenchTabState, type TabState } from '@shenbi/editor-core';
 import { ActivityBar } from './ActivityBar';
 import { SelectionOverlay, type SelectionOverlayAction } from './SelectionOverlay';
 import { Sidebar } from './Sidebar';
@@ -77,6 +77,7 @@ import { createBuiltinSidebarTabs } from './sidebar-tabs';
 import type { ProjectDropdownItem } from './TitleBar';
 import { NewProjectWizard, type ProjectCategory } from './NewProjectWizard';
 import { SchemaJsonViewer } from './SchemaJsonViewer';
+import { resolvePublicAssetCssUrl } from './publicAssetUrl';
 
 interface AppShellProps {
   children: React.ReactNode;
@@ -241,16 +242,17 @@ function EmptyWorkspaceShortcutKey({ keys }: { keys: readonly string[] }) {
 function EmptyWorkspaceState() {
   const { t } = useTranslation('editorUi');
   const applePlatform = isApplePlatform();
+  const locodeLogoMaskUrl = resolvePublicAssetCssUrl('logo_light_512_transparent.png');
   return (
     <div className="flex-1 flex flex-col items-center justify-center bg-bg-canvas px-8 py-12 select-none">
       <div
         className="pointer-events-none mb-7 h-48 w-48 bg-gradient-to-br from-[#F7C84A] via-[#F0A722] to-[#D8890A] opacity-20 dark:opacity-25"
         style={{
-          WebkitMaskImage: 'url(/logo_light_512_transparent.png)',
+          WebkitMaskImage: locodeLogoMaskUrl,
           WebkitMaskSize: 'contain',
           WebkitMaskRepeat: 'no-repeat',
           WebkitMaskPosition: 'center',
-          maskImage: 'url(/logo_light_512_transparent.png)',
+          maskImage: locodeLogoMaskUrl,
           maskSize: 'contain',
           maskRepeat: 'no-repeat',
           maskPosition: 'center',
@@ -513,40 +515,6 @@ export function AppShell({
     assistantPanel: false,
   });
 
-  const toggleMaximize = React.useCallback(() => {
-    setIsMaximized((prevMaximized) => {
-      if (prevMaximized) {
-        // Restore previous panel state
-        setPreviousPanelState((prev) => {
-          setShowSidebar(prev.sidebar);
-          setShowInspector(prev.inspector);
-          setShowConsole(prev.console);
-          setShowAssistantPanel(prev.assistantPanel);
-          return prev;
-        });
-        return false;
-      }
-      // Save current panel state before maximizing
-      setShowSidebar((prev) => {
-        setPreviousPanelState((s) => ({ ...s, sidebar: prev }));
-        return false;
-      });
-      setShowInspector((prev) => {
-        setPreviousPanelState((s) => ({ ...s, inspector: prev }));
-        return false;
-      });
-      setShowConsole((prev) => {
-        setPreviousPanelState((s) => ({ ...s, console: prev }));
-        return false;
-      });
-      setShowAssistantPanel((prev) => {
-        setPreviousPanelState((s) => ({ ...s, assistantPanel: prev }));
-        return false;
-      });
-      return true;
-    });
-  }, []);
-
   // Panel Size State
   const {
     size: sidebarSize,
@@ -577,11 +545,21 @@ export function AppShell({
   // Use a generously-sized workspace so the user can pan far in every direction.
   // Height grows dynamically only when content is very tall.
   const pluginContributes = React.useMemo(() => collectPluginContributes(plugins), [plugins]);
+  const workbenchViews = React.useMemo(() => {
+    if (pluginContributes.workbenchViews && pluginContributes.workbenchViews.length > 0) {
+      return pluginContributes.workbenchViews;
+    }
+    const fallbackViews = (plugins ?? []).flatMap(
+      (plugin) => plugin.contributes?.workbenchViews ?? [],
+    );
+    return mergeContributions([], fallbackViews);
+  }, [pluginContributes.workbenchViews, plugins]);
   const diagnosticProviders = React.useMemo(
-    () => mergeContributions(
-      [pageSchemaDiagnosticProvider, semanticDiagnosticProvider],
-      pluginContributes.diagnosticProviders,
-    ),
+    () =>
+      mergeContributions(
+        [pageSchemaDiagnosticProvider, semanticDiagnosticProvider],
+        pluginContributes.diagnosticProviders,
+      ),
     [pluginContributes.diagnosticProviders],
   );
   const activityItems = React.useMemo(
@@ -639,48 +617,108 @@ export function AppShell({
     () => tabs?.find((tab) => tab.fileId === activeTabId) ?? tabs?.[0],
     [activeTabId, tabs],
   );
+  const activeFileTab = React.useMemo(
+    () => (isFileTabState(activeEditorTab) ? activeEditorTab : undefined),
+    [activeEditorTab],
+  );
+  const activeWorkbenchTab = React.useMemo(
+    () => (isWorkbenchTabState(activeEditorTab) ? activeEditorTab : undefined),
+    [activeEditorTab],
+  );
+  const activeWorkbenchView = React.useMemo(
+    () => workbenchViews.find((view) => view.id === activeWorkbenchTab?.viewId),
+    [activeWorkbenchTab?.viewId, workbenchViews],
+  );
+  const effectiveShowSidebar = showSidebar;
+  const setCurrentSidebarVisible = React.useCallback((value: boolean) => {
+    setShowSidebar(value);
+  }, []);
+  const toggleMaximize = React.useCallback(() => {
+    setIsMaximized((prevMaximized) => {
+      if (prevMaximized) {
+        // Restore previous panel state
+        setPreviousPanelState((prev) => {
+          setCurrentSidebarVisible(prev.sidebar);
+          setShowInspector(prev.inspector);
+          setShowConsole(prev.console);
+          setShowAssistantPanel(prev.assistantPanel);
+          return prev;
+        });
+        return false;
+      }
+      // Save current panel state before maximizing
+      setPreviousPanelState((previous) => ({
+        ...previous,
+        sidebar: effectiveShowSidebar,
+        inspector: showInspector,
+        console: showConsole,
+        assistantPanel: showAssistantPanel,
+      }));
+      setCurrentSidebarVisible(false);
+      setShowInspector(false);
+      setShowConsole(false);
+      setShowAssistantPanel(false);
+      return true;
+    });
+  }, [
+    effectiveShowSidebar,
+    setCurrentSidebarVisible,
+    showAssistantPanel,
+    showConsole,
+    showInspector,
+  ]);
+  const isTabWorkspace = tabs !== undefined;
   const activeDiagnosticFile = React.useMemo<EditorDiagnosticFileContext | undefined>(() => {
-    if (!activeEditorTab?.fileId || !activeEditorTab?.fileType) {
+    if (!activeFileTab?.fileId) {
       return undefined;
     }
     return {
-      id: activeEditorTab.fileId,
-      type: activeEditorTab.fileType,
-      ...(activeEditorTab.fileName ? { name: activeEditorTab.fileName } : {}),
-      ...(activeEditorTab.filePath ? { path: activeEditorTab.filePath } : {}),
+      id: activeFileTab.fileId,
+      type: activeFileTab.fileType,
+      ...(activeFileTab.fileName ? { name: activeFileTab.fileName } : {}),
+      ...(activeFileTab.filePath ? { path: activeFileTab.filePath } : {}),
     };
   }, [
-    activeEditorTab?.fileId,
-    activeEditorTab?.fileName,
-    activeEditorTab?.filePath,
-    activeEditorTab?.fileType,
+    activeFileTab?.fileId,
+    activeFileTab?.fileName,
+    activeFileTab?.filePath,
+    activeFileTab?.fileType,
   ]);
   const canvasRendererMatchContext = React.useMemo<CanvasRendererMatchContext | null>(() => {
-    if (!activeEditorTab?.fileType) {
-      return null;
+    if (activeFileTab?.fileType) {
+      const matchContent =
+        activeFileTab.fileType === 'page'
+          ? undefined
+          : (getRendererContent?.(activeFileTab.fileId) ?? getRendererTabSchema(activeFileTab));
+      return {
+        file: {
+          id: activeFileTab.fileId,
+          ...(activeFileTab.fileName ? { name: activeFileTab.fileName } : {}),
+          type: activeFileTab.fileType,
+          ...(activeFileTab.filePath ? { path: activeFileTab.filePath } : {}),
+        },
+        ...(matchContent ? { content: matchContent } : {}),
+      };
     }
-    const matchContent =
-      activeEditorTab.fileType === 'page'
-        ? undefined
-        : (getRendererContent?.(activeEditorTab.fileId) ?? getRendererTabSchema(activeEditorTab));
-    return {
-      file: {
-        id: activeEditorTab.fileId,
-        ...(activeEditorTab.fileName ? { name: activeEditorTab.fileName } : {}),
-        type: activeEditorTab.fileType,
-        ...(activeEditorTab.filePath ? { path: activeEditorTab.filePath } : {}),
-      },
-      ...(matchContent ? { content: matchContent } : {}),
-    };
+    if (!isTabWorkspace) {
+      return {
+        file: {
+          ...(schemaName ? { name: schemaName } : {}),
+          type: 'page',
+        },
+      };
+    }
+    return null;
   }, [
-    activeEditorTab?.fileId,
-    activeEditorTab?.fileName,
-    activeEditorTab?.filePath,
-    activeEditorTab?.fileType,
-    activeEditorTab,
+    activeFileTab,
+    activeFileTab?.fileId,
+    activeFileTab?.fileName,
+    activeFileTab?.filePath,
+    activeFileTab?.fileType,
     getRendererContent,
+    isTabWorkspace,
+    schemaName,
   ]);
-  const isTabWorkspace = tabs !== undefined;
   const hasOpenEditorTab = Boolean(activeEditorTab);
   const problemCountByFileId = React.useMemo(() => {
     const output: Record<string, number> = {};
@@ -704,15 +742,23 @@ export function AppShell({
     }
     return output;
   }, [diagnosticFiles]);
-  const activeFileProblemCount = activeEditorTab?.fileId ? (problemCountByFileId[activeEditorTab.fileId] ?? 0) : 0;
+  const activeFileProblemCount = activeFileTab?.fileId
+    ? (problemCountByFileId[activeFileTab.fileId] ?? 0)
+    : 0;
   const activeCanvasRenderer = React.useMemo(() => {
     if (isTabWorkspace && !activeEditorTab) {
       return undefined;
     }
     return resolveCanvasRenderer(pluginContributes.canvasRenderers, canvasRendererMatchContext);
-  }, [activeEditorTab, canvasRendererMatchContext, isTabWorkspace, pluginContributes.canvasRenderers]);
+  }, [
+    activeEditorTab,
+    activeFileTab,
+    canvasRendererMatchContext,
+    isTabWorkspace,
+    pluginContributes.canvasRenderers,
+  ]);
   const fileContextTabs = React.useMemo(() => {
-    const fileType = activeEditorTab?.fileType;
+    const fileType = activeFileTab?.fileType;
     // Show file context panels for page files and for files that have a canvas renderer
     if (!fileType) {
       return [];
@@ -737,10 +783,10 @@ export function AppShell({
                 panel.badgeCount?.({
                   ...context,
                   file: {
-                    id: activeEditorTab.fileId,
-                    name: activeEditorTab.fileName,
-                    type: activeEditorTab.fileType,
-                    path: activeEditorTab.filePath,
+                    id: activeFileTab.fileId,
+                    name: activeFileTab.fileName,
+                    type: activeFileTab.fileType,
+                    path: activeFileTab.filePath,
                   },
                 }),
             }
@@ -749,10 +795,10 @@ export function AppShell({
           panel.render({
             ...context,
             file: {
-              id: activeEditorTab.fileId,
-              name: activeEditorTab.fileName,
-              type: activeEditorTab.fileType,
-              path: activeEditorTab.filePath,
+              id: activeFileTab.fileId,
+              name: activeFileTab.fileName,
+              type: activeFileTab.fileType,
+              path: activeFileTab.filePath,
             },
           }),
       }));
@@ -761,7 +807,7 @@ export function AppShell({
     }
     return contextualTabs;
   }, [
-    activeEditorTab,
+    activeFileTab,
     activeCanvasRenderer,
     fileContextLegacyTabs,
     pluginContributes.fileContextPanels,
@@ -878,13 +924,13 @@ export function AppShell({
     () =>
       createHostCommandRegistry({
         pluginContext,
-        showSidebar,
+        showSidebar: effectiveShowSidebar,
         showInspector,
         showConsole,
         hasAssistantPanel: auxiliaryPanels.length > 0,
         showAssistantPanel,
         isMaximized,
-        setShowSidebar,
+        setShowSidebar: setCurrentSidebarVisible,
         setShowInspector,
         setShowConsole,
         setShowAssistantPanel,
@@ -907,16 +953,17 @@ export function AppShell({
       canvasScale,
       auxiliaryPanels.length,
       centerCanvasStage,
+      effectiveShowSidebar,
       fitCanvasToViewport,
       focusCanvasSelection,
       isMaximized,
       pluginContext,
       resetCanvasZoom,
       selectedNodeSchemaId,
+      setCurrentSidebarVisible,
       showAssistantPanel,
       showConsole,
       showInspector,
-      showSidebar,
       t,
       toggleMaximize,
       zoomCanvasIn,
@@ -951,13 +998,11 @@ export function AppShell({
       const frameActive = frameDocument?.activeElement ?? null;
       const hostActiveElement = document.activeElement;
       const shouldUseFrameContext = Boolean(
-        frameDocument
-        && canvasSurface?.rootElement
-        && (
-          (eventTarget instanceof Node && eventTarget.ownerDocument === frameDocument)
-          || hostActiveElement === canvasSurface.hostElement
-          || (frameActive instanceof Node && canvasSurface.rootElement.contains(frameActive))
-        ),
+        frameDocument &&
+        canvasSurface?.rootElement &&
+        ((eventTarget instanceof Node && eventTarget.ownerDocument === frameDocument) ||
+          hostActiveElement === canvasSurface.hostElement ||
+          (frameActive instanceof Node && canvasSurface.rootElement.contains(frameActive))),
       );
       const activeElement = shouldUseFrameContext ? frameActive : hostActiveElement;
       const shortcutRoot = shouldUseFrameContext
@@ -1174,12 +1219,12 @@ export function AppShell({
     if (isRecord(documentSchema)) {
       return documentSchema;
     }
-    const tabSchema = (activeEditorTab as (TabState & { schema?: unknown }) | undefined)?.schema;
+    const tabSchema = (activeFileTab as (TabState & { schema?: unknown }) | undefined)?.schema;
     if (isRecord(tabSchema)) {
       return tabSchema;
     }
     return undefined;
-  }, [activeDiagnosticFile?.type, activeEditorTab, resolvedPluginContext.document]);
+  }, [activeDiagnosticFile?.type, activeFileTab, resolvedPluginContext.document]);
 
   const panelRenderContext = React.useMemo(
     () => ({
@@ -1478,13 +1523,7 @@ export function AppShell({
       hostDocument.removeEventListener('keydown', handleKeyDown);
       frameDocument?.removeEventListener('keydown', handleKeyDown);
     };
-  }, [
-    allShortcuts,
-    canvasSurface,
-    getRuntimeContext,
-    resolveCommandState,
-    runCommand,
-  ]);
+  }, [allShortcuts, canvasSurface, getRuntimeContext, resolveCommandState, runCommand]);
 
   React.useEffect(() => {
     if (!contextMenuState.open) {
@@ -1504,6 +1543,15 @@ export function AppShell({
   const handleActivitySelectItem = (item: ActivityBarItemContribution) => {
     activityBarProps?.onSelectItem?.(item);
     setActiveActivityItemId(item.id);
+    if (item.target?.type === 'workbenchView') {
+      const viewId = item.target.viewId;
+      const view = workbenchViews.find((entry) => entry.id === viewId);
+      void resolvedPluginContext.commands?.execute('workbench.openView', {
+        viewId,
+        ...(view?.label ? { label: view.label } : {}),
+      });
+      return;
+    }
     const panelId = resolveActivityItemPanelId(item, primaryPanels);
     if (panelId) {
       setActivePrimaryPanelId(panelId);
@@ -1626,10 +1674,10 @@ export function AppShell({
 
     const handleClick = (event: MouseEvent) => {
       if (
-        !pageDebugLockActive
-        && isElementTarget(event.target)
-        && isCanvasInteractiveTarget(event.target)
-        && event.target.closest('[data-shenbi-node-id]')
+        !pageDebugLockActive &&
+        isElementTarget(event.target) &&
+        isCanvasInteractiveTarget(event.target) &&
+        event.target.closest('[data-shenbi-node-id]')
       ) {
         // Design canvas should select the node, but interactive controls inside the page
         // must stay inert so clicks do not trigger business handlers or open popups.
@@ -1641,10 +1689,10 @@ export function AppShell({
 
     const handlePointerDown = (event: PointerEvent) => {
       if (
-        !pageDebugLockActive
-        && isElementTarget(event.target)
-        && isCanvasInteractiveTarget(event.target)
-        && event.target.closest('[data-shenbi-node-id]')
+        !pageDebugLockActive &&
+        isElementTarget(event.target) &&
+        isCanvasInteractiveTarget(event.target) &&
+        event.target.closest('[data-shenbi-node-id]')
       ) {
         // Swallow the earliest pointer interaction so inputs/selects/buttons do not
         // focus, open, or begin native interactions in design mode.
@@ -1759,7 +1807,7 @@ export function AppShell({
   const [internalPageDebugRunEpoch, setInternalPageDebugRunEpoch] = React.useState(0);
   const resolvedPageDebugActive = pageDebugActive ?? internalPageDebugActive;
   const resolvedPageDebugRunEpoch = pageDebugRunEpoch ?? internalPageDebugRunEpoch;
-  const isPageSurfaceActive = (activeEditorTab?.fileType ?? 'page') === 'page';
+  const isPageSurfaceActive = activeFileTab?.fileType === 'page';
   const pageDebugLockActive = isPageSurfaceActive && resolvedPageDebugActive;
   const effectiveCanvasReadOnly = canvasReadOnly || pageDebugLockActive;
   const canvasHost = React.useMemo<CanvasRendererHostContext>(
@@ -1771,7 +1819,9 @@ export function AppShell({
           : {}),
         ...(!pageDebugLockActive && selectedNodeSchemaId ? { selectedNodeSchemaId } : {}),
         ...(!pageDebugLockActive && selectedNodeTreeId ? { selectedNodeTreeId } : {}),
-        ...(!pageDebugLockActive && hoveredNodeSchemaId !== undefined ? { hoveredNodeSchemaId } : {}),
+        ...(!pageDebugLockActive && hoveredNodeSchemaId !== undefined
+          ? { hoveredNodeSchemaId }
+          : {}),
         ...(!pageDebugLockActive && breadcrumbItems ? { breadcrumbItems } : {}),
         ...(!pageDebugLockActive && onBreadcrumbSelect ? { onBreadcrumbSelect } : {}),
         ...(!pageDebugLockActive && onBreadcrumbHover ? { onBreadcrumbHover } : {}),
@@ -1847,16 +1897,21 @@ export function AppShell({
   );
   const canvasRendererFile = React.useMemo(
     () => ({
-      ...(activeEditorTab?.fileId ? { id: activeEditorTab.fileId } : {}),
-      ...(activeEditorTab?.fileName ? { name: activeEditorTab.fileName } : {}),
-      ...(activeEditorTab?.filePath ? { path: activeEditorTab.filePath } : {}),
-      ...(activeEditorTab?.fileType ? { type: activeEditorTab.fileType } : {}),
+      ...(activeFileTab?.fileId ? { id: activeFileTab.fileId } : {}),
+      ...(activeFileTab?.fileName ? { name: activeFileTab.fileName } : {}),
+      ...(activeFileTab?.filePath ? { path: activeFileTab.filePath } : {}),
+      ...(activeFileTab?.fileType
+        ? { type: activeFileTab.fileType }
+        : !isTabWorkspace
+          ? { type: 'page' as const }
+          : {}),
     }),
     [
-      activeEditorTab?.fileId,
-      activeEditorTab?.fileName,
-      activeEditorTab?.filePath,
-      activeEditorTab?.fileType,
+      activeFileTab?.fileId,
+      activeFileTab?.fileName,
+      activeFileTab?.filePath,
+      activeFileTab?.fileType,
+      isTabWorkspace,
     ],
   );
   const canvasRendererSurface = React.useMemo(
@@ -1895,35 +1950,35 @@ export function AppShell({
     canRedo: false,
   });
   const canvasDocContext = useCanvasDocumentContext({
-    fileId: activeEditorTab?.fileId,
-    fileType: activeEditorTab?.fileType,
+    fileId: activeFileTab?.fileId,
+    fileType: activeFileTab?.fileType,
     onDirtyChange: React.useCallback(
       (dirty: boolean) => {
-        const fileId = activeEditorTab?.fileId;
+        const fileId = activeFileTab?.fileId;
         if (fileId && onCanvasDocumentDirtyChange) {
           onCanvasDocumentDirtyChange(fileId, dirty);
         }
       },
-      [activeEditorTab?.fileId, onCanvasDocumentDirtyChange],
+      [activeFileTab?.fileId, onCanvasDocumentDirtyChange],
     ),
     onSchemaChange: React.useCallback(
       (schema: Record<string, unknown>) => {
-        const fileId = activeEditorTab?.fileId;
+        const fileId = activeFileTab?.fileId;
         if (fileId && onCanvasDocumentSchemaChange) {
           onCanvasDocumentSchemaChange(fileId, schema);
         }
       },
-      [activeEditorTab?.fileId, onCanvasDocumentSchemaChange],
+      [activeFileTab?.fileId, onCanvasDocumentSchemaChange],
     ),
     onUndoRedoStateChange: React.useCallback(
       (state: { canUndo: boolean; canRedo: boolean }) => {
         setCanvasDocUndoRedoState(state);
-        const fileId = activeEditorTab?.fileId;
+        const fileId = activeFileTab?.fileId;
         if (fileId && onCanvasDocumentUndoRedoStateChange) {
           onCanvasDocumentUndoRedoStateChange(fileId, state);
         }
       },
-      [activeEditorTab?.fileId, onCanvasDocumentUndoRedoStateChange],
+      [activeFileTab?.fileId, onCanvasDocumentUndoRedoStateChange],
     ),
   });
   const canvasDocDispatchRef = React.useRef(canvasDocContext.dispatch);
@@ -1933,7 +1988,7 @@ export function AppShell({
     if (!onRendererDocumentDispatchChange) {
       return undefined;
     }
-    if (activeEditorTab?.fileType && activeEditorTab.fileType !== 'page') {
+    if (activeFileTab?.fileType && activeFileTab.fileType !== 'page') {
       onRendererDocumentDispatchChange(canvasDocContext.dispatch);
     } else {
       onRendererDocumentDispatchChange(null);
@@ -1941,28 +1996,22 @@ export function AppShell({
     return () => {
       onRendererDocumentDispatchChange(null);
     };
-  }, [activeEditorTab?.fileType, canvasDocContext.dispatch, onRendererDocumentDispatchChange]);
+  }, [activeFileTab?.fileType, canvasDocContext.dispatch, onRendererDocumentDispatchChange]);
 
   // When the active tab is a renderer-owned tab, provide its content.
   // Keep provider content aligned with session content, including same-file
   // external updates (e.g. toolbar import into .api files).
   const canvasRendererContent = React.useMemo(() => {
-    if (!activeEditorTab?.fileType || activeEditorTab.fileType === 'page') {
+    if (!activeFileTab?.fileType || activeFileTab.fileType === 'page') {
       return undefined;
     }
     const provider =
       canvasDocContext.provider as import('@shenbi/editor-core').RendererDocumentProvider;
     const providerDoc = provider.getDocument() as Record<string, unknown> | undefined;
     const sessionDoc =
-      getRendererContent && activeEditorTab.fileId
-        ? getRendererContent(activeEditorTab.fileId)
+      getRendererContent && activeFileTab.fileId
+        ? getRendererContent(activeFileTab.fileId)
         : undefined;
-    const providerGatewayDoc = providerDoc as
-      | { type?: unknown; nodes?: unknown[]; edges?: unknown[] }
-      | undefined;
-    const sessionGatewayDoc = sessionDoc as
-      | { type?: unknown; nodes?: unknown[]; edges?: unknown[] }
-      | undefined;
 
     if (sessionDoc && sessionDoc !== providerDoc) {
       provider.replaceDocument(sessionDoc as import('@shenbi/editor-core').FileContent);
@@ -1970,7 +2019,7 @@ export function AppShell({
     }
 
     return providerDoc ?? sessionDoc;
-  }, [activeEditorTab, canvasDocContext.provider, getRendererContent]);
+  }, [activeFileTab, canvasDocContext.provider, getRendererContent]);
 
   React.useEffect(() => {
     if (!activeDiagnosticFile) {
@@ -2048,18 +2097,18 @@ export function AppShell({
   const requestOpenTestPanel = useExecutionStore((state: any) => state.requestOpenTestPanel);
   const clearPageDebugTrace = usePageDebugStore((state) => state.clearTrace);
   const activePageDebugFocusToken = usePageDebugStore((state) => {
-    if (!activeEditorTab || activeEditorTab.fileType !== 'page') {
+    if (!activeFileTab || activeFileTab.fileType !== 'page') {
       return 0;
     }
-    return state.files[activeEditorTab.fileId]?.latestFocusToken ?? 0;
+    return state.files[activeFileTab.fileId]?.latestFocusToken ?? 0;
   });
   const [debugFocusTick, setDebugFocusTick] = React.useState(0);
   const observedDebugFocusRef = React.useRef<Record<string, number>>({});
   const observedProblemCountRef = React.useRef<Record<string, number>>({});
 
   React.useEffect(() => {
-    const fileId = activeEditorTab?.fileId;
-    if (!fileId || activeEditorTab?.fileType !== 'page') {
+    const fileId = activeFileTab?.fileId;
+    if (!fileId || activeFileTab?.fileType !== 'page') {
       return;
     }
     const previousToken = observedDebugFocusRef.current[fileId];
@@ -2077,15 +2126,15 @@ export function AppShell({
     }
     observedDebugFocusRef.current[fileId] = activePageDebugFocusToken;
   }, [
-    activeEditorTab?.fileId,
-    activeEditorTab?.fileType,
+    activeFileTab?.fileId,
+    activeFileTab?.fileType,
     activePageDebugFocusToken,
     setShowConsole,
     showConsole,
   ]);
 
   React.useEffect(() => {
-    const fileId = activeEditorTab?.fileId;
+    const fileId = activeFileTab?.fileId;
     if (!fileId) {
       return;
     }
@@ -2098,7 +2147,7 @@ export function AppShell({
         setShowConsole(true);
       }
     }
-  }, [activeEditorTab?.fileId, activeFileProblemCount, setShowConsole, showConsole]);
+  }, [activeFileTab?.fileId, activeFileProblemCount, setShowConsole, showConsole]);
 
   // Exit page debug runtime mode when switching tabs.
   React.useEffect(() => {
@@ -2106,18 +2155,18 @@ export function AppShell({
   }, [activeTabId]);
 
   const handleGlobalRun = useCallback(() => {
-    if (activeEditorTab?.fileType === 'api') {
+    if (activeFileTab?.fileType === 'api') {
       requestOpenTestPanel();
       if (!showConsole) {
         setShowConsole(true);
       }
-    } else if (activeEditorTab?.fileType === 'page') {
+    } else if (activeFileTab?.fileType === 'page') {
       if (resolvedPageDebugActive) {
         setInternalPageDebugActive(false);
         return;
       }
-      if (activeEditorTab.fileId) {
-        clearPageDebugTrace(activeEditorTab.fileId);
+      if (activeFileTab.fileId) {
+        clearPageDebugTrace(activeFileTab.fileId);
       }
       setInternalPageDebugRunEpoch((value) => value + 1);
       setInternalPageDebugActive(true);
@@ -2127,8 +2176,8 @@ export function AppShell({
       }
     }
   }, [
-    activeEditorTab?.fileType,
-    activeEditorTab?.fileId,
+    activeFileTab?.fileType,
+    activeFileTab?.fileId,
     clearPageDebugTrace,
     requestOpenTestPanel,
     resolvedPageDebugActive,
@@ -2136,31 +2185,33 @@ export function AppShell({
     showConsole,
   ]);
 
-  const handleToggleAssistantPanel = React.useCallback((panelId: string) => {
-    if (auxiliaryPanels.length === 0) {
-      return;
-    }
+  const handleToggleAssistantPanel = React.useCallback(
+    (panelId: string) => {
+      if (auxiliaryPanels.length === 0) {
+        return;
+      }
 
-    const fallbackPanel = auxiliaryPanels.find((panel) => panel.defaultOpen) ?? auxiliaryPanels[0];
-    const nextPanelId = panelId || fallbackPanel?.id;
-    if (!nextPanelId) {
-      return;
-    }
+      const fallbackPanel =
+        auxiliaryPanels.find((panel) => panel.defaultOpen) ?? auxiliaryPanels[0];
+      const nextPanelId = panelId || fallbackPanel?.id;
+      if (!nextPanelId) {
+        return;
+      }
 
-    if (showAssistantPanel && activeAuxiliaryPanelId === nextPanelId) {
-      setShowAssistantPanel(false);
-      return;
-    }
+      if (showAssistantPanel && activeAuxiliaryPanelId === nextPanelId) {
+        setShowAssistantPanel(false);
+        return;
+      }
 
-    setActiveAuxiliaryPanelId(nextPanelId);
-    setShowAssistantPanel(true);
-    setIsMaximized(false);
-  }, [activeAuxiliaryPanelId, auxiliaryPanels, showAssistantPanel]);
+      setActiveAuxiliaryPanelId(nextPanelId);
+      setShowAssistantPanel(true);
+      setIsMaximized(false);
+    },
+    [activeAuxiliaryPanelId, auxiliaryPanels, showAssistantPanel],
+  );
 
   const shouldRenderFileContextPanel =
-    Boolean(activeEditorTab) &&
-    fileContextTabs.length > 0 &&
-    showFileContextPanel;
+    Boolean(activeEditorTab) && fileContextTabs.length > 0 && showFileContextPanel;
 
   return (
     <div
@@ -2172,9 +2223,9 @@ export function AppShell({
         onToggleTheme={toggleTheme}
         locale={currentLocale}
         onChangeLocale={handleChangeLocale}
-        showSidebar={showSidebar}
+        showSidebar={effectiveShowSidebar}
         onToggleSidebar={() => {
-          setShowSidebar(!showSidebar);
+          setCurrentSidebarVisible(!effectiveShowSidebar);
           setIsMaximized(false);
         }}
         showInspector={showInspector}
@@ -2228,7 +2279,7 @@ export function AppShell({
           />
         </div>
 
-        {showSidebar ? (
+        {effectiveShowSidebar ? (
           <div
             style={{ width: sidebarSize }}
             className="relative shrink-0 flex flex-col h-full"
@@ -2294,12 +2345,12 @@ export function AppShell({
                   tabs={fileContextTabs}
                   activeTabId={activeFileContextTabId}
                   onChangeActiveTab={setActiveFileContextTabId}
-                  {...(activeEditorTab
+                  {...(activeFileTab
                     ? {
                         activeFile: {
-                          id: activeEditorTab.fileId,
-                          name: activeEditorTab.fileName,
-                          type: activeEditorTab.fileType,
+                          id: activeFileTab.fileId,
+                          name: activeFileTab.fileName,
+                          type: activeFileTab.fileType,
                         },
                       }
                     : {})}
@@ -2321,6 +2372,20 @@ export function AppShell({
             <div className="flex-1 min-w-[320px] flex flex-col overflow-hidden relative bg-bg-canvas">
               {!hasOpenEditorTab && isTabWorkspace ? (
                 <EmptyWorkspaceState />
+              ) : activeWorkbenchView ? (
+                <div className="flex-1 min-h-0 overflow-hidden">
+                  {activeWorkbenchTab
+                    ? activeWorkbenchView.render(resolvedPluginContext, {
+                        fileId: activeWorkbenchTab.fileId,
+                        fileName: activeWorkbenchTab.fileName,
+                        viewId: activeWorkbenchTab.viewId,
+                        ...(activeWorkbenchTab.instanceId
+                          ? { instanceId: activeWorkbenchTab.instanceId }
+                          : {}),
+                        ...(activeWorkbenchTab.params ? { params: activeWorkbenchTab.params } : {}),
+                      })
+                    : null}
+                </div>
               ) : activeCanvasRenderer ? (
                 <div className="flex-1 flex flex-col overflow-hidden">
                   <React.Fragment>
@@ -2370,12 +2435,12 @@ export function AppShell({
                   <Console
                     debugFocusTick={debugFocusTick}
                     problemFocusTick={problemFocusTick}
-                    {...(activeEditorTab
+                    {...(activeFileTab
                       ? {
                           activeFile: {
-                            fileId: activeEditorTab.fileId,
-                            fileType: activeEditorTab.fileType,
-                            fileName: activeEditorTab.fileName,
+                            fileId: activeFileTab.fileId,
+                            fileType: activeFileTab.fileType,
+                            fileName: activeFileTab.fileName,
                           },
                         }
                       : {})}
@@ -2439,23 +2504,26 @@ export function AppShell({
         open={showJsonViewer}
         onClose={() => setShowJsonViewer(false)}
         schema={
-          activeEditorTab?.fileType === 'page'
+          activeFileTab?.fileType === 'page'
             ? (resolvedPluginContext.document?.getSchema?.() as any)
             : undefined
         }
         selectedNode={
-          activeEditorTab?.fileType === 'page'
+          activeFileTab?.fileType === 'page'
             ? (resolvedPluginContext.selection?.getSelectedNode?.() as any)
             : undefined
         }
         onSave={(newJson) => {
-          if (activeEditorTab?.fileType !== 'page') return;
+          if (activeFileTab?.fileType !== 'page') return;
           const doc = resolvedPluginContext.document;
           const currentSchema = doc?.getSchema?.() as any;
           if (!currentSchema) return;
 
           const selectedNode = resolvedPluginContext.selection?.getSelectedNode?.();
-          const isRootNode = !selectedNode || (currentSchema.body?.id === selectedNode.id) || selectedNode.id === 'root-container';
+          const isRootNode =
+            !selectedNode ||
+            currentSchema.body?.id === selectedNode.id ||
+            selectedNode.id === 'root-container';
 
           if (isRootNode) {
             doc?.replaceSchema?.(newJson);
@@ -2489,7 +2557,7 @@ export function AppShell({
           setShowJsonViewer(false);
           resolvedPluginContext.notifications?.success?.('页面配置已更新');
         }}
-        schemaName={activeEditorTab?.fileName}
+        schemaName={activeFileTab?.fileName}
       />
     </div>
   );

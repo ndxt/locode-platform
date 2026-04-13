@@ -49,7 +49,13 @@ function createGatewaySchema(name: string): Record<string, unknown> {
       { id: 'end-1', kind: 'end', label: '返回结果', position: { x: 600, y: 200 }, config: {} },
     ],
     edges: [
-      { id: 'edge_default', source: 'start-1', sourceHandle: 'request', target: 'end-1', targetHandle: 'result' },
+      {
+        id: 'edge_default',
+        source: 'start-1',
+        sourceHandle: 'request',
+        target: 'end-1',
+        targetHandle: 'result',
+      },
     ],
   };
 }
@@ -85,18 +91,23 @@ function createMemoryStorage(initial: PageSchema = createSchema('loaded')): File
   };
 }
 
-function createMemoryVFS(initialSchema: FileContent = createSchema('loaded')): VirtualFileSystemAdapter {
+function createMemoryVFS(
+  initialSchema: FileContent = createSchema('loaded'),
+): VirtualFileSystemAdapter {
   const nodes = new Map([
-    ['demo', {
-      id: 'demo',
-      name: (initialSchema as { name?: string }).name ?? 'demo',
-      type: 'file' as const,
-      fileType: ('body' in initialSchema ? 'page' : 'api') as 'page' | 'api',
-      parentId: null,
-      path: '/demo.page.json',
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
-    }],
+    [
+      'demo',
+      {
+        id: 'demo',
+        name: (initialSchema as { name?: string }).name ?? 'demo',
+        type: 'file' as const,
+        fileType: ('body' in initialSchema ? 'page' : 'api') as 'page' | 'api',
+        parentId: null,
+        path: '/demo.page.json',
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+      },
+    ],
   ]);
   const contents = new Map<string, FileContent>([['demo', initialSchema]]);
 
@@ -262,7 +273,7 @@ describe('createEditor', () => {
     });
 
     const fileId = await editor.commands.execute('file.saveAs', { name: '内存页面' });
-    const files = await editor.commands.execute('file.listSchemas') as FileMetadata[];
+    const files = (await editor.commands.execute('file.listSchemas')) as FileMetadata[];
 
     expect(fileId).toMatch(/^page-/);
     expect(files.map((file) => file.name)).toContain('内存页面');
@@ -415,6 +426,104 @@ describe('createEditor', () => {
     expect(editor.commands.has('tab.closeSaved')).toBe(true);
     expect(editor.commands.has('tab.save')).toBe(true);
     expect(editor.commands.has('tab.syncState')).toBe(true);
+    expect(editor.commands.has('workbench.openView')).toBe(true);
+  });
+
+  it('workbench.openView reuses the same singleton non-file tab when no instanceId is provided', async () => {
+    const initial = createSchema('page-active');
+    const vfs = createMemoryVFS(initial);
+    const tabManager = new TabManager();
+    const editor = createEditor({
+      initialSchema: initial,
+      tabManager,
+      vfs,
+      projectId: 'project-1',
+    });
+
+    await editor.commands.execute('tab.open', { fileId: 'demo' });
+    await editor.commands.execute('workbench.openView', {
+      viewId: 'agent-trace',
+      label: 'Agent Trace',
+    });
+    await editor.commands.execute('workbench.openView', {
+      viewId: 'agent-trace',
+      label: 'Agent Trace',
+    });
+
+    expect(tabManager.getTabs()).toEqual([
+      expect.objectContaining({ fileId: 'demo', kind: 'file' }),
+      expect.objectContaining({
+        fileId: 'workbench:agent-trace',
+        kind: 'workbench',
+        viewId: 'agent-trace',
+        fileName: 'Agent Trace',
+      }),
+    ]);
+    expect(tabManager.getActiveTab()).toMatchObject({
+      fileId: 'workbench:agent-trace',
+      kind: 'workbench',
+    });
+    expect(editor.state.getCurrentFileId()).toBeUndefined();
+    expect(editor.state.getSchema()).toEqual({ id: 'page', name: 'page', body: [] });
+    await expect(editor.commands.execute('tab.save')).resolves.toEqual({ saved: false });
+  });
+
+  it('workbench.openView supports multiple instances and reuses tabs by viewId + instanceId', async () => {
+    const initial = createSchema('page-active');
+    const vfs = createMemoryVFS(initial);
+    const tabManager = new TabManager();
+    const editor = createEditor({
+      initialSchema: initial,
+      tabManager,
+      vfs,
+      projectId: 'project-1',
+    });
+
+    await editor.commands.execute('tab.open', { fileId: 'demo' });
+    await editor.commands.execute('workbench.openView', {
+      viewId: 'agent-trace',
+      label: 'Session A',
+      instanceId: 'session-a',
+      params: { sessionId: 'session-a' },
+    });
+    await editor.commands.execute('workbench.openView', {
+      viewId: 'agent-trace',
+      label: 'Session B',
+      instanceId: 'session-b',
+      params: { sessionId: 'session-b' },
+    });
+    await editor.commands.execute('workbench.openView', {
+      viewId: 'agent-trace',
+      label: 'Session A Updated',
+      instanceId: 'session-a',
+      params: { sessionId: 'session-a', pinned: true },
+    });
+
+    expect(tabManager.getTabs()).toEqual([
+      expect.objectContaining({ fileId: 'demo', kind: 'file' }),
+      expect.objectContaining({
+        fileId: 'workbench:agent-trace:session-a',
+        kind: 'workbench',
+        viewId: 'agent-trace',
+        instanceId: 'session-a',
+        fileName: 'Session A Updated',
+        params: { sessionId: 'session-a', pinned: true },
+      }),
+      expect.objectContaining({
+        fileId: 'workbench:agent-trace:session-b',
+        kind: 'workbench',
+        viewId: 'agent-trace',
+        instanceId: 'session-b',
+        fileName: 'Session B',
+        params: { sessionId: 'session-b' },
+      }),
+    ]);
+    expect(tabManager.getActiveTab()).toMatchObject({
+      fileId: 'workbench:agent-trace:session-a',
+      kind: 'workbench',
+    });
+    expect(editor.state.getCurrentFileId()).toBeUndefined();
+    await expect(editor.commands.execute('tab.save')).resolves.toEqual({ saved: false });
   });
 
   it('tab.open with activate false opens a background tab without changing the active tab', async () => {
@@ -462,14 +571,14 @@ describe('createEditor', () => {
       projectId: 'project-1',
     });
 
-    const created = await editor.commands.execute('fs.createFile', {
+    const created = (await editor.commands.execute('fs.createFile', {
       parentId: null,
       name: '订单列表页',
       fileType: 'page',
       content: createSchema('订单列表页'),
-    }) as { id: string };
+    })) as { id: string };
 
-    const files = await editor.commands.execute('file.listSchemas') as FileMetadata[];
+    const files = (await editor.commands.execute('file.listSchemas')) as FileMetadata[];
     expect(files.map((file) => file.name)).toContain('订单列表页');
 
     await editor.commands.execute('file.writeSchema', {
@@ -477,7 +586,9 @@ describe('createEditor', () => {
       schema: createSchema('订单列表页-v2'),
     });
 
-    await expect(editor.commands.execute('file.readSchema', { fileId: created.id })).resolves.toMatchObject({
+    await expect(
+      editor.commands.execute('file.readSchema', { fileId: created.id }),
+    ).resolves.toMatchObject({
       name: '订单列表页-v2',
     });
   });
@@ -535,7 +646,9 @@ describe('createEditor', () => {
     });
 
     await editor.commands.execute('tab.open', { fileId: 'demo' });
-    await editor.commands.execute('schema.replace', { schema: createSchema('page-history-updated') });
+    await editor.commands.execute('schema.replace', {
+      schema: createSchema('page-history-updated'),
+    });
     await editor.commands.execute('tab.save');
 
     expect(editor.state.getIsDirty()).toBe(false);
@@ -581,7 +694,13 @@ describe('createEditor', () => {
   it('keeps active tab snapshot in sync with editor state and closes saved tabs through command flow', async () => {
     const vfs = createMemoryVFS(createSchema('page-a'));
     // Add dirty-tab file to VFS for proper tab.open flow
-    const dirtyTabNode = await vfs.createFile('project-1', null, 'dirty-tab', 'page', createSchema('dirty-tab'));
+    const dirtyTabNode = await vfs.createFile(
+      'project-1',
+      null,
+      'dirty-tab',
+      'page',
+      createSchema('dirty-tab'),
+    );
     const tabManager = new TabManager();
     const editor = createEditor({
       initialSchema: createSchema('empty'),
@@ -833,9 +952,11 @@ describe('createEditor', () => {
     expect(editor.state.getIsDirty()).toBe(true);
     expect(editor.history.getSize()).toBe(1);
     expect(editor.state.getSnapshot().canUndo).toBe(true);
-    expect(Array.isArray(editor.state.getSchema().body) ? undefined : editor.state.getSchema().body.children).toEqual([
-      { id: 'text-1', component: 'Text', children: 'hello' },
-    ]);
+    expect(
+      Array.isArray(editor.state.getSchema().body)
+        ? undefined
+        : editor.state.getSchema().body.children,
+    ).toEqual([{ id: 'text-1', component: 'Text', children: 'hello' }]);
   });
 
   it('node.insertAt and node.remove mutate schema and update history flags', async () => {

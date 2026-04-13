@@ -49,8 +49,6 @@ export default createStore({
       token: {},
     },
     userInfo: null,
-    isSystem: false,
-    isAdmin: false,
     appInfo: {},
     dict: {      // 以下暂时写死，其它字典会发请求后暂存
       TENANT_ROLE: [
@@ -168,8 +166,6 @@ export default createStore({
     },
     clearState(state) {
       state.userInfo = null;
-      state.isSystem = false
-      state.isAdmin = false
       state.appInfo = {};
     },
   },
@@ -177,7 +173,7 @@ export default createStore({
     async reloadUser({ getters, commit }, mode = 'info') {
       const [
         { code: userCode, data: userData },
-        { code: loginCode, data: loginInfo },
+        { code: loginCode, data: loginData },
         { code: appSetCode, data: appSetData },
         { code: tenantsCode, data: tenantsData },
       ] = await Promise.all([
@@ -221,11 +217,7 @@ export default createStore({
           Object.assign(userInfo, { tenantRole: userPowerData.userGroupRoles?.[topUnit]?.roleCode || '' });
         }
       }
-      commit('setState', {
-        userInfo,
-        isSystem: topUnit === 'system',
-        isAdmin: ['tenantOwner', 'tenantAdmin', 'orgAdmin'].includes(userInfo?.tenantRole),
-      });
+      commit('setState', { userInfo });
       setCache('userInfo', userInfo);
       return userInfo;
     },

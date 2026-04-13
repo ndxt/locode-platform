@@ -1,14 +1,16 @@
-import type { IndexedDBFileSystemAdapter } from '@shenbi/editor-core';
+import type { VirtualFileSystemAdapter } from '@shenbi/editor-core';
 import type {
   PreviewGitLabSyncAdapter,
   PreviewProjectState,
 } from '../../preview-types';
 
+export type PreviewGitLabSyncVfs = VirtualFileSystemAdapter;
+
 interface CreatePreviewGitLabSyncAdapterOptions {
   activeProjectId: string | null;
   project: PreviewProjectState;
   refreshFileTree: () => void;
-  vfs: IndexedDBFileSystemAdapter;
+  vfs: PreviewGitLabSyncVfs;
 }
 
 export function createPreviewGitLabSyncAdapter({

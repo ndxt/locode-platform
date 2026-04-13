@@ -22,7 +22,7 @@ import {
 } from './application';
 import { splitPageSchemaForDraft } from './page-draft-payload';
 
-type LocodeResourceContext = LocodeShellContext & { applicationId: string };
+type LocodeResourceContext = LocodeShellContext & { applicationId: string; projectId: string };
 
 type ResourceType = 'module' | 'page' | 'api';
 

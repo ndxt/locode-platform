@@ -5,9 +5,9 @@ import path from 'path'
 
 const projectRootDir = path.resolve(__dirname)
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
   plugins: [vue()],
-  base: process.env.NODE_ENV === 'production' ? '/' : '',
+  base: mode === 'cloud' ? '/locode/v2' : process.env.NODE_ENV === 'production' ? '/' : '',
   resolve: {
     alias: {
       '@': path.resolve(projectRootDir, 'src'),
@@ -29,4 +29,4 @@ export default defineConfig({
       },
     },
   },
-})
+}))
