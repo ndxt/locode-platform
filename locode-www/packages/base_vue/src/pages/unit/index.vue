@@ -4,35 +4,20 @@
       <div class="search">
         <a-input allowClear v-model:value="unitMenu.params" placeholder="请输入名称或代码" />
         <template v-if="isSA">
-          <SetUnit
-            v-if="Object.keys(unitMenu.selected).length"
-            :parent="unitMenu.selected"
-            @ok="unitMenu.reload"
-          />
+          <SetUnit v-if="Object.keys(unitMenu.selected).length" :parent="unitMenu.selected" @ok="unitMenu.reload" />
           <SyncLDAP />
         </template>
       </div>
       <a-spin v-if="unitMenu.loading" class="center" />
       <template v-else>
-        <a-tree
-          v-if="unitMenu.tree.length"
-          blockNode
-          autoExpandParent
-          :treeData="unitMenu.tree"
-          :selectedKeys="[unitMenu.selected?.unitCode]"
-          v-model:expandedKeys="unitMenu.expandKeys"
-          :fieldNames="{ key: 'unitCode', title: 'unitName' }"
-          @select="(key, { node }) => unitMenu.select(node)"
-        >
+        <a-tree v-if="unitMenu.tree.length" blockNode autoExpandParent :treeData="unitMenu.tree"
+          :selectedKeys="[unitMenu.selected?.unitCode]" v-model:expandedKeys="unitMenu.expandKeys"
+          :fieldNames="{ key: 'unitCode', title: 'unitName' }" @select="(key, { node }) => unitMenu.select(node)">
           <template #title="row">
             <span style="flex: auto">{{ row.unitName }}</span>
             <SetUnit v-if="isSA" :row="row" @ok="unitMenu.reload" />
             <a-popconfirm :title="`删除机构（${row.unitName}）？`" @confirm="unitMenu.remove(row)">
-              <DeleteOutlined
-                v-if="isSA && (!row.children || !row.children.length)"
-                class="red"
-                @click.stop
-              />
+              <DeleteOutlined v-if="isSA && (!row.children || !row.children.length)" class="red" @click.stop />
             </a-popconfirm>
           </template>
         </a-tree>
@@ -76,37 +61,21 @@
         <Empty v-else class="center" />
       </template>
       <template v-else-if="active === '2'">
-        <Form
-          layout="inline"
-          :items="reloadUnitUserItem({ reload: unitUser.reload })"
-          :data="unitUser.params"
-          @finish="unitUser.reload"
-          style="margin-bottom: 10px"
-        >
+        <Form layout="inline" :items="reloadUnitUserItem({ reload: unitUser.reload })" :data="unitUser.params"
+          @finish="unitUser.reload" style="margin-bottom: 10px">
           <template #operation>
             <template v-if="isSA && Object.keys(unitMenu.selected).length">
-              <SetUnitUser
-                :unit="unitMenu.selected"
-                :disabledUser="unitUser.listUser"
-                @ok="unitUser.reload"
-              />
+              <SetUnitUser :unit="unitMenu.selected" :disabledUser="unitUser.listUser" @ok="unitUser.reload" />
               <QueryUser :unit="unitMenu.selected" />
             </template>
           </template>
         </Form>
-        <Table
-          ref="UserTableRef"
-          :column="isSA ? 'systemUnitUserColumn' : 'systemUnitUserColumnHideO'"
-          :query="orgApi.listUnitUser"
-        >
+        <Table ref="UserTableRef" column="systemUnitUserColumn" :query="orgApi.listUnitUser">
           <template #operation="row">
             <template v-if="isSA">
               <SetUnitUser :row="row" @ok="unitUser.reload" />
-              <a-popconfirm
-                :title="`从机构（${unitMenu.selected.unitName}）中删除用户（${row.userName}）？`"
-                placement="topRight"
-                @confirm="unitUser.remove(row)"
-              >
+              <a-popconfirm :title="`从机构（${unitMenu.selected.unitName}）中删除用户（${row.userName}）？`" placement="topRight"
+                @confirm="unitUser.remove(row)">
                 <DeleteOutlined class="red" />
               </a-popconfirm>
             </template>
@@ -114,23 +83,14 @@
         </Table>
       </template>
       <template v-else-if="active === '3'">
-        <Form
-          layout="inline"
-          :items="reloadUserWaitItem"
-          :data="userWait.params"
-          @finish="userWait.reload"
-          style="margin-bottom: 10px"
-        />
+        <Form layout="inline" :items="reloadUserWaitItem" :data="userWait.params" @finish="userWait.reload"
+          style="margin-bottom: 10px" />
         <Table ref="WaitTableRef" column="systemUnitUserWaitColumn" :query="orgApi.applyList">
           <template #operation="row">
             <a-tooltip v-if="row.applyState === 'R'" title="已拒绝" placement="left">
               <FrownOutlined class="red" style="cursor: default" />
             </a-tooltip>
-            <a-popconfirm
-              v-else
-              :title="`撤销邀请（${row.userName}）？`"
-              @confirm="userWait.revoke(row)"
-            >
+            <a-popconfirm v-else :title="`撤销邀请（${row.userName}）？`" @confirm="userWait.revoke(row)">
               <a-tooltip title="撤销" placement="left">
                 <UndoOutlined class="orange" />
               </a-tooltip>

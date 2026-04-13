@@ -258,6 +258,17 @@ export const developDdeItems = {
     { key: 'exitWhenError', label: '报错时退出', type: 'Switch' },
     { key: 'optDesc', label: '描述', type: 'Textarea', property: { rows: 3 } },
   ],
+  setDdeScopeItem: ({ appInfo }) => [
+    {
+      key: 'moduleId',
+      label: '模块名称',
+      type: 'ModuleSelect',
+      property: { appInfo, useAll: true, disabled: true },
+    },
+    { key: 'scopeName', label: '名称', type: 'Input', validate: true },
+    { key: 'filterCondition', label: '过滤条件', type: 'Textarea', property: { rows: 4 } },
+    { key: 'scopeMemo', label: '权限说明', type: 'Textarea', property: { rows: 4 } },
+  ],
 };
 export const developFlowItems = {
   reloadFlowItem: ({ reload }) => [

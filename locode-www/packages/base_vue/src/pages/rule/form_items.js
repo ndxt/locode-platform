@@ -84,17 +84,15 @@ const scriptView = [
 ];
 
 export const addRuleItem = ({ isSystem }) => [
-  ...(isSystem
-    ? [
-        {
-          key: 'ruleId',
-          label: '编码',
-          type: 'Input',
-          validate: true,
-          attrs: { class: 'full-width', labelCol: { span: 4 } },
-        },
-      ]
-    : []),
+  isSystem
+    ? {
+      key: 'ruleId',
+      label: '编码',
+      type: 'Input',
+      validate: true,
+      attrs: { class: 'full-width', labelCol: { span: 4 } },
+    }
+    : '',
   ...baseInfoItem,
 ];
 

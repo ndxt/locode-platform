@@ -3,7 +3,7 @@
     <Form layout="inline" :items="reloadDatabaseItem({ reload })" :data="params" @finish="reload"
       style="margin-bottom: 10px">
       <template #operation>
-        <SetDatabase v-if="isSA" @ok="reload" />
+        <SetDatabase @ok="reload" />
       </template>
     </Form>
     <Table ref="TableRef" column="resourceDatabaseColumn" :query="serviceApi.list">
@@ -11,13 +11,11 @@
         <DictSelect v-model:value="row.serviceType" readonly catalogCode="serviceType" />
       </template>
       <template #operation="row">
-        <template v-if="isSA">
-          <SetDatabase :row="row" @ok="reload" />
-          <GetTable v-if="row.serviceType === 'D'" :database="row" />
-          <a-popconfirm :title="`删除资源库（${row.serviceName}）？`" placement="topRight" @confirm="remove(row)">
-            <DeleteOutlined class="red" />
-          </a-popconfirm>
-        </template>
+        <SetDatabase :row="row" @ok="reload" />
+        <GetTable v-if="row.serviceType === 'D'" :database="row" />
+        <a-popconfirm :title="`删除资源库（${row.serviceName}）？`" placement="topRight" @confirm="remove(row)">
+          <DeleteOutlined class="red" />
+        </a-popconfirm>
       </template>
     </Table>
   </div>
@@ -36,7 +34,6 @@ import GetTable from './operation/getTable.vue';
 const TableRef = ref(null);
 const store = useStore();
 const topUnit = computed(() => store.getters.userInfo?.topUnit);
-const isSA = computed(() => store.state.isSystem || store.state.isAdmin);
 const params = reactive({});
 const reload = async () => {
   const { serviceName, serviceType, applicationId } = params;

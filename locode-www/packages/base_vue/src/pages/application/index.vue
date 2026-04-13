@@ -3,7 +3,7 @@
         <Form layout="inline" :items="reloadApplicationItem" :data="params" @finish="reload"
             style="margin-bottom: 10px">
             <template #operation>
-                <SetApp v-if="isSA" @ok="reload" />
+                <SetApp @ok="reload" />
             </template>
         </Form>
         <Table ref="TableRef" column="applicationColumn" :query="appApi.list">
@@ -23,16 +23,14 @@
                 <a-tooltip title="进入IDE">
                     <DesktopOutlined class="green" @click="toIde(row)" />
                 </a-tooltip>
-                <template v-if="isSA">
-                    <SetDispense :app="row" @ok="reload" />
-                    <a-tooltip title="数据编排">
-                        <ApartmentOutlined class="blue" @click="toLf(row)" />
-                    </a-tooltip>
-                    <!-- <SetApp :row="row" @ok="reload" /> -->
-                    <a-popconfirm :title="`删除应用（${row.appName}）？`" @confirm="remove(row)">
-                        <DeleteOutlined class="red" />
-                    </a-popconfirm>
-                </template>
+                <SetDispense :app="row" @ok="reload" />
+                <a-tooltip title="数据编排">
+                    <ApartmentOutlined class="blue" @click="toLf(row)" />
+                </a-tooltip>
+                <!-- <SetApp :row="row" @ok="reload" /> -->
+                <a-popconfirm :title="`删除应用（${row.appName}）？`" @confirm="remove(row)">
+                    <DeleteOutlined class="red" />
+                </a-popconfirm>
             </template>
         </Table>
     </div>
@@ -54,7 +52,6 @@ const TableRef = ref(null)
 const router = useRouter()
 const store = useStore()
 const userInfo = computed(() => store.getters.userInfo)
-const isSA = computed(() => store.state.isSystem || store.state.isAdmin)
 const params = reactive({})
 const reload = async () => {
     await nextTick()

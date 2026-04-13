@@ -1,12 +1,6 @@
 <template>
-  <Modal
-    ref="ModalRef"
-    :title="`${edge?.id ? '修改' : '新增'}引用关系`"
-    :width="1000"
-    :after="after"
-    :submit="submit"
-    :close="close"
-  >
+  <Modal ref="ModalRef" :title="`${edge?.id ? '修改' : '新增'}引用关系`" :width="1000" :after="after" :submit="submit"
+    :close="close" :bodyStyle="{ display: 'flex', maxHeight: '600px' }">
     <div class="panel_div">
       <div class="left">
         <Form ref="FormRef" :items="setRelationItem" :data="formData" :labelCol="{ span: 6 }" />
@@ -18,22 +12,12 @@
         <Table ref="TableRef" column="lfRelationColumn" :data="formData.referenceColumns">
           <template #parentColumn="row">
             <a-form-item-rest>
-              <a-select
-                v-model:value="row.parentColumn"
-                :options="sourceFields"
-                size="small"
-                style="width: 100%"
-              />
+              <a-select v-model:value="row.parentColumn" :options="sourceFields" size="small" style="width: 100%" />
             </a-form-item-rest>
           </template>
           <template #childColumn="row">
             <a-form-item-rest>
-              <a-select
-                v-model:value="row.childColumn"
-                :options="targetFields"
-                size="small"
-                style="width: 100%"
-              />
+              <a-select v-model:value="row.childColumn" :options="targetFields" size="small" style="width: 100%" />
             </a-form-item-rest>
           </template>
           <template #action="row">

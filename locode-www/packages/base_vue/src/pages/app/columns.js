@@ -21,10 +21,11 @@ export const developDdeColumn = [
   { title: '操作', dataIndex: 'operation', width: 140 },
 ];
 export const developDdePowerColumn = [
-  { title: '编码', dataIndex: 'optScopeCode', width: 140 },
-  { title: '权限名称', dataIndex: 'scopeName', width: 180 },
+  { title: '编码', dataIndex: 'optScopeCode' },
+  { title: '权限名称', dataIndex: 'scopeName' },
   { title: '过滤条件', dataIndex: 'filterCondition' },
-  { title: '权限说明', dataIndex: 'scopeMemo', width: 200 },
+  { title: '权限说明', dataIndex: 'scopeMemo' },
+  { title: '操作', dataIndex: 'operation', width: 80 },
 ];
 export const developFlowColumn = [
   { title: '名称', dataIndex: 'flowName' },
