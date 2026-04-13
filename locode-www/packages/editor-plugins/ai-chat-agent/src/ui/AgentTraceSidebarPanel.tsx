@@ -51,7 +51,7 @@ function resolveQuickFilter(
 
 function getQuickFilterButtonClass(active: boolean): string {
   return [
-    'rounded border px-2.5 py-1 text-[11px] transition-colors',
+    'rounded border px-2 py-1 text-[10px] transition-colors',
     active
       ? 'border-[var(--primary)] bg-[var(--primary-bg)] text-text-primary'
       : 'border-border-ide bg-bg-canvas text-text-secondary hover:bg-bg-panel hover:text-text-primary',
@@ -60,7 +60,7 @@ function getQuickFilterButtonClass(active: boolean): string {
 
 function getActionButtonClass(destructive = false): string {
   return [
-    'inline-flex items-center justify-center rounded border px-2 py-1 text-[11px] transition-colors disabled:cursor-not-allowed disabled:opacity-50',
+    'inline-flex items-center justify-center rounded border px-2 py-1 text-[10px] transition-colors disabled:cursor-not-allowed disabled:opacity-50',
     destructive
       ? 'border-red-500/30 bg-red-500/8 text-red-400 hover:bg-red-500/14'
       : 'border-border-ide bg-bg-canvas text-text-secondary hover:bg-bg-panel hover:text-text-primary',

@@ -67,11 +67,32 @@ const DETAIL_TABS: Array<{ id: AgentTraceDetailTab; label: string }> = [
 
 const RAW_SECTION_CARD_CLASS = 'rounded border border-border-ide bg-bg-panel p-2.5';
 const RAW_PRE_CLASS =
-  'max-h-[320px] overflow-auto whitespace-pre-wrap text-[10px] leading-[1.45] text-text-secondary';
+  'whitespace-pre-wrap font-mono text-[10px] leading-[1.5] text-text-secondary break-words';
 const RAW_HINT_CLASS =
-  'mb-3 rounded border border-border-ide bg-bg-canvas px-2.5 py-2 text-[10px] leading-[1.45] text-text-secondary';
+  'mb-3 rounded border border-border-ide bg-bg-canvas px-2.5 py-2 text-[10px] leading-[1.5] text-text-secondary';
 const EVENT_PRE_CLASS =
-  'max-h-[280px] overflow-auto whitespace-pre-wrap rounded border border-border-ide bg-bg-canvas px-3 py-2 text-[11px] leading-[1.55] text-text-secondary';
+  'whitespace-pre-wrap font-mono rounded border border-border-ide bg-bg-canvas px-3 py-2 text-[10px] leading-[1.5] text-text-secondary break-words';
+const PRE_FONT_STYLE: React.CSSProperties = { fontSize: '12px' };
+
+/** Rough token estimate: CJK chars ~1.5 tok, others ~0.25 tok (matches tiktoken for mixed content). */
+function estimateTokenCount(text: string | undefined | null): number {
+  if (!text) return 0;
+  let cjk = 0;
+  let other = 0;
+  for (const ch of text) {
+    if (/[\u4e00-\u9fff\u3400-\u4dbf\uf900-\ufaff]/.test(ch)) {
+      cjk++;
+    } else {
+      other++;
+    }
+  }
+  return Math.round(cjk * 1.5 + other * 0.25);
+}
+
+function formatEstimatedTokens(text: string | undefined | null): string {
+  const n = estimateTokenCount(text);
+  return `≈${n} tokens`;
+}
 const DEFAULT_TIMELINE_PANE_WIDTH = 420;
 const MIN_TIMELINE_PANE_WIDTH = 320;
 const MIN_DETAIL_PANE_WIDTH = 420;
@@ -142,7 +163,7 @@ function describeImpactScope(
 
 function getTabButtonClass(active: boolean): string {
   return [
-    'rounded border px-2.5 py-1 text-[11px] transition-colors',
+    'rounded border px-2 py-1 text-[12px] transition-colors',
     active
       ? 'border-[var(--primary)] bg-[var(--primary-bg)] text-text-primary'
       : 'border-border-ide bg-bg-panel text-text-secondary hover:bg-bg-canvas hover:text-text-primary',
@@ -407,13 +428,13 @@ function TimelineEventButton({
   const tone = getTimelineEventTone(entry.event);
   const toolName = getTimelineEventToolName(entry.event);
   const eventButtonClass = compact
-    ? 'w-full rounded border border-dashed border-border-ide bg-bg-panel px-2.5 py-2 text-left transition-colors hover:bg-bg-canvas'
+    ? 'w-full rounded border border-transparent px-2.5 py-1.5 text-left transition-colors hover:bg-[var(--primary-bg)] hover:border-[var(--primary)]/30'
     : 'w-full rounded border border-border-ide bg-bg-panel px-3 py-3 text-left transition-colors hover:bg-bg-canvas';
 
   return (
     <button
       type="button"
-      className={`${eventButtonClass} ${isSelected ? 'bg-bg-canvas' : ''}`}
+      className={`${eventButtonClass} ${isSelected ? (compact ? 'bg-[var(--primary-bg)] border-[var(--primary)]/50 shadow-sm ring-1 ring-[var(--primary)]/20' : 'bg-bg-canvas') : ''}`}
       onClick={onClick}
     >
       <div className="flex items-start justify-between gap-3">
@@ -494,37 +515,28 @@ function TurnTimelineCard({
   const outputTokensTone = assessTurnOutputTokens(turn.role, turn.tokensUsed?.output).level;
 
   return (
-    <div className="relative pl-6">
-      {!isLast ? (
-        <div className="absolute left-[7px] top-5 bottom-[-18px] w-px bg-border-ide" />
-      ) : null}
-      <span
-        className={`absolute left-0 top-4 inline-block h-[14px] w-[14px] rounded-full border ${
-          isActive
-            ? 'border-[var(--primary)] bg-[var(--primary-bg)]'
-            : 'border-border-ide bg-bg-canvas'
-        }`}
-      />
-
-      <div className={`mb-3 rounded border border-border-ide ${isActive ? 'bg-bg-canvas' : ''}`}>
-        <div className="flex items-stretch">
+    <div>
+      <div className={`mb-3 overflow-hidden rounded border border-border-ide ${isActive ? 'bg-bg-canvas' : 'bg-transparent'}`}>
+        <div
+          className="flex cursor-pointer items-start px-2 py-3 transition-colors hover:bg-[var(--primary-bg)]"
+          onClick={onSelectTurn}
+        >
           {entry.children.length > 0 ? (
             <button
               type="button"
-              className="flex w-9 shrink-0 items-center justify-center text-text-secondary transition-colors hover:text-text-primary"
-              onClick={onToggleCollapse}
+              className="mr-2 mt-[2px] flex h-[18px] w-[18px] shrink-0 items-center justify-center rounded text-text-secondary transition-colors hover:bg-border-ide hover:text-text-primary"
+              onClick={(e) => {
+                e.stopPropagation();
+                onToggleCollapse();
+              }}
               aria-label={`${collapsed ? '展开' : '折叠'} ${getAgentTraceTurnHeadline(turn)}`}
             >
               {collapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
             </button>
           ) : (
-            <div className="w-3 shrink-0" />
+            <div className="mr-2 mt-[2px] w-[18px] shrink-0" />
           )}
-          <button
-            type="button"
-            className="min-w-0 flex-1 px-3 py-3 text-left transition-colors hover:bg-bg-canvas"
-            onClick={onSelectTurn}
-          >
+          <div className="min-w-0 flex-1 pr-1 text-left">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0 flex-1">
                 <div className="truncate text-[12px] font-medium text-text-primary">
@@ -580,12 +592,12 @@ function TurnTimelineCard({
                 ) : null}
               </div>
             </div>
-          </button>
+          </div>
         </div>
 
         {!collapsed && entry.children.length > 0 ? (
-          <div className="border-t border-border-ide px-3 pb-2.5 pt-2">
-            <div className="ml-4 space-y-1.5 border-l border-border-ide pl-3">
+          <div className="border-t border-border-ide px-3 pb-2 pt-2">
+            <div className="space-y-1 pl-[28px]">
               {entry.children.map((childEntry) => (
                 <TimelineEventButton
                   key={childEntry.key}
@@ -657,13 +669,13 @@ function AgentTraceEventDetailContent({ event }: { event: AgentTraceTimelineEven
           <div className="mb-3 text-[11px] text-text-secondary">
             当前计划共 {tasks?.length ?? 0} 个任务。
           </div>
-          <pre className={EVENT_PRE_CLASS}>{formatTraceJson(tasks ?? [])}</pre>
+          <pre className={EVENT_PRE_CLASS} style={PRE_FONT_STYLE}>{formatTraceJson(tasks ?? [])}</pre>
         </SectionCard>
       ) : null}
 
       {event.kind === 'tool_call' ? (
         <SectionCard title="工具输入">
-          <pre className={EVENT_PRE_CLASS}>{formatTraceJson(toolInput)}</pre>
+          <pre className={EVENT_PRE_CLASS} style={PRE_FONT_STYLE}>{formatTraceJson(toolInput)}</pre>
         </SectionCard>
       ) : null}
 
@@ -675,7 +687,7 @@ function AgentTraceEventDetailContent({ event }: { event: AgentTraceTimelineEven
             </div>
           </SectionCard>
           <SectionCard title="工具输出">
-            <pre className={EVENT_PRE_CLASS}>{formatTraceJson(toolOutput)}</pre>
+            <pre className={EVENT_PRE_CLASS} style={PRE_FONT_STYLE}>{formatTraceJson(toolOutput)}</pre>
           </SectionCard>
         </div>
       ) : null}
@@ -685,7 +697,7 @@ function AgentTraceEventDetailContent({ event }: { event: AgentTraceTimelineEven
       event.kind !== 'plan_parsed' &&
       event.payload ? (
         <SectionCard title="结构化 Payload">
-          <pre className={EVENT_PRE_CLASS}>{formatTraceJson(event.payload)}</pre>
+          <pre className={EVENT_PRE_CLASS} style={PRE_FONT_STYLE}>{formatTraceJson(event.payload)}</pre>
         </SectionCard>
       ) : null}
     </div>
@@ -733,10 +745,10 @@ function AgentTraceSessionDetailContent({
                   </div>
                 </div>
                 <span className="rounded border border-border-ide px-2 py-1 text-[10px] text-text-secondary">
-                  {section.charCount} chars
+                  {section.charCount} chars · {formatEstimatedTokens(section.content)}
                 </span>
               </div>
-              <pre className={`mt-2.5 ${RAW_PRE_CLASS}`}>{section.content}</pre>
+              <pre className={`mt-2.5 ${RAW_PRE_CLASS}`} style={PRE_FONT_STYLE}>{section.content}</pre>
             </div>
           ))
         ) : (
@@ -761,10 +773,15 @@ function AgentTraceSessionDetailContent({
                 key={`${selectedTurn.id}-${index}`}
                 className="rounded border border-border-ide bg-bg-canvas p-2.5"
               >
+              <div className="flex items-center justify-between gap-2">
                 <div className="mb-1.5 text-[9px] uppercase tracking-wider text-text-muted">
                   {message.role}
                 </div>
-                <pre className={RAW_PRE_CLASS}>{message.content}</pre>
+                <span className="rounded border border-border-ide px-2 py-0.5 text-[10px] text-text-muted">
+                  {message.content?.length ?? 0} chars · {formatEstimatedTokens(message.content)}
+                </span>
+              </div>
+                <pre className={RAW_PRE_CLASS} style={PRE_FONT_STYLE}>{message.content}</pre>
               </div>
             ))
           ) : (
@@ -779,8 +796,15 @@ function AgentTraceSessionDetailContent({
 
   if (activeTab === 'providerReasoning') {
     return selectedTurn ? (
-      <SectionCard title="Provider Reasoning">
-        <pre className={RAW_PRE_CLASS}>
+      <SectionCard
+        title="Provider Reasoning"
+        action={
+          <span className="text-[10px] text-text-muted">
+            {formatEstimatedTokens(selectedTurn.providerReasoning)}
+          </span>
+        }
+      >
+        <pre className={RAW_PRE_CLASS} style={PRE_FONT_STYLE}>
           {selectedTurn.providerReasoning ||
             (selectedTurn.providerReasoningUnavailable ? 'Provider reasoning unavailable' : '-')}
         </pre>
@@ -792,8 +816,15 @@ function AgentTraceSessionDetailContent({
 
   if (activeTab === 'rawReturn') {
     return selectedTurn ? (
-      <SectionCard title="Raw Return">
-        <pre className={RAW_PRE_CLASS}>{selectedTurn.responseText ?? '-'}</pre>
+      <SectionCard
+        title="Raw Return"
+        action={
+          <span className="text-[10px] text-text-muted">
+            {selectedTurn.responseText?.length ?? 0} chars · {formatEstimatedTokens(selectedTurn.responseText)}
+          </span>
+        }
+      >
+        <pre className={RAW_PRE_CLASS} style={PRE_FONT_STYLE}>{selectedTurn.responseText ?? '-'}</pre>
       </SectionCard>
     ) : (
       <EmptyState>当前没有原始返回内容。</EmptyState>
@@ -1213,6 +1244,11 @@ function AgentTraceSessionPanel({
                 {detail?.diagnosis.headline ??
                   (detail ? '诊断 timeline' : '正在加载当前 session 的 timeline')}
               </div>
+              {fileName ? (
+                <div className="mt-1 truncate font-mono text-[10px] text-text-muted" title={fileName}>
+                  {fileName}
+                </div>
+              ) : null}
             </div>
             <button
               type="button"
@@ -1320,28 +1356,12 @@ function AgentTraceSessionPanel({
                 }
 
                 return (
-                  <div key={entry.key} className="relative pl-6">
-                    {!isLastTopLevel ? (
-                      <div className="absolute left-[7px] top-5 bottom-[-18px] w-px bg-border-ide" />
-                    ) : null}
-                    <span
-                      className={`absolute left-0 top-4 inline-block h-[14px] w-[14px] rounded-full border ${
-                        selectedEntry?.key === entry.key
-                          ? 'border-[var(--primary)] bg-[var(--primary-bg)]'
-                          : getTimelineEventTone(entry.event) === 'critical'
-                            ? 'border-red-500/50 bg-red-500/10'
-                            : getTimelineEventTone(entry.event) === 'warn'
-                              ? 'border-amber-500/50 bg-amber-500/10'
-                              : 'border-border-ide bg-bg-canvas'
-                      }`}
+                  <div key={entry.key} className="mb-3">
+                    <TimelineEventButton
+                      entry={entry}
+                      isSelected={selectedEntry?.key === entry.key}
+                      onClick={() => analysis.selectEvent(entry.event.id)}
                     />
-                    <div className="mb-3">
-                      <TimelineEventButton
-                        entry={entry}
-                        isSelected={selectedEntry?.key === entry.key}
-                        onClick={() => analysis.selectEvent(entry.event.id)}
-                      />
-                    </div>
                   </div>
                 );
               })}
@@ -1355,22 +1375,8 @@ function AgentTraceSessionPanel({
                     这些事件缺少父级 turn 标识，保留为平铺展示。
                   </div>
                   <div className="space-y-3">
-                    {analysis.legacyEventEntries.map((entry, index) => (
-                      <div key={entry.key} className="relative pl-6">
-                        {index < analysis.legacyEventEntries.length - 1 ? (
-                          <div className="absolute left-[7px] top-5 bottom-[-18px] w-px bg-border-ide" />
-                        ) : null}
-                        <span
-                          className={`absolute left-0 top-4 inline-block h-[14px] w-[14px] rounded-full border ${
-                            selectedEntry?.key === entry.key
-                              ? 'border-[var(--primary)] bg-[var(--primary-bg)]'
-                              : getTimelineEventTone(entry.event) === 'critical'
-                                ? 'border-red-500/50 bg-red-500/10'
-                                : getTimelineEventTone(entry.event) === 'warn'
-                                  ? 'border-amber-500/50 bg-amber-500/10'
-                                  : 'border-border-ide bg-bg-canvas'
-                          }`}
-                        />
+                    {analysis.legacyEventEntries.map((entry) => (
+                      <div key={entry.key}>
                         <TimelineEventButton
                           entry={entry}
                           isSelected={selectedEntry?.key === entry.key}
@@ -1457,6 +1463,7 @@ function AgentTraceSessionPanel({
                   role="tab"
                   aria-selected={activeTab === tab.id}
                   className={getTabButtonClass(activeTab === tab.id)}
+                  style={{ fontSize: '12px' }}
                   onClick={() => setActiveTab(tab.id)}
                 >
                   {tab.label}
