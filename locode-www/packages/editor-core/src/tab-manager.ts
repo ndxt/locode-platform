@@ -1,19 +1,32 @@
 import type { FileType } from './adapters/file-storage';
 import type { HistorySnapshot } from './history';
 
-export interface TabState {
+interface BaseTabState {
   fileId: string;
-  filePath: string;
-  fileType: FileType;
   fileName: string;
-
-  selectedNodeId?: string | undefined;
   isDirty: boolean;
   isGenerating?: boolean | undefined;
   readOnlyReason?: string | undefined;
   generationUpdatedAt?: number | undefined;
   historySnapshot?: HistorySnapshot<unknown> | undefined; // per-tab undo/redo
 }
+
+export interface FileTabState extends BaseTabState {
+  kind: 'file';
+  filePath: string;
+  fileType: FileType;
+  selectedNodeId?: string | undefined;
+}
+
+export interface WorkbenchTabState extends BaseTabState {
+  kind: 'workbench';
+  viewId: string;
+}
+
+export type TabState = FileTabState | WorkbenchTabState;
+export type TabStatePatch =
+  Partial<Omit<FileTabState, 'fileId'>>
+  & Partial<Omit<WorkbenchTabState, 'fileId'>>;
 
 export interface TabManagerSnapshot {
   tabs: TabState[];
@@ -26,13 +39,39 @@ export interface OpenTabOptions {
   activate?: boolean;
 }
 
+export function createWorkbenchTabId(viewId: string): string {
+  return `workbench:${viewId}`;
+}
+
+export function isFileTabState(tab: TabState | undefined): tab is FileTabState {
+  const legacyFileTab = tab as unknown as Partial<FileTabState> | undefined;
+  return Boolean(
+    tab
+    && (
+      tab.kind === 'file'
+      || (
+        legacyFileTab?.kind === undefined
+        && typeof legacyFileTab?.fileType === 'string'
+      )
+    ),
+  );
+}
+
+export function isWorkbenchTabState(tab: TabState | undefined): tab is WorkbenchTabState {
+  return tab?.kind === 'workbench';
+}
+
 export class TabManager {
   private tabs = new Map<string, TabState>();
   private tabOrder: string[] = [];
   private activeTabId: string | undefined;
   private listeners = new Set<TabManagerListener>();
 
-  openTab(fileId: string, state: Omit<TabState, 'fileId'>, options?: OpenTabOptions): void {
+  openTab(
+    fileId: string,
+    state: Omit<FileTabState, 'fileId' | 'kind'>,
+    options?: OpenTabOptions,
+  ): void {
     const activate = options?.activate ?? true;
     if (this.tabs.has(fileId)) {
       if (activate) {
@@ -40,7 +79,50 @@ export class TabManager {
       }
       return;
     }
-    this.tabs.set(fileId, { ...state, fileId });
+    this.tabs.set(fileId, { ...state, fileId, kind: 'file' });
+    this.tabOrder.push(fileId);
+    if (activate || !this.activeTabId) {
+      this.activeTabId = fileId;
+    }
+    this.notify();
+  }
+
+  openWorkbenchTab(
+    viewId: string,
+    state: Omit<WorkbenchTabState, 'fileId' | 'kind' | 'viewId'>,
+    options?: OpenTabOptions,
+  ): void {
+    const fileId = createWorkbenchTabId(viewId);
+    const activate = options?.activate ?? true;
+    const existingTab = this.tabs.get(fileId);
+    if (existingTab) {
+      const hasChange =
+        existingTab.fileName !== state.fileName
+        || !isWorkbenchTabState(existingTab)
+        || existingTab.viewId !== viewId;
+      if (hasChange) {
+        this.tabs.set(fileId, {
+          ...existingTab,
+          ...state,
+          fileId,
+          kind: 'workbench',
+          viewId,
+        });
+        if (!activate) {
+          this.notify();
+        }
+      }
+      if (activate) {
+        this.activateTab(fileId);
+      }
+      return;
+    }
+    this.tabs.set(fileId, {
+      ...state,
+      fileId,
+      kind: 'workbench',
+      viewId,
+    });
     this.tabOrder.push(fileId);
     if (activate || !this.activeTabId) {
       this.activeTabId = fileId;
@@ -76,12 +158,14 @@ export class TabManager {
     this.notify();
   }
 
-  updateTab(fileId: string, patch: Partial<Omit<TabState, 'fileId'>>): void {
+  updateTab(fileId: string, patch: TabStatePatch): void {
     const tab = this.tabs.get(fileId);
     if (!tab) return;
     // Skip notification if nothing actually changed
     const keys = Object.keys(patch) as (keyof typeof patch)[];
-    const hasChange = keys.some((key) => tab[key] !== patch[key]);
+    const currentTab = tab as unknown as Record<string, unknown>;
+    const nextPatch = patch as Record<string, unknown>;
+    const hasChange = keys.some((key) => currentTab[key as string] !== nextPatch[key as string]);
     if (!hasChange) return;
     Object.assign(tab, patch);
     this.notify();
@@ -127,7 +211,10 @@ export class TabManager {
     this.tabOrder = [];
 
     for (const tab of snapshot.tabs) {
-      this.tabs.set(tab.fileId, { ...tab });
+      const normalizedTab: TabState = isWorkbenchTabState(tab)
+        ? { ...tab }
+        : { ...tab, kind: 'file' as const };
+      this.tabs.set(tab.fileId, normalizedTab);
       this.tabOrder.push(tab.fileId);
     }
 

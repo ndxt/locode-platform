@@ -8,6 +8,7 @@ import {
 import type { AgentChatClient } from './agent/agent-loop';
 import { AgentPanel, type AgentPanelProps } from './ui/AgentPanel';
 import { AgentTracePanel } from './ui/AgentTracePanel';
+import { AgentTraceSidebarPanel } from './ui/AgentTraceSidebarPanel';
 
 export interface CreateAIChatAgentPluginOptions extends AgentPanelProps {
   id?: string;
@@ -20,13 +21,7 @@ export interface CreateAIChatAgentPluginOptions extends AgentPanelProps {
   client?: AgentChatClient;
 }
 
-function AgentPanelHost({
-  context,
-  client,
-}: {
-  context: PluginContext;
-  client?: AgentChatClient;
-}) {
+function AgentPanelHost({ context, client }: { context: PluginContext; client?: AgentChatClient }) {
   return <AgentPanel pluginContext={context} {...(client ? { client } : {})} />;
 }
 
@@ -63,16 +58,20 @@ export function createAIChatAgentPlugin(
     order: 41,
     section: 'main' as const,
     target: {
-      type: 'panel' as const,
-      panelId: tracePanelId,
+      type: 'workbenchView' as const,
+      viewId: tracePanelId,
     },
   };
 
-  const tracePanel = {
+  const traceWorkbenchView = {
     id: tracePanelId,
     label: 'Agent Trace',
     order: (options.order ?? 110) + 1,
     render: () => <AgentTracePanel />,
+    sidebar: {
+      render: () => <AgentTraceSidebarPanel />,
+      autoShow: true,
+    },
   };
 
   return defineEditorPlugin({
@@ -80,7 +79,7 @@ export function createAIChatAgentPlugin(
     name: options.name ?? 'AI Chat Agent Plugin',
     contributes: {
       activityBarItems: [traceActivityItem],
-      primaryPanels: [tracePanel],
+      workbenchViews: [traceWorkbenchView],
       auxiliaryPanels: [panel],
     },
   });

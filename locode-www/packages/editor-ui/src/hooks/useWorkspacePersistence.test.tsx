@@ -334,6 +334,116 @@ describe('useWorkspacePersistence', () => {
     });
   });
 
+  it('恢复 shell session 时会保留 workbench tab', async () => {
+    const restoreSnapshot = vi.fn();
+    const execute = vi.fn(async () => undefined);
+    const workspacePersistence = {
+      getJSON: vi.fn(async <T,>(_: string, key: string) => {
+        if (key === 'shell-session') {
+          return {
+            tabs: {
+              tabs: [
+                {
+                  fileId: 'file-1',
+                  fileName: 'home',
+                  filePath: '/pages/home.page.json',
+                  fileType: 'page',
+                  isDirty: false,
+                },
+                {
+                  fileId: 'workbench:agent-trace',
+                  kind: 'workbench',
+                  viewId: 'agent-trace',
+                  fileName: 'Agent Trace',
+                  isDirty: false,
+                },
+              ],
+              activeTabId: 'workbench:agent-trace',
+            },
+            expandedIds: [],
+          } as T;
+        }
+        return null;
+      }),
+      setJSON: vi.fn(async () => undefined),
+    } as const;
+
+    Object.defineProperty(globalThis, 'indexedDB', {
+      configurable: true,
+      writable: true,
+      value: {},
+    });
+
+    renderHook(() => {
+      const [activeScenario, setActiveScenario] = useState<'user-management' | 'tree-management'>('user-management');
+      const [renderMode, setRenderMode] = useState<'direct' | 'iframe'>('iframe');
+
+      useWorkspacePersistence({
+        appMode: 'shell',
+        activeProjectId: 'local-1',
+        activeScenario,
+        setActiveScenario,
+        renderMode,
+        setRenderMode,
+        fileEditor: {
+          commands: {
+            execute,
+          },
+        },
+        fileExplorerExpandedIds: [],
+        fileExplorerFocusedId: undefined,
+        setFileExplorerExpandedIds: vi.fn(),
+        setFileExplorerFocusedId: vi.fn(),
+        scenarioValues: ['user-management', 'tree-management'],
+        renderModeValues: ['direct', 'iframe'],
+        tabManager: {
+          restoreSnapshot,
+        },
+        tabSnapshot: {
+          tabs: [],
+          activeTabId: undefined,
+        },
+        vfs: {
+          listTree: vi.fn(async () => [
+            { id: 'file-1', type: 'file', name: 'home', path: '/pages/home.page.json', fileType: 'page' },
+          ]),
+          readFile: vi.fn(async () => ({ id: 'page-home', name: 'home', body: [] })),
+        },
+        vfsInitialized: true,
+        vfsInitializationFailed: false,
+        workspacePersistence,
+        persistenceKeys: {
+          namespace: 'preview-debug',
+          activeScenarioKey: 'active-scenario',
+          renderModeKey: 'canvas-render-mode',
+          shellSessionKey: 'shell-session',
+        },
+        createEmptySchema: () => ({ id: 'shell-page', body: [] }),
+        sessions: createSessionsMock(),
+      });
+    });
+
+    await waitFor(() => {
+      expect(restoreSnapshot).toHaveBeenCalledWith({
+        tabs: [
+          expect.objectContaining({ fileId: 'file-1', kind: 'file' }),
+          expect.objectContaining({
+            fileId: 'workbench:agent-trace',
+            kind: 'workbench',
+            viewId: 'agent-trace',
+          }),
+        ],
+        activeTabId: 'workbench:agent-trace',
+      });
+      expect(execute).toHaveBeenCalledWith('editor.restoreSnapshot', {
+        snapshot: {
+          schema: { id: 'shell-page', body: [] },
+          isDirty: false,
+        },
+      });
+    });
+  });
+
   it('恢复 api tab 时优先使用磁盘内容而不是旧 session 中的脏 schema', async () => {
     const restoreSnapshot = vi.fn();
     const execute = vi.fn(async () => undefined);

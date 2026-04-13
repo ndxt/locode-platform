@@ -15,6 +15,7 @@ export interface UseEditorHostBridgeOptions {
   activeFileId: string | undefined;
   schemaName: string | undefined;
   promptFileName?: (defaultName: string) => string | null | Promise<string | null>;
+  allowUntitledSaveAs?: boolean | undefined;
 }
 
 export interface UseEditorHostBridgeResult {
@@ -34,6 +35,9 @@ export function useEditorHostBridge(options: UseEditorHostBridgeOptions): UseEdi
     const defaultName = options.schemaName?.trim() || 'new-page';
 
     if (commandId === 'file.saveAs') {
+      if (options.allowUntitledSaveAs === false && options.mode === 'shell') {
+        return undefined;
+      }
       const explicitName = isRecord(payload) && typeof payload.name === 'string' && payload.name.trim().length > 0
         ? payload.name.trim()
         : await options.promptFileName?.(defaultName);
@@ -44,6 +48,9 @@ export function useEditorHostBridge(options: UseEditorHostBridgeOptions): UseEdi
     }
 
     if (commandId === 'file.saveSchema' && !options.activeFileId && (!isRecord(payload) || payload.fileId === undefined)) {
+      if (options.allowUntitledSaveAs === false && options.mode === 'shell') {
+        return undefined;
+      }
       const explicitName = await options.promptFileName?.(defaultName);
       if (!explicitName) {
         return undefined;
@@ -56,7 +63,15 @@ export function useEditorHostBridge(options: UseEditorHostBridgeOptions): UseEdi
     }
 
     return executeBaseCommand(commandId, payload);
-  }, [executeBaseCommand, options.activeFileId, options.mode, options.promptFileName, options.schemaName, options.shellCommands]);
+  }, [
+    executeBaseCommand,
+    options.activeFileId,
+    options.allowUntitledSaveAs,
+    options.mode,
+    options.promptFileName,
+    options.schemaName,
+    options.shellCommands,
+  ]);
 
   return {
     executeBaseCommand,

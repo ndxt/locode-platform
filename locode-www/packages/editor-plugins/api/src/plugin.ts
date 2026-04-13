@@ -10,6 +10,7 @@ import {
   type InspectorTabContribution,
   type PrimaryPanelContribution,
   type SidebarTabContribution,
+  type WorkbenchViewContribution,
 } from './contributions';
 import type { PluginContext } from './context';
 
@@ -45,6 +46,7 @@ export interface PluginContributes {
   sidebarTabs?: SidebarTabContribution[];
   inspectorTabs?: InspectorTabContribution[];
   auxiliaryPanels?: AuxiliaryPanelContribution[];
+  workbenchViews?: WorkbenchViewContribution[];
   canvasRenderers?: CanvasRendererContribution[];
   diagnosticProviders?: DiagnosticProviderContribution[];
   menus?: MenuContribution[];
@@ -68,6 +70,7 @@ export interface ResolvedPluginContributes {
   sidebarTabs: SidebarTabContribution[];
   inspectorTabs: InspectorTabContribution[];
   auxiliaryPanels: AuxiliaryPanelContribution[];
+  workbenchViews: WorkbenchViewContribution[];
   canvasRenderers: CanvasRendererContribution[];
   diagnosticProviders: DiagnosticProviderContribution[];
   menus: MenuContribution[];
@@ -89,6 +92,7 @@ export function collectPluginContributes(
   const sidebarTabs: SidebarTabContribution[] = [];
   const inspectorTabs: InspectorTabContribution[] = [];
   const auxiliaryPanels: AuxiliaryPanelContribution[] = [];
+  const workbenchViews: WorkbenchViewContribution[] = [];
   const canvasRenderers: CanvasRendererContribution[] = [];
   const diagnosticProviders: DiagnosticProviderContribution[] = [];
   const menus: MenuContribution[] = [];
@@ -107,6 +111,7 @@ export function collectPluginContributes(
     sidebarTabs.push(...(contributes.sidebarTabs ?? []));
     inspectorTabs.push(...(contributes.inspectorTabs ?? []));
     auxiliaryPanels.push(...(contributes.auxiliaryPanels ?? []));
+    workbenchViews.push(...(contributes.workbenchViews ?? []));
     canvasRenderers.push(...(contributes.canvasRenderers ?? []));
     diagnosticProviders.push(...(contributes.diagnosticProviders ?? []));
     menus.push(...(contributes.menus ?? []));
@@ -122,6 +127,7 @@ export function collectPluginContributes(
     sidebarTabs: mergeContributions([], sidebarTabs),
     inspectorTabs: mergeContributions([], inspectorTabs),
     auxiliaryPanels: mergeContributions([], auxiliaryPanels),
+    workbenchViews: mergeContributions([], workbenchViews),
     canvasRenderers: mergeContributions([], canvasRenderers),
     diagnosticProviders: mergeContributions([], diagnosticProviders),
     menus: mergeContributions([], menus),

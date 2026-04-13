@@ -205,6 +205,9 @@ export function useAgentRunner(pluginContext?: PluginContext, client?: AgentChat
           ...(!traceClientState.selectionPinnedByUser
             ? {
               selectedSessionId: traceSessionId,
+              selectedTurnId: undefined,
+              followCurrentSession: true,
+              followCurrentTurn: true,
               selectionPinnedByUser: false,
             }
             : {}),

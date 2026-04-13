@@ -6,10 +6,9 @@ import type {
   AgentTraceSessionSummary,
 } from '@shenbi/ai-contracts';
 import { AgentTracePanel } from './AgentTracePanel';
-import {
-  resetAgentTraceClientState,
-  setAgentTraceClientState,
-} from '../trace/client-state';
+import { AgentTraceSidebarPanel } from './AgentTraceSidebarPanel';
+import { resetAgentTraceClientState, setAgentTraceClientState } from '../trace/client-state';
+import { resetAgentTraceWorkspaceState } from '../trace/workspace-state';
 
 const listAgentTraceSessionsMock = vi.fn();
 const getAgentTraceSessionMock = vi.fn();
@@ -132,14 +131,29 @@ function createSessionDetail(
 describe('AgentTracePanel', () => {
   beforeEach(() => {
     resetAgentTraceClientState();
+    resetAgentTraceWorkspaceState();
     listAgentTraceSessionsMock.mockReset();
     getAgentTraceSessionMock.mockReset();
   });
 
   afterEach(() => {
     cleanup();
+    resetAgentTraceWorkspaceState();
     resetAgentTraceClientState();
   });
+
+  function renderTraceWorkspace() {
+    return render(
+      <div className="flex h-full">
+        <div className="w-[280px]">
+          <AgentTraceSidebarPanel />
+        </div>
+        <div className="flex-1">
+          <AgentTracePanel />
+        </div>
+      </div>,
+    );
+  }
 
   it('keeps a manually selected history trace pinned until the user jumps back to the current run', async () => {
     const sessions = [
@@ -161,42 +175,57 @@ describe('AgentTracePanel', () => {
       }),
     ];
     const details = new Map<string, AgentTraceSessionDetail>([
-      ['session-current', createSessionDetail('session-current', { taskSummary: '当前运行模块', status: 'running' })],
-      ['session-history', createSessionDetail('session-history', {
-        taskSummary: '历史回放',
-        status: 'completed',
-        totalDurationMs: 12_000,
-        slowestTurnMs: 4_000,
-        maxPromptChars: 8_000,
-        maxOutputBytes: 8_000,
-        modelTurns: [
-          createTurn({
-            traceSessionId: 'session-history',
-            durationMs: 12_000,
-            firstTokenLatencyMs: 800,
-            tokensUsed: { total: 2_000 },
-            derived: {
-              messageCount: 2,
-              systemChars: 20,
-              userChars: 10,
-              assistantChars: 10,
-              historyDepth: 0,
-              attachmentTextChars: 0,
-              skillChars: 0,
-              toolCatalogChars: 0,
-              promptChars: 8_000,
-              outputChars: 100,
-              outputJsonBytes: 8_000,
-              repairTriggered: false,
-            },
-          }),
-        ],
-      })],
-      ['session-next', createSessionDetail('session-next', { taskSummary: '新的当前运行', status: 'running' })],
+      [
+        'session-current',
+        createSessionDetail('session-current', { taskSummary: '当前运行模块', status: 'running' }),
+      ],
+      [
+        'session-history',
+        createSessionDetail('session-history', {
+          taskSummary: '历史回放',
+          status: 'completed',
+          totalDurationMs: 12_000,
+          slowestTurnMs: 4_000,
+          maxPromptChars: 8_000,
+          maxOutputBytes: 8_000,
+          modelTurns: [
+            createTurn({
+              traceSessionId: 'session-history',
+              durationMs: 12_000,
+              firstTokenLatencyMs: 800,
+              tokensUsed: { total: 2_000 },
+              derived: {
+                messageCount: 2,
+                systemChars: 20,
+                userChars: 10,
+                assistantChars: 10,
+                historyDepth: 0,
+                attachmentTextChars: 0,
+                skillChars: 0,
+                toolCatalogChars: 0,
+                promptChars: 8_000,
+                outputChars: 100,
+                outputJsonBytes: 8_000,
+                repairTriggered: false,
+              },
+            }),
+          ],
+        }),
+      ],
+      [
+        'session-next',
+        createSessionDetail('session-next', { taskSummary: '新的当前运行', status: 'running' }),
+      ],
     ]);
 
-    listAgentTraceSessionsMock.mockImplementation(async () => [sessions[2], sessions[0], sessions[1]]);
-    getAgentTraceSessionMock.mockImplementation(async (sessionId: string) => details.get(sessionId)!);
+    listAgentTraceSessionsMock.mockImplementation(async () => [
+      sessions[2],
+      sessions[0],
+      sessions[1],
+    ]);
+    getAgentTraceSessionMock.mockImplementation(
+      async (sessionId: string) => details.get(sessionId)!,
+    );
 
     setAgentTraceClientState({
       currentSessionId: 'session-current',
@@ -204,15 +233,14 @@ describe('AgentTracePanel', () => {
       breakpointPolicy: 'none',
     });
 
-    render(<AgentTracePanel />);
+    renderTraceWorkspace();
 
-    await screen.findByText('当前运行模块');
+    await screen.findAllByText('当前运行模块');
 
-    fireEvent.click(screen.getByRole('button', { name: '返回列表' }));
     fireEvent.click(screen.getByRole('button', { name: /历史回放/ }));
 
-    await screen.findByText('已锁定历史 Trace');
-    expect(screen.getByText('历史回放')).toBeInTheDocument();
+    await screen.findByText('已固定历史记录，不自动跟随最新 session / turn。');
+    expect(screen.getAllByText('历史回放').length).toBeGreaterThan(0);
 
     act(() => {
       setAgentTraceClientState({
@@ -222,15 +250,15 @@ describe('AgentTracePanel', () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByText('历史回放')).toBeInTheDocument();
+      expect(screen.getAllByText('历史回放').length).toBeGreaterThan(0);
     });
 
-    fireEvent.click(screen.getByRole('button', { name: '回到当前运行' }));
+    fireEvent.click(screen.getAllByRole('button', { name: '回到当前运行' })[0]!);
 
-    await screen.findByText('新的当前运行');
+    await screen.findAllByText('新的当前运行');
   });
 
-  it('renders health reasons and critical coloring for over-budget metrics', async () => {
+  it('renders turn timeline and prompt section details for the selected turn', async () => {
     listAgentTraceSessionsMock.mockResolvedValue([
       createSessionSummary('session-current', {
         taskSummary: '当前运行模块',
@@ -250,16 +278,13 @@ describe('AgentTracePanel', () => {
       breakpointPolicy: 'none',
     });
 
-    render(<AgentTracePanel />);
+    renderTraceWorkspace();
 
-    await screen.findAllByText('总耗时超出预算');
-    expect((await screen.findAllByText('超出 planner token 预算')).length).toBeGreaterThan(0);
-    expect((await screen.findAllByText('首 token 延迟过高')).length).toBeGreaterThan(0);
-    const durationValues = screen.getAllByText('48.0s');
-    expect(
-      durationValues.some((element) =>
-        (element.getAttribute('style') ?? '').includes('var(--trace-health-critical)'),
-      ),
-    ).toBe(true);
+    await screen.findAllByText('当前运行模块');
+    expect(screen.getByText('Planner Base Prompt')).toBeInTheDocument();
+    expect(screen.getByText('Provider Reasoning')).toBeInTheDocument();
+    expect(screen.getAllByText(/26000 chars/).length).toBeGreaterThan(0);
+    expect(screen.getAllByText('48.0s').length).toBeGreaterThan(0);
+    expect(screen.getAllByText(/13100 tokens/).length).toBeGreaterThan(0);
   });
 });

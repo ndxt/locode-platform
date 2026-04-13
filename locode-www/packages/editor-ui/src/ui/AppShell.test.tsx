@@ -27,11 +27,22 @@ function AppShell(props: AppShellProps) {
 
 function createPageTab() {
   return {
+    kind: 'file' as const,
     fileId: 'page-1',
     filePath: '/page-1.json',
     fileType: 'page' as const,
     fileName: 'Page 1',
     schema: { id: 'page', name: 'Page 1', body: [] },
+    isDirty: false,
+  };
+}
+
+function createWorkbenchTab() {
+  return {
+    kind: 'workbench' as const,
+    fileId: 'workbench:agent-trace',
+    viewId: 'agent-trace',
+    fileName: 'Agent Trace',
     isDirty: false,
   };
 }
@@ -207,11 +218,38 @@ describe('AppShell', () => {
       </AppShell>,
     );
 
-    expect(screen.getByText('No file open')).toBeInTheDocument();
-    expect(screen.getByText('Open Command Palette')).toBeInTheDocument();
-    expect(screen.queryByText('Run')).not.toBeInTheDocument();
+    expect(screen.getByText(/No file open|无文件打开/)).toBeInTheDocument();
+    expect(screen.getByText(/Open Command Palette|打开命令面板/)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Run' })).not.toBeInTheDocument();
     expect(screen.queryByRole('toolbar', { name: 'Canvas Tools' })).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Canvas Zoom Controls')).not.toBeInTheDocument();
+  });
+
+  it('renders contributed workbench views inside the main workspace area', () => {
+    const plugins = [
+      defineEditorPlugin({
+        id: 'plugin.agent-trace',
+        name: 'Agent Trace Plugin',
+        contributes: {
+          workbenchViews: [
+            {
+              id: 'agent-trace',
+              label: 'Agent Trace',
+              render: () => <div>Trace Workspace Content</div>,
+            },
+          ],
+        },
+      }),
+    ];
+
+    render(
+      <AppShell tabs={[createWorkbenchTab()]} activeTabId="workbench:agent-trace" plugins={plugins}>
+        <div>Content</div>
+      </AppShell>,
+    );
+
+    expect(screen.getByText('Trace Workspace Content')).toBeInTheDocument();
+    expect(screen.queryByText('No editor available for this file type')).not.toBeInTheDocument();
   });
 
   it('卸载时会清理挂载的主题 class', () => {

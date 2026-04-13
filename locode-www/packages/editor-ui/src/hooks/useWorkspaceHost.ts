@@ -301,7 +301,10 @@ export function useWorkspaceHost({
     snapshot: {
       currentFileId: appMode === 'shell' ? shellSnapshot.currentFileId : activeScenarioSnapshot.currentFileId,
       activeFileType: appMode === 'shell'
-        ? tabSnapshot.tabs.find((tab) => tab.fileId === tabSnapshot.activeTabId)?.fileType
+        ? tabSnapshot.tabs.find(
+          (tab): tab is Extract<(typeof tabSnapshot.tabs)[number], { kind: 'file' }> =>
+            tab.fileId === tabSnapshot.activeTabId && tab.kind === 'file',
+        )?.fileType
         : undefined,
       schemaName: (appMode === 'shell' ? shellSnapshot.schema : activeScenarioSnapshot.schema).name,
       isDirty: appMode === 'shell' ? shellSnapshot.isDirty : activeScenarioSnapshot.isDirty,
@@ -327,6 +330,10 @@ export function useWorkspaceHost({
   const activeShellTab = useMemo(
     () => tabSnapshot.tabs.find((tab) => tab.fileId === tabSnapshot.activeTabId),
     [tabSnapshot.activeTabId, tabSnapshot.tabs],
+  );
+  const activeShellFileTab = useMemo(
+    () => (activeShellTab?.kind === 'file' ? activeShellTab : undefined),
+    [activeShellTab],
   );
   const canSyncActiveDocumentStateToTab = useMemo(() => {
     if (
@@ -370,7 +377,7 @@ export function useWorkspaceHost({
   ]);
 
   const fileExplorerStatusText = useMemo(() => {
-    if (!tabSnapshot.activeTabId) {
+    if (!activeShellFileTab) {
       return messages.statusNoActiveFile;
     }
     if (isDirty) {
@@ -386,7 +393,7 @@ export function useWorkspaceHost({
     messages.statusNoActiveFile,
     messages.statusSavedShort,
     messages.statusUnsavedShort,
-    tabSnapshot.activeTabId,
+    activeShellFileTab,
   ]);
 
   // Stable Ref Pattern: notifyGenerationLock must have a stable identity
@@ -413,8 +420,9 @@ export function useWorkspaceHost({
       return undefined;
     }
 
-    if (tabSnapshot.activeTabId) {
-      return tabSnapshot.activeTabId;
+    const currentTab = tabSnapshot.tabs.find((tab) => tab.fileId === tabSnapshot.activeTabId);
+    if (currentTab?.kind === 'file') {
+      return currentTab.fileId;
     }
 
     if (shellSnapshot.currentFileId) {
@@ -650,7 +658,7 @@ export function useWorkspaceHost({
       const snap = tabSnapshotRef.current;
       const activeTab = snap.tabs.find((tab) => tab.fileId === snap.activeTabId);
 
-      if (activeTab?.fileType === 'api') {
+      if (activeTab?.kind === 'file' && activeTab.fileType === 'api') {
         if (
           !isRecord(parsedContent)
           || parsedContent.type !== 'api-gateway'
@@ -677,7 +685,7 @@ export function useWorkspaceHost({
         return;
       }
 
-      const currentFileId = activeTab?.fileType === 'page'
+      const currentFileId = activeTab?.kind === 'file' && activeTab.fileType === 'page'
         ? activeTab.fileId
         : shellSnapshot.currentFileId;
 

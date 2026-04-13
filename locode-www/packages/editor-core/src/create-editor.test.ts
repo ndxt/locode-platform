@@ -415,6 +415,46 @@ describe('createEditor', () => {
     expect(editor.commands.has('tab.closeSaved')).toBe(true);
     expect(editor.commands.has('tab.save')).toBe(true);
     expect(editor.commands.has('tab.syncState')).toBe(true);
+    expect(editor.commands.has('workbench.openView')).toBe(true);
+  });
+
+  it('workbench.openView opens a singleton non-file tab and keeps save neutral', async () => {
+    const initial = createSchema('page-active');
+    const vfs = createMemoryVFS(initial);
+    const tabManager = new TabManager();
+    const editor = createEditor({
+      initialSchema: initial,
+      tabManager,
+      vfs,
+      projectId: 'project-1',
+    });
+
+    await editor.commands.execute('tab.open', { fileId: 'demo' });
+    await editor.commands.execute('workbench.openView', {
+      viewId: 'agent-trace',
+      label: 'Agent Trace',
+    });
+    await editor.commands.execute('workbench.openView', {
+      viewId: 'agent-trace',
+      label: 'Agent Trace',
+    });
+
+    expect(tabManager.getTabs()).toEqual([
+      expect.objectContaining({ fileId: 'demo', kind: 'file' }),
+      expect.objectContaining({
+        fileId: 'workbench:agent-trace',
+        kind: 'workbench',
+        viewId: 'agent-trace',
+        fileName: 'Agent Trace',
+      }),
+    ]);
+    expect(tabManager.getActiveTab()).toMatchObject({
+      fileId: 'workbench:agent-trace',
+      kind: 'workbench',
+    });
+    expect(editor.state.getCurrentFileId()).toBeUndefined();
+    expect(editor.state.getSchema()).toEqual({ id: 'page', name: 'page', body: [] });
+    await expect(editor.commands.execute('tab.save')).resolves.toEqual({ saved: false });
   });
 
   it('tab.open with activate false opens a background tab without changing the active tab', async () => {

@@ -7,6 +7,7 @@ import {
   TabManager,
   createEditor,
   getSchemaNodeByTreeId,
+  isFileTabState,
   type VirtualFileSystemAdapter,
 } from '@shenbi/editor-core';
 import {
@@ -272,7 +273,10 @@ export function PreviewShellApp({
   });
   const documentTabSnapshot = useTabManager(tabManager);
   const activeDocumentTab = useMemo(
-    () => documentTabSnapshot.tabs.find((tab) => tab.fileId === documentTabSnapshot.activeTabId),
+    () => {
+      const tab = documentTabSnapshot.tabs.find((item) => item.fileId === documentTabSnapshot.activeTabId);
+      return isFileTabState(tab) ? tab : undefined;
+    },
     [documentTabSnapshot.activeTabId, documentTabSnapshot.tabs],
   );
   const pageDocumentProvider = useMemo(() => {
@@ -506,6 +510,10 @@ export function PreviewShellApp({
       appMode === 'shell' ? shellSnapshot.currentFileId : activeScenarioSnapshot.currentFileId,
     schemaName: activeSchema.name,
     promptFileName,
+    allowUntitledSaveAs:
+      appMode !== 'shell'
+      || documentTabSnapshot.tabs.find((tab) => tab.fileId === documentTabSnapshot.activeTabId)?.kind
+        !== 'workbench',
   });
 
   const handleResetWorkspace = useCallback(async () => {
@@ -828,7 +836,7 @@ export function PreviewShellApp({
           shellGenerationLock={workspaceState.shellGenerationLock}
           shellGenerationReason={workspaceState.shellGenerationReason}
           fileId={
-            workspaceState.tabSnapshot.activeTabId ?? shellSnapshot.currentFileId ?? activeScenario
+            activeDocumentTab?.fileId ?? shellSnapshot.currentFileId ?? activeScenario
           }
           gatewayLoader={gatewayLoader}
           fileLoader={fileLoader}

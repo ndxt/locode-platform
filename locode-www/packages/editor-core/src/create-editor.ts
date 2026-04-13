@@ -12,7 +12,14 @@ import {
   type FileType,
 } from './adapters/file-storage';
 import type { VirtualFileSystemAdapter } from './adapters/virtual-fs';
-import { TabManager, type TabState } from './tab-manager';
+import {
+  createWorkbenchTabId,
+  isFileTabState,
+  isWorkbenchTabState,
+  TabManager,
+  type TabState,
+  type TabStatePatch,
+} from './tab-manager';
 import {
   appendSchemaNode,
   insertSchemaNodeAt,
@@ -176,6 +183,34 @@ function extractTabOpenArgs(args: unknown): { fileId: string; activate: boolean 
   }
   return {
     fileId: args.fileId.trim(),
+    activate: typeof args.activate === 'boolean' ? args.activate : true,
+  };
+}
+
+function extractWorkbenchOpenArgs(args: unknown): {
+  viewId: string;
+  label: string;
+  activate: boolean;
+} {
+  if (!isRecord(args) || typeof args.viewId !== 'string' || args.viewId.trim().length === 0) {
+    throw new Error('workbench.openView expects args: { viewId: string, label?: string, activate?: boolean }');
+  }
+  if (
+    Object.prototype.hasOwnProperty.call(args, 'label')
+    && args.label !== undefined
+    && (typeof args.label !== 'string' || args.label.trim().length === 0)
+  ) {
+    throw new Error('workbench.openView expects args: { viewId: string, label?: string, activate?: boolean }');
+  }
+  if (
+    Object.prototype.hasOwnProperty.call(args, 'activate')
+    && typeof args.activate !== 'boolean'
+  ) {
+    throw new Error('workbench.openView expects args: { viewId: string, label?: string, activate?: boolean }');
+  }
+  return {
+    viewId: args.viewId.trim(),
+    label: typeof args.label === 'string' ? args.label.trim() : args.viewId.trim(),
     activate: typeof args.activate === 'boolean' ? args.activate : true,
   };
 }
@@ -973,6 +1008,9 @@ function registerTabCommands(
   projectId?: string,
 ): void {
   const ensureSessionForTab = (tab: TabState) => {
+    if (!isFileTabState(tab)) {
+      return undefined;
+    }
     const existing = sessions.getSession(tab.fileId);
     if (existing) return existing;
     // Session not yet initialised — this should only happen during
@@ -1004,6 +1042,10 @@ function registerTabCommands(
   };
 
   const restoreEditorForTab = async (tab: TabState): Promise<void> => {
+    if (isWorkbenchTabState(tab)) {
+      await restoreEmptyEditor();
+      return;
+    }
     const session = getSessionSnapshot(tab.fileId);
     if (!session) {
       throw new Error(`Document session not found: ${tab.fileId}`);
@@ -1058,6 +1100,9 @@ function registerTabCommands(
   };
 
   const syncEditorStateToTab = (tab: TabState, currentState: EditorState): void => {
+    if (!isFileTabState(tab)) {
+      return;
+    }
     const snapshot = currentState.getSnapshot();
     const session = getSessionSnapshot(tab.fileId);
     if (!session) {
@@ -1098,6 +1143,47 @@ function registerTabCommands(
     }
     eventBus.emit('schema:changed', { schema: snapshot.schema });
   };
+
+  commands.register({
+    id: 'workbench.openView',
+    label: 'Open Workbench View',
+    recordHistory: false,
+    async execute(currentState, args) {
+      const { viewId, label, activate } = extractWorkbenchOpenArgs(args);
+      const tabId = createWorkbenchTabId(viewId);
+      const existingTab = tabManager.getTab(tabId);
+
+      if (activate) {
+        const currentTab = tabManager.getActiveTab();
+        if (currentTab && currentTab.fileId !== tabId) {
+          syncEditorStateToTab(currentTab, currentState);
+        }
+      }
+
+      tabManager.openWorkbenchTab(
+        viewId,
+        {
+          fileName: label,
+          isDirty: false,
+        },
+        { activate },
+      );
+
+      if (!existingTab) {
+        eventBus.emit('tab:opened', { fileId: tabId });
+      }
+      if (!activate) {
+        return;
+      }
+
+      const openedTab = tabManager.getTab(tabId);
+      if (!openedTab) {
+        return;
+      }
+      await restoreEditorForTab(openedTab);
+      eventBus.emit('tab:activated', { fileId: tabId });
+    },
+  });
 
   commands.register({
     id: 'tab.open',
@@ -1215,7 +1301,7 @@ function registerTabCommands(
     async execute(_currentState, args) {
       const incomingFileId = extractFileIdFromArgs(args);
       const existingTab = tabManager.getTab(incomingFileId);
-      if (!existingTab) {
+      if (!existingTab || !isFileTabState(existingTab)) {
         return { synced: false };
       }
       const {
@@ -1237,7 +1323,7 @@ function registerTabCommands(
         sessions.markDirty(fileId, isDirty);
       }
 
-      const patch: Partial<Omit<TabState, 'fileId'>> = {
+      const patch: TabStatePatch = {
         ...(selectedNodeId !== undefined ? { selectedNodeId } : {}),
         ...(isDirty !== undefined ? { isDirty } : {}),
         ...(isGenerating !== undefined ? { isGenerating } : {}),
@@ -1384,6 +1470,9 @@ function registerTabCommands(
       if (!activeTab) {
         throw new Error('No active tab to save');
       }
+      if (!isFileTabState(activeTab)) {
+        return { saved: false };
+      }
 
       if (!vfs || !projectId) {
         throw new Error('VFS not configured, cannot save tab');
@@ -1452,6 +1541,9 @@ export function createEditor(options: CreateEditorOptions = {}): EditorInstance 
       }
       const activeTab = tabManager.getTab(activeTabId);
       if (!activeTab) {
+        return;
+      }
+      if (!isFileTabState(activeTab)) {
         return;
       }
       const activeSession = sessions.getSession(activeTabId);
