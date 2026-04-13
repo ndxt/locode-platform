@@ -5,6 +5,7 @@ import com.centit.support.algorithm.ReflectionOpt;
 import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.common.ObjectException;
 import jakarta.servlet.http.HttpServletRequest;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.session.SessionDataUtils;
@@ -51,12 +52,14 @@ public class CertificateFilterAspect {
         //在切面方法中获取HttpServletRequest
         ServletRequestAttributes servletRequestAttributes = ((ServletRequestAttributes) RequestContextHolder.getRequestAttributes());
         if(servletRequestAttributes == null){
-            throw new ObjectException(ResponseData.ERROR_USER_NOT_LOGIN, "用户没有登录，找不到用户信息！");
+            throw new ObjectException(ResponseData.ERROR_USER_NOT_LOGIN,
+                    I18nSupport.getMessage("error.302.user_not_login"));
         }
         HttpServletRequest request = servletRequestAttributes.getRequest();
         UserInfo userInfo = SessionDataUtils.getSessionUser(request);
         if(userInfo == null){
-            throw new ObjectException(ResponseData.ERROR_USER_NOT_LOGIN, "用户没有登录，找不到用户信息！");
+            throw new ObjectException(ResponseData.ERROR_USER_NOT_LOGIN,
+                    I18nSupport.getMessage("error.302.user_not_login"));
         }
 
         String topUnit = filterInfo.topUnit();
@@ -65,21 +68,23 @@ public class CertificateFilterAspect {
                 return;
             }
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "权限注解配置错误！");
+                    I18nSupport.getMessage("error.613.annotation_config_error"));
         }
 
         if(!ConstValueRepo.SYSTEM_TENANT_TOP_UNIT.equals(topUnit)){ // system 常量，这个是平台管理员
             topUnit = attainCallArgs(joinPoint, topUnit);
         }
         if(StringUtils.isBlank(topUnit)){
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "调用接口 "+joinPoint.getSignature()+" 时缺少topUnit参数！");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.611.topunit_missing_in_call", joinPoint.getSignature()));
         }
         // 验证用户角色，所以角色都可以放行， 但要判断是否在当前租户中
         if(ConstValueRepo.GROUP_ROLE_LOGGED_IN_USER.equals(filterInfo.groupRole())){
             if(SecurityMetadata.isTenantUser(topUnit, userInfo.getUserCode())) { // 用户在这个租户中
                 return;
             }
-            throw new ObjectException(ResponseData.ERROR_FORBIDDEN, "用户不属于租户："+topUnit);
+            throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
+                I18nSupport.getMessage("error.403.user_not_in_tenant", topUnit));
         }
         String userGroupRole;
         switch (filterInfo.groupRole()){

@@ -1,0 +1,208 @@
+import React, { useMemo } from 'react';
+import { Settings2 } from 'lucide-react';
+import { SetterPanel } from '@shenbi/editor-plugin-setter';
+import type { EditorDiagnostic } from '@shenbi/editor-plugin-api';
+import { useDiagnosticStore } from '@shenbi/editor-ui';
+import {
+  COMPONENT_CONTRACT_V1_VERSION,
+  type ComponentContract,
+  type ContractEnumOption,
+  type SchemaNode,
+} from '@shenbi/schema';
+import type { GatewayDocumentMeta } from '../types';
+import { getGatewayDefaultMeta } from '../types';
+
+export interface GatewayDocumentConfigPanelProps {
+  fileId?: string | undefined;
+  meta?: GatewayDocumentMeta | undefined;
+  onChange: (meta: GatewayDocumentMeta) => void;
+}
+
+function normalizeMeta(meta?: GatewayDocumentMeta): GatewayDocumentMeta {
+  return getGatewayDefaultMeta(meta);
+}
+
+function normalizePatchedMeta(meta: GatewayDocumentMeta, patch: Record<string, unknown>): GatewayDocumentMeta {
+  const nextMeta = {
+    ...meta,
+    ...patch,
+  } as GatewayDocumentMeta;
+
+  const rawLogLevel = patch.logLevel;
+  if (typeof rawLogLevel === 'string' && rawLogLevel.trim()) {
+    const parsed = Number(rawLogLevel);
+    if (!Number.isNaN(parsed)) {
+      nextMeta.logLevel = parsed;
+    }
+  }
+
+  if (typeof nextMeta.routeUrl === 'string' && !nextMeta.routeUrl.trim()) {
+    nextMeta.routeUrl = '/';
+  }
+
+  return normalizeMeta(nextMeta);
+}
+
+function enumOption(value: string | number, label: string): ContractEnumOption {
+  return { value, label };
+}
+
+function buildMetaFieldErrors(diagnostics: EditorDiagnostic[]): Record<string, string> {
+  const next: Record<string, string> = {};
+  for (const diagnostic of diagnostics) {
+    if (diagnostic.level !== 'error') {
+      continue;
+    }
+    if (diagnostic.anchors?.nodeId) {
+      continue;
+    }
+    const fieldKey = diagnostic.anchors?.fieldKey;
+    if (!fieldKey || next[fieldKey]) {
+      continue;
+    }
+    next[fieldKey] = diagnostic.message;
+  }
+  return next;
+}
+
+const gatewayTaskTypeOptions = [
+  enumOption('G', 'GET Request'),
+  enumOption('P', 'POST Request'),
+  enumOption('U', 'PUT Request'),
+  enumOption('D', 'DELETE Request'),
+  enumOption('T', 'Timer Task'),
+  enumOption('M', 'Message Trigger'),
+  enumOption('S', 'Sub Route'),
+];
+
+const gatewayLogLevelOptions = [
+  enumOption(1, 'Error'),
+  enumOption(3, 'Info'),
+  enumOption(7, 'Debug'),
+];
+
+const gatewayRequestBodyTypeOptions = [
+  enumOption('obj', 'Object'),
+  enumOption('file', 'File'),
+];
+
+function buildContract(meta: GatewayDocumentMeta): ComponentContract {
+  const props: NonNullable<ComponentContract['props']> = {
+    taskType: {
+      type: 'enum',
+      enum: gatewayTaskTypeOptions,
+      default: meta.taskType,
+      description: '接口类型',
+      required: true,
+    },
+    optDesc: {
+      type: 'string',
+      default: meta.optDesc ?? '',
+      description: '接口说明',
+    },
+    exitWhenError: {
+      type: 'boolean',
+      default: meta.exitWhenError ?? false,
+      description: '执行出错时是否立即中断',
+    },
+    logLevel: {
+      type: 'enum',
+      enum: gatewayLogLevelOptions,
+      default: meta.logLevel ?? 1,
+      description: '日志级别：1=ERROR, 3=INFO, 7=DEBUG',
+    },
+    apiTag: {
+      type: 'string',
+      default: meta.apiTag ?? '',
+      description: '接口标签',
+    },
+    fakeData: {
+      type: 'any',
+      default: meta.fakeData ?? '',
+      description: '桩数据，支持 JSON 或字符串',
+    },
+  };
+
+  if (meta.taskType === 'T') {
+    props.taskCron = {
+      type: 'string',
+      default: meta.taskCron ?? '',
+      description: '定时任务 Cron 表达式',
+    };
+  }
+
+  if (meta.taskType === 'G' || meta.taskType === 'P' || meta.taskType === 'U' || meta.taskType === 'D') {
+    props.routeUrl = {
+      type: 'string',
+      default: meta.routeUrl,
+      description: '接口路由地址',
+      required: true,
+    };
+    props.requestBodyType = {
+      type: 'enum',
+      enum: gatewayRequestBodyTypeOptions,
+      default: meta.requestBodyType ?? 'obj',
+      description: '请求体类型',
+      required: true,
+    };
+  }
+
+  return {
+    componentType: 'Gateway.ApiMeta',
+    displayNameKey: '接口配置',
+    version: COMPONENT_CONTRACT_V1_VERSION,
+    props,
+  };
+}
+
+export function GatewayDocumentConfigPanel({
+  fileId,
+  meta,
+  onChange,
+}: GatewayDocumentConfigPanelProps) {
+  const normalizedMeta = useMemo(() => normalizeMeta(meta), [meta]);
+  const diagnosticsVersion = useDiagnosticStore((state) => (
+    fileId ? (state.files[fileId]?.updatedAt ?? 0) : 0
+  ));
+  const diagnostics = useMemo(
+    () => (fileId ? useDiagnosticStore.getState().getFileDiagnostics(fileId) : []),
+    [diagnosticsVersion, fileId],
+  );
+  const fieldErrors = useMemo(() => buildMetaFieldErrors(diagnostics), [diagnostics]);
+  const contract = useMemo(() => buildContract(normalizedMeta), [normalizedMeta]);
+  const selectedNode = useMemo<SchemaNode>(() => ({
+    id: 'gateway-api-meta',
+    component: 'Gateway.ApiMeta',
+    props: normalizedMeta as unknown as Record<string, unknown> as SchemaNode['props'] & Record<string, unknown>,
+  }), [normalizedMeta]);
+
+  return (
+    <div className="gateway-config-panel gateway-config-panel--inspector">
+      <div className="gateway-config-panel__header">
+        <div className="gateway-config-panel__title-row">
+          <div
+            className="gateway-config-panel__icon"
+            style={{ backgroundColor: '#334155' }}
+          >
+            <Settings2 size={14} color="#fff" />
+          </div>
+          <div className="gateway-config-panel__title">
+            <div className="gateway-config-panel__name">接口配置</div>
+            <div className="gateway-config-panel__type">Gateway.API</div>
+          </div>
+        </div>
+      </div>
+
+      <div className="gateway-config-panel__body">
+        <SetterPanel
+          selectedNode={selectedNode}
+          contract={contract}
+          fieldErrors={fieldErrors}
+          onPatchProps={(patch) => onChange(normalizePatchedMeta(normalizedMeta, patch))}
+          activeTab="props"
+          showLogicSection={false}
+        />
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,32 @@
+src/components/ErCanvas.tsx(165,9): error TS2322: Type '{ table: ({ id, data, selected }: NodeProps<TableNodeData>) => JSX.Element; }' is not assignable to type 'NodeTypes'.
+  Property 'table' is incompatible with index signature.
+    Type '({ id, data, selected }: NodeProps<TableNodeData>) => Element' is not assignable to type 'ComponentType<Pick<Node<Record<string, unknown>, string | undefined>, "data" | "width" | "id" | "height" | "sourcePosition" | "targetPosition" | "dragHandle" | "parentId"> & Required<...> & { ...; } & { ...; }>'.
+      Type '({ id, data, selected }: NodeProps<TableNodeData>) => Element' is not assignable to type 'FunctionComponent<Pick<Node<Record<string, unknown>, string | undefined>, "data" | "width" | "id" | "height" | "sourcePosition" | "targetPosition" | "dragHandle" | "parentId"> & Required<...> & { ...; } & { ...; }>'.
+        Types of parameters '__0' and 'props' are incompatible.
+          Type 'Pick<Node<Record<string, unknown>, string | undefined>, "data" | "width" | "id" | "height" | "sourcePosition" | "targetPosition" | "dragHandle" | "parentId"> & Required<...> & { ...; } & { ...; }' is not assignable to type 'NodeProps<TableNodeData>'.
+            Type 'Pick<Node<Record<string, unknown>, string | undefined>, "data" | "width" | "id" | "height" | "sourcePosition" | "targetPosition" | "dragHandle" | "parentId"> & Required<...> & { ...; } & { ...; }' is not assignable to type 'Pick<TableNodeData, "data" | "width" | "id" | "height" | "sourcePosition" | "targetPosition" | "dragHandle" | "parentId">'.
+              Property 'width' is optional in type 'Pick<Node<Record<string, unknown>, string | undefined>, "data" | "width" | "id" | "height" | "sourcePosition" | "targetPosition" | "dragHandle" | "parentId"> & Required<...> & { ...; } & { ...; }' but required in type 'Pick<TableNodeData, "data" | "width" | "id" | "height" | "sourcePosition" | "targetPosition" | "dragHandle" | "parentId">'.
+src/components/ErCanvas.tsx(169,31): error TS2532: Object is possibly 'undefined'.
+src/nodes/TableNode.tsx(7,61): error TS2344: Type 'TableNodeData' does not satisfy the constraint 'Node<Record<string, unknown>, string | undefined>'.
+  Type 'TableNodeData' is missing the following properties from type '{ id: string; position: XYPosition; data: Record<string, unknown>; sourcePosition?: Position; targetPosition?: Position; hidden?: boolean; selected?: boolean; ... 17 more ...; measured?: { ...; }; }': id, position, data
+src/nodes/TableNode.tsx(11,26): error TS18046: 'data' is of type 'unknown'.
+src/nodes/TableNode.tsx(13,20): error TS2345: Argument of type 'unknown' is not assignable to parameter of type 'string'.
+src/nodes/TableNode.tsx(17,20): error TS2345: Argument of type 'unknown' is not assignable to parameter of type 'string'.
+src/nodes/TableNode.tsx(17,39): error TS18046: 'data' is of type 'unknown'.
+src/nodes/TableNode.tsx(21,20): error TS2345: Argument of type 'unknown' is not assignable to parameter of type 'string'.
+src/nodes/TableNode.tsx(33,18): error TS18046: 'data' is of type 'unknown'.
+src/nodes/TableNode.tsx(44,10): error TS18046: 'data' is of type 'unknown'.
+src/nodes/TableNode.tsx(44,28): error TS7006: Parameter 'col' implicitly has an 'any' type.
+src/nodes/TableNode.tsx(44,33): error TS7006: Parameter 'index' implicitly has an 'any' type.
+src/panels/TableManager.tsx(2,69): error TS2307: Cannot find module 'antd' or its corresponding type declarations.
+src/panels/TableManager.tsx(52,22): error TS7006: Parameter 'e' implicitly has an 'any' type.
+src/panels/TableManager.tsx(54,13): error TS2375: Type '{ name: any; type?: string; isPrimaryKey?: boolean; isForeignKey?: boolean; }' is not assignable to type 'ColumnDef' with 'exactOptionalPropertyTypes: true'. Consider adding 'undefined' to the types of the target's properties.
+  Property 'type' is optional in type '{ name: any; type?: string; isPrimaryKey?: boolean; isForeignKey?: boolean; }' but required in type 'ColumnDef'.
+src/panels/TableManager.tsx(78,22): error TS7006: Parameter 'val' implicitly has an 'any' type.
+src/panels/TableManager.tsx(80,13): error TS2375: Type '{ type: any; name?: string; isPrimaryKey?: boolean; isForeignKey?: boolean; }' is not assignable to type 'ColumnDef' with 'exactOptionalPropertyTypes: true'. Consider adding 'undefined' to the types of the target's properties.
+  Property 'name' is optional in type '{ type: any; name?: string; isPrimaryKey?: boolean; isForeignKey?: boolean; }' but required in type 'ColumnDef'.
+src/panels/TableManager.tsx(94,22): error TS7006: Parameter 'e' implicitly has an 'any' type.
+src/panels/TableManager.tsx(96,13): error TS2375: Type '{ isPrimaryKey: any; name?: string; type?: string; isForeignKey?: boolean; }' is not assignable to type 'ColumnDef' with 'exactOptionalPropertyTypes: true'. Consider adding 'undefined' to the types of the target's properties.
+  Property 'name' is optional in type '{ isPrimaryKey: any; name?: string; type?: string; isForeignKey?: boolean; }' but required in type 'ColumnDef'.
+src/panels/TableManager.tsx(230,117): error TS7006: Parameter 'value' implicitly has an 'any' type.
+src/panels/TableManager.tsx(230,124): error TS7006: Parameter 'record' implicitly has an 'any' type.

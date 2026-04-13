@@ -7,6 +7,7 @@ import com.centit.support.common.ObjectException;
 import com.centit.support.database.metadata.*;
 import com.centit.support.database.utils.DBType;
 import com.centit.support.database.utils.PageDesc;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.resource.dao.DataServiceDao;
 import net.locode.platform.resource.dao.MetaColumnDao;
 import net.locode.platform.resource.dao.MetaRelationDao;
@@ -154,7 +155,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
             return jdbcMetadata.listTables(withColumn, tableNames);
         } catch (SQLException  e) {
             logger.error("连接数据库【{}】出错", sourceInfo.getDatabaseName());
-            throw new ObjectException("连接数据库出错：" + e.getMessage());
+            throw new ObjectException(I18nSupport.getMessage("error.500.db_connect_failed", e.getMessage()), e);
         }
     }
 

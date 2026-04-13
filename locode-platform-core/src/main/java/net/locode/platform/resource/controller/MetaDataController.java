@@ -12,6 +12,7 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.application.service.ApplicationResourcesManager;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.PageQueryResult;
 import net.locode.platform.framework.common.WebOptUtils;
 import net.locode.platform.framework.controller.BaseController;
@@ -255,7 +256,8 @@ public class MetaDataController extends BaseController {
         metaColumn.setTableId(tableId);
         metaColumn.setColumnName(columnCode);
         if ("A".equals(metaColumn.getAutoCreateRule()) && !metaColumn.isPrimaryKey()) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "自动增长生成规则只能配置在主键上！");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("error.611.auto_increment_pk_only"));
         }
         metaDataManager.updateMetaColumn(metaColumn);
     }

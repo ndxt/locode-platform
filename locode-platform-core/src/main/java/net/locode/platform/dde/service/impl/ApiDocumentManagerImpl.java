@@ -7,6 +7,7 @@ import lombok.extern.slf4j.Slf4j;
 import net.locode.platform.dde.dao.OptApiDraftDao;
 import net.locode.platform.dde.dao.OptApiInfoDao;
 import net.locode.platform.dde.service.ApiDocumentManager;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -27,7 +28,8 @@ public class ApiDocumentManagerImpl implements ApiDocumentManager {
     @Override
     public void updateApiDocument(String optApiId, JSONObject requestParams, Object fakeData) {
         if (StringUtils.isBlank(optApiId)) {
-            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID, "optApiId不能为空");
+            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                I18nSupport.getMessage("error.611.opt_api_id_required"));
         }
         String fakeDataStr = normalizeFakeData(fakeData);
         optApiInfoDao.updateApiDocument(optApiId, requestParams, fakeDataStr);
@@ -37,7 +39,8 @@ public class ApiDocumentManagerImpl implements ApiDocumentManager {
     @Override
     public JSONObject getApiDocument(String optApiId) {
         if (StringUtils.isBlank(optApiId)) {
-            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID, "optApiId不能为空");
+            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                I18nSupport.getMessage("error.611.opt_api_id_required"));
         }
         return optApiInfoDao.getApiDocument(optApiId);
     }

@@ -13,6 +13,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.certification.SecurityMetadata;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.common.ResponseSingleData;
 import net.locode.platform.framework.controller.BaseController;
@@ -50,7 +51,8 @@ public class LdapUserController extends BaseController {
     @CertificateFilter(topUnit = "directory.topUnit", groupRole = ConstValueRepo.GROUP_ROLE_TENANT_ADMIN)
     public void createDirectory(@RequestBody TenantUserDirectory directory, HttpServletRequest request) {
         if (StringUtils.isBlank(directory.getTopUnit())) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "所属租户不能为空");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("error.611.topunit_required"));
         }
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         directory.setLastUpdateTime(DatetimeOpt.currentUtilDate());

@@ -641,6 +641,15 @@ export function NodeRenderer({ node, extraContext, ...injectedProps }: NodeRende
                 index,
               });
             };
+          } else if (typeof colConfig.render === 'function') {
+            // JSFunction 列 render 降级处理：LLM 可能在 render 的 JSFunction body 中
+            // 返回 schema-like 对象（如 { component: 'Button', ... }），这些对象不是
+            // React 元素，需要转换。
+            const originalRenderFn = colConfig.render as (...args: any[]) => any;
+            colConfig.render = (text: any, record: any, index: number) => {
+              const result = originalRenderFn(text, record, index);
+              return convertSchemaLikeToReactNode(result, resolver);
+            };
           }
           return colConfig;
         });

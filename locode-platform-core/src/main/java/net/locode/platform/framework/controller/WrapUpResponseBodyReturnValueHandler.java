@@ -6,6 +6,7 @@ import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.xml.XMLObject;
 import jakarta.servlet.http.HttpServletResponse;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.JsonResultUtils;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.common.ToResponseData;
@@ -75,7 +76,7 @@ public class WrapUpResponseBodyReturnValueHandler implements HandlerMethodReturn
                     JsonResultUtils.writeOriginalImage((RenderedImage) value,
                         httpResponse.getServletResponse());
                 } else {
-                    throw new ObjectException(500, "需要image/gif格式的RenderedImage对象。");
+                    throw new ObjectException(500, I18nSupport.getMessage("error.500.image_type_required"));
                 }
                 return;
             case XML:
@@ -101,10 +102,10 @@ public class WrapUpResponseBodyReturnValueHandler implements HandlerMethodReturn
                         JsonResultUtils.writeOriginalFile(inputStream, "未命名文件",
                             httpResponse.getServletResponse());
                     } catch (IOException e) {
-                        throw new ObjectException(500, "文件打开失败：" + e.getLocalizedMessage());
+                        throw new ObjectException(500, I18nSupport.getMessage("error.500.file_open_failed", e.getLocalizedMessage()));
                     }
                 } else {
-                    throw new ObjectException(500, "需要File对象。");
+                    throw new ObjectException(500, I18nSupport.getMessage("error.500.file_object_required"));
                 }
                 return;
             default:

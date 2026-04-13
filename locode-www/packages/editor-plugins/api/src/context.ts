@@ -21,6 +21,11 @@ export interface PluginNotifications {
   error?: (message: string) => void;
 }
 
+export interface PluginDialogService {
+  confirm?: (message: string) => Promise<boolean>;
+  prompt?: (message: string, defaultValue?: string) => Promise<string | null>;
+}
+
 export interface PluginSelectionService {
   getSelectedNode?: () => SchemaNode | undefined;
   getSelectedNodeId?: () => string | undefined;
@@ -62,6 +67,7 @@ export interface PluginFileSystemService {
   createFile(name: string, fileType: string, content: Record<string, unknown>, parentId?: string): Promise<string>;
   readFile(fileId: string): Promise<Record<string, unknown>>;
   writeFile(fileId: string, content: Record<string, unknown>): Promise<void>;
+  deleteFile(fileId: string): Promise<void>;
   executeFile?: ((
     fileId: string,
     request: Record<string, unknown>,
@@ -77,6 +83,7 @@ export interface PluginContext {
   workspace?: PluginWorkspaceService;
   persistence?: PluginPersistenceService;
   notifications?: PluginNotifications;
+  dialogs?: PluginDialogService;
   filesystem?: PluginFileSystemService;
 }
 
@@ -115,6 +122,7 @@ export function getPluginCommandAccess(context: PluginContext) {
 export function getPluginFeedbackAccess(context: PluginContext) {
   return {
     notifications: context.notifications,
+    dialogs: context.dialogs,
   };
 }
 

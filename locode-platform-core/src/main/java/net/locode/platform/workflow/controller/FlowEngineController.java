@@ -7,6 +7,7 @@ import com.centit.support.common.ObjectException;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.common.WebOptUtils;
 import net.locode.platform.framework.controller.BaseController;
@@ -64,7 +65,8 @@ public class FlowEngineController extends BaseController {
     @WrapUpResponseBody
     public List<String> submitOpt(@RequestBody SubmitOptOptions options, HttpServletRequest request) {
         if (StringUtils.isBlank(options.getNodeInstId())) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "缺少节点实例ID");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("workflow.611.node_inst_id_required"));
         }
         FlowInstance flowInst = FlowOptAuthUtil.assertFlowInstanceByNode(
             flowEngine, options.getNodeInstId(), request, true);
@@ -81,7 +83,8 @@ public class FlowEngineController extends BaseController {
     @WrapUpResponseBody
     public Set<NodeInfo> viewNextNode(@RequestBody SubmitOptOptions options, HttpServletRequest request) {
         if (StringUtils.isBlank(options.getNodeInstId())) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "缺少节点实例ID");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("workflow.611.node_inst_id_required"));
         }
         FlowOptAuthUtil.assertFlowInstanceByNode(flowEngine, options.getNodeInstId(), request, false);
         options.setClientLocale(WebOptUtils.getCurrentLocale(request));
@@ -96,7 +99,8 @@ public class FlowEngineController extends BaseController {
         String nextNodeId = jsonObject.getString("nextNodeId");
         SubmitOptOptions options = JSON.parseObject(jsonObject.getString("options"), SubmitOptOptions.class);
         if (options == null || StringUtils.isBlank(options.getNodeInstId())) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "缺少节点实例ID");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("workflow.611.node_inst_id_required"));
         }
         FlowOptAuthUtil.assertFlowInstanceByNode(flowEngine, options.getNodeInstId(), request, false);
         options.setClientLocale(WebOptUtils.getCurrentLocale(request));
@@ -317,7 +321,8 @@ public class FlowEngineController extends BaseController {
         String runToken = jsonObject.getString("runToken");
         JSONArray userCodeArray = jsonObject.getJSONArray("userCodes");
         if (userCodeArray == null || userCodeArray.isEmpty()) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "缺少 userCodes");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("workflow.611.user_codes_required"));
         }
         List<String> userCodes = userCodeArray.toJavaList(String.class);
         FlowOptAuthUtil.assertFlowInstance(flowEngine, flowInstId, request, true);
@@ -387,7 +392,8 @@ public class FlowEngineController extends BaseController {
         String roleCode = jsonObject.getString("roleCode");
         JSONArray unitCodeArray = jsonObject.getJSONArray("unitCodes");
         if (unitCodeArray == null || unitCodeArray.isEmpty()) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "缺少 unitCodes");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("workflow.611.unit_codes_required"));
         }
         List<String> unitCodes = unitCodeArray.toJavaList(String.class);
         FlowOptAuthUtil.assertFlowInstance(flowEngine, flowInstId, request, true);

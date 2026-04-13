@@ -7,6 +7,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import net.locode.platform.dde.engine.RouteMetadata;
 import net.locode.platform.dde.utils.ConstantValue;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
 import org.apache.commons.lang3.tuple.Pair;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -36,7 +37,8 @@ public class ApiRouteController extends DoApiController {
         Pair<String, List<String>> apiInfo = routeMetadata.mapUrlToApiId(request.getRequestURI(),
             "GET");
         if(apiInfo == null){
-            throw new ObjectException(ResponseData.HTTP_NOT_FOUND, "未找到对应的api接口, GET:"+request.getRequestURI().replaceAll("[\\r\\n]", ""));
+            throw new ObjectException(ResponseData.HTTP_NOT_FOUND,
+                I18nSupport.getMessage("dde.604.api_not_found_by_uri", "GET", request.getRequestURI().replaceAll("[\\r\\n]", "")));
         }
         returnObject(apiInfo.getLeft(), ConstantValue.RUN_TYPE_NORMAL, ConstantValue.TASK_TYPE_GET,
             apiInfo.getRight(), request, response);
@@ -49,7 +51,8 @@ public class ApiRouteController extends DoApiController {
         Pair<String, List<String>> apiInfo = routeMetadata.mapUrlToApiId(request.getRequestURI(),
             "POST");
         if(apiInfo == null){
-            throw new ObjectException(ResponseData.HTTP_NOT_FOUND, "未找到对应的api接口, POST:"+request.getRequestURI().replaceAll("[\\r\\n]", ""));
+            throw new ObjectException(ResponseData.HTTP_NOT_FOUND,
+                I18nSupport.getMessage("dde.604.api_not_found_by_uri", "POST", request.getRequestURI().replaceAll("[\\r\\n]", "")));
         }
         returnObject(apiInfo.getLeft(), ConstantValue.RUN_TYPE_NORMAL, ConstantValue.TASK_TYPE_POST,
             apiInfo.getRight(), request, response);
@@ -62,7 +65,8 @@ public class ApiRouteController extends DoApiController {
         Pair<String, List<String>> apiInfo = routeMetadata.mapUrlToApiId(request.getRequestURI(),
             "PUT");
         if(apiInfo == null){
-            throw new ObjectException(ResponseData.HTTP_NOT_FOUND, "未找到对应的api接口, PUT:"+request.getRequestURI().replaceAll("[\\r\\n]", ""));
+            throw new ObjectException(ResponseData.HTTP_NOT_FOUND,
+                I18nSupport.getMessage("dde.604.api_not_found_by_uri", "PUT", request.getRequestURI().replaceAll("[\\r\\n]", "")));
         }
         returnObject(apiInfo.getLeft(), ConstantValue.RUN_TYPE_NORMAL, ConstantValue.TASK_TYPE_PUT,
             apiInfo.getRight(), request, response);
@@ -75,7 +79,8 @@ public class ApiRouteController extends DoApiController {
         Pair<String, List<String>> apiInfo = routeMetadata.mapUrlToApiId(request.getRequestURI(),
             "DELETE");
         if(apiInfo == null){
-            throw new ObjectException(ResponseData.HTTP_NOT_FOUND, "未找到对应的api接口, DELETE:"+request.getRequestURI().replaceAll("[\\r\\n]", ""));
+            throw new ObjectException(ResponseData.HTTP_NOT_FOUND,
+                I18nSupport.getMessage("dde.604.api_not_found_by_uri", "DELETE", request.getRequestURI().replaceAll("[\\r\\n]", "")));
         }
         returnObject(apiInfo.getLeft(), ConstantValue.RUN_TYPE_NORMAL, ConstantValue.TASK_TYPE_DELETE,
             apiInfo.getRight(), request, response);

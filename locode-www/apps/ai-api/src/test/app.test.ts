@@ -1,3 +1,5 @@
+import { promises as fs } from 'node:fs';
+import path from 'node:path';
 import { describe, it, expect } from 'vitest';
 import { createApp } from '../app.ts';
 import type { AgentRuntime } from '../runtime/types.ts';
@@ -30,6 +32,8 @@ const FAKE_EVENTS: AgentEvent[] = [
   { type: 'message:delta', data: { text: 'Hello' } },
   { type: 'done', data: { metadata: FAKE_META } },
 ];
+
+const TRACE_DIR = path.resolve(process.cwd(), '.ai-debug', 'agent-traces');
 
 function makeRuntime(overrides: Partial<AgentRuntime> = {}): AgentRuntime {
   return {
@@ -73,6 +77,10 @@ async function readSSE(response: Response): Promise<AgentEvent[]> {
   return events;
 }
 
+async function clearTraceStore(): Promise<void> {
+  await fs.rm(TRACE_DIR, { recursive: true, force: true });
+}
+
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
@@ -84,6 +92,78 @@ describe('GET /health', () => {
     expect(res.status).toBe(200);
     const json = await res.json();
     expect(json).toEqual({ status: 'ok' });
+  });
+});
+
+describe('POST /api/ai/debug/agent-traces/sessions', () => {
+  it('creates, appends, lists and reads trace sessions', async () => {
+    await clearTraceStore();
+    const app = createApp({ runtime: makeRuntime() });
+
+    const createResponse = await app.request('/api/ai/debug/agent-traces/sessions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        initialPrompt: '创建订单模块',
+        model: 'demo-model',
+        breakpointPolicy: 'after_planner_first_turn',
+      }),
+    });
+
+    expect(createResponse.status).toBe(200);
+    const created = await createResponse.json() as {
+      success: boolean;
+      data: { sessionId: string; session: { taskSummary: string } };
+    };
+    expect(created.success).toBe(true);
+    expect(created.data.sessionId).toBeTruthy();
+    expect(created.data.session.taskSummary).toContain('创建订单模块');
+
+    const eventResponse = await app.request(`/api/ai/debug/agent-traces/sessions/${created.data.sessionId}/events`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        event: {
+          kind: 'pause',
+          role: 'planner',
+          summary: 'planner 首轮已暂停',
+        },
+      }),
+    });
+    expect(eventResponse.status).toBe(200);
+
+    const listResponse = await app.request('/api/ai/debug/agent-traces/sessions');
+    expect(listResponse.status).toBe(200);
+    const listJson = await listResponse.json() as {
+      success: boolean;
+      data: Array<{ id: string; status: string; paused: boolean }>;
+    };
+    expect(listJson.data).toEqual([
+      expect.objectContaining({
+        id: created.data.sessionId,
+        status: 'paused',
+        paused: true,
+      }),
+    ]);
+
+    const detailResponse = await app.request(`/api/ai/debug/agent-traces/sessions/${created.data.sessionId}`);
+    expect(detailResponse.status).toBe(200);
+    const detailJson = await detailResponse.json() as {
+      success: boolean;
+      data: {
+        id: string;
+        status: string;
+        clientEvents: Array<{ kind: string; summary: string }>;
+      };
+    };
+    expect(detailJson.data.id).toBe(created.data.sessionId);
+    expect(detailJson.data.status).toBe('paused');
+    expect(detailJson.data.clientEvents).toEqual([
+      expect.objectContaining({
+        kind: 'pause',
+        summary: 'planner 首轮已暂停',
+      }),
+    ]);
   });
 });
 
@@ -292,6 +372,7 @@ describe('POST /api/ai/chat', () => {
   };
 
   it('returns non-stream chat response', async () => {
+    await clearTraceStore();
     let received: ChatRequest | undefined;
     const app = createApp({
       runtime: makeRuntime({
@@ -322,6 +403,91 @@ describe('POST /api/ai/chat', () => {
         durationMs: 12,
       },
     });
+  });
+
+  it('records model turns into the trace store when trace metadata is present', async () => {
+    await clearTraceStore();
+    const app = createApp({
+      runtime: makeRuntime({
+        async chat() {
+          return {
+            content: '<execution_plan>{"summary":"test","tasks":[]}</execution_plan>',
+            preparedUserMessage: '整理后的用户请求',
+            durationMs: 18,
+            requestId: 'provider-req-1',
+            providerReasoning: 'planner reasoning',
+            tokensUsed: { input: 9, output: 6, total: 15 },
+          };
+        },
+      }),
+    });
+
+    const sessionResponse = await app.request('/api/ai/debug/agent-traces/sessions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        initialPrompt: '生成订单管理模块',
+        model: 'demo-model',
+      }),
+    });
+    const sessionJson = await sessionResponse.json() as {
+      data: { sessionId: string };
+    };
+
+    const res = await app.request('/api/ai/chat', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        ...VALID_CHAT_BODY,
+        trace: {
+          traceSessionId: sessionJson.data.sessionId,
+          clientCallId: 'call-1',
+          turnId: 'turn-1',
+          role: 'planner',
+          iteration: 0,
+          phase: 'planning',
+          taskSummary: '生成订单管理模块',
+          promptSections: [
+            {
+              id: 'section-1',
+              kind: 'system_base',
+              title: 'System Prompt',
+              source: 'planner/base',
+              content: '你是 planner',
+              charCount: 8,
+            },
+          ],
+        },
+      }),
+    });
+
+    expect(res.status).toBe(200);
+    const detailResponse = await app.request(`/api/ai/debug/agent-traces/sessions/${sessionJson.data.sessionId}`);
+    const detailJson = await detailResponse.json() as {
+      success: boolean;
+      data: {
+        modelTurns: Array<{
+          id: string;
+          role: string;
+          requestId?: string;
+          preparedUserMessage?: string;
+          providerReasoning?: string;
+          tokensUsed?: { total?: number };
+          derived: { promptChars: number };
+        }>;
+      };
+    };
+    expect(detailJson.data.modelTurns).toEqual([
+      expect.objectContaining({
+        id: 'turn-1',
+        role: 'planner',
+        requestId: 'provider-req-1',
+        preparedUserMessage: '整理后的用户请求',
+        providerReasoning: 'planner reasoning',
+        tokensUsed: expect.objectContaining({ total: 15 }),
+        derived: expect.objectContaining({ promptChars: 8 }),
+      }),
+    ]);
   });
 
   it('streams chat deltas over SSE when stream=true', async () => {

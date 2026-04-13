@@ -12,6 +12,7 @@ import io.swagger.v3.oas.annotations.Parameter;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.application.service.ApplicationResourcesManager;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.PageQueryResult;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.common.WebOptUtils;
@@ -114,7 +115,8 @@ public class MetaObjectController extends BaseController {
             HttpServletRequest request) {
         checkUserOptPower(request, tableId);
         if (primaryArray == null || primaryArray.isEmpty()) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "删除数据不能为空");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("error.611.delete_data_required"));
         }
         int depth = withChildrenDeep == null ? 1 : withChildrenDeep;
         primaryArray.forEach(object ->
@@ -160,13 +162,15 @@ public class MetaObjectController extends BaseController {
         checkUserOptPowerByDB(request, databaseCode);
         String sqlSen = queryJson.getString("sql");
         if (StringUtils.isBlank(sqlSen) || !sqlSen.startsWith("aescbc:") || !sqlSen.endsWith(":cipher")) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "查询语句格式不正确!");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("error.611.query_format_invalid"));
         }
         sqlSen = SecurityOptUtils.decodeSecurityString(sqlSen);
         if (!StringUtils.startsWithIgnoreCase(sqlSen, "select")
             || StringUtils.containsAnyIgnoreCase(sqlSen, ";",
             "update", "delete", "insert", "drop", "create", "alter")) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "查询语句格式不正确!");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("error.611.query_format_invalid"));
         }
         JSONObject params = queryJson.getJSONObject("params");
         if (params == null) {
@@ -218,11 +222,13 @@ public class MetaObjectController extends BaseController {
         UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
         MetaTable tableInfo = metaDataCache.getTableInfo(tableId);
         if (tableInfo == null) {
-            throw new ObjectException(ResponseData.ERROR_NOT_FOUND, "元数据表不存在");
+            throw new ObjectException(ResponseData.ERROR_NOT_FOUND,
+                I18nSupport.getMessage("error.604.meta_table_not_found", ""));
         }
         DataService dataService = metaDataCache.getDataService(tableInfo.getServiceId());
         if (dataService == null) {
-            throw new ObjectException(ResponseData.ERROR_NOT_FOUND, "资源信息不存在");
+            throw new ObjectException(ResponseData.ERROR_NOT_FOUND,
+                I18nSupport.getMessage("error.604.resource_not_found"));
         }
         applicationResourcesManager.assertResourcePower(dataService.getServiceId(), userInfo.getUserCode());
         return tableInfo;
@@ -231,11 +237,13 @@ public class MetaObjectController extends BaseController {
     private void checkUserOptPowerByDB(HttpServletRequest request, String databaseCode) {
         UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
         if (StringUtils.isBlank(databaseCode)) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "数据库代码不能为空");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("error.611.database_code_required"));
         }
         DataService dataService = metaDataCache.getDataService(databaseCode);
         if (dataService == null) {
-            throw new ObjectException(ResponseData.ERROR_NOT_FOUND, "资源信息不存在");
+            throw new ObjectException(ResponseData.ERROR_NOT_FOUND,
+                I18nSupport.getMessage("error.604.resource_not_found"));
         }
         applicationResourcesManager.assertResourcePower(databaseCode, userInfo.getUserCode());
     }

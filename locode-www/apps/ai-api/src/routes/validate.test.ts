@@ -90,8 +90,8 @@ describe('validateRunRequest', () => {
     expect(request.attachments?.[1]?.kind).toBe('document');
   });
 
-  it('rejects unsupported attachment mime types', () => {
-    expect(() => validateRunRequest({
+  it('accepts text attachments for run and chat requests', () => {
+    const runRequest = validateRunRequest({
       prompt: 'modify page',
       attachments: [
         {
@@ -107,7 +107,24 @@ describe('validateRunRequest', () => {
         schemaSummary: 'pageId=page-1',
         componentSummary: 'Card',
       },
-    })).toThrow(/mimeType/i);
+    });
+    const chatRequest = validateChatRequest({
+      model: 'foo',
+      messages: [{ role: 'user', content: '请看附件' }],
+      attachments: [
+        {
+          id: 'file-1',
+          kind: 'document',
+          name: 'brief.txt',
+          mimeType: 'text/plain',
+          sizeBytes: 128,
+          dataUrl: 'data:text/plain;base64,Zm9v',
+        },
+      ],
+    });
+
+    expect(runRequest.attachments?.[0]?.mimeType).toBe('text/plain');
+    expect(chatRequest.attachments?.[0]?.mimeType).toBe('text/plain');
   });
 });
 
@@ -161,6 +178,23 @@ describe('validateChatRequest', () => {
       stream: true,
       maxTokens: 512,
     });
+  });
+
+  it('accepts chat attachments', () => {
+    expect(validateChatRequest({
+      model: 'foo',
+      messages: [{ role: 'user', content: '请看附件' }],
+      attachments: [
+        {
+          id: 'img-1',
+          kind: 'image',
+          name: 'wireframe.png',
+          mimeType: 'image/png',
+          sizeBytes: 128,
+          dataUrl: 'data:image/png;base64,Zm9v',
+        },
+      ],
+    }).attachments).toHaveLength(1);
   });
 
   it('rejects invalid roles and empty content', () => {

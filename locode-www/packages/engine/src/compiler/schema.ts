@@ -5,7 +5,7 @@ import type {
   CompiledExpression,
   CompiledNode,
 } from '../types/contracts';
-import { compileExpression, compilePropValue, extractDeps } from './expression';
+import { compileExpression, compileJSFunction, compilePropValue, extractDeps } from './expression';
 
 type MaybeJSExpressionDef = { type?: string; __type?: string; value?: string };
 type MaybeJSFunctionDef = { type?: string; __type?: string; params?: string[]; body?: string };
@@ -268,7 +268,7 @@ function compileStyle(style: SchemaNode['style']): Record<string, any> | Compile
 }
 
 function compileColumns(columns: SchemaNode['columns'], resolver: ComponentResolver, parentNodeId?: string): CompiledColumn[] | undefined {
-  if (!columns || columns.length === 0) {
+  if (!Array.isArray(columns) || columns.length === 0) {
     return undefined;
   }
 
@@ -336,6 +336,89 @@ function compileColumns(columns: SchemaNode['columns'], resolver: ComponentResol
   });
 }
 
+function isColumnLike(value: unknown): value is ColumnSchema {
+  return (
+    isPlainObject(value) &&
+    ['title', 'dataIndex', 'key', 'render', 'editRender'].some((key) =>
+      Object.prototype.hasOwnProperty.call(value, key),
+    )
+  );
+}
+
+function normalizeColumnsValue(value: unknown): SchemaNode['columns'] {
+  if (Array.isArray(value)) {
+    return value.filter(isPlainObject) as SchemaNode['columns'];
+  }
+
+  return isColumnLike(value) ? [value] : undefined;
+}
+
+function extractColumnsFromChildren(children: unknown): SchemaNode['columns'] {
+  if (isPlainObject(children) && typeof children.component !== 'string') {
+    const columns: ColumnSchema[] = [];
+    const wrappedColumns = normalizeColumnsValue(children.columns);
+    if (wrappedColumns) {
+      columns.push(...wrappedColumns);
+    }
+
+    const directColumnCandidate = Object.fromEntries(
+      Object.entries(children).filter(([key]) => key !== 'columns'),
+    );
+    if (isColumnLike(directColumnCandidate)) {
+      columns.push(directColumnCandidate as ColumnSchema);
+    }
+
+    return columns.length > 0 ? columns : undefined;
+  }
+
+  if (!Array.isArray(children)) {
+    return undefined;
+  }
+
+  const columns = children.flatMap((child) => {
+    if (!isPlainObject(child) || typeof child.component === 'string') {
+      return [];
+    }
+
+    const columns: ColumnSchema[] = [];
+    const wrappedColumns = normalizeColumnsValue(child.columns);
+    if (wrappedColumns) {
+      columns.push(...wrappedColumns);
+    }
+
+    const directColumnCandidate = Object.fromEntries(
+      Object.entries(child).filter(([key]) => key !== 'columns'),
+    );
+    if (isColumnLike(directColumnCandidate)) {
+      columns.push(directColumnCandidate as ColumnSchema);
+    }
+
+    return columns;
+  });
+
+  return columns.length > 0 ? columns : undefined;
+}
+
+function resolveNodeColumns(node: SchemaNode): SchemaNode['columns'] {
+  const directColumns = normalizeColumnsValue(node.columns);
+  if (Array.isArray(directColumns) && directColumns.length > 0) {
+    const childColumns = extractColumnsFromChildren(node.children);
+    return childColumns ? [...directColumns, ...childColumns] : directColumns;
+  }
+
+  const propColumns = node.props && typeof node.props === 'object' && !Array.isArray(node.props)
+    ? (node.props as Record<string, unknown>).columns
+    : undefined;
+  const normalizedPropColumns = normalizeColumnsValue(propColumns);
+  const childColumns = extractColumnsFromChildren(node.children);
+
+  if (Array.isArray(normalizedPropColumns) && normalizedPropColumns.length > 0) {
+    return childColumns ? [...normalizedPropColumns, ...childColumns] : normalizedPropColumns;
+  }
+
+  return childColumns;
+}
+
 function compileChildren(
   node: SchemaNode,
   resolver: ComponentResolver,
@@ -382,6 +465,19 @@ function compileChildren(
     return {
       childrenFn,
       deps: [...childrenFn.deps],
+    };
+  }
+
+  // JSFunction 对象被误放在 children 位置时，编译为 childrenFn 而非透传原始对象，
+  // 避免 React "Objects are not valid as a React child" 崩溃。
+  if (isJSFunctionDef(children)) {
+    const compiled = compileFunctionToExpression(
+      children,
+      compileJSFunction(children.params ?? [], children.body ?? ''),
+    );
+    return {
+      childrenFn: compiled,
+      deps: [...compiled.deps],
     };
   }
 
@@ -544,7 +640,7 @@ function compileNode(node: SchemaNode, resolver: ComponentResolver): CompiledNod
   const style = compileStyle(node.style);
   const compiledChildrenInfo = compileChildren(node, resolver);
   const compiledSlots = compileSlots(node.slots, resolver);
-  const compiledColumns = compileColumns(node.columns, resolver, node.id);
+  const compiledColumns = compileColumns(resolveNodeColumns(node), resolver, node.id);
   const loop = compileLoop(node.loop, node, resolver);
 
   if (compiledChildrenInfo.staticChildren !== undefined) {

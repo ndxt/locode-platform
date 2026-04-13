@@ -41,3 +41,7 @@ public MessageSource messageSource() {
 **判断现有的错误代码和提示信息是否合适，如果不合适可以修改**
 **这是一个比较大的任务，可以一个模块一个模块的逐步完成**
 
+## 现在的工作
+
+前面逐个扫描好像有遗漏，请再一次扫描/Users/codefan/projects/centit/locode/locode-platform-core 目录下所有的java类，
+找出其中    throw new ObjectException  中的字符串常量，进行国际化改造

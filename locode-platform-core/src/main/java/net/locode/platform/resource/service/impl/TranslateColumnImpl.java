@@ -12,6 +12,7 @@ import com.centit.support.database.utils.FieldType;
 import com.centit.support.security.SecurityOptUtils;
 import darabonba.core.client.ClientOverrideConfiguration;
 import net.locode.platform.config.ApplicationProperties;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.resource.service.TranslateColumn;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -85,8 +86,7 @@ public class TranslateColumnImpl implements TranslateColumn {
             }
             return englishName;
         }catch (Exception e) {
-            throw new ObjectException("调用aliyun翻译接口失败，请确认开通了aliyun翻译接口服务，并且已正确配置。\r\n" + e.getMessage()
-                    ,e);
+            throw new ObjectException(I18nSupport.getMessage("error.704.aliyun_translate_failed"), e);
         }
     }
 

@@ -3,6 +3,7 @@ import { Play, X, Loader2 } from 'lucide-react';
 import { createGatewayRuntime, type GatewayDocument, type GatewayRequest } from '@shenbi/engine';
 import { useExecutionStore, useRuntimeLogStore } from '@shenbi/editor-ui';
 import type { GatewayHostAdapter } from '../gateway-host-adapter';
+import { applyGatewayMetaToDocument, getGatewayDebugHttpMethod, getGatewayRouteUrl, isHttpGatewayTaskType } from '../backend-flow';
 
 export interface GatewayTestPanelProps {
   document: GatewayDocument;
@@ -21,9 +22,11 @@ export function GatewayTestPanel({ document, fileId, hostAdapter, onClose }: Gat
   const [bodyJson, setBodyJson] = useState(lastRequestParams.body || '{}');
   const [errorObj, setErrorObj] = useState<Record<string, string>>({});
 
-  const startNode = useMemo(() => document.nodes.find(n => n.kind === 'start'), [document.nodes]);
-  const method = (startNode?.config?.httpMethod as string) || 'GET';
-  const path = (startNode?.config?.path as string) || '/';
+  const normalizedDocument = useMemo(() => applyGatewayMetaToDocument(document as any), [document]);
+  const method = getGatewayDebugHttpMethod(normalizedDocument) || 'GET';
+  const path = getGatewayRouteUrl(normalizedDocument);
+  const taskType = normalizedDocument.meta?.taskType;
+  const canHttpDebug = isHttpGatewayTaskType(taskType);
 
   const handleRun = async () => {
     let query: Record<string, string> = {};
@@ -44,6 +47,7 @@ export function GatewayTestPanel({ document, fileId, hostAdapter, onClose }: Gat
 
     setErrorObj(newErrors);
     if (Object.keys(newErrors).length > 0) return;
+    if (!canHttpDebug) return;
 
     setLastRequestParams({ query: queryJson, body: bodyJson });
     setRunning(true);
@@ -70,7 +74,7 @@ export function GatewayTestPanel({ document, fileId, hostAdapter, onClose }: Gat
             },
           )
         : (() => {
-            const runtime = createGatewayRuntime(document as any);
+            const runtime = createGatewayRuntime(normalizedDocument as any);
             return runtime.execute(req, runTargetNodeId || undefined);
           })();
       setExecutionResult(res as any);
@@ -138,11 +142,17 @@ export function GatewayTestPanel({ document, fileId, hostAdapter, onClose }: Gat
             </div>
           )}
 
+          {!canHttpDebug && (
+            <div className="gateway-config__error">
+              当前接口类型 {taskType ?? 'unknown'} 不支持 HTTP 调试。
+            </div>
+          )}
+
           <div style={{ marginTop: 16 }}>
             <button
               className="gateway-test-panel__run-btn"
               onClick={handleRun}
-              disabled={running}
+              disabled={running || !canHttpDebug}
             >
               {running ? <><Loader2 size={14} className="animate-spin" /> 执行中...</> : <><Play size={14} /> 开始执行</>}
             </button>

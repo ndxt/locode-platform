@@ -89,22 +89,79 @@ function createApiNode(): FSNodeMetadata {
   };
 }
 
+function createDbNode(): FSNodeMetadata {
+  return {
+    id: 'db-1',
+    name: '测试MySQL',
+    type: 'file',
+    fileType: 'db',
+    parentId: null,
+    path: '/测试MySQL.db.json',
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+  };
+}
+
 function createGatewaySchema(name: string): FileContent {
   return {
     type: 'api-gateway',
     name,
+    meta: {
+      taskType: 'P',
+      routeUrl: '/attendance/list',
+      requestBodyType: 'obj',
+      logLevel: 7,
+      exitWhenError: true,
+      optDesc: '考勤查询',
+      apiTag: 'attendance',
+      fakeData: '{"ok":true}',
+    },
     nodes: [
       {
         id: 'start-1',
         kind: 'start',
         label: 'Start',
+        position: { x: 0, y: 0 },
         config: {
           path: '/attendance/list',
-          httpMethod: 'GET',
+          httpMethod: 'POST',
+        },
+      },
+      {
+        id: 'end-1',
+        kind: 'end',
+        label: 'End',
+        position: { x: 240, y: 0 },
+        config: {
+          resultType: 'data',
+          resultDataName: 'resultData',
         },
       },
     ],
+    edges: [
+      {
+        id: 'edge-1',
+        source: 'start-1',
+        sourceHandle: 'request',
+        target: 'end-1',
+        targetHandle: 'result',
+      },
+    ],
+    params: {
+      pageNo: 1,
+    },
+  };
+}
+
+function createDatabaseDocument(name: string): FileContent {
+  return {
+    id: 'test-mysql',
+    name,
+    databaseType: 'mysql',
+    nodes: [],
     edges: [],
+    groups: [],
+    viewport: { x: 0, y: 0, zoom: 1 },
   };
 }
 
@@ -239,6 +296,28 @@ describe('LocodeSyncedVfsAdapter', () => {
     }));
   });
 
+  it('keeps db documents on the local VFS path without remote draft sync', async () => {
+    ensureLocodeFileModuleMock.mockClear();
+    saveLocodeDraftLinkMock.mockClear();
+    const node = createDbNode();
+    const baseVfs = createBaseVfs(node);
+    const client = { request: vi.fn(async () => ({ ok: true })) };
+    const content = createDatabaseDocument('测试MySQL');
+
+    const adapter = new LocodeSyncedVfsAdapter({
+      applicationId: 'app-1',
+      baseVfs,
+      client: client as never,
+    });
+
+    await adapter.writeFile('app-1', 'db-1', content);
+
+    expect(baseVfs.writeFile).toHaveBeenCalledWith('app-1', 'db-1', content);
+    expect(ensureLocodeFileModuleMock).not.toHaveBeenCalled();
+    expect(saveLocodeDraftLinkMock).not.toHaveBeenCalled();
+    expect(client.request).not.toHaveBeenCalled();
+  });
+
   it('syncs gateway rename to the remote draft metadata', async () => {
     const originalNode = createApiNode();
     const renamedNode = { ...originalNode, name: 'API 1 renamed', path: '/API 1 renamed.api.json' };
@@ -273,5 +352,106 @@ describe('LocodeSyncedVfsAdapter', () => {
         optName: 'API 1 renamed',
       }),
     }));
+  });
+
+  it('syncs backend-ready gateway payloads including dataOptDescJson, schemaProps, and extProps', async () => {
+    const node = createApiNode();
+    const baseVfs = createBaseVfs(node);
+    const client = { request: vi.fn(async () => ({ optApiId: 'remote-api-1' })) };
+    const content = createGatewaySchema('API 1');
+
+    loadLocodeDraftLinkMock.mockResolvedValue({
+      projectId: 'app-1',
+      fileId: 'api-1',
+      fileType: 'api',
+      remoteId: 'remote-api-1',
+      syncStatus: 'synced',
+      lastSyncedDigest: JSON.stringify({}),
+    });
+
+    const adapter = new LocodeSyncedVfsAdapter({
+      applicationId: 'app-1',
+      baseVfs,
+      client: client as never,
+    });
+
+    await adapter.writeFile('app-1', 'api-1', content);
+
+    expect(client.request).toHaveBeenCalledWith('/dde/info/draft', expect.objectContaining({
+      method: 'PUT',
+      body: expect.objectContaining({
+        optApiId: 'remote-api-1',
+        taskType: 'P',
+        routeUrl: '/attendance/list',
+        requestBodyType: 'obj',
+        logLevel: 7,
+        exitWhenError: true,
+        apiTag: 'attendance',
+        fakeData: '{"ok":true}',
+        optDesc: '考勤查询',
+        dataOptDescJson: expect.objectContaining({
+          nodes: expect.arrayContaining([
+            expect.objectContaining({ type: 'start' }),
+            expect.objectContaining({
+              type: 'results',
+              callParams: expect.objectContaining({
+                resultType: 'data',
+                returnData: 'resultData',
+              }),
+            }),
+          ]),
+        }),
+        schemaProps: expect.objectContaining({
+          gatewayEditorDocument: expect.objectContaining({
+            type: 'api-gateway',
+            meta: expect.objectContaining({
+              taskType: 'P',
+            }),
+          }),
+        }),
+        extProps: expect.objectContaining({
+          params: {
+            pageNo: 1,
+          },
+        }),
+      }),
+    }));
+  });
+
+  it('executes remote gateway debug requests through backend /dde/debug endpoints', async () => {
+    const node = createApiNode();
+    const gatewayContent = createGatewaySchema('API 1');
+    const baseVfs = createBaseVfs(node);
+    baseVfs.readFile = vi.fn(async () => gatewayContent);
+    const client = { request: vi.fn(async () => ({ code: 0 })) };
+
+    loadLocodeDraftLinkMock.mockResolvedValue({
+      projectId: 'app-1',
+      fileId: 'api-1',
+      fileType: 'api',
+      remoteId: 'remote-api-1',
+      syncStatus: 'synced',
+      lastSyncedDigest: JSON.stringify(gatewayContent),
+    });
+
+    const adapter = new LocodeSyncedVfsAdapter({
+      applicationId: 'app-1',
+      baseVfs,
+      client: client as never,
+    });
+
+    const result = await adapter.executeFile('app-1', 'api-1', {
+      method: 'POST',
+      path: '/attendance/list',
+      query: { pageNo: 1 },
+      body: { status: 'ok' },
+    });
+
+    expect(client.request).toHaveBeenCalledWith('/dde/debug/remote-api-1', expect.objectContaining({
+      method: 'POST',
+      query: { pageNo: 1 },
+      body: { status: 'ok' },
+    }));
+    expect(result.status).toBe(200);
   });
 });

@@ -5,7 +5,14 @@ import {
   type FSNodeMetadata,
   type VirtualFileSystemAdapter,
 } from '@shenbi/editor-core';
-import type { GatewayDocumentSchema } from '@shenbi/editor-plugin-gateway';
+import {
+  buildGatewayExtProps,
+  buildGatewaySchemaProps,
+  gatewayDocumentToBackendFlow,
+  getGatewayDebugHttpMethod,
+  getGatewayRouteUrl,
+  type GatewayDocumentSchema,
+} from '@shenbi/editor-plugin-gateway';
 import type { PageSchema } from '@shenbi/schema';
 import { ensureLocodeFileModule, getLocodeFileModuleId } from './application';
 import { LocodeApiClient } from './client';
@@ -44,8 +51,17 @@ interface OptApiDraftPayload {
   moduleId?: string;
   topUnit?: string;
   dataOptDescJson?: unknown;
+  extProps?: Record<string, unknown> | undefined;
+  schemaProps?: Record<string, unknown> | undefined;
   routeUrl?: string;
   taskType?: string;
+  taskCron?: string;
+  requestBodyType?: string;
+  optDesc?: string;
+  exitWhenError?: boolean;
+  logLevel?: number;
+  apiTag?: string;
+  fakeData?: string;
   creator?: string;
   createTime?: string;
   lastUpdator?: string;
@@ -72,31 +88,6 @@ function firstString(record: Record<string, unknown>, keys: string[]): string | 
 
 function isGatewayDocument(content: unknown): content is GatewayDocumentSchema {
   return isRecord(content) && content.type === 'api-gateway' && Array.isArray(content.nodes);
-}
-
-function getRouteUrl(content: GatewayDocumentSchema): string {
-  const startNode = content.nodes.find((node) => node.kind === 'start');
-  if (!startNode || !isRecord(startNode.config)) {
-    return '/';
-  }
-  const path = startNode.config.path;
-  return typeof path === 'string' && path.trim() ? path.trim() : '/';
-}
-
-function getTaskType(content: GatewayDocumentSchema): string {
-  const startNode = content.nodes.find((node) => node.kind === 'start');
-  const method = isRecord(startNode?.config) ? startNode.config.httpMethod : undefined;
-  switch (typeof method === 'string' ? method.toUpperCase() : '') {
-    case 'POST':
-      return 'P';
-    case 'PUT':
-      return 'U';
-    case 'DELETE':
-      return 'D';
-    case 'GET':
-    default:
-      return 'G';
-  }
 }
 
 function getNodeName(node: FSNodeMetadata, content: FileContent): string {
@@ -254,6 +245,58 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     return await this.baseVfs.getNodeByPath(projectId, path);
   }
 
+  async executeFile(
+    projectId: string,
+    fileId: string,
+    request: Record<string, unknown>,
+    options?: {
+      mode?: 'debug' | 'run';
+      method?: string;
+      query?: Record<string, unknown>;
+      headers?: Record<string, unknown>;
+      runTargetNodeId?: string;
+    },
+  ): Promise<{
+    status: number;
+    data: unknown;
+    logs: unknown[];
+    duration: number;
+    error?: unknown;
+  }> {
+    const startedAt = Date.now();
+    const link = await loadLocodeDraftLink(projectId, fileId);
+    const remoteId = link?.remoteId ?? fileId;
+    const method = (options?.method ?? getGatewayDebugHttpMethod(
+      await this.readGatewayDocument(projectId, fileId),
+    ) ?? 'GET').toUpperCase();
+    const path = `/dde/${options?.mode === 'run' ? 'run' : 'debug'}/${remoteId}`;
+    const query = options?.query ?? this.extractQuery(request);
+    const body = this.extractBody(request);
+
+    try {
+      const data = await this.client.request(path, {
+        method,
+        ...(method === 'GET' || method === 'DELETE'
+          ? { query }
+          : { query, body }),
+      });
+      return {
+        status: 200,
+        data,
+        logs: [],
+        duration: Date.now() - startedAt,
+      };
+    } catch (error) {
+      return {
+        status: isRecord(error) && typeof error.status === 'number' ? error.status : 500,
+        data: { error: error instanceof Error ? error.message : String(error) },
+        logs: [],
+        duration: Date.now() - startedAt,
+        error,
+      };
+    }
+  }
+
   private async ensureFileModule(): Promise<void> {
     if (!this.ensureFileModulePromise) {
       this.ensureFileModulePromise = ensureLocodeFileModule(this.client, {
@@ -322,9 +365,18 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       applicationId: this.options.applicationId,
       moduleId: getLocodeFileModuleId(this.options.applicationId),
       ...(topUnit ? { topUnit } : {}),
-      dataOptDescJson: content,
-      routeUrl: gatewayDocument ? getRouteUrl(gatewayDocument) : '/',
-      taskType: gatewayDocument ? getTaskType(gatewayDocument) : 'G',
+      dataOptDescJson: gatewayDocument ? gatewayDocumentToBackendFlow(gatewayDocument) : content,
+      ...(gatewayDocument ? { schemaProps: buildGatewaySchemaProps(gatewayDocument) } : {}),
+      ...(gatewayDocument ? { extProps: buildGatewayExtProps(gatewayDocument) } : {}),
+      routeUrl: gatewayDocument ? getGatewayRouteUrl(gatewayDocument) : '/',
+      taskType: gatewayDocument?.meta?.taskType ?? 'G',
+      ...(gatewayDocument?.meta?.taskCron ? { taskCron: gatewayDocument.meta.taskCron } : {}),
+      ...(gatewayDocument?.meta?.requestBodyType ? { requestBodyType: gatewayDocument.meta.requestBodyType } : {}),
+      ...(gatewayDocument?.meta?.optDesc ? { optDesc: gatewayDocument.meta.optDesc } : {}),
+      ...(typeof gatewayDocument?.meta?.exitWhenError === 'boolean' ? { exitWhenError: gatewayDocument.meta.exitWhenError } : {}),
+      ...(typeof gatewayDocument?.meta?.logLevel === 'number' ? { logLevel: gatewayDocument.meta.logLevel } : {}),
+      ...(gatewayDocument?.meta?.apiTag ? { apiTag: gatewayDocument.meta.apiTag } : {}),
+      ...(gatewayDocument?.meta?.fakeData ? { fakeData: gatewayDocument.meta.fakeData } : {}),
       ...(existingLink?.syncStatus === 'synced'
         ? {}
         : {
@@ -348,5 +400,24 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       createdAt: existingLink?.createdAt ?? now,
       updatedAt: now,
     });
+  }
+
+  private async readGatewayDocument(projectId: string, fileId: string): Promise<GatewayDocumentSchema> {
+    const content = await this.baseVfs.readFile(projectId, fileId);
+    if (isGatewayDocument(content)) {
+      return content;
+    }
+    throw new Error(`File ${fileId} is not a gateway document`);
+  }
+
+  private extractQuery(request: Record<string, unknown>): Record<string, unknown> {
+    return isRecord(request.query) ? request.query : {};
+  }
+
+  private extractBody(request: Record<string, unknown>): unknown {
+    if (Object.prototype.hasOwnProperty.call(request, 'body')) {
+      return request.body;
+    }
+    return request;
   }
 }

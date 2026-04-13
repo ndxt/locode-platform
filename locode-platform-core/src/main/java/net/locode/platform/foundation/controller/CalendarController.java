@@ -8,6 +8,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import net.locode.platform.foundation.po.WorkCalendar;
 import net.locode.platform.foundation.service.WorkCalendarManager;
 import net.locode.platform.framework.certification.CertificateFilter;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
@@ -47,7 +48,8 @@ public class CalendarController extends BaseController {
             @PathVariable String sCurDate) {
         Date curDate = DatetimeOpt.smartPraseDate(sCurDate);
         if(curDate==null) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "日期字符串格式错误");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("error.611.date_format_invalid"));
         }
         workCalendarManager.deleteWorkDay(topUnit, curDate);
     }

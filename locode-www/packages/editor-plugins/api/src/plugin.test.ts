@@ -164,4 +164,40 @@ describe('collectPluginContributes', () => {
     result?.();
     expect(cleanup).toHaveBeenCalled();
   });
+
+  it('保留 canvas renderer 的可选 matches 匹配函数', () => {
+    const matches = vi.fn(() => true);
+    const plugins = [
+      defineEditorPlugin({
+        id: 'plugin.canvas-matches',
+        name: 'Canvas Matches Plugin',
+        contributes: {
+          canvasRenderers: [
+            {
+              id: 'renderer.db',
+              fileTypes: ['db'],
+              matches,
+              render: () => null,
+            },
+          ],
+        },
+      }),
+    ];
+
+    const resolved = collectPluginContributes(plugins);
+
+    expect(resolved.canvasRenderers).toHaveLength(1);
+    expect(resolved.canvasRenderers[0]?.matches).toBe(matches);
+    expect(
+      resolved.canvasRenderers[0]?.matches?.({
+        file: {
+          id: 'db-1',
+          name: 'shadow.page.json.txt',
+          type: 'db',
+          path: '/shadow.page.json.txt',
+        },
+        content: { name: 'shadow' },
+      }),
+    ).toBe(true);
+  });
 });

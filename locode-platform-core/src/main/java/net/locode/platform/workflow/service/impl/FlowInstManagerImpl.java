@@ -10,6 +10,7 @@ import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.common.DateTimeSpan;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.foundation.service.WorkCalendarManager;
 import net.locode.platform.framework.dictionary.DictionaryMapUtils;
 import net.locode.platform.framework.logbook.OperationLog;
@@ -1422,7 +1423,8 @@ public class FlowInstManagerImpl implements FlowInstManager, Serializable {
             DatabaseOptUtils.getScalarObjectQuery(nodeInstanceDao, countNotMapNodes,
             new Object[]{flowCode, oldVersion, flowCode, newVersion}),0L);
         if(notMapNode > 0){
-            throw new ObjectException(ObjectException.DATA_NOT_INTEGRATED, "又无法迁移的在办节点，流程迁移失败！");
+            throw new ObjectException(ObjectException.DATA_NOT_INTEGRATED,
+                I18nSupport.getMessage("workflow.654.flow_migrate_failed"));
         }
 
     }

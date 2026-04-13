@@ -91,6 +91,15 @@
   --debug-pause-bright: #f87171;
   --debug-pause-glow: rgba(239, 68, 68, 0.3);
   --debug-pause-glow-strong: rgba(239, 68, 68, 0.55);
+  --trace-health-good: #34d399;
+  --trace-health-good-bg: rgba(52, 211, 153, 0.12);
+  --trace-health-good-border: rgba(52, 211, 153, 0.34);
+  --trace-health-warn: #fbbf24;
+  --trace-health-warn-bg: rgba(251, 191, 36, 0.12);
+  --trace-health-warn-border: rgba(251, 191, 36, 0.34);
+  --trace-health-critical: #f87171;
+  --trace-health-critical-bg: rgba(248, 113, 113, 0.12);
+  --trace-health-critical-border: rgba(248, 113, 113, 0.34);
 
   /* Interactive */
   --hover-bg: rgba(255, 255, 255, 0.08);
@@ -148,6 +157,15 @@
   --debug-pause-bright: #ef4444;
   --debug-pause-glow: rgba(220, 38, 38, 0.2);
   --debug-pause-glow-strong: rgba(220, 38, 38, 0.45);
+  --trace-health-good: #059669;
+  --trace-health-good-bg: rgba(5, 150, 105, 0.1);
+  --trace-health-good-border: rgba(5, 150, 105, 0.28);
+  --trace-health-warn: #d97706;
+  --trace-health-warn-bg: rgba(217, 119, 6, 0.1);
+  --trace-health-warn-border: rgba(217, 119, 6, 0.24);
+  --trace-health-critical: #dc2626;
+  --trace-health-critical-bg: rgba(220, 38, 38, 0.1);
+  --trace-health-critical-border: rgba(220, 38, 38, 0.22);
 
   --hover-bg: rgba(15, 23, 42, 0.05);
   --active-bg: rgba(15, 23, 42, 0.1);
@@ -203,6 +221,15 @@
   --debug-pause-bright: #f87171;
   --debug-pause-glow: rgba(239, 68, 68, 0.3);
   --debug-pause-glow-strong: rgba(239, 68, 68, 0.55);
+  --trace-health-good: #34d399;
+  --trace-health-good-bg: rgba(52, 211, 153, 0.12);
+  --trace-health-good-border: rgba(52, 211, 153, 0.34);
+  --trace-health-warn: #fbbf24;
+  --trace-health-warn-bg: rgba(251, 191, 36, 0.12);
+  --trace-health-warn-border: rgba(251, 191, 36, 0.34);
+  --trace-health-critical: #f87171;
+  --trace-health-critical-bg: rgba(248, 113, 113, 0.12);
+  --trace-health-critical-border: rgba(248, 113, 113, 0.34);
 
   --hover-bg: rgba(255, 255, 255, 0.08);
   --active-bg: rgba(255, 255, 255, 0.12);
@@ -259,6 +286,15 @@
   --debug-pause-bright: #f87171;
   --debug-pause-glow: rgba(239, 68, 68, 0.3);
   --debug-pause-glow-strong: rgba(239, 68, 68, 0.55);
+  --trace-health-good: #4ade80;
+  --trace-health-good-bg: rgba(74, 222, 128, 0.12);
+  --trace-health-good-border: rgba(74, 222, 128, 0.32);
+  --trace-health-warn: #fbbf24;
+  --trace-health-warn-bg: rgba(251, 191, 36, 0.12);
+  --trace-health-warn-border: rgba(251, 191, 36, 0.34);
+  --trace-health-critical: #f87171;
+  --trace-health-critical-bg: rgba(248, 113, 113, 0.12);
+  --trace-health-critical-border: rgba(248, 113, 113, 0.32);
 
   --hover-bg: rgba(255, 255, 255, 0.08);
   --active-bg: rgba(255, 255, 255, 0.12);

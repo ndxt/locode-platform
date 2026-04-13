@@ -367,6 +367,158 @@ describe('AppShell', () => {
     });
   });
 
+  it('会在相同 fileType 下优先命中 matches 返回 true 的 canvas renderer', async () => {
+    const shadowMatches = vi.fn((context: { file: { name?: string; path?: string } }) =>
+      (context.file.path ?? context.file.name ?? '').endsWith('.page.json.txt'),
+    );
+    const plugins = [
+      defineEditorPlugin({
+        id: 'plugin.db-renderer-match-test',
+        name: 'DB Renderer Match Test',
+        contributes: {
+          canvasRenderers: [
+            {
+              id: 'db-renderer-shadow',
+              order: 5,
+              fileTypes: ['db'],
+              matches: shadowMatches,
+              render: (context) => (
+                <div data-testid="matched-db-renderer">
+                  Shadow Renderer:{String(context.file.path ?? context.file.name)}
+                </div>
+              ),
+            },
+            {
+              id: 'db-renderer-generic',
+              order: 10,
+              fileTypes: ['db'],
+              render: () => <div data-testid="generic-db-renderer">Generic Renderer</div>,
+            },
+          ],
+        },
+      }),
+    ];
+    const tabs = [
+      {
+        fileId: 'db-1',
+        filePath: '/shadow/opportunityList.page.json.txt',
+        fileType: 'db' as const,
+        fileName: 'opportunityList.page.json.txt',
+        schema: { route: '/opportunity/list' },
+        isDirty: false,
+      },
+    ];
+
+    render(
+      <AppShell tabs={tabs} activeTabId="db-1" plugins={plugins} getRendererContent={() => ({ route: '/opportunity/list' })}>
+        <div>Content</div>
+      </AppShell>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('matched-db-renderer')).toHaveTextContent(
+        'Shadow Renderer:/shadow/opportunityList.page.json.txt',
+      );
+    });
+    expect(screen.queryByTestId('generic-db-renderer')).not.toBeInTheDocument();
+    expect(shadowMatches).toHaveBeenCalledWith({
+      file: {
+        id: 'db-1',
+        name: 'opportunityList.page.json.txt',
+        path: '/shadow/opportunityList.page.json.txt',
+        type: 'db',
+      },
+      content: { route: '/opportunity/list' },
+    });
+  });
+
+  it('当 fileType 命中但没有 renderer 通过 matches 时仍显示默认兜底文案', async () => {
+    const shadowMatches = vi.fn(() => false);
+    const plugins = [
+      defineEditorPlugin({
+        id: 'plugin.db-renderer-fallback-test',
+        name: 'DB Renderer Fallback Test',
+        contributes: {
+          canvasRenderers: [
+            {
+              id: 'db-renderer-shadow-only',
+              fileTypes: ['db'],
+              matches: shadowMatches,
+              render: () => <div>Shadow Renderer</div>,
+            },
+          ],
+        },
+      }),
+    ];
+    const tabs = [
+      {
+        fileId: 'db-2',
+        filePath: '/shadow/plain.txt',
+        fileType: 'db' as const,
+        fileName: 'plain.txt',
+        schema: { raw: true },
+        isDirty: false,
+      },
+    ];
+
+    render(
+      <AppShell tabs={tabs} activeTabId="db-2" plugins={plugins} getRendererContent={() => ({ raw: true })}>
+        <div>Content</div>
+      </AppShell>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('No editor available for this file type')).toBeInTheDocument();
+    });
+    expect(shadowMatches).toHaveBeenCalledWith({
+      file: {
+        id: 'db-2',
+        name: 'plain.txt',
+        path: '/shadow/plain.txt',
+        type: 'db',
+      },
+      content: { raw: true },
+    });
+  });
+
+  it('没有 file context tabs 的 db renderer 不会额外展开左侧文件上下文栏', async () => {
+    const plugins = [
+      defineEditorPlugin({
+        id: 'plugin.db-renderer-no-context-panel-test',
+        name: 'DB Renderer No Context Panel Test',
+        contributes: {
+          canvasRenderers: [
+            {
+              id: 'db-renderer-shadow-viewer',
+              fileTypes: ['db'],
+              render: () => <div data-testid="db-renderer-without-context">Shadow Docs Viewer</div>,
+            },
+          ],
+        },
+      }),
+    ];
+    const tabs = [
+      {
+        fileId: 'db-3',
+        filePath: '/shadow/opportunityList.page.json.txt',
+        fileType: 'db' as const,
+        fileName: 'opportunityList.page.json.txt',
+        isDirty: false,
+      },
+    ];
+
+    render(
+      <AppShell tabs={tabs} activeTabId="db-3" plugins={plugins}>
+        <div>Content</div>
+      </AppShell>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByTestId('db-renderer-without-context')).toBeInTheDocument();
+    });
+    expect(document.querySelectorAll('[data-shenbi-shortcut-area="sidebar"]')).toHaveLength(1);
+  });
+
   it('点击画布节点会触发 onCanvasSelectNode', () => {
     const onCanvasSelectNode = vi.fn();
     render(
@@ -473,6 +625,65 @@ describe('AppShell', () => {
     expect(screen.getByLabelText('Demo')).toBeInTheDocument();
     fireEvent.click(screen.getByTitle('Toggle AI Assistant'));
     expect(screen.getByText('Plugin AI Panel')).toBeInTheDocument();
+  });
+
+  it('会为带 titleBarButton 的辅助面板渲染多个助手按钮并支持切换', async () => {
+    const plugins = [
+      defineEditorPlugin({
+        id: 'plugin.assistant.chat',
+        name: 'Assistant Chat',
+        contributes: {
+          auxiliaryPanels: [
+            {
+              id: 'assistant-chat',
+              label: 'Assistant Chat',
+              order: 90,
+              titleBarButton: {
+                icon: MockIcon,
+                title: 'Assistant Chat',
+              },
+              render: () => <div>Assistant Chat Panel</div>,
+            },
+          ],
+        },
+      }),
+      defineEditorPlugin({
+        id: 'plugin.assistant.agent',
+        name: 'Assistant Agent',
+        contributes: {
+          auxiliaryPanels: [
+            {
+              id: 'assistant-agent',
+              label: 'Assistant Agent',
+              order: 91,
+              titleBarButton: {
+                icon: MockIcon,
+                title: 'Assistant Agent',
+              },
+              render: () => <div>Assistant Agent Panel</div>,
+            },
+          ],
+        },
+      }),
+    ];
+
+    render(
+      <AppShell tabs={[createPageTab()]} activeTabId="page-1" plugins={plugins}>
+        <div>Content</div>
+      </AppShell>,
+    );
+
+    fireEvent.click(screen.getByTitle('Assistant Chat'));
+    expect(screen.getByText('Assistant Chat Panel')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTitle('Assistant Agent'));
+    expect(screen.queryByText('Assistant Chat Panel')).not.toBeInTheDocument();
+    expect(screen.getByText('Assistant Agent Panel')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTitle('Assistant Agent'));
+    await waitFor(() => {
+      expect(screen.queryByText('Assistant Agent Panel')).not.toBeInTheDocument();
+    });
   });
 
   it('会在挂载时激活插件并在卸载时清理', () => {

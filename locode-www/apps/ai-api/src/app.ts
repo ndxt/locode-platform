@@ -14,6 +14,7 @@ import { createRunStreamRoute } from './routes/run-stream.ts';
 import { createFinalizeRoute } from './routes/finalize.ts';
 import { createChatRoute } from './routes/chat.ts';
 import { createDebugRoute } from './routes/debug.ts';
+import { createAgentTraceRoute } from './routes/agent-traces.ts';
 import { createModelsRoute } from './routes/models.ts';
 import { createClassifyRouteRoute } from './routes/classify-route.ts';
 import { createGitLabRoute } from './routes/gitlab.ts';
@@ -53,6 +54,7 @@ export function createApp(options: AppOptions = {}): Hono {
   app.route('/api/ai/run', createRunRoute(runtime));
   app.route('/api/ai/run/finalize', createFinalizeRoute(runtime));
   app.route('/api/ai/chat', createChatRoute(runtime));
+  app.route('/api/ai/debug/agent-traces', createAgentTraceRoute());
   app.route('/api/ai/classify-route', createClassifyRouteRoute());
   app.route('/api/ai/debug', createDebugRoute());
   app.route('/api/ai/models', createModelsRoute());

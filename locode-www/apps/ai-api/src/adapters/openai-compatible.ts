@@ -51,6 +51,9 @@ export interface OpenAICompatibleRequestDebugSummary {
 interface ChatCompletionChoice {
   message?: {
     content?: string | null;
+    reasoning?: unknown;
+    reasoning_content?: unknown;
+    thinking?: unknown;
   };
 }
 
@@ -67,6 +70,9 @@ interface ChatCompletionResponse {
 
 interface StreamDelta {
   content?: string | null;
+  reasoning?: unknown;
+  reasoning_content?: unknown;
+  thinking?: unknown;
 }
 
 interface StreamChoice {
@@ -76,6 +82,46 @@ interface StreamChoice {
 
 interface StreamChunk {
   choices?: StreamChoice[];
+  usage?: ChatCompletionUsage;
+}
+
+function readReasoningText(value: unknown): string {
+  if (!value) {
+    return '';
+  }
+  if (typeof value === 'string') {
+    return value.trim();
+  }
+  if (Array.isArray(value)) {
+    return value
+      .map((item) => readReasoningText(item))
+      .filter(Boolean)
+      .join('\n')
+      .trim();
+  }
+  if (typeof value === 'object') {
+    if ('text' in value && typeof (value as { text?: unknown }).text === 'string') {
+      return (value as { text: string }).text.trim();
+    }
+    if ('content' in value) {
+      return readReasoningText((value as { content?: unknown }).content);
+    }
+    if ('reasoning' in value) {
+      return readReasoningText((value as { reasoning?: unknown }).reasoning);
+    }
+  }
+  return '';
+}
+
+function extractMessageReasoning(message: ChatCompletionChoice['message']): string {
+  if (!message) {
+    return '';
+  }
+  return (
+    readReasoningText(message.reasoning)
+    || readReasoningText(message.reasoning_content)
+    || readReasoningText(message.thinking)
+  );
 }
 
 function normalizeBaseUrl(baseUrl: string): string {
@@ -239,7 +285,16 @@ export class OpenAICompatibleClient {
     model: string,
     messages: OpenAICompatibleMessage[],
     thinking?: OpenAICompatibleThinking,
-  ): Promise<{ content: string; tokensUsed?: number; inputTokens?: number; outputTokens?: number; durationMs?: number }> {
+  ): Promise<{
+    content: string;
+    tokensUsed?: number;
+    inputTokens?: number;
+    outputTokens?: number;
+    durationMs?: number;
+    requestId?: string;
+    reasoning?: string;
+    providerReasoningUnavailable?: boolean;
+  }> {
     const fmt = this.resolveFormat(model, thinking);
     const body = this.buildRequestBody(model, messages, fmt, false);
     const startMs = Date.now();
@@ -258,10 +313,12 @@ export class OpenAICompatibleClient {
 
     const payload = await response.json() as ChatCompletionResponse;
     const durationMs = Date.now() - startMs;
-    const content = payload.choices?.[0]?.message?.content?.trim();
+    const message = payload.choices?.[0]?.message;
+    const content = message?.content?.trim();
     if (!content) {
       throw new LLMError('Provider returned empty content', 'OPENAI_COMPAT_EMPTY');
     }
+    const reasoning = extractMessageReasoning(message);
     const tokensUsed = typeof payload.usage?.total_tokens === 'number' ? payload.usage.total_tokens : undefined;
     const inputTokens = typeof payload.usage?.prompt_tokens === 'number' ? payload.usage.prompt_tokens : undefined;
     const outputTokens = typeof payload.usage?.completion_tokens === 'number' ? payload.usage.completion_tokens : undefined;
@@ -271,6 +328,9 @@ export class OpenAICompatibleClient {
       ...(tokensUsed !== undefined ? { tokensUsed } : {}),
       ...(inputTokens !== undefined ? { inputTokens } : {}),
       ...(outputTokens !== undefined ? { outputTokens } : {}),
+      ...(response.headers.get('x-request-id') ? { requestId: response.headers.get('x-request-id')! } : {}),
+      ...(reasoning ? { reasoning } : {}),
+      ...(!reasoning ? { providerReasoningUnavailable: true } : {}),
     };
   }
 
@@ -278,7 +338,15 @@ export class OpenAICompatibleClient {
     model: string,
     messages: OpenAICompatibleMessage[],
     thinking?: OpenAICompatibleThinking,
-  ): AsyncIterable<{ text: string }> {
+  ): AsyncIterable<{
+    text?: string;
+    reasoningText?: string;
+    requestId?: string;
+    inputTokens?: number;
+    outputTokens?: number;
+    tokensUsed?: number;
+    providerReasoningUnavailable?: boolean;
+  }> {
     const fmt = this.resolveFormat(model, thinking);
     const body = this.buildRequestBody(model, messages, fmt, true);
     const response = await fetch(`${this.baseUrl}/chat/completions`, {
@@ -301,6 +369,8 @@ export class OpenAICompatibleClient {
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     let buffer = '';
+    let sawReasoning = false;
+    const responseRequestId = response.headers.get('x-request-id') ?? undefined;
 
     try {
       while (true) {
@@ -335,8 +405,38 @@ export class OpenAICompatibleClient {
           try {
             const chunk = JSON.parse(jsonStr) as StreamChunk;
             const content = chunk.choices?.[0]?.delta?.content;
+            const reasoningText = extractMessageReasoning(chunk.choices?.[0]?.delta);
+            if (reasoningText) {
+              sawReasoning = true;
+              yield {
+                reasoningText,
+                ...(responseRequestId ? { requestId: responseRequestId } : {}),
+              };
+            }
             if (content) {
-              yield { text: content };
+              yield {
+                text: content,
+                ...(responseRequestId ? { requestId: responseRequestId } : {}),
+              };
+            }
+            if (chunk.usage) {
+              const inputTokens = typeof chunk.usage.prompt_tokens === 'number'
+                ? chunk.usage.prompt_tokens
+                : undefined;
+              const outputTokens = typeof chunk.usage.completion_tokens === 'number'
+                ? chunk.usage.completion_tokens
+                : undefined;
+              const tokensUsed = typeof chunk.usage.total_tokens === 'number'
+                ? chunk.usage.total_tokens
+                : undefined;
+              if (inputTokens !== undefined || outputTokens !== undefined || tokensUsed !== undefined) {
+                yield {
+                  ...(responseRequestId ? { requestId: responseRequestId } : {}),
+                  ...(inputTokens !== undefined ? { inputTokens } : {}),
+                  ...(outputTokens !== undefined ? { outputTokens } : {}),
+                  ...(tokensUsed !== undefined ? { tokensUsed } : {}),
+                };
+              }
             }
           } catch {
             // Skip malformed SSE lines — some providers send non-JSON heartbeats
@@ -354,14 +454,31 @@ export class OpenAICompatibleClient {
             try {
               const chunk = JSON.parse(jsonStr) as StreamChunk;
               const content = chunk.choices?.[0]?.delta?.content;
+              const reasoningText = extractMessageReasoning(chunk.choices?.[0]?.delta);
+              if (reasoningText) {
+                sawReasoning = true;
+                yield {
+                  reasoningText,
+                  ...(responseRequestId ? { requestId: responseRequestId } : {}),
+                };
+              }
               if (content) {
-                yield { text: content };
+                yield {
+                  text: content,
+                  ...(responseRequestId ? { requestId: responseRequestId } : {}),
+                };
               }
             } catch {
               // ignore
             }
           }
         }
+      }
+      if (!sawReasoning) {
+        yield {
+          ...(responseRequestId ? { requestId: responseRequestId } : {}),
+          providerReasoningUnavailable: true,
+        };
       }
     } finally {
       reader.releaseLock();

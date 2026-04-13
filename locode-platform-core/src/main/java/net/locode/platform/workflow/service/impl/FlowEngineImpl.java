@@ -5,6 +5,7 @@ import com.centit.support.algorithm.*;
 import com.centit.support.common.LeftRightPair;
 import com.centit.support.common.ObjectException;
 import com.centit.support.compiler.ObjectTranslate;
+import net.locode.platform.framework.common.I18nSupport;
 import com.centit.support.compiler.Pretreatment;
 import com.centit.support.compiler.VariableFormula;
 import com.centit.support.compiler.VariableTranslate;
@@ -1561,19 +1562,22 @@ public class FlowEngineImpl implements FlowEngine {
     public NodeInstance reclaimNode(String nodeInstId, String userCode) {
         NodeInstance thisnode = nodeInstanceDao.getObjectById(nodeInstId);
         if (thisnode == null) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "找不到对应的节点。");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("workflow.651.node_inst_not_found", nodeInstId));
         }
         FlowInstance flow = flowInstanceDao.getObjectWithReferences(thisnode
                 .getFlowInstId());
         if (flow == null) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "找不到对应的流程。");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("workflow.652.flow_inst_not_found", thisnode.getFlowInstId()));
         }
         if(StringUtils.isBlank(userCode)){
             userCode = thisnode.getUserCode();
         }
         // 流程状态被更改也算被操作了
         if (!"N".equals(flow.getInstState())) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "流程状态不正确，不能被撤回，只有运行中的流程才可以被撤回。");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("workflow.654.flow_cant_reclaim"));
         }
         boolean canBeReclain = true;
         List<NodeInstance> nextNodes = new ArrayList<>();
@@ -1587,10 +1591,12 @@ public class FlowEngineImpl implements FlowEngine {
             }
         }
         if(!canBeReclain){
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "后续节点已经被操作，不能被撤回。");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("workflow.654.next_node_operated"));
         }
         if(nextNodes.isEmpty()){
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "找不到后续节点，不能被撤回。");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("workflow.658.next_node_not_found_reclaim"));
         }
         Date updateTime = DatetimeOpt.currentUtilDate();
         for (NodeInstance nextNode : nextNodes) {
@@ -1732,7 +1738,7 @@ public class FlowEngineImpl implements FlowEngine {
 
         if(StringUtils.equalsAny(thisNode.getNodeState(), NodeInstance.NODE_STATE_SUSPEND,
                 NodeInstance.NODE_STATE_WAITE_SUBPROCESS, NodeInstance.NODE_STATE_PAUSE)){
-            throw new ObjectException("当前节点状态为暂停、挂起、等待为，不能从该节点从新运行！");
+            throw new ObjectException(I18nSupport.getMessage("workflow.654.node_cant_restart"));
         }
 
         NodeInfo nodedef = nodeInfoDao.getObjectById(thisNode.getNodeId());

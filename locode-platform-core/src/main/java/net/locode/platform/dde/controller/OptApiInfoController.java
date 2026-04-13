@@ -13,6 +13,7 @@ import net.locode.platform.application.service.ModuleManager;
 import net.locode.platform.dde.po.OptApiDraft;
 import net.locode.platform.dde.po.OptApiInfo;
 import net.locode.platform.dde.service.OptApiInfoManager;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.PageQueryResult;
@@ -72,7 +73,8 @@ public class OptApiInfoController extends ResourceBaseController {
         Map<String, Object> filterMap = BaseController.collectRequestParameters(request);
         String moduleId = StringBaseOpt.castObjectToString(filterMap.get("moduleId"));
         if(StringUtils.isBlank(moduleId)){
-            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID, "查询条件中必须有模块代码moduleId");
+            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                I18nSupport.getMessage("error.611.module_id_required"));
         }
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         moduleManager.checkModuleDeveloper(moduleId, currentUser.getUserCode());
@@ -139,7 +141,8 @@ public class OptApiInfoController extends ResourceBaseController {
         Map<String, Object> filterMap = BaseController.collectRequestParameters(request);
         String applicationId = StringBaseOpt.castObjectToString(filterMap.get("applicationId"));
         if (StringUtils.isBlank(applicationId)) {
-            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID, "缺少 applicationId");
+            throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
+                I18nSupport.getMessage("error.611.application_id_blank"));
         }
         applicationManager.checkApplicationDeveloper(applicationId, SessionDataUtils.assertGetSessionUserCode(request));
         filterMap.put("deleted", true);

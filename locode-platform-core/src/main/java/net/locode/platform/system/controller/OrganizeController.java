@@ -10,6 +10,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.certification.SecurityMetadata;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.PageQueryResult;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.controller.BaseController;
@@ -129,7 +130,8 @@ public class OrganizeController extends BaseController {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         String parentUnitCodes = SecurityMetadata.getUserGroupRoleParameter(topUnit, currentUser.getUserCode(), topUnit);
         if(StringUtils.isBlank(parentUnitCodes)){
-            throw new ObjectException(ResponseData.ERROR_FORBIDDEN, "没有正确的配置组织管理员权限");
+            throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
+                I18nSupport.getMessage("error.613.annotation_config_error"));
         }
         String[] unitCodeList = parentUnitCodes.split(",");
         return organizeManager.listSubUnits(topUnit, CollectionsOpt.arrayToList(unitCodeList));
@@ -143,7 +145,8 @@ public class OrganizeController extends BaseController {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         String parentUnitCodes = SecurityMetadata.getUserGroupRoleParameter(topUnit, currentUser.getUserCode(), topUnit);
         if(StringUtils.isBlank(parentUnitCodes)){
-            throw new ObjectException(ResponseData.ERROR_FORBIDDEN, "没有正确的配置组织管理员权限");
+            throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
+                I18nSupport.getMessage("error.613.annotation_config_error"));
         }
         String[] unitCodeList = parentUnitCodes.split(",");
         return organizeManager.listSubUnitsWithUser(topUnit, CollectionsOpt.arrayToList(unitCodeList));
@@ -223,7 +226,8 @@ public class OrganizeController extends BaseController {
     public void inviteUserJoinTenant(
             @RequestBody TenantMemberApply tenantMemberApply) {
         if(StringUtils.isBlank(tenantMemberApply.getUserCode())){
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR , "用户代码不能为空");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("error.611.user_code_required"));
         }
         organizeManager.inviteUserJoinTenant(tenantMemberApply);
     }

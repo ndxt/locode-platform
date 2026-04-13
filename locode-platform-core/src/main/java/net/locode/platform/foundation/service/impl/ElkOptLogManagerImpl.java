@@ -15,6 +15,7 @@ import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.config.ApplicationProperties;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.dictionary.CodeRepositoryUtil;
 import net.locode.platform.framework.logbook.OperationLog;
 import net.locode.platform.framework.logbook.OperationLogWriter;
@@ -53,7 +54,7 @@ public class ElkOptLogManagerImpl implements OperationLogWriter {
         }
         operationLog.setLogId(UuidOpt.getUuidAsString32());
         if (elkOptLogIndexer.saveNewDocument(operationLog) == null) {
-            throw new ObjectException(500, "elasticsearch操作失败");
+            throw new ObjectException(500, I18nSupport.getMessage("error.500.elasticsearch_failed"));
         }
     }
 
@@ -126,7 +127,7 @@ public class ElkOptLogManagerImpl implements OperationLogWriter {
     @Override
     public void deleteOptLogById(String logId) {
         if (!elkOptLogIndexer.deleteDocument(logId)) {
-            throw new ObjectException(500, "elasticsearch操作失败");
+            throw new ObjectException(500, I18nSupport.getMessage("error.500.elasticsearch_failed"));
         }
     }
 
@@ -178,7 +179,7 @@ public class ElkOptLogManagerImpl implements OperationLogWriter {
     @Override
     public int deleteByTime(String topUnit, String beginDate) {
         if (StringUtils.isBlank(beginDate)) {
-            throw new ObjectException("请指定具体时间！");
+            throw new ObjectException(I18nSupport.getMessage("error.611.specific_time_required"));
         }
         try {
             Long date = DatetimeOpt.smartPraseDate(beginDate).getTime();
@@ -212,14 +213,14 @@ public class ElkOptLogManagerImpl implements OperationLogWriter {
 
     public void deleteObjectById(String docId) {
         if (!elkOptLogIndexer.deleteDocument(docId)) {
-            throw new ObjectException(500, "elasticsearch操作失败");
+            throw new ObjectException(500, I18nSupport.getMessage("error.500.elasticsearch_failed"));
         }
     }
 
     public void updateOperationLog(OperationLog operationLog, String logId) {
         operationLog.setLogId(StringUtils.isBlank(logId)?UuidOpt.getUuidAsString32():logId);
         if (elkOptLogIndexer.mergeDocument(operationLog) == null) {
-            throw new ObjectException(500, "elasticsearch操作失败");
+            throw new ObjectException(500, I18nSupport.getMessage("error.500.elasticsearch_failed"));
         }
     }
 

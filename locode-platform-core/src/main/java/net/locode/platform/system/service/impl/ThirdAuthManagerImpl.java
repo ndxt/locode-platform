@@ -8,6 +8,7 @@ import com.centit.support.common.ObjectException;
 import jakarta.annotation.PostConstruct;
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.config.ThirdAuthProperties;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.WebOptUtils;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.dao.LoginInfoDao;
@@ -102,7 +103,8 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
 
         // 绑定操作必须有用户
         if ("BIND".equals(request.getAction()) && StringUtils.isBlank(userCode)) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "绑定操作需要先登录");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("error.611.bind_requires_login"));
         }
 
         // 生成state参数并保存
@@ -158,13 +160,15 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
                         config.getAppId(), encodedRedirectUri, state);
 
                 default:
-                    throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "不支持的平台: " + platform);
+                    throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("error.611.unsupported_platform", platform));
             }
         } catch (ObjectException e) {
             throw e;
         } catch (Exception e) {
             logger.error("构建授权URL失败", e);
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "构建授权URL失败: " + e.getMessage());
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("error.704.build_auth_url_failed", e.getMessage()));
         }
     }
 
@@ -628,18 +632,21 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
         // 验证临时令牌
         ThirdAuthState state = thirdAuthStateDao.getValidState(bindDto.getTempToken());
         if (state == null || !"C".equals(state.getAuthStatus())) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "临时令牌无效或已过期");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("error.611.temp_token_invalid"));
         }
 
         // 验证平台类型
         if (!bindDto.getPlatform().equals(state.getAuthType())) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "平台类型不匹配");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("error.611.platform_type_mismatch"));
         }
 
         // 检查是否已被绑定
         if (userBindInfoDao.isAlreadyBound(state.getAuthType(), state.getThirdUserId())) {
             logger.warn("第三方账号已被绑定, platform={}, thirdUserId={}", state.getAuthType(), state.getThirdUserId());
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "该第三方账号已被绑定");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("error.702.third_account_already_bound"));
         }
 
         // 执行绑定
@@ -662,7 +669,8 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
     @Override
     public boolean unbindThirdAccount(String userCode, String platform) {
         if (!SUPPORTED_PLATFORMS.contains(platform)) {
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "不支持的平台类型");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("error.611.unsupported_platform_type"));
         }
 
         userBindInfoDao.deleteObjectsByProperties(

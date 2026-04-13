@@ -1,0 +1,8 @@
+worktree D:/Code/lowcode/locode-platform
+HEAD a2103364e20e5024f4c3ad78270333eb959ee180
+branch refs/heads/master
+
+worktree D:/Code/lowcode/locode-platform-db
+HEAD 89dd51d3a87ada4a12e7ae356267f1a23e4238d4
+branch refs/heads/codex/gateway-data-refactor
+

@@ -77,7 +77,21 @@ export function createBuiltinInspectorTabs(): InspectorTabContribution[] {
         );
       },
     },
-
+    {
+      id: 'logic',
+      label: t('panel.logic'),
+      order: 40,
+      render: (context) => {
+        const handlers = getPatchHandlers(context);
+        return (
+          <SetterPanel
+            activeTab="logic"
+            {...(context.selection.selectedNode ? { selectedNode: context.selection.selectedNode } : {})}
+            {...(handlers.onPatchLogic ? { onPatchLogic: handlers.onPatchLogic } : {})}
+          />
+        );
+      },
+    },
   ];
 }
 

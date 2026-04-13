@@ -7,6 +7,7 @@ import com.centit.support.common.DateTimeSpan;
 import com.centit.support.common.ObjectException;
 import com.centit.support.compiler.ExtendFunc;
 import com.centit.support.compiler.VariableFormula;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.foundation.service.WorkCalendarManager;
 import net.locode.platform.framework.logbook.OperationLog;
 import net.locode.platform.framework.userunitengine.SysUserFilterEngine;
@@ -36,7 +37,8 @@ public abstract class FlowOptUtils {
                                               FlowInfo wf, String flowInstId, String timeLimitStr,
                                               WorkCalendarManager workDayManager) {
         if(StringUtils.isBlank(topUnit)){
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, "topUnit属性为null无法创建流程实例，请和开发人员联系。");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("workflow.611.topunit_required"));
         }
         FlowInstance flowInst = new FlowInstance();
         flowInst.setFlowInstId(flowInstId);
