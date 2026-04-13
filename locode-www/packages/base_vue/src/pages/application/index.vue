@@ -20,6 +20,9 @@
                 <a-tooltip title="开发">
                     <CodeOutlined class="orange" @click="dev(row)" />
                 </a-tooltip>
+                <a-tooltip title="进入IDE">
+                    <DesktopOutlined class="green" @click="toIde(row)" />
+                </a-tooltip>
                 <template v-if="isSA">
                     <SetDispense :app="row" @ok="reload" />
                     <a-tooltip title="数据编排">
@@ -41,7 +44,7 @@ import { useRouter } from 'vue-router'
 import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { appApi, fileApi } from '@/api'
-import { getImgUrl } from '@/utils'
+import { getCache, getImgUrl } from '@/utils'
 import { Form, Table } from '@/components'
 import { reloadApplicationItem } from './form_items'
 import SetApp from './operation/setApp.vue'
@@ -66,6 +69,24 @@ const dev = async row => {
         params: { applicationId },
     })
     window.open(resolve.href, '_blank')
+}
+const toIde = row => {
+    const applicationId = row?.applicationId
+    const topUnit = row?.topUnit || userInfo.value?.topUnit
+    const token = getCache('accessToken')
+    if (!applicationId) {
+        message.warning('应用ID不存在，无法进入IDE')
+        return
+    }
+    if (!topUnit || !token) {
+        message.warning('当前登录信息不完整，请重新登录后重试')
+        return
+    }
+    const url = new URL('/locode/shenbi', window.location.origin)
+    url.searchParams.set('id', applicationId)
+    url.searchParams.set('unit', topUnit)
+    url.searchParams.set('token', token)
+    window.open(url.toString(), '_blank')
 }
 const toLf = ({ applicationId }) => {
     const resolve = router.resolve({
