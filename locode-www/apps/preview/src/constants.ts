@@ -12,10 +12,12 @@ export function projectIdFromGitLab(gitlabProjectId: number): string {
 
 /** Persisted state for a project. */
 export interface ActiveProjectConfig {
+  /** Canonical public route key used by the frontend URL and local registry. */
   id?: string | undefined;
   gitlabProjectId?: number | undefined;
   vfsProjectId: string;
   projectName: string;
+  /** Locode backend application identifier for cloud-backed projects. */
   applicationId?: string | undefined;
   /** Chinese / user-friendly display name. Falls back to `projectName` if not set. */
   displayName?: string | undefined;

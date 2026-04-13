@@ -1,6 +1,8 @@
 export interface LocodeShellContext {
   source: 'locode';
-  projectId: string;
+  /** Canonical route/public entry key from the shell URL. */
+  projectId?: string;
+  /** Locode backend application identifier used by auth/VFS/API calls. */
   applicationId?: string;
   moduleId?: string;
   moduleName?: string;
@@ -12,7 +14,10 @@ export interface LocodeShellContext {
 
 export function parseLocodeShellContext(search = window.location.search): LocodeShellContext {
   const params = new URLSearchParams(search);
-  const applicationId = params.get('applicationId');
+  const id = params.get('id')?.trim() || undefined;
+  const legacyApplicationId = params.get('applicationId')?.trim() || undefined;
+  const routeId = id ?? legacyApplicationId;
+  const applicationId = routeId;
   const resourceType = params.get('resourceType');
   const normalizedResourceType = resourceType === 'api' ? 'api' : resourceType === 'page' ? 'page' : undefined;
   const fileId =
@@ -23,7 +28,7 @@ export function parseLocodeShellContext(search = window.location.search): Locode
 
   return {
     source: 'locode',
-    projectId: params.get('id') || (applicationId ? `locode-${applicationId}` : 'locode-shell'),
+    ...(routeId ? { projectId: routeId } : {}),
     resourceTypeLabel:
       normalizedResourceType === 'api'
         ? '后台接口'

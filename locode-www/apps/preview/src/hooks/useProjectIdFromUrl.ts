@@ -1,13 +1,14 @@
-import { useCallback, useMemo } from 'react';
+import { useCallback, useEffect, useMemo } from 'react';
 import type { ActiveProjectConfig } from '../constants';
 
 /**
- * Parse the project ID from the current URL query string.
+ * Parse the canonical project ID from the current URL.
  *
  * Examples:
- *   `/?id=local-123`             → `local-123`
- *   `/locode/shenbi/?id=gitlab-42` → `gitlab-42`
- *   `/`                          → `null`
+ *   `/?id=local-123`                  → `local-123`
+ *   `/?applicationId=Pqh3662y`        → `Pqh3662y`
+ *   `/locode/shenbi/?id=gitlab-42`    → `gitlab-42`
+ *   `/`                               → `null`
  */
 
 function getBasePath(): string {
@@ -20,6 +21,18 @@ function getBasePath(): string {
   }
 }
 
+function normalizeQueryValue(value: string | null): string | null {
+  if (typeof value !== 'string') {
+    return null;
+  }
+  const normalized = value.trim();
+  return normalized.length > 0 ? normalized : null;
+}
+
+function readProjectIdFromSearch(search: URLSearchParams): string | null {
+  return normalizeQueryValue(search.get('id')) ?? normalizeQueryValue(search.get('applicationId'));
+}
+
 export function parseProjectIdFromUrl(input?: string): string | null {
   if (typeof input === 'string') {
     const value = input.trim();
@@ -29,7 +42,7 @@ export function parseProjectIdFromUrl(input?: string): string | null {
     if (queryStart >= 0 || value.startsWith('?')) {
       const query = value.startsWith('?') ? value : value.slice(queryStart);
       const search = new URLSearchParams(query);
-      const id = search.get('id');
+      const id = readProjectIdFromSearch(search);
       if (id) return id;
     }
 
@@ -40,25 +53,51 @@ export function parseProjectIdFromUrl(input?: string): string | null {
 
   if (typeof window === 'undefined') return null;
   const search = new URLSearchParams(window.location.search);
-  return search.get('id');
+  return readProjectIdFromSearch(search);
 }
 
-export function buildProjectUrl(projectId: string, applicationId?: string): string {
+export function buildCanonicalProjectUrl(
+  pathname: string,
+  search: string,
+  hash = '',
+): string | null {
+  const currentSearch = search ? (search.startsWith('?') ? search : `?${search}`) : '';
+  const currentUrl = `${pathname}${currentSearch}${hash}`;
+  const currentParams = new URLSearchParams(currentSearch);
+  const routeId = readProjectIdFromSearch(currentParams);
+  if (!routeId) {
+    return null;
+  }
+
+  const nextParams = new URLSearchParams();
+  nextParams.set('id', routeId);
+  for (const [key, value] of currentParams.entries()) {
+    if (key === 'id' || key === 'applicationId') {
+      continue;
+    }
+    nextParams.append(key, value);
+  }
+
+  const nextSearch = nextParams.toString();
+  const nextUrl = `${pathname}${nextSearch ? `?${nextSearch}` : ''}${hash}`;
+  return nextUrl === currentUrl ? null : nextUrl;
+}
+
+export function buildProjectUrl(projectId: string): string {
   const base = getBasePath().replace(/\/+$/, '');
   const search = new URLSearchParams({ id: projectId });
-  if (applicationId) {
-    search.set('applicationId', applicationId);
-  }
   return `${base}/?${search.toString()}`;
 }
 
-export function buildProjectUrlForConfig(config: Pick<ActiveProjectConfig, 'id' | 'vfsProjectId' | 'applicationId'>): string {
+export function buildProjectUrlForConfig(
+  config: Pick<ActiveProjectConfig, 'id' | 'vfsProjectId'>,
+): string {
   const projectId = config.id ?? config.vfsProjectId;
-  return buildProjectUrl(projectId, config.applicationId);
+  return buildProjectUrl(projectId);
 }
 
-export function navigateToProject(projectId: string, applicationId?: string): void {
-  const url = buildProjectUrl(projectId, applicationId);
+export function navigateToProject(projectId: string): void {
+  const url = buildProjectUrl(projectId);
   // Use pushState + reload rather than setting location.href directly.
   // This avoids jsdom "Not implemented: navigation" errors in tests
   // while achieving the same full-page-reload effect in real browsers.
@@ -70,22 +109,38 @@ export function navigateToProject(projectId: string, applicationId?: string): vo
   }
 }
 
-export function navigateToProjectConfig(config: Pick<ActiveProjectConfig, 'id' | 'vfsProjectId' | 'applicationId'>): void {
+export function navigateToProjectConfig(
+  config: Pick<ActiveProjectConfig, 'id' | 'vfsProjectId'>,
+): void {
   const projectId = config.id ?? config.vfsProjectId;
-  navigateToProject(projectId, config.applicationId);
+  navigateToProject(projectId);
 }
 
 export function useProjectIdFromUrl(): {
   urlProjectId: string | null;
-  navigateToProject: (projectId: string, applicationId?: string) => void;
-  navigateToProjectConfig: (config: Pick<ActiveProjectConfig, 'id' | 'vfsProjectId' | 'applicationId'>) => void;
+  navigateToProject: (projectId: string) => void;
+  navigateToProjectConfig: (config: Pick<ActiveProjectConfig, 'id' | 'vfsProjectId'>) => void;
 } {
   const urlProjectId = useMemo(() => parseProjectIdFromUrl(), []);
 
-  const navigate = useCallback((projectId: string, applicationId?: string) => {
-    navigateToProject(projectId, applicationId);
+  useEffect(() => {
+    if (typeof window === 'undefined') {
+      return;
+    }
+    const canonicalUrl = buildCanonicalProjectUrl(
+      window.location.pathname,
+      window.location.search,
+      window.location.hash,
+    );
+    if (canonicalUrl) {
+      window.history.replaceState(null, '', canonicalUrl);
+    }
   }, []);
-  const navigateConfig = useCallback((config: Pick<ActiveProjectConfig, 'id' | 'vfsProjectId' | 'applicationId'>) => {
+
+  const navigate = useCallback((projectId: string) => {
+    navigateToProject(projectId);
+  }, []);
+  const navigateConfig = useCallback((config: Pick<ActiveProjectConfig, 'id' | 'vfsProjectId'>) => {
     navigateToProjectConfig(config);
   }, []);
 

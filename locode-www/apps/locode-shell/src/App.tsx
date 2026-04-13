@@ -19,7 +19,7 @@ export function App() {
 
   const previewProps = {
     workspaceId: LOCODE_SHELL_WORKSPACE_ID,
-    projectId: context.projectId,
+    ...(context.projectId !== undefined ? { projectId: context.projectId } : {}),
     disableProjectChrome: false,
     enableGitlabSync: true,
     ...(previewShellProps.title !== undefined ? { title: previewShellProps.title } : {}),

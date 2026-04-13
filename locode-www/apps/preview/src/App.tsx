@@ -175,15 +175,11 @@ export function PreviewShellApp({
       && projectState.activeProjectId
       && !showWelcomeOverride
     ) {
-      navigateToProject(
-        projectState.activeProjectId,
-        projectState.activeProjectConfig?.applicationId,
-      );
+      navigateToProject(projectState.activeProjectId);
     }
   }, [
     navigateToProject,
     projectState.activeProjectId,
-    projectState.activeProjectConfig?.applicationId,
     showWelcomeOverride,
     urlProjectId,
     usesEmbeddedProject,
@@ -895,7 +891,7 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
   });
   const previewProps = {
     workspaceId: 'shenbi-locode-shell',
-    projectId: context.projectId,
+    ...(context.projectId !== undefined ? { projectId: context.projectId } : {}),
     disableProjectChrome: false,
     enableGitlabSync: false,
     ...(previewShellProps.title !== undefined ? { title: previewShellProps.title } : {}),
