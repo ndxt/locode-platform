@@ -87,6 +87,13 @@ function mockModelList() {
           slowestTurnMs: 0,
           maxPromptChars: 0,
           maxOutputBytes: 0,
+          diagnosis: {
+            level: 'good',
+            headline: '正在执行',
+            reason: '当前会话正在运行，暂未发现明显风险。',
+            recommendedAction: '等待最新 turn 完成，或打开会话查看诊断详情。',
+            warningCodes: [],
+          },
           modelTurns: [],
           clientEvents: [],
           scorecard: {
@@ -364,6 +371,13 @@ describe('AgentPanel', () => {
                 slowestTurnMs: 0,
                 maxPromptChars: 0,
                 maxOutputBytes: 0,
+                diagnosis: {
+                  level: 'warn',
+                  headline: '已暂停等待继续',
+                  reason: 'planner 首轮结果已暂停，等待人工确认后继续执行。',
+                  recommendedAction: '检查当前执行计划后继续执行。',
+                  warningCodes: [],
+                },
                 modelTurns: [],
                 clientEvents: [],
                 scorecard: {
@@ -1000,8 +1014,12 @@ describe('AgentPanel', () => {
     mockModelList();
 
     const persistence = createPersistence();
+    const execute = vi.fn();
     const pluginContext = {
       persistence,
+      commands: {
+        execute,
+      },
       filesystem: {
         createFile: vi.fn(),
         readFile: vi.fn(),
@@ -1032,7 +1050,14 @@ describe('AgentPanel', () => {
       expect(
         screen.getByText(/失败原因：Tool "list_files" input must be a valid JSON object/),
       ).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: '查看诊断' })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: '查看诊断' }));
+    expect(execute).toHaveBeenCalledWith('agentTrace.openSessionAnalysis', {
+      sessionId: 'trace-session-1',
+      label: '商机管理系统',
     });
 
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));

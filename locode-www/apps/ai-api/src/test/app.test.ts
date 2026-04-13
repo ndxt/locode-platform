@@ -113,11 +113,22 @@ describe('POST /api/ai/debug/agent-traces/sessions', () => {
     expect(createResponse.status).toBe(200);
     const created = await createResponse.json() as {
       success: boolean;
-      data: { sessionId: string; session: { taskSummary: string } };
+      data: {
+        sessionId: string;
+        session: {
+          taskSummary: string;
+          diagnosis: {
+            headline: string;
+            reason: string;
+          };
+        };
+      };
     };
     expect(created.success).toBe(true);
     expect(created.data.sessionId).toBeTruthy();
     expect(created.data.session.taskSummary).toContain('创建订单模块');
+    expect(created.data.session.diagnosis.headline).toBeTruthy();
+    expect(created.data.session.diagnosis.reason).toBeTruthy();
 
     const eventResponse = await app.request(`/api/ai/debug/agent-traces/sessions/${created.data.sessionId}/events`, {
       method: 'POST',
@@ -136,13 +147,22 @@ describe('POST /api/ai/debug/agent-traces/sessions', () => {
     expect(listResponse.status).toBe(200);
     const listJson = await listResponse.json() as {
       success: boolean;
-      data: Array<{ id: string; status: string; paused: boolean }>;
+      data: Array<{
+        id: string;
+        status: string;
+        paused: boolean;
+        diagnosis: { headline: string; reason: string };
+      }>;
     };
     expect(listJson.data).toEqual([
       expect.objectContaining({
         id: created.data.sessionId,
         status: 'paused',
         paused: true,
+        diagnosis: expect.objectContaining({
+          headline: expect.any(String),
+          reason: expect.any(String),
+        }),
       }),
     ]);
 
@@ -153,15 +173,141 @@ describe('POST /api/ai/debug/agent-traces/sessions', () => {
       data: {
         id: string;
         status: string;
+        diagnosis: {
+          headline: string;
+        };
         clientEvents: Array<{ kind: string; summary: string }>;
       };
     };
     expect(detailJson.data.id).toBe(created.data.sessionId);
     expect(detailJson.data.status).toBe('paused');
+    expect(detailJson.data.diagnosis.headline).toBe('已暂停等待继续');
     expect(detailJson.data.clientEvents).toEqual([
       expect.objectContaining({
         kind: 'pause',
         summary: 'planner 首轮已暂停',
+      }),
+    ]);
+  });
+
+  it('deletes a completed trace session and clears history without touching active sessions', async () => {
+    await clearTraceStore();
+    const app = createApp({ runtime: makeRuntime() });
+
+    const runningResponse = await app.request('/api/ai/debug/agent-traces/sessions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        initialPrompt: '运行中的会话',
+        model: 'demo-model',
+      }),
+    });
+    const runningJson = await runningResponse.json() as {
+      data: { sessionId: string };
+    };
+
+    const completedResponse = await app.request('/api/ai/debug/agent-traces/sessions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        initialPrompt: '待删除的历史会话',
+        model: 'demo-model',
+      }),
+    });
+    const completedJson = await completedResponse.json() as {
+      data: { sessionId: string };
+    };
+
+    const finalizeResponse = await app.request(
+      `/api/ai/debug/agent-traces/sessions/${completedJson.data.sessionId}/events`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          event: {
+            kind: 'final_status',
+            summary: '执行完成',
+            payload: { status: 'completed' },
+          },
+        }),
+      },
+    );
+    expect(finalizeResponse.status).toBe(200);
+
+    const deleteResponse = await app.request(
+      `/api/ai/debug/agent-traces/sessions/${completedJson.data.sessionId}`,
+      {
+        method: 'DELETE',
+      },
+    );
+    expect(deleteResponse.status).toBe(200);
+    expect(await deleteResponse.json()).toEqual({
+      success: true,
+      data: {
+        sessionId: completedJson.data.sessionId,
+        deleted: true,
+      },
+    });
+
+    const missingResponse = await app.request(
+      `/api/ai/debug/agent-traces/sessions/${completedJson.data.sessionId}`,
+    );
+    expect(missingResponse.status).toBe(404);
+
+    const rejectDeleteRunning = await app.request(
+      `/api/ai/debug/agent-traces/sessions/${runningJson.data.sessionId}`,
+      {
+        method: 'DELETE',
+      },
+    );
+    expect(rejectDeleteRunning.status).toBe(409);
+
+    const secondCompletedResponse = await app.request('/api/ai/debug/agent-traces/sessions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        initialPrompt: '待清空历史会话',
+        model: 'demo-model',
+      }),
+    });
+    const secondCompletedJson = await secondCompletedResponse.json() as {
+      data: { sessionId: string };
+    };
+    await app.request(
+      `/api/ai/debug/agent-traces/sessions/${secondCompletedJson.data.sessionId}/events`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          event: {
+            kind: 'final_status',
+            summary: '执行完成',
+            payload: { status: 'completed' },
+          },
+        }),
+      },
+    );
+
+    const clearResponse = await app.request('/api/ai/debug/agent-traces/sessions', {
+      method: 'DELETE',
+    });
+    expect(clearResponse.status).toBe(200);
+    expect(await clearResponse.json()).toEqual({
+      success: true,
+      data: {
+        deletedSessionIds: [secondCompletedJson.data.sessionId],
+        deletedCount: 1,
+      },
+    });
+
+    const listResponse = await app.request('/api/ai/debug/agent-traces/sessions');
+    const listJson = await listResponse.json() as {
+      data: Array<{ id: string; status: string }>;
+    };
+    expect(listJson.data).toEqual([
+      expect.objectContaining({
+        id: runningJson.data.sessionId,
+        status: 'running',
       }),
     ]);
   });

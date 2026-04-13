@@ -50,6 +50,7 @@ let state = createInitialState();
 let traceStateUnsubscribe: (() => void) | null = null;
 let consumerCount = 0;
 let listRequestVersion = 0;
+let listPollTimer: number | null = null;
 
 function emit(): void {
   for (const listener of listeners) {
@@ -76,9 +77,35 @@ function isSessionInRange(
   return Date.now() - Date.parse(session.updatedAt) <= durationHours * 60 * 60 * 1000;
 }
 
-function sortSessions(sessions: readonly AgentTraceSessionSummary[]): AgentTraceSessionSummary[] {
+function getSessionPriority(
+  session: AgentTraceSessionSummary,
+  currentSessionId: string | undefined,
+): number {
+  if (session.id === currentSessionId) {
+    return 0;
+  }
+  if (session.status === 'failed') {
+    return 1;
+  }
+  if (session.highRisk) {
+    return 2;
+  }
+  return 3;
+}
+
+function sortSessions(
+  sessions: readonly AgentTraceSessionSummary[],
+  currentSessionId: string | undefined = state.trace.currentSessionId,
+): AgentTraceSessionSummary[] {
   return [...sessions].sort(
-    (left, right) => Date.parse(right.updatedAt) - Date.parse(left.updatedAt),
+    (left, right) => {
+      const priorityDelta =
+        getSessionPriority(left, currentSessionId) - getSessionPriority(right, currentSessionId);
+      if (priorityDelta !== 0) {
+        return priorityDelta;
+      }
+      return Date.parse(right.updatedAt) - Date.parse(left.updatedAt);
+    },
   );
 }
 
@@ -113,8 +140,104 @@ export function getLatestAgentTraceTurn(
   return sortAgentTraceTurns(detail).at(-1) ?? null;
 }
 
+export function formatAgentTraceRole(role: AgentTraceModelTurn['role']): string {
+  switch (role) {
+    case 'planner':
+      return '规划专家';
+    case 'page-specialist':
+      return '页面专家';
+    case 'api-specialist':
+      return '接口专家';
+    case 'model-specialist':
+      return '模型专家';
+    case 'cleanup-specialist':
+      return '清理专家';
+    default:
+      return role;
+  }
+}
+
+export function formatAgentTracePhase(phase?: string): string {
+  switch (phase) {
+    case 'planning':
+      return '规划阶段';
+    case 'tool_observation':
+      return '工具观察';
+    case 'task_execution':
+      return '执行阶段';
+    case 'repair':
+      return '自动修正';
+    default:
+      return '执行过程';
+  }
+}
+
+export function formatAgentTraceStatus(status: AgentTraceSessionSummary['status']): string {
+  switch (status) {
+    case 'running':
+      return '运行中';
+    case 'paused':
+      return '已暂停';
+    case 'completed':
+      return '已完成';
+    case 'failed':
+      return '失败';
+    case 'cancelled':
+      return '已取消';
+    default:
+      return status;
+  }
+}
+
+export function getAgentTraceStatusBadgeStyle(
+  status: AgentTraceSessionSummary['status'],
+): React.CSSProperties | undefined {
+  switch (status) {
+    case 'running':
+      return {
+        color: 'var(--debug-accent)',
+        borderColor: 'color-mix(in srgb, var(--debug-accent) 35%, transparent)',
+        backgroundColor: 'color-mix(in srgb, var(--debug-accent) 10%, transparent)',
+      };
+    case 'paused':
+      return {
+        color: 'var(--debug-pause-accent)',
+        borderColor: 'color-mix(in srgb, var(--debug-pause-accent) 35%, transparent)',
+        backgroundColor: 'color-mix(in srgb, var(--debug-pause-accent) 10%, transparent)',
+      };
+    case 'completed':
+      return {
+        color: 'var(--trace-health-good)',
+        borderColor: 'var(--trace-health-good-border)',
+        backgroundColor: 'var(--trace-health-good-bg)',
+      };
+    case 'failed':
+      return {
+        color: 'var(--trace-health-critical)',
+        borderColor: 'var(--trace-health-critical-border)',
+        backgroundColor: 'var(--trace-health-critical-bg)',
+      };
+    case 'cancelled':
+      return {
+        color: 'var(--trace-health-warn)',
+        borderColor: 'var(--trace-health-warn-border)',
+        backgroundColor: 'var(--trace-health-warn-bg)',
+      };
+    default:
+      return undefined;
+  }
+}
+
 export function getAgentTraceTurnLabel(turn: AgentTraceModelTurn): string {
   return `${turn.role} · ${turn.phase ?? 'turn'}${turn.taskId ? ` · ${turn.taskId}` : ''}`;
+}
+
+export function getAgentTraceTurnHeadline(turn: AgentTraceModelTurn): string {
+  const phaseLabel = formatAgentTracePhase(turn.phase);
+  if (turn.phase === 'planning' || turn.role === 'planner') {
+    return phaseLabel;
+  }
+  return `${formatAgentTraceRole(turn.role)} · ${phaseLabel}`;
 }
 
 export function formatAgentTraceDuration(value?: number): string {
@@ -168,7 +291,10 @@ async function refreshSessionsInternal(): Promise<void> {
 function handleTraceStateChange(
   nextTraceState: AgentTraceClientState = getAgentTraceClientState(),
 ) {
-  patchState({ trace: nextTraceState });
+  patchState({
+    trace: nextTraceState,
+    sessions: sortSessions(state.sessions, nextTraceState.currentSessionId),
+  });
 }
 
 function startAgentTraceWorkspace(): void {
@@ -179,6 +305,12 @@ function startAgentTraceWorkspace(): void {
 
   traceStateUnsubscribe = subscribeAgentTraceClientState(() => handleTraceStateChange());
   handleTraceStateChange(getAgentTraceClientState());
+  listPollTimer = window.setInterval(() => {
+    if (state.trace.runState !== 'running' && state.trace.runState !== 'paused') {
+      return;
+    }
+    void refreshSessionsInternal();
+  }, 3000);
   void refreshSessionsInternal();
 }
 
@@ -190,6 +322,10 @@ function stopAgentTraceWorkspace(): void {
 
   traceStateUnsubscribe?.();
   traceStateUnsubscribe = null;
+  if (listPollTimer !== null) {
+    window.clearInterval(listPollTimer);
+    listPollTimer = null;
+  }
 }
 
 function subscribeWorkspace(listener: () => void): () => void {
@@ -219,6 +355,10 @@ export function resetAgentTraceWorkspaceState(): AgentTraceWorkspaceState {
   consumerCount = 0;
   traceStateUnsubscribe?.();
   traceStateUnsubscribe = null;
+  if (listPollTimer !== null) {
+    window.clearInterval(listPollTimer);
+    listPollTimer = null;
+  }
   listRequestVersion = 0;
   state = createInitialState();
   emit();
@@ -257,11 +397,12 @@ export function useAgentTraceWorkspace(): AgentTraceWorkspaceSnapshot {
         .filter(Boolean)
         .some((value) => value!.toLowerCase().includes(normalizedQuery));
     });
+    const sortedFilteredSessions = sortSessions(filteredSessions, snapshot.trace.currentSessionId);
 
     return {
       ...snapshot,
       currentSessionId: snapshot.trace.currentSessionId ?? null,
-      filteredSessions,
+      filteredSessions: sortedFilteredSessions,
       refreshSessions: refreshAgentTraceSessions,
       setQuery,
       setStatusFilter,

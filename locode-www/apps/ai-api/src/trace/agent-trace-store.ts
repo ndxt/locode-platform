@@ -2,6 +2,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import {
   type AgentTraceClientEvent,
+  type AgentTraceDiagnosisSummary,
   type AgentTraceModelTurn,
   type AgentTracePromptSection,
   type AgentTraceScorecard,
@@ -28,6 +29,9 @@ interface TraceIndexPayload {
   sessions: AgentTraceSessionSummary[];
 }
 
+type HydratableAgentTraceSessionDetail = Omit<AgentTraceSessionDetail, 'diagnosis'> &
+  Partial<Pick<AgentTraceSessionDetail, 'diagnosis'>>;
+
 type TraceTurnFinishInput = {
   turnId: string;
   requestId?: string;
@@ -49,6 +53,16 @@ type TraceTurnStartInput = {
   turnId: string;
   request: ChatRequest;
   startedAt?: string;
+};
+
+type DeleteAgentTraceSessionResult = {
+  sessionId: string;
+  deleted: boolean;
+};
+
+type ClearAgentTraceSessionsResult = {
+  deletedSessionIds: string[];
+  deletedCount: number;
 };
 
 let writeQueue: Promise<void> = Promise.resolve();
@@ -193,7 +207,7 @@ function normalizedDuplicateSectionCount(sections: AgentTracePromptSection[]): n
   return duplicates;
 }
 
-function parsePlanTasks(detail: AgentTraceSessionDetail): Array<Record<string, unknown>> {
+function parsePlanTasks(detail: HydratableAgentTraceSessionDetail): Array<Record<string, unknown>> {
   const planEvent = [...detail.clientEvents]
     .reverse()
     .find((event) => event.kind === 'plan_parsed' && event.payload && Array.isArray(event.payload['tasks']));
@@ -203,12 +217,12 @@ function parsePlanTasks(detail: AgentTraceSessionDetail): Array<Record<string, u
   return planEvent.payload['tasks'] as Array<Record<string, unknown>>;
 }
 
-function hasCrudIntent(detail: AgentTraceSessionDetail): boolean {
+function hasCrudIntent(detail: HydratableAgentTraceSessionDetail): boolean {
   const source = `${detail.initialPrompt ?? ''}\n${detail.taskSummary}`;
   return /(crud|增删改查|新增|编辑|删除|查询)/i.test(source);
 }
 
-function buildWarnings(detail: AgentTraceSessionDetail): AgentTraceWarning[] {
+function buildWarnings(detail: HydratableAgentTraceSessionDetail): AgentTraceWarning[] {
   const warnings: AgentTraceWarning[] = [];
   const maxSystemTurn = detail.modelTurns.reduce<AgentTraceModelTurn | undefined>((current, turn) => {
     if (!current || turn.derived.systemChars > current.derived.systemChars) {
@@ -302,7 +316,7 @@ function buildWarnings(detail: AgentTraceSessionDetail): AgentTraceWarning[] {
 }
 
 function buildHighlights(
-  detail: AgentTraceSessionDetail,
+  detail: HydratableAgentTraceSessionDetail,
   scorecard: AgentTraceScorecard,
 ): string[] {
   const highlights: string[] = [];
@@ -322,7 +336,7 @@ function buildHighlights(
   return highlights.slice(0, 4);
 }
 
-function buildScorecard(detail: AgentTraceSessionDetail): AgentTraceScorecard {
+function buildScorecard(detail: HydratableAgentTraceSessionDetail): AgentTraceScorecard {
   if (detail.modelTurns.length === 0 && detail.clientEvents.length === 0) {
     return emptyScorecard();
   }
@@ -372,6 +386,260 @@ function buildScorecard(detail: AgentTraceSessionDetail): AgentTraceScorecard {
   return scorecard;
 }
 
+function getWarningSeverityPriority(severity: AgentTraceWarning['severity']): number {
+  if (severity === 'error') {
+    return 2;
+  }
+  if (severity === 'warn') {
+    return 1;
+  }
+  return 0;
+}
+
+function selectPrimaryWarning(
+  warnings: AgentTraceWarning[],
+): AgentTraceWarning | undefined {
+  return [...warnings].sort(
+    (left, right) => getWarningSeverityPriority(right.severity) - getWarningSeverityPriority(left.severity),
+  )[0];
+}
+
+function getLatestTurn(
+  detail: HydratableAgentTraceSessionDetail,
+): AgentTraceModelTurn | undefined {
+  return [...detail.modelTurns].sort((left, right) => left.startedAt.localeCompare(right.startedAt)).at(-1);
+}
+
+function getLatestFailedTurn(
+  detail: HydratableAgentTraceSessionDetail,
+): AgentTraceModelTurn | undefined {
+  return [...detail.modelTurns]
+    .filter((turn) => turn.status === 'failed')
+    .sort((left, right) => left.startedAt.localeCompare(right.startedAt))
+    .at(-1);
+}
+
+function getLatestFailedToolEvent(
+  detail: HydratableAgentTraceSessionDetail,
+): AgentTraceClientEvent | undefined {
+  return [...detail.clientEvents]
+    .filter((event) => event.kind === 'tool_result' && event.payload?.['ok'] === false)
+    .sort((left, right) => left.timestamp.localeCompare(right.timestamp))
+    .at(-1);
+}
+
+function resolveTurnStageLabel(turn: Pick<AgentTraceModelTurn, 'phase' | 'role'>): string {
+  switch (turn.phase) {
+    case 'planning':
+      return '规划阶段';
+    case 'tool_observation':
+      return '工具观察阶段';
+    case 'task_execution':
+      return '执行阶段';
+    case 'repair':
+      return '修正阶段';
+    default:
+      switch (turn.role) {
+        case 'planner':
+          return '规划阶段';
+        case 'page-specialist':
+        case 'api-specialist':
+        case 'model-specialist':
+        case 'cleanup-specialist':
+          return '执行阶段';
+        default:
+          return '当前阶段';
+      }
+  }
+}
+
+function buildFallbackDiagnosis(
+  summary: Pick<
+    AgentTraceSessionSummary,
+    'status' | 'highRisk' | 'warningCount'
+  >,
+): AgentTraceDiagnosisSummary {
+  if (summary.status === 'failed') {
+    return {
+      level: 'critical',
+      headline: '执行失败',
+      reason: '该会话缺少完整诊断详情，请打开会话查看原始 trace。',
+      recommendedAction: '进入该会话查看失败 turn 的 prompt、messages 和原始返回。',
+      warningCodes: [],
+    };
+  }
+  if (summary.status === 'paused') {
+    return {
+      level: 'warn',
+      headline: '已暂停等待继续',
+      reason: '当前会话已暂停，等待人工确认或继续执行。',
+      recommendedAction: '检查当前执行计划后继续执行。',
+      warningCodes: [],
+    };
+  }
+  if (summary.status === 'running') {
+    return {
+      level: summary.highRisk || summary.warningCount > 0 ? 'warn' : 'good',
+      headline: summary.highRisk || summary.warningCount > 0 ? '执行中发现风险' : '正在执行',
+      reason:
+        summary.highRisk || summary.warningCount > 0
+          ? '当前会话正在运行，但已出现需要关注的告警。'
+          : '当前会话正在运行，暂未发现明显风险。',
+      recommendedAction: '等待最新 turn 完成，或打开会话查看诊断详情。',
+      warningCodes: [],
+    };
+  }
+  if (summary.highRisk || summary.warningCount > 0) {
+    return {
+      level: summary.highRisk ? 'critical' : 'warn',
+      headline: '已完成，但存在风险',
+      reason: '当前索引仅保留了摘要，请打开会话查看完整诊断和风险来源。',
+      recommendedAction: '进入该会话查看 warning、health 指标和问题 turn。',
+      warningCodes: [],
+    };
+  }
+  return {
+    level: 'good',
+    headline: '执行正常',
+    reason: '会话已完成，摘要中未发现明显风险。',
+    recommendedAction: '如需深度调试，可继续打开该会话查看原始 trace。',
+    warningCodes: [],
+  };
+}
+
+function resolveDiagnosisAction(
+  warningCode: string | undefined,
+  failureReason: string | undefined,
+  status: AgentTraceSessionStatus,
+): string {
+  if (failureReason) {
+    if (/数据库/u.test(failureReason)) {
+      return '先补齐可用数据库文档或明确目标数据库，再重新执行。';
+    }
+    if (/Tool\s+"[^"]+"/iu.test(failureReason) || /tool/i.test(failureReason)) {
+      return '打开问题 turn，检查失败工具的输入与返回，再决定是否重试。';
+    }
+    if (/json|格式|parse|解析/iu.test(failureReason)) {
+      return '先查看原始返回并收紧输出格式约束，再决定是否重试。';
+    }
+    if (/timeout|超时|latency|延迟/iu.test(failureReason)) {
+      return '缩小本轮任务范围或拆分步骤，避免单次执行过重。';
+    }
+  }
+
+  switch (warningCode) {
+    case 'system_prompt_too_long':
+      return '缩短 system prompt，减少重复技能和上下文内容后再观察。';
+    case 'context_bloat':
+      return '减少重复上下文，只保留必要文档和最近几轮关键信息。';
+    case 'large_specialist_json':
+      return '拆分 specialist 任务，避免单次返回过大的 JSON 文档。';
+    case 'repair_chain_too_long':
+      return '检查 repair 触发点，收紧输出格式约束后再执行。';
+    case 'crud_unsplit':
+      return '先把 CRUD 拆成独立接口任务，再让页面任务依赖这些接口。';
+    case 'page_api_model_gap':
+      return '补齐 page / api / model 的 dependsOn 关系，确保计划闭环。';
+    case 'template_fast_path_candidate':
+      return '该任务更适合走模板快路径，避免继续堆大 prompt。';
+  }
+
+  if (status === 'paused') {
+    return '检查 planner 首轮结果后继续执行，必要时先调整需求描述。';
+  }
+  if (status === 'running') {
+    return '继续观察最新 turn，如出现错误优先跳到问题 turn 查看详情。';
+  }
+  return '先查看问题 turn 的 prompt、messages 和原始返回，再决定是否重试。';
+}
+
+export function buildDiagnosis(
+  detail: HydratableAgentTraceSessionDetail & { scorecard: AgentTraceScorecard },
+): AgentTraceDiagnosisSummary {
+  const latestTurn = getLatestTurn(detail);
+  const failedTurn = getLatestFailedTurn(detail);
+  const failedToolEvent = getLatestFailedToolEvent(detail);
+  const primaryWarning = selectPrimaryWarning(detail.scorecard.warnings);
+  const warningCodes = detail.scorecard.warnings.map((warning) => warning.code);
+  const primaryTurnId = failedTurn?.id ?? primaryWarning?.turnId ?? latestTurn?.id;
+  const failureReason =
+    failedTurn?.error?.trim()
+    || failedToolEvent?.summary?.trim()
+    || primaryWarning?.message
+    || undefined;
+
+  if (detail.status === 'paused') {
+    return {
+      level: primaryWarning ? 'warn' : 'warn',
+      headline: '已暂停等待继续',
+      reason: 'planner 首轮结果已暂停，等待人工确认后继续执行。',
+      recommendedAction: resolveDiagnosisAction(primaryWarning?.code, failureReason, detail.status),
+      ...(primaryTurnId ? { primaryTurnId } : {}),
+      warningCodes,
+    };
+  }
+
+  if (detail.status === 'running') {
+    const hasRisk = detail.scorecard.highRisk || Boolean(primaryWarning);
+    return {
+      level: hasRisk ? (detail.scorecard.highRisk ? 'critical' : 'warn') : 'good',
+      headline: hasRisk ? '执行中发现风险' : '正在执行',
+      reason: hasRisk
+        ? primaryWarning?.message ?? '当前会话正在运行，但已出现需要关注的风险点。'
+        : '当前会话正在运行，暂未发现明显风险。',
+      recommendedAction: resolveDiagnosisAction(primaryWarning?.code, failureReason, detail.status),
+      ...(primaryTurnId ? { primaryTurnId } : {}),
+      warningCodes,
+    };
+  }
+
+  if (detail.status === 'failed') {
+    return {
+      level: 'critical',
+      headline: failedToolEvent
+        ? '工具执行失败'
+        : failedTurn
+          ? `${resolveTurnStageLabel(failedTurn)}失败`
+          : '执行失败',
+      reason: failureReason ?? '本轮执行失败，但没有拿到更具体的错误原因。',
+      recommendedAction: resolveDiagnosisAction(primaryWarning?.code, failureReason, detail.status),
+      ...(primaryTurnId ? { primaryTurnId } : {}),
+      warningCodes,
+    };
+  }
+
+  if (detail.status === 'cancelled') {
+    return {
+      level: primaryWarning ? 'warn' : 'good',
+      headline: '已取消',
+      reason: primaryWarning?.message ?? '当前会话已取消，未继续执行剩余步骤。',
+      recommendedAction: resolveDiagnosisAction(primaryWarning?.code, failureReason, detail.status),
+      ...(primaryTurnId ? { primaryTurnId } : {}),
+      warningCodes,
+    };
+  }
+
+  if (detail.scorecard.highRisk || primaryWarning) {
+    return {
+      level: detail.scorecard.highRisk || primaryWarning?.severity === 'error' ? 'critical' : 'warn',
+      headline: '已完成，但存在风险',
+      reason: primaryWarning?.message ?? '本轮已完成，但存在需要复核的风险点。',
+      recommendedAction: resolveDiagnosisAction(primaryWarning?.code, failureReason, detail.status),
+      ...(primaryTurnId ? { primaryTurnId } : {}),
+      warningCodes,
+    };
+  }
+
+  return {
+    level: 'good',
+    headline: '执行正常',
+    reason: '本轮已完成，未发现明显风险。',
+    recommendedAction: '可继续查看健康指标和原始 trace，确认是否还需要优化。',
+    ...(primaryTurnId ? { primaryTurnId } : {}),
+    warningCodes,
+  };
+}
+
 function buildSummary(detail: AgentTraceSessionDetail): AgentTraceSessionSummary {
   const roles = Array.from(
     new Set(detail.modelTurns.map((turn) => turn.role).concat(
@@ -398,14 +666,19 @@ function buildSummary(detail: AgentTraceSessionDetail): AgentTraceSessionSummary
     slowestTurnMs: scorecard.summary.slowestTurnMs,
     maxPromptChars: scorecard.summary.maxPromptChars,
     maxOutputBytes: scorecard.summary.maxOutputBytes,
+    diagnosis: detail.diagnosis,
   };
 }
 
-function hydrateDetail(detail: AgentTraceSessionDetail): AgentTraceSessionDetail {
+function hydrateDetail(detail: HydratableAgentTraceSessionDetail): AgentTraceSessionDetail {
   const nextScorecard = buildScorecard(detail);
   const hydrated = {
     ...detail,
     scorecard: nextScorecard,
+    diagnosis: buildDiagnosis({
+      ...detail,
+      scorecard: nextScorecard,
+    }),
   };
   return {
     ...hydrated,
@@ -453,6 +726,70 @@ async function writeSession(detail: AgentTraceSessionDetail): Promise<void> {
   await writeJsonFile(getSessionFilePath(detail.id), detail);
 }
 
+async function writeIndex(sessions: AgentTraceSessionSummary[]): Promise<void> {
+  await writeJsonFile(TRACE_INDEX_FILE, {
+    version: TRACE_INDEX_VERSION,
+    sessions,
+  } satisfies TraceIndexPayload);
+}
+
+async function unlinkSessionFileIfExists(sessionId: string): Promise<boolean> {
+  try {
+    await fs.unlink(getSessionFilePath(sessionId));
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return false;
+    }
+    throw error;
+  }
+}
+
+async function sessionFileExists(sessionId: string): Promise<boolean> {
+  try {
+    await fs.access(getSessionFilePath(sessionId));
+    return true;
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return false;
+    }
+    throw error;
+  }
+}
+
+async function pruneStaleIndexSessions(index: TraceIndexPayload): Promise<TraceIndexPayload> {
+  const existingSessions = (
+    await Promise.all(
+      index.sessions.map(async (session) =>
+        (await sessionFileExists(session.id)) ? session : null,
+      ),
+    )
+  ).filter((session): session is AgentTraceSessionSummary => Boolean(session));
+
+  if (existingSessions.length === index.sessions.length) {
+    return index;
+  }
+
+  const nextIndex = {
+    ...index,
+    sessions: existingSessions,
+  };
+  await writeIndex(nextIndex.sessions);
+  return nextIndex;
+}
+
+function createTraceStoreError(message: string, status: number): Error & { status: number } {
+  const error = new Error(message) as Error & { status: number };
+  error.status = status;
+  return error;
+}
+
+function canDeleteTraceHistorySession(
+  session: Pick<AgentTraceSessionSummary, 'status'> | null | undefined,
+): boolean {
+  return session?.status !== 'running' && session?.status !== 'paused';
+}
+
 async function refreshIndex(detail: AgentTraceSessionDetail): Promise<void> {
   const index = await readIndex();
   const nextSessions = index.sessions.filter((session) => session.id !== detail.id);
@@ -473,20 +810,11 @@ async function refreshIndex(detail: AgentTraceSessionDetail): Promise<void> {
     retainedSessions.push(session);
   }
 
-  await writeJsonFile(TRACE_INDEX_FILE, {
-    version: TRACE_INDEX_VERSION,
-    sessions: retainedSessions,
-  } satisfies TraceIndexPayload);
+  await writeIndex(retainedSessions);
 
   await Promise.all(
     Array.from(removedSessionIds).map(async (sessionId) => {
-      try {
-        await fs.unlink(getSessionFilePath(sessionId));
-      } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
-          throw error;
-        }
-      }
+      await unlinkSessionFileIfExists(sessionId);
     }),
   );
 }
@@ -731,15 +1059,91 @@ export const agentTraceStore = {
     });
   },
 
+  async deleteSession(sessionId: string): Promise<DeleteAgentTraceSessionResult> {
+    return runExclusive(async () => {
+      await ensureStore();
+      const index = await pruneStaleIndexSessions(await readIndex());
+      const indexedSession = index.sessions.find((session) => session.id === sessionId);
+      const detail = await readSession(sessionId);
+      const protectedSession = detail ?? indexedSession;
+
+      if (protectedSession && !canDeleteTraceHistorySession(protectedSession)) {
+        throw createTraceStoreError('运行中或已暂停的 trace 会话不能删除。', 409);
+      }
+
+      const removedFile = await unlinkSessionFileIfExists(sessionId);
+      const nextSessions = index.sessions.filter((session) => session.id !== sessionId);
+      const removedFromIndex = nextSessions.length !== index.sessions.length;
+
+      if (removedFromIndex) {
+        await writeIndex(nextSessions);
+      }
+
+      return {
+        sessionId,
+        deleted: removedFile || removedFromIndex,
+      };
+    });
+  },
+
+  async clearHistory(): Promise<ClearAgentTraceSessionsResult> {
+    return runExclusive(async () => {
+      await ensureStore();
+      const index = await pruneStaleIndexSessions(await readIndex());
+      const retainedSessions = index.sessions.filter((session) => !canDeleteTraceHistorySession(session));
+      const deletedSessionIds = index.sessions
+        .filter((session) => canDeleteTraceHistorySession(session))
+        .map((session) => session.id);
+
+      await Promise.all(deletedSessionIds.map((sessionId) => unlinkSessionFileIfExists(sessionId)));
+
+      if (retainedSessions.length !== index.sessions.length) {
+        await writeIndex(retainedSessions);
+      }
+
+      return {
+        deletedSessionIds,
+        deletedCount: deletedSessionIds.length,
+      };
+    });
+  },
+
   async listSessions(): Promise<AgentTraceSessionSummary[]> {
-    await ensureStore();
-    const index = await readIndex();
-    return [...index.sessions].sort((left, right) => right.updatedAt.localeCompare(left.updatedAt));
+    return runExclusive(async () => {
+      await ensureStore();
+      const index = await pruneStaleIndexSessions(await readIndex());
+      const sessions = await Promise.all(
+        index.sessions.map(async (session) => {
+          if (session.diagnosis) {
+            return session;
+          }
+          const detail = await readSession(session.id);
+          if (!detail) {
+            return {
+              ...session,
+              diagnosis: buildFallbackDiagnosis(session),
+            };
+          }
+          return buildSummary(hydrateDetail(detail));
+        }),
+      );
+      return sessions.sort((left, right) => right.updatedAt.localeCompare(left.updatedAt));
+    });
   },
 
   async getSession(sessionId: string): Promise<AgentTraceSessionDetail | null> {
     await ensureStore();
     const detail = await readSession(sessionId);
+    if (!detail) {
+      await runExclusive(async () => {
+        const index = await readIndex();
+        const nextSessions = index.sessions.filter((session) => session.id !== sessionId);
+        if (nextSessions.length !== index.sessions.length) {
+          await writeIndex(nextSessions);
+        }
+      });
+      return null;
+    }
     return detail ? hydrateDetail(detail) : null;
   },
 };

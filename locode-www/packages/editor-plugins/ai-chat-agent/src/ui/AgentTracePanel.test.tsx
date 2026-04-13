@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
+  AgentTraceDiagnosisSummary,
   AgentTraceModelTurn,
   AgentTraceSessionDetail,
   AgentTraceSessionSummary,
@@ -13,11 +14,29 @@ import { resetAgentTraceWorkspaceState } from '../trace/workspace-state';
 
 const listAgentTraceSessionsMock = vi.fn();
 const getAgentTraceSessionMock = vi.fn();
+const deleteAgentTraceSessionMock = vi.fn();
+const clearAgentTraceSessionsMock = vi.fn();
 
 vi.mock('../trace/api', () => ({
   listAgentTraceSessions: (...args: unknown[]) => listAgentTraceSessionsMock(...args),
   getAgentTraceSession: (...args: unknown[]) => getAgentTraceSessionMock(...args),
+  deleteAgentTraceSession: (...args: unknown[]) => deleteAgentTraceSessionMock(...args),
+  clearAgentTraceSessions: (...args: unknown[]) => clearAgentTraceSessionsMock(...args),
 }));
+
+function createDiagnosis(
+  overrides: Partial<AgentTraceDiagnosisSummary> = {},
+): AgentTraceDiagnosisSummary {
+  return {
+    level: overrides.level ?? 'good',
+    headline: overrides.headline ?? '执行正常',
+    reason: overrides.reason ?? '本轮已完成，未发现明显风险。',
+    recommendedAction:
+      overrides.recommendedAction ?? '可继续查看健康指标和原始 trace，确认是否还需要优化。',
+    warningCodes: overrides.warningCodes ?? [],
+    ...(overrides.primaryTurnId ? { primaryTurnId: overrides.primaryTurnId } : {}),
+  };
+}
 
 function createTurn(overrides: Partial<AgentTraceModelTurn> = {}): AgentTraceModelTurn {
   return {
@@ -70,6 +89,8 @@ function createTurn(overrides: Partial<AgentTraceModelTurn> = {}): AgentTraceMod
       outputJsonBytes: 52_000,
       repairTriggered: false,
     },
+    ...(overrides.error ? { error: overrides.error } : {}),
+    ...(overrides.taskSummary ? { taskSummary: overrides.taskSummary } : {}),
   };
 }
 
@@ -95,6 +116,7 @@ function createSessionSummary(
     slowestTurnMs: overrides.slowestTurnMs ?? 16_000,
     maxPromptChars: overrides.maxPromptChars ?? 26_000,
     maxOutputBytes: overrides.maxOutputBytes ?? 52_000,
+    diagnosis: overrides.diagnosis ?? createDiagnosis(),
   };
 }
 
@@ -119,7 +141,7 @@ function createSessionDetail(
         maxPromptChars: summary.maxPromptChars,
         maxOutputBytes: summary.maxOutputBytes,
         hasContextBloat: false,
-        hasLargeJsonRisk: true,
+        hasLargeJsonRisk: false,
         templateCandidate: false,
       },
       warnings: [],
@@ -136,6 +158,8 @@ describe('Agent Trace UI', () => {
     resetAgentTraceSessionAnalysisState();
     listAgentTraceSessionsMock.mockReset();
     getAgentTraceSessionMock.mockReset();
+    deleteAgentTraceSessionMock.mockReset();
+    clearAgentTraceSessionsMock.mockReset();
   });
 
   afterEach(() => {
@@ -151,10 +175,21 @@ describe('Agent Trace UI', () => {
       createSessionSummary('session-current', {
         taskSummary: '当前运行模块',
         status: 'running',
+        diagnosis: createDiagnosis({
+          level: 'warn',
+          headline: '执行中发现风险',
+          reason: '当前会话正在运行，但已出现需要关注的风险点。',
+        }),
       }),
       createSessionSummary('session-history', {
         taskSummary: '历史回放',
-        status: 'completed',
+        status: 'failed',
+        highRisk: true,
+        diagnosis: createDiagnosis({
+          level: 'critical',
+          headline: '工具执行失败',
+          reason: '当前没有可用数据库文档，模型任务无法继续执行。',
+        }),
       }),
     ]);
     setAgentTraceClientState({
@@ -173,9 +208,10 @@ describe('Agent Trace UI', () => {
       />,
     );
 
-    await screen.findByText('历史回放');
+    await screen.findByText('工具执行失败');
+    expect(screen.getByText('当前没有可用数据库文档，模型任务无法继续执行。')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /历史回放/ }));
+    fireEvent.click(screen.getAllByRole('button', { name: /历史回放/ })[0]!);
     expect(execute).toHaveBeenCalledWith('agentTrace.openSessionAnalysis', {
       sessionId: 'session-history',
       label: '历史回放',
@@ -188,7 +224,7 @@ describe('Agent Trace UI', () => {
     });
   });
 
-  it('sidebar loads sessions once and does not auto-poll the session list', async () => {
+  it('sidebar auto-polls only while the run state is running or paused', async () => {
     vi.useFakeTimers();
     listAgentTraceSessionsMock.mockResolvedValue([
       createSessionSummary('session-history', {
@@ -198,30 +234,202 @@ describe('Agent Trace UI', () => {
     ]);
 
     try {
+      setAgentTraceClientState({
+        currentSessionId: 'session-running',
+        runState: 'running',
+        breakpointPolicy: 'none',
+      });
+
       render(<AgentTraceSidebarPanel />);
-
       expect(listAgentTraceSessionsMock).toHaveBeenCalledTimes(1);
 
-      await vi.advanceTimersByTimeAsync(5000);
+      await vi.advanceTimersByTimeAsync(3100);
+      expect(listAgentTraceSessionsMock).toHaveBeenCalledTimes(2);
 
-      expect(listAgentTraceSessionsMock).toHaveBeenCalledTimes(1);
+      setAgentTraceClientState({
+        currentSessionId: 'session-running',
+        runState: 'idle',
+        breakpointPolicy: 'none',
+      });
+      await vi.advanceTimersByTimeAsync(3100);
+      expect(listAgentTraceSessionsMock).toHaveBeenCalledTimes(2);
     } finally {
       vi.useRealTimers();
     }
   });
 
-  it('panel renders one session and lets the tab jump between history turn and latest turn', async () => {
+  it('sidebar quick filters show failed sessions first and can filter to high risk only', async () => {
+    listAgentTraceSessionsMock.mockResolvedValue([
+      createSessionSummary('session-normal', {
+        taskSummary: '普通会话',
+        status: 'completed',
+        updatedAt: '2026-04-12T10:00:48.000Z',
+      }),
+      createSessionSummary('session-risk', {
+        taskSummary: '高风险会话',
+        status: 'completed',
+        highRisk: true,
+        updatedAt: '2026-04-12T10:00:49.000Z',
+        diagnosis: createDiagnosis({
+          level: 'critical',
+          headline: '已完成，但存在风险',
+          reason: '需要复核。',
+        }),
+      }),
+      createSessionSummary('session-failed', {
+        taskSummary: '失败会话',
+        status: 'failed',
+        highRisk: true,
+        updatedAt: '2026-04-12T10:00:47.000Z',
+        diagnosis: createDiagnosis({
+          level: 'critical',
+          headline: '执行失败',
+          reason: '任务失败。',
+        }),
+      }),
+    ]);
+
+    render(<AgentTraceSidebarPanel />);
+    await screen.findByText('失败会话');
+
+    const buttons = screen.getAllByRole('button');
+    const failedIndex = buttons.findIndex((button) => button.textContent?.includes('失败会话'));
+    const riskIndex = buttons.findIndex((button) => button.textContent?.includes('高风险会话'));
+    expect(failedIndex).toBeGreaterThan(-1);
+    expect(riskIndex).toBeGreaterThan(-1);
+    expect(failedIndex).toBeLessThan(riskIndex);
+
+    fireEvent.click(screen.getByRole('button', { name: '高风险' }));
+    expect(screen.getByText('高风险会话')).toBeInTheDocument();
+    expect(screen.getByText('失败会话')).toBeInTheDocument();
+    expect(screen.queryByText('普通会话')).not.toBeInTheDocument();
+  });
+
+  it('sidebar deletes a single history session after confirmation', async () => {
+    const confirm = vi.fn(async () => true);
+    const success = vi.fn();
+    listAgentTraceSessionsMock
+      .mockResolvedValueOnce([
+        createSessionSummary('session-history', {
+          taskSummary: '历史回放',
+          status: 'failed',
+          highRisk: true,
+          diagnosis: createDiagnosis({
+            level: 'critical',
+            headline: '执行失败',
+            reason: '任务失败。',
+          }),
+        }),
+      ])
+      .mockResolvedValueOnce([]);
+    deleteAgentTraceSessionMock.mockResolvedValue({
+      sessionId: 'session-history',
+      deleted: true,
+    });
+
+    render(
+      <AgentTraceSidebarPanel
+        pluginContext={{
+          dialogs: { confirm },
+          notifications: { success },
+        }}
+      />,
+    );
+
+    await screen.findByText('历史回放');
+    fireEvent.click(screen.getByRole('button', { name: '删除 历史回放' }));
+
+    await waitFor(() => {
+      expect(confirm).toHaveBeenCalledWith('删除 trace 历史“历史回放”后将无法恢复，是否继续？');
+      expect(deleteAgentTraceSessionMock).toHaveBeenCalledWith('session-history');
+      expect(success).toHaveBeenCalledWith('已删除 trace 历史：历史回放');
+      expect(screen.queryByText('历史回放')).not.toBeInTheDocument();
+    });
+  });
+
+  it('sidebar clears only history sessions and keeps active sessions', async () => {
+    const confirm = vi.fn(async () => true);
+    const success = vi.fn();
+    listAgentTraceSessionsMock
+      .mockResolvedValueOnce([
+        createSessionSummary('session-running', {
+          taskSummary: '当前运行模块',
+          status: 'running',
+          diagnosis: createDiagnosis({
+            level: 'good',
+            headline: '正在执行',
+            reason: '当前会话正在运行，暂未发现明显风险。',
+          }),
+        }),
+        createSessionSummary('session-history', {
+          taskSummary: '历史回放',
+          status: 'completed',
+        }),
+      ])
+      .mockResolvedValueOnce([
+        createSessionSummary('session-running', {
+          taskSummary: '当前运行模块',
+          status: 'running',
+          diagnosis: createDiagnosis({
+            level: 'good',
+            headline: '正在执行',
+            reason: '当前会话正在运行，暂未发现明显风险。',
+          }),
+        }),
+      ]);
+    clearAgentTraceSessionsMock.mockResolvedValue({
+      deletedSessionIds: ['session-history'],
+      deletedCount: 1,
+    });
+    setAgentTraceClientState({
+      currentSessionId: 'session-running',
+      runState: 'running',
+      breakpointPolicy: 'none',
+    });
+
+    render(
+      <AgentTraceSidebarPanel
+        pluginContext={{
+          dialogs: { confirm },
+          notifications: { success },
+        }}
+      />,
+    );
+
+    await screen.findByText('历史回放');
+    fireEvent.click(screen.getByRole('button', { name: '清空历史' }));
+
+    await waitFor(() => {
+      expect(confirm).toHaveBeenCalledWith('清空所有历史 trace 记录？运行中和已暂停的会话会保留。');
+      expect(clearAgentTraceSessionsMock).toHaveBeenCalledTimes(1);
+      expect(success).toHaveBeenCalledWith('已清空 1 条历史 trace。');
+      expect(screen.getByText('当前运行模块')).toBeInTheDocument();
+      expect(screen.queryByText('历史回放')).not.toBeInTheDocument();
+    });
+  });
+
+  it('panel defaults to diagnosis tab and can jump to the problem turn then switch to raw views', async () => {
     getAgentTraceSessionMock.mockResolvedValue(
       createSessionDetail('session-current', {
         taskSummary: '当前运行模块',
-        status: 'running',
+        status: 'failed',
         turnCount: 2,
+        diagnosis: createDiagnosis({
+          level: 'critical',
+          headline: '工具执行失败',
+          reason: '当前没有可用数据库文档，模型任务无法继续执行。',
+          recommendedAction: '先补齐数据库文档，再重试执行。',
+          primaryTurnId: 'turn-history',
+          warningCodes: ['page_api_model_gap'],
+        }),
         modelTurns: [
           createTurn({
             id: 'turn-history',
             traceSessionId: 'session-current',
             role: 'planner',
             phase: 'planning',
+            status: 'failed',
+            error: '当前没有可用数据库文档，模型任务无法继续执行。',
             promptSections: [
               {
                 id: 'history-prompt',
@@ -232,12 +440,13 @@ describe('Agent Trace UI', () => {
                 charCount: 4000,
               },
             ],
+            responseText: 'history raw return',
           }),
           createTurn({
             id: 'turn-latest',
             traceSessionId: 'session-current',
             role: 'page-specialist',
-            phase: 'execution',
+            phase: 'task_execution',
             startedAt: '2026-04-12T10:02:00.000Z',
             finishedAt: '2026-04-12T10:02:20.000Z',
             promptSections: [
@@ -250,8 +459,33 @@ describe('Agent Trace UI', () => {
                 charCount: 4200,
               },
             ],
+            responseText: 'latest raw return',
           }),
         ],
+        scorecard: {
+          summary: {
+            totalDurationMs: 22_000,
+            slowestTurnMs: 19_000,
+            turnCount: 2,
+            repairCount: 1,
+            toolRetryCount: 1,
+            maxPromptChars: 4200,
+            maxOutputBytes: 100,
+            hasContextBloat: false,
+            hasLargeJsonRisk: false,
+            templateCandidate: false,
+          },
+          warnings: [
+            {
+              code: 'page_api_model_gap',
+              severity: 'warn',
+              message: 'page/api/model 闭环存在缺口，需要检查 dependsOn 或任务拆分',
+              turnId: 'turn-history',
+            },
+          ],
+          highRisk: true,
+          highlights: ['最慢 turn 19000ms'],
+        },
       }),
     );
     setAgentTraceClientState({
@@ -268,16 +502,26 @@ describe('Agent Trace UI', () => {
       />,
     );
 
-    await screen.findByText('Latest Prompt');
-    expect(screen.getByText('当前运行')).toBeInTheDocument();
+    await screen.findByText('诊断总览');
+    expect(screen.getAllByText('工具执行失败').length).toBeGreaterThan(0);
+    expect(screen.getByText('深度调试检查')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /planner · planning/i }));
-    await screen.findByText('History Prompt');
+    fireEvent.click(screen.getByRole('button', { name: '跳到问题 turn' }));
     expect(screen.getByRole('button', { name: '回到最新 turn' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '查看原始 prompt' }));
+    expect(await screen.findByText('History Prompt')).toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: 'Prompt Sections' })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Raw Return' }));
+    expect(await screen.findByText('history raw return')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: '回到最新 turn' }));
     await waitFor(() => {
-      expect(screen.getByText('Latest Prompt')).toBeInTheDocument();
+      expect(screen.getByText('latest raw return')).toBeInTheDocument();
     });
   });
 });

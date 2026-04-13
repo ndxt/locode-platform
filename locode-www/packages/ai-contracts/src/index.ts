@@ -42,6 +42,7 @@ export type AgentTraceClientEventKind =
   | 'final_status';
 export type AgentTraceWarningSeverity = 'info' | 'warn' | 'error';
 export type AgentTraceTurnStatus = 'running' | 'completed' | 'failed';
+export type AgentTraceDiagnosisLevel = 'good' | 'warn' | 'critical';
 
 export interface ChatMessageInput {
   role: ChatRole;
@@ -155,6 +156,15 @@ export interface AgentTraceScorecard {
   highlights: string[];
 }
 
+export interface AgentTraceDiagnosisSummary {
+  level: AgentTraceDiagnosisLevel;
+  headline: string;
+  reason: string;
+  recommendedAction: string;
+  primaryTurnId?: string;
+  warningCodes: string[];
+}
+
 export interface AgentTraceModelTurn {
   id: string;
   traceSessionId: string;
@@ -220,6 +230,7 @@ export interface AgentTraceSessionSummary {
   slowestTurnMs: number;
   maxPromptChars: number;
   maxOutputBytes: number;
+  diagnosis: AgentTraceDiagnosisSummary;
 }
 
 export interface AgentTraceSessionDetail extends AgentTraceSessionSummary {
@@ -242,6 +253,16 @@ export interface CreateAgentTraceSessionRequest {
 export interface CreateAgentTraceSessionResponse {
   sessionId: string;
   session: AgentTraceSessionSummary;
+}
+
+export interface DeleteAgentTraceSessionResponse {
+  sessionId: string;
+  deleted: boolean;
+}
+
+export interface ClearAgentTraceSessionsResponse {
+  deletedSessionIds: string[];
+  deletedCount: number;
 }
 
 export interface AppendAgentTraceClientEventRequest {

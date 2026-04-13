@@ -34,6 +34,7 @@ const markdownRenderer = new MarkdownIt({
 interface AgentMessageListProps {
   messages: AgentDisplayMessage[];
   onOpenFile?: (file: AgentSummaryFileChange) => void;
+  onOpenTraceAnalysis?(): void;
   onToggleThought?(messageId: string): void;
   onToggleActivity?(messageId: string): void;
   onConfirmRequest?(messageId: string): void;
@@ -245,12 +246,63 @@ function AssistantMarkdown({ content }: { content: string }) {
   );
 }
 
+function resolveFailureRecommendedAction(failureReason?: string): string {
+  if (!failureReason) {
+    return '先查看当前 trace 的问题 turn，再决定是否直接重试。';
+  }
+  if (/数据库/u.test(failureReason)) {
+    return '先补齐目标数据库文档或明确数据库选择，再重试执行。';
+  }
+  if (/Tool\s+"[^"]+"/iu.test(failureReason) || /tool/i.test(failureReason)) {
+    return '打开诊断页检查失败工具的输入与返回，再决定是否重试。';
+  }
+  if (/json|格式|parse|解析/iu.test(failureReason)) {
+    return '先查看原始返回并收紧格式约束，再决定是否重试。';
+  }
+  if (/timeout|超时|latency|延迟/iu.test(failureReason)) {
+    return '缩小任务范围或拆分步骤，避免单次执行过重。';
+  }
+  return '先打开诊断页定位问题 turn，再决定是否直接重试。';
+}
+
+function parseFailedAssistantMessage(content: string): {
+  result: string;
+  failureReason?: string;
+  debugLogName?: string;
+  recommendedAction: string;
+} {
+  const lines = content
+    .split('\n')
+    .map((line) => line.trim())
+    .filter(Boolean);
+  const result = lines[0] ?? '本轮未完整完成。';
+  const failureReason = lines
+    .find((line) => line.startsWith('失败原因：'))
+    ?.slice('失败原因：'.length)
+    .trim();
+  const debugLogName = lines
+    .find((line) => line.startsWith('调试日志：'))
+    ?.slice('调试日志：'.length)
+    .trim()
+    .split('（本地：')[0]
+    ?.trim();
+
+  return {
+    result,
+    ...(failureReason ? { failureReason } : {}),
+    ...(debugLogName ? { debugLogName } : {}),
+    recommendedAction: resolveFailureRecommendedAction(failureReason),
+  };
+}
+
 function ConversationMessageCard({
   message,
   onRetryFailedTurn,
+  onOpenTraceAnalysis,
 }: {
   message: AgentUserTextMessage | AgentAssistantTextMessage;
   onRetryFailedTurn?: () => void;
+  onOpenTraceAnalysis?: () => void;
 }) {
   const isUser = message.role === 'user';
   if (!isUser && !message.content) {
@@ -267,6 +319,7 @@ function ConversationMessageCard({
     message.role === 'assistant'
     && /^本轮未完整完成/u.test(message.content)
     && /失败原因：/u.test(message.content);
+  const parsedFailure = isFailedAssistant ? parseFailedAssistantMessage(message.content) : null;
   return (
     <div className={`flex ${isUser ? 'justify-end' : 'justify-start'}`}>
       <div
@@ -291,22 +344,65 @@ function ConversationMessageCard({
               <MessageAttachmentList attachments={message.attachments} />
             ) : null}
           </>
-        ) : <AssistantMarkdown content={message.content} />}
-        {isFailedAssistant && onRetryFailedTurn ? (
-          <div className="mt-3 flex justify-end">
-            <button
-              type="button"
-              className="rounded px-2 py-1 text-[11px] transition-opacity hover:opacity-90"
-              style={{
-                background: 'var(--color-danger)',
-                color: 'var(--color-text-inverse)',
-              }}
-              onClick={onRetryFailedTurn}
-            >
-              {getRetryLabel()}
-            </button>
+        ) : isFailedAssistant && parsedFailure ? (
+          <div className="space-y-3">
+            <div className="rounded border border-red-400/20 bg-red-500/[0.04] px-3 py-2">
+              <div className="text-[10px] uppercase tracking-wider text-text-secondary">结果</div>
+              <div className="mt-1 text-[12px] leading-5 text-text-primary">{parsedFailure.result}</div>
+            </div>
+            <div className="rounded border border-border-ide bg-bg-canvas px-3 py-2">
+              <div className="text-[10px] uppercase tracking-wider text-text-secondary">失败原因</div>
+              <div className="mt-1 text-[12px] leading-5 text-text-primary">
+                {parsedFailure.failureReason
+                  ? `失败原因：${parsedFailure.failureReason}`
+                  : '失败原因暂未记录。'}
+              </div>
+            </div>
+            <div className="rounded border border-border-ide bg-bg-canvas px-3 py-2">
+              <div className="text-[10px] uppercase tracking-wider text-text-secondary">建议动作</div>
+              <div className="mt-1 text-[12px] leading-5 text-text-primary">
+                {parsedFailure.recommendedAction}
+              </div>
+            </div>
+            <div className="rounded border border-border-ide bg-bg-canvas px-3 py-2">
+              <div className="text-[10px] uppercase tracking-wider text-text-secondary">相关 Trace</div>
+              <div className="mt-1 text-[12px] leading-5 text-text-primary">
+                打开当前 Agent Trace 会话，查看问题 turn 的 prompt、messages 和原始返回。
+              </div>
+              <div className="mt-3 flex justify-end gap-2">
+                {onOpenTraceAnalysis ? (
+                  <button
+                    type="button"
+                    className="rounded border border-border-ide px-2 py-1 text-[11px] text-text-secondary transition-colors hover:bg-bg-panel hover:text-text-primary"
+                    onClick={onOpenTraceAnalysis}
+                  >
+                    查看诊断
+                  </button>
+                ) : null}
+                {onRetryFailedTurn ? (
+                  <button
+                    type="button"
+                    className="rounded px-2 py-1 text-[11px] transition-opacity hover:opacity-90"
+                    style={{
+                      background: 'var(--color-danger)',
+                      color: 'var(--color-text-inverse)',
+                    }}
+                    onClick={onRetryFailedTurn}
+                  >
+                    {getRetryLabel()}
+                  </button>
+                ) : null}
+              </div>
+            </div>
+            {parsedFailure.debugLogName ? (
+              <div className="text-[11px] text-text-secondary">
+                调试日志：<span className="font-medium text-text-primary">{parsedFailure.debugLogName}</span>
+              </div>
+            ) : null}
           </div>
-        ) : null}
+        ) : (
+          <AssistantMarkdown content={message.content} />
+        )}
       </div>
     </div>
   );
@@ -908,6 +1004,7 @@ function ConfirmationTimelineNode({
 export function AgentMessageList({
   messages,
   onOpenFile,
+  onOpenTraceAnalysis,
   onToggleThought,
   onToggleActivity,
   onConfirmRequest,
@@ -977,6 +1074,7 @@ export function AgentMessageList({
                   <ConversationMessageCard
                     key={message.id}
                     message={message}
+                    {...(onOpenTraceAnalysis ? { onOpenTraceAnalysis } : {})}
                     {...(onRetryFailedTurn ? { onRetryFailedTurn } : {})}
                   />
                 );

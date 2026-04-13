@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import {
   assessFirstTokenLatency,
   assessPromptChars,
+  assessRepairCount,
   assessSessionTotalDuration,
+  assessToolRetryCount,
   assessTurnTokens,
 } from './health';
 
@@ -33,5 +35,17 @@ describe('trace health budgets', () => {
     expect(assessPromptChars(12_000).level).toBe('good');
     expect(assessPromptChars(12_001).level).toBe('warn');
     expect(assessPromptChars(24_001).level).toBe('critical');
+  });
+
+  it('classifies repair counts', () => {
+    expect(assessRepairCount(1).level).toBe('good');
+    expect(assessRepairCount(2).level).toBe('warn');
+    expect(assessRepairCount(3).level).toBe('critical');
+  });
+
+  it('classifies tool retry counts', () => {
+    expect(assessToolRetryCount(0).level).toBe('good');
+    expect(assessToolRetryCount(1).level).toBe('warn');
+    expect(assessToolRetryCount(2).level).toBe('critical');
   });
 });

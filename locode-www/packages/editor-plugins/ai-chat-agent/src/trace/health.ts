@@ -109,6 +109,30 @@ export function assessOutputBytes(byteCount: number | undefined): TraceHealthRes
   });
 }
 
+export function assessRepairCount(count: number | undefined): TraceHealthResult {
+  if (count === 0) {
+    return { level: 'good' };
+  }
+  return evaluateThreshold(count, {
+    goodMax: 1,
+    warnMax: 2,
+    warnReason: 'repair 次数偏多',
+    criticalReason: 'repair 次数过多',
+  });
+}
+
+export function assessToolRetryCount(count: number | undefined): TraceHealthResult {
+  if (count === 0) {
+    return { level: 'good' };
+  }
+  return evaluateThreshold(count, {
+    goodMax: 0,
+    warnMax: 1,
+    warnReason: '已有 tool 重试',
+    criticalReason: 'tool 重试次数过多',
+  });
+}
+
 export function assessTurnTokens(
   role: AgentTraceRole,
   totalTokens: number | undefined,
