@@ -178,7 +178,7 @@ describe('memory context integration', () => {
           ? { schemaDigest: context.document.schemaDigest }
           : {},
       ),
-    ).toContain('[执行: schema.patchProps(card-1)]');
+    ).toContain('[执行: 修改节点 card-1 的属性 title="本月营收"]');
   });
 
   it('drops failed operations and keeps only the next successful modify in context', async () => {
@@ -247,8 +247,8 @@ describe('memory context integration', () => {
     );
 
     expect(context.conversation.lastOperations).toEqual([successOperation]);
-    expect(history).toContain('[执行: schema.patchStyle(card-1)]');
-    expect(history).not.toContain('[执行: schema.patchProps(card-1)]');
+    expect(history).toContain('[执行: 调整节点 card-1 的样式 background="#fffbe6"]');
+    expect(history).not.toContain('[执行: 修改节点 card-1 的属性 title="本月营收"]');
     expect(history).toContain('助手: [修改失败] op 1 failed');
   });
 
