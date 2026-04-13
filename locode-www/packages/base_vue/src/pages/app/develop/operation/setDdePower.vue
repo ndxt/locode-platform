@@ -1,49 +1,67 @@
 <template>
-  <Modal :title="`设置（${row?.optName || ''}）权限角色`" :width="1100" :after="after" :submit="submit" :close="close">
+  <Modal :title="`设置（${row?.optName || ''}）权限角色`" :width="1000" :after="after" :footer="null" :close="close"
+    :bodyStyle="{ display: 'flex', maxHeight: '600px' }">
     <template #icon>
       <a-tooltip title="权限角色">
         <SafetyCertificateOutlined class="orange" />
       </a-tooltip>
     </template>
-    <div class="container">
+    <div class="panel_div">
       <div class="left">
-        <div class="header">角色信息</div>
-        <a-tree blockNode checkable :treeData="roleTree.data" v-model:checkedKeys="roleTree.checkedKeys"
-          v-model:selectedKeys="roleTree.selectedKeys" @select="roleTree.select" @check="roleTree.check" />
+        <a-tree blockNode checkable :treeData="roleMenu.data" v-model:checkedKeys="roleMenu.checkedKeys"
+          v-model:selectedKeys="roleMenu.selectedKeys" @select="roleMenu.select" @check="roleMenu.check" />
       </div>
       <div class="right">
-        <div class="header">数据范围权限</div>
-        <Table column="developDdePowerColumn" :data="powerScopes.tableData" :selection="powerScopes.selection" />
+        <div class="title">数据范围权限
+          <SetDdeScope @ok="powerScopes.reload" />
+        </div>
+        <Table column="developDdePowerColumn" :data="powerScopes.tableData">
+          <template #operation="row">
+            <SetDdeScope :row="row" @ok="powerScopes.reload" />
+            <a-popconfirm :title="`删除（${row.scopeName}）？`" placement="topRight" @confirm="powerScopes.remove(row)">
+              <DeleteOutlined class="red" />
+            </a-popconfirm>
+          </template>
+        </Table>
       </div>
     </div>
   </Modal>
 </template>
 
 <script setup>
-import { reactive, computed, watch } from 'vue'
+import { reactive, computed } from 'vue'
+import { useRoute } from 'vue-router'
 import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { Modal, Table } from '@/components'
-import { powerApi, ddeApi } from '@/api'
+import { powerApi, ddeScopeApi } from '@/api'
+import SetDdeScope from './setDdeScope.vue'
 
 const props = defineProps({
   row: { type: Object, default: () => ({}) },
 })
 const emits = defineEmits(['ok'])
+const route = useRoute()
 const store = useStore()
-const roleTree = reactive({
+const userInfo = computed(() => store.getters.userInfo)
+const moduleId = computed(() => route.query.moduleId || '')
+const after = async read => {
+  await Promise.all([
+    roleMenu.reload(),
+    powerScopes.reload(),
+  ])
+  read()
+}
+const roleMenu = reactive({
   data: [],
   checkedKeys: [],
   selectedKeys: [],
   roleMap: {},
   powerMap: {},
-  dirtyRoleCodes: new Set(),
-  init: async () => {
-    const { applicationId, optApiId } = props.row
-    const topUnit = props.row.topUnit || store.getters.userInfo?.topUnit
-    if (!applicationId || !optApiId || !topUnit) return
+  reload: async () => {
+    const { row: { topUnit, optApiId } } = props
     const [{ code: roleCode, data: roles = [] }, { code: powerCode, data: powers = [] }] = await Promise.all([
-      powerApi.listAppRole({ applicationId, topUnit }),
+      powerApi.listRole({ topUnit: topUnit || userInfo.value.topUnit }),
       powerApi.listApiPower({ optApiId }),
     ])
     if (roleCode !== 0 || powerCode !== 0) return
@@ -59,87 +77,74 @@ const roleTree = reactive({
         optScopeCodes: v.optScopeCodes || '',
       }
     })
-    roleTree.roleMap = roleMap
-    roleTree.powerMap = powerMap
-    roleTree.data = roles.map(v => ({
+    roleMenu.roleMap = roleMap
+    roleMenu.powerMap = powerMap
+    roleMenu.data = roles.map(v => ({
       key: v.roleCode,
       title: v.roleName,
       isLeaf: true,
     }))
-    roleTree.checkedKeys = Object.keys(powerMap)
-    roleTree.selectedKeys = roleTree.checkedKeys.length ? [roleTree.checkedKeys[0]] : (roles[0] ? [roles[0].roleCode] : [])
-    roleTree.dirtyRoleCodes.clear()
+    roleMenu.checkedKeys = Object.keys(powerMap)
+    roleMenu.selectedKeys = roleMenu.checkedKeys.length ? [roleMenu.checkedKeys[0]] : (roles[0] ? [roles[0].roleCode] : [])
   },
   select: keys => {
-    roleTree.selectedKeys = keys
+    roleMenu.selectedKeys = keys
   },
-  check: async (keys, { node, checked }) => {
+  check: async (keys, { checked, node }) => {
     const roleCode = node?.key
     if (!roleCode) return
+    const previousCheckedKeys = [...roleMenu.checkedKeys]
     const checkedKeys = Array.isArray(keys) ? keys : (keys?.checked || [])
-    if (checked) {
-      roleTree.powerMap[roleCode] = roleTree.powerMap[roleCode] || {
-        roleCode,
-        optApiId: props.row.optApiId,
-        optScopeCodes: '',
+    let success = false
+    try {
+      if (checked) {
+        const data = roleMenu.powerMap[roleCode] || {
+          roleCode,
+          optApiId: props.row.optApiId,
+          optScopeCodes: '',
+        }
+        const { code } = await powerApi.addRolePower(data)
+        if (code === 0) {
+          roleMenu.powerMap[roleCode] = data
+          success = true
+        }
+      } else {
+        const { code } = await powerApi.removeRolePower(roleCode, props.row.optApiId)
+        if (code === 0) {
+          delete roleMenu.powerMap[roleCode]
+          success = true
+        }
       }
-      roleTree.dirtyRoleCodes.add(roleCode)
+    } catch (_) {
+      success = false
+    }
+    if (success) {
+      roleMenu.checkedKeys = checkedKeys
+      message.success('设置成功')
     } else {
-      const { code } = await powerApi.removeRolePower(roleCode, props.row.optApiId)
-      if (code === 0) {
-        delete roleTree.powerMap[roleCode]
-        roleTree.dirtyRoleCodes.delete(roleCode)
-      }
+      roleMenu.checkedKeys = previousCheckedKeys
     }
-    roleTree.checkedKeys = checkedKeys
-    if (!roleTree.selectedKeys.length) {
-      roleTree.selectedKeys = roleTree.data.length ? [roleTree.data[0].key] : []
+    if (!roleMenu.selectedKeys.length) {
+      roleMenu.selectedKeys = roleMenu.data.length ? [roleMenu.data[0].key] : []
     }
-    powerScopes.updateByRole(selectedRoleCode.value)
   },
 })
-
 const powerScopes = reactive({
   list: [],
-  selectedScopeCodes: [],
-  init: async () => {
-    const { moduleId } = props.row
-    if (!moduleId) {
-      powerScopes.list = []
-      return
-    }
-    const { code, data = [] } = await ddeApi.listScope(moduleId)
+  reload: async () => {
+    const { code, data = [] } = await ddeScopeApi.list(moduleId.value)
     if (code === 0) {
       powerScopes.list = data
     }
   },
-  updateByRole: roleCode => {
-    const rolePower = roleTree.powerMap[roleCode] || {}
-    powerScopes.selectedScopeCodes = (rolePower.optScopeCodes || '')
-      .split(',')
-      .map(m => m.trim())
-      .filter(Boolean)
-  },
-  setBySelectedRows: rows => {
-    const roleCode = selectedRoleCode.value
-    if (!roleCode || !roleTree.checkedKeys.includes(roleCode)) return
-    const rolePower = roleTree.powerMap[roleCode] || {
-      roleCode,
-      optApiId: props.row.optApiId,
-      optScopeCodes: '',
+  remove: async ({ optScopeCode }) => {
+    if (!optScopeCode) return
+    const { code } = await ddeScopeApi.remove(optScopeCode)
+    if (code === 0) {
+      message.success('删除成功')
+      await powerScopes.reload()
     }
-    rolePower.optScopeCodes = rows.map(v => v.optScopeCode).join(',')
-    roleTree.powerMap[roleCode] = rolePower
-    roleTree.dirtyRoleCodes.add(roleCode)
   },
-  selection: computed(() => ({
-    type: 'checkbox',
-    selectedRowKeys: powerScopes.selectedScopeCodes,
-    getCheckboxProps: () => ({
-      disabled: !isSelectedRoleChecked.value,
-    }),
-    onChange: (_, rows) => powerScopes.setBySelectedRows(rows),
-  })),
   tableData: computed(() => {
     return powerScopes.list.map(v => ({
       ...v,
@@ -147,83 +152,42 @@ const powerScopes = reactive({
     }))
   }),
 })
-
-const selectedRoleCode = computed(() => roleTree.selectedKeys[0] || '')
-const isSelectedRoleChecked = computed(() => roleTree.checkedKeys.includes(selectedRoleCode.value))
-
-const after = async read => {
-  await Promise.all([
-    roleTree.init(),
-    powerScopes.init(),
-  ])
-  powerScopes.updateByRole(selectedRoleCode.value)
-  read()
-}
-
-const submit = async () => {
-  if (!props.row.optApiId) return true
-  const dirtyRoleCodes = [...roleTree.dirtyRoleCodes]
-  for (const roleCode of dirtyRoleCodes) {
-    if (!roleTree.checkedKeys.includes(roleCode)) continue
-    const data = roleTree.powerMap[roleCode] || {
-      roleCode,
-      optApiId: props.row.optApiId,
-      optScopeCodes: '',
-    }
-    const { code } = await powerApi.addRolePower(data)
-    if (code !== 0) return false
-  }
-  if (dirtyRoleCodes.length) {
-    message.success('设置成功')
-    emits('ok')
-  }
-  return true
-}
-
 const close = () => {
-  roleTree.data = []
-  roleTree.checkedKeys = []
-  roleTree.selectedKeys = []
-  roleTree.roleMap = {}
-  roleTree.powerMap = {}
-  roleTree.dirtyRoleCodes.clear()
+  roleMenu.data = []
+  roleMenu.checkedKeys = []
+  roleMenu.selectedKeys = []
+  roleMenu.roleMap = {}
+  roleMenu.powerMap = {}
   powerScopes.list = []
-  powerScopes.selectedScopeCodes = []
 }
-
-watch(() => selectedRoleCode.value, value => {
-  powerScopes.updateByRole(value)
-})
 </script>
 
 <style scoped lang="less">
-.container {
-  height: 520px;
+.panel_div {
+  flex: auto;
   display: flex;
-  gap: 16px;
+  overflow: hidden;
 
-  .header {
-    font-size: 16px;
-    margin-bottom: 12px;
-    font-weight: 600;
+  .title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 5px;
   }
 
   .left {
-    width: 300px;
-    border-right: 1px solid #f0f0f0;
-    padding-right: 16px;
-    overflow: auto;
+    width: 270px;
+    flex: none;
+    padding-right: 10px;
+    overflow: hidden auto;
   }
 
   .right {
-    flex: 1;
-    overflow: hidden;
+    flex: auto;
     display: flex;
     flex-direction: column;
-
-    :deep(.ant-table-wrapper) {
-      flex: 1;
-    }
+    padding-left: 10px;
+    overflow: hidden auto;
   }
 }
 </style>

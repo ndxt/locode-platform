@@ -68,7 +68,7 @@ const FormRef2 = ref(null);
 const ModalRef = ref(null);
 const store = useStore();
 const topUnit = computed(() => store.getters.userInfo?.topUnit);
-const isSystemTopUnit = computed(() => topUnit.value === 'system');
+const isSystem = computed(() => store.state.isSystem);
 const loading = ref(false);
 const isReadonly = computed(() => props.readonly);
 const titleText = computed(() => {
@@ -78,7 +78,7 @@ const titleText = computed(() => {
 const currentItems = computed(() => {
   if (isReadonly.value) return viewRuleItem;
   if (props.row) return setRuleItem;
-  return addRuleItem({ isSystem: isSystemTopUnit.value });
+  return addRuleItem({ isSystem: isSystem.value });
 });
 const currentScriptItems = computed(() => {
   if (isReadonly.value) return viewScriptItem;

@@ -34,14 +34,16 @@
       <SetAdmin :row="current" :admins="admins" @ok="reloadAdmin" />
     </div>
     <Table ref="TableRef" column="systemLesseeAdminColumn" :query="() => tenantApi.listAdmin(userInfo.topUnit)">
-      <template #roleCode="row">{{ ROLE_MAP[row.roleCode] || row.roleCode }}</template>
+      <template #roleCode="row">
+        {{TENANT_ROLE.find(f => f.dataCode === row.roleCode)?.dataValue}}
+      </template>
       <template #operation="row">
-        <!-- <template v-if="row.roleCode !== 'tenantOwner'"> -->
+        <template v-if="row.roleCode !== 'tenantOwner'">
           <SetAdmin isEdit :row="row" :admins="admins" @ok="reloadAdmin" />
           <a-popconfirm :title="`删除（${row.userName}）？`" @confirm="removeAdmin(row)">
             <DeleteOutlined class="red" />
           </a-popconfirm>
-        <!-- </template> -->
+        </template>
       </template>
     </Table>
     <div class="warn">
@@ -64,6 +66,7 @@ import RemoveTenant from './operation/removeTenant.vue';
 const TableRef = ref(null);
 const store = useStore();
 const userInfo = computed(() => store.getters.userInfo);
+const TENANT_ROLE = computed(() => store.getters.getDict('TENANT_ROLE'));
 const current = ref({});
 const admins = ref([]);
 const tenantStatus = computed(() => {
@@ -74,12 +77,6 @@ const tenantStatus = computed(() => {
       return { text: '异常', color: 'red' };
   }
 });
-const ROLE_MAP = {
-  tenantOwner: '租户拥有者',
-  tenantAdmin: '租户管理员',
-  orgAdmin: '组织管理员',
-  resourceAdmin: '资源管理员',
-}
 const reload = async () => {
   const { code, data } = await tenantApi.get(userInfo.value.topUnit);
   if (code === 0) {

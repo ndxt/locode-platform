@@ -9,16 +9,9 @@ export const setAdminItem = ({ disabledAdmin, isEdit, formData: { roleCode } }) 
   {
     key: 'roleCode',
     label: '角色',
-    type: 'Select',
+    type: 'DictSelect',
     validate: true,
-    property: {
-      options: [
-        { label: '租户拥有者', value: 'tenantOwner' },
-        { label: '租户管理员', value: 'tenantAdmin' },
-        { label: '组织管理员', value: 'orgAdmin' },
-        { label: '资源管理员', value: 'resourceAdmin' },
-      ],
-    },
+    property: { catalogCode: 'TENANT_ROLE' },
   },
   roleCode === 'orgAdmin' ? { key: 'authParams', label: '部门', type: 'UnitSelect', property: { treeCheckable: true } } : '',
   { key: 'authDesc', label: '授权说明', type: 'Textarea', property: { rows: 3 } },

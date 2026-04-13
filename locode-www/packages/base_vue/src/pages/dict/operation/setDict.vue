@@ -14,7 +14,7 @@
       <div class="left">
         <Form
           ref="FormRef"
-          :items="row ? setDictItem : addDictItem({ isSystem })"
+          :items="row ? setDictItem : addDictItem"
           :data="formData"
           :disabled="loading"
           :labelCol="{ span: 6 }"
@@ -42,7 +42,6 @@
           <SetDictDetail :dataOrder="formData.dataDictionaries.length + 1" @ok="setDetail" />
         </div>
         <Table
-          ref="TableRef"
           defaultExpandAllRows
           v-model:expandedRowKeys="expandKeys"
           column="resourceDictDetailColumn"
@@ -87,10 +86,8 @@ const props = defineProps({
 });
 const emits = defineEmits(['ok']);
 const FormRef = ref(null);
-const TableRef = ref(null);
 const store = useStore();
 const topUnit = computed(() => store.getters.userInfo?.topUnit);
-const isSystem = computed(() => store.state.isSystem);
 const loading = ref(false);
 const formData = reactive({
   topUnit: topUnit.value,
