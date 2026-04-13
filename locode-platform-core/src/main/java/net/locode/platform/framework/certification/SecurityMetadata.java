@@ -5,6 +5,7 @@ import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.CachedMap;
 import com.centit.support.common.ICachedObject;
 import com.centit.support.common.ObjectException;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.dictionary.CodeRepositoryUtil;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
@@ -165,7 +166,7 @@ public class SecurityMetadata {
             return;
         }
         throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
-                "用户在租户："+topUnit+"下，既不是开发人员、也不是管理员！ ");
+                I18nSupport.getMessage("error.403.not_admin_or_developer", topUnit));
     }
 
     public static void assertTenantAdmin(String topUnit, String userCode){
@@ -176,14 +177,14 @@ public class SecurityMetadata {
             return;
         }
         throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
-                "用户在租户："+topUnit+"下没有管理员权限！ ");
+                I18nSupport.getMessage("error.403.no_tenant_admin_power", topUnit));
     }
 
     public static void assertTenantUser(String topUnit, String userCode){
         List<UserUnit> uus = CodeRepositoryUtil.listUserUnits(topUnit, userCode);
         if(uus==null || uus.isEmpty()){ // 用户不在这个租户中
             throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
-                    "您不是租户："+topUnit+"下的用户！ ");
+                    I18nSupport.getMessage("error.403.user_not_in_tenant_unit", topUnit));
         }
     }
 
@@ -196,7 +197,7 @@ public class SecurityMetadata {
             return;
         }
         throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
-                "用户在租户："+topUnit+" 下没有组织管理权限！ ");
+                I18nSupport.getMessage("error.403.no_organize_admin_power", topUnit));
     }
 
     public static void assertResourceAdmin(String topUnit, String userCode){
@@ -208,7 +209,7 @@ public class SecurityMetadata {
             return;
         }
         throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
-                "用户在租户："+topUnit+ " 下没有资源管理权限！ ");
+                I18nSupport.getMessage("error.403.no_resource_admin_power", topUnit));
     }
 
     public static void assertAnyTeamMember(String topUnit, String userCode){
@@ -218,6 +219,6 @@ public class SecurityMetadata {
             return;
         }
         throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
-                "用户在租户："+topUnit+ " 下没有研发权限！ ");
+                I18nSupport.getMessage("error.403.no_dev_power", topUnit));
     }
 }
