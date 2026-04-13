@@ -161,6 +161,7 @@ function createClientEvent(
     timestamp: overrides.timestamp ?? '2026-04-12T10:00:10.000Z',
     kind: overrides.kind ?? 'tool_result',
     summary: overrides.summary ?? 'tool completed',
+    ...(overrides.turnId ? { turnId: overrides.turnId } : {}),
     ...(overrides.role ? { role: overrides.role } : {}),
     ...(overrides.taskId ? { taskId: overrides.taskId } : {}),
     ...(overrides.payload ? { payload: overrides.payload } : {}),
@@ -563,6 +564,13 @@ describe('Agent Trace UI', () => {
             phase: 'planning',
             startedAt: '2026-04-12T10:00:00.000Z',
             finishedAt: '2026-04-12T10:00:01.000Z',
+            durationMs: 1_500,
+            firstTokenLatencyMs: 1_300,
+            tokensUsed: {
+              input: 2_400,
+              output: 800,
+              total: 3_200,
+            },
             responseText: '<tool name="list_files">{"docType":"page"}</tool>',
           }),
           createTurn({
@@ -572,6 +580,13 @@ describe('Agent Trace UI', () => {
             phase: 'task_execution',
             startedAt: '2026-04-12T10:00:06.000Z',
             finishedAt: '2026-04-12T10:00:08.000Z',
+            durationMs: 2_000,
+            firstTokenLatencyMs: 900,
+            tokensUsed: {
+              input: 4_200,
+              output: 1_100,
+              total: 5_300,
+            },
             responseText: 'latest raw return',
           }),
         ],
@@ -581,6 +596,7 @@ describe('Agent Trace UI', () => {
             traceSessionId: 'session-mixed',
             timestamp: '2026-04-12T10:00:02.000Z',
             kind: 'plan_parsed',
+            turnId: 'turn-planner',
             role: 'planner',
             summary: '已解析执行计划',
             payload: {
@@ -593,6 +609,7 @@ describe('Agent Trace UI', () => {
             traceSessionId: 'session-mixed',
             timestamp: '2026-04-12T10:00:03.000Z',
             kind: 'tool_call',
+            turnId: 'turn-planner',
             role: 'planner',
             summary: 'list_files',
             payload: {
@@ -605,6 +622,7 @@ describe('Agent Trace UI', () => {
             traceSessionId: 'session-mixed',
             timestamp: '2026-04-12T10:00:04.000Z',
             kind: 'tool_result',
+            turnId: 'turn-planner',
             role: 'planner',
             summary: 'list_files: No supported JSON files found',
             payload: {
@@ -630,6 +648,10 @@ describe('Agent Trace UI', () => {
     expect(screen.getByText('工具调用')).toBeInTheDocument();
     expect(screen.getByText('工具结果')).toBeInTheDocument();
     expect(screen.getByText('工具返回失败：list_files: No supported JSON files found')).toBeInTheDocument();
+    expect(screen.getByText('耗时 1.5s')).toBeInTheDocument();
+    expect(screen.getByText('首字 1.3s')).toBeInTheDocument();
+    expect(screen.getByText('输入 2400')).toBeInTheDocument();
+    expect(screen.getByText('输出 800')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /工具结果/ }));
 
@@ -638,6 +660,11 @@ describe('Agent Trace UI', () => {
     expect(toolOutputSection).not.toBeNull();
     expect(toolOutputSection?.querySelector('pre')?.textContent).toContain('"files": []');
     expect(screen.queryByRole('tab', { name: 'Prompt Sections' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '折叠 规划阶段' }));
+    expect(screen.queryByText('工具调用')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '展开 规划阶段' }));
+    expect(screen.getByText('工具调用')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: /页面专家 · 执行阶段/ }));
 
@@ -657,5 +684,49 @@ describe('Agent Trace UI', () => {
     expect(await screen.findByText('latest raw return')).toBeInTheDocument();
     const rawReturnPre = screen.getByText('latest raw return').closest('pre');
     expect(rawReturnPre?.className).toContain('text-[10px]');
+  });
+
+  it('keeps legacy events without turnId in a separate ungrouped section', async () => {
+    getAgentTraceSessionMock.mockResolvedValue(
+      createSessionDetail('session-legacy', {
+        taskSummary: '旧版 trace',
+        modelTurns: [
+          createTurn({
+            id: 'turn-legacy',
+            traceSessionId: 'session-legacy',
+            role: 'planner',
+            phase: 'planning',
+          }),
+        ],
+        clientEvents: [
+          createClientEvent({
+            id: 'legacy-tool-result',
+            traceSessionId: 'session-legacy',
+            timestamp: '2026-04-12T10:00:02.000Z',
+            kind: 'tool_result',
+            role: 'planner',
+            summary: 'list_files: legacy output',
+            payload: {
+              toolName: 'list_files',
+              ok: true,
+              summary: 'legacy output',
+              output: { files: [] },
+            },
+          }),
+        ],
+      }),
+    );
+
+    render(
+      <AgentTracePanel
+        fileId="workbench:ai-chat-agent-trace-analysis:session-legacy"
+        sessionId="session-legacy"
+        fileName="旧版 trace"
+      />,
+    );
+
+    await screen.findByText('旧版 / 未归属事件');
+    expect(screen.getByText('这些事件缺少父级 turn 标识，保留为平铺展示。')).toBeInTheDocument();
+    expect(screen.getByText('工具返回成功：list_files: legacy output')).toBeInTheDocument();
   });
 });

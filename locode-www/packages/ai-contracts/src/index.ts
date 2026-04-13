@@ -205,6 +205,7 @@ export interface AgentTraceClientEvent {
   traceSessionId: string;
   timestamp: string;
   kind: AgentTraceClientEventKind;
+  turnId?: string;
   role?: AgentTraceRole;
   taskId?: string;
   summary: string;

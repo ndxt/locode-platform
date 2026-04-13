@@ -82,6 +82,15 @@ export function assessSlowestTurnDuration(durationMs: number | undefined): Trace
   });
 }
 
+export function assessTurnDuration(durationMs: number | undefined): TraceHealthResult {
+  return evaluateThreshold(durationMs, {
+    goodMax: 8_000,
+    warnMax: 15_000,
+    warnReason: '本轮耗时偏慢',
+    criticalReason: '本轮耗时明显超时',
+  });
+}
+
 export function assessFirstTokenLatency(latencyMs: number | undefined): TraceHealthResult {
   return evaluateThreshold(latencyMs, {
     goodMax: 1_500,
@@ -130,6 +139,46 @@ export function assessToolRetryCount(count: number | undefined): TraceHealthResu
     warnMax: 1,
     warnReason: '已有 tool 重试',
     criticalReason: 'tool 重试次数过多',
+  });
+}
+
+export function assessTurnInputTokens(
+  role: AgentTraceRole,
+  inputTokens: number | undefined,
+): TraceHealthResult {
+  if (role === 'planner') {
+    return evaluateThreshold(inputTokens, {
+      goodMax: 4_000,
+      warnMax: 8_000,
+      warnReason: 'planner 输入 token 偏高',
+      criticalReason: 'planner 输入 token 过高',
+    });
+  }
+  return evaluateThreshold(inputTokens, {
+    goodMax: 6_000,
+    warnMax: 10_000,
+    warnReason: 'specialist 输入 token 偏高',
+    criticalReason: 'specialist 输入 token 过高',
+  });
+}
+
+export function assessTurnOutputTokens(
+  role: AgentTraceRole,
+  outputTokens: number | undefined,
+): TraceHealthResult {
+  if (role === 'planner') {
+    return evaluateThreshold(outputTokens, {
+      goodMax: 2_000,
+      warnMax: 4_000,
+      warnReason: 'planner 输出 token 偏高',
+      criticalReason: 'planner 输出 token 过高',
+    });
+  }
+  return evaluateThreshold(outputTokens, {
+    goodMax: 4_000,
+    warnMax: 8_000,
+    warnReason: 'specialist 输出 token 偏高',
+    criticalReason: 'specialist 输出 token 过高',
   });
 }
 

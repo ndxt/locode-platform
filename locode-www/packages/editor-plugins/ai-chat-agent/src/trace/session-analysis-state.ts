@@ -7,14 +7,18 @@ import type {
 import { getAgentTraceSession } from './api';
 import { getLatestAgentTraceTurn, sortAgentTraceTurns } from './workspace-state';
 
-type TimelineEventKind =
+type TurnChildEventKind =
   | 'plan_parsed'
   | 'tool_call'
   | 'tool_result'
-  | 'repair_triggered'
+  | 'repair_triggered';
+
+type SessionEventKind =
   | 'pause'
   | 'resume'
   | 'final_status';
+
+type TimelineEventKind = TurnChildEventKind | SessionEventKind;
 
 interface AgentTraceSessionAnalysisState {
   fileId: string;
@@ -26,32 +30,69 @@ interface AgentTraceSessionAnalysisState {
   followLatestTurn: boolean;
 }
 
+type TimelineEventBase<TKind extends TimelineEventKind> = AgentTraceClientEvent & {
+  kind: TKind;
+};
+
 export interface AgentTraceTimelineTurnEntry {
   kind: 'turn';
   key: string;
   timestamp: string;
   sortOrder: number;
   turn: AgentTraceModelTurn;
+  children: AgentTraceTimelineChildEventEntry[];
 }
 
-export interface AgentTraceTimelineEventEntry {
-  kind: 'event';
+export interface AgentTraceTimelineChildEventEntry {
+  kind: 'child-event';
   key: string;
   timestamp: string;
   sortOrder: number;
-  event: AgentTraceClientEvent & {
-    kind: TimelineEventKind;
-  };
+  parentTurnId: string;
+  parentTurnKey: string;
+  event: TimelineEventBase<TurnChildEventKind>;
 }
 
-export type AgentTraceTimelineEntry =
+export interface AgentTraceTimelineSessionEventEntry {
+  kind: 'session-event';
+  key: string;
+  timestamp: string;
+  sortOrder: number;
+  event: TimelineEventBase<SessionEventKind>;
+}
+
+export interface AgentTraceTimelineLegacyEventEntry {
+  kind: 'legacy-event';
+  key: string;
+  timestamp: string;
+  sortOrder: number;
+  event: TimelineEventBase<TurnChildEventKind>;
+}
+
+export type AgentTraceTimelineDisplayEntry =
+  | AgentTraceTimelineTurnEntry
+  | AgentTraceTimelineSessionEventEntry;
+
+export type AgentTraceTimelineEventEntry =
+  | AgentTraceTimelineChildEventEntry
+  | AgentTraceTimelineSessionEventEntry
+  | AgentTraceTimelineLegacyEventEntry;
+
+export type AgentTraceTimelineSelectableEntry =
   | AgentTraceTimelineTurnEntry
   | AgentTraceTimelineEventEntry;
 
+interface AgentTraceTimelineStructure {
+  entries: AgentTraceTimelineDisplayEntry[];
+  legacyEvents: AgentTraceTimelineLegacyEventEntry[];
+  selectableEntries: AgentTraceTimelineSelectableEntry[];
+}
+
 export interface AgentTraceSessionAnalysisSnapshot extends AgentTraceSessionAnalysisState {
   turns: AgentTraceModelTurn[];
-  timelineEntries: AgentTraceTimelineEntry[];
-  selectedEntry: AgentTraceTimelineEntry | null;
+  timelineEntries: AgentTraceTimelineDisplayEntry[];
+  legacyEventEntries: AgentTraceTimelineLegacyEventEntry[];
+  selectedEntry: AgentTraceTimelineSelectableEntry | null;
   selectedTurn: AgentTraceModelTurn | null;
   selectedEvent: AgentTraceTimelineEventEntry['event'] | null;
   refresh: () => Promise<void>;
@@ -60,14 +101,22 @@ export interface AgentTraceSessionAnalysisSnapshot extends AgentTraceSessionAnal
   jumpToLatestTurn: (() => void) | null;
 }
 
-const TIMELINE_EVENT_KINDS = new Set<TimelineEventKind>([
+const TURN_CHILD_EVENT_KINDS = new Set<TurnChildEventKind>([
   'plan_parsed',
   'tool_call',
   'tool_result',
   'repair_triggered',
+]);
+
+const SESSION_EVENT_KINDS = new Set<SessionEventKind>([
   'pause',
   'resume',
   'final_status',
+]);
+
+const TIMELINE_EVENT_KINDS = new Set<TimelineEventKind>([
+  ...TURN_CHILD_EVENT_KINDS,
+  ...SESSION_EVENT_KINDS,
 ]);
 
 const listenersByFileId = new Map<string, Set<() => void>>();
@@ -123,10 +172,24 @@ function patchAnalysisState(
   emit(fileId);
 }
 
-function isTimelineClientEvent(
-  event: AgentTraceClientEvent,
-): event is AgentTraceTimelineEventEntry['event'] {
+function isTimelineClientEvent(event: AgentTraceClientEvent): event is TimelineEventBase<TimelineEventKind> {
   return TIMELINE_EVENT_KINDS.has(event.kind as TimelineEventKind);
+}
+
+function isTurnChildEvent(event: AgentTraceClientEvent): event is TimelineEventBase<TurnChildEventKind> {
+  return TURN_CHILD_EVENT_KINDS.has(event.kind as TurnChildEventKind);
+}
+
+function isSessionEvent(event: AgentTraceClientEvent): event is TimelineEventBase<SessionEventKind> {
+  return SESSION_EVENT_KINDS.has(event.kind as SessionEventKind);
+}
+
+function getEventTurnId(event: Pick<AgentTraceClientEvent, 'turnId' | 'payload'>): string | undefined {
+  if (typeof event.turnId === 'string' && event.turnId.length > 0) {
+    return event.turnId;
+  }
+  const payloadTurnId = event.payload?.['turnId'];
+  return typeof payloadTurnId === 'string' && payloadTurnId.length > 0 ? payloadTurnId : undefined;
 }
 
 export function getAgentTraceTimelineTurnKey(turnId: string): string {
@@ -137,46 +200,140 @@ export function getAgentTraceTimelineEventKey(eventId: string): string {
   return `event:${eventId}`;
 }
 
-export function buildAgentTraceTimelineEntries(
+export function buildAgentTraceTimelineStructure(
   detail: Pick<AgentTraceSessionDetail, 'modelTurns' | 'clientEvents'> | null,
-): AgentTraceTimelineEntry[] {
+): AgentTraceTimelineStructure {
   if (!detail) {
-    return [];
+    return {
+      entries: [],
+      legacyEvents: [],
+      selectableEntries: [],
+    };
   }
 
-  const turnEntries: AgentTraceTimelineTurnEntry[] = sortAgentTraceTurns(detail).map((turn, index) => ({
+  const turns = sortAgentTraceTurns(detail);
+  const turnEntries: AgentTraceTimelineTurnEntry[] = turns.map((turn, index) => ({
     kind: 'turn',
     key: getAgentTraceTimelineTurnKey(turn.id),
     timestamp: turn.startedAt,
     sortOrder: index,
     turn,
+    children: [],
   }));
+  const turnEntryById = new Map(turnEntries.map((entry) => [entry.turn.id, entry]));
 
-  const eventEntries: AgentTraceTimelineEventEntry[] = detail.clientEvents
+  const sessionEvents: AgentTraceTimelineSessionEventEntry[] = [];
+  const legacyEvents: AgentTraceTimelineLegacyEventEntry[] = [];
+  const selectableEntries: AgentTraceTimelineSelectableEntry[] = [...turnEntries];
+
+  const timelineEvents = detail.clientEvents
     .filter(isTimelineClientEvent)
     .map((event, index) => ({
-      kind: 'event',
+      event,
+      sortOrder: turnEntries.length + index,
+    }))
+    .sort((left, right) => {
+      const timestampDelta = Date.parse(left.event.timestamp) - Date.parse(right.event.timestamp);
+      if (timestampDelta !== 0) {
+        return timestampDelta;
+      }
+      return left.sortOrder - right.sortOrder;
+    });
+
+  for (const item of timelineEvents) {
+    const { event, sortOrder } = item;
+    if (isSessionEvent(event)) {
+      const entry: AgentTraceTimelineSessionEventEntry = {
+        kind: 'session-event',
+        key: getAgentTraceTimelineEventKey(event.id),
+        timestamp: event.timestamp,
+        sortOrder,
+        event,
+      };
+      sessionEvents.push(entry);
+      selectableEntries.push(entry);
+      continue;
+    }
+
+    if (!isTurnChildEvent(event)) {
+      continue;
+    }
+
+    const turnId = getEventTurnId(event);
+    const parentTurnEntry = turnId ? turnEntryById.get(turnId) : undefined;
+    if (parentTurnEntry) {
+      const childEntry: AgentTraceTimelineChildEventEntry = {
+        kind: 'child-event',
+        key: getAgentTraceTimelineEventKey(event.id),
+        timestamp: event.timestamp,
+        sortOrder,
+        parentTurnId: parentTurnEntry.turn.id,
+        parentTurnKey: parentTurnEntry.key,
+        event,
+      };
+      parentTurnEntry.children.push(childEntry);
+      selectableEntries.push(childEntry);
+      continue;
+    }
+
+    const legacyEntry: AgentTraceTimelineLegacyEventEntry = {
+      kind: 'legacy-event',
       key: getAgentTraceTimelineEventKey(event.id),
       timestamp: event.timestamp,
-      sortOrder: turnEntries.length + index,
+      sortOrder,
       event,
-    }));
+    };
+    legacyEvents.push(legacyEntry);
+    selectableEntries.push(legacyEntry);
+  }
 
-  return [...turnEntries, ...eventEntries].sort((left, right) => {
+  for (const turnEntry of turnEntries) {
+    turnEntry.children.sort((left, right) => {
+      const timestampDelta = Date.parse(left.timestamp) - Date.parse(right.timestamp);
+      if (timestampDelta !== 0) {
+        return timestampDelta;
+      }
+      return left.sortOrder - right.sortOrder;
+    });
+  }
+
+  sessionEvents.sort((left, right) => {
     const timestampDelta = Date.parse(left.timestamp) - Date.parse(right.timestamp);
     if (timestampDelta !== 0) {
       return timestampDelta;
     }
     return left.sortOrder - right.sortOrder;
   });
+
+  legacyEvents.sort((left, right) => {
+    const timestampDelta = Date.parse(left.timestamp) - Date.parse(right.timestamp);
+    if (timestampDelta !== 0) {
+      return timestampDelta;
+    }
+    return left.sortOrder - right.sortOrder;
+  });
+
+  const entries = [...turnEntries, ...sessionEvents].sort((left, right) => {
+    const timestampDelta = Date.parse(left.timestamp) - Date.parse(right.timestamp);
+    if (timestampDelta !== 0) {
+      return timestampDelta;
+    }
+    return left.sortOrder - right.sortOrder;
+  });
+
+  return {
+    entries,
+    legacyEvents,
+    selectableEntries,
+  };
 }
 
 function getLatestTimelineTurnEntry(
   detail: Pick<AgentTraceSessionDetail, 'modelTurns' | 'clientEvents'> | null,
 ): AgentTraceTimelineTurnEntry | null {
-  const timelineEntries = buildAgentTraceTimelineEntries(detail);
-  for (let index = timelineEntries.length - 1; index >= 0; index -= 1) {
-    const entry = timelineEntries[index];
+  const timeline = buildAgentTraceTimelineStructure(detail);
+  for (let index = timeline.entries.length - 1; index >= 0; index -= 1) {
+    const entry = timeline.entries[index];
     if (entry?.kind === 'turn') {
       return entry;
     }
@@ -203,11 +360,11 @@ async function refreshSessionDetailInternal(fileId: string, sessionId: string): 
       if (latestState.sessionId !== sessionId) {
         return latestState;
       }
-      const timelineEntries = buildAgentTraceTimelineEntries(detail);
+      const timeline = buildAgentTraceTimelineStructure(detail);
       const latestTurnEntry = getLatestTimelineTurnEntry(detail);
       const selectedEntryExists =
         Boolean(latestState.selectedEntryKey) &&
-        timelineEntries.some((entry) => entry.key === latestState.selectedEntryKey);
+        timeline.selectableEntries.some((entry) => entry.key === latestState.selectedEntryKey);
       const followLatestTurn = latestState.followLatestTurn || !selectedEntryExists;
       return {
         ...latestState,
@@ -364,13 +521,13 @@ export function useAgentTraceSessionAnalysis(
 
   return React.useMemo(() => {
     const turns = sortAgentTraceTurns(snapshot.detail);
-    const timelineEntries = buildAgentTraceTimelineEntries(snapshot.detail);
+    const timeline = buildAgentTraceTimelineStructure(snapshot.detail);
     const latestTurnEntry = getLatestTimelineTurnEntry(snapshot.detail);
     const selectedEntry =
-      timelineEntries.find((entry) => entry.key === snapshot.selectedEntryKey)
+      timeline.selectableEntries.find((entry) => entry.key === snapshot.selectedEntryKey)
       ?? latestTurnEntry;
     const selectedTurn = selectedEntry?.kind === 'turn' ? selectedEntry.turn : null;
-    const selectedEvent = selectedEntry?.kind === 'event' ? selectedEntry.event : null;
+    const selectedEvent = selectedEntry && selectedEntry.kind !== 'turn' ? selectedEntry.event : null;
     const canJumpToLatestTurn = Boolean(
       latestTurnEntry?.key && selectedEntry?.key && latestTurnEntry.key !== selectedEntry.key,
     );
@@ -378,7 +535,8 @@ export function useAgentTraceSessionAnalysis(
     return {
       ...snapshot,
       turns,
-      timelineEntries,
+      timelineEntries: timeline.entries,
+      legacyEventEntries: timeline.legacyEvents,
       selectedEntry: selectedEntry ?? null,
       selectedTurn,
       selectedEvent,

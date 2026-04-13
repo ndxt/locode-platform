@@ -1,6 +1,6 @@
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
   AgentTraceClientEvent,
   AgentTraceDiagnosisSummary,
@@ -106,6 +106,7 @@ function createClientEvent(
     timestamp: overrides.timestamp ?? '2026-04-13T12:00:03.000Z',
     kind: overrides.kind ?? 'tool_result',
     summary: overrides.summary ?? 'tool failed',
+    ...(overrides.turnId ? { turnId: overrides.turnId } : {}),
     ...(overrides.role ? { role: overrides.role } : {}),
     ...(overrides.taskId ? { taskId: overrides.taskId } : {}),
     ...(overrides.payload ? { payload: overrides.payload } : {}),
@@ -147,6 +148,10 @@ async function clearTraceStore(): Promise<void> {
 describe('agent trace diagnosis', () => {
   beforeEach(async () => {
     await clearTraceStore();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it('prioritizes failed turn errors and tool failures for failed sessions', () => {
@@ -379,6 +384,34 @@ describe('agent trace diagnosis', () => {
     expect(detail?.diagnosis.reason ?? '').toContain('旧 trace 缺少数据库依赖');
   });
 
+  it('persists turnId for grouped client events and keeps legacy traces compatible', async () => {
+    const created = await agentTraceStore.createSession({
+      initialPrompt: '创建商机模块',
+      model: 'demo-model',
+    });
+
+    await agentTraceStore.appendClientEvent(created.sessionId, {
+      event: {
+        kind: 'tool_call',
+        turnId: 'turn-planner',
+        role: 'planner',
+        summary: 'list_files',
+        payload: {
+          toolName: 'list_files',
+          input: {
+            docType: 'page',
+          },
+        },
+      },
+    });
+
+    const detail = await agentTraceStore.getSession(created.sessionId);
+
+    expect(detail?.clientEvents).toHaveLength(1);
+    expect(detail?.clientEvents[0]?.turnId).toBe('turn-planner');
+    expect(detail?.clientEvents[0]?.payload?.['toolName']).toBe('list_files');
+  });
+
   it('deletes completed trace sessions and removes stale index entries', async () => {
     const created = await agentTraceStore.createSession({
       initialPrompt: '创建订单模块',
@@ -415,6 +448,29 @@ describe('agent trace diagnosis', () => {
       status: 409,
       message: '运行中或已暂停的 trace 会话不能删除。',
     });
+  });
+
+  it('auto-expires stale running sessions and then allows deletion', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-04-13T12:00:00.000Z'));
+
+    const created = await agentTraceStore.createSession({
+      initialPrompt: '卡住的运行会话',
+      model: 'demo-model',
+    });
+
+    vi.setSystemTime(new Date('2026-04-13T12:06:00.000Z'));
+
+    const summaries = await agentTraceStore.listSessions();
+    const summary = summaries.find((session) => session.id === created.sessionId);
+    const detail = await agentTraceStore.getSession(created.sessionId);
+    const deleteResult = await agentTraceStore.deleteSession(created.sessionId);
+
+    expect(summary?.status).toBe('failed');
+    expect(detail?.status).toBe('failed');
+    expect(detail?.clientEvents.at(-1)?.kind).toBe('final_status');
+    expect(detail?.clientEvents.at(-1)?.payload?.['reason']).toBe('stale_timeout');
+    expect(deleteResult.deleted).toBe(true);
   });
 
   it('clears history while keeping running and paused sessions', async () => {
@@ -455,6 +511,36 @@ describe('agent trace diagnosis', () => {
     );
     expect(summaries.every((session) => session.status === 'running' || session.status === 'paused'))
       .toBe(true);
+  });
+
+  it('clears stale active sessions once they are auto-closed', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-04-13T12:00:00.000Z'));
+
+    const running = await agentTraceStore.createSession({
+      initialPrompt: '过期运行会话',
+      model: 'demo-model',
+    });
+    const paused = await agentTraceStore.createSession({
+      initialPrompt: '过期暂停会话',
+      model: 'demo-model',
+    });
+
+    await agentTraceStore.appendClientEvent(paused.sessionId, {
+      event: {
+        kind: 'pause',
+        summary: 'planner 首轮已暂停',
+      },
+    });
+
+    vi.setSystemTime(new Date('2026-04-13T12:06:00.000Z'));
+
+    const result = await agentTraceStore.clearHistory();
+    const summaries = await agentTraceStore.listSessions();
+
+    expect(result.deletedSessionIds.sort()).toEqual([paused.sessionId, running.sessionId].sort());
+    expect(result.deletedCount).toBe(2);
+    expect(summaries).toEqual([]);
   });
 
   it('prunes missing session files from the index during list reads', async () => {

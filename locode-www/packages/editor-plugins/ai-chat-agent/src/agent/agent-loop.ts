@@ -952,11 +952,13 @@ export class AgentLoop {
     options: Pick<AgentRunOptions, 'onEvent'>,
     agentRole: AgentRuntimeRole,
     taskId?: string,
+    turnId?: string,
   ) {
     options.onEvent?.({
       type: 'tool_call',
       agentRole,
       ...(taskId ? { taskId } : {}),
+      ...(turnId ? { turnId } : {}),
       toolName,
       input,
     });
@@ -965,6 +967,7 @@ export class AgentLoop {
       type: 'tool_result',
       agentRole,
       ...(taskId ? { taskId } : {}),
+      ...(turnId ? { turnId } : {}),
       toolName,
       ok: true,
       summary: result.summary,
@@ -975,6 +978,7 @@ export class AgentLoop {
 
   private async listDatabaseSelectionCandidates(
     options: Pick<AgentRunOptions, 'onEvent'>,
+    turnId?: string,
   ): Promise<AgentDatabaseSelectionCandidate[]> {
     const result = await this.executeTool(
       this.executionTools.subset(['list_database_documents']),
@@ -982,6 +986,8 @@ export class AgentLoop {
       {},
       options,
       'planner',
+      undefined,
+      turnId,
     );
     const files = Array.isArray((result.output as { files?: unknown }).files)
       ? (result.output as { files: unknown[] }).files
@@ -1018,13 +1024,14 @@ export class AgentLoop {
   private async bindModelTaskDatabases(
     plan: AgentExecutionPlan,
     options: AgentRunOptions,
+    turnId?: string,
   ): Promise<AgentExecutionPlan> {
     const modelTasks = plan.tasks.filter((task) => task.docType === 'model');
     if (modelTasks.length === 0) {
       return plan;
     }
 
-    const candidates = await this.listDatabaseSelectionCandidates(options);
+    const candidates = await this.listDatabaseSelectionCandidates(options, turnId);
     if (candidates.length === 0) {
       throw new Error('当前没有可用数据库文档，模型任务无法继续执行。');
     }
@@ -1269,6 +1276,7 @@ export class AgentLoop {
           options,
           task.owner,
           task.id,
+          turnId,
         );
         if (!isReadOnlyToolName(parsedToolCall.name)) {
           hasExecutedMutatingTool = true;
@@ -1297,6 +1305,7 @@ export class AgentLoop {
           type: 'tool_result',
           agentRole: task.owner,
           taskId: task.id,
+          ...(turnId ? { turnId } : {}),
           toolName: parsedToolCall.name,
           ok: false,
           summary: message,
@@ -1580,10 +1589,11 @@ export class AgentLoop {
           throw new Error('Execution confirmation callback is unavailable');
         }
 
-        const executablePlan = await this.bindModelTaskDatabases(parsedExecutionPlan.plan, options);
+        const executablePlan = await this.bindModelTaskDatabases(parsedExecutionPlan.plan, options, turnId);
         options.onEvent?.({
           type: 'plan_parsed',
           agentRole: 'planner',
+          ...(turnId ? { turnId } : {}),
           plan: executablePlan,
         });
         this.emitStatus(options, 'planner', 'Waiting for execution confirmation');
@@ -1663,6 +1673,8 @@ export class AgentLoop {
           parsedToolCall.input,
           options,
           'planner',
+          undefined,
+          turnId,
         );
         const observationPrompt = createPlanningContinuationPrompt(
           parsedToolCall.name,
@@ -1695,6 +1707,7 @@ export class AgentLoop {
         options.onEvent?.({
           type: 'tool_result',
           agentRole: 'planner',
+          ...(turnId ? { turnId } : {}),
           toolName: parsedToolCall.name,
           ok: false,
           summary: message,

@@ -1,5 +1,5 @@
 import React from 'react';
-import { CheckCircle2, CircleAlert, RefreshCw } from 'lucide-react';
+import { CheckCircle2, ChevronDown, ChevronRight, CircleAlert, RefreshCw } from 'lucide-react';
 import type {
   AgentTraceClientEvent,
   AgentTraceModelTurn,
@@ -12,6 +12,9 @@ import {
   assessRepairCount,
   assessSessionTotalDuration,
   assessSlowestTurnDuration,
+  assessTurnDuration,
+  assessTurnInputTokens,
+  assessTurnOutputTokens,
   assessToolRetryCount,
   assessTurnTokens,
   assessWarningSeverity,
@@ -22,7 +25,11 @@ import {
 import { gradeAgentTraceSession } from '../trace/regression';
 import { useAgentTraceClientState } from '../trace/client-state';
 import {
+  type AgentTraceTimelineChildEventEntry,
   type AgentTraceTimelineEventEntry,
+  type AgentTraceTimelineLegacyEventEntry,
+  type AgentTraceTimelineSessionEventEntry,
+  type AgentTraceTimelineTurnEntry,
   useAgentTraceSessionAnalysis,
 } from '../trace/session-analysis-state';
 import {
@@ -146,7 +153,7 @@ function getTimelineEventLabel(event: AgentTraceTimelineEventEntry['event']): st
     case 'final_status':
       return '最终状态';
     default:
-      return event.kind;
+      return '事件';
   }
 }
 
@@ -222,7 +229,7 @@ function getTimelineEventSummary(
     case 'final_status':
       return event.summary;
     default:
-      return event.summary;
+      return '事件详情';
   }
 }
 
@@ -352,6 +359,239 @@ function EventMetaCard({
     <div className="rounded border border-border-ide bg-bg-canvas px-3 py-2">
       <div className="text-[10px] uppercase tracking-wider text-text-secondary">{label}</div>
       <div className="mt-1 text-[12px] leading-5 text-text-primary">{value}</div>
+    </div>
+  );
+}
+
+function TurnMetricBadge({
+  label,
+  value,
+  tone,
+}: {
+  label: string;
+  value: string;
+  tone: 'good' | 'warn' | 'critical' | 'neutral';
+}) {
+  return (
+    <span
+      className="rounded border border-border-ide px-2 py-0.5 text-[10px] text-text-secondary"
+      style={tone === 'neutral' ? undefined : getTraceHealthBadgeStyle(tone)}
+    >
+      {label} {value}
+    </span>
+  );
+}
+
+function formatTurnTokenValue(value: number | undefined): string {
+  if (value === undefined || value <= 0) {
+    return '-';
+  }
+  return `${value}`;
+}
+
+function TimelineEventButton({
+  entry,
+  isSelected,
+  onClick,
+  compact = false,
+}: {
+  entry:
+    | AgentTraceTimelineChildEventEntry
+    | AgentTraceTimelineSessionEventEntry
+    | AgentTraceTimelineLegacyEventEntry;
+  isSelected: boolean;
+  onClick: () => void;
+  compact?: boolean;
+}) {
+  const tone = getTimelineEventTone(entry.event);
+  const toolName = getTimelineEventToolName(entry.event);
+
+  return (
+    <button
+      type="button"
+      className={`w-full rounded border border-border-ide text-left transition-colors hover:bg-bg-canvas ${
+        compact ? 'px-2.5 py-2.5' : 'px-3 py-3'
+      } ${isSelected ? 'bg-bg-canvas' : ''}`}
+      onClick={onClick}
+    >
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <div
+            className={`truncate font-medium ${compact ? 'text-[11px]' : 'text-[12px]'}`}
+            style={getTraceHealthTextStyle(tone)}
+          >
+            {getTimelineEventLabel(entry.event)}
+          </div>
+          <div className={`mt-1 truncate text-text-muted ${compact ? 'text-[9px]' : 'text-[10px]'}`}>
+            {describeTimelineEventScope(entry.event)}
+          </div>
+          <div className={`mt-1 flex flex-wrap items-center gap-1.5 text-text-secondary ${compact ? 'text-[9px]' : 'text-[10px]'}`}>
+            {toolName ? (
+              <>
+                <span>{toolName}</span>
+                <span>·</span>
+              </>
+            ) : null}
+            <span
+              className="rounded border px-1.5 py-0.5"
+              style={getTraceHealthBadgeStyle(tone)}
+            >
+              {getTimelineEventStateLabel(entry.event)}
+            </span>
+          </div>
+          <div
+            className={`mt-2 line-clamp-2 ${compact ? 'text-[10px]' : 'text-[11px]'} ${
+              tone === 'critical' ? 'text-red-400' : 'text-text-secondary'
+            }`}
+          >
+            {getTimelineEventSummary(entry.event)}
+          </div>
+        </div>
+        <div className={`shrink-0 text-right text-text-muted ${compact ? 'text-[9px]' : 'text-[10px]'}`}>
+          <div>{formatAgentTraceTime(entry.event.timestamp)}</div>
+        </div>
+      </div>
+    </button>
+  );
+}
+
+function TurnTimelineCard({
+  entry,
+  warning,
+  isLast,
+  isSelected,
+  isChildSelected,
+  collapsed,
+  onToggleCollapse,
+  onSelectTurn,
+  onSelectEvent,
+  selectedEntryKey,
+}: {
+  entry: AgentTraceTimelineTurnEntry;
+  warning?: AgentTraceWarning | undefined;
+  isLast: boolean;
+  isSelected: boolean;
+  isChildSelected: boolean;
+  collapsed: boolean;
+  onToggleCollapse: () => void;
+  onSelectTurn: () => void;
+  onSelectEvent: (eventId: string) => void;
+  selectedEntryKey?: string | undefined;
+}) {
+  const turn = entry.turn;
+  const issueText = turn.error || warning?.message;
+  const isActive = isSelected || isChildSelected;
+  const durationTone = assessTurnDuration(turn.durationMs).level;
+  const firstTokenTone = assessFirstTokenLatency(turn.firstTokenLatencyMs).level;
+  const inputTokensTone = assessTurnInputTokens(turn.role, turn.tokensUsed?.input).level;
+  const outputTokensTone = assessTurnOutputTokens(turn.role, turn.tokensUsed?.output).level;
+
+  return (
+    <div className="relative pl-6">
+      {!isLast ? (
+        <div className="absolute left-[7px] top-5 bottom-[-18px] w-px bg-border-ide" />
+      ) : null}
+      <span
+        className={`absolute left-0 top-4 inline-block h-[14px] w-[14px] rounded-full border ${
+          isActive
+            ? 'border-[var(--primary)] bg-[var(--primary-bg)]'
+            : 'border-border-ide bg-bg-canvas'
+        }`}
+      />
+
+      <div className={`mb-3 rounded border border-border-ide ${isActive ? 'bg-bg-canvas' : ''}`}>
+        <div className="flex items-stretch">
+          {entry.children.length > 0 ? (
+            <button
+              type="button"
+              className="flex w-9 shrink-0 items-center justify-center text-text-secondary transition-colors hover:text-text-primary"
+              onClick={onToggleCollapse}
+              aria-label={`${collapsed ? '展开' : '折叠'} ${getAgentTraceTurnHeadline(turn)}`}
+            >
+              {collapsed ? <ChevronRight size={14} /> : <ChevronDown size={14} />}
+            </button>
+          ) : (
+            <div className="w-3 shrink-0" />
+          )}
+          <button
+            type="button"
+            className="min-w-0 flex-1 px-3 py-3 text-left transition-colors hover:bg-bg-canvas"
+            onClick={onSelectTurn}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div className="min-w-0 flex-1">
+                <div className="truncate text-[12px] font-medium text-text-primary">
+                  {getAgentTraceTurnHeadline(turn)}
+                </div>
+                <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px] text-text-secondary">
+                  <span>{turn.model}</span>
+                  <span>·</span>
+                  <span>{formatAgentTraceStatus(turn.status)}</span>
+                  <span>·</span>
+                  <span>{getAgentTraceTurnLabel(turn)}</span>
+                </div>
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  <TurnMetricBadge
+                    label="耗时"
+                    value={formatAgentTraceDuration(turn.durationMs)}
+                    tone={durationTone}
+                  />
+                  <TurnMetricBadge
+                    label="首字"
+                    value={formatAgentTraceDuration(turn.firstTokenLatencyMs)}
+                    tone={firstTokenTone}
+                  />
+                  <TurnMetricBadge
+                    label="输入"
+                    value={formatTurnTokenValue(turn.tokensUsed?.input)}
+                    tone={inputTokensTone}
+                  />
+                  <TurnMetricBadge
+                    label="输出"
+                    value={formatTurnTokenValue(turn.tokensUsed?.output)}
+                    tone={outputTokensTone}
+                  />
+                </div>
+                {issueText ? (
+                  <div
+                    className={`mt-2 line-clamp-2 text-[11px] ${
+                      turn.error ? 'text-red-400' : 'text-text-secondary'
+                    }`}
+                  >
+                    {issueText}
+                  </div>
+                ) : turn.taskSummary ? (
+                  <div className="mt-2 line-clamp-2 text-[11px] text-text-secondary">
+                    {turn.taskSummary}
+                  </div>
+                ) : null}
+              </div>
+              <div className="shrink-0 text-right text-[10px] text-text-muted">
+                <div>{formatAgentTraceTime(turn.startedAt)}</div>
+                {turn.finishedAt ? (
+                  <div className="mt-1">{formatAgentTraceTime(turn.finishedAt)}</div>
+                ) : null}
+              </div>
+            </div>
+          </button>
+        </div>
+
+        {!collapsed && entry.children.length > 0 ? (
+          <div className="border-t border-border-ide px-3 pb-3 pt-2">
+            <div className="ml-4 space-y-2 border-l border-border-ide pl-3">
+              {entry.children.map((childEntry) => (
+                <TimelineEventButton
+                  key={childEntry.key}
+                  entry={childEntry}
+                  compact
+                  isSelected={selectedEntryKey === childEntry.key}
+                  onClick={() => onSelectEvent(childEntry.event.id)}
+                />
+              ))}
+            </div>
+          </div>
+        ) : null}
+      </div>
     </div>
   );
 }
@@ -853,10 +1093,26 @@ function AgentTraceSessionPanel({
   const isCurrentSession = traceCurrentSessionId === sessionId;
   const headerLabel = detail?.taskSummary || fileName || resolveAgentTraceSessionLabel(sessionId);
   const [activeTab, setActiveTab] = React.useState<AgentTraceDetailTab>('diagnosis');
+  const [collapsedTurnIds, setCollapsedTurnIds] = React.useState<Record<string, boolean>>({});
 
   React.useEffect(() => {
     setActiveTab('diagnosis');
+    setCollapsedTurnIds({});
   }, [sessionId]);
+
+  React.useEffect(() => {
+    if (selectedEntry?.kind !== 'child-event') {
+      return;
+    }
+    setCollapsedTurnIds((current) => (
+      current[selectedEntry.parentTurnId]
+        ? {
+            ...current,
+            [selectedEntry.parentTurnId]: false,
+          }
+        : current
+    ));
+  }, [selectedEntry]);
 
   const openRawPrompt = React.useCallback(() => {
     if (detail?.diagnosis.primaryTurnId) {
@@ -964,149 +1220,109 @@ function AgentTraceSessionPanel({
           ) : null}
           {!detail ? (
             <EmptyState>当前 session 暂无分析数据。</EmptyState>
-          ) : analysis.timelineEntries.length === 0 ? (
+          ) : analysis.timelineEntries.length === 0 && analysis.legacyEventEntries.length === 0 ? (
             <EmptyState>当前 session 还没有可展示的 timeline 事件。</EmptyState>
           ) : (
-            analysis.timelineEntries.map((entry, index) => {
-              const isSelected = selectedEntry?.key === entry.key;
-              const isLast = index === analysis.timelineEntries.length - 1;
+            <>
+              {analysis.timelineEntries.map((entry, index) => {
+                const isLastTopLevel =
+                  index === analysis.timelineEntries.length - 1
+                  && analysis.legacyEventEntries.length === 0;
 
-              if (entry.kind === 'turn') {
-                const warning = getTurnWarning(detail.scorecard.warnings, entry.turn.id);
-                const issueText = entry.turn.error || warning?.message;
+                if (entry.kind === 'turn') {
+                  const isChildSelected =
+                    selectedEntry?.kind === 'child-event'
+                    && selectedEntry.parentTurnId === entry.turn.id;
+                  const warning = getTurnWarning(detail.scorecard.warnings, entry.turn.id);
+                  const collapsed = collapsedTurnIds[entry.turn.id] === true;
+                  return (
+                    <TurnTimelineCard
+                      key={entry.key}
+                      entry={entry}
+                      warning={warning}
+                      isLast={isLastTopLevel}
+                      isSelected={selectedEntry?.key === entry.key}
+                      isChildSelected={isChildSelected}
+                      collapsed={collapsed}
+                      selectedEntryKey={selectedEntry?.key}
+                      onToggleCollapse={() => {
+                        if (!collapsed && isChildSelected) {
+                          analysis.selectTurn(entry.turn.id);
+                        }
+                        setCollapsedTurnIds((current) => ({
+                          ...current,
+                          [entry.turn.id]: !collapsed,
+                        }));
+                      }}
+                      onSelectTurn={() => analysis.selectTurn(entry.turn.id)}
+                      onSelectEvent={(eventId) => analysis.selectEvent(eventId)}
+                    />
+                  );
+                }
+
                 return (
                   <div key={entry.key} className="relative pl-6">
-                    {!isLast ? (
+                    {!isLastTopLevel ? (
                       <div className="absolute left-[7px] top-5 bottom-[-18px] w-px bg-border-ide" />
                     ) : null}
                     <span
                       className={`absolute left-0 top-4 inline-block h-[14px] w-[14px] rounded-full border ${
-                        isSelected
+                        selectedEntry?.key === entry.key
                           ? 'border-[var(--primary)] bg-[var(--primary-bg)]'
-                          : 'border-border-ide bg-bg-canvas'
+                          : getTimelineEventTone(entry.event) === 'critical'
+                            ? 'border-red-500/50 bg-red-500/10'
+                            : getTimelineEventTone(entry.event) === 'warn'
+                              ? 'border-amber-500/50 bg-amber-500/10'
+                              : 'border-border-ide bg-bg-canvas'
                       }`}
                     />
-                    <button
-                      type="button"
-                      className={`mb-3 w-full rounded border border-border-ide px-3 py-3 text-left transition-colors hover:bg-bg-canvas ${
-                        isSelected ? 'bg-bg-canvas' : ''
-                      }`}
-                      onClick={() => analysis.selectTurn(entry.turn.id)}
-                    >
-                      <div className="flex items-start justify-between gap-3">
-                        <div className="min-w-0 flex-1">
-                          <div className="truncate text-[12px] font-medium text-text-primary">
-                            {getAgentTraceTurnHeadline(entry.turn)}
-                          </div>
-                          <div className="mt-1 truncate text-[10px] text-text-muted">
-                            {getAgentTraceTurnLabel(entry.turn)}
-                          </div>
-                          <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px] text-text-secondary">
-                            <span>{entry.turn.model}</span>
-                            <span>·</span>
-                            <span>{formatAgentTraceStatus(entry.turn.status)}</span>
-                            <span>·</span>
-                            <span>{formatAgentTraceDuration(entry.turn.durationMs)}</span>
-                            <span>·</span>
-                            <span>
-                              {entry.turn.tokensUsed?.total
-                                ? `${entry.turn.tokensUsed.total} tokens`
-                                : 'tokens -'}
-                            </span>
-                          </div>
-                          {issueText ? (
-                            <div
-                              className={`mt-2 line-clamp-2 text-[11px] ${
-                                entry.turn.error ? 'text-red-400' : 'text-text-secondary'
-                              }`}
-                            >
-                              {issueText}
-                            </div>
-                          ) : entry.turn.taskSummary ? (
-                            <div className="mt-2 line-clamp-2 text-[11px] text-text-secondary">
-                              {entry.turn.taskSummary}
-                            </div>
-                          ) : null}
-                        </div>
-                        <div className="shrink-0 text-right text-[10px] text-text-muted">
-                          <div>{formatAgentTraceTime(entry.turn.startedAt)}</div>
-                          {entry.turn.finishedAt ? (
-                            <div className="mt-1">{formatAgentTraceTime(entry.turn.finishedAt)}</div>
-                          ) : null}
-                        </div>
-                      </div>
-                    </button>
+                    <div className="mb-3">
+                      <TimelineEventButton
+                        entry={entry}
+                        isSelected={selectedEntry?.key === entry.key}
+                        onClick={() => analysis.selectEvent(entry.event.id)}
+                      />
+                    </div>
                   </div>
                 );
-              }
+              })}
 
-              const tone = getTimelineEventTone(entry.event);
-              const toolName = getTimelineEventToolName(entry.event);
-
-              return (
-                <div key={entry.key} className="relative pl-6">
-                  {!isLast ? (
-                    <div className="absolute left-[7px] top-5 bottom-[-18px] w-px bg-border-ide" />
-                  ) : null}
-                  <span
-                    className={`absolute left-0 top-4 inline-block h-[14px] w-[14px] rounded-full border ${
-                      isSelected
-                        ? 'border-[var(--primary)] bg-[var(--primary-bg)]'
-                        : tone === 'critical'
-                          ? 'border-red-500/50 bg-red-500/10'
-                          : tone === 'warn'
-                            ? 'border-amber-500/50 bg-amber-500/10'
-                            : 'border-border-ide bg-bg-canvas'
-                    }`}
-                  />
-                  <button
-                    type="button"
-                    className={`mb-3 w-full rounded border border-border-ide px-3 py-3 text-left transition-colors hover:bg-bg-canvas ${
-                      isSelected ? 'bg-bg-canvas' : ''
-                    }`}
-                    onClick={() => analysis.selectEvent(entry.event.id)}
-                  >
-                    <div className="flex items-start justify-between gap-3">
-                      <div className="min-w-0 flex-1">
-                        <div
-                          className="truncate text-[12px] font-medium"
-                          style={getTraceHealthTextStyle(tone)}
-                        >
-                          {getTimelineEventLabel(entry.event)}
-                        </div>
-                        <div className="mt-1 truncate text-[10px] text-text-muted">
-                          {describeTimelineEventScope(entry.event)}
-                        </div>
-                        <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px] text-text-secondary">
-                          {toolName ? (
-                            <>
-                              <span>{toolName}</span>
-                              <span>·</span>
-                            </>
-                          ) : null}
-                          <span
-                            className="rounded border px-1.5 py-0.5"
-                            style={getTraceHealthBadgeStyle(tone)}
-                          >
-                            {getTimelineEventStateLabel(entry.event)}
-                          </span>
-                        </div>
-                        <div
-                          className={`mt-2 line-clamp-2 text-[11px] ${
-                            tone === 'critical' ? 'text-red-400' : 'text-text-secondary'
+              {analysis.legacyEventEntries.length > 0 ? (
+                <div className="border-t border-border-ide pt-3">
+                  <div className="mb-2 text-[11px] font-medium text-text-primary">
+                    旧版 / 未归属事件
+                  </div>
+                  <div className="mb-3 text-[10px] text-text-secondary">
+                    这些事件缺少父级 turn 标识，保留为平铺展示。
+                  </div>
+                  <div className="space-y-3">
+                    {analysis.legacyEventEntries.map((entry, index) => (
+                      <div key={entry.key} className="relative pl-6">
+                        {index < analysis.legacyEventEntries.length - 1 ? (
+                          <div className="absolute left-[7px] top-5 bottom-[-18px] w-px bg-border-ide" />
+                        ) : null}
+                        <span
+                          className={`absolute left-0 top-4 inline-block h-[14px] w-[14px] rounded-full border ${
+                            selectedEntry?.key === entry.key
+                              ? 'border-[var(--primary)] bg-[var(--primary-bg)]'
+                              : getTimelineEventTone(entry.event) === 'critical'
+                                ? 'border-red-500/50 bg-red-500/10'
+                                : getTimelineEventTone(entry.event) === 'warn'
+                                  ? 'border-amber-500/50 bg-amber-500/10'
+                                  : 'border-border-ide bg-bg-canvas'
                           }`}
-                        >
-                          {getTimelineEventSummary(entry.event)}
-                        </div>
+                        />
+                        <TimelineEventButton
+                          entry={entry}
+                          isSelected={selectedEntry?.key === entry.key}
+                          onClick={() => analysis.selectEvent(entry.event.id)}
+                        />
                       </div>
-                      <div className="shrink-0 text-right text-[10px] text-text-muted">
-                        <div>{formatAgentTraceTime(entry.event.timestamp)}</div>
-                      </div>
-                    </div>
-                  </button>
+                    ))}
+                  </div>
                 </div>
-              );
-            })
+              ) : null}
+            </>
           )}
         </div>
       </div>

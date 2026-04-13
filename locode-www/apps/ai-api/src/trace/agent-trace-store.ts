@@ -23,6 +23,7 @@ const TRACE_INDEX_FILE = path.join(TRACE_ROOT_DIR, 'index.json');
 const TRACE_INDEX_VERSION = 1;
 const MAX_TRACE_SESSIONS = 500;
 const TRACE_RETENTION_DAYS = 14;
+const ACTIVE_TRACE_STALE_MS = 5 * 60 * 1000;
 
 interface TraceIndexPayload {
   version: number;
@@ -790,6 +791,76 @@ function canDeleteTraceHistorySession(
   return session?.status !== 'running' && session?.status !== 'paused';
 }
 
+function isActiveTraceSessionStale(
+  session: Pick<AgentTraceSessionSummary, 'status' | 'updatedAt'>,
+): boolean {
+  if (session.status !== 'running' && session.status !== 'paused') {
+    return false;
+  }
+  return Date.now() - Date.parse(session.updatedAt) > ACTIVE_TRACE_STALE_MS;
+}
+
+function getStaleSessionTerminalStatus(status: AgentTraceSessionStatus): AgentTraceSessionStatus {
+  return status === 'paused' ? 'cancelled' : 'failed';
+}
+
+function getStaleSessionReason(status: AgentTraceSessionStatus): string {
+  return status === 'paused'
+    ? 'Trace 会话长时间未继续执行，已自动标记为已取消。'
+    : 'Trace 会话长时间未更新，已自动标记为失败。';
+}
+
+async function expireStaleActiveSessionIfNeeded(
+  detail: AgentTraceSessionDetail,
+): Promise<AgentTraceSessionDetail> {
+  if (!isActiveTraceSessionStale(detail)) {
+    return detail;
+  }
+
+  const terminalStatus = getStaleSessionTerminalStatus(detail.status);
+  const staleReason = getStaleSessionReason(detail.status);
+  const finalizedAt = nowIsoString();
+  const hasFinalStatus = detail.clientEvents.some((event) => event.kind === 'final_status');
+  const nextTurns = detail.modelTurns.map((turn) =>
+    turn.status === 'running'
+      ? {
+          ...turn,
+          finishedAt: finalizedAt,
+          status: 'failed' as const,
+          error: turn.error ?? staleReason,
+        }
+      : turn,
+  );
+  const nextClientEvents = hasFinalStatus
+    ? detail.clientEvents
+    : [
+        ...detail.clientEvents,
+        {
+          id: createId('trace-event'),
+          traceSessionId: detail.id,
+          timestamp: finalizedAt,
+          kind: 'final_status',
+          summary: staleReason,
+          payload: {
+            status: terminalStatus,
+            reason: 'stale_timeout',
+            autoClosed: true,
+          },
+        } satisfies AgentTraceClientEvent,
+      ];
+
+  const nextDetail = hydrateDetail({
+    ...detail,
+    status: terminalStatus,
+    updatedAt: finalizedAt,
+    modelTurns: nextTurns,
+    clientEvents: nextClientEvents,
+  });
+  await writeSession(nextDetail);
+  await refreshIndex(nextDetail);
+  return nextDetail;
+}
+
 async function refreshIndex(detail: AgentTraceSessionDetail): Promise<void> {
   const index = await readIndex();
   const nextSessions = index.sessions.filter((session) => session.id !== detail.id);
@@ -917,6 +988,7 @@ export const agentTraceStore = {
         traceSessionId: sessionId,
         timestamp: request.event.timestamp ?? nowIsoString(),
         kind: request.event.kind,
+        ...(request.event.turnId ? { turnId: request.event.turnId } : {}),
         ...(request.event.role ? { role: request.event.role } : {}),
         ...(request.event.taskId ? { taskId: request.event.taskId } : {}),
         summary: request.event.summary,
@@ -1062,9 +1134,12 @@ export const agentTraceStore = {
   async deleteSession(sessionId: string): Promise<DeleteAgentTraceSessionResult> {
     return runExclusive(async () => {
       await ensureStore();
+      const existingDetail = await readSession(sessionId);
+      const detail = existingDetail
+        ? await expireStaleActiveSessionIfNeeded(existingDetail)
+        : null;
       const index = await pruneStaleIndexSessions(await readIndex());
       const indexedSession = index.sessions.find((session) => session.id === sessionId);
-      const detail = await readSession(sessionId);
       const protectedSession = detail ?? indexedSession;
 
       if (protectedSession && !canDeleteTraceHistorySession(protectedSession)) {
@@ -1089,6 +1164,16 @@ export const agentTraceStore = {
   async clearHistory(): Promise<ClearAgentTraceSessionsResult> {
     return runExclusive(async () => {
       await ensureStore();
+      const initialIndex = await pruneStaleIndexSessions(await readIndex());
+      for (const session of initialIndex.sessions) {
+        if (session.status !== 'running' && session.status !== 'paused') {
+          continue;
+        }
+        const detail = await readSession(session.id);
+        if (detail) {
+          await expireStaleActiveSessionIfNeeded(detail);
+        }
+      }
       const index = await pruneStaleIndexSessions(await readIndex());
       const retainedSessions = index.sessions.filter((session) => !canDeleteTraceHistorySession(session));
       const deletedSessionIds = index.sessions
@@ -1112,38 +1197,42 @@ export const agentTraceStore = {
     return runExclusive(async () => {
       await ensureStore();
       const index = await pruneStaleIndexSessions(await readIndex());
-      const sessions = await Promise.all(
-        index.sessions.map(async (session) => {
-          if (session.diagnosis) {
-            return session;
-          }
-          const detail = await readSession(session.id);
-          if (!detail) {
-            return {
-              ...session,
-              diagnosis: buildFallbackDiagnosis(session),
-            };
-          }
-          return buildSummary(hydrateDetail(detail));
-        }),
-      );
+      const sessions: AgentTraceSessionSummary[] = [];
+      for (const session of index.sessions) {
+        const detail = await readSession(session.id);
+        if (!detail) {
+          sessions.push(
+            session.diagnosis
+              ? session
+              : {
+                  ...session,
+                  diagnosis: buildFallbackDiagnosis(session),
+                },
+          );
+          continue;
+        }
+        const nextDetail = await expireStaleActiveSessionIfNeeded(detail);
+        const hydratedDetail = nextDetail.diagnosis ? nextDetail : hydrateDetail(nextDetail);
+        sessions.push(buildSummary(hydratedDetail));
+      }
       return sessions.sort((left, right) => right.updatedAt.localeCompare(left.updatedAt));
     });
   },
 
   async getSession(sessionId: string): Promise<AgentTraceSessionDetail | null> {
-    await ensureStore();
-    const detail = await readSession(sessionId);
-    if (!detail) {
-      await runExclusive(async () => {
+    return runExclusive(async () => {
+      await ensureStore();
+      const detail = await readSession(sessionId);
+      if (!detail) {
         const index = await readIndex();
         const nextSessions = index.sessions.filter((session) => session.id !== sessionId);
         if (nextSessions.length !== index.sessions.length) {
           await writeIndex(nextSessions);
         }
-      });
-      return null;
-    }
-    return detail ? hydrateDetail(detail) : null;
+        return null;
+      }
+      const nextDetail = await expireStaleActiveSessionIfNeeded(detail);
+      return hydrateDetail(nextDetail);
+    });
   },
 };
