@@ -16,7 +16,9 @@
                     :style="{ filter: useDark ? 'invert(1)' : 'none' }" style="cursor: pointer" @click="clickDark" />
             </a-tooltip>
             <a-dropdown placement="bottom">
-                <span class="tenant">{{ userInfo?.tenant?.tenantName || '暂无租户' }} / {{ userInfo.userName }}</span>
+                <span class="tenant">
+                    {{ userInfo?.tenant?.tenantName || '暂无租户' }} / {{ userInfo.userName }}（{{ tenantRole }}）
+                </span>
                 <template #overlay>
                     <a-menu v-if="!!route.path.indexOf('/app/')" :items="tenants" v-model:selectedKeys="selected"
                         @click="select" />
@@ -47,6 +49,7 @@ const route = useRoute()
 const router = useRouter()
 const store = useStore()
 const userInfo = computed(() => store.getters.userInfo)
+const tenantRole = computed(() => store.getters.getDict('TENANT_ROLE')?.find(f => f.dataCode === userInfo.value?.tenantRole)?.dataValue || '其他')
 const useDark = computed(() => store.getters.useDark)
 const tenants = computed(() => userInfo.value.tenants?.map(v => ({ key: v.topUnit, label: v.tenantName })) || [])
 const clickDark = () => store.dispatch('setTheme', !useDark.value)

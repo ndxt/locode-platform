@@ -6,30 +6,17 @@
         <a-tab-pane key="U" tab="待审核用户" />
         <a-tab-pane key="T" tab="待用户确认" />
       </a-tabs>
-      <Form
-        layout="inline"
-        :items="
-          reloadUserItem({
-            reloadLeft,
-            banCheckbox: activeLeft !== 'O' || !userList.params.unitCode,
-          })
-        "
-        :data="userList.params"
-        @finish="reloadLeft"
-        style="margin-bottom: 10px"
-      >
+      <Form layout="inline" :items="reloadUserItem({
+        reloadLeft,
+        banCheckbox: activeLeft !== 'O' || !userList.params.unitCode,
+      })
+        " :data="userList.params" @finish="reloadLeft" style="margin-bottom: 10px">
         <template #operation>
           <SetUser v-if="isSA && activeLeft === 'O'" @ok="userList.reload" />
         </template>
       </Form>
-      <Table
-        v-if="activeLeft === 'O'"
-        ref="UserTableRef"
-        :column="isSA ? 'systemUserColumn' : 'systemUserColumnHideO'"
-        :query="userApi.list"
-        :selection="{ type: 'radio' }"
-        @select="userList.select"
-      >
+      <Table v-if="activeLeft === 'O'" ref="UserTableRef" column="systemUserColumn" :query="userApi.list"
+        :selection="{ type: 'radio' }" @select="userList.select">
         <template v-slot:operation="row">
           <template v-if="isSA">
             <SetUser :row="row" @ok="userList.reload" />
@@ -40,25 +27,15 @@
           </template>
         </template>
       </Table>
-      <Table
-        v-else
-        ref="CheckTableRef"
-        column="systemUserWaitColumn"
-        :query="orgApi.applyList"
-        :selection="{ type: 'radio' }"
-        @select="userList.select"
-      >
+      <Table v-else ref="CheckTableRef" column="systemUserWaitColumn" :query="orgApi.applyList"
+        :selection="{ type: 'radio' }" @select="userList.select">
         <template #operation="row">
           <CheckUser v-if="activeLeft === 'U'" :row="row" @ok="userCheckWait.reload" />
           <template v-else>
             <a-tooltip v-if="row.applyState === 'R'" title="已拒绝" placement="right">
               <FrownOutlined class="red" style="cursor: default" />
             </a-tooltip>
-            <a-popconfirm
-              v-else
-              :title="`撤销邀请（${row.userName}）加入？`"
-              @confirm="userCheckWait.revoke(row)"
-            >
+            <a-popconfirm v-else :title="`撤销邀请（${row.userName}）加入？`" @confirm="userCheckWait.revoke(row)">
               <a-tooltip title="撤销" placement="right">
                 <UndoOutlined class="orange" />
               </a-tooltip>
@@ -93,19 +70,10 @@
       <template v-if="activeLeft === 'O'">
         <div class="title">
           用户机构
-          <SetUserUnit
-            v-if="isSA && Object.keys(userList.selected).length"
-            :user="userList.selected"
-            :disabledUnit="userUnitRole.listUnit"
-            @ok="userUnitRole.reloadUnit"
-          />
+          <SetUserUnit v-if="isSA && Object.keys(userList.selected).length" :user="userList.selected"
+            :disabledUnit="userUnitRole.listUnit" @ok="userUnitRole.reloadUnit" />
         </div>
-        <Table
-          ref="UnitTableRef"
-          :column="isSA ? 'systemUserUnitColumn' : 'systemUserUnitColumnHideO'"
-          :query="orgApi.listUserUnit"
-          style="flex: 1"
-        >
+        <Table ref="UnitTableRef" column="systemUserUnitColumn" :query="orgApi.listUserUnit" style="flex: 1">
           <template v-slot:unitName="row">
             <a-tooltip :title="`${row.unitPathName || ''}/${row.unitName}`" placement="left">
               {{ row.unitName }}
@@ -114,11 +82,8 @@
           <template v-slot:operation="row">
             <template v-if="isSA">
               <SetUserUnit :row="row" @ok="userUnitRole.reloadUnit" />
-              <a-popconfirm
-                :title="`删除用户（${userList.selected.userName}）的机构（${row.unitName}）中？`"
-                placement="topRight"
-                @confirm="userUnitRole.removeUnit(row)"
-              >
+              <a-popconfirm :title="`删除用户（${userList.selected.userName}）的机构（${row.unitName}）中？`" placement="topRight"
+                @confirm="userUnitRole.removeUnit(row)">
                 <DeleteOutlined v-if="userUnitRole.listUnit.length > 1" class="red" />
               </a-popconfirm>
             </template>
@@ -126,24 +91,13 @@
         </Table>
         <div class="title">
           用户角色
-          <SetUserRole
-            v-if="isSA && Object.keys(userList.selected).length"
-            :user="userList.selected"
-            @ok="userUnitRole.reloadRole"
-          />
+          <SetUserRole v-if="isSA && Object.keys(userList.selected).length" :user="userList.selected"
+            @ok="userUnitRole.reloadRole" />
         </div>
-        <Table
-          ref="RoleTableRef"
-          :column="isSA ? 'systemUserRoleColumn' : 'systemUserRoleColumnHideO'"
-          :query="powerApi.listUserRole"
-          style="flex: 1"
-        >
+        <Table ref="RoleTableRef" column="systemUserRoleColumn" :query="powerApi.listUserRole" style="flex: 1">
           <template v-slot:operation="row">
-            <a-popconfirm
-              :title="`删除用户（${userList.selected.userName}）的角色（${row.roleName}）？`"
-              placement="topRight"
-              @confirm="userUnitRole.removeRole(row)"
-            >
+            <a-popconfirm :title="`删除用户（${userList.selected.userName}）的角色（${row.roleName}）？`" placement="topRight"
+              @confirm="userUnitRole.removeRole(row)">
               <DeleteOutlined v-if="isSA" class="red" />
             </a-popconfirm>
           </template>
@@ -226,9 +180,9 @@ const userList = reactive({
     const { userCode, loginName } = row || {};
     const { code, data } = await (activeLeft.value === 'O'
       ? userApi.get({
-          topUnit: topUnit.value,
-          userCode,
-        })
+        topUnit: topUnit.value,
+        userCode,
+      })
       : userApi.exactQueryUser({ loginName })); // 未加入的用户没权限调用userApi.get，只能暂时调用exactQueryUser来展示右侧信息
     if (code === 0 && data) {
       userList.selected = (activeLeft.value === 'O' ? data : data?.[0]) || {};
