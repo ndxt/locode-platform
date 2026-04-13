@@ -12,8 +12,8 @@
     { key: 'button', type: 'Button', property: { class: 'blue', htmlType: 'submit' } },
     { key: 'operation' },
 ]
-export const addDictItem = ({ isSystem }) => [
-    isSystem ? { key: 'catalogCode', label: '编码', type: 'Input', validate: true } : '',
+export const addDictItem = [
+    { key: 'catalogCode', label: '编码', type: 'Input', validate: true },
     { key: 'catalogName', label: '名称', type: 'Input', validate: true },
     {
         key: 'catalogType', label: '类别', type: 'RadioGroup',

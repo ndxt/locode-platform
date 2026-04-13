@@ -49,11 +49,16 @@ export default createStore({
       token: {},
     },
     userInfo: null,
-    isSystem: true,
-    isAdmin: true,
+    isSystem: false,
+    isAdmin: false,
     appInfo: {},
-    dict: {
-      // 以下暂时写死，其它字典会发请求后暂存
+    dict: {      // 以下暂时写死，其它字典会发请求后暂存
+      TENANT_ROLE: [
+        { dataCode: 'tenantOwner', dataValue: '租户拥有者' },
+        { dataCode: 'tenantAdmin', dataValue: '租户管理员' },
+        { dataCode: 'orgAdmin', dataValue: '组织管理员' },
+        { dataCode: 'resourceAdmin', dataValue: '资源管理员' },
+      ],
       INDEX_TYPE: [
         { dataCode: 'NORMAL', dataValue: 'NORMAL' },
         { dataCode: 'UNIQUE', dataValue: 'UNIQUE' },
@@ -163,6 +168,8 @@ export default createStore({
     },
     clearState(state) {
       state.userInfo = null;
+      state.isSystem = false
+      state.isAdmin = false
       state.appInfo = {};
     },
   },
@@ -170,7 +177,7 @@ export default createStore({
     async reloadUser({ getters, commit }, mode = 'info') {
       const [
         { code: userCode, data: userData },
-        { code: loginCode, data: loginData },
+        { code: loginCode, data: loginInfo },
         { code: appSetCode, data: appSetData },
         { code: tenantsCode, data: tenantsData },
       ] = await Promise.all([
@@ -185,8 +192,8 @@ export default createStore({
       }
       if (loginCode === 0) {
         Object.assign(userInfo, { loginInfo: loginData });
-        // { appSet: { locode: { topUnit: loginData.topUnit } } }
       }
+      delete userInfo.topUnit // 这一级不需要，从appSet或tenantsData[0]获取
       Object.assign(userInfo, { appSet: { locode: {} } });
       if (appSetCode === 0) {
         userInfo.appSet.locode = appSetData;
@@ -200,17 +207,25 @@ export default createStore({
         }
       }
       if (topUnit) {
-        const { code, data } = await tenantApi.get(topUnit); // 当前租户信息
-        if (code === 0) {
-          Object.assign(userInfo, { tenant: data });
+        const [
+          { code: tenantCode, data: tenantData },
+          { code: userPowerCode, data: userPowerData },
+        ] = await Promise.all([
+          tenantApi.get(topUnit), // 当前租户信息
+          authApi.userPower(topUnit), // 当前用户权限
+        ])
+        if (tenantCode === 0) {
+          Object.assign(userInfo, { tenant: tenantData });
         }
-        const { code: powerCode, data: powerData } = await authApi.userPower(topUnit);
-        if (powerCode === 0) {
-          const tenantRole = powerData.userGroupRoles?.[topUnit]?.roleCode || '';
-          Object.assign(userInfo, { tenantRole });
+        if (userPowerCode === 0) {
+          Object.assign(userInfo, { tenantRole: userPowerData.userGroupRoles?.[topUnit]?.roleCode || '' });
         }
       }
-      commit('setState', { userInfo });
+      commit('setState', {
+        userInfo,
+        isSystem: topUnit === 'system',
+        isAdmin: ['tenantOwner', 'tenantAdmin', 'orgAdmin'].includes(userInfo?.tenantRole),
+      });
       setCache('userInfo', userInfo);
       return userInfo;
     },

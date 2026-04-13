@@ -12,7 +12,7 @@
                         <div v-if="getData(current)" class="text">{{ getData(current).workDayDesc }}</div>
                     </div>
                     <template #overlay>
-                        <a-menu v-if="isSA" :items="items(current)" />
+                        <a-menu :items="items(current)" />
                     </template>
                 </a-dropdown>
             </template>
@@ -37,7 +37,6 @@ import SetFlag from './operation/setFlag.vue'
 
 const store = useStore()
 const topUnit = computed(() => store.getters.userInfo?.topUnit)
-const isSA = computed(() => store.state.isSystem || store.state.isAdmin)
 const dateData = ref([])
 const value = ref(dayjs())
 const valueInfo = computed(() => {
