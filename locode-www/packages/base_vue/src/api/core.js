@@ -9,7 +9,13 @@ import { getCache, setCache } from '@/utils'
 
 const { config: { CATCH_CODES } } = store.state
 
+const apiPrefix = import.meta.env.VITE_API_PREFIX
+
 axios.interceptors.request.use(res => {
+    // 云端部署时，将 /apis 前缀替换为环境变量中配置的前缀（如 /locode/v2/api）
+    if (apiPrefix && res.url?.startsWith('/apis')) {
+        res.url = res.url.replace('/apis', apiPrefix)
+    }
     res.headers['Accept-Language'] = 'zh-CN'
     const token = getCache('accessToken')
     if (token) {
