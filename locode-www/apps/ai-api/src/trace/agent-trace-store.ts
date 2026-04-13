@@ -211,7 +211,10 @@ function normalizedDuplicateSectionCount(sections: AgentTracePromptSection[]): n
 function parsePlanTasks(detail: HydratableAgentTraceSessionDetail): Array<Record<string, unknown>> {
   const planEvent = [...detail.clientEvents]
     .reverse()
-    .find((event) => event.kind === 'plan_parsed' && event.payload && Array.isArray(event.payload['tasks']));
+    .find(
+      (event) =>
+        event.kind === 'plan_parsed' && event.payload && Array.isArray(event.payload['tasks']),
+    );
   if (!planEvent?.payload) {
     return [];
   }
@@ -225,12 +228,15 @@ function hasCrudIntent(detail: HydratableAgentTraceSessionDetail): boolean {
 
 function buildWarnings(detail: HydratableAgentTraceSessionDetail): AgentTraceWarning[] {
   const warnings: AgentTraceWarning[] = [];
-  const maxSystemTurn = detail.modelTurns.reduce<AgentTraceModelTurn | undefined>((current, turn) => {
-    if (!current || turn.derived.systemChars > current.derived.systemChars) {
-      return turn;
-    }
-    return current;
-  }, undefined);
+  const maxSystemTurn = detail.modelTurns.reduce<AgentTraceModelTurn | undefined>(
+    (current, turn) => {
+      if (!current || turn.derived.systemChars > current.derived.systemChars) {
+        return turn;
+      }
+      return current;
+    },
+    undefined,
+  );
   if (maxSystemTurn && maxSystemTurn.derived.systemChars > 6_000) {
     warnings.push({
       code: 'system_prompt_too_long',
@@ -243,8 +249,8 @@ function buildWarnings(detail: HydratableAgentTraceSessionDetail): AgentTraceWar
 
   const duplicatedTurn = detail.modelTurns.find(
     (turn) =>
-      normalizedDuplicateSectionCount(turn.promptSections) >= 2
-      || (turn.derived.promptChars > 18_000 && turn.derived.historyDepth >= 6),
+      normalizedDuplicateSectionCount(turn.promptSections) >= 2 ||
+      (turn.derived.promptChars > 18_000 && turn.derived.historyDepth >= 6),
   );
   if (duplicatedTurn) {
     warnings.push({
@@ -281,11 +287,13 @@ function buildWarnings(detail: HydratableAgentTraceSessionDetail): AgentTraceWar
   const apiTasks = planTasks.filter((task) => task['docType'] === 'api');
   const pageTasks = planTasks.filter((task) => task['docType'] === 'page');
   const modelTasks = planTasks.filter((task) => task['docType'] === 'model');
-  const hasUnsplittedCrud = apiTasks.some((task) => {
-    const fileName = typeof task['fileName'] === 'string' ? task['fileName'] : '';
-    const purpose = typeof task['purpose'] === 'string' ? task['purpose'] : '';
-    return /(crud|manage|增删改查|管理接口)/i.test(`${fileName} ${purpose}`);
-  }) || (hasCrudIntent(detail) && apiTasks.length > 0 && apiTasks.length < 4);
+  const hasUnsplittedCrud =
+    apiTasks.some((task) => {
+      const fileName = typeof task['fileName'] === 'string' ? task['fileName'] : '';
+      const purpose = typeof task['purpose'] === 'string' ? task['purpose'] : '';
+      return /(crud|manage|增删改查|管理接口)/i.test(`${fileName} ${purpose}`);
+    }) ||
+    (hasCrudIntent(detail) && apiTasks.length > 0 && apiTasks.length < 4);
   if (hasUnsplittedCrud) {
     warnings.push({
       code: 'crud_unsplit',
@@ -294,9 +302,10 @@ function buildWarnings(detail: HydratableAgentTraceSessionDetail): AgentTraceWar
     });
   }
 
-  const hasPageApiGap = pageTasks.length > 0
-    && apiTasks.length > 0
-    && pageTasks.every((task) => !Array.isArray(task['dependsOn']) || task['dependsOn'].length === 0);
+  const hasPageApiGap =
+    pageTasks.length > 0 &&
+    apiTasks.length > 0 &&
+    pageTasks.every((task) => !Array.isArray(task['dependsOn']) || task['dependsOn'].length === 0);
   if (hasPageApiGap || (modelTasks.length > 0 && apiTasks.length === 0 && pageTasks.length === 0)) {
     warnings.push({
       code: 'page_api_model_gap',
@@ -330,7 +339,9 @@ function buildHighlights(
   if (scorecard.summary.maxOutputBytes > 0) {
     highlights.push(`最大输出 ${scorecard.summary.maxOutputBytes} bytes`);
   }
-  const reasoningMissingTurns = detail.modelTurns.filter((turn) => turn.providerReasoningUnavailable).length;
+  const reasoningMissingTurns = detail.modelTurns.filter(
+    (turn) => turn.providerReasoningUnavailable,
+  ).length;
   if (reasoningMissingTurns > 0) {
     highlights.push(`${reasoningMissingTurns} 个 turn 无法拿到 provider reasoning`);
   }
@@ -357,15 +368,20 @@ function buildScorecard(detail: HydratableAgentTraceSessionDetail): AgentTraceSc
   const toolRetryCount = detail.clientEvents.filter(
     (event) => event.kind === 'tool_result' && event.payload?.['ok'] === false,
   ).length;
-  const repairCount = detail.clientEvents.filter((event) => event.kind === 'repair_triggered').length;
+  const repairCount = detail.clientEvents.filter(
+    (event) => event.kind === 'repair_triggered',
+  ).length;
   const warnings = buildWarnings(detail);
   const hasContextBloat = warnings.some((warning) => warning.code === 'context_bloat');
   const hasLargeJsonRisk = warnings.some((warning) => warning.code === 'large_specialist_json');
-  const templateCandidate = warnings.some((warning) => warning.code === 'template_fast_path_candidate');
-  const highRisk = warnings.some((warning) => warning.severity === 'error')
-    || warnings.filter((warning) => warning.severity === 'warn').length >= 2
-    || hasContextBloat
-    || hasLargeJsonRisk;
+  const templateCandidate = warnings.some(
+    (warning) => warning.code === 'template_fast_path_candidate',
+  );
+  const highRisk =
+    warnings.some((warning) => warning.severity === 'error') ||
+    warnings.filter((warning) => warning.severity === 'warn').length >= 2 ||
+    hasContextBloat ||
+    hasLargeJsonRisk;
   const scorecard: AgentTraceScorecard = {
     summary: {
       totalDurationMs,
@@ -397,18 +413,17 @@ function getWarningSeverityPriority(severity: AgentTraceWarning['severity']): nu
   return 0;
 }
 
-function selectPrimaryWarning(
-  warnings: AgentTraceWarning[],
-): AgentTraceWarning | undefined {
+function selectPrimaryWarning(warnings: AgentTraceWarning[]): AgentTraceWarning | undefined {
   return [...warnings].sort(
-    (left, right) => getWarningSeverityPriority(right.severity) - getWarningSeverityPriority(left.severity),
+    (left, right) =>
+      getWarningSeverityPriority(right.severity) - getWarningSeverityPriority(left.severity),
   )[0];
 }
 
-function getLatestTurn(
-  detail: HydratableAgentTraceSessionDetail,
-): AgentTraceModelTurn | undefined {
-  return [...detail.modelTurns].sort((left, right) => left.startedAt.localeCompare(right.startedAt)).at(-1);
+function getLatestTurn(detail: HydratableAgentTraceSessionDetail): AgentTraceModelTurn | undefined {
+  return [...detail.modelTurns]
+    .sort((left, right) => left.startedAt.localeCompare(right.startedAt))
+    .at(-1);
 }
 
 function getLatestFailedTurn(
@@ -455,10 +470,7 @@ function resolveTurnStageLabel(turn: Pick<AgentTraceModelTurn, 'phase' | 'role'>
 }
 
 function buildFallbackDiagnosis(
-  summary: Pick<
-    AgentTraceSessionSummary,
-    'status' | 'highRisk' | 'warningCount'
-  >,
+  summary: Pick<AgentTraceSessionSummary, 'status' | 'highRisk' | 'warningCount'>,
 ): AgentTraceDiagnosisSummary {
   if (summary.status === 'failed') {
     return {
@@ -564,10 +576,10 @@ export function buildDiagnosis(
   const warningCodes = detail.scorecard.warnings.map((warning) => warning.code);
   const primaryTurnId = failedTurn?.id ?? primaryWarning?.turnId ?? latestTurn?.id;
   const failureReason =
-    failedTurn?.error?.trim()
-    || failedToolEvent?.summary?.trim()
-    || primaryWarning?.message
-    || undefined;
+    failedTurn?.error?.trim() ||
+    failedToolEvent?.summary?.trim() ||
+    primaryWarning?.message ||
+    undefined;
 
   if (detail.status === 'paused') {
     return {
@@ -586,7 +598,7 @@ export function buildDiagnosis(
       level: hasRisk ? (detail.scorecard.highRisk ? 'critical' : 'warn') : 'good',
       headline: hasRisk ? '执行中发现风险' : '正在执行',
       reason: hasRisk
-        ? primaryWarning?.message ?? '当前会话正在运行，但已出现需要关注的风险点。'
+        ? (primaryWarning?.message ?? '当前会话正在运行，但已出现需要关注的风险点。')
         : '当前会话正在运行，暂未发现明显风险。',
       recommendedAction: resolveDiagnosisAction(primaryWarning?.code, failureReason, detail.status),
       ...(primaryTurnId ? { primaryTurnId } : {}),
@@ -622,7 +634,8 @@ export function buildDiagnosis(
 
   if (detail.scorecard.highRisk || primaryWarning) {
     return {
-      level: detail.scorecard.highRisk || primaryWarning?.severity === 'error' ? 'critical' : 'warn',
+      level:
+        detail.scorecard.highRisk || primaryWarning?.severity === 'error' ? 'critical' : 'warn',
       headline: '已完成，但存在风险',
       reason: primaryWarning?.message ?? '本轮已完成，但存在需要复核的风险点。',
       recommendedAction: resolveDiagnosisAction(primaryWarning?.code, failureReason, detail.status),
@@ -643,9 +656,11 @@ export function buildDiagnosis(
 
 function buildSummary(detail: AgentTraceSessionDetail): AgentTraceSessionSummary {
   const roles = Array.from(
-    new Set(detail.modelTurns.map((turn) => turn.role).concat(
-      detail.clientEvents.flatMap((event) => (event.role ? [event.role] : [])),
-    )),
+    new Set(
+      detail.modelTurns
+        .map((turn) => turn.role)
+        .concat(detail.clientEvents.flatMap((event) => (event.role ? [event.role] : []))),
+    ),
   );
   const scorecard = detail.scorecard;
   return {
@@ -654,7 +669,9 @@ function buildSummary(detail: AgentTraceSessionDetail): AgentTraceSessionSummary
     paused: detail.status === 'paused',
     createdAt: detail.createdAt,
     updatedAt: detail.updatedAt,
-    ...((detail.modelTurns[0]?.model ?? detail.model) ? { model: detail.modelTurns[0]?.model ?? detail.model } : {}),
+    ...((detail.modelTurns[0]?.model ?? detail.model)
+      ? { model: detail.modelTurns[0]?.model ?? detail.model }
+      : {}),
     ...(detail.conversationId ? { conversationId: detail.conversationId } : {}),
     taskSummary: detail.taskSummary,
     roles,
@@ -900,7 +917,10 @@ async function runExclusive<T>(work: () => Promise<T>): Promise<T> {
       error = workError;
     }
   });
-  writeQueue = next.then(() => undefined, () => undefined);
+  writeQueue = next.then(
+    () => undefined,
+    () => undefined,
+  );
   await next;
   if (error !== undefined) {
     throw error;
@@ -942,11 +962,11 @@ function createInitialSessionDetail(
 }
 
 function parseSessionStatus(value: unknown): AgentTraceSessionStatus | undefined {
-  return value === 'running'
-    || value === 'paused'
-    || value === 'completed'
-    || value === 'failed'
-    || value === 'cancelled'
+  return value === 'running' ||
+    value === 'paused' ||
+    value === 'completed' ||
+    value === 'failed' ||
+    value === 'cancelled'
     ? value
     : undefined;
 }
@@ -1001,7 +1021,7 @@ export const agentTraceStore = {
           : event.kind === 'resume'
             ? 'running'
             : event.kind === 'final_status'
-              ? parseSessionStatus(event.payload?.['status']) ?? detail.status
+              ? (parseSessionStatus(event.payload?.['status']) ?? detail.status)
               : detail.status;
 
       const nextDetail = hydrateDetail({
@@ -1085,9 +1105,7 @@ export const agentTraceStore = {
       }
       const finishedAt = nowIsoString();
       const repairTriggered = detail.clientEvents.some(
-        (event) =>
-          event.kind === 'repair_triggered'
-          && event.payload?.['turnId'] === input.turnId,
+        (event) => event.kind === 'repair_triggered' && event.payload?.['turnId'] === input.turnId,
       );
       const nextTurns = detail.modelTurns.map((turn) => {
         if (turn.id !== input.turnId) {
@@ -1121,7 +1139,13 @@ export const agentTraceStore = {
 
       const nextDetail = hydrateDetail({
         ...detail,
-        status: input.error && detail.status === 'running' ? 'failed' : detail.status,
+        status: input.error
+          ? 'failed'
+          : detail.status === 'running'
+            ? nextTurns.some((turn) => turn.status === 'running')
+              ? 'running'
+              : 'completed'
+            : detail.status,
         updatedAt: finishedAt,
         modelTurns: nextTurns,
       });
@@ -1135,9 +1159,7 @@ export const agentTraceStore = {
     return runExclusive(async () => {
       await ensureStore();
       const existingDetail = await readSession(sessionId);
-      const detail = existingDetail
-        ? await expireStaleActiveSessionIfNeeded(existingDetail)
-        : null;
+      const detail = existingDetail ? await expireStaleActiveSessionIfNeeded(existingDetail) : null;
       const index = await pruneStaleIndexSessions(await readIndex());
       const indexedSession = index.sessions.find((session) => session.id === sessionId);
       const protectedSession = detail ?? indexedSession;
@@ -1175,7 +1197,9 @@ export const agentTraceStore = {
         }
       }
       const index = await pruneStaleIndexSessions(await readIndex());
-      const retainedSessions = index.sessions.filter((session) => !canDeleteTraceHistorySession(session));
+      const retainedSessions = index.sessions.filter(
+        (session) => !canDeleteTraceHistorySession(session),
+      );
       const deletedSessionIds = index.sessions
         .filter((session) => canDeleteTraceHistorySession(session))
         .map((session) => session.id);

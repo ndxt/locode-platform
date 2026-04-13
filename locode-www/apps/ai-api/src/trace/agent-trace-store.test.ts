@@ -97,9 +97,7 @@ function createScorecard(overrides: Partial<AgentTraceScorecard> = {}): AgentTra
   };
 }
 
-function createClientEvent(
-  overrides: Partial<AgentTraceClientEvent> = {},
-): AgentTraceClientEvent {
+function createClientEvent(overrides: Partial<AgentTraceClientEvent> = {}): AgentTraceClientEvent {
   return {
     id: overrides.id ?? 'event-1',
     traceSessionId: overrides.traceSessionId ?? 'session-1',
@@ -124,7 +122,7 @@ function createDetail(overrides: Partial<AgentTraceSessionDetail> = {}): AgentTr
     taskSummary: overrides.taskSummary ?? '创建商机管理模块',
     roles: overrides.roles ?? ['planner'],
     breakpointPolicy: overrides.breakpointPolicy ?? 'none',
-    turnCount: overrides.turnCount ?? (overrides.modelTurns?.length ?? 1),
+    turnCount: overrides.turnCount ?? overrides.modelTurns?.length ?? 1,
     repairCount: overrides.repairCount ?? scorecard.summary.repairCount,
     warningCount: overrides.warningCount ?? scorecard.warnings.length,
     highRisk: overrides.highRisk ?? scorecard.highRisk,
@@ -412,6 +410,43 @@ describe('agent trace diagnosis', () => {
     expect(detail?.clientEvents[0]?.payload?.['toolName']).toBe('list_files');
   });
 
+  it('marks a running session as completed after a successful turn finishes', async () => {
+    const created = await agentTraceStore.createSession({
+      initialPrompt: '创建订单模块',
+      model: 'demo-model',
+    });
+
+    await agentTraceStore.startModelTurn(created.sessionId, {
+      turnId: 'turn-1',
+      request: {
+        model: 'demo-model',
+        messages: [
+          { role: 'system', content: 'system prompt' },
+          { role: 'user', content: '请创建订单模块' },
+        ],
+        trace: {
+          traceSessionId: created.sessionId,
+          clientCallId: 'call-1',
+          turnId: 'turn-1',
+          role: 'planner',
+          iteration: 0,
+          phase: 'planning',
+        },
+      },
+    });
+
+    const detail = await agentTraceStore.finishModelTurn(created.sessionId, {
+      turnId: 'turn-1',
+      responseText: '<execution_plan>{"summary":"ok","tasks":[]}</execution_plan>',
+      durationMs: 18,
+    });
+    const summaries = await agentTraceStore.listSessions();
+
+    expect(detail.status).toBe('completed');
+    expect(detail.modelTurns[0]?.status).toBe('completed');
+    expect(summaries.find((session) => session.id === created.sessionId)?.status).toBe('completed');
+  });
+
   it('deletes completed trace sessions and removes stale index entries', async () => {
     const created = await agentTraceStore.createSession({
       initialPrompt: '创建订单模块',
@@ -509,8 +544,9 @@ describe('agent trace diagnosis', () => {
     expect(summaries.map((session) => session.id).sort()).toEqual(
       [paused.sessionId, running.sessionId].sort(),
     );
-    expect(summaries.every((session) => session.status === 'running' || session.status === 'paused'))
-      .toBe(true);
+    expect(
+      summaries.every((session) => session.status === 'running' || session.status === 'paused'),
+    ).toBe(true);
   });
 
   it('clears stale active sessions once they are auto-closed', async () => {

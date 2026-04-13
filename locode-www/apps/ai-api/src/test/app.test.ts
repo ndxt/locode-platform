@@ -3,7 +3,13 @@ import path from 'node:path';
 import { describe, it, expect } from 'vitest';
 import { createApp } from '../app.ts';
 import type { AgentRuntime } from '../runtime/types.ts';
-import type { AgentEvent, ChatRequest, ChatResponse, FinalizeRequest, RunMetadata } from '@shenbi/ai-contracts';
+import type {
+  AgentEvent,
+  ChatRequest,
+  ChatResponse,
+  FinalizeRequest,
+  RunMetadata,
+} from '@shenbi/ai-contracts';
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -111,7 +117,7 @@ describe('POST /api/ai/debug/agent-traces/sessions', () => {
     });
 
     expect(createResponse.status).toBe(200);
-    const created = await createResponse.json() as {
+    const created = (await createResponse.json()) as {
       success: boolean;
       data: {
         sessionId: string;
@@ -130,22 +136,25 @@ describe('POST /api/ai/debug/agent-traces/sessions', () => {
     expect(created.data.session.diagnosis.headline).toBeTruthy();
     expect(created.data.session.diagnosis.reason).toBeTruthy();
 
-    const eventResponse = await app.request(`/api/ai/debug/agent-traces/sessions/${created.data.sessionId}/events`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        event: {
-          kind: 'pause',
-          role: 'planner',
-          summary: 'planner 首轮已暂停',
-        },
-      }),
-    });
+    const eventResponse = await app.request(
+      `/api/ai/debug/agent-traces/sessions/${created.data.sessionId}/events`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          event: {
+            kind: 'pause',
+            role: 'planner',
+            summary: 'planner 首轮已暂停',
+          },
+        }),
+      },
+    );
     expect(eventResponse.status).toBe(200);
 
     const listResponse = await app.request('/api/ai/debug/agent-traces/sessions');
     expect(listResponse.status).toBe(200);
-    const listJson = await listResponse.json() as {
+    const listJson = (await listResponse.json()) as {
       success: boolean;
       data: Array<{
         id: string;
@@ -166,9 +175,11 @@ describe('POST /api/ai/debug/agent-traces/sessions', () => {
       }),
     ]);
 
-    const detailResponse = await app.request(`/api/ai/debug/agent-traces/sessions/${created.data.sessionId}`);
+    const detailResponse = await app.request(
+      `/api/ai/debug/agent-traces/sessions/${created.data.sessionId}`,
+    );
     expect(detailResponse.status).toBe(200);
-    const detailJson = await detailResponse.json() as {
+    const detailJson = (await detailResponse.json()) as {
       success: boolean;
       data: {
         id: string;
@@ -202,7 +213,7 @@ describe('POST /api/ai/debug/agent-traces/sessions', () => {
         model: 'demo-model',
       }),
     });
-    const runningJson = await runningResponse.json() as {
+    const runningJson = (await runningResponse.json()) as {
       data: { sessionId: string };
     };
 
@@ -214,7 +225,7 @@ describe('POST /api/ai/debug/agent-traces/sessions', () => {
         model: 'demo-model',
       }),
     });
-    const completedJson = await completedResponse.json() as {
+    const completedJson = (await completedResponse.json()) as {
       data: { sessionId: string };
     };
 
@@ -270,7 +281,7 @@ describe('POST /api/ai/debug/agent-traces/sessions', () => {
         model: 'demo-model',
       }),
     });
-    const secondCompletedJson = await secondCompletedResponse.json() as {
+    const secondCompletedJson = (await secondCompletedResponse.json()) as {
       data: { sessionId: string };
     };
     await app.request(
@@ -301,7 +312,7 @@ describe('POST /api/ai/debug/agent-traces/sessions', () => {
     });
 
     const listResponse = await app.request('/api/ai/debug/agent-traces/sessions');
-    const listJson = await listResponse.json() as {
+    const listJson = (await listResponse.json()) as {
       data: Array<{ id: string; status: string }>;
     };
     expect(listJson.data).toEqual([
@@ -325,7 +336,7 @@ describe('GET /api/ai/models', () => {
       const app = createApp();
       const res = await app.request('/api/ai/models');
       expect(res.status).toBe(200);
-      const json = await res.json() as { success: boolean; data: unknown[] };
+      const json = (await res.json()) as { success: boolean; data: unknown[] };
       expect(json.success).toBe(true);
       expect(Array.isArray(json.data)).toBe(true);
       expect((json.data as Array<{ id: string }>).length).toBeGreaterThan(0);
@@ -363,21 +374,23 @@ describe('GET /api/ai/models', () => {
       const app = createApp();
       const res = await app.request('/api/ai/models');
       expect(res.status).toBe(200);
-      const json = await res.json() as {
+      const json = (await res.json()) as {
         success: boolean;
         data: Array<{ id: string; provider: string }>;
       };
       expect(json.success).toBe(true);
-      expect(json.data).toEqual(expect.arrayContaining([
-        expect.objectContaining({
-          id: 'nextai::gemini-2.5-pro',
-          provider: 'nextai',
-        }),
-        expect.objectContaining({
-          id: 'nextai::gemini-2.5-flash',
-          provider: 'nextai',
-        }),
-      ]));
+      expect(json.data).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            id: 'nextai::gemini-2.5-pro',
+            provider: 'nextai',
+          }),
+          expect.objectContaining({
+            id: 'nextai::gemini-2.5-flash',
+            provider: 'nextai',
+          }),
+        ]),
+      );
     } finally {
       if (previousProvider === undefined) {
         delete process.env.AI_PROVIDER;
@@ -407,7 +420,10 @@ describe('POST /api/ai/run — happy path', () => {
       body: JSON.stringify(VALID_BODY),
     });
     expect(res.status).toBe(200);
-    const json = await res.json() as { success: boolean; data: { events: AgentEvent[]; metadata: RunMetadata } };
+    const json = (await res.json()) as {
+      success: boolean;
+      data: { events: AgentEvent[]; metadata: RunMetadata };
+    };
     expect(json.success).toBe(true);
     expect(Array.isArray(json.data.events)).toBe(true);
     expect(json.data.metadata.sessionId).toBe(FAKE_SESSION);
@@ -423,7 +439,7 @@ describe('POST /api/ai/run — validation 400', () => {
       body: JSON.stringify({ context: { schemaSummary: 'x', componentSummary: 'y' } }),
     });
     expect(res.status).toBe(400);
-    const json = await res.json() as { success: boolean; error: string };
+    const json = (await res.json()) as { success: boolean; error: string };
     expect(json.success).toBe(false);
     expect(json.error).toMatch(/prompt/i);
   });
@@ -436,7 +452,7 @@ describe('POST /api/ai/run — validation 400', () => {
       body: JSON.stringify({ prompt: 'hi', context: { componentSummary: 'y' } }),
     });
     expect(res.status).toBe(400);
-    const json = await res.json() as { success: boolean; error: string };
+    const json = (await res.json()) as { success: boolean; error: string };
     expect(json.error).toMatch(/schemaSummary/i);
   });
 
@@ -448,7 +464,7 @@ describe('POST /api/ai/run — validation 400', () => {
       body: JSON.stringify({ prompt: 'hi', context: { schemaSummary: 'x' } }),
     });
     expect(res.status).toBe(400);
-    const json = await res.json() as { success: boolean; error: string };
+    const json = (await res.json()) as { success: boolean; error: string };
     expect(json.error).toMatch(/componentSummary/i);
   });
 
@@ -576,7 +592,7 @@ describe('POST /api/ai/chat', () => {
         model: 'demo-model',
       }),
     });
-    const sessionJson = await sessionResponse.json() as {
+    const sessionJson = (await sessionResponse.json()) as {
       data: { sessionId: string };
     };
 
@@ -608,10 +624,13 @@ describe('POST /api/ai/chat', () => {
     });
 
     expect(res.status).toBe(200);
-    const detailResponse = await app.request(`/api/ai/debug/agent-traces/sessions/${sessionJson.data.sessionId}`);
-    const detailJson = await detailResponse.json() as {
+    const detailResponse = await app.request(
+      `/api/ai/debug/agent-traces/sessions/${sessionJson.data.sessionId}`,
+    );
+    const detailJson = (await detailResponse.json()) as {
       success: boolean;
       data: {
+        status: string;
         modelTurns: Array<{
           id: string;
           role: string;
@@ -623,6 +642,7 @@ describe('POST /api/ai/chat', () => {
         }>;
       };
     };
+    expect(detailJson.data.status).toBe('completed');
     expect(detailJson.data.modelTurns).toEqual([
       expect.objectContaining({
         id: 'turn-1',
@@ -667,7 +687,7 @@ describe('POST /api/ai/chat', () => {
     });
 
     expect(res.status).toBe(400);
-    const json = await res.json() as { success: boolean; error: string };
+    const json = (await res.json()) as { success: boolean; error: string };
     expect(json.success).toBe(false);
     expect(json.error).toMatch(/model|messages/i);
   });
@@ -687,7 +707,7 @@ describe('POST /api/ai/debug/client-error', () => {
     });
 
     expect(res.status).toBe(200);
-    const json = await res.json() as {
+    const json = (await res.json()) as {
       success: boolean;
       data: {
         debugFile: string;
@@ -737,15 +757,13 @@ describe('POST /api/ai/debug/client-error', () => {
       body: JSON.stringify({
         status: 'success',
         trace: {
-          steps: [
-            { action: 'listWorkspaceFiles' },
-          ],
+          steps: [{ action: 'listWorkspaceFiles' }],
         },
       }),
     });
 
     expect(res.status).toBe(200);
-    const json = await res.json() as {
+    const json = (await res.json()) as {
       success: boolean;
       data: {
         traceFile: string;
@@ -771,7 +789,7 @@ describe('POST /api/ai/run — 503 LLM error', () => {
       body: JSON.stringify(VALID_BODY),
     });
     expect(res.status).toBe(503);
-    const json = await res.json() as { success: boolean; error: string };
+    const json = (await res.json()) as { success: boolean; error: string };
     expect(json.success).toBe(false);
     expect(json.error).toContain('Provider unavailable');
     expect(json.error).toContain('Debug file: .ai-debug');
