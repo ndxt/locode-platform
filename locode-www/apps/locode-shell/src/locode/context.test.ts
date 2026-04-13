@@ -12,10 +12,14 @@ describe('parseLocodeShellContext', () => {
 
   it('uses id as the canonical project/application key', () => {
     expect(
-      parseLocodeShellContext('?id=Pqh3662y&resourceType=page&moduleId=mod-1&fileId=file-1'),
+      parseLocodeShellContext(
+        '?id=Pqh3662y&unit=unit-1&token=token-1&resourceType=page&moduleId=mod-1&fileId=file-1',
+      ),
     ).toMatchObject({
       projectId: 'Pqh3662y',
       applicationId: 'Pqh3662y',
+      bootstrapTopUnit: 'unit-1',
+      bootstrapToken: 'token-1',
       resourceType: 'page',
       moduleId: 'mod-1',
       fileId: 'file-1',
@@ -36,11 +40,13 @@ describe('parseLocodeShellContext', () => {
   it('prefers id when id and applicationId both exist', () => {
     expect(
       parseLocodeShellContext(
-        '?id=canonical&applicationId=legacy&moduleName=%E5%90%8E%E5%8F%B0%E8%B5%84%E6%BA%90',
+        '?id=canonical&applicationId=legacy&unit=unit-2&token=token-2&moduleName=%E5%90%8E%E5%8F%B0%E8%B5%84%E6%BA%90',
       ),
     ).toMatchObject({
       projectId: 'canonical',
       applicationId: 'canonical',
+      bootstrapTopUnit: 'unit-2',
+      bootstrapToken: 'token-2',
       moduleName: '后台资源',
     });
   });

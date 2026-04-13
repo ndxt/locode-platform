@@ -8,6 +8,11 @@ type ImportMetaWithOptionalEnv = ImportMeta & {
   };
 };
 
+interface LocodeBootstrapAuthInfo {
+  topUnit?: string;
+  applicationId?: string;
+}
+
 export function isLocodeProductionEnvironment(): boolean {
   return (import.meta as ImportMetaWithOptionalEnv).env?.PROD === true;
 }
@@ -46,6 +51,7 @@ export function clearLocodeAuthCache(): void {
   delete cache.user;
   delete cache.loginInfo;
   delete cache.currentApplication;
+  delete cache.bootstrapAuth;
   localStorage.setItem('locode2_store', JSON.stringify(cache));
 }
 
@@ -59,6 +65,67 @@ export function setAccessToken(token: string): void {
 export function getAccessToken(): string | undefined {
   const accessToken = getLocodeCache().accessToken;
   return typeof accessToken === 'string' && accessToken ? accessToken : undefined;
+}
+
+function normalizeBootstrapAuthInfo(payload: unknown): LocodeBootstrapAuthInfo | undefined {
+  if (!isRecord(payload)) {
+    return undefined;
+  }
+  const topUnit =
+    typeof payload.topUnit === 'string' && payload.topUnit.trim()
+      ? payload.topUnit.trim()
+      : undefined;
+  const applicationId =
+    typeof payload.applicationId === 'string' && payload.applicationId.trim()
+      ? payload.applicationId.trim()
+      : undefined;
+  if (!topUnit && !applicationId) {
+    return undefined;
+  }
+  return {
+    ...(topUnit ? { topUnit } : {}),
+    ...(applicationId ? { applicationId } : {}),
+  };
+}
+
+export function getLocodeBootstrapAuth(): LocodeBootstrapAuthInfo | undefined {
+  return normalizeBootstrapAuthInfo(getLocodeCache().bootstrapAuth);
+}
+
+export function setLocodeBootstrapAuth(input: {
+  accessToken?: string;
+  topUnit?: string;
+  applicationId?: string;
+}): void {
+  if (typeof localStorage === 'undefined') {
+    return;
+  }
+  const patch: Record<string, unknown> = {};
+  if (typeof input.accessToken === 'string' && input.accessToken.trim()) {
+    patch.accessToken = input.accessToken.trim();
+  }
+  const bootstrapAuth = normalizeBootstrapAuthInfo({
+    topUnit: input.topUnit,
+    applicationId: input.applicationId,
+  });
+  if (bootstrapAuth) {
+    patch.bootstrapAuth = bootstrapAuth;
+  }
+  if (Object.keys(patch).length > 0) {
+    setLocodeCache(patch);
+  }
+}
+
+export function clearLocodeBootstrapAuth(options: { clearAccessToken?: boolean } = {}): void {
+  if (typeof localStorage === 'undefined') {
+    return;
+  }
+  const cache = getLocodeCache();
+  delete cache.bootstrapAuth;
+  if (options.clearAccessToken) {
+    delete cache.accessToken;
+  }
+  localStorage.setItem('locode2_store', JSON.stringify(cache));
 }
 
 function appendQuery(url: URL, query?: Record<string, unknown>): void {

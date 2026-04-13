@@ -50,7 +50,7 @@ describe('buildCanonicalProjectUrl', () => {
     expect(
       buildCanonicalProjectUrl(
         '/locode/shenbi/',
-        '?applicationId=Pqh3662y&moduleId=mod-1&resourceType=page',
+        '?applicationId=Pqh3662y&moduleId=mod-1&resourceType=page&unit=unit-1&token=token-1',
       ),
     ).toBe('/locode/shenbi/?id=Pqh3662y&moduleId=mod-1&resourceType=page');
   });
@@ -59,7 +59,7 @@ describe('buildCanonicalProjectUrl', () => {
     expect(
       buildCanonicalProjectUrl(
         '/locode/shenbi/',
-        '?id=Pqh3662y&applicationId=Pqh3662y&fileId=file-1',
+        '?id=Pqh3662y&applicationId=Pqh3662y&fileId=file-1&unit=unit-1&token=token-1',
       ),
     ).toBe('/locode/shenbi/?id=Pqh3662y&fileId=file-1');
   });
@@ -68,9 +68,18 @@ describe('buildCanonicalProjectUrl', () => {
     expect(
       buildCanonicalProjectUrl(
         '/locode/shenbi/',
-        '?id=canonical&applicationId=legacy&moduleName=%E5%90%8E%E5%8F%B0%E8%B5%84%E6%BA%90',
+        '?id=canonical&applicationId=legacy&unit=unit-1&token=token-1&moduleName=%E5%90%8E%E5%8F%B0%E8%B5%84%E6%BA%90',
       ),
     ).toBe('/locode/shenbi/?id=canonical&moduleName=%E5%90%8E%E5%8F%B0%E8%B5%84%E6%BA%90');
+  });
+
+  it('strips one-time bootstrap auth params even when no project id is present', () => {
+    expect(
+      buildCanonicalProjectUrl(
+        '/locode/shenbi/',
+        '?token=token-1&unit=unit-1&moduleName=%E5%90%8E%E5%8F%B0%E8%B5%84%E6%BA%90',
+      ),
+    ).toBe('/locode/shenbi/?moduleName=%E5%90%8E%E5%8F%B0%E8%B5%84%E6%BA%90');
   });
 });
 

@@ -12,7 +12,9 @@ import {
 } from './application';
 import type { LocodeApplicationListItem } from './application';
 import { LocodeApiClient } from './client';
+import { ensureLocodeProjectBootstrap } from './project-bootstrap';
 import { LocodeSyncedVfsAdapter } from './synced-vfs';
+import type { LocodeApplicationDetail } from './store';
 
 interface LocodeDialogOptions {
   closable?: boolean;
@@ -29,8 +31,15 @@ interface UseLocodePreviewHostOptions {
   notifyWarning: (message: string) => void;
 }
 
+export interface LocodeProjectBootstrapState {
+  status: 'idle' | 'loading' | 'ready';
+  projectId?: string | undefined;
+  urlProjectIdOverride?: string | null;
+}
+
 export interface LocodePreviewHostBindings {
   auth: ReturnType<typeof useLocodeAuth>;
+  projectBootstrap: LocodeProjectBootstrapState;
   previewShellProps: {
     title?: string | undefined;
     subtitle?: string | undefined;
@@ -52,6 +61,12 @@ export function useLocodePreviewHost({
   const auth = useLocodeAuth(context);
   const [loginSubmitting, setLoginSubmitting] = useState(false);
   const [backendApplications, setBackendApplications] = useState<LocodeApplicationListItem[]>([]);
+  const [bootstrappedApplication, setBootstrappedApplication] = useState<
+    LocodeApplicationDetail | undefined
+  >(undefined);
+  const [projectBootstrap, setProjectBootstrap] = useState<LocodeProjectBootstrapState>({
+    status: 'idle',
+  });
   const locodeClient = useMemo(() => new LocodeApiClient(), []);
   const latestTopUnitRef = useRef<string | undefined>(undefined);
   latestTopUnitRef.current = auth.state.loginInfo?.topUnit;
@@ -62,62 +77,125 @@ export function useLocodePreviewHost({
       return context.applicationId;
     }
     if (
-      context.projectId
-      && context.projectId !== 'locode-shell'
-      && !context.projectId.startsWith('local-')
-      && !context.projectId.startsWith('gitlab-')
+      context.projectId &&
+      context.projectId !== 'locode-shell' &&
+      !context.projectId.startsWith('local-') &&
+      !context.projectId.startsWith('gitlab-')
     ) {
       return context.projectId;
     }
     return undefined;
   }, [context.applicationId, context.projectId]);
+  const activeLocodeProjectId = projectBootstrap.projectId;
   const locodeVfsAdapter = useMemo(() => {
-    if (!resolvedApplicationId) {
+    if (!activeLocodeProjectId) {
       return undefined;
     }
     return new LocodeSyncedVfsAdapter({
-      applicationId: resolvedApplicationId,
+      applicationId: activeLocodeProjectId,
       client: locodeClient,
       baseVfs: new IndexedDBFileSystemAdapter(),
       getTopUnit: () => latestTopUnitRef.current,
       getUserCode: () => latestUserCodeRef.current,
     });
-  }, [locodeClient, resolvedApplicationId]);
+  }, [activeLocodeProjectId, locodeClient]);
 
-  const handleCreateLocodeProject = useCallback(async (config: ActiveProjectConfig) => {
-    try {
-      const createdApp = await createAndHydrateLocodeApplication(locodeClient, {
-        appName: config.projectName,
-        ...(auth.state.loginInfo?.topUnit ? { topUnit: auth.state.loginInfo.topUnit } : {}),
-        ...(auth.state.user?.userCode ? { creator: auth.state.user.userCode } : {}),
-        createTime: new Date().toISOString(),
-        ...(auth.state.user?.userCode ? { projectManager: auth.state.user.userCode } : {}),
-      });
-      const nextProjectId = createdApp.applicationId?.trim();
-      return {
-        ...config,
-        ...(nextProjectId
-          ? { id: nextProjectId, vfsProjectId: nextProjectId, applicationId: nextProjectId }
-          : {}),
-        ...(createdApp.appName ? { displayName: createdApp.appName } : {}),
-      };
-    } catch (error) {
-      notifyWarning(
-        error instanceof Error && error.message
-          ? `应用创建失败，已保留本地项目：${error.message}`
-          : '应用创建失败，已保留本地项目',
-      );
-      return config;
-    }
-  }, [auth.state.loginInfo?.topUnit, auth.state.user?.userCode, locodeClient, notifyWarning]);
+  const handleCreateLocodeProject = useCallback(
+    async (config: ActiveProjectConfig) => {
+      try {
+        const createdApp = await createAndHydrateLocodeApplication(locodeClient, {
+          appName: config.projectName,
+          ...(auth.state.loginInfo?.topUnit ? { topUnit: auth.state.loginInfo.topUnit } : {}),
+          ...(auth.state.user?.userCode ? { creator: auth.state.user.userCode } : {}),
+          createTime: new Date().toISOString(),
+          ...(auth.state.user?.userCode ? { projectManager: auth.state.user.userCode } : {}),
+        });
+        const nextProjectId = createdApp.applicationId?.trim();
+        return {
+          ...config,
+          ...(nextProjectId
+            ? { id: nextProjectId, vfsProjectId: nextProjectId, applicationId: nextProjectId }
+            : {}),
+          ...(createdApp.appName ? { displayName: createdApp.appName } : {}),
+        };
+      } catch (error) {
+        notifyWarning(
+          error instanceof Error && error.message
+            ? `应用创建失败，已保留本地项目：${error.message}`
+            : '应用创建失败，已保留本地项目',
+        );
+        return config;
+      }
+    },
+    [auth.state.loginInfo?.topUnit, auth.state.user?.userCode, locodeClient, notifyWarning],
+  );
 
   useEffect(() => {
-    if (auth.state.status !== 'authenticated' || !resolvedApplicationId) {
+    if (auth.state.status !== 'authenticated') {
+      setBootstrappedApplication(undefined);
+      setProjectBootstrap({ status: 'idle' });
+      return;
+    }
+    if (!resolvedApplicationId) {
+      setBootstrappedApplication(undefined);
+      setProjectBootstrap({ status: 'ready' });
+      return;
+    }
+    let cancelled = false;
+    setProjectBootstrap({ status: 'loading' });
+    void ensureLocodeProjectBootstrap(locodeClient, {
+      applicationId: resolvedApplicationId,
+      ...((auth.state.loginInfo?.topUnit ?? context.bootstrapTopUnit)
+        ? { fallbackTopUnit: auth.state.loginInfo?.topUnit ?? context.bootstrapTopUnit }
+        : {}),
+    })
+      .then((result) => {
+        if (cancelled) {
+          return;
+        }
+        if (result.status === 'missing' || !result.project) {
+          setBootstrappedApplication(undefined);
+          setProjectBootstrap({ status: 'ready', urlProjectIdOverride: null });
+          notifyWarning('项目不存在或无权限访问');
+          return;
+        }
+        setBootstrappedApplication(result.application);
+        setProjectBootstrap({
+          status: 'ready',
+          projectId: result.project.id ?? result.project.vfsProjectId,
+        });
+      })
+      .catch((error) => {
+        if (cancelled) {
+          return;
+        }
+        setBootstrappedApplication(undefined);
+        setProjectBootstrap({ status: 'ready', urlProjectIdOverride: null });
+        notifyWarning(
+          error instanceof Error && error.message
+            ? `项目初始化失败：${error.message}`
+            : '项目初始化失败',
+        );
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    auth.state.loginInfo?.topUnit,
+    auth.state.status,
+    context.bootstrapTopUnit,
+    locodeClient,
+    notifyWarning,
+    resolvedApplicationId,
+  ]);
+
+  useEffect(() => {
+    if (auth.state.status !== 'authenticated' || !activeLocodeProjectId) {
       return;
     }
     let cancelled = false;
     void ensureLocodeFileModule(locodeClient, {
-      applicationId: resolvedApplicationId,
+      applicationId: activeLocodeProjectId,
       ...(auth.state.loginInfo?.topUnit ? { topUnit: auth.state.loginInfo.topUnit } : {}),
       ...(auth.state.user?.userCode ? { creator: auth.state.user.userCode } : {}),
       createTime: new Date().toISOString(),
@@ -137,9 +215,9 @@ export function useLocodePreviewHost({
     auth.state.loginInfo?.topUnit,
     auth.state.status,
     auth.state.user?.userCode,
+    activeLocodeProjectId,
     locodeClient,
     notifyWarning,
-    resolvedApplicationId,
   ]);
 
   useEffect(() => {
@@ -170,8 +248,11 @@ export function useLocodePreviewHost({
   }, [auth.state.loginInfo?.topUnit, auth.state.status, locodeClient, notifyWarning]);
 
   const matchedBackendApplication = useMemo(
-    () => backendApplications.find((application) => application.applicationId === resolvedApplicationId),
-    [backendApplications, resolvedApplicationId],
+    () =>
+      backendApplications.find(
+        (application) => application.applicationId === activeLocodeProjectId,
+      ),
+    [activeLocodeProjectId, backendApplications],
   );
 
   useEffect(() => {
@@ -221,9 +302,19 @@ export function useLocodePreviewHost({
 
   return {
     auth,
+    projectBootstrap,
     previewShellProps: {
-      ...(context.appName || matchedBackendApplication?.appName || resolvedApplicationId
-        ? { title: context.appName || matchedBackendApplication?.appName || resolvedApplicationId }
+      ...(context.appName ||
+      bootstrappedApplication?.appName ||
+      matchedBackendApplication?.appName ||
+      activeLocodeProjectId
+        ? {
+            title:
+              context.appName ||
+              bootstrappedApplication?.appName ||
+              matchedBackendApplication?.appName ||
+              activeLocodeProjectId,
+          }
         : {}),
       ...(context.moduleName || context.resourceTypeLabel
         ? { subtitle: context.moduleName || context.resourceTypeLabel }

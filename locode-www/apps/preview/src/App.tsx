@@ -46,7 +46,7 @@ import { usePreviewCanvasState } from './hooks/usePreviewCanvasState';
 import { usePreviewPersistence } from './hooks/usePreviewPersistence';
 import { usePreviewPlugins } from './hooks/usePreviewPlugins';
 import { usePreviewProjectState } from './hooks/usePreviewProjectState';
-import { useProjectIdFromUrl } from './hooks/useProjectIdFromUrl';
+import { buildCanonicalProjectUrl, useProjectIdFromUrl } from './hooks/useProjectIdFromUrl';
 import { usePreviewWorkspaceState } from './hooks/usePreviewWorkspaceState';
 import { WelcomeScreen } from './WelcomeScreen';
 import {
@@ -67,6 +67,7 @@ export interface PreviewShellAppProps {
   workspaceId?: string;
   vfsAdapter?: VirtualFileSystemAdapter;
   projectId?: string;
+  urlProjectIdOverride?: string | null;
   title?: string;
   subtitle?: string;
   disableProjectChrome?: boolean;
@@ -83,6 +84,7 @@ export function PreviewShellApp({
   workspaceId = PREVIEW_WORKSPACE_ID,
   vfsAdapter,
   projectId,
+  urlProjectIdOverride,
   title,
   subtitle,
   disableProjectChrome = false,
@@ -159,7 +161,9 @@ export function PreviewShellApp({
     [persistenceAdapter, workspaceId],
   );
   const services = useMemo(() => createPreviewServiceContainer(), []);
-  const { urlProjectId, navigateToProject } = useProjectIdFromUrl();
+  const { urlProjectId: parsedUrlProjectId, navigateToProject } = useProjectIdFromUrl();
+  const urlProjectId =
+    urlProjectIdOverride === undefined ? parsedUrlProjectId : urlProjectIdOverride;
   const projectState = usePreviewProjectState({
     gitlabService: services.gitlab,
     urlProjectId,
@@ -170,10 +174,11 @@ export function PreviewShellApp({
   // loaded from localStorage, redirect to the correct project URL.
   useEffect(() => {
     if (
-      !usesEmbeddedProject
-      && !urlProjectId
-      && projectState.activeProjectId
-      && !showWelcomeOverride
+      !usesEmbeddedProject &&
+      !urlProjectId &&
+      urlProjectIdOverride !== null &&
+      projectState.activeProjectId &&
+      !showWelcomeOverride
     ) {
       navigateToProject(projectState.activeProjectId);
     }
@@ -182,6 +187,7 @@ export function PreviewShellApp({
     projectState.activeProjectId,
     showWelcomeOverride,
     urlProjectId,
+    urlProjectIdOverride,
     usesEmbeddedProject,
   ]);
 
@@ -200,14 +206,17 @@ export function PreviewShellApp({
     [backendApplications, localProjects],
   );
   const projectList = useMemo(
-    () => mergedProjects.map((project) => ({
-      id: project.id ?? project.vfsProjectId,
-      name: getProjectDisplayName(project),
-      ...(project.gitlabProjectId !== undefined ? { gitlabProjectId: project.gitlabProjectId } : {}),
-      ...(project.branch !== undefined ? { branch: project.branch } : {}),
-      ...(project.applicationId ? { applicationId: project.applicationId } : {}),
-      syncStatus: project.syncStatus,
-    })),
+    () =>
+      mergedProjects.map((project) => ({
+        id: project.id ?? project.vfsProjectId,
+        name: getProjectDisplayName(project),
+        ...(project.gitlabProjectId !== undefined
+          ? { gitlabProjectId: project.gitlabProjectId }
+          : {}),
+        ...(project.branch !== undefined ? { branch: project.branch } : {}),
+        ...(project.applicationId ? { applicationId: project.applicationId } : {}),
+        syncStatus: project.syncStatus,
+      })),
     [mergedProjects],
   );
 
@@ -216,10 +225,7 @@ export function PreviewShellApp({
     const displayName = title ?? getProjectDisplayName(projectState.activeProjectConfig);
     document.title = displayName ? `${displayName} — 乐扣 IDE` : '乐扣 IDE';
   }, [projectState.activeProjectConfig, title]);
-  const vfs = useMemo(
-    () => vfsAdapter ?? new IndexedDBFileSystemAdapter(),
-    [vfsAdapter],
-  );
+  const vfs = useMemo(() => vfsAdapter ?? new IndexedDBFileSystemAdapter(), [vfsAdapter]);
   const tabManager = useMemo(() => new TabManager(), []);
   const initialScenarioSnapshots = useMemo(() => createInitialScenarioSnapshots(), []);
   const initialScenarioSchemas = useMemo(() => createInitialScenarioState(), []);
@@ -268,13 +274,12 @@ export function PreviewShellApp({
       }),
   });
   const documentTabSnapshot = useTabManager(tabManager);
-  const activeDocumentTab = useMemo(
-    () => {
-      const tab = documentTabSnapshot.tabs.find((item) => item.fileId === documentTabSnapshot.activeTabId);
-      return isFileTabState(tab) ? tab : undefined;
-    },
-    [documentTabSnapshot.activeTabId, documentTabSnapshot.tabs],
-  );
+  const activeDocumentTab = useMemo(() => {
+    const tab = documentTabSnapshot.tabs.find(
+      (item) => item.fileId === documentTabSnapshot.activeTabId,
+    );
+    return isFileTabState(tab) ? tab : undefined;
+  }, [documentTabSnapshot.activeTabId, documentTabSnapshot.tabs]);
   const pageDocumentProvider = useMemo(() => {
     if (!activeDocumentTab || activeDocumentTab.fileType !== 'page') {
       return undefined;
@@ -335,8 +340,8 @@ export function PreviewShellApp({
     }
 
     const pageDocumentIsCurrent =
-      pageDocumentState?.fileId === activeDocumentTab.fileId
-      && shellSnapshot.currentFileId === activeDocumentTab.fileId;
+      pageDocumentState?.fileId === activeDocumentTab.fileId &&
+      shellSnapshot.currentFileId === activeDocumentTab.fileId;
     const pageDocumentSnapshot = pageDocumentIsCurrent ? pageDocumentState : undefined;
 
     return {
@@ -369,11 +374,14 @@ export function PreviewShellApp({
     shellSnapshot.isDirty,
   ]);
 
-  const workspaceDialogs = useMemo(() => ({
-    confirmClose: (message: string) => dialogConfirm(message),
-    promptFileName: (defaultName: string) =>
-      dialogPrompt(previewT('prompt.enterFileName'), defaultName),
-  }), [dialogConfirm, dialogPrompt, previewT]);
+  const workspaceDialogs = useMemo(
+    () => ({
+      confirmClose: (message: string) => dialogConfirm(message),
+      promptFileName: (defaultName: string) =>
+        dialogPrompt(previewT('prompt.enterFileName'), defaultName),
+    }),
+    [dialogConfirm, dialogPrompt, previewT],
+  );
 
   const workspaceState = usePreviewWorkspaceState({
     appMode,
@@ -415,10 +423,10 @@ export function PreviewShellApp({
   const openedInitialFileRef = useRef(false);
   useEffect(() => {
     if (
-      !autoOpenFileId
-      || openedInitialFileRef.current
-      || !workspaceState.vfsInitialized
-      || workspaceState.vfsInitializationFailed
+      !autoOpenFileId ||
+      openedInitialFileRef.current ||
+      !workspaceState.vfsInitialized ||
+      workspaceState.vfsInitializationFailed
     ) {
       return;
     }
@@ -458,17 +466,23 @@ export function PreviewShellApp({
     window.URL.revokeObjectURL(downloadUrl);
   }, [activeSchema, shellSchemaName]);
 
-  const gatewayLoader = useCallback(async (gatewayFileId: string) => {
-    return await vfs.readFile(runtimeProjectId, gatewayFileId) as Record<string, unknown>;
-  }, [runtimeProjectId, vfs]);
+  const gatewayLoader = useCallback(
+    async (gatewayFileId: string) => {
+      return (await vfs.readFile(runtimeProjectId, gatewayFileId)) as Record<string, unknown>;
+    },
+    [runtimeProjectId, vfs],
+  );
 
-  const fileLoader = useCallback(async (fileId: string) => {
-    const content = await vfs.readFile(runtimeProjectId, fileId);
-    if (!content) {
-      throw new Error(`File not found: ${fileId}`);
-    }
-    return content as PageSchema;
-  }, [runtimeProjectId, vfs]);
+  const fileLoader = useCallback(
+    async (fileId: string) => {
+      const content = await vfs.readFile(runtimeProjectId, fileId);
+      if (!content) {
+        throw new Error(`File not found: ${fileId}`);
+      }
+      return content as PageSchema;
+    },
+    [runtimeProjectId, vfs],
+  );
 
   const canvasState = usePreviewCanvasState({
     appMode,
@@ -507,9 +521,9 @@ export function PreviewShellApp({
     schemaName: activeSchema.name,
     promptFileName,
     allowUntitledSaveAs:
-      appMode !== 'shell'
-      || documentTabSnapshot.tabs.find((tab) => tab.fileId === documentTabSnapshot.activeTabId)?.kind
-        !== 'workbench',
+      appMode !== 'shell' ||
+      documentTabSnapshot.tabs.find((tab) => tab.fileId === documentTabSnapshot.activeTabId)
+        ?.kind !== 'workbench',
   });
 
   const handleResetWorkspace = useCallback(async () => {
@@ -630,7 +644,9 @@ export function PreviewShellApp({
       new Set(
         projects.flatMap((project) => {
           const ids = [project.id, project.vfsProjectId];
-          return ids.filter((value): value is string => typeof value === 'string' && value.length > 0);
+          return ids.filter(
+            (value): value is string => typeof value === 'string' && value.length > 0,
+          );
         }),
       ),
     );
@@ -650,20 +666,16 @@ export function PreviewShellApp({
         canvasReadOnly={workspaceState.shellGenerationLock}
         title={title ?? getProjectDisplayName(projectState.activeProjectConfig)}
         subtitle={
-          subtitle
-          ?? (
-            projectState.activeProjectConfig?.gitlabProjectId
-              ? projectState.activeProjectConfig.branch
-              : undefined
-          )
+          subtitle ??
+          (projectState.activeProjectConfig?.gitlabProjectId
+            ? projectState.activeProjectConfig.branch
+            : undefined)
         }
         userAvatarUrl={
-          userAvatarUrl
-          ?? (disableProjectChrome ? undefined : projectState.gitlabUser?.avatarUrl)
+          userAvatarUrl ?? (disableProjectChrome ? undefined : projectState.gitlabUser?.avatarUrl)
         }
         userName={
-          userName
-          ?? (disableProjectChrome ? undefined : projectState.gitlabUser?.username)
+          userName ?? (disableProjectChrome ? undefined : projectState.gitlabUser?.username)
         }
         branches={
           disableProjectChrome
@@ -674,19 +686,15 @@ export function PreviewShellApp({
         }
         onBranchChange={disableProjectChrome ? undefined : projectState.handleBranchChange}
         onLogout={
-          onLogout
-          ?? (
-            disableProjectChrome
-              ? undefined
-              : projectState.gitlabUser
-                ? projectState.handleLogout
-                : undefined
-          )
+          onLogout ??
+          (disableProjectChrome
+            ? undefined
+            : projectState.gitlabUser
+              ? projectState.handleLogout
+              : undefined)
         }
         gitlabUrl={disableProjectChrome ? undefined : projectState.activeProjectConfig?.gitlabUrl}
-        onOpenProjectManager={
-          disableProjectChrome ? undefined : () => setShowProjectManager(true)
-        }
+        onOpenProjectManager={disableProjectChrome ? undefined : () => setShowProjectManager(true)}
         projectList={disableProjectChrome ? undefined : projectList}
         activeProjectId={runtimeProjectId}
         onSwitchProject={disableProjectChrome ? undefined : handleSwitchProject}
@@ -817,27 +825,30 @@ export function PreviewShellApp({
           appMode={appMode}
           activeScenario={activeScenario}
           schema={activeSchema}
-          {...(canvasState.activeSubviewScope?.treeId ? { activeSubviewTreeId: canvasState.activeSubviewScope.treeId } : {})}
-          {...(
-            activeSchema.dialogs?.find(dialog => canvasState.breadcrumbItems?.some(item => {
+          {...(canvasState.activeSubviewScope?.treeId
+            ? { activeSubviewTreeId: canvasState.activeSubviewScope.treeId }
+            : {})}
+          {...(activeSchema.dialogs?.find((dialog) =>
+            canvasState.breadcrumbItems?.some((item) => {
               const treeId = item.id.replace(/^__subview_scope__/, '');
               return getSchemaNodeByTreeId(activeSchema, treeId)?.id === dialog.id;
-            }))?.id
-            ? { forcedOpenDialogId: activeSchema.dialogs.find(dialog => canvasState.breadcrumbItems?.some(item => {
-              const treeId = item.id.replace(/^__subview_scope__/, '');
-              return getSchemaNodeByTreeId(activeSchema, treeId)?.id === dialog.id;
-            }))!.id }
-            : {}
-          )}
+            }),
+          )?.id
+            ? {
+                forcedOpenDialogId: activeSchema.dialogs.find((dialog) =>
+                  canvasState.breadcrumbItems?.some((item) => {
+                    const treeId = item.id.replace(/^__subview_scope__/, '');
+                    return getSchemaNodeByTreeId(activeSchema, treeId)?.id === dialog.id;
+                  }),
+                )!.id,
+              }
+            : {})}
           shellGenerationLock={workspaceState.shellGenerationLock}
           shellGenerationReason={workspaceState.shellGenerationReason}
-          fileId={
-            activeDocumentTab?.fileId ?? shellSnapshot.currentFileId ?? activeScenario
-          }
+          fileId={activeDocumentTab?.fileId ?? shellSnapshot.currentFileId ?? activeScenario}
           gatewayLoader={gatewayLoader}
           fileLoader={fileLoader}
         />
-
 
         {!disableProjectChrome && (
           <ProjectManagerDialog
@@ -883,15 +894,30 @@ export function PreviewShellApp({
 
 function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
   const { custom, closeCustom, DialogPortal } = useDialog();
-  const { auth, previewShellProps } = useLocodePreviewHost({
+  const { auth, projectBootstrap, previewShellProps } = useLocodePreviewHost({
     context,
     custom,
     closeCustom,
     notifyWarning: antd.message.warning,
   });
+
+  useEffect(() => {
+    const canonicalUrl = buildCanonicalProjectUrl(
+      window.location.pathname,
+      window.location.search,
+      window.location.hash,
+    );
+    if (canonicalUrl) {
+      window.history.replaceState(null, '', canonicalUrl);
+    }
+  }, []);
+
   const previewProps = {
     workspaceId: 'shenbi-locode-shell',
-    ...(context.projectId !== undefined ? { projectId: context.projectId } : {}),
+    ...(projectBootstrap.projectId !== undefined ? { projectId: projectBootstrap.projectId } : {}),
+    ...(projectBootstrap.urlProjectIdOverride !== undefined
+      ? { urlProjectIdOverride: projectBootstrap.urlProjectIdOverride }
+      : {}),
     disableProjectChrome: false,
     enableGitlabSync: false,
     ...(previewShellProps.title !== undefined ? { title: previewShellProps.title } : {}),
@@ -900,7 +926,9 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
     ...(previewShellProps.userAvatarUrl !== undefined
       ? { userAvatarUrl: previewShellProps.userAvatarUrl }
       : {}),
-    ...(previewShellProps.vfsAdapter !== undefined ? { vfsAdapter: previewShellProps.vfsAdapter } : {}),
+    ...(previewShellProps.vfsAdapter !== undefined
+      ? { vfsAdapter: previewShellProps.vfsAdapter }
+      : {}),
     onLogout: previewShellProps.onLogout,
     onCreateProject: previewShellProps.onCreateProject,
     backendApplications: previewShellProps.backendApplications,
@@ -908,7 +936,7 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
 
   return (
     <>
-      {auth.state.status === 'authenticated' ? (
+      {auth.state.status === 'authenticated' && projectBootstrap.status === 'ready' ? (
         <PreviewShellApp {...previewProps} />
       ) : (
         <div
@@ -921,7 +949,13 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
         >
           <antd.Spin
             size="large"
-            tip={auth.state.status === 'checking' ? '正在校验乐扣登录状态...' : '请先登录乐扣后台...'}
+            tip={
+              auth.state.status === 'checking'
+                ? '正在校验乐扣登录状态...'
+                : auth.state.status === 'authenticated'
+                  ? '正在初始化项目...'
+                  : '请先登录乐扣后台...'
+            }
           />
         </div>
       )}

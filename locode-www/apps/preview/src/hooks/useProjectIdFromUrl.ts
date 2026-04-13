@@ -65,14 +65,18 @@ export function buildCanonicalProjectUrl(
   const currentUrl = `${pathname}${currentSearch}${hash}`;
   const currentParams = new URLSearchParams(currentSearch);
   const routeId = readProjectIdFromSearch(currentParams);
-  if (!routeId) {
+  const hasTransientLocodeParams =
+    currentParams.has('applicationId') || currentParams.has('token') || currentParams.has('unit');
+  if (!routeId && !hasTransientLocodeParams) {
     return null;
   }
 
   const nextParams = new URLSearchParams();
-  nextParams.set('id', routeId);
+  if (routeId) {
+    nextParams.set('id', routeId);
+  }
   for (const [key, value] of currentParams.entries()) {
-    if (key === 'id' || key === 'applicationId') {
+    if (key === 'id' || key === 'applicationId' || key === 'token' || key === 'unit') {
       continue;
     }
     nextParams.append(key, value);
