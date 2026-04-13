@@ -2,7 +2,20 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
-const LOCODE_API_PREFIX = '/apis/locode';
+type ImportMetaWithOptionalEnv = ImportMeta & {
+  env?: {
+    PROD?: boolean;
+  };
+};
+
+export function isLocodeProductionEnvironment(): boolean {
+  return (import.meta as ImportMetaWithOptionalEnv).env?.PROD === true;
+}
+
+export function resolveLocodeApiPrefix(isProduction = isLocodeProductionEnvironment()): string {
+  return isProduction ? '/locode/shenbi/api/locode' : '/apis/locode';
+}
+
 const LOCODE_AUTH_REQUIRED_EVENT = 'locode-auth-required';
 
 export function getLocodeCache(): Record<string, unknown> {
@@ -99,14 +112,16 @@ export interface LocodeRequestOptions {
 }
 
 export class LocodeApiClient {
+  constructor(private readonly apiPrefix: string = resolveLocodeApiPrefix()) {}
+
   private resolvePath(path: string): string {
     if (/^https?:\/\//.test(path)) {
       return path;
     }
-    if (path.startsWith('/apis/')) {
+    if (path.startsWith('/apis/') || path.startsWith('/locode/')) {
       return path;
     }
-    return `${LOCODE_API_PREFIX}${path.startsWith('/') ? path : `/${path}`}`;
+    return `${this.apiPrefix}${path.startsWith('/') ? path : `/${path}`}`;
   }
 
   async request<T>(path: string, options: LocodeRequestOptions = {}): Promise<T> {
