@@ -31,8 +31,8 @@
         <DeleteOutlined v-if="!isReadonly" class="red" @click="removeParam(i)" />
       </div>
     </template>
-    <Form class="inline_form" :items="currentScriptItems" :data="formData" :disabled="loading || isReadonly"
-      :labelCol="{ span: 8 }" style="margin-top: 20px">
+    <Form ref="FormRef2" class="inline_form" :items="currentScriptItems" :data="formData"
+      :disabled="loading || isReadonly" :labelCol="{ span: 8 }" style="margin-top: 20px">
       <template #ruleFormula>
         <SetExpression v-if="!isReadonly" :value="formData.ruleFormula" :params="formData.paramsTemp"
           @ok="changeFormula" />
@@ -64,6 +64,7 @@ const props = defineProps({
 });
 const emits = defineEmits(['ok']);
 const FormRef = ref(null);
+const FormRef2 = ref(null);
 const ModalRef = ref(null);
 const store = useStore();
 const topUnit = computed(() => store.getters.userInfo?.topUnit);
@@ -121,10 +122,10 @@ const addParam = () => {
 const removeParam = (i) => formData.paramsTemp.splice(i, 1);
 const changeFormula = async (value) => {
   formData.ruleFormula = value;
-  await FormRef.value.Form.validateFields(['ruleFormula']);
+  await FormRef2.value.Form.validateFields(['ruleFormula']);
 };
 const submit = async () => {
-  await FormRef.value.Form.validate();
+  await Promise.all([FormRef.value.Form.validate(), await FormRef2.value.Form.validate()])
   loading.value = true;
   const { paramsTemp, ruleParamDesc = {} } = formData;
   if (paramsTemp.length) {
@@ -147,6 +148,7 @@ const submit = async () => {
 };
 const close = () => {
   FormRef.value?.Form.resetFields();
+  FormRef2.value?.Form.resetFields();
   formData.paramsTemp = [];
   loading.value = false;
 };

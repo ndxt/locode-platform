@@ -22,7 +22,7 @@ const variable = ref([])
 const after = read => {
   read()
   const { value, params } = props
-  formula.value = JSON.stringify(value).replace(/"/g, '')
+  formula.value = value || ''
   variable.value = [{
     key: 'checkValue',
     name: '校验值',

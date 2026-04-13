@@ -19,7 +19,7 @@ const emits = defineEmits(['ok'])
 const formula = ref('')
 const after = read => {
   read()
-  formula.value = JSON.stringify(props.value).replace(/"/g, '')
+  formula.value = props.value || '' //JSON.stringify(props.value).replace(/"/g, '')
 }
 const submit = async () => {
   emits('ok', formula.value)
