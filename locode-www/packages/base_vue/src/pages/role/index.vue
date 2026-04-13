@@ -72,7 +72,6 @@ import SetRoleUser from './operation/setRoleUser.vue'
 const UserTableRef = ref(null)
 const store = useStore()
 const topUnit = computed(() => store.getters.userInfo?.topUnit)
-const { DEFAULT_ROLE } = store.state.config
 const isG = computed(() => roleMenu.selected.roleType === 'G')
 const active = ref('1')
 const reloadRight = async () => {
@@ -93,21 +92,19 @@ const roleMenu = reactive({
     roleMenu.data = []
     roleMenu.selected = {}
     rolePower.optIds = []
-    const children = [...DEFAULT_ROLE]
     const { code, data } = await powerApi.listRole({
       topUnit: topUnit.value,
       hasRole: roleMenu.hasRole,
     })
     if (code === 0 && data && data.length) {
-      children.push(...data)
+      roleMenu.handleData(data)
+      roleMenu.data = [{
+        key: 'GD',
+        label: '租户角色',
+        children: data,
+      }]
+      roleMenu.select({ item: roleMenu.data[0].children[0] })
     }
-    roleMenu.handleData(children)
-    roleMenu.data = [{
-      key: 'GD',
-      label: '租户角色',
-      children,
-    }]
-    roleMenu.select({ item: roleMenu.data[0].children[0] })
     roleMenu.loading = false
   },
   handleData: data => {
@@ -220,18 +217,18 @@ const rolePower = reactive({
     }
     mark(rolePower.power)
   },
-  check: async (_, { node: { dataRef, checked } = {} }) => {
-    if (!dataRef.optApiId) return
-    if (!checked) {
+  check: async (_, { checked, node: { optApiId } = {} }) => {
+    if (!optApiId) return
+    if (checked) {
       const { code } = await powerApi.addRolePower({
         roleCode: roleMenu.selected.roleCode,
-        optApiId: dataRef.optApiId,
+        optApiId,
       })
       if (code === 0) {
         message.success('设置成功')
       }
     } else {
-      const { code } = await powerApi.removeRolePower(roleMenu.selected.roleCode, dataRef.optApiId)
+      const { code } = await powerApi.removeRolePower(roleMenu.selected.roleCode, optApiId)
       if (code === 0) {
         message.success('设置成功')
       }

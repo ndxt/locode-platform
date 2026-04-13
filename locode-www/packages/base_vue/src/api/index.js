@@ -1,4 +1,5 @@
 ﻿import axios from 'axios';
+import store from '@/store'
 import { requestFormData } from '@/utils';
 
 export { flowDefineApi, flowModuleApi, flowManagerApi, flowEngineApi } from './flow';
@@ -104,7 +105,14 @@ export const personalApi = {
 
 const power = '/apis/sys/power';
 export const powerApi = {
-  listRole: (params = {}) => axios.get(`${power}/topUnitRole/${params.topUnit}`, { params }),
+  listRole: (params = {}, banDefault) => axios.get(`${power}/topUnitRole/${params.topUnit}`, { params })
+    .then(({ code, data }) => {
+      if (!banDefault) {
+        const { DEFAULT_ROLE } = store.state.config
+        data.unshift(...DEFAULT_ROLE)
+      }
+      return { code, data }
+    }),
   listAppRole: (params = {}) => axios.get(`${power}/appRole/${params.applicationId}`, { params }),
   getRole: (params = {}) => axios.get(`${power}/role/${params.roleCode}`, { params }),
   addRole: (data = {}) => axios.post(`${power}/role`, data),
@@ -404,7 +412,6 @@ export const ddeApi = {
   apiTree: (topUnit = '') => axios.get(`${dde}/apiTree/${topUnit}`),
   list: (params = {}) => axios.get(`${dde}/draft/module/${params.moduleId}`, { params }),
   query: (params = {}) => axios.get(`${dde}/draft/query`, { params }),
-  listScope: (moduleId = '') => axios.get(`/apis/dde/optScope/module/${moduleId}`),
   get: (optApiId = '') => axios.get(`${dde}/draft/${optApiId}`),
   add: (data = {}) => axios.post(`${dde}/draft`, data),
   set: (data = {}) => axios.put(`${dde}/draft`, data),
@@ -417,4 +424,12 @@ export const ddeApi = {
   recover: (optApiId = '') => axios.post(`${dde}/recover/${optApiId}`),
   delete: (optApiId = '') => axios.delete(`${dde}/recycle/${optApiId}`),
   clear: () => axios.delete(`${dde}/recycle`),
+};
+
+const ddeScope = '/apis/dde/optScope';
+export const ddeScopeApi = {
+  list: (moduleId = '') => axios.get(`${ddeScope}/module/${moduleId}`),
+  add: (data = {}) => axios.post(`${ddeScope}`, data),
+  set: (data = {}) => axios.put(`${ddeScope}`, data),
+  remove: (optScopeCode = '') => axios.delete(`${ddeScope}/${optScopeCode}`),
 };

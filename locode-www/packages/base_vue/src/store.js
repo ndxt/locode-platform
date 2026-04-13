@@ -30,7 +30,6 @@ export default createStore({
           roleCode: 'public',
           roleDesc: '所有登录的用户都具备的权限',
           roleName: '公共角色',
-          rolePowers: [],
           roleType: 'G',
         },
         {
@@ -40,7 +39,6 @@ export default createStore({
           roleCode: 'anonymous',
           roleDesc: '开放的接口，不需要登录就可以访问',
           roleName: '匿名角色',
-          rolePowers: [],
           roleType: 'G',
         },
       ],
