@@ -72,6 +72,19 @@ const RAW_HINT_CLASS =
   'mb-3 rounded border border-border-ide bg-bg-canvas px-2.5 py-2 text-[10px] leading-[1.45] text-text-secondary';
 const EVENT_PRE_CLASS =
   'max-h-[280px] overflow-auto whitespace-pre-wrap rounded border border-border-ide bg-bg-canvas px-3 py-2 text-[11px] leading-[1.55] text-text-secondary';
+const DEFAULT_TIMELINE_PANE_WIDTH = 420;
+const MIN_TIMELINE_PANE_WIDTH = 320;
+const MIN_DETAIL_PANE_WIDTH = 420;
+const TIMELINE_PANE_RESIZE_STEP = 24;
+
+function clampTraceTimelinePaneWidth(nextWidth: number, containerWidth: number): number {
+  const minWidth = MIN_TIMELINE_PANE_WIDTH;
+  if (containerWidth <= 0) {
+    return Math.max(nextWidth, minWidth);
+  }
+  const maxWidth = Math.max(minWidth, containerWidth - MIN_DETAIL_PANE_WIDTH);
+  return Math.min(Math.max(nextWidth, minWidth), maxWidth);
+}
 
 function getDetailTabLabel(tab: AgentTraceDetailTab): string {
   return DETAIL_TABS.find((item) => item.id === tab)?.label ?? '诊断';
@@ -95,9 +108,9 @@ function getTurnWarning(
   turnId: string,
 ): AgentTraceWarning | undefined {
   return (
-    warnings.find((warning) => warning.turnId === turnId && warning.severity === 'error')
-    ?? warnings.find((warning) => warning.turnId === turnId && warning.severity === 'warn')
-    ?? warnings.find((warning) => warning.turnId === turnId)
+    warnings.find((warning) => warning.turnId === turnId && warning.severity === 'error') ??
+    warnings.find((warning) => warning.turnId === turnId && warning.severity === 'warn') ??
+    warnings.find((warning) => warning.turnId === turnId)
   );
 }
 
@@ -118,9 +131,9 @@ function describeImpactScope(
   detail: NonNullable<ReturnType<typeof useAgentTraceSessionAnalysis>['detail']>,
   selectedTurn: AgentTraceModelTurn | null,
 ): string {
-  const roleLabels = Array.from(new Set(detail.roles.map((role) => formatAgentTraceRole(role)))).join(
-    '、',
-  );
+  const roleLabels = Array.from(
+    new Set(detail.roles.map((role) => formatAgentTraceRole(role))),
+  ).join('、');
   if (selectedTurn) {
     return `主要问题集中在 ${getAgentTraceTurnHeadline(selectedTurn)}，当前会话共 ${detail.turnCount} 个 turn，涉及 ${roleLabels || '当前角色集合'}。`;
   }
@@ -187,9 +200,7 @@ function getTimelineEventTone(
   }
 }
 
-function getTimelineEventStateLabel(
-  event: AgentTraceTimelineEventEntry['event'],
-): string {
+function getTimelineEventStateLabel(event: AgentTraceTimelineEventEntry['event']): string {
   switch (event.kind) {
     case 'tool_result':
       return event.payload?.['ok'] === false ? '失败' : '完成';
@@ -201,16 +212,16 @@ function getTimelineEventStateLabel(
       return '修正';
     case 'final_status':
       return typeof event.payload?.['status'] === 'string'
-        ? formatAgentTraceStatus(event.payload['status'] as Parameters<typeof formatAgentTraceStatus>[0])
+        ? formatAgentTraceStatus(
+            event.payload['status'] as Parameters<typeof formatAgentTraceStatus>[0],
+          )
         : '完成';
     default:
       return '事件';
   }
 }
 
-function getTimelineEventSummary(
-  event: AgentTraceTimelineEventEntry['event'],
-): string {
+function getTimelineEventSummary(event: AgentTraceTimelineEventEntry['event']): string {
   const toolName = getTimelineEventToolName(event);
   switch (event.kind) {
     case 'plan_parsed': {
@@ -233,9 +244,7 @@ function getTimelineEventSummary(
   }
 }
 
-function describeTimelineEventScope(
-  event: AgentTraceTimelineEventEntry['event'],
-): string {
+function describeTimelineEventScope(event: AgentTraceTimelineEventEntry['event']): string {
   const segments: string[] = [];
   if (event.role) {
     segments.push(formatAgentTraceRole(event.role));
@@ -304,9 +313,7 @@ function HealthMetricCard({
       >
         {value}
       </div>
-      <div className="mt-1 text-[10px] leading-4 text-text-secondary">
-        {reason ?? '在预算内'}
-      </div>
+      <div className="mt-1 text-[10px] leading-4 text-text-secondary">{reason ?? '在预算内'}</div>
     </div>
   );
 }
@@ -348,13 +355,7 @@ function WarningRow({
   );
 }
 
-function EventMetaCard({
-  label,
-  value,
-}: {
-  label: string;
-  value: string;
-}) {
+function EventMetaCard({ label, value }: { label: string; value: string }) {
   return (
     <div className="rounded border border-border-ide bg-bg-canvas px-3 py-2">
       <div className="text-[10px] uppercase tracking-wider text-text-secondary">{label}</div>
@@ -405,13 +406,14 @@ function TimelineEventButton({
 }) {
   const tone = getTimelineEventTone(entry.event);
   const toolName = getTimelineEventToolName(entry.event);
+  const eventButtonClass = compact
+    ? 'w-full rounded border border-dashed border-border-ide bg-bg-panel px-2.5 py-2 text-left transition-colors hover:bg-bg-canvas'
+    : 'w-full rounded border border-border-ide bg-bg-panel px-3 py-3 text-left transition-colors hover:bg-bg-canvas';
 
   return (
     <button
       type="button"
-      className={`w-full rounded border border-border-ide text-left transition-colors hover:bg-bg-canvas ${
-        compact ? 'px-2.5 py-2.5' : 'px-3 py-3'
-      } ${isSelected ? 'bg-bg-canvas' : ''}`}
+      className={`${eventButtonClass} ${isSelected ? 'bg-bg-canvas' : ''}`}
       onClick={onClick}
     >
       <div className="flex items-start justify-between gap-3">
@@ -422,32 +424,37 @@ function TimelineEventButton({
           >
             {getTimelineEventLabel(entry.event)}
           </div>
-          <div className={`mt-1 truncate text-text-muted ${compact ? 'text-[9px]' : 'text-[10px]'}`}>
+          <div
+            className={`mt-1 truncate text-text-muted ${compact ? 'text-[9px]' : 'text-[10px]'}`}
+          >
             {describeTimelineEventScope(entry.event)}
           </div>
-          <div className={`mt-1 flex flex-wrap items-center gap-1.5 text-text-secondary ${compact ? 'text-[9px]' : 'text-[10px]'}`}>
+          <div
+            className={`mt-1 flex flex-wrap items-center gap-1.5 text-text-secondary ${
+              compact ? 'text-[9px]' : 'text-[10px]'
+            }`}
+          >
             {toolName ? (
               <>
                 <span>{toolName}</span>
                 <span>·</span>
               </>
             ) : null}
-            <span
-              className="rounded border px-1.5 py-0.5"
-              style={getTraceHealthBadgeStyle(tone)}
-            >
+            <span className="rounded border px-1.5 py-0.5" style={getTraceHealthBadgeStyle(tone)}>
               {getTimelineEventStateLabel(entry.event)}
             </span>
           </div>
           <div
-            className={`mt-2 line-clamp-2 ${compact ? 'text-[10px]' : 'text-[11px]'} ${
+            className={`mt-1.5 line-clamp-2 ${compact ? 'text-[10px]' : 'text-[11px]'} ${
               tone === 'critical' ? 'text-red-400' : 'text-text-secondary'
             }`}
           >
             {getTimelineEventSummary(entry.event)}
           </div>
         </div>
-        <div className={`shrink-0 text-right text-text-muted ${compact ? 'text-[9px]' : 'text-[10px]'}`}>
+        <div
+          className={`shrink-0 text-right text-text-muted ${compact ? 'text-[9px]' : 'text-[10px]'}`}
+        >
           <div>{formatAgentTraceTime(entry.event.timestamp)}</div>
         </div>
       </div>
@@ -577,8 +584,8 @@ function TurnTimelineCard({
         </div>
 
         {!collapsed && entry.children.length > 0 ? (
-          <div className="border-t border-border-ide px-3 pb-3 pt-2">
-            <div className="ml-4 space-y-2 border-l border-border-ide pl-3">
+          <div className="border-t border-border-ide px-3 pb-2.5 pt-2">
+            <div className="ml-4 space-y-1.5 border-l border-border-ide pl-3">
               {entry.children.map((childEntry) => (
                 <TimelineEventButton
                   key={childEntry.key}
@@ -596,28 +603,22 @@ function TurnTimelineCard({
   );
 }
 
-function AgentTraceEventDetailContent({
-  event,
-}: {
-  event: AgentTraceTimelineEventEntry['event'];
-}) {
+function AgentTraceEventDetailContent({ event }: { event: AgentTraceTimelineEventEntry['event'] }) {
   const tone = getTimelineEventTone(event);
   const toolName = getTimelineEventToolName(event);
   const tasks = Array.isArray(event.payload?.['tasks']) ? event.payload['tasks'] : null;
   const toolInput = event.kind === 'tool_call' ? event.payload?.['input'] : undefined;
   const toolOutput = event.kind === 'tool_result' ? event.payload?.['output'] : undefined;
-  const resultLabel = event.kind === 'tool_result'
-    ? event.payload?.['ok'] === false
-      ? '失败'
-      : '成功'
-    : getTimelineEventStateLabel(event);
+  const resultLabel =
+    event.kind === 'tool_result'
+      ? event.payload?.['ok'] === false
+        ? '失败'
+        : '成功'
+      : getTimelineEventStateLabel(event);
 
   return (
     <div className="space-y-4">
-      <section
-        className="rounded border px-4 py-3"
-        style={getTraceHealthSurfaceStyle(tone)}
-      >
+      <section className="rounded border px-4 py-3" style={getTraceHealthSurfaceStyle(tone)}>
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="flex items-center gap-2">
@@ -642,10 +643,7 @@ function AgentTraceEventDetailContent({
       <div className="grid grid-cols-1 gap-4 xl:grid-cols-3">
         <EventMetaCard label="事件类型" value={getTimelineEventLabel(event)} />
         <EventMetaCard label="角色 / 任务" value={describeTimelineEventScope(event)} />
-        <EventMetaCard
-          label="摘要"
-          value={event.summary || getTimelineEventSummary(event)}
-        />
+        <EventMetaCard label="摘要" value={event.summary || getTimelineEventSummary(event)} />
       </div>
 
       {toolName ? (
@@ -682,10 +680,10 @@ function AgentTraceEventDetailContent({
         </div>
       ) : null}
 
-      {event.kind !== 'tool_call'
-      && event.kind !== 'tool_result'
-      && event.kind !== 'plan_parsed'
-      && event.payload ? (
+      {event.kind !== 'tool_call' &&
+      event.kind !== 'tool_result' &&
+      event.kind !== 'plan_parsed' &&
+      event.payload ? (
         <SectionCard title="结构化 Payload">
           <pre className={EVENT_PRE_CLASS}>{formatTraceJson(event.payload)}</pre>
         </SectionCard>
@@ -783,10 +781,8 @@ function AgentTraceSessionDetailContent({
     return selectedTurn ? (
       <SectionCard title="Provider Reasoning">
         <pre className={RAW_PRE_CLASS}>
-          {selectedTurn.providerReasoning
-            || (selectedTurn.providerReasoningUnavailable
-              ? 'Provider reasoning unavailable'
-              : '-')}
+          {selectedTurn.providerReasoning ||
+            (selectedTurn.providerReasoningUnavailable ? 'Provider reasoning unavailable' : '-')}
         </pre>
       </SectionCard>
     ) : (
@@ -859,7 +855,10 @@ function AgentTraceSessionDetailContent({
 
   return (
     <div className="space-y-4">
-      <section className="rounded border px-4 py-3" style={getTraceHealthSurfaceStyle(detail.diagnosis.level)}>
+      <section
+        className="rounded border px-4 py-3"
+        style={getTraceHealthSurfaceStyle(detail.diagnosis.level)}
+      >
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <div className="flex items-center gap-2">
@@ -986,9 +985,7 @@ function AgentTraceSessionDetailContent({
                 <WarningRow
                   key={`${warning.code}-${warning.turnId ?? 'session'}`}
                   warning={warning}
-                  {...(warning.turnId
-                    ? { onJump: () => onJumpToTurn(warning.turnId!) }
-                    : {})}
+                  {...(warning.turnId ? { onJump: () => onJumpToTurn(warning.turnId!) } : {})}
                 />
               ))
             ) : (
@@ -1094,6 +1091,9 @@ function AgentTraceSessionPanel({
   const headerLabel = detail?.taskSummary || fileName || resolveAgentTraceSessionLabel(sessionId);
   const [activeTab, setActiveTab] = React.useState<AgentTraceDetailTab>('diagnosis');
   const [collapsedTurnIds, setCollapsedTurnIds] = React.useState<Record<string, boolean>>({});
+  const [timelinePaneWidth, setTimelinePaneWidth] = React.useState(DEFAULT_TIMELINE_PANE_WIDTH);
+  const containerRef = React.useRef<HTMLDivElement | null>(null);
+  const resizeStateRef = React.useRef<{ startX: number; startWidth: number } | null>(null);
 
   React.useEffect(() => {
     setActiveTab('diagnosis');
@@ -1104,15 +1104,69 @@ function AgentTraceSessionPanel({
     if (selectedEntry?.kind !== 'child-event') {
       return;
     }
-    setCollapsedTurnIds((current) => (
+    setCollapsedTurnIds((current) =>
       current[selectedEntry.parentTurnId]
         ? {
             ...current,
             [selectedEntry.parentTurnId]: false,
           }
-        : current
-    ));
+        : current,
+    );
   }, [selectedEntry]);
+
+  const resizeTimelinePane = React.useCallback((nextWidth: number) => {
+    const containerWidth = containerRef.current?.getBoundingClientRect().width ?? 0;
+    setTimelinePaneWidth(clampTraceTimelinePaneWidth(nextWidth, containerWidth));
+  }, []);
+
+  React.useEffect(() => {
+    const handleResizeMove = (clientX: number) => {
+      const resizeState = resizeStateRef.current;
+      if (!resizeState) {
+        return;
+      }
+      resizeTimelinePane(resizeState.startWidth + (clientX - resizeState.startX));
+    };
+    const handleMouseMove = (event: MouseEvent) => {
+      handleResizeMove(event.clientX);
+    };
+    const stopResize = () => {
+      resizeStateRef.current = null;
+    };
+
+    window.addEventListener('mousemove', handleMouseMove);
+    window.addEventListener('mouseup', stopResize);
+    return () => {
+      window.removeEventListener('mousemove', handleMouseMove);
+      window.removeEventListener('mouseup', stopResize);
+    };
+  }, [resizeTimelinePane]);
+
+  const beginResizeTimelinePane = React.useCallback(
+    (event: React.MouseEvent<HTMLDivElement>) => {
+      resizeStateRef.current = {
+        startX: event.clientX,
+        startWidth: timelinePaneWidth,
+      };
+      event.preventDefault();
+    },
+    [timelinePaneWidth],
+  );
+
+  const handleTimelinePaneResizeKeyDown = React.useCallback(
+    (event: React.KeyboardEvent<HTMLDivElement>) => {
+      if (event.key === 'ArrowLeft') {
+        event.preventDefault();
+        resizeTimelinePane(timelinePaneWidth - TIMELINE_PANE_RESIZE_STEP);
+        return;
+      }
+      if (event.key === 'ArrowRight') {
+        event.preventDefault();
+        resizeTimelinePane(timelinePaneWidth + TIMELINE_PANE_RESIZE_STEP);
+      }
+    },
+    [resizeTimelinePane, timelinePaneWidth],
+  );
 
   const openRawPrompt = React.useCallback(() => {
     if (detail?.diagnosis.primaryTurnId) {
@@ -1129,8 +1183,12 @@ function AgentTraceSessionPanel({
   }, [analysis, detail?.diagnosis.primaryTurnId]);
 
   return (
-    <div className="flex h-full min-h-0 w-full overflow-hidden bg-bg-panel">
-      <div className="flex h-full min-h-0 w-[420px] min-w-[360px] shrink-0 flex-col border-r border-border-ide bg-bg-panel">
+    <div ref={containerRef} className="flex h-full min-h-0 w-full overflow-hidden bg-bg-panel">
+      <div
+        data-testid="agent-trace-timeline-pane"
+        className="flex h-full min-h-0 shrink-0 flex-col bg-bg-panel"
+        style={{ width: `${timelinePaneWidth}px`, minWidth: `${MIN_TIMELINE_PANE_WIDTH}px` }}
+      >
         <div className="border-b border-border-ide px-4 py-3">
           <div className="flex items-center justify-between gap-2">
             <div className="min-w-0">
@@ -1152,7 +1210,8 @@ function AgentTraceSessionPanel({
                 ) : null}
               </div>
               <div className="mt-1 truncate text-[11px] text-text-secondary">
-                {detail?.diagnosis.headline ?? (detail ? '诊断 timeline' : '正在加载当前 session 的 timeline')}
+                {detail?.diagnosis.headline ??
+                  (detail ? '诊断 timeline' : '正在加载当前 session 的 timeline')}
               </div>
             </div>
             <button
@@ -1226,15 +1285,15 @@ function AgentTraceSessionPanel({
             <>
               {analysis.timelineEntries.map((entry, index) => {
                 const isLastTopLevel =
-                  index === analysis.timelineEntries.length - 1
-                  && analysis.legacyEventEntries.length === 0;
+                  index === analysis.timelineEntries.length - 1 &&
+                  analysis.legacyEventEntries.length === 0;
 
                 if (entry.kind === 'turn') {
                   const isChildSelected =
-                    selectedEntry?.kind === 'child-event'
-                    && selectedEntry.parentTurnId === entry.turn.id;
+                    selectedEntry?.kind === 'child-event' &&
+                    selectedEntry.parentTurnId === entry.turn.id;
                   const warning = getTurnWarning(detail.scorecard.warnings, entry.turn.id);
-                  const collapsed = collapsedTurnIds[entry.turn.id] === true;
+                  const collapsed = collapsedTurnIds[entry.turn.id] ?? entry.children.length > 0;
                   return (
                     <TurnTimelineCard
                       key={entry.key}
@@ -1327,6 +1386,25 @@ function AgentTraceSessionPanel({
         </div>
       </div>
 
+      <div
+        role="separator"
+        aria-label="调整时间线宽度"
+        aria-orientation="vertical"
+        aria-valuemin={MIN_TIMELINE_PANE_WIDTH}
+        aria-valuemax={Math.max(
+          MIN_TIMELINE_PANE_WIDTH,
+          (containerRef.current?.getBoundingClientRect().width ?? 0) - MIN_DETAIL_PANE_WIDTH,
+        )}
+        aria-valuenow={Math.round(timelinePaneWidth)}
+        data-testid="agent-trace-pane-resizer"
+        tabIndex={0}
+        className="group flex h-full w-3 shrink-0 cursor-col-resize touch-none select-none items-center justify-center bg-bg-panel outline-none"
+        onMouseDown={beginResizeTimelinePane}
+        onKeyDown={handleTimelinePaneResizeKeyDown}
+      >
+        <div className="h-full w-px bg-border-ide transition-colors group-hover:bg-[var(--primary)] group-focus:bg-[var(--primary)]" />
+      </div>
+
       <div className="flex h-full min-h-0 min-w-0 flex-1 flex-col bg-bg-canvas">
         <div className="border-b border-border-ide px-4 py-3">
           <div className="flex flex-wrap items-start justify-between gap-3">
@@ -1367,7 +1445,11 @@ function AgentTraceSessionPanel({
           </div>
 
           {!selectedEvent ? (
-            <div className="mt-3 flex flex-wrap gap-2" role="tablist" aria-label="Trace detail tabs">
+            <div
+              className="mt-3 flex flex-wrap gap-2"
+              role="tablist"
+              aria-label="Trace detail tabs"
+            >
               {DETAIL_TABS.map((tab) => (
                 <button
                   key={tab.id}
@@ -1383,7 +1465,8 @@ function AgentTraceSessionPanel({
             </div>
           ) : (
             <div className="mt-3 rounded border border-border-ide bg-bg-panel px-3 py-2 text-[11px] text-text-secondary">
-              当前选中的是运行事件；切回某个 turn 可查看 prompt、messages、provider reasoning 和原始返回。
+              当前选中的是运行事件；切回某个 turn 可查看 prompt、messages、provider reasoning
+              和原始返回。
             </div>
           )}
         </div>

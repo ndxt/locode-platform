@@ -152,9 +152,7 @@ function createSessionDetail(
   };
 }
 
-function createClientEvent(
-  overrides: Partial<AgentTraceClientEvent> = {},
-): AgentTraceClientEvent {
+function createClientEvent(overrides: Partial<AgentTraceClientEvent> = {}): AgentTraceClientEvent {
   return {
     id: overrides.id ?? 'event-1',
     traceSessionId: overrides.traceSessionId ?? 'session-current',
@@ -644,10 +642,17 @@ describe('Agent Trace UI', () => {
       />,
     );
 
+    await screen.findByText('规划阶段');
+    expect(screen.queryByText('工具调用')).not.toBeInTheDocument();
+    expect(screen.queryByText('工具结果')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '展开 规划阶段' }));
+
     await screen.findByText('执行计划');
     expect(screen.getByText('工具调用')).toBeInTheDocument();
     expect(screen.getByText('工具结果')).toBeInTheDocument();
-    expect(screen.getByText('工具返回失败：list_files: No supported JSON files found')).toBeInTheDocument();
+    expect(
+      screen.getByText('工具返回失败：list_files: No supported JSON files found'),
+    ).toBeInTheDocument();
     expect(screen.getByText('耗时 1.5s')).toBeInTheDocument();
     expect(screen.getByText('首字 1.3s')).toBeInTheDocument();
     expect(screen.getByText('输入 2400')).toBeInTheDocument();
@@ -684,6 +689,44 @@ describe('Agent Trace UI', () => {
     expect(await screen.findByText('latest raw return')).toBeInTheDocument();
     const rawReturnPre = screen.getByText('latest raw return').closest('pre');
     expect(rawReturnPre?.className).toContain('text-[10px]');
+  });
+
+  it('supports dragging the timeline divider to resize the turn column', async () => {
+    getAgentTraceSessionMock.mockResolvedValue(
+      createSessionDetail('session-resize', {
+        taskSummary: '可拖拽宽度',
+        modelTurns: [
+          createTurn({
+            id: 'turn-resize',
+            traceSessionId: 'session-resize',
+            role: 'planner',
+            phase: 'planning',
+          }),
+        ],
+      }),
+    );
+
+    render(
+      <AgentTracePanel
+        fileId="workbench:ai-chat-agent-trace-analysis:session-resize"
+        sessionId="session-resize"
+        fileName="可拖拽宽度"
+      />,
+    );
+
+    await screen.findByText('可拖拽宽度');
+    const pane = screen.getByTestId('agent-trace-timeline-pane');
+    const resizer = screen.getByTestId('agent-trace-pane-resizer');
+
+    expect(pane.getAttribute('style')).toContain('width: 420px');
+
+    fireEvent.mouseDown(resizer, { clientX: 420 });
+    fireEvent.mouseMove(window, { clientX: 520 });
+    fireEvent.mouseUp(window);
+
+    await waitFor(() => {
+      expect(pane.getAttribute('style')).toContain('width: 520px');
+    });
   });
 
   it('keeps legacy events without turnId in a separate ungrouped section', async () => {

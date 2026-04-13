@@ -7,15 +7,15 @@ export interface OpenAICompatibleMessage {
 
 export type OpenAICompatibleContentPart =
   | {
-    type: 'text';
-    text: string;
-  }
+      type: 'text';
+      text: string;
+    }
   | {
-    type: 'image_url';
-    image_url: {
-      url: string;
+      type: 'image_url';
+      image_url: {
+        url: string;
+      };
     };
-  };
 
 export interface OpenAICompatibleClientOptions {
   baseUrl: string;
@@ -118,9 +118,9 @@ function extractMessageReasoning(message: ChatCompletionChoice['message']): stri
     return '';
   }
   return (
-    readReasoningText(message.reasoning)
-    || readReasoningText(message.reasoning_content)
-    || readReasoningText(message.thinking)
+    readReasoningText(message.reasoning) ||
+    readReasoningText(message.reasoning_content) ||
+    readReasoningText(message.thinking)
   );
 }
 
@@ -196,16 +196,17 @@ async function readErrorMessage(response: Response): Promise<string> {
   }
   try {
     const payload = JSON.parse(text) as unknown;
-    if (
-      payload
-      && typeof payload === 'object'
-      && 'error' in payload
-    ) {
+    if (payload && typeof payload === 'object' && 'error' in payload) {
       const error = (payload as { error?: unknown }).error;
       if (typeof error === 'string') {
         return error;
       }
-      if (error && typeof error === 'object' && 'message' in error && typeof (error as { message?: unknown }).message === 'string') {
+      if (
+        error &&
+        typeof error === 'object' &&
+        'message' in error &&
+        typeof (error as { message?: unknown }).message === 'string'
+      ) {
         return (error as { message: string }).message;
       }
     }
@@ -227,9 +228,15 @@ export class OpenAICompatibleClient {
     this.baseUrl = normalizeBaseUrl(options.baseUrl);
     this.apiKey = options.apiKey;
     this.temperature = options.temperature ?? 0.6;
-    this.thinkingModels = new Set((options.thinkingModels ?? []).map((model) => normalizeModelName(model)));
-    this.nonThinkingModels = new Set((options.nonThinkingModels ?? []).map((model) => normalizeModelName(model)));
-    this.enableThinkingModels = new Set((options.enableThinkingModels ?? []).map((model) => normalizeModelName(model)));
+    this.thinkingModels = new Set(
+      (options.thinkingModels ?? []).map((model) => normalizeModelName(model)),
+    );
+    this.nonThinkingModels = new Set(
+      (options.nonThinkingModels ?? []).map((model) => normalizeModelName(model)),
+    );
+    this.enableThinkingModels = new Set(
+      (options.enableThinkingModels ?? []).map((model) => normalizeModelName(model)),
+    );
   }
 
   private resolveFormat(model: string, thinking?: OpenAICompatibleThinking): ThinkingFormat {
@@ -254,6 +261,7 @@ export class OpenAICompatibleClient {
       temperature: this.temperature,
       stream,
       ...(!stream ? { response_format: { type: 'json_object' } } : {}),
+      ...(stream ? { stream_options: { include_usage: true } } : {}),
       ...(fmt.kind === 'qwen' ? { enable_thinking: fmt.enabled } : {}),
       ...(fmt.kind === 'anthropic' ? { thinking: fmt.value } : {}),
     };
@@ -311,7 +319,7 @@ export class OpenAICompatibleClient {
       throw new LLMError(await readErrorMessage(response), 'OPENAI_COMPAT_ERROR');
     }
 
-    const payload = await response.json() as ChatCompletionResponse;
+    const payload = (await response.json()) as ChatCompletionResponse;
     const durationMs = Date.now() - startMs;
     const message = payload.choices?.[0]?.message;
     const content = message?.content?.trim();
@@ -319,16 +327,23 @@ export class OpenAICompatibleClient {
       throw new LLMError('Provider returned empty content', 'OPENAI_COMPAT_EMPTY');
     }
     const reasoning = extractMessageReasoning(message);
-    const tokensUsed = typeof payload.usage?.total_tokens === 'number' ? payload.usage.total_tokens : undefined;
-    const inputTokens = typeof payload.usage?.prompt_tokens === 'number' ? payload.usage.prompt_tokens : undefined;
-    const outputTokens = typeof payload.usage?.completion_tokens === 'number' ? payload.usage.completion_tokens : undefined;
+    const tokensUsed =
+      typeof payload.usage?.total_tokens === 'number' ? payload.usage.total_tokens : undefined;
+    const inputTokens =
+      typeof payload.usage?.prompt_tokens === 'number' ? payload.usage.prompt_tokens : undefined;
+    const outputTokens =
+      typeof payload.usage?.completion_tokens === 'number'
+        ? payload.usage.completion_tokens
+        : undefined;
     return {
       content,
       durationMs,
       ...(tokensUsed !== undefined ? { tokensUsed } : {}),
       ...(inputTokens !== undefined ? { inputTokens } : {}),
       ...(outputTokens !== undefined ? { outputTokens } : {}),
-      ...(response.headers.get('x-request-id') ? { requestId: response.headers.get('x-request-id')! } : {}),
+      ...(response.headers.get('x-request-id')
+        ? { requestId: response.headers.get('x-request-id')! }
+        : {}),
       ...(reasoning ? { reasoning } : {}),
       ...(!reasoning ? { providerReasoningUnavailable: true } : {}),
     };
@@ -420,16 +435,21 @@ export class OpenAICompatibleClient {
               };
             }
             if (chunk.usage) {
-              const inputTokens = typeof chunk.usage.prompt_tokens === 'number'
-                ? chunk.usage.prompt_tokens
-                : undefined;
-              const outputTokens = typeof chunk.usage.completion_tokens === 'number'
-                ? chunk.usage.completion_tokens
-                : undefined;
-              const tokensUsed = typeof chunk.usage.total_tokens === 'number'
-                ? chunk.usage.total_tokens
-                : undefined;
-              if (inputTokens !== undefined || outputTokens !== undefined || tokensUsed !== undefined) {
+              const inputTokens =
+                typeof chunk.usage.prompt_tokens === 'number'
+                  ? chunk.usage.prompt_tokens
+                  : undefined;
+              const outputTokens =
+                typeof chunk.usage.completion_tokens === 'number'
+                  ? chunk.usage.completion_tokens
+                  : undefined;
+              const tokensUsed =
+                typeof chunk.usage.total_tokens === 'number' ? chunk.usage.total_tokens : undefined;
+              if (
+                inputTokens !== undefined ||
+                outputTokens !== undefined ||
+                tokensUsed !== undefined
+              ) {
                 yield {
                   ...(responseRequestId ? { requestId: responseRequestId } : {}),
                   ...(inputTokens !== undefined ? { inputTokens } : {}),
