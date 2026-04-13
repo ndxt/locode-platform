@@ -1,5 +1,6 @@
 import type { PluginContext } from '@shenbi/editor-plugin-api';
 import { createComponentContractTools } from './component-contract-tools';
+import { createDatabaseDocumentTools } from './database-document-tools';
 import { createJsonFileTools } from './json-file-tools';
 import type { AgentTool, AgentToolResult } from './types';
 
@@ -35,7 +36,11 @@ export class ToolRegistry {
 }
 
 export function createDefaultToolRegistry(context: PluginContext): ToolRegistry {
-  return new ToolRegistry([...createJsonFileTools(context), ...createComponentContractTools()]);
+  return new ToolRegistry([
+    ...createJsonFileTools(context),
+    ...createDatabaseDocumentTools(context),
+    ...createComponentContractTools(),
+  ]);
 }
 
 export function createPlannerToolRegistry(context: PluginContext): ToolRegistry {
@@ -43,6 +48,8 @@ export function createPlannerToolRegistry(context: PluginContext): ToolRegistry 
     'list_files',
     'read_json',
     'list_component_contracts',
+    'list_database_documents',
+    'read_database_document',
   ]);
 }
 
@@ -64,14 +71,22 @@ export function createSpecialistToolRegistry(
         'modify_json',
       ]);
     case 'api-specialist':
-    case 'model-specialist':
       return registry.subset([
         'list_files',
         'read_json',
+        'list_gateway_node_contracts',
+        'read_gateway_node_contracts',
         'create_json_file',
         'patch_json',
         'replace_json',
         'modify_json',
+      ]);
+    case 'model-specialist':
+      return registry.subset([
+        'list_database_documents',
+        'read_database_document',
+        'replace_database_document',
+        'modify_database_document',
       ]);
     case 'cleanup-specialist':
       return registry.subset(['list_files', 'read_json', 'delete_json_file']);

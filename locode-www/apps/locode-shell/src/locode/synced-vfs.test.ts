@@ -89,6 +89,19 @@ function createApiNode(): FSNodeMetadata {
   };
 }
 
+function createDbNode(): FSNodeMetadata {
+  return {
+    id: 'db-1',
+    name: '测试MySQL',
+    type: 'file',
+    fileType: 'db',
+    parentId: null,
+    path: '/测试MySQL.db.json',
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+  };
+}
+
 function createGatewaySchema(name: string): FileContent {
   return {
     type: 'api-gateway',
@@ -137,6 +150,18 @@ function createGatewaySchema(name: string): FileContent {
     params: {
       pageNo: 1,
     },
+  };
+}
+
+function createDatabaseDocument(name: string): FileContent {
+  return {
+    id: 'test-mysql',
+    name,
+    databaseType: 'mysql',
+    nodes: [],
+    edges: [],
+    groups: [],
+    viewport: { x: 0, y: 0, zoom: 1 },
   };
 }
 
@@ -269,6 +294,28 @@ describe('LocodeSyncedVfsAdapter', () => {
         pageName: 'Page 1 renamed',
       }),
     }));
+  });
+
+  it('keeps db documents on the local VFS path without remote draft sync', async () => {
+    ensureLocodeFileModuleMock.mockClear();
+    saveLocodeDraftLinkMock.mockClear();
+    const node = createDbNode();
+    const baseVfs = createBaseVfs(node);
+    const client = { request: vi.fn(async () => ({ ok: true })) };
+    const content = createDatabaseDocument('测试MySQL');
+
+    const adapter = new LocodeSyncedVfsAdapter({
+      applicationId: 'app-1',
+      baseVfs,
+      client: client as never,
+    });
+
+    await adapter.writeFile('app-1', 'db-1', content);
+
+    expect(baseVfs.writeFile).toHaveBeenCalledWith('app-1', 'db-1', content);
+    expect(ensureLocodeFileModuleMock).not.toHaveBeenCalled();
+    expect(saveLocodeDraftLinkMock).not.toHaveBeenCalled();
+    expect(client.request).not.toHaveBeenCalled();
   });
 
   it('syncs gateway rename to the remote draft metadata', async () => {

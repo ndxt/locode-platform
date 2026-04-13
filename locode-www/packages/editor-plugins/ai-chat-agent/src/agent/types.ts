@@ -1,4 +1,8 @@
-import type { RunAttachmentInput } from '@shenbi/ai-contracts';
+import type {
+  AgentTraceBreakpointPolicy,
+  AgentTracePromptSection,
+  RunAttachmentInput,
+} from '@shenbi/ai-contracts';
 import type { ChatAttachmentRef } from '@shenbi/editor-plugin-ai-chat';
 
 export type AgentSummaryDocType = 'page' | 'api' | 'model' | 'unknown';
@@ -36,10 +40,21 @@ export interface AgentExecutionTask {
   action: AgentTaskAction;
   docType: Extract<AgentSummaryDocType, 'page' | 'api' | 'model'>;
   fileName: string;
+  targetDatabaseFileId?: string;
+  targetDatabaseName?: string;
   purpose?: string;
   acceptanceCriteria: string[];
   dependsOn?: string[];
   contextHints?: string[];
+}
+
+export interface AgentTaskArtifact {
+  taskId: string;
+  fileId: string;
+  name: string;
+  path?: string;
+  docType: Extract<AgentSummaryDocType, 'page' | 'api' | 'model'>;
+  purpose?: string;
 }
 
 export interface AgentExecutionPlan {
@@ -68,7 +83,10 @@ export type AgentMessageKind =
   | 'turn_summary'
   | 'confirmation_request';
 export type AgentStatusLogLevel = 'info' | 'success' | 'error';
-export type AgentConfirmationRequestType = 'execution_plan' | 'delete_shadow_docs';
+export type AgentConfirmationRequestType =
+  | 'execution_plan'
+  | 'delete_shadow_docs'
+  | 'database_selection';
 export type AgentConfirmationState = 'pending' | 'confirmed' | 'cancelled';
 export type AgentThoughtTracePhase = 'streaming' | 'completed';
 export type AgentTurnActivityStatus = 'running' | 'waiting' | 'completed' | 'failed' | 'cancelled';
@@ -143,12 +161,23 @@ export interface AgentConfirmationRequestMessage extends AgentMessageBase {
   description: string;
   targets: AgentPlanTarget[];
   tasks?: AgentExecutionTask[];
+  selectedTargetFileId?: string;
   state: AgentConfirmationState;
   confirmLabel: string;
   cancelLabel: string;
   note?: string;
   resultMessage?: string;
 }
+
+export interface AgentDatabaseSelectionCandidate {
+  fileId: string;
+  name: string;
+  path?: string;
+}
+
+export type AgentDatabaseSelectionResult =
+  | { outcome: 'confirmed'; fileId: string; name: string }
+  | { outcome: 'cancelled' };
 
 export type AgentConversationMessage = AgentUserTextMessage | AgentAssistantTextMessage;
 export type AgentDisplayMessage =
@@ -184,6 +213,8 @@ export type AgentLoopEvent =
   | { type: 'assistant_delta'; delta: string }
   | { type: 'tool_call'; agentRole: AgentRuntimeRole; taskId?: string; toolName: string; input: Record<string, unknown> }
   | { type: 'tool_result'; agentRole: AgentRuntimeRole; taskId?: string; toolName: string; ok: boolean; summary: string; output?: unknown }
+  | { type: 'plan_parsed'; agentRole: 'planner'; plan: AgentExecutionPlan }
+  | { type: 'repair_triggered'; agentRole: AgentRuntimeRole; taskId?: string; reason: string; repairPrompt: string; turnId?: string }
   | { type: 'prepared_user_message'; content: string }
   | { type: 'error'; message: string; agentRole?: AgentRuntimeRole; taskId?: string }
   | { type: 'done'; content: string };
@@ -196,5 +227,28 @@ export interface AgentRunOptions {
   thinkingEnabled: boolean;
   signal?: AbortSignal;
   requestExecutionConfirmation?: (plan: AgentExecutionPlan) => Promise<'confirmed' | 'cancelled'>;
+  requestDatabaseSelection?: (
+    candidates: AgentDatabaseSelectionCandidate[],
+    tasks: AgentExecutionTask[],
+  ) => Promise<AgentDatabaseSelectionResult>;
+  traceSessionId?: string;
+  breakpointPolicy?: AgentTraceBreakpointPolicy;
+  waitForPlannerResume?: (checkpoint: {
+    responseText: string;
+    preparedUserMessage?: string;
+    thoughtText: string;
+  }) => Promise<void>;
   onEvent?: (event: AgentLoopEvent) => void;
+}
+
+export interface AgentTurnTraceDraft {
+  role: AgentRuntimeRole;
+  taskId?: string;
+  iteration: number;
+  phase: string;
+  taskSummary: string;
+  promptSections: AgentTracePromptSection[];
+  toolNames: string[];
+  skillIds: string[];
+  breakpointPolicy?: AgentTraceBreakpointPolicy;
 }

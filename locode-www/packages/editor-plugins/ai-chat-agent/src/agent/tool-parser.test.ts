@@ -73,7 +73,7 @@ describe('parseExecutionPlan', () => {
 
   it('normalizes delete tasks to cleanup-specialist even when the planner assigns another owner', () => {
     const parsed = parseExecutionPlan(
-      '<execution_plan>\n{"summary":"准备删除旧接口。","tasks":[{"id":"task-delete-update","owner":"api-specialist","action":"delete","docType":"api","fileName":"opportunityUpdate.api.json.txt","purpose":"删除旧更新接口","acceptanceCriteria":["删除旧接口文档"]}]}\n</execution_plan>',
+      '<execution_plan>\n{"summary":"准备删除旧接口。","tasks":[{"id":"task-delete-update","owner":"api-specialist","action":"delete","docType":"api","fileName":"opportunityUpdate.api.json","purpose":"删除旧更新接口","acceptanceCriteria":["删除旧接口文档"]}]}\n</execution_plan>',
     );
 
     expect(parsed?.plan.tasks).toEqual([
@@ -82,10 +82,20 @@ describe('parseExecutionPlan', () => {
         owner: 'cleanup-specialist',
         action: 'delete',
         docType: 'api',
-        fileName: 'opportunityUpdate.api.json.txt',
+        fileName: 'opportunityUpdate.api.json',
         purpose: '删除旧更新接口',
         acceptanceCriteria: ['删除旧接口文档'],
       },
     ]);
+  });
+
+  it('rejects bundled CRUD api tasks that try to use one gateway file for all actions', () => {
+    expect(() =>
+      parseExecutionPlan(
+        '<execution_plan>\n{"summary":"准备创建会议信息接口。","tasks":[{"id":"task-api-meeting","owner":"api-specialist","action":"create","docType":"api","fileName":"meeting_manage.api.json","purpose":"提供会议信息的增删改查接口","acceptanceCriteria":["生成会议信息增删改查接口"]}]}\n</execution_plan>',
+      ),
+    ).toThrow(
+      'API task "meeting_manage.api.json" bundles multiple CRUD actions. Query/create/update/delete must be split into separate .api.json files',
+    );
   });
 });

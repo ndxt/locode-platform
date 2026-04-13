@@ -59,11 +59,11 @@ const collapse = ref([])
 const tips = ref({})
 const test = async () => {
     loading.value = true
-    const jsonString = {}
-    props.params.forEach(v => jsonString[v.key] = v.value || '')
+    const params = {}
+    props.params.forEach(v => params[v.key] = v.value || '')
     const { code, data } = await ruleApi.test({
         formula: value.value,
-        ...jsonString,
+        params,
     })
     if (code === 0) {
         result.value = `计算结果：${data ?? '暂无结果'}`

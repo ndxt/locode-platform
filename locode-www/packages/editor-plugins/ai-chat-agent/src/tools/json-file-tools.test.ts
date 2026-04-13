@@ -9,7 +9,60 @@ import { createJsonFileTools } from './json-file-tools';
 function createFilesystem(): PluginFileSystemService {
   const files = new Map<string, Record<string, unknown>>([
     ['page-file', { name: 'orders-page' }],
-    ['api-file', { path: '/api/orders' }],
+    [
+      'api-file',
+      {
+        id: 'orders-query',
+        name: 'ordersQuery',
+        type: 'api-gateway',
+        meta: {
+          taskType: 'G',
+          routeUrl: '/orders/query',
+          requestBodyType: 'obj',
+          exitWhenError: false,
+          logLevel: 1,
+        },
+        nodes: [
+          {
+            id: 'node-start',
+            kind: 'start',
+            label: '开始',
+            position: { x: 80, y: 180 },
+            config: { httpMethod: 'GET', path: '/orders/query' },
+          },
+          {
+            id: 'node-query',
+            kind: 'query',
+            label: '查询订单',
+            position: { x: 320, y: 180 },
+            config: { tableId: 'orders', queryType: 'list' },
+          },
+          {
+            id: 'node-end',
+            kind: 'end',
+            label: '结束',
+            position: { x: 560, y: 180 },
+            config: { resultType: 'data', returnData: '{{ query.result }}' },
+          },
+        ],
+        edges: [
+          {
+            id: 'edge-start-query',
+            source: 'node-start',
+            sourceHandle: 'next',
+            target: 'node-query',
+            targetHandle: 'input',
+          },
+          {
+            id: 'edge-query-end',
+            source: 'node-query',
+            sourceHandle: 'result',
+            target: 'node-end',
+            targetHandle: 'input',
+          },
+        ],
+      },
+    ],
   ]);
 
   return {
@@ -35,8 +88,8 @@ function createFilesystem(): PluginFileSystemService {
       if (fileType === 'page') {
         return [{ label: 'orders', rawValue: 'page-file', path: 'page.page-file' }];
       }
-      if (fileType === 'db') {
-        return [{ label: 'orders.api.json.txt', rawValue: 'api-file', path: 'db.api-file' }];
+      if (fileType === 'api') {
+        return [{ label: 'orders.api.json', rawValue: 'api-file', path: 'api.api-file' }];
       }
       return [];
     }),
@@ -68,7 +121,7 @@ function collectSchemaNodeIds(value: unknown): string[] {
 }
 
 describe('createJsonFileTools', () => {
-  it('lists formal page files and supported txt json db files', async () => {
+  it('lists formal page files and supported api files', async () => {
     const filesystem = createFilesystem();
     const tools = createJsonFileTools({ filesystem } satisfies PluginContext);
     const listFiles = tools.find((tool) => tool.name === 'list_files');
@@ -79,11 +132,11 @@ describe('createJsonFileTools', () => {
       files: [
         {
           fileId: 'api-file',
-          name: 'orders.api.json.txt',
-          path: 'db.api-file',
+          name: 'orders.api.json',
+          path: 'api.api-file',
           docType: 'api',
-          storageFileType: 'db',
-          storageName: 'orders.api.json.txt',
+          storageFileType: 'api',
+          storageName: 'orders.api.json',
         },
         {
           fileId: 'page-file',
@@ -97,25 +150,25 @@ describe('createJsonFileTools', () => {
     });
   });
 
-  it('creates txt-suffixed files and modifies existing content', async () => {
+  it('creates supported page files and modifies existing content', async () => {
     const filesystem = createFilesystem();
     const tools = createJsonFileTools({ filesystem } satisfies PluginContext);
     const createFile = tools.find((tool) => tool.name === 'create_json_file');
     const modifyJson = tools.find((tool) => tool.name === 'modify_json');
 
     const created = await createFile!.execute({
-      docType: 'model',
-      baseName: 'Customer Schema',
+      docType: 'page',
+      baseName: 'CustomerSchema',
       content: {
-        name: 'customer',
+        name: 'customerSchema',
       },
     });
 
-    expect(created.summary).toBe('Created Customer-Schema.model.json.txt');
+    expect(created.summary).toBe('Created CustomerSchema.page.json');
     expect(filesystem.createFile).toHaveBeenCalledWith(
-      'Customer-Schema.model.json.txt',
-      'db',
-      { name: 'customer' },
+      'CustomerSchema',
+      'page',
+      { name: 'customerSchema' },
       undefined,
     );
 
@@ -130,6 +183,101 @@ describe('createJsonFileTools', () => {
       name: 'orders-page',
       title: 'Orders',
     });
+  });
+
+  it('creates real gateway api files with fileType api', async () => {
+    const filesystem = createFilesystem();
+    const tools = createJsonFileTools({ filesystem } satisfies PluginContext);
+    const createFile = tools.find((tool) => tool.name === 'create_json_file');
+
+    const created = await createFile!.execute({
+      docType: 'api',
+      baseName: 'opportunity-query',
+      content: {
+        id: 'opportunity-query',
+        name: 'opportunityQuery',
+        type: 'api-gateway',
+        nodes: [
+          {
+            id: 'node-start',
+            kind: 'start',
+            label: '开始',
+            position: { x: 80, y: 180 },
+            config: { httpMethod: 'GET', path: '/opportunity/query' },
+          },
+          {
+            id: 'node-query',
+            kind: 'query',
+            label: '查询商机',
+            position: { x: 320, y: 180 },
+            config: { tableId: 'opportunity', queryType: 'list' },
+          },
+          {
+            id: 'node-end',
+            kind: 'end',
+            label: '结束',
+            position: { x: 560, y: 180 },
+            config: { resultType: 'data', returnData: '{{ query.result }}' },
+          },
+        ],
+        edges: [
+          {
+            id: 'edge-start-query',
+            source: 'node-start',
+            sourceHandle: 'next',
+            target: 'node-query',
+            targetHandle: 'input',
+          },
+          {
+            id: 'edge-query-end',
+            source: 'node-query',
+            sourceHandle: 'result',
+            target: 'node-end',
+            targetHandle: 'input',
+          },
+        ],
+      },
+    });
+
+    expect(created.output).toEqual({
+      file: {
+        fileId: 'created-opportunity-query',
+        name: 'opportunity-query.api.json',
+        path: 'api.created-opportunity-query',
+        docType: 'api',
+        storageFileType: 'api',
+        storageName: 'opportunity-query',
+      },
+    });
+    expect(filesystem.createFile).toHaveBeenLastCalledWith(
+      'opportunity-query',
+      'api',
+      expect.objectContaining({
+        type: 'api-gateway',
+        meta: expect.objectContaining({
+          taskType: 'G',
+          routeUrl: '/opportunity/query',
+        }),
+      }),
+      undefined,
+    );
+  });
+
+  it('rejects legacy mock api payloads with interfaces', async () => {
+    const filesystem = createFilesystem();
+    const tools = createJsonFileTools({ filesystem } satisfies PluginContext);
+    const createFile = tools.find((tool) => tool.name === 'create_json_file');
+
+    await expect(
+      createFile!.execute({
+        docType: 'api',
+        baseName: 'legacy-api',
+        content: {
+          name: 'legacyApi',
+          interfaces: [],
+        },
+      }),
+    ).rejects.toThrow(/Legacy mock api payload with "interfaces" is no longer supported/);
   });
 
   it('can immediately read and update a freshly created file before file options refresh', async () => {
@@ -647,11 +795,11 @@ describe('createJsonFileTools', () => {
       files: [
         {
           fileId: 'api-file',
-          name: 'orders.api.json.txt',
-          path: 'db.api-file',
+          name: 'orders.api.json',
+          path: 'api.api-file',
           docType: 'api',
-          storageFileType: 'db',
-          storageName: 'orders.api.json.txt',
+          storageFileType: 'api',
+          storageName: 'orders.api.json',
         },
         {
           fileId: 'page-file',

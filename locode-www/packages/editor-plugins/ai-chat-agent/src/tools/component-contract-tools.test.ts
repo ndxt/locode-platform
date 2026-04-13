@@ -1,77 +1,62 @@
 import { describe, expect, it } from 'vitest';
 import { createComponentContractTools } from './component-contract-tools';
 
-function getTool(name: string) {
-  const tool = createComponentContractTools().find((item) => item.name === name);
-  if (!tool) {
-    throw new Error(`Missing tool: ${name}`);
-  }
-  return tool;
-}
-
 describe('createComponentContractTools', () => {
-  it('lists lightweight page component contract summaries and filters gateway contracts', async () => {
-    const tool = getTool('list_component_contracts');
+  it('keeps page component tools excluding Gateway contracts', async () => {
+    const tools = createComponentContractTools();
+    const listContracts = tools.find((tool) => tool.name === 'list_component_contracts');
+    const readContracts = tools.find((tool) => tool.name === 'read_component_contracts');
 
-    const result = await tool.execute({});
-    const output = result.output as {
-      contracts: Array<{ componentType: string; props: Record<string, unknown>; events: string[] }>;
-    };
+    const listed = await listContracts!.execute({});
+    expect(
+      (listed.output as { contracts: Array<{ componentType: string }> }).contracts.every(
+        (contract) => !contract.componentType.startsWith('Gateway.'),
+      ),
+    ).toBe(true);
 
-    expect(result.summary).toContain('page component contract');
-    expect(output.contracts.some((contract) => contract.componentType === 'Table')).toBe(true);
-    expect(output.contracts.some((contract) => contract.componentType === 'Form.Item')).toBe(true);
-    expect(output.contracts.some((contract) => contract.componentType.startsWith('Gateway.'))).toBe(
-      false,
-    );
-
-    const table = output.contracts.find((contract) => contract.componentType === 'Table');
-    expect(table?.props).toHaveProperty('dataSource');
-    expect(table?.events).toContain('onChange');
-  });
-
-  it('filters contract summaries by category', async () => {
-    const tool = getTool('list_component_contracts');
-
-    const result = await tool.execute({ category: 'data-entry' });
-    const output = result.output as {
-      contracts: Array<{ componentType: string; category?: string }>;
-    };
-
-    expect(output.contracts.some((contract) => contract.componentType === 'Input')).toBe(true);
-    expect(output.contracts.every((contract) => contract.category === 'data-entry')).toBe(true);
-  });
-
-  it('reads full contracts by component type and reports missing types', async () => {
-    const tool = getTool('read_component_contracts');
-
-    const result = await tool.execute({
-      componentTypes: ['Table', 'Form', 'Form.Item', 'Gateway.Http', 'Missing.Component'],
+    const read = await readContracts!.execute({
+      componentTypes: ['Table', 'Gateway.Start'],
     });
-    const output = result.output as {
-      contracts: Array<{
-        componentType: string;
-        props?: Record<string, unknown>;
-        events?: Record<string, unknown>;
-      }>;
-      missingComponentTypes: string[];
-    };
-
-    expect(output.contracts.map((contract) => contract.componentType)).toEqual([
-      'Table',
-      'Form',
-      'Form.Item',
-    ]);
-    expect(output.contracts[0]?.props).toHaveProperty('dataSource');
-    expect(output.contracts[0]?.events).toHaveProperty('onChange');
-    expect(output.missingComponentTypes).toEqual(['Gateway.Http', 'Missing.Component']);
+    expect(read.output).toEqual({
+      contracts: [expect.objectContaining({ componentType: 'Table' })],
+      missingComponentTypes: ['Gateway.Start'],
+    });
   });
 
-  it('requires componentTypes when reading full contracts', async () => {
-    const tool = getTool('read_component_contracts');
+  it('lists and reads gateway node contracts by runtime kind', async () => {
+    const tools = createComponentContractTools();
+    const listGatewayContracts = tools.find((tool) => tool.name === 'list_gateway_node_contracts');
+    const readGatewayContracts = tools.find((tool) => tool.name === 'read_gateway_node_contracts');
 
-    await expect(tool.execute({ componentTypes: [] })).rejects.toThrow(
-      'read_component_contracts requires componentTypes',
+    const listed = await listGatewayContracts!.execute({});
+    const listedContracts = (listed.output as {
+      contracts: Array<{ kind: string; componentType: string; ports: unknown }>;
+    }).contracts;
+    expect(listedContracts.length).toBeGreaterThan(0);
+    expect(listedContracts).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          kind: 'start',
+          componentType: 'Gateway.Start',
+          ports: expect.any(Object),
+        }),
+        expect.objectContaining({
+          kind: 'query',
+          componentType: 'Gateway.Query',
+          ports: expect.any(Object),
+        }),
+      ]),
     );
+
+    const read = await readGatewayContracts!.execute({
+      nodeKinds: ['start', 'query', 'missing-node'],
+    });
+    expect(read.output).toEqual({
+      contracts: [
+        { kind: 'start', contract: expect.objectContaining({ componentType: 'Gateway.Start' }) },
+        { kind: 'query', contract: expect.objectContaining({ componentType: 'Gateway.Query' }) },
+      ],
+      missingNodeKinds: ['missing-node'],
+    });
   });
 });

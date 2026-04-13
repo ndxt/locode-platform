@@ -38,6 +38,7 @@ interface AgentMessageListProps {
   onToggleActivity?(messageId: string): void;
   onConfirmRequest?(messageId: string): void;
   onCancelRequest?(messageId: string): void;
+  onSelectRequest?(messageId: string, fileId: string): void;
   onRetryFailedTurn?(): void;
 }
 
@@ -695,18 +696,22 @@ function ConfirmationTimelineNode({
   onOpenFile,
   onConfirmRequest,
   onCancelRequest,
+  onSelectRequest,
 }: {
   message: AgentConfirmationRequestMessage;
   onOpenFile: ((file: AgentSummaryFileChange) => void) | undefined;
   onConfirmRequest: ((messageId: string) => void) | undefined;
   onCancelRequest: ((messageId: string) => void) | undefined;
+  onSelectRequest: ((messageId: string, fileId: string) => void) | undefined;
 }) {
+  const isDatabaseSelection = message.requestType === 'database_selection';
   const isDangerous = isDangerousConfirmation(message);
   const groupedTargets = getGroupedPlanTargets(message.targets);
   const pageCount = message.targets.filter((target) => target.docType === 'page').length;
   const apiCount = message.targets.filter((target) => target.docType === 'api').length;
   const modelCount = message.targets.filter((target) => target.docType === 'model').length;
   const unknownCount = message.targets.filter((target) => target.docType === 'unknown').length;
+  const selectionMissing = isDatabaseSelection && !message.selectedTargetFileId;
 
   return (
     <section className="ml-2 border-l border-border-ide/80 pl-3">
@@ -714,7 +719,7 @@ function ConfirmationTimelineNode({
         <div className="flex items-start justify-between gap-3 text-[10px] tracking-wide text-text-secondary">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <span className="font-medium text-text-primary">执行计划确认</span>
+              <span className="font-medium text-text-primary">{message.title}</span>
               <span
                 className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] ${
                   message.state === 'pending'
@@ -736,6 +741,12 @@ function ConfirmationTimelineNode({
         </div>
 
         <div className="mt-2 flex flex-wrap items-center gap-1.5">
+          {isDatabaseSelection ? (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/25 bg-emerald-500/[0.08] px-2 py-0.5 text-[10px] text-text-primary">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
+              <span>数据库 {message.targets.length}</span>
+            </span>
+          ) : null}
           {pageCount > 0 ? (
             <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-400/25 bg-sky-500/[0.08] px-2 py-0.5 text-[10px] text-text-primary">
               <span className="h-1.5 w-1.5 rounded-full bg-sky-400" />
@@ -777,7 +788,12 @@ function ConfirmationTimelineNode({
               </div>
               <div className="divide-y divide-border-ide/60">
                 {items.map((target) => {
+                  const isSelected =
+                    isDatabaseSelection &&
+                    Boolean(target.fileId) &&
+                    target.fileId === message.selectedTargetFileId;
                   const canOpenTarget =
+                    !isDatabaseSelection &&
                     Boolean(onOpenFile && target.fileId) &&
                     (target.change === 'modified' || target.change === 'deleted');
 
@@ -799,13 +815,28 @@ function ConfirmationTimelineNode({
                             {target.purpose}
                           </div>
                         ) : null}
+                        {isDatabaseSelection && isSelected ? (
+                          <div className="mt-1 text-[11px] leading-4.5 text-emerald-400">已选中此数据库</div>
+                        ) : null}
                       </div>
                     </div>
                   );
 
+                  const selectionWrapperClass = isSelected
+                    ? 'border border-emerald-400/35 bg-emerald-500/[0.08]'
+                    : 'hover:bg-bg-panel';
+
                   return (
                     <div key={`${target.change}-${target.name}`} className="px-2.5 py-1.5">
-                      {canOpenTarget ? (
+                      {isDatabaseSelection && target.fileId ? (
+                        <button
+                          type="button"
+                          className={`block w-full cursor-pointer rounded-md px-1.5 py-1 text-left transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/40 ${selectionWrapperClass}`}
+                          onClick={() => onSelectRequest?.(message.id, target.fileId!)}
+                        >
+                          {content}
+                        </button>
+                      ) : canOpenTarget ? (
                         <button
                           type="button"
                           className="block w-full cursor-pointer rounded-md px-1.5 py-1 text-left transition-colors hover:bg-bg-panel focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-primary/40"
@@ -857,11 +888,12 @@ function ConfirmationTimelineNode({
             </button>
             <button
               type="button"
-              className="rounded-md px-2.5 py-1 text-[12px] font-medium transition-opacity hover:opacity-90"
+              className="rounded-md px-2.5 py-1 text-[12px] font-medium transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
               style={{
                 background: isDangerous ? 'var(--color-danger)' : 'var(--color-primary)',
                 color: 'var(--color-text-inverse)',
               }}
+              disabled={selectionMissing}
               onClick={() => onConfirmRequest?.(message.id)}
             >
               {message.confirmLabel}
@@ -880,6 +912,7 @@ export function AgentMessageList({
   onToggleActivity,
   onConfirmRequest,
   onCancelRequest,
+  onSelectRequest,
   onRetryFailedTurn,
 }: AgentMessageListProps) {
   const blocks: MessageBlock[] = [];
@@ -930,6 +963,7 @@ export function AgentMessageList({
                 onOpenFile={onOpenFile}
                 onConfirmRequest={onConfirmRequest}
                 onCancelRequest={onCancelRequest}
+                onSelectRequest={onSelectRequest}
               />
             );
           case 'status':

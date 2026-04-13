@@ -1,8 +1,9 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PluginContext, PluginPersistenceService } from '@shenbi/editor-plugin-api';
 import { AgentPanel } from './AgentPanel';
 import type { AgentChatClient } from '../agent/agent-loop';
+import { resetAgentTraceClientState } from '../trace/client-state';
 
 function createPersistence(initialValue?: unknown): PluginPersistenceService {
   const store = new Map<string, unknown>();
@@ -47,25 +48,118 @@ function createPersistenceHandle(initialValue?: unknown): {
 }
 
 function mockModelList() {
+  const traceDetails = new Map<string, unknown>();
   vi.stubGlobal(
     'fetch',
-    vi.fn(async () => ({
-      ok: true,
-      json: async () => ({
-        success: true,
-        data: [
-          {
-            id: 'demo-model',
-            name: 'Demo Model',
-            provider: 'demo',
+    vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.includes('/api/ai/models')) {
+        return {
+          ok: true,
+          json: async () => ({
+            success: true,
+            data: [
+              {
+                id: 'demo-model',
+                name: 'Demo Model',
+                provider: 'demo',
+              },
+            ],
+          }),
+        };
+      }
+      if (url.endsWith('/api/ai/debug/agent-traces/sessions')) {
+        const sessionId = 'trace-session-1';
+        const detail = {
+          id: sessionId,
+          status: 'running',
+          paused: false,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+          taskSummary: '测试 Trace',
+          roles: [],
+          breakpointPolicy: 'none',
+          turnCount: 0,
+          repairCount: 0,
+          warningCount: 0,
+          highRisk: false,
+          totalDurationMs: 0,
+          slowestTurnMs: 0,
+          maxPromptChars: 0,
+          maxOutputBytes: 0,
+          modelTurns: [],
+          clientEvents: [],
+          scorecard: {
+            summary: {
+              totalDurationMs: 0,
+              slowestTurnMs: 0,
+              turnCount: 0,
+              repairCount: 0,
+              toolRetryCount: 0,
+              maxPromptChars: 0,
+              maxOutputBytes: 0,
+              hasContextBloat: false,
+              hasLargeJsonRisk: false,
+              templateCandidate: false,
+            },
+            warnings: [],
+            highRisk: false,
+            highlights: [],
           },
-        ],
-      }),
-    })),
+        };
+        traceDetails.set(sessionId, detail);
+        return {
+          ok: true,
+          json: async () => ({
+            success: true,
+            data: {
+              sessionId,
+              session: detail,
+            },
+          }),
+        };
+      }
+      if (url.includes('/api/ai/debug/agent-traces/sessions/trace-session-1/events')) {
+        return {
+          ok: true,
+          json: async () => ({
+            success: true,
+            data: traceDetails.get('trace-session-1'),
+          }),
+        };
+      }
+      if (url.includes('/api/ai/debug/agent-traces/sessions/trace-session-1')) {
+        return {
+          ok: true,
+          json: async () => ({
+            success: true,
+            data: traceDetails.get('trace-session-1'),
+          }),
+        };
+      }
+      return {
+        ok: true,
+        json: async () => ({
+          success: true,
+          data: {
+            traceFile: '.ai-debug/agent-turns/mock.json',
+          },
+        }),
+      };
+    }),
   );
 }
 
 describe('AgentPanel', () => {
+  beforeEach(() => {
+    resetAgentTraceClientState();
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    resetAgentTraceClientState();
+  });
+
   it('shows an execution plan confirmation before creating files and renders a single final result message', async () => {
     mockModelList();
 
@@ -203,6 +297,168 @@ describe('AgentPanel', () => {
     });
   });
 
+  it('pauses after the first planner turn and resumes without re-requesting planner', async () => {
+    const traceEvents: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input);
+        if (url.includes('/api/ai/models')) {
+          return {
+            ok: true,
+            json: async () => ({
+              success: true,
+              data: [{ id: 'demo-model', name: 'Demo Model', provider: 'demo' }],
+            }),
+          };
+        }
+        if (url.endsWith('/api/ai/debug/agent-traces/sessions')) {
+          return {
+            ok: true,
+            json: async () => ({
+              success: true,
+              data: {
+                sessionId: 'trace-session-1',
+                session: {
+                  id: 'trace-session-1',
+                  status: 'running',
+                  paused: false,
+                  createdAt: new Date().toISOString(),
+                  updatedAt: new Date().toISOString(),
+                  taskSummary: '创建订单页面',
+                  roles: [],
+                  breakpointPolicy: 'after_planner_first_turn',
+                  turnCount: 0,
+                  repairCount: 0,
+                  warningCount: 0,
+                  highRisk: false,
+                  totalDurationMs: 0,
+                  slowestTurnMs: 0,
+                  maxPromptChars: 0,
+                  maxOutputBytes: 0,
+                },
+              },
+            }),
+          };
+        }
+        if (url.includes('/api/ai/debug/agent-traces/sessions/trace-session-1/events')) {
+          traceEvents.push(String(init?.body ?? ''));
+          return {
+            ok: true,
+            json: async () => ({
+              success: true,
+              data: {
+                id: 'trace-session-1',
+                status: 'running',
+                paused: false,
+                createdAt: new Date().toISOString(),
+                updatedAt: new Date().toISOString(),
+                taskSummary: '创建订单页面',
+                roles: [],
+                breakpointPolicy: 'after_planner_first_turn',
+                turnCount: 0,
+                repairCount: 0,
+                warningCount: 0,
+                highRisk: false,
+                totalDurationMs: 0,
+                slowestTurnMs: 0,
+                maxPromptChars: 0,
+                maxOutputBytes: 0,
+                modelTurns: [],
+                clientEvents: [],
+                scorecard: {
+                  summary: {
+                    totalDurationMs: 0,
+                    slowestTurnMs: 0,
+                    turnCount: 0,
+                    repairCount: 0,
+                    toolRetryCount: 0,
+                    maxPromptChars: 0,
+                    maxOutputBytes: 0,
+                    hasContextBloat: false,
+                    hasLargeJsonRisk: false,
+                    templateCandidate: false,
+                  },
+                  warnings: [],
+                  highRisk: false,
+                  highlights: [],
+                },
+              },
+            }),
+          };
+        }
+        if (url.includes('/__shenbi_ai_agent_debug_log')) {
+          return {
+            ok: true,
+            json: async () => ({ success: true, data: { traceFile: 'mock' } }),
+          };
+        }
+        throw new Error(`Unexpected fetch url: ${url}`);
+      }),
+    );
+
+    const persistence = createPersistence();
+    const pluginContext = {
+      persistence,
+      commands: {
+        execute: vi.fn(),
+      },
+      filesystem: {
+        createFile: vi.fn(async () => 'created-orders-page'),
+        readFile: vi.fn(),
+        writeFile: vi.fn(),
+        deleteFile: vi.fn(),
+        queryFileOptions: vi.fn(() => []),
+      },
+    } satisfies PluginContext;
+
+    const responses = [
+      '<execution_plan>\n{"summary":"准备创建订单页面。","tasks":[{"id":"task-page-orders","owner":"page-specialist","action":"create","docType":"page","fileName":"orders.page.json","purpose":"创建订单页面","acceptanceCriteria":["生成 orders.page.json"]}]}\n</execution_plan>',
+      '<tool name="create_json_file">\n{"docType":"page","baseName":"orders","content":{"name":"orders"}}\n</tool>',
+      '已完成订单页面创建。',
+    ];
+    const client: AgentChatClient = {
+      chatStream: vi.fn(async function* () {
+        yield { delta: responses.shift() ?? '' };
+      }),
+    };
+
+    render(<AgentPanel pluginContext={pluginContext} client={client} />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('combobox')).toHaveValue('demo-model');
+    });
+
+    fireEvent.click(screen.getByLabelText('断点'));
+    fireEvent.change(screen.getByRole('textbox'), {
+      target: { value: '创建订单页面' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '发送' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Planner 首轮已暂停，可先查看 Trace 面板后继续执行。')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: '继续执行' })).toBeInTheDocument();
+    });
+
+    expect(client.chatStream).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: '继续执行' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('执行计划确认')).toBeInTheDocument();
+    });
+    expect(client.chatStream).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: '确认执行' }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/已完成创建 1 个页面文档。/)).toBeInTheDocument();
+    });
+
+    expect(client.chatStream).toHaveBeenCalledTimes(3);
+    expect(traceEvents.some((body) => body.includes('"kind":"pause"'))).toBe(true);
+    expect(traceEvents.some((body) => body.includes('"kind":"resume"'))).toBe(true);
+  });
+
   it('background-opens a changed file immediately and only once across multiple patches', async () => {
     mockModelList();
 
@@ -275,6 +531,111 @@ describe('AgentPanel', () => {
     expect(backgroundOpenCalls).toHaveLength(1);
   });
 
+  it('syncs an already-open database tab after AI updates the model document', async () => {
+    mockModelList();
+
+    const persistence = createPersistence();
+    const execute = vi.fn(async (commandId: string, payload?: unknown) => {
+      if (commandId === 'fs.readFile') {
+        return {
+          id: 'db-test-mysql',
+          name: '测试 MySQL',
+          databaseType: 'mysql',
+          nodes: [
+            {
+              id: 'table-opportunity',
+              type: 'table',
+              position: { x: 80, y: 80 },
+              data: {
+                tableName: 'OPPORTUNITY',
+                columns: [{ name: 'ID', type: 'VARCHAR(32)' }],
+              },
+            },
+          ],
+          edges: [],
+          groups: [{ id: 'group-crm', name: 'CRM业务组', order: 10 }],
+          templateVersion: 'blank-v1',
+          viewport: { x: 0, y: 0, zoom: 1 },
+        };
+      }
+      return undefined;
+    });
+    const pluginContext = {
+      persistence,
+      commands: {
+        execute,
+        canExecute: vi.fn(() => true),
+      },
+      filesystem: {
+        createFile: vi.fn(),
+        readFile: vi.fn(async () => ({
+          id: 'db-test-mysql',
+          name: '测试 MySQL',
+          databaseType: 'mysql',
+          nodes: [],
+          edges: [],
+          groups: [],
+          templateVersion: 'blank-v1',
+          viewport: { x: 0, y: 0, zoom: 1 },
+        })),
+        writeFile: vi.fn(async () => undefined),
+        deleteFile: vi.fn(),
+        queryFileOptions: vi.fn((fileType) =>
+          fileType === 'db'
+            ? [{ label: '测试 MySQL', rawValue: 'db-file', path: 'db.db-file' }]
+            : [],
+        ),
+      },
+    } satisfies PluginContext;
+
+    const responses = [
+      '<execution_plan>\n{"summary":"准备更新商机模型。","tasks":[{"id":"task-model-opportunity","owner":"model-specialist","action":"modify","docType":"model","fileName":"测试 MySQL","purpose":"在测试 MySQL 中补充商机模型","acceptanceCriteria":["更新测试 MySQL 数据库文档"],"targetDatabaseFileId":"db-file","targetDatabaseName":"测试 MySQL"}]}\n</execution_plan>',
+      '<tool name="replace_database_document">\n{"fileId":"db-file","content":{"id":"db-test-mysql","name":"测试 MySQL","databaseType":"mysql","nodes":[{"id":"table-opportunity","type":"table","position":{"x":80,"y":80},"data":{"tableName":"OPPORTUNITY","columns":[{"name":"ID","type":"VARCHAR(32)"}]}}],"edges":[],"groups":[{"id":"group-crm","name":"CRM业务组","order":10}],"templateVersion":"blank-v1","viewport":{"x":0,"y":0,"zoom":1}}}\n</tool>',
+      '已完成商机模型更新。',
+    ];
+    const client: AgentChatClient = {
+      chatStream: vi.fn(async function* () {
+        yield { delta: responses.shift() ?? '' };
+      }),
+    };
+
+    render(<AgentPanel pluginContext={pluginContext} client={client} />);
+
+    await waitFor(() => {
+      expect(screen.getByRole('combobox')).toHaveValue('demo-model');
+    });
+
+    fireEvent.change(screen.getByRole('textbox'), {
+      target: { value: '生成商机模型' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: '发送' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('执行计划确认')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: '确认执行' }));
+
+    await waitFor(() => {
+      expect(execute).toHaveBeenCalledWith('tab.open', {
+        fileId: 'db-file',
+        activate: false,
+      });
+      expect(execute).toHaveBeenCalledWith('fs.readFile', {
+        fileId: 'db-file',
+      });
+      expect(execute).toHaveBeenCalledWith('tab.syncState', {
+        fileId: 'db-file',
+        schema: expect.objectContaining({
+          id: 'db-test-mysql',
+          name: '测试 MySQL',
+          databaseType: 'mysql',
+        }),
+        isDirty: false,
+      });
+    });
+  });
+
   it('clears conversation immediately without confirmation', async () => {
     mockModelList();
 
@@ -310,10 +671,24 @@ describe('AgentPanel', () => {
       expect(screen.getByText('已回复。')).toBeInTheDocument();
     });
 
+    const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement | null;
+    expect(fileInput).not.toBeNull();
+
+    fireEvent.change(fileInput!, {
+      target: {
+        files: [new File(['待清空内容'], 'pending-clear.txt', { type: 'text/plain' })],
+      },
+    });
+
+    await waitFor(() => {
+      expect(screen.getAllByText('pending-clear.txt').length).toBeGreaterThan(0);
+    });
+
     fireEvent.click(screen.getByRole('button', { name: '清空对话' }));
 
     await waitFor(() => {
       expect(screen.queryByText('已回复。')).not.toBeInTheDocument();
+      expect(screen.queryByText('pending-clear.txt')).not.toBeInTheDocument();
     });
   });
 
@@ -857,12 +1232,12 @@ describe('AgentPanel', () => {
         writeFile: vi.fn(),
         deleteFile: vi.fn(),
         queryFileOptions: vi.fn(() => [
-          { label: 'orders.api.json.txt', rawValue: 'orders-api', path: 'db.orders-api' },
+          { label: 'orders.api.json', rawValue: 'orders-api', path: 'api.orders-api' },
         ]),
       },
     } satisfies PluginContext;
     const responses = [
-      '<execution_plan>\n{"summary":"准备同时处理接口和页面文档。","tasks":[{"id":"task-api-orders","owner":"api-specialist","action":"create","docType":"api","fileName":"orders.api.json.txt","purpose":"创建订单接口文档","acceptanceCriteria":["生成 orders.api.json.txt"]},{"id":"task-page-details","owner":"page-specialist","action":"create","docType":"page","fileName":"details.page.json","purpose":"创建详情页面文档","acceptanceCriteria":["生成 details.page.json"]}]}\n</execution_plan>',
+      '<execution_plan>\n{"summary":"准备同时处理接口和页面文档。","tasks":[{"id":"task-api-orders","owner":"api-specialist","action":"create","docType":"api","fileName":"orders.api.json","purpose":"创建订单接口文档","acceptanceCriteria":["生成 orders.api.json"]},{"id":"task-page-details","owner":"page-specialist","action":"create","docType":"page","fileName":"details.page.json","purpose":"创建详情页面文档","acceptanceCriteria":["生成 details.page.json"]}]}\n</execution_plan>',
       '<tool name="unknown_tool">\n{}\n</tool>',
       '<tool name="create_json_file">\n{"docType":"page","baseName":"details","content":{"name":"details"}}\n</tool>',
       '已完成详情页面文档创建。',
@@ -893,14 +1268,14 @@ describe('AgentPanel', () => {
     await waitFor(() => {
       expect(
         screen.getAllByText(
-          /任务 task-api-orders（orders\.api\.json\.txt）执行失败：Unknown tool: unknown_tool/u,
+          /任务 task-api-orders（orders\.api\.json）执行失败：Unknown tool: unknown_tool/u,
         ).length,
       ).toBeGreaterThan(0);
       expect(screen.getByText(/已完成创建 1 个页面文档/u)).toBeInTheDocument();
     });
 
     const failedApiHeader = screen
-      .getAllByText('接口专家 · orders.api.json.txt')
+      .getAllByText('接口专家 · orders.api.json')
       .map((element) => element.parentElement?.textContent ?? '')
       .find((text) => text.includes('失败'));
     expect(failedApiHeader).toBeTruthy();

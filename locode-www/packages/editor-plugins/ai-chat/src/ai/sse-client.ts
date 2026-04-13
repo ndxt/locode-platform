@@ -1,4 +1,16 @@
-import type { AIClient, AgentEvent, ChatRequest, ChatResponse, ClassifyRouteRequest, ClassifyRouteResponse, FinalizeRequest, FinalizeResult, RunRequest, RunStreamOptions } from './api-types';
+import type {
+  AIClient,
+  AgentEvent,
+  ChatRequest,
+  ChatResponse,
+  ChatStreamChunk,
+  ClassifyRouteRequest,
+  ClassifyRouteResponse,
+  FinalizeRequest,
+  FinalizeResult,
+  RunRequest,
+  RunStreamOptions,
+} from './api-types';
 import { isProductionEnvironment } from '../utils/env';
 
 const AI_API_BASE = isProductionEnvironment() ? '/locode/shenbi/api/ai' : '/api/ai';
@@ -176,7 +188,7 @@ export class FetchAIClient implements AIClient {
   async *chatStream(
     request: ChatRequest,
     options: RunStreamOptions = {},
-  ): AsyncIterable<{ delta?: string; preparedUserMessage?: string }> {
+  ): AsyncIterable<ChatStreamChunk> {
     const response = await this.fetchImplementation(this.chatEndpoint, {
       method: 'POST',
       headers: {
@@ -220,17 +232,51 @@ export class FetchAIClient implements AIClient {
             const parsed = JSON.parse(dataLines.join('\n')) as {
               delta?: string;
               preparedUserMessage?: string;
+              providerReasoningDelta?: string;
+              providerReasoning?: string;
+              providerReasoningUnavailable?: boolean;
+              requestId?: string;
+              tokensUsed?: {
+                input?: number;
+                output?: number;
+                total?: number;
+              };
+              durationMs?: number;
+              done?: boolean;
               error?: string;
             };
             if (parsed.error) {
               throw new Error(parsed.error);
             }
-            if (parsed.delta !== undefined || parsed.preparedUserMessage !== undefined) {
+            if (
+              parsed.delta !== undefined
+              || parsed.preparedUserMessage !== undefined
+              || parsed.providerReasoningDelta !== undefined
+              || parsed.providerReasoning !== undefined
+              || parsed.providerReasoningUnavailable !== undefined
+              || parsed.requestId !== undefined
+              || parsed.tokensUsed !== undefined
+              || parsed.durationMs !== undefined
+              || parsed.done !== undefined
+            ) {
               yield {
                 ...(parsed.delta !== undefined ? { delta: parsed.delta } : {}),
                 ...(parsed.preparedUserMessage !== undefined
                   ? { preparedUserMessage: parsed.preparedUserMessage }
                   : {}),
+                ...(parsed.providerReasoningDelta !== undefined
+                  ? { providerReasoningDelta: parsed.providerReasoningDelta }
+                  : {}),
+                ...(parsed.providerReasoning !== undefined
+                  ? { providerReasoning: parsed.providerReasoning }
+                  : {}),
+                ...(parsed.providerReasoningUnavailable !== undefined
+                  ? { providerReasoningUnavailable: parsed.providerReasoningUnavailable }
+                  : {}),
+                ...(parsed.requestId !== undefined ? { requestId: parsed.requestId } : {}),
+                ...(parsed.tokensUsed !== undefined ? { tokensUsed: parsed.tokensUsed } : {}),
+                ...(parsed.durationMs !== undefined ? { durationMs: parsed.durationMs } : {}),
+                ...(parsed.done !== undefined ? { done: parsed.done } : {}),
               };
             }
           }

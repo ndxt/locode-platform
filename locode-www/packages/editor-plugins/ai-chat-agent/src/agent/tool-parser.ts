@@ -14,8 +14,7 @@ const EXECUTION_PLAN_PATTERN = /<execution_plan\s*>([\s\S]*?)<\/execution_plan>/
 
 const DOC_SUFFIXES = {
   page: '.page.json',
-  api: '.api.json.txt',
-  model: '.model.json.txt',
+  api: '.api.json',
 } as const;
 
 function stripCodeFence(text: string): string {
@@ -234,10 +233,62 @@ function hasValidTaskFileName(
   ) {
     return false;
   }
+  if (docType === 'model') {
+    return normalized !== '.model.json.txt';
+  }
   if (action === 'delete' || action === 'modify' || action === 'create') {
     return normalized.endsWith(DOC_SUFFIXES[docType]);
   }
   return true;
+}
+
+function normalizeModelTaskFileName(fileName: string): string {
+  const normalized = fileName.trim();
+  return normalized.endsWith('.model.json.txt')
+    ? normalized.slice(0, -'.model.json.txt'.length)
+    : normalized;
+}
+
+function hasBundledCrudDescription(value: string): boolean {
+  const normalized = value.trim().toLowerCase();
+  if (!normalized) {
+    return false;
+  }
+
+  return (
+    /增删改查|删改查|crud/.test(normalized) ||
+    (normalized.includes('管理接口') && !normalized.includes('详情')) ||
+    (normalized.includes('管理') && normalized.includes('接口')) ||
+    ((normalized.includes('create') || normalized.includes('新增')) &&
+      (normalized.includes('delete') || normalized.includes('删除')) &&
+      (normalized.includes('update') || normalized.includes('更新') || normalized.includes('修改')) &&
+      (normalized.includes('query') || normalized.includes('list') || normalized.includes('查询')))
+  );
+}
+
+function isBundledCrudApiTask(
+  docType: Extract<AgentSummaryDocType, 'page' | 'api' | 'model'>,
+  fileName: string,
+  purpose: string,
+  acceptanceCriteria: string[],
+): boolean {
+  if (docType !== 'api') {
+    return false;
+  }
+
+  const normalizedFileName = fileName.trim().toLowerCase();
+  if (
+    /(?:^|[-_])(manage|manager|crud|api)(?:\.api\.json)$/.test(normalizedFileName) ||
+    /(?:manage|manager|crud)\.api\.json$/.test(normalizedFileName)
+  ) {
+    return true;
+  }
+
+  if (hasBundledCrudDescription(purpose)) {
+    return true;
+  }
+
+  return acceptanceCriteria.some((criterion) => hasBundledCrudDescription(criterion));
 }
 
 function parseExecutionPlanObject(rawInput: string): ParsedExecutionPlan['plan'] {
@@ -300,13 +351,26 @@ function parseExecutionPlanObject(rawInput: string): ParsedExecutionPlan['plan']
     ) {
       return [];
     }
+    if (isBundledCrudApiTask(docType, fileName, purpose, acceptanceCriteria)) {
+      throw new Error(
+        `API task "${fileName}" bundles multiple CRUD actions. Query/create/update/delete must be split into separate .api.json files`,
+      );
+    }
     const normalizedTask: AgentExecutionTask = {
       id,
       owner: normalizeTaskOwner(action, owner, docType),
       action,
       docType,
-      fileName,
+      fileName: docType === 'model' ? normalizeModelTaskFileName(fileName) : fileName,
       acceptanceCriteria,
+      ...(typeof (task as { targetDatabaseFileId?: unknown }).targetDatabaseFileId === 'string'
+        && (task as { targetDatabaseFileId: string }).targetDatabaseFileId.trim()
+        ? { targetDatabaseFileId: (task as { targetDatabaseFileId: string }).targetDatabaseFileId.trim() }
+        : {}),
+      ...(typeof (task as { targetDatabaseName?: unknown }).targetDatabaseName === 'string'
+        && (task as { targetDatabaseName: string }).targetDatabaseName.trim()
+        ? { targetDatabaseName: (task as { targetDatabaseName: string }).targetDatabaseName.trim() }
+        : {}),
       ...(purpose ? { purpose } : {}),
       ...(dependsOn.length > 0 ? { dependsOn } : {}),
       ...(contextHints.length > 0 ? { contextHints } : {}),

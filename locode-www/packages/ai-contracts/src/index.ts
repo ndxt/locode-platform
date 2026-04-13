@@ -5,10 +5,71 @@ export interface ThinkingConfig {
 }
 
 export type ChatRole = 'system' | 'user' | 'assistant';
+export type AgentTraceRole =
+  | 'planner'
+  | 'page-specialist'
+  | 'api-specialist'
+  | 'model-specialist'
+  | 'cleanup-specialist';
+export type AgentTraceSessionStatus =
+  | 'running'
+  | 'paused'
+  | 'completed'
+  | 'failed'
+  | 'cancelled';
+export type AgentTraceBreakpointPolicy = 'none' | 'after_planner_first_turn';
+export type AgentTracePromptSectionKind =
+  | 'system_base'
+  | 'skill_prompt'
+  | 'tool_catalog'
+  | 'task_brief'
+  | 'dependency_artifacts'
+  | 'repair_prompt'
+  | 'tool_observation'
+  | 'conversation_history'
+  | 'other';
+export type AgentTraceClientEventKind =
+  | 'status'
+  | 'thought_delta'
+  | 'thought_complete'
+  | 'tool_call'
+  | 'tool_result'
+  | 'plan_parsed'
+  | 'repair_triggered'
+  | 'pause'
+  | 'resume'
+  | 'file_opened'
+  | 'final_status';
+export type AgentTraceWarningSeverity = 'info' | 'warn' | 'error';
+export type AgentTraceTurnStatus = 'running' | 'completed' | 'failed';
 
 export interface ChatMessageInput {
   role: ChatRole;
   content: string;
+}
+
+export interface AgentTracePromptSection {
+  id: string;
+  kind: AgentTracePromptSectionKind;
+  title: string;
+  source: string;
+  content: string;
+  charCount: number;
+}
+
+export interface ChatTraceMetadata {
+  traceSessionId: string;
+  clientCallId: string;
+  turnId: string;
+  role: AgentTraceRole;
+  taskId?: string;
+  iteration?: number;
+  phase?: string;
+  skillIds?: string[];
+  toolNames?: string[];
+  taskSummary?: string;
+  promptSections?: AgentTracePromptSection[];
+  breakpointPolicy?: AgentTraceBreakpointPolicy;
 }
 
 export interface ChatRequest {
@@ -18,6 +79,7 @@ export interface ChatRequest {
   maxTokens?: number;
   thinking?: ThinkingConfig;
   stream?: boolean;
+  trace?: ChatTraceMetadata;
 }
 
 export interface ChatResponse {
@@ -25,10 +87,167 @@ export interface ChatResponse {
   preparedUserMessage?: string;
   tokensUsed?: {
     input?: number;
+      output?: number;
+      total?: number;
+    };
+  durationMs?: number;
+  requestId?: string;
+  providerReasoning?: string;
+  providerReasoningUnavailable?: boolean;
+}
+
+export interface ChatStreamChunk {
+  delta?: string;
+  preparedUserMessage?: string;
+  providerReasoningDelta?: string;
+  providerReasoning?: string;
+  providerReasoningUnavailable?: boolean;
+  requestId?: string;
+  tokensUsed?: {
+    input?: number;
     output?: number;
     total?: number;
   };
   durationMs?: number;
+  done?: boolean;
+}
+
+export interface AgentTraceTurnDerivedMetrics {
+  messageCount: number;
+  systemChars: number;
+  userChars: number;
+  assistantChars: number;
+  historyDepth: number;
+  attachmentTextChars: number;
+  skillChars: number;
+  toolCatalogChars: number;
+  promptChars: number;
+  outputChars: number;
+  outputJsonBytes: number;
+  repairTriggered: boolean;
+}
+
+export interface AgentTraceWarning {
+  code: string;
+  severity: AgentTraceWarningSeverity;
+  message: string;
+  turnId?: string;
+  taskId?: string;
+}
+
+export interface AgentTraceScorecardSummary {
+  totalDurationMs: number;
+  slowestTurnMs: number;
+  turnCount: number;
+  repairCount: number;
+  toolRetryCount: number;
+  maxPromptChars: number;
+  maxOutputBytes: number;
+  hasContextBloat: boolean;
+  hasLargeJsonRisk: boolean;
+  templateCandidate: boolean;
+}
+
+export interface AgentTraceScorecard {
+  summary: AgentTraceScorecardSummary;
+  warnings: AgentTraceWarning[];
+  highRisk: boolean;
+  highlights: string[];
+}
+
+export interface AgentTraceModelTurn {
+  id: string;
+  traceSessionId: string;
+  clientCallId?: string;
+  requestId?: string;
+  role: AgentTraceRole;
+  taskId?: string;
+  iteration: number;
+  phase?: string;
+  model: string;
+  startedAt: string;
+  finishedAt?: string;
+  status: AgentTraceTurnStatus;
+  taskSummary?: string;
+  skillIds: string[];
+  toolNames: string[];
+  breakpointPolicy?: AgentTraceBreakpointPolicy;
+  messages: ChatMessageInput[];
+  promptSections: AgentTracePromptSection[];
+  attachments?: Array<Pick<RunAttachmentInput, 'id' | 'kind' | 'name' | 'mimeType' | 'sizeBytes'>>;
+  preparedUserMessage?: string;
+  responseText?: string;
+  providerReasoning?: string;
+  providerReasoningUnavailable?: boolean;
+  tokensUsed?: {
+    input?: number;
+    output?: number;
+    total?: number;
+  };
+  durationMs?: number;
+  firstTokenLatencyMs?: number;
+  error?: string;
+  derived: AgentTraceTurnDerivedMetrics;
+}
+
+export interface AgentTraceClientEvent {
+  id: string;
+  traceSessionId: string;
+  timestamp: string;
+  kind: AgentTraceClientEventKind;
+  role?: AgentTraceRole;
+  taskId?: string;
+  summary: string;
+  payload?: Record<string, unknown>;
+}
+
+export interface AgentTraceSessionSummary {
+  id: string;
+  status: AgentTraceSessionStatus;
+  paused: boolean;
+  createdAt: string;
+  updatedAt: string;
+  model?: string;
+  conversationId?: string;
+  taskSummary: string;
+  roles: AgentTraceRole[];
+  breakpointPolicy: AgentTraceBreakpointPolicy;
+  turnCount: number;
+  repairCount: number;
+  warningCount: number;
+  highRisk: boolean;
+  totalDurationMs: number;
+  slowestTurnMs: number;
+  maxPromptChars: number;
+  maxOutputBytes: number;
+}
+
+export interface AgentTraceSessionDetail extends AgentTraceSessionSummary {
+  initialPrompt?: string;
+  attachments?: Array<Pick<RunAttachmentInput, 'id' | 'kind' | 'name' | 'mimeType' | 'sizeBytes'>>;
+  modelTurns: AgentTraceModelTurn[];
+  clientEvents: AgentTraceClientEvent[];
+  scorecard: AgentTraceScorecard;
+}
+
+export interface CreateAgentTraceSessionRequest {
+  initialPrompt?: string;
+  taskSummary?: string;
+  model?: string;
+  conversationId?: string;
+  breakpointPolicy?: AgentTraceBreakpointPolicy;
+  attachments?: Array<Pick<RunAttachmentInput, 'id' | 'kind' | 'name' | 'mimeType' | 'sizeBytes'>>;
+}
+
+export interface CreateAgentTraceSessionResponse {
+  sessionId: string;
+  session: AgentTraceSessionSummary;
+}
+
+export interface AppendAgentTraceClientEventRequest {
+  event: Omit<AgentTraceClientEvent, 'id' | 'traceSessionId' | 'timestamp'> & {
+    timestamp?: string;
+  };
 }
 
 export type ProjectPlanPageAction = 'create' | 'modify' | 'skip';

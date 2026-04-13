@@ -5,6 +5,7 @@ import type {
   AgentOperation,
   ChatRequest,
   ChatResponse,
+  ChatStreamChunk,
   ClassifyRouteRequest,
   ClassifyRouteResponse,
   FinalizeRequest,
@@ -25,6 +26,7 @@ export type {
   AgentOperation,
   ChatRequest,
   ChatResponse,
+  ChatStreamChunk,
   ClassifyRouteRequest,
   ClassifyRouteResponse,
   FinalizeRequest,
@@ -49,7 +51,7 @@ export interface AIClient {
   chatStream(
     request: ChatRequest,
     options?: RunStreamOptions,
-  ): AsyncIterable<{ delta?: string; preparedUserMessage?: string }>;
+  ): AsyncIterable<ChatStreamChunk>;
   finalize(request: FinalizeRequest): Promise<FinalizeResult>;
   classifyRoute(request: ClassifyRouteRequest): Promise<ClassifyRouteResponse>;
 }

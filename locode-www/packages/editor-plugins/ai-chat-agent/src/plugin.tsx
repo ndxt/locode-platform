@@ -1,5 +1,5 @@
 import React from 'react';
-import { Sparkles } from 'lucide-react';
+import { Activity, Sparkles } from 'lucide-react';
 import {
   defineEditorPlugin,
   type EditorPluginManifest,
@@ -7,6 +7,7 @@ import {
 } from '@shenbi/editor-plugin-api';
 import type { AgentChatClient } from './agent/agent-loop';
 import { AgentPanel, type AgentPanelProps } from './ui/AgentPanel';
+import { AgentTracePanel } from './ui/AgentTracePanel';
 
 export interface CreateAIChatAgentPluginOptions extends AgentPanelProps {
   id?: string;
@@ -32,8 +33,10 @@ function AgentPanelHost({
 export function createAIChatAgentPlugin(
   options: CreateAIChatAgentPluginOptions = {},
 ): EditorPluginManifest {
+  const agentPanelId = options.panelId ?? 'ai-chat-agent';
+  const tracePanelId = `${agentPanelId}-trace`;
   const panel = {
-    id: options.panelId ?? 'ai-chat-agent',
+    id: agentPanelId,
     label: options.panelLabel ?? 'AI Agent',
     order: options.order ?? 110,
     titleBarButton: {
@@ -53,10 +56,31 @@ export function createAIChatAgentPlugin(
     ),
   };
 
+  const traceActivityItem = {
+    id: `${tracePanelId}-activity`,
+    label: 'Agent Trace',
+    icon: Activity,
+    order: 41,
+    section: 'main' as const,
+    target: {
+      type: 'panel' as const,
+      panelId: tracePanelId,
+    },
+  };
+
+  const tracePanel = {
+    id: tracePanelId,
+    label: 'Agent Trace',
+    order: (options.order ?? 110) + 1,
+    render: () => <AgentTracePanel />,
+  };
+
   return defineEditorPlugin({
     id: options.id ?? 'shenbi.plugin.ai-chat-agent',
     name: options.name ?? 'AI Chat Agent Plugin',
     contributes: {
+      activityBarItems: [traceActivityItem],
+      primaryPanels: [tracePanel],
       auxiliaryPanels: [panel],
     },
   });

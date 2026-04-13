@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import type { PluginContext } from '@shenbi/editor-plugin-api';
 import { buildSpecialistSystemPrompt, buildSystemPrompt } from './prompt';
 import { createComponentContractTools } from '../tools/component-contract-tools';
 import { createPlannerSkillRegistry, createSpecialistSkillRegistry } from '../skills/registry';
-import { ToolRegistry } from '../tools/registry';
+import { createDefaultToolRegistry, ToolRegistry } from '../tools/registry';
 
 describe('buildSystemPrompt', () => {
   it('keeps planner focused on task routing instead of detailed page schema generation', () => {
@@ -24,6 +25,14 @@ describe('buildSystemPrompt', () => {
     expect(prompt).toContain('不要输出 `(none)`、`none` 这类占位任务');
     expect(prompt).toContain('execution_plan 只允许描述任务简报');
     expect(prompt).toContain('默认把它理解为可查询且可维护的业务模块');
+    expect(prompt).toContain('api 任务必须使用 `.api.json`');
+    expect(prompt).toContain('查询、新增、更新、删除是四类独立接口任务');
+    expect(prompt).toContain('dependsOn');
+    expect(prompt).toContain('contextHints');
+    expect(prompt).toContain('list_database_documents');
+    expect(prompt).toContain('read_database_document');
+    expect(prompt).toContain('targetDatabaseFileId');
+    expect(prompt).toContain('targetDatabaseName');
     expect(prompt).toContain('BusinessModuleSkill');
     expect(prompt).toContain('PlannerRoutingSkill');
     expect(prompt).not.toContain('PageCompositionSkill');
@@ -57,6 +66,8 @@ describe('buildSystemPrompt', () => {
     expect(prompt).toContain('先 `read_json` 确认目标 Table 节点和现有 `columns`');
     expect(prompt).toContain('优先使用 JSON Pointer 的 `/.../columns/-`');
     expect(prompt).toContain('JSFunction 必须使用当前格式');
+    expect(prompt).toContain('Tag.props.color');
+    expect(prompt).toContain('只能写表达式字符串 `"{{ ... }}"`');
     expect(prompt).toContain(
       '`methods.{name}` 使用 `{ "params": ["values"], "body": ActionChain }`',
     );
@@ -76,11 +87,40 @@ describe('buildSystemPrompt', () => {
     const prompt = buildSpecialistSystemPrompt(
       'api-specialist',
       createSpecialistSkillRegistry('api-specialist'),
-      new ToolRegistry(createComponentContractTools()),
+      createDefaultToolRegistry({} satisfies PluginContext),
     );
 
-    expect(prompt).toContain('ApiSurfaceSkill');
+    expect(prompt).toContain('GatewayCompositionSkill');
     expect(prompt).not.toContain('PageCompositionSkill');
     expect(prompt).not.toContain('PageSchema 的渲染入口');
+    expect(prompt).toContain('.api.json');
+    expect(prompt).toContain('GatewayDocumentSchema');
+    expect(prompt).toContain('真实节点契约');
+    expect(prompt).toContain('一请求一文件');
+    expect(prompt).toContain('查询、新增、更新、删除、详情、提交等动作都必须拆成独立 Gateway 文件');
+    expect(prompt).toContain('绝对不要生成“管理接口”');
+    expect(prompt).toContain('gatewayFileId');
+    expect(prompt).toContain('list_gateway_node_contracts');
+    expect(prompt).toContain('read_gateway_node_contracts');
+    expect(prompt).not.toContain('.api.json.txt');
+    expect(prompt).not.toContain('interfaces');
+  });
+
+  it('builds a model specialist prompt around real database documents', () => {
+    const prompt = buildSpecialistSystemPrompt(
+      'model-specialist',
+      createSpecialistSkillRegistry('model-specialist'),
+      createDefaultToolRegistry({} satisfies PluginContext),
+    );
+
+    expect(prompt).toContain('DatabaseCompositionSkill');
+    expect(prompt).toContain('DatabaseERDocument');
+    expect(prompt).toContain('list_database_documents');
+    expect(prompt).toContain('read_database_document');
+    expect(prompt).toContain('replace_database_document');
+    expect(prompt).toContain('modify_database_document');
+    expect(prompt).toContain('targetDatabaseFileId');
+    expect(prompt).not.toContain('.model.json.txt');
+    expect(prompt).toContain('`fields` / `indexes`');
   });
 });

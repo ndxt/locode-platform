@@ -2,7 +2,12 @@
  * RunRequest 校验 — 首版必须校验 prompt、context.schemaSummary、context.componentSummary
  */
 import { ValidationError } from '../adapters/errors.ts';
-import type { ChatRequest, FinalizeRequest, RunRequest } from '@shenbi/ai-contracts';
+import type {
+  AgentTracePromptSection,
+  ChatRequest,
+  FinalizeRequest,
+  RunRequest,
+} from '@shenbi/ai-contracts';
 import { MAX_ATTACHMENT_BYTES, SUPPORTED_DOCUMENT_MIME_TYPES } from '../runtime/request-attachments.ts';
 
 function isRecord(v: unknown): v is Record<string, unknown> {
@@ -34,6 +39,49 @@ function isValidAttachmentMime(kind: unknown, mimeType: unknown): boolean {
     return SUPPORTED_DOCUMENT_MIME_TYPES.has(mimeType);
   }
   return false;
+}
+
+function normalizePromptSections(value: unknown): AgentTracePromptSection[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  return value.flatMap((item, index) => {
+    if (!isRecord(item)) {
+      return [];
+    }
+    const id = typeof item['id'] === 'string' && item['id'].trim() ? item['id'].trim() : `section-${index + 1}`;
+    const kind = item['kind'];
+    const title = typeof item['title'] === 'string' ? item['title'].trim() : '';
+    const source = typeof item['source'] === 'string' ? item['source'].trim() : '';
+    const content = typeof item['content'] === 'string' ? item['content'] : '';
+    const charCount = item['charCount'];
+    if (
+      (kind !== 'system_base'
+        && kind !== 'skill_prompt'
+        && kind !== 'tool_catalog'
+        && kind !== 'task_brief'
+        && kind !== 'dependency_artifacts'
+        && kind !== 'repair_prompt'
+        && kind !== 'tool_observation'
+        && kind !== 'conversation_history'
+        && kind !== 'other')
+      || !title
+      || !source
+      || !content
+    ) {
+      return [];
+    }
+    return [{
+      id,
+      kind,
+      title,
+      source,
+      content,
+      charCount: typeof charCount === 'number' && Number.isFinite(charCount)
+        ? charCount
+        : content.length,
+    }];
+  });
 }
 
 export function validateRunRequest(body: unknown): RunRequest {
@@ -266,6 +314,67 @@ export function validateChatRequest(body: unknown): ChatRequest {
       throw new ValidationError('stream must be a boolean');
     }
     request.stream = body['stream'];
+  }
+
+  if (isRecord(body['trace'])) {
+    const trace = body['trace'];
+    if (typeof trace['traceSessionId'] !== 'string' || trace['traceSessionId'].trim() === '') {
+      throw new ValidationError('trace.traceSessionId must be a non-empty string');
+    }
+    if (typeof trace['clientCallId'] !== 'string' || trace['clientCallId'].trim() === '') {
+      throw new ValidationError('trace.clientCallId must be a non-empty string');
+    }
+    if (typeof trace['turnId'] !== 'string' || trace['turnId'].trim() === '') {
+      throw new ValidationError('trace.turnId must be a non-empty string');
+    }
+    if (
+      trace['role'] !== 'planner'
+      && trace['role'] !== 'page-specialist'
+      && trace['role'] !== 'api-specialist'
+      && trace['role'] !== 'model-specialist'
+      && trace['role'] !== 'cleanup-specialist'
+    ) {
+      throw new ValidationError('trace.role is invalid');
+    }
+
+    request.trace = {
+      traceSessionId: trace['traceSessionId'].trim(),
+      clientCallId: trace['clientCallId'].trim(),
+      turnId: trace['turnId'].trim(),
+      role: trace['role'],
+      ...(typeof trace['taskId'] === 'string' && trace['taskId'].trim()
+        ? { taskId: trace['taskId'].trim() }
+        : {}),
+      ...(typeof trace['iteration'] === 'number' && Number.isFinite(trace['iteration'])
+        ? { iteration: Math.max(0, Math.floor(trace['iteration'])) }
+        : {}),
+      ...(typeof trace['phase'] === 'string' && trace['phase'].trim()
+        ? { phase: trace['phase'].trim() }
+        : {}),
+      ...(Array.isArray(trace['skillIds'])
+        ? {
+          skillIds: trace['skillIds'].filter(
+            (item): item is string => typeof item === 'string' && item.trim().length > 0,
+          ),
+        }
+        : {}),
+      ...(Array.isArray(trace['toolNames'])
+        ? {
+          toolNames: trace['toolNames'].filter(
+            (item): item is string => typeof item === 'string' && item.trim().length > 0,
+          ),
+        }
+        : {}),
+      ...(typeof trace['taskSummary'] === 'string' && trace['taskSummary'].trim()
+        ? { taskSummary: trace['taskSummary'].trim() }
+        : {}),
+      ...(normalizePromptSections(trace['promptSections']).length > 0
+        ? { promptSections: normalizePromptSections(trace['promptSections']) }
+        : {}),
+      ...(trace['breakpointPolicy'] === 'none' || trace['breakpointPolicy'] === 'after_planner_first_turn'
+        ? { breakpointPolicy: trace['breakpointPolicy'] }
+        : {}),
+    };
   }
 
   return request;
