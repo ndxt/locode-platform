@@ -1,35 +1,90 @@
 import React from 'react';
-import { Pin, RefreshCw } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
+import { useAgentTraceClientState } from '../trace/client-state';
+import { useAgentTraceSessionAnalysis } from '../trace/session-analysis-state';
 import {
   formatAgentTraceDuration,
   formatAgentTraceTime,
   getAgentTraceTurnLabel,
-  getLatestAgentTraceTurn,
-  useAgentTraceWorkspace,
+  resolveAgentTraceSessionLabel,
 } from '../trace/workspace-state';
 
-export function AgentTracePanel() {
-  const traceWorkspace = useAgentTraceWorkspace();
-  const detail = traceWorkspace.detail;
-  const selectedTurn = traceWorkspace.selectedTurn;
-  const latestTurn = getLatestAgentTraceTurn(detail);
+export interface AgentTracePanelProps {
+  fileId: string;
+  sessionId?: string | undefined;
+  fileName?: string | undefined;
+}
+
+export function AgentTracePanel({ fileId, sessionId, fileName }: AgentTracePanelProps) {
+  const traceClientState = useAgentTraceClientState();
+
+  if (!sessionId) {
+    return (
+      <div className="flex h-full min-h-0 w-full items-center justify-center bg-bg-panel text-[12px] text-text-secondary">
+        当前分析页缺少 session 标识。
+      </div>
+    );
+  }
+
+  return (
+    <AgentTraceSessionPanel
+      fileId={fileId}
+      sessionId={sessionId}
+      fileName={fileName}
+      traceCurrentSessionId={traceClientState.currentSessionId}
+    />
+  );
+}
+
+function AgentTraceSessionPanel({
+  fileId,
+  sessionId,
+  fileName,
+  traceCurrentSessionId,
+}: {
+  fileId: string;
+  sessionId: string;
+  fileName?: string | undefined;
+  traceCurrentSessionId?: string | undefined;
+}) {
+  const analysis = useAgentTraceSessionAnalysis(fileId, sessionId);
+  const detail = analysis.detail;
+  const selectedTurn = analysis.selectedTurn;
+  const isCurrentSession = traceCurrentSessionId === sessionId;
+  const headerLabel = detail?.taskSummary || fileName || resolveAgentTraceSessionLabel(sessionId);
 
   return (
     <div className="flex h-full min-h-0 w-full overflow-hidden bg-bg-panel">
       <div className="flex h-full min-h-0 w-[420px] min-w-[360px] shrink-0 flex-col border-r border-border-ide bg-bg-panel">
         <div className="border-b border-border-ide px-4 py-3">
           <div className="flex items-center justify-between gap-2">
-            <div>
-              <div className="text-[13px] font-semibold text-text-primary">流程 Timeline</div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2">
+                <div className="truncate text-[13px] font-semibold text-text-primary">
+                  {headerLabel}
+                </div>
+                {isCurrentSession ? (
+                  <span
+                    className="shrink-0 rounded border px-2 py-0.5 text-[10px]"
+                    style={{
+                      color: 'var(--primary)',
+                      borderColor: 'var(--primary-bg)',
+                      backgroundColor: 'var(--primary-bg)',
+                    }}
+                  >
+                    当前运行
+                  </span>
+                ) : null}
+              </div>
               <div className="mt-1 truncate text-[11px] text-text-secondary">
-                {detail ? detail.taskSummary : '选择左侧 session 查看模型回合 / 阶段'}
+                {detail ? '流程 Timeline' : '正在加载当前 session 的 timeline'}
               </div>
             </div>
             <button
               type="button"
               className="rounded border border-border-ide p-1.5 text-text-secondary transition-colors hover:bg-bg-canvas hover:text-text-primary"
               onClick={() => {
-                void traceWorkspace.refreshDetail();
+                void analysis.refresh();
               }}
             >
               <RefreshCw size={14} />
@@ -49,50 +104,47 @@ export function AgentTracePanel() {
               </span>
             </div>
           ) : null}
-          {traceWorkspace.trace.selectionPinnedByUser && traceWorkspace.trace.currentSessionId ? (
+          {analysis.jumpToLatestTurn ? (
             <div className="mt-3 flex items-center justify-between gap-2 rounded border border-border-ide bg-bg-canvas px-3 py-2 text-[11px]">
-              <div className="flex items-center gap-2 text-text-secondary">
-                <Pin size={12} className="text-[var(--debug-accent)]" />
-                <span>已固定历史记录，不自动跟随最新 session / turn。</span>
+              <div className="text-text-secondary">
+                当前停留在历史 turn，可切回该 session 的最新 turn。
               </div>
-              {traceWorkspace.jumpToCurrent ? (
-                <button
-                  type="button"
-                  className="rounded border border-border-ide px-2 py-1 text-[10px] text-text-secondary transition-colors hover:bg-bg-panel hover:text-text-primary"
-                  onClick={traceWorkspace.jumpToCurrent}
-                >
-                  回到当前运行
-                </button>
-              ) : null}
+              <button
+                type="button"
+                className="rounded border border-border-ide px-2 py-1 text-[10px] text-text-secondary transition-colors hover:bg-bg-panel hover:text-text-primary"
+                onClick={analysis.jumpToLatestTurn}
+              >
+                回到最新 turn
+              </button>
             </div>
           ) : null}
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
-          {traceWorkspace.error ? (
+          {analysis.error ? (
             <div className="mb-3 rounded border border-red-500/40 bg-red-500/10 px-3 py-2 text-[11px] text-red-400">
-              {traceWorkspace.error}
+              {analysis.error}
             </div>
           ) : null}
-          {traceWorkspace.detailLoading && !detail ? (
+          {analysis.loading && !detail ? (
             <div className="text-[11px] text-text-secondary">正在加载 timeline...</div>
           ) : null}
           {!detail ? (
             <div className="flex h-full min-h-[160px] items-center justify-center text-center text-[12px] text-text-secondary">
-              从左侧选择一个 session。
+              当前 session 暂无分析数据。
             </div>
-          ) : traceWorkspace.turns.length === 0 ? (
+          ) : analysis.turns.length === 0 ? (
             <div className="flex h-full min-h-[160px] items-center justify-center text-center text-[12px] text-text-secondary">
               当前 session 还没有 model turn。
             </div>
           ) : (
-            traceWorkspace.turns.map((turn, index) => (
+            analysis.turns.map((turn, index) => (
               <div key={turn.id} className="relative pl-6">
-                {index < traceWorkspace.turns.length - 1 ? (
+                {index < analysis.turns.length - 1 ? (
                   <div className="absolute left-[7px] top-5 bottom-[-18px] w-px bg-border-ide" />
                 ) : null}
                 <span
                   className={`absolute left-0 top-4 inline-block h-[14px] w-[14px] rounded-full border ${
-                    traceWorkspace.selectedTurnId === turn.id
+                    selectedTurn?.id === turn.id
                       ? 'border-[var(--primary)] bg-[var(--primary-bg)]'
                       : 'border-border-ide bg-bg-canvas'
                   }`}
@@ -100,9 +152,9 @@ export function AgentTracePanel() {
                 <button
                   type="button"
                   className={`mb-3 w-full rounded border border-border-ide px-3 py-3 text-left transition-colors hover:bg-bg-canvas ${
-                    traceWorkspace.selectedTurnId === turn.id ? 'bg-bg-canvas' : ''
+                    selectedTurn?.id === turn.id ? 'bg-bg-canvas' : ''
                   }`}
-                  onClick={() => traceWorkspace.selectTurn(turn.id)}
+                  onClick={() => analysis.selectTurn(turn.id)}
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0 flex-1">
@@ -160,26 +212,6 @@ export function AgentTracePanel() {
               <span>选择 timeline 中的某个 turn 查看 prompt sections。</span>
             )}
           </div>
-          {traceWorkspace.trace.selectionPinnedByUser &&
-          traceWorkspace.trace.currentSessionId &&
-          detail?.id === traceWorkspace.trace.currentSessionId &&
-          latestTurn?.id !== selectedTurn?.id ? (
-            <div className="mt-3 flex items-center justify-between gap-2 rounded border border-border-ide bg-bg-panel px-3 py-2 text-[11px]">
-              <div className="flex items-center gap-2 text-text-secondary">
-                <Pin size={12} className="text-[var(--debug-accent)]" />
-                <span>当前固定在历史 turn。</span>
-              </div>
-              {traceWorkspace.jumpToCurrent ? (
-                <button
-                  type="button"
-                  className="rounded border border-border-ide px-2 py-1 text-[10px] text-text-secondary transition-colors hover:bg-bg-canvas hover:text-text-primary"
-                  onClick={traceWorkspace.jumpToCurrent}
-                >
-                  回到当前 turn
-                </button>
-              ) : null}
-            </div>
-          ) : null}
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
           {selectedTurn ? (

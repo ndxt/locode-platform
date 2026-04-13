@@ -8,10 +8,12 @@ import type { FileContent } from '@shenbi/editor-core';
 const createSessionsMock = () => {
   const store = new Map<string, { content: FileContent; dirty: boolean }>();
   return {
-    ensureSession: vi.fn(({ fileId, content, dirty }: { fileId: string; content: FileContent; dirty?: boolean }) => {
-      store.set(fileId, { content, dirty: dirty ?? false });
-      return { workingContent: content, dirty: dirty ?? false };
-    }),
+    ensureSession: vi.fn(
+      ({ fileId, content, dirty }: { fileId: string; content: FileContent; dirty?: boolean }) => {
+        store.set(fileId, { content, dirty: dirty ?? false });
+        return { workingContent: content, dirty: dirty ?? false };
+      },
+    ),
     getSession: vi.fn((fileId: string) => {
       const s = store.get(fileId);
       return s ? { workingContent: s.content, dirty: s.dirty } : undefined;
@@ -36,7 +38,9 @@ describe('useWorkspacePersistence', () => {
     } as const;
 
     const { result } = renderHook(() => {
-      const [activeScenario, setActiveScenario] = useState<'user-management' | 'tree-management'>('user-management');
+      const [activeScenario, setActiveScenario] = useState<'user-management' | 'tree-management'>(
+        'user-management',
+      );
       const [renderMode, setRenderMode] = useState<'direct' | 'iframe'>('iframe');
 
       useWorkspacePersistence({
@@ -140,57 +144,68 @@ describe('useWorkspacePersistence', () => {
       value: {},
     });
 
-    renderHook(() => {
-      const [activeScenario, setActiveScenario] = useState<'user-management' | 'tree-management'>('user-management');
-      const [renderMode, setRenderMode] = useState<'direct' | 'iframe'>('iframe');
+    renderHook(
+      () => {
+        const [activeScenario, setActiveScenario] = useState<'user-management' | 'tree-management'>(
+          'user-management',
+        );
+        const [renderMode, setRenderMode] = useState<'direct' | 'iframe'>('iframe');
 
-      useWorkspacePersistence({
-        appMode: 'shell',
-        activeProjectId: 'local-1',
-        activeScenario,
-        setActiveScenario,
-        renderMode,
-        setRenderMode,
-        fileEditor: {
-          commands: {
-            execute,
+        useWorkspacePersistence({
+          appMode: 'shell',
+          activeProjectId: 'local-1',
+          activeScenario,
+          setActiveScenario,
+          renderMode,
+          setRenderMode,
+          fileEditor: {
+            commands: {
+              execute,
+            },
           },
-        },
-        fileExplorerExpandedIds: [],
-        fileExplorerFocusedId: undefined,
-        setFileExplorerExpandedIds: vi.fn(),
-        setFileExplorerFocusedId: vi.fn(),
-        scenarioValues: ['user-management', 'tree-management'],
-        renderModeValues: ['direct', 'iframe'],
-        tabManager: {
-          restoreSnapshot,
-        },
-        tabSnapshot: {
-          tabs: [],
-          activeTabId: undefined,
-        },
-        vfs: {
-          listTree: vi.fn(async () => [
-            { id: 'dir-1', type: 'directory', name: 'pages', path: '/pages' },
-            { id: 'file-1', type: 'file', name: 'home', path: '/pages/home.page.json', fileType: 'page' },
-          ]),
-          readFile: vi.fn(async () => ({ id: 'page-home', name: 'home', body: [] })),
-        },
-        vfsInitialized: true,
-        vfsInitializationFailed: false,
-        workspacePersistence,
-        persistenceKeys: {
-          namespace: 'preview-debug',
-          activeScenarioKey: 'active-scenario',
-          renderModeKey: 'canvas-render-mode',
-          shellSessionKey: 'shell-session',
-        },
-        createEmptySchema: () => ({ id: 'shell-page', body: [] }),
-        sessions: createSessionsMock(),
-      });
-    }, {
-      wrapper: StrictMode,
-    });
+          fileExplorerExpandedIds: [],
+          fileExplorerFocusedId: undefined,
+          setFileExplorerExpandedIds: vi.fn(),
+          setFileExplorerFocusedId: vi.fn(),
+          scenarioValues: ['user-management', 'tree-management'],
+          renderModeValues: ['direct', 'iframe'],
+          tabManager: {
+            restoreSnapshot,
+          },
+          tabSnapshot: {
+            tabs: [],
+            activeTabId: undefined,
+          },
+          vfs: {
+            listTree: vi.fn(async () => [
+              { id: 'dir-1', type: 'directory', name: 'pages', path: '/pages' },
+              {
+                id: 'file-1',
+                type: 'file',
+                name: 'home',
+                path: '/pages/home.page.json',
+                fileType: 'page',
+              },
+            ]),
+            readFile: vi.fn(async () => ({ id: 'page-home', name: 'home', body: [] })),
+          },
+          vfsInitialized: true,
+          vfsInitializationFailed: false,
+          workspacePersistence,
+          persistenceKeys: {
+            namespace: 'preview-debug',
+            activeScenarioKey: 'active-scenario',
+            renderModeKey: 'canvas-render-mode',
+            shellSessionKey: 'shell-session',
+          },
+          createEmptySchema: () => ({ id: 'shell-page', body: [] }),
+          sessions: createSessionsMock(),
+        });
+      },
+      {
+        wrapper: StrictMode,
+      },
+    );
 
     await waitFor(() => {
       expect(restoreSnapshot).toHaveBeenCalledWith({
@@ -255,51 +270,54 @@ describe('useWorkspacePersistence', () => {
       value: {},
     });
 
-    const { rerender } = renderHook(({
-      expandedSetter,
-      focusedSetter,
-    }: {
-      expandedSetter: (value: string[]) => void;
-      focusedSetter: (value: string | undefined) => void;
-    }) => {
-      useWorkspacePersistence({
-        appMode: 'shell',
-        activeProjectId: 'local-1',
-        activeScenario: 'user-management',
-        setActiveScenario,
-        renderMode: 'iframe',
-        setRenderMode,
-        fileEditor: stableFileEditor,
-        fileExplorerExpandedIds: [],
-        fileExplorerFocusedId: undefined,
-        setFileExplorerExpandedIds: expandedSetter,
-        setFileExplorerFocusedId: focusedSetter,
-        scenarioValues: ['user-management', 'tree-management'],
-        renderModeValues: ['direct', 'iframe'],
-        tabManager: stableTabManager,
-        tabSnapshot: {
-          tabs: [],
-          activeTabId: undefined,
-        },
-        vfs: stableVfs,
-        vfsInitialized: true,
-        vfsInitializationFailed: false,
-        workspacePersistence,
-        persistenceKeys: {
-          namespace: 'preview-debug',
-          activeScenarioKey: 'active-scenario',
-          renderModeKey: 'canvas-render-mode',
-          shellSessionKey: 'shell-session',
-        },
-        createEmptySchema,
-        sessions: createSessionsMock(),
-      });
-    }, {
-      initialProps: {
-        expandedSetter: vi.fn(),
-        focusedSetter: vi.fn(),
+    const { rerender } = renderHook(
+      ({
+        expandedSetter,
+        focusedSetter,
+      }: {
+        expandedSetter: (value: string[]) => void;
+        focusedSetter: (value: string | undefined) => void;
+      }) => {
+        useWorkspacePersistence({
+          appMode: 'shell',
+          activeProjectId: 'local-1',
+          activeScenario: 'user-management',
+          setActiveScenario,
+          renderMode: 'iframe',
+          setRenderMode,
+          fileEditor: stableFileEditor,
+          fileExplorerExpandedIds: [],
+          fileExplorerFocusedId: undefined,
+          setFileExplorerExpandedIds: expandedSetter,
+          setFileExplorerFocusedId: focusedSetter,
+          scenarioValues: ['user-management', 'tree-management'],
+          renderModeValues: ['direct', 'iframe'],
+          tabManager: stableTabManager,
+          tabSnapshot: {
+            tabs: [],
+            activeTabId: undefined,
+          },
+          vfs: stableVfs,
+          vfsInitialized: true,
+          vfsInitializationFailed: false,
+          workspacePersistence,
+          persistenceKeys: {
+            namespace: 'preview-debug',
+            activeScenarioKey: 'active-scenario',
+            renderModeKey: 'canvas-render-mode',
+            shellSessionKey: 'shell-session',
+          },
+          createEmptySchema,
+          sessions: createSessionsMock(),
+        });
       },
-    });
+      {
+        initialProps: {
+          expandedSetter: vi.fn(),
+          focusedSetter: vi.fn(),
+        },
+      },
+    );
 
     rerender({
       expandedSetter: vi.fn(),
@@ -327,14 +345,16 @@ describe('useWorkspacePersistence', () => {
     });
 
     await waitFor(() => {
-      const shellSessionReads = workspacePersistence.getJSON.mock.calls.filter(([, key]) => key === 'shell-session');
+      const shellSessionReads = workspacePersistence.getJSON.mock.calls.filter(
+        ([, key]) => key === 'shell-session',
+      );
       expect(shellSessionReads).toHaveLength(1);
       expect(restoreSnapshot).toHaveBeenCalledTimes(1);
       expect(execute).toHaveBeenCalledTimes(1);
     });
   });
 
-  it('恢复 shell session 时会保留 workbench tab', async () => {
+  it('恢复 shell session 时会保留多实例 workbench tab', async () => {
     const restoreSnapshot = vi.fn();
     const execute = vi.fn(async () => undefined);
     const workspacePersistence = {
@@ -351,14 +371,18 @@ describe('useWorkspacePersistence', () => {
                   isDirty: false,
                 },
                 {
-                  fileId: 'workbench:agent-trace',
+                  fileId: 'workbench:agent-trace:session-1',
                   kind: 'workbench',
                   viewId: 'agent-trace',
-                  fileName: 'Agent Trace',
+                  instanceId: 'session-1',
+                  params: {
+                    sessionId: 'session-1',
+                  },
+                  fileName: 'Session 1',
                   isDirty: false,
                 },
               ],
-              activeTabId: 'workbench:agent-trace',
+              activeTabId: 'workbench:agent-trace:session-1',
             },
             expandedIds: [],
           } as T;
@@ -375,7 +399,9 @@ describe('useWorkspacePersistence', () => {
     });
 
     renderHook(() => {
-      const [activeScenario, setActiveScenario] = useState<'user-management' | 'tree-management'>('user-management');
+      const [activeScenario, setActiveScenario] = useState<'user-management' | 'tree-management'>(
+        'user-management',
+      );
       const [renderMode, setRenderMode] = useState<'direct' | 'iframe'>('iframe');
 
       useWorkspacePersistence({
@@ -405,7 +431,13 @@ describe('useWorkspacePersistence', () => {
         },
         vfs: {
           listTree: vi.fn(async () => [
-            { id: 'file-1', type: 'file', name: 'home', path: '/pages/home.page.json', fileType: 'page' },
+            {
+              id: 'file-1',
+              type: 'file',
+              name: 'home',
+              path: '/pages/home.page.json',
+              fileType: 'page',
+            },
           ]),
           readFile: vi.fn(async () => ({ id: 'page-home', name: 'home', body: [] })),
         },
@@ -428,12 +460,16 @@ describe('useWorkspacePersistence', () => {
         tabs: [
           expect.objectContaining({ fileId: 'file-1', kind: 'file' }),
           expect.objectContaining({
-            fileId: 'workbench:agent-trace',
+            fileId: 'workbench:agent-trace:session-1',
             kind: 'workbench',
             viewId: 'agent-trace',
+            instanceId: 'session-1',
+            params: {
+              sessionId: 'session-1',
+            },
           }),
         ],
-        activeTabId: 'workbench:agent-trace',
+        activeTabId: 'workbench:agent-trace:session-1',
       });
       expect(execute).toHaveBeenCalledWith('editor.restoreSnapshot', {
         snapshot: {
@@ -479,7 +515,9 @@ describe('useWorkspacePersistence', () => {
     });
 
     renderHook(() => {
-      const [activeScenario, setActiveScenario] = useState<'user-management' | 'tree-management'>('user-management');
+      const [activeScenario, setActiveScenario] = useState<'user-management' | 'tree-management'>(
+        'user-management',
+      );
       const [renderMode, setRenderMode] = useState<'direct' | 'iframe'>('iframe');
 
       useWorkspacePersistence({
@@ -509,9 +547,21 @@ describe('useWorkspacePersistence', () => {
         },
         vfs: {
           listTree: vi.fn(async () => [
-            { id: 'api-1', type: 'file', name: 'gateway', path: '/gateway.api.json', fileType: 'api' },
+            {
+              id: 'api-1',
+              type: 'file',
+              name: 'gateway',
+              path: '/gateway.api.json',
+              fileType: 'api',
+            },
           ]),
-          readFile: vi.fn(async () => ({ id: 'live', name: 'gateway-live', type: 'api-gateway', nodes: [{ id: 'start-1' }], edges: [] })),
+          readFile: vi.fn(async () => ({
+            id: 'live',
+            name: 'gateway-live',
+            type: 'api-gateway',
+            nodes: [{ id: 'start-1' }],
+            edges: [],
+          })),
         },
         vfsInitialized: true,
         vfsInitializationFailed: false,
@@ -561,7 +611,11 @@ describe('useWorkspacePersistence', () => {
             fileName: 'home',
             filePath: '/home.page.json',
             fileType: 'page',
-            schema: { id: 'page-home', name: 'home-dirty', body: [{ type: 'text', text: 'unsaved' }] },
+            schema: {
+              id: 'page-home',
+              name: 'home-dirty',
+              body: [{ type: 'text', text: 'unsaved' }],
+            },
             isDirty: true,
           },
         ],
@@ -587,7 +641,9 @@ describe('useWorkspacePersistence', () => {
     });
 
     renderHook(() => {
-      const [activeScenario, setActiveScenario] = useState<'user-management' | 'tree-management'>('user-management');
+      const [activeScenario, setActiveScenario] = useState<'user-management' | 'tree-management'>(
+        'user-management',
+      );
       const [renderMode, setRenderMode] = useState<'direct' | 'iframe'>('iframe');
 
       useWorkspacePersistence({
@@ -620,7 +676,9 @@ describe('useWorkspacePersistence', () => {
             { id: 'page-1', type: 'file', name: 'home', path: '/home.page.json', fileType: 'page' },
           ]),
           // readFile should NOT be called for dirty tabs with legacy schema
-          readFile: vi.fn(async () => { throw new Error('should not read clean content for dirty tab'); }),
+          readFile: vi.fn(async () => {
+            throw new Error('should not read clean content for dirty tab');
+          }),
         },
         vfsInitialized: true,
         vfsInitializationFailed: false,
@@ -641,14 +699,22 @@ describe('useWorkspacePersistence', () => {
       expect(sessionsMock.ensureSession).toHaveBeenCalledWith(
         expect.objectContaining({
           fileId: 'page-1',
-          content: { id: 'page-home', name: 'home-dirty', body: [{ type: 'text', text: 'unsaved' }] },
+          content: {
+            id: 'page-home',
+            name: 'home-dirty',
+            body: [{ type: 'text', text: 'unsaved' }],
+          },
           dirty: true,
         }),
       );
       // editor.restoreSnapshot should use the legacy schema content
       expect(execute).toHaveBeenCalledWith('editor.restoreSnapshot', {
         snapshot: expect.objectContaining({
-          schema: { id: 'page-home', name: 'home-dirty', body: [{ type: 'text', text: 'unsaved' }] },
+          schema: {
+            id: 'page-home',
+            name: 'home-dirty',
+            body: [{ type: 'text', text: 'unsaved' }],
+          },
           currentFileId: 'page-1',
           isDirty: true,
         }),

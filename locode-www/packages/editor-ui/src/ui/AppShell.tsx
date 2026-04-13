@@ -503,9 +503,6 @@ export function AppShell({
   const [activeFileContextTabId, setActiveFileContextTabId] = React.useState('components');
   const [activeActivityItemId, setActiveActivityItemId] = React.useState('');
   const [activeAuxiliaryPanelId, setActiveAuxiliaryPanelId] = React.useState<string | undefined>();
-  const [workbenchSidebarVisibility, setWorkbenchSidebarVisibility] = React.useState<
-    Record<string, boolean>
-  >({});
 
   const [isMaximized, setIsMaximized] = React.useState(false);
   const recentCommandIdsRef = React.useRef<string[]>([]);
@@ -598,7 +595,6 @@ export function AppShell({
         : undefined,
     [activeActivityItem, primaryPanels],
   );
-  const activeActivityTargetsWorkbenchView = activeActivityItem?.target?.type === 'workbenchView';
   const legacySidebarTabs = React.useMemo(
     () => [
       ...createBuiltinSidebarTabs(),
@@ -631,27 +627,10 @@ export function AppShell({
     () => workbenchViews.find((view) => view.id === activeWorkbenchTab?.viewId),
     [activeWorkbenchTab?.viewId, workbenchViews],
   );
-  const activeWorkbenchSidebar = activeWorkbenchView?.sidebar;
-  const effectiveShowSidebar = activeWorkbenchSidebar
-    ? (workbenchSidebarVisibility[activeWorkbenchView.id] ?? false)
-    : showSidebar;
-  const setCurrentSidebarVisible = React.useCallback(
-    (value: boolean) => {
-      if (activeWorkbenchSidebar && activeWorkbenchView?.id) {
-        setWorkbenchSidebarVisibility((previous) =>
-          previous[activeWorkbenchView.id] === value
-            ? previous
-            : {
-                ...previous,
-                [activeWorkbenchView.id]: value,
-              },
-        );
-        return;
-      }
-      setShowSidebar(value);
-    },
-    [activeWorkbenchSidebar, activeWorkbenchView?.id],
-  );
+  const effectiveShowSidebar = showSidebar;
+  const setCurrentSidebarVisible = React.useCallback((value: boolean) => {
+    setShowSidebar(value);
+  }, []);
   const toggleMaximize = React.useCallback(() => {
     setIsMaximized((prevMaximized) => {
       if (prevMaximized) {
@@ -867,7 +846,7 @@ export function AppShell({
       return;
     }
     if (!activeActivityPanelId) {
-      if (!activeActivityTargetsWorkbenchView && activePrimaryPanelId !== '') {
+      if (activePrimaryPanelId !== '') {
         setActivePrimaryPanelId('');
       }
       return;
@@ -883,7 +862,6 @@ export function AppShell({
   }, [
     activeActivityItemId,
     activeActivityPanelId,
-    activeActivityTargetsWorkbenchView,
     activePrimaryPanelId,
     defaultPrimaryPanelId,
     primaryPanels,
@@ -1570,17 +1548,6 @@ export function AppShell({
         viewId,
         ...(view?.label ? { label: view.label } : {}),
       });
-      if (view?.sidebar?.autoShow) {
-        setWorkbenchSidebarVisibility((previous) =>
-          previous[viewId]
-            ? previous
-            : {
-                ...previous,
-                [viewId]: true,
-              },
-        );
-        setIsMaximized(false);
-      }
       return;
     }
     const panelId = resolveActivityItemPanelId(item, primaryPanels);
@@ -2318,19 +2285,13 @@ export function AppShell({
             onContextMenu={(event) => openContextMenu('sidebar', event)}
           >
             <div className="flex-1 overflow-hidden bg-bg-sidebar border-r border-border-ide flex flex-col">
-              {!activeWorkbenchSidebar &&
-              activePrimaryPanel &&
-              activePrimaryPanel.id !== 'files' ? (
+              {activePrimaryPanel && activePrimaryPanel.id !== 'files' ? (
                 <div className="h-8 shrink-0 flex items-center px-3 border-b border-border-ide bg-bg-panel text-[11px] font-semibold uppercase tracking-wide text-text-secondary">
                   {activePrimaryPanel.label}
                 </div>
               ) : null}
               <div className="flex-1 overflow-hidden">
-                {activeWorkbenchSidebar
-                  ? activeWorkbenchSidebar.render(resolvedPluginContext)
-                  : activePrimaryPanel
-                    ? activePrimaryPanel.render(panelRenderContext)
-                    : null}
+                {activePrimaryPanel ? activePrimaryPanel.render(panelRenderContext) : null}
               </div>
             </div>
             <div
@@ -2411,7 +2372,17 @@ export function AppShell({
                 <EmptyWorkspaceState />
               ) : activeWorkbenchView ? (
                 <div className="flex-1 min-h-0 overflow-hidden">
-                  {activeWorkbenchView.render(resolvedPluginContext)}
+                  {activeWorkbenchTab
+                    ? activeWorkbenchView.render(resolvedPluginContext, {
+                        fileId: activeWorkbenchTab.fileId,
+                        fileName: activeWorkbenchTab.fileName,
+                        viewId: activeWorkbenchTab.viewId,
+                        ...(activeWorkbenchTab.instanceId
+                          ? { instanceId: activeWorkbenchTab.instanceId }
+                          : {}),
+                        ...(activeWorkbenchTab.params ? { params: activeWorkbenchTab.params } : {}),
+                      })
+                    : null}
                 </div>
               ) : activeCanvasRenderer ? (
                 <div className="flex-1 flex flex-col overflow-hidden">

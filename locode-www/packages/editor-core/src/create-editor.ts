@@ -176,8 +176,8 @@ function extractTabOpenArgs(args: unknown): { fileId: string; activate: boolean 
     throw new Error('tab.open expects args: { fileId: string, activate?: boolean }');
   }
   if (
-    Object.prototype.hasOwnProperty.call(args, 'activate')
-    && typeof args.activate !== 'boolean'
+    Object.prototype.hasOwnProperty.call(args, 'activate') &&
+    typeof args.activate !== 'boolean'
   ) {
     throw new Error('tab.open expects args: { fileId: string, activate?: boolean }');
   }
@@ -191,27 +191,55 @@ function extractWorkbenchOpenArgs(args: unknown): {
   viewId: string;
   label: string;
   activate: boolean;
+  instanceId?: string;
+  params?: Record<string, unknown>;
 } {
   if (!isRecord(args) || typeof args.viewId !== 'string' || args.viewId.trim().length === 0) {
-    throw new Error('workbench.openView expects args: { viewId: string, label?: string, activate?: boolean }');
+    throw new Error(
+      'workbench.openView expects args: { viewId: string, label?: string, activate?: boolean, instanceId?: string, params?: object }',
+    );
   }
   if (
-    Object.prototype.hasOwnProperty.call(args, 'label')
-    && args.label !== undefined
-    && (typeof args.label !== 'string' || args.label.trim().length === 0)
+    Object.prototype.hasOwnProperty.call(args, 'label') &&
+    args.label !== undefined &&
+    (typeof args.label !== 'string' || args.label.trim().length === 0)
   ) {
-    throw new Error('workbench.openView expects args: { viewId: string, label?: string, activate?: boolean }');
+    throw new Error(
+      'workbench.openView expects args: { viewId: string, label?: string, activate?: boolean, instanceId?: string, params?: object }',
+    );
   }
   if (
-    Object.prototype.hasOwnProperty.call(args, 'activate')
-    && typeof args.activate !== 'boolean'
+    Object.prototype.hasOwnProperty.call(args, 'activate') &&
+    typeof args.activate !== 'boolean'
   ) {
-    throw new Error('workbench.openView expects args: { viewId: string, label?: string, activate?: boolean }');
+    throw new Error(
+      'workbench.openView expects args: { viewId: string, label?: string, activate?: boolean, instanceId?: string, params?: object }',
+    );
+  }
+  if (
+    Object.prototype.hasOwnProperty.call(args, 'instanceId') &&
+    args.instanceId !== undefined &&
+    (typeof args.instanceId !== 'string' || args.instanceId.trim().length === 0)
+  ) {
+    throw new Error(
+      'workbench.openView expects args: { viewId: string, label?: string, activate?: boolean, instanceId?: string, params?: object }',
+    );
+  }
+  if (
+    Object.prototype.hasOwnProperty.call(args, 'params') &&
+    args.params !== undefined &&
+    !isRecord(args.params)
+  ) {
+    throw new Error(
+      'workbench.openView expects args: { viewId: string, label?: string, activate?: boolean, instanceId?: string, params?: object }',
+    );
   }
   return {
     viewId: args.viewId.trim(),
     label: typeof args.label === 'string' ? args.label.trim() : args.viewId.trim(),
     activate: typeof args.activate === 'boolean' ? args.activate : true,
+    ...(typeof args.instanceId === 'string' ? { instanceId: args.instanceId.trim() } : {}),
+    ...(isRecord(args.params) ? { params: args.params } : {}),
   };
 }
 
@@ -233,7 +261,12 @@ function extractFileNameFromArgs(args: unknown): string {
 }
 
 function extractWriteSchemaArgs(args: unknown): { fileId: string; schema: PageSchema } {
-  if (!isRecord(args) || typeof args.fileId !== 'string' || args.fileId.trim().length === 0 || !('schema' in args)) {
+  if (
+    !isRecord(args) ||
+    typeof args.fileId !== 'string' ||
+    args.fileId.trim().length === 0 ||
+    !('schema' in args)
+  ) {
     throw new Error('file.writeSchema expects args: { fileId: string, schema: PageSchema }');
   }
   const schema = args.schema;
@@ -244,7 +277,10 @@ function extractWriteSchemaArgs(args: unknown): { fileId: string; schema: PageSc
   };
 }
 
-function extractTabSyncStateArgs(args: unknown, fileType: FileType): {
+function extractTabSyncStateArgs(
+  args: unknown,
+  fileType: FileType,
+): {
   fileId: string;
   schema?: FileContent;
   selectedNodeId?: string;
@@ -294,7 +330,11 @@ function extractTabSyncStateArgs(args: unknown, fileType: FileType): {
     result.isGenerating = args.isGenerating;
   }
   if (Object.prototype.hasOwnProperty.call(args, 'readOnlyReason')) {
-    if (args.readOnlyReason !== undefined && args.readOnlyReason !== null && typeof args.readOnlyReason !== 'string') {
+    if (
+      args.readOnlyReason !== undefined &&
+      args.readOnlyReason !== null &&
+      typeof args.readOnlyReason !== 'string'
+    ) {
       throw new Error('tab.syncState expects readOnlyReason to be a string');
     }
     if (typeof args.readOnlyReason === 'string') {
@@ -328,7 +368,7 @@ function createVFSFileStorageAdapter(
         }));
     },
     async read(fileId) {
-      return await vfs.readFile(projectId, fileId) as PageSchema;
+      return (await vfs.readFile(projectId, fileId)) as PageSchema;
     },
     async write(fileId, schema) {
       const existingNode = await vfs.getNode(projectId, fileId);
@@ -401,15 +441,19 @@ function extractMoveNodeArgs(args: unknown): {
   index: number;
 } {
   if (!isRecord(args) || typeof args.sourceTreeId !== 'string' || !Number.isInteger(args.index)) {
-    throw new Error('node.move expects args: { sourceTreeId: string, targetParentTreeId?: string, index: number }');
+    throw new Error(
+      'node.move expects args: { sourceTreeId: string, targetParentTreeId?: string, index: number }',
+    );
   }
   if (
-    Object.prototype.hasOwnProperty.call(args, 'targetParentTreeId')
-    && args.targetParentTreeId !== undefined
-    && args.targetParentTreeId !== 'dialogs'
-    && (typeof args.targetParentTreeId !== 'string' || args.targetParentTreeId.trim().length === 0)
+    Object.prototype.hasOwnProperty.call(args, 'targetParentTreeId') &&
+    args.targetParentTreeId !== undefined &&
+    args.targetParentTreeId !== 'dialogs' &&
+    (typeof args.targetParentTreeId !== 'string' || args.targetParentTreeId.trim().length === 0)
   ) {
-    throw new Error('node.move expects args: { sourceTreeId: string, targetParentTreeId?: string, index: number }');
+    throw new Error(
+      'node.move expects args: { sourceTreeId: string, targetParentTreeId?: string, index: number }',
+    );
   }
   return {
     sourceTreeId: args.sourceTreeId.trim(),
@@ -477,7 +521,10 @@ function registerBuiltinCommands(
       history.clear(currentState.getSnapshot());
       currentState.setHistoryFlags(history.canUndo(), history.canRedo());
       if (previousFileId !== snapshot.currentFileId) {
-        eventBus.emit('file:currentChanged', snapshot.currentFileId ? { fileId: snapshot.currentFileId } : {});
+        eventBus.emit(
+          'file:currentChanged',
+          snapshot.currentFileId ? { fileId: snapshot.currentFileId } : {},
+        );
       }
       eventBus.emit('schema:changed', { schema: snapshot.schema });
     },
@@ -819,7 +866,13 @@ function createDefaultApiContent(name: string): Record<string, unknown> {
       { id: 'end-1', kind: 'end', label: '返回结果', position: { x: 600, y: 200 }, config: {} },
     ],
     edges: [
-      { id: 'edge_default', source: 'start-1', sourceHandle: 'request', target: 'end-1', targetHandle: 'result' },
+      {
+        id: 'edge_default',
+        source: 'start-1',
+        sourceHandle: 'request',
+        target: 'end-1',
+        targetHandle: 'result',
+      },
     ],
   };
 }
@@ -942,9 +995,7 @@ function registerVFSCommands(
       const oldNode = await vfs.getNode(projectId, args.nodeId);
       const oldParentId = oldNode?.parentId ?? null;
       const newParentId = typeof args.newParentId === 'string' ? args.newParentId : null;
-      const afterNodeId = 'afterNodeId' in args
-        ? (args.afterNodeId as string | null)
-        : undefined;
+      const afterNodeId = 'afterNodeId' in args ? (args.afterNodeId as string | null) : undefined;
       const node = await vfs.move(projectId, args.nodeId, newParentId, afterNodeId);
       eventBus.emit('fs:nodeMoved', { nodeId: args.nodeId, oldParentId, newParentId });
       eventBus.emit('fs:treeChanged', undefined);
@@ -1017,8 +1068,8 @@ function registerTabCommands(
     // workspace hydration where content is loaded separately.
     if (typeof console !== 'undefined') {
       console.warn(
-        `[editor] ensureSessionForTab: no session for "${tab.fileId}". `
-        + 'Ensure tab.open command or sessions.ensureSession was called first.',
+        `[editor] ensureSessionForTab: no session for "${tab.fileId}". ` +
+          'Ensure tab.open command or sessions.ensureSession was called first.',
       );
     }
     return undefined;
@@ -1149,8 +1200,8 @@ function registerTabCommands(
     label: 'Open Workbench View',
     recordHistory: false,
     async execute(currentState, args) {
-      const { viewId, label, activate } = extractWorkbenchOpenArgs(args);
-      const tabId = createWorkbenchTabId(viewId);
+      const { viewId, label, activate, instanceId, params } = extractWorkbenchOpenArgs(args);
+      const tabId = createWorkbenchTabId(viewId, instanceId);
       const existingTab = tabManager.getTab(tabId);
 
       if (activate) {
@@ -1165,6 +1216,8 @@ function registerTabCommands(
         {
           fileName: label,
           isDirty: false,
+          ...(instanceId ? { instanceId } : {}),
+          ...(params ? { params } : {}),
         },
         { activate },
       );
@@ -1230,12 +1283,16 @@ function registerTabCommands(
         }
       }
 
-      tabManager.openTab(fileId, {
-        filePath: node.path,
-        fileType,
-        fileName: node.name,
-        isDirty: session.dirty,
-      }, { activate });
+      tabManager.openTab(
+        fileId,
+        {
+          filePath: node.path,
+          fileType,
+          fileName: node.name,
+          isDirty: session.dirty,
+        },
+        { activate },
+      );
       eventBus.emit('tab:opened', { fileId });
       if (activate) {
         await restoreEditorForTab(tabManager.getTab(fileId)!);
@@ -1367,7 +1424,9 @@ function registerTabCommands(
         isDirty: syncedTab.isDirty,
         ...(syncedTab.isGenerating !== undefined ? { isGenerating: syncedTab.isGenerating } : {}),
         ...(syncedTab.readOnlyReason ? { readOnlyReason: syncedTab.readOnlyReason } : {}),
-        ...(syncedTab.generationUpdatedAt !== undefined ? { generationUpdatedAt: syncedTab.generationUpdatedAt } : {}),
+        ...(syncedTab.generationUpdatedAt !== undefined
+          ? { generationUpdatedAt: syncedTab.generationUpdatedAt }
+          : {}),
       });
       return { synced: true };
     },
@@ -1382,7 +1441,8 @@ function registerTabCommands(
         throw new Error('tab.closeOthers expects args: { fileId }');
       }
       const fileId = args.fileId;
-      const closedIds = tabManager.getTabs()
+      const closedIds = tabManager
+        .getTabs()
         .map((t) => t.fileId)
         .filter((id) => id !== fileId);
 
@@ -1438,7 +1498,8 @@ function registerTabCommands(
       }
 
       const previousActiveId = tabManager.getActiveTabId();
-      const closedIds = tabManager.getTabs()
+      const closedIds = tabManager
+        .getTabs()
         .filter((tab) => !tab.isDirty)
         .map((tab) => tab.fileId);
 
@@ -1511,9 +1572,10 @@ export function createEditor(options: CreateEditorOptions = {}): EditorInstance 
   );
   const eventBus = new EventBus<EditorEventMap>();
   const commands = new CommandManager(state, history, eventBus);
-  const fileStorage = options.vfs && options.projectId
-    ? createVFSFileStorageAdapter(options.vfs, options.projectId)
-    : options.fileStorage ?? new MemoryFileStorageAdapter();
+  const fileStorage =
+    options.vfs && options.projectId
+      ? createVFSFileStorageAdapter(options.vfs, options.projectId)
+      : (options.fileStorage ?? new MemoryFileStorageAdapter());
 
   registerBuiltinCommands(state, history, commands, eventBus, fileStorage);
 
@@ -1523,66 +1585,72 @@ export function createEditor(options: CreateEditorOptions = {}): EditorInstance 
 
   const tabManager = options.tabManager;
   if (tabManager) {
-    registerTabCommands(state, history, commands, eventBus, tabManager, sessions, options.vfs, options.projectId);
+    registerTabCommands(
+      state,
+      history,
+      commands,
+      eventBus,
+      tabManager,
+      sessions,
+      options.vfs,
+      options.projectId,
+    );
   }
 
   const unsubscribeState = tabManager
     ? state.subscribe((snapshot) => {
-      const activeTabId = tabManager.getActiveTabId();
-      if (!activeTabId) {
-        return;
-      }
-      // During a tab switch, tabManager.activeTabId is already set to the
-      // new tab but EditorState still holds the *previous* tab's data.
-      // Skip the update when the active tab doesn't match the editor's
-      // current file — restoreEditorForTab will set the correct state soon.
-      if (snapshot.currentFileId && activeTabId !== snapshot.currentFileId) {
-        return;
-      }
-      const activeTab = tabManager.getTab(activeTabId);
-      if (!activeTab) {
-        return;
-      }
-      if (!isFileTabState(activeTab)) {
-        return;
-      }
-      const activeSession = sessions.getSession(activeTabId);
-      if (!activeSession) {
-        return;
-      }
+        const activeTabId = tabManager.getActiveTabId();
+        if (!activeTabId) {
+          return;
+        }
+        // During a tab switch, tabManager.activeTabId is already set to the
+        // new tab but EditorState still holds the *previous* tab's data.
+        // Skip the update when the active tab doesn't match the editor's
+        // current file — restoreEditorForTab will set the correct state soon.
+        if (snapshot.currentFileId && activeTabId !== snapshot.currentFileId) {
+          return;
+        }
+        const activeTab = tabManager.getTab(activeTabId);
+        if (!activeTab) {
+          return;
+        }
+        if (!isFileTabState(activeTab)) {
+          return;
+        }
+        const activeSession = sessions.getSession(activeTabId);
+        if (!activeSession) {
+          return;
+        }
 
-      // Only sync dirty state and history flags back to TabManager.
-      // Schema and selectedNodeId are synced explicitly within commands.
-      if (activeSession.owner === 'renderer') {
+        // Only sync dirty state and history flags back to TabManager.
+        // Schema and selectedNodeId are synced explicitly within commands.
+        if (activeSession.owner === 'renderer') {
+          const dirtyChanged = activeTab.isDirty !== snapshot.isDirty;
+          if (dirtyChanged) {
+            sessions.markDirty(activeTabId, snapshot.isDirty);
+            tabManager.updateTab(activeTabId, {
+              isDirty: snapshot.isDirty,
+            });
+            eventBus.emit('tab:dirtyChanged', { fileId: activeTabId, isDirty: snapshot.isDirty });
+          }
+          return;
+        }
+
+        // For page-editor tabs, sync dirty + selectedNodeId + DocumentSession
+        // (commands modify EditorState, and we need TabManager + session in sync)
+        sessions.updateWorkingContent(activeTabId, snapshot.schema, snapshot.isDirty);
         const dirtyChanged = activeTab.isDirty !== snapshot.isDirty;
+        if (activeTab.selectedNodeId === snapshot.selectedNodeId && !dirtyChanged) {
+          return;
+        }
+        tabManager.updateTab(activeTabId, {
+          selectedNodeId: snapshot.selectedNodeId,
+          isDirty: snapshot.isDirty,
+        });
         if (dirtyChanged) {
-          sessions.markDirty(activeTabId, snapshot.isDirty);
-          tabManager.updateTab(activeTabId, {
-            isDirty: snapshot.isDirty,
-          });
           eventBus.emit('tab:dirtyChanged', { fileId: activeTabId, isDirty: snapshot.isDirty });
         }
-        return;
-      }
-
-      // For page-editor tabs, sync dirty + selectedNodeId + DocumentSession
-      // (commands modify EditorState, and we need TabManager + session in sync)
-      sessions.updateWorkingContent(activeTabId, snapshot.schema, snapshot.isDirty);
-      const dirtyChanged = activeTab.isDirty !== snapshot.isDirty;
-      if (
-        activeTab.selectedNodeId === snapshot.selectedNodeId
-        && !dirtyChanged
-      ) {
-        return;
-      }
-      tabManager.updateTab(activeTabId, {
-        selectedNodeId: snapshot.selectedNodeId,
-        isDirty: snapshot.isDirty,
-      });
-      if (dirtyChanged) {
-        eventBus.emit('tab:dirtyChanged', { fileId: activeTabId, isDirty: snapshot.isDirty });
-      }
-    })
+      })
     : undefined;
 
   return {

@@ -21,12 +21,13 @@ export interface FileTabState extends BaseTabState {
 export interface WorkbenchTabState extends BaseTabState {
   kind: 'workbench';
   viewId: string;
+  instanceId?: string | undefined;
+  params?: Record<string, unknown> | undefined;
 }
 
 export type TabState = FileTabState | WorkbenchTabState;
-export type TabStatePatch =
-  Partial<Omit<FileTabState, 'fileId'>>
-  & Partial<Omit<WorkbenchTabState, 'fileId'>>;
+export type TabStatePatch = Partial<Omit<FileTabState, 'fileId'>> &
+  Partial<Omit<WorkbenchTabState, 'fileId'>>;
 
 export interface TabManagerSnapshot {
   tabs: TabState[];
@@ -39,21 +40,16 @@ export interface OpenTabOptions {
   activate?: boolean;
 }
 
-export function createWorkbenchTabId(viewId: string): string {
-  return `workbench:${viewId}`;
+export function createWorkbenchTabId(viewId: string, instanceId?: string): string {
+  return instanceId ? `workbench:${viewId}:${instanceId}` : `workbench:${viewId}`;
 }
 
 export function isFileTabState(tab: TabState | undefined): tab is FileTabState {
   const legacyFileTab = tab as unknown as Partial<FileTabState> | undefined;
   return Boolean(
-    tab
-    && (
-      tab.kind === 'file'
-      || (
-        legacyFileTab?.kind === undefined
-        && typeof legacyFileTab?.fileType === 'string'
-      )
-    ),
+    tab &&
+    (tab.kind === 'file' ||
+      (legacyFileTab?.kind === undefined && typeof legacyFileTab?.fileType === 'string')),
   );
 }
 
@@ -92,14 +88,16 @@ export class TabManager {
     state: Omit<WorkbenchTabState, 'fileId' | 'kind' | 'viewId'>,
     options?: OpenTabOptions,
   ): void {
-    const fileId = createWorkbenchTabId(viewId);
+    const fileId = createWorkbenchTabId(viewId, state.instanceId);
     const activate = options?.activate ?? true;
     const existingTab = this.tabs.get(fileId);
     if (existingTab) {
       const hasChange =
-        existingTab.fileName !== state.fileName
-        || !isWorkbenchTabState(existingTab)
-        || existingTab.viewId !== viewId;
+        existingTab.fileName !== state.fileName ||
+        !isWorkbenchTabState(existingTab) ||
+        existingTab.viewId !== viewId ||
+        existingTab.instanceId !== state.instanceId ||
+        existingTab.params !== state.params;
       if (hasChange) {
         this.tabs.set(fileId, {
           ...existingTab,
@@ -245,9 +243,7 @@ export class TabManager {
   }
 
   closeSavedTabs(): void {
-    const dirtyIds = new Set(
-      [...this.tabs.values()].filter((t) => t.isDirty).map((t) => t.fileId),
-    );
+    const dirtyIds = new Set([...this.tabs.values()].filter((t) => t.isDirty).map((t) => t.fileId));
     for (const id of this.tabOrder) {
       if (!dirtyIds.has(id)) this.tabs.delete(id);
     }
@@ -261,9 +257,12 @@ export class TabManager {
   moveTab(fromIndex: number, toIndex: number): void {
     if (
       fromIndex === toIndex ||
-      fromIndex < 0 || fromIndex >= this.tabOrder.length ||
-      toIndex < 0 || toIndex >= this.tabOrder.length
-    ) return;
+      fromIndex < 0 ||
+      fromIndex >= this.tabOrder.length ||
+      toIndex < 0 ||
+      toIndex >= this.tabOrder.length
+    )
+      return;
     const id = this.tabOrder.splice(fromIndex, 1)[0];
     if (!id) return;
     this.tabOrder.splice(toIndex, 0, id);

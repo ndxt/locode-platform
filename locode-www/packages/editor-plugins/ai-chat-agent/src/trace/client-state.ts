@@ -3,11 +3,6 @@ import type { AgentTraceBreakpointPolicy } from '@shenbi/ai-contracts';
 
 export interface AgentTraceClientState {
   currentSessionId?: string | undefined;
-  selectedSessionId?: string | undefined;
-  selectedTurnId?: string | undefined;
-  followCurrentSession: boolean;
-  followCurrentTurn: boolean;
-  selectionPinnedByUser: boolean;
   runState: 'idle' | 'running' | 'paused';
   breakpointPolicy: AgentTraceBreakpointPolicy;
 }
@@ -15,9 +10,6 @@ export interface AgentTraceClientState {
 const listeners = new Set<() => void>();
 
 let state: AgentTraceClientState = {
-  followCurrentSession: true,
-  followCurrentTurn: true,
-  selectionPinnedByUser: false,
   runState: 'idle',
   breakpointPolicy: 'none',
 };
@@ -34,9 +26,6 @@ export function getAgentTraceClientState(): AgentTraceClientState {
 
 export function resetAgentTraceClientState(): AgentTraceClientState {
   state = {
-    followCurrentSession: true,
-    followCurrentTurn: true,
-    selectionPinnedByUser: false,
     runState: 'idle',
     breakpointPolicy: 'none',
   };
@@ -47,29 +36,10 @@ export function resetAgentTraceClientState(): AgentTraceClientState {
 export function setAgentTraceClientState(
   patch: Partial<AgentTraceClientState>,
 ): AgentTraceClientState {
-  const nextState: AgentTraceClientState = {
+  state = {
     ...state,
     ...patch,
   };
-  if (Object.prototype.hasOwnProperty.call(patch, 'selectionPinnedByUser')) {
-    if (patch.selectionPinnedByUser) {
-      if (!Object.prototype.hasOwnProperty.call(patch, 'followCurrentSession')) {
-        nextState.followCurrentSession = false;
-      }
-      if (!Object.prototype.hasOwnProperty.call(patch, 'followCurrentTurn')) {
-        nextState.followCurrentTurn = false;
-      }
-    } else {
-      if (!Object.prototype.hasOwnProperty.call(patch, 'followCurrentSession')) {
-        nextState.followCurrentSession = true;
-      }
-      if (!Object.prototype.hasOwnProperty.call(patch, 'followCurrentTurn')) {
-        nextState.followCurrentTurn = true;
-      }
-    }
-  }
-  nextState.selectionPinnedByUser = !(nextState.followCurrentSession && nextState.followCurrentTurn);
-  state = nextState;
   emit();
   return state;
 }

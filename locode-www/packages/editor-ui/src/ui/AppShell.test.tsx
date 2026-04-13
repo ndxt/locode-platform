@@ -22,7 +22,13 @@ function AppShell(props: AppShellProps) {
     const base = props.plugins ?? [];
     return [pageCanvasPlugin, ...base];
   }, [props.plugins]);
-  return <RawAppShell {...props} plugins={mergedPlugins} workspaceId={props.workspaceId ?? 'test-workspace'} />;
+  return (
+    <RawAppShell
+      {...props}
+      plugins={mergedPlugins}
+      workspaceId={props.workspaceId ?? 'test-workspace'}
+    />
+  );
 }
 
 function createPageTab() {
@@ -43,6 +49,20 @@ function createWorkbenchTab() {
     fileId: 'workbench:agent-trace',
     viewId: 'agent-trace',
     fileName: 'Agent Trace',
+    isDirty: false,
+  };
+}
+
+function createWorkbenchSessionTab(sessionId = 'session-a') {
+  return {
+    kind: 'workbench' as const,
+    fileId: `workbench:agent-trace:${sessionId}`,
+    viewId: 'agent-trace',
+    instanceId: sessionId,
+    params: {
+      sessionId,
+    },
+    fileName: `Session ${sessionId}`,
     isDirty: false,
   };
 }
@@ -167,7 +187,7 @@ describe('AppShell', () => {
     render(
       <AppShell tabs={[createPageTab()]} activeTabId="page-1">
         <div data-testid="test-content">Content</div>
-      </AppShell>
+      </AppShell>,
     );
 
     // Verify regions by presence of characteristic text or roles
@@ -252,6 +272,96 @@ describe('AppShell', () => {
     expect(screen.queryByText('No editor available for this file type')).not.toBeInTheDocument();
   });
 
+  it('passes the active workbench tab instance metadata into the workbench view renderer', () => {
+    const plugins = [
+      defineEditorPlugin({
+        id: 'plugin.agent-trace-instance',
+        name: 'Agent Trace Instance Plugin',
+        contributes: {
+          workbenchViews: [
+            {
+              id: 'agent-trace',
+              label: 'Agent Trace',
+              render: (_context, tab) => (
+                <div>
+                  Workbench Session:{tab.instanceId}:{String(tab.params?.['sessionId'])}
+                </div>
+              ),
+            },
+          ],
+        },
+      }),
+    ];
+
+    render(
+      <AppShell
+        tabs={[createWorkbenchSessionTab('session-42')]}
+        activeTabId="workbench:agent-trace:session-42"
+        plugins={plugins}
+      >
+        <div>Content</div>
+      </AppShell>,
+    );
+
+    expect(screen.getByText('Workbench Session:session-42:session-42')).toBeInTheDocument();
+  });
+
+  it('clicking a panel-backed activity item shows the sidebar panel without opening a workbench tab', () => {
+    const execute = vi.fn();
+    const plugins = [
+      defineEditorPlugin({
+        id: 'plugin.agent-trace-panel',
+        name: 'Agent Trace Panel Plugin',
+        contributes: {
+          activityBarItems: [
+            {
+              id: 'trace-panel-activity',
+              label: 'Agent Trace',
+              icon: MockIcon,
+              order: 41,
+              target: {
+                type: 'panel',
+                panelId: 'trace-panel',
+              },
+            },
+          ],
+          primaryPanels: [
+            {
+              id: 'trace-panel',
+              label: 'Agent Trace',
+              render: () => <div>Trace Sessions</div>,
+            },
+          ],
+        },
+      }),
+    ];
+
+    render(
+      <AppShell
+        tabs={[createPageTab()]}
+        activeTabId="page-1"
+        plugins={plugins}
+        pluginContext={{
+          commands: {
+            execute,
+          },
+        }}
+      >
+        <div>Content</div>
+      </AppShell>,
+    );
+
+    const activityBar = document.querySelector('[data-shenbi-shortcut-area="activity-bar"]');
+    expect(activityBar).not.toBeNull();
+    fireEvent.click(
+      within(activityBar as HTMLElement).getByRole('button', { name: 'Agent Trace' }),
+    );
+
+    expect(screen.getByText('Trace Sessions')).toBeInTheDocument();
+    expect(execute).not.toHaveBeenCalledWith('workbench.openView', expect.anything());
+    expect(screen.getByText('Page 1')).toBeInTheDocument();
+  });
+
   it('卸载时会清理挂载的主题 class', () => {
     const { unmount } = render(
       <AppShell>
@@ -279,11 +389,7 @@ describe('AppShell', () => {
               render: (context) => {
                 const fileId = context.file.id ?? 'unknown';
                 return (
-                  <TestCanvasRenderer
-                    fileId={fileId}
-                    onMount={mountSpy}
-                    onUnmount={unmountSpy}
-                  />
+                  <TestCanvasRenderer fileId={fileId} onMount={mountSpy} onUnmount={unmountSpy} />
                 );
               },
             },
@@ -345,7 +451,8 @@ describe('AppShell', () => {
               fileTypes: ['api'],
               render: (context) => (
                 <div data-testid="test-canvas-renderer-content">
-                  {String(context.file.id)}:{String((context.content as { id?: string } | undefined)?.id ?? 'none')}
+                  {String(context.file.id)}:
+                  {String((context.content as { id?: string } | undefined)?.id ?? 'none')}
                 </div>
               ),
             },
@@ -401,7 +508,9 @@ describe('AppShell', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByTestId('test-canvas-renderer-content')).toHaveTextContent('api-2:doc-api-2');
+      expect(screen.getByTestId('test-canvas-renderer-content')).toHaveTextContent(
+        'api-2:doc-api-2',
+      );
     });
   });
 
@@ -448,7 +557,12 @@ describe('AppShell', () => {
     ];
 
     render(
-      <AppShell tabs={tabs} activeTabId="db-1" plugins={plugins} getRendererContent={() => ({ route: '/opportunity/list' })}>
+      <AppShell
+        tabs={tabs}
+        activeTabId="db-1"
+        plugins={plugins}
+        getRendererContent={() => ({ route: '/opportunity/list' })}
+      >
         <div>Content</div>
       </AppShell>,
     );
@@ -500,7 +614,12 @@ describe('AppShell', () => {
     ];
 
     render(
-      <AppShell tabs={tabs} activeTabId="db-2" plugins={plugins} getRendererContent={() => ({ raw: true })}>
+      <AppShell
+        tabs={tabs}
+        activeTabId="db-2"
+        plugins={plugins}
+        getRendererContent={() => ({ raw: true })}
+      >
         <div>Content</div>
       </AppShell>,
     );
@@ -811,7 +930,9 @@ describe('AppShell', () => {
     );
 
     await waitFor(() => {
-      expect(error).toHaveBeenCalledWith('Plugin "Async Broken Plugin" activate failed: async boom');
+      expect(error).toHaveBeenCalledWith(
+        'Plugin "Async Broken Plugin" activate failed: async boom',
+      );
     });
   });
 
@@ -825,9 +946,10 @@ describe('AppShell', () => {
           defineEditorPlugin({
             id: 'plugin.async-cleanup',
             name: 'Async Cleanup Plugin',
-            activate: () => new Promise<(() => void) | undefined>((resolve) => {
-              resolveCleanup = resolve;
-            }),
+            activate: () =>
+              new Promise<(() => void) | undefined>((resolve) => {
+                resolveCleanup = resolve;
+              }),
           }),
         ]}
       >
@@ -875,10 +997,20 @@ describe('AppShell', () => {
                   order: 99,
                   render: ({ environment }) => (
                     <div>
-                      <button type="button" onClick={() => void environment.pluginContext?.commands?.execute('plugin.run')}>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void environment.pluginContext?.commands?.execute('plugin.run')
+                        }
+                      >
                         Run Plugin Command
                       </button>
-                      <button type="button" onClick={() => void environment.pluginContext?.commands?.execute('host.run')}>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          void environment.pluginContext?.commands?.execute('host.run')
+                        }
+                      >
                         Run Host Command
                       </button>
                     </div>
@@ -1128,8 +1260,12 @@ describe('AppShell', () => {
 
     expect(searchInput).toBeInTheDocument();
     expect(palette).not.toBeNull();
-    expect(within(palette as HTMLElement).getByRole('option', { name: /Open Command Palette/ })).toBeInTheDocument();
-    expect(within(palette as HTMLElement).getByRole('option', { name: /Palette Run/ })).toBeInTheDocument();
+    expect(
+      within(palette as HTMLElement).getByRole('option', { name: /Open Command Palette/ }),
+    ).toBeInTheDocument();
+    expect(
+      within(palette as HTMLElement).getByRole('option', { name: /Palette Run/ }),
+    ).toBeInTheDocument();
     expect(within(palette as HTMLElement).getByText('Mod+R')).toBeInTheDocument();
   });
 
@@ -1185,9 +1321,15 @@ describe('AppShell', () => {
     const palette = searchInput.closest('.w-\\[560px\\]');
 
     expect(palette).not.toBeNull();
-    expect(within(palette as HTMLElement).getByRole('option', { name: /Save File/ })).toBeInTheDocument();
-    expect(within(palette as HTMLElement).getByRole('option', { name: /Undo/ })).toBeInTheDocument();
-    expect(within(palette as HTMLElement).getByRole('option', { name: /Hide Sidebar/ })).toBeInTheDocument();
+    expect(
+      within(palette as HTMLElement).getByRole('option', { name: /Save File/ }),
+    ).toBeInTheDocument();
+    expect(
+      within(palette as HTMLElement).getByRole('option', { name: /Undo/ }),
+    ).toBeInTheDocument();
+    expect(
+      within(palette as HTMLElement).getByRole('option', { name: /Hide Sidebar/ }),
+    ).toBeInTheDocument();
     expect(within(palette as HTMLElement).getByText('Mod+S')).toBeInTheDocument();
     expect(within(palette as HTMLElement).getByText('Mod+Z')).toBeInTheDocument();
   });
@@ -1266,7 +1408,9 @@ describe('AppShell', () => {
     });
 
     await waitFor(() => {
-      expect(screen.queryByRole('button', { name: 'Focused Only Command' })).not.toBeInTheDocument();
+      expect(
+        screen.queryByRole('button', { name: 'Focused Only Command' }),
+      ).not.toBeInTheDocument();
     });
   });
 
@@ -1478,7 +1622,9 @@ describe('AppShell', () => {
 
     fireEvent.click(screen.getByTitle('Open Command Palette'));
 
-    expect(screen.queryByRole('option', { name: /Hidden Without Selection/ })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('option', { name: /Hidden Without Selection/ }),
+    ).not.toBeInTheDocument();
   });
 
   it('命令面板、工具栏菜单和上下文菜单会展示禁用态', () => {
@@ -1529,7 +1675,9 @@ describe('AppShell', () => {
     );
 
     fireEvent.click(screen.getByTitle('Open Command Palette'));
-    const disabledPaletteCommand = screen.getByRole('option', { name: /Disabled Without Selection/ });
+    const disabledPaletteCommand = screen.getByRole('option', {
+      name: /Disabled Without Selection/,
+    });
     expect(disabledPaletteCommand).toBeDisabled();
     fireEvent.click(disabledPaletteCommand);
 
@@ -1600,7 +1748,11 @@ describe('AppShell', () => {
 
     expect(palette).not.toBeNull();
     expect(within(palette as HTMLElement).getByText('Data')).toBeInTheDocument();
-    expect(within(palette as HTMLElement).getByText('Generate placeholder records for the selected table.')).toBeInTheDocument();
+    expect(
+      within(palette as HTMLElement).getByText(
+        'Generate placeholder records for the selected table.',
+      ),
+    ).toBeInTheDocument();
   });
 
   it('命令面板支持 aliases 和 keywords 搜索', async () => {
@@ -1632,10 +1784,14 @@ describe('AppShell', () => {
     const searchInput = screen.getByLabelText('Command Palette Search');
 
     fireEvent.change(searchInput, { target: { value: 'save schema' } });
-    expect(await screen.findByRole('option', { name: /Persist Selected Schema/ })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('option', { name: /Persist Selected Schema/ }),
+    ).toBeInTheDocument();
 
     fireEvent.change(searchInput, { target: { value: 'store' } });
-    expect(await screen.findByRole('option', { name: /Persist Selected Schema/ })).toBeInTheDocument();
+    expect(
+      await screen.findByRole('option', { name: /Persist Selected Schema/ }),
+    ).toBeInTheDocument();
   });
 
   it('命令面板会在空搜索时展示最近使用命令', async () => {
@@ -1785,7 +1941,10 @@ describe('AppShell', () => {
     const searchInput = screen.getByLabelText('Command Palette Search');
 
     await waitFor(() => {
-      expect(screen.getByRole('option', { name: /Recent Enter Second/ })).toHaveAttribute('aria-selected', 'true');
+      expect(screen.getByRole('option', { name: /Recent Enter Second/ })).toHaveAttribute(
+        'aria-selected',
+        'true',
+      );
     });
 
     fireEvent.keyDown(searchInput, { key: 'Enter' });
@@ -1837,8 +1996,12 @@ describe('AppShell', () => {
     const rightButton = screen.getByRole('button', { name: 'Right Tool' });
     const breadcrumb = screen.getByText('Page');
 
-    expect(leftButton.compareDocumentPosition(breadcrumb) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(rightButton.compareDocumentPosition(breadcrumb) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
+    expect(
+      leftButton.compareDocumentPosition(breadcrumb) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      rightButton.compareDocumentPosition(breadcrumb) & Node.DOCUMENT_POSITION_PRECEDING,
+    ).toBeTruthy();
   });
 
   it('上下文菜单会按 group 渲染分隔线', () => {
@@ -1851,7 +2014,11 @@ describe('AppShell', () => {
             contributes: {
               commands: [
                 { id: 'plugin.context-groups.first', title: 'First Group Item', execute: vi.fn() },
-                { id: 'plugin.context-groups.second', title: 'Second Group Item', execute: vi.fn() },
+                {
+                  id: 'plugin.context-groups.second',
+                  title: 'Second Group Item',
+                  execute: vi.fn(),
+                },
               ],
               contextMenus: [
                 {
@@ -1929,8 +2096,14 @@ describe('AppShell', () => {
     });
 
     fireEvent.keyDown(searchInput, { key: 'ArrowDown' });
-    expect(screen.getByRole('option', { name: /First Command/ })).toHaveAttribute('aria-selected', 'false');
-    expect(screen.getByRole('option', { name: /Second Command/ })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('option', { name: /First Command/ })).toHaveAttribute(
+      'aria-selected',
+      'false',
+    );
+    expect(screen.getByRole('option', { name: /Second Command/ })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
 
     fireEvent.keyDown(searchInput, { key: 'Enter' });
     expect(secondExecute).toHaveBeenCalledTimes(1);
@@ -1989,7 +2162,10 @@ describe('AppShell', () => {
     });
 
     fireEvent.keyDown(searchInput, { key: 'ArrowDown' });
-    expect(screen.getByRole('option', { name: /Enabled Command/ })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.getByRole('option', { name: /Enabled Command/ })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    );
 
     fireEvent.keyDown(searchInput, { key: 'Enter' });
     expect(enabledExecute).toHaveBeenCalledTimes(1);
@@ -2049,7 +2225,10 @@ describe('AppShell', () => {
     expect(listbox).toBeInTheDocument();
     expect(option).toHaveAttribute('id', 'command-palette-option-plugin.palette.a11y.run');
     expect(searchInput).toHaveAttribute('aria-controls', 'command-palette-listbox');
-    expect(searchInput).toHaveAttribute('aria-activedescendant', 'command-palette-option-plugin.palette.a11y.run');
+    expect(searchInput).toHaveAttribute(
+      'aria-activedescendant',
+      'command-palette-option-plugin.palette.a11y.run',
+    );
   });
 
   it('命令面板选中项变化时会滚动到可见区域', async () => {
@@ -2099,7 +2278,10 @@ describe('AppShell', () => {
       fireEvent.keyDown(searchInput, { key: 'ArrowDown' });
 
       await waitFor(() => {
-        expect(screen.getByRole('option', { name: /Scroll Second/ })).toHaveAttribute('aria-selected', 'true');
+        expect(screen.getByRole('option', { name: /Scroll Second/ })).toHaveAttribute(
+          'aria-selected',
+          'true',
+        );
       });
       expect(scrollIntoView).toHaveBeenCalled();
     } finally {
@@ -2155,10 +2337,29 @@ describe('AppShell', () => {
             name: 'Canvas Actions',
             contributes: {
               commands: [
-                { id: 'canvas.duplicateSelectedNode', title: 'Duplicate', execute: duplicateExecute },
-                { id: 'canvas.moveSelectedNodeUp', title: 'Move Up', enabledWhen: 'canCanvasMoveSelectionUp', execute: () => undefined },
-                { id: 'canvas.moveSelectedNodeDown', title: 'Move Down', enabledWhen: 'canCanvasMoveSelectionDown', execute: () => undefined },
-                { id: 'canvas.deleteSelectedNode', title: 'Delete', enabledWhen: 'canCanvasDeleteSelection', execute: () => undefined },
+                {
+                  id: 'canvas.duplicateSelectedNode',
+                  title: 'Duplicate',
+                  execute: duplicateExecute,
+                },
+                {
+                  id: 'canvas.moveSelectedNodeUp',
+                  title: 'Move Up',
+                  enabledWhen: 'canCanvasMoveSelectionUp',
+                  execute: () => undefined,
+                },
+                {
+                  id: 'canvas.moveSelectedNodeDown',
+                  title: 'Move Down',
+                  enabledWhen: 'canCanvasMoveSelectionDown',
+                  execute: () => undefined,
+                },
+                {
+                  id: 'canvas.deleteSelectedNode',
+                  title: 'Delete',
+                  enabledWhen: 'canCanvasDeleteSelection',
+                  execute: () => undefined,
+                },
               ],
             },
           }),
@@ -2256,7 +2457,9 @@ describe('AppShell', () => {
       </AppShell>,
     );
 
-    const canvas = document.querySelector('[data-shenbi-shortcut-area="canvas"]') as HTMLElement | null;
+    const canvas = document.querySelector(
+      '[data-shenbi-shortcut-area="canvas"]',
+    ) as HTMLElement | null;
     expect(canvas).not.toBeNull();
     expect(canvas?.className).toContain('cursor-default');
 
@@ -2264,7 +2467,9 @@ describe('AppShell', () => {
       fireEvent.click(screen.getByTitle('Hand Tool (H)'));
     });
     await waitFor(() => {
-      expect(screen.getByTitle('Hand Tool (H)').className).toContain('canvas-chrome-button--active');
+      expect(screen.getByTitle('Hand Tool (H)').className).toContain(
+        'canvas-chrome-button--active',
+      );
     });
     expect(canvas?.className).toContain('cursor-grab');
   });

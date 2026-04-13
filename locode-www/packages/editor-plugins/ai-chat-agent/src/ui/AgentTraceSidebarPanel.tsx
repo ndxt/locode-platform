@@ -1,13 +1,37 @@
 import React from 'react';
+import type { PluginContext } from '@shenbi/editor-plugin-api';
 import { Activity, AlertTriangle, PauseCircle, RefreshCw } from 'lucide-react';
 import {
   formatAgentTraceDuration,
   formatAgentTraceTime,
+  resolveAgentTraceSessionLabel,
   useAgentTraceWorkspace,
 } from '../trace/workspace-state';
 
-export function AgentTraceSidebarPanel() {
+export interface AgentTraceSidebarPanelProps {
+  pluginContext?: PluginContext | undefined;
+  openSessionCommandId?: string | undefined;
+}
+
+export function AgentTraceSidebarPanel({
+  pluginContext,
+  openSessionCommandId = 'agentTrace.openSessionAnalysis',
+}: AgentTraceSidebarPanelProps) {
   const traceWorkspace = useAgentTraceWorkspace();
+
+  const openSessionAnalysis = React.useCallback(
+    (sessionId: string, label?: string) => {
+      void pluginContext?.commands?.execute(openSessionCommandId, {
+        sessionId,
+        ...(label ? { label } : {}),
+      });
+    },
+    [openSessionCommandId, pluginContext],
+  );
+
+  const currentSessionSummary = traceWorkspace.currentSessionId
+    ? traceWorkspace.sessions.find((session) => session.id === traceWorkspace.currentSessionId)
+    : undefined;
 
   return (
     <div className="flex h-full min-h-0 w-full flex-col bg-bg-sidebar">
@@ -18,14 +42,13 @@ export function AgentTraceSidebarPanel() {
               <Activity size={15} className="text-[var(--debug-accent)]" />
               <span>Agent Trace</span>
             </div>
-            <div className="mt-1 text-[11px] text-text-secondary">Session 列表</div>
+            <div className="mt-1 text-[11px] text-text-secondary">Session 导航</div>
           </div>
           <button
             type="button"
             className="rounded border border-border-ide p-1.5 text-text-secondary transition-colors hover:bg-bg-canvas hover:text-text-primary"
             onClick={() => {
               void traceWorkspace.refreshSessions();
-              void traceWorkspace.refreshDetail();
             }}
           >
             <RefreshCw size={14} />
@@ -39,11 +62,18 @@ export function AgentTraceSidebarPanel() {
                 ? '已暂停'
                 : '空闲'}
           </span>
-          {traceWorkspace.jumpToCurrent ? (
+          {traceWorkspace.currentSessionId ? (
             <button
               type="button"
               className="rounded border border-border-ide px-2 py-1 text-[10px] text-text-secondary transition-colors hover:bg-bg-canvas hover:text-text-primary"
-              onClick={traceWorkspace.jumpToCurrent}
+              onClick={() =>
+                openSessionAnalysis(
+                  traceWorkspace.currentSessionId!,
+                  currentSessionSummary
+                    ? resolveAgentTraceSessionLabel(currentSessionSummary)
+                    : undefined,
+                )
+              }
             >
               回到当前运行
             </button>
@@ -108,15 +138,13 @@ export function AgentTraceSidebarPanel() {
           <button
             key={session.id}
             type="button"
-            className={`w-full border-b border-border-ide px-4 py-3 text-left transition-colors hover:bg-bg-canvas ${
-              traceWorkspace.selectedSessionId === session.id ? 'bg-bg-canvas' : ''
-            }`}
-            onClick={() => traceWorkspace.selectSession(session.id)}
+            className="w-full border-b border-border-ide px-4 py-3 text-left transition-colors hover:bg-bg-canvas"
+            onClick={() => openSessionAnalysis(session.id, resolveAgentTraceSessionLabel(session))}
           >
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0 flex-1">
                 <div className="truncate text-[12px] font-medium text-text-primary">
-                  {session.taskSummary}
+                  {resolveAgentTraceSessionLabel(session)}
                 </div>
                 <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[10px] text-text-secondary">
                   <span>{session.status}</span>
@@ -135,7 +163,7 @@ export function AgentTraceSidebarPanel() {
               <span>{formatAgentTraceDuration(session.totalDurationMs)}</span>
             </div>
             <div className="mt-2 flex flex-wrap gap-2">
-              {traceWorkspace.trace.currentSessionId === session.id ? (
+              {traceWorkspace.currentSessionId === session.id ? (
                 <span
                   className="rounded border px-1.5 py-0.5 text-[10px]"
                   style={{

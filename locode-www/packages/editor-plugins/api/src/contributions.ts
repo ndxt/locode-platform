@@ -182,14 +182,18 @@ export interface AuxiliaryPanelContribution extends OrderedContribution {
   render: (context: PluginContext) => React.ReactNode;
 }
 
+export interface WorkbenchViewRenderContext {
+  fileId: string;
+  fileName: string;
+  viewId: string;
+  instanceId?: string | undefined;
+  params?: Record<string, unknown> | undefined;
+}
+
 export interface WorkbenchViewContribution extends OrderedContribution {
   label: string;
   icon?: React.ComponentType<ActivityBarItemIconProps>;
-  render: (context: PluginContext) => React.ReactNode;
-  sidebar?: {
-    render: (context: PluginContext) => React.ReactNode;
-    autoShow?: boolean;
-  };
+  render: (context: PluginContext, tab: WorkbenchViewRenderContext) => React.ReactNode;
 }
 
 export interface CanvasRendererHostRuntime {

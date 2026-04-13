@@ -1,13 +1,8 @@
 import React, { useSyncExternalStore } from 'react';
-import type {
-  AgentTraceModelTurn,
-  AgentTraceSessionDetail,
-  AgentTraceSessionSummary,
-} from '@shenbi/ai-contracts';
-import { getAgentTraceSession, listAgentTraceSessions } from './api';
+import type { AgentTraceModelTurn, AgentTraceSessionSummary } from '@shenbi/ai-contracts';
+import { listAgentTraceSessions } from './api';
 import {
   getAgentTraceClientState,
-  setAgentTraceClientState,
   subscribeAgentTraceClientState,
   type AgentTraceClientState,
 } from './client-state';
@@ -18,28 +13,18 @@ export type AgentTraceStatusFilter = 'all' | AgentTraceSessionSummary['status'];
 interface AgentTraceWorkspaceState {
   trace: AgentTraceClientState;
   sessions: AgentTraceSessionSummary[];
-  detail: AgentTraceSessionDetail | null;
   query: string;
   statusFilter: AgentTraceStatusFilter;
   timeRange: AgentTraceTimeRangeFilter;
   highRiskOnly: boolean;
   listLoading: boolean;
-  detailLoading: boolean;
   error: string | null;
 }
 
 export interface AgentTraceWorkspaceSnapshot extends AgentTraceWorkspaceState {
+  currentSessionId: string | null;
   filteredSessions: AgentTraceSessionSummary[];
-  selectedSessionId: string | null;
-  selectedTurnId: string | null;
-  detail: AgentTraceSessionDetail | null;
-  turns: AgentTraceModelTurn[];
-  selectedTurn: AgentTraceModelTurn | null;
-  jumpToCurrent: (() => void) | null;
   refreshSessions: () => Promise<void>;
-  refreshDetail: () => Promise<void>;
-  selectSession: (sessionId: string) => void;
-  selectTurn: (turnId: string) => void;
   setQuery: (value: string) => void;
   setStatusFilter: (value: AgentTraceStatusFilter) => void;
   setTimeRange: (value: AgentTraceTimeRangeFilter) => void;
@@ -50,13 +35,11 @@ function createInitialState(): AgentTraceWorkspaceState {
   return {
     trace: getAgentTraceClientState(),
     sessions: [],
-    detail: null,
     query: '',
     statusFilter: 'all',
     timeRange: 'all',
     highRiskOnly: false,
     listLoading: false,
-    detailLoading: false,
     error: null,
   };
 }
@@ -65,11 +48,9 @@ const listeners = new Set<() => void>();
 
 let state = createInitialState();
 let sessionListTimer: number | null = null;
-let detailTimer: number | null = null;
 let traceStateUnsubscribe: (() => void) | null = null;
 let consumerCount = 0;
 let listRequestVersion = 0;
-let detailRequestVersion = 0;
 
 function emit(): void {
   for (const listener of listeners) {
@@ -83,10 +64,6 @@ function patchState(patch: Partial<AgentTraceWorkspaceState>): void {
     ...patch,
   };
   emit();
-}
-
-function getSelectedSessionId(traceState: AgentTraceClientState = state.trace): string | null {
-  return traceState.selectedSessionId ?? traceState.currentSessionId ?? null;
 }
 
 function isSessionInRange(
@@ -106,7 +83,23 @@ function sortSessions(sessions: readonly AgentTraceSessionSummary[]): AgentTrace
   );
 }
 
-export function sortAgentTraceTurns(detail: AgentTraceSessionDetail | null): AgentTraceModelTurn[] {
+function getShortSessionId(sessionId: string): string {
+  return sessionId.length > 20 ? `${sessionId.slice(0, 8)}...${sessionId.slice(-4)}` : sessionId;
+}
+
+export function resolveAgentTraceSessionLabel(
+  session: Pick<AgentTraceSessionSummary, 'id' | 'taskSummary' | 'createdAt'> | string,
+): string {
+  if (typeof session === 'string') {
+    return getShortSessionId(session);
+  }
+  const summary = session.taskSummary?.trim();
+  return summary && summary.length > 0 ? summary : getShortSessionId(session.id);
+}
+
+export function sortAgentTraceTurns(
+  detail: Pick<{ modelTurns: AgentTraceModelTurn[] }, 'modelTurns'> | null,
+): AgentTraceModelTurn[] {
   if (!detail) {
     return [];
   }
@@ -116,7 +109,7 @@ export function sortAgentTraceTurns(detail: AgentTraceSessionDetail | null): Age
 }
 
 export function getLatestAgentTraceTurn(
-  detail: AgentTraceSessionDetail | null,
+  detail: Pick<{ modelTurns: AgentTraceModelTurn[] }, 'modelTurns'> | null,
 ): AgentTraceModelTurn | null {
   return sortAgentTraceTurns(detail).at(-1) ?? null;
 }
@@ -149,67 +142,6 @@ export function formatAgentTraceTime(value?: string): string {
   });
 }
 
-function normalizeTraceSelection(traceState: AgentTraceClientState): boolean {
-  if (traceState.currentSessionId && !traceState.selectedSessionId) {
-    setAgentTraceClientState({
-      selectedSessionId: traceState.currentSessionId,
-      followCurrentSession: true,
-      followCurrentTurn: true,
-      selectionPinnedByUser: false,
-    });
-    return true;
-  }
-
-  if (
-    traceState.currentSessionId &&
-    traceState.followCurrentSession &&
-    traceState.selectedSessionId !== traceState.currentSessionId
-  ) {
-    setAgentTraceClientState({
-      selectedSessionId: traceState.currentSessionId,
-      selectedTurnId: undefined,
-      followCurrentSession: true,
-      followCurrentTurn: true,
-      selectionPinnedByUser: false,
-    });
-    return true;
-  }
-
-  return false;
-}
-
-function syncSelectedTurnWithDetail(
-  traceState: AgentTraceClientState = state.trace,
-  detail: AgentTraceSessionDetail | null = state.detail,
-): boolean {
-  const selectedSessionId = getSelectedSessionId(traceState);
-  if (!detail || detail.id !== selectedSessionId) {
-    return false;
-  }
-
-  const latestTurnId = getLatestAgentTraceTurn(detail)?.id;
-  const hasSelectedTurn =
-    Boolean(traceState.selectedTurnId) &&
-    detail.modelTurns.some((turn) => turn.id === traceState.selectedTurnId);
-
-  if (!hasSelectedTurn && latestTurnId && traceState.selectedTurnId !== latestTurnId) {
-    setAgentTraceClientState({ selectedTurnId: latestTurnId });
-    return true;
-  }
-
-  if (
-    detail.id === traceState.currentSessionId &&
-    traceState.followCurrentTurn &&
-    latestTurnId &&
-    traceState.selectedTurnId !== latestTurnId
-  ) {
-    setAgentTraceClientState({ selectedTurnId: latestTurnId });
-    return true;
-  }
-
-  return false;
-}
-
 async function refreshSessionsInternal(): Promise<void> {
   const requestVersion = ++listRequestVersion;
   patchState({ listLoading: true });
@@ -223,7 +155,6 @@ async function refreshSessionsInternal(): Promise<void> {
       listLoading: false,
       error: null,
     });
-    handleTraceStateChange(getAgentTraceClientState());
   } catch (error) {
     if (requestVersion !== listRequestVersion) {
       return;
@@ -235,72 +166,10 @@ async function refreshSessionsInternal(): Promise<void> {
   }
 }
 
-async function refreshDetailInternal(
-  sessionId: string | null = getSelectedSessionId(),
-): Promise<void> {
-  if (!sessionId) {
-    detailRequestVersion += 1;
-    patchState({
-      detail: null,
-      detailLoading: false,
-    });
-    return;
-  }
-
-  const requestVersion = ++detailRequestVersion;
-  patchState({ detailLoading: true });
-  try {
-    const detail = await getAgentTraceSession(sessionId);
-    if (requestVersion !== detailRequestVersion) {
-      return;
-    }
-    patchState({
-      detail,
-      detailLoading: false,
-      error: null,
-    });
-    syncSelectedTurnWithDetail(getAgentTraceClientState(), detail);
-  } catch (error) {
-    if (requestVersion !== detailRequestVersion) {
-      return;
-    }
-    patchState({
-      detailLoading: false,
-      error: error instanceof Error ? error.message : '加载 session 详情失败',
-    });
-  }
-}
-
 function handleTraceStateChange(
   nextTraceState: AgentTraceClientState = getAgentTraceClientState(),
-): void {
-  const previousSelectedSessionId = getSelectedSessionId(state.trace);
+) {
   patchState({ trace: nextTraceState });
-
-  if (normalizeTraceSelection(nextTraceState)) {
-    return;
-  }
-
-  const nextSelectedSessionId = getSelectedSessionId(nextTraceState);
-  if (!nextSelectedSessionId) {
-    if (state.detail || state.detailLoading) {
-      patchState({
-        detail: null,
-        detailLoading: false,
-      });
-    }
-    return;
-  }
-
-  if (
-    nextSelectedSessionId !== previousSelectedSessionId ||
-    state.detail?.id !== nextSelectedSessionId
-  ) {
-    void refreshDetailInternal(nextSelectedSessionId);
-    return;
-  }
-
-  syncSelectedTurnWithDetail(nextTraceState, state.detail);
 }
 
 function startAgentTraceWorkspace(): void {
@@ -315,20 +184,6 @@ function startAgentTraceWorkspace(): void {
   sessionListTimer = window.setInterval(() => {
     void refreshSessionsInternal();
   }, 3000);
-  detailTimer = window.setInterval(() => {
-    const selectedSessionId = getSelectedSessionId();
-    if (!selectedSessionId) {
-      return;
-    }
-    const detail = state.detail;
-    if (!detail || detail.id !== selectedSessionId) {
-      void refreshDetailInternal(selectedSessionId);
-      return;
-    }
-    if (detail.status === 'running' || detail.status === 'paused') {
-      void refreshDetailInternal(selectedSessionId);
-    }
-  }, 1000);
 }
 
 function stopAgentTraceWorkspace(): void {
@@ -340,10 +195,6 @@ function stopAgentTraceWorkspace(): void {
   if (sessionListTimer !== null) {
     window.clearInterval(sessionListTimer);
     sessionListTimer = null;
-  }
-  if (detailTimer !== null) {
-    window.clearInterval(detailTimer);
-    detailTimer = null;
   }
   traceStateUnsubscribe?.();
   traceStateUnsubscribe = null;
@@ -372,57 +223,15 @@ function setHighRiskOnly(value: boolean): void {
   patchState({ highRiskOnly: value });
 }
 
-function selectSession(sessionId: string): void {
-  const followCurrent = sessionId === state.trace.currentSessionId;
-  setAgentTraceClientState({
-    selectedSessionId: sessionId,
-    selectedTurnId: undefined,
-    followCurrentSession: followCurrent,
-    followCurrentTurn: followCurrent,
-    selectionPinnedByUser: !followCurrent,
-  });
-}
-
-function selectTurn(turnId: string): void {
-  const detail = state.detail?.id === getSelectedSessionId() ? state.detail : null;
-  const followCurrent =
-    detail?.id === state.trace.currentSessionId && getLatestAgentTraceTurn(detail)?.id === turnId;
-  setAgentTraceClientState({
-    selectedTurnId: turnId,
-    followCurrentSession: followCurrent,
-    followCurrentTurn: followCurrent,
-    selectionPinnedByUser: !followCurrent,
-  });
-}
-
-function jumpToCurrent(): void {
-  if (!state.trace.currentSessionId) {
-    return;
-  }
-  const currentDetail = state.detail?.id === state.trace.currentSessionId ? state.detail : null;
-  setAgentTraceClientState({
-    selectedSessionId: state.trace.currentSessionId,
-    selectedTurnId: getLatestAgentTraceTurn(currentDetail)?.id,
-    followCurrentSession: true,
-    followCurrentTurn: true,
-    selectionPinnedByUser: false,
-  });
-}
-
 export function resetAgentTraceWorkspaceState(): AgentTraceWorkspaceState {
   consumerCount = 0;
   if (sessionListTimer !== null) {
     window.clearInterval(sessionListTimer);
     sessionListTimer = null;
   }
-  if (detailTimer !== null) {
-    window.clearInterval(detailTimer);
-    detailTimer = null;
-  }
   traceStateUnsubscribe?.();
   traceStateUnsubscribe = null;
   listRequestVersion = 0;
-  detailRequestVersion = 0;
   state = createInitialState();
   emit();
   return state;
@@ -430,10 +239,6 @@ export function resetAgentTraceWorkspaceState(): AgentTraceWorkspaceState {
 
 export async function refreshAgentTraceSessions(): Promise<void> {
   await refreshSessionsInternal();
-}
-
-export async function refreshSelectedAgentTraceSession(): Promise<void> {
-  await refreshDetailInternal();
 }
 
 export function useAgentTraceWorkspace(): AgentTraceWorkspaceSnapshot {
@@ -446,12 +251,6 @@ export function useAgentTraceWorkspace(): AgentTraceWorkspaceSnapshot {
 
   const snapshot = useSyncExternalStore(subscribeWorkspace, () => state);
   return React.useMemo(() => {
-    const selectedSessionId = getSelectedSessionId(snapshot.trace);
-    const detail = snapshot.detail?.id === selectedSessionId ? snapshot.detail : null;
-    const turns = sortAgentTraceTurns(detail);
-    const selectedTurn =
-      detail?.modelTurns.find((turn) => turn.id === snapshot.trace.selectedTurnId) ??
-      getLatestAgentTraceTurn(detail);
     const normalizedQuery = snapshot.query.trim().toLowerCase();
     const filteredSessions = snapshot.sessions.filter((session) => {
       if (snapshot.statusFilter !== 'all' && session.status !== snapshot.statusFilter) {
@@ -473,17 +272,9 @@ export function useAgentTraceWorkspace(): AgentTraceWorkspaceSnapshot {
 
     return {
       ...snapshot,
+      currentSessionId: snapshot.trace.currentSessionId ?? null,
       filteredSessions,
-      selectedSessionId,
-      selectedTurnId: snapshot.trace.selectedTurnId ?? null,
-      detail,
-      turns,
-      selectedTurn,
-      jumpToCurrent: snapshot.trace.currentSessionId ? jumpToCurrent : null,
       refreshSessions: refreshAgentTraceSessions,
-      refreshDetail: refreshSelectedAgentTraceSession,
-      selectSession,
-      selectTurn,
       setQuery,
       setStatusFilter,
       setTimeRange,
