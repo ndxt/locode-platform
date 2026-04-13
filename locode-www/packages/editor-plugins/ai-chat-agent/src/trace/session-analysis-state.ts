@@ -1,7 +1,20 @@
 import React, { useSyncExternalStore } from 'react';
-import type { AgentTraceModelTurn, AgentTraceSessionDetail } from '@shenbi/ai-contracts';
+import type {
+  AgentTraceClientEvent,
+  AgentTraceModelTurn,
+  AgentTraceSessionDetail,
+} from '@shenbi/ai-contracts';
 import { getAgentTraceSession } from './api';
 import { getLatestAgentTraceTurn, sortAgentTraceTurns } from './workspace-state';
+
+type TimelineEventKind =
+  | 'plan_parsed'
+  | 'tool_call'
+  | 'tool_result'
+  | 'repair_triggered'
+  | 'pause'
+  | 'resume'
+  | 'final_status';
 
 interface AgentTraceSessionAnalysisState {
   fileId: string;
@@ -9,17 +22,53 @@ interface AgentTraceSessionAnalysisState {
   detail: AgentTraceSessionDetail | null;
   loading: boolean;
   error: string | null;
-  selectedTurnId?: string | undefined;
+  selectedEntryKey?: string | undefined;
   followLatestTurn: boolean;
 }
 
+export interface AgentTraceTimelineTurnEntry {
+  kind: 'turn';
+  key: string;
+  timestamp: string;
+  sortOrder: number;
+  turn: AgentTraceModelTurn;
+}
+
+export interface AgentTraceTimelineEventEntry {
+  kind: 'event';
+  key: string;
+  timestamp: string;
+  sortOrder: number;
+  event: AgentTraceClientEvent & {
+    kind: TimelineEventKind;
+  };
+}
+
+export type AgentTraceTimelineEntry =
+  | AgentTraceTimelineTurnEntry
+  | AgentTraceTimelineEventEntry;
+
 export interface AgentTraceSessionAnalysisSnapshot extends AgentTraceSessionAnalysisState {
   turns: AgentTraceModelTurn[];
+  timelineEntries: AgentTraceTimelineEntry[];
+  selectedEntry: AgentTraceTimelineEntry | null;
   selectedTurn: AgentTraceModelTurn | null;
+  selectedEvent: AgentTraceTimelineEventEntry['event'] | null;
   refresh: () => Promise<void>;
   selectTurn: (turnId: string) => void;
+  selectEvent: (eventId: string) => void;
   jumpToLatestTurn: (() => void) | null;
 }
+
+const TIMELINE_EVENT_KINDS = new Set<TimelineEventKind>([
+  'plan_parsed',
+  'tool_call',
+  'tool_result',
+  'repair_triggered',
+  'pause',
+  'resume',
+  'final_status',
+]);
 
 const listenersByFileId = new Map<string, Set<() => void>>();
 const stateByFileId = new Map<string, AgentTraceSessionAnalysisState>();
@@ -34,7 +83,7 @@ function createInitialState(fileId: string, sessionId: string): AgentTraceSessio
     detail: null,
     loading: false,
     error: null,
-    selectedTurnId: undefined,
+    selectedEntryKey: undefined,
     followLatestTurn: true,
   };
 }
@@ -74,6 +123,67 @@ function patchAnalysisState(
   emit(fileId);
 }
 
+function isTimelineClientEvent(
+  event: AgentTraceClientEvent,
+): event is AgentTraceTimelineEventEntry['event'] {
+  return TIMELINE_EVENT_KINDS.has(event.kind as TimelineEventKind);
+}
+
+export function getAgentTraceTimelineTurnKey(turnId: string): string {
+  return `turn:${turnId}`;
+}
+
+export function getAgentTraceTimelineEventKey(eventId: string): string {
+  return `event:${eventId}`;
+}
+
+export function buildAgentTraceTimelineEntries(
+  detail: Pick<AgentTraceSessionDetail, 'modelTurns' | 'clientEvents'> | null,
+): AgentTraceTimelineEntry[] {
+  if (!detail) {
+    return [];
+  }
+
+  const turnEntries: AgentTraceTimelineTurnEntry[] = sortAgentTraceTurns(detail).map((turn, index) => ({
+    kind: 'turn',
+    key: getAgentTraceTimelineTurnKey(turn.id),
+    timestamp: turn.startedAt,
+    sortOrder: index,
+    turn,
+  }));
+
+  const eventEntries: AgentTraceTimelineEventEntry[] = detail.clientEvents
+    .filter(isTimelineClientEvent)
+    .map((event, index) => ({
+      kind: 'event',
+      key: getAgentTraceTimelineEventKey(event.id),
+      timestamp: event.timestamp,
+      sortOrder: turnEntries.length + index,
+      event,
+    }));
+
+  return [...turnEntries, ...eventEntries].sort((left, right) => {
+    const timestampDelta = Date.parse(left.timestamp) - Date.parse(right.timestamp);
+    if (timestampDelta !== 0) {
+      return timestampDelta;
+    }
+    return left.sortOrder - right.sortOrder;
+  });
+}
+
+function getLatestTimelineTurnEntry(
+  detail: Pick<AgentTraceSessionDetail, 'modelTurns' | 'clientEvents'> | null,
+): AgentTraceTimelineTurnEntry | null {
+  const timelineEntries = buildAgentTraceTimelineEntries(detail);
+  for (let index = timelineEntries.length - 1; index >= 0; index -= 1) {
+    const entry = timelineEntries[index];
+    if (entry?.kind === 'turn') {
+      return entry;
+    }
+  }
+  return null;
+}
+
 async function refreshSessionDetailInternal(fileId: string, sessionId: string): Promise<void> {
   const currentState = getAnalysisState(fileId, sessionId);
   const requestVersion = (requestVersions.get(fileId) ?? 0) + 1;
@@ -93,19 +203,19 @@ async function refreshSessionDetailInternal(fileId: string, sessionId: string): 
       if (latestState.sessionId !== sessionId) {
         return latestState;
       }
-      const turns = sortAgentTraceTurns(detail);
-      const latestTurnId = turns.at(-1)?.id;
-      const selectedTurnExists =
-        Boolean(latestState.selectedTurnId) &&
-        turns.some((turn) => turn.id === latestState.selectedTurnId);
-      const followLatestTurn = latestState.followLatestTurn || !selectedTurnExists;
+      const timelineEntries = buildAgentTraceTimelineEntries(detail);
+      const latestTurnEntry = getLatestTimelineTurnEntry(detail);
+      const selectedEntryExists =
+        Boolean(latestState.selectedEntryKey) &&
+        timelineEntries.some((entry) => entry.key === latestState.selectedEntryKey);
+      const followLatestTurn = latestState.followLatestTurn || !selectedEntryExists;
       return {
         ...latestState,
         detail,
         loading: false,
         error: null,
         followLatestTurn,
-        selectedTurnId: followLatestTurn ? latestTurnId : latestState.selectedTurnId,
+        selectedEntryKey: followLatestTurn ? latestTurnEntry?.key : latestState.selectedEntryKey,
       };
     });
   } catch (error) {
@@ -192,8 +302,21 @@ function selectTurn(fileId: string, sessionId: string, turnId: string): void {
     const latestTurnId = getLatestAgentTraceTurn(current.detail)?.id;
     return {
       ...current,
-      selectedTurnId: turnId,
+      selectedEntryKey: getAgentTraceTimelineTurnKey(turnId),
       followLatestTurn: latestTurnId === turnId,
+    };
+  });
+}
+
+function selectEvent(fileId: string, sessionId: string, eventId: string): void {
+  patchAnalysisState(fileId, (current) => {
+    if (current.sessionId !== sessionId) {
+      return current;
+    }
+    return {
+      ...current,
+      selectedEntryKey: getAgentTraceTimelineEventKey(eventId),
+      followLatestTurn: false,
     };
   });
 }
@@ -206,7 +329,7 @@ function jumpToLatestTurn(fileId: string, sessionId: string): void {
     const latestTurnId = getLatestAgentTraceTurn(current.detail)?.id;
     return {
       ...current,
-      selectedTurnId: latestTurnId,
+      selectedEntryKey: latestTurnId ? getAgentTraceTimelineTurnKey(latestTurnId) : undefined,
       followLatestTurn: true,
     };
   });
@@ -241,20 +364,27 @@ export function useAgentTraceSessionAnalysis(
 
   return React.useMemo(() => {
     const turns = sortAgentTraceTurns(snapshot.detail);
-    const selectedTurn =
-      turns.find((turn) => turn.id === snapshot.selectedTurnId) ??
-      getLatestAgentTraceTurn(snapshot.detail);
-    const latestTurnId = turns.at(-1)?.id;
+    const timelineEntries = buildAgentTraceTimelineEntries(snapshot.detail);
+    const latestTurnEntry = getLatestTimelineTurnEntry(snapshot.detail);
+    const selectedEntry =
+      timelineEntries.find((entry) => entry.key === snapshot.selectedEntryKey)
+      ?? latestTurnEntry;
+    const selectedTurn = selectedEntry?.kind === 'turn' ? selectedEntry.turn : null;
+    const selectedEvent = selectedEntry?.kind === 'event' ? selectedEntry.event : null;
     const canJumpToLatestTurn = Boolean(
-      latestTurnId && selectedTurn?.id && latestTurnId !== selectedTurn.id,
+      latestTurnEntry?.key && selectedEntry?.key && latestTurnEntry.key !== selectedEntry.key,
     );
 
     return {
       ...snapshot,
       turns,
+      timelineEntries,
+      selectedEntry: selectedEntry ?? null,
       selectedTurn,
+      selectedEvent,
       refresh: () => refreshSessionDetailInternal(fileId, sessionId),
       selectTurn: (turnId: string) => selectTurn(fileId, sessionId, turnId),
+      selectEvent: (eventId: string) => selectEvent(fileId, sessionId, eventId),
       jumpToLatestTurn: canJumpToLatestTurn ? () => jumpToLatestTurn(fileId, sessionId) : null,
     };
   }, [fileId, sessionId, snapshot]);

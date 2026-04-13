@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type {
+  AgentTraceClientEvent,
   AgentTraceDiagnosisSummary,
   AgentTraceModelTurn,
   AgentTraceSessionDetail,
@@ -148,6 +149,21 @@ function createSessionDetail(
       highRisk: overrides.highRisk ?? false,
       highlights: [],
     },
+  };
+}
+
+function createClientEvent(
+  overrides: Partial<AgentTraceClientEvent> = {},
+): AgentTraceClientEvent {
+  return {
+    id: overrides.id ?? 'event-1',
+    traceSessionId: overrides.traceSessionId ?? 'session-current',
+    timestamp: overrides.timestamp ?? '2026-04-12T10:00:10.000Z',
+    kind: overrides.kind ?? 'tool_result',
+    summary: overrides.summary ?? 'tool completed',
+    ...(overrides.role ? { role: overrides.role } : {}),
+    ...(overrides.taskId ? { taskId: overrides.taskId } : {}),
+    ...(overrides.payload ? { payload: overrides.payload } : {}),
   };
 }
 
@@ -523,5 +539,123 @@ describe('Agent Trace UI', () => {
     await waitFor(() => {
       expect(screen.getByText('latest raw return')).toBeInTheDocument();
     });
+  });
+
+  it('renders a mixed timeline and switches between event detail and turn raw views', async () => {
+    getAgentTraceSessionMock.mockResolvedValue(
+      createSessionDetail('session-mixed', {
+        taskSummary: '商机管理系统',
+        status: 'failed',
+        turnCount: 2,
+        diagnosis: createDiagnosis({
+          level: 'critical',
+          headline: '工具执行失败',
+          reason: '当前没有可用数据库文档，模型任务无法继续执行。',
+          recommendedAction: '先补齐数据库文档，再重试执行。',
+          primaryTurnId: 'turn-planner',
+          warningCodes: [],
+        }),
+        modelTurns: [
+          createTurn({
+            id: 'turn-planner',
+            traceSessionId: 'session-mixed',
+            role: 'planner',
+            phase: 'planning',
+            startedAt: '2026-04-12T10:00:00.000Z',
+            finishedAt: '2026-04-12T10:00:01.000Z',
+            responseText: '<tool name="list_files">{"docType":"page"}</tool>',
+          }),
+          createTurn({
+            id: 'turn-latest',
+            traceSessionId: 'session-mixed',
+            role: 'page-specialist',
+            phase: 'task_execution',
+            startedAt: '2026-04-12T10:00:06.000Z',
+            finishedAt: '2026-04-12T10:00:08.000Z',
+            responseText: 'latest raw return',
+          }),
+        ],
+        clientEvents: [
+          createClientEvent({
+            id: 'event-plan',
+            traceSessionId: 'session-mixed',
+            timestamp: '2026-04-12T10:00:02.000Z',
+            kind: 'plan_parsed',
+            role: 'planner',
+            summary: '已解析执行计划',
+            payload: {
+              summary: '已解析执行计划',
+              tasks: [{ id: 'task-page-1' }, { id: 'task-api-1' }],
+            },
+          }),
+          createClientEvent({
+            id: 'event-tool-call',
+            traceSessionId: 'session-mixed',
+            timestamp: '2026-04-12T10:00:03.000Z',
+            kind: 'tool_call',
+            role: 'planner',
+            summary: 'list_files',
+            payload: {
+              toolName: 'list_files',
+              input: { docType: 'page' },
+            },
+          }),
+          createClientEvent({
+            id: 'event-tool-result',
+            traceSessionId: 'session-mixed',
+            timestamp: '2026-04-12T10:00:04.000Z',
+            kind: 'tool_result',
+            role: 'planner',
+            summary: 'list_files: No supported JSON files found',
+            payload: {
+              toolName: 'list_files',
+              ok: false,
+              summary: 'No supported JSON files found',
+              output: { files: [] },
+            },
+          }),
+        ],
+      }),
+    );
+
+    render(
+      <AgentTracePanel
+        fileId="workbench:ai-chat-agent-trace-analysis:session-mixed"
+        sessionId="session-mixed"
+        fileName="商机管理系统"
+      />,
+    );
+
+    await screen.findByText('执行计划');
+    expect(screen.getByText('工具调用')).toBeInTheDocument();
+    expect(screen.getByText('工具结果')).toBeInTheDocument();
+    expect(screen.getByText('工具返回失败：list_files: No supported JSON files found')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /工具结果/ }));
+
+    expect(await screen.findByText('事件详情 · 工具结果')).toBeInTheDocument();
+    const toolOutputSection = screen.getByText('工具输出').closest('section');
+    expect(toolOutputSection).not.toBeNull();
+    expect(toolOutputSection?.querySelector('pre')?.textContent).toContain('"files": []');
+    expect(screen.queryByRole('tab', { name: 'Prompt Sections' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /页面专家 · 执行阶段/ }));
+
+    expect(await screen.findByRole('tab', { name: 'Messages' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: 'Messages' }));
+    expect(
+      screen.getByText('这里展示的是该 turn 的 LLM 输入/上下文，不是完整执行时间线。'),
+    ).toBeInTheDocument();
+    const messagesSection = screen.getByText('原始 Messages').closest('section');
+    expect(messagesSection).not.toBeNull();
+    expect(messagesSection?.textContent).not.toContain('No supported JSON files found');
+
+    const messagesPre = screen.getByText('planner system prompt').closest('pre');
+    expect(messagesPre?.className).toContain('text-[10px]');
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Raw Return' }));
+    expect(await screen.findByText('latest raw return')).toBeInTheDocument();
+    const rawReturnPre = screen.getByText('latest raw return').closest('pre');
+    expect(rawReturnPre?.className).toContain('text-[10px]');
   });
 });
