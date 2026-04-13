@@ -1,30 +1,26 @@
 <template>
   <div class="panel_div">
     <div class="left">
-      <a-tabs v-if="isSA" v-model:activeKey="activeLeft" @change="reloadLeft">
+      <a-tabs v-model:activeKey="activeLeft" @change="reloadLeft">
         <a-tab-pane key="O" tab="已加入用户" />
         <a-tab-pane key="U" tab="待审核用户" />
         <a-tab-pane key="T" tab="待用户确认" />
       </a-tabs>
-      <Form layout="inline" :items="reloadUserItem({
-        reloadLeft,
-        banCheckbox: activeLeft !== 'O' || !userList.params.unitCode,
-      })
-        " :data="userList.params" @finish="reloadLeft" style="margin-bottom: 10px">
+      <Form layout="inline"
+        :items="reloadUserItem({ reloadLeft, banCheckbox: activeLeft !== 'O' || !userList.params.unitCode })"
+        :data="userList.params" @finish="reloadLeft" style="margin-bottom: 10px">
         <template #operation>
-          <SetUser v-if="isSA && activeLeft === 'O'" @ok="userList.reload" />
+          <SetUser v-if="activeLeft === 'O'" @ok="userList.reload" />
         </template>
       </Form>
       <Table v-if="activeLeft === 'O'" ref="UserTableRef" column="systemUserColumn" :query="userApi.list"
         :selection="{ type: 'radio' }" @select="userList.select">
         <template v-slot:operation="row">
-          <template v-if="isSA">
-            <SetUser :row="row" @ok="userList.reload" />
-            <SetPassword :row="row" />
-            <a-popconfirm :title="`删除用户（${row.userName}）？`" @confirm="userList.remove(row)">
-              <DeleteOutlined class="red" />
-            </a-popconfirm>
-          </template>
+          <SetUser :row="row" @ok="userList.reload" />
+          <SetPassword :row="row" />
+          <a-popconfirm :title="`删除用户（${row.userName}）？`" @confirm="userList.remove(row)">
+            <DeleteOutlined class="red" />
+          </a-popconfirm>
         </template>
       </Table>
       <Table v-else ref="CheckTableRef" column="systemUserWaitColumn" :query="orgApi.applyList"
@@ -70,7 +66,7 @@
       <template v-if="activeLeft === 'O'">
         <div class="title">
           用户机构
-          <SetUserUnit v-if="isSA && Object.keys(userList.selected).length" :user="userList.selected"
+          <SetUserUnit v-if="Object.keys(userList.selected).length" :user="userList.selected"
             :disabledUnit="userUnitRole.listUnit" @ok="userUnitRole.reloadUnit" />
         </div>
         <Table ref="UnitTableRef" column="systemUserUnitColumn" :query="orgApi.listUserUnit" style="flex: 1">
@@ -80,25 +76,23 @@
             </a-tooltip>
           </template>
           <template v-slot:operation="row">
-            <template v-if="isSA">
-              <SetUserUnit :row="row" @ok="userUnitRole.reloadUnit" />
-              <a-popconfirm :title="`删除用户（${userList.selected.userName}）的机构（${row.unitName}）中？`" placement="topRight"
-                @confirm="userUnitRole.removeUnit(row)">
-                <DeleteOutlined v-if="userUnitRole.listUnit.length > 1" class="red" />
-              </a-popconfirm>
-            </template>
+            <SetUserUnit :row="row" @ok="userUnitRole.reloadUnit" />
+            <a-popconfirm :title="`删除用户（${userList.selected.userName}）的机构（${row.unitName}）中？`" placement="topRight"
+              @confirm="userUnitRole.removeUnit(row)">
+              <DeleteOutlined v-if="userUnitRole.listUnit.length > 1" class="red" />
+            </a-popconfirm>
           </template>
         </Table>
         <div class="title">
           用户角色
-          <SetUserRole v-if="isSA && Object.keys(userList.selected).length" :user="userList.selected"
+          <SetUserRole v-if="Object.keys(userList.selected).length" :user="userList.selected"
             @ok="userUnitRole.reloadRole" />
         </div>
         <Table ref="RoleTableRef" column="systemUserRoleColumn" :query="powerApi.listUserRole" style="flex: 1">
           <template v-slot:operation="row">
             <a-popconfirm :title="`删除用户（${userList.selected.userName}）的角色（${row.roleName}）？`" placement="topRight"
               @confirm="userUnitRole.removeRole(row)">
-              <DeleteOutlined v-if="isSA" class="red" />
+              <DeleteOutlined class="red" />
             </a-popconfirm>
           </template>
         </Table>

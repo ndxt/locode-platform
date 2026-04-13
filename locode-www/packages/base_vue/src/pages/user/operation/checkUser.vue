@@ -32,8 +32,8 @@ const formData = reactive({
 const loading = ref(false)
 const after = async read => {
   read()
-  const { userCode, userName } = props.row
-  Object.assign(formData, { topUnit: topUnit.value, userCode, userName })
+  const { userCode, userName, unitCode } = props.row
+  Object.assign(formData, { topUnit: topUnit.value, userCode, userName, unitCode })
 }
 const clearValidate = () => FormRef.value?.Form.clearValidate()
 const submit = async () => {

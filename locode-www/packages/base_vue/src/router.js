@@ -65,19 +65,23 @@ const router = createRouter({
 const beforeAuth = to => {
     const { name, meta: { title } } = to
     let result = true
-    const { userInfo, isSystem, isAdmin } = store.state
-    // switch (name) {
-    //     case 'deptUnit':
-    //     case 'deptUser':
-    //         result = userInfo?.tenantRole?.includes('orgadmin')
-    //         break
-    //     case 'tenant':
-    //         result = isSystem
-    //         break
-    //     default:
-    //         result = isSystem || isAdmin
-    //         break
-    // }
+    const { topUnit, tenantRole } = store.getters.userInfo
+    const isSystem = topUnit === 'system'
+    const isAdmin = ['tenantOwner', 'tenantAdmin'].includes(tenantRole)
+    switch (name) {
+        case 'deptUnit':
+        case 'deptUser':
+            result = tenantRole === 'orgAdmin'
+            break
+        case 'role':
+        case 'mobile':
+        case 'lessee':
+            result = isSystem || isAdmin
+            break
+        case 'tenant':
+            result = isSystem && isAdmin
+            break
+    }
     if (!result) {
         message.error(`您暂无权限查看（${title}）页面`)
         router.push({ name: 'unit' })

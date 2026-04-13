@@ -13,7 +13,7 @@ export const setAdminItem = ({ disabledAdmin, isEdit, formData: { roleCode } }) 
     validate: true,
     property: { catalogCode: 'TENANT_ROLE' },
   },
-  roleCode === 'orgAdmin' ? { key: 'authParams', label: '部门', type: 'UnitSelect', property: { treeCheckable: true } } : '',
+  roleCode === 'orgAdmin' ? { key: 'authParams', label: '部门', type: 'UnitSelect', validate: true, property: { treeCheckable: true } } : '',
   { key: 'authDesc', label: '授权说明', type: 'Textarea', property: { rows: 3 } },
 ];
 export const removeTenantItem = [

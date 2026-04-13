@@ -3,10 +3,8 @@
     <div class="left">
       <div class="search">
         <a-input allowClear v-model:value="unitMenu.params" placeholder="请输入名称或代码" />
-        <template v-if="isSA">
-          <SetUnit v-if="Object.keys(unitMenu.selected).length" :parent="unitMenu.selected" @ok="unitMenu.reload" />
-          <SyncLDAP />
-        </template>
+        <SetUnit v-if="Object.keys(unitMenu.selected).length" :parent="unitMenu.selected" @ok="unitMenu.reload" />
+        <SyncLDAP />
       </div>
       <a-spin v-if="unitMenu.loading" class="center" />
       <template v-else>
@@ -15,9 +13,9 @@
           :fieldNames="{ key: 'unitCode', title: 'unitName' }" @select="(key, { node }) => unitMenu.select(node)">
           <template #title="row">
             <span style="flex: auto">{{ row.unitName }}</span>
-            <SetUnit v-if="isSA" :row="row" @ok="unitMenu.reload" />
+            <SetUnit :row="row" @ok="unitMenu.reload" />
             <a-popconfirm :title="`删除机构（${row.unitName}）？`" @confirm="unitMenu.remove(row)">
-              <DeleteOutlined v-if="isSA && (!row.children || !row.children.length)" class="red" @click.stop />
+              <DeleteOutlined v-if="(!row.children || !row.children.length)" class="red" @click.stop />
             </a-popconfirm>
           </template>
         </a-tree>
@@ -29,7 +27,7 @@
       <a-tabs v-model:activeKey="active" @change="reloadRight">
         <a-tab-pane key="1" tab="基本信息" />
         <a-tab-pane key="2" tab="机构用户" />
-        <a-tab-pane v-if="isSA" key="3" tab="待用户确认" />
+        <a-tab-pane key="3" tab="待用户确认" />
       </a-tabs>
       <template v-if="active === '1'">
         <a-descriptions v-if="Object.keys(unitMenu.selected).length">
@@ -64,7 +62,7 @@
         <Form layout="inline" :items="reloadUnitUserItem({ reload: unitUser.reload })" :data="unitUser.params"
           @finish="unitUser.reload" style="margin-bottom: 10px">
           <template #operation>
-            <template v-if="isSA && Object.keys(unitMenu.selected).length">
+            <template v-if="Object.keys(unitMenu.selected).length">
               <SetUnitUser :unit="unitMenu.selected" :disabledUser="unitUser.listUser" @ok="unitUser.reload" />
               <QueryUser :unit="unitMenu.selected" />
             </template>
@@ -72,13 +70,11 @@
         </Form>
         <Table ref="UserTableRef" column="systemUnitUserColumn" :query="orgApi.listUnitUser">
           <template #operation="row">
-            <template v-if="isSA">
-              <SetUnitUser :row="row" @ok="unitUser.reload" />
-              <a-popconfirm :title="`从机构（${unitMenu.selected.unitName}）中删除用户（${row.userName}）？`" placement="topRight"
-                @confirm="unitUser.remove(row)">
-                <DeleteOutlined class="red" />
-              </a-popconfirm>
-            </template>
+            <SetUnitUser :row="row" @ok="unitUser.reload" />
+            <a-popconfirm :title="`从机构（${unitMenu.selected.unitName}）中删除用户（${row.userName}）？`" placement="topRight"
+              @confirm="unitUser.remove(row)">
+              <DeleteOutlined class="red" />
+            </a-popconfirm>
           </template>
         </Table>
       </template>

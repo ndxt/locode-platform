@@ -207,7 +207,7 @@ const reloadOrg = async () => {
     const { code, data } = await personalApi.applyList({
       topUnit: userInfo.value.topUnit,
       applyType: orgActive.value,
-      applyStates: orgActive.value === 'U' ? ['A', 'R'] : ['A'],
+      // applyStates: orgActive.value === 'U' ? ['A', 'R'] : ['A'],
     });
     code === 0 && (orgList.value = data);
   }

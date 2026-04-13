@@ -33,14 +33,15 @@ export const userApi = {
 const org = '/apis/sys/org';
 export const orgApi = {
   listUnit: (params = {}) => axios.get(`${org}/list/unit`, { params }),
-  listSubUnit: (params = {}) => axios.get(`${org}/list/subUnit`, { params }),
+  listManagedUnit: (params = {}) => axios.get(`${org}/managedUnit`, { params }),
+  listSubUnit: (params = {}) => axios.get(`${org}/subUnit`, { params }),
   getUnit: (params = {}) => axios.get(`${org}/unit/${params.unitCode}`, { params }),
   addUnit: (data = {}) => axios.post(`${org}/unit`, data),
   setUnit: (data = {}) => axios.put(`${org}/unit`, data),
   removeUnit: (unitCode = '') => axios.delete(`${org}/unit/${unitCode}`),
-  listUnitUser: (params = {}) =>
-    axios.get(`${org}/unitUsers/${params.topUnit}/${params.unitCode}`, { params }),
-  listSubUnitUser: (params = {}) => axios.get(`${org}/list/subUnitUser`, { params }),
+  listUnitUser: (params = {}) => axios.get(`${org}/unitUsers/${params.topUnit}/${params.unitCode}`, { params }),
+  listManagedUnitUser: (params = {}) => axios.get(`${org}/managedUnitUser`, { params }),
+  listSubUnitUser: (params = {}) => axios.get(`${org}/subUnitUser/${params.parentUnitCodes}`, { params }),
   addUserUnit: (data = {}) => axios.post(`${org}/userUnit`, data),
   setUserUnit: (data = {}) => axios.put(`${org}/userUnit`, data),
   removeUserUnit: (userUnitId = '') => axios.delete(`${org}/userUnit/${userUnitId}`),
@@ -429,7 +430,7 @@ export const ddeApi = {
 const ddeScope = '/apis/dde/optScope';
 export const ddeScopeApi = {
   list: (moduleId = '') => axios.get(`${ddeScope}/module/${moduleId}`),
-  add: (data = {}) => axios.post(`${ddeScope}`, data),
-  set: (data = {}) => axios.put(`${ddeScope}`, data),
+  add: (data = {}) => axios.post(ddeScope, data),
+  set: (data = {}) => axios.put(ddeScope, data),
   remove: (optScopeCode = '') => axios.delete(`${ddeScope}/${optScopeCode}`),
 };

@@ -55,7 +55,7 @@
                         <SetUnitUser :unit="unitMenu.selected" @ok="unitUser.reload" />
                     </template>
                 </Form>
-                <Table ref="UserTableRef" column="systemUnitUserColumn" :query="orgApi.listUnitUser">
+                <Table ref="UserTableRef" column="systemUnitUserColumn" :query="orgApi.listManagedUnitUser">
                     <template #operation="row">
                         <SetUnitUser :row="row" @ok="unitUser.reload" />
                         <a-popconfirm :title="`从机构（${unitMenu.selected.unitName}）中删除用户（${row.userName}）？`"
@@ -110,7 +110,7 @@ const unitMenu = reactive({
         unitMenu.loading = true
         unitMenu.data = []
         unitMenu.selected = {}
-        const { code, data: { objList } = {} } = await orgApi.listUnit({
+        const { code, data: { objList } = {} } = await orgApi.listManagedUnit({
             topUnit: topUnit.value,
             pageSize: -1,
         })
