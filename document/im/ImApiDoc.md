@@ -53,7 +53,7 @@ client.activate();
 |---|---|---|
 | `/user/queue/messages` | 接收私聊消息、群聊消息、系统通知 | `ImMessage` |
 | `/user/queue/receipts` | 接收已读回执 | `ImMessage`（msgType=R） |
-| `/user/queue/errors` | 接收错误通知（预留，当前未实现） | `ImMessage`（msgType=E） |
+| `/user/queue/errors` | 接收错误通知 | `ImMessage`（msgType=E） |
 | `/topic/online` | 接收用户上线/下线广播 | `ImMessage`（msgType=O/F） |
 
 ```typescript
@@ -715,28 +715,59 @@ export default ImClient;
 
 ---
 
-## 8. 已知问题说明（供后端参考）
+## 8. 注意事项
 
-以下问题存在于当前代码中，前端集成时需注意：
+### 8.1 身份认证（已修复）
 
-### 8.1 身份认证降级（安全风险）
+~~当 WebSocket 连接的 `principal` 为 null 时，服务端会使用消息体中的 `sender` 字段作为发送者身份，允许客户端伪造发送者。~~
 
-当 WebSocket 连接的 `principal` 为 null 时，服务端会使用消息体中的 `sender` 字段作为发送者身份，允许客户端伪造发送者。建议后端修复：`principal == null` 时直接拒绝请求。
+**已修复**：`principal == null` 时服务端直接拒绝处理，不再降级使用客户端传入的 `sender`。
 
-**前端影响**：确保 WebSocket 连接时携带有效的认证信息（Session Cookie），不要依赖消息体中的 `sender` 字段。
+**前端须知**：WebSocket 连接必须携带有效的认证信息（Session Cookie），否则所有消息将被静默丢弃。消息体中无需填写 `sender` 字段，服务端从认证信息中自动获取。
 
-### 8.2 群消息推送方式
+### 8.2 群消息推送方式（有意设计）
 
-当前群聊消息通过逐个推送到 `/user/{userCode}/queue/messages` 实现，而非广播到 `/topic/group/{groupId}`。前端**不需要**订阅 `/topic/group/{groupId}`，统一订阅 `/user/queue/messages` 即可收到群消息。
+群聊消息通过逐个推送到 `/user/{userCode}/queue/messages` 实现，而非广播到 `/topic/group/{groupId}`。这是有意为之的设计，目的是为每位群成员保存独立的消息记录，支持已读状态跟踪。
 
-### 8.3 错误通知未实现
+**前端须知**：不需要订阅 `/topic/group/{groupId}`，统一订阅 `/user/queue/messages` 即可收到私聊和群聊消息。
 
-`/user/queue/errors` 频道当前未推送任何错误消息，操作失败时客户端无法通过 WebSocket 感知。建议通过 REST API 的响应状态码判断操作结果。
+### 8.3 错误通知（已完善）
 
-### 8.4 断线下线广播
+~~`/user/queue/errors` 频道当前未推送任何错误消息，操作失败时客户端无法通过 WebSocket 感知。~~
 
-服务端未监听 `SessionDisconnectEvent`，用户异常断线（如网络中断）不会自动广播下线通知。`/topic/online` 的下线消息仅在客户端主动调用 `/im/chat/offline` 时触发。
+**已完善**：以下情况均会推送错误消息到 `/user/queue/errors`：
+- 发送私聊消息时 sender 或 receiver 为空
+- 发送群聊消息时 sender 或 groupId 为空
+- 发送群聊消息时用户不是群成员
+- 服务端处理消息时发生异常
 
-### 8.5 已读通知（WebSocket）的 sender/receiver 语义
+**前端订阅示例**：
+```typescript
+client.subscribe('/user/queue/errors', (frame) => {
+  const err: ImMessage = JSON.parse(frame.body);
+  // err.msgType === 'E'，err.content 为错误描述
+  console.error('IM 操作失败:', err.content);
+});
+```
 
-`/im/chat/read` 接口中，请求体的 `sender` 字段含义为"消息的原始发送方（即对方）"，而非当前用户。当前用户（reader）由服务端从认证信息中获取。
+### 8.4 断线下线广播（已修复）
+
+~~服务端未监听 `SessionDisconnectEvent`，用户异常断线（如网络中断）不会自动广播下线通知。~~
+
+**已修复**：服务端现在通过 `WebSocketEventListener` 监听 `SessionDisconnectEvent`，用户异常断线时也会自动广播 `msgType=F` 的下线消息到 `/topic/online`。
+
+主动下线（调用 `/im/chat/offline`）和被动断线均会触发下线广播。
+
+### 8.5 已读接口的 sender 字段语义
+
+`/im/chat/read` 接口（WebSocket 和 REST 两种方式）中，`sender` 字段的含义是**消息的原始发送方（对方的 userCode）**，而非当前操作用户。当前用户（reader）由服务端从认证信息中自动获取。
+
+| 字段 | 含义 | 填写方 |
+|---|---|---|
+| `sender` | 对方的 userCode（消息来源方） | 客户端填写 |
+| `groupId` | 群ID（标记群消息已读时填写） | 客户端填写 |
+| reader（内部） | 当前登录用户 userCode | 服务端从认证信息获取 |
+
+私聊已读：填 `sender`（对方 userCode），`groupId` 为 null。
+群聊已读：填 `groupId`，`sender` 为 null。
+
