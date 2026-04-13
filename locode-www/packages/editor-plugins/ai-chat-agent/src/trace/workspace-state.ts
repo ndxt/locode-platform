@@ -47,7 +47,6 @@ function createInitialState(): AgentTraceWorkspaceState {
 const listeners = new Set<() => void>();
 
 let state = createInitialState();
-let sessionListTimer: number | null = null;
 let traceStateUnsubscribe: (() => void) | null = null;
 let consumerCount = 0;
 let listRequestVersion = 0;
@@ -181,9 +180,6 @@ function startAgentTraceWorkspace(): void {
   traceStateUnsubscribe = subscribeAgentTraceClientState(() => handleTraceStateChange());
   handleTraceStateChange(getAgentTraceClientState());
   void refreshSessionsInternal();
-  sessionListTimer = window.setInterval(() => {
-    void refreshSessionsInternal();
-  }, 3000);
 }
 
 function stopAgentTraceWorkspace(): void {
@@ -192,10 +188,6 @@ function stopAgentTraceWorkspace(): void {
     return;
   }
 
-  if (sessionListTimer !== null) {
-    window.clearInterval(sessionListTimer);
-    sessionListTimer = null;
-  }
   traceStateUnsubscribe?.();
   traceStateUnsubscribe = null;
 }
@@ -225,10 +217,6 @@ function setHighRiskOnly(value: boolean): void {
 
 export function resetAgentTraceWorkspaceState(): AgentTraceWorkspaceState {
   consumerCount = 0;
-  if (sessionListTimer !== null) {
-    window.clearInterval(sessionListTimer);
-    sessionListTimer = null;
-  }
   traceStateUnsubscribe?.();
   traceStateUnsubscribe = null;
   listRequestVersion = 0;

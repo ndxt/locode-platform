@@ -21,7 +21,7 @@ export function App() {
     workspaceId: LOCODE_SHELL_WORKSPACE_ID,
     projectId: context.projectId,
     disableProjectChrome: false,
-    enableGitlabSync: false,
+    enableGitlabSync: true,
     ...(previewShellProps.title !== undefined ? { title: previewShellProps.title } : {}),
     ...(previewShellProps.subtitle !== undefined ? { subtitle: previewShellProps.subtitle } : {}),
     ...(previewShellProps.userName !== undefined ? { userName: previewShellProps.userName } : {}),

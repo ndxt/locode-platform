@@ -188,6 +188,28 @@ describe('Agent Trace UI', () => {
     });
   });
 
+  it('sidebar loads sessions once and does not auto-poll the session list', async () => {
+    vi.useFakeTimers();
+    listAgentTraceSessionsMock.mockResolvedValue([
+      createSessionSummary('session-history', {
+        taskSummary: '历史回放',
+        status: 'completed',
+      }),
+    ]);
+
+    try {
+      render(<AgentTraceSidebarPanel />);
+
+      expect(listAgentTraceSessionsMock).toHaveBeenCalledTimes(1);
+
+      await vi.advanceTimersByTimeAsync(5000);
+
+      expect(listAgentTraceSessionsMock).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('panel renders one session and lets the tab jump between history turn and latest turn', async () => {
     getAgentTraceSessionMock.mockResolvedValue(
       createSessionDetail('session-current', {

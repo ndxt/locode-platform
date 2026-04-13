@@ -77,6 +77,7 @@ import { createBuiltinSidebarTabs } from './sidebar-tabs';
 import type { ProjectDropdownItem } from './TitleBar';
 import { NewProjectWizard, type ProjectCategory } from './NewProjectWizard';
 import { SchemaJsonViewer } from './SchemaJsonViewer';
+import { resolvePublicAssetCssUrl } from './publicAssetUrl';
 
 interface AppShellProps {
   children: React.ReactNode;
@@ -241,16 +242,17 @@ function EmptyWorkspaceShortcutKey({ keys }: { keys: readonly string[] }) {
 function EmptyWorkspaceState() {
   const { t } = useTranslation('editorUi');
   const applePlatform = isApplePlatform();
+  const locodeLogoMaskUrl = resolvePublicAssetCssUrl('logo_light_512_transparent.png');
   return (
     <div className="flex-1 flex flex-col items-center justify-center bg-bg-canvas px-8 py-12 select-none">
       <div
         className="pointer-events-none mb-7 h-48 w-48 bg-gradient-to-br from-[#F7C84A] via-[#F0A722] to-[#D8890A] opacity-20 dark:opacity-25"
         style={{
-          WebkitMaskImage: 'url(/logo_light_512_transparent.png)',
+          WebkitMaskImage: locodeLogoMaskUrl,
           WebkitMaskSize: 'contain',
           WebkitMaskRepeat: 'no-repeat',
           WebkitMaskPosition: 'center',
-          maskImage: 'url(/logo_light_512_transparent.png)',
+          maskImage: locodeLogoMaskUrl,
           maskSize: 'contain',
           maskRepeat: 'no-repeat',
           maskPosition: 'center',
