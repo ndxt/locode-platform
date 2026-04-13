@@ -18,7 +18,7 @@ import { AgentLoop, type AgentChatClient } from '../agent/agent-loop';
 import { createPlannerSkillRegistry } from '../skills/registry';
 import { createDefaultToolRegistry, createPlannerToolRegistry } from '../tools/registry';
 import { appendAgentTraceClientEvent, createAgentTraceSession } from '../trace/api';
-import { getAgentTraceClientState, setAgentTraceClientState } from '../trace/client-state';
+import { setAgentTraceClientState } from '../trace/client-state';
 
 function describeRunnerStatus(event: AgentLoopEvent): string | null {
   if (event.type === 'status') {
@@ -158,7 +158,9 @@ export function useAgentRunner(pluginContext?: PluginContext, client?: AgentChat
       model: string;
       thinkingEnabled: boolean;
       breakpointPolicy?: AgentTraceBreakpointPolicy;
-      requestExecutionConfirmation?: (plan: AgentExecutionPlan) => Promise<'confirmed' | 'cancelled'>;
+      requestExecutionConfirmation?: (
+        plan: AgentExecutionPlan,
+      ) => Promise<'confirmed' | 'cancelled'>;
       requestDatabaseSelection?: (
         candidates: AgentDatabaseSelectionCandidate[],
         tasks: AgentExecutionTask[],
@@ -185,29 +187,22 @@ export function useAgentRunner(pluginContext?: PluginContext, client?: AgentChat
           breakpointPolicy: options.breakpointPolicy ?? 'none',
           ...(options.attachments && options.attachments.length > 0
             ? {
-              attachments: options.attachments.map((attachment) => ({
-                id: attachment.id,
-                kind: attachment.kind,
-                name: attachment.name,
-                mimeType: attachment.mimeType,
-                sizeBytes: attachment.sizeBytes,
-              })),
-            }
+                attachments: options.attachments.map((attachment) => ({
+                  id: attachment.id,
+                  kind: attachment.kind,
+                  name: attachment.name,
+                  mimeType: attachment.mimeType,
+                  sizeBytes: attachment.sizeBytes,
+                })),
+              }
             : {}),
         });
         traceSessionId = traceSession.sessionId;
         traceSessionIdRef.current = traceSessionId;
-        const traceClientState = getAgentTraceClientState();
         setAgentTraceClientState({
           currentSessionId: traceSessionId,
           runState: 'running',
           breakpointPolicy: options.breakpointPolicy ?? 'none',
-          ...(!traceClientState.selectionPinnedByUser
-            ? {
-              selectedSessionId: traceSessionId,
-              selectionPinnedByUser: false,
-            }
-            : {}),
         });
       } catch {
         traceSessionId = null;
@@ -273,7 +268,9 @@ export function useAgentRunner(pluginContext?: PluginContext, client?: AgentChat
                   toolName: event.toolName,
                   ok: event.ok,
                   summary: event.summary,
-                  ...(event.output !== undefined ? { output: event.output as Record<string, unknown> } : {}),
+                  ...(event.output !== undefined
+                    ? { output: event.output as Record<string, unknown> }
+                    : {}),
                 },
               },
             });
@@ -319,52 +316,52 @@ export function useAgentRunner(pluginContext?: PluginContext, client?: AgentChat
           signal: controller.signal,
           ...(options.breakpointPolicy === 'after_planner_first_turn'
             ? {
-              waitForPlannerResume: async (checkpoint: {
-                responseText: string;
-                preparedUserMessage?: string;
-                thoughtText: string;
-              }) => {
-                setIsPaused(true);
-                setStatusText('已暂停，等待继续执行');
-                setAgentTraceClientState({
-                  runState: 'paused',
-                });
-                await reportTraceEvent(traceSessionIdRef.current, {
-                  event: {
-                    kind: 'pause',
-                    role: 'planner',
-                    summary: 'planner 首轮已暂停',
-                    payload: {
-                      responseText: checkpoint.responseText,
-                      ...(checkpoint.preparedUserMessage
-                        ? { preparedUserMessage: checkpoint.preparedUserMessage }
-                        : {}),
-                      ...(checkpoint.thoughtText ? { thoughtText: checkpoint.thoughtText } : {}),
+                waitForPlannerResume: async (checkpoint: {
+                  responseText: string;
+                  preparedUserMessage?: string;
+                  thoughtText: string;
+                }) => {
+                  setIsPaused(true);
+                  setStatusText('已暂停，等待继续执行');
+                  setAgentTraceClientState({
+                    runState: 'paused',
+                  });
+                  await reportTraceEvent(traceSessionIdRef.current, {
+                    event: {
+                      kind: 'pause',
+                      role: 'planner',
+                      summary: 'planner 首轮已暂停',
+                      payload: {
+                        responseText: checkpoint.responseText,
+                        ...(checkpoint.preparedUserMessage
+                          ? { preparedUserMessage: checkpoint.preparedUserMessage }
+                          : {}),
+                        ...(checkpoint.thoughtText ? { thoughtText: checkpoint.thoughtText } : {}),
+                      },
                     },
-                  },
-                });
-                await new Promise<void>((resolve, reject) => {
-                  resumeResolverRef.current = resolve;
-                  const abortHandler = () => {
-                    controller.signal.removeEventListener('abort', abortHandler);
-                    reject(new DOMException('Aborted', 'AbortError'));
-                  };
-                  controller.signal.addEventListener('abort', abortHandler, { once: true });
-                });
-                resumeResolverRef.current = null;
-                setIsPaused(false);
-                setAgentTraceClientState({
-                  runState: 'running',
-                });
-                await reportTraceEvent(traceSessionIdRef.current, {
-                  event: {
-                    kind: 'resume',
-                    role: 'planner',
-                    summary: '继续执行 planner 首轮结果',
-                  },
-                });
-              },
-            }
+                  });
+                  await new Promise<void>((resolve, reject) => {
+                    resumeResolverRef.current = resolve;
+                    const abortHandler = () => {
+                      controller.signal.removeEventListener('abort', abortHandler);
+                      reject(new DOMException('Aborted', 'AbortError'));
+                    };
+                    controller.signal.addEventListener('abort', abortHandler, { once: true });
+                  });
+                  resumeResolverRef.current = null;
+                  setIsPaused(false);
+                  setAgentTraceClientState({
+                    runState: 'running',
+                  });
+                  await reportTraceEvent(traceSessionIdRef.current, {
+                    event: {
+                      kind: 'resume',
+                      role: 'planner',
+                      summary: '继续执行 planner 首轮结果',
+                    },
+                  });
+                },
+              }
             : {}),
           onEvent: (event: AgentLoopEvent) => {
             if (event.type === 'done') {
@@ -385,11 +382,12 @@ export function useAgentRunner(pluginContext?: PluginContext, client?: AgentChat
         });
         return result;
       } catch (error) {
-        const isAbort = error instanceof DOMException
-          ? error.name === 'AbortError'
-          : error instanceof Error
+        const isAbort =
+          error instanceof DOMException
             ? error.name === 'AbortError'
-            : false;
+            : error instanceof Error
+              ? error.name === 'AbortError'
+              : false;
         await reportTraceEvent(traceSessionIdRef.current, {
           event: {
             kind: 'final_status',

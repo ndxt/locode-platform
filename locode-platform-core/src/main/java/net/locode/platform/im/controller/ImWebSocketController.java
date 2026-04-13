@@ -13,11 +13,12 @@ import org.springframework.messaging.handler.annotation.MessageMapping;
 import org.springframework.messaging.handler.annotation.Payload;
 import org.springframework.messaging.handler.annotation.SendTo;
 import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
-import org.springframework.stereotype.Controller;
+import org.springframework.stereotype.Component;
 
 import java.security.Principal;
 
-@Controller
+@Component
+@MessageMapping("/chat")
 public class ImWebSocketController {
 
     private static final Logger logger = LoggerFactory.getLogger(ImWebSocketController.class);
@@ -30,10 +31,10 @@ public class ImWebSocketController {
 
     /**
      * 处理私聊消息
-     * 客户端发送消息到 /app/chat/{receiver}
+     * 客户端发送消息到 /chat/send/{receiver}
      * 服务器将消息转发到 /user/{receiver}/queue/messages
      */
-    @MessageMapping("/chat/{receiver}")
+    @MessageMapping("/send/{receiver}")
     public void handleChatMessage(@DestinationVariable String receiver,
                                  @Payload ImMessage message,
                                  SimpMessageHeaderAccessor headerAccessor,
@@ -52,7 +53,7 @@ public class ImWebSocketController {
 
     /**
      * 处理群聊消息
-     * 客户端发送消息到 /app/group/{groupId}
+     * 客户端发送消息到 /chat/group/{groupId}
      * 服务器将消息广播到 /topic/group/{groupId}
      */
     @MessageMapping("/group/{groupId}")
@@ -77,7 +78,7 @@ public class ImWebSocketController {
 
     /**
      * 处理消息已读状态
-     * 客户端发送到 /app/read
+     * 客户端发送到 /chat/read
      */
     @MessageMapping("/read")
     public void handleReadMessage(@Payload JSONObject readInfo, Principal principal) {
@@ -96,7 +97,7 @@ public class ImWebSocketController {
 
     /**
      * 处理用户上线通知
-     * 客户端发送到 /app/online
+     * 客户端发送到 /chat/online
      */
     @MessageMapping("/online")
     @SendTo("/topic/online")
@@ -116,7 +117,7 @@ public class ImWebSocketController {
 
     /**
      * 处理用户下线通知
-     * 客户端发送到 /app/offline
+     * 客户端发送到 /chat/offline
      */
     @MessageMapping("/offline")
     @SendTo("/topic/online")

@@ -217,6 +217,17 @@ export function useWorkspacePersistence<TScenario extends string, TRenderMode ex
         const restoredTabs: TabManagerSnapshot['tabs'] = [];
 
         for (const persistedTab of storedSession.tabs.tabs) {
+          if (persistedTab.kind === 'workbench') {
+            restoredTabs.push({
+              ...persistedTab,
+              isDirty: false,
+              isGenerating: false,
+              readOnlyReason: undefined,
+              generationUpdatedAt: undefined,
+            });
+            continue;
+          }
+
           const liveNode = nodeMap.get(persistedTab.fileId);
           if (!liveNode || liveNode.type !== 'file') {
             continue;
@@ -243,6 +254,7 @@ export function useWorkspacePersistence<TScenario extends string, TRenderMode ex
 
           restoredTabs.push({
             ...persistedTab,
+            kind: 'file',
             fileName: liveNode.name,
             filePath: liveNode.path,
             fileType: (liveNode.fileType ?? persistedTab.fileType) as typeof persistedTab.fileType,
@@ -280,12 +292,18 @@ export function useWorkspacePersistence<TScenario extends string, TRenderMode ex
           : undefined;
 
         const activeSession = activeTab
+          && activeTab.kind === 'file'
           ? sessions.getSession(activeTab.fileId)
           : undefined;
 
         await fileEditor.commands.execute('editor.restoreSnapshot', {
           snapshot: activeTab
-            ? activeTab.fileType === 'api'
+            ? activeTab.kind === 'workbench'
+              ? {
+                schema: createEmptySchema(),
+                isDirty: false,
+              }
+              : activeTab.fileType === 'api'
               ? {
                 schema: createEmptySchema(),
                 currentFileId: activeTab.fileId,
@@ -355,7 +373,7 @@ export function useWorkspacePersistence<TScenario extends string, TRenderMode ex
             // Only persist content for dirty tabs (crash recovery)
             dirtyContents: tabSnapshot.tabs.reduce<Record<string, FileContent> | undefined>(
               (acc, tab) => {
-                if (!tab.isDirty) return acc;
+                if (tab.kind !== 'file' || !tab.isDirty) return acc;
                 const session = sessions.getSession(tab.fileId);
                 if (!session) return acc;
                 const result = acc ?? {};

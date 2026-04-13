@@ -5,10 +5,11 @@ import {
   useDiagnosticStore,
 } from '@shenbi/editor-ui';
 import {
-  IndexedDBFileSystemAdapter,
   type VirtualFileSystemAdapter,
 } from '@shenbi/editor-core';
-import { createPreviewGitLabSyncAdapter } from '../features/gitlab-sync/createPreviewGitLabSyncAdapter';
+import {
+  createPreviewGitLabSyncAdapter,
+} from '../features/gitlab-sync/createPreviewGitLabSyncAdapter';
 import { resolvePreviewPlugins } from '../preview-plugin-registry';
 import type {
   PreviewCanvasState,
@@ -118,7 +119,7 @@ export function usePreviewPlugins({
   const scenarioCanvasDependency = appMode === 'shell' ? null : canvas;
   const scenarioProjectDependency = appMode === 'shell' ? null : project;
   const gitlabSyncAdapter = useMemo(() => {
-    if (!gitlabSyncEnabled || !(vfs instanceof IndexedDBFileSystemAdapter)) {
+    if (!gitlabSyncEnabled) {
       return undefined;
     }
     return createPreviewGitLabSyncAdapter({

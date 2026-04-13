@@ -1,6 +1,7 @@
 import {
   createElement,
   Fragment,
+  isValidElement,
   type ReactElement,
   type ReactNode,
   Component,
@@ -191,6 +192,65 @@ function renderChild(
   extra?: Record<string, any>,
 ) {
   return createElement(NodeRenderer, { key, node: child, extraContext: extra });
+}
+
+function convertSchemaLikeToReactNode(
+  value: unknown,
+  resolver: ShenbiContextValue['resolver'],
+  fallbackKey?: string | number,
+): ReactNode {
+  if (value == null || typeof value === 'string' || typeof value === 'number') {
+    return value as ReactNode;
+  }
+
+  if (Array.isArray(value)) {
+    return value.map((entry, index) =>
+      convertSchemaLikeToReactNode(entry, resolver, `${fallbackKey ?? 'schema'}-${index}`),
+    );
+  }
+
+  if (isValidElement(value)) {
+    return value;
+  }
+
+  if (typeof value === 'object' && typeof (value as { component?: unknown }).component === 'string') {
+    const schemaNode = value as {
+      component: string;
+      id?: string;
+      props?: Record<string, unknown>;
+      children?: unknown;
+    };
+    const Comp = resolver.resolve(schemaNode.component) ?? Fragment;
+    const children = convertSchemaLikeToReactNode(
+      schemaNode.children,
+      resolver,
+      schemaNode.id ?? fallbackKey,
+    );
+    const props =
+      schemaNode.props && typeof schemaNode.props === 'object' && !Array.isArray(schemaNode.props)
+        ? { ...schemaNode.props }
+        : {};
+    const elementProps = {
+      ...(schemaNode.id && Comp !== Fragment
+        ? {
+            'data-shenbi-node-id': schemaNode.id,
+            'data-shenbi-component-type': schemaNode.component,
+          }
+        : {}),
+      ...(schemaNode.id ?? fallbackKey ? { key: schemaNode.id ?? fallbackKey } : {}),
+      ...props,
+    };
+
+    if (Array.isArray(children)) {
+      return createElement(Comp, elementProps, ...children);
+    }
+    if (children === undefined) {
+      return createElement(Comp, elementProps);
+    }
+    return createElement(Comp, elementProps, children);
+  }
+
+  return value as ReactNode;
 }
 
 function tryParseOptions(input: unknown): unknown {

@@ -28,6 +28,7 @@ import {
   useTranslation,
 } from '@shenbi/i18n';
 import { ThemeMode } from './AppShell';
+import { resolvePublicAssetUrl } from './publicAssetUrl';
 
 type ProjectSyncStatus = 'normal' | 'cloud' | 'deleted';
 
@@ -167,6 +168,7 @@ export function TitleBar({
   const [isDropdownOpen, setIsDropdownOpen] = useState(false);
   const [isLanguageDropdownOpen, setIsLanguageDropdownOpen] = useState(false);
   const [isProjectDropdownOpen, setIsProjectDropdownOpen] = useState(false);
+  const locodeLogoUrl = resolvePublicAssetUrl('logo_light_128_transparent.png');
   const dropdownRef = useRef<HTMLDivElement>(null);
   const languageDropdownRef = useRef<HTMLDivElement>(null);
   const projectDropdownRef = useRef<HTMLDivElement>(null);
@@ -205,7 +207,7 @@ export function TitleBar({
       <div className="flex items-center h-full">
         {/* ActivityBar Column Header */}
         <div className="w-12 h-full flex items-center justify-center shrink-0">
-          <img src="/logo_light_128_transparent.png" alt="Locode" className="w-[28px] h-[28px] object-contain" />
+          <img src={locodeLogoUrl} alt="Locode" className="w-[28px] h-[28px] object-contain" />
         </div>
         
         {/* Project Switcher Dropdown */}

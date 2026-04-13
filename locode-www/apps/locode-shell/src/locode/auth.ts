@@ -1,6 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { LocodeShellContext } from './context';
-import { LocodeApiClient, clearLocodeAuthCache, setAccessToken } from './client';
+import {
+  LocodeApiClient,
+  clearLocodeAuthCache,
+  clearLocodeBootstrapAuth,
+  setAccessToken,
+  setLocodeBootstrapAuth,
+} from './client';
 
 const LOCODE_AUTH_REQUIRED_EVENT = 'locode-auth-required';
 const DEV_AUTH_BYPASS_KEY = 'locode.devAuthBypass';
@@ -68,9 +74,7 @@ function getDeviceFingerprint(): string {
   } else if (/Linux/i.test(ua)) {
     os = 'Linux';
   }
-  const screenSize = typeof screen !== 'undefined'
-    ? `${screen.width}x${screen.height}`
-    : 'unknown';
+  const screenSize = typeof screen !== 'undefined' ? `${screen.width}x${screen.height}` : 'unknown';
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const data = [
     ua,
@@ -174,21 +178,11 @@ function readDevAuthBypass(context: LocodeShellContext | null): LocodeAuthState 
 
 function normalizeUser(payload: unknown): LocodeSessionUser {
   const raw = isRecord(payload) ? payload : {};
-  const displayName = firstString(raw, [
-    'userName',
-    'displayName',
-    'name',
-    'username',
-    'loginName',
-    'userCode',
-  ]) ?? '未命名用户';
-  const loginName = firstString(raw, [
-    'loginName',
-    'username',
-    'userCode',
-    'email',
-    'phoneNumber',
-  ]) ?? displayName;
+  const displayName =
+    firstString(raw, ['userName', 'displayName', 'name', 'username', 'loginName', 'userCode']) ??
+    '未命名用户';
+  const loginName =
+    firstString(raw, ['loginName', 'username', 'userCode', 'email', 'phoneNumber']) ?? displayName;
   const userCode = firstString(raw, ['userCode', 'loginName', 'username']);
   const avatarUrl = firstString(raw, ['avatarUrl', 'headImage', 'iconUri', 'photo']);
   return {
@@ -215,6 +209,24 @@ function normalizeLoginInfo(payload: unknown): LocodeSessionInfo {
   };
 }
 
+function mergeLoginInfoWithBootstrap(
+  loginInfo: LocodeSessionInfo,
+  context: LocodeShellContext | null,
+): LocodeSessionInfo {
+  const fallbackTopUnit = loginInfo.topUnit ?? context?.bootstrapTopUnit;
+  const fallbackApplicationId = loginInfo.applicationId ?? context?.applicationId;
+  return {
+    ...loginInfo,
+    ...(fallbackTopUnit ? { topUnit: fallbackTopUnit } : {}),
+    ...(fallbackApplicationId ? { applicationId: fallbackApplicationId } : {}),
+    raw: {
+      ...loginInfo.raw,
+      ...(fallbackTopUnit ? { topUnit: fallbackTopUnit } : {}),
+      ...(fallbackApplicationId ? { applicationId: fallbackApplicationId } : {}),
+    },
+  };
+}
+
 function normalizeLdapDirectories(payload: unknown): LocodeLdapDirectory[] {
   if (!Array.isArray(payload)) {
     return [];
@@ -229,7 +241,9 @@ function normalizeLdapDirectories(payload: unknown): LocodeLdapDirectory[] {
       return {
         directoryId,
         directoryName: firstString(raw, ['directoryName']) ?? directoryId,
-        ...(firstString(raw, ['directoryType']) ? { directoryType: firstString(raw, ['directoryType']) } : {}),
+        ...(firstString(raw, ['directoryType'])
+          ? { directoryType: firstString(raw, ['directoryType']) }
+          : {}),
         ...(typeof raw.canLogin === 'boolean' ? { canLogin: raw.canLogin } : {}),
         ...(firstString(raw, ['topUnit']) ? { topUnit: firstString(raw, ['topUnit']) } : {}),
         raw,
@@ -244,6 +258,22 @@ export function useLocodeAuth(context: LocodeShellContext | null) {
   const [ldapDirectories, setLdapDirectories] = useState<LocodeLdapDirectory[]>([]);
   const [ldapDirectoriesLoading, setLdapDirectoriesLoading] = useState(false);
   const refreshTicketRef = useRef(0);
+  const bootstrapConsumedRef = useRef(false);
+
+  const applyBootstrapAuth = useCallback(() => {
+    if (bootstrapConsumedRef.current) {
+      return;
+    }
+    bootstrapConsumedRef.current = true;
+    if (!context?.bootstrapToken && !context?.bootstrapTopUnit && !context?.applicationId) {
+      return;
+    }
+    setLocodeBootstrapAuth({
+      ...(context?.bootstrapToken ? { accessToken: context.bootstrapToken } : {}),
+      ...(context?.bootstrapTopUnit ? { topUnit: context.bootstrapTopUnit } : {}),
+      ...(context?.applicationId ? { applicationId: context.applicationId } : {}),
+    });
+  }, [context?.applicationId, context?.bootstrapToken, context?.bootstrapTopUnit]);
 
   const markUnauthenticated = useCallback(() => {
     const devBypassState = readDevAuthBypass(context);
@@ -261,6 +291,7 @@ export function useLocodeAuth(context: LocodeShellContext | null) {
       setState(devBypassState);
       return true;
     }
+    applyBootstrapAuth();
     const ticket = Date.now();
     refreshTicketRef.current = ticket;
     setState((previous) => ({
@@ -277,10 +308,14 @@ export function useLocodeAuth(context: LocodeShellContext | null) {
         return false;
       }
       const nextUser = normalizeUser(userResponse);
-      const nextLoginInfo = normalizeLoginInfo(loginInfoResponse);
+      const nextLoginInfo = mergeLoginInfoWithBootstrap(
+        normalizeLoginInfo(loginInfoResponse),
+        context,
+      );
       if (nextLoginInfo.accessToken) {
         setAccessToken(nextLoginInfo.accessToken);
       }
+      clearLocodeBootstrapAuth();
       setState({
         status: 'authenticated',
         user: nextUser,
@@ -293,7 +328,7 @@ export function useLocodeAuth(context: LocodeShellContext | null) {
       }
       return false;
     }
-  }, [client, context?.applicationId, markUnauthenticated]);
+  }, [applyBootstrapAuth, client, context, markUnauthenticated]);
 
   useEffect(() => {
     void refreshSession();
@@ -332,27 +367,28 @@ export function useLocodeAuth(context: LocodeShellContext | null) {
     };
   }, [markUnauthenticated]);
 
-  const login = useCallback(async (payload: LocodeLoginPayload) => {
-    const loginSource = getDeviceFingerprint();
-    const requestBody = {
-      username: payload.username,
-      password: payload.password,
-      checkCode: payload.checkCode ?? '',
-      autoLogin: true,
-      loginSource,
-      ...(payload.mode === 'ldap' && payload.directoryId
-        ? { directoryId: payload.directoryId }
-        : {}),
-    };
-    await client.request(
-      payload.mode === 'ldap' ? '/sys/ldap/login' : '/sys/auth/login',
-      {
+  const login = useCallback(
+    async (payload: LocodeLoginPayload) => {
+      const loginSource = getDeviceFingerprint();
+      const requestBody = {
+        username: payload.username,
+        password: payload.password,
+        checkCode: payload.checkCode ?? '',
+        autoLogin: true,
+        loginSource,
+        ...(payload.mode === 'ldap' && payload.directoryId
+          ? { directoryId: payload.directoryId }
+          : {}),
+      };
+      await client.request(payload.mode === 'ldap' ? '/sys/ldap/login' : '/sys/auth/login', {
         method: 'POST',
         body: requestBody,
-      },
-    );
-    return await refreshSession();
-  }, [client, context?.applicationId, refreshSession]);
+      });
+      clearLocodeBootstrapAuth();
+      return await refreshSession();
+    },
+    [client, refreshSession],
+  );
 
   const logout = useCallback(async () => {
     try {

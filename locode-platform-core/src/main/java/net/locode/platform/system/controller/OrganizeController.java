@@ -130,8 +130,7 @@ public class OrganizeController extends BaseController {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         String parentUnitCodes = SecurityMetadata.getUserGroupRoleParameter(topUnit, currentUser.getUserCode(), topUnit);
         if(StringUtils.isBlank(parentUnitCodes)){
-            throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
-                I18nSupport.getMessage("error.613.annotation_config_error"));
+            throw new ObjectException(ResponseData.ERROR_FORBIDDEN, I18nSupport.getMessage("error.403.organize_admin_role_config_error"));
         }
         String[] unitCodeList = parentUnitCodes.split(",");
         return organizeManager.listSubUnits(topUnit, CollectionsOpt.arrayToList(unitCodeList));
@@ -145,8 +144,7 @@ public class OrganizeController extends BaseController {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         String parentUnitCodes = SecurityMetadata.getUserGroupRoleParameter(topUnit, currentUser.getUserCode(), topUnit);
         if(StringUtils.isBlank(parentUnitCodes)){
-            throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
-                I18nSupport.getMessage("error.613.annotation_config_error"));
+            throw new ObjectException(ResponseData.ERROR_FORBIDDEN, I18nSupport.getMessage("error.403.organize_admin_role_config_error"));
         }
         String[] unitCodeList = parentUnitCodes.split(",");
         return organizeManager.listSubUnitsWithUser(topUnit, CollectionsOpt.arrayToList(unitCodeList));

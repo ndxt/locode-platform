@@ -200,4 +200,38 @@ describe('usePreviewPlugins', () => {
     expect(result.current.map((manifest) => manifest.id)).toContain('shenbi.plugin.files');
     expect(result.current.map((manifest) => manifest.id)).toContain('shenbi.plugin.files.commands');
   });
+
+  it('enables the GitLab sync plugin for shell mode when the VFS exposes the required file methods', () => {
+    const services = createServices();
+    const project = createProject();
+    const canvas = createCanvas();
+    const executeAppCommand = vi.fn(async () => undefined);
+    const previewT = vi.fn((key: string) => key);
+    const filesT = vi.fn((key: string) => key);
+    const workspace = createWorkspace();
+    const vfs = {
+      listTree: vi.fn(async () => []),
+      readFile: vi.fn(async () => undefined),
+      getNodeByPath: vi.fn(async () => null),
+      writeFile: vi.fn(async () => undefined),
+      createDirectory: vi.fn(async () => ({ id: 'dir-1' })),
+      createFile: vi.fn(async () => ({ id: 'file-1' })),
+      deleteFile: vi.fn(async () => undefined),
+    } as never;
+
+    const { result } = renderHook(() => usePreviewPlugins({
+      appMode: 'shell',
+      previewT,
+      filesT,
+      executeAppCommand,
+      vfs,
+      gitlabSyncEnabled: true,
+      services,
+      project,
+      workspace,
+      canvas,
+    }));
+
+    expect(result.current.map((manifest) => manifest.id)).toContain('shenbi.plugin.gitlab-sync');
+  });
 });

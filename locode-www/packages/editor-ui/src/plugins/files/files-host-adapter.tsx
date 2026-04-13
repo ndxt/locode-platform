@@ -67,7 +67,9 @@ export function createWorkspaceFilesHostAdapter(
     problemCountByFileId?: Record<string, number> | undefined;
   },
 ): FilesHostAdapter {
-  const activeFileId = workspace.tabSnapshot.activeTabId;
+  const activeFileId = workspace.tabSnapshot.tabs.find(
+    (tab) => tab.fileId === workspace.tabSnapshot.activeTabId && tab.kind === 'file',
+  )?.fileId;
   return {
     explorerProps: {
       tree: workspace.fsTree,

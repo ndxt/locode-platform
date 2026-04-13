@@ -60,7 +60,8 @@ export type ActivityBarSection = 'main' | 'bottom';
 export type ActivityBarTarget =
   | { type: 'panel'; panelId: string }
   | { type: 'action' }
-  | { type: 'tab'; tabId: string };
+  | { type: 'tab'; tabId: string }
+  | { type: 'workbenchView'; viewId: string };
 
 export interface ActivityBarItemIconProps {
   size?: number;
@@ -179,6 +180,20 @@ export interface AuxiliaryPanelContribution extends OrderedContribution {
     title?: string;
   };
   render: (context: PluginContext) => React.ReactNode;
+}
+
+export interface WorkbenchViewRenderContext {
+  fileId: string;
+  fileName: string;
+  viewId: string;
+  instanceId?: string | undefined;
+  params?: Record<string, unknown> | undefined;
+}
+
+export interface WorkbenchViewContribution extends OrderedContribution {
+  label: string;
+  icon?: React.ComponentType<ActivityBarItemIconProps>;
+  render: (context: PluginContext, tab: WorkbenchViewRenderContext) => React.ReactNode;
 }
 
 export interface CanvasRendererHostRuntime {
@@ -314,9 +329,7 @@ export interface DiagnosticProviderContribution extends OrderedContribution {
    * Optional file type filter. If omitted, the provider runs for every file type.
    */
   fileTypes?: string[] | undefined;
-  provide: (
-    context: DiagnosticProviderContext,
-  ) => EditorDiagnostic[] | Promise<EditorDiagnostic[]>;
+  provide: (context: DiagnosticProviderContext) => EditorDiagnostic[] | Promise<EditorDiagnostic[]>;
 }
 
 export interface MenuContribution extends OrderedContribution {
