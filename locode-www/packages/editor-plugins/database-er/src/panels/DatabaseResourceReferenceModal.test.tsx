@@ -1,5 +1,5 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { DatabaseResourceReferenceModal } from './DatabaseResourceReferenceModal';
 import type { DatabaseResourceSummary } from '../types';
@@ -22,17 +22,16 @@ const resources: DatabaseResourceSummary[] = [
   },
 ];
 
-function getResourceCard(name: string): HTMLElement {
-  const heading = screen.getByText(name);
-  const card = heading.closest('[role="button"]');
-  if (!card) {
-    throw new Error(`Resource card not found for ${name}`);
+function getPanel(title: string): HTMLElement {
+  const panel = screen.getByText(title).closest('.db-ref-modal__panel');
+  if (!panel) {
+    throw new Error(`Panel not found for ${title}`);
   }
-  return card as HTMLElement;
+  return panel as HTMLElement;
 }
 
 describe('DatabaseResourceReferenceModal', () => {
-  it('renders the key connection fields for each resource card', () => {
+  it('renders transfer panels and updates the detail area with the focused resource', () => {
     render(
       <DatabaseResourceReferenceModal
         open
@@ -42,18 +41,27 @@ describe('DatabaseResourceReferenceModal', () => {
       />,
     );
 
-    expect(screen.getAllByText('数据库地址')).toHaveLength(2);
-    expect(screen.getAllByText('端口')).toHaveLength(2);
-    expect(screen.getAllByText('实例名')).toHaveLength(2);
-    expect(screen.getByText('192.168.137.63')).toBeInTheDocument();
-    expect(screen.getByText('30308')).toBeInTheDocument();
-    expect(screen.getByText('ai')).toBeInTheDocument();
-    expect(screen.getByText('10.0.0.8')).toBeInTheDocument();
-    expect(screen.getByText('1521')).toBeInTheDocument();
-    expect(screen.getByText('ORCLPDB1')).toBeInTheDocument();
+    expect(screen.getByText('可引用资源')).toBeInTheDocument();
+    expect(screen.getByText('已选择')).toBeInTheDocument();
+
+    const detail = screen.getByRole('group', { name: '资源详情' });
+    expect(within(detail).getByText('数据库地址')).toBeInTheDocument();
+    expect(within(detail).getByText('端口')).toBeInTheDocument();
+    expect(within(detail).getByText('实例名')).toBeInTheDocument();
+    expect(within(detail).getByText('AI日志')).toBeInTheDocument();
+    expect(within(detail).getByText('192.168.137.63')).toBeInTheDocument();
+    expect(within(detail).getByText('30308')).toBeInTheDocument();
+    expect(within(detail).getByText('ai')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('测试数据库'));
+
+    expect(within(detail).getByText('测试数据库')).toBeInTheDocument();
+    expect(within(detail).getByText('10.0.0.8')).toBeInTheDocument();
+    expect(within(detail).getByText('1521')).toBeInTheDocument();
+    expect(within(detail).getByText('ORCLPDB1')).toBeInTheDocument();
   });
 
-  it('keeps selections while filtering and submits them in list order', async () => {
+  it('keeps checked source resources across filtering and submits in chosen order', async () => {
     const onBind = vi.fn(async (selected: DatabaseResourceSummary[]) => ({
       successes: selected,
       failures: [],
@@ -69,31 +77,41 @@ describe('DatabaseResourceReferenceModal', () => {
       />,
     );
 
-    expect(screen.getByRole('button', { name: '引用所选资源' })).toBeDisabled();
-    fireEvent.click(getResourceCard('测试数据库'));
-    fireEvent.click(getResourceCard('AI日志'));
-    expect(screen.getByRole('button', { name: '引用所选 2 个' })).toBeEnabled();
+    const addButton = screen.getByRole('button', { name: '加入所选' });
+    expect(addButton).toBeDisabled();
 
-    fireEvent.change(screen.getByPlaceholderText('搜索连接名称、资源编码或 JDBC 地址'), {
+    fireEvent.click(screen.getByRole('checkbox', { name: '选择资源 测试数据库' }));
+
+    fireEvent.change(screen.getByPlaceholderText('搜索名称或地址'), {
       target: { value: 'AI日志' },
     });
-    expect(screen.getByRole('button', { name: '引用所选 2 个' })).toBeEnabled();
+    fireEvent.click(screen.getByRole('checkbox', { name: '选择资源 AI日志' }));
 
-    fireEvent.change(screen.getByPlaceholderText('搜索连接名称、资源编码或 JDBC 地址'), {
-      target: { value: '' },
+    expect(addButton).toBeEnabled();
+    fireEvent.click(addButton);
+
+    const targetPanel = getPanel('已选择');
+    await waitFor(() => {
+      expect(within(targetPanel).getByText('测试数据库')).toBeInTheDocument();
+      expect(within(targetPanel).getByText('AI日志')).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getByRole('button', { name: '引用所选 2 个' }));
+    const targetNames = Array.from(
+      targetPanel.querySelectorAll('.db-ref-modal__row-name'),
+    ).map((element) => element.textContent);
+    expect(targetNames).toEqual(['测试数据库', 'AI日志']);
+
+    fireEvent.click(screen.getByRole('button', { name: '引用 2 个资源' }));
 
     await waitFor(() => expect(onBind).toHaveBeenCalledTimes(1));
-    expect(onBind.mock.calls[0]?.[0]).toEqual([resources[0], resources[1]]);
+    expect(onBind.mock.calls[0]?.[0]).toEqual([resources[1], resources[0]]);
     expect(onBind.mock.calls[0]?.[1]).toEqual({
       onProgress: expect.any(Function),
     });
     await waitFor(() => expect(onCancel).toHaveBeenCalled());
   });
 
-  it('keeps failed resources selected after a partial bind result', async () => {
+  it('keeps failed resources in the target panel after a partial bind result', async () => {
     const onBind = vi.fn(async () => ({
       successes: [resources[0]!],
       failures: [
@@ -103,28 +121,36 @@ describe('DatabaseResourceReferenceModal', () => {
         },
       ],
     }));
-    const onCancel = vi.fn();
 
     render(
       <DatabaseResourceReferenceModal
         open
         resources={resources}
-        onCancel={onCancel}
+        onCancel={() => {}}
         onBind={onBind}
       />,
     );
 
-    fireEvent.click(getResourceCard('AI日志'));
-    fireEvent.click(getResourceCard('测试数据库'));
-    fireEvent.click(screen.getByRole('button', { name: '引用所选 2 个' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: '选择资源 AI日志' }));
+    fireEvent.click(screen.getByRole('checkbox', { name: '选择资源 测试数据库' }));
+    fireEvent.click(screen.getByRole('button', { name: '加入所选' }));
+    fireEvent.click(screen.getByRole('button', { name: '引用 2 个资源' }));
 
     await waitFor(() => {
-      expect(screen.getByText('连接不可用')).toBeInTheDocument();
-      expect(screen.getByText('已引用 1 个资源，1 个失败，请修正后重试。')).toBeInTheDocument();
-      expect(screen.getByRole('button', { name: '引用所选 1 个' })).toBeEnabled();
+      expect(screen.getAllByText('连接不可用')).toHaveLength(2);
+      expect(screen.getByText('已引用 1 个资源，1 个失败。')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: '引用 1 个资源' })).toBeEnabled();
     });
-    expect(onCancel).not.toHaveBeenCalled();
-    expect(screen.queryByText('AI日志')).not.toBeInTheDocument();
-    expect(getResourceCard('测试数据库')).toHaveAttribute('aria-pressed', 'true');
+
+    const sourcePanel = getPanel('可引用资源');
+    const targetPanel = getPanel('已选择');
+    expect(within(targetPanel).getByText('测试数据库')).toBeInTheDocument();
+    expect(within(targetPanel).queryByText('AI日志')).not.toBeInTheDocument();
+    expect(within(sourcePanel).queryByText('AI日志')).not.toBeInTheDocument();
+
+    const detail = screen.getByRole('group', { name: '资源详情' });
+    expect(within(detail).getByText('测试数据库')).toBeInTheDocument();
+    expect(within(detail).getByText('ORCLPDB1')).toBeInTheDocument();
+    expect(within(detail).getByText('连接不可用')).toBeInTheDocument();
   });
 });
