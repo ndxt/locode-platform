@@ -38,6 +38,15 @@ export interface LocodeDatabaseCommandContext {
   openTab?: (fileId: string) => Promise<void>;
 }
 
+const physicalSchemaInflightReads = new Map<
+  string,
+  Promise<
+    | { remoteSnapshot: RemoteDatabaseSnapshot; scanError?: undefined }
+    | { remoteSnapshot?: undefined; scanError: string }
+  >
+>();
+const physicalSchemaFailedReads = new Map<string, string>();
+
 function getAvailableDatabaseFileOptions(filesystem: PluginFileSystemService): FileOptionLike[] {
   return (filesystem.queryFileOptions?.('db') ?? []).filter(
     (item): item is FileOptionLike =>
@@ -99,6 +108,93 @@ function syncDraftDocumentMetadata(
     name: resource.serviceName,
     databaseType: nextDatabaseType,
   };
+}
+
+function buildStoredResourceSummary(binding: {
+  serviceId: string;
+  serviceName: string;
+  dbtype?: DatabaseResourceSummary['dbtype'];
+  serviceUrl?: string;
+  serviceDesc?: string;
+  asDefault?: string;
+}): DatabaseResourceSummary {
+  return {
+    serviceId: binding.serviceId,
+    serviceName: binding.serviceName,
+    ...(binding.dbtype ? { dbtype: binding.dbtype } : {}),
+    ...(binding.serviceUrl ? { serviceUrl: binding.serviceUrl } : {}),
+    ...(binding.serviceDesc ? { serviceDesc: binding.serviceDesc } : {}),
+    ...(binding.asDefault ? { asDefault: binding.asDefault } : {}),
+  };
+}
+
+function getScanErrorMessage(error: unknown): string {
+  if (error instanceof Error && error.message) {
+    return error.message;
+  }
+  return '物理表读取失败，可稍后重试';
+}
+
+async function readPhysicalSchemaOnce(
+  api: LocodeDatabaseResourceApi,
+  resource: DatabaseResourceSummary,
+  options?: {
+    refreshRemoteSnapshot?: boolean;
+  },
+): Promise<
+  | { remoteSnapshot: RemoteDatabaseSnapshot; scanError?: undefined }
+  | { remoteSnapshot?: undefined; scanError: string }
+> {
+  const serviceId = resource.serviceId;
+  if (!serviceId) {
+    try {
+      return {
+        remoteSnapshot: await api.readPhysicalSchema(resource),
+      };
+    } catch (error) {
+      return {
+        scanError: getScanErrorMessage(error),
+      };
+    }
+  }
+
+  if (options?.refreshRemoteSnapshot) {
+    physicalSchemaFailedReads.delete(serviceId);
+  }
+
+  const cachedFailure = physicalSchemaFailedReads.get(serviceId);
+  if (cachedFailure) {
+    return {
+      scanError: cachedFailure,
+    };
+  }
+
+  const inflight = physicalSchemaInflightReads.get(serviceId);
+  if (inflight) {
+    return await inflight;
+  }
+
+  const request = api
+    .readPhysicalSchema(resource)
+    .then((remoteSnapshot) => {
+      physicalSchemaFailedReads.delete(serviceId);
+      return {
+        remoteSnapshot,
+      };
+    })
+    .catch((error) => {
+      const scanError = getScanErrorMessage(error);
+      physicalSchemaFailedReads.set(serviceId, scanError);
+      return {
+        scanError,
+      };
+    })
+    .finally(() => {
+      physicalSchemaInflightReads.delete(serviceId);
+    });
+
+  physicalSchemaInflightReads.set(serviceId, request);
+  return await request;
 }
 
 async function ensureLocodeDatabaseResourceDraft(
@@ -195,17 +291,7 @@ async function resolveResourceForDraft(
     return undefined;
   }
 
-  const resources = await api.listResources({ applicationId });
-  return (
-    resources.find((resource) => resource.serviceId === binding.serviceId) ?? {
-      serviceId: binding.serviceId,
-      serviceName: binding.serviceName,
-      ...(binding.dbtype ? { dbtype: binding.dbtype } : {}),
-      ...(binding.serviceUrl ? { serviceUrl: binding.serviceUrl } : {}),
-      ...(binding.serviceDesc ? { serviceDesc: binding.serviceDesc } : {}),
-      ...(binding.asDefault ? { asDefault: binding.asDefault } : {}),
-    }
-  );
+  return buildStoredResourceSummary(binding);
 }
 
 async function finalizeDraftOpen(
@@ -288,19 +374,22 @@ export async function openLocodeDatabaseResourceDraft(
     return undefined;
   }
 
-  try {
-    const remoteSnapshot = await api.readPhysicalSchema(resource);
+  const schemaRead = await readPhysicalSchemaOnce(api, resource, {
+    ...(input.refreshRemoteSnapshot !== undefined
+      ? { refreshRemoteSnapshot: input.refreshRemoteSnapshot }
+      : {}),
+  });
+  if (schemaRead.remoteSnapshot) {
     return await finalizeDraftOpen(context, resource, {
       ...(input.openTab !== undefined ? { openTab: input.openTab } : {}),
-      remoteSnapshot,
-    });
-  } catch (error) {
-    return await finalizeDraftOpen(context, resource, {
-      ...(input.openTab !== undefined ? { openTab: input.openTab } : {}),
-      scanError:
-        error instanceof Error && error.message ? error.message : '物理表读取失败，可稍后重试',
+      remoteSnapshot: schemaRead.remoteSnapshot,
     });
   }
+
+  return await finalizeDraftOpen(context, resource, {
+    ...(input.openTab !== undefined ? { openTab: input.openTab } : {}),
+    scanError: schemaRead.scanError,
+  });
 }
 
 export async function testLocodeDatabaseResourceConnection(

@@ -119,6 +119,88 @@ describe('database resource host helpers', () => {
     expect(openTab).toHaveBeenCalledTimes(1);
   });
 
+  it('reopens a bound draft by fileId without reloading the application resource list', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    const context: LocodeDatabaseCommandContext = {
+      applicationId: 'app-1',
+      topUnit: 'unit-1',
+      filesystem,
+      persistence,
+    };
+    const api = createApi({
+      listResources: vi.fn(async () => [
+        {
+          serviceId: 'svc-bound-1',
+          serviceName: '后端已改名的 PostgreSQL',
+          dbtype: 'postgresql' as const,
+        },
+      ]),
+    });
+    const resource = {
+      serviceId: 'svc-bound-1',
+      serviceName: '本地 PostgreSQL',
+      dbtype: 'postgresql' as const,
+      serviceUrl: 'jdbc:postgresql://127.0.0.1:5432/demo',
+    };
+
+    const firstOpen = await openLocodeDatabaseResourceDraft(context, api, {
+      resource,
+      openTab: false,
+    });
+    vi.mocked(api.listResources).mockClear();
+    vi.mocked(api.readPhysicalSchema).mockClear();
+
+    const reopened = await openLocodeDatabaseResourceDraft(context, api, {
+      fileId: firstOpen!.fileId,
+      openTab: false,
+    });
+
+    expect(reopened?.resource).toEqual(resource);
+    expect(api.listResources).not.toHaveBeenCalled();
+    expect(api.readPhysicalSchema).toHaveBeenCalledTimes(1);
+  });
+
+  it('memoizes failed physical schema scans until an explicit refresh is requested', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    const context: LocodeDatabaseCommandContext = {
+      applicationId: 'app-1',
+      topUnit: 'unit-1',
+      filesystem,
+      persistence,
+    };
+    const api = createApi({
+      readPhysicalSchema: vi.fn(async () => {
+        throw new Error('后端500');
+      }),
+    });
+    const resource = {
+      serviceId: 'svc-failed-1',
+      serviceName: '异常资源',
+      dbtype: 'postgresql' as const,
+    };
+
+    const firstOpen = await openLocodeDatabaseResourceDraft(context, api, {
+      resource,
+      openTab: false,
+    });
+    const secondOpen = await openLocodeDatabaseResourceDraft(context, api, {
+      resource,
+      openTab: false,
+    });
+    const refreshedOpen = await openLocodeDatabaseResourceDraft(context, api, {
+      resource,
+      openTab: false,
+      refreshRemoteSnapshot: true,
+    });
+
+    expect(firstOpen?.scanError).toBe('后端500');
+    expect(secondOpen?.scanError).toBe('后端500');
+    expect(refreshedOpen?.scanError).toBe('后端500');
+    expect(api.readPhysicalSchema).toHaveBeenCalledTimes(2);
+  });
+
   it('merges persisted draft bindings into the resource list and disables create without runtime context', async () => {
     const persistence = createMemoryPersistence();
     const filesystem = createMemoryFilesystem();

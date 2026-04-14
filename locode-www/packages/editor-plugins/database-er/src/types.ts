@@ -278,4 +278,5 @@ export interface DatabaseResourceDraftOpenInput {
   resource?: DatabaseResourceSummary;
   fileId?: string;
   openTab?: boolean;
+  refreshRemoteSnapshot?: boolean;
 }

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   getPluginCommandAccess,
   getPluginFeedbackAccess,
@@ -110,6 +110,7 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
     () => (pluginContext ? getPluginFeedbackAccess(pluginContext) : undefined),
     [pluginContext],
   );
+  const workspaceId = pluginContext?.workspace?.getWorkspaceId?.() ?? '__default__';
 
   const activeDatabaseId = useDatabaseErStore((state) => state.activeDatabaseId);
   const documentsByFileId = useDatabaseErStore((state) => state.documentsByFileId);
@@ -143,6 +144,7 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
   });
   const [isLoadingLocodeResources, setIsLoadingLocodeResources] = useState(false);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const locodeResourcesLoadPromiseRef = useRef<Promise<boolean> | null>(null);
 
   const applyResourceOpenResult = useCallback(
     (result: DatabaseResourceDraftOpenResult) => {
@@ -197,56 +199,71 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
   );
 
   const loadLocodeResources = useCallback(async () => {
-    if (!commandAccess) {
-      setSidebarMode('local');
-      return false;
+    if (locodeResourcesLoadPromiseRef.current) {
+      return await locodeResourcesLoadPromiseRef.current;
     }
 
-    setIsLoadingLocodeResources(true);
-    try {
-      const result = (await commandAccess.execute('locode.database.listResources')) as
-        | DatabaseResourceListResult
-        | undefined;
-      if (!result || !Array.isArray(result.resources)) {
+    const request = (async () => {
+      if (!commandAccess) {
         setSidebarMode('local');
         return false;
       }
-      setLocodeResources(result);
-      setSidebarMode('locode');
-      return true;
-    } catch (error) {
-      if (isCommandNotFoundError(error)) {
-        setSidebarMode('local');
-        return false;
+
+      setIsLoadingLocodeResources(true);
+      try {
+        const result = (await commandAccess.execute('locode.database.listResources')) as
+          | DatabaseResourceListResult
+          | undefined;
+        if (!result || !Array.isArray(result.resources)) {
+          setSidebarMode('local');
+          return false;
+        }
+        setLocodeResources(result);
+        setSidebarMode('locode');
+        return true;
+      } catch (error) {
+        if (isCommandNotFoundError(error)) {
+          setSidebarMode('local');
+          return false;
+        }
+        setLocodeResources({
+          resources: [],
+          canCreate: false,
+          disabledReason:
+            error instanceof Error && error.message ? error.message : '数据库资源加载失败',
+        });
+        setSidebarMode('locode');
+        feedbackAccess?.notifications?.warning?.(
+          error instanceof Error && error.message
+            ? `数据库资源加载失败：${error.message}`
+            : '数据库资源加载失败',
+        );
+        return true;
+      } finally {
+        setIsLoadingLocodeResources(false);
       }
-      setLocodeResources({
-        resources: [],
-        canCreate: false,
-        disabledReason:
-          error instanceof Error && error.message ? error.message : '数据库资源加载失败',
-      });
-      setSidebarMode('locode');
-      feedbackAccess?.notifications?.warning?.(
-        error instanceof Error && error.message
-          ? `数据库资源加载失败：${error.message}`
-          : '数据库资源加载失败',
-      );
-      return true;
-    } finally {
-      setIsLoadingLocodeResources(false);
-    }
+    })().finally(() => {
+      locodeResourcesLoadPromiseRef.current = null;
+    });
+
+    locodeResourcesLoadPromiseRef.current = request;
+    return await request;
   }, [commandAccess, feedbackAccess]);
 
   useEffect(() => {
-    void loadLocodeResources();
-  }, [loadLocodeResources]);
+    setSidebarMode('probing');
+    setLocodeResources({
+      resources: [],
+      canCreate: false,
+    });
+  }, [workspaceId]);
 
   useEffect(() => {
-    if (sidebarMode !== 'locode') {
+    if (sidebarMode !== 'probing') {
       return;
     }
     void loadLocodeResources();
-  }, [loadLocodeResources, sidebarMode, storageAccess?.filesystem]);
+  }, [loadLocodeResources, sidebarMode]);
 
   useEffect(() => {
     if (sidebarMode !== 'local') {
