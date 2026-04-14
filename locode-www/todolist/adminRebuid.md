@@ -172,11 +172,20 @@ build: {
 
 ## 四、合并方案二：React 19 + TypeScript 重写管理后台
 
+### 核心约束
+
+> **`packages/base_vue/` 在整个重构过程中保持只读，不做任何修改。**
+>
+> - 新版本重构到 `apps/admin/`，与 `packages/base_vue/` 完全独立，互不干扰
+> - 两个版本可同时启动运行，便于功能对照、视觉比对和回归验证
+> - `packages/base_vue/` 作为"黄金参考"：功能基准 + 视觉参考 + 接口行为参考
+> - 迁移完成并验证通过后，再将 `packages/base_vue/` 整体移入 `legacy/`（此操作在重构计划末尾单独执行）
+
 ### 方案描述
 
-废弃 `packages/base_vue/` 的 Vue 3 代码，以 `apps/preview/` 的技术栈（React 19 + TypeScript + Ant Design 6.3 + Tailwind CSS 4 + Vite 6）为基础，在同一个 React 应用中重新实现管理后台的全部功能，与 preview 编辑器合并为一个统一的前端应用。
+以 `apps/preview/` 的技术栈（React 19 + TypeScript + Ant Design 6.3 + Tailwind CSS 4 + Vite 6）为基础，在 `apps/admin/` 中重新实现管理后台的全部功能，`packages/base_vue/` 全程保持不变、可独立运行。
 
-**目标产物**：一个 React 应用，同时包含原 base_vue 的所有管理后台功能和原 preview 的编辑器功能。
+**目标产物**：`apps/admin/`，一个独立的 React 应用，包含原 base_vue 的所有管理后台功能，与 preview 编辑器通过路由集成。`packages/base_vue/` 全程不变，两者并行可用。
 
 ### 需要重写的功能清单
 
