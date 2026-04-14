@@ -120,7 +120,8 @@ locode-www/
 - 包名：`@locode/admin`
 - 功能：系统管理、资源管理、应用管理、应用开发入口（内嵌 preview 编辑器）
 - 与 preview 的集成：通过 iframe + postMessage，或直接路由跳转（同域）
-- 详细研发计划：见 `adminRebuildPlan.md`（待完善）
+- 详细研发计划：见 `adminRebuildPlan.md`
+- 约束：重构过程中 `packages/base_vue/` 全程只读不修改，新老版本并行运行，迁移验证完成后再移入 `legacy/`
 
 ### 4.2 apps/im — IM 即时通讯（新建）
 
