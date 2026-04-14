@@ -24,11 +24,13 @@ locode前端主要分以下部分：
 # 生成IM研发时间安排
 在 ImDevPlan.md 末尾添加研发时间安排， 不需要具体的时间，用时长代替，开发人员只有1人+N个agent
 
-# 生成admin研发计划
-我将 reconsitution.md 文件重命名为 adminRebuid.md。
-现在要根据 adminRebuild.md 中 方案二 的内容生成研发计划，并将计划写入到 adminRebuildPlan.md中。
+# 生成admin重构研发计划
+
+根据 adminRebuild.md 中 方案二 的内容生成研发计划，并将计划写入到 adminRebuildPlan.md中。
  **analyse.md 文件中有现有项目的目录结构说明。** 
-注意，
+
+注意：
+
 1. 要严格遵循 structure.md 中的目录规划和技术栈约束
 2. 技术栈采用和 preview（应用二）一致，这两个应用中可能有共同的访问后端接口（apis） 共同的部分尽量公用，admin特有的部分也要和preview保存一致的风格研发
 3. 重构计划也要分阶段，并且重构到admin目录中 和以前的 locode-www/packages/base_vue/ 不重叠，不覆盖着版本
