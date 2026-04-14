@@ -1040,6 +1040,9 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
           setIsReferenceModalOpen(false);
         }}
         onBind={handleBindLocodeResource}
+        onRequestCreate={locodeResources.canCreate ? () => {
+          setIsCreateModalOpen(true);
+        } : undefined}
       />
     </>
   );
