@@ -3,16 +3,18 @@
         <Form layout="inline" :items="reloadDictItem({ reload })" :data="params" @finish="reload"
             style="margin-bottom: 10px">
             <template #operation>
-                <SetDict @ok="reload" />
+                <SetDict v-if="isSA" @ok="reload" />
             </template>
         </Form>
         <Table ref="TableRef" column="resourceDictColumn" :query="dictApi.list">
             <template #catalogType="row">{{ row.catalogType === 'L' ? '列表' : '树型' }}</template>
             <template #operation="row">
-                <SetDict :row="row" @ok="reload" />
-                <a-popconfirm :title="`删除字典（${row.catalogName}）？`" @confirm="remove(row)" placement="topRight">
-                    <DeleteOutlined v-if="!['S', 'F'].includes(row.catalogStyle)" class="red" />
-                </a-popconfirm>
+                <template v-if="isSA">
+                    <SetDict :row="row" @ok="reload" />
+                    <a-popconfirm :title="`删除字典（${row.catalogName}）？`" @confirm="remove(row)" placement="topRight">
+                        <DeleteOutlined v-if="!['S', 'F'].includes(row.catalogStyle)" class="red" />
+                    </a-popconfirm>
+                </template>
             </template>
         </Table>
     </div>
@@ -30,6 +32,7 @@ import SetDict from './operation/setDict.vue'
 const TableRef = ref(null)
 const store = useStore()
 const topUnit = computed(() => store.getters.userInfo?.topUnit)
+const isSA = computed(() => store.getters.isSystem || store.getters.isAdmin)
 const params = reactive({})
 const reload = async () => {
     const { catalogCode, catalogName, applicationId, catalogType } = params

@@ -9,30 +9,29 @@
     <template v-if="isReadonly" #footer>
       <a-button @click="closeModal">关闭</a-button>
     </template>
-    <Form ref="FormRef" class="inline_form" :items="currentItems" :data="formData" :disabled="loading || isReadonly"
-      :labelCol="{ span: 8 }">
+    <Form ref="FormRef" class="inline_form"
+      :items="row || isReadonly ? setRuleItem({ readonly: isReadonly }) : addRuleItem({ isSystem })" :data="formData"
+      :disabled="loading || isReadonly" :labelCol="{ span: 8 }">
       <template #ruleType>
         <DictSelect v-model:value="formData.ruleType" :readonly="isReadonly" catalogCode="RULE_TYPE" />
       </template>
-    </Form>
-    <div class="title">
-      参数
-      <PlusOutlined v-if="!isReadonly" class="green" @click="addParam" />
-    </div>
-    <template v-if="formData?.paramsTemp?.length">
-      <div class="params" v-for="(v, i) in formData.paramsTemp" :key="i">
-        <a-form-item label="名称" :name="['paramsTemp', i, 'name']" :labelCol="{ span: 8 }">
-          <template v-if="isReadonly">{{ v.name }}</template>
-          <a-input v-else v-model:value="v.name" size="small" style="width: 173px;" />
-        </a-form-item>
-        <a-form-item label="类型" :name="['paramsTemp', i, 'type']" :labelCol="{ span: 8 }">
-          <DictSelect v-model:value="v.type" size="small" :readonly="isReadonly" catalogCode="fieldType" />
-        </a-form-item>
-        <DeleteOutlined v-if="!isReadonly" class="red" @click="removeParam(i)" />
-      </div>
-    </template>
-    <Form ref="FormRef2" class="inline_form" :items="currentScriptItems" :data="formData"
-      :disabled="loading || isReadonly" :labelCol="{ span: 8 }" style="margin-top: 20px">
+      <template #paramsTempSlot>
+        <div class="title">参数{{ !formData?.paramsTemp?.length ? '（暂无）' : '' }}
+          <PlusOutlined v-if="!isReadonly" class="green" @click="addParam" />
+        </div>
+        <template v-if="formData?.paramsTemp?.length">
+          <div class="params" v-for="(v, i) in formData.paramsTemp" :key="i">
+            <a-form-item label="名称" :name="['paramsTemp', i, 'name']" :labelCol="{ span: 8 }">
+              <template v-if="isReadonly">{{ v.name }}</template>
+              <a-input v-else v-model:value="v.name" size="small" style="width: 173px;" />
+            </a-form-item>
+            <a-form-item label="类型" :name="['paramsTemp', i, 'type']" :labelCol="{ span: 8 }">
+              <DictSelect v-model:value="v.type" size="small" :readonly="isReadonly" catalogCode="fieldType" />
+            </a-form-item>
+            <DeleteOutlined v-if="!isReadonly" class="red" @click="removeParam(i)" />
+          </div>
+        </template>
+      </template>
       <template #ruleFormula>
         <SetExpression v-if="!isReadonly" :value="formData.ruleFormula" :params="formData.paramsTemp"
           @ok="changeFormula" />
@@ -48,14 +47,7 @@ import { useStore } from 'vuex';
 import { message } from 'ant-design-vue';
 import { ruleApi } from '@/api';
 import { Modal, Form, DictSelect } from '@/components';
-import {
-  addRuleItem,
-  setRuleItem,
-  viewRuleItem,
-  addScriptItem,
-  setScriptItem,
-  viewScriptItem,
-} from '../form_items';
+import { addRuleItem, setRuleItem } from '../form_items';
 import SetExpression from './setExpression.vue';
 
 const props = defineProps({
@@ -64,25 +56,15 @@ const props = defineProps({
 });
 const emits = defineEmits(['ok']);
 const FormRef = ref(null);
-const FormRef2 = ref(null);
 const ModalRef = ref(null);
 const store = useStore();
 const topUnit = computed(() => store.getters.userInfo?.topUnit);
-const isSystem = computed(() => store.state.isSystem);
+const isSystem = computed(() => store.getters.isSystem);
 const loading = ref(false);
 const isReadonly = computed(() => props.readonly);
 const titleText = computed(() => {
   if (isReadonly.value) return '查看校验规则';
   return props.row ? '修改校验规则' : '新建校验规则';
-});
-const currentItems = computed(() => {
-  if (isReadonly.value) return viewRuleItem;
-  if (props.row) return setRuleItem;
-  return addRuleItem({ isSystem: isSystem.value });
-});
-const currentScriptItems = computed(() => {
-  if (isReadonly.value) return viewScriptItem;
-  return props.row ? setScriptItem : addScriptItem;
 });
 const formData = reactive({
   paramsTemp: [],
@@ -122,15 +104,16 @@ const addParam = () => {
 const removeParam = (i) => formData.paramsTemp.splice(i, 1);
 const changeFormula = async (value) => {
   formData.ruleFormula = value;
-  await FormRef2.value.Form.validateFields(['ruleFormula']);
+  await FormRef.value.Form.validateFields(['ruleFormula']);
 };
 const submit = async () => {
-  await Promise.all([FormRef.value.Form.validate(), await FormRef2.value.Form.validate()])
+  await FormRef.value.Form.validate()
   loading.value = true;
-  const { paramsTemp, ruleParamDesc = {} } = formData;
+  const { paramsTemp } = formData;
   if (paramsTemp.length) {
+    formData.ruleParamDesc = {}
     paramsTemp.forEach((v) => {
-      ruleParamDesc[v.key] = {
+      formData.ruleParamDesc[v.key] = {
         name: v.name,
         type: v.type,
       };
@@ -148,7 +131,6 @@ const submit = async () => {
 };
 const close = () => {
   FormRef.value?.Form.resetFields();
-  FormRef2.value?.Form.resetFields();
   formData.paramsTemp = [];
   loading.value = false;
 };

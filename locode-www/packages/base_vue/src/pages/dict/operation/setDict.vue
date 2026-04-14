@@ -1,64 +1,34 @@
 <template>
-  <Modal
-    :title="`${row ? '修改' : '新建'}字典`"
-    wrapClassName="full-modal"
-    :after="after"
-    :submit="submit"
-    :close="close"
-  >
+  <Modal :title="`${row ? '修改' : '新建'}字典`" wrapClassName="full-modal" :after="after" :submit="submit" :close="close">
     <template #icon>
       <EditOutlined v-if="row" class="blue" />
       <a-button v-else class="green">新建</a-button>
     </template>
     <div class="panel_div">
       <div class="left">
-        <Form
-          ref="FormRef"
-          :items="row ? setDictItem : addDictItem"
-          :data="formData"
-          :disabled="loading"
-          :labelCol="{ span: 6 }"
-        />
-        <Form
-          :items="setDictFieldDescItem"
-          :data="fieldDesc"
-          :disabled="loading"
-          :labelCol="{ span: 6 }"
-        />
+        <Form ref="FormRef" :items="row ? setDictItem : addDictItem({ isSystem })" :data="formData" :disabled="loading"
+          :labelCol="{ span: 6 }" />
+        <Form :items="setDictFieldDescItem" :data="fieldDesc" :disabled="loading" :labelCol="{ span: 6 }" />
       </div>
       <div class="right">
         <div class="title">
           <a-button v-if="row" @click="download" style="margin-right: 10px">导出</a-button>
-          <a-upload
-            v-if="row"
-            :showUploadList="false"
-            accept=".xls,.xlsx"
-            :beforeUpload="() => false"
-            @change="importExcel"
-          >
+          <a-upload v-if="row" :showUploadList="false" accept=".xls,.xlsx" :beforeUpload="() => false"
+            @change="importExcel">
             <a-button style="margin-right: 10px">导入</a-button>
           </a-upload>
           <SyncDict :parent="formData" />
           <SetDictDetail :dataOrder="formData.dataDictionaries.length + 1" @ok="setDetail" />
         </div>
-        <Table
-          defaultExpandAllRows
-          v-model:expandedRowKeys="expandKeys"
-          column="resourceDictDetailColumn"
-          :data="formData.dataDictionaries"
-          :useOrder="false"
-        >
+        <Table defaultExpandAllRows v-model:expandedRowKeys="expandKeys" column="resourceDictDetailColumn"
+          :data="formData.dataDictionaries" :useOrder="false">
           <template #dataStatus="row">
             <CheckOutlined v-if="row.dataStatus === 'T'" class="mark_check" />
           </template>
           <template #operation="row">
             <SetDictDetail icon :row="row" @ok="setDetail" />
             <SetDictDetail :row="row" @ok="(data) => setDetail(data, row)" />
-            <a-popconfirm
-              :title="`删除明细（${row.dataValue}）？`"
-              @confirm="removeDetail(row)"
-              placement="topRight"
-            >
+            <a-popconfirm :title="`删除明细（${row.dataValue}）？`" @confirm="removeDetail(row)" placement="topRight">
               <DeleteOutlined v-if="!row.children && !row.children?.length" class="red" />
             </a-popconfirm>
           </template>
@@ -88,6 +58,7 @@ const emits = defineEmits(['ok']);
 const FormRef = ref(null);
 const store = useStore();
 const topUnit = computed(() => store.getters.userInfo?.topUnit);
+const isSystem = computed(() => store.getters.isSystem)
 const loading = ref(false);
 const formData = reactive({
   topUnit: topUnit.value,
