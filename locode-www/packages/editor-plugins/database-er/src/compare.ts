@@ -1,17 +1,21 @@
+import { cloneRemoteDatabaseSnapshot } from './adapters';
+import { rehydrateMockDatabaseDocument } from './mock-data';
 import type {
   ColumnCompareState,
   ColumnDef,
   DatabaseCompareResult,
   DatabaseERDocument,
   DeleteIntentAction,
+  DisplayColumn,
   DisplaySchemaStatus,
+  DisplayTableNode,
+  RemoteColumnSnapshot,
   RemoteDatabaseSnapshot,
   RemoteTableSnapshot,
   SchemaStatus,
   TableCompareState,
   TableNode,
 } from './types';
-import { rehydrateMockDatabaseDocument } from './mock-data';
 
 const REMOTE_PROJECTION_PREFIX = '__remote_projection__';
 const MOCK_REMOTE_SNAPSHOT_VERSION = 'mock-v2';
@@ -38,7 +42,7 @@ const MOCK_DELETE_INTENT_ACTIONS: DeleteIntentAction[] = [
   },
 ];
 
-function cloneColumn(column: ColumnDef): ColumnDef {
+function clonePersistedColumn(column: ColumnDef): ColumnDef {
   return {
     name: column.name,
     type: column.type,
@@ -48,7 +52,71 @@ function cloneColumn(column: ColumnDef): ColumnDef {
     ...(column.notNull ? { notNull: true } : {}),
     ...(column.autoIncrement ? { autoIncrement: true } : {}),
     ...(column.defaultValue ? { defaultValue: column.defaultValue } : {}),
-    ...(column.isProjected ? { isProjected: true } : {}),
+    ...(column.syncState ? { syncState: column.syncState } : {}),
+  };
+}
+
+function cloneRemoteColumn(column: RemoteColumnSnapshot): RemoteColumnSnapshot {
+  return {
+    name: column.name,
+    type: column.type,
+    ...(column.isPrimaryKey ? { isPrimaryKey: true } : {}),
+    ...(column.isForeignKey ? { isForeignKey: true } : {}),
+    ...(column.comment ? { comment: column.comment } : {}),
+    ...(column.notNull ? { notNull: true } : {}),
+    ...(column.autoIncrement ? { autoIncrement: true } : {}),
+    ...(column.defaultValue ? { defaultValue: column.defaultValue } : {}),
+  };
+}
+
+function toRemoteColumn(column: ColumnDef): RemoteColumnSnapshot {
+  return {
+    name: column.name,
+    type: column.type,
+    ...(column.isPrimaryKey ? { isPrimaryKey: true } : {}),
+    ...(column.isForeignKey ? { isForeignKey: true } : {}),
+    ...(column.comment ? { comment: column.comment } : {}),
+    ...(column.notNull ? { notNull: true } : {}),
+    ...(column.autoIncrement ? { autoIncrement: true } : {}),
+    ...(column.defaultValue ? { defaultValue: column.defaultValue } : {}),
+  };
+}
+
+function toPersistedColumn(remoteColumn: RemoteColumnSnapshot): ColumnDef {
+  return {
+    name: remoteColumn.name,
+    type: remoteColumn.type,
+    ...(remoteColumn.isPrimaryKey ? { isPrimaryKey: true } : {}),
+    ...(remoteColumn.isForeignKey ? { isForeignKey: true } : {}),
+    ...(remoteColumn.comment ? { comment: remoteColumn.comment } : {}),
+    ...(remoteColumn.notNull ? { notNull: true } : {}),
+    ...(remoteColumn.autoIncrement ? { autoIncrement: true } : {}),
+    ...(remoteColumn.defaultValue ? { defaultValue: remoteColumn.defaultValue } : {}),
+  };
+}
+
+function toDisplayColumn(
+  column: ColumnDef | RemoteColumnSnapshot,
+  options: {
+    schemaStatus: SchemaStatus;
+    displayStatus: DisplaySchemaStatus;
+    isProjected?: boolean;
+    syncState?: ColumnDef['syncState'];
+  },
+): DisplayColumn {
+  return {
+    name: column.name,
+    type: column.type,
+    ...(column.isPrimaryKey ? { isPrimaryKey: true } : {}),
+    ...(column.isForeignKey ? { isForeignKey: true } : {}),
+    ...(column.comment ? { comment: column.comment } : {}),
+    ...(column.notNull ? { notNull: true } : {}),
+    ...(column.autoIncrement ? { autoIncrement: true } : {}),
+    ...(column.defaultValue ? { defaultValue: column.defaultValue } : {}),
+    ...(options.syncState ? { syncState: options.syncState } : {}),
+    schemaStatus: options.schemaStatus,
+    displayStatus: options.displayStatus,
+    ...(options.isProjected ? { isProjected: true } : {}),
   };
 }
 
@@ -56,7 +124,7 @@ function cloneRemoteTable(table: RemoteTableSnapshot): RemoteTableSnapshot {
   return {
     ...table,
     position: { ...table.position },
-    columns: table.columns.map(cloneColumn),
+    columns: table.columns.map(cloneRemoteColumn),
   };
 }
 
@@ -66,7 +134,7 @@ function toRemoteTable(node: TableNode): RemoteTableSnapshot {
     tableName: node.data.tableName,
     ...(node.data.groupId ? { groupId: node.data.groupId } : {}),
     position: { ...node.position },
-    columns: node.data.columns.map(cloneColumn),
+    columns: node.data.columns.map(toRemoteColumn),
   };
 }
 
@@ -74,7 +142,7 @@ function findTable(document: DatabaseERDocument, tableName: string) {
   return document.nodes.find((node) => node.data.tableName === tableName);
 }
 
-function findColumn(columns: ColumnDef[], columnName: string) {
+function findColumn<T extends { name: string }>(columns: T[], columnName: string) {
   return columns.find((column) => column.name === columnName);
 }
 
@@ -110,7 +178,7 @@ function resolveDisplayStatus(
   return hasDeleteIntent(actions, tableName, columnName) ? 'deleted_intent' : 'remote_missing';
 }
 
-function areColumnsEquivalent(localColumn: ColumnDef, remoteColumn: ColumnDef) {
+function areColumnsEquivalent(localColumn: ColumnDef, remoteColumn: RemoteColumnSnapshot) {
   return localColumn.name === remoteColumn.name
     && localColumn.type === remoteColumn.type
     && Boolean(localColumn.isPrimaryKey) === Boolean(remoteColumn.isPrimaryKey)
@@ -124,7 +192,7 @@ function areColumnsEquivalent(localColumn: ColumnDef, remoteColumn: ColumnDef) {
 function compareColumns(
   tableName: string,
   localColumns: ColumnDef[],
-  remoteColumns: ColumnDef[],
+  remoteColumns: RemoteColumnSnapshot[],
   deleteIntentActions: DeleteIntentAction[],
 ): ColumnCompareState[] {
   const seen = new Set<string>();
@@ -319,6 +387,23 @@ function buildMockRemoteTable(tableName: string, node: TableNode): RemoteTableSn
   return toRemoteTable(node);
 }
 
+function buildSyncedDisplayNode(node: TableNode): DisplayTableNode {
+  return {
+    ...node,
+    data: {
+      ...node.data,
+      schemaStatus: 'synced',
+      displayStatus: 'synced',
+      statusOrigin: 'both',
+      columns: node.data.columns.map((column) => toDisplayColumn(column, {
+        schemaStatus: 'synced',
+        displayStatus: 'synced',
+        syncState: column.syncState,
+      })),
+    },
+  };
+}
+
 export function getRemoteProjectionNodeId(tableName: string) {
   return `${REMOTE_PROJECTION_PREFIX}${tableName}`;
 }
@@ -433,18 +518,22 @@ export function compareDatabaseSchemas(
 export function buildDisplayNodes(
   document: DatabaseERDocument,
   compareResult: DatabaseCompareResult | undefined,
-): TableNode[] {
+): DisplayTableNode[] {
   if (!compareResult) {
-    return document.nodes;
+    return document.nodes.map(buildSyncedDisplayNode);
   }
 
   const tableStateMap = new Map(compareResult.tables.map((table) => [table.tableName, table]));
   const displayNodes = document.nodes.map((node) => {
     const tableState = tableStateMap.get(node.data.tableName);
-    const localColumnMap = new Map(node.data.columns.map((column) => [column.name, column]));
-    const displayColumns: ColumnDef[] = [];
+    if (!tableState) {
+      return buildSyncedDisplayNode(node);
+    }
 
-    for (const columnState of tableState?.columns ?? []) {
+    const localColumnMap = new Map(node.data.columns.map((column) => [column.name, column]));
+    const displayColumns: DisplayColumn[] = [];
+
+    for (const columnState of tableState.columns) {
       const localColumn = localColumnMap.get(columnState.columnName) ?? columnState.localColumn;
       const remoteColumn = columnState.remoteColumn;
       const baseColumn = localColumn ?? remoteColumn;
@@ -453,33 +542,35 @@ export function buildDisplayNodes(
         continue;
       }
 
-      displayColumns.push({
-        ...cloneColumn(baseColumn),
-        schemaStatus: columnState.status,
-        displayStatus: columnState.displayStatus ?? resolveDisplayStatus(columnState.status, compareResult.deleteIntentActions, tableState?.tableName ?? node.data.tableName, columnState.columnName),
-        ...(localColumn ? {} : { isProjected: true }),
-      });
+      displayColumns.push(
+        toDisplayColumn(baseColumn, {
+          schemaStatus: columnState.status,
+          displayStatus: columnState.displayStatus,
+          ...(localColumn ? { syncState: localColumn.syncState } : {}),
+          ...(localColumn ? {} : { isProjected: true }),
+        }),
+      );
     }
 
     return {
       ...node,
       data: {
         ...node.data,
-        schemaStatus: tableState?.status ?? 'synced',
-        displayStatus: tableState?.displayStatus ?? 'synced',
-        statusOrigin: tableState?.source ?? 'both',
+        schemaStatus: tableState.status,
+        displayStatus: tableState.displayStatus,
+        statusOrigin: tableState.source,
         columns: displayColumns.length > 0
           ? displayColumns
-          : node.data.columns.map((column) => ({
-              ...column,
-              schemaStatus: 'synced' as SchemaStatus,
-              displayStatus: 'synced' as DisplaySchemaStatus,
+          : node.data.columns.map((column) => toDisplayColumn(column, {
+              schemaStatus: 'synced',
+              displayStatus: 'synced',
+              syncState: column.syncState,
             })),
       },
     };
   });
 
-  const remoteOnlyNodes: TableNode[] = [];
+  const remoteOnlyNodes: DisplayTableNode[] = [];
   const projectionCountByGroup = new Map<string, number>();
   for (const table of compareResult.tables) {
     if (table.status !== 'remote_only') {
@@ -498,17 +589,16 @@ export function buildDisplayNodes(
       position: resolveRemoteProjectionPosition(document, remoteTable, placementIndex),
       data: {
         tableName: remoteTable.tableName,
-        ...(remoteTable.groupId ? { groupId: remoteTable.groupId } : {}),
-        schemaStatus: 'remote_only',
-        displayStatus: table.displayStatus ?? 'remote_missing',
-        statusOrigin: 'remote',
-        isRemoteProjection: true,
-        columns: remoteTable.columns.map((column) => ({
-          ...cloneColumn(column),
-          schemaStatus: 'remote_only' as SchemaStatus,
-          displayStatus: table.columns.find((item) => item.columnName === column.name)?.displayStatus ?? 'remote_missing',
+        columns: remoteTable.columns.map((column) => toDisplayColumn(column, {
+          schemaStatus: 'remote_only',
+          displayStatus: table.columns.find((item) => item.columnName === column.name)?.displayStatus ?? table.displayStatus,
           isProjected: true,
         })),
+        ...(remoteTable.groupId ? { groupId: remoteTable.groupId } : {}),
+        schemaStatus: 'remote_only',
+        displayStatus: table.displayStatus,
+        statusOrigin: 'remote',
+        isRemoteProjection: true,
       },
     });
   }
@@ -532,20 +622,25 @@ export function applyPullToDocument(
     const nextColumns = localColumns.map((column) => {
       const remoteColumn = findColumn(remoteColumns, column.name);
       if (!remoteColumn) {
-        return column;
+        return clonePersistedColumn(column);
       }
       const status = compareResult.tables
         .find((table) => table.tableName === node.data.tableName)
         ?.columns.find((item) => item.columnName === column.name)?.status;
       if (status === 'different') {
-        return cloneColumn(remoteColumn);
+        return {
+          ...toPersistedColumn(remoteColumn),
+          ...(column.syncState ? { syncState: column.syncState } : {}),
+        };
       }
-      return column;
+      return clonePersistedColumn(column);
     });
 
     for (const remoteColumn of remoteColumns) {
       if (!findColumn(nextColumns, remoteColumn.name)) {
-        nextColumns.push(cloneColumn(remoteColumn));
+        nextColumns.push({
+          ...toPersistedColumn(remoteColumn),
+        });
       }
     }
 
@@ -574,7 +669,7 @@ export function applyPullToDocument(
       data: {
         tableName: remoteTable.tableName,
         ...(remoteTable.groupId ? { groupId: remoteTable.groupId } : {}),
-        columns: remoteTable.columns.map(cloneColumn),
+        columns: remoteTable.columns.map(toPersistedColumn),
       },
     });
   }
@@ -590,8 +685,8 @@ export function applyPushToRemoteSnapshot(
   remoteSnapshot: RemoteDatabaseSnapshot,
   compareResult: DatabaseCompareResult,
 ): RemoteDatabaseSnapshot {
-  const nextTables = remoteSnapshot.tables.map(cloneRemoteTable);
-  const nextTableMap = new Map(nextTables.map((table) => [table.tableName, table]));
+  const nextSnapshot = cloneRemoteDatabaseSnapshot(remoteSnapshot);
+  const nextTableMap = new Map(nextSnapshot.tables.map((table) => [table.tableName, table]));
 
   for (const tableState of compareResult.tables) {
     if (tableState.status === 'remote_only') {
@@ -606,7 +701,7 @@ export function applyPushToRemoteSnapshot(
     const existingTable = nextTableMap.get(tableState.tableName);
     if (!existingTable) {
       const localTable = toRemoteTable(localNode);
-      nextTables.push(localTable);
+      nextSnapshot.tables.push(localTable);
       nextTableMap.set(localTable.tableName, localTable);
       continue;
     }
@@ -621,17 +716,14 @@ export function applyPushToRemoteSnapshot(
       }
       const existingColumn = findColumn(existingTable.columns, columnState.columnName);
       if (!existingColumn) {
-        existingTable.columns.push(cloneColumn(localColumn));
+        existingTable.columns.push(toRemoteColumn(localColumn));
         continue;
       }
       if (columnState.status === 'different') {
-        Object.assign(existingColumn, cloneColumn(localColumn));
+        Object.assign(existingColumn, toRemoteColumn(localColumn));
       }
     }
   }
 
-  return {
-    ...remoteSnapshot,
-    tables: nextTables,
-  };
+  return nextSnapshot;
 }

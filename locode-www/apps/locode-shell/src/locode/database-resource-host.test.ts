@@ -1,0 +1,187 @@
+import { describe, expect, it, vi } from 'vitest';
+import type {
+  PluginFileSystemService,
+  PluginPersistenceService,
+} from '@shenbi/editor-plugin-api';
+import type { LocodeDatabaseResourceApi } from './database-resources';
+import {
+  listLocodeDatabaseResourceList,
+  openLocodeDatabaseResourceDraft,
+  type LocodeDatabaseCommandContext,
+} from './database-resource-host';
+
+function createMemoryPersistence(): PluginPersistenceService {
+  const storage = new Map<string, unknown>();
+  return {
+    getJSON: vi.fn(async (namespace, key) => storage.get(`${namespace}:${key}`) as any),
+    setJSON: vi.fn(async (namespace, key, value) => {
+      storage.set(`${namespace}:${key}`, value);
+    }),
+    remove: vi.fn(async (namespace, key) => {
+      storage.delete(`${namespace}:${key}`);
+    }),
+  };
+}
+
+function createMemoryFilesystem(): PluginFileSystemService & {
+  files: Map<string, { name: string; content: Record<string, unknown> }>;
+} {
+  const files = new Map<string, { name: string; content: Record<string, unknown> }>();
+  let counter = 0;
+
+  return {
+    files,
+    createFile: vi.fn(async (name, _fileType, content) => {
+      counter += 1;
+      const fileId = `file-${counter}`;
+      files.set(fileId, { name, content });
+      return fileId;
+    }),
+    readFile: vi.fn(async (fileId) => {
+      const file = files.get(fileId);
+      if (!file) {
+        throw new Error(`missing file: ${fileId}`);
+      }
+      return file.content;
+    }),
+    writeFile: vi.fn(async (fileId, content) => {
+      const file = files.get(fileId);
+      if (!file) {
+        throw new Error(`missing file: ${fileId}`);
+      }
+      files.set(fileId, {
+        ...file,
+        content,
+      });
+    }),
+    deleteFile: vi.fn(async (fileId) => {
+      files.delete(fileId);
+    }),
+    queryFileOptions: vi.fn(() =>
+      Array.from(files.entries()).map(([rawValue, file]) => ({
+        label: file.name,
+        rawValue,
+      })),
+    ),
+  };
+}
+
+function createApi(overrides: Partial<LocodeDatabaseResourceApi> = {}): LocodeDatabaseResourceApi {
+  return {
+    listResources: vi.fn(async () => []),
+    testConnection: vi.fn(async () => undefined),
+    createResource: vi.fn(async () => {
+      throw new Error('not implemented');
+    }),
+    bindResource: vi.fn(async () => {
+      throw new Error('not implemented');
+    }),
+    deleteResource: vi.fn(async () => undefined),
+    readPhysicalSchema: vi.fn(async (resource) => ({
+      id: resource.serviceId,
+      name: resource.serviceName,
+      databaseType: 'postgresql' as const,
+      tables: [],
+    })),
+    ...overrides,
+  };
+}
+
+describe('database resource host helpers', () => {
+  it('opens a resource draft, creates the hidden db file once, and reuses it later', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    const openTab = vi.fn(async () => undefined);
+    const context: LocodeDatabaseCommandContext = {
+      applicationId: 'app-1',
+      topUnit: 'unit-1',
+      filesystem,
+      persistence,
+      openTab,
+    };
+    const api = createApi();
+    const resource = {
+      serviceId: 'svc-1',
+      serviceName: '本地 PostgreSQL',
+      dbtype: 'postgresql' as const,
+    };
+
+    const firstOpen = await openLocodeDatabaseResourceDraft(context, api, { resource });
+    const secondOpen = await openLocodeDatabaseResourceDraft(context, api, {
+      resource,
+      openTab: false,
+    });
+
+    expect(firstOpen?.fileId).toBe('file-1');
+    expect(firstOpen?.document.name).toBe('本地 PostgreSQL');
+    expect(firstOpen?.document.databaseType).toBe('postgresql');
+    expect(firstOpen?.remoteSnapshot?.id).toBe('svc-1');
+    expect(secondOpen?.fileId).toBe('file-1');
+    expect(filesystem.createFile).toHaveBeenCalledTimes(1);
+    expect(openTab).toHaveBeenCalledTimes(1);
+  });
+
+  it('merges persisted draft bindings into the resource list and disables create without runtime context', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    await filesystem.createFile('__db_resource__svc-1', 'db', {
+      id: 'db-1',
+      name: '本地 PostgreSQL',
+      databaseType: 'postgresql',
+      nodes: [],
+      edges: [],
+      groups: [],
+      templateVersion: 'blank-v1',
+      viewport: { x: 0, y: 0, zoom: 1 },
+    });
+    const api = createApi({
+      listResources: vi.fn(async () => [
+        {
+          serviceId: 'svc-1',
+          serviceName: '本地 PostgreSQL',
+          dbtype: 'postgresql' as const,
+        },
+      ]),
+    });
+
+    await openLocodeDatabaseResourceDraft(
+      {
+        applicationId: 'app-1',
+        topUnit: 'unit-1',
+        filesystem,
+        persistence,
+      },
+      api,
+      {
+        resource: {
+          serviceId: 'svc-1',
+          serviceName: '本地 PostgreSQL',
+          dbtype: 'postgresql' as const,
+        },
+        openTab: false,
+      },
+    );
+
+    await expect(
+      listLocodeDatabaseResourceList(
+        {
+          applicationId: 'app-1',
+          filesystem,
+          persistence,
+        },
+        api,
+      ),
+    ).resolves.toEqual({
+      resources: [
+        {
+          serviceId: 'svc-1',
+          serviceName: '本地 PostgreSQL',
+          dbtype: 'postgresql',
+          draftFileId: 'file-1',
+        },
+      ],
+      canCreate: false,
+      disabledReason: '当前登录态缺少 topUnit，暂时无法创建数据库资源',
+    });
+  });
+});

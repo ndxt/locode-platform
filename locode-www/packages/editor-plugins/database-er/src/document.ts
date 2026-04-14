@@ -1,14 +1,21 @@
 import type {
-  DatabaseType,
+  ColumnDef,
   DatabaseERDocument,
   DatabaseGroup,
+  DatabaseType,
   RelationEdge,
+  RelationType,
+  SyncState,
   TableNode,
+  TableNodeData,
 } from './types';
 
 export const ALL_DATABASE_GROUP_ID = '__all__';
 const DEMO_TEMPLATE_VERSION = 'demo-v3';
 const BLANK_TEMPLATE_VERSION = 'blank-v1';
+
+const VALID_RELATION_TYPES = new Set<RelationType>(['1:1', '1:N', 'N:1', 'N:N']);
+const VALID_SYNC_STATES = new Set<SyncState>(['added', 'modified', 'deleted', 'synced']);
 
 const DEMO_EDGE_FIXTURES = {
   'edge-employee-department': {
@@ -51,7 +58,7 @@ const DEMO_EDGE_FIXTURES = {
   target: string;
   sourceHandle: string;
   targetHandle: string;
-  relationType: '1:1' | '1:N' | 'N:1' | 'N:N';
+  relationType: RelationType;
 }>;
 
 const DATABASE_TYPE_ALIASES: Record<string, DatabaseType> = {
@@ -74,12 +81,186 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
+function parseNumber(value: unknown): number | undefined {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return value;
+  }
+  if (typeof value === 'string' && value.trim().length > 0) {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : undefined;
+  }
+  return undefined;
+}
+
+function parseBoolean(value: unknown): boolean | undefined {
+  if (typeof value === 'boolean') {
+    return value;
+  }
+  if (typeof value === 'number') {
+    return value !== 0;
+  }
+  if (typeof value === 'string') {
+    const normalized = value.trim().toLowerCase();
+    if (normalized === 'true' || normalized === '1' || normalized === 'y' || normalized === 'yes') {
+      return true;
+    }
+    if (normalized === 'false' || normalized === '0' || normalized === 'n' || normalized === 'no') {
+      return false;
+    }
+  }
+  return undefined;
+}
+
+function normalizeSyncState(value: unknown): SyncState | undefined {
+  return typeof value === 'string' && VALID_SYNC_STATES.has(value as SyncState)
+    ? value as SyncState
+    : undefined;
+}
+
+function normalizeColumn(value: unknown): ColumnDef | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+
+  const name = typeof value.name === 'string' && value.name.trim().length > 0
+    ? value.name.trim()
+    : undefined;
+  const type = typeof value.type === 'string' && value.type.trim().length > 0
+    ? value.type.trim()
+    : undefined;
+
+  if (!name || !type) {
+    return null;
+  }
+
+  const notNull = parseBoolean(value.notNull);
+  const autoIncrement = parseBoolean(value.autoIncrement);
+  const isPrimaryKey = parseBoolean(value.isPrimaryKey);
+  const isForeignKey = parseBoolean(value.isForeignKey);
+  const syncState = normalizeSyncState(value.syncState);
+
+  return {
+    name,
+    type,
+    ...(isPrimaryKey ? { isPrimaryKey: true } : {}),
+    ...(isForeignKey ? { isForeignKey: true } : {}),
+    ...(typeof value.comment === 'string' && value.comment.length > 0 ? { comment: value.comment } : {}),
+    ...(notNull ? { notNull: true } : {}),
+    ...(autoIncrement ? { autoIncrement: true } : {}),
+    ...(typeof value.defaultValue === 'string' && value.defaultValue.length > 0
+      ? { defaultValue: value.defaultValue }
+      : {}),
+    ...(syncState ? { syncState } : {}),
+  };
+}
+
+function normalizeTableNodeData(value: unknown): TableNodeData | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+
+  const tableName = typeof value.tableName === 'string' && value.tableName.trim().length > 0
+    ? value.tableName.trim()
+    : undefined;
+
+  if (!tableName) {
+    return null;
+  }
+
+  const columns = Array.isArray(value.columns)
+    ? value.columns
+      .map((column) => normalizeColumn(column))
+      .filter((column): column is ColumnDef => Boolean(column))
+    : [];
+  const syncState = normalizeSyncState(value.syncState);
+
+  return {
+    tableName,
+    columns,
+    ...(typeof value.groupId === 'string' && value.groupId.trim().length > 0
+      ? { groupId: value.groupId }
+      : {}),
+    ...(syncState ? { syncState } : {}),
+  };
+}
+
+function normalizePosition(value: unknown) {
+  if (!isRecord(value)) {
+    return { x: 0, y: 0 };
+  }
+
+  return {
+    x: parseNumber(value.x) ?? 0,
+    y: parseNumber(value.y) ?? 0,
+  };
+}
+
 function asTableNodes(value: unknown): TableNode[] {
-  return Array.isArray(value) ? (value as TableNode[]) : [];
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  return value
+    .map((item, index) => {
+      if (!isRecord(item)) {
+        return null;
+      }
+
+      const data = normalizeTableNodeData(item.data);
+      if (!data) {
+        return null;
+      }
+
+      return {
+        id: typeof item.id === 'string' && item.id.trim().length > 0 ? item.id : `table-${index + 1}`,
+        type: 'table' as const,
+        position: normalizePosition(item.position),
+        data,
+      };
+    })
+    .filter((node): node is TableNode => Boolean(node));
 }
 
 function asRelationEdges(value: unknown): RelationEdge[] {
-  return Array.isArray(value) ? (value as RelationEdge[]) : [];
+  if (!Array.isArray(value)) {
+    return [];
+  }
+
+  const edges: RelationEdge[] = [];
+  value.forEach((item, index) => {
+    if (!isRecord(item)) {
+      return;
+    }
+
+    const source = typeof item.source === 'string' && item.source.trim().length > 0
+      ? item.source
+      : undefined;
+    const target = typeof item.target === 'string' && item.target.trim().length > 0
+      ? item.target
+      : undefined;
+    if (!source || !target) {
+      return;
+    }
+
+    const relationType = isRecord(item.data) && typeof item.data.relationType === 'string'
+      && VALID_RELATION_TYPES.has(item.data.relationType as RelationType)
+      ? item.data.relationType as RelationType
+      : undefined;
+
+    const edge: RelationEdge = {
+      id: typeof item.id === 'string' && item.id.trim().length > 0 ? item.id : `edge-${index + 1}`,
+      type: 'relation',
+      source,
+      target,
+      ...(typeof item.sourceHandle === 'string' ? { sourceHandle: item.sourceHandle } : {}),
+      ...(typeof item.targetHandle === 'string' ? { targetHandle: item.targetHandle } : {}),
+      ...(relationType ? { data: { relationType } } : {}),
+    };
+
+    edges.push(edge);
+  });
+
+  return edges;
 }
 
 function asGroups(value: unknown): DatabaseGroup[] {
@@ -348,13 +529,10 @@ export function normalizeDatabaseDocument(
   }
 
   const viewport = isRecord(content.viewport)
-    && Number.isFinite(content.viewport.x)
-    && Number.isFinite(content.viewport.y)
-    && Number.isFinite(content.viewport.zoom)
     ? {
-        x: Number(content.viewport.x),
-        y: Number(content.viewport.y),
-        zoom: Number(content.viewport.zoom),
+        x: parseNumber(content.viewport.x) ?? 0,
+        y: parseNumber(content.viewport.y) ?? 0,
+        zoom: parseNumber(content.viewport.zoom) ?? 1,
       }
     : { x: 0, y: 0, zoom: 1 };
 
@@ -392,12 +570,18 @@ export function normalizeDatabaseDocument(
   return migrateLegacyDemoTemplate(document);
 }
 
-export function getVisibleDatabaseGraph(
-  document: DatabaseERDocument,
+export function getVisibleDatabaseGraph<
+  TNode extends { id: string; data: { groupId?: string } },
+  TEdge extends { id: string; source: string; target: string },
+>(
+  document: {
+    nodes: TNode[];
+    edges: TEdge[];
+  },
   selectedGroupId: string,
 ): {
-  nodes: TableNode[];
-  edges: RelationEdge[];
+  nodes: TNode[];
+  edges: TEdge[];
 } {
   if (selectedGroupId === ALL_DATABASE_GROUP_ID) {
     return {

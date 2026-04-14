@@ -96,6 +96,16 @@ describe('database compare helpers', () => {
     expect(archiveLog?.data.columns.every((column) => column.displayStatus === 'deleted_intent')).toBe(true);
   });
 
+  it('keeps display-only status fields out of the source document', () => {
+    const document = createEmptyDatabaseDocument('demo');
+    const compareResult = compareDatabaseSchemas(document, createMockRemoteSnapshot(document));
+
+    void buildDisplayNodes(document, compareResult);
+
+    expect(document.nodes.every((node) => !('displayStatus' in node.data))).toBe(true);
+    expect(document.nodes.every((node) => node.data.columns.every((column) => !('displayStatus' in column)))).toBe(true);
+  });
+
   it('pull merges remote-only fields while keeping local-only fields', () => {
     const document = createEmptyDatabaseDocument('demo');
     const compareResult = compareDatabaseSchemas(document, createMockRemoteSnapshot(document));

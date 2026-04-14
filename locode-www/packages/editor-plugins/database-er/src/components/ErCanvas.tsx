@@ -11,6 +11,7 @@ import {
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import {
+  getPluginCommandAccess,
   getPluginFeedbackAccess,
   type CanvasRendererRenderContext,
 } from '@shenbi/editor-plugin-api';
@@ -35,7 +36,6 @@ import {
   compareDatabaseSchemas,
   createMockRemoteSnapshot,
   getRemoteProjectionNodeId,
-  isCurrentMockRemoteSnapshot,
 } from '../compare';
 import { RelationEdge } from '../edges/RelationEdge';
 import {
@@ -51,11 +51,17 @@ import { useDatabaseErStore } from '../store';
 import type {
   ColumnDef,
   DatabaseCompareResult,
+  DatabaseERDisplayDocument,
   DatabaseERDocument,
-  RelationEdge as TypedRelationEdge,
+  DatabaseResourceDraftOpenResult,
+  DisplayTableNode,
+  InteractiveRelationEdge,
+  InteractiveTableNode,
+  RelationEdge as PersistedRelationEdge,
   SchemaStatus,
-  TableNode as TypedTableNode,
+  TableNode as PersistedTableNode,
 } from '../types';
+import { buildInteractiveRelationEdges, buildInteractiveTableNodes } from '../view-model';
 import { buildErMinimapModel } from './er-minimap';
 import '../styles/er.css';
 
@@ -78,9 +84,9 @@ function getNonSelectionChanges<T extends { type: string }>(changes: readonly T[
 }
 
 function mergeRuntimeNodes(
-  nextNodes: TypedTableNode[],
-  previousNodes: TypedTableNode[],
-): TypedTableNode[] {
+  nextNodes: InteractiveTableNode[],
+  previousNodes: InteractiveTableNode[],
+): InteractiveTableNode[] {
   const previousNodeMap = new Map(previousNodes.map((node) => [node.id, node]));
   return nextNodes.map((node) => {
     const previousNode = previousNodeMap.get(node.id);
@@ -110,7 +116,7 @@ function hasPersistentEdgeChanges(changes: readonly { type: string }[]) {
 
 function syncRemoteProjectionPositions(
   compareResult: DatabaseCompareResult,
-  nextCanvasNodes: TypedTableNode[],
+  nextCanvasNodes: InteractiveTableNode[],
 ): DatabaseCompareResult {
   const projectionNodeMap = new Map(
     nextCanvasNodes
@@ -155,7 +161,7 @@ function scopeCompareResult(compareResult: DatabaseCompareResult, tableName?: st
   };
 }
 
-function autoLayout(nodes: TypedTableNode[]): TypedTableNode[] {
+function autoLayout(nodes: PersistedTableNode[]): PersistedTableNode[] {
   const gapX = 320;
   const gapY = 260;
   const cols = 3;
@@ -181,7 +187,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   const hasFileId = fileId.length > 0;
   const fallbackName = context.file.name ?? '未命名数据库';
   const reactFlowWrapper = useRef<HTMLDivElement>(null);
-  const reactFlowInstance = useRef<ReactFlowInstance<TypedTableNode, TypedRelationEdge> | null>(null);
+  const reactFlowInstance = useRef<ReactFlowInstance<InteractiveTableNode, InteractiveRelationEdge> | null>(null);
   const runtimeReadyRef = useRef(context.canvasHost.interaction?.onRuntimeReady);
   const viewportRef = useRef({ x: 0, y: 0, zoom: 1 });
   const zoomMenuRef = useRef<HTMLDivElement>(null);
@@ -203,6 +209,10 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   const [isNodeDragging, setIsNodeDragging] = useState(false);
   const feedbackAccess = useMemo(
     () => (context.environment.pluginContext ? getPluginFeedbackAccess(context.environment.pluginContext) : undefined),
+    [context.environment.pluginContext],
+  );
+  const commandAccess = useMemo(
+    () => (context.environment.pluginContext ? getPluginCommandAccess(context.environment.pluginContext) : undefined),
     [context.environment.pluginContext],
   );
 
@@ -227,6 +237,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   const setDocument = useDatabaseErStore((state) => state.setDocument);
   const setActiveDatabaseId = useDatabaseErStore((state) => state.setActiveDatabaseId);
   const setCompareResult = useDatabaseErStore((state) => state.setCompareResult);
+  const clearCompareResult = useDatabaseErStore((state) => state.clearCompareResult);
   const setComparePanelOpen = useDatabaseErStore((state) => state.setComparePanelOpen);
   const setCompareFilters = useDatabaseErStore((state) => state.setCompareFilters);
   const setFocusedCompareTable = useDatabaseErStore((state) => state.setFocusedCompareTable);
@@ -271,31 +282,6 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   ]);
 
   useEffect(() => {
-    if (
-      !hasFileId
-      || !currentDocument
-      || autoDiffFileIdRef.current === fileId
-    ) {
-      return;
-    }
-
-    autoDiffFileIdRef.current = fileId;
-    const currentRemoteSnapshot = compareResult?.remoteSnapshot;
-    const remoteSnapshot = currentRemoteSnapshot && isCurrentMockRemoteSnapshot(currentDocument, currentRemoteSnapshot)
-      ? currentRemoteSnapshot
-      : createMockRemoteSnapshot(currentDocument);
-    setCompareResult(fileId, compareDatabaseSchemas(currentDocument, remoteSnapshot));
-    setFocusedCompareTable(fileId, undefined);
-  }, [
-    compareResult?.remoteSnapshot,
-    currentDocument,
-    fileId,
-    hasFileId,
-    setCompareResult,
-    setFocusedCompareTable,
-  ]);
-
-  useEffect(() => {
     runtimeReadyRef.current = context.canvasHost.interaction?.onRuntimeReady;
   }, [context.canvasHost.interaction]);
 
@@ -312,7 +298,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     () => getVisibleDatabaseGraph(document, selectedGroupId),
     [document, selectedGroupId],
   );
-  const displayDocument = useMemo<DatabaseERDocument>(() => ({
+  const displayDocument = useMemo<DatabaseERDisplayDocument>(() => ({
     ...document,
     nodes: buildDisplayNodes(document, compareResult),
   }), [compareResult, document]);
@@ -397,15 +383,136 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     }
   }, [context.document, fileId, hasFileId, setDocument]);
 
-  const runDiff = useCallback((tableName?: string, options?: { openPanel?: boolean }) => {
+  const hydrateResourceDraft = useCallback(async (): Promise<{
+    kind: 'not-resource' | 'hydrated' | 'scan-failed';
+    compareResult?: DatabaseCompareResult;
+  }> => {
+    if (!hasFileId || !commandAccess) {
+      return { kind: 'not-resource' };
+    }
+
+    try {
+      const result = await commandAccess.execute('locode.database.openResourceDraft', {
+        fileId,
+        openTab: false,
+      }) as DatabaseResourceDraftOpenResult | undefined;
+
+      if (!result) {
+        return { kind: 'not-resource' };
+      }
+
+      setDocument(result.fileId, result.document);
+      setActiveDatabaseId(result.fileId);
+      setFocusedCompareTable(result.fileId, undefined);
+
+      if (result.remoteSnapshot) {
+        const nextCompareResult = compareDatabaseSchemas(
+          result.document,
+          result.remoteSnapshot,
+        );
+        setCompareResult(result.fileId, nextCompareResult);
+        return {
+          kind: 'hydrated',
+          compareResult: nextCompareResult,
+        };
+      }
+
+      clearCompareResult(result.fileId);
+      if (result.scanError) {
+        feedbackAccess?.notifications?.warning?.(
+          `物理表读取失败，可稍后重试：${result.scanError}`,
+        );
+      }
+      return { kind: 'scan-failed' };
+    } catch (error) {
+      if (error instanceof Error && error.message.includes('Command not found')) {
+        return { kind: 'not-resource' };
+      }
+      feedbackAccess?.notifications?.warning?.(
+        error instanceof Error && error.message
+          ? `数据库资源读取失败：${error.message}`
+          : '数据库资源读取失败',
+      );
+      return { kind: 'scan-failed' };
+    }
+  }, [
+    clearCompareResult,
+    commandAccess,
+    feedbackAccess,
+    fileId,
+    hasFileId,
+    setActiveDatabaseId,
+    setCompareResult,
+    setDocument,
+    setFocusedCompareTable,
+  ]);
+
+  useEffect(() => {
+    if (
+      !hasFileId
+      || !currentDocument
+      || autoDiffFileIdRef.current === fileId
+    ) {
+      return;
+    }
+
+    let cancelled = false;
+
+    const syncCompareResult = async () => {
+      if (!isMockDatabaseDocument(currentDocument)) {
+        const hydrated = await hydrateResourceDraft();
+        if (cancelled) {
+          return;
+        }
+        if (hydrated.kind === 'hydrated' || hydrated.kind === 'scan-failed') {
+          autoDiffFileIdRef.current = fileId;
+          return;
+        }
+      }
+
+      autoDiffFileIdRef.current = fileId;
+      const remoteSnapshot = compareResult?.remoteSnapshot ?? createMockRemoteSnapshot(currentDocument);
+      setCompareResult(fileId, compareDatabaseSchemas(currentDocument, remoteSnapshot));
+      setFocusedCompareTable(fileId, undefined);
+    };
+
+    void syncCompareResult();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    compareResult?.remoteSnapshot,
+    currentDocument,
+    fileId,
+    hasFileId,
+    hydrateResourceDraft,
+    setCompareResult,
+    setFocusedCompareTable,
+  ]);
+
+  const runDiff = useCallback(async (
+    tableName?: string,
+    options?: { openPanel?: boolean },
+  ) => {
     if (!hasFileId) {
       return undefined;
     }
-    const currentRemoteSnapshot = compareResult?.remoteSnapshot;
-    const remoteSnapshot = currentRemoteSnapshot && isCurrentMockRemoteSnapshot(document, currentRemoteSnapshot)
-      ? currentRemoteSnapshot
-      : createMockRemoteSnapshot(document);
-    const nextResult = compareDatabaseSchemas(document, remoteSnapshot);
+
+    let remoteSnapshot = compareResult?.remoteSnapshot;
+    if (!remoteSnapshot && !isMockDatabaseDocument(document)) {
+      const hydrated = await hydrateResourceDraft();
+      if (hydrated.kind === 'hydrated') {
+        remoteSnapshot = hydrated.compareResult?.remoteSnapshot;
+      } else if (hydrated.kind === 'scan-failed') {
+        return undefined;
+      }
+    }
+
+    const nextResult = compareDatabaseSchemas(
+      document,
+      remoteSnapshot ?? createMockRemoteSnapshot(document),
+    );
     setCompareResult(fileId, nextResult);
     if (options?.openPanel) {
       setComparePanelOpen(fileId, true);
@@ -420,6 +527,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     document,
     fileId,
     hasFileId,
+    hydrateResourceDraft,
     setComparePanelOpen,
     setCompareResult,
     setFocusedCompareTable,
@@ -442,11 +550,11 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     });
   }, [document.nodes, fileId, hasFileId, setFocusedCompareTable]);
 
-  const executePull = useCallback((tableName?: string) => {
+  const executePull = useCallback(async (tableName?: string) => {
     if (!hasFileId) {
       return;
     }
-    const baseResult = runDiff(tableName, { openPanel: false });
+    const baseResult = await runDiff(tableName, { openPanel: false });
     if (!baseResult) {
       return;
     }
@@ -469,11 +577,11 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     setFocusedCompareTable,
   ]);
 
-  const executePush = useCallback((tableName?: string) => {
+  const executePush = useCallback(async (tableName?: string) => {
     if (!hasFileId) {
       return;
     }
-    const baseResult = runDiff(tableName, { openPanel: false });
+    const baseResult = await runDiff(tableName, { openPanel: false });
     if (!baseResult) {
       return;
     }
@@ -494,37 +602,35 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     setFocusedCompareTable,
   ]);
 
-  const interactiveNodes = useMemo<TypedTableNode[]>(() => visibleGraph.nodes.map((node): TypedTableNode => ({
-    ...node,
-      data: {
-        ...node.data,
-        highlightedColumnName: hoveredColumn?.nodeId === node.id ? hoveredColumn.columnName : null,
-        onHoverColumn: (columnName: string | null) => {
-          setHoveredColumn(columnName ? { nodeId: node.id, columnName } : null);
-        },
-        onEditTable: () => {
-          setSelectedNodeId(node.id);
-        },
-        onDiffTable: () => {
-          runDiff(node.data.tableName, { openPanel: true });
-        },
-      onPullTable: () => {
-        executePull(node.data.tableName);
+  const interactiveNodes = useMemo<InteractiveTableNode[]>(() => buildInteractiveTableNodes(
+    visibleGraph.nodes,
+    {
+      hoveredColumn,
+      onHoverColumn: (nodeId, columnName) => {
+        setHoveredColumn(columnName ? { nodeId, columnName } : null);
       },
-      onPushTable: () => {
-        executePush(node.data.tableName);
+      onEditTable: (nodeId) => {
+        setSelectedNodeId(nodeId);
+      },
+      onDiffTable: (tableName) => {
+        void runDiff(tableName, { openPanel: true });
+      },
+      onPullTable: (tableName) => {
+        void executePull(tableName);
+      },
+      onPushTable: (tableName) => {
+        void executePush(tableName);
       },
     },
-  })), [executePull, executePush, hoveredColumn, runDiff, visibleGraph.nodes]);
-  const interactiveEdges = useMemo<TypedRelationEdge[]>(() => visibleGraph.edges.map((edge): TypedRelationEdge => ({
-    ...edge,
-    data: {
-      ...edge.data,
-      isEmphasized: emphasizedEdgeIds.has(edge.id),
-      isDimmed: hasHoverFocus && !emphasizedEdgeIds.has(edge.id),
+  ), [executePull, executePush, hoveredColumn, runDiff, visibleGraph.nodes]);
+  const interactiveEdges = useMemo<InteractiveRelationEdge[]>(() => buildInteractiveRelationEdges(
+    visibleGraph.edges,
+    {
+      emphasizedEdgeIds,
+      hasHoverFocus,
     },
-  })), [emphasizedEdgeIds, hasHoverFocus, visibleGraph.edges]);
-  const [canvasNodes, setCanvasNodes] = useState<TypedTableNode[]>(interactiveNodes);
+  ), [emphasizedEdgeIds, hasHoverFocus, visibleGraph.edges]);
+  const [canvasNodes, setCanvasNodes] = useState<InteractiveTableNode[]>(interactiveNodes);
   const selectedVisibleNodes = useMemo(() => (
     selectedNodeId && visibleNodeIds.has(selectedNodeId)
       ? canvasNodes.filter((node) => node.id === selectedNodeId)
@@ -640,23 +746,31 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     };
   }, []);
 
-  const onNodesChange: OnNodesChange<TypedTableNode> = useCallback((changes) => {
+  const onNodesChange: OnNodesChange<InteractiveTableNode> = useCallback((changes) => {
     const nonSelectionChanges = getNonSelectionChanges(changes);
     if (nonSelectionChanges.length === 0) {
       return;
     }
-    const nextCanvasNodes = applyNodeChanges(nonSelectionChanges, canvasNodes) as TypedTableNode[];
+    const nextCanvasNodes = applyNodeChanges(nonSelectionChanges, canvasNodes) as InteractiveTableNode[];
     setCanvasNodes(nextCanvasNodes);
 
-    const documentNodeIds = new Set(document.nodes.map((node: TypedTableNode) => node.id));
+    const documentNodeIds = new Set(document.nodes.map((node: PersistedTableNode) => node.id));
     const nextVisibleNodeMap = new Map(
       nextCanvasNodes
-        .filter((node: TypedTableNode) => documentNodeIds.has(node.id))
-        .map((node: TypedTableNode) => [node.id, node]),
+        .filter((node: InteractiveTableNode) => documentNodeIds.has(node.id))
+        .map((node: InteractiveTableNode) => [node.id, node]),
     );
     const nextDocument = {
       ...document,
-      nodes: document.nodes.map((node: TypedTableNode) => nextVisibleNodeMap.get(node.id) ?? node),
+      nodes: document.nodes.map((node: PersistedTableNode) => {
+        const runtimeNode = nextVisibleNodeMap.get(node.id);
+        return runtimeNode
+          ? {
+              ...node,
+              position: { ...runtimeNode.position },
+            }
+          : node;
+      }),
     };
 
     setDocument(fileId, nextDocument);
@@ -669,21 +783,32 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     }
   }, [canvasNodes, compareResult, context.document, document, fileId, setCompareResult, setDocument]);
 
-  const onEdgesChange: OnEdgesChange<TypedRelationEdge> = useCallback((changes) => {
+  const onEdgesChange: OnEdgesChange<InteractiveRelationEdge> = useCallback((changes) => {
     const nonSelectionChanges = getNonSelectionChanges(changes);
     if (nonSelectionChanges.length === 0) {
       return;
     }
-    const nextVisibleEdges = applyEdgeChanges(nonSelectionChanges, editableVisibleGraph.edges) as TypedRelationEdge[];
-    const nextVisibleEdgeMap = new Map(nextVisibleEdges.map((edge: TypedRelationEdge) => [edge.id, edge]));
+    const nextVisibleEdges = applyEdgeChanges(nonSelectionChanges, editableVisibleGraph.edges) as InteractiveRelationEdge[];
+    const nextVisibleEdgeMap = new Map(nextVisibleEdges.map((edge: InteractiveRelationEdge) => [edge.id, edge]));
     const nextDocument = {
       ...document,
       edges: document.edges
-        .filter((edge: TypedRelationEdge) => (
+        .filter((edge: PersistedRelationEdge) => (
           nextVisibleEdgeMap.has(edge.id)
-          || !editableVisibleGraph.edges.some((item: TypedRelationEdge) => item.id === edge.id)
+          || !editableVisibleGraph.edges.some((item: PersistedRelationEdge) => item.id === edge.id)
         ))
-        .map((edge: TypedRelationEdge) => nextVisibleEdgeMap.get(edge.id) ?? edge),
+        .map((edge: PersistedRelationEdge) => {
+          const nextEdge = nextVisibleEdgeMap.get(edge.id);
+          return nextEdge
+            ? {
+                ...edge,
+                source: nextEdge.source,
+                target: nextEdge.target,
+                ...(nextEdge.sourceHandle ? { sourceHandle: nextEdge.sourceHandle } : {}),
+                ...(nextEdge.targetHandle ? { targetHandle: nextEdge.targetHandle } : {}),
+              }
+            : edge;
+        }),
     };
 
     setDocument(fileId, nextDocument);
@@ -711,7 +836,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
           data: { relationType },
         },
         document.edges,
-      ) as TypedRelationEdge[],
+      ) as PersistedRelationEdge[],
     });
     setPendingConnection(null);
   };
@@ -794,7 +919,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     const droppedTableName = tableName || 'NEW_TABLE';
     if (
       !reactFlowWrapper.current
-      || document.nodes.some((node: TypedTableNode) => node.data.tableName === droppedTableName)
+      || document.nodes.some((node: PersistedTableNode) => node.data.tableName === droppedTableName)
     ) {
       return;
     }
@@ -826,7 +951,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   const handleUpdateColumns = useCallback((nodeId: string, nextColumns: ColumnDef[]) => {
     replaceDocument({
       ...document,
-      nodes: document.nodes.map((node: TypedTableNode) => (
+      nodes: document.nodes.map((node: PersistedTableNode) => (
         node.id === nodeId
           ? {
               ...node,
@@ -843,7 +968,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   const handleUpdateTableName = useCallback((nodeId: string, name: string) => {
     replaceDocument({
       ...document,
-      nodes: document.nodes.map((node: TypedTableNode) => (
+      nodes: document.nodes.map((node: PersistedTableNode) => (
         node.id === nodeId
           ? {
               ...node,
@@ -860,11 +985,11 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   const handleAutoLayout = () => {
     const nextVisibleNodes = autoLayout(editableVisibleGraph.nodes);
     const nextVisibleNodeMap = new Map(
-      nextVisibleNodes.map((node: TypedTableNode) => [node.id, node.position]),
+      nextVisibleNodes.map((node: PersistedTableNode) => [node.id, node.position]),
     );
     replaceDocument({
       ...document,
-      nodes: document.nodes.map((node: TypedTableNode) => (
+      nodes: document.nodes.map((node: PersistedTableNode) => (
         visibleNodeIds.has(node.id)
           ? {
               ...node,
@@ -913,9 +1038,14 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
 
   const selectedNode = useMemo(() => (
     selectedNodeId
-      ? displayDocument.nodes.find((node: TypedTableNode) => node.id === selectedNodeId) ?? null
+      ? displayDocument.nodes.find((node: DisplayTableNode) => node.id === selectedNodeId) ?? null
       : null
   ), [displayDocument.nodes, selectedNodeId]);
+  const selectedDocumentNode = useMemo(() => (
+    selectedNodeId
+      ? document.nodes.find((node: PersistedTableNode) => node.id === selectedNodeId) ?? null
+      : null
+  ), [document.nodes, selectedNodeId]);
 
   const pushPreviewCount = compareResult?.pushPreview.length ?? 0;
   const pullPreviewCount = compareResult?.pullPreview.length ?? 0;
@@ -943,18 +1073,20 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
             <PlusSquare size={16} />
             <span>新建表</span>
           </button>
-          <button type="button" className="er-canvas__secondary-button" onClick={() => runDiff(undefined, { openPanel: true })}>
+          <button type="button" className="er-canvas__secondary-button" onClick={() => { void runDiff(undefined, { openPanel: true }); }}>
             <GitCompareArrows size={16} />
             <span>Diff</span>
           </button>
-          <button type="button" className="er-canvas__secondary-button" onClick={() => executePull()}>
+          <button type="button" className="er-canvas__secondary-button" onClick={() => { void executePull(); }}>
             <Download size={16} />
             <span>同步</span>
           </button>
           <button
             type="button"
             className={`er-canvas__sync-button${pushPreviewCount > 0 ? ' er-canvas__sync-button--active' : ''}`}
-            onClick={() => executePush()}
+            onClick={() => {
+              void executePush();
+            }}
           >
             <Upload size={16} />
             <span>发布{pushPreviewCount > 0 ? ` (${pushPreviewCount})` : ''}</span>
@@ -1127,25 +1259,30 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
         onFiltersChange={(filters) => setCompareFilters(fileId, filters)}
         onFocusTable={focusTableOnCanvas}
         onDiffTable={(tableName) => {
-          runDiff(tableName, { openPanel: true });
+          void runDiff(tableName, { openPanel: true });
           focusTableOnCanvas(tableName);
         }}
         onPullTable={(tableName) => {
-          executePull(tableName);
+          void executePull(tableName);
           focusTableOnCanvas(tableName);
         }}
         onPushTable={(tableName) => {
-          executePush(tableName);
+          void executePush(tableName);
           focusTableOnCanvas(tableName);
         }}
-        onPullAll={() => executePull()}
-        onPushAll={() => executePush()}
+        onPullAll={() => {
+          void executePull();
+        }}
+        onPushAll={() => {
+          void executePush();
+        }}
       />
 
       {selectedNode ? (
         <TableManager
           key={selectedNode.id}
-          node={selectedNode}
+          documentNode={selectedDocumentNode}
+          displayNode={selectedNode}
           onClose={() => setSelectedNodeId(null)}
           onUpdateColumns={handleUpdateColumns}
           onUpdateTableName={handleUpdateTableName}

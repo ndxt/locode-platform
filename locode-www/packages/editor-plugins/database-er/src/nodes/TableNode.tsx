@@ -13,18 +13,16 @@ import {
   Trash2,
   Upload,
 } from 'lucide-react';
-import type { ColumnDef, TableNode as TypedTableNode } from '../types';
+import type { DisplayColumn, InteractiveTableNode } from '../types';
 import '../styles/er.css';
 
-interface TableNodeProps extends NodeProps<TypedTableNode> {
+interface TableNodeProps extends NodeProps<InteractiveTableNode> {
   onDeleteTable?: (nodeId: string) => void;
-  onUpdateTableName?: (nodeId: string, name: string) => void;
-  onUpdateColumns?: (nodeId: string, columns: ColumnDef[]) => void;
 }
 
 type TableHeaderAction = 'diff' | 'pull' | 'push';
 
-function getHeaderActions(status: TypedTableNode['data']['displayStatus']) {
+function getHeaderActions(status: InteractiveTableNode['data']['displayStatus']) {
   switch (status) {
     case 'different':
       return ['diff', 'pull', 'push'] as TableHeaderAction[];
@@ -39,7 +37,7 @@ function getHeaderActions(status: TypedTableNode['data']['displayStatus']) {
   }
 }
 
-function canEditTable(status: TypedTableNode['data']['displayStatus']) {
+function canEditTable(status: InteractiveTableNode['data']['displayStatus']) {
   switch (status) {
     case 'synced':
     case 'different':
@@ -52,7 +50,7 @@ function canEditTable(status: TypedTableNode['data']['displayStatus']) {
   }
 }
 
-function getColumnRoleClass(column: ColumnDef) {
+function getColumnRoleClass(column: DisplayColumn) {
   if (column.isPrimaryKey) {
     return 'er-table-node__col-icon--primary';
   }
@@ -62,11 +60,9 @@ function getColumnRoleClass(column: ColumnDef) {
   return 'er-table-node__col-icon--plain';
 }
 
-function getRowClassName(column: ColumnDef) {
+function getRowClassName(column: DisplayColumn) {
   const classes = ['er-table-node__row'];
-  if (column.displayStatus) {
-    classes.push(`er-table-node__row--display-${column.displayStatus}`);
-  }
+  classes.push(`er-table-node__row--display-${column.displayStatus}`);
   if (column.isPrimaryKey) {
     classes.push('er-table-node__row--primary');
   }
@@ -79,7 +75,7 @@ function getRowClassName(column: ColumnDef) {
   return classes.join(' ');
 }
 
-function renderStatusIcon(status: TypedTableNode['data']['displayStatus']) {
+function renderStatusIcon(status: InteractiveTableNode['data']['displayStatus']) {
   switch (status) {
     case 'synced':
       return <CircleCheck size={13} strokeWidth={2.4} />;
@@ -96,7 +92,7 @@ function renderStatusIcon(status: TypedTableNode['data']['displayStatus']) {
   }
 }
 
-function renderColumnRole(column: ColumnDef) {
+function renderColumnRole(column: DisplayColumn) {
   if (column.isPrimaryKey || column.isForeignKey) {
     return <Key size={11} strokeWidth={2.2} />;
   }
@@ -115,7 +111,7 @@ export function TableNode({
     <div
       className={[
         'er-table-node',
-        data.displayStatus ? `er-table-node--display-${data.displayStatus}` : '',
+        `er-table-node--display-${data.displayStatus}`,
         data.isRemoteProjection ? 'er-table-node--remote-projection' : '',
         selected ? 'er-table-node--selected' : '',
         data.syncState ? `er-table-node--sync-${data.syncState}` : '',
@@ -130,8 +126,8 @@ export function TableNode({
           <span
             className={[
               'er-table-node__icon',
-              data.displayStatus ? `er-table-node__icon--${data.displayStatus}` : '',
-            ].filter(Boolean).join(' ')}
+              `er-table-node__icon--${data.displayStatus}`,
+            ].join(' ')}
             aria-hidden="true"
           >
             {renderStatusIcon(data.displayStatus)}

@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Tabs, Table, Button, Input, Select, Checkbox } from 'antd';
 import { X, ExternalLink, Play, Plus, Trash2 } from 'lucide-react';
-import type { ColumnDef, DisplaySchemaStatus, TableNode } from '../types';
+import type { ColumnDef, DisplayColumn, DisplaySchemaStatus, DisplayTableNode, TableNode } from '../types';
 import '../styles/er.css';
 
 export interface TableManagerProps {
-  node: TableNode;
+  documentNode: TableNode | null;
+  displayNode: DisplayTableNode;
   onClose: () => void;
   onUpdateColumns: (nodeId: string, columns: ColumnDef[]) => void;
   onUpdateTableName: (nodeId: string, name: string) => void;
@@ -24,33 +25,33 @@ function clampDrawerHeight(nextHeight: number) {
   return Math.min(Math.max(320, nextHeight), maxHeight);
 }
 
-function getColumnDisplayStatus(column: ColumnDef): DisplaySchemaStatus {
-  return column.displayStatus ?? 'synced';
-}
-
-function isReadonlyColumn(column: ColumnDef) {
-  const displayStatus = getColumnDisplayStatus(column);
-  return column.isProjected || displayStatus === 'deleted_intent' || displayStatus === 'remote_missing';
-}
-
-function toPersistedColumns(columns: ColumnDef[]) {
-  return columns
-    .filter((column) => !column.isProjected)
-    .map(({ isProjected: _isProjected, displayStatus: _displayStatus, ...rest }) => rest);
+function isReadonlyColumn(column: DisplayColumn, hasPersistentSource: boolean) {
+  return !hasPersistentSource || column.isProjected || column.displayStatus === 'deleted_intent' || column.displayStatus === 'remote_missing';
 }
 
 function renderReadonlyCell(text: string | undefined, extraClassName?: string) {
   return <span className={`er-table-drawer__cell-text${extraClassName ? ` ${extraClassName}` : ''}`}>{text ?? ''}</span>;
 }
 
-export function TableManager({ node, onClose, onUpdateColumns, onUpdateTableName: _onUpdateTableName }: TableManagerProps) {
+export function TableManager({
+  documentNode,
+  displayNode,
+  onClose,
+  onUpdateColumns,
+  onUpdateTableName: _onUpdateTableName,
+}: TableManagerProps) {
   const [activeTab, setActiveTab] = useState('structure');
-  const [sqlQuery, setSqlQuery] = useState(`SELECT * FROM ${node.data.tableName} LIMIT 100;`);
+  const [sqlQuery, setSqlQuery] = useState(`SELECT * FROM ${displayNode.data.tableName} LIMIT 100;`);
   const [drawerHeight, setDrawerHeight] = useState(() => clampDrawerHeight(Math.round(window.innerHeight * 0.52)));
   const resizeStateRef = useRef<{ startY: number; startHeight: number } | null>(null);
 
-  const columns = node.data.columns;
-  const persistedColumns = useMemo(() => toPersistedColumns(columns), [columns]);
+  const displayColumns = displayNode.data.columns;
+  const persistedColumns = documentNode?.data.columns ?? [];
+  const hasPersistentSource = Boolean(documentNode);
+
+  useEffect(() => {
+    setSqlQuery(`SELECT * FROM ${displayNode.data.tableName} LIMIT 100;`);
+  }, [displayNode.data.tableName]);
 
   useEffect(() => {
     const handlePointerMove = (event: PointerEvent) => {
@@ -82,25 +83,39 @@ export function TableManager({ node, onClose, onUpdateColumns, onUpdateTableName
     document.body.style.cursor = 'ns-resize';
   };
 
-  const handleUpdateColumn = (index: number, changes: Partial<ColumnDef>) => {
-    const targetColumn = columns[index];
-    if (!targetColumn || isReadonlyColumn(targetColumn)) {
+  const handleUpdateColumn = (columnName: string, changes: Partial<ColumnDef>) => {
+    if (!documentNode) {
       return;
     }
-    const nextColumns = [...columns];
-    nextColumns[index] = { ...nextColumns[index], ...changes } as ColumnDef;
-    onUpdateColumns(node.id, toPersistedColumns(nextColumns));
+
+    const columnIndex = persistedColumns.findIndex((column) => column.name === columnName);
+    const targetColumn = columnIndex >= 0 ? persistedColumns[columnIndex] : undefined;
+    const displayColumn = displayColumns.find((column) => column.name === columnName);
+    if (!targetColumn || !displayColumn || isReadonlyColumn(displayColumn, true)) {
+      return;
+    }
+
+    const nextColumns = [...persistedColumns];
+    nextColumns[columnIndex] = { ...nextColumns[columnIndex], ...changes } as ColumnDef;
+    onUpdateColumns(documentNode.id, nextColumns);
   };
 
   const handleAddColumn = () => {
-    onUpdateColumns(node.id, [
+    if (!documentNode) {
+      return;
+    }
+
+    onUpdateColumns(documentNode.id, [
       ...persistedColumns,
-      { name: 'NEW_FIELD', type: 'VARCHAR(50)', syncState: 'added', displayStatus: 'local_only' },
+      { name: 'NEW_FIELD', type: 'VARCHAR(50)', syncState: 'added' },
     ]);
   };
 
   const handleRemoveColumn = (columnName: string) => {
-    onUpdateColumns(node.id, persistedColumns.filter((column) => column.name !== columnName));
+    if (!documentNode) {
+      return;
+    }
+    onUpdateColumns(documentNode.id, persistedColumns.filter((column) => column.name !== columnName));
   };
 
   const mockDataRows = [
@@ -108,9 +123,11 @@ export function TableManager({ node, onClose, onUpdateColumns, onUpdateTableName
     { id: 2, name: 'Bob', role: 'Editor' },
   ];
 
+  const ddlColumns = documentNode?.data.columns ?? displayColumns;
+
   const generateDDL = () => {
-    let ddl = `CREATE TABLE ${node.data.tableName} (\n`;
-    columns.forEach((column, index) => {
+    let ddl = `CREATE TABLE ${displayNode.data.tableName} (\n`;
+    ddlColumns.forEach((column, index) => {
       ddl += `  ${column.name} ${column.type}`;
       if (column.notNull || column.isPrimaryKey) {
         ddl += ' NOT NULL';
@@ -127,7 +144,7 @@ export function TableManager({ node, onClose, onUpdateColumns, onUpdateTableName
       if (column.isPrimaryKey) {
         ddl += ' PRIMARY KEY';
       }
-      if (index < columns.length - 1) {
+      if (index < ddlColumns.length - 1) {
         ddl += ',\n';
       }
     });
@@ -141,27 +158,24 @@ export function TableManager({ node, onClose, onUpdateColumns, onUpdateTableName
       dataIndex: 'displayStatus',
       key: 'displayStatus',
       width: 96,
-      render: (_value: DisplaySchemaStatus | undefined, record: ColumnDef) => {
-        const displayStatus = getColumnDisplayStatus(record);
-        return (
-          <span className={`er-status-badge er-status-badge--${displayStatus}`}>
-            {STATUS_LABEL_MAP[displayStatus]}
-          </span>
-        );
-      },
+      render: (_value: DisplaySchemaStatus | undefined, record: DisplayColumn) => (
+        <span className={`er-status-badge er-status-badge--${record.displayStatus}`}>
+          {STATUS_LABEL_MAP[record.displayStatus]}
+        </span>
+      ),
     },
     {
       title: '名称',
       dataIndex: 'name',
       key: 'name',
-      render: (text: string, record: ColumnDef, index: number) => (
-        isReadonlyColumn(record)
+      render: (text: string, record: DisplayColumn) => (
+        isReadonlyColumn(record, hasPersistentSource)
           ? renderReadonlyCell(text)
           : (
             <Input
               value={text}
               size="small"
-              onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleUpdateColumn(index, { name: e.target.value })}
+              onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleUpdateColumn(record.name, { name: e.target.value })}
             />
           )
       ),
@@ -171,8 +185,8 @@ export function TableManager({ node, onClose, onUpdateColumns, onUpdateTableName
       dataIndex: 'type',
       key: 'type',
       width: 160,
-      render: (text: string, record: ColumnDef, index: number) => (
-        isReadonlyColumn(record)
+      render: (text: string, record: DisplayColumn) => (
+        isReadonlyColumn(record, hasPersistentSource)
           ? renderReadonlyCell(text)
           : (
             <Select
@@ -192,7 +206,7 @@ export function TableManager({ node, onClose, onUpdateColumns, onUpdateTableName
                 { value: 'DECIMAL(10,2)', label: 'DECIMAL(10,2)' },
                 { value: 'BOOLEAN', label: 'BOOLEAN' },
               ]}
-              onChange={(value: string) => handleUpdateColumn(index, { type: value })}
+              onChange={(value: string) => handleUpdateColumn(record.name, { type: value })}
             />
           )
       ),
@@ -202,11 +216,11 @@ export function TableManager({ node, onClose, onUpdateColumns, onUpdateTableName
       dataIndex: 'isPrimaryKey',
       key: 'isPrimaryKey',
       width: 60,
-      render: (value: boolean, record: ColumnDef, index: number) => (
+      render: (value: boolean, record: DisplayColumn) => (
         <Checkbox
           checked={value}
-          disabled={isReadonlyColumn(record)}
-          onChange={(e: { target: { checked: boolean } }) => handleUpdateColumn(index, { isPrimaryKey: e.target.checked })}
+          disabled={isReadonlyColumn(record, hasPersistentSource)}
+          onChange={(e: { target: { checked: boolean } }) => handleUpdateColumn(record.name, { isPrimaryKey: e.target.checked })}
         />
       ),
     },
@@ -215,11 +229,11 @@ export function TableManager({ node, onClose, onUpdateColumns, onUpdateTableName
       dataIndex: 'notNull',
       key: 'notNull',
       width: 60,
-      render: (value: boolean, record: ColumnDef, index: number) => (
+      render: (value: boolean, record: DisplayColumn) => (
         <Checkbox
           checked={value}
-          disabled={isReadonlyColumn(record)}
-          onChange={(e: { target: { checked: boolean } }) => handleUpdateColumn(index, { notNull: e.target.checked })}
+          disabled={isReadonlyColumn(record, hasPersistentSource)}
+          onChange={(e: { target: { checked: boolean } }) => handleUpdateColumn(record.name, { notNull: e.target.checked })}
         />
       ),
     },
@@ -228,11 +242,11 @@ export function TableManager({ node, onClose, onUpdateColumns, onUpdateTableName
       dataIndex: 'autoIncrement',
       key: 'autoIncrement',
       width: 60,
-      render: (value: boolean, record: ColumnDef, index: number) => (
+      render: (value: boolean, record: DisplayColumn) => (
         <Checkbox
           checked={value}
-          disabled={isReadonlyColumn(record) || !record.isPrimaryKey || record.type !== 'INT'}
-          onChange={(e: { target: { checked: boolean } }) => handleUpdateColumn(index, { autoIncrement: e.target.checked })}
+          disabled={isReadonlyColumn(record, hasPersistentSource) || !record.isPrimaryKey || record.type !== 'INT'}
+          onChange={(e: { target: { checked: boolean } }) => handleUpdateColumn(record.name, { autoIncrement: e.target.checked })}
         />
       ),
     },
@@ -241,15 +255,15 @@ export function TableManager({ node, onClose, onUpdateColumns, onUpdateTableName
       dataIndex: 'defaultValue',
       key: 'defaultValue',
       width: 120,
-      render: (text: string, record: ColumnDef, index: number) => (
-        isReadonlyColumn(record)
+      render: (text: string, record: DisplayColumn) => (
+        isReadonlyColumn(record, hasPersistentSource)
           ? renderReadonlyCell(text || 'NULL', 'er-table-drawer__cell-text--muted')
           : (
             <Input
               value={text}
               size="small"
               placeholder="NULL"
-              onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleUpdateColumn(index, { defaultValue: e.target.value })}
+              onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleUpdateColumn(record.name, { defaultValue: e.target.value })}
             />
           )
       ),
@@ -259,15 +273,15 @@ export function TableManager({ node, onClose, onUpdateColumns, onUpdateTableName
       dataIndex: 'comment',
       key: 'comment',
       width: 180,
-      render: (text: string, record: ColumnDef, index: number) => (
-        isReadonlyColumn(record)
+      render: (text: string, record: DisplayColumn) => (
+        isReadonlyColumn(record, hasPersistentSource)
           ? renderReadonlyCell(text)
           : (
             <Input
               value={text}
               size="small"
               placeholder="备注"
-              onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleUpdateColumn(index, { comment: e.target.value })}
+              onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleUpdateColumn(record.name, { comment: e.target.value })}
             />
           )
       ),
@@ -276,8 +290,8 @@ export function TableManager({ node, onClose, onUpdateColumns, onUpdateTableName
       title: '',
       key: 'action',
       width: 48,
-      render: (_value: unknown, record: ColumnDef) => (
-        isReadonlyColumn(record)
+      render: (_value: unknown, record: DisplayColumn) => (
+        isReadonlyColumn(record, hasPersistentSource)
           ? null
           : (
             <Button
@@ -290,7 +304,7 @@ export function TableManager({ node, onClose, onUpdateColumns, onUpdateTableName
           )
       ),
     },
-  ]), [columns, node.id, persistedColumns]);
+  ]), [displayColumns, hasPersistentSource, persistedColumns]);
 
   return (
     <div
@@ -333,7 +347,7 @@ export function TableManager({ node, onClose, onUpdateColumns, onUpdateTableName
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
           <span style={{ fontSize: '13px', fontWeight: 600 }}>
-            {node.data.tableName}
+            {displayNode.data.tableName}
           </span>
         </div>
         <div style={{ display: 'flex', gap: '8px' }}>
@@ -368,19 +382,19 @@ export function TableManager({ node, onClose, onUpdateColumns, onUpdateTableName
               children: (
                 <div className="er-table-drawer__panel er-table-drawer__panel--structure" style={{ height: '100%', paddingBottom: '12px' }}>
                   <div style={{ marginBottom: '8px' }}>
-                    <Button size="small" type="primary" icon={<Plus size={14} />} onClick={handleAddColumn}>
+                    <Button size="small" type="primary" icon={<Plus size={14} />} onClick={handleAddColumn} disabled={!documentNode}>
                       添加字段
                     </Button>
                   </div>
                   <Table
                     className="er-table-drawer__table"
-                    dataSource={columns}
+                    dataSource={displayColumns}
                     columns={structureGridColumns}
-                    rowKey={(record) => `${record.name}-${record.displayStatus ?? 'synced'}`}
+                    rowKey={(record) => `${record.name}-${record.displayStatus}`}
                     pagination={false}
                     size="small"
                     bordered
-                    rowClassName={(record) => `er-table-drawer__row er-table-drawer__row--display-${getColumnDisplayStatus(record)}`}
+                    rowClassName={(record) => `er-table-drawer__row er-table-drawer__row--display-${record.displayStatus}`}
                   />
                 </div>
               ),
