@@ -1,4 +1,6 @@
 import type {
+  ClearAgentTraceSessionsResponse,
+  DeleteAgentTraceSessionResponse,
   AgentTraceSessionDetail,
   AgentTraceSessionSummary,
   AppendAgentTraceClientEventRequest,
@@ -67,4 +69,20 @@ export async function listAgentTraceSessions(): Promise<AgentTraceSessionSummary
 export async function getAgentTraceSession(sessionId: string): Promise<AgentTraceSessionDetail> {
   const response = await fetch(`${TRACE_BASE}/sessions/${encodeURIComponent(sessionId)}`);
   return readJsonResponse<AgentTraceSessionDetail>(response);
+}
+
+export async function deleteAgentTraceSession(
+  sessionId: string,
+): Promise<DeleteAgentTraceSessionResponse> {
+  const response = await fetch(`${TRACE_BASE}/sessions/${encodeURIComponent(sessionId)}`, {
+    method: 'DELETE',
+  });
+  return readJsonResponse<DeleteAgentTraceSessionResponse>(response);
+}
+
+export async function clearAgentTraceSessions(): Promise<ClearAgentTraceSessionsResponse> {
+  const response = await fetch(`${TRACE_BASE}/sessions`, {
+    method: 'DELETE',
+  });
+  return readJsonResponse<ClearAgentTraceSessionsResponse>(response);
 }

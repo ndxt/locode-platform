@@ -7,20 +7,26 @@ describe('OpenAICompatibleClient', () => {
   });
 
   it('sends json_object response format for blocking chat calls', async () => {
-    const fetchMock = vi.fn(async () => new Response(JSON.stringify({
-      choices: [
-        {
-          message: {
-            content: '{"ok":true}',
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  content: '{"ok":true}',
+                },
+              },
+            ],
+          }),
+          {
+            status: 200,
+            headers: {
+              'Content-Type': 'application/json',
+            },
           },
-        },
-      ],
-    }), {
-      status: 200,
-      headers: {
-        'Content-Type': 'application/json',
-      },
-    }));
+        ),
+    );
     vi.stubGlobal('fetch', fetchMock);
 
     const client = new OpenAICompatibleClient({
@@ -45,21 +51,51 @@ describe('OpenAICompatibleClient', () => {
     expect(body.temperature).toBe(0.6);
   });
 
-  it('omits thinking for models explicitly marked as non-thinking', async () => {
-    const fetchMock = vi.fn(async () => new Response(JSON.stringify({
-      choices: [
-        {
-          message: {
-            content: '{"ok":true}',
-          },
-        },
+  it('includes stream usage collection for streaming calls', () => {
+    const client = new OpenAICompatibleClient({
+      baseUrl: 'https://example.com/v1',
+      apiKey: 'test-key',
+    });
+
+    const summary = client.buildRequestDebugSummary(
+      'glm-4.7',
+      [
+        { role: 'system', content: 'system prompt' },
+        { role: 'user', content: 'user prompt' },
       ],
-    }), {
-      status: 200,
-      headers: {
-        'Content-Type': 'application/json',
+      undefined,
+      true,
+    );
+
+    expect(summary.requestBody).toMatchObject({
+      stream: true,
+      stream_options: {
+        include_usage: true,
       },
-    }));
+    });
+  });
+
+  it('omits thinking for models explicitly marked as non-thinking', async () => {
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  content: '{"ok":true}',
+                },
+              },
+            ],
+          }),
+          {
+            status: 200,
+            headers: {
+              'Content-Type': 'application/json',
+            },
+          },
+        ),
+    );
     vi.stubGlobal('fetch', fetchMock);
 
     const client = new OpenAICompatibleClient({
@@ -68,10 +104,14 @@ describe('OpenAICompatibleClient', () => {
       nonThinkingModels: ['gpt*'],
     });
 
-    await client.chat('gpt-5-codex', [
-      { role: 'system', content: 'system prompt' },
-      { role: 'user', content: 'user prompt' },
-    ], { type: 'enabled' });
+    await client.chat(
+      'gpt-5-codex',
+      [
+        { role: 'system', content: 'system prompt' },
+        { role: 'user', content: 'user prompt' },
+      ],
+      { type: 'enabled' },
+    );
 
     const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     const body = JSON.parse(String(init.body)) as {
@@ -81,12 +121,18 @@ describe('OpenAICompatibleClient', () => {
   });
 
   it('omits thinking for provider-prefixed models that match a non-thinking rule', async () => {
-    const fetchMock = vi.fn(async () => new Response(JSON.stringify({
-      choices: [{ message: { content: '{"ok":true}' } }],
-    }), {
-      status: 200,
-      headers: { 'Content-Type': 'application/json' },
-    }));
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            choices: [{ message: { content: '{"ok":true}' } }],
+          }),
+          {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          },
+        ),
+    );
     vi.stubGlobal('fetch', fetchMock);
 
     const client = new OpenAICompatibleClient({
@@ -96,10 +142,14 @@ describe('OpenAICompatibleClient', () => {
     });
 
     // "openai/gpt-4o-mini" should match the "gpt*" rule via its bare name
-    await client.chat('openai/gpt-4o-mini', [
-      { role: 'system', content: 'system prompt' },
-      { role: 'user', content: 'user prompt' },
-    ], { type: 'disabled' });
+    await client.chat(
+      'openai/gpt-4o-mini',
+      [
+        { role: 'system', content: 'system prompt' },
+        { role: 'user', content: 'user prompt' },
+      ],
+      { type: 'disabled' },
+    );
 
     const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     const body = JSON.parse(String(init.body)) as {
@@ -109,20 +159,26 @@ describe('OpenAICompatibleClient', () => {
   });
 
   it('includes thinking by default for models that are not in the denylist', async () => {
-    const fetchMock = vi.fn(async () => new Response(JSON.stringify({
-      choices: [
-        {
-          message: {
-            content: '{"ok":true}',
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            choices: [
+              {
+                message: {
+                  content: '{"ok":true}',
+                },
+              },
+            ],
+          }),
+          {
+            status: 200,
+            headers: {
+              'Content-Type': 'application/json',
+            },
           },
-        },
-      ],
-    }), {
-      status: 200,
-      headers: {
-        'Content-Type': 'application/json',
-      },
-    }));
+        ),
+    );
     vi.stubGlobal('fetch', fetchMock);
 
     const client = new OpenAICompatibleClient({
@@ -130,10 +186,14 @@ describe('OpenAICompatibleClient', () => {
       apiKey: 'test-key',
     });
 
-    await client.chat('GLM-4.7', [
-      { role: 'system', content: 'system prompt' },
-      { role: 'user', content: 'user prompt' },
-    ], { type: 'enabled' });
+    await client.chat(
+      'GLM-4.7',
+      [
+        { role: 'system', content: 'system prompt' },
+        { role: 'user', content: 'user prompt' },
+      ],
+      { type: 'enabled' },
+    );
 
     const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     const body = JSON.parse(String(init.body)) as {
@@ -143,12 +203,18 @@ describe('OpenAICompatibleClient', () => {
   });
 
   it('sends only enable_thinking bool for qwen* models, not the thinking object', async () => {
-    const fetchMock = vi.fn(async () => new Response(JSON.stringify({
-      choices: [{ message: { content: '{"ok":true}' } }],
-    }), {
-      status: 200,
-      headers: { 'Content-Type': 'application/json' },
-    }));
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            choices: [{ message: { content: '{"ok":true}' } }],
+          }),
+          {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          },
+        ),
+    );
     vi.stubGlobal('fetch', fetchMock);
 
     const client = new OpenAICompatibleClient({
@@ -158,10 +224,14 @@ describe('OpenAICompatibleClient', () => {
     });
 
     // enabled
-    await client.chat('qwen3.5-plus', [
-      { role: 'system', content: 'system prompt' },
-      { role: 'user', content: 'user prompt' },
-    ], { type: 'enabled' });
+    await client.chat(
+      'qwen3.5-plus',
+      [
+        { role: 'system', content: 'system prompt' },
+        { role: 'user', content: 'user prompt' },
+      ],
+      { type: 'enabled' },
+    );
 
     const [, initEnabled] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     const bodyEnabled = JSON.parse(String(initEnabled.body)) as {
@@ -172,10 +242,14 @@ describe('OpenAICompatibleClient', () => {
     expect(bodyEnabled.thinking).toBeUndefined();
 
     // disabled
-    await client.chat('qwen3.5-plus', [
-      { role: 'system', content: 'system prompt' },
-      { role: 'user', content: 'user prompt' },
-    ], { type: 'disabled' });
+    await client.chat(
+      'qwen3.5-plus',
+      [
+        { role: 'system', content: 'system prompt' },
+        { role: 'user', content: 'user prompt' },
+      ],
+      { type: 'disabled' },
+    );
 
     const [, initDisabled] = fetchMock.mock.calls[1] as unknown as [string, RequestInit];
     const bodyDisabled = JSON.parse(String(initDisabled.body)) as {
@@ -187,12 +261,18 @@ describe('OpenAICompatibleClient', () => {
   });
 
   it('does not use enable_thinking for non-qwen models even when enableThinkingModels is set', async () => {
-    const fetchMock = vi.fn(async () => new Response(JSON.stringify({
-      choices: [{ message: { content: '{"ok":true}' } }],
-    }), {
-      status: 200,
-      headers: { 'Content-Type': 'application/json' },
-    }));
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            choices: [{ message: { content: '{"ok":true}' } }],
+          }),
+          {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          },
+        ),
+    );
     vi.stubGlobal('fetch', fetchMock);
 
     const client = new OpenAICompatibleClient({
@@ -202,10 +282,14 @@ describe('OpenAICompatibleClient', () => {
     });
 
     // glm-4.7 is not a qwen* model — should get Format B (thinking object)
-    await client.chat('glm-4.7', [
-      { role: 'system', content: 'system prompt' },
-      { role: 'user', content: 'user prompt' },
-    ], { type: 'enabled' });
+    await client.chat(
+      'glm-4.7',
+      [
+        { role: 'system', content: 'system prompt' },
+        { role: 'user', content: 'user prompt' },
+      ],
+      { type: 'enabled' },
+    );
 
     const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit];
     const body = JSON.parse(String(init.body)) as {
@@ -225,28 +309,51 @@ describe('OpenAICompatibleClient', () => {
     });
 
     // Format A: gpt model
-    const gptSummary = client.buildRequestDebugSummary('gpt-4o-mini', [
-      { role: 'system', content: 'system prompt' },
-      { role: 'user', content: 'user prompt' },
-    ], { type: 'disabled' }, false);
+    const gptSummary = client.buildRequestDebugSummary(
+      'gpt-4o-mini',
+      [
+        { role: 'system', content: 'system prompt' },
+        { role: 'user', content: 'user prompt' },
+      ],
+      { type: 'disabled' },
+      false,
+    );
     expect(gptSummary).toMatchObject({ model: 'gpt-4o-mini', hasThinking: false });
     expect(gptSummary.thinking).toBeUndefined();
     expect(gptSummary.enableThinking).toBeUndefined();
 
     // Format B: GLM model
-    const glmSummary = client.buildRequestDebugSummary('GLM-4.7', [
-      { role: 'system', content: 'system prompt' },
-      { role: 'user', content: 'user prompt' },
-    ], { type: 'enabled' }, false);
-    expect(glmSummary).toMatchObject({ model: 'GLM-4.7', hasThinking: true, thinking: { type: 'enabled' } });
+    const glmSummary = client.buildRequestDebugSummary(
+      'GLM-4.7',
+      [
+        { role: 'system', content: 'system prompt' },
+        { role: 'user', content: 'user prompt' },
+      ],
+      { type: 'enabled' },
+      false,
+    );
+    expect(glmSummary).toMatchObject({
+      model: 'GLM-4.7',
+      hasThinking: true,
+      thinking: { type: 'enabled' },
+    });
     expect(glmSummary.enableThinking).toBeUndefined();
 
     // Format C: qwen model
-    const qwenSummary = client.buildRequestDebugSummary('qwen3.5-plus', [
-      { role: 'system', content: 'system prompt' },
-      { role: 'user', content: 'user prompt' },
-    ], { type: 'enabled' }, false);
-    expect(qwenSummary).toMatchObject({ model: 'qwen3.5-plus', hasThinking: true, enableThinking: true });
+    const qwenSummary = client.buildRequestDebugSummary(
+      'qwen3.5-plus',
+      [
+        { role: 'system', content: 'system prompt' },
+        { role: 'user', content: 'user prompt' },
+      ],
+      { type: 'enabled' },
+      false,
+    );
+    expect(qwenSummary).toMatchObject({
+      model: 'qwen3.5-plus',
+      hasThinking: true,
+      enableThinking: true,
+    });
     expect(qwenSummary.thinking).toBeUndefined();
   });
 });

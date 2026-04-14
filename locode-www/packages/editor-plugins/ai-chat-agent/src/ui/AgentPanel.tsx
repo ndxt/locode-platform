@@ -48,7 +48,6 @@ export interface AgentPanelProps {
 const DEBUG_LOG_NAMESPACE = 'ai-chat-agent';
 const DEBUG_LOG_KEY_PREFIX = 'debug-log:';
 const DEBUG_LOG_LOCAL_ENDPOINT = '/__shenbi_ai_agent_debug_log';
-const DEBUG_LOG_LOCAL_DIR = '.ai-debug/agent-turns';
 
 interface AgentTurnDebugLog {
   version: 2;
@@ -658,7 +657,7 @@ async function persistDebugLogToLocalDisk(log: AgentTurnDebugLog): Promise<void>
 }
 
 function formatDebugLogReference(debugLogName: string): string {
-  return `调试日志：${debugLogName}（本地：${DEBUG_LOG_LOCAL_DIR}/${debugLogName}）`;
+  return `调试日志：${debugLogName}`;
 }
 
 function dedupePlanTargets(targets: AgentPlanTarget[]): AgentPlanTarget[] {
@@ -1101,6 +1100,16 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
     },
     [commands, traceClientState.currentSessionId],
   );
+
+  const handleOpenCurrentTrace = React.useCallback(() => {
+    if (!commands.canExecute() || !traceClientState.currentSessionId) {
+      return;
+    }
+    void commands.execute('agentTrace.openSessionAnalysis', {
+      sessionId: traceClientState.currentSessionId,
+      label: lastSubmittedPromptRef.current ?? '当前运行',
+    });
+  }, [commands, traceClientState.currentSessionId]);
 
   const openChangedFilesInBackground = React.useCallback(
     async (files: AgentSummaryFileChange[]) => {
@@ -2199,6 +2208,7 @@ export function AgentPanel({ pluginContext, client }: AgentPanelProps) {
           <AgentMessageList
             messages={messages}
             onOpenFile={handleOpenFile}
+            onOpenTraceAnalysis={handleOpenCurrentTrace}
             onToggleThought={handleToggleThought}
             onToggleActivity={handleToggleActivity}
             onConfirmRequest={handleConfirmRequest}

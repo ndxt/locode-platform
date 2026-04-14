@@ -211,9 +211,9 @@ export type AgentLoopEvent =
   | { type: 'thought_complete'; agentRole: AgentRuntimeRole; taskId?: string; summary?: string }
   | { type: 'assistant_reset' }
   | { type: 'assistant_delta'; delta: string }
-  | { type: 'tool_call'; agentRole: AgentRuntimeRole; taskId?: string; toolName: string; input: Record<string, unknown> }
-  | { type: 'tool_result'; agentRole: AgentRuntimeRole; taskId?: string; toolName: string; ok: boolean; summary: string; output?: unknown }
-  | { type: 'plan_parsed'; agentRole: 'planner'; plan: AgentExecutionPlan }
+  | { type: 'tool_call'; agentRole: AgentRuntimeRole; taskId?: string; turnId?: string; toolName: string; input: Record<string, unknown> }
+  | { type: 'tool_result'; agentRole: AgentRuntimeRole; taskId?: string; turnId?: string; toolName: string; ok: boolean; summary: string; output?: unknown }
+  | { type: 'plan_parsed'; agentRole: 'planner'; turnId?: string; plan: AgentExecutionPlan }
   | { type: 'repair_triggered'; agentRole: AgentRuntimeRole; taskId?: string; reason: string; repairPrompt: string; turnId?: string }
   | { type: 'prepared_user_message'; content: string }
   | { type: 'error'; message: string; agentRole?: AgentRuntimeRole; taskId?: string }

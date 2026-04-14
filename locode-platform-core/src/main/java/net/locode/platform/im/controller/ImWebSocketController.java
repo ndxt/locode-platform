@@ -13,6 +13,7 @@ import org.springframework.messaging.handler.annotation.MessageMapping;
 import org.springframework.messaging.handler.annotation.Payload;
 import org.springframework.messaging.handler.annotation.SendTo;
 import org.springframework.messaging.simp.SimpMessageHeaderAccessor;
+import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.stereotype.Component;
 
 import java.security.Principal;
@@ -29,6 +30,16 @@ public class ImWebSocketController {
     @Autowired
     private ImGroupManager imGroupManager;
 
+    @Autowired
+    private SimpMessagingTemplate simpMessagingTemplate;
+
+    private void sendError(String userCode, String errorMsg) {
+        ImMessage err = new ImMessage();
+        err.setMsgType("E");
+        err.setContent(errorMsg);
+        simpMessagingTemplate.convertAndSendToUser(userCode, "/queue/errors", err);
+    }
+
     /**
      * 处理私聊消息
      * 客户端发送消息到 /chat/send/{receiver}
@@ -39,11 +50,14 @@ public class ImWebSocketController {
                                  @Payload ImMessage message,
                                  SimpMessageHeaderAccessor headerAccessor,
                                  Principal principal) {
-        //判断用户是否在线 simpUserRegistry.getUser(receiver);
-        // 从会话中获取发送者信息（实际项目中应该从认证信息中获取）
-        String sender = principal != null ? principal.getName() : message.getSender();
+        if (principal == null) {
+            logger.warn("未认证的 WebSocket 连接，拒绝处理消息");
+            return;
+        }
+        String sender = principal.getName();
         if (StringUtils.isBlank(sender) || StringUtils.isBlank(receiver)) {
             logger.warn("发送者或接收者为空: sender={}, receiver={}", sender, receiver);
+            sendError(sender, "发送者或接收者为空");
             return;
         }
         message.setSender(sender);
@@ -61,14 +75,20 @@ public class ImWebSocketController {
                                   @Payload ImMessage message,
                                   SimpMessageHeaderAccessor headerAccessor,
                                   Principal principal) {
-        String sender = principal != null ? principal.getName() : message.getSender();
+        if (principal == null) {
+            logger.warn("未认证的 WebSocket 连接，拒绝处理消息");
+            return;
+        }
+        String sender = principal.getName();
         if (StringUtils.isBlank(sender) || StringUtils.isBlank(groupId)) {
             logger.warn("发送者或群组ID为空: sender={}, groupId={}", sender, groupId);
+            sendError(sender, "发送者或群组ID为空");
             return;
         }
         // 验证发送者是否是群成员
         if (!imGroupManager.isGroupMember(groupId, sender)) {
             logger.warn("用户不是群成员，无法发送消息: user={}, groupId={}", sender, groupId);
+            sendError(sender, "您不是该群成员，无法发送消息");
             return;
         }
         message.setGroupId(groupId);
@@ -82,17 +102,16 @@ public class ImWebSocketController {
      */
     @MessageMapping("/read")
     public void handleReadMessage(@Payload JSONObject readInfo, Principal principal) {
-        String reader = principal != null ? principal.getName() : readInfo.getString("reader");
-        /*String msgType = readInfo.getString("msgType");
-        if (StringUtils.isBlank(reader) || StringUtils.isBlank(msgType)) {
+        if (principal == null) {
+            logger.warn("未认证的 WebSocket 连接，拒绝处理消息");
             return;
-        }*/
+        }
+        String reader = principal.getName();
         ImMessage readNotification = new ImMessage();
         readNotification.setSender(readInfo.getString("sender"));
         readNotification.setReceiver(reader);
         readNotification.setGroupId(readInfo.getString("groupId"));
         imMessageSender.handleReadMessage(readNotification);
-
     }
 
     /**
@@ -102,17 +121,18 @@ public class ImWebSocketController {
     @MessageMapping("/online")
     @SendTo("/topic/online")
     public ImMessage handleUserOnline(@Payload ImMessage message, Principal principal) {
-        String userCode = principal != null ? principal.getName() : message.getSender();
-        if (StringUtils.isNotBlank(userCode)) {
-            ImMessage onlineMessage = new ImMessage();
-            onlineMessage.setMsgType("O");
-            onlineMessage.setSender(userCode);
-            onlineMessage.setContent("用户上线");
-            onlineMessage.setSendTime(new java.util.Date());
-            logger.info("用户上线: {}", userCode);
-            return onlineMessage;
+        if (principal == null) {
+            logger.warn("未认证的 WebSocket 连接，拒绝处理消息");
+            return null;
         }
-        return null;
+        String userCode = principal.getName();
+        ImMessage onlineMessage = new ImMessage();
+        onlineMessage.setMsgType("O");
+        onlineMessage.setSender(userCode);
+        onlineMessage.setContent("用户上线");
+        onlineMessage.setSendTime(new java.util.Date());
+        logger.info("用户上线: {}", userCode);
+        return onlineMessage;
     }
 
     /**
@@ -122,16 +142,17 @@ public class ImWebSocketController {
     @MessageMapping("/offline")
     @SendTo("/topic/online")
     public ImMessage handleUserOffline(@Payload ImMessage message, Principal principal) {
-        String userCode = principal != null ? principal.getName() : message.getSender();
-        if (StringUtils.isNotBlank(userCode)) {
-            ImMessage offlineMessage = new ImMessage();
-            offlineMessage.setMsgType("F");
-            offlineMessage.setSender(userCode);
-            offlineMessage.setContent("用户下线");
-            offlineMessage.setSendTime(new java.util.Date());
-            logger.info("用户下线: {}", userCode);
-            return offlineMessage;
+        if (principal == null) {
+            logger.warn("未认证的 WebSocket 连接，拒绝处理消息");
+            return null;
         }
-        return null;
+        String userCode = principal.getName();
+        ImMessage offlineMessage = new ImMessage();
+        offlineMessage.setMsgType("F");
+        offlineMessage.setSender(userCode);
+        offlineMessage.setContent("用户下线");
+        offlineMessage.setSendTime(new java.util.Date());
+        logger.info("用户下线: {}", userCode);
+        return offlineMessage;
     }
 }

@@ -247,6 +247,7 @@ export function useAgentRunner(pluginContext?: PluginContext, client?: AgentChat
             void reportTraceEvent(sessionId, {
               event: {
                 kind: 'tool_call',
+                ...(event.turnId ? { turnId: event.turnId } : {}),
                 role: event.agentRole,
                 ...(event.taskId ? { taskId: event.taskId } : {}),
                 summary: event.toolName,
@@ -261,6 +262,7 @@ export function useAgentRunner(pluginContext?: PluginContext, client?: AgentChat
             void reportTraceEvent(sessionId, {
               event: {
                 kind: 'tool_result',
+                ...(event.turnId ? { turnId: event.turnId } : {}),
                 role: event.agentRole,
                 ...(event.taskId ? { taskId: event.taskId } : {}),
                 summary: `${event.toolName}: ${event.summary}`,
@@ -279,6 +281,7 @@ export function useAgentRunner(pluginContext?: PluginContext, client?: AgentChat
             void reportTraceEvent(sessionId, {
               event: {
                 kind: 'plan_parsed',
+                ...(event.turnId ? { turnId: event.turnId } : {}),
                 role: 'planner',
                 summary: event.plan.summary,
                 payload: {
@@ -292,13 +295,13 @@ export function useAgentRunner(pluginContext?: PluginContext, client?: AgentChat
             void reportTraceEvent(sessionId, {
               event: {
                 kind: 'repair_triggered',
+                ...(event.turnId ? { turnId: event.turnId } : {}),
                 role: event.agentRole,
                 ...(event.taskId ? { taskId: event.taskId } : {}),
                 summary: event.reason,
                 payload: {
                   reason: event.reason,
                   repairPrompt: event.repairPrompt,
-                  ...(event.turnId ? { turnId: event.turnId } : {}),
                 },
               },
             });
