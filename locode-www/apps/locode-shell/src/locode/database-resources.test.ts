@@ -2,11 +2,14 @@ import { describe, expect, it, vi } from 'vitest';
 import type { LocodeApiClient } from './client';
 import {
   bindExistingLocodeDatabaseResourceWorkflow,
+  createLocodeDatabaseResource,
   createAndBindLocodeDatabaseResourceWorkflow,
   getLocodeDatabaseResourceDetail,
   listLocodeAllDatabaseResources,
   listLocodeDatabaseResources,
   readLocodeDatabasePhysicalSchema,
+  testLocodeDatabaseConnection,
+  updateLocodeDatabaseResource,
   updateLocodeDatabaseResourceWorkflow,
   type LocodeDatabaseResourceApi,
 } from './database-resources';
@@ -149,6 +152,76 @@ describe('database resources adapters', () => {
           ],
         },
       ],
+    });
+  });
+
+  it('encodes resource passwords before testing the connection', async () => {
+    const client = {
+      request: vi.fn(async () => undefined),
+    } as unknown as LocodeApiClient;
+
+    await testLocodeDatabaseConnection(client, {
+      serviceName: '测试资源',
+      topUnit: 'unit-1',
+      serviceUrl: 'jdbc:mysql://127.0.0.1:3306/demo',
+      username: 'root',
+      password: 'secret',
+      dbtype: 'mysql',
+    });
+
+    expect((client.request as ReturnType<typeof vi.fn>).mock.calls[0]?.[1]?.body).toMatchObject({
+      serviceName: '测试资源',
+      password: 'encode:c2VjcmV0',
+      serviceType: 'D',
+    });
+  });
+
+  it('does not double-encode resource passwords that already use a security prefix', async () => {
+    const client = {
+      request: vi.fn(async () => ({
+        serviceId: 'svc-9',
+        serviceName: '测试资源',
+        dbtype: 'mysql',
+      })),
+    } as unknown as LocodeApiClient;
+
+    await updateLocodeDatabaseResource(client, {
+      serviceId: 'svc-9',
+      serviceName: '测试资源',
+      topUnit: 'unit-1',
+      serviceUrl: 'jdbc:mysql://127.0.0.1:3306/demo',
+      username: 'root',
+      password: 'cipher:gwCHZmD+XZckUyzNjGDjAg==',
+      dbtype: 'mysql',
+    });
+
+    expect((client.request as ReturnType<typeof vi.fn>).mock.calls[0]?.[1]?.body).toMatchObject({
+      serviceId: 'svc-9',
+      password: 'cipher:gwCHZmD+XZckUyzNjGDjAg==',
+    });
+  });
+
+  it('creates resources with the same encoded password contract as test/update', async () => {
+    const client = {
+      request: vi.fn(async () => ({
+        serviceId: 'svc-10',
+        serviceName: '测试资源',
+        dbtype: 'mysql',
+      })),
+    } as unknown as LocodeApiClient;
+
+    await createLocodeDatabaseResource(client, {
+      serviceName: '测试资源',
+      topUnit: 'unit-1',
+      serviceUrl: 'jdbc:mysql://127.0.0.1:3306/demo',
+      username: 'root',
+      password: 'secret',
+      dbtype: 'mysql',
+    });
+
+    expect((client.request as ReturnType<typeof vi.fn>).mock.calls[0]?.[1]?.body).toMatchObject({
+      password: 'encode:c2VjcmV0',
+      serviceType: 'D',
     });
   });
 });

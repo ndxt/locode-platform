@@ -10,6 +10,7 @@ import {
   type RemoteTableSnapshot,
 } from '@shenbi/editor-plugin-database-er';
 import type { LocodeApiClient } from './client';
+import { encodeLocodeSecret } from './security';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -213,6 +214,19 @@ function normalizeResourceDetail(value: unknown): DatabaseResourceDetail | null 
   };
 }
 
+function buildResourceRequestBody(input: CreateLocodeDatabaseResourceInput) {
+  return {
+    serviceName: input.serviceName,
+    topUnit: input.topUnit,
+    serviceType: 'D',
+    serviceUrl: input.serviceUrl,
+    username: input.username,
+    password: encodeLocodeSecret(input.password, { preferCipherPrefix: true }),
+    ...(input.serviceDesc ? { serviceDesc: input.serviceDesc } : {}),
+    dbtype: input.dbtype,
+  };
+}
+
 export interface CreateLocodeDatabaseResourceInput {
   serviceName: string;
   topUnit: string;
@@ -315,16 +329,7 @@ export async function testLocodeDatabaseConnection(
 ): Promise<void> {
   await client.request('/res/service/testConnect', {
     method: 'POST',
-    body: {
-      serviceName: input.serviceName,
-      topUnit: input.topUnit,
-      serviceType: 'D',
-      serviceUrl: input.serviceUrl,
-      username: input.username,
-      password: input.password,
-      ...(input.serviceDesc ? { serviceDesc: input.serviceDesc } : {}),
-      dbtype: input.dbtype,
-    },
+    body: buildResourceRequestBody(input),
   });
 }
 
@@ -334,16 +339,7 @@ export async function createLocodeDatabaseResource(
 ): Promise<DatabaseResourceSummary> {
   const payload = await client.request<unknown>('/res/service', {
     method: 'POST',
-    body: {
-      serviceName: input.serviceName,
-      topUnit: input.topUnit,
-      serviceType: 'D',
-      serviceUrl: input.serviceUrl,
-      username: input.username,
-      password: input.password,
-      ...(input.serviceDesc ? { serviceDesc: input.serviceDesc } : {}),
-      dbtype: input.dbtype,
-    },
+    body: buildResourceRequestBody(input),
   });
 
   return normalizeCreatedResource(payload, {
@@ -362,14 +358,7 @@ export async function updateLocodeDatabaseResource(
     method: 'PUT',
     body: {
       serviceId: input.serviceId,
-      serviceName: input.serviceName,
-      topUnit: input.topUnit,
-      serviceType: 'D',
-      serviceUrl: input.serviceUrl,
-      username: input.username,
-      password: input.password,
-      ...(input.serviceDesc ? { serviceDesc: input.serviceDesc } : {}),
-      dbtype: input.dbtype,
+      ...buildResourceRequestBody(input),
     },
   });
 
