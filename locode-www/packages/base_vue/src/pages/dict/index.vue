@@ -6,15 +6,13 @@
                 <SetDict v-if="isSA" @ok="reload" />
             </template>
         </Form>
-        <Table ref="TableRef" column="resourceDictColumn" :query="dictApi.list">
+        <Table ref="TableRef" column="resourceDictColumn" :query="dictApi.list" :banOperation="!isSA">
             <template #catalogType="row">{{ row.catalogType === 'L' ? '列表' : '树型' }}</template>
             <template #operation="row">
-                <template v-if="isSA">
-                    <SetDict :row="row" @ok="reload" />
-                    <a-popconfirm :title="`删除字典（${row.catalogName}）？`" @confirm="remove(row)" placement="topRight">
-                        <DeleteOutlined v-if="!['S', 'F'].includes(row.catalogStyle)" class="red" />
-                    </a-popconfirm>
-                </template>
+                <SetDict :row="row" @ok="reload" />
+                <a-popconfirm :title="`删除字典（${row.catalogName}）？`" @confirm="remove(row)" placement="topRight">
+                    <DeleteOutlined v-if="!['S', 'F'].includes(row.catalogStyle)" class="red" />
+                </a-popconfirm>
             </template>
         </Table>
     </div>

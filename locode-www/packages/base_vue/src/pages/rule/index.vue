@@ -6,21 +6,19 @@
         <SetRule v-if="isSA" @ok="reload" />
       </template>
     </Form>
-    <Table ref="TableRef" column="resourceRuleColumn" :query="ruleApi.list">
+    <Table ref="TableRef" column="resourceRuleColumn" :query="ruleApi.list" :banOperation="!isSA">
       <template #ruleType="row">
         <DictSelect v-model:value="row.ruleType" readonly catalogCode="RULE_TYPE" />
       </template>
       <template #operation="row">
-        <template v-if="isSA">
-          <template v-if="topUnit === row.topUnit">
-            <SetRule :row="row" @ok="reload" />
-            <a-popconfirm :title="`删除规则（${row.ruleName}）？`" @confirm="remove(row)" placement="topRight">
-              <DeleteOutlined class="red" />
-            </a-popconfirm>
-          </template>
-          <template v-else>
-            <SetRule :row="row" readonly @ok="reload" />
-          </template>
+        <template v-if="topUnit === row.topUnit">
+          <SetRule :row="row" @ok="reload" />
+          <a-popconfirm :title="`删除规则（${row.ruleName}）？`" @confirm="remove(row)" placement="topRight">
+            <DeleteOutlined class="red" />
+          </a-popconfirm>
+        </template>
+        <template v-else>
+          <SetRule :row="row" readonly @ok="reload" />
         </template>
       </template>
     </Table>

@@ -46,7 +46,7 @@
         </template>
       </template>
     </Table>
-    <div class="warn">
+    <div v-if="userInfo?.tenantRole === 'tenantOwner'" class="warn">
       <TransferTenant :row="current" @ok="reload" />
       <RemoveTenant :row="current" />
     </div>

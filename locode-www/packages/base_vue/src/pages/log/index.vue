@@ -2,7 +2,7 @@
     <div class="panel_div">
         <Form layout="inline" :items="reloadLogItem({ reload })" :data="formData" @finish="reload" />
         <a-dropdown v-model:open="open" :trigger="['click']" @openChange="openChange">
-            <a-button danger class="batch">批量删除</a-button>
+            <a-button v-if="isSA" danger class="batch">批量删除</a-button>
             <template #overlay>
                 <div class="remove_log">从
                     <a-date-picker v-model:value="date" :showToday="false" :allowClear="false"
@@ -52,6 +52,7 @@ import { reloadLogItem } from './form_items'
 const TableRef = ref(null)
 const store = useStore()
 const topUnit = computed(() => store.getters.userInfo?.topUnit)
+const isSA = computed(() => store.getters.isSystem || store.getters.isAdmin);
 const formData = reactive({
     topUnit: topUnit.value,
     date: [],

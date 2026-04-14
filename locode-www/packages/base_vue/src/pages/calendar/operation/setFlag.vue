@@ -3,12 +3,13 @@
     <template #icon>
       <span style="padding: 5px 10px;">标记</span>
     </template>
-    <Form ref="FormRef" :items="setFlagItem({ options })" :data="formData" :disabled="loading" :labelCol="{ span: 4 }" />
+    <Form ref="FormRef" :items="setFlagItem({ options })" :data="formData" :disabled="loading"
+      :labelCol="{ span: 4 }" />
   </Modal>
 </template>
 
 <script setup>
-import { ref, reactive } from 'vue'
+import { ref, reactive, computed } from 'vue'
 import { useStore } from 'vuex'
 import { message } from 'ant-design-vue'
 import { calendarApi } from '@/api'
