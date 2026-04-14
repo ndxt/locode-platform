@@ -21,7 +21,12 @@ import { mapBackendDatabaseTypeToDatabaseType } from '../resource-adapters';
 import { useDatabaseErStore } from '../store';
 import { DatabaseResourceCreateModal } from './DatabaseResourceCreateModal';
 import { DatabaseResourceReferenceModal } from './DatabaseResourceReferenceModal';
+import {
+  bindDatabaseResourcesSequentially,
+  type DatabaseResourceReferenceBatchExecutionOptions,
+} from './database-resource-reference-batch';
 import type {
+  DatabaseResourceBatchBindResult,
   DatabaseERDocument,
   DatabaseResourceCreateInput,
   DatabaseResourceDetail,
@@ -321,6 +326,19 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
   }, [loadLocodeResources, sidebarMode]);
 
   useEffect(() => {
+    if (sidebarMode !== 'locode') {
+      return;
+    }
+    if (locodeResources.disabledReason !== '当前工作区尚未初始化完成，请稍后再试') {
+      return;
+    }
+    if (!storageAccess?.filesystem) {
+      return;
+    }
+    void loadLocodeResources();
+  }, [loadLocodeResources, locodeResources.disabledReason, sidebarMode, storageAccess]);
+
+  useEffect(() => {
     if (sidebarMode !== 'local') {
       return;
     }
@@ -485,38 +503,76 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
 
   const handleOpenReferenceModal = useCallback(() => {
     setIsReferenceModalOpen(true);
+    if (locodeResources.disabledReason === '当前工作区尚未初始化完成，请稍后再试') {
+      void loadLocodeResources();
+    }
     void loadReferenceableResources();
-  }, [loadReferenceableResources]);
+  }, [loadLocodeResources, loadReferenceableResources, locodeResources.disabledReason]);
 
   const handleBindLocodeResource = useCallback(
-    async (resource: DatabaseResourceSummary) => {
+    async (
+      resources: DatabaseResourceSummary[],
+      options?: DatabaseResourceReferenceBatchExecutionOptions,
+    ): Promise<DatabaseResourceBatchBindResult> => {
       if (!commandAccess) {
-        return;
+        return {
+          successes: [],
+          failures: resources.map((resource) => ({
+            resource,
+            message: '当前工作区命令通道不可用，暂时无法引用数据库资源。',
+          })),
+        };
       }
 
-      try {
-        const result = (await commandAccess.execute('locode.database.bindResource', {
-          resource,
-          openTab: true,
-        })) as DatabaseResourceDraftOpenResult | undefined;
+      const executionResult = await bindDatabaseResourcesSequentially(
+        commandAccess,
+        resources,
+        options,
+      );
+      const successes = executionResult.successes.map((result) => result.resource);
+      const failures = executionResult.failures;
 
-        if (!result) {
-          feedbackAccess?.notifications?.warning?.('数据库资源引用失败。');
-          return;
+      if (successes.length > 0) {
+        try {
+          await Promise.all([loadLocodeResources(), loadReferenceableResources()]);
+        } catch (error) {
+          feedbackAccess?.notifications?.warning?.(
+            error instanceof Error && error.message
+              ? `数据库资源列表刷新失败：${error.message}`
+              : '数据库资源列表刷新失败，请稍后手动刷新。',
+          );
         }
-
-        applyResourceOpenResult(result);
-        setIsReferenceModalOpen(false);
-        feedbackAccess?.notifications?.success?.(
-          `已引用数据库资源「${result.resource.serviceName}」。`,
-        );
-        void loadLocodeResources();
-        void loadReferenceableResources();
-      } catch (error) {
-        feedbackAccess?.notifications?.error?.(
-          error instanceof Error && error.message ? error.message : '数据库资源引用失败。',
-        );
       }
+
+      if (failures.length === 0 && executionResult.successes[0]) {
+        const firstSuccess = executionResult.successes[0];
+        applyResourceOpenResult(firstSuccess);
+        try {
+          await commandAccess.execute('tab.open', { fileId: firstSuccess.fileId });
+        } catch (error) {
+          feedbackAccess?.notifications?.warning?.(
+            error instanceof Error && error.message
+              ? `数据库资源已引用成功，但自动打开失败：${error.message}`
+              : '数据库资源已引用成功，但自动打开失败。',
+          );
+        }
+        feedbackAccess?.notifications?.success?.(
+          successes.length === 1
+            ? `已引用数据库资源「${firstSuccess.resource.serviceName}」，并已打开。`
+            : `已引用 ${successes.length} 个数据库资源，并打开「${firstSuccess.resource.serviceName}」。`,
+        );
+      } else if (successes.length > 0) {
+        feedbackAccess?.notifications?.warning?.(
+          `已引用 ${successes.length} 个数据库资源，${failures.length} 个引用失败。`,
+        );
+      } else if (failures.length > 0) {
+        feedbackAccess?.notifications?.error?.('所选数据库资源引用失败。');
+      }
+
+      return {
+        successes,
+        failures,
+      };
     },
     [
       applyResourceOpenResult,
@@ -824,7 +880,7 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
                 type="button"
                 className="database-sidebar__header-link-action"
                 title="引用已有数据库资源"
-                disabled={!locodeResources.canCreate}
+                disabled={isLoadingReferenceableResources}
                 onClick={handleOpenReferenceModal}
               >
                 <Link2 size={13} />

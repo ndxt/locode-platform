@@ -247,7 +247,7 @@ export interface BindLocodeDatabaseResourceInput {
 
 export interface LocodeDatabaseResourceApi {
   listResources: (input: { applicationId: string }) => Promise<DatabaseResourceSummary[]>;
-  listAllResources: () => Promise<DatabaseResourceSummary[]>;
+  listAllResources: (input: { topUnit: string }) => Promise<DatabaseResourceSummary[]>;
   getResourceDetail: (input: { resourceId: string }) => Promise<DatabaseResourceDetail>;
   testConnection: (input: CreateLocodeDatabaseResourceInput) => Promise<void>;
   createResource: (input: CreateLocodeDatabaseResourceInput) => Promise<DatabaseResourceSummary>;
@@ -297,9 +297,11 @@ export async function listLocodeDatabaseResources(
 
 export async function listLocodeAllDatabaseResources(
   client: LocodeApiClient,
+  input: { topUnit: string },
 ): Promise<DatabaseResourceSummary[]> {
   const payload = await client.request<unknown>('/res/service', {
     query: {
+      topUnit: input.topUnit,
       pageNo: 1,
       pageSize: 500,
       serviceType: 'D',
@@ -427,7 +429,7 @@ export function createLocodeDatabaseResourceApi(
 ): LocodeDatabaseResourceApi {
   return {
     listResources: (input) => listLocodeDatabaseResources(client, input),
-    listAllResources: () => listLocodeAllDatabaseResources(client),
+    listAllResources: (input) => listLocodeAllDatabaseResources(client, input),
     getResourceDetail: (input) => getLocodeDatabaseResourceDetail(client, input),
     testConnection: (input) => testLocodeDatabaseConnection(client, input),
     createResource: (input) => createLocodeDatabaseResource(client, input),

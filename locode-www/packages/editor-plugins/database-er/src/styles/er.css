@@ -1553,19 +1553,57 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
 .database-resource-reference-modal {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 16px;
+}
+
+.database-resource-reference-modal__hint {
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--color-border) 82%, transparent);
+  border-radius: 14px;
+  background:
+    linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--color-primary) 8%, var(--color-surface)) 0%,
+      color-mix(in srgb, var(--color-surface) 96%, white) 100%
+    );
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--color-text-muted);
 }
 
 .database-resource-reference-modal__toolbar {
   display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.database-resource-reference-modal__toolbar .ant-input-affix-wrapper,
+.database-resource-reference-modal__toolbar .ant-input {
+  border-radius: 14px;
+}
+
+.database-resource-reference-modal__count {
+  flex: none;
+  min-width: 92px;
+  padding: 0 12px;
+  height: 38px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-primary) 10%, var(--color-surface));
+  color: color-mix(in srgb, var(--color-primary) 78%, var(--color-text));
+  font-size: 12px;
+  font-weight: 600;
 }
 
 .database-resource-reference-modal__list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  max-height: 420px;
+  gap: 12px;
+  max-height: 440px;
   overflow: auto;
+  padding-right: 4px;
 }
 
 .database-resource-reference-modal__empty {
@@ -1579,14 +1617,20 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
 
 .database-resource-reference-modal__item {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 16px;
-  padding: 12px 14px;
+  position: relative;
+  min-width: 0;
+  padding: 18px;
   border: 1px solid color-mix(in srgb, var(--color-border) 88%, transparent);
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--color-surface) 98%, transparent);
+  border-radius: 18px;
+  background:
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--color-surface) 96%, white) 0%,
+      color-mix(in srgb, var(--color-surface) 99%, transparent) 100%
+    );
+  cursor: pointer;
   transition:
+    transform 0.16s ease,
     border-color 0.16s ease,
     background-color 0.16s ease,
     box-shadow 0.16s ease;
@@ -1594,21 +1638,75 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
 
 .database-resource-reference-modal__item:hover {
   border-color: color-mix(in srgb, var(--color-primary) 24%, var(--color-border));
-  background: color-mix(in srgb, var(--color-primary) 5%, var(--color-surface));
-  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.06);
+  background:
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--color-primary) 5%, var(--color-surface)) 0%,
+      color-mix(in srgb, var(--color-surface) 98%, white) 100%
+    );
+  box-shadow: 0 12px 28px rgba(15, 23, 42, 0.08);
+  transform: translateY(-1px);
+}
+
+.database-resource-reference-modal__item:focus-visible {
+  outline: none;
+  border-color: color-mix(in srgb, var(--color-primary) 42%, var(--color-border));
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 14%, transparent);
+}
+
+.database-resource-reference-modal__item--selected {
+  border-color: color-mix(in srgb, var(--color-primary) 48%, var(--color-border));
+  background:
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, var(--color-primary) 7%, var(--color-surface)) 0%,
+      color-mix(in srgb, var(--color-surface) 97%, white) 100%
+    );
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--color-primary) 18%, transparent),
+    0 14px 30px rgba(37, 99, 235, 0.08);
+}
+
+.database-resource-reference-modal__item--binding {
+  cursor: progress;
+}
+
+.database-resource-reference-modal__item--failure {
+  border-color: color-mix(in srgb, #dc2626 32%, var(--color-border));
+  background:
+    linear-gradient(
+      180deg,
+      color-mix(in srgb, #dc2626 4%, var(--color-surface)) 0%,
+      color-mix(in srgb, var(--color-surface) 98%, white) 100%
+    );
 }
 
 .database-resource-reference-modal__item-main {
   min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 6px;
+  gap: 14px;
+}
+
+.database-resource-reference-modal__item-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.database-resource-reference-modal__item-title-block {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
 .database-resource-reference-modal__item-title-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  flex-wrap: wrap;
+  gap: 10px;
   min-width: 0;
 }
 
@@ -1622,19 +1720,150 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
   color: var(--color-text);
 }
 
+.database-resource-reference-modal__item-badges {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.database-resource-reference-modal__item-select-indicator {
+  width: 30px;
+  height: 30px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999px;
+  border: 1px solid color-mix(in srgb, var(--color-border) 88%, transparent);
+  background: color-mix(in srgb, var(--color-surface) 98%, white);
+  color: color-mix(in srgb, var(--color-primary) 76%, var(--color-text));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.48);
+}
+
+.database-resource-reference-modal__item--selected .database-resource-reference-modal__item-select-indicator {
+  border-color: color-mix(in srgb, var(--color-primary) 32%, var(--color-border));
+  background: color-mix(in srgb, var(--color-primary) 12%, white);
+}
+
+.database-resource-reference-modal__item--failure .database-resource-reference-modal__item-select-indicator {
+  color: #dc2626;
+  border-color: color-mix(in srgb, #dc2626 24%, var(--color-border));
+  background: color-mix(in srgb, #dc2626 7%, white);
+}
+
+.database-resource-reference-modal__item-select-spinner {
+  animation: er-reference-spin 0.9s linear infinite;
+}
+
 .database-resource-reference-modal__item-tag {
   margin-inline-end: 0 !important;
-  text-transform: uppercase;
+  padding-inline: 10px !important;
+  border-radius: 999px !important;
+  border-color: color-mix(in srgb, var(--color-primary) 14%, transparent) !important;
+  background: color-mix(in srgb, var(--color-primary) 10%, white) !important;
+  color: color-mix(in srgb, var(--color-primary) 82%, var(--color-text)) !important;
+  text-transform: none;
+}
+
+.database-resource-reference-modal__item-fields {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.database-resource-reference-modal__item-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-width: 0;
+  padding: 12px 13px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--color-surface-secondary) 60%, transparent);
+  border: 1px solid color-mix(in srgb, var(--color-border) 76%, transparent);
+}
+
+.database-resource-reference-modal__item-field-label {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--color-text-muted);
+}
+
+.database-resource-reference-modal__item-field-value {
+  min-width: 0;
+  font-size: 14px;
+  line-height: 1.4;
+  font-weight: 600;
+  color: var(--color-text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .database-resource-reference-modal__item-meta {
   display: flex;
-  flex-direction: column;
-  gap: 2px;
-  font-size: 12px;
-  line-height: 1.5;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  min-width: 0;
+}
+
+.database-resource-reference-modal__item-subtitle {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-surface-secondary) 80%, transparent);
   color: var(--color-text-muted);
-  word-break: break-all;
+  font-size: 12px;
+  line-height: 1.4;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.database-resource-reference-modal__item-desc {
+  min-width: 0;
+  flex: 1 1 180px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--color-text-muted);
+}
+
+.database-resource-reference-modal__item-jdbc-link {
+  flex: none;
+  font-size: 12px;
+  font-weight: 600;
+  color: color-mix(in srgb, var(--color-primary) 82%, var(--color-text));
+}
+
+.database-resource-reference-modal__item-status,
+.database-resource-reference-modal__item-error {
+  padding: 10px 12px;
+  border-radius: 12px;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.database-resource-reference-modal__item-status {
+  background: color-mix(in srgb, var(--color-primary) 8%, transparent);
+  color: color-mix(in srgb, var(--color-primary) 82%, var(--color-text));
+}
+
+.database-resource-reference-modal__item-error {
+  background: color-mix(in srgb, #dc2626 7%, transparent);
+  color: #b91c1c;
+  border: 1px solid color-mix(in srgb, #dc2626 18%, transparent);
+}
+
+@keyframes er-reference-spin {
+  from {
+    transform: rotate(0deg);
+  }
+
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .database-resource-create-modal {
@@ -1883,6 +2112,28 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
   .database-resource-reference-modal__item {
     flex-direction: column;
     align-items: stretch;
+  }
+
+  .database-resource-reference-modal__toolbar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .database-resource-reference-modal__count {
+    width: auto;
+  }
+
+  .database-resource-reference-modal__item-header {
+    flex-direction: column;
+  }
+
+  .database-resource-reference-modal__item-fields {
+    grid-template-columns: 1fr;
+  }
+
+  .database-resource-reference-modal__item-meta {
+    flex-direction: column;
+    align-items: flex-start;
   }
 }
 

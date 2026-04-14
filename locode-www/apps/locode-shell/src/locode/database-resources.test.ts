@@ -59,12 +59,24 @@ describe('database resources adapters', () => {
       })),
     } as unknown as LocodeApiClient;
 
-    await expect(listLocodeAllDatabaseResources(client)).resolves.toEqual([
+    await expect(listLocodeAllDatabaseResources(client, { topUnit: 'unit-1' })).resolves.toEqual([
       {
         serviceId: 'svc-2',
         serviceName: '共享 MySQL',
         dbtype: 'mysql',
         serviceUrl: 'jdbc:mysql://127.0.0.1:3306/demo',
+      },
+    ]);
+
+    expect((client.request as ReturnType<typeof vi.fn>).mock.calls[0]).toEqual([
+      '/res/service',
+      {
+        query: {
+          topUnit: 'unit-1',
+          pageNo: 1,
+          pageSize: 500,
+          serviceType: 'D',
+        },
       },
     ]);
   });
@@ -230,7 +242,7 @@ describe('createAndBindLocodeDatabaseResourceWorkflow', () => {
   function createApi(overrides: Partial<LocodeDatabaseResourceApi> = {}): LocodeDatabaseResourceApi {
     return {
       listResources: vi.fn(async () => []),
-      listAllResources: vi.fn(async () => []),
+      listAllResources: vi.fn(async (_input: { topUnit: string }) => []),
       getResourceDetail: vi.fn(async () => ({
         serviceId: 'svc-1',
         serviceName: '本地 PostgreSQL',

@@ -69,7 +69,7 @@ function createMemoryFilesystem(): PluginFileSystemService & {
 function createApi(overrides: Partial<LocodeDatabaseResourceApi> = {}): LocodeDatabaseResourceApi {
   return {
     listResources: vi.fn(async () => []),
-    listAllResources: vi.fn(async () => []),
+    listAllResources: vi.fn(async (_input: { topUnit: string }) => []),
     getResourceDetail: vi.fn(async () => ({
       serviceId: 'svc-1',
       serviceName: '本地 PostgreSQL',
@@ -312,9 +312,43 @@ describe('database resource host helpers', () => {
     });
   });
 
+  it('returns a disabled referenceable list without calling the backend when topUnit is missing', async () => {
+    const listAllResources = vi.fn(async (_input: { topUnit: string }) => []);
+    const api = createApi({
+      listAllResources,
+    });
+
+    await expect(
+      listLocodeReferenceableDatabaseResources(
+        {
+          applicationId: 'app-1',
+        },
+        api,
+      ),
+    ).resolves.toEqual({
+      resources: [],
+      canBind: false,
+      disabledReason: '当前登录态缺少 topUnit，暂时无法创建数据库资源',
+    });
+
+    expect(listAllResources).not.toHaveBeenCalled();
+  });
+
   it('filters out already bound resources from the referenceable resource list', async () => {
     const persistence = createMemoryPersistence();
     const filesystem = createMemoryFilesystem();
+    const listAllResources = vi.fn(async (_input: { topUnit: string }) => [
+      {
+        serviceId: 'svc-1',
+        serviceName: '已绑定 PostgreSQL',
+        dbtype: 'postgresql' as const,
+      },
+      {
+        serviceId: 'svc-2',
+        serviceName: '共享 MySQL',
+        dbtype: 'mysql' as const,
+      },
+    ]);
     const api = createApi({
       listResources: vi.fn(async () => [
         {
@@ -323,18 +357,7 @@ describe('database resource host helpers', () => {
           dbtype: 'postgresql' as const,
         },
       ]),
-      listAllResources: vi.fn(async () => [
-        {
-          serviceId: 'svc-1',
-          serviceName: '已绑定 PostgreSQL',
-          dbtype: 'postgresql' as const,
-        },
-        {
-          serviceId: 'svc-2',
-          serviceName: '共享 MySQL',
-          dbtype: 'mysql' as const,
-        },
-      ]),
+      listAllResources,
     });
 
     await expect(
@@ -357,6 +380,8 @@ describe('database resource host helpers', () => {
       ],
       canBind: true,
     });
+
+    expect(listAllResources).toHaveBeenCalledWith({ topUnit: 'unit-1' });
   });
 
   it('unbinds a resource from the application without deleting the resource itself', async () => {

@@ -398,7 +398,7 @@ export async function listLocodeReferenceableDatabaseResources(
   api: LocodeDatabaseResourceApi,
 ): Promise<DatabaseResourceReferenceListResult> {
   const disabledReason = buildDisabledReason(context);
-  if (!context.applicationId) {
+  if (!context.applicationId || !context.topUnit) {
     return {
       resources: [],
       canBind: false,
@@ -407,7 +407,7 @@ export async function listLocodeReferenceableDatabaseResources(
   }
 
   const [allResources, boundResources] = await Promise.all([
-    api.listAllResources(),
+    api.listAllResources({ topUnit: context.topUnit }),
     api.listResources({ applicationId: context.applicationId }),
   ]);
   const boundIds = new Set(boundResources.map((resource) => resource.serviceId));

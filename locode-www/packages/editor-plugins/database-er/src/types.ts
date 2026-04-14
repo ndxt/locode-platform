@@ -119,6 +119,16 @@ export interface DatabaseResourceBindInput {
   openTab?: boolean;
 }
 
+export interface DatabaseResourceBatchBindFailure {
+  resource: DatabaseResourceSummary;
+  message: string;
+}
+
+export interface DatabaseResourceBatchBindResult {
+  successes: DatabaseResourceSummary[];
+  failures: DatabaseResourceBatchBindFailure[];
+}
+
 export interface DatabaseResourceUnbindInput {
   resourceId: string;
 }
