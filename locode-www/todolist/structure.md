@@ -222,7 +222,7 @@ apps/im/src/
 
 原文档（第 3 节）中 IM 应用路径为 `locode-www/apps/im`，**与本规划一致，无需修改**。
 
-### reconsitution.md 修订
+### adminRebuid.md 修订
 
 原文档分析了两种合并方案，本规划采用**方案二（React 重写）**，但调整了落地路径：
 - 重写产物放入 `apps/admin/`（而非合并进 preview）
