@@ -79,6 +79,11 @@ const ER_EDGE_TYPES = {
 
 const DEFAULT_COMPARE_FILTERS: SchemaStatus[] = ['synced', 'remote_only', 'local_only', 'different'];
 
+type ResourceHydrationResult = {
+  kind: 'not-resource' | 'hydrated' | 'scan-failed';
+  compareResult?: DatabaseCompareResult;
+};
+
 function getNonSelectionChanges<T extends { type: string }>(changes: readonly T[]): T[] {
   return changes.filter((change) => change.type !== 'select');
 }
@@ -194,6 +199,10 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   const pendingCompareFitRef = useRef(false);
   const autoDiffFileIdRef = useRef<string | null>(null);
   const mockHydratedFileIdRef = useRef<string | null>(null);
+  const resourceHydrationRef = useRef<{
+    fileId: string;
+    promise: Promise<ResourceHydrationResult>;
+  } | null>(null);
 
   const [viewport, setViewport] = useState({ x: 0, y: 0, zoom: 1 });
   const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 });
@@ -383,57 +392,77 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     }
   }, [context.document, fileId, hasFileId, setDocument]);
 
-  const hydrateResourceDraft = useCallback(async (): Promise<{
-    kind: 'not-resource' | 'hydrated' | 'scan-failed';
-    compareResult?: DatabaseCompareResult;
-  }> => {
+  const hydrateResourceDraft = useCallback(async (): Promise<ResourceHydrationResult> => {
     if (!hasFileId || !commandAccess) {
       return { kind: 'not-resource' };
     }
 
-    try {
-      const result = await commandAccess.execute('locode.database.openResourceDraft', {
-        fileId,
-        openTab: false,
-      }) as DatabaseResourceDraftOpenResult | undefined;
+    const inflight = resourceHydrationRef.current;
+    if (inflight && inflight.fileId === fileId) {
+      return await inflight.promise;
+    }
 
-      if (!result) {
-        return { kind: 'not-resource' };
-      }
+    const request = (async (): Promise<ResourceHydrationResult> => {
+      try {
+        const result = await commandAccess.execute('locode.database.openResourceDraft', {
+          fileId,
+          openTab: false,
+        }) as DatabaseResourceDraftOpenResult | undefined;
 
-      setDocument(result.fileId, result.document);
-      setActiveDatabaseId(result.fileId);
-      setFocusedCompareTable(result.fileId, undefined);
+        if (!result) {
+          return { kind: 'not-resource' };
+        }
 
-      if (result.remoteSnapshot) {
-        const nextCompareResult = compareDatabaseSchemas(
-          result.document,
-          result.remoteSnapshot,
-        );
-        setCompareResult(result.fileId, nextCompareResult);
-        return {
-          kind: 'hydrated',
-          compareResult: nextCompareResult,
-        };
-      }
+        setDocument(result.fileId, result.document);
+        setActiveDatabaseId(result.fileId);
+        setFocusedCompareTable(result.fileId, undefined);
 
-      clearCompareResult(result.fileId);
-      if (result.scanError) {
+        if (result.remoteSnapshot) {
+          const nextCompareResult = compareDatabaseSchemas(
+            result.document,
+            result.remoteSnapshot,
+          );
+          setCompareResult(result.fileId, nextCompareResult);
+          return {
+            kind: 'hydrated',
+            compareResult: nextCompareResult,
+          };
+        }
+
+        clearCompareResult(result.fileId);
+        if (result.scanError) {
+          feedbackAccess?.notifications?.warning?.(
+            `物理表读取失败，可稍后重试：${result.scanError}`,
+          );
+        }
+        return { kind: 'scan-failed' };
+      } catch (error) {
+        if (error instanceof Error && error.message.includes('Command not found')) {
+          return { kind: 'not-resource' };
+        }
         feedbackAccess?.notifications?.warning?.(
-          `物理表读取失败，可稍后重试：${result.scanError}`,
+          error instanceof Error && error.message
+            ? `数据库资源读取失败：${error.message}`
+            : '数据库资源读取失败',
         );
+        return { kind: 'scan-failed' };
       }
-      return { kind: 'scan-failed' };
-    } catch (error) {
-      if (error instanceof Error && error.message.includes('Command not found')) {
-        return { kind: 'not-resource' };
+    })();
+
+    resourceHydrationRef.current = {
+      fileId,
+      promise: request,
+    };
+
+    try {
+      return await request;
+    } finally {
+      if (
+        resourceHydrationRef.current?.fileId === fileId
+        && resourceHydrationRef.current.promise === request
+      ) {
+        resourceHydrationRef.current = null;
       }
-      feedbackAccess?.notifications?.warning?.(
-        error instanceof Error && error.message
-          ? `数据库资源读取失败：${error.message}`
-          : '数据库资源读取失败',
-      );
-      return { kind: 'scan-failed' };
     }
   }, [
     clearCompareResult,

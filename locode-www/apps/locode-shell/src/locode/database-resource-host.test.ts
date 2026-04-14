@@ -128,6 +128,7 @@ describe('database resource host helpers', () => {
     expect(firstOpen?.remoteSnapshot?.id).toBe('svc-1');
     expect(secondOpen?.fileId).toBe('file-1');
     expect(filesystem.createFile).toHaveBeenCalledTimes(1);
+    expect(api.readPhysicalSchema).toHaveBeenCalledTimes(1);
     expect(openTab).toHaveBeenCalledTimes(1);
   });
 
@@ -161,8 +162,6 @@ describe('database resource host helpers', () => {
       openTab: false,
     });
     vi.mocked(api.listResources).mockClear();
-    vi.mocked(api.readPhysicalSchema).mockClear();
-
     const reopened = await openLocodeDatabaseResourceDraft(context, api, {
       fileId: firstOpen!.fileId,
       openTab: false,
@@ -171,6 +170,42 @@ describe('database resource host helpers', () => {
     expect(reopened?.resource).toEqual(resource);
     expect(api.listResources).not.toHaveBeenCalled();
     expect(api.readPhysicalSchema).toHaveBeenCalledTimes(1);
+  });
+
+  it('reuses a successful physical schema scan until an explicit refresh is requested', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    const context: LocodeDatabaseCommandContext = {
+      applicationId: 'app-1',
+      topUnit: 'unit-1',
+      filesystem,
+      persistence,
+    };
+    const api = createApi();
+    const resource = {
+      serviceId: 'svc-success-1',
+      serviceName: '成功资源',
+      dbtype: 'postgresql' as const,
+    };
+
+    const firstOpen = await openLocodeDatabaseResourceDraft(context, api, {
+      resource,
+      openTab: false,
+    });
+    const secondOpen = await openLocodeDatabaseResourceDraft(context, api, {
+      fileId: firstOpen!.fileId,
+      openTab: false,
+    });
+    const refreshedOpen = await openLocodeDatabaseResourceDraft(context, api, {
+      resource,
+      openTab: false,
+      refreshRemoteSnapshot: true,
+    });
+
+    expect(firstOpen?.remoteSnapshot?.id).toBe('svc-success-1');
+    expect(secondOpen?.remoteSnapshot?.id).toBe('svc-success-1');
+    expect(refreshedOpen?.remoteSnapshot?.id).toBe('svc-success-1');
+    expect(api.readPhysicalSchema).toHaveBeenCalledTimes(2);
   });
 
   it('memoizes failed physical schema scans until an explicit refresh is requested', async () => {

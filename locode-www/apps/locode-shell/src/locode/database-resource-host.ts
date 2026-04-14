@@ -1,5 +1,6 @@
 import type { PluginFileSystemService, PluginPersistenceService } from '@shenbi/editor-plugin-api';
 import {
+  cloneRemoteDatabaseSnapshot,
   createBlankDatabaseDocument,
   type DatabaseResourceBindInput,
   mapBackendDatabaseTypeToDatabaseType,
@@ -53,6 +54,7 @@ const physicalSchemaInflightReads = new Map<
     | { remoteSnapshot?: undefined; scanError: string }
   >
 >();
+const physicalSchemaSuccessReads = new Map<string, RemoteDatabaseSnapshot>();
 const physicalSchemaFailedReads = new Map<string, string>();
 
 function getAvailableDatabaseFileOptions(filesystem: PluginFileSystemService): FileOptionLike[] {
@@ -148,6 +150,7 @@ function clearPhysicalSchemaCache(serviceId: string | undefined) {
     return;
   }
   physicalSchemaInflightReads.delete(serviceId);
+  physicalSchemaSuccessReads.delete(serviceId);
   physicalSchemaFailedReads.delete(serviceId);
 }
 
@@ -175,7 +178,15 @@ async function readPhysicalSchemaOnce(
   }
 
   if (options?.refreshRemoteSnapshot) {
+    physicalSchemaSuccessReads.delete(serviceId);
     physicalSchemaFailedReads.delete(serviceId);
+  }
+
+  const cachedSnapshot = physicalSchemaSuccessReads.get(serviceId);
+  if (cachedSnapshot) {
+    return {
+      remoteSnapshot: cloneRemoteDatabaseSnapshot(cachedSnapshot),
+    };
   }
 
   const cachedFailure = physicalSchemaFailedReads.get(serviceId);
@@ -193,13 +204,15 @@ async function readPhysicalSchemaOnce(
   const request = api
     .readPhysicalSchema(resource)
     .then((remoteSnapshot) => {
+      physicalSchemaSuccessReads.set(serviceId, cloneRemoteDatabaseSnapshot(remoteSnapshot));
       physicalSchemaFailedReads.delete(serviceId);
       return {
-        remoteSnapshot,
+        remoteSnapshot: cloneRemoteDatabaseSnapshot(remoteSnapshot),
       };
     })
     .catch((error) => {
       const scanError = getScanErrorMessage(error);
+      physicalSchemaSuccessReads.delete(serviceId);
       physicalSchemaFailedReads.set(serviceId, scanError);
       return {
         scanError,
