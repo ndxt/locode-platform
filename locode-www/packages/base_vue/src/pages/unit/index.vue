@@ -85,7 +85,7 @@
       <template v-else-if="active === '3'">
         <Form layout="inline" :items="reloadUserWaitItem" :data="userWait.params" @finish="userWait.reload"
           style="margin-bottom: 10px" />
-        <Table ref="WaitTableRef" column="systemUnitUserWaitColumn" :query="orgApi.applyList">
+        <Table ref="WaitTableRef" column="systemUnitUserWaitColumn" :query="orgApi.applyList" :banOperation="!isSA">
           <template #operation="row">
             <a-tooltip v-if="row.applyState === 'R'" title="已拒绝" placement="left">
               <FrownOutlined class="red" style="cursor: default" />

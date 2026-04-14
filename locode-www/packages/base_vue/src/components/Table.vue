@@ -56,7 +56,11 @@ const columns = computed(() => {
             }
         })
     }
-    banOperation && col.splice(col.findIndex(f => f.dataIndex === 'operation'), 1) // 禁用操作列
+    // 禁用操作列
+    if (banOperation) {
+        const i = col.findIndex(f => f.dataIndex === 'operation')
+        if (i > 0) col.splice(i, 1)
+    }
     return col
 })
 const loading = ref(false)

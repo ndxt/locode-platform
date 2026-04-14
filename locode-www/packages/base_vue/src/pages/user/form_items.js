@@ -129,6 +129,7 @@ export const checkUserItem = ({ clearValidate }) => [
 ];
 export const acceptUserItem = ({ clearValidate }) => [
   ...checkUserItem({ clearValidate }),
+  { key: 'unitCode', label: '部门', type: 'UnitSelect', validate: true},
   {
     key: 'userStation',
     label: '岗位',
