@@ -24,12 +24,13 @@ async function selectDatabaseType(label: string) {
   if (!selector) {
     throw new Error('Database type selector not found');
   }
+
   fireEvent.mouseDown(selector);
   fireEvent.click(await screen.findByText(label));
 }
 
 describe('DatabaseResourceCreateModal', () => {
-  it('keeps backend-only fields off the main path and stays single-page', async () => {
+  it('keeps backend-only fields off the main path and uses a single JDBC input', async () => {
     render(
       <DatabaseResourceCreateModal
         open
@@ -45,12 +46,19 @@ describe('DatabaseResourceCreateModal', () => {
     expect(screen.queryByRole('button', { name: '下一步' })).not.toBeInTheDocument();
     expect(screen.getByText('基础信息')).toBeInTheDocument();
     expect(screen.getByText('连接信息')).toBeInTheDocument();
-    expect(screen.getByText('主机')).toBeInTheDocument();
-    expect(screen.getByText('数据库名')).toBeInTheDocument();
-    expect(screen.queryByText('JDBC 连接')).not.toBeInTheDocument();
+    expect(screen.getByText('JDBC 连接')).toBeInTheDocument();
+    expect(screen.getByText('连接配置')).toBeInTheDocument();
+    expect(screen.queryByText('展开高级模式')).not.toBeInTheDocument();
+    expect(
+      screen.getByPlaceholderText('jdbc:mysql://127.0.0.1:3306/demo?useSSL=false'),
+    ).toBeInTheDocument();
+    expect(screen.getByDisplayValue('characterEncoding')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('useSSL')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('useUnicode')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('serverTimezone')).toBeInTheDocument();
   });
 
-  it('renders type-specific fields and forces unsupported types into advanced mode', async () => {
+  it('renders type-specific structured fields and keeps unsupported types in jdbc-only mode', async () => {
     render(
       <DatabaseResourceCreateModal
         open
@@ -66,10 +74,46 @@ describe('DatabaseResourceCreateModal', () => {
 
     await selectDatabaseType('ClickHouse');
     expect(await screen.findByText('JDBC 连接')).toBeInTheDocument();
+    expect(screen.queryByText('连接配置')).not.toBeInTheDocument();
     expect(screen.queryByText('主机')).not.toBeInTheDocument();
   });
 
-  it('enables actions after the single-page form is valid and uses the advanced override', async () => {
+  it('parses a pasted jdbc url and backfills host, database and params', async () => {
+    render(
+      <DatabaseResourceCreateModal
+        open
+        onCancel={() => {}}
+        onTestConnection={vi.fn(async () => undefined)}
+        onCreateAndBind={vi.fn(async () => undefined)}
+      />,
+    );
+
+    fireEvent.change(screen.getByPlaceholderText('例如：本地 PostgreSQL'), {
+      target: { value: '测试数据库' },
+    });
+
+    fireEvent.change(
+      screen.getByPlaceholderText('jdbc:mysql://127.0.0.1:3306/demo?useSSL=false'),
+      {
+        target: {
+          value:
+            'jdbc:mysql://192.168.137.63:30308/ai?characterEncoding=UTF-8&useSSL=false&useUnicode=true&serverTimezone=UTC',
+        },
+      },
+    );
+
+    await waitFor(() => {
+      expect(screen.getByDisplayValue('192.168.137.63')).toBeInTheDocument();
+      expect(screen.getByDisplayValue('30308')).toBeInTheDocument();
+      expect(screen.getByDisplayValue('ai')).toBeInTheDocument();
+      expect(screen.getByDisplayValue('UTF-8')).toBeInTheDocument();
+      expect(screen.getByDisplayValue('false')).toBeInTheDocument();
+      expect(screen.getByDisplayValue('true')).toBeInTheDocument();
+      expect(screen.getByDisplayValue('UTC')).toBeInTheDocument();
+    });
+  });
+
+  it('uses the single jdbc field when running connection test', async () => {
     const onTestConnection = vi.fn(async () => undefined);
 
     render(
@@ -87,27 +131,22 @@ describe('DatabaseResourceCreateModal', () => {
     fireEvent.change(screen.getByPlaceholderText('例如：本地 PostgreSQL'), {
       target: { value: '本地 MySQL' },
     });
-    fireEvent.change(screen.getByPlaceholderText('127.0.0.1'), {
-      target: { value: 'db.local' },
-    });
-    fireEvent.change(screen.getByPlaceholderText('例如：demo'), {
-      target: { value: 'demo' },
-    });
     fireEvent.change(screen.getByPlaceholderText('数据库账号'), {
       target: { value: 'root' },
     });
     fireEvent.change(screen.getByPlaceholderText('数据库密码'), {
       target: { value: 'secret' },
     });
+    fireEvent.change(
+      screen.getByPlaceholderText('jdbc:mysql://127.0.0.1:3306/demo?useSSL=false'),
+      {
+        target: { value: 'jdbc:mysql://db.local:3307/demo?useSSL=false' },
+      },
+    );
 
     await waitFor(() => {
       expect(screen.getByRole('button', { name: '测试连接' })).toBeEnabled();
       expect(screen.getByRole('button', { name: '创建并绑定' })).toBeEnabled();
-    });
-
-    fireEvent.click(screen.getByRole('button', { name: /展开高级模式/ }));
-    fireEvent.change(await screen.findByPlaceholderText('jdbc:vendor://host:port/database'), {
-      target: { value: 'jdbc:mysql://db.local:3307/demo?useSSL=false' },
     });
 
     fireEvent.click(screen.getByRole('button', { name: '测试连接' }));
@@ -121,6 +160,55 @@ describe('DatabaseResourceCreateModal', () => {
         dbtype: 'mysql',
       }),
     );
+
     expect(onTestConnection.mock.calls[0]?.[0]).not.toHaveProperty('serviceId');
+  });
+
+  it('updates the single jdbc field when a mysql connection param is removed', async () => {
+    render(
+      <DatabaseResourceCreateModal
+        open
+        onCancel={() => {}}
+        onTestConnection={vi.fn(async () => undefined)}
+        onCreateAndBind={vi.fn(async () => undefined)}
+      />,
+    );
+
+    fireEvent.change(screen.getByPlaceholderText('例如：本地 PostgreSQL'), {
+      target: { value: '测试' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('127.0.0.1'), {
+      target: { value: '192.168.137.63' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('3306'), {
+      target: { value: '30308' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('例如：demo'), {
+      target: { value: 'ai' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('数据库账号'), {
+      target: { value: 'root' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('数据库密码'), {
+      target: { value: 'secret' },
+    });
+
+    await waitFor(() => {
+      expect(
+        screen.getAllByDisplayValue(
+          'jdbc:mysql://192.168.137.63:30308/ai?characterEncoding=UTF-8&useSSL=false&useUnicode=true&serverTimezone=UTC',
+        ),
+      ).toHaveLength(1);
+    });
+
+    fireEvent.click(screen.getAllByRole('button', { name: '删除参数' })[1]!);
+
+    await waitFor(() => {
+      expect(
+        screen.getByDisplayValue(
+          'jdbc:mysql://192.168.137.63:30308/ai?characterEncoding=UTF-8&useUnicode=true&serverTimezone=UTC',
+        ),
+      ).toBeInTheDocument();
+    });
   });
 });

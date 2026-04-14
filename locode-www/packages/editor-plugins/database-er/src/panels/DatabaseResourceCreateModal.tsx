@@ -1,13 +1,18 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import * as antd from 'antd';
-import type { DatabaseResourceCreateInput } from '../types';
+import { Plus, Trash2 } from 'lucide-react';
+import type { BackendDatabaseType, DatabaseResourceCreateInput } from '../types';
 import {
   BACKEND_DATABASE_OPTIONS,
   buildDatabaseResourceServiceUrlPreview,
+  createDefaultConnectionParams,
   createInitialDatabaseResourceWizardValues,
   getDatabaseResourceWizardStepTwoFieldNames,
   getDatabaseTypeHint,
   getDefaultPort,
+  isJdbcServiceUrlValid,
+  isValidPort,
+  parseDatabaseResourceServiceUrl,
   resolveDatabaseResourceServiceUrl,
   supportsStructuredConnection,
   toDatabaseResourceCreateInput,
@@ -35,6 +40,13 @@ function normalizeFormValues(
     ...createInitialDatabaseResourceWizardValues(),
     ...values,
   };
+}
+
+function hasChangedField(
+  changedValues: Partial<DatabaseResourceWizardFormValues>,
+  fieldName: keyof DatabaseResourceWizardFormValues,
+): boolean {
+  return Object.prototype.hasOwnProperty.call(changedValues, fieldName);
 }
 
 export function DatabaseResourceCreateModal({
@@ -71,15 +83,8 @@ export function DatabaseResourceCreateModal({
   }, [form, open]);
 
   const selectedDatabaseType = wizardValues.dbtype ?? 'mysql';
-  const databaseTypeHint = useMemo(
-    () => getDatabaseTypeHint(selectedDatabaseType),
-    [selectedDatabaseType],
-  );
   const structuredConnectionSupported = supportsStructuredConnection(selectedDatabaseType);
-  const previewServiceUrl = useMemo(
-    () => buildDatabaseResourceServiceUrlPreview(wizardValues),
-    [wizardValues],
-  );
+  const databaseTypeHint = useMemo(() => getDatabaseTypeHint(selectedDatabaseType), [selectedDatabaseType]);
   const resolvedServiceUrl = useMemo(
     () => resolveDatabaseResourceServiceUrl(wizardValues),
     [wizardValues],
@@ -95,16 +100,50 @@ export function DatabaseResourceCreateModal({
   const canRunConnectionActions = stepOneErrors.length === 0 && stepTwoErrors.length === 0;
   const isBusy = isTestingConnection || isSubmitting;
 
+  const syncProgrammaticValues = (
+    updates: Partial<DatabaseResourceWizardFormValues>,
+    options: { syncJdbcField?: boolean } = {},
+  ) => {
+    const currentValues = normalizeFormValues(form.getFieldsValue(true));
+    let nextValues = normalizeFormValues({
+      ...currentValues,
+      ...updates,
+    });
+    const nextUpdates = { ...updates };
+
+    if (options.syncJdbcField !== false && supportsStructuredConnection(nextValues.dbtype)) {
+      const nextServiceUrlOverride = buildDatabaseResourceServiceUrlPreview(nextValues);
+      nextUpdates.serviceUrlOverride = nextServiceUrlOverride;
+      nextValues = {
+        ...nextValues,
+        serviceUrlOverride: nextServiceUrlOverride,
+      };
+    }
+
+    form.setFieldsValue(nextUpdates);
+    setWizardValues(nextValues);
+    setConnectionStatus(undefined);
+  };
+
   const handleValuesChange = (
     changedValues: Partial<DatabaseResourceWizardFormValues>,
     allValues: DatabaseResourceWizardFormValues,
   ) => {
     const previousDbType = wizardValues.dbtype;
     let nextValues = normalizeFormValues(allValues);
-    const updates: Partial<DatabaseResourceWizardFormValues> = {};
+    let updates: Partial<DatabaseResourceWizardFormValues> = {};
 
-    if (Object.prototype.hasOwnProperty.call(changedValues, 'dbtype')) {
-      const nextDbType = changedValues.dbtype;
+    const dbTypeChanged = hasChangedField(changedValues, 'dbtype');
+    const jdbcChanged = hasChangedField(changedValues, 'serviceUrlOverride');
+    const structuredFieldsChanged =
+      hasChangedField(changedValues, 'host') ||
+      hasChangedField(changedValues, 'port') ||
+      hasChangedField(changedValues, 'databaseName') ||
+      hasChangedField(changedValues, 'oracleServiceName') ||
+      hasChangedField(changedValues, 'connectionParams');
+
+    if (dbTypeChanged) {
+      const nextDbType = nextValues.dbtype;
       const nextDefaultPort = getDefaultPort(nextDbType);
       const previousDefaultPort = getDefaultPort(previousDbType);
       const currentPort = nextValues.port?.trim();
@@ -113,21 +152,53 @@ export function DatabaseResourceCreateModal({
         updates.port = nextDefaultPort;
       }
 
-      if (nextDbType && !supportsStructuredConnection(nextDbType)) {
-        updates.advancedMode = true;
-      } else if (previousDbType && !supportsStructuredConnection(previousDbType)) {
-        updates.advancedMode = false;
+      updates.connectionParams = createDefaultConnectionParams(nextDbType);
+
+      if (!supportsStructuredConnection(nextDbType)) {
+        updates.serviceUrlOverride = '';
       }
 
-      updates.serviceUrlOverride = '';
+      nextValues = normalizeFormValues({
+        ...nextValues,
+        ...updates,
+      });
+    }
+
+    if (jdbcChanged) {
+      const parsedJdbcUrl = parseDatabaseResourceServiceUrl(nextValues.serviceUrlOverride);
+
+      if (parsedJdbcUrl) {
+        updates = {
+          ...updates,
+          dbtype: parsedJdbcUrl.dbtype,
+          host: parsedJdbcUrl.host,
+          port: parsedJdbcUrl.port,
+          databaseName: parsedJdbcUrl.databaseName ?? '',
+          oracleServiceName: parsedJdbcUrl.oracleServiceName ?? '',
+          connectionParams: parsedJdbcUrl.connectionParams,
+        };
+
+        nextValues = normalizeFormValues({
+          ...nextValues,
+          ...updates,
+        });
+      }
+    } else if (dbTypeChanged || structuredFieldsChanged) {
+      if (supportsStructuredConnection(nextValues.dbtype)) {
+        const nextServiceUrlOverride = buildDatabaseResourceServiceUrlPreview(nextValues);
+        updates = {
+          ...updates,
+          serviceUrlOverride: nextServiceUrlOverride,
+        };
+        nextValues = normalizeFormValues({
+          ...nextValues,
+          serviceUrlOverride: nextServiceUrlOverride,
+        });
+      }
     }
 
     if (Object.keys(updates).length > 0) {
       form.setFieldsValue(updates);
-      nextValues = {
-        ...nextValues,
-        ...updates,
-      };
     }
 
     setWizardValues(nextValues);
@@ -198,6 +269,39 @@ export function DatabaseResourceCreateModal({
     }
   };
 
+  const validateJdbcInput = async (_: unknown, value: string | undefined) => {
+    const currentDbType = form.getFieldValue('dbtype') as BackendDatabaseType | undefined;
+    const jdbcValue = value?.trim();
+
+    if (!jdbcValue) {
+      if (supportsStructuredConnection(currentDbType)) {
+        return;
+      }
+
+      throw new Error('请输入 JDBC 连接地址');
+    }
+
+    if (!isJdbcServiceUrlValid(jdbcValue)) {
+      throw new Error('请输入合法 JDBC 地址');
+    }
+  };
+
+  const validateStructuredInput = async (
+    value: string | undefined,
+    message: string,
+    validator?: (nextValue: string | undefined) => boolean,
+  ) => {
+    if (form.getFieldValue('serviceUrlOverride')?.trim()) {
+      return;
+    }
+
+    const normalizedValue = value?.trim();
+    const isValid = validator ? validator(normalizedValue) : Boolean(normalizedValue);
+    if (!isValid) {
+      throw new Error(message);
+    }
+  };
+
   return (
     <antd.Modal
       open={open}
@@ -219,6 +323,7 @@ export function DatabaseResourceCreateModal({
           </antd.Button>
           <div className="database-resource-create-modal__footer-actions">
             <antd.Button
+              className="database-resource-create-modal__test-button"
               onClick={() => void handleTest()}
               disabled={!canRunConnectionActions || isSubmitting}
               loading={isTestingConnection}
@@ -238,25 +343,6 @@ export function DatabaseResourceCreateModal({
       }
     >
       <div className="database-resource-create-modal">
-        <div className="database-resource-create-modal__hero">
-          <div className="database-resource-create-modal__hero-main">
-            <div className="database-resource-create-modal__hero-title">
-              {databaseTypeHint.title}
-            </div>
-            <div className="database-resource-create-modal__hero-text">
-              {databaseTypeHint.description}
-            </div>
-          </div>
-          <div className="database-resource-create-modal__hero-meta">
-            <div className="database-resource-create-modal__hero-tag">
-              {structuredConnectionSupported ? '结构化连接' : '高级模式'}
-            </div>
-            <div className="database-resource-create-modal__hero-example">
-              示例：{databaseTypeHint.example}
-            </div>
-          </div>
-        </div>
-
         <antd.Form<DatabaseResourceWizardFormValues>
           form={form}
           layout="vertical"
@@ -267,9 +353,6 @@ export function DatabaseResourceCreateModal({
             <section className="database-resource-create-modal__section">
               <div className="database-resource-create-modal__section-header">
                 <div className="database-resource-create-modal__section-title">基础信息</div>
-                <div className="database-resource-create-modal__section-desc">
-                  确定连接名称、类型和用途说明。
-                </div>
               </div>
 
               <div className="database-resource-create-modal__grid">
@@ -299,7 +382,10 @@ export function DatabaseResourceCreateModal({
                   name="serviceDesc"
                   className="database-resource-create-modal__grid-span-2"
                 >
-                  <antd.Input.TextArea rows={2} placeholder="可选，用于区分用途或环境" />
+                  <antd.Input.TextArea
+                    autoSize={{ minRows: 1, maxRows: 2 }}
+                    placeholder="可选，用于区分用途或环境"
+                  />
                 </antd.Form.Item>
               </div>
             </section>
@@ -307,135 +393,216 @@ export function DatabaseResourceCreateModal({
             <section className="database-resource-create-modal__section">
               <div className="database-resource-create-modal__section-header">
                 <div className="database-resource-create-modal__section-title">连接信息</div>
-                <div className="database-resource-create-modal__section-desc">
-                  {structuredConnectionSupported
-                    ? '按主机、端口和库名填写，系统会自动生成 JDBC 地址。'
-                    : '当前类型没有标准连接模板，请直接填写 JDBC 地址。'}
+              </div>
+
+              <div className="database-resource-create-modal__jdbc">
+                <div className="database-resource-create-modal__jdbc-header">
+                  <div className="database-resource-create-modal__preview-label">JDBC 连接</div>
+                  <div className="database-resource-create-modal__jdbc-help">
+                    可直接粘贴完整 URL。示例：{databaseTypeHint.example}
+                  </div>
                 </div>
+
+                <antd.Form.Item
+                  name="serviceUrlOverride"
+                  className="database-resource-create-modal__jdbc-input"
+                  rules={[{ validator: validateJdbcInput }]}
+                >
+                  <antd.Input placeholder={databaseTypeHint.example} />
+                </antd.Form.Item>
               </div>
 
               {structuredConnectionSupported ? (
+                <div className="database-resource-create-modal__assist">
+                  <div className="database-resource-create-modal__assist-header">
+                    <div className="database-resource-create-modal__preview-label">连接配置</div>
+                    <div className="database-resource-create-modal__assist-help">
+                      修改这里会同步更新上面的 JDBC 地址。
+                    </div>
+                  </div>
+
+                  <div className="database-resource-create-modal__grid">
+                    <antd.Form.Item
+                      label="主机"
+                      name="host"
+                      rules={[
+                        {
+                          validator: (_, value) =>
+                            validateStructuredInput(value, '请输入主机地址'),
+                        },
+                      ]}
+                    >
+                      <antd.Input placeholder="127.0.0.1" />
+                    </antd.Form.Item>
+
+                    <antd.Form.Item
+                      label="端口"
+                      name="port"
+                      rules={[
+                        {
+                          validator: (_, value) =>
+                            validateStructuredInput(value, '请输入 1-65535 之间的端口', isValidPort),
+                        },
+                      ]}
+                    >
+                      <antd.Input placeholder={getDefaultPort(selectedDatabaseType)} />
+                    </antd.Form.Item>
+
+                    {selectedDatabaseType === 'oracle' ? (
+                      <antd.Form.Item
+                        label="服务名"
+                        name="oracleServiceName"
+                        className="database-resource-create-modal__grid-span-2"
+                        rules={[
+                          {
+                            validator: (_, value) =>
+                              validateStructuredInput(value, '请输入服务名'),
+                          },
+                        ]}
+                      >
+                        <antd.Input placeholder="例如：ORCLPDB1" />
+                      </antd.Form.Item>
+                    ) : (
+                      <antd.Form.Item
+                        label="数据库名"
+                        name="databaseName"
+                        className="database-resource-create-modal__grid-span-2"
+                        rules={[
+                          {
+                            validator: (_, value) =>
+                              validateStructuredInput(value, '请输入数据库名'),
+                          },
+                        ]}
+                      >
+                        <antd.Input placeholder="例如：demo" />
+                      </antd.Form.Item>
+                    )}
+
+                    <antd.Form.Item
+                      label="用户名"
+                      name="username"
+                      rules={[{ required: true, message: '请输入用户名' }]}
+                    >
+                      <antd.Input placeholder="数据库账号" />
+                    </antd.Form.Item>
+
+                    <antd.Form.Item
+                      label="密码"
+                      name="password"
+                      rules={[{ required: true, message: '请输入密码' }]}
+                    >
+                      <antd.Input.Password placeholder="数据库密码" />
+                    </antd.Form.Item>
+                  </div>
+                </div>
+              ) : (
                 <div className="database-resource-create-modal__grid">
                   <antd.Form.Item
-                    label="主机"
-                    name="host"
-                    rules={[{ required: true, message: '请输入主机地址' }]}
+                    label="用户名"
+                    name="username"
+                    rules={[{ required: true, message: '请输入用户名' }]}
                   >
-                    <antd.Input placeholder="127.0.0.1" />
+                    <antd.Input placeholder="数据库账号" />
                   </antd.Form.Item>
 
                   <antd.Form.Item
-                    label="端口"
-                    name="port"
-                    rules={[
-                      { required: true, message: '请输入端口' },
-                      {
-                        validator: (_, value) =>
-                          value &&
-                          /^\d+$/.test(value) &&
-                          Number(value) >= 1 &&
-                          Number(value) <= 65535
-                            ? Promise.resolve()
-                            : Promise.reject(new Error('请输入 1-65535 之间的端口')),
-                      },
-                    ]}
+                    label="密码"
+                    name="password"
+                    rules={[{ required: true, message: '请输入密码' }]}
                   >
-                    <antd.Input placeholder={getDefaultPort(selectedDatabaseType)} />
+                    <antd.Input.Password placeholder="数据库密码" />
                   </antd.Form.Item>
+                </div>
+              )}
 
-                  {selectedDatabaseType === 'oracle' ? (
-                    <antd.Form.Item
-                      label="服务名"
-                      name="oracleServiceName"
-                      rules={[{ required: true, message: '请输入服务名' }]}
-                      className="database-resource-create-modal__grid-span-2"
+              {structuredConnectionSupported ? (
+                <div className="database-resource-create-modal__params">
+                  <div className="database-resource-create-modal__params-header">
+                    <div>
+                      <div className="database-resource-create-modal__preview-label">连接参数</div>
+                      <div className="database-resource-create-modal__params-help">
+                        参数会自动拼进 JDBC 地址，支持新增、删除和修改。
+                      </div>
+                    </div>
+                    <antd.Button
+                      type="text"
+                      className="database-resource-create-modal__params-add"
+                      icon={<Plus size={14} />}
+                      onClick={() => {
+                        const currentParams = form.getFieldValue('connectionParams');
+                        const nextParams = [
+                          ...(Array.isArray(currentParams) ? currentParams : []),
+                          { key: '', value: '' },
+                        ];
+                        syncProgrammaticValues({
+                          connectionParams: nextParams,
+                        });
+                      }}
                     >
-                      <antd.Input placeholder="例如：ORCLPDB1" />
-                    </antd.Form.Item>
-                  ) : (
-                    <antd.Form.Item
-                      label="数据库名"
-                      name="databaseName"
-                      rules={[{ required: true, message: '请输入数据库名' }]}
-                      className="database-resource-create-modal__grid-span-2"
-                    >
-                      <antd.Input placeholder="例如：demo" />
-                    </antd.Form.Item>
-                  )}
+                      添加参数
+                    </antd.Button>
+                  </div>
+
+                  <antd.Form.List name="connectionParams">
+                    {(fields) => (
+                      <div className="database-resource-create-modal__params-list">
+                        {fields.length === 0 ? (
+                          <div className="database-resource-create-modal__params-empty">
+                            当前没有附加连接参数。
+                          </div>
+                        ) : null}
+
+                        {fields.map((field) => (
+                          <div
+                            key={field.key}
+                            className="database-resource-create-modal__params-row"
+                          >
+                            <antd.Form.Item
+                              label={undefined}
+                              name={[field.name, 'key']}
+                              className="database-resource-create-modal__params-key"
+                            >
+                              <antd.Input placeholder="参数名" />
+                            </antd.Form.Item>
+                            <antd.Form.Item
+                              label={undefined}
+                              name={[field.name, 'value']}
+                              className="database-resource-create-modal__params-value"
+                            >
+                              <antd.Input placeholder="参数值" />
+                            </antd.Form.Item>
+                            <button
+                              type="button"
+                              className="database-resource-create-modal__params-remove"
+                              onClick={() => {
+                                const nextParams =
+                                  (
+                                    form.getFieldValue('connectionParams') as
+                                      | Array<{ key?: string; value?: string }>
+                                      | undefined
+                                  )?.filter((_, index) => index !== field.name) ?? [];
+
+                                syncProgrammaticValues({
+                                  connectionParams: nextParams,
+                                });
+                              }}
+                              aria-label="删除参数"
+                            >
+                              <Trash2 size={14} />
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    )}
+                  </antd.Form.List>
                 </div>
               ) : null}
 
-              <div className="database-resource-create-modal__grid">
-                <antd.Form.Item
-                  label="用户名"
-                  name="username"
-                  rules={[{ required: true, message: '请输入用户名' }]}
-                >
-                  <antd.Input placeholder="数据库账号" />
-                </antd.Form.Item>
-
-                <antd.Form.Item
-                  label="密码"
-                  name="password"
-                  rules={[{ required: true, message: '请输入密码' }]}
-                >
-                  <antd.Input.Password placeholder="数据库密码" />
-                </antd.Form.Item>
-              </div>
-
-              <div className="database-resource-create-modal__preview">
-                <div className="database-resource-create-modal__preview-label">JDBC 预览</div>
-                <antd.Input
-                  readOnly
-                  value={
-                    resolvedServiceUrl ||
-                    previewServiceUrl ||
-                    '填写连接信息后自动生成，复杂场景可在高级模式中覆盖'
-                  }
-                />
-              </div>
-
-              <div className="database-resource-create-modal__advanced">
-                {structuredConnectionSupported ? (
-                  <button
-                    type="button"
-                    className="database-resource-create-modal__advanced-toggle"
-                    onClick={() => {
-                      const nextAdvancedMode = !wizardValues.advancedMode;
-                      form.setFieldValue('advancedMode', nextAdvancedMode);
-                      setWizardValues((previous) => ({
-                        ...previous,
-                        advancedMode: nextAdvancedMode,
-                      }));
-                      setConnectionStatus(undefined);
-                    }}
-                  >
-                    <span>{wizardValues.advancedMode ? '收起高级模式' : '展开高级模式'}</span>
-                    <span className="database-resource-create-modal__advanced-toggle-text">
-                      覆盖 JDBC 预览，处理实例名、额外参数或 SSL 等特殊场景
-                    </span>
-                  </button>
-                ) : (
-                  <div className="database-resource-create-modal__advanced-title">高级模式</div>
-                )}
-
-                {wizardValues.advancedMode || !structuredConnectionSupported ? (
-                  <div className="database-resource-create-modal__advanced-panel">
-                    <antd.Form.Item
-                      label="JDBC 连接"
-                      name="serviceUrlOverride"
-                      {...(!structuredConnectionSupported
-                        ? { rules: [{ required: true, message: '请输入 JDBC 连接地址' }] }
-                        : {})}
-                    >
-                      <antd.Input placeholder="jdbc:vendor://host:port/database" />
-                    </antd.Form.Item>
-                    <div className="database-resource-create-modal__advanced-help">
-                      当前测试连接和创建并绑定都会优先使用这里填写的 JDBC 地址。
-                    </div>
-                  </div>
-                ) : null}
-              </div>
+              {structuredConnectionSupported && !resolvedServiceUrl ? (
+                <div className="database-resource-create-modal__jdbc-placeholder">
+                  补全连接配置后会自动生成 JDBC 地址，也可以直接粘贴完整 URL。
+                </div>
+              ) : null}
             </section>
 
             {connectionStatus ? (

@@ -1520,7 +1520,7 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
 .database-resource-create-modal {
   display: flex;
   flex-direction: column;
-  gap: 16px;
+  gap: 14px;
 }
 
 .database-resource-create-modal__body {
@@ -1529,69 +1529,17 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
   gap: 14px;
 }
 
-.database-resource-create-modal__hero,
 .database-resource-create-modal__section {
   padding: 14px 16px;
   border: 1px solid color-mix(in srgb, var(--color-border) 88%, transparent);
   border-radius: 12px;
-  background:
-    linear-gradient(
-      135deg,
-      color-mix(in srgb, var(--color-primary) 7%, transparent),
-      transparent 72%
-    ),
-    color-mix(in srgb, var(--color-surface) 92%, transparent);
-}
-
-.database-resource-create-modal__section {
   background: color-mix(in srgb, var(--color-surface) 96%, transparent);
 }
 
-.database-resource-create-modal__hero {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 16px;
-}
-
-.database-resource-create-modal__hero-main {
-  min-width: 0;
-  flex: 1;
-}
-
-.database-resource-create-modal__hero-title,
 .database-resource-create-modal__section-title {
   font-size: 14px;
   font-weight: 600;
   color: var(--color-text);
-}
-
-.database-resource-create-modal__hero-text,
-.database-resource-create-modal__hero-example,
-.database-resource-create-modal__section-desc,
-.database-resource-create-modal__advanced-help {
-  margin-top: 6px;
-  font-size: 12px;
-  line-height: 1.6;
-  color: var(--color-text-muted);
-}
-
-.database-resource-create-modal__hero-meta {
-  flex-shrink: 0;
-  min-width: 220px;
-  padding: 2px 0 0;
-}
-
-.database-resource-create-modal__hero-tag {
-  display: inline-flex;
-  align-items: center;
-  min-height: 24px;
-  padding: 0 10px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--color-primary) 12%, transparent);
-  color: var(--color-primary);
-  font-size: 12px;
-  font-weight: 600;
 }
 
 .database-resource-create-modal__section-header {
@@ -1621,43 +1569,125 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
   color: var(--color-text);
 }
 
-.database-resource-create-modal__advanced {
+.database-resource-create-modal__jdbc,
+.database-resource-create-modal__assist {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
   border: 1px solid color-mix(in srgb, var(--color-border) 88%, transparent);
   border-radius: 12px;
-  background: color-mix(in srgb, var(--color-surface) 94%, transparent);
+  background: color-mix(in srgb, var(--color-surface) 98%, transparent);
 }
 
-.database-resource-create-modal__advanced-toggle {
-  width: 100%;
-  padding: 12px 14px;
+.database-resource-create-modal__assist {
+  margin-bottom: 12px;
+}
+
+.database-resource-create-modal__jdbc-header,
+.database-resource-create-modal__assist-header {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: 12px;
-  border: none;
-  background: transparent;
-  color: inherit;
-  text-align: left;
-  cursor: pointer;
 }
 
-.database-resource-create-modal__advanced-toggle:hover {
-  background: color-mix(in srgb, var(--color-surface-hover) 78%, transparent);
-}
-
-.database-resource-create-modal__advanced-toggle-text {
+.database-resource-create-modal__jdbc-help,
+.database-resource-create-modal__assist-help {
   max-width: 360px;
   font-size: 12px;
   line-height: 1.6;
   color: var(--color-text-muted);
 }
 
-.database-resource-create-modal__advanced-title {
-  padding: 12px 14px 0;
+.database-resource-create-modal__jdbc-input {
+  margin-bottom: 0 !important;
 }
 
-.database-resource-create-modal__advanced-panel {
-  padding: 12px 14px 14px;
+.database-resource-create-modal__jdbc-input .ant-input {
+  min-height: 40px;
+  font-family: 'SFMono-Regular', Consolas, 'Liberation Mono', Menlo, monospace;
+}
+
+.database-resource-create-modal__jdbc-placeholder {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--color-primary) 6%, transparent);
+  color: var(--color-text-muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.database-resource-create-modal__params {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--color-border) 88%, transparent);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--color-surface) 98%, transparent);
+}
+
+.database-resource-create-modal__params-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.database-resource-create-modal__params-help {
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 1.5;
+  color: var(--color-text-muted);
+}
+
+.database-resource-create-modal__params-add {
+  padding-inline: 6px !important;
+}
+
+.database-resource-create-modal__params-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.database-resource-create-modal__params-empty {
+  padding: 8px 0;
+  font-size: 12px;
+  color: var(--color-text-muted);
+}
+
+.database-resource-create-modal__params-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 32px;
+  gap: 8px;
+  align-items: start;
+}
+
+.database-resource-create-modal__params-key,
+.database-resource-create-modal__params-value {
+  margin-bottom: 0 !important;
+}
+
+.database-resource-create-modal__params-remove {
+  width: 32px;
+  height: 32px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid color-mix(in srgb, var(--color-border) 88%, transparent);
+  border-radius: 8px;
+  background: transparent;
+  color: var(--color-text-muted);
+  cursor: pointer;
+}
+
+.database-resource-create-modal__params-remove:hover {
+  color: #dc2626;
+  border-color: color-mix(in srgb, #dc2626 32%, var(--color-border));
+  background: color-mix(in srgb, #dc2626 8%, transparent);
 }
 
 .database-resource-create-modal__footer {
@@ -1676,17 +1706,39 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
   gap: 8px;
 }
 
+.database-resource-create-modal__test-button {
+  color: #ffffff !important;
+  border-color: #16a34a !important;
+  background: #16a34a !important;
+}
+
+.database-resource-create-modal__test-button:hover,
+.database-resource-create-modal__test-button:focus {
+  color: #ffffff !important;
+  border-color: #15803d !important;
+  background: #15803d !important;
+}
+
+.database-resource-create-modal__test-button.ant-btn:disabled,
+.database-resource-create-modal__test-button.ant-btn[disabled] {
+  color: rgba(255, 255, 255, 0.72) !important;
+  border-color: rgba(22, 163, 74, 0.32) !important;
+  background: rgba(22, 163, 74, 0.42) !important;
+}
+
 @media (max-width: 640px) {
-  .database-resource-create-modal__hero {
-    flex-direction: column;
-  }
-
-  .database-resource-create-modal__hero-meta {
-    min-width: 0;
-  }
-
   .database-resource-create-modal__grid {
     grid-template-columns: 1fr;
+  }
+
+  .database-resource-create-modal__params-row {
+    grid-template-columns: 1fr;
+  }
+
+  .database-resource-create-modal__jdbc-header,
+  .database-resource-create-modal__assist-header,
+  .database-resource-create-modal__params-header {
+    flex-direction: column;
   }
 
   .database-resource-create-modal__grid-span-2 {

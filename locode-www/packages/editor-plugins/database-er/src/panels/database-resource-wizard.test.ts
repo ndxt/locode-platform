@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildDatabaseResourceServiceUrlPreview,
+  createInitialDatabaseResourceWizardValues,
   getDatabaseResourceWizardStepTwoFieldNames,
+  parseDatabaseResourceServiceUrl,
   resolveDatabaseResourceServiceUrl,
   supportsStructuredConnection,
   toDatabaseResourceCreateInput,
@@ -48,22 +50,75 @@ describe('database resource wizard helpers', () => {
     ).toBe('jdbc:sqlserver://127.0.0.1:1433;databaseName=demo');
   });
 
-  it('prefers the advanced override when advanced mode is enabled', () => {
+  it('seeds mysql with default connection params and appends them to the preview url', () => {
+    const initialValues = createInitialDatabaseResourceWizardValues();
+
+    expect(initialValues.connectionParams).toEqual([
+      { key: 'characterEncoding', value: 'UTF-8' },
+      { key: 'useSSL', value: 'false' },
+      { key: 'useUnicode', value: 'true' },
+      { key: 'serverTimezone', value: 'UTC' },
+    ]);
+
+    expect(
+      buildDatabaseResourceServiceUrlPreview({
+        ...initialValues,
+        host: '192.168.137.63',
+        port: '30308',
+        databaseName: 'ai',
+      }),
+    ).toBe(
+      'jdbc:mysql://192.168.137.63:30308/ai?characterEncoding=UTF-8&useSSL=false&useUnicode=true&serverTimezone=UTC',
+    );
+  });
+
+  it('parses a jdbc url into structured host, database and params', () => {
+    expect(
+      parseDatabaseResourceServiceUrl(
+        'jdbc:mysql://192.168.137.63:30308/ai?characterEncoding=UTF-8&useSSL=false&useUnicode=true&serverTimezone=UTC',
+      ),
+    ).toEqual({
+      dbtype: 'mysql',
+      host: '192.168.137.63',
+      port: '30308',
+      databaseName: 'ai',
+      connectionParams: [
+        { key: 'characterEncoding', value: 'UTF-8' },
+        { key: 'useSSL', value: 'false' },
+        { key: 'useUnicode', value: 'true' },
+        { key: 'serverTimezone', value: 'UTC' },
+      ],
+    });
+
+    expect(
+      parseDatabaseResourceServiceUrl(
+        'jdbc:sqlserver://127.0.0.1:1433;databaseName=demo;encrypt=true;trustServerCertificate=true',
+      ),
+    ).toEqual({
+      dbtype: 'sqlserver',
+      host: '127.0.0.1',
+      port: '1433',
+      databaseName: 'demo',
+      connectionParams: [
+        { key: 'encrypt', value: 'true' },
+        { key: 'trustServerCertificate', value: 'true' },
+      ],
+    });
+  });
+
+  it('uses the single jdbc field when it is present', () => {
     const values: DatabaseResourceWizardFormValues = {
       serviceName: '本地 MySQL',
       dbtype: 'mysql',
-      host: '127.0.0.1',
-      port: '3306',
-      databaseName: 'demo',
       username: 'root',
       password: 'secret',
-      advancedMode: true,
       serviceUrlOverride: 'jdbc:mysql://db.local:3307/demo?useSSL=false',
     };
 
     expect(resolveDatabaseResourceServiceUrl(values)).toBe(
       'jdbc:mysql://db.local:3307/demo?useSSL=false',
     );
+    expect(validateDatabaseResourceWizardStepTwo(values)).toEqual([]);
     expect(toDatabaseResourceCreateInput(values)).toEqual({
       serviceName: '本地 MySQL',
       serviceUrl: 'jdbc:mysql://db.local:3307/demo?useSSL=false',
@@ -73,7 +128,7 @@ describe('database resource wizard helpers', () => {
     });
   });
 
-  it('forces unsupported database types into advanced mode validation', () => {
+  it('forces unsupported database types to use jdbc input', () => {
     expect(supportsStructuredConnection('mysql')).toBe(true);
     expect(supportsStructuredConnection('clickhouse')).toBe(false);
     expect(
