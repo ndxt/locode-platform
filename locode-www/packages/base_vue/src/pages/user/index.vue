@@ -1,7 +1,7 @@
 <template>
   <div class="panel_div">
     <div class="left">
-      <a-tabs v-model:activeKey="activeLeft" @change="reloadLeft">
+      <a-tabs v-if="isSA" v-model:activeKey="activeLeft" @change="reloadLeft">
         <a-tab-pane key="O" tab="已加入用户" />
         <a-tab-pane key="U" tab="待审核用户" />
         <a-tab-pane key="T" tab="待用户确认" />
@@ -10,11 +10,11 @@
         :items="reloadUserItem({ reloadLeft, banCheckbox: activeLeft !== 'O' || !userList.params.unitCode })"
         :data="userList.params" @finish="reloadLeft" style="margin-bottom: 10px">
         <template #operation>
-          <SetUser v-if="activeLeft === 'O'" @ok="userList.reload" />
+          <SetUser v-if="isSA && activeLeft === 'O'" @ok="userList.reload" />
         </template>
       </Form>
       <Table v-if="activeLeft === 'O'" ref="UserTableRef" column="systemUserColumn" :query="userApi.list"
-        :selection="{ type: 'radio' }" @select="userList.select">
+        :selection="{ type: 'radio' }" @select="userList.select" :banOperation="!isSA">
         <template v-slot:operation="row">
           <SetUser :row="row" @ok="userList.reload" />
           <SetPassword :row="row" />
@@ -24,7 +24,7 @@
         </template>
       </Table>
       <Table v-else ref="CheckTableRef" column="systemUserWaitColumn" :query="orgApi.applyList"
-        :selection="{ type: 'radio' }" @select="userList.select">
+        :selection="{ type: 'radio' }" @select="userList.select" :banOperation="!isSA">
         <template #operation="row">
           <CheckUser v-if="activeLeft === 'U'" :row="row" @ok="userCheckWait.reload" />
           <template v-else>
@@ -58,18 +58,19 @@
         <a-descriptions-item label="邮箱">{{ userList.selected.emailId }}</a-descriptions-item>
         <a-descriptions-item label="排序">{{ userList.selected.userOrder }}</a-descriptions-item>
         <a-descriptions-item label="标签">{{ userList.selected.userTag }}</a-descriptions-item>
-        <a-descriptions-item v-if="userList.selected.userWord" label="LDAP标识">{{
-          userList.selected.userWord
-        }}</a-descriptions-item>
+        <a-descriptions-item v-if="userList.selected.userWord" label="LDAP标识">
+          {{ userList.selected.userWord }}
+        </a-descriptions-item>
       </a-descriptions>
       <Empty v-else class="center" style="flex: 1" />
       <template v-if="activeLeft === 'O'">
         <div class="title">
           用户机构
-          <SetUserUnit v-if="Object.keys(userList.selected).length" :user="userList.selected"
+          <SetUserUnit v-if="isSA && Object.keys(userList.selected).length" :user="userList.selected"
             :disabledUnit="userUnitRole.listUnit" @ok="userUnitRole.reloadUnit" />
         </div>
-        <Table ref="UnitTableRef" column="systemUserUnitColumn" :query="orgApi.listUserUnit" style="flex: 1">
+        <Table ref="UnitTableRef" column="systemUserUnitColumn" :query="orgApi.listUserUnit" :banOperation="!isSA"
+          style="flex: 1">
           <template v-slot:unitName="row">
             <a-tooltip :title="`${row.unitPathName || ''}/${row.unitName}`" placement="left">
               {{ row.unitName }}
@@ -85,10 +86,11 @@
         </Table>
         <div class="title">
           用户角色
-          <SetUserRole v-if="Object.keys(userList.selected).length" :user="userList.selected"
+          <SetUserRole v-if="isSA && Object.keys(userList.selected).length" :user="userList.selected"
             @ok="userUnitRole.reloadRole" />
         </div>
-        <Table ref="RoleTableRef" column="systemUserRoleColumn" :query="powerApi.listUserRole" style="flex: 1">
+        <Table ref="RoleTableRef" column="systemUserRoleColumn" :query="powerApi.listUserRole" :banOperation="!isSA"
+          style="flex: 1">
           <template v-slot:operation="row">
             <a-popconfirm :title="`删除用户（${userList.selected.userName}）的角色（${row.roleName}）？`" placement="topRight"
               @confirm="userUnitRole.removeRole(row)">
@@ -120,7 +122,7 @@ const UnitTableRef = ref(null);
 const RoleTableRef = ref(null);
 const store = useStore();
 const topUnit = computed(() => store.getters.userInfo?.topUnit);
-const isSA = computed(() => store.state.isSystem || store.state.isAdmin);
+const isSA = computed(() => store.getters.isSystem || store.getters.isAdmin)
 const activeLeft = ref('O');
 const reloadLeft = async () => {
   await nextTick();

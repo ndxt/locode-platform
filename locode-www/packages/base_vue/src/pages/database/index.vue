@@ -3,10 +3,10 @@
     <Form layout="inline" :items="reloadDatabaseItem({ reload })" :data="params" @finish="reload"
       style="margin-bottom: 10px">
       <template #operation>
-        <SetDatabase @ok="reload" />
+        <SetDatabase v-if="isSA" @ok="reload" />
       </template>
     </Form>
-    <Table ref="TableRef" column="resourceDatabaseColumn" :query="serviceApi.list">
+    <Table ref="TableRef" column="resourceDatabaseColumn" :query="serviceApi.list" :banOperation="!isSA">
       <template #serviceType="row">
         <DictSelect v-model:value="row.serviceType" readonly catalogCode="serviceType" />
       </template>
@@ -34,6 +34,7 @@ import GetTable from './operation/getTable.vue';
 const TableRef = ref(null);
 const store = useStore();
 const topUnit = computed(() => store.getters.userInfo?.topUnit);
+const isSA = computed(() => store.getters.isSystem || store.getters.isAdmin);
 const params = reactive({});
 const reload = async () => {
   const { serviceName, serviceType, applicationId } = params;

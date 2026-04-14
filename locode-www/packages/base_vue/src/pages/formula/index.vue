@@ -2,10 +2,10 @@
     <div class="panel_div">
         <Form layout="inline" :items="reloadFormulaItem" :data="params" @finish="reload" style="margin-bottom: 10px">
             <template #operation>
-                <SetFormula @ok="reload" />
+                <SetFormula v-if="isSA" @ok="reload" />
             </template>
         </Form>
-        <Table isPage ref="TableRef" column="resourceFormulaColumn" :query="formulaApi.list">
+        <Table isPage ref="TableRef" column="resourceFormulaColumn" :query="formulaApi.list" :banOperation="!isSA">
             <template #operation="row">
                 <template v-if="topUnit === row.topUnit">
                     <SetFormula :row="row" @ok="reload" />
@@ -30,6 +30,7 @@ import SetFormula from './operation/setFormula.vue'
 const TableRef = ref(null)
 const store = useStore()
 const topUnit = computed(() => store.getters.userInfo?.topUnit)
+const isSA = computed(() => store.getters.isSystem || store.getters.isAdmin);
 const params = reactive({})
 const reload = async () => {
     await TableRef.value.reload({
