@@ -80,6 +80,11 @@ export interface DatabaseResourceSummary {
   asDefault?: string;
 }
 
+export interface DatabaseResourceDetail extends DatabaseResourceSummary {
+  username?: string;
+  password?: string;
+}
+
 export interface DatabaseResourceListItem extends DatabaseResourceSummary {
   draftFileId?: string;
 }
@@ -97,6 +102,25 @@ export interface DatabaseResourceCreateInput {
   password: string;
   serviceDesc?: string;
   dbtype: BackendDatabaseType;
+}
+
+export interface DatabaseResourceUpdateInput extends DatabaseResourceCreateInput {
+  serviceId: string;
+}
+
+export interface DatabaseResourceReferenceListResult {
+  resources: DatabaseResourceSummary[];
+  canBind: boolean;
+  disabledReason?: string;
+}
+
+export interface DatabaseResourceBindInput {
+  resource: DatabaseResourceSummary;
+  openTab?: boolean;
+}
+
+export interface DatabaseResourceUnbindInput {
+  resourceId: string;
 }
 
 export interface DatabaseERDocument {

@@ -117,3 +117,17 @@ export async function findLocodeDatabaseDraftBindingByFileId(
   const bindings = await listLocodeDatabaseDraftBindings(persistence, applicationId);
   return bindings.find((binding) => binding.fileId === fileId);
 }
+
+export async function removeLocodeDatabaseDraftBindingByServiceId(
+  persistence: PluginPersistenceService,
+  applicationId: string,
+  serviceId: string,
+): Promise<void> {
+  const bindings = await listLocodeDatabaseDraftBindings(persistence, applicationId);
+  const nextBindings = bindings.filter((binding) => binding.serviceId !== serviceId);
+  await persistence.setJSON(
+    LOCODE_DATABASE_DRAFT_NAMESPACE,
+    getBindingsKey(applicationId),
+    nextBindings,
+  );
+}

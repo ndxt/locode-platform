@@ -36,7 +36,7 @@ describe('DatabaseResourceCreateModal', () => {
         open
         onCancel={() => {}}
         onTestConnection={vi.fn(async () => undefined)}
-        onCreateAndBind={vi.fn(async () => undefined)}
+        onSubmit={vi.fn(async () => undefined)}
       />,
     );
 
@@ -64,7 +64,7 @@ describe('DatabaseResourceCreateModal', () => {
         open
         onCancel={() => {}}
         onTestConnection={vi.fn(async () => undefined)}
-        onCreateAndBind={vi.fn(async () => undefined)}
+        onSubmit={vi.fn(async () => undefined)}
       />,
     );
 
@@ -84,7 +84,7 @@ describe('DatabaseResourceCreateModal', () => {
         open
         onCancel={() => {}}
         onTestConnection={vi.fn(async () => undefined)}
-        onCreateAndBind={vi.fn(async () => undefined)}
+        onSubmit={vi.fn(async () => undefined)}
       />,
     );
 
@@ -121,7 +121,7 @@ describe('DatabaseResourceCreateModal', () => {
         open
         onCancel={() => {}}
         onTestConnection={onTestConnection}
-        onCreateAndBind={vi.fn(async () => undefined)}
+        onSubmit={vi.fn(async () => undefined)}
       />,
     );
 
@@ -170,7 +170,7 @@ describe('DatabaseResourceCreateModal', () => {
         open
         onCancel={() => {}}
         onTestConnection={vi.fn(async () => undefined)}
-        onCreateAndBind={vi.fn(async () => undefined)}
+        onSubmit={vi.fn(async () => undefined)}
       />,
     );
 
@@ -209,6 +209,39 @@ describe('DatabaseResourceCreateModal', () => {
           'jdbc:mysql://192.168.137.63:30308/ai?characterEncoding=UTF-8&useUnicode=true&serverTimezone=UTC',
         ),
       ).toBeInTheDocument();
+    });
+  });
+
+  it('hydrates edit mode fields from an existing resource detail', async () => {
+    render(
+      <DatabaseResourceCreateModal
+        open
+        mode="edit"
+        initialResource={{
+          serviceId: 'svc-1',
+          serviceName: '测试数据库',
+          dbtype: 'mysql',
+          serviceDesc: '用于联调',
+          username: 'root',
+          password: 'secret',
+          serviceUrl:
+            'jdbc:mysql://192.168.137.63:30308/ai?characterEncoding=UTF-8&useSSL=false',
+        }}
+        onCancel={() => {}}
+        onTestConnection={vi.fn(async () => undefined)}
+        onSubmit={vi.fn(async () => undefined)}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByDisplayValue('测试数据库')).toBeInTheDocument();
+      expect(screen.getByDisplayValue('用于联调')).toBeInTheDocument();
+      expect(screen.getByDisplayValue('192.168.137.63')).toBeInTheDocument();
+      expect(screen.getByDisplayValue('30308')).toBeInTheDocument();
+      expect(screen.getByDisplayValue('ai')).toBeInTheDocument();
+      expect(screen.getByDisplayValue('root')).toBeInTheDocument();
+      expect(screen.getByDisplayValue('secret')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: '保存变更' })).toBeInTheDocument();
     });
   });
 });

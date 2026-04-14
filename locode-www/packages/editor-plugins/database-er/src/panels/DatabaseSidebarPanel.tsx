@@ -5,7 +5,7 @@ import {
   getPluginStorageAccess,
   type SidebarTabRenderContext,
 } from '@shenbi/editor-plugin-api';
-import { Database, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Database, Link2, Pencil, Plus, Trash2 } from 'lucide-react';
 import { compareDatabaseSchemas } from '../compare';
 import {
   createEmptyDatabaseDocument,
@@ -20,12 +20,16 @@ import {
 import { mapBackendDatabaseTypeToDatabaseType } from '../resource-adapters';
 import { useDatabaseErStore } from '../store';
 import { DatabaseResourceCreateModal } from './DatabaseResourceCreateModal';
+import { DatabaseResourceReferenceModal } from './DatabaseResourceReferenceModal';
 import type {
   DatabaseERDocument,
   DatabaseResourceCreateInput,
+  DatabaseResourceDetail,
   DatabaseResourceDraftOpenResult,
   DatabaseResourceListItem,
   DatabaseResourceListResult,
+  DatabaseResourceReferenceListResult,
+  DatabaseResourceSummary,
   DatabaseType,
 } from '../types';
 import '../styles/er.css';
@@ -144,6 +148,17 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
   });
   const [isLoadingLocodeResources, setIsLoadingLocodeResources] = useState(false);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
+  const [isReferenceModalOpen, setIsReferenceModalOpen] = useState(false);
+  const [referenceableResources, setReferenceableResources] =
+    useState<DatabaseResourceReferenceListResult>({
+      resources: [],
+      canBind: false,
+    });
+  const [isLoadingReferenceableResources, setIsLoadingReferenceableResources] = useState(false);
+  const [editingResource, setEditingResource] = useState<{
+    summary: DatabaseResourceListItem;
+    detail: DatabaseResourceDetail;
+  } | null>(null);
   const locodeResourcesLoadPromiseRef = useRef<Promise<boolean> | null>(null);
 
   const applyResourceOpenResult = useCallback(
@@ -248,6 +263,46 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
 
     locodeResourcesLoadPromiseRef.current = request;
     return await request;
+  }, [commandAccess, feedbackAccess]);
+
+  const loadReferenceableResources = useCallback(async () => {
+    if (!commandAccess) {
+      setReferenceableResources({
+        resources: [],
+        canBind: false,
+      });
+      return;
+    }
+
+    setIsLoadingReferenceableResources(true);
+    try {
+      const result = (await commandAccess.execute(
+        'locode.database.listReferenceableResources',
+      )) as DatabaseResourceReferenceListResult | undefined;
+
+      setReferenceableResources(
+        result && Array.isArray(result.resources)
+          ? result
+          : {
+              resources: [],
+              canBind: false,
+            },
+      );
+    } catch (error) {
+      setReferenceableResources({
+        resources: [],
+        canBind: false,
+        disabledReason:
+          error instanceof Error && error.message ? error.message : '可引用资源加载失败',
+      });
+      feedbackAccess?.notifications?.warning?.(
+        error instanceof Error && error.message
+          ? `可引用资源加载失败：${error.message}`
+          : '可引用资源加载失败',
+      );
+    } finally {
+      setIsLoadingReferenceableResources(false);
+    }
   }, [commandAccess, feedbackAccess]);
 
   useEffect(() => {
@@ -428,6 +483,176 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
     [applyResourceOpenResult, commandAccess, feedbackAccess],
   );
 
+  const handleOpenReferenceModal = useCallback(() => {
+    setIsReferenceModalOpen(true);
+    void loadReferenceableResources();
+  }, [loadReferenceableResources]);
+
+  const handleBindLocodeResource = useCallback(
+    async (resource: DatabaseResourceSummary) => {
+      if (!commandAccess) {
+        return;
+      }
+
+      try {
+        const result = (await commandAccess.execute('locode.database.bindResource', {
+          resource,
+          openTab: true,
+        })) as DatabaseResourceDraftOpenResult | undefined;
+
+        if (!result) {
+          feedbackAccess?.notifications?.warning?.('数据库资源引用失败。');
+          return;
+        }
+
+        applyResourceOpenResult(result);
+        setIsReferenceModalOpen(false);
+        feedbackAccess?.notifications?.success?.(
+          `已引用数据库资源「${result.resource.serviceName}」。`,
+        );
+        void loadLocodeResources();
+        void loadReferenceableResources();
+      } catch (error) {
+        feedbackAccess?.notifications?.error?.(
+          error instanceof Error && error.message ? error.message : '数据库资源引用失败。',
+        );
+      }
+    },
+    [
+      applyResourceOpenResult,
+      commandAccess,
+      feedbackAccess,
+      loadLocodeResources,
+      loadReferenceableResources,
+    ],
+  );
+
+  const handleOpenEditLocodeResource = useCallback(
+    async (resource: DatabaseResourceListItem) => {
+      if (!commandAccess) {
+        return;
+      }
+
+      try {
+        const detail = (await commandAccess.execute('locode.database.getResourceDetail', {
+          resourceId: resource.serviceId,
+        })) as DatabaseResourceDetail | undefined;
+
+        if (!detail) {
+          feedbackAccess?.notifications?.warning?.('数据库资源详情读取失败。');
+          return;
+        }
+
+        setEditingResource({
+          summary: resource,
+          detail: {
+            ...resource,
+            ...detail,
+          },
+        });
+      } catch (error) {
+        feedbackAccess?.notifications?.error?.(
+          error instanceof Error && error.message ? error.message : '数据库资源详情读取失败。',
+        );
+      }
+    },
+    [commandAccess, feedbackAccess],
+  );
+
+  const handleUpdateLocodeResource = useCallback(
+    async (input: DatabaseResourceCreateInput) => {
+      if (!commandAccess || !editingResource) {
+        return;
+      }
+
+      try {
+        const updatedResource = (await commandAccess.execute('locode.database.updateResource', {
+          serviceId: editingResource.summary.serviceId,
+          ...input,
+        })) as DatabaseResourceSummary | undefined;
+
+        if (!updatedResource) {
+          feedbackAccess?.notifications?.error?.('数据库资源更新失败。');
+          return;
+        }
+
+        if (editingResource.summary.draftFileId === activeDatabaseId) {
+          const refreshedDraft = (await commandAccess.execute(
+            'locode.database.openResourceDraft',
+            {
+              resource: {
+                ...editingResource.summary,
+                ...updatedResource,
+              },
+              openTab: false,
+              refreshRemoteSnapshot: true,
+            },
+          )) as DatabaseResourceDraftOpenResult | undefined;
+
+          if (refreshedDraft) {
+            applyResourceOpenResult(refreshedDraft);
+          }
+        }
+
+        setEditingResource(null);
+        await loadLocodeResources();
+        feedbackAccess?.notifications?.success?.(
+          `已更新数据库资源「${updatedResource.serviceName}」。`,
+        );
+      } catch (error) {
+        if (!(error instanceof Error)) {
+          return;
+        }
+        feedbackAccess?.notifications?.error?.(error.message || '数据库资源更新失败。');
+      }
+    },
+    [activeDatabaseId, applyResourceOpenResult, commandAccess, editingResource, feedbackAccess, loadLocodeResources],
+  );
+
+  const handleUnbindLocodeResource = useCallback(
+    async (resource: DatabaseResourceListItem) => {
+      if (!commandAccess) {
+        return;
+      }
+
+      if (!window.confirm(`确认解除应用与资源「${resource.serviceName}」的绑定吗？资源本身不会被删除。`)) {
+        return;
+      }
+
+      try {
+        await commandAccess.execute('locode.database.unbindResource', {
+          resourceId: resource.serviceId,
+        });
+
+        setLocodeResources((previous) => ({
+          ...previous,
+          resources: previous.resources.filter((item) => item.serviceId !== resource.serviceId),
+        }));
+
+        if (resource.draftFileId) {
+          clearCompareResult(resource.draftFileId);
+          setFocusedCompareTable(resource.draftFileId, undefined);
+        }
+
+        void loadReferenceableResources();
+        feedbackAccess?.notifications?.success?.(
+          `已解除应用与资源「${resource.serviceName}」的绑定。`,
+        );
+      } catch (error) {
+        feedbackAccess?.notifications?.error?.(
+          error instanceof Error && error.message ? error.message : '数据库资源解绑失败。',
+        );
+      }
+    },
+    [
+      clearCompareResult,
+      commandAccess,
+      feedbackAccess,
+      loadReferenceableResources,
+      setFocusedCompareTable,
+    ],
+  );
+
   const handleCreateLocalDatabase = async () => {
     const nextName = window.prompt('请输入数据库名称', '未命名数据库')?.trim();
     if (!nextName) {
@@ -593,23 +818,38 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
             <Database size={14} />
             <span>Database</span>
           </div>
-          <button
-            type="button"
-            className="database-sidebar__header-action"
-            title={sidebarMode === 'locode' ? '新建数据库连接' : '新建数据库'}
-            disabled={
-              sidebarMode === 'probing' || (sidebarMode === 'locode' && !locodeResources.canCreate)
-            }
-            onClick={() => {
-              if (sidebarMode === 'locode') {
-                setIsCreateModalOpen(true);
-                return;
+          <div className="database-sidebar__header-actions">
+            {sidebarMode === 'locode' ? (
+              <button
+                type="button"
+                className="database-sidebar__header-link-action"
+                title="引用已有数据库资源"
+                disabled={!locodeResources.canCreate}
+                onClick={handleOpenReferenceModal}
+              >
+                <Link2 size={13} />
+                <span>引用资源</span>
+              </button>
+            ) : null}
+            <button
+              type="button"
+              className="database-sidebar__header-action"
+              title={sidebarMode === 'locode' ? '新建数据库连接' : '新建数据库'}
+              disabled={
+                sidebarMode === 'probing'
+                || (sidebarMode === 'locode' && !locodeResources.canCreate)
               }
-              void handleCreateLocalDatabase();
-            }}
-          >
-            <Plus size={14} />
-          </button>
+              onClick={() => {
+                if (sidebarMode === 'locode') {
+                  setIsCreateModalOpen(true);
+                  return;
+                }
+                void handleCreateLocalDatabase();
+              }}
+            >
+              <Plus size={14} />
+            </button>
+          </div>
         </div>
 
         <div className="database-sidebar__resource-list">
@@ -634,6 +874,28 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
                         <DatabaseTypeIcon type={databaseType} />
                         <span>{resource.serviceName}</span>
                       </button>
+                      <div className="database-sidebar__resource-actions">
+                        <button
+                          type="button"
+                          className="database-sidebar__icon-button"
+                          title="编辑连接"
+                          onClick={() => {
+                            void handleOpenEditLocodeResource(resource);
+                          }}
+                        >
+                          <Pencil size={12} />
+                        </button>
+                        <button
+                          type="button"
+                          className="database-sidebar__icon-button"
+                          title="解除绑定"
+                          onClick={() => {
+                            void handleUnbindLocodeResource(resource);
+                          }}
+                        >
+                          <Trash2 size={12} />
+                        </button>
+                      </div>
                     </div>
                   );
                 })
@@ -694,7 +956,34 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
           setIsCreateModalOpen(false);
         }}
         onTestConnection={handleTestLocodeResourceConnection}
-        onCreateAndBind={handleCreateLocodeResource}
+        onSubmit={handleCreateLocodeResource}
+      />
+
+      <DatabaseResourceCreateModal
+        open={Boolean(editingResource)}
+        mode="edit"
+        title="编辑数据库连接"
+        submitLabel="保存变更"
+        {...(editingResource ? { initialResource: editingResource.detail } : {})}
+        onCancel={() => {
+          setEditingResource(null);
+        }}
+        onTestConnection={handleTestLocodeResourceConnection}
+        onSubmit={handleUpdateLocodeResource}
+      />
+
+      <DatabaseResourceReferenceModal
+        open={isReferenceModalOpen}
+        loading={isLoadingReferenceableResources}
+        canBind={referenceableResources.canBind}
+        {...(referenceableResources.disabledReason
+          ? { disabledReason: referenceableResources.disabledReason }
+          : {})}
+        resources={referenceableResources.resources}
+        onCancel={() => {
+          setIsReferenceModalOpen(false);
+        }}
+        onBind={handleBindLocodeResource}
       />
     </>
   );

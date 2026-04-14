@@ -1,5 +1,7 @@
 import {
   mapBackendDatabaseTypeToDatabaseType,
+  type DatabaseResourceDetail,
+  type DatabaseResourceUpdateInput,
   normalizeDatabaseResourceSummary,
   type BackendDatabaseType,
   type DatabaseResourceSummary,
@@ -195,6 +197,22 @@ function normalizeCreatedResource(
   };
 }
 
+function normalizeResourceDetail(value: unknown): DatabaseResourceDetail | null {
+  const normalized = normalizeDatabaseResourceSummary(value);
+  if (!normalized || !isRecord(value)) {
+    return normalized;
+  }
+
+  const username = pickString(value, ['username', 'userName']);
+  const password = pickString(value, ['password']);
+
+  return {
+    ...normalized,
+    ...(username ? { username } : {}),
+    ...(password ? { password } : {}),
+  };
+}
+
 export interface CreateLocodeDatabaseResourceInput {
   serviceName: string;
   topUnit: string;
@@ -215,11 +233,19 @@ export interface BindLocodeDatabaseResourceInput {
 
 export interface LocodeDatabaseResourceApi {
   listResources: (input: { applicationId: string }) => Promise<DatabaseResourceSummary[]>;
+  listAllResources: () => Promise<DatabaseResourceSummary[]>;
+  getResourceDetail: (input: { resourceId: string }) => Promise<DatabaseResourceDetail>;
   testConnection: (input: CreateLocodeDatabaseResourceInput) => Promise<void>;
   createResource: (input: CreateLocodeDatabaseResourceInput) => Promise<DatabaseResourceSummary>;
+  updateResource: (input: UpdateLocodeDatabaseResourceInput) => Promise<DatabaseResourceSummary>;
   bindResource: (input: BindLocodeDatabaseResourceInput) => Promise<void>;
+  unbindResource: (input: { applicationId: string; resourceId: string }) => Promise<void>;
   deleteResource: (input: { resourceId: string }) => Promise<void>;
   readPhysicalSchema: (resource: DatabaseResourceSummary) => Promise<RemoteDatabaseSnapshot>;
+}
+
+export interface UpdateLocodeDatabaseResourceInput extends CreateLocodeDatabaseResourceInput {
+  serviceId: string;
 }
 
 export interface CreateAndBindLocodeDatabaseResourceWorkflowInput {
@@ -253,6 +279,34 @@ export async function listLocodeDatabaseResources(
   return extractList<unknown>(payload)
     .map((item) => normalizeDatabaseResourceSummary(item))
     .filter((item): item is DatabaseResourceSummary => Boolean(item));
+}
+
+export async function listLocodeAllDatabaseResources(
+  client: LocodeApiClient,
+): Promise<DatabaseResourceSummary[]> {
+  const payload = await client.request<unknown>('/res/service', {
+    query: {
+      pageNo: 1,
+      pageSize: 500,
+      serviceType: 'D',
+    },
+  });
+
+  return extractList<unknown>(payload)
+    .map((item) => normalizeDatabaseResourceSummary(item))
+    .filter((item): item is DatabaseResourceSummary => Boolean(item));
+}
+
+export async function getLocodeDatabaseResourceDetail(
+  client: LocodeApiClient,
+  input: { resourceId: string },
+): Promise<DatabaseResourceDetail> {
+  const payload = await client.request<unknown>(`/res/service/${input.resourceId}`);
+  const detail = normalizeResourceDetail(payload);
+  if (!detail) {
+    throw new Error('数据库资源详情读取失败');
+  }
+  return detail;
 }
 
 export async function testLocodeDatabaseConnection(
@@ -300,6 +354,33 @@ export async function createLocodeDatabaseResource(
   });
 }
 
+export async function updateLocodeDatabaseResource(
+  client: LocodeApiClient,
+  input: UpdateLocodeDatabaseResourceInput,
+): Promise<DatabaseResourceSummary> {
+  const payload = await client.request<unknown>('/res/service', {
+    method: 'PUT',
+    body: {
+      serviceId: input.serviceId,
+      serviceName: input.serviceName,
+      topUnit: input.topUnit,
+      serviceType: 'D',
+      serviceUrl: input.serviceUrl,
+      username: input.username,
+      password: input.password,
+      ...(input.serviceDesc ? { serviceDesc: input.serviceDesc } : {}),
+      dbtype: input.dbtype,
+    },
+  });
+
+  return normalizeCreatedResource(payload, {
+    serviceName: input.serviceName,
+    dbtype: input.dbtype,
+    serviceUrl: input.serviceUrl,
+    ...(input.serviceDesc ? { serviceDesc: input.serviceDesc } : {}),
+  });
+}
+
 export async function bindLocodeDatabaseResource(
   client: LocodeApiClient,
   input: BindLocodeDatabaseResourceInput,
@@ -326,6 +407,15 @@ export async function deleteLocodeDatabaseResource(
   });
 }
 
+export async function unbindLocodeDatabaseResource(
+  client: LocodeApiClient,
+  input: { applicationId: string; resourceId: string },
+): Promise<void> {
+  await client.request(`/app/info/resources/${input.applicationId}/${input.resourceId}`, {
+    method: 'DELETE',
+  });
+}
+
 export async function readLocodeDatabasePhysicalSchema(
   client: LocodeApiClient,
   resource: DatabaseResourceSummary,
@@ -348,9 +438,13 @@ export function createLocodeDatabaseResourceApi(
 ): LocodeDatabaseResourceApi {
   return {
     listResources: (input) => listLocodeDatabaseResources(client, input),
+    listAllResources: () => listLocodeAllDatabaseResources(client),
+    getResourceDetail: (input) => getLocodeDatabaseResourceDetail(client, input),
     testConnection: (input) => testLocodeDatabaseConnection(client, input),
     createResource: (input) => createLocodeDatabaseResource(client, input),
+    updateResource: (input) => updateLocodeDatabaseResource(client, input),
     bindResource: (input) => bindLocodeDatabaseResource(client, input),
+    unbindResource: (input) => unbindLocodeDatabaseResource(client, input),
     deleteResource: (input) => deleteLocodeDatabaseResource(client, input),
     readPhysicalSchema: (resource) => readLocodeDatabasePhysicalSchema(client, resource),
   };
@@ -411,4 +505,76 @@ export async function createAndBindLocodeDatabaseResourceWorkflow(
       scanError: error instanceof Error && error.message ? error.message : '物理表结构读取失败',
     };
   }
+}
+
+export async function bindExistingLocodeDatabaseResourceWorkflow(
+  api: LocodeDatabaseResourceApi,
+  input: {
+    applicationId: string;
+    topUnit: string;
+    resource: DatabaseResourceSummary;
+  },
+): Promise<CreateAndBindLocodeDatabaseResourceWorkflowResult> {
+  const existingResources = await api.listResources({ applicationId: input.applicationId });
+  const isAlreadyBound = existingResources.some(
+    (resource) => resource.serviceId === input.resource.serviceId,
+  );
+  const asDefault: 'T' | 'F' = existingResources.length === 0 ? 'T' : 'F';
+
+  if (!isAlreadyBound) {
+    await api.bindResource({
+      applicationId: input.applicationId,
+      resourceId: input.resource.serviceId,
+      topUnit: input.topUnit,
+      associationType: 'W',
+      asDefault,
+    });
+  }
+
+  const boundResource: DatabaseResourceSummary = {
+    ...input.resource,
+    asDefault,
+  };
+
+  try {
+    const remoteSnapshot = await api.readPhysicalSchema(boundResource);
+    return {
+      resource: boundResource,
+      remoteSnapshot,
+    };
+  } catch (error) {
+    return {
+      resource: boundResource,
+      scanError: error instanceof Error && error.message ? error.message : '物理表结构读取失败',
+    };
+  }
+}
+
+export async function updateLocodeDatabaseResourceWorkflow(
+  api: LocodeDatabaseResourceApi,
+  input: {
+    topUnit: string;
+    resource: DatabaseResourceUpdateInput;
+  },
+): Promise<DatabaseResourceSummary> {
+  await api.testConnection({
+    serviceName: input.resource.serviceName,
+    topUnit: input.topUnit,
+    serviceUrl: input.resource.serviceUrl,
+    username: input.resource.username,
+    password: input.resource.password,
+    ...(input.resource.serviceDesc ? { serviceDesc: input.resource.serviceDesc } : {}),
+    dbtype: input.resource.dbtype,
+  });
+
+  return await api.updateResource({
+    serviceId: input.resource.serviceId,
+    serviceName: input.resource.serviceName,
+    topUnit: input.topUnit,
+    serviceUrl: input.resource.serviceUrl,
+    username: input.resource.username,
+    password: input.resource.password,
+    ...(input.resource.serviceDesc ? { serviceDesc: input.resource.serviceDesc } : {}),
+    dbtype: input.resource.dbtype,
+  });
 }

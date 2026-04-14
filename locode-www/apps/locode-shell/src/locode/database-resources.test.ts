@@ -1,9 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { LocodeApiClient } from './client';
 import {
+  bindExistingLocodeDatabaseResourceWorkflow,
   createAndBindLocodeDatabaseResourceWorkflow,
+  getLocodeDatabaseResourceDetail,
+  listLocodeAllDatabaseResources,
   listLocodeDatabaseResources,
   readLocodeDatabasePhysicalSchema,
+  updateLocodeDatabaseResourceWorkflow,
   type LocodeDatabaseResourceApi,
 } from './database-resources';
 
@@ -36,6 +40,56 @@ describe('database resources adapters', () => {
         asDefault: 'T',
       },
     ]);
+  });
+
+  it('maps the global resource catalog into database resource summaries', async () => {
+    const client = {
+      request: vi.fn(async () => ({
+        records: [
+          {
+            serviceId: 'svc-2',
+            serviceName: '共享 MySQL',
+            dbtype: 'mysql',
+            serviceUrl: 'jdbc:mysql://127.0.0.1:3306/demo',
+          },
+        ],
+      })),
+    } as unknown as LocodeApiClient;
+
+    await expect(listLocodeAllDatabaseResources(client)).resolves.toEqual([
+      {
+        serviceId: 'svc-2',
+        serviceName: '共享 MySQL',
+        dbtype: 'mysql',
+        serviceUrl: 'jdbc:mysql://127.0.0.1:3306/demo',
+      },
+    ]);
+  });
+
+  it('maps resource detail responses with credentials when available', async () => {
+    const client = {
+      request: vi.fn(async () => ({
+        serviceId: 'svc-3',
+        serviceName: '编辑资源',
+        dbtype: 'mysql',
+        serviceUrl: 'jdbc:mysql://127.0.0.1:3306/demo',
+        serviceDesc: '联调',
+        username: 'root',
+        password: 'secret',
+      })),
+    } as unknown as LocodeApiClient;
+
+    await expect(
+      getLocodeDatabaseResourceDetail(client, { resourceId: 'svc-3' }),
+    ).resolves.toEqual({
+      serviceId: 'svc-3',
+      serviceName: '编辑资源',
+      dbtype: 'mysql',
+      serviceUrl: 'jdbc:mysql://127.0.0.1:3306/demo',
+      serviceDesc: '联调',
+      username: 'root',
+      password: 'secret',
+    });
   });
 
   it('maps physical table metadata into a normalized remote snapshot', async () => {
@@ -103,13 +157,25 @@ describe('createAndBindLocodeDatabaseResourceWorkflow', () => {
   function createApi(overrides: Partial<LocodeDatabaseResourceApi> = {}): LocodeDatabaseResourceApi {
     return {
       listResources: vi.fn(async () => []),
+      listAllResources: vi.fn(async () => []),
+      getResourceDetail: vi.fn(async () => ({
+        serviceId: 'svc-1',
+        serviceName: '本地 PostgreSQL',
+        dbtype: 'postgresql' as const,
+      })),
       testConnection: vi.fn(async () => undefined),
       createResource: vi.fn(async () => ({
         serviceId: 'svc-1',
         serviceName: '本地 PostgreSQL',
         dbtype: 'postgresql' as const,
       })),
+      updateResource: vi.fn(async () => ({
+        serviceId: 'svc-1',
+        serviceName: '本地 PostgreSQL',
+        dbtype: 'postgresql' as const,
+      })),
       bindResource: vi.fn(async () => undefined),
+      unbindResource: vi.fn(async () => undefined),
       deleteResource: vi.fn(async () => undefined),
       readPhysicalSchema: vi.fn(async () => ({
         id: 'svc-1',
@@ -219,5 +285,73 @@ describe('createAndBindLocodeDatabaseResourceWorkflow', () => {
     expect(result.remoteSnapshot).toBeUndefined();
     expect(result.scanError).toBe('scan failed');
     expect(api.deleteResource).not.toHaveBeenCalled();
+  });
+
+  it('binds an existing resource without deleting it', async () => {
+    const calls: string[] = [];
+    const api = createApi({
+      listResources: vi.fn(async () => {
+        calls.push('list');
+        return [];
+      }),
+      bindResource: vi.fn(async () => {
+        calls.push('bind');
+      }),
+      readPhysicalSchema: vi.fn(async () => {
+        calls.push('scan');
+        return {
+          id: 'svc-9',
+          name: '共享库',
+          databaseType: 'mysql' as const,
+          tables: [],
+        };
+      }),
+    });
+
+    const result = await bindExistingLocodeDatabaseResourceWorkflow(api, {
+      applicationId: 'app-1',
+      topUnit: 'unit-1',
+      resource: {
+        serviceId: 'svc-9',
+        serviceName: '共享库',
+        dbtype: 'mysql',
+      },
+    });
+
+    expect(calls).toEqual(['list', 'bind', 'scan']);
+    expect(result.resource.serviceId).toBe('svc-9');
+    expect(api.deleteResource).not.toHaveBeenCalled();
+  });
+
+  it('updates a resource only after testConnect succeeds', async () => {
+    const calls: string[] = [];
+    const api = createApi({
+      testConnection: vi.fn(async () => {
+        calls.push('test');
+      }),
+      updateResource: vi.fn(async () => {
+        calls.push('update');
+        return {
+          serviceId: 'svc-1',
+          serviceName: '更新后 PostgreSQL',
+          dbtype: 'postgresql' as const,
+        };
+      }),
+    });
+
+    const result = await updateLocodeDatabaseResourceWorkflow(api, {
+      topUnit: 'unit-1',
+      resource: {
+        serviceId: 'svc-1',
+        serviceName: '更新后 PostgreSQL',
+        serviceUrl: 'jdbc:postgresql://127.0.0.1:5432/demo',
+        username: 'postgres',
+        password: 'secret',
+        dbtype: 'postgresql',
+      },
+    });
+
+    expect(calls).toEqual(['test', 'update']);
+    expect(result.serviceName).toBe('更新后 PostgreSQL');
   });
 });

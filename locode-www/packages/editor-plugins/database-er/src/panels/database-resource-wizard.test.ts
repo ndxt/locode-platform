@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildDatabaseResourceServiceUrlPreview,
+  createDatabaseResourceWizardValuesFromDetail,
   createInitialDatabaseResourceWizardValues,
   getDatabaseResourceWizardStepTwoFieldNames,
   parseDatabaseResourceServiceUrl,
@@ -102,6 +103,35 @@ describe('database resource wizard helpers', () => {
       connectionParams: [
         { key: 'encrypt', value: 'true' },
         { key: 'trustServerCertificate', value: 'true' },
+      ],
+    });
+  });
+
+  it('hydrates edit form values from an existing resource detail', () => {
+    expect(
+      createDatabaseResourceWizardValuesFromDetail({
+        serviceName: '测试数据库',
+        dbtype: 'mysql',
+        serviceDesc: '用于联调',
+        serviceUrl:
+          'jdbc:mysql://192.168.137.63:30308/ai?characterEncoding=UTF-8&useSSL=false',
+        username: 'root',
+        password: 'secret',
+      }),
+    ).toEqual({
+      serviceName: '测试数据库',
+      dbtype: 'mysql',
+      serviceDesc: '用于联调',
+      host: '192.168.137.63',
+      port: '30308',
+      databaseName: 'ai',
+      username: 'root',
+      password: 'secret',
+      serviceUrlOverride:
+        'jdbc:mysql://192.168.137.63:30308/ai?characterEncoding=UTF-8&useSSL=false',
+      connectionParams: [
+        { key: 'characterEncoding', value: 'UTF-8' },
+        { key: 'useSSL', value: 'false' },
       ],
     });
   });

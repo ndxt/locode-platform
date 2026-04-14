@@ -3,8 +3,10 @@ import type { PluginFileSystemService, PluginPersistenceService } from '@shenbi/
 import type { LocodeDatabaseResourceApi } from './database-resources';
 import {
   listLocodeDatabaseResourceList,
+  listLocodeReferenceableDatabaseResources,
   openLocodeDatabaseResourceDraft,
   testLocodeDatabaseResourceConnection,
+  unbindLocodeDatabaseResource,
   type LocodeDatabaseCommandContext,
 } from './database-resource-host';
 
@@ -67,13 +69,23 @@ function createMemoryFilesystem(): PluginFileSystemService & {
 function createApi(overrides: Partial<LocodeDatabaseResourceApi> = {}): LocodeDatabaseResourceApi {
   return {
     listResources: vi.fn(async () => []),
+    listAllResources: vi.fn(async () => []),
+    getResourceDetail: vi.fn(async () => ({
+      serviceId: 'svc-1',
+      serviceName: '本地 PostgreSQL',
+      dbtype: 'postgresql' as const,
+    })),
     testConnection: vi.fn(async () => undefined),
     createResource: vi.fn(async () => {
+      throw new Error('not implemented');
+    }),
+    updateResource: vi.fn(async () => {
       throw new Error('not implemented');
     }),
     bindResource: vi.fn(async () => {
       throw new Error('not implemented');
     }),
+    unbindResource: vi.fn(async () => undefined),
     deleteResource: vi.fn(async () => undefined),
     readPhysicalSchema: vi.fn(async (resource) => ({
       id: resource.serviceId,
@@ -262,6 +274,94 @@ describe('database resource host helpers', () => {
       ],
       canCreate: false,
       disabledReason: '当前登录态缺少 topUnit，暂时无法创建数据库资源',
+    });
+  });
+
+  it('filters out already bound resources from the referenceable resource list', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    const api = createApi({
+      listResources: vi.fn(async () => [
+        {
+          serviceId: 'svc-1',
+          serviceName: '已绑定 PostgreSQL',
+          dbtype: 'postgresql' as const,
+        },
+      ]),
+      listAllResources: vi.fn(async () => [
+        {
+          serviceId: 'svc-1',
+          serviceName: '已绑定 PostgreSQL',
+          dbtype: 'postgresql' as const,
+        },
+        {
+          serviceId: 'svc-2',
+          serviceName: '共享 MySQL',
+          dbtype: 'mysql' as const,
+        },
+      ]),
+    });
+
+    await expect(
+      listLocodeReferenceableDatabaseResources(
+        {
+          applicationId: 'app-1',
+          topUnit: 'unit-1',
+          filesystem,
+          persistence,
+        },
+        api,
+      ),
+    ).resolves.toEqual({
+      resources: [
+        {
+          serviceId: 'svc-2',
+          serviceName: '共享 MySQL',
+          dbtype: 'mysql',
+        },
+      ],
+      canBind: true,
+    });
+  });
+
+  it('unbinds a resource from the application without deleting the resource itself', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    const context: LocodeDatabaseCommandContext = {
+      applicationId: 'app-1',
+      topUnit: 'unit-1',
+      filesystem,
+      persistence,
+    };
+    const api = createApi();
+
+    await openLocodeDatabaseResourceDraft(context, api, {
+      resource: {
+        serviceId: 'svc-1',
+        serviceName: '本地 PostgreSQL',
+        dbtype: 'postgresql',
+      },
+      openTab: false,
+    });
+
+    await unbindLocodeDatabaseResource(context, api, {
+      resourceId: 'svc-1',
+    });
+
+    expect(api.unbindResource).toHaveBeenCalledWith({
+      applicationId: 'app-1',
+      resourceId: 'svc-1',
+    });
+    expect(api.deleteResource).not.toHaveBeenCalled();
+
+    await expect(
+      listLocodeDatabaseResourceList(context, {
+        ...api,
+        listResources: vi.fn(async () => []),
+      }),
+    ).resolves.toEqual({
+      resources: [],
+      canCreate: true,
     });
   });
 

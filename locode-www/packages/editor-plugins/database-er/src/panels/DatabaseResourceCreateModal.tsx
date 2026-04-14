@@ -5,6 +5,7 @@ import type { BackendDatabaseType, DatabaseResourceCreateInput } from '../types'
 import {
   BACKEND_DATABASE_OPTIONS,
   buildDatabaseResourceServiceUrlPreview,
+  createDatabaseResourceWizardValuesFromDetail,
   createDefaultConnectionParams,
   createInitialDatabaseResourceWizardValues,
   getDatabaseResourceWizardStepTwoFieldNames,
@@ -20,12 +21,17 @@ import {
   validateDatabaseResourceWizardStepTwo,
   type DatabaseResourceWizardFormValues,
 } from './database-resource-wizard';
+import type { DatabaseResourceDetail } from '../types';
 
 export interface DatabaseResourceCreateModalProps {
   open: boolean;
   onCancel: () => void;
+  mode?: 'create' | 'edit';
+  title?: string;
+  submitLabel?: string;
+  initialResource?: DatabaseResourceDetail;
   onTestConnection: (input: DatabaseResourceCreateInput) => Promise<void>;
-  onCreateAndBind: (input: DatabaseResourceCreateInput) => Promise<void>;
+  onSubmit: (input: DatabaseResourceCreateInput) => Promise<void>;
 }
 
 interface ConnectionStatusMessage {
@@ -52,8 +58,12 @@ function hasChangedField(
 export function DatabaseResourceCreateModal({
   open,
   onCancel,
+  mode = 'create',
+  title,
+  submitLabel,
+  initialResource,
   onTestConnection,
-  onCreateAndBind,
+  onSubmit,
 }: DatabaseResourceCreateModalProps) {
   const [form] = antd.Form.useForm<DatabaseResourceWizardFormValues>();
   const [wizardValues, setWizardValues] = useState<DatabaseResourceWizardFormValues>(
@@ -66,7 +76,9 @@ export function DatabaseResourceCreateModal({
   );
 
   useEffect(() => {
-    const initialValues = createInitialDatabaseResourceWizardValues();
+    const initialValues = initialResource
+      ? createDatabaseResourceWizardValuesFromDetail(initialResource)
+      : createInitialDatabaseResourceWizardValues();
     if (!open) {
       form.resetFields();
       form.setFieldsValue(initialValues);
@@ -80,7 +92,7 @@ export function DatabaseResourceCreateModal({
     form.setFieldsValue(initialValues);
     setWizardValues(initialValues);
     setConnectionStatus(undefined);
-  }, [form, open]);
+  }, [form, initialResource, open]);
 
   const selectedDatabaseType = wizardValues.dbtype ?? 'mysql';
   const structuredConnectionSupported = supportsStructuredConnection(selectedDatabaseType);
@@ -257,12 +269,16 @@ export function DatabaseResourceCreateModal({
     setIsSubmitting(true);
     setConnectionStatus(undefined);
     try {
-      await onCreateAndBind(input);
+      await onSubmit(input);
     } catch (error) {
       setConnectionStatus({
         type: 'error',
         message:
-          error instanceof Error && error.message ? error.message : '创建并绑定失败，请稍后重试。',
+          error instanceof Error && error.message
+            ? error.message
+            : mode === 'edit'
+              ? '保存连接失败，请稍后重试。'
+              : '创建并绑定失败，请稍后重试。',
       });
     } finally {
       setIsSubmitting(false);
@@ -305,7 +321,7 @@ export function DatabaseResourceCreateModal({
   return (
     <antd.Modal
       open={open}
-      title="新建数据库连接"
+      title={title ?? (mode === 'edit' ? '编辑数据库连接' : '新建数据库连接')}
       width={760}
       destroyOnHidden
       maskClosable={!isBusy}
@@ -336,7 +352,7 @@ export function DatabaseResourceCreateModal({
               disabled={!canRunConnectionActions || isTestingConnection}
               loading={isSubmitting}
             >
-              创建并绑定
+              {submitLabel ?? (mode === 'edit' ? '保存变更' : '创建并绑定')}
             </antd.Button>
           </div>
         </div>

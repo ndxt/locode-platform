@@ -1,19 +1,26 @@
 import type { PluginFileSystemService, PluginPersistenceService } from '@shenbi/editor-plugin-api';
 import {
   createBlankDatabaseDocument,
+  type DatabaseResourceBindInput,
   mapBackendDatabaseTypeToDatabaseType,
   normalizeDatabaseDocument,
   type DatabaseERDocument,
   type DatabaseResourceCreateInput,
+  type DatabaseResourceDetail,
   type DatabaseResourceDraftOpenInput,
   type DatabaseResourceDraftOpenResult,
   type DatabaseResourceListItem,
   type DatabaseResourceListResult,
+  type DatabaseResourceReferenceListResult,
   type DatabaseResourceSummary,
+  type DatabaseResourceUnbindInput,
+  type DatabaseResourceUpdateInput,
   type RemoteDatabaseSnapshot,
 } from '@shenbi/editor-plugin-database-er';
 import {
+  bindExistingLocodeDatabaseResourceWorkflow,
   createAndBindLocodeDatabaseResourceWorkflow,
+  updateLocodeDatabaseResourceWorkflow,
   type LocodeDatabaseResourceApi,
 } from './database-resources';
 import {
@@ -21,6 +28,7 @@ import {
   findLocodeDatabaseDraftBindingByServiceId,
   getLocodeDatabaseDraftFileName,
   listLocodeDatabaseDraftBindings,
+  removeLocodeDatabaseDraftBindingByServiceId,
   upsertLocodeDatabaseDraftBinding,
 } from './database-draft-bindings';
 
@@ -133,6 +141,14 @@ function getScanErrorMessage(error: unknown): string {
     return error.message;
   }
   return '物理表读取失败，可稍后重试';
+}
+
+function clearPhysicalSchemaCache(serviceId: string | undefined) {
+  if (!serviceId) {
+    return;
+  }
+  physicalSchemaInflightReads.delete(serviceId);
+  physicalSchemaFailedReads.delete(serviceId);
 }
 
 async function readPhysicalSchemaOnce(
@@ -364,6 +380,32 @@ export async function listLocodeDatabaseResourceList(
   };
 }
 
+export async function listLocodeReferenceableDatabaseResources(
+  context: LocodeDatabaseCommandContext,
+  api: LocodeDatabaseResourceApi,
+): Promise<DatabaseResourceReferenceListResult> {
+  const disabledReason = buildDisabledReason(context);
+  if (!context.applicationId) {
+    return {
+      resources: [],
+      canBind: false,
+      ...(disabledReason ? { disabledReason } : {}),
+    };
+  }
+
+  const [allResources, boundResources] = await Promise.all([
+    api.listAllResources(),
+    api.listResources({ applicationId: context.applicationId }),
+  ]);
+  const boundIds = new Set(boundResources.map((resource) => resource.serviceId));
+
+  return {
+    resources: allResources.filter((resource) => !boundIds.has(resource.serviceId)),
+    canBind: !disabledReason,
+    ...(disabledReason ? { disabledReason } : {}),
+  };
+}
+
 export async function openLocodeDatabaseResourceDraft(
   context: LocodeDatabaseCommandContext,
   api: LocodeDatabaseResourceApi,
@@ -392,6 +434,14 @@ export async function openLocodeDatabaseResourceDraft(
   });
 }
 
+export async function getLocodeDatabaseResourceDetail(
+  _context: LocodeDatabaseCommandContext,
+  api: LocodeDatabaseResourceApi,
+  input: { resourceId: string },
+): Promise<DatabaseResourceDetail> {
+  return await api.getResourceDetail(input);
+}
+
 export async function testLocodeDatabaseResourceConnection(
   context: LocodeDatabaseCommandContext,
   api: LocodeDatabaseResourceApi,
@@ -401,6 +451,29 @@ export async function testLocodeDatabaseResourceConnection(
   await api.testConnection({
     ...input,
     topUnit,
+  });
+}
+
+export async function bindLocodeDatabaseResource(
+  context: LocodeDatabaseCommandContext,
+  api: LocodeDatabaseResourceApi,
+  input: DatabaseResourceBindInput,
+): Promise<DatabaseResourceDraftOpenResult> {
+  const applicationId = requireApplicationId(context);
+  const topUnit = requireTopUnit(context);
+
+  const workflowResult = await bindExistingLocodeDatabaseResourceWorkflow(api, {
+    applicationId,
+    topUnit,
+    resource: input.resource,
+  });
+
+  clearPhysicalSchemaCache(workflowResult.resource.serviceId);
+
+  return await finalizeDraftOpen(context, workflowResult.resource, {
+    openTab: input.openTab ?? true,
+    ...(workflowResult.remoteSnapshot ? { remoteSnapshot: workflowResult.remoteSnapshot } : {}),
+    ...(workflowResult.scanError ? { scanError: workflowResult.scanError } : {}),
   });
 }
 
@@ -426,4 +499,34 @@ export async function createAndBindLocodeDatabaseResource(
     ...(workflowResult.remoteSnapshot ? { remoteSnapshot: workflowResult.remoteSnapshot } : {}),
     ...(workflowResult.scanError ? { scanError: workflowResult.scanError } : {}),
   });
+}
+
+export async function updateLocodeDatabaseResource(
+  context: LocodeDatabaseCommandContext,
+  api: LocodeDatabaseResourceApi,
+  input: DatabaseResourceUpdateInput,
+): Promise<DatabaseResourceSummary> {
+  const topUnit = requireTopUnit(context);
+  const updatedResource = await updateLocodeDatabaseResourceWorkflow(api, {
+    topUnit,
+    resource: input,
+  });
+  clearPhysicalSchemaCache(updatedResource.serviceId);
+  return updatedResource;
+}
+
+export async function unbindLocodeDatabaseResource(
+  context: LocodeDatabaseCommandContext,
+  api: LocodeDatabaseResourceApi,
+  input: DatabaseResourceUnbindInput,
+): Promise<void> {
+  const applicationId = requireApplicationId(context);
+  const persistence = requirePersistence(context);
+
+  await api.unbindResource({
+    applicationId,
+    resourceId: input.resourceId,
+  });
+  await removeLocodeDatabaseDraftBindingByServiceId(persistence, applicationId, input.resourceId);
+  clearPhysicalSchemaCache(input.resourceId);
 }

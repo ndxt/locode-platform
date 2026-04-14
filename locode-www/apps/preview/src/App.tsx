@@ -25,7 +25,10 @@ import {
 } from '@shenbi/editor-ui';
 import { useCurrentLocale, useTranslation } from '@shenbi/i18n';
 import type {
+  DatabaseResourceBindInput,
   DatabaseResourceCreateInput,
+  DatabaseResourceUnbindInput,
+  DatabaseResourceUpdateInput,
   DatabaseResourceDraftOpenInput,
 } from '@shenbi/editor-plugin-database-er';
 import { PREVIEW_WORKSPACE_ID, getProjectDisplayName } from './constants';
@@ -69,10 +72,15 @@ import {
   type LocodeDatabaseResourceApi,
 } from '../../locode-shell/src/locode/database-resources';
 import {
+  bindLocodeDatabaseResource,
   createAndBindLocodeDatabaseResource,
+  getLocodeDatabaseResourceDetail,
   listLocodeDatabaseResourceList,
+  listLocodeReferenceableDatabaseResources,
   openLocodeDatabaseResourceDraft,
   testLocodeDatabaseResourceConnection,
+  unbindLocodeDatabaseResource,
+  updateLocodeDatabaseResource,
   type LocodeDatabaseCommandContext,
 } from '../../locode-shell/src/locode/database-resource-host';
 import { useLocodePreviewHost } from '../../locode-shell/src/locode/useLocodePreviewHost';
@@ -593,6 +601,17 @@ export function PreviewShellApp({
         ? {
             'locode.database.listResources': () =>
               listLocodeDatabaseResourceList(locodeDatabaseCommandContext, locodeDatabaseApi),
+            'locode.database.listReferenceableResources': () =>
+              listLocodeReferenceableDatabaseResources(
+                locodeDatabaseCommandContext,
+                locodeDatabaseApi,
+              ),
+            'locode.database.getResourceDetail': (payload) =>
+              getLocodeDatabaseResourceDetail(
+                locodeDatabaseCommandContext,
+                locodeDatabaseApi,
+                payload as { resourceId: string },
+              ),
             'locode.database.testResourceConnection': (payload) =>
               testLocodeDatabaseResourceConnection(
                 locodeDatabaseCommandContext,
@@ -604,6 +623,24 @@ export function PreviewShellApp({
                 locodeDatabaseCommandContext,
                 locodeDatabaseApi,
                 payload as DatabaseResourceCreateInput,
+              ),
+            'locode.database.bindResource': (payload) =>
+              bindLocodeDatabaseResource(
+                locodeDatabaseCommandContext,
+                locodeDatabaseApi,
+                payload as DatabaseResourceBindInput,
+              ),
+            'locode.database.updateResource': (payload) =>
+              updateLocodeDatabaseResource(
+                locodeDatabaseCommandContext,
+                locodeDatabaseApi,
+                payload as DatabaseResourceUpdateInput,
+              ),
+            'locode.database.unbindResource': (payload) =>
+              unbindLocodeDatabaseResource(
+                locodeDatabaseCommandContext,
+                locodeDatabaseApi,
+                payload as DatabaseResourceUnbindInput,
               ),
             'locode.database.openResourceDraft': (payload) =>
               openLocodeDatabaseResourceDraft(

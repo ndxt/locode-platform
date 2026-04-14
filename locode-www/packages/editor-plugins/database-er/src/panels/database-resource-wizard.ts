@@ -1,4 +1,8 @@
-import type { BackendDatabaseType, DatabaseResourceCreateInput } from '../types';
+import type {
+  BackendDatabaseType,
+  DatabaseResourceCreateInput,
+  DatabaseResourceDetail,
+} from '../types';
 
 export type StructuredBackendDatabaseType = 'mysql' | 'postgresql' | 'oracle' | 'sqlserver';
 
@@ -369,6 +373,45 @@ export function createInitialDatabaseResourceWizardValues(): DatabaseResourceWiz
     port: DEFAULT_PORT_BY_TYPE.mysql,
     connectionParams: createDefaultConnectionParams('mysql'),
     serviceUrlOverride: '',
+  };
+}
+
+export function createDatabaseResourceWizardValuesFromDetail(
+  detail: Pick<
+    DatabaseResourceDetail,
+    'serviceName' | 'dbtype' | 'serviceDesc' | 'serviceUrl' | 'username' | 'password'
+  >,
+): DatabaseResourceWizardFormValues {
+  const dbtype = detail.dbtype ?? 'mysql';
+  const defaultPort = getDefaultPort(dbtype);
+  const baseValues: DatabaseResourceWizardFormValues = {
+    ...createInitialDatabaseResourceWizardValues(),
+    serviceName: detail.serviceName,
+    dbtype,
+    ...(detail.serviceDesc ? { serviceDesc: detail.serviceDesc } : {}),
+    ...(detail.username ? { username: detail.username } : {}),
+    ...(detail.password ? { password: detail.password } : {}),
+    ...(defaultPort ? { port: defaultPort } : {}),
+    connectionParams: createDefaultConnectionParams(dbtype),
+    ...(detail.serviceUrl ? { serviceUrlOverride: detail.serviceUrl } : {}),
+  };
+
+  const parsedJdbcUrl = parseDatabaseResourceServiceUrl(detail.serviceUrl);
+  if (!parsedJdbcUrl) {
+    return baseValues;
+  }
+
+  return {
+    ...baseValues,
+    dbtype: parsedJdbcUrl.dbtype,
+    host: parsedJdbcUrl.host,
+    port: parsedJdbcUrl.port,
+    ...(parsedJdbcUrl.databaseName ? { databaseName: parsedJdbcUrl.databaseName } : {}),
+    ...(parsedJdbcUrl.oracleServiceName
+      ? { oracleServiceName: parsedJdbcUrl.oracleServiceName }
+      : {}),
+    connectionParams: parsedJdbcUrl.connectionParams,
+    ...(detail.serviceUrl ? { serviceUrlOverride: detail.serviceUrl } : {}),
   };
 }
 
