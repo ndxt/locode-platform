@@ -171,11 +171,7 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
   border-radius: 3px;
   background: var(--er-node-bg);
   box-shadow: var(--er-node-shadow);
-  font-family:
-    'Segoe UI',
-    'PingFang SC',
-    'Microsoft YaHei',
-    sans-serif;
+  font-family: 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', sans-serif;
   font-size: 11px;
   color: var(--er-node-body-text);
   transition:
@@ -205,7 +201,8 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
 }
 
 .er-table-node--remote-projection {
-  box-shadow: 0 10px 22px color-mix(in srgb, var(--er-status-remote-missing-header-border) 10%, transparent);
+  box-shadow: 0 10px 22px
+    color-mix(in srgb, var(--er-status-remote-missing-header-border) 10%, transparent);
 }
 
 .er-table-node--selected {
@@ -436,7 +433,8 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
       transparent 3px
     ),
     color-mix(in srgb, var(--er-status-deleted-intent-bg) 92%, var(--er-node-bg));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--er-status-deleted-intent-text) 18%, transparent);
+  box-shadow: inset 0 0 0 1px
+    color-mix(in srgb, var(--er-status-deleted-intent-text) 18%, transparent);
 }
 
 .er-table-node__row--display-remote_missing.er-table-node__row--highlighted {
@@ -447,7 +445,8 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
       transparent 3px
     ),
     color-mix(in srgb, var(--er-status-remote-missing-bg) 94%, var(--er-node-bg));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--er-status-remote-missing-text) 18%, transparent);
+  box-shadow: inset 0 0 0 1px
+    color-mix(in srgb, var(--er-status-remote-missing-text) 18%, transparent);
 }
 
 .er-table-node__row--display-local_only.er-table-node__row--highlighted {
@@ -1242,7 +1241,9 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
 }
 
 .er-table-drawer__row > td {
-  transition: background-color 0.16s ease, color 0.16s ease;
+  transition:
+    background-color 0.16s ease,
+    color 0.16s ease;
 }
 
 .er-table-drawer__row--display-synced > td {
@@ -1250,22 +1251,38 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
 }
 
 .er-table-drawer__row--display-local_only > td {
-  background: color-mix(in srgb, var(--er-status-local-only-bg) 88%, var(--er-drawer-panel-bg)) !important;
+  background: color-mix(
+    in srgb,
+    var(--er-status-local-only-bg) 88%,
+    var(--er-drawer-panel-bg)
+  ) !important;
   color: var(--er-status-local-only-text);
 }
 
 .er-table-drawer__row--display-different > td {
-  background: color-mix(in srgb, var(--er-status-different-bg) 90%, var(--er-drawer-panel-bg)) !important;
+  background: color-mix(
+    in srgb,
+    var(--er-status-different-bg) 90%,
+    var(--er-drawer-panel-bg)
+  ) !important;
   color: var(--er-status-different-text);
 }
 
 .er-table-drawer__row--display-deleted_intent > td {
-  background: color-mix(in srgb, var(--er-status-deleted-intent-bg) 92%, var(--er-drawer-panel-bg)) !important;
+  background: color-mix(
+    in srgb,
+    var(--er-status-deleted-intent-bg) 92%,
+    var(--er-drawer-panel-bg)
+  ) !important;
   color: var(--er-status-deleted-intent-text);
 }
 
 .er-table-drawer__row--display-remote_missing > td {
-  background: color-mix(in srgb, var(--er-status-remote-missing-bg) 94%, var(--er-drawer-panel-bg)) !important;
+  background: color-mix(
+    in srgb,
+    var(--er-status-remote-missing-bg) 94%,
+    var(--er-drawer-panel-bg)
+  ) !important;
   color: var(--er-status-remote-missing-text);
 }
 
@@ -1498,6 +1515,198 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
   padding: 12px;
   color: var(--color-text-muted);
   font-size: 12px;
+}
+
+.database-resource-create-modal {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.database-resource-create-modal__body {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.database-resource-create-modal__hero,
+.database-resource-create-modal__section {
+  padding: 14px 16px;
+  border: 1px solid color-mix(in srgb, var(--color-border) 88%, transparent);
+  border-radius: 12px;
+  background:
+    linear-gradient(
+      135deg,
+      color-mix(in srgb, var(--color-primary) 7%, transparent),
+      transparent 72%
+    ),
+    color-mix(in srgb, var(--color-surface) 92%, transparent);
+}
+
+.database-resource-create-modal__section {
+  background: color-mix(in srgb, var(--color-surface) 96%, transparent);
+}
+
+.database-resource-create-modal__hero {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.database-resource-create-modal__hero-main {
+  min-width: 0;
+  flex: 1;
+}
+
+.database-resource-create-modal__hero-title,
+.database-resource-create-modal__section-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.database-resource-create-modal__hero-text,
+.database-resource-create-modal__hero-example,
+.database-resource-create-modal__section-desc,
+.database-resource-create-modal__advanced-help {
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--color-text-muted);
+}
+
+.database-resource-create-modal__hero-meta {
+  flex-shrink: 0;
+  min-width: 220px;
+  padding: 2px 0 0;
+}
+
+.database-resource-create-modal__hero-tag {
+  display: inline-flex;
+  align-items: center;
+  min-height: 24px;
+  padding: 0 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-primary) 12%, transparent);
+  color: var(--color-primary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.database-resource-create-modal__section-header {
+  margin-bottom: 12px;
+}
+
+.database-resource-create-modal__grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 12px;
+}
+
+.database-resource-create-modal__grid-span-2 {
+  grid-column: 1 / -1;
+}
+
+.database-resource-create-modal__preview {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.database-resource-create-modal__preview-label,
+.database-resource-create-modal__advanced-title {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text);
+}
+
+.database-resource-create-modal__advanced {
+  border: 1px solid color-mix(in srgb, var(--color-border) 88%, transparent);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--color-surface) 94%, transparent);
+}
+
+.database-resource-create-modal__advanced-toggle {
+  width: 100%;
+  padding: 12px 14px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  border: none;
+  background: transparent;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.database-resource-create-modal__advanced-toggle:hover {
+  background: color-mix(in srgb, var(--color-surface-hover) 78%, transparent);
+}
+
+.database-resource-create-modal__advanced-toggle-text {
+  max-width: 360px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--color-text-muted);
+}
+
+.database-resource-create-modal__advanced-title {
+  padding: 12px 14px 0;
+}
+
+.database-resource-create-modal__advanced-panel {
+  padding: 12px 14px 14px;
+}
+
+.database-resource-create-modal__footer {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.database-resource-create-modal__footer-actions {
+  display: inline-flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+@media (max-width: 640px) {
+  .database-resource-create-modal__hero {
+    flex-direction: column;
+  }
+
+  .database-resource-create-modal__hero-meta {
+    min-width: 0;
+  }
+
+  .database-resource-create-modal__grid {
+    grid-template-columns: 1fr;
+  }
+
+  .database-resource-create-modal__grid-span-2 {
+    grid-column: auto;
+  }
+
+  .database-resource-create-modal__footer {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+
+  .database-resource-create-modal__footer-actions {
+    width: 100%;
+    justify-content: space-between;
+  }
+
+  .database-resource-create-modal__footer-actions .ant-btn,
+  .database-resource-create-modal__footer > .ant-btn {
+    flex: 1 1 auto;
+  }
 }
 
 .database-sidebar__tree {

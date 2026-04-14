@@ -72,6 +72,7 @@ import {
   createAndBindLocodeDatabaseResource,
   listLocodeDatabaseResourceList,
   openLocodeDatabaseResourceDraft,
+  testLocodeDatabaseResourceConnection,
   type LocodeDatabaseCommandContext,
 } from '../../locode-shell/src/locode/database-resource-host';
 import { useLocodePreviewHost } from '../../locode-shell/src/locode/useLocodePreviewHost';
@@ -93,11 +94,13 @@ export interface PreviewShellAppProps {
   onLogout?: () => void;
   onCreateProject?: ((config: ActiveProjectConfig) => Promise<ActiveProjectConfig>) | undefined;
   backendApplications?: LocodeApplicationListItem[] | undefined;
-  locodeDatabaseHost?: {
-    applicationId?: string;
-    topUnit?: string;
-    userCode?: string;
-  } | undefined;
+  locodeDatabaseHost?:
+    | {
+        applicationId?: string;
+        topUnit?: string;
+        userCode?: string;
+      }
+    | undefined;
 }
 
 export function PreviewShellApp({
@@ -590,6 +593,12 @@ export function PreviewShellApp({
         ? {
             'locode.database.listResources': () =>
               listLocodeDatabaseResourceList(locodeDatabaseCommandContext, locodeDatabaseApi),
+            'locode.database.testResourceConnection': (payload) =>
+              testLocodeDatabaseResourceConnection(
+                locodeDatabaseCommandContext,
+                locodeDatabaseApi,
+                payload as DatabaseResourceCreateInput,
+              ),
             'locode.database.createAndBindResource': (payload) =>
               createAndBindLocodeDatabaseResource(
                 locodeDatabaseCommandContext,

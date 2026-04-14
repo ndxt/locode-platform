@@ -1,12 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import type {
-  PluginFileSystemService,
-  PluginPersistenceService,
-} from '@shenbi/editor-plugin-api';
+import type { PluginFileSystemService, PluginPersistenceService } from '@shenbi/editor-plugin-api';
 import type { LocodeDatabaseResourceApi } from './database-resources';
 import {
   listLocodeDatabaseResourceList,
   openLocodeDatabaseResourceDraft,
+  testLocodeDatabaseResourceConnection,
   type LocodeDatabaseCommandContext,
 } from './database-resource-host';
 
@@ -182,6 +180,33 @@ describe('database resource host helpers', () => {
       ],
       canCreate: false,
       disabledReason: '当前登录态缺少 topUnit，暂时无法创建数据库资源',
+    });
+  });
+
+  it('tests a connection with the current topUnit injected by the host context', async () => {
+    const api = createApi();
+
+    await testLocodeDatabaseResourceConnection(
+      {
+        topUnit: 'unit-1',
+      },
+      api,
+      {
+        serviceName: '本地 PostgreSQL',
+        serviceUrl: 'jdbc:postgresql://127.0.0.1:5432/demo',
+        username: 'postgres',
+        password: 'secret',
+        dbtype: 'postgresql',
+      },
+    );
+
+    expect(api.testConnection).toHaveBeenCalledWith({
+      serviceName: '本地 PostgreSQL',
+      topUnit: 'unit-1',
+      serviceUrl: 'jdbc:postgresql://127.0.0.1:5432/demo',
+      username: 'postgres',
+      password: 'secret',
+      dbtype: 'postgresql',
     });
   });
 });

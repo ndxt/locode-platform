@@ -69,10 +69,20 @@ function pickBoolean(record: Record<string, unknown>, keys: string[]): boolean |
     }
     if (typeof value === 'string') {
       const normalized = value.trim().toLowerCase();
-      if (normalized === 'true' || normalized === '1' || normalized === 'y' || normalized === 'yes') {
+      if (
+        normalized === 'true' ||
+        normalized === '1' ||
+        normalized === 'y' ||
+        normalized === 'yes'
+      ) {
         return true;
       }
-      if (normalized === 'false' || normalized === '0' || normalized === 'n' || normalized === 'no') {
+      if (
+        normalized === 'false' ||
+        normalized === '0' ||
+        normalized === 'n' ||
+        normalized === 'no'
+      ) {
         return false;
       }
     }
@@ -165,7 +175,6 @@ function normalizePhysicalTable(
 function normalizeCreatedResource(
   payload: unknown,
   fallback: {
-    serviceId?: string;
     serviceName: string;
     dbtype: BackendDatabaseType;
     serviceUrl: string;
@@ -178,7 +187,7 @@ function normalizeCreatedResource(
   }
 
   return {
-    serviceId: fallback.serviceId ?? fallback.serviceName,
+    serviceId: fallback.serviceName,
     serviceName: fallback.serviceName,
     dbtype: fallback.dbtype,
     serviceUrl: fallback.serviceUrl,
@@ -187,7 +196,6 @@ function normalizeCreatedResource(
 }
 
 export interface CreateLocodeDatabaseResourceInput {
-  serviceId?: string;
   serviceName: string;
   topUnit: string;
   serviceUrl: string;
@@ -231,13 +239,16 @@ export async function listLocodeDatabaseResources(
   client: LocodeApiClient,
   input: { applicationId: string },
 ): Promise<DatabaseResourceSummary[]> {
-  const payload = await client.request<unknown>(`/app/info/resources/services/${input.applicationId}`, {
-    query: {
-      pageNo: 1,
-      pageSize: 500,
-      serviceType: 'D',
+  const payload = await client.request<unknown>(
+    `/app/info/resources/services/${input.applicationId}`,
+    {
+      query: {
+        pageNo: 1,
+        pageSize: 500,
+        serviceType: 'D',
+      },
     },
-  });
+  );
 
   return extractList<unknown>(payload)
     .map((item) => normalizeDatabaseResourceSummary(item))
@@ -251,7 +262,6 @@ export async function testLocodeDatabaseConnection(
   await client.request('/res/service/testConnect', {
     method: 'POST',
     body: {
-      ...(input.serviceId ? { serviceId: input.serviceId } : {}),
       serviceName: input.serviceName,
       topUnit: input.topUnit,
       serviceType: 'D',
@@ -271,7 +281,6 @@ export async function createLocodeDatabaseResource(
   const payload = await client.request<unknown>('/res/service', {
     method: 'POST',
     body: {
-      ...(input.serviceId ? { serviceId: input.serviceId } : {}),
       serviceName: input.serviceName,
       topUnit: input.topUnit,
       serviceType: 'D',
@@ -287,7 +296,6 @@ export async function createLocodeDatabaseResource(
     serviceName: input.serviceName,
     dbtype: input.dbtype,
     serviceUrl: input.serviceUrl,
-    ...(input.serviceId ? { serviceId: input.serviceId } : {}),
     ...(input.serviceDesc ? { serviceDesc: input.serviceDesc } : {}),
   });
 }
@@ -370,12 +378,11 @@ export async function createAndBindLocodeDatabaseResourceWorkflow(
     try {
       await api.deleteResource({ resourceId: createdResource.serviceId });
     } catch (rollbackError) {
-      const bindMessage = error instanceof Error && error.message
-        ? error.message
-        : '资源绑定失败';
-      const rollbackMessage = rollbackError instanceof Error && rollbackError.message
-        ? rollbackError.message
-        : '资源回滚删除失败';
+      const bindMessage = error instanceof Error && error.message ? error.message : '资源绑定失败';
+      const rollbackMessage =
+        rollbackError instanceof Error && rollbackError.message
+          ? rollbackError.message
+          : '资源回滚删除失败';
       throw new Error(
         `资源已创建但未绑定，且回滚删除失败（serviceId: ${createdResource.serviceId}）：${bindMessage}；${rollbackMessage}`,
       );
@@ -401,10 +408,7 @@ export async function createAndBindLocodeDatabaseResourceWorkflow(
   } catch (error) {
     return {
       resource: boundResource,
-      scanError:
-        error instanceof Error && error.message
-          ? error.message
-          : '物理表结构读取失败',
+      scanError: error instanceof Error && error.message ? error.message : '物理表结构读取失败',
     };
   }
 }

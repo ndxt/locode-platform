@@ -91,7 +91,6 @@ export interface DatabaseResourceListResult {
 }
 
 export interface DatabaseResourceCreateInput {
-  serviceId?: string;
   serviceName: string;
   serviceUrl: string;
   username: string;

@@ -1,5 +1,4 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import * as antd from 'antd';
 import {
   getPluginCommandAccess,
   getPluginFeedbackAccess,
@@ -20,8 +19,8 @@ import {
 } from '../mock-data';
 import { mapBackendDatabaseTypeToDatabaseType } from '../resource-adapters';
 import { useDatabaseErStore } from '../store';
+import { DatabaseResourceCreateModal } from './DatabaseResourceCreateModal';
 import type {
-  BackendDatabaseType,
   DatabaseERDocument,
   DatabaseResourceCreateInput,
   DatabaseResourceDraftOpenResult,
@@ -57,22 +56,6 @@ const DATABASE_TYPE_META: Record<
   sqlserver: { badge: 'MS', label: 'SQL Server' },
 };
 
-const BACKEND_DATABASE_OPTIONS: Array<{ value: BackendDatabaseType; label: string }> = [
-  { value: 'mysql', label: 'MySQL' },
-  { value: 'postgresql', label: 'PostgreSQL' },
-  { value: 'oracle', label: 'Oracle' },
-  { value: 'sqlserver', label: 'SQL Server' },
-  { value: 'dm', label: '达梦 DM' },
-  { value: 'kingbase', label: '人大金仓 Kingbase' },
-  { value: 'clickhouse', label: 'ClickHouse' },
-  { value: 'h2', label: 'H2' },
-  { value: 'sqlite', label: 'SQLite' },
-  { value: 'db2', label: 'DB2' },
-  { value: 'access', label: 'Access' },
-  { value: 'gbase', label: 'GBase' },
-  { value: 'shentong', label: '神通数据库' },
-];
-
 function isCommandNotFoundError(error: unknown): boolean {
   return error instanceof Error && error.message.includes('Command not found');
 }
@@ -81,10 +64,9 @@ function promptForDatabaseType(
   currentType: DatabaseType,
   feedbackAccess?: ReturnType<typeof getPluginFeedbackAccess>,
 ): DatabaseType | undefined {
-  const nextInput = window.prompt(
-    '请输入数据库类型（mysql / oracle / postgresql / sqlserver / generic）',
-    currentType,
-  )?.trim();
+  const nextInput = window
+    .prompt('请输入数据库类型（mysql / oracle / postgresql / sqlserver / generic）', currentType)
+    ?.trim();
 
   if (!nextInput) {
     return undefined;
@@ -128,7 +110,6 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
     () => (pluginContext ? getPluginFeedbackAccess(pluginContext) : undefined),
     [pluginContext],
   );
-  const [createForm] = antd.Form.useForm<DatabaseResourceCreateInput>();
 
   const activeDatabaseId = useDatabaseErStore((state) => state.activeDatabaseId);
   const documentsByFileId = useDatabaseErStore((state) => state.documentsByFileId);
@@ -162,7 +143,6 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
   });
   const [isLoadingLocodeResources, setIsLoadingLocodeResources] = useState(false);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
-  const [isCreatingResource, setIsCreatingResource] = useState(false);
 
   const applyResourceOpenResult = useCallback(
     (result: DatabaseResourceDraftOpenResult) => {
@@ -203,9 +183,7 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
       }));
 
       if (result.scanError) {
-        feedbackAccess?.notifications?.warning?.(
-          `物理表读取失败，可稍后重试：${result.scanError}`,
-        );
+        feedbackAccess?.notifications?.warning?.(`物理表读取失败，可稍后重试：${result.scanError}`);
       }
     },
     [
@@ -226,9 +204,9 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
 
     setIsLoadingLocodeResources(true);
     try {
-      const result = (await commandAccess.execute(
-        'locode.database.listResources',
-      )) as DatabaseResourceListResult | undefined;
+      const result = (await commandAccess.execute('locode.database.listResources')) as
+        | DatabaseResourceListResult
+        | undefined;
       if (!result || !Array.isArray(result.resources)) {
         setSidebarMode('local');
         return false;
@@ -245,9 +223,7 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
         resources: [],
         canCreate: false,
         disabledReason:
-          error instanceof Error && error.message
-            ? error.message
-            : '数据库资源加载失败',
+          error instanceof Error && error.message ? error.message : '数据库资源加载失败',
       });
       setSidebarMode('locode');
       feedbackAccess?.notifications?.warning?.(
@@ -294,9 +270,7 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
           const content = await storageAccess?.filesystem
             ?.readFile?.(item.rawValue)
             .catch(() => undefined);
-          const document = content
-            ? normalizeDatabaseDocument(content, item.label)
-            : undefined;
+          const document = content ? normalizeDatabaseDocument(content, item.label) : undefined;
           let effectiveDocument = document;
 
           if (document && isMockDatabaseDocument(document)) {
@@ -335,14 +309,7 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
     return () => {
       canceled = true;
     };
-  }, [
-    commandAccess,
-    documentsByFileId,
-    fileEntries,
-    setDocument,
-    sidebarMode,
-    storageAccess,
-  ]);
+  }, [commandAccess, documentsByFileId, fileEntries, setDocument, sidebarMode, storageAccess]);
 
   useEffect(() => {
     if (sidebarMode !== 'local') {
@@ -437,9 +404,7 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
         applyResourceOpenResult(result);
       } catch (error) {
         feedbackAccess?.notifications?.error?.(
-          error instanceof Error && error.message
-            ? error.message
-            : '数据库资源打开失败。',
+          error instanceof Error && error.message ? error.message : '数据库资源打开失败。',
         );
       }
     },
@@ -474,38 +439,49 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
     feedbackAccess?.notifications?.success?.(`已创建数据库「${nextName}」。`);
   };
 
-  const handleCreateLocodeResource = async () => {
-    if (!commandAccess) {
-      return;
-    }
-
-    try {
-      const values = await createForm.validateFields();
-      setIsCreatingResource(true);
-      const result = (await commandAccess.execute(
-        'locode.database.createAndBindResource',
-        values,
-      )) as DatabaseResourceDraftOpenResult | undefined;
-
-      if (!result) {
-        feedbackAccess?.notifications?.error?.('数据库资源创建失败。');
+  const handleTestLocodeResourceConnection = useCallback(
+    async (input: DatabaseResourceCreateInput) => {
+      if (!commandAccess) {
         return;
       }
 
-      applyResourceOpenResult(result);
-      setIsCreateModalOpen(false);
-      createForm.resetFields();
-      feedbackAccess?.notifications?.success?.(`已创建并绑定数据库资源「${result.resource.serviceName}」。`);
-      void loadLocodeResources();
-    } catch (error) {
-      if (!(error instanceof Error)) {
+      await commandAccess.execute('locode.database.testResourceConnection', input);
+    },
+    [commandAccess],
+  );
+
+  const handleCreateLocodeResource = useCallback(
+    async (input: DatabaseResourceCreateInput) => {
+      if (!commandAccess) {
         return;
       }
-      feedbackAccess?.notifications?.error?.(error.message || '数据库资源创建失败。');
-    } finally {
-      setIsCreatingResource(false);
-    }
-  };
+
+      try {
+        const result = (await commandAccess.execute(
+          'locode.database.createAndBindResource',
+          input,
+        )) as DatabaseResourceDraftOpenResult | undefined;
+
+        if (!result) {
+          feedbackAccess?.notifications?.error?.('数据库资源创建失败。');
+          return;
+        }
+
+        applyResourceOpenResult(result);
+        setIsCreateModalOpen(false);
+        feedbackAccess?.notifications?.success?.(
+          `已创建并绑定数据库资源「${result.resource.serviceName}」。`,
+        );
+        void loadLocodeResources();
+      } catch (error) {
+        if (!(error instanceof Error)) {
+          return;
+        }
+        feedbackAccess?.notifications?.error?.(error.message || '数据库资源创建失败。');
+      }
+    },
+    [applyResourceOpenResult, commandAccess, feedbackAccess, loadLocodeResources],
+  );
 
   const handleEditDatabase = async (
     fileId: string,
@@ -570,7 +546,7 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
       return (
         <div className="database-sidebar__empty">
           <div>
-            {isLoadingLocodeResources ? '正在加载数据库资源...' : '当前应用还没有数据库资源'}
+            {isLoadingLocodeResources ? '正在加载数据库连接...' : '当前应用还没有数据库连接'}
           </div>
           {locodeResources.disabledReason ? (
             <div style={{ marginTop: 6, fontSize: 12, color: 'var(--color-text-muted)' }}>
@@ -603,13 +579,12 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
           <button
             type="button"
             className="database-sidebar__header-action"
-            title={sidebarMode === 'locode' ? '创建并绑定数据库资源' : '新建数据库'}
-            disabled={sidebarMode === 'probing' || (sidebarMode === 'locode' && !locodeResources.canCreate)}
+            title={sidebarMode === 'locode' ? '新建数据库连接' : '新建数据库'}
+            disabled={
+              sidebarMode === 'probing' || (sidebarMode === 'locode' && !locodeResources.canCreate)
+            }
             onClick={() => {
               if (sidebarMode === 'locode') {
-                createForm.setFieldsValue({
-                  dbtype: 'mysql',
-                });
                 setIsCreateModalOpen(true);
                 return;
               }
@@ -696,53 +671,14 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
         </div>
       </div>
 
-      <antd.Modal
+      <DatabaseResourceCreateModal
         open={isCreateModalOpen}
-        title="创建并绑定数据库资源"
-        okText="创建并绑定"
-        cancelText="取消"
-        confirmLoading={isCreatingResource}
-        onOk={() => {
-          void handleCreateLocodeResource();
-        }}
         onCancel={() => {
           setIsCreateModalOpen(false);
-          createForm.resetFields();
         }}
-      >
-        <antd.Form
-          form={createForm}
-          layout="vertical"
-          initialValues={{ dbtype: 'mysql' as BackendDatabaseType }}
-        >
-          <antd.Form.Item label="资源名称" name="serviceName" rules={[{ required: true, message: '请输入资源名称' }]}>
-            <antd.Input placeholder="例如：本地 PostgreSQL" />
-          </antd.Form.Item>
-          <antd.Form.Item label="数据库类型" name="dbtype" rules={[{ required: true, message: '请选择数据库类型' }]}>
-            <antd.Select
-              options={BACKEND_DATABASE_OPTIONS.map((item) => ({
-                value: item.value,
-                label: item.label,
-              }))}
-            />
-          </antd.Form.Item>
-          <antd.Form.Item label="连接串" name="serviceUrl" rules={[{ required: true, message: '请输入连接串' }]}>
-            <antd.Input placeholder="jdbc:postgresql://127.0.0.1:5432/demo" />
-          </antd.Form.Item>
-          <antd.Form.Item label="用户名" name="username" rules={[{ required: true, message: '请输入用户名' }]}>
-            <antd.Input />
-          </antd.Form.Item>
-          <antd.Form.Item label="密码" name="password" rules={[{ required: true, message: '请输入密码' }]}>
-            <antd.Input.Password />
-          </antd.Form.Item>
-          <antd.Form.Item label="资源编码" name="serviceId">
-            <antd.Input placeholder="不填则由后台生成" />
-          </antd.Form.Item>
-          <antd.Form.Item label="资源描述" name="serviceDesc">
-            <antd.Input.TextArea rows={3} placeholder="可选" />
-          </antd.Form.Item>
-        </antd.Form>
-      </antd.Modal>
+        onTestConnection={handleTestLocodeResourceConnection}
+        onCreateAndBind={handleCreateLocodeResource}
+      />
     </>
   );
 }

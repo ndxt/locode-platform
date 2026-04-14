@@ -1,7 +1,4 @@
-import type {
-  PluginFileSystemService,
-  PluginPersistenceService,
-} from '@shenbi/editor-plugin-api';
+import type { PluginFileSystemService, PluginPersistenceService } from '@shenbi/editor-plugin-api';
 import {
   createBlankDatabaseDocument,
   mapBackendDatabaseTypeToDatabaseType,
@@ -42,27 +39,20 @@ export interface LocodeDatabaseCommandContext {
 }
 
 function getAvailableDatabaseFileOptions(filesystem: PluginFileSystemService): FileOptionLike[] {
-  return (filesystem.queryFileOptions?.('db') ?? [])
-    .filter(
-      (item): item is FileOptionLike =>
-        Boolean(item)
-        && typeof item.label === 'string'
-        && typeof item.rawValue === 'string',
-    );
+  return (filesystem.queryFileOptions?.('db') ?? []).filter(
+    (item): item is FileOptionLike =>
+      Boolean(item) && typeof item.label === 'string' && typeof item.rawValue === 'string',
+  );
 }
 
-function requireFilesystem(
-  context: LocodeDatabaseCommandContext,
-): PluginFileSystemService {
+function requireFilesystem(context: LocodeDatabaseCommandContext): PluginFileSystemService {
   if (!context.filesystem) {
     throw new Error('当前工作区文件系统不可用');
   }
   return context.filesystem;
 }
 
-function requirePersistence(
-  context: LocodeDatabaseCommandContext,
-): PluginPersistenceService {
+function requirePersistence(context: LocodeDatabaseCommandContext): PluginPersistenceService {
   if (!context.persistence) {
     throw new Error('当前工作区持久化服务不可用');
   }
@@ -127,8 +117,7 @@ async function ensureLocodeDatabaseResourceDraft(
     applicationId,
     resource.serviceId,
   );
-  let fileId =
-    binding && existingFileIds.has(binding.fileId) ? binding.fileId : undefined;
+  let fileId = binding && existingFileIds.has(binding.fileId) ? binding.fileId : undefined;
   if (!fileId) {
     fileId = fileOptions.find((item) => item.label === expectedDraftFileName)?.rawValue;
   }
@@ -146,8 +135,8 @@ async function ensureLocodeDatabaseResourceDraft(
       const normalizedDocument = normalizeDatabaseDocument(content, resource.serviceName);
       document = syncDraftDocumentMetadata(normalizedDocument, resource);
       shouldWriteDocument =
-        document.name !== normalizedDocument.name
-        || document.databaseType !== normalizedDocument.databaseType;
+        document.name !== normalizedDocument.name ||
+        document.databaseType !== normalizedDocument.databaseType;
     } else {
       document = blankDocument;
       shouldWriteDocument = true;
@@ -314,6 +303,18 @@ export async function openLocodeDatabaseResourceDraft(
   }
 }
 
+export async function testLocodeDatabaseResourceConnection(
+  context: LocodeDatabaseCommandContext,
+  api: LocodeDatabaseResourceApi,
+  input: DatabaseResourceCreateInput,
+): Promise<void> {
+  const topUnit = requireTopUnit(context);
+  await api.testConnection({
+    ...input,
+    topUnit,
+  });
+}
+
 export async function createAndBindLocodeDatabaseResource(
   context: LocodeDatabaseCommandContext,
   api: LocodeDatabaseResourceApi,
@@ -333,9 +334,7 @@ export async function createAndBindLocodeDatabaseResource(
 
   return await finalizeDraftOpen(context, workflowResult.resource, {
     openTab: true,
-    ...(workflowResult.remoteSnapshot
-      ? { remoteSnapshot: workflowResult.remoteSnapshot }
-      : {}),
+    ...(workflowResult.remoteSnapshot ? { remoteSnapshot: workflowResult.remoteSnapshot } : {}),
     ...(workflowResult.scanError ? { scanError: workflowResult.scanError } : {}),
   });
 }
