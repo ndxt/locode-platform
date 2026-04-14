@@ -12,7 +12,7 @@
     { key: 'button', type: 'Button', property: { class: 'blue', htmlType: 'submit' } },
     { key: 'operation' },
 ]
-export const addDictItem = [
+export const addDictItem = ({ isSystem }) =>  [
     { key: 'catalogCode', label: '编码', type: 'Input', validate: true },
     { key: 'catalogName', label: '名称', type: 'Input', validate: true },
     {

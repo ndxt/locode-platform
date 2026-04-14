@@ -143,6 +143,8 @@ export default createStore({
     },
   },
   getters: {
+    isSystem: (state, { userInfo }) => userInfo?.topUnit === 'system',
+    isAdmin: (state, { userInfo }) => ['tenantOwner', 'tenantAdmin'].includes(userInfo?.tenantRole),
     userInfo: ({ userInfo }) => {
       const info = userInfo || getCache('userInfo') || {};
       return {

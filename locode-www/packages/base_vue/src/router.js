@@ -1,7 +1,7 @@
 import { createRouter, createWebHashHistory } from 'vue-router'
 import { message } from 'ant-design-vue'
 import store from '@/store'
-import { getCache, setCache } from '@/utils'
+import { setCache } from '@/utils'
 import { NotFound } from '@/components'
 import {
     Login, Retrieve, Register, Personal,
@@ -65,9 +65,9 @@ const router = createRouter({
 const beforeAuth = to => {
     const { name, meta: { title } } = to
     let result = true
-    const { topUnit, tenantRole } = store.getters.userInfo
-    const isSystem = topUnit === 'system'
-    const isAdmin = ['tenantOwner', 'tenantAdmin'].includes(tenantRole)
+    const { tenantRole } = store.getters.userInfo
+    const isSystem = store.getters.isSystem
+    const isAdmin = store.getters.isAdmin
     switch (name) {
         case 'deptUnit':
         case 'deptUser':
@@ -76,7 +76,7 @@ const beforeAuth = to => {
         case 'role':
         case 'mobile':
         case 'lessee':
-            result = isSystem || isAdmin
+            result = isAdmin
             break
         case 'tenant':
             result = isSystem && isAdmin

@@ -3,7 +3,7 @@
     <Form layout="inline" :items="reloadRuleItem({ reload })" :data="params" @finish="reload"
       style="margin-bottom: 10px">
       <template #operation>
-        <SetRule @ok="reload" />
+        <SetRule v-if="isSA" @ok="reload" />
       </template>
     </Form>
     <Table ref="TableRef" column="resourceRuleColumn" :query="ruleApi.list">
@@ -11,14 +11,16 @@
         <DictSelect v-model:value="row.ruleType" readonly catalogCode="RULE_TYPE" />
       </template>
       <template #operation="row">
-        <template v-if="topUnit === row.topUnit">
-          <SetRule :row="row" @ok="reload" />
-          <a-popconfirm :title="`删除规则（${row.ruleName}）？`" @confirm="remove(row)" placement="topRight">
-            <DeleteOutlined class="red" />
-          </a-popconfirm>
-        </template>
-        <template v-else>
-          <SetRule :row="row" readonly @ok="reload" />
+        <template v-if="isSA">
+          <template v-if="topUnit === row.topUnit">
+            <SetRule :row="row" @ok="reload" />
+            <a-popconfirm :title="`删除规则（${row.ruleName}）？`" @confirm="remove(row)" placement="topRight">
+              <DeleteOutlined class="red" />
+            </a-popconfirm>
+          </template>
+          <template v-else>
+            <SetRule :row="row" readonly @ok="reload" />
+          </template>
         </template>
       </template>
     </Table>
@@ -37,6 +39,7 @@ import SetRule from './operation/setRule.vue';
 const TableRef = ref(null);
 const store = useStore();
 const topUnit = computed(() => store.getters.userInfo?.topUnit);
+const isSA = computed(() => store.getters.isSystem || store.getters.isAdmin);
 const params = reactive({});
 const reload = async () => {
   const { ruleName, ruleType } = params;
