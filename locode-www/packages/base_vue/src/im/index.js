@@ -7,9 +7,9 @@ function getDefaultEndpoint() {
   const envEndpoint = import.meta.env.VITE_IM_WS_ENDPOINT
   if (envEndpoint) return envEndpoint
   if (import.meta.env.VITE_API_PREFIX) {
-    return `${import.meta.env.VITE_API_PREFIX}/im/ws`
+    return `${import.meta.env.VITE_API_PREFIX}/ws`
   }
-  return '/apis/im/ws'
+  return '/apis/ws'
 }
 
 export function initImClient(options = {}) {

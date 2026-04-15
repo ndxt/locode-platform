@@ -70,6 +70,21 @@ const groupId = ref('')
 const content = ref('')
 const messageList = ref([])
 let removeListener = null
+let client = null
+
+function updateConnected() {
+  connected.value = !!client?.stompClient?.connected
+}
+
+function attachConnectionHandlers(imClient) {
+  if (!imClient) return
+  imClient.onConnected = () => {
+    connected.value = true
+  }
+  imClient.onDisconnected = () => {
+    connected.value = false
+  }
+}
 
 function appendMessage(type, payload = {}) {
   messageList.value.unshift({
@@ -80,9 +95,10 @@ function appendMessage(type, payload = {}) {
 }
 
 function handleReconnect() {
-  const client = getImClient() || initImClient()
+  client = getImClient() || initImClient()
+  attachConnectionHandlers(client)
+  connected.value = false
   client.connect()
-  connected.value = !!client.stompClient?.connected
   message.success('已触发重连')
 }
 
@@ -133,10 +149,11 @@ function handleClear() {
 }
 
 onMounted(() => {
-  const client = getImClient() || initImClient()
-  connected.value = !!client.stompClient?.connected
+  client = getImClient() || initImClient()
+  attachConnectionHandlers(client)
+  updateConnected()
   const listener = (event) => {
-    connected.value = !!client.stompClient?.connected
+    updateConnected()
     appendMessage(event.type, event.payload)
   }
   removeListener = client.addMessageListener(listener)
