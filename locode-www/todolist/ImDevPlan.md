@@ -84,7 +84,7 @@ apps/im/
 ```typescript
 export interface ImMessage {
   msgId?: string;
-  msgType: 'C' | 'G' | 'S' | 'E' | 'R' | 'O' | 'F';
+  msgType: 'C' | 'G' | 'S' | 'E' | 'R' | 'O' | 'F'; // C chat  G Group S 系统通知，E error， R 回执 O online  F offline 
   groupId?: string;
   sender?: string;
   senderName?: string;

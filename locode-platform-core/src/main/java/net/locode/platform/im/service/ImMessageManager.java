@@ -113,4 +113,19 @@ public interface ImMessageManager {
      * @return 消息对象
      */
     ImMessage getMessageById(String msgId);
+
+    /**
+     * 获取会话列表（私聊+群聊，按最后消息时间倒序）
+     * @param currentUser 当前用户
+     * @param pageDesc 分页信息
+     * @return 会话列表
+     */
+    JSONArray listConversations(String currentUser, PageDesc pageDesc);
+
+    /**
+     * 统计当前用户所有未读消息总数
+     * @param receiver 接收人
+     * @return 未读消息总数
+     */
+    int countAllUnreadMessages(String receiver);
 }

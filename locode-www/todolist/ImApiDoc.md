@@ -1,6 +1,6 @@
 # IM 即时通讯接口文档
 
-> 版本：1.0 | 更新日期：2026-04-13 | 供前端集成使用
+> 版本：1.1 | 更新日期：2026-04-15 | 供前端集成使用
 
 ---
 
@@ -8,10 +8,16 @@
 
 IM 模块提供基于 WebSocket（STOMP over SockJS）的实时通讯能力，以及基于 HTTP 的群组管理和消息查询 REST API。
 
+**设计约束**
+- 不需要注册好友，同一租户（`topUnit`）下的用户可直接发起聊天
+- 不涉及权限和好友可见性，任意用户之间均可通信
+- 群聊消息为每位群成员单独存储一条记录，支持独立的已读状态跟踪
+
 **技术栈**
 - 传输层：SockJS（自动降级到 HTTP 长轮询）
 - 协议层：STOMP 1.2
 - 服务端框架：Spring WebSocket + Spring Messaging
+- 离线推送：阿里云移动推送（针对 Android/iOS App，WebSocket 断开时使用）
 
 **基础路径**
 - WebSocket 握手端点：`/ws`
@@ -203,8 +209,10 @@ interface ImMessage {
 | 值 | 含义 |
 |---|---|
 | `text` | 纯文本 |
+| `markdown` | Markdown 文本（前端自行渲染，后端透传） |
 | `json` | JSON 数据 |
 | `html` | HTML 富文本 |
+| `form` | 表单消息（前端自行渲染，后端透传） |
 | `image` | 图片（content 为图片 URL 或 Base64） |
 | `file` | 文件（content 为文件 URL） |
 | `video` | 视频 |
@@ -522,6 +530,62 @@ GET /im/message/last?otherUser={userCode}&groupId={groupId}
   "lastGroupMessage": { ... }
 }
 ```
+
+---
+
+#### 获取会话列表
+
+```
+GET /im/message/conversations?pageSize={pageSize}&currentPage={currentPage}
+```
+
+获取当前用户的所有会话（私聊 + 群聊），按最后消息时间倒序排列。每条会话包含对方信息、最后一条消息预览和未读数。
+
+**查询参数**
+
+| 参数 | 必填 | 说明 |
+|---|---|---|
+| pageSize | 否 | 每页条数，默认 15 |
+| currentPage | 否 | 当前页码，默认 1 |
+
+**响应示例**
+```json
+{
+  "objList": [
+    {
+      "conversationType": "C",
+      "targetId": "user002",
+      "targetName": "张三",
+      "lastMsgContent": "你好！",
+      "lastMsgTime": "2026-04-15T10:30:00.000+08:00",
+      "lastMsgType": "text",
+      "unreadCount": 3
+    },
+    {
+      "conversationType": "G",
+      "targetId": "GRP001",
+      "targetName": "项目讨论群",
+      "lastMsgContent": "大家好！",
+      "lastMsgTime": "2026-04-15T10:28:00.000+08:00",
+      "lastMsgType": "text",
+      "unreadCount": 0
+    }
+  ],
+  "pageDesc": { "pageSize": 15, "currentPage": 1, "totalRows": 5 }
+}
+```
+
+**字段说明**
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| conversationType | string | 会话类型：C=私聊，G=群聊 |
+| targetId | string | 对方 userCode（私聊）或 groupId（群聊） |
+| targetName | string | 对方用户名（私聊）或群名称（群聊） |
+| lastMsgContent | string | 最后一条消息内容 |
+| lastMsgTime | string | 最后一条消息时间（ISO 8601） |
+| lastMsgType | string | 最后一条消息的 contentType |
+| unreadCount | number | 该会话的未读消息数 |
 
 ---
 
