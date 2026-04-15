@@ -32,6 +32,7 @@ export default function ChatWindow() {
   } = useImStore();
 
   const listRef = useRef<HTMLDivElement>(null);
+  const clientRef = useRef<ReturnType<typeof createImClient> | null>(null);
   const [loadingHistory, setLoadingHistory] = useState(false);
   const [initialLoaded, setInitialLoaded] = useState(false);
 
@@ -69,7 +70,15 @@ export default function ChatWindow() {
       })
       .catch(console.error)
       .finally(() => setLoadingHistory(false));
-  }, [authToken, receiver, initialLoaded, conversationId, prependMessages, setHistoryPage, setHistoryHasMore]);
+  }, [
+    authToken,
+    receiver,
+    initialLoaded,
+    conversationId,
+    prependMessages,
+    setHistoryPage,
+    setHistoryHasMore,
+  ]);
 
   // 进入会话标记已读
   useEffect(() => {
@@ -82,11 +91,11 @@ export default function ChatWindow() {
   // WebSocket 连接
   useEffect(() => {
     const client = createImClient(authToken ?? undefined);
+    clientRef.current = client;
 
     client.onMessage((msg: ImMessage) => {
       if (msg.msgType === 'C' || msg.msgType === 'G') {
         receiveMessage(msg);
-        // 若是当前会话的消息，立即标记已读
         if (msg.sender === receiver) {
           markChatRead(receiver).catch(console.error);
         }
@@ -99,7 +108,10 @@ export default function ChatWindow() {
     });
 
     client.connect();
-    return () => client.disconnect();
+    return () => {
+      clientRef.current = null;
+      client.disconnect();
+    };
   }, [authToken, receiver, receiveMessage]);
 
   // 滚动到顶部加载更多历史
@@ -130,7 +142,17 @@ export default function ChatWindow() {
       })
       .catch(console.error)
       .finally(() => setLoadingHistory(false));
-  }, [loadingHistory, hasMore, initialLoaded, currentPage, receiver, conversationId, prependMessages, setHistoryPage, setHistoryHasMore]);
+  }, [
+    loadingHistory,
+    hasMore,
+    initialLoaded,
+    currentPage,
+    receiver,
+    conversationId,
+    prependMessages,
+    setHistoryPage,
+    setHistoryHasMore,
+  ]);
 
   // 新消息到达时滚动到底部
   useEffect(() => {
@@ -144,7 +166,8 @@ export default function ChatWindow() {
 
   const handleSend = (content: string) => {
     if (!currentUser || !authToken) return;
-    const client = createImClient(authToken);
+    const client = clientRef.current;
+    if (!client?.connected) return;
     client.sendChatMessage(receiver, content);
     const optimistic: ImMessage = {
       msgType: 'C',
@@ -156,13 +179,12 @@ export default function ChatWindow() {
       msgState: 'U',
     };
     sendMessage(conversationId, optimistic);
-    client.disconnect();
   };
 
   if (!currentUser) {
     return (
       <div className="flex items-center justify-center h-full">
-        <Alert type="warning" message="未设置用户身份" />
+        <Alert type="warning" title="未设置用户身份" />
       </div>
     );
   }
@@ -171,24 +193,15 @@ export default function ChatWindow() {
     <div className="flex flex-col h-full bg-gray-50">
       {/* 头部 */}
       <div className="px-4 py-3 bg-white border-b border-gray-200 flex items-center gap-3">
-        <ArrowLeftOutlined
-          className="text-gray-500 cursor-pointer"
-          onClick={() => navigate('/')}
-        />
+        <ArrowLeftOutlined className="text-gray-500 cursor-pointer" onClick={() => navigate('/')} />
         <div className="flex items-center gap-2 flex-1">
           <span className="font-medium text-gray-800">{receiver}</span>
-          {isOnline && (
-            <span className="text-xs text-green-500">在线</span>
-          )}
+          {isOnline && <span className="text-xs text-green-500">在线</span>}
         </div>
       </div>
 
       {/* 消息列表 */}
-      <div
-        ref={listRef}
-        className="flex-1 overflow-y-auto px-4 py-3"
-        onScroll={handleScroll}
-      >
+      <div ref={listRef} className="flex-1 overflow-y-auto px-4 py-3" onScroll={handleScroll}>
         {loadingHistory && (
           <div className="flex justify-center py-2">
             <Spin size="small" />
