@@ -46,6 +46,12 @@ locode前端主要分以下部分：
 现在要完成计划 ImDevPlan.md 中 Step 1： 的开发工作 
 请先制定完整的开发计划，然后分步执行
 
+# 即时通讯IM下一步开发准备
+我们即将进行 ImDevPlan.md 中 Step 2： 的开发工作 
+研发需要遵循structure.md 文件中的目录规划，和技术栈规范
+现在先审查一下 文件ImApiDoc.md中即时通讯后台服务的接口文档 中的接口 是否完备，如果不完备，请给出补充接口的建议
+
+
 # 重构admin阶段1开发
 
 analyse.md 文件中为现有项目后台管理模块 packages/base_vue/状况
