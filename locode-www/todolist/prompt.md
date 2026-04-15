@@ -36,3 +36,22 @@ locode前端主要分以下部分：
 3. 重构计划也要分阶段，并且重构到admin目录中 和以前的 locode-www/packages/base_vue/ 不重叠，不覆盖着版本
 4. 计划中要充分利用AI 和 用旧版本（locode-www/packages/base_vue/）的代码，旧版本不经用来作为重构的输入，还可以用来作为界面测试的参考
 5. 添加研发时间安排，时长代替具体的时间，开发人员只有1人+N个agent
+
+——————————下面的内容开发工作的提示词模版——————————
+
+# 即时通讯IM开发
+
+研发需要遵循structure.md 文件中的目录规划，和技术栈规范
+文件ImApiDoc.md中是即时通讯后台服务的接口文档
+现在要完成计划 ImDevPlan.md 中 Step 1： 的开发工作 
+请先制定完整的开发计划，然后分步执行
+
+# 重构admin阶段1开发
+
+analyse.md 文件中为现有项目后台管理模块 packages/base_vue/状况
+研发需要遵循structure.md 文件中的目录规划，和技术栈规范
+重构的方案是 adminRebuild.md 中的方案二
+现在要完成计划 adminRebuildPlan.md 中 阶段 0 的开发工作
+
+请先制定完整的开发计划，然后分步执行
+

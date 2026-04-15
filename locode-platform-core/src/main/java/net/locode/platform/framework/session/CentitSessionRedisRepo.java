@@ -14,8 +14,8 @@ public class CentitSessionRedisRepo implements CentitSessionRepo {
         this.sessionRepository = sessionRepository;
     }
     @Override
-    public void kickSessionByName(String loginName, String exceptSessionId) {
-        Map<String, ? extends Session> mapSession = this.sessionRepository.findByPrincipalName(loginName);
+    public void kickSessionByName(String userCode, String exceptSessionId) {
+        Map<String, ? extends Session> mapSession = this.sessionRepository.findByPrincipalName(userCode);
         if(mapSession!=null) {
             for (Map.Entry<String, ? extends Session> ent : mapSession.entrySet()) {
                 String sid = ent.getValue().getId();

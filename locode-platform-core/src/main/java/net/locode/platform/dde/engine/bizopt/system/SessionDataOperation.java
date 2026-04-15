@@ -101,9 +101,9 @@ public class SessionDataOperation implements BizOperation {
 
     private ResponseData handleKickOthers(DataOptContext dataOptContext) {
         String sessionId = dataOptContext.getSessionId();
-        String loginName = dataOptContext.getCurrentUser().getLoginName();
-        centitSessionRepo.kickSessionByName(loginName, sessionId);
-        logger.debug("Kicked other sessions for user: {}", loginName);
+        String userCode = dataOptContext.getCurrentUser().getUserCode();
+        centitSessionRepo.kickSessionByName(userCode, sessionId);
+        logger.debug("Kicked other sessions for user: {}", userCode);
         return BizOptUtil.createResponseSuccessData(1);
     }
 

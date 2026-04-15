@@ -771,3 +771,47 @@ client.subscribe('/user/queue/errors', (frame) => {
 私聊已读：填 `sender`（对方 userCode），`groupId` 为 null。
 群聊已读：填 `groupId`，`sender` 为 null。
 
+### 8.6 Principal 与 userCode 的映射关系（重要）
+
+**后端实现**：`SessionDataUtils.setSessionUser()` 在登录时将 Session 的 `PRINCIPAL_NAME_INDEX_NAME` 设置为用户的某个标识字段，Spring Security 用此字段构建 WebSocket 的 `Principal`。`ImWebSocketController` 通过 `principal.getName()` 获取发送者身份，并将其作为 `userCode` 使用。
+
+**要求**：`PRINCIPAL_NAME_INDEX_NAME` 必须设置为 `userInfo.getUserCode()`，而非 `userInfo.getLoginName()`，否则 IM 系统中的发送者/接收者身份将错误。
+
+```java
+// SessionDataUtils.java — 正确写法
+request.getSession().setAttribute(
+    FindByIndexNameSessionRepository.PRINCIPAL_NAME_INDEX_NAME,
+    userInfo.getUserCode());  // ← 必须是 userCode，不能是 loginName
+```
+
+### 8.7 前端认证信息来源与 WebSocket token 传递
+
+**认证信息存储**：`base_vue` 登录成功后，将以下信息存入 `localStorage['locode2_store']`：
+
+| 字段 | 说明 |
+|---|---|
+| `accessToken` | Session ID，等同于 `x-auth-token` 响应头的值 |
+| `userInfo.userCode` | 当前用户的 userCode |
+| `userInfo.loginName` | 当前用户的登录名 |
+
+读取方式：
+```typescript
+const store = JSON.parse(localStorage.getItem('locode2_store') ?? '{}')
+const token: string = store.accessToken
+const userCode: string = store.userInfo?.userCode
+```
+
+**WebSocket 连接携带 token**：SockJS 握手是 HTTP 请求，不支持自定义 Header，但后端 `SmartHttpSessionResolver` 支持通过 URL 参数 `accessToken` 解析 Session。前端应将 token 附加到 SockJS 连接 URL：
+
+```typescript
+const wsUrl = token
+  ? `/apis/im/ws?accessToken=${encodeURIComponent(token)}`
+  : `/apis/im/ws`;
+new SockJS(wsUrl)
+```
+
+**认证信息读取优先级**（IM 应用）：
+1. `localStorage['locode2_store']`（与 base_vue 同源时自动可用，无需额外操作）
+2. URL 参数 `?token=&userCode=`（Flutter WebView 场景，由宿主 App 拼接）
+3. `window.__FLUTTER_BRIDGE__.setAuth(token, userCode)`（Flutter 主动注入）
+
