@@ -29,8 +29,8 @@ describe('DatabaseResourceReferenceModal', () => {
           serviceId: 'svc-2',
           serviceName: '共享 MySQL',
           serviceUrl: 'jdbc:mysql://db.local:3306/demo',
+          dbtype: 'postgresql' as const,
           databaseTypeLabel: 'MySQL',
-          resolvedDbtype: 'mysql' as const,
           host: 'db.local',
           port: '3306',
           instanceName: 'demo',
@@ -53,6 +53,10 @@ describe('DatabaseResourceReferenceModal', () => {
     expect(screen.getByText('db.local')).toBeInTheDocument();
     expect(screen.getByText('demo')).toBeInTheDocument();
     expect(screen.getByLabelText('MySQL')).toBeInTheDocument();
+    expect(screen.getByLabelText('MySQL')).toHaveStyle({
+      color: 'rgb(0, 117, 143)',
+      backgroundColor: 'rgb(231, 243, 247)',
+    });
     expect(screen.getByRole('button', { name: '查看信息' })).toHaveClass(
       'database-resource-reference-modal__detail-button',
     );

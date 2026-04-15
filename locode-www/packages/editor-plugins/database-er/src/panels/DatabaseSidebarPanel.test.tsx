@@ -112,7 +112,8 @@ describe('DatabaseSidebarPanel', () => {
             {
               serviceId: 'svc-1',
               serviceName: '测试数据库',
-              dbtype: 'mysql',
+              dbtype: 'postgresql',
+              serviceUrl: 'jdbc:mysql://db.local:3306/demo?useSSL=false',
               draftFileId: 'file-1',
             },
           ],
@@ -127,6 +128,10 @@ describe('DatabaseSidebarPanel', () => {
     expect(await screen.findByRole('button', { name: '引用资源' })).toBeInTheDocument();
     expect(screen.queryByTitle('新建数据库连接')).not.toBeInTheDocument();
     expect(screen.getByText('测试数据库')).toBeInTheDocument();
+    expect(screen.getByLabelText('MySQL')).toHaveStyle({
+      color: 'rgb(0, 117, 143)',
+      backgroundColor: 'rgb(231, 243, 247)',
+    });
     expect(screen.getByTitle('编辑连接')).toBeInTheDocument();
     expect(screen.getByTitle('解除绑定')).toBeInTheDocument();
   });

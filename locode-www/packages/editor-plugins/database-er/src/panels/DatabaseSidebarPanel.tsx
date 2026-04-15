@@ -18,8 +18,8 @@ import {
   isMockDatabaseDocument,
   rehydrateMockDatabaseDocument,
 } from '../mock-data';
-import { mapBackendDatabaseTypeToDatabaseType } from '../resource-adapters';
 import { useDatabaseErStore } from '../store';
+import { DatabaseBrandIcon } from './DatabaseBrandIcon';
 import { DatabaseResourceCreateModal } from './DatabaseResourceCreateModal';
 import { DatabaseResourceReferenceModal } from './DatabaseResourceReferenceModal';
 import { buildDatabaseResourceReferenceItems } from './database-resource-reference-items';
@@ -1022,7 +1022,6 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
             ? locodeResourceItems.length === 0
               ? renderEmptyState()
               : locodeResourceItems.map((resource) => {
-                  const databaseType = mapBackendDatabaseTypeToDatabaseType(resource.dbtype);
                   const isActive = resource.draftFileId === activeDatabaseId;
                   return (
                     <div
@@ -1036,7 +1035,11 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
                           void openLocodeResource(resource);
                         }}
                       >
-                        <DatabaseTypeIcon type={databaseType} />
+                        <DatabaseBrandIcon
+                          className="database-sidebar__database-icon"
+                          serviceUrl={resource.serviceUrl}
+                          dbtype={resource.dbtype}
+                        />
                         <span>{resource.serviceName}</span>
                       </button>
                       <div className="database-sidebar__resource-actions">

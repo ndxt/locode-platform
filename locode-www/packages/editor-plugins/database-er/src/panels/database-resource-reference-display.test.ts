@@ -108,4 +108,40 @@ describe('database resource reference display helpers', () => {
       fullJdbc: 'jdbc:mysql://127.0.0.1:3306/demo?useSSL=false',
     });
   });
+
+  it('prefers jdbc url database type when it conflicts with backend dbtype', () => {
+    expect(
+      deriveDatabaseResourceReferenceDisplayFields({
+        serviceId: 'svc-7',
+        serviceName: '冲突库',
+        dbtype: 'postgresql',
+        serviceUrl: 'jdbc:mysql://192.168.1.20:3306/reporting?useSSL=false',
+      }),
+    ).toEqual({
+      databaseTypeLabel: 'MySQL',
+      resolvedDbtype: 'mysql',
+      host: '192.168.1.20',
+      port: '3306',
+      instanceName: 'reporting',
+      fullJdbc: 'jdbc:mysql://192.168.1.20:3306/reporting?useSSL=false',
+    });
+  });
+
+  it('falls back to backend dbtype when jdbc url cannot be parsed', () => {
+    expect(
+      deriveDatabaseResourceReferenceDisplayFields({
+        serviceId: 'svc-8',
+        serviceName: '只给了类型',
+        dbtype: 'clickhouse',
+        serviceUrl: 'http://db.local/not-a-jdbc-url',
+      }),
+    ).toEqual({
+      databaseTypeLabel: 'ClickHouse',
+      resolvedDbtype: 'clickhouse',
+      host: '--',
+      port: '--',
+      instanceName: '--',
+      fullJdbc: 'http://db.local/not-a-jdbc-url',
+    });
+  });
 });

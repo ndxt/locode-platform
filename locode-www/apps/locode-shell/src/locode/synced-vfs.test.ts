@@ -10,10 +10,9 @@ const {
   removeLocodeDraftLinkMock,
 } = vi.hoisted(() => ({
   ensureLocodeFileModuleMock: vi.fn(async (_client: unknown, _input: unknown) => undefined),
-  loadLocodeDraftLinkMock: vi.fn(async (
-    _projectId: string,
-    _fileId: string,
-  ): Promise<LocodeDraftLink | undefined> => undefined),
+  loadLocodeDraftLinkMock: vi.fn(
+    async (_projectId: string, _fileId: string): Promise<LocodeDraftLink | undefined> => undefined,
+  ),
   saveLocodeDraftLinkMock: vi.fn(async (_link: LocodeDraftLink) => undefined),
   removeLocodeDraftLinkMock: vi.fn(async (_projectId: string, _fileId: string) => undefined),
 }));
@@ -236,33 +235,42 @@ describe('LocodeSyncedVfsAdapter', () => {
     await adapter.writeFile('app-1', 'page-1', nextContent);
 
     expect(ensureLocodeFileModuleMock).toHaveBeenCalledTimes(1);
-    expect(client.request).toHaveBeenCalledWith('/page/info/draft', expect.objectContaining({
-      method: 'PUT',
-      body: expect.objectContaining({
-        pageId: 'remote-page-1',
-        pageDefinition: {
-          computed: (nextContent as Record<string, unknown>).computed,
-          body: [],
-          dialogs: [],
-        },
-        dataStructure: {
-          state: (nextContent as Record<string, unknown>).state,
-          params: (nextContent as Record<string, unknown>).params,
-          methods: (nextContent as Record<string, unknown>).methods,
-          lifecycle: (nextContent as Record<string, unknown>).lifecycle,
-        },
+    expect(client.request).toHaveBeenCalledWith(
+      '/page/info/draft',
+      expect.objectContaining({
+        method: 'PUT',
+        body: expect.objectContaining({
+          pageId: 'remote-page-1',
+          pageDefinition: {
+            computed: (nextContent as Record<string, unknown>).computed,
+            body: [],
+            dialogs: [],
+          },
+          dataStructure: {
+            state: (nextContent as Record<string, unknown>).state,
+            params: (nextContent as Record<string, unknown>).params,
+            methods: (nextContent as Record<string, unknown>).methods,
+            lifecycle: (nextContent as Record<string, unknown>).lifecycle,
+          },
+        }),
       }),
-    }));
-    expect(saveLocodeDraftLinkMock).toHaveBeenCalledWith(expect.objectContaining({
-      fileId: 'page-1',
-      syncStatus: 'synced',
-      lastSyncedDigest: JSON.stringify(nextContent),
-    }));
+    );
+    expect(saveLocodeDraftLinkMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        fileId: 'page-1',
+        syncStatus: 'synced',
+        lastSyncedDigest: JSON.stringify(nextContent),
+      }),
+    );
   });
 
   it('syncs page rename to the remote draft metadata', async () => {
     const originalNode = createNode();
-    const renamedNode = { ...originalNode, name: 'Page 1 renamed', path: '/Page 1 renamed.page.json' };
+    const renamedNode = {
+      ...originalNode,
+      name: 'Page 1 renamed',
+      path: '/Page 1 renamed.page.json',
+    };
     const baseVfs = createBaseVfs(originalNode);
     baseVfs.rename = vi.fn(async () => renamedNode);
     baseVfs.readFile = vi.fn(async () => createPageSchema('Page 1'));
@@ -287,13 +295,16 @@ describe('LocodeSyncedVfsAdapter', () => {
 
     expect(result).toEqual(renamedNode);
     expect(baseVfs.rename).toHaveBeenCalledWith('app-1', 'page-1', 'Page 1 renamed');
-    expect(client.request).toHaveBeenCalledWith('/page/info/draft', expect.objectContaining({
-      method: 'PUT',
-      body: expect.objectContaining({
-        pageId: 'remote-page-1',
-        pageName: 'Page 1 renamed',
+    expect(client.request).toHaveBeenCalledWith(
+      '/page/info/draft',
+      expect.objectContaining({
+        method: 'PUT',
+        body: expect.objectContaining({
+          pageId: 'remote-page-1',
+          pageName: 'Page 1 renamed',
+        }),
       }),
-    }));
+    );
   });
 
   it('keeps db documents on the local VFS path without remote draft sync', async () => {
@@ -316,6 +327,26 @@ describe('LocodeSyncedVfsAdapter', () => {
     expect(ensureLocodeFileModuleMock).not.toHaveBeenCalled();
     expect(saveLocodeDraftLinkMock).not.toHaveBeenCalled();
     expect(client.request).not.toHaveBeenCalled();
+  });
+
+  it('uses the db document name as the visible node name for editor tabs', async () => {
+    const node = {
+      ...createDbNode(),
+      name: '__db_resource__svc-1',
+      path: '/__db_resource__svc-1.db.json',
+    };
+    const baseVfs = createBaseVfs(node);
+    baseVfs.readFile = vi.fn(async () => createDatabaseDocument('AI日志'));
+    const adapter = new LocodeSyncedVfsAdapter({
+      applicationId: 'app-1',
+      baseVfs,
+      client: { request: vi.fn(async () => ({ ok: true })) } as never,
+    });
+
+    const result = await adapter.getNode('app-1', 'db-1');
+
+    expect(result?.name).toBe('AI日志');
+    expect(result?.path).toBe('/__db_resource__svc-1.db.json');
   });
 
   it('syncs gateway rename to the remote draft metadata', async () => {
@@ -345,13 +376,16 @@ describe('LocodeSyncedVfsAdapter', () => {
 
     expect(result).toEqual(renamedNode);
     expect(baseVfs.rename).toHaveBeenCalledWith('app-1', 'api-1', 'API 1 renamed');
-    expect(client.request).toHaveBeenCalledWith('/dde/info/draft', expect.objectContaining({
-      method: 'PUT',
-      body: expect.objectContaining({
-        optApiId: 'remote-api-1',
-        optName: 'API 1 renamed',
+    expect(client.request).toHaveBeenCalledWith(
+      '/dde/info/draft',
+      expect.objectContaining({
+        method: 'PUT',
+        body: expect.objectContaining({
+          optApiId: 'remote-api-1',
+          optName: 'API 1 renamed',
+        }),
       }),
-    }));
+    );
   });
 
   it('syncs backend-ready gateway payloads including dataOptDescJson, schemaProps, and extProps', async () => {
@@ -377,45 +411,48 @@ describe('LocodeSyncedVfsAdapter', () => {
 
     await adapter.writeFile('app-1', 'api-1', content);
 
-    expect(client.request).toHaveBeenCalledWith('/dde/info/draft', expect.objectContaining({
-      method: 'PUT',
-      body: expect.objectContaining({
-        optApiId: 'remote-api-1',
-        taskType: 'P',
-        routeUrl: '/attendance/list',
-        requestBodyType: 'obj',
-        logLevel: 7,
-        exitWhenError: true,
-        apiTag: 'attendance',
-        fakeData: '{"ok":true}',
-        optDesc: '考勤查询',
-        dataOptDescJson: expect.objectContaining({
-          nodes: expect.arrayContaining([
-            expect.objectContaining({ type: 'start' }),
-            expect.objectContaining({
-              type: 'results',
-              callParams: expect.objectContaining({
-                resultType: 'data',
-                returnData: 'resultData',
+    expect(client.request).toHaveBeenCalledWith(
+      '/dde/info/draft',
+      expect.objectContaining({
+        method: 'PUT',
+        body: expect.objectContaining({
+          optApiId: 'remote-api-1',
+          taskType: 'P',
+          routeUrl: '/attendance/list',
+          requestBodyType: 'obj',
+          logLevel: 7,
+          exitWhenError: true,
+          apiTag: 'attendance',
+          fakeData: '{"ok":true}',
+          optDesc: '考勤查询',
+          dataOptDescJson: expect.objectContaining({
+            nodes: expect.arrayContaining([
+              expect.objectContaining({ type: 'start' }),
+              expect.objectContaining({
+                type: 'results',
+                callParams: expect.objectContaining({
+                  resultType: 'data',
+                  returnData: 'resultData',
+                }),
+              }),
+            ]),
+          }),
+          schemaProps: expect.objectContaining({
+            gatewayEditorDocument: expect.objectContaining({
+              type: 'api-gateway',
+              meta: expect.objectContaining({
+                taskType: 'P',
               }),
             }),
-          ]),
-        }),
-        schemaProps: expect.objectContaining({
-          gatewayEditorDocument: expect.objectContaining({
-            type: 'api-gateway',
-            meta: expect.objectContaining({
-              taskType: 'P',
-            }),
+          }),
+          extProps: expect.objectContaining({
+            params: {
+              pageNo: 1,
+            },
           }),
         }),
-        extProps: expect.objectContaining({
-          params: {
-            pageNo: 1,
-          },
-        }),
       }),
-    }));
+    );
   });
 
   it('executes remote gateway debug requests through backend /dde/debug endpoints', async () => {
@@ -447,11 +484,14 @@ describe('LocodeSyncedVfsAdapter', () => {
       body: { status: 'ok' },
     });
 
-    expect(client.request).toHaveBeenCalledWith('/dde/debug/remote-api-1', expect.objectContaining({
-      method: 'POST',
-      query: { pageNo: 1 },
-      body: { status: 'ok' },
-    }));
+    expect(client.request).toHaveBeenCalledWith(
+      '/dde/debug/remote-api-1',
+      expect.objectContaining({
+        method: 'POST',
+        query: { pageNo: 1 },
+        body: { status: 'ok' },
+      }),
+    );
     expect(result.status).toBe(200);
   });
 });

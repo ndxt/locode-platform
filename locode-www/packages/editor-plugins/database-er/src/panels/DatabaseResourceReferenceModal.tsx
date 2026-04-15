@@ -1,7 +1,8 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import * as antd from 'antd';
 import { Eye, Plus } from 'lucide-react';
-import type { BackendDatabaseType, DatabaseResourceReferenceItem } from '../types';
+import type { DatabaseResourceReferenceItem } from '../types';
+import { DatabaseBrandIcon } from './DatabaseBrandIcon';
 
 export interface DatabaseResourceReferenceModalProps {
   open: boolean;
@@ -17,38 +18,6 @@ export interface DatabaseResourceReferenceModalProps {
   onSubmit: () => Promise<void>;
   onViewDetail: (resource: DatabaseResourceReferenceItem) => void;
   onCreate?: () => void;
-}
-
-interface DatabaseBrandMeta {
-  label: string;
-  abbr: string;
-  background: string;
-  color: string;
-}
-
-const DATABASE_BRAND_META: Record<string, DatabaseBrandMeta> = {
-  mysql: { label: 'MySQL', abbr: 'MY', background: '#e8f0fe', color: '#1a73e8' },
-  postgresql: { label: 'PostgreSQL', abbr: 'PG', background: '#e6f4f1', color: '#0d7e6d' },
-  oracle: { label: 'Oracle', abbr: 'OR', background: '#fde8e8', color: '#c5221f' },
-  sqlserver: { label: 'SQL Server', abbr: 'MS', background: '#f3e8fd', color: '#7c3aed' },
-  clickhouse: { label: 'ClickHouse', abbr: 'CH', background: '#fef3c7', color: '#b45309' },
-  dm: { label: '达梦 DM', abbr: 'DM', background: '#fce7f3', color: '#be185d' },
-  kingbase: { label: 'Kingbase', abbr: 'KB', background: '#dbeafe', color: '#2563eb' },
-  sqlite: { label: 'SQLite', abbr: 'SQ', background: '#e0f2fe', color: '#0284c7' },
-  h2: { label: 'H2', abbr: 'H2', background: '#ecfdf5', color: '#059669' },
-};
-
-const DEFAULT_DATABASE_BRAND_META: DatabaseBrandMeta = {
-  label: '数据库',
-  abbr: 'DB',
-  background: '#f1f5f9',
-  color: '#475569',
-};
-
-function getDatabaseBrandMeta(dbtype: BackendDatabaseType | undefined): DatabaseBrandMeta {
-  return dbtype
-    ? (DATABASE_BRAND_META[dbtype] ?? DEFAULT_DATABASE_BRAND_META)
-    : DEFAULT_DATABASE_BRAND_META;
 }
 
 function matchesKeyword(resource: DatabaseResourceReferenceItem, keyword: string): boolean {
@@ -73,24 +42,6 @@ function matchesKeyword(resource: DatabaseResourceReferenceItem, keyword: string
   ]
     .filter((value): value is string => Boolean(value))
     .some((value) => value.toLowerCase().includes(normalizedKeyword));
-}
-
-function DatabaseBrandIcon({ dbtype }: { dbtype: BackendDatabaseType | undefined }) {
-  const meta = getDatabaseBrandMeta(dbtype);
-
-  return (
-    <span
-      className="database-resource-reference-modal__brand-icon"
-      style={{
-        backgroundColor: meta.background,
-        color: meta.color,
-      }}
-      title={meta.label}
-      aria-label={meta.label}
-    >
-      {meta.abbr}
-    </span>
-  );
 }
 
 export function DatabaseResourceReferenceModal({
@@ -254,7 +205,11 @@ export function DatabaseResourceReferenceModal({
                   />
 
                   <div className="database-resource-reference-modal__card-main">
-                    <DatabaseBrandIcon dbtype={resource.resolvedDbtype ?? resource.dbtype} />
+                    <DatabaseBrandIcon
+                      className="database-resource-reference-modal__brand-icon"
+                      serviceUrl={resource.serviceUrl}
+                      dbtype={resource.dbtype}
+                    />
                     <div className="database-resource-reference-modal__card-content">
                       <div className="database-resource-reference-modal__card-title">
                         {resource.serviceName}
