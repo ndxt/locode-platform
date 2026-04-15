@@ -27,6 +27,8 @@ import { useCurrentLocale, useTranslation } from '@shenbi/i18n';
 import type {
   DatabaseResourceBindInput,
   DatabaseResourceCreateInput,
+  DatabaseDiffScanEnqueueInput,
+  DatabaseRemoteSnapshotReadInput,
   DatabaseResourceUnbindInput,
   DatabaseResourceUpdateInput,
   DatabaseResourceDraftOpenInput,
@@ -74,10 +76,12 @@ import {
 import {
   bindLocodeDatabaseResource,
   createAndBindLocodeDatabaseResource,
+  enqueueLocodeDatabaseDiffScan,
   getLocodeDatabaseResourceDetail,
   listLocodeDatabaseResourceList,
   listLocodeReferenceableDatabaseResources,
   openLocodeDatabaseResourceDraft,
+  readCachedLocodeDatabaseRemoteSnapshot,
   testLocodeDatabaseResourceConnection,
   unbindLocodeDatabaseResource,
   updateLocodeDatabaseResource,
@@ -647,6 +651,18 @@ export function PreviewShellApp({
                 locodeDatabaseCommandContext,
                 locodeDatabaseApi,
                 (payload ?? {}) as DatabaseResourceDraftOpenInput,
+              ),
+            'locode.database.enqueueDiffScan': (payload) =>
+              enqueueLocodeDatabaseDiffScan(
+                locodeDatabaseCommandContext,
+                locodeDatabaseApi,
+                (payload ?? {}) as DatabaseDiffScanEnqueueInput,
+              ),
+            'locode.database.readCachedRemoteSnapshot': (payload) =>
+              readCachedLocodeDatabaseRemoteSnapshot(
+                locodeDatabaseCommandContext,
+                locodeDatabaseApi,
+                (payload ?? {}) as DatabaseRemoteSnapshotReadInput,
               ),
           }
         : {},

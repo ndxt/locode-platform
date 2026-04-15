@@ -349,6 +349,33 @@ describe('LocodeSyncedVfsAdapter', () => {
     expect(result?.path).toBe('/__db_resource__svc-1.db.json');
   });
 
+  it('uses the db document name when listing nodes for workspace restore', async () => {
+    const node = {
+      ...createDbNode(),
+      id: 'db-restore-1',
+      name: '__db_resource__svc-restore',
+      path: '/__db_resource__svc-restore.db.json',
+    };
+    const baseVfs = createBaseVfs(node);
+    baseVfs.listTree = vi.fn(async () => [node]);
+    baseVfs.readFile = vi.fn(async () => createDatabaseDocument('测试数据库'));
+    const adapter = new LocodeSyncedVfsAdapter({
+      applicationId: 'app-1',
+      baseVfs,
+      client: { request: vi.fn(async () => ({ ok: true })) } as never,
+    });
+
+    const result = await adapter.listTree('app-1');
+
+    expect(result).toEqual([
+      expect.objectContaining({
+        id: 'db-restore-1',
+        name: '测试数据库',
+        path: '/__db_resource__svc-restore.db.json',
+      }),
+    ]);
+  });
+
   it('syncs gateway rename to the remote draft metadata', async () => {
     const originalNode = createApiNode();
     const renamedNode = { ...originalNode, name: 'API 1 renamed', path: '/API 1 renamed.api.json' };

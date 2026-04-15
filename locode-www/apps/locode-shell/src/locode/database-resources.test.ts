@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { LocodeApiClient } from './client';
 import {
+  bindLocodeDatabaseResource,
   bindExistingLocodeDatabaseResourceWorkflow,
   createLocodeDatabaseResource,
   createAndBindLocodeDatabaseResourceWorkflow,
@@ -8,7 +9,9 @@ import {
   listLocodeAllDatabaseResources,
   listLocodeDatabaseResources,
   readLocodeDatabasePhysicalSchema,
+  scanLocodeDatabasePhysicalSchema,
   testLocodeDatabaseConnection,
+  unbindLocodeDatabaseResource,
   updateLocodeDatabaseResource,
   updateLocodeDatabaseResourceWorkflow,
   type LocodeDatabaseResourceApi,
@@ -43,6 +46,87 @@ describe('database resources adapters', () => {
         asDefault: 'T',
       },
     ]);
+  });
+
+  it('reuses the bound resource list cache for repeated reads in the same application', async () => {
+    const client = {
+      request: vi.fn(async () => ({
+        list: [
+          {
+            serviceId: 'svc-cache-1',
+            serviceName: '缓存 PostgreSQL',
+            dbtype: 'postgresql',
+            serviceUrl: 'jdbc:postgresql://127.0.0.1:5432/cache_demo',
+          },
+        ],
+      })),
+    } as unknown as LocodeApiClient;
+
+    const first = await listLocodeDatabaseResources(client, { applicationId: 'app-cache-1' });
+    const second = await listLocodeDatabaseResources(client, { applicationId: 'app-cache-1' });
+
+    expect(first).toEqual(second);
+    expect(client.request).toHaveBeenCalledTimes(1);
+  });
+
+  it('clears the bound resource list cache after bind and unbind mutations', async () => {
+    const client = {
+      request: vi
+        .fn()
+        .mockResolvedValueOnce({
+          list: [
+            {
+              serviceId: 'svc-bind-1',
+              serviceName: '绑定前',
+              dbtype: 'mysql',
+            },
+          ],
+        })
+        .mockResolvedValueOnce(undefined)
+        .mockResolvedValueOnce({
+          list: [
+            {
+              serviceId: 'svc-bind-1',
+              serviceName: '绑定后',
+              dbtype: 'mysql',
+            },
+          ],
+        })
+        .mockResolvedValueOnce(undefined)
+        .mockResolvedValueOnce({
+          list: [
+            {
+              serviceId: 'svc-bind-1',
+              serviceName: '解绑后',
+              dbtype: 'mysql',
+            },
+          ],
+        }),
+    } as unknown as LocodeApiClient;
+
+    await listLocodeDatabaseResources(client, { applicationId: 'app-cache-2' });
+    await bindLocodeDatabaseResource(client, {
+      applicationId: 'app-cache-2',
+      resourceId: 'svc-bind-1',
+      topUnit: 'unit-1',
+      associationType: 'W',
+      asDefault: 'F',
+    });
+    const afterBind = await listLocodeDatabaseResources(client, {
+      applicationId: 'app-cache-2',
+    });
+
+    await unbindLocodeDatabaseResource(client, {
+      applicationId: 'app-cache-2',
+      resourceId: 'svc-bind-1',
+    });
+    const afterUnbind = await listLocodeDatabaseResources(client, {
+      applicationId: 'app-cache-2',
+    });
+
+    expect(afterBind[0]?.serviceName).toBe('绑定后');
+    expect(afterUnbind[0]?.serviceName).toBe('解绑后');
+    expect(client.request).toHaveBeenCalledTimes(5);
   });
 
   it('maps the global resource catalog into database resource summaries', async () => {
@@ -167,6 +251,144 @@ describe('database resources adapters', () => {
     });
   });
 
+  it('scans table structs through list plus detail requests and normalizes them into a remote snapshot', async () => {
+    const client = {
+      request: vi
+        .fn()
+        .mockResolvedValueOnce({
+          list: [
+            {
+              tableId: 'table-1',
+              tableName: 'CUSTOMER',
+            },
+            {
+              tableId: 'table-2',
+              tableName: 'ORDERS',
+            },
+          ],
+        })
+        .mockResolvedValueOnce({
+          tableId: 'table-1',
+          tableName: 'CUSTOMER',
+          metadataJson: {
+            columns: [
+              {
+                columnName: 'CUSTOMER_ID',
+                columnType: 'DECIMAL',
+                columnLength: 10,
+                primaryKey: true,
+                mandatory: true,
+              },
+            ],
+          },
+        })
+        .mockResolvedValueOnce({
+          tableId: 'table-2',
+          tableName: 'ORDERS',
+          metadataJson: {
+            columns: [
+              {
+                columnName: 'ORDER_ID',
+                fieldType: 'VARCHAR',
+                maxLength: 32,
+                mandatory: 'Y',
+              },
+            ],
+          },
+        }),
+    } as unknown as LocodeApiClient;
+    const progress: Array<{ current: number; total: number; tableName?: string }> = [];
+
+    await expect(
+      scanLocodeDatabasePhysicalSchema(
+        client,
+        {
+          serviceId: 'svc-authoritative-1',
+          serviceName: '权威库',
+          dbtype: 'mysql',
+        },
+        {
+          concurrency: 1,
+          onProgress: (item) => {
+            progress.push(item);
+          },
+        },
+      ),
+    ).resolves.toEqual({
+      id: 'svc-authoritative-1',
+      name: '权威库',
+      databaseType: 'mysql',
+      tables: [
+        {
+          id: 'table-1',
+          tableName: 'CUSTOMER',
+          position: { x: 80, y: 80 },
+          columns: [
+            {
+              name: 'CUSTOMER_ID',
+              type: 'DECIMAL(10)',
+              isPrimaryKey: true,
+              notNull: true,
+            },
+          ],
+        },
+        {
+          id: 'table-2',
+          tableName: 'ORDERS',
+          position: { x: 440, y: 80 },
+          columns: [
+            {
+              name: 'ORDER_ID',
+              type: 'VARCHAR(32)',
+              notNull: true,
+            },
+          ],
+        },
+      ],
+    });
+
+    expect(progress).toEqual([
+      { current: 0, total: 2 },
+      { current: 1, total: 2, tableName: 'CUSTOMER' },
+      { current: 2, total: 2, tableName: 'ORDERS' },
+    ]);
+  });
+
+  it('fails authoritative scans after collecting per-table detail errors', async () => {
+    const client = {
+      request: vi
+        .fn()
+        .mockResolvedValueOnce({
+          list: [
+            {
+              tableId: 'table-1',
+              tableName: 'CUSTOMER',
+            },
+            {
+              tableId: 'table-2',
+              tableName: 'ORDERS',
+            },
+          ],
+        })
+        .mockResolvedValueOnce({
+          tableId: 'table-1',
+          tableName: 'CUSTOMER',
+          metadataJson: {
+            columns: [],
+          },
+        })
+        .mockRejectedValueOnce(new Error('detail failed')),
+    } as unknown as LocodeApiClient;
+
+    await expect(
+      scanLocodeDatabasePhysicalSchema(client, {
+        serviceId: 'svc-authoritative-2',
+        serviceName: '失败库',
+        dbtype: 'postgresql',
+      }),
+    ).rejects.toThrow('物理表扫描失败（1 张表）：ORDERS: detail failed');
+  });
+
   it('encodes resource passwords before testing the connection', async () => {
     const client = {
       request: vi.fn(async () => undefined),
@@ -211,6 +433,53 @@ describe('database resources adapters', () => {
       serviceId: 'svc-9',
       password: 'cipher:gwCHZmD+XZckUyzNjGDjAg==',
     });
+  });
+
+  it('clears cached bound resource lists after resource update', async () => {
+    const client = {
+      request: vi
+        .fn()
+        .mockResolvedValueOnce({
+          list: [
+            {
+              serviceId: 'svc-update-cache',
+              serviceName: '更新前',
+              dbtype: 'mysql',
+            },
+          ],
+        })
+        .mockResolvedValueOnce({
+          serviceId: 'svc-update-cache',
+          serviceName: '更新后',
+          dbtype: 'mysql',
+        })
+        .mockResolvedValueOnce({
+          list: [
+            {
+              serviceId: 'svc-update-cache',
+              serviceName: '更新后',
+              dbtype: 'mysql',
+            },
+          ],
+        }),
+    } as unknown as LocodeApiClient;
+
+    await listLocodeDatabaseResources(client, { applicationId: 'app-cache-3' });
+    await updateLocodeDatabaseResource(client, {
+      serviceId: 'svc-update-cache',
+      serviceName: '更新后',
+      topUnit: 'unit-1',
+      serviceUrl: 'jdbc:mysql://127.0.0.1:3306/demo',
+      username: 'root',
+      password: 'secret',
+      dbtype: 'mysql',
+    });
+    const afterUpdate = await listLocodeDatabaseResources(client, {
+      applicationId: 'app-cache-3',
+    });
+
+    expect(afterUpdate[0]?.serviceName).toBe('更新后');
+    expect(client.request).toHaveBeenCalledTimes(3);
   });
 
   it('creates resources with the same encoded password contract as test/update', async () => {
@@ -263,6 +532,12 @@ describe('createAndBindLocodeDatabaseResourceWorkflow', () => {
       unbindResource: vi.fn(async () => undefined),
       deleteResource: vi.fn(async () => undefined),
       readPhysicalSchema: vi.fn(async () => ({
+        id: 'svc-1',
+        name: '本地 PostgreSQL',
+        databaseType: 'postgresql' as const,
+        tables: [],
+      })),
+      scanPhysicalSchema: vi.fn(async () => ({
         id: 'svc-1',
         name: '本地 PostgreSQL',
         databaseType: 'postgresql' as const,

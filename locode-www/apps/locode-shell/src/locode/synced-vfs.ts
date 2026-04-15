@@ -102,6 +102,31 @@ function getNodeName(node: FSNodeMetadata, content: FileContent): string {
   return node.name;
 }
 
+async function decorateDbNodeDisplayName(
+  projectId: string,
+  baseVfs: VirtualFileSystemAdapter,
+  node: FSNodeMetadata,
+): Promise<FSNodeMetadata> {
+  if (node.type !== 'file' || node.fileType !== 'db') {
+    return node;
+  }
+
+  const content = await baseVfs.readFile(projectId, node.id).catch(() => undefined);
+  if (!content) {
+    return node;
+  }
+
+  const displayName = getNodeName(node, content);
+  if (displayName === node.name) {
+    return node;
+  }
+
+  return {
+    ...node,
+    name: displayName,
+  };
+}
+
 function getRemoteId(payload: unknown, keys: string[]): string | undefined {
   if (!isRecord(payload)) {
     return undefined;
@@ -126,7 +151,10 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
   }
 
   async listTree(projectId: string): Promise<FSNodeMetadata[]> {
-    return await this.baseVfs.listTree(projectId);
+    const nodes = await this.baseVfs.listTree(projectId);
+    return await Promise.all(
+      nodes.map((node) => decorateDbNodeDisplayName(projectId, this.baseVfs, node)),
+    );
   }
 
   async createFile(
@@ -238,28 +266,18 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
 
   async getNode(projectId: string, nodeId: string): Promise<FSNodeMetadata | undefined> {
     const node = await this.baseVfs.getNode(projectId, nodeId);
-    if (!node || node.type !== 'file' || node.fileType !== 'db') {
+    if (!node) {
       return node;
     }
-
-    const content = await this.baseVfs.readFile(projectId, nodeId).catch(() => undefined);
-    if (!content) {
-      return node;
-    }
-
-    const displayName = getNodeName(node, content);
-    if (displayName === node.name) {
-      return node;
-    }
-
-    return {
-      ...node,
-      name: displayName,
-    };
+    return await decorateDbNodeDisplayName(projectId, this.baseVfs, node);
   }
 
   async getNodeByPath(projectId: string, path: string): Promise<FSNodeMetadata | undefined> {
-    return await this.baseVfs.getNodeByPath(projectId, path);
+    const node = await this.baseVfs.getNodeByPath(projectId, path);
+    if (!node) {
+      return node;
+    }
+    return await decorateDbNodeDisplayName(projectId, this.baseVfs, node);
   }
 
   async executeFile(

@@ -314,6 +314,7 @@ export interface DatabaseResourceDraftOpenResult {
   fileId: string;
   document: DatabaseERDocument;
   remoteSnapshot?: RemoteDatabaseSnapshot;
+  remoteSnapshotSource?: 'cached' | 'shallow';
   scanError?: string;
 }
 
@@ -322,4 +323,21 @@ export interface DatabaseResourceDraftOpenInput {
   fileId?: string;
   openTab?: boolean;
   refreshRemoteSnapshot?: boolean;
+}
+
+export interface DatabaseRemoteSnapshotReadInput {
+  resource?: DatabaseResourceSummary;
+  fileId?: string;
+}
+
+export type DatabaseDiffScanStatus = 'success' | 'error';
+
+export interface DatabaseDiffScanEnqueueInput extends DatabaseRemoteSnapshotReadInput {
+  force?: boolean;
+}
+
+export interface DatabaseDiffScanResult {
+  taskId: string;
+  status: DatabaseDiffScanStatus;
+  message: string;
 }

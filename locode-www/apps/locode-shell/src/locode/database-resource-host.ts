@@ -1,13 +1,17 @@
 import type { PluginFileSystemService, PluginPersistenceService } from '@shenbi/editor-plugin-api';
+import { useBackgroundTaskStore } from '@shenbi/editor-ui';
 import {
   cloneRemoteDatabaseSnapshot,
   createBlankDatabaseDocument,
   type DatabaseResourceBindInput,
+  type DatabaseDiffScanEnqueueInput,
+  type DatabaseDiffScanResult,
   mapBackendDatabaseTypeToDatabaseType,
   normalizeDatabaseDocument,
   type DatabaseERDocument,
   type DatabaseResourceCreateInput,
   type DatabaseResourceDetail,
+  type DatabaseRemoteSnapshotReadInput,
   type DatabaseResourceDraftOpenInput,
   type DatabaseResourceDraftOpenResult,
   type DatabaseResourceListItem,
@@ -56,6 +60,21 @@ const physicalSchemaInflightReads = new Map<
 >();
 const physicalSchemaSuccessReads = new Map<string, RemoteDatabaseSnapshot>();
 const physicalSchemaFailedReads = new Map<string, string>();
+const authoritativeSchemaInflightReads = new Map<string, Promise<DatabaseDiffScanResult>>();
+const authoritativeSchemaSuccessReads = new Map<string, RemoteDatabaseSnapshot>();
+const authoritativeSchemaVersions = new Map<string, number>();
+
+function getDatabaseDiffTaskId(serviceId: string) {
+  return `database-diff:${serviceId}`;
+}
+
+function getSchemaVersion(serviceId: string): number {
+  return authoritativeSchemaVersions.get(serviceId) ?? 0;
+}
+
+function bumpSchemaVersion(serviceId: string): void {
+  authoritativeSchemaVersions.set(serviceId, getSchemaVersion(serviceId) + 1);
+}
 
 function getAvailableDatabaseFileOptions(filesystem: PluginFileSystemService): FileOptionLike[] {
   return (filesystem.queryFileOptions?.('db') ?? []).filter(
@@ -152,6 +171,10 @@ function clearPhysicalSchemaCache(serviceId: string | undefined) {
   physicalSchemaInflightReads.delete(serviceId);
   physicalSchemaSuccessReads.delete(serviceId);
   physicalSchemaFailedReads.delete(serviceId);
+  authoritativeSchemaInflightReads.delete(serviceId);
+  authoritativeSchemaSuccessReads.delete(serviceId);
+  bumpSchemaVersion(serviceId);
+  useBackgroundTaskStore.getState().removeTask(getDatabaseDiffTaskId(serviceId));
 }
 
 async function readPhysicalSchemaOnce(
@@ -224,6 +247,17 @@ async function readPhysicalSchemaOnce(
 
   physicalSchemaInflightReads.set(serviceId, request);
   return await request;
+}
+
+function readCachedAuthoritativeSchema(
+  resource: DatabaseResourceSummary,
+): RemoteDatabaseSnapshot | undefined {
+  const serviceId = resource.serviceId;
+  if (!serviceId) {
+    return undefined;
+  }
+  const cachedSnapshot = authoritativeSchemaSuccessReads.get(serviceId);
+  return cachedSnapshot ? cloneRemoteDatabaseSnapshot(cachedSnapshot) : undefined;
 }
 
 async function ensureLocodeDatabaseResourceDraft(
@@ -323,12 +357,34 @@ async function resolveResourceForDraft(
   return buildStoredResourceSummary(binding);
 }
 
+async function resolveDraftFileId(
+  context: LocodeDatabaseCommandContext,
+  resource: DatabaseResourceSummary,
+  fileId?: string,
+): Promise<string | undefined> {
+  if (fileId) {
+    return fileId;
+  }
+
+  if (!context.applicationId || !context.persistence) {
+    return undefined;
+  }
+
+  const binding = await findLocodeDatabaseDraftBindingByServiceId(
+    context.persistence,
+    context.applicationId,
+    resource.serviceId,
+  );
+  return binding?.fileId;
+}
+
 async function finalizeDraftOpen(
   context: LocodeDatabaseCommandContext,
   resource: DatabaseResourceSummary,
   options?: {
     openTab?: boolean;
     remoteSnapshot?: RemoteDatabaseSnapshot;
+    remoteSnapshotSource?: DatabaseResourceDraftOpenResult['remoteSnapshotSource'];
     scanError?: string;
   },
 ): Promise<DatabaseResourceDraftOpenResult> {
@@ -343,6 +399,7 @@ async function finalizeDraftOpen(
     fileId,
     document,
     ...(options?.remoteSnapshot ? { remoteSnapshot: options.remoteSnapshot } : {}),
+    ...(options?.remoteSnapshotSource ? { remoteSnapshotSource: options.remoteSnapshotSource } : {}),
     ...(options?.scanError ? { scanError: options.scanError } : {}),
   };
 }
@@ -429,6 +486,17 @@ export async function openLocodeDatabaseResourceDraft(
     return undefined;
   }
 
+  const cachedAuthoritativeSnapshot = input.refreshRemoteSnapshot
+    ? undefined
+    : readCachedAuthoritativeSchema(resource);
+  if (cachedAuthoritativeSnapshot) {
+    return await finalizeDraftOpen(context, resource, {
+      ...(input.openTab !== undefined ? { openTab: input.openTab } : {}),
+      remoteSnapshot: cachedAuthoritativeSnapshot,
+      remoteSnapshotSource: 'cached',
+    });
+  }
+
   const schemaRead = await readPhysicalSchemaOnce(api, resource, {
     ...(input.refreshRemoteSnapshot !== undefined
       ? { refreshRemoteSnapshot: input.refreshRemoteSnapshot }
@@ -438,6 +506,7 @@ export async function openLocodeDatabaseResourceDraft(
     return await finalizeDraftOpen(context, resource, {
       ...(input.openTab !== undefined ? { openTab: input.openTab } : {}),
       remoteSnapshot: schemaRead.remoteSnapshot,
+      remoteSnapshotSource: 'shallow',
     });
   }
 
@@ -445,6 +514,160 @@ export async function openLocodeDatabaseResourceDraft(
     ...(input.openTab !== undefined ? { openTab: input.openTab } : {}),
     scanError: schemaRead.scanError,
   });
+}
+
+export async function enqueueLocodeDatabaseDiffScan(
+  context: LocodeDatabaseCommandContext,
+  api: LocodeDatabaseResourceApi,
+  input: DatabaseDiffScanEnqueueInput,
+): Promise<DatabaseDiffScanResult | undefined> {
+  const resource = await resolveResourceForDraft(context, api, input);
+  if (!resource?.serviceId) {
+    return undefined;
+  }
+
+  const serviceId = resource.serviceId;
+  const taskId = getDatabaseDiffTaskId(serviceId);
+  const existingRequest = authoritativeSchemaInflightReads.get(serviceId);
+  if (existingRequest) {
+    return await existingRequest;
+  }
+
+  if (input.force) {
+    authoritativeSchemaSuccessReads.delete(serviceId);
+  } else {
+    const cachedSnapshot = authoritativeSchemaSuccessReads.get(serviceId);
+    if (cachedSnapshot) {
+      return {
+        taskId,
+        status: 'success',
+        message: `数据库 Diff 完成 ${cachedSnapshot.tables.length}/${cachedSnapshot.tables.length}`,
+      };
+    }
+  }
+
+  let request!: Promise<DatabaseDiffScanResult>;
+  request = (async () => {
+    const draftFileId = await resolveDraftFileId(context, resource, input.fileId);
+    const taskStore = useBackgroundTaskStore.getState();
+    const version = getSchemaVersion(serviceId);
+    const startedAt = Date.now();
+    taskStore.upsertTask({
+      taskId,
+      kind: 'database-diff',
+      title: `数据库 Diff · ${resource.serviceName}`,
+      status: 'running',
+      current: 0,
+      total: 0,
+      ...(draftFileId ? { fileId: draftFileId } : {}),
+      resourceId: serviceId,
+      message: '数据库 Diff 0/0',
+      startedAt,
+    });
+
+    try {
+      const remoteSnapshot = await api.scanPhysicalSchema(resource, {
+        concurrency: 4,
+        onProgress: ({ current, total }) => {
+          if (getSchemaVersion(serviceId) !== version) {
+            return;
+          }
+          taskStore.upsertTask({
+            taskId,
+            kind: 'database-diff',
+            title: `数据库 Diff · ${resource.serviceName}`,
+            status: 'running',
+            current,
+            total,
+            ...(draftFileId ? { fileId: draftFileId } : {}),
+            resourceId: serviceId,
+            message: `数据库 Diff ${current}/${total}`,
+            startedAt,
+          });
+        },
+      });
+
+      if (getSchemaVersion(serviceId) !== version) {
+        taskStore.removeTask(taskId);
+        return {
+          taskId,
+          status: 'error' as const,
+          message: '数据库 Diff 结果已失效',
+        };
+      }
+
+      authoritativeSchemaSuccessReads.set(serviceId, cloneRemoteDatabaseSnapshot(remoteSnapshot));
+      const summaryMessage = `数据库 Diff 完成 ${remoteSnapshot.tables.length}/${remoteSnapshot.tables.length}`;
+      taskStore.upsertTask({
+        taskId,
+        kind: 'database-diff',
+        title: `数据库 Diff · ${resource.serviceName}`,
+        status: 'success',
+        current: remoteSnapshot.tables.length,
+        total: remoteSnapshot.tables.length,
+        ...(draftFileId ? { fileId: draftFileId } : {}),
+        resourceId: serviceId,
+        message: summaryMessage,
+        startedAt,
+      });
+      return {
+        taskId,
+        status: 'success' as const,
+        message: summaryMessage,
+      };
+    } catch (error) {
+      if (getSchemaVersion(serviceId) !== version) {
+        taskStore.removeTask(taskId);
+        return {
+          taskId,
+          status: 'error' as const,
+          message: '数据库 Diff 结果已失效',
+        };
+      }
+
+      const task = useBackgroundTaskStore.getState().tasks[taskId];
+      const current = task?.current ?? 0;
+      const total = task?.total ?? 0;
+      const message = getScanErrorMessage(error);
+      taskStore.upsertTask({
+        taskId,
+        kind: 'database-diff',
+        title: `数据库 Diff · ${resource.serviceName}`,
+        status: 'error',
+        current,
+        total,
+        ...(draftFileId ? { fileId: draftFileId } : {}),
+        resourceId: serviceId,
+        message,
+        startedAt: task?.startedAt ?? startedAt,
+      });
+      return {
+        taskId,
+        status: 'error' as const,
+        message,
+      };
+    } finally {
+      if (authoritativeSchemaInflightReads.get(serviceId) === request) {
+        authoritativeSchemaInflightReads.delete(serviceId);
+      }
+    }
+  })();
+
+  authoritativeSchemaInflightReads.set(serviceId, request);
+  return await request;
+}
+
+export async function readCachedLocodeDatabaseRemoteSnapshot(
+  context: LocodeDatabaseCommandContext,
+  api: LocodeDatabaseResourceApi,
+  input: DatabaseRemoteSnapshotReadInput,
+): Promise<RemoteDatabaseSnapshot | undefined> {
+  const resource = await resolveResourceForDraft(context, api, input);
+  if (!resource) {
+    return undefined;
+  }
+
+  return readCachedAuthoritativeSchema(resource);
 }
 
 export async function getLocodeDatabaseResourceDetail(
@@ -482,10 +705,18 @@ export async function bindLocodeDatabaseResource(
   });
 
   clearPhysicalSchemaCache(workflowResult.resource.serviceId);
+  if (workflowResult.remoteSnapshot && workflowResult.resource.serviceId) {
+    physicalSchemaSuccessReads.set(
+      workflowResult.resource.serviceId,
+      cloneRemoteDatabaseSnapshot(workflowResult.remoteSnapshot),
+    );
+    physicalSchemaFailedReads.delete(workflowResult.resource.serviceId);
+  }
 
   return await finalizeDraftOpen(context, workflowResult.resource, {
     openTab: input.openTab ?? true,
     ...(workflowResult.remoteSnapshot ? { remoteSnapshot: workflowResult.remoteSnapshot } : {}),
+    ...(workflowResult.remoteSnapshot ? { remoteSnapshotSource: 'shallow' as const } : {}),
     ...(workflowResult.scanError ? { scanError: workflowResult.scanError } : {}),
   });
 }
@@ -506,10 +737,18 @@ export async function createAndBindLocodeDatabaseResource(
       topUnit,
     },
   });
+  if (workflowResult.remoteSnapshot && workflowResult.resource.serviceId) {
+    physicalSchemaSuccessReads.set(
+      workflowResult.resource.serviceId,
+      cloneRemoteDatabaseSnapshot(workflowResult.remoteSnapshot),
+    );
+    physicalSchemaFailedReads.delete(workflowResult.resource.serviceId);
+  }
 
   return await finalizeDraftOpen(context, workflowResult.resource, {
     openTab: true,
     ...(workflowResult.remoteSnapshot ? { remoteSnapshot: workflowResult.remoteSnapshot } : {}),
+    ...(workflowResult.remoteSnapshot ? { remoteSnapshotSource: 'shallow' as const } : {}),
     ...(workflowResult.scanError ? { scanError: workflowResult.scanError } : {}),
   });
 }

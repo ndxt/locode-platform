@@ -49,6 +49,11 @@ interface DatabaseOption {
 
 type SidebarMode = 'probing' | 'local' | 'locode';
 
+const locodeResourcesInflightByWorkspace = new Map<
+  string,
+  Promise<DatabaseResourceListResult | undefined>
+>();
+
 const DATABASE_TYPE_META: Record<
   DatabaseType,
   {
@@ -268,6 +273,12 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
       return await locodeResourcesLoadPromiseRef.current;
     }
 
+    const globalInflight = locodeResourcesInflightByWorkspace.get(workspaceId);
+    if (globalInflight) {
+      locodeResourcesLoadPromiseRef.current = globalInflight;
+      return await globalInflight;
+    }
+
     const request = (async () => {
       if (!commandAccess) {
         setSidebarMode('local');
@@ -309,12 +320,18 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
         setIsLoadingLocodeResources(false);
       }
     })().finally(() => {
-      locodeResourcesLoadPromiseRef.current = null;
+      if (locodeResourcesLoadPromiseRef.current === request) {
+        locodeResourcesLoadPromiseRef.current = null;
+      }
+      if (locodeResourcesInflightByWorkspace.get(workspaceId) === request) {
+        locodeResourcesInflightByWorkspace.delete(workspaceId);
+      }
     });
 
     locodeResourcesLoadPromiseRef.current = request;
+    locodeResourcesInflightByWorkspace.set(workspaceId, request);
     return await request;
-  }, [commandAccess, feedbackAccess]);
+  }, [commandAccess, feedbackAccess, workspaceId]);
 
   const loadReferenceableResources = useCallback(async () => {
     if (!commandAccess) {
@@ -658,20 +675,27 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
           return;
         }
 
-        if (editingResource.summary.draftFileId === activeDatabaseId) {
-          const refreshedDraft = (await commandAccess.execute('locode.database.openResourceDraft', {
-            resource: {
-              ...editingResource.summary,
-              ...updatedResource,
+          if (editingResource.summary.draftFileId === activeDatabaseId) {
+            const refreshedDraft = (await commandAccess.execute('locode.database.openResourceDraft', {
+              resource: {
+                ...editingResource.summary,
+                ...updatedResource,
             },
             openTab: false,
             refreshRemoteSnapshot: true,
           })) as DatabaseResourceDraftOpenResult | undefined;
 
-          if (refreshedDraft) {
-            applyResourceDraftResult(refreshedDraft);
+            if (refreshedDraft) {
+              applyResourceDraftResult(refreshedDraft);
+              void Promise.resolve(
+                commandAccess.execute('locode.database.enqueueDiffScan', {
+                  fileId: refreshedDraft.fileId,
+                  force: true,
+                }),
+              )
+                .catch(() => undefined);
+            }
           }
-        }
 
         setEditingResource(null);
         await loadLocodeResources();

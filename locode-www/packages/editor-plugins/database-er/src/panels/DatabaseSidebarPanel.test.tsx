@@ -136,6 +136,44 @@ describe('DatabaseSidebarPanel', () => {
     expect(screen.getByTitle('解除绑定')).toBeInTheDocument();
   });
 
+  it('dedupes the initial locode resource request under StrictMode remounts', async () => {
+    let resolveListResources: ((value: DatabaseResourceListResult) => void) | undefined;
+    const listResourcesPromise = new Promise<DatabaseResourceListResult>((resolve) => {
+      resolveListResources = resolve;
+    });
+
+    executeMock.mockImplementation(async (command: string) => {
+      if (command === 'locode.database.listResources') {
+        return await listResourcesPromise;
+      }
+      return undefined;
+    });
+
+    render(
+      <React.StrictMode>
+        <DatabaseSidebarPanel context={createContext()} />
+      </React.StrictMode>,
+    );
+
+    await waitFor(() => {
+      expect(executeMock).toHaveBeenCalledTimes(1);
+    });
+
+    resolveListResources?.({
+      resources: [
+        {
+          serviceId: 'svc-1',
+          serviceName: '测试数据库',
+          dbtype: 'mysql',
+          draftFileId: 'file-1',
+        },
+      ],
+      canCreate: true,
+    });
+
+    expect(await screen.findByText('测试数据库')).toBeInTheDocument();
+  });
+
   it('uses the shared confirm dialog before unbinding a resource', async () => {
     executeMock.mockImplementation(async (command: string) => {
       if (command === 'locode.database.listResources') {

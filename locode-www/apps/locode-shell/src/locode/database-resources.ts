@@ -12,6 +12,30 @@ import {
 import type { LocodeApiClient } from './client';
 import { encodeLocodeSecret } from './security';
 
+const boundResourceListInflight = new Map<string, Promise<DatabaseResourceSummary[]>>();
+const boundResourceListSuccess = new Map<string, DatabaseResourceSummary[]>();
+
+function cloneDatabaseResourceSummary(resource: DatabaseResourceSummary): DatabaseResourceSummary {
+  return { ...resource };
+}
+
+function cloneDatabaseResourceSummaryList(
+  resources: DatabaseResourceSummary[],
+): DatabaseResourceSummary[] {
+  return resources.map((resource) => cloneDatabaseResourceSummary(resource));
+}
+
+function clearBoundResourceListCache(applicationId?: string): void {
+  if (applicationId) {
+    boundResourceListInflight.delete(applicationId);
+    boundResourceListSuccess.delete(applicationId);
+    return;
+  }
+
+  boundResourceListInflight.clear();
+  boundResourceListSuccess.clear();
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
@@ -93,6 +117,19 @@ function pickBoolean(record: Record<string, unknown>, keys: string[]): boolean |
   return undefined;
 }
 
+function pickRecord(
+  record: Record<string, unknown>,
+  keys: string[],
+): Record<string, unknown> | undefined {
+  for (const key of keys) {
+    const value = record[key];
+    if (isRecord(value)) {
+      return value;
+    }
+  }
+  return undefined;
+}
+
 function formatColumnType(column: Record<string, unknown>): string | undefined {
   const explicitType = pickString(column, ['columnType', 'fieldType', 'type']);
   if (!explicitType) {
@@ -103,7 +140,7 @@ function formatColumnType(column: Record<string, unknown>): string | undefined {
     return explicitType;
   }
 
-  const maxLength = pickNumber(column, ['maxLength']);
+  const maxLength = pickNumber(column, ['maxLength', 'columnLength', 'column_length']);
   const scale = pickNumber(column, ['scale']);
   if (maxLength === undefined || maxLength <= 0) {
     return explicitType;
@@ -149,7 +186,7 @@ function buildPhysicalTablePosition(index: number) {
   };
 }
 
-function normalizePhysicalTable(
+function normalizeShallowPhysicalTable(
   value: unknown,
   index: number,
   serviceId: string,
@@ -173,6 +210,109 @@ function normalizePhysicalTable(
     position: buildPhysicalTablePosition(index),
     columns,
   };
+}
+
+function extractTableStructColumns(value: Record<string, unknown>): unknown[] {
+  const metadataJson = pickRecord(value, ['metadataJson', 'metadata', 'tableJson']);
+  if (metadataJson) {
+    const metadataColumns = extractList<unknown>(metadataJson.columns);
+    if (metadataColumns.length > 0) {
+      return metadataColumns;
+    }
+  }
+
+  const tableInfo = pickRecord(value, ['tableInfo']);
+  if (tableInfo) {
+    const tableInfoColumns = extractList<unknown>(tableInfo.columns);
+    if (tableInfoColumns.length > 0) {
+      return tableInfoColumns;
+    }
+  }
+
+  return extractList<unknown>(value.columns);
+}
+
+interface TableStructListItem {
+  tableId: string;
+  tableName: string;
+}
+
+function normalizeTableStructListItem(value: unknown): TableStructListItem | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+
+  const tableId = pickString(value, ['tableId', 'id']);
+  const tableName = pickString(value, ['tableName', 'tableLabelName', 'name']);
+  if (!tableId || !tableName) {
+    return null;
+  }
+
+  return {
+    tableId,
+    tableName,
+  };
+}
+
+function normalizeTableStructDetail(
+  value: unknown,
+  index: number,
+  fallback: TableStructListItem,
+): RemoteTableSnapshot | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+
+  const tableName = pickString(value, ['tableName', 'tableLabelName', 'name']) ?? fallback.tableName;
+  if (!tableName) {
+    return null;
+  }
+
+  const tableId = pickString(value, ['tableId', 'id']) ?? fallback.tableId;
+  const columns = extractTableStructColumns(value)
+    .map((column) => normalizePhysicalColumn(column))
+    .filter((column): column is RemoteColumnSnapshot => Boolean(column));
+  const position = (() => {
+    const x = pickNumber(value, ['x', 'posX', 'pos_x']);
+    const y = pickNumber(value, ['y', 'posY', 'pos_y']);
+    if (x !== undefined && y !== undefined) {
+      return { x, y };
+    }
+    return buildPhysicalTablePosition(index);
+  })();
+
+  return {
+    id: tableId,
+    tableName,
+    position,
+    columns,
+  };
+}
+
+async function mapWithConcurrency<TInput, TOutput>(
+  items: readonly TInput[],
+  concurrency: number,
+  mapper: (item: TInput, index: number) => Promise<TOutput>,
+): Promise<TOutput[]> {
+  if (items.length === 0) {
+    return [];
+  }
+
+  const limit = Math.max(1, Math.min(concurrency, items.length));
+  const results = new Array<TOutput>(items.length);
+  let nextIndex = 0;
+
+  await Promise.all(
+    Array.from({ length: limit }, async () => {
+      while (nextIndex < items.length) {
+        const currentIndex = nextIndex;
+        nextIndex += 1;
+        results[currentIndex] = await mapper(items[currentIndex]!, currentIndex);
+      }
+    }),
+  );
+
+  return results;
 }
 
 function normalizeCreatedResource(
@@ -256,6 +396,13 @@ export interface LocodeDatabaseResourceApi {
   unbindResource: (input: { applicationId: string; resourceId: string }) => Promise<void>;
   deleteResource: (input: { resourceId: string }) => Promise<void>;
   readPhysicalSchema: (resource: DatabaseResourceSummary) => Promise<RemoteDatabaseSnapshot>;
+  scanPhysicalSchema: (
+    resource: DatabaseResourceSummary,
+    options?: {
+      concurrency?: number;
+      onProgress?: (progress: { current: number; total: number; tableName?: string }) => void;
+    },
+  ) => Promise<RemoteDatabaseSnapshot>;
 }
 
 export interface UpdateLocodeDatabaseResourceInput extends CreateLocodeDatabaseResourceInput {
@@ -279,20 +426,43 @@ export async function listLocodeDatabaseResources(
   client: LocodeApiClient,
   input: { applicationId: string },
 ): Promise<DatabaseResourceSummary[]> {
-  const payload = await client.request<unknown>(
-    `/app/info/resources/services/${input.applicationId}`,
-    {
-      query: {
-        pageNo: 1,
-        pageSize: 500,
-        serviceType: 'D',
-      },
-    },
-  );
+  const cached = boundResourceListSuccess.get(input.applicationId);
+  if (cached) {
+    return cloneDatabaseResourceSummaryList(cached);
+  }
 
-  return extractList<unknown>(payload)
-    .map((item) => normalizeDatabaseResourceSummary(item))
-    .filter((item): item is DatabaseResourceSummary => Boolean(item));
+  const inflight = boundResourceListInflight.get(input.applicationId);
+  if (inflight) {
+    return cloneDatabaseResourceSummaryList(await inflight);
+  }
+
+  const request = (async () => {
+    const payload = await client.request<unknown>(
+      `/app/info/resources/services/${input.applicationId}`,
+      {
+        query: {
+          pageNo: 1,
+          pageSize: 500,
+          serviceType: 'D',
+        },
+      },
+    );
+
+    const resources = extractList<unknown>(payload)
+      .map((item) => normalizeDatabaseResourceSummary(item))
+      .filter((item): item is DatabaseResourceSummary => Boolean(item));
+
+    const clonedResources = cloneDatabaseResourceSummaryList(resources);
+    boundResourceListSuccess.set(input.applicationId, clonedResources);
+    return clonedResources;
+  })().finally(() => {
+    if (boundResourceListInflight.get(input.applicationId) === request) {
+      boundResourceListInflight.delete(input.applicationId);
+    }
+  });
+
+  boundResourceListInflight.set(input.applicationId, request);
+  return cloneDatabaseResourceSummaryList(await request);
 }
 
 export async function listLocodeAllDatabaseResources(
@@ -364,12 +534,15 @@ export async function updateLocodeDatabaseResource(
     },
   });
 
-  return normalizeCreatedResource(payload, {
+  const result = normalizeCreatedResource(payload, {
     serviceName: input.serviceName,
     dbtype: input.dbtype,
     serviceUrl: input.serviceUrl,
     ...(input.serviceDesc ? { serviceDesc: input.serviceDesc } : {}),
   });
+
+  clearBoundResourceListCache();
+  return result;
 }
 
 export async function bindLocodeDatabaseResource(
@@ -387,6 +560,7 @@ export async function bindLocodeDatabaseResource(
       asDefault: input.asDefault,
     },
   });
+  clearBoundResourceListCache(input.applicationId);
 }
 
 export async function deleteLocodeDatabaseResource(
@@ -396,6 +570,7 @@ export async function deleteLocodeDatabaseResource(
   await client.request(`/res/service/${input.resourceId}`, {
     method: 'DELETE',
   });
+  clearBoundResourceListCache();
 }
 
 export async function unbindLocodeDatabaseResource(
@@ -405,6 +580,7 @@ export async function unbindLocodeDatabaseResource(
   await client.request(`/app/info/resources/${input.applicationId}/${input.resourceId}`, {
     method: 'DELETE',
   });
+  clearBoundResourceListCache(input.applicationId);
 }
 
 export async function readLocodeDatabasePhysicalSchema(
@@ -413,7 +589,7 @@ export async function readLocodeDatabasePhysicalSchema(
 ): Promise<RemoteDatabaseSnapshot> {
   const payload = await client.request<unknown>(`/res/meta/database/${resource.serviceId}`);
   const tables = extractList<unknown>(payload)
-    .map((table, index) => normalizePhysicalTable(table, index, resource.serviceId))
+    .map((table, index) => normalizeShallowPhysicalTable(table, index, resource.serviceId))
     .filter((table): table is RemoteTableSnapshot => Boolean(table));
 
   return {
@@ -421,6 +597,78 @@ export async function readLocodeDatabasePhysicalSchema(
     name: resource.serviceName,
     databaseType: mapBackendDatabaseTypeToDatabaseType(resource.dbtype),
     tables,
+  };
+}
+
+export async function scanLocodeDatabasePhysicalSchema(
+  client: LocodeApiClient,
+  resource: DatabaseResourceSummary,
+  options?: {
+    concurrency?: number;
+    onProgress?: (progress: { current: number; total: number; tableName?: string }) => void;
+  },
+): Promise<RemoteDatabaseSnapshot> {
+  const listPayload = await client.request<unknown>(`/res/table/list/${resource.serviceId}`, {
+    query: {
+      pageNo: 1,
+      pageSize: 500,
+    },
+  });
+  const tables = extractList<unknown>(listPayload)
+    .map((table) => normalizeTableStructListItem(table))
+    .filter((table): table is TableStructListItem => Boolean(table));
+  const total = tables.length;
+  options?.onProgress?.({
+    current: 0,
+    total,
+  });
+
+  const failures: string[] = [];
+  let completed = 0;
+  const detailedTables = await mapWithConcurrency(
+    tables,
+    options?.concurrency ?? 4,
+    async (table, index) => {
+      try {
+        const detailPayload = await client.request<unknown>(`/res/table/${table.tableId}`);
+        const normalizedTable = normalizeTableStructDetail(detailPayload, index, table);
+        if (!normalizedTable) {
+          failures.push(`${table.tableName}: 表结构数据为空`);
+          return null;
+        }
+        completed += 1;
+        options?.onProgress?.({
+          current: completed,
+          total,
+          tableName: normalizedTable.tableName,
+        });
+        return normalizedTable;
+      } catch (error) {
+        completed += 1;
+        failures.push(
+          error instanceof Error && error.message
+            ? `${table.tableName}: ${error.message}`
+            : `${table.tableName}: 表结构读取失败`,
+        );
+        options?.onProgress?.({
+          current: completed,
+          total,
+          tableName: table.tableName,
+        });
+        return null;
+      }
+    },
+  );
+
+  if (failures.length > 0) {
+    throw new Error(`物理表扫描失败（${failures.length} 张表）：${failures[0]}`);
+  }
+
+  return {
+    id: resource.serviceId,
+    name: resource.serviceName,
+    databaseType: mapBackendDatabaseTypeToDatabaseType(resource.dbtype),
+    tables: detailedTables.filter((table): table is RemoteTableSnapshot => Boolean(table)),
   };
 }
 
@@ -438,6 +686,8 @@ export function createLocodeDatabaseResourceApi(
     unbindResource: (input) => unbindLocodeDatabaseResource(client, input),
     deleteResource: (input) => deleteLocodeDatabaseResource(client, input),
     readPhysicalSchema: (resource) => readLocodeDatabasePhysicalSchema(client, resource),
+    scanPhysicalSchema: (resource, options) =>
+      scanLocodeDatabasePhysicalSchema(client, resource, options),
   };
 }
 

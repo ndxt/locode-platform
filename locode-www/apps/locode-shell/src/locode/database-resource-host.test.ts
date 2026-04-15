@@ -1,10 +1,13 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PluginFileSystemService, PluginPersistenceService } from '@shenbi/editor-plugin-api';
+import { useBackgroundTaskStore } from '@shenbi/editor-ui';
 import type { LocodeDatabaseResourceApi } from './database-resources';
 import {
+  enqueueLocodeDatabaseDiffScan,
   listLocodeDatabaseResourceList,
   listLocodeReferenceableDatabaseResources,
   openLocodeDatabaseResourceDraft,
+  readCachedLocodeDatabaseRemoteSnapshot,
   testLocodeDatabaseResourceConnection,
   unbindLocodeDatabaseResource,
   type LocodeDatabaseCommandContext,
@@ -93,11 +96,32 @@ function createApi(overrides: Partial<LocodeDatabaseResourceApi> = {}): LocodeDa
       databaseType: 'postgresql' as const,
       tables: [],
     })),
+    scanPhysicalSchema: vi.fn(async (resource, options) => {
+      options?.onProgress?.({ current: 0, total: 1 });
+      options?.onProgress?.({ current: 1, total: 1, tableName: 'CUSTOMER' });
+      return {
+        id: resource.serviceId,
+        name: resource.serviceName,
+        databaseType: 'postgresql' as const,
+        tables: [
+          {
+            id: 'table-1',
+            tableName: 'CUSTOMER',
+            position: { x: 80, y: 80 },
+            columns: [],
+          },
+        ],
+      };
+    }),
     ...overrides,
   };
 }
 
 describe('database resource host helpers', () => {
+  beforeEach(() => {
+    useBackgroundTaskStore.getState().reset();
+  });
+
   it('opens a resource draft, creates the hidden db file once, and reuses it later', async () => {
     const persistence = createMemoryPersistence();
     const filesystem = createMemoryFilesystem();
@@ -126,6 +150,7 @@ describe('database resource host helpers', () => {
     expect(firstOpen?.document.name).toBe('本地 PostgreSQL');
     expect(firstOpen?.document.databaseType).toBe('postgresql');
     expect(firstOpen?.remoteSnapshot?.id).toBe('svc-1');
+    expect(firstOpen?.remoteSnapshotSource).toBe('shallow');
     expect(secondOpen?.fileId).toBe('file-1');
     expect(filesystem.createFile).toHaveBeenCalledTimes(1);
     expect(api.readPhysicalSchema).toHaveBeenCalledTimes(1);
@@ -246,6 +271,127 @@ describe('database resource host helpers', () => {
     expect(secondOpen?.scanError).toBe('后端500');
     expect(refreshedOpen?.scanError).toBe('后端500');
     expect(api.readPhysicalSchema).toHaveBeenCalledTimes(2);
+  });
+
+  it('enqueues a background diff scan once per resource and reuses the inflight task', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    const context: LocodeDatabaseCommandContext = {
+      applicationId: 'app-1',
+      topUnit: 'unit-1',
+      filesystem,
+      persistence,
+    };
+    let resolveScan: ((value: {
+      id: string;
+      name: string;
+      databaseType: 'postgresql';
+      tables: [];
+    }) => void) | undefined;
+    const scanPhysicalSchema = vi.fn(async (_resource: any, _options?: any) => await new Promise<any>((resolve) => {
+      resolveScan = resolve;
+    }));
+    const api = createApi({
+      scanPhysicalSchema,
+    });
+    const resource = {
+      serviceId: 'svc-scan-1',
+      serviceName: '权威扫描',
+      dbtype: 'postgresql' as const,
+    };
+
+    await openLocodeDatabaseResourceDraft(context, api, {
+      resource,
+      openTab: false,
+    });
+
+    const firstRequest = enqueueLocodeDatabaseDiffScan(context, api, {
+      resource,
+      force: true,
+    });
+    const secondRequest = enqueueLocodeDatabaseDiffScan(context, api, {
+      fileId: 'file-1',
+    });
+
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
+    expect(scanPhysicalSchema).toHaveBeenCalledTimes(1);
+    resolveScan?.({
+      id: 'svc-scan-1',
+      name: '权威扫描',
+      databaseType: 'postgresql',
+      tables: [],
+    });
+
+    await expect(firstRequest).resolves.toEqual({
+      taskId: 'database-diff:svc-scan-1',
+      status: 'success',
+      message: '数据库 Diff 完成 0/0',
+    });
+    await expect(secondRequest).resolves.toEqual({
+      taskId: 'database-diff:svc-scan-1',
+      status: 'success',
+      message: '数据库 Diff 完成 0/0',
+    });
+  });
+
+  it('reads the cached authoritative remote snapshot after a diff scan completes', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    const context: LocodeDatabaseCommandContext = {
+      applicationId: 'app-1',
+      topUnit: 'unit-1',
+      filesystem,
+      persistence,
+    };
+    const api = createApi({
+      scanPhysicalSchema: vi.fn(async () => ({
+        id: 'svc-cache-scan-1',
+        name: '缓存扫描',
+        databaseType: 'postgresql' as const,
+        tables: [
+          {
+            id: 'table-1',
+            tableName: 'CUSTOMER',
+            position: { x: 80, y: 80 },
+            columns: [],
+          },
+        ],
+      })),
+    });
+    const resource = {
+      serviceId: 'svc-cache-scan-1',
+      serviceName: '缓存扫描',
+      dbtype: 'postgresql' as const,
+    };
+
+    const opened = await openLocodeDatabaseResourceDraft(context, api, {
+      resource,
+      openTab: false,
+    });
+    await enqueueLocodeDatabaseDiffScan(context, api, {
+      fileId: opened!.fileId,
+      force: true,
+    });
+
+    await expect(
+      readCachedLocodeDatabaseRemoteSnapshot(context, api, {
+        fileId: opened!.fileId,
+      }),
+    ).resolves.toEqual({
+      id: 'svc-cache-scan-1',
+      name: '缓存扫描',
+      databaseType: 'postgresql',
+      tables: [
+        {
+          id: 'table-1',
+          tableName: 'CUSTOMER',
+          position: { x: 80, y: 80 },
+          columns: [],
+        },
+      ],
+    });
   });
 
   it('merges persisted draft bindings into the resource list and disables create without runtime context', async () => {
