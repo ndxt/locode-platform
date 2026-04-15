@@ -2,7 +2,16 @@
 export type MsgType = 'C' | 'G' | 'S' | 'E' | 'R' | 'O' | 'F';
 
 // 内容类型
-export type ContentType = 'text' | 'json' | 'html' | 'image' | 'file' | 'video' | 'audio';
+export type ContentType =
+  | 'text'
+  | 'markdown'
+  | 'json'
+  | 'html'
+  | 'form'
+  | 'image'
+  | 'file'
+  | 'video'
+  | 'audio';
 
 export interface ImMessage {
   msgId?: string;
@@ -12,7 +21,7 @@ export interface ImMessage {
   senderName?: string;
   receiver?: string;
   sendTime?: string;
-  msgState?: string;
+  msgState?: 'U' | 'R';
   readTime?: string;
   contentType?: ContentType;
   content?: string;
@@ -42,12 +51,25 @@ export interface ImGroupMember {
   lastReadTime?: string;
 }
 
-export interface Conversation {
-  id: string; // userCode（私聊）或 groupId（群聊）
-  type: 'chat' | 'group';
-  name: string;
-  lastMessage?: ImMessage;
+/** 会话摘要（对应后端 GET /im/message/conversations 返回格式） */
+export interface ConversationItem {
+  conversationType: 'C' | 'G';
+  targetId: string;       // 私聊：对方 userCode；群聊：groupId
+  targetName: string;
+  lastMsgContent?: string;
+  lastMsgTime?: string;
+  lastMsgType?: ContentType;
   unreadCount: number;
+}
+
+/** 分页响应 */
+export interface PageResult<T> {
+  objList: T[];
+  pageDesc: {
+    pageSize: number;
+    currentPage: number;
+    totalRows: number;
+  };
 }
 
 export interface FlutterBridge {
