@@ -157,7 +157,7 @@ public class MetaDataController extends BaseController {
         }
     }
 
-    @Operation(summary = "获取数据库原表")
+    @Operation(summary = "获取数据库原表列表（不含字段）")
     @GetMapping("/database/{databaseId}")
     @WrapUpResponseBody
     public List<SimpleTableInfo> listDatabaseTablesMetadata(
@@ -166,6 +166,18 @@ public class MetaDataController extends BaseController {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         applicationResourcesManager.assertResourcePower(databaseId, currentUser.getUserCode());
         return metaDataManager.listRealTablesWithoutColumn(databaseId);
+    }
+
+    @Operation(summary = "获取数据库中指定表的元数据（含字段）")
+    @GetMapping("/database/{databaseId}/{tableName}")
+    @WrapUpResponseBody
+    public SimpleTableInfo getDatabaseTableMetadata(
+            @Parameter(description = "数据库ID", required = true) @PathVariable String databaseId,
+            @Parameter(description = "表名", required = true) @PathVariable String tableName,
+            HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        applicationResourcesManager.assertResourcePower(databaseId, currentUser.getUserCode());
+        return metaDataManager.getRealTableWithColumns(databaseId, tableName);
     }
 
     @Operation(summary = "查询表的SQL向导元数据")

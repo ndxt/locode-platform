@@ -19,19 +19,6 @@ import java.util.Map;
 public interface MetaDataManager {
 
     /**
-     * 获取一个数据库下的所有表格元数据
-     * @param databaseCode 数据库id
-     * @return 元数据列表
-     */
-    List<MetaTable> listAllMetaTables(String databaseCode);
-    /**
-     * 获取一个数据库下的所有表格元数据
-     * @param databaseCode 数据库id
-     * @return 元数据列表， 包括字段信息
-     */
-    List<MetaTable> listAllMetaTablesWithDetail(String databaseCode);
-
-    /**
      * 分页查询元数据信息
      * @param filterMap 查询条件
      * @param pageDes 分页信息
@@ -54,18 +41,20 @@ public interface MetaDataManager {
     List<DataService> listDatabase(String applicationId);
 
     /**
-     * 根据传入的过滤条件获取资源库信息
-     * @param map 过滤条件
-     * @return 数据源列表信息
-     */
-    List<DataService> listDatabase(Map<String,Object> map);
-
-    /**
      * 获取数据源中的数据库列表，反向工程
      * @param databaseCode 数据源id
      * @return 数据库中的表结构
      */
     List<SimpleTableInfo> listRealTablesWithoutColumn(String databaseCode);
+
+
+    /**
+     * 获取数据源中的数据库列表，反向工程
+     * @param databaseCode 数据源id
+     * @param tableName 获取的表名
+     * @return 数据库中的表结构
+     */
+    SimpleTableInfo getRealTableWithColumns(String databaseCode, String tableName);
 
     /**
      * 同步数据库信息，反向工程

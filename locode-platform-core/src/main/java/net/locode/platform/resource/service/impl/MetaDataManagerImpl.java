@@ -66,12 +66,6 @@ public class MetaDataManagerImpl implements MetaDataManager {
     }
 
     @Override
-    public List<DataService> listDatabase(Map<String, Object> map) {
-        assert map.containsKey("topUnit") : "筛选条件中必须包含topUnit";
-        return dataServiceDao.listObjectsByProperties(map);
-    }
-
-    @Override
     public JSONArray listMetaTables(Map<String, Object> filterMap, PageDesc pageDesc) {
         return metaTableDao.listObjectsByPropertiesAsJson(filterMap, pageDesc);
     }
@@ -79,20 +73,6 @@ public class MetaDataManagerImpl implements MetaDataManager {
     @Override
     public DataService getDatabaseInfo(String databaseCode) {
         return dataServiceDao.getDataServiceById(databaseCode);
-    }
-
-    @Override
-    public List<MetaTable> listAllMetaTables(String databaseCode) {
-        return metaTableDao.listObjectsByProperties(CollectionsOpt.createHashMap("resourceId", databaseCode));
-    }
-
-    @Override
-    public List<MetaTable> listAllMetaTablesWithDetail(String databaseCode) {
-        List<MetaTable> metaTables = metaTableDao.listObjectsByProperties(CollectionsOpt.createHashMap("resourceId", databaseCode));
-        for (MetaTable mt : metaTables) {
-            metaTableDao.fetchObjectReferences(mt);
-        }
-        return metaTables;
     }
 
     @Override
@@ -178,6 +158,15 @@ public class MetaDataManagerImpl implements MetaDataManager {
             }
         }
         return dbTableInfo;
+    }
+
+    @Override
+    public SimpleTableInfo getRealTableWithColumns(String databaseCode, String tableName) {
+        List<SimpleTableInfo> tables = getJdbcMetadata(databaseCode, true, new String[]{tableName});
+        if (tables != null && !tables.isEmpty()) {
+            return tables.get(0);
+        }
+        return null;
     }
 
     public static <T, K extends T, V extends T> Triple<List<K>, List<Pair<V, K>>, List<V>>
