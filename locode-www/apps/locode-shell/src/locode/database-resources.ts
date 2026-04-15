@@ -1,13 +1,26 @@
 import {
+  createDatabaseSchemaBundle,
+  createEmptyDraftDatabaseSnapshot,
+  createEmptyMetadataDatabaseSnapshot,
+  createEmptyPhysicalDatabaseSnapshot,
   mapBackendDatabaseTypeToDatabaseType,
   type DatabaseResourceDetail,
   type DatabaseResourceUpdateInput,
   normalizeDatabaseResourceSummary,
   type BackendDatabaseType,
   type DatabaseResourceSummary,
-  type RemoteColumnSnapshot,
-  type RemoteDatabaseSnapshot,
-  type RemoteTableSnapshot,
+  type DatabaseSchemaBundle,
+  type DraftColumnSnapshot,
+  type DraftDatabaseSnapshot,
+  type DraftPublishStatus,
+  type DraftTableSnapshot,
+  type MetadataColumnSnapshot,
+  type MetadataDatabaseSnapshot,
+  type MetadataTableSnapshot,
+  type PhysicalColumnSnapshot,
+  type PhysicalDatabaseSnapshot,
+  type PhysicalDriftResult,
+  type PhysicalTableSnapshot,
 } from '@shenbi/editor-plugin-database-er';
 import type { LocodeApiClient } from './client';
 import { encodeLocodeSecret } from './security';
@@ -153,7 +166,7 @@ function formatColumnType(column: Record<string, unknown>): string | undefined {
   return `${explicitType}(${maxLength})`;
 }
 
-function normalizePhysicalColumn(value: unknown): RemoteColumnSnapshot | null {
+function normalizePhysicalColumn(value: unknown): PhysicalColumnSnapshot | null {
   if (!isRecord(value)) {
     return null;
   }
@@ -190,7 +203,7 @@ function normalizeShallowPhysicalTable(
   value: unknown,
   index: number,
   serviceId: string,
-): RemoteTableSnapshot | null {
+): PhysicalTableSnapshot | null {
   if (!isRecord(value)) {
     return null;
   }
@@ -202,11 +215,17 @@ function normalizeShallowPhysicalTable(
 
   const columns = extractList<unknown>(value.columns)
     .map((column) => normalizePhysicalColumn(column))
-    .filter((column): column is RemoteColumnSnapshot => Boolean(column));
+    .filter((column): column is PhysicalColumnSnapshot => Boolean(column));
+  const tableLabelName = pickString(value, ['tableLabelName']);
+  const tableComment = pickString(value, ['tableComment']);
+  const tableType = pickString(value, ['tableType']);
 
   return {
     id: `${serviceId}:${tableName}`,
     tableName,
+    ...(tableLabelName ? { tableLabelName } : {}),
+    ...(tableComment ? { tableComment } : {}),
+    ...(tableType ? { tableType } : {}),
     position: buildPhysicalTablePosition(index),
     columns,
   };
@@ -235,6 +254,8 @@ function extractTableStructColumns(value: Record<string, unknown>): unknown[] {
 interface TableStructListItem {
   tableId: string;
   tableName: string;
+  tableLabelName?: string;
+  publishStatus?: DraftPublishStatus;
 }
 
 function normalizeTableStructListItem(value: unknown): TableStructListItem | null {
@@ -247,10 +268,39 @@ function normalizeTableStructListItem(value: unknown): TableStructListItem | nul
   if (!tableId || !tableName) {
     return null;
   }
+  const tableLabelName = pickString(value, ['tableLabelName']);
+  const publishStatus = pickString(value, ['publishStatus']);
 
   return {
     tableId,
     tableName,
+    ...(tableLabelName ? { tableLabelName } : {}),
+    ...(publishStatus ? { publishStatus: publishStatus as DraftPublishStatus } : {}),
+  };
+}
+
+function normalizeDraftColumn(value: unknown): DraftColumnSnapshot | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+
+  const name = pickString(value, ['columnName', 'name']);
+  const type = formatColumnType(value);
+  if (!name || !type) {
+    return null;
+  }
+  const comment = pickString(value, ['columnComment', 'fieldLabelName', 'comment']);
+  const defaultValue = pickString(value, ['defaultValue']);
+
+  return {
+    name,
+    type,
+    ...(pickBoolean(value, ['primaryKey', 'isPrimaryKey']) ? { isPrimaryKey: true } : {}),
+    ...(pickBoolean(value, ['foreignKey', 'isForeignKey']) ? { isForeignKey: true } : {}),
+    ...(comment ? { comment } : {}),
+    ...(pickBoolean(value, ['mandatory', 'notNull', 'isNotNull']) ? { notNull: true } : {}),
+    ...(pickBoolean(value, ['autoIncrement', 'isAutoIncrement']) ? { autoIncrement: true } : {}),
+    ...(defaultValue ? { defaultValue } : {}),
   };
 }
 
@@ -258,7 +308,7 @@ function normalizeTableStructDetail(
   value: unknown,
   index: number,
   fallback: TableStructListItem,
-): RemoteTableSnapshot | null {
+): DraftTableSnapshot | null {
   if (!isRecord(value)) {
     return null;
   }
@@ -270,8 +320,8 @@ function normalizeTableStructDetail(
 
   const tableId = pickString(value, ['tableId', 'id']) ?? fallback.tableId;
   const columns = extractTableStructColumns(value)
-    .map((column) => normalizePhysicalColumn(column))
-    .filter((column): column is RemoteColumnSnapshot => Boolean(column));
+    .map((column) => normalizeDraftColumn(column))
+    .filter((column): column is DraftColumnSnapshot => Boolean(column));
   const position = (() => {
     const x = pickNumber(value, ['x', 'posX', 'pos_x']);
     const y = pickNumber(value, ['y', 'posY', 'pos_y']);
@@ -284,8 +334,155 @@ function normalizeTableStructDetail(
   return {
     id: tableId,
     tableName,
+    ...(pickString(value, ['tableLabelName']) || fallback.tableLabelName
+      ? { tableLabelName: pickString(value, ['tableLabelName']) ?? fallback.tableLabelName }
+      : {}),
     position,
     columns,
+    ...(pickString(value, ['publishStatus']) || fallback.publishStatus
+      ? { publishStatus: (pickString(value, ['publishStatus']) ?? fallback.publishStatus) as DraftPublishStatus }
+      : {}),
+  };
+}
+
+interface MetadataTableListItem {
+  tableId: string;
+  tableName: string;
+  tableLabelName?: string;
+}
+
+function normalizeMetadataTableListItem(value: unknown): MetadataTableListItem | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+
+  const tableId = pickString(value, ['tableId', 'id']);
+  const tableName = pickString(value, ['tableName', 'tableLabelName', 'name']);
+  if (!tableId || !tableName) {
+    return null;
+  }
+  const tableLabelName = pickString(value, ['tableLabelName']);
+
+  return {
+    tableId,
+    tableName,
+    ...(tableLabelName ? { tableLabelName } : {}),
+  };
+}
+
+function normalizeMetadataColumn(value: unknown): MetadataColumnSnapshot | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+
+  const name = pickString(value, ['columnName', 'name']);
+  const type = formatColumnType(value);
+  if (!name || !type) {
+    return null;
+  }
+  const comment = pickString(value, ['columnComment', 'fieldLabelName', 'comment']);
+  const defaultValue = pickString(value, ['defaultValue']);
+
+  return {
+    name,
+    type,
+    ...(pickBoolean(value, ['primaryKey', 'isPrimaryKey']) ? { isPrimaryKey: true } : {}),
+    ...(pickBoolean(value, ['foreignKey', 'isForeignKey']) ? { isForeignKey: true } : {}),
+    ...(comment ? { comment } : {}),
+    ...(pickBoolean(value, ['mandatory', 'notNull', 'isNotNull']) ? { notNull: true } : {}),
+    ...(pickBoolean(value, ['autoIncrement', 'isAutoIncrement']) ? { autoIncrement: true } : {}),
+    ...(defaultValue ? { defaultValue } : {}),
+  };
+}
+
+function normalizeMetadataTableDetail(
+  detail: unknown,
+  columnsPayload: unknown,
+  index: number,
+  fallback: MetadataTableListItem,
+): MetadataTableSnapshot | null {
+  if (!isRecord(detail)) {
+    return null;
+  }
+
+  const tableName = pickString(detail, ['tableName', 'tableLabelName', 'name']) ?? fallback.tableName;
+  if (!tableName) {
+    return null;
+  }
+
+  const tableId = pickString(detail, ['tableId', 'id']) ?? fallback.tableId;
+  const x = pickNumber(detail, ['x', 'posX', 'pos_x']);
+  const y = pickNumber(detail, ['y', 'posY', 'pos_y']);
+
+  return {
+    id: tableId,
+    tableName,
+    ...(pickString(detail, ['tableLabelName']) || fallback.tableLabelName
+      ? { tableLabelName: pickString(detail, ['tableLabelName']) ?? fallback.tableLabelName }
+      : {}),
+    position:
+      x !== undefined && y !== undefined
+        ? { x, y }
+        : buildPhysicalTablePosition(index),
+    columns: extractList<unknown>(columnsPayload)
+      .map((column) => normalizeMetadataColumn(column))
+      .filter((column): column is MetadataColumnSnapshot => Boolean(column)),
+  };
+}
+
+function normalizeLookupName(value: string): string {
+  return value.trim().toUpperCase();
+}
+
+function computePhysicalDrift(
+  metadata: MetadataDatabaseSnapshot,
+  physical: PhysicalDatabaseSnapshot,
+): PhysicalDriftResult {
+  const metadataByName = new Map(
+    metadata.tables.map((table) => [normalizeLookupName(table.tableName), table]),
+  );
+  const physicalByName = new Map(
+    physical.tables.map((table) => [normalizeLookupName(table.tableName), table]),
+  );
+  const matchedPhysicalNames = new Set<string>();
+  const tables: PhysicalDriftResult['tables'] = [];
+
+  for (const metadataTable of metadata.tables) {
+    const physicalTable = physicalByName.get(normalizeLookupName(metadataTable.tableName));
+    if (physicalTable) {
+      matchedPhysicalNames.add(normalizeLookupName(metadataTable.tableName));
+      tables.push({
+        tableName: metadataTable.tableName,
+        status: 'matched',
+        metadataTable,
+        physicalTable,
+      });
+      continue;
+    }
+    tables.push({
+      tableName: metadataTable.tableName,
+      status: 'metadata_missing_in_physical',
+      metadataTable,
+    });
+  }
+
+  for (const physicalTable of physical.tables) {
+    const lookupKey = normalizeLookupName(physicalTable.tableName);
+    if (matchedPhysicalNames.has(lookupKey) || metadataByName.has(lookupKey)) {
+      continue;
+    }
+    tables.push({
+      tableName: physicalTable.tableName,
+      status: 'physical_only',
+      physicalTable,
+    });
+  }
+
+  return {
+    tables,
+    matchedCount: tables.filter((table) => table.status === 'matched').length,
+    metadataMissingCount: tables.filter((table) => table.status === 'metadata_missing_in_physical').length,
+    physicalOnlyCount: tables.filter((table) => table.status === 'physical_only').length,
   };
 }
 
@@ -395,14 +592,20 @@ export interface LocodeDatabaseResourceApi {
   bindResource: (input: BindLocodeDatabaseResourceInput) => Promise<void>;
   unbindResource: (input: { applicationId: string; resourceId: string }) => Promise<void>;
   deleteResource: (input: { resourceId: string }) => Promise<void>;
-  readPhysicalSchema: (resource: DatabaseResourceSummary) => Promise<RemoteDatabaseSnapshot>;
-  scanPhysicalSchema: (
+  readPhysicalSchema: (resource: DatabaseResourceSummary) => Promise<PhysicalDatabaseSnapshot>;
+  scanSchemaBundle: (
     resource: DatabaseResourceSummary,
     options?: {
       concurrency?: number;
-      onProgress?: (progress: { current: number; total: number; tableName?: string }) => void;
+      onProgress?: (progress: {
+        stage: 'physical' | 'draft' | 'metadata' | 'compare';
+        current: number;
+        total: number;
+        tableName?: string;
+        message?: string;
+      }) => void;
     },
-  ) => Promise<RemoteDatabaseSnapshot>;
+  ) => Promise<DatabaseSchemaBundle>;
 }
 
 export interface UpdateLocodeDatabaseResourceInput extends CreateLocodeDatabaseResourceInput {
@@ -418,7 +621,7 @@ export interface CreateAndBindLocodeDatabaseResourceWorkflowInput {
 
 export interface CreateAndBindLocodeDatabaseResourceWorkflowResult {
   resource: DatabaseResourceSummary;
-  remoteSnapshot?: RemoteDatabaseSnapshot;
+  physicalSnapshot?: PhysicalDatabaseSnapshot;
   scanError?: string;
 }
 
@@ -586,11 +789,11 @@ export async function unbindLocodeDatabaseResource(
 export async function readLocodeDatabasePhysicalSchema(
   client: LocodeApiClient,
   resource: DatabaseResourceSummary,
-): Promise<RemoteDatabaseSnapshot> {
+): Promise<PhysicalDatabaseSnapshot> {
   const payload = await client.request<unknown>(`/res/meta/database/${resource.serviceId}`);
   const tables = extractList<unknown>(payload)
     .map((table, index) => normalizeShallowPhysicalTable(table, index, resource.serviceId))
-    .filter((table): table is RemoteTableSnapshot => Boolean(table));
+    .filter((table): table is PhysicalTableSnapshot => Boolean(table));
 
   return {
     id: resource.serviceId,
@@ -600,14 +803,14 @@ export async function readLocodeDatabasePhysicalSchema(
   };
 }
 
-export async function scanLocodeDatabasePhysicalSchema(
+export async function readLocodeDatabaseDraftSchema(
   client: LocodeApiClient,
   resource: DatabaseResourceSummary,
   options?: {
     concurrency?: number;
     onProgress?: (progress: { current: number; total: number; tableName?: string }) => void;
   },
-): Promise<RemoteDatabaseSnapshot> {
+): Promise<DraftDatabaseSnapshot> {
   const listPayload = await client.request<unknown>(`/res/table/list/${resource.serviceId}`, {
     query: {
       pageNo: 1,
@@ -661,15 +864,190 @@ export async function scanLocodeDatabasePhysicalSchema(
   );
 
   if (failures.length > 0) {
-    throw new Error(`物理表扫描失败（${failures.length} 张表）：${failures[0]}`);
+    throw new Error(`草稿表读取失败（${failures.length} 张表）：${failures[0]}`);
   }
 
   return {
     id: resource.serviceId,
     name: resource.serviceName,
     databaseType: mapBackendDatabaseTypeToDatabaseType(resource.dbtype),
-    tables: detailedTables.filter((table): table is RemoteTableSnapshot => Boolean(table)),
+    tables: detailedTables.filter((table): table is DraftTableSnapshot => Boolean(table)),
   };
+}
+
+export async function readLocodeDatabaseMetadataSchema(
+  client: LocodeApiClient,
+  resource: DatabaseResourceSummary,
+  options?: {
+    concurrency?: number;
+    onProgress?: (progress: { current: number; total: number; tableName?: string }) => void;
+  },
+): Promise<MetadataDatabaseSnapshot> {
+  const listPayload = await client.request<unknown>(`/res/meta/tables/${resource.serviceId}`, {
+    query: {
+      pageNo: 1,
+      pageSize: 500,
+    },
+  });
+  const tables = extractList<unknown>(listPayload)
+    .map((table) => normalizeMetadataTableListItem(table))
+    .filter((table): table is MetadataTableListItem => Boolean(table));
+  const total = tables.length;
+  options?.onProgress?.({
+    current: 0,
+    total,
+  });
+
+  const failures: string[] = [];
+  let completed = 0;
+  const detailedTables = await mapWithConcurrency(
+    tables,
+    options?.concurrency ?? 4,
+    async (table, index) => {
+      try {
+        const [detailPayload, columnsPayload] = await Promise.all([
+          client.request<unknown>(`/res/meta/table/${table.tableId}`),
+          client.request<unknown>(`/res/meta/columns/${table.tableId}`, {
+            query: {
+              tableId: table.tableId,
+              pageNo: 1,
+              pageSize: 500,
+            },
+          }),
+        ]);
+        const normalizedTable = normalizeMetadataTableDetail(
+          detailPayload,
+          columnsPayload,
+          index,
+          table,
+        );
+        if (!normalizedTable) {
+          failures.push(`${table.tableName}: 元数据为空`);
+          return null;
+        }
+        completed += 1;
+        options?.onProgress?.({
+          current: completed,
+          total,
+          tableName: normalizedTable.tableName,
+        });
+        return normalizedTable;
+      } catch (error) {
+        completed += 1;
+        failures.push(
+          error instanceof Error && error.message
+            ? `${table.tableName}: ${error.message}`
+            : `${table.tableName}: 元数据读取失败`,
+        );
+        options?.onProgress?.({
+          current: completed,
+          total,
+          tableName: table.tableName,
+        });
+        return null;
+      }
+    },
+  );
+
+  if (failures.length > 0) {
+    throw new Error(`已发布元数据读取失败（${failures.length} 张表）：${failures[0]}`);
+  }
+
+  return {
+    id: resource.serviceId,
+    name: resource.serviceName,
+    databaseType: mapBackendDatabaseTypeToDatabaseType(resource.dbtype),
+    tables: detailedTables.filter((table): table is MetadataTableSnapshot => Boolean(table)),
+  };
+}
+
+export async function scanLocodeDatabaseSchemaBundle(
+  client: LocodeApiClient,
+  resource: DatabaseResourceSummary,
+  options?: {
+    concurrency?: number;
+    onProgress?: (progress: {
+      stage: 'physical' | 'draft' | 'metadata' | 'compare';
+      current: number;
+      total: number;
+      tableName?: string;
+      message?: string;
+    }) => void;
+  },
+): Promise<DatabaseSchemaBundle> {
+  options?.onProgress?.({
+    stage: 'physical',
+    current: 0,
+    total: 0,
+    message: '读取真实表',
+  });
+
+  let physical = createEmptyPhysicalDatabaseSnapshot({
+    id: resource.serviceId,
+    name: resource.serviceName,
+    databaseType: mapBackendDatabaseTypeToDatabaseType(resource.dbtype),
+  });
+  try {
+    physical = await readLocodeDatabasePhysicalSchema(client, resource);
+  } catch {
+    physical = createEmptyPhysicalDatabaseSnapshot({
+      id: resource.serviceId,
+      name: resource.serviceName,
+      databaseType: mapBackendDatabaseTypeToDatabaseType(resource.dbtype),
+    });
+  }
+
+  options?.onProgress?.({
+    stage: 'draft',
+    current: 0,
+    total: 0,
+    message: '读取草稿 0/0',
+  });
+  const draft = await readLocodeDatabaseDraftSchema(client, resource, {
+    ...(options?.concurrency !== undefined ? { concurrency: options.concurrency } : {}),
+    onProgress: ({ current, total, tableName }) => {
+      options?.onProgress?.({
+        stage: 'draft',
+        current,
+        total,
+        ...(tableName ? { tableName } : {}),
+        message: `读取草稿 ${current}/${total}`,
+      });
+    },
+  });
+
+  options?.onProgress?.({
+    stage: 'metadata',
+    current: 0,
+    total: 0,
+    message: '读取已发布元数据 0/0',
+  });
+  const metadata = await readLocodeDatabaseMetadataSchema(client, resource, {
+    ...(options?.concurrency !== undefined ? { concurrency: options.concurrency } : {}),
+    onProgress: ({ current, total, tableName }) => {
+      options?.onProgress?.({
+        stage: 'metadata',
+        current,
+        total,
+        ...(tableName ? { tableName } : {}),
+        message: `读取已发布元数据 ${current}/${total}`,
+      });
+    },
+  });
+
+  options?.onProgress?.({
+    stage: 'compare',
+    current: draft.tables.length + metadata.tables.length,
+    total: draft.tables.length + metadata.tables.length,
+    message: '计算差异',
+  });
+
+  return createDatabaseSchemaBundle({
+    draft,
+    metadata,
+    physical,
+    physicalDrift: computePhysicalDrift(metadata, physical),
+  });
 }
 
 export function createLocodeDatabaseResourceApi(
@@ -686,8 +1064,8 @@ export function createLocodeDatabaseResourceApi(
     unbindResource: (input) => unbindLocodeDatabaseResource(client, input),
     deleteResource: (input) => deleteLocodeDatabaseResource(client, input),
     readPhysicalSchema: (resource) => readLocodeDatabasePhysicalSchema(client, resource),
-    scanPhysicalSchema: (resource, options) =>
-      scanLocodeDatabasePhysicalSchema(client, resource, options),
+    scanSchemaBundle: (resource, options) =>
+      scanLocodeDatabaseSchemaBundle(client, resource, options),
   };
 }
 
@@ -735,10 +1113,10 @@ export async function createAndBindLocodeDatabaseResourceWorkflow(
   };
 
   try {
-    const remoteSnapshot = await api.readPhysicalSchema(boundResource);
+    const physicalSnapshot = await api.readPhysicalSchema(boundResource);
     return {
       resource: boundResource,
-      remoteSnapshot,
+      physicalSnapshot,
     };
   } catch (error) {
     return {
@@ -778,10 +1156,10 @@ export async function bindExistingLocodeDatabaseResourceWorkflow(
   };
 
   try {
-    const remoteSnapshot = await api.readPhysicalSchema(boundResource);
+    const physicalSnapshot = await api.readPhysicalSchema(boundResource);
     return {
       resource: boundResource,
-      remoteSnapshot,
+      physicalSnapshot,
     };
   } catch (error) {
     return {

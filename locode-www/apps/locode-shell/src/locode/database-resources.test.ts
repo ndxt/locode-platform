@@ -8,8 +8,10 @@ import {
   getLocodeDatabaseResourceDetail,
   listLocodeAllDatabaseResources,
   listLocodeDatabaseResources,
+  readLocodeDatabaseDraftSchema,
+  readLocodeDatabaseMetadataSchema,
   readLocodeDatabasePhysicalSchema,
-  scanLocodeDatabasePhysicalSchema,
+  scanLocodeDatabaseSchemaBundle,
   testLocodeDatabaseConnection,
   unbindLocodeDatabaseResource,
   updateLocodeDatabaseResource,
@@ -251,7 +253,7 @@ describe('database resources adapters', () => {
     });
   });
 
-  it('scans table structs through list plus detail requests and normalizes them into a remote snapshot', async () => {
+  it('scans table structs through list plus detail requests and normalizes them into a draft snapshot', async () => {
     const client = {
       request: vi
         .fn()
@@ -300,7 +302,7 @@ describe('database resources adapters', () => {
     const progress: Array<{ current: number; total: number; tableName?: string }> = [];
 
     await expect(
-      scanLocodeDatabasePhysicalSchema(
+      readLocodeDatabaseDraftSchema(
         client,
         {
           serviceId: 'svc-authoritative-1',
@@ -354,7 +356,7 @@ describe('database resources adapters', () => {
     ]);
   });
 
-  it('fails authoritative scans after collecting per-table detail errors', async () => {
+  it('fails draft scans after collecting per-table detail errors', async () => {
     const client = {
       request: vi
         .fn()
@@ -381,12 +383,168 @@ describe('database resources adapters', () => {
     } as unknown as LocodeApiClient;
 
     await expect(
-      scanLocodeDatabasePhysicalSchema(client, {
+      readLocodeDatabaseDraftSchema(client, {
         serviceId: 'svc-authoritative-2',
         serviceName: '失败库',
         dbtype: 'postgresql',
       }),
-    ).rejects.toThrow('物理表扫描失败（1 张表）：ORDERS: detail failed');
+    ).rejects.toThrow('草稿表读取失败（1 张表）：ORDERS: detail failed');
+  });
+
+  it('reads published metadata tables plus columns into a metadata snapshot', async () => {
+    const client = {
+      request: vi
+        .fn()
+        .mockResolvedValueOnce({
+          objList: [
+            {
+              tableId: 'meta-1',
+              tableName: 'CUSTOMER',
+              tableLabelName: '客户',
+            },
+          ],
+        })
+        .mockResolvedValueOnce({
+          tableId: 'meta-1',
+          tableName: 'CUSTOMER',
+          tableLabelName: '客户',
+        })
+        .mockResolvedValueOnce({
+          objList: [
+            {
+              columnName: 'CUSTOMER_ID',
+              columnType: 'integer',
+              columnLength: 32,
+              primaryKey: true,
+              mandatory: true,
+            },
+            {
+              columnName: 'CUSTOMER_NAME',
+              fieldType: 'string',
+              columnLength: 100,
+            },
+          ],
+        }),
+    } as unknown as LocodeApiClient;
+
+    await expect(
+      readLocodeDatabaseMetadataSchema(client, {
+        serviceId: 'svc-meta-1',
+        serviceName: '元数据',
+        dbtype: 'postgresql',
+      }),
+    ).resolves.toEqual({
+      id: 'svc-meta-1',
+      name: '元数据',
+      databaseType: 'postgresql',
+      tables: [
+        {
+          id: 'meta-1',
+          tableName: 'CUSTOMER',
+          tableLabelName: '客户',
+          position: { x: 80, y: 80 },
+          columns: [
+            {
+              name: 'CUSTOMER_ID',
+              type: 'integer(32)',
+              isPrimaryKey: true,
+              notNull: true,
+            },
+            {
+              name: 'CUSTOMER_NAME',
+              type: 'string(100)',
+            },
+          ],
+        },
+      ],
+    });
+  });
+
+  it('builds a three-layer schema bundle and reports staged progress', async () => {
+    const client = {
+      request: vi
+        .fn()
+        .mockResolvedValueOnce([
+          {
+            tableName: 'PHYSICAL_ONLY',
+            columns: [],
+          },
+        ])
+        .mockResolvedValueOnce({
+          objList: [
+            {
+              tableId: 'draft-1',
+              tableName: 'CUSTOMER',
+              publishStatus: 'W',
+            },
+          ],
+        })
+        .mockResolvedValueOnce({
+          tableId: 'draft-1',
+          tableName: 'CUSTOMER',
+          publishStatus: 'W',
+          metadataJson: {
+            columns: [
+              { columnName: 'CUSTOMER_ID', fieldType: 'string', maxLength: 32 },
+              { fieldType: 'string', maxLength: 32 },
+            ],
+          },
+        })
+        .mockResolvedValueOnce({
+          objList: [
+            {
+              tableId: 'meta-1',
+              tableName: 'CUSTOMER',
+            },
+          ],
+        })
+        .mockResolvedValueOnce({
+          tableId: 'meta-1',
+          tableName: 'CUSTOMER',
+        })
+        .mockResolvedValueOnce({
+          objList: [
+            {
+              columnName: 'CUSTOMER_ID',
+              fieldType: 'string',
+              columnLength: 32,
+            },
+          ],
+        }),
+    } as unknown as LocodeApiClient;
+    const progress: Array<{ stage: string; current: number; total: number; message?: string }> = [];
+
+    const result = await scanLocodeDatabaseSchemaBundle(client, {
+      serviceId: 'svc-bundle-1',
+      serviceName: '三层库',
+      dbtype: 'postgresql',
+    }, {
+      concurrency: 1,
+      onProgress: (item) => {
+        progress.push({
+          stage: item.stage,
+          current: item.current,
+          total: item.total,
+          ...(item.message ? { message: item.message } : {}),
+        });
+      },
+    });
+
+    expect(result.draft.tables[0]?.publishStatus).toBe('W');
+    expect(result.draft.tables[0]?.columns).toHaveLength(1);
+    expect(result.metadata.tables[0]?.tableName).toBe('CUSTOMER');
+    expect(result.physical.tables[0]?.tableName).toBe('PHYSICAL_ONLY');
+    expect(result.physicalDrift.physicalOnlyCount).toBe(1);
+    expect(progress.map((item) => item.message)).toEqual([
+      '读取真实表',
+      '读取草稿 0/0',
+      '读取草稿 0/1',
+      '读取草稿 1/1',
+      '读取已发布元数据 0/0',
+      '读取已发布元数据 0/1',
+      '读取已发布元数据 1/1',
+      '计算差异',
+    ]);
   });
 
   it('encodes resource passwords before testing the connection', async () => {
@@ -537,11 +695,32 @@ describe('createAndBindLocodeDatabaseResourceWorkflow', () => {
         databaseType: 'postgresql' as const,
         tables: [],
       })),
-      scanPhysicalSchema: vi.fn(async () => ({
-        id: 'svc-1',
-        name: '本地 PostgreSQL',
-        databaseType: 'postgresql' as const,
-        tables: [],
+      scanSchemaBundle: vi.fn(async (resource) => ({
+        scannedAt: '2026-04-15T00:00:00.000Z',
+        draft: {
+          id: resource.serviceId,
+          name: resource.serviceName,
+          databaseType: 'postgresql' as const,
+          tables: [],
+        },
+        metadata: {
+          id: resource.serviceId,
+          name: resource.serviceName,
+          databaseType: 'postgresql' as const,
+          tables: [],
+        },
+        physical: {
+          id: resource.serviceId,
+          name: resource.serviceName,
+          databaseType: 'postgresql' as const,
+          tables: [],
+        },
+        physicalDrift: {
+          tables: [],
+          matchedCount: 0,
+          metadataMissingCount: 0,
+          physicalOnlyCount: 0,
+        },
       })),
       ...overrides,
     };
@@ -596,7 +775,7 @@ describe('createAndBindLocodeDatabaseResourceWorkflow', () => {
 
     expect(calls).toEqual(['list', 'test', 'create', 'bind', 'scan']);
     expect(result.resource.asDefault).toBe('T');
-    expect(result.remoteSnapshot?.id).toBe('svc-1');
+    expect(result.physicalSnapshot?.id).toBe('svc-1');
   });
 
   it('rolls back the created resource when bind fails', async () => {
@@ -642,7 +821,7 @@ describe('createAndBindLocodeDatabaseResourceWorkflow', () => {
     const result = await createAndBindLocodeDatabaseResourceWorkflow(api, workflowInput);
 
     expect(result.resource.serviceId).toBe('svc-1');
-    expect(result.remoteSnapshot).toBeUndefined();
+    expect(result.physicalSnapshot).toBeUndefined();
     expect(result.scanError).toBe('scan failed');
     expect(api.deleteResource).not.toHaveBeenCalled();
   });

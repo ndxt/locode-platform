@@ -8,6 +8,7 @@ import {
 } from '@shenbi/editor-plugin-api';
 import { Database, Link2, Pencil, Plus, Trash2, Unplug } from 'lucide-react';
 import { compareDatabaseSchemas } from '../compare';
+import { syncDocumentWithSchemaBundle } from '../adapters';
 import {
   createEmptyDatabaseDocument,
   normalizeDatabaseDocument,
@@ -215,17 +216,24 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
       options?: {
         activate?: boolean;
       },
-    ) => {
-      setDocument(result.fileId, result.document);
+      ) => {
+      const nextDocument = result.schemaBundle
+        ? syncDocumentWithSchemaBundle(result.document, result.schemaBundle)
+        : result.document;
+      setDocument(result.fileId, nextDocument);
       if (options?.activate ?? true) {
         setActiveDatabaseId(result.fileId);
       }
       setFocusedCompareTable(result.fileId, undefined);
 
-      if (result.remoteSnapshot) {
+      if (result.schemaBundle) {
         setCompareResult(
           result.fileId,
-          compareDatabaseSchemas(result.document, result.remoteSnapshot),
+          compareDatabaseSchemas(nextDocument, result.schemaBundle.metadata, {
+            draftSnapshot: result.schemaBundle.draft,
+            physicalDrift: result.schemaBundle.physicalDrift,
+            scannedAt: result.schemaBundle.scannedAt,
+          }),
         );
       } else {
         clearCompareResult(result.fileId);
@@ -682,7 +690,7 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
                 ...updatedResource,
             },
             openTab: false,
-            refreshRemoteSnapshot: true,
+            refreshSchemaBundle: true,
           })) as DatabaseResourceDraftOpenResult | undefined;
 
             if (refreshedDraft) {
@@ -1180,7 +1188,7 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
               type={viewingResourceIsSelectedForReference ? 'default' : 'primary'}
               onClick={handleToggleViewedResourceReferenceSelection}
             >
-              {viewingResourceIsSelectedForReference ? '取消选中' : '选中资源'}
+              {viewingResourceIsSelectedForReference ? '取消待关联' : '加入待关联'}
             </antd.Button>
           ) : null
         }

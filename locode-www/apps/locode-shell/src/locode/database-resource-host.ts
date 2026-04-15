@@ -1,26 +1,31 @@
 import type { PluginFileSystemService, PluginPersistenceService } from '@shenbi/editor-plugin-api';
 import { useBackgroundTaskStore } from '@shenbi/editor-ui';
 import {
-  cloneRemoteDatabaseSnapshot,
+  cloneDatabaseSchemaBundle,
   createBlankDatabaseDocument,
+  createDatabaseSchemaBundle,
+  createEmptyDraftDatabaseSnapshot,
+  createEmptyMetadataDatabaseSnapshot,
   type DatabaseResourceBindInput,
   type DatabaseDiffScanEnqueueInput,
   type DatabaseDiffScanResult,
-  mapBackendDatabaseTypeToDatabaseType,
-  normalizeDatabaseDocument,
-  type DatabaseERDocument,
-  type DatabaseResourceCreateInput,
-  type DatabaseResourceDetail,
-  type DatabaseRemoteSnapshotReadInput,
+  type DatabaseSchemaBundle,
+  type DatabaseSchemaBundleReadInput,
   type DatabaseResourceDraftOpenInput,
   type DatabaseResourceDraftOpenResult,
+  type DatabaseERDocument,
+  mapBackendDatabaseTypeToDatabaseType,
+  normalizeDatabaseDocument,
+  type DatabaseResourceCreateInput,
+  type DatabaseResourceDetail,
   type DatabaseResourceListItem,
   type DatabaseResourceListResult,
   type DatabaseResourceReferenceListResult,
   type DatabaseResourceSummary,
   type DatabaseResourceUnbindInput,
   type DatabaseResourceUpdateInput,
-  type RemoteDatabaseSnapshot,
+  type PhysicalDatabaseSnapshot,
+  type PhysicalDriftResult,
 } from '@shenbi/editor-plugin-database-er';
 import {
   bindExistingLocodeDatabaseResourceWorkflow,
@@ -51,17 +56,17 @@ export interface LocodeDatabaseCommandContext {
   openTab?: (fileId: string) => Promise<void>;
 }
 
-const physicalSchemaInflightReads = new Map<
+const shallowSchemaInflightReads = new Map<
   string,
   Promise<
-    | { remoteSnapshot: RemoteDatabaseSnapshot; scanError?: undefined }
-    | { remoteSnapshot?: undefined; scanError: string }
+    | { schemaBundle: DatabaseSchemaBundle; scanError?: undefined }
+    | { schemaBundle?: undefined; scanError: string }
   >
 >();
-const physicalSchemaSuccessReads = new Map<string, RemoteDatabaseSnapshot>();
-const physicalSchemaFailedReads = new Map<string, string>();
+const shallowSchemaSuccessReads = new Map<string, DatabaseSchemaBundle>();
+const shallowSchemaFailedReads = new Map<string, string>();
 const authoritativeSchemaInflightReads = new Map<string, Promise<DatabaseDiffScanResult>>();
-const authoritativeSchemaSuccessReads = new Map<string, RemoteDatabaseSnapshot>();
+const authoritativeSchemaSuccessReads = new Map<string, DatabaseSchemaBundle>();
 const authoritativeSchemaVersions = new Map<string, number>();
 
 function getDatabaseDiffTaskId(serviceId: string) {
@@ -164,34 +169,84 @@ function getScanErrorMessage(error: unknown): string {
   return '物理表读取失败，可稍后重试';
 }
 
+function cloneSchemaBundleReadResult(
+  result:
+    | { schemaBundle: DatabaseSchemaBundle; scanError?: undefined }
+    | { schemaBundle?: undefined; scanError: string },
+) {
+  if (result.schemaBundle) {
+    return {
+      schemaBundle: cloneDatabaseSchemaBundle(result.schemaBundle),
+    };
+  }
+  return {
+    scanError: result.scanError,
+  };
+}
+
+function createPhysicalOnlyDrift(physical: PhysicalDatabaseSnapshot): PhysicalDriftResult {
+  return {
+    tables: physical.tables.map((table) => ({
+      tableName: table.tableName,
+      status: 'physical_only' as const,
+      physicalTable: {
+        ...table,
+        position: { ...table.position },
+        columns: table.columns.map((column) => ({ ...column })),
+      },
+    })),
+    matchedCount: 0,
+    metadataMissingCount: 0,
+    physicalOnlyCount: physical.tables.length,
+  };
+}
+
+function createShallowSchemaBundle(resource: DatabaseResourceSummary, physical: PhysicalDatabaseSnapshot) {
+  const databaseType = mapBackendDatabaseTypeToDatabaseType(resource.dbtype);
+  return createDatabaseSchemaBundle({
+    draft: createEmptyDraftDatabaseSnapshot({
+      id: resource.serviceId,
+      name: resource.serviceName,
+      databaseType,
+    }),
+    metadata: createEmptyMetadataDatabaseSnapshot({
+      id: resource.serviceId,
+      name: resource.serviceName,
+      databaseType,
+    }),
+    physical,
+    physicalDrift: createPhysicalOnlyDrift(physical),
+  });
+}
+
 function clearPhysicalSchemaCache(serviceId: string | undefined) {
   if (!serviceId) {
     return;
   }
-  physicalSchemaInflightReads.delete(serviceId);
-  physicalSchemaSuccessReads.delete(serviceId);
-  physicalSchemaFailedReads.delete(serviceId);
+  shallowSchemaInflightReads.delete(serviceId);
+  shallowSchemaSuccessReads.delete(serviceId);
+  shallowSchemaFailedReads.delete(serviceId);
   authoritativeSchemaInflightReads.delete(serviceId);
   authoritativeSchemaSuccessReads.delete(serviceId);
   bumpSchemaVersion(serviceId);
   useBackgroundTaskStore.getState().removeTask(getDatabaseDiffTaskId(serviceId));
 }
 
-async function readPhysicalSchemaOnce(
+async function readShallowSchemaBundleOnce(
   api: LocodeDatabaseResourceApi,
   resource: DatabaseResourceSummary,
   options?: {
-    refreshRemoteSnapshot?: boolean;
+    refreshSchemaBundle?: boolean;
   },
 ): Promise<
-  | { remoteSnapshot: RemoteDatabaseSnapshot; scanError?: undefined }
-  | { remoteSnapshot?: undefined; scanError: string }
+  | { schemaBundle: DatabaseSchemaBundle; scanError?: undefined }
+  | { schemaBundle?: undefined; scanError: string }
 > {
   const serviceId = resource.serviceId;
   if (!serviceId) {
     try {
       return {
-        remoteSnapshot: await api.readPhysicalSchema(resource),
+        schemaBundle: createShallowSchemaBundle(resource, await api.readPhysicalSchema(resource)),
       };
     } catch (error) {
       return {
@@ -200,64 +255,66 @@ async function readPhysicalSchemaOnce(
     }
   }
 
-  if (options?.refreshRemoteSnapshot) {
-    physicalSchemaSuccessReads.delete(serviceId);
-    physicalSchemaFailedReads.delete(serviceId);
+  if (options?.refreshSchemaBundle) {
+    shallowSchemaSuccessReads.delete(serviceId);
+    shallowSchemaFailedReads.delete(serviceId);
   }
 
-  const cachedSnapshot = physicalSchemaSuccessReads.get(serviceId);
-  if (cachedSnapshot) {
+  const cachedSchemaBundle = shallowSchemaSuccessReads.get(serviceId);
+  if (cachedSchemaBundle) {
     return {
-      remoteSnapshot: cloneRemoteDatabaseSnapshot(cachedSnapshot),
+      schemaBundle: cloneDatabaseSchemaBundle(cachedSchemaBundle),
     };
   }
 
-  const cachedFailure = physicalSchemaFailedReads.get(serviceId);
+  const cachedFailure = shallowSchemaFailedReads.get(serviceId);
   if (cachedFailure) {
     return {
       scanError: cachedFailure,
     };
   }
 
-  const inflight = physicalSchemaInflightReads.get(serviceId);
+  const inflight = shallowSchemaInflightReads.get(serviceId);
   if (inflight) {
-    return await inflight;
+    return cloneSchemaBundleReadResult(await inflight);
   }
 
   const request = api
     .readPhysicalSchema(resource)
-    .then((remoteSnapshot) => {
-      physicalSchemaSuccessReads.set(serviceId, cloneRemoteDatabaseSnapshot(remoteSnapshot));
-      physicalSchemaFailedReads.delete(serviceId);
+    .then((physicalSnapshot) => {
+      const schemaBundle = createShallowSchemaBundle(resource, physicalSnapshot);
+      shallowSchemaSuccessReads.set(serviceId, cloneDatabaseSchemaBundle(schemaBundle));
+      shallowSchemaFailedReads.delete(serviceId);
       return {
-        remoteSnapshot: cloneRemoteDatabaseSnapshot(remoteSnapshot),
+        schemaBundle: cloneDatabaseSchemaBundle(schemaBundle),
       };
     })
     .catch((error) => {
       const scanError = getScanErrorMessage(error);
-      physicalSchemaSuccessReads.delete(serviceId);
-      physicalSchemaFailedReads.set(serviceId, scanError);
+      shallowSchemaSuccessReads.delete(serviceId);
+      shallowSchemaFailedReads.set(serviceId, scanError);
       return {
         scanError,
       };
     })
     .finally(() => {
-      physicalSchemaInflightReads.delete(serviceId);
+      shallowSchemaInflightReads.delete(serviceId);
     });
 
-  physicalSchemaInflightReads.set(serviceId, request);
-  return await request;
+  shallowSchemaInflightReads.set(serviceId, request);
+  return cloneSchemaBundleReadResult(await request);
 }
 
-function readCachedAuthoritativeSchema(
+function readCachedSchemaBundle(
   resource: DatabaseResourceSummary,
-): RemoteDatabaseSnapshot | undefined {
+): DatabaseSchemaBundle | undefined {
   const serviceId = resource.serviceId;
   if (!serviceId) {
     return undefined;
   }
-  const cachedSnapshot = authoritativeSchemaSuccessReads.get(serviceId);
-  return cachedSnapshot ? cloneRemoteDatabaseSnapshot(cachedSnapshot) : undefined;
+  const cachedBundle =
+    authoritativeSchemaSuccessReads.get(serviceId) ?? shallowSchemaSuccessReads.get(serviceId);
+  return cachedBundle ? cloneDatabaseSchemaBundle(cachedBundle) : undefined;
 }
 
 async function ensureLocodeDatabaseResourceDraft(
@@ -383,8 +440,8 @@ async function finalizeDraftOpen(
   resource: DatabaseResourceSummary,
   options?: {
     openTab?: boolean;
-    remoteSnapshot?: RemoteDatabaseSnapshot;
-    remoteSnapshotSource?: DatabaseResourceDraftOpenResult['remoteSnapshotSource'];
+    schemaBundle?: DatabaseSchemaBundle;
+    schemaBundleSource?: DatabaseResourceDraftOpenResult['schemaBundleSource'];
     scanError?: string;
   },
 ): Promise<DatabaseResourceDraftOpenResult> {
@@ -398,8 +455,8 @@ async function finalizeDraftOpen(
     resource,
     fileId,
     document,
-    ...(options?.remoteSnapshot ? { remoteSnapshot: options.remoteSnapshot } : {}),
-    ...(options?.remoteSnapshotSource ? { remoteSnapshotSource: options.remoteSnapshotSource } : {}),
+    ...(options?.schemaBundle ? { schemaBundle: options.schemaBundle } : {}),
+    ...(options?.schemaBundleSource ? { schemaBundleSource: options.schemaBundleSource } : {}),
     ...(options?.scanError ? { scanError: options.scanError } : {}),
   };
 }
@@ -486,27 +543,27 @@ export async function openLocodeDatabaseResourceDraft(
     return undefined;
   }
 
-  const cachedAuthoritativeSnapshot = input.refreshRemoteSnapshot
+  const cachedAuthoritativeSchemaBundle = input.refreshSchemaBundle
     ? undefined
-    : readCachedAuthoritativeSchema(resource);
-  if (cachedAuthoritativeSnapshot) {
+    : readCachedSchemaBundle(resource);
+  if (cachedAuthoritativeSchemaBundle) {
     return await finalizeDraftOpen(context, resource, {
       ...(input.openTab !== undefined ? { openTab: input.openTab } : {}),
-      remoteSnapshot: cachedAuthoritativeSnapshot,
-      remoteSnapshotSource: 'cached',
+      schemaBundle: cachedAuthoritativeSchemaBundle,
+      schemaBundleSource: authoritativeSchemaSuccessReads.has(resource.serviceId) ? 'cached' : 'shallow',
     });
   }
 
-  const schemaRead = await readPhysicalSchemaOnce(api, resource, {
-    ...(input.refreshRemoteSnapshot !== undefined
-      ? { refreshRemoteSnapshot: input.refreshRemoteSnapshot }
+  const schemaRead = await readShallowSchemaBundleOnce(api, resource, {
+    ...(input.refreshSchemaBundle !== undefined
+      ? { refreshSchemaBundle: input.refreshSchemaBundle }
       : {}),
   });
-  if (schemaRead.remoteSnapshot) {
+  if (schemaRead.schemaBundle) {
     return await finalizeDraftOpen(context, resource, {
       ...(input.openTab !== undefined ? { openTab: input.openTab } : {}),
-      remoteSnapshot: schemaRead.remoteSnapshot,
-      remoteSnapshotSource: 'shallow',
+      schemaBundle: schemaRead.schemaBundle,
+      schemaBundleSource: 'shallow',
     });
   }
 
@@ -536,12 +593,13 @@ export async function enqueueLocodeDatabaseDiffScan(
   if (input.force) {
     authoritativeSchemaSuccessReads.delete(serviceId);
   } else {
-    const cachedSnapshot = authoritativeSchemaSuccessReads.get(serviceId);
-    if (cachedSnapshot) {
+    const cachedSchemaBundle = authoritativeSchemaSuccessReads.get(serviceId);
+    if (cachedSchemaBundle) {
+      const total = cachedSchemaBundle.draft.tables.length + cachedSchemaBundle.metadata.tables.length;
       return {
         taskId,
         status: 'success',
-        message: `数据库 Diff 完成 ${cachedSnapshot.tables.length}/${cachedSnapshot.tables.length}`,
+        message: `数据库 Diff 完成 ${total}/${total}`,
       };
     }
   }
@@ -561,14 +619,14 @@ export async function enqueueLocodeDatabaseDiffScan(
       total: 0,
       ...(draftFileId ? { fileId: draftFileId } : {}),
       resourceId: serviceId,
-      message: '数据库 Diff 0/0',
+      message: '读取真实表',
       startedAt,
     });
 
     try {
-      const remoteSnapshot = await api.scanPhysicalSchema(resource, {
+      const schemaBundle = await api.scanSchemaBundle(resource, {
         concurrency: 4,
-        onProgress: ({ current, total }) => {
+        onProgress: ({ current, total, message }) => {
           if (getSchemaVersion(serviceId) !== version) {
             return;
           }
@@ -581,7 +639,7 @@ export async function enqueueLocodeDatabaseDiffScan(
             total,
             ...(draftFileId ? { fileId: draftFileId } : {}),
             resourceId: serviceId,
-            message: `数据库 Diff ${current}/${total}`,
+            message: message ?? `数据库 Diff ${current}/${total}`,
             startedAt,
           });
         },
@@ -596,15 +654,18 @@ export async function enqueueLocodeDatabaseDiffScan(
         };
       }
 
-      authoritativeSchemaSuccessReads.set(serviceId, cloneRemoteDatabaseSnapshot(remoteSnapshot));
-      const summaryMessage = `数据库 Diff 完成 ${remoteSnapshot.tables.length}/${remoteSnapshot.tables.length}`;
+      authoritativeSchemaSuccessReads.set(serviceId, cloneDatabaseSchemaBundle(schemaBundle));
+      shallowSchemaSuccessReads.set(serviceId, cloneDatabaseSchemaBundle(schemaBundle));
+      shallowSchemaFailedReads.delete(serviceId);
+      const total = schemaBundle.draft.tables.length + schemaBundle.metadata.tables.length;
+      const summaryMessage = `数据库 Diff 完成 ${total}/${total}`;
       taskStore.upsertTask({
         taskId,
         kind: 'database-diff',
         title: `数据库 Diff · ${resource.serviceName}`,
         status: 'success',
-        current: remoteSnapshot.tables.length,
-        total: remoteSnapshot.tables.length,
+        current: total,
+        total,
         ...(draftFileId ? { fileId: draftFileId } : {}),
         resourceId: serviceId,
         message: summaryMessage,
@@ -657,17 +718,17 @@ export async function enqueueLocodeDatabaseDiffScan(
   return await request;
 }
 
-export async function readCachedLocodeDatabaseRemoteSnapshot(
+export async function readCachedLocodeDatabaseSchemaBundle(
   context: LocodeDatabaseCommandContext,
   api: LocodeDatabaseResourceApi,
-  input: DatabaseRemoteSnapshotReadInput,
-): Promise<RemoteDatabaseSnapshot | undefined> {
+  input: DatabaseSchemaBundleReadInput,
+): Promise<DatabaseSchemaBundle | undefined> {
   const resource = await resolveResourceForDraft(context, api, input);
   if (!resource) {
     return undefined;
   }
 
-  return readCachedAuthoritativeSchema(resource);
+  return readCachedSchemaBundle(resource);
 }
 
 export async function getLocodeDatabaseResourceDetail(
@@ -705,18 +766,20 @@ export async function bindLocodeDatabaseResource(
   });
 
   clearPhysicalSchemaCache(workflowResult.resource.serviceId);
-  if (workflowResult.remoteSnapshot && workflowResult.resource.serviceId) {
-    physicalSchemaSuccessReads.set(
+  if (workflowResult.physicalSnapshot && workflowResult.resource.serviceId) {
+    shallowSchemaSuccessReads.set(
       workflowResult.resource.serviceId,
-      cloneRemoteDatabaseSnapshot(workflowResult.remoteSnapshot),
+      createShallowSchemaBundle(workflowResult.resource, workflowResult.physicalSnapshot),
     );
-    physicalSchemaFailedReads.delete(workflowResult.resource.serviceId);
+    shallowSchemaFailedReads.delete(workflowResult.resource.serviceId);
   }
 
   return await finalizeDraftOpen(context, workflowResult.resource, {
     openTab: input.openTab ?? true,
-    ...(workflowResult.remoteSnapshot ? { remoteSnapshot: workflowResult.remoteSnapshot } : {}),
-    ...(workflowResult.remoteSnapshot ? { remoteSnapshotSource: 'shallow' as const } : {}),
+    ...(workflowResult.physicalSnapshot
+      ? { schemaBundle: createShallowSchemaBundle(workflowResult.resource, workflowResult.physicalSnapshot) }
+      : {}),
+    ...(workflowResult.physicalSnapshot ? { schemaBundleSource: 'shallow' as const } : {}),
     ...(workflowResult.scanError ? { scanError: workflowResult.scanError } : {}),
   });
 }
@@ -737,18 +800,20 @@ export async function createAndBindLocodeDatabaseResource(
       topUnit,
     },
   });
-  if (workflowResult.remoteSnapshot && workflowResult.resource.serviceId) {
-    physicalSchemaSuccessReads.set(
+  if (workflowResult.physicalSnapshot && workflowResult.resource.serviceId) {
+    shallowSchemaSuccessReads.set(
       workflowResult.resource.serviceId,
-      cloneRemoteDatabaseSnapshot(workflowResult.remoteSnapshot),
+      createShallowSchemaBundle(workflowResult.resource, workflowResult.physicalSnapshot),
     );
-    physicalSchemaFailedReads.delete(workflowResult.resource.serviceId);
+    shallowSchemaFailedReads.delete(workflowResult.resource.serviceId);
   }
 
   return await finalizeDraftOpen(context, workflowResult.resource, {
     openTab: true,
-    ...(workflowResult.remoteSnapshot ? { remoteSnapshot: workflowResult.remoteSnapshot } : {}),
-    ...(workflowResult.remoteSnapshot ? { remoteSnapshotSource: 'shallow' as const } : {}),
+    ...(workflowResult.physicalSnapshot
+      ? { schemaBundle: createShallowSchemaBundle(workflowResult.resource, workflowResult.physicalSnapshot) }
+      : {}),
+    ...(workflowResult.physicalSnapshot ? { schemaBundleSource: 'shallow' as const } : {}),
     ...(workflowResult.scanError ? { scanError: workflowResult.scanError } : {}),
   });
 }

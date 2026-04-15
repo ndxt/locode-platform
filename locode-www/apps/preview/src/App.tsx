@@ -28,7 +28,7 @@ import type {
   DatabaseResourceBindInput,
   DatabaseResourceCreateInput,
   DatabaseDiffScanEnqueueInput,
-  DatabaseRemoteSnapshotReadInput,
+  DatabaseSchemaBundleReadInput,
   DatabaseResourceUnbindInput,
   DatabaseResourceUpdateInput,
   DatabaseResourceDraftOpenInput,
@@ -81,7 +81,7 @@ import {
   listLocodeDatabaseResourceList,
   listLocodeReferenceableDatabaseResources,
   openLocodeDatabaseResourceDraft,
-  readCachedLocodeDatabaseRemoteSnapshot,
+  readCachedLocodeDatabaseSchemaBundle,
   testLocodeDatabaseResourceConnection,
   unbindLocodeDatabaseResource,
   updateLocodeDatabaseResource,
@@ -658,11 +658,11 @@ export function PreviewShellApp({
                 locodeDatabaseApi,
                 (payload ?? {}) as DatabaseDiffScanEnqueueInput,
               ),
-            'locode.database.readCachedRemoteSnapshot': (payload) =>
-              readCachedLocodeDatabaseRemoteSnapshot(
+            'locode.database.readCachedSchemaBundle': (payload) =>
+              readCachedLocodeDatabaseSchemaBundle(
                 locodeDatabaseCommandContext,
                 locodeDatabaseApi,
-                (payload ?? {}) as DatabaseRemoteSnapshotReadInput,
+                (payload ?? {}) as DatabaseSchemaBundleReadInput,
               ),
           }
         : {},

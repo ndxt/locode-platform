@@ -37,6 +37,7 @@ import {
   createMockRemoteSnapshot,
   getRemoteProjectionNodeId,
 } from '../compare';
+import { syncDocumentWithSchemaBundle } from '../adapters';
 import { RelationEdge } from '../edges/RelationEdge';
 import {
   ALL_DATABASE_GROUP_ID,
@@ -51,6 +52,7 @@ import { useDatabaseErStore } from '../store';
 import type {
   ColumnDef,
   DatabaseCompareResult,
+  DatabaseSchemaBundle,
   DatabaseDiffScanResult,
   DatabaseERDisplayDocument,
   DatabaseERDocument,
@@ -58,7 +60,6 @@ import type {
   DisplayTableNode,
   InteractiveRelationEdge,
   InteractiveTableNode,
-  RemoteDatabaseSnapshot,
   RelationEdge as PersistedRelationEdge,
   SchemaStatus,
   TableNode as PersistedTableNode,
@@ -84,7 +85,7 @@ const DEFAULT_COMPARE_FILTERS: SchemaStatus[] = ['synced', 'remote_only', 'local
 type ResourceHydrationResult = {
   kind: 'not-resource' | 'hydrated' | 'scan-failed';
   compareResult?: DatabaseCompareResult;
-  remoteSnapshotSource?: DatabaseResourceDraftOpenResult['remoteSnapshotSource'];
+  schemaBundleSource?: DatabaseResourceDraftOpenResult['schemaBundleSource'];
 };
 
 function getNonSelectionChanges<T extends { type: string }>(changes: readonly T[]): T[] {
@@ -138,9 +139,9 @@ function syncRemoteProjectionPositions(
 
   return {
     ...compareResult,
-    remoteSnapshot: {
-      ...compareResult.remoteSnapshot,
-      tables: compareResult.remoteSnapshot.tables.map((table) => {
+    metadataSnapshot: {
+      ...compareResult.metadataSnapshot,
+      tables: compareResult.metadataSnapshot.tables.map((table) => {
         const position = projectionNodeMap.get(table.tableName);
         if (!position) {
           return table;
@@ -148,6 +149,22 @@ function syncRemoteProjectionPositions(
         return {
           ...table,
           position: { ...position },
+        };
+      }),
+    },
+    physicalDrift: {
+      ...compareResult.physicalDrift,
+      tables: compareResult.physicalDrift.tables.map((table) => {
+        const position = projectionNodeMap.get(table.tableName);
+        if (!position || !table.physicalTable) {
+          return table;
+        }
+        return {
+          ...table,
+          physicalTable: {
+            ...table.physicalTable,
+            position: { ...position },
+          },
         };
       }),
     },
@@ -203,6 +220,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   const autoDiffFileIdsRef = useRef(new Set<string>());
   const mockHydratedFileIdsRef = useRef(new Set<string>());
   const resourceHydrationRef = useRef(new Map<string, Promise<ResourceHydrationResult>>());
+  const locodeResourceFileIdsRef = useRef(new Set<string>());
 
   const [viewport, setViewport] = useState({ x: 0, y: 0, zoom: 1 });
   const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 });
@@ -216,6 +234,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   const [hoveredEdgeId, setHoveredEdgeId] = useState<string | null>(null);
   const [hoveredColumn, setHoveredColumn] = useState<{ nodeId: string; columnName: string } | null>(null);
   const [isNodeDragging, setIsNodeDragging] = useState(false);
+  const [isLocodeResourceFile, setIsLocodeResourceFile] = useState(false);
   const feedbackAccess = useMemo(
     () => (context.environment.pluginContext ? getPluginFeedbackAccess(context.environment.pluginContext) : undefined),
     [context.environment.pluginContext],
@@ -254,6 +273,10 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   useEffect(() => {
     setActiveDatabaseId(hasFileId ? fileId : undefined);
   }, [fileId, hasFileId, setActiveDatabaseId]);
+
+  useEffect(() => {
+    setIsLocodeResourceFile(hasFileId && locodeResourceFileIdsRef.current.has(fileId));
+  }, [fileId, hasFileId]);
 
   useEffect(() => {
     if (!hasFileId) {
@@ -410,23 +433,35 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
         }) as DatabaseResourceDraftOpenResult | undefined;
 
         if (!result) {
+          locodeResourceFileIdsRef.current.delete(fileId);
+          setIsLocodeResourceFile(false);
           return { kind: 'not-resource' };
         }
 
-        setDocument(result.fileId, result.document);
+        locodeResourceFileIdsRef.current.add(result.fileId);
+        setIsLocodeResourceFile(true);
+        const nextDocument = result.schemaBundle
+          ? syncDocumentWithSchemaBundle(result.document, result.schemaBundle)
+          : result.document;
+        setDocument(result.fileId, nextDocument);
         setActiveDatabaseId(result.fileId);
         setFocusedCompareTable(result.fileId, undefined);
 
-        if (result.remoteSnapshot) {
+        if (result.schemaBundle) {
           const nextCompareResult = compareDatabaseSchemas(
-            result.document,
-            result.remoteSnapshot,
+            nextDocument,
+            result.schemaBundle.metadata,
+            {
+              draftSnapshot: result.schemaBundle.draft,
+              physicalDrift: result.schemaBundle.physicalDrift,
+              scannedAt: result.schemaBundle.scannedAt,
+            },
           );
           setCompareResult(result.fileId, nextCompareResult);
           return {
             kind: 'hydrated',
             compareResult: nextCompareResult,
-            ...(result.remoteSnapshotSource ? { remoteSnapshotSource: result.remoteSnapshotSource } : {}),
+            ...(result.schemaBundleSource ? { schemaBundleSource: result.schemaBundleSource } : {}),
           };
         }
 
@@ -448,7 +483,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
         );
         return { kind: 'scan-failed' };
       }
-    })();
+      })();
 
     resourceHydrationRef.current.set(fileId, request);
 
@@ -461,15 +496,16 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     }
   }, [
     clearCompareResult,
-    commandAccess,
-    feedbackAccess,
-    fileId,
-    hasFileId,
-    setActiveDatabaseId,
-    setCompareResult,
-    setDocument,
-    setFocusedCompareTable,
-  ]);
+      commandAccess,
+      feedbackAccess,
+      fileId,
+      hasFileId,
+      setIsLocodeResourceFile,
+      setActiveDatabaseId,
+      setCompareResult,
+      setDocument,
+      setFocusedCompareTable,
+    ]);
 
   const enqueueResourceDiffScan = useCallback(async (
     options?: {
@@ -511,47 +547,54 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
       return undefined;
     }
 
-    let remoteSnapshot: RemoteDatabaseSnapshot | undefined;
-    try {
-      remoteSnapshot = await commandAccess.execute(
-        'locode.database.readCachedRemoteSnapshot',
-        { fileId },
-      ) as RemoteDatabaseSnapshot | undefined;
-    } catch (error) {
-      if (options?.notifyOnFailure ?? true) {
-        feedbackAccess?.notifications?.warning?.(
-          error instanceof Error && error.message
-            ? `数据库 Diff 结果读取失败：${error.message}`
+      let schemaBundle: DatabaseSchemaBundle | undefined;
+      try {
+        schemaBundle = await commandAccess.execute(
+          'locode.database.readCachedSchemaBundle',
+          { fileId },
+        ) as DatabaseSchemaBundle | undefined;
+      } catch (error) {
+        if (options?.notifyOnFailure ?? true) {
+          feedbackAccess?.notifications?.warning?.(
+            error instanceof Error && error.message
+              ? `数据库 Diff 结果读取失败：${error.message}`
             : '数据库 Diff 结果读取失败',
         );
+        }
+        return undefined;
       }
-      return undefined;
-    }
 
-    if (!remoteSnapshot) {
-      return undefined;
-    }
+      if (!schemaBundle) {
+        return undefined;
+      }
 
-    const nextResult = compareDatabaseSchemas(document, remoteSnapshot);
-    setCompareResult(fileId, nextResult);
-    if (options?.openPanel) {
-      setComparePanelOpen(fileId, true);
-    }
+      const nextDocument = syncDocumentWithSchemaBundle(document, schemaBundle);
+      replaceDocument(nextDocument, { markDirty: false });
+      const nextResult = compareDatabaseSchemas(nextDocument, schemaBundle.metadata, {
+        draftSnapshot: schemaBundle.draft,
+        physicalDrift: schemaBundle.physicalDrift,
+        scannedAt: schemaBundle.scannedAt,
+      });
+      setCompareResult(fileId, nextResult);
+      if (options?.openPanel) {
+        setComparePanelOpen(fileId, true);
+      }
     setFocusedCompareTable(fileId, options?.tableName);
     if (!options?.tableName) {
       pendingCompareFitRef.current = true;
     }
     return nextResult;
-  }, [
-    commandAccess,
-    document,
-    feedbackAccess,
-    fileId,
-    hasFileId,
-    setComparePanelOpen,
-    setCompareResult,
-    setFocusedCompareTable,
-  ]);
+    }, [
+      commandAccess,
+      document,
+      feedbackAccess,
+      fileId,
+      hasFileId,
+      replaceDocument,
+      setComparePanelOpen,
+      setCompareResult,
+      setFocusedCompareTable,
+    ]);
 
   useEffect(() => {
     if (
@@ -572,7 +615,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
         }
         if (hydrated.kind === 'hydrated') {
           autoDiffFileIdsRef.current.add(fileId);
-          if (hydrated.remoteSnapshotSource !== 'cached') {
+          if (hydrated.schemaBundleSource !== 'cached') {
             await enqueueResourceDiffScan({ notifyOnFailure: false });
           }
           return;
@@ -585,8 +628,13 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
       }
 
       autoDiffFileIdsRef.current.add(fileId);
-      const remoteSnapshot = compareResult?.remoteSnapshot ?? createMockRemoteSnapshot(currentDocument);
-      setCompareResult(fileId, compareDatabaseSchemas(currentDocument, remoteSnapshot));
+      setIsLocodeResourceFile(false);
+      const metadataSnapshot = compareResult?.metadataSnapshot ?? createMockRemoteSnapshot(currentDocument);
+      setCompareResult(fileId, compareDatabaseSchemas(currentDocument, metadataSnapshot, {
+        ...(compareResult?.draftSnapshot ? { draftSnapshot: compareResult.draftSnapshot } : {}),
+        ...(compareResult?.physicalDrift ? { physicalDrift: compareResult.physicalDrift } : {}),
+        ...(compareResult?.scannedAt ? { scannedAt: compareResult.scannedAt } : {}),
+      }));
       setFocusedCompareTable(fileId, undefined);
     };
 
@@ -595,16 +643,20 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     return () => {
       cancelled = true;
     };
-  }, [
-    compareResult?.remoteSnapshot,
-    currentDocument,
-    enqueueResourceDiffScan,
-    fileId,
-    hasFileId,
-    hydrateResourceDraft,
-    setCompareResult,
-    setFocusedCompareTable,
-  ]);
+    }, [
+      compareResult?.draftSnapshot,
+      compareResult?.metadataSnapshot,
+      compareResult?.physicalDrift,
+      compareResult?.scannedAt,
+      currentDocument,
+      enqueueResourceDiffScan,
+      fileId,
+      hasFileId,
+      hydrateResourceDraft,
+      setIsLocodeResourceFile,
+      setCompareResult,
+      setFocusedCompareTable,
+    ]);
 
   const runDiff = useCallback(async (
     tableName?: string,
@@ -622,11 +674,11 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
       pendingCompareFitRef.current = true;
     }
 
-    if (!isMockDatabaseDocument(document)) {
-      const hydrated = await hydrateResourceDraft();
-      if (hydrated.kind !== 'not-resource') {
-        const nextResult = await enqueueResourceDiffScan({
-          ...(tableName ? { tableName } : {}),
+      if (!isMockDatabaseDocument(document)) {
+        const hydrated = await hydrateResourceDraft();
+        if (hydrated.kind !== 'not-resource') {
+          const nextResult = await enqueueResourceDiffScan({
+            ...(tableName ? { tableName } : {}),
           ...(options?.openPanel ? { openPanel: true } : {}),
           ...(options?.forceRemoteScan ? { force: true } : {}),
         });
@@ -636,20 +688,24 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
         if (hydrated.kind === 'scan-failed') {
           return undefined;
         }
+        }
       }
-    }
 
-    const nextResult = compareDatabaseSchemas(
+      const nextResult = compareDatabaseSchemas(document, compareResult?.metadataSnapshot ?? createMockRemoteSnapshot(document), {
+        ...(compareResult?.draftSnapshot ? { draftSnapshot: compareResult.draftSnapshot } : {}),
+        ...(compareResult?.physicalDrift ? { physicalDrift: compareResult.physicalDrift } : {}),
+        ...(compareResult?.scannedAt ? { scannedAt: compareResult.scannedAt } : {}),
+      });
+      setCompareResult(fileId, nextResult);
+      return nextResult;
+    }, [
+      compareResult?.draftSnapshot,
+      compareResult?.metadataSnapshot,
+      compareResult?.physicalDrift,
+      compareResult?.scannedAt,
       document,
-      compareResult?.remoteSnapshot ?? createMockRemoteSnapshot(document),
-    );
-    setCompareResult(fileId, nextResult);
-    return nextResult;
-  }, [
-    compareResult?.remoteSnapshot,
-    document,
-    enqueueResourceDiffScan,
-    fileId,
+      enqueueResourceDiffScan,
+      fileId,
     hasFileId,
     hydrateResourceDraft,
     setComparePanelOpen,
@@ -678,6 +734,10 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     if (!hasFileId) {
       return;
     }
+    if (isLocodeResourceFile) {
+      feedbackAccess?.notifications?.warning?.('真实接口模式暂不支持同步写入，请先查看差异。');
+      return;
+    }
     const baseResult = await runDiff(tableName, { openPanel: false });
     if (!baseResult) {
       return;
@@ -685,16 +745,21 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     const scopedResult = scopeCompareResult(baseResult, tableName);
     const nextDocument = applyPullToDocument(document, scopedResult);
     replaceDocument(nextDocument);
-    const refreshedResult = compareDatabaseSchemas(nextDocument, baseResult.remoteSnapshot);
+    const refreshedResult = compareDatabaseSchemas(nextDocument, baseResult.metadataSnapshot, {
+      draftSnapshot: baseResult.draftSnapshot,
+      physicalDrift: baseResult.physicalDrift,
+      scannedAt: baseResult.scannedAt,
+    });
     setCompareResult(fileId, refreshedResult);
     setFocusedCompareTable(fileId, comparePanelOpen ? tableName : undefined);
-    feedbackAccess?.notifications?.success?.(tableName ? `已同步表「${tableName}」` : '已从真实库同步 ER 结构');
+    feedbackAccess?.notifications?.success?.(tableName ? `已同步表「${tableName}」` : '已从已发布元数据同步 ER 结构');
   }, [
     comparePanelOpen,
     document,
     feedbackAccess,
     fileId,
     hasFileId,
+    isLocodeResourceFile,
     replaceDocument,
     runDiff,
     setCompareResult,
@@ -705,13 +770,21 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     if (!hasFileId) {
       return;
     }
+    if (isLocodeResourceFile) {
+      feedbackAccess?.notifications?.warning?.('真实接口模式暂不支持发布写入，请先查看差异。');
+      return;
+    }
     const baseResult = await runDiff(tableName, { openPanel: false });
     if (!baseResult) {
       return;
     }
     const scopedResult = scopeCompareResult(baseResult, tableName);
-    const nextRemoteSnapshot = applyPushToRemoteSnapshot(document, baseResult.remoteSnapshot, scopedResult);
-    const refreshedResult = compareDatabaseSchemas(document, nextRemoteSnapshot);
+    const nextRemoteSnapshot = applyPushToRemoteSnapshot(document, baseResult.metadataSnapshot, scopedResult);
+    const refreshedResult = compareDatabaseSchemas(document, nextRemoteSnapshot, {
+      draftSnapshot: baseResult.draftSnapshot,
+      physicalDrift: baseResult.physicalDrift,
+      scannedAt: baseResult.scannedAt,
+    });
     setCompareResult(fileId, refreshedResult);
     setFocusedCompareTable(fileId, comparePanelOpen ? tableName : undefined);
     feedbackAccess?.notifications?.success?.(tableName ? `已发布表「${tableName}」` : '已将 ER 变更发布到真实库');
@@ -721,19 +794,29 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     feedbackAccess,
     fileId,
     hasFileId,
+    isLocodeResourceFile,
     runDiff,
     setCompareResult,
     setFocusedCompareTable,
   ]);
 
   const interactiveNodes = useMemo<InteractiveTableNode[]>(() => buildInteractiveTableNodes(
-    visibleGraph.nodes,
+    visibleGraph.nodes.map((node) => ({
+      ...node,
+      data: {
+        ...node.data,
+        ...(isLocodeResourceFile || node.data.isReadonly ? { isReadonly: true } : {}),
+      },
+    })),
     {
       hoveredColumn,
       onHoverColumn: (nodeId, columnName) => {
         setHoveredColumn(columnName ? { nodeId, columnName } : null);
       },
       onEditTable: (nodeId) => {
+        if (isLocodeResourceFile) {
+          return;
+        }
         setSelectedNodeId(nodeId);
       },
       onDiffTable: (tableName) => {
@@ -746,7 +829,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
         void executePush(tableName);
       },
     },
-  ), [executePull, executePush, hoveredColumn, runDiff, visibleGraph.nodes]);
+  ), [executePull, executePush, hoveredColumn, isLocodeResourceFile, runDiff, visibleGraph.nodes]);
   const interactiveEdges = useMemo<InteractiveRelationEdge[]>(() => buildInteractiveRelationEdges(
     visibleGraph.edges,
     {
@@ -1009,6 +1092,10 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   }, [selectedVisibleNodes]);
 
   const handleCreateNewTable = () => {
+    if (isLocodeResourceFile) {
+      feedbackAccess?.notifications?.warning?.('真实接口模式暂不支持新建表，请先查看差异。');
+      return;
+    }
     const nextTableId = `table_${Date.now()}`;
     replaceDocument({
       ...document,
@@ -1039,6 +1126,9 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
 
   const onDrop = useCallback((event: React.DragEvent) => {
     event.preventDefault();
+    if (isLocodeResourceFile) {
+      return;
+    }
     const tableName = event.dataTransfer.getData('application/shenbi-table-name');
     const droppedTableName = tableName || 'NEW_TABLE';
     if (
@@ -1070,9 +1160,12 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
         },
       ],
     });
-  }, [document, replaceDocument, selectedGroupId]);
+    }, [document, isLocodeResourceFile, replaceDocument, selectedGroupId]);
 
   const handleUpdateColumns = useCallback((nodeId: string, nextColumns: ColumnDef[]) => {
+    if (isLocodeResourceFile) {
+      return;
+    }
     replaceDocument({
       ...document,
       nodes: document.nodes.map((node: PersistedTableNode) => (
@@ -1087,9 +1180,12 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
           : node
       )),
     });
-  }, [document, replaceDocument]);
+    }, [document, isLocodeResourceFile, replaceDocument]);
 
   const handleUpdateTableName = useCallback((nodeId: string, name: string) => {
+    if (isLocodeResourceFile) {
+      return;
+    }
     replaceDocument({
       ...document,
       nodes: document.nodes.map((node: PersistedTableNode) => (
@@ -1104,7 +1200,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
           : node
       )),
     });
-  }, [document, replaceDocument]);
+    }, [document, isLocodeResourceFile, replaceDocument]);
 
   const handleAutoLayout = () => {
     const nextVisibleNodes = autoLayout(editableVisibleGraph.nodes);
@@ -1174,6 +1270,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   const pushPreviewCount = compareResult?.pushPreview.length ?? 0;
   const pullPreviewCount = compareResult?.pullPreview.length ?? 0;
   const activeDiffCount = compareResult?.tables.filter((table) => table.status !== 'synced').length ?? 0;
+  const physicalOnlyCount = compareResult?.physicalDrift.physicalOnlyCount ?? 0;
 
   return (
     <div
@@ -1193,34 +1290,42 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
           actions={railActions}
         />
         <div className="er-canvas__toolbar er-canvas__toolbar--left">
-          <button type="button" className="er-canvas__primary-button" onClick={handleCreateNewTable}>
-            <PlusSquare size={16} />
-            <span>新建表</span>
-          </button>
-            <button type="button" className="er-canvas__secondary-button" onClick={() => { void runDiff(undefined, { openPanel: true, forceRemoteScan: true }); }}>
-              <GitCompareArrows size={16} />
-              <span>Diff</span>
+          {!isLocodeResourceFile ? (
+            <button type="button" className="er-canvas__primary-button" onClick={handleCreateNewTable}>
+              <PlusSquare size={16} />
+              <span>新建表</span>
             </button>
-          <button type="button" className="er-canvas__secondary-button" onClick={() => { void executePull(); }}>
-            <Download size={16} />
-            <span>同步</span>
+          ) : null}
+          <button type="button" className="er-canvas__secondary-button" onClick={() => { void runDiff(undefined, { openPanel: true, forceRemoteScan: true }); }}>
+            <GitCompareArrows size={16} />
+            <span>Diff</span>
           </button>
-          <button
-            type="button"
-            className={`er-canvas__sync-button${pushPreviewCount > 0 ? ' er-canvas__sync-button--active' : ''}`}
-            onClick={() => {
-              void executePush();
-            }}
-          >
-            <Upload size={16} />
-            <span>发布{pushPreviewCount > 0 ? ` (${pushPreviewCount})` : ''}</span>
-          </button>
+          {!isLocodeResourceFile ? (
+            <>
+              <button type="button" className="er-canvas__secondary-button" onClick={() => { void executePull(); }}>
+                <Download size={16} />
+                <span>同步</span>
+              </button>
+              <button
+                type="button"
+                className={`er-canvas__sync-button${pushPreviewCount > 0 ? ' er-canvas__sync-button--active' : ''}`}
+                onClick={() => {
+                  void executePush();
+                }}
+              >
+                <Upload size={16} />
+                <span>发布{pushPreviewCount > 0 ? ` (${pushPreviewCount})` : ''}</span>
+              </button>
+            </>
+          ) : null}
         </div>
         <div className="er-canvas__toolbar er-canvas__toolbar--right">
           <span className="er-canvas__group-label">当前分组：{selectedGroupName}</span>
           {compareResult ? (
             <span className="er-canvas__pending-badge">
-              {activeDiffCount} 项差异 / {pullPreviewCount} 项可同步 / {pushPreviewCount} 项可发布
+              {isLocodeResourceFile
+                ? `${activeDiffCount} 项草稿差异${physicalOnlyCount > 0 ? ` / ${physicalOnlyCount} 张真实表仅存在` : ''}`
+                : `${activeDiffCount} 项差异 / ${pullPreviewCount} 项可同步 / ${pushPreviewCount} 项可发布`}
             </span>
           ) : null}
         </div>
@@ -1376,6 +1481,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
         open={comparePanelOpen}
         focusedTableName={focusedCompareTable}
         filters={compareFilters}
+        readOnly={isLocodeResourceFile}
         onClose={() => {
           setComparePanelOpen(fileId, false);
           setFocusedCompareTable(fileId, undefined);
@@ -1407,6 +1513,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
           key={selectedNode.id}
           documentNode={selectedDocumentNode}
           displayNode={selectedNode}
+          readOnly={isLocodeResourceFile || Boolean(selectedNode.data.isReadonly)}
           onClose={() => setSelectedNodeId(null)}
           onUpdateColumns={handleUpdateColumns}
           onUpdateTableName={handleUpdateTableName}

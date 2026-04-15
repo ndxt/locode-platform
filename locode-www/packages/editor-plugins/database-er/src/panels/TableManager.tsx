@@ -7,6 +7,7 @@ import '../styles/er.css';
 export interface TableManagerProps {
   documentNode: TableNode | null;
   displayNode: DisplayTableNode;
+  readOnly?: boolean;
   onClose: () => void;
   onUpdateColumns: (nodeId: string, columns: ColumnDef[]) => void;
   onUpdateTableName: (nodeId: string, name: string) => void;
@@ -25,8 +26,8 @@ function clampDrawerHeight(nextHeight: number) {
   return Math.min(Math.max(320, nextHeight), maxHeight);
 }
 
-function isReadonlyColumn(column: DisplayColumn, hasPersistentSource: boolean) {
-  return !hasPersistentSource || column.isProjected || column.displayStatus === 'deleted_intent' || column.displayStatus === 'remote_missing';
+function isReadonlyColumn(column: DisplayColumn, hasPersistentSource: boolean, readOnly?: boolean) {
+  return readOnly || !hasPersistentSource || column.isProjected || column.displayStatus === 'deleted_intent' || column.displayStatus === 'remote_missing';
 }
 
 function renderReadonlyCell(text: string | undefined, extraClassName?: string) {
@@ -36,6 +37,7 @@ function renderReadonlyCell(text: string | undefined, extraClassName?: string) {
 export function TableManager({
   documentNode,
   displayNode,
+  readOnly,
   onClose,
   onUpdateColumns,
   onUpdateTableName: _onUpdateTableName,
@@ -91,7 +93,7 @@ export function TableManager({
     const columnIndex = persistedColumns.findIndex((column) => column.name === columnName);
     const targetColumn = columnIndex >= 0 ? persistedColumns[columnIndex] : undefined;
     const displayColumn = displayColumns.find((column) => column.name === columnName);
-    if (!targetColumn || !displayColumn || isReadonlyColumn(displayColumn, true)) {
+    if (!targetColumn || !displayColumn || isReadonlyColumn(displayColumn, true, readOnly)) {
       return;
     }
 
@@ -101,7 +103,7 @@ export function TableManager({
   };
 
   const handleAddColumn = () => {
-    if (!documentNode) {
+    if (!documentNode || readOnly) {
       return;
     }
 
@@ -112,7 +114,7 @@ export function TableManager({
   };
 
   const handleRemoveColumn = (columnName: string) => {
-    if (!documentNode) {
+    if (!documentNode || readOnly) {
       return;
     }
     onUpdateColumns(documentNode.id, persistedColumns.filter((column) => column.name !== columnName));
@@ -166,12 +168,12 @@ export function TableManager({
     },
     {
       title: '名称',
-      dataIndex: 'name',
-      key: 'name',
-      render: (text: string, record: DisplayColumn) => (
-        isReadonlyColumn(record, hasPersistentSource)
-          ? renderReadonlyCell(text)
-          : (
+        dataIndex: 'name',
+        key: 'name',
+        render: (text: string, record: DisplayColumn) => (
+          isReadonlyColumn(record, hasPersistentSource, readOnly)
+            ? renderReadonlyCell(text)
+            : (
             <Input
               value={text}
               size="small"
@@ -186,7 +188,7 @@ export function TableManager({
       key: 'type',
       width: 160,
       render: (text: string, record: DisplayColumn) => (
-        isReadonlyColumn(record, hasPersistentSource)
+        isReadonlyColumn(record, hasPersistentSource, readOnly)
           ? renderReadonlyCell(text)
           : (
             <Select
@@ -219,7 +221,7 @@ export function TableManager({
       render: (value: boolean, record: DisplayColumn) => (
         <Checkbox
           checked={value}
-          disabled={isReadonlyColumn(record, hasPersistentSource)}
+          disabled={isReadonlyColumn(record, hasPersistentSource, readOnly)}
           onChange={(e: { target: { checked: boolean } }) => handleUpdateColumn(record.name, { isPrimaryKey: e.target.checked })}
         />
       ),
@@ -232,7 +234,7 @@ export function TableManager({
       render: (value: boolean, record: DisplayColumn) => (
         <Checkbox
           checked={value}
-          disabled={isReadonlyColumn(record, hasPersistentSource)}
+          disabled={isReadonlyColumn(record, hasPersistentSource, readOnly)}
           onChange={(e: { target: { checked: boolean } }) => handleUpdateColumn(record.name, { notNull: e.target.checked })}
         />
       ),
@@ -245,7 +247,7 @@ export function TableManager({
       render: (value: boolean, record: DisplayColumn) => (
         <Checkbox
           checked={value}
-          disabled={isReadonlyColumn(record, hasPersistentSource) || !record.isPrimaryKey || record.type !== 'INT'}
+          disabled={isReadonlyColumn(record, hasPersistentSource, readOnly) || !record.isPrimaryKey || record.type !== 'INT'}
           onChange={(e: { target: { checked: boolean } }) => handleUpdateColumn(record.name, { autoIncrement: e.target.checked })}
         />
       ),
@@ -256,7 +258,7 @@ export function TableManager({
       key: 'defaultValue',
       width: 120,
       render: (text: string, record: DisplayColumn) => (
-        isReadonlyColumn(record, hasPersistentSource)
+        isReadonlyColumn(record, hasPersistentSource, readOnly)
           ? renderReadonlyCell(text || 'NULL', 'er-table-drawer__cell-text--muted')
           : (
             <Input
@@ -274,7 +276,7 @@ export function TableManager({
       key: 'comment',
       width: 180,
       render: (text: string, record: DisplayColumn) => (
-        isReadonlyColumn(record, hasPersistentSource)
+        isReadonlyColumn(record, hasPersistentSource, readOnly)
           ? renderReadonlyCell(text)
           : (
             <Input
@@ -291,7 +293,7 @@ export function TableManager({
       key: 'action',
       width: 48,
       render: (_value: unknown, record: DisplayColumn) => (
-        isReadonlyColumn(record, hasPersistentSource)
+        isReadonlyColumn(record, hasPersistentSource, readOnly)
           ? null
           : (
             <Button
@@ -382,7 +384,7 @@ export function TableManager({
               children: (
                 <div className="er-table-drawer__panel er-table-drawer__panel--structure" style={{ height: '100%', paddingBottom: '12px' }}>
                   <div style={{ marginBottom: '8px' }}>
-                    <Button size="small" type="primary" icon={<Plus size={14} />} onClick={handleAddColumn} disabled={!documentNode}>
+                    <Button size="small" type="primary" icon={<Plus size={14} />} onClick={handleAddColumn} disabled={!documentNode || Boolean(readOnly)}>
                       添加字段
                     </Button>
                   </div>

@@ -155,7 +155,9 @@ export interface DatabaseERDocument {
   viewport?: { x: number; y: number; zoom: number };
 }
 
-export interface RemoteColumnSnapshot {
+export type DraftPublishStatus = 'N' | 'W' | 'S';
+
+export interface SchemaColumnSnapshot {
   name: string;
   type: string;
   isPrimaryKey?: boolean;
@@ -166,19 +168,84 @@ export interface RemoteColumnSnapshot {
   defaultValue?: string;
 }
 
-export interface RemoteTableSnapshot {
+export interface DraftColumnSnapshot extends SchemaColumnSnapshot {}
+
+export interface MetadataColumnSnapshot extends SchemaColumnSnapshot {}
+
+export interface PhysicalColumnSnapshot extends SchemaColumnSnapshot {}
+
+export interface DraftTableSnapshot {
   id: string;
   tableName: string;
+  tableLabelName?: string;
   groupId?: string;
   position: { x: number; y: number };
-  columns: RemoteColumnSnapshot[];
+  columns: DraftColumnSnapshot[];
+  publishStatus?: DraftPublishStatus;
 }
 
-export interface RemoteDatabaseSnapshot {
+export interface MetadataTableSnapshot {
+  id: string;
+  tableName: string;
+  tableLabelName?: string;
+  groupId?: string;
+  position: { x: number; y: number };
+  columns: MetadataColumnSnapshot[];
+}
+
+export interface PhysicalTableSnapshot {
+  id: string;
+  tableName: string;
+  tableLabelName?: string;
+  tableComment?: string;
+  tableType?: string;
+  position: { x: number; y: number };
+  columns: PhysicalColumnSnapshot[];
+}
+
+export interface DraftDatabaseSnapshot {
   id: string;
   name: string;
   databaseType?: DatabaseType;
-  tables: RemoteTableSnapshot[];
+  tables: DraftTableSnapshot[];
+}
+
+export interface MetadataDatabaseSnapshot {
+  id: string;
+  name: string;
+  databaseType?: DatabaseType;
+  tables: MetadataTableSnapshot[];
+}
+
+export interface PhysicalDatabaseSnapshot {
+  id: string;
+  name: string;
+  databaseType?: DatabaseType;
+  tables: PhysicalTableSnapshot[];
+}
+
+export type PhysicalDriftStatus = 'matched' | 'metadata_missing_in_physical' | 'physical_only';
+
+export interface PhysicalTableDriftState {
+  tableName: string;
+  status: PhysicalDriftStatus;
+  metadataTable?: MetadataTableSnapshot;
+  physicalTable?: PhysicalTableSnapshot;
+}
+
+export interface PhysicalDriftResult {
+  tables: PhysicalTableDriftState[];
+  matchedCount: number;
+  metadataMissingCount: number;
+  physicalOnlyCount: number;
+}
+
+export interface DatabaseSchemaBundle {
+  scannedAt: string;
+  draft: DraftDatabaseSnapshot;
+  metadata: MetadataDatabaseSnapshot;
+  physical: PhysicalDatabaseSnapshot;
+  physicalDrift: PhysicalDriftResult;
 }
 
 export interface DisplayColumn extends ColumnDef {
@@ -193,6 +260,10 @@ export interface DisplayTableNodeData extends TableNodeData {
   displayStatus: DisplaySchemaStatus;
   statusOrigin: 'remote' | 'local' | 'both';
   isRemoteProjection?: boolean;
+  projectionSource?: 'metadata' | 'physical';
+  publishStatus?: DraftPublishStatus;
+  physicalDriftStatus?: PhysicalDriftStatus;
+  isReadonly?: boolean;
 }
 
 export interface DisplayTableNode extends Node<DisplayTableNodeData> {
@@ -284,8 +355,8 @@ export interface ColumnCompareState {
   columnName: string;
   status: SchemaStatus;
   source: 'remote' | 'local' | 'both';
-  localColumn?: ColumnDef;
-  remoteColumn?: RemoteColumnSnapshot;
+  localColumn?: DraftColumnSnapshot;
+  remoteColumn?: MetadataColumnSnapshot;
   displayStatus: DisplaySchemaStatus;
 }
 
@@ -294,15 +365,20 @@ export interface TableCompareState {
   status: SchemaStatus;
   source: 'remote' | 'local' | 'both';
   localNodeId?: string;
-  remoteTableId?: string;
+  draftTableId?: string;
+  metadataTableId?: string;
   groupId?: string;
   columns: ColumnCompareState[];
   displayStatus: DisplaySchemaStatus;
+  publishStatus?: DraftPublishStatus;
+  physicalDriftStatus?: PhysicalDriftStatus;
 }
 
 export interface DatabaseCompareResult {
   scannedAt: string;
-  remoteSnapshot: RemoteDatabaseSnapshot;
+  draftSnapshot: DraftDatabaseSnapshot;
+  metadataSnapshot: MetadataDatabaseSnapshot;
+  physicalDrift: PhysicalDriftResult;
   tables: TableCompareState[];
   pullPreview: string[];
   pushPreview: string[];
@@ -313,8 +389,8 @@ export interface DatabaseResourceDraftOpenResult {
   resource: DatabaseResourceSummary;
   fileId: string;
   document: DatabaseERDocument;
-  remoteSnapshot?: RemoteDatabaseSnapshot;
-  remoteSnapshotSource?: 'cached' | 'shallow';
+  schemaBundle?: DatabaseSchemaBundle;
+  schemaBundleSource?: 'cached' | 'shallow';
   scanError?: string;
 }
 
@@ -322,17 +398,17 @@ export interface DatabaseResourceDraftOpenInput {
   resource?: DatabaseResourceSummary;
   fileId?: string;
   openTab?: boolean;
-  refreshRemoteSnapshot?: boolean;
+  refreshSchemaBundle?: boolean;
 }
 
-export interface DatabaseRemoteSnapshotReadInput {
+export interface DatabaseSchemaBundleReadInput {
   resource?: DatabaseResourceSummary;
   fileId?: string;
 }
 
 export type DatabaseDiffScanStatus = 'success' | 'error';
 
-export interface DatabaseDiffScanEnqueueInput extends DatabaseRemoteSnapshotReadInput {
+export interface DatabaseDiffScanEnqueueInput extends DatabaseSchemaBundleReadInput {
   force?: boolean;
 }
 
@@ -341,3 +417,8 @@ export interface DatabaseDiffScanResult {
   status: DatabaseDiffScanStatus;
   message: string;
 }
+
+export type RemoteColumnSnapshot = MetadataColumnSnapshot;
+export type RemoteTableSnapshot = MetadataTableSnapshot;
+export type RemoteDatabaseSnapshot = MetadataDatabaseSnapshot;
+export type DatabaseRemoteSnapshotReadInput = DatabaseSchemaBundleReadInput;

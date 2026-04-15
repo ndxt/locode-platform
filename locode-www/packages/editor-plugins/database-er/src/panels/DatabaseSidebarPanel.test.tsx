@@ -452,7 +452,7 @@ describe('DatabaseSidebarPanel', () => {
       expect(screen.getByText('资源信息 · 共享 MySQL')).toBeInTheDocument();
     });
 
-    fireEvent.click(screen.getByRole('button', { name: '选中资源' }));
+    fireEvent.click(screen.getByRole('button', { name: '加入待关联' }));
 
     await waitFor(() => {
       expect(screen.queryByText('资源信息 · 共享 MySQL')).not.toBeInTheDocument();

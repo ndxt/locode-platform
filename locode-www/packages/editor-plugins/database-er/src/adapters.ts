@@ -2,6 +2,8 @@ import { normalizeDatabaseType } from './document';
 import type {
   ColumnDef,
   DatabaseCompareResult,
+  DatabaseERDocument,
+  DatabaseSchemaBundle,
   DatabaseSchemaApplyColumnDto,
   DatabaseSchemaApplyRequestDto,
   DatabaseSchemaApplyTableDto,
@@ -9,6 +11,17 @@ import type {
   DatabaseSchemaReadResponseDto,
   DatabaseSchemaReadTableDto,
   DatabaseType,
+  DraftColumnSnapshot,
+  DraftDatabaseSnapshot,
+  DraftTableSnapshot,
+  MetadataColumnSnapshot,
+  MetadataDatabaseSnapshot,
+  MetadataTableSnapshot,
+  PhysicalColumnSnapshot,
+  PhysicalDatabaseSnapshot,
+  PhysicalDriftResult,
+  PhysicalTableDriftState,
+  PhysicalTableSnapshot,
   RemoteColumnSnapshot,
   RemoteDatabaseSnapshot,
   RemoteTableSnapshot,
@@ -148,7 +161,16 @@ function normalizeReadTableDto(
   };
 }
 
-function cloneRemoteColumn(column: RemoteColumnSnapshot): RemoteColumnSnapshot {
+function cloneSchemaColumn<T extends {
+  name: string;
+  type: string;
+  isPrimaryKey?: boolean;
+  isForeignKey?: boolean;
+  comment?: string;
+  notNull?: boolean;
+  autoIncrement?: boolean;
+  defaultValue?: string;
+}>(column: T): T {
   return {
     name: column.name,
     type: column.type,
@@ -158,7 +180,7 @@ function cloneRemoteColumn(column: RemoteColumnSnapshot): RemoteColumnSnapshot {
     ...(column.notNull ? { notNull: true } : {}),
     ...(column.autoIncrement ? { autoIncrement: true } : {}),
     ...(column.defaultValue ? { defaultValue: column.defaultValue } : {}),
-  };
+  } as T;
 }
 
 function toRemoteColumnSnapshot(column: DatabaseSchemaReadColumnDto): RemoteColumnSnapshot {
@@ -263,13 +285,220 @@ export function toRemoteDatabaseSnapshot(
 export function cloneRemoteDatabaseSnapshot(
   snapshot: RemoteDatabaseSnapshot,
 ): RemoteDatabaseSnapshot {
+  return cloneMetadataDatabaseSnapshot(snapshot);
+}
+
+export function cloneDraftDatabaseSnapshot(
+  snapshot: DraftDatabaseSnapshot,
+): DraftDatabaseSnapshot {
   return {
     ...snapshot,
     tables: snapshot.tables.map((table) => ({
       ...table,
       position: { ...table.position },
-      columns: table.columns.map(cloneRemoteColumn),
+      columns: table.columns.map((column) => cloneSchemaColumn<DraftColumnSnapshot>(column)),
     })),
+  };
+}
+
+export function cloneMetadataDatabaseSnapshot(
+  snapshot: MetadataDatabaseSnapshot,
+): MetadataDatabaseSnapshot {
+  return {
+    ...snapshot,
+    tables: snapshot.tables.map((table) => ({
+      ...table,
+      position: { ...table.position },
+      columns: table.columns.map((column) => cloneSchemaColumn<MetadataColumnSnapshot>(column)),
+    })),
+  };
+}
+
+export function clonePhysicalDatabaseSnapshot(
+  snapshot: PhysicalDatabaseSnapshot,
+): PhysicalDatabaseSnapshot {
+  return {
+    ...snapshot,
+    tables: snapshot.tables.map((table) => ({
+      ...table,
+      position: { ...table.position },
+      columns: table.columns.map((column) => cloneSchemaColumn<PhysicalColumnSnapshot>(column)),
+    })),
+  };
+}
+
+export function clonePhysicalDriftResult(
+  drift: PhysicalDriftResult,
+): PhysicalDriftResult {
+  return {
+    ...drift,
+    tables: drift.tables.map((table) => ({
+      ...table,
+      ...(table.metadataTable
+        ? {
+            metadataTable: {
+              ...table.metadataTable,
+              position: { ...table.metadataTable.position },
+              columns: table.metadataTable.columns.map((column) =>
+                cloneSchemaColumn<MetadataColumnSnapshot>(column)
+              ),
+            },
+          }
+        : {}),
+      ...(table.physicalTable
+        ? {
+            physicalTable: {
+              ...table.physicalTable,
+              position: { ...table.physicalTable.position },
+              columns: table.physicalTable.columns.map((column) =>
+                cloneSchemaColumn<PhysicalColumnSnapshot>(column)
+              ),
+            },
+          }
+        : {}),
+    })),
+  };
+}
+
+export function cloneDatabaseSchemaBundle(
+  bundle: DatabaseSchemaBundle,
+): DatabaseSchemaBundle {
+  return {
+    ...bundle,
+    draft: cloneDraftDatabaseSnapshot(bundle.draft),
+    metadata: cloneMetadataDatabaseSnapshot(bundle.metadata),
+    physical: clonePhysicalDatabaseSnapshot(bundle.physical),
+    physicalDrift: clonePhysicalDriftResult(bundle.physicalDrift),
+  };
+}
+
+export function createEmptyDraftDatabaseSnapshot(
+  input: { id: string; name: string; databaseType?: DatabaseType },
+): DraftDatabaseSnapshot {
+  return {
+    id: input.id,
+    name: input.name,
+    ...(input.databaseType ? { databaseType: input.databaseType } : {}),
+    tables: [],
+  };
+}
+
+export function createEmptyMetadataDatabaseSnapshot(
+  input: { id: string; name: string; databaseType?: DatabaseType },
+): MetadataDatabaseSnapshot {
+  return {
+    id: input.id,
+    name: input.name,
+    ...(input.databaseType ? { databaseType: input.databaseType } : {}),
+    tables: [],
+  };
+}
+
+export function createEmptyPhysicalDatabaseSnapshot(
+  input: { id: string; name: string; databaseType?: DatabaseType },
+): PhysicalDatabaseSnapshot {
+  return {
+    id: input.id,
+    name: input.name,
+    ...(input.databaseType ? { databaseType: input.databaseType } : {}),
+    tables: [],
+  };
+}
+
+export function createEmptyPhysicalDriftResult(): PhysicalDriftResult {
+  return {
+    tables: [],
+    matchedCount: 0,
+    metadataMissingCount: 0,
+    physicalOnlyCount: 0,
+  };
+}
+
+export function createDatabaseSchemaBundle(input: {
+  scannedAt?: string;
+  draft: DraftDatabaseSnapshot;
+  metadata: MetadataDatabaseSnapshot;
+  physical: PhysicalDatabaseSnapshot;
+  physicalDrift?: PhysicalDriftResult;
+}): DatabaseSchemaBundle {
+  return {
+    scannedAt: input.scannedAt ?? new Date().toISOString(),
+    draft: cloneDraftDatabaseSnapshot(input.draft),
+    metadata: cloneMetadataDatabaseSnapshot(input.metadata),
+    physical: clonePhysicalDatabaseSnapshot(input.physical),
+    physicalDrift: input.physicalDrift
+      ? clonePhysicalDriftResult(input.physicalDrift)
+      : createEmptyPhysicalDriftResult(),
+  };
+}
+
+function toPersistedColumnSnapshot(
+  column: DraftColumnSnapshot | MetadataColumnSnapshot | PhysicalColumnSnapshot,
+): ColumnDef {
+  return {
+    name: column.name,
+    type: column.type,
+    ...(column.isPrimaryKey ? { isPrimaryKey: true } : {}),
+    ...(column.isForeignKey ? { isForeignKey: true } : {}),
+    ...(column.comment ? { comment: column.comment } : {}),
+    ...(column.notNull ? { notNull: true } : {}),
+    ...(column.autoIncrement ? { autoIncrement: true } : {}),
+    ...(column.defaultValue ? { defaultValue: column.defaultValue } : {}),
+  };
+}
+
+function resolveBaseSnapshotTables(bundle: DatabaseSchemaBundle): Array<DraftTableSnapshot | MetadataTableSnapshot> {
+  if (bundle.draft.tables.length > 0) {
+    return bundle.draft.tables;
+  }
+  return bundle.metadata.tables;
+}
+
+export function syncDocumentWithSchemaBundle(
+  document: DatabaseERDocument,
+  bundle: DatabaseSchemaBundle,
+): DatabaseERDocument {
+  const baseTables = resolveBaseSnapshotTables(bundle);
+  const nextName = bundle.draft.name || bundle.metadata.name || bundle.physical.name || document.name;
+  const nextDatabaseType =
+    bundle.draft.databaseType
+    ?? bundle.metadata.databaseType
+    ?? bundle.physical.databaseType
+    ?? document.databaseType;
+  if (baseTables.length === 0) {
+    return {
+      ...document,
+      name: nextName,
+      ...(nextDatabaseType ? { databaseType: nextDatabaseType } : {}),
+    };
+  }
+
+  const existingNodeByName = new Map(
+    document.nodes.map((node) => [node.data.tableName.trim().toUpperCase(), node]),
+  );
+  const nextNodes = baseTables.map((table, index) => {
+    const existingNode = existingNodeByName.get(table.tableName.trim().toUpperCase());
+    return {
+      id: existingNode?.id ?? table.id ?? `table-${index + 1}`,
+      type: 'table' as const,
+      position: existingNode?.position ?? { ...table.position },
+      data: {
+        tableName: table.tableName,
+        columns: table.columns.map((column) => toPersistedColumnSnapshot(column)),
+        ...(existingNode?.data.groupId ?? table.groupId
+          ? { groupId: existingNode?.data.groupId ?? table.groupId }
+          : {}),
+      },
+    };
+  });
+  const validNodeIds = new Set(nextNodes.map((node) => node.id));
+
+  return {
+    ...document,
+    name: nextName,
+    ...(nextDatabaseType ? { databaseType: nextDatabaseType } : {}),
+    nodes: nextNodes,
+    edges: document.edges.filter((edge) => validNodeIds.has(edge.source) && validNodeIds.has(edge.target)),
   };
 }
 

@@ -22,22 +22,31 @@ interface TableNodeProps extends NodeProps<InteractiveTableNode> {
 
 type TableHeaderAction = 'diff' | 'pull' | 'push';
 
-function getHeaderActions(status: InteractiveTableNode['data']['displayStatus']) {
+function getHeaderActions(
+  status: InteractiveTableNode['data']['displayStatus'],
+  isReadonly?: boolean,
+) {
   switch (status) {
     case 'different':
-      return ['diff', 'pull', 'push'] as TableHeaderAction[];
+      return isReadonly ? (['diff'] as TableHeaderAction[]) : (['diff', 'pull', 'push'] as TableHeaderAction[]);
     case 'local_only':
     case 'deleted_intent':
-      return ['diff', 'push'] as TableHeaderAction[];
+      return isReadonly ? (['diff'] as TableHeaderAction[]) : (['diff', 'push'] as TableHeaderAction[]);
     case 'remote_missing':
-      return ['diff', 'pull'] as TableHeaderAction[];
+      return isReadonly ? (['diff'] as TableHeaderAction[]) : (['diff', 'pull'] as TableHeaderAction[]);
     case 'synced':
     default:
       return [] as TableHeaderAction[];
   }
 }
 
-function canEditTable(status: InteractiveTableNode['data']['displayStatus']) {
+function canEditTable(
+  status: InteractiveTableNode['data']['displayStatus'],
+  isReadonly?: boolean,
+) {
+  if (isReadonly) {
+    return false;
+  }
   switch (status) {
     case 'synced':
     case 'different':
@@ -47,6 +56,19 @@ function canEditTable(status: InteractiveTableNode['data']['displayStatus']) {
     case 'remote_missing':
     default:
       return false;
+  }
+}
+
+function getPublishStatusLabel(status: InteractiveTableNode['data']['publishStatus']) {
+  switch (status) {
+    case 'S':
+      return '已发布';
+    case 'W':
+      return '待发布';
+    case 'N':
+      return '未发布';
+    default:
+      return undefined;
   }
 }
 
@@ -104,8 +126,14 @@ export function TableNode({
   data,
   selected,
 }: TableNodeProps) {
-  const headerActions = getHeaderActions(data.displayStatus);
-  const editable = canEditTable(data.displayStatus);
+  const headerActions = getHeaderActions(data.displayStatus, data.isReadonly);
+  const editable = canEditTable(data.displayStatus, data.isReadonly) && Boolean(data.onEditTable);
+  const publishStatusLabel = getPublishStatusLabel(data.publishStatus);
+  const projectionLabel = data.projectionSource === 'physical'
+    ? '真实表'
+    : data.isRemoteProjection
+      ? '已发布'
+      : undefined;
 
   return (
     <div
@@ -133,6 +161,12 @@ export function TableNode({
             {renderStatusIcon(data.displayStatus)}
           </span>
           <span className="er-table-node__title">{data.tableName}</span>
+          {publishStatusLabel ? (
+            <span className="er-status-badge er-status-badge--synced">{publishStatusLabel}</span>
+          ) : null}
+          {projectionLabel ? (
+            <span className="er-status-badge er-status-badge--remote_missing">{projectionLabel}</span>
+          ) : null}
         </div>
         <div className="er-table-node__header-meta">
           {editable || headerActions.length > 0 ? (

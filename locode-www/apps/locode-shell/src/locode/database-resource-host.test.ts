@@ -1,13 +1,20 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PluginFileSystemService, PluginPersistenceService } from '@shenbi/editor-plugin-api';
 import { useBackgroundTaskStore } from '@shenbi/editor-ui';
+import {
+  createDatabaseSchemaBundle,
+  createEmptyDraftDatabaseSnapshot,
+  createEmptyMetadataDatabaseSnapshot,
+  type DatabaseSchemaBundle,
+  type PhysicalDatabaseSnapshot,
+} from '@shenbi/editor-plugin-database-er';
 import type { LocodeDatabaseResourceApi } from './database-resources';
 import {
   enqueueLocodeDatabaseDiffScan,
   listLocodeDatabaseResourceList,
   listLocodeReferenceableDatabaseResources,
   openLocodeDatabaseResourceDraft,
-  readCachedLocodeDatabaseRemoteSnapshot,
+  readCachedLocodeDatabaseSchemaBundle,
   testLocodeDatabaseResourceConnection,
   unbindLocodeDatabaseResource,
   type LocodeDatabaseCommandContext,
@@ -69,6 +76,79 @@ function createMemoryFilesystem(): PluginFileSystemService & {
   };
 }
 
+function createPhysicalSnapshot(resource: { serviceId: string; serviceName: string }, tables: PhysicalDatabaseSnapshot['tables'] = []): PhysicalDatabaseSnapshot {
+  return {
+    id: resource.serviceId,
+    name: resource.serviceName,
+    databaseType: 'postgresql',
+    tables,
+  };
+}
+
+function createSchemaBundle(
+  resource: { serviceId: string; serviceName: string },
+  options?: {
+    draftTables?: DatabaseSchemaBundle['draft']['tables'];
+    metadataTables?: DatabaseSchemaBundle['metadata']['tables'];
+    physicalTables?: PhysicalDatabaseSnapshot['tables'];
+  },
+): DatabaseSchemaBundle {
+  const draftTables = options?.draftTables ?? [];
+  const metadataTables = options?.metadataTables ?? [];
+  const physicalTables = options?.physicalTables ?? [];
+  const metadataByName = new Map(metadataTables.map((table) => [table.tableName.toUpperCase(), table]));
+  const physicalByName = new Map(physicalTables.map((table) => [table.tableName.toUpperCase(), table]));
+
+  return createDatabaseSchemaBundle({
+    draft: {
+      ...createEmptyDraftDatabaseSnapshot({
+        id: resource.serviceId,
+        name: resource.serviceName,
+        databaseType: 'postgresql',
+      }),
+      tables: draftTables,
+    },
+    metadata: {
+      ...createEmptyMetadataDatabaseSnapshot({
+        id: resource.serviceId,
+        name: resource.serviceName,
+        databaseType: 'postgresql',
+      }),
+      tables: metadataTables,
+    },
+    physical: createPhysicalSnapshot(resource, physicalTables),
+    physicalDrift: {
+      tables: [
+        ...metadataTables.map((table) => {
+          const physicalTable = physicalByName.get(table.tableName.toUpperCase());
+          return physicalTable
+            ? {
+                tableName: table.tableName,
+                status: 'matched' as const,
+                metadataTable: table,
+                physicalTable,
+              }
+            : {
+                tableName: table.tableName,
+                status: 'metadata_missing_in_physical' as const,
+                metadataTable: table,
+              };
+        }),
+        ...physicalTables
+          .filter((table) => !metadataByName.has(table.tableName.toUpperCase()))
+          .map((table) => ({
+            tableName: table.tableName,
+            status: 'physical_only' as const,
+            physicalTable: table,
+          })),
+      ],
+      matchedCount: metadataTables.filter((table) => physicalByName.has(table.tableName.toUpperCase())).length,
+      metadataMissingCount: metadataTables.filter((table) => !physicalByName.has(table.tableName.toUpperCase())).length,
+      physicalOnlyCount: physicalTables.filter((table) => !metadataByName.has(table.tableName.toUpperCase())).length,
+    },
+  });
+}
+
 function createApi(overrides: Partial<LocodeDatabaseResourceApi> = {}): LocodeDatabaseResourceApi {
   return {
     listResources: vi.fn(async () => []),
@@ -91,27 +171,14 @@ function createApi(overrides: Partial<LocodeDatabaseResourceApi> = {}): LocodeDa
     unbindResource: vi.fn(async () => undefined),
     deleteResource: vi.fn(async () => undefined),
     readPhysicalSchema: vi.fn(async (resource) => ({
-      id: resource.serviceId,
-      name: resource.serviceName,
-      databaseType: 'postgresql' as const,
-      tables: [],
+      ...createPhysicalSnapshot(resource),
     })),
-    scanPhysicalSchema: vi.fn(async (resource, options) => {
-      options?.onProgress?.({ current: 0, total: 1 });
-      options?.onProgress?.({ current: 1, total: 1, tableName: 'CUSTOMER' });
-      return {
-        id: resource.serviceId,
-        name: resource.serviceName,
-        databaseType: 'postgresql' as const,
-        tables: [
-          {
-            id: 'table-1',
-            tableName: 'CUSTOMER',
-            position: { x: 80, y: 80 },
-            columns: [],
-          },
-        ],
-      };
+    scanSchemaBundle: vi.fn(async (resource, options) => {
+      options?.onProgress?.({ stage: 'physical', current: 0, total: 0, message: '读取真实表' });
+      options?.onProgress?.({ stage: 'draft', current: 0, total: 0, message: '读取草稿 0/0' });
+      options?.onProgress?.({ stage: 'metadata', current: 0, total: 0, message: '读取已发布元数据 0/0' });
+      options?.onProgress?.({ stage: 'compare', current: 0, total: 0, message: '计算差异' });
+      return createSchemaBundle(resource);
     }),
     ...overrides,
   };
@@ -149,8 +216,8 @@ describe('database resource host helpers', () => {
     expect(firstOpen?.fileId).toBe('file-1');
     expect(firstOpen?.document.name).toBe('本地 PostgreSQL');
     expect(firstOpen?.document.databaseType).toBe('postgresql');
-    expect(firstOpen?.remoteSnapshot?.id).toBe('svc-1');
-    expect(firstOpen?.remoteSnapshotSource).toBe('shallow');
+    expect(firstOpen?.schemaBundle?.physical.id).toBe('svc-1');
+    expect(firstOpen?.schemaBundleSource).toBe('shallow');
     expect(secondOpen?.fileId).toBe('file-1');
     expect(filesystem.createFile).toHaveBeenCalledTimes(1);
     expect(api.readPhysicalSchema).toHaveBeenCalledTimes(1);
@@ -224,12 +291,12 @@ describe('database resource host helpers', () => {
     const refreshedOpen = await openLocodeDatabaseResourceDraft(context, api, {
       resource,
       openTab: false,
-      refreshRemoteSnapshot: true,
+      refreshSchemaBundle: true,
     });
 
-    expect(firstOpen?.remoteSnapshot?.id).toBe('svc-success-1');
-    expect(secondOpen?.remoteSnapshot?.id).toBe('svc-success-1');
-    expect(refreshedOpen?.remoteSnapshot?.id).toBe('svc-success-1');
+    expect(firstOpen?.schemaBundle?.physical.id).toBe('svc-success-1');
+    expect(secondOpen?.schemaBundle?.physical.id).toBe('svc-success-1');
+    expect(refreshedOpen?.schemaBundle?.physical.id).toBe('svc-success-1');
     expect(api.readPhysicalSchema).toHaveBeenCalledTimes(2);
   });
 
@@ -264,7 +331,7 @@ describe('database resource host helpers', () => {
     const refreshedOpen = await openLocodeDatabaseResourceDraft(context, api, {
       resource,
       openTab: false,
-      refreshRemoteSnapshot: true,
+      refreshSchemaBundle: true,
     });
 
     expect(firstOpen?.scanError).toBe('后端500');
@@ -282,17 +349,12 @@ describe('database resource host helpers', () => {
       filesystem,
       persistence,
     };
-    let resolveScan: ((value: {
-      id: string;
-      name: string;
-      databaseType: 'postgresql';
-      tables: [];
-    }) => void) | undefined;
-    const scanPhysicalSchema = vi.fn(async (_resource: any, _options?: any) => await new Promise<any>((resolve) => {
+    let resolveScan: ((value: DatabaseSchemaBundle) => void) | undefined;
+    const scanSchemaBundle = vi.fn(async (_resource: any, _options?: any) => await new Promise<any>((resolve) => {
       resolveScan = resolve;
     }));
     const api = createApi({
-      scanPhysicalSchema,
+      scanSchemaBundle,
     });
     const resource = {
       serviceId: 'svc-scan-1',
@@ -316,13 +378,8 @@ describe('database resource host helpers', () => {
     await new Promise((resolve) => {
       setTimeout(resolve, 0);
     });
-    expect(scanPhysicalSchema).toHaveBeenCalledTimes(1);
-    resolveScan?.({
-      id: 'svc-scan-1',
-      name: '权威扫描',
-      databaseType: 'postgresql',
-      tables: [],
-    });
+    expect(scanSchemaBundle).toHaveBeenCalledTimes(1);
+    resolveScan?.(createSchemaBundle(resource));
 
     await expect(firstRequest).resolves.toEqual({
       taskId: 'database-diff:svc-scan-1',
@@ -345,26 +402,32 @@ describe('database resource host helpers', () => {
       filesystem,
       persistence,
     };
-    const api = createApi({
-      scanPhysicalSchema: vi.fn(async () => ({
-        id: 'svc-cache-scan-1',
-        name: '缓存扫描',
-        databaseType: 'postgresql' as const,
-        tables: [
-          {
-            id: 'table-1',
-            tableName: 'CUSTOMER',
-            position: { x: 80, y: 80 },
-            columns: [],
-          },
-        ],
-      })),
-    });
     const resource = {
       serviceId: 'svc-cache-scan-1',
       serviceName: '缓存扫描',
       dbtype: 'postgresql' as const,
     };
+    const cachedBundle = createSchemaBundle(resource, {
+      metadataTables: [
+        {
+          id: 'table-1',
+          tableName: 'CUSTOMER',
+          position: { x: 80, y: 80 },
+          columns: [],
+        },
+      ],
+      physicalTables: [
+        {
+          id: 'svc-cache-scan-1:CUSTOMER',
+          tableName: 'CUSTOMER',
+          position: { x: 80, y: 80 },
+          columns: [],
+        },
+      ],
+    });
+    const api = createApi({
+      scanSchemaBundle: vi.fn(async () => cachedBundle),
+    });
 
     const opened = await openLocodeDatabaseResourceDraft(context, api, {
       resource,
@@ -376,22 +439,10 @@ describe('database resource host helpers', () => {
     });
 
     await expect(
-      readCachedLocodeDatabaseRemoteSnapshot(context, api, {
+      readCachedLocodeDatabaseSchemaBundle(context, api, {
         fileId: opened!.fileId,
       }),
-    ).resolves.toEqual({
-      id: 'svc-cache-scan-1',
-      name: '缓存扫描',
-      databaseType: 'postgresql',
-      tables: [
-        {
-          id: 'table-1',
-          tableName: 'CUSTOMER',
-          position: { x: 80, y: 80 },
-          columns: [],
-        },
-      ],
-    });
+    ).resolves.toEqual(cachedBundle);
   });
 
   it('merges persisted draft bindings into the resource list and disables create without runtime context', async () => {

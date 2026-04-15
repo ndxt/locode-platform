@@ -120,7 +120,7 @@ describe('database compare helpers', () => {
   it('push writes local-only and different changes into remote snapshot', () => {
     const document = createEmptyDatabaseDocument('demo');
     const compareResult = compareDatabaseSchemas(document, createMockRemoteSnapshot(document));
-    const pushedSnapshot = applyPushToRemoteSnapshot(document, compareResult.remoteSnapshot, compareResult);
+    const pushedSnapshot = applyPushToRemoteSnapshot(document, compareResult.metadataSnapshot, compareResult);
     const orderItem = pushedSnapshot.tables.find((table) => table.tableName === 'ORDER_ITEM');
     const salesOrder = pushedSnapshot.tables.find((table) => table.tableName === 'SALES_ORDER');
 

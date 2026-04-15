@@ -1,7 +1,9 @@
 import CryptoJS from 'crypto-js';
 import { Base64 } from 'js-base64';
 
-type CryptoWordArray = {
+type CryptoWordArray = CryptoJS.lib.WordArray;
+
+type WordArrayLike = {
   words: number[];
   sigBytes: number;
 };
@@ -14,7 +16,7 @@ type GlobalSecurityCompat = typeof globalThis & {
 
 const SECURITY_PREFIXES = ['cipher:', 'aescbc:', 'encode:'] as const;
 
-function isWordArrayLike(value: unknown): value is CryptoWordArray {
+function isWordArrayLike(value: unknown): value is WordArrayLike {
   return (
     Boolean(value) &&
     typeof value === 'object' &&
@@ -28,7 +30,7 @@ function resolveWordArray(value: unknown): CryptoWordArray | undefined {
     return CryptoJS.enc.Utf8.parse(value);
   }
   if (isWordArrayLike(value)) {
-    return value;
+    return value as CryptoWordArray;
   }
   return undefined;
 }

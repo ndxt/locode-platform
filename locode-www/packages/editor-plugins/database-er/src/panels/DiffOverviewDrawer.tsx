@@ -8,6 +8,7 @@ export interface DiffOverviewDrawerProps {
   open: boolean;
   focusedTableName: string | undefined;
   filters: SchemaStatus[];
+  readOnly?: boolean;
   onClose: () => void;
   onFiltersChange: (filters: SchemaStatus[]) => void;
   onFocusTable: (tableName: string) => void;
@@ -20,23 +21,23 @@ export interface DiffOverviewDrawerProps {
 
 const FILTER_OPTIONS: Array<{ value: SchemaStatus; label: string }> = [
   { value: 'synced', label: '已同步' },
-  { value: 'remote_only', label: '远端缺失' },
-  { value: 'local_only', label: 'ER仅有' },
-  { value: 'different', label: '已差异' },
+  { value: 'remote_only', label: '已发布仅有' },
+  { value: 'local_only', label: '草稿仅有' },
+  { value: 'different', label: '有差异' },
 ];
 
 type DrawerTableAction = 'diff' | 'pull' | 'push';
 
-function getTableActions(status: DisplaySchemaStatus | SchemaStatus) {
+function getTableActions(status: DisplaySchemaStatus | SchemaStatus, readOnly?: boolean) {
   switch (status) {
     case 'different':
-      return ['diff', 'pull', 'push'] as DrawerTableAction[];
+      return readOnly ? (['diff'] as DrawerTableAction[]) : (['diff', 'pull', 'push'] as DrawerTableAction[]);
     case 'local_only':
     case 'deleted_intent':
-      return ['diff', 'push'] as DrawerTableAction[];
+      return readOnly ? (['diff'] as DrawerTableAction[]) : (['diff', 'push'] as DrawerTableAction[]);
     case 'remote_missing':
     case 'remote_only':
-      return ['diff', 'pull'] as DrawerTableAction[];
+      return readOnly ? (['diff'] as DrawerTableAction[]) : (['diff', 'pull'] as DrawerTableAction[]);
     case 'synced':
     default:
       return [] as DrawerTableAction[];
@@ -49,11 +50,11 @@ function getStatusLabel(status: DisplaySchemaStatus | SchemaStatus) {
       return '主动删除';
     case 'remote_missing':
     case 'remote_only':
-      return '远端缺失';
+      return '已发布仅有';
     case 'local_only':
-      return 'ER仅有';
+      return '草稿仅有';
     case 'different':
-      return '已差异';
+      return '有差异';
     default:
       return '已同步';
   }
@@ -62,11 +63,11 @@ function getStatusLabel(status: DisplaySchemaStatus | SchemaStatus) {
 function getOriginLabel(source: TableCompareState['source']) {
   switch (source) {
     case 'remote':
-      return '来源：真实库';
+      return '来源：已发布元数据';
     case 'local':
-      return '来源：ER';
+      return '来源：草稿';
     default:
-      return '来源：双端';
+      return '来源：草稿 / 已发布元数据';
   }
 }
 
@@ -75,6 +76,7 @@ export function DiffOverviewDrawer({
   open,
   focusedTableName,
   filters,
+  readOnly,
   onClose,
   onFiltersChange,
   onFocusTable,
@@ -104,7 +106,7 @@ export function DiffOverviewDrawer({
         <div>
           <h3 className="er-diff-drawer__title">差异总览</h3>
           <p className="er-diff-drawer__subtitle">
-            {compareResult ? `最近扫描：${new Date(compareResult.scannedAt).toLocaleString()}` : '点击 Diff 开始对比真实库'}
+            {compareResult ? `最近扫描：${new Date(compareResult.scannedAt).toLocaleString()}` : '点击 Diff 开始对比草稿与已发布元数据'}
           </p>
         </div>
         <button type="button" className="er-diff-drawer__close" onClick={onClose}>
@@ -112,24 +114,26 @@ export function DiffOverviewDrawer({
         </button>
       </div>
 
-      <div className="er-diff-drawer__toolbar">
-        <button
-          type="button"
-          className="er-diff-drawer__action er-diff-drawer__action--pull"
-          onClick={onPullAll}
-        >
-          <Download size={14} />
-          <span>同步全部</span>
-        </button>
-        <button
-          type="button"
-          className="er-diff-drawer__action er-diff-drawer__action--push"
-          onClick={onPushAll}
-        >
-          <Upload size={14} />
-          <span>发布全部</span>
-        </button>
-      </div>
+      {!readOnly ? (
+        <div className="er-diff-drawer__toolbar">
+          <button
+            type="button"
+            className="er-diff-drawer__action er-diff-drawer__action--pull"
+            onClick={onPullAll}
+          >
+            <Download size={14} />
+            <span>同步全部</span>
+          </button>
+          <button
+            type="button"
+            className="er-diff-drawer__action er-diff-drawer__action--push"
+            onClick={onPushAll}
+          >
+            <Upload size={14} />
+            <span>发布全部</span>
+          </button>
+        </div>
+      ) : null}
 
       <div className="er-diff-drawer__filters">
         {FILTER_OPTIONS.map((option) => {
@@ -153,7 +157,7 @@ export function DiffOverviewDrawer({
       </div>
 
       {!compareResult ? (
-        <div className="er-diff-drawer__empty">尚未执行 Diff，暂无对比结果。</div>
+        <div className="er-diff-drawer__empty">尚未执行 Diff，暂无草稿与已发布元数据对比结果。</div>
       ) : visibleTables.length === 0 ? (
         <div className="er-diff-drawer__empty">当前筛选下没有差异项。</div>
       ) : (
@@ -174,7 +178,7 @@ export function DiffOverviewDrawer({
                   <div className="er-diff-drawer__card-meta">{getOriginLabel(table.source)}</div>
                 </div>
                 {(() => {
-                  const actions = getTableActions(table.displayStatus ?? table.status);
+                  const actions = getTableActions(table.displayStatus ?? table.status, readOnly);
                   if (actions.length === 0) {
                     return null;
                   }
