@@ -1,8 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import * as antd from 'antd';
 import { Eye, Plus } from 'lucide-react';
-import type { DatabaseResourceReferenceItem } from '../types';
-import { areServiceIdSelectionsEqual } from './database-resource-reference-items';
+import type { BackendDatabaseType, DatabaseResourceReferenceItem } from '../types';
 
 export interface DatabaseResourceReferenceModalProps {
   open: boolean;
@@ -12,13 +11,44 @@ export interface DatabaseResourceReferenceModalProps {
   canCreate?: boolean;
   disabledReason?: string;
   items: DatabaseResourceReferenceItem[];
-  initialSelectedServiceIds: string[];
   selectedServiceIds: string[];
   onSelectionChange: (serviceIds: string[]) => void;
   onCancel: () => void;
   onSubmit: () => Promise<void>;
   onViewDetail: (resource: DatabaseResourceReferenceItem) => void;
   onCreate?: () => void;
+}
+
+interface DatabaseBrandMeta {
+  label: string;
+  abbr: string;
+  background: string;
+  color: string;
+}
+
+const DATABASE_BRAND_META: Record<string, DatabaseBrandMeta> = {
+  mysql: { label: 'MySQL', abbr: 'MY', background: '#e8f0fe', color: '#1a73e8' },
+  postgresql: { label: 'PostgreSQL', abbr: 'PG', background: '#e6f4f1', color: '#0d7e6d' },
+  oracle: { label: 'Oracle', abbr: 'OR', background: '#fde8e8', color: '#c5221f' },
+  sqlserver: { label: 'SQL Server', abbr: 'MS', background: '#f3e8fd', color: '#7c3aed' },
+  clickhouse: { label: 'ClickHouse', abbr: 'CH', background: '#fef3c7', color: '#b45309' },
+  dm: { label: '达梦 DM', abbr: 'DM', background: '#fce7f3', color: '#be185d' },
+  kingbase: { label: 'Kingbase', abbr: 'KB', background: '#dbeafe', color: '#2563eb' },
+  sqlite: { label: 'SQLite', abbr: 'SQ', background: '#e0f2fe', color: '#0284c7' },
+  h2: { label: 'H2', abbr: 'H2', background: '#ecfdf5', color: '#059669' },
+};
+
+const DEFAULT_DATABASE_BRAND_META: DatabaseBrandMeta = {
+  label: '数据库',
+  abbr: 'DB',
+  background: '#f1f5f9',
+  color: '#475569',
+};
+
+function getDatabaseBrandMeta(dbtype: BackendDatabaseType | undefined): DatabaseBrandMeta {
+  return dbtype
+    ? (DATABASE_BRAND_META[dbtype] ?? DEFAULT_DATABASE_BRAND_META)
+    : DEFAULT_DATABASE_BRAND_META;
 }
 
 function matchesKeyword(resource: DatabaseResourceReferenceItem, keyword: string): boolean {
@@ -37,9 +67,30 @@ function matchesKeyword(resource: DatabaseResourceReferenceItem, keyword: string
     resource.serviceUrl,
     resource.serviceDesc,
     resource.dbtype,
+    resource.databaseTypeLabel,
+    resource.host,
+    resource.instanceName,
   ]
     .filter((value): value is string => Boolean(value))
     .some((value) => value.toLowerCase().includes(normalizedKeyword));
+}
+
+function DatabaseBrandIcon({ dbtype }: { dbtype: BackendDatabaseType | undefined }) {
+  const meta = getDatabaseBrandMeta(dbtype);
+
+  return (
+    <span
+      className="database-resource-reference-modal__brand-icon"
+      style={{
+        backgroundColor: meta.background,
+        color: meta.color,
+      }}
+      title={meta.label}
+      aria-label={meta.label}
+    >
+      {meta.abbr}
+    </span>
+  );
 }
 
 export function DatabaseResourceReferenceModal({
@@ -50,7 +101,6 @@ export function DatabaseResourceReferenceModal({
   canCreate = true,
   disabledReason,
   items,
-  initialSelectedServiceIds,
   selectedServiceIds,
   onSelectionChange,
   onCancel,
@@ -71,17 +121,11 @@ export function DatabaseResourceReferenceModal({
     () => items.filter((resource) => matchesKeyword(resource, keyword)),
     [items, keyword],
   );
-  const hasSelectionChanges = useMemo(
-    () => !areServiceIdSelectionsEqual(initialSelectedServiceIds, selectedServiceIds),
-    [initialSelectedServiceIds, selectedServiceIds],
-  );
 
-  const toggleSelection = (serviceId: string, checked: boolean) => {
-    const nextSelectedServiceIds = checked
-      ? selectedServiceIds.includes(serviceId)
-        ? selectedServiceIds
-        : [...selectedServiceIds, serviceId]
-      : selectedServiceIds.filter((currentServiceId) => currentServiceId !== serviceId);
+  const toggleSelection = (serviceId: string) => {
+    const nextSelectedServiceIds = selectedServiceIdSet.has(serviceId)
+      ? selectedServiceIds.filter((currentServiceId) => currentServiceId !== serviceId)
+      : [...selectedServiceIds, serviceId];
 
     onSelectionChange(nextSelectedServiceIds);
   };
@@ -90,8 +134,13 @@ export function DatabaseResourceReferenceModal({
     <antd.Modal
       open={open}
       title="引用资源"
-      width={760}
+      width={980}
       destroyOnHidden
+      styles={{
+        header: { padding: '24px 28px 0' },
+        body: { padding: '18px 28px 24px' },
+        footer: { padding: '0 28px 26px', marginTop: 18 },
+      }}
       maskClosable={!submitting}
       keyboard={!submitting}
       onCancel={() => {
@@ -108,12 +157,12 @@ export function DatabaseResourceReferenceModal({
           key="submit"
           type="primary"
           loading={submitting}
-          disabled={!canManageSelection || !hasSelectionChanges}
+          disabled={!canManageSelection || selectedServiceIds.length === 0}
           onClick={() => {
             void onSubmit();
           }}
         >
-          保存引用
+          关联资源
         </antd.Button>,
       ]}
     >
@@ -129,6 +178,7 @@ export function DatabaseResourceReferenceModal({
           />
           {onCreate ? (
             <antd.Button
+              type="primary"
               icon={<Plus size={14} />}
               disabled={!canCreate || submitting}
               onClick={onCreate}
@@ -140,80 +190,87 @@ export function DatabaseResourceReferenceModal({
 
         {disabledReason ? <antd.Alert showIcon type="warning" message={disabledReason} /> : null}
 
-        <div className="database-resource-reference-modal__list">
-          {loading ? (
-            <div className="database-resource-reference-modal__empty">
-              <antd.Spin size="small" />
-              <span>正在加载资源列表...</span>
-            </div>
-          ) : filteredItems.length === 0 ? (
-            <div className="database-resource-reference-modal__empty">
-              <antd.Empty
-                image={antd.Empty.PRESENTED_IMAGE_SIMPLE}
-                description={keyword ? '没有匹配的数据库资源' : '当前没有可管理的数据库资源'}
-              >
-                {!keyword && onCreate ? (
-                  <antd.Button onClick={onCreate} disabled={!canCreate || submitting}>
-                    新增资源
-                  </antd.Button>
-                ) : null}
-              </antd.Empty>
-            </div>
-          ) : (
-            filteredItems.map((resource) => {
+        {loading ? (
+          <div className="database-resource-reference-modal__empty">
+            <antd.Spin size="small" />
+            <span>正在加载资源列表...</span>
+          </div>
+        ) : filteredItems.length === 0 ? (
+          <div className="database-resource-reference-modal__empty">
+            <antd.Empty
+              image={antd.Empty.PRESENTED_IMAGE_SIMPLE}
+              description={keyword ? '没有匹配的数据库资源' : '当前没有可引用的数据库资源'}
+            >
+              {!keyword && onCreate ? (
+                <antd.Button type="primary" onClick={onCreate} disabled={!canCreate || submitting}>
+                  新增资源
+                </antd.Button>
+              ) : null}
+            </antd.Empty>
+          </div>
+        ) : (
+          <div className="database-resource-reference-modal__grid">
+            {filteredItems.map((resource) => {
               const isSelected = selectedServiceIdSet.has(resource.serviceId);
               return (
                 <div
                   key={resource.serviceId}
-                  className={`database-resource-reference-modal__item ${isSelected ? 'database-resource-reference-modal__item--selected' : ''}`}
+                  role="button"
+                  tabIndex={0}
+                  aria-pressed={isSelected}
+                  aria-label={`选择资源 ${resource.serviceName}`}
+                  className={`database-resource-reference-modal__card ${isSelected ? 'database-resource-reference-modal__card--selected' : ''}`}
+                  onClick={() => {
+                    if (!canManageSelection || submitting) {
+                      return;
+                    }
+                    toggleSelection(resource.serviceId);
+                  }}
+                  onKeyDown={(event) => {
+                    if (event.key !== 'Enter' && event.key !== ' ') {
+                      return;
+                    }
+                    event.preventDefault();
+                    if (!canManageSelection || submitting) {
+                      return;
+                    }
+                    toggleSelection(resource.serviceId);
+                  }}
                 >
-                  <antd.Checkbox
-                    checked={isSelected}
-                    disabled={!canManageSelection || submitting}
-                    className="database-resource-reference-modal__checkbox"
-                    aria-label={`选择资源 ${resource.serviceName}`}
-                    onChange={(event) => {
-                      toggleSelection(resource.serviceId, event.target.checked);
+                  <antd.Button
+                    type="text"
+                    size="small"
+                    aria-label="查看信息"
+                    title="查看信息"
+                    className="database-resource-reference-modal__detail-button"
+                    icon={<Eye size={14} />}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      onViewDetail(resource);
+                    }}
+                    onKeyDown={(event) => {
+                      event.stopPropagation();
                     }}
                   />
 
-                  <div className="database-resource-reference-modal__item-main">
-                    <div className="database-resource-reference-modal__item-title-row">
-                      <span className="database-resource-reference-modal__item-title">
+                  <div className="database-resource-reference-modal__card-main">
+                    <DatabaseBrandIcon dbtype={resource.resolvedDbtype ?? resource.dbtype} />
+                    <div className="database-resource-reference-modal__card-content">
+                      <div className="database-resource-reference-modal__card-title">
                         {resource.serviceName}
-                      </span>
-                      <antd.Tag className="database-resource-reference-modal__item-status-tag">
-                        {isSelected ? '已引用' : '未引用'}
-                      </antd.Tag>
-                      {resource.dbtype ? (
-                        <antd.Tag className="database-resource-reference-modal__item-tag">
-                          {resource.dbtype}
-                        </antd.Tag>
-                      ) : null}
+                      </div>
+                      <div className="database-resource-reference-modal__card-subtitle">
+                        <span>{resource.host}</span>
+                        <span className="database-resource-reference-modal__card-separator">/</span>
+                        <span>{resource.instanceName}</span>
+                      </div>
                     </div>
-                    <div className="database-resource-reference-modal__item-meta">
-                      <span>{resource.serviceId}</span>
-                      {resource.serviceUrl ? <span>{resource.serviceUrl}</span> : null}
-                      {resource.serviceDesc ? <span>{resource.serviceDesc}</span> : null}
-                    </div>
-                  </div>
-
-                  <div className="database-resource-reference-modal__item-actions">
-                    <antd.Button
-                      type="link"
-                      icon={<Eye size={14} />}
-                      onClick={() => {
-                        onViewDetail(resource);
-                      }}
-                    >
-                      查看信息
-                    </antd.Button>
                   </div>
                 </div>
               );
-            })
-          )}
-        </div>
+            })}
+          </div>
+        )}
       </div>
     </antd.Modal>
   );

@@ -1,11 +1,12 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import * as antd from 'antd';
 import {
   getPluginCommandAccess,
   getPluginFeedbackAccess,
   getPluginStorageAccess,
   type SidebarTabRenderContext,
 } from '@shenbi/editor-plugin-api';
-import { Database, Link2, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Database, Link2, Pencil, Plus, Trash2, Unplug } from 'lucide-react';
 import { compareDatabaseSchemas } from '../compare';
 import {
   createEmptyDatabaseDocument,
@@ -20,12 +21,8 @@ import {
 import { mapBackendDatabaseTypeToDatabaseType } from '../resource-adapters';
 import { useDatabaseErStore } from '../store';
 import { DatabaseResourceCreateModal } from './DatabaseResourceCreateModal';
-import { DatabaseResourceDetailModal } from './DatabaseResourceDetailModal';
 import { DatabaseResourceReferenceModal } from './DatabaseResourceReferenceModal';
-import {
-  buildDatabaseResourceReferenceItems,
-  diffDatabaseResourceReferenceSelection,
-} from './database-resource-reference-items';
+import { buildDatabaseResourceReferenceItems } from './database-resource-reference-items';
 import type {
   DatabaseERDocument,
   DatabaseResourceCreateInput,
@@ -120,6 +117,37 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
     () => (pluginContext ? getPluginFeedbackAccess(pluginContext) : undefined),
     [pluginContext],
   );
+  const confirmAction = useCallback(
+    async (message: string) => {
+      if (feedbackAccess?.dialogs?.confirm) {
+        return await feedbackAccess.dialogs.confirm(message);
+      }
+      return await new Promise<boolean>((resolve) => {
+        let settled = false;
+        const finish = (result: boolean) => {
+          if (settled) {
+            return;
+          }
+          settled = true;
+          resolve(result);
+        };
+        antd.Modal.confirm({
+          title: '确认操作',
+          content: message,
+          centered: true,
+          okText: '确定',
+          cancelText: '取消',
+          onOk: () => {
+            finish(true);
+          },
+          onCancel: () => {
+            finish(false);
+          },
+        });
+      });
+    },
+    [feedbackAccess],
+  );
   const workspaceId = pluginContext?.workspace?.getWorkspaceId?.() ?? '__default__';
 
   const activeDatabaseId = useDatabaseErStore((state) => state.activeDatabaseId);
@@ -155,7 +183,6 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
   const [isLoadingLocodeResources, setIsLoadingLocodeResources] = useState(false);
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
   const [isReferenceModalOpen, setIsReferenceModalOpen] = useState(false);
-  const [referenceInitialServiceIds, setReferenceInitialServiceIds] = useState<string[]>([]);
   const [referenceSelectedServiceIds, setReferenceSelectedServiceIds] = useState<string[]>([]);
   const [referenceableResources, setReferenceableResources] =
     useState<DatabaseResourceReferenceListResult>({
@@ -341,12 +368,6 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
       ),
     [locodeResources.resources, referenceableResources.resources],
   );
-
-  const initializeReferenceSelection = useCallback((resources: DatabaseResourceListItem[]) => {
-    const nextSelectedServiceIds = resources.map((resource) => resource.serviceId);
-    setReferenceInitialServiceIds(nextSelectedServiceIds);
-    setReferenceSelectedServiceIds(nextSelectedServiceIds);
-  }, []);
 
   useEffect(() => {
     setSidebarMode('probing');
@@ -540,19 +561,13 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
   );
 
   const handleOpenReferenceModal = useCallback(() => {
-    initializeReferenceSelection(locodeResources.resources);
+    setReferenceSelectedServiceIds([]);
     setIsReferenceModalOpen(true);
     if (locodeResources.disabledReason === '当前工作区尚未初始化完成，请稍后再试') {
       void loadLocodeResources();
     }
     void loadReferenceableResources();
-  }, [
-    initializeReferenceSelection,
-    loadLocodeResources,
-    loadReferenceableResources,
-    locodeResources.disabledReason,
-    locodeResources.resources,
-  ]);
+  }, [loadLocodeResources, loadReferenceableResources, locodeResources.disabledReason]);
 
   const handleOpenEditLocodeResource = useCallback(
     async (resource: DatabaseResourceListItem) => {
@@ -687,9 +702,9 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
       }
 
       if (
-        !window.confirm(
+        !(await confirmAction(
           `确认解除应用与资源「${resource.serviceName}」的绑定吗？资源本身不会被删除。`,
-        )
+        ))
       ) {
         return;
       }
@@ -722,50 +737,49 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
     [
       clearCompareResult,
       commandAccess,
+      confirmAction,
       feedbackAccess,
       loadReferenceableResources,
       setFocusedCompareTable,
     ],
   );
 
+  const handleToggleViewedResourceReferenceSelection = useCallback(() => {
+    if (!viewingResourceDetail) {
+      return;
+    }
+
+    const resource = viewingResourceDetail.detail ?? viewingResourceDetail.resource;
+    setReferenceSelectedServiceIds((previous) =>
+      previous.includes(resource.serviceId)
+        ? previous.filter((serviceId) => serviceId !== resource.serviceId)
+        : [...previous, resource.serviceId],
+    );
+    setViewingResourceDetail(null);
+  }, [viewingResourceDetail]);
+
   const handleSubmitReferenceSelection = useCallback(async () => {
     if (!commandAccess) {
       return;
     }
 
-    const { toBindServiceIds, toUnbindServiceIds } = diffDatabaseResourceReferenceSelection(
-      referenceInitialServiceIds,
-      referenceSelectedServiceIds,
-    );
-    if (toBindServiceIds.length === 0 && toUnbindServiceIds.length === 0) {
-      setIsReferenceModalOpen(false);
+    if (referenceSelectedServiceIds.length === 0) {
       return;
     }
 
-    const referenceItemByServiceId = new Map(
-      referenceItems.map((resource) => [resource.serviceId, resource]),
+    const selectedServiceIdSet = new Set(referenceSelectedServiceIds);
+    const selectedResources = referenceItems.filter((resource) =>
+      selectedServiceIdSet.has(resource.serviceId),
     );
+
+    if (selectedResources.length === 0) {
+      setReferenceSelectedServiceIds([]);
+      return;
+    }
 
     setIsSavingReferenceChanges(true);
     try {
-      for (const serviceId of toUnbindServiceIds) {
-        await commandAccess.execute('locode.database.unbindResource', {
-          resourceId: serviceId,
-        });
-
-        const resource = referenceItemByServiceId.get(serviceId);
-        if (resource?.draftFileId) {
-          clearCompareResult(resource.draftFileId);
-          setFocusedCompareTable(resource.draftFileId, undefined);
-        }
-      }
-
-      for (const serviceId of toBindServiceIds) {
-        const resource = referenceItemByServiceId.get(serviceId);
-        if (!resource) {
-          continue;
-        }
-
+      for (const resource of selectedResources) {
         const result = (await commandAccess.execute('locode.database.bindResource', {
           resource,
           openTab: false,
@@ -778,23 +792,17 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
         applyResourceDraftResult(result, { activate: false });
       }
 
-      const nextLocodeResources = await loadLocodeResources();
+      await loadLocodeResources();
       await loadReferenceableResources();
-      initializeReferenceSelection(nextLocodeResources?.resources ?? []);
+      setReferenceSelectedServiceIds([]);
       setIsReferenceModalOpen(false);
-
-      const successMessages: string[] = [];
-      if (toUnbindServiceIds.length > 0) {
-        successMessages.push(`解除 ${toUnbindServiceIds.length} 个`);
-      }
-      if (toBindServiceIds.length > 0) {
-        successMessages.push(`引用 ${toBindServiceIds.length} 个`);
-      }
-      feedbackAccess?.notifications?.success?.(`资源引用已更新：${successMessages.join('，')}。`);
+      feedbackAccess?.notifications?.success?.(
+        `已新增引用 ${selectedResources.length} 个数据库资源。`,
+      );
     } catch (error) {
-      const nextLocodeResources = await loadLocodeResources();
+      await loadLocodeResources();
       await loadReferenceableResources();
-      initializeReferenceSelection(nextLocodeResources?.resources ?? []);
+      setReferenceSelectedServiceIds([]);
       feedbackAccess?.notifications?.error?.(
         error instanceof Error && error.message ? error.message : '资源引用保存失败。',
       );
@@ -803,16 +811,12 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
     }
   }, [
     applyResourceDraftResult,
-    clearCompareResult,
     commandAccess,
     feedbackAccess,
-    initializeReferenceSelection,
     loadLocodeResources,
     loadReferenceableResources,
-    referenceInitialServiceIds,
     referenceItems,
     referenceSelectedServiceIds,
-    setFocusedCompareTable,
   ]);
 
   const handleCreateLocalDatabase = async () => {
@@ -934,7 +938,7 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
   };
 
   const handleDeleteDatabase = async (fileId: string, name: string) => {
-    if (!window.confirm(`确认删除数据库「${name}」吗？`)) {
+    if (!(await confirmAction(`确认删除数据库「${name}」吗？`))) {
       return;
     }
     await commandAccess?.execute('fs.deleteNode', { nodeId: fileId });
@@ -972,6 +976,10 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
   };
 
   const locodeResourceItems = locodeResources.resources;
+  const viewingResourceSummary = viewingResourceDetail?.detail ?? viewingResourceDetail?.resource;
+  const viewingResourceIsSelectedForReference = viewingResourceSummary
+    ? referenceSelectedServiceIds.includes(viewingResourceSummary.serviceId)
+    : false;
 
   return (
     <>
@@ -1050,7 +1058,7 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
                             void handleUnbindLocodeResource(resource);
                           }}
                         >
-                          <Trash2 size={12} />
+                          <Unplug size={12} />
                         </button>
                       </div>
                     </div>
@@ -1129,13 +1137,26 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
         onSubmit={handleUpdateLocodeResource}
       />
 
-      <DatabaseResourceDetailModal
+      <DatabaseResourceCreateModal
         open={Boolean(viewingResourceDetail)}
-        {...(viewingResourceDetail?.loading !== undefined
-          ? { loading: viewingResourceDetail.loading }
+        mode="view"
+        title={`资源信息 · ${viewingResourceDetail?.detail?.serviceName ?? viewingResourceDetail?.resource.serviceName ?? ''}`}
+        loading={viewingResourceDetail?.loading ?? false}
+        {...((viewingResourceDetail?.detail ?? viewingResourceDetail?.resource)
+          ? {
+              initialResource: viewingResourceDetail.detail ?? viewingResourceDetail.resource,
+            }
           : {})}
-        {...(viewingResourceDetail ? { resource: viewingResourceDetail.resource } : {})}
-        {...(viewingResourceDetail?.detail ? { detail: viewingResourceDetail.detail } : {})}
+        viewActions={
+          viewingResourceSummary ? (
+            <antd.Button
+              type={viewingResourceIsSelectedForReference ? 'default' : 'primary'}
+              onClick={handleToggleViewedResourceReferenceSelection}
+            >
+              {viewingResourceIsSelectedForReference ? '取消选中' : '选中资源'}
+            </antd.Button>
+          ) : null
+        }
         onCancel={() => {
           setViewingResourceDetail(null);
         }}
@@ -1145,17 +1166,16 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
         open={isReferenceModalOpen}
         loading={isLoadingReferenceableResources}
         submitting={isSavingReferenceChanges}
-        canManageSelection={locodeResources.canCreate && referenceableResources.canBind}
+        canManageSelection={referenceableResources.canBind}
         canCreate={locodeResources.canCreate}
         {...(referenceableResources.disabledReason
           ? { disabledReason: referenceableResources.disabledReason }
           : {})}
         items={referenceItems}
-        initialSelectedServiceIds={referenceInitialServiceIds}
         selectedServiceIds={referenceSelectedServiceIds}
         onSelectionChange={setReferenceSelectedServiceIds}
         onCancel={() => {
-          initializeReferenceSelection(locodeResources.resources);
+          setReferenceSelectedServiceIds([]);
           setIsReferenceModalOpen(false);
         }}
         onSubmit={handleSubmitReferenceSelection}

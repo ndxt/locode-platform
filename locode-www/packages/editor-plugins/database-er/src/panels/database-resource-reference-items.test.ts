@@ -1,12 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import {
-  areServiceIdSelectionsEqual,
-  buildDatabaseResourceReferenceItems,
-  diffDatabaseResourceReferenceSelection,
-} from './database-resource-reference-items';
+import { buildDatabaseResourceReferenceItems } from './database-resource-reference-items';
 
 describe('database resource reference items helpers', () => {
-  it('puts bound resources before referenceable resources and preserves draft bindings', () => {
+  it('filters out already bound resources and adds derived display fields', () => {
     expect(
       buildDatabaseResourceReferenceItems(
         [
@@ -19,38 +15,60 @@ describe('database resource reference items helpers', () => {
         ],
         [
           {
+            serviceId: 'svc-bound-1',
+            serviceName: '已绑定 PostgreSQL',
+            dbtype: 'postgresql',
+            serviceUrl: 'jdbc:postgresql://10.0.0.5:5432/reporting',
+          },
+          {
             serviceId: 'svc-ref-1',
             serviceName: '共享 MySQL',
             dbtype: 'mysql',
+            serviceUrl: 'jdbc:mysql://10.0.0.6:3306/demo?useSSL=false',
           },
         ],
       ),
     ).toEqual([
       {
-        serviceId: 'svc-bound-1',
-        serviceName: '已绑定 PostgreSQL',
-        dbtype: 'postgresql',
-        draftFileId: 'file-1',
-        isBound: true,
-      },
-      {
         serviceId: 'svc-ref-1',
         serviceName: '共享 MySQL',
         dbtype: 'mysql',
-        isBound: false,
+        serviceUrl: 'jdbc:mysql://10.0.0.6:3306/demo?useSSL=false',
+        databaseTypeLabel: 'MySQL',
+        resolvedDbtype: 'mysql',
+        host: '10.0.0.6',
+        port: '3306',
+        instanceName: 'demo',
+        fullJdbc: 'jdbc:mysql://10.0.0.6:3306/demo?useSSL=false',
       },
     ]);
   });
 
-  it('treats equal service id selections as order-insensitive sets', () => {
-    expect(areServiceIdSelectionsEqual(['svc-1', 'svc-2'], ['svc-2', 'svc-1'])).toBe(true);
-    expect(areServiceIdSelectionsEqual(['svc-1'], ['svc-1', 'svc-2'])).toBe(false);
-  });
-
-  it('computes bind and unbind deltas from the selected service ids', () => {
-    expect(diffDatabaseResourceReferenceSelection(['svc-1', 'svc-2'], ['svc-2', 'svc-3'])).toEqual({
-      toBindServiceIds: ['svc-3'],
-      toUnbindServiceIds: ['svc-1'],
-    });
+  it('keeps unique referenceable resources in backend order', () => {
+    expect(
+      buildDatabaseResourceReferenceItems(
+        [],
+        [
+          {
+            serviceId: 'svc-1',
+            serviceName: 'A',
+            dbtype: 'mysql',
+            serviceUrl: 'jdbc:mysql://10.0.0.1:3306/a',
+          },
+          {
+            serviceId: 'svc-1',
+            serviceName: 'A-dup',
+            dbtype: 'mysql',
+            serviceUrl: 'jdbc:mysql://10.0.0.1:3306/a',
+          },
+          {
+            serviceId: 'svc-2',
+            serviceName: 'B',
+            dbtype: 'oracle',
+            serviceUrl: 'jdbc:oracle:thin:@//10.0.0.2:1521/ORCL',
+          },
+        ],
+      ).map((item) => item.serviceId),
+    ).toEqual(['svc-1', 'svc-2']);
   });
 });

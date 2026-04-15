@@ -92,15 +92,12 @@ describe('DatabaseResourceCreateModal', () => {
       target: { value: '测试数据库' },
     });
 
-    fireEvent.change(
-      screen.getByPlaceholderText('jdbc:mysql://127.0.0.1:3306/demo?useSSL=false'),
-      {
-        target: {
-          value:
-            'jdbc:mysql://192.168.137.63:30308/ai?characterEncoding=UTF-8&useSSL=false&useUnicode=true&serverTimezone=UTC',
-        },
+    fireEvent.change(screen.getByPlaceholderText('jdbc:mysql://127.0.0.1:3306/demo?useSSL=false'), {
+      target: {
+        value:
+          'jdbc:mysql://192.168.137.63:30308/ai?characterEncoding=UTF-8&useSSL=false&useUnicode=true&serverTimezone=UTC',
       },
-    );
+    });
 
     await waitFor(() => {
       expect(screen.getByDisplayValue('192.168.137.63')).toBeInTheDocument();
@@ -137,12 +134,9 @@ describe('DatabaseResourceCreateModal', () => {
     fireEvent.change(screen.getByPlaceholderText('数据库密码'), {
       target: { value: 'secret' },
     });
-    fireEvent.change(
-      screen.getByPlaceholderText('jdbc:mysql://127.0.0.1:3306/demo?useSSL=false'),
-      {
-        target: { value: 'jdbc:mysql://db.local:3307/demo?useSSL=false' },
-      },
-    );
+    fireEvent.change(screen.getByPlaceholderText('jdbc:mysql://127.0.0.1:3306/demo?useSSL=false'), {
+      target: { value: 'jdbc:mysql://db.local:3307/demo?useSSL=false' },
+    });
 
     await waitFor(() => {
       expect(screen.getByRole('button', { name: '测试连接' })).toBeEnabled();
@@ -224,8 +218,7 @@ describe('DatabaseResourceCreateModal', () => {
           serviceDesc: '用于联调',
           username: 'root',
           password: 'secret',
-          serviceUrl:
-            'jdbc:mysql://192.168.137.63:30308/ai?characterEncoding=UTF-8&useSSL=false',
+          serviceUrl: 'jdbc:mysql://192.168.137.63:30308/ai?characterEncoding=UTF-8&useSSL=false',
         }}
         onCancel={() => {}}
         onTestConnection={vi.fn(async () => undefined)}
@@ -243,5 +236,42 @@ describe('DatabaseResourceCreateModal', () => {
       expect(screen.getByDisplayValue('secret')).toBeInTheDocument();
       expect(screen.getByRole('button', { name: '保存变更' })).toBeInTheDocument();
     });
+  });
+
+  it('reuses the same form in view mode as a read-only resource detail dialog', async () => {
+    render(
+      <DatabaseResourceCreateModal
+        open
+        mode="view"
+        title="资源信息 · 测试数据库"
+        initialResource={{
+          serviceId: 'svc-1',
+          serviceName: '测试数据库',
+          dbtype: 'mysql',
+          serviceDesc: '用于联调',
+          username: 'root',
+          password: 'secret',
+          serviceUrl: 'jdbc:mysql://192.168.137.63:30308/ai?characterEncoding=UTF-8&useSSL=false',
+        }}
+        viewActions={<button type="button">引用资源</button>}
+        onCancel={() => {}}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('资源信息 · 测试数据库')).toBeInTheDocument();
+      expect(screen.getByDisplayValue('测试数据库')).toBeDisabled();
+      expect(screen.getByDisplayValue('192.168.137.63')).toBeDisabled();
+      expect(screen.getByDisplayValue('30308')).toBeDisabled();
+      expect(screen.getByDisplayValue('ai')).toBeDisabled();
+      expect(screen.getByDisplayValue('root')).toBeDisabled();
+      expect(screen.getByDisplayValue('••••••••')).toBeDisabled();
+    });
+
+    expect(screen.getByRole('button', { name: /关\s*闭/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '引用资源' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '测试连接' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '保存变更' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '创建并绑定' })).not.toBeInTheDocument();
   });
 });

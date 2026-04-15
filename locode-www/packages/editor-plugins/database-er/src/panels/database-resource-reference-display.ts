@@ -5,10 +5,53 @@ const FALLBACK_FIELD_VALUE = '--';
 
 export interface DatabaseResourceReferenceDisplayFields {
   databaseTypeLabel: string;
+  resolvedDbtype?: BackendDatabaseType;
   host: string;
   port: string;
   instanceName: string;
   fullJdbc?: string;
+}
+
+export function inferBackendDatabaseTypeFromServiceUrl(
+  serviceUrl: string | undefined,
+): BackendDatabaseType | undefined {
+  const normalized = serviceUrl?.trim().toLowerCase();
+  if (!normalized) {
+    return undefined;
+  }
+
+  if (/^jdbc:mysql:\/\//.test(normalized)) {
+    return 'mysql';
+  }
+  if (/^jdbc:postgresql:\/\//.test(normalized)) {
+    return 'postgresql';
+  }
+  if (/^jdbc:oracle:/.test(normalized)) {
+    return 'oracle';
+  }
+  if (/^jdbc:sqlserver:\/\//.test(normalized)) {
+    return 'sqlserver';
+  }
+  if (/^jdbc:clickhouse:\/\//.test(normalized)) {
+    return 'clickhouse';
+  }
+  if (/^jdbc:dm:\/\//.test(normalized)) {
+    return 'dm';
+  }
+  if (/^jdbc:kingbase(?:8)?:\/\//.test(normalized)) {
+    return 'kingbase';
+  }
+  if (/^jdbc:sqlite:/.test(normalized)) {
+    return 'sqlite';
+  }
+  if (/^jdbc:h2:/.test(normalized)) {
+    return 'h2';
+  }
+  if (/^jdbc:shentong:\/\//.test(normalized)) {
+    return 'shentong';
+  }
+
+  return undefined;
 }
 
 export function formatBackendDatabaseTypeLabel(dbtype: BackendDatabaseType | undefined): string {
@@ -40,9 +83,7 @@ export function formatBackendDatabaseTypeLabel(dbtype: BackendDatabaseType | und
   }
 }
 
-function parseGenericJdbcDisplayFields(
-  serviceUrl: string | undefined,
-): {
+function parseGenericJdbcDisplayFields(serviceUrl: string | undefined): {
   host?: string;
   port?: string;
 } {
@@ -96,6 +137,8 @@ function parseGenericJdbcDisplayFields(
 export function deriveDatabaseResourceReferenceDisplayFields(
   resource: DatabaseResourceSummary,
 ): DatabaseResourceReferenceDisplayFields {
+  const resolvedDbtype =
+    resource.dbtype ?? inferBackendDatabaseTypeFromServiceUrl(resource.serviceUrl);
   const parsed = resource.serviceUrl ? parseDatabaseResourceServiceUrl(resource.serviceUrl) : null;
   const genericParsed = parsed ? null : parseGenericJdbcDisplayFields(resource.serviceUrl);
   const instanceName = parsed
@@ -105,7 +148,8 @@ export function deriveDatabaseResourceReferenceDisplayFields(
     : undefined;
 
   return {
-    databaseTypeLabel: formatBackendDatabaseTypeLabel(resource.dbtype),
+    databaseTypeLabel: formatBackendDatabaseTypeLabel(resolvedDbtype),
+    ...(resolvedDbtype ? { resolvedDbtype } : {}),
     host: parsed?.host ?? genericParsed?.host ?? FALLBACK_FIELD_VALUE,
     port: parsed?.port ?? genericParsed?.port ?? FALLBACK_FIELD_VALUE,
     instanceName: instanceName ?? FALLBACK_FIELD_VALUE,

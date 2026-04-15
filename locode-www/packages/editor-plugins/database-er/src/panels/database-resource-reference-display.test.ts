@@ -8,16 +8,15 @@ describe('database resource reference display helpers', () => {
         serviceId: 'svc-1',
         serviceName: 'AI日志',
         dbtype: 'mysql',
-        serviceUrl:
-          'jdbc:mysql://192.168.137.63:30308/ai?characterEncoding=UTF-8&useSSL=false',
+        serviceUrl: 'jdbc:mysql://192.168.137.63:30308/ai?characterEncoding=UTF-8&useSSL=false',
       }),
     ).toEqual({
       databaseTypeLabel: 'MySQL',
+      resolvedDbtype: 'mysql',
       host: '192.168.137.63',
       port: '30308',
       instanceName: 'ai',
-      fullJdbc:
-        'jdbc:mysql://192.168.137.63:30308/ai?characterEncoding=UTF-8&useSSL=false',
+      fullJdbc: 'jdbc:mysql://192.168.137.63:30308/ai?characterEncoding=UTF-8&useSSL=false',
     });
   });
 
@@ -31,6 +30,7 @@ describe('database resource reference display helpers', () => {
       }),
     ).toEqual({
       databaseTypeLabel: 'Oracle',
+      resolvedDbtype: 'oracle',
       host: '10.0.0.8',
       port: '1521',
       instanceName: 'ORCLPDB1',
@@ -48,6 +48,7 @@ describe('database resource reference display helpers', () => {
       }),
     ).toEqual({
       databaseTypeLabel: 'PostgreSQL',
+      resolvedDbtype: 'postgresql',
       host: '10.0.0.5',
       port: '5432',
       instanceName: 'reporting',
@@ -65,6 +66,7 @@ describe('database resource reference display helpers', () => {
       }),
     ).toEqual({
       databaseTypeLabel: 'SQL Server',
+      resolvedDbtype: 'sqlserver',
       host: '10.0.0.6',
       port: '1433',
       instanceName: 'erp',
@@ -82,10 +84,28 @@ describe('database resource reference display helpers', () => {
       }),
     ).toEqual({
       databaseTypeLabel: '达梦 DM',
+      resolvedDbtype: 'dm',
       host: '10.0.0.9',
       port: '5236',
       instanceName: '--',
       fullJdbc: 'jdbc:dm://10.0.0.9:5236/demo',
+    });
+  });
+
+  it('infers database type from jdbc url when backend dbtype is missing', () => {
+    expect(
+      deriveDatabaseResourceReferenceDisplayFields({
+        serviceId: 'svc-6',
+        serviceName: 'MySQL直连',
+        serviceUrl: 'jdbc:mysql://127.0.0.1:3306/demo?useSSL=false',
+      }),
+    ).toEqual({
+      databaseTypeLabel: 'MySQL',
+      resolvedDbtype: 'mysql',
+      host: '127.0.0.1',
+      port: '3306',
+      instanceName: 'demo',
+      fullJdbc: 'jdbc:mysql://127.0.0.1:3306/demo?useSSL=false',
     });
   });
 });

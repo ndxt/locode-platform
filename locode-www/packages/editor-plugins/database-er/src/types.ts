@@ -90,8 +90,12 @@ export interface DatabaseResourceListItem extends DatabaseResourceSummary {
 }
 
 export interface DatabaseResourceReferenceItem extends DatabaseResourceSummary {
-  isBound: boolean;
-  draftFileId?: string;
+  databaseTypeLabel: string;
+  resolvedDbtype?: BackendDatabaseType;
+  host: string;
+  port: string;
+  instanceName: string;
+  fullJdbc?: string;
 }
 
 export interface DatabaseResourceListResult {
