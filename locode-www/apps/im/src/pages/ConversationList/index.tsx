@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Badge, Spin, Avatar } from 'antd';
 import { UserOutlined, TeamOutlined } from '@ant-design/icons';
@@ -76,18 +76,20 @@ export default function ConversationList() {
     authToken,
   } = useImStore();
 
-  const loading = conversations.length === 0 && authToken !== null;
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!authToken) return;
 
-    fetchConversations()
-      .then((res) => setConversations(res.objList))
-      .catch(console.error);
-
-    fetchTotalUnread()
-      .then((res) => setTotalUnread(res.totalUnreadCount ?? 0))
-      .catch(console.error);
+    setLoading(true);
+    setError(null);
+    Promise.all([
+      fetchConversations().then((res) => setConversations(res.objList)),
+      fetchTotalUnread().then((res) => setTotalUnread(res.totalUnreadCount ?? 0)),
+    ])
+      .catch((e: unknown) => setError(e instanceof Error ? e.message : '加载失败'))
+      .finally(() => setLoading(false));
   }, [authToken, setConversations, setTotalUnread]);
 
   const handleClick = (conv: ConversationItem) => {
@@ -107,7 +109,7 @@ export default function ConversationList() {
   }
 
   return (
-    <div className="flex flex-col h-full bg-white overflow-hidden">
+    <div className="flex flex-col h-full bg-white">
       {/* 头部 */}
       <div className="px-4 py-3 bg-white border-b border-gray-200 flex items-center justify-between">
         <span className="font-semibold text-gray-800 text-base">消息</span>
@@ -121,6 +123,10 @@ export default function ConversationList() {
         {loading ? (
           <div className="flex items-center justify-center h-32">
             <Spin />
+          </div>
+        ) : error ? (
+          <div className="flex items-center justify-center h-32 text-red-400 text-sm px-4 text-center">
+            {error}
           </div>
         ) : conversations.length === 0 ? (
           <div className="flex items-center justify-center h-32 text-gray-400 text-sm">
