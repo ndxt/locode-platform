@@ -1,6 +1,14 @@
 import React, { useMemo } from 'react';
 import { Download, GitCompareArrows, Upload, X } from 'lucide-react';
-import type { DatabaseCompareResult, DisplaySchemaStatus, SchemaStatus, TableCompareState } from '../types';
+import type {
+  DatabaseCompareResult,
+  DisplaySchemaStatus,
+  PhysicalColumnDriftState,
+  PhysicalDriftStatus,
+  PhysicalTableDriftState,
+  SchemaStatus,
+  TableCompareState,
+} from '../types';
 import '../styles/er.css';
 
 export interface DiffOverviewDrawerProps {
@@ -71,6 +79,45 @@ function getOriginLabel(source: TableCompareState['source']) {
   }
 }
 
+function getPhysicalStatusLabel(status: PhysicalDriftStatus | PhysicalColumnDriftState['status']) {
+  switch (status) {
+    case 'different':
+      return '属性不同';
+    case 'metadata_missing_in_physical':
+      return '已发布仅有';
+    case 'physical_only':
+      return '真实库仅有';
+    default:
+      return '一致';
+  }
+}
+
+function getPhysicalStatusBadgeClass(status: PhysicalDriftStatus | PhysicalColumnDriftState['status']) {
+  switch (status) {
+    case 'different':
+      return 'different';
+    case 'metadata_missing_in_physical':
+      return 'deleted_intent';
+    case 'physical_only':
+      return 'remote_missing';
+    default:
+      return 'synced';
+  }
+}
+
+function getPhysicalCardClass(status: PhysicalDriftStatus) {
+  switch (status) {
+    case 'different':
+      return 'different';
+    case 'metadata_missing_in_physical':
+      return 'deleted_intent';
+    case 'physical_only':
+      return 'remote_missing';
+    default:
+      return 'synced';
+  }
+}
+
 export function DiffOverviewDrawer({
   compareResult,
   open,
@@ -95,6 +142,13 @@ export function DiffOverviewDrawer({
       && (!focusedTableName || table.tableName === focusedTableName)
     ));
   }, [compareResult, filters, focusedTableName]);
+
+  const physicalDriftTables = useMemo<PhysicalTableDriftState[]>(() => {
+    if (!compareResult) {
+      return [];
+    }
+    return compareResult.physicalDrift.tables.filter((table) => table.status !== 'matched');
+  }, [compareResult]);
 
   if (!open) {
     return null;
@@ -222,6 +276,67 @@ export function DiffOverviewDrawer({
           ))}
         </div>
       )}
+
+      {compareResult ? (
+        <div className="er-diff-drawer__section">
+          <div className="er-diff-drawer__section-header">
+            <strong className="er-diff-drawer__section-title">真实库漂移</strong>
+            <span className="er-diff-drawer__section-meta">
+              {compareResult.physicalDrift.driftedTableCount} 张表
+            </span>
+          </div>
+          {physicalDriftTables.length === 0 ? (
+            <div className="er-diff-drawer__empty er-diff-drawer__empty--section">
+              当前真实数据库与已发布元数据一致。
+            </div>
+          ) : (
+            <div className="er-diff-drawer__list er-diff-drawer__list--secondary">
+              {physicalDriftTables.map((table) => (
+                <section
+                  key={`physical-${table.tableName}`}
+                  className={`er-diff-drawer__card er-diff-drawer__card--${getPhysicalCardClass(table.status)}`}
+                >
+                  <div className="er-diff-drawer__card-header">
+                    <div>
+                      <div className="er-diff-drawer__card-title-row">
+                        <strong className="er-diff-drawer__card-title">{table.tableName}</strong>
+                        <span className={`er-status-badge er-status-badge--${getPhysicalStatusBadgeClass(table.status)}`}>
+                          {getPhysicalStatusLabel(table.status)}
+                        </span>
+                      </div>
+                      <div className="er-diff-drawer__card-meta">来源：已发布元数据 / 真实数据库</div>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    className="er-diff-drawer__locate"
+                    onClick={() => onFocusTable(table.tableName)}
+                  >
+                    定位到画布
+                  </button>
+
+                  <div className="er-diff-drawer__column-list">
+                    {table.columns.map((column) => (
+                      <div
+                        key={`physical-${table.tableName}-${column.columnName}`}
+                        className="er-diff-drawer__column-row"
+                      >
+                        <span className="er-diff-drawer__column-name">{column.columnName}</span>
+                        <span
+                          className={`er-status-badge er-status-badge--${getPhysicalStatusBadgeClass(column.status)}`}
+                        >
+                          {getPhysicalStatusLabel(column.status)}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
+                </section>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : null}
     </aside>
   );
 }

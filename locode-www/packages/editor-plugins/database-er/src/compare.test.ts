@@ -4,6 +4,7 @@ import {
   applyPushToRemoteSnapshot,
   buildDisplayNodes,
   compareDatabaseSchemas,
+  computePhysicalDrift,
   createMockRemoteSnapshot,
 } from './compare';
 import {
@@ -143,5 +144,63 @@ describe('database compare helpers', () => {
     expect(compareResult.tables).toEqual([]);
     expect(compareResult.pullPreview).toEqual([]);
     expect(compareResult.pushPreview).toEqual([]);
+  });
+
+  it('computes physical drift with case-insensitive table matching and column-level differences', () => {
+    const drift = computePhysicalDrift(
+      {
+        id: 'meta-1',
+        name: 'metadata',
+        tables: [
+          {
+            id: 'table-1',
+            tableName: 'AI_LOGS',
+            position: { x: 0, y: 0 },
+            columns: [
+              { name: 'ID', type: 'string(100)', isPrimaryKey: true, notNull: true },
+              { name: 'LOG_TYPE', type: 'string(100)', notNull: true },
+            ],
+          },
+        ],
+      },
+      {
+        tables: [
+          {
+            id: 'svc-1:ai_logs',
+            tableName: 'ai_logs',
+            position: { x: 0, y: 0 },
+            columns: [
+              {
+                name: 'id',
+                type: 'string(100)',
+                fieldType: 'string',
+                columnType: 'VARCHAR',
+                maxLength: 100,
+                isPrimaryKey: true,
+                notNull: true,
+              },
+              {
+                name: 'physical_only_column',
+                type: 'string(50)',
+                fieldType: 'string',
+                columnType: 'VARCHAR',
+                maxLength: 50,
+              },
+            ],
+          },
+        ],
+      },
+    );
+
+    expect(drift.matchedCount).toBe(0);
+    expect(drift.driftedTableCount).toBe(1);
+    expect(drift.driftedColumnCount).toBe(2);
+    expect(drift.tables[0]?.tableName).toBe('AI_LOGS');
+    expect(drift.tables[0]?.status).toBe('different');
+    expect(drift.tables[0]?.columns.map((column) => `${column.columnName}:${column.status}`)).toEqual([
+      'ID:matched',
+      'LOG_TYPE:metadata_missing_in_physical',
+      'physical_only_column:physical_only',
+    ]);
   });
 });

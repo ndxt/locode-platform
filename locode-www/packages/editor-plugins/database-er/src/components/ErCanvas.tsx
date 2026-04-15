@@ -1270,7 +1270,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   const pushPreviewCount = compareResult?.pushPreview.length ?? 0;
   const pullPreviewCount = compareResult?.pullPreview.length ?? 0;
   const activeDiffCount = compareResult?.tables.filter((table) => table.status !== 'synced').length ?? 0;
-  const physicalOnlyCount = compareResult?.physicalDrift.physicalOnlyCount ?? 0;
+  const physicalDriftCount = compareResult?.physicalDrift.driftedTableCount ?? 0;
 
   return (
     <div
@@ -1324,7 +1324,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
           {compareResult ? (
             <span className="er-canvas__pending-badge">
               {isLocodeResourceFile
-                ? `${activeDiffCount} 项草稿差异${physicalOnlyCount > 0 ? ` / ${physicalOnlyCount} 张真实表仅存在` : ''}`
+                ? `${activeDiffCount} 项草稿差异 / ${physicalDriftCount} 项真实库漂移`
                 : `${activeDiffCount} 项差异 / ${pullPreviewCount} 项可同步 / ${pushPreviewCount} 项可发布`}
             </span>
           ) : null}

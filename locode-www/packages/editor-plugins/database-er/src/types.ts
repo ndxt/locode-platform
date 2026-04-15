@@ -172,7 +172,16 @@ export interface DraftColumnSnapshot extends SchemaColumnSnapshot {}
 
 export interface MetadataColumnSnapshot extends SchemaColumnSnapshot {}
 
-export interface PhysicalColumnSnapshot extends SchemaColumnSnapshot {}
+export interface PhysicalColumnSnapshot extends SchemaColumnSnapshot {
+  fieldType?: string;
+  columnType?: string;
+  maxLength?: number;
+  scale?: number;
+  columnComment?: string;
+  fieldLabelName?: string;
+  propertyName?: string;
+  lazyFetch?: boolean;
+}
 
 export interface DraftTableSnapshot {
   id: string;
@@ -224,13 +233,32 @@ export interface PhysicalDatabaseSnapshot {
   tables: PhysicalTableSnapshot[];
 }
 
-export type PhysicalDriftStatus = 'matched' | 'metadata_missing_in_physical' | 'physical_only';
+export type PhysicalDriftStatus =
+  | 'matched'
+  | 'different'
+  | 'metadata_missing_in_physical'
+  | 'physical_only';
+
+export type PhysicalColumnDriftStatus =
+  | 'matched'
+  | 'different'
+  | 'metadata_missing_in_physical'
+  | 'physical_only';
+
+export interface PhysicalColumnDriftState {
+  columnName: string;
+  status: PhysicalColumnDriftStatus;
+  metadataColumn?: MetadataColumnSnapshot;
+  physicalColumn?: PhysicalColumnSnapshot;
+}
 
 export interface PhysicalTableDriftState {
   tableName: string;
   status: PhysicalDriftStatus;
   metadataTable?: MetadataTableSnapshot;
   physicalTable?: PhysicalTableSnapshot;
+  columns: PhysicalColumnDriftState[];
+  columnDriftCount: number;
 }
 
 export interface PhysicalDriftResult {
@@ -238,6 +266,8 @@ export interface PhysicalDriftResult {
   matchedCount: number;
   metadataMissingCount: number;
   physicalOnlyCount: number;
+  driftedTableCount: number;
+  driftedColumnCount: number;
 }
 
 export interface DatabaseSchemaBundle {

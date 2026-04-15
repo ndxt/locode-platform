@@ -127,11 +127,19 @@ function createSchemaBundle(
                 status: 'matched' as const,
                 metadataTable: table,
                 physicalTable,
+                columns: [],
+                columnDriftCount: 0,
               }
             : {
                 tableName: table.tableName,
                 status: 'metadata_missing_in_physical' as const,
                 metadataTable: table,
+                columns: table.columns.map((column) => ({
+                  columnName: column.name,
+                  status: 'metadata_missing_in_physical' as const,
+                  metadataColumn: column,
+                })),
+                columnDriftCount: table.columns.length,
               };
         }),
         ...physicalTables
@@ -140,11 +148,27 @@ function createSchemaBundle(
             tableName: table.tableName,
             status: 'physical_only' as const,
             physicalTable: table,
+            columns: table.columns.map((column) => ({
+              columnName: column.name,
+              status: 'physical_only' as const,
+              physicalColumn: column,
+            })),
+            columnDriftCount: table.columns.length,
           })),
       ],
       matchedCount: metadataTables.filter((table) => physicalByName.has(table.tableName.toUpperCase())).length,
       metadataMissingCount: metadataTables.filter((table) => !physicalByName.has(table.tableName.toUpperCase())).length,
       physicalOnlyCount: physicalTables.filter((table) => !metadataByName.has(table.tableName.toUpperCase())).length,
+      driftedTableCount:
+        metadataTables.filter((table) => !physicalByName.has(table.tableName.toUpperCase())).length
+        + physicalTables.filter((table) => !metadataByName.has(table.tableName.toUpperCase())).length,
+      driftedColumnCount:
+        metadataTables
+          .filter((table) => !physicalByName.has(table.tableName.toUpperCase()))
+          .reduce((sum, table) => sum + table.columns.length, 0)
+        + physicalTables
+          .filter((table) => !metadataByName.has(table.tableName.toUpperCase()))
+          .reduce((sum, table) => sum + table.columns.length, 0),
     },
   });
 }

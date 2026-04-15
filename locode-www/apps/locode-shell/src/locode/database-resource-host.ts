@@ -194,10 +194,18 @@ function createPhysicalOnlyDrift(physical: PhysicalDatabaseSnapshot): PhysicalDr
         position: { ...table.position },
         columns: table.columns.map((column) => ({ ...column })),
       },
+      columns: table.columns.map((column) => ({
+        columnName: column.name,
+        status: 'physical_only' as const,
+        physicalColumn: { ...column },
+      })),
+      columnDriftCount: table.columns.length,
     })),
     matchedCount: 0,
     metadataMissingCount: 0,
     physicalOnlyCount: physical.tables.length,
+    driftedTableCount: physical.tables.length,
+    driftedColumnCount: physical.tables.reduce((sum, table) => sum + table.columns.length, 0),
   };
 }
 
@@ -246,7 +254,9 @@ async function readShallowSchemaBundleOnce(
   if (!serviceId) {
     try {
       return {
-        schemaBundle: createShallowSchemaBundle(resource, await api.readPhysicalSchema(resource)),
+        schemaBundle: createShallowSchemaBundle(resource, await api.readPhysicalSchema(resource, {
+          includeColumns: false,
+        })),
       };
     } catch (error) {
       return {
@@ -280,7 +290,9 @@ async function readShallowSchemaBundleOnce(
   }
 
   const request = api
-    .readPhysicalSchema(resource)
+    .readPhysicalSchema(resource, {
+      includeColumns: false,
+    })
     .then((physicalSnapshot) => {
       const schemaBundle = createShallowSchemaBundle(resource, physicalSnapshot);
       shallowSchemaSuccessReads.set(serviceId, cloneDatabaseSchemaBundle(schemaBundle));
@@ -590,17 +602,20 @@ export async function enqueueLocodeDatabaseDiffScan(
     return await existingRequest;
   }
 
-  if (input.force) {
-    authoritativeSchemaSuccessReads.delete(serviceId);
-  } else {
-    const cachedSchemaBundle = authoritativeSchemaSuccessReads.get(serviceId);
-    if (cachedSchemaBundle) {
-      const total = cachedSchemaBundle.draft.tables.length + cachedSchemaBundle.metadata.tables.length;
-      return {
-        taskId,
-        status: 'success',
-        message: `数据库 Diff 完成 ${total}/${total}`,
-      };
+    if (input.force) {
+      authoritativeSchemaSuccessReads.delete(serviceId);
+    } else {
+      const cachedSchemaBundle = authoritativeSchemaSuccessReads.get(serviceId);
+      if (cachedSchemaBundle) {
+        const total =
+          cachedSchemaBundle.physical.tables.length
+          + cachedSchemaBundle.draft.tables.length
+          + cachedSchemaBundle.metadata.tables.length;
+        return {
+          taskId,
+          status: 'success',
+          message: `数据库 Diff 完成 ${total}/${total}`,
+        };
     }
   }
 
@@ -657,7 +672,10 @@ export async function enqueueLocodeDatabaseDiffScan(
       authoritativeSchemaSuccessReads.set(serviceId, cloneDatabaseSchemaBundle(schemaBundle));
       shallowSchemaSuccessReads.set(serviceId, cloneDatabaseSchemaBundle(schemaBundle));
       shallowSchemaFailedReads.delete(serviceId);
-      const total = schemaBundle.draft.tables.length + schemaBundle.metadata.tables.length;
+      const total =
+        schemaBundle.physical.tables.length
+        + schemaBundle.draft.tables.length
+        + schemaBundle.metadata.tables.length;
       const summaryMessage = `数据库 Diff 完成 ${total}/${total}`;
       taskStore.upsertTask({
         taskId,

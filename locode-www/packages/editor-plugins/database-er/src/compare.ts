@@ -18,6 +18,8 @@ import type {
   MetadataColumnSnapshot,
   MetadataDatabaseSnapshot,
   MetadataTableSnapshot,
+  PhysicalColumnDriftState,
+  PhysicalColumnSnapshot,
   PhysicalDriftResult,
   PhysicalDriftStatus,
   PhysicalTableSnapshot,
@@ -121,7 +123,7 @@ function toPersistedColumn(remoteColumn: MetadataColumnSnapshot | RemoteColumnSn
 }
 
 function toDisplayColumn(
-  column: ColumnDef | DraftColumnSnapshot | MetadataColumnSnapshot,
+  column: ColumnDef | DraftColumnSnapshot | MetadataColumnSnapshot | PhysicalColumnSnapshot,
   options: {
     schemaStatus: SchemaStatus;
     displayStatus: DisplaySchemaStatus;
@@ -238,6 +240,20 @@ function areColumnsEquivalent(localColumn: DraftColumnSnapshot, remoteColumn: Me
     && Boolean(localColumn.autoIncrement) === Boolean(remoteColumn.autoIncrement)
     && (localColumn.defaultValue ?? '') === (remoteColumn.defaultValue ?? '')
     && (localColumn.comment ?? '') === (remoteColumn.comment ?? '');
+}
+
+function areMetadataAndPhysicalColumnsEquivalent(
+  metadataColumn: MetadataColumnSnapshot,
+  physicalColumn: PhysicalColumnSnapshot,
+) {
+  return normalizeLookupName(metadataColumn.name) === normalizeLookupName(physicalColumn.name)
+    && metadataColumn.type === physicalColumn.type
+    && Boolean(metadataColumn.isPrimaryKey) === Boolean(physicalColumn.isPrimaryKey)
+    && Boolean(metadataColumn.isForeignKey) === Boolean(physicalColumn.isForeignKey)
+    && Boolean(metadataColumn.notNull) === Boolean(physicalColumn.notNull)
+    && Boolean(metadataColumn.autoIncrement) === Boolean(physicalColumn.autoIncrement)
+    && (metadataColumn.defaultValue ?? '') === (physicalColumn.defaultValue ?? '')
+    && (metadataColumn.comment ?? '') === (physicalColumn.comment ?? '');
 }
 
 function compareColumns(
@@ -536,11 +552,53 @@ export function computePhysicalDrift(
     const physicalTable = physicalByName.get(normalizeLookupName(metadataTable.tableName));
     if (physicalTable) {
       matchedPhysical.add(normalizeLookupName(physicalTable.tableName));
+      const seenColumns = new Set<string>();
+      const orderedColumnNames = [
+        ...metadataTable.columns.map((column) => normalizeLookupName(column.name)),
+        ...physicalTable.columns.map((column) => normalizeLookupName(column.name)),
+      ].filter((columnName) => {
+        if (seenColumns.has(columnName)) {
+          return false;
+        }
+        seenColumns.add(columnName);
+        return true;
+      });
+
+      const columns: PhysicalColumnDriftState[] = orderedColumnNames.map((columnName) => {
+        const metadataColumn = findColumn(metadataTable.columns, columnName);
+        const physicalColumn = findColumn(physicalTable.columns, columnName);
+        if (metadataColumn && physicalColumn) {
+          return {
+            columnName: metadataColumn.name,
+            status: areMetadataAndPhysicalColumnsEquivalent(metadataColumn, physicalColumn)
+              ? 'matched'
+              : 'different',
+            metadataColumn,
+            physicalColumn,
+          };
+        }
+        if (metadataColumn) {
+          return {
+            columnName: metadataColumn.name,
+            status: 'metadata_missing_in_physical',
+            metadataColumn,
+          };
+        }
+        return {
+          columnName: physicalColumn!.name,
+          status: 'physical_only',
+          physicalColumn: physicalColumn!,
+        };
+      });
+
+      const columnDriftCount = columns.filter((column) => column.status !== 'matched').length;
       tables.push({
         tableName: metadataTable.tableName,
-        status: 'matched',
+        status: columnDriftCount > 0 ? 'different' : 'matched',
         metadataTable,
         physicalTable,
+        columns,
+        columnDriftCount,
       });
       continue;
     }
@@ -548,6 +606,12 @@ export function computePhysicalDrift(
       tableName: metadataTable.tableName,
       status: 'metadata_missing_in_physical',
       metadataTable,
+      columns: metadataTable.columns.map((column) => ({
+        columnName: column.name,
+        status: 'metadata_missing_in_physical' as const,
+        metadataColumn: column,
+      })),
+      columnDriftCount: metadataTable.columns.length,
     });
   }
 
@@ -560,6 +624,12 @@ export function computePhysicalDrift(
       tableName: physicalTable.tableName,
       status: 'physical_only',
       physicalTable,
+      columns: physicalTable.columns.map((column) => ({
+        columnName: column.name,
+        status: 'physical_only' as const,
+        physicalColumn: column,
+      })),
+      columnDriftCount: physicalTable.columns.length,
     });
   }
 
@@ -568,6 +638,8 @@ export function computePhysicalDrift(
     matchedCount: tables.filter((table) => table.status === 'matched').length,
     metadataMissingCount: tables.filter((table) => table.status === 'metadata_missing_in_physical').length,
     physicalOnlyCount: tables.filter((table) => table.status === 'physical_only').length,
+    driftedTableCount: tables.filter((table) => table.status !== 'matched').length,
+    driftedColumnCount: tables.reduce((sum, table) => sum + table.columnDriftCount, 0),
   };
 }
 
@@ -636,6 +708,8 @@ export function compareDatabaseSchemas(
     matchedCount: 0,
     metadataMissingCount: 0,
     physicalOnlyCount: 0,
+    driftedTableCount: 0,
+    driftedColumnCount: 0,
   };
   const localNodeByName = new Map(
     document.nodes.map((node) => [normalizeLookupName(node.data.tableName), node]),

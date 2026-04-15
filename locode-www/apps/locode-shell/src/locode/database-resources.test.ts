@@ -193,30 +193,46 @@ describe('database resources adapters', () => {
     });
   });
 
-  it('maps physical table metadata into a normalized remote snapshot', async () => {
+  it('maps physical table list plus detail into a normalized physical snapshot', async () => {
     const client = {
-      request: vi.fn(async () => [
-        {
+      request: vi
+        .fn()
+        .mockResolvedValueOnce([
+          {
+            tableName: 'CUSTOMER',
+            tableLabelName: '客户',
+            tableComment: '客户表',
+          },
+        ])
+        .mockResolvedValueOnce({
           tableName: 'CUSTOMER',
+          tableLabelName: '客户',
+          tableComment: '客户表',
           columns: [
             {
               columnName: 'CUSTOMER_ID',
+              fieldType: 'integer',
               columnType: 'DECIMAL',
               maxLength: 10,
               scale: 0,
               primaryKey: 'true',
               mandatory: 'Y',
               columnComment: '客户主键',
+              propertyName: 'customerId',
+              lazyFetch: false,
             },
             {
               columnName: 'CUSTOMER_NAME',
-              fieldType: 'VARCHAR',
+              fieldType: 'string',
+              columnType: 'VARCHAR',
               maxLength: 100,
               mandatory: 1,
+              fieldLabelName: '客户名称',
+              propertyName: 'customerName',
+              lazyFetch: false,
             },
           ],
-        },
-      ]),
+        }),
     } as unknown as LocodeApiClient;
 
     await expect(
@@ -233,19 +249,35 @@ describe('database resources adapters', () => {
         {
           id: 'svc-1:CUSTOMER',
           tableName: 'CUSTOMER',
+          tableLabelName: '客户',
+          tableComment: '客户表',
           position: { x: 80, y: 80 },
           columns: [
             {
               name: 'CUSTOMER_ID',
-              type: 'DECIMAL(10)',
+              type: 'integer(10)',
+              fieldType: 'integer',
+              columnType: 'DECIMAL',
+              maxLength: 10,
+              scale: 0,
               isPrimaryKey: true,
               notNull: true,
               comment: '客户主键',
+              columnComment: '客户主键',
+              propertyName: 'customerId',
+              lazyFetch: false,
             },
             {
               name: 'CUSTOMER_NAME',
-              type: 'VARCHAR(100)',
+              type: 'string(100)',
+              fieldType: 'string',
+              columnType: 'VARCHAR',
+              maxLength: 100,
               notNull: true,
+              comment: '客户名称',
+              fieldLabelName: '客户名称',
+              propertyName: 'customerName',
+              lazyFetch: false,
             },
           ],
         },
@@ -466,10 +498,33 @@ describe('database resources adapters', () => {
         .fn()
         .mockResolvedValueOnce([
           {
+            tableName: 'customer',
+            columns: [],
+          },
+          {
             tableName: 'PHYSICAL_ONLY',
             columns: [],
           },
         ])
+        .mockResolvedValueOnce({
+          tableName: 'customer',
+          columns: [
+            {
+              columnName: 'customer_id',
+              fieldType: 'string',
+              maxLength: 32,
+            },
+            {
+              columnName: 'physical_only_column',
+              fieldType: 'string',
+              maxLength: 32,
+            },
+          ],
+        })
+        .mockResolvedValueOnce({
+          tableName: 'PHYSICAL_ONLY',
+          columns: [],
+        })
         .mockResolvedValueOnce({
           objList: [
             {
@@ -533,10 +588,17 @@ describe('database resources adapters', () => {
     expect(result.draft.tables[0]?.publishStatus).toBe('W');
     expect(result.draft.tables[0]?.columns).toHaveLength(1);
     expect(result.metadata.tables[0]?.tableName).toBe('CUSTOMER');
-    expect(result.physical.tables[0]?.tableName).toBe('PHYSICAL_ONLY');
+    expect(result.physical.tables[0]?.tableName).toBe('customer');
+    expect(result.physical.tables[0]?.columns).toHaveLength(2);
+    expect(result.physicalDrift.tables.find((table) => table.tableName === 'CUSTOMER')?.status).toBe('different');
     expect(result.physicalDrift.physicalOnlyCount).toBe(1);
+    expect(result.physicalDrift.driftedTableCount).toBe(2);
+    expect(result.physicalDrift.driftedColumnCount).toBe(1);
     expect(progress.map((item) => item.message)).toEqual([
       '读取真实表',
+      '读取真实表 0/2',
+      '读取真实表 1/2',
+      '读取真实表 2/2',
       '读取草稿 0/0',
       '读取草稿 0/1',
       '读取草稿 1/1',
@@ -545,6 +607,28 @@ describe('database resources adapters', () => {
       '读取已发布元数据 1/1',
       '计算差异',
     ]);
+  });
+
+  it('fails the full schema scan when any physical table detail request fails', async () => {
+    const client = {
+      request: vi
+        .fn()
+        .mockResolvedValueOnce([
+          {
+            tableName: 'BROKEN_TABLE',
+            columns: [],
+          },
+        ])
+        .mockRejectedValueOnce(new Error('detail failed')),
+    } as unknown as LocodeApiClient;
+
+    await expect(
+      scanLocodeDatabaseSchemaBundle(client, {
+        serviceId: 'svc-bundle-fail-1',
+        serviceName: '失败库',
+        dbtype: 'postgresql',
+      }),
+    ).rejects.toThrow('真实表读取失败（1 张表）：BROKEN_TABLE: detail failed');
   });
 
   it('encodes resource passwords before testing the connection', async () => {
@@ -720,6 +804,8 @@ describe('createAndBindLocodeDatabaseResourceWorkflow', () => {
           matchedCount: 0,
           metadataMissingCount: 0,
           physicalOnlyCount: 0,
+          driftedTableCount: 0,
+          driftedColumnCount: 0,
         },
       })),
       ...overrides,

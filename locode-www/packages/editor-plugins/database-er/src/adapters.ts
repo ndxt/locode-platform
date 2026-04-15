@@ -18,6 +18,7 @@ import type {
   MetadataDatabaseSnapshot,
   MetadataTableSnapshot,
   PhysicalColumnSnapshot,
+  PhysicalColumnDriftState,
   PhysicalDatabaseSnapshot,
   PhysicalDriftResult,
   PhysicalTableDriftState,
@@ -183,6 +184,33 @@ function cloneSchemaColumn<T extends {
   } as T;
 }
 
+function clonePhysicalColumn(column: PhysicalColumnSnapshot): PhysicalColumnSnapshot {
+  return {
+    ...cloneSchemaColumn<PhysicalColumnSnapshot>(column),
+    ...(column.fieldType ? { fieldType: column.fieldType } : {}),
+    ...(column.columnType ? { columnType: column.columnType } : {}),
+    ...(column.maxLength !== undefined ? { maxLength: column.maxLength } : {}),
+    ...(column.scale !== undefined ? { scale: column.scale } : {}),
+    ...(column.columnComment ? { columnComment: column.columnComment } : {}),
+    ...(column.fieldLabelName ? { fieldLabelName: column.fieldLabelName } : {}),
+    ...(column.propertyName ? { propertyName: column.propertyName } : {}),
+    ...(column.lazyFetch !== undefined ? { lazyFetch: column.lazyFetch } : {}),
+  };
+}
+
+function clonePhysicalColumnDriftState(column: PhysicalColumnDriftState): PhysicalColumnDriftState {
+  return {
+    columnName: column.columnName,
+    status: column.status,
+    ...(column.metadataColumn
+      ? { metadataColumn: cloneSchemaColumn<MetadataColumnSnapshot>(column.metadataColumn) }
+      : {}),
+    ...(column.physicalColumn
+      ? { physicalColumn: clonePhysicalColumn(column.physicalColumn) }
+      : {}),
+  };
+}
+
 function toRemoteColumnSnapshot(column: DatabaseSchemaReadColumnDto): RemoteColumnSnapshot {
   return {
     name: column.name,
@@ -322,7 +350,7 @@ export function clonePhysicalDatabaseSnapshot(
     tables: snapshot.tables.map((table) => ({
       ...table,
       position: { ...table.position },
-      columns: table.columns.map((column) => cloneSchemaColumn<PhysicalColumnSnapshot>(column)),
+      columns: table.columns.map(clonePhysicalColumn),
     })),
   };
 }
@@ -350,12 +378,12 @@ export function clonePhysicalDriftResult(
             physicalTable: {
               ...table.physicalTable,
               position: { ...table.physicalTable.position },
-              columns: table.physicalTable.columns.map((column) =>
-                cloneSchemaColumn<PhysicalColumnSnapshot>(column)
-              ),
+              columns: table.physicalTable.columns.map(clonePhysicalColumn),
             },
           }
         : {}),
+      columns: table.columns.map(clonePhysicalColumnDriftState),
+      columnDriftCount: table.columnDriftCount,
     })),
   };
 }
@@ -411,6 +439,8 @@ export function createEmptyPhysicalDriftResult(): PhysicalDriftResult {
     matchedCount: 0,
     metadataMissingCount: 0,
     physicalOnlyCount: 0,
+    driftedTableCount: 0,
+    driftedColumnCount: 0,
   };
 }
 

@@ -143,8 +143,15 @@ function pickRecord(
   return undefined;
 }
 
-function formatColumnType(column: Record<string, unknown>): string | undefined {
-  const explicitType = pickString(column, ['columnType', 'fieldType', 'type']);
+function formatColumnType(
+  column: Record<string, unknown>,
+  options: {
+    preferFieldType?: boolean;
+  } = {},
+): string | undefined {
+  const explicitType = options.preferFieldType
+    ? pickString(column, ['fieldType', 'type', 'columnType'])
+    : pickString(column, ['columnType', 'fieldType', 'type']);
   if (!explicitType) {
     return undefined;
   }
@@ -172,12 +179,20 @@ function normalizePhysicalColumn(value: unknown): PhysicalColumnSnapshot | null 
   }
 
   const name = pickString(value, ['columnName', 'propertyName', 'name']);
-  const type = formatColumnType(value);
+  const type = formatColumnType(value, { preferFieldType: true });
   if (!name || !type) {
     return null;
   }
 
-  const comment = pickString(value, ['columnComment', 'fieldLabelName', 'comment']);
+  const fieldType = pickString(value, ['fieldType', 'type']);
+  const columnType = pickString(value, ['columnType']);
+  const maxLength = pickNumber(value, ['maxLength', 'columnLength', 'column_length']);
+  const scale = pickNumber(value, ['scale']);
+  const columnComment = pickString(value, ['columnComment', 'comment']);
+  const fieldLabelName = pickString(value, ['fieldLabelName']);
+  const propertyName = pickString(value, ['propertyName']);
+  const lazyFetch = pickBoolean(value, ['lazyFetch', 'isLazyFetch']);
+  const comment = fieldLabelName ?? columnComment ?? pickString(value, ['comment']);
   const defaultValue = pickString(value, ['defaultValue']);
   const primaryKey = pickBoolean(value, ['primaryKey', 'isPrimaryKey']);
   const notNull = pickBoolean(value, ['mandatory', 'notNull', 'isNotNull']);
@@ -185,6 +200,14 @@ function normalizePhysicalColumn(value: unknown): PhysicalColumnSnapshot | null 
   return {
     name,
     type,
+    ...(fieldType ? { fieldType } : {}),
+    ...(columnType ? { columnType } : {}),
+    ...(maxLength !== undefined ? { maxLength } : {}),
+    ...(scale !== undefined ? { scale } : {}),
+    ...(columnComment ? { columnComment } : {}),
+    ...(fieldLabelName ? { fieldLabelName } : {}),
+    ...(propertyName ? { propertyName } : {}),
+    ...(lazyFetch !== undefined ? { lazyFetch } : {}),
     ...(primaryKey ? { isPrimaryKey: true } : {}),
     ...(comment ? { comment } : {}),
     ...(notNull ? { notNull: true } : {}),
@@ -227,6 +250,41 @@ function normalizeShallowPhysicalTable(
     ...(tableComment ? { tableComment } : {}),
     ...(tableType ? { tableType } : {}),
     position: buildPhysicalTablePosition(index),
+    columns,
+  };
+}
+
+function normalizeDetailedPhysicalTable(
+  value: unknown,
+  index: number,
+  fallback: PhysicalTableSnapshot,
+): PhysicalTableSnapshot | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+
+  const tableName = pickString(value, ['tableName', 'tableLabelName', 'name']) ?? fallback.tableName;
+  if (!tableName) {
+    return null;
+  }
+
+  const columns = extractList<unknown>(value.columns)
+    .map((column) => normalizePhysicalColumn(column))
+    .filter((column): column is PhysicalColumnSnapshot => Boolean(column));
+
+  return {
+    id: fallback.id,
+    tableName,
+    ...(pickString(value, ['tableLabelName']) || fallback.tableLabelName
+      ? { tableLabelName: pickString(value, ['tableLabelName']) ?? fallback.tableLabelName }
+      : {}),
+    ...(pickString(value, ['tableComment']) || fallback.tableComment
+      ? { tableComment: pickString(value, ['tableComment']) ?? fallback.tableComment }
+      : {}),
+    ...(pickString(value, ['tableType']) || fallback.tableType
+      ? { tableType: pickString(value, ['tableType']) ?? fallback.tableType }
+      : {}),
+    position: { ...fallback.position },
     columns,
   };
 }
@@ -434,6 +492,25 @@ function normalizeLookupName(value: string): string {
   return value.trim().toUpperCase();
 }
 
+function findColumnByName<T extends { name: string }>(columns: T[], columnName: string): T | undefined {
+  const lookupName = normalizeLookupName(columnName);
+  return columns.find((column) => normalizeLookupName(column.name) === lookupName);
+}
+
+function areMetadataAndPhysicalColumnsEquivalent(
+  metadataColumn: MetadataColumnSnapshot,
+  physicalColumn: PhysicalColumnSnapshot,
+): boolean {
+  return normalizeLookupName(metadataColumn.name) === normalizeLookupName(physicalColumn.name)
+    && metadataColumn.type === physicalColumn.type
+    && Boolean(metadataColumn.isPrimaryKey) === Boolean(physicalColumn.isPrimaryKey)
+    && Boolean(metadataColumn.isForeignKey) === Boolean(physicalColumn.isForeignKey)
+    && Boolean(metadataColumn.notNull) === Boolean(physicalColumn.notNull)
+    && Boolean(metadataColumn.autoIncrement) === Boolean(physicalColumn.autoIncrement)
+    && (metadataColumn.defaultValue ?? '') === (physicalColumn.defaultValue ?? '')
+    && (metadataColumn.comment ?? '') === (physicalColumn.comment ?? '');
+}
+
 function computePhysicalDrift(
   metadata: MetadataDatabaseSnapshot,
   physical: PhysicalDatabaseSnapshot,
@@ -451,11 +528,51 @@ function computePhysicalDrift(
     const physicalTable = physicalByName.get(normalizeLookupName(metadataTable.tableName));
     if (physicalTable) {
       matchedPhysicalNames.add(normalizeLookupName(metadataTable.tableName));
+      const seenColumns = new Set<string>();
+      const orderedColumnNames = [
+        ...metadataTable.columns.map((column) => normalizeLookupName(column.name)),
+        ...physicalTable.columns.map((column) => normalizeLookupName(column.name)),
+      ].filter((columnName) => {
+        if (seenColumns.has(columnName)) {
+          return false;
+        }
+        seenColumns.add(columnName);
+        return true;
+      });
+      const columns = orderedColumnNames.map((columnName) => {
+        const metadataColumn = findColumnByName(metadataTable.columns, columnName);
+        const physicalColumn = findColumnByName(physicalTable.columns, columnName);
+        if (metadataColumn && physicalColumn) {
+          return {
+            columnName: metadataColumn.name,
+            status: areMetadataAndPhysicalColumnsEquivalent(metadataColumn, physicalColumn)
+              ? ('matched' as const)
+              : ('different' as const),
+            metadataColumn,
+            physicalColumn,
+          };
+        }
+        if (metadataColumn) {
+          return {
+            columnName: metadataColumn.name,
+            status: 'metadata_missing_in_physical' as const,
+            metadataColumn,
+          };
+        }
+        return {
+          columnName: physicalColumn!.name,
+          status: 'physical_only' as const,
+          physicalColumn: physicalColumn!,
+        };
+      });
+      const columnDriftCount = columns.filter((column) => column.status !== 'matched').length;
       tables.push({
         tableName: metadataTable.tableName,
-        status: 'matched',
+        status: columnDriftCount > 0 ? 'different' : 'matched',
         metadataTable,
         physicalTable,
+        columns,
+        columnDriftCount,
       });
       continue;
     }
@@ -463,6 +580,12 @@ function computePhysicalDrift(
       tableName: metadataTable.tableName,
       status: 'metadata_missing_in_physical',
       metadataTable,
+      columns: metadataTable.columns.map((column) => ({
+        columnName: column.name,
+        status: 'metadata_missing_in_physical' as const,
+        metadataColumn: column,
+      })),
+      columnDriftCount: metadataTable.columns.length,
     });
   }
 
@@ -475,6 +598,12 @@ function computePhysicalDrift(
       tableName: physicalTable.tableName,
       status: 'physical_only',
       physicalTable,
+      columns: physicalTable.columns.map((column) => ({
+        columnName: column.name,
+        status: 'physical_only' as const,
+        physicalColumn: column,
+      })),
+      columnDriftCount: physicalTable.columns.length,
     });
   }
 
@@ -483,6 +612,8 @@ function computePhysicalDrift(
     matchedCount: tables.filter((table) => table.status === 'matched').length,
     metadataMissingCount: tables.filter((table) => table.status === 'metadata_missing_in_physical').length,
     physicalOnlyCount: tables.filter((table) => table.status === 'physical_only').length,
+    driftedTableCount: tables.filter((table) => table.status !== 'matched').length,
+    driftedColumnCount: tables.reduce((sum, table) => sum + table.columnDriftCount, 0),
   };
 }
 
@@ -592,7 +723,14 @@ export interface LocodeDatabaseResourceApi {
   bindResource: (input: BindLocodeDatabaseResourceInput) => Promise<void>;
   unbindResource: (input: { applicationId: string; resourceId: string }) => Promise<void>;
   deleteResource: (input: { resourceId: string }) => Promise<void>;
-  readPhysicalSchema: (resource: DatabaseResourceSummary) => Promise<PhysicalDatabaseSnapshot>;
+  readPhysicalSchema: (
+    resource: DatabaseResourceSummary,
+    options?: {
+      includeColumns?: boolean;
+      concurrency?: number;
+      onProgress?: (progress: { current: number; total: number; tableName?: string }) => void;
+    },
+  ) => Promise<PhysicalDatabaseSnapshot>;
   scanSchemaBundle: (
     resource: DatabaseResourceSummary,
     options?: {
@@ -789,17 +927,80 @@ export async function unbindLocodeDatabaseResource(
 export async function readLocodeDatabasePhysicalSchema(
   client: LocodeApiClient,
   resource: DatabaseResourceSummary,
+  options?: {
+    includeColumns?: boolean;
+    concurrency?: number;
+    onProgress?: (progress: { current: number; total: number; tableName?: string }) => void;
+  },
 ): Promise<PhysicalDatabaseSnapshot> {
   const payload = await client.request<unknown>(`/res/meta/database/${resource.serviceId}`);
-  const tables = extractList<unknown>(payload)
+  const shallowTables = extractList<unknown>(payload)
     .map((table, index) => normalizeShallowPhysicalTable(table, index, resource.serviceId))
     .filter((table): table is PhysicalTableSnapshot => Boolean(table));
+
+  if (options?.includeColumns === false || shallowTables.length === 0) {
+    return {
+      id: resource.serviceId,
+      name: resource.serviceName,
+      databaseType: mapBackendDatabaseTypeToDatabaseType(resource.dbtype),
+      tables: shallowTables,
+    };
+  }
+
+  const total = shallowTables.length;
+  options?.onProgress?.({
+    current: 0,
+    total,
+  });
+
+  const failures: string[] = [];
+  let completed = 0;
+  const tables = await mapWithConcurrency(
+    shallowTables,
+    options?.concurrency ?? 4,
+    async (table, index) => {
+      try {
+        const detailPayload = await client.request<unknown>(
+          `/res/meta/database/${resource.serviceId}/${table.tableName}`,
+        );
+        const normalizedTable = normalizeDetailedPhysicalTable(detailPayload, index, table);
+        if (!normalizedTable) {
+          failures.push(`${table.tableName}: 真实表结构为空`);
+          return null;
+        }
+        completed += 1;
+        options?.onProgress?.({
+          current: completed,
+          total,
+          tableName: normalizedTable.tableName,
+        });
+        return normalizedTable;
+      } catch (error) {
+        completed += 1;
+        failures.push(
+          error instanceof Error && error.message
+            ? `${table.tableName}: ${error.message}`
+            : `${table.tableName}: 真实表读取失败`,
+        );
+        options?.onProgress?.({
+          current: completed,
+          total,
+          tableName: table.tableName,
+        });
+        return null;
+      }
+    },
+  );
+
+  if (failures.length > 0) {
+    throw new Error(`真实表读取失败（${failures.length} 张表）：${failures[0]}`);
+  }
 
   return {
     id: resource.serviceId,
     name: resource.serviceName,
     databaseType: mapBackendDatabaseTypeToDatabaseType(resource.dbtype),
-    tables,
+    tables: tables.filter((table): table is PhysicalTableSnapshot => Boolean(table)),
   };
 }
 
@@ -982,20 +1183,19 @@ export async function scanLocodeDatabaseSchemaBundle(
     message: '读取真实表',
   });
 
-  let physical = createEmptyPhysicalDatabaseSnapshot({
-    id: resource.serviceId,
-    name: resource.serviceName,
-    databaseType: mapBackendDatabaseTypeToDatabaseType(resource.dbtype),
+  const physical = await readLocodeDatabasePhysicalSchema(client, resource, {
+    includeColumns: true,
+    ...(options?.concurrency !== undefined ? { concurrency: options.concurrency } : {}),
+    onProgress: ({ current, total, tableName }) => {
+      options?.onProgress?.({
+        stage: 'physical',
+        current,
+        total,
+        ...(tableName ? { tableName } : {}),
+        message: `读取真实表 ${current}/${total}`,
+      });
+    },
   });
-  try {
-    physical = await readLocodeDatabasePhysicalSchema(client, resource);
-  } catch {
-    physical = createEmptyPhysicalDatabaseSnapshot({
-      id: resource.serviceId,
-      name: resource.serviceName,
-      databaseType: mapBackendDatabaseTypeToDatabaseType(resource.dbtype),
-    });
-  }
 
   options?.onProgress?.({
     stage: 'draft',
@@ -1037,8 +1237,8 @@ export async function scanLocodeDatabaseSchemaBundle(
 
   options?.onProgress?.({
     stage: 'compare',
-    current: draft.tables.length + metadata.tables.length,
-    total: draft.tables.length + metadata.tables.length,
+    current: physical.tables.length + draft.tables.length + metadata.tables.length,
+    total: physical.tables.length + draft.tables.length + metadata.tables.length,
     message: '计算差异',
   });
 
@@ -1063,7 +1263,7 @@ export function createLocodeDatabaseResourceApi(
     bindResource: (input) => bindLocodeDatabaseResource(client, input),
     unbindResource: (input) => unbindLocodeDatabaseResource(client, input),
     deleteResource: (input) => deleteLocodeDatabaseResource(client, input),
-    readPhysicalSchema: (resource) => readLocodeDatabasePhysicalSchema(client, resource),
+    readPhysicalSchema: (resource, options) => readLocodeDatabasePhysicalSchema(client, resource, options),
     scanSchemaBundle: (resource, options) =>
       scanLocodeDatabaseSchemaBundle(client, resource, options),
   };
@@ -1113,7 +1313,9 @@ export async function createAndBindLocodeDatabaseResourceWorkflow(
   };
 
   try {
-    const physicalSnapshot = await api.readPhysicalSchema(boundResource);
+    const physicalSnapshot = await api.readPhysicalSchema(boundResource, {
+      includeColumns: false,
+    });
     return {
       resource: boundResource,
       physicalSnapshot,
@@ -1156,7 +1358,9 @@ export async function bindExistingLocodeDatabaseResourceWorkflow(
   };
 
   try {
-    const physicalSnapshot = await api.readPhysicalSchema(boundResource);
+    const physicalSnapshot = await api.readPhysicalSchema(boundResource, {
+      includeColumns: false,
+    });
     return {
       resource: boundResource,
       physicalSnapshot,

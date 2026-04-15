@@ -857,6 +857,7 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
 .er-diff-drawer__header,
 .er-diff-drawer__toolbar,
 .er-diff-drawer__filters,
+.er-diff-drawer__section-header,
 .er-diff-drawer__card-header,
 .er-diff-drawer__card-title-row,
 .er-diff-drawer__card-actions,
@@ -866,6 +867,7 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
 }
 
 .er-diff-drawer__header,
+.er-diff-drawer__section-header,
 .er-diff-drawer__card-header,
 .er-diff-drawer__column-row {
   justify-content: space-between;
@@ -904,9 +906,25 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
 
 .er-diff-drawer__toolbar,
 .er-diff-drawer__filters,
+.er-diff-drawer__section-header,
 .er-diff-drawer__card-title-row,
 .er-diff-drawer__card-actions {
   gap: 8px;
+}
+
+.er-diff-drawer__section {
+  border-top: 1px solid color-mix(in srgb, var(--er-hud-border) 72%, transparent);
+  padding-top: 12px;
+}
+
+.er-diff-drawer__section-title {
+  font-size: 13px;
+  color: var(--er-hud-text-strong);
+}
+
+.er-diff-drawer__section-meta {
+  font-size: 12px;
+  color: var(--er-toolbar-muted);
 }
 
 .er-diff-drawer__action,
@@ -1000,12 +1018,21 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
   font-size: 12px;
 }
 
+.er-diff-drawer__empty--section {
+  padding: 12px 0 4px;
+}
+
 .er-diff-drawer__list {
   flex: 1;
   overflow: auto;
   display: flex;
   flex-direction: column;
   gap: 10px;
+}
+
+.er-diff-drawer__list--secondary {
+  flex: none;
+  max-height: 34%;
 }
 
 .er-diff-drawer__card {
