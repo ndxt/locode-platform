@@ -1,5 +1,5 @@
 ﻿import axios from 'axios';
-import store from '@/store'
+import store from '@/store';
 import { requestFormData } from '@/utils';
 
 export { flowDefineApi, flowModuleApi, flowManagerApi, flowEngineApi } from './flow';
@@ -39,9 +39,11 @@ export const orgApi = {
   addUnit: (data = {}) => axios.post(`${org}/unit`, data),
   setUnit: (data = {}) => axios.put(`${org}/unit`, data),
   removeUnit: (unitCode = '') => axios.delete(`${org}/unit/${unitCode}`),
-  listUnitUser: (params = {}) => axios.get(`${org}/unitUsers/${params.topUnit}/${params.unitCode}`, { params }),
+  listUnitUser: (params = {}) =>
+    axios.get(`${org}/unitUsers/${params.topUnit}/${params.unitCode}`, { params }),
   listManagedUnitUser: (params = {}) => axios.get(`${org}/managedUnitUser`, { params }),
-  listSubUnitUser: (params = {}) => axios.get(`${org}/subUnitUser/${params.parentUnitCodes}`, { params }),
+  listSubUnitUser: (params = {}) =>
+    axios.get(`${org}/subUnitUser/${params.parentUnitCodes}`, { params }),
   addUserUnit: (data = {}) => axios.post(`${org}/userUnit`, data),
   setUserUnit: (data = {}) => axios.put(`${org}/userUnit`, data),
   removeUserUnit: (userUnitId = '') => axios.delete(`${org}/userUnit/${userUnitId}`),
@@ -106,13 +108,13 @@ export const personalApi = {
 
 const power = '/apis/sys/power';
 export const powerApi = {
-  listRole: (params = {}, banDefault) => axios.get(`${power}/topUnitRole/${params.topUnit}`, { params })
-    .then(({ code, data }) => {
+  listRole: (params = {}, banDefault) =>
+    axios.get(`${power}/topUnitRole/${params.topUnit}`, { params }).then(({ code, data }) => {
       if (!banDefault) {
-        const { DEFAULT_ROLE } = store.state.config
-        data.unshift(...DEFAULT_ROLE)
+        const { DEFAULT_ROLE } = store.state.config;
+        data.unshift(...DEFAULT_ROLE);
       }
-      return { code, data }
+      return { code, data };
     }),
   listAppRole: (params = {}) => axios.get(`${power}/appRole/${params.applicationId}`, { params }),
   getRole: (params = {}) => axios.get(`${power}/role/${params.roleCode}`, { params }),
@@ -157,12 +159,10 @@ export const calendarApi = {
   remove: (topUnit = '', sCurDate = '') => axios.delete(`${calendar}/${topUnit}/${sCurDate}`),
 };
 
-const mobile = '/apis/sys/appInfo';
+const mobile = '/apis/app/apk';
 export const mobileApi = {
-  list: (params = {}) => axios.get(mobile, { params }),
-  get: (params = {}) => axios.get(`${mobile}/info`, { params }),
+  list: (params = {}) => axios.get(`${mobile}/list/${params.applicationId}`, { params }),
   add: (data = {}) => axios.post(mobile, data),
-  set: (data = {}) => axios.put(mobile, data),
   remove: (id = '') => axios.delete(`${mobile}/${id}`),
 };
 

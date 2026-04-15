@@ -1,7 +1,13 @@
 <template>
   <div class="panel">
-    <a-menu :items="items" v-model:selectedKeys="selected" v-model:openKeys="openKeys" mode="inline" :inlineIndent="10"
-      @select="select" />
+    <a-menu
+      :items="items"
+      v-model:selectedKeys="selected"
+      v-model:openKeys="openKeys"
+      mode="inline"
+      :inlineIndent="10"
+      @select="select"
+    />
     <router-view></router-view>
   </div>
 </template>
@@ -48,34 +54,39 @@ const items = computed(() => [
   },
   isOrgAdmin.value
     ? {
-      key: '2',
-      icon: () => h(ApartmentOutlined),
-      label: '部门管理',
-      children: [
-        { key: 'deptUnit', icon: () => h(DeploymentUnitOutlined), label: '部门机构' },
-        { key: 'deptUser', icon: () => h(IdcardOutlined), label: '部门用户' },
-      ],
-    } : '',
-  (isSystem.value || isAdmin.value)
+        key: '2',
+        icon: () => h(ApartmentOutlined),
+        label: '部门管理',
+        children: [
+          { key: 'deptUnit', icon: () => h(DeploymentUnitOutlined), label: '部门机构' },
+          { key: 'deptUser', icon: () => h(IdcardOutlined), label: '部门用户' },
+        ],
+      }
+    : '',
+  isSystem.value || isAdmin.value
     ? {
-      key: '3',
-      icon: () => h(ControlOutlined),
-      label: '权限管理',
-      children: [
-        { key: 'role', icon: () => h(SkinOutlined), label: '角色管理' },
-        { key: 'mobile', icon: () => h(AppstoreOutlined), label: 'App管理' },
-      ],
-    } : '',
+        key: '3',
+        icon: () => h(ControlOutlined),
+        label: '应用管理',
+        children: [
+          { key: 'role', icon: () => h(SkinOutlined), label: '授权管理' },
+          { key: 'mobile', icon: () => h(AppstoreOutlined), label: 'Apk管理' },
+        ],
+      }
+    : '',
   isAdmin.value
     ? {
-      key: '4',
-      icon: () => h(TeamOutlined),
-      label: '租户信息',
-      children: [
-        isAdmin.value ? { key: 'lessee', icon: () => h(UserOutlined), label: '当前租户' } : '',
-        (isSystem.value && isAdmin.value) ? { key: 'tenant', icon: () => h(UsergroupAddOutlined), label: '租户管理' } : '',
-      ],
-    } : '',
+        key: '4',
+        icon: () => h(TeamOutlined),
+        label: '租户信息',
+        children: [
+          isAdmin.value ? { key: 'lessee', icon: () => h(UserOutlined), label: '当前租户' } : '',
+          isSystem.value && isAdmin.value
+            ? { key: 'tenant', icon: () => h(UsergroupAddOutlined), label: '租户管理' }
+            : '',
+        ],
+      }
+    : '',
 ]);
 const select = ({ key }) => {
   router.push({
