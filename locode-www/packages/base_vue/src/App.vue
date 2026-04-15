@@ -11,13 +11,14 @@
 </template>
 
 <script setup>
-import { onMounted, computed } from 'vue'
+import { onMounted, onUnmounted, computed } from 'vue'
 import { useStore } from 'vuex'
 import { message, notification } from 'ant-design-vue'
 import dayjs from 'dayjs'
 import 'dayjs/locale/zh-cn'
 import { getCache } from '@/utils'
 import { Header, Footer } from '@/components'
+import { initImClient, destroyImClient } from '@/im'
 
 const store = useStore()
 const locale = computed(() => store.state.locale)
@@ -35,5 +36,10 @@ onMounted(() => {
     placement: 'bottomRight',
   })
   dayjs.locale('zh-cn')
+  initImClient()
+})
+
+onUnmounted(() => {
+  destroyImClient()
 })
 </script>

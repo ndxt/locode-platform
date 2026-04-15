@@ -6,7 +6,7 @@ import { NotFound } from '@/components'
 import {
     Login, Retrieve, Register, Personal,
     System, Unit, User, Log, Calendar, DeptUnit, DeptUser, Role, Mobile, Lessee, Tenant,
-    Resource, Database, Dict, Rule, Formula, LogicFlow,
+    Resource, Database, Dict, Rule, Formula, LogicFlow, Im,
     Application, App, Design, Develop, Setting, Recycle
 } from '@/pages'
 
@@ -45,6 +45,7 @@ const router = createRouter({
             ],
         },
         { path: '/logicFlow/:applicationId', name: 'logicFlow', component: LogicFlow, meta: { title: '数据编排', hideHeader: true } },
+        { path: '/im', name: 'im', component: Im, meta: { title: '即时通讯' } },
         { path: '/application', name: 'application', component: Application, meta: { title: '我的应用' } },
         {
             path: '/app/:applicationId', name: 'app', component: App,

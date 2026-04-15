@@ -22,6 +22,7 @@ export { default as Dict } from './dict/index.vue'
 export { default as Rule } from './rule/index.vue'
 export { default as Formula } from './formula/index.vue'
 export { default as LogicFlow } from './logicFlow/index.vue'
+export { default as Im } from './im/index.vue'
 
 export { default as Application } from './application/index.vue'
 export { default as App } from './app/index.vue'
