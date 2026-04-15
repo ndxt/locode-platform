@@ -37,12 +37,14 @@ export default function App() {
 
   return (
     <BrowserRouter>
-      <div className="h-screen flex flex-col">
-        <Routes>
-          <Route path="/" element={<ConversationList />} />
-          <Route path="/chat/:userCode" element={<ChatWindow />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
+      <div className="h-screen flex flex-col overflow-hidden">
+        <div className="flex-1 min-h-0">
+          <Routes>
+            <Route path="/" element={<ConversationList />} />
+            <Route path="/chat/:userCode" element={<ChatWindow />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </div>
       </div>
     </BrowserRouter>
   );

@@ -256,7 +256,7 @@ interface FormField {
 
 ---
 
-### Step 2：会话管理 + 历史消息 + 已读状态（约 2.5 天）
+### Step 2：会话管理 + 历史消息 + 已读状态（约 2.5 天）✅ 已完成
 
 **目标**：完整的私聊体验，有会话列表，有历史消息，有已读状态。
 
@@ -272,18 +272,22 @@ interface FormField {
 
 #### 任务清单
 
-- [ ] 实现 `api/imApi.ts`（私聊相关接口）
-- [ ] 实现 `pages/ConversationList/`：按 updatedAt 倒序，未读数红点
-- [ ] 路由配置（react-router-dom v7）：`/` → 会话列表，`/chat/:userCode` → 聊天窗口
-- [ ] 历史消息分页：滚动到顶部触发加载，保持滚动位置
-- [ ] 进入会话自动调用 markRead（REST + WebSocket 双路）
-- [ ] 订阅 `/topic/online`，展示在线状态
-- [ ] 应用启动时调用 `GET /im/message/unread/count` 初始化未读数
-- [ ] store 完善：conversations、unreadCount、onlineUsers
+- [x] 实现 `api/imApi.ts`（私聊相关接口）
+- [x] 实现 `pages/ConversationList/`：按 updatedAt 倒序，未读数红点
+- [x] 路由配置（react-router-dom v7）：`/` → 会话列表，`/chat/:userCode` → 聊天窗口
+- [x] 历史消息分页：滚动到顶部触发加载，保持滚动位置
+- [x] 进入会话自动调用 markRead（REST 双路：进入时 + 收到新消息时）
+- [x] 订阅 `/topic/online`，展示在线状态
+- [x] 应用启动时调用 `GET /im/message/unread/count` 初始化未读数
+- [x] store 完善：conversations、unreadCount、onlineUsers
 
 #### 验收标准
 
 会话列表正确显示未读数，进入会话后未读清零，历史消息可上拉加载，在线用户有状态标识。
+
+#### 遗留问题（Step 3 修复）
+
+- `handleSend` 每次发消息新建并立即断开 ImClient，应复用 useEffect 中的长连接实例
 
 ---
 
@@ -523,7 +527,7 @@ Step 1 已预留接口，Step 4 完整适配移动端样式。
 | 里程碑 | 累计工时 | 可验证状态 |
 |---|---|---|
 | M1：文本聊天可用 | 第 3 天末 | ✅ 已达成：两用户可实时收发文本消息 |
-| M2：完整私聊体验 | 第 5.5 天末 | 会话列表、历史消息、已读状态全部可用 |
+| M2：完整私聊体验 | 第 5.5 天末 | ✅ 已达成：会话列表、历史消息、已读状态全部可用 |
 | M3：群组协作可用 | 第 7.5 天末 | 群组创建、群聊、群未读数全部可用 |
 | M4：全功能上线 | 第 10 天末 | 富媒体消息、表单、移动端适配全部完成 |
 | M5：集成上线 | admin 完成后 +1 天 | im 嵌入 admin，三应用合并为一个服务 |

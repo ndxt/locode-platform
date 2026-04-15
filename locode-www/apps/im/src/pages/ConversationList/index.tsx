@@ -107,7 +107,7 @@ export default function ConversationList() {
   }
 
   return (
-    <div className="flex flex-col h-full bg-white">
+    <div className="flex flex-col h-full bg-white overflow-hidden">
       {/* 头部 */}
       <div className="px-4 py-3 bg-white border-b border-gray-200 flex items-center justify-between">
         <span className="font-semibold text-gray-800 text-base">消息</span>

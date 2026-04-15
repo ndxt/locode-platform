@@ -168,7 +168,7 @@ export default function ChatWindow() {
   }
 
   return (
-    <div className="flex flex-col h-full bg-gray-50">
+    <div className="flex flex-col h-full bg-gray-50 overflow-hidden">
       {/* 头部 */}
       <div className="px-4 py-3 bg-white border-b border-gray-200 flex items-center gap-3">
         <ArrowLeftOutlined
