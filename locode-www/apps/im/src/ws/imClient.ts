@@ -21,8 +21,8 @@ class ImClient {
 
   private createClient(): Client {
     const wsUrl = this.token
-      ? `${this.baseUrl}/apis/im/ws?accessToken=${encodeURIComponent(this.token)}`
-      : `${this.baseUrl}/apis/im/ws`;
+      ? `${this.baseUrl}/apis/ws?accessToken=${encodeURIComponent(this.token)}`
+      : `${this.baseUrl}/apis/ws`;
     return new Client({
       webSocketFactory: () => new SockJS(wsUrl),
       reconnectDelay: 0, // 手动控制重连

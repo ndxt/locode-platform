@@ -21,7 +21,7 @@ async function get<T>(path: string, params?: Record<string, string | number>): P
   }
   const res = await fetch(url.toString(), { credentials: 'include', headers: headers() });
   const json = (await res.json()) as { code: number; data: T; message?: string };
-  if (json.code !== 200) throw new Error(json.message ?? '请求失败');
+  if (json.code !== 0) throw new Error(json.message ?? '请求失败');
   return json.data;
 }
 
@@ -33,7 +33,7 @@ async function post<T>(path: string, body: unknown): Promise<T> {
     body: JSON.stringify(body),
   });
   const json = (await res.json()) as { code: number; data: T; message?: string };
-  if (json.code !== 200) throw new Error(json.message ?? '请求失败');
+  if (json.code !== 0) throw new Error(json.message ?? '请求失败');
   return json.data;
 }
 
