@@ -89,6 +89,11 @@ export interface DatabaseResourceListItem extends DatabaseResourceSummary {
   draftFileId?: string;
 }
 
+export interface DatabaseResourceReferenceItem extends DatabaseResourceSummary {
+  isBound: boolean;
+  draftFileId?: string;
+}
+
 export interface DatabaseResourceListResult {
   resources: DatabaseResourceListItem[];
   canCreate: boolean;
