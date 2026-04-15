@@ -455,6 +455,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
               draftSnapshot: result.schemaBundle.draft,
               physicalDrift: result.schemaBundle.physicalDrift,
               scannedAt: result.schemaBundle.scannedAt,
+              debugDifferences: true,
             },
           );
           setCompareResult(result.fileId, nextCompareResult);
@@ -574,6 +575,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
         draftSnapshot: schemaBundle.draft,
         physicalDrift: schemaBundle.physicalDrift,
         scannedAt: schemaBundle.scannedAt,
+        debugDifferences: true,
       });
       setCompareResult(fileId, nextResult);
       if (options?.openPanel) {

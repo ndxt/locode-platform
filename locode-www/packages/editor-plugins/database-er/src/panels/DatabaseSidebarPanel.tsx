@@ -233,6 +233,7 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
             draftSnapshot: result.schemaBundle.draft,
             physicalDrift: result.schemaBundle.physicalDrift,
             scannedAt: result.schemaBundle.scannedAt,
+            debugDifferences: true,
           }),
         );
       } else {

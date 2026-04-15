@@ -33,6 +33,7 @@ import type {
 
 const REMOTE_PROJECTION_PREFIX = '__remote_projection__';
 const MOCK_REMOTE_SNAPSHOT_VERSION = 'mock-v2';
+const publishedDiffDebugCache = new Map<string, string>();
 const MOCK_DELETE_INTENT_ACTIONS: DeleteIntentAction[] = [
   {
     kind: 'column',
@@ -240,6 +241,105 @@ function areColumnsEquivalent(localColumn: DraftColumnSnapshot, remoteColumn: Me
     && Boolean(localColumn.autoIncrement) === Boolean(remoteColumn.autoIncrement)
     && (localColumn.defaultValue ?? '') === (remoteColumn.defaultValue ?? '')
     && (localColumn.comment ?? '') === (remoteColumn.comment ?? '');
+}
+
+function getDraftMetadataColumnDifferenceKeys(
+  localColumn: DraftColumnSnapshot,
+  remoteColumn: MetadataColumnSnapshot,
+) {
+  const differenceKeys: string[] = [];
+  if (normalizeLookupName(localColumn.name) !== normalizeLookupName(remoteColumn.name)) {
+    differenceKeys.push('name');
+  }
+  if (localColumn.type !== remoteColumn.type) {
+    differenceKeys.push('type');
+  }
+  if (Boolean(localColumn.isPrimaryKey) !== Boolean(remoteColumn.isPrimaryKey)) {
+    differenceKeys.push('isPrimaryKey');
+  }
+  if (Boolean(localColumn.isForeignKey) !== Boolean(remoteColumn.isForeignKey)) {
+    differenceKeys.push('isForeignKey');
+  }
+  if (Boolean(localColumn.notNull) !== Boolean(remoteColumn.notNull)) {
+    differenceKeys.push('notNull');
+  }
+  if (Boolean(localColumn.autoIncrement) !== Boolean(remoteColumn.autoIncrement)) {
+    differenceKeys.push('autoIncrement');
+  }
+  if ((localColumn.defaultValue ?? '') !== (remoteColumn.defaultValue ?? '')) {
+    differenceKeys.push('defaultValue');
+  }
+  if ((localColumn.comment ?? '') !== (remoteColumn.comment ?? '')) {
+    differenceKeys.push('comment');
+  }
+  return differenceKeys;
+}
+
+function logPublishedDraftMetadataDifferences(
+  document: DatabaseERDocument,
+  compareTables: TableCompareState[],
+  enabled: boolean | undefined,
+) {
+  if (!enabled || typeof console === 'undefined') {
+    return;
+  }
+
+  for (const table of compareTables) {
+    if (table.publishStatus !== 'S' || table.status === 'synced') {
+      continue;
+    }
+
+    const payload = {
+      tableName: table.tableName,
+      status: table.status,
+      publishStatus: table.publishStatus,
+      columns: table.columns
+        .filter((column) => column.status !== 'synced')
+        .map((column) => ({
+          columnName: column.columnName,
+          status: column.status,
+          differenceKeys:
+            column.localColumn && column.remoteColumn
+              ? getDraftMetadataColumnDifferenceKeys(column.localColumn, column.remoteColumn)
+              : [],
+          local: column.localColumn
+            ? {
+                type: column.localColumn.type,
+                isPrimaryKey: Boolean(column.localColumn.isPrimaryKey),
+                isForeignKey: Boolean(column.localColumn.isForeignKey),
+                notNull: Boolean(column.localColumn.notNull),
+                autoIncrement: Boolean(column.localColumn.autoIncrement),
+                defaultValue: column.localColumn.defaultValue ?? '',
+                comment: column.localColumn.comment ?? '',
+              }
+            : null,
+          metadata: column.remoteColumn
+            ? {
+                type: column.remoteColumn.type,
+                isPrimaryKey: Boolean(column.remoteColumn.isPrimaryKey),
+                isForeignKey: Boolean(column.remoteColumn.isForeignKey),
+                notNull: Boolean(column.remoteColumn.notNull),
+                autoIncrement: Boolean(column.remoteColumn.autoIncrement),
+                defaultValue: column.remoteColumn.defaultValue ?? '',
+                comment: column.remoteColumn.comment ?? '',
+              }
+            : null,
+        })),
+    };
+
+    const cacheKey = `${document.id}:${table.tableName}`;
+    const signature = JSON.stringify(payload);
+    if (publishedDiffDebugCache.get(cacheKey) === signature) {
+      continue;
+    }
+    publishedDiffDebugCache.set(cacheKey, signature);
+
+    console.groupCollapsed(
+      `[database-er] 已发布表仍有差异: ${table.tableName}`,
+    );
+    console.log(payload);
+    console.groupEnd();
+  }
 }
 
 function areMetadataAndPhysicalColumnsEquivalent(
@@ -693,6 +793,7 @@ export function compareDatabaseSchemas(
     physicalDrift?: PhysicalDriftResult;
     deleteIntentActions?: DeleteIntentAction[];
     scannedAt?: string;
+    debugDifferences?: boolean;
   },
 ): DatabaseCompareResult {
   const deleteIntentActions = (
@@ -759,6 +860,8 @@ export function compareDatabaseSchemas(
     }
     tables.push(tableState);
   }
+
+  logPublishedDraftMetadataDifferences(document, tables, options?.debugDifferences);
 
   return {
     scannedAt: options?.scannedAt ?? new Date().toISOString(),
