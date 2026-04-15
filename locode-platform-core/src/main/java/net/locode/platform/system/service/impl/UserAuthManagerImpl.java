@@ -1,6 +1,5 @@
 package net.locode.platform.system.service.impl;
 
-import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.common.ObjectException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -61,15 +60,12 @@ public class UserAuthManagerImpl implements UserAuthManager {
             return null;
         }
         if(userId.indexOf('@') >=0 ){//邮箱
-            return userInfoDao.getObjectByProperties(
-                    CollectionsOpt.createHashMap("emailId", userId));
+            return userInfoDao.getUserByEmailId(userId);
         }
         if(DataValidateUtils.isCellPhoneNumber(userId)){//手机
-            return userInfoDao.getObjectByProperties(
-                    CollectionsOpt.createHashMap("phoneNumber", userId));
+            return userInfoDao.getUserByPhoneNumber(userId);
         }
-        return userInfoDao.getObjectByProperties(
-                CollectionsOpt.createHashMap("loginName", userId));
+        return userInfoDao.getUserByLoginName(userId);
     }
 
     @Override
@@ -87,11 +83,11 @@ public class UserAuthManagerImpl implements UserAuthManager {
         }
         if(ConstValueRepo.DATA_VALID_STATUS_FALSE.equals(userInfo.getUserStatus())){
             throw new ObjectException(ResponseData.ERROR_USER_LOGIN_ERROR,
-                    "该用户已被注销！");
+                I18nSupport.getMessage("error.611.user_deregistered"));
         }
         if(CheckFailLogs.isLocked(userInfo.getUserCode())){
             throw new ObjectException(ResponseData.ERROR_USER_LOGIN_ERROR,
-                    "该用户因多次输入错误密码，已被锁定，请稍后再试！");
+                I18nSupport.getMessage("error.302.user_is_locked"));
         }
         if(!passwordEncoder.checkPassword(userInfo, loginUser.getPassword())){
 
@@ -99,16 +95,16 @@ public class UserAuthManagerImpl implements UserAuthManager {
             int hasTryTimes = CheckFailLogs.getHasTriedTimes(userInfo.getUserCode());
             if(hasTryTimes > 0){
                 throw new ObjectException(ResponseData.ERROR_USER_LOGIN_ERROR,
-                        "用户名和密码不匹配，这是第" + hasTryTimes + "尝试！");
+                    I18nSupport.getMessage("error.611.password_not_match_with_tries", hasTryTimes));
             }
             throw new ObjectException(ResponseData.ERROR_USER_LOGIN_ERROR,
-                    "用户名和密码不匹配！");
+                I18nSupport.getMessage("error.611.password_not_match"));
         }
         CheckFailLogs.removeCheckFail(userInfo.getUserCode());
 
         if(userInfo.getPwdExpiredTime() != null && userInfo.getPwdExpiredTime().before(DatetimeOpt.currentUtilDate())){
             throw new ObjectException(ResponseData.ERROR_USER_LOGIN_ERROR,
-                    "密码已过期，请重新设置密码！");
+                I18nSupport.getMessage("error.611.password_expired"));
         }
 
         // 记录登录信息
