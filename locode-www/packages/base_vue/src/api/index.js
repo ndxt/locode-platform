@@ -274,7 +274,7 @@ export const metaApi = {
   getRel: (params = {}) => axios.get(`${meta}/reference/${params.tableId}/${params.columnName}`),
   addRel: (data = {}) => axios.post(`${meta}/relation`, data),
   setRel: (data = {}) => axios.put(`${meta}/relation`, data),
-  removeRel: (relationId = '') => axios.delete(`${meta}/${relationId}`),
+  removeRel: (relationId = '') => axios.delete(`${meta}/relation/${relationId}`),
   batchTableAttr: (data = {}) => axios.put(`${meta}/batchUpdateTable`, data),
   batchTableColumn: (data = {}) => axios.post(`${meta}/batchCreateColumn`, data),
   batchTableField: (data = {}) => axios.put(`${meta}/batchUpdateColumn`, data),

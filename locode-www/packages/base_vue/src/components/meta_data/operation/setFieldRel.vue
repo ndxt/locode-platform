@@ -11,7 +11,7 @@
       </div>
       <div class="right">
         <div style="margin-bottom: 10px">
-          <a-button size="small" @click="addRow">新增</a-button>
+          <a-button class="green" size="small" @click="addRow">新增</a-button>
         </div>
         <Table ref="TableRef" column="metadataFieldRelationColumn" :data="formData.referenceColumns">
           <template #parentColumn="row">
@@ -36,7 +36,7 @@
 </template>
 
 <script setup>
-import { ref, reactive, nextTick } from 'vue'
+import { ref, reactive, computed, nextTick } from 'vue'
 import { message } from 'ant-design-vue'
 import { tableApi, metaApi } from '@/api'
 import { Modal, Form, Table } from '@/components'
@@ -44,6 +44,7 @@ import { setFieldRelItem } from '../form_items'
 
 const props = defineProps({
   parent: Object,
+  parentFields: Array,
   row: Object,
 })
 const emits = defineEmits(['ok'])
@@ -51,16 +52,16 @@ const FormRef = ref(null)
 const TableRef = ref(null)
 const loading = ref(false)
 const formData = reactive({})
+const parentFieldsOptions = computed(() => {
+  return props.parentFields
+    .filter(f => f.columnName !== undefined)
+    .map(m => ({ value: m.columnName, label: `${m.columnName}（${m.fieldLabelName || m.columnName}）` }))
+})
 const tableOptions = ref([])
-const parentFieldsOptions = ref([])
 const childFieldsOptions = ref([])
 const after = async read => {
   const { parent: { serviceId, tableId, tableName: parentTable }, row } = props
   Object.assign(formData, { serviceId, parentTableId: tableId, parentTable, referenceColumns: [] })
-  const fields = await queryField(tableId)
-  if (fields) {
-    parentFieldsOptions.value = fields
-  }
   const { code, data: { objList } = {} } = await tableApi.list({
     databaseId: serviceId,
     pageSize: -1,
@@ -91,7 +92,8 @@ const after = async read => {
   TableRef.value?.reload();
   read()
 }
-const queryField = async tableId => {
+const changeTable = async tableId => {
+  childFieldsOptions.value = []
   const { code, data: { objList } = {} } = await metaApi.listField({
     tableId,
     pageSize: -1,
@@ -99,15 +101,9 @@ const queryField = async tableId => {
   if (code === 0 && objList && objList.length) {
     objList.forEach(v => {
       v.value = v.columnName
-      v.label = `${v.columnName}（${v.fieldLabelName}）`
+      v.label = `${v.columnName}（${v.fieldLabelName || v.columnName}）`
     })
-    return objList
-  }
-}
-const changeTable = async tableId => {
-  const fields = await queryField(tableId)
-  if (fields) {
-    childFieldsOptions.value = fields
+    childFieldsOptions.value = objList
   }
 }
 const addRow = () => {

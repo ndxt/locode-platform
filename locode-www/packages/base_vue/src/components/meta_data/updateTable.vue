@@ -25,12 +25,12 @@
       </Table>
       <template v-else>
         <div style="margin-bottom: 10px;">
-          <SetFieldRel :parent="formData" @ok="reload" />
+          <SetFieldRel :parent="formData" :parentFields="fieldList" @ok="reload" />
         </div>
         <Table ref="RelRef" column="metadataFieldRelColumn" :query="metaApi.listRel">
           <template #relationDetail="row">{{ row.relationDetail ? JSON.stringify(row.relationDetail) : '' }}</template>
           <template #operation="row">
-            <SetFieldRel :parent="formData" :row="row" @ok="reload" />
+            <SetFieldRel :parent="formData" :parentFields="fieldList" :row="row" @ok="reload" />
             <a-popconfirm :title="`删除（${row.relationName}）？`" @confirm="removeRel(row)" placement="topRight">
               <DeleteOutlined class="red" />
             </a-popconfirm>
@@ -44,6 +44,7 @@
 <script setup>
 import { ref, nextTick, onMounted } from 'vue'
 import { useStore } from 'vuex'
+import { message } from 'ant-design-vue'
 import { metaApi } from '@/api'
 import { Form, Table } from '@/components'
 import { updateTableItem } from './form_items'
@@ -61,6 +62,7 @@ const RelRef = ref(null)
 const store = useStore()
 const AUTO_RULE_TYPE = store.getters.getDict('AUTO_RULE_TYPE')
 const active = ref('1')
+const fieldList = ref([])
 const init = () => {
   reload()
 }
@@ -70,13 +72,17 @@ const reload = async () => {
     tableId: props.formData.tableId,
   }
   if (active.value === '1') {
-    await FieldRef.value.reload(params)
+    fieldList.value = await FieldRef.value.reload(params)
   } else {
     await RelRef.value.reload(params)
   }
 }
-const removeRel = async () => {
-
+const removeRel = async ({ relationId }) => {
+  const { code } = await metaApi.removeRel(relationId)
+  if (code === 0) {
+    message.success('删除成功')
+    await reload()
+  }
 }
 
 onMounted(init)
