@@ -42,6 +42,7 @@ import {
   upsertLocodeDatabaseDraftBinding,
 } from './database-draft-bindings';
 
+// 数据库加载读侧维护文档见 README.database-resource-loading.md。
 interface FileOptionLike {
   label: string;
   rawValue: string;
