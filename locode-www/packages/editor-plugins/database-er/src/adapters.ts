@@ -115,6 +115,8 @@ function normalizeReadColumnDto(
   }
 
   const comment = pickString(value, ['comment', 'columnComment', 'column_comment', 'remark']);
+  const fieldLabelName = pickString(value, ['fieldLabelName', 'field_label_name', 'label']);
+  const columnComment = pickString(value, ['columnComment', 'column_comment', 'remark', 'comment']);
   const defaultValue = pickString(value, ['defaultValue', 'default_value', 'columnDefault', 'column_default']);
   const primaryKey = pickBoolean(value, ['primaryKey', 'isPrimaryKey', 'is_primary_key', 'pk']);
   const foreignKey = pickBoolean(value, ['foreignKey', 'isForeignKey', 'is_foreign_key', 'fk']);
@@ -128,6 +130,8 @@ function normalizeReadColumnDto(
     ...(primaryKey ? { primaryKey: true } : {}),
     ...(foreignKey ? { foreignKey: true } : {}),
     ...(comment ? { comment } : {}),
+    ...(fieldLabelName ? { fieldLabelName } : {}),
+    ...(columnComment ? { columnComment } : {}),
     ...(notNull || nullable === false ? { notNull: true } : {}),
     ...(autoIncrement ? { autoIncrement: true } : {}),
     ...(defaultValue ? { defaultValue } : {}),
@@ -149,6 +153,8 @@ function normalizeReadTableDto(
 
   const id = pickString(value, ['id', 'tableId', 'table_id']) ?? `remote-table-${index + 1}`;
   const groupId = pickString(value, ['groupId', 'group_id']);
+  const tableLabelName = pickString(value, ['tableLabelName', 'table_label_name', 'label']);
+  const tableComment = pickString(value, ['tableComment', 'table_comment', 'summary', 'tableSummary']);
   const columns = pickArray(value, ['columns', 'fields', 'columnList', 'column_list'])
     .map((column, columnIndex) => normalizeReadColumnDto(column, columnIndex))
     .filter((column): column is DatabaseSchemaReadColumnDto => Boolean(column));
@@ -156,6 +162,8 @@ function normalizeReadTableDto(
   return {
     id,
     name,
+    ...(tableLabelName ? { tableLabelName } : {}),
+    ...(tableComment ? { tableComment } : {}),
     ...(groupId ? { groupId } : {}),
     position: toPosition(value),
     columns,
@@ -168,6 +176,8 @@ function cloneSchemaColumn<T extends {
   isPrimaryKey?: boolean;
   isForeignKey?: boolean;
   comment?: string;
+  fieldLabelName?: string;
+  columnComment?: string;
   notNull?: boolean;
   autoIncrement?: boolean;
   defaultValue?: string;
@@ -178,6 +188,8 @@ function cloneSchemaColumn<T extends {
     ...(column.isPrimaryKey ? { isPrimaryKey: true } : {}),
     ...(column.isForeignKey ? { isForeignKey: true } : {}),
     ...(column.comment ? { comment: column.comment } : {}),
+    ...(column.fieldLabelName ? { fieldLabelName: column.fieldLabelName } : {}),
+    ...(column.columnComment ? { columnComment: column.columnComment } : {}),
     ...(column.notNull ? { notNull: true } : {}),
     ...(column.autoIncrement ? { autoIncrement: true } : {}),
     ...(column.defaultValue ? { defaultValue: column.defaultValue } : {}),
@@ -218,6 +230,8 @@ function toRemoteColumnSnapshot(column: DatabaseSchemaReadColumnDto): RemoteColu
     ...(column.primaryKey ? { isPrimaryKey: true } : {}),
     ...(column.foreignKey ? { isForeignKey: true } : {}),
     ...(column.comment ? { comment: column.comment } : {}),
+    ...(column.fieldLabelName ? { fieldLabelName: column.fieldLabelName } : {}),
+    ...(column.columnComment ? { columnComment: column.columnComment } : {}),
     ...(column.notNull ? { notNull: true } : {}),
     ...(column.autoIncrement ? { autoIncrement: true } : {}),
     ...(column.defaultValue ? { defaultValue: column.defaultValue } : {}),
@@ -303,6 +317,8 @@ export function toRemoteDatabaseSnapshot(
     tables: dto.tables.map<RemoteTableSnapshot>((table) => ({
       id: table.id,
       tableName: table.name,
+      ...(table.tableLabelName ? { tableLabelName: table.tableLabelName } : {}),
+      ...(table.tableComment ? { tableComment: table.tableComment } : {}),
       ...(table.groupId ? { groupId: table.groupId } : {}),
       position: { ...table.position },
       columns: table.columns.map(toRemoteColumnSnapshot),
@@ -323,6 +339,7 @@ export function cloneDraftDatabaseSnapshot(
     ...snapshot,
     tables: snapshot.tables.map((table) => ({
       ...table,
+      ...(table.tableComment ? { tableComment: table.tableComment } : {}),
       position: { ...table.position },
       columns: table.columns.map((column) => cloneSchemaColumn<DraftColumnSnapshot>(column)),
     })),
@@ -336,6 +353,7 @@ export function cloneMetadataDatabaseSnapshot(
     ...snapshot,
     tables: snapshot.tables.map((table) => ({
       ...table,
+      ...(table.tableComment ? { tableComment: table.tableComment } : {}),
       position: { ...table.position },
       columns: table.columns.map((column) => cloneSchemaColumn<MetadataColumnSnapshot>(column)),
     })),
@@ -366,6 +384,9 @@ export function clonePhysicalDriftResult(
         ? {
             metadataTable: {
               ...table.metadataTable,
+              ...(table.metadataTable.tableComment
+                ? { tableComment: table.metadataTable.tableComment }
+                : {}),
               position: { ...table.metadataTable.position },
               columns: table.metadataTable.columns.map((column) =>
                 cloneSchemaColumn<MetadataColumnSnapshot>(column)

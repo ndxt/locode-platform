@@ -25,6 +25,7 @@ import {
 import type { LocodeApiClient } from './client';
 import { encodeLocodeSecret } from './security';
 
+// 数据库加载读侧维护文档见 README.database-resource-loading.md。
 const boundResourceListInflight = new Map<string, Promise<DatabaseResourceSummary[]>>();
 const boundResourceListSuccess = new Map<string, DatabaseResourceSummary[]>();
 
@@ -347,6 +348,8 @@ function normalizeDraftColumn(value: unknown): DraftColumnSnapshot | null {
   if (!name || !type) {
     return null;
   }
+  const fieldLabelName = pickString(value, ['fieldLabelName']);
+  const columnComment = pickString(value, ['columnComment', 'comment']);
   const comment = pickString(value, ['columnComment', 'fieldLabelName', 'comment']);
   const defaultValue = pickString(value, ['defaultValue']);
 
@@ -356,6 +359,8 @@ function normalizeDraftColumn(value: unknown): DraftColumnSnapshot | null {
     ...(pickBoolean(value, ['primaryKey', 'isPrimaryKey']) ? { isPrimaryKey: true } : {}),
     ...(pickBoolean(value, ['foreignKey', 'isForeignKey']) ? { isForeignKey: true } : {}),
     ...(comment ? { comment } : {}),
+    ...(fieldLabelName ? { fieldLabelName } : {}),
+    ...(columnComment ? { columnComment } : {}),
     ...(pickBoolean(value, ['mandatory', 'notNull', 'isNotNull']) ? { notNull: true } : {}),
     ...(pickBoolean(value, ['autoIncrement', 'isAutoIncrement']) ? { autoIncrement: true } : {}),
     ...(defaultValue ? { defaultValue } : {}),
@@ -388,18 +393,20 @@ function normalizeTableStructDetail(
     }
     return buildPhysicalTablePosition(index);
   })();
+  const tableLabelName = pickString(value, ['tableLabelName']) ?? fallback.tableLabelName;
+  const tableComment = pickString(value, ['tableComment', 'comment', 'tableSummary']);
+  const publishStatus = (pickString(value, ['publishStatus']) ?? fallback.publishStatus) as
+    | DraftPublishStatus
+    | undefined;
 
   return {
     id: tableId,
     tableName,
-    ...(pickString(value, ['tableLabelName']) || fallback.tableLabelName
-      ? { tableLabelName: pickString(value, ['tableLabelName']) ?? fallback.tableLabelName }
-      : {}),
+    ...(tableLabelName ? { tableLabelName } : {}),
+    ...(tableComment ? { tableComment } : {}),
     position,
     columns,
-    ...(pickString(value, ['publishStatus']) || fallback.publishStatus
-      ? { publishStatus: (pickString(value, ['publishStatus']) ?? fallback.publishStatus) as DraftPublishStatus }
-      : {}),
+    ...(publishStatus ? { publishStatus } : {}),
   };
 }
 
@@ -438,6 +445,8 @@ function normalizeMetadataColumn(value: unknown): MetadataColumnSnapshot | null 
   if (!name || !type) {
     return null;
   }
+  const fieldLabelName = pickString(value, ['fieldLabelName']);
+  const columnComment = pickString(value, ['columnComment', 'comment']);
   const comment = pickString(value, ['columnComment', 'fieldLabelName', 'comment']);
   const defaultValue = pickString(value, ['defaultValue']);
 
@@ -447,6 +456,8 @@ function normalizeMetadataColumn(value: unknown): MetadataColumnSnapshot | null 
     ...(pickBoolean(value, ['primaryKey', 'isPrimaryKey']) ? { isPrimaryKey: true } : {}),
     ...(pickBoolean(value, ['foreignKey', 'isForeignKey']) ? { isForeignKey: true } : {}),
     ...(comment ? { comment } : {}),
+    ...(fieldLabelName ? { fieldLabelName } : {}),
+    ...(columnComment ? { columnComment } : {}),
     ...(pickBoolean(value, ['mandatory', 'notNull', 'isNotNull']) ? { notNull: true } : {}),
     ...(pickBoolean(value, ['autoIncrement', 'isAutoIncrement']) ? { autoIncrement: true } : {}),
     ...(defaultValue ? { defaultValue } : {}),
@@ -471,13 +482,14 @@ function normalizeMetadataTableDetail(
   const tableId = pickString(detail, ['tableId', 'id']) ?? fallback.tableId;
   const x = pickNumber(detail, ['x', 'posX', 'pos_x']);
   const y = pickNumber(detail, ['y', 'posY', 'pos_y']);
+  const tableLabelName = pickString(detail, ['tableLabelName']) ?? fallback.tableLabelName;
+  const tableComment = pickString(detail, ['tableComment', 'tableSummary', 'comment']);
 
   return {
     id: tableId,
     tableName,
-    ...(pickString(detail, ['tableLabelName']) || fallback.tableLabelName
-      ? { tableLabelName: pickString(detail, ['tableLabelName']) ?? fallback.tableLabelName }
-      : {}),
+    ...(tableLabelName ? { tableLabelName } : {}),
+    ...(tableComment ? { tableComment } : {}),
     position:
       x !== undefined && y !== undefined
         ? { x, y }

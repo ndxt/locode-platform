@@ -163,6 +163,8 @@ export interface SchemaColumnSnapshot {
   isPrimaryKey?: boolean;
   isForeignKey?: boolean;
   comment?: string;
+  fieldLabelName?: string;
+  columnComment?: string;
   notNull?: boolean;
   autoIncrement?: boolean;
   defaultValue?: string;
@@ -187,6 +189,7 @@ export interface DraftTableSnapshot {
   id: string;
   tableName: string;
   tableLabelName?: string;
+  tableComment?: string;
   groupId?: string;
   position: { x: number; y: number };
   columns: DraftColumnSnapshot[];
@@ -197,6 +200,7 @@ export interface MetadataTableSnapshot {
   id: string;
   tableName: string;
   tableLabelName?: string;
+  tableComment?: string;
   groupId?: string;
   position: { x: number; y: number };
   columns: MetadataColumnSnapshot[];
@@ -279,12 +283,16 @@ export interface DatabaseSchemaBundle {
 }
 
 export interface DisplayColumn extends ColumnDef {
+  fieldLabelName?: string;
+  columnComment?: string;
   schemaStatus: SchemaStatus;
   displayStatus: DisplaySchemaStatus;
   isProjected?: boolean;
 }
 
 export interface DisplayTableNodeData extends TableNodeData {
+  tableLabelName?: string;
+  tableComment?: string;
   columns: DisplayColumn[];
   schemaStatus: SchemaStatus;
   displayStatus: DisplaySchemaStatus;
@@ -332,6 +340,8 @@ export interface DatabaseSchemaReadColumnDto {
   primaryKey?: boolean;
   foreignKey?: boolean;
   comment?: string;
+  fieldLabelName?: string;
+  columnComment?: string;
   notNull?: boolean;
   autoIncrement?: boolean;
   defaultValue?: string;
@@ -340,6 +350,8 @@ export interface DatabaseSchemaReadColumnDto {
 export interface DatabaseSchemaReadTableDto {
   id: string;
   name: string;
+  tableLabelName?: string;
+  tableComment?: string;
   groupId?: string;
   position: { x: number; y: number };
   columns: DatabaseSchemaReadColumnDto[];

@@ -78,6 +78,8 @@ function cloneDraftColumn(column: DraftColumnSnapshot): DraftColumnSnapshot {
     ...(column.isPrimaryKey ? { isPrimaryKey: true } : {}),
     ...(column.isForeignKey ? { isForeignKey: true } : {}),
     ...(column.comment ? { comment: column.comment } : {}),
+    ...(column.fieldLabelName ? { fieldLabelName: column.fieldLabelName } : {}),
+    ...(column.columnComment ? { columnComment: column.columnComment } : {}),
     ...(column.notNull ? { notNull: true } : {}),
     ...(column.autoIncrement ? { autoIncrement: true } : {}),
     ...(column.defaultValue ? { defaultValue: column.defaultValue } : {}),
@@ -91,6 +93,8 @@ function cloneMetadataColumn(column: MetadataColumnSnapshot): MetadataColumnSnap
     ...(column.isPrimaryKey ? { isPrimaryKey: true } : {}),
     ...(column.isForeignKey ? { isForeignKey: true } : {}),
     ...(column.comment ? { comment: column.comment } : {}),
+    ...(column.fieldLabelName ? { fieldLabelName: column.fieldLabelName } : {}),
+    ...(column.columnComment ? { columnComment: column.columnComment } : {}),
     ...(column.notNull ? { notNull: true } : {}),
     ...(column.autoIncrement ? { autoIncrement: true } : {}),
     ...(column.defaultValue ? { defaultValue: column.defaultValue } : {}),
@@ -132,12 +136,23 @@ function toDisplayColumn(
     syncState?: ColumnDef['syncState'];
   },
 ): DisplayColumn {
+  const fieldLabelName = 'fieldLabelName' in column && typeof column.fieldLabelName === 'string'
+    ? column.fieldLabelName
+    : undefined;
+  const explicitColumnComment = 'columnComment' in column && typeof column.columnComment === 'string'
+    ? column.columnComment
+    : undefined;
+  const columnComment = explicitColumnComment
+    ?? (column.comment && column.comment !== fieldLabelName ? column.comment : undefined);
+
   return {
     name: column.name,
     type: column.type,
     ...(column.isPrimaryKey ? { isPrimaryKey: true } : {}),
     ...(column.isForeignKey ? { isForeignKey: true } : {}),
     ...(column.comment ? { comment: column.comment } : {}),
+    ...(fieldLabelName ? { fieldLabelName } : {}),
+    ...(columnComment ? { columnComment } : {}),
     ...(column.notNull ? { notNull: true } : {}),
     ...(column.autoIncrement ? { autoIncrement: true } : {}),
     ...(column.defaultValue ? { defaultValue: column.defaultValue } : {}),
@@ -559,11 +574,85 @@ function buildMockRemoteTable(tableName: string, node: TableNode): RemoteTableSn
   return toMetadataTable(node);
 }
 
-function buildSyncedDisplayNode(node: TableNode): DisplayTableNode {
+function sanitizeDisplayText(value: string | undefined): string | undefined {
+  if (typeof value !== 'string') {
+    return undefined;
+  }
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
+function resolveDisplayLabel(
+  name: string,
+  ...values: Array<string | undefined>
+): string | undefined {
+  for (const value of values) {
+    const normalizedValue = sanitizeDisplayText(value);
+    if (!normalizedValue) {
+      continue;
+    }
+    if (normalizeLookupName(normalizedValue) === normalizeLookupName(name)) {
+      continue;
+    }
+    return normalizedValue;
+  }
+  return undefined;
+}
+
+function resolveColumnDisplayComment(
+  column: {
+    comment?: string;
+    fieldLabelName?: string;
+    columnComment?: string;
+  } | undefined,
+): string | undefined {
+  if (!column) {
+    return undefined;
+  }
+  return sanitizeDisplayText(column.columnComment)
+    ?? (() => {
+      const comment = sanitizeDisplayText(column.comment);
+      const fieldLabelName = sanitizeDisplayText(column.fieldLabelName);
+      if (!comment || comment === fieldLabelName) {
+        return undefined;
+      }
+      return comment;
+    })();
+}
+
+function findDraftTableSnapshot(
+  snapshot: DraftDatabaseSnapshot,
+  tableState: TableCompareState,
+): DraftTableSnapshot | undefined {
+  return snapshot.tables.find((table) => (
+    (tableState.draftTableId && table.id === tableState.draftTableId)
+    || normalizeLookupName(table.tableName) === normalizeLookupName(tableState.tableName)
+  ));
+}
+
+function findMetadataTableSnapshot(
+  snapshot: MetadataDatabaseSnapshot,
+  tableState: TableCompareState,
+): MetadataTableSnapshot | undefined {
+  return snapshot.tables.find((table) => (
+    (tableState.metadataTableId && table.id === tableState.metadataTableId)
+    || normalizeLookupName(table.tableName) === normalizeLookupName(tableState.tableName)
+  ));
+}
+
+function buildSyncedDisplayNode(
+  node: TableNode,
+  options?: {
+    tableLabelName?: string;
+    tableComment?: string;
+  },
+): DisplayTableNode {
   return {
     ...node,
     data: {
       ...node.data,
+      ...(options?.tableLabelName ? { tableLabelName: options.tableLabelName } : {}),
+      ...(options?.tableComment ? { tableComment: options.tableComment } : {}),
       schemaStatus: 'synced',
       displayStatus: 'synced',
       statusOrigin: 'both',
@@ -880,7 +969,7 @@ export function buildDisplayNodes(
   compareResult: DatabaseCompareResult | undefined,
 ): DisplayTableNode[] {
   if (!compareResult) {
-    return document.nodes.map(buildSyncedDisplayNode);
+    return document.nodes.map((node) => buildSyncedDisplayNode(node));
   }
 
   const tableStateMap = new Map(
@@ -895,25 +984,50 @@ export function buildDisplayNodes(
       return buildSyncedDisplayNode(node);
     }
 
-    const localColumnMap = new Map(node.data.columns.map((column) => [column.name, column]));
+    const draftTable = findDraftTableSnapshot(compareResult.draftSnapshot, tableState);
+    const metadataTable = findMetadataTableSnapshot(compareResult.metadataSnapshot, tableState);
+    const tableLabelName = resolveDisplayLabel(
+      node.data.tableName,
+      draftTable?.tableLabelName,
+      metadataTable?.tableLabelName,
+    );
+    const tableComment = sanitizeDisplayText(draftTable?.tableComment)
+      ?? sanitizeDisplayText(metadataTable?.tableComment);
+
+    const localColumnMap = new Map(
+      node.data.columns.map((column) => [normalizeLookupName(column.name), column]),
+    );
     const displayColumns: DisplayColumn[] = [];
 
     for (const columnState of tableState.columns) {
-      const persistedLocalColumn = localColumnMap.get(columnState.columnName);
-      const localColumn = persistedLocalColumn ?? columnState.localColumn;
+      const persistedLocalColumn = localColumnMap.get(normalizeLookupName(columnState.columnName));
+      const localColumn = columnState.localColumn;
       const remoteColumn = columnState.remoteColumn;
-      const baseColumn = localColumn ?? remoteColumn;
+      const baseColumn = localColumn ?? remoteColumn ?? persistedLocalColumn;
 
       if (!baseColumn) {
         continue;
       }
 
+      const fieldLabelName = resolveDisplayLabel(
+        baseColumn.name,
+        localColumn?.fieldLabelName,
+        remoteColumn?.fieldLabelName,
+      );
+      const columnComment = resolveColumnDisplayComment(localColumn)
+        ?? resolveColumnDisplayComment(remoteColumn)
+        ?? resolveColumnDisplayComment(persistedLocalColumn);
+
       displayColumns.push(
-        toDisplayColumn(baseColumn, {
+        toDisplayColumn({
+          ...baseColumn,
+          ...(fieldLabelName ? { fieldLabelName } : {}),
+          ...(columnComment ? { columnComment } : {}),
+        }, {
           schemaStatus: columnState.status,
           displayStatus: columnState.displayStatus,
           ...(persistedLocalColumn?.syncState ? { syncState: persistedLocalColumn.syncState } : {}),
-          ...(localColumn ? {} : { isProjected: true }),
+          ...(localColumn || persistedLocalColumn ? {} : { isProjected: true }),
         }),
       );
     }
@@ -922,6 +1036,8 @@ export function buildDisplayNodes(
       ...node,
       data: {
         ...node.data,
+        ...(tableLabelName ? { tableLabelName } : {}),
+        ...(tableComment ? { tableComment } : {}),
         schemaStatus: tableState.status,
         displayStatus: tableState.displayStatus,
         statusOrigin: tableState.source,
@@ -953,6 +1069,8 @@ export function buildDisplayNodes(
     if (!remoteTable) {
       continue;
     }
+    const remoteTableLabelName = resolveDisplayLabel(remoteTable.tableName, remoteTable.tableLabelName);
+    const remoteTableComment = sanitizeDisplayText(remoteTable.tableComment);
     const groupKey = remoteTable.groupId ?? '__ungrouped__';
     const placementIndex = projectionCountByGroup.get(groupKey) ?? 0;
     projectionCountByGroup.set(groupKey, placementIndex + 1);
@@ -962,6 +1080,8 @@ export function buildDisplayNodes(
       position: resolveRemoteProjectionPosition(document, remoteTable, placementIndex),
       data: {
         tableName: remoteTable.tableName,
+        ...(remoteTableLabelName ? { tableLabelName: remoteTableLabelName } : {}),
+        ...(remoteTableComment ? { tableComment: remoteTableComment } : {}),
         columns: remoteTable.columns.map((column) => toDisplayColumn(column, {
           schemaStatus: 'remote_only',
           displayStatus: table.columns.find((item) => item.columnName === column.name)?.displayStatus ?? table.displayStatus,
@@ -986,12 +1106,19 @@ export function buildDisplayNodes(
     if (existingTableNames.has(normalizeLookupName(table.tableName))) {
       continue;
     }
+    const physicalTableLabelName = resolveDisplayLabel(
+      table.physicalTable.tableName,
+      table.physicalTable.tableLabelName,
+    );
+    const physicalTableComment = sanitizeDisplayText(table.physicalTable.tableComment);
     physicalOnlyNodes.push({
       id: getRemoteProjectionNodeId(table.tableName),
       type: 'table',
       position: { ...table.physicalTable.position },
       data: {
         tableName: table.physicalTable.tableName,
+        ...(physicalTableLabelName ? { tableLabelName: physicalTableLabelName } : {}),
+        ...(physicalTableComment ? { tableComment: physicalTableComment } : {}),
         columns: table.physicalTable.columns.map((column) => toDisplayColumn(column, {
           schemaStatus: 'remote_only',
           displayStatus: 'remote_missing',

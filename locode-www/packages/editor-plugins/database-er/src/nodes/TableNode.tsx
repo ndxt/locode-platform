@@ -59,19 +59,6 @@ function canEditTable(
   }
 }
 
-function getPublishStatusLabel(status: InteractiveTableNode['data']['publishStatus']) {
-  switch (status) {
-    case 'S':
-      return '已发布';
-    case 'W':
-      return '待发布';
-    case 'N':
-      return '未发布';
-    default:
-      return undefined;
-  }
-}
-
 function getColumnRoleClass(column: DisplayColumn) {
   if (column.isPrimaryKey) {
     return 'er-table-node__col-icon--primary';
@@ -95,6 +82,51 @@ function getRowClassName(column: DisplayColumn) {
     classes.push(`er-table-node__row--sync-${column.syncState}`);
   }
   return classes.join(' ');
+}
+
+function normalizeDisplayText(value?: string | null) {
+  if (typeof value !== 'string') {
+    return undefined;
+  }
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
+function resolveInlineLabel(primary: string, secondary?: string | null) {
+  const normalizedSecondary = normalizeDisplayText(secondary);
+  if (!normalizedSecondary) {
+    return undefined;
+  }
+  if (normalizedSecondary.toLowerCase() === primary.trim().toLowerCase()) {
+    return undefined;
+  }
+  return normalizedSecondary;
+}
+
+function resolveColumnComment(column: DisplayColumn) {
+  const explicitComment = normalizeDisplayText(column.columnComment);
+  if (explicitComment) {
+    return explicitComment;
+  }
+  const fallbackComment = normalizeDisplayText(column.comment);
+  const fieldLabelName = normalizeDisplayText(column.fieldLabelName);
+  if (!fallbackComment || fallbackComment === fieldLabelName) {
+    return undefined;
+  }
+  return fallbackComment;
+}
+
+function renderTooltipField(label: string, value?: string) {
+  const normalizedValue = normalizeDisplayText(value);
+  if (!normalizedValue) {
+    return undefined;
+  }
+  return `${label}：${normalizedValue}`;
+}
+
+function buildTitleText(lines: Array<string | undefined>) {
+  const normalizedLines = lines.filter((line): line is string => Boolean(line));
+  return normalizedLines.length > 0 ? normalizedLines.join('\n') : undefined;
 }
 
 function renderStatusIcon(status: InteractiveTableNode['data']['displayStatus']) {
@@ -128,12 +160,13 @@ export function TableNode({
 }: TableNodeProps) {
   const headerActions = getHeaderActions(data.displayStatus, data.isReadonly);
   const editable = canEditTable(data.displayStatus, data.isReadonly) && Boolean(data.onEditTable);
-  const publishStatusLabel = getPublishStatusLabel(data.publishStatus);
-  const projectionLabel = data.projectionSource === 'physical'
-    ? '真实表'
-    : data.isRemoteProjection
-      ? '已发布'
-      : undefined;
+  const tableLabelName = resolveInlineLabel(data.tableName, data.tableLabelName);
+  const tableComment = normalizeDisplayText(data.tableComment);
+  const tableTitle = buildTitleText([
+    renderTooltipField('表名', data.tableName),
+    renderTooltipField('中文名', tableLabelName),
+    renderTooltipField('注释', tableComment),
+  ]);
 
   return (
     <div
@@ -160,13 +193,12 @@ export function TableNode({
           >
             {renderStatusIcon(data.displayStatus)}
           </span>
-          <span className="er-table-node__title">{data.tableName}</span>
-          {publishStatusLabel ? (
-            <span className="er-status-badge er-status-badge--synced">{publishStatusLabel}</span>
-          ) : null}
-          {projectionLabel ? (
-            <span className="er-status-badge er-status-badge--remote_missing">{projectionLabel}</span>
-          ) : null}
+          <span className="er-table-node__title" data-testid={`table-title-${id}`} title={tableTitle}>
+            <span className="er-table-node__title-main">{data.tableName}</span>
+            {tableLabelName ? (
+              <span className="er-table-node__title-label">（{tableLabelName}）</span>
+            ) : null}
+          </span>
         </div>
         <div className="er-table-node__header-meta">
           {editable || headerActions.length > 0 ? (
@@ -198,37 +230,62 @@ export function TableNode({
 
       <div className="er-table-node__body">
         {data.columns.map((col) => (
-          <div
-            key={col.name}
-            className={[
-              getRowClassName(col),
-              data.highlightedColumnName === col.name ? 'er-table-node__row--highlighted' : '',
-            ].filter(Boolean).join(' ')}
-            onMouseEnter={() => data.onHoverColumn?.(col.name)}
-            onMouseLeave={() => data.onHoverColumn?.(null)}
-          >
-            <Handle
-              type="target"
-              position={Position.Left}
-              id={`target-${col.name}`}
-              className="er-table-node__row-handle"
-            />
+          (() => {
+            const fieldLabelName = resolveInlineLabel(col.name, col.fieldLabelName);
+            const columnComment = resolveColumnComment(col);
+            const columnTitle = buildTitleText([
+              renderTooltipField('字段', col.name),
+              renderTooltipField('Label', fieldLabelName),
+              renderTooltipField('注释', columnComment),
+            ]);
 
-            <div className="er-table-node__row-content">
-              <span className={`er-table-node__col-icon ${getColumnRoleClass(col)}`}>
-                {renderColumnRole(col)}
-              </span>
-              <span className="er-table-node__col-name">{col.name}</span>
-              <span className="er-table-node__col-type">{col.type}</span>
-            </div>
+            return (
+              <div
+                key={col.name}
+                className={[
+                  getRowClassName(col),
+                  fieldLabelName ? 'er-table-node__row--has-label' : '',
+                  data.highlightedColumnName === col.name ? 'er-table-node__row--highlighted' : '',
+                ].filter(Boolean).join(' ')}
+                onMouseEnter={() => data.onHoverColumn?.(col.name)}
+                onMouseLeave={() => data.onHoverColumn?.(null)}
+              >
+                <Handle
+                  type="target"
+                  position={Position.Left}
+                  id={`target-${col.name}`}
+                  className="er-table-node__row-handle"
+                />
 
-            <Handle
-              type="source"
-              position={Position.Right}
-              id={`source-${col.name}`}
-              className="er-table-node__row-handle"
-            />
-          </div>
+                <div className="er-table-node__row-content">
+                  <span className={`er-table-node__col-icon ${getColumnRoleClass(col)}`}>
+                    {renderColumnRole(col)}
+                  </span>
+                  <span
+                    className={[
+                      'er-table-node__col-main',
+                      fieldLabelName ? 'er-table-node__col-main--stacked' : '',
+                    ].filter(Boolean).join(' ')}
+                    data-testid={`column-title-${id}-${col.name}`}
+                    title={columnTitle}
+                  >
+                    <span className="er-table-node__col-name">{col.name}</span>
+                    {fieldLabelName ? (
+                      <span className="er-table-node__col-label">{fieldLabelName}</span>
+                    ) : null}
+                  </span>
+                  <span className="er-table-node__col-type">{col.type}</span>
+                </div>
+
+                <Handle
+                  type="source"
+                  position={Position.Right}
+                  id={`source-${col.name}`}
+                  className="er-table-node__row-handle"
+                />
+              </div>
+            );
+          })()
         ))}
       </div>
 

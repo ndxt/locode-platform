@@ -228,6 +228,7 @@ describe('database resources adapters', () => {
               maxLength: 100,
               mandatory: 1,
               fieldLabelName: '客户名称',
+              columnComment: '客户姓名字段',
               propertyName: 'customerName',
               lazyFetch: false,
             },
@@ -276,6 +277,7 @@ describe('database resources adapters', () => {
               notNull: true,
               comment: '客户名称',
               fieldLabelName: '客户名称',
+              columnComment: '客户姓名字段',
               propertyName: 'customerName',
               lazyFetch: false,
             },
@@ -304,6 +306,8 @@ describe('database resources adapters', () => {
         .mockResolvedValueOnce({
           tableId: 'table-1',
           tableName: 'CUSTOMER',
+          tableLabelName: '客户',
+          tableComment: '客户草稿表',
           metadataJson: {
             columns: [
               {
@@ -312,6 +316,8 @@ describe('database resources adapters', () => {
                 columnLength: 10,
                 primaryKey: true,
                 mandatory: true,
+                fieldLabelName: '客户编号',
+                columnComment: '客户主键',
               },
             ],
           },
@@ -319,6 +325,7 @@ describe('database resources adapters', () => {
         .mockResolvedValueOnce({
           tableId: 'table-2',
           tableName: 'ORDERS',
+          tableComment: '订单草稿表',
           metadataJson: {
             columns: [
               {
@@ -326,6 +333,7 @@ describe('database resources adapters', () => {
                 fieldType: 'VARCHAR',
                 maxLength: 32,
                 mandatory: 'Y',
+                fieldLabelName: '订单编号',
               },
             ],
           },
@@ -356,6 +364,8 @@ describe('database resources adapters', () => {
         {
           id: 'table-1',
           tableName: 'CUSTOMER',
+          tableLabelName: '客户',
+          tableComment: '客户草稿表',
           position: { x: 80, y: 80 },
           columns: [
             {
@@ -363,18 +373,24 @@ describe('database resources adapters', () => {
               type: 'DECIMAL(10)',
               isPrimaryKey: true,
               notNull: true,
+              comment: '客户主键',
+              fieldLabelName: '客户编号',
+              columnComment: '客户主键',
             },
           ],
         },
         {
           id: 'table-2',
           tableName: 'ORDERS',
+          tableComment: '订单草稿表',
           position: { x: 440, y: 80 },
           columns: [
             {
               name: 'ORDER_ID',
               type: 'VARCHAR(32)',
               notNull: true,
+              comment: '订单编号',
+              fieldLabelName: '订单编号',
             },
           ],
         },
@@ -440,6 +456,7 @@ describe('database resources adapters', () => {
           tableId: 'meta-1',
           tableName: 'CUSTOMER',
           tableLabelName: '客户',
+          tableSummary: '客户主数据',
         })
         .mockResolvedValueOnce({
           objList: [
@@ -449,11 +466,14 @@ describe('database resources adapters', () => {
               columnLength: 32,
               primaryKey: true,
               mandatory: true,
+              fieldLabelName: '客户编号',
+              columnComment: '客户主键',
             },
             {
               columnName: 'CUSTOMER_NAME',
               fieldType: 'string',
               columnLength: 100,
+              fieldLabelName: '客户名称',
             },
           ],
         }),
@@ -474,6 +494,7 @@ describe('database resources adapters', () => {
           id: 'meta-1',
           tableName: 'CUSTOMER',
           tableLabelName: '客户',
+          tableComment: '客户主数据',
           position: { x: 80, y: 80 },
           columns: [
             {
@@ -481,10 +502,15 @@ describe('database resources adapters', () => {
               type: 'integer(32)',
               isPrimaryKey: true,
               notNull: true,
+              comment: '客户主键',
+              fieldLabelName: '客户编号',
+              columnComment: '客户主键',
             },
             {
               name: 'CUSTOMER_NAME',
               type: 'string(100)',
+              comment: '客户名称',
+              fieldLabelName: '客户名称',
             },
           ],
         },

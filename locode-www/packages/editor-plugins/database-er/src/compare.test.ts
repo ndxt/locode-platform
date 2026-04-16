@@ -107,6 +107,96 @@ describe('database compare helpers', () => {
     expect(document.nodes.every((node) => node.data.columns.every((column) => !('displayStatus' in column)))).toBe(true);
   });
 
+  it('hydrates table and column display labels/comments without writing them back to the document', () => {
+    const document = {
+      ...createBlankDatabaseDocument('demo'),
+      nodes: [
+        {
+          id: 'table-1',
+          type: 'table' as const,
+          position: { x: 0, y: 0 },
+          data: {
+            tableName: 'SECOND_SHEET',
+            columns: [
+              {
+                name: 'INTEGER_FIELD',
+                type: 'integer(32)',
+                isPrimaryKey: true,
+              },
+            ],
+          },
+        },
+      ],
+    };
+
+    const compareResult = compareDatabaseSchemas(
+      document,
+      {
+        id: 'meta-1',
+        name: 'metadata',
+        tables: [
+          {
+            id: 'table-1',
+            tableName: 'SECOND_SHEET',
+            tableLabelName: '第二张',
+            tableComment: '表结构说明',
+            position: { x: 0, y: 0 },
+            columns: [
+              {
+                name: 'INTEGER_FIELD',
+                type: 'integer(32)',
+                isPrimaryKey: true,
+                comment: '描述',
+                fieldLabelName: '整型字段',
+                columnComment: '描述',
+              },
+            ],
+          },
+        ],
+      },
+      {
+        draftSnapshot: {
+          id: 'draft-1',
+          name: 'draft',
+          tables: [
+            {
+              id: 'table-1',
+              tableName: 'SECOND_SHEET',
+              tableLabelName: '第二张',
+              tableComment: '表结构说明',
+              position: { x: 0, y: 0 },
+              columns: [
+                {
+                  name: 'INTEGER_FIELD',
+                  type: 'integer(32)',
+                  isPrimaryKey: true,
+                  comment: '描述',
+                  fieldLabelName: '整型字段',
+                  columnComment: '描述',
+                },
+              ],
+            },
+          ],
+        },
+      },
+    );
+
+    const displayNodes = buildDisplayNodes(document, compareResult);
+    const table = displayNodes[0];
+    const column = table?.data.columns[0];
+
+    expect(table?.data.tableLabelName).toBe('第二张');
+    expect(table?.data.tableComment).toBe('表结构说明');
+    expect(column).toMatchObject({
+      fieldLabelName: '整型字段',
+      columnComment: '描述',
+      comment: '描述',
+    });
+    expect(document.nodes[0]?.data).not.toHaveProperty('tableLabelName');
+    expect(document.nodes[0]?.data.columns[0]).not.toHaveProperty('fieldLabelName');
+    expect(document.nodes[0]?.data.columns[0]).not.toHaveProperty('columnComment');
+  });
+
   it('pull merges remote-only fields while keeping local-only fields', () => {
     const document = createEmptyDatabaseDocument('demo');
     const compareResult = compareDatabaseSchemas(document, createMockRemoteSnapshot(document));
