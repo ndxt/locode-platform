@@ -44,6 +44,7 @@ describe('TableNode', () => {
               type: 'integer(32)',
               fieldLabelName: '整型字段',
               columnComment: '字段说明',
+              notNull: true,
               schemaStatus: 'synced',
               displayStatus: 'synced',
             },
@@ -56,15 +57,16 @@ describe('TableNode', () => {
     );
 
     expect(screen.getByText('SECOND_SHEET')).toBeInTheDocument();
-    expect(screen.getByText('（第二张）')).toBeInTheDocument();
+    expect(screen.getByText('第二张')).toBeInTheDocument();
     expect(screen.getByText('整型字段')).toBeInTheDocument();
+    expect(screen.getByText('NN')).toBeInTheDocument();
     expect(screen.getByTestId('table-title-table-1')).toHaveAttribute(
       'title',
       '表名：SECOND_SHEET\n中文名：第二张\n注释：表结构说明',
     );
     expect(screen.getByTestId('column-title-table-1-INTEGER_FIELD')).toHaveAttribute(
       'title',
-      '字段：INTEGER_FIELD\nLabel：整型字段\n注释：字段说明',
+      '字段：INTEGER_FIELD\nLabel：整型字段\n非空：是\n注释：字段说明',
     );
   });
 

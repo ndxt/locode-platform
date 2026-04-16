@@ -196,7 +196,7 @@ export function TableNode({
           <span className="er-table-node__title" data-testid={`table-title-${id}`} title={tableTitle}>
             <span className="er-table-node__title-main">{data.tableName}</span>
             {tableLabelName ? (
-              <span className="er-table-node__title-label">（{tableLabelName}）</span>
+              <span className="er-table-node__title-label">{tableLabelName}</span>
             ) : null}
           </span>
         </div>
@@ -236,6 +236,7 @@ export function TableNode({
             const columnTitle = buildTitleText([
               renderTooltipField('字段', col.name),
               renderTooltipField('Label', fieldLabelName),
+              renderTooltipField('非空', col.notNull ? '是' : undefined),
               renderTooltipField('注释', columnComment),
             ]);
 
@@ -244,7 +245,7 @@ export function TableNode({
                 key={col.name}
                 className={[
                   getRowClassName(col),
-                  fieldLabelName ? 'er-table-node__row--has-label' : '',
+                  fieldLabelName ? 'er-table-node__row--has-secondary' : '',
                   data.highlightedColumnName === col.name ? 'er-table-node__row--highlighted' : '',
                 ].filter(Boolean).join(' ')}
                 onMouseEnter={() => data.onHoverColumn?.(col.name)}
@@ -275,6 +276,16 @@ export function TableNode({
                     ) : null}
                   </span>
                   <span className="er-table-node__col-type">{col.type}</span>
+                  <span
+                    className={[
+                      'er-table-node__col-flag',
+                      col.notNull ? 'er-table-node__col-flag--active' : '',
+                    ].filter(Boolean).join(' ')}
+                    aria-label={col.notNull ? '非空字段' : undefined}
+                    title={col.notNull ? '非空字段' : undefined}
+                  >
+                    {col.notNull ? 'NN' : ''}
+                  </span>
                 </div>
 
                 <Handle
