@@ -61,7 +61,7 @@ describe('TableManager', () => {
     fireEvent.click(screen.getByRole('button', { name: '添加字段' }));
 
     expect(screen.getByText('客户表')).toBeInTheDocument();
-    expect(screen.getByRole('columnheader', { name: '中文名' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: /中文名/ })).toBeInTheDocument();
     expect(screen.getByDisplayValue('客户编码')).toBeInTheDocument();
     expect(screen.queryByText('状态')).not.toBeInTheDocument();
     expect(onUpdateColumns).toHaveBeenCalledTimes(1);

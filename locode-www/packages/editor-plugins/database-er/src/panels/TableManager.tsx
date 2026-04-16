@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Tabs, Table, Button, Input, Select, Checkbox } from 'antd';
+import { Tabs, Button, Input, Select, Checkbox } from 'antd';
 import { X, ExternalLink, Play, Plus, Trash2 } from 'lucide-react';
+import { ErDataTable } from '../components/ErDataTable';
 import type { ColumnDef, DisplayColumn, DisplayTableNode, TableNode } from '../types';
 import '../styles/er.css';
 
@@ -340,6 +341,29 @@ export function TableManager({
     ),
   ]), [hasPersistentSource, readOnly, showActionColumn]);
 
+  const dataGridColumns = useMemo(() => ([
+    {
+      title: 'ID',
+      dataIndex: 'id',
+      key: 'id',
+      width: 120,
+      filters: [{ text: '1', value: 1 }],
+      onFilter: (value: boolean | React.Key, record: { id: number }) => record.id === value,
+    },
+    {
+      title: '名称',
+      dataIndex: 'name',
+      key: 'name',
+      width: 180,
+    },
+    {
+      title: '角色',
+      dataIndex: 'role',
+      key: 'role',
+      width: 160,
+    },
+  ]), []);
+
   return (
     <div
       className="er-table-drawer"
@@ -438,7 +462,7 @@ export function TableManager({
                     </Button>
                   </div>
                   <div ref={structureTableContainerRef} className="er-table-drawer__table-scroll">
-                    <Table
+                    <ErDataTable
                       className={[
                         'er-table-drawer__table',
                         `er-table-drawer__table--display-${displayNode.data.displayStatus}`,
@@ -447,9 +471,8 @@ export function TableManager({
                       columns={structureGridColumns}
                       rowKey={(record) => `${record.name}-${record.displayStatus}`}
                       pagination={false}
-                      size="small"
                       bordered
-                      scroll={{ y: structureTableScrollY }}
+                      scroll={{ x: 'max-content', y: structureTableScrollY }}
                       rowClassName={(record) => `er-table-drawer__row er-table-drawer__row--display-${record.displayStatus}`}
                     />
                   </div>
@@ -485,22 +508,14 @@ export function TableManager({
                   </div>
 
                   <div className="er-table-drawer__panel er-table-drawer__panel--grid" style={{ flex: 1, overflowY: 'auto', border: '1px solid var(--color-border)' }}>
-                    <Table
+                    <ErDataTable
+                      className="er-table-drawer__table er-table-drawer__table--plain"
                       dataSource={mockDataRows}
-                      columns={[
-                        {
-                          title: 'ID',
-                          dataIndex: 'id',
-                          key: 'id',
-                          filters: [{ text: '1', value: 1 }],
-                          onFilter: (value: boolean | React.Key, record: { id: number }) => record.id === value,
-                        },
-                        { title: '名称', dataIndex: 'name', key: 'name' },
-                        { title: '角色', dataIndex: 'role', key: 'role' },
-                      ]}
+                      columns={dataGridColumns}
                       rowKey="id"
-                      size="small"
                       pagination={false}
+                      bordered
+                      scroll={{ x: 'max-content' }}
                     />
                   </div>
                 </div>
