@@ -37,6 +37,7 @@ export interface DeleteIntentAction {
 export interface ColumnDef {
   name: string;
   type: string;
+  fieldLabelName?: string;
   isPrimaryKey?: boolean;
   isForeignKey?: boolean;
   comment?: string;

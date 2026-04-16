@@ -177,17 +177,35 @@ export function TableManager({
   const structureGridColumns = useMemo(() => ([
     {
       title: '名称',
-        dataIndex: 'name',
-        key: 'name',
-        width: 240,
-        render: (text: string, record: DisplayColumn) => (
-          isReadonlyColumn(record, hasPersistentSource, readOnly)
-            ? renderReadonlyCell(text)
-            : (
+      dataIndex: 'name',
+      key: 'name',
+      width: 220,
+      render: (text: string, record: DisplayColumn) => (
+        isReadonlyColumn(record, hasPersistentSource, readOnly)
+          ? renderReadonlyCell(text)
+          : (
             <Input
               value={text}
               size="small"
               onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleUpdateColumn(record.name, { name: e.target.value })}
+            />
+          )
+      ),
+    },
+    {
+      title: '中文名',
+      dataIndex: 'fieldLabelName',
+      key: 'fieldLabelName',
+      width: 180,
+      render: (text: string | undefined, record: DisplayColumn) => (
+        isReadonlyColumn(record, hasPersistentSource, readOnly)
+          ? renderReadonlyCell(normalizeDisplayText(text))
+          : (
+            <Input
+              value={text ?? ''}
+              size="small"
+              placeholder="中文名"
+              onChange={(e: React.ChangeEvent<HTMLInputElement>) => handleUpdateColumn(record.name, { fieldLabelName: e.target.value })}
             />
           )
       ),

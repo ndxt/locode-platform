@@ -142,6 +142,9 @@ function normalizeColumn(value: unknown): ColumnDef | null {
   return {
     name,
     type,
+    ...(typeof value.fieldLabelName === 'string' && value.fieldLabelName.length > 0
+      ? { fieldLabelName: value.fieldLabelName }
+      : {}),
     ...(isPrimaryKey ? { isPrimaryKey: true } : {}),
     ...(isForeignKey ? { isForeignKey: true } : {}),
     ...(typeof value.comment === 'string' && value.comment.length > 0 ? { comment: value.comment } : {}),
