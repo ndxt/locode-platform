@@ -22,6 +22,7 @@ describe('TableManager', () => {
       ...documentNode,
       data: {
         tableName: 'CUSTOMER',
+        tableLabelName: '客户表',
         columns: [
           {
             name: 'CUSTOMER_ID',
@@ -58,6 +59,8 @@ describe('TableManager', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '添加字段' }));
 
+    expect(screen.getByText('客户表')).toBeInTheDocument();
+    expect(screen.queryByText('状态')).not.toBeInTheDocument();
     expect(onUpdateColumns).toHaveBeenCalledTimes(1);
     expect(onUpdateColumns).toHaveBeenCalledWith('table-1', [
       { name: 'CUSTOMER_ID', type: 'INT', isPrimaryKey: true },
@@ -92,7 +95,7 @@ describe('TableManager', () => {
 
     const onUpdateColumns = vi.fn();
 
-    render(
+    const { container } = render(
       <TableManager
         documentNode={null}
         displayNode={displayNode}
@@ -105,6 +108,8 @@ describe('TableManager', () => {
 
     expect(screen.getByRole('button', { name: '添加字段' })).toBeDisabled();
     fireEvent.click(screen.getByRole('button', { name: '添加字段' }));
+    expect(screen.queryByText('状态')).not.toBeInTheDocument();
+    expect(container.querySelector('.ant-btn-dangerous')).toBeNull();
     expect(onUpdateColumns).not.toHaveBeenCalled();
   });
 });

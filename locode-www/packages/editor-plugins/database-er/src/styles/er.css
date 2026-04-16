@@ -1252,25 +1252,25 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
 
 .er-table-drawer {
   isolation: isolate;
-  background: var(--er-drawer-bg) !important;
+  background: transparent !important;
   backdrop-filter: none !important;
 }
 
 .er-table-drawer__resize-handle {
-  height: 12px;
+  height: 6px;
   display: flex;
   align-items: center;
   justify-content: center;
   cursor: ns-resize;
   flex-shrink: 0;
-  background: var(--er-drawer-bg);
+  background: transparent;
 }
 
 .er-table-drawer__resize-grip {
-  width: 64px;
-  height: 4px;
+  width: 56px;
+  height: 3px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--color-text-muted) 24%, transparent);
+  background: color-mix(in srgb, var(--color-text-muted) 18%, transparent);
 }
 
 .er-table-drawer__header,
@@ -1282,6 +1282,79 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
 
 .er-table-drawer__header {
   background: var(--er-drawer-header-bg) !important;
+  border-bottom: 1px solid var(--color-border);
+  color: var(--color-text);
+}
+
+.er-table-drawer__header--display-synced {
+  background: var(--er-status-synced-header-bg) !important;
+  border-bottom-color: var(--er-status-synced-header-border);
+  color: var(--er-status-synced-header-text);
+}
+
+.er-table-drawer__header--display-local_only {
+  background: var(--er-status-local-only-header-bg) !important;
+  border-bottom-color: var(--er-status-local-only-header-border);
+  color: var(--er-status-local-only-header-text);
+}
+
+.er-table-drawer__header--display-different {
+  background: var(--er-status-different-header-bg) !important;
+  border-bottom-color: var(--er-status-different-header-border);
+  color: var(--er-status-different-header-text);
+}
+
+.er-table-drawer__header--display-deleted_intent {
+  background: var(--er-status-deleted-intent-header-bg) !important;
+  border-bottom-color: var(--er-status-deleted-intent-header-border);
+  color: var(--er-status-deleted-intent-header-text);
+}
+
+.er-table-drawer__header--display-remote_missing {
+  background: var(--er-status-remote-missing-header-bg) !important;
+  border-bottom-color: var(--er-status-remote-missing-header-border);
+  color: var(--er-status-remote-missing-header-text);
+}
+
+.er-table-drawer__title {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+  overflow: hidden;
+}
+
+.er-table-drawer__title-main,
+.er-table-drawer__title-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.er-table-drawer__header-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.er-table-drawer__header-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  opacity: 0.88;
+}
+
+.er-table-drawer__header-action:hover {
+  opacity: 1;
 }
 
 .er-table-drawer__body,
@@ -1307,6 +1380,7 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
 
 .er-table-drawer__tabs .ant-tabs-nav {
   margin-bottom: 12px;
+  padding: 0 16px;
   background: var(--er-drawer-panel-bg) !important;
 }
 
@@ -1330,6 +1404,18 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
   background: var(--er-drawer-panel-bg) !important;
 }
 
+.er-table-drawer__table-scroll {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.er-table-drawer__table-scroll .ant-table-wrapper,
+.er-table-drawer__table-scroll .ant-spin-nested-loading,
+.er-table-drawer__table-scroll .ant-spin-container {
+  height: 100%;
+}
+
 .er-table-drawer__panel--structure .ant-table,
 .er-table-drawer__panel--structure .ant-table-container,
 .er-table-drawer__panel--structure .ant-table-thead > tr > th,
@@ -1348,6 +1434,57 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
 
 .er-table-drawer__table .ant-table-thead > tr > th {
   font-weight: 600;
+  border-radius: 0 !important;
+  border-start-start-radius: 0 !important;
+  border-start-end-radius: 0 !important;
+  border-end-start-radius: 0 !important;
+  border-end-end-radius: 0 !important;
+}
+
+.er-table-drawer__table--display-synced .ant-table-thead > tr > th {
+  background: var(--er-status-synced-header-bg) !important;
+  color: var(--er-status-synced-header-text) !important;
+  border-bottom-color: var(--er-status-synced-header-border) !important;
+}
+
+.er-table-drawer__table--display-local_only .ant-table-thead > tr > th {
+  background: var(--er-status-local-only-header-bg) !important;
+  color: var(--er-status-local-only-header-text) !important;
+  border-bottom-color: var(--er-status-local-only-header-border) !important;
+}
+
+.er-table-drawer__table--display-different .ant-table-thead > tr > th {
+  background: var(--er-status-different-header-bg) !important;
+  color: var(--er-status-different-header-text) !important;
+  border-bottom-color: var(--er-status-different-header-border) !important;
+}
+
+.er-table-drawer__table--display-deleted_intent .ant-table-thead > tr > th {
+  background: var(--er-status-deleted-intent-header-bg) !important;
+  color: var(--er-status-deleted-intent-header-text) !important;
+  border-bottom-color: var(--er-status-deleted-intent-header-border) !important;
+}
+
+.er-table-drawer__table--display-remote_missing .ant-table-thead > tr > th {
+  background: var(--er-status-remote-missing-header-bg) !important;
+  color: var(--er-status-remote-missing-header-text) !important;
+  border-bottom-color: var(--er-status-remote-missing-header-border) !important;
+}
+
+.er-table-drawer__table .ant-table-container,
+.er-table-drawer__table .ant-table-content,
+.er-table-drawer__table table {
+  border-radius: 0 !important;
+}
+
+.er-table-drawer__table.ant-table-wrapper .ant-table-container table > thead > tr:first-child > *:first-child,
+.er-table-drawer__table.ant-table-wrapper .ant-table-container table > thead > tr:first-child > *:last-child,
+.er-table-drawer__table.ant-table-wrapper .ant-table-container table > thead > tr:first-child > *:only-child {
+  border-start-start-radius: 0 !important;
+  border-start-end-radius: 0 !important;
+  border-end-start-radius: 0 !important;
+  border-end-end-radius: 0 !important;
+  border-radius: 0 !important;
 }
 
 .er-table-drawer__table .ant-input,
@@ -1376,65 +1513,88 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
     color 0.16s ease;
 }
 
-.er-table-drawer__row--display-synced > td {
+.er-table-drawer__table .ant-table-tbody > tr.er-table-drawer__row--display-synced > td {
   background: var(--er-drawer-panel-bg) !important;
 }
 
-.er-table-drawer__row--display-local_only > td {
+.er-table-drawer__table .ant-table-tbody > tr.er-table-drawer__row--display-local_only > td {
   background: color-mix(
     in srgb,
-    var(--er-status-local-only-bg) 88%,
+    var(--er-status-local-only-bg) 84%,
     var(--er-drawer-panel-bg)
   ) !important;
-  color: var(--er-status-local-only-text);
 }
 
-.er-table-drawer__row--display-different > td {
+.er-table-drawer__table .ant-table-tbody > tr.er-table-drawer__row--display-different > td {
   background: color-mix(
     in srgb,
-    var(--er-status-different-bg) 90%,
+    var(--er-status-different-bg) 88%,
     var(--er-drawer-panel-bg)
   ) !important;
-  color: var(--er-status-different-text);
 }
 
-.er-table-drawer__row--display-deleted_intent > td {
+.er-table-drawer__table .ant-table-tbody > tr.er-table-drawer__row--display-deleted_intent > td {
   background: color-mix(
     in srgb,
-    var(--er-status-deleted-intent-bg) 92%,
+    var(--er-status-deleted-intent-bg) 84%,
     var(--er-drawer-panel-bg)
   ) !important;
-  color: var(--er-status-deleted-intent-text);
 }
 
-.er-table-drawer__row--display-remote_missing > td {
+.er-table-drawer__table .ant-table-tbody > tr.er-table-drawer__row--display-remote_missing > td {
   background: color-mix(
     in srgb,
-    var(--er-status-remote-missing-bg) 94%,
+    var(--er-status-remote-missing-bg) 88%,
     var(--er-drawer-panel-bg)
   ) !important;
-  color: var(--er-status-remote-missing-text);
 }
 
-.er-table-drawer__row--display-local_only > td:first-child,
-.er-table-drawer__row--display-different > td:first-child,
-.er-table-drawer__row--display-deleted_intent > td:first-child,
-.er-table-drawer__row--display-remote_missing > td:first-child {
-  box-shadow: inset 3px 0 0 currentColor;
+.er-table-drawer__table .ant-table-tbody > tr.er-table-drawer__row--display-synced:hover > td,
+.er-table-drawer__table .ant-table-tbody > tr.er-table-drawer__row--display-synced > td.ant-table-cell-row-hover {
+  background: color-mix(in srgb, var(--er-status-synced-header-bg) 8%, var(--er-drawer-panel-bg)) !important;
 }
 
-.er-table-drawer__row--display-local_only .ant-input,
-.er-table-drawer__row--display-local_only .ant-select-selector,
-.er-table-drawer__row--display-local_only .ant-checkbox-wrapper,
-.er-table-drawer__row--display-local_only .ant-btn {
-  color: var(--er-status-local-only-text) !important;
+.er-table-drawer__table .ant-table-tbody > tr.er-table-drawer__row--display-local_only:hover > td,
+.er-table-drawer__table .ant-table-tbody > tr.er-table-drawer__row--display-local_only > td.ant-table-cell-row-hover {
+  background: color-mix(in srgb, var(--er-status-local-only-text) 12%, var(--er-status-local-only-bg)) !important;
 }
 
-.er-table-drawer__row--display-different .ant-input,
-.er-table-drawer__row--display-different .ant-select-selector,
-.er-table-drawer__row--display-different .ant-checkbox-wrapper,
-.er-table-drawer__row--display-different .ant-btn {
-  color: var(--er-status-different-text) !important;
+.er-table-drawer__table .ant-table-tbody > tr.er-table-drawer__row--display-different:hover > td,
+.er-table-drawer__table .ant-table-tbody > tr.er-table-drawer__row--display-different > td.ant-table-cell-row-hover {
+  background: color-mix(in srgb, var(--er-status-different-text) 12%, var(--er-status-different-bg)) !important;
+}
+
+.er-table-drawer__table .ant-table-tbody > tr.er-table-drawer__row--display-deleted_intent:hover > td,
+.er-table-drawer__table .ant-table-tbody > tr.er-table-drawer__row--display-deleted_intent > td.ant-table-cell-row-hover {
+  background: color-mix(in srgb, var(--er-status-deleted-intent-text) 12%, var(--er-status-deleted-intent-bg)) !important;
+}
+
+.er-table-drawer__table .ant-table-tbody > tr.er-table-drawer__row--display-remote_missing:hover > td,
+.er-table-drawer__table .ant-table-tbody > tr.er-table-drawer__row--display-remote_missing > td.ant-table-cell-row-hover {
+  background: color-mix(in srgb, var(--er-status-remote-missing-text) 14%, var(--er-status-remote-missing-bg)) !important;
+}
+
+.er-table-drawer__table-scroll .ant-table-body {
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--color-text-muted) 45%, transparent) transparent;
+}
+
+.er-table-drawer__table-scroll .ant-table-body::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.er-table-drawer__table-scroll .ant-table-body::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.er-table-drawer__table-scroll .ant-table-body::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--color-text-muted) 32%, transparent);
+}
+
+.er-table-drawer__table-scroll .ant-table-body::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--color-text-muted) 48%, transparent);
 }
 
 .er-table-drawer__row--display-deleted_intent .ant-input,
@@ -1442,16 +1602,7 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
 .er-table-drawer__row--display-deleted_intent .ant-checkbox-wrapper,
 .er-table-drawer__row--display-deleted_intent .ant-btn,
 .er-table-drawer__row--display-deleted_intent .er-table-drawer__cell-text {
-  color: var(--er-status-deleted-intent-text) !important;
   text-decoration: line-through;
-}
-
-.er-table-drawer__row--display-remote_missing .ant-input,
-.er-table-drawer__row--display-remote_missing .ant-select-selector,
-.er-table-drawer__row--display-remote_missing .ant-checkbox-wrapper,
-.er-table-drawer__row--display-remote_missing .ant-btn,
-.er-table-drawer__row--display-remote_missing .er-table-drawer__cell-text {
-  color: var(--er-status-remote-missing-text) !important;
 }
 
 /* Sidebar Styling */

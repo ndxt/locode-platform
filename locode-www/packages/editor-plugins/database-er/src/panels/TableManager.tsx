@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Tabs, Table, Button, Input, Select, Checkbox } from 'antd';
 import { X, ExternalLink, Play, Plus, Trash2 } from 'lucide-react';
-import type { ColumnDef, DisplayColumn, DisplaySchemaStatus, DisplayTableNode, TableNode } from '../types';
+import type { ColumnDef, DisplayColumn, DisplayTableNode, TableNode } from '../types';
 import '../styles/er.css';
 
 export interface TableManagerProps {
@@ -12,14 +12,6 @@ export interface TableManagerProps {
   onUpdateColumns: (nodeId: string, columns: ColumnDef[]) => void;
   onUpdateTableName: (nodeId: string, name: string) => void;
 }
-
-const STATUS_LABEL_MAP: Record<DisplaySchemaStatus, string> = {
-  synced: '已同步',
-  local_only: 'ER仅有',
-  different: '已差异',
-  deleted_intent: '主动删除',
-  remote_missing: '远端缺失',
-};
 
 function clampDrawerHeight(nextHeight: number) {
   const maxHeight = Math.max(420, window.innerHeight - 120);
@@ -34,6 +26,14 @@ function renderReadonlyCell(text: string | undefined, extraClassName?: string) {
   return <span className={`er-table-drawer__cell-text${extraClassName ? ` ${extraClassName}` : ''}`}>{text ?? ''}</span>;
 }
 
+function normalizeDisplayText(value?: string | null) {
+  if (typeof value !== 'string') {
+    return undefined;
+  }
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : undefined;
+}
+
 export function TableManager({
   documentNode,
   displayNode,
@@ -46,10 +46,14 @@ export function TableManager({
   const [sqlQuery, setSqlQuery] = useState(`SELECT * FROM ${displayNode.data.tableName} LIMIT 100;`);
   const [drawerHeight, setDrawerHeight] = useState(() => clampDrawerHeight(Math.round(window.innerHeight * 0.52)));
   const resizeStateRef = useRef<{ startY: number; startHeight: number } | null>(null);
+  const structureTableContainerRef = useRef<HTMLDivElement | null>(null);
+  const [structureTableScrollY, setStructureTableScrollY] = useState(220);
 
   const displayColumns = displayNode.data.columns;
   const persistedColumns = documentNode?.data.columns ?? [];
   const hasPersistentSource = Boolean(documentNode);
+  const tableLabelName = normalizeDisplayText(displayNode.data.tableLabelName);
+  const showActionColumn = displayNode.data.displayStatus !== 'remote_missing';
 
   useEffect(() => {
     setSqlQuery(`SELECT * FROM ${displayNode.data.tableName} LIMIT 100;`);
@@ -77,6 +81,22 @@ export function TableManager({
       window.removeEventListener('pointerup', handlePointerUp);
     };
   }, []);
+
+  useEffect(() => {
+    const element = structureTableContainerRef.current;
+    if (!element) {
+      return;
+    }
+
+    const updateScrollY = () => {
+      setStructureTableScrollY(Math.max(160, element.clientHeight - 2));
+    };
+
+    updateScrollY();
+    const observer = new ResizeObserver(updateScrollY);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [activeTab, drawerHeight, displayColumns.length]);
 
   const handleResizeStart = (event: React.PointerEvent<HTMLDivElement>) => {
     event.preventDefault();
@@ -156,20 +176,10 @@ export function TableManager({
 
   const structureGridColumns = useMemo(() => ([
     {
-      title: '状态',
-      dataIndex: 'displayStatus',
-      key: 'displayStatus',
-      width: 96,
-      render: (_value: DisplaySchemaStatus | undefined, record: DisplayColumn) => (
-        <span className={`er-status-badge er-status-badge--${record.displayStatus}`}>
-          {STATUS_LABEL_MAP[record.displayStatus]}
-        </span>
-      ),
-    },
-    {
       title: '名称',
         dataIndex: 'name',
         key: 'name',
+        width: 240,
         render: (text: string, record: DisplayColumn) => (
           isReadonlyColumn(record, hasPersistentSource, readOnly)
             ? renderReadonlyCell(text)
@@ -288,25 +298,29 @@ export function TableManager({
           )
       ),
     },
-    {
-      title: '',
-      key: 'action',
-      width: 48,
-      render: (_value: unknown, record: DisplayColumn) => (
-        isReadonlyColumn(record, hasPersistentSource, readOnly)
-          ? null
-          : (
-            <Button
-              size="small"
-              type="text"
-              danger
-              icon={<Trash2 size={14} />}
-              onClick={() => handleRemoveColumn(record.name)}
-            />
-          )
-      ),
-    },
-  ]), [displayColumns, hasPersistentSource, persistedColumns]);
+    ...(
+      showActionColumn
+        ? [{
+            title: '',
+            key: 'action',
+            width: 48,
+            render: (_value: unknown, record: DisplayColumn) => (
+              isReadonlyColumn(record, hasPersistentSource, readOnly)
+                ? null
+                : (
+                  <Button
+                    size="small"
+                    type="text"
+                    danger
+                    icon={<Trash2 size={14} />}
+                    onClick={() => handleRemoveColumn(record.name)}
+                  />
+                )
+            ),
+          }]
+        : []
+    ),
+  ]), [hasPersistentSource, readOnly, showActionColumn]);
 
   return (
     <div
@@ -318,9 +332,9 @@ export function TableManager({
         right: 0,
         height: `${drawerHeight}px`,
         minHeight: '320px',
-        background: 'var(--er-drawer-bg)',
-        borderTop: '1px solid var(--color-border)',
-        boxShadow: '0 -12px 32px rgba(15,23,42,0.18)',
+        background: 'transparent',
+        borderTop: 'none',
+        boxShadow: 'none',
         zIndex: 260,
         display: 'flex',
         flexDirection: 'column',
@@ -337,31 +351,40 @@ export function TableManager({
       </div>
 
       <div
-        className="er-table-drawer__header"
+        className={[
+          'er-table-drawer__header',
+          `er-table-drawer__header--display-${displayNode.data.displayStatus}`,
+        ].join(' ')}
         style={{
           padding: '8px 16px',
-          borderBottom: '1px solid var(--color-border)',
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
-          background: 'var(--er-drawer-header-bg)',
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-          <span style={{ fontSize: '13px', fontWeight: 600 }}>
+        <div
+          className="er-table-drawer__title"
+          title={tableLabelName ? `${displayNode.data.tableName}\n${tableLabelName}` : displayNode.data.tableName}
+        >
+          <span className="er-table-drawer__title-main">
             {displayNode.data.tableName}
           </span>
+          {tableLabelName ? (
+            <span className="er-table-drawer__title-label">
+              {tableLabelName}
+            </span>
+          ) : null}
         </div>
-        <div style={{ display: 'flex', gap: '8px' }}>
+        <div className="er-table-drawer__header-actions">
           <button
             title="在标签页中打开"
-            style={{ background: 'none', border: 'none', color: 'var(--color-primary)', cursor: 'pointer' }}
+            className="er-table-drawer__header-action"
           >
             <ExternalLink size={16} />
           </button>
           <button
             onClick={onClose}
-            style={{ background: 'none', border: 'none', color: 'var(--color-text-muted)', cursor: 'pointer' }}
+            className="er-table-drawer__header-action"
           >
             <X size={16} />
           </button>
@@ -370,7 +393,7 @@ export function TableManager({
 
       <div
         className="er-table-drawer__body"
-        style={{ flex: 1, display: 'flex', flexDirection: 'column', padding: '0 16px', overflow: 'hidden' }}
+        style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}
       >
         <Tabs
           activeKey={activeTab}
@@ -382,22 +405,36 @@ export function TableManager({
               key: 'structure',
               label: '结构',
               children: (
-                <div className="er-table-drawer__panel er-table-drawer__panel--structure" style={{ height: '100%', paddingBottom: '12px' }}>
-                  <div style={{ marginBottom: '8px' }}>
+                <div
+                  className="er-table-drawer__panel er-table-drawer__panel--structure"
+                  style={{
+                    height: '100%',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    minHeight: 0,
+                  }}
+                >
+                  <div style={{ marginBottom: '8px', flexShrink: 0, padding: '0 16px 8px' }}>
                     <Button size="small" type="primary" icon={<Plus size={14} />} onClick={handleAddColumn} disabled={!documentNode || Boolean(readOnly)}>
                       添加字段
                     </Button>
                   </div>
-                  <Table
-                    className="er-table-drawer__table"
-                    dataSource={displayColumns}
-                    columns={structureGridColumns}
-                    rowKey={(record) => `${record.name}-${record.displayStatus}`}
-                    pagination={false}
-                    size="small"
-                    bordered
-                    rowClassName={(record) => `er-table-drawer__row er-table-drawer__row--display-${record.displayStatus}`}
-                  />
+                  <div ref={structureTableContainerRef} className="er-table-drawer__table-scroll">
+                    <Table
+                      className={[
+                        'er-table-drawer__table',
+                        `er-table-drawer__table--display-${displayNode.data.displayStatus}`,
+                      ].join(' ')}
+                      dataSource={displayColumns}
+                      columns={structureGridColumns}
+                      rowKey={(record) => `${record.name}-${record.displayStatus}`}
+                      pagination={false}
+                      size="small"
+                      bordered
+                      scroll={{ y: structureTableScrollY }}
+                      rowClassName={(record) => `er-table-drawer__row er-table-drawer__row--display-${record.displayStatus}`}
+                    />
+                  </div>
                 </div>
               ),
             },
