@@ -38,7 +38,7 @@ public class NodeInstance implements Serializable {
     private String nodeId;
 
     @Column(name = "CREATE_TIME")
-    @Schema(title = "创建时间按")
+    @Schema(title = "创建时间", description = "节点实例的创建时间")
     @ValueGenerator(strategy = GeneratorType.FUNCTION, value = "today()")
     private Date createTime;
 
@@ -64,7 +64,7 @@ public class NodeInstance implements Serializable {
      * T 同步节点，等待消息触发
      */
     @Column(name = "NODE_STATE")
-    @Schema(title = "节点状态")
+    @Schema(title = "节点状态", description = "N-正常运行中 B-已回退 C-已完成 F-被强制结束 W-等待子流程返回 P-暂停 S-等待前置节点 T-等待消息触发")
     private String nodeState;
 
     @Column(name = "SUB_FLOW_INST_ID")
@@ -83,7 +83,7 @@ public class NodeInstance implements Serializable {
      * xz 行政角色  gw 岗位角色 bj 办件角色  en 工作流引擎
      */
     @Column(name = "ROLE_TYPE")
-    @Schema(title = "角色类别")
+    @Schema(title = "角色类别", description = "XZ-行政角色 GW-岗位角色 BJ-项目/办件角色 EN-角色表达式 SF-预存表达式 RO-系统功能权限角色 OP-整模块委托")
     private String roleType;
 
     @Column(name = "ROLE_CODE")
@@ -108,7 +108,7 @@ public class NodeInstance implements Serializable {
     public static final String TASK_ASSIGN_TYPE_DYNAMIC = "D";
 
     @Column(name = "TASK_ASSIGNED")
-    @Schema(title = "任务分配类别")
+    @Schema(title = "任务分配类别", description = "S-静态分配(指定单人) T-多人操作 P-抢先机制(先到先得) A-人工分配 D-动态分配(默认)")
     private String taskAssigned;
 
     public static final String RUN_TOKEN_GLOBAL = "T";
@@ -136,7 +136,7 @@ public class NodeInstance implements Serializable {
     private String transPath;
 
     @Column(name = "TIMER_STATUS")
-    @Schema(title = "计时状态")
+    @Schema(title = "计时状态", description = "F-不计时(默认) T-计时中 P-计时暂停 W-已预警 E-已逾期处理 N-未开始 S-同步节点")
     private String timerStatus;
 
     @Column(name = "warning_time")
@@ -153,23 +153,32 @@ public class NodeInstance implements Serializable {
 
     @OneToOne(cascade = CascadeType.ALL, fetch = FetchType.LAZY, targetEntity = NodeInfo.class)
     @JoinColumn(name = "nodeId")
+    @Schema(title = "节点定义", description = "该节点实例对应的节点定义")
     private NodeInfo node;
 
     //非持久化属性
     @Transient
+    @Schema(title = "节点名称", description = "节点定义的名称")
     private String nodeName;
+
     @Transient
+    @Schema(title = "流程业务名称", description = "流程关联的业务对象名称")
     private String flowOptName;
+
     @Transient
+    @Schema(title = "流程业务主键", description = "流程关联的业务对象主键")
     private String flowOptId;
 
     @Transient
-    //yes:可以回收；no：不可以回收
+    @Schema(title = "是否可回收", description = "yes-可以回收 no-不可以回收")
     private String isRecycle;
+
     @Transient
+    @Schema(title = "转移用户列表", description = "可以转移该任务的用户列表")
     private List<String> trainsUsers;
+
     @Transient
-    // 暂时用于返回数据，后面有好的解决方案再修改
+    @Schema(title = "业务参数JSON", description = "暂时用于返回数据，后面有好的解决方案再修改")
     private JSONObject optParamsJson;
 
     public NodeInstance() {

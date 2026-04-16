@@ -174,7 +174,7 @@ public class MetaDataController extends BaseController {
                     "- tableNames (String[]): 要同步的表名数组，必填")
     @PostMapping("/syncTables")
     @WrapUpResponseBody
-    public void syncTables(
+    public void syncTablesMateData(
             @io.swagger.v3.oas.annotations.parameters.RequestBody(
                     description = "同步表结构请求体",
                     required = true,
