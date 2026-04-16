@@ -324,8 +324,8 @@ export function toLFGraphData(data) {
     edges: (data.relations || []).map(({ info = {}, extends: ext = {} }) => ({
       ...ext,
       properties: {
-        relationsName: info.relationsName || '',
-        relationsDesc: info.relationsDesc || '',
+        relationName: info.relationName || '',
+        relationComment: info.relationComment || '',
         referenceColumns: info.referenceColumns || [],
         syncToMetadata: info.syncToMetadata || false,
       },
@@ -337,9 +337,7 @@ export function toLFGraphData(data) {
  */
 export function fromLFGraphData(data) {
   if (!data) return { tables: [], relations: [] };
-  const nodeMap = {};
   const tables = (data.nodes || []).map(({ id, type, x, y, properties = {} }) => {
-    nodeMap[id] = properties.tableName || '';
     return {
       info: {
         tableId: properties.tableId || '',
@@ -361,10 +359,8 @@ export function fromLFGraphData(data) {
   const relations = (data.edges || []).map(
     ({ id, type, sourceNodeId, targetNodeId, properties = {}, ...rest }) => ({
       info: {
-        parentTable: nodeMap[sourceNodeId] || '',
-        childTable: nodeMap[targetNodeId] || '',
-        relationsName: properties.relationsName || '',
-        relationsDesc: properties.relationsDesc || '',
+        relationName: properties.relationName || '',
+        relationComment: properties.relationComment || '',
         referenceColumns: properties.referenceColumns || [],
         syncToMetadata: properties.syncToMetadata || false,
       },

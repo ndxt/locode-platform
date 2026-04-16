@@ -3,10 +3,10 @@ export const setModuleItem = [
   { key: 'requirementDesc', label: '描述', type: 'Textarea', property: { rows: 3 } },
 ];
 export const setRelationItem = [
-  { key: 'parentTable', label: '引用表', readonly: true },
-  { key: 'childTable', label: '被引用表', readonly: true },
-  { key: 'relationsName', label: '引用名称', type: 'Input', validate: true },
-  { key: 'relationsDesc', label: '描述', type: 'Textarea', property: { rows: 3 } },
+  { key: 'sourceNodeId', label: '引用表', readonly: true },
+  { key: 'targetNodeId', label: '被引用表', readonly: true },
+  { key: 'relationName', label: '引用名称', type: 'Input', validate: true },
+  { key: 'relationComment', label: '描述', type: 'Textarea', property: { rows: 3 } },
   {
     key: 'syncToMetadata',
     label: '同步到元数据',
