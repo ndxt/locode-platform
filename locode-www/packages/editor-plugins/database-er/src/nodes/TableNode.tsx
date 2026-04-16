@@ -8,7 +8,6 @@ import {
   GitCompareArrows,
   Key,
   LayoutGrid,
-  Pencil,
   Plus,
   Trash2,
   Upload,
@@ -37,25 +36,6 @@ function getHeaderActions(
     case 'synced':
     default:
       return [] as TableHeaderAction[];
-  }
-}
-
-function canEditTable(
-  status: InteractiveTableNode['data']['displayStatus'],
-  isReadonly?: boolean,
-) {
-  if (isReadonly) {
-    return false;
-  }
-  switch (status) {
-    case 'synced':
-    case 'different':
-    case 'local_only':
-      return true;
-    case 'deleted_intent':
-    case 'remote_missing':
-    default:
-      return false;
   }
 }
 
@@ -129,6 +109,10 @@ function buildTitleText(lines: Array<string | undefined>) {
   return normalizedLines.length > 0 ? normalizedLines.join('\n') : undefined;
 }
 
+function stopNodeActionEvent(event: React.SyntheticEvent) {
+  event.stopPropagation();
+}
+
 function renderStatusIcon(status: InteractiveTableNode['data']['displayStatus']) {
   switch (status) {
     case 'synced':
@@ -159,7 +143,6 @@ export function TableNode({
   selected,
 }: TableNodeProps) {
   const headerActions = getHeaderActions(data.displayStatus, data.isReadonly);
-  const editable = canEditTable(data.displayStatus, data.isReadonly) && Boolean(data.onEditTable);
   const tableLabelName = resolveInlineLabel(data.tableName, data.tableLabelName);
   const tableComment = normalizeDisplayText(data.tableComment);
   const tableTitle = buildTitleText([
@@ -201,25 +184,47 @@ export function TableNode({
           </span>
         </div>
         <div className="er-table-node__header-meta">
-          {editable || headerActions.length > 0 ? (
+          {headerActions.length > 0 ? (
             <div className="er-table-node__header-actions">
-              {editable ? (
-                <button type="button" className="er-table-node__action" title="编辑表结构与数据" onClick={() => data.onEditTable?.()}>
-                  <Pencil size={11} />
-                </button>
-              ) : null}
               {headerActions.includes('diff') ? (
-                <button type="button" className="er-table-node__action" title="查看差异" onClick={() => data.onDiffTable?.()}>
+                <button
+                  type="button"
+                  className="er-table-node__action nodrag nopan"
+                  title="查看差异"
+                  onPointerDown={stopNodeActionEvent}
+                  onClick={(event) => {
+                    stopNodeActionEvent(event);
+                    data.onDiffTable?.();
+                  }}
+                >
                   <GitCompareArrows size={11} />
                 </button>
               ) : null}
               {headerActions.includes('pull') ? (
-                <button type="button" className="er-table-node__action" title="同步该表" onClick={() => data.onPullTable?.()}>
+                <button
+                  type="button"
+                  className="er-table-node__action nodrag nopan"
+                  title="同步该表"
+                  onPointerDown={stopNodeActionEvent}
+                  onClick={(event) => {
+                    stopNodeActionEvent(event);
+                    data.onPullTable?.();
+                  }}
+                >
                   <Download size={11} />
                 </button>
               ) : null}
               {headerActions.includes('push') ? (
-                <button type="button" className="er-table-node__action" title="发布该表" onClick={() => data.onPushTable?.()}>
+                <button
+                  type="button"
+                  className="er-table-node__action nodrag nopan"
+                  title="发布该表"
+                  onPointerDown={stopNodeActionEvent}
+                  onClick={(event) => {
+                    stopNodeActionEvent(event);
+                    data.onPushTable?.();
+                  }}
+                >
                   <Upload size={11} />
                 </button>
               ) : null}

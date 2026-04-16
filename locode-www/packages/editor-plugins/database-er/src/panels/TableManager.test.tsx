@@ -64,4 +64,47 @@ describe('TableManager', () => {
       { name: 'NEW_FIELD', type: 'VARCHAR(50)', syncState: 'added' },
     ]);
   });
+
+  it('keeps remote-only tables readonly even when the panel is open', () => {
+    const displayNode: DisplayTableNode = {
+      id: '__remote_projection__orders',
+      type: 'table',
+      position: { x: 0, y: 0 },
+      data: {
+        tableName: 'ORDERS',
+        columns: [
+          {
+            name: 'ORDER_ID',
+            type: 'INT',
+            isPrimaryKey: true,
+            schemaStatus: 'remote_only',
+            displayStatus: 'remote_missing',
+            isProjected: true,
+          },
+        ],
+        schemaStatus: 'remote_only',
+        displayStatus: 'remote_missing',
+        statusOrigin: 'remote',
+        isRemoteProjection: true,
+        isReadonly: true,
+      },
+    };
+
+    const onUpdateColumns = vi.fn();
+
+    render(
+      <TableManager
+        documentNode={null}
+        displayNode={displayNode}
+        readOnly
+        onClose={() => {}}
+        onUpdateColumns={onUpdateColumns}
+        onUpdateTableName={() => {}}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: '添加字段' })).toBeDisabled();
+    fireEvent.click(screen.getByRole('button', { name: '添加字段' }));
+    expect(onUpdateColumns).not.toHaveBeenCalled();
+  });
 });

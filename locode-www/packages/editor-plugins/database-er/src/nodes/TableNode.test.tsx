@@ -97,4 +97,35 @@ describe('TableNode', () => {
       'er-table-node__col-main--stacked',
     );
   });
+
+  it('uses the selected state class and does not render the legacy edit button', () => {
+    renderTableNode(
+      {
+        id: 'table-3',
+        selected: true,
+        data: {
+          tableName: 'ORDERS',
+          columns: [
+            {
+              name: 'ORDER_ID',
+              type: 'INT',
+              schemaStatus: 'different',
+              displayStatus: 'different',
+            },
+          ],
+          schemaStatus: 'different',
+          displayStatus: 'different',
+          statusOrigin: 'both',
+          onEditTable: vi.fn(),
+          onDiffTable: vi.fn(),
+          onPullTable: vi.fn(),
+          onPushTable: vi.fn(),
+        },
+      } as Parameters<typeof TableNode>[0],
+    );
+
+    expect(screen.getByLabelText('ORDERS')).toHaveClass('er-table-node--selected');
+    expect(screen.queryByRole('button', { name: '编辑表结构与数据' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '查看差异' })).toBeInTheDocument();
+  });
 });

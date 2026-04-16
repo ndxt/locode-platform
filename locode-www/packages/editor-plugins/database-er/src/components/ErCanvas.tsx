@@ -88,6 +88,11 @@ type ResourceHydrationResult = {
   schemaBundleSource?: DatabaseResourceDraftOpenResult['schemaBundleSource'];
 };
 
+function shouldIgnoreNodeSelection(eventTarget: EventTarget | null) {
+  const target = eventTarget as HTMLElement | null;
+  return Boolean(target?.closest('.er-table-node__action, .react-flow__handle, .er-table-node__row-handle'));
+}
+
 function getNonSelectionChanges<T extends { type: string }>(changes: readonly T[]): T[] {
   return changes.filter((change) => change.type !== 'select');
 }
@@ -110,7 +115,6 @@ function mergeRuntimeNodes(
       ...(previousNode.height ? { height: previousNode.height } : {}),
       ...(previousNode.measured ? { measured: previousNode.measured } : {}),
       ...(previousNode.dragging ? { dragging: previousNode.dragging } : {}),
-      ...(previousNode.selected ? { selected: previousNode.selected } : {}),
     };
   });
 }
@@ -805,9 +809,10 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   const interactiveNodes = useMemo<InteractiveTableNode[]>(() => buildInteractiveTableNodes(
     visibleGraph.nodes.map((node) => ({
       ...node,
+      selected: node.id === selectedNodeId,
       data: {
         ...node.data,
-        ...(isLocodeResourceFile || node.data.isReadonly ? { isReadonly: true } : {}),
+        ...(node.data.isReadonly ? { isReadonly: true } : {}),
       },
     })),
     {
@@ -816,9 +821,6 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
         setHoveredColumn(columnName ? { nodeId, columnName } : null);
       },
       onEditTable: (nodeId) => {
-        if (isLocodeResourceFile) {
-          return;
-        }
         setSelectedNodeId(nodeId);
       },
       onDiffTable: (tableName) => {
@@ -831,7 +833,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
         void executePush(tableName);
       },
     },
-  ), [executePull, executePush, hoveredColumn, isLocodeResourceFile, runDiff, visibleGraph.nodes]);
+  ), [executePull, executePush, hoveredColumn, runDiff, selectedNodeId, visibleGraph.nodes]);
   const interactiveEdges = useMemo<InteractiveRelationEdge[]>(() => buildInteractiveRelationEdges(
     visibleGraph.edges,
     {
@@ -909,6 +911,11 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (isEditableTarget(event.target)) {
+        return;
+      }
+
+      if (event.code === 'Escape') {
+        setSelectedNodeId(null);
         return;
       }
 
@@ -1165,9 +1172,6 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
     }, [document, isLocodeResourceFile, replaceDocument, selectedGroupId]);
 
   const handleUpdateColumns = useCallback((nodeId: string, nextColumns: ColumnDef[]) => {
-    if (isLocodeResourceFile) {
-      return;
-    }
     replaceDocument({
       ...document,
       nodes: document.nodes.map((node: PersistedTableNode) => (
@@ -1182,12 +1186,9 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
           : node
       )),
     });
-    }, [document, isLocodeResourceFile, replaceDocument]);
+    }, [document, replaceDocument]);
 
   const handleUpdateTableName = useCallback((nodeId: string, name: string) => {
-    if (isLocodeResourceFile) {
-      return;
-    }
     replaceDocument({
       ...document,
       nodes: document.nodes.map((node: PersistedTableNode) => (
@@ -1202,7 +1203,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
           : node
       )),
     });
-    }, [document, isLocodeResourceFile, replaceDocument]);
+    }, [document, replaceDocument]);
 
   const handleAutoLayout = () => {
     const nextVisibleNodes = autoLayout(editableVisibleGraph.nodes);
@@ -1369,12 +1370,14 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
             }
           });
         }}
-        onSelectionChange={({ nodes }) => {
-          if (nodes.length === 1 && nodes[0]) {
-            setSelectedNodeId(nodes[0].id);
-          } else if (nodes.length === 0) {
-            setSelectedNodeId(null);
+        onNodeClick={(event, node) => {
+          if (shouldIgnoreNodeSelection(event.target)) {
+            return;
           }
+          setSelectedNodeId(node.id);
+        }}
+        onPaneClick={() => {
+          setSelectedNodeId(null);
         }}
         onEdgeMouseEnter={(_, edge) => {
           setHoveredEdgeId(edge.id);
@@ -1515,7 +1518,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
           key={selectedNode.id}
           documentNode={selectedDocumentNode}
           displayNode={selectedNode}
-          readOnly={isLocodeResourceFile || Boolean(selectedNode.data.isReadonly)}
+          readOnly={Boolean(selectedNode.data.isReadonly)}
           onClose={() => setSelectedNodeId(null)}
           onUpdateColumns={handleUpdateColumns}
           onUpdateTableName={handleUpdateTableName}
