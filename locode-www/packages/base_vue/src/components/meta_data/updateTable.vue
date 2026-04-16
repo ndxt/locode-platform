@@ -28,6 +28,7 @@
           <SetFieldRel :parent="formData" @ok="reload" />
         </div>
         <Table ref="RelRef" column="metadataFieldRelColumn" :query="metaApi.listRel">
+          <template #relationDetail="row">{{ row.relationDetail ? JSON.stringify(row.relationDetail) : '' }}</template>
           <template #operation="row">
             <SetFieldRel :parent="formData" :row="row" @ok="reload" />
             <a-popconfirm :title="`删除（${row.relationName}）？`" @confirm="removeRel(row)" placement="topRight">

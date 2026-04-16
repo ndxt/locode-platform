@@ -53,15 +53,16 @@ export const setFieldInfoItem = ({ useBatch, formData, onRuleChange, ruleParamsI
   { key: 'mandatory', label: '必填', type: 'Switch' },
   { key: 'columnComment', label: '描述', type: 'Textarea', attrs: { class: 'full-width', labelCol: { span: 3 } }, property: { rows: 3 } },
 ]
-export const setFieldRelItem = ({ tableOptions }) => [
+export const setFieldRelItem = ({ tableOptions, changeTable }) => [
   dataService(),
+  { key: 'parentTable', label: '引用表', readonly: true },
   {
-    key: 'tableName', label: '子表', type: 'Select', validate: true,
-    property: { allowClear: true, showSearch: true, options: tableOptions, optionFilterProp: 'label' },
+    key: 'childTableId', label: '被引用表', type: 'Select', validate: true,
+    property: { showSearch: true, options: tableOptions, onChange: changeTable, optionFilterProp: 'label' },
   },
-  { key: 'relationName', label: '名称', type: 'Input', validate: true },
+  { key: 'relationName', label: '引用名称', type: 'Input', validate: true },
   { key: 'relationComment', label: '描述', type: 'Textarea', property: { rows: 3 } },
-]
+];
 export const setFieldDataItem = ({ fieldItems }) => [
   dataService(),
   { key: 'tableLabel', label: '表', readonly: true },
