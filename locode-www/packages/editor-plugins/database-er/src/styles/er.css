@@ -1477,6 +1477,15 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
   border-radius: 0 !important;
 }
 
+.er-table-drawer__table.ant-table-wrapper .ant-table-header,
+.er-table-drawer__table.ant-table-wrapper .ant-table-title {
+  border-radius: 0 !important;
+  border-start-start-radius: 0 !important;
+  border-start-end-radius: 0 !important;
+  border-end-start-radius: 0 !important;
+  border-end-end-radius: 0 !important;
+}
+
 .er-table-drawer__table.ant-table-wrapper .ant-table-container table > thead > tr:first-child > *:first-child,
 .er-table-drawer__table.ant-table-wrapper .ant-table-container table > thead > tr:first-child > *:last-child,
 .er-table-drawer__table.ant-table-wrapper .ant-table-container table > thead > tr:first-child > *:only-child {
