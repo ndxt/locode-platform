@@ -50,7 +50,11 @@
       "Bash(python3 compare_params.py)",
       "mcp__ide__getDiagnostics",
       "Bash(xargs:*)",
-      "WebFetch(domain:discuss.elastic.co)"
+      "WebFetch(domain:discuss.elastic.co)",
+      "Bash(ls:*)",
+      "Bash(python3:*)",
+      "Bash(wc:*)",
+      "Bash(du:*)"
     ],
     "deny": [],
     "ask": []

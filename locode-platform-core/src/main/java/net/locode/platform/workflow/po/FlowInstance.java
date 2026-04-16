@@ -72,7 +72,7 @@ public class FlowInstance implements Serializable {
     public static final String FLOW_STATE_FORCE = "F";
     public static final String FLOW_STATE_PAUSE = "P";
     @Column(name = "INST_STATE")
-    @Schema(title = "实例状态")
+    @Schema(title = "实例状态", description = "N-正常运行中 C-已完成 P-暂停/挂起 F-强行结束")
     private String instState;
 
     @Column(name = "IS_SUB_INST")
@@ -112,7 +112,7 @@ public class FlowInstance implements Serializable {
     private String topUnit;
 
     @Column(name = "TIMER_STATUS")
-    @Schema(title = "计时状态")
+    @Schema(title = "计时状态", description = "F-不计时(默认) T-计时中 P-计时暂停 W-已预警 E-已逾期处理 N-未开始 S-同步节点")
     private String timerStatus;
 
     @Column(name = "warning_time")
@@ -130,18 +130,25 @@ public class FlowInstance implements Serializable {
     @OneToMany(cascade = CascadeType.ALL, fetch = FetchType.LAZY, targetEntity = NodeInstance.class)
     @JoinColumn(name = "flowInstId")
     @JSONField(serialize = false)
+    @Schema(title = "流程节点实例列表", description = "该流程实例包含的所有节点实例")
     private List<NodeInstance> flowNodeInstances;
 
     @OneToMany(cascade = CascadeType.ALL, fetch = FetchType.LAZY, targetEntity = FlowStage.class)
     @JoinColumn(name = "flowInstId")
     @JSONField(serialize = false)
-    private List<FlowStage> flowStages;// new ArrayList<WfNodeInstance>();
+    @Schema(title = "流程阶段列表", description = "该流程实例的各个阶段信息")
+    private List<FlowStage> flowStages;
 
     @Transient
+    @Schema(title = "业务名称", description = "流程关联的业务对象名称")
     private String optName;
+
     @Transient
+    @Schema(title = "流程名称", description = "流程定义的名称")
     private String flowName;
+
     @Transient
+    @Schema(title = "当前步骤", description = "流程当前所处的步骤或节点")
     private String curStep;
 
     /**

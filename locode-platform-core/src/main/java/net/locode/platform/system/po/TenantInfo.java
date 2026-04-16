@@ -41,7 +41,7 @@ public class TenantInfo implements Serializable {
     private String ownUser;
 
     @Column(name = "tenant_status")
-    @Schema(title = "租户状态")
+    @Schema(title = "租户状态", description = "T-正常 F-已注销")
     private String tenantStatus;
 
     @Column(name = "tenant_desc")

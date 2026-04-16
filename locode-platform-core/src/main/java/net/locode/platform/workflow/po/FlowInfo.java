@@ -43,7 +43,7 @@ public class FlowInfo implements Serializable {
     public static final String FLOW_CLASS_REGULAR = "R"; // regular 基于规则
     public static final String FLOW_CLASS_FREE = "F"; //free 自由流程
     @Column(name = "FLOW_CLASS")
-    @Schema(title = "流程类别")
+    @Schema(title = "流程类别", description = "R-基于规则的常规流程 F-自由流程")
     private String flowClass;
 
     @Column(name = "FLOW_Publish_TIME")
@@ -57,7 +57,7 @@ public class FlowInfo implements Serializable {
     public static final String FLOW_STATE_FORBIDDEN = "D";
     public static final String FLOW_STATE_PUBLISHED = "E";
     @Column(name = "FLOW_STATE")
-    @Schema(title = "流程状态")
+    @Schema(title = "流程状态", description = "A-草稿 B-正常启用 C-已过期 D-禁用 E-已发布")
     private String flowState;
 
     @Column(name = "IS_DELETED")
@@ -74,7 +74,7 @@ public class FlowInfo implements Serializable {
     private String timeLimit;
 
     @Column(name = "Expire_Opt")
-    @Schema(title = "超时操作类别")
+    @Schema(title = "超时操作类别", description = "O-不处理 N-仅通知 X-挂起 E-终止流程 C-强制完成(失败则挂起) A-调用API")
     private String expireOpt;
 
     @Column(name = "EXPIRE_CALL_API")
