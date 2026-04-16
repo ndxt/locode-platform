@@ -176,7 +176,6 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
   color: var(--er-node-body-text);
   transition:
     border-color 0.16s ease,
-    box-shadow 0.16s ease,
     transform 0.16s ease;
 }
 
@@ -206,8 +205,7 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
 }
 
 .er-table-node--selected {
-  border-color: var(--er-node-border-selected);
-  box-shadow: var(--er-node-shadow-selected);
+  box-shadow: none;
 }
 
 .er-table-node__header {
@@ -367,49 +365,25 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
 }
 
 .er-table-node__row--display-deleted_intent {
-  background:
-    linear-gradient(
-      90deg,
-      color-mix(in srgb, var(--er-status-deleted-intent-text) 82%, transparent) 0 3px,
-      transparent 3px
-    ),
-    color-mix(in srgb, var(--er-status-deleted-intent-bg) 84%, var(--er-node-bg));
+  background: color-mix(in srgb, var(--er-status-deleted-intent-bg) 84%, var(--er-node-bg));
 }
 
 .er-table-node__row--display-remote_missing {
-  background:
-    linear-gradient(
-      90deg,
-      color-mix(in srgb, var(--er-status-remote-missing-text) 82%, transparent) 0 3px,
-      transparent 3px
-    ),
-    color-mix(in srgb, var(--er-status-remote-missing-bg) 88%, var(--er-node-bg));
+  background: color-mix(in srgb, var(--er-status-remote-missing-bg) 88%, var(--er-node-bg));
 }
 
 .er-table-node__row--display-local_only {
-  background:
-    linear-gradient(
-      90deg,
-      color-mix(in srgb, var(--er-status-local-only-text) 82%, transparent) 0 3px,
-      transparent 3px
-    ),
-    color-mix(in srgb, var(--er-status-local-only-bg) 84%, var(--er-node-bg));
+  background: color-mix(in srgb, var(--er-status-local-only-bg) 84%, var(--er-node-bg));
 }
 
 .er-table-node__row--display-different {
-  background:
-    linear-gradient(
-      90deg,
-      color-mix(in srgb, var(--er-status-different-text) 88%, transparent) 0 3px,
-      transparent 3px
-    ),
-    color-mix(in srgb, var(--er-status-different-bg) 88%, var(--er-node-bg));
+  background: color-mix(in srgb, var(--er-status-different-bg) 88%, var(--er-node-bg));
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--er-status-different-text) 10%, transparent);
 }
 
 .er-table-node__row--highlighted {
-  background: var(--er-node-row-highlighted-bg);
-  box-shadow: inset 0 0 0 1px rgba(59, 130, 246, 0.16);
+  background: color-mix(in srgb, var(--er-status-synced-header-bg) 12%, var(--er-node-bg));
+  box-shadow: none;
 }
 
 .er-table-node__row--primary.er-table-node__row--highlighted {
@@ -422,53 +396,27 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
 }
 
 .er-table-node__row--foreign.er-table-node__row--highlighted {
-  background: var(--er-node-row-foreign-bg-highlighted);
+  background: color-mix(in srgb, var(--er-node-icon-foreign) 12%, var(--er-node-bg));
 }
 
 .er-table-node__row--display-deleted_intent.er-table-node__row--highlighted {
-  background:
-    linear-gradient(
-      90deg,
-      color-mix(in srgb, var(--er-status-deleted-intent-text) 88%, transparent) 0 3px,
-      transparent 3px
-    ),
-    color-mix(in srgb, var(--er-status-deleted-intent-bg) 92%, var(--er-node-bg));
-  box-shadow: inset 0 0 0 1px
-    color-mix(in srgb, var(--er-status-deleted-intent-text) 18%, transparent);
+  background: color-mix(in srgb, var(--er-status-deleted-intent-text) 12%, var(--er-status-deleted-intent-bg));
+  box-shadow: none;
 }
 
 .er-table-node__row--display-remote_missing.er-table-node__row--highlighted {
-  background:
-    linear-gradient(
-      90deg,
-      color-mix(in srgb, var(--er-status-remote-missing-text) 90%, transparent) 0 3px,
-      transparent 3px
-    ),
-    color-mix(in srgb, var(--er-status-remote-missing-bg) 94%, var(--er-node-bg));
-  box-shadow: inset 0 0 0 1px
-    color-mix(in srgb, var(--er-status-remote-missing-text) 18%, transparent);
+  background: color-mix(in srgb, var(--er-status-remote-missing-text) 14%, var(--er-status-remote-missing-bg));
+  box-shadow: none;
 }
 
 .er-table-node__row--display-local_only.er-table-node__row--highlighted {
-  background:
-    linear-gradient(
-      90deg,
-      color-mix(in srgb, var(--er-status-local-only-text) 88%, transparent) 0 3px,
-      transparent 3px
-    ),
-    color-mix(in srgb, var(--er-status-local-only-bg) 92%, var(--er-node-bg));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--er-status-local-only-text) 18%, transparent);
+  background: color-mix(in srgb, var(--er-status-local-only-text) 12%, var(--er-status-local-only-bg));
+  box-shadow: none;
 }
 
 .er-table-node__row--display-different.er-table-node__row--highlighted {
-  background:
-    linear-gradient(
-      90deg,
-      color-mix(in srgb, var(--er-status-different-text) 92%, transparent) 0 3px,
-      transparent 3px
-    ),
-    color-mix(in srgb, var(--er-status-different-bg) 94%, var(--er-node-bg));
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--er-status-different-text) 22%, transparent);
+  background: color-mix(in srgb, var(--er-status-different-text) 12%, var(--er-status-different-bg));
+  box-shadow: none;
 }
 
 .er-table-node__row--display-deleted_intent .er-table-node__col-name,
