@@ -50,8 +50,8 @@ const changeTable = async value => {
   })
   if (code === 0) {
     objList.forEach(v => {
-      v.value = v.propertyName
-      v.label = v.fieldLabelName
+       v.value = v.columnName
+      v.label = `${v.columnName}（${v.fieldLabelName}）`
     })
     keyOptions.value = objList
   }

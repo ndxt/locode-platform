@@ -12,12 +12,14 @@
         <Table ref="TableRef" column="lfRelationColumn" :data="formData.referenceColumns">
           <template #parentColumn="row">
             <a-form-item-rest>
-              <a-select v-model:value="row.parentColumn" :options="sourceFields" size="small" style="width: 100%" />
+              <a-select v-model:value="row.parentColumn" :options="sourceFields" :dropdownMatchSelectWidth="false"
+                size="small" style="width: 100%" />
             </a-form-item-rest>
           </template>
           <template #childColumn="row">
             <a-form-item-rest>
-              <a-select v-model:value="row.childColumn" :options="targetFields" size="small" style="width: 100%" />
+              <a-select v-model:value="row.childColumn" :options="targetFields" :dropdownMatchSelectWidth="false"
+                size="small" style="width: 100%" />
             </a-form-item-rest>
           </template>
           <template #action="row">
@@ -72,7 +74,7 @@ const getFieldOptions = (properties) => {
   if (!columns) return [];
   return columns
     .filter((c) => c.columnName)
-    .map((c) => ({ value: c.columnName, label: c.columnName, data: c }));
+    .map((c) => ({ value: c.columnName, label: `${c.columnName}（${c.fieldLabelName}）`, data: c }));
 };
 
 const after = async (read) => {

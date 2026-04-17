@@ -12,8 +12,8 @@
     { key: 'button', type: 'Button', property: { class: 'blue', htmlType: 'submit' } },
     { key: 'operation' },
 ]
-export const addDictItem = ({ isSystem }) =>  [
-    { key: 'catalogCode', label: '编码', type: 'Input', validate: true },
+export const addDictItem = ({ isSystem }) => [
+    isSystem ? { key: 'catalogCode', label: '编码', type: 'Input', validate: true } : '',
     { key: 'catalogName', label: '名称', type: 'Input', validate: true },
     {
         key: 'catalogType', label: '类别', type: 'RadioGroup',
@@ -43,7 +43,10 @@ export const setDictDetailItem = [
     { key: 'dataDesc', label: '备注', type: 'Textarea', attrs: { class: 'full-width', labelCol: { span: 4 } }, property: { rows: 3 } },
     { key: 'dataStatus', label: '启用', type: 'Switch', property: { checkedValue: 'T', unCheckedValue: 'F' } },
 ]
-const fields = (options, disabled, onChange) => ({ type: 'Select', validate: true, property: { options, disabled, showSearch: true, optionFilterProp: 'label', onChange } })
+const fields = (options, disabled, onChange) => ({
+    type: 'Select', validate: true,
+    property: { options, disabled, showSearch: true, dropdownMatchSelectWidth: false, optionFilterProp: 'label', onChange },
+})
 export const syncDictItem = ({ formData, tableOptions, keyOptions, changeRes, changeTable }) => [
     {
         key: 'resId',

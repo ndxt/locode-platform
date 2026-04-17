@@ -30,8 +30,15 @@ export const metadataFieldInfoColumn = [
   { title: '操作', dataIndex: 'operation', width: 50 },
 ]
 export const metadataFieldRelColumn = [
-  { title: '表名', dataIndex: 'tableName' },
   { title: '名称', dataIndex: 'relationName' },
+  { title: '父表', dataIndex: 'parentTableId' },
+  { title: '子表', dataIndex: 'childTableId' },
+  { title: '明细', dataIndex: 'relationDetail' },
   { title: '描述', dataIndex: 'relationComment' },
-  { title: '操作', dataIndex: 'operation', width: 110 },
+  { title: '操作', dataIndex: 'operation', width: 80 },
+]
+export const metadataFieldRelationColumn = [
+  { title: '引用表', dataIndex: 'parentColumn' },
+  { title: '被引用表', dataIndex: 'childColumn' },
+  { title: '操作', dataIndex: 'action', width: 50, align: 'center' },
 ]
