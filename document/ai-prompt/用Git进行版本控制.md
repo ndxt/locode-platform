@@ -59,3 +59,16 @@ locode-platform-core/src/main/java/net/locode/platform/application/service/impl/
 
 基于这个修正 我们再次从头深入思考一下这个问题，探讨一下是否需要 HistoryVersion这个表并与git关联？也就是说是否可以删除HistoryVersion表，完全依赖git，这是在发布的时候将最新的保存到数据库，这样就不需要HistoryVersion表。
 然后将这个作为一个真正的方案二 和前面的这个方案进行比较，将这个方案二的内容写入到 document/ai-prompt/git-improve2-plan.md 并在末尾添加和前面方案一的对比  
+
+
+## 研发
+
+我们现在按照document/ai-prompt/git-improve2-plan.md中的方案二进行重构，熟悉实现 8.2.3 方案二：后端工作量 中的 除了‘删除 HistoryVersion 相关代码’之外的其他工作；
+请深入思考，并发现可能的问题，并给出详细的研发计划，
+
+思考一下是不是应该建立一个类似于HistoryVersion 的vo类 GitObjectVersion ，其中的字段参见 document/ai-prompt/git-improve2-plan.md 中的 2.2 HistoryVersion 表字段与 Git commit 的对应关系；
+GitObjectVersion 类中还需要添加 applicationId 和 moduleId 两个属性  
+filePath 可以用这个对象来映射，所有的接口也可以用这个类来简化参数列表
+
+现在检查一下有没有依赖 HistoryVersion 地方，重点检查 locode-platform-core/src/main/java/net/locode/platform/application/service/impl/ 中的类
+如果 确认没有则 删除 HistoryVersion 相关的所有类，数据库 我会手动删除

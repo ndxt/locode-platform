@@ -15,20 +15,28 @@ import net.locode.platform.file.service.FileInfoOpt;
 import org.eclipse.jgit.api.*;
 import org.eclipse.jgit.api.errors.GitAPIException;
 import org.eclipse.jgit.diff.DiffEntry;
+import org.eclipse.jgit.diff.DiffFormatter;
 import org.eclipse.jgit.lib.ObjectId;
+import org.eclipse.jgit.lib.ObjectLoader;
 import org.eclipse.jgit.lib.ObjectReader;
 import org.eclipse.jgit.lib.StoredConfig;
 import org.eclipse.jgit.revwalk.RevCommit;
+import org.eclipse.jgit.revwalk.RevWalk;
 import org.eclipse.jgit.transport.*;
 import org.eclipse.jgit.treewalk.CanonicalTreeParser;
+import org.eclipse.jgit.treewalk.TreeWalk;
+import org.eclipse.jgit.treewalk.filter.PathFilter;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.util.Assert;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.nio.file.StandardCopyOption;
 import java.util.*;
@@ -850,6 +858,178 @@ public class GitRepoManagerImpl implements GitRepoManager {
             log.error("检出提交失败 - applicationId: {}, commitId: {}",
                     applicationInfo.getApplicationId(), commitId, e);
             throw new RuntimeException("检出提交失败: " + e.getMessage(), e);
+        }
+    }
+
+    /**
+     * 获取单个文件的提交历史
+     */
+    @Override
+    public JSONArray getFileHistory(ApplicationInfo applicationInfo, String filePath, int maxCount) throws Exception {
+        validateApplicationInfo(applicationInfo);
+        Assert.hasText(filePath, "文件路径不能为空");
+
+        String localRepoPath = buildLocalRepoPath(applicationInfo);
+        if (isNotGitRepositoryValid(localRepoPath)) {
+            return new JSONArray();
+        }
+
+        try (Git git = Git.open(new File(localRepoPath))) {
+            int limit = maxCount > 0 ? maxCount : 50;
+            Iterable<RevCommit> commits = git.log().addPath(filePath).setMaxCount(limit).call();
+            JSONArray result = new JSONArray();
+            for (RevCommit commit : commits) {
+                JSONObject obj = new JSONObject();
+                obj.put("commitId", commit.getId().getName());
+                obj.put("shortCommitId", commit.getId().getName().substring(0, 7));
+                obj.put("message", commit.getShortMessage());
+                obj.put("fullMessage", commit.getFullMessage());
+                obj.put("author", commit.getAuthorIdent().getName());
+                obj.put("authorEmail", commit.getAuthorIdent().getEmailAddress());
+                obj.put("time", new Date(commit.getCommitTime() * 1000L));
+                result.add(obj);
+            }
+            return result;
+        } catch (Exception e) {
+            log.error("获取文件历史失败 - applicationId: {}, filePath: {}",
+                    applicationInfo.getApplicationId(), filePath, e);
+            throw new RuntimeException("获取文件历史失败: " + e.getMessage(), e);
+        }
+    }
+
+    /**
+     * 获取指定提交中某个文件的内容
+     */
+    @Override
+    public String getFileContentAtCommit(ApplicationInfo applicationInfo, String commitId, String filePath) throws Exception {
+        validateApplicationInfo(applicationInfo);
+        Assert.hasText(commitId, "Commit ID不能为空");
+        Assert.hasText(filePath, "文件路径不能为空");
+
+        String localRepoPath = buildLocalRepoPath(applicationInfo);
+        if (isNotGitRepositoryValid(localRepoPath)) {
+            throw new RuntimeException("本地仓库不存在");
+        }
+
+        try (Git git = Git.open(new File(localRepoPath))) {
+            org.eclipse.jgit.lib.Repository repo = git.getRepository();
+            ObjectId commitObjId = repo.resolve(commitId);
+            if (commitObjId == null) {
+                throw new IllegalArgumentException("无效的Commit ID: " + commitId);
+            }
+            try (RevWalk revWalk = new RevWalk(repo)) {
+                RevCommit commit = revWalk.parseCommit(commitObjId);
+                try (TreeWalk treeWalk = TreeWalk.forPath(repo, filePath, commit.getTree())) {
+                    if (treeWalk == null) {
+                        return null;
+                    }
+                    ObjectLoader loader = repo.open(treeWalk.getObjectId(0));
+                    return new String(loader.getBytes(), StandardCharsets.UTF_8);
+                }
+            }
+        } catch (IllegalArgumentException e) {
+            throw e;
+        } catch (Exception e) {
+            log.error("获取文件内容失败 - applicationId: {}, commitId: {}, filePath: {}",
+                    applicationInfo.getApplicationId(), commitId, filePath, e);
+            throw new RuntimeException("获取文件内容失败: " + e.getMessage(), e);
+        }
+    }
+
+    /**
+     * 获取单个文件在两个提交之间的内容差异
+     */
+    @Override
+    public String getFileDiff(ApplicationInfo applicationInfo, String commitId1, String commitId2, String filePath) throws Exception {
+        validateApplicationInfo(applicationInfo);
+        Assert.hasText(commitId1, "旧提交ID不能为空");
+        Assert.hasText(commitId2, "新提交ID不能为空");
+        Assert.hasText(filePath, "文件路径不能为空");
+
+        String localRepoPath = buildLocalRepoPath(applicationInfo);
+        if (isNotGitRepositoryValid(localRepoPath)) {
+            throw new RuntimeException("本地仓库不存在");
+        }
+
+        try (Git git = Git.open(new File(localRepoPath))) {
+            org.eclipse.jgit.lib.Repository repo = git.getRepository();
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            try (DiffFormatter formatter = new DiffFormatter(out)) {
+                formatter.setRepository(repo);
+                formatter.setContext(3);
+                formatter.setPathFilter(PathFilter.create(filePath));
+                List<DiffEntry> diffs = formatter.scan(
+                        prepareTreeParser(repo, commitId1),
+                        prepareTreeParser(repo, commitId2));
+                if (diffs.isEmpty()) {
+                    return "";
+                }
+                for (DiffEntry diff : diffs) {
+                    formatter.format(diff);
+                }
+            }
+            return out.toString(StandardCharsets.UTF_8);
+        } catch (Exception e) {
+            log.error("获取文件差异失败 - applicationId: {}, commitId1: {}, commitId2: {}, filePath: {}",
+                    applicationInfo.getApplicationId(), commitId1, commitId2, filePath, e);
+            throw new RuntimeException("获取文件差异失败: " + e.getMessage(), e);
+        }
+    }
+
+    /**
+     * 将单个文件回滚到指定版本（前进式回滚）
+     */
+    @Override
+    public JSONObject rollbackFile(ApplicationInfo applicationInfo, String commitId, String filePath, String commitMessage) throws Exception {
+        validateApplicationInfo(applicationInfo);
+        Assert.hasText(commitId, "Commit ID不能为空");
+        Assert.hasText(filePath, "文件路径不能为空");
+
+        String localRepoPath = buildLocalRepoPath(applicationInfo);
+        if (isNotGitRepositoryValid(localRepoPath)) {
+            throw new RuntimeException("本地仓库不存在");
+        }
+
+        try (Git git = Git.open(new File(localRepoPath))) {
+            // 1. 读取目标版本内容
+            String content = getFileContentAtCommit(applicationInfo, commitId, filePath);
+            if (content == null) {
+                throw new IllegalArgumentException("文件在提交 " + commitId + " 中不存在: " + filePath);
+            }
+
+            // 2. 写回工作目录
+            Path absPath = Paths.get(localRepoPath, filePath);
+            Files.createDirectories(absPath.getParent());
+            Files.writeString(absPath, content, StandardCharsets.UTF_8);
+
+            // 3. git add + git commit
+            git.add().addFilepattern(filePath).call();
+            String finalMessage = StringBaseOpt.isNvl(commitMessage)
+                    ? "Rollback " + filePath + " to " + commitId.substring(0, 7)
+                    : commitMessage;
+            RevCommit newCommit = git.commit().setMessage(finalMessage).call();
+
+            // 4. 返回结果
+            JSONObject result = new JSONObject();
+            result.put("newCommitId", newCommit.getId().getName());
+            result.put("shortCommitId", newCommit.getId().getName().substring(0, 7));
+            result.put("message", finalMessage);
+            result.put("restoredFromCommitId", commitId);
+            result.put("filePath", filePath);
+            result.put("time", new Date(newCommit.getCommitTime() * 1000L));
+            log.info("文件回滚成功 - applicationId: {}, filePath: {}, fromCommit: {}, newCommit: {}",
+                    applicationInfo.getApplicationId(), filePath, commitId, newCommit.getId().getName());
+            return result;
+
+        } catch (IllegalArgumentException e) {
+            throw e;
+        } catch (Exception e) {
+            if (e.getClass().getSimpleName().contains("LockFailed")) {
+                throw new RuntimeException("当前有其他Git操作正在进行，请稍后重试", e);
+            }
+            log.error("文件回滚失败 - applicationId: {}, commitId: {}, filePath: {}",
+                    applicationInfo.getApplicationId(), commitId, filePath, e);
+            throw new RuntimeException("文件回滚失败: " + e.getMessage(), e);
         }
     }
 }
