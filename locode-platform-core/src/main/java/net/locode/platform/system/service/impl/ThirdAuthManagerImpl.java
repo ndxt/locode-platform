@@ -10,7 +10,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.config.ThirdAuthProperties;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.WebOptUtils;
-import net.locode.platform.framework.session.SessionDataUtils;
+import net.locode.platform.framework.session.SessionDataManager;
 import net.locode.platform.system.dao.LoginInfoDao;
 import net.locode.platform.system.dao.ThirdAuthStateDao;
 import net.locode.platform.system.dao.UserBindInfoDao;
@@ -70,6 +70,9 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
 
     @Autowired
     private ThirdAuthProperties thirdAuthProperties;
+
+    @Autowired
+    private SessionDataManager sessionDataManager;
 
     private RestTemplate restTemplate;
 
@@ -712,8 +715,7 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
         loginInfo.setLoginType("T"); // 第三方登录
         loginInfo.setAuthLevel(1);
         // 设置Session
-        SessionDataUtils.setSessionUser(httpRequest, userInfo);
-        SessionDataUtils.setSessionLoginInfo(httpRequest, loginInfo);
+        sessionDataManager.setSessionData(httpRequest, userInfo, loginInfo);
         loginInfoDao.saveLoginInfo(loginInfo);
         return userInfo;
     }
@@ -886,12 +888,10 @@ public class ThirdAuthManagerImpl implements ThirdAuthManager {
         loginInfo.setTopUnit(state.getTopUnit());
         loginInfo.setApplicationId(state.getApplicationId());
         // 设置Session
-        SessionDataUtils.setSessionUser(httpRequest, userInfo);
-        SessionDataUtils.setSessionLoginInfo(httpRequest, loginInfo);
+        sessionDataManager.setSessionData(httpRequest, userInfo, loginInfo);
         loginInfoDao.saveLoginInfo(loginInfo);
         // 删除已使用的state
         thirdAuthStateDao.deleteObjectById(qrToken);
-
         return userInfo;
     }
 }

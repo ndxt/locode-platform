@@ -278,8 +278,6 @@ public  class TestLdap {
         }
         UserInfo userInfo = createUserFromLdap(directory, ldapUserInfo, topUnit, now);
         LoginInfo logInfo = createLoginInfo(loginInfo, userInfo, topUnit);
-        //SessionDataUtils.setSessionUser(request, userInfo);
-        //SessionDataUtils.setSessionLoginInfo(request, logInfo);
         System.out.println(JSON.toJSONString(userInfo));
         System.out.println(JSON.toJSONString(logInfo));
         return userInfo;

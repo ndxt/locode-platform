@@ -18,11 +18,6 @@ public abstract class SessionDataUtils {
                 FindByIndexNameSessionRepository.PRINCIPAL_NAME_INDEX_NAME, userInfo.getUserCode());
     }
 
-    public static void setSessionLoginInfo(HttpServletRequest request, LoginInfo loginInfo){
-        loginInfo.setAccessToken(request.getSession().getId());
-        request.getSession().setAttribute("loginInfo", loginInfo);
-    }
-
     public static UserInfo getSessionUser(HttpServletRequest request){
         if(request==null)
             return null;

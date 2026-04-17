@@ -8,7 +8,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
-import net.locode.platform.framework.session.SessionDataUtils;
+import net.locode.platform.framework.session.SessionDataManager;
 import net.locode.platform.system.dao.*;
 import net.locode.platform.system.dto.LoginDto;
 import net.locode.platform.system.po.*;
@@ -54,6 +54,9 @@ public class EnterpriseUserManagerImpl implements EnterpriseUserManager {
 
     @Autowired
     private LoginInfoDao loginInfoDao;
+
+    @Autowired
+    private SessionDataManager sessionDataManager;
 
     @Override
     public List<TenantUserDirectory> listTenantUserDirectory(String topUnit) {
@@ -398,8 +401,7 @@ public class EnterpriseUserManagerImpl implements EnterpriseUserManager {
                 loginInfo.getLoginSource(), loginInfo.getAutoLogin(), topUnit, loginInfo.getApplicationId());
         logInfo.setLoginType(ConstValueRepo.USER_LOGIN_TYPE_ENTERPRISE); // 企业认证
         logInfo.setAuthLevel(1);
-        SessionDataUtils.setSessionUser(request, userInfo);
-        SessionDataUtils.setSessionLoginInfo(request, logInfo);
+        sessionDataManager.setSessionData(request, userInfo, logInfo);
         loginInfoDao.saveLoginInfo(logInfo);
         return userInfo;
     }

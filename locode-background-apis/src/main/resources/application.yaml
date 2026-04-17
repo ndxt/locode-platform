@@ -82,6 +82,10 @@ framework:
     cookie-fist: false
     cookie-path: /
     add-access-token: true
+    max-concurrent-login: -1        # -1=不限制，N=最多N个并发session
+    web-mobile-exclusive: false     # true=web和移动端各只能一个
+    exceed-strategy: kick-oldest    # 超出限制时的策略：kick-oldest=踢最早的，reject-new=拒绝新登录
+    pc-os-prefixes: windows,win,macos,mac,linux,ubuntu,web  # PC端操作系统前缀集合
   session-redis:
     host: cloud.centit.com
     port: 31729

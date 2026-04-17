@@ -6,6 +6,8 @@ import lombok.EqualsAndHashCode;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 import org.springframework.stereotype.Component;
 
+import java.util.Set;
+
 @Data
 @Component
 @ConfigurationProperties(ApplicationProperties.PREFIX)
@@ -58,11 +60,28 @@ public class ApplicationProperties {
         private boolean cookieFist;
         private String cookiePath;
         private boolean addAccessToken;
+        private int maxConcurrentLogin = -1;        // -1=不限制，N=最多N个并发session
+        private boolean webMobileExclusive = false; // true=web和移动端各只能一个
+        private String exceedStrategy = "kick-oldest"; // 超出限制时的策略：kick-oldest=踢最早的，reject-new=拒绝新登录
+        private Set<String> pcOsPrefixes; // PC端操作系统前缀集合
 
         public SessionConfig(){
             cookieFist = false;
             cookiePath = "/";
             addAccessToken = true;
+            maxConcurrentLogin = -1;
+            webMobileExclusive = false;
+            exceedStrategy = "kick-oldest";
+            pcOsPrefixes = Set.of("windows", "win", "macos", "mac", "linux", "ubuntu", "web");
+        }
+
+        /**
+         * 从逗号分隔的字符串设置 PC 端操作系统前缀
+         */
+        public void setPcOsPrefixesStr(String prefixesStr) {
+            if (prefixesStr != null && !prefixesStr.isEmpty()) {
+                this.pcOsPrefixes = Set.of(prefixesStr.split(","));
+            }
         }
     }
 
