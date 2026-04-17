@@ -58,11 +58,11 @@ function getDeviceFingerprint(): string {
     return 'Unknown_server';
   }
   const ua = navigator.userAgent;
-  let os = 'Unknown';
+  let os = 'Other';
   if (/Windows/i.test(ua)) {
-    os = 'Windows';
+    os = 'Win';
   } else if (/HarmonyOS/i.test(ua)) {
-    os = 'HarmonyOS';
+    os = 'Harmony';
   } else if (/Android/i.test(ua)) {
     os = 'Android';
   } else if (/iPhone/i.test(ua)) {
@@ -74,6 +74,24 @@ function getDeviceFingerprint(): string {
   } else if (/Linux/i.test(ua)) {
     os = 'Linux';
   }
+
+  let browser = 'Other';
+  if (/Edg\//i.test(ua)) {
+    browser = 'Edge';
+  } else if (/OPR|Opera/i.test(ua)) {
+    browser = 'Opera';
+  } else if (/Firefox/i.test(ua)) {
+    browser = 'Firefox';
+  } else if (/Chrome/i.test(ua)) {
+    browser = 'Chrome';
+  } else if (/Safari/i.test(ua)) {
+    browser = 'Safari';
+  } else if (/MSIE|Trident/i.test(ua)) {
+    browser = 'IE';
+  } else if (/MicroMessenger/i.test(ua)) {
+    browser = 'WeChat';
+  }
+
   const screenSize = typeof screen !== 'undefined' ? `${screen.width}x${screen.height}` : 'unknown';
   const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   const data = [
@@ -89,7 +107,7 @@ function getDeviceFingerprint(): string {
   for (let i = 0; i < data.length; i += 1) {
     hash = ((hash << 5) - hash + data.charCodeAt(i)) | 0;
   }
-  return `${os}_${Math.abs(hash).toString(36)}`;
+  return `${os}_${browser}_${Math.abs(hash).toString(36)}`;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
