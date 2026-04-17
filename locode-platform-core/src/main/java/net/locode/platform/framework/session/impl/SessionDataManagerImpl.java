@@ -58,13 +58,23 @@ public class SessionDataManagerImpl implements SessionDataManager {
         }
     }
 
-    public List<Session> getOtherSessions(String userCode, String exceptSessionId) {
+    /**
+     * 找出同类型的其他 session（web 或 mobile）
+     */
+    private List<Session> getOtherSessions(String userCode, String exceptSessionId, boolean isCurrentWeb,
+                                          ApplicationProperties.SessionConfig sessionConfig) {
         List<Session> result = new ArrayList<>();
         Map<String, ? extends Session> mapSession = this.sessionRepository.findByPrincipalName(userCode);
         if(mapSession != null) {
             for (Map.Entry<String, ? extends Session> ent : mapSession.entrySet()) {
                 if (!StringUtils.equals(ent.getKey(), exceptSessionId)) {
-                    result.add(ent.getValue());
+                    Object loginData = ent.getValue().getAttribute("loginInfo");
+                    if (loginData instanceof LoginInfo loginInfo) {
+                        boolean isWeb = isWebSource(loginInfo.getLoginSource(), sessionConfig);
+                        if (isCurrentWeb == isWeb) {
+                            result.add(ent.getValue());
+                        }
+                    }
                 }
             }
         }
@@ -95,82 +105,40 @@ public class SessionDataManagerImpl implements SessionDataManager {
         if (sessionConfig == null) {
             return;
         }
-        // 获取该用户所有 session 的 loginSource
-        List<Session> sessionLogins = getOtherSessions(userCode, currentSessionId);
-        if (sessionLogins.isEmpty()) {
+        boolean isCurrentWeb = isWebSource(currentLoginSource, sessionConfig);
+        // 获取该用户所有其他 session
+        List<Session> sameSessions = getOtherSessions(userCode, currentSessionId, isCurrentWeb, sessionConfig);
+        if (sameSessions.isEmpty()) {
             return;
         }
-        // 策略 1：限制最大并发数
-        int maxConcurrentLogin = sessionConfig.getMaxConcurrentLogin();
-        if (maxConcurrentLogin > 0 && sessionLogins.size() >= maxConcurrentLogin) {
-            handleExceedLimit(userCode, sessionLogins, sessionConfig);
-            return;
-        }
-        // 策略 2：web/移动端互斥
-        if (sessionConfig.isWebMobileExclusive()) {
-            handleWebMobileExclusive(userCode, sessionLogins, currentLoginSource, sessionConfig);
+        // 获取对应类型的最大并发限制
+        int maxConcurrentLogin = isCurrentWeb ? sessionConfig.getWebMaxConcurrentLogin() :
+                                                 sessionConfig.getMobileMaxConcurrentLogin();
+
+        // 检查是否超过限制
+        if (maxConcurrentLogin > 0 && sameSessions.size() >= maxConcurrentLogin) {
+            handleExceedLimit(userCode, sameSessions, isCurrentWeb, sessionConfig);
         }
     }
 
     /**
      * 处理超出并发限制
      */
-    private void handleExceedLimit(String userCode, List<Session> oldSessions,
+    private void handleExceedLimit(String userCode, List<Session> sameSessions, boolean isWeb,
                                    ApplicationProperties.SessionConfig sessionConfig) {
         String strategy = sessionConfig.getExceedStrategy();
 
         if ("reject-new".equals(strategy)) {
-            logger.warn("User {} exceeded max concurrent login limit", userCode);
-            throw new ObjectException(I18nSupport.getMessage("error.702.concurrent_login_exceed_limit"));
+            logger.warn("User {} exceeded max concurrent login limit for {}", userCode, isWeb ? "web" : "mobile");
+            String messageKey = isWeb ? "error.702.web_concurrent_login_exceed_limit" :
+                                        "error.702.mobile_concurrent_login_exceed_limit";
+            throw new ObjectException(I18nSupport.getMessage(messageKey));
         }
-
         // 默认策略：kick-oldest
-        String oldestSessionId = findOldestSession(oldSessions);
+        String oldestSessionId = findOldestSession(sameSessions);
         if (oldestSessionId != null) {
-            logger.info("Kicking oldest session {} for user {}", oldestSessionId, userCode);
+            logger.info("Kicking oldest {} session {} for user {}", isWeb ? "web" : "mobile", oldestSessionId, userCode);
             deleteSession(oldestSessionId);
-        }
-    }
-
-    private List<Session> findSameTypeSessions(List<Session> oldSessions,  boolean isCurrentWeb,
-                                           ApplicationProperties.SessionConfig sessionConfig) {
-        List<Session> sameSessions = new ArrayList<>();
-        for(Session session : oldSessions){
-            Object loginData = session.getAttribute("loginInfo");
-            if(loginData instanceof LoginInfo loginInfo){
-                boolean isWeb = isWebSource(loginInfo.getLoginSource(), sessionConfig);
-                if(isCurrentWeb == isWeb) {
-                    sameSessions.add(session);
-                }
-            }
-        }
-        return sameSessions;
-    }
-
-    /**
-     * 处理 web/移动端互斥
-     */
-    private void handleWebMobileExclusive(String userCode, List<Session> oldSessions,
-                                          String currentLoginSource, ApplicationProperties.SessionConfig sessionConfig) {
-        boolean isCurrentWeb = isWebSource(currentLoginSource, sessionConfig);
-        // 找出同类型的 session
-        List<Session> sameSessions = findSameTypeSessions(oldSessions, isCurrentWeb, sessionConfig);
-
-        if (!sameSessions.isEmpty()) {
-            String strategy = sessionConfig.getExceedStrategy();
-            if ("reject-new".equals(strategy)) {
-                logger.warn("User {} already has {} session", userCode, isCurrentWeb ? "web" : "mobile");
-                String messageKey = isCurrentWeb ? "error.702.concurrent_login_web_exclusive" :
-                        "error.702.concurrent_login_mobile_exclusive";
-                throw new ObjectException( I18nSupport.getMessage(messageKey));
-            }
-
-            // 默认策略：kick-oldest
-            String oldestSessionId = findOldestSession(sameSessions);
-            if (oldestSessionId != null) {
-                logger.info("Kicking {} session {} for user {}", isCurrentWeb ? "web" : "mobile", oldestSessionId, userCode);
-                deleteSession(oldestSessionId);
-            }
         }
     }
 
@@ -193,13 +161,13 @@ public class SessionDataManagerImpl implements SessionDataManager {
     /**
      * 找出最早的 session（按创建时间）
      */
-    private String findOldestSession(List<Session> oldSessions) {
-        if (oldSessions == null || oldSessions.isEmpty()) {
+    private String findOldestSession(List<Session> sessions) {
+        if (sessions == null || sessions.isEmpty()) {
             return null;
         }
-        Session oldestSession = oldSessions.get(0);
+        Session oldestSession = sessions.get(0);
         long oldestCreationTime = oldestSession.getCreationTime().toEpochMilli();
-        for (Session session : oldSessions) {
+        for (Session session : sessions) {
             long creationTime = session.getCreationTime().toEpochMilli();
             if (creationTime < oldestCreationTime) {
                 oldestCreationTime = creationTime;

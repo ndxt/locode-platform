@@ -60,8 +60,8 @@ public class ApplicationProperties {
         private boolean cookieFist;
         private String cookiePath;
         private boolean addAccessToken;
-        private int maxConcurrentLogin = -1;        // -1=不限制，N=最多N个并发session
-        private boolean webMobileExclusive = false; // true=web和移动端各只能一个
+        private int webMaxConcurrentLogin;
+        private int mobileMaxConcurrentLogin;
         private String exceedStrategy = "kick-oldest"; // 超出限制时的策略：kick-oldest=踢最早的，reject-new=拒绝新登录
         private Set<String> pcOsPrefixes; // PC端操作系统前缀集合
 
@@ -69,8 +69,8 @@ public class ApplicationProperties {
             cookieFist = false;
             cookiePath = "/";
             addAccessToken = true;
-            maxConcurrentLogin = -1;
-            webMobileExclusive = false;
+            webMaxConcurrentLogin = -1; // -1=不限制，N=最多N个并发session
+            mobileMaxConcurrentLogin = -1; // -1=不限制，N=最多N个并发session
             exceedStrategy = "kick-oldest";
             pcOsPrefixes = Set.of("windows", "win", "macos", "mac", "linux", "ubuntu", "web");
         }
