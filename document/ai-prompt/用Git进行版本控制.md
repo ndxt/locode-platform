@@ -52,3 +52,10 @@ locode-platform-core/src/main/java/net/locode/platform/application/service/impl/
 
 方案一、方案二、方案三既然是互相依赖的，不是排他的那就应该是步骤一、步骤二、步骤三，不是不同的方案。 
 另外 前端ai生成页面、api、流程的代码应该在 locode-www/apps/ai-api 目录下，需要扫描这部分代码，已确定前端的文件对象的目录结构 这个工作有没有做过
+
+让我们将问题集中在git版本管理的便捷、完备 和 一致性问题上了； 忽略刚才提到的
+页面和api的草稿表（locode-platform-core/src/main/java/net/locode/platform/page/po/PageDraft.java 和 locode-platform-core/src/main/java/net/locode/platform/dde/po/OptApiDraft.java） 
+这两个草稿表和调试有关联，并且和git管理关联不大，不应该把这个和git版本管理混着一起。
+
+基于这个修正 我们再次从头深入思考一下这个问题，探讨一下是否需要 HistoryVersion这个表并与git关联？也就是说是否可以删除HistoryVersion表，完全依赖git，这是在发布的时候将最新的保存到数据库，这样就不需要HistoryVersion表。
+然后将这个作为一个真正的方案二 和前面的这个方案进行比较，将这个方案二的内容写入到 document/ai-prompt/git-improve2-plan.md 并在末尾添加和前面方案一的对比  
