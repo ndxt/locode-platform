@@ -178,8 +178,8 @@ public class ModuleInfo implements Serializable {
                             relation.setChildTableId(findTableId(
                                     StringBaseOpt.castObjectToString(extInfo.get("sourceNodeId"))));
 
-                            relation.setRelationName(StringBaseOpt.castObjectToString(relInfo.get("relationsName")));
-                            relation.setRelationComment(StringBaseOpt.castObjectToString(relInfo.get("relationsDesc")));
+                            relation.setRelationName(StringBaseOpt.castObjectToString(relInfo.get("relationName")));
+                            relation.setRelationComment(StringBaseOpt.castObjectToString(relInfo.get("relationComment")));
                             List<Object> detail = relInfo.getJSONArray("referenceColumns");
                             if(detail!=null){
                                 JSONObject relationDetail = new JSONObject();

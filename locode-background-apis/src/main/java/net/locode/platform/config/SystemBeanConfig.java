@@ -81,7 +81,7 @@ public class SystemBeanConfig {
 
     @Lazy
     @Bean
-    public PersistenceExceptionTranslationPostProcessor persistenceExceptionTranslationPostProcessor() {
+    public static PersistenceExceptionTranslationPostProcessor persistenceExceptionTranslationPostProcessor() {
         return new PersistenceExceptionTranslationPostProcessor();
     }
 
@@ -114,4 +114,5 @@ public class SystemBeanConfig {
         redisUri.append(host).append(":").append(port).append("/").append(database);
         return RedisClient.create(redisUri.toString());
     }
+
 }

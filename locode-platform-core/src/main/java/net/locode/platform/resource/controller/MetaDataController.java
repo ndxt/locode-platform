@@ -157,7 +157,7 @@ public class MetaDataController extends BaseController {
         }
     }
 
-    @Operation(summary = "获取数据库原表")
+    @Operation(summary = "获取数据库原表列表（不含字段）")
     @GetMapping("/database/{databaseId}")
     @WrapUpResponseBody
     public List<SimpleTableInfo> listDatabaseTablesMetadata(
@@ -166,6 +166,48 @@ public class MetaDataController extends BaseController {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         applicationResourcesManager.assertResourcePower(databaseId, currentUser.getUserCode());
         return metaDataManager.listRealTablesWithoutColumn(databaseId);
+    }
+
+    @Operation(summary = "反向工程接口，对指定的表进行数据库结构同步，以数据库中的表结构为准",
+            description = "请求体 tablesDesc 包含以下字段：\n" +
+                    "- databaseId (String): 数据库资源ID，必填\n" +
+                    "- tableNames (String[]): 要同步的表名数组，必填")
+    @PostMapping("/syncTables")
+    @WrapUpResponseBody
+    public void syncTablesMateData(
+            @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                    description = "同步表结构请求体",
+                    required = true,
+                    content = @io.swagger.v3.oas.annotations.media.Content(
+                            mediaType = "application/json",
+                            schema = @io.swagger.v3.oas.annotations.media.Schema(
+                                    example = "{\"databaseId\": \"D0000001\", \"tableNames\": [\"table1\", \"table2\"]}"
+                            ),
+                            examples = @io.swagger.v3.oas.annotations.media.ExampleObject(
+                                    name = "示例",
+                                    value = "{\"databaseId\": \"D0000001\", \"tableNames\": [\"user_info\", \"role_info\"]}"
+                            )
+                    )
+            )
+            @RequestBody JSONObject tablesDesc,
+            HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        String databaseId = tablesDesc.getString("databaseId");
+        String[] tableNames = StringBaseOpt.objectToStringArray(tablesDesc.get("tableNames"));
+        applicationResourcesManager.assertResourcePower(databaseId, currentUser.getUserCode());
+        metaDataManager.syncDb(databaseId, currentUser.getUserCode(), tableNames );
+    }
+
+    @Operation(summary = "获取数据库中指定表的元数据（含字段）")
+    @GetMapping("/database/{databaseId}/{tableName}")
+    @WrapUpResponseBody
+    public SimpleTableInfo getDatabaseTableMetadata(
+            @Parameter(description = "数据库ID", required = true) @PathVariable String databaseId,
+            @Parameter(description = "表名", required = true) @PathVariable String tableName,
+            HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        applicationResourcesManager.assertResourcePower(databaseId, currentUser.getUserCode());
+        return metaDataManager.getRealTableWithColumns(databaseId, tableName);
     }
 
     @Operation(summary = "查询表的SQL向导元数据")

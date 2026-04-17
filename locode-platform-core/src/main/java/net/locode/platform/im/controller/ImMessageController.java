@@ -107,21 +107,18 @@ public class ImMessageController extends BaseController {
         Map<String, Object> result = new HashMap<>();
 
         if (StringUtils.isNotBlank(sender)) {
-            // 获取与指定用户的未读消息数量
             int count = imMessageManager.countUnreadMessages(currentUser, sender);
             result.put("chatUnreadCount", count);
         }
 
         if (StringUtils.isNotBlank(groupId)) {
-            // 获取指定群的未读消息数量
             int count = imMessageManager.countUnreadGroupMessages(groupId, currentUser);
             result.put("groupUnreadCount", count);
         }
 
         if (StringUtils.isBlank(sender) && StringUtils.isBlank(groupId)) {
-            // 获取全部未读消息数量
-            List<ImMessage> unreadMessages = imMessageManager.listUnreadMessages(currentUser);
-            result.put("totalUnreadCount", unreadMessages.size());
+            int count = imMessageManager.countAllUnreadMessages(currentUser);
+            result.put("totalUnreadCount", count);
         }
 
         return result;
@@ -145,5 +142,15 @@ public class ImMessageController extends BaseController {
             result.put("lastGroupMessage", lastMessage);
         }
         return result;
+    }
+
+    @Operation(summary = "获取会话列表（私聊+群聊，按最后消息时间倒序）")
+    @GetMapping("/conversations")
+    @WrapUpResponseBody
+    @CertificateFilter
+    public PageQueryResult<Object> listConversations(PageDesc pageDesc, HttpServletRequest request) {
+        String currentUser = SessionDataUtils.getSessionUserCode(request);
+        JSONArray conversations = imMessageManager.listConversations(currentUser, pageDesc);
+        return PageQueryResult.createJSONArrayResult(conversations, pageDesc);
     }
 }

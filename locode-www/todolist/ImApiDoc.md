@@ -1,6 +1,6 @@
 # IM 即时通讯接口文档
 
-> 版本：1.0 | 更新日期：2026-04-13 | 供前端集成使用
+> 版本：1.1 | 更新日期：2026-04-15 | 供前端集成使用
 
 ---
 
@@ -8,10 +8,16 @@
 
 IM 模块提供基于 WebSocket（STOMP over SockJS）的实时通讯能力，以及基于 HTTP 的群组管理和消息查询 REST API。
 
+**设计约束**
+- 不需要注册好友，同一租户（`topUnit`）下的用户可直接发起聊天
+- 不涉及权限和好友可见性，任意用户之间均可通信
+- 群聊消息为每位群成员单独存储一条记录，支持独立的已读状态跟踪
+
 **技术栈**
 - 传输层：SockJS（自动降级到 HTTP 长轮询）
 - 协议层：STOMP 1.2
 - 服务端框架：Spring WebSocket + Spring Messaging
+- 离线推送：阿里云移动推送（针对 Android/iOS App，WebSocket 断开时使用）
 
 **基础路径**
 - WebSocket 握手端点：`/ws`
@@ -203,8 +209,10 @@ interface ImMessage {
 | 值 | 含义 |
 |---|---|
 | `text` | 纯文本 |
+| `markdown` | Markdown 文本（前端自行渲染，后端透传） |
 | `json` | JSON 数据 |
 | `html` | HTML 富文本 |
+| `form` | 表单消息（前端自行渲染，后端透传） |
 | `image` | 图片（content 为图片 URL 或 Base64） |
 | `file` | 文件（content 为文件 URL） |
 | `video` | 视频 |
@@ -525,6 +533,62 @@ GET /im/message/last?otherUser={userCode}&groupId={groupId}
 
 ---
 
+#### 获取会话列表
+
+```
+GET /im/message/conversations?pageSize={pageSize}&currentPage={currentPage}
+```
+
+获取当前用户的所有会话（私聊 + 群聊），按最后消息时间倒序排列。每条会话包含对方信息、最后一条消息预览和未读数。
+
+**查询参数**
+
+| 参数 | 必填 | 说明 |
+|---|---|---|
+| pageSize | 否 | 每页条数，默认 15 |
+| currentPage | 否 | 当前页码，默认 1 |
+
+**响应示例**
+```json
+{
+  "objList": [
+    {
+      "conversationType": "C",
+      "targetId": "user002",
+      "targetName": "张三",
+      "lastMsgContent": "你好！",
+      "lastMsgTime": "2026-04-15T10:30:00.000+08:00",
+      "lastMsgType": "text",
+      "unreadCount": 3
+    },
+    {
+      "conversationType": "G",
+      "targetId": "GRP001",
+      "targetName": "项目讨论群",
+      "lastMsgContent": "大家好！",
+      "lastMsgTime": "2026-04-15T10:28:00.000+08:00",
+      "lastMsgType": "text",
+      "unreadCount": 0
+    }
+  ],
+  "pageDesc": { "pageSize": 15, "currentPage": 1, "totalRows": 5 }
+}
+```
+
+**字段说明**
+
+| 字段 | 类型 | 说明 |
+|---|---|---|
+| conversationType | string | 会话类型：C=私聊，G=群聊 |
+| targetId | string | 对方 userCode（私聊）或 groupId（群聊） |
+| targetName | string | 对方用户名（私聊）或群名称（群聊） |
+| lastMsgContent | string | 最后一条消息内容 |
+| lastMsgTime | string | 最后一条消息时间（ISO 8601） |
+| lastMsgType | string | 最后一条消息的 contentType |
+| unreadCount | number | 该会话的未读消息数 |
+
+---
+
 ## 5. 统一响应格式
 
 所有 REST 接口使用 `@WrapUpResponseBody` 统一包装响应：
@@ -770,4 +834,48 @@ client.subscribe('/user/queue/errors', (frame) => {
 
 私聊已读：填 `sender`（对方 userCode），`groupId` 为 null。
 群聊已读：填 `groupId`，`sender` 为 null。
+
+### 8.6 Principal 与 userCode 的映射关系（重要）
+
+**后端实现**：`SessionDataUtils.setSessionUser()` 在登录时将 Session 的 `PRINCIPAL_NAME_INDEX_NAME` 设置为用户的某个标识字段，Spring Security 用此字段构建 WebSocket 的 `Principal`。`ImWebSocketController` 通过 `principal.getName()` 获取发送者身份，并将其作为 `userCode` 使用。
+
+**要求**：`PRINCIPAL_NAME_INDEX_NAME` 必须设置为 `userInfo.getUserCode()`，而非 `userInfo.getLoginName()`，否则 IM 系统中的发送者/接收者身份将错误。
+
+```java
+// SessionDataUtils.java — 正确写法
+request.getSession().setAttribute(
+    FindByIndexNameSessionRepository.PRINCIPAL_NAME_INDEX_NAME,
+    userInfo.getUserCode());  // ← 必须是 userCode，不能是 loginName
+```
+
+### 8.7 前端认证信息来源与 WebSocket token 传递
+
+**认证信息存储**：`base_vue` 登录成功后，将以下信息存入 `localStorage['locode2_store']`：
+
+| 字段 | 说明 |
+|---|---|
+| `accessToken` | Session ID，等同于 `x-auth-token` 响应头的值 |
+| `userInfo.userCode` | 当前用户的 userCode |
+| `userInfo.loginName` | 当前用户的登录名 |
+
+读取方式：
+```typescript
+const store = JSON.parse(localStorage.getItem('locode2_store') ?? '{}')
+const token: string = store.accessToken
+const userCode: string = store.userInfo?.userCode
+```
+
+**WebSocket 连接携带 token**：SockJS 握手是 HTTP 请求，不支持自定义 Header，但后端 `SmartHttpSessionResolver` 支持通过 URL 参数 `accessToken` 解析 Session。前端应将 token 附加到 SockJS 连接 URL：
+
+```typescript
+const wsUrl = token
+  ? `/apis/im/ws?accessToken=${encodeURIComponent(token)}`
+  : `/apis/im/ws`;
+new SockJS(wsUrl)
+```
+
+**认证信息读取优先级**（IM 应用）：
+1. `localStorage['locode2_store']`（与 base_vue 同源时自动可用，无需额外操作）
+2. URL 参数 `?token=&userCode=`（Flutter WebView 场景，由宿主 App 拼接）
+3. `window.__FLUTTER_BRIDGE__.setAuth(token, userCode)`（Flutter 主动注入）
 

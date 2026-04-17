@@ -282,7 +282,7 @@ onMounted(reloadOrg);
   display: flex;
   flex-direction: column;
   flex: auto;
-  overflow: hidden;
+  overflow: hidden auto;
 
   .title {
     display: flex;

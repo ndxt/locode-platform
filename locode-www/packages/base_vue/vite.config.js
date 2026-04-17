@@ -7,6 +7,12 @@ const projectRootDir = path.resolve(__dirname)
 
 export default defineConfig(({ mode }) => ({
   plugins: [vue()],
+  define: {
+    global: 'globalThis',
+  },
+  optimizeDeps: {
+    include: ['sockjs-client', '@stomp/stompjs'],
+  },
   base: mode === 'cloud' ? '/locode/v2' : process.env.NODE_ENV === 'production' ? '/' : '',
   resolve: {
     alias: {
@@ -18,9 +24,20 @@ export default defineConfig(({ mode }) => ({
     host: '0.0.0.0',
     port: 8080,
     proxy: {
-      '/apis': {
-        // target: 'http://192.168.134.250:31175',
+      '/apis/ws/info': {
         target: 'http://192.168.133.23:8080', // 杨
+        ws: true,
+        changeOrigin: true,
+        rewrite: (path) => path.replace('/apis/ws/info', '/apis/ws'),
+      },
+      '/apis/ws': {
+        target: 'http://192.168.133.23:8080', // 杨
+        ws: true,
+        changeOrigin: true,
+      },
+      '/apis': {
+        target: 'http://192.168.134.250:31175',
+        // target: 'http://192.168.133.23:8080', // 杨
         changeOrigin: true,
       },
       '/locode/api': {

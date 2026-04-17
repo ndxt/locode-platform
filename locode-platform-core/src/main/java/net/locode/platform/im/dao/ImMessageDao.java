@@ -100,4 +100,10 @@ public class ImMessageDao extends BaseDaoImpl<ImMessage, String> {
         List<ImMessage> messages = super.listObjectsByProperties(filterMap, new PageDesc(0, 1));
         return messages.isEmpty() ? null : messages.get(0);
     }
+
+    public int countAllUnreadMessages(String receiver) {
+        String sql = "SELECT COUNT(*) FROM f_im_message WHERE RECEIVER = ? AND MSG_STATE = 'U'";
+        Object count = DatabaseOptUtils.getScalarObjectQuery(this, sql, new Object[]{receiver});
+        return count != null ? ((Number) count).intValue() : 0;
+    }
 }

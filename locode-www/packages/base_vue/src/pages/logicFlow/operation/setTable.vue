@@ -48,8 +48,9 @@ const after = async (read) => {
   mode.value = '1'
   const { row } = props;
   if (row) {
+    Object.assign(formData, row);
     const { code, data } = await tableApi.get(row.tableId);
-    if (code === 0) {
+    if (code === 0 && data) {
       Object.assign(formData, data);
     }
   } else {

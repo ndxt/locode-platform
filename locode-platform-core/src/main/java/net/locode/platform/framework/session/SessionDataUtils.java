@@ -3,6 +3,7 @@ package net.locode.platform.framework.session;
 import com.centit.support.common.ObjectException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpSession;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.system.po.LoginInfo;
 import net.locode.platform.system.po.UserInfo;
@@ -14,13 +15,7 @@ public abstract class SessionDataUtils {
     public static void setSessionUser(HttpServletRequest request, UserInfo userInfo){
         request.getSession().setAttribute("userInfo", userInfo);
         request.getSession().setAttribute(
-                FindByIndexNameSessionRepository.PRINCIPAL_NAME_INDEX_NAME, userInfo.getLoginName());
-
-    }
-
-    public static void setSessionLoginInfo(HttpServletRequest request, LoginInfo loginInfo){
-        loginInfo.setAccessToken(request.getSession().getId());
-        request.getSession().setAttribute("loginInfo", loginInfo);
+                FindByIndexNameSessionRepository.PRINCIPAL_NAME_INDEX_NAME, userInfo.getUserCode());
     }
 
     public static UserInfo getSessionUser(HttpServletRequest request){
@@ -56,7 +51,7 @@ public abstract class SessionDataUtils {
         UserInfo userInfo = getSessionUser(request);
         if(userInfo == null){
             throw new ObjectException(ResponseData.ERROR_USER_NOT_LOGIN,
-                    "用户未登录！");
+                    I18nSupport.getMessage("error.302.user_not_login"));
         }
         return userInfo;
     }
@@ -78,7 +73,7 @@ public abstract class SessionDataUtils {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         if(!StringUtils.equals(currentUser.getUserCode(), userCode)){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    "用户只能操作自己的账户！");
+                    I18nSupport.getMessage("error.403.can_only_operate_own_account"));
         }
     }
 }

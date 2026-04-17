@@ -35,7 +35,7 @@ public class ApplicationInfo implements Serializable {
     private String topUnit;
 
     @Column(name = "APP_STATUS")
-    @Schema(title = "应用状态")
+    @Schema(title = "应用状态", description = "T-有效/开发中 F-已删除(软删除)")
     private String appStatus;
 
     @Column(name = "APP_TYPE")

@@ -26,7 +26,7 @@ const reload = async () => {
     tableId: props.formData.tableId,
     dbtype: type.value,
   })
-  if (code === 0) {
+  if (code === 0 && data) {
     value.value = data
   }
   if (!options.value || !options.value.length) {

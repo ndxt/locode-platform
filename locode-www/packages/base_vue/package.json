@@ -6,6 +6,7 @@
         "dev": "vite --mode production",
         "build": "vite build --mode testline",
         "build:cloud": "vite build --mode cloud",
+        "test": "vitest run",
         "publish": "pscp -r -pw centit.1 ./dist/* front@192.168.128.71:/nfsdata/pvc-ecccf426-31dd-4c48-94d1-9f0bb841e201",
         "publish:cloud": "npm run build:cloud && pscp -r -pw centit.1 ./dist/* front@192.168.128.71:/nfsdata/pvc-27cefccb-6a40-42a8-ac16-811e20e301af/v2"
     },
@@ -13,6 +14,7 @@
         "@ant-design/icons-vue": "^6.1.0",
         "@logicflow/core": "^2.1.11",
         "@logicflow/extension": "^2.1.13",
+        "@stomp/stompjs": "^7.3.0",
         "ant-design-vue": "^4.2.1",
         "axios": "^1.13.2",
         "codemirror": "5.62.3",
@@ -25,6 +27,7 @@
         "md-editor-v3": "^6.4.1",
         "monaco-editor": "^0.38.0",
         "qs": "^6.14.0",
+        "sockjs-client": "^1.6.1",
         "tiny-emitter": "^2.1.0",
         "vue": "^3.5.26",
         "vue-router": "^4.3.0",
@@ -32,6 +35,7 @@
     },
     "devDependencies": {
         "@vitejs/plugin-vue": "^6.0.3",
-        "vite": "^7.2.6"
+        "vite": "^7.2.6",
+        "vitest": "^4.1.2"
     }
 }

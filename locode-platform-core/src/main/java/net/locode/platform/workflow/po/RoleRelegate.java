@@ -34,7 +34,7 @@ public class RoleRelegate implements Serializable {
     private String grantee;
 
     @Column(name = "RELEGATE_STATUS")
-    @Schema(title = "委托状态")
+    @Schema(title = "委托状态", description = "T-有效/启用 F-无效/禁用")
     private String relegateStatus;
 
     @Column(name = "RELEGATE_TIME")
@@ -50,7 +50,7 @@ public class RoleRelegate implements Serializable {
     private String unitCode;
 
     @Column(name = "ROLE_TYPE")
-    @Schema(title = "角色类型")
+    @Schema(title = "角色类型", description = "XZ-行政角色 GW-岗位角色 BJ-项目/办件角色 EN-角色表达式 SF-预存表达式 RO-系统功能权限角色 OP-整模块委托")
     private String roleType;
 
     @Column(name = "ROLE_CODE")

@@ -1,5 +1,5 @@
 <template>
-  <Table ref="TableRef" column="personalLoginInfosColumn" :query="personalApi.loginInfos">
+  <Table ref="TableRef" column="personalLoginInfosColumn" :query="personalApi.loginInfos" style="overflow: initial;">
     <template #loginType="row">{{ loginTypeMap[row.loginType] || row.loginType || '-' }}</template>
     <template #autoLogin="row">
       <a-tag :color="row.autoLogin ? 'green' : ''">{{ row.autoLogin ? '已开启' : '未开启' }}</a-tag>

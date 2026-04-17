@@ -11,7 +11,7 @@ import net.locode.platform.dde.utils.BizModelJSONTransform;
 import net.locode.platform.dde.utils.BizOptUtil;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
-import net.locode.platform.framework.session.CentitSessionRepo;
+import net.locode.platform.framework.session.SessionDataManager;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.dao.LoginInfoDao;
 import net.locode.platform.system.po.LoginInfo;
@@ -49,7 +49,7 @@ public class SessionDataOperation implements BizOperation {
     private UserAuthManager userAuthManager;
 
     @Autowired
-    private CentitSessionRepo centitSessionRepo;
+    private SessionDataManager sessionDataManager;
 
     @Autowired
     private MessageSource messageSource;
@@ -101,9 +101,9 @@ public class SessionDataOperation implements BizOperation {
 
     private ResponseData handleKickOthers(DataOptContext dataOptContext) {
         String sessionId = dataOptContext.getSessionId();
-        String loginName = dataOptContext.getCurrentUser().getLoginName();
-        centitSessionRepo.kickSessionByName(loginName, sessionId);
-        logger.debug("Kicked other sessions for user: {}", loginName);
+        String userCode = dataOptContext.getCurrentUser().getUserCode();
+        sessionDataManager.kickOtherSessionByName(userCode, sessionId);
+        logger.debug("Kicked other sessions for user: {}", userCode);
         return BizOptUtil.createResponseSuccessData(1);
     }
 
@@ -126,11 +126,11 @@ public class SessionDataOperation implements BizOperation {
                     messageSource.getMessage("dde.604.data_source_not_found2", new Object[]{userId}, dataOptContext.getLocale()));
         }
         if(request != null) {
-            SessionDataUtils.setSessionUser(request, userInfo);
             LoginInfo loginInfo = LoginInfoUtil.createLoginInfo(request, userInfo,
                     "API", false, dataOptContext.fetchTopUnit(), dataOptContext.getOptApiInfo().getApplicationId());
             loginInfo.setLoginType(ConstValueRepo.USER_LOGIN_TYPE_THIRD_APP); // 第三方登录
             loginInfo.setAuthLevel(1);
+            sessionDataManager.setSessionData(request, userInfo, loginInfo);
             loginInfoDao.saveLoginInfo(loginInfo);
         }
         logger.debug("User logged in: {}", userInfo.getUserCode());

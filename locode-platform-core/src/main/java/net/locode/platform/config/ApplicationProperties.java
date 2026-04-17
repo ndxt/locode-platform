@@ -4,10 +4,12 @@ import com.centit.search.service.ElasticConfig;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 import org.springframework.boot.context.properties.ConfigurationProperties;
-import org.springframework.context.annotation.Configuration;
+import org.springframework.stereotype.Component;
+
+import java.util.Set;
 
 @Data
-@Configuration
+@Component
 @ConfigurationProperties(ApplicationProperties.PREFIX)
 public class ApplicationProperties {
     public static final String PREFIX = "framework";
@@ -58,11 +60,28 @@ public class ApplicationProperties {
         private boolean cookieFist;
         private String cookiePath;
         private boolean addAccessToken;
+        private int webMaxConcurrentLogin;
+        private int mobileMaxConcurrentLogin;
+        private String exceedStrategy = "kick-oldest"; // 超出限制时的策略：kick-oldest=踢最早的，reject-new=拒绝新登录
+        private Set<String> pcOsPrefixes; // PC端操作系统前缀集合
 
         public SessionConfig(){
             cookieFist = false;
             cookiePath = "/";
             addAccessToken = true;
+            webMaxConcurrentLogin = -1; // -1=不限制，N=最多N个并发session
+            mobileMaxConcurrentLogin = -1; // -1=不限制，N=最多N个并发session
+            exceedStrategy = "kick-oldest";
+            pcOsPrefixes = Set.of("windows", "win", "macos", "mac", "linux", "ubuntu", "web");
+        }
+
+        /**
+         * 从逗号分隔的字符串设置 PC 端操作系统前缀
+         */
+        public void setPcOsPrefixesStr(String prefixesStr) {
+            if (prefixesStr != null && !prefixesStr.isEmpty()) {
+                this.pcOsPrefixes = Set.of(prefixesStr.split(","));
+            }
         }
     }
 

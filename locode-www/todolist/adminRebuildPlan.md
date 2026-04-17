@@ -14,11 +14,13 @@
 
 ### 约束
 
-1. **不覆盖旧版本**：`packages/base_vue/` 在迁移完成前保持可用，迁移完成后移入 `legacy/base_vue/`
-2. **技术栈与 preview 一致**：React 19 + TypeScript + Vite 6 + Tailwind CSS 4 + Ant Design 6 + React Router 7
-3. **共享公共代码**：与 preview 共同访问的后端 API 封装到 `packages/api-client/`，共享 UI 组件封装到 `packages/ui/`
-4. **充分利用 AI**：Vue SFC → React TSX 转换、API 层批量生成、CRUD 页面生成均由 AI Agent 完成，人工负责审查和业务逻辑验证
-5. **旧版本作为参考**：`base_vue` 同时作为界面测试的视觉参考，新版本功能和 UI 以旧版本为基准对齐
+1. **`packages/base_vue/` 全程只读，不做任何修改**：重构过程中不触碰旧版本任何文件，新版本完全独立在 `apps/admin/` 中开发
+2. **新老版本并行运行**：`packages/base_vue/`（端口 8080）与 `apps/admin/`（独立端口）可同时启动，便于功能对照、视觉比对和回归验证
+3. **base_vue 作为"黄金参考"**：功能基准、视觉参考、接口行为参考，新版本以旧版本为对齐目标
+4. **legacy 移入是收尾动作**：`packages/base_vue/` 移入 `legacy/` 仅在全部功能验证通过后执行，不在重构过程中进行
+5. **技术栈与 preview 一致**：React 19 + TypeScript + Vite 6 + Tailwind CSS 4 + Ant Design 6 + React Router 7
+6. **共享公共代码**：与 preview 共同访问的后端 API 封装到 `packages/api-client/`，共享 UI 组件封装到 `packages/ui/`
+7. **充分利用 AI**：Vue SFC → React TSX 转换、API 层批量生成、CRUD 页面生成均由 AI Agent 完成，人工负责审查和业务逻辑验证
 
 ---
 

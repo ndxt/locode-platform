@@ -5,9 +5,13 @@ import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.framework.common.I18nSupport;
+import net.locode.platform.im.dao.ImConversationDao;
+import net.locode.platform.im.dao.ImGroupDao;
 import net.locode.platform.im.dao.ImGroupMemberDao;
 import net.locode.platform.im.dao.ImMessageDao;
 import net.locode.platform.im.dao.MsgPushDeviceDao;
+import net.locode.platform.im.po.ImConversation;
+import net.locode.platform.im.po.ImGroup;
 import net.locode.platform.im.po.ImMessage;
 import net.locode.platform.im.po.MsgPushDevice;
 import net.locode.platform.im.service.ImMessageManager;
@@ -33,6 +37,12 @@ public class ImMessageManagerImpl implements ImMessageManager {
 
     @Autowired
     private ImGroupMemberDao imGroupMemberDao;
+
+    @Autowired
+    private ImGroupDao imGroupDao;
+
+    @Autowired
+    private ImConversationDao imConversationDao;
 
     @Autowired
     private UserInfoDao userInfoDao;
@@ -72,6 +82,14 @@ public class ImMessageManagerImpl implements ImMessageManager {
         Date now = new Date();
         message.setSendTime(now);
         imMessageDao.saveMessage(message);
+
+        // 更新双方会话摘要
+        String preview = truncate(message.getContent(), 500);
+        upsertConversation(message.getSender(), "C", message.getReceiver(),
+            receiverUser.getUserName(), preview, now, message.getContentType(), false);
+        upsertConversation(message.getReceiver(), "C", message.getSender(),
+            senderUser.getUserName(), preview, now, message.getContentType(), true);
+
         return message;
     }
 
@@ -119,6 +137,19 @@ public class ImMessageManagerImpl implements ImMessageManager {
             imMessageDao.saveMessage(message);
             messages.add(message);
         }
+
+        // 更新所有群成员的会话摘要
+        ImGroup group = imGroupDao.getGroupById(gpMessage.getGroupId());
+        String groupName = group != null ? group.getGroupName() : gpMessage.getGroupId();
+        String preview = truncate(gpMessage.getContent(), 500);
+        upsertConversation(gpMessage.getSender(), "G", gpMessage.getGroupId(),
+            groupName, preview, now, gpMessage.getContentType(), false);
+        for (String memberUserCode : memberUserCodes) {
+            if (memberUserCode.equals(gpMessage.getSender())) continue;
+            upsertConversation(memberUserCode, "G", gpMessage.getGroupId(),
+                groupName, preview, now, gpMessage.getContentType(), true);
+        }
+
         return messages;
     }
 
@@ -158,6 +189,7 @@ public class ImMessageManagerImpl implements ImMessageManager {
             return;
         }
         imMessageDao.markMessagesAsRead(receiver, sender, new Date());
+        imConversationDao.resetUnreadCount(receiver, "C", sender);
     }
 
     @Override
@@ -166,8 +198,8 @@ public class ImMessageManagerImpl implements ImMessageManager {
             return;
         }
         imMessageDao.markGroupMessagesAsRead(groupId, receiver, new Date());
-        // 同时更新群成员的最后阅读时间
         imGroupMemberDao.updateLastReadTime(groupId, receiver, new Date());
+        imConversationDao.resetUnreadCount(receiver, "G", groupId);
     }
 
     @Override
@@ -232,5 +264,46 @@ public class ImMessageManagerImpl implements ImMessageManager {
             return null;
         }
         return imMessageDao.getObjectById(msgId);
+    }
+
+    @Override
+    public JSONArray listConversations(String currentUser, PageDesc pageDesc) {
+        if (StringUtils.isBlank(currentUser)) {
+            return new JSONArray();
+        }
+        return imConversationDao.listConversations(currentUser, pageDesc);
+    }
+
+    @Override
+    public int countAllUnreadMessages(String receiver) {
+        if (StringUtils.isBlank(receiver)) {
+            return 0;
+        }
+        return imConversationDao.sumUnreadCount(receiver);
+    }
+
+    private void upsertConversation(String userCode, String convType, String targetId,
+                                    String targetName, String lastMsgContent,
+                                    Date lastMsgTime, String lastMsgType,
+                                    boolean incrementUnread) {
+        ImConversation conv = imConversationDao.getConversation(userCode, convType, targetId);
+        if (conv == null) {
+            conv = new ImConversation();
+            conv.setUserCode(userCode);
+            conv.setConversationType(convType);            conv.setTargetId(targetId);
+            conv.setUnreadCount(incrementUnread ? 1 : 0);
+        } else {
+            conv.setUnreadCount(incrementUnread ? conv.getUnreadCount() + 1 : conv.getUnreadCount());
+        }
+        conv.setTargetName(targetName);
+        conv.setLastMsgContent(lastMsgContent);
+        conv.setLastMsgTime(lastMsgTime);
+        conv.setLastMsgType(lastMsgType);
+        imConversationDao.mergeConversation(conv);
+    }
+
+    private static String truncate(String content, int maxLen) {
+        if (content == null) return null;
+        return content.length() <= maxLen ? content : content.substring(0, maxLen);
     }
 }
