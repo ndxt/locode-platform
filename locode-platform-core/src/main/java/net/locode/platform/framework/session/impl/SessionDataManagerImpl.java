@@ -16,7 +16,10 @@ import org.springframework.session.Session;
 import org.springframework.session.data.redis.RedisIndexedSessionRepository;
 import org.springframework.stereotype.Service;
 
-import java.util.*;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * Session 数据管理实现
@@ -129,12 +132,14 @@ public class SessionDataManagerImpl implements SessionDataManager {
         }
     }
 
-    private List<Session> findSameSessions(List<Session> oldSessions,String currentLoginSource) {
+    private List<Session> findSameTypeSessions(List<Session> oldSessions,  boolean isCurrentWeb,
+                                           ApplicationProperties.SessionConfig sessionConfig) {
         List<Session> sameSessions = new ArrayList<>();
         for(Session session : oldSessions){
-            Object loginInfo = session.getAttribute("loginInfo");
-            if(loginInfo instanceof LoginInfo){
-                if(StringUtils.equals(currentLoginSource, ((LoginInfo) loginInfo).getLoginSource())) {
+            Object loginData = session.getAttribute("loginInfo");
+            if(loginData instanceof LoginInfo loginInfo){
+                boolean isWeb = isWebSource(loginInfo.getLoginSource(), sessionConfig);
+                if(isCurrentWeb == isWeb) {
                     sameSessions.add(session);
                 }
             }
@@ -148,15 +153,15 @@ public class SessionDataManagerImpl implements SessionDataManager {
     private void handleWebMobileExclusive(String userCode, List<Session> oldSessions,
                                           String currentLoginSource, ApplicationProperties.SessionConfig sessionConfig) {
         boolean isCurrentWeb = isWebSource(currentLoginSource, sessionConfig);
-
-        // 找出同类型的旧 session
-        List<Session> sameSessions = findSameSessions(oldSessions, currentLoginSource);
+        // 找出同类型的 session
+        List<Session> sameSessions = findSameTypeSessions(oldSessions, isCurrentWeb, sessionConfig);
 
         if (!sameSessions.isEmpty()) {
             String strategy = sessionConfig.getExceedStrategy();
             if ("reject-new".equals(strategy)) {
                 logger.warn("User {} already has {} session", userCode, isCurrentWeb ? "web" : "mobile");
-                String messageKey = isCurrentWeb ? "error.702.concurrent_login_web_exclusive" : "error.702.concurrent_login_mobile_exclusive";
+                String messageKey = isCurrentWeb ? "error.702.concurrent_login_web_exclusive" :
+                        "error.702.concurrent_login_mobile_exclusive";
                 throw new ObjectException( I18nSupport.getMessage(messageKey));
             }
 
