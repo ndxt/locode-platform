@@ -12,15 +12,13 @@ import jakarta.persistence.*;
 import lombok.Data;
 import org.apache.commons.lang3.StringUtils;
 
-import java.io.Serial;
-import java.io.Serializable;
 import java.util.Date;
 
 @Data
 @Entity
 @Table(name = "f_data_service")
 @Schema(title = "数据与服务信息表")
-public class DataService implements IDatabaseInfo, Serializable {
+public class DataService implements IDatabaseInfo {
 
     public static final String TYPE_DATABASE ="D";
     public static final String TYPE_MONGO_DB ="M";
@@ -30,9 +28,6 @@ public class DataService implements IDatabaseInfo, Serializable {
     public static final String TYPE_RABBIT_MQ ="B";
     public static final String TYPE_HTTP ="H";
     public static final String TYPE_ALL ="A";
-
-    @Serial
-    private static final long serialVersionUID = 1L;
 
     @Id
     @Column(name = "service_id")

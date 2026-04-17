@@ -12,8 +12,6 @@ import lombok.Data;
 import net.locode.platform.resource.po.MetaRelation;
 import org.apache.commons.lang3.StringUtils;
 
-import java.io.Serial;
-import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
@@ -22,10 +20,7 @@ import java.util.List;
 @Entity
 @Table(name = "F_MODULE_INFO")
 @Schema(title = "业务模块")
-public class ModuleInfo implements Serializable {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
+public class ModuleInfo {
 
     @Id
     @Column(name = "MODULE_ID")

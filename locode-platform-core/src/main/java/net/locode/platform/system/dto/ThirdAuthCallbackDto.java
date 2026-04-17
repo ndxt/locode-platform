@@ -3,15 +3,9 @@ package net.locode.platform.system.dto;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 
-import java.io.Serial;
-import java.io.Serializable;
-
 @Data
 @Schema(name = "ThirdAuthCallbackDto", description = "第三方授权回调参数")
-public class ThirdAuthCallbackDto implements Serializable {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
+public class ThirdAuthCallbackDto {
 
     @Schema(title = "授权码")
     private String code;

@@ -3,15 +3,9 @@ package net.locode.platform.system.dto;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 
-import java.io.Serial;
-import java.io.Serializable;
-
 @Data
 @Schema(name = "ThirdAuthRequestDto", description = "第三方授权请求")
-public class ThirdAuthRequestDto implements Serializable {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
+public class ThirdAuthRequestDto {
 
     @Schema(title = "平台类型", description = "WX(微信)/DD(钉钉)/QQ/FS(飞书)", requiredMode = Schema.RequiredMode.REQUIRED)
     private String platform;

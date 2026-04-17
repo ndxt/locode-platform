@@ -12,7 +12,6 @@ import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.common.ToResponseData;
 
 import java.io.InputStream;
-import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -21,7 +20,7 @@ import java.util.Map;
  * 数据操作结果类
  * 用于封装数据操作的结果信息，包括返回数据、错误信息等
  */
-public class DataOptResult implements ToResponseData, Serializable {
+public class DataOptResult implements ToResponseData {
 
     public static final int RETURN_OPT_DATA = 0;
     public static final int RETURN_CODE_AND_MESSAGE = 1;

@@ -1,19 +1,19 @@
 package net.locode.platform.im.po;
+
 import io.swagger.v3.oas.annotations.media.Schema;
-import jakarta.persistence.*;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
 import lombok.Data;
-import java.io.Serial;
-import java.io.Serializable;
+
 import java.util.Date;
 
 @Data
 @Entity
 @Table(name = "f_im_conversation")
 @Schema(title = "IM会话记录表", description="IM历史会话记录表")
-public class ImConversation implements Serializable {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
+public class ImConversation {
 
     @Id
     @Column(name = "USER_CODE")

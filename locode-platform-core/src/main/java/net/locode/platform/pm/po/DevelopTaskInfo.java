@@ -7,18 +7,13 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.Data;
 
-import java.io.Serial;
-import java.io.Serializable;
 import java.util.Date;
 
 @Data
 @Entity
 @Table(name = "f_develop_task_info")
 @Schema(title = "研发任务信息")
-public class DevelopTaskInfo implements Serializable {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
+public class DevelopTaskInfo {
 
     @Id
     @Column(name = "TASK_ID")

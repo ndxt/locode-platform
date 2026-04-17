@@ -9,8 +9,6 @@ import lombok.Data;
 import net.locode.platform.framework.dictionary.DictionaryMap;
 import org.apache.commons.lang3.StringUtils;
 
-import java.io.Serial;
-import java.io.Serializable;
 import java.util.Date;
 
 /**
@@ -21,10 +19,7 @@ import java.util.Date;
 @Entity
 @Table(name = "f_flow_work_team")
 @Schema(title = "流程办件角色成员", description="wf_team")
-public class FlowWorkTeam implements Serializable {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
+public class FlowWorkTeam {
 
     @Id
     @Column(name = "FLOW_INST_ID")

@@ -5,8 +5,6 @@ import net.locode.platform.system.po.LoginInfo;
 import net.locode.platform.system.po.UserInfo;
 import org.springframework.session.Session;
 
-import java.util.Map;
-
 /**
  * Session 数据管理接口
  * 统一处理 session 写入和并发登录检查

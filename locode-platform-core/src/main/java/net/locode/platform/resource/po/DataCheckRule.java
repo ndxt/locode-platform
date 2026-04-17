@@ -10,20 +10,15 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.Data;
 
-import java.io.Serial;
-import java.io.Serializable;
 import java.util.Date;
 
 @Data
 @Entity
 @Table(name = "F_DATA_CHECK_RULE")
 @Schema(title = "数据验证规则")
-public class DataCheckRule implements Serializable {
+public class DataCheckRule {
 
     public static final String CHECK_VALUE_TAG ="checkValue";
-
-    @Serial
-    private static final long serialVersionUID = 1L;
 
     @Id
     @Column(name = "RULE_ID")

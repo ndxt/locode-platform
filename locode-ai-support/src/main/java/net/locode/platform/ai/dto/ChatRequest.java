@@ -4,19 +4,13 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 
-import java.io.Serial;
-import java.io.Serializable;
-
 /**
  * AI聊天请求参数
  */
 @Data
 @Schema(name = "AI聊天请求", description = "AI聊天请求参数")
 @EqualsAndHashCode(callSuper = true)
-public class ChatRequest extends AiRequestOptions implements Serializable {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
+public class ChatRequest extends AiRequestOptions {
 
     /**
      * 用户输入的消息内容

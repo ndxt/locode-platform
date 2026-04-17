@@ -6,18 +6,13 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.Data;
 
-import java.io.Serial;
-import java.io.Serializable;
 import java.util.Date;
 
 @Data
 @Entity
 @Table(name = "F_FILE_BACKUP_INFO")
 //@Schema(title = "备份信息表")
-public class FileBackupInfo implements Serializable {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
+public class FileBackupInfo {
 
     @Id
     @Column(name = "BACKUP_ID")

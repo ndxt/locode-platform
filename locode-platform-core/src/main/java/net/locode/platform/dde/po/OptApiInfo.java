@@ -17,8 +17,6 @@ import lombok.Setter;
 import net.locode.platform.dde.engine.IOptApiInfo;
 import net.locode.platform.dde.model.DataOptStep;
 
-import java.io.Serial;
-import java.io.Serializable;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
@@ -27,10 +25,7 @@ import java.util.Map;
 @Entity
 @Table(name = "F_OPT_API_INFO")
 @Schema(title = "操作接口定义，运行环境中的接口定义")
-public class OptApiInfo implements IOptApiInfo, Serializable {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
+public class OptApiInfo implements IOptApiInfo {
 
     @Id
     @Column(name = "OPT_API_ID")

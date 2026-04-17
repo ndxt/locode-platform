@@ -8,18 +8,13 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.Data;
 
-import java.io.Serial;
-import java.io.Serializable;
 import java.util.Date;
 
 @Data
 @Entity
 @Table(name = "f_flow_event_info")
 @Schema(title = "流程时间信息")
-public class FlowEventInfo implements Serializable {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
+public class FlowEventInfo {
 
     @Id
     @Column(name = "FLOW_EVENT_ID")

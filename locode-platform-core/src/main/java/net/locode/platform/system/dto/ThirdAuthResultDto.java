@@ -4,15 +4,9 @@ import com.alibaba.fastjson2.JSONObject;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 
-import java.io.Serial;
-import java.io.Serializable;
-
 @Data
 @Schema(name = "ThirdAuthResultDto", description = "第三方授权结果")
-public class ThirdAuthResultDto implements Serializable {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
+public class ThirdAuthResultDto {
 
     @Schema(title = "是否成功")
     private Boolean success;

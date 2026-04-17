@@ -9,18 +9,13 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.Data;
 
-import java.io.Serial;
-import java.io.Serializable;
 import java.util.Date;
 
 @Data
 @Entity
 @Table(name = "f_table_publish_log")
 @Schema(title = "表结构发布记录", description="表结构发布记录")
-public class TablePublishLog implements Serializable {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
+public class TablePublishLog {
 
     @Id
     @Column(name = "publish_ID")

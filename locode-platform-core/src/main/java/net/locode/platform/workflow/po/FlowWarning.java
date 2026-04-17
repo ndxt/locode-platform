@@ -4,18 +4,13 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.*;
 import lombok.Data;
 
-import java.io.Serial;
-import java.io.Serializable;
 import java.util.Date;
 
 @Data
 @Entity
 @Table(name = "f_flow_runtime_warning")
 @Schema(title = "流程运行时预警信息", description="流程运行时预警信息")
-public class FlowWarning implements Serializable {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
+public class FlowWarning {
 
     /**
      * 计时状态 N 为未开始（只用于阶段） F 不计是 、T 计时 、P 暂停 、 W 已预警 、 E 已逾期处理、 S 同步节点

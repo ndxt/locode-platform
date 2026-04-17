@@ -5,15 +5,9 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 import org.apache.commons.lang3.StringUtils;
 
-import java.io.Serial;
-import java.io.Serializable;
-
 @Data
 @Schema(title = "数据字典项", description="数据字典项，一般用于下拉框")
-public class OptionItem implements Serializable {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
+public class OptionItem {
 
     @Schema(title = "字典的标签")
     private String label;

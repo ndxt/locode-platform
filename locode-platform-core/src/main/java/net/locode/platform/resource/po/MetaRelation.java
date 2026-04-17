@@ -17,8 +17,6 @@ import jakarta.persistence.Table;
 import lombok.Data;
 import org.apache.commons.lang3.StringUtils;
 
-import java.io.Serial;
-import java.io.Serializable;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
@@ -27,10 +25,7 @@ import java.util.Map;
 @Entity
 @Table(name = "f_meta_relation")
 @Schema(title = "表关联关系 - 元数据", description="关联明细用 json 表示")
-public class MetaRelation implements TableReference, Serializable {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
+public class MetaRelation implements TableReference {
 
     @Id
     @Column(name = "RELATION_ID")

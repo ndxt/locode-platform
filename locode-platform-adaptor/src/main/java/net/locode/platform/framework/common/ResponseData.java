@@ -5,7 +5,6 @@ import com.alibaba.fastjson2.JSONObject;
 import com.alibaba.fastjson2.filter.PropertyPreFilter;
 import io.swagger.v3.oas.annotations.media.Schema;
 
-import java.io.Serializable;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -14,7 +13,7 @@ import java.util.Map;
  * 作为 发送数据使用
  */
 @Schema(name = "统一的返回类", title = "返回的json数据格式")
-public interface ResponseData extends Serializable {
+public interface ResponseData {
     /**
      * HTTP协议状态码详解（HTTP Status Code）
 

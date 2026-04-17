@@ -7,18 +7,13 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.Data;
 
-import java.io.Serial;
-import java.io.Serializable;
 import java.util.Date;
 
 @Data
 @Entity
 @Table(name = "f_i18n_messages")
 @Schema(title = "国际化信息资源")
-public class I18nMessage implements Serializable {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
+public class I18nMessage {
 
     @Id
     @Column(name = "APPLICATION_ID")

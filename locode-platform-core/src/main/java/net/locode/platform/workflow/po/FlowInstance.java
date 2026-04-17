@@ -12,18 +12,13 @@ import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.ImmutableTriple;
 import org.apache.commons.lang3.tuple.Triple;
 
-import java.io.Serial;
-import java.io.Serializable;
 import java.util.*;
 
 @Data
 @Entity
 @Table(name = "f_flow_instance")
 @Schema(title = "流程实例")
-public class FlowInstance implements Serializable {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
+public class FlowInstance {
 
     @Id
     @Column(name = "FLOW_INST_ID")

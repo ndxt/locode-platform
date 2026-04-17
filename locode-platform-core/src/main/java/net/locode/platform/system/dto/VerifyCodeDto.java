@@ -3,15 +3,9 @@ package net.locode.platform.system.dto;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 
-import java.io.Serial;
-import java.io.Serializable;
-
 @Data
 @Schema(name= "发送验证码")
-public class VerifyCodeDto implements Serializable {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
+public class VerifyCodeDto {
 
     @Schema(name = "verifyType", title = "验证用途：R 注册 C 修改 V 验证 F 找回密码")
     private String verifyType;

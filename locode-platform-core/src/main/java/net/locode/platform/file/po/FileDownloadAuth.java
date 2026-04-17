@@ -7,18 +7,13 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.Data;
 
-import java.io.Serial;
-import java.io.Serializable;
 import java.util.Date;
 
 @Data
 @Entity
 @Table(name = "F_FILE_DOWNLOAD_AUTH")
 @Schema(title = "文件下载授权", description="文件下载授权")
-public class FileDownloadAuth implements Serializable {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
+public class FileDownloadAuth {
 
     @Id
     @Column(name = "file_id")

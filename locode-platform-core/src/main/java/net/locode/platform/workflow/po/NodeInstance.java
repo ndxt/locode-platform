@@ -9,8 +9,6 @@ import lombok.Data;
 import net.locode.platform.framework.dictionary.DictionaryMap;
 import org.apache.commons.lang3.StringUtils;
 
-import java.io.Serial;
-import java.io.Serializable;
 import java.util.Date;
 import java.util.List;
 
@@ -18,10 +16,7 @@ import java.util.List;
 @Entity
 @Table(name = "f_flow_node_instance")
 @Schema(title = "流程节点实例")
-public class NodeInstance implements Serializable {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
+public class NodeInstance {
 
     @Id
     @Column(name = "NODE_INST_ID")

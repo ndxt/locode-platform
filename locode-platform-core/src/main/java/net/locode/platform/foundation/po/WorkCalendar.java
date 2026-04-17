@@ -8,18 +8,13 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.Data;
 
-import java.io.Serial;
-import java.io.Serializable;
 import java.util.Date;
 
 @Data
 @Entity
 @Table(name = "f_work_calendar")
 @Schema(title = "工作日历", description="工作日历 设置")
-public class WorkCalendar implements Serializable {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
+public class WorkCalendar {
 
     @Id
     @Column(name = "Work_Day")

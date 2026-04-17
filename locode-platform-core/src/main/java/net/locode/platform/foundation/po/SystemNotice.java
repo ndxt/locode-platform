@@ -8,24 +8,19 @@ import jakarta.persistence.Table;
 import lombok.Data;
 import net.locode.platform.framework.notification.NoticeMessage;
 
-import java.io.Serial;
-import java.io.Serializable;
 import java.util.Date;
 
 @Data
 @Entity
 @Table(name = "f_system_notice")
 @Schema(title = "系统通知信息")
-public class SystemNotice implements Serializable {
+public class SystemNotice {
 
     public static final String NOTICE_STATUS_UNSENT = "U";
     public static final String NOTICE_STATUS_UNREAD = NOTICE_STATUS_UNSENT;
     public static final String NOTICE_STATUS_SEND_FAIL = "F";
     public static final String NOTICE_STATUS_SEND_SUCCEED = "S";
     public static final String NOTICE_STATUS_READ = NOTICE_STATUS_SEND_SUCCEED;
-
-    @Serial
-    private static final long serialVersionUID = 1L;
 
     @Id
     @Column(name = "NOTICE_ID")

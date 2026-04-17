@@ -13,17 +13,13 @@ import net.locode.platform.framework.dictionary.DictionaryMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-import java.io.Serial;
 import java.util.Date;
 import java.util.HashMap;
 import java.util.Map;
 
 @Data
 @ESType(indexName = "operation_logs", shards = 5)
-public class OperationLog implements ESDocument, java.io.Serializable {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
+public class OperationLog implements ESDocument {
     /**
      * 操作日志
      */

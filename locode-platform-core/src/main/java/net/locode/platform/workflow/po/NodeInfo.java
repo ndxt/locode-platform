@@ -7,17 +7,11 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.*;
 import lombok.Data;
 
-import java.io.Serial;
-import java.io.Serializable;
-
 @Data
 @Entity
 @Table(name = "F_FLOW_NODE_INFO")
 @Schema(title = "流程节点信息")
-public class NodeInfo implements Serializable {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
+public class NodeInfo {
 
     @Id
     @Column(name = "NODE_ID")

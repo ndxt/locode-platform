@@ -52,7 +52,7 @@ public class GitObjectVersion {
     private String topUnit;
 
     // ===== 内容（按需加载） =====
-    @Schema(title = "版本内容", description = "文件内容JSON字符串，仅在查询详情时返回")
+    @Schema(title = "版本内容", description = "文件内容JSON字符串 或者 markdown字符串，仅在查询详情时返回")
     private String content;
 
     /**

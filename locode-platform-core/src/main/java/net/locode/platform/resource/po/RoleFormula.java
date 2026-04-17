@@ -10,18 +10,13 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.Data;
 
-import java.io.Serial;
-import java.io.Serializable;
 import java.util.Date;
 
 @Data
 @Entity
 @Table(name = "f_role_formula")
 @Schema(title = "预定义权限表达式", description="预定义权限表达式")
-public class RoleFormula implements Serializable {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
+public class RoleFormula {
 
     @Id
     @Column(name = "FORMULA_CODE")

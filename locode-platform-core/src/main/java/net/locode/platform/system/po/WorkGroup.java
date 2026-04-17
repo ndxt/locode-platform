@@ -8,18 +8,13 @@ import jakarta.persistence.Table;
 import lombok.Data;
 import net.locode.platform.framework.dictionary.DictionaryMap;
 
-import java.io.Serial;
-import java.io.Serializable;
 import java.util.Date;
 
 @Data
 @Entity
 @Table(name = "f_work_group")
 @Schema(title = "用户组")
-public class WorkGroup implements Serializable {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
+public class WorkGroup {
 
     @Id
     @Column(name = "group_id")

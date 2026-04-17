@@ -11,8 +11,7 @@ import java.util.Date;
  * @author zhf
  */
 @Data
-public class CallApiLogDetail implements java.io.Serializable {
-    private static final long serialVersionUID = 1L;
+public class CallApiLogDetail {
 
     @OrderBy
     @Schema(title =  "执行步骤序号")

@@ -20,18 +20,13 @@ import lombok.Data;
 import net.locode.platform.resource.vo.TableIndexInfo;
 import org.apache.commons.lang3.StringUtils;
 
-import java.io.Serial;
-import java.io.Serializable;
 import java.util.*;
 
 @Data
 @Entity
 @Table(name = "F_TABLE_STRUCT")
 @Schema(title = "表结构设计")
-public class TableStruct implements Serializable {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
+public class TableStruct {
 
     @Id
     @Column(name = "TABLE_ID")

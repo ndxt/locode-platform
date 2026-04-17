@@ -10,18 +10,13 @@ import jakarta.persistence.*;
 import lombok.Data;
 import org.apache.commons.lang3.StringUtils;
 
-import java.io.Serial;
-import java.io.Serializable;
 import java.util.Date;
 
 @Data
 @Entity
 @Table(name = "f_meta_column")
 @Schema(title = "表字段 - 元数据")
-public class MetaColumn  implements TableField, Serializable {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
+public class MetaColumn  implements TableField {
 
     @Id
     @Column(name = "TABLE_ID")

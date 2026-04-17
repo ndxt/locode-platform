@@ -10,8 +10,8 @@ import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.common.DateTimeSpan;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
-import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.foundation.service.WorkCalendarManager;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.dictionary.DictionaryMapUtils;
 import net.locode.platform.framework.logbook.OperationLog;
 import net.locode.platform.framework.logbook.OperationLogCenter;
@@ -28,7 +28,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.io.Serializable;
 import java.util.*;
 
 /**
@@ -39,9 +38,8 @@ import java.util.*;
  */
 @Service
 @Transactional
-public class FlowInstManagerImpl implements FlowInstManager, Serializable {
-    private static final long serialVersionUID = 1L;
-    private static Logger logger = LoggerFactory.getLogger(FlowInstManagerImpl.class);
+public class FlowInstManagerImpl implements FlowInstManager {
+    private final static Logger logger = LoggerFactory.getLogger(FlowInstManagerImpl.class);
 
     @Autowired
     FlowInstanceDao flowInstanceDao;

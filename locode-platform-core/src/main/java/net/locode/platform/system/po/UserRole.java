@@ -9,18 +9,13 @@ import jakarta.persistence.Table;
 import lombok.Data;
 import net.locode.platform.framework.dictionary.DictionaryMap;
 
-import java.io.Serial;
-import java.io.Serializable;
 import java.util.Date;
 
 @Data
 @Entity
 @Table(name = "F_USER_ROLE")
 @Schema(title = "用户角色设定")
-public class UserRole implements Serializable {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
+public class UserRole {
 
     @Id
     @Column(name = "USER_CODE")

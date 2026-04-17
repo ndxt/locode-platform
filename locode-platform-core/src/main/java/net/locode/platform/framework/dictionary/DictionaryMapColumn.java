@@ -3,17 +3,12 @@ package net.locode.platform.framework.dictionary;
 import lombok.Data;
 import org.apache.commons.lang3.StringUtils;
 
-import java.io.Serial;
-import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 
 @Data
-public class DictionaryMapColumn implements Serializable {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
+public class DictionaryMapColumn {
 
     /**原始数据字段名*/
     private String fieldName;
