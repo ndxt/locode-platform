@@ -555,3 +555,86 @@ POST /api/ai/generateObjects
 - **不需要新增 TableStructVersion 表**
 - **三个步骤都必须实施**，不是选择题
 - **保持现有功能**，不削弱能力
+
+---
+
+## 十一、代码改动清单
+
+### 11.1 后端代码改动
+
+| 文件路径 | 操作 | 步骤 | 改动内容 |
+|---------|------|------|--------|
+| `locode-platform-core/src/main/java/net/locode/platform/application/po/HistoryVersion.java` | 修改 | 步骤一 | 新增字段：gitCommitId、gitFilePath、changeType |
+| `locode-platform-core/src/main/java/net/locode/platform/application/dao/HistoryVersionDao.java` | 修改 | 步骤一 | 新增查询方法：按 gitCommitId 查询、按 changeType 查询 |
+| `locode-platform-core/src/main/java/net/locode/platform/application/service/HistoryManager.java` | 修改 | 步骤一 | 新增方法签名：saveHistoryVersionWithGit()、getHistoryByGitCommit() |
+| `locode-platform-core/src/main/java/net/locode/platform/application/service/impl/HistoryManagerImpl.java` | 修改 | 步骤一 | 实现新增方法，保存版本时同时记录 Git 信息 |
+| `locode-platform-core/src/main/java/net/locode/platform/application/service/GitVersionSyncManager.java` | 新增 | 步骤二 | 新增接口：syncHistoryVersionToGit()、getObjectVersionHistoryFromGit()、getFileHistoryFromGit()、diffVersions()、rollbackVersion() |
+| `locode-platform-core/src/main/java/net/locode/platform/application/service/impl/GitVersionSyncManagerImpl.java` | 新增 | 步骤二 | 实现 GitVersionSyncManager 接口，调用 GitRepoManager 进行 Git 操作 |
+| `locode-platform-core/src/main/java/net/locode/platform/application/service/impl/HistoryManagerImpl.java` | 修改 | 步骤二 | 集成 GitVersionSyncManager，新增方法：getVersionHistoryFromGit()、diffVersions()、rollbackVersion() |
+| `locode-platform-core/src/main/java/net/locode/platform/application/service/impl/ApplicationVersionManagerImpl.java` | 修改 | 步骤二 | 集成 GitVersionSyncManager，新增方法：syncApplicationVersionToGit() |
+| `locode-background-apis/src/main/java/net/locode/platform/application/controller/HistoryVersionController.java` | 修改 | 步骤二 | 新增接口：GET /history/git-history、GET /history/diff、POST /history/rollback |
+| `locode-platform-core/src/main/java/net/locode/platform/ai/service/AiGenerationManager.java` | 新增 | 步骤三 | 新增接口：generatePages()、generateApis()、generateWorkflows()、generateObjects() |
+| `locode-platform-core/src/main/java/net/locode/platform/ai/service/impl/AiGenerationManagerImpl.java` | 新增 | 步骤三 | 实现 AiGenerationManager 接口，调用 GitVersionSyncManager 和 HistoryManager |
+| `locode-background-apis/src/main/java/net/locode/platform/ai/controller/AiGenerationController.java` | 新增 | 步骤三 | 新增接口：POST /ai/generatePages、POST /ai/generateApis、POST /ai/generateWorkflows、POST /ai/generateObjects |
+| `locode-platform-core/src/main/java/net/locode/platform/application/dto/AiGenerationResult.java` | 新增 | 步骤三 | 新增 DTO：包含 objectIds、gitCommitId、versionInfo |
+| `locode-platform-core/src/main/java/net/locode/platform/application/service/impl/GitRepoManagerImpl.java` | 修改 | 步骤二、三 | 优化 Git 操作方法，支持批量提交、版本对比、回滚等 |
+
+### 11.2 前端代码改动
+
+| 文件路径 | 操作 | 步骤 | 改动内容 |
+|---------|------|------|--------|
+| `locode-www/apps/ai-api/src/adapters/gitlab-api.ts` | 删除 | 步骤三 | 删除 createCommit() 方法的直接调用（改为调用后端接口） |
+| `locode-www/apps/ai-api/src/routes/run.ts` | 修改 | 步骤三 | 移除 Git 推送逻辑，改为调用后端 AiGenerationManager 接口 |
+| `locode-www/apps/ai-api/src/routes/gitlab.ts` | 修改 | 步骤三 | 保留 OAuth 路由，但不再直接推送到 Git |
+| `locode-www/apps/ai-api/src/runtime/agent-runtime.ts` | 修改 | 步骤三 | 修改 run() 和 runStream() 方法，调用后端接口而非直接 Git 操作 |
+| `locode-www/packages/base_vue/src/pages/app/setting/operation/exportApp.vue` | 修改 | 步骤二 | 新增"从 Git 查看历史"功能，调用后端接口获取 Git 历史 |
+| `locode-www/packages/base_vue/src/pages/app/setting/operation/importApp.vue` | 修改 | 步骤二 | 新增版本对比功能，调用后端接口进行 Git diff |
+| `locode-www/packages/base_vue/src/pages/app/editor/HistoryVersionPanel.vue` | 新增 | 步骤二 | 新增组件：显示 Git 历史版本、版本对比、回滚功能 |
+| `locode-www/packages/ai-contracts/src/index.ts` | 修改 | 步骤三 | 新增接口定义：AiGenerationRequest、AiGenerationResponse |
+| `locode-www/apps/ai-api/src/services/ai-generation.ts` | 新增 | 步骤三 | 新增服务：调用后端 AiGenerationManager 接口 |
+
+### 11.3 数据库脚本
+
+| 脚本名称 | 操作 | 步骤 | 改动内容 |
+|---------|------|------|--------|
+| `add-git-fields-to-history-version.sql` | 新增 | 步骤一 | 为 f_history_version 表新增三个字段：git_commit_id、git_file_path、change_type |
+| `add-indexes-to-history-version.sql` | 新增 | 步骤一 | 为新增字段添加索引，提高查询性能 |
+| `migrate-existing-history-versions.sql` | 新增 | 步骤一 | 迁移现有历史版本数据（可选），填充 git_commit_id 和 git_file_path |
+
+### 11.4 配置文件改动
+
+| 文件路径 | 操作 | 步骤 | 改动内容 |
+|---------|------|------|--------|
+| `locode-background-apis/src/main/resources/application.yaml` | 修改 | 步骤二 | 新增配置项：git.sync.enabled、git.sync.batch-size、git.sync.timeout |
+| `locode-www/apps/ai-api/.env` | 修改 | 步骤三 | 新增配置项：VITE_AI_GENERATION_API_URL（后端 AI 生成接口地址） |
+
+### 11.5 测试代码改动
+
+| 文件路径 | 操作 | 步骤 | 改动内容 |
+|---------|------|------|--------|
+| `locode-platform-core/src/test/java/net/locode/platform/application/service/HistoryVersionTest.java` | 修改 | 步骤一 | 新增测试：验证 gitCommitId、gitFilePath、changeType 字段的保存和查询 |
+| `locode-platform-core/src/test/java/net/locode/platform/application/service/GitVersionSyncManagerTest.java` | 新增 | 步骤二 | 新增测试：验证 Git 同步、版本对比、回滚等功能 |
+| `locode-background-apis/src/test/java/net/locode/platform/application/controller/HistoryVersionControllerTest.java` | 修改 | 步骤二 | 新增测试：验证新增的 Git 历史、版本对比、回滚接口 |
+| `locode-platform-core/src/test/java/net/locode/platform/ai/service/AiGenerationManagerTest.java` | 新增 | 步骤三 | 新增测试：验证 AI 生成、Git 提交、版本记录等功能 |
+| `locode-background-apis/src/test/java/net/locode/platform/ai/controller/AiGenerationControllerTest.java` | 新增 | 步骤三 | 新增测试：验证 AI 生成接口的请求和响应 |
+| `locode-www/apps/ai-api/src/__tests__/ai-generation.test.ts` | 新增 | 步骤三 | 新增测试：验证前端调用后端 AI 生成接口 |
+
+### 11.6 文档改动
+
+| 文件路径 | 操作 | 步骤 | 改动内容 |
+|---------|------|------|--------|
+| `document/platform/GitVersionManagement.md` | 新增 | 步骤一、二、三 | 新增文档：Git 版本管理设计文档，包括 API 说明、使用示例、最佳实践 |
+| `document/platform/AiGenerationApi.md` | 新增 | 步骤三 | 新增文档：AI 生成 API 文档，包括接口说明、请求示例、响应示例 |
+| `document/platform/MigrationGuide.md` | 新增 | 步骤一、二、三 | 新增文档：迁移指南，说明如何从旧版本升级到新版本 |
+
+### 11.7 代码改动统计
+
+| 类别 | 步骤一 | 步骤二 | 步骤三 | 合计 |
+|------|-------|-------|-------|------|
+| 后端 Java 文件 | 3 修改 | 6 修改 + 2 新增 | 4 新增 + 1 修改 | 8 修改 + 7 新增 |
+| 前端 TypeScript 文件 | 0 | 2 修改 + 1 新增 | 5 修改 + 2 新增 | 7 修改 + 3 新增 |
+| 数据库脚本 | 3 新增 | 0 | 0 | 3 新增 |
+| 配置文件 | 0 | 1 修改 | 1 修改 | 2 修改 |
+| 测试代码 | 1 修改 | 2 修改 + 1 新增 | 2 新增 + 1 修改 | 3 修改 + 3 新增 |
+| 文档 | 0 | 1 新增 | 2 新增 | 3 新增 |
+| **总计** | **6 个改动** | **12 个改动** | **15 个改动** | **33 个改动** |
