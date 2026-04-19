@@ -1,6 +1,6 @@
 import React from 'react';
 import '@testing-library/jest-dom/vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useDiagnosticStore } from '@shenbi/editor-ui';
 import type { GatewayNode } from '../types';
@@ -190,6 +190,112 @@ describe('GatewayConfigPanel', () => {
     expect(screen.getByRole('option', { name: '列表查询' })).toBeInTheDocument();
   });
 
+  it('query 节点的 tableId 使用命令型下拉并回写元数据表 ID', async () => {
+    const onUpdateConfig = vi.fn();
+    const pluginContext = {
+      commands: {
+        execute: vi.fn(async (commandId: string) => {
+          if (commandId === 'locode.database.listMetadataTableOptions') {
+            return {
+              options: [
+                {
+                  value: 'meta_customer',
+                  label: '客户 (CUSTOMER)',
+                  groupLabel: '主库 (postgresql)',
+                },
+                {
+                  value: 'meta_order',
+                  label: '订单 (ORDER)',
+                  groupLabel: '主库 (postgresql)',
+                },
+              ],
+            };
+          }
+          return { options: [] };
+        }),
+      },
+    };
+
+    render(
+      <GatewayConfigPanel
+        selectedNode={createGatewayNode('query', {
+          queryType: 'get',
+          tableId: 'meta_customer',
+        })}
+        onUpdateConfig={onUpdateConfig}
+        pluginContext={pluginContext as any}
+      />,
+    );
+
+    const tableSelect = screen.getByRole('combobox', { name: 'tableId' }) as HTMLSelectElement;
+    await waitFor(() => {
+      expect(tableSelect.querySelector('optgroup[label="主库 (postgresql)"]')).not.toBeNull();
+    });
+
+    fireEvent.change(tableSelect, { target: { value: 'string:meta_order' } });
+
+    expect(pluginContext.commands.execute).toHaveBeenCalledWith(
+      'locode.database.listMetadataTableOptions',
+      undefined,
+    );
+    expect(onUpdateConfig).toHaveBeenCalledWith('node-query', {
+      queryType: 'get',
+      tableId: 'meta_order',
+    });
+  });
+
+  it('sqlRun 节点的 databaseId 使用命令型下拉并回写数据库 ID', async () => {
+    const onUpdateConfig = vi.fn();
+    const pluginContext = {
+      commands: {
+        execute: vi.fn(async (commandId: string) => {
+          if (commandId === 'locode.database.listBoundResourceOptions') {
+            return {
+              options: [
+                {
+                  value: 'svc-main',
+                  label: '主库 (postgresql)',
+                },
+                {
+                  value: 'svc-report',
+                  label: '报表库 (mysql)',
+                },
+              ],
+            };
+          }
+          return { options: [] };
+        }),
+      },
+    };
+
+    render(
+      <GatewayConfigPanel
+        selectedNode={createGatewayNode('sql-run', {
+          databaseId: 'svc-main',
+          runSql: 'update demo set name = :name where id = :id',
+        })}
+        onUpdateConfig={onUpdateConfig}
+        pluginContext={pluginContext as any}
+      />,
+    );
+
+    const databaseSelect = screen.getByRole('combobox', { name: 'databaseId' }) as HTMLSelectElement;
+    await waitFor(() => {
+      expect(screen.getByRole('option', { name: '报表库 (mysql)' })).toBeInTheDocument();
+    });
+
+    fireEvent.change(databaseSelect, { target: { value: 'string:svc-report' } });
+
+    expect(pluginContext.commands.execute).toHaveBeenCalledWith(
+      'locode.database.listBoundResourceOptions',
+      undefined,
+    );
+    expect(onUpdateConfig).toHaveBeenCalledWith('node-sql-run', {
+      databaseId: 'svc-report',
+      runSql: 'update demo set name = :name where id = :id',
+    });
+  });
+
   it('Gateway 节点配置不显示 Logic JSON 区块', () => {
     render(
       <GatewayConfigPanel
@@ -232,7 +338,7 @@ describe('GatewayConfigPanel', () => {
     );
 
     expect(screen.getByTitle('tableId')).toHaveTextContent('元数据表 *');
-    expect(screen.getByRole('textbox', { name: 'tableId' })).toHaveClass('border-red-400/70');
+    expect(screen.getByRole('combobox', { name: 'tableId' })).toHaveClass('border-red-400/70');
     expect(screen.getByText('query 缺少必填配置：tableId')).toBeInTheDocument();
   });
 });
