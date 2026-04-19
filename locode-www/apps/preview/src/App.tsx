@@ -100,7 +100,6 @@ export interface PreviewShellAppProps {
   title?: string;
   subtitle?: string;
   disableProjectChrome?: boolean;
-  enableGitlabSync?: boolean;
   autoOpenFileId?: string;
   userAvatarUrl?: string;
   userName?: string;
@@ -124,7 +123,6 @@ export function PreviewShellApp({
   title,
   subtitle,
   disableProjectChrome = false,
-  enableGitlabSync = true,
   autoOpenFileId,
   userAvatarUrl,
   userName,
@@ -762,7 +760,6 @@ export function PreviewShellApp({
     previewT: previewT as (...args: any[]) => string,
     filesT: filesT as (...args: any[]) => string,
     vfs,
-    gitlabSyncEnabled: enableGitlabSync,
     executeAppCommand,
     services,
     workspace: workspaceState,
@@ -1076,7 +1073,6 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
       ? { urlProjectIdOverride: projectBootstrap.urlProjectIdOverride }
       : {}),
     disableProjectChrome: false,
-    enableGitlabSync: true,
     ...(previewShellProps.title !== undefined ? { title: previewShellProps.title } : {}),
     ...(previewShellProps.subtitle !== undefined ? { subtitle: previewShellProps.subtitle } : {}),
     ...(previewShellProps.userName !== undefined ? { userName: previewShellProps.userName } : {}),

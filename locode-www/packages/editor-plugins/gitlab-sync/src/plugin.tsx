@@ -10,7 +10,7 @@ import {
   defineEditorPlugin,
   type EditorPluginManifest,
 } from '@shenbi/editor-plugin-api';
-import { GitBranch } from 'lucide-react';
+import { Gitlab } from 'lucide-react';
 import type { GitLabSyncPanelProps } from './GitLabSyncPanel';
 import { GitLabSyncPanel } from './GitLabSyncPanel';
 
@@ -32,7 +32,7 @@ export function createGitLabSyncPlugin(options: CreateGitLabSyncPluginOptions): 
         {
           id: 'gitlab-sync',
           label: options.activityLabel ?? 'GitLab',
-          icon: GitBranch,
+          icon: Gitlab,
           order: options.activityOrder ?? 10,
           active: false,
           section: 'main',

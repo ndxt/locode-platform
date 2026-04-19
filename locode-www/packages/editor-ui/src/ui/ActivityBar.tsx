@@ -75,8 +75,8 @@ export function ActivityBar({ items, activeItemId, onSelectItem }: ActivityBarPr
   }, [activeId, defaultActiveId, resolvedItems]);
 
   return (
-    <div className="w-12 h-full bg-bg-activity-bar border-r border-border-ide flex flex-col justify-between items-center py-2 shrink-0">
-      <div className="w-full flex flex-col items-center">
+    <div className="w-12 h-full overflow-hidden bg-bg-activity-bar border-r border-border-ide flex flex-col items-center py-2 shrink-0">
+      <div className="w-full min-h-0 flex-1 overflow-y-auto overflow-x-visible flex flex-col items-center">
         {mainItems.map((item) => (
           <ActivityItem
             key={item.id}
@@ -91,7 +91,7 @@ export function ActivityBar({ items, activeItemId, onSelectItem }: ActivityBarPr
           />
         ))}
       </div>
-      <div className="w-full flex flex-col items-center">
+      <div className="w-full shrink-0 flex flex-col items-center">
         {bottomItems.map((item) => (
           <ActivityItem
             key={item.id}

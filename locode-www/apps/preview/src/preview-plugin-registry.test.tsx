@@ -145,7 +145,6 @@ function createContext(appMode: 'shell' | 'scenarios'): PreviewPluginFactoryCont
     },
     featureFlags: {
       shellMode: appMode === 'shell',
-      gitlabSync: appMode === 'shell',
     },
     adapters: {
       files: {
