@@ -1076,7 +1076,7 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
       ? { urlProjectIdOverride: projectBootstrap.urlProjectIdOverride }
       : {}),
     disableProjectChrome: false,
-    enableGitlabSync: false,
+    enableGitlabSync: true,
     ...(previewShellProps.title !== undefined ? { title: previewShellProps.title } : {}),
     ...(previewShellProps.subtitle !== undefined ? { subtitle: previewShellProps.subtitle } : {}),
     ...(previewShellProps.userName !== undefined ? { userName: previewShellProps.userName } : {}),
