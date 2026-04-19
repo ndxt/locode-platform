@@ -2001,6 +2001,7 @@ export function AppShell({
   // When the active tab is a renderer-owned tab, provide its content.
   // Keep provider content aligned with session content, including same-file
   // external updates (e.g. toolbar import into .api files).
+  const lastSyncedRendererDocumentVersionRef = React.useRef(0);
   const canvasRendererContent = React.useMemo(() => {
     if (!activeFileTab?.fileType || activeFileTab.fileType === 'page') {
       return undefined;
@@ -2013,13 +2014,26 @@ export function AppShell({
         ? getRendererContent(activeFileTab.fileId)
         : undefined;
 
+    if (
+      providerDoc
+      && sessionDoc
+      && sessionDoc !== providerDoc
+      && canvasDocContext.documentVersion !== lastSyncedRendererDocumentVersionRef.current
+    ) {
+      return providerDoc;
+    }
+
     if (sessionDoc && sessionDoc !== providerDoc) {
       provider.replaceDocument(sessionDoc as import('@shenbi/editor-core').FileContent);
       return sessionDoc;
     }
 
+    if (providerDoc && sessionDoc === providerDoc) {
+      lastSyncedRendererDocumentVersionRef.current = canvasDocContext.documentVersion;
+    }
+
     return providerDoc ?? sessionDoc;
-  }, [activeFileTab, canvasDocContext.provider, getRendererContent]);
+  }, [activeFileTab, canvasDocContext.documentVersion, canvasDocContext.provider, getRendererContent]);
 
   React.useEffect(() => {
     if (!activeDiagnosticFile) {

@@ -7,7 +7,7 @@
 // renderer's `documentContext` prop — no extra wrapping needed.
 // ---------------------------------------------------------------------------
 
-import { useEffect, useMemo, useRef } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { RendererDocumentProvider, type FileType } from '@shenbi/editor-core';
 import type { CanvasRendererDocumentContext } from '@shenbi/editor-plugin-api';
 import type { DocumentProvider } from '@shenbi/editor-core';
@@ -35,11 +35,13 @@ export function useCanvasDocumentContext(options: {
     redo: () => void;
   };
   provider: DocumentProvider;
+  documentVersion: number;
 } {
   const provider = useMemo(() => new RendererDocumentProvider({
     fileId: options.fileId ?? '',
     fileType: (options.fileType ?? 'api') as FileType,
   }), [options.fileId, options.fileType]);
+  const [documentVersion, setDocumentVersion] = useState(0);
 
   const onDirtyChangeRef = useRef(options.onDirtyChange);
   onDirtyChangeRef.current = options.onDirtyChange;
@@ -62,9 +64,13 @@ export function useCanvasDocumentContext(options: {
 
   // Intercept replaceDocument to also forward schema to host
   const origReplaceDocument = useMemo(() => provider.replaceDocument.bind(provider), [provider]);
-  useEffect(() => {
+  useLayoutEffect(() => {
     provider.replaceDocument = (content) => {
+      const previousDocument = provider.getDocument();
       origReplaceDocument(content);
+      if (provider.getDocument() !== previousDocument) {
+        setDocumentVersion((version) => version + 1);
+      }
       onSchemaChangeRef.current?.(content as Record<string, unknown>);
     };
     provider.syncSchema = provider.replaceDocument;
@@ -83,5 +89,5 @@ export function useCanvasDocumentContext(options: {
     redo: () => provider.redo(),
   }), [provider]);
 
-  return { context, dispatch, provider };
+  return { context, dispatch, provider, documentVersion };
 }
