@@ -7,6 +7,7 @@ import {
   createAndBindLocodeDatabaseResourceWorkflow,
   getLocodeDatabaseResourceDetail,
   listLocodeAllDatabaseResources,
+  listLocodeDatabaseMetadataTableOptions,
   listLocodeDatabaseResources,
   readLocodeDatabaseDraftSchema,
   readLocodeDatabaseMetadataSchema,
@@ -129,6 +130,94 @@ describe('database resources adapters', () => {
     expect(afterBind[0]?.serviceName).toBe('绑定后');
     expect(afterUnbind[0]?.serviceName).toBe('解绑后');
     expect(client.request).toHaveBeenCalledTimes(5);
+  });
+
+  it('reads lightweight metadata table options without loading table details and reuses the cache', async () => {
+    const client = {
+      request: vi.fn(async () => ({
+        objList: [
+          {
+            tableId: 'meta-opt-1',
+            tableName: 'CUSTOMER',
+            tableLabelName: '客户',
+          },
+        ],
+      })),
+    } as unknown as LocodeApiClient;
+    const resource = {
+      serviceId: 'svc-meta-opt-1',
+      serviceName: '元数据资源',
+      dbtype: 'postgresql' as const,
+    };
+
+    const first = await listLocodeDatabaseMetadataTableOptions(client, resource);
+    const second = await listLocodeDatabaseMetadataTableOptions(client, resource);
+
+    expect(first).toEqual([
+      {
+        tableId: 'meta-opt-1',
+        tableName: 'CUSTOMER',
+        tableLabelName: '客户',
+      },
+    ]);
+    expect(second).toEqual(first);
+    expect(client.request).toHaveBeenCalledTimes(1);
+    expect((client.request as ReturnType<typeof vi.fn>).mock.calls[0]?.[0]).toBe(
+      '/res/meta/tables/svc-meta-opt-1',
+    );
+  });
+
+  it('clears cached metadata table options after resource update', async () => {
+    const client = {
+      request: vi
+        .fn()
+        .mockResolvedValueOnce({
+          objList: [
+            {
+              tableId: 'meta-before',
+              tableName: 'CUSTOMER',
+            },
+          ],
+        })
+        .mockResolvedValueOnce({
+          serviceId: 'svc-meta-cache',
+          serviceName: '更新后资源',
+          dbtype: 'postgresql',
+        })
+        .mockResolvedValueOnce({
+          objList: [
+            {
+              tableId: 'meta-after',
+              tableName: 'ORDER',
+            },
+          ],
+        }),
+    } as unknown as LocodeApiClient;
+    const resource = {
+      serviceId: 'svc-meta-cache',
+      serviceName: '更新前资源',
+      dbtype: 'postgresql' as const,
+    };
+
+    await listLocodeDatabaseMetadataTableOptions(client, resource);
+    await updateLocodeDatabaseResource(client, {
+      serviceId: 'svc-meta-cache',
+      serviceName: '更新后资源',
+      topUnit: 'unit-1',
+      serviceUrl: 'jdbc:postgresql://127.0.0.1:5432/demo',
+      username: 'postgres',
+      password: 'secret',
+      dbtype: 'postgresql',
+    });
+    const refreshed = await listLocodeDatabaseMetadataTableOptions(client, resource);
+
+    expect(refreshed).toEqual([
+      {
+        tableId: 'meta-after',
+        tableName: 'ORDER',
+      },
+    ]);
+    expect(client.request).toHaveBeenCalledTimes(3);
   });
 
   it('maps the global resource catalog into database resource summaries', async () => {
@@ -780,6 +869,7 @@ describe('createAndBindLocodeDatabaseResourceWorkflow', () => {
     return {
       listResources: vi.fn(async () => []),
       listAllResources: vi.fn(async (_input: { topUnit: string }) => []),
+      listMetadataTableOptions: vi.fn(async () => []),
       getResourceDetail: vi.fn(async () => ({
         serviceId: 'svc-1',
         serviceName: '本地 PostgreSQL',

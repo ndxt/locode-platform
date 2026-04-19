@@ -11,12 +11,15 @@ import {
 import type { LocodeDatabaseResourceApi } from './database-resources';
 import {
   enqueueLocodeDatabaseDiffScan,
+  listLocodeBoundDatabaseResourceOptions,
+  listLocodeDatabaseMetadataTableOptions,
   listLocodeDatabaseResourceList,
   listLocodeReferenceableDatabaseResources,
   openLocodeDatabaseResourceDraft,
   readCachedLocodeDatabaseSchemaBundle,
   testLocodeDatabaseResourceConnection,
   unbindLocodeDatabaseResource,
+  updateLocodeDatabaseResource,
   type LocodeDatabaseCommandContext,
 } from './database-resource-host';
 
@@ -177,6 +180,7 @@ function createApi(overrides: Partial<LocodeDatabaseResourceApi> = {}): LocodeDa
   return {
     listResources: vi.fn(async () => []),
     listAllResources: vi.fn(async (_input: { topUnit: string }) => []),
+    listMetadataTableOptions: vi.fn(async () => []),
     getResourceDetail: vi.fn(async () => ({
       serviceId: 'svc-1',
       serviceName: '本地 PostgreSQL',
@@ -603,6 +607,196 @@ describe('database resource host helpers', () => {
     });
 
     expect(listAllResources).toHaveBeenCalledWith({ topUnit: 'unit-1' });
+  });
+
+  it('builds bound database resource options and invalidates the host cache after update', async () => {
+    const context: LocodeDatabaseCommandContext = {
+      applicationId: 'app-options-1',
+      topUnit: 'unit-1',
+    };
+    const listResources = vi
+      .fn()
+      .mockResolvedValueOnce([
+        {
+          serviceId: 'svc-options-1',
+          serviceName: '主库',
+          dbtype: 'postgresql' as const,
+        },
+      ])
+      .mockResolvedValueOnce([
+        {
+          serviceId: 'svc-options-1',
+          serviceName: '更新后的主库',
+          dbtype: 'postgresql' as const,
+        },
+      ]);
+    const api = createApi({
+      listResources,
+      updateResource: vi.fn(async () => ({
+        serviceId: 'svc-options-1',
+        serviceName: '更新后的主库',
+        dbtype: 'postgresql' as const,
+      })),
+    });
+
+    const first = await listLocodeBoundDatabaseResourceOptions(context, api);
+    const second = await listLocodeBoundDatabaseResourceOptions(context, api);
+
+    expect(first).toEqual({
+      options: [
+        {
+          value: 'svc-options-1',
+          label: '主库 (postgresql)',
+        },
+      ],
+    });
+    expect(second).toEqual(first);
+    expect(listResources).toHaveBeenCalledTimes(1);
+
+    await updateLocodeDatabaseResource(context, api, {
+      serviceId: 'svc-options-1',
+      serviceName: '更新后的主库',
+      serviceUrl: 'jdbc:postgresql://127.0.0.1:5432/demo',
+      username: 'postgres',
+      password: 'secret',
+      dbtype: 'postgresql',
+    });
+    const refreshed = await listLocodeBoundDatabaseResourceOptions(context, api);
+
+    expect(refreshed).toEqual({
+      options: [
+        {
+          value: 'svc-options-1',
+          label: '更新后的主库 (postgresql)',
+        },
+      ],
+    });
+    expect(listResources).toHaveBeenCalledTimes(2);
+  });
+
+  it('builds grouped metadata table options and deduplicates inflight reads', async () => {
+    const context: LocodeDatabaseCommandContext = {
+      applicationId: 'app-metadata-1',
+    };
+    let resolveTables:
+      | ((value: Array<{ tableId: string; tableName: string; tableLabelName?: string }>) => void)
+      | undefined;
+    const listResources = vi.fn(async () => [
+      {
+        serviceId: 'svc-metadata-1',
+        serviceName: '主库',
+        dbtype: 'postgresql' as const,
+      },
+    ]);
+    const listMetadataTableOptions = vi.fn(
+      async () =>
+        await new Promise<Array<{ tableId: string; tableName: string; tableLabelName?: string }>>(
+          (resolve) => {
+            resolveTables = resolve;
+          },
+        ),
+    );
+    const api = createApi({
+      listResources,
+      listMetadataTableOptions,
+    });
+
+    const firstRequest = listLocodeDatabaseMetadataTableOptions(context, api, {
+      resourceId: 'svc-metadata-1',
+    });
+    const secondRequest = listLocodeDatabaseMetadataTableOptions(context, api, {
+      resourceId: 'svc-metadata-1',
+    });
+
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
+    expect(listResources).toHaveBeenCalledTimes(1);
+    expect(listMetadataTableOptions).toHaveBeenCalledTimes(1);
+
+    resolveTables?.([
+      {
+        tableId: 'meta-1',
+        tableName: 'CUSTOMER',
+        tableLabelName: '客户',
+      },
+    ]);
+
+    await expect(firstRequest).resolves.toEqual({
+      options: [
+        {
+          value: 'meta-1',
+          label: '客户 (CUSTOMER)',
+          groupLabel: '主库 (postgresql)',
+        },
+      ],
+    });
+    await expect(secondRequest).resolves.toEqual({
+      options: [
+        {
+          value: 'meta-1',
+          label: '客户 (CUSTOMER)',
+          groupLabel: '主库 (postgresql)',
+        },
+      ],
+    });
+
+    const cached = await listLocodeDatabaseMetadataTableOptions(context, api, {
+      resourceId: 'svc-metadata-1',
+    });
+    expect(cached.options).toHaveLength(1);
+    expect(listResources).toHaveBeenCalledTimes(1);
+    expect(listMetadataTableOptions).toHaveBeenCalledTimes(1);
+  });
+
+  it('invalidates grouped metadata table options after unbind removes the resource', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    const context: LocodeDatabaseCommandContext = {
+      applicationId: 'app-metadata-2',
+      topUnit: 'unit-1',
+      filesystem,
+      persistence,
+    };
+    const listResources = vi
+      .fn()
+      .mockResolvedValueOnce([
+        {
+          serviceId: 'svc-metadata-2',
+          serviceName: '主库',
+          dbtype: 'postgresql' as const,
+        },
+      ])
+      .mockResolvedValueOnce([]);
+    const listMetadataTableOptions = vi
+      .fn()
+      .mockResolvedValueOnce([
+        {
+          tableId: 'meta-1',
+          tableName: 'CUSTOMER',
+        },
+      ]);
+    const api = createApi({
+      listResources,
+      listMetadataTableOptions,
+    });
+
+    const first = await listLocodeDatabaseMetadataTableOptions(context, api);
+    await unbindLocodeDatabaseResource(context, api, {
+      resourceId: 'svc-metadata-2',
+    });
+    const refreshed = await listLocodeDatabaseMetadataTableOptions(context, api);
+
+    expect(first.options).toEqual([
+      {
+        value: 'meta-1',
+        label: 'CUSTOMER',
+        groupLabel: '主库 (postgresql)',
+      },
+    ]);
+    expect(refreshed).toEqual({ options: [] });
+    expect(listResources).toHaveBeenCalledTimes(2);
+    expect(listMetadataTableOptions).toHaveBeenCalledTimes(1);
   });
 
   it('unbinds a resource from the application without deleting the resource itself', async () => {

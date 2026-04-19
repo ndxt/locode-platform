@@ -3,6 +3,8 @@ import {
   type ActionChain,
   type ColumnSchema,
   type ComponentContract,
+  type ContractCommandEnumOption,
+  type ContractCommandEnumResult,
   type ContractEnumOption,
   type ContractProp,
   type ContractPropSetterConfig,
@@ -203,10 +205,12 @@ interface SelectOption {
   domValue: string;
   rawValue: EnumPrimitiveValue;
   label: string;
+  groupLabel?: string;
+  disabled?: boolean;
 }
 
 function isEnumPrimitiveValue(value: unknown): value is EnumPrimitiveValue {
-  return typeof value === 'string' || typeof value === 'number';
+  return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean';
 }
 
 function isContractEnumOption(value: unknown): value is ContractEnumOption {
@@ -216,6 +220,34 @@ function isContractEnumOption(value: unknown): value is ContractEnumOption {
     && 'value' in value
     && isEnumPrimitiveValue((value as { value?: unknown }).value),
   );
+}
+
+function isCommandEnumOption(value: unknown): value is ContractCommandEnumOption {
+  return Boolean(
+    value
+    && typeof value === 'object'
+    && 'value' in value
+    && isEnumPrimitiveValue((value as { value?: unknown }).value)
+    && typeof (value as { label?: unknown }).label === 'string',
+  );
+}
+
+function normalizeCommandEnumResult(value: unknown): ContractCommandEnumResult {
+  if (!value || typeof value !== 'object' || !Array.isArray((value as { options?: unknown[] }).options)) {
+    throw new Error(i18n.t('errors.commandEnumInvalidResult'));
+  }
+  return {
+    options: (value as { options: unknown[] }).options
+      .filter((option): option is ContractCommandEnumOption => isCommandEnumOption(option))
+      .map((option) => ({
+        value: option.value,
+        label: option.label,
+        ...(typeof option.groupLabel === 'string' && option.groupLabel.trim()
+          ? { groupLabel: option.groupLabel.trim() }
+          : {}),
+        ...(option.disabled === true ? { disabled: true } : {}),
+      })),
+  };
 }
 
 function encodeEnumDomValue(value: EnumPrimitiveValue): string {
@@ -256,7 +288,7 @@ function shouldUseExpressionEditor(contractProp: ContractProp, currentValue: unk
 
 function resolvePropControlType(contractProp: ContractProp, currentValue: unknown): PropControlType {
   const setter = normalizeSetterConfig(contractProp);
-  if (setter?.type === 'enum') {
+  if (setter?.type === 'enum' || setter?.type === 'commandEnum') {
     return 'select';
   }
   if (setter?.type === 'textarea' || setter?.type === 'json') {
@@ -813,6 +845,7 @@ function PropsGroup({
               </div>
             );
           }
+          const setterConfig = normalizeSetterConfig(propMeta);
           const controlType = resolvePropControlType(propMeta, currentValue);
           const rawValue = drafts[propName] ?? formatValue(currentValue, propMeta.default);
           const error = errors[propName] ?? fieldErrors[propName];
@@ -832,8 +865,10 @@ function PropsGroup({
                 schema={schema}
                 isExpression={shouldUseExpressionEditor(propMeta, currentValue)}
                 controlType={controlType}
+                {...(setterConfig ? { setterConfig } : {})}
+                {...(pluginContext ? { pluginContext } : {})}
                 canReset={canReset}
-                readOnly={Boolean(normalizeSetterConfig(propMeta)?.readOnly)}
+                readOnly={Boolean(setterConfig?.readOnly)}
                 onReset={() => onCommit(propName, propMeta, propMeta.default)}
                 options={propMeta.enum}
                 {...(propMeta.description ? { description: propMeta.description } : {})}
@@ -2082,6 +2117,8 @@ interface PropertyFieldProps {
   schema?: PageSchema | undefined;
   controlType?: PropControlType;
   options?: ContractProp['enum'];
+  setterConfig?: ContractPropSetterConfig;
+  pluginContext?: PluginContext;
   isColor?: boolean;
   isExpression?: boolean;
   required?: boolean;
@@ -2101,6 +2138,8 @@ function PropertyField({
   schema,
   controlType = 'input',
   options = [],
+  setterConfig,
+  pluginContext,
   isColor = false,
   isExpression = false,
   required = false,
@@ -2122,50 +2161,165 @@ function PropertyField({
   useEffect(() => {
     expressionDraftRef.current = displayValue;
   }, [displayValue]);
-  const selectOptions = React.useMemo<SelectOption[]>(() => {
-    const normalized = Array.isArray(options)
-      ? options.flatMap((item) => {
-        if (isContractEnumOption(item)) {
-          const rawValue = item.value;
-          const fallbackLabel = item.label ?? String(rawValue);
-          return [{
-            domValue: encodeEnumDomValue(rawValue),
-            rawValue,
-            label: t(`propEnumLabels.${propKey ?? label}.${String(rawValue)}`, fallbackLabel),
-          }];
-        }
-        if (isEnumPrimitiveValue(item)) {
-          return [{
-            domValue: encodeEnumDomValue(item),
-            rawValue: item,
-            label: t(`propEnumLabels.${propKey ?? label}.${String(item)}`, String(item)),
-          }];
-        }
-        return [];
-      })
-      : [];
+  const isCommandSelect = setterConfig?.type === 'commandEnum';
+  const commandId = isCommandSelect ? setterConfig.commandId?.trim() : undefined;
+  const commandPayloadKey = React.useMemo(() => {
+    if (!isCommandSelect) {
+      return '';
+    }
+    try {
+      return JSON.stringify(setterConfig.commandPayload ?? null);
+    } catch {
+      return '__unserializable__';
+    }
+  }, [isCommandSelect, setterConfig?.commandPayload]);
+  const commandPayload = React.useMemo<Record<string, unknown> | undefined>(() => {
+    if (!isCommandSelect || !setterConfig?.commandPayload) {
+      return undefined;
+    }
+    return setterConfig.commandPayload;
+  }, [commandPayloadKey, isCommandSelect, setterConfig?.commandPayload]);
+  const executeCommand = pluginContext?.commands?.execute;
+  const [commandResult, setCommandResult] = useState<ContractCommandEnumResult>({ options: [] });
+  const [commandLoading, setCommandLoading] = useState(false);
+  const [commandError, setCommandError] = useState<string | undefined>(undefined);
 
-    if (isEnumPrimitiveValue(value) && !normalized.some((option) => areEnumValuesEqual(option.rawValue, value))) {
+  useEffect(() => {
+    if (!isCommandSelect) {
+      setCommandResult({ options: [] });
+      setCommandLoading(false);
+      setCommandError(undefined);
+      return;
+    }
+    if (!commandId) {
+      setCommandResult({ options: [] });
+      setCommandLoading(false);
+      setCommandError(t('errors.commandEnumMissingCommandId'));
+      return;
+    }
+    if (!executeCommand) {
+      setCommandResult({ options: [] });
+      setCommandLoading(false);
+      setCommandError(t('errors.commandEnumCommandUnavailable'));
+      return;
+    }
+
+    let cancelled = false;
+    setCommandLoading(true);
+    setCommandError(undefined);
+    Promise.resolve()
+      .then(() => executeCommand(commandId, commandPayload))
+      .then((result) => {
+        if (cancelled) {
+          return;
+        }
+        setCommandResult(normalizeCommandEnumResult(result));
+      })
+      .catch((reason: unknown) => {
+        if (cancelled) {
+          return;
+        }
+        setCommandResult({ options: [] });
+        setCommandError(
+          reason instanceof Error && reason.message
+            ? reason.message
+            : t('errors.commandEnumRequestFailed'),
+        );
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setCommandLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [commandId, commandPayload, commandPayloadKey, executeCommand, isCommandSelect, t]);
+
+  const selectOptions = React.useMemo<SelectOption[]>(() => {
+    const normalized = isCommandSelect
+      ? commandResult.options.map((item) => ({
+        domValue: encodeEnumDomValue(item.value),
+        rawValue: item.value,
+        label: item.label,
+        ...(item.groupLabel ? { groupLabel: item.groupLabel } : {}),
+        ...(item.disabled === true ? { disabled: true } : {}),
+      }))
+      : Array.isArray(options)
+        ? options.flatMap((item) => {
+          if (isContractEnumOption(item)) {
+            const rawValue = item.value;
+            const fallbackLabel = item.label ?? String(rawValue);
+            return [{
+              domValue: encodeEnumDomValue(rawValue),
+              rawValue,
+              label: t(`propEnumLabels.${propKey ?? label}.${String(rawValue)}`, fallbackLabel),
+            }];
+          }
+          if (isEnumPrimitiveValue(item)) {
+            return [{
+              domValue: encodeEnumDomValue(item),
+              rawValue: item,
+              label: t(`propEnumLabels.${propKey ?? label}.${String(item)}`, String(item)),
+            }];
+          }
+          return [];
+        })
+        : [];
+
+    if (
+      isEnumPrimitiveValue(value)
+      && !(isCommandSelect && value === '')
+      && !normalized.some((option) => areEnumValuesEqual(option.rawValue, value))
+    ) {
       normalized.unshift({
         domValue: encodeEnumDomValue(value),
         rawValue: value,
-        label: t(`propEnumLabels.${propKey ?? label}.${String(value)}`, String(value)),
+        label: isCommandSelect
+          ? String(value)
+          : t(`propEnumLabels.${propKey ?? label}.${String(value)}`, String(value)),
       });
     }
 
     return normalized;
-  }, [label, options, propKey, t, value]);
+  }, [commandResult.options, isCommandSelect, label, options, propKey, t, value]);
+  const groupedSelectOptions = React.useMemo(() => {
+    const ungrouped: SelectOption[] = [];
+    const groups = new Map<string, SelectOption[]>();
+    for (const option of selectOptions) {
+      if (!option.groupLabel) {
+        ungrouped.push(option);
+        continue;
+      }
+      const group = groups.get(option.groupLabel) ?? [];
+      group.push(option);
+      groups.set(option.groupLabel, group);
+    }
+    return {
+      ungrouped,
+      groups: Array.from(groups.entries()),
+    };
+  }, [selectOptions]);
   const selectedOption = selectOptions.find((option) => areEnumValuesEqual(option.rawValue, value));
   const selectedOptionValue = selectedOption?.domValue ?? (
-    isEnumPrimitiveValue(value)
+    isEnumPrimitiveValue(value) && !(isCommandSelect && value === '')
       ? encodeEnumDomValue(value)
       : ''
   );
+  const selectPlaceholder = isCommandSelect && selectOptions.length === 0
+    ? commandLoading
+      ? t('props.commandEnumLoading')
+      : commandError
+        ? t('props.commandEnumLoadFailed')
+        : t('empty.commandEnumOptions')
+    : undefined;
+  const fieldError = error ?? commandError;
   const useExpressionInput = isExpression && (controlType === 'input' || controlType === 'textarea');
   const labelClassName = `text-[10px] uppercase block mb-1 flex justify-between items-center whitespace-nowrap overflow-hidden ${
-    error ? 'text-red-500' : 'text-text-secondary'
+    fieldError ? 'text-red-500' : 'text-text-secondary'
   }`;
-  const controlClassName = error
+  const controlClassName = fieldError
     ? 'border-red-400/70 focus:border-red-500 focus:ring-red-500/20'
     : 'border-border-ide focus:border-primary/50 focus:ring-primary/20';
   return (
@@ -2220,7 +2374,7 @@ function PropertyField({
               onChange?.(event.target.checked);
               onCommit?.(event.target.checked);
             }}
-            className={`size-4 accent-primary ${error ? 'ring-1 ring-red-400' : ''}`}
+            className={`size-4 accent-primary ${fieldError ? 'ring-1 ring-red-400' : ''}`}
           />
         ) : null}
 
@@ -2262,7 +2416,7 @@ function PropertyField({
                 onCommit?.(expressionDraftRef.current);
               }
             }}
-            className={`flex-1 w-full min-w-0 ${error ? 'border-red-400/70 ring-1 ring-red-500/20 rounded' : ''} ${
+            className={`flex-1 w-full min-w-0 ${fieldError ? 'border-red-400/70 ring-1 ring-red-500/20 rounded' : ''} ${
               isExpression ? 'font-mono text-yellow-400 border-yellow-500/50 bg-yellow-500/5' : ''
             }`}
           />
@@ -2288,7 +2442,7 @@ function PropertyField({
             id={inputId}
             aria-label={ariaLabel}
             value={selectedOptionValue}
-            disabled={readOnly}
+            disabled={readOnly || (isCommandSelect && commandLoading && selectOptions.length === 0)}
             onChange={(event) => {
               const nextOption = selectOptions.find((option) => option.domValue === event.target.value);
               const nextValue = nextOption?.rawValue ?? (
@@ -2300,10 +2454,24 @@ function PropertyField({
             }}
             className={`flex-1 bg-bg-canvas border rounded px-2 py-1 text-[12px] text-text-primary focus:outline-none focus:ring-1 appearance-none w-full min-w-0 ${controlClassName}`}
           >
-            {selectOptions.map((opt) => (
-              <option key={opt.domValue} value={opt.domValue}>
+            {selectPlaceholder ? (
+              <option value="" disabled>
+                {selectPlaceholder}
+              </option>
+            ) : null}
+            {groupedSelectOptions.ungrouped.map((opt) => (
+              <option key={opt.domValue} value={opt.domValue} disabled={opt.disabled}>
                 {opt.label}
               </option>
+            ))}
+            {groupedSelectOptions.groups.map(([groupLabel, groupOptions]) => (
+              <optgroup key={groupLabel} label={groupLabel}>
+                {groupOptions.map((opt) => (
+                  <option key={opt.domValue} value={opt.domValue} disabled={opt.disabled}>
+                    {opt.label}
+                  </option>
+                ))}
+              </optgroup>
             ))}
           </select>
         ) : null}
@@ -2336,13 +2504,13 @@ function PropertyField({
             onBlur={() => {
               onCommit?.(expressionDraftRef.current);
             }}
-            className={`flex-1 min-h-[88px] w-full min-w-0 ${error ? 'border-red-400/70 ring-1 ring-red-500/20 rounded' : ''} ${
+            className={`flex-1 min-h-[88px] w-full min-w-0 ${fieldError ? 'border-red-400/70 ring-1 ring-red-500/20 rounded' : ''} ${
               isExpression ? 'text-yellow-400 border-yellow-500/50 bg-yellow-500/5' : ''
             }`}
           />
         ) : null}
       </div>
-      {error ? <div className="mt-1 text-[11px] text-red-400">{error}</div> : null}
+      {fieldError ? <div className="mt-1 text-[11px] text-red-400">{fieldError}</div> : null}
     </div>
   );
 }
