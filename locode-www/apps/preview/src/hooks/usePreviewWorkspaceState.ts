@@ -7,6 +7,7 @@ import {
 } from '@shenbi/editor-ui';
 import type { PreviewWorkspaceState } from '../preview-types';
 import { createEmptyShellSchema } from '../editor/previewSchemaUtils';
+import { createPreviewJsonImportHandlers } from '../json-transfer';
 
 // Module-level stable notifications — same identity forever.
 const STABLE_NOTIFICATIONS = {
@@ -59,11 +60,16 @@ export function usePreviewWorkspaceState({
     statusAutoSaved: filesT('status.autoSaved'),
     statusSavedShort: filesT('status.savedShort'),
   }), [previewT, filesT]);
+  const jsonImportHandlers = useMemo(
+    () => createPreviewJsonImportHandlers(previewT),
+    [previewT],
+  );
 
   return useWorkspaceHost({
     ...options,
     createEmptySchema: createEmptyShellSchema,
     messages,
+    jsonImportHandlers,
     ...(stableDialogs ? { dialogs: stableDialogs } : {}),
     notifications: STABLE_NOTIFICATIONS,
   });

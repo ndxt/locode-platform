@@ -8,7 +8,7 @@
 // ---------------------------------------------------------------------------
 
 import { useEffect, useMemo, useRef } from 'react';
-import { RendererDocumentProvider } from '@shenbi/editor-core';
+import { RendererDocumentProvider, type FileType } from '@shenbi/editor-core';
 import type { CanvasRendererDocumentContext } from '@shenbi/editor-plugin-api';
 import type { DocumentProvider } from '@shenbi/editor-core';
 
@@ -38,7 +38,7 @@ export function useCanvasDocumentContext(options: {
 } {
   const provider = useMemo(() => new RendererDocumentProvider({
     fileId: options.fileId ?? '',
-    fileType: (options.fileType ?? 'api') as 'page' | 'api',
+    fileType: (options.fileType ?? 'api') as FileType,
   }), [options.fileId, options.fileType]);
 
   const onDirtyChangeRef = useRef(options.onDirtyChange);

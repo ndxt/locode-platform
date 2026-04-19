@@ -37,6 +37,27 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 type SaveSource = 'manual' | 'auto';
 
+export class WorkspaceHostImportValidationError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'WorkspaceHostImportValidationError';
+  }
+}
+
+export interface WorkspaceHostJsonImportHandlerArgs {
+  parsedContent: unknown;
+  fileId: string;
+  fileType: Exclude<FileType, 'page'>;
+}
+
+export type WorkspaceHostJsonImportHandler = (
+  args: WorkspaceHostJsonImportHandlerArgs,
+) => unknown | Promise<unknown>;
+
+export type WorkspaceHostJsonImportHandlers = Partial<
+  Record<Exclude<FileType, 'page'>, WorkspaceHostJsonImportHandler>
+>;
+
 export interface WorkspaceHostMessages {
   promptEnterFileName: string;
   promptConfirmClose: string;
@@ -165,6 +186,7 @@ export interface UseWorkspaceHostOptions {
   messages: WorkspaceHostMessages;
   dialogs?: WorkspaceHostDialogs;
   notifications: WorkspaceHostNotifications;
+  jsonImportHandlers?: WorkspaceHostJsonImportHandlers | undefined;
   activeDocument?: {
     fileId: string;
     fileType: FileType;
@@ -194,6 +216,7 @@ export function useWorkspaceHost({
   messages,
   dialogs,
   notifications,
+  jsonImportHandlers,
   activeDocument,
 }: UseWorkspaceHostOptions): WorkspaceHostState {
   const tabSnapshot = useTabManager(tabManager);
@@ -406,6 +429,8 @@ export function useWorkspaceHost({
   shellGenerationLockRef.current = shellGenerationLock;
   const shellGenerationReasonRef = useRef(shellGenerationReason);
   shellGenerationReasonRef.current = shellGenerationReason;
+  const jsonImportHandlersRef = useRef(jsonImportHandlers);
+  jsonImportHandlersRef.current = jsonImportHandlers;
 
   const notifyGenerationLock = useCallback(() => {
     if (!shellGenerationLockRef.current) {
@@ -658,25 +683,35 @@ export function useWorkspaceHost({
       const snap = tabSnapshotRef.current;
       const activeTab = snap.tabs.find((tab) => tab.fileId === snap.activeTabId);
 
-      if (activeTab?.kind === 'file' && activeTab.fileType === 'api') {
-        if (
-          !isRecord(parsedContent)
-          || parsedContent.type !== 'api-gateway'
-          || !Array.isArray(parsedContent.nodes)
-          || !Array.isArray(parsedContent.edges)
-        ) {
+      if (activeTab?.kind === 'file' && activeTab.fileType !== 'page') {
+        const importHandler = jsonImportHandlersRef.current?.[activeTab.fileType];
+        if (!importHandler) {
           notificationsRef.current.error(messagesRef.current.importInvalidJSON);
           return;
         }
 
-        await fileEditor.commands.execute('tab.syncState', {
-          fileId: activeTab.fileId,
-          schema: parsedContent,
-          isDirty: true,
-        });
-        setRendererSyncTick((tick) => tick + 1);
-        notificationsRef.current.success(messagesRef.current.importSuccess);
-        return;
+        try {
+          const schema = await importHandler({
+            parsedContent,
+            fileId: activeTab.fileId,
+            fileType: activeTab.fileType,
+          });
+
+          await fileEditor.commands.execute('tab.syncState', {
+            fileId: activeTab.fileId,
+            schema,
+            isDirty: true,
+          });
+          setRendererSyncTick((tick) => tick + 1);
+          notificationsRef.current.success(messagesRef.current.importSuccess);
+          return;
+        } catch (error) {
+          if (error instanceof WorkspaceHostImportValidationError) {
+            notificationsRef.current.error(error.message);
+            return;
+          }
+          throw error;
+        }
       }
 
       const schema = parsedContent as PageSchema;

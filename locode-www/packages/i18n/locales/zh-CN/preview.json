@@ -50,6 +50,7 @@
   },
   "import": {
     "invalidJSON": "文件内容不是有效的 JSON",
+    "invalidDbDocument": "JSON 不是有效的数据库 ER 文档",
     "missingBody": "JSON 缺少 body 字段，不是有效的 PageSchema",
     "success": "导入成功",
     "successPreview": "导入成功（预览模式）",

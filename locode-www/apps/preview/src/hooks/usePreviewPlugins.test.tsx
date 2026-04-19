@@ -161,7 +161,6 @@ describe('usePreviewPlugins', () => {
         filesT,
         executeAppCommand,
         vfs,
-        gitlabSyncEnabled: false,
         services,
         project,
         workspace,
@@ -201,7 +200,7 @@ describe('usePreviewPlugins', () => {
     expect(result.current.map((manifest) => manifest.id)).toContain('shenbi.plugin.files.commands');
   });
 
-  it('enables the GitLab sync plugin for shell mode when the VFS exposes the required file methods', () => {
+  it('always enables the GitLab sync plugin for shell mode', () => {
     const services = createServices();
     const project = createProject();
     const canvas = createCanvas();
@@ -225,7 +224,6 @@ describe('usePreviewPlugins', () => {
       filesT,
       executeAppCommand,
       vfs,
-      gitlabSyncEnabled: true,
       services,
       project,
       workspace,

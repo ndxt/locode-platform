@@ -64,6 +64,7 @@ import {
   type RenderMode,
   type ScenarioKey,
 } from './preview-types';
+import { resolvePreviewJsonExportPayload } from './json-transfer';
 import { createPreviewServiceContainer } from './services';
 import type { LocodeShellContext } from '../../locode-shell/src/locode/context';
 import { parseLocodeShellContext } from '../../locode-shell/src/locode/context';
@@ -99,7 +100,6 @@ export interface PreviewShellAppProps {
   title?: string;
   subtitle?: string;
   disableProjectChrome?: boolean;
-  enableGitlabSync?: boolean;
   autoOpenFileId?: string;
   userAvatarUrl?: string;
   userName?: string;
@@ -123,7 +123,6 @@ export function PreviewShellApp({
   title,
   subtitle,
   disableProjectChrome = false,
-  enableGitlabSync = true,
   autoOpenFileId,
   userAvatarUrl,
   userName,
@@ -485,22 +484,34 @@ export function PreviewShellApp({
       return;
     }
 
-    const fileNameBase = (shellSchemaName ?? activeSchema.name ?? 'schema')
-      .trim()
-      .replace(/[\\/:*?"<>|]+/g, '-')
-      .replace(/\s+/g, '-');
-    const blob = new Blob([JSON.stringify(activeSchema, null, 2)], {
+    const exportPayload = resolvePreviewJsonExportPayload({
+      activeFileTab: activeDocumentTab
+        ? {
+            fileId: activeDocumentTab.fileId,
+            fileType: activeDocumentTab.fileType,
+            fileName: activeDocumentTab.fileName,
+          }
+        : undefined,
+      activeSchema,
+      shellSchemaName,
+      sessions: fileEditor.sessions,
+    });
+    if (!exportPayload) {
+      return;
+    }
+
+    const blob = new Blob([JSON.stringify(exportPayload.content, null, 2)], {
       type: 'application/json;charset=utf-8',
     });
     const downloadUrl = window.URL.createObjectURL(blob);
     const anchor = document.createElement('a');
     anchor.href = downloadUrl;
-    anchor.download = `${fileNameBase || 'schema'}.json`;
+    anchor.download = `${exportPayload.fileNameBase}.json`;
     document.body.appendChild(anchor);
     anchor.click();
     anchor.remove();
     window.URL.revokeObjectURL(downloadUrl);
-  }, [activeSchema, shellSchemaName]);
+  }, [activeDocumentTab, activeSchema, fileEditor.sessions, shellSchemaName]);
 
   const gatewayLoader = useCallback(
     async (gatewayFileId: string) => {
@@ -749,7 +760,6 @@ export function PreviewShellApp({
     previewT: previewT as (...args: any[]) => string,
     filesT: filesT as (...args: any[]) => string,
     vfs,
-    gitlabSyncEnabled: enableGitlabSync,
     executeAppCommand,
     services,
     workspace: workspaceState,
@@ -1063,7 +1073,6 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
       ? { urlProjectIdOverride: projectBootstrap.urlProjectIdOverride }
       : {}),
     disableProjectChrome: false,
-    enableGitlabSync: false,
     ...(previewShellProps.title !== undefined ? { title: previewShellProps.title } : {}),
     ...(previewShellProps.subtitle !== undefined ? { subtitle: previewShellProps.subtitle } : {}),
     ...(previewShellProps.userName !== undefined ? { userName: previewShellProps.userName } : {}),
