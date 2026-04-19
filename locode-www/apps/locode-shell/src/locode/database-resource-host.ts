@@ -1,0 +1,868 @@
+import type { PluginFileSystemService, PluginPersistenceService } from '@shenbi/editor-plugin-api';
+import { useBackgroundTaskStore } from '@shenbi/editor-ui';
+import {
+  cloneDatabaseSchemaBundle,
+  createBlankDatabaseDocument,
+  createDatabaseSchemaBundle,
+  createEmptyDraftDatabaseSnapshot,
+  createEmptyMetadataDatabaseSnapshot,
+  type DatabaseResourceBindInput,
+  type DatabaseDiffScanEnqueueInput,
+  type DatabaseDiffScanResult,
+  type DatabaseSchemaBundle,
+  type DatabaseSchemaBundleReadInput,
+  type DatabaseResourceDraftOpenInput,
+  type DatabaseResourceDraftOpenResult,
+  type DatabaseERDocument,
+  mapBackendDatabaseTypeToDatabaseType,
+  normalizeDatabaseDocument,
+  type DatabaseResourceCreateInput,
+  type DatabaseResourceDetail,
+  type DatabaseResourceListItem,
+  type DatabaseResourceListResult,
+  type DatabaseResourceReferenceListResult,
+  type DatabaseResourceSummary,
+  type DatabaseResourceUnbindInput,
+  type DatabaseResourceUpdateInput,
+  type PhysicalDatabaseSnapshot,
+  type PhysicalDriftResult,
+} from '@shenbi/editor-plugin-database-er';
+import {
+  bindExistingLocodeDatabaseResourceWorkflow,
+  createAndBindLocodeDatabaseResourceWorkflow,
+  updateLocodeDatabaseResourceWorkflow,
+  type LocodeDatabaseResourceApi,
+} from './database-resources';
+import {
+  findLocodeDatabaseDraftBindingByFileId,
+  findLocodeDatabaseDraftBindingByServiceId,
+  getLocodeDatabaseDraftFileName,
+  listLocodeDatabaseDraftBindings,
+  removeLocodeDatabaseDraftBindingByServiceId,
+  upsertLocodeDatabaseDraftBinding,
+} from './database-draft-bindings';
+
+// 数据库加载读侧维护文档见 README.database-resource-loading.md。
+interface FileOptionLike {
+  label: string;
+  rawValue: string;
+}
+
+export interface LocodeDatabaseCommandContext {
+  applicationId?: string;
+  topUnit?: string;
+  userCode?: string;
+  filesystem?: PluginFileSystemService;
+  persistence?: PluginPersistenceService;
+  openTab?: (fileId: string) => Promise<void>;
+}
+
+const shallowSchemaInflightReads = new Map<
+  string,
+  Promise<
+    | { schemaBundle: DatabaseSchemaBundle; scanError?: undefined }
+    | { schemaBundle?: undefined; scanError: string }
+  >
+>();
+const shallowSchemaSuccessReads = new Map<string, DatabaseSchemaBundle>();
+const shallowSchemaFailedReads = new Map<string, string>();
+const authoritativeSchemaInflightReads = new Map<string, Promise<DatabaseDiffScanResult>>();
+const authoritativeSchemaSuccessReads = new Map<string, DatabaseSchemaBundle>();
+const authoritativeSchemaVersions = new Map<string, number>();
+
+function getDatabaseDiffTaskId(serviceId: string) {
+  return `database-diff:${serviceId}`;
+}
+
+function getSchemaVersion(serviceId: string): number {
+  return authoritativeSchemaVersions.get(serviceId) ?? 0;
+}
+
+function bumpSchemaVersion(serviceId: string): void {
+  authoritativeSchemaVersions.set(serviceId, getSchemaVersion(serviceId) + 1);
+}
+
+function getAvailableDatabaseFileOptions(filesystem: PluginFileSystemService): FileOptionLike[] {
+  return (filesystem.queryFileOptions?.('db') ?? []).filter(
+    (item): item is FileOptionLike =>
+      Boolean(item) && typeof item.label === 'string' && typeof item.rawValue === 'string',
+  );
+}
+
+function requireFilesystem(context: LocodeDatabaseCommandContext): PluginFileSystemService {
+  if (!context.filesystem) {
+    throw new Error('当前工作区文件系统不可用');
+  }
+  return context.filesystem;
+}
+
+function requirePersistence(context: LocodeDatabaseCommandContext): PluginPersistenceService {
+  if (!context.persistence) {
+    throw new Error('当前工作区持久化服务不可用');
+  }
+  return context.persistence;
+}
+
+function requireApplicationId(context: LocodeDatabaseCommandContext): string {
+  if (!context.applicationId) {
+    throw new Error('当前应用未初始化，暂时无法创建数据库资源');
+  }
+  return context.applicationId;
+}
+
+function requireTopUnit(context: LocodeDatabaseCommandContext): string {
+  if (!context.topUnit) {
+    throw new Error('当前登录态缺少 topUnit，暂时无法创建数据库资源');
+  }
+  return context.topUnit;
+}
+
+function buildDisabledReason(context: LocodeDatabaseCommandContext): string | undefined {
+  if (!context.applicationId) {
+    return '当前应用未初始化，暂时无法创建数据库资源';
+  }
+  if (!context.topUnit) {
+    return '当前登录态缺少 topUnit，暂时无法创建数据库资源';
+  }
+  if (!context.filesystem || !context.persistence) {
+    return '当前工作区尚未初始化完成，请稍后再试';
+  }
+  return undefined;
+}
+
+function syncDraftDocumentMetadata(
+  document: DatabaseERDocument,
+  resource: DatabaseResourceSummary,
+): DatabaseERDocument {
+  const nextDatabaseType = mapBackendDatabaseTypeToDatabaseType(resource.dbtype);
+  if (document.name === resource.serviceName && document.databaseType === nextDatabaseType) {
+    return document;
+  }
+  return {
+    ...document,
+    name: resource.serviceName,
+    databaseType: nextDatabaseType,
+  };
+}
+
+function buildStoredResourceSummary(binding: {
+  serviceId: string;
+  serviceName: string;
+  dbtype?: DatabaseResourceSummary['dbtype'];
+  serviceUrl?: string;
+  serviceDesc?: string;
+  asDefault?: string;
+}): DatabaseResourceSummary {
+  return {
+    serviceId: binding.serviceId,
+    serviceName: binding.serviceName,
+    ...(binding.dbtype ? { dbtype: binding.dbtype } : {}),
+    ...(binding.serviceUrl ? { serviceUrl: binding.serviceUrl } : {}),
+    ...(binding.serviceDesc ? { serviceDesc: binding.serviceDesc } : {}),
+    ...(binding.asDefault ? { asDefault: binding.asDefault } : {}),
+  };
+}
+
+function getScanErrorMessage(error: unknown): string {
+  if (error instanceof Error && error.message) {
+    return error.message;
+  }
+  return '物理表读取失败，可稍后重试';
+}
+
+function cloneSchemaBundleReadResult(
+  result:
+    | { schemaBundle: DatabaseSchemaBundle; scanError?: undefined }
+    | { schemaBundle?: undefined; scanError: string },
+) {
+  if (result.schemaBundle) {
+    return {
+      schemaBundle: cloneDatabaseSchemaBundle(result.schemaBundle),
+    };
+  }
+  return {
+    scanError: result.scanError,
+  };
+}
+
+function createPhysicalOnlyDrift(physical: PhysicalDatabaseSnapshot): PhysicalDriftResult {
+  return {
+    tables: physical.tables.map((table) => ({
+      tableName: table.tableName,
+      status: 'physical_only' as const,
+      physicalTable: {
+        ...table,
+        position: { ...table.position },
+        columns: table.columns.map((column) => ({ ...column })),
+      },
+      columns: table.columns.map((column) => ({
+        columnName: column.name,
+        status: 'physical_only' as const,
+        physicalColumn: { ...column },
+      })),
+      columnDriftCount: table.columns.length,
+    })),
+    matchedCount: 0,
+    metadataMissingCount: 0,
+    physicalOnlyCount: physical.tables.length,
+    driftedTableCount: physical.tables.length,
+    driftedColumnCount: physical.tables.reduce((sum, table) => sum + table.columns.length, 0),
+  };
+}
+
+function createShallowSchemaBundle(resource: DatabaseResourceSummary, physical: PhysicalDatabaseSnapshot) {
+  const databaseType = mapBackendDatabaseTypeToDatabaseType(resource.dbtype);
+  return createDatabaseSchemaBundle({
+    draft: createEmptyDraftDatabaseSnapshot({
+      id: resource.serviceId,
+      name: resource.serviceName,
+      databaseType,
+    }),
+    metadata: createEmptyMetadataDatabaseSnapshot({
+      id: resource.serviceId,
+      name: resource.serviceName,
+      databaseType,
+    }),
+    physical,
+    physicalDrift: createPhysicalOnlyDrift(physical),
+  });
+}
+
+function clearPhysicalSchemaCache(serviceId: string | undefined) {
+  if (!serviceId) {
+    return;
+  }
+  shallowSchemaInflightReads.delete(serviceId);
+  shallowSchemaSuccessReads.delete(serviceId);
+  shallowSchemaFailedReads.delete(serviceId);
+  authoritativeSchemaInflightReads.delete(serviceId);
+  authoritativeSchemaSuccessReads.delete(serviceId);
+  bumpSchemaVersion(serviceId);
+  useBackgroundTaskStore.getState().removeTask(getDatabaseDiffTaskId(serviceId));
+}
+
+async function readShallowSchemaBundleOnce(
+  api: LocodeDatabaseResourceApi,
+  resource: DatabaseResourceSummary,
+  options?: {
+    refreshSchemaBundle?: boolean;
+  },
+): Promise<
+  | { schemaBundle: DatabaseSchemaBundle; scanError?: undefined }
+  | { schemaBundle?: undefined; scanError: string }
+> {
+  const serviceId = resource.serviceId;
+  if (!serviceId) {
+    try {
+      return {
+        schemaBundle: createShallowSchemaBundle(resource, await api.readPhysicalSchema(resource, {
+          includeColumns: false,
+        })),
+      };
+    } catch (error) {
+      return {
+        scanError: getScanErrorMessage(error),
+      };
+    }
+  }
+
+  if (options?.refreshSchemaBundle) {
+    shallowSchemaSuccessReads.delete(serviceId);
+    shallowSchemaFailedReads.delete(serviceId);
+  }
+
+  const cachedSchemaBundle = shallowSchemaSuccessReads.get(serviceId);
+  if (cachedSchemaBundle) {
+    return {
+      schemaBundle: cloneDatabaseSchemaBundle(cachedSchemaBundle),
+    };
+  }
+
+  const cachedFailure = shallowSchemaFailedReads.get(serviceId);
+  if (cachedFailure) {
+    return {
+      scanError: cachedFailure,
+    };
+  }
+
+  const inflight = shallowSchemaInflightReads.get(serviceId);
+  if (inflight) {
+    return cloneSchemaBundleReadResult(await inflight);
+  }
+
+  const request = api
+    .readPhysicalSchema(resource, {
+      includeColumns: false,
+    })
+    .then((physicalSnapshot) => {
+      const schemaBundle = createShallowSchemaBundle(resource, physicalSnapshot);
+      shallowSchemaSuccessReads.set(serviceId, cloneDatabaseSchemaBundle(schemaBundle));
+      shallowSchemaFailedReads.delete(serviceId);
+      return {
+        schemaBundle: cloneDatabaseSchemaBundle(schemaBundle),
+      };
+    })
+    .catch((error) => {
+      const scanError = getScanErrorMessage(error);
+      shallowSchemaSuccessReads.delete(serviceId);
+      shallowSchemaFailedReads.set(serviceId, scanError);
+      return {
+        scanError,
+      };
+    })
+    .finally(() => {
+      shallowSchemaInflightReads.delete(serviceId);
+    });
+
+  shallowSchemaInflightReads.set(serviceId, request);
+  return cloneSchemaBundleReadResult(await request);
+}
+
+function readCachedSchemaBundle(
+  resource: DatabaseResourceSummary,
+): DatabaseSchemaBundle | undefined {
+  const serviceId = resource.serviceId;
+  if (!serviceId) {
+    return undefined;
+  }
+  const cachedBundle =
+    authoritativeSchemaSuccessReads.get(serviceId) ?? shallowSchemaSuccessReads.get(serviceId);
+  return cachedBundle ? cloneDatabaseSchemaBundle(cachedBundle) : undefined;
+}
+
+async function ensureLocodeDatabaseResourceDraft(
+  context: LocodeDatabaseCommandContext,
+  resource: DatabaseResourceSummary,
+): Promise<{ fileId: string; document: DatabaseERDocument }> {
+  const applicationId = requireApplicationId(context);
+  const filesystem = requireFilesystem(context);
+  const persistence = requirePersistence(context);
+  const fileOptions = getAvailableDatabaseFileOptions(filesystem);
+  const existingFileIds = new Set(fileOptions.map((item) => item.rawValue));
+  const expectedDraftFileName = getLocodeDatabaseDraftFileName(resource.serviceId);
+
+  const binding = await findLocodeDatabaseDraftBindingByServiceId(
+    persistence,
+    applicationId,
+    resource.serviceId,
+  );
+  let fileId = binding && existingFileIds.has(binding.fileId) ? binding.fileId : undefined;
+  if (!fileId) {
+    fileId = fileOptions.find((item) => item.label === expectedDraftFileName)?.rawValue;
+  }
+
+  const blankDocument = createBlankDatabaseDocument(
+    resource.serviceName,
+    mapBackendDatabaseTypeToDatabaseType(resource.dbtype),
+  );
+
+  let document = blankDocument;
+  let shouldWriteDocument = false;
+  if (fileId) {
+    const content = await filesystem.readFile(fileId).catch(() => undefined);
+    if (content) {
+      const normalizedDocument = normalizeDatabaseDocument(content, resource.serviceName);
+      document = syncDraftDocumentMetadata(normalizedDocument, resource);
+      shouldWriteDocument =
+        document.name !== normalizedDocument.name ||
+        document.databaseType !== normalizedDocument.databaseType;
+    } else {
+      document = blankDocument;
+      shouldWriteDocument = true;
+    }
+  } else {
+    fileId = await filesystem.createFile(
+      expectedDraftFileName,
+      'db',
+      blankDocument as unknown as Record<string, unknown>,
+    );
+  }
+
+  if (shouldWriteDocument) {
+    await filesystem.writeFile(fileId, document as unknown as Record<string, unknown>);
+  }
+
+  await upsertLocodeDatabaseDraftBinding(persistence, {
+    applicationId,
+    fileId,
+    serviceId: resource.serviceId,
+    serviceName: resource.serviceName,
+    ...(resource.dbtype ? { dbtype: resource.dbtype } : {}),
+    ...(resource.serviceUrl ? { serviceUrl: resource.serviceUrl } : {}),
+    ...(resource.serviceDesc ? { serviceDesc: resource.serviceDesc } : {}),
+    ...(resource.asDefault ? { asDefault: resource.asDefault } : {}),
+    updatedAt: new Date().toISOString(),
+  });
+
+  return {
+    fileId,
+    document,
+  };
+}
+
+async function resolveResourceForDraft(
+  context: LocodeDatabaseCommandContext,
+  api: LocodeDatabaseResourceApi,
+  input: DatabaseResourceDraftOpenInput,
+): Promise<DatabaseResourceSummary | undefined> {
+  if (input.resource) {
+    return input.resource;
+  }
+
+  if (!input.fileId) {
+    return undefined;
+  }
+
+  const applicationId = requireApplicationId(context);
+  const persistence = requirePersistence(context);
+  const binding = await findLocodeDatabaseDraftBindingByFileId(
+    persistence,
+    applicationId,
+    input.fileId,
+  );
+  if (!binding) {
+    return undefined;
+  }
+
+  return buildStoredResourceSummary(binding);
+}
+
+async function resolveDraftFileId(
+  context: LocodeDatabaseCommandContext,
+  resource: DatabaseResourceSummary,
+  fileId?: string,
+): Promise<string | undefined> {
+  if (fileId) {
+    return fileId;
+  }
+
+  if (!context.applicationId || !context.persistence) {
+    return undefined;
+  }
+
+  const binding = await findLocodeDatabaseDraftBindingByServiceId(
+    context.persistence,
+    context.applicationId,
+    resource.serviceId,
+  );
+  return binding?.fileId;
+}
+
+async function finalizeDraftOpen(
+  context: LocodeDatabaseCommandContext,
+  resource: DatabaseResourceSummary,
+  options?: {
+    openTab?: boolean;
+    schemaBundle?: DatabaseSchemaBundle;
+    schemaBundleSource?: DatabaseResourceDraftOpenResult['schemaBundleSource'];
+    scanError?: string;
+  },
+): Promise<DatabaseResourceDraftOpenResult> {
+  const { fileId, document } = await ensureLocodeDatabaseResourceDraft(context, resource);
+
+  if (options?.openTab !== false) {
+    await context.openTab?.(fileId);
+  }
+
+  return {
+    resource,
+    fileId,
+    document,
+    ...(options?.schemaBundle ? { schemaBundle: options.schemaBundle } : {}),
+    ...(options?.schemaBundleSource ? { schemaBundleSource: options.schemaBundleSource } : {}),
+    ...(options?.scanError ? { scanError: options.scanError } : {}),
+  };
+}
+
+export async function listLocodeDatabaseResourceList(
+  context: LocodeDatabaseCommandContext,
+  api: LocodeDatabaseResourceApi,
+): Promise<DatabaseResourceListResult> {
+  const disabledReason = buildDisabledReason(context);
+  if (!context.applicationId) {
+    return {
+      resources: [],
+      canCreate: false,
+      ...(disabledReason ? { disabledReason } : {}),
+    };
+  }
+
+  const resources = await api.listResources({ applicationId: context.applicationId });
+  const items: DatabaseResourceListItem[] =
+    context.persistence && context.filesystem
+      ? await (async () => {
+          const bindings = await listLocodeDatabaseDraftBindings(
+            context.persistence!,
+            context.applicationId!,
+          );
+          const fileOptions = getAvailableDatabaseFileOptions(context.filesystem!);
+          const existingFileIds = new Set(fileOptions.map((item) => item.rawValue));
+          const bindingByServiceId = new Map(
+            bindings.map((binding) => [binding.serviceId, binding]),
+          );
+
+          return resources.map((resource) => {
+            const binding = bindingByServiceId.get(resource.serviceId);
+            return {
+              ...resource,
+              ...(binding && existingFileIds.has(binding.fileId)
+                ? { draftFileId: binding.fileId }
+                : {}),
+            };
+          });
+        })()
+      : resources;
+
+  return {
+    resources: items,
+    canCreate: !disabledReason,
+    ...(disabledReason ? { disabledReason } : {}),
+  };
+}
+
+export async function listLocodeReferenceableDatabaseResources(
+  context: LocodeDatabaseCommandContext,
+  api: LocodeDatabaseResourceApi,
+): Promise<DatabaseResourceReferenceListResult> {
+  const disabledReason = buildDisabledReason(context);
+  if (!context.applicationId || !context.topUnit) {
+    return {
+      resources: [],
+      canBind: false,
+      ...(disabledReason ? { disabledReason } : {}),
+    };
+  }
+
+  const [allResources, boundResources] = await Promise.all([
+    api.listAllResources({ topUnit: context.topUnit }),
+    api.listResources({ applicationId: context.applicationId }),
+  ]);
+  const boundIds = new Set(boundResources.map((resource) => resource.serviceId));
+
+  return {
+    resources: allResources.filter((resource) => !boundIds.has(resource.serviceId)),
+    canBind: !disabledReason,
+    ...(disabledReason ? { disabledReason } : {}),
+  };
+}
+
+export async function openLocodeDatabaseResourceDraft(
+  context: LocodeDatabaseCommandContext,
+  api: LocodeDatabaseResourceApi,
+  input: DatabaseResourceDraftOpenInput,
+): Promise<DatabaseResourceDraftOpenResult | undefined> {
+  const resource = await resolveResourceForDraft(context, api, input);
+  if (!resource) {
+    return undefined;
+  }
+
+  const cachedAuthoritativeSchemaBundle = input.refreshSchemaBundle
+    ? undefined
+    : readCachedSchemaBundle(resource);
+  if (cachedAuthoritativeSchemaBundle) {
+    return await finalizeDraftOpen(context, resource, {
+      ...(input.openTab !== undefined ? { openTab: input.openTab } : {}),
+      schemaBundle: cachedAuthoritativeSchemaBundle,
+      schemaBundleSource: authoritativeSchemaSuccessReads.has(resource.serviceId) ? 'cached' : 'shallow',
+    });
+  }
+
+  const schemaRead = await readShallowSchemaBundleOnce(api, resource, {
+    ...(input.refreshSchemaBundle !== undefined
+      ? { refreshSchemaBundle: input.refreshSchemaBundle }
+      : {}),
+  });
+  if (schemaRead.schemaBundle) {
+    return await finalizeDraftOpen(context, resource, {
+      ...(input.openTab !== undefined ? { openTab: input.openTab } : {}),
+      schemaBundle: schemaRead.schemaBundle,
+      schemaBundleSource: 'shallow',
+    });
+  }
+
+  return await finalizeDraftOpen(context, resource, {
+    ...(input.openTab !== undefined ? { openTab: input.openTab } : {}),
+    scanError: schemaRead.scanError,
+  });
+}
+
+export async function enqueueLocodeDatabaseDiffScan(
+  context: LocodeDatabaseCommandContext,
+  api: LocodeDatabaseResourceApi,
+  input: DatabaseDiffScanEnqueueInput,
+): Promise<DatabaseDiffScanResult | undefined> {
+  const resource = await resolveResourceForDraft(context, api, input);
+  if (!resource?.serviceId) {
+    return undefined;
+  }
+
+  const serviceId = resource.serviceId;
+  const taskId = getDatabaseDiffTaskId(serviceId);
+  const existingRequest = authoritativeSchemaInflightReads.get(serviceId);
+  if (existingRequest) {
+    return await existingRequest;
+  }
+
+    if (input.force) {
+      authoritativeSchemaSuccessReads.delete(serviceId);
+    } else {
+      const cachedSchemaBundle = authoritativeSchemaSuccessReads.get(serviceId);
+      if (cachedSchemaBundle) {
+        const total =
+          cachedSchemaBundle.physical.tables.length
+          + cachedSchemaBundle.draft.tables.length
+          + cachedSchemaBundle.metadata.tables.length;
+        return {
+          taskId,
+          status: 'success',
+          message: `数据库 Diff 完成 ${total}/${total}`,
+        };
+    }
+  }
+
+  let request!: Promise<DatabaseDiffScanResult>;
+  request = (async () => {
+    const draftFileId = await resolveDraftFileId(context, resource, input.fileId);
+    const taskStore = useBackgroundTaskStore.getState();
+    const version = getSchemaVersion(serviceId);
+    const startedAt = Date.now();
+    taskStore.upsertTask({
+      taskId,
+      kind: 'database-diff',
+      title: `数据库 Diff · ${resource.serviceName}`,
+      status: 'running',
+      current: 0,
+      total: 0,
+      ...(draftFileId ? { fileId: draftFileId } : {}),
+      resourceId: serviceId,
+      message: '读取真实表',
+      startedAt,
+    });
+
+    try {
+      const schemaBundle = await api.scanSchemaBundle(resource, {
+        concurrency: 4,
+        onProgress: ({ current, total, message }) => {
+          if (getSchemaVersion(serviceId) !== version) {
+            return;
+          }
+          taskStore.upsertTask({
+            taskId,
+            kind: 'database-diff',
+            title: `数据库 Diff · ${resource.serviceName}`,
+            status: 'running',
+            current,
+            total,
+            ...(draftFileId ? { fileId: draftFileId } : {}),
+            resourceId: serviceId,
+            message: message ?? `数据库 Diff ${current}/${total}`,
+            startedAt,
+          });
+        },
+      });
+
+      if (getSchemaVersion(serviceId) !== version) {
+        taskStore.removeTask(taskId);
+        return {
+          taskId,
+          status: 'error' as const,
+          message: '数据库 Diff 结果已失效',
+        };
+      }
+
+      authoritativeSchemaSuccessReads.set(serviceId, cloneDatabaseSchemaBundle(schemaBundle));
+      shallowSchemaSuccessReads.set(serviceId, cloneDatabaseSchemaBundle(schemaBundle));
+      shallowSchemaFailedReads.delete(serviceId);
+      const total =
+        schemaBundle.physical.tables.length
+        + schemaBundle.draft.tables.length
+        + schemaBundle.metadata.tables.length;
+      const summaryMessage = `数据库 Diff 完成 ${total}/${total}`;
+      taskStore.upsertTask({
+        taskId,
+        kind: 'database-diff',
+        title: `数据库 Diff · ${resource.serviceName}`,
+        status: 'success',
+        current: total,
+        total,
+        ...(draftFileId ? { fileId: draftFileId } : {}),
+        resourceId: serviceId,
+        message: summaryMessage,
+        startedAt,
+      });
+      return {
+        taskId,
+        status: 'success' as const,
+        message: summaryMessage,
+      };
+    } catch (error) {
+      if (getSchemaVersion(serviceId) !== version) {
+        taskStore.removeTask(taskId);
+        return {
+          taskId,
+          status: 'error' as const,
+          message: '数据库 Diff 结果已失效',
+        };
+      }
+
+      const task = useBackgroundTaskStore.getState().tasks[taskId];
+      const current = task?.current ?? 0;
+      const total = task?.total ?? 0;
+      const message = getScanErrorMessage(error);
+      taskStore.upsertTask({
+        taskId,
+        kind: 'database-diff',
+        title: `数据库 Diff · ${resource.serviceName}`,
+        status: 'error',
+        current,
+        total,
+        ...(draftFileId ? { fileId: draftFileId } : {}),
+        resourceId: serviceId,
+        message,
+        startedAt: task?.startedAt ?? startedAt,
+      });
+      return {
+        taskId,
+        status: 'error' as const,
+        message,
+      };
+    } finally {
+      if (authoritativeSchemaInflightReads.get(serviceId) === request) {
+        authoritativeSchemaInflightReads.delete(serviceId);
+      }
+    }
+  })();
+
+  authoritativeSchemaInflightReads.set(serviceId, request);
+  return await request;
+}
+
+export async function readCachedLocodeDatabaseSchemaBundle(
+  context: LocodeDatabaseCommandContext,
+  api: LocodeDatabaseResourceApi,
+  input: DatabaseSchemaBundleReadInput,
+): Promise<DatabaseSchemaBundle | undefined> {
+  const resource = await resolveResourceForDraft(context, api, input);
+  if (!resource) {
+    return undefined;
+  }
+
+  return readCachedSchemaBundle(resource);
+}
+
+export async function getLocodeDatabaseResourceDetail(
+  _context: LocodeDatabaseCommandContext,
+  api: LocodeDatabaseResourceApi,
+  input: { resourceId: string },
+): Promise<DatabaseResourceDetail> {
+  return await api.getResourceDetail(input);
+}
+
+export async function testLocodeDatabaseResourceConnection(
+  context: LocodeDatabaseCommandContext,
+  api: LocodeDatabaseResourceApi,
+  input: DatabaseResourceCreateInput,
+): Promise<void> {
+  const topUnit = requireTopUnit(context);
+  await api.testConnection({
+    ...input,
+    topUnit,
+  });
+}
+
+export async function bindLocodeDatabaseResource(
+  context: LocodeDatabaseCommandContext,
+  api: LocodeDatabaseResourceApi,
+  input: DatabaseResourceBindInput,
+): Promise<DatabaseResourceDraftOpenResult> {
+  const applicationId = requireApplicationId(context);
+  const topUnit = requireTopUnit(context);
+
+  const workflowResult = await bindExistingLocodeDatabaseResourceWorkflow(api, {
+    applicationId,
+    topUnit,
+    resource: input.resource,
+  });
+
+  clearPhysicalSchemaCache(workflowResult.resource.serviceId);
+  if (workflowResult.physicalSnapshot && workflowResult.resource.serviceId) {
+    shallowSchemaSuccessReads.set(
+      workflowResult.resource.serviceId,
+      createShallowSchemaBundle(workflowResult.resource, workflowResult.physicalSnapshot),
+    );
+    shallowSchemaFailedReads.delete(workflowResult.resource.serviceId);
+  }
+
+  return await finalizeDraftOpen(context, workflowResult.resource, {
+    openTab: input.openTab ?? true,
+    ...(workflowResult.physicalSnapshot
+      ? { schemaBundle: createShallowSchemaBundle(workflowResult.resource, workflowResult.physicalSnapshot) }
+      : {}),
+    ...(workflowResult.physicalSnapshot ? { schemaBundleSource: 'shallow' as const } : {}),
+    ...(workflowResult.scanError ? { scanError: workflowResult.scanError } : {}),
+  });
+}
+
+export async function createAndBindLocodeDatabaseResource(
+  context: LocodeDatabaseCommandContext,
+  api: LocodeDatabaseResourceApi,
+  input: DatabaseResourceCreateInput,
+): Promise<DatabaseResourceDraftOpenResult> {
+  const applicationId = requireApplicationId(context);
+  const topUnit = requireTopUnit(context);
+  const workflowResult = await createAndBindLocodeDatabaseResourceWorkflow(api, {
+    applicationId,
+    topUnit,
+    ...(context.userCode ? { userCode: context.userCode } : {}),
+    resource: {
+      ...input,
+      topUnit,
+    },
+  });
+  if (workflowResult.physicalSnapshot && workflowResult.resource.serviceId) {
+    shallowSchemaSuccessReads.set(
+      workflowResult.resource.serviceId,
+      createShallowSchemaBundle(workflowResult.resource, workflowResult.physicalSnapshot),
+    );
+    shallowSchemaFailedReads.delete(workflowResult.resource.serviceId);
+  }
+
+  return await finalizeDraftOpen(context, workflowResult.resource, {
+    openTab: true,
+    ...(workflowResult.physicalSnapshot
+      ? { schemaBundle: createShallowSchemaBundle(workflowResult.resource, workflowResult.physicalSnapshot) }
+      : {}),
+    ...(workflowResult.physicalSnapshot ? { schemaBundleSource: 'shallow' as const } : {}),
+    ...(workflowResult.scanError ? { scanError: workflowResult.scanError } : {}),
+  });
+}
+
+export async function updateLocodeDatabaseResource(
+  context: LocodeDatabaseCommandContext,
+  api: LocodeDatabaseResourceApi,
+  input: DatabaseResourceUpdateInput,
+): Promise<DatabaseResourceSummary> {
+  const topUnit = requireTopUnit(context);
+  const updatedResource = await updateLocodeDatabaseResourceWorkflow(api, {
+    topUnit,
+    resource: input,
+  });
+  clearPhysicalSchemaCache(updatedResource.serviceId);
+  return updatedResource;
+}
+
+export async function unbindLocodeDatabaseResource(
+  context: LocodeDatabaseCommandContext,
+  api: LocodeDatabaseResourceApi,
+  input: DatabaseResourceUnbindInput,
+): Promise<void> {
+  const applicationId = requireApplicationId(context);
+  const persistence = requirePersistence(context);
+
+  await api.unbindResource({
+    applicationId,
+    resourceId: input.resourceId,
+  });
+  await removeLocodeDatabaseDraftBindingByServiceId(persistence, applicationId, input.resourceId);
+  clearPhysicalSchemaCache(input.resourceId);
+}

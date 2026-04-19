@@ -19,11 +19,19 @@ export default defineConfig(({ command }) => ({
     proxy: {
       '/apis/locode': {
         target: 'https://cloud.centit.com/locode/v2',
-        // target: 'http://192.168.133.23:8080',
-        // target: 'http://localhost:8080',
         changeOrigin: true,
         rewrite: (path) => path.replace(/^\/apis\/locode/, '/api'),
       },
+      // '/apis/locode': {
+      //   target: 'http://192.168.134.250:30659',
+      //   changeOrigin: true,
+      //   rewrite: (path) => path.replace(/^\/apis\/locode/, '/apis'),
+      // },
+      // '/apis/locode': {
+      //   target: 'http://192.168.133.23:8080',
+      //   changeOrigin: true,
+      //   rewrite: (path) => path.replace(/^\/apis\/locode/, '/apis'),
+      // },
       '^/api(?:/|$)': {
         target: 'http://localhost:3100',
         changeOrigin: true,

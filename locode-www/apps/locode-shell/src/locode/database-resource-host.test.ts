@@ -1,0 +1,675 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { PluginFileSystemService, PluginPersistenceService } from '@shenbi/editor-plugin-api';
+import { useBackgroundTaskStore } from '@shenbi/editor-ui';
+import {
+  createDatabaseSchemaBundle,
+  createEmptyDraftDatabaseSnapshot,
+  createEmptyMetadataDatabaseSnapshot,
+  type DatabaseSchemaBundle,
+  type PhysicalDatabaseSnapshot,
+} from '@shenbi/editor-plugin-database-er';
+import type { LocodeDatabaseResourceApi } from './database-resources';
+import {
+  enqueueLocodeDatabaseDiffScan,
+  listLocodeDatabaseResourceList,
+  listLocodeReferenceableDatabaseResources,
+  openLocodeDatabaseResourceDraft,
+  readCachedLocodeDatabaseSchemaBundle,
+  testLocodeDatabaseResourceConnection,
+  unbindLocodeDatabaseResource,
+  type LocodeDatabaseCommandContext,
+} from './database-resource-host';
+
+function createMemoryPersistence(): PluginPersistenceService {
+  const storage = new Map<string, unknown>();
+  return {
+    getJSON: vi.fn(async (namespace, key) => storage.get(`${namespace}:${key}`) as any),
+    setJSON: vi.fn(async (namespace, key, value) => {
+      storage.set(`${namespace}:${key}`, value);
+    }),
+    remove: vi.fn(async (namespace, key) => {
+      storage.delete(`${namespace}:${key}`);
+    }),
+  };
+}
+
+function createMemoryFilesystem(): PluginFileSystemService & {
+  files: Map<string, { name: string; content: Record<string, unknown> }>;
+} {
+  const files = new Map<string, { name: string; content: Record<string, unknown> }>();
+  let counter = 0;
+
+  return {
+    files,
+    createFile: vi.fn(async (name, _fileType, content) => {
+      counter += 1;
+      const fileId = `file-${counter}`;
+      files.set(fileId, { name, content });
+      return fileId;
+    }),
+    readFile: vi.fn(async (fileId) => {
+      const file = files.get(fileId);
+      if (!file) {
+        throw new Error(`missing file: ${fileId}`);
+      }
+      return file.content;
+    }),
+    writeFile: vi.fn(async (fileId, content) => {
+      const file = files.get(fileId);
+      if (!file) {
+        throw new Error(`missing file: ${fileId}`);
+      }
+      files.set(fileId, {
+        ...file,
+        content,
+      });
+    }),
+    deleteFile: vi.fn(async (fileId) => {
+      files.delete(fileId);
+    }),
+    queryFileOptions: vi.fn(() =>
+      Array.from(files.entries()).map(([rawValue, file]) => ({
+        label: file.name,
+        rawValue,
+      })),
+    ),
+  };
+}
+
+function createPhysicalSnapshot(resource: { serviceId: string; serviceName: string }, tables: PhysicalDatabaseSnapshot['tables'] = []): PhysicalDatabaseSnapshot {
+  return {
+    id: resource.serviceId,
+    name: resource.serviceName,
+    databaseType: 'postgresql',
+    tables,
+  };
+}
+
+function createSchemaBundle(
+  resource: { serviceId: string; serviceName: string },
+  options?: {
+    draftTables?: DatabaseSchemaBundle['draft']['tables'];
+    metadataTables?: DatabaseSchemaBundle['metadata']['tables'];
+    physicalTables?: PhysicalDatabaseSnapshot['tables'];
+  },
+): DatabaseSchemaBundle {
+  const draftTables = options?.draftTables ?? [];
+  const metadataTables = options?.metadataTables ?? [];
+  const physicalTables = options?.physicalTables ?? [];
+  const metadataByName = new Map(metadataTables.map((table) => [table.tableName.toUpperCase(), table]));
+  const physicalByName = new Map(physicalTables.map((table) => [table.tableName.toUpperCase(), table]));
+
+  return createDatabaseSchemaBundle({
+    draft: {
+      ...createEmptyDraftDatabaseSnapshot({
+        id: resource.serviceId,
+        name: resource.serviceName,
+        databaseType: 'postgresql',
+      }),
+      tables: draftTables,
+    },
+    metadata: {
+      ...createEmptyMetadataDatabaseSnapshot({
+        id: resource.serviceId,
+        name: resource.serviceName,
+        databaseType: 'postgresql',
+      }),
+      tables: metadataTables,
+    },
+    physical: createPhysicalSnapshot(resource, physicalTables),
+    physicalDrift: {
+      tables: [
+        ...metadataTables.map((table) => {
+          const physicalTable = physicalByName.get(table.tableName.toUpperCase());
+          return physicalTable
+            ? {
+                tableName: table.tableName,
+                status: 'matched' as const,
+                metadataTable: table,
+                physicalTable,
+                columns: [],
+                columnDriftCount: 0,
+              }
+            : {
+                tableName: table.tableName,
+                status: 'metadata_missing_in_physical' as const,
+                metadataTable: table,
+                columns: table.columns.map((column) => ({
+                  columnName: column.name,
+                  status: 'metadata_missing_in_physical' as const,
+                  metadataColumn: column,
+                })),
+                columnDriftCount: table.columns.length,
+              };
+        }),
+        ...physicalTables
+          .filter((table) => !metadataByName.has(table.tableName.toUpperCase()))
+          .map((table) => ({
+            tableName: table.tableName,
+            status: 'physical_only' as const,
+            physicalTable: table,
+            columns: table.columns.map((column) => ({
+              columnName: column.name,
+              status: 'physical_only' as const,
+              physicalColumn: column,
+            })),
+            columnDriftCount: table.columns.length,
+          })),
+      ],
+      matchedCount: metadataTables.filter((table) => physicalByName.has(table.tableName.toUpperCase())).length,
+      metadataMissingCount: metadataTables.filter((table) => !physicalByName.has(table.tableName.toUpperCase())).length,
+      physicalOnlyCount: physicalTables.filter((table) => !metadataByName.has(table.tableName.toUpperCase())).length,
+      driftedTableCount:
+        metadataTables.filter((table) => !physicalByName.has(table.tableName.toUpperCase())).length
+        + physicalTables.filter((table) => !metadataByName.has(table.tableName.toUpperCase())).length,
+      driftedColumnCount:
+        metadataTables
+          .filter((table) => !physicalByName.has(table.tableName.toUpperCase()))
+          .reduce((sum, table) => sum + table.columns.length, 0)
+        + physicalTables
+          .filter((table) => !metadataByName.has(table.tableName.toUpperCase()))
+          .reduce((sum, table) => sum + table.columns.length, 0),
+    },
+  });
+}
+
+function createApi(overrides: Partial<LocodeDatabaseResourceApi> = {}): LocodeDatabaseResourceApi {
+  return {
+    listResources: vi.fn(async () => []),
+    listAllResources: vi.fn(async (_input: { topUnit: string }) => []),
+    getResourceDetail: vi.fn(async () => ({
+      serviceId: 'svc-1',
+      serviceName: '本地 PostgreSQL',
+      dbtype: 'postgresql' as const,
+    })),
+    testConnection: vi.fn(async () => undefined),
+    createResource: vi.fn(async () => {
+      throw new Error('not implemented');
+    }),
+    updateResource: vi.fn(async () => {
+      throw new Error('not implemented');
+    }),
+    bindResource: vi.fn(async () => {
+      throw new Error('not implemented');
+    }),
+    unbindResource: vi.fn(async () => undefined),
+    deleteResource: vi.fn(async () => undefined),
+    readPhysicalSchema: vi.fn(async (resource) => ({
+      ...createPhysicalSnapshot(resource),
+    })),
+    scanSchemaBundle: vi.fn(async (resource, options) => {
+      options?.onProgress?.({ stage: 'physical', current: 0, total: 0, message: '读取真实表' });
+      options?.onProgress?.({ stage: 'draft', current: 0, total: 0, message: '读取草稿 0/0' });
+      options?.onProgress?.({ stage: 'metadata', current: 0, total: 0, message: '读取已发布元数据 0/0' });
+      options?.onProgress?.({ stage: 'compare', current: 0, total: 0, message: '计算差异' });
+      return createSchemaBundle(resource);
+    }),
+    ...overrides,
+  };
+}
+
+describe('database resource host helpers', () => {
+  beforeEach(() => {
+    useBackgroundTaskStore.getState().reset();
+  });
+
+  it('opens a resource draft, creates the hidden db file once, and reuses it later', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    const openTab = vi.fn(async () => undefined);
+    const context: LocodeDatabaseCommandContext = {
+      applicationId: 'app-1',
+      topUnit: 'unit-1',
+      filesystem,
+      persistence,
+      openTab,
+    };
+    const api = createApi();
+    const resource = {
+      serviceId: 'svc-1',
+      serviceName: '本地 PostgreSQL',
+      dbtype: 'postgresql' as const,
+    };
+
+    const firstOpen = await openLocodeDatabaseResourceDraft(context, api, { resource });
+    const secondOpen = await openLocodeDatabaseResourceDraft(context, api, {
+      resource,
+      openTab: false,
+    });
+
+    expect(firstOpen?.fileId).toBe('file-1');
+    expect(firstOpen?.document.name).toBe('本地 PostgreSQL');
+    expect(firstOpen?.document.databaseType).toBe('postgresql');
+    expect(firstOpen?.schemaBundle?.physical.id).toBe('svc-1');
+    expect(firstOpen?.schemaBundleSource).toBe('shallow');
+    expect(secondOpen?.fileId).toBe('file-1');
+    expect(filesystem.createFile).toHaveBeenCalledTimes(1);
+    expect(api.readPhysicalSchema).toHaveBeenCalledTimes(1);
+    expect(openTab).toHaveBeenCalledTimes(1);
+  });
+
+  it('reopens a bound draft by fileId without reloading the application resource list', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    const context: LocodeDatabaseCommandContext = {
+      applicationId: 'app-1',
+      topUnit: 'unit-1',
+      filesystem,
+      persistence,
+    };
+    const api = createApi({
+      listResources: vi.fn(async () => [
+        {
+          serviceId: 'svc-bound-1',
+          serviceName: '后端已改名的 PostgreSQL',
+          dbtype: 'postgresql' as const,
+        },
+      ]),
+    });
+    const resource = {
+      serviceId: 'svc-bound-1',
+      serviceName: '本地 PostgreSQL',
+      dbtype: 'postgresql' as const,
+      serviceUrl: 'jdbc:postgresql://127.0.0.1:5432/demo',
+    };
+
+    const firstOpen = await openLocodeDatabaseResourceDraft(context, api, {
+      resource,
+      openTab: false,
+    });
+    vi.mocked(api.listResources).mockClear();
+    const reopened = await openLocodeDatabaseResourceDraft(context, api, {
+      fileId: firstOpen!.fileId,
+      openTab: false,
+    });
+
+    expect(reopened?.resource).toEqual(resource);
+    expect(api.listResources).not.toHaveBeenCalled();
+    expect(api.readPhysicalSchema).toHaveBeenCalledTimes(1);
+  });
+
+  it('reuses a successful physical schema scan until an explicit refresh is requested', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    const context: LocodeDatabaseCommandContext = {
+      applicationId: 'app-1',
+      topUnit: 'unit-1',
+      filesystem,
+      persistence,
+    };
+    const api = createApi();
+    const resource = {
+      serviceId: 'svc-success-1',
+      serviceName: '成功资源',
+      dbtype: 'postgresql' as const,
+    };
+
+    const firstOpen = await openLocodeDatabaseResourceDraft(context, api, {
+      resource,
+      openTab: false,
+    });
+    const secondOpen = await openLocodeDatabaseResourceDraft(context, api, {
+      fileId: firstOpen!.fileId,
+      openTab: false,
+    });
+    const refreshedOpen = await openLocodeDatabaseResourceDraft(context, api, {
+      resource,
+      openTab: false,
+      refreshSchemaBundle: true,
+    });
+
+    expect(firstOpen?.schemaBundle?.physical.id).toBe('svc-success-1');
+    expect(secondOpen?.schemaBundle?.physical.id).toBe('svc-success-1');
+    expect(refreshedOpen?.schemaBundle?.physical.id).toBe('svc-success-1');
+    expect(api.readPhysicalSchema).toHaveBeenCalledTimes(2);
+  });
+
+  it('memoizes failed physical schema scans until an explicit refresh is requested', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    const context: LocodeDatabaseCommandContext = {
+      applicationId: 'app-1',
+      topUnit: 'unit-1',
+      filesystem,
+      persistence,
+    };
+    const api = createApi({
+      readPhysicalSchema: vi.fn(async () => {
+        throw new Error('后端500');
+      }),
+    });
+    const resource = {
+      serviceId: 'svc-failed-1',
+      serviceName: '异常资源',
+      dbtype: 'postgresql' as const,
+    };
+
+    const firstOpen = await openLocodeDatabaseResourceDraft(context, api, {
+      resource,
+      openTab: false,
+    });
+    const secondOpen = await openLocodeDatabaseResourceDraft(context, api, {
+      resource,
+      openTab: false,
+    });
+    const refreshedOpen = await openLocodeDatabaseResourceDraft(context, api, {
+      resource,
+      openTab: false,
+      refreshSchemaBundle: true,
+    });
+
+    expect(firstOpen?.scanError).toBe('后端500');
+    expect(secondOpen?.scanError).toBe('后端500');
+    expect(refreshedOpen?.scanError).toBe('后端500');
+    expect(api.readPhysicalSchema).toHaveBeenCalledTimes(2);
+  });
+
+  it('enqueues a background diff scan once per resource and reuses the inflight task', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    const context: LocodeDatabaseCommandContext = {
+      applicationId: 'app-1',
+      topUnit: 'unit-1',
+      filesystem,
+      persistence,
+    };
+    let resolveScan: ((value: DatabaseSchemaBundle) => void) | undefined;
+    const scanSchemaBundle = vi.fn(async (_resource: any, _options?: any) => await new Promise<any>((resolve) => {
+      resolveScan = resolve;
+    }));
+    const api = createApi({
+      scanSchemaBundle,
+    });
+    const resource = {
+      serviceId: 'svc-scan-1',
+      serviceName: '权威扫描',
+      dbtype: 'postgresql' as const,
+    };
+
+    await openLocodeDatabaseResourceDraft(context, api, {
+      resource,
+      openTab: false,
+    });
+
+    const firstRequest = enqueueLocodeDatabaseDiffScan(context, api, {
+      resource,
+      force: true,
+    });
+    const secondRequest = enqueueLocodeDatabaseDiffScan(context, api, {
+      fileId: 'file-1',
+    });
+
+    await new Promise((resolve) => {
+      setTimeout(resolve, 0);
+    });
+    expect(scanSchemaBundle).toHaveBeenCalledTimes(1);
+    resolveScan?.(createSchemaBundle(resource));
+
+    await expect(firstRequest).resolves.toEqual({
+      taskId: 'database-diff:svc-scan-1',
+      status: 'success',
+      message: '数据库 Diff 完成 0/0',
+    });
+    await expect(secondRequest).resolves.toEqual({
+      taskId: 'database-diff:svc-scan-1',
+      status: 'success',
+      message: '数据库 Diff 完成 0/0',
+    });
+  });
+
+  it('reads the cached authoritative remote snapshot after a diff scan completes', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    const context: LocodeDatabaseCommandContext = {
+      applicationId: 'app-1',
+      topUnit: 'unit-1',
+      filesystem,
+      persistence,
+    };
+    const resource = {
+      serviceId: 'svc-cache-scan-1',
+      serviceName: '缓存扫描',
+      dbtype: 'postgresql' as const,
+    };
+    const cachedBundle = createSchemaBundle(resource, {
+      metadataTables: [
+        {
+          id: 'table-1',
+          tableName: 'CUSTOMER',
+          position: { x: 80, y: 80 },
+          columns: [],
+        },
+      ],
+      physicalTables: [
+        {
+          id: 'svc-cache-scan-1:CUSTOMER',
+          tableName: 'CUSTOMER',
+          position: { x: 80, y: 80 },
+          columns: [],
+        },
+      ],
+    });
+    const api = createApi({
+      scanSchemaBundle: vi.fn(async () => cachedBundle),
+    });
+
+    const opened = await openLocodeDatabaseResourceDraft(context, api, {
+      resource,
+      openTab: false,
+    });
+    await enqueueLocodeDatabaseDiffScan(context, api, {
+      fileId: opened!.fileId,
+      force: true,
+    });
+
+    await expect(
+      readCachedLocodeDatabaseSchemaBundle(context, api, {
+        fileId: opened!.fileId,
+      }),
+    ).resolves.toEqual(cachedBundle);
+  });
+
+  it('merges persisted draft bindings into the resource list and disables create without runtime context', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    await filesystem.createFile('__db_resource__svc-1', 'db', {
+      id: 'db-1',
+      name: '本地 PostgreSQL',
+      databaseType: 'postgresql',
+      nodes: [],
+      edges: [],
+      groups: [],
+      templateVersion: 'blank-v1',
+      viewport: { x: 0, y: 0, zoom: 1 },
+    });
+    const api = createApi({
+      listResources: vi.fn(async () => [
+        {
+          serviceId: 'svc-1',
+          serviceName: '本地 PostgreSQL',
+          dbtype: 'postgresql' as const,
+        },
+      ]),
+    });
+
+    await openLocodeDatabaseResourceDraft(
+      {
+        applicationId: 'app-1',
+        topUnit: 'unit-1',
+        filesystem,
+        persistence,
+      },
+      api,
+      {
+        resource: {
+          serviceId: 'svc-1',
+          serviceName: '本地 PostgreSQL',
+          dbtype: 'postgresql' as const,
+        },
+        openTab: false,
+      },
+    );
+
+    await expect(
+      listLocodeDatabaseResourceList(
+        {
+          applicationId: 'app-1',
+          filesystem,
+          persistence,
+        },
+        api,
+      ),
+    ).resolves.toEqual({
+      resources: [
+        {
+          serviceId: 'svc-1',
+          serviceName: '本地 PostgreSQL',
+          dbtype: 'postgresql',
+          draftFileId: 'file-1',
+        },
+      ],
+      canCreate: false,
+      disabledReason: '当前登录态缺少 topUnit，暂时无法创建数据库资源',
+    });
+  });
+
+  it('returns a disabled referenceable list without calling the backend when topUnit is missing', async () => {
+    const listAllResources = vi.fn(async (_input: { topUnit: string }) => []);
+    const api = createApi({
+      listAllResources,
+    });
+
+    await expect(
+      listLocodeReferenceableDatabaseResources(
+        {
+          applicationId: 'app-1',
+        },
+        api,
+      ),
+    ).resolves.toEqual({
+      resources: [],
+      canBind: false,
+      disabledReason: '当前登录态缺少 topUnit，暂时无法创建数据库资源',
+    });
+
+    expect(listAllResources).not.toHaveBeenCalled();
+  });
+
+  it('filters out already bound resources from the referenceable resource list', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    const listAllResources = vi.fn(async (_input: { topUnit: string }) => [
+      {
+        serviceId: 'svc-1',
+        serviceName: '已绑定 PostgreSQL',
+        dbtype: 'postgresql' as const,
+      },
+      {
+        serviceId: 'svc-2',
+        serviceName: '共享 MySQL',
+        dbtype: 'mysql' as const,
+      },
+    ]);
+    const api = createApi({
+      listResources: vi.fn(async () => [
+        {
+          serviceId: 'svc-1',
+          serviceName: '已绑定 PostgreSQL',
+          dbtype: 'postgresql' as const,
+        },
+      ]),
+      listAllResources,
+    });
+
+    await expect(
+      listLocodeReferenceableDatabaseResources(
+        {
+          applicationId: 'app-1',
+          topUnit: 'unit-1',
+          filesystem,
+          persistence,
+        },
+        api,
+      ),
+    ).resolves.toEqual({
+      resources: [
+        {
+          serviceId: 'svc-2',
+          serviceName: '共享 MySQL',
+          dbtype: 'mysql',
+        },
+      ],
+      canBind: true,
+    });
+
+    expect(listAllResources).toHaveBeenCalledWith({ topUnit: 'unit-1' });
+  });
+
+  it('unbinds a resource from the application without deleting the resource itself', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    const context: LocodeDatabaseCommandContext = {
+      applicationId: 'app-1',
+      topUnit: 'unit-1',
+      filesystem,
+      persistence,
+    };
+    const api = createApi();
+
+    await openLocodeDatabaseResourceDraft(context, api, {
+      resource: {
+        serviceId: 'svc-1',
+        serviceName: '本地 PostgreSQL',
+        dbtype: 'postgresql',
+      },
+      openTab: false,
+    });
+
+    await unbindLocodeDatabaseResource(context, api, {
+      resourceId: 'svc-1',
+    });
+
+    expect(api.unbindResource).toHaveBeenCalledWith({
+      applicationId: 'app-1',
+      resourceId: 'svc-1',
+    });
+    expect(api.deleteResource).not.toHaveBeenCalled();
+
+    await expect(
+      listLocodeDatabaseResourceList(context, {
+        ...api,
+        listResources: vi.fn(async () => []),
+      }),
+    ).resolves.toEqual({
+      resources: [],
+      canCreate: true,
+    });
+  });
+
+  it('tests a connection with the current topUnit injected by the host context', async () => {
+    const api = createApi();
+
+    await testLocodeDatabaseResourceConnection(
+      {
+        topUnit: 'unit-1',
+      },
+      api,
+      {
+        serviceName: '本地 PostgreSQL',
+        serviceUrl: 'jdbc:postgresql://127.0.0.1:5432/demo',
+        username: 'postgres',
+        password: 'secret',
+        dbtype: 'postgresql',
+      },
+    );
+
+    expect(api.testConnection).toHaveBeenCalledWith({
+      serviceName: '本地 PostgreSQL',
+      topUnit: 'unit-1',
+      serviceUrl: 'jdbc:postgresql://127.0.0.1:5432/demo',
+      username: 'postgres',
+      password: 'secret',
+      dbtype: 'postgresql',
+    });
+  });
+});

@@ -23,6 +23,8 @@
     "@shenbi/i18n": "workspace:*",
     "@shenbi/schema": "workspace:*",
     "antd": "^6.3.0",
+    "crypto-js": "^4.2.0",
+    "js-base64": "^3.7.8",
     "lucide-react": "^0.575.0",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"

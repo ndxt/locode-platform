@@ -24,6 +24,15 @@ import {
   useTabManager,
 } from '@shenbi/editor-ui';
 import { useCurrentLocale, useTranslation } from '@shenbi/i18n';
+import type {
+  DatabaseResourceBindInput,
+  DatabaseResourceCreateInput,
+  DatabaseDiffScanEnqueueInput,
+  DatabaseSchemaBundleReadInput,
+  DatabaseResourceUnbindInput,
+  DatabaseResourceUpdateInput,
+  DatabaseResourceDraftOpenInput,
+} from '@shenbi/editor-plugin-database-er';
 import { PREVIEW_WORKSPACE_ID, getProjectDisplayName } from './constants';
 import type { ActiveProjectConfig } from './constants';
 import { loadProjectList } from './project-registry';
@@ -59,6 +68,25 @@ import { createPreviewServiceContainer } from './services';
 import type { LocodeShellContext } from '../../locode-shell/src/locode/context';
 import { parseLocodeShellContext } from '../../locode-shell/src/locode/context';
 import type { LocodeApplicationListItem } from '../../locode-shell/src/locode/application';
+import { LocodeApiClient } from '../../locode-shell/src/locode/client';
+import {
+  createLocodeDatabaseResourceApi,
+  type LocodeDatabaseResourceApi,
+} from '../../locode-shell/src/locode/database-resources';
+import {
+  bindLocodeDatabaseResource,
+  createAndBindLocodeDatabaseResource,
+  enqueueLocodeDatabaseDiffScan,
+  getLocodeDatabaseResourceDetail,
+  listLocodeDatabaseResourceList,
+  listLocodeReferenceableDatabaseResources,
+  openLocodeDatabaseResourceDraft,
+  readCachedLocodeDatabaseSchemaBundle,
+  testLocodeDatabaseResourceConnection,
+  unbindLocodeDatabaseResource,
+  updateLocodeDatabaseResource,
+  type LocodeDatabaseCommandContext,
+} from '../../locode-shell/src/locode/database-resource-host';
 import { useLocodePreviewHost } from '../../locode-shell/src/locode/useLocodePreviewHost';
 
 export { canSchemaNodeAcceptCanvasChildren, resolveCanvasDropPosition };
@@ -78,6 +106,13 @@ export interface PreviewShellAppProps {
   onLogout?: () => void;
   onCreateProject?: ((config: ActiveProjectConfig) => Promise<ActiveProjectConfig>) | undefined;
   backendApplications?: LocodeApplicationListItem[] | undefined;
+  locodeDatabaseHost?:
+    | {
+        applicationId?: string;
+        topUnit?: string;
+        userCode?: string;
+      }
+    | undefined;
 }
 
 export function PreviewShellApp({
@@ -95,6 +130,7 @@ export function PreviewShellApp({
   onLogout,
   onCreateProject,
   backendApplications = [],
+  locodeDatabaseHost,
 }: PreviewShellAppProps = {}) {
   // If we're inside an OAuth popup (opened by window.open), close it immediately.
   // After GitLab OAuth completes, the redirect_uri points back to our app.
@@ -525,6 +561,113 @@ export function PreviewShellApp({
       documentTabSnapshot.tabs.find((tab) => tab.fileId === documentTabSnapshot.activeTabId)
         ?.kind !== 'workbench',
   });
+  const locodeDatabaseApiClient = useMemo(
+    () => (locodeDatabaseHost ? new LocodeApiClient() : undefined),
+    [locodeDatabaseHost],
+  );
+  const locodeDatabaseApi = useMemo<LocodeDatabaseResourceApi | undefined>(
+    () =>
+      locodeDatabaseApiClient
+        ? createLocodeDatabaseResourceApi(locodeDatabaseApiClient)
+        : undefined,
+    [locodeDatabaseApiClient],
+  );
+  const locodeDatabaseCommandContext = useMemo<LocodeDatabaseCommandContext | undefined>(
+    () =>
+      locodeDatabaseHost
+        ? {
+            ...(locodeDatabaseHost.applicationId
+              ? { applicationId: locodeDatabaseHost.applicationId }
+              : {}),
+            ...(locodeDatabaseHost.topUnit ? { topUnit: locodeDatabaseHost.topUnit } : {}),
+            ...(locodeDatabaseHost.userCode ? { userCode: locodeDatabaseHost.userCode } : {}),
+            ...(workspaceState.filesystemService
+              ? { filesystem: workspaceState.filesystemService }
+              : {}),
+            persistence: workspacePersistence,
+            openTab: async (fileId: string) => {
+              await fileEditor.commands.execute('tab.open', { fileId });
+            },
+          }
+        : undefined,
+    [
+      fileEditor.commands,
+      locodeDatabaseHost,
+      workspacePersistence,
+      workspaceState.filesystemService,
+    ],
+  );
+  const locodeDatabaseCommandHandlers = useMemo<
+    Record<string, (payload?: unknown) => unknown | Promise<unknown>>
+  >(
+    () =>
+      locodeDatabaseApi && locodeDatabaseCommandContext
+        ? {
+            'locode.database.listResources': () =>
+              listLocodeDatabaseResourceList(locodeDatabaseCommandContext, locodeDatabaseApi),
+            'locode.database.listReferenceableResources': () =>
+              listLocodeReferenceableDatabaseResources(
+                locodeDatabaseCommandContext,
+                locodeDatabaseApi,
+              ),
+            'locode.database.getResourceDetail': (payload) =>
+              getLocodeDatabaseResourceDetail(
+                locodeDatabaseCommandContext,
+                locodeDatabaseApi,
+                payload as { resourceId: string },
+              ),
+            'locode.database.testResourceConnection': (payload) =>
+              testLocodeDatabaseResourceConnection(
+                locodeDatabaseCommandContext,
+                locodeDatabaseApi,
+                payload as DatabaseResourceCreateInput,
+              ),
+            'locode.database.createAndBindResource': (payload) =>
+              createAndBindLocodeDatabaseResource(
+                locodeDatabaseCommandContext,
+                locodeDatabaseApi,
+                payload as DatabaseResourceCreateInput,
+              ),
+            'locode.database.bindResource': (payload) =>
+              bindLocodeDatabaseResource(
+                locodeDatabaseCommandContext,
+                locodeDatabaseApi,
+                payload as DatabaseResourceBindInput,
+              ),
+            'locode.database.updateResource': (payload) =>
+              updateLocodeDatabaseResource(
+                locodeDatabaseCommandContext,
+                locodeDatabaseApi,
+                payload as DatabaseResourceUpdateInput,
+              ),
+            'locode.database.unbindResource': (payload) =>
+              unbindLocodeDatabaseResource(
+                locodeDatabaseCommandContext,
+                locodeDatabaseApi,
+                payload as DatabaseResourceUnbindInput,
+              ),
+            'locode.database.openResourceDraft': (payload) =>
+              openLocodeDatabaseResourceDraft(
+                locodeDatabaseCommandContext,
+                locodeDatabaseApi,
+                (payload ?? {}) as DatabaseResourceDraftOpenInput,
+              ),
+            'locode.database.enqueueDiffScan': (payload) =>
+              enqueueLocodeDatabaseDiffScan(
+                locodeDatabaseCommandContext,
+                locodeDatabaseApi,
+                (payload ?? {}) as DatabaseDiffScanEnqueueInput,
+              ),
+            'locode.database.readCachedSchemaBundle': (payload) =>
+              readCachedLocodeDatabaseSchemaBundle(
+                locodeDatabaseCommandContext,
+                locodeDatabaseApi,
+                (payload ?? {}) as DatabaseSchemaBundleReadInput,
+              ),
+          }
+        : {},
+    [locodeDatabaseApi, locodeDatabaseCommandContext],
+  );
 
   const handleResetWorkspace = useCallback(async () => {
     if (appMode === 'shell') {
@@ -578,6 +721,7 @@ export function PreviewShellApp({
     commandHandlers: {
       'shell.ensureCurrentTab': workspaceState.ensureCurrentShellTab,
       'workspace.resetDocument': handleResetWorkspace,
+      ...locodeDatabaseCommandHandlers,
     },
   });
 
@@ -932,6 +1076,11 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
     onLogout: previewShellProps.onLogout,
     onCreateProject: previewShellProps.onCreateProject,
     backendApplications: previewShellProps.backendApplications,
+    locodeDatabaseHost: {
+      ...(projectBootstrap.projectId ? { applicationId: projectBootstrap.projectId } : {}),
+      ...(auth.state.loginInfo?.topUnit ? { topUnit: auth.state.loginInfo.topUnit } : {}),
+      ...(auth.state.user?.userCode ? { userCode: auth.state.user.userCode } : {}),
+    },
   } satisfies PreviewShellAppProps;
 
   return (

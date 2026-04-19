@@ -1,0 +1,60 @@
+import type {
+  DisplayTableNode,
+  InteractiveRelationEdge,
+  InteractiveTableNode,
+  RelationEdge,
+} from './types';
+
+export function buildInteractiveTableNodes(
+  displayNodes: DisplayTableNode[],
+  options: {
+    hoveredColumn: { nodeId: string; columnName: string } | null;
+    onHoverColumn: (nodeId: string, columnName: string | null) => void;
+    onEditTable: (nodeId: string) => void;
+    onDiffTable: (tableName: string) => void;
+    onPullTable: (tableName: string) => void;
+    onPushTable: (tableName: string) => void;
+  },
+): InteractiveTableNode[] {
+  return displayNodes.map((node) => ({
+    ...node,
+    data: {
+      ...node.data,
+      highlightedColumnName: options.hoveredColumn?.nodeId === node.id
+        ? options.hoveredColumn.columnName
+        : null,
+      onHoverColumn: (columnName: string | null) => {
+        options.onHoverColumn(node.id, columnName);
+      },
+      onEditTable: () => {
+        options.onEditTable(node.id);
+      },
+      onDiffTable: () => {
+        options.onDiffTable(node.data.tableName);
+      },
+      onPullTable: () => {
+        options.onPullTable(node.data.tableName);
+      },
+      onPushTable: () => {
+        options.onPushTable(node.data.tableName);
+      },
+    },
+  }));
+}
+
+export function buildInteractiveRelationEdges(
+  edges: RelationEdge[],
+  options: {
+    emphasizedEdgeIds: Set<string>;
+    hasHoverFocus: boolean;
+  },
+): InteractiveRelationEdge[] {
+  return edges.map((edge) => ({
+    ...edge,
+    data: {
+      ...edge.data,
+      isEmphasized: options.emphasizedEdgeIds.has(edge.id),
+      isDimmed: options.hasHoverFocus && !options.emphasizedEdgeIds.has(edge.id),
+    },
+  }));
+}
