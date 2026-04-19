@@ -3,11 +3,7 @@ import { ReactFlowProvider } from '@xyflow/react';
 import { useExecutionStore, useRuntimeLogStore } from '@shenbi/editor-ui';
 import { createGatewayRuntime, type GatewayRequest } from '@shenbi/engine';
 
-import type {
-  CanvasRendererHostRuntime,
-  CanvasRendererDocumentContext,
-  PluginContext,
-} from '@shenbi/editor-plugin-api';
+import type { CanvasRendererHostRuntime, CanvasRendererDocumentContext } from '@shenbi/editor-plugin-api';
 import type { CanvasToolMode } from '@shenbi/editor-ui';
 import { GatewayTestPanel } from './GatewayTestPanel';
 import { GatewayCanvas } from './GatewayCanvas';
@@ -35,7 +31,6 @@ function getDocumentSignature(document: GatewayDocumentSchema): string {
 export interface GatewayEditorProps {
   /** Document schema from .api.json (if existing file) */
   documentSchema?: GatewayDocumentSchema;
-  pluginContext?: PluginContext | undefined;
   /** Called when the gateway changes (for dirty tracking) */
   onDirty?: () => void;
   /** Called with updated document schema for persistence */
@@ -50,7 +45,6 @@ export interface GatewayEditorProps {
 
 export function GatewayEditor({
   documentSchema,
-  pluginContext,
   onDirty,
   onSave,
   hostAdapter,
@@ -396,7 +390,6 @@ export function GatewayEditor({
           documentId: documentSchema?.id ?? fallbackDocument.id,
           documentName: documentSchema?.name ?? fallbackDocument.name,
         })}
-        {...(pluginContext ? { pluginContext } : {})}
         {...(activeCanvasTool ? { activeCanvasTool } : {})}
         {...(setActiveCanvasTool ? { onActiveCanvasToolChange: setActiveCanvasTool } : {})}
         {...(onCanvasRuntimeReady ? { onCanvasRuntimeReady } : {})}

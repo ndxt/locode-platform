@@ -80,7 +80,6 @@ export function createGatewayPlugin(): EditorPluginManifest {
             return (
               <GatewayEditor
                 {...(context.content ? { documentSchema: context.content as unknown as import('./types').GatewayDocumentSchema } : {})}
-                {...(context.environment?.pluginContext ? { pluginContext: context.environment.pluginContext } : {})}
                 {...(hostAdapter ? { hostAdapter } : {})}
                 {...(interaction.activeTool ? { activeCanvasTool: interaction.activeTool as import('@shenbi/editor-ui').CanvasToolMode } : {})}
                 {...(interaction.setActiveTool ? { setActiveCanvasTool: interaction.setActiveTool as (mode: import('@shenbi/editor-ui').CanvasToolMode) => void } : {})}

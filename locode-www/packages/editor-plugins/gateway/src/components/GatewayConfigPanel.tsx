@@ -1,7 +1,7 @@
 import React, { useCallback, useMemo } from 'react';
 import { Code, GitBranch, Play, Repeat, Square, Variable, X } from 'lucide-react';
 import { SetterPanel } from '@shenbi/editor-plugin-setter';
-import type { EditorDiagnostic, PluginContext } from '@shenbi/editor-plugin-api';
+import type { EditorDiagnostic } from '@shenbi/editor-plugin-api';
 import { useDiagnosticStore } from '@shenbi/editor-ui';
 import type { SchemaNode } from '@shenbi/schema';
 import type { GatewayNode, GatewayNodeKind } from '../types';
@@ -12,7 +12,6 @@ export interface GatewayConfigPanelProps {
   selectedNode: GatewayNode | null;
   onUpdateConfig: (nodeId: string, config: Record<string, unknown>, patch?: { label?: string }) => void;
   onClose?: (() => void) | undefined;
-  pluginContext?: PluginContext | undefined;
   upstreamVariables?: string[] | undefined;
   documentParams?: Record<string, unknown> | undefined;
   onDocumentParamsChange?: ((params: Record<string, unknown>) => void) | undefined;
@@ -108,7 +107,6 @@ export function GatewayConfigPanel({
   selectedNode,
   onUpdateConfig,
   onClose,
-  pluginContext,
   upstreamVariables,
   documentParams,
   onDocumentParamsChange,
@@ -212,8 +210,6 @@ export function GatewayConfigPanel({
           fieldErrors={fieldErrors}
           onPatchProps={handlePatchProps}
           activeTab="props"
-          {...(pluginContext ? { pluginContext } : {})}
-          {...(fileId ? { currentFileId: fileId } : {})}
           showLogicSection={false}
         />
       </div>

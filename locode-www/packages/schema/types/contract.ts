@@ -45,7 +45,6 @@ export type ContractPropSetterType =
   | 'variable'
   | 'rightValue'
   | 'enum'
-  | 'commandEnum'
   | 'keyValueList'
   | 'objectList'
   | 'mapTable'
@@ -57,23 +56,10 @@ export interface ContractPropSetterColumn {
   prop: ContractProp;
 }
 
-export interface ContractCommandEnumOption {
-  value: string | number | boolean;
-  label: string;
-  groupLabel?: string;
-  disabled?: boolean;
-}
-
-export interface ContractCommandEnumResult {
-  options: ContractCommandEnumOption[];
-}
-
 export interface ContractPropSetterConfig {
   type: ContractPropSetterType;
   placeholder?: string;
   readOnly?: boolean;
-  commandId?: string;
-  commandPayload?: Record<string, unknown>;
   columns?: ContractPropSetterColumn[];
   rowTemplate?: Record<string, unknown>;
   dependsOn?: string;

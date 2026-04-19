@@ -28,8 +28,6 @@ import { encodeLocodeSecret } from './security';
 // 数据库加载读侧维护文档见 README.database-resource-loading.md。
 const boundResourceListInflight = new Map<string, Promise<DatabaseResourceSummary[]>>();
 const boundResourceListSuccess = new Map<string, DatabaseResourceSummary[]>();
-const metadataTableListInflight = new Map<string, Promise<LocodeDatabaseMetadataTableOption[]>>();
-const metadataTableListSuccess = new Map<string, LocodeDatabaseMetadataTableOption[]>();
 
 function cloneDatabaseResourceSummary(resource: DatabaseResourceSummary): DatabaseResourceSummary {
   return { ...resource };
@@ -41,18 +39,6 @@ function cloneDatabaseResourceSummaryList(
   return resources.map((resource) => cloneDatabaseResourceSummary(resource));
 }
 
-function cloneMetadataTableOption(
-  option: LocodeDatabaseMetadataTableOption,
-): LocodeDatabaseMetadataTableOption {
-  return { ...option };
-}
-
-function cloneMetadataTableOptionList(
-  options: LocodeDatabaseMetadataTableOption[],
-): LocodeDatabaseMetadataTableOption[] {
-  return options.map((option) => cloneMetadataTableOption(option));
-}
-
 function clearBoundResourceListCache(applicationId?: string): void {
   if (applicationId) {
     boundResourceListInflight.delete(applicationId);
@@ -62,17 +48,6 @@ function clearBoundResourceListCache(applicationId?: string): void {
 
   boundResourceListInflight.clear();
   boundResourceListSuccess.clear();
-}
-
-function clearMetadataTableListCache(resourceId?: string): void {
-  if (resourceId) {
-    metadataTableListInflight.delete(resourceId);
-    metadataTableListSuccess.delete(resourceId);
-    return;
-  }
-
-  metadataTableListInflight.clear();
-  metadataTableListSuccess.clear();
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -435,15 +410,13 @@ function normalizeTableStructDetail(
   };
 }
 
-export interface LocodeDatabaseMetadataTableOption {
+interface MetadataTableListItem {
   tableId: string;
   tableName: string;
   tableLabelName?: string;
 }
 
-function normalizeMetadataTableListItem(
-  value: unknown,
-): LocodeDatabaseMetadataTableOption | null {
+function normalizeMetadataTableListItem(value: unknown): MetadataTableListItem | null {
   if (!isRecord(value)) {
     return null;
   }
@@ -495,7 +468,7 @@ function normalizeMetadataTableDetail(
   detail: unknown,
   columnsPayload: unknown,
   index: number,
-  fallback: LocodeDatabaseMetadataTableOption,
+  fallback: MetadataTableListItem,
 ): MetadataTableSnapshot | null {
   if (!isRecord(detail)) {
     return null;
@@ -755,9 +728,6 @@ export interface BindLocodeDatabaseResourceInput {
 export interface LocodeDatabaseResourceApi {
   listResources: (input: { applicationId: string }) => Promise<DatabaseResourceSummary[]>;
   listAllResources: (input: { topUnit: string }) => Promise<DatabaseResourceSummary[]>;
-  listMetadataTableOptions: (
-    resource: DatabaseResourceSummary,
-  ) => Promise<LocodeDatabaseMetadataTableOption[]>;
   getResourceDetail: (input: { resourceId: string }) => Promise<DatabaseResourceDetail>;
   testConnection: (input: CreateLocodeDatabaseResourceInput) => Promise<void>;
   createResource: (input: CreateLocodeDatabaseResourceInput) => Promise<DatabaseResourceSummary>;
@@ -866,49 +836,6 @@ export async function listLocodeAllDatabaseResources(
     .filter((item): item is DatabaseResourceSummary => Boolean(item));
 }
 
-export async function listLocodeDatabaseMetadataTableOptions(
-  client: LocodeApiClient,
-  resource: DatabaseResourceSummary,
-): Promise<LocodeDatabaseMetadataTableOption[]> {
-  const resourceId = resource.serviceId?.trim();
-  if (!resourceId) {
-    return [];
-  }
-
-  const cached = metadataTableListSuccess.get(resourceId);
-  if (cached) {
-    return cloneMetadataTableOptionList(cached);
-  }
-
-  const inflight = metadataTableListInflight.get(resourceId);
-  if (inflight) {
-    return cloneMetadataTableOptionList(await inflight);
-  }
-
-  const request = (async () => {
-    const payload = await client.request<unknown>(`/res/meta/tables/${resourceId}`, {
-      query: {
-        pageNo: 1,
-        pageSize: 500,
-      },
-    });
-    const tables = extractList<unknown>(payload)
-      .map((table) => normalizeMetadataTableListItem(table))
-      .filter((table): table is LocodeDatabaseMetadataTableOption => Boolean(table));
-    metadataTableListSuccess.set(resourceId, tables);
-    return tables;
-  })();
-
-  metadataTableListInflight.set(resourceId, request);
-  try {
-    return cloneMetadataTableOptionList(await request);
-  } finally {
-    if (metadataTableListInflight.get(resourceId) === request) {
-      metadataTableListInflight.delete(resourceId);
-    }
-  }
-}
-
 export async function getLocodeDatabaseResourceDetail(
   client: LocodeApiClient,
   input: { resourceId: string },
@@ -968,7 +895,6 @@ export async function updateLocodeDatabaseResource(
   });
 
   clearBoundResourceListCache();
-  clearMetadataTableListCache(input.serviceId);
   return result;
 }
 
@@ -988,7 +914,6 @@ export async function bindLocodeDatabaseResource(
     },
   });
   clearBoundResourceListCache(input.applicationId);
-  clearMetadataTableListCache(input.resourceId);
 }
 
 export async function deleteLocodeDatabaseResource(
@@ -999,7 +924,6 @@ export async function deleteLocodeDatabaseResource(
     method: 'DELETE',
   });
   clearBoundResourceListCache();
-  clearMetadataTableListCache(input.resourceId);
 }
 
 export async function unbindLocodeDatabaseResource(
@@ -1010,7 +934,6 @@ export async function unbindLocodeDatabaseResource(
     method: 'DELETE',
   });
   clearBoundResourceListCache(input.applicationId);
-  clearMetadataTableListCache(input.resourceId);
 }
 
 export async function readLocodeDatabasePhysicalSchema(
@@ -1173,7 +1096,15 @@ export async function readLocodeDatabaseMetadataSchema(
     onProgress?: (progress: { current: number; total: number; tableName?: string }) => void;
   },
 ): Promise<MetadataDatabaseSnapshot> {
-  const tables = await listLocodeDatabaseMetadataTableOptions(client, resource);
+  const listPayload = await client.request<unknown>(`/res/meta/tables/${resource.serviceId}`, {
+    query: {
+      pageNo: 1,
+      pageSize: 500,
+    },
+  });
+  const tables = extractList<unknown>(listPayload)
+    .map((table) => normalizeMetadataTableListItem(table))
+    .filter((table): table is MetadataTableListItem => Boolean(table));
   const total = tables.length;
   options?.onProgress?.({
     current: 0,
@@ -1337,7 +1268,6 @@ export function createLocodeDatabaseResourceApi(
   return {
     listResources: (input) => listLocodeDatabaseResources(client, input),
     listAllResources: (input) => listLocodeAllDatabaseResources(client, input),
-    listMetadataTableOptions: (resource) => listLocodeDatabaseMetadataTableOptions(client, resource),
     getResourceDetail: (input) => getLocodeDatabaseResourceDetail(client, input),
     testConnection: (input) => testLocodeDatabaseConnection(client, input),
     createResource: (input) => createLocodeDatabaseResource(client, input),

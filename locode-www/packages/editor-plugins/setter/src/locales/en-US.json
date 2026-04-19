@@ -359,26 +359,19 @@
     "eventActionsMustBeArray": "Event actions must be an array",
     "eventJsonParseFailed": "Failed to parse event JSON",
     "logicMustBeObject": "logic must be a valid JSON object",
-    "logicJsonParseFailed": "Failed to parse logic JSON",
-    "commandEnumMissingCommandId": "Command select is missing commandId",
-    "commandEnumCommandUnavailable": "Host command service is unavailable",
-    "commandEnumInvalidResult": "Command select returned an invalid result",
-    "commandEnumRequestFailed": "Failed to load command options"
+    "logicJsonParseFailed": "Failed to parse logic JSON"
   },
   "empty": {
     "noProps": "This component has no declared props.",
     "noColumns": "No columns yet. Click \"Add Column\" to create one.",
-    "noEvents": "No events on the current node. Click \"Add\" to add onClick first.",
-    "commandEnumOptions": "No options available"
+    "noEvents": "No events on the current node. Click \"Add\" to add onClick first."
   },
   "props": {
     "component": "Component",
     "showJsonView": "Open JSON View",
     "hideJsonView": "Close JSON View",
     "batchEditHint": "Batch edit props. Changes are patched on blur.",
-    "expression": "Expression",
-    "commandEnumLoading": "Loading options...",
-    "commandEnumLoadFailed": "Load failed"
+    "expression": "Expression"
   },
   "columns": {
     "newColumn": "Add Column",

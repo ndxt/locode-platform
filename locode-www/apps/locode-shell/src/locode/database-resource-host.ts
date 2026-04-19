@@ -1,6 +1,5 @@
 import type { PluginFileSystemService, PluginPersistenceService } from '@shenbi/editor-plugin-api';
 import { useBackgroundTaskStore } from '@shenbi/editor-ui';
-import type { ContractCommandEnumOption, ContractCommandEnumResult } from '@shenbi/schema';
 import {
   cloneDatabaseSchemaBundle,
   createBlankDatabaseDocument,
@@ -31,7 +30,6 @@ import {
 import {
   bindExistingLocodeDatabaseResourceWorkflow,
   createAndBindLocodeDatabaseResourceWorkflow,
-  type LocodeDatabaseMetadataTableOption,
   updateLocodeDatabaseResourceWorkflow,
   type LocodeDatabaseResourceApi,
 } from './database-resources';
@@ -71,10 +69,6 @@ const shallowSchemaFailedReads = new Map<string, string>();
 const authoritativeSchemaInflightReads = new Map<string, Promise<DatabaseDiffScanResult>>();
 const authoritativeSchemaSuccessReads = new Map<string, DatabaseSchemaBundle>();
 const authoritativeSchemaVersions = new Map<string, number>();
-const boundResourceOptionInflightReads = new Map<string, Promise<ContractCommandEnumResult>>();
-const boundResourceOptionSuccessReads = new Map<string, ContractCommandEnumResult>();
-const metadataTableOptionInflightReads = new Map<string, Promise<ContractCommandEnumResult>>();
-const metadataTableOptionSuccessReads = new Map<string, ContractCommandEnumResult>();
 
 function getDatabaseDiffTaskId(serviceId: string) {
   return `database-diff:${serviceId}`;
@@ -134,86 +128,6 @@ function buildDisabledReason(context: LocodeDatabaseCommandContext): string | un
     return '当前工作区尚未初始化完成，请稍后再试';
   }
   return undefined;
-}
-
-function cloneCommandEnumOption(option: ContractCommandEnumOption): ContractCommandEnumOption {
-  return { ...option };
-}
-
-function cloneCommandEnumResult(result: ContractCommandEnumResult): ContractCommandEnumResult {
-  return {
-    options: result.options.map((option) => cloneCommandEnumOption(option)),
-  };
-}
-
-function getBoundResourceOptionCacheKey(applicationId: string): string {
-  return applicationId;
-}
-
-function getMetadataTableOptionCacheKey(applicationId: string, resourceId?: string): string {
-  return `${applicationId}:${resourceId?.trim() || '__all__'}`;
-}
-
-function clearBoundResourceOptionCache(applicationId?: string): void {
-  if (applicationId) {
-    const key = getBoundResourceOptionCacheKey(applicationId);
-    boundResourceOptionInflightReads.delete(key);
-    boundResourceOptionSuccessReads.delete(key);
-    return;
-  }
-
-  boundResourceOptionInflightReads.clear();
-  boundResourceOptionSuccessReads.clear();
-}
-
-function clearMetadataTableOptionCache(options?: {
-  applicationId?: string;
-  resourceId?: string;
-}): void {
-  const applicationId = options?.applicationId?.trim();
-  const resourceId = options?.resourceId?.trim();
-  if (!applicationId && !resourceId) {
-    metadataTableOptionInflightReads.clear();
-    metadataTableOptionSuccessReads.clear();
-    return;
-  }
-
-  const clearMatching = <T,>(cache: Map<string, T>) => {
-    for (const key of cache.keys()) {
-      const [keyApplicationId, keyResourceId] = key.split(':', 2);
-      if (applicationId && keyApplicationId !== applicationId) {
-        continue;
-      }
-      if (resourceId && keyResourceId !== resourceId && keyResourceId !== '__all__') {
-        continue;
-      }
-      cache.delete(key);
-    }
-  };
-
-  clearMatching(metadataTableOptionInflightReads);
-  clearMatching(metadataTableOptionSuccessReads);
-}
-
-function buildDatabaseResourceOptionLabel(resource: DatabaseResourceSummary): string {
-  const typeLabel = resource.dbtype?.trim();
-  if (!typeLabel) {
-    return resource.serviceName;
-  }
-  return `${resource.serviceName} (${typeLabel})`;
-}
-
-function buildMetadataTableOptionLabel(
-  option: LocodeDatabaseMetadataTableOption,
-): string {
-  if (
-    option.tableLabelName
-    && option.tableLabelName.trim()
-    && option.tableLabelName.trim() !== option.tableName
-  ) {
-    return `${option.tableLabelName.trim()} (${option.tableName})`;
-  }
-  return option.tableLabelName?.trim() || option.tableName;
 }
 
 function syncDraftDocumentMetadata(
@@ -632,104 +546,6 @@ export async function listLocodeReferenceableDatabaseResources(
   };
 }
 
-export async function listLocodeBoundDatabaseResourceOptions(
-  context: LocodeDatabaseCommandContext,
-  api: LocodeDatabaseResourceApi,
-): Promise<ContractCommandEnumResult> {
-  const applicationId = context.applicationId?.trim();
-  if (!applicationId) {
-    return { options: [] };
-  }
-
-  const cacheKey = getBoundResourceOptionCacheKey(applicationId);
-  const cached = boundResourceOptionSuccessReads.get(cacheKey);
-  if (cached) {
-    return cloneCommandEnumResult(cached);
-  }
-
-  const inflight = boundResourceOptionInflightReads.get(cacheKey);
-  if (inflight) {
-    return cloneCommandEnumResult(await inflight);
-  }
-
-  const request = (async () => {
-    const resources = await api.listResources({ applicationId });
-    const result: ContractCommandEnumResult = {
-      options: resources.map((resource) => ({
-        value: resource.serviceId,
-        label: buildDatabaseResourceOptionLabel(resource),
-      })),
-    };
-    boundResourceOptionSuccessReads.set(cacheKey, result);
-    return result;
-  })();
-
-  boundResourceOptionInflightReads.set(cacheKey, request);
-  try {
-    return cloneCommandEnumResult(await request);
-  } finally {
-    if (boundResourceOptionInflightReads.get(cacheKey) === request) {
-      boundResourceOptionInflightReads.delete(cacheKey);
-    }
-  }
-}
-
-export async function listLocodeDatabaseMetadataTableOptions(
-  context: LocodeDatabaseCommandContext,
-  api: LocodeDatabaseResourceApi,
-  input?: { resourceId?: string },
-): Promise<ContractCommandEnumResult> {
-  const applicationId = context.applicationId?.trim();
-  if (!applicationId) {
-    return { options: [] };
-  }
-
-  const resourceId = input?.resourceId?.trim();
-  const cacheKey = getMetadataTableOptionCacheKey(applicationId, resourceId);
-  const cached = metadataTableOptionSuccessReads.get(cacheKey);
-  if (cached) {
-    return cloneCommandEnumResult(cached);
-  }
-
-  const inflight = metadataTableOptionInflightReads.get(cacheKey);
-  if (inflight) {
-    return cloneCommandEnumResult(await inflight);
-  }
-
-  const request = (async () => {
-    const resources = await api.listResources({ applicationId });
-    const selectedResources = resourceId
-      ? resources.filter((resource) => resource.serviceId === resourceId)
-      : resources;
-    const groups = await Promise.all(
-      selectedResources.map(async (resource) => ({
-        resource,
-        tables: await api.listMetadataTableOptions(resource),
-      })),
-    );
-    const result: ContractCommandEnumResult = {
-      options: groups.flatMap(({ resource, tables }) =>
-        tables.map((table) => ({
-          value: table.tableId,
-          label: buildMetadataTableOptionLabel(table),
-          groupLabel: buildDatabaseResourceOptionLabel(resource),
-        })),
-      ),
-    };
-    metadataTableOptionSuccessReads.set(cacheKey, result);
-    return result;
-  })();
-
-  metadataTableOptionInflightReads.set(cacheKey, request);
-  try {
-    return cloneCommandEnumResult(await request);
-  } finally {
-    if (metadataTableOptionInflightReads.get(cacheKey) === request) {
-      metadataTableOptionInflightReads.delete(cacheKey);
-    }
-  }
-}
-
 export async function openLocodeDatabaseResourceDraft(
   context: LocodeDatabaseCommandContext,
   api: LocodeDatabaseResourceApi,
@@ -969,11 +785,6 @@ export async function bindLocodeDatabaseResource(
   });
 
   clearPhysicalSchemaCache(workflowResult.resource.serviceId);
-  clearBoundResourceOptionCache(context.applicationId);
-  clearMetadataTableOptionCache({
-    ...(context.applicationId ? { applicationId: context.applicationId } : {}),
-    resourceId: workflowResult.resource.serviceId,
-  });
   if (workflowResult.physicalSnapshot && workflowResult.resource.serviceId) {
     shallowSchemaSuccessReads.set(
       workflowResult.resource.serviceId,
@@ -1006,12 +817,7 @@ export async function createAndBindLocodeDatabaseResource(
     resource: {
       ...input,
       topUnit,
-      },
-  });
-  clearBoundResourceOptionCache(applicationId);
-  clearMetadataTableOptionCache({
-    applicationId,
-    resourceId: workflowResult.resource.serviceId,
+    },
   });
   if (workflowResult.physicalSnapshot && workflowResult.resource.serviceId) {
     shallowSchemaSuccessReads.set(
@@ -1042,11 +848,6 @@ export async function updateLocodeDatabaseResource(
     resource: input,
   });
   clearPhysicalSchemaCache(updatedResource.serviceId);
-  clearBoundResourceOptionCache(context.applicationId);
-  clearMetadataTableOptionCache({
-    ...(context.applicationId ? { applicationId: context.applicationId } : {}),
-    resourceId: updatedResource.serviceId,
-  });
   return updatedResource;
 }
 
@@ -1064,9 +865,4 @@ export async function unbindLocodeDatabaseResource(
   });
   await removeLocodeDatabaseDraftBindingByServiceId(persistence, applicationId, input.resourceId);
   clearPhysicalSchemaCache(input.resourceId);
-  clearBoundResourceOptionCache(applicationId);
-  clearMetadataTableOptionCache({
-    applicationId,
-    resourceId: input.resourceId,
-  });
 }
