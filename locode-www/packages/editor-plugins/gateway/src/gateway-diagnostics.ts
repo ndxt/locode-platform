@@ -78,6 +78,40 @@ function unwrapTypedValueVariableReference(value: unknown): string | undefined {
     : undefined;
 }
 
+function collectTypedValueVariableReferences(
+  value: unknown,
+): Array<{ reference: string; rowIndex?: number; rowKey?: string }> {
+  const directReference = unwrapTypedValueVariableReference(value);
+  if (directReference) {
+    return [{ reference: directReference }];
+  }
+
+  if (!isRecord(value) || value.__type__ !== 'list-as-map' || !Array.isArray(value.value)) {
+    return [];
+  }
+
+  const references: Array<{ reference: string; rowIndex?: number; rowKey?: string }> = [];
+  for (let rowIndex = 0; rowIndex < value.value.length; rowIndex += 1) {
+    const row = value.value[rowIndex];
+    if (!isRecord(row)) {
+      continue;
+    }
+    if (typeof row.template === 'string' && row.template.trim()) {
+      continue;
+    }
+    const reference = unwrapTypedValueVariableReference(row.value);
+    if (!reference) {
+      continue;
+    }
+    references.push({
+      reference,
+      rowIndex,
+      ...(typeof row.key === 'string' && row.key.trim() ? { rowKey: row.key.trim() } : {}),
+    });
+  }
+  return references;
+}
+
 function looksLikeReference(reference: string): boolean {
   if (!reference || /\s/.test(reference) || /[\[\]{}()=+\-*/><]/.test(reference)) {
     return false;
@@ -254,17 +288,23 @@ function collectStructuredReferenceDiagnostics(
       const setterType = typeof prop.setter === 'string' ? prop.setter : prop.setter?.type;
 
       if (setterType === 'typedValue') {
-        const reference = unwrapTypedValueVariableReference(rawValue);
-        if (!reference || !looksLikeReference(reference)) {
-          continue;
-        }
-        if (!isGatewaySchemaPathValid(contextProjection.schemaRoots, reference)) {
-          output.push(createDiagnostic(
-            context,
-            'GW_TYPED_VALUE_REF_NOT_FOUND',
-            `${node.label} 引用了不存在的返回数据源：${reference}`,
-            createNodeAnchor(context.file.id, node.id, fieldKey),
-          ));
+        for (const typedReference of collectTypedValueVariableReferences(rawValue)) {
+          if (!looksLikeReference(typedReference.reference)) {
+            continue;
+          }
+          if (!isGatewaySchemaPathValid(contextProjection.schemaRoots, typedReference.reference)) {
+            const rowPrefix = typeof typedReference.rowIndex === 'number'
+              ? `第 ${typedReference.rowIndex + 1} 行${typedReference.rowKey ? `（${typedReference.rowKey}）` : ''}`
+              : '';
+            output.push(createDiagnostic(
+              context,
+              'GW_TYPED_VALUE_REF_NOT_FOUND',
+              rowPrefix
+                ? `${node.label} ${rowPrefix} 引用了不存在的返回数据源：${typedReference.reference}`
+                : `${node.label} 引用了不存在的返回数据源：${typedReference.reference}`,
+              createNodeAnchor(context.file.id, node.id, fieldKey),
+            ));
+          }
         }
         continue;
       }

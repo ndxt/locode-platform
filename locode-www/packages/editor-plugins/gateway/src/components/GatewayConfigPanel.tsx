@@ -22,6 +22,19 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
+function normalizeQueryParamsValue(value: unknown): unknown {
+  if (isRecord(value) && value.__type__ === 'list-as-map' && Array.isArray(value.value)) {
+    return value;
+  }
+  if (Array.isArray(value)) {
+    return {
+      __type__: 'list-as-map',
+      value,
+    };
+  }
+  return value;
+}
+
 function normalizeBranchConditionsPatch(
   currentConfig: Record<string, unknown>,
   nextConditions: unknown,
@@ -60,6 +73,31 @@ function normalizeGatewayPatch(
 
   if (kind === 'loop-continue') {
     nextPatch.endType = 'continue';
+  }
+
+  if (kind === 'query') {
+    const nextQueryType = typeof nextPatch.queryType === 'string'
+      ? nextPatch.queryType
+      : typeof currentConfig.queryType === 'string'
+        ? currentConfig.queryType
+        : 'get';
+
+    if (Object.prototype.hasOwnProperty.call(nextPatch, 'queryParams')) {
+      nextPatch.queryParams = normalizeQueryParamsValue(nextPatch.queryParams);
+    } else if (Array.isArray(currentConfig.queryParams)) {
+      nextPatch.queryParams = normalizeQueryParamsValue(currentConfig.queryParams);
+    }
+
+    if (
+      nextQueryType !== 'list'
+      && (
+        Object.prototype.hasOwnProperty.call(nextPatch, 'queryType')
+        || Object.prototype.hasOwnProperty.call(nextPatch, 'isReturnPageInfo')
+        || currentConfig.isReturnPageInfo === true
+      )
+    ) {
+      nextPatch.isReturnPageInfo = false;
+    }
   }
 
   return nextPatch;
@@ -117,9 +155,9 @@ export function GatewayConfigPanel({
   void onDocumentParamsChange;
 
   const kind = selectedNode?.data?.kind as GatewayNodeKind | undefined;
-  const contract = kind ? NODE_CONTRACTS[kind] : undefined;
   const nodeId = selectedNode?.id;
   const config = (selectedNode?.data?.config ?? {}) as Record<string, unknown>;
+  const contract = kind ? NODE_CONTRACTS[kind] : undefined;
   const diagnosticsVersion = useDiagnosticStore((state) => (
     fileId ? (state.files[fileId]?.updatedAt ?? 0) : 0
   ));

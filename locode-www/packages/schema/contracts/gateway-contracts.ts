@@ -432,22 +432,6 @@ function objectListProp(
   };
 }
 
-function keyValueListProp(
-  description: string,
-  columns: Array<{ key: string; label?: string; prop: ContractProp }>,
-): ContractProp {
-  return {
-    type: 'array',
-    default: [],
-    description,
-    setter: {
-      type: 'keyValueList',
-      columns,
-      rowTemplate: Object.fromEntries(columns.map((column) => [column.key, column.prop.default ?? ''])),
-    },
-  };
-}
-
 function mapTableProp(description: string): ContractProp {
   return {
     type: 'object',
@@ -488,6 +472,7 @@ function typedValueProp(
     valueKinds?: ContractTypedValueKind[];
     allowCustomVariable?: boolean;
     defaultValue?: unknown;
+    columns?: Array<{ key: string; label?: string; prop: ContractProp }>;
   } = {},
 ): ContractProp {
   return {
@@ -498,6 +483,7 @@ function typedValueProp(
       type: 'typedValue',
       valueKinds: options.valueKinds ?? ['constant', 'template', 'variable'],
       allowCustomVariable: options.allowCustomVariable ?? false,
+      ...(options.columns ? { columns: options.columns } : {}),
     },
   };
 }
@@ -659,23 +645,18 @@ const gatewayFocusedProps: Partial<Record<GatewayComponentType, Record<string, C
     withChildrenDeep: numberProp('级联查询深度，仅 queryType=get 时有效，默认1', { default: 1 }),
     isReturnPageInfo: booleanProp('是否返回分页数据，仅 queryType=list 时有效，默认false', { default: false }),
     isAppendRequestParams: booleanProp('是否将 HTTP 请求参数追加到查询条件，默认false', { default: false }),
-    queryParams: keyValueListProp(
+    queryParams: typedValueProp(
       '查询参数 MAP，支持 pageNo 和 pageSize 分页参数',
-      [
-        { key: 'key', label: '请求参数名', prop: textProp('请求参数名', { default: '' }) },
-        {
-          key: 'template',
-          label: '模板',
-          prop: {
-            type: 'string',
-            default: '',
-            description: '字符串模版，或者表达式（=开头），优先级高于 value',
-            allowExpression: true,
-            setter: { type: 'expression' },
-          },
+      {
+        valueKinds: ['constant', 'template', 'variable', 'json-string', 'json-string-template', 'list-as-map'],
+        defaultValue: {
+          __type__: 'list-as-map',
+          value: [],
         },
-        { key: 'value', label: '常量值', prop: textProp('数值常量', { default: '' }) },
-      ],
+        columns: [
+          { key: 'key', label: '请求参数名', prop: textProp('请求参数名', { default: '' }) },
+        ],
+      },
     ),
   },
   'Gateway.Update': {

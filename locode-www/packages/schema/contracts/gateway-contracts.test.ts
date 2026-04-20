@@ -82,7 +82,10 @@ describe('gateway contracts align with backend templates', () => {
       expect.objectContaining({ type: 'stringList' }),
     );
     expect(getGatewayContractByKind('query')?.props?.queryParams?.setter).toEqual(
-      expect.objectContaining({ type: 'keyValueList' }),
+      expect.objectContaining({
+        type: 'typedValue',
+        valueKinds: ['constant', 'template', 'variable', 'json-string', 'json-string-template', 'list-as-map'],
+      }),
     );
   });
 

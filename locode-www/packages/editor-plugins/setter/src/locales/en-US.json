@@ -442,7 +442,15 @@
     "kinds": {
       "constant": "Constant",
       "template": "Template",
-      "variable": "Variable"
+      "variable": "Variable",
+      "json-string": "JSON String",
+      "json-string-template": "JSON Template",
+      "list-as-map": "Key-Value Map"
+    },
+    "listAsMap": {
+      "key": "Parameter Name",
+      "value": "Parameter Value",
+      "empty": "No parameter items"
     }
   },
   "actionType": {

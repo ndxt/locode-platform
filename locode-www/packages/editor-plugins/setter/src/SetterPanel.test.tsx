@@ -973,33 +973,88 @@ describe('SetterPanel/Props contract-driven controls', () => {
     });
   });
 
-  it('keyValueList setter 可结构化编辑数组项', () => {
+  it('typedValue 的 list-as-map 模式兼容旧数组值回显', () => {
     const onPatchProps = vi.fn();
     const contract: ComponentContract = {
       componentType: 'Gateway.Query',
       version: '1.0.0',
       props: {
         queryParams: {
-          type: 'array',
-          default: [],
+          type: 'any',
+          default: {
+            __type__: 'list-as-map',
+            value: [],
+          },
           setter: {
-            type: 'keyValueList',
+            type: 'typedValue',
+            valueKinds: ['constant', 'template', 'variable', 'json-string', 'json-string-template', 'list-as-map'],
             columns: [
               { key: 'key', label: '请求参数名', prop: { type: 'string', default: '' } },
-              { key: 'template', label: '模板', prop: { type: 'string', default: '' } },
-              { key: 'value', label: '常量值', prop: { type: 'string', default: '' } },
             ],
-            rowTemplate: { key: '', template: '', value: '' },
           },
         },
       },
     };
+    const selectedNode: SchemaNode = {
+      id: 'gateway-query-1',
+      component: 'Gateway.Query',
+      props: {
+        queryParams: [
+          { key: 'orderId', template: '=params.orderId' },
+        ],
+      },
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={contract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+      />,
+    );
+
+    expect(screen.getByLabelText('queryParams-typed-kind')).toHaveValue('list-as-map');
+    expect(screen.getByRole('textbox', { name: 'queryParams-0-key' })).toHaveValue('orderId');
+    expect(screen.getByLabelText('queryParams-0-typed-kind')).toHaveValue('template');
+  });
+
+  it('typedValue 的 queryParams 顶层可直接切到 variable 并按 variable 结构回写', async () => {
+    const onPatchProps = vi.fn();
+    const contract: ComponentContract = {
+      componentType: 'Gateway.Query',
+      version: '1.0.0',
+      props: {
+        queryParams: {
+          type: 'any',
+          default: {
+            __type__: 'list-as-map',
+            value: [],
+          },
+          setter: {
+            type: 'typedValue',
+            valueKinds: ['constant', 'template', 'variable', 'json-string', 'json-string-template', 'list-as-map'],
+            allowCustomVariable: false,
+            columns: [
+              { key: 'key', label: '请求参数名', prop: { type: 'string', default: '' } },
+            ],
+          },
+        },
+      },
+    };
+
     function Host() {
       const [selectedNode, setSelectedNode] = useState<SchemaNode>({
         id: 'gateway-query-1',
         component: 'Gateway.Query',
-        props: { queryParams: [] },
+        props: {
+          queryParams: {
+            __type__: 'list-as-map',
+            value: [],
+          },
+        },
       });
+
       return (
         <SetterPanel
           selectedNode={selectedNode}
@@ -1015,18 +1070,39 @@ describe('SetterPanel/Props contract-driven controls', () => {
             }));
           }}
           activeTab="props"
+          variableOptions={[
+            {
+              label: '查询结果 (query)',
+              path: 'query',
+              rawValue: 'query',
+              category: 'gateway',
+              status: 'available',
+            },
+          ]}
         />
       );
     }
 
     render(<Host />);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
-    fireEvent.change(screen.getByRole('textbox', { name: 'queryParams-0-key' }), { target: { value: 'orderId' } });
-    fireEvent.change(screen.getByRole('textbox', { name: 'queryParams-0-template' }), { target: { value: '=params.orderId' } });
+    fireEvent.change(screen.getByLabelText('queryParams-typed-kind'), {
+      target: { value: 'variable' },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('queryParams-typed-kind')).toHaveValue('variable');
+    });
+
+    fireEvent.focus(screen.getByLabelText('queryParams'));
+    const optionButtons = await screen.findAllByRole('button', { name: /查询结果 \(query\)/ });
+    const queryOption = optionButtons.find((button) => button.className.includes('var-select__menu-item'));
+    fireEvent.mouseDown(queryOption!);
 
     expect(onPatchProps).toHaveBeenLastCalledWith({
-      queryParams: [{ key: 'orderId', template: '=params.orderId', value: '' }],
+      queryParams: {
+        __type__: 'variable',
+        value: 'query',
+      },
     });
   });
 

@@ -442,7 +442,15 @@
     "kinds": {
       "constant": "常量",
       "template": "模板",
-      "variable": "变量"
+      "variable": "变量",
+      "json-string": "JSON 字符串",
+      "json-string-template": "JSON 模板",
+      "list-as-map": "键值映射"
+    },
+    "listAsMap": {
+      "key": "请求参数名",
+      "value": "参数值",
+      "empty": "暂无参数项"
     }
   },
   "actionType": {
