@@ -2,9 +2,9 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Badge, Spin, Avatar } from 'antd';
 import { UserOutlined, TeamOutlined } from '@ant-design/icons';
-import { useImStore } from '../../store/imStore';
-import { fetchConversations, fetchTotalUnread } from '../../api/imApi';
-import type { ConversationItem } from '../../types/im';
+import { useImStore } from '../../../store/imStore';
+import { fetchConversations, fetchTotalUnread } from '../../../api/imApi';
+import type { ConversationItem } from '../../../types/im';
 
 function formatTime(iso?: string): string {
   if (!iso) return '';

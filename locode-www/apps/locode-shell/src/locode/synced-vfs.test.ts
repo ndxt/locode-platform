@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FileContent, FSNodeMetadata, VirtualFileSystemAdapter } from '@shenbi/editor-core';
 import { LocodeSyncedVfsAdapter } from './synced-vfs';
 import type { LocodeDraftLink } from './draft-link-store';
@@ -164,6 +164,14 @@ function createDatabaseDocument(name: string): FileContent {
   };
 }
 
+function createDraftDigest(node: FSNodeMetadata, content: FileContent): string {
+  return JSON.stringify({
+    fileType: node.fileType,
+    name: node.name,
+    content,
+  });
+}
+
 function createBaseVfs(node: FSNodeMetadata): VirtualFileSystemAdapter {
   return {
     initialize: vi.fn(async () => undefined),
@@ -182,11 +190,23 @@ function createBaseVfs(node: FSNodeMetadata): VirtualFileSystemAdapter {
 }
 
 describe('LocodeSyncedVfsAdapter', () => {
+  beforeEach(() => {
+    ensureLocodeFileModuleMock.mockClear();
+    ensureLocodeFileModuleMock.mockImplementation(async (_client: unknown, _input: unknown) => undefined);
+    loadLocodeDraftLinkMock.mockReset();
+    loadLocodeDraftLinkMock.mockResolvedValue(undefined);
+    saveLocodeDraftLinkMock.mockReset();
+    saveLocodeDraftLinkMock.mockImplementation(async (_link: LocodeDraftLink) => undefined);
+    removeLocodeDraftLinkMock.mockReset();
+    removeLocodeDraftLinkMock.mockImplementation(async (_projectId: string, _fileId: string) => undefined);
+  });
+
   it('skips remote draft sync when saved content is unchanged from the last synced payload', async () => {
     const node = createNode();
     const baseVfs = createBaseVfs(node);
     const client = { request: vi.fn(async () => ({ pageId: 'remote-page-1' })) };
     const content = createPageSchema('Page 1');
+    const draftDigest = createDraftDigest(node, content);
 
     loadLocodeDraftLinkMock.mockResolvedValue({
       projectId: 'app-1',
@@ -194,7 +214,8 @@ describe('LocodeSyncedVfsAdapter', () => {
       fileType: 'page',
       remoteId: 'remote-page-1',
       syncStatus: 'synced',
-      lastSyncedDigest: JSON.stringify(content),
+      lastSyncedDigest: draftDigest,
+      lastPublishedDigest: draftDigest,
     });
 
     const adapter = new LocodeSyncedVfsAdapter({
@@ -210,12 +231,12 @@ describe('LocodeSyncedVfsAdapter', () => {
     expect(client.request).not.toHaveBeenCalled();
   });
 
-  it('syncs remote draft when content changes after the last synced payload', async () => {
+  it('retries remote publish when the draft is synced but the current payload was not marked as published', async () => {
     const node = createNode();
     const baseVfs = createBaseVfs(node);
     const client = { request: vi.fn(async () => ({ pageId: 'remote-page-1' })) };
-    const previousContent = createPageSchema('Page 1');
-    const nextContent = createPageSchema('Page 1 updated');
+    const content = createPageSchema('Page 1');
+    const draftDigest = createDraftDigest(node, content);
 
     loadLocodeDraftLinkMock.mockResolvedValue({
       projectId: 'app-1',
@@ -223,7 +244,52 @@ describe('LocodeSyncedVfsAdapter', () => {
       fileType: 'page',
       remoteId: 'remote-page-1',
       syncStatus: 'synced',
-      lastSyncedDigest: JSON.stringify(previousContent),
+      lastSyncedDigest: draftDigest,
+    });
+
+    const adapter = new LocodeSyncedVfsAdapter({
+      applicationId: 'app-1',
+      baseVfs,
+      client: client as never,
+    });
+
+    await adapter.writeFile('app-1', 'page-1', content);
+
+    expect(client.request).toHaveBeenNthCalledWith(
+      1,
+      '/page/info/draft',
+      expect.objectContaining({
+        method: 'PUT',
+      }),
+    );
+    expect(client.request).toHaveBeenNthCalledWith(2, '/page/info/publish/remote-page-1', {
+      method: 'POST',
+    });
+    expect(saveLocodeDraftLinkMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        fileId: 'page-1',
+        lastSyncedDigest: draftDigest,
+        lastPublishedDigest: draftDigest,
+      }),
+    );
+  });
+
+  it('syncs remote draft when content changes after the last synced payload', async () => {
+    const node = createNode();
+    const baseVfs = createBaseVfs(node);
+    const client = { request: vi.fn(async () => ({ pageId: 'remote-page-1' })) };
+    const previousContent = createPageSchema('Page 1');
+    const nextContent = createPageSchema('Page 1 updated');
+    const nextDraftDigest = createDraftDigest(node, nextContent);
+
+    loadLocodeDraftLinkMock.mockResolvedValue({
+      projectId: 'app-1',
+      fileId: 'page-1',
+      fileType: 'page',
+      remoteId: 'remote-page-1',
+      syncStatus: 'synced',
+      lastSyncedDigest: createDraftDigest(node, previousContent),
+      lastPublishedDigest: createDraftDigest(node, previousContent),
     });
 
     const adapter = new LocodeSyncedVfsAdapter({
@@ -235,7 +301,8 @@ describe('LocodeSyncedVfsAdapter', () => {
     await adapter.writeFile('app-1', 'page-1', nextContent);
 
     expect(ensureLocodeFileModuleMock).toHaveBeenCalledTimes(1);
-    expect(client.request).toHaveBeenCalledWith(
+    expect(client.request).toHaveBeenNthCalledWith(
+      1,
       '/page/info/draft',
       expect.objectContaining({
         method: 'PUT',
@@ -255,11 +322,15 @@ describe('LocodeSyncedVfsAdapter', () => {
         }),
       }),
     );
-    expect(saveLocodeDraftLinkMock).toHaveBeenCalledWith(
+    expect(client.request).toHaveBeenNthCalledWith(2, '/page/info/publish/remote-page-1', {
+      method: 'POST',
+    });
+    expect(saveLocodeDraftLinkMock).toHaveBeenLastCalledWith(
       expect.objectContaining({
         fileId: 'page-1',
         syncStatus: 'synced',
-        lastSyncedDigest: JSON.stringify(nextContent),
+        lastSyncedDigest: nextDraftDigest,
+        lastPublishedDigest: nextDraftDigest,
       }),
     );
   });
@@ -282,7 +353,8 @@ describe('LocodeSyncedVfsAdapter', () => {
       fileType: 'page',
       remoteId: 'remote-page-1',
       syncStatus: 'synced',
-      lastSyncedDigest: JSON.stringify(createPageSchema('Page 1')),
+      lastSyncedDigest: createDraftDigest(originalNode, createPageSchema('Page 1')),
+      lastPublishedDigest: createDraftDigest(originalNode, createPageSchema('Page 1')),
     });
 
     const adapter = new LocodeSyncedVfsAdapter({
@@ -295,7 +367,8 @@ describe('LocodeSyncedVfsAdapter', () => {
 
     expect(result).toEqual(renamedNode);
     expect(baseVfs.rename).toHaveBeenCalledWith('app-1', 'page-1', 'Page 1 renamed');
-    expect(client.request).toHaveBeenCalledWith(
+    expect(client.request).toHaveBeenNthCalledWith(
+      1,
       '/page/info/draft',
       expect.objectContaining({
         method: 'PUT',
@@ -305,6 +378,9 @@ describe('LocodeSyncedVfsAdapter', () => {
         }),
       }),
     );
+    expect(client.request).toHaveBeenNthCalledWith(2, '/page/info/publish/remote-page-1', {
+      method: 'POST',
+    });
   });
 
   it('keeps db documents on the local VFS path without remote draft sync', async () => {
@@ -390,7 +466,8 @@ describe('LocodeSyncedVfsAdapter', () => {
       fileType: 'api',
       remoteId: 'remote-api-1',
       syncStatus: 'synced',
-      lastSyncedDigest: JSON.stringify(createGatewaySchema('API 1')),
+      lastSyncedDigest: createDraftDigest(originalNode, createGatewaySchema('API 1')),
+      lastPublishedDigest: createDraftDigest(originalNode, createGatewaySchema('API 1')),
     });
 
     const adapter = new LocodeSyncedVfsAdapter({
@@ -403,7 +480,8 @@ describe('LocodeSyncedVfsAdapter', () => {
 
     expect(result).toEqual(renamedNode);
     expect(baseVfs.rename).toHaveBeenCalledWith('app-1', 'api-1', 'API 1 renamed');
-    expect(client.request).toHaveBeenCalledWith(
+    expect(client.request).toHaveBeenNthCalledWith(
+      1,
       '/dde/info/draft',
       expect.objectContaining({
         method: 'PUT',
@@ -413,6 +491,9 @@ describe('LocodeSyncedVfsAdapter', () => {
         }),
       }),
     );
+    expect(client.request).toHaveBeenNthCalledWith(2, '/dde/info/publish/remote-api-1', {
+      method: 'POST',
+    });
   });
 
   it('syncs backend-ready gateway payloads including dataOptDescJson, schemaProps, and extProps', async () => {
@@ -420,6 +501,7 @@ describe('LocodeSyncedVfsAdapter', () => {
     const baseVfs = createBaseVfs(node);
     const client = { request: vi.fn(async () => ({ optApiId: 'remote-api-1' })) };
     const content = createGatewaySchema('API 1');
+    const draftDigest = createDraftDigest(node, content);
 
     loadLocodeDraftLinkMock.mockResolvedValue({
       projectId: 'app-1',
@@ -428,6 +510,7 @@ describe('LocodeSyncedVfsAdapter', () => {
       remoteId: 'remote-api-1',
       syncStatus: 'synced',
       lastSyncedDigest: JSON.stringify({}),
+      lastPublishedDigest: JSON.stringify({}),
     });
 
     const adapter = new LocodeSyncedVfsAdapter({
@@ -438,7 +521,8 @@ describe('LocodeSyncedVfsAdapter', () => {
 
     await adapter.writeFile('app-1', 'api-1', content);
 
-    expect(client.request).toHaveBeenCalledWith(
+    expect(client.request).toHaveBeenNthCalledWith(
+      1,
       '/dde/info/draft',
       expect.objectContaining({
         method: 'PUT',
@@ -478,6 +562,16 @@ describe('LocodeSyncedVfsAdapter', () => {
             },
           }),
         }),
+      }),
+    );
+    expect(client.request).toHaveBeenNthCalledWith(2, '/dde/info/publish/remote-api-1', {
+      method: 'POST',
+    });
+    expect(saveLocodeDraftLinkMock).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        fileId: 'api-1',
+        lastSyncedDigest: draftDigest,
+        lastPublishedDigest: draftDigest,
       }),
     );
   });

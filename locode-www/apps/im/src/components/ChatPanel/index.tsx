@@ -1,20 +1,28 @@
 import { useEffect, useRef, useCallback, useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
 import { Alert, Spin } from 'antd';
 import { ArrowLeftOutlined } from '@ant-design/icons';
 import { createImClient } from '../../ws/imClient';
 import { useImStore } from '../../store/imStore';
 import { fetchChatMessages, markChatRead } from '../../api/imApi';
-import MessageBubble from '../../components/MessageBubble';
-import MessageInput from '../../components/MessageInput';
+import MessageBubble from '../MessageBubble';
+import MessageInput from '../MessageInput';
 import type { ImMessage } from '../../types/im';
 
 const PAGE_SIZE = 20;
 
-export default function ChatWindow() {
-  const { userCode: receiver = '' } = useParams<{ userCode: string }>();
-  const navigate = useNavigate();
+interface ChatPanelProps {
+  receiver: string;
+  conversationType: 'C' | 'G';
+  targetName?: string;
+  onBack?: () => void;  // 移动端用，PC 端不传
+}
 
+export default function ChatPanel({
+  receiver,
+  conversationType,
+  targetName,
+  onBack,
+}: ChatPanelProps) {
   const {
     messages,
     currentUser,
@@ -170,7 +178,7 @@ export default function ChatWindow() {
     if (!client?.connected) return;
     client.sendChatMessage(receiver, content);
     const optimistic: ImMessage = {
-      msgType: 'C',
+      msgType: conversationType,
       sender: currentUser,
       receiver,
       content,
@@ -193,10 +201,14 @@ export default function ChatWindow() {
     <div className="flex flex-col h-full bg-gray-50">
       {/* 头部 */}
       <div className="px-4 py-3 bg-white border-b border-gray-200 flex items-center gap-3">
-        <ArrowLeftOutlined className="text-gray-500 cursor-pointer" onClick={() => navigate('/')} />
+        {onBack && (
+          <ArrowLeftOutlined className="text-gray-500 cursor-pointer" onClick={onBack} />
+        )}
         <div className="flex items-center gap-2 flex-1">
-          <span className="font-medium text-gray-800">{receiver}</span>
-          {isOnline && <span className="text-xs text-green-500">在线</span>}
+          <span className="font-medium text-gray-800">{targetName || receiver}</span>
+          {conversationType === 'C' && isOnline && (
+            <span className="text-xs text-green-500">在线</span>
+          )}
         </div>
       </div>
 

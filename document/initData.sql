@@ -337,3 +337,9 @@ INSERT INTO f_data_check_rule
 VALUES('telephone', 'system', 'yw', '手机号码', 'regexMatch( ''^1[3-9]\\d(9)$'', checkValue)', 1, '{}', '字符串{checkValue}不符合手机号码格式。', '', NULL);
 
 
+INSERT INTO f_role_info
+(ROLE_CODE, ROLE_NAME, ROLE_TYPE, TOP_UNIT, ROLE_DESC, LAST_UPDATE_TIME, CREATE_TIME, CREATOR, LAST_UPDATOR, APPLICATION_ID)
+VALUES('anonymous', '匿名角色', 'F', 'system', '开放的接口，不需要登录就可以访问', '2022-01-11 17:59:45', '2019-12-04 11:23:51', 'u0000000', 'u0000000', NULL);
+INSERT INTO f_role_info
+(ROLE_CODE, ROLE_NAME, ROLE_TYPE, TOP_UNIT, ROLE_DESC, LAST_UPDATE_TIME, CREATE_TIME, CREATOR, LAST_UPDATOR, APPLICATION_ID)
+VALUES('public', '公共角色', 'F', 'system', '所有登录的用户都具备的权限', '2022-02-28 11:26:08', '2019-12-22 20:44:38', 'u0000000', 'u0000000', NULL);

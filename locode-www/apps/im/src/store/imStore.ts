@@ -10,6 +10,7 @@ interface ImState {
   conversations: ConversationItem[];
   totalUnread: number;
   activeConversationId: string | null;
+  selectedConversation: ConversationItem | null;  // PC 端选中的会话
 
   // 消息缓存：key = targetId（私聊为对方 userCode，群聊为 groupId）
   messages: Record<string, ImMessage[]>;
@@ -26,6 +27,7 @@ interface ImState {
   setConversations: (convs: ConversationItem[]) => void;
   setTotalUnread: (count: number) => void;
   setActiveConversation: (id: string) => void;
+  setSelectedConversation: (conv: ConversationItem | null) => void;
   markConversationRead: (targetId: string) => void;
   receiveMessage: (msg: ImMessage) => void;
   sendMessage: (conversationId: string, msg: ImMessage) => void;
@@ -41,6 +43,7 @@ export const useImStore = create<ImState>((set, get) => ({
   conversations: [],
   totalUnread: 0,
   activeConversationId: null,
+  selectedConversation: null,
   messages: {},
   onlineUsers: new Set(),
   historyPage: {},
@@ -53,6 +56,8 @@ export const useImStore = create<ImState>((set, get) => ({
   setTotalUnread: (count) => set({ totalUnread: count }),
 
   setActiveConversation: (id) => set({ activeConversationId: id }),
+
+  setSelectedConversation: (conv) => set({ selectedConversation: conv }),
 
   markConversationRead: (targetId) =>
     set((state) => ({

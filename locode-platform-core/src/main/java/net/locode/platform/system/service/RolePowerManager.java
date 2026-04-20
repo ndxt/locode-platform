@@ -27,7 +27,7 @@ public interface RolePowerManager {
 
     void deleteRolePower(String roleCode, String optApiId);
 
-    List<RolePower> listRolePowersByRole(String roleCode);
+    List<RolePower> listRolePowersByRole(String topUnit, String roleCode);
 
     List<RolePower> listRolePowersByOptApi(String optApiId);
 

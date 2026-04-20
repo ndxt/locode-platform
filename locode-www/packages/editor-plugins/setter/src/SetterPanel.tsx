@@ -8,6 +8,7 @@ import {
   type ContractEnumOption,
   type ContractProp,
   type ContractPropSetterConfig,
+  type ContractTypedValueKind,
   type LifecycleDef,
   type PageSchema,
   type SchemaNode,
@@ -20,6 +21,7 @@ import {
   MethodBindInput,
   VariableSelectInput,
 } from '@shenbi/expression-input';
+import type { VariableOption } from '@shenbi/expression-input';
 import { ArrowRight, CircleHelp, Code, Link2, Plus, Trash2 } from 'lucide-react';
 
 export interface SetterPanelProps {
@@ -35,6 +37,7 @@ export interface SetterPanelProps {
   onPatchLogic?: (patch: Record<string, unknown>) => void;
   activeTab?: 'props' | 'style' | 'events' | 'logic';
   pluginContext?: PluginContext;
+  variableOptions?: VariableOption[] | undefined;
   currentFileId?: string;
   showLogicSection?: boolean;
 }
@@ -52,6 +55,7 @@ export function SetterPanel({
   onPatchLogic,
   activeTab = 'props',
   pluginContext,
+  variableOptions,
   currentFileId,
   showLogicSection = true,
 }: SetterPanelProps) {
@@ -66,6 +70,7 @@ export function SetterPanel({
         {...(onPatchColumns ? { onPatchColumns } : {})}
         {...(onPatchLogic ? { onPatchLogic } : {})}
         {...(pluginContext ? { pluginContext } : {})}
+        {...(variableOptions ? { variableOptions } : {})}
         {...(currentFileId ? { currentFileId } : {})}
         showLogicSection={showLogicSection}
       />
@@ -320,7 +325,8 @@ function resolvePropControlType(contractProp: ContractProp, currentValue: unknow
 function isCustomStructuredSetter(contractProp: ContractProp): boolean {
   const setterType = normalizeSetterConfig(contractProp)?.type;
   return (
-    setterType === 'variable'
+    setterType === 'typedValue'
+    || setterType === 'variable'
     || setterType === 'rightValue'
     || setterType === 'keyValueList'
     || setterType === 'objectList'
@@ -453,6 +459,7 @@ interface PropsSetterProps {
   onPatchColumns?: (columns: unknown[]) => void;
   onPatchLogic?: (patch: Record<string, unknown>) => void;
   pluginContext?: PluginContext | undefined;
+  variableOptions?: VariableOption[] | undefined;
   currentFileId?: string;
   showLogicSection?: boolean;
 }
@@ -466,6 +473,7 @@ function PropsSetter({
   onPatchColumns,
   onPatchLogic,
   pluginContext,
+  variableOptions,
   currentFileId,
   showLogicSection = true,
 }: PropsSetterProps) {
@@ -598,6 +606,7 @@ function PropsSetter({
                 errors={errors}
                 fieldErrors={fieldErrors}
                 pluginContext={pluginContext}
+                variableOptions={variableOptions}
                 currentFileId={currentFileId}
                 onChangeDraft={(propName, next) => {
                   setDrafts((prev) => ({ ...prev, [propName]: next }));
@@ -616,6 +625,7 @@ function PropsSetter({
                 errors={errors}
                 fieldErrors={fieldErrors}
                 pluginContext={pluginContext}
+                variableOptions={variableOptions}
                 currentFileId={currentFileId}
                 onChangeDraft={(propName, next) => {
                   setDrafts((prev) => ({ ...prev, [propName]: next }));
@@ -692,6 +702,7 @@ interface PropsGroupProps {
   onChangeDraft: (propName: string, next: string) => void;
   onCommit: (propName: string, propMeta: ContractProp, next: unknown) => void;
   pluginContext?: PluginContext | undefined;
+  variableOptions?: VariableOption[] | undefined;
   currentFileId?: string | undefined;
 }
 
@@ -706,6 +717,7 @@ function PropsGroup({
   onChangeDraft,
   onCommit,
   pluginContext,
+  variableOptions,
   currentFileId,
 }: PropsGroupProps) {
   return (
@@ -837,8 +849,9 @@ function PropsGroup({
                   propMeta={propMeta}
                   value={currentValue}
                   schema={schema}
+                  variableOptions={variableOptions}
                   canReset={canReset}
-                  onReset={() => onCommit(propName, propMeta, propMeta.default)}
+                  onReset={canReset ? () => onCommit(propName, propMeta, propMeta.default) : undefined}
                   onCommit={(next) => onCommit(propName, propMeta, next)}
                 />
                 {error ? <div className="text-[11px] text-red-400">{error}</div> : null}
@@ -932,12 +945,206 @@ function resolveStructuredDraftValue(value: unknown, fallback: unknown): string 
   return formatValue(value, fallback);
 }
 
-function ContractStructuredField({
+type RowTypedValueKind = Extract<ContractTypedValueKind, 'constant' | 'template' | 'variable'>;
+type DirectTypedValueKind = Exclude<ContractTypedValueKind, 'list-as-map'>;
+type SupportedTypedValueKind = ContractTypedValueKind;
+
+interface TypedValueListAsMapRow {
+  key: string;
+  kind: RowTypedValueKind;
+  rawValue: string;
+}
+
+const listAsMapRowKinds: readonly RowTypedValueKind[] = ['variable', 'template', 'constant'];
+
+function createDefaultTypedValueListAsMapRow(): TypedValueListAsMapRow {
+  return {
+    key: '',
+    kind: 'variable',
+    rawValue: '',
+  };
+}
+
+function resolveTypedValueKinds(
+  setter: ContractPropSetterConfig | undefined,
+): SupportedTypedValueKind[] {
+  const configuredKinds = setter?.valueKinds ?? ['constant', 'template', 'variable'];
+  const supportedKinds = configuredKinds.filter((kind): kind is SupportedTypedValueKind => (
+    kind === 'constant'
+    || kind === 'template'
+    || kind === 'variable'
+    || kind === 'json-string'
+    || kind === 'json-string-template'
+    || kind === 'list-as-map'
+  ));
+  return supportedKinds.length > 0 ? Array.from(new Set(supportedKinds)) : ['constant', 'template', 'variable'];
+}
+
+function resolveTypedValueKind(
+  value: unknown,
+  supportedKinds: SupportedTypedValueKind[],
+): SupportedTypedValueKind {
+  if (
+    isRecord(value)
+    && value.__type__ === 'list-as-map'
+    && Array.isArray(value.value)
+    && supportedKinds.includes('list-as-map')
+  ) {
+    return 'list-as-map';
+  }
+  if (Array.isArray(value) && supportedKinds.includes('list-as-map')) {
+    return 'list-as-map';
+  }
+  if (isRecord(value) && value.__type__ === 'template' && supportedKinds.includes('template')) {
+    return 'template';
+  }
+  if (isRecord(value) && value.__type__ === 'variable' && supportedKinds.includes('variable')) {
+    return 'variable';
+  }
+  if (isRecord(value) && value.__type__ === 'json-string' && supportedKinds.includes('json-string')) {
+    return 'json-string';
+  }
+  if (
+    isRecord(value)
+    && value.__type__ === 'json-string-template'
+    && supportedKinds.includes('json-string-template')
+  ) {
+    return 'json-string-template';
+  }
+  if (supportedKinds.includes('constant')) {
+    return 'constant';
+  }
+  return supportedKinds[0] ?? 'constant';
+}
+
+function resolveTypedValueRaw(value: unknown): string {
+  if (isRecord(value) && typeof value.value === 'string') {
+    return value.value;
+  }
+  if (typeof value === 'string') {
+    return value;
+  }
+  return '';
+}
+
+function buildTypedDirectValuePayload(kind: DirectTypedValueKind, raw: string): unknown {
+  if (kind === 'constant') {
+    return raw;
+  }
+  return {
+    __type__: kind,
+    value: raw,
+  };
+}
+
+function normalizeTypedValueListAsMapRows(value: unknown): TypedValueListAsMapRow[] {
+  const rawRows = isRecord(value) && value.__type__ === 'list-as-map' && Array.isArray(value.value)
+    ? value.value
+    : Array.isArray(value)
+      ? value
+      : [];
+
+  return rawRows.map((entry) => {
+    if (!isRecord(entry)) {
+      return createDefaultTypedValueListAsMapRow();
+    }
+
+    if (typeof entry.template === 'string') {
+      return {
+        key: typeof entry.key === 'string' ? entry.key : '',
+        kind: 'template',
+        rawValue: entry.template,
+      } satisfies TypedValueListAsMapRow;
+    }
+
+    if (isRecord(entry.value) && entry.value.__type__ === 'variable' && typeof entry.value.value === 'string') {
+      return {
+        key: typeof entry.key === 'string' ? entry.key : '',
+        kind: 'variable',
+        rawValue: entry.value.value,
+      } satisfies TypedValueListAsMapRow;
+    }
+
+    if (isRecord(entry.value) && entry.value.__type__ === 'template' && typeof entry.value.value === 'string') {
+      return {
+        key: typeof entry.key === 'string' ? entry.key : '',
+        kind: 'template',
+        rawValue: entry.value.value,
+      } satisfies TypedValueListAsMapRow;
+    }
+
+    return {
+      key: typeof entry.key === 'string' ? entry.key : '',
+      kind: 'constant',
+      rawValue: typeof entry.value === 'string' ? entry.value : '',
+    } satisfies TypedValueListAsMapRow;
+  });
+}
+
+function buildTypedValueListAsMapPayload(rows: TypedValueListAsMapRow[]): unknown {
+  return {
+    __type__: 'list-as-map',
+    value: rows.map((row) => {
+      if (row.kind === 'template') {
+        return {
+          key: row.key,
+          template: row.rawValue,
+        };
+      }
+      if (row.kind === 'variable') {
+        return {
+          key: row.key,
+          value: {
+            __type__: 'variable',
+            value: row.rawValue,
+          },
+        };
+      }
+      return {
+        key: row.key,
+        value: row.rawValue,
+      };
+    }),
+  };
+}
+
+function normalizeTypedValueVariableOptions(
+  variableOptions: VariableOption[] | undefined,
+  currentValue: string,
+): VariableOption[] {
+  const options = variableOptions ?? [];
+  const normalizedCurrentValue = currentValue.trim();
+  if (!normalizedCurrentValue) {
+    return options;
+  }
+  const hasCurrentValue = options.some((option) => (
+    option.rawValue === normalizedCurrentValue
+    || option.path === normalizedCurrentValue
+    || option.label === normalizedCurrentValue
+  ));
+  if (hasCurrentValue) {
+    return options;
+  }
+  return [
+    ...options,
+    {
+      label: normalizedCurrentValue,
+      path: normalizedCurrentValue,
+      rawValue: normalizedCurrentValue,
+      category: 'gateway',
+      typeHint: 'missing',
+      status: 'missing',
+    },
+  ];
+}
+
+function TypedValueField({
   label,
   propKey,
   propMeta,
   value,
   schema,
+  variableOptions,
   canReset,
   onReset,
   onCommit,
@@ -947,8 +1154,315 @@ function ContractStructuredField({
   propMeta: ContractProp;
   value: unknown;
   schema?: PageSchema | undefined;
-  canReset?: boolean;
-  onReset?: (() => void) | undefined;
+  variableOptions: VariableOption[] | undefined;
+  canReset: boolean | undefined;
+  onReset: (() => void) | undefined;
+  onCommit: (value: unknown) => void;
+}) {
+  const { t } = useTranslation('pluginSetter');
+  const setter = normalizeSetterConfig(propMeta);
+  const readOnly = Boolean(setter?.readOnly);
+  const description = propMeta.description;
+  const required = propMeta.required;
+  const supportedKinds = useMemo(() => resolveTypedValueKinds(setter), [setter]);
+  const currentKind = resolveTypedValueKind(value, supportedKinds);
+  const currentRawValue = resolveTypedValueRaw(value);
+  const currentListRows = useMemo(() => normalizeTypedValueListAsMapRows(value), [value]);
+  const [draftValue, setDraftValue] = useState(currentRawValue);
+
+  useEffect(() => {
+    setDraftValue(currentRawValue);
+  }, [currentRawValue, currentKind]);
+
+  const commitDirectDraft = (kind: DirectTypedValueKind, nextRawValue: string) => {
+    onCommit(buildTypedDirectValuePayload(kind, nextRawValue));
+  };
+
+  const commitListRows = (nextRows: TypedValueListAsMapRow[]) => {
+    onCommit(buildTypedValueListAsMapPayload(nextRows));
+  };
+
+  const keyColumn = setter?.columns?.find((column) => column.key === 'key');
+  const keyLabel = keyColumn?.label ?? t('typedValue.listAsMap.key');
+  const keyDescription = keyColumn?.prop.description;
+  const showKindSelector = supportedKinds.length > 1;
+
+  return (
+    <div className="flex flex-col gap-2 rounded border border-border-ide p-2 bg-bg-canvas">
+      <div className="flex items-center justify-between">
+        <span className="text-[10px] uppercase text-text-secondary">{t(`propLabels.${label}`, label)}</span>
+        <div className="flex items-center gap-2">
+          {required ? <span className="text-red-400 text-[10px]">*</span> : null}
+          {canReset ? (
+            <button
+              type="button"
+              aria-label={`${t(`propLabels.${label}`, label)}-reset`}
+              onClick={onReset}
+              className="rounded border border-border-ide px-1.5 py-0.5 text-[9px] text-text-secondary hover:text-text-primary hover:bg-bg-activity-bar"
+            >
+              {t('common.reset')}
+            </button>
+          ) : null}
+        </div>
+      </div>
+
+      {showKindSelector ? (
+        <div className="grid grid-cols-[72px_1fr] items-center gap-2">
+          <span className="text-[11px] text-text-secondary">{t('typedValue.kind')}</span>
+          <select
+            aria-label={`${propKey}-typed-kind`}
+            value={currentKind}
+            disabled={readOnly}
+            onChange={(event) => {
+              const nextKind = event.target.value as SupportedTypedValueKind;
+              if (nextKind === 'list-as-map') {
+                commitListRows(currentKind === 'list-as-map' ? currentListRows : []);
+                return;
+              }
+              commitDirectDraft(nextKind, currentKind === 'list-as-map' ? '' : draftValue);
+            }}
+            className="bg-bg-sidebar border border-border-ide rounded px-2 py-1 text-[12px] text-text-primary focus:outline-none focus:ring-1 focus:ring-primary/20"
+          >
+            {supportedKinds.map((kind) => (
+              <option key={kind} value={kind}>
+                {t(`typedValue.kinds.${kind}`)}
+              </option>
+            ))}
+          </select>
+        </div>
+      ) : null}
+
+      {currentKind === 'constant' ? (
+        <input
+          aria-label={propKey}
+          value={draftValue}
+          readOnly={readOnly}
+          placeholder={setter?.placeholder ?? description ?? label}
+          onChange={(event) => setDraftValue(event.target.value)}
+          onBlur={(event) => commitDirectDraft('constant', event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              commitDirectDraft('constant', (event.target as HTMLInputElement).value);
+            }
+          }}
+          className="bg-bg-sidebar border border-border-ide rounded px-2 py-1 text-[12px] text-text-primary focus:outline-none focus:ring-1 focus:ring-primary/20"
+        />
+      ) : null}
+
+      {currentKind === 'template' ? (
+        <ExpressionInput
+          value={draftValue}
+          ariaLabel={propKey}
+          schema={schema}
+          singleLine={true}
+          disabled={readOnly}
+          onChange={(text) => setDraftValue(text)}
+          onBlur={() => commitDirectDraft('template', draftValue)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              commitDirectDraft('template', draftValue);
+            }
+          }}
+          className="w-full min-w-0"
+        />
+      ) : null}
+
+      {currentKind === 'variable' ? (
+        <VariableSelectInput
+          mode="single"
+          schema={undefined}
+          externalOptions={normalizeTypedValueVariableOptions(variableOptions, currentRawValue)}
+          value={currentRawValue}
+          placeholder={setter?.placeholder ?? t('typedValue.variablePlaceholder')}
+          ariaLabel={propKey}
+          allowedCategories={['gateway']}
+          allowMissingSelections={Boolean(setter?.allowCustomVariable)}
+          showTypeHint={false}
+          mapOptionToValue={(option) => option.rawValue ?? option.path}
+          mapOptionToLabel={(option) => option.label ?? option.rawValue ?? option.path}
+          disabled={readOnly}
+          onChange={(nextValue) => {
+            commitDirectDraft('variable', nextValue);
+          }}
+        />
+      ) : null}
+
+      {currentKind === 'json-string' ? (
+        <textarea
+          aria-label={propKey}
+          value={draftValue}
+          readOnly={readOnly}
+          placeholder={setter?.placeholder ?? description ?? label}
+          onChange={(event) => setDraftValue(event.target.value)}
+          onBlur={(event) => commitDirectDraft('json-string', event.target.value)}
+          className="min-h-[88px] bg-bg-sidebar border border-border-ide rounded px-2 py-1 text-[11px] font-mono text-text-primary focus:outline-none focus:ring-1 focus:ring-primary/20"
+        />
+      ) : null}
+
+      {currentKind === 'json-string-template' ? (
+        <ExpressionInput
+          value={draftValue}
+          ariaLabel={propKey}
+          schema={schema}
+          singleLine={false}
+          disabled={readOnly}
+          onChange={(text) => setDraftValue(text)}
+          onBlur={() => commitDirectDraft('json-string-template', draftValue)}
+          className="w-full min-w-0 min-h-[88px]"
+        />
+      ) : null}
+
+      {currentKind === 'list-as-map' ? (
+        <div className="flex flex-col gap-2 rounded border border-border-ide p-2 bg-bg-sidebar">
+          <div className="flex items-center justify-between">
+            <span className="text-[10px] uppercase text-text-secondary">{t('typedValue.kinds.list-as-map')}</span>
+            {!readOnly ? (
+              <button
+                type="button"
+                aria-label={`${propKey}-add`}
+                onClick={() => commitListRows([
+                  ...currentListRows,
+                  createDefaultTypedValueListAsMapRow(),
+                ])}
+                className="text-[11px] text-primary hover:text-blue-300"
+              >
+                Add
+              </button>
+            ) : null}
+          </div>
+          {currentListRows.length === 0 ? (
+            <div className="text-[11px] text-text-secondary">{t('typedValue.listAsMap.empty')}</div>
+          ) : null}
+          {currentListRows.map((row, rowIndex) => {
+            const rowVariableOptions = normalizeTypedValueVariableOptions(variableOptions, row.rawValue);
+            const commitRow = (patch: Partial<TypedValueListAsMapRow>) => {
+              const nextRows = currentListRows.map((currentRow, currentIndex) => (
+                currentIndex === rowIndex ? { ...currentRow, ...patch } : currentRow
+              ));
+              commitListRows(nextRows);
+            };
+
+            return (
+              <div
+                key={buildStructuredFieldId(propKey, rowIndex)}
+                className="rounded border border-border-ide p-2 bg-bg-canvas flex flex-col gap-2"
+              >
+                <PropertyField
+                  label={keyLabel}
+                  propKey={buildStructuredFieldId(propKey, rowIndex, 'key')}
+                  value={row.key}
+                  schema={schema}
+                  controlType="input"
+                  readOnly={readOnly}
+                  {...(keyDescription ? { description: keyDescription } : {})}
+                  onChange={(next) => commitRow({ key: String(next ?? '') })}
+                  onCommit={(next) => commitRow({ key: String(next ?? '') })}
+                />
+
+                <div className="grid grid-cols-[72px_1fr] items-center gap-2">
+                  <span className="text-[11px] text-text-secondary">{t('typedValue.kind')}</span>
+                  <select
+                    aria-label={buildStructuredFieldId(propKey, rowIndex, 'typed-kind')}
+                    value={row.kind}
+                    disabled={readOnly}
+                    onChange={(event) => {
+                      commitRow({ kind: event.target.value as RowTypedValueKind });
+                    }}
+                    className="bg-bg-sidebar border border-border-ide rounded px-2 py-1 text-[12px] text-text-primary focus:outline-none focus:ring-1 focus:ring-primary/20"
+                  >
+                    {listAsMapRowKinds.map((kind) => (
+                      <option key={kind} value={kind}>
+                        {t(`typedValue.kinds.${kind}`)}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {row.kind === 'constant' ? (
+                  <input
+                    aria-label={buildStructuredFieldId(propKey, rowIndex, 'value')}
+                    value={row.rawValue}
+                    readOnly={readOnly}
+                    placeholder={t('typedValue.listAsMap.value')}
+                    onChange={(event) => commitRow({ rawValue: event.target.value })}
+                    onBlur={(event) => commitRow({ rawValue: event.target.value })}
+                    className="bg-bg-sidebar border border-border-ide rounded px-2 py-1 text-[12px] text-text-primary focus:outline-none focus:ring-1 focus:ring-primary/20"
+                  />
+                ) : null}
+
+                {row.kind === 'template' ? (
+                  <ExpressionInput
+                    value={row.rawValue}
+                    ariaLabel={buildStructuredFieldId(propKey, rowIndex, 'value')}
+                    schema={schema}
+                    singleLine={true}
+                    disabled={readOnly}
+                    onChange={(text) => commitRow({ rawValue: text })}
+                    onBlur={() => commitRow({ rawValue: row.rawValue })}
+                    className="w-full min-w-0"
+                  />
+                ) : null}
+
+                {row.kind === 'variable' ? (
+                  <VariableSelectInput
+                    mode="single"
+                    schema={undefined}
+                    externalOptions={rowVariableOptions}
+                    value={row.rawValue}
+                    placeholder={setter?.placeholder ?? t('typedValue.variablePlaceholder')}
+                    ariaLabel={buildStructuredFieldId(propKey, rowIndex, 'value')}
+                    allowedCategories={['gateway']}
+                    allowMissingSelections={Boolean(setter?.allowCustomVariable)}
+                    showTypeHint={false}
+                    mapOptionToValue={(option) => option.rawValue ?? option.path}
+                    mapOptionToLabel={(option) => option.label ?? option.rawValue ?? option.path}
+                    disabled={readOnly}
+                    onChange={(nextValue) => {
+                      commitRow({ rawValue: nextValue });
+                    }}
+                  />
+                ) : null}
+
+                {!readOnly ? (
+                  <button
+                    type="button"
+                    aria-label={`${propKey}-remove-${rowIndex}`}
+                    className="self-end text-[11px] text-red-400 hover:text-red-300"
+                    onClick={() => commitListRows(currentListRows.filter((_, currentIndex) => currentIndex !== rowIndex))}
+                  >
+                    Remove
+                  </button>
+                ) : null}
+              </div>
+            );
+          })}
+        </div>
+      ) : null}
+
+      {description ? <div className="text-[11px] text-text-secondary">{t(`propDescriptions.${label}`, description)}</div> : null}
+    </div>
+  );
+}
+
+function ContractStructuredField({
+  label,
+  propKey,
+  propMeta,
+  value,
+  schema,
+  variableOptions,
+  canReset,
+  onReset,
+  onCommit,
+}: {
+  label: string;
+  propKey: string;
+  propMeta: ContractProp;
+  value: unknown;
+  schema?: PageSchema | undefined;
+  variableOptions: VariableOption[] | undefined;
+  canReset: boolean | undefined;
+  onReset: (() => void) | undefined;
   onCommit: (value: unknown) => void;
 }) {
   const setter = normalizeSetterConfig(propMeta);
@@ -957,6 +1471,22 @@ function ContractStructuredField({
   const required = propMeta.required;
   const readOnly = Boolean(setter?.readOnly);
   const variableValue = resolveStructuredDraftValue(value, propMeta.default);
+
+  if (setterType === 'typedValue') {
+    return (
+      <TypedValueField
+        label={label}
+        propKey={propKey}
+        propMeta={propMeta}
+        value={value}
+        schema={schema}
+        variableOptions={variableOptions}
+        canReset={canReset}
+        onReset={onReset}
+        onCommit={onCommit}
+      />
+    );
+  }
 
   if (setterType === 'variable' || setterType === 'rightValue') {
     return (

@@ -17,6 +17,7 @@ import {
   listLocodeReferenceableDatabaseResources,
   openLocodeDatabaseResourceDraft,
   readCachedLocodeDatabaseSchemaBundle,
+  syncLocodeDatabaseMetadataTables,
   testLocodeDatabaseResourceConnection,
   unbindLocodeDatabaseResource,
   updateLocodeDatabaseResource,
@@ -79,7 +80,10 @@ function createMemoryFilesystem(): PluginFileSystemService & {
   };
 }
 
-function createPhysicalSnapshot(resource: { serviceId: string; serviceName: string }, tables: PhysicalDatabaseSnapshot['tables'] = []): PhysicalDatabaseSnapshot {
+function createPhysicalSnapshot(
+  resource: { serviceId: string; serviceName: string },
+  tables: PhysicalDatabaseSnapshot['tables'] = [],
+): PhysicalDatabaseSnapshot {
   return {
     id: resource.serviceId,
     name: resource.serviceName,
@@ -99,8 +103,12 @@ function createSchemaBundle(
   const draftTables = options?.draftTables ?? [];
   const metadataTables = options?.metadataTables ?? [];
   const physicalTables = options?.physicalTables ?? [];
-  const metadataByName = new Map(metadataTables.map((table) => [table.tableName.toUpperCase(), table]));
-  const physicalByName = new Map(physicalTables.map((table) => [table.tableName.toUpperCase(), table]));
+  const metadataByName = new Map(
+    metadataTables.map((table) => [table.tableName.toUpperCase(), table]),
+  );
+  const physicalByName = new Map(
+    physicalTables.map((table) => [table.tableName.toUpperCase(), table]),
+  );
 
   return createDatabaseSchemaBundle({
     draft: {
@@ -159,17 +167,24 @@ function createSchemaBundle(
             columnDriftCount: table.columns.length,
           })),
       ],
-      matchedCount: metadataTables.filter((table) => physicalByName.has(table.tableName.toUpperCase())).length,
-      metadataMissingCount: metadataTables.filter((table) => !physicalByName.has(table.tableName.toUpperCase())).length,
-      physicalOnlyCount: physicalTables.filter((table) => !metadataByName.has(table.tableName.toUpperCase())).length,
+      matchedCount: metadataTables.filter((table) =>
+        physicalByName.has(table.tableName.toUpperCase()),
+      ).length,
+      metadataMissingCount: metadataTables.filter(
+        (table) => !physicalByName.has(table.tableName.toUpperCase()),
+      ).length,
+      physicalOnlyCount: physicalTables.filter(
+        (table) => !metadataByName.has(table.tableName.toUpperCase()),
+      ).length,
       driftedTableCount:
-        metadataTables.filter((table) => !physicalByName.has(table.tableName.toUpperCase())).length
-        + physicalTables.filter((table) => !metadataByName.has(table.tableName.toUpperCase())).length,
+        metadataTables.filter((table) => !physicalByName.has(table.tableName.toUpperCase()))
+          .length +
+        physicalTables.filter((table) => !metadataByName.has(table.tableName.toUpperCase())).length,
       driftedColumnCount:
         metadataTables
           .filter((table) => !physicalByName.has(table.tableName.toUpperCase()))
-          .reduce((sum, table) => sum + table.columns.length, 0)
-        + physicalTables
+          .reduce((sum, table) => sum + table.columns.length, 0) +
+        physicalTables
           .filter((table) => !metadataByName.has(table.tableName.toUpperCase()))
           .reduce((sum, table) => sum + table.columns.length, 0),
     },
@@ -198,13 +213,19 @@ function createApi(overrides: Partial<LocodeDatabaseResourceApi> = {}): LocodeDa
     }),
     unbindResource: vi.fn(async () => undefined),
     deleteResource: vi.fn(async () => undefined),
+    syncTables: vi.fn(async () => undefined),
     readPhysicalSchema: vi.fn(async (resource) => ({
       ...createPhysicalSnapshot(resource),
     })),
     scanSchemaBundle: vi.fn(async (resource, options) => {
       options?.onProgress?.({ stage: 'physical', current: 0, total: 0, message: '读取真实表' });
       options?.onProgress?.({ stage: 'draft', current: 0, total: 0, message: '读取草稿 0/0' });
-      options?.onProgress?.({ stage: 'metadata', current: 0, total: 0, message: '读取已发布元数据 0/0' });
+      options?.onProgress?.({
+        stage: 'metadata',
+        current: 0,
+        total: 0,
+        message: '读取已发布元数据 0/0',
+      });
       options?.onProgress?.({ stage: 'compare', current: 0, total: 0, message: '计算差异' });
       return createSchemaBundle(resource);
     }),
@@ -378,9 +399,12 @@ describe('database resource host helpers', () => {
       persistence,
     };
     let resolveScan: ((value: DatabaseSchemaBundle) => void) | undefined;
-    const scanSchemaBundle = vi.fn(async (_resource: any, _options?: any) => await new Promise<any>((resolve) => {
-      resolveScan = resolve;
-    }));
+    const scanSchemaBundle = vi.fn(
+      async (_resource: any, _options?: any) =>
+        await new Promise<any>((resolve) => {
+          resolveScan = resolve;
+        }),
+    );
     const api = createApi({
       scanSchemaBundle,
     });
@@ -471,6 +495,37 @@ describe('database resource host helpers', () => {
         fileId: opened!.fileId,
       }),
     ).resolves.toEqual(cachedBundle);
+  });
+
+  it('syncs metadata tables through the resolved draft binding', async () => {
+    const persistence = createMemoryPersistence();
+    const filesystem = createMemoryFilesystem();
+    const context: LocodeDatabaseCommandContext = {
+      applicationId: 'app-sync-1',
+      topUnit: 'unit-1',
+      filesystem,
+      persistence,
+    };
+    const api = createApi();
+    const resource = {
+      serviceId: 'svc-sync-1',
+      serviceName: '同步资源',
+      dbtype: 'postgresql' as const,
+    };
+
+    const opened = await openLocodeDatabaseResourceDraft(context, api, {
+      resource,
+      openTab: false,
+    });
+    await syncLocodeDatabaseMetadataTables(context, api, {
+      fileId: opened!.fileId,
+      tableNames: ['users', 'users', ' orders '],
+    });
+
+    expect(api.syncTables).toHaveBeenCalledWith({
+      databaseId: 'svc-sync-1',
+      tableNames: ['users', 'orders'],
+    });
   });
 
   it('merges persisted draft bindings into the resource list and disables create without runtime context', async () => {
@@ -768,14 +823,12 @@ describe('database resource host helpers', () => {
         },
       ])
       .mockResolvedValueOnce([]);
-    const listMetadataTableOptions = vi
-      .fn()
-      .mockResolvedValueOnce([
-        {
-          tableId: 'meta-1',
-          tableName: 'CUSTOMER',
-        },
-      ]);
+    const listMetadataTableOptions = vi.fn().mockResolvedValueOnce([
+      {
+        tableId: 'meta-1',
+        tableName: 'CUSTOMER',
+      },
+    ]);
     const api = createApi({
       listResources,
       listMetadataTableOptions,

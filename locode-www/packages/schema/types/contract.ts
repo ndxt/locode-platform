@@ -42,6 +42,7 @@ export type ContractPropSetterType =
   | 'textarea'
   | 'json'
   | 'expression'
+  | 'typedValue'
   | 'variable'
   | 'rightValue'
   | 'enum'
@@ -50,6 +51,14 @@ export type ContractPropSetterType =
   | 'objectList'
   | 'mapTable'
   | 'stringList';
+
+export type ContractTypedValueKind =
+  | 'constant'
+  | 'template'
+  | 'variable'
+  | 'json-string'
+  | 'json-string-template'
+  | 'list-as-map';
 
 export interface ContractPropSetterColumn {
   key: string;
@@ -74,6 +83,8 @@ export interface ContractPropSetterConfig {
   readOnly?: boolean;
   commandId?: string;
   commandPayload?: Record<string, unknown>;
+  valueKinds?: ContractTypedValueKind[];
+  allowCustomVariable?: boolean;
   columns?: ContractPropSetterColumn[];
   rowTemplate?: Record<string, unknown>;
   dependsOn?: string;

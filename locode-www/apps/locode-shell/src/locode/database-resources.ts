@@ -289,7 +289,8 @@ function normalizeDetailedPhysicalTable(
     return null;
   }
 
-  const tableName = pickString(value, ['tableName', 'tableLabelName', 'name']) ?? fallback.tableName;
+  const tableName =
+    pickString(value, ['tableName', 'tableLabelName', 'name']) ?? fallback.tableName;
   if (!tableName) {
     return null;
   }
@@ -401,7 +402,8 @@ function normalizeTableStructDetail(
     return null;
   }
 
-  const tableName = pickString(value, ['tableName', 'tableLabelName', 'name']) ?? fallback.tableName;
+  const tableName =
+    pickString(value, ['tableName', 'tableLabelName', 'name']) ?? fallback.tableName;
   if (!tableName) {
     return null;
   }
@@ -441,9 +443,7 @@ export interface LocodeDatabaseMetadataTableOption {
   tableLabelName?: string;
 }
 
-function normalizeMetadataTableListItem(
-  value: unknown,
-): LocodeDatabaseMetadataTableOption | null {
+function normalizeMetadataTableListItem(value: unknown): LocodeDatabaseMetadataTableOption | null {
   if (!isRecord(value)) {
     return null;
   }
@@ -501,7 +501,8 @@ function normalizeMetadataTableDetail(
     return null;
   }
 
-  const tableName = pickString(detail, ['tableName', 'tableLabelName', 'name']) ?? fallback.tableName;
+  const tableName =
+    pickString(detail, ['tableName', 'tableLabelName', 'name']) ?? fallback.tableName;
   if (!tableName) {
     return null;
   }
@@ -517,10 +518,7 @@ function normalizeMetadataTableDetail(
     tableName,
     ...(tableLabelName ? { tableLabelName } : {}),
     ...(tableComment ? { tableComment } : {}),
-    position:
-      x !== undefined && y !== undefined
-        ? { x, y }
-        : buildPhysicalTablePosition(index),
+    position: x !== undefined && y !== undefined ? { x, y } : buildPhysicalTablePosition(index),
     columns: extractList<unknown>(columnsPayload)
       .map((column) => normalizeMetadataColumn(column))
       .filter((column): column is MetadataColumnSnapshot => Boolean(column)),
@@ -531,7 +529,10 @@ function normalizeLookupName(value: string): string {
   return value.trim().toUpperCase();
 }
 
-function findColumnByName<T extends { name: string }>(columns: T[], columnName: string): T | undefined {
+function findColumnByName<T extends { name: string }>(
+  columns: T[],
+  columnName: string,
+): T | undefined {
   const lookupName = normalizeLookupName(columnName);
   return columns.find((column) => normalizeLookupName(column.name) === lookupName);
 }
@@ -540,14 +541,16 @@ function areMetadataAndPhysicalColumnsEquivalent(
   metadataColumn: MetadataColumnSnapshot,
   physicalColumn: PhysicalColumnSnapshot,
 ): boolean {
-  return normalizeLookupName(metadataColumn.name) === normalizeLookupName(physicalColumn.name)
-    && metadataColumn.type === physicalColumn.type
-    && Boolean(metadataColumn.isPrimaryKey) === Boolean(physicalColumn.isPrimaryKey)
-    && Boolean(metadataColumn.isForeignKey) === Boolean(physicalColumn.isForeignKey)
-    && Boolean(metadataColumn.notNull) === Boolean(physicalColumn.notNull)
-    && Boolean(metadataColumn.autoIncrement) === Boolean(physicalColumn.autoIncrement)
-    && (metadataColumn.defaultValue ?? '') === (physicalColumn.defaultValue ?? '')
-    && (metadataColumn.comment ?? '') === (physicalColumn.comment ?? '');
+  return (
+    normalizeLookupName(metadataColumn.name) === normalizeLookupName(physicalColumn.name) &&
+    metadataColumn.type === physicalColumn.type &&
+    Boolean(metadataColumn.isPrimaryKey) === Boolean(physicalColumn.isPrimaryKey) &&
+    Boolean(metadataColumn.isForeignKey) === Boolean(physicalColumn.isForeignKey) &&
+    Boolean(metadataColumn.notNull) === Boolean(physicalColumn.notNull) &&
+    Boolean(metadataColumn.autoIncrement) === Boolean(physicalColumn.autoIncrement) &&
+    (metadataColumn.defaultValue ?? '') === (physicalColumn.defaultValue ?? '') &&
+    (metadataColumn.comment ?? '') === (physicalColumn.comment ?? '')
+  );
 }
 
 function computePhysicalDrift(
@@ -649,7 +652,8 @@ function computePhysicalDrift(
   return {
     tables,
     matchedCount: tables.filter((table) => table.status === 'matched').length,
-    metadataMissingCount: tables.filter((table) => table.status === 'metadata_missing_in_physical').length,
+    metadataMissingCount: tables.filter((table) => table.status === 'metadata_missing_in_physical')
+      .length,
     physicalOnlyCount: tables.filter((table) => table.status === 'physical_only').length,
     driftedTableCount: tables.filter((table) => table.status !== 'matched').length,
     driftedColumnCount: tables.reduce((sum, table) => sum + table.columnDriftCount, 0),
@@ -752,6 +756,11 @@ export interface BindLocodeDatabaseResourceInput {
   asDefault: 'T' | 'F';
 }
 
+export interface SyncLocodeDatabaseMetadataInput {
+  databaseId: string;
+  tableNames: string[];
+}
+
 export interface LocodeDatabaseResourceApi {
   listResources: (input: { applicationId: string }) => Promise<DatabaseResourceSummary[]>;
   listAllResources: (input: { topUnit: string }) => Promise<DatabaseResourceSummary[]>;
@@ -765,6 +774,7 @@ export interface LocodeDatabaseResourceApi {
   bindResource: (input: BindLocodeDatabaseResourceInput) => Promise<void>;
   unbindResource: (input: { applicationId: string; resourceId: string }) => Promise<void>;
   deleteResource: (input: { resourceId: string }) => Promise<void>;
+  syncTables: (input: SyncLocodeDatabaseMetadataInput) => Promise<void>;
   readPhysicalSchema: (
     resource: DatabaseResourceSummary,
     options?: {
@@ -1011,6 +1021,38 @@ export async function unbindLocodeDatabaseResource(
   });
   clearBoundResourceListCache(input.applicationId);
   clearMetadataTableListCache(input.resourceId);
+}
+
+function normalizeSyncTableNames(tableNames: string[]): string[] {
+  return Array.from(
+    new Set(
+      tableNames.map((tableName) => tableName.trim()).filter((tableName) => tableName.length > 0),
+    ),
+  );
+}
+
+export async function syncLocodeDatabaseMetadataTables(
+  client: LocodeApiClient,
+  input: SyncLocodeDatabaseMetadataInput,
+): Promise<void> {
+  const databaseId = input.databaseId.trim();
+  if (!databaseId) {
+    throw new Error('缺少数据库资源ID');
+  }
+
+  const tableNames = normalizeSyncTableNames(input.tableNames);
+  if (tableNames.length === 0) {
+    throw new Error('缺少需要同步的表名');
+  }
+
+  await client.request('/res/meta/syncTables', {
+    method: 'POST',
+    body: {
+      databaseId,
+      tableNames,
+    },
+  });
+  clearMetadataTableListCache(databaseId);
 }
 
 export async function readLocodeDatabasePhysicalSchema(
@@ -1337,7 +1379,8 @@ export function createLocodeDatabaseResourceApi(
   return {
     listResources: (input) => listLocodeDatabaseResources(client, input),
     listAllResources: (input) => listLocodeAllDatabaseResources(client, input),
-    listMetadataTableOptions: (resource) => listLocodeDatabaseMetadataTableOptions(client, resource),
+    listMetadataTableOptions: (resource) =>
+      listLocodeDatabaseMetadataTableOptions(client, resource),
     getResourceDetail: (input) => getLocodeDatabaseResourceDetail(client, input),
     testConnection: (input) => testLocodeDatabaseConnection(client, input),
     createResource: (input) => createLocodeDatabaseResource(client, input),
@@ -1345,7 +1388,9 @@ export function createLocodeDatabaseResourceApi(
     bindResource: (input) => bindLocodeDatabaseResource(client, input),
     unbindResource: (input) => unbindLocodeDatabaseResource(client, input),
     deleteResource: (input) => deleteLocodeDatabaseResource(client, input),
-    readPhysicalSchema: (resource, options) => readLocodeDatabasePhysicalSchema(client, resource, options),
+    syncTables: (input) => syncLocodeDatabaseMetadataTables(client, input),
+    readPhysicalSchema: (resource, options) =>
+      readLocodeDatabasePhysicalSchema(client, resource, options),
     scanSchemaBundle: (resource, options) =>
       scanLocodeDatabaseSchemaBundle(client, resource, options),
   };

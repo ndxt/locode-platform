@@ -6,6 +6,9 @@ import com.centit.support.compiler.Lexer;
 import com.centit.support.database.metadata.SimpleTableInfo;
 import com.centit.support.database.metadata.TableInfo;
 import com.centit.support.database.metadata.TableReference;
+import com.centit.support.database.orm.GeneratorTime;
+import com.centit.support.database.orm.GeneratorType;
+import com.centit.support.database.orm.ValueGenerator;
 import com.centit.support.security.DesensitizeOptUtils;
 import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.*;
@@ -25,6 +28,7 @@ public class MetaTable implements TableInfo {
     @Id
     @Column(name = "TABLE_ID")
     @Schema(title = "表ID")
+    @ValueGenerator(strategy = GeneratorType.UUID22, occasion = GeneratorTime.NEW)
     private String tableId;
 
     @Column(name = "TABLE_LABEL_NAME")

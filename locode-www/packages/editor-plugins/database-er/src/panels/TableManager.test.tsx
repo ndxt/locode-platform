@@ -12,9 +12,7 @@ describe('TableManager', () => {
       position: { x: 0, y: 0 },
       data: {
         tableName: 'CUSTOMER',
-        columns: [
-          { name: 'CUSTOMER_ID', type: 'INT', isPrimaryKey: true },
-        ],
+        columns: [{ name: 'CUSTOMER_ID', type: 'INT', isPrimaryKey: true }],
       },
     };
 
@@ -114,5 +112,51 @@ describe('TableManager', () => {
     expect(screen.queryByText('状态')).not.toBeInTheDocument();
     expect(container.querySelector('.ant-btn-dangerous')).toBeNull();
     expect(onUpdateColumns).not.toHaveBeenCalled();
+  });
+
+  it('shows a sync-only structure view for locode metadata sync targets', () => {
+    const displayNode: DisplayTableNode = {
+      id: 'table-sync-1',
+      type: 'table',
+      position: { x: 0, y: 0 },
+      data: {
+        tableName: 'USERS',
+        tableLabelName: '用户表',
+        columns: [
+          {
+            name: 'USER_CODE',
+            type: 'string(100)',
+            fieldLabelName: '用户编码',
+            schemaStatus: 'synced',
+            displayStatus: 'synced',
+          },
+        ],
+        schemaStatus: 'synced',
+        displayStatus: 'synced',
+        statusOrigin: 'both',
+      },
+    };
+    const onSyncMetadata = vi.fn();
+
+    render(
+      <TableManager
+        documentNode={null}
+        displayNode={displayNode}
+        showMetadataSyncAction
+        onClose={() => {}}
+        onUpdateColumns={() => {}}
+        onUpdateTableName={() => {}}
+        onSyncMetadata={onSyncMetadata}
+      />,
+    );
+
+    expect(screen.queryByText('数据')).not.toBeInTheDocument();
+    expect(screen.queryByText('建表语句')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '添加字段' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /同\s*步/ })).toBeInTheDocument();
+    expect(screen.queryByDisplayValue('用户编码')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /同\s*步/ }));
+    expect(onSyncMetadata).toHaveBeenCalledTimes(1);
   });
 });

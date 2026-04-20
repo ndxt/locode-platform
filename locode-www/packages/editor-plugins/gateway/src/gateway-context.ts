@@ -28,6 +28,11 @@ export interface GatewayContextProjection {
   orphanNodeIds: string[];
 }
 
+export interface GatewayVariableSourceOption {
+  value: string;
+  label: string;
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
@@ -58,6 +63,10 @@ function arraySchema(
   };
 }
 
+interface GatewayReservedVariableEntry extends GatewayVariableSourceOption {
+  schema: GatewayContextSchema;
+}
+
 function inferSchemaFromValue(value: unknown): GatewayContextSchema {
   if (Array.isArray(value)) {
     return arraySchema(value.length > 0 ? inferSchemaFromValue(value[0]) : anySchema(), {
@@ -84,6 +93,70 @@ function inferSchemaFromValue(value: unknown): GatewayContextSchema {
     );
   }
   return anySchema();
+}
+
+function createSessionUserSchema(): GatewayContextSchema {
+  return objectSchema({
+    userCode: { kind: 'string' },
+    userName: { kind: 'string' },
+    topUnit: { kind: 'string' },
+    unitCode: { kind: 'string' },
+  }, { allowUnknownChildren: true });
+}
+
+function createRequestObjectSchema(description: string): GatewayContextSchema {
+  return objectSchema({}, {
+    allowUnknownChildren: true,
+    description,
+  });
+}
+
+function createReservedVariableEntries(document: GatewayDocumentSchema): GatewayReservedVariableEntry[] {
+  return [
+    {
+      value: '__request_body',
+      label: '请求体',
+      schema: createRequestObjectSchema('请求体'),
+    },
+    {
+      value: '__request_file',
+      label: '上传文件',
+      schema: anySchema('上传文件'),
+    },
+    {
+      value: '__request_params',
+      label: '请求参数',
+      schema: inferSchemaFromValue(document.params ?? {}),
+    },
+    {
+      value: '__request_url_params',
+      label: 'URL 参数',
+      schema: createRequestObjectSchema('URL 参数'),
+    },
+    {
+      value: '__request_cookies',
+      label: '请求 Cookies',
+      schema: createRequestObjectSchema('请求 Cookies'),
+    },
+    {
+      value: '__request_headers',
+      label: '请求 Headers',
+      schema: createRequestObjectSchema('请求 Headers'),
+    },
+    {
+      value: '__session_user',
+      label: '会话用户',
+      schema: createSessionUserSchema(),
+    },
+    {
+      value: '__session_login',
+      label: '登录信息',
+      schema: objectSchema({}, {
+        allowUnknownChildren: true,
+        description: '登录信息',
+      }),
+    },
+  ];
 }
 
 function tryParseJsonSchema(source: unknown): GatewayContextSchema {
@@ -294,12 +367,7 @@ function createFixedGroups(document: GatewayDocumentSchema): GatewayContextGroup
       id: 'fixed:session',
       title: 'Session 信息',
       subtitle: '会话上下文',
-      schema: objectSchema({
-        userCode: { kind: 'string' },
-        userName: { kind: 'string' },
-        topUnit: { kind: 'string' },
-        unitCode: { kind: 'string' },
-      }, { allowUnknownChildren: true }),
+      schema: createSessionUserSchema(),
     },
     {
       id: 'fixed:request',
@@ -324,6 +392,68 @@ function createFixedGroups(document: GatewayDocumentSchema): GatewayContextGroup
   ];
 }
 
+export function getGatewayReservedVariableOptions(
+  document: GatewayDocumentSchema,
+): GatewayVariableSourceOption[] {
+  return createReservedVariableEntries(document).map(({ value, label }) => ({ value, label }));
+}
+
+export function collectGatewayAncestorNodeIds(
+  document: Pick<GatewayDocumentSchema, 'nodes' | 'edges'>,
+  targetNodeId: string,
+): string[] {
+  const incoming = new Map<string, string[]>();
+  for (const edge of document.edges) {
+    const bucket = incoming.get(edge.target) ?? [];
+    bucket.push(edge.source);
+    incoming.set(edge.target, bucket);
+  }
+
+  const visited = new Set<string>();
+  const queue = [...(incoming.get(targetNodeId) ?? [])];
+  while (queue.length > 0) {
+    const currentNodeId = queue.shift();
+    if (!currentNodeId || visited.has(currentNodeId)) {
+      continue;
+    }
+    visited.add(currentNodeId);
+    for (const parentNodeId of incoming.get(currentNodeId) ?? []) {
+      if (!visited.has(parentNodeId)) {
+        queue.push(parentNodeId);
+      }
+    }
+  }
+
+  visited.delete(targetNodeId);
+
+  const outline = buildGatewayOutlineProjection(document);
+  const orderedIds = outline.orderedNodeIds.length > 0
+    ? outline.orderedNodeIds
+    : document.nodes.map((node) => node.id);
+
+  return orderedIds.filter((nodeId) => visited.has(nodeId));
+}
+
+export function buildGatewayVariableSourceOptions(
+  document: GatewayDocumentSchema,
+  targetNodeId: string,
+): GatewayVariableSourceOption[] {
+  const nodesById = new Map(document.nodes.map((node) => [node.id, node]));
+  const upstreamNodeOptions = collectGatewayAncestorNodeIds(document, targetNodeId)
+    .map((nodeId) => nodesById.get(nodeId))
+    .filter((node): node is GatewayDocumentSchema['nodes'][number] => Boolean(node))
+    .filter((node) => node.kind !== 'start')
+    .map((node) => ({
+      value: node.id,
+      label: `${node.label} (${node.id})`,
+    }));
+
+  return [
+    ...upstreamNodeOptions,
+    ...getGatewayReservedVariableOptions(document),
+  ];
+}
+
 export function buildGatewayContextProjection(document: GatewayDocumentSchema): GatewayContextProjection {
   const outline = buildGatewayOutlineProjection(document);
   const fixedGroups = createFixedGroups(document);
@@ -333,6 +463,9 @@ export function buildGatewayContextProjection(document: GatewayDocumentSchema): 
     request: fixedGroups[2]!.schema,
     __last_return: anySchema('上一节点返回值'),
   };
+  for (const entry of createReservedVariableEntries(document)) {
+    schemaRoots[entry.value] = cloneSchema(entry.schema);
+  }
 
   const nodesById = new Map(document.nodes.map((node) => [node.id, node]));
 
