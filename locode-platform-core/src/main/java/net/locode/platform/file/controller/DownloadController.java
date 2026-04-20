@@ -361,7 +361,7 @@ public class DownloadController extends BaseController {
                 compressFolder(folderInfo, out, basedir);
             }
         } catch (Exception e) {
-            throw new RuntimeException(e);
+            throw new ObjectException(e);
         }
     }
 
@@ -382,7 +382,7 @@ public class DownloadController extends BaseController {
                 }
             }
         } catch (Exception e) {
-            throw new RuntimeException(e);
+            throw new ObjectException(e);
         }
     }
 }

@@ -1671,7 +1671,7 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
                             }
                         } catch (IOException e) {
                             log.error("复制文件失败: {}", sourceFile, e);
-                            throw new RuntimeException("复制文件失败: " + e.getMessage(), e);
+                            throw new ObjectException(I18nSupport.getMessage("error.500.file_copy_failed", e.getMessage()), e);
                         }
                     });
         }

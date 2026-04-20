@@ -1,7 +1,9 @@
 package net.locode.platform.resource.service.impl;
 
 import com.centit.support.algorithm.DatetimeOpt;
+import com.centit.support.common.ObjectException;
 import com.centit.support.database.utils.PageDesc;
+import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.dictionary.CodeRepositoryCache;
 import net.locode.platform.resource.dao.DataCatalogDao;
 import net.locode.platform.resource.dao.DataDictionaryDao;
@@ -48,7 +50,8 @@ public class DictionaryManagerImpl implements DictionaryManager {
     public void saveNewDataCatalog(DataCatalog dataCatalog) {
         if(StringUtils.isNotBlank(dataCatalog.getCatalogCode()) &&
                 dataCatalogDao.checkObjectExistsById(dataCatalog.getCatalogCode())>0){
-            throw new RuntimeException("字典类别代码已存在!");
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                I18nSupport.getMessage("error.611.dictionary_catalog_code_exists"));
         }
         Date today = DatetimeOpt.currentUtilDate();
         dataCatalog.setCreateTime(today);

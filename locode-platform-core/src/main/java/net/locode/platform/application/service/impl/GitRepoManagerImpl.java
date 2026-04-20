@@ -4,6 +4,7 @@ import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.algorithm.ZipCompressor;
+import com.centit.support.common.ObjectException;
 import com.centit.support.file.FileSystemOpt;
 import lombok.Data;
 import lombok.extern.slf4j.Slf4j;
@@ -12,6 +13,7 @@ import net.locode.platform.application.service.GitRepoManager;
 import net.locode.platform.config.ApplicationProperties;
 import net.locode.platform.file.po.FileInfo;
 import net.locode.platform.file.service.FileInfoOpt;
+import net.locode.platform.framework.common.I18nSupport;
 import org.eclipse.jgit.api.*;
 import org.eclipse.jgit.api.errors.GitAPIException;
 import org.eclipse.jgit.diff.DiffEntry;
@@ -133,7 +135,7 @@ public class GitRepoManagerImpl implements GitRepoManager {
         validateApplicationInfo(applicationInfo);
         String localRepoPath = buildLocalRepoPath(applicationInfo);
         if (isNotGitRepositoryValid(localRepoPath)) {
-            throw new RuntimeException("本地仓库不存在或未初始化");
+            throw new ObjectException(I18nSupport.getMessage("error.611.git_repo_not_initialized"));
         }
         try (Git git = Git.open(new File(localRepoPath))) {
             JSONArray commitArray = new JSONArray();
@@ -157,7 +159,7 @@ public class GitRepoManagerImpl implements GitRepoManager {
         } catch (Exception e) {
             log.error("获取本地仓库信息失败 - applicationId: {}, path: {}",
                     applicationInfo.getApplicationId(), localRepoPath, e);
-            throw new RuntimeException("获取本地仓库信息失败: " + e.getMessage(), e);
+            throw new ObjectException(I18nSupport.getMessage("error.500.git_repo_init_failed", e.getMessage()), e);
         }
     }
 
@@ -216,7 +218,7 @@ public class GitRepoManagerImpl implements GitRepoManager {
             log.error("Git本地提交失败 - applicationId: {}, files: {}",
                     applicationInfo.getApplicationId(), filePaths, e);
             result.put("error", e.getMessage());
-            throw new RuntimeException("Git本地提交失败: " + e.getMessage(), e);
+            throw new ObjectException(I18nSupport.getMessage("error.500.git_commit_failed", e.getMessage()), e);
         }
 
         return result;
@@ -240,7 +242,7 @@ public class GitRepoManagerImpl implements GitRepoManager {
 
         String localRepoPath = buildLocalRepoPath(applicationInfo);
         if (isNotGitRepositoryValid(localRepoPath)) {
-            throw new RuntimeException("本地仓库不存在，无法推送");
+            throw new ObjectException(I18nSupport.getMessage("error.611.git_repo_not_exist"));
         }
 
         StringBuilder pushMessage = new StringBuilder();
@@ -254,7 +256,7 @@ public class GitRepoManagerImpl implements GitRepoManager {
         } catch (Exception e) {
             log.error("推送远程仓库失败 - applicationId: {}",
                     applicationInfo.getApplicationId(), e);
-            throw new RuntimeException("推送远程仓库失败: " + e.getMessage(), e);
+            throw new ObjectException(I18nSupport.getMessage("error.500.git_push_failed", e.getMessage()), e);
         }
 
         return pushMessage.toString();
@@ -371,7 +373,7 @@ public class GitRepoManagerImpl implements GitRepoManager {
         GitConfigInfo configInfo = parseGitConfig(applicationInfo.getGitConfig());
 
         if (isNotGitRepositoryValid(localRepoPath)) {
-            throw new RuntimeException("本地仓库不存在，无法回滚");
+            throw new ObjectException(I18nSupport.getMessage("error.611.git_repo_not_exist"));
         }
 
         StringBuilder resultMessage = new StringBuilder();
@@ -401,7 +403,7 @@ public class GitRepoManagerImpl implements GitRepoManager {
         } catch (Exception e) {
             log.error("版本回滚失败 - applicationId: {}, commitId: {}",
                     applicationInfo.getApplicationId(), commitId, e);
-            throw new RuntimeException("版本回滚失败: " + e.getMessage(), e);
+            throw new ObjectException(I18nSupport.getMessage("error.500.git_rollback_failed", e.getMessage()), e);
         }
 
         return resultMessage.toString();
@@ -465,7 +467,7 @@ public class GitRepoManagerImpl implements GitRepoManager {
         } catch (Exception e) {
             log.error("检查仓库状态失败 - applicationId: {}",
                     applicationInfo.getApplicationId(), e);
-            throw new RuntimeException("检查仓库状态失败: " + e.getMessage(), e);
+            throw new ObjectException(I18nSupport.getMessage("error.500.git_status_check_failed", e.getMessage()), e);
         }
     }
 
@@ -486,7 +488,7 @@ public class GitRepoManagerImpl implements GitRepoManager {
 
         String localRepoPath = buildLocalRepoPath(applicationInfo);
         if (isNotGitRepositoryValid(localRepoPath)) {
-            throw new RuntimeException("本地仓库不存在");
+            throw new ObjectException(I18nSupport.getMessage("error.611.git_repo_not_exist"));
         }
 
         GitConfigInfo configInfo = parseGitConfig(applicationInfo.getGitConfig());
@@ -520,7 +522,7 @@ public class GitRepoManagerImpl implements GitRepoManager {
         } catch (Exception e) {
             log.error("获取差异失败 - applicationId: {}, old: {}, new: {}",
                     applicationInfo.getApplicationId(), commitOldId, commitNewId, e);
-            throw new RuntimeException("获取差异失败: " + e.getMessage(), e);
+            throw new ObjectException(I18nSupport.getMessage("error.500.git_diff_failed", e.getMessage()), e);
         }
     }
 
@@ -567,7 +569,7 @@ public class GitRepoManagerImpl implements GitRepoManager {
 
         String localRepoPath = buildLocalRepoPath(applicationInfo);
         if (isNotGitRepositoryValid(localRepoPath)) {
-            throw new RuntimeException("本地仓库不存在，无法拉取");
+            throw new ObjectException(I18nSupport.getMessage("error.611.git_repo_not_exist"));
         }
 
         StringBuilder pullMessage = new StringBuilder();
@@ -594,7 +596,7 @@ public class GitRepoManagerImpl implements GitRepoManager {
         } catch (Exception e) {
             log.error("从远程仓库拉取失败 - applicationId: {}",
                     applicationInfo.getApplicationId(), e);
-            throw new RuntimeException("从远程仓库拉取失败: " + e.getMessage(), e);
+            throw new ObjectException(I18nSupport.getMessage("error.500.git_pull_failed", e.getMessage()), e);
         }
 
         return pullMessage.toString();
@@ -612,7 +614,7 @@ public class GitRepoManagerImpl implements GitRepoManager {
 
         String localRepoPath = buildLocalRepoPath(applicationInfo);
         if (isNotGitRepositoryValid(localRepoPath)) {
-            throw new RuntimeException("本地仓库不存在，无法克隆");
+            throw new ObjectException(I18nSupport.getMessage("error.611.git_repo_not_exist"));
         }
 
         try {
@@ -647,7 +649,7 @@ public class GitRepoManagerImpl implements GitRepoManager {
         } catch (Exception e) {
             log.error("克隆本地仓库失败 - applicationId: {}",
                     applicationInfo.getApplicationId(), e);
-            throw new RuntimeException("克隆本地仓库失败: " + e.getMessage(), e);
+            throw new ObjectException(I18nSupport.getMessage("error.500.git_clone_failed", e.getMessage()), e);
         }
     }
 
@@ -660,7 +662,7 @@ public class GitRepoManagerImpl implements GitRepoManager {
     private void compressRepositoryToZip(String repoPath, String zipFilePath) throws Exception {
         File repoDir = new File(repoPath);
         if (!repoDir.exists()) {
-            throw new RuntimeException("仓库目录不存在: " + repoPath);
+            throw new ObjectException(I18nSupport.getMessage("error.611.git_repo_dir_not_exist", repoPath));
         }
 
         // 使用ZipCompressor压缩目录
@@ -831,7 +833,7 @@ public class GitRepoManagerImpl implements GitRepoManager {
         GitConfigInfo configInfo = parseGitConfig(applicationInfo.getGitConfig());
 
         if (isNotGitRepositoryValid(localRepoPath)) {
-            throw new RuntimeException("本地仓库不存在，无法检出提交");
+            throw new ObjectException(I18nSupport.getMessage("error.611.git_repo_not_exist"));
         }
 
         try (Git git = Git.open(new File(localRepoPath))) {
@@ -857,7 +859,7 @@ public class GitRepoManagerImpl implements GitRepoManager {
         } catch (Exception e) {
             log.error("检出提交失败 - applicationId: {}, commitId: {}",
                     applicationInfo.getApplicationId(), commitId, e);
-            throw new RuntimeException("检出提交失败: " + e.getMessage(), e);
+            throw new ObjectException(I18nSupport.getMessage("error.500.git_checkout_failed", e.getMessage()), e);
         }
     }
 
@@ -893,7 +895,7 @@ public class GitRepoManagerImpl implements GitRepoManager {
         } catch (Exception e) {
             log.error("获取文件历史失败 - applicationId: {}, filePath: {}",
                     applicationInfo.getApplicationId(), filePath, e);
-            throw new RuntimeException("获取文件历史失败: " + e.getMessage(), e);
+            throw new ObjectException(I18nSupport.getMessage("error.500.git_file_history_failed", e.getMessage()), e);
         }
     }
 
@@ -908,7 +910,7 @@ public class GitRepoManagerImpl implements GitRepoManager {
 
         String localRepoPath = buildLocalRepoPath(applicationInfo);
         if (isNotGitRepositoryValid(localRepoPath)) {
-            throw new RuntimeException("本地仓库不存在");
+            throw new ObjectException(I18nSupport.getMessage("error.611.git_repo_not_exist"));
         }
 
         try (Git git = Git.open(new File(localRepoPath))) {
@@ -932,7 +934,7 @@ public class GitRepoManagerImpl implements GitRepoManager {
         } catch (Exception e) {
             log.error("获取文件内容失败 - applicationId: {}, commitId: {}, filePath: {}",
                     applicationInfo.getApplicationId(), commitId, filePath, e);
-            throw new RuntimeException("获取文件内容失败: " + e.getMessage(), e);
+            throw new ObjectException(I18nSupport.getMessage("error.500.git_file_content_failed", e.getMessage()), e);
         }
     }
 
@@ -948,7 +950,7 @@ public class GitRepoManagerImpl implements GitRepoManager {
 
         String localRepoPath = buildLocalRepoPath(applicationInfo);
         if (isNotGitRepositoryValid(localRepoPath)) {
-            throw new RuntimeException("本地仓库不存在");
+            throw new ObjectException(I18nSupport.getMessage("error.611.git_repo_not_exist"));
         }
 
         try (Git git = Git.open(new File(localRepoPath))) {
@@ -972,7 +974,7 @@ public class GitRepoManagerImpl implements GitRepoManager {
         } catch (Exception e) {
             log.error("获取文件差异失败 - applicationId: {}, commitId1: {}, commitId2: {}, filePath: {}",
                     applicationInfo.getApplicationId(), commitId1, commitId2, filePath, e);
-            throw new RuntimeException("获取文件差异失败: " + e.getMessage(), e);
+            throw new ObjectException(I18nSupport.getMessage("error.500.git_file_diff_failed", e.getMessage()), e);
         }
     }
 
@@ -987,7 +989,7 @@ public class GitRepoManagerImpl implements GitRepoManager {
 
         String localRepoPath = buildLocalRepoPath(applicationInfo);
         if (isNotGitRepositoryValid(localRepoPath)) {
-            throw new RuntimeException("本地仓库不存在");
+            throw new ObjectException(I18nSupport.getMessage("error.611.git_repo_not_exist"));
         }
 
         try (Git git = Git.open(new File(localRepoPath))) {
@@ -1025,11 +1027,11 @@ public class GitRepoManagerImpl implements GitRepoManager {
             throw e;
         } catch (Exception e) {
             if (e.getClass().getSimpleName().contains("LockFailed")) {
-                throw new RuntimeException("当前有其他Git操作正在进行，请稍后重试", e);
+                throw new ObjectException(I18nSupport.getMessage("error.611.git_lock_conflict"), e);
             }
             log.error("文件回滚失败 - applicationId: {}, commitId: {}, filePath: {}",
                     applicationInfo.getApplicationId(), commitId, filePath, e);
-            throw new RuntimeException("文件回滚失败: " + e.getMessage(), e);
+            throw new ObjectException(I18nSupport.getMessage("error.500.git_file_rollback_failed", e.getMessage()), e);
         }
     }
 }
