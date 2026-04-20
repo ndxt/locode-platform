@@ -99,7 +99,7 @@ public class RolePowerManagerImpl implements RolePowerManager {
     @Override
     public List<RolePower> listRolePowersByRole(String topUnit, String roleCode) {
         if(StringUtils.equalsAny(roleCode, ConstValueRepo.ROLE_CODE_PUBLIC, ConstValueRepo.ROLE_CODE_ANONYMOUS)){
-           return  rolePowerDao.listObjectsByFilter(" a join f_opt_api_info b on (a.OPT_API_ID = b.OPT_API_ID) " +
+           return  rolePowerDao.listObjectsByFilter(" join f_opt_api_info b on (a.OPT_API_ID = b.OPT_API_ID) " +
                    " where a.roleCode = ? and b.TOP_UNIT = ?", new Object[]{roleCode, topUnit}, "a");
         }
         return rolePowerDao.listObjectsByProperties(Map.of("roleCode", roleCode));
