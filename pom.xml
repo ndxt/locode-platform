@@ -18,8 +18,6 @@
         <module>locode-platform-adaptor</module>
         <module>locode-platform-core</module>
         <module>locode-ai-support</module>
-        <module>locode-background-apis</module>
-        <module>locode-timed-task-agent</module>
     </modules>
 
     <properties>
