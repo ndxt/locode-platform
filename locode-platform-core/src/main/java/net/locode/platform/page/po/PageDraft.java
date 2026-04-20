@@ -9,18 +9,13 @@ import lombok.AccessLevel;
 import lombok.Data;
 import lombok.Getter;
 
-import java.io.Serial;
-import java.io.Serializable;
 import java.util.Date;
 
 @Data
 @Entity
 @Table(name = "f_page_draft")
 @Schema(title = "页面定义草稿，开发环境中的页面定义")
-public class PageDraft implements Serializable {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
+public class PageDraft {
 
     @Id
     @Column(name = "page_id")

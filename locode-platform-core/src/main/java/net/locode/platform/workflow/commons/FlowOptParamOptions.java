@@ -7,11 +7,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 import net.locode.platform.system.po.LoginInfo;
 import net.locode.platform.system.po.UserInfo;
-import org.apache.commons.lang3.SerializationUtils;
 import org.apache.commons.lang3.StringUtils;
 
-import java.io.Serial;
-import java.io.Serializable;
 import java.util.*;
 
 /**
@@ -23,10 +20,7 @@ import java.util.*;
  *                                       Map<Long, Set<String>> nodeUnits, Map<Long, Set<String>> nodeOptUsers
  */
 @Data
-public class FlowOptParamOptions implements Serializable {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
+public class FlowOptParamOptions {
 
     /**
      * 提交（操作）用户
@@ -295,6 +289,7 @@ public class FlowOptParamOptions implements Serializable {
             }
         }
     }
+
     public FlowOptParamOptions copy(FlowOptParamOptions options){
         this.setVariables(CollectionsOpt.cloneHashMap(options.getVariables()));
         this.setFlowRoleUsers(CollectionsOpt.cloneHashMap(options.getFlowRoleUsers()));
@@ -308,9 +303,5 @@ public class FlowOptParamOptions implements Serializable {
         this.setUserCode(options.getUserCode());
         this.setUnitCode(options.getUnitCode());
         return this;
-    }
-
-    public FlowOptParamOptions duplicate(){
-        return SerializationUtils.clone(this);
     }
 }

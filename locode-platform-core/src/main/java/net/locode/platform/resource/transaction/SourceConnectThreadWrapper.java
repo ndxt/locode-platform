@@ -6,7 +6,6 @@ import com.centit.support.network.HttpExecutorContext;
 import io.lettuce.core.api.StatefulRedisConnection;
 import net.locode.platform.resource.po.DataService;
 
-import java.io.Serializable;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.util.Map;
@@ -15,7 +14,7 @@ import java.util.concurrent.ConcurrentHashMap;
 /**
  * @author zhf
  */
-class SourceConnectThreadWrapper implements Serializable {
+class SourceConnectThreadWrapper {
     private final Map<DataService, Object> connectPools;
 
     SourceConnectThreadWrapper() {

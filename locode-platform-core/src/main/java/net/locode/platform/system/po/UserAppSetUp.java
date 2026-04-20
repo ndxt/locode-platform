@@ -8,18 +8,13 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.Data;
 
-import java.io.Serial;
-import java.io.Serializable;
 import java.util.Date;
 
 @Data
 @Entity
 @Table(name = "F_USER_APP_SET_UP")
 @Schema(title = "用户应用设置", description="用户针对某个应用的设置")
-public class UserAppSetUp implements Serializable {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
+public class UserAppSetUp {
 
     @Id
     @Column(name = "user_code")

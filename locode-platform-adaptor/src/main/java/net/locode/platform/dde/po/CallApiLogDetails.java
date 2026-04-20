@@ -8,15 +8,13 @@ import com.centit.search.document.ESDocument;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 
-import java.io.Serializable;
 import java.util.Date;
 import java.util.List;
 
 @Data
 @ESType(indexName = "call_api_log_details", shards = 5)
-public class CallApiLogDetails implements ESDocument, Serializable {
+public class CallApiLogDetails implements ESDocument {
 
-    private static final long serialVersionUID =  1L;
     //和CallApiLog 是一对一的关系，避免 查询列表时返回的内容过多单独用一个索引记录
     @ESField(type = "keyword")
     private String logId;

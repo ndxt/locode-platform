@@ -7,17 +7,12 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.Data;
 
-import java.io.Serial;
-import java.io.Serializable;
 import java.util.Date;
 @Data
 @Entity
 @Table(name = "F_THIRD_AUTH_STATE")
 @Schema(title = "第三方认证状态表")
-public class ThirdAuthState implements Serializable {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
+public class ThirdAuthState {
 
     @Id
     @Column(name = "STATE_ID")

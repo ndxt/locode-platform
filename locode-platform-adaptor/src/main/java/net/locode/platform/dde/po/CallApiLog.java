@@ -9,7 +9,6 @@ import com.centit.search.document.ESDocument;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 
-import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
@@ -20,9 +19,7 @@ import java.util.List;
 @Data
 @Schema(title = "调用API日志")
 @ESType(indexName = "call_api_logs", shards = 5)
-public class CallApiLog implements ESDocument, Serializable {
-
-    private static final long serialVersionUID =  1L;
+public class CallApiLog implements ESDocument {
 
     @ESField(type = "keyword") //(name="log_id")
     @Schema(title =  "日志ID", hidden = true)

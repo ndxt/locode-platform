@@ -2,7 +2,10 @@ import { renderHook, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { TabManager, type EditorStateSnapshot } from '@shenbi/editor-core';
 import type { PageSchema } from '@shenbi/schema';
-import { useWorkspaceHost } from './useWorkspaceHost';
+import {
+  useWorkspaceHost,
+  WorkspaceHostImportValidationError,
+} from './useWorkspaceHost';
 
 const useFileWorkspaceMock = vi.fn();
 
@@ -410,6 +413,195 @@ describe('useWorkspaceHost', () => {
     expect(event.target.value).toBe('');
   });
 
+  it('imports a valid api json into the active api tab via renderer import handlers', async () => {
+    Object.defineProperty(globalThis, 'indexedDB', {
+      configurable: true,
+      value: {},
+    });
+    useFileWorkspaceMock.mockReturnValue(createWorkspaceFileState({
+      activeFileId: 'api-1',
+      activeFileType: 'api',
+      activeFileName: 'API 1',
+    }));
+
+    const tabManager = new TabManager();
+    tabManager.openTab('api-1', {
+      filePath: '/api-1.api.json',
+      fileType: 'api',
+      fileName: 'API 1',
+      isDirty: false,
+    });
+    const execute = vi.fn(async () => undefined);
+    const notifications = {
+      warning: vi.fn(),
+      error: vi.fn(),
+      success: vi.fn(),
+    };
+    const apiSchema = {
+      id: 'api-1',
+      name: 'API 1',
+      type: 'api-gateway',
+      nodes: [],
+      edges: [],
+    };
+    const apiImportHandler = vi.fn(() => apiSchema);
+
+    const { result } = renderHook(() => useWorkspaceHost({
+      appMode: 'shell',
+      activeProjectId: 'project-1',
+      activeScenarioSnapshot: createSnapshot('scenario'),
+      consumePendingMigration: () => null,
+      fileEditor: {
+        commands: { execute },
+        eventBus: { on: vi.fn(() => () => undefined) },
+      },
+      shellSnapshot: {
+        schema: createSchema('shell'),
+        currentFileId: 'api-1',
+        isDirty: false,
+        canUndo: false,
+        canRedo: false,
+      },
+      tabManager,
+      vfs: createVfs(),
+      createEmptySchema: () => createSchema('empty'),
+      messages: createMessages(),
+      notifications,
+      jsonImportHandlers: {
+        api: apiImportHandler,
+      },
+      activeDocument: {
+        fileId: 'api-1',
+        fileType: 'api',
+        state: { isDirty: false, canUndo: false, canRedo: false },
+        actions: {
+          save: vi.fn(),
+          undo: vi.fn(),
+          redo: vi.fn(),
+        },
+      },
+    }));
+
+    const event = {
+      target: {
+        files: [{
+          text: vi.fn(async () => JSON.stringify(apiSchema)),
+        }],
+        value: 'C:\\fakepath\\api.json',
+      },
+    };
+
+    await result.current.handleImportJSONFile(event as never);
+
+    expect(apiImportHandler).toHaveBeenCalledWith({
+      parsedContent: apiSchema,
+      fileId: 'api-1',
+      fileType: 'api',
+    });
+    expect(execute).toHaveBeenCalledWith('tab.syncState', {
+      fileId: 'api-1',
+      schema: apiSchema,
+      isDirty: true,
+    });
+    expect(notifications.success).toHaveBeenCalledWith('导入成功');
+    expect(notifications.error).not.toHaveBeenCalled();
+  });
+
+  it('imports a valid db json into the active db tab via renderer import handlers', async () => {
+    Object.defineProperty(globalThis, 'indexedDB', {
+      configurable: true,
+      value: {},
+    });
+    useFileWorkspaceMock.mockReturnValue(createWorkspaceFileState({
+      activeFileId: 'db-1',
+      activeFileType: 'db',
+      activeFileName: 'DB 1',
+    }));
+
+    const tabManager = new TabManager();
+    tabManager.openTab('db-1', {
+      filePath: '/db-1.db.json',
+      fileType: 'db',
+      fileName: 'DB 1',
+      isDirty: false,
+    });
+    const execute = vi.fn(async () => undefined);
+    const notifications = {
+      warning: vi.fn(),
+      error: vi.fn(),
+      success: vi.fn(),
+    };
+    const dbSchema = {
+      id: 'db-1',
+      name: 'DB 1',
+      nodes: [],
+      edges: [],
+      groups: [],
+      viewport: { x: 0, y: 0, zoom: 1 },
+    };
+    const dbImportHandler = vi.fn(() => dbSchema);
+
+    const { result } = renderHook(() => useWorkspaceHost({
+      appMode: 'shell',
+      activeProjectId: 'project-1',
+      activeScenarioSnapshot: createSnapshot('scenario'),
+      consumePendingMigration: () => null,
+      fileEditor: {
+        commands: { execute },
+        eventBus: { on: vi.fn(() => () => undefined) },
+      },
+      shellSnapshot: {
+        schema: createSchema('shell'),
+        currentFileId: 'db-1',
+        isDirty: false,
+        canUndo: false,
+        canRedo: false,
+      },
+      tabManager,
+      vfs: createVfs(),
+      createEmptySchema: () => createSchema('empty'),
+      messages: createMessages(),
+      notifications,
+      jsonImportHandlers: {
+        db: dbImportHandler,
+      },
+      activeDocument: {
+        fileId: 'db-1',
+        fileType: 'db',
+        state: { isDirty: false, canUndo: false, canRedo: false },
+        actions: {
+          save: vi.fn(),
+          undo: vi.fn(),
+          redo: vi.fn(),
+        },
+      },
+    }));
+
+    const event = {
+      target: {
+        files: [{
+          text: vi.fn(async () => JSON.stringify(dbSchema)),
+        }],
+        value: 'C:\\fakepath\\db.json',
+      },
+    };
+
+    await result.current.handleImportJSONFile(event as never);
+
+    expect(dbImportHandler).toHaveBeenCalledWith({
+      parsedContent: dbSchema,
+      fileId: 'db-1',
+      fileType: 'db',
+    });
+    expect(execute).toHaveBeenCalledWith('tab.syncState', {
+      fileId: 'db-1',
+      schema: dbSchema,
+      isDirty: true,
+    });
+    expect(notifications.success).toHaveBeenCalledWith('导入成功');
+    expect(notifications.error).not.toHaveBeenCalled();
+  });
+
   it('exposes filesystem deleteFile and refreshes the tree after deletion', async () => {
     Object.defineProperty(globalThis, 'indexedDB', {
       configurable: true,
@@ -606,5 +798,84 @@ describe('useWorkspaceHost', () => {
     expect(notifications.error).toHaveBeenCalledWith('缺少 body');
     expect(notifications.error).not.toHaveBeenCalledWith('读取失败');
     expect(execute).not.toHaveBeenCalledWith('editor.restoreSnapshot', expect.anything());
+  });
+
+  it('reports renderer validation errors without falling through to read errors', async () => {
+    Object.defineProperty(globalThis, 'indexedDB', {
+      configurable: true,
+      value: {},
+    });
+    useFileWorkspaceMock.mockReturnValue(createWorkspaceFileState({
+      activeFileId: 'db-1',
+      activeFileType: 'db',
+      activeFileName: 'DB 1',
+    }));
+
+    const tabManager = new TabManager();
+    tabManager.openTab('db-1', {
+      filePath: '/db-1.db.json',
+      fileType: 'db',
+      fileName: 'DB 1',
+      isDirty: false,
+    });
+    const execute = vi.fn(async () => undefined);
+    const notifications = {
+      warning: vi.fn(),
+      error: vi.fn(),
+      success: vi.fn(),
+    };
+
+    const { result } = renderHook(() => useWorkspaceHost({
+      appMode: 'shell',
+      activeProjectId: 'project-1',
+      activeScenarioSnapshot: createSnapshot('scenario'),
+      consumePendingMigration: () => null,
+      fileEditor: {
+        commands: { execute },
+        eventBus: { on: vi.fn(() => () => undefined) },
+      },
+      shellSnapshot: {
+        schema: createSchema('shell'),
+        currentFileId: 'db-1',
+        isDirty: false,
+        canUndo: false,
+        canRedo: false,
+      },
+      tabManager,
+      vfs: createVfs(),
+      createEmptySchema: () => createSchema('empty'),
+      messages: createMessages(),
+      notifications,
+      jsonImportHandlers: {
+        db: () => {
+          throw new WorkspaceHostImportValidationError('DB 文档无效');
+        },
+      },
+      activeDocument: {
+        fileId: 'db-1',
+        fileType: 'db',
+        state: { isDirty: false, canUndo: false, canRedo: false },
+        actions: {
+          save: vi.fn(),
+          undo: vi.fn(),
+          redo: vi.fn(),
+        },
+      },
+    }));
+
+    const event = {
+      target: {
+        files: [{
+          text: vi.fn(async () => JSON.stringify({ id: 'invalid-db', nodes: [] })),
+        }],
+        value: 'C:\\fakepath\\db.json',
+      },
+    };
+
+    await result.current.handleImportJSONFile(event as never);
+
+    expect(notifications.error).toHaveBeenCalledWith('DB 文档无效');
+    expect(notifications.error).not.toHaveBeenCalledWith('读取失败');
+    expect(execute).not.toHaveBeenCalledWith('tab.syncState', expect.anything());
   });
 });

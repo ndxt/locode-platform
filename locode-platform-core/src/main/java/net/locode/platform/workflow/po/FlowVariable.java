@@ -9,8 +9,6 @@ import jakarta.persistence.Table;
 import lombok.Data;
 import org.apache.commons.lang3.StringUtils;
 
-import java.io.Serial;
-import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -18,10 +16,7 @@ import java.util.List;
 @Entity
 @Table(name = "f_flow_variable_instance")
 @Schema(title = "流程变量实例")
-public class FlowVariable implements Serializable {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
+public class FlowVariable {
 
     @Id
     @Column(name = "FLOW_INST_ID")

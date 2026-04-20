@@ -82,7 +82,7 @@ public class CrossTableOperation implements BizOperation {
             return inData;
         }
         if (rowHeaderFields.size() + colHeaderFields.size() >= data.get(0).size()) {
-            throw new RuntimeException(I18nSupport.getMessage("dde.611.invalid_data"));
+            throw new ObjectException(I18nSupport.getMessage("dde.611.invalid_data"));
         }
         int colHeaderCount = colHeaderFields.size();
         List<String> keyRows = ListUtils.union(rowHeaderFields, colHeaderFields);

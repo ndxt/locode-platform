@@ -5,16 +5,12 @@ import lombok.Data;
 import net.locode.platform.framework.common.WebOptUtils;
 import org.apache.commons.lang3.StringUtils;
 
-import java.io.Serial;
-import java.io.Serializable;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 @Data
-public class FileRangeInfo implements Serializable {
+public class FileRangeInfo {
     public static final long FILE_BLOCK_SIZE = 10 * 1024 * 1024;
-    @Serial
-    private static final long serialVersionUID = 1L;
 
     private long rangeStart;
     /*rangeStart+FILE_BLOCK_SIZE>fileSize?

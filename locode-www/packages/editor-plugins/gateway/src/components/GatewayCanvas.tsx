@@ -16,7 +16,7 @@ import {
   type ReactFlowInstance,
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
-import type { CanvasRendererHostRuntime } from '@shenbi/editor-plugin-api';
+import type { CanvasRendererHostRuntime, PluginContext } from '@shenbi/editor-plugin-api';
 import { CanvasToolRail, CanvasZoomHud, readPaletteDragPayload, type CanvasToolMode, useExecutionStore } from '@shenbi/editor-ui';
 import { Focus } from 'lucide-react';
 
@@ -93,6 +93,7 @@ function createNodeId(): string {
 export interface GatewayCanvasProps {
   documentId?: string;
   documentName?: string;
+  pluginContext?: PluginContext | undefined;
   activeCanvasTool?: CanvasToolMode | undefined;
   onActiveCanvasToolChange?: ((tool: CanvasToolMode) => void) | undefined;
   onCanvasRuntimeReady?: ((runtime: CanvasRendererHostRuntime | null) => void) | undefined;
@@ -136,6 +137,7 @@ export function shouldEmitNodeDocumentImmediately(changes: readonly NodeChangeLi
 export function GatewayCanvas({
   documentId,
   documentName,
+  pluginContext,
   activeCanvasTool: externalActiveCanvasTool,
   onActiveCanvasToolChange,
   onCanvasRuntimeReady,
@@ -1164,6 +1166,7 @@ export function GatewayCanvas({
           selectedNode={selectedConfigNode}
           onUpdateConfig={handleUpdateNodeConfig}
           onClose={handleCloseNodeConfigPanel}
+          {...(pluginContext ? { pluginContext } : {})}
         />
       ) : null}
     </div>

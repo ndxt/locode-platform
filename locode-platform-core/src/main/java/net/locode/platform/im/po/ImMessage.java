@@ -16,18 +16,13 @@ import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.notification.NoticeMessage;
 import org.apache.commons.lang3.StringUtils;
 
-import java.io.Serial;
-import java.io.Serializable;
 import java.util.Date;
 
 @Data
 @Entity
 @Table(name = "f_im_message")
 @Schema(title = "聊天消息")
-public class ImMessage implements Serializable {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
+public class ImMessage {
 
     @Id
     @ValueGenerator(strategy = GeneratorType.UUID22, occasion = GeneratorTime.NEW)

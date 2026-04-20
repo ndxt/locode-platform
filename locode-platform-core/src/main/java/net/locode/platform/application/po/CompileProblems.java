@@ -10,18 +10,13 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.Data;
 
-import java.io.Serial;
-import java.io.Serializable;
 import java.util.Date;
 
 @Data
 @Entity
 @Table(name = "F_COMPILE_PROBLEMS")
 @Schema(title = "编译问题列", description="页面、API、工作流编译错误")
-public class CompileProblems implements Serializable {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
+public class CompileProblems {
 
     @Id
     @Column(name = "problem_id")

@@ -12,8 +12,6 @@ import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import org.apache.commons.lang3.StringUtils;
 
-import java.io.Serial;
-import java.io.Serializable;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
@@ -24,9 +22,7 @@ import java.util.Objects;
  *
  * @author codefan@sina.com
  */
-public class BizModel implements  Serializable {
-    @Serial
-    private static final long serialVersionUID = 1L;
+public class BizModel {
     /**
      * 模型的标识， 就是对应的主键
      * 或者模型的参数

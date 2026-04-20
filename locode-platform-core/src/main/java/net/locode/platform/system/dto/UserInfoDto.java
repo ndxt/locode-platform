@@ -3,15 +3,9 @@ package net.locode.platform.system.dto;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 
-import java.io.Serial;
-import java.io.Serializable;
-
 @Data
 @Schema(name= "UserInfoDto 用户信息:用户注册和修改敏感信息，需要验证码")
-public class UserInfoDto implements Serializable {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
+public class UserInfoDto {
 
     @Schema(name= "userCode", title = "用户代码， 注册时 不需呀")
     private String userCode;

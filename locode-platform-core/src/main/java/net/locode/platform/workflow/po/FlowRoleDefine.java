@@ -7,18 +7,13 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.Data;
 
-import java.io.Serial;
-import java.io.Serializable;
 import java.util.Date;
 
 @Data
 @Entity
 @Table(name = "f_flow_role_define")
 @Schema(title = "流程角色定义", description="流程角色定义")
-public class FlowRoleDefine implements Serializable {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
+public class FlowRoleDefine {
 
     @Id
     @Column(name = "MODULE_ID")

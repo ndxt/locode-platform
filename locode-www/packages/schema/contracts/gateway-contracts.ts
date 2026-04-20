@@ -618,7 +618,14 @@ const gatewayFocusedProps: Partial<Record<GatewayComponentType, Record<string, C
     columnName: textProp('兼容示例字段，循环节点ID', { default: '' }),
   },
   'Gateway.Query': {
-    tableId: textProp('元数据表ID, 必填', { default: '', required: true }),
+    tableId: textProp('元数据表ID, 必填', {
+      default: '',
+      required: true,
+      setter: {
+        type: 'commandEnum',
+        commandId: 'locode.database.listMetadataTableOptions',
+      },
+    }),
     queryType: enumProp('查询类别：get|list，默认get', gatewayQueryTypeOptions, { default: 'get', setter: 'enum' }),
     desensitize: booleanProp('结果是否脱敏处理，默认false', { default: false }),
     withChildrenDeep: numberProp('级联查询深度，仅 queryType=get 时有效，默认1', { default: 1 }),
@@ -644,7 +651,14 @@ const gatewayFocusedProps: Partial<Record<GatewayComponentType, Record<string, C
     ),
   },
   'Gateway.Update': {
-    tableId: textProp('元数据表ID', { default: '', required: true }),
+    tableId: textProp('元数据表ID', {
+      default: '',
+      required: true,
+      setter: {
+        type: 'commandEnum',
+        commandId: 'locode.database.listMetadataTableOptions',
+      },
+    }),
     updateType: enumProp('修改类别', gatewayUpdateTypeOptions, {
       default: 'update',
       setter: 'enum',
@@ -656,7 +670,14 @@ const gatewayFocusedProps: Partial<Record<GatewayComponentType, Record<string, C
     },
   },
   'Gateway.SqlRun': {
-    databaseId: textProp('数据库ID', { default: '', required: true }),
+    databaseId: textProp('数据库ID', {
+      default: '',
+      required: true,
+      setter: {
+        type: 'commandEnum',
+        commandId: 'locode.database.listBoundResourceOptions',
+      },
+    }),
     runSql: {
       type: 'string',
       default: '',

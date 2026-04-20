@@ -9,18 +9,13 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.Data;
 
-import java.io.Serial;
-import java.io.Serializable;
 import java.util.Date;
 
 @Data
 @Entity
 @Table(name = "f_tenant_info")
 @Schema(title = "租户信息表")
-public class TenantInfo implements Serializable {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
+public class TenantInfo {
 
     @Id
     @Column(name = "top_unit")

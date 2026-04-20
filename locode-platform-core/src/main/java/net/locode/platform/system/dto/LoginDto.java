@@ -3,15 +3,9 @@ package net.locode.platform.system.dto;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 
-import java.io.Serial;
-import java.io.Serializable;
-
 @Data
 @Schema(name= "登录表单数据")
-public class LoginDto implements Serializable {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
+public class LoginDto {
     @Schema(name= "userCode", title = "用户代码，自动登录时使用")
     private String userCode;
     @Schema(name= "username", title = "loginName、emailId、phoneNumber")

@@ -10,18 +10,13 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.Data;
 
-import java.io.Serial;
-import java.io.Serializable;
 import java.util.Date;
 
 @Data
 @Entity
 @Table(name = "f_file_folder_info")
 @Schema(title = "文件目录信息", description="文件目录信息")
-public class FileFolderInfo implements Serializable {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
+public class FileFolderInfo {
 
     @Id
     @Column(name = "folder_id")

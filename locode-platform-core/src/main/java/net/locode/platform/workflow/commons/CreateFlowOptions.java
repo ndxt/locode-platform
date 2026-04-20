@@ -7,8 +7,6 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 
-import java.io.Serial;
-import java.io.Serializable;
 import java.util.Map;
 
 /**
@@ -17,9 +15,7 @@ import java.util.Map;
  */
 @Data
 @EqualsAndHashCode(callSuper = true)
-public class CreateFlowOptions extends FlowOptParamOptions implements Serializable {
-    @Serial
-    private static final long serialVersionUID = 1L;
+public class CreateFlowOptions extends FlowOptParamOptions {
 
     /**
      * 流程代码

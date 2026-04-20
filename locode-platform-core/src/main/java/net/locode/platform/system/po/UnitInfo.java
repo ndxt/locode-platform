@@ -11,18 +11,13 @@ import lombok.Data;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.dictionary.DictionaryMap;
 
-import java.io.Serial;
-import java.io.Serializable;
 import java.util.Date;
 
 @Data
 @Entity
 @Table(name = "F_UNIT_INFO")
 @Schema(title = "机构信息")
-public class UnitInfo implements Serializable {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
+public class UnitInfo {
 
     @Id
     @Column(name = "UNIT_CODE")

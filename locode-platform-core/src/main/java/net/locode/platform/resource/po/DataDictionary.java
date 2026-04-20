@@ -6,18 +6,13 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.*;
 import lombok.Data;
 
-import java.io.Serial;
-import java.io.Serializable;
 import java.util.Date;
 
 @Data
 @Entity
 @Table(name = "F_DATA_DICTIONARY")
 @Schema(title = "数据字典", description="数据字典：存放一些常量数据 比如出物提示信息，还有一些 代码与名称的对应表，比如 状态，角色名，头衔 等等数据字典中的每个字段用户都可以根据自己的需要自解释其意义。")
-public class DataDictionary implements Serializable {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
+public class DataDictionary {
 
     @Id
     @Column(name = "CATALOG_CODE")

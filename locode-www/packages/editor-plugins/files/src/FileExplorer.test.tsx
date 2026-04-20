@@ -22,6 +22,17 @@ const tree: FSTreeNode[] = [
   },
 ];
 
+const treeWithDb: FSTreeNode[] = [
+  ...tree,
+  {
+    id: 'db-1',
+    name: '本地 PostgreSQL',
+    type: 'file',
+    fileType: 'db',
+    path: '/本地 PostgreSQL.db.json',
+  },
+];
+
 describe('FileExplorer', () => {
   beforeEach(() => {
     Element.prototype.scrollIntoView = vi.fn();
@@ -47,6 +58,27 @@ describe('FileExplorer', () => {
     return { onCreateFile };
   }
 
+  it('hides db files from the explorer tree', async () => {
+    render(
+      <FileExplorer
+        tree={treeWithDb}
+        activeFileId="file-1"
+        dirtyFileIds={new Set(['file-1'])}
+        onOpenFile={vi.fn()}
+        onCreateFile={vi.fn()}
+        onCreateDirectory={vi.fn()}
+        onDeleteNode={vi.fn()}
+        onRenameNode={vi.fn()}
+        onRefresh={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('home')).toBeInTheDocument();
+    });
+    expect(screen.queryByText('本地 PostgreSQL')).not.toBeInTheDocument();
+  });
+
   it('auto-expands ancestors for the active file', async () => {
     render(
       <FileExplorer
@@ -67,8 +99,7 @@ describe('FileExplorer', () => {
     });
   });
 
-  it('exposes save action and focused node changes', async () => {
-    const onSaveActiveFile = vi.fn();
+  it('reports focused node changes', async () => {
     const onFocusedIdChange = vi.fn();
 
     render(
@@ -77,8 +108,6 @@ describe('FileExplorer', () => {
         activeFileId="file-1"
         dirtyFileIds={new Set(['file-1'])}
         statusText="未保存"
-        canSaveActiveFile
-        onSaveActiveFile={onSaveActiveFile}
         onFocusedIdChange={onFocusedIdChange}
         onOpenFile={vi.fn()}
         onCreateFile={vi.fn()}
@@ -89,9 +118,6 @@ describe('FileExplorer', () => {
       />,
     );
 
-    fireEvent.click(screen.getByTitle('Save current file'));
-    expect(onSaveActiveFile).toHaveBeenCalled();
-
     fireEvent.click(await screen.findByText('home'));
     await waitFor(() => {
       expect(onFocusedIdChange).toHaveBeenLastCalledWith('file-1');
@@ -101,21 +127,19 @@ describe('FileExplorer', () => {
   it('opens the new-file type dropdown from the toolbar', async () => {
     renderExplorer();
 
-    fireEvent.click(screen.getByTitle('New File'));
+    fireEvent.click(screen.getByTitle('新建文件'));
 
     await waitFor(() => {
       expect(screen.getByText('页面')).toBeInTheDocument();
       expect(screen.getByText('API')).toBeInTheDocument();
-      expect(screen.queryByText('流程')).not.toBeInTheDocument();
       expect(screen.queryByText('数据表')).not.toBeInTheDocument();
-      expect(screen.queryByText('字典')).not.toBeInTheDocument();
     });
   });
 
   it('closes the new-file type dropdown on outside click', async () => {
     renderExplorer();
 
-    fireEvent.click(screen.getByTitle('New File'));
+    fireEvent.click(screen.getByTitle('新建文件'));
 
     await screen.findByText('页面');
     await new Promise((resolve) => setTimeout(resolve, 20));
@@ -129,7 +153,7 @@ describe('FileExplorer', () => {
   it('starts file creation after selecting a file type from the dropdown', async () => {
     renderExplorer();
 
-    fireEvent.click(screen.getByTitle('New File'));
+    fireEvent.click(screen.getByTitle('新建文件'));
     fireEvent.click(await screen.findByText('页面'));
 
     await waitFor(() => {

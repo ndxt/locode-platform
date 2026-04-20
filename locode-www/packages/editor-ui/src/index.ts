@@ -18,6 +18,7 @@ export * from './ui/PageCanvasRenderer';
 export * from './ui/NewProjectWizard';
 export * from './ui/PagePreviewRenderer';
 export * from './store/executionStore';
+export * from './store/backgroundTaskStore';
 export * from './store/diagnosticStore';
 export * from './store/pageDebugStore';
 export * from './store/runtimeLogStore';

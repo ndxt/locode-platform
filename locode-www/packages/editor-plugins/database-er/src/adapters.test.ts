@@ -1,0 +1,78 @@
+import { describe, expect, it } from 'vitest';
+import {
+  createDatabaseSchemaApplyRequest,
+  normalizeDatabaseSchemaReadResponseDto,
+  toRemoteDatabaseSnapshot,
+} from './adapters';
+import { compareDatabaseSchemas, createMockRemoteSnapshot } from './compare';
+import { createEmptyDatabaseDocument } from './document';
+
+describe('database schema adapters', () => {
+  it('normalizes different wire payload styles into the same remote snapshot', () => {
+    const camelPayload = {
+      id: 'remote-1',
+      name: '订单库',
+      databaseType: 'mysql',
+      tables: [
+        {
+          id: 'table-1',
+          tableName: 'CUSTOMER',
+          groupId: 'group-trade',
+          position: { x: 10, y: 20 },
+          columns: [
+            {
+              name: 'CUSTOMER_ID',
+              type: 'INT',
+              isPrimaryKey: true,
+              notNull: true,
+              autoIncrement: true,
+              comment: '客户主键',
+            },
+          ],
+        },
+      ],
+    };
+
+    const snakePayload = {
+      schema_id: 'remote-1',
+      schema_name: '订单库',
+      db_type: 'mysql',
+      table_list: [
+        {
+          table_id: 'table-1',
+          table_name: 'CUSTOMER',
+          group_id: 'group-trade',
+          pos_x: 10,
+          pos_y: 20,
+          fields: [
+            {
+              column_name: 'CUSTOMER_ID',
+              column_type: 'INT',
+              is_primary_key: 1,
+              is_not_null: 'Y',
+              is_auto_increment: 'true',
+              column_comment: '客户主键',
+            },
+          ],
+        },
+      ],
+    };
+
+    const camelSnapshot = toRemoteDatabaseSnapshot(normalizeDatabaseSchemaReadResponseDto(camelPayload));
+    const snakeSnapshot = toRemoteDatabaseSnapshot(normalizeDatabaseSchemaReadResponseDto(snakePayload));
+
+    expect(camelSnapshot).toEqual(snakeSnapshot);
+  });
+
+  it('builds a stable apply request from the persistent document and compare result', () => {
+    const document = createEmptyDatabaseDocument('demo');
+    const compareResult = compareDatabaseSchemas(document, createMockRemoteSnapshot(document));
+    const applyRequest = createDatabaseSchemaApplyRequest(document, compareResult);
+
+    expect(applyRequest.id).toBe(document.id);
+    expect(applyRequest.name).toBe(document.name);
+    expect(applyRequest.tables.length).toBeGreaterThan(0);
+    expect(applyRequest.tables.every((table) => table.columns.every((column) => !('displayStatus' in column)))).toBe(true);
+    expect(applyRequest.pushPreview).toEqual(compareResult.pushPreview);
+  });
+});

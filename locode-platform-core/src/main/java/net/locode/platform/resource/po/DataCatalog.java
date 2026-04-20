@@ -8,8 +8,6 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.*;
 import lombok.Data;
 
-import java.io.Serial;
-import java.io.Serializable;
 import java.util.Date;
 import java.util.List;
 
@@ -17,10 +15,7 @@ import java.util.List;
 @Entity
 @Table(name = "F_DATA_CATALOG")
 @Schema(title = "数据字典类别表", description="类别状态	 D:租户 S：系统，G国标  类别形式  T：树状表格 L:列表")
-public class DataCatalog implements Serializable {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
+public class DataCatalog {
 
     @Id
     @Column(name = "CATALOG_CODE")

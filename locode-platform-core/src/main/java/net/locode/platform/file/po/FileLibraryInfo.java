@@ -9,18 +9,13 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.Data;
 
-import java.io.Serial;
-import java.io.Serializable;
 import java.util.Date;
 
 @Data
 @Entity
 @Table(name = "F_file_library_info")
 @Schema(title = "文件库信息", description="一个应用对应一个 文件库  1，开发资源， 2，应用附件")
-public class FileLibraryInfo implements Serializable {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
+public class FileLibraryInfo {
 
     @Id
     @Column(name = "library_id")

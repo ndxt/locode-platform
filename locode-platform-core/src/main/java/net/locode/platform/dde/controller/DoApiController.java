@@ -111,6 +111,7 @@ public abstract class DoApiController extends BaseController {
         params.putAll(collectRequestParameters(request));
         //保存内部逻辑变量，有些时候需要将某些值传递到其它标签节点，这时候需要用到它
         DataOptContext dataOptContext = new DataOptContext(WebOptUtils.getCurrentLocale(request));
+        dataOptContext.setOptApiInfo(optApiInfo);
         dataOptContext.setRunType(runType);
         Object obj =  params.get("debugId");
         if(obj!=null) {

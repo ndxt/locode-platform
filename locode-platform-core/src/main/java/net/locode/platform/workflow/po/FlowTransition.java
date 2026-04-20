@@ -7,17 +7,11 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.*;
 import lombok.Data;
 
-import java.io.Serial;
-import java.io.Serializable;
-
 @Data
 @Entity
 @Table(name = "F_Flow_Transition")
 @Schema(title = "流程的节点流转", description="流程的节点流转")
-public class FlowTransition implements Serializable {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
+public class FlowTransition {
 
     @Id
     @Column(name = "TRANS_ID")

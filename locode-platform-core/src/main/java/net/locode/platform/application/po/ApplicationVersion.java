@@ -10,18 +10,13 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.Data;
 
-import java.io.Serial;
-import java.io.Serializable;
 import java.util.Date;
 
 @Data
 @Entity
 @Table(name = "f_application_version")
 @Schema(title = "应用版本")
-public class ApplicationVersion implements Serializable {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
+public class ApplicationVersion {
 
     @Id
     @Column(name = "APP_VERSION_ID")

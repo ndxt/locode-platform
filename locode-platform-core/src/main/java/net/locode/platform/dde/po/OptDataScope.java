@@ -10,18 +10,13 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.Data;
 
-import java.io.Serial;
-import java.io.Serializable;
 import java.util.Date;
 
 @Data
 @Entity
 @Table(name = "F_OPT_DATA_SCOPE")
 @Schema(title = "操作数据范围")
-public class OptDataScope implements Serializable {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
+public class OptDataScope {
 
     @Id
     @Column(name = "OPT_SCOPE_CODE")

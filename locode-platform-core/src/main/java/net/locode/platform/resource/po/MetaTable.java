@@ -12,20 +12,15 @@ import jakarta.persistence.*;
 import lombok.Data;
 import org.apache.commons.lang3.StringUtils;
 
-import java.io.Serial;
-import java.io.Serializable;
 import java.util.*;
 
 @Data
 @Entity
 @Table(name = "f_meta_table")
 @Schema(title = "表 - 元数据", description="状态分为 系统/查询/更新 系统，不可以做任何操作 查询，仅用于通用查询模块，不可以更新")
-public class MetaTable implements TableInfo, Serializable {
+public class MetaTable implements TableInfo {
 
     public static final String PRIMARY_KEY_PREFIX = "PK_";
-
-    @Serial
-    private static final long serialVersionUID = 1L;
 
     @Id
     @Column(name = "TABLE_ID")

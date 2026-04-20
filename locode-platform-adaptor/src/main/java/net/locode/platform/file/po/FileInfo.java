@@ -11,18 +11,13 @@ import jakarta.persistence.Table;
 import lombok.Data;
 import org.apache.commons.lang3.StringUtils;
 
-import java.io.Serial;
-import java.io.Serializable;
 import java.util.Date;
 
 @Data
 @Entity
 @Table(name = "F_file_info")
 @Schema(title = "文件信息")
-public class FileInfo implements Serializable {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
+public class FileInfo {
 
     @Id
     @Column(name = "file_id")

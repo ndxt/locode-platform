@@ -9,8 +9,6 @@ import jakarta.persistence.*;
 import lombok.Data;
 import org.apache.commons.lang3.StringUtils;
 
-import java.io.Serial;
-import java.io.Serializable;
 import java.util.Date;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -20,10 +18,7 @@ import java.util.regex.Pattern;
 @Table(name = "F_HELP_DOC")
 @Schema(title = "帮助文件信息")
 @ESType(indexName="help_docs", shards = 3)
-public class HelpDoc implements ESDocument, Serializable {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
+public class HelpDoc implements ESDocument {
 
     @Id
     @Column(name = "DOC_ID")

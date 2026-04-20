@@ -7,18 +7,13 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.Data;
 
-import java.io.Serial;
-import java.io.Serializable;
 import java.util.Date;
 
 @Data
 @Entity
 @Table(name = "f_opt_flow_no_pool")
 @Schema(title = "业务流水号编码池")
-public class OptFlowNoPool implements Serializable {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
+public class OptFlowNoPool {
 
     @Id
     @Column(name = "Owner_Code")

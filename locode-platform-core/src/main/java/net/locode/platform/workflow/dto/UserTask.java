@@ -7,7 +7,6 @@ import lombok.Data;
 import net.locode.platform.framework.dictionary.DictionaryMap;
 import org.apache.commons.lang3.StringUtils;
 
-import java.io.Serial;
 import java.util.Date;
 import java.util.Map;
 
@@ -16,10 +15,7 @@ import java.util.Map;
  * @author codefan@hotmail.com
  */
 @Data
-public class UserTask implements java.io.Serializable {
-
-    @Serial
-    private static final long serialVersionUID =  1L;
+public class UserTask  {
     private String nodeInstId;
 
     @DictionaryMap(value="unitCode", fieldName="unitName")

@@ -249,4 +249,61 @@ describe('database document helpers', () => {
       }),
     ]);
   });
+
+  it('strips display and runtime fields from persisted document content', () => {
+    const hoverColumn = () => {};
+    const document = normalizeDatabaseDocument({
+      id: 'db-runtime',
+      name: 'runtime-fields',
+      databaseType: 'mysql',
+      nodes: [
+        {
+          id: 'table-runtime',
+          type: 'table',
+          width: 320,
+          selected: true,
+          position: { x: 10, y: 20 },
+          data: {
+            tableName: 'RUNTIME_TABLE',
+            groupId: 'g-1',
+            schemaStatus: 'different',
+            displayStatus: 'local_only',
+            highlightedColumnName: 'ID',
+            onHoverColumn: hoverColumn,
+            columns: [
+              {
+                name: 'ID',
+                type: 'INT',
+                isPrimaryKey: true,
+                displayStatus: 'local_only',
+                isProjected: true,
+              },
+            ],
+          },
+        },
+      ],
+      edges: [
+        {
+          id: 'edge-runtime',
+          type: 'relation',
+          source: 'table-runtime',
+          target: 'table-runtime',
+          data: {
+            relationType: '1:N',
+            isEmphasized: true,
+          },
+        },
+      ],
+    });
+
+    expect(document.nodes[0]?.data).not.toHaveProperty('schemaStatus');
+    expect(document.nodes[0]?.data).not.toHaveProperty('displayStatus');
+    expect(document.nodes[0]?.data).not.toHaveProperty('highlightedColumnName');
+    expect(document.nodes[0]?.data).not.toHaveProperty('onHoverColumn');
+    expect(document.nodes[0]?.data.columns[0]).not.toHaveProperty('displayStatus');
+    expect(document.nodes[0]?.data.columns[0]).not.toHaveProperty('isProjected');
+    expect(document.edges[0]?.data).toEqual({ relationType: '1:N' });
+    expect(document.nodes[0]).not.toHaveProperty('width');
+    expect(document.nodes[0]).not.toHaveProperty('selected');
+  });
 });

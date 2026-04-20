@@ -7,18 +7,13 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.Data;
 
-import java.io.Serial;
-import java.io.Serializable;
 import java.util.Date;
 
 @Data
 @Entity
 @Table(name = "F_FLOW_STAGE_DEFINE")
 @Schema(title = "流程阶段定义")
-public class FlowStageDefine implements Serializable {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
+public class FlowStageDefine {
 
     @Id
     @Column(name = "MODULE_ID")

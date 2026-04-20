@@ -10,8 +10,6 @@ import lombok.Data;
 import lombok.Getter;
 import org.apache.commons.lang3.StringUtils;
 
-import java.io.Serial;
-import java.io.Serializable;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
@@ -20,10 +18,7 @@ import java.util.List;
 @Entity
 @Table(name = "f_flow_define")
 @Schema(title = "流程定义，flowVersion=0 为草稿（开发环境），flowVersion>0为正式版本，运行环境，默认启动版本号最大的流程 ")
-public class FlowInfo implements Serializable {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
+public class FlowInfo {
 
     @Id
     @Column(name = "FLOW_CODE")

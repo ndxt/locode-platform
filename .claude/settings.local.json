@@ -54,7 +54,9 @@
       "Bash(ls:*)",
       "Bash(python3:*)",
       "Bash(wc:*)",
-      "Bash(du:*)"
+      "Bash(du:*)",
+      "Bash(rm:*)",
+      "Bash(/Users/codefan/projects/centit/locode/locode-platform-core/src/main/resources/i18n/messages_zh_CN.properties:*)"
     ],
     "deny": [],
     "ask": []

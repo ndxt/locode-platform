@@ -4,9 +4,6 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 import lombok.EqualsAndHashCode;
 
-import java.io.Serial;
-import java.io.Serializable;
-
 /**
  * 工作流生成请求参数
  */
@@ -14,10 +11,7 @@ import java.io.Serializable;
 @Data
 @Schema(name = "工作流生成请求", description = "根据文字描述生成工作流JSON")
 @EqualsAndHashCode(callSuper = true)
-public class Text2SqlRequest extends AiRequestOptions implements Serializable {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
+public class Text2SqlRequest extends AiRequestOptions {
 
     @Schema(description = "数据库ID（resourceId），在这个数据库中的表中生成sql",  example = "resource123")
     private String databaseId;

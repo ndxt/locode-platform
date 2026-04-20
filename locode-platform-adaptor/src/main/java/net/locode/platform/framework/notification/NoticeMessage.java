@@ -3,13 +3,9 @@ package net.locode.platform.framework.notification;
 import com.alibaba.fastjson2.JSON;
 import lombok.Data;
 
-import java.io.Serial;
-
 @Data
-public class NoticeMessage implements java.io.Serializable {
+public class NoticeMessage {
 
-    @Serial
-    private static final long serialVersionUID = 1;
     public final static String defaultMsgType = "text";
     /**
      * 消息类别 默认值 "text文本 json数据 html页面  form表单 image图片 file文件 video视频 audio音频等",

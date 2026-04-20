@@ -3,15 +3,9 @@ package net.locode.platform.system.dto;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 
-import java.io.Serial;
-import java.io.Serializable;
-
 @Data
 @Schema(name = "BindThirdAccountDto", description = "绑定第三方账号请求")
-public class BindThirdAccountDto implements Serializable {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
+public class BindThirdAccountDto {
 
     @Schema(title = "临时令牌", description = "OAuth回调后获取的临时令牌", requiredMode = Schema.RequiredMode.REQUIRED)
     private String tempToken;

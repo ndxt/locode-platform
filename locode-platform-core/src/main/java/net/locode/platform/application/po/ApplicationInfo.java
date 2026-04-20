@@ -7,18 +7,13 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import jakarta.persistence.*;
 import lombok.Data;
 
-import java.io.Serial;
-import java.io.Serializable;
 import java.util.Date;
 
 @Data
 @Entity
 @Table(name = "F_APPLICATION_INFO")
 @Schema(title = "应用信息对象")
-public class ApplicationInfo implements Serializable {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
+public class ApplicationInfo {
 
     @Id
     @Column(name = "APPLICATION_ID")

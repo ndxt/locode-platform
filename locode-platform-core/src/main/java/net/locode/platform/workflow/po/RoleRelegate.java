@@ -7,18 +7,13 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.Data;
 
-import java.io.Serial;
-import java.io.Serializable;
 import java.util.Date;
 
 @Data
 @Entity
 @Table(name = "f_role_relegate")
 @Schema(title = "行政角色委托（用于工作流）", description="这里的role 为框架的行政角色不是 办件的 flow_role")
-public class RoleRelegate implements Serializable {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
+public class RoleRelegate {
 
     @Id
     @Column(name = "RELEGATE_ID")

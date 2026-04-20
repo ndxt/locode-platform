@@ -73,6 +73,8 @@ interface FileTypeOption {
   iconColor: string;
 }
 
+const HIDDEN_EXPLORER_FILE_TYPES = new Set<FileType>(['db']);
+
 const FILE_TYPE_OPTIONS: FileTypeOption[] = [
   { fileType: 'page',  labelZh: '页面',  labelEn: 'Page',   icon: FileCode,  iconColor: 'text-primary' },
   { fileType: 'api',   labelZh: 'API',   labelEn: 'API',    icon: Plug,      iconColor: 'text-green-400' },
@@ -80,6 +82,10 @@ const FILE_TYPE_OPTIONS: FileTypeOption[] = [
   { fileType: 'db',    labelZh: '数据表', labelEn: 'DB',     icon: Database,  iconColor: 'text-yellow-400' },
   { fileType: 'dict',  labelZh: '字典',  labelEn: 'Dict',   icon: BookOpen,  iconColor: 'text-orange-400' },
 ];
+
+const FILE_CREATION_OPTIONS = FILE_TYPE_OPTIONS.filter(
+  (option) => !HIDDEN_EXPLORER_FILE_TYPES.has(option.fileType),
+);
 
 const FILE_TYPE_ORDER: Record<string, number> = {
   page: 1,
@@ -122,6 +128,28 @@ function getFileTypeColor(fileType: FileType): string {
     case 'dict': return '#fb923c';
     default: return '#519aba';
   }
+}
+
+function filterHiddenExplorerNodes(nodes: FSTreeNode[]): FSTreeNode[] {
+  return nodes.flatMap((node) => {
+    if (node.type === 'directory') {
+      const rawChildren = node.children ?? [];
+      const visibleChildren = filterHiddenExplorerNodes(rawChildren);
+      if (rawChildren.length > 0 && visibleChildren.length === 0) {
+        return [];
+      }
+      return [{
+        ...node,
+        ...(node.children ? { children: visibleChildren } : {}),
+      }];
+    }
+
+    if (node.fileType && HIDDEN_EXPLORER_FILE_TYPES.has(node.fileType)) {
+      return [];
+    }
+
+    return [node];
+  });
 }
 
 // Reusable context menu item with inline hover
@@ -182,7 +210,7 @@ function FileTypeDropdown({
       ref={ref}
       style={{ position: 'fixed', zIndex: 50, minWidth: 160, borderRadius: 5, border: '1px solid var(--color-border-ide)', background: 'var(--color-bg-panel)', padding: '4px 0', boxShadow: '0 4px 16px rgba(0,0,0,0.4)', top, left }}
     >
-      {FILE_TYPE_OPTIONS.map((opt) => (
+      {FILE_CREATION_OPTIONS.map((opt) => (
         <MenuItemBtn key={opt.fileType} onClick={() => { onSelect(opt.fileType); onClose(); }}>
           <opt.icon size={14} style={{ color: getFileTypeColor(opt.fileType), flexShrink: 0, minWidth: 24 }} />
           <span>{opt.labelZh}</span>
@@ -736,7 +764,7 @@ function ContextMenuPanel({
         </MenuItemBtn>
         {submenuOpen && (
           <div style={subStyle} onMouseEnter={keepSubmenu} onMouseLeave={closeSubmenu}>
-            {FILE_TYPE_OPTIONS.map((opt) => (
+            {FILE_CREATION_OPTIONS.map((opt) => (
               <MenuItemBtn key={opt.fileType} onClick={() => { closeContextMenu(); startCreating(contextMenu.targetParentId, 'file', opt.fileType); }}>
                 <opt.icon size={14} style={{ color: getFileTypeColor(opt.fileType) }} />
                 <span>{opt.labelZh}</span>
@@ -817,6 +845,7 @@ export function FileExplorer({
   const [filterType, setFilterType] = useState<'all' | 'page' | 'api'>('all');
   const [sortBy, setSortBy] = useState<'name' | 'type' | 'updatedAt'>('type');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
+  const visibleTree = useMemo(() => filterHiddenExplorerNodes(tree), [tree]);
 
   const processedTree = useMemo(() => {
     const sortNodes = (nodes: FSTreeNode[]): FSTreeNode[] => {
@@ -857,8 +886,8 @@ export function FileExplorer({
       }
       return sortNodes(filtered);
     };
-    return filterNodes(tree);
-  }, [tree, filterType, sortBy, sortOrder]);
+    return filterNodes(visibleTree);
+  }, [visibleTree, filterType, sortBy, sortOrder]);
 
   // ── Flatten visible nodes for keyboard nav ──
   const flatVisibleNodes = useMemo(() => {
@@ -883,9 +912,9 @@ export function FileExplorer({
         if (n.children) walk(n.children, n.id);
       }
     };
-    walk(tree, null);
+    walk(visibleTree, null);
     return map;
-  }, [tree]);
+  }, [visibleTree]);
 
   useEffect(() => { setExpandedIds(new Set(initialExpandedIds ?? [])); }, [initialExpandedIds]);
   useEffect(() => { setFocusedId(initialFocusedId); }, [initialFocusedId]);

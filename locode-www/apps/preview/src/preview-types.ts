@@ -114,11 +114,10 @@ export interface PreviewPluginFactoryContext {
   };
   featureFlags: {
     shellMode: boolean;
-    gitlabSync: boolean;
   };
   adapters: {
     files: FilesHostAdapter & { ref?: { current: FilesHostAdapter } | undefined };
-    gitlabSync?: PreviewGitLabSyncAdapter | undefined;
+    gitlabSync: PreviewGitLabSyncAdapter;
   };
 }
 

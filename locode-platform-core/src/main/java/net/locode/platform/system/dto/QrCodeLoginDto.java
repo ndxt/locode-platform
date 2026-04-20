@@ -4,15 +4,9 @@ import com.alibaba.fastjson2.JSONObject;
 import io.swagger.v3.oas.annotations.media.Schema;
 import lombok.Data;
 
-import java.io.Serial;
-import java.io.Serializable;
-
 @Data
 @Schema(name = "QrCodeLoginDto", description = "扫码登录信息")
-public class QrCodeLoginDto implements Serializable {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
+public class QrCodeLoginDto {
 
     @Schema(title = "二维码令牌")
     private String qrToken;

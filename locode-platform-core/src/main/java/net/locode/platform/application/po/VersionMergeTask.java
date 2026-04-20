@@ -10,18 +10,13 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.Data;
 
-import java.io.Serial;
-import java.io.Serializable;
 import java.util.Date;
 
 @Data
 @Entity
 @Table(name = "f_version_merge_task")
 @Schema(title = "版本合并任务列表")
-public class VersionMergeTask implements Serializable {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
+public class VersionMergeTask {
 
     @Id
     @Column(name = "APP_VERSION_ID")

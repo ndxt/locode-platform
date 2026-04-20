@@ -7,18 +7,13 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.Data;
 
-import java.io.Serial;
-import java.io.Serializable;
 import java.util.Date;
 
 @Data
 @Entity
 @Table(name = "f_im_group_member")
 @Schema(title = "群聊成员")
-public class ImGroupMember implements Serializable {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
+public class ImGroupMember {
 
     @Id
     @Column(name = "GROUP_ID", nullable = false, length = 32)

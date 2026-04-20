@@ -14,19 +14,14 @@ import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.dictionary.DictionaryMap;
 import org.apache.commons.lang3.StringUtils;
 
-import java.io.Serial;
-import java.io.Serializable;
 import java.util.Date;
 
 @Data
 @Entity
 @Table(name = "F_USER_UNIT")
 @Schema(title = "用户所属机构", description="同一个人可能在多个部门担任不同的职位")
-public class UserUnit implements Serializable {
+public class UserUnit {
     public static final String MAX_XZ_RANK = "ZZZZZZZZZ";
-
-    @Serial
-    private static final long serialVersionUID = 1L;
 
     @Id
     @Column(name = "USER_UNIT_ID")

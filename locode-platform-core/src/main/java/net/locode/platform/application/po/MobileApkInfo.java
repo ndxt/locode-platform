@@ -10,18 +10,13 @@ import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 import lombok.Data;
 
-import java.io.Serial;
-import java.io.Serializable;
 import java.util.Date;
 
 @Data
 @Entity
 @Table(name = "F_MOBILE_APK_INFO")
 @Schema(title = "移动应用APP安装包信息", description="移动应用APP安装包信息")
-public class MobileApkInfo implements Serializable {
-
-    @Serial
-    private static final long serialVersionUID = 1L;
+public class MobileApkInfo {
 
     @Id
     @Column(name = "APK_ID")

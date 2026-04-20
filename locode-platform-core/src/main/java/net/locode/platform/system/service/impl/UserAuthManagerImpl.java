@@ -13,7 +13,7 @@ import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.framework.common.WebOptUtils;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.session.CheckFailLogs;
-import net.locode.platform.framework.session.SessionDataUtils;
+import net.locode.platform.framework.session.SessionDataManager;
 import net.locode.platform.framework.utils.DataValidateUtils;
 import net.locode.platform.system.dao.LoginInfoDao;
 import net.locode.platform.system.dao.UserBindInfoDao;
@@ -53,6 +53,9 @@ public class UserAuthManagerImpl implements UserAuthManager {
 
     @Autowired
     protected PasswordEncoder passwordEncoder;
+
+    @Autowired
+    private SessionDataManager sessionDataManager;
 
     @Override
     public UserInfo fetchLoginUser(String userId) {
@@ -125,8 +128,7 @@ public class UserAuthManagerImpl implements UserAuthManager {
             loginInfo.setAuthLevel(1);
         }
         // 保存 session 数据
-        SessionDataUtils.setSessionUser(request, userInfo);
-        SessionDataUtils.setSessionLoginInfo(request, loginInfo);
+        sessionDataManager.setSessionData(request, userInfo, loginInfo);
         loginInfoDao.saveLoginInfo(loginInfo);
         return userInfo;
     }
@@ -154,8 +156,7 @@ public class UserAuthManagerImpl implements UserAuthManager {
         loginInfo.setLoginType(ConstValueRepo.USER_LOGIN_TYPE_AUTO_LOGIN);
         loginInfo.setAuthLevel(1);
         // 保存 session 数据
-        SessionDataUtils.setSessionUser(request, userInfo);
-        SessionDataUtils.setSessionLoginInfo(request, loginInfo);
+        sessionDataManager.setSessionData(request, userInfo, loginInfo);
         loginInfoDao.updateLoginInfo(loginInfo);
         return userInfo;
     }
