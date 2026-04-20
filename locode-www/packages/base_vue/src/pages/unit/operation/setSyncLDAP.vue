@@ -13,7 +13,7 @@
       :labelCol="{ span: 8 }"
     >
       <template #extProps>
-        <Codemirror v-model:value="formData.extProps" :options="cmOptions" :height="200" border />
+        <Codemirror v-model:value="formData.extProps" :options="cmOptions" :height="300" border />
       </template>
     </Form>
   </Modal>

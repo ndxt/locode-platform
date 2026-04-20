@@ -110,9 +110,14 @@ const power = '/apis/sys/power';
 export const powerApi = {
   listRole: (params = {}, banDefault) =>
     axios.get(`${power}/topUnitRole/${params.topUnit}`, { params }).then(({ code, data }) => {
-      if (!banDefault) {
-        const { DEFAULT_ROLE } = store.state.config;
-        data.unshift(...DEFAULT_ROLE);
+      if (banDefault) {
+        data = data.filter(f => f.roleType !== 'F');
+      } else {
+        data.forEach((v, i) => {
+          if (v.roleType === 'F') {
+            data.unshift(...data.splice(i, 1))
+          }
+        })
       }
       return { code, data };
     }),

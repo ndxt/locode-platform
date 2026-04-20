@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { buildGatewayContextProjection, isGatewaySchemaPathValid } from './gateway-context';
+import {
+  buildGatewayContextProjection,
+  buildGatewayVariableSourceOptions,
+  collectGatewayAncestorNodeIds,
+  isGatewaySchemaPathValid,
+} from './gateway-context';
 import type { GatewayDocumentSchema } from './types';
 
 function createDocument(
@@ -87,5 +92,62 @@ describe('buildGatewayContextProjection', () => {
     expect(isGatewaySchemaPathValid(projection.schemaRoots, 'define.project.id')).toBe(true);
     expect(isGatewaySchemaPathValid(projection.schemaRoots, 'define.project.name')).toBe(false);
     expect(isGatewaySchemaPathValid(projection.schemaRoots, 'params.projectId')).toBe(true);
+  });
+
+  it('exposes reserved gateway variable roots for backend placeholders', () => {
+    const projection = buildGatewayContextProjection(createDocument());
+
+    expect(projection.schemaRoots.__request_body).toBeDefined();
+    expect(projection.schemaRoots.__request_params).toBeDefined();
+    expect(projection.schemaRoots.__session_user).toBeDefined();
+    expect(projection.schemaRoots.__session_login).toBeDefined();
+  });
+
+  it('collects upstream node ids in execution order without successors', () => {
+    const document = createDocument({
+      nodes: [
+        { id: 'start', kind: 'start', label: '开始', position: { x: 0, y: 0 }, config: {} },
+        { id: 'define', kind: 'define-data', label: '定义', position: { x: 200, y: 0 }, config: { jsonValue: '{"id":1}' } },
+        { id: 'query', kind: 'query', label: '查询', position: { x: 420, y: 0 }, config: { tableId: 'table-1' } },
+        { id: 'end', kind: 'end', label: '返回', position: { x: 640, y: 0 }, config: {} },
+      ],
+      edges: [
+        { id: 'e1', source: 'start', sourceHandle: 'request', target: 'define', targetHandle: 'input' },
+        { id: 'e2', source: 'define', sourceHandle: 'result', target: 'query', targetHandle: 'params' },
+        { id: 'e3', source: 'query', sourceHandle: 'result', target: 'end', targetHandle: 'input' },
+      ],
+    });
+
+    expect(collectGatewayAncestorNodeIds(document, 'end')).toEqual(['start', 'define', 'query']);
+    expect(collectGatewayAncestorNodeIds(document, 'query')).toEqual(['start', 'define']);
+  });
+
+  it('builds Gateway variable source options from upstream nodes plus reserved values', () => {
+    const document = createDocument({
+      nodes: [
+        { id: 'start', kind: 'start', label: '开始', position: { x: 0, y: 0 }, config: {} },
+        { id: 'define', kind: 'define-data', label: '定义数据', position: { x: 220, y: 0 }, config: { jsonValue: '{"id":1}' } },
+        { id: 'query', kind: 'query', label: '查询项目', position: { x: 440, y: 0 }, config: { tableId: 'table-1' } },
+        { id: 'after', kind: 'script', label: '后继脚本', position: { x: 660, y: 0 }, config: { scriptText: 'return 1;' } },
+        { id: 'end', kind: 'end', label: '返回结果', position: { x: 880, y: 0 }, config: {} },
+      ],
+      edges: [
+        { id: 'e1', source: 'start', sourceHandle: 'request', target: 'define', targetHandle: 'input' },
+        { id: 'e2', source: 'define', sourceHandle: 'result', target: 'query', targetHandle: 'params' },
+        { id: 'e3', source: 'query', sourceHandle: 'result', target: 'end', targetHandle: 'input' },
+        { id: 'e4', source: 'end', sourceHandle: 'result', target: 'after', targetHandle: 'input' },
+      ],
+    });
+
+    expect(buildGatewayVariableSourceOptions(document, 'end')).toEqual(expect.arrayContaining([
+      { value: 'define', label: '定义数据 (define)' },
+      { value: 'query', label: '查询项目 (query)' },
+      { value: '__request_body', label: '请求体' },
+      { value: '__session_user', label: '会话用户' },
+    ]));
+    expect(buildGatewayVariableSourceOptions(document, 'end')).not.toEqual(expect.arrayContaining([
+      { value: 'after', label: '后继脚本 (after)' },
+      { value: 'start', label: '开始 (start)' },
+    ]));
   });
 });

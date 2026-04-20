@@ -128,17 +128,13 @@ const roleMenu = reactive({
     })
   },
   select: async ({ item }) => {
-    const { roleType, roleCode } = item
-    if (roleType === 'G') {
-      roleMenu.selected = item
-    } else {
-      const { code, data } = await powerApi.getRole({
-        topUnit: topUnit.value,
-        roleCode,
-      })
-      if (code === 0 && data) {
-        roleMenu.selected = data
-      }
+    const { roleCode } = item
+    const { code, data } = await powerApi.getRole({
+      topUnit: topUnit.value,
+      roleCode,
+    })
+    if (code === 0 && data) {
+      roleMenu.selected = data
     }
     await reloadRight()
   },

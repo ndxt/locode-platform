@@ -123,6 +123,93 @@ describe('GatewayConfigPanel', () => {
     }));
   });
 
+  it('end 节点的 returnData 使用 typedValue 选择器，并兼容字符串常量回显', () => {
+    render(
+      <GatewayConfigPanel
+        selectedNode={createGatewayNode('end', {
+          resultType: 'data',
+          returnData: 'result.ok',
+        })}
+        onUpdateConfig={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByLabelText('returnData-typed-kind')).toHaveValue('constant');
+    expect(screen.getByLabelText('returnData')).toHaveValue('result.ok');
+  });
+
+  it('end 节点的 returnData 变量模式只从传入候选项中选择，并按 variable 结构回写', async () => {
+    const onUpdateConfig = vi.fn();
+
+    function Host() {
+      const [selectedNode, setSelectedNode] = React.useState(
+        createGatewayNode('end', {
+          resultType: 'data',
+          returnData: '',
+        }),
+      );
+
+      return (
+        <GatewayConfigPanel
+          selectedNode={selectedNode}
+          onUpdateConfig={(nodeId, config, patch) => {
+            onUpdateConfig(nodeId, config, patch);
+            setSelectedNode((prev) => ({
+              ...prev,
+              data: {
+                ...prev.data,
+                ...(patch?.label ? { label: patch.label } : {}),
+                config,
+              },
+            }));
+          }}
+          variableOptions={[
+            {
+              label: '查询结果 (query)',
+              path: 'query',
+              rawValue: 'query',
+              category: 'gateway',
+              status: 'available',
+            },
+            {
+              label: '请求体',
+              path: '__request_body',
+              rawValue: '__request_body',
+              category: 'gateway',
+              status: 'available',
+            },
+          ]}
+        />
+      );
+    }
+
+    render(<Host />);
+
+    fireEvent.change(screen.getByLabelText('returnData-typed-kind'), {
+      target: { value: 'variable' },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('returnData-typed-kind')).toHaveValue('variable');
+    });
+
+    onUpdateConfig.mockClear();
+
+    fireEvent.focus(screen.getByLabelText('returnData'));
+
+    const queryButtons = await screen.findAllByRole('button', { name: /查询结果 \(query\)/ });
+    const queryOption = queryButtons.find((button) => button.className.includes('var-select__menu-item'));
+    fireEvent.mouseDown(queryOption!);
+
+    expect(onUpdateConfig).toHaveBeenCalledWith('node-end', expect.objectContaining({
+      resultType: 'data',
+      returnData: {
+        __type__: 'variable',
+        value: 'query',
+      },
+    }), undefined);
+  });
+
   it('分支节点条件通过统一 Setter 回写，并补齐稳定 id 与顺序', () => {
     const onUpdateConfig = vi.fn();
 
@@ -184,10 +271,145 @@ describe('GatewayConfigPanel', () => {
     );
 
     expect(screen.getByText('脱敏查询')).toBeInTheDocument();
+    expect(screen.getByText('追加请求参数')).toBeInTheDocument();
+    expect(screen.getByText('返回分页信息')).toBeInTheDocument();
     expect(screen.getByTitle('desensitize')).toBeInTheDocument();
     expect(screen.getByTitle('是否对查询结果中的敏感字段进行脱敏处理。')).toBeInTheDocument();
     expect(screen.getByRole('option', { name: '单条查询' })).toBeInTheDocument();
     expect(screen.getByRole('option', { name: '列表查询' })).toBeInTheDocument();
+  });
+
+  it('query 节点的 queryParams 顶层可直接切到 variable 并按 typedValue 结构回写', async () => {
+    const onUpdateConfig = vi.fn();
+
+    function Host() {
+      const [selectedNode, setSelectedNode] = React.useState(
+        createGatewayNode('query', {
+          queryType: 'get',
+          tableId: 'meta_order',
+          queryParams: {
+            __type__: 'list-as-map',
+            value: [],
+          },
+        }),
+      );
+
+      return (
+        <GatewayConfigPanel
+          selectedNode={selectedNode}
+          onUpdateConfig={(nodeId, config, patch) => {
+            onUpdateConfig(nodeId, config, patch);
+            setSelectedNode((prev) => ({
+              ...prev,
+              data: {
+                ...prev.data,
+                ...(patch?.label ? { label: patch.label } : {}),
+                config,
+              },
+            }));
+          }}
+          variableOptions={[
+            {
+              label: '查询结果 (query)',
+              path: 'query',
+              rawValue: 'query',
+              category: 'gateway',
+              status: 'available',
+            },
+          ]}
+        />
+      );
+    }
+
+    render(<Host />);
+
+    fireEvent.change(screen.getByLabelText('queryParams-typed-kind'), {
+      target: { value: 'variable' },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('queryParams-typed-kind')).toHaveValue('variable');
+    });
+
+    fireEvent.focus(screen.getByLabelText('queryParams'));
+    const optionButtons = await screen.findAllByRole('button', { name: /查询结果 \(query\)/ });
+    const queryOption = optionButtons.find((button) => button.className.includes('var-select__menu-item'));
+    fireEvent.mouseDown(queryOption!);
+
+    expect(onUpdateConfig).toHaveBeenLastCalledWith('node-query', expect.objectContaining({
+      queryType: 'get',
+      tableId: 'meta_order',
+      queryParams: {
+        __type__: 'variable',
+        value: 'query',
+      },
+    }), undefined);
+  });
+
+  it('query 节点始终显示分页与请求参数选项，且非 list 时会强制分页开关为 false', async () => {
+    const onUpdateConfig = vi.fn();
+
+    function Host() {
+      const [selectedNode, setSelectedNode] = React.useState(
+        createGatewayNode('query', {
+          queryType: 'get',
+          tableId: 'meta_order',
+          isReturnPageInfo: false,
+        }),
+      );
+
+      return (
+        <GatewayConfigPanel
+          selectedNode={selectedNode}
+          onUpdateConfig={(nodeId, config, patch) => {
+            onUpdateConfig(nodeId, config, patch);
+            setSelectedNode((prev) => ({
+              ...prev,
+              data: {
+                ...prev.data,
+                ...(patch?.label ? { label: patch.label } : {}),
+                config,
+              },
+            }));
+          }}
+        />
+      );
+    }
+
+    render(<Host />);
+
+    expect(screen.getByRole('checkbox', { name: 'isReturnPageInfo' })).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'isAppendRequestParams' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'isReturnPageInfo' }));
+    expect(onUpdateConfig).toHaveBeenLastCalledWith('node-query', expect.objectContaining({
+      queryType: 'get',
+      tableId: 'meta_order',
+      isReturnPageInfo: false,
+    }), undefined);
+
+    const queryTypeSelect = screen.getByRole('combobox', { name: 'queryType' }) as HTMLSelectElement;
+    const listValue = Array.from(queryTypeSelect.options).find((option) => option.text === '列表查询')?.value;
+    const getValue = Array.from(queryTypeSelect.options).find((option) => option.text === '单条查询')?.value;
+
+    fireEvent.change(queryTypeSelect, { target: { value: listValue } });
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'isReturnPageInfo' }));
+    expect(onUpdateConfig).toHaveBeenLastCalledWith('node-query', expect.objectContaining({
+      queryType: 'list',
+      tableId: 'meta_order',
+      isReturnPageInfo: true,
+    }), undefined);
+
+    fireEvent.change(screen.getByRole('combobox', { name: 'queryType' }), {
+      target: { value: getValue },
+    });
+
+    expect(onUpdateConfig).toHaveBeenLastCalledWith('node-query', expect.objectContaining({
+      queryType: 'get',
+      tableId: 'meta_order',
+      isReturnPageInfo: false,
+    }), undefined);
   });
 
   it('query 节点的 tableId 使用命令型下拉并回写元数据表 ID', async () => {

@@ -68,8 +68,12 @@ interface OptApiDraftPayload {
   lastUpdateTime?: string;
 }
 
-function getContentDigest(content: FileContent): string {
-  return JSON.stringify(content);
+function getDraftDigest(node: FSNodeMetadata, content: FileContent): string {
+  return JSON.stringify({
+    fileType: node.fileType,
+    name: getNodeName(node, content),
+    content,
+  });
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -166,7 +170,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
   ): Promise<FSNodeMetadata> {
     const node = await this.baseVfs.createFile(projectId, parentId, name, fileType, content);
     if (fileType === 'page' || fileType === 'api') {
-      const lastSyncedDigest = getContentDigest(content);
+      const lastSyncedDigest = getDraftDigest(node, content);
       const pendingLink: LocodeDraftLink = {
         projectId,
         fileId: node.id,
@@ -197,8 +201,12 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       return;
     }
     const existingLink = await loadLocodeDraftLink(projectId, fileId);
-    const nextDigest = getContentDigest(content);
-    if (existingLink?.syncStatus === 'synced' && existingLink.lastSyncedDigest === nextDigest) {
+    const nextDigest = getDraftDigest(node, content);
+    if (
+      existingLink?.syncStatus === 'synced'
+      && existingLink.lastSyncedDigest === nextDigest
+      && existingLink.lastPublishedDigest === nextDigest
+    ) {
       return;
     }
     await this.ensureFileModule();
@@ -344,6 +352,14 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     await this.ensureFileModulePromise;
   }
 
+  private async publishPageDraft(pageId: string): Promise<void> {
+    await this.client.request(`/page/info/publish/${pageId}`, { method: 'POST' });
+  }
+
+  private async publishApiDraft(optApiId: string): Promise<void> {
+    await this.client.request(`/dde/info/publish/${optApiId}`, { method: 'POST' });
+  }
+
   private async syncPageDraft(
     projectId: string,
     node: FSNodeMetadata,
@@ -352,6 +368,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
   ): Promise<void> {
     const now = new Date().toISOString();
     const remoteId = existingLink?.remoteId ?? node.id;
+    const nextDigest = getDraftDigest(node, content);
     const topUnit = this.options.getTopUnit?.();
     const userCode = this.options.getUserCode?.();
     const pageSchema = content as PageSchema;
@@ -372,15 +389,22 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         ? await this.client.request<unknown>('/page/info/draft', { method: 'PUT', body })
         : await this.client.request<unknown>('/page/info/draft', { method: 'POST', body });
     const nextRemoteId = getRemoteId(response, ['pageId']) ?? remoteId;
-    await saveLocodeDraftLink({
+    const nextLink: LocodeDraftLink = {
       projectId,
       fileId: node.id,
       fileType: 'page',
       remoteId: nextRemoteId,
       syncStatus: 'synced',
-      lastSyncedDigest: getContentDigest(content),
+      lastSyncedDigest: nextDigest,
+      ...(existingLink?.lastPublishedDigest ? { lastPublishedDigest: existingLink.lastPublishedDigest } : {}),
       ...(existingLink?.createdAt ? { createdAt: existingLink.createdAt } : {}),
       updatedAt: now,
+    };
+    await saveLocodeDraftLink(nextLink);
+    await this.publishPageDraft(nextRemoteId);
+    await saveLocodeDraftLink({
+      ...nextLink,
+      lastPublishedDigest: nextDigest,
     });
   }
 
@@ -393,6 +417,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     const now = new Date().toISOString();
     const gatewayDocument = isGatewayDocument(content) ? content : undefined;
     const remoteId = existingLink?.remoteId ?? node.id;
+    const nextDigest = getDraftDigest(node, content);
     const topUnit = this.options.getTopUnit?.();
     const userCode = this.options.getUserCode?.();
     const body: OptApiDraftPayload = {
@@ -433,15 +458,22 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         ? await this.client.request<unknown>('/dde/info/draft', { method: 'PUT', body })
         : await this.client.request<unknown>('/dde/info/draft', { method: 'POST', body });
     const nextRemoteId = getRemoteId(response, ['optApiId']) ?? remoteId;
-    await saveLocodeDraftLink({
+    const nextLink: LocodeDraftLink = {
       projectId,
       fileId: node.id,
       fileType: 'api',
       remoteId: nextRemoteId,
       syncStatus: 'synced',
-      lastSyncedDigest: getContentDigest(content),
+      lastSyncedDigest: nextDigest,
+      ...(existingLink?.lastPublishedDigest ? { lastPublishedDigest: existingLink.lastPublishedDigest } : {}),
       createdAt: existingLink?.createdAt ?? now,
       updatedAt: now,
+    };
+    await saveLocodeDraftLink(nextLink);
+    await this.publishApiDraft(nextRemoteId);
+    await saveLocodeDraftLink({
+      ...nextLink,
+      lastPublishedDigest: nextDigest,
     });
   }
 

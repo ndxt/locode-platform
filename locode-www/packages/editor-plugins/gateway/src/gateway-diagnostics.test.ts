@@ -135,4 +135,135 @@ describe('collectGatewayDiagnostics', () => {
       }),
     ]));
   });
+
+  it('only validates typedValue references when returnData is variable mode', () => {
+    const diagnostics = collectGatewayDiagnostics(createContextDocument(createDocument({
+      nodes: [
+        { id: 'start', kind: 'start', label: '开始', position: { x: 0, y: 0 }, config: {} },
+        {
+          id: 'end-constant',
+          kind: 'end',
+          label: '返回常量',
+          position: { x: 240, y: 0 },
+          config: {
+            returnData: 'define',
+          },
+        },
+        {
+          id: 'end-variable',
+          kind: 'end',
+          label: '返回变量',
+          position: { x: 240, y: 160 },
+          config: {
+            returnData: {
+              __type__: 'variable',
+              value: 'missing_node',
+            },
+          },
+        },
+        {
+          id: 'end-reserved',
+          kind: 'end',
+          label: '返回保留值',
+          position: { x: 240, y: 320 },
+          config: {
+            returnData: {
+              __type__: 'variable',
+              value: '__request_body',
+            },
+          },
+        },
+      ],
+      edges: [
+        { id: 'e1', source: 'start', sourceHandle: 'request', target: 'end-constant', targetHandle: 'input' },
+        { id: 'e2', source: 'start', sourceHandle: 'request', target: 'end-variable', targetHandle: 'input' },
+        { id: 'e3', source: 'start', sourceHandle: 'request', target: 'end-reserved', targetHandle: 'input' },
+      ],
+    })));
+
+    expect(diagnostics).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        code: 'GW_TYPED_VALUE_REF_NOT_FOUND',
+        anchors: expect.objectContaining({
+          nodeId: 'end-variable',
+          fieldKey: 'returnData',
+        }),
+      }),
+    ]));
+    expect(diagnostics).not.toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        anchors: expect.objectContaining({
+          nodeId: 'end-constant',
+          fieldKey: 'returnData',
+        }),
+      }),
+      expect.objectContaining({
+        anchors: expect.objectContaining({
+          nodeId: 'end-reserved',
+          fieldKey: 'returnData',
+        }),
+      }),
+    ]));
+  });
+
+  it('validates variable references inside typedValue list-as-map rows', () => {
+    const diagnostics = collectGatewayDiagnostics(createContextDocument(createDocument({
+      nodes: [
+        { id: 'start', kind: 'start', label: '开始', position: { x: 0, y: 0 }, config: {} },
+        {
+          id: 'query',
+          kind: 'query',
+          label: '元数据查询',
+          position: { x: 240, y: 0 },
+          config: {
+            tableId: 'meta_order',
+            queryType: 'get',
+            queryParams: {
+              __type__: 'list-as-map',
+              value: [
+                {
+                  key: 'orderId',
+                  value: {
+                    __type__: 'variable',
+                    value: 'missing_node',
+                  },
+                },
+                {
+                  key: 'userId',
+                  value: {
+                    __type__: 'variable',
+                    value: '__request_body',
+                  },
+                },
+                {
+                  key: 'name',
+                  template: '=params.name',
+                },
+              ],
+            },
+          },
+        },
+      ],
+      edges: [],
+    })));
+
+    expect(diagnostics).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        code: 'GW_TYPED_VALUE_REF_NOT_FOUND',
+        message: expect.stringContaining('第 1 行（orderId）'),
+        anchors: expect.objectContaining({
+          nodeId: 'query',
+          fieldKey: 'queryParams',
+        }),
+      }),
+    ]));
+    expect(diagnostics).not.toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        message: expect.stringContaining('__request_body'),
+      }),
+      expect.objectContaining({
+        message: expect.stringContaining('name'),
+      }),
+    ]));
+  });
 });
