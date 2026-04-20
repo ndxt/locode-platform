@@ -16,6 +16,18 @@ import { createGatewayHostAdapter } from './gateway-host-adapter';
 import { gatewayDiagnosticProvider } from './gateway-diagnostics';
 import { useDiagnosticStore } from '@shenbi/editor-ui';
 
+function isGatewayContextBadgeDiagnostic(diagnostic: {
+  level: string;
+  code: string;
+  anchors?: { nodeId?: string | undefined } | undefined;
+}) {
+  return diagnostic.level === 'error' && (
+    !diagnostic.anchors?.nodeId
+    || diagnostic.code.startsWith('GW_CONTEXT_')
+    || diagnostic.code.startsWith('GW_COMMAND_ENUM_')
+  );
+}
+
 function getGatewayOutlineBadgeCount(fileId?: string): number {
   if (!fileId) {
     return 0;
@@ -29,10 +41,7 @@ function getGatewayContextBadgeCount(fileId?: string): number {
     return 0;
   }
   const diagnostics = useDiagnosticStore.getState().getFileDiagnostics(fileId);
-  return diagnostics.filter((diagnostic) => (
-    diagnostic.level === 'error'
-    && (!diagnostic.anchors?.nodeId || diagnostic.code.startsWith('GW_CONTEXT_'))
-  )).length;
+  return diagnostics.filter((diagnostic) => isGatewayContextBadgeDiagnostic(diagnostic)).length;
 }
 
 export function createGatewayPlugin(): EditorPluginManifest {
