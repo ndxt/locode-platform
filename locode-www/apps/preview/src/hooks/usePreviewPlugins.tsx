@@ -24,7 +24,6 @@ interface UsePreviewPluginsOptions {
   filesT: (...args: any[]) => string;
   executeAppCommand: (commandId: string, payload?: unknown) => Promise<unknown>;
   vfs: VirtualFileSystemAdapter;
-  gitlabSyncEnabled: boolean;
   services: PreviewServiceContainer;
   project: PreviewProjectState;
   workspace: PreviewWorkspaceState;
@@ -59,7 +58,6 @@ export function usePreviewPlugins({
   filesT,
   executeAppCommand,
   vfs,
-  gitlabSyncEnabled,
   services,
   project,
   workspace,
@@ -118,17 +116,16 @@ export function usePreviewPlugins({
   const scenarioWorkspaceDependency = appMode === 'shell' ? null : workspace;
   const scenarioCanvasDependency = appMode === 'shell' ? null : canvas;
   const scenarioProjectDependency = appMode === 'shell' ? null : project;
-  const gitlabSyncAdapter = useMemo(() => {
-    if (!gitlabSyncEnabled) {
-      return undefined;
-    }
-    return createPreviewGitLabSyncAdapter({
-      activeProjectId: project.activeProjectId,
-      project,
-      refreshFileTree: workspace.refreshFsTree,
-      vfs,
-    });
-  }, [gitlabSyncEnabled, project, vfs, workspace]);
+  const gitlabSyncAdapter = useMemo(
+    () =>
+      createPreviewGitLabSyncAdapter({
+        activeProjectId: project.activeProjectId,
+        project,
+        refreshFileTree: () => workspaceRef.current.refreshFsTree(),
+        vfs,
+      }),
+    [project, vfs],
+  );
 
   return useMemo(() => {
     const context = {
@@ -146,14 +143,13 @@ export function usePreviewPlugins({
       },
       featureFlags: {
         shellMode: appMode === 'shell',
-        gitlabSync: Boolean(gitlabSyncAdapter),
       },
       adapters: {
         files: {
           ...filesHostAdapterRef.current,
           ref: filesHostAdapterRef,
         },
-        ...(gitlabSyncAdapter ? { gitlabSync: gitlabSyncAdapter } : {}),
+        gitlabSync: gitlabSyncAdapter,
       },
     };
 

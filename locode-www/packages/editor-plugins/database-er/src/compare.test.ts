@@ -4,6 +4,7 @@ import {
   applyPushToRemoteSnapshot,
   buildDisplayNodes,
   compareDatabaseSchemas,
+  computePhysicalDrift,
   createMockRemoteSnapshot,
 } from './compare';
 import {
@@ -96,6 +97,106 @@ describe('database compare helpers', () => {
     expect(archiveLog?.data.columns.every((column) => column.displayStatus === 'deleted_intent')).toBe(true);
   });
 
+  it('keeps display-only status fields out of the source document', () => {
+    const document = createEmptyDatabaseDocument('demo');
+    const compareResult = compareDatabaseSchemas(document, createMockRemoteSnapshot(document));
+
+    void buildDisplayNodes(document, compareResult);
+
+    expect(document.nodes.every((node) => !('displayStatus' in node.data))).toBe(true);
+    expect(document.nodes.every((node) => node.data.columns.every((column) => !('displayStatus' in column)))).toBe(true);
+  });
+
+  it('hydrates table and column display labels/comments without writing them back to the document', () => {
+    const document = {
+      ...createBlankDatabaseDocument('demo'),
+      nodes: [
+        {
+          id: 'table-1',
+          type: 'table' as const,
+          position: { x: 0, y: 0 },
+          data: {
+            tableName: 'SECOND_SHEET',
+            columns: [
+              {
+                name: 'INTEGER_FIELD',
+                type: 'integer(32)',
+                isPrimaryKey: true,
+              },
+            ],
+          },
+        },
+      ],
+    };
+
+    const compareResult = compareDatabaseSchemas(
+      document,
+      {
+        id: 'meta-1',
+        name: 'metadata',
+        tables: [
+          {
+            id: 'table-1',
+            tableName: 'SECOND_SHEET',
+            tableLabelName: '第二张',
+            tableComment: '表结构说明',
+            position: { x: 0, y: 0 },
+            columns: [
+              {
+                name: 'INTEGER_FIELD',
+                type: 'integer(32)',
+                isPrimaryKey: true,
+                comment: '描述',
+                fieldLabelName: '整型字段',
+                columnComment: '描述',
+              },
+            ],
+          },
+        ],
+      },
+      {
+        draftSnapshot: {
+          id: 'draft-1',
+          name: 'draft',
+          tables: [
+            {
+              id: 'table-1',
+              tableName: 'SECOND_SHEET',
+              tableLabelName: '第二张',
+              tableComment: '表结构说明',
+              position: { x: 0, y: 0 },
+              columns: [
+                {
+                  name: 'INTEGER_FIELD',
+                  type: 'integer(32)',
+                  isPrimaryKey: true,
+                  comment: '描述',
+                  fieldLabelName: '整型字段',
+                  columnComment: '描述',
+                },
+              ],
+            },
+          ],
+        },
+      },
+    );
+
+    const displayNodes = buildDisplayNodes(document, compareResult);
+    const table = displayNodes[0];
+    const column = table?.data.columns[0];
+
+    expect(table?.data.tableLabelName).toBe('第二张');
+    expect(table?.data.tableComment).toBe('表结构说明');
+    expect(column).toMatchObject({
+      fieldLabelName: '整型字段',
+      columnComment: '描述',
+      comment: '描述',
+    });
+    expect(document.nodes[0]?.data).not.toHaveProperty('tableLabelName');
+    expect(document.nodes[0]?.data.columns[0]).not.toHaveProperty('fieldLabelName');
+    expect(document.nodes[0]?.data.columns[0]).not.toHaveProperty('columnComment');
+  });
+
   it('pull merges remote-only fields while keeping local-only fields', () => {
     const document = createEmptyDatabaseDocument('demo');
     const compareResult = compareDatabaseSchemas(document, createMockRemoteSnapshot(document));
@@ -110,7 +211,7 @@ describe('database compare helpers', () => {
   it('push writes local-only and different changes into remote snapshot', () => {
     const document = createEmptyDatabaseDocument('demo');
     const compareResult = compareDatabaseSchemas(document, createMockRemoteSnapshot(document));
-    const pushedSnapshot = applyPushToRemoteSnapshot(document, compareResult.remoteSnapshot, compareResult);
+    const pushedSnapshot = applyPushToRemoteSnapshot(document, compareResult.metadataSnapshot, compareResult);
     const orderItem = pushedSnapshot.tables.find((table) => table.tableName === 'ORDER_ITEM');
     const salesOrder = pushedSnapshot.tables.find((table) => table.tableName === 'SALES_ORDER');
 
@@ -133,5 +234,63 @@ describe('database compare helpers', () => {
     expect(compareResult.tables).toEqual([]);
     expect(compareResult.pullPreview).toEqual([]);
     expect(compareResult.pushPreview).toEqual([]);
+  });
+
+  it('computes physical drift with case-insensitive table matching and column-level differences', () => {
+    const drift = computePhysicalDrift(
+      {
+        id: 'meta-1',
+        name: 'metadata',
+        tables: [
+          {
+            id: 'table-1',
+            tableName: 'AI_LOGS',
+            position: { x: 0, y: 0 },
+            columns: [
+              { name: 'ID', type: 'string(100)', isPrimaryKey: true, notNull: true },
+              { name: 'LOG_TYPE', type: 'string(100)', notNull: true },
+            ],
+          },
+        ],
+      },
+      {
+        tables: [
+          {
+            id: 'svc-1:ai_logs',
+            tableName: 'ai_logs',
+            position: { x: 0, y: 0 },
+            columns: [
+              {
+                name: 'id',
+                type: 'string(100)',
+                fieldType: 'string',
+                columnType: 'VARCHAR',
+                maxLength: 100,
+                isPrimaryKey: true,
+                notNull: true,
+              },
+              {
+                name: 'physical_only_column',
+                type: 'string(50)',
+                fieldType: 'string',
+                columnType: 'VARCHAR',
+                maxLength: 50,
+              },
+            ],
+          },
+        ],
+      },
+    );
+
+    expect(drift.matchedCount).toBe(0);
+    expect(drift.driftedTableCount).toBe(1);
+    expect(drift.driftedColumnCount).toBe(2);
+    expect(drift.tables[0]?.tableName).toBe('AI_LOGS');
+    expect(drift.tables[0]?.status).toBe('different');
+    expect(drift.tables[0]?.columns.map((column) => `${column.columnName}:${column.status}`)).toEqual([
+      'ID:matched',
+      'LOG_TYPE:metadata_missing_in_physical',
+      'physical_only_column:physical_only',
+    ]);
   });
 });

@@ -15,6 +15,7 @@ interface DatabaseErState {
   removeDocument: (fileId: string) => void;
   setSelectedGroup: (fileId: string, groupId: string) => void;
   setCompareResult: (fileId: string, result: DatabaseCompareResult) => void;
+  clearCompareResult: (fileId: string) => void;
   setComparePanelOpen: (fileId: string, open: boolean) => void;
   setCompareFilters: (fileId: string, filters: SchemaStatus[]) => void;
   setFocusedCompareTable: (fileId: string, tableName: string | undefined) => void;
@@ -97,8 +98,23 @@ export const useDatabaseErStore = create<DatabaseErState>((set) => ({
         : {
             ...state.compareFiltersByFileId,
             [fileId]: DEFAULT_COMPARE_FILTERS,
-          },
+        },
     }));
+  },
+  clearCompareResult: (fileId) => {
+    set((state) => {
+      const nextCompareResults = { ...state.compareResultsByFileId };
+      delete nextCompareResults[fileId];
+      const nextComparePanel = { ...state.comparePanelOpenByFileId };
+      delete nextComparePanel[fileId];
+      const nextFocusedCompareTable = { ...state.focusedCompareTableByFileId };
+      delete nextFocusedCompareTable[fileId];
+      return {
+        compareResultsByFileId: nextCompareResults,
+        comparePanelOpenByFileId: nextComparePanel,
+        focusedCompareTableByFileId: nextFocusedCompareTable,
+      };
+    });
   },
   setComparePanelOpen: (fileId, open) => {
     set((state) => ({

@@ -50,6 +50,7 @@
   },
   "import": {
     "invalidJSON": "File content is not valid JSON",
+    "invalidDbDocument": "JSON is not a valid database ER document",
     "missingBody": "JSON is missing the body field, not a valid PageSchema",
     "success": "Import successful",
     "successPreview": "Import successful (preview mode)",

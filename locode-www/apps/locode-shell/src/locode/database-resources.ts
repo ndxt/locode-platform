@@ -1,0 +1,1485 @@
+import {
+  createDatabaseSchemaBundle,
+  createEmptyDraftDatabaseSnapshot,
+  createEmptyMetadataDatabaseSnapshot,
+  createEmptyPhysicalDatabaseSnapshot,
+  mapBackendDatabaseTypeToDatabaseType,
+  type DatabaseResourceDetail,
+  type DatabaseResourceUpdateInput,
+  normalizeDatabaseResourceSummary,
+  type BackendDatabaseType,
+  type DatabaseResourceSummary,
+  type DatabaseSchemaBundle,
+  type DraftColumnSnapshot,
+  type DraftDatabaseSnapshot,
+  type DraftPublishStatus,
+  type DraftTableSnapshot,
+  type MetadataColumnSnapshot,
+  type MetadataDatabaseSnapshot,
+  type MetadataTableSnapshot,
+  type PhysicalColumnSnapshot,
+  type PhysicalDatabaseSnapshot,
+  type PhysicalDriftResult,
+  type PhysicalTableSnapshot,
+} from '@shenbi/editor-plugin-database-er';
+import type { LocodeApiClient } from './client';
+import { encodeLocodeSecret } from './security';
+
+// 数据库加载读侧维护文档见 README.database-resource-loading.md。
+const boundResourceListInflight = new Map<string, Promise<DatabaseResourceSummary[]>>();
+const boundResourceListSuccess = new Map<string, DatabaseResourceSummary[]>();
+const metadataTableListInflight = new Map<string, Promise<LocodeDatabaseMetadataTableOption[]>>();
+const metadataTableListSuccess = new Map<string, LocodeDatabaseMetadataTableOption[]>();
+
+function cloneDatabaseResourceSummary(resource: DatabaseResourceSummary): DatabaseResourceSummary {
+  return { ...resource };
+}
+
+function cloneDatabaseResourceSummaryList(
+  resources: DatabaseResourceSummary[],
+): DatabaseResourceSummary[] {
+  return resources.map((resource) => cloneDatabaseResourceSummary(resource));
+}
+
+function cloneMetadataTableOption(
+  option: LocodeDatabaseMetadataTableOption,
+): LocodeDatabaseMetadataTableOption {
+  return { ...option };
+}
+
+function cloneMetadataTableOptionList(
+  options: LocodeDatabaseMetadataTableOption[],
+): LocodeDatabaseMetadataTableOption[] {
+  return options.map((option) => cloneMetadataTableOption(option));
+}
+
+function clearBoundResourceListCache(applicationId?: string): void {
+  if (applicationId) {
+    boundResourceListInflight.delete(applicationId);
+    boundResourceListSuccess.delete(applicationId);
+    return;
+  }
+
+  boundResourceListInflight.clear();
+  boundResourceListSuccess.clear();
+}
+
+function clearMetadataTableListCache(resourceId?: string): void {
+  if (resourceId) {
+    metadataTableListInflight.delete(resourceId);
+    metadataTableListSuccess.delete(resourceId);
+    return;
+  }
+
+  metadataTableListInflight.clear();
+  metadataTableListSuccess.clear();
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function extractList<T>(value: unknown): T[] {
+  if (Array.isArray(value)) {
+    return value as T[];
+  }
+  if (!isRecord(value)) {
+    return [];
+  }
+  if (Array.isArray(value.list)) {
+    return value.list as T[];
+  }
+  if (Array.isArray(value.objList)) {
+    return value.objList as T[];
+  }
+  if (Array.isArray(value.records)) {
+    return value.records as T[];
+  }
+  return [];
+}
+
+function pickString(record: Record<string, unknown>, keys: string[]): string | undefined {
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value === 'string' && value.trim().length > 0) {
+      return value.trim();
+    }
+  }
+  return undefined;
+}
+
+function pickNumber(record: Record<string, unknown>, keys: string[]): number | undefined {
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value === 'number' && Number.isFinite(value)) {
+      return value;
+    }
+    if (typeof value === 'string' && value.trim().length > 0) {
+      const parsed = Number(value);
+      if (Number.isFinite(parsed)) {
+        return parsed;
+      }
+    }
+  }
+  return undefined;
+}
+
+function pickBoolean(record: Record<string, unknown>, keys: string[]): boolean | undefined {
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value === 'boolean') {
+      return value;
+    }
+    if (typeof value === 'number') {
+      return value !== 0;
+    }
+    if (typeof value === 'string') {
+      const normalized = value.trim().toLowerCase();
+      if (
+        normalized === 'true' ||
+        normalized === '1' ||
+        normalized === 'y' ||
+        normalized === 'yes'
+      ) {
+        return true;
+      }
+      if (
+        normalized === 'false' ||
+        normalized === '0' ||
+        normalized === 'n' ||
+        normalized === 'no'
+      ) {
+        return false;
+      }
+    }
+  }
+  return undefined;
+}
+
+function pickRecord(
+  record: Record<string, unknown>,
+  keys: string[],
+): Record<string, unknown> | undefined {
+  for (const key of keys) {
+    const value = record[key];
+    if (isRecord(value)) {
+      return value;
+    }
+  }
+  return undefined;
+}
+
+function formatColumnType(
+  column: Record<string, unknown>,
+  options: {
+    preferFieldType?: boolean;
+  } = {},
+): string | undefined {
+  const explicitType = options.preferFieldType
+    ? pickString(column, ['fieldType', 'type', 'columnType'])
+    : pickString(column, ['columnType', 'fieldType', 'type']);
+  if (!explicitType) {
+    return undefined;
+  }
+
+  if (explicitType.includes('(')) {
+    return explicitType;
+  }
+
+  const maxLength = pickNumber(column, ['maxLength', 'columnLength', 'column_length']);
+  const scale = pickNumber(column, ['scale']);
+  if (maxLength === undefined || maxLength <= 0) {
+    return explicitType;
+  }
+
+  if (scale !== undefined && scale > 0) {
+    return `${explicitType}(${maxLength},${scale})`;
+  }
+
+  return `${explicitType}(${maxLength})`;
+}
+
+function normalizePhysicalColumn(value: unknown): PhysicalColumnSnapshot | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+
+  const name = pickString(value, ['columnName', 'propertyName', 'name']);
+  const type = formatColumnType(value, { preferFieldType: true });
+  if (!name || !type) {
+    return null;
+  }
+
+  const fieldType = pickString(value, ['fieldType', 'type']);
+  const columnType = pickString(value, ['columnType']);
+  const maxLength = pickNumber(value, ['maxLength', 'columnLength', 'column_length']);
+  const scale = pickNumber(value, ['scale']);
+  const columnComment = pickString(value, ['columnComment', 'comment']);
+  const fieldLabelName = pickString(value, ['fieldLabelName']);
+  const propertyName = pickString(value, ['propertyName']);
+  const lazyFetch = pickBoolean(value, ['lazyFetch', 'isLazyFetch']);
+  const comment = fieldLabelName ?? columnComment ?? pickString(value, ['comment']);
+  const defaultValue = pickString(value, ['defaultValue']);
+  const primaryKey = pickBoolean(value, ['primaryKey', 'isPrimaryKey']);
+  const notNull = pickBoolean(value, ['mandatory', 'notNull', 'isNotNull']);
+
+  return {
+    name,
+    type,
+    ...(fieldType ? { fieldType } : {}),
+    ...(columnType ? { columnType } : {}),
+    ...(maxLength !== undefined ? { maxLength } : {}),
+    ...(scale !== undefined ? { scale } : {}),
+    ...(columnComment ? { columnComment } : {}),
+    ...(fieldLabelName ? { fieldLabelName } : {}),
+    ...(propertyName ? { propertyName } : {}),
+    ...(lazyFetch !== undefined ? { lazyFetch } : {}),
+    ...(primaryKey ? { isPrimaryKey: true } : {}),
+    ...(comment ? { comment } : {}),
+    ...(notNull ? { notNull: true } : {}),
+    ...(defaultValue ? { defaultValue } : {}),
+  };
+}
+
+function buildPhysicalTablePosition(index: number) {
+  return {
+    x: 80 + (index % 3) * 360,
+    y: 80 + Math.floor(index / 3) * 220,
+  };
+}
+
+function normalizeShallowPhysicalTable(
+  value: unknown,
+  index: number,
+  serviceId: string,
+): PhysicalTableSnapshot | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+
+  const tableName = pickString(value, ['tableName', 'tableLabelName', 'name']);
+  if (!tableName) {
+    return null;
+  }
+
+  const columns = extractList<unknown>(value.columns)
+    .map((column) => normalizePhysicalColumn(column))
+    .filter((column): column is PhysicalColumnSnapshot => Boolean(column));
+  const tableLabelName = pickString(value, ['tableLabelName']);
+  const tableComment = pickString(value, ['tableComment']);
+  const tableType = pickString(value, ['tableType']);
+
+  return {
+    id: `${serviceId}:${tableName}`,
+    tableName,
+    ...(tableLabelName ? { tableLabelName } : {}),
+    ...(tableComment ? { tableComment } : {}),
+    ...(tableType ? { tableType } : {}),
+    position: buildPhysicalTablePosition(index),
+    columns,
+  };
+}
+
+function normalizeDetailedPhysicalTable(
+  value: unknown,
+  index: number,
+  fallback: PhysicalTableSnapshot,
+): PhysicalTableSnapshot | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+
+  const tableName = pickString(value, ['tableName', 'tableLabelName', 'name']) ?? fallback.tableName;
+  if (!tableName) {
+    return null;
+  }
+
+  const columns = extractList<unknown>(value.columns)
+    .map((column) => normalizePhysicalColumn(column))
+    .filter((column): column is PhysicalColumnSnapshot => Boolean(column));
+
+  return {
+    id: fallback.id,
+    tableName,
+    ...(pickString(value, ['tableLabelName']) || fallback.tableLabelName
+      ? { tableLabelName: pickString(value, ['tableLabelName']) ?? fallback.tableLabelName }
+      : {}),
+    ...(pickString(value, ['tableComment']) || fallback.tableComment
+      ? { tableComment: pickString(value, ['tableComment']) ?? fallback.tableComment }
+      : {}),
+    ...(pickString(value, ['tableType']) || fallback.tableType
+      ? { tableType: pickString(value, ['tableType']) ?? fallback.tableType }
+      : {}),
+    position: { ...fallback.position },
+    columns,
+  };
+}
+
+function extractTableStructColumns(value: Record<string, unknown>): unknown[] {
+  const metadataJson = pickRecord(value, ['metadataJson', 'metadata', 'tableJson']);
+  if (metadataJson) {
+    const metadataColumns = extractList<unknown>(metadataJson.columns);
+    if (metadataColumns.length > 0) {
+      return metadataColumns;
+    }
+  }
+
+  const tableInfo = pickRecord(value, ['tableInfo']);
+  if (tableInfo) {
+    const tableInfoColumns = extractList<unknown>(tableInfo.columns);
+    if (tableInfoColumns.length > 0) {
+      return tableInfoColumns;
+    }
+  }
+
+  return extractList<unknown>(value.columns);
+}
+
+interface TableStructListItem {
+  tableId: string;
+  tableName: string;
+  tableLabelName?: string;
+  publishStatus?: DraftPublishStatus;
+}
+
+function normalizeTableStructListItem(value: unknown): TableStructListItem | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+
+  const tableId = pickString(value, ['tableId', 'id']);
+  const tableName = pickString(value, ['tableName', 'tableLabelName', 'name']);
+  if (!tableId || !tableName) {
+    return null;
+  }
+  const tableLabelName = pickString(value, ['tableLabelName']);
+  const publishStatus = pickString(value, ['publishStatus']);
+
+  return {
+    tableId,
+    tableName,
+    ...(tableLabelName ? { tableLabelName } : {}),
+    ...(publishStatus ? { publishStatus: publishStatus as DraftPublishStatus } : {}),
+  };
+}
+
+function normalizeDraftColumn(value: unknown): DraftColumnSnapshot | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+
+  const name = pickString(value, ['columnName', 'name']);
+  const type = formatColumnType(value);
+  if (!name || !type) {
+    return null;
+  }
+  const fieldLabelName = pickString(value, ['fieldLabelName']);
+  const columnComment = pickString(value, ['columnComment', 'comment']);
+  const comment = pickString(value, ['columnComment', 'fieldLabelName', 'comment']);
+  const defaultValue = pickString(value, ['defaultValue']);
+
+  return {
+    name,
+    type,
+    ...(pickBoolean(value, ['primaryKey', 'isPrimaryKey']) ? { isPrimaryKey: true } : {}),
+    ...(pickBoolean(value, ['foreignKey', 'isForeignKey']) ? { isForeignKey: true } : {}),
+    ...(comment ? { comment } : {}),
+    ...(fieldLabelName ? { fieldLabelName } : {}),
+    ...(columnComment ? { columnComment } : {}),
+    ...(pickBoolean(value, ['mandatory', 'notNull', 'isNotNull']) ? { notNull: true } : {}),
+    ...(pickBoolean(value, ['autoIncrement', 'isAutoIncrement']) ? { autoIncrement: true } : {}),
+    ...(defaultValue ? { defaultValue } : {}),
+  };
+}
+
+function normalizeTableStructDetail(
+  value: unknown,
+  index: number,
+  fallback: TableStructListItem,
+): DraftTableSnapshot | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+
+  const tableName = pickString(value, ['tableName', 'tableLabelName', 'name']) ?? fallback.tableName;
+  if (!tableName) {
+    return null;
+  }
+
+  const tableId = pickString(value, ['tableId', 'id']) ?? fallback.tableId;
+  const columns = extractTableStructColumns(value)
+    .map((column) => normalizeDraftColumn(column))
+    .filter((column): column is DraftColumnSnapshot => Boolean(column));
+  const position = (() => {
+    const x = pickNumber(value, ['x', 'posX', 'pos_x']);
+    const y = pickNumber(value, ['y', 'posY', 'pos_y']);
+    if (x !== undefined && y !== undefined) {
+      return { x, y };
+    }
+    return buildPhysicalTablePosition(index);
+  })();
+  const tableLabelName = pickString(value, ['tableLabelName']) ?? fallback.tableLabelName;
+  const tableComment = pickString(value, ['tableComment', 'comment', 'tableSummary']);
+  const publishStatus = (pickString(value, ['publishStatus']) ?? fallback.publishStatus) as
+    | DraftPublishStatus
+    | undefined;
+
+  return {
+    id: tableId,
+    tableName,
+    ...(tableLabelName ? { tableLabelName } : {}),
+    ...(tableComment ? { tableComment } : {}),
+    position,
+    columns,
+    ...(publishStatus ? { publishStatus } : {}),
+  };
+}
+
+export interface LocodeDatabaseMetadataTableOption {
+  tableId: string;
+  tableName: string;
+  tableLabelName?: string;
+}
+
+function normalizeMetadataTableListItem(
+  value: unknown,
+): LocodeDatabaseMetadataTableOption | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+
+  const tableId = pickString(value, ['tableId', 'id']);
+  const tableName = pickString(value, ['tableName', 'tableLabelName', 'name']);
+  if (!tableId || !tableName) {
+    return null;
+  }
+  const tableLabelName = pickString(value, ['tableLabelName']);
+
+  return {
+    tableId,
+    tableName,
+    ...(tableLabelName ? { tableLabelName } : {}),
+  };
+}
+
+function normalizeMetadataColumn(value: unknown): MetadataColumnSnapshot | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+
+  const name = pickString(value, ['columnName', 'name']);
+  const type = formatColumnType(value);
+  if (!name || !type) {
+    return null;
+  }
+  const fieldLabelName = pickString(value, ['fieldLabelName']);
+  const columnComment = pickString(value, ['columnComment', 'comment']);
+  const comment = pickString(value, ['columnComment', 'fieldLabelName', 'comment']);
+  const defaultValue = pickString(value, ['defaultValue']);
+
+  return {
+    name,
+    type,
+    ...(pickBoolean(value, ['primaryKey', 'isPrimaryKey']) ? { isPrimaryKey: true } : {}),
+    ...(pickBoolean(value, ['foreignKey', 'isForeignKey']) ? { isForeignKey: true } : {}),
+    ...(comment ? { comment } : {}),
+    ...(fieldLabelName ? { fieldLabelName } : {}),
+    ...(columnComment ? { columnComment } : {}),
+    ...(pickBoolean(value, ['mandatory', 'notNull', 'isNotNull']) ? { notNull: true } : {}),
+    ...(pickBoolean(value, ['autoIncrement', 'isAutoIncrement']) ? { autoIncrement: true } : {}),
+    ...(defaultValue ? { defaultValue } : {}),
+  };
+}
+
+function normalizeMetadataTableDetail(
+  detail: unknown,
+  columnsPayload: unknown,
+  index: number,
+  fallback: LocodeDatabaseMetadataTableOption,
+): MetadataTableSnapshot | null {
+  if (!isRecord(detail)) {
+    return null;
+  }
+
+  const tableName = pickString(detail, ['tableName', 'tableLabelName', 'name']) ?? fallback.tableName;
+  if (!tableName) {
+    return null;
+  }
+
+  const tableId = pickString(detail, ['tableId', 'id']) ?? fallback.tableId;
+  const x = pickNumber(detail, ['x', 'posX', 'pos_x']);
+  const y = pickNumber(detail, ['y', 'posY', 'pos_y']);
+  const tableLabelName = pickString(detail, ['tableLabelName']) ?? fallback.tableLabelName;
+  const tableComment = pickString(detail, ['tableComment', 'tableSummary', 'comment']);
+
+  return {
+    id: tableId,
+    tableName,
+    ...(tableLabelName ? { tableLabelName } : {}),
+    ...(tableComment ? { tableComment } : {}),
+    position:
+      x !== undefined && y !== undefined
+        ? { x, y }
+        : buildPhysicalTablePosition(index),
+    columns: extractList<unknown>(columnsPayload)
+      .map((column) => normalizeMetadataColumn(column))
+      .filter((column): column is MetadataColumnSnapshot => Boolean(column)),
+  };
+}
+
+function normalizeLookupName(value: string): string {
+  return value.trim().toUpperCase();
+}
+
+function findColumnByName<T extends { name: string }>(columns: T[], columnName: string): T | undefined {
+  const lookupName = normalizeLookupName(columnName);
+  return columns.find((column) => normalizeLookupName(column.name) === lookupName);
+}
+
+function areMetadataAndPhysicalColumnsEquivalent(
+  metadataColumn: MetadataColumnSnapshot,
+  physicalColumn: PhysicalColumnSnapshot,
+): boolean {
+  return normalizeLookupName(metadataColumn.name) === normalizeLookupName(physicalColumn.name)
+    && metadataColumn.type === physicalColumn.type
+    && Boolean(metadataColumn.isPrimaryKey) === Boolean(physicalColumn.isPrimaryKey)
+    && Boolean(metadataColumn.isForeignKey) === Boolean(physicalColumn.isForeignKey)
+    && Boolean(metadataColumn.notNull) === Boolean(physicalColumn.notNull)
+    && Boolean(metadataColumn.autoIncrement) === Boolean(physicalColumn.autoIncrement)
+    && (metadataColumn.defaultValue ?? '') === (physicalColumn.defaultValue ?? '')
+    && (metadataColumn.comment ?? '') === (physicalColumn.comment ?? '');
+}
+
+function computePhysicalDrift(
+  metadata: MetadataDatabaseSnapshot,
+  physical: PhysicalDatabaseSnapshot,
+): PhysicalDriftResult {
+  const metadataByName = new Map(
+    metadata.tables.map((table) => [normalizeLookupName(table.tableName), table]),
+  );
+  const physicalByName = new Map(
+    physical.tables.map((table) => [normalizeLookupName(table.tableName), table]),
+  );
+  const matchedPhysicalNames = new Set<string>();
+  const tables: PhysicalDriftResult['tables'] = [];
+
+  for (const metadataTable of metadata.tables) {
+    const physicalTable = physicalByName.get(normalizeLookupName(metadataTable.tableName));
+    if (physicalTable) {
+      matchedPhysicalNames.add(normalizeLookupName(metadataTable.tableName));
+      const seenColumns = new Set<string>();
+      const orderedColumnNames = [
+        ...metadataTable.columns.map((column) => normalizeLookupName(column.name)),
+        ...physicalTable.columns.map((column) => normalizeLookupName(column.name)),
+      ].filter((columnName) => {
+        if (seenColumns.has(columnName)) {
+          return false;
+        }
+        seenColumns.add(columnName);
+        return true;
+      });
+      const columns = orderedColumnNames.map((columnName) => {
+        const metadataColumn = findColumnByName(metadataTable.columns, columnName);
+        const physicalColumn = findColumnByName(physicalTable.columns, columnName);
+        if (metadataColumn && physicalColumn) {
+          return {
+            columnName: metadataColumn.name,
+            status: areMetadataAndPhysicalColumnsEquivalent(metadataColumn, physicalColumn)
+              ? ('matched' as const)
+              : ('different' as const),
+            metadataColumn,
+            physicalColumn,
+          };
+        }
+        if (metadataColumn) {
+          return {
+            columnName: metadataColumn.name,
+            status: 'metadata_missing_in_physical' as const,
+            metadataColumn,
+          };
+        }
+        return {
+          columnName: physicalColumn!.name,
+          status: 'physical_only' as const,
+          physicalColumn: physicalColumn!,
+        };
+      });
+      const columnDriftCount = columns.filter((column) => column.status !== 'matched').length;
+      tables.push({
+        tableName: metadataTable.tableName,
+        status: columnDriftCount > 0 ? 'different' : 'matched',
+        metadataTable,
+        physicalTable,
+        columns,
+        columnDriftCount,
+      });
+      continue;
+    }
+    tables.push({
+      tableName: metadataTable.tableName,
+      status: 'metadata_missing_in_physical',
+      metadataTable,
+      columns: metadataTable.columns.map((column) => ({
+        columnName: column.name,
+        status: 'metadata_missing_in_physical' as const,
+        metadataColumn: column,
+      })),
+      columnDriftCount: metadataTable.columns.length,
+    });
+  }
+
+  for (const physicalTable of physical.tables) {
+    const lookupKey = normalizeLookupName(physicalTable.tableName);
+    if (matchedPhysicalNames.has(lookupKey) || metadataByName.has(lookupKey)) {
+      continue;
+    }
+    tables.push({
+      tableName: physicalTable.tableName,
+      status: 'physical_only',
+      physicalTable,
+      columns: physicalTable.columns.map((column) => ({
+        columnName: column.name,
+        status: 'physical_only' as const,
+        physicalColumn: column,
+      })),
+      columnDriftCount: physicalTable.columns.length,
+    });
+  }
+
+  return {
+    tables,
+    matchedCount: tables.filter((table) => table.status === 'matched').length,
+    metadataMissingCount: tables.filter((table) => table.status === 'metadata_missing_in_physical').length,
+    physicalOnlyCount: tables.filter((table) => table.status === 'physical_only').length,
+    driftedTableCount: tables.filter((table) => table.status !== 'matched').length,
+    driftedColumnCount: tables.reduce((sum, table) => sum + table.columnDriftCount, 0),
+  };
+}
+
+async function mapWithConcurrency<TInput, TOutput>(
+  items: readonly TInput[],
+  concurrency: number,
+  mapper: (item: TInput, index: number) => Promise<TOutput>,
+): Promise<TOutput[]> {
+  if (items.length === 0) {
+    return [];
+  }
+
+  const limit = Math.max(1, Math.min(concurrency, items.length));
+  const results = new Array<TOutput>(items.length);
+  let nextIndex = 0;
+
+  await Promise.all(
+    Array.from({ length: limit }, async () => {
+      while (nextIndex < items.length) {
+        const currentIndex = nextIndex;
+        nextIndex += 1;
+        results[currentIndex] = await mapper(items[currentIndex]!, currentIndex);
+      }
+    }),
+  );
+
+  return results;
+}
+
+function normalizeCreatedResource(
+  payload: unknown,
+  fallback: {
+    serviceName: string;
+    dbtype: BackendDatabaseType;
+    serviceUrl: string;
+    serviceDesc?: string;
+  },
+): DatabaseResourceSummary {
+  const normalized = normalizeDatabaseResourceSummary(payload);
+  if (normalized) {
+    return normalized;
+  }
+
+  return {
+    serviceId: fallback.serviceName,
+    serviceName: fallback.serviceName,
+    dbtype: fallback.dbtype,
+    serviceUrl: fallback.serviceUrl,
+    ...(fallback.serviceDesc ? { serviceDesc: fallback.serviceDesc } : {}),
+  };
+}
+
+function normalizeResourceDetail(value: unknown): DatabaseResourceDetail | null {
+  const normalized = normalizeDatabaseResourceSummary(value);
+  if (!normalized || !isRecord(value)) {
+    return normalized;
+  }
+
+  const username = pickString(value, ['username', 'userName']);
+  const password = pickString(value, ['password']);
+
+  return {
+    ...normalized,
+    ...(username ? { username } : {}),
+    ...(password ? { password } : {}),
+  };
+}
+
+function buildResourceRequestBody(input: CreateLocodeDatabaseResourceInput) {
+  return {
+    serviceName: input.serviceName,
+    topUnit: input.topUnit,
+    serviceType: 'D',
+    serviceUrl: input.serviceUrl,
+    username: input.username,
+    password: encodeLocodeSecret(input.password, { preferCipherPrefix: true }),
+    ...(input.serviceDesc ? { serviceDesc: input.serviceDesc } : {}),
+    dbtype: input.dbtype,
+  };
+}
+
+export interface CreateLocodeDatabaseResourceInput {
+  serviceName: string;
+  topUnit: string;
+  serviceUrl: string;
+  username: string;
+  password: string;
+  serviceDesc?: string;
+  dbtype: BackendDatabaseType;
+}
+
+export interface BindLocodeDatabaseResourceInput {
+  applicationId: string;
+  resourceId: string;
+  topUnit: string;
+  associationType: 'R' | 'W';
+  asDefault: 'T' | 'F';
+}
+
+export interface LocodeDatabaseResourceApi {
+  listResources: (input: { applicationId: string }) => Promise<DatabaseResourceSummary[]>;
+  listAllResources: (input: { topUnit: string }) => Promise<DatabaseResourceSummary[]>;
+  listMetadataTableOptions: (
+    resource: DatabaseResourceSummary,
+  ) => Promise<LocodeDatabaseMetadataTableOption[]>;
+  getResourceDetail: (input: { resourceId: string }) => Promise<DatabaseResourceDetail>;
+  testConnection: (input: CreateLocodeDatabaseResourceInput) => Promise<void>;
+  createResource: (input: CreateLocodeDatabaseResourceInput) => Promise<DatabaseResourceSummary>;
+  updateResource: (input: UpdateLocodeDatabaseResourceInput) => Promise<DatabaseResourceSummary>;
+  bindResource: (input: BindLocodeDatabaseResourceInput) => Promise<void>;
+  unbindResource: (input: { applicationId: string; resourceId: string }) => Promise<void>;
+  deleteResource: (input: { resourceId: string }) => Promise<void>;
+  readPhysicalSchema: (
+    resource: DatabaseResourceSummary,
+    options?: {
+      includeColumns?: boolean;
+      concurrency?: number;
+      onProgress?: (progress: { current: number; total: number; tableName?: string }) => void;
+    },
+  ) => Promise<PhysicalDatabaseSnapshot>;
+  scanSchemaBundle: (
+    resource: DatabaseResourceSummary,
+    options?: {
+      concurrency?: number;
+      onProgress?: (progress: {
+        stage: 'physical' | 'draft' | 'metadata' | 'compare';
+        current: number;
+        total: number;
+        tableName?: string;
+        message?: string;
+      }) => void;
+    },
+  ) => Promise<DatabaseSchemaBundle>;
+}
+
+export interface UpdateLocodeDatabaseResourceInput extends CreateLocodeDatabaseResourceInput {
+  serviceId: string;
+}
+
+export interface CreateAndBindLocodeDatabaseResourceWorkflowInput {
+  applicationId: string;
+  topUnit: string;
+  userCode?: string;
+  resource: CreateLocodeDatabaseResourceInput;
+}
+
+export interface CreateAndBindLocodeDatabaseResourceWorkflowResult {
+  resource: DatabaseResourceSummary;
+  physicalSnapshot?: PhysicalDatabaseSnapshot;
+  scanError?: string;
+}
+
+export async function listLocodeDatabaseResources(
+  client: LocodeApiClient,
+  input: { applicationId: string },
+): Promise<DatabaseResourceSummary[]> {
+  const cached = boundResourceListSuccess.get(input.applicationId);
+  if (cached) {
+    return cloneDatabaseResourceSummaryList(cached);
+  }
+
+  const inflight = boundResourceListInflight.get(input.applicationId);
+  if (inflight) {
+    return cloneDatabaseResourceSummaryList(await inflight);
+  }
+
+  const request = (async () => {
+    const payload = await client.request<unknown>(
+      `/app/info/resources/services/${input.applicationId}`,
+      {
+        query: {
+          pageNo: 1,
+          pageSize: 500,
+          serviceType: 'D',
+        },
+      },
+    );
+
+    const resources = extractList<unknown>(payload)
+      .map((item) => normalizeDatabaseResourceSummary(item))
+      .filter((item): item is DatabaseResourceSummary => Boolean(item));
+
+    const clonedResources = cloneDatabaseResourceSummaryList(resources);
+    boundResourceListSuccess.set(input.applicationId, clonedResources);
+    return clonedResources;
+  })().finally(() => {
+    if (boundResourceListInflight.get(input.applicationId) === request) {
+      boundResourceListInflight.delete(input.applicationId);
+    }
+  });
+
+  boundResourceListInflight.set(input.applicationId, request);
+  return cloneDatabaseResourceSummaryList(await request);
+}
+
+export async function listLocodeAllDatabaseResources(
+  client: LocodeApiClient,
+  input: { topUnit: string },
+): Promise<DatabaseResourceSummary[]> {
+  const payload = await client.request<unknown>('/res/service', {
+    query: {
+      topUnit: input.topUnit,
+      pageNo: 1,
+      pageSize: 500,
+      serviceType: 'D',
+    },
+  });
+
+  return extractList<unknown>(payload)
+    .map((item) => normalizeDatabaseResourceSummary(item))
+    .filter((item): item is DatabaseResourceSummary => Boolean(item));
+}
+
+export async function listLocodeDatabaseMetadataTableOptions(
+  client: LocodeApiClient,
+  resource: DatabaseResourceSummary,
+): Promise<LocodeDatabaseMetadataTableOption[]> {
+  const resourceId = resource.serviceId?.trim();
+  if (!resourceId) {
+    return [];
+  }
+
+  const cached = metadataTableListSuccess.get(resourceId);
+  if (cached) {
+    return cloneMetadataTableOptionList(cached);
+  }
+
+  const inflight = metadataTableListInflight.get(resourceId);
+  if (inflight) {
+    return cloneMetadataTableOptionList(await inflight);
+  }
+
+  const request = (async () => {
+    const payload = await client.request<unknown>(`/res/meta/tables/${resourceId}`, {
+      query: {
+        pageNo: 1,
+        pageSize: 500,
+      },
+    });
+    const tables = extractList<unknown>(payload)
+      .map((table) => normalizeMetadataTableListItem(table))
+      .filter((table): table is LocodeDatabaseMetadataTableOption => Boolean(table));
+    metadataTableListSuccess.set(resourceId, tables);
+    return tables;
+  })();
+
+  metadataTableListInflight.set(resourceId, request);
+  try {
+    return cloneMetadataTableOptionList(await request);
+  } finally {
+    if (metadataTableListInflight.get(resourceId) === request) {
+      metadataTableListInflight.delete(resourceId);
+    }
+  }
+}
+
+export async function getLocodeDatabaseResourceDetail(
+  client: LocodeApiClient,
+  input: { resourceId: string },
+): Promise<DatabaseResourceDetail> {
+  const payload = await client.request<unknown>(`/res/service/${input.resourceId}`);
+  const detail = normalizeResourceDetail(payload);
+  if (!detail) {
+    throw new Error('数据库资源详情读取失败');
+  }
+  return detail;
+}
+
+export async function testLocodeDatabaseConnection(
+  client: LocodeApiClient,
+  input: CreateLocodeDatabaseResourceInput,
+): Promise<void> {
+  await client.request('/res/service/testConnect', {
+    method: 'POST',
+    body: buildResourceRequestBody(input),
+  });
+}
+
+export async function createLocodeDatabaseResource(
+  client: LocodeApiClient,
+  input: CreateLocodeDatabaseResourceInput,
+): Promise<DatabaseResourceSummary> {
+  const payload = await client.request<unknown>('/res/service', {
+    method: 'POST',
+    body: buildResourceRequestBody(input),
+  });
+
+  return normalizeCreatedResource(payload, {
+    serviceName: input.serviceName,
+    dbtype: input.dbtype,
+    serviceUrl: input.serviceUrl,
+    ...(input.serviceDesc ? { serviceDesc: input.serviceDesc } : {}),
+  });
+}
+
+export async function updateLocodeDatabaseResource(
+  client: LocodeApiClient,
+  input: UpdateLocodeDatabaseResourceInput,
+): Promise<DatabaseResourceSummary> {
+  const payload = await client.request<unknown>('/res/service', {
+    method: 'PUT',
+    body: {
+      serviceId: input.serviceId,
+      ...buildResourceRequestBody(input),
+    },
+  });
+
+  const result = normalizeCreatedResource(payload, {
+    serviceName: input.serviceName,
+    dbtype: input.dbtype,
+    serviceUrl: input.serviceUrl,
+    ...(input.serviceDesc ? { serviceDesc: input.serviceDesc } : {}),
+  });
+
+  clearBoundResourceListCache();
+  clearMetadataTableListCache(input.serviceId);
+  return result;
+}
+
+export async function bindLocodeDatabaseResource(
+  client: LocodeApiClient,
+  input: BindLocodeDatabaseResourceInput,
+): Promise<void> {
+  await client.request('/app/info/resources', {
+    method: 'POST',
+    body: {
+      applicationId: input.applicationId,
+      resourceId: input.resourceId,
+      topUnit: input.topUnit,
+      resourceType: '1',
+      associationType: input.associationType,
+      asDefault: input.asDefault,
+    },
+  });
+  clearBoundResourceListCache(input.applicationId);
+  clearMetadataTableListCache(input.resourceId);
+}
+
+export async function deleteLocodeDatabaseResource(
+  client: LocodeApiClient,
+  input: { resourceId: string },
+): Promise<void> {
+  await client.request(`/res/service/${input.resourceId}`, {
+    method: 'DELETE',
+  });
+  clearBoundResourceListCache();
+  clearMetadataTableListCache(input.resourceId);
+}
+
+export async function unbindLocodeDatabaseResource(
+  client: LocodeApiClient,
+  input: { applicationId: string; resourceId: string },
+): Promise<void> {
+  await client.request(`/app/info/resources/${input.applicationId}/${input.resourceId}`, {
+    method: 'DELETE',
+  });
+  clearBoundResourceListCache(input.applicationId);
+  clearMetadataTableListCache(input.resourceId);
+}
+
+export async function readLocodeDatabasePhysicalSchema(
+  client: LocodeApiClient,
+  resource: DatabaseResourceSummary,
+  options?: {
+    includeColumns?: boolean;
+    concurrency?: number;
+    onProgress?: (progress: { current: number; total: number; tableName?: string }) => void;
+  },
+): Promise<PhysicalDatabaseSnapshot> {
+  const payload = await client.request<unknown>(`/res/meta/database/${resource.serviceId}`);
+  const shallowTables = extractList<unknown>(payload)
+    .map((table, index) => normalizeShallowPhysicalTable(table, index, resource.serviceId))
+    .filter((table): table is PhysicalTableSnapshot => Boolean(table));
+
+  if (options?.includeColumns === false || shallowTables.length === 0) {
+    return {
+      id: resource.serviceId,
+      name: resource.serviceName,
+      databaseType: mapBackendDatabaseTypeToDatabaseType(resource.dbtype),
+      tables: shallowTables,
+    };
+  }
+
+  const total = shallowTables.length;
+  options?.onProgress?.({
+    current: 0,
+    total,
+  });
+
+  const failures: string[] = [];
+  let completed = 0;
+  const tables = await mapWithConcurrency(
+    shallowTables,
+    options?.concurrency ?? 4,
+    async (table, index) => {
+      try {
+        const detailPayload = await client.request<unknown>(
+          `/res/meta/database/${resource.serviceId}/${table.tableName}`,
+        );
+        const normalizedTable = normalizeDetailedPhysicalTable(detailPayload, index, table);
+        if (!normalizedTable) {
+          failures.push(`${table.tableName}: 真实表结构为空`);
+          return null;
+        }
+        completed += 1;
+        options?.onProgress?.({
+          current: completed,
+          total,
+          tableName: normalizedTable.tableName,
+        });
+        return normalizedTable;
+      } catch (error) {
+        completed += 1;
+        failures.push(
+          error instanceof Error && error.message
+            ? `${table.tableName}: ${error.message}`
+            : `${table.tableName}: 真实表读取失败`,
+        );
+        options?.onProgress?.({
+          current: completed,
+          total,
+          tableName: table.tableName,
+        });
+        return null;
+      }
+    },
+  );
+
+  if (failures.length > 0) {
+    throw new Error(`真实表读取失败（${failures.length} 张表）：${failures[0]}`);
+  }
+
+  return {
+    id: resource.serviceId,
+    name: resource.serviceName,
+    databaseType: mapBackendDatabaseTypeToDatabaseType(resource.dbtype),
+    tables: tables.filter((table): table is PhysicalTableSnapshot => Boolean(table)),
+  };
+}
+
+export async function readLocodeDatabaseDraftSchema(
+  client: LocodeApiClient,
+  resource: DatabaseResourceSummary,
+  options?: {
+    concurrency?: number;
+    onProgress?: (progress: { current: number; total: number; tableName?: string }) => void;
+  },
+): Promise<DraftDatabaseSnapshot> {
+  const listPayload = await client.request<unknown>(`/res/table/list/${resource.serviceId}`, {
+    query: {
+      pageNo: 1,
+      pageSize: 500,
+    },
+  });
+  const tables = extractList<unknown>(listPayload)
+    .map((table) => normalizeTableStructListItem(table))
+    .filter((table): table is TableStructListItem => Boolean(table));
+  const total = tables.length;
+  options?.onProgress?.({
+    current: 0,
+    total,
+  });
+
+  const failures: string[] = [];
+  let completed = 0;
+  const detailedTables = await mapWithConcurrency(
+    tables,
+    options?.concurrency ?? 4,
+    async (table, index) => {
+      try {
+        const detailPayload = await client.request<unknown>(`/res/table/${table.tableId}`);
+        const normalizedTable = normalizeTableStructDetail(detailPayload, index, table);
+        if (!normalizedTable) {
+          failures.push(`${table.tableName}: 表结构数据为空`);
+          return null;
+        }
+        completed += 1;
+        options?.onProgress?.({
+          current: completed,
+          total,
+          tableName: normalizedTable.tableName,
+        });
+        return normalizedTable;
+      } catch (error) {
+        completed += 1;
+        failures.push(
+          error instanceof Error && error.message
+            ? `${table.tableName}: ${error.message}`
+            : `${table.tableName}: 表结构读取失败`,
+        );
+        options?.onProgress?.({
+          current: completed,
+          total,
+          tableName: table.tableName,
+        });
+        return null;
+      }
+    },
+  );
+
+  if (failures.length > 0) {
+    throw new Error(`草稿表读取失败（${failures.length} 张表）：${failures[0]}`);
+  }
+
+  return {
+    id: resource.serviceId,
+    name: resource.serviceName,
+    databaseType: mapBackendDatabaseTypeToDatabaseType(resource.dbtype),
+    tables: detailedTables.filter((table): table is DraftTableSnapshot => Boolean(table)),
+  };
+}
+
+export async function readLocodeDatabaseMetadataSchema(
+  client: LocodeApiClient,
+  resource: DatabaseResourceSummary,
+  options?: {
+    concurrency?: number;
+    onProgress?: (progress: { current: number; total: number; tableName?: string }) => void;
+  },
+): Promise<MetadataDatabaseSnapshot> {
+  const tables = await listLocodeDatabaseMetadataTableOptions(client, resource);
+  const total = tables.length;
+  options?.onProgress?.({
+    current: 0,
+    total,
+  });
+
+  const failures: string[] = [];
+  let completed = 0;
+  const detailedTables = await mapWithConcurrency(
+    tables,
+    options?.concurrency ?? 4,
+    async (table, index) => {
+      try {
+        const [detailPayload, columnsPayload] = await Promise.all([
+          client.request<unknown>(`/res/meta/table/${table.tableId}`),
+          client.request<unknown>(`/res/meta/columns/${table.tableId}`, {
+            query: {
+              tableId: table.tableId,
+              pageNo: 1,
+              pageSize: 500,
+            },
+          }),
+        ]);
+        const normalizedTable = normalizeMetadataTableDetail(
+          detailPayload,
+          columnsPayload,
+          index,
+          table,
+        );
+        if (!normalizedTable) {
+          failures.push(`${table.tableName}: 元数据为空`);
+          return null;
+        }
+        completed += 1;
+        options?.onProgress?.({
+          current: completed,
+          total,
+          tableName: normalizedTable.tableName,
+        });
+        return normalizedTable;
+      } catch (error) {
+        completed += 1;
+        failures.push(
+          error instanceof Error && error.message
+            ? `${table.tableName}: ${error.message}`
+            : `${table.tableName}: 元数据读取失败`,
+        );
+        options?.onProgress?.({
+          current: completed,
+          total,
+          tableName: table.tableName,
+        });
+        return null;
+      }
+    },
+  );
+
+  if (failures.length > 0) {
+    throw new Error(`已发布元数据读取失败（${failures.length} 张表）：${failures[0]}`);
+  }
+
+  return {
+    id: resource.serviceId,
+    name: resource.serviceName,
+    databaseType: mapBackendDatabaseTypeToDatabaseType(resource.dbtype),
+    tables: detailedTables.filter((table): table is MetadataTableSnapshot => Boolean(table)),
+  };
+}
+
+export async function scanLocodeDatabaseSchemaBundle(
+  client: LocodeApiClient,
+  resource: DatabaseResourceSummary,
+  options?: {
+    concurrency?: number;
+    onProgress?: (progress: {
+      stage: 'physical' | 'draft' | 'metadata' | 'compare';
+      current: number;
+      total: number;
+      tableName?: string;
+      message?: string;
+    }) => void;
+  },
+): Promise<DatabaseSchemaBundle> {
+  options?.onProgress?.({
+    stage: 'physical',
+    current: 0,
+    total: 0,
+    message: '读取真实表',
+  });
+
+  const physical = await readLocodeDatabasePhysicalSchema(client, resource, {
+    includeColumns: true,
+    ...(options?.concurrency !== undefined ? { concurrency: options.concurrency } : {}),
+    onProgress: ({ current, total, tableName }) => {
+      options?.onProgress?.({
+        stage: 'physical',
+        current,
+        total,
+        ...(tableName ? { tableName } : {}),
+        message: `读取真实表 ${current}/${total}`,
+      });
+    },
+  });
+
+  options?.onProgress?.({
+    stage: 'draft',
+    current: 0,
+    total: 0,
+    message: '读取草稿 0/0',
+  });
+  const draft = await readLocodeDatabaseDraftSchema(client, resource, {
+    ...(options?.concurrency !== undefined ? { concurrency: options.concurrency } : {}),
+    onProgress: ({ current, total, tableName }) => {
+      options?.onProgress?.({
+        stage: 'draft',
+        current,
+        total,
+        ...(tableName ? { tableName } : {}),
+        message: `读取草稿 ${current}/${total}`,
+      });
+    },
+  });
+
+  options?.onProgress?.({
+    stage: 'metadata',
+    current: 0,
+    total: 0,
+    message: '读取已发布元数据 0/0',
+  });
+  const metadata = await readLocodeDatabaseMetadataSchema(client, resource, {
+    ...(options?.concurrency !== undefined ? { concurrency: options.concurrency } : {}),
+    onProgress: ({ current, total, tableName }) => {
+      options?.onProgress?.({
+        stage: 'metadata',
+        current,
+        total,
+        ...(tableName ? { tableName } : {}),
+        message: `读取已发布元数据 ${current}/${total}`,
+      });
+    },
+  });
+
+  options?.onProgress?.({
+    stage: 'compare',
+    current: physical.tables.length + draft.tables.length + metadata.tables.length,
+    total: physical.tables.length + draft.tables.length + metadata.tables.length,
+    message: '计算差异',
+  });
+
+  return createDatabaseSchemaBundle({
+    draft,
+    metadata,
+    physical,
+    physicalDrift: computePhysicalDrift(metadata, physical),
+  });
+}
+
+export function createLocodeDatabaseResourceApi(
+  client: LocodeApiClient,
+): LocodeDatabaseResourceApi {
+  return {
+    listResources: (input) => listLocodeDatabaseResources(client, input),
+    listAllResources: (input) => listLocodeAllDatabaseResources(client, input),
+    listMetadataTableOptions: (resource) => listLocodeDatabaseMetadataTableOptions(client, resource),
+    getResourceDetail: (input) => getLocodeDatabaseResourceDetail(client, input),
+    testConnection: (input) => testLocodeDatabaseConnection(client, input),
+    createResource: (input) => createLocodeDatabaseResource(client, input),
+    updateResource: (input) => updateLocodeDatabaseResource(client, input),
+    bindResource: (input) => bindLocodeDatabaseResource(client, input),
+    unbindResource: (input) => unbindLocodeDatabaseResource(client, input),
+    deleteResource: (input) => deleteLocodeDatabaseResource(client, input),
+    readPhysicalSchema: (resource, options) => readLocodeDatabasePhysicalSchema(client, resource, options),
+    scanSchemaBundle: (resource, options) =>
+      scanLocodeDatabaseSchemaBundle(client, resource, options),
+  };
+}
+
+export async function createAndBindLocodeDatabaseResourceWorkflow(
+  api: LocodeDatabaseResourceApi,
+  input: CreateAndBindLocodeDatabaseResourceWorkflowInput,
+): Promise<CreateAndBindLocodeDatabaseResourceWorkflowResult> {
+  const existingResources = await api.listResources({ applicationId: input.applicationId });
+  const asDefault: 'T' | 'F' = existingResources.length === 0 ? 'T' : 'F';
+
+  await api.testConnection(input.resource);
+  const createdResource = await api.createResource(input.resource);
+
+  try {
+    await api.bindResource({
+      applicationId: input.applicationId,
+      resourceId: createdResource.serviceId,
+      topUnit: input.topUnit,
+      associationType: 'W',
+      asDefault,
+    });
+  } catch (error) {
+    try {
+      await api.deleteResource({ resourceId: createdResource.serviceId });
+    } catch (rollbackError) {
+      const bindMessage = error instanceof Error && error.message ? error.message : '资源绑定失败';
+      const rollbackMessage =
+        rollbackError instanceof Error && rollbackError.message
+          ? rollbackError.message
+          : '资源回滚删除失败';
+      throw new Error(
+        `资源已创建但未绑定，且回滚删除失败（serviceId: ${createdResource.serviceId}）：${bindMessage}；${rollbackMessage}`,
+      );
+    }
+
+    if (error instanceof Error) {
+      throw new Error(`资源绑定失败，已回滚创建：${error.message}`);
+    }
+    throw new Error('资源绑定失败，已回滚创建');
+  }
+
+  const boundResource: DatabaseResourceSummary = {
+    ...createdResource,
+    asDefault,
+  };
+
+  try {
+    const physicalSnapshot = await api.readPhysicalSchema(boundResource, {
+      includeColumns: false,
+    });
+    return {
+      resource: boundResource,
+      physicalSnapshot,
+    };
+  } catch (error) {
+    return {
+      resource: boundResource,
+      scanError: error instanceof Error && error.message ? error.message : '物理表结构读取失败',
+    };
+  }
+}
+
+export async function bindExistingLocodeDatabaseResourceWorkflow(
+  api: LocodeDatabaseResourceApi,
+  input: {
+    applicationId: string;
+    topUnit: string;
+    resource: DatabaseResourceSummary;
+  },
+): Promise<CreateAndBindLocodeDatabaseResourceWorkflowResult> {
+  const existingResources = await api.listResources({ applicationId: input.applicationId });
+  const isAlreadyBound = existingResources.some(
+    (resource) => resource.serviceId === input.resource.serviceId,
+  );
+  const asDefault: 'T' | 'F' = existingResources.length === 0 ? 'T' : 'F';
+
+  if (!isAlreadyBound) {
+    await api.bindResource({
+      applicationId: input.applicationId,
+      resourceId: input.resource.serviceId,
+      topUnit: input.topUnit,
+      associationType: 'W',
+      asDefault,
+    });
+  }
+
+  const boundResource: DatabaseResourceSummary = {
+    ...input.resource,
+    asDefault,
+  };
+
+  try {
+    const physicalSnapshot = await api.readPhysicalSchema(boundResource, {
+      includeColumns: false,
+    });
+    return {
+      resource: boundResource,
+      physicalSnapshot,
+    };
+  } catch (error) {
+    return {
+      resource: boundResource,
+      scanError: error instanceof Error && error.message ? error.message : '物理表结构读取失败',
+    };
+  }
+}
+
+export async function updateLocodeDatabaseResourceWorkflow(
+  api: LocodeDatabaseResourceApi,
+  input: {
+    topUnit: string;
+    resource: DatabaseResourceUpdateInput;
+  },
+): Promise<DatabaseResourceSummary> {
+  await api.testConnection({
+    serviceName: input.resource.serviceName,
+    topUnit: input.topUnit,
+    serviceUrl: input.resource.serviceUrl,
+    username: input.resource.username,
+    password: input.resource.password,
+    ...(input.resource.serviceDesc ? { serviceDesc: input.resource.serviceDesc } : {}),
+    dbtype: input.resource.dbtype,
+  });
+
+  return await api.updateResource({
+    serviceId: input.resource.serviceId,
+    serviceName: input.resource.serviceName,
+    topUnit: input.topUnit,
+    serviceUrl: input.resource.serviceUrl,
+    username: input.resource.username,
+    password: input.resource.password,
+    ...(input.resource.serviceDesc ? { serviceDesc: input.resource.serviceDesc } : {}),
+    dbtype: input.resource.dbtype,
+  });
+}

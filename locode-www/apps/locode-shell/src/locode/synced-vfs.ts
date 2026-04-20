@@ -91,16 +91,40 @@ function isGatewayDocument(content: unknown): content is GatewayDocumentSchema {
 }
 
 function getNodeName(node: FSNodeMetadata, content: FileContent): string {
-  if (node.fileType === 'page') {
-    const schemaName = (content as PageSchema).name;
-    if (typeof schemaName === 'string' && schemaName.trim()) {
-      return node.name;
-    }
-  }
-  if (isRecord(content) && typeof content.name === 'string' && content.name.trim()) {
-    return node.name;
+  if (
+    node.fileType === 'db' &&
+    isRecord(content) &&
+    typeof content.name === 'string' &&
+    content.name.trim()
+  ) {
+    return content.name.trim();
   }
   return node.name;
+}
+
+async function decorateDbNodeDisplayName(
+  projectId: string,
+  baseVfs: VirtualFileSystemAdapter,
+  node: FSNodeMetadata,
+): Promise<FSNodeMetadata> {
+  if (node.type !== 'file' || node.fileType !== 'db') {
+    return node;
+  }
+
+  const content = await baseVfs.readFile(projectId, node.id).catch(() => undefined);
+  if (!content) {
+    return node;
+  }
+
+  const displayName = getNodeName(node, content);
+  if (displayName === node.name) {
+    return node;
+  }
+
+  return {
+    ...node,
+    name: displayName,
+  };
 }
 
 function getRemoteId(payload: unknown, keys: string[]): string | undefined {
@@ -127,7 +151,10 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
   }
 
   async listTree(projectId: string): Promise<FSNodeMetadata[]> {
-    return await this.baseVfs.listTree(projectId);
+    const nodes = await this.baseVfs.listTree(projectId);
+    return await Promise.all(
+      nodes.map((node) => decorateDbNodeDisplayName(projectId, this.baseVfs, node)),
+    );
   }
 
   async createFile(
@@ -211,8 +238,8 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
   async rename(projectId: string, nodeId: string, newName: string): Promise<FSNodeMetadata> {
     const renamedNode = await this.baseVfs.rename(projectId, nodeId, newName);
     if (
-      renamedNode.type !== 'file'
-      || (renamedNode.fileType !== 'page' && renamedNode.fileType !== 'api')
+      renamedNode.type !== 'file' ||
+      (renamedNode.fileType !== 'page' && renamedNode.fileType !== 'api')
     ) {
       return renamedNode;
     }
@@ -238,11 +265,19 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
   }
 
   async getNode(projectId: string, nodeId: string): Promise<FSNodeMetadata | undefined> {
-    return await this.baseVfs.getNode(projectId, nodeId);
+    const node = await this.baseVfs.getNode(projectId, nodeId);
+    if (!node) {
+      return node;
+    }
+    return await decorateDbNodeDisplayName(projectId, this.baseVfs, node);
   }
 
   async getNodeByPath(projectId: string, path: string): Promise<FSNodeMetadata | undefined> {
-    return await this.baseVfs.getNodeByPath(projectId, path);
+    const node = await this.baseVfs.getNodeByPath(projectId, path);
+    if (!node) {
+      return node;
+    }
+    return await decorateDbNodeDisplayName(projectId, this.baseVfs, node);
   }
 
   async executeFile(
@@ -266,9 +301,11 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     const startedAt = Date.now();
     const link = await loadLocodeDraftLink(projectId, fileId);
     const remoteId = link?.remoteId ?? fileId;
-    const method = (options?.method ?? getGatewayDebugHttpMethod(
-      await this.readGatewayDocument(projectId, fileId),
-    ) ?? 'GET').toUpperCase();
+    const method = (
+      options?.method ??
+      getGatewayDebugHttpMethod(await this.readGatewayDocument(projectId, fileId)) ??
+      'GET'
+    ).toUpperCase();
     const path = `/dde/${options?.mode === 'run' ? 'run' : 'debug'}/${remoteId}`;
     const query = options?.query ?? this.extractQuery(request);
     const body = this.extractBody(request);
@@ -276,9 +313,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     try {
       const data = await this.client.request(path, {
         method,
-        ...(method === 'GET' || method === 'DELETE'
-          ? { query }
-          : { query, body }),
+        ...(method === 'GET' || method === 'DELETE' ? { query } : { query, body }),
       });
       return {
         status: 200,
@@ -332,9 +367,10 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       ...(userCode ? { lastUpdator: userCode } : {}),
       lastUpdateTime: now,
     };
-    const response = existingLink?.syncStatus === 'synced'
-      ? await this.client.request<unknown>('/page/info/draft', { method: 'PUT', body })
-      : await this.client.request<unknown>('/page/info/draft', { method: 'POST', body });
+    const response =
+      existingLink?.syncStatus === 'synced'
+        ? await this.client.request<unknown>('/page/info/draft', { method: 'PUT', body })
+        : await this.client.request<unknown>('/page/info/draft', { method: 'POST', body });
     const nextRemoteId = getRemoteId(response, ['pageId']) ?? remoteId;
     await saveLocodeDraftLink({
       projectId,
@@ -371,10 +407,16 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       routeUrl: gatewayDocument ? getGatewayRouteUrl(gatewayDocument) : '/',
       taskType: gatewayDocument?.meta?.taskType ?? 'G',
       ...(gatewayDocument?.meta?.taskCron ? { taskCron: gatewayDocument.meta.taskCron } : {}),
-      ...(gatewayDocument?.meta?.requestBodyType ? { requestBodyType: gatewayDocument.meta.requestBodyType } : {}),
+      ...(gatewayDocument?.meta?.requestBodyType
+        ? { requestBodyType: gatewayDocument.meta.requestBodyType }
+        : {}),
       ...(gatewayDocument?.meta?.optDesc ? { optDesc: gatewayDocument.meta.optDesc } : {}),
-      ...(typeof gatewayDocument?.meta?.exitWhenError === 'boolean' ? { exitWhenError: gatewayDocument.meta.exitWhenError } : {}),
-      ...(typeof gatewayDocument?.meta?.logLevel === 'number' ? { logLevel: gatewayDocument.meta.logLevel } : {}),
+      ...(typeof gatewayDocument?.meta?.exitWhenError === 'boolean'
+        ? { exitWhenError: gatewayDocument.meta.exitWhenError }
+        : {}),
+      ...(typeof gatewayDocument?.meta?.logLevel === 'number'
+        ? { logLevel: gatewayDocument.meta.logLevel }
+        : {}),
       ...(gatewayDocument?.meta?.apiTag ? { apiTag: gatewayDocument.meta.apiTag } : {}),
       ...(gatewayDocument?.meta?.fakeData ? { fakeData: gatewayDocument.meta.fakeData } : {}),
       ...(existingLink?.syncStatus === 'synced'
@@ -386,9 +428,10 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       ...(userCode ? { lastUpdator: userCode } : {}),
       lastUpdateTime: now,
     };
-    const response = existingLink?.syncStatus === 'synced'
-      ? await this.client.request<unknown>('/dde/info/draft', { method: 'PUT', body })
-      : await this.client.request<unknown>('/dde/info/draft', { method: 'POST', body });
+    const response =
+      existingLink?.syncStatus === 'synced'
+        ? await this.client.request<unknown>('/dde/info/draft', { method: 'PUT', body })
+        : await this.client.request<unknown>('/dde/info/draft', { method: 'POST', body });
     const nextRemoteId = getRemoteId(response, ['optApiId']) ?? remoteId;
     await saveLocodeDraftLink({
       projectId,
@@ -402,7 +445,10 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     });
   }
 
-  private async readGatewayDocument(projectId: string, fileId: string): Promise<GatewayDocumentSchema> {
+  private async readGatewayDocument(
+    projectId: string,
+    fileId: string,
+  ): Promise<GatewayDocumentSchema> {
     const content = await this.baseVfs.readFile(projectId, fileId);
     if (isGatewayDocument(content)) {
       return content;

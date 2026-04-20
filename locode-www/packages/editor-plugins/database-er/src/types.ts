@@ -1,8 +1,23 @@
-import type { Node, Edge } from '@xyflow/react';
+import type { Edge, Node } from '@xyflow/react';
 
 export type SyncState = 'added' | 'modified' | 'deleted' | 'synced';
 export type RelationType = '1:1' | '1:N' | 'N:1' | 'N:N';
 export type DatabaseType = 'generic' | 'mysql' | 'oracle' | 'postgresql' | 'sqlserver';
+export type BackendDatabaseType =
+  | 'unknown'
+  | 'sqlserver'
+  | 'oracle'
+  | 'db2'
+  | 'access'
+  | 'mysql'
+  | 'h2'
+  | 'postgresql'
+  | 'dm'
+  | 'kingbase'
+  | 'gbase'
+  | 'shentong'
+  | 'sqlite'
+  | 'clickhouse';
 export type SchemaStatus = 'synced' | 'remote_only' | 'local_only' | 'different';
 export type DisplaySchemaStatus =
   | 'synced'
@@ -22,6 +37,7 @@ export interface DeleteIntentAction {
 export interface ColumnDef {
   name: string;
   type: string;
+  fieldLabelName?: string;
   isPrimaryKey?: boolean;
   isForeignKey?: boolean;
   comment?: string;
@@ -29,9 +45,6 @@ export interface ColumnDef {
   autoIncrement?: boolean;
   defaultValue?: string;
   syncState?: SyncState;
-  schemaStatus?: SchemaStatus;
-  displayStatus?: DisplaySchemaStatus;
-  isProjected?: boolean;
 }
 
 export interface TableNodeData extends Record<string, unknown> {
@@ -39,16 +52,6 @@ export interface TableNodeData extends Record<string, unknown> {
   columns: ColumnDef[];
   groupId?: string;
   syncState?: SyncState;
-  schemaStatus?: SchemaStatus;
-  displayStatus?: DisplaySchemaStatus;
-  statusOrigin?: 'remote' | 'local' | 'both';
-  isRemoteProjection?: boolean;
-  highlightedColumnName?: string | null;
-  onHoverColumn?: (columnName: string | null) => void;
-  onEditTable?: () => void;
-  onDiffTable?: () => void;
-  onPullTable?: () => void;
-  onPushTable?: () => void;
 }
 
 export interface TableNode extends Node<TableNodeData> {
@@ -57,8 +60,6 @@ export interface TableNode extends Node<TableNodeData> {
 
 export interface RelationEdgeData extends Record<string, unknown> {
   relationType?: RelationType;
-  isEmphasized?: boolean;
-  isDimmed?: boolean;
 }
 
 export interface RelationEdge extends Edge<RelationEdgeData, 'relation'> {
@@ -71,49 +72,75 @@ export interface DatabaseGroup {
   order: number;
 }
 
-export interface RemoteTableSnapshot {
-  id: string;
-  tableName: string;
-  groupId?: string;
-  position: { x: number; y: number };
-  columns: ColumnDef[];
+export interface DatabaseResourceSummary {
+  serviceId: string;
+  serviceName: string;
+  dbtype?: BackendDatabaseType;
+  serviceUrl?: string;
+  serviceDesc?: string;
+  asDefault?: string;
 }
 
-export interface RemoteDatabaseSnapshot {
-  id: string;
-  name: string;
-  databaseType?: DatabaseType;
-  tables: RemoteTableSnapshot[];
+export interface DatabaseResourceDetail extends DatabaseResourceSummary {
+  username?: string;
+  password?: string;
 }
 
-export interface ColumnCompareState {
-  tableName: string;
-  columnName: string;
-  status: SchemaStatus;
-  source: 'remote' | 'local' | 'both';
-  localColumn?: ColumnDef;
-  remoteColumn?: ColumnDef;
-  displayStatus?: DisplaySchemaStatus;
+export interface DatabaseResourceListItem extends DatabaseResourceSummary {
+  draftFileId?: string;
 }
 
-export interface TableCompareState {
-  tableName: string;
-  status: SchemaStatus;
-  source: 'remote' | 'local' | 'both';
-  localNodeId?: string;
-  remoteTableId?: string;
-  groupId?: string;
-  columns: ColumnCompareState[];
-  displayStatus?: DisplaySchemaStatus;
+export interface DatabaseResourceReferenceItem extends DatabaseResourceSummary {
+  databaseTypeLabel: string;
+  resolvedDbtype?: BackendDatabaseType;
+  host: string;
+  port: string;
+  instanceName: string;
+  fullJdbc?: string;
 }
 
-export interface DatabaseCompareResult {
-  scannedAt: string;
-  remoteSnapshot: RemoteDatabaseSnapshot;
-  tables: TableCompareState[];
-  pullPreview: string[];
-  pushPreview: string[];
-  deleteIntentActions: DeleteIntentAction[];
+export interface DatabaseResourceListResult {
+  resources: DatabaseResourceListItem[];
+  canCreate: boolean;
+  disabledReason?: string;
+}
+
+export interface DatabaseResourceCreateInput {
+  serviceName: string;
+  serviceUrl: string;
+  username: string;
+  password: string;
+  serviceDesc?: string;
+  dbtype: BackendDatabaseType;
+}
+
+export interface DatabaseResourceUpdateInput extends DatabaseResourceCreateInput {
+  serviceId: string;
+}
+
+export interface DatabaseResourceReferenceListResult {
+  resources: DatabaseResourceSummary[];
+  canBind: boolean;
+  disabledReason?: string;
+}
+
+export interface DatabaseResourceBindInput {
+  resource: DatabaseResourceSummary;
+  openTab?: boolean;
+}
+
+export interface DatabaseResourceBatchBindFailure {
+  resource: DatabaseResourceSummary;
+  message: string;
+}
+
+export interface DatabaseResourceBatchBindResult {
+  successes: DatabaseResourceSummary[];
+  failures: DatabaseResourceBatchBindFailure[];
+}
+
+export interface DatabaseResourceUnbindInput {
+  resourceId: string;
 }
 
 export interface DatabaseERDocument {
@@ -128,3 +155,313 @@ export interface DatabaseERDocument {
   templateVersion?: string;
   viewport?: { x: number; y: number; zoom: number };
 }
+
+export type DraftPublishStatus = 'N' | 'W' | 'S';
+
+export interface SchemaColumnSnapshot {
+  name: string;
+  type: string;
+  isPrimaryKey?: boolean;
+  isForeignKey?: boolean;
+  comment?: string;
+  fieldLabelName?: string;
+  columnComment?: string;
+  notNull?: boolean;
+  autoIncrement?: boolean;
+  defaultValue?: string;
+}
+
+export interface DraftColumnSnapshot extends SchemaColumnSnapshot {}
+
+export interface MetadataColumnSnapshot extends SchemaColumnSnapshot {}
+
+export interface PhysicalColumnSnapshot extends SchemaColumnSnapshot {
+  fieldType?: string;
+  columnType?: string;
+  maxLength?: number;
+  scale?: number;
+  columnComment?: string;
+  fieldLabelName?: string;
+  propertyName?: string;
+  lazyFetch?: boolean;
+}
+
+export interface DraftTableSnapshot {
+  id: string;
+  tableName: string;
+  tableLabelName?: string;
+  tableComment?: string;
+  groupId?: string;
+  position: { x: number; y: number };
+  columns: DraftColumnSnapshot[];
+  publishStatus?: DraftPublishStatus;
+}
+
+export interface MetadataTableSnapshot {
+  id: string;
+  tableName: string;
+  tableLabelName?: string;
+  tableComment?: string;
+  groupId?: string;
+  position: { x: number; y: number };
+  columns: MetadataColumnSnapshot[];
+}
+
+export interface PhysicalTableSnapshot {
+  id: string;
+  tableName: string;
+  tableLabelName?: string;
+  tableComment?: string;
+  tableType?: string;
+  position: { x: number; y: number };
+  columns: PhysicalColumnSnapshot[];
+}
+
+export interface DraftDatabaseSnapshot {
+  id: string;
+  name: string;
+  databaseType?: DatabaseType;
+  tables: DraftTableSnapshot[];
+}
+
+export interface MetadataDatabaseSnapshot {
+  id: string;
+  name: string;
+  databaseType?: DatabaseType;
+  tables: MetadataTableSnapshot[];
+}
+
+export interface PhysicalDatabaseSnapshot {
+  id: string;
+  name: string;
+  databaseType?: DatabaseType;
+  tables: PhysicalTableSnapshot[];
+}
+
+export type PhysicalDriftStatus =
+  | 'matched'
+  | 'different'
+  | 'metadata_missing_in_physical'
+  | 'physical_only';
+
+export type PhysicalColumnDriftStatus =
+  | 'matched'
+  | 'different'
+  | 'metadata_missing_in_physical'
+  | 'physical_only';
+
+export interface PhysicalColumnDriftState {
+  columnName: string;
+  status: PhysicalColumnDriftStatus;
+  metadataColumn?: MetadataColumnSnapshot;
+  physicalColumn?: PhysicalColumnSnapshot;
+}
+
+export interface PhysicalTableDriftState {
+  tableName: string;
+  status: PhysicalDriftStatus;
+  metadataTable?: MetadataTableSnapshot;
+  physicalTable?: PhysicalTableSnapshot;
+  columns: PhysicalColumnDriftState[];
+  columnDriftCount: number;
+}
+
+export interface PhysicalDriftResult {
+  tables: PhysicalTableDriftState[];
+  matchedCount: number;
+  metadataMissingCount: number;
+  physicalOnlyCount: number;
+  driftedTableCount: number;
+  driftedColumnCount: number;
+}
+
+export interface DatabaseSchemaBundle {
+  scannedAt: string;
+  draft: DraftDatabaseSnapshot;
+  metadata: MetadataDatabaseSnapshot;
+  physical: PhysicalDatabaseSnapshot;
+  physicalDrift: PhysicalDriftResult;
+}
+
+export interface DisplayColumn extends ColumnDef {
+  fieldLabelName?: string;
+  columnComment?: string;
+  schemaStatus: SchemaStatus;
+  displayStatus: DisplaySchemaStatus;
+  isProjected?: boolean;
+}
+
+export interface DisplayTableNodeData extends TableNodeData {
+  tableLabelName?: string;
+  tableComment?: string;
+  columns: DisplayColumn[];
+  schemaStatus: SchemaStatus;
+  displayStatus: DisplaySchemaStatus;
+  statusOrigin: 'remote' | 'local' | 'both';
+  isRemoteProjection?: boolean;
+  projectionSource?: 'metadata' | 'physical';
+  publishStatus?: DraftPublishStatus;
+  physicalDriftStatus?: PhysicalDriftStatus;
+  isReadonly?: boolean;
+}
+
+export interface DisplayTableNode extends Node<DisplayTableNodeData> {
+  type: 'table';
+}
+
+export interface DatabaseERDisplayDocument extends Omit<DatabaseERDocument, 'nodes'> {
+  nodes: DisplayTableNode[];
+}
+
+export interface InteractiveTableNodeData extends DisplayTableNodeData {
+  highlightedColumnName?: string | null;
+  onHoverColumn?: (columnName: string | null) => void;
+  onEditTable?: () => void;
+  onDiffTable?: () => void;
+  onPullTable?: () => void;
+  onPushTable?: () => void;
+}
+
+export interface InteractiveTableNode extends Node<InteractiveTableNodeData> {
+  type: 'table';
+}
+
+export interface InteractiveRelationEdgeData extends RelationEdgeData {
+  isEmphasized?: boolean;
+  isDimmed?: boolean;
+}
+
+export interface InteractiveRelationEdge extends Edge<InteractiveRelationEdgeData, 'relation'> {
+  type: 'relation';
+}
+
+export interface DatabaseSchemaReadColumnDto {
+  name: string;
+  type: string;
+  primaryKey?: boolean;
+  foreignKey?: boolean;
+  comment?: string;
+  fieldLabelName?: string;
+  columnComment?: string;
+  notNull?: boolean;
+  autoIncrement?: boolean;
+  defaultValue?: string;
+}
+
+export interface DatabaseSchemaReadTableDto {
+  id: string;
+  name: string;
+  tableLabelName?: string;
+  tableComment?: string;
+  groupId?: string;
+  position: { x: number; y: number };
+  columns: DatabaseSchemaReadColumnDto[];
+}
+
+export interface DatabaseSchemaReadResponseDto {
+  id: string;
+  name: string;
+  databaseType?: DatabaseType;
+  tables: DatabaseSchemaReadTableDto[];
+}
+
+export interface DatabaseSchemaApplyColumnDto {
+  name: string;
+  type: string;
+  isPrimaryKey?: boolean;
+  isForeignKey?: boolean;
+  comment?: string;
+  notNull?: boolean;
+  autoIncrement?: boolean;
+  defaultValue?: string;
+}
+
+export interface DatabaseSchemaApplyTableDto {
+  id: string;
+  tableName: string;
+  groupId?: string;
+  position: { x: number; y: number };
+  columns: DatabaseSchemaApplyColumnDto[];
+}
+
+export interface DatabaseSchemaApplyRequestDto {
+  id: string;
+  name: string;
+  databaseType?: DatabaseType;
+  scannedAt: string;
+  pushPreview: string[];
+  tables: DatabaseSchemaApplyTableDto[];
+}
+
+export interface ColumnCompareState {
+  tableName: string;
+  columnName: string;
+  status: SchemaStatus;
+  source: 'remote' | 'local' | 'both';
+  localColumn?: DraftColumnSnapshot;
+  remoteColumn?: MetadataColumnSnapshot;
+  displayStatus: DisplaySchemaStatus;
+}
+
+export interface TableCompareState {
+  tableName: string;
+  status: SchemaStatus;
+  source: 'remote' | 'local' | 'both';
+  localNodeId?: string;
+  draftTableId?: string;
+  metadataTableId?: string;
+  groupId?: string;
+  columns: ColumnCompareState[];
+  displayStatus: DisplaySchemaStatus;
+  publishStatus?: DraftPublishStatus;
+  physicalDriftStatus?: PhysicalDriftStatus;
+}
+
+export interface DatabaseCompareResult {
+  scannedAt: string;
+  draftSnapshot: DraftDatabaseSnapshot;
+  metadataSnapshot: MetadataDatabaseSnapshot;
+  physicalDrift: PhysicalDriftResult;
+  tables: TableCompareState[];
+  pullPreview: string[];
+  pushPreview: string[];
+  deleteIntentActions: DeleteIntentAction[];
+}
+
+export interface DatabaseResourceDraftOpenResult {
+  resource: DatabaseResourceSummary;
+  fileId: string;
+  document: DatabaseERDocument;
+  schemaBundle?: DatabaseSchemaBundle;
+  schemaBundleSource?: 'cached' | 'shallow';
+  scanError?: string;
+}
+
+export interface DatabaseResourceDraftOpenInput {
+  resource?: DatabaseResourceSummary;
+  fileId?: string;
+  openTab?: boolean;
+  refreshSchemaBundle?: boolean;
+}
+
+export interface DatabaseSchemaBundleReadInput {
+  resource?: DatabaseResourceSummary;
+  fileId?: string;
+}
+
+export type DatabaseDiffScanStatus = 'success' | 'error';
+
+export interface DatabaseDiffScanEnqueueInput extends DatabaseSchemaBundleReadInput {
+  force?: boolean;
+}
+
+export interface DatabaseDiffScanResult {
+  taskId: string;
+  status: DatabaseDiffScanStatus;
+  message: string;
+}
+
+export type RemoteColumnSnapshot = MetadataColumnSnapshot;
+export type RemoteTableSnapshot = MetadataTableSnapshot;
+export type RemoteDatabaseSnapshot = MetadataDatabaseSnapshot;
+export type DatabaseRemoteSnapshotReadInput = DatabaseSchemaBundleReadInput;
