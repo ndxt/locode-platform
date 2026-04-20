@@ -3,20 +3,15 @@ package net.locode.platform.resource.service.impl;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.CollectionsOpt;
+import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.metadata.*;
 import com.centit.support.database.utils.DBType;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.framework.common.I18nSupport;
-import net.locode.platform.resource.dao.DataServiceDao;
-import net.locode.platform.resource.dao.MetaColumnDao;
-import net.locode.platform.resource.dao.MetaRelationDao;
-import net.locode.platform.resource.dao.MetaTableDao;
-import net.locode.platform.resource.po.DataService;
-import net.locode.platform.resource.po.MetaColumn;
-import net.locode.platform.resource.po.MetaRelation;
-import net.locode.platform.resource.po.MetaTable;
+import net.locode.platform.resource.dao.*;
+import net.locode.platform.resource.po.*;
 import net.locode.platform.resource.service.MetaDataManager;
 import net.locode.platform.resource.transaction.AbstractDBConnectPools;
 import net.locode.platform.resource.vo.MetaTableCascade;
@@ -56,6 +51,9 @@ public class MetaDataManagerImpl implements MetaDataManager {
 
     @Autowired
     private MetaRelationDao metaRelationDao;
+
+    @Autowired
+    private TableStructDao tableStructDao;
 
 
     public MetaDataManagerImpl(){
@@ -232,7 +230,12 @@ public class MetaDataManagerImpl implements MetaDataManager {
         /*if(syncDBPretreatment!=null){
             syncDBPretreatment.pretreatmentTable(metaTable);
         }*/
-        metaTableDao.saveNewObject(metaTable);
+        TableStruct tableStruct = tableStructDao.getTableByName(metaTable.getServiceId(), metaTable.getTableName());
+        if(tableStruct!=null){
+            metaTable.setTableId(tableStruct.getTableId());
+        }else {
+            metaTable.setTableId(UuidOpt.getUuidAsString22());
+        }
         List<SimpleTableField> columns = insertNewTable.getColumns();
         int colOrder = 0;
         for (SimpleTableField tableField : columns) {
@@ -240,7 +243,9 @@ public class MetaDataManagerImpl implements MetaDataManager {
             metaTable.addColumn(metaColumn);
         }
         metaTable.makeTableSummary();
-        metaTableDao.updateObject(metaTable);
+        metaTable.setLastUpdateTime(DatetimeOpt.currentUtilDate());
+        metaTableDao.saveNewObject(metaTable);
+        tableStructDao.mergeMetaTable(metaTable);
     }
     private void addSyncData(String databaseCode, String recorder, List<SimpleTableInfo> insertNewTables) {
         for (SimpleTableInfo table : insertNewTables) {
@@ -261,6 +266,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
         /*if(syncDBPretreatment!=null){
             syncDBPretreatment.pretreatmentColumn(metaColumn);
         }*/
+        metaColumn.setLastUpdateTime(DatetimeOpt.currentUtilDate());
         metaColumnDao.saveNewObject(metaColumn);
         return metaColumn;
     }
@@ -268,7 +274,9 @@ public class MetaDataManagerImpl implements MetaDataManager {
     private void deleteSyncData(List<MetaTable> deleteTables) {
         for (MetaTable table : deleteTables) {
             metaTableDao.deleteObjectReferences(table);
-            metaTableDao.deleteObject(table);
+            metaTableDao.deleteObjectById(table.getTableId());
+            //删除对应的设计表格； 这也是唯一的删除已经发布的表的方法
+            tableStructDao.deleteObjectById(table.getTableId());
         }
     }
 
@@ -312,6 +320,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
             }
             metaTable.makeTableSummary();
             metaTableDao.updateObject(metaTable);
+            tableStructDao.mergeMetaTable(metaTable);
         }
     }
 

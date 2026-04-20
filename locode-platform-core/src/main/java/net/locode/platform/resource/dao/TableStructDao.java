@@ -7,6 +7,7 @@ import com.centit.support.compiler.Lexer;
 import com.centit.support.database.jsonmaptable.GeneralJsonObjectDao;
 import com.centit.support.database.metadata.TableField;
 import com.centit.support.database.orm.JpaMetadata;
+import net.locode.platform.resource.po.MetaTable;
 import net.locode.platform.resource.po.TableStruct;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.commons.lang3.tuple.Pair;
@@ -71,4 +72,14 @@ public class TableStructDao extends BaseDaoImpl<TableStruct, String> {
         return this.listObjectsBySql(querySql.getLeft(), new Object[] {serviceId});
     }
 
+    public void mergeMetaTable(MetaTable metaTable){
+        TableStruct tableStruct = this.getObjectById(metaTable.getTableId());
+        if(tableStruct==null) {
+            tableStruct = new TableStruct();
+            tableStruct.copyMetaTable(metaTable);
+            this.saveNewObject(tableStruct);
+        }
+        tableStruct.copyMetaTable(metaTable);
+        this.updateObject(tableStruct);
+    }
 }
