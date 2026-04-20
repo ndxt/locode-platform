@@ -7,6 +7,7 @@ import net.locode.platform.dde.dao.RolePowerDao;
 import net.locode.platform.dde.po.RolePower;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.dictionary.CodeRepositoryCache;
+import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.system.dao.RoleInfoDao;
 import net.locode.platform.system.dao.UserRoleDao;
 import net.locode.platform.system.po.RoleInfo;
@@ -26,8 +27,10 @@ public class RolePowerManagerImpl implements RolePowerManager {
 
     @Autowired
     private RolePowerDao rolePowerDao;
+
     @Autowired
     private RoleInfoDao roleInfoDao;
+
     @Autowired
     private UserRoleDao userRoleDao;
 
@@ -94,7 +97,11 @@ public class RolePowerManagerImpl implements RolePowerManager {
     }
 
     @Override
-    public List<RolePower> listRolePowersByRole(String roleCode) {
+    public List<RolePower> listRolePowersByRole(String topUnit, String roleCode) {
+        if(StringUtils.equalsAny(roleCode, ConstValueRepo.ROLE_CODE_PUBLIC, ConstValueRepo.ROLE_CODE_ANONYMOUS)){
+           return  rolePowerDao.listObjectsByFilter(" join f_opt_api_info b on (a.OPT_API_ID = b.OPT_API_ID) " +
+                   " where a.ROLE_CODE = ? and b.TOP_UNIT = ?", new Object[]{roleCode, topUnit}, "a");
+        }
         return rolePowerDao.listObjectsByProperties(Map.of("roleCode", roleCode));
     }
 

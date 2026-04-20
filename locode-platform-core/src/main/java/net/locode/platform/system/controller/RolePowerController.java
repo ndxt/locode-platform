@@ -1,7 +1,6 @@
 package net.locode.platform.system.controller;
 
 import com.alibaba.fastjson2.JSONArray;
-import com.aliyun.core.utils.StringUtils;
 import com.centit.support.common.ObjectException;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -24,6 +23,7 @@ import net.locode.platform.system.po.RoleInfo;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.po.UserRole;
 import net.locode.platform.system.service.RolePowerManager;
+import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
@@ -49,16 +49,13 @@ public class RolePowerController extends BaseController {
     @Autowired
     private OptApiInfoManager optApiInfoManager;
 
-    private void checkUserEditRolePower(RoleInfo roleInfo, UserInfo userInfo){
-        if(SecurityMetadata.isTenantAdmin(roleInfo.getTopUnit(), userInfo.getUserCode())){
-            return;
-        }
-        if("S".equals(roleInfo.getRoleType()) && SecurityMetadata.isApplicationDeveloper(
-                roleInfo.getTopUnit(), roleInfo.getApplicationId(), userInfo.getUserCode())){
+    private void checkUserEditRolePower(String topUnit, RoleInfo roleInfo, UserInfo userInfo){
+        if(SecurityMetadata.isTenantAdmin(topUnit, userInfo.getUserCode())  ||
+                SecurityMetadata.isApplicationDeveloper( topUnit, roleInfo.getApplicationId(), userInfo.getUserCode())){
             return;
         }
         throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
-                I18nSupport.getMessage("error.403.no_role_maintain_power", roleInfo.getTopUnit()));
+                I18nSupport.getMessage("error.403.no_role_maintain_power", topUnit));
     }
 
     // 角色管理接口
@@ -71,7 +68,7 @@ public class RolePowerController extends BaseController {
                     I18nSupport.getMessage("error.611.role_topunit_required"));
         }
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        checkUserEditRolePower(roleInfo, currentUser);
+        checkUserEditRolePower(roleInfo.getTopUnit(), roleInfo, currentUser);
         roleInfo.setCreator(currentUser.getUserCode());
         roleInfo.setLastUpdator(currentUser.getUserCode());
         rolePowerManager.saveRole(roleInfo);
@@ -82,7 +79,7 @@ public class RolePowerController extends BaseController {
     @Operation(summary = "更新角色")
     public void updateRole(@RequestBody RoleInfo roleInfo, HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        checkUserEditRolePower(roleInfo, currentUser);
+        checkUserEditRolePower(roleInfo.getTopUnit(), roleInfo, currentUser);
         roleInfo.setLastUpdator(currentUser.getUserCode());
         rolePowerManager.updateRole(roleInfo);
     }
@@ -94,7 +91,7 @@ public class RolePowerController extends BaseController {
     public void deleteRole(@PathVariable String roleCode, HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         RoleInfo roleInfo = rolePowerManager.getRoleByCode(roleCode);
-        checkUserEditRolePower(roleInfo, currentUser);
+        checkUserEditRolePower(roleInfo.getTopUnit(), roleInfo, currentUser);
         rolePowerManager.deleteRole(roleCode);
     }
 
@@ -140,7 +137,17 @@ public class RolePowerController extends BaseController {
             throw new ObjectException(ResponseData.ERROR_NOT_FOUND,
                     I18nSupport.getMessage("error.604.role_not_found"));
         }
-        checkUserEditRolePower(roleInfo, currentUser);
+        String topUnit;
+        if(StringUtils.equalsAny(rolePower.getRoleCode(), ConstValueRepo.ROLE_CODE_PUBLIC, ConstValueRepo.ROLE_CODE_ANONYMOUS)){
+            topUnit = request.getParameter("topUnit");
+            if(StringUtils.isBlank(topUnit)){
+                throw new ObjectException(ResponseData.ERROR_BAD_REQUEST,
+                        I18nSupport.getMessage("error.611.builtin_role_topunit_required"));
+            }
+        }else{
+            topUnit = roleInfo.getTopUnit();
+        }
+        checkUserEditRolePower(topUnit, roleInfo, currentUser);
         rolePower.setLastUpdator(currentUser.getUserCode());
         rolePowerManager.saveRolePower(rolePower);
     }
@@ -151,7 +158,7 @@ public class RolePowerController extends BaseController {
     public void deleteRolePower(@PathVariable String roleCode, @PathVariable String optApiId, HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         RoleInfo roleInfo = rolePowerManager.getRoleByCode(roleCode);
-        checkUserEditRolePower(roleInfo, currentUser);
+        checkUserEditRolePower(roleInfo.getTopUnit(), roleInfo, currentUser);
         rolePowerManager.deleteRolePower(roleCode, optApiId);
     }
 
@@ -161,8 +168,18 @@ public class RolePowerController extends BaseController {
     public List<RolePower> listRolePowersByRole(@PathVariable String roleCode, HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         RoleInfo roleInfo = rolePowerManager.getRoleByCode(roleCode);
-        checkUserEditRolePower(roleInfo, currentUser);
-        return rolePowerManager.listRolePowersByRole(roleCode);
+        String topUnit;
+        if(StringUtils.equalsAny(roleCode, ConstValueRepo.ROLE_CODE_PUBLIC, ConstValueRepo.ROLE_CODE_ANONYMOUS)){
+            topUnit = request.getParameter("topUnit");
+            if(StringUtils.isBlank(topUnit)){
+                throw new ObjectException(ResponseData.ERROR_BAD_REQUEST,
+                        I18nSupport.getMessage("error.611.builtin_role_topunit_required"));
+            }
+        }else{
+            topUnit = roleInfo.getTopUnit();
+        }
+        checkUserEditRolePower(topUnit, roleInfo, currentUser);
+        return rolePowerManager.listRolePowersByRole(topUnit, roleCode);
     }
 
     @GetMapping("/rolePower/api/{optApiId}")

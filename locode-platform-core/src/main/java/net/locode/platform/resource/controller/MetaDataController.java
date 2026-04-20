@@ -174,23 +174,7 @@ public class MetaDataController extends BaseController {
                     "- tableNames (String[]): 要同步的表名数组，必填")
     @PostMapping("/syncTables")
     @WrapUpResponseBody
-    public void syncTablesMateData(
-            @io.swagger.v3.oas.annotations.parameters.RequestBody(
-                    description = "同步表结构请求体",
-                    required = true,
-                    content = @io.swagger.v3.oas.annotations.media.Content(
-                            mediaType = "application/json",
-                            schema = @io.swagger.v3.oas.annotations.media.Schema(
-                                    example = "{\"databaseId\": \"D0000001\", \"tableNames\": [\"table1\", \"table2\"]}"
-                            ),
-                            examples = @io.swagger.v3.oas.annotations.media.ExampleObject(
-                                    name = "示例",
-                                    value = "{\"databaseId\": \"D0000001\", \"tableNames\": [\"user_info\", \"role_info\"]}"
-                            )
-                    )
-            )
-            @RequestBody JSONObject tablesDesc,
-            HttpServletRequest request) {
+    public void syncTablesMateData(@RequestBody JSONObject tablesDesc, HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         String databaseId = tablesDesc.getString("databaseId");
         String[] tableNames = StringBaseOpt.objectToStringArray(tablesDesc.get("tableNames"));

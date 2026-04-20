@@ -37,7 +37,7 @@ const tableOptions = computed(() =>
 const after = async (read) => {
   const { serviceId, serviceName } = props.database;
   Object.assign(formData, { serviceId, serviceName });
-  const { code, data } = await metaApi.listTable(serviceId);
+  const { code, data } = await metaApi.queryTable(serviceId);
   read();
   if (code === 0 && data && data.length) {
     options.value = data.map((m) => {

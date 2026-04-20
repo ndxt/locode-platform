@@ -225,7 +225,7 @@ public class TableStruct {
         }
     }
 
-    public static TableStruct formMetaTable(JSONObject jt){
+    public static TableStruct formMetaTableJson(JSONObject jt){
         TableStruct ts = new TableStruct();
         JSONObject tableInfo = jt.getJSONObject("tableInfo");
         if(tableInfo!=null){

@@ -50,7 +50,7 @@ public class DataServiceController extends BaseController {
     @Operation(summary = "查询资源列表", description = "分页查询资源列表")
     @GetMapping
     @WrapUpResponseBody
-    @CertificateFilter(topUnit = "topUnit", groupRole = ConstValueRepo.GROUP_ROLE_RESOURCE_ADMIN)
+    @CertificateFilter(topUnit = "topUnit", groupRole = ConstValueRepo.GROUP_ROLE_ANY_TEAM_MEMBER)
     public PageQueryResult<DataService> listResources(
             @Parameter(description = "租户ID", required = true) String topUnit,
             @Parameter(description = "分页信息") PageDesc pageDesc,

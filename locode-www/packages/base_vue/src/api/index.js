@@ -270,7 +270,8 @@ export const tableApi = {
 
 const meta = '/apis/res/meta';
 export const metaApi = {
-  listTable: (serviceId = '') => axios.get(`${meta}/database/${serviceId}`),
+  listTable: (params = {}) => axios.get(`${meta}/tables/${params.databaseId}`, { params }),
+  queryTable: (serviceId = '') => axios.get(`${meta}/database/${serviceId}`),
   getTable: (tableId = '') => axios.get(`${meta}/table/${tableId}`),
   setTable: (data = {}) => axios.put(`${meta}/table/${data.tableId}`, data),
   listField: (params = {}) => axios.get(`${meta}/columns/${params.tableId}`, { params }),
