@@ -62,7 +62,7 @@
         <SetRollback :database="database" @ok="reload" />
       </template>
     </Form>
-    <Table ref="TableRef" column="resourceTableColumn" :query="metaApi.listTable" :selection="{ type: 'checkbox' }"
+    <Table ref="TableRef" column="resourceTableColumn" :query="tableApi.list" :selection="{ type: 'checkbox' }"
       @select="(rows) => (tables = rows)">
       <template #tableType="row">{{ tableType[row.tableType] }}</template>
       <template #publishStatus="row">
@@ -85,7 +85,7 @@
 <script setup>
 import { ref, reactive, nextTick } from 'vue';
 import { message } from 'ant-design-vue';
-import { serviceApi, metaApi, tableApi } from '@/api';
+import { serviceApi, tableApi } from '@/api';
 import { Modal, Form, Table, Upload, SetFieldInfo } from '@/components';
 import { reloadTableItem } from '../form_items';
 import SetTable from './setTable.vue';
