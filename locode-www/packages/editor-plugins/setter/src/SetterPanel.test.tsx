@@ -421,6 +421,279 @@ describe('SetterPanel/Props contract-driven controls', () => {
     expect(input.textContent ?? '').toContain('state.locked');
   });
 
+  it('typedValue 字段默认按常量回显，并保持字符串直存', () => {
+    const onPatchProps = vi.fn();
+    const contract: ComponentContract = {
+      componentType: 'Gateway.End',
+      version: '1.0.0',
+      props: {
+        returnData: {
+          type: 'any',
+          default: '',
+          setter: {
+            type: 'typedValue',
+            valueKinds: ['constant', 'template', 'variable'],
+            allowCustomVariable: false,
+          },
+        },
+      },
+    };
+    const selectedNode: SchemaNode = {
+      id: 'gateway-end-constant',
+      component: 'Gateway.End',
+      props: { returnData: 'result.ok' },
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={contract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+      />,
+    );
+
+    expect(screen.getByLabelText('returnData-typed-kind')).toHaveValue('constant');
+
+    const input = screen.getByLabelText('returnData');
+    fireEvent.change(input, { target: { value: 'result.changed' } });
+    fireEvent.blur(input);
+
+    expect(onPatchProps).toHaveBeenCalledWith({ returnData: 'result.changed' });
+  });
+
+  it('typedValue 会自动识别旧的 template/variable 值类型', async () => {
+    const contract: ComponentContract = {
+      componentType: 'Gateway.End',
+      version: '1.0.0',
+      props: {
+        returnData: {
+          type: 'any',
+          default: '',
+          setter: {
+            type: 'typedValue',
+            valueKinds: ['constant', 'template', 'variable'],
+            allowCustomVariable: false,
+          },
+        },
+      },
+    };
+
+    const { rerender } = render(
+      <SetterPanel
+        selectedNode={{
+          id: 'gateway-end-template',
+          component: 'Gateway.End',
+          props: {
+            returnData: {
+              __type__: 'template',
+              value: '{{query.id}}',
+            },
+          },
+        }}
+        contract={contract}
+        activeTab="props"
+      />,
+    );
+
+    expect(screen.getByLabelText('returnData-typed-kind')).toHaveValue('template');
+
+    rerender(
+      <SetterPanel
+        selectedNode={{
+          id: 'gateway-end-variable',
+          component: 'Gateway.End',
+          props: {
+            returnData: {
+              __type__: 'variable',
+              value: 'query',
+            },
+          },
+        }}
+        contract={contract}
+        variableOptions={[
+          {
+            label: '查询结果 (query)',
+            path: 'query',
+            rawValue: 'query',
+            category: 'gateway',
+            status: 'available',
+          },
+        ]}
+        activeTab="props"
+      />,
+    );
+
+    expect(screen.getByLabelText('returnData-typed-kind')).toHaveValue('variable');
+    fireEvent.focus(screen.getByLabelText('returnData'));
+
+    await waitFor(() => {
+      expect(
+        screen
+          .getAllByRole('button', { name: /查询结果 \(query\)/ })
+          .some((button) => button.className.includes('var-select__menu-item')),
+      ).toBe(true);
+    });
+  });
+
+  it('typedValue 切换类型时会按 template/variable 结构回写', async () => {
+    const onPatchProps = vi.fn();
+    const contract: ComponentContract = {
+      componentType: 'Gateway.End',
+      version: '1.0.0',
+      props: {
+        returnData: {
+          type: 'any',
+          default: '',
+          setter: {
+            type: 'typedValue',
+            valueKinds: ['constant', 'template', 'variable'],
+            allowCustomVariable: false,
+          },
+        },
+      },
+    };
+
+    function Host() {
+      const [selectedNode, setSelectedNode] = useState<SchemaNode>({
+        id: 'gateway-end-switch',
+        component: 'Gateway.End',
+        props: { returnData: 'query' },
+      });
+      return (
+        <SetterPanel
+          selectedNode={selectedNode}
+          contract={contract}
+          onPatchProps={(patch) => {
+            onPatchProps(patch);
+            setSelectedNode((prev) => ({
+              ...prev,
+              props: {
+                ...(prev.props ?? {}),
+                ...patch,
+              },
+            }));
+          }}
+          variableOptions={[
+            {
+              label: '查询结果 (query)',
+              path: 'query',
+              rawValue: 'query',
+              category: 'gateway',
+              status: 'available',
+            },
+          ]}
+          activeTab="props"
+        />
+      );
+    }
+
+    render(<Host />);
+
+    fireEvent.change(screen.getByLabelText('returnData-typed-kind'), {
+      target: { value: 'template' },
+    });
+
+    expect(onPatchProps).toHaveBeenLastCalledWith({
+      returnData: {
+        __type__: 'template',
+        value: 'query',
+      },
+    });
+
+    fireEvent.change(screen.getByLabelText('returnData-typed-kind'), {
+      target: { value: 'variable' },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('returnData-typed-kind')).toHaveValue('variable');
+    });
+
+    fireEvent.focus(screen.getByLabelText('returnData'));
+    const queryButtons = await screen.findAllByRole('button', { name: /查询结果 \(query\)/ });
+    const queryOption = queryButtons.find((button) => button.className.includes('var-select__menu-item'));
+    fireEvent.mouseDown(queryOption!);
+
+    expect(onPatchProps).toHaveBeenLastCalledWith({
+      returnData: {
+        __type__: 'variable',
+        value: 'query',
+      },
+    });
+  });
+
+  it('typedValue 在 allowCustomVariable=false 时不能提交候选项之外的变量值', async () => {
+    const onPatchProps = vi.fn();
+    const contract: ComponentContract = {
+      componentType: 'Gateway.End',
+      version: '1.0.0',
+      props: {
+        returnData: {
+          type: 'any',
+          default: '',
+          setter: {
+            type: 'typedValue',
+            valueKinds: ['constant', 'template', 'variable'],
+            allowCustomVariable: false,
+          },
+        },
+      },
+    };
+
+    function Host() {
+      const [selectedNode, setSelectedNode] = useState<SchemaNode>({
+        id: 'gateway-end-no-custom-variable',
+        component: 'Gateway.End',
+        props: { returnData: '' },
+      });
+      return (
+        <SetterPanel
+          selectedNode={selectedNode}
+          contract={contract}
+          onPatchProps={(patch) => {
+            onPatchProps(patch);
+            setSelectedNode((prev) => ({
+              ...prev,
+              props: {
+                ...(prev.props ?? {}),
+                ...patch,
+              },
+            }));
+          }}
+          variableOptions={[
+            {
+              label: '查询结果 (query)',
+              path: 'query',
+              rawValue: 'query',
+              category: 'gateway',
+              status: 'available',
+            },
+          ]}
+          activeTab="props"
+        />
+      );
+    }
+
+    render(<Host />);
+
+    fireEvent.change(screen.getByLabelText('returnData-typed-kind'), {
+      target: { value: 'variable' },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('returnData-typed-kind')).toHaveValue('variable');
+    });
+
+    onPatchProps.mockClear();
+
+    const variableInput = screen.getByLabelText('returnData');
+    fireEvent.focus(variableInput);
+    fireEvent.change(variableInput, { target: { value: 'unknown' } });
+    fireEvent.keyDown(variableInput, { key: 'Enter' });
+
+    expect(onPatchProps).not.toHaveBeenCalled();
+  });
+
   it('Props 按基础属性与结构属性分组展示', () => {
     const selectedNode: SchemaNode = {
       id: 'table-2',

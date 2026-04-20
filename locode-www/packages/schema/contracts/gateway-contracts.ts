@@ -6,6 +6,7 @@ import {
   type ComponentContract,
   type ContractEnumOption,
   type ContractProp,
+  type ContractTypedValueKind,
   type PortDataType,
   COMPONENT_CONTRACT_V1_VERSION,
 } from '../types/contract';
@@ -481,6 +482,26 @@ function expressionStringProp(description: string, defaultValue = ''): ContractP
   };
 }
 
+function typedValueProp(
+  description: string,
+  options: {
+    valueKinds?: ContractTypedValueKind[];
+    allowCustomVariable?: boolean;
+    defaultValue?: unknown;
+  } = {},
+): ContractProp {
+  return {
+    type: 'any',
+    default: options.defaultValue ?? '',
+    description,
+    setter: {
+      type: 'typedValue',
+      valueKinds: options.valueKinds ?? ['constant', 'template', 'variable'],
+      allowCustomVariable: options.allowCustomVariable ?? false,
+    },
+  };
+}
+
 const branchConditionsProp = objectListProp(
   '分支条件列表，真实执行表达式仍然写在边上。',
   [
@@ -575,7 +596,14 @@ const gatewayFocusedProps: Partial<Record<GatewayComponentType, Record<string, C
       gatewayResultTypeOptions,
       { default: 'model', setter: 'enum' },
     ),
-    returnData: expressionStringProp('返回数据或数据集引用，resultType 为 data/raw/file/error 时常用'),
+    returnData: typedValueProp(
+      '返回数据或数据集引用，resultType 为 data/raw/file/error 时常用',
+      {
+        valueKinds: ['constant', 'template', 'variable'],
+        allowCustomVariable: false,
+        defaultValue: '',
+      },
+    ),
     resultOptions: textProp('兼容旧字段，等同 resultType', { default: '' }),
   },
   'Gateway.DataDefinition': {

@@ -8,6 +8,7 @@ import {
   type ContractEnumOption,
   type ContractProp,
   type ContractPropSetterConfig,
+  type ContractTypedValueKind,
   type LifecycleDef,
   type PageSchema,
   type SchemaNode,
@@ -20,6 +21,7 @@ import {
   MethodBindInput,
   VariableSelectInput,
 } from '@shenbi/expression-input';
+import type { VariableOption } from '@shenbi/expression-input';
 import { ArrowRight, CircleHelp, Code, Link2, Plus, Trash2 } from 'lucide-react';
 
 export interface SetterPanelProps {
@@ -35,6 +37,7 @@ export interface SetterPanelProps {
   onPatchLogic?: (patch: Record<string, unknown>) => void;
   activeTab?: 'props' | 'style' | 'events' | 'logic';
   pluginContext?: PluginContext;
+  variableOptions?: VariableOption[] | undefined;
   currentFileId?: string;
   showLogicSection?: boolean;
 }
@@ -52,6 +55,7 @@ export function SetterPanel({
   onPatchLogic,
   activeTab = 'props',
   pluginContext,
+  variableOptions,
   currentFileId,
   showLogicSection = true,
 }: SetterPanelProps) {
@@ -66,6 +70,7 @@ export function SetterPanel({
         {...(onPatchColumns ? { onPatchColumns } : {})}
         {...(onPatchLogic ? { onPatchLogic } : {})}
         {...(pluginContext ? { pluginContext } : {})}
+        {...(variableOptions ? { variableOptions } : {})}
         {...(currentFileId ? { currentFileId } : {})}
         showLogicSection={showLogicSection}
       />
@@ -320,7 +325,8 @@ function resolvePropControlType(contractProp: ContractProp, currentValue: unknow
 function isCustomStructuredSetter(contractProp: ContractProp): boolean {
   const setterType = normalizeSetterConfig(contractProp)?.type;
   return (
-    setterType === 'variable'
+    setterType === 'typedValue'
+    || setterType === 'variable'
     || setterType === 'rightValue'
     || setterType === 'keyValueList'
     || setterType === 'objectList'
@@ -453,6 +459,7 @@ interface PropsSetterProps {
   onPatchColumns?: (columns: unknown[]) => void;
   onPatchLogic?: (patch: Record<string, unknown>) => void;
   pluginContext?: PluginContext | undefined;
+  variableOptions?: VariableOption[] | undefined;
   currentFileId?: string;
   showLogicSection?: boolean;
 }
@@ -466,6 +473,7 @@ function PropsSetter({
   onPatchColumns,
   onPatchLogic,
   pluginContext,
+  variableOptions,
   currentFileId,
   showLogicSection = true,
 }: PropsSetterProps) {
@@ -598,6 +606,7 @@ function PropsSetter({
                 errors={errors}
                 fieldErrors={fieldErrors}
                 pluginContext={pluginContext}
+                variableOptions={variableOptions}
                 currentFileId={currentFileId}
                 onChangeDraft={(propName, next) => {
                   setDrafts((prev) => ({ ...prev, [propName]: next }));
@@ -616,6 +625,7 @@ function PropsSetter({
                 errors={errors}
                 fieldErrors={fieldErrors}
                 pluginContext={pluginContext}
+                variableOptions={variableOptions}
                 currentFileId={currentFileId}
                 onChangeDraft={(propName, next) => {
                   setDrafts((prev) => ({ ...prev, [propName]: next }));
@@ -692,6 +702,7 @@ interface PropsGroupProps {
   onChangeDraft: (propName: string, next: string) => void;
   onCommit: (propName: string, propMeta: ContractProp, next: unknown) => void;
   pluginContext?: PluginContext | undefined;
+  variableOptions?: VariableOption[] | undefined;
   currentFileId?: string | undefined;
 }
 
@@ -706,6 +717,7 @@ function PropsGroup({
   onChangeDraft,
   onCommit,
   pluginContext,
+  variableOptions,
   currentFileId,
 }: PropsGroupProps) {
   return (
@@ -837,8 +849,9 @@ function PropsGroup({
                   propMeta={propMeta}
                   value={currentValue}
                   schema={schema}
+                  variableOptions={variableOptions}
                   canReset={canReset}
-                  onReset={() => onCommit(propName, propMeta, propMeta.default)}
+                  onReset={canReset ? () => onCommit(propName, propMeta, propMeta.default) : undefined}
                   onCommit={(next) => onCommit(propName, propMeta, next)}
                 />
                 {error ? <div className="text-[11px] text-red-400">{error}</div> : null}
@@ -932,12 +945,91 @@ function resolveStructuredDraftValue(value: unknown, fallback: unknown): string 
   return formatValue(value, fallback);
 }
 
-function ContractStructuredField({
+type SupportedTypedValueKind = Extract<ContractTypedValueKind, 'constant' | 'template' | 'variable'>;
+
+function resolveTypedValueKinds(
+  setter: ContractPropSetterConfig | undefined,
+): SupportedTypedValueKind[] {
+  const configuredKinds = setter?.valueKinds ?? ['constant', 'template', 'variable'];
+  const supportedKinds = configuredKinds.filter((kind): kind is SupportedTypedValueKind => (
+    kind === 'constant' || kind === 'template' || kind === 'variable'
+  ));
+  return supportedKinds.length > 0 ? Array.from(new Set(supportedKinds)) : ['constant', 'template', 'variable'];
+}
+
+function resolveTypedValueKind(
+  value: unknown,
+  supportedKinds: SupportedTypedValueKind[],
+): SupportedTypedValueKind {
+  if (isRecord(value) && value.__type__ === 'template' && supportedKinds.includes('template')) {
+    return 'template';
+  }
+  if (isRecord(value) && value.__type__ === 'variable' && supportedKinds.includes('variable')) {
+    return 'variable';
+  }
+  if (supportedKinds.includes('constant')) {
+    return 'constant';
+  }
+  return supportedKinds[0] ?? 'constant';
+}
+
+function resolveTypedValueRaw(value: unknown): string {
+  if (isRecord(value) && typeof value.value === 'string') {
+    return value.value;
+  }
+  if (typeof value === 'string') {
+    return value;
+  }
+  return '';
+}
+
+function buildTypedValuePayload(kind: SupportedTypedValueKind, raw: string): unknown {
+  if (kind === 'constant') {
+    return raw;
+  }
+  return {
+    __type__: kind,
+    value: raw,
+  };
+}
+
+function normalizeTypedValueVariableOptions(
+  variableOptions: VariableOption[] | undefined,
+  currentValue: string,
+): VariableOption[] {
+  const options = variableOptions ?? [];
+  const normalizedCurrentValue = currentValue.trim();
+  if (!normalizedCurrentValue) {
+    return options;
+  }
+  const hasCurrentValue = options.some((option) => (
+    option.rawValue === normalizedCurrentValue
+    || option.path === normalizedCurrentValue
+    || option.label === normalizedCurrentValue
+  ));
+  if (hasCurrentValue) {
+    return options;
+  }
+  return [
+    ...options,
+    {
+      label: normalizedCurrentValue,
+      path: normalizedCurrentValue,
+      rawValue: normalizedCurrentValue,
+      category: 'gateway',
+      typeHint: 'missing',
+      status: 'missing',
+    },
+  ];
+}
+
+function TypedValueField({
   label,
   propKey,
   propMeta,
   value,
   schema,
+  variableOptions,
   canReset,
   onReset,
   onCommit,
@@ -947,8 +1039,151 @@ function ContractStructuredField({
   propMeta: ContractProp;
   value: unknown;
   schema?: PageSchema | undefined;
-  canReset?: boolean;
-  onReset?: (() => void) | undefined;
+  variableOptions: VariableOption[] | undefined;
+  canReset: boolean | undefined;
+  onReset: (() => void) | undefined;
+  onCommit: (value: unknown) => void;
+}) {
+  const { t } = useTranslation('pluginSetter');
+  const setter = normalizeSetterConfig(propMeta);
+  const readOnly = Boolean(setter?.readOnly);
+  const description = propMeta.description;
+  const required = propMeta.required;
+  const supportedKinds = useMemo(() => resolveTypedValueKinds(setter), [setter]);
+  const currentKind = resolveTypedValueKind(value, supportedKinds);
+  const currentRawValue = resolveTypedValueRaw(value);
+  const [draftValue, setDraftValue] = useState(currentRawValue);
+
+  useEffect(() => {
+    setDraftValue(currentRawValue);
+  }, [currentRawValue, currentKind]);
+
+  const variableCandidates = useMemo(
+    () => normalizeTypedValueVariableOptions(variableOptions, currentRawValue),
+    [currentRawValue, variableOptions],
+  );
+
+  const commitDraft = (kind: SupportedTypedValueKind, nextRawValue: string) => {
+    onCommit(buildTypedValuePayload(kind, nextRawValue));
+  };
+
+  return (
+    <div className="flex flex-col gap-2 rounded border border-border-ide p-2 bg-bg-canvas">
+      <div className="flex items-center justify-between">
+        <span className="text-[10px] uppercase text-text-secondary">{t(`propLabels.${label}`, label)}</span>
+        <div className="flex items-center gap-2">
+          {required ? <span className="text-red-400 text-[10px]">*</span> : null}
+          {canReset ? (
+            <button
+              type="button"
+              aria-label={`${t(`propLabels.${label}`, label)}-reset`}
+              onClick={onReset}
+              className="rounded border border-border-ide px-1.5 py-0.5 text-[9px] text-text-secondary hover:text-text-primary hover:bg-bg-activity-bar"
+            >
+              {t('common.reset')}
+            </button>
+          ) : null}
+        </div>
+      </div>
+      <div className="grid grid-cols-[72px_1fr] items-center gap-2">
+        <span className="text-[11px] text-text-secondary">{t('typedValue.kind')}</span>
+        <select
+          aria-label={`${propKey}-typed-kind`}
+          value={currentKind}
+          disabled={readOnly}
+          onChange={(event) => {
+            const nextKind = event.target.value as SupportedTypedValueKind;
+            commitDraft(nextKind, draftValue);
+          }}
+          className="bg-bg-sidebar border border-border-ide rounded px-2 py-1 text-[12px] text-text-primary focus:outline-none focus:ring-1 focus:ring-primary/20"
+        >
+          {supportedKinds.map((kind) => (
+            <option key={kind} value={kind}>
+              {t(`typedValue.kinds.${kind}`)}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      {currentKind === 'constant' ? (
+        <input
+          aria-label={propKey}
+          value={draftValue}
+          readOnly={readOnly}
+          placeholder={setter?.placeholder ?? description ?? label}
+          onChange={(event) => setDraftValue(event.target.value)}
+          onBlur={(event) => commitDraft('constant', event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              commitDraft('constant', (event.target as HTMLInputElement).value);
+            }
+          }}
+          className="bg-bg-sidebar border border-border-ide rounded px-2 py-1 text-[12px] text-text-primary focus:outline-none focus:ring-1 focus:ring-primary/20"
+        />
+      ) : null}
+
+      {currentKind === 'template' ? (
+        <ExpressionInput
+          value={draftValue}
+          ariaLabel={propKey}
+          schema={schema}
+          singleLine={true}
+          disabled={readOnly}
+          onChange={(text) => setDraftValue(text)}
+          onBlur={() => commitDraft('template', draftValue)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              commitDraft('template', draftValue);
+            }
+          }}
+          className="w-full min-w-0"
+        />
+      ) : null}
+
+      {currentKind === 'variable' ? (
+        <VariableSelectInput
+          mode="single"
+          schema={undefined}
+          externalOptions={variableCandidates}
+          value={currentRawValue}
+          placeholder={setter?.placeholder ?? t('typedValue.variablePlaceholder')}
+          ariaLabel={propKey}
+          allowedCategories={['gateway']}
+          allowMissingSelections={Boolean(setter?.allowCustomVariable)}
+          showTypeHint={false}
+          mapOptionToValue={(option) => option.rawValue ?? option.path}
+          mapOptionToLabel={(option) => option.label ?? option.rawValue ?? option.path}
+          disabled={readOnly}
+          onChange={(nextValue) => {
+            commitDraft('variable', nextValue);
+          }}
+        />
+      ) : null}
+
+      {description ? <div className="text-[11px] text-text-secondary">{t(`propDescriptions.${label}`, description)}</div> : null}
+    </div>
+  );
+}
+
+function ContractStructuredField({
+  label,
+  propKey,
+  propMeta,
+  value,
+  schema,
+  variableOptions,
+  canReset,
+  onReset,
+  onCommit,
+}: {
+  label: string;
+  propKey: string;
+  propMeta: ContractProp;
+  value: unknown;
+  schema?: PageSchema | undefined;
+  variableOptions: VariableOption[] | undefined;
+  canReset: boolean | undefined;
+  onReset: (() => void) | undefined;
   onCommit: (value: unknown) => void;
 }) {
   const setter = normalizeSetterConfig(propMeta);
@@ -957,6 +1192,22 @@ function ContractStructuredField({
   const required = propMeta.required;
   const readOnly = Boolean(setter?.readOnly);
   const variableValue = resolveStructuredDraftValue(value, propMeta.default);
+
+  if (setterType === 'typedValue') {
+    return (
+      <TypedValueField
+        label={label}
+        propKey={propKey}
+        propMeta={propMeta}
+        value={value}
+        schema={schema}
+        variableOptions={variableOptions}
+        canReset={canReset}
+        onReset={onReset}
+        onCommit={onCommit}
+      />
+    );
+  }
 
   if (setterType === 'variable' || setterType === 'rightValue') {
     return (

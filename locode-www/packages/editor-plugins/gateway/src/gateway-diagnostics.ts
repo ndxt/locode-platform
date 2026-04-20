@@ -69,6 +69,15 @@ function unwrapStructuredReference(value: unknown): string | undefined {
   return undefined;
 }
 
+function unwrapTypedValueVariableReference(value: unknown): string | undefined {
+  if (!isRecord(value) || value.__type__ !== 'variable') {
+    return undefined;
+  }
+  return typeof value.value === 'string' && value.value.trim()
+    ? value.value.trim()
+    : undefined;
+}
+
 function looksLikeReference(reference: string): boolean {
   if (!reference || /\s/.test(reference) || /[\[\]{}()=+\-*/><]/.test(reference)) {
     return false;
@@ -243,6 +252,22 @@ function collectStructuredReferenceDiagnostics(
     for (const [fieldKey, prop] of Object.entries(props)) {
       const rawValue = node.config[fieldKey];
       const setterType = typeof prop.setter === 'string' ? prop.setter : prop.setter?.type;
+
+      if (setterType === 'typedValue') {
+        const reference = unwrapTypedValueVariableReference(rawValue);
+        if (!reference || !looksLikeReference(reference)) {
+          continue;
+        }
+        if (!isGatewaySchemaPathValid(contextProjection.schemaRoots, reference)) {
+          output.push(createDiagnostic(
+            context,
+            'GW_TYPED_VALUE_REF_NOT_FOUND',
+            `${node.label} 引用了不存在的返回数据源：${reference}`,
+            createNodeAnchor(context.file.id, node.id, fieldKey),
+          ));
+        }
+        continue;
+      }
 
       if (setterType === 'variable' || setterType === 'rightValue') {
         const reference = unwrapStructuredReference(rawValue);

@@ -436,6 +436,15 @@
   "common": {
     "reset": "Reset"
   },
+  "typedValue": {
+    "kind": "Value Type",
+    "variablePlaceholder": "Select dataset",
+    "kinds": {
+      "constant": "Constant",
+      "template": "Template",
+      "variable": "Variable"
+    }
+  },
   "actionType": {
     "setState": "Set State",
     "callMethod": "Call Method",

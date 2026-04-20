@@ -65,6 +65,13 @@ describe('gateway contracts align with backend templates', () => {
   });
 
   it('branch / append / check / query use structured setter metadata', () => {
+    expect(getGatewayContractByKind('end')?.props?.returnData?.setter).toEqual(
+      expect.objectContaining({
+        type: 'typedValue',
+        valueKinds: ['constant', 'template', 'variable'],
+        allowCustomVariable: false,
+      }),
+    );
     expect(getGatewayContractByKind('branch')?.props?.conditions?.setter).toEqual(
       expect.objectContaining({ type: 'objectList' }),
     );

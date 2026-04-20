@@ -48,6 +48,7 @@ import { GatewayCanvasProvider, type GatewayCanvasCallbacks } from './GatewayCan
 import { clearGatewayInspectorState, setGatewayInspectorState } from './gateway-inspector-state';
 import { clearGatewaySidebarState, setGatewaySidebarState } from './gateway-sidebar-state';
 import { gatewayGraphToDocument } from '../gateway-document';
+import { buildGatewayVariableSourceOptions } from '../gateway-context';
 import type { GatewayDocumentMeta } from '../types';
 import { GatewayConfigPanel } from './GatewayConfigPanel';
 import '../styles/gateway.css';
@@ -441,6 +442,38 @@ export function GatewayCanvas({
 
   const effectivePan = isSpacePressed || activeTool === 'pan';
   const gatewayAssetGroups = useMemo(() => buildGatewayPaletteAssets(), []);
+  const configPanelVariableOptions = useMemo(() => {
+    if (!selectedConfigNode) {
+      return undefined;
+    }
+    const variableSources = buildGatewayVariableSourceOptions({
+      id: documentId ?? 'gateway-document',
+      name: documentName ?? 'Gateway Document',
+      type: 'api-gateway',
+      nodes: nodes.map((node) => ({
+        id: node.id,
+        kind: node.data.kind,
+        label: node.data.label,
+        position: node.position,
+        config: node.data.config,
+      })),
+      edges: edges.map((edge) => ({
+        id: edge.id,
+        source: edge.source,
+        sourceHandle: edge.sourceHandle ?? '',
+        target: edge.target,
+        targetHandle: edge.targetHandle ?? '',
+      })),
+      ...(documentParams ? { params: documentParams } : {}),
+    }, selectedConfigNode.id);
+    return variableSources.map((entry) => ({
+      label: entry.label,
+      path: entry.value,
+      rawValue: entry.value,
+      category: 'gateway' as const,
+      status: 'available' as const,
+    }));
+  }, [documentId, documentName, documentParams, edges, nodes, selectedConfigNode]);
   const minimapModel = useMemo(() => buildGatewayMinimapModel({
     nodes,
     viewport: viewportState,
@@ -1166,6 +1199,7 @@ export function GatewayCanvas({
           selectedNode={selectedConfigNode}
           onUpdateConfig={handleUpdateNodeConfig}
           onClose={handleCloseNodeConfigPanel}
+          {...(configPanelVariableOptions ? { variableOptions: configPanelVariableOptions } : {})}
           {...(pluginContext ? { pluginContext } : {})}
         />
       ) : null}

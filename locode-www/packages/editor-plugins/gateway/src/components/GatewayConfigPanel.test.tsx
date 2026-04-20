@@ -123,6 +123,93 @@ describe('GatewayConfigPanel', () => {
     }));
   });
 
+  it('end 节点的 returnData 使用 typedValue 选择器，并兼容字符串常量回显', () => {
+    render(
+      <GatewayConfigPanel
+        selectedNode={createGatewayNode('end', {
+          resultType: 'data',
+          returnData: 'result.ok',
+        })}
+        onUpdateConfig={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByLabelText('returnData-typed-kind')).toHaveValue('constant');
+    expect(screen.getByLabelText('returnData')).toHaveValue('result.ok');
+  });
+
+  it('end 节点的 returnData 变量模式只从传入候选项中选择，并按 variable 结构回写', async () => {
+    const onUpdateConfig = vi.fn();
+
+    function Host() {
+      const [selectedNode, setSelectedNode] = React.useState(
+        createGatewayNode('end', {
+          resultType: 'data',
+          returnData: '',
+        }),
+      );
+
+      return (
+        <GatewayConfigPanel
+          selectedNode={selectedNode}
+          onUpdateConfig={(nodeId, config, patch) => {
+            onUpdateConfig(nodeId, config, patch);
+            setSelectedNode((prev) => ({
+              ...prev,
+              data: {
+                ...prev.data,
+                ...(patch?.label ? { label: patch.label } : {}),
+                config,
+              },
+            }));
+          }}
+          variableOptions={[
+            {
+              label: '查询结果 (query)',
+              path: 'query',
+              rawValue: 'query',
+              category: 'gateway',
+              status: 'available',
+            },
+            {
+              label: '请求体',
+              path: '__request_body',
+              rawValue: '__request_body',
+              category: 'gateway',
+              status: 'available',
+            },
+          ]}
+        />
+      );
+    }
+
+    render(<Host />);
+
+    fireEvent.change(screen.getByLabelText('returnData-typed-kind'), {
+      target: { value: 'variable' },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('returnData-typed-kind')).toHaveValue('variable');
+    });
+
+    onUpdateConfig.mockClear();
+
+    fireEvent.focus(screen.getByLabelText('returnData'));
+
+    const queryButtons = await screen.findAllByRole('button', { name: /查询结果 \(query\)/ });
+    const queryOption = queryButtons.find((button) => button.className.includes('var-select__menu-item'));
+    fireEvent.mouseDown(queryOption!);
+
+    expect(onUpdateConfig).toHaveBeenCalledWith('node-end', expect.objectContaining({
+      resultType: 'data',
+      returnData: {
+        __type__: 'variable',
+        value: 'query',
+      },
+    }), undefined);
+  });
+
   it('分支节点条件通过统一 Setter 回写，并补齐稳定 id 与顺序', () => {
     const onUpdateConfig = vi.fn();
 

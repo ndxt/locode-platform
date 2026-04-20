@@ -13,7 +13,7 @@ export interface GatewayConfigPanelProps {
   onUpdateConfig: (nodeId: string, config: Record<string, unknown>, patch?: { label?: string }) => void;
   onClose?: (() => void) | undefined;
   pluginContext?: PluginContext | undefined;
-  upstreamVariables?: string[] | undefined;
+  variableOptions?: React.ComponentProps<typeof SetterPanel>['variableOptions'];
   documentParams?: Record<string, unknown> | undefined;
   onDocumentParamsChange?: ((params: Record<string, unknown>) => void) | undefined;
 }
@@ -109,11 +109,10 @@ export function GatewayConfigPanel({
   onUpdateConfig,
   onClose,
   pluginContext,
-  upstreamVariables,
+  variableOptions,
   documentParams,
   onDocumentParamsChange,
 }: GatewayConfigPanelProps) {
-  void upstreamVariables;
   void documentParams;
   void onDocumentParamsChange;
 
@@ -213,6 +212,7 @@ export function GatewayConfigPanel({
           onPatchProps={handlePatchProps}
           activeTab="props"
           {...(pluginContext ? { pluginContext } : {})}
+          {...(variableOptions ? { variableOptions } : {})}
           {...(fileId ? { currentFileId: fileId } : {})}
           showLogicSection={false}
         />

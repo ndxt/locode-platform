@@ -436,6 +436,15 @@
   "common": {
     "reset": "重置"
   },
+  "typedValue": {
+    "kind": "值类型",
+    "variablePlaceholder": "选择数据集",
+    "kinds": {
+      "constant": "常量",
+      "template": "模板",
+      "variable": "变量"
+    }
+  },
   "actionType": {
     "setState": "设置状态",
     "callMethod": "调用方法",
