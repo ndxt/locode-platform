@@ -34,7 +34,7 @@ const after = async read => {
 }
 const changeRes = async value => {
   formData.tableId = ''
-  const { code, data } = await metaApi.listTable(value)
+  const { code, data } = await metaApi.queryTable(value)
   if (code === 0 && data?.length) {
     data.forEach(v => {
       v.value = v.tableName
