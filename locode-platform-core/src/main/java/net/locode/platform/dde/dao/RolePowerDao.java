@@ -61,6 +61,13 @@ public class RolePowerDao  extends BaseDaoImpl<RolePower, JSONObject> {
         this.deleteObjectsByProperties(Map.of("roleCode", roleCode));
     }
 
+    public void deleteRolePowersByApp(String applicationId){
+        DatabaseOptUtils.doExecuteSql(this,
+                "delete from F_ROLE_POWER where OPT_API_ID in " +
+                        "(select OPT_API_ID from f_opt_api_info where APPLICATION_ID = ?",
+                new Object[]{applicationId} );
+    }
+
     public List<String> listRoleCodesByApiId(String apiId){
         String sqlSen = "select ROLE_CODE from F_ROLE_POWER where OPT_API_ID = ?";
         List<Object[]> objs = DatabaseOptUtils.listObjectsBySql(this, sqlSen,

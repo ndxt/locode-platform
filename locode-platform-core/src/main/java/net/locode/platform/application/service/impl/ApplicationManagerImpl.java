@@ -14,6 +14,7 @@ import net.locode.platform.application.dao.ModuleInfoDao;
 import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.po.ModuleInfo;
 import net.locode.platform.application.service.ApplicationManager;
+import net.locode.platform.dde.dao.RolePowerDao;
 import net.locode.platform.file.po.FileFolderInfo;
 import net.locode.platform.file.po.FileLibraryInfo;
 import net.locode.platform.file.service.FileManager;
@@ -27,7 +28,10 @@ import net.locode.platform.resource.dao.DataCatalogDao;
 import net.locode.platform.resource.dao.DataCheckRuleDao;
 import net.locode.platform.resource.dao.DataServiceDao;
 import net.locode.platform.resource.dao.RoleFormulaDao;
+import net.locode.platform.system.dao.RoleInfoDao;
+import net.locode.platform.system.dao.UserRoleDao;
 import net.locode.platform.system.dao.WorkGroupDao;
+import net.locode.platform.system.po.RoleInfo;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.po.WorkGroup;
 import net.locode.platform.system.service.TenantManager;
@@ -77,6 +81,15 @@ public class ApplicationManagerImpl implements ApplicationManager {
 
     @Autowired
     private RoleFormulaDao roleFormulaDao;
+
+    @Autowired
+    private RoleInfoDao roleInfoDao;
+
+    @Autowired
+    private RolePowerDao rolePowerDao;
+
+    @Autowired
+    private UserRoleDao userRoleDao;
 
     @Override
     public ApplicationInfo getApplicationInfoById(String applicationId) {
@@ -238,6 +251,16 @@ public class ApplicationManagerImpl implements ApplicationManager {
         existingApp.setAppStatus(ConstValueRepo.DATA_VALID_STATUS_FALSE); // 已删除状态
         existingApp.setLastUpdator(currentUser.getUserCode());
         existingApp.setLastUpdateTime(new Date());
+        // 删除角色、角色权限、用户角色关系
+        List<RoleInfo> roles = roleInfoDao.listAllRoleByApplication(applicationId);
+        if(roles != null && !roles.isEmpty()){
+            for (RoleInfo role : roles){
+                rolePowerDao.deleteRolePowersByRole(role.getRoleCode());
+                userRoleDao.deleteUserRoleByRoleCode(role.getRoleCode());
+                roleInfoDao.deleteObjectById(role.getRoleCode());
+            }
+        }
+        rolePowerDao.deleteRolePowersByApp(applicationId);
         applicationInfoDao.updateObject(existingApp);
     }
 

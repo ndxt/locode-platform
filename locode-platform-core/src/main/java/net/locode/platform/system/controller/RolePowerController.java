@@ -142,7 +142,7 @@ public class RolePowerController extends BaseController {
             topUnit = request.getParameter("topUnit");
             if(StringUtils.isBlank(topUnit)){
                 throw new ObjectException(ResponseData.ERROR_BAD_REQUEST,
-                        I18nSupport.getMessage("error.611.role_topunit_required"));
+                        I18nSupport.getMessage("error.611.builtin_role_topunit_required"));
             }
         }else{
             topUnit = roleInfo.getTopUnit();
@@ -173,7 +173,7 @@ public class RolePowerController extends BaseController {
             topUnit = request.getParameter("topUnit");
             if(StringUtils.isBlank(topUnit)){
                 throw new ObjectException(ResponseData.ERROR_BAD_REQUEST,
-                        I18nSupport.getMessage("error.611.role_topunit_required"));
+                        I18nSupport.getMessage("error.611.builtin_role_topunit_required"));
             }
         }else{
             topUnit = roleInfo.getTopUnit();
