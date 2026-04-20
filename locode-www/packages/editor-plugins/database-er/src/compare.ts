@@ -237,19 +237,53 @@ function hasDeleteIntent(
 
 function resolveDisplayStatus(
   status: SchemaStatus,
-  actions: DeleteIntentAction[],
-  tableName: string,
-  columnName?: string,
+  _actions: DeleteIntentAction[],
+  _tableName: string,
+  _columnName?: string,
 ): DisplaySchemaStatus {
-  if (status !== 'remote_only') {
-    return status;
-  }
-  return hasDeleteIntent(actions, tableName, columnName) ? 'deleted_intent' : 'remote_missing';
+  return status === 'synced' || status === 'different' ? status : 'out_of_sync';
 }
 
-function areColumnsEquivalent(localColumn: DraftColumnSnapshot, remoteColumn: MetadataColumnSnapshot) {
+function normalizeComparableType(type?: string) {
+  if (!type) {
+    return '';
+  }
+  const trimmed = type.trim();
+  if (trimmed.length === 0) {
+    return '';
+  }
+
+  const match = /^([a-zA-Z0-9_]+)(?:\(([^)]+)\))?$/u.exec(trimmed);
+  if (!match) {
+    return trimmed.toUpperCase();
+  }
+
+  const alias = new Map<string, string>([
+    ['STRING', 'VARCHAR'],
+    ['VARCHAR2', 'VARCHAR'],
+    ['CHARACTER VARYING', 'VARCHAR'],
+    ['INTEGER', 'INT'],
+    ['INT4', 'INT'],
+    ['LONG', 'BIGINT'],
+    ['INT8', 'BIGINT'],
+    ['BOOL', 'BOOLEAN'],
+    ['CLOB', 'TEXT'],
+  ]);
+  const base = alias.get(match[1]!.trim().toUpperCase()) ?? match[1]!.trim().toUpperCase();
+  const args = match[2]
+    ?.split(',')
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0)
+    .join(',');
+  return args ? `${base}(${args})` : base;
+}
+
+function areColumnsEquivalent(
+  localColumn: DraftColumnSnapshot | PhysicalColumnSnapshot,
+  remoteColumn: MetadataColumnSnapshot,
+) {
   return normalizeLookupName(localColumn.name) === normalizeLookupName(remoteColumn.name)
-    && localColumn.type === remoteColumn.type
+    && normalizeComparableType(localColumn.type) === normalizeComparableType(remoteColumn.type)
     && Boolean(localColumn.isPrimaryKey) === Boolean(remoteColumn.isPrimaryKey)
     && Boolean(localColumn.isForeignKey) === Boolean(remoteColumn.isForeignKey)
     && Boolean(localColumn.notNull) === Boolean(remoteColumn.notNull)
@@ -259,14 +293,14 @@ function areColumnsEquivalent(localColumn: DraftColumnSnapshot, remoteColumn: Me
 }
 
 function getDraftMetadataColumnDifferenceKeys(
-  localColumn: DraftColumnSnapshot,
+  localColumn: DraftColumnSnapshot | PhysicalColumnSnapshot,
   remoteColumn: MetadataColumnSnapshot,
 ) {
   const differenceKeys: string[] = [];
   if (normalizeLookupName(localColumn.name) !== normalizeLookupName(remoteColumn.name)) {
     differenceKeys.push('name');
   }
-  if (localColumn.type !== remoteColumn.type) {
+  if (normalizeComparableType(localColumn.type) !== normalizeComparableType(remoteColumn.type)) {
     differenceKeys.push('type');
   }
   if (Boolean(localColumn.isPrimaryKey) !== Boolean(remoteColumn.isPrimaryKey)) {
@@ -362,7 +396,7 @@ function areMetadataAndPhysicalColumnsEquivalent(
   physicalColumn: PhysicalColumnSnapshot,
 ) {
   return normalizeLookupName(metadataColumn.name) === normalizeLookupName(physicalColumn.name)
-    && metadataColumn.type === physicalColumn.type
+    && normalizeComparableType(metadataColumn.type) === normalizeComparableType(physicalColumn.type)
     && Boolean(metadataColumn.isPrimaryKey) === Boolean(physicalColumn.isPrimaryKey)
     && Boolean(metadataColumn.isForeignKey) === Boolean(physicalColumn.isForeignKey)
     && Boolean(metadataColumn.notNull) === Boolean(physicalColumn.notNull)
@@ -373,7 +407,7 @@ function areMetadataAndPhysicalColumnsEquivalent(
 
 function compareColumns(
   tableName: string,
-  localColumns: DraftColumnSnapshot[],
+  localColumns: Array<DraftColumnSnapshot | PhysicalColumnSnapshot>,
   remoteColumns: MetadataColumnSnapshot[],
   deleteIntentActions: DeleteIntentAction[],
 ): ColumnCompareState[] {
@@ -408,25 +442,25 @@ function compareColumns(
       return {
         tableName,
         columnName: localColumn.name,
-        status: 'local_only',
-        source: 'local',
+        status: 'physical_only',
+        source: 'physical',
         localColumn,
-        displayStatus: 'local_only',
+        displayStatus: resolveDisplayStatus('physical_only', deleteIntentActions, tableName, columnName),
       };
     }
     return {
       tableName,
       columnName: remoteColumn!.name,
-      status: 'remote_only',
-      source: 'remote',
+      status: 'metadata_only',
+      source: 'metadata',
       remoteColumn: remoteColumn!,
-      displayStatus: resolveDisplayStatus('remote_only', deleteIntentActions, tableName, columnName),
+      displayStatus: resolveDisplayStatus('metadata_only', deleteIntentActions, tableName, columnName),
     };
   });
 }
 
 function compareTable(
-  localTable: DraftTableSnapshot | undefined,
+  localTable: DraftTableSnapshot | PhysicalTableSnapshot | undefined,
   metadataTable: MetadataTableSnapshot | undefined,
   localNodeId: string | undefined,
   deleteIntentActions: DeleteIntentAction[],
@@ -447,48 +481,52 @@ function compareTable(
       ...(localNodeId ? { localNodeId } : {}),
       draftTableId: localTable.id,
       metadataTableId: metadataTable.id,
-      ...(localTable.groupId ?? metadataTable.groupId
-        ? { groupId: localTable.groupId ?? metadataTable.groupId }
+      ...(('groupId' in localTable ? localTable.groupId : undefined) ?? metadataTable.groupId
+        ? { groupId: ('groupId' in localTable ? localTable.groupId : undefined) ?? metadataTable.groupId }
         : {}),
       columns,
-      ...(localTable.publishStatus ? { publishStatus: localTable.publishStatus } : {}),
+      ...('publishStatus' in localTable && localTable.publishStatus
+        ? { publishStatus: localTable.publishStatus }
+        : {}),
     };
   }
   if (localTable) {
     return {
       tableName: localTable.tableName,
-      status: 'local_only',
-      displayStatus: 'local_only',
-      source: 'local',
+      status: 'physical_only',
+      displayStatus: resolveDisplayStatus('physical_only', deleteIntentActions, localTable.tableName),
+      source: 'physical',
       ...(localNodeId ? { localNodeId } : {}),
       draftTableId: localTable.id,
-      ...(localTable.groupId ? { groupId: localTable.groupId } : {}),
-      ...(localTable.publishStatus ? { publishStatus: localTable.publishStatus } : {}),
+      ...('groupId' in localTable && localTable.groupId ? { groupId: localTable.groupId } : {}),
+      ...('publishStatus' in localTable && localTable.publishStatus
+        ? { publishStatus: localTable.publishStatus }
+        : {}),
       columns: localTable.columns.map((column) => ({
         tableName: localTable.tableName,
         columnName: column.name,
-        status: 'local_only',
-        source: 'local',
+        status: 'physical_only',
+        source: 'physical',
         localColumn: column,
-        displayStatus: 'local_only',
+        displayStatus: resolveDisplayStatus('physical_only', deleteIntentActions, localTable.tableName, column.name),
       })),
     };
   }
   const remoteTableName = metadataTable?.tableName ?? 'UNKNOWN';
   return {
     tableName: remoteTableName,
-    status: 'remote_only',
-    displayStatus: resolveDisplayStatus('remote_only', deleteIntentActions, remoteTableName),
-    source: 'remote',
+    status: 'metadata_only',
+    displayStatus: resolveDisplayStatus('metadata_only', deleteIntentActions, remoteTableName),
+    source: 'metadata',
     ...(metadataTable?.id ? { metadataTableId: metadataTable.id } : {}),
     ...(metadataTable?.groupId ? { groupId: metadataTable.groupId } : {}),
     columns: (metadataTable?.columns ?? []).map((column) => ({
       tableName: remoteTableName,
       columnName: column.name,
-      status: 'remote_only',
-      source: 'remote',
+      status: 'metadata_only',
+      source: 'metadata',
       remoteColumn: column,
-      displayStatus: resolveDisplayStatus('remote_only', deleteIntentActions, remoteTableName, column.name),
+      displayStatus: resolveDisplayStatus('metadata_only', deleteIntentActions, remoteTableName, column.name),
     })),
   };
 }
@@ -835,7 +873,7 @@ export function computePhysicalDrift(
 function buildPushPreview(compareTables: TableCompareState[]): string[] {
   const lines: string[] = [];
   for (const table of compareTables) {
-    if (table.status === 'local_only') {
+    if (table.status === 'physical_only') {
       lines.push(`[发布] 新增表 ${table.tableName}`);
       continue;
     }
@@ -843,7 +881,7 @@ function buildPushPreview(compareTables: TableCompareState[]): string[] {
       continue;
     }
     for (const column of table.columns) {
-      if (column.status === 'local_only') {
+      if (column.status === 'physical_only') {
         lines.push(`[发布] ${table.tableName} 新增字段 ${column.columnName}`);
       } else if (column.status === 'different') {
         lines.push(`[发布] ${table.tableName} 修改字段 ${column.columnName}`);
@@ -856,7 +894,7 @@ function buildPushPreview(compareTables: TableCompareState[]): string[] {
 function buildPullPreview(compareTables: TableCompareState[]): string[] {
   const lines: string[] = [];
   for (const table of compareTables) {
-    if (table.status === 'remote_only') {
+    if (table.status === 'metadata_only') {
       lines.push(`[同步] 拉取远端表 ${table.tableName}`);
       continue;
     }
@@ -864,7 +902,7 @@ function buildPullPreview(compareTables: TableCompareState[]): string[] {
       continue;
     }
     for (const column of table.columns) {
-      if (column.status === 'remote_only') {
+      if (column.status === 'metadata_only') {
         lines.push(`[同步] ${table.tableName} 拉取字段 ${column.columnName}`);
       } else if (column.status === 'different') {
         lines.push(`[同步] ${table.tableName} 覆盖字段 ${column.columnName}`);
@@ -872,6 +910,89 @@ function buildPullPreview(compareTables: TableCompareState[]): string[] {
     }
   }
   return lines;
+}
+
+function createPhysicalSnapshotFromDraft(
+  draftSnapshot: DraftDatabaseSnapshot,
+): { tables: PhysicalTableSnapshot[] } {
+  return {
+    tables: draftSnapshot.tables.map((table) => ({
+      id: table.id,
+      tableName: table.tableName,
+      ...(table.tableLabelName ? { tableLabelName: table.tableLabelName } : {}),
+      ...(table.tableComment ? { tableComment: table.tableComment } : {}),
+      position: { ...table.position },
+      columns: table.columns.map((column) => ({
+        ...cloneDraftColumn(column),
+      })),
+    })),
+  };
+}
+
+function buildTableCompareStateFromPhysicalDrift(
+  table: PhysicalDriftResult['tables'][number],
+  localNodeId: string | undefined,
+  draftTable: DraftTableSnapshot | undefined,
+  deleteIntentActions: DeleteIntentAction[],
+): TableCompareState {
+  const status: SchemaStatus =
+    table.status === 'matched'
+      ? 'synced'
+      : table.status === 'physical_only'
+        ? 'physical_only'
+        : table.status === 'metadata_missing_in_physical'
+          ? 'metadata_only'
+          : 'different';
+  const source =
+    table.status === 'physical_only'
+      ? 'physical'
+      : table.status === 'metadata_missing_in_physical'
+        ? 'metadata'
+        : 'both';
+
+  return {
+    tableName: table.tableName,
+    status,
+    source,
+    ...(localNodeId ? { localNodeId } : {}),
+    ...(draftTable?.id ? { draftTableId: draftTable.id } : {}),
+    ...(table.metadataTable?.id ? { metadataTableId: table.metadataTable.id } : {}),
+    ...(table.metadataTable?.groupId ? { groupId: table.metadataTable.groupId } : {}),
+    columns: table.columns.map((column) => {
+      const columnStatus: SchemaStatus =
+        column.status === 'matched'
+          ? 'synced'
+          : column.status === 'physical_only'
+            ? 'physical_only'
+            : column.status === 'metadata_missing_in_physical'
+              ? 'metadata_only'
+              : 'different';
+      const columnSource =
+        column.status === 'physical_only'
+          ? 'physical'
+          : column.status === 'metadata_missing_in_physical'
+            ? 'metadata'
+            : 'both';
+      return {
+        tableName: table.tableName,
+        columnName: column.metadataColumn?.name ?? column.physicalColumn?.name ?? column.columnName,
+        status: columnStatus,
+        source: columnSource,
+        ...(column.physicalColumn ? { localColumn: cloneDraftColumn(column.physicalColumn) } : {}),
+        ...(column.metadataColumn ? { remoteColumn: cloneMetadataColumn(column.metadataColumn) } : {}),
+        displayStatus: resolveDisplayStatus(
+          columnStatus,
+          deleteIntentActions,
+          table.tableName,
+          column.columnName,
+        ),
+      };
+    }),
+    displayStatus: resolveDisplayStatus(status, deleteIntentActions, table.tableName),
+    ...(draftTable?.publishStatus ? { publishStatus: draftTable.publishStatus } : {}),
+    ...(draftTable ? { hasDraftTable: true } : {}),
+    physicalDriftStatus: table.status,
+  };
 }
 
 export function compareDatabaseSchemas(
@@ -893,62 +1014,21 @@ export function compareDatabaseSchemas(
     ? cloneDraftDatabaseSnapshot(options.draftSnapshot)
     : createDraftSnapshotFromDocument(document);
   const nextMetadataSnapshot = cloneMetadataDatabaseSnapshot(metadataSnapshot);
-  const physicalDrift = options?.physicalDrift ?? {
-    tables: [],
-    matchedCount: 0,
-    metadataMissingCount: 0,
-    physicalOnlyCount: 0,
-    driftedTableCount: 0,
-    driftedColumnCount: 0,
-  };
+  const physicalDrift = options?.physicalDrift
+    ?? computePhysicalDrift(nextMetadataSnapshot, createPhysicalSnapshotFromDraft(draftSnapshot));
   const localNodeByName = new Map(
     document.nodes.map((node) => [normalizeLookupName(node.data.tableName), node]),
   );
-  const metadataById = new Map(nextMetadataSnapshot.tables.map((table) => [table.id, table]));
-  const metadataByName = new Map(
-    nextMetadataSnapshot.tables.map((table) => [normalizeLookupName(table.tableName), table]),
+  const draftByName = new Map(
+    draftSnapshot.tables.map((table) => [normalizeLookupName(table.tableName), table]),
   );
-  const matchedMetadataIds = new Set<string>();
-  const tables: TableCompareState[] = [];
-
-  for (const draftTable of draftSnapshot.tables) {
-    let metadataTable = metadataById.get(draftTable.id);
-    if (!metadataTable) {
-      metadataTable = metadataByName.get(normalizeLookupName(draftTable.tableName));
-    }
-    if (metadataTable) {
-      matchedMetadataIds.add(metadataTable.id);
-    }
-
-    const tableState = compareTable(
-      draftTable,
-      metadataTable,
-      localNodeByName.get(normalizeLookupName(draftTable.tableName))?.id,
+  const tables = physicalDrift.tables.map((table) =>
+    buildTableCompareStateFromPhysicalDrift(
+      table,
+      localNodeByName.get(normalizeLookupName(table.tableName))?.id,
+      draftByName.get(normalizeLookupName(table.tableName)),
       deleteIntentActions,
-    );
-    const physicalDriftStatus = compareByPhysicalState(tableState.tableName, physicalDrift);
-    if (physicalDriftStatus) {
-      tableState.physicalDriftStatus = physicalDriftStatus;
-    }
-    tables.push(tableState);
-  }
-
-  for (const metadataTable of nextMetadataSnapshot.tables) {
-    if (matchedMetadataIds.has(metadataTable.id)) {
-      continue;
-    }
-    const tableState = compareTable(
-      undefined,
-      metadataTable,
-      localNodeByName.get(normalizeLookupName(metadataTable.tableName))?.id,
-      deleteIntentActions,
-    );
-    const physicalDriftStatus = compareByPhysicalState(tableState.tableName, physicalDrift);
-    if (physicalDriftStatus) {
-      tableState.physicalDriftStatus = physicalDriftStatus;
-    }
-    tables.push(tableState);
-  }
+    ));
 
   logPublishedDraftMetadataDifferences(document, tables, options?.debugDifferences);
 
@@ -988,11 +1068,11 @@ export function buildDisplayNodes(
     const metadataTable = findMetadataTableSnapshot(compareResult.metadataSnapshot, tableState);
     const tableLabelName = resolveDisplayLabel(
       node.data.tableName,
-      draftTable?.tableLabelName,
       metadataTable?.tableLabelName,
+      draftTable?.tableLabelName,
     );
-    const tableComment = sanitizeDisplayText(draftTable?.tableComment)
-      ?? sanitizeDisplayText(metadataTable?.tableComment);
+    const tableComment = sanitizeDisplayText(metadataTable?.tableComment)
+      ?? sanitizeDisplayText(draftTable?.tableComment);
 
     const localColumnMap = new Map(
       node.data.columns.map((column) => [normalizeLookupName(column.name), column]),
@@ -1042,6 +1122,7 @@ export function buildDisplayNodes(
         displayStatus: tableState.displayStatus,
         statusOrigin: tableState.source,
         ...(tableState.publishStatus ? { publishStatus: tableState.publishStatus } : {}),
+        ...(tableState.hasDraftTable ? { hasDraftTable: true } : {}),
         ...(tableState.physicalDriftStatus ? { physicalDriftStatus: tableState.physicalDriftStatus } : {}),
         columns: displayColumns.length > 0
           ? displayColumns
@@ -1054,88 +1135,102 @@ export function buildDisplayNodes(
     };
   });
 
-  const remoteOnlyNodes: DisplayTableNode[] = [];
+  const metadataOnlyNodes: DisplayTableNode[] = [];
   const projectionCountByGroup = new Map<string, number>();
   for (const table of compareResult.tables) {
-    if (table.status !== 'remote_only') {
+    if (table.status !== 'metadata_only') {
       continue;
     }
     if (existingTableNames.has(normalizeLookupName(table.tableName))) {
       continue;
     }
-    const remoteTable = compareResult.metadataSnapshot.tables.find(
+    const metadataTable = compareResult.metadataSnapshot.tables.find(
       (item) => normalizeLookupName(item.tableName) === normalizeLookupName(table.tableName),
     );
-    if (!remoteTable) {
+    if (!metadataTable) {
       continue;
     }
-    const remoteTableLabelName = resolveDisplayLabel(remoteTable.tableName, remoteTable.tableLabelName);
-    const remoteTableComment = sanitizeDisplayText(remoteTable.tableComment);
-    const groupKey = remoteTable.groupId ?? '__ungrouped__';
+    const metadataTableLabelName = resolveDisplayLabel(
+      metadataTable.tableName,
+      metadataTable.tableLabelName,
+    );
+    const metadataTableComment = sanitizeDisplayText(metadataTable.tableComment);
+    const groupKey = metadataTable.groupId ?? '__ungrouped__';
     const placementIndex = projectionCountByGroup.get(groupKey) ?? 0;
     projectionCountByGroup.set(groupKey, placementIndex + 1);
-    remoteOnlyNodes.push({
+    metadataOnlyNodes.push({
       id: getRemoteProjectionNodeId(table.tableName),
       type: 'table',
-      position: resolveRemoteProjectionPosition(document, remoteTable, placementIndex),
+      position: resolveRemoteProjectionPosition(document, metadataTable, placementIndex),
       data: {
-        tableName: remoteTable.tableName,
-        ...(remoteTableLabelName ? { tableLabelName: remoteTableLabelName } : {}),
-        ...(remoteTableComment ? { tableComment: remoteTableComment } : {}),
-        columns: remoteTable.columns.map((column) => toDisplayColumn(column, {
-          schemaStatus: 'remote_only',
+        tableName: metadataTable.tableName,
+        ...(metadataTableLabelName ? { tableLabelName: metadataTableLabelName } : {}),
+        ...(metadataTableComment ? { tableComment: metadataTableComment } : {}),
+        columns: metadataTable.columns.map((column) => toDisplayColumn(column, {
+          schemaStatus: 'metadata_only',
           displayStatus: table.columns.find((item) => item.columnName === column.name)?.displayStatus ?? table.displayStatus,
           isProjected: true,
         })),
-        ...(remoteTable.groupId ? { groupId: remoteTable.groupId } : {}),
-        schemaStatus: 'remote_only',
+        ...(metadataTable.groupId ? { groupId: metadataTable.groupId } : {}),
+        schemaStatus: 'metadata_only',
         displayStatus: table.displayStatus,
-        statusOrigin: 'remote',
+        statusOrigin: 'metadata',
         isRemoteProjection: true,
         projectionSource: 'metadata',
         ...(table.physicalDriftStatus ? { physicalDriftStatus: table.physicalDriftStatus } : {}),
-      },
-    });
-  }
-
-  const physicalOnlyNodes: DisplayTableNode[] = [];
-  for (const table of compareResult.physicalDrift.tables) {
-    if (table.status !== 'physical_only' || !table.physicalTable) {
-      continue;
-    }
-    if (existingTableNames.has(normalizeLookupName(table.tableName))) {
-      continue;
-    }
-    const physicalTableLabelName = resolveDisplayLabel(
-      table.physicalTable.tableName,
-      table.physicalTable.tableLabelName,
-    );
-    const physicalTableComment = sanitizeDisplayText(table.physicalTable.tableComment);
-    physicalOnlyNodes.push({
-      id: getRemoteProjectionNodeId(table.tableName),
-      type: 'table',
-      position: { ...table.physicalTable.position },
-      data: {
-        tableName: table.physicalTable.tableName,
-        ...(physicalTableLabelName ? { tableLabelName: physicalTableLabelName } : {}),
-        ...(physicalTableComment ? { tableComment: physicalTableComment } : {}),
-        columns: table.physicalTable.columns.map((column) => toDisplayColumn(column, {
-          schemaStatus: 'remote_only',
-          displayStatus: 'remote_missing',
-          isProjected: true,
-        })),
-        schemaStatus: 'remote_only',
-        displayStatus: 'remote_missing',
-        statusOrigin: 'remote',
-        isRemoteProjection: true,
-        projectionSource: 'physical',
-        physicalDriftStatus: 'physical_only',
         isReadonly: true,
       },
     });
   }
 
-  return [...displayNodes, ...remoteOnlyNodes, ...physicalOnlyNodes];
+  const physicalOnlyNodes: DisplayTableNode[] = [];
+  for (const table of compareResult.tables) {
+    if (table.status !== 'physical_only') {
+      continue;
+    }
+    if (existingTableNames.has(normalizeLookupName(table.tableName))) {
+      continue;
+    }
+    const physicalTable = compareResult.physicalDrift.tables.find(
+      (item) =>
+        item.status === 'physical_only'
+        && normalizeLookupName(item.tableName) === normalizeLookupName(table.tableName),
+    )?.physicalTable;
+    if (!physicalTable) {
+      continue;
+    }
+    const physicalTableLabelName = resolveDisplayLabel(
+      physicalTable.tableName,
+      physicalTable.tableLabelName,
+    );
+    const physicalTableComment = sanitizeDisplayText(physicalTable.tableComment);
+    physicalOnlyNodes.push({
+      id: getRemoteProjectionNodeId(table.tableName),
+      type: 'table',
+      position: { ...physicalTable.position },
+      data: {
+        tableName: physicalTable.tableName,
+        ...(physicalTableLabelName ? { tableLabelName: physicalTableLabelName } : {}),
+        ...(physicalTableComment ? { tableComment: physicalTableComment } : {}),
+        columns: physicalTable.columns.map((column) => toDisplayColumn(column, {
+          schemaStatus: 'physical_only',
+          displayStatus: 'out_of_sync',
+          isProjected: true,
+        })),
+        schemaStatus: 'physical_only',
+        displayStatus: 'out_of_sync',
+        statusOrigin: 'physical',
+        isRemoteProjection: true,
+        projectionSource: 'physical',
+        physicalDriftStatus: 'physical_only',
+        ...(table.publishStatus ? { publishStatus: table.publishStatus } : {}),
+        ...(table.hasDraftTable ? { hasDraftTable: true } : {}),
+        isReadonly: true,
+      },
+    });
+  }
+
+  return [...displayNodes, ...metadataOnlyNodes, ...physicalOnlyNodes];
 }
 
 export function applyPullToDocument(
@@ -1189,7 +1284,7 @@ export function applyPullToDocument(
 
   const existingNames = new Set(nextNodes.map((node) => normalizeLookupName(node.data.tableName)));
   for (const tableState of compareResult.tables) {
-    if (tableState.status !== 'remote_only') {
+    if (tableState.status !== 'metadata_only') {
       continue;
     }
     const remoteTable = remoteMap.get(normalizeLookupName(tableState.tableName));
@@ -1226,7 +1321,7 @@ export function applyPushToRemoteSnapshot(
   );
 
   for (const tableState of compareResult.tables) {
-    if (tableState.status === 'remote_only') {
+    if (tableState.status === 'metadata_only') {
       continue;
     }
 
@@ -1244,7 +1339,7 @@ export function applyPushToRemoteSnapshot(
     }
 
     for (const columnState of tableState.columns) {
-      if (columnState.status === 'remote_only') {
+      if (columnState.status === 'metadata_only') {
         continue;
       }
       const localColumn = columnState.localColumn ?? findColumn(localNode.data.columns, columnState.columnName);

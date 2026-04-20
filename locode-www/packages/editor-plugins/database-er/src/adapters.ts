@@ -498,11 +498,16 @@ function toPersistedColumnSnapshot(
   };
 }
 
-function resolveBaseSnapshotTables(bundle: DatabaseSchemaBundle): Array<DraftTableSnapshot | MetadataTableSnapshot> {
-  if (bundle.draft.tables.length > 0) {
-    return bundle.draft.tables;
+function resolveBaseSnapshotTables(
+  bundle: DatabaseSchemaBundle,
+): Array<DraftTableSnapshot | MetadataTableSnapshot | PhysicalTableSnapshot> {
+  if (bundle.metadata.tables.length > 0) {
+    return bundle.metadata.tables;
   }
-  return bundle.metadata.tables;
+  if (bundle.physical.tables.length > 0) {
+    return bundle.physical.tables;
+  }
+  return bundle.draft.tables;
 }
 
 export function syncDocumentWithSchemaBundle(
@@ -529,6 +534,7 @@ export function syncDocumentWithSchemaBundle(
   );
   const nextNodes = baseTables.map((table, index) => {
     const existingNode = existingNodeByName.get(table.tableName.trim().toUpperCase());
+    const groupId = existingNode?.data.groupId ?? ('groupId' in table ? table.groupId : undefined);
     return {
       id: existingNode?.id ?? table.id ?? `table-${index + 1}`,
       type: 'table' as const,
@@ -536,9 +542,7 @@ export function syncDocumentWithSchemaBundle(
       data: {
         tableName: table.tableName,
         columns: table.columns.map((column) => toPersistedColumnSnapshot(column)),
-        ...(existingNode?.data.groupId ?? table.groupId
-          ? { groupId: existingNode?.data.groupId ?? table.groupId }
-          : {}),
+        ...(groupId ? { groupId } : {}),
       },
     };
   });
@@ -572,7 +576,7 @@ export function createDatabaseSchemaApplyRequest(
 ): DatabaseSchemaApplyRequestDto {
   const includedTableNames = new Set(
     compareResult.tables
-      .filter((table) => table.status !== 'remote_only')
+      .filter((table) => table.status !== 'metadata_only')
       .map((table) => table.tableName),
   );
 

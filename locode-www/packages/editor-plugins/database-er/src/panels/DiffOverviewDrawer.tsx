@@ -3,9 +3,6 @@ import { Download, GitCompareArrows, Upload, X } from 'lucide-react';
 import type {
   DatabaseCompareResult,
   DisplaySchemaStatus,
-  PhysicalColumnDriftState,
-  PhysicalDriftStatus,
-  PhysicalTableDriftState,
   SchemaStatus,
   TableCompareState,
 } from '../types';
@@ -27,25 +24,32 @@ export interface DiffOverviewDrawerProps {
   onPushAll: () => void;
 }
 
-const FILTER_OPTIONS: Array<{ value: SchemaStatus; label: string }> = [
-  { value: 'synced', label: '已同步' },
-  { value: 'remote_only', label: '已发布仅有' },
-  { value: 'local_only', label: '草稿仅有' },
-  { value: 'different', label: '有差异' },
-];
-
 type DrawerTableAction = 'diff' | 'pull' | 'push';
 
-function getTableActions(status: DisplaySchemaStatus | SchemaStatus, readOnly?: boolean) {
+const FILTER_OPTIONS: Array<{
+  key: 'synced' | 'different' | 'out_of_sync';
+  label: string;
+  statuses: SchemaStatus[];
+}> = [
+  { key: 'synced', label: '已一致', statuses: ['synced'] },
+  { key: 'different', label: '有差异', statuses: ['different'] },
+  { key: 'out_of_sync', label: '未对齐', statuses: ['physical_only', 'metadata_only'] },
+];
+
+function getTableActions(status: TableCompareState['status'], readOnly?: boolean) {
   switch (status) {
     case 'different':
-      return readOnly ? (['diff'] as DrawerTableAction[]) : (['diff', 'pull', 'push'] as DrawerTableAction[]);
-    case 'local_only':
-    case 'deleted_intent':
-      return readOnly ? (['diff'] as DrawerTableAction[]) : (['diff', 'push'] as DrawerTableAction[]);
-    case 'remote_missing':
-    case 'remote_only':
-      return readOnly ? (['diff'] as DrawerTableAction[]) : (['diff', 'pull'] as DrawerTableAction[]);
+      return readOnly
+        ? (['diff'] as DrawerTableAction[])
+        : (['diff', 'pull', 'push'] as DrawerTableAction[]);
+    case 'physical_only':
+      return readOnly
+        ? (['diff'] as DrawerTableAction[])
+        : (['diff', 'push'] as DrawerTableAction[]);
+    case 'metadata_only':
+      return readOnly
+        ? (['diff'] as DrawerTableAction[])
+        : (['diff', 'pull'] as DrawerTableAction[]);
     case 'synced':
     default:
       return [] as DrawerTableAction[];
@@ -54,67 +58,26 @@ function getTableActions(status: DisplaySchemaStatus | SchemaStatus, readOnly?: 
 
 function getStatusLabel(status: DisplaySchemaStatus | SchemaStatus) {
   switch (status) {
-    case 'deleted_intent':
-      return '主动删除';
-    case 'remote_missing':
-    case 'remote_only':
-      return '已发布仅有';
-    case 'local_only':
-      return '草稿仅有';
     case 'different':
       return '有差异';
+    case 'physical_only':
+    case 'metadata_only':
+    case 'out_of_sync':
+      return '未对齐';
+    case 'synced':
     default:
-      return '已同步';
+      return '已一致';
   }
 }
 
 function getOriginLabel(source: TableCompareState['source']) {
   switch (source) {
-    case 'remote':
-      return '来源：已发布元数据';
-    case 'local':
-      return '来源：草稿';
+    case 'metadata':
+      return '来源：元数据';
+    case 'physical':
+      return '来源：真实库';
     default:
-      return '来源：草稿 / 已发布元数据';
-  }
-}
-
-function getPhysicalStatusLabel(status: PhysicalDriftStatus | PhysicalColumnDriftState['status']) {
-  switch (status) {
-    case 'different':
-      return '属性不同';
-    case 'metadata_missing_in_physical':
-      return '已发布仅有';
-    case 'physical_only':
-      return '真实库仅有';
-    default:
-      return '一致';
-  }
-}
-
-function getPhysicalStatusBadgeClass(status: PhysicalDriftStatus | PhysicalColumnDriftState['status']) {
-  switch (status) {
-    case 'different':
-      return 'different';
-    case 'metadata_missing_in_physical':
-      return 'deleted_intent';
-    case 'physical_only':
-      return 'remote_missing';
-    default:
-      return 'synced';
-  }
-}
-
-function getPhysicalCardClass(status: PhysicalDriftStatus) {
-  switch (status) {
-    case 'different':
-      return 'different';
-    case 'metadata_missing_in_physical':
-      return 'deleted_intent';
-    case 'physical_only':
-      return 'remote_missing';
-    default:
-      return 'synced';
+      return '来源：真实库 / 元数据';
   }
 }
 
@@ -143,13 +106,6 @@ export function DiffOverviewDrawer({
     ));
   }, [compareResult, filters, focusedTableName]);
 
-  const physicalDriftTables = useMemo<PhysicalTableDriftState[]>(() => {
-    if (!compareResult) {
-      return [];
-    }
-    return compareResult.physicalDrift.tables.filter((table) => table.status !== 'matched');
-  }, [compareResult]);
-
   if (!open) {
     return null;
   }
@@ -160,7 +116,9 @@ export function DiffOverviewDrawer({
         <div>
           <h3 className="er-diff-drawer__title">差异总览</h3>
           <p className="er-diff-drawer__subtitle">
-            {compareResult ? `最近扫描：${new Date(compareResult.scannedAt).toLocaleString()}` : '点击 Diff 开始对比草稿与已发布元数据'}
+            {compareResult
+              ? `最近扫描：${new Date(compareResult.scannedAt).toLocaleString()}`
+              : '点击 Diff 开始对比真实库与元数据'}
           </p>
         </div>
         <button type="button" className="er-diff-drawer__close" onClick={onClose}>
@@ -191,17 +149,17 @@ export function DiffOverviewDrawer({
 
       <div className="er-diff-drawer__filters">
         {FILTER_OPTIONS.map((option) => {
-          const active = filters.includes(option.value);
+          const active = option.statuses.every((status) => filters.includes(status));
           return (
             <button
-              key={option.value}
+              key={option.key}
               type="button"
-              className={`er-diff-drawer__filter er-diff-drawer__filter--${option.value} ${active ? 'er-diff-drawer__filter--active' : ''}`}
+              className={`er-diff-drawer__filter er-diff-drawer__filter--${option.key} ${active ? 'er-diff-drawer__filter--active' : ''}`}
               onClick={() => {
                 const nextFilters = active
-                  ? filters.filter((item) => item !== option.value)
-                  : [...filters, option.value];
-                onFiltersChange(nextFilters.length > 0 ? nextFilters : [option.value]);
+                  ? filters.filter((status) => !option.statuses.includes(status))
+                  : Array.from(new Set([...filters, ...option.statuses]));
+                onFiltersChange(nextFilters.length > 0 ? nextFilters : [...option.statuses]);
               }}
             >
               {option.label}
@@ -211,7 +169,7 @@ export function DiffOverviewDrawer({
       </div>
 
       {!compareResult ? (
-        <div className="er-diff-drawer__empty">尚未执行 Diff，暂无草稿与已发布元数据对比结果。</div>
+        <div className="er-diff-drawer__empty">尚未执行 Diff，暂无真实库与元数据对比结果。</div>
       ) : visibleTables.length === 0 ? (
         <div className="er-diff-drawer__empty">当前筛选下没有差异项。</div>
       ) : (
@@ -219,37 +177,52 @@ export function DiffOverviewDrawer({
           {visibleTables.map((table) => (
             <section
               key={table.tableName}
-              className={`er-diff-drawer__card er-diff-drawer__card--${table.displayStatus ?? table.status} ${focusedTableName === table.tableName ? 'er-diff-drawer__card--focused' : ''}`}
+              className={`er-diff-drawer__card er-diff-drawer__card--${table.displayStatus} ${focusedTableName === table.tableName ? 'er-diff-drawer__card--focused' : ''}`}
             >
               <div className="er-diff-drawer__card-header">
                 <div>
                   <div className="er-diff-drawer__card-title-row">
                     <strong className="er-diff-drawer__card-title">{table.tableName}</strong>
-                    <span className={`er-status-badge er-status-badge--${table.displayStatus ?? table.status}`}>
-                      {getStatusLabel(table.displayStatus ?? table.status)}
+                    <span className={`er-status-badge er-status-badge--${table.displayStatus}`}>
+                      {getStatusLabel(table.displayStatus)}
                     </span>
                   </div>
                   <div className="er-diff-drawer__card-meta">{getOriginLabel(table.source)}</div>
                 </div>
                 {(() => {
-                  const actions = getTableActions(table.displayStatus ?? table.status, readOnly);
+                  const actions = getTableActions(table.status, readOnly);
                   if (actions.length === 0) {
                     return null;
                   }
                   return (
                     <div className="er-diff-drawer__card-actions">
                       {actions.includes('diff') ? (
-                        <button type="button" className="er-diff-drawer__icon" title="查看差异" onClick={() => onDiffTable(table.tableName)}>
+                        <button
+                          type="button"
+                          className="er-diff-drawer__icon"
+                          title="查看差异"
+                          onClick={() => onDiffTable(table.tableName)}
+                        >
                           <GitCompareArrows size={14} />
                         </button>
                       ) : null}
                       {actions.includes('pull') ? (
-                        <button type="button" className="er-diff-drawer__icon" title="同步该表" onClick={() => onPullTable(table.tableName)}>
+                        <button
+                          type="button"
+                          className="er-diff-drawer__icon"
+                          title="同步该表"
+                          onClick={() => onPullTable(table.tableName)}
+                        >
                           <Download size={14} />
                         </button>
                       ) : null}
                       {actions.includes('push') ? (
-                        <button type="button" className="er-diff-drawer__icon" title="发布该表" onClick={() => onPushTable(table.tableName)}>
+                        <button
+                          type="button"
+                          className="er-diff-drawer__icon"
+                          title="发布该表"
+                          onClick={() => onPushTable(table.tableName)}
+                        >
                           <Upload size={14} />
                         </button>
                       ) : null}
@@ -258,7 +231,11 @@ export function DiffOverviewDrawer({
                 })()}
               </div>
 
-              <button type="button" className="er-diff-drawer__locate" onClick={() => onFocusTable(table.tableName)}>
+              <button
+                type="button"
+                className="er-diff-drawer__locate"
+                onClick={() => onFocusTable(table.tableName)}
+              >
                 定位到画布
               </button>
 
@@ -266,8 +243,8 @@ export function DiffOverviewDrawer({
                 {table.columns.map((column) => (
                   <div key={`${table.tableName}-${column.columnName}`} className="er-diff-drawer__column-row">
                     <span className="er-diff-drawer__column-name">{column.columnName}</span>
-                    <span className={`er-status-badge er-status-badge--${column.displayStatus ?? column.status}`}>
-                      {getStatusLabel(column.displayStatus ?? column.status)}
+                    <span className={`er-status-badge er-status-badge--${column.displayStatus}`}>
+                      {getStatusLabel(column.displayStatus)}
                     </span>
                   </div>
                 ))}
@@ -276,67 +253,6 @@ export function DiffOverviewDrawer({
           ))}
         </div>
       )}
-
-      {compareResult ? (
-        <div className="er-diff-drawer__section">
-          <div className="er-diff-drawer__section-header">
-            <strong className="er-diff-drawer__section-title">真实库漂移</strong>
-            <span className="er-diff-drawer__section-meta">
-              {compareResult.physicalDrift.driftedTableCount} 张表
-            </span>
-          </div>
-          {physicalDriftTables.length === 0 ? (
-            <div className="er-diff-drawer__empty er-diff-drawer__empty--section">
-              当前真实数据库与已发布元数据一致。
-            </div>
-          ) : (
-            <div className="er-diff-drawer__list er-diff-drawer__list--secondary">
-              {physicalDriftTables.map((table) => (
-                <section
-                  key={`physical-${table.tableName}`}
-                  className={`er-diff-drawer__card er-diff-drawer__card--${getPhysicalCardClass(table.status)}`}
-                >
-                  <div className="er-diff-drawer__card-header">
-                    <div>
-                      <div className="er-diff-drawer__card-title-row">
-                        <strong className="er-diff-drawer__card-title">{table.tableName}</strong>
-                        <span className={`er-status-badge er-status-badge--${getPhysicalStatusBadgeClass(table.status)}`}>
-                          {getPhysicalStatusLabel(table.status)}
-                        </span>
-                      </div>
-                      <div className="er-diff-drawer__card-meta">来源：已发布元数据 / 真实数据库</div>
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    className="er-diff-drawer__locate"
-                    onClick={() => onFocusTable(table.tableName)}
-                  >
-                    定位到画布
-                  </button>
-
-                  <div className="er-diff-drawer__column-list">
-                    {table.columns.map((column) => (
-                      <div
-                        key={`physical-${table.tableName}-${column.columnName}`}
-                        className="er-diff-drawer__column-row"
-                      >
-                        <span className="er-diff-drawer__column-name">{column.columnName}</span>
-                        <span
-                          className={`er-status-badge er-status-badge--${getPhysicalStatusBadgeClass(column.status)}`}
-                        >
-                          {getPhysicalStatusLabel(column.status)}
-                        </span>
-                      </div>
-                    ))}
-                  </div>
-                </section>
-              ))}
-            </div>
-          )}
-        </div>
-      ) : null}
     </aside>
   );
 }

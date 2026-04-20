@@ -30,6 +30,7 @@ import type {
   DatabaseDiffScanEnqueueInput,
   DatabaseMetadataSyncInput,
   DatabaseSchemaBundleReadInput,
+  DatabaseTableDataReadInput,
   DatabaseResourceUnbindInput,
   DatabaseResourceUpdateInput,
   DatabaseResourceDraftOpenInput,
@@ -85,6 +86,7 @@ import {
   listLocodeDatabaseResourceList,
   listLocodeReferenceableDatabaseResources,
   openLocodeDatabaseResourceDraft,
+  readLocodeDatabaseTableData,
   readCachedLocodeDatabaseSchemaBundle,
   syncLocodeDatabaseMetadataTables,
   testLocodeDatabaseResourceConnection,
@@ -689,6 +691,12 @@ export function PreviewShellApp({
                 locodeDatabaseCommandContext,
                 locodeDatabaseApi,
                 (payload ?? {}) as DatabaseSchemaBundleReadInput,
+              ),
+            'locode.database.readTableData': (payload) =>
+              readLocodeDatabaseTableData(
+                locodeDatabaseCommandContext,
+                locodeDatabaseApi,
+                (payload ?? {}) as DatabaseTableDataReadInput,
               ),
             'locode.database.syncTables': (payload) =>
               syncLocodeDatabaseMetadataTables(

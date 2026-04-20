@@ -10,6 +10,8 @@ import {
   type DatabaseResourceBindInput,
   type DatabaseDiffScanEnqueueInput,
   type DatabaseDiffScanResult,
+  type DatabaseTableDataReadInput,
+  type DatabaseTableDataReadResult,
   type DatabaseMetadataSyncInput,
   type DatabaseSchemaBundle,
   type DatabaseSchemaBundleReadInput,
@@ -939,6 +941,23 @@ export async function readCachedLocodeDatabaseSchemaBundle(
   }
 
   return readCachedSchemaBundle(resource);
+}
+
+export async function readLocodeDatabaseTableData(
+  _context: LocodeDatabaseCommandContext,
+  api: LocodeDatabaseResourceApi,
+  input: DatabaseTableDataReadInput,
+): Promise<DatabaseTableDataReadResult> {
+  const tableId = input.tableId.trim();
+  if (!tableId) {
+    throw new Error('缺少元数据表ID');
+  }
+
+  return api.readTableData({
+    tableId,
+    ...(typeof input.pageNo === 'number' ? { pageNo: input.pageNo } : {}),
+    ...(typeof input.pageSize === 'number' ? { pageSize: input.pageSize } : {}),
+  });
 }
 
 export async function syncLocodeDatabaseMetadataTables(

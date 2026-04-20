@@ -8,8 +8,6 @@ import {
   GitCompareArrows,
   Key,
   LayoutGrid,
-  Plus,
-  Trash2,
   Upload,
 } from 'lucide-react';
 import type { DisplayColumn, InteractiveTableNode } from '../types';
@@ -22,16 +20,15 @@ interface TableNodeProps extends NodeProps<InteractiveTableNode> {
 type TableHeaderAction = 'diff' | 'pull' | 'push';
 
 function getHeaderActions(
-  status: InteractiveTableNode['data']['displayStatus'],
+  schemaStatus: InteractiveTableNode['data']['schemaStatus'],
   isReadonly?: boolean,
 ) {
-  switch (status) {
+  switch (schemaStatus) {
     case 'different':
       return isReadonly ? (['diff'] as TableHeaderAction[]) : (['diff', 'pull', 'push'] as TableHeaderAction[]);
-    case 'local_only':
-    case 'deleted_intent':
+    case 'physical_only':
       return isReadonly ? (['diff'] as TableHeaderAction[]) : (['diff', 'push'] as TableHeaderAction[]);
-    case 'remote_missing':
+    case 'metadata_only':
       return isReadonly ? (['diff'] as TableHeaderAction[]) : (['diff', 'pull'] as TableHeaderAction[]);
     case 'synced':
     default:
@@ -117,13 +114,9 @@ function renderStatusIcon(status: InteractiveTableNode['data']['displayStatus'])
   switch (status) {
     case 'synced':
       return <CircleCheck size={13} strokeWidth={2.4} />;
-    case 'local_only':
-      return <Plus size={13} strokeWidth={2.4} />;
     case 'different':
       return <CircleAlert size={13} strokeWidth={2.2} />;
-    case 'deleted_intent':
-      return <Trash2 size={13} strokeWidth={2.15} />;
-    case 'remote_missing':
+    case 'out_of_sync':
       return <CircleMinus size={13} strokeWidth={2.15} />;
     default:
       return <LayoutGrid size={12} strokeWidth={2.1} />;
@@ -142,13 +135,19 @@ export function TableNode({
   data,
   selected,
 }: TableNodeProps) {
-  const headerActions = getHeaderActions(data.displayStatus, data.isReadonly);
+  const headerActions = getHeaderActions(data.schemaStatus, data.isReadonly);
   const tableLabelName = resolveInlineLabel(data.tableName, data.tableLabelName);
   const tableComment = normalizeDisplayText(data.tableComment);
+  const draftIndicator = data.hasDraftTable
+    ? data.publishStatus === 'S'
+      ? '已发布草稿'
+      : '草稿'
+    : undefined;
   const tableTitle = buildTitleText([
     renderTooltipField('表名', data.tableName),
     renderTooltipField('中文名', tableLabelName),
     renderTooltipField('注释', tableComment),
+    renderTooltipField('草稿', draftIndicator),
   ]);
 
   return (
@@ -184,6 +183,9 @@ export function TableNode({
           </span>
         </div>
         <div className="er-table-node__header-meta">
+          {draftIndicator ? (
+            <span className="er-table-node__meta-badge">{draftIndicator}</span>
+          ) : null}
           {headerActions.length > 0 ? (
             <div className="er-table-node__header-actions">
               {headerActions.includes('diff') ? (

@@ -53,6 +53,7 @@ import type {
   DatabaseERDisplayDocument,
   DatabaseERDocument,
   DatabaseResourceDraftOpenResult,
+  DatabaseTableDataReadResult,
   DisplayTableNode,
   InteractiveRelationEdge,
   InteractiveTableNode,
@@ -78,11 +79,11 @@ const ER_EDGE_TYPES = {
 
 const DEFAULT_COMPARE_FILTERS: SchemaStatus[] = [
   'synced',
-  'remote_only',
-  'local_only',
   'different',
+  'physical_only',
+  'metadata_only',
 ];
-const METADATA_SYNCABLE_DISPLAY_STATUSES = new Set(['synced', 'different', 'remote_missing']);
+const METADATA_SYNCABLE_SCHEMA_STATUSES = new Set(['synced', 'different', 'physical_only']);
 
 type ResourceHydrationResult = {
   kind: 'not-resource' | 'hydrated' | 'scan-failed';
@@ -244,6 +245,13 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
   const [isViewportPanning, setIsViewportPanning] = useState(false);
   const [showZoomMenu, setShowZoomMenu] = useState(false);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  const [selectedTableData, setSelectedTableData] = useState<DatabaseTableDataReadResult | null>(
+    null,
+  );
+  const [selectedTableDataLoading, setSelectedTableDataLoading] = useState(false);
+  const [selectedTableDataError, setSelectedTableDataError] = useState<string | undefined>();
+  const [selectedTableDataPage, setSelectedTableDataPage] = useState({ pageNo: 1, pageSize: 20 });
+  const [selectedTableDataReloadKey, setSelectedTableDataReloadKey] = useState(0);
   const [pendingConnection, setPendingConnection] = useState<Connection | null>(null);
   const [hoveredEdgeId, setHoveredEdgeId] = useState<string | null>(null);
   const [hoveredColumn, setHoveredColumn] = useState<{ nodeId: string; columnName: string } | null>(
@@ -1398,21 +1406,117 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
         : null,
     [document.nodes, selectedNodeId],
   );
+  const selectedCompareTable = useMemo(
+    () =>
+      selectedNode
+        ? (compareResult?.tables.find((table) => table.tableName === selectedNode.data.tableName) ??
+          null)
+        : null,
+    [compareResult?.tables, selectedNode],
+  );
   const canSyncSelectedNodeMetadata = useMemo(
     () =>
       Boolean(
         selectedNode &&
         isLocodeResourceFile &&
-        METADATA_SYNCABLE_DISPLAY_STATUSES.has(selectedNode.data.displayStatus),
+        METADATA_SYNCABLE_SCHEMA_STATUSES.has(selectedNode.data.schemaStatus),
       ),
     [isLocodeResourceFile, selectedNode],
   );
+
+  useEffect(() => {
+    setSelectedTableDataPage({ pageNo: 1, pageSize: 20 });
+    setSelectedTableDataReloadKey(0);
+  }, [selectedNode?.id, selectedCompareTable?.metadataTableId]);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    if (
+      !selectedNode ||
+      !isLocodeResourceFile ||
+      selectedNode.data.schemaStatus === 'physical_only' ||
+      selectedNode.data.schemaStatus === 'metadata_only'
+    ) {
+      setSelectedTableData(null);
+      setSelectedTableDataLoading(false);
+      setSelectedTableDataError(undefined);
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    const metadataTableId = selectedCompareTable?.metadataTableId?.trim();
+    if (!metadataTableId || !commandAccess) {
+      setSelectedTableData(null);
+      setSelectedTableDataLoading(false);
+      setSelectedTableDataError('当前表缺少元数据 tableId，暂时无法读取数据预览');
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    setSelectedTableDataLoading(true);
+    setSelectedTableDataError(undefined);
+
+    const readTableDataTask = Promise.resolve(
+      commandAccess.execute('locode.database.readTableData', {
+        tableId: metadataTableId,
+        pageNo: selectedTableDataPage.pageNo,
+        pageSize: selectedTableDataPage.pageSize,
+      }) as DatabaseTableDataReadResult | null | Promise<DatabaseTableDataReadResult | null>,
+    );
+
+    void readTableDataTask
+      .then((payload: DatabaseTableDataReadResult | null) => {
+        if (cancelled) {
+          return;
+        }
+        setSelectedTableData((payload ?? null) as DatabaseTableDataReadResult | null);
+      })
+      .catch((error: unknown) => {
+        if (cancelled) {
+          return;
+        }
+        setSelectedTableData(null);
+        setSelectedTableDataError(error instanceof Error ? error.message : '读取表数据失败');
+      })
+      .finally(() => {
+        if (cancelled) {
+          return;
+        }
+        setSelectedTableDataLoading(false);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    commandAccess,
+    isLocodeResourceFile,
+    selectedCompareTable?.metadataTableId,
+    selectedNode,
+    selectedTableDataPage.pageNo,
+    selectedTableDataPage.pageSize,
+    selectedTableDataReloadKey,
+  ]);
+
+  const refreshSelectedTableData = useCallback(() => {
+    setSelectedTableDataReloadKey((current) => current + 1);
+  }, []);
+
+  const handleSelectedTableDataPageChange = useCallback((pageNo: number, pageSize: number) => {
+    setSelectedTableDataPage((current) =>
+      current.pageNo === pageNo && current.pageSize === pageSize
+        ? current
+        : { pageNo, pageSize },
+    );
+  }, []);
 
   const pushPreviewCount = compareResult?.pushPreview.length ?? 0;
   const pullPreviewCount = compareResult?.pullPreview.length ?? 0;
   const activeDiffCount =
     compareResult?.tables.filter((table) => table.status !== 'synced').length ?? 0;
-  const physicalDriftCount = compareResult?.physicalDrift.driftedTableCount ?? 0;
 
   return (
     <div
@@ -1482,7 +1586,7 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
           {compareResult ? (
             <span className="er-canvas__pending-badge">
               {isLocodeResourceFile
-                ? `${activeDiffCount} 项草稿差异 / ${physicalDriftCount} 项真实库漂移`
+                ? `${activeDiffCount} 项元数据未对齐`
                 : `${activeDiffCount} 项差异 / ${pullPreviewCount} 项可同步 / ${pushPreviewCount} 项可发布`}
             </span>
           ) : null}
@@ -1697,6 +1801,15 @@ export function ERCanvasRenderer({ context }: ERCanvasRendererProps) {
           documentNode={selectedDocumentNode}
           displayNode={selectedNode}
           readOnly={Boolean(selectedNode.data.isReadonly)}
+          tableDataMode={isLocodeResourceFile ? 'remote' : 'mock'}
+          tableDataResult={selectedTableData}
+          tableDataLoading={selectedTableDataLoading}
+          tableDataError={selectedTableDataError}
+          hasRemoteTableDataSource={Boolean(selectedCompareTable?.metadataTableId?.trim())}
+          onRefreshTableData={isLocodeResourceFile ? refreshSelectedTableData : undefined}
+          onTableDataPageChange={
+            isLocodeResourceFile ? handleSelectedTableDataPageChange : undefined
+          }
           showMetadataSyncAction={canSyncSelectedNodeMetadata}
           isSyncingMetadata={syncingTableName === selectedNode.data.tableName}
           onClose={() => setSelectedNodeId(null)}
