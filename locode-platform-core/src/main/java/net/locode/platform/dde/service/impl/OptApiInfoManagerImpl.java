@@ -147,7 +147,7 @@ public class OptApiInfoManagerImpl implements OptApiInfoManager {
     public JSONArray listTopUntOptApiTrees(String topUnit) {
         JSONArray jsonArray = DatabaseOptUtils.listObjectsBySqlAsJson(
                 optApiInfoDao,
-                "select APPLICATION_ID, APP_NAME from F_APPLICATION_INFO where TOP_UNIT = ?",
+                "select APPLICATION_ID, APP_NAME from F_APPLICATION_INFO where APP_STATUS = 'T' and TOP_UNIT = ?",
                 new Object[]{topUnit});
         if (jsonArray == null || jsonArray.isEmpty()) {
             return jsonArray;
