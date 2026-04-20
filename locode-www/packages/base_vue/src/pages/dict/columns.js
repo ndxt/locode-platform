@@ -4,6 +4,7 @@ export const resourceDictColumn = [
   { title: '类别', dataIndex: 'catalogType', width: 80, align: 'center' },
   { title: '所属应用', dataIndex: 'relativeOs' },
   { title: '描述', dataIndex: 'catalogDesc' },
+  { title: '更新时间', dataIndex: 'lastUpdateTime' },
   { title: '操作', dataIndex: 'operation', width: 80 },
 ]
 export const resourceDictDetailColumn = [

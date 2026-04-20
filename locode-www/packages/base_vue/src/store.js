@@ -22,26 +22,6 @@ export default createStore({
           logicFlow: 'logicFlowData',
         },
       },
-      DEFAULT_ROLE: [
-        {
-          topUnit: 'system',
-          createDate: '2019-12-22 20:44:38',
-          creator: 'U0000000',
-          roleCode: 'public',
-          roleDesc: '所有登录的用户都具备的权限',
-          roleName: '公共角色',
-          roleType: 'G',
-        },
-        {
-          topUnit: 'system',
-          createDate: '2019-12-22 21:44:38',
-          creator: 'U0000000',
-          roleCode: 'anonymous',
-          roleDesc: '开放的接口，不需要登录就可以访问',
-          roleName: '匿名角色',
-          roleType: 'G',
-        },
-      ],
     },
     locale: zhCN,
     theme: {
