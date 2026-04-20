@@ -449,6 +449,10 @@ export interface DatabaseSchemaBundleReadInput {
   fileId?: string;
 }
 
+export interface DatabaseMetadataSyncInput extends DatabaseSchemaBundleReadInput {
+  tableNames: string[];
+}
+
 export type DatabaseDiffScanStatus = 'success' | 'error';
 
 export interface DatabaseDiffScanEnqueueInput extends DatabaseSchemaBundleReadInput {

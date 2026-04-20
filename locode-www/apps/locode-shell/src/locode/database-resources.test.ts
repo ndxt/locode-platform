@@ -13,6 +13,7 @@ import {
   readLocodeDatabaseMetadataSchema,
   readLocodeDatabasePhysicalSchema,
   scanLocodeDatabaseSchemaBundle,
+  syncLocodeDatabaseMetadataTables,
   testLocodeDatabaseConnection,
   unbindLocodeDatabaseResource,
   updateLocodeDatabaseResource,
@@ -37,9 +38,7 @@ describe('database resources adapters', () => {
       })),
     } as unknown as LocodeApiClient;
 
-    await expect(
-      listLocodeDatabaseResources(client, { applicationId: 'app-1' }),
-    ).resolves.toEqual([
+    await expect(listLocodeDatabaseResources(client, { applicationId: 'app-1' })).resolves.toEqual([
       {
         serviceId: 'svc-1',
         serviceName: '本地 PostgreSQL',
@@ -220,6 +219,25 @@ describe('database resources adapters', () => {
     expect(client.request).toHaveBeenCalledTimes(3);
   });
 
+  it('syncs selected tables into metadata through the reverse-engineering endpoint', async () => {
+    const client = {
+      request: vi.fn(async () => undefined),
+    } as unknown as LocodeApiClient;
+
+    await syncLocodeDatabaseMetadataTables(client, {
+      databaseId: 'svc-sync-meta-1',
+      tableNames: ['users', 'users', ' orders '],
+    });
+
+    expect(client.request).toHaveBeenCalledWith('/res/meta/syncTables', {
+      method: 'POST',
+      body: {
+        databaseId: 'svc-sync-meta-1',
+        tableNames: ['users', 'orders'],
+      },
+    });
+  });
+
   it('maps the global resource catalog into database resource summaries', async () => {
     const client = {
       request: vi.fn(async () => ({
@@ -269,17 +287,17 @@ describe('database resources adapters', () => {
       })),
     } as unknown as LocodeApiClient;
 
-    await expect(
-      getLocodeDatabaseResourceDetail(client, { resourceId: 'svc-3' }),
-    ).resolves.toEqual({
-      serviceId: 'svc-3',
-      serviceName: '编辑资源',
-      dbtype: 'mysql',
-      serviceUrl: 'jdbc:mysql://127.0.0.1:3306/demo',
-      serviceDesc: '联调',
-      username: 'root',
-      password: 'secret',
-    });
+    await expect(getLocodeDatabaseResourceDetail(client, { resourceId: 'svc-3' })).resolves.toEqual(
+      {
+        serviceId: 'svc-3',
+        serviceName: '编辑资源',
+        dbtype: 'mysql',
+        serviceUrl: 'jdbc:mysql://127.0.0.1:3306/demo',
+        serviceDesc: '联调',
+        username: 'root',
+        password: 'secret',
+      },
+    );
   });
 
   it('maps physical table list plus detail into a normalized physical snapshot', async () => {
@@ -684,28 +702,34 @@ describe('database resources adapters', () => {
     } as unknown as LocodeApiClient;
     const progress: Array<{ stage: string; current: number; total: number; message?: string }> = [];
 
-    const result = await scanLocodeDatabaseSchemaBundle(client, {
-      serviceId: 'svc-bundle-1',
-      serviceName: '三层库',
-      dbtype: 'postgresql',
-    }, {
-      concurrency: 1,
-      onProgress: (item) => {
-        progress.push({
-          stage: item.stage,
-          current: item.current,
-          total: item.total,
-          ...(item.message ? { message: item.message } : {}),
-        });
+    const result = await scanLocodeDatabaseSchemaBundle(
+      client,
+      {
+        serviceId: 'svc-bundle-1',
+        serviceName: '三层库',
+        dbtype: 'postgresql',
       },
-    });
+      {
+        concurrency: 1,
+        onProgress: (item) => {
+          progress.push({
+            stage: item.stage,
+            current: item.current,
+            total: item.total,
+            ...(item.message ? { message: item.message } : {}),
+          });
+        },
+      },
+    );
 
     expect(result.draft.tables[0]?.publishStatus).toBe('W');
     expect(result.draft.tables[0]?.columns).toHaveLength(1);
     expect(result.metadata.tables[0]?.tableName).toBe('CUSTOMER');
     expect(result.physical.tables[0]?.tableName).toBe('customer');
     expect(result.physical.tables[0]?.columns).toHaveLength(2);
-    expect(result.physicalDrift.tables.find((table) => table.tableName === 'CUSTOMER')?.status).toBe('different');
+    expect(
+      result.physicalDrift.tables.find((table) => table.tableName === 'CUSTOMER')?.status,
+    ).toBe('different');
     expect(result.physicalDrift.physicalOnlyCount).toBe(1);
     expect(result.physicalDrift.driftedTableCount).toBe(2);
     expect(result.physicalDrift.driftedColumnCount).toBe(1);
@@ -865,7 +889,9 @@ describe('database resources adapters', () => {
 });
 
 describe('createAndBindLocodeDatabaseResourceWorkflow', () => {
-  function createApi(overrides: Partial<LocodeDatabaseResourceApi> = {}): LocodeDatabaseResourceApi {
+  function createApi(
+    overrides: Partial<LocodeDatabaseResourceApi> = {},
+  ): LocodeDatabaseResourceApi {
     return {
       listResources: vi.fn(async () => []),
       listAllResources: vi.fn(async (_input: { topUnit: string }) => []),
@@ -889,6 +915,7 @@ describe('createAndBindLocodeDatabaseResourceWorkflow', () => {
       bindResource: vi.fn(async () => undefined),
       unbindResource: vi.fn(async () => undefined),
       deleteResource: vi.fn(async () => undefined),
+      syncTables: vi.fn(async () => undefined),
       readPhysicalSchema: vi.fn(async () => ({
         id: 'svc-1',
         name: '本地 PostgreSQL',
@@ -1007,9 +1034,9 @@ describe('createAndBindLocodeDatabaseResourceWorkflow', () => {
       }),
     });
 
-    await expect(
-      createAndBindLocodeDatabaseResourceWorkflow(api, workflowInput),
-    ).rejects.toThrow('资源绑定失败，已回滚创建：bind failed');
+    await expect(createAndBindLocodeDatabaseResourceWorkflow(api, workflowInput)).rejects.toThrow(
+      '资源绑定失败，已回滚创建：bind failed',
+    );
     expect(calls).toEqual(['list', 'test', 'create', 'bind', 'delete']);
   });
 

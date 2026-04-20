@@ -3,6 +3,7 @@ package net.locode.platform.resource.service.impl;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.CollectionsOpt;
+import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.database.metadata.*;
 import com.centit.support.database.utils.DBType;
@@ -224,11 +225,14 @@ public class MetaDataManagerImpl implements MetaDataManager {
         metaTable.setLastUpdator(recorder);
         if (tableId != null) {
             metaTable.setTableId(tableId);
+        } else if (StringUtils.isBlank(metaTable.getTableId())) {
+            metaTable.setTableId(UuidOpt.getUuidAsString22());
         }
         //列 添加 自动填充插件
         /*if(syncDBPretreatment!=null){
             syncDBPretreatment.pretreatmentTable(metaTable);
         }*/
+        metaTableDao.saveNewObject(metaTable);
         List<SimpleTableField> columns = insertNewTable.getColumns();
         int colOrder = 0;
         for (SimpleTableField tableField : columns) {
@@ -236,7 +240,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
             metaTable.addColumn(metaColumn);
         }
         metaTable.makeTableSummary();
-        metaTableDao.saveNewObject(metaTable);
+        metaTableDao.updateObject(metaTable);
     }
     private void addSyncData(String databaseCode, String recorder, List<SimpleTableInfo> insertNewTables) {
         for (SimpleTableInfo table : insertNewTables) {
@@ -257,7 +261,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
         /*if(syncDBPretreatment!=null){
             syncDBPretreatment.pretreatmentColumn(metaColumn);
         }*/
-        metaColumnDao.mergeObject(metaColumn);
+        metaColumnDao.saveNewObject(metaColumn);
         return metaColumn;
     }
 

@@ -10,6 +10,7 @@ import {
   type DatabaseResourceBindInput,
   type DatabaseDiffScanEnqueueInput,
   type DatabaseDiffScanResult,
+  type DatabaseMetadataSyncInput,
   type DatabaseSchemaBundle,
   type DatabaseSchemaBundleReadInput,
   type DatabaseResourceDraftOpenInput,
@@ -178,7 +179,7 @@ function clearMetadataTableOptionCache(options?: {
     return;
   }
 
-  const clearMatching = <T,>(cache: Map<string, T>) => {
+  const clearMatching = <T>(cache: Map<string, T>) => {
     for (const key of cache.keys()) {
       const [keyApplicationId, keyResourceId] = key.split(':', 2);
       if (applicationId && keyApplicationId !== applicationId) {
@@ -203,13 +204,11 @@ function buildDatabaseResourceOptionLabel(resource: DatabaseResourceSummary): st
   return `${resource.serviceName} (${typeLabel})`;
 }
 
-function buildMetadataTableOptionLabel(
-  option: LocodeDatabaseMetadataTableOption,
-): string {
+function buildMetadataTableOptionLabel(option: LocodeDatabaseMetadataTableOption): string {
   if (
-    option.tableLabelName
-    && option.tableLabelName.trim()
-    && option.tableLabelName.trim() !== option.tableName
+    option.tableLabelName &&
+    option.tableLabelName.trim() &&
+    option.tableLabelName.trim() !== option.tableName
   ) {
     return `${option.tableLabelName.trim()} (${option.tableName})`;
   }
@@ -296,7 +295,10 @@ function createPhysicalOnlyDrift(physical: PhysicalDatabaseSnapshot): PhysicalDr
   };
 }
 
-function createShallowSchemaBundle(resource: DatabaseResourceSummary, physical: PhysicalDatabaseSnapshot) {
+function createShallowSchemaBundle(
+  resource: DatabaseResourceSummary,
+  physical: PhysicalDatabaseSnapshot,
+) {
   const databaseType = mapBackendDatabaseTypeToDatabaseType(resource.dbtype);
   return createDatabaseSchemaBundle({
     draft: createEmptyDraftDatabaseSnapshot({
@@ -341,9 +343,12 @@ async function readShallowSchemaBundleOnce(
   if (!serviceId) {
     try {
       return {
-        schemaBundle: createShallowSchemaBundle(resource, await api.readPhysicalSchema(resource, {
-          includeColumns: false,
-        })),
+        schemaBundle: createShallowSchemaBundle(
+          resource,
+          await api.readPhysicalSchema(resource, {
+            includeColumns: false,
+          }),
+        ),
       };
     } catch (error) {
       return {
@@ -747,7 +752,9 @@ export async function openLocodeDatabaseResourceDraft(
     return await finalizeDraftOpen(context, resource, {
       ...(input.openTab !== undefined ? { openTab: input.openTab } : {}),
       schemaBundle: cachedAuthoritativeSchemaBundle,
-      schemaBundleSource: authoritativeSchemaSuccessReads.has(resource.serviceId) ? 'cached' : 'shallow',
+      schemaBundleSource: authoritativeSchemaSuccessReads.has(resource.serviceId)
+        ? 'cached'
+        : 'shallow',
     });
   }
 
@@ -787,20 +794,20 @@ export async function enqueueLocodeDatabaseDiffScan(
     return await existingRequest;
   }
 
-    if (input.force) {
-      authoritativeSchemaSuccessReads.delete(serviceId);
-    } else {
-      const cachedSchemaBundle = authoritativeSchemaSuccessReads.get(serviceId);
-      if (cachedSchemaBundle) {
-        const total =
-          cachedSchemaBundle.physical.tables.length
-          + cachedSchemaBundle.draft.tables.length
-          + cachedSchemaBundle.metadata.tables.length;
-        return {
-          taskId,
-          status: 'success',
-          message: `数据库 Diff 完成 ${total}/${total}`,
-        };
+  if (input.force) {
+    authoritativeSchemaSuccessReads.delete(serviceId);
+  } else {
+    const cachedSchemaBundle = authoritativeSchemaSuccessReads.get(serviceId);
+    if (cachedSchemaBundle) {
+      const total =
+        cachedSchemaBundle.physical.tables.length +
+        cachedSchemaBundle.draft.tables.length +
+        cachedSchemaBundle.metadata.tables.length;
+      return {
+        taskId,
+        status: 'success',
+        message: `数据库 Diff 完成 ${total}/${total}`,
+      };
     }
   }
 
@@ -858,9 +865,9 @@ export async function enqueueLocodeDatabaseDiffScan(
       shallowSchemaSuccessReads.set(serviceId, cloneDatabaseSchemaBundle(schemaBundle));
       shallowSchemaFailedReads.delete(serviceId);
       const total =
-        schemaBundle.physical.tables.length
-        + schemaBundle.draft.tables.length
-        + schemaBundle.metadata.tables.length;
+        schemaBundle.physical.tables.length +
+        schemaBundle.draft.tables.length +
+        schemaBundle.metadata.tables.length;
       const summaryMessage = `数据库 Diff 完成 ${total}/${total}`;
       taskStore.upsertTask({
         taskId,
@@ -934,6 +941,38 @@ export async function readCachedLocodeDatabaseSchemaBundle(
   return readCachedSchemaBundle(resource);
 }
 
+export async function syncLocodeDatabaseMetadataTables(
+  context: LocodeDatabaseCommandContext,
+  api: LocodeDatabaseResourceApi,
+  input: DatabaseMetadataSyncInput,
+): Promise<void> {
+  const resource = await resolveResourceForDraft(context, api, input);
+  if (!resource?.serviceId) {
+    return;
+  }
+
+  const tableNames = Array.from(
+    new Set(
+      input.tableNames
+        .map((tableName) => tableName.trim())
+        .filter((tableName) => tableName.length > 0),
+    ),
+  );
+  if (tableNames.length === 0) {
+    throw new Error('缺少需要同步的表名');
+  }
+
+  await api.syncTables({
+    databaseId: resource.serviceId,
+    tableNames,
+  });
+  clearPhysicalSchemaCache(resource.serviceId);
+  clearMetadataTableOptionCache({
+    ...(context.applicationId ? { applicationId: context.applicationId } : {}),
+    resourceId: resource.serviceId,
+  });
+}
+
 export async function getLocodeDatabaseResourceDetail(
   _context: LocodeDatabaseCommandContext,
   api: LocodeDatabaseResourceApi,
@@ -985,7 +1024,12 @@ export async function bindLocodeDatabaseResource(
   return await finalizeDraftOpen(context, workflowResult.resource, {
     openTab: input.openTab ?? true,
     ...(workflowResult.physicalSnapshot
-      ? { schemaBundle: createShallowSchemaBundle(workflowResult.resource, workflowResult.physicalSnapshot) }
+      ? {
+          schemaBundle: createShallowSchemaBundle(
+            workflowResult.resource,
+            workflowResult.physicalSnapshot,
+          ),
+        }
       : {}),
     ...(workflowResult.physicalSnapshot ? { schemaBundleSource: 'shallow' as const } : {}),
     ...(workflowResult.scanError ? { scanError: workflowResult.scanError } : {}),
@@ -1006,7 +1050,7 @@ export async function createAndBindLocodeDatabaseResource(
     resource: {
       ...input,
       topUnit,
-      },
+    },
   });
   clearBoundResourceOptionCache(applicationId);
   clearMetadataTableOptionCache({
@@ -1024,7 +1068,12 @@ export async function createAndBindLocodeDatabaseResource(
   return await finalizeDraftOpen(context, workflowResult.resource, {
     openTab: true,
     ...(workflowResult.physicalSnapshot
-      ? { schemaBundle: createShallowSchemaBundle(workflowResult.resource, workflowResult.physicalSnapshot) }
+      ? {
+          schemaBundle: createShallowSchemaBundle(
+            workflowResult.resource,
+            workflowResult.physicalSnapshot,
+          ),
+        }
       : {}),
     ...(workflowResult.physicalSnapshot ? { schemaBundleSource: 'shallow' as const } : {}),
     ...(workflowResult.scanError ? { scanError: workflowResult.scanError } : {}),
