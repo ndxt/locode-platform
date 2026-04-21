@@ -1,5 +1,6 @@
 import { ScenarioRuntimeView } from '../runtime/ScenarioRuntimeView';
 import type { PageSchema } from '@shenbi/schema';
+import type { GatewayExecutor } from '@shenbi/engine';
 import { usePageDebugRuntimeContext, usePageDebugStore } from '@shenbi/editor-ui';
 import { useMemo } from 'react';
 
@@ -13,6 +14,7 @@ interface PreviewCanvasStageProps {
   debugActive?: boolean;
   debugRunEpoch?: number;
   gatewayLoader?: (fileId: string) => Promise<Record<string, unknown>>;
+  gatewayExecutor?: GatewayExecutor;
   fileLoader?: (fileId: string) => Promise<PageSchema>;
   activeSubviewTreeId?: string;
   forcedOpenDialogId?: string;
@@ -29,6 +31,7 @@ export function PreviewCanvasStage(props: PreviewCanvasStageProps) {
     debugActive,
     debugRunEpoch,
     gatewayLoader,
+    gatewayExecutor,
     fileLoader,
     activeSubviewTreeId,
     forcedOpenDialogId,
@@ -64,6 +67,7 @@ export function PreviewCanvasStage(props: PreviewCanvasStageProps) {
           debugRunEpoch={effectiveDebugRunEpoch}
           designMode={!effectiveDebugActive}
           {...(gatewayLoader ? { gatewayLoader } : {})}
+          {...(gatewayExecutor ? { gatewayExecutor } : {})}
           {...(fileLoader ? { fileLoader } : {})}
           {...(activeSubviewTreeId ? { activeSubviewTreeId } : {})}
           {...(forcedOpenDialogId ? { forcedOpenDialogId } : {})}

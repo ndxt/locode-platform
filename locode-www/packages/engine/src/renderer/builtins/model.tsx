@@ -1,4 +1,12 @@
-import { createElement, useState, useEffect, useMemo, useCallback, useRef, type ReactElement } from 'react';
+import {
+  createElement,
+  useState,
+  useEffect,
+  useMemo,
+  useCallback,
+  useRef,
+  type ReactElement,
+} from 'react';
 import type { ActionChain, PageSchema, PropValue } from '@shenbi/schema';
 import { usePageRuntime } from '../../runtime/page-runtime';
 import { compileSchema } from '../../compiler/schema';
@@ -70,7 +78,11 @@ export function Model(props: ModelProps): ReactElement | null {
   if (shenbiNodeId !== undefined && shenbiNodeId !== null && shenbiNodeId !== '') {
     shellProps[SHENBI_NODE_ID] = shenbiNodeId;
   }
-  if (shenbiComponentType !== undefined && shenbiComponentType !== null && shenbiComponentType !== '') {
+  if (
+    shenbiComponentType !== undefined &&
+    shenbiComponentType !== null &&
+    shenbiComponentType !== ''
+  ) {
     shellProps[SHENBI_COMPONENT_TYPE] = shenbiComponentType;
   } else if (shellProps[SHENBI_NODE_ID]) {
     shellProps[SHENBI_COMPONENT_TYPE] = 'Model';
@@ -117,9 +129,7 @@ export function Model(props: ModelProps): ReactElement | null {
   if (!fileId) return null;
 
   if (loading) {
-    return wrapInShell(
-      createElement('div', { style: { padding: 8, color: '#999' } }, '加载中...'),
-    );
+    return wrapInShell(createElement('div', { style: { padding: 8, color: '#999' } }, '加载中...'));
   }
 
   if (error) {
@@ -169,7 +179,7 @@ function ModelContent({
   modelNodeId,
   designMode,
 }: ModelContentProps): ReactElement | null {
-  // 从父级 ShenbiContext 继承 gatewayLoader 和 fileLoader（尚未包进子 Context）
+  // 从父级 ShenbiContext 继承 gatewayLoader / gatewayExecutor / fileLoader
   const parentCtx = useShenbi();
 
   // 保持 eventHandlers 的稳定引用，避免子运行时不必要的重建
@@ -190,6 +200,7 @@ function ModelContent({
     params: hostParams,
     onEmit,
     ...(parentCtx.gatewayLoader ? { gatewayLoader: parentCtx.gatewayLoader } : {}),
+    ...(parentCtx.gatewayExecutor ? { gatewayExecutor: parentCtx.gatewayExecutor } : {}),
     ...(nestedModuleRegistry ? { nestedModuleRegistry } : {}),
   });
 
@@ -232,10 +243,20 @@ function ModelContent({
       mode: parentCtx.mode,
       ...(parentCtx.fileLoader ? { fileLoader: parentCtx.fileLoader } : {}),
       ...(parentCtx.gatewayLoader ? { gatewayLoader: parentCtx.gatewayLoader } : {}),
+      ...(parentCtx.gatewayExecutor ? { gatewayExecutor: parentCtx.gatewayExecutor } : {}),
       ...(parentCtx.getPopupContainer ? { getPopupContainer: parentCtx.getPopupContainer } : {}),
       ...(nestedModuleRegistry ? { nestedModuleRegistry } : {}),
     }),
-    [runtime, resolver, parentCtx.mode, parentCtx.fileLoader, parentCtx.gatewayLoader, parentCtx.getPopupContainer, nestedModuleRegistry],
+    [
+      runtime,
+      resolver,
+      parentCtx.mode,
+      parentCtx.fileLoader,
+      parentCtx.gatewayLoader,
+      parentCtx.gatewayExecutor,
+      parentCtx.getPopupContainer,
+      nestedModuleRegistry,
+    ],
   );
 
   const elements = Array.isArray(compiledBody)
@@ -243,9 +264,5 @@ function ModelContent({
     : createElement(NodeRenderer, { node: compiledBody });
 
   // 使用嵌套的 ShenbiContext 实现运行时隔离
-  return createElement(
-    ShenbiContext,
-    { value: contextValue as any },
-    elements
-  );
+  return createElement(ShenbiContext, { value: contextValue as any }, elements);
 }

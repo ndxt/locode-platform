@@ -5,8 +5,9 @@ import type {
   ExpressionContext,
   FormRule,
   PageSchema,
-  SchemaNode
+  SchemaNode,
 } from '@shenbi/schema';
+import type { GatewayRequest } from '../gateway/types';
 
 export interface CompiledExpression {
   fn: (ctx: ExpressionContext) => any;
@@ -69,7 +70,11 @@ export interface NestedModuleInvoker {
 export interface PageRuntime {
   state: Record<string, any>;
   dispatch: (action: StateAction) => void;
-  executeActions: (actions: ActionChain, eventData?: any, extraContext?: Record<string, any>) => Promise<void>;
+  executeActions: (
+    actions: ActionChain,
+    eventData?: any,
+    extraContext?: Record<string, any>,
+  ) => Promise<void>;
   getContext: (extra?: Partial<ExpressionContext>) => ExpressionContext;
   computed: Record<string, any>;
   dataSources: Record<string, any>;
@@ -86,6 +91,21 @@ export interface ComponentResolver {
 
 export type ShenbiRenderMode = 'design' | 'runtime';
 
+export type GatewayExecuteRequest = GatewayRequest;
+
+export interface GatewayExecuteResult {
+  status: number;
+  data: unknown;
+  logs: unknown[];
+  duration?: number;
+  error?: unknown;
+}
+
+export type GatewayExecutor = (
+  fileId: string,
+  request: GatewayExecuteRequest,
+) => Promise<GatewayExecuteResult>;
+
 export interface ShenbiContextValue {
   runtime: PageRuntime;
   resolver: ComponentResolver;
@@ -101,6 +121,8 @@ export interface ShenbiContextValue {
   fileLoader?: ((fileId: string) => Promise<PageSchema>) | undefined;
   /** 加载 Gateway 文档的加载器，嵌套页面（Model）需继承此配置以支持 callGateway 动作 */
   gatewayLoader?: ((fileId: string) => Promise<Record<string, unknown>>) | undefined;
+  /** 执行 Gateway 文件的执行器，宿主可接到后端 /dde/debug|run 接口 */
+  gatewayExecutor?: GatewayExecutor | undefined;
   /**
    * 当前页面内嵌套 Model 实例登记（key = 节点 id），供动作 callModuleMethod 解析。
    * 由 ShenbiPage 注入，Model 子页面挂载时写入。
