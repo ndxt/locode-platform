@@ -9,6 +9,7 @@ import {
   listLocodeAllDatabaseResources,
   listLocodeDatabaseMetadataTableOptions,
   listLocodeDatabaseResources,
+  readLocodeDatabaseTableData,
   readLocodeDatabaseDraftSchema,
   readLocodeDatabaseMetadataSchema,
   readLocodeDatabasePhysicalSchema,
@@ -238,6 +239,49 @@ describe('database resources adapters', () => {
     });
   });
 
+  it('reads table preview data through the metadata object query endpoint', async () => {
+    const client = {
+      request: vi.fn(async () => ({
+        objList: [
+          {
+            user_code: 'U0001',
+            user_name: '张三',
+          },
+        ],
+        pageDesc: {
+          pageNo: 2,
+          pageSize: 10,
+          totalRows: 36,
+        },
+      })),
+    } as unknown as LocodeApiClient;
+
+    await expect(
+      readLocodeDatabaseTableData(client, {
+        tableId: 'meta-table-1',
+        pageNo: 2,
+        pageSize: 10,
+      }),
+    ).resolves.toEqual({
+      rows: [
+        {
+          user_code: 'U0001',
+          user_name: '张三',
+        },
+      ],
+      pageNo: 2,
+      pageSize: 10,
+      total: 36,
+    });
+
+    expect(client.request).toHaveBeenCalledWith('/res/data/meta-table-1/list', {
+      query: {
+        pageNo: 2,
+        pageSize: 10,
+      },
+    });
+  });
+
   it('maps the global resource catalog into database resource summaries', async () => {
     const client = {
       request: vi.fn(async () => ({
@@ -363,7 +407,7 @@ describe('database resources adapters', () => {
           columns: [
             {
               name: 'CUSTOMER_ID',
-              type: 'integer(10)',
+              type: 'INT(10)',
               fieldType: 'integer',
               columnType: 'DECIMAL',
               maxLength: 10,
@@ -377,7 +421,7 @@ describe('database resources adapters', () => {
             },
             {
               name: 'CUSTOMER_NAME',
-              type: 'string(100)',
+              type: 'VARCHAR(100)',
               fieldType: 'string',
               columnType: 'VARCHAR',
               maxLength: 100,
@@ -606,7 +650,7 @@ describe('database resources adapters', () => {
           columns: [
             {
               name: 'CUSTOMER_ID',
-              type: 'integer(32)',
+              type: 'INT(32)',
               isPrimaryKey: true,
               notNull: true,
               comment: '客户主键',
@@ -615,7 +659,7 @@ describe('database resources adapters', () => {
             },
             {
               name: 'CUSTOMER_NAME',
-              type: 'string(100)',
+              type: 'VARCHAR(100)',
               comment: '客户名称',
               fieldLabelName: '客户名称',
             },
@@ -916,6 +960,11 @@ describe('createAndBindLocodeDatabaseResourceWorkflow', () => {
       unbindResource: vi.fn(async () => undefined),
       deleteResource: vi.fn(async () => undefined),
       syncTables: vi.fn(async () => undefined),
+      readTableData: vi.fn(async () => ({
+        rows: [],
+        pageNo: 1,
+        pageSize: 20,
+      })),
       readPhysicalSchema: vi.fn(async () => ({
         id: 'svc-1',
         name: '本地 PostgreSQL',

@@ -1,7 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it } from 'vitest';
+import { useDiagnosticStore } from '@shenbi/editor-ui';
 import { createGatewayPlugin } from './plugin';
 
 describe('createGatewayPlugin', () => {
+  beforeEach(() => {
+    useDiagnosticStore.getState().clearAllDiagnostics();
+  });
+
   it('creates manifest with correct id', () => {
     const plugin = createGatewayPlugin();
     expect(plugin.id).toBe('shenbi.plugin.gateway');
@@ -39,5 +44,42 @@ describe('createGatewayPlugin', () => {
     expect(providers).toHaveLength(1);
     expect(providers?.[0].id).toBe('shenbi.diagnostics.gateway');
     expect(providers?.[0].fileTypes).toEqual(['api']);
+  });
+
+  it('counts commandEnum node diagnostics in both outline and context badges', () => {
+    useDiagnosticStore.getState().replaceFileDiagnostics('api-1', {
+      gateway: [{
+        id: 'diag-command-enum',
+        level: 'error',
+        code: 'GW_COMMAND_ENUM_SELECTED_VALUE_MISSING',
+        message: '当前选择的数据不存在或无可用数据，请重新选择',
+        file: { id: 'api-1', type: 'api', name: 'demo.api.json' } as any,
+        anchors: {
+          fileId: 'api-1',
+          nodeId: 'query',
+          fieldKey: 'tableId',
+        },
+        chain: {
+          reference: 'api-1',
+          scope: 'gateway',
+          page: 'demo.api.json',
+        },
+      }],
+    });
+
+    const plugin = createGatewayPlugin();
+    const panels = plugin.contributes?.fileContextPanels ?? [];
+    const outline = panels.find((panel) => panel.id === 'outline');
+    const context = panels.find((panel) => panel.id === 'context');
+    const badgeContext = {
+      file: {
+        id: 'api-1',
+        name: 'demo.api.json',
+        type: 'api',
+      },
+    } as any;
+
+    expect(outline?.badgeCount?.(badgeContext)).toBe(1);
+    expect(context?.badgeCount?.(badgeContext)).toBe(1);
   });
 });

@@ -363,7 +363,9 @@
     "commandEnumMissingCommandId": "Command select is missing commandId",
     "commandEnumCommandUnavailable": "Host command service is unavailable",
     "commandEnumInvalidResult": "Command select returned an invalid result",
-    "commandEnumRequestFailed": "Failed to load command options"
+    "commandEnumRequestFailed": "Failed to load command options",
+    "commandEnumRequiredOptionsEmpty": "No metadata tables are available. Check whether backend data has been synced.",
+    "commandEnumSelectedValueMissing": "The selected item no longer exists or has no available data. Please choose again."
   },
   "empty": {
     "noProps": "This component has no declared props.",

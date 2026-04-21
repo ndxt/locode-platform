@@ -18,13 +18,9 @@ export type BackendDatabaseType =
   | 'shentong'
   | 'sqlite'
   | 'clickhouse';
-export type SchemaStatus = 'synced' | 'remote_only' | 'local_only' | 'different';
-export type DisplaySchemaStatus =
-  | 'synced'
-  | 'local_only'
-  | 'different'
-  | 'deleted_intent'
-  | 'remote_missing';
+export type SchemaStatus = 'synced' | 'different' | 'physical_only' | 'metadata_only';
+export type DisplaySchemaStatus = 'synced' | 'different' | 'out_of_sync';
+export type SchemaSource = 'metadata' | 'physical' | 'both';
 
 export interface DeleteIntentAction {
   kind: 'table' | 'column';
@@ -297,10 +293,11 @@ export interface DisplayTableNodeData extends TableNodeData {
   columns: DisplayColumn[];
   schemaStatus: SchemaStatus;
   displayStatus: DisplaySchemaStatus;
-  statusOrigin: 'remote' | 'local' | 'both';
+  statusOrigin: SchemaSource;
   isRemoteProjection?: boolean;
   projectionSource?: 'metadata' | 'physical';
   publishStatus?: DraftPublishStatus;
+  hasDraftTable?: boolean;
   physicalDriftStatus?: PhysicalDriftStatus;
   isReadonly?: boolean;
 }
@@ -397,8 +394,8 @@ export interface ColumnCompareState {
   tableName: string;
   columnName: string;
   status: SchemaStatus;
-  source: 'remote' | 'local' | 'both';
-  localColumn?: DraftColumnSnapshot;
+  source: SchemaSource;
+  localColumn?: DraftColumnSnapshot | PhysicalColumnSnapshot;
   remoteColumn?: MetadataColumnSnapshot;
   displayStatus: DisplaySchemaStatus;
 }
@@ -406,7 +403,7 @@ export interface ColumnCompareState {
 export interface TableCompareState {
   tableName: string;
   status: SchemaStatus;
-  source: 'remote' | 'local' | 'both';
+  source: SchemaSource;
   localNodeId?: string;
   draftTableId?: string;
   metadataTableId?: string;
@@ -414,6 +411,7 @@ export interface TableCompareState {
   columns: ColumnCompareState[];
   displayStatus: DisplaySchemaStatus;
   publishStatus?: DraftPublishStatus;
+  hasDraftTable?: boolean;
   physicalDriftStatus?: PhysicalDriftStatus;
 }
 
@@ -447,6 +445,19 @@ export interface DatabaseResourceDraftOpenInput {
 export interface DatabaseSchemaBundleReadInput {
   resource?: DatabaseResourceSummary;
   fileId?: string;
+}
+
+export interface DatabaseTableDataReadInput {
+  tableId: string;
+  pageNo?: number;
+  pageSize?: number;
+}
+
+export interface DatabaseTableDataReadResult {
+  rows: Array<Record<string, unknown>>;
+  pageNo: number;
+  pageSize: number;
+  total?: number;
 }
 
 export interface DatabaseMetadataSyncInput extends DatabaseSchemaBundleReadInput {

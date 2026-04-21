@@ -2844,7 +2844,23 @@ function PropertyField({
         ? t('props.commandEnumLoadFailed')
         : t('empty.commandEnumOptions')
     : undefined;
-  const fieldError = error ?? commandError;
+  const commandSelectionMissing = isCommandSelect
+    && !commandLoading
+    && isEnumPrimitiveValue(value)
+    && value !== ''
+    && !commandResult.options.some((option) => areEnumValuesEqual(option.value, value));
+  const derivedCommandError = commandError
+    ?? (
+      isCommandSelect
+      && !commandLoading
+      && required
+      && commandResult.options.length === 0
+        ? t('errors.commandEnumRequiredOptionsEmpty')
+        : commandSelectionMissing
+          ? t('errors.commandEnumSelectedValueMissing')
+          : undefined
+    );
+  const fieldError = error ?? derivedCommandError;
   const useExpressionInput = isExpression && (controlType === 'input' || controlType === 'textarea');
   const labelClassName = `text-[10px] uppercase block mb-1 flex justify-between items-center whitespace-nowrap overflow-hidden ${
     fieldError ? 'text-red-500' : 'text-text-secondary'

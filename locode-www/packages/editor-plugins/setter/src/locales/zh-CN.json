@@ -363,7 +363,9 @@
     "commandEnumMissingCommandId": "命令型下拉缺少 commandId 配置",
     "commandEnumCommandUnavailable": "当前宿主命令服务不可用",
     "commandEnumInvalidResult": "命令型下拉返回结果无效",
-    "commandEnumRequestFailed": "命令型下拉加载失败"
+    "commandEnumRequestFailed": "命令型下拉加载失败",
+    "commandEnumRequiredOptionsEmpty": "当前没有可用的元数据表，请先确认后台是否已同步数据",
+    "commandEnumSelectedValueMissing": "当前选择的数据不存在或无可用数据，请重新选择"
   },
   "empty": {
     "noProps": "该组件未声明 props。",

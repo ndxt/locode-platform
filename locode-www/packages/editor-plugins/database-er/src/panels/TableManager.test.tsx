@@ -33,8 +33,8 @@ describe('TableManager', () => {
           {
             name: 'REMOTE_ONLY',
             type: 'VARCHAR(20)',
-            schemaStatus: 'remote_only',
-            displayStatus: 'remote_missing',
+            schemaStatus: 'metadata_only',
+            displayStatus: 'out_of_sync',
             isProjected: true,
           },
         ],
@@ -81,14 +81,14 @@ describe('TableManager', () => {
             name: 'ORDER_ID',
             type: 'INT',
             isPrimaryKey: true,
-            schemaStatus: 'remote_only',
-            displayStatus: 'remote_missing',
+            schemaStatus: 'metadata_only',
+            displayStatus: 'out_of_sync',
             isProjected: true,
           },
         ],
-        schemaStatus: 'remote_only',
-        displayStatus: 'remote_missing',
-        statusOrigin: 'remote',
+        schemaStatus: 'metadata_only',
+        displayStatus: 'out_of_sync',
+        statusOrigin: 'metadata',
         isRemoteProjection: true,
         isReadonly: true,
       },
@@ -107,8 +107,7 @@ describe('TableManager', () => {
       />,
     );
 
-    expect(screen.getByRole('button', { name: '添加字段' })).toBeDisabled();
-    fireEvent.click(screen.getByRole('button', { name: '添加字段' }));
+    expect(screen.queryByRole('button', { name: '添加字段' })).not.toBeInTheDocument();
     expect(screen.queryByText('状态')).not.toBeInTheDocument();
     expect(container.querySelector('.ant-btn-dangerous')).toBeNull();
     expect(onUpdateColumns).not.toHaveBeenCalled();
@@ -127,13 +126,13 @@ describe('TableManager', () => {
             name: 'USER_CODE',
             type: 'string(100)',
             fieldLabelName: '用户编码',
-            schemaStatus: 'synced',
-            displayStatus: 'synced',
+            schemaStatus: 'physical_only',
+            displayStatus: 'out_of_sync',
           },
         ],
-        schemaStatus: 'synced',
-        displayStatus: 'synced',
-        statusOrigin: 'both',
+        schemaStatus: 'physical_only',
+        displayStatus: 'out_of_sync',
+        statusOrigin: 'physical',
       },
     };
     const onSyncMetadata = vi.fn();
@@ -158,5 +157,77 @@ describe('TableManager', () => {
 
     fireEvent.click(screen.getByRole('button', { name: /同\s*步/ }));
     expect(onSyncMetadata).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders remote metadata table data in the data tab', () => {
+    const documentNode: TableNode = {
+      id: 'table-data-1',
+      type: 'table',
+      position: { x: 0, y: 0 },
+      data: {
+        tableName: 'USERS',
+        columns: [{ name: 'USER_CODE', type: 'string(100)', isPrimaryKey: true }],
+      },
+    };
+    const displayNode: DisplayTableNode = {
+      ...documentNode,
+      data: {
+        tableName: 'USERS',
+        tableLabelName: '用户表',
+        columns: [
+          {
+            name: 'USER_CODE',
+            type: 'string(100)',
+            fieldLabelName: '用户编码',
+            isPrimaryKey: true,
+            schemaStatus: 'synced',
+            displayStatus: 'synced',
+          },
+        ],
+        schemaStatus: 'synced',
+        displayStatus: 'synced',
+        statusOrigin: 'both',
+      },
+    };
+    const onRefreshTableData = vi.fn();
+    const onTableDataPageChange = vi.fn();
+
+    render(
+      <TableManager
+        documentNode={documentNode}
+        displayNode={displayNode}
+        tableDataMode="remote"
+        tableDataResult={{
+          rows: [
+            {
+              user_code: 'U0001',
+              user_name: '张三',
+            },
+          ],
+          pageNo: 1,
+          pageSize: 20,
+          total: 1,
+        }}
+        hasRemoteTableDataSource
+        onRefreshTableData={onRefreshTableData}
+        onTableDataPageChange={onTableDataPageChange}
+        onClose={() => {}}
+        onUpdateColumns={() => {}}
+        onUpdateTableName={() => {}}
+      />,
+    );
+
+    fireEvent.click(screen.getByText('数据'));
+
+    expect(screen.getByText('数据预览')).toBeInTheDocument();
+    expect(screen.queryByText('SQL查询')).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '刷新' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: /user_code/ })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: /user_name/ })).toBeInTheDocument();
+    expect(screen.getByText('U0001')).toBeInTheDocument();
+    expect(screen.getByText('张三')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '刷新' }));
+    expect(onRefreshTableData).toHaveBeenCalledTimes(1);
   });
 });

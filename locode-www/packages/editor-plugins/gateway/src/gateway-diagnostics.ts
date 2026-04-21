@@ -4,6 +4,11 @@ import type {
   EditorDiagnostic,
   EditorDiagnosticAnchor,
 } from '@shenbi/editor-plugin-api';
+import type {
+  ContractCommandEnumOption,
+  ContractCommandEnumResult,
+  ContractProp,
+} from '@shenbi/schema';
 import { applyGatewayMetaToDocument, isHttpGatewayTaskType } from './backend-flow';
 import { buildGatewayContextProjection, getSchemaPathSegments, isGatewaySchemaPathValid } from './gateway-context';
 import type { GatewayDocumentSchema, GatewayNodeKind, GatewayTaskType } from './types';
@@ -12,8 +17,120 @@ import { isPortTypeCompatible } from './validation';
 
 export const GATEWAY_DIAGNOSTIC_PROVIDER_ID = 'shenbi.diagnostics.gateway';
 
+const COMMAND_ENUM_SELECTED_VALUE_MISSING_CODE = 'GW_COMMAND_ENUM_SELECTED_VALUE_MISSING';
+const COMMAND_ENUM_REQUIRED_OPTIONS_EMPTY_CODE = 'GW_COMMAND_ENUM_REQUIRED_OPTIONS_EMPTY';
+const COMMAND_ENUM_SELECTED_VALUE_MISSING_MESSAGE = '当前选择的数据不存在或无可用数据，请重新选择';
+const COMMAND_ENUM_REQUIRED_OPTIONS_EMPTY_MESSAGE = '当前无可用数据，请重新选择';
+
+type CommandEnumPrimitive = string | number | boolean;
+
+type CommandEnumResolution =
+  | { status: 'ok'; result: ContractCommandEnumResult }
+  | { status: 'skip' };
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isEnumPrimitiveValue(value: unknown): value is CommandEnumPrimitive {
+  return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean';
+}
+
+function isCommandEnumOption(value: unknown): value is ContractCommandEnumOption {
+  return Boolean(
+    value
+    && typeof value === 'object'
+    && 'value' in value
+    && isEnumPrimitiveValue((value as { value?: unknown }).value)
+    && typeof (value as { label?: unknown }).label === 'string',
+  );
+}
+
+function normalizeCommandEnumResult(value: unknown): ContractCommandEnumResult | undefined {
+  if (!value || typeof value !== 'object' || !Array.isArray((value as { options?: unknown[] }).options)) {
+    return undefined;
+  }
+  const rawOptions = (value as { options: unknown[] }).options;
+  const options = rawOptions
+    .filter((option): option is ContractCommandEnumOption => isCommandEnumOption(option))
+    .map((option) => ({
+      value: option.value,
+      label: option.label,
+      ...(typeof option.groupLabel === 'string' && option.groupLabel.trim()
+        ? { groupLabel: option.groupLabel.trim() }
+        : {}),
+      ...(option.disabled === true ? { disabled: true } : {}),
+    }));
+  if (rawOptions.length > 0 && options.length === 0) {
+    return undefined;
+  }
+  return { options };
+}
+
+function normalizeSetterConfig(prop: ContractProp) {
+  if (!prop.setter) {
+    return undefined;
+  }
+  if (typeof prop.setter === 'string') {
+    return { type: prop.setter };
+  }
+  return prop.setter;
+}
+
+function areEnumValuesEqual(left: unknown, right: unknown): boolean {
+  if (Object.is(left, right)) {
+    return true;
+  }
+  if (isEnumPrimitiveValue(left) && isEnumPrimitiveValue(right)) {
+    return String(left) === String(right);
+  }
+  return false;
+}
+
+function createFieldAnchorKey(nodeId: string, fieldKey: string): string {
+  return `${nodeId}:${fieldKey}`;
+}
+
+function isNonEmptyEnumValue(value: unknown): value is CommandEnumPrimitive {
+  return isEnumPrimitiveValue(value) && !(typeof value === 'string' && value.trim() === '');
+}
+
+async function resolveCommandEnum(
+  context: DiagnosticProviderContext,
+  commandId: string,
+  commandPayload: Record<string, unknown> | undefined,
+  cache: Map<string, Promise<CommandEnumResolution>>,
+): Promise<CommandEnumResolution> {
+  const executeCommand = context.pluginContext?.commands?.execute;
+  if (!executeCommand) {
+    return { status: 'skip' };
+  }
+
+  let payloadKey = 'null';
+  try {
+    payloadKey = JSON.stringify(commandPayload ?? null);
+  } catch {
+    payloadKey = '__unserializable__';
+  }
+
+  const cacheKey = `${commandId}:${payloadKey}`;
+  const cached = cache.get(cacheKey);
+  if (cached) {
+    return cached;
+  }
+
+  const request = Promise.resolve()
+    .then(() => executeCommand(commandId, commandPayload))
+    .then((result) => {
+      const normalized = normalizeCommandEnumResult(result);
+      return normalized
+        ? { status: 'ok', result: normalized } satisfies CommandEnumResolution
+        : { status: 'skip' } satisfies CommandEnumResolution;
+    })
+    .catch(() => ({ status: 'skip' } satisfies CommandEnumResolution));
+
+  cache.set(cacheKey, request);
+  return request;
 }
 
 function isGatewayDocumentSchema(value: unknown): value is GatewayDocumentSchema {
@@ -177,10 +294,14 @@ function collectRequiredNodeDiagnostics(
   context: DiagnosticProviderContext,
   document: GatewayDocumentSchema,
   output: EditorDiagnostic[],
+  suppressedFields: Set<string> = new Set(),
 ) {
   for (const node of document.nodes) {
     const requiredFields = REQUIRED_NODE_FIELDS[node.kind] ?? [];
     for (const field of requiredFields) {
+      if (suppressedFields.has(createFieldAnchorKey(node.id, field))) {
+        continue;
+      }
       if (isMissingValue(node.config[field])) {
         output.push(createDiagnostic(
           context,
@@ -191,6 +312,70 @@ function collectRequiredNodeDiagnostics(
       }
     }
   }
+}
+
+async function collectCommandEnumDiagnostics(
+  context: DiagnosticProviderContext,
+  document: GatewayDocumentSchema,
+  output: EditorDiagnostic[],
+): Promise<Set<string>> {
+  const suppressedRequiredFields = new Set<string>();
+  const cache = new Map<string, Promise<CommandEnumResolution>>();
+
+  for (const node of document.nodes) {
+    const contract = getNodeContract(node.kind);
+    const props = contract.props ?? {};
+
+    for (const [fieldKey, prop] of Object.entries(props)) {
+      const setter = normalizeSetterConfig(prop);
+      if (setter?.type !== 'commandEnum') {
+        continue;
+      }
+
+      const commandId = setter.commandId?.trim();
+      if (!commandId) {
+        continue;
+      }
+
+      const resolved = await resolveCommandEnum(
+        context,
+        commandId,
+        setter.commandPayload,
+        cache,
+      );
+      if (resolved.status !== 'ok') {
+        continue;
+      }
+
+      const rawValue = node.config[fieldKey];
+      const anchor = createNodeAnchor(context.file.id, node.id, fieldKey);
+
+      if (
+        isNonEmptyEnumValue(rawValue)
+        && !resolved.result.options.some((option) => areEnumValuesEqual(option.value, rawValue))
+      ) {
+        output.push(createDiagnostic(
+          context,
+          COMMAND_ENUM_SELECTED_VALUE_MISSING_CODE,
+          COMMAND_ENUM_SELECTED_VALUE_MISSING_MESSAGE,
+          anchor,
+        ));
+        continue;
+      }
+
+      if (prop.required === true && isMissingValue(rawValue) && resolved.result.options.length === 0) {
+        suppressedRequiredFields.add(createFieldAnchorKey(node.id, fieldKey));
+        output.push(createDiagnostic(
+          context,
+          COMMAND_ENUM_REQUIRED_OPTIONS_EMPTY_CODE,
+          COMMAND_ENUM_REQUIRED_OPTIONS_EMPTY_MESSAGE,
+          anchor,
+        ));
+      }
+    }
+  }
+
+  return suppressedRequiredFields;
 }
 
 function collectConnectionDiagnostics(
@@ -422,7 +607,9 @@ function collectContextParseDiagnostics(
   }
 }
 
-export function collectGatewayDiagnostics(context: DiagnosticProviderContext): EditorDiagnostic[] {
+export async function collectGatewayDiagnostics(
+  context: DiagnosticProviderContext,
+): Promise<EditorDiagnostic[]> {
   if (context.file.type !== 'api' || !isGatewayDocumentSchema(context.content)) {
     return [];
   }
@@ -431,7 +618,8 @@ export function collectGatewayDiagnostics(context: DiagnosticProviderContext): E
   const diagnostics: EditorDiagnostic[] = [];
 
   collectMetaDiagnostics(context, document, diagnostics);
-  collectRequiredNodeDiagnostics(context, document, diagnostics);
+  const suppressedRequiredFields = await collectCommandEnumDiagnostics(context, document, diagnostics);
+  collectRequiredNodeDiagnostics(context, document, diagnostics, suppressedRequiredFields);
   collectConnectionDiagnostics(context, document, diagnostics);
   collectStructuredReferenceDiagnostics(context, document, diagnostics);
   collectContextParseDiagnostics(context, document, diagnostics);
@@ -443,5 +631,5 @@ export const gatewayDiagnosticProvider: DiagnosticProviderContribution = {
   id: GATEWAY_DIAGNOSTIC_PROVIDER_ID,
   order: 20,
   fileTypes: ['api'],
-  provide: (context) => collectGatewayDiagnostics(context),
+  provide: async (context) => collectGatewayDiagnostics(context),
 };

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { collectGatewayDiagnostics } from './gateway-diagnostics';
 import type { GatewayDocumentSchema } from './types';
 
@@ -27,8 +27,8 @@ function createContextDocument(document: GatewayDocumentSchema) {
 }
 
 describe('collectGatewayDiagnostics', () => {
-  it('reports missing required node fields with node anchors', () => {
-    const diagnostics = collectGatewayDiagnostics(createContextDocument(createDocument({
+  it('reports missing required node fields with node anchors', async () => {
+    const diagnostics = await collectGatewayDiagnostics(createContextDocument(createDocument({
       nodes: [
         { id: 'query', kind: 'query', label: '查询项目', position: { x: 0, y: 0 }, config: {} },
       ],
@@ -45,8 +45,210 @@ describe('collectGatewayDiagnostics', () => {
     ]));
   });
 
-  it('reports invalid structured references against inferred schema roots', () => {
-    const diagnostics = collectGatewayDiagnostics(createContextDocument(createDocument({
+  it('reports commandEnum diagnostics when a saved selection no longer exists', async () => {
+    const execute = vi.fn(async () => ({
+      options: [
+        { value: 'meta_customer', label: '客户 (CUSTOMER)' },
+      ],
+    }));
+
+    const diagnostics = await collectGatewayDiagnostics({
+      ...createContextDocument(createDocument({
+        nodes: [
+          {
+            id: 'query',
+            kind: 'query',
+            label: '查询项目',
+            position: { x: 0, y: 0 },
+            config: {
+              tableId: 'legacy-table',
+              queryType: 'get',
+            },
+          },
+        ],
+      })),
+      pluginContext: {
+        commands: {
+          execute,
+        },
+      } as any,
+    });
+
+    expect(execute).toHaveBeenCalledWith('locode.database.listMetadataTableOptions', undefined);
+    expect(diagnostics).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        code: 'GW_COMMAND_ENUM_SELECTED_VALUE_MISSING',
+        message: '当前选择的数据不存在或无可用数据，请重新选择',
+        anchors: expect.objectContaining({
+          nodeId: 'query',
+          fieldKey: 'tableId',
+        }),
+      }),
+    ]));
+  });
+
+  it('reports empty-option diagnostics instead of required for commandEnum required fields', async () => {
+    const diagnostics = await collectGatewayDiagnostics({
+      ...createContextDocument(createDocument({
+        nodes: [
+          {
+            id: 'query',
+            kind: 'query',
+            label: '查询项目',
+            position: { x: 0, y: 0 },
+            config: {
+              tableId: '',
+              queryType: 'get',
+            },
+          },
+        ],
+      })),
+      pluginContext: {
+        commands: {
+          execute: vi.fn(async () => ({ options: [] })),
+        },
+      } as any,
+    });
+
+    expect(diagnostics).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        code: 'GW_COMMAND_ENUM_REQUIRED_OPTIONS_EMPTY',
+        message: '当前无可用数据，请重新选择',
+        anchors: expect.objectContaining({
+          nodeId: 'query',
+          fieldKey: 'tableId',
+        }),
+      }),
+    ]));
+    expect(diagnostics).not.toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        code: 'GW_NODE_REQUIRED_query_tableId',
+      }),
+    ]));
+  });
+
+  it('keeps required diagnostics when commandEnum fields still have selectable options', async () => {
+    const diagnostics = await collectGatewayDiagnostics({
+      ...createContextDocument(createDocument({
+        nodes: [
+          {
+            id: 'query',
+            kind: 'query',
+            label: '查询项目',
+            position: { x: 0, y: 0 },
+            config: {
+              tableId: '',
+              queryType: 'get',
+            },
+          },
+        ],
+      })),
+      pluginContext: {
+        commands: {
+          execute: vi.fn(async () => ({
+            options: [{ value: 'meta_customer', label: '客户 (CUSTOMER)' }],
+          })),
+        },
+      } as any,
+    });
+
+    expect(diagnostics).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        code: 'GW_NODE_REQUIRED_query_tableId',
+        anchors: expect.objectContaining({
+          nodeId: 'query',
+          fieldKey: 'tableId',
+        }),
+      }),
+    ]));
+    expect(diagnostics).not.toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        code: 'GW_COMMAND_ENUM_REQUIRED_OPTIONS_EMPTY',
+      }),
+    ]));
+  });
+
+  it('does not report commandEnum document errors when command execution fails', async () => {
+    const diagnostics = await collectGatewayDiagnostics({
+      ...createContextDocument(createDocument({
+        nodes: [
+          {
+            id: 'query',
+            kind: 'query',
+            label: '查询项目',
+            position: { x: 0, y: 0 },
+            config: {
+              tableId: 'legacy-table',
+              queryType: 'get',
+            },
+          },
+        ],
+      })),
+      pluginContext: {
+        commands: {
+          execute: vi.fn(async () => {
+            throw new Error('boom');
+          }),
+        },
+      } as any,
+    });
+
+    expect(diagnostics).not.toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        code: 'GW_COMMAND_ENUM_SELECTED_VALUE_MISSING',
+      }),
+      expect.objectContaining({
+        code: 'GW_COMMAND_ENUM_REQUIRED_OPTIONS_EMPTY',
+      }),
+    ]));
+    expect(diagnostics).toEqual([]);
+  });
+
+  it('memoizes identical commandEnum lookups within one diagnostic pass', async () => {
+    const execute = vi.fn(async () => ({
+      options: [{ value: 'meta_customer', label: '客户 (CUSTOMER)' }],
+    }));
+
+    const diagnostics = await collectGatewayDiagnostics({
+      ...createContextDocument(createDocument({
+        nodes: [
+          {
+            id: 'query-1',
+            kind: 'query',
+            label: '查询一',
+            position: { x: 0, y: 0 },
+            config: {
+              tableId: 'legacy-table-1',
+              queryType: 'get',
+            },
+          },
+          {
+            id: 'query-2',
+            kind: 'query',
+            label: '查询二',
+            position: { x: 220, y: 0 },
+            config: {
+              tableId: 'legacy-table-2',
+              queryType: 'get',
+            },
+          },
+        ],
+      })),
+      pluginContext: {
+        commands: {
+          execute,
+        },
+      } as any,
+    });
+
+    expect(execute).toHaveBeenCalledTimes(1);
+    expect(
+      diagnostics.filter((diagnostic) => diagnostic.code === 'GW_COMMAND_ENUM_SELECTED_VALUE_MISSING'),
+    ).toHaveLength(2);
+  });
+
+  it('reports invalid structured references against inferred schema roots', async () => {
+    const diagnostics = await collectGatewayDiagnostics(createContextDocument(createDocument({
       nodes: [
         {
           id: 'define',
@@ -87,8 +289,8 @@ describe('collectGatewayDiagnostics', () => {
     ]));
   });
 
-  it('reports edge diagnostics when a target input has multiple incoming edges', () => {
-    const diagnostics = collectGatewayDiagnostics(createContextDocument(createDocument({
+  it('reports edge diagnostics when a target input has multiple incoming edges', async () => {
+    const diagnostics = await collectGatewayDiagnostics(createContextDocument(createDocument({
       nodes: [
         { id: 'left', kind: 'query', label: '左查询', position: { x: 0, y: 0 }, config: { tableId: 't1' } },
         { id: 'right', kind: 'query', label: '右查询', position: { x: 0, y: 140 }, config: { tableId: 't2' } },
@@ -110,8 +312,8 @@ describe('collectGatewayDiagnostics', () => {
     ]));
   });
 
-  it('reports context parse degradation for invalid define-data json', () => {
-    const diagnostics = collectGatewayDiagnostics(createContextDocument(createDocument({
+  it('reports context parse degradation for invalid define-data json', async () => {
+    const diagnostics = await collectGatewayDiagnostics(createContextDocument(createDocument({
       nodes: [
         {
           id: 'define',
@@ -136,8 +338,8 @@ describe('collectGatewayDiagnostics', () => {
     ]));
   });
 
-  it('only validates typedValue references when returnData is variable mode', () => {
-    const diagnostics = collectGatewayDiagnostics(createContextDocument(createDocument({
+  it('only validates typedValue references when returnData is variable mode', async () => {
+    const diagnostics = await collectGatewayDiagnostics(createContextDocument(createDocument({
       nodes: [
         { id: 'start', kind: 'start', label: '开始', position: { x: 0, y: 0 }, config: {} },
         {
@@ -206,8 +408,8 @@ describe('collectGatewayDiagnostics', () => {
     ]));
   });
 
-  it('validates variable references inside typedValue list-as-map rows', () => {
-    const diagnostics = collectGatewayDiagnostics(createContextDocument(createDocument({
+  it('validates variable references inside typedValue list-as-map rows', async () => {
+    const diagnostics = await collectGatewayDiagnostics(createContextDocument(createDocument({
       nodes: [
         { id: 'start', kind: 'start', label: '开始', position: { x: 0, y: 0 }, config: {} },
         {

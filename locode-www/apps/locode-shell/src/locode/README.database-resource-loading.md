@@ -1,40 +1,71 @@
 # 数据库资源加载读侧维护说明
 
-这份文档只覆盖数据库资源的**加载读侧**，不覆盖资源创建/绑定/解绑、表编辑/发布等写链路。
+这份文档覆盖数据库资源在前端的**读侧链路**，重点说明：
 
-目标是把当前实现讲清楚：从 UI 触发，到 host command，到真实请求，到标准化模型，到 compare 与画布消费。后续改接口、改类型、改 Diff 逻辑时，先看这份文档。
+- UI 如何打开数据库资源
+- host command 如何组织 shallow / authoritative 读取
+- 三层快照如何标准化
+- 当前 `ER` 画布到底按哪两层数据上色
+- 数据预览和“同步到元数据”按钮分别依赖什么
+
+不展开资源创建/绑定/解绑等流程，只在必要处提到和读侧直接相关的接口。
 
 关联实现：
 
 - host 命令与缓存编排：[database-resource-host.ts](./database-resource-host.ts)
 - 接口请求与 DTO 归一化：[database-resources.ts](./database-resources.ts)
-- 主 compare 与状态计算：[compare.ts](../../../../packages/editor-plugins/database-er/src/compare.ts)
-- 画布加载与后台 Diff 触发：[ErCanvas.tsx](../../../../packages/editor-plugins/database-er/src/components/ErCanvas.tsx)
-- 资源侧边栏加载入口：[DatabaseSidebarPanel.tsx](../../../../packages/editor-plugins/database-er/src/panels/DatabaseSidebarPanel.tsx)
+- 主 compare 与显示投影：[compare.ts](../../../../packages/editor-plugins/database-er/src/compare.ts)
+- schema bundle 同步到 `.db` 文档：[adapters.ts](../../../../packages/editor-plugins/database-er/src/adapters.ts)
+- 画布加载、Diff、数据预览、同步按钮：[ErCanvas.tsx](../../../../packages/editor-plugins/database-er/src/components/ErCanvas.tsx)
+- 表抽屉：[TableManager.tsx](../../../../packages/editor-plugins/database-er/src/panels/TableManager.tsx)
 
-## 1. 加载入口与职责分层
+## 1. 当前固定边界
+
+当前实现有几个固定约束，改逻辑前先确认是不是要动这些边界：
+
+- UI 不直接调用后端接口，只通过 host command。
+- host 层负责：
+  - 打开隐藏 `.db` 草稿文件
+  - 复用 shallow / authoritative 缓存
+  - 发起后台权威扫描
+  - 暴露数据预览和 `syncTables` 命令
+- adapter 层负责把后端返回体归一成三层快照：
+  - `DraftDatabaseSnapshot`
+  - `MetadataDatabaseSnapshot`
+  - `PhysicalDatabaseSnapshot`
+- 主 compare 已固定为：`physical vs metadata`
+- `draft` 不再决定主 compare 状态，只保留辅助信息：
+  - `publishStatus`
+  - `hasDraftTable`
+  - `.db` 里本地视口、分组、节点位置等编辑器私有状态
+- 画布节点基线固定优先级：
+  - 先用 `metadata`
+  - 没有元数据时退到 `physical`
+  - 两者都没有时才退到 `draft`
+
+因此现在页面主色语义是：
+
+- 蓝色：真实库和元数据一致
+- 橙色：真实库和元数据都存在，但结构不同
+- 灰色：只存在于一边，未对齐
+
+草稿是否存在，不再把节点变成绿色。
+
+## 2. 加载入口与职责分层
 
 | 层级 | 入口/文件 | 当前职责 |
 | --- | --- | --- |
 | UI 入口 | `DatabaseSidebarPanel`、`ErCanvas` | 打开资源、触发首开 hydration、触发手动 Diff、消费 compare 结果 |
-| host command | `locode.database.openResourceDraft`、`locode.database.enqueueDiffScan`、`locode.database.readCachedSchemaBundle` | 把 UI 和宿主读链路隔离开，不让插件直接碰 `LocodeApiClient` |
-| host 编排 | `database-resource-host.ts` | 资源解析、内部 `.db` 草稿复用、shallow/authoritative 缓存、后台任务、去重、防抖 |
-| adapter / request | `database-resources.ts` | 发真实请求、把后端返回体归一到三层快照、计算物理漂移 |
-| compare / UI 模型 | `compare.ts`、`types.ts` | 计算主 Diff、生成画布可消费状态、区分草稿差异和真实库漂移 |
+| host command | `locode.database.openResourceDraft`、`locode.database.enqueueDiffScan`、`locode.database.readCachedSchemaBundle`、`locode.database.readTableData`、`locode.database.syncTables` | 隔离 UI 与后端调用 |
+| host 编排 | `database-resource-host.ts` | 资源解析、隐藏 `.db` 草稿复用、缓存、后台任务、去重 |
+| adapter / request | `database-resources.ts` | 发真实请求、归一化三层快照、计算 `physicalDrift` |
+| compare / UI 模型 | `compare.ts`、`types.ts` | 计算主 compare、生成画布展示节点和抽屉状态 |
 
-当前固定边界：
+## 3. 请求顺序与时序图
 
-- UI 只通过 host command 取数据，不直接调用后端接口。
-- host 层负责“打开草稿”和“后台慢扫描”的编排。
-- adapter 层负责“原始接口返回体 -> 标准化快照”，compare 不直接吃接口 DTO。
-- 主 compare 固定为 `draft vs metadata`。
-- 真实数据库 `physical` 只参与 `PhysicalDriftResult`，不混进主 compare 计数。
+### 3.1 首开轻量链路
 
-## 2. 请求顺序与时序图
-
-### 2.1 首开轻量链路
-
-用途：尽快打开资源 tab，不把首屏卡在慢扫描上。
+用途：尽快打开资源 tab，不把首屏卡在完整扫描上。
 
 ```mermaid
 sequenceDiagram
@@ -57,13 +88,17 @@ sequenceDiagram
 
 首开轻量链路的关键点：
 
-- 只读真实表列表，不逐表拉真实列详情。
-- `schemaBundle` 来自 shallow 缓存时，`draft` 和 `metadata` 都是空快照，`physicalDrift` 是 `physical_only` 投影。
-- 如果浅读失败，仍然会打开内部 `.db` 草稿，但返回 `scanError`，画布不建立 compare 结果。
+- shallow 阶段只读取真实表列表，不逐表读取真实列详情。
+- shallow bundle 里：
+  - `physical` 有数据
+  - `metadata` 为空
+  - `draft` 为空
+  - `physicalDrift` 全部表现为 `physical_only`
+- 即使浅读失败，也仍然打开隐藏 `.db` 草稿，只是返回 `scanError`。
 
-### 2.2 后台权威链路
+### 3.2 后台权威链路
 
-用途：首开后自动启动，或者用户手动点 `Diff` 时启动；读取完整三层数据并刷新 compare。
+用途：首开后自动触发，或者用户点击 `Diff` 时触发；读取完整三层数据并刷新 compare。
 
 ```mermaid
 sequenceDiagram
@@ -75,14 +110,15 @@ sequenceDiagram
 
   UI->>Host: locode.database.enqueueDiffScan(fileId, force?)
   Host->>Host: serviceId 级别去重 / 命中成功缓存直接返回
-  Host->>Task: upsertTask(status=running, message=读取真实表)
+  Host->>Task: upsertTask(status=running)
   Host->>API: scanSchemaBundle(resource, concurrency=4)
   API->>API: GET /res/meta/database/{databaseId}
   API->>API: GET /res/meta/database/{databaseId}/{tableName} (逐表并发)
   API->>API: GET /res/table/list/{databaseId}
   API->>API: GET /res/table/{tableId} (逐表并发)
   API->>API: GET /res/meta/tables/{databaseId}
-  API->>API: GET /res/meta/table/{tableId} + GET /res/meta/columns/{tableId} (逐表并发)
+  API->>API: GET /res/meta/table/{tableId}
+  API->>API: GET /res/meta/columns/{tableId}
   API->>API: createDatabaseSchemaBundle() + computePhysicalDrift()
   API-->>Host: DatabaseSchemaBundle
   Host->>Cache: authoritativeSchemaSuccessReads.set()
@@ -97,99 +133,186 @@ sequenceDiagram
 
 - 三层都读取完整表级详情。
 - 并发数固定为 `4`。
-- 同一 `serviceId` 在运行中只允许一个任务；重复触发直接复用同一个 Promise。
-- 任一阶段有失败，整次 authoritative scan 记为失败，不用半成品覆盖旧缓存。
+- 同一 `serviceId` 的扫描任务在运行中只允许一个。
+- 任一阶段失败，整次 authoritative scan 失败，不用半成品覆盖旧缓存。
 
-## 3. 请求目录
+## 4. 请求目录
 
-### 3.1 真实数据库 physical
+### 4.1 真实数据库 physical
 
-| 请求 | 触发阶段 | 用途 | 是否逐表循环 | 失败后的行为 |
-| --- | --- | --- | --- | --- |
-| `GET /res/meta/database/{databaseId}` | 首开 shallow、后台 authoritative | 读取真实表列表；shallow 阶段只用它建只读投影 | 否 | 首开返回 `scanError`；后台任务标记 error |
-| `GET /res/meta/database/{databaseId}/{tableName}` | 仅 authoritative | 读取真实表详情和真实列 | 是 | 整次 authoritative scan 失败，不覆盖旧 bundle |
+| 请求 | 触发阶段 | 用途 | 是否逐表循环 |
+| --- | --- | --- | --- |
+| `GET /res/meta/database/{databaseId}` | shallow、authoritative | 读取真实表列表 | 否 |
+| `GET /res/meta/database/{databaseId}/{tableName}` | authoritative | 读取真实表详情与字段 | 是 |
 
 当前 physical 层约束：
 
 - physical 没有业务 `tableId`，只能按 `tableName` 对齐。
-- `PhysicalTableSnapshot.id` 只是前端内部生成的 `${serviceId}:${tableName}`，不能拿它当后端业务 ID。
+- `PhysicalTableSnapshot.id` 只是前端内部 ID：`${serviceId}:${tableName}`。
 
-### 3.2 表设计草稿 draft
+### 4.2 表设计草稿 draft
 
-| 请求 | 触发阶段 | 用途 | 是否逐表循环 | 失败后的行为 |
-| --- | --- | --- | --- | --- |
-| `GET /res/table/list/{databaseId}?pageNo=1&pageSize=500` | authoritative | 读取草稿表列表，拿 `tableId/tableName/publishStatus` | 否 | 整次 authoritative scan 失败 |
-| `GET /res/table/{tableId}` | authoritative | 读取单表设计详情；列主要从 `metadataJson.columns` 提取 | 是 | 整次 authoritative scan 失败 |
+| 请求 | 触发阶段 | 用途 | 是否逐表循环 |
+| --- | --- | --- | --- |
+| `GET /res/table/list/{databaseId}?pageNo=1&pageSize=500` | authoritative | 读取草稿表列表，拿 `tableId/tableName/publishStatus` | 否 |
+| `GET /res/table/{tableId}` | authoritative | 读取单表设计详情 | 是 |
 
-草稿层的特殊点：
+草稿层当前用途：
 
-- `publishStatus` 来源于列表项，详情没有时会回退列表值。
-- `metadataJson.columns` 里没有 `columnName` 的占位行会在归一化时被忽略。
+- 不参与主 compare 的颜色判定。
+- 只保留为辅助信息：
+  - `publishStatus`
+  - 是否存在对应草稿表
+  - 本地编辑器私有状态的基底来源之一
 
-### 3.3 已发布元数据 metadata
+### 4.3 已发布元数据 metadata
 
-| 请求 | 触发阶段 | 用途 | 是否逐表循环 | 失败后的行为 |
-| --- | --- | --- | --- | --- |
-| `GET /res/meta/tables/{databaseId}?pageNo=1&pageSize=500` | authoritative | 读取元数据表列表，拿 `tableId/tableName` | 否 | 整次 authoritative scan 失败 |
-| `GET /res/meta/table/{tableId}` | authoritative | 读取单表元数据详情，例如表名、标题、位置 | 是 | 整次 authoritative scan 失败 |
-| `GET /res/meta/columns/{tableId}?tableId={tableId}&pageNo=1&pageSize=500` | authoritative | 读取已发布元数据列详情 | 是 | 整次 authoritative scan 失败 |
+| 请求 | 触发阶段 | 用途 | 是否逐表循环 |
+| --- | --- | --- | --- |
+| `GET /res/meta/tables/{databaseId}?pageNo=1&pageSize=500` | authoritative | 读取元数据表列表 | 否 |
+| `GET /res/meta/table/{tableId}` | authoritative | 读取单表元数据详情 | 是 |
+| `GET /res/meta/columns/{tableId}?tableId={tableId}&pageNo=1&pageSize=500` | authoritative | 读取元数据列详情 | 是 |
 
-metadata 层的特殊点：
+metadata 层当前用途：
 
-- 表对齐优先按 `tableId`，找不到时才按 `UPPER(tableName)` 回退。
-- 列对齐固定按 `UPPER(columnName)`。
+- 是画布主显示的优先基线。
+- 是数据预览唯一允许的读取来源，因为 `/res/data/{tableId}/list` 只能接受元数据 `tableId`。
 
-## 4. 实体与字段词典
+### 4.4 数据预览
 
-### 4.1 三层语义对照
+| 请求 | 触发阶段 | 用途 | 前提 |
+| --- | --- | --- | --- |
+| `GET /res/data/{tableId}/list?pageNo=&pageSize=` | 选中蓝色/橙色表且存在元数据 `tableId` 时 | 读取表数据预览 | 必须有元数据 `tableId` |
+
+当前约束：
+
+- 只要选中表没有元数据 `tableId`，不读数据预览。
+- `physical_only` 灰表和 `metadata_only` 灰表都不会进入“数据”页签。
+
+### 4.5 同步到元数据
+
+| 请求 | 触发阶段 | 用途 | 前提 |
+| --- | --- | --- | --- |
+| `POST /res/meta/syncTables` | 选中存在真实库表的节点后点击“同步” | 反向工程指定表，更新或新建元数据 | 需要 `databaseId + tableNames[]` |
+
+当前前端约束：
+
+- 只对 `schemaStatus in ('synced', 'different', 'physical_only')` 的表开放同步入口。
+- `metadata_only` 表不能调用这个接口。
+- 同步成功后会强制重新扫描 schema bundle，再刷新 compare。
+
+## 5. 三层模型与 compare 语义
+
+### 5.1 三层语义
 
 | 业务概念 | 标准化模型 | 当前说明 |
 | --- | --- | --- |
 | 真实表结构 | `PhysicalDatabaseSnapshot` | 真实数据库当前物理状态 |
-| 已发布元数据 | `MetadataDatabaseSnapshot` | 已同步到平台、已生效的表与字段定义 |
-| 表设计草稿 | `DraftDatabaseSnapshot` | 表结构设计层/待发布数据 |
+| 已发布元数据 | `MetadataDatabaseSnapshot` | 平台当前生效的表与字段定义 |
+| 表设计草稿 | `DraftDatabaseSnapshot` | 表结构设计层数据，只保留辅助语义 |
 
-主 compare 语义固定为：
+### 5.2 当前主 compare
 
-- `local = draft`
-- `remote/metadata = 已发布元数据`
-- `physical = 真实库漂移，不参与主 compare 计数`
+当前主 compare 固定为：
 
-因此 `ColumnCompareState.localColumn` 虽然叫 `local`，实际承载的是 **draft 列**，不是 `.db` 文件里的任意本地字段。
+- `local = physical`
+- `remote = metadata`
+- `draft = 仅辅助，不再决定主 compare`
 
-### 4.2 核心实体
+因此：
 
-| 实体 | 来源层 | 关键字段 | 当前用途 | 是否直接参与主 compare |
-| --- | --- | --- | --- | --- |
-| `DatabaseResourceSummary` | 资源列表接口/绑定记录 | `serviceId/serviceName/dbtype/serviceUrl/serviceDesc/asDefault` | 标识资源、打开草稿、发起扫描 | 否 |
-| `DraftTableSnapshot` | `/res/table/list` + `/res/table/{id}` | `id/tableName/tableLabelName/position/columns/publishStatus` | 主 compare 左侧基线 | 是 |
-| `MetadataTableSnapshot` | `/res/meta/tables` + `/res/meta/table` + `/res/meta/columns` | `id/tableName/tableLabelName/position/columns` | 主 compare 右侧基线 | 是 |
-| `PhysicalTableSnapshot` | `/res/meta/database` + `/res/meta/database/{id}/{tableName}` | `tableName/tableLabelName/tableComment/tableType/columns` | 真实库投影与漂移计算 | 否 |
-| `DatabaseSchemaBundle` | host authoritative/shallow 缓存 | `scannedAt/draft/metadata/physical/physicalDrift` | 读侧总包，UI 与 compare 的输入 | 间接 |
-| `PhysicalDriftResult` | `metadata vs physical` 计算结果 | `tables/matchedCount/driftedTableCount/driftedColumnCount` | 真实库漂移展示 | 否 |
-| `DatabaseCompareResult` | `compareDatabaseSchemas()` | `draftSnapshot/metadataSnapshot/physicalDrift/tables` | 画布颜色、Diff Drawer、摘要计数 | 是 |
+- `SchemaStatus`
+  - `synced`
+  - `different`
+  - `physical_only`
+  - `metadata_only`
+- `DisplaySchemaStatus`
+  - `synced`
+  - `different`
+  - `out_of_sync`
 
-### 4.3 容易混淆的字段
+映射关系：
 
-| 字段 | 来源 | 含义 | 当前用途 | 是否参与主 compare |
-| --- | --- | --- | --- | --- |
-| `publishStatus` | 草稿列表/详情 | 草稿发布状态：`S` 已发布、`W` 待发布、`N` 未发布 | 画布徽标、调试判断 | 否 |
-| `schemaStatus` | compare 结果映射到显示节点 | 表/列在主 compare 里的结构状态：`synced/local_only/remote_only/different` | 控制节点颜色和操作入口 | 是，属于 compare 输出 |
-| `displayStatus` | compare + 删除意图二次计算 | UI 展示态，可能把 `remote_only` 细分成 `remote_missing/deleted_intent` | 控制文案和样式 | 否，属于 compare 输出 |
-| `physicalDriftStatus` | `PhysicalDriftResult` | `metadata vs physical` 的表级漂移状态 | 真实库漂移徽标 | 否 |
-| `tableId` | draft/metadata 后端接口 | 业务主键；draft 与 metadata 优先按它对齐 | 精确表对齐 | 是，用于 draft vs metadata 表匹配 |
-| `tableName` | 三层都有 | 业务表名；physical 只能靠它对齐 | 表匹配、画布标题、API 详情请求 | 是 |
-| `type` | 三层标准化字段 | 归一后的列类型字符串，例如 `integer(32)` | 主 compare 和物理漂移都直接比较它 | 是 |
-| `fieldType` | physical 原始字段 | 平台标准字段类型，如 `string/integer/datetime` | physical `type` 组装优先源 | 否，只有归一前使用 |
-| `columnType` | 原始接口字段 | 数据库原始类型，如 `VARCHAR/DATETIME` | draft/metadata/physical 的 `type` 组装源之一 | 否，只有归一前使用 |
-| `mandatory/notNull` | 原始接口字段 / 标准化字段 | 是否必填/非空 | compare 比较约束差异 | 是，归一后比较 `notNull` |
-| `fieldLabelName/columnComment/comment` | 原始接口字段 / 标准化字段 | 列中文名/注释/最终 compare 注释字段 | compare 比较 `comment` | 是，归一后比较 `comment` |
+| 主状态 | 显示状态 | 颜色 |
+| --- | --- | --- |
+| `synced` | `synced` | 蓝色 |
+| `different` | `different` | 橙色 |
+| `physical_only` | `out_of_sync` | 灰色 |
+| `metadata_only` | `out_of_sync` | 灰色 |
 
-### 4.4 字段归一化映射表
+### 5.3 当前画布节点来源
 
-#### `DraftColumnSnapshot`（表设计草稿）
+`syncDocumentWithSchemaBundle()` 当前固定优先级：
 
-来源：`/res/table/{tableId}` 的 `metadataJson.columns`，若没有则回退 `tableInfo.columns`，再回退 `value.columns`
+1. `metadata.tables`
+2. `physical.tables`
+3. `draft.tables`
+
+这意味着：
+
+- 只要有元数据，就用元数据表来落 `.db` 文档基线
+- 没有元数据但有真实表，就用真实表
+- 只有在前两者都没有时，才用草稿表兜底
+
+`buildDisplayNodes()` 当前规则：
+
+- 现有文档节点按 `physical vs metadata` 的 compare 状态着色
+- 仅 metadata 存在的表，投影成只读节点
+- 仅 physical 存在的表，投影成只读节点
+- 仅 draft 存在的表，不再单独投影进主画布
+
+### 5.4 草稿现在还保留什么
+
+草稿层当前仍然保留以下能力：
+
+- `publishStatus`
+- `hasDraftTable`
+- `.db` 文档里本地分组、位置、视口等编辑器状态
+
+但这些都不再影响：
+
+- 主节点颜色
+- 主 Diff 统计
+- 主筛选条件
+
+## 6. 表抽屉与按钮规则
+
+### 6.1 表抽屉
+
+| 表状态 | 结构页 | 数据页 | 建表语句 | 添加字段 | 同步按钮 |
+| --- | --- | --- | --- | --- | --- |
+| `synced` | 有 | 有，前提是有元数据 `tableId` | 有 | 有 | 有 |
+| `different` | 有 | 有，前提是有元数据 `tableId` | 有 | 有 | 有 |
+| `physical_only` | 只有结构视图 | 无 | 无 | 无 | 有 |
+| `metadata_only` | 只有结构视图 | 无 | 无 | 无 | 无 |
+
+### 6.2 同步按钮
+
+按钮位置分两种：
+
+- `physical_only`：单页结构抽屉右上角直接显示“同步”
+- `synced / different`：仍然允许“同步元数据”，但作为次级操作，不进入 `syncOnlyMode`
+
+### 6.3 数据预览
+
+当前数据预览逻辑：
+
+- `ErCanvas` 先从 `selectedCompareTable.metadataTableId` 取元数据 `tableId`
+- 再通过 host command `locode.database.readTableData`
+- host 层最终调用 `GET /res/data/{tableId}/list`
+
+如果 `metadataTableId` 缺失：
+
+- 不读数据
+- 不展示数据页签
+
+## 7. 字段归一化与类型比较
+
+### 7.1 三层字段归一化
+
+#### `DraftColumnSnapshot`
+
+来源：`/res/table/{tableId}` 的 `metadataJson.columns`，若没有则回退详情其它字段
 
 | 标准字段 | 读取规则 |
 | --- | --- |
@@ -202,7 +325,7 @@ metadata 层的特殊点：
 | `autoIncrement` | `autoIncrement -> isAutoIncrement` |
 | `defaultValue` | `defaultValue` |
 
-#### `MetadataColumnSnapshot`（已发布元数据）
+#### `MetadataColumnSnapshot`
 
 来源：`/res/meta/columns/{tableId}`
 
@@ -217,7 +340,7 @@ metadata 层的特殊点：
 | `autoIncrement` | `autoIncrement -> isAutoIncrement` |
 | `defaultValue` | `defaultValue` |
 
-#### `PhysicalColumnSnapshot`（真实数据库）
+#### `PhysicalColumnSnapshot`
 
 来源：`/res/meta/database/{databaseId}/{tableName}`
 
@@ -238,44 +361,47 @@ metadata 层的特殊点：
 | `notNull` | `mandatory -> notNull -> isNotNull` |
 | `defaultValue` | `defaultValue` |
 
-#### `formatColumnType()` 规则
+### 7.2 `formatColumnType()` 当前规则
 
-`formatColumnType()` 是当前最容易改坏 compare 的地方，规则固定如下：
+`formatColumnType()` 现在不再直接返回原始类型，而是先做一次类型别名归一化。
 
-1. 先取显式类型字符串。
+规则如下：
+
+1. 先取显式类型字符串
    - draft / metadata：`columnType -> fieldType -> type`
    - physical：`fieldType -> type -> columnType`
-2. 如果显式类型已经包含 `(`，直接原样返回。
-3. 否则尝试读取长度和精度：
+2. 先做类型别名标准化
+   - `string -> VARCHAR`
+   - `varchar2 -> VARCHAR`
+   - `integer -> INT`
+   - `long -> BIGINT`
+   - `bool -> BOOLEAN`
+   - `clob -> TEXT`
+3. 如果显式类型已经带 `(`，直接返回标准化后的结果
+4. 否则再拼长度和精度
    - `maxLength -> columnLength -> column_length`
    - `scale`
-4. `maxLength` 无值或小于等于 0 时，返回裸类型。
-5. `scale > 0` 时，拼成 `type(maxLength,scale)`。
-6. 否则拼成 `type(maxLength)`。
+5. `scale > 0` 时返回 `TYPE(length,scale)`
+6. 否则返回 `TYPE(length)`
 
-这意味着：
+因此现在这类值会尽量收敛到同一写法：
 
-- 同一列若一边是 `integer(32,1)`、另一边是 `integer(32)`，主 compare 会判 `type` 不同。
-- physical 层更偏向平台标准类型；draft/metadata 更偏向原始数据库类型。
+- `string(100)` -> `VARCHAR(100)`
+- `integer(32)` -> `INT(32)`
 
-### 4.5 compare 实际比较哪些字段
+### 7.3 compare 的类型比较
 
-#### 主 compare：`draft vs metadata`
+`compare.ts` 里当前不会再直接拿 `type` 原字符串做严格比较，而是会再走一层可比较类型规范化。
 
-`compare.ts` 当前逐列比较以下字段：
+这样做的目标是：
 
-- `name`
-- `type`
-- `isPrimaryKey`
-- `isForeignKey`
-- `notNull`
-- `autoIncrement`
-- `defaultValue`
-- `comment`
+- `string(100)` 和 `VARCHAR(100)` 不再误判
+- `integer(32)` 和 `INT(32)` 不再误判
+- 真实结构确实不同的情况仍然会落到 `different`
 
-#### 真实库漂移：`metadata vs physical`
+### 7.4 当前 compare 比较字段
 
-物理漂移比较字段与主 compare 保持同一组：
+主 compare `physical vs metadata` 和 `physicalDrift` 当前比较同一组字段：
 
 - `name`
 - `type`
@@ -286,33 +412,36 @@ metadata 层的特殊点：
 - `defaultValue`
 - `comment`
 
-## 5. 修改指北
+## 8. 修改指北
 
 | 修改目标 | 主要文件 | 什么时候改这里 |
 | --- | --- | --- |
-| 改打开资源顺序、内部 `.db` 草稿复用、首开 shallow 逻辑 | [database-resource-host.ts](./database-resource-host.ts) | UI 命令入口没变，但打开/缓存/任务行为要变 |
-| 改真实请求、并发、失败策略、字段归一化 | [database-resources.ts](./database-resources.ts) | 后端接口字段变了，或要新增/修正 DTO 映射 |
-| 改主 Diff 语义、黄色/灰色状态、字段判等 | [compare.ts](../../../../packages/editor-plugins/database-er/src/compare.ts) | 已发布为什么还是黄、哪些字段算不同、physical drift 怎么算 |
-| 改画布首开自动 Diff、读取缓存 bundle、UI 刷新时机 | [ErCanvas.tsx](../../../../packages/editor-plugins/database-er/src/components/ErCanvas.tsx) | 背景任务完成后怎么刷新画布、何时自动触发 Diff |
-| 改资源打开入口、侧边栏联动 | [DatabaseSidebarPanel.tsx](../../../../packages/editor-plugins/database-er/src/panels/DatabaseSidebarPanel.tsx) | 从列表打开资源时需要调整 hydration/compare 行为 |
+| 改打开资源顺序、隐藏 `.db` 草稿复用、shallow 逻辑 | [database-resource-host.ts](./database-resource-host.ts) | 打开/缓存/后台任务行为变了 |
+| 改真实请求、并发、失败策略、字段归一化 | [database-resources.ts](./database-resources.ts) | 后端接口字段或 DTO 变了 |
+| 改主 compare 语义、状态映射、字段判等 | [compare.ts](../../../../packages/editor-plugins/database-er/src/compare.ts) | 节点颜色、灰蓝橙规则、类型误判要修 |
+| 改 `.db` 文档基线同步优先级 | [adapters.ts](../../../../packages/editor-plugins/database-er/src/adapters.ts) | metadata / physical / draft 谁优先要变 |
+| 改自动 Diff、缓存 bundle 刷新、数据预览、同步按钮 | [ErCanvas.tsx](../../../../packages/editor-plugins/database-er/src/components/ErCanvas.tsx) | 画布何时刷新、何时拉数据、何时允许同步 |
+| 改表抽屉页签与只读策略 | [TableManager.tsx](../../../../packages/editor-plugins/database-er/src/panels/TableManager.tsx) | 单边表是否显示页签、按钮位置、字段是否可编辑 |
 
 排查建议：
 
-1. 先判断问题属于哪一层：`draft / metadata / physical / compare / UI`
-2. 如果控制台里看到“已发布但仍有差异”，先查 `compare.ts` 的字段比较，再回看 `database-resources.ts` 的归一化
-3. 如果页面一进来请求次数异常，先查 `database-resource-host.ts` 的缓存和 inflight 去重
-4. 如果 tab 打开了但画布没刷新，先查 `ErCanvas.tsx` 里 `hydrateResourceDraft()` 与 `enqueueResourceDiffScan()`
+1. 先确认问题属于哪一层：`physical / metadata / draft / compare / UI`
+2. 如果颜色不对，先查：
+   - `database-resources.ts` 的类型归一化
+   - `compare.ts` 的 `SchemaStatus -> DisplaySchemaStatus` 映射
+3. 如果数据页签没出来，先看 `selectedCompareTable.metadataTableId` 有没有值
+4. 如果点“同步”后节点没刷新，先看：
+   - `locode.database.syncTables`
+   - `enqueueDiffScan(force=true)`
+   - authoritative 缓存有没有被更新
 
-## 6. 当前默认行为与限制
+## 9. 当前默认行为与限制
 
-- 首开资源时，先做 shallow physical 读取，再后台全量 authoritative 扫描。
-- 同一 `serviceId` 的 Diff 任务会去重，运行中重复触发直接复用。
-- authoritative 成功后会覆盖 shallow 成功缓存。
-- authoritative 任一阶段失败时，不用半成品覆盖旧 bundle。
-- 真接口模式当前禁写：新建表、保存编辑、同步、发布等入口仅保留只读语义或提示。
-- 内部 `.db` 文件仍然存在，但只承载编辑器私有稿：
-  - 文件名与资源绑定
-  - 画布位置、分组、视口等本地状态
-  - 当前显示基线同步结果
-- `.db` 文件不是业务真相来源；业务真相以后端三层快照为准。
-
+- 首开资源时，先做 shallow physical 读取，再后台全量 authoritative 扫描
+- 同一 `serviceId` 的 Diff 任务会去重
+- authoritative 成功后覆盖 shallow 成功缓存
+- authoritative 任一阶段失败时，不用半成品覆盖旧 bundle
+- 隐藏 `.db` 文件仍然存在，但它不是业务真相来源
+- 业务真相当前以后端三层快照为准：
+  - 主结构对齐：`physical vs metadata`
+  - 草稿：只做辅助信息

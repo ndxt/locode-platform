@@ -20,8 +20,8 @@ describe('database compare helpers', () => {
     const compareResult = compareDatabaseSchemas(document, createMockRemoteSnapshot(document));
 
     expect(compareResult.tables.some((table) => table.status === 'synced')).toBe(true);
-    expect(compareResult.tables.some((table) => table.status === 'remote_only')).toBe(true);
-    expect(compareResult.tables.some((table) => table.status === 'local_only')).toBe(true);
+    expect(compareResult.tables.some((table) => table.status === 'metadata_only')).toBe(true);
+    expect(compareResult.tables.some((table) => table.status === 'physical_only')).toBe(true);
     expect(compareResult.tables.some((table) => table.status === 'different')).toBe(true);
   });
 
@@ -32,13 +32,13 @@ describe('database compare helpers', () => {
 
     expect(displayNodes.some((node) => (
       node.data.tableName === 'LOCATION'
-      && node.data.schemaStatus === 'remote_only'
-      && node.data.displayStatus === 'remote_missing'
+      && node.data.schemaStatus === 'metadata_only'
+      && node.data.displayStatus === 'out_of_sync'
     ))).toBe(true);
     expect(displayNodes.some((node) => (
       node.data.tableName === 'ARCHIVE_LOG'
-      && node.data.schemaStatus === 'remote_only'
-      && node.data.displayStatus === 'deleted_intent'
+      && node.data.schemaStatus === 'metadata_only'
+      && node.data.displayStatus === 'out_of_sync'
     ))).toBe(true);
   });
 
@@ -84,17 +84,17 @@ describe('database compare helpers', () => {
     const legacyEmpNo = employee?.data.columns.find((column) => column.name === 'LEGACY_EMP_NO');
 
     expect(orderStatus).toBeDefined();
-    expect(orderStatus?.schemaStatus).toBe('remote_only');
-    expect(orderStatus?.displayStatus).toBe('deleted_intent');
+    expect(orderStatus?.schemaStatus).toBe('metadata_only');
+    expect(orderStatus?.displayStatus).toBe('out_of_sync');
     expect(orderStatus?.isProjected).toBe(true);
-    expect(paymentChannel?.displayStatus).toBe('remote_missing');
+    expect(paymentChannel?.displayStatus).toBe('out_of_sync');
     expect(phoneExt).toBeDefined();
-    expect(phoneExt?.schemaStatus).toBe('remote_only');
-    expect(phoneExt?.displayStatus).toBe('remote_missing');
+    expect(phoneExt?.schemaStatus).toBe('metadata_only');
+    expect(phoneExt?.displayStatus).toBe('out_of_sync');
     expect(phoneExt?.isProjected).toBe(true);
-    expect(legacyEmpNo?.displayStatus).toBe('deleted_intent');
-    expect(archiveLog?.data.displayStatus).toBe('deleted_intent');
-    expect(archiveLog?.data.columns.every((column) => column.displayStatus === 'deleted_intent')).toBe(true);
+    expect(legacyEmpNo?.displayStatus).toBe('out_of_sync');
+    expect(archiveLog?.data.displayStatus).toBe('out_of_sync');
+    expect(archiveLog?.data.columns.every((column) => column.displayStatus === 'out_of_sync')).toBe(true);
   });
 
   it('keeps display-only status fields out of the source document', () => {

@@ -6,6 +6,8 @@ import {
   mapBackendDatabaseTypeToDatabaseType,
   type DatabaseResourceDetail,
   type DatabaseResourceUpdateInput,
+  type DatabaseTableDataReadInput,
+  type DatabaseTableDataReadResult,
   normalizeDatabaseResourceSummary,
   type BackendDatabaseType,
   type DatabaseResourceSummary,
@@ -175,6 +177,29 @@ function formatColumnType(
     preferFieldType?: boolean;
   } = {},
 ): string | undefined {
+  function normalizeColumnTypeAlias(type: string) {
+    const match = /^([a-zA-Z0-9_]+)(?:\(([^)]+)\))?$/u.exec(type.trim());
+    if (!match) {
+      return type.trim().toUpperCase();
+    }
+
+    const alias = new Map<string, string>([
+      ['STRING', 'VARCHAR'],
+      ['VARCHAR2', 'VARCHAR'],
+      ['INTEGER', 'INT'],
+      ['LONG', 'BIGINT'],
+      ['BOOL', 'BOOLEAN'],
+      ['CLOB', 'TEXT'],
+    ]);
+    const base = alias.get(match[1]!.trim().toUpperCase()) ?? match[1]!.trim().toUpperCase();
+    const args = match[2]
+      ?.split(',')
+      .map((part) => part.trim())
+      .filter((part) => part.length > 0)
+      .join(',');
+    return args ? `${base}(${args})` : base;
+  }
+
   const explicitType = options.preferFieldType
     ? pickString(column, ['fieldType', 'type', 'columnType'])
     : pickString(column, ['columnType', 'fieldType', 'type']);
@@ -182,21 +207,23 @@ function formatColumnType(
     return undefined;
   }
 
-  if (explicitType.includes('(')) {
-    return explicitType;
+  const normalizedType = normalizeColumnTypeAlias(explicitType);
+
+  if (normalizedType.includes('(')) {
+    return normalizedType;
   }
 
   const maxLength = pickNumber(column, ['maxLength', 'columnLength', 'column_length']);
   const scale = pickNumber(column, ['scale']);
   if (maxLength === undefined || maxLength <= 0) {
-    return explicitType;
+    return normalizedType;
   }
 
   if (scale !== undefined && scale > 0) {
-    return `${explicitType}(${maxLength},${scale})`;
+    return `${normalizedType}(${maxLength},${scale})`;
   }
 
-  return `${explicitType}(${maxLength})`;
+  return `${normalizedType}(${maxLength})`;
 }
 
 function normalizePhysicalColumn(value: unknown): PhysicalColumnSnapshot | null {
@@ -774,6 +801,7 @@ export interface LocodeDatabaseResourceApi {
   bindResource: (input: BindLocodeDatabaseResourceInput) => Promise<void>;
   unbindResource: (input: { applicationId: string; resourceId: string }) => Promise<void>;
   deleteResource: (input: { resourceId: string }) => Promise<void>;
+  readTableData: (input: DatabaseTableDataReadInput) => Promise<DatabaseTableDataReadResult>;
   syncTables: (input: SyncLocodeDatabaseMetadataInput) => Promise<void>;
   readPhysicalSchema: (
     resource: DatabaseResourceSummary,
@@ -1029,6 +1057,53 @@ function normalizeSyncTableNames(tableNames: string[]): string[] {
       tableNames.map((tableName) => tableName.trim()).filter((tableName) => tableName.length > 0),
     ),
   );
+}
+
+function normalizePositiveInteger(value: number | undefined, fallback: number): number {
+  if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
+    return Math.floor(value);
+  }
+  return fallback;
+}
+
+function normalizeTableDataRow(value: unknown): Record<string, unknown> | null {
+  if (!isRecord(value)) {
+    return null;
+  }
+  return { ...value };
+}
+
+export async function readLocodeDatabaseTableData(
+  client: LocodeApiClient,
+  input: DatabaseTableDataReadInput,
+): Promise<DatabaseTableDataReadResult> {
+  const tableId = input.tableId.trim();
+  if (!tableId) {
+    throw new Error('缺少元数据表ID');
+  }
+
+  const pageNo = normalizePositiveInteger(input.pageNo, 1);
+  const pageSize = normalizePositiveInteger(input.pageSize, 20);
+  const payload = await client.request<unknown>(`/res/data/${tableId}/list`, {
+    query: {
+      pageNo,
+      pageSize,
+    },
+  });
+  const rows = extractList<unknown>(payload)
+    .map((row) => normalizeTableDataRow(row))
+    .filter((row): row is Record<string, unknown> => Boolean(row));
+  const pageDesc = isRecord(payload) ? pickRecord(payload, ['pageDesc']) : undefined;
+  const total =
+    pageDesc &&
+    pickNumber(pageDesc, ['totalRows', 'totalCount', 'total', 'recordCount', 'rowsCount']);
+  return {
+    rows,
+    pageNo:
+      (pageDesc && pickNumber(pageDesc, ['pageNo', 'currentPage', 'pageIndex'])) ?? pageNo,
+    pageSize: (pageDesc && pickNumber(pageDesc, ['pageSize'])) ?? pageSize,
+    ...(total !== undefined ? { total } : {}),
+  };
 }
 
 export async function syncLocodeDatabaseMetadataTables(
@@ -1388,6 +1463,7 @@ export function createLocodeDatabaseResourceApi(
     bindResource: (input) => bindLocodeDatabaseResource(client, input),
     unbindResource: (input) => unbindLocodeDatabaseResource(client, input),
     deleteResource: (input) => deleteLocodeDatabaseResource(client, input),
+    readTableData: (input) => readLocodeDatabaseTableData(client, input),
     syncTables: (input) => syncLocodeDatabaseMetadataTables(client, input),
     readPhysicalSchema: (resource, options) =>
       readLocodeDatabasePhysicalSchema(client, resource, options),

@@ -2533,3 +2533,98 @@ html:not(.theme-light):not(.theme-webstorm-light) .er-canvas {
   color: #f5222d;
   opacity: 0.8;
 }
+
+/* ---------------- Physical vs Metadata Primary Status ---------------- */
+
+.er-table-node--display-out_of_sync {
+  border-color: var(--er-status-remote-missing-header-border);
+}
+
+.er-table-node--display-out_of_sync.er-table-node--selected {
+  border-color: var(--er-status-remote-missing-header-border);
+  outline: 2px solid color-mix(in srgb, var(--er-status-remote-missing-header-border) 72%, transparent);
+  box-shadow: 0 10px 22px color-mix(in srgb, var(--er-status-remote-missing-header-border) 16%, transparent);
+}
+
+.er-table-node--display-out_of_sync .er-table-node__header {
+  background: var(--er-status-remote-missing-header-bg);
+  color: var(--er-status-remote-missing-header-text);
+  border-bottom-color: var(--er-status-remote-missing-header-border);
+}
+
+.er-table-node--display-out_of_sync .er-table-node__body {
+  background: color-mix(in srgb, var(--er-status-remote-missing-bg) 26%, var(--er-node-bg));
+}
+
+.er-table-node__icon--out_of_sync {
+  color: inherit;
+}
+
+.er-table-node__meta-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 999px;
+  font-size: 10px;
+  line-height: 1.4;
+  color: inherit;
+  background: color-mix(in srgb, currentColor 16%, transparent);
+}
+
+.er-table-node__row--display-out_of_sync {
+  background: color-mix(in srgb, var(--er-status-remote-missing-bg) 55%, transparent);
+}
+
+.er-table-node__row--display-out_of_sync.er-table-node__row--highlighted {
+  background: color-mix(
+    in srgb,
+    var(--er-status-remote-missing-bg) 72%,
+    var(--er-node-row-highlighted-bg)
+  );
+}
+
+.er-table-node__row--display-out_of_sync .er-table-node__col-name,
+.er-table-node__row--display-out_of_sync .er-table-node__col-label,
+.er-table-node__row--display-out_of_sync .er-table-node__col-type,
+.er-table-node__row--display-out_of_sync .er-table-node__col-flag,
+.er-table-node__row--display-out_of_sync.er-table-node__row--foreign .er-table-node__col-name,
+.er-table-node__row--display-out_of_sync.er-table-node__row--foreign .er-table-node__col-label,
+.er-table-node__row--display-out_of_sync.er-table-node__row--foreign .er-table-node__col-type,
+.er-table-node__row--display-out_of_sync.er-table-node__row--foreign .er-table-node__col-flag {
+  color: var(--er-status-remote-missing-text);
+}
+
+.er-table-node__row--display-out_of_sync .er-table-node__col-icon,
+.er-table-node__row--display-out_of_sync .er-table-node__col-dot {
+  color: var(--er-status-remote-missing-text);
+}
+
+.er-diff-drawer__card--out_of_sync {
+  border-color: color-mix(in srgb, var(--er-status-remote-missing-header-border) 36%, transparent);
+  background: color-mix(in srgb, var(--er-status-remote-missing-bg) 48%, var(--er-drawer-panel-bg));
+}
+
+.er-status-badge--out_of_sync {
+  background: var(--er-status-remote-missing-bg);
+  color: var(--er-status-remote-missing-text);
+}
+
+.er-table-drawer__header--display-out_of_sync {
+  background: var(--er-status-remote-missing-header-bg);
+  color: var(--er-status-remote-missing-header-text);
+}
+
+.er-table-drawer__table--display-out_of_sync .ant-table-thead > tr > th {
+  background: color-mix(in srgb, var(--er-status-remote-missing-bg) 72%, var(--er-drawer-panel-bg));
+  color: var(--er-status-remote-missing-text);
+}
+
+.er-table-drawer__table .ant-table-tbody > tr.er-table-drawer__row--display-out_of_sync > td {
+  background: color-mix(in srgb, var(--er-status-remote-missing-bg) 60%, transparent);
+  color: var(--er-status-remote-missing-text);
+}
+
+.er-table-drawer__table .ant-table-tbody > tr.er-table-drawer__row--display-out_of_sync:hover > td,
+.er-table-drawer__table .ant-table-tbody > tr.er-table-drawer__row--display-out_of_sync > td.ant-table-cell-row-hover {
+  background: color-mix(in srgb, var(--er-status-remote-missing-bg) 76%, transparent);
+}

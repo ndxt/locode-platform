@@ -21,7 +21,12 @@ interface DatabaseErState {
   setFocusedCompareTable: (fileId: string, tableName: string | undefined) => void;
 }
 
-const DEFAULT_COMPARE_FILTERS: SchemaStatus[] = ['synced', 'remote_only', 'local_only', 'different'];
+const DEFAULT_COMPARE_FILTERS: SchemaStatus[] = [
+  'synced',
+  'different',
+  'physical_only',
+  'metadata_only',
+];
 
 export const useDatabaseErStore = create<DatabaseErState>((set) => ({
   activeDatabaseId: undefined,

@@ -213,6 +213,11 @@ function createApi(overrides: Partial<LocodeDatabaseResourceApi> = {}): LocodeDa
     }),
     unbindResource: vi.fn(async () => undefined),
     deleteResource: vi.fn(async () => undefined),
+    readTableData: vi.fn(async () => ({
+      rows: [],
+      pageNo: 1,
+      pageSize: 20,
+    })),
     syncTables: vi.fn(async () => undefined),
     readPhysicalSchema: vi.fn(async (resource) => ({
       ...createPhysicalSnapshot(resource),
