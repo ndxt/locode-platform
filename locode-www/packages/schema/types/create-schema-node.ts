@@ -58,6 +58,14 @@ export function createSchemaNodeFromContract(
 
   if (
     contract.children
+    && Object.prototype.hasOwnProperty.call(contract.children, 'default')
+  ) {
+    node.children = deepCloneValue(contract.children.default) as SchemaNode['children'];
+    return node;
+  }
+
+  if (
+    contract.children
     && ['node', 'nodes', 'mixed'].includes(contract.children.type)
   ) {
     node.children = [];

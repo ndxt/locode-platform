@@ -36,7 +36,8 @@ function useSelectionSyncHarness(options: HarnessOptions) {
     scenarioSelectedNodeId,
     setShellSelectedNodeId,
     setScenarioSelectedNodeId,
-    getNodeByTreeId: (schema, treeId) => (schema.validTreeIds.includes(treeId) ? { id: treeId } : undefined),
+    getNodeByTreeId: (schema, treeId) =>
+      schema.validTreeIds.includes(treeId) ? { id: treeId } : undefined,
     getDefaultSelectedNodeId: (treeNodes) => treeNodes[0]?.id,
     getTreeIdBySchemaNodeId: (schema, schemaNodeId) => schema.schemaToTreeMap[schemaNodeId],
   });
@@ -49,17 +50,39 @@ function useSelectionSyncHarness(options: HarnessOptions) {
 }
 
 describe('useSelectionSync', () => {
+  it('初始无选中节点时会自动选中默认节点', async () => {
+    const { result } = renderHook(() =>
+      useSelectionSyncHarness({
+        mode: 'shell',
+        initialShellSelectedNodeId: undefined,
+        initialScenarioSelectedNodeId: undefined,
+        schema: {
+          validTreeIds: ['tree-root', 'tree-card'],
+          schemaToTreeMap: {},
+        },
+        treeNodes: [{ id: 'tree-root' }, { id: 'tree-card' }],
+      }),
+    );
+
+    await waitFor(() => {
+      expect(result.current.selectedNodeId).toBe('tree-root');
+      expect(result.current.shellSelectedNodeId).toBe('tree-root');
+    });
+  });
+
   it('shell 模式下当前选中节点失效时会回退到默认节点', async () => {
-    const { result } = renderHook(() => useSelectionSyncHarness({
-      mode: 'shell',
-      initialShellSelectedNodeId: 'missing-tree',
-      initialScenarioSelectedNodeId: undefined,
-      schema: {
-        validTreeIds: ['tree-root', 'tree-card'],
-        schemaToTreeMap: {},
-      },
-      treeNodes: [{ id: 'tree-root' }, { id: 'tree-card' }],
-    }));
+    const { result } = renderHook(() =>
+      useSelectionSyncHarness({
+        mode: 'shell',
+        initialShellSelectedNodeId: 'missing-tree',
+        initialScenarioSelectedNodeId: undefined,
+        schema: {
+          validTreeIds: ['tree-root', 'tree-card'],
+          schemaToTreeMap: {},
+        },
+        treeNodes: [{ id: 'tree-root' }, { id: 'tree-card' }],
+      }),
+    );
 
     await waitFor(() => {
       expect(result.current.selectedNodeId).toBe('tree-root');
@@ -68,16 +91,18 @@ describe('useSelectionSync', () => {
   });
 
   it('scenarios 模式下保留有效选中节点', async () => {
-    const { result } = renderHook(() => useSelectionSyncHarness({
-      mode: 'scenarios',
-      initialShellSelectedNodeId: 'tree-root',
-      initialScenarioSelectedNodeId: 'tree-card',
-      schema: {
-        validTreeIds: ['tree-root', 'tree-card'],
-        schemaToTreeMap: {},
-      },
-      treeNodes: [{ id: 'tree-root' }, { id: 'tree-card' }],
-    }));
+    const { result } = renderHook(() =>
+      useSelectionSyncHarness({
+        mode: 'scenarios',
+        initialShellSelectedNodeId: 'tree-root',
+        initialScenarioSelectedNodeId: 'tree-card',
+        schema: {
+          validTreeIds: ['tree-root', 'tree-card'],
+          schemaToTreeMap: {},
+        },
+        treeNodes: [{ id: 'tree-root' }, { id: 'tree-card' }],
+      }),
+    );
 
     await waitFor(() => {
       expect(result.current.selectedNodeId).toBe('tree-card');
@@ -85,17 +110,74 @@ describe('useSelectionSync', () => {
     });
   });
 
+  it('显式取消选中后不会自动回填默认节点', async () => {
+    const { result } = renderHook(() =>
+      useSelectionSyncHarness({
+        mode: 'shell',
+        initialShellSelectedNodeId: 'tree-root',
+        initialScenarioSelectedNodeId: undefined,
+        schema: {
+          validTreeIds: ['tree-root', 'tree-card'],
+          schemaToTreeMap: {},
+        },
+        treeNodes: [{ id: 'tree-root' }, { id: 'tree-card' }],
+      }),
+    );
+
+    act(() => {
+      result.current.clearSelection();
+    });
+
+    await waitFor(() => {
+      expect(result.current.selectedNodeId).toBeUndefined();
+      expect(result.current.shellSelectedNodeId).toBeUndefined();
+    });
+  });
+
+  it('显式取消选中后再次选择无效节点仍会回退到默认节点', async () => {
+    const { result } = renderHook(() =>
+      useSelectionSyncHarness({
+        mode: 'shell',
+        initialShellSelectedNodeId: 'tree-root',
+        initialScenarioSelectedNodeId: undefined,
+        schema: {
+          validTreeIds: ['tree-root', 'tree-card'],
+          schemaToTreeMap: {},
+        },
+        treeNodes: [{ id: 'tree-root' }, { id: 'tree-card' }],
+      }),
+    );
+
+    act(() => {
+      result.current.clearSelection();
+    });
+    await waitFor(() => {
+      expect(result.current.selectedNodeId).toBeUndefined();
+    });
+
+    act(() => {
+      result.current.selectTreeNode('missing-tree');
+    });
+
+    await waitFor(() => {
+      expect(result.current.selectedNodeId).toBe('tree-root');
+      expect(result.current.shellSelectedNodeId).toBe('tree-root');
+    });
+  });
+
   it('selectTreeNode 根据模式写入对应状态', async () => {
-    const { result } = renderHook(() => useSelectionSyncHarness({
-      mode: 'shell',
-      initialShellSelectedNodeId: 'tree-root',
-      initialScenarioSelectedNodeId: 'tree-card',
-      schema: {
-        validTreeIds: ['tree-root', 'tree-card'],
-        schemaToTreeMap: {},
-      },
-      treeNodes: [{ id: 'tree-root' }, { id: 'tree-card' }],
-    }));
+    const { result } = renderHook(() =>
+      useSelectionSyncHarness({
+        mode: 'shell',
+        initialShellSelectedNodeId: 'tree-root',
+        initialScenarioSelectedNodeId: 'tree-card',
+        schema: {
+          validTreeIds: ['tree-root', 'tree-card'],
+          schemaToTreeMap: {},
+        },
+        treeNodes: [{ id: 'tree-root' }, { id: 'tree-card' }],
+      }),
+    );
 
     act(() => {
       result.current.selectTreeNode('tree-card');
@@ -108,18 +190,20 @@ describe('useSelectionSync', () => {
   });
 
   it('selectSchemaNode 能通过映射定位并选中 tree 节点', async () => {
-    const { result } = renderHook(() => useSelectionSyncHarness({
-      mode: 'scenarios',
-      initialShellSelectedNodeId: undefined,
-      initialScenarioSelectedNodeId: undefined,
-      schema: {
-        validTreeIds: ['tree-root', 'tree-card'],
-        schemaToTreeMap: {
-          'schema-card': 'tree-card',
+    const { result } = renderHook(() =>
+      useSelectionSyncHarness({
+        mode: 'scenarios',
+        initialShellSelectedNodeId: undefined,
+        initialScenarioSelectedNodeId: undefined,
+        schema: {
+          validTreeIds: ['tree-root', 'tree-card'],
+          schemaToTreeMap: {
+            'schema-card': 'tree-card',
+          },
         },
-      },
-      treeNodes: [{ id: 'tree-root' }, { id: 'tree-card' }],
-    }));
+        treeNodes: [{ id: 'tree-root' }, { id: 'tree-card' }],
+      }),
+    );
 
     act(() => {
       result.current.selectSchemaNode('schema-card');

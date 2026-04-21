@@ -50,5 +50,6 @@ export const buttonContract = {
     children: {
         type: 'mixed',
         description: '按钮文本或子节点',
+        default: '按钮',
     },
 };

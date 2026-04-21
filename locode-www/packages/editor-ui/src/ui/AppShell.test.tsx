@@ -67,6 +67,21 @@ function createWorkbenchSessionTab(sessionId = 'session-a') {
   };
 }
 
+function fireCanvasPointerEvent(
+  target: Element,
+  type: 'pointerdown' | 'pointermove' | 'pointerup',
+  init: MouseEventInit = {},
+) {
+  fireEvent(
+    target,
+    new MouseEvent(type, {
+      bubbles: true,
+      cancelable: true,
+      ...init,
+    }),
+  );
+}
+
 describe('AppShell', () => {
   beforeEach(() => {
     usePageDebugStore.setState({
@@ -532,11 +547,7 @@ describe('AppShell', () => {
         }
       }, [context.content, context.document]);
 
-      return (
-        <div data-testid="renderer-live-content">
-          {String(context.content?.id ?? 'none')}
-        </div>
-      );
+      return <div data-testid="renderer-live-content">{String(context.content?.id ?? 'none')}</div>;
     }
 
     const plugins = [
@@ -776,14 +787,16 @@ describe('AppShell', () => {
 
   it('点击画布节点会触发 onCanvasSelectNode', () => {
     const onCanvasSelectNode = vi.fn();
+    const onCanvasDeselectNode = vi.fn();
     render(
-      <AppShell onCanvasSelectNode={onCanvasSelectNode}>
+      <AppShell onCanvasSelectNode={onCanvasSelectNode} onCanvasDeselectNode={onCanvasDeselectNode}>
         <div data-shenbi-node-id="node-1">Canvas Node</div>
       </AppShell>,
     );
 
     fireEvent.click(screen.getByText('Canvas Node'));
     expect(onCanvasSelectNode).toHaveBeenCalledWith('node-1');
+    expect(onCanvasDeselectNode).not.toHaveBeenCalled();
   });
 
   it('点击画布内交互控件时会选中节点但不会触发控件业务', () => {
@@ -817,6 +830,59 @@ describe('AppShell', () => {
     expect(surfaceRoot).not.toBeNull();
     fireEvent.click(surfaceRoot as Element);
     expect(onCanvasDeselectNode).toHaveBeenCalledTimes(1);
+  });
+
+  it('点击画布外层网格空白会触发 onCanvasDeselectNode', () => {
+    const onCanvasDeselectNode = vi.fn();
+    render(
+      <AppShell onCanvasDeselectNode={onCanvasDeselectNode}>
+        <div data-shenbi-node-id="node-1">Canvas Node</div>
+      </AppShell>,
+    );
+
+    const canvas = document.querySelector('[data-shenbi-shortcut-area="canvas"]') as HTMLElement;
+    expect(canvas).not.toBeNull();
+
+    fireCanvasPointerEvent(canvas, 'pointerdown', { button: 0, clientX: 12, clientY: 16 });
+    fireCanvasPointerEvent(canvas, 'pointerup', { button: 0, clientX: 12, clientY: 16 });
+
+    expect(onCanvasDeselectNode).toHaveBeenCalledTimes(1);
+  });
+
+  it('拖动画布外层网格时不会触发 onCanvasDeselectNode', () => {
+    const onCanvasDeselectNode = vi.fn();
+    render(
+      <AppShell onCanvasDeselectNode={onCanvasDeselectNode}>
+        <div data-shenbi-node-id="node-1">Canvas Node</div>
+      </AppShell>,
+    );
+
+    const canvas = document.querySelector('[data-shenbi-shortcut-area="canvas"]') as HTMLElement;
+    expect(canvas).not.toBeNull();
+
+    fireCanvasPointerEvent(canvas, 'pointerdown', { button: 0, clientX: 12, clientY: 16 });
+    fireCanvasPointerEvent(canvas, 'pointermove', { clientX: 32, clientY: 16 });
+    fireCanvasPointerEvent(canvas, 'pointerup', { button: 0, clientX: 32, clientY: 16 });
+
+    expect(onCanvasDeselectNode).not.toHaveBeenCalled();
+  });
+
+  it('平移工具下点击画布外层网格不会触发 onCanvasDeselectNode', () => {
+    const onCanvasDeselectNode = vi.fn();
+    render(
+      <AppShell onCanvasDeselectNode={onCanvasDeselectNode}>
+        <div data-shenbi-node-id="node-1">Canvas Node</div>
+      </AppShell>,
+    );
+
+    fireEvent.click(screen.getByTitle('Hand Tool (H)'));
+    const canvas = document.querySelector('[data-shenbi-shortcut-area="canvas"]') as HTMLElement;
+    expect(canvas).not.toBeNull();
+
+    fireCanvasPointerEvent(canvas, 'pointerdown', { button: 0, clientX: 12, clientY: 16 });
+    fireCanvasPointerEvent(canvas, 'pointerup', { button: 0, clientX: 12, clientY: 16 });
+
+    expect(onCanvasDeselectNode).not.toHaveBeenCalled();
   });
 
   it('支持通过 plugins 注入侧栏和检查器 tab', async () => {

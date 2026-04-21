@@ -13,6 +13,7 @@ export type { InspectorTabContribution, InspectorTabRenderContext } from '@shenb
 function getPatchHandlers(context: InspectorTabRenderContext) {
   return {
     onPatchProps: context.editing.onPatchProps,
+    onPatchChildren: context.editing.onPatchChildren,
     onPatchColumns: context.editing.onPatchColumns,
     onPatchStyle: context.editing.onPatchStyle,
     onPatchEvents: context.editing.onPatchEvents,
@@ -36,6 +37,7 @@ export function createBuiltinInspectorTabs(): InspectorTabContribution[] {
             {...(context.selection.selectedNode ? { selectedNode: context.selection.selectedNode } : {})}
             {...(context.selection.contract ? { contract: context.selection.contract } : {})}
             {...(handlers.onPatchProps ? { onPatchProps: handlers.onPatchProps } : {})}
+            {...(handlers.onPatchChildren ? { onPatchChildren: handlers.onPatchChildren } : {})}
             {...(handlers.onPatchColumns ? { onPatchColumns: handlers.onPatchColumns } : {})}
             {...(handlers.onPatchLogic ? { onPatchLogic: handlers.onPatchLogic } : {})}
             {...(context.environment?.pluginContext ? { pluginContext: context.environment.pluginContext } : {})}

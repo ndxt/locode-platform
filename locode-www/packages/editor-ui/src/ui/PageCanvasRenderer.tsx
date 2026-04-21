@@ -20,6 +20,43 @@ import { usePageDebugStore } from '../store/pageDebugStore';
 
 export interface PageCanvasRendererProps extends CanvasRendererRenderContext {}
 
+const BACKGROUND_CLICK_MOVE_TOLERANCE = 4;
+const CANVAS_CONTROL_SELECTOR = [
+  '.canvas-tool-rail',
+  '.canvas-zoom-hud',
+  '.device-preview-bar',
+  '.selection-overlay',
+].join(',');
+
+function isNodeTarget(target: EventTarget | null): target is Node {
+  return Boolean(target) && typeof (target as Node).nodeType === 'number';
+}
+
+function isElementTarget(target: EventTarget | null): target is Element {
+  return (
+    Boolean(target) &&
+    typeof (target as Node).nodeType === 'number' &&
+    (target as Node).nodeType === 1 &&
+    typeof (target as Element).closest === 'function'
+  );
+}
+
+function isPrimaryPointerButton(event: React.PointerEvent<HTMLElement>): boolean {
+  const button = event.button;
+  return button === 0 || button === undefined;
+}
+
+function hasPointerMovedBeyondThreshold(
+  event: React.PointerEvent<HTMLElement>,
+  startX: number,
+  startY: number,
+): boolean {
+  return (
+    Math.abs(event.clientX - startX) > BACKGROUND_CLICK_MOVE_TOLERANCE ||
+    Math.abs(event.clientY - startY) > BACKGROUND_CLICK_MOVE_TOLERANCE
+  );
+}
+
 export function PageCanvasRenderer(props: PageCanvasRendererProps) {
   const { surface, canvasHost, file } = props;
   const {
@@ -38,6 +75,7 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
     breadcrumbItems,
     onBreadcrumbSelect,
     onBreadcrumbHover,
+    onDeselectNode,
   } = selection;
   const {
     canDropInsideNode,
@@ -62,11 +100,11 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
 
   // Debug paused state from store
   const activeFileId = (file as { id?: string } | undefined)?.id ?? '';
-  const debugPaused = usePageDebugStore(
-    (state) => Boolean(activeFileId && state.files[activeFileId]?.currentPauseFrame),
+  const debugPaused = usePageDebugStore((state) =>
+    Boolean(activeFileId && state.files[activeFileId]?.currentPauseFrame),
   );
-  const debugPauseActionKey = usePageDebugStore(
-    (state) => (activeFileId ? state.files[activeFileId]?.currentActionKey ?? null : null),
+  const debugPauseActionKey = usePageDebugStore((state) =>
+    activeFileId ? (state.files[activeFileId]?.currentActionKey ?? null) : null,
   );
 
   const [canvasSurface, setCanvasSurface] = React.useState<CanvasSurfaceHandle | null>(null);
@@ -256,6 +294,115 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
   isCanvasPanningRef.current = isCanvasPanning;
   const canvasDragSessionRef = React.useRef(canvasDragSession);
   canvasDragSessionRef.current = canvasDragSession;
+  const backgroundPointerRef = React.useRef<{
+    pointerId: number | undefined;
+    startX: number;
+    startY: number;
+    moved: boolean;
+  } | null>(null);
+
+  const isCanvasBackgroundPointerTarget = React.useCallback(
+    (target: EventTarget | null) => {
+      if (!isNodeTarget(target)) {
+        return false;
+      }
+      if (canvasSurface?.hostElement?.contains(target)) {
+        return false;
+      }
+      if (isElementTarget(target) && target.closest(CANVAS_CONTROL_SELECTOR)) {
+        return false;
+      }
+      return true;
+    },
+    [canvasSurface],
+  );
+
+  const canTrackCanvasBackgroundPointer = React.useCallback(
+    (event: React.PointerEvent<HTMLElement>) =>
+      Boolean(onDeselectNode) &&
+      !debugActive &&
+      isPrimaryPointerButton(event) &&
+      activeCanvasTool !== 'pan' &&
+      !isSpacePressed &&
+      !isCanvasPanning &&
+      !canvasDragSession &&
+      isCanvasBackgroundPointerTarget(event.target),
+    [
+      activeCanvasTool,
+      canvasDragSession,
+      debugActive,
+      isCanvasBackgroundPointerTarget,
+      isCanvasPanning,
+      isSpacePressed,
+      onDeselectNode,
+    ],
+  );
+
+  const handleCanvasMainPointerDown = React.useCallback(
+    (event: React.PointerEvent<HTMLElement>) => {
+      handleCanvasPointerDown(event);
+      if (!canTrackCanvasBackgroundPointer(event)) {
+        backgroundPointerRef.current = null;
+        return;
+      }
+      backgroundPointerRef.current = {
+        pointerId: event.pointerId,
+        startX: event.clientX,
+        startY: event.clientY,
+        moved: false,
+      };
+    },
+    [canTrackCanvasBackgroundPointer, handleCanvasPointerDown],
+  );
+
+  const handleCanvasMainPointerMove = React.useCallback(
+    (event: React.PointerEvent<HTMLElement>) => {
+      handleCanvasPointerMove(event);
+      const session = backgroundPointerRef.current;
+      if (!session || session.pointerId !== event.pointerId || session.moved) {
+        return;
+      }
+      if (hasPointerMovedBeyondThreshold(event, session.startX, session.startY)) {
+        session.moved = true;
+      }
+    },
+    [handleCanvasPointerMove],
+  );
+
+  const handleCanvasMainPointerUp = React.useCallback(
+    (event: React.PointerEvent<HTMLElement>) => {
+      handleCanvasPointerUp(event);
+      const session = backgroundPointerRef.current;
+      backgroundPointerRef.current = null;
+      if (
+        !session ||
+        session.pointerId !== event.pointerId ||
+        session.moved ||
+        hasPointerMovedBeyondThreshold(event, session.startX, session.startY)
+      ) {
+        return;
+      }
+      if (
+        activeCanvasTool === 'pan' ||
+        isSpacePressedRef.current ||
+        isCanvasPanningRef.current ||
+        canvasDragSessionRef.current ||
+        !isCanvasBackgroundPointerTarget(event.target)
+      ) {
+        return;
+      }
+      onDeselectNode?.();
+    },
+    [activeCanvasTool, handleCanvasPointerUp, isCanvasBackgroundPointerTarget, onDeselectNode],
+  );
+
+  const handleCanvasMainPointerCancel = React.useCallback(
+    (event: React.PointerEvent<HTMLElement>) => {
+      backgroundPointerRef.current = null;
+      handleCanvasPointerUp(event);
+    },
+    [handleCanvasPointerUp],
+  );
 
   const runtime = React.useMemo<CanvasRendererHostRuntime>(
     () => ({
@@ -410,10 +557,10 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
         }}
         className={`flex-1 overflow-auto scrollbar-hide relative canvas-grid ${canvasCursorClassName}`}
         onContextMenu={onCanvasContextMenu}
-        onPointerDown={handleCanvasPointerDown}
-        onPointerMove={handleCanvasPointerMove}
-        onPointerUp={handleCanvasPointerUp}
-        onPointerCancel={handleCanvasPointerUp}
+        onPointerDown={handleCanvasMainPointerDown}
+        onPointerMove={handleCanvasMainPointerMove}
+        onPointerUp={handleCanvasMainPointerUp}
+        onPointerCancel={handleCanvasMainPointerCancel}
         onDragOver={handleCanvasDragOver}
         onDrop={handleCanvasDrop}
         onDragLeave={handleCanvasDragLeave}

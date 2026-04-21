@@ -52,6 +52,7 @@ export const dividerContract = {
     children: {
         type: 'text',
         description: '标题文字',
+        default: '分割线',
     },
 };
 // Flex

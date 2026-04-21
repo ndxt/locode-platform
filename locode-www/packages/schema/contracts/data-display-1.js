@@ -67,6 +67,7 @@ export const avatarContract = {
     children: {
         type: 'text',
         description: '文字头像内容',
+        default: '头像',
     },
 };
 // Avatar.Group

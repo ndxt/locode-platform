@@ -9,6 +9,7 @@ interface MockSchema {
 function createPatchFns() {
   return {
     patchSchemaNodeProps: vi.fn((schema: MockSchema) => ({ ...schema, marker: 'props' })),
+    patchSchemaNodeChildren: vi.fn((schema: MockSchema) => ({ ...schema, marker: 'children' })),
     patchSchemaNodeEvents: vi.fn((schema: MockSchema) => ({ ...schema, marker: 'events' })),
     patchSchemaNodeStyle: vi.fn((schema: MockSchema) => ({ ...schema, marker: 'style' })),
     patchSchemaNodeLogic: vi.fn((schema: MockSchema) => ({ ...schema, marker: 'logic' })),
@@ -32,6 +33,7 @@ describe('useNodePatchDispatch', () => {
 
     act(() => {
       result.current.handlePatchProps({ title: 'A' });
+      result.current.handlePatchChildren('按钮');
       result.current.handlePatchEvents({ onClick: [] });
       result.current.handlePatchStyle({ color: 'red' });
       result.current.handlePatchLogic({ if: '{{true}}' });
@@ -41,6 +43,10 @@ describe('useNodePatchDispatch', () => {
     expect(executeShellCommand).toHaveBeenCalledWith('node.patchProps', {
       treeId: 'tree-card',
       patch: { title: 'A' },
+    });
+    expect(executeShellCommand).toHaveBeenCalledWith('node.patchChildren', {
+      treeId: 'tree-card',
+      children: '按钮',
     });
     expect(executeShellCommand).toHaveBeenCalledWith('node.patchEvents', {
       treeId: 'tree-card',
@@ -104,6 +110,35 @@ describe('useNodePatchDispatch', () => {
       { marker: 'init' },
       'tree-card',
       { title: 'B' },
+    );
+    expect(executeShellCommand).not.toHaveBeenCalled();
+  });
+
+  it('scenarios 模式下会回写 children patch', () => {
+    const executeShellCommand = vi.fn();
+    const updateScenarioSchema = vi.fn((updater: (schema: MockSchema) => MockSchema) => {
+      const next = updater({ marker: 'init' });
+      expect(next.marker).toBe('children');
+    });
+    const patchFns = createPatchFns();
+
+    const { result } = renderHook(() => useNodePatchDispatch<MockSchema>({
+      mode: 'scenarios',
+      selectedNodeId: 'tree-button',
+      executeShellCommand,
+      updateScenarioSchema,
+      ...patchFns,
+    }));
+
+    act(() => {
+      result.current.handlePatchChildren('新按钮');
+    });
+
+    expect(updateScenarioSchema).toHaveBeenCalledTimes(1);
+    expect(patchFns.patchSchemaNodeChildren).toHaveBeenCalledWith(
+      { marker: 'init' },
+      'tree-button',
+      '新按钮',
     );
     expect(executeShellCommand).not.toHaveBeenCalled();
   });

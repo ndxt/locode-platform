@@ -61,7 +61,13 @@ function AppShell(props: AppShellProps) {
     const base = props.plugins ?? [];
     return [pageCanvasPlugin, ...base];
   }, [props.plugins]);
-  return <RawAppShell {...props} plugins={mergedPlugins} workspaceId={props.workspaceId ?? 'test-workspace'} />;
+  return (
+    <RawAppShell
+      {...props}
+      plugins={mergedPlugins}
+      workspaceId={props.workspaceId ?? 'test-workspace'}
+    />
+  );
 }
 
 describe('AppShell iframe canvas mode', () => {
@@ -75,7 +81,9 @@ describe('AppShell iframe canvas mode', () => {
     await waitFor(() => {
       const iframe = view.container.querySelector('iframe');
       expect(iframe).not.toBeNull();
-      expect(iframe?.contentDocument?.getElementById('shenbi-iframe-root')?.textContent).toContain('Iframe Node');
+      expect(iframe?.contentDocument?.getElementById('shenbi-iframe-root')?.textContent).toContain(
+        'Iframe Node',
+      );
     });
 
     const iframe = view.container.querySelector('iframe');
@@ -88,14 +96,18 @@ describe('AppShell iframe canvas mode', () => {
   it('iframe 模式下宿主层仍会保留 selection overlay', async () => {
     const view = render(
       <AppShell renderMode="iframe" selectedNodeSchemaId="node-1">
-        <div data-shenbi-node-id="node-1" data-shenbi-component-type="Card">Iframe Node</div>
+        <div data-shenbi-node-id="node-1" data-shenbi-component-type="Card">
+          Iframe Node
+        </div>
       </AppShell>,
     );
 
     await waitFor(() => {
       const iframe = view.container.querySelector('iframe');
       expect(iframe).not.toBeNull();
-      expect(iframe?.contentDocument?.getElementById('shenbi-iframe-root')?.textContent).toContain('Iframe Node');
+      expect(iframe?.contentDocument?.getElementById('shenbi-iframe-root')?.textContent).toContain(
+        'Iframe Node',
+      );
     });
 
     const iframe = view.container.querySelector('iframe');
@@ -115,7 +127,9 @@ describe('AppShell iframe canvas mode', () => {
       }),
     });
     fireEvent(window, new Event('resize'));
-    expect(iframe?.contentDocument?.getElementById('shenbi-iframe-root')?.textContent).toContain('Iframe Node');
+    expect(iframe?.contentDocument?.getElementById('shenbi-iframe-root')?.textContent).toContain(
+      'Iframe Node',
+    );
     expect(view.container.querySelector('.selection-overlay')).not.toBeNull();
   });
 
@@ -134,7 +148,9 @@ describe('AppShell iframe canvas mode', () => {
 
     await waitFor(() => {
       const iframe = view.container.querySelector('iframe');
-      expect(iframe?.contentDocument?.getElementById('shenbi-iframe-root')?.textContent).toContain('Iframe Node');
+      expect(iframe?.contentDocument?.getElementById('shenbi-iframe-root')?.textContent).toContain(
+        'Iframe Node',
+      );
     });
 
     const iframe = view.container.querySelector('iframe');
@@ -142,20 +158,21 @@ describe('AppShell iframe canvas mode', () => {
     expect(iframeNode).not.toBeNull();
 
     fireEvent.click(iframeNode as Element);
-    expect(onCanvasSelectNode).toHaveBeenCalledWith('node-1');
+    await waitFor(() => {
+      expect(onCanvasSelectNode).toHaveBeenCalledWith('node-1');
+    });
 
     fireEvent.click(iframe?.contentDocument?.body as HTMLBodyElement);
-    expect(onCanvasDeselectNode).toHaveBeenCalled();
+    await waitFor(() => {
+      expect(onCanvasDeselectNode).toHaveBeenCalled();
+    });
   });
 
   it('iframe 模式下点击交互控件会选中节点但不会触发控件业务', async () => {
     const onCanvasSelectNode = vi.fn();
     const onButtonClick = vi.fn();
     const view = render(
-      <AppShell
-        renderMode="iframe"
-        onCanvasSelectNode={onCanvasSelectNode}
-      >
+      <AppShell renderMode="iframe" onCanvasSelectNode={onCanvasSelectNode}>
         <button type="button" data-shenbi-node-id="node-1" onClick={onButtonClick}>
           Iframe Button
         </button>
@@ -164,7 +181,9 @@ describe('AppShell iframe canvas mode', () => {
 
     await waitFor(() => {
       const iframe = view.container.querySelector('iframe');
-      expect(iframe?.contentDocument?.getElementById('shenbi-iframe-root')?.textContent).toContain('Iframe Button');
+      expect(iframe?.contentDocument?.getElementById('shenbi-iframe-root')?.textContent).toContain(
+        'Iframe Button',
+      );
     });
 
     const iframe = view.container.querySelector('iframe');
@@ -200,22 +219,45 @@ describe('AppShell iframe canvas mode', () => {
             name: 'Canvas Actions',
             contributes: {
               commands: [
-                { id: 'canvas.duplicateSelectedNode', title: 'Duplicate', execute: duplicateExecute },
-                { id: 'canvas.moveSelectedNodeUp', title: 'Move Up', enabledWhen: 'canCanvasMoveSelectionUp', execute: () => undefined },
-                { id: 'canvas.moveSelectedNodeDown', title: 'Move Down', enabledWhen: 'canCanvasMoveSelectionDown', execute: () => undefined },
-                { id: 'canvas.deleteSelectedNode', title: 'Delete', enabledWhen: 'canCanvasDeleteSelection', execute: () => undefined },
+                {
+                  id: 'canvas.duplicateSelectedNode',
+                  title: 'Duplicate',
+                  execute: duplicateExecute,
+                },
+                {
+                  id: 'canvas.moveSelectedNodeUp',
+                  title: 'Move Up',
+                  enabledWhen: 'canCanvasMoveSelectionUp',
+                  execute: () => undefined,
+                },
+                {
+                  id: 'canvas.moveSelectedNodeDown',
+                  title: 'Move Down',
+                  enabledWhen: 'canCanvasMoveSelectionDown',
+                  execute: () => undefined,
+                },
+                {
+                  id: 'canvas.deleteSelectedNode',
+                  title: 'Delete',
+                  enabledWhen: 'canCanvasDeleteSelection',
+                  execute: () => undefined,
+                },
               ],
             },
           }),
         ]}
       >
-        <div data-shenbi-node-id="node-1" data-shenbi-component-type="Card">Iframe Node</div>
+        <div data-shenbi-node-id="node-1" data-shenbi-component-type="Card">
+          Iframe Node
+        </div>
       </AppShell>,
     );
 
     await waitFor(() => {
       const iframe = view.container.querySelector('iframe');
-      expect(iframe?.contentDocument?.getElementById('shenbi-iframe-root')?.textContent).toContain('Iframe Node');
+      expect(iframe?.contentDocument?.getElementById('shenbi-iframe-root')?.textContent).toContain(
+        'Iframe Node',
+      );
     });
 
     const iframe = view.container.querySelector('iframe');
@@ -255,10 +297,14 @@ describe('AppShell iframe canvas mode', () => {
     await waitFor(() => {
       const iframe = view.container.querySelector('iframe');
       expect(iframe).not.toBeNull();
-      expect(iframe?.contentDocument?.getElementById('shenbi-iframe-root')?.textContent).toContain('Iframe Node');
+      expect(iframe?.contentDocument?.getElementById('shenbi-iframe-root')?.textContent).toContain(
+        'Iframe Node',
+      );
     });
 
-    const zoomButton = view.container.querySelector('.canvas-zoom-hud__scale') as HTMLButtonElement | null;
+    const zoomButton = view.container.querySelector(
+      '.canvas-zoom-hud__scale',
+    ) as HTMLButtonElement | null;
     expect(zoomButton?.textContent).toBe('100%');
 
     const iframe = view.container.querySelector('iframe');
@@ -295,7 +341,9 @@ describe('AppShell iframe canvas mode', () => {
     });
 
     const iframe = view.container.querySelector('iframe');
-    const input = iframe?.contentDocument?.querySelector('[aria-label="iframe-editor-input"]') as HTMLInputElement | null;
+    const input = iframe?.contentDocument?.querySelector(
+      '[aria-label="iframe-editor-input"]',
+    ) as HTMLInputElement | null;
     expect(input).not.toBeNull();
 
     act(() => {
@@ -305,5 +353,4 @@ describe('AppShell iframe canvas mode', () => {
 
     expect(hostExecute).toHaveBeenCalledWith('file.saveSchema', undefined);
   });
-
 });

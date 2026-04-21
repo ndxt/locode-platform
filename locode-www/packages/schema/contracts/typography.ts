@@ -94,6 +94,7 @@ export const typographyTextContract: ComponentContract = {
   children: {
     type: 'text',
     description: '文本内容',
+    default: '文本',
   },
 };
 
@@ -183,6 +184,7 @@ export const typographyTitleContract: ComponentContract = {
   children: {
     type: 'text',
     description: '标题内容',
+    default: '标题',
   },
 };
 
@@ -271,5 +273,6 @@ export const typographyParagraphContract: ComponentContract = {
   children: {
     type: 'text',
     description: '段落内容',
+    default: '段落文本',
   },
 };

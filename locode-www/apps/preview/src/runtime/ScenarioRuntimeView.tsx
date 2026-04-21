@@ -6,6 +6,7 @@ import {
   antdResolver,
   compileSchema,
   Container,
+  type GatewayExecutor,
   ShenbiPage,
   type NestedModuleInvoker,
   type RuntimeActionDebugEvent,
@@ -56,6 +57,7 @@ resolver.register('Chart.Gauge', Gauge);
 export interface ScenarioRuntimeViewProps {
   schema: PageSchema;
   gatewayLoader?: (fileId: string) => Promise<Record<string, unknown>>;
+  gatewayExecutor?: GatewayExecutor;
   fileLoader?: (fileId: string) => Promise<PageSchema>;
   fileId?: string;
   debugActive?: boolean;
@@ -70,6 +72,7 @@ export interface ScenarioRuntimeViewProps {
 export function ScenarioRuntimeView({
   schema,
   gatewayLoader,
+  gatewayExecutor,
   fileLoader,
   fileId,
   debugActive = false,
@@ -108,9 +111,12 @@ export function ScenarioRuntimeView({
     };
   }, []);
 
-  const getPopupContainer = useCallback((triggerNode?: HTMLElement) => {
-    return (triggerNode?.ownerDocument?.body as HTMLElement) ?? pageRoot ?? document.body;
-  }, [pageRoot]);
+  const getPopupContainer = useCallback(
+    (triggerNode?: HTMLElement) => {
+      return (triggerNode?.ownerDocument?.body as HTMLElement) ?? pageRoot ?? document.body;
+    },
+    [pageRoot],
+  );
 
   const handleRuntimeActionDebugEvent = useCallback(
     (event: RuntimeActionDebugEvent) => {
@@ -128,41 +134,46 @@ export function ScenarioRuntimeView({
 
   // ----- Runtime selection: design mode uses inert runtime -----
   const designRuntime = useDesignRuntime(schema);
-  const fullRuntime = usePageRuntime(schema, designMode ? {} : {
-    message: messageApi,
-    notification: notificationApi,
-    getPopupContainer,
-    nestedModuleRegistry: nestedModuleRegistryRef.current,
-    ...(debugActive
-      ? {
-          onActionDebugEvent: handleRuntimeActionDebugEvent,
-          actionDebugController,
-        }
-      : {}),
-    gatewayLoader,
-    ...(mockParams ? { params: mockParams } : {}),
-  });
+  const fullRuntime = usePageRuntime(
+    schema,
+    designMode
+      ? {}
+      : {
+          message: messageApi,
+          notification: notificationApi,
+          getPopupContainer,
+          nestedModuleRegistry: nestedModuleRegistryRef.current,
+          ...(debugActive
+            ? {
+                onActionDebugEvent: handleRuntimeActionDebugEvent,
+                actionDebugController,
+              }
+            : {}),
+          gatewayLoader,
+          ...(gatewayExecutor ? { gatewayExecutor } : {}),
+          ...(mockParams ? { params: mockParams } : {}),
+        },
+  );
   const runtime = designMode ? designRuntime : fullRuntime;
   const runtimeRef = useRef(runtime);
   runtimeRef.current = runtime;
   const schemaRef = useRef(schema);
   schemaRef.current = schema;
 
-  const readRuntimeSnapshot = useCallback(() => ({
-    state: runtimeRef.current.state,
-    computed: runtimeRef.current.computed,
-    dataSources: runtimeRef.current.dataSources,
-  }), []);
+  const readRuntimeSnapshot = useCallback(
+    () => ({
+      state: runtimeRef.current.state,
+      computed: runtimeRef.current.computed,
+      dataSources: runtimeRef.current.dataSources,
+    }),
+    [],
+  );
   const executeRuntimeActions = useCallback(
-    (actions: ActionChain, eventData?: any, extraContext?: Record<string, any>) => (
-      runtimeRef.current.executeActions(actions, eventData, extraContext)
-    ),
+    (actions: ActionChain, eventData?: any, extraContext?: Record<string, any>) =>
+      runtimeRef.current.executeActions(actions, eventData, extraContext),
     [],
   );
-  const getRuntimeMethodNames = useCallback(
-    () => Object.keys(schemaRef.current.methods ?? {}),
-    [],
-  );
+  const getRuntimeMethodNames = useCallback(() => Object.keys(schemaRef.current.methods ?? {}), []);
 
   useEffect(() => {
     if (!debugActive) {
@@ -206,7 +217,10 @@ export function ScenarioRuntimeView({
   ]);
 
   const compiledBody = useMemo(() => compileSchema(schema.body, resolver), [schema]);
-  const compiledDialogs = useMemo(() => (schema.dialogs ? compileSchema(schema.dialogs, resolver) : undefined), [schema]);
+  const compiledDialogs = useMemo(
+    () => (schema.dialogs ? compileSchema(schema.dialogs, resolver) : undefined),
+    [schema],
+  );
 
   return (
     <antd.ConfigProvider getPopupContainer={getPopupContainer} theme={noMotionTheme}>
@@ -225,6 +239,7 @@ export function ScenarioRuntimeView({
           nestedModuleRegistry={nestedModuleRegistryRef.current}
           {...(fileLoader ? { fileLoader } : {})}
           {...(gatewayLoader ? { gatewayLoader } : {})}
+          {...(gatewayExecutor ? { gatewayExecutor } : {})}
           {...(activeSubviewTreeId ? { activeSubviewTreeId } : {})}
           {...(forcedOpenDialogId ? { forcedOpenDialogId } : {})}
         />

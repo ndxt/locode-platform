@@ -202,6 +202,7 @@ describe('createEditor', () => {
     expect(editor.commands.has('node.remove')).toBe(true);
     expect(editor.commands.has('node.move')).toBe(true);
     expect(editor.commands.has('node.patchProps')).toBe(true);
+    expect(editor.commands.has('node.patchChildren')).toBe(true);
     expect(editor.commands.has('node.patchEvents')).toBe(true);
     expect(editor.commands.has('node.patchStyle')).toBe(true);
     expect(editor.commands.has('node.patchLogic')).toBe(true);

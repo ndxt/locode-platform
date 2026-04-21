@@ -63,7 +63,12 @@ describe('runtime/action-executor', () => {
       },
     });
 
-    await executeActions([{ type: 'callMethod', name: 'handleSubmit' }], createCtx(), dispatch, options);
+    await executeActions(
+      [{ type: 'callMethod', name: 'handleSubmit' }],
+      createCtx(),
+      dispatch,
+      options,
+    );
 
     expect(dispatch).toHaveBeenCalledWith({ type: 'SET', key: 'loading', value: true });
   });
@@ -222,7 +227,12 @@ describe('runtime/action-executor', () => {
       },
     ];
 
-    await executeActions(action, createCtx({ keyword: 'tom', page: 2 }), dispatch, createOptions({ fetcher }));
+    await executeActions(
+      action,
+      createCtx({ keyword: 'tom', page: 2 }),
+      dispatch,
+      createOptions({ fetcher }),
+    );
 
     const [calledUrl, calledInit] = fetcher.mock.calls[0] as [string, RequestInit];
     expect(calledUrl).toContain('/api/users?');
@@ -322,12 +332,14 @@ describe('runtime/action-executor', () => {
     const onDebugEvent = vi.fn();
 
     await executeActions(
-      [{
-        type: 'fetch',
-        method: 'POST',
-        url: '/api/logs',
-        data: { id: '{{state.id}}' },
-      }],
+      [
+        {
+          type: 'fetch',
+          method: 'POST',
+          url: '/api/logs',
+          data: { id: '{{state.id}}' },
+        },
+      ],
       createCtx({ id: 101 }),
       vi.fn(),
       createOptions({
@@ -337,20 +349,26 @@ describe('runtime/action-executor', () => {
     );
 
     expect(onDebugEvent).toHaveBeenCalledTimes(2);
-    expect(onDebugEvent).toHaveBeenNthCalledWith(1, expect.objectContaining({
-      source: 'fetch',
-      phase: 'start',
-      request: expect.objectContaining({
-        method: 'POST',
-        url: '/api/logs',
+    expect(onDebugEvent).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        source: 'fetch',
+        phase: 'start',
+        request: expect.objectContaining({
+          method: 'POST',
+          url: '/api/logs',
+        }),
       }),
-    }));
-    expect(onDebugEvent).toHaveBeenNthCalledWith(2, expect.objectContaining({
-      source: 'fetch',
-      phase: 'success',
-      status: 200,
-      response: { ok: true },
-    }));
+    );
+    expect(onDebugEvent).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        source: 'fetch',
+        phase: 'success',
+        status: 200,
+        response: { ok: true },
+      }),
+    );
   });
 
   it('fetch 会在失败时发出 error 调试事件', async () => {
@@ -358,11 +376,13 @@ describe('runtime/action-executor', () => {
     const onDebugEvent = vi.fn();
 
     await executeActions(
-      [{
-        type: 'fetch',
-        method: 'GET',
-        url: '/api/fail',
-      }],
+      [
+        {
+          type: 'fetch',
+          method: 'GET',
+          url: '/api/fail',
+        },
+      ],
       createCtx(),
       vi.fn(),
       createOptions({
@@ -372,16 +392,22 @@ describe('runtime/action-executor', () => {
     );
 
     expect(onDebugEvent).toHaveBeenCalledTimes(2);
-    expect(onDebugEvent).toHaveBeenNthCalledWith(1, expect.objectContaining({
-      source: 'fetch',
-      phase: 'start',
-    }));
-    expect(onDebugEvent).toHaveBeenNthCalledWith(2, expect.objectContaining({
-      source: 'fetch',
-      phase: 'error',
-      status: 500,
-      response: { error: 'bad' },
-    }));
+    expect(onDebugEvent).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        source: 'fetch',
+        phase: 'start',
+      }),
+    );
+    expect(onDebugEvent).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        source: 'fetch',
+        phase: 'error',
+        status: 500,
+        response: { error: 'bad' },
+      }),
+    );
   });
 
   it('callGateway 会发出 success 调试事件并附带轨迹', async () => {
@@ -418,10 +444,12 @@ describe('runtime/action-executor', () => {
     };
 
     await executeActions(
-      [{
-        type: 'callGateway',
-        gatewayFileId: 'gw-1',
-      }],
+      [
+        {
+          type: 'callGateway',
+          gatewayFileId: 'gw-1',
+        },
+      ],
       createCtx(),
       vi.fn(),
       createOptions({
@@ -431,30 +459,135 @@ describe('runtime/action-executor', () => {
     );
 
     expect(onDebugEvent).toHaveBeenCalledTimes(2);
-    expect(onDebugEvent).toHaveBeenNthCalledWith(1, expect.objectContaining({
-      source: 'callGateway',
-      phase: 'start',
-      request: expect.objectContaining({ gatewayFileId: 'gw-1' }),
-    }));
-    expect(onDebugEvent).toHaveBeenNthCalledWith(2, expect.objectContaining({
-      source: 'callGateway',
-      phase: 'success',
+    expect(onDebugEvent).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        source: 'callGateway',
+        phase: 'start',
+        request: expect.objectContaining({ gatewayFileId: 'gw-1' }),
+      }),
+    );
+    expect(onDebugEvent).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        source: 'callGateway',
+        phase: 'success',
+        status: 200,
+        traceLogs: expect.arrayContaining([
+          expect.objectContaining({ kind: 'start' }),
+          expect.objectContaining({ kind: 'end' }),
+        ]),
+      }),
+    );
+  });
+
+  it('callGateway 在提供 gatewayExecutor 时会走远程调试执行', async () => {
+    const onDebugEvent = vi.fn();
+    const gatewayExecutor = vi.fn(async () => ({
       status: 200,
-      traceLogs: expect.arrayContaining([
-        expect.objectContaining({ kind: 'start' }),
-        expect.objectContaining({ kind: 'end' }),
-      ]),
+      data: { code: 0, data: [{ id: 1 }] },
+      logs: [
+        {
+          nodeId: 'end-1',
+          nodeLabel: '结束',
+          kind: 'remote-debug',
+          message: 'remote success',
+          duration: 18,
+          timestamp: Date.now(),
+        },
+      ],
+      duration: 18,
     }));
+    const gatewayLoader = vi.fn(async () => ({
+      id: 'gw-remote',
+      name: 'GW Remote',
+      type: 'api-gateway' as const,
+      nodes: [
+        {
+          id: 'start-1',
+          kind: 'start',
+          label: '开始',
+          position: { x: 0, y: 0 },
+          config: { httpMethod: 'POST', path: '/remote/demo' },
+        },
+        {
+          id: 'end-1',
+          kind: 'end',
+          label: '结束',
+          position: { x: 100, y: 0 },
+          config: { resultType: 'data' },
+        },
+      ],
+      edges: [
+        {
+          id: 'edge-1',
+          source: 'start-1',
+          sourceHandle: 'request',
+          target: 'end-1',
+          targetHandle: 'input',
+        },
+      ],
+    }));
+
+    await executeActions(
+      [
+        {
+          type: 'callGateway',
+          gatewayFileId: 'gw-remote',
+          params: { pageNo: 1 },
+          data: { status: 'ok' },
+        },
+      ],
+      createCtx(),
+      vi.fn(),
+      createOptions({
+        gatewayLoader,
+        gatewayExecutor,
+        onDebugEvent,
+      }),
+    );
+
+    expect(gatewayExecutor).toHaveBeenCalledWith(
+      'gw-remote',
+      expect.objectContaining({
+        method: 'POST',
+        path: '/remote/demo',
+        query: { pageNo: 1 },
+        body: { status: 'ok' },
+      }),
+    );
+    expect(onDebugEvent).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        source: 'callGateway',
+        phase: 'success',
+        status: 200,
+        request: expect.objectContaining({
+          gatewayFileId: 'gw-remote',
+          method: 'POST',
+          path: '/remote/demo',
+        }),
+        response: { code: 0, data: [{ id: 1 }] },
+        traceLogs: [
+          expect.objectContaining({
+            kind: 'remote-debug',
+            nodeId: 'end-1',
+          }),
+        ],
+      }),
+    );
   });
 
   it('callGateway 会在失败时发出 error 调试事件', async () => {
     const onDebugEvent = vi.fn();
 
     await executeActions(
-      [{
-        type: 'callGateway',
-        gatewayFileId: 'gw-fail',
-      }],
+      [
+        {
+          type: 'callGateway',
+          gatewayFileId: 'gw-fail',
+        },
+      ],
       createCtx(),
       vi.fn(),
       createOptions({
@@ -466,26 +599,34 @@ describe('runtime/action-executor', () => {
     );
 
     expect(onDebugEvent).toHaveBeenCalledTimes(2);
-    expect(onDebugEvent).toHaveBeenNthCalledWith(1, expect.objectContaining({
-      source: 'callGateway',
-      phase: 'start',
-    }));
-    expect(onDebugEvent).toHaveBeenNthCalledWith(2, expect.objectContaining({
-      source: 'callGateway',
-      phase: 'error',
-      error: expect.any(Error),
-    }));
+    expect(onDebugEvent).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        source: 'callGateway',
+        phase: 'start',
+      }),
+    );
+    expect(onDebugEvent).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        source: 'callGateway',
+        phase: 'error',
+        error: expect.any(Error),
+      }),
+    );
   });
 
   it('动作级调试会发出 before/after 事件并携带 path/depth', async () => {
     const onActionDebugEvent = vi.fn();
 
     await executeActions(
-      [{
-        type: 'condition',
-        if: true,
-        then: [{ type: 'setState', key: 'ok', value: true }],
-      }],
+      [
+        {
+          type: 'condition',
+          if: true,
+          then: [{ type: 'setState', key: 'ok', value: true }],
+        },
+      ],
       createCtx(),
       vi.fn(),
       createOptions({ onActionDebugEvent }),
@@ -498,32 +639,36 @@ describe('runtime/action-executor', () => {
       .map((call) => call[0])
       .filter((event) => event.phase === 'after');
 
-    expect(beforeEvents).toEqual(expect.arrayContaining([
-      expect.objectContaining({
-        actionType: 'condition',
-        actionPath: '0',
-        depth: 0,
-      }),
-      expect.objectContaining({
-        actionType: 'setState',
-        actionPath: '0.then.0',
-        depth: 1,
-      }),
-    ]));
-    expect(afterEvents).toEqual(expect.arrayContaining([
-      expect.objectContaining({
-        actionType: 'condition',
-        actionPath: '0',
-        depth: 0,
-        duration: expect.any(Number),
-      }),
-      expect.objectContaining({
-        actionType: 'setState',
-        actionPath: '0.then.0',
-        depth: 1,
-        duration: expect.any(Number),
-      }),
-    ]));
+    expect(beforeEvents).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          actionType: 'condition',
+          actionPath: '0',
+          depth: 0,
+        }),
+        expect.objectContaining({
+          actionType: 'setState',
+          actionPath: '0.then.0',
+          depth: 1,
+        }),
+      ]),
+    );
+    expect(afterEvents).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          actionType: 'condition',
+          actionPath: '0',
+          depth: 0,
+          duration: expect.any(Number),
+        }),
+        expect.objectContaining({
+          actionType: 'setState',
+          actionPath: '0.then.0',
+          depth: 1,
+          duration: expect.any(Number),
+        }),
+      ]),
+    );
   });
 
   it('动作级调试支持暂停与恢复', async () => {
@@ -556,19 +701,23 @@ describe('runtime/action-executor', () => {
 
     await Promise.resolve();
     expect(dispatch).not.toHaveBeenCalled();
-    expect(onActionDebugEvent).toHaveBeenCalledWith(expect.objectContaining({
-      phase: 'pause',
-      reason: 'breakpoint',
-    }));
+    expect(onActionDebugEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        phase: 'pause',
+        reason: 'breakpoint',
+      }),
+    );
 
     resolveResume();
     await execution;
 
     expect(dispatch).toHaveBeenCalledWith({ type: 'SET', key: 'name', value: 'Tom' });
-    expect(onActionDebugEvent).toHaveBeenCalledWith(expect.objectContaining({
-      phase: 'resume',
-      reason: 'breakpoint',
-    }));
+    expect(onActionDebugEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        phase: 'resume',
+        reason: 'breakpoint',
+      }),
+    );
   });
 
   it('step-over: condition 子链不停，同层下一个 action 停', async () => {
@@ -656,7 +805,9 @@ describe('runtime/action-executor', () => {
     let stepOverDepth: number | null = null;
     let stepOverExecId: string | null = null;
     let resolveFirst!: () => void;
-    const firstSignal = new Promise<void>((r) => { resolveFirst = r; });
+    const firstSignal = new Promise<void>((r) => {
+      resolveFirst = r;
+    });
 
     const execution = executeActions(
       [
@@ -684,7 +835,11 @@ describe('runtime/action-executor', () => {
             if (!stepOverActive && frame.depth === 0 && frame.actionType === 'callMethod') {
               return { pause: true, reason: 'breakpoint' };
             }
-            if (stepOverActive && stepOverExecId === frame.executionId && frame.depth <= (stepOverDepth ?? 0)) {
+            if (
+              stepOverActive &&
+              stepOverExecId === frame.executionId &&
+              frame.depth <= (stepOverDepth ?? 0)
+            ) {
               stepOverActive = false;
               return { pause: true, reason: 'step-over' };
             }
@@ -723,11 +878,17 @@ describe('runtime/action-executor', () => {
     let stepDepth: number | null = null;
     let stepExecId: string | null = null;
     let resolveFirst!: () => void;
-    const firstSignal = new Promise<void>((r) => { resolveFirst = r; });
+    const firstSignal = new Promise<void>((r) => {
+      resolveFirst = r;
+    });
 
     const execution = executeActions(
       [
-        { type: 'loop', data: ['a', 'b'], body: [{ type: 'setState', key: 'item', value: '{{item}}' }] },
+        {
+          type: 'loop',
+          data: ['a', 'b'],
+          body: [{ type: 'setState', key: 'item', value: '{{item}}' }],
+        },
         { type: 'setState', key: 'done', value: true },
       ],
       createCtx(),
@@ -772,14 +933,19 @@ describe('runtime/action-executor', () => {
     let stepDepth: number | null = null;
     let stepExecId: string | null = null;
     let resolveFirst!: () => void;
-    const firstSignal = new Promise<void>((r) => { resolveFirst = r; });
+    const firstSignal = new Promise<void>((r) => {
+      resolveFirst = r;
+    });
 
     const execution = executeActions(
       [
-        { type: 'batch', actions: [
-          { type: 'setState', key: 'a', value: 1 },
-          { type: 'setState', key: 'b', value: 2 },
-        ]},
+        {
+          type: 'batch',
+          actions: [
+            { type: 'setState', key: 'a', value: 1 },
+            { type: 'setState', key: 'b', value: 2 },
+          ],
+        },
         { type: 'setState', key: 'after', value: 'ok' },
       ],
       createCtx(),
@@ -828,12 +994,14 @@ describe('runtime/action-executor', () => {
       ),
     ).rejects.toThrow('missing-form');
 
-    expect(onActionDebugEvent).toHaveBeenCalledWith(expect.objectContaining({
-      phase: 'error',
-      actionType: 'validate',
-      actionPath: '0',
-      error: expect.any(Error),
-    }));
+    expect(onActionDebugEvent).toHaveBeenCalledWith(
+      expect.objectContaining({
+        phase: 'error',
+        actionType: 'validate',
+        actionPath: '0',
+        error: expect.any(Error),
+      }),
+    );
   });
 
   it('modal/drawer 会写入显隐状态和 payload', async () => {
@@ -865,7 +1033,11 @@ describe('runtime/action-executor', () => {
     await executeActions(action, createCtx({ id: 99 }), dispatch, createOptions());
 
     expect(dispatch).toHaveBeenCalledWith({ type: 'SET', key: '__dialog_user', value: false });
-    expect(dispatch).toHaveBeenCalledWith({ type: 'SET', key: '__dialogPayloads.user', value: null });
+    expect(dispatch).toHaveBeenCalledWith({
+      type: 'SET',
+      key: '__dialogPayloads.user',
+      value: null,
+    });
   });
 
   it('validate 校验通过执行 onSuccess', async () => {
@@ -1058,7 +1230,12 @@ describe('runtime/action-executor', () => {
       { type: 'download', url: '{{state.url}}' },
     ];
 
-    await executeActions(action, createCtx({ txt: 'abc', url: '/file.txt' }), vi.fn(), createOptions());
+    await executeActions(
+      action,
+      createCtx({ txt: 'abc', url: '/file.txt' }),
+      vi.fn(),
+      createOptions(),
+    );
 
     expect(writeText).toHaveBeenCalledWith('abc');
     expect(open).toHaveBeenCalledWith('/file.txt', '_blank');

@@ -32,6 +32,18 @@ function getDocumentSignature(document: GatewayDocumentSchema): string {
   return JSON.stringify(document);
 }
 
+function stripGatewayViewport(document: GatewayDocumentSchema): GatewayDocumentSchema {
+  return {
+    id: document.id,
+    name: document.name,
+    type: document.type,
+    nodes: document.nodes,
+    edges: document.edges,
+    ...(document.params ? { params: document.params } : {}),
+    ...(document.meta ? { meta: document.meta } : {}),
+  };
+}
+
 export interface GatewayEditorProps {
   /** Document schema from .api.json (if existing file) */
   documentSchema?: GatewayDocumentSchema;
@@ -67,7 +79,9 @@ export function GatewayEditor({
   ), [documentSchema?.id, documentSchema?.name, hostAdapter?.fileId, hostAdapter?.fileName]);
 
   // History integration
-  const history = useGatewayHistory(applyGatewayMetaToDocument(documentSchema ?? fallbackDocument), {
+  const history = useGatewayHistory(stripGatewayViewport(
+    applyGatewayMetaToDocument(documentSchema ?? fallbackDocument),
+  ), {
     cacheKey: hostAdapter?.fileId ?? documentSchema?.id,
   });
 
@@ -79,7 +93,6 @@ export function GatewayEditor({
   );
   const [nodes, setNodes] = useState(initialGraph.nodes);
   const [edges, setEdges] = useState(initialGraph.edges);
-  const [viewport, setViewport] = useState(initialGraph.viewport);
   const historyCommitTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastLocalDocumentRef = useRef<GatewayDocumentSchema | null>(null);
   
@@ -174,7 +187,7 @@ export function GatewayEditor({
   const currentFileIdRef = useRef(hostAdapter?.fileId ?? documentSchema?.id);
 
   const getCurrentDocument = useCallback(
-    () => lastLocalDocumentRef.current ?? history.document,
+    () => stripGatewayViewport(lastLocalDocumentRef.current ?? history.document),
     [history.document],
   );
 
@@ -190,7 +203,6 @@ export function GatewayEditor({
       const graph = gatewayDocumentToGraph(history.document);
       setNodes(graph.nodes);
       setEdges(graph.edges);
-      setViewport(graph.viewport);
     }
   }, [history.document]);
 
@@ -198,9 +210,11 @@ export function GatewayEditor({
   // (e.g. toolbar import) while still ignoring local schema echoes.
   const incomingFileId = hostAdapter?.fileId ?? documentSchema?.id;
   useEffect(() => {
-    const nextDocument = documentSchema && isGatewayDocumentSchema(documentSchema)
-      ? applyGatewayMetaToDocument(documentSchema)
-      : fallbackDocument;
+    const nextDocument = stripGatewayViewport(
+      documentSchema && isGatewayDocumentSchema(documentSchema)
+        ? applyGatewayMetaToDocument(documentSchema)
+        : fallbackDocument,
+    );
 
     if (incomingFileId === currentFileIdRef.current) {
       const incomingSignature = getDocumentSignature(nextDocument);
@@ -355,13 +369,15 @@ export function GatewayEditor({
   // --- Persistence (dirty state + history push) ---
 
   const persistDocument = useCallback((nextDocument: GatewayDocumentSchema) => {
+    const documentToPersist = stripGatewayViewport(nextDocument);
+
     if (!history.isLocked) {
       history.lock();
     }
 
-    lastLocalDocumentRef.current = nextDocument;
-    history.pushState(nextDocument);
-    documentContext?.replaceDocument?.(nextDocument as unknown as Record<string, unknown>);
+    lastLocalDocumentRef.current = documentToPersist;
+    history.pushState(documentToPersist);
+    documentContext?.replaceDocument?.(documentToPersist as unknown as Record<string, unknown>);
 
     // Schedule a fallback commit. For continuous interactions (drag/pan),
     // onInteractionEnd fires first and cancels this timer.
@@ -405,13 +421,11 @@ export function GatewayEditor({
         onNodesChange={setNodes}
         onEdgesChange={setEdges}
         onDocumentChange={(nextDocument) => {
-          const normalizedDocument = applyGatewayMetaToDocument(nextDocument);
-          setViewport(normalizedDocument.viewport);
+          const normalizedDocument = stripGatewayViewport(applyGatewayMetaToDocument(nextDocument));
           persistDocument(normalizedDocument);
         }}
         onInteractionEnd={flushPendingDocument}
         {...(onDirty ? { onDirty } : {})}
-        {...(viewport ? { initialViewport: viewport } : {})}
         documentParams={history.document.params}
         documentMeta={history.document.meta}
         onDocumentParamsChange={(nextParams) => {

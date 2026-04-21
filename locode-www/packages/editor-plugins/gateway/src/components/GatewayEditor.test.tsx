@@ -297,8 +297,8 @@ describe('GatewayEditor', () => {
         }),
       ],
       edges: [],
-      viewport: { x: 10, y: 20, zoom: 1.1 },
     }));
+    expect(syncSchema.mock.calls.at(-1)?.[0]).not.toHaveProperty('viewport');
     expect(saveHandlers.length).toBeGreaterThan(0);
 
     syncSchema.mockClear();
@@ -328,8 +328,8 @@ describe('GatewayEditor', () => {
         }),
       ],
       edges: [],
-      viewport: { x: 10, y: 20, zoom: 1.1 },
     }));
+    expect(syncSchema.mock.calls.at(-1)?.[0]).not.toHaveProperty('viewport');
   });
 
   it('does not register local Ctrl+S handling when host document context is present', async () => {
@@ -436,8 +436,8 @@ describe('GatewayEditor', () => {
         }),
       ],
       edges: [],
-      viewport: { x: 10, y: 20, zoom: 1.1 },
     }));
+    expect(replaceDocument.mock.calls.at(-1)?.[0]).not.toHaveProperty('viewport');
   });
 
   it('preserves undo history after switching away from and back to the same gateway tab', async () => {
