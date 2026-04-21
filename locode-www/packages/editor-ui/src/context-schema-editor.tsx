@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 import type { ContextSchemaSource, ContextValueSchema, ContextValueSchemaKind } from '@shenbi/schema';
 import { cloneContextValueSchema } from '@shenbi/schema';
 
@@ -6,6 +7,8 @@ export interface ContextSchemaField {
   name: string;
   schema: ContextValueSchema;
 }
+
+export type ContextSchemaEditorMode = 'readonly' | 'edit';
 
 const BASE_KIND_OPTIONS: Array<{ value: ContextValueSchemaKind; label: string }> = [
   { value: 'string', label: 'String' },
@@ -21,8 +24,31 @@ const VOID_KIND_OPTION: { value: ContextValueSchemaKind; label: string } = {
   label: 'Void',
 };
 
+const fieldInputClass =
+  'min-w-0 rounded border border-border-ide bg-bg-sidebar px-2 py-1 text-[11px] leading-4 outline-none focus:border-primary';
+const fieldSelectClass =
+  'h-[26px] rounded border border-border-ide bg-bg-sidebar px-1.5 text-[11px] leading-4 outline-none focus:border-primary';
+const subtleButtonClass =
+  'rounded px-1.5 py-1 text-[11px] leading-4 text-text-secondary hover:bg-text-primary/5 hover:text-text-primary';
+
 function getKindOptions(allowVoid: boolean): Array<{ value: ContextValueSchemaKind; label: string }> {
   return allowVoid ? [VOID_KIND_OPTION, ...BASE_KIND_OPTIONS] : BASE_KIND_OPTIONS;
+}
+
+function isComplexSchema(schema: ContextValueSchema): boolean {
+  return schema.kind === 'object' || schema.kind === 'array';
+}
+
+export function getContextSchemaSummary(schema: ContextValueSchema | undefined): string {
+  const safeSchema = schema ?? { kind: 'any' };
+  if (safeSchema.kind === 'object') {
+    const count = Object.keys(safeSchema.properties ?? {}).length;
+    return `object · ${count} ${count === 1 ? 'field' : 'fields'}`;
+  }
+  if (safeSchema.kind === 'array') {
+    return `array<${safeSchema.items?.kind ?? 'any'}>`;
+  }
+  return safeSchema.kind;
 }
 
 export function createContextSchemaForKind(
@@ -118,6 +144,7 @@ export interface ContextSchemaEditorProps {
   showRootKind?: boolean | undefined;
   source?: ContextSchemaSource | undefined;
   className?: string | undefined;
+  mode?: ContextSchemaEditorMode | undefined;
 }
 
 export function ContextSchemaEditor({
@@ -128,60 +155,189 @@ export function ContextSchemaEditor({
   showRootKind = true,
   source,
   className,
+  mode = 'edit',
 }: ContextSchemaEditorProps) {
   const schema = getSchemaOrAny(value);
   const kindOptions = useMemo(() => getKindOptions(allowVoid), [allowVoid]);
-  const [newPropertyName, setNewPropertyName] = useState('');
 
   const handleKindChange = (kind: ContextValueSchemaKind) => {
     onChange(coerceContextSchemaKind(schema, kind, source));
   };
 
-  const handleAddProperty = () => {
-    const key = normalizeContextFieldName(newPropertyName.trim());
-    if (!key || schema.properties?.[key]) {
-      return;
-    }
-    setNewPropertyName('');
-    onChange(setObjectProperty(schema, key, createContextSchemaForKind('any', source)));
-  };
-
   return (
-    <div className={`flex flex-col gap-2 ${className ?? ''}`}>
+    <div className={`flex flex-col gap-1.5 text-[11px] ${className ?? ''}`}>
       {showRootKind ? (
-        <label className="flex flex-col gap-1.5">
+        <label className="flex flex-col gap-1">
           <span className="text-[11px] font-medium text-text-secondary">{label}</span>
-          <select
-            value={schema.kind}
-            onChange={(event) => handleKindChange(event.target.value as ContextValueSchemaKind)}
-            className="bg-bg-sidebar border border-border-ide rounded px-2 py-1.5 text-[12px] outline-none focus:border-primary"
-          >
-            {kindOptions.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
+          {mode === 'edit' ? (
+            <select
+              value={schema.kind}
+              onChange={(event) => handleKindChange(event.target.value as ContextValueSchemaKind)}
+              className={fieldSelectClass}
+            >
+              {kindOptions.map((option) => (
+                <option key={option.value} value={option.value}>
+                  {option.label}
+                </option>
+              ))}
+            </select>
+          ) : (
+            <div className="rounded border border-border-ide/60 bg-bg-sidebar/60 px-2 py-1 text-[11px] text-text-secondary">
+              {getContextSchemaSummary(schema)}
+            </div>
+          )}
         </label>
       ) : null}
 
       {schema.kind === 'object' ? (
-        <div className="flex flex-col gap-2 rounded-md border border-border-ide/60 bg-bg-sidebar/60 p-2">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-medium text-text-secondary">Object Fields</span>
-            <span className="text-[10px] text-text-secondary/70">
-              {Object.keys(schema.properties ?? {}).length}
-            </span>
-          </div>
-          <div className="flex flex-col gap-2">
-            {Object.entries(schema.properties ?? {}).map(([key, child]) => (
-              <div key={key} className="rounded border border-border-ide/50 bg-bg-panel/60 p-2">
-                <div className="mb-2 flex items-center gap-2">
+        <ObjectSchemaTree
+          schema={schema}
+          onChange={onChange}
+          source={source}
+          mode={mode}
+        />
+      ) : null}
+
+      {schema.kind === 'array' ? (
+        <ArraySchemaTree
+          schema={schema}
+          onChange={onChange}
+          source={source}
+          mode={mode}
+        />
+      ) : null}
+
+      {!showRootKind && schema.kind !== 'object' && schema.kind !== 'array' ? (
+        <div className="rounded border border-border-ide/50 bg-bg-sidebar/60 px-2 py-1.5 text-[11px] text-text-secondary">
+          当前类型没有子字段。
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
+function ObjectSchemaTree({
+  schema,
+  onChange,
+  source,
+  mode,
+}: {
+  schema: ContextValueSchema;
+  onChange: (schema: ContextValueSchema) => void;
+  source?: ContextSchemaSource | undefined;
+  mode: ContextSchemaEditorMode;
+}) {
+  const [expandedKeys, setExpandedKeys] = useState<Set<string>>(() => new Set());
+  const [newPropertyName, setNewPropertyName] = useState('');
+  const [newPropertyKind, setNewPropertyKind] = useState<ContextValueSchemaKind>('any');
+  const properties = schema.properties ?? {};
+  const propertyEntries = Object.entries(properties);
+
+  const toggleExpanded = (key: string) => {
+    setExpandedKeys((current) => {
+      const next = new Set(current);
+      if (next.has(key)) {
+        next.delete(key);
+      } else {
+        next.add(key);
+      }
+      return next;
+    });
+  };
+
+  const expandKey = (key: string) => {
+    setExpandedKeys((current) => {
+      const next = new Set(current);
+      next.add(key);
+      return next;
+    });
+  };
+
+  const handleAddProperty = () => {
+    const key = normalizeContextFieldName(newPropertyName.trim());
+    if (!key || properties[key]) {
+      return;
+    }
+    const child = createContextSchemaForKind(newPropertyKind, source);
+    setNewPropertyName('');
+    setNewPropertyKind('any');
+    if (isComplexSchema(child)) {
+      expandKey(key);
+    }
+    onChange(setObjectProperty(schema, key, child));
+  };
+
+  return (
+    <div className="rounded border border-border-ide/60 bg-bg-sidebar/50">
+      <div className="flex items-center justify-between border-b border-border-ide/50 px-2 py-1.5">
+        <span className="text-[11px] font-medium text-text-secondary">Object Fields</span>
+        <span className="text-[10px] text-text-secondary/70">{propertyEntries.length}</span>
+      </div>
+
+      <div className="flex flex-col">
+        {propertyEntries.length === 0 ? (
+          <div className="px-2 py-2 text-[11px] text-text-secondary/70">暂无字段</div>
+        ) : null}
+
+        {propertyEntries.map(([key, child]) => {
+          const expanded = mode === 'readonly' ? isComplexSchema(child) : expandedKeys.has(key);
+          return (
+            <div key={key} className="border-b border-border-ide/40 last:border-b-0">
+              <div className="flex min-h-[28px] items-center gap-1.5 px-2 py-1">
+                {isComplexSchema(child) ? (
+                  <button
+                    type="button"
+                    onClick={() => toggleExpanded(key)}
+                    className="shrink-0 rounded p-0.5 text-text-secondary hover:bg-text-primary/5"
+                    aria-label={expanded ? '折叠字段' : '展开字段'}
+                  >
+                    {expanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+                  </button>
+                ) : (
+                  <span className="w-[17px] shrink-0" />
+                )}
+
+                {mode === 'edit' ? (
                   <input
                     value={key}
                     onChange={(event) => onChange(renameObjectProperty(schema, key, event.target.value))}
-                    className="min-w-0 flex-1 rounded border border-border-ide bg-bg-sidebar px-2 py-1 text-[12px] font-mono outline-none focus:border-primary"
+                    className={`${fieldInputClass} flex-1 font-mono`}
                   />
+                ) : (
+                  <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-primary" title={key}>
+                    {key}
+                  </span>
+                )}
+
+                {mode === 'edit' ? (
+                  <select
+                    value={child.kind}
+                    onChange={(event) => {
+                      const nextChild = coerceContextSchemaKind(
+                        child,
+                        event.target.value as ContextValueSchemaKind,
+                        source,
+                      );
+                      if (isComplexSchema(nextChild)) {
+                        expandKey(key);
+                      }
+                      onChange(setObjectProperty(schema, key, nextChild));
+                    }}
+                    className={`${fieldSelectClass} w-[86px] shrink-0`}
+                  >
+                    {BASE_KIND_OPTIONS.map((option) => (
+                      <option key={option.value} value={option.value}>
+                        {option.label}
+                      </option>
+                    ))}
+                  </select>
+                ) : (
+                  <span className="shrink-0 rounded bg-text-primary/[0.04] px-1.5 py-0.5 text-[10px] text-text-secondary">
+                    {child.kind}
+                  </span>
+                )}
+
+                {mode === 'edit' ? (
                   <label className="flex shrink-0 items-center gap-1 text-[10px] text-text-secondary">
                     <input
                       type="checkbox"
@@ -195,64 +351,145 @@ export function ContextSchemaEditor({
                         );
                       }}
                     />
-                    required
+                    req
                   </label>
+                ) : child.required ? (
+                  <span className="shrink-0 rounded bg-primary/10 px-1.5 py-0.5 text-[10px] text-primary">
+                    req
+                  </span>
+                ) : null}
+
+                {mode === 'edit' ? (
                   <button
                     type="button"
                     onClick={() => onChange(setObjectProperty(schema, key, undefined))}
-                    className="shrink-0 rounded px-1.5 py-1 text-[11px] text-text-secondary hover:bg-danger-bg hover:text-danger"
+                    className={`${subtleButtonClass} shrink-0 hover:bg-danger-bg hover:text-danger`}
                   >
                     删除
                   </button>
-                </div>
-                <ContextSchemaEditor
-                  value={child}
-                  onChange={(next) => onChange(setObjectProperty(schema, key, next))}
-                  label="Field Type"
-                  source={source}
-                />
+                ) : null}
               </div>
-            ))}
-          </div>
-          <div className="flex gap-2">
-            <input
-              value={newPropertyName}
-              onChange={(event) => setNewPropertyName(normalizeContextFieldName(event.target.value))}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') {
-                  handleAddProperty();
-                }
-              }}
-              placeholder="字段名"
-              className="min-w-0 flex-1 rounded border border-border-ide bg-bg-panel px-2 py-1.5 text-[12px] outline-none focus:border-primary"
-            />
-            <button
-              type="button"
-              onClick={handleAddProperty}
-              disabled={!newPropertyName.trim() || Boolean(schema.properties?.[newPropertyName.trim()])}
-              className="rounded bg-primary/10 px-2 py-1.5 text-[12px] text-primary disabled:pointer-events-none disabled:opacity-50"
-            >
-              添加
-            </button>
-          </div>
-        </div>
-      ) : null}
 
-      {schema.kind === 'array' ? (
-        <div className="flex flex-col gap-2 rounded-md border border-border-ide/60 bg-bg-sidebar/60 p-2">
-          <span className="text-[11px] font-medium text-text-secondary">Array Item</span>
-          <ContextSchemaEditor
-            value={schema.items ?? { kind: 'any' }}
-            onChange={(items) => onChange({ ...schema, items })}
-            label="Item Type"
-            source={source}
+              {expanded && isComplexSchema(child) ? (
+                <div className="ml-4 border-l border-border-ide/60 py-1 pl-2 pr-2">
+                  <ContextSchemaEditor
+                    value={child}
+                    onChange={(next) => onChange(setObjectProperty(schema, key, next))}
+                    showRootKind={false}
+                    source={source}
+                    mode={mode}
+                  />
+                </div>
+              ) : null}
+            </div>
+          );
+        })}
+      </div>
+
+      {mode === 'edit' ? (
+        <div className="flex gap-1.5 border-t border-border-ide/50 p-2">
+          <input
+            value={newPropertyName}
+            onChange={(event) => setNewPropertyName(normalizeContextFieldName(event.target.value))}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                handleAddProperty();
+              }
+            }}
+            placeholder="字段名"
+            className={`${fieldInputClass} flex-1`}
           />
+          <select
+            value={newPropertyKind}
+            onChange={(event) => setNewPropertyKind(event.target.value as ContextValueSchemaKind)}
+            className={`${fieldSelectClass} w-[78px] shrink-0`}
+          >
+            {BASE_KIND_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+          <button
+            type="button"
+            onClick={handleAddProperty}
+            disabled={!newPropertyName.trim() || Boolean(properties[newPropertyName.trim()])}
+            className="shrink-0 rounded bg-primary/10 px-2 py-1 text-[11px] leading-4 text-primary disabled:pointer-events-none disabled:opacity-50"
+          >
+            添加
+          </button>
         </div>
       ) : null}
+    </div>
+  );
+}
 
-      {!showRootKind && schema.kind !== 'object' && schema.kind !== 'array' ? (
-        <div className="rounded-md border border-border-ide/50 bg-bg-sidebar/60 px-2 py-2 text-[11px] text-text-secondary">
-          当前类型没有子字段。
+function ArraySchemaTree({
+  schema,
+  onChange,
+  source,
+  mode,
+}: {
+  schema: ContextValueSchema;
+  onChange: (schema: ContextValueSchema) => void;
+  source?: ContextSchemaSource | undefined;
+  mode: ContextSchemaEditorMode;
+}) {
+  const itemSchema = schema.items ?? { kind: 'any' };
+  const [expanded, setExpanded] = useState(() => isComplexSchema(itemSchema));
+
+  const handleItemKindChange = (kind: ContextValueSchemaKind) => {
+    const items = coerceContextSchemaKind(itemSchema, kind, source);
+    if (isComplexSchema(items)) {
+      setExpanded(true);
+    }
+    onChange({ ...schema, items });
+  };
+
+  return (
+    <div className="rounded border border-border-ide/60 bg-bg-sidebar/50">
+      <div className="flex min-h-[28px] items-center gap-1.5 px-2 py-1">
+        {isComplexSchema(itemSchema) ? (
+          <button
+            type="button"
+            onClick={() => setExpanded((current) => !current)}
+            className="shrink-0 rounded p-0.5 text-text-secondary hover:bg-text-primary/5"
+            aria-label={expanded ? '折叠数组元素' : '展开数组元素'}
+          >
+            {expanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+          </button>
+        ) : (
+          <span className="w-[17px] shrink-0" />
+        )}
+        <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-primary">items</span>
+        {mode === 'edit' ? (
+          <select
+            value={itemSchema.kind}
+            onChange={(event) => handleItemKindChange(event.target.value as ContextValueSchemaKind)}
+            className={`${fieldSelectClass} w-[86px] shrink-0`}
+          >
+            {BASE_KIND_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
+              </option>
+            ))}
+          </select>
+        ) : (
+          <span className="shrink-0 rounded bg-text-primary/[0.04] px-1.5 py-0.5 text-[10px] text-text-secondary">
+            {itemSchema.kind}
+          </span>
+        )}
+      </div>
+
+      {expanded && isComplexSchema(itemSchema) ? (
+        <div className="ml-4 border-l border-border-ide/60 pb-2 pl-2 pr-2">
+          <ContextSchemaEditor
+            value={itemSchema}
+            onChange={(items) => onChange({ ...schema, items })}
+            showRootKind={false}
+            source={source}
+            mode={mode}
+          />
         </div>
       ) : null}
     </div>
@@ -331,22 +568,22 @@ export function ContextSchemaFieldListEditor({
   };
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-1.5 text-[11px]">
       {fields.length === 0 ? (
         <span className="text-[11px] text-text-secondary/70">{emptyLabel}</span>
       ) : null}
       {fields.map((field, index) => (
-        <div key={`${field.name}:${index}`} className="rounded-md border border-border-ide/60 bg-bg-panel/70 p-2">
-          <div className="mb-2 flex items-center gap-2">
+        <div key={`${field.name}:${index}`} className="rounded border border-border-ide/60 bg-bg-panel/70 p-2">
+          <div className="mb-1.5 flex items-center gap-1.5">
             <input
               value={field.name}
               onChange={(event) => handleRenameField(index, event.target.value)}
-              className="min-w-0 flex-1 rounded border border-border-ide bg-bg-sidebar px-2 py-1 text-[12px] font-mono outline-none focus:border-primary"
+              className={`${fieldInputClass} flex-1 font-mono`}
             />
             <button
               type="button"
               onClick={() => onChange(fields.filter((_, fieldIndex) => fieldIndex !== index))}
-              className="shrink-0 rounded px-1.5 py-1 text-[11px] text-text-secondary hover:bg-danger-bg hover:text-danger"
+              className={`${subtleButtonClass} shrink-0 hover:bg-danger-bg hover:text-danger`}
             >
               删除
             </button>
@@ -362,7 +599,7 @@ export function ContextSchemaFieldListEditor({
       <button
         type="button"
         onClick={handleAddField}
-        className="rounded border border-border-ide/70 bg-bg-sidebar px-2 py-1.5 text-[12px] text-text-secondary hover:border-primary/50 hover:text-primary"
+        className="rounded border border-border-ide/70 bg-bg-sidebar px-2 py-1 text-[11px] leading-4 text-text-secondary hover:border-primary/50 hover:text-primary"
       >
         {addLabel}
       </button>

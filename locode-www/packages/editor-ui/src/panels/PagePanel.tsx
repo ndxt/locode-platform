@@ -16,6 +16,7 @@ import {
 const LogicOverlay = React.lazy(() => import('@shenbi/editor-plugin-logic-flow').then(m => ({ default: m.LogicOverlay })));
 import { useTranslation } from '@shenbi/i18n';
 import {
+  cloneContextValueSchema,
   inferContextSchemaFromType,
   inferContextValueSchemaFromValue,
   mergeContextValueSchema,
@@ -31,7 +32,11 @@ import {
 import { usePageDebugStore } from '../store/pageDebugStore';
 import { useDiagnosticStore } from '../store/diagnosticStore';
 import { ExpressionInput } from '@shenbi/expression-input';
-import { ContextSchemaEditor, createContextSchemaForKind } from '../context-schema-editor';
+import {
+  ContextSchemaEditor,
+  createContextSchemaForKind,
+  getContextSchemaSummary,
+} from '../context-schema-editor';
 import { PanelSidecarPortal } from '../ui/PanelSidecar';
 
 // ---------------------------------------------------------------------------
@@ -60,6 +65,11 @@ const ADDABLE_CONTEXT_KINDS: ContextValueSchemaKind[] = [
   'array',
   'any',
 ];
+
+const compactAddFieldInputClass =
+  'w-full h-[28px] bg-bg-panel border border-border-ide rounded-sm px-2 py-1 text-[11px] leading-4 outline-none focus:border-primary/50 placeholder:text-[11px] placeholder:leading-4';
+const compactAddExpressionClass =
+  'w-full text-[11px] [&_.expression-editor]:text-[11px] [&_.expression-editor--single-line_.expression-editor__editable]:min-h-[28px] [&_.expression-editor--single-line_.expression-editor__editable]:max-h-[28px] [&_.expression-editor__editable]:text-[11px] [&_.expression-editor__editable]:leading-4 [&_.expression-editor__placeholder]:text-[11px] [&_.expression-editor__placeholder]:leading-4';
 
 function defaultInputTextForKind(kind: ContextValueSchemaKind): string {
   switch (kind) {
@@ -422,7 +432,7 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
                       if (e.key === 'Enter') handleAddParam();
                       if (e.key === 'Escape') setAddingParam(false);
                     }}
-                    className="w-full bg-bg-panel border border-border-ide rounded-sm px-2 py-1 text-[11px] outline-none focus:border-primary/50"
+                    className={compactAddFieldInputClass}
                   />
                   <select
                     data-testid="new-param-type"
@@ -434,7 +444,7 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
                         setNewParamDefault(defaultInputTextForKind(nextType));
                       }
                     }}
-                    className="w-full bg-bg-panel border border-border-ide rounded-sm px-2 py-1 text-[11px] outline-none focus:border-primary/50"
+                    className={compactAddFieldInputClass}
                   >
                     {ADDABLE_CONTEXT_KINDS.map((kind) => (
                       <option key={kind} value={kind}>
@@ -448,7 +458,7 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
                     schema={schema}
                     singleLine={true}
                     placeholder={t('pagePanel.defaultValuePlaceholder', { defaultValue: '默认值 (可选，支持JSON)' })}
-                    className="w-full"
+                    className={compactAddExpressionClass}
                   />
                   {newParamDefaultResult.error ? (
                     <div className="text-[10px] text-danger">{newParamDefaultResult.error}</div>
@@ -508,7 +518,7 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
                       if (e.key === 'Enter') handleAddState();
                       if (e.key === 'Escape') setAddingState(false);
                     }}
-                    className="w-full bg-bg-panel border border-border-ide rounded-sm px-2 py-1 text-[11px] outline-none focus:border-primary/50"
+                    className={compactAddFieldInputClass}
                   />
                   <select
                     data-testid="new-state-type"
@@ -520,7 +530,7 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
                         setNewStateDefault(defaultInputTextForKind(nextType));
                       }
                     }}
-                    className="w-full bg-bg-panel border border-border-ide rounded-sm px-2 py-1 text-[11px] outline-none focus:border-primary/50"
+                    className={compactAddFieldInputClass}
                   >
                     {ADDABLE_CONTEXT_KINDS.map((kind) => (
                       <option key={kind} value={kind}>
@@ -534,7 +544,7 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
                     schema={schema}
                     singleLine={true}
                     placeholder={t('pagePanel.defaultValuePlaceholder', { defaultValue: '默认值 (可选，支持JSON)' })}
-                    className="w-full"
+                    className={compactAddExpressionClass}
                   />
                   {newStateDefaultResult.error ? (
                     <div className="text-[10px] text-danger">{newStateDefaultResult.error}</div>
@@ -753,6 +763,12 @@ function VariableEditorPanel({
     () => parseTypedDefaultInput(localDefault, localType),
     [localDefault, localType],
   );
+  const [schemaDraft, setSchemaDraft] = useState<ContextValueSchema>(() =>
+    cloneContextValueSchema(localSchema),
+  );
+  const [defaultValueOpen, setDefaultValueOpen] = useState(true);
+  const [schemaOpen, setSchemaOpen] = useState(false);
+  const [schemaEditing, setSchemaEditing] = useState(false);
 
   // Track whether user has made any changes (skip auto-save on mount)
   const dirtyRef = useRef(false);
@@ -764,6 +780,12 @@ function VariableEditorPanel({
   schemaRef.current = schema;
   const onPatchSchemaRef = useRef(onPatchSchema);
   onPatchSchemaRef.current = onPatchSchema;
+
+  useEffect(() => {
+    if (!schemaEditing) {
+      setSchemaDraft(cloneContextValueSchema(localSchema));
+    }
+  }, [localSchema, schemaEditing]);
 
   // Auto-save only when user actually modifies values (not on initial mount)
   useEffect(() => {
@@ -820,19 +842,23 @@ function VariableEditorPanel({
         </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-4">
+      <div className="flex-1 overflow-y-auto p-3 flex flex-col gap-3 text-[11px]">
         <div className="flex flex-col gap-1.5">
           <label className="text-[11px] font-medium text-text-secondary">Data Type</label>
           <select
+            data-testid="page-context-data-type-select"
             value={localType}
             onChange={(e) => {
-              dirtyRef.current = true;
-              setLocalSchema(createContextSchemaForKind(e.target.value as ContextValueSchemaKind, {
+              const nextSchema = createContextSchemaForKind(e.target.value as ContextValueSchemaKind, {
                 type: 'manual',
                 id: name,
-              }));
+              });
+              dirtyRef.current = true;
+              setSchemaEditing(false);
+              setSchemaDraft(cloneContextValueSchema(nextSchema));
+              setLocalSchema(nextSchema);
             }}
-            className="bg-bg-sidebar border border-border-ide rounded px-2 py-1.5 text-[12px] outline-none focus:border-primary"
+            className="h-[30px] bg-bg-sidebar border border-border-ide rounded px-2 py-1 text-[11px] leading-4 outline-none focus:border-primary"
           >
             <option value="string">String</option>
             <option value="number">Number</option>
@@ -843,36 +869,139 @@ function VariableEditorPanel({
           </select>
         </div>
 
-        <div className="flex flex-col gap-1.5 min-h-[180px]">
-          <label className="text-[11px] font-medium text-text-secondary">Default Value</label>
-          <ExpressionInput
-            value={localDefault}
-            onChange={(text) => { dirtyRef.current = true; setLocalDefault(text); }}
-            schema={schema}
-            singleLine={false}
-            placeholder="Enter default value..."
-            debounceMs={300}
-            className="flex-1"
-          />
-          {localDefaultResult.error ? (
-            <div className="text-[10px] text-danger">{localDefaultResult.error}</div>
-          ) : null}
-        </div>
+        <CodePanelSection
+          title="Default Value"
+          open={defaultValueOpen}
+          onToggle={() => setDefaultValueOpen((current) => !current)}
+          testId="page-context-default-section"
+        >
+          <div className="flex flex-col gap-1.5 min-h-[150px]">
+            <ExpressionInput
+              value={localDefault}
+              onChange={(text) => { dirtyRef.current = true; setLocalDefault(text); }}
+              schema={schema}
+              singleLine={false}
+              placeholder="Enter default value..."
+              debounceMs={300}
+              className="flex-1 text-[11px] [&_.expression-editor__editable]:text-[11px] [&_.expression-editor__placeholder]:text-[11px]"
+            />
+            {localDefaultResult.error ? (
+              <div className="text-[10px] text-danger">{localDefaultResult.error}</div>
+            ) : null}
+          </div>
+        </CodePanelSection>
 
-        <div className="flex flex-col gap-1.5">
-          <label className="text-[11px] font-medium text-text-secondary">Schema</label>
+        <CodePanelSection
+          title="Schema"
+          summary={getContextSchemaSummary(schemaEditing ? schemaDraft : localSchema)}
+          open={schemaOpen}
+          onToggle={() => setSchemaOpen((current) => !current)}
+          testId="page-context-schema-section"
+          action={
+            schemaEditing ? (
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  data-testid="page-context-schema-cancel"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    setSchemaDraft(cloneContextValueSchema(localSchema));
+                    setSchemaEditing(false);
+                  }}
+                  className="rounded px-1.5 py-0.5 text-[11px] text-text-secondary hover:bg-text-primary/5"
+                >
+                  取消
+                </button>
+                <button
+                  type="button"
+                  data-testid="page-context-schema-done"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    dirtyRef.current = true;
+                    setLocalSchema(cloneContextValueSchema(schemaDraft));
+                    setSchemaEditing(false);
+                  }}
+                  className="rounded bg-primary/10 px-1.5 py-0.5 text-[11px] text-primary"
+                >
+                  完成
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                data-testid="page-context-schema-edit"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  setSchemaDraft(cloneContextValueSchema(localSchema));
+                  setSchemaEditing(true);
+                  setSchemaOpen(true);
+                }}
+                className="rounded px-1.5 py-0.5 text-[11px] text-primary hover:bg-primary/10"
+              >
+                编辑
+              </button>
+            )
+          }
+        >
           <ContextSchemaEditor
-            value={localSchema}
+            value={schemaEditing ? schemaDraft : localSchema}
             onChange={(nextSchema) => {
-              dirtyRef.current = true;
-              setLocalSchema(nextSchema);
+              setSchemaDraft(nextSchema);
             }}
             showRootKind={false}
             source={{ type: 'manual', id: name }}
+            mode={schemaEditing ? 'edit' : 'readonly'}
           />
-        </div>
+        </CodePanelSection>
       </div>
     </div>
+  );
+}
+
+function CodePanelSection({
+  title,
+  summary,
+  open,
+  onToggle,
+  action,
+  testId,
+  children,
+}: {
+  title: string;
+  summary?: string | undefined;
+  open: boolean;
+  onToggle: () => void;
+  action?: React.ReactNode;
+  testId?: string | undefined;
+  children: React.ReactNode;
+}) {
+  return (
+    <section
+      data-testid={testId}
+      className="overflow-hidden rounded border border-border-ide/60 bg-bg-sidebar/30"
+    >
+      <div className="flex items-center gap-2 border-b border-border-ide/50 px-2 py-1.5">
+        <button
+          type="button"
+          onClick={onToggle}
+          className="flex min-w-0 flex-1 items-center gap-2 text-left"
+        >
+          {open ? (
+            <ChevronDown size={13} className="shrink-0 text-text-secondary" />
+          ) : (
+            <ChevronRight size={13} className="shrink-0 text-text-secondary" />
+          )}
+          <span className="min-w-0 flex-1 text-[11px] font-medium text-text-secondary">{title}</span>
+          {summary ? (
+            <span className="max-w-[160px] truncate text-[10px] text-text-secondary/70" title={summary}>
+              {summary}
+            </span>
+          ) : null}
+        </button>
+        {action}
+      </div>
+      {open ? <div className="p-2">{children}</div> : null}
+    </section>
   );
 }
 

@@ -58,6 +58,7 @@ describe('PagePanel', () => {
     expect(detailPanel).toHaveClass('h-full');
     expect(detailPanel).not.toHaveClass('fixed');
     expect(screen.getByText('Data Type')).toBeInTheDocument();
+    expect(screen.getByTestId('page-context-data-type-select')).toHaveClass('text-[11px]');
   });
 
   it('keeps the context list as the local scroll container', () => {
@@ -138,7 +139,35 @@ describe('PagePanel', () => {
     );
   });
 
-  it('edits schema fields from the context detail panel', async () => {
+  it('shows default value expanded and schema collapsed in readonly mode', async () => {
+    renderWithSidecar({
+      id: 'page-1',
+      name: 'Page 1',
+      body: [],
+      params: {
+        filter: {},
+      },
+      paramsSchema: {
+        filter: {
+          kind: 'object',
+          properties: {},
+        },
+      },
+    });
+
+    fireEvent.click(screen.getByText('filter'));
+    await screen.findByTestId('page-context-detail-panel');
+
+    expect(screen.getByTestId('page-context-default-section')).toHaveTextContent('Default Value');
+    expect(screen.getByTestId('page-context-default-section')).toHaveTextContent('{}');
+    expect(screen.getByTestId('page-context-schema-section')).toHaveTextContent('object · 0 fields');
+    expect(screen.queryByPlaceholderText('字段名')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('page-context-schema-edit'));
+    expect(screen.getByPlaceholderText('字段名')).toBeInTheDocument();
+  });
+
+  it('edits schema fields from the context detail panel after explicit edit', async () => {
     const onPatchSchema = renderWithSidecar({
       id: 'page-1',
       name: 'Page 1',
@@ -157,11 +186,14 @@ describe('PagePanel', () => {
     fireEvent.click(screen.getByText('filter'));
     await screen.findByTestId('page-context-detail-panel');
     expect(screen.getByText('Schema')).toBeInTheDocument();
+    expect(screen.queryByPlaceholderText('字段名')).not.toBeInTheDocument();
 
+    fireEvent.click(screen.getByTestId('page-context-schema-edit'));
     fireEvent.change(screen.getByPlaceholderText('字段名'), {
       target: { value: 'keyword' },
     });
     fireEvent.click(screen.getByText('添加'));
+    fireEvent.click(screen.getByTestId('page-context-schema-done'));
 
     await waitFor(() => {
       expect(onPatchSchema).toHaveBeenCalledWith(
@@ -170,6 +202,107 @@ describe('PagePanel', () => {
             filter: expect.objectContaining({
               properties: expect.objectContaining({
                 keyword: expect.objectContaining({ kind: 'any' }),
+              }),
+            }),
+          }),
+        }),
+      );
+    });
+  });
+
+  it('edits nested object schema fields with tree rows', async () => {
+    const onPatchSchema = renderWithSidecar({
+      id: 'page-1',
+      name: 'Page 1',
+      body: [],
+      params: {
+        filter: {},
+      },
+      paramsSchema: {
+        filter: {
+          kind: 'object',
+          properties: {},
+        },
+      },
+    });
+
+    fireEvent.click(screen.getByText('filter'));
+    await screen.findByTestId('page-context-detail-panel');
+    fireEvent.click(screen.getByTestId('page-context-schema-edit'));
+
+    fireEvent.change(screen.getByPlaceholderText('字段名'), {
+      target: { value: 'user' },
+    });
+    fireEvent.change(screen.getAllByRole('combobox').at(-1)!, {
+      target: { value: 'object' },
+    });
+    fireEvent.click(screen.getByText('添加'));
+
+    fireEvent.change(screen.getAllByPlaceholderText('字段名')[0]!, {
+      target: { value: 'name' },
+    });
+    fireEvent.click(screen.getAllByText('添加')[0]!);
+    fireEvent.click(screen.getByTestId('page-context-schema-done'));
+
+    await waitFor(() => {
+      expect(onPatchSchema).toHaveBeenCalledWith(
+        expect.objectContaining({
+          paramsSchema: expect.objectContaining({
+            filter: expect.objectContaining({
+              properties: expect.objectContaining({
+                user: expect.objectContaining({
+                  kind: 'object',
+                  properties: expect.objectContaining({
+                    name: expect.objectContaining({ kind: 'any' }),
+                  }),
+                }),
+              }),
+            }),
+          }),
+        }),
+      );
+    });
+  });
+
+  it('edits array item object schema fields', async () => {
+    const onPatchSchema = renderWithSidecar({
+      id: 'page-1',
+      name: 'Page 1',
+      body: [],
+      params: {
+        rows: [],
+      },
+      paramsSchema: {
+        rows: {
+          kind: 'array',
+          items: { kind: 'any' },
+        },
+      },
+    });
+
+    fireEvent.click(screen.getByText('rows'));
+    await screen.findByTestId('page-context-detail-panel');
+    fireEvent.click(screen.getByTestId('page-context-schema-edit'));
+
+    fireEvent.change(screen.getAllByRole('combobox').at(-1)!, {
+      target: { value: 'object' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('字段名'), {
+      target: { value: 'id' },
+    });
+    fireEvent.click(screen.getByText('添加'));
+    fireEvent.click(screen.getByTestId('page-context-schema-done'));
+
+    await waitFor(() => {
+      expect(onPatchSchema).toHaveBeenCalledWith(
+        expect.objectContaining({
+          paramsSchema: expect.objectContaining({
+            rows: expect.objectContaining({
+              items: expect.objectContaining({
+                kind: 'object',
+                properties: expect.objectContaining({
+                  id: expect.objectContaining({ kind: 'any' }),
+                }),
               }),
             }),
           }),
