@@ -465,13 +465,13 @@ modules/{moduleId}/
   ├── flowContext.json
   ├── apis/
   ├── pages/
-  ├── flows/
-  ├── services.json
-  ├── checkRules.json
-  ├── roleFormulas.json
-  ├── dictionaries/
-  ├── tableStructs/
-  └── files/
+  └── flows/
+services.json
+checkRules.json
+roleFormulas.json
+dictionaries/
+tableStructs/
+files/
 ```
 
 ### 10.5 改造后的流程（步骤三实施后）
