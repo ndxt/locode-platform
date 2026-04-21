@@ -48,10 +48,6 @@ public class ElkOptLogManagerImpl implements OperationLogWriter {
 
     @Override
     public void save(OperationLog operationLog) {
-        //不保存没有租户信息的日志，这个应该是错误
-        if (StringUtils.isBlank(operationLog.getTopUnit())) {
-            return;
-        }
         operationLog.setLogId(UuidOpt.getUuidAsString32());
         if (elkOptLogIndexer.saveNewDocument(operationLog) == null) {
             throw new ObjectException(500, I18nSupport.getMessage("error.500.elasticsearch_failed"));
@@ -62,7 +58,10 @@ public class ElkOptLogManagerImpl implements OperationLogWriter {
     public void save(List<OperationLog> optLogs) {
         if (optLogs != null && !optLogs.isEmpty()) {
             for (OperationLog optLog : optLogs) {
-                save(optLog);
+                optLog.setLogId(UuidOpt.getUuidAsString32());
+            }
+            if (elkOptLogIndexer.saveNewDocuments(optLogs) == 0) {
+                throw new ObjectException(500, I18nSupport.getMessage("error.500.elasticsearch_failed"));
             }
         }
     }

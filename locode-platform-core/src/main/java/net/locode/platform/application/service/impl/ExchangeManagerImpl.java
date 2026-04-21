@@ -153,6 +153,7 @@ public class ExchangeManagerImpl implements ExchangeManager {
         appInfo.setLastUpdateTime(toDay);
         appInfo.setTopUnit(topUnit);
         applicationInfoDao.updateObject(appInfo);
+        applicationInfoDao.
         List<ModuleInfo> modules = json.getList("modules", ModuleInfo.class);
         Map<String, String> moduleIdMap = new HashMap<>();
         if (modules != null) {

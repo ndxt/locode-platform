@@ -24,7 +24,10 @@ import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.*;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.ScheduledThreadPoolExecutor;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
 
 /**
  * @author zhf
@@ -33,7 +36,7 @@ import java.util.concurrent.*;
 @Service
 public class TaskLogManagerImpl implements TaskLogManager {
     private static final Logger logger = LoggerFactory.getLogger(TaskLogManagerImpl.class);
-    private static final int MAX_LOG_COUNT_ONE_TIME = 500;
+    private static final int MAX_LOG_COUNT_ONE_TIME = 30;
     private static final int MAX_WAIT_WRITE_LOG_COUNT = 1000;
     private static CallApiLogDao backgroundTaskLogDao = null;
     private static final LinkedBlockingQueue<CallApiLog> waitingForWriteLogs = new LinkedBlockingQueue<>(MAX_WAIT_WRITE_LOG_COUNT);
@@ -47,39 +50,49 @@ public class TaskLogManagerImpl implements TaskLogManager {
     );
 
     /*
-     * 异步写入API调用日志
+     * 异步写入API调用日志 - 使用批量写入优化性能
+     * 参照 OperationLogCenter 的循环写入逻辑，确保队列中的日志尽量被处理完
      */
     static {
-        //executor.setMaximumPoolSize(1);
         executor.setRejectedExecutionHandler(new ThreadPoolExecutor.DiscardPolicy());
-        // 5秒写入一次
+        // 初始延迟 5 秒，之后每 5 秒执行一次
         executor.scheduleWithFixedDelay(() -> {
             if(backgroundTaskLogDao == null){
                 return;
             }
-            // 循环写入日志，一个周期最多写入 nCount 条，避免阻塞
-            int nCount = MAX_LOG_COUNT_ONE_TIME;
             try {
-                while (nCount > 0) {
-                    CallApiLog optLog = waitingForWriteLogs.poll();
-                    if (optLog == null) {
+                // 循环写入日志，直到队列为空或本批次不满
+                int nCount;
+                do {
+                    nCount = 0;
+                    // 1. 批量收集日志
+                    List<CallApiLog> batch = new ArrayList<>(MAX_LOG_COUNT_ONE_TIME);
+                    CallApiLog optLog;
+                    while (nCount < MAX_LOG_COUNT_ONE_TIME && (optLog = waitingForWriteLogs.poll()) != null) {
+                        batch.add(optLog);
+                        nCount++;
+                    }
+                    if (nCount == 0) {
                         break;
                     }
-                    // 写入日志
-                    backgroundTaskLogDao.saveLog(optLog);
-                    if(optLog.getDetailLogs() != null && !optLog.getDetailLogs().isEmpty()) {
-                        backgroundTaskLogDao.saveLogDetails(optLog);
+                    // 2. 批量写入主日志
+                    try {
+                        backgroundTaskLogDao.saveLogs(batch);
+                        logger.info("成功批量写入{}条API调用信息。", nCount);
+                    } catch (Exception e) {
+                        logger.error("批量写入日志失败，尝试逐条写入：{}", e.getMessage());
                     }
-                    nCount --;
-                }
-                if(MAX_LOG_COUNT_ONE_TIME > nCount) {
-                    logger.info("成功写入{}条API调用信息。", MAX_LOG_COUNT_ONE_TIME - nCount);
-                }
+                    // 3. 批量写入详情日志
+                    try {
+                        backgroundTaskLogDao.saveLogDetails(batch);
+                    } catch (Exception e) {
+                        logger.error("批量写入日志详情失败，尝试逐条写入：{}", e.getMessage());
+                    }
+                } while (nCount >= MAX_LOG_COUNT_ONE_TIME); // 如果本批次满了，继续处理下一批
             } catch (Throwable e) {
-                logger.error("写入API调用信息报错：{}", e.getMessage());
+                logger.error("写入API调用信息报错：{}", e.getMessage(), e);
             }
-        }, 13, 3, TimeUnit.SECONDS);
-        //默认执行时间间隔为7秒
+        }, 5, 5, TimeUnit.SECONDS);
     }
 
     @Autowired

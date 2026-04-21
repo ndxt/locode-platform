@@ -64,16 +64,31 @@ public class CallApiLogDao {
         callApiLogIndexer.saveNewDocument(callApiLog);
     }
 
-    public void saveLogDetails(CallApiLog callApiLog) {
+    /**
+     * 批量写入日志 - 使用 ES Bulk API 提高性能
+     * @param callApiLogs 日志列表
+     */
+    public void saveLogs(List<CallApiLog> callApiLogs) {
+        if (callApiLogs == null || callApiLogs.isEmpty()) {
+            return;
+        }
+        for (CallApiLog log : callApiLogs) {
+            if (StringUtils.length(log.getOtherMessage()) > 10240) {
+                logger.error("日志信息 ：{} otherMessage length is ：{}",
+                        log.getTaskId(), StringUtils.length(log.getOtherMessage()));
+            }
+        }
+        callApiLogIndexer.saveNewDocuments(callApiLogs);
+    }
+
+    private CallApiLogDetails createLogDetails(CallApiLog callApiLog) {
+        if(callApiLog.getDetailLogs() == null || callApiLog.getDetailLogs().isEmpty()){
+            return null;
+        }
         CallApiLogDetails details = new CallApiLogDetails();
         details.setLogId(callApiLog.getLogId());
         details.setTaskId(callApiLog.getTaskId());
         details.setRunBeginTime(callApiLog.getRunBeginTime());
-        if(callApiLog.getDetailLogs() == null || callApiLog.getDetailLogs().isEmpty()){
-            details.setDetailLogs(new ArrayList<>());
-            callApiLogDetailIndexer.saveNewDocument(details);
-            return;
-        }
         int logDetailCount = callApiLog.getDetailLogs().size();
         //保留100条日志明细, 前90条，后10条
         if(logDetailCount > 100){
@@ -98,7 +113,31 @@ public class CallApiLogDao {
         } else {
             details.setDetailLogs(callApiLog.getDetailLogs());
         }
-        callApiLogDetailIndexer.saveNewDocument(details);
+        return details;
+    }
+
+    public void saveLogDetails(CallApiLog callApiLog) {
+        CallApiLogDetails details = createLogDetails(callApiLog);
+        if(details!=null){
+            callApiLogDetailIndexer.saveNewDocument(details);
+        }
+    }
+
+    /**
+     * 批量写入日志详情 - 使用 ES Bulk API 提高性能
+     * @param callApiLogs 日志列表
+     */
+    public void saveLogDetails(List<CallApiLog> callApiLogs) {
+        if (callApiLogs == null || callApiLogs.isEmpty()) {
+            return;
+        }
+        List<CallApiLogDetails> detailsList = new ArrayList<>();
+        for (CallApiLog callApiLog : callApiLogs) {
+            CallApiLogDetails details = createLogDetails(callApiLog);
+            if(details==null) continue;
+            detailsList.add(details);
+        }
+        callApiLogDetailIndexer.saveNewDocuments(detailsList);
     }
 
     public CallApiLog getLog(String logId) {
