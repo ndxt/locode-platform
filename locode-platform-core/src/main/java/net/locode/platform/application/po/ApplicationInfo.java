@@ -1,6 +1,7 @@
 package net.locode.platform.application.po;
 
 import com.alibaba.fastjson2.JSONObject;
+import com.alibaba.fastjson2.annotation.JSONField;
 import com.centit.support.database.orm.GeneratorType;
 import com.centit.support.database.orm.ValueGenerator;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -58,6 +59,7 @@ public class ApplicationInfo {
     @Basic(fetch = FetchType.LAZY)
     @Column(name = "REQUIREMENT_DESC")
     @Schema(title = "总体需求描述")
+    @JSONField(deserialize = false, serialize = false)
     private String requirementDesc;
 
     @Column(name = "CREATOR")
