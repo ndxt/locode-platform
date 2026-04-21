@@ -4,6 +4,7 @@ import {
   getPluginCommandAccess,
   getPluginFeedbackAccess,
   getPluginStorageAccess,
+  getPluginWorkspaceAccess,
   type SidebarTabRenderContext,
 } from '@shenbi/editor-plugin-api';
 import { Database, Link2, Pencil, Plus, Trash2, Unplug } from 'lucide-react';
@@ -123,6 +124,10 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
     () => (pluginContext ? getPluginFeedbackAccess(pluginContext) : undefined),
     [pluginContext],
   );
+  const workspaceAccess = useMemo(
+    () => (pluginContext ? getPluginWorkspaceAccess(pluginContext) : undefined),
+    [pluginContext],
+  );
   const confirmAction = useCallback(
     async (message: string) => {
       if (feedbackAccess?.dialogs?.confirm) {
@@ -154,7 +159,7 @@ export function DatabaseSidebarPanel({ context }: DatabaseSidebarPanelProps) {
     },
     [feedbackAccess],
   );
-  const workspaceId = pluginContext?.workspace?.getWorkspaceId?.() ?? '__default__';
+  const workspaceId = workspaceAccess?.getWorkspaceId() ?? '__default__';
 
   const activeDatabaseId = useDatabaseErStore((state) => state.activeDatabaseId);
   const documentsByFileId = useDatabaseErStore((state) => state.documentsByFileId);

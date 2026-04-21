@@ -698,7 +698,8 @@ function resolvePlanTargetFileId(
   if (task.docType === 'model' && task.targetDatabaseFileId) {
     return task.targetDatabaseFileId;
   }
-  const options = pluginContext?.filesystem?.queryFileOptions?.(getPlanTargetQueryFileType(task.docType)) ?? [];
+  const filesystem = pluginContext ? getPluginStorageAccess(pluginContext).filesystem : undefined;
+  const options = filesystem?.queryFileOptions?.(getPlanTargetQueryFileType(task.docType)) ?? [];
   if (options.length === 0) {
     return undefined;
   }

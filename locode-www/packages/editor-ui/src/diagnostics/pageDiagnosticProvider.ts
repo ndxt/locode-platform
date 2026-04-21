@@ -27,6 +27,7 @@ import type {
   EditorDiagnosticAnchor,
   EditorDiagnostic,
 } from '@shenbi/editor-plugin-api';
+import { getPluginStorageAccess } from '@shenbi/editor-plugin-api';
 import { collectComponentBindingDiagnostics } from './componentDataBindingChecker';
 import { resolveGatewaySchema } from './cross-file-schema-resolver';
 
@@ -911,9 +912,12 @@ async function walkActionChain(
         );
       } else {
         const gatewayPath = `gateway.${gatewayFileId}`;
+        const filesystem = context.pluginContext
+          ? getPluginStorageAccess(context.pluginContext).filesystem
+          : undefined;
         if (
           !isExpressionString(gatewayFileId) &&
-          !(context.pluginContext?.filesystem?.queryFileOptions?.('api') ?? []).some((opt) => opt.rawValue === gatewayFileId || opt.path === gatewayFileId || opt.path === gatewayPath)
+          !(filesystem?.queryFileOptions?.('api') ?? []).some((opt) => opt.rawValue === gatewayFileId || opt.path === gatewayFileId || opt.path === gatewayPath)
         ) {
           addDiagnostic(
             output,
