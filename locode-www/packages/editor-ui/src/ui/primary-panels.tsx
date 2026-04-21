@@ -29,6 +29,7 @@ function createBuiltinPrimaryPanels(): PrimaryPanelContribution[] {
       id: 'data',
       label: i18n.t('workbench.data', { ns: 'editorUi' }),
       order: 30,
+      allowOverflow: true,
       render: (context: SidebarTabRenderContext) => (
         <PagePanel
           schema={context.document?.schema}

@@ -138,9 +138,12 @@ export function Sidebar({
   }, [activeTab, resolvedTabs, activeTabId]);
 
   const activeTabDefinition = resolvedTabs.find((tab) => tab.id === activeTab) ?? resolvedTabs[0] ?? undefined;
+  const allowActiveTabOverflow = Boolean(activeTabDefinition?.allowOverflow);
 
   return (
-    <div className="w-full h-full bg-bg-sidebar border-r border-border-ide flex flex-col shrink-0 overflow-hidden">
+    <div
+      className={`relative w-full h-full bg-bg-sidebar border-r border-border-ide flex flex-col shrink-0 ${allowActiveTabOverflow ? 'overflow-visible' : 'overflow-hidden'}`}
+    >
       <div className="h-9 flex items-center border-b border-border-ide shrink-0 bg-bg-panel px-1">
         {resolvedTabs.map((tab) => (
           <TabItem
@@ -153,9 +156,12 @@ export function Sidebar({
         ))}
       </div>
       
-      <div className="flex-1 overflow-hidden">
+      <div className={`flex-1 ${allowActiveTabOverflow ? 'overflow-visible' : 'overflow-hidden'}`}>
         {activeTabDefinition ? (
-          <div style={{ height: '100%' }}>
+          <div
+            style={{ height: '100%' }}
+            className={allowActiveTabOverflow ? 'overflow-visible' : undefined}
+          >
             {activeTabDefinition.render(renderContext)}
           </div>
         ) : null}

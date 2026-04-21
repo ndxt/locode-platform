@@ -2305,13 +2305,17 @@ export function AppShell({
             data-shenbi-shortcut-area="sidebar"
             onContextMenu={(event) => openContextMenu('sidebar', event)}
           >
-            <div className="flex-1 overflow-hidden bg-bg-sidebar border-r border-border-ide flex flex-col">
+            <div
+              className={`flex-1 bg-bg-sidebar border-r border-border-ide flex flex-col ${activePrimaryPanel?.allowOverflow ? 'overflow-visible' : 'overflow-hidden'}`}
+            >
               {activePrimaryPanel && activePrimaryPanel.id !== 'files' ? (
                 <div className="h-8 shrink-0 flex items-center px-3 border-b border-border-ide bg-bg-panel text-[11px] font-semibold uppercase tracking-wide text-text-secondary">
                   {activePrimaryPanel.label}
                 </div>
               ) : null}
-              <div className="flex-1 overflow-hidden">
+              <div
+                className={`flex-1 ${activePrimaryPanel?.allowOverflow ? 'overflow-visible' : 'overflow-hidden'}`}
+              >
                 {activePrimaryPanel ? activePrimaryPanel.render(panelRenderContext) : null}
               </div>
             </div>

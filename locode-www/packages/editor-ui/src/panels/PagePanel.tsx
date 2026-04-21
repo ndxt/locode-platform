@@ -162,22 +162,7 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
   const [activeStateKey, setActiveStateKey] = useState<string | null>(null);
   const [activeParamKey, setActiveParamKey] = useState<string | null>(null);
 
-  const containerRef = useRef<HTMLDivElement>(null);
-  const [overlayStyle, setOverlayStyle] = useState({ left: 312, top: 0, bottom: 0 });
-
   const handleOpenOverlay = (type: 'method' | 'state' | 'param', id: string) => {
-    if (containerRef.current) {
-      const rect = containerRef.current.getBoundingClientRect();
-      // To align with the top of the Sidebar (including its tabs), we find the parent container.
-      const sidebarContainer = containerRef.current.closest('[data-shenbi-shortcut-area="sidebar"]');
-      const targetRect = sidebarContainer ? sidebarContainer.getBoundingClientRect() : rect;
-
-      setOverlayStyle({
-        left: targetRect.right,
-        top: Math.max(0, targetRect.top),
-        bottom: Math.max(0, window.innerHeight - targetRect.bottom)
-      });
-    }
     setActiveMethodId(type === 'method' ? `method:${id}` : null);
     setActiveStateKey(type === 'state' ? id : null);
     setActiveParamKey(type === 'param' ? id : null);
@@ -325,8 +310,8 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
   };
 
   return (
-    <div ref={containerRef} className="flex flex-col h-full bg-bg-sidebar text-text-primary overflow-y-auto w-full relative">
-      <div className="flex-1 p-3 flex flex-col gap-3 min-h-max">
+    <div className="h-full w-full overflow-visible bg-bg-sidebar text-text-primary">
+      <div className="h-full overflow-y-auto p-3 flex flex-col gap-3">
         {/* Params */}
         <DataGroup
           title={t('pagePanel.params', { defaultValue: '页面参数 (Params)' })}
@@ -571,13 +556,11 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
       {/* Logic Overlay / Variable Editor Panel */}
       {(activeMethodId || activeStateKey || activeParamKey) && (
         <div
-          className="fixed z-[9999] bg-bg-panel border-l border-r border-border-ide/60 dark:border-white/10 shadow-[8px_0_24px_rgba(0,0,0,0.15)] dark:shadow-[-8px_0_32px_rgba(0,0,0,0.6)] flex flex-col animate-in slide-in-from-left-4 duration-200"
+          data-testid="page-context-detail-panel"
+          className="absolute left-full top-0 bottom-0 z-[60] bg-bg-panel border-l border-r border-border-ide/60 dark:border-white/10 shadow-[8px_0_24px_rgba(0,0,0,0.15)] dark:shadow-[-8px_0_32px_rgba(0,0,0,0.6)] flex flex-col animate-in slide-in-from-left-4 duration-200"
           style={{
-            left: `${overlayStyle.left}px`,
-            top: `${overlayStyle.top}px`,
-            bottom: `${overlayStyle.bottom}px`,
-            width: activeMethodId ? '760px' : '360px',
-            maxWidth: `calc(100vw - ${overlayStyle.left}px)`
+            width: activeMethodId ? 'min(760px, calc(100vw - 360px))' : '360px',
+            maxWidth: 'calc(100vw - 280px)',
           }}
         >
           {activeMethodId ? (
