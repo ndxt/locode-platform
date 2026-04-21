@@ -192,11 +192,12 @@ public class DataServiceController extends BaseController {
             }
         }
         if (!DataService.TYPE_DATABASE.equals(dataService.getServiceType())) {
-            return ResponseData.makeErrorMessage(ResponseData.ERROR_INTERNAL_SERVER_ERROR, "暂不支持该资源类型连接测试");
+            return ResponseData.makeErrorMessage(ResponseData.ERROR_INTERNAL_SERVER_ERROR,
+                    I18nSupport.getMessage("error.611.unsupported_resource_type_test"));
         }
         try {
             AbstractDBConnectPools.testConnect(dataService);
-            return ResponseData.makeSuccessResponse("连接测试成功");
+            return ResponseData.makeSuccessResponse(I18nSupport.getMessage("info.200.connect_test_success"));
         } catch (SQLException e) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_INTERNAL_SERVER_ERROR, e.getMessage());
         }
@@ -217,11 +218,12 @@ public class DataServiceController extends BaseController {
         SecurityMetadata.assertAdminOrDeveloper(applicationInfo.getTopUnit(), applicationId, currentUser.getUserCode());
         if (dataServiceManager.getDataService(applicationId) != null) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_INTERNAL_SERVER_ERROR,
-                    "此应用已创建过文件数据库，不能再次创建!");
+                    I18nSupport.getMessage("error.611.h2_database_already_created"));
         }
         String fileDbDir = applicationProperties.getApp() == null ? null : applicationProperties.getApp().getFileDbDir();
         if (StringUtils.isBlank(fileDbDir)) {
-            return ResponseData.makeErrorMessage(ResponseData.ERROR_INTERNAL_SERVER_ERROR, "文件数据库目录未配置");
+            return ResponseData.makeErrorMessage(ResponseData.ERROR_INTERNAL_SERVER_ERROR,
+                    I18nSupport.getMessage("error.611.file_db_dir_not_configured"));
         }
         String dbPath = fileDbDir + File.separatorChar + "h2" + File.separatorChar + applicationId;
         String url = "jdbc:h2:file:" + dbPath;
