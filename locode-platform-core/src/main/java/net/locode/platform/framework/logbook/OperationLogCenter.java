@@ -37,7 +37,7 @@ public final class OperationLogCenter {
     static {
         // 应用关闭时的拒绝策略：由调用线程执行任务
         executor.setRejectedExecutionHandler(new ThreadPoolExecutor.DiscardPolicy());
-        // 定时写入日志：初始延迟 29 秒，之后每 11 秒执行一次
+        // 定时写入日志：初始延迟 11 秒，之后每 3 秒执行一次
         executor.scheduleWithFixedDelay(() ->
         {
             try {

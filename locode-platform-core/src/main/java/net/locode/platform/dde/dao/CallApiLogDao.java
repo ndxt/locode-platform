@@ -58,8 +58,8 @@ public class CallApiLogDao {
 
     public void saveLog(CallApiLog callApiLog) {
         if(StringUtils.length(callApiLog.getOtherMessage())> 10240){
-            logger.error("日志信息 ：" + callApiLog.getTaskId()+
-                    " otherMessage length is ：" + StringUtils.length(callApiLog.getOtherMessage()));
+            logger.error("日志信息 ：{} otherMessage length is ：{}",
+                    callApiLog.getTaskId(), StringUtils.length(callApiLog.getOtherMessage()));
         }
         callApiLogIndexer.saveNewDocument(callApiLog);
     }
