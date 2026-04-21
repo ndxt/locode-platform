@@ -34,7 +34,7 @@ const after = async read => {
   const { roleCode, roleName } = props.role
   Object.assign(formData, { roleCode, roleName })
 }
-const disabledDate = c => c && c < dayjs().endOf('day')
+const disabledDate = c => c && c < dayjs().startOf('day')
 const submit = async () => {
   await FormRef.value.Form.validate()
   loading.value = true
