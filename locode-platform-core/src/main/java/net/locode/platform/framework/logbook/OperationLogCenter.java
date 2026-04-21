@@ -15,7 +15,10 @@ public final class OperationLogCenter {
 
     private static final Logger logger = LoggerFactory.getLogger(OperationLogCenter.class);
     private static volatile OperationLogWriter logWriter = null;
-    private static final ConcurrentLinkedQueue<OperationLog> waitingForWriteLogs = new ConcurrentLinkedQueue<>();
+    private static final int BATCH_SIZE = 100;
+    private static final int MAX_QUEUE_SIZE = 1000;
+    private static final LinkedBlockingQueue<OperationLog> waitingForWriteLogs = new LinkedBlockingQueue<>(MAX_QUEUE_SIZE);
+
     private static final ScheduledThreadPoolExecutor executor = new ScheduledThreadPoolExecutor(
         1,  // 只需要 1 个线程执行定时任务
         r -> {
@@ -28,10 +31,7 @@ public final class OperationLogCenter {
     private static final Set<String> includeOpts = ConcurrentHashMap.newKeySet();
     private static final Set<String> excludeOpts = ConcurrentHashMap.newKeySet();
 
-    private static final int BATCH_SIZE = 100;
-    private static final int MAX_QUEUE_SIZE = 10000; // 队列最大容量,防止内存溢出
-
-    /**
+    /*
      * 静态初始化块：配置线程池并启动定时任务
      */
     static {
@@ -61,7 +61,7 @@ public final class OperationLogCenter {
                 // 捕获所有异常和错误（包括 OutOfMemoryError），防止定时任务终止
                 logger.error("日志写入定时器发生严重错误：{}", t.getMessage(), t);
             }
-        }, 17, 3, TimeUnit.SECONDS);
+        }, 11, 3, TimeUnit.SECONDS);
     }
 
     public static void addOptLogWhiteList(String moduleId){
@@ -84,22 +84,10 @@ public final class OperationLogCenter {
         if((optLog != null) &&
             (includeOpts.isEmpty() || includeOpts.contains(optLog.getModuleId())) &&
             (excludeOpts.isEmpty() || !excludeOpts.contains(optLog.getModuleId())) ){
-            try {
-                // 检查队列大小，防止内存溢出
-                if (waitingForWriteLogs.size() < MAX_QUEUE_SIZE) {
-                    waitingForWriteLogs.add(optLog);
-                } else {
-                    // 队列已满，丢弃最旧的日志
-                    waitingForWriteLogs.poll();
-                    waitingForWriteLogs.add(optLog);
-                    logger.warn("日志队列已满，丢弃最旧的日志");
-                }
-            } catch (Exception e) {
-                logger.error(e.getMessage(), e);
-                //throw new ObjectException(e);
+            // 检查队列大小，防止内存溢出
+            if (!waitingForWriteLogs.offer(optLog)) {
+                logger.warn("日志队列已满，丢弃最旧的日志");
             }
         }
     }
-
-
 }
