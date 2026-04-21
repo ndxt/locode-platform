@@ -99,6 +99,7 @@ const roleMenu = reactive({
     try {
       if (checked) {
         const data = roleMenu.powerMap[roleCode] || {
+          topUnit: userInfo.value.topUnit,
           roleCode,
           optApiId: props.row.optApiId,
           optScopeCodes: '',

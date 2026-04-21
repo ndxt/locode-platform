@@ -130,16 +130,15 @@ public class RolePowerController extends BaseController {
     @PostMapping("/rolePower")
     @WrapUpResponseBody
     @Operation(summary = "添加角色权限")
-    public void saveRolePower(@RequestBody RolePower rolePower, HttpServletRequest request) {
+    @CertificateFilter(topUnit = "topUnit")
+    public void saveRolePower(@RequestBody RolePower rolePower, String topUnit, HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         RoleInfo roleInfo = rolePowerManager.getRoleByCode(rolePower.getRoleCode());
         if(roleInfo==null){
             throw new ObjectException(ResponseData.ERROR_NOT_FOUND,
                     I18nSupport.getMessage("error.604.role_not_found"));
         }
-        String topUnit;
         if(StringUtils.equalsAny(rolePower.getRoleCode(), ConstValueRepo.ROLE_CODE_PUBLIC, ConstValueRepo.ROLE_CODE_ANONYMOUS)){
-            topUnit = request.getParameter("topUnit");
             if(StringUtils.isBlank(topUnit)){
                 throw new ObjectException(ResponseData.ERROR_BAD_REQUEST,
                         I18nSupport.getMessage("error.611.builtin_role_topunit_required"));
@@ -165,12 +164,11 @@ public class RolePowerController extends BaseController {
     @GetMapping("/rolePower/{roleCode}")
     @WrapUpResponseBody
     @Operation(summary = "查询角色的所有权限")
-    public List<RolePower> listRolePowersByRole(@PathVariable String roleCode, HttpServletRequest request) {
+    @CertificateFilter(topUnit = "topUnit")
+    public List<RolePower> listRolePowersByRole(@PathVariable String roleCode, String topUnit, HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         RoleInfo roleInfo = rolePowerManager.getRoleByCode(roleCode);
-        String topUnit;
         if(StringUtils.equalsAny(roleCode, ConstValueRepo.ROLE_CODE_PUBLIC, ConstValueRepo.ROLE_CODE_ANONYMOUS)){
-            topUnit = request.getParameter("topUnit");
             if(StringUtils.isBlank(topUnit)){
                 throw new ObjectException(ResponseData.ERROR_BAD_REQUEST,
                         I18nSupport.getMessage("error.611.builtin_role_topunit_required"));
