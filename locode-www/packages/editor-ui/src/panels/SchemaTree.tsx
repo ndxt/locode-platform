@@ -1,5 +1,13 @@
 import React, { useState } from 'react';
-import { ChevronRight, ChevronDown, Layout, Type, Box, Image as ImageIcon, EyeOff } from 'lucide-react';
+import {
+  ChevronRight,
+  ChevronDown,
+  Layout,
+  Type,
+  Box,
+  Image as ImageIcon,
+  EyeOff,
+} from 'lucide-react';
 import * as LucideIcons from 'lucide-react';
 import type { ComponentContract } from '@shenbi/schema';
 import { useTranslation } from '@shenbi/i18n';
@@ -25,8 +33,8 @@ const mockSchemaTree: SchemaNode[] = [
         name: '头部容器',
         children: [
           { id: 'logo', type: 'Image', name: 'Logo' },
-          { id: 'title', type: 'Text', name: '标题文案' }
-        ]
+          { id: 'title', type: 'Text', name: '标题文案' },
+        ],
       },
       {
         id: 'main',
@@ -40,22 +48,20 @@ const mockSchemaTree: SchemaNode[] = [
             children: [
               { id: 'card-1', type: 'Container', name: '卡片 1' },
               { id: 'card-2', type: 'Container', name: '卡片 2' },
-              { id: 'card-3', type: 'Container', name: '卡片 3' }
-            ]
-          }
-        ]
+              { id: 'card-3', type: 'Container', name: '卡片 3' },
+            ],
+          },
+        ],
       },
       {
         id: 'footer',
         type: 'Container',
         isHidden: true,
         name: '底部信息',
-        children: [
-          { id: 'copyright', type: 'Text' }
-        ]
-      }
-    ]
-  }
+        children: [{ id: 'copyright', type: 'Text' }],
+      },
+    ],
+  },
 ];
 
 export interface SchemaTreeProps {
@@ -70,13 +76,26 @@ export interface SchemaTreeProps {
   hideModules?: boolean;
 }
 
-export function SchemaTree({ nodes = mockSchemaTree, selectedNodeId, onSelect, onDoubleClick, contracts = [], fileId, hideModules = false }: SchemaTreeProps) {
+export function SchemaTree({
+  nodes = mockSchemaTree,
+  selectedNodeId,
+  onSelect,
+  onDoubleClick,
+  contracts = [],
+  fileId,
+  hideModules = false,
+}: SchemaTreeProps) {
   const { t } = useTranslation('editorUi');
   const [expandedKeys, setExpandedKeys] = useState<Set<string>>(new Set());
-  const internalSelectedId = selectedNodeId ?? nodes[0]?.id;
+  const internalSelectedId = selectedNodeId;
 
-  const updatedAt = useDiagnosticStore((state) => (fileId ? state.files[fileId]?.updatedAt : undefined));
-  const projection = React.useMemo(() => (fileId ? useDiagnosticStore.getState().getFileProjection(fileId) : undefined), [fileId, updatedAt]);
+  const updatedAt = useDiagnosticStore((state) =>
+    fileId ? state.files[fileId]?.updatedAt : undefined,
+  );
+  const projection = React.useMemo(
+    () => (fileId ? useDiagnosticStore.getState().getFileProjection(fileId) : undefined),
+    [fileId, updatedAt],
+  );
 
   React.useEffect(() => {
     const nextKeys = new Set<string>();
@@ -144,13 +163,15 @@ export function SchemaTree({ nodes = mockSchemaTree, selectedNodeId, onSelect, o
       <div key={node.id}>
         <div
           className={`flex items-center h-[28px] cursor-pointer text-[12px] group relative transition-colors rounded-sm mx-1 border
-            ${isSelected
-              ? hasError
-                ? 'border-red-500/40 bg-red-500/10 text-red-600'
-                : 'border-primary/20 bg-primary/10 text-primary'
-              : hasError
-                ? 'border-red-500/25 bg-red-500/[0.06] text-red-600 hover:bg-red-500/[0.1]'
-                : 'border-transparent text-text-primary/90 hover:bg-text-primary/5'}
+            ${
+              isSelected
+                ? hasError
+                  ? 'border-red-500/40 bg-red-500/10 text-red-600'
+                  : 'border-primary/20 bg-primary/10 text-primary'
+                : hasError
+                  ? 'border-red-500/25 bg-red-500/[0.06] text-red-600 hover:bg-red-500/[0.1]'
+                  : 'border-transparent text-text-primary/90 hover:bg-text-primary/5'
+            }
             ${node.isHidden ? 'opacity-50' : ''}
           `}
           style={{ paddingLeft: `${depth * 14 + 6}px` }}
@@ -160,15 +181,20 @@ export function SchemaTree({ nodes = mockSchemaTree, selectedNodeId, onSelect, o
         >
           <div
             className={`w-4 h-4 flex items-center justify-center -ml-1 mr-1 transition-colors ${
-              hasError ? 'text-red-500/80 hover:text-red-500' : 'text-text-secondary/70 hover:text-text-primary'
+              hasError
+                ? 'text-red-500/80 hover:text-red-500'
+                : 'text-text-secondary/70 hover:text-text-primary'
             }`}
-            onClick={(e) => hasChildren ? toggleExpand(node.id, e) : undefined}
+            onClick={(e) => (hasChildren ? toggleExpand(node.id, e) : undefined)}
           >
-            {hasChildren && (
-              isExpanded ? <ChevronDown size={14} strokeWidth={1.5} /> : <ChevronRight size={14} strokeWidth={1.5} />
-            )}
+            {hasChildren &&
+              (isExpanded ? (
+                <ChevronDown size={14} strokeWidth={1.5} />
+              ) : (
+                <ChevronRight size={14} strokeWidth={1.5} />
+              ))}
           </div>
-          
+
           {/* Type Icon */}
           <div
             className={`mr-2 flex items-center justify-center ${
@@ -202,9 +228,7 @@ export function SchemaTree({ nodes = mockSchemaTree, selectedNodeId, onSelect, o
         </div>
 
         {isExpanded && hasChildren && (
-          <div>
-            {node.children!.map(child => renderNode(child, depth + 1))}
-          </div>
+          <div>{node.children!.map((child) => renderNode(child, depth + 1))}</div>
         )}
       </div>
     );
@@ -212,7 +236,7 @@ export function SchemaTree({ nodes = mockSchemaTree, selectedNodeId, onSelect, o
 
   return (
     <div className="h-full overflow-y-auto bg-bg-sidebar py-2">
-      {nodes.map(node => renderNode(node))}
+      {nodes.map((node) => renderNode(node))}
     </div>
   );
 }

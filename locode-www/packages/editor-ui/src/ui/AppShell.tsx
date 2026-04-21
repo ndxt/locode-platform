@@ -1648,7 +1648,7 @@ export function AppShell({
     openContextMenuAt(area, event.clientX, event.clientY);
   };
 
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     if (isDebugInteractionLocked) {
       return;
     }
@@ -1727,7 +1727,7 @@ export function AppShell({
         rootElement.removeEventListener('contextmenu', handleContextMenuEvent, true);
       }
     };
-  }, [canvasSurface, handleSurfacePointerSelection, openContextMenuAt, isDebugInteractionLocked]);
+  }, [canvasSurface, handleSurfacePointerSelection, isDebugInteractionLocked, openContextMenuAt]);
 
   React.useEffect(() => {
     const root = document.documentElement;
@@ -2015,10 +2015,10 @@ export function AppShell({
         : undefined;
 
     if (
-      providerDoc
-      && sessionDoc
-      && sessionDoc !== providerDoc
-      && canvasDocContext.documentVersion !== lastSyncedRendererDocumentVersionRef.current
+      providerDoc &&
+      sessionDoc &&
+      sessionDoc !== providerDoc &&
+      canvasDocContext.documentVersion !== lastSyncedRendererDocumentVersionRef.current
     ) {
       return providerDoc;
     }
@@ -2033,7 +2033,12 @@ export function AppShell({
     }
 
     return providerDoc ?? sessionDoc;
-  }, [activeFileTab, canvasDocContext.documentVersion, canvasDocContext.provider, getRendererContent]);
+  }, [
+    activeFileTab,
+    canvasDocContext.documentVersion,
+    canvasDocContext.provider,
+    getRendererContent,
+  ]);
 
   React.useEffect(() => {
     if (!activeDiagnosticFile) {

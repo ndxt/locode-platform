@@ -80,7 +80,10 @@ export interface CanvasEditingState {
 export interface UseCanvasEditingCommandsOptions {
   appMode: 'shell' | 'scenarios';
   activeSchema: PageSchema;
-  executeScenarioCommand: (commandId: string, payload: Record<string, unknown>) => Promise<unknown> | unknown;
+  executeScenarioCommand: (
+    commandId: string,
+    payload: Record<string, unknown>,
+  ) => Promise<unknown> | unknown;
   shellCommands: {
     execute: (commandId: string, payload?: unknown) => Promise<unknown>;
   };
@@ -118,20 +121,25 @@ export function useCanvasEditingCommands({
     return scopeNode?.children ?? [];
   }, [fullTreeNodes, subviewScope.activeScope]);
 
-  const executeShellCommand = useCallback((commandId: string, payload: Record<string, unknown>) => {
-    void shellCommands.execute(commandId, payload).catch((error) => {
-      onError?.(`节点更新失败: ${getErrorMessage(error)}`);
-    });
-  }, [onError, shellCommands]);
+  const executeShellCommand = useCallback(
+    (commandId: string, payload: Record<string, unknown>) => {
+      void shellCommands.execute(commandId, payload).catch((error) => {
+        onError?.(`节点更新失败: ${getErrorMessage(error)}`);
+      });
+    },
+    [onError, shellCommands],
+  );
 
-  const { selectedNodeId, selectTreeNode, selectSchemaNode } = useSelectionSync({
+  const { selectedNodeId, selectTreeNode, selectSchemaNode, clearSelection } = useSelectionSync({
     mode: appMode,
     schema: activeSchema,
     treeNodes,
     shellSelectedNodeId,
     scenarioSelectedNodeId,
     setShellSelectedNodeId: setShellSelectedNodeId as Dispatch<SetStateAction<string | undefined>>,
-    setScenarioSelectedNodeId: setScenarioSelectedNodeId as Dispatch<SetStateAction<string | undefined>>,
+    setScenarioSelectedNodeId: setScenarioSelectedNodeId as Dispatch<
+      SetStateAction<string | undefined>
+    >,
     getNodeByTreeId: getSchemaNodeByTreeId,
     getDefaultSelectedNodeId,
     getTreeIdBySchemaNodeId,
@@ -150,18 +158,15 @@ export function useCanvasEditingCommands({
     [selectedNodeId],
   );
   const selectedNodeSiblingCount = useMemo(
-    () => (
+    () =>
       selectedNodePosition
         ? getContainerNodeCount(activeSchema, selectedNodePosition.targetParentTreeId)
-        : 0
-    ),
+        : 0,
     [activeSchema, selectedNodePosition],
   );
   const canDeleteSelectedNode = Boolean(selectedNodeId);
   const canDuplicateSelectedNode = Boolean(selectedNodeId && selectedNode);
-  const canMoveSelectedNodeUp = Boolean(
-    selectedNodePosition && selectedNodePosition.index > 0,
-  );
+  const canMoveSelectedNodeUp = Boolean(selectedNodePosition && selectedNodePosition.index > 0);
   const canMoveSelectedNodeDown = Boolean(
     selectedNodePosition && selectedNodePosition.index < selectedNodeSiblingCount - 1,
   );
@@ -202,137 +207,161 @@ export function useCanvasEditingCommands({
     patchSchemaNodeColumns,
   });
 
-  const patchSelectedNode = useMemo(() => ({
-    props: (patch: Record<string, unknown>) => {
-      if (!notifyCommandLocked()) {
-        handlePatchProps?.(patch);
-      }
-    },
-    children: (children: unknown) => {
-      if (!notifyCommandLocked()) {
-        handlePatchChildren?.(children);
-      }
-    },
-    columns: (columns: unknown[]) => {
-      if (!notifyCommandLocked()) {
-        handlePatchColumns?.(columns);
-      }
-    },
-    style: (patch: Record<string, unknown>) => {
-      if (!notifyCommandLocked()) {
-        handlePatchStyle?.(patch);
-      }
-    },
-    events: (patch: Record<string, unknown>) => {
-      if (!notifyCommandLocked()) {
-        handlePatchEvents?.(patch);
-      }
-    },
-    logic: (patch: Record<string, unknown>) => {
-      if (!notifyCommandLocked()) {
-        handlePatchLogic?.(patch);
-      }
-    },
-  }), [
-    handlePatchColumns,
-    handlePatchChildren,
-    handlePatchEvents,
-    handlePatchLogic,
-    handlePatchProps,
-    handlePatchStyle,
-    notifyCommandLocked,
-  ]);
+  const patchSelectedNode = useMemo(
+    () => ({
+      props: (patch: Record<string, unknown>) => {
+        if (!notifyCommandLocked()) {
+          handlePatchProps?.(patch);
+        }
+      },
+      children: (children: unknown) => {
+        if (!notifyCommandLocked()) {
+          handlePatchChildren?.(children);
+        }
+      },
+      columns: (columns: unknown[]) => {
+        if (!notifyCommandLocked()) {
+          handlePatchColumns?.(columns);
+        }
+      },
+      style: (patch: Record<string, unknown>) => {
+        if (!notifyCommandLocked()) {
+          handlePatchStyle?.(patch);
+        }
+      },
+      events: (patch: Record<string, unknown>) => {
+        if (!notifyCommandLocked()) {
+          handlePatchEvents?.(patch);
+        }
+      },
+      logic: (patch: Record<string, unknown>) => {
+        if (!notifyCommandLocked()) {
+          handlePatchLogic?.(patch);
+        }
+      },
+    }),
+    [
+      handlePatchColumns,
+      handlePatchChildren,
+      handlePatchEvents,
+      handlePatchLogic,
+      handlePatchProps,
+      handlePatchStyle,
+      notifyCommandLocked,
+    ],
+  );
 
-  const handleCanvasSelectNode = useCallback((schemaNodeId: string) => {
-    if (!notifyCommandLocked()) {
-      selectSchemaNode(schemaNodeId);
-    }
-  }, [notifyCommandLocked, selectSchemaNode]);
+  const handleCanvasSelectNode = useCallback(
+    (schemaNodeId: string) => {
+      if (!notifyCommandLocked()) {
+        selectSchemaNode(schemaNodeId);
+      }
+    },
+    [notifyCommandLocked, selectSchemaNode],
+  );
 
   const handleCanvasDeselectNode = useCallback(() => {
     if (!notifyCommandLocked()) {
-      selectTreeNode(getDefaultSelectedNodeId(treeNodes) ?? '');
+      clearSelection();
     }
-  }, [notifyCommandLocked, selectTreeNode, treeNodes]);
+  }, [clearSelection, notifyCommandLocked]);
 
-  const handleBreadcrumbSelect = useCallback((treeNodeId: string) => {
-    // Handle subview scope breadcrumb clicks
-    if (treeNodeId === '__subview_root__') {
-      subviewScope.exitAll();
-      return;
-    }
-    if (treeNodeId.startsWith('__subview_scope__')) {
-      const scopeTreeId = treeNodeId.replace('__subview_scope__', '');
-      subviewScope.exitToScope(scopeTreeId);
-      return;
-    }
-    selectTreeNode(treeNodeId);
-  }, [selectTreeNode, subviewScope]);
+  const handleBreadcrumbSelect = useCallback(
+    (treeNodeId: string) => {
+      // Handle subview scope breadcrumb clicks
+      if (treeNodeId === '__subview_root__') {
+        subviewScope.exitAll();
+        return;
+      }
+      if (treeNodeId.startsWith('__subview_scope__')) {
+        const scopeTreeId = treeNodeId.replace('__subview_scope__', '');
+        subviewScope.exitToScope(scopeTreeId);
+        return;
+      }
+      selectTreeNode(treeNodeId);
+    },
+    [selectTreeNode, subviewScope],
+  );
 
   const [breadcrumbHoveredSchemaId, setBreadcrumbHoveredSchemaId] = useState<string | null>(null);
-  const handleBreadcrumbHover = useCallback((treeNodeId: string | null) => {
-    if (!treeNodeId) {
-      setBreadcrumbHoveredSchemaId(null);
-      return;
-    }
-    const node = getSchemaNodeByTreeId(activeSchema, treeNodeId);
-    setBreadcrumbHoveredSchemaId(node?.id ?? null);
-  }, [activeSchema]);
+  const handleBreadcrumbHover = useCallback(
+    (treeNodeId: string | null) => {
+      if (!treeNodeId) {
+        setBreadcrumbHoveredSchemaId(null);
+        return;
+      }
+      const node = getSchemaNodeByTreeId(activeSchema, treeNodeId);
+      setBreadcrumbHoveredSchemaId(node?.id ?? null);
+    },
+    [activeSchema],
+  );
 
-  const executeSchemaCommand = useCallback((commandId: string, payload: Record<string, unknown>) => {
-    if (notifyCommandLocked()) {
-      return;
-    }
+  const executeSchemaCommand = useCallback(
+    (commandId: string, payload: Record<string, unknown>) => {
+      if (notifyCommandLocked()) {
+        return;
+      }
 
-    if (appMode === 'shell') {
-      void shellCommands.execute(commandId, payload).catch((error) => {
-        onError?.(error instanceof Error ? error.message : String(error));
-      });
-      return;
-    }
-
-    void executeScenarioCommand(commandId, payload);
-  }, [appMode, executeScenarioCommand, notifyCommandLocked, onError, shellCommands]);
-
-  const insertComponentAtTarget = useCallback((componentType: string, target: CanvasDropTarget) => {
-    const contract = getBuiltinContract(componentType);
-    if (!contract || notifyCommandLocked()) {
-      return;
-    }
-
-    const position = resolveCanvasDropPosition(activeSchema, target, getBuiltinContract);
-    if (!position) {
-      return;
-    }
-
-    const node = createSchemaNodeFromContract(contract);
-    executeSchemaCommand('node.insertAt', {
-      node,
-      ...(position.parentTreeId ? { parentTreeId: position.parentTreeId } : {}),
-      index: position.index,
-    });
-
-    if (node.id) {
-      requestAnimationFrame(() => {
-        selectSchemaNode(node.id!);
-      });
-    }
-  }, [activeSchema, executeSchemaCommand, notifyCommandLocked, selectSchemaNode]);
-
-  const handleInsertComponent = useCallback((componentType: string) => {
-    const canAppendInside = selectedNode?.id
-      ? canSchemaNodeAcceptCanvasChildren(activeSchema, selectedNode.id, getBuiltinContract)
-      : false;
-    insertComponentAtTarget(componentType, selectedNodeId && canAppendInside && selectedNode?.id
-      ? {
-          placement: 'inside',
-          targetNodeSchemaId: selectedNode.id,
-        }
-      : {
-          placement: selectedNode?.id ? 'after' : 'root',
-          ...(selectedNode?.id ? { targetNodeSchemaId: selectedNode.id } : {}),
+      if (appMode === 'shell') {
+        void shellCommands.execute(commandId, payload).catch((error) => {
+          onError?.(error instanceof Error ? error.message : String(error));
         });
-  }, [activeSchema, insertComponentAtTarget, selectedNode, selectedNodeId]);
+        return;
+      }
+
+      void executeScenarioCommand(commandId, payload);
+    },
+    [appMode, executeScenarioCommand, notifyCommandLocked, onError, shellCommands],
+  );
+
+  const insertComponentAtTarget = useCallback(
+    (componentType: string, target: CanvasDropTarget) => {
+      const contract = getBuiltinContract(componentType);
+      if (!contract || notifyCommandLocked()) {
+        return;
+      }
+
+      const position = resolveCanvasDropPosition(activeSchema, target, getBuiltinContract);
+      if (!position) {
+        return;
+      }
+
+      const node = createSchemaNodeFromContract(contract);
+      executeSchemaCommand('node.insertAt', {
+        node,
+        ...(position.parentTreeId ? { parentTreeId: position.parentTreeId } : {}),
+        index: position.index,
+      });
+
+      if (node.id) {
+        requestAnimationFrame(() => {
+          selectSchemaNode(node.id!);
+        });
+      }
+    },
+    [activeSchema, executeSchemaCommand, notifyCommandLocked, selectSchemaNode],
+  );
+
+  const handleInsertComponent = useCallback(
+    (componentType: string) => {
+      const canAppendInside = selectedNode?.id
+        ? canSchemaNodeAcceptCanvasChildren(activeSchema, selectedNode.id, getBuiltinContract)
+        : false;
+      insertComponentAtTarget(
+        componentType,
+        selectedNodeId && canAppendInside && selectedNode?.id
+          ? {
+              placement: 'inside',
+              targetNodeSchemaId: selectedNode.id,
+            }
+          : {
+              placement: selectedNode?.id ? 'after' : 'root',
+              ...(selectedNode?.id ? { targetNodeSchemaId: selectedNode.id } : {}),
+            },
+      );
+    },
+    [activeSchema, insertComponentAtTarget, selectedNode, selectedNodeId],
+  );
 
   const handleDeleteSelectedNode = useCallback(() => {
     if (!selectedNodeId || notifyCommandLocked()) {
@@ -367,76 +396,95 @@ export function useCanvasEditingCommands({
     }
   }, [executeSchemaCommand, notifyCommandLocked, selectSchemaNode, selectedNode, selectedNodeId]);
 
-  const moveSelectedNode = useCallback((direction: -1 | 1) => {
-    if (!selectedNodeId || notifyCommandLocked()) {
-      return;
-    }
-    const position = getTreeArrayPosition(selectedNodeId);
-    if (!position) {
-      return;
-    }
-    const nextIndex = position.index + direction;
-    if (nextIndex < 0) {
-      return;
-    }
-    executeSchemaCommand('node.move', {
-      sourceTreeId: selectedNodeId,
-      ...(position.targetParentTreeId ? { targetParentTreeId: position.targetParentTreeId } : {}),
-      index: nextIndex,
-    });
-  }, [executeSchemaCommand, notifyCommandLocked, selectedNodeId]);
-
-  const handleCanvasInsertComponent = useCallback((componentType: string, target: CanvasDropTarget) => {
-    insertComponentAtTarget(componentType, target);
-  }, [insertComponentAtTarget]);
-
-  const handleCanvasMoveSelectedNode = useCallback((target: CanvasDropTarget) => {
-    if (!selectedNodeId || notifyCommandLocked()) {
-      return;
-    }
-    if (target.targetNodeSchemaId) {
-      const targetTreeId = getTreeIdBySchemaNodeId(activeSchema, target.targetNodeSchemaId);
-      if (
-        targetTreeId
-        && (targetTreeId === selectedNodeId || targetTreeId.startsWith(`${selectedNodeId}.children.`))
-      ) {
+  const moveSelectedNode = useCallback(
+    (direction: -1 | 1) => {
+      if (!selectedNodeId || notifyCommandLocked()) {
         return;
       }
-    }
+      const position = getTreeArrayPosition(selectedNodeId);
+      if (!position) {
+        return;
+      }
+      const nextIndex = position.index + direction;
+      if (nextIndex < 0) {
+        return;
+      }
+      executeSchemaCommand('node.move', {
+        sourceTreeId: selectedNodeId,
+        ...(position.targetParentTreeId ? { targetParentTreeId: position.targetParentTreeId } : {}),
+        index: nextIndex,
+      });
+    },
+    [executeSchemaCommand, notifyCommandLocked, selectedNodeId],
+  );
 
-    const position = resolveCanvasDropPosition(activeSchema, target, getBuiltinContract);
-    if (!position) {
-      return;
-    }
+  const handleCanvasInsertComponent = useCallback(
+    (componentType: string, target: CanvasDropTarget) => {
+      insertComponentAtTarget(componentType, target);
+    },
+    [insertComponentAtTarget],
+  );
 
-    executeSchemaCommand('node.move', {
-      sourceTreeId: selectedNodeId,
-      ...(position.parentTreeId ? { targetParentTreeId: position.parentTreeId } : {}),
-      index: position.index,
-    });
-  }, [activeSchema, executeSchemaCommand, notifyCommandLocked, selectedNodeId]);
+  const handleCanvasMoveSelectedNode = useCallback(
+    (target: CanvasDropTarget) => {
+      if (!selectedNodeId || notifyCommandLocked()) {
+        return;
+      }
+      if (target.targetNodeSchemaId) {
+        const targetTreeId = getTreeIdBySchemaNodeId(activeSchema, target.targetNodeSchemaId);
+        if (
+          targetTreeId &&
+          (targetTreeId === selectedNodeId ||
+            targetTreeId.startsWith(`${selectedNodeId}.children.`))
+        ) {
+          return;
+        }
+      }
 
-  const canCanvasDropInsideNode = useCallback((schemaNodeId: string | undefined) => {
-    return canSchemaNodeAcceptCanvasChildren(activeSchema, schemaNodeId, getBuiltinContract);
-  }, [activeSchema]);
+      const position = resolveCanvasDropPosition(activeSchema, target, getBuiltinContract);
+      if (!position) {
+        return;
+      }
 
-  const enterSubview = useCallback((treeId: string) => {
-    const node = findTreeNodeById(fullTreeNodes, treeId);
-    if (!node) return;
-    subviewScope.enterScope(treeId, node.name, node.type);
-    // Auto-select the first child inside the entered scope
-    if (node.children && node.children.length > 0) {
-      selectTreeNode(node.children[0]!.id);
-    }
-  }, [fullTreeNodes, selectTreeNode, subviewScope]);
+      executeSchemaCommand('node.move', {
+        sourceTreeId: selectedNodeId,
+        ...(position.parentTreeId ? { targetParentTreeId: position.parentTreeId } : {}),
+        index: position.index,
+      });
+    },
+    [activeSchema, executeSchemaCommand, notifyCommandLocked, selectedNodeId],
+  );
 
-  const exitToSubview = useCallback((treeId: string) => {
-    if (!treeId) {
-      subviewScope.exitAll();
-    } else {
-      subviewScope.exitToScope(treeId);
-    }
-  }, [subviewScope]);
+  const canCanvasDropInsideNode = useCallback(
+    (schemaNodeId: string | undefined) => {
+      return canSchemaNodeAcceptCanvasChildren(activeSchema, schemaNodeId, getBuiltinContract);
+    },
+    [activeSchema],
+  );
+
+  const enterSubview = useCallback(
+    (treeId: string) => {
+      const node = findTreeNodeById(fullTreeNodes, treeId);
+      if (!node) return;
+      subviewScope.enterScope(treeId, node.name, node.type);
+      // Auto-select the first child inside the entered scope
+      if (node.children && node.children.length > 0) {
+        selectTreeNode(node.children[0]!.id);
+      }
+    },
+    [fullTreeNodes, selectTreeNode, subviewScope],
+  );
+
+  const exitToSubview = useCallback(
+    (treeId: string) => {
+      if (!treeId) {
+        subviewScope.exitAll();
+      } else {
+        subviewScope.exitToScope(treeId);
+      }
+    },
+    [subviewScope],
+  );
 
   return {
     treeNodes,
