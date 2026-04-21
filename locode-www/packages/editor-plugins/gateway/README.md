@@ -1,0 +1,66 @@
+# `@shenbi/editor-plugin-gateway`
+
+`@shenbi/editor-plugin-gateway` 是 Gateway 接口编排编辑器插件。它负责 `.api.json` 文档的 React Flow 画布、节点配置、上下文面板、变量引用和 Gateway 诊断。
+
+## 这个包负责什么
+
+- Gateway 画布和节点拖拽：
+  - `components/GatewayCanvas.tsx`
+  - `components/GatewayNodePanel.tsx`
+  - `components/gateway-palette-assets.ts`
+- Gateway 文档读写：
+  - `types.ts`
+  - `gateway-document.ts`
+- Gateway 上下文投影：
+  - `gateway-context.ts`
+  - `components/GatewayContextPanel.tsx`
+- Gateway 诊断：
+  - `gateway-diagnostics.ts`
+
+## 文档 Schema 边界
+
+Gateway 持久化文档的稳定形态在 `types.ts` 中定义。接口参数继续兼容旧字段：
+
+- `GatewayDocumentSchema.params`: 接口参数默认值。
+- `GatewayDocumentSchema.contextSchema.params`: 接口参数结构化 schema。
+
+保存到后端时，参数默认值继续落到 `extProps.params`；结构化 Gateway 编辑器文档继续放在 `schemaProps.gatewayEditorDocument`。
+
+## 上下文 Schema
+
+Gateway 接口上下文使用 `@shenbi/schema` 的 `ContextValueSchema`，和页面参数、State、Method IO 共用同一套类型语言。
+
+上下文面板的编辑规则：
+
+- 接口参数可编辑，新增 / 删除时同步维护 `params` 和 `contextSchema.params`。
+- Session、Request、运行时上下文只读。
+- 节点上下文只读，由节点配置、数据源或引用关系推导。
+
+节点 schema 推导规则：
+
+- Query 节点按 `tableId` 读取元数据表 schema。
+- `queryType=list` 输出 `array<object>`，其他查询输出 `object`。
+- End 节点返回 schema 从 `returnData` 引用解析。
+- 解析失败时降级为 `any` 或宽松 `object`，诊断继续给出引用来源问题。
+
+## 元数据表 Schema 命令
+
+Query 节点 schema 通过宿主命令读取：
+
+```text
+locode.database.getMetadataTableSchema
+```
+
+命令由 locode shell / preview 宿主注册，返回 `ContextValueSchema`。插件侧只消费命令结果，不直接访问后端元数据接口。
+
+## 变更规则
+
+1. Gateway 节点 schema 是推导结果，不要新增用户可直接手改的节点 schema 字段。
+2. 新增上下文字段时优先复用 `ContextValueSchema`，不要在 Gateway 内部定义平行 schema 类型。
+3. 新增宿主能力优先走 `PluginContext.commands`，不要绕过插件协议直接依赖 shell 实现。
+4. 修改 `.api.json` 持久化结构时，同步检查 `gateway-document.ts`、`GatewayEditor.tsx` 和相关测试。
+
+## 参考
+
+- 页面 / 接口上下文 Schema 设计：[`docs/active/context-value-schema-design.md`](../../../docs/active/context-value-schema-design.md)
+- 插件协议：[`packages/editor-plugins/api/README.md`](../api/README.md)
