@@ -19,6 +19,9 @@
   - `useNodePatchDispatch`
   - `usePluginContext`
   - `useShellModeUrl`
+- 页面上下文编辑和诊断基础：
+  - `PagePanel` 中的参数、State、Method IO schema 编辑入口
+  - 页面诊断中的 `params/state/method` 引用路径校验
 
 ## 当前稳定宿主边界
 
@@ -62,6 +65,18 @@
 3. 新业务能力优先复用命令总线和上述服务面，或复用 `editor-plugin-api` 已有 accessor。
 4. 新的插件扩展点或宿主能力，只有在足够通用时才进入这里。
 
+## 页面上下文 Schema
+
+页面上下文编辑以 `@shenbi/schema` 的 `ContextValueSchema` 为基础。`editor-ui` 负责把页面可编辑字段投影到统一 schema 上：
+
+- 页面参数：写入 `PageSchema.params` 和 `PageSchema.paramsSchema`。
+- State：保留 `type/default`，同时维护 `StateFieldDef.schema`。
+- Method：保留旧 `params` 顺序，同时维护 `paramSchema` 和 `returnSchema`。
+
+页面诊断使用结构化 schema 校验 `params.*`、`state.*`、Method 入参等引用路径。缺少结构化 schema 的旧数据会保留根级兼容，但无法提供精确子字段校验。
+
+Gateway 接口上下文不在 `editor-ui` 实现，属于 `packages/editor-plugins/gateway`；两侧通过 `ContextValueSchema` 保持同一套设计语言。
+
 ## 何时放进这个包
 
 - 是宿主通用能力：放这里
@@ -72,4 +87,5 @@
 ## 参考
 
 - 插件协议冻结：[`packages/editor-plugins/api/README.md`](../editor-plugins/api/README.md)
+- 页面 / 接口上下文 Schema 设计：[`docs/active/context-value-schema-design.md`](../../docs/active/context-value-schema-design.md)
 - 跨包冻结结论：[`docs/active/platform-plugin-lifecycle-and-service-freeze.md`](../../docs/active/platform-plugin-lifecycle-and-service-freeze.md)

@@ -8,10 +8,17 @@ import {
   Trash2, Edit3, X, Zap, Check, Globe,
 } from 'lucide-react';
 import { type PaletteAssetGroup } from '@shenbi/editor-ui';
+import {
+  ContextSchemaEditor,
+  ContextSchemaFieldListEditor,
+  createContextSchemaForKind,
+  type ContextSchemaField,
+} from '@shenbi/editor-ui/context-schema-editor';
 import type {
   PageSchema, Action, ActionChain, MethodDef, WatcherDef,
   ActionContract, ActionParamDef,
   SchemaNode,
+  ContextValueSchema,
 } from '@shenbi/schema';
 import {
   DndContext, closestCenter, pointerWithin, KeyboardSensor, PointerSensor,
@@ -81,6 +88,8 @@ export interface ActionFlowDef {
   category: ActionFlowCategory;
   body: ActionChain;
   params?: any;
+  paramSchema?: Record<string, ContextValueSchema> | undefined;
+  returnSchema?: ContextValueSchema | undefined;
   extra?: string | undefined;
 }
 
@@ -97,7 +106,15 @@ export function buildActionFlowList(schema: PageSchema): ActionFlowDef[] {
   const list: ActionFlowDef[] = [];
   for (const [name, def] of Object.entries(schema.methods ?? {})) {
     const method = def as MethodDef;
-    list.push({ id: `method:${name}`, name, category: 'method', body: method.body ?? [], params: method.params });
+    list.push({
+      id: `method:${name}`,
+      name,
+      category: 'method',
+      body: method.body ?? [],
+      params: method.params,
+      paramSchema: method.paramSchema,
+      returnSchema: method.returnSchema,
+    });
   }
   if (schema.lifecycle) {
     const lc = schema.lifecycle;
@@ -437,15 +454,22 @@ export function schemaNodeRefsToPageVariableOptions(
   });
 }
 
-function buildMethodParamVariableOptions(methodParams: string[] | undefined): VariableOption[] {
-  if (!Array.isArray(methodParams) || methodParams.length === 0) {
+function buildMethodParamVariableOptions(
+  methodParams: string[] | undefined,
+  paramSchema: Record<string, ContextValueSchema> | undefined,
+): VariableOption[] {
+  const paramNames = new Set<string>([
+    ...(Array.isArray(methodParams) ? methodParams : []),
+    ...Object.keys(paramSchema ?? {}),
+  ]);
+  if (paramNames.size === 0) {
     return [];
   }
 
   const output: VariableOption[] = [];
   const seen = new Set<string>();
 
-  for (const rawParam of methodParams) {
+  for (const rawParam of paramNames) {
     const param = rawParam.trim();
     if (!param || seen.has(param)) {
       continue;
@@ -455,11 +479,55 @@ function buildMethodParamVariableOptions(methodParams: string[] | undefined): Va
       label: param,
       path: `params.${param}`,
       category: 'params',
-      typeHint: 'method param',
+      typeHint: paramSchema?.[param]?.kind ?? 'method param',
     });
   }
 
   return output;
+}
+
+function createMethodParamSchema(methodName: string, paramName: string): ContextValueSchema {
+  return {
+    kind: 'any',
+    source: {
+      type: 'method',
+      id: `${methodName}.${paramName}`,
+      label: paramName,
+    },
+  };
+}
+
+function getMethodParamSource(methodName: string, paramName: string) {
+  return {
+    type: 'method' as const,
+    id: `${methodName}.${paramName}`,
+    label: paramName,
+  };
+}
+
+function buildMethodParamFields(
+  methodName: string,
+  params: string[] | undefined,
+  paramSchema: Record<string, ContextValueSchema> | undefined,
+): ContextSchemaField[] {
+  const paramNames = [
+    ...(Array.isArray(params) ? params : []),
+    ...Object.keys(paramSchema ?? {}).filter((key) => !(params ?? []).includes(key)),
+  ];
+  const seen = new Set<string>();
+  const fields: ContextSchemaField[] = [];
+  for (const rawName of paramNames) {
+    const name = rawName.trim();
+    if (!name || seen.has(name)) {
+      continue;
+    }
+    seen.add(name);
+    fields.push({
+      name,
+      schema: paramSchema?.[name] ?? createMethodParamSchema(methodName, name),
+    });
+  }
+  return fields;
 }
 
 interface ScopedSuggestInputProps {
@@ -1509,81 +1577,48 @@ export function SortableActionCard({
 // ===========================================================================
 
 function MethodParamsEditor({
-  params, onChange,
+  methodName, params, paramSchema, onChange,
 }: {
+  methodName: string;
   params: string[] | undefined;
-  onChange: (newParams: string[]) => void;
+  paramSchema: Record<string, ContextValueSchema> | undefined;
+  onChange: (fields: ContextSchemaField[]) => void;
 }) {
-  const safeParams = params ?? [];
-  const [editingParams, setEditingParams] = useState<string[]>([...safeParams]);
-  const [isEditing, setIsEditing] = useState(false);
-  const prevParamsRef = useRef(safeParams);
-
-  useEffect(() => {
-    const prev = prevParamsRef.current;
-    const next = safeParams;
-    if (prev.length !== next.length || prev.some((v, i) => v !== next[i])) {
-      prevParamsRef.current = next;
-      setEditingParams([...next]);
-    }
-  }, [safeParams]);
-
-  const handleSave = () => {
-    const cleaned = editingParams.map((p) => p.trim()).filter((p) => p.length > 0);
-    onChange(cleaned);
-    setIsEditing(false);
-  };
-
-  if (!isEditing) {
-    return (
-      <div className="af-params">
-        <div className="af-params__label">参数 (Params)</div>
-        <div className="af-params__list">
-          {safeParams.length === 0 ? (
-            <span className="af-params__empty">无参数</span>
-          ) : (
-            safeParams.map((p, i) => <span key={i} className="af-params__tag">{p}</span>)
-          )}
-          <button onClick={() => setIsEditing(true)} className="af-params__edit-btn">编辑</button>
-        </div>
-      </div>
-    );
-  }
-
+  const fields = useMemo(
+    () => buildMethodParamFields(methodName, params, paramSchema),
+    [methodName, params, paramSchema],
+  );
   return (
     <div className="af-params af-params--editing">
       <div className="af-params__label">参数 (Params)</div>
-      <div className="af-params__edit-list">
-        {editingParams.map((p, i) => (
-          <div key={i} className="af-params__input-row">
-            <input
-              autoFocus={i === editingParams.length - 1}
-              value={p}
-              onChange={(e) => {
-                const copy = [...editingParams];
-                copy[i] = e.target.value.replace(/[^a-zA-Z0-9_]/g, '');
-                setEditingParams(copy);
-              }}
-              placeholder="参数名"
-              className="af-params__input"
-            />
-            <button
-              onClick={() => setEditingParams(editingParams.filter((_, idx) => idx !== i))}
-              className="af-params__del-btn"
-            ><X size={12} /></button>
-          </div>
-        ))}
-        <button
-          onClick={() => setEditingParams([...editingParams, ''])}
-          className="af-params__add-btn"
-        >
-          <Plus size={12} /> 添加参数
-        </button>
-      </div>
-      <div className="af-params__actions">
-        <button onClick={() => setIsEditing(false)} className="af-params__btn">取消</button>
-        <button onClick={handleSave} className="af-params__btn af-params__btn--primary">保存</button>
-      </div>
+      <ContextSchemaFieldListEditor
+        fields={fields}
+        onChange={onChange}
+        emptyLabel="无参数"
+        addLabel="添加参数"
+        sourceForField={(name) => getMethodParamSource(methodName, name)}
+      />
+    </div>
+  );
+}
+
+function MethodReturnSchemaEditor({
+  schema,
+  onChange,
+}: {
+  schema: ContextValueSchema | undefined;
+  onChange: (schema: ContextValueSchema) => void;
+}) {
+  return (
+    <div className="af-params">
+      <div className="af-params__label">返回值 (Return)</div>
+      <ContextSchemaEditor
+        value={schema ?? createContextSchemaForKind('void')}
+        onChange={onChange}
+        label="Return Type"
+        allowVoid
+        source={schema?.source}
+      />
     </div>
   );
 }
@@ -1676,10 +1711,10 @@ export function LogicOverlay({
   const selectedMethodParamVariables = useMemo(
     () => (
       selectedFlow?.category === 'method'
-        ? buildMethodParamVariableOptions(selectedFlow.params)
+        ? buildMethodParamVariableOptions(selectedFlow.params, selectedFlow.paramSchema)
         : []
     ),
-    [selectedFlow?.category, selectedFlow?.params],
+    [selectedFlow?.category, selectedFlow?.params, selectedFlow?.paramSchema],
   );
   const [sortableItems, setSortableItems] = useState<{ id: string; action: Action }[]>([]);
   const selectedMethodKey = selectedFlow?.category === 'method' ? selectedFlow.name : undefined;
@@ -1801,11 +1836,54 @@ export function LogicOverlay({
     });
   };
 
-  const patchFlowParams = (newParams: string[]) => {
+  const patchFlowParamFields = (fields: ContextSchemaField[]) => {
     if (!onPatchSchema || !schema || !selectedFlow || selectedFlow.category !== 'method') return;
+    const currentMethod = schema.methods?.[selectedFlow.name];
+    const newParams = fields.map((field) => field.name);
+    const nextParamSchema = Object.fromEntries(
+      fields.map((field) => [
+        field.name,
+        {
+          ...field.schema,
+          source: getMethodParamSource(selectedFlow.name, field.name),
+        },
+      ]),
+    );
+    const nextReturnSchema = currentMethod?.returnSchema ?? selectedFlow.returnSchema;
     onPatchSchema({
       ...schema,
-      methods: { ...(schema.methods ?? {}), [selectedFlow.name]: { ...schema.methods?.[selectedFlow.name], body: selectedFlow.body as any, params: newParams } },
+      methods: {
+        ...(schema.methods ?? {}),
+        [selectedFlow.name]: {
+          ...currentMethod,
+          body: selectedFlow.body as any,
+          params: newParams,
+          paramSchema: nextParamSchema,
+          ...(nextReturnSchema ? { returnSchema: nextReturnSchema } : {}),
+        },
+      },
+    });
+  };
+
+  const patchFlowReturnSchema = (returnSchema: ContextValueSchema) => {
+    if (!onPatchSchema || !schema || !selectedFlow || selectedFlow.category !== 'method') return;
+    const currentMethod = schema.methods?.[selectedFlow.name];
+    const nextParamSchema = currentMethod?.paramSchema ?? selectedFlow.paramSchema;
+    onPatchSchema({
+      ...schema,
+      methods: {
+        ...(schema.methods ?? {}),
+        [selectedFlow.name]: {
+          ...currentMethod,
+          body: selectedFlow.body as any,
+          ...(Array.isArray(selectedFlow.params) ? { params: selectedFlow.params } : {}),
+          ...(nextParamSchema ? { paramSchema: nextParamSchema } : {}),
+          returnSchema: {
+            ...returnSchema,
+            source: { type: 'method', id: selectedFlow.name, label: selectedFlow.name },
+          },
+        },
+      },
     });
   };
 
@@ -1915,8 +1993,16 @@ export function LogicOverlay({
       <div className="action-flow__body">
         {canEdit && !editingMode && (
           <MethodParamsEditor
+            methodName={selectedFlow.name}
             params={selectedFlow.params}
-            onChange={patchFlowParams}
+            paramSchema={selectedFlow.paramSchema}
+            onChange={patchFlowParamFields}
+          />
+        )}
+        {canEdit && !editingMode && (
+          <MethodReturnSchemaEditor
+            schema={selectedFlow.returnSchema}
+            onChange={patchFlowReturnSchema}
           />
         )}
         

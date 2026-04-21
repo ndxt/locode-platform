@@ -146,6 +146,83 @@ describe('collectPageSchemaDiagnostics', () => {
     });
   });
 
+  it('会使用 paramsSchema/state.schema/method.paramSchema 校验嵌套引用', () => {
+    const context = createContext({
+      id: 'page-demo',
+      name: 'Demo Page',
+      params: {
+        fallback: {},
+      },
+      paramsSchema: {
+        filters: {
+          kind: 'object',
+          properties: {
+            status: { kind: 'string' },
+          },
+        },
+      },
+      state: {
+        form: {
+          type: 'object',
+          default: {},
+          schema: {
+            kind: 'object',
+            properties: {
+              user: {
+                kind: 'object',
+                properties: {
+                  id: { kind: 'number' },
+                },
+              },
+            },
+          },
+        },
+      },
+      methods: {
+        submit: {
+          params: ['payload'],
+          paramSchema: {
+            payload: {
+              kind: 'object',
+              properties: {
+                orderId: { kind: 'number' },
+              },
+            },
+          },
+          body: [
+            { type: 'setState', key: 'form', value: '{{ params.filters.status }}' },
+            { type: 'setState', key: 'form.user.id', value: '{{ params.payload.orderId }}' },
+            { type: 'setState', key: 'form.user.missing', value: '{{ params.payload.missing }}' },
+          ],
+        },
+      },
+      body: [],
+    });
+
+    const diagnostics = collectPageSchemaDiagnostics(context);
+
+    expect(
+      diagnostics.some(
+        (item) => item.code === 'EXPR_REF_NOT_FOUND' && item.chain.reference === 'params.filters.status',
+      ),
+    ).toBe(false);
+    expect(
+      diagnostics.some(
+        (item) => item.code === 'SET_STATE_KEY_NOT_FOUND' && item.chain.reference === 'state.form.user.id',
+      ),
+    ).toBe(false);
+    expect(
+      diagnostics.some(
+        (item) => item.code === 'SET_STATE_KEY_NOT_FOUND' && item.chain.reference === 'state.form.user.missing',
+      ),
+    ).toBe(true);
+    expect(
+      diagnostics.some(
+        (item) => item.code === 'EXPR_REF_NOT_FOUND' && item.chain.reference === 'params.payload.missing',
+      ),
+    ).toBe(true);
+  });
+
   it('会覆盖 watcher/lifecycle/event action chain 并附带 scope', () => {
     const context = createContext({
       id: 'page-demo',

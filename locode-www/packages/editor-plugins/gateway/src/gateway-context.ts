@@ -1,15 +1,20 @@
 import type { GatewayDocumentSchema, GatewayNodeKind } from './types';
 import { buildGatewayOutlineProjection } from './gateway-outline';
+import {
+  cloneContextValueSchema,
+  createAnyContextSchema,
+  createArrayContextSchema,
+  createObjectContextSchema,
+  inferContextValueSchemaFromValue,
+  isContextSchemaPathValid,
+  mergeContextValueSchema,
+  resolveContextSchemaPath,
+  type ContextValueSchema,
+  type ContextValueSchemaKind,
+} from '@shenbi/schema';
 
-export type GatewayContextSchemaKind = 'string' | 'number' | 'boolean' | 'object' | 'array' | 'any' | 'void';
-
-export interface GatewayContextSchema {
-  kind: GatewayContextSchemaKind;
-  description?: string | undefined;
-  properties?: Record<string, GatewayContextSchema> | undefined;
-  items?: GatewayContextSchema | undefined;
-  allowUnknownChildren?: boolean | undefined;
-}
+export type GatewayContextSchemaKind = ContextValueSchemaKind;
+export type GatewayContextSchema = ContextValueSchema;
 
 export interface GatewayContextGroup {
   id: string;
@@ -28,6 +33,10 @@ export interface GatewayContextProjection {
   orphanNodeIds: string[];
 }
 
+export interface GatewayContextProjectionOptions {
+  nodeSchemas?: Record<string, GatewayContextSchema> | undefined;
+}
+
 export interface GatewayVariableSourceOption {
   value: string;
   label: string;
@@ -38,29 +47,21 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function anySchema(description?: string): GatewayContextSchema {
-  return { kind: 'any', ...(description ? { description } : {}) };
+  return createAnyContextSchema(description);
 }
 
 function objectSchema(
   properties: Record<string, GatewayContextSchema>,
   options: Partial<GatewayContextSchema> = {},
 ): GatewayContextSchema {
-  return {
-    kind: 'object',
-    properties,
-    ...options,
-  };
+  return createObjectContextSchema(properties, options);
 }
 
 function arraySchema(
   items: GatewayContextSchema,
   options: Partial<GatewayContextSchema> = {},
 ): GatewayContextSchema {
-  return {
-    kind: 'array',
-    items,
-    ...options,
-  };
+  return createArrayContextSchema(items, options);
 }
 
 interface GatewayReservedVariableEntry extends GatewayVariableSourceOption {
@@ -68,31 +69,7 @@ interface GatewayReservedVariableEntry extends GatewayVariableSourceOption {
 }
 
 function inferSchemaFromValue(value: unknown): GatewayContextSchema {
-  if (Array.isArray(value)) {
-    return arraySchema(value.length > 0 ? inferSchemaFromValue(value[0]) : anySchema(), {
-      description: '数组',
-    });
-  }
-  if (value === null || value === undefined) {
-    return anySchema();
-  }
-  if (typeof value === 'string') {
-    return { kind: 'string' };
-  }
-  if (typeof value === 'number') {
-    return { kind: 'number' };
-  }
-  if (typeof value === 'boolean') {
-    return { kind: 'boolean' };
-  }
-  if (isRecord(value)) {
-    return objectSchema(
-      Object.fromEntries(
-        Object.entries(value).map(([key, nested]) => [key, inferSchemaFromValue(nested)]),
-      ),
-    );
-  }
-  return anySchema();
+  return inferContextValueSchemaFromValue(value);
 }
 
 function createSessionUserSchema(): GatewayContextSchema {
@@ -126,7 +103,7 @@ function createReservedVariableEntries(document: GatewayDocumentSchema): Gateway
     {
       value: '__request_params',
       label: '请求参数',
-      schema: inferSchemaFromValue(document.params ?? {}),
+      schema: createParamsContextSchema(document),
     },
     {
       value: '__request_url_params',
@@ -175,27 +152,25 @@ function tryParseJsonSchema(source: unknown): GatewayContextSchema {
 }
 
 function unwrapReferenceValue(value: unknown): string | undefined {
+  const normalize = (raw: string): string | undefined => {
+    const trimmed = raw.trim();
+    if (!trimmed) {
+      return undefined;
+    }
+    const expressionMatch = trimmed.match(/^\{\{\s*([\w$.]+)\s*\}\}$/);
+    return expressionMatch?.[1]?.trim() || trimmed;
+  };
   if (isRecord(value) && typeof value.value === 'string' && value.value.trim()) {
-    return value.value.trim();
+    return normalize(value.value);
   }
   if (typeof value === 'string' && value.trim()) {
-    return value.trim();
+    return normalize(value);
   }
   return undefined;
 }
 
 function cloneSchema(schema: GatewayContextSchema): GatewayContextSchema {
-  return {
-    ...schema,
-    ...(schema.properties
-      ? {
-          properties: Object.fromEntries(
-            Object.entries(schema.properties).map(([key, value]) => [key, cloneSchema(value)]),
-          ),
-        }
-      : {}),
-    ...(schema.items ? { items: cloneSchema(schema.items) } : {}),
-  };
+  return cloneContextValueSchema(schema);
 }
 
 function resolveRootSchema(
@@ -206,11 +181,8 @@ function resolveRootSchema(
   if (!raw) {
     return undefined;
   }
-  const root = raw.split('.')[0]?.trim();
-  if (!root) {
-    return undefined;
-  }
-  return roots[root];
+  const resolved = resolveContextSchemaPath(roots, raw);
+  return resolved.valid && resolved.schema ? cloneSchema(resolved.schema) : undefined;
 }
 
 function addObjectProperty(
@@ -236,14 +208,28 @@ function addObjectProperty(
 function inferNodeSchema(
   node: GatewayDocumentSchema['nodes'][number],
   roots: Record<string, GatewayContextSchema>,
+  options: GatewayContextProjectionOptions = {},
 ): GatewayContextSchema {
   const config = isRecord(node.config) ? node.config : {};
 
   switch (node.kind as GatewayNodeKind) {
-    case 'query':
+    case 'query': {
+      const resolvedSchema = options.nodeSchemas?.[node.id];
+      if (resolvedSchema) {
+        const rowSchema = resolvedSchema.kind === 'array'
+          ? resolvedSchema.items ?? anySchema('元数据记录')
+          : resolvedSchema;
+        return config.queryType === 'list'
+          ? arraySchema(cloneSchema(rowSchema), {
+              source: resolvedSchema.source,
+              description: resolvedSchema.description ?? '元数据记录列表',
+            })
+          : cloneSchema(rowSchema);
+      }
       return config.queryType === 'list'
         ? arraySchema(objectSchema({}, { allowUnknownChildren: true, description: '元数据记录' }))
         : objectSchema({}, { allowUnknownChildren: true, description: '元数据记录' });
+    }
     case 'sql-query':
       return arraySchema(objectSchema({}, { allowUnknownChildren: true, description: 'SQL 查询结果' }));
     case 'define-data':
@@ -283,7 +269,7 @@ function inferNodeSchema(
     case 'script':
       return anySchema('脚本执行结果');
     case 'end':
-      return anySchema('接口返回结果');
+      return resolveRootSchema(roots, config.returnData) ?? anySchema('接口返回结果');
     case 'start':
       return { kind: 'void', description: '开始节点不产生新的上下文数据' };
     default:
@@ -302,57 +288,20 @@ export function isGatewaySchemaPathValid(
   roots: Record<string, GatewayContextSchema>,
   reference: string,
 ): boolean {
-  const segments = getSchemaPathSegments(reference);
-  if (segments.length === 0) {
-    return false;
-  }
+  return isContextSchemaPathValid(roots, reference);
+}
 
-  let current: GatewayContextSchema | undefined = roots[segments[0] ?? ''];
-  if (!current) {
-    return false;
-  }
-
-  for (let index = 1; index < segments.length; index += 1) {
-    const segment = segments[index]!;
-
-    if (!current) {
-      return false;
-    }
-
-    if (current.kind === 'object') {
-      const next: GatewayContextSchema | undefined = current.properties?.[segment];
-      if (next) {
-        current = next;
-        continue;
-      }
-      return current.allowUnknownChildren === true;
-    }
-
-    if (current.kind === 'array') {
-      const itemSchema: GatewayContextSchema = current.items ?? anySchema();
-      if (/^\d+$/.test(segment)) {
-        current = itemSchema;
-        continue;
-      }
-      if (itemSchema.kind === 'object') {
-        const next = itemSchema.properties?.[segment];
-        if (next) {
-          current = next;
-          continue;
-        }
-        return itemSchema.allowUnknownChildren === true;
-      }
-      return itemSchema.kind === 'any';
-    }
-
-    if (current.kind === 'any') {
-      return true;
-    }
-
-    return false;
-  }
-
-  return true;
+function createParamsContextSchema(document: GatewayDocumentSchema): GatewayContextSchema {
+  const inferredParamsSchema = inferContextValueSchemaFromValue(
+    document.params ?? {},
+    { type: 'default-value', id: 'params', label: '接口参数' },
+  );
+  const explicitParamsSchema = document.contextSchema?.params
+    ? objectSchema(document.contextSchema.params, {
+        source: { type: 'manual', id: 'params', label: '接口参数' },
+      })
+    : undefined;
+  return mergeContextValueSchema(explicitParamsSchema, inferredParamsSchema);
 }
 
 function createFixedGroups(document: GatewayDocumentSchema): GatewayContextGroup[] {
@@ -361,7 +310,7 @@ function createFixedGroups(document: GatewayDocumentSchema): GatewayContextGroup
       id: 'fixed:params',
       title: '接口参数',
       subtitle: '请求参数 / 默认参数',
-      schema: inferSchemaFromValue(document.params ?? {}),
+      schema: createParamsContextSchema(document),
     },
     {
       id: 'fixed:session',
@@ -454,7 +403,10 @@ export function buildGatewayVariableSourceOptions(
   ];
 }
 
-export function buildGatewayContextProjection(document: GatewayDocumentSchema): GatewayContextProjection {
+export function buildGatewayContextProjection(
+  document: GatewayDocumentSchema,
+  options: GatewayContextProjectionOptions = {},
+): GatewayContextProjection {
   const outline = buildGatewayOutlineProjection(document);
   const fixedGroups = createFixedGroups(document);
   const schemaRoots: Record<string, GatewayContextSchema> = {
@@ -474,7 +426,7 @@ export function buildGatewayContextProjection(document: GatewayDocumentSchema): 
     if (!node) {
       return undefined;
     }
-    const schema = inferNodeSchema(node, schemaRoots);
+    const schema = inferNodeSchema(node, schemaRoots, options);
     schemaRoots[node.id] = schema;
     return {
       id: `node:${node.id}`,

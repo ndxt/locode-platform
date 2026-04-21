@@ -40,6 +40,7 @@ function stripGatewayViewport(document: GatewayDocumentSchema): GatewayDocumentS
     nodes: document.nodes,
     edges: document.edges,
     ...(document.params ? { params: document.params } : {}),
+    ...(document.contextSchema ? { contextSchema: document.contextSchema } : {}),
     ...(document.meta ? { meta: document.meta } : {}),
   };
 }
@@ -427,12 +428,22 @@ export function GatewayEditor({
         onInteractionEnd={flushPendingDocument}
         {...(onDirty ? { onDirty } : {})}
         documentParams={history.document.params}
+        documentContextSchema={history.document.contextSchema}
         documentMeta={history.document.meta}
         onDocumentParamsChange={(nextParams) => {
           const currentDoc = lastLocalDocumentRef.current ?? history.document;
           const nextDocument: GatewayDocumentSchema = applyGatewayMetaToDocument({
             ...currentDoc,
             params: Object.keys(nextParams).length > 0 ? nextParams : undefined,
+          });
+          persistDocument(nextDocument);
+          onDirty?.();
+        }}
+        onDocumentContextSchemaChange={(nextContextSchema) => {
+          const currentDoc = lastLocalDocumentRef.current ?? history.document;
+          const nextDocument: GatewayDocumentSchema = applyGatewayMetaToDocument({
+            ...currentDoc,
+            contextSchema: nextContextSchema,
           });
           persistDocument(nextDocument);
           onDirty?.();

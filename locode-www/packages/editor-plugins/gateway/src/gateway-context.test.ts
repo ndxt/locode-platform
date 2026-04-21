@@ -94,6 +94,75 @@ describe('buildGatewayContextProjection', () => {
     expect(isGatewaySchemaPathValid(projection.schemaRoots, 'params.projectId')).toBe(true);
   });
 
+  it('prefers document contextSchema params over default-value inference', () => {
+    const projection = buildGatewayContextProjection(createDocument({
+      params: {
+        pageNo: '1',
+      },
+      contextSchema: {
+        params: {
+          pageNo: { kind: 'number' },
+          filters: {
+            kind: 'object',
+            properties: {
+              status: { kind: 'string' },
+            },
+          },
+        },
+      },
+    }));
+
+    expect(projection.schemaRoots.params.properties?.pageNo?.kind).toBe('number');
+    expect(isGatewaySchemaPathValid(projection.schemaRoots, 'params.filters.status')).toBe(true);
+  });
+
+  it('uses resolved query node schemas and wraps list queries as arrays', () => {
+    const projection = buildGatewayContextProjection(createDocument({
+      nodes: [
+        { id: 'start', kind: 'start', label: '开始', position: { x: 0, y: 0 }, config: {} },
+        {
+          id: 'query',
+          kind: 'query',
+          label: '查询订单',
+          position: { x: 220, y: 0 },
+          config: { tableId: 'order', queryType: 'list' },
+        },
+      ],
+      edges: [
+        { id: 'e1', source: 'start', sourceHandle: 'request', target: 'query', targetHandle: 'input' },
+      ],
+    }), {
+      nodeSchemas: {
+        query: {
+          kind: 'object',
+          properties: {
+            orderId: { kind: 'number' },
+          },
+        },
+      },
+    });
+
+    expect(projection.schemaRoots.query?.kind).toBe('array');
+    expect(isGatewaySchemaPathValid(projection.schemaRoots, 'query.orderId')).toBe(true);
+  });
+
+  it('infers end node schema from returnData reference', () => {
+    const projection = buildGatewayContextProjection(createDocument({
+      nodes: [
+        { id: 'start', kind: 'start', label: '开始', position: { x: 0, y: 0 }, config: {} },
+        { id: 'define', kind: 'define-data', label: '定义数据', position: { x: 220, y: 0 }, config: { jsonValue: '{"payload":{"id":1}}' } },
+        { id: 'end', kind: 'end', label: '返回结果', position: { x: 440, y: 0 }, config: { returnData: 'define.payload' } },
+      ],
+      edges: [
+        { id: 'e1', source: 'start', sourceHandle: 'request', target: 'define', targetHandle: 'input' },
+        { id: 'e2', source: 'define', sourceHandle: 'result', target: 'end', targetHandle: 'input' },
+      ],
+    }));
+
+    expect(projection.schemaRoots.end?.kind).toBe('object');
+    expect(isGatewaySchemaPathValid(projection.schemaRoots, 'end.id')).toBe(true);
+  });
+
   it('exposes reserved gateway variable roots for backend placeholders', () => {
     const projection = buildGatewayContextProjection(createDocument());
 

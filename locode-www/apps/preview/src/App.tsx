@@ -81,6 +81,7 @@ import {
   bindLocodeDatabaseResource,
   createAndBindLocodeDatabaseResource,
   enqueueLocodeDatabaseDiffScan,
+  getLocodeDatabaseMetadataTableSchema,
   getLocodeDatabaseResourceDetail,
   listLocodeBoundDatabaseResourceOptions,
   listLocodeDatabaseMetadataTableOptions,
@@ -658,6 +659,12 @@ export function PreviewShellApp({
                 locodeDatabaseCommandContext,
                 locodeDatabaseApi,
                 (payload ?? {}) as { resourceId?: string },
+              ),
+            'locode.database.getMetadataTableSchema': (payload) =>
+              getLocodeDatabaseMetadataTableSchema(
+                locodeDatabaseCommandContext,
+                locodeDatabaseApi,
+                (payload ?? {}) as { tableId: string; resourceId?: string },
               ),
             'locode.database.listReferenceableResources': () =>
               listLocodeReferenceableDatabaseResources(

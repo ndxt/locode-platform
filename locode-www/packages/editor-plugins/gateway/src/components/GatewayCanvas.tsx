@@ -18,6 +18,7 @@ import {
 import '@xyflow/react/dist/style.css';
 import type { CanvasRendererHostRuntime, PluginContext } from '@shenbi/editor-plugin-api';
 import { CanvasToolRail, CanvasZoomHud, readPaletteDragPayload, type CanvasToolMode, useExecutionStore } from '@shenbi/editor-ui';
+import type { ContextValueSchema } from '@shenbi/schema';
 import { Focus } from 'lucide-react';
 
 import { nodeTypes as baseNodeTypes } from '../nodes/node-registry';
@@ -49,7 +50,7 @@ import { clearGatewayInspectorState, setGatewayInspectorState } from './gateway-
 import { clearGatewaySidebarState, setGatewaySidebarState } from './gateway-sidebar-state';
 import { gatewayGraphToDocument } from '../gateway-document';
 import { buildGatewayVariableSourceOptions } from '../gateway-context';
-import type { GatewayDocumentMeta } from '../types';
+import type { GatewayDocumentContextSchema, GatewayDocumentMeta } from '../types';
 import { GatewayConfigPanel } from './GatewayConfigPanel';
 import '../styles/gateway.css';
 
@@ -92,6 +93,22 @@ function createNodeId(): string {
   return `node_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
 }
 
+function isContextValueSchema(value: unknown): value is ContextValueSchema {
+  return Boolean(
+    value
+    && typeof value === 'object'
+    && typeof (value as { kind?: unknown }).kind === 'string',
+  );
+}
+
+function getQueryNodeTableId(node: GatewayNode): string | undefined {
+  if (node.data.kind !== 'query') {
+    return undefined;
+  }
+  const tableId = node.data.config?.tableId;
+  return typeof tableId === 'string' && tableId.trim() ? tableId.trim() : undefined;
+}
+
 export interface GatewayCanvasProps {
   documentId?: string;
   documentName?: string;
@@ -110,8 +127,13 @@ export interface GatewayCanvasProps {
   initialViewport?: GatewayViewport;
   /** Root-level API params from document schema */
   documentParams?: Record<string, unknown> | undefined;
+  /** Root-level structured context schema from document schema */
+  documentContextSchema?: GatewayDocumentContextSchema | undefined;
   /** Callback to update root-level API params */
   onDocumentParamsChange?: ((params: Record<string, unknown>) => void) | undefined;
+  /** Callback to update root-level structured context schema */
+  onDocumentContextSchemaChange?:
+    ((contextSchema: GatewayDocumentContextSchema | undefined) => void) | undefined;
   /** Root-level API metadata */
   documentMeta?: GatewayDocumentMeta | undefined;
   /** Callback to update root-level API metadata */
@@ -151,7 +173,9 @@ export function GatewayCanvas({
   onInteractionEnd,
   onDirty,
   documentParams,
+  documentContextSchema,
   onDocumentParamsChange,
+  onDocumentContextSchemaChange,
   documentMeta,
   onDocumentMetaChange,
 }: GatewayCanvasProps) {
@@ -178,6 +202,13 @@ export function GatewayCanvas({
   const viewportStateRef = useRef(viewportState);
   const previousDocumentIdRef = useRef(documentId);
   const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 });
+  const querySchemaInputs = useMemo(
+    () => nodes
+      .map((node) => ({ nodeId: node.id, tableId: getQueryNodeTableId(node) }))
+      .filter((entry): entry is { nodeId: string; tableId: string } => Boolean(entry.tableId)),
+    [nodes],
+  );
+  const [queryNodeSchemas, setQueryNodeSchemas] = useState<Record<string, ContextValueSchema>>({});
   const [showZoomMenu, setShowZoomMenu] = useState(false);
   const zoomMenuRef = useRef<HTMLDivElement>(null);
   const [selectorPanel, setSelectorPanel] = useState<SelectorPanelState | null>(null);
@@ -270,8 +301,46 @@ export function GatewayCanvas({
 
   const documentParamsRef = useRef(documentParams);
   documentParamsRef.current = documentParams;
+  const documentContextSchemaRef = useRef(documentContextSchema);
+  documentContextSchemaRef.current = documentContextSchema;
   const documentMetaRef = useRef(documentMeta);
   documentMetaRef.current = documentMeta;
+
+  React.useEffect(() => {
+    const executeCommand = pluginContext?.commands?.execute;
+    if (!executeCommand || querySchemaInputs.length === 0) {
+      setQueryNodeSchemas({});
+      return undefined;
+    }
+
+    let cancelled = false;
+    void (async () => {
+      const entries = await Promise.all(
+        querySchemaInputs.map(async ({ nodeId, tableId }) => {
+          try {
+            const result = await executeCommand('locode.database.getMetadataTableSchema', {
+              tableId,
+            });
+            return isContextValueSchema(result)
+              ? ([nodeId, result] as const)
+              : undefined;
+          } catch {
+            return undefined;
+          }
+        }),
+      );
+      if (cancelled) {
+        return;
+      }
+      setQueryNodeSchemas(
+        Object.fromEntries(entries.filter((entry): entry is readonly [string, ContextValueSchema] => Boolean(entry))),
+      );
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [pluginContext, querySchemaInputs]);
 
   const emitDocumentChange = useCallback((
     nextNodes: GatewayNode[],
@@ -286,6 +355,9 @@ export function GatewayCanvas({
       nodes: nextNodes,
       edges: nextEdges,
       ...(documentParamsRef.current ? { params: documentParamsRef.current } : {}),
+      ...(documentContextSchemaRef.current
+        ? { contextSchema: documentContextSchemaRef.current }
+        : {}),
       ...(documentMetaRef.current ? { meta: documentMetaRef.current } : {}),
     }));
   }, [documentId, documentName, onDocumentChange]);
@@ -484,6 +556,7 @@ export function GatewayCanvas({
         targetHandle: edge.targetHandle ?? '',
       })),
       ...(documentParams ? { params: documentParams } : {}),
+      ...(documentContextSchema ? { contextSchema: documentContextSchema } : {}),
     }, selectedConfigNode.id);
     return variableSources.map((entry) => ({
       label: entry.label,
@@ -492,7 +565,7 @@ export function GatewayCanvas({
       category: 'gateway' as const,
       status: 'available' as const,
     }));
-  }, [documentId, documentName, documentParams, edges, nodes, selectedConfigNode]);
+  }, [documentContextSchema, documentId, documentName, documentParams, edges, nodes, selectedConfigNode]);
   const minimapModel = useMemo(() => buildGatewayMinimapModel({
     nodes,
     viewport: viewportState,
@@ -912,12 +985,17 @@ export function GatewayCanvas({
       nodes,
       edges,
       ...(documentParams ? { documentParams } : {}),
+      ...(documentContextSchema ? { documentContextSchema } : {}),
       ...(documentMeta ? { documentMeta } : {}),
+      nodeSchemas: queryNodeSchemas,
+      onDocumentParamsChange,
+      onDocumentContextSchemaChange,
       ...(configPanelNodeId ? { selectedNodeId: configPanelNodeId } : selectedNodes[0] ? { selectedNodeId: selectedNodes[0].id } : {}),
       onSelectNode: handleSelectNodeFromSidebar,
     });
   }, [
     configPanelNodeId,
+    documentContextSchema,
     documentId,
     documentMeta,
     documentName,
@@ -925,6 +1003,9 @@ export function GatewayCanvas({
     edges,
     handleSelectNodeFromSidebar,
     nodes,
+    onDocumentContextSchemaChange,
+    onDocumentParamsChange,
+    queryNodeSchemas,
     selectedNodes,
   ]);
 

@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import {
   Database,
   Plus,
@@ -13,19 +13,31 @@ import {
   X,
   Code
 } from 'lucide-react';
-import { createPortal } from 'react-dom';
 const LogicOverlay = React.lazy(() => import('@shenbi/editor-plugin-logic-flow').then(m => ({ default: m.LogicOverlay })));
 import { useTranslation } from '@shenbi/i18n';
-import type {
-  PageSchema,
-  StateFieldDef,
-  ComputedFieldDef,
-  DataSourceDef,
-  SyncToUrlDef,
+import {
+  cloneContextValueSchema,
+  inferContextSchemaFromType,
+  inferContextValueSchemaFromValue,
+  mergeContextValueSchema,
+  type ContextValueSchema,
+  type ContextValueSchemaKind,
+  type PageSchema,
+  type StateFieldDef,
+  type MethodDef,
+  type ComputedFieldDef,
+  type DataSourceDef,
+  type SyncToUrlDef,
 } from '@shenbi/schema';
 import { usePageDebugStore } from '../store/pageDebugStore';
 import { useDiagnosticStore } from '../store/diagnosticStore';
-import { ExpressionInput, type VariableOption } from '@shenbi/expression-input';
+import { ExpressionInput } from '@shenbi/expression-input';
+import {
+  ContextSchemaEditor,
+  createContextSchemaForKind,
+  getContextSchemaSummary,
+} from '../context-schema-editor';
+import { PanelSidecarPortal } from '../ui/PanelSidecar';
 
 // ---------------------------------------------------------------------------
 // Props
@@ -43,6 +55,156 @@ const EMPTY_BREAKPOINTS: Record<string, true> = {};
 /** 侧栏上下文列表按名称字母序展示（Object.entries 默认为插入顺序） */
 function sortEntriesByKey<T>(entries: readonly [string, T][]): [string, T][] {
   return [...entries].sort((a, b) => a[0].localeCompare(b[0]));
+}
+
+const ADDABLE_CONTEXT_KINDS: ContextValueSchemaKind[] = [
+  'string',
+  'number',
+  'boolean',
+  'object',
+  'array',
+  'any',
+];
+
+const compactAddFieldInputClass =
+  'w-full h-[28px] bg-bg-panel border border-border-ide rounded-sm px-2 py-1 text-[11px] leading-4 outline-none focus:border-primary/50 placeholder:text-[11px] placeholder:leading-4';
+const compactAddExpressionClass =
+  'w-full text-[11px] [&_.expression-editor]:text-[11px] [&_.expression-editor--single-line_.expression-editor__editable]:min-h-[28px] [&_.expression-editor--single-line_.expression-editor__editable]:max-h-[28px] [&_.expression-editor__editable]:text-[11px] [&_.expression-editor__editable]:leading-4 [&_.expression-editor__placeholder]:text-[11px] [&_.expression-editor__placeholder]:leading-4';
+
+function defaultInputTextForKind(kind: ContextValueSchemaKind): string {
+  switch (kind) {
+    case 'number':
+      return '0';
+    case 'boolean':
+      return 'false';
+    case 'object':
+      return '{}';
+    case 'array':
+      return '[]';
+    default:
+      return '';
+  }
+}
+
+function defaultValueForKind(kind: ContextValueSchemaKind): unknown {
+  switch (kind) {
+    case 'number':
+      return 0;
+    case 'boolean':
+      return false;
+    case 'object':
+      return {};
+    case 'array':
+      return [];
+    default:
+      return '';
+  }
+}
+
+function parseTypedDefaultInput(
+  raw: string,
+  kind: ContextValueSchemaKind,
+): { value: unknown; error?: string | undefined } {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return { value: defaultValueForKind(kind) };
+  }
+  if (kind === 'number') {
+    const value = Number(trimmed);
+    return Number.isFinite(value)
+      ? { value }
+      : { value: 0, error: '请输入有效数字' };
+  }
+  if (kind === 'boolean') {
+    if (trimmed === 'true') {
+      return { value: true };
+    }
+    if (trimmed === 'false') {
+      return { value: false };
+    }
+    return { value: false, error: '布尔值只能是 true 或 false' };
+  }
+  if (kind === 'object' || kind === 'array') {
+    try {
+      const parsed = JSON.parse(raw);
+      if (kind === 'object' && (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))) {
+        return { value: {}, error: 'Object 默认值必须是 JSON 对象' };
+      }
+      if (kind === 'array' && !Array.isArray(parsed)) {
+        return { value: [], error: 'Array 默认值必须是 JSON 数组' };
+      }
+      return { value: parsed };
+    } catch {
+      return {
+        value: defaultValueForKind(kind),
+        error: '默认值不是合法 JSON',
+      };
+    }
+  }
+  if (kind === 'any') {
+    return { value: parseDefaultInput(raw, 'param') };
+  }
+  return { value: raw };
+}
+
+function parseDefaultInput(raw: string, mode: 'state' | 'param'): unknown {
+  if (mode === 'state') {
+    try {
+      return JSON.parse(raw);
+    } catch {
+      return raw;
+    }
+  }
+  try {
+    const trimmed = raw.trim();
+    if (
+      (trimmed.startsWith('{') && trimmed.endsWith('}')) ||
+      (trimmed.startsWith('[') && trimmed.endsWith(']'))
+    ) {
+      return JSON.parse(raw);
+    }
+  } catch {
+    // keep as string
+  }
+  return raw;
+}
+
+function getParamContextSchema(
+  schema: PageSchema,
+  name: string,
+  value: unknown,
+): ContextValueSchema {
+  return mergeContextValueSchema(
+    schema.paramsSchema?.[name],
+    inferContextValueSchemaFromValue(value, { type: 'default-value', id: name }),
+  );
+}
+
+function getStateContextSchema(def: StateFieldDef | undefined): ContextValueSchema {
+  return mergeContextValueSchema(
+    def?.schema,
+    inferContextSchemaFromType(def?.type, def?.default),
+  );
+}
+
+function createSchemaForTypedDefault(
+  kind: ContextValueSchemaKind,
+  id: string,
+  defaultValue: unknown,
+): ContextValueSchema {
+  return mergeContextValueSchema(
+    createContextSchemaForKind(kind, { type: 'manual', id }),
+    inferContextValueSchemaFromValue(defaultValue, { type: 'default-value', id }),
+  );
+}
+
+function formatMethodIo(method: MethodDef): string {
+  const paramsCount = new Set([
+    ...(method.params ?? []),
+    ...Object.keys(method.paramSchema ?? {}),
+  ]).size;
+  const returnKind = method.returnSchema?.kind ?? 'void';
+  return `${paramsCount} params -> ${returnKind}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -74,10 +236,12 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
   const [addingState, setAddingState] = useState(false);
   const [newStateKey, setNewStateKey] = useState('');
   const [newStateDefault, setNewStateDefault] = useState('');
+  const [newStateType, setNewStateType] = useState<ContextValueSchemaKind>('string');
 
   const [addingParam, setAddingParam] = useState(false);
   const [newParamKey, setNewParamKey] = useState('');
   const [newParamDefault, setNewParamDefault] = useState('');
+  const [newParamType, setNewParamType] = useState<ContextValueSchemaKind>('string');
 
   const [addingMethod, setAddingMethod] = useState(false);
   const [newMethodName, setNewMethodName] = useState('');
@@ -86,22 +250,7 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
   const [activeStateKey, setActiveStateKey] = useState<string | null>(null);
   const [activeParamKey, setActiveParamKey] = useState<string | null>(null);
 
-  const containerRef = useRef<HTMLDivElement>(null);
-  const [overlayStyle, setOverlayStyle] = useState({ left: 312, top: 0, bottom: 0 });
-
   const handleOpenOverlay = (type: 'method' | 'state' | 'param', id: string) => {
-    if (containerRef.current) {
-      const rect = containerRef.current.getBoundingClientRect();
-      // To align with the top of the Sidebar (including its tabs), we find the parent container.
-      const sidebarContainer = containerRef.current.closest('[data-shenbi-shortcut-area="sidebar"]');
-      const targetRect = sidebarContainer ? sidebarContainer.getBoundingClientRect() : rect;
-
-      setOverlayStyle({
-        left: targetRect.right,
-        top: Math.max(0, targetRect.top),
-        bottom: Math.max(0, window.innerHeight - targetRect.bottom)
-      });
-    }
     setActiveMethodId(type === 'method' ? `method:${id}` : null);
     setActiveStateKey(type === 'state' ? id : null);
     setActiveParamKey(type === 'param' ? id : null);
@@ -141,30 +290,26 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
     return ak.localeCompare(bk);
   });
   const methodEntries = sortEntriesByKey(Object.entries(schema.methods ?? {}));
+  const newParamDefaultResult = parseTypedDefaultInput(newParamDefault, newParamType);
+  const newStateDefaultResult = parseTypedDefaultInput(newStateDefault, newStateType);
 
   // Handlers for State CRUD
   const handleAddState = () => {
     if (!newStateKey.trim()) return;
     if (!onPatchSchema) return;
+    if (newStateDefaultResult.error) return;
 
-    let parsedDefault: any = newStateDefault;
-    try {
-      parsedDefault = JSON.parse(newStateDefault);
-    } catch {
-      // If it fails to parse as JSON, keep it as string
-    }
+    const key = newStateKey.trim();
+    const parsedDefault = newStateDefaultResult.value;
 
-    const inferredType = Array.isArray(parsedDefault)
-      ? 'array'
-      : typeof parsedDefault === 'object' && parsedDefault !== null
-        ? 'object'
-        : typeof parsedDefault;
+    const inferredSchema = createSchemaForTypedDefault(newStateType, key, parsedDefault);
     onPatchSchema({
       state: {
         ...(schema.state ?? {}),
-        [newStateKey.trim()]: {
-          type: inferredType,
+        [key]: {
+          type: newStateType,
           default: parsedDefault,
+          schema: inferredSchema,
         },
       },
     });
@@ -172,6 +317,7 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
     setAddingState(false);
     setNewStateKey('');
     setNewStateDefault('');
+    setNewStateType('string');
   };
 
   const handleDeleteState = (key: string) => {
@@ -184,34 +330,36 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
   const handleAddParam = () => {
     if (!newParamKey.trim()) return;
     if (!onPatchSchema) return;
+    if (newParamDefaultResult.error) return;
 
-    let parsedDefault: any = newParamDefault;
-    try {
-      if ((newParamDefault.trim().startsWith('{') && newParamDefault.trim().endsWith('}')) ||
-        (newParamDefault.trim().startsWith('[') && newParamDefault.trim().endsWith(']'))) {
-        parsedDefault = JSON.parse(newParamDefault);
-      }
-    } catch {
-      // keep as string
-    }
+    const key = newParamKey.trim();
+    const parsedDefault = newParamDefaultResult.value;
+    const inferredSchema = createSchemaForTypedDefault(newParamType, key, parsedDefault);
 
     onPatchSchema({
       params: {
         ...(schema.params ?? {}),
-        [newParamKey.trim()]: parsedDefault,
+        [key]: parsedDefault,
+      },
+      paramsSchema: {
+        ...(schema.paramsSchema ?? {}),
+        [key]: inferredSchema,
       },
     });
 
     setAddingParam(false);
     setNewParamKey('');
     setNewParamDefault('');
+    setNewParamType('string');
   };
 
   const handleDeleteParam = (key: string) => {
     if (!onPatchSchema) return;
     const newParams = { ...(schema.params ?? {}) };
+    const newParamsSchema = { ...(schema.paramsSchema ?? {}) };
     delete newParams[key];
-    onPatchSchema({ params: newParams });
+    delete newParamsSchema[key];
+    onPatchSchema({ params: newParams, paramsSchema: newParamsSchema });
   };
 
   const handleAddMethod = () => {
@@ -221,7 +369,12 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
     onPatchSchema({
       methods: {
         ...(schema.methods ?? {}),
-        [name]: { body: [] },
+        [name]: {
+          body: [],
+          params: [],
+          paramSchema: {},
+          returnSchema: { kind: 'void', source: { type: 'method', id: name, label: name } },
+        },
       },
     });
 
@@ -241,8 +394,11 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
   };
 
   return (
-    <div ref={containerRef} className="flex flex-col h-full bg-bg-sidebar text-text-primary overflow-y-auto w-full relative">
-      <div className="flex-1 p-3 flex flex-col gap-3 min-h-max">
+    <div className="h-full min-h-0 w-full overflow-visible bg-bg-sidebar text-text-primary">
+      <div
+        data-testid="page-context-list-scroll"
+        className="h-full min-h-0 overflow-y-scroll p-3 pr-2 flex flex-col gap-3 [scrollbar-gutter:stable]"
+      >
         {/* Params */}
         <DataGroup
           title={t('pagePanel.params', { defaultValue: '页面参数 (Params)' })}
@@ -258,7 +414,7 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
                 <DataItem
                   key={name}
                   name={name}
-                  type={typeof value}
+                  type={getParamContextSchema(schema, name, value).kind}
                   value={formatValue(value)}
                   onClick={() => handleOpenOverlay('param', name)}
                   onDelete={onPatchSchema ? () => handleDeleteParam(name) : undefined}
@@ -276,16 +432,37 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
                       if (e.key === 'Enter') handleAddParam();
                       if (e.key === 'Escape') setAddingParam(false);
                     }}
-                    className="w-full bg-bg-panel border border-border-ide rounded-sm px-2 py-1 text-[11px] outline-none focus:border-primary/50"
+                    className={compactAddFieldInputClass}
                   />
+                  <select
+                    data-testid="new-param-type"
+                    value={newParamType}
+                    onChange={(event) => {
+                      const nextType = event.target.value as ContextValueSchemaKind;
+                      setNewParamType(nextType);
+                      if (!newParamDefault.trim()) {
+                        setNewParamDefault(defaultInputTextForKind(nextType));
+                      }
+                    }}
+                    className={compactAddFieldInputClass}
+                  >
+                    {ADDABLE_CONTEXT_KINDS.map((kind) => (
+                      <option key={kind} value={kind}>
+                        {kind}
+                      </option>
+                    ))}
+                  </select>
                   <ExpressionInput
                     value={newParamDefault}
                     onChange={(text) => setNewParamDefault(text)}
                     schema={schema}
                     singleLine={true}
                     placeholder={t('pagePanel.defaultValuePlaceholder', { defaultValue: '默认值 (可选，支持JSON)' })}
-                    className="w-full"
+                    className={compactAddExpressionClass}
                   />
+                  {newParamDefaultResult.error ? (
+                    <div className="text-[10px] text-danger">{newParamDefaultResult.error}</div>
+                  ) : null}
                   <div className="flex gap-1 justify-end mt-1">
                     <button
                       onClick={() => setAddingParam(false)}
@@ -294,8 +471,9 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
                       <X size={12} strokeWidth={2} />
                     </button>
                     <button
+                      data-testid="confirm-add-param"
                       onClick={handleAddParam}
-                      disabled={!newParamKey.trim()}
+                      disabled={!newParamKey.trim() || Boolean(newParamDefaultResult.error)}
                       className="p-1 hover:bg-primary/20 bg-primary/10 rounded text-primary transition-colors disabled:opacity-50 disabled:pointer-events-none"
                     >
                       <Check size={12} strokeWidth={2} />
@@ -322,7 +500,7 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
                 <DataItem
                   key={name}
                   name={name}
-                  type={(def as StateFieldDef).type ?? 'any'}
+                  type={getStateContextSchema(def as StateFieldDef).kind}
                   value={formatValue((def as StateFieldDef).default)}
                   onClick={() => handleOpenOverlay('state', name)}
                   onDelete={onPatchSchema ? () => handleDeleteState(name) : undefined}
@@ -340,16 +518,37 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
                       if (e.key === 'Enter') handleAddState();
                       if (e.key === 'Escape') setAddingState(false);
                     }}
-                    className="w-full bg-bg-panel border border-border-ide rounded-sm px-2 py-1 text-[11px] outline-none focus:border-primary/50"
+                    className={compactAddFieldInputClass}
                   />
+                  <select
+                    data-testid="new-state-type"
+                    value={newStateType}
+                    onChange={(event) => {
+                      const nextType = event.target.value as ContextValueSchemaKind;
+                      setNewStateType(nextType);
+                      if (!newStateDefault.trim()) {
+                        setNewStateDefault(defaultInputTextForKind(nextType));
+                      }
+                    }}
+                    className={compactAddFieldInputClass}
+                  >
+                    {ADDABLE_CONTEXT_KINDS.map((kind) => (
+                      <option key={kind} value={kind}>
+                        {kind}
+                      </option>
+                    ))}
+                  </select>
                   <ExpressionInput
                     value={newStateDefault}
                     onChange={(text) => setNewStateDefault(text)}
                     schema={schema}
                     singleLine={true}
                     placeholder={t('pagePanel.defaultValuePlaceholder', { defaultValue: '默认值 (可选，支持JSON)' })}
-                    className="w-full"
+                    className={compactAddExpressionClass}
                   />
+                  {newStateDefaultResult.error ? (
+                    <div className="text-[10px] text-danger">{newStateDefaultResult.error}</div>
+                  ) : null}
                   <div className="flex gap-1 justify-end mt-1">
                     <button
                       onClick={() => setAddingState(false)}
@@ -358,8 +557,9 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
                       <X size={12} strokeWidth={2} />
                     </button>
                     <button
+                      data-testid="confirm-add-state"
                       onClick={handleAddState}
-                      disabled={!newStateKey.trim()}
+                      disabled={!newStateKey.trim() || Boolean(newStateDefaultResult.error)}
                       className="p-1 hover:bg-primary/20 bg-primary/10 rounded text-primary transition-colors disabled:opacity-50 disabled:pointer-events-none"
                     >
                       <Check size={12} strokeWidth={2} />
@@ -388,7 +588,7 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
                     name={name}
                     isFunction={true}
                     type={`${def.body?.length ?? 0} actions`}
-                    value=""
+                    value={formatMethodIo(def)}
                     errorCount={methodErrorCount[name] ?? 0}
                     onClick={() => handleOpenOverlay('method', name)}
                     onDelete={onPatchSchema ? () => handleDeleteMethod(name) : undefined}
@@ -486,15 +686,10 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
 
       {/* Logic Overlay / Variable Editor Panel */}
       {(activeMethodId || activeStateKey || activeParamKey) && (
-        <div
-          className="fixed z-[9999] bg-bg-panel border-l border-r border-border-ide/60 dark:border-white/10 shadow-[8px_0_24px_rgba(0,0,0,0.15)] dark:shadow-[-8px_0_32px_rgba(0,0,0,0.6)] flex flex-col animate-in slide-in-from-left-4 duration-200"
-          style={{
-            left: `${overlayStyle.left}px`,
-            top: `${overlayStyle.top}px`,
-            bottom: `${overlayStyle.bottom}px`,
-            width: activeMethodId ? '760px' : '360px',
-            maxWidth: `calc(100vw - ${overlayStyle.left}px)`
-          }}
+        <PanelSidecarPortal
+          testId="page-context-detail-panel"
+          width={activeMethodId ? 'min(760px, calc(100vw - 360px))' : '360px'}
+          maxWidth="calc(100vw - 280px)"
         >
           {activeMethodId ? (
             <React.Suspense fallback={<div className="flex h-full items-center justify-center text-[12px] text-text-secondary/50">加载逻辑流面板中...</div>}>
@@ -527,7 +722,7 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
               onClose={handleCloseOverlay}
             />
           )}
-        </div>
+        </PanelSidecarPortal>
       )}
 
     </div>
@@ -557,7 +752,23 @@ function VariableEditorPanel({
     const val = type === 'state' ? (def as StateFieldDef)?.default : def;
     return typeof val === 'object' ? JSON.stringify(val, null, 2) : String(val ?? '');
   });
-  const [localType, setLocalType] = useState(() => (type === 'state' ? (def as StateFieldDef)?.type : 'any') ?? 'any');
+  const [localSchema, setLocalSchema] = useState<ContextValueSchema>(() => {
+    if (type === 'state') {
+      return getStateContextSchema(def as StateFieldDef | undefined);
+    }
+    return getParamContextSchema(schema, name, def);
+  });
+  const localType = localSchema.kind;
+  const localDefaultResult = useMemo(
+    () => parseTypedDefaultInput(localDefault, localType),
+    [localDefault, localType],
+  );
+  const [schemaDraft, setSchemaDraft] = useState<ContextValueSchema>(() =>
+    cloneContextValueSchema(localSchema),
+  );
+  const [defaultValueOpen, setDefaultValueOpen] = useState(true);
+  const [schemaOpen, setSchemaOpen] = useState(false);
+  const [schemaEditing, setSchemaEditing] = useState(false);
 
   // Track whether user has made any changes (skip auto-save on mount)
   const dirtyRef = useRef(false);
@@ -570,23 +781,26 @@ function VariableEditorPanel({
   const onPatchSchemaRef = useRef(onPatchSchema);
   onPatchSchemaRef.current = onPatchSchema;
 
+  useEffect(() => {
+    if (!schemaEditing) {
+      setSchemaDraft(cloneContextValueSchema(localSchema));
+    }
+  }, [localSchema, schemaEditing]);
+
   // Auto-save only when user actually modifies values (not on initial mount)
   useEffect(() => {
     if (!onPatchSchemaRef.current || !dirtyRef.current) return;
-    let finalValue: any = localDefault;
-    try {
-      if ((localDefault.trim().startsWith('{') && localDefault.trim().endsWith('}')) ||
-        (localDefault.trim().startsWith('[') && localDefault.trim().endsWith(']'))) {
-        finalValue = JSON.parse(localDefault);
-      }
-    } catch (e) {
-      // keep as string
-    }
+    if (localDefaultResult.error) return;
+    const finalValue = localDefaultResult.value;
 
     const timer = setTimeout(() => {
       const currentSchema = schemaRef.current;
       const patch = onPatchSchemaRef.current;
       if (!patch) return;
+      const nextContextSchema = mergeContextValueSchema(
+        localSchema,
+        inferContextValueSchemaFromValue(finalValue, { type: 'default-value', id: name }),
+      );
       if (type === 'state') {
         patch({
           state: {
@@ -594,7 +808,8 @@ function VariableEditorPanel({
             [name]: {
               ...((currentSchema.state?.[name] as StateFieldDef) || {}),
               type: localType,
-              default: finalValue
+              default: finalValue,
+              schema: nextContextSchema,
             }
           }
         });
@@ -603,12 +818,16 @@ function VariableEditorPanel({
           params: {
             ...currentSchema.params,
             [name]: finalValue
+          },
+          paramsSchema: {
+            ...currentSchema.paramsSchema,
+            [name]: nextContextSchema,
           }
         });
       }
     }, 400);
     return () => clearTimeout(timer);
-  }, [localDefault, localType, name, type]);
+  }, [localDefault, localDefaultResult.error, localDefaultResult.value, localSchema, localType, name, type]);
 
   return (
     <div className="flex flex-col h-full bg-bg-panel border-l border-border-ide">
@@ -623,13 +842,23 @@ function VariableEditorPanel({
         </button>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-4 flex flex-col gap-4">
+      <div className="flex-1 overflow-y-auto p-3 flex flex-col gap-3 text-[11px]">
         <div className="flex flex-col gap-1.5">
           <label className="text-[11px] font-medium text-text-secondary">Data Type</label>
           <select
+            data-testid="page-context-data-type-select"
             value={localType}
-            onChange={(e) => { dirtyRef.current = true; setLocalType(e.target.value); }}
-            className="bg-bg-sidebar border border-border-ide rounded px-2 py-1.5 text-[12px] outline-none focus:border-primary"
+            onChange={(e) => {
+              const nextSchema = createContextSchemaForKind(e.target.value as ContextValueSchemaKind, {
+                type: 'manual',
+                id: name,
+              });
+              dirtyRef.current = true;
+              setSchemaEditing(false);
+              setSchemaDraft(cloneContextValueSchema(nextSchema));
+              setLocalSchema(nextSchema);
+            }}
+            className="h-[30px] bg-bg-sidebar border border-border-ide rounded px-2 py-1 text-[11px] leading-4 outline-none focus:border-primary"
           >
             <option value="string">String</option>
             <option value="number">Number</option>
@@ -640,20 +869,139 @@ function VariableEditorPanel({
           </select>
         </div>
 
-        <div className="flex-1 flex flex-col gap-1.5 min-h-[200px]">
-          <label className="text-[11px] font-medium text-text-secondary">Default Value</label>
-          <ExpressionInput
-            value={localDefault}
-            onChange={(text) => { dirtyRef.current = true; setLocalDefault(text); }}
-            schema={schema}
-            singleLine={false}
-            placeholder="Enter default value..."
-            debounceMs={300}
-            className="flex-1"
+        <CodePanelSection
+          title="Default Value"
+          open={defaultValueOpen}
+          onToggle={() => setDefaultValueOpen((current) => !current)}
+          testId="page-context-default-section"
+        >
+          <div className="flex flex-col gap-1.5 min-h-[150px]">
+            <ExpressionInput
+              value={localDefault}
+              onChange={(text) => { dirtyRef.current = true; setLocalDefault(text); }}
+              schema={schema}
+              singleLine={false}
+              placeholder="Enter default value..."
+              debounceMs={300}
+              className="flex-1 text-[11px] [&_.expression-editor__editable]:text-[11px] [&_.expression-editor__placeholder]:text-[11px]"
+            />
+            {localDefaultResult.error ? (
+              <div className="text-[10px] text-danger">{localDefaultResult.error}</div>
+            ) : null}
+          </div>
+        </CodePanelSection>
+
+        <CodePanelSection
+          title="Schema"
+          summary={getContextSchemaSummary(schemaEditing ? schemaDraft : localSchema)}
+          open={schemaOpen}
+          onToggle={() => setSchemaOpen((current) => !current)}
+          testId="page-context-schema-section"
+          action={
+            schemaEditing ? (
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  data-testid="page-context-schema-cancel"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    setSchemaDraft(cloneContextValueSchema(localSchema));
+                    setSchemaEditing(false);
+                  }}
+                  className="rounded px-1.5 py-0.5 text-[11px] text-text-secondary hover:bg-text-primary/5"
+                >
+                  取消
+                </button>
+                <button
+                  type="button"
+                  data-testid="page-context-schema-done"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    dirtyRef.current = true;
+                    setLocalSchema(cloneContextValueSchema(schemaDraft));
+                    setSchemaEditing(false);
+                  }}
+                  className="rounded bg-primary/10 px-1.5 py-0.5 text-[11px] text-primary"
+                >
+                  完成
+                </button>
+              </div>
+            ) : (
+              <button
+                type="button"
+                data-testid="page-context-schema-edit"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  setSchemaDraft(cloneContextValueSchema(localSchema));
+                  setSchemaEditing(true);
+                  setSchemaOpen(true);
+                }}
+                className="rounded px-1.5 py-0.5 text-[11px] text-primary hover:bg-primary/10"
+              >
+                编辑
+              </button>
+            )
+          }
+        >
+          <ContextSchemaEditor
+            value={schemaEditing ? schemaDraft : localSchema}
+            onChange={(nextSchema) => {
+              setSchemaDraft(nextSchema);
+            }}
+            showRootKind={false}
+            source={{ type: 'manual', id: name }}
+            mode={schemaEditing ? 'edit' : 'readonly'}
           />
-        </div>
+        </CodePanelSection>
       </div>
     </div>
+  );
+}
+
+function CodePanelSection({
+  title,
+  summary,
+  open,
+  onToggle,
+  action,
+  testId,
+  children,
+}: {
+  title: string;
+  summary?: string | undefined;
+  open: boolean;
+  onToggle: () => void;
+  action?: React.ReactNode;
+  testId?: string | undefined;
+  children: React.ReactNode;
+}) {
+  return (
+    <section
+      data-testid={testId}
+      className="overflow-hidden rounded border border-border-ide/60 bg-bg-sidebar/30"
+    >
+      <div className="flex items-center gap-2 border-b border-border-ide/50 px-2 py-1.5">
+        <button
+          type="button"
+          onClick={onToggle}
+          className="flex min-w-0 flex-1 items-center gap-2 text-left"
+        >
+          {open ? (
+            <ChevronDown size={13} className="shrink-0 text-text-secondary" />
+          ) : (
+            <ChevronRight size={13} className="shrink-0 text-text-secondary" />
+          )}
+          <span className="min-w-0 flex-1 text-[11px] font-medium text-text-secondary">{title}</span>
+          {summary ? (
+            <span className="max-w-[160px] truncate text-[10px] text-text-secondary/70" title={summary}>
+              {summary}
+            </span>
+          ) : null}
+        </button>
+        {action}
+      </div>
+      {open ? <div className="p-2">{children}</div> : null}
+    </section>
   );
 }
 
@@ -703,7 +1051,7 @@ function DataGroup({
   const [isOpen, setIsOpen] = useState(true);
 
   return (
-    <div className="border border-border-ide/40 rounded-md bg-text-primary/[0.01] overflow-hidden">
+    <div className="shrink-0 border border-border-ide/40 rounded-md bg-text-primary/[0.01] overflow-hidden">
       <div className="flex items-center justify-between px-2.5 py-2 bg-text-primary/[0.03] border-b border-border-ide/40 select-none group">
         <div
           className="flex items-center gap-2 flex-1 cursor-pointer"

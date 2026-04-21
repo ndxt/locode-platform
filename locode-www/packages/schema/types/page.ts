@@ -1,4 +1,5 @@
 import type { ActionChain } from './action';
+import type { ContextValueSchema } from './context';
 import type { DataSourceDef } from './datasource';
 import type { JSExpression } from './expression';
 import type { SchemaNode } from './node';
@@ -6,6 +7,7 @@ import type { SchemaNode } from './node';
 export interface StateFieldDef {
   type?: string;
   default?: any;
+  schema?: ContextValueSchema;
 }
 
 export interface ComputedFieldDef {
@@ -15,6 +17,8 @@ export interface ComputedFieldDef {
 
 export interface MethodDef {
   params?: string[];
+  paramSchema?: Record<string, ContextValueSchema>;
+  returnSchema?: ContextValueSchema;
   body: ActionChain;
 }
 
@@ -48,6 +52,7 @@ export interface PageSchema {
   name?: string;
   state?: Record<string, StateFieldDef>;
   params?: Record<string, any>;
+  paramsSchema?: Record<string, ContextValueSchema>;
   computed?: Record<string, ComputedFieldDef>;
   methods?: Record<string, MethodDef>;
   watchers?: WatcherDef[];

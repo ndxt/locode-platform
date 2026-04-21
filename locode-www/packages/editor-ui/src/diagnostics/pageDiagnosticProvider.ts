@@ -1,6 +1,7 @@
 import type {
   Action,
   ActionChain,
+  ContextValueSchema,
   PageSchema,
   SchemaNode,
   StateFieldDef,
@@ -9,7 +10,10 @@ import type {
 import {
   ACTION_CONTRACTS,
   extractExpressionDependencies,
+  inferContextSchemaFromType,
+  inferContextValueSchemaFromValue,
   isExpressionString,
+  mergeContextValueSchema,
 } from '@shenbi/schema';
 import type {
   DiagnosticProviderContext,
@@ -21,9 +25,13 @@ import type {
 interface PageReferenceIndex {
   stateRoots: Set<string>;
   statePaths: Set<string>;
+  stateStrictRoots: Set<string>;
   paramRoots: Set<string>;
   paramPaths: Set<string>;
+  paramStrictRoots: Set<string>;
   methodParamRoots: Record<string, Set<string>>;
+  methodParamPaths: Record<string, Set<string>>;
+  methodParamStrictRoots: Record<string, Set<string>>;
   computedRoots: Set<string>;
   dsRoots: Set<string>;
   methodNames: Set<string>;
@@ -75,13 +83,67 @@ function expandObjectPaths(
   }
 }
 
+function expandContextSchemaPaths(
+  schema: ContextValueSchema | undefined,
+  prefix: string,
+  output: Set<string>,
+  maxDepth = 4,
+  currentDepth = 1,
+): void {
+  if (!schema || currentDepth > maxDepth) {
+    return;
+  }
+  output.add(prefix);
+  if (schema.kind === 'object') {
+    for (const [key, nestedSchema] of Object.entries(schema.properties ?? {})) {
+      expandContextSchemaPaths(
+        nestedSchema,
+        `${prefix}.${key}`,
+        output,
+        maxDepth,
+        currentDepth + 1,
+      );
+    }
+    return;
+  }
+  if (schema.kind === 'array' && schema.items) {
+    expandContextSchemaPaths(
+      schema.items,
+      `${prefix}.0`,
+      output,
+      maxDepth,
+      currentDepth + 1,
+    );
+    if (schema.items.kind === 'object') {
+      for (const [key, nestedSchema] of Object.entries(schema.items.properties ?? {})) {
+        expandContextSchemaPaths(
+          nestedSchema,
+          `${prefix}.${key}`,
+          output,
+          maxDepth,
+          currentDepth + 1,
+        );
+      }
+    }
+  }
+}
+
 function buildReferenceIndex(schema: PageSchema): PageReferenceIndex {
   const stateRoots = new Set<string>();
   const statePaths = new Set<string>();
+  const stateStrictRoots = new Set<string>();
   for (const [key, def] of Object.entries(schema.state ?? {})) {
     stateRoots.add(key);
     statePaths.add(key);
     const defaultValue = (def as StateFieldDef | undefined)?.default;
+    if ((def as StateFieldDef | undefined)?.schema) {
+      stateStrictRoots.add(key);
+    }
+    const contextSchema = mergeContextValueSchema(
+      (def as StateFieldDef | undefined)?.schema,
+      inferContextSchemaFromType((def as StateFieldDef | undefined)?.type, defaultValue),
+    );
+    expandContextSchemaPaths(contextSchema, key, statePaths);
     if (isRecord(defaultValue)) {
       expandObjectPaths(defaultValue, key, statePaths);
     }
@@ -89,33 +151,63 @@ function buildReferenceIndex(schema: PageSchema): PageReferenceIndex {
 
   const paramRoots = new Set<string>();
   const paramPaths = new Set<string>();
+  const paramStrictRoots = new Set<string>();
   for (const [key, value] of Object.entries(schema.params ?? {})) {
     paramRoots.add(key);
     paramPaths.add(key);
+    if (schema.paramsSchema?.[key]) {
+      paramStrictRoots.add(key);
+    }
+    const contextSchema = mergeContextValueSchema(
+      schema.paramsSchema?.[key],
+      inferContextValueSchemaFromValue(value, { type: 'default-value', id: key }),
+    );
+    expandContextSchemaPaths(contextSchema, key, paramPaths);
     if (isRecord(value)) {
       expandObjectPaths(value, key, paramPaths);
     }
   }
+  for (const [key, contextSchema] of Object.entries(schema.paramsSchema ?? {})) {
+    paramRoots.add(key);
+    paramStrictRoots.add(key);
+    expandContextSchemaPaths(contextSchema, key, paramPaths);
+  }
 
   const methodParamRoots: Record<string, Set<string>> = {};
+  const methodParamPaths: Record<string, Set<string>> = {};
+  const methodParamStrictRoots: Record<string, Set<string>> = {};
   for (const [methodName, methodDef] of Object.entries(schema.methods ?? {})) {
     const methodParams = new Set<string>();
+    const methodPaths = new Set<string>();
+    const methodStrictRoots = new Set<string>();
     for (const methodParam of methodDef.params ?? []) {
       const candidate = methodParam.trim();
       if (!candidate) {
         continue;
       }
       methodParams.add(candidate);
+      methodPaths.add(candidate);
+    }
+    for (const [paramName, paramSchema] of Object.entries(methodDef.paramSchema ?? {})) {
+      methodParams.add(paramName);
+      methodStrictRoots.add(paramName);
+      expandContextSchemaPaths(paramSchema, paramName, methodPaths);
     }
     methodParamRoots[methodName] = methodParams;
+    methodParamPaths[methodName] = methodPaths;
+    methodParamStrictRoots[methodName] = methodStrictRoots;
   }
 
   return {
     stateRoots,
     statePaths,
+    stateStrictRoots,
     paramRoots,
     paramPaths,
+    paramStrictRoots,
     methodParamRoots,
+    methodParamPaths,
+    methodParamStrictRoots,
     computedRoots: new Set(Object.keys(schema.computed ?? {})),
     dsRoots: new Set(Object.keys(schema.dataSources ?? {})),
     methodNames: new Set(Object.keys(schema.methods ?? {})),
@@ -215,6 +307,9 @@ function hasStatePath(index: PageReferenceIndex, statePath: string): boolean {
     return true;
   }
   const root = statePath.split('.')[0];
+  if (root && statePath.includes('.') && index.stateStrictRoots.has(root)) {
+    return false;
+  }
   return root ? index.stateRoots.has(root) : false;
 }
 
@@ -226,6 +321,9 @@ function hasParamPath(index: PageReferenceIndex, paramPath: string): boolean {
     return true;
   }
   const root = paramPath.split('.')[0];
+  if (root && paramPath.includes('.') && index.paramStrictRoots.has(root)) {
+    return false;
+  }
   return root ? index.paramRoots.has(root) : false;
 }
 
@@ -241,7 +339,15 @@ function hasMethodParamPath(
   if (!methodParamRoots || methodParamRoots.size === 0) {
     return false;
   }
+  const methodParamPaths = index.methodParamPaths[methodKey];
+  if (methodParamPaths?.has(paramPath)) {
+    return true;
+  }
   const root = paramPath.split('.')[0];
+  const strictRoots = index.methodParamStrictRoots[methodKey];
+  if (root && paramPath.includes('.') && strictRoots?.has(root)) {
+    return false;
+  }
   return Boolean(root && methodParamRoots.has(root));
 }
 

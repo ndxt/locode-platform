@@ -840,6 +840,83 @@
   color: var(--color-text-muted);
 }
 
+.gateway-context__group--editable .gateway-context__group-header {
+  cursor: default;
+}
+
+.gateway-context__icon-btn {
+  width: 24px;
+  height: 24px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  border: 1px solid var(--color-border-ide);
+  border-radius: 6px;
+  background: var(--color-bg-sidebar);
+  color: var(--color-text-secondary);
+  cursor: pointer;
+}
+
+.gateway-context__icon-btn:hover {
+  color: var(--color-primary);
+  border-color: color-mix(in srgb, var(--color-primary) 35%, var(--color-border-ide));
+}
+
+.gateway-context__icon-btn:disabled {
+  opacity: 0.45;
+  pointer-events: none;
+}
+
+.gateway-context__icon-btn--danger:hover {
+  color: #ef4444;
+  border-color: color-mix(in srgb, #ef4444 45%, var(--color-border-ide));
+}
+
+.gateway-context__param-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1.1fr) auto;
+  align-items: center;
+  gap: 8px;
+  min-height: 28px;
+  font-size: 11px;
+  color: var(--color-text-secondary);
+}
+
+.gateway-context__param-default {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: 'JetBrains Mono', 'Fira Code', 'Consolas', monospace;
+  font-size: 10px;
+  color: var(--color-text-muted);
+}
+
+.gateway-context__param-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 88px minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.gateway-context__input {
+  min-width: 0;
+  height: 26px;
+  border: 1px solid var(--color-border-ide);
+  border-radius: 6px;
+  background: var(--color-bg-sidebar);
+  color: var(--color-text-primary);
+  padding: 0 8px;
+  font-size: 11px;
+  outline: none;
+}
+
+.gateway-context__input:focus {
+  border-color: color-mix(in srgb, var(--color-primary) 50%, var(--color-border-ide));
+}
+
 /* ========================================================================= */
 /* Gateway Config Panel — right-side property editor                        */
 /* ========================================================================= */

@@ -14,6 +14,9 @@
   - `JSExpression`
   - `JSFunction`
   - `ExpressionContext`
+- 定义页面 / 接口上下文值 schema：
+  - `ContextValueSchema`
+  - 默认值推导、schema 合并、引用路径校验、类型兼容判断工具
 - 定义组件契约：
   - `ComponentContract`
   - `builtinContracts`
@@ -33,6 +36,7 @@
 - `SchemaNode` / `ColumnSchema` / `LoopDirective`
 - `ActionChain`
 - `ExpressionContext`
+- `ContextValueSchema`
 - `ComponentContract`
 - `builtinContracts` / `getBuiltinContract(...)`
 
@@ -46,6 +50,32 @@
    - `packages/engine/README.md`
    - `docs/README.md`
 3. 组件契约新增时，优先新增 contract 文件并补导出，不要直接在消费侧硬编码。
+4. 页面 / 接口上下文的新字段必须优先复用 `ContextValueSchema`，不要在消费侧新增一套平行的类型描述。
+
+## 上下文 Schema
+
+`ContextValueSchema` 是页面上下文和 Gateway 接口上下文共享的字段描述语言，支持：
+
+- `kind`: `string` / `number` / `boolean` / `object` / `array` / `any` / `void`
+- `properties`、`items`、`required`
+- `description`、`source`
+- `allowUnknownChildren`
+
+当前使用位置：
+
+- `PageSchema.paramsSchema`
+- `StateFieldDef.schema`
+- `MethodDef.paramSchema`
+- `MethodDef.returnSchema`
+- `GatewayDocumentSchema.contextSchema.params`
+
+兼容规则：
+
+- 页面参数默认值仍保留在 `PageSchema.params`。
+- State 旧字段 `type/default` 继续保留。
+- Method 旧字段 `params` 继续保留，仍可作为参数顺序来源。
+- Gateway 接口参数默认值仍保留在 `GatewayDocumentSchema.params`。
+- Gateway 节点 schema 只读推导，不作为用户直接编辑的节点字段。
 
 ## 不负责什么
 
@@ -56,4 +86,5 @@
 ## 参考
 
 - 跨包架构背景：[`docs/active/architecture-overview.md`](../../docs/active/architecture-overview.md)
+- 页面 / 接口上下文 Schema 设计：[`docs/active/context-value-schema-design.md`](../../docs/active/context-value-schema-design.md)
 - 旧的引擎/Schema 冻结说明：[`docs/active/architecture-contract-freeze-v1.md`](../../docs/active/architecture-contract-freeze-v1.md)
