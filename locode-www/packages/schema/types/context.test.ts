@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  collectContextSchemaTypeMismatches,
+  contextSchemaToTypeScript,
+  generateContextDeclarationFromRoots,
   inferContextValueSchemaFromValue,
+  isContextSchemaAssignable,
   isContextSchemaPathValid,
   isContextSchemaTypeCompatible,
   mergeContextValueSchema,
@@ -77,5 +81,83 @@ describe('ContextValueSchema utilities', () => {
       { kind: 'array', items: { kind: 'number' } },
       { kind: 'array', items: { kind: 'boolean' } },
     )).toBe(false);
+  });
+
+  it('checks required object properties recursively', () => {
+    const source: ContextValueSchema = {
+      kind: 'object',
+      properties: {
+        user: {
+          kind: 'object',
+          properties: {
+            id: { kind: 'string' },
+          },
+        },
+      },
+    };
+    const target: ContextValueSchema = {
+      kind: 'object',
+      properties: {
+        user: {
+          kind: 'object',
+          required: true,
+          properties: {
+            id: { kind: 'number', required: true },
+            name: { kind: 'string', required: true },
+          },
+        },
+      },
+    };
+
+    const mismatches = collectContextSchemaTypeMismatches(source, target);
+
+    expect(isContextSchemaAssignable(source, target)).toBe(false);
+    expect(mismatches.map((item) => item.path)).toEqual(['user.id', 'user.name']);
+  });
+
+  it('handles oneOf, nullable, enum, and dict custom types', () => {
+    expect(isContextSchemaAssignable(
+      { kind: 'string', enum: ['M'] },
+      { kind: 'string', customType: 'dict:sex', enum: ['M', 'F'] },
+    )).toBe(false);
+    expect(isContextSchemaAssignable(
+      { kind: 'string', customType: 'dict:sex', enum: ['M', 'F'] },
+      { kind: 'string' },
+    )).toBe(true);
+    expect(isContextSchemaAssignable(
+      { kind: 'string', nullable: true },
+      { kind: 'string' },
+    )).toBe(false);
+    expect(isContextSchemaAssignable(
+      { kind: 'number' },
+      { kind: 'string', oneOf: [{ kind: 'number' }, { kind: 'boolean' }] },
+    )).toBe(true);
+  });
+
+  it('generates TypeScript declarations from context schemas', () => {
+    const declaration = contextSchemaToTypeScript('state', {
+      kind: 'object',
+      properties: {
+        users: {
+          kind: 'array',
+          items: {
+            kind: 'object',
+            properties: {
+              id: { kind: 'number' },
+              name: { kind: 'string' },
+              sex: { kind: 'string', customType: 'dict:sex', enum: ['M', 'F'] },
+            },
+          },
+        },
+        selected: { kind: 'string', nullable: true },
+      },
+    });
+
+    expect(declaration).toContain('declare const state:');
+    expect(declaration).toContain('Array<{ id: number; name: string; sex: "M" | "F"; }>');
+    expect(declaration).toContain('selected: string | null');
+    expect(generateContextDeclarationFromRoots({ state: { kind: 'any' } })).toBe(
+      'declare const state: any;',
+    );
   });
 });

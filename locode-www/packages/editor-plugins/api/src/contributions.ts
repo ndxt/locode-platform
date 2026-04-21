@@ -1,5 +1,5 @@
 import type React from 'react';
-import type { ComponentContract, PageSchema, SchemaNode } from '@shenbi/schema';
+import type { ComponentContract, ContextValueSchema, PageSchema, SchemaNode } from '@shenbi/schema';
 import type { PluginContext } from './context';
 
 export interface OrderedContribution {
@@ -30,6 +30,20 @@ export interface EditorDiagnosticAnchor {
   nodeId?: string | undefined;
 }
 
+export interface EditorDiagnosticTypeContext {
+  expected?: ContextValueSchema | undefined;
+  actual?: ContextValueSchema | undefined;
+  sourceFileId?: string | undefined;
+  sourcePath?: string | undefined;
+}
+
+export interface EditorDiagnosticFix {
+  id: string;
+  title: string;
+  kind?: 'replace' | 'patch' | 'delete' | 'custom' | undefined;
+  payload?: unknown;
+}
+
 export interface EditorDiagnostic {
   id: string;
   level: EditorDiagnosticLevel;
@@ -38,6 +52,8 @@ export interface EditorDiagnostic {
   file: EditorDiagnosticFileContext;
   schemaPath?: string | undefined;
   anchors?: EditorDiagnosticAnchor | undefined;
+  typeContext?: EditorDiagnosticTypeContext | undefined;
+  fixes?: EditorDiagnosticFix[] | undefined;
   chain: EditorDiagnosticChain;
 }
 
@@ -324,6 +340,7 @@ export interface DiagnosticProviderContext {
   file: EditorDiagnosticFileContext;
   content?: Record<string, unknown> | undefined;
   pluginContext?: PluginContext | undefined;
+  componentBindingRules?: ComponentBindingRuleContribution[] | undefined;
 }
 
 export interface DiagnosticProviderContribution extends OrderedContribution {
@@ -332,6 +349,31 @@ export interface DiagnosticProviderContribution extends OrderedContribution {
    */
   fileTypes?: string[] | undefined;
   provide: (context: DiagnosticProviderContext) => EditorDiagnostic[] | Promise<EditorDiagnostic[]>;
+}
+
+export interface ComponentBindingDiagnostic {
+  code: string;
+  message: string;
+  level?: EditorDiagnosticLevel | undefined;
+  nodePath: string;
+  fieldKey?: string | undefined;
+  expected?: ContextValueSchema | undefined;
+  actual?: ContextValueSchema | undefined;
+}
+
+export interface ComponentBindingCheckContext {
+  node: SchemaNode;
+  nodePath: string;
+  page: PageSchema;
+  contract?: ComponentContract | undefined;
+  resolveExpressionSchema: (value: unknown) => ContextValueSchema | undefined;
+  resolvePathSchema: (path: string) => ContextValueSchema | undefined;
+  nearestFormDataSchema?: ContextValueSchema | undefined;
+}
+
+export interface ComponentBindingRuleContribution extends OrderedContribution {
+  componentTypes?: string[] | undefined;
+  check: (context: ComponentBindingCheckContext) => ComponentBindingDiagnostic[];
 }
 
 export interface MenuContribution extends OrderedContribution {

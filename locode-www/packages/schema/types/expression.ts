@@ -44,7 +44,7 @@ export interface ExpressionContext {
 }
 
 const EXPRESSION_WRAPPER_RE = /^\s*\{\{([\s\S]*)\}\}\s*$/;
-const EXPRESSION_PATH_DEP_RE = /\b(state|params|computed|ds|refs|utils|event|watch)(?:(?:\.|\?\.)[A-Za-z_$][\w$]*)+/g;
+const EXPRESSION_PATH_DEP_RE = /\b(state|params|computed|ds|refs|utils|event|watch|response|item|loop)(?:(?:\.|\?\.)[A-Za-z_$][\w$]*)+/g;
 
 export function isExpressionString(value: unknown): value is string {
   return typeof value === 'string' && EXPRESSION_WRAPPER_RE.test(value);
