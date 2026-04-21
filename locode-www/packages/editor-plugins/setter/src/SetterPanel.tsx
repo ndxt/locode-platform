@@ -628,6 +628,7 @@ function PropsSetter({
     && Object.prototype.hasOwnProperty.call(contract.children, 'default'),
   );
   const childrenDefault = hasChildrenDefault ? contract.children?.default : '';
+  const patchChildren = onPatchChildren ?? pluginContext?.document?.patchSelectedNode?.children;
 
   return (
     <div className="flex flex-col gap-4 p-3 text-text-primary">
@@ -653,12 +654,13 @@ function PropsSetter({
                 defaultValue={childrenDefault}
                 hasDefault={hasChildrenDefault}
                 error={fieldErrors.children}
-                readOnly={!onPatchChildren}
+                readOnly={!patchChildren}
                 onChangeDraft={(next) => {
                   setDrafts((prev) => ({ ...prev, __children__: next }));
+                  patchChildren?.(next);
                 }}
                 onCommit={(next) => {
-                  onPatchChildren?.(next);
+                  patchChildren?.(next);
                   setDrafts((prev) => {
                     const copy = { ...prev };
                     delete copy.__children__;
@@ -666,7 +668,7 @@ function PropsSetter({
                   });
                 }}
                 onReset={() => {
-                  onPatchChildren?.(childrenDefault);
+                  patchChildren?.(childrenDefault);
                   setDrafts((prev) => {
                     const copy = { ...prev };
                     delete copy.__children__;

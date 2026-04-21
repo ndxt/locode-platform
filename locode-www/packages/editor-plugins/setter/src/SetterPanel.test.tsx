@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import type { PluginContext } from '@shenbi/editor-plugin-api';
 import type { ComponentContract, PageSchema, SchemaNode } from '@shenbi/schema';
 import { buttonContract, formItemContract, tableContract, tagContract } from '@shenbi/schema';
 import { VariableSelectInput } from '@shenbi/expression-input';
@@ -80,9 +81,42 @@ describe('SetterPanel/Props contract-driven controls', () => {
     expect(input.value).toBe('驳回');
 
     fireEvent.change(input, { target: { value: '退回' } });
+    expect(onPatchChildren).toHaveBeenLastCalledWith('退回');
     fireEvent.blur(input);
 
     expect(onPatchChildren).toHaveBeenCalledWith('退回');
+  });
+
+  it('children 编辑缺少直连回调时会从插件上下文回写', () => {
+    const onPatchChildren = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'btn-children-context',
+      component: 'Button',
+      children: '通过',
+    };
+    const pluginContext = {
+      document: {
+        patchSelectedNode: {
+          children: onPatchChildren,
+        },
+      },
+    } satisfies PluginContext;
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={buttonContract}
+        pluginContext={pluginContext}
+        activeTab="props"
+      />,
+    );
+
+    const input = screen.getByLabelText('children') as HTMLInputElement;
+    expect(input.readOnly).toBe(false);
+
+    fireEvent.change(input, { target: { value: '批准' } });
+
+    expect(onPatchChildren).toHaveBeenLastCalledWith('批准');
   });
 
   it('Tag 文本 children 支持表达式并通过独立通道回写', () => {
