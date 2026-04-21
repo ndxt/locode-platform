@@ -52,6 +52,7 @@ describe('PagePanel', () => {
     expect(sidecarHost).toHaveClass('absolute');
     expect(sidecarHost).toHaveClass('left-full');
     expect(sidecarHost).toHaveClass('inset-y-0');
+    expect(sidecarHost).toHaveClass('z-[110]');
 
     const detailPanel = await screen.findByTestId('page-context-detail-panel');
     expect(detailPanel).toHaveClass('h-full');

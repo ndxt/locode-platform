@@ -15,7 +15,7 @@ export function PanelSidecarProvider({ children }: { children: React.ReactNode }
       {children}
       <div
         ref={setHost}
-        className="pointer-events-none absolute left-full inset-y-0 z-[60]"
+        className="pointer-events-none absolute left-full inset-y-0 z-[110]"
         data-testid="panel-sidecar-host"
       />
     </PanelSidecarContext.Provider>
