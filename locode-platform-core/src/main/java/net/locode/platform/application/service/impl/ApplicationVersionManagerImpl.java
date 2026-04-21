@@ -57,17 +57,17 @@ import java.util.stream.Stream;
 import java.util.zip.ZipFile;
 
 /**
- * repo中的目录结构
+ * repo中项目的目录结构
  * application.json / - 应用信息文件
- * modules.json / - 模块信息文件
- * modules/ - 应用相关文件夹
- * + [modules]/ - 模块相关文件 模块ID为目录名，每个模块一个文件夹
- * + requirement.md / - 模块功能需求描述文档
- * + tableDesign.json / - 表结构设计文件
- * + flowContext.json / - 流程上下文文件
- * + apis/ - API相关文件夹， 一个接口一个文件
- * + pages/ - 页面相关文件夹， 一个页面一个文件
- * + flows/ - 流程相关文件夹， 一个流程一个文件
+ * modules.json / - 模块信息文件 - 保存模块列表信息
+ * modules/ - 模块文件夹
+ * + [modules]/ - 具体模块相关文件 模块ID为目录名，每个模块一个文件夹 ； exportModuleData
+ * + + requirement.md / - 模块功能需求描述文档
+ * + + tableDesign.json / - 表结构设计文件
+ * + + flowContext.json / - 流程上下文文件 ：ExchangeManagerImpl::exportFlowContextDefines
+ * + + apis/ - API相关文件夹， 一个接口一个文件
+ * + + pages/ - 页面相关文件夹， 一个页面一个文件
+ * + + flows/ - 流程相关文件夹， 一个流程一个文件
  * services.json / - 数据与服务定义文件
  * checkRules.json / - 校验规则文件
  * roleFormulas.json/ - 权限表达式文件
