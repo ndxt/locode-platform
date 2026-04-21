@@ -1,7 +1,7 @@
 {
   "nodeList": [
     {
-      "nodeId": "nodeId, 节点id，这个法布时会更新",
+      "nodeId": "nodeId, 节点id，这个发布时会更新",
       "nodeName": "节点名称",
       "nodeCode": "节点 环节代码，不同版本中应该一致",
       "stageCode": "阶段代码",
@@ -37,7 +37,7 @@
   ],
   "transList": [
     {
-      "transId": "transId, 流转id，这个法布时会更新",
+      "transId": "transId, 流转id，这个发布时会更新",
       "transName": "流程节点标签，线上显示的文字",
       "startNodeId": "startNodeId, 流程开始节点id",
       "endNodeId": "endNodeId, 流程结束节点id",
