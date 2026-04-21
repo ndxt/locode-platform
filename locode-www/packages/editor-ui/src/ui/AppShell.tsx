@@ -74,6 +74,7 @@ import type { ToolbarMenuItem } from './ToolbarMenus';
 import { resolveActivityBarItems } from './activitybar-items';
 import type { CanvasDropTarget, CanvasSurfaceHandle, CanvasToolMode } from '../canvas/types';
 import { createBuiltinSidebarTabs } from './sidebar-tabs';
+import { PanelSidecarProvider } from './PanelSidecar';
 import type { ProjectDropdownItem } from './TitleBar';
 import { NewProjectWizard, type ProjectCategory } from './NewProjectWizard';
 import { SchemaJsonViewer } from './SchemaJsonViewer';
@@ -2285,7 +2286,7 @@ export function AppShell({
       />
 
       {/* Main Container */}
-      <div className="flex-1 flex overflow-hidden">
+      <div className="flex-1 min-h-0 flex overflow-hidden">
         <div
           data-shenbi-shortcut-area="activity-bar"
           onContextMenu={(event) => openContextMenu('activity-bar', event)}
@@ -2301,32 +2302,34 @@ export function AppShell({
         {effectiveShowSidebar ? (
           <div
             style={{ width: sidebarSize }}
-            className="relative shrink-0 flex flex-col h-full"
+            className="relative shrink-0 flex flex-col h-full min-h-0 overflow-visible"
             data-shenbi-shortcut-area="sidebar"
             onContextMenu={(event) => openContextMenu('sidebar', event)}
           >
-            <div
-              className={`flex-1 bg-bg-sidebar border-r border-border-ide flex flex-col ${activePrimaryPanel?.allowOverflow ? 'overflow-visible' : 'overflow-hidden'}`}
-            >
-              {activePrimaryPanel && activePrimaryPanel.id !== 'files' ? (
-                <div className="h-8 shrink-0 flex items-center px-3 border-b border-border-ide bg-bg-panel text-[11px] font-semibold uppercase tracking-wide text-text-secondary">
-                  {activePrimaryPanel.label}
-                </div>
-              ) : null}
+            <PanelSidecarProvider>
               <div
-                className={`flex-1 ${activePrimaryPanel?.allowOverflow ? 'overflow-visible' : 'overflow-hidden'}`}
+                className={`flex-1 min-h-0 bg-bg-sidebar border-r border-border-ide flex flex-col ${activePrimaryPanel?.allowOverflow ? 'overflow-visible' : 'overflow-hidden'}`}
               >
-                {activePrimaryPanel ? activePrimaryPanel.render(panelRenderContext) : null}
+                {activePrimaryPanel && activePrimaryPanel.id !== 'files' ? (
+                  <div className="h-8 shrink-0 flex items-center px-3 border-b border-border-ide bg-bg-panel text-[11px] font-semibold uppercase tracking-wide text-text-secondary">
+                    {activePrimaryPanel.label}
+                  </div>
+                ) : null}
+                <div
+                  className={`flex-1 min-h-0 ${activePrimaryPanel?.allowOverflow ? 'overflow-visible' : 'overflow-hidden'}`}
+                >
+                  {activePrimaryPanel ? activePrimaryPanel.render(panelRenderContext) : null}
+                </div>
               </div>
-            </div>
-            <div
-              className="absolute right-0 top-0 bottom-0 w-1 cursor-col-resize hover:bg-primary z-20 transition-colors"
-              onMouseDown={(e) => startSidebarResize(e, 'horizontal', false)}
-            />
+              <div
+                className="absolute right-0 top-0 bottom-0 w-1 cursor-col-resize hover:bg-primary z-20 transition-colors"
+                onMouseDown={(e) => startSidebarResize(e, 'horizontal', false)}
+              />
+            </PanelSidecarProvider>
           </div>
         ) : null}
 
-        <div className="flex-1 flex flex-col overflow-hidden min-w-0">
+        <div className="flex-1 min-h-0 flex flex-col overflow-hidden min-w-0">
           <EditorTabs
             label={schemaName ?? undefined}
             tabs={tabs}
@@ -2355,11 +2358,11 @@ export function AppShell({
             />
           ) : null}
 
-          <div className="flex-1 flex overflow-hidden">
+          <div className="flex-1 min-h-0 flex overflow-hidden">
             {shouldRenderFileContextPanel ? (
               <div
                 style={{ width: fileContextPanelSize }}
-                className="relative shrink-0 flex flex-col h-full"
+                className="relative shrink-0 flex flex-col h-full min-h-0 overflow-visible"
                 data-shenbi-shortcut-area="sidebar"
                 onContextMenu={(event) => openContextMenu('sidebar', event)}
               >
@@ -2392,7 +2395,7 @@ export function AppShell({
               </div>
             ) : null}
             {/* Editor/Canvas Area Container */}
-            <div className="flex-1 min-w-[320px] flex flex-col overflow-hidden relative bg-bg-canvas">
+            <div className="flex-1 min-h-0 min-w-[320px] flex flex-col overflow-hidden relative bg-bg-canvas">
               {!hasOpenEditorTab && isTabWorkspace ? (
                 <EmptyWorkspaceState />
               ) : activeWorkbenchView ? (

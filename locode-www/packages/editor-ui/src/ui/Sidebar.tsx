@@ -7,6 +7,7 @@ import {
   type SidebarTabRenderContext,
 } from './sidebar-tabs';
 import { useDiagnosticStore } from '../store/diagnosticStore';
+import { PanelSidecarProvider } from './PanelSidecar';
 export type {
   CreateFilesSidebarTabOptions,
   SidebarTabContribution,
@@ -142,30 +143,32 @@ export function Sidebar({
 
   return (
     <div
-      className={`relative w-full h-full bg-bg-sidebar border-r border-border-ide flex flex-col shrink-0 ${allowActiveTabOverflow ? 'overflow-visible' : 'overflow-hidden'}`}
+      className={`relative w-full h-full min-h-0 bg-bg-sidebar border-r border-border-ide flex flex-col shrink-0 ${allowActiveTabOverflow ? 'overflow-visible' : 'overflow-hidden'}`}
     >
-      <div className="h-9 flex items-center border-b border-border-ide shrink-0 bg-bg-panel px-1">
-        {resolvedTabs.map((tab) => (
-          <TabItem
-            key={tab.id}
-            label={tab.label}
-            badgeCount={tab.badgeCount?.(renderContext)}
-            active={activeTab === tab.id}
-            onClick={() => setActiveTab(tab.id)}
-          />
-        ))}
-      </div>
-      
-      <div className={`flex-1 ${allowActiveTabOverflow ? 'overflow-visible' : 'overflow-hidden'}`}>
-        {activeTabDefinition ? (
-          <div
-            style={{ height: '100%' }}
-            className={allowActiveTabOverflow ? 'overflow-visible' : undefined}
-          >
-            {activeTabDefinition.render(renderContext)}
-          </div>
-        ) : null}
-      </div>
+      <PanelSidecarProvider>
+        <div className="h-9 flex items-center border-b border-border-ide shrink-0 bg-bg-panel px-1">
+          {resolvedTabs.map((tab) => (
+            <TabItem
+              key={tab.id}
+              label={tab.label}
+              badgeCount={tab.badgeCount?.(renderContext)}
+              active={activeTab === tab.id}
+              onClick={() => setActiveTab(tab.id)}
+            />
+          ))}
+        </div>
+
+        <div className={`flex-1 min-h-0 ${allowActiveTabOverflow ? 'overflow-visible' : 'overflow-hidden'}`}>
+          {activeTabDefinition ? (
+            <div
+              style={{ height: '100%' }}
+              className={`min-h-0 ${allowActiveTabOverflow ? 'overflow-visible' : ''}`}
+            >
+              {activeTabDefinition.render(renderContext)}
+            </div>
+          ) : null}
+        </div>
+      </PanelSidecarProvider>
     </div>
   );
 }
