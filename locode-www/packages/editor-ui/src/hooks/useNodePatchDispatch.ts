@@ -4,6 +4,7 @@ export type NodePatchDispatchMode = 'shell' | 'scenarios';
 
 type SchemaPatchPayload = Record<string, unknown>;
 type ColumnsPatchPayload = unknown[];
+type ChildrenPatchPayload = unknown;
 
 type SchemaPatchFn<TSchema, TPayload> = (
   schema: TSchema,
@@ -17,6 +18,7 @@ export interface UseNodePatchDispatchOptions<TSchema> {
   executeShellCommand: (commandId: string, args: Record<string, unknown>) => void;
   updateScenarioSchema: (updater: (schema: TSchema) => TSchema) => void;
   patchSchemaNodeProps: SchemaPatchFn<TSchema, SchemaPatchPayload>;
+  patchSchemaNodeChildren: SchemaPatchFn<TSchema, ChildrenPatchPayload>;
   patchSchemaNodeEvents: SchemaPatchFn<TSchema, SchemaPatchPayload>;
   patchSchemaNodeStyle: SchemaPatchFn<TSchema, SchemaPatchPayload>;
   patchSchemaNodeLogic: SchemaPatchFn<TSchema, SchemaPatchPayload>;
@@ -25,6 +27,7 @@ export interface UseNodePatchDispatchOptions<TSchema> {
 
 export interface UseNodePatchDispatchResult {
   handlePatchProps: (patch: SchemaPatchPayload) => void;
+  handlePatchChildren: (children: ChildrenPatchPayload) => void;
   handlePatchEvents: (patch: SchemaPatchPayload) => void;
   handlePatchStyle: (patch: SchemaPatchPayload) => void;
   handlePatchLogic: (patch: SchemaPatchPayload) => void;
@@ -40,6 +43,7 @@ export function useNodePatchDispatch<TSchema>(
     executeShellCommand,
     updateScenarioSchema,
     patchSchemaNodeProps,
+    patchSchemaNodeChildren,
     patchSchemaNodeEvents,
     patchSchemaNodeStyle,
     patchSchemaNodeLogic,
@@ -56,6 +60,17 @@ export function useNodePatchDispatch<TSchema>(
     }
     updateScenarioSchema((schema) => patchSchemaNodeProps(schema, selectedNodeId, patch));
   }, [executeShellCommand, mode, patchSchemaNodeProps, selectedNodeId, updateScenarioSchema]);
+
+  const handlePatchChildren = useCallback((children: ChildrenPatchPayload) => {
+    if (mode === 'shell') {
+      if (!selectedNodeId) {
+        return;
+      }
+      executeShellCommand('node.patchChildren', { treeId: selectedNodeId, children });
+      return;
+    }
+    updateScenarioSchema((schema) => patchSchemaNodeChildren(schema, selectedNodeId, children));
+  }, [executeShellCommand, mode, patchSchemaNodeChildren, selectedNodeId, updateScenarioSchema]);
 
   const handlePatchEvents = useCallback((patch: SchemaPatchPayload) => {
     if (mode === 'shell') {
@@ -103,6 +118,7 @@ export function useNodePatchDispatch<TSchema>(
 
   return {
     handlePatchProps,
+    handlePatchChildren,
     handlePatchEvents,
     handlePatchStyle,
     handlePatchLogic,

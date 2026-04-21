@@ -10,6 +10,7 @@ import {
   getTreeArrayPosition,
   getTreeIdBySchemaNodeId,
   patchSchemaNodeColumns,
+  patchSchemaNodeChildren,
   patchSchemaNodeEvents,
   patchSchemaNodeLogic,
   patchSchemaNodeProps,
@@ -44,6 +45,7 @@ export interface CanvasEditingState {
   canMoveSelectedNodeDown: boolean;
   patchSelectedNode: {
     props: (patch: Record<string, unknown>) => void;
+    children: (children: unknown) => void;
     columns: (columns: unknown[]) => void;
     style: (patch: Record<string, unknown>) => void;
     events: (patch: Record<string, unknown>) => void;
@@ -182,6 +184,7 @@ export function useCanvasEditingCommands({
 
   const {
     handlePatchProps,
+    handlePatchChildren,
     handlePatchEvents,
     handlePatchColumns,
     handlePatchStyle,
@@ -192,6 +195,7 @@ export function useCanvasEditingCommands({
     executeShellCommand,
     updateScenarioSchema,
     patchSchemaNodeProps,
+    patchSchemaNodeChildren,
     patchSchemaNodeEvents,
     patchSchemaNodeStyle,
     patchSchemaNodeLogic,
@@ -202,6 +206,11 @@ export function useCanvasEditingCommands({
     props: (patch: Record<string, unknown>) => {
       if (!notifyCommandLocked()) {
         handlePatchProps?.(patch);
+      }
+    },
+    children: (children: unknown) => {
+      if (!notifyCommandLocked()) {
+        handlePatchChildren?.(children);
       }
     },
     columns: (columns: unknown[]) => {
@@ -226,6 +235,7 @@ export function useCanvasEditingCommands({
     },
   }), [
     handlePatchColumns,
+    handlePatchChildren,
     handlePatchEvents,
     handlePatchLogic,
     handlePatchProps,
@@ -310,8 +320,9 @@ export function useCanvasEditingCommands({
   }, [activeSchema, executeSchemaCommand, notifyCommandLocked, selectSchemaNode]);
 
   const handleInsertComponent = useCallback((componentType: string) => {
-    const canAppendInside = selectedContract?.children
-      && ['node', 'nodes', 'mixed'].includes(selectedContract.children.type);
+    const canAppendInside = selectedNode?.id
+      ? canSchemaNodeAcceptCanvasChildren(activeSchema, selectedNode.id, getBuiltinContract)
+      : false;
     insertComponentAtTarget(componentType, selectedNodeId && canAppendInside && selectedNode?.id
       ? {
           placement: 'inside',
@@ -321,7 +332,7 @@ export function useCanvasEditingCommands({
           placement: selectedNode?.id ? 'after' : 'root',
           ...(selectedNode?.id ? { targetNodeSchemaId: selectedNode.id } : {}),
         });
-  }, [insertComponentAtTarget, selectedContract, selectedNode, selectedNodeId]);
+  }, [activeSchema, insertComponentAtTarget, selectedNode, selectedNodeId]);
 
   const handleDeleteSelectedNode = useCallback(() => {
     if (!selectedNodeId || notifyCommandLocked()) {

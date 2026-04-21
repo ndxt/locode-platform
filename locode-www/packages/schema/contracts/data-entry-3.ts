@@ -43,6 +43,7 @@ export const radioContract: ComponentContract = {
   children: {
     type: 'text',
     description: '单选框文本',
+    default: '单选框',
   },
 };
 

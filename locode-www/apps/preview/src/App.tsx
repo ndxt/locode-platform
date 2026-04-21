@@ -922,6 +922,7 @@ export function PreviewShellApp({
           ...(canvasState.selectedNode ? { selectedNode: canvasState.selectedNode } : {}),
           ...(canvasState.selectedContract ? { contract: canvasState.selectedContract } : {}),
           onPatchProps: canvasState.patchSelectedNode.props,
+          onPatchChildren: canvasState.patchSelectedNode.children,
           onPatchColumns: canvasState.patchSelectedNode.columns,
           onPatchStyle: canvasState.patchSelectedNode.style,
           onPatchEvents: canvasState.patchSelectedNode.events,

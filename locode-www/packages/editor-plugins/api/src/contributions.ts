@@ -152,6 +152,7 @@ interface InspectorTabSelectionContext {
 
 interface InspectorTabEditingContext {
   onPatchProps?: ((patch: Record<string, unknown>) => void) | undefined;
+  onPatchChildren?: ((children: unknown) => void) | undefined;
   onPatchColumns?: ((columns: unknown[]) => void) | undefined;
   onPatchStyle?: ((patch: Record<string, unknown>) => void) | undefined;
   onPatchEvents?: ((patch: Record<string, unknown>) => void) | undefined;

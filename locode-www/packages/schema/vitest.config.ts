@@ -7,6 +7,7 @@ export default defineConfig({
     include: [
       'contracts/**/*.test.ts',
       'contracts/**/*.test.tsx',
+      'types/**/*.test.ts',
       'tests/**/*.test.ts',
     ],
     exclude: [
