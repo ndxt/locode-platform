@@ -21,6 +21,10 @@ export interface ResolveGatewayInitialViewportOptions {
   persistedViewport?: GatewayViewport;
 }
 
+const VIEWPORT_PADDING = 80;
+const MIN_AUTO_ZOOM = 0.1;
+const MAX_AUTO_ZOOM = 1;
+
 function getNodeWidth(node: GatewayNode) {
   const measured = (node as GatewayNode & { measured?: { width?: number } }).measured;
   return measured?.width ?? node.width ?? DEFAULT_GATEWAY_NODE_WIDTH;
@@ -72,10 +76,21 @@ export function resolveGatewayInitialViewport({
 
   const centerX = (bounds.left + bounds.right) / 2;
   const centerY = (bounds.top + bounds.bottom) / 2;
+  const boundsWidth = Math.max(bounds.right - bounds.left, 1);
+  const boundsHeight = Math.max(bounds.bottom - bounds.top, 1);
+  const availableWidth = Math.max(viewportSize.width - VIEWPORT_PADDING * 2, 1);
+  const availableHeight = Math.max(viewportSize.height - VIEWPORT_PADDING * 2, 1);
+  const zoom = Math.min(
+    MAX_AUTO_ZOOM,
+    Math.max(MIN_AUTO_ZOOM, Math.min(
+      availableWidth / boundsWidth,
+      availableHeight / boundsHeight,
+    )),
+  );
 
   return {
-    x: viewportSize.width / 2 - centerX,
-    y: viewportSize.height / 2 - centerY,
-    zoom: 1,
+    x: viewportSize.width / 2 - centerX * zoom,
+    y: viewportSize.height / 2 - centerY * zoom,
+    zoom,
   };
 }

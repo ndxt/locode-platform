@@ -34,4 +34,27 @@ describe('resolveGatewayInitialViewport', () => {
     expect(viewport.x).toBe(150);
     expect(viewport.y).toBe(170);
   });
+
+  it('zooms out when the graph is wider than the viewport', () => {
+    const viewport = resolveGatewayInitialViewport({
+      nodes: [
+        {
+          id: 'left-1',
+          type: 'start',
+          position: { x: 0, y: 100 },
+          data: { kind: 'start', label: '开始', config: {} },
+        } as GatewayNode,
+        {
+          id: 'right-1',
+          type: 'end',
+          position: { x: 2400, y: 100 },
+          data: { kind: 'end', label: '返回结果', config: {} },
+        } as GatewayNode,
+      ],
+      viewportSize: { width: 1000, height: 600 },
+    });
+
+    expect(viewport.zoom).toBeLessThan(1);
+    expect(viewport.x).toBeCloseTo(80);
+  });
 });

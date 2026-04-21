@@ -65,6 +65,7 @@ type SelectorPanelState = {
 };
 
 const INSERT_NODE_GAP_X = 280;
+const DEFAULT_GATEWAY_VIEWPORT: GatewayViewport = { x: 0, y: 0, zoom: 1 };
 
 function collectDownstreamNodeIds(startNodeId: string, edges: GatewayEdge[]): Set<string> {
   const visited = new Set<string>();
@@ -149,7 +150,6 @@ export function GatewayCanvas({
   onDocumentChange,
   onInteractionEnd,
   onDirty,
-  initialViewport,
   documentParams,
   onDocumentParamsChange,
   documentMeta,
@@ -164,15 +164,19 @@ export function GatewayCanvas({
     edges: GatewayEdge[];
   } | null>(null);
   const hasInitializedViewportRef = useRef(false);
+  const [flowReady, setFlowReady] = useState(false);
   const [localActiveTool, setLocalActiveTool] = useState<CanvasToolMode>('select');
   const [isSpacePressed, setIsSpacePressed] = useState(false);
   const [isViewportPanning, setIsViewportPanning] = useState(false);
-  const [zoom, setZoom] = useState(1);
+  const [zoom, setZoom] = useState(DEFAULT_GATEWAY_VIEWPORT.zoom);
   const zoomRef = useRef(zoom);
   const isSpacePressedRef = useRef(isSpacePressed);
   const isViewportPanningRef = useRef(isViewportPanning);
-  const [viewportState, setViewportState] = useState({ x: 0, y: 0, zoom: 1 });
+  const [viewportState, setViewportState] = useState<GatewayViewport>(
+    () => DEFAULT_GATEWAY_VIEWPORT,
+  );
   const viewportStateRef = useRef(viewportState);
+  const previousDocumentIdRef = useRef(documentId);
   const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 });
   const [showZoomMenu, setShowZoomMenu] = useState(false);
   const zoomMenuRef = useRef<HTMLDivElement>(null);
@@ -183,6 +187,13 @@ export function GatewayCanvas({
   const focusedNodeId = useExecutionStore((state: any) => state.focusedNodeId);
   const lastResult = useExecutionStore((state: any) => state.lastResult);
   const requestRunToNode = useExecutionStore((state: any) => state.requestRunToNode);
+
+  const updateViewportState = useCallback((nextViewport: GatewayViewport) => {
+    viewportStateRef.current = nextViewport;
+    zoomRef.current = nextViewport.zoom;
+    setZoom(nextViewport.zoom);
+    setViewportState(nextViewport);
+  }, []);
 
   React.useEffect(() => {
     if (focusedNodeId && reactFlowInstance.current) {
@@ -236,6 +247,16 @@ export function GatewayCanvas({
   }, [viewportState]);
 
   React.useEffect(() => {
+    if (previousDocumentIdRef.current === documentId) {
+      return;
+    }
+
+    previousDocumentIdRef.current = documentId;
+    hasInitializedViewportRef.current = false;
+    updateViewportState(DEFAULT_GATEWAY_VIEWPORT);
+  }, [documentId, updateViewportState]);
+
+  React.useEffect(() => {
     zoomRef.current = zoom;
   }, [zoom]);
 
@@ -255,7 +276,6 @@ export function GatewayCanvas({
   const emitDocumentChange = useCallback((
     nextNodes: GatewayNode[],
     nextEdges: GatewayEdge[],
-    nextViewport = viewportStateRef.current,
   ) => {
     if (!onDocumentChange || !documentId) {
       return;
@@ -265,7 +285,6 @@ export function GatewayCanvas({
       name: documentName ?? 'API Workflow',
       nodes: nextNodes,
       edges: nextEdges,
-      viewport: nextViewport,
       ...(documentParamsRef.current ? { params: documentParamsRef.current } : {}),
       ...(documentMetaRef.current ? { meta: documentMetaRef.current } : {}),
     }));
@@ -1049,21 +1068,19 @@ export function GatewayCanvas({
 
   React.useEffect(() => {
     const instance = reactFlowInstance.current;
-    if (!instance || hasInitializedViewportRef.current || viewportSize.width <= 0 || viewportSize.height <= 0) {
+    if (!flowReady || !instance || hasInitializedViewportRef.current || viewportSize.width <= 0 || viewportSize.height <= 0) {
       return;
     }
 
     const nextViewport = resolveGatewayInitialViewport({
       nodes,
       viewportSize,
-      ...(initialViewport ? { persistedViewport: initialViewport } : {}),
     });
 
     hasInitializedViewportRef.current = true;
-    setZoom(nextViewport.zoom);
-    setViewportState(nextViewport);
+    updateViewportState(nextViewport);
     void instance.setViewport(nextViewport, { duration: 0 });
-  }, [initialViewport, nodes, viewportSize]);
+  }, [flowReady, nodes, updateViewportState, viewportSize]);
 
   return (
     <div
@@ -1131,8 +1148,7 @@ export function GatewayCanvas({
         onDrop={handleDrop}
         onInit={(instance) => {
           reactFlowInstance.current = instance;
-          setZoom(instance.getZoom());
-          setViewportState(instance.toObject().viewport);
+          setFlowReady(true);
         }}
         onMoveStart={() => {
           setConfigPanelNodeId(null);
@@ -1141,8 +1157,7 @@ export function GatewayCanvas({
           }
         }}
         onMove={(_, viewport) => {
-          setZoom(viewport.zoom);
-          setViewportState(viewport);
+          updateViewportState(viewport);
         }}
         onMoveEnd={() => {
           setIsViewportPanning(false);
@@ -1152,6 +1167,7 @@ export function GatewayCanvas({
         snapGrid={[16, 16]}
         deleteKeyCode={['Backspace', 'Delete']}
         multiSelectionKeyCode="Shift"
+        minZoom={0.1}
         proOptions={{ hideAttribution: true }}
         nodesDraggable={!effectivePan}
         onNodeClick={(_, node) => {
