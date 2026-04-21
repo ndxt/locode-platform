@@ -27,8 +27,20 @@ export function usePluginContext(options: UsePluginContextOptions): PluginContex
   const activeSchemaRef = useRef(options.schema);
   const selectedNodeRef = useRef(options.selectedNode);
   const selectedNodeIdRef = useRef(options.selectedNodeId);
+  const replaceSchemaRef = useRef(options.replaceSchema);
+  const patchSelectedNodeRef = useRef(options.patchSelectedNode);
+  const executeCommandRef = useRef(options.executeCommand);
+  const notificationsRef = useRef(options.notifications);
+  const dialogsRef = useRef(options.dialogs);
+  const filesystemRef = useRef(options.filesystem);
   const documentListenersRef = useRef(new Set<(schema: PageSchema) => void>());
   const selectionListenersRef = useRef(new Set<(nodeId: string | undefined) => void>());
+  replaceSchemaRef.current = options.replaceSchema;
+  patchSelectedNodeRef.current = options.patchSelectedNode;
+  executeCommandRef.current = options.executeCommand;
+  notificationsRef.current = options.notifications;
+  dialogsRef.current = options.dialogs;
+  filesystemRef.current = options.filesystem;
 
   useEffect(() => {
     activeSchemaRef.current = options.schema;
@@ -45,42 +57,98 @@ export function usePluginContext(options: UsePluginContextOptions): PluginContex
     }
   }, [options.selectedNode, options.selectedNodeId]);
 
-  return useMemo<PluginContext>(() => ({
-    document: {
-      getSchema: () => activeSchemaRef.current,
-      replaceSchema: options.replaceSchema,
-      patchSelectedNode: options.patchSelectedNode,
-      subscribe: (listener) => {
-        documentListenersRef.current.add(listener);
-        listener(activeSchemaRef.current);
-        return () => {
-          documentListenersRef.current.delete(listener);
-        };
+  const hasNotifications = Boolean(options.notifications);
+  const hasDialogs = Boolean(options.dialogs);
+  const hasFilesystem = Boolean(options.filesystem);
+  const hasFilesystemExecuteFile = Boolean(options.filesystem?.executeFile);
+  const hasFilesystemQueryFileOptions = Boolean(options.filesystem?.queryFileOptions);
+
+  return useMemo<PluginContext>(() => {
+    const context: PluginContext = {
+      document: {
+        getSchema: () => activeSchemaRef.current,
+        replaceSchema: (schema) => replaceSchemaRef.current(schema),
+        patchSelectedNode: {
+          props: (patch) => patchSelectedNodeRef.current.props?.(patch),
+          children: (children) => patchSelectedNodeRef.current.children?.(children),
+          columns: (columns) => patchSelectedNodeRef.current.columns?.(columns),
+          style: (patch) => patchSelectedNodeRef.current.style?.(patch),
+          events: (patch) => patchSelectedNodeRef.current.events?.(patch),
+          logic: (patch) => patchSelectedNodeRef.current.logic?.(patch),
+        },
+        subscribe: (listener) => {
+          documentListenersRef.current.add(listener);
+          listener(activeSchemaRef.current);
+          return () => {
+            documentListenersRef.current.delete(listener);
+          };
+        },
       },
-    },
-    selection: {
-      getSelectedNode: () => selectedNodeRef.current,
-      getSelectedNodeId: () => selectedNodeIdRef.current,
-      subscribe: (listener) => {
-        selectionListenersRef.current.add(listener);
-        listener(selectedNodeIdRef.current);
-        return () => {
-          selectionListenersRef.current.delete(listener);
-        };
+      selection: {
+        getSelectedNode: () => selectedNodeRef.current,
+        getSelectedNodeId: () => selectedNodeIdRef.current,
+        subscribe: (listener) => {
+          selectionListenersRef.current.add(listener);
+          listener(selectedNodeIdRef.current);
+          return () => {
+            selectionListenersRef.current.delete(listener);
+          };
+        },
       },
-    },
-    commands: {
-      execute: options.executeCommand,
-    },
-    ...(options.notifications ? { notifications: options.notifications } : {}),
-    ...(options.dialogs ? { dialogs: options.dialogs } : {}),
-    ...(options.filesystem ? { filesystem: options.filesystem } : {}),
-  }), [
-    options.dialogs,
-    options.executeCommand,
-    options.filesystem,
-    options.notifications,
-    options.patchSelectedNode,
-    options.replaceSchema,
+      commands: {
+        execute: (...args) => {
+          const [commandId, payload] = args;
+          return args.length > 1
+            ? executeCommandRef.current(commandId, payload)
+            : executeCommandRef.current(commandId);
+        },
+      },
+    };
+
+    if (hasNotifications) {
+      context.notifications = {
+        info: (message) => notificationsRef.current?.info?.(message),
+        success: (message) => notificationsRef.current?.success?.(message),
+        warning: (message) => notificationsRef.current?.warning?.(message),
+        error: (message) => notificationsRef.current?.error?.(message),
+      };
+    }
+
+    if (hasDialogs) {
+      context.dialogs = {
+        confirm: async (message) => (await dialogsRef.current?.confirm?.(message)) ?? false,
+        prompt: async (message, defaultValue) =>
+          (await dialogsRef.current?.prompt?.(message, defaultValue)) ?? null,
+      };
+    }
+
+    if (hasFilesystem) {
+      context.filesystem = {
+        createFile: (name, fileType, content, parentId) =>
+          filesystemRef.current!.createFile(name, fileType, content, parentId),
+        readFile: (fileId) => filesystemRef.current!.readFile(fileId),
+        writeFile: (fileId, content) => filesystemRef.current!.writeFile(fileId, content),
+        deleteFile: (fileId) => filesystemRef.current!.deleteFile(fileId),
+        ...(hasFilesystemExecuteFile
+          ? {
+              executeFile: (fileId, request, executionOptions) =>
+                filesystemRef.current!.executeFile!(fileId, request, executionOptions),
+            }
+          : {}),
+        ...(hasFilesystemQueryFileOptions
+          ? {
+              queryFileOptions: (type) => filesystemRef.current?.queryFileOptions?.(type) ?? [],
+            }
+          : {}),
+      };
+    }
+
+    return context;
+  }, [
+    hasDialogs,
+    hasFilesystem,
+    hasFilesystemExecuteFile,
+    hasFilesystemQueryFileOptions,
+    hasNotifications,
   ]);
 }

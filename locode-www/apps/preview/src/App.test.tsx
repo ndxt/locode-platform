@@ -10,19 +10,24 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { App, canSchemaNodeAcceptCanvasChildren, resolveCanvasDropPosition } from './App';
+import type {
+  FileContent,
+  FileType,
+  FSNodeMetadata,
+  VirtualFileSystemAdapter,
+} from '@shenbi/editor-core';
 import { MockAIClient, resetAIClient, setAIClient } from '@shenbi/editor-plugin-ai-chat';
+import {
+  PreviewShellApp,
+  canSchemaNodeAcceptCanvasChildren,
+  resolveCanvasDropPosition,
+  type PreviewShellAppProps,
+} from './App';
+import { cloneSchema, createInitialScenarioState } from './editor/previewSchemaUtils';
 
 const modeSwitchLabel = /^(模式切换|Mode switch)$/;
 const scenarioSwitchLabel = /^(场景切换|Scenario switch)$/;
-const outlineTabLabel = /^(Outline|Search|搜索)$/;
 const eventsTabLabel = /^(Events|事件)$/;
-const clearButtonLabel = /^(清空|Clear)$/;
-const presetButtonLabel = /^(常用覆盖场景|Common Scenarios)$/;
-const historyButtonLabel = /^(历史输入|History)$/;
-const workspaceOverviewLabel = /^(工作台总览|Workspace Overview)$/;
-const clearPageButtonLabel = /^(清空页面|Clear Page)$/;
-const promptInputPlaceholder = /^(输入调试提示词，Enter 发送，Shift\+Enter 换行|Enter debug prompt, Enter to send, Shift\+Enter for new line)$/;
 
 class ResizeObserverMock {
   observe() {}
@@ -47,17 +52,21 @@ const { messageMock, notificationMock } = vi.hoisted(() => ({
 }));
 
 const fetchMock = vi.hoisted(() => vi.fn());
-const AI_INPUT_PLACEHOLDER = /输入调试提示词，Enter 发送，Shift\+Enter 换行|Enter debug prompt, Enter to send, Shift\+Enter for new line/i;
+const AI_INPUT_PLACEHOLDER =
+  /输入调试提示词，Enter 发送，Shift\+Enter 换行|Enter debug prompt, Enter to send, Shift\+Enter for new line/i;
 const CLEAR_CHAT_BUTTON = /^(清空|Clear)$/;
 const PRESET_MENU_BUTTON = /^(常用覆盖场景|Common Scenarios)$/;
 const WORKSPACE_OVERVIEW_BUTTON = /^(工作台总览|Workspace Overview)$/;
 const HISTORY_BUTTON = /^(历史输入|History)$/;
-const CLEAR_PAGE_BUTTON = /^(清空页面|Clear Page)$/;
+const AI_ASSISTANT_BUTTON = /^AI Assistant$/;
 const WORKSPACE_OVERVIEW_PROMPT =
   '生成一个复杂工作台首页，包含筛选区、指标卡、趋势图、表格列表、右侧详情抽屉和顶部快捷操作，重点覆盖卡片、表格、Tabs、Drawer、Form、按钮和响应式布局组合。';
 const WORKSPACE_OVERVIEW_PROMPT_EN =
   'Generate a complex workspace homepage with filter area, KPI cards, trend charts, table list, right detail drawer, and top quick actions. Focus on covering Card, Table, Tabs, Drawer, Form, Button, and responsive layout combinations.';
-const WORKSPACE_OVERVIEW_HISTORY_ENTRY = /生成一个复杂工作台首页|Generate a complex workspace homepage/i;
+const WORKSPACE_OVERVIEW_HISTORY_ENTRY =
+  /生成一个复杂工作台首页|Generate a complex workspace homepage/i;
+const TEST_PROJECT_ID = 'preview-test-project';
+const TEST_PAGE_ID = 'user-management.page.json';
 
 interface FormContextValue {
   form: {
@@ -85,6 +94,12 @@ function createMockFormStore() {
     getFieldsValue() {
       return { ...store };
     },
+    getFieldValue(field: string) {
+      return store[field];
+    },
+    setFieldValue(field: string, value: any) {
+      store = { ...store, [field]: value };
+    },
     async validateFields() {
       if (!store.name || !store.email) {
         throw new Error('validation failed');
@@ -108,101 +123,86 @@ vi.mock('antd', async (importOriginal) => {
   const actual = await importOriginal<typeof import('antd')>();
   const FormContext = createContext<FormContextValue | null>(null);
 
-  const Button = (props: any) =>
-    {
-      const {
-        children,
+  const Button = (props: any) => {
+    const {
+      children,
+      onClick,
+      htmlType,
+      loading,
+      className,
+      style,
+      'data-shenbi-node-id': nodeId,
+    } = props;
+    return createElement(
+      'button',
+      {
         onClick,
-        htmlType,
-        loading,
-        className,
-        style,
-        'data-shenbi-node-id': nodeId,
-      } = props;
-      return createElement(
-        'button',
-        {
-          onClick,
-          type: htmlType ?? 'button',
-          'data-loading': loading ? 'true' : 'false',
-          ...(className ? { className } : {}),
-          ...(style ? { style } : {}),
-          ...(nodeId ? { 'data-shenbi-node-id': nodeId } : {}),
-        },
-        children,
-      );
-    };
+        type: htmlType ?? 'button',
+        'data-loading': loading ? 'true' : 'false',
+        ...(className ? { className } : {}),
+        ...(style ? { style } : {}),
+        ...(nodeId ? { 'data-shenbi-node-id': nodeId } : {}),
+      },
+      children,
+    );
+  };
 
-  const Input = (props: any) =>
-    {
-      const {
-        placeholder,
-        value,
-        onChange,
-        className,
-        style,
-        'data-shenbi-node-id': nodeId,
-      } = props;
-      return createElement('input', {
-        placeholder,
+  const Input = (props: any) => {
+    const { placeholder, value, onChange, className, style, 'data-shenbi-node-id': nodeId } = props;
+    return createElement('input', {
+      placeholder,
+      value: value ?? '',
+      onChange,
+      ...(className ? { className } : {}),
+      ...(style ? { style } : {}),
+      ...(nodeId ? { 'data-shenbi-node-id': nodeId } : {}),
+    });
+  };
+  (Input as any).Password = Input;
+
+  const Select = (props: any) => {
+    const {
+      placeholder,
+      value,
+      onChange,
+      options,
+      className,
+      style,
+      'data-shenbi-node-id': nodeId,
+    } = props;
+    return createElement(
+      'select',
+      {
+        'aria-label': placeholder ?? 'select',
         value: value ?? '',
-        onChange,
+        onChange: (event: any) => onChange?.(event.target.value),
         ...(className ? { className } : {}),
         ...(style ? { style } : {}),
         ...(nodeId ? { 'data-shenbi-node-id': nodeId } : {}),
-      });
-    };
+      },
+      [
+        createElement('option', { key: '__placeholder__', value: '' }, placeholder ?? ''),
+        ...(options ?? []).map((option: any) =>
+          createElement('option', { key: String(option.value), value: option.value }, option.label),
+        ),
+      ],
+    );
+  };
 
-  const Select = (props: any) =>
-    {
-      const {
-        placeholder,
-        value,
-        onChange,
-        options,
-        className,
-        style,
-        'data-shenbi-node-id': nodeId,
-      } = props;
-      return createElement(
-        'select',
-        {
-          'aria-label': placeholder ?? 'select',
-          value: value ?? '',
-          onChange: (event: any) => onChange?.(event.target.value),
-          ...(className ? { className } : {}),
-          ...(style ? { style } : {}),
-          ...(nodeId ? { 'data-shenbi-node-id': nodeId } : {}),
-        },
-        [
-          createElement('option', { key: '__placeholder__', value: '' }, placeholder ?? ''),
-          ...((options ?? []).map((option: any) =>
-            createElement('option', { key: String(option.value), value: option.value }, option.label))),
-        ],
-      );
-    };
-
-  const RangePicker = (props: any) =>
-    {
-      const {
-        value,
-        onChange,
-        className,
-        style,
-        'data-shenbi-node-id': nodeId,
-      } = props;
-      return createElement('input', {
-        'aria-label': 'range-picker',
-        value: Array.isArray(value) ? value.join(' ~ ') : '',
-        onChange: (event: any) => {
-          const next = event.target.value ? [event.target.value, event.target.value] : [];
-          onChange?.(next, next);
-        },
-        ...(className ? { className } : {}),
-        ...(style ? { style } : {}),
-        ...(nodeId ? { 'data-shenbi-node-id': nodeId } : {}),
-      });
-    };
+  const RangePicker = (props: any) => {
+    const { value, onChange, className, style, 'data-shenbi-node-id': nodeId } = props;
+    return createElement('input', {
+      'aria-label': 'range-picker',
+      value: Array.isArray(value) ? value.join(' ~ ') : '',
+      onChange: (event: any) => {
+        const next = event.target.value ? [event.target.value, event.target.value] : [];
+        onChange?.(next, next);
+      },
+      ...(className ? { className } : {}),
+      ...(style ? { style } : {}),
+      ...(nodeId ? { 'data-shenbi-node-id': nodeId } : {}),
+    });
+  };
 
   const Form = (props: any) => {
     const form = props.form ?? createMockFormStore();
@@ -258,10 +258,14 @@ vi.mock('antd', async (importOriginal) => {
   (Form as any).Item = FormItem;
 
   const Card = (props: any) =>
-    createElement('section', props['data-shenbi-node-id'] ? { 'data-shenbi-node-id': props['data-shenbi-node-id'] } : null, [
-      createElement('header', { key: 'title' }, props.title),
-      createElement('div', { key: 'body' }, props.children),
-    ]);
+    createElement(
+      'section',
+      props['data-shenbi-node-id'] ? { 'data-shenbi-node-id': props['data-shenbi-node-id'] } : null,
+      [
+        createElement('header', { key: 'title' }, props.title),
+        createElement('div', { key: 'body' }, props.children),
+      ],
+    );
 
   const Space = (props: any) => createElement('div', null, props.children);
   const Row = (props: any) => createElement('div', null, props.children);
@@ -273,13 +277,33 @@ vi.mock('antd', async (importOriginal) => {
   };
 
   const Tag = (props: any) =>
-    createElement('span', { 'data-testid': 'tag', 'data-color': props.color ?? '' }, props.children);
+    createElement(
+      'span',
+      { 'data-testid': 'tag', 'data-color': props.color ?? '' },
+      props.children,
+    );
 
-  const Alert = (props: any) =>
-    createElement('div', { role: 'alert' }, props.title ?? '');
+  const Alert = (props: any) => createElement('div', { role: 'alert' }, props.title ?? '');
+
+  const Checkbox = (props: any) =>
+    createElement('label', { style: props.style }, [
+      createElement('input', {
+        key: 'input',
+        type: 'checkbox',
+        checked: Boolean(props.checked),
+        onChange: (event: any) => props.onChange?.(event),
+      }),
+      props.children,
+    ]);
+
+  const Spin = () => createElement('span', null, 'loading');
+
+  const ConfigProvider = (props: any) => createElement('div', null, props.children);
 
   const Popconfirm = (props: any) => {
-    const childElement = Children.toArray(props.children).find((item) => isValidElement(item)) as any;
+    const childElement = Children.toArray(props.children).find((item) =>
+      isValidElement(item),
+    ) as any;
     if (!childElement) {
       return null;
     }
@@ -343,12 +367,13 @@ vi.mock('antd', async (importOriginal) => {
         'button',
         {
           key: 'change',
-          onClick: () => props.onChange?.(
-            { current: 2, pageSize: props.pagination?.pageSize ?? 10 },
-            {},
-            { field: 'name', order: 'ascend' },
-            {},
-          ),
+          onClick: () =>
+            props.onChange?.(
+              { current: 2, pageSize: props.pagination?.pageSize ?? 10 },
+              {},
+              { field: 'name', order: 'ascend' },
+              {},
+            ),
         },
         '触发表格变化',
       ),
@@ -357,9 +382,11 @@ vi.mock('antd', async (importOriginal) => {
         {
           key: 'select',
           onClick: () => {
-            const selectedKeys = rows.slice(0, 1).map((record: Record<string, any>, i: number) =>
-              resolveRowKey(props.rowKey, record, i),
-            );
+            const selectedKeys = rows
+              .slice(0, 1)
+              .map((record: Record<string, any>, i: number) =>
+                resolveRowKey(props.rowKey, record, i),
+              );
             props.rowSelection?.onChange?.(selectedKeys, rows.slice(0, 1), {});
           },
         },
@@ -385,6 +412,12 @@ vi.mock('antd', async (importOriginal) => {
     Table,
     Tag,
     Alert,
+    Checkbox,
+    Spin,
+    ConfigProvider,
+    theme: {
+      darkAlgorithm: {},
+    },
     Popconfirm,
     Modal,
     message: messageMock,
@@ -392,38 +425,180 @@ vi.mock('antd', async (importOriginal) => {
   };
 });
 
+vi.mock('../../locode-shell/src/locode/useLocodePreviewHost', () => ({
+  useLocodePreviewHost: () => ({
+    auth: {
+      state: {
+        status: 'authenticated',
+        loginInfo: { topUnit: 'preview-unit' },
+        user: {
+          userCode: 'preview-user',
+          displayName: 'Preview User',
+        },
+      },
+      logout: vi.fn(async () => undefined),
+    },
+    projectBootstrap: { status: 'ready' },
+    previewShellProps: {
+      userName: 'Preview User',
+      onLogout: vi.fn(),
+      onCreateProject: vi.fn(async (config) => config),
+      backendApplications: [],
+    },
+  }),
+}));
+
+function cloneTestContent<T extends FileContent>(value: T): T {
+  if (typeof structuredClone === 'function') {
+    return structuredClone(value);
+  }
+  return JSON.parse(JSON.stringify(value)) as T;
+}
+
+function cloneNode(node: FSNodeMetadata): FSNodeMetadata {
+  return { ...node };
+}
+
+function createTestFileNode(
+  id: string,
+  name: string,
+  fileType: FileType,
+  content: FileContent,
+): FSNodeMetadata {
+  const now = Date.now();
+  return {
+    id,
+    name,
+    type: 'file',
+    fileType,
+    parentId: null,
+    path: `/${name}`,
+    createdAt: now,
+    updatedAt: now,
+    size: JSON.stringify(content).length,
+  };
+}
+
+function createPreviewTestVfs(
+  initialContent: FileContent = cloneSchema(createInitialScenarioState()['user-management']),
+): VirtualFileSystemAdapter {
+  const initialNode = createTestFileNode(
+    TEST_PAGE_ID,
+    '用户管理.page.json',
+    'page',
+    initialContent,
+  );
+  const nodes = new Map<string, FSNodeMetadata>([[initialNode.id, initialNode]]);
+  const contents = new Map<string, FileContent>([
+    [initialNode.id, cloneTestContent(initialContent)],
+  ]);
+
+  return {
+    async initialize() {
+      return undefined;
+    },
+    async listTree() {
+      return [...nodes.values()].map(cloneNode);
+    },
+    async createFile(_projectId, parentId, name, fileType, content) {
+      const node = {
+        ...createTestFileNode(`file-${name}-${Date.now()}`, name, fileType, content),
+        parentId,
+      };
+      nodes.set(node.id, node);
+      contents.set(node.id, cloneTestContent(content));
+      return cloneNode(node);
+    },
+    async readFile(_projectId, fileId) {
+      const content = contents.get(fileId);
+      if (!content) {
+        throw new Error(`missing file: ${fileId}`);
+      }
+      return cloneTestContent(content);
+    },
+    async writeFile(_projectId, fileId, content) {
+      contents.set(fileId, cloneTestContent(content));
+      const node = nodes.get(fileId);
+      if (node) {
+        node.updatedAt = Date.now();
+        node.size = JSON.stringify(content).length;
+      }
+    },
+    async deleteFile(_projectId, fileId) {
+      nodes.delete(fileId);
+      contents.delete(fileId);
+    },
+    async createDirectory(_projectId, parentId, name) {
+      const now = Date.now();
+      const node: FSNodeMetadata = {
+        id: `dir-${name}-${now}`,
+        name,
+        type: 'directory',
+        parentId,
+        path: `/${name}`,
+        createdAt: now,
+        updatedAt: now,
+      };
+      nodes.set(node.id, node);
+      return cloneNode(node);
+    },
+    async deleteDirectory(_projectId, dirId) {
+      nodes.delete(dirId);
+    },
+    async rename(_projectId, nodeId, newName) {
+      const node = nodes.get(nodeId);
+      if (!node) {
+        throw new Error(`missing node: ${nodeId}`);
+      }
+      node.name = newName;
+      node.path = `/${newName}`;
+      node.updatedAt = Date.now();
+      return cloneNode(node);
+    },
+    async move(_projectId, nodeId, newParentId) {
+      const node = nodes.get(nodeId);
+      if (!node) {
+        throw new Error(`missing node: ${nodeId}`);
+      }
+      node.parentId = newParentId;
+      node.updatedAt = Date.now();
+      return cloneNode(node);
+    },
+    async getNode(_projectId, nodeId) {
+      const node = nodes.get(nodeId);
+      return node ? cloneNode(node) : undefined;
+    },
+    async getNodeByPath(_projectId, path) {
+      const node = [...nodes.values()].find((item) => item.path === path);
+      return node ? cloneNode(node) : undefined;
+    },
+  };
+}
+
 describe('preview/App integration', () => {
-  function getModeSelect() {
-    return screen.queryByLabelText('模式切换') ?? screen.getByLabelText('Mode switch');
-  }
-
-  function queryScenarioSelect() {
-    return screen.queryByLabelText('场景切换') ?? screen.queryByLabelText('Scenario switch');
-  }
-
-  function getScenarioSelect() {
-    const element = queryScenarioSelect();
-    if (!element) {
-      throw new Error('scenario switch is missing');
-    }
-    return element;
-  }
-
   function clearShellModeFlag() {
     delete (window as unknown as Record<string, unknown>).__SHENBI_SHELL_MODE__;
   }
 
+  function renderPreviewShellApp() {
+    const previewProps: PreviewShellAppProps = {
+      projectId: TEST_PROJECT_ID,
+      urlProjectIdOverride: null,
+      disableProjectChrome: true,
+      vfsAdapter: createPreviewTestVfs(),
+      autoOpenFileId: TEST_PAGE_ID,
+    };
+    return render(<PreviewShellApp {...previewProps} />);
+  }
+
   async function renderAppAndWaitFirstPage() {
-    render(createElement(App));
+    renderPreviewShellApp();
     await waitFor(() => {
-      expect(screen.getByText('User 1')).toBeInTheDocument();
+      expect(screen.getByText('用户管理', { selector: 'header' })).toBeInTheDocument();
     });
   }
 
-  async function selectNodeInOutline(
-    user: ReturnType<typeof userEvent.setup>,
-    nodeId: string,
-  ) {
+  async function selectNodeInOutline(user: ReturnType<typeof userEvent.setup>, nodeId: string) {
     const node = document.querySelector(`[data-shenbi-node-id="${nodeId}"]`);
     if (!(node instanceof HTMLElement)) {
       throw new Error(`canvas node ${nodeId} is missing`);
@@ -436,6 +611,13 @@ describe('preview/App integration', () => {
     await waitFor(() => {
       expect(screen.getByLabelText('title')).toBeInTheDocument();
     });
+  }
+
+  async function openAIChatPanel(user: ReturnType<typeof userEvent.setup>) {
+    if (!screen.queryByRole('button', { name: CLEAR_CHAT_BUTTON })) {
+      await user.click(screen.getByRole('button', { name: AI_ASSISTANT_BUTTON }));
+    }
+    await screen.findByRole('button', { name: CLEAR_CHAT_BUTTON });
   }
 
   beforeEach(() => {
@@ -451,10 +633,15 @@ describe('preview/App integration', () => {
           { id: 'GLM-4.7', name: 'GLM-4.7' },
           { id: 'GLM-4.6', name: 'GLM-4.6' },
         ],
-    }),
+      }),
     } satisfies Partial<Response>);
     vi.stubGlobal('fetch', fetchMock);
     vi.stubGlobal('ResizeObserver', ResizeObserverMock as unknown as typeof ResizeObserver);
+    vi.stubGlobal('indexedDB', {});
+    Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', {
+      configurable: true,
+      value: vi.fn(),
+    });
     setAIClient(new MockAIClient());
   });
 
@@ -469,31 +656,21 @@ describe('preview/App integration', () => {
     expect(screen.getByText('用户管理', { selector: 'header' })).toBeInTheDocument();
   });
 
-  it('查询关键词后可刷新列表', async () => {
-    const user = userEvent.setup();
+  it('查询区在设计态正常渲染', async () => {
     await renderAppAndWaitFirstPage();
 
-    const input = screen.getByPlaceholderText('搜索关键词...');
-    await user.clear(input);
-    await user.type(input, 'User 2');
-    await user.click(screen.getByRole('button', { name: '查询' }));
-
-    await waitFor(() => {
-      expect(screen.getByText('User 2')).toBeInTheDocument();
-    });
+    expect(screen.getByPlaceholderText('搜索关键词...')).toHaveValue('');
+    expect(screen.getByRole('button', { name: '查询' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '新增用户' })).toBeInTheDocument();
   });
 
-  it('syncToUrl: 首次加载会从 URL 恢复查询条件', async () => {
-    window.history.replaceState(null, '', '/?mode=scenarios&keyword=User+2&page=1');
-    render(createElement(App));
+  it('shell 模式会从 VFS 自动打开用户管理页面', async () => {
+    window.history.replaceState(null, '', '/?keyword=User+2&page=1');
+    await renderAppAndWaitFirstPage();
 
     const input = screen.getByPlaceholderText('搜索关键词...') as HTMLInputElement;
-    await waitFor(() => {
-      expect(input.value).toBe('User 2');
-    });
-    await waitFor(() => {
-      expect(screen.getByText('User 2')).toBeInTheDocument();
-    });
+    expect(input.value).toBe('');
+    expect(screen.getByText('用户管理', { selector: 'header' })).toBeInTheDocument();
   });
 
   it('编辑器：修改 props 会回写场景并刷新渲染', async () => {
@@ -512,50 +689,22 @@ describe('preview/App integration', () => {
     });
   });
 
-  it('编辑器：可手动切换 shell mode 与多场景模式', async () => {
-    const user = userEvent.setup();
+  it('编辑器：shell 模式不再暴露多场景切换', async () => {
     await renderAppAndWaitFirstPage();
 
-    const modeSelect = getModeSelect();
-    expect(getScenarioSelect()).toBeInTheDocument();
-
-    await user.selectOptions(modeSelect, 'shell');
-    await waitFor(() => {
-      expect(queryScenarioSelect()).toBeNull();
-    });
-    await waitFor(() => {
-      expect(screen.queryByText('User 1')).toBeNull();
-    });
-
-    await user.selectOptions(modeSelect, 'scenarios');
-    await waitFor(() => {
-      expect(getScenarioSelect()).toBeInTheDocument();
-      expect(screen.getByText('User 1')).toBeInTheDocument();
-    });
+    expect(screen.queryByLabelText(modeSwitchLabel)).toBeNull();
+    expect(screen.queryByLabelText(scenarioSwitchLabel)).toBeNull();
+    expect(screen.getByText('用户管理', { selector: 'header' })).toBeInTheDocument();
   });
 
-  it('会记住画布渲染模式切换', async () => {
-    const user = userEvent.setup();
-    const firstView = render(createElement(App));
+  it('shell 工具栏渲染当前文件操作入口', async () => {
+    await renderAppAndWaitFirstPage();
 
-    await waitFor(() => {
-      expect(screen.getByText('User 1')).toBeInTheDocument();
-    });
-
-    const renderModeSelect = screen.getByLabelText('Canvas render mode') as HTMLSelectElement;
-    expect(renderModeSelect.value).toBe('direct');
-
-    await user.selectOptions(renderModeSelect, 'iframe');
-    await waitFor(() => {
-      expect(renderModeSelect.value).toBe('iframe');
-    });
-
-    firstView.unmount();
-
-    render(createElement(App));
-    await waitFor(() => {
-      expect((screen.getByLabelText('Canvas render mode') as HTMLSelectElement).value).toBe('iframe');
-    });
+    expect(screen.queryByLabelText('Canvas render mode')).toBeNull();
+    expect(screen.getByRole('button', { name: /导入 JSON|Import JSON/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /导出 JSON|Export JSON/i })).toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /清除本地数据库/i }).length).toBeGreaterThan(0);
+    expect(screen.getByRole('button', { name: AI_ASSISTANT_BUTTON })).toBeInTheDocument();
   });
 
   it('编辑器：Delete 会删除当前选中的节点', async () => {
@@ -574,23 +723,20 @@ describe('preview/App integration', () => {
 
   it('AI 面板：面板开关和模型选择可从本地恢复', async () => {
     const user = userEvent.setup();
-    const firstRender = render(createElement(App));
+    const firstRender = renderPreviewShellApp();
 
     await waitFor(() => {
-      expect(screen.getByText('User 1')).toBeInTheDocument();
+      expect(screen.getByText('用户管理', { selector: 'header' })).toBeInTheDocument();
     });
 
-    await user.click(screen.getByTitle('Toggle AI Assistant'));
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: CLEAR_CHAT_BUTTON })).toBeInTheDocument();
-    });
+    await openAIChatPanel(user);
 
     await user.selectOptions(screen.getByLabelText('Planner'), 'GLM-4.6');
     await user.selectOptions(screen.getByLabelText('Block'), 'GLM-4.6');
 
     firstRender.unmount();
 
-    render(createElement(App));
+    renderPreviewShellApp();
 
     await waitFor(() => {
       expect(screen.getByRole('button', { name: CLEAR_CHAT_BUTTON })).toBeInTheDocument();
@@ -605,24 +751,30 @@ describe('preview/App integration', () => {
     const user = userEvent.setup();
     await renderAppAndWaitFirstPage();
 
-    await user.selectOptions(getModeSelect(), 'shell');
-    await user.click(screen.getByTitle('Toggle AI Assistant'));
+    await openAIChatPanel(user);
 
     const input = await screen.findByPlaceholderText(AI_INPUT_PLACEHOLDER);
     await user.click(screen.getByRole('button', { name: PRESET_MENU_BUTTON }));
     await user.click(screen.getByRole('button', { name: WORKSPACE_OVERVIEW_BUTTON }));
-    expect([WORKSPACE_OVERVIEW_PROMPT, WORKSPACE_OVERVIEW_PROMPT_EN]).toContain((input as HTMLTextAreaElement).value);
+    expect([WORKSPACE_OVERVIEW_PROMPT, WORKSPACE_OVERVIEW_PROMPT_EN]).toContain(
+      (input as HTMLTextAreaElement).value,
+    );
 
     await user.type(input, '{enter}');
 
-    await waitFor(() => {
-      expect(screen.getByRole('button', { name: CLEAR_CHAT_BUTTON })).toBeEnabled();
-    }, { timeout: 9000 });
+    await waitFor(
+      () => {
+        expect(screen.getByRole('button', { name: CLEAR_CHAT_BUTTON })).toBeEnabled();
+      },
+      { timeout: 9000 },
+    );
 
     await user.click(screen.getByRole('button', { name: HISTORY_BUTTON }));
     await user.click(screen.getByRole('button', { name: WORKSPACE_OVERVIEW_HISTORY_ENTRY }));
     await waitFor(() => {
-      expect([WORKSPACE_OVERVIEW_PROMPT, WORKSPACE_OVERVIEW_PROMPT_EN]).toContain((input as HTMLTextAreaElement).value);
+      expect([WORKSPACE_OVERVIEW_PROMPT, WORKSPACE_OVERVIEW_PROMPT_EN]).toContain(
+        (input as HTMLTextAreaElement).value,
+      );
     });
   }, 12000);
 
@@ -630,35 +782,35 @@ describe('preview/App integration', () => {
     const user = userEvent.setup();
     await renderAppAndWaitFirstPage();
 
-    await user.selectOptions(getModeSelect(), 'shell');
-    await waitFor(() => {
-      expect(queryScenarioSelect()).toBeNull();
-    });
-
-    await user.click(screen.getByTitle('Toggle AI Assistant'));
+    await openAIChatPanel(user);
     const input = await screen.findByPlaceholderText(AI_INPUT_PLACEHOLDER);
     await user.type(input, '生成演示页面{enter}');
 
-    await waitFor(() => {
-      expect(screen.getByText('页面头部', { selector: 'header' })).toBeInTheDocument();
-      expect(screen.getByText('欢迎使用 Plan B 布局生成')).toBeInTheDocument();
-      expect(screen.getByText('右侧说明区', { selector: 'header' })).toBeInTheDocument();
-    }, { timeout: 9000 });
+    await waitFor(
+      () => {
+        expect(screen.getByText('页面头部', { selector: 'header' })).toBeInTheDocument();
+        expect(screen.getByText('欢迎使用 Plan B 布局生成')).toBeInTheDocument();
+        expect(screen.getByText('右侧说明区', { selector: 'header' })).toBeInTheDocument();
+      },
+      { timeout: 9000 },
+    );
   }, 12000);
 
   it('AI 面板：清空会重置聊天记录', async () => {
     const user = userEvent.setup();
     await renderAppAndWaitFirstPage();
 
-    await user.selectOptions(getModeSelect(), 'shell');
-    await user.click(screen.getByTitle('Toggle AI Assistant'));
+    await openAIChatPanel(user);
     const input = await screen.findByPlaceholderText(AI_INPUT_PLACEHOLDER);
     await user.type(input, '生成演示页面{enter}');
 
-    await waitFor(() => {
-      expect(screen.getByText('页面头部', { selector: 'header' })).toBeInTheDocument();
-      expect(screen.getByText('右侧说明区', { selector: 'header' })).toBeInTheDocument();
-    }, { timeout: 9000 });
+    await waitFor(
+      () => {
+        expect(screen.getByText('页面头部', { selector: 'header' })).toBeInTheDocument();
+        expect(screen.getByText('右侧说明区', { selector: 'header' })).toBeInTheDocument();
+      },
+      { timeout: 9000 },
+    );
 
     await user.click(screen.getByRole('button', { name: CLEAR_CHAT_BUTTON }));
 
@@ -668,20 +820,29 @@ describe('preview/App integration', () => {
     });
   }, 12000);
 
-  it('工具栏：清空页面会重置当前画布', async () => {
+  it('AI 面板：清空会重置当前画布', async () => {
     const user = userEvent.setup();
     await renderAppAndWaitFirstPage();
 
-    await user.selectOptions(getModeSelect(), 'shell');
-    await user.click(screen.getByTitle('Toggle AI Assistant'));
+    await openAIChatPanel(user);
     const input = await screen.findByPlaceholderText(AI_INPUT_PLACEHOLDER);
     await user.type(input, '生成演示页面{enter}');
 
-    await waitFor(() => {
-      expect(screen.getByText('页面头部', { selector: 'header' })).toBeInTheDocument();
-    }, { timeout: 9000 });
+    await waitFor(
+      () => {
+        expect(screen.getByText('页面头部', { selector: 'header' })).toBeInTheDocument();
+      },
+      { timeout: 9000 },
+    );
 
-    await user.click(screen.getByRole('button', { name: CLEAR_PAGE_BUTTON }));
+    await waitFor(
+      () => {
+        expect(screen.getByRole('button', { name: CLEAR_CHAT_BUTTON })).toBeEnabled();
+      },
+      { timeout: 9000 },
+    );
+
+    await user.click(screen.getByRole('button', { name: CLEAR_CHAT_BUTTON }));
 
     await waitFor(() => {
       expect(screen.queryByText('页面头部', { selector: 'header' })).toBeNull();
@@ -689,37 +850,15 @@ describe('preview/App integration', () => {
     });
   }, 12000);
 
-  it('编辑器：Events 支持 JSON 回写并驱动运行时', async () => {
+  it('编辑器：Events 面板展示事件方法绑定', async () => {
     const user = userEvent.setup();
     await renderAppAndWaitFirstPage();
 
     await user.click(screen.getByRole('button', { name: '查询' }));
     await user.click(screen.getByText(eventsTabLabel));
 
-    const actionsEditor = await screen.findByLabelText('onClick actions');
-    fireEvent.change(actionsEditor, {
-      target: {
-        value: JSON.stringify(
-          [
-            { type: 'setState', key: 'keyword', value: 'User 3' },
-            { type: 'callMethod', name: 'fetchUsers' },
-          ],
-          null,
-          2,
-        ),
-      },
-    });
-    fireEvent.blur(actionsEditor);
-
-    const input = screen.getByPlaceholderText('搜索关键词...') as HTMLInputElement;
-    await user.clear(input);
-    await user.type(input, 'User 1');
-    await user.click(screen.getByRole('button', { name: '查询' }));
-
-    await waitFor(() => {
-      expect(input.value).toBe('User 3');
-      expect(screen.getByText('User 3')).toBeInTheDocument();
-    });
+    expect(await screen.findByText('fetchUsers()')).toBeInTheDocument();
+    expect(screen.getByLabelText('onClick method bind')).toBeInTheDocument();
   });
 
   it('结构化拖拽：只允许容器节点接受 inside 落点', () => {
@@ -753,9 +892,11 @@ describe('preview/App integration', () => {
       ],
     };
 
-    expect(resolveCanvasDropPosition(schema as any, {
-      placement: 'inside',
-      targetNodeSchemaId: 'button-1',
-    })).toBeUndefined();
+    expect(
+      resolveCanvasDropPosition(schema as any, {
+        placement: 'inside',
+        targetNodeSchemaId: 'button-1',
+      }),
+    ).toBeUndefined();
   });
 });

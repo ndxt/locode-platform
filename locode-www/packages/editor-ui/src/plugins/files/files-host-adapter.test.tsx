@@ -12,7 +12,14 @@ function createWorkspace() {
     fsTree: [],
     tabSnapshot: {
       tabs: [
-        { fileId: 'page-1', title: 'Page 1', isDirty: true },
+        {
+          kind: 'file' as const,
+          fileId: 'page-1',
+          filePath: '/page-1.page.json',
+          fileType: 'page' as const,
+          fileName: 'Page 1',
+          isDirty: true,
+        },
       ],
       activeTabId: 'page-1',
     },
@@ -68,10 +75,7 @@ describe('files-host-adapter', () => {
     const panel = plugin.contributes?.primaryPanels?.[0];
     expect(panel).toBeDefined();
     render(<>{panel?.render()}</>);
-    expect(screen.getByText('Files')).toBeInTheDocument();
-    expect(
-      screen.getByText('No files. Click the button above to create one.'),
-    ).toBeInTheDocument();
+    expect(screen.getByText('暂无文件，点击上方按钮创建')).toBeInTheDocument();
   });
 
   it('reads the latest explorer props from hostAdapterRef without recreating the plugin', () => {

@@ -4,12 +4,8 @@ import {
   type FilesHostAdapter,
   useDiagnosticStore,
 } from '@shenbi/editor-ui';
-import {
-  type VirtualFileSystemAdapter,
-} from '@shenbi/editor-core';
-import {
-  createPreviewGitLabSyncAdapter,
-} from '../features/gitlab-sync/createPreviewGitLabSyncAdapter';
+import { type VirtualFileSystemAdapter } from '@shenbi/editor-core';
+import { createPreviewGitLabSyncAdapter } from '../features/gitlab-sync/createPreviewGitLabSyncAdapter';
 import { resolvePreviewPlugins } from '../preview-plugin-registry';
 import type {
   PreviewCanvasState,
@@ -107,7 +103,9 @@ export function usePreviewPlugins({
   const filesHostAdapterRef = useRef<FilesHostAdapter>(
     createWorkspaceFilesHostAdapter(workspace, { problemCountByFileId }),
   );
-  filesHostAdapterRef.current = createWorkspaceFilesHostAdapter(workspace, { problemCountByFileId });
+  filesHostAdapterRef.current = createWorkspaceFilesHostAdapter(workspace, {
+    problemCountByFileId,
+  });
 
   // Only recreate plugins when truly structural properties change:
   // - appMode (shell vs scenarios)
@@ -116,6 +114,9 @@ export function usePreviewPlugins({
   const scenarioWorkspaceDependency = appMode === 'shell' ? null : workspace;
   const scenarioCanvasDependency = appMode === 'shell' ? null : canvas;
   const scenarioProjectDependency = appMode === 'shell' ? null : project;
+  const gitlabProjectId = project.activeProjectConfig?.gitlabProjectId;
+  const gitlabProjectName = project.activeProjectConfig?.projectName;
+  const gitlabBranch = project.activeProjectConfig?.branch;
   const gitlabSyncAdapter = useMemo(
     () =>
       createPreviewGitLabSyncAdapter({
@@ -124,7 +125,15 @@ export function usePreviewPlugins({
         refreshFileTree: () => workspaceRef.current.refreshFsTree(),
         vfs,
       }),
-    [project, vfs],
+    [
+      gitlabBranch,
+      gitlabProjectId,
+      gitlabProjectName,
+      project.activeProjectId,
+      project.handleSelectGitLabProject,
+      project.handleUnbindProject,
+      vfs,
+    ],
   );
 
   return useMemo(() => {
