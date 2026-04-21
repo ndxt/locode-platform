@@ -72,12 +72,14 @@ import SetRoleUser from './operation/setRoleUser.vue'
 const UserTableRef = ref(null)
 const store = useStore()
 const topUnit = computed(() => store.getters.userInfo?.topUnit)
-const isG = computed(() => roleMenu.selected.roleType === 'G')
+const isG = computed(() => roleMenu.selected.roleType === 'F')
 const active = ref('1')
 const reloadRight = async () => {
   await nextTick()
-  if (!isG.value) {
-    active.value === '1' ? await roleUser.reload() : await rolePower.reload()
+  if (active.value === '1') {
+    !isG.value && await roleUser.reload()
+  } else {
+    await rolePower.reload()
   }
 }
 const roleMenu = reactive({
@@ -175,7 +177,10 @@ const rolePower = reactive({
     }
   },
   reload: async () => {
-    const { code, data } = await powerApi.listRolePower(roleMenu.selected.roleCode)
+    const { code, data } = await powerApi.listRolePower({
+      topUnit: topUnit.value,
+      roleCode: roleMenu.selected.roleCode,
+    })
     if (code === 0) {
       rolePower.optIds = data.map(m => m.optApiId)
       rolePower.markParentBlue()
@@ -217,6 +222,7 @@ const rolePower = reactive({
     if (!optApiId) return
     if (checked) {
       const { code } = await powerApi.addRolePower({
+        topUnit: topUnit.value,
         roleCode: roleMenu.selected.roleCode,
         optApiId,
       })

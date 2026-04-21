@@ -33,7 +33,7 @@ const after = async read => {
   const { userCode, userName } = props.user
   Object.assign(formData, { userCode, userName })
 }
-const disabledDate = c => c && c < dayjs().endOf('day')
+const disabledDate = c => c && c < dayjs().startOf('day')
 const submit = async () => {
   await FormRef.value.Form.validateFields()
   loading.value = true
