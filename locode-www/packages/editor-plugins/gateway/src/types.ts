@@ -5,6 +5,7 @@
 import { Position, type Node, type Edge } from '@xyflow/react';
 import type {
   ComponentContract,
+  ContextValueSchema,
   ContractPort,
   PortDataType,
 } from '@shenbi/schema';
@@ -236,6 +237,10 @@ export type GatewayEdge = Edge<{
   sourcePortType?: PortDataType;
 }>;
 
+export interface GatewayDocumentContextSchema {
+  params?: Record<string, ContextValueSchema> | undefined;
+}
+
 /** Document schema for .api.json files */
 export interface GatewayDocumentSchema {
   id: string;
@@ -256,6 +261,7 @@ export interface GatewayDocumentSchema {
     targetHandle: string;
   }>;
   params?: Record<string, unknown> | undefined;
+  contextSchema?: GatewayDocumentContextSchema | undefined;
   meta?: GatewayDocumentMeta | undefined;
   viewport?: { x: number; y: number; zoom: number } | undefined;
 }

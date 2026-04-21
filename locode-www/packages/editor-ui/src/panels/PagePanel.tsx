@@ -13,19 +13,24 @@ import {
   X,
   Code
 } from 'lucide-react';
-import { createPortal } from 'react-dom';
 const LogicOverlay = React.lazy(() => import('@shenbi/editor-plugin-logic-flow').then(m => ({ default: m.LogicOverlay })));
 import { useTranslation } from '@shenbi/i18n';
-import type {
-  PageSchema,
-  StateFieldDef,
-  ComputedFieldDef,
-  DataSourceDef,
-  SyncToUrlDef,
+import {
+  inferContextSchemaFromType,
+  inferContextValueSchemaFromValue,
+  mergeContextValueSchema,
+  type ContextValueSchema,
+  type ContextValueSchemaKind,
+  type PageSchema,
+  type StateFieldDef,
+  type MethodDef,
+  type ComputedFieldDef,
+  type DataSourceDef,
+  type SyncToUrlDef,
 } from '@shenbi/schema';
 import { usePageDebugStore } from '../store/pageDebugStore';
 import { useDiagnosticStore } from '../store/diagnosticStore';
-import { ExpressionInput, type VariableOption } from '@shenbi/expression-input';
+import { ExpressionInput } from '@shenbi/expression-input';
 
 // ---------------------------------------------------------------------------
 // Props
@@ -43,6 +48,77 @@ const EMPTY_BREAKPOINTS: Record<string, true> = {};
 /** 侧栏上下文列表按名称字母序展示（Object.entries 默认为插入顺序） */
 function sortEntriesByKey<T>(entries: readonly [string, T][]): [string, T][] {
   return [...entries].sort((a, b) => a[0].localeCompare(b[0]));
+}
+
+const EDITABLE_CONTEXT_KINDS: ContextValueSchemaKind[] = [
+  'string',
+  'number',
+  'boolean',
+  'object',
+  'array',
+  'any',
+];
+
+function isEditableContextKind(kind: string): kind is ContextValueSchemaKind {
+  return EDITABLE_CONTEXT_KINDS.includes(kind as ContextValueSchemaKind);
+}
+
+function parseDefaultInput(raw: string, mode: 'state' | 'param'): unknown {
+  if (mode === 'state') {
+    try {
+      return JSON.parse(raw);
+    } catch {
+      return raw;
+    }
+  }
+  try {
+    const trimmed = raw.trim();
+    if (
+      (trimmed.startsWith('{') && trimmed.endsWith('}')) ||
+      (trimmed.startsWith('[') && trimmed.endsWith(']'))
+    ) {
+      return JSON.parse(raw);
+    }
+  } catch {
+    // keep as string
+  }
+  return raw;
+}
+
+function getParamContextSchema(
+  schema: PageSchema,
+  name: string,
+  value: unknown,
+): ContextValueSchema {
+  return mergeContextValueSchema(
+    schema.paramsSchema?.[name],
+    inferContextValueSchemaFromValue(value, { type: 'default-value', id: name }),
+  );
+}
+
+function getStateContextSchema(def: StateFieldDef | undefined): ContextValueSchema {
+  return mergeContextValueSchema(
+    def?.schema,
+    inferContextSchemaFromType(def?.type, def?.default),
+  );
+}
+
+function createManualSchema(kind: string, id: string): ContextValueSchema | undefined {
+  return isEditableContextKind(kind)
+    ? {
+        kind,
+        source: { type: 'manual', id },
+      }
+    : undefined;
+}
+
+function formatMethodIo(method: MethodDef): string {
+  const paramsCount = new Set([
+    ...(method.params ?? []),
+    ...Object.keys(method.paramSchema ?? {}),
+  ]).size;
+  const returnKind = method.returnSchema?.kind ?? 'void';
+  return `${paramsCount} params -> ${returnKind}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -147,24 +223,24 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
     if (!newStateKey.trim()) return;
     if (!onPatchSchema) return;
 
-    let parsedDefault: any = newStateDefault;
-    try {
-      parsedDefault = JSON.parse(newStateDefault);
-    } catch {
-      // If it fails to parse as JSON, keep it as string
-    }
+    const parsedDefault = parseDefaultInput(newStateDefault, 'state');
 
     const inferredType = Array.isArray(parsedDefault)
       ? 'array'
       : typeof parsedDefault === 'object' && parsedDefault !== null
         ? 'object'
         : typeof parsedDefault;
+    const inferredSchema = inferContextValueSchemaFromValue(parsedDefault, {
+      type: 'default-value',
+      id: newStateKey.trim(),
+    });
     onPatchSchema({
       state: {
         ...(schema.state ?? {}),
         [newStateKey.trim()]: {
           type: inferredType,
           default: parsedDefault,
+          schema: inferredSchema,
         },
       },
     });
@@ -185,20 +261,21 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
     if (!newParamKey.trim()) return;
     if (!onPatchSchema) return;
 
-    let parsedDefault: any = newParamDefault;
-    try {
-      if ((newParamDefault.trim().startsWith('{') && newParamDefault.trim().endsWith('}')) ||
-        (newParamDefault.trim().startsWith('[') && newParamDefault.trim().endsWith(']'))) {
-        parsedDefault = JSON.parse(newParamDefault);
-      }
-    } catch {
-      // keep as string
-    }
+    const key = newParamKey.trim();
+    const parsedDefault = parseDefaultInput(newParamDefault, 'param');
+    const inferredSchema = inferContextValueSchemaFromValue(parsedDefault, {
+      type: 'default-value',
+      id: key,
+    });
 
     onPatchSchema({
       params: {
         ...(schema.params ?? {}),
-        [newParamKey.trim()]: parsedDefault,
+        [key]: parsedDefault,
+      },
+      paramsSchema: {
+        ...(schema.paramsSchema ?? {}),
+        [key]: inferredSchema,
       },
     });
 
@@ -210,8 +287,10 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
   const handleDeleteParam = (key: string) => {
     if (!onPatchSchema) return;
     const newParams = { ...(schema.params ?? {}) };
+    const newParamsSchema = { ...(schema.paramsSchema ?? {}) };
     delete newParams[key];
-    onPatchSchema({ params: newParams });
+    delete newParamsSchema[key];
+    onPatchSchema({ params: newParams, paramsSchema: newParamsSchema });
   };
 
   const handleAddMethod = () => {
@@ -221,7 +300,12 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
     onPatchSchema({
       methods: {
         ...(schema.methods ?? {}),
-        [name]: { body: [] },
+        [name]: {
+          body: [],
+          params: [],
+          paramSchema: {},
+          returnSchema: { kind: 'void', source: { type: 'method', id: name, label: name } },
+        },
       },
     });
 
@@ -258,7 +342,7 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
                 <DataItem
                   key={name}
                   name={name}
-                  type={typeof value}
+                  type={getParamContextSchema(schema, name, value).kind}
                   value={formatValue(value)}
                   onClick={() => handleOpenOverlay('param', name)}
                   onDelete={onPatchSchema ? () => handleDeleteParam(name) : undefined}
@@ -322,7 +406,7 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
                 <DataItem
                   key={name}
                   name={name}
-                  type={(def as StateFieldDef).type ?? 'any'}
+                  type={getStateContextSchema(def as StateFieldDef).kind}
                   value={formatValue((def as StateFieldDef).default)}
                   onClick={() => handleOpenOverlay('state', name)}
                   onDelete={onPatchSchema ? () => handleDeleteState(name) : undefined}
@@ -388,7 +472,7 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
                     name={name}
                     isFunction={true}
                     type={`${def.body?.length ?? 0} actions`}
-                    value=""
+                    value={formatMethodIo(def)}
                     errorCount={methodErrorCount[name] ?? 0}
                     onClick={() => handleOpenOverlay('method', name)}
                     onDelete={onPatchSchema ? () => handleDeleteMethod(name) : undefined}
@@ -557,7 +641,12 @@ function VariableEditorPanel({
     const val = type === 'state' ? (def as StateFieldDef)?.default : def;
     return typeof val === 'object' ? JSON.stringify(val, null, 2) : String(val ?? '');
   });
-  const [localType, setLocalType] = useState(() => (type === 'state' ? (def as StateFieldDef)?.type : 'any') ?? 'any');
+  const [localType, setLocalType] = useState(() => {
+    if (type === 'state') {
+      return getStateContextSchema(def as StateFieldDef | undefined).kind;
+    }
+    return getParamContextSchema(schema, name, def).kind;
+  });
 
   // Track whether user has made any changes (skip auto-save on mount)
   const dirtyRef = useRef(false);
@@ -573,20 +662,16 @@ function VariableEditorPanel({
   // Auto-save only when user actually modifies values (not on initial mount)
   useEffect(() => {
     if (!onPatchSchemaRef.current || !dirtyRef.current) return;
-    let finalValue: any = localDefault;
-    try {
-      if ((localDefault.trim().startsWith('{') && localDefault.trim().endsWith('}')) ||
-        (localDefault.trim().startsWith('[') && localDefault.trim().endsWith(']'))) {
-        finalValue = JSON.parse(localDefault);
-      }
-    } catch (e) {
-      // keep as string
-    }
+    const finalValue = parseDefaultInput(localDefault, type);
 
     const timer = setTimeout(() => {
       const currentSchema = schemaRef.current;
       const patch = onPatchSchemaRef.current;
       if (!patch) return;
+      const nextContextSchema = mergeContextValueSchema(
+        createManualSchema(localType, name),
+        inferContextValueSchemaFromValue(finalValue, { type: 'default-value', id: name }),
+      );
       if (type === 'state') {
         patch({
           state: {
@@ -594,7 +679,8 @@ function VariableEditorPanel({
             [name]: {
               ...((currentSchema.state?.[name] as StateFieldDef) || {}),
               type: localType,
-              default: finalValue
+              default: finalValue,
+              schema: nextContextSchema,
             }
           }
         });
@@ -603,6 +689,10 @@ function VariableEditorPanel({
           params: {
             ...currentSchema.params,
             [name]: finalValue
+          },
+          paramsSchema: {
+            ...currentSchema.paramsSchema,
+            [name]: nextContextSchema,
           }
         });
       }
@@ -628,7 +718,10 @@ function VariableEditorPanel({
           <label className="text-[11px] font-medium text-text-secondary">Data Type</label>
           <select
             value={localType}
-            onChange={(e) => { dirtyRef.current = true; setLocalType(e.target.value); }}
+            onChange={(e) => {
+              dirtyRef.current = true;
+              setLocalType(e.target.value as ContextValueSchemaKind);
+            }}
             className="bg-bg-sidebar border border-border-ide rounded px-2 py-1.5 text-[12px] outline-none focus:border-primary"
           >
             <option value="string">String</option>

@@ -8,6 +8,7 @@ import type {
   ContractCommandEnumOption,
   ContractCommandEnumResult,
   ContractProp,
+  ContextValueSchema,
 } from '@shenbi/schema';
 import { applyGatewayMetaToDocument, isHttpGatewayTaskType } from './backend-flow';
 import { buildGatewayContextProjection, getSchemaPathSegments, isGatewaySchemaPathValid } from './gateway-context';
@@ -65,6 +66,14 @@ function normalizeCommandEnumResult(value: unknown): ContractCommandEnumResult |
     return undefined;
   }
   return { options };
+}
+
+function isContextValueSchema(value: unknown): value is ContextValueSchema {
+  return Boolean(
+    value
+    && typeof value === 'object'
+    && typeof (value as { kind?: unknown }).kind === 'string',
+  );
 }
 
 function normalizeSetterConfig(prop: ContractProp) {
@@ -177,11 +186,19 @@ function createNodeAnchor(fileId: string, nodeId: string, fieldKey?: string): Ed
 }
 
 function unwrapStructuredReference(value: unknown): string | undefined {
+  const normalize = (raw: string): string | undefined => {
+    const trimmed = raw.trim();
+    if (!trimmed) {
+      return undefined;
+    }
+    const expressionMatch = trimmed.match(/^\{\{\s*([\w$.]+)\s*\}\}$/);
+    return expressionMatch?.[1]?.trim() || trimmed;
+  };
   if (isRecord(value) && typeof value.value === 'string' && value.value.trim()) {
-    return value.value.trim();
+    return normalize(value.value);
   }
   if (typeof value === 'string' && value.trim()) {
-    return value.trim();
+    return normalize(value);
   }
   return undefined;
 }
@@ -227,6 +244,34 @@ function collectTypedValueVariableReferences(
     });
   }
   return references;
+}
+
+function documentReferencesQueryNode(document: GatewayDocumentSchema): boolean {
+  const queryNodeIds = new Set(
+    document.nodes
+      .filter((node) => node.kind === 'query')
+      .map((node) => node.id),
+  );
+  if (queryNodeIds.size === 0) {
+    return false;
+  }
+
+  const visit = (value: unknown): boolean => {
+    const directReference = unwrapStructuredReference(value) ?? unwrapTypedValueVariableReference(value);
+    const root = directReference?.split('.')[0];
+    if (root && queryNodeIds.has(root)) {
+      return true;
+    }
+    if (Array.isArray(value)) {
+      return value.some((item) => visit(item));
+    }
+    if (isRecord(value)) {
+      return Object.values(value).some((nested) => visit(nested));
+    }
+    return false;
+  };
+
+  return document.nodes.some((node) => visit(node.config));
 }
 
 function looksLikeReference(reference: string): boolean {
@@ -378,6 +423,47 @@ async function collectCommandEnumDiagnostics(
   return suppressedRequiredFields;
 }
 
+async function resolveGatewayNodeSchemas(
+  context: DiagnosticProviderContext,
+  document: GatewayDocumentSchema,
+): Promise<Record<string, ContextValueSchema>> {
+  const executeCommand = context.pluginContext?.commands?.execute;
+  if (!executeCommand) {
+    return {};
+  }
+  const cache = new Map<string, Promise<ContextValueSchema | undefined>>();
+  const readTableSchema = (tableId: string) => {
+    const cached = cache.get(tableId);
+    if (cached) {
+      return cached;
+    }
+    const request = Promise.resolve()
+      .then(() => executeCommand('locode.database.getMetadataTableSchema', { tableId }))
+      .then((result) => (isContextValueSchema(result) ? result : undefined))
+      .catch(() => undefined);
+    cache.set(tableId, request);
+    return request;
+  };
+
+  const entries = await Promise.all(
+    document.nodes.map(async (node) => {
+      if (node.kind !== 'query') {
+        return undefined;
+      }
+      const tableId = node.config.tableId;
+      if (typeof tableId !== 'string' || !tableId.trim()) {
+        return undefined;
+      }
+      const schema = await readTableSchema(tableId.trim());
+      return schema ? ([node.id, schema] as const) : undefined;
+    }),
+  );
+
+  return Object.fromEntries(
+    entries.filter((entry): entry is readonly [string, ContextValueSchema] => Boolean(entry)),
+  );
+}
+
 function collectConnectionDiagnostics(
   context: DiagnosticProviderContext,
   document: GatewayDocumentSchema,
@@ -461,8 +547,9 @@ function collectStructuredReferenceDiagnostics(
   context: DiagnosticProviderContext,
   document: GatewayDocumentSchema,
   output: EditorDiagnostic[],
+  nodeSchemas: Record<string, ContextValueSchema> = {},
 ) {
-  const contextProjection = buildGatewayContextProjection(document);
+  const contextProjection = buildGatewayContextProjection(document, { nodeSchemas });
 
   for (const node of document.nodes) {
     const contract = getNodeContract(node.kind);
@@ -619,9 +706,12 @@ export async function collectGatewayDiagnostics(
 
   collectMetaDiagnostics(context, document, diagnostics);
   const suppressedRequiredFields = await collectCommandEnumDiagnostics(context, document, diagnostics);
+  const nodeSchemas = documentReferencesQueryNode(document)
+    ? await resolveGatewayNodeSchemas(context, document)
+    : {};
   collectRequiredNodeDiagnostics(context, document, diagnostics, suppressedRequiredFields);
   collectConnectionDiagnostics(context, document, diagnostics);
-  collectStructuredReferenceDiagnostics(context, document, diagnostics);
+  collectStructuredReferenceDiagnostics(context, document, diagnostics, nodeSchemas);
   collectContextParseDiagnostics(context, document, diagnostics);
 
   return diagnostics.sort((left, right) => left.id.localeCompare(right.id));

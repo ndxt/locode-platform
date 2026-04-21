@@ -111,11 +111,13 @@ export function gatewayGraphToDocument({
   edges,
   viewport,
   params,
+  contextSchema,
   meta,
 }: {
   id: string;
   name: string;
   params?: Record<string, unknown> | undefined;
+  contextSchema?: GatewayDocumentSchema['contextSchema'];
   meta?: GatewayDocumentSchema['meta'];
 } & GatewayGraphState): GatewayDocumentSchema {
   return applyGatewayMetaToDocument({
@@ -137,6 +139,7 @@ export function gatewayGraphToDocument({
       targetHandle: edge.targetHandle ?? '',
     })),
     ...(params && Object.keys(params).length > 0 ? { params } : {}),
+    ...(contextSchema ? { contextSchema } : {}),
     ...(meta ? { meta } : {}),
     ...(viewport ? { viewport } : {}),
   });

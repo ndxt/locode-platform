@@ -1,5 +1,11 @@
 import { useSyncExternalStore } from 'react';
-import type { GatewayDocumentMeta, GatewayEdge, GatewayNode } from '../types';
+import type { ContextValueSchema } from '@shenbi/schema';
+import type {
+  GatewayDocumentContextSchema,
+  GatewayDocumentMeta,
+  GatewayEdge,
+  GatewayNode,
+} from '../types';
 
 export interface GatewaySidebarState {
   fileId?: string | undefined;
@@ -7,9 +13,14 @@ export interface GatewaySidebarState {
   nodes?: GatewayNode[] | undefined;
   edges?: GatewayEdge[] | undefined;
   documentParams?: Record<string, unknown> | undefined;
+  documentContextSchema?: GatewayDocumentContextSchema | undefined;
   documentMeta?: GatewayDocumentMeta | undefined;
+  nodeSchemas?: Record<string, ContextValueSchema> | undefined;
   selectedNodeId?: string | undefined;
   onSelectNode?: ((nodeId: string) => void) | undefined;
+  onDocumentParamsChange?: ((params: Record<string, unknown>) => void) | undefined;
+  onDocumentContextSchemaChange?:
+    ((contextSchema: GatewayDocumentContextSchema | undefined) => void) | undefined;
 }
 
 let currentState: GatewaySidebarState = {};

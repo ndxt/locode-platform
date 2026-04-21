@@ -1,6 +1,19 @@
 import React from 'react';
 import { useDiagnosticStore } from '@shenbi/editor-ui';
-import { ChevronDown, ChevronRight } from 'lucide-react';
+import {
+  ChevronDown,
+  ChevronRight,
+  Check,
+  Plus,
+  Trash2,
+  X,
+} from 'lucide-react';
+import {
+  inferContextValueSchemaFromValue,
+  mergeContextValueSchema,
+  type ContextValueSchema,
+  type ContextValueSchemaKind,
+} from '@shenbi/schema';
 import {
   buildGatewayContextProjection,
   type GatewayContextGroup,
@@ -26,6 +39,51 @@ function schemaTypeLabel(kind: GatewayContextSchema['kind']): string {
     default:
       return 'any';
   }
+}
+
+const EDITABLE_CONTEXT_KINDS: ContextValueSchemaKind[] = [
+  'string',
+  'number',
+  'boolean',
+  'object',
+  'array',
+  'any',
+];
+
+function parseDefaultInput(raw: string): unknown {
+  if (!raw.trim()) {
+    return '';
+  }
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return raw;
+  }
+}
+
+function stringifyDefaultInput(value: unknown): string {
+  if (value === undefined || value === null) {
+    return '';
+  }
+  if (typeof value === 'object') {
+    try {
+      return JSON.stringify(value);
+    } catch {
+      return String(value);
+    }
+  }
+  return String(value);
+}
+
+function inferParamSchema(
+  name: string,
+  value: unknown,
+  schema: ContextValueSchema | undefined,
+): ContextValueSchema {
+  return mergeContextValueSchema(
+    schema,
+    inferContextValueSchemaFromValue(value, { type: 'default-value', id: name }),
+  );
 }
 
 function SchemaTree({
@@ -57,6 +115,164 @@ function SchemaTree({
           <span className="gateway-context__field-type">any</span>
         </div>
       ) : null}
+    </div>
+  );
+}
+
+function GatewayParamsEditor() {
+  const sidebarState = useGatewaySidebarState();
+  const params = sidebarState.documentParams ?? {};
+  const contextSchema = sidebarState.documentContextSchema;
+  const paramSchema = contextSchema?.params ?? {};
+  const canEdit = Boolean(
+    sidebarState.onDocumentParamsChange && sidebarState.onDocumentContextSchemaChange,
+  );
+  const [adding, setAdding] = React.useState(false);
+  const [newKey, setNewKey] = React.useState('');
+  const [newDefault, setNewDefault] = React.useState('');
+  const [newKind, setNewKind] = React.useState<ContextValueSchemaKind>('string');
+
+  const commitParam = () => {
+    const key = newKey.trim();
+    if (!key || !sidebarState.onDocumentParamsChange || !sidebarState.onDocumentContextSchemaChange) {
+      return;
+    }
+    const value = parseDefaultInput(newDefault);
+    const nextParams = {
+      ...params,
+      [key]: value,
+    };
+    const nextParamSchema = {
+      ...paramSchema,
+      [key]: mergeContextValueSchema(
+        { kind: newKind, source: { type: 'manual', id: key, label: key } },
+        inferContextValueSchemaFromValue(value, { type: 'default-value', id: key }),
+      ),
+    };
+    sidebarState.onDocumentParamsChange(nextParams);
+    sidebarState.onDocumentContextSchemaChange({
+      ...(contextSchema ?? {}),
+      params: nextParamSchema,
+    });
+    setAdding(false);
+    setNewKey('');
+    setNewDefault('');
+    setNewKind('string');
+  };
+
+  const deleteParam = (key: string) => {
+    if (!sidebarState.onDocumentParamsChange || !sidebarState.onDocumentContextSchemaChange) {
+      return;
+    }
+    const nextParams = { ...params };
+    const nextParamSchema = { ...paramSchema };
+    delete nextParams[key];
+    delete nextParamSchema[key];
+    sidebarState.onDocumentParamsChange(nextParams);
+    sidebarState.onDocumentContextSchemaChange({
+      ...(contextSchema ?? {}),
+      params: nextParamSchema,
+    });
+  };
+
+  const entries = Object.entries(params).sort((a, b) => a[0].localeCompare(b[0]));
+
+  return (
+    <div className="gateway-context__group gateway-context__group--editable">
+      <div className="gateway-context__group-header">
+        <span className="gateway-context__group-content">
+          <span className="gateway-context__group-title">接口参数</span>
+          <span className="gateway-context__group-subtitle">可编辑的请求入参 schema</span>
+        </span>
+        {canEdit ? (
+          <button
+            type="button"
+            className="gateway-context__icon-btn"
+            onClick={() => setAdding(true)}
+            title="新增接口参数"
+          >
+            <Plus size={14} />
+          </button>
+        ) : null}
+      </div>
+      <div className="gateway-context__group-body">
+        {entries.length === 0 && !adding ? (
+          <div className="gateway-sidebar__empty">暂无接口参数。</div>
+        ) : null}
+        {entries.map(([key, value]) => {
+          const schema = inferParamSchema(key, value, paramSchema[key]);
+          return (
+            <div key={key} className="gateway-context__param-row">
+              <span className="gateway-context__field-name">{key}</span>
+              <span className="gateway-context__field-type">{schemaTypeLabel(schema.kind)}</span>
+              <span className="gateway-context__param-default" title={stringifyDefaultInput(value)}>
+                {stringifyDefaultInput(value) || '—'}
+              </span>
+              {canEdit ? (
+                <button
+                  type="button"
+                  className="gateway-context__icon-btn gateway-context__icon-btn--danger"
+                  onClick={() => deleteParam(key)}
+                  title="删除接口参数"
+                >
+                  <Trash2 size={12} />
+                </button>
+              ) : null}
+            </div>
+          );
+        })}
+        {adding ? (
+          <div className="gateway-context__param-editor">
+            <input
+              autoFocus
+              value={newKey}
+              onChange={(event) => setNewKey(event.target.value.replace(/[^a-zA-Z0-9_]/g, ''))}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  commitParam();
+                }
+                if (event.key === 'Escape') {
+                  setAdding(false);
+                }
+              }}
+              placeholder="参数名"
+              className="gateway-context__input"
+            />
+            <select
+              value={newKind}
+              onChange={(event) => setNewKind(event.target.value as ContextValueSchemaKind)}
+              className="gateway-context__input"
+            >
+              {EDITABLE_CONTEXT_KINDS.map((kind) => (
+                <option key={kind} value={kind}>{schemaTypeLabel(kind)}</option>
+              ))}
+            </select>
+            <input
+              value={newDefault}
+              onChange={(event) => setNewDefault(event.target.value)}
+              placeholder="默认值"
+              className="gateway-context__input"
+            />
+            <button
+              type="button"
+              className="gateway-context__icon-btn"
+              onClick={() => setAdding(false)}
+              title="取消"
+            >
+              <X size={13} />
+            </button>
+            <button
+              type="button"
+              className="gateway-context__icon-btn"
+              onClick={commitParam}
+              disabled={!newKey.trim()}
+              title="保存"
+            >
+              <Check size={13} />
+            </button>
+          </div>
+        ) : null}
+      </div>
     </div>
   );
 }
@@ -108,6 +324,8 @@ export function GatewayContextPanel() {
   const edges = sidebarState.edges;
   const documentMeta = sidebarState.documentMeta;
   const documentParams = sidebarState.documentParams;
+  const documentContextSchema = sidebarState.documentContextSchema;
+  const nodeSchemas = sidebarState.nodeSchemas;
   const diagnosticUpdatedAt = useDiagnosticStore((state) =>
     fileId ? state.files[fileId]?.updatedAt : undefined,
   );
@@ -137,9 +355,10 @@ export function GatewayContextPanel() {
     })),
     ...(documentMeta ? { meta: documentMeta } : {}),
     ...(documentParams ? { params: documentParams } : {}),
+    ...(documentContextSchema ? { contextSchema: documentContextSchema } : {}),
   };
 
-  const projection = buildGatewayContextProjection(document);
+  const projection = buildGatewayContextProjection(document, { nodeSchemas });
   const diagnosticProjection = useDiagnosticStore.getState().getFileProjection(fileId);
   const fileLevelErrorCount = Math.max(
     0,
@@ -152,6 +371,7 @@ export function GatewayContextPanel() {
       <div className="gateway-sidebar__section">
         <div className="gateway-sidebar__section-title">固定上下文</div>
         <div className="gateway-context">
+          <GatewayParamsEditor />
           {projection.fixedGroups.map((group, index) => (
             <ContextGroupCard
               key={group.id}
