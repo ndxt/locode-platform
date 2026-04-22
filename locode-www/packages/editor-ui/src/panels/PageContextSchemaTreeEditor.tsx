@@ -1,0 +1,520 @@
+import React, { useMemo, useState } from 'react';
+import {
+  JsonEditor,
+  type JsonData,
+  type NodeData,
+  type ThemeInput,
+  type UpdateFunction,
+} from 'json-edit-react';
+import type {
+  ContextSchemaSource,
+  ContextValueSchema,
+  ContextValueSchemaKind,
+} from '@shenbi/schema';
+import { cloneContextValueSchema } from '@shenbi/schema';
+import { createContextSchemaForKind, normalizeContextFieldName } from '../context-schema-editor';
+
+type CompactSchemaValue = string | CompactSchemaObject | CompactSchemaValue[];
+interface CompactSchemaObject {
+  [key: string]: CompactSchemaValue;
+}
+type CompactPathSegment = string | number;
+interface JsonEditorCustomButton {
+  Element: React.FC<{ nodeData: NodeData }>;
+  onClick: (nodeData: NodeData, event: React.MouseEvent) => void;
+}
+
+const COMPACT_PRIMITIVE_KINDS = new Set<ContextValueSchemaKind>([
+  'string',
+  'number',
+  'boolean',
+  'any',
+  'void',
+]);
+
+const EDITABLE_KIND_OPTIONS: ContextValueSchemaKind[] = [
+  'string',
+  'number',
+  'boolean',
+  'object',
+  'array',
+  'any',
+];
+
+const compactTreeTheme: ThemeInput = {
+  styles: {
+    container: {
+      backgroundColor: 'transparent',
+      color: 'inherit',
+      fontFamily:
+        'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace',
+      fontSize: '11px',
+      lineHeight: 1.45,
+      padding: '4px 4px 4px 18px',
+      minWidth: '0',
+      width: '100%',
+    },
+    collection: {},
+    collectionInner: {},
+    collectionElement: {},
+    dropZone: { borderColor: 'transparent' },
+    property: { color: '#0f62fe', fontWeight: 500 },
+    bracket: { color: '#64748b', fontWeight: 600 },
+    itemCount: { color: '#94a3b8', fontSize: '10px' },
+    string: { color: '#2563eb' },
+    number: { color: '#7c3aed' },
+    boolean: { color: '#047857' },
+    null: { color: '#dc2626' },
+    input: {
+      backgroundColor: 'var(--color-bg-sidebar, #fff)',
+      border: '1px solid var(--color-border-ide, #d8dee9)',
+      borderRadius: 4,
+      color: 'inherit',
+      fontSize: '11px',
+    },
+    inputHighlight: { backgroundColor: 'rgba(15, 98, 254, 0.12)' },
+    error: { color: '#dc2626', fontSize: '10px', fontWeight: 500 },
+    iconCollection: { color: '#64748b' },
+    iconEdit: { color: '#64748b' },
+    iconDelete: { color: '#dc2626' },
+    iconAdd: { color: '#0f62fe' },
+    iconCopy: { color: '#64748b' },
+    iconOk: { color: '#047857' },
+    iconCancel: { color: '#dc2626' },
+  },
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isCompactPrimitiveKind(value: unknown): value is ContextValueSchemaKind {
+  return typeof value === 'string' && COMPACT_PRIMITIVE_KINDS.has(value as ContextValueSchemaKind);
+}
+
+function pathToId(path: readonly CompactPathSegment[]): string {
+  if (path.length === 0) {
+    return 'root';
+  }
+  return path.map((segment) => String(segment).replace(/[^a-zA-Z0-9_]/g, '_')).join('__');
+}
+
+function createManualSource(id: string, fallback?: ContextSchemaSource): ContextSchemaSource {
+  return fallback ?? { type: 'manual', id };
+}
+
+function cloneMetadata(schema: ContextValueSchema | undefined): Partial<ContextValueSchema> {
+  if (!schema) {
+    return {};
+  }
+  return {
+    ...(schema.description ? { description: schema.description } : {}),
+    ...(schema.source ? { source: { ...schema.source } } : {}),
+    ...(schema.required !== undefined ? { required: schema.required } : {}),
+    ...(schema.allowUnknownChildren !== undefined
+      ? { allowUnknownChildren: schema.allowUnknownChildren }
+      : {}),
+    ...(schema.customType ? { customType: schema.customType } : {}),
+    ...(schema.oneOf ? { oneOf: schema.oneOf.map((item) => cloneContextValueSchema(item)) } : {}),
+    ...(schema.enum ? { enum: [...schema.enum] } : {}),
+    ...(schema.nullable !== undefined ? { nullable: schema.nullable } : {}),
+  };
+}
+
+function createSchemaForCompactKind(
+  kind: ContextValueSchemaKind,
+  previous: ContextValueSchema | undefined,
+  source: ContextSchemaSource | undefined,
+): ContextValueSchema {
+  const metadata = cloneMetadata(previous);
+  const schemaSource = metadata.source ?? source;
+  if (kind === 'object') {
+    return {
+      ...metadata,
+      kind,
+      properties:
+        previous?.kind === 'object'
+          ? Object.fromEntries(
+              Object.entries(previous.properties ?? {}).map(([key, value]) => [
+                key,
+                cloneContextValueSchema(value),
+              ]),
+            )
+          : {},
+      ...(schemaSource ? { source: schemaSource } : {}),
+    };
+  }
+  if (kind === 'array') {
+    return {
+      ...metadata,
+      kind,
+      items:
+        previous?.kind === 'array' && previous.items
+          ? cloneContextValueSchema(previous.items)
+          : { kind: 'any', ...(schemaSource ? { source: schemaSource } : {}) },
+      ...(schemaSource ? { source: schemaSource } : {}),
+    };
+  }
+  return {
+    ...metadata,
+    kind,
+    ...(schemaSource ? { source: schemaSource } : {}),
+  };
+}
+
+export function contextSchemaToCompactTree(
+  schema: ContextValueSchema | undefined,
+): CompactSchemaValue {
+  const safeSchema = schema ?? { kind: 'any' };
+  if (safeSchema.kind === 'object') {
+    return Object.fromEntries(
+      Object.entries(safeSchema.properties ?? {}).map(([key, child]) => [
+        key,
+        contextSchemaToCompactTree(child),
+      ]),
+    );
+  }
+  if (safeSchema.kind === 'array') {
+    return [contextSchemaToCompactTree(safeSchema.items ?? { kind: 'any' })];
+  }
+  return safeSchema.kind;
+}
+
+export function compactTreeToContextSchema(
+  compact: CompactSchemaValue,
+  previous?: ContextValueSchema | undefined,
+  source?: ContextSchemaSource | undefined,
+): ContextValueSchema {
+  if (Array.isArray(compact)) {
+    const itemPrevious = previous?.kind === 'array' ? previous.items : undefined;
+    const itemValue = compact[0] ?? 'any';
+    return {
+      ...cloneMetadata(previous),
+      kind: 'array',
+      items: compactTreeToContextSchema(itemValue, itemPrevious, source),
+      ...(previous?.source ? { source: { ...previous.source } } : source ? { source } : {}),
+    };
+  }
+
+  if (isRecord(compact)) {
+    const previousProperties = previous?.kind === 'object' ? (previous.properties ?? {}) : {};
+    return {
+      ...cloneMetadata(previous),
+      kind: 'object',
+      properties: Object.fromEntries(
+        Object.entries(compact).map(([key, child]) => {
+          const previousChild = previousProperties[key];
+          const childSource = createManualSource(key, previousChild?.source);
+          return [key, compactTreeToContextSchema(child, previousChild, childSource)];
+        }),
+      ),
+      ...(previous?.source ? { source: { ...previous.source } } : source ? { source } : {}),
+    };
+  }
+
+  if (isCompactPrimitiveKind(compact)) {
+    return createSchemaForCompactKind(compact, previous, previous?.source ?? source);
+  }
+
+  return createSchemaForCompactKind('any', previous, previous?.source ?? source);
+}
+
+interface ValidationResult {
+  valid: boolean;
+  message?: string | undefined;
+}
+
+export function validateCompactSchemaTree(value: JsonData): ValidationResult {
+  return validateCompactSchemaValue(value, []);
+}
+
+function validateCompactSchemaValue(value: unknown, path: CompactPathSegment[]): ValidationResult {
+  if (Array.isArray(value)) {
+    if (value.length !== 1) {
+      return { valid: false, message: 'Array schema must keep exactly one item descriptor.' };
+    }
+    return validateCompactSchemaValue(value[0], [...path, 0]);
+  }
+
+  if (isRecord(value)) {
+    const seen = new Set<string>();
+    for (const [key, child] of Object.entries(value)) {
+      const normalized = normalizeContextFieldName(key);
+      if (!normalized || normalized !== key) {
+        return { valid: false, message: 'Field names may only use letters, numbers, and _.' };
+      }
+      if (seen.has(normalized)) {
+        return { valid: false, message: `Duplicate field name: ${normalized}` };
+      }
+      seen.add(normalized);
+      const childResult = validateCompactSchemaValue(child, [...path, key]);
+      if (!childResult.valid) {
+        return childResult;
+      }
+    }
+    return { valid: true };
+  }
+
+  if (!isCompactPrimitiveKind(value)) {
+    return {
+      valid: false,
+      message: 'Primitive schema values must be string, number, boolean, any, or void.',
+    };
+  }
+
+  return { valid: true };
+}
+
+function isArrayDescriptorPath(path: readonly CompactPathSegment[]): boolean {
+  return typeof path[path.length - 1] === 'number';
+}
+
+function isFieldPath(path: readonly CompactPathSegment[]): boolean {
+  const last = path[path.length - 1];
+  return path.length > 0 && typeof last === 'string';
+}
+
+function getSchemaAtCompactPath(
+  schema: ContextValueSchema | undefined,
+  path: readonly CompactPathSegment[],
+): ContextValueSchema | undefined {
+  let current = schema;
+  for (const segment of path) {
+    if (!current) {
+      return undefined;
+    }
+    if (typeof segment === 'number') {
+      current = current.kind === 'array' ? current.items : undefined;
+    } else {
+      current = current.kind === 'object' ? current.properties?.[segment] : undefined;
+    }
+  }
+  return current;
+}
+
+function updateSchemaAtCompactPath(
+  schema: ContextValueSchema,
+  path: readonly CompactPathSegment[],
+  updater: (current: ContextValueSchema | undefined) => ContextValueSchema,
+): ContextValueSchema {
+  if (path.length === 0) {
+    return updater(schema);
+  }
+
+  const head = path[0]!;
+  const tail = path.slice(1);
+  if (typeof head === 'number') {
+    const arraySchema =
+      schema.kind === 'array'
+        ? cloneContextValueSchema(schema)
+        : createContextSchemaForKind('array');
+    return {
+      ...arraySchema,
+      kind: 'array',
+      items: updateSchemaAtCompactPath(arraySchema.items ?? { kind: 'any' }, tail, updater),
+    };
+  }
+
+  const objectSchema =
+    schema.kind === 'object'
+      ? cloneContextValueSchema(schema)
+      : createContextSchemaForKind('object');
+  return {
+    ...objectSchema,
+    kind: 'object',
+    properties: {
+      ...(objectSchema.properties ?? {}),
+      [head]: updateSchemaAtCompactPath(
+        objectSchema.properties?.[head] ?? { kind: 'any' },
+        tail,
+        updater,
+      ),
+    },
+  };
+}
+
+export interface PageContextSchemaTreeEditorProps {
+  value?: ContextValueSchema | undefined;
+  onChange: (schema: ContextValueSchema) => void;
+  source?: ContextSchemaSource | undefined;
+  mode?: 'readonly' | 'edit';
+}
+
+export function PageContextSchemaTreeEditor({
+  value,
+  onChange,
+  source,
+  mode = 'edit',
+}: PageContextSchemaTreeEditorProps) {
+  const safeSchema = value ?? { kind: 'any' };
+  const editable = mode === 'edit';
+  const [error, setError] = useState<string | null>(null);
+  const compactTree = useMemo(() => contextSchemaToCompactTree(safeSchema), [safeSchema]);
+
+  const applyCompactTree = (nextData: JsonData): boolean | string => {
+    const validation = validateCompactSchemaTree(nextData);
+    if (!validation.valid) {
+      const message = validation.message ?? 'Invalid schema tree.';
+      setError(message);
+      return message;
+    }
+    setError(null);
+    onChange(compactTreeToContextSchema(nextData as CompactSchemaValue, safeSchema, source));
+    return true;
+  };
+
+  const handleUpdate: UpdateFunction = ({ newData }) => applyCompactTree(newData);
+
+  const handleSetData = (nextData: JsonData) => {
+    applyCompactTree(nextData);
+  };
+
+  const handleKindChange = (path: readonly CompactPathSegment[], kind: ContextValueSchemaKind) => {
+    setError(null);
+    onChange(
+      updateSchemaAtCompactPath(safeSchema, path, (current) =>
+        createSchemaForCompactKind(kind, current, current?.source ?? source),
+      ),
+    );
+  };
+
+  const handleRequiredToggle = (path: readonly CompactPathSegment[]) => {
+    setError(null);
+    onChange(
+      updateSchemaAtCompactPath(safeSchema, path, (current) => ({
+        ...(current ? cloneContextValueSchema(current) : { kind: 'any' as const }),
+        required: !current?.required,
+      })),
+    );
+  };
+
+  const customButtons = useMemo<JsonEditorCustomButton[]>(() => {
+    if (!editable) {
+      return [];
+    }
+
+    const TypeButton: React.FC<{ nodeData: NodeData }> = ({ nodeData }) => {
+      if (nodeData.path.length === 0) {
+        return null;
+      }
+      const path = nodeData.path as CompactPathSegment[];
+      const schemaAtPath = getSchemaAtCompactPath(safeSchema, path);
+      const kind =
+        schemaAtPath?.kind ??
+        (Array.isArray(nodeData.value)
+          ? 'array'
+          : isRecord(nodeData.value)
+            ? 'object'
+            : isCompactPrimitiveKind(nodeData.value)
+              ? nodeData.value
+              : 'any');
+      return (
+        <select
+          aria-label="Schema type"
+          data-testid={`page-schema-type-${pathToId(path)}`}
+          value={kind === 'void' ? 'any' : kind}
+          onClick={(event) => event.stopPropagation()}
+          onChange={(event) => {
+            event.stopPropagation();
+            handleKindChange(path, event.target.value as ContextValueSchemaKind);
+          }}
+          className="h-[22px] rounded border border-border-ide bg-bg-sidebar px-1 text-[10px] leading-4 text-text-secondary outline-none focus:border-primary"
+        >
+          {EDITABLE_KIND_OPTIONS.map((option) => (
+            <option key={option} value={option}>
+              {option}
+            </option>
+          ))}
+        </select>
+      );
+    };
+
+    const RequiredButton: React.FC<{ nodeData: NodeData }> = ({ nodeData }) => {
+      const path = nodeData.path as CompactPathSegment[];
+      if (!isFieldPath(path)) {
+        return null;
+      }
+      const required = Boolean(getSchemaAtCompactPath(safeSchema, path)?.required);
+      return (
+        <button
+          type="button"
+          data-testid={`page-schema-required-${pathToId(path)}`}
+          title={required ? '取消必填' : '设为必填'}
+          onClick={(event) => {
+            event.stopPropagation();
+            handleRequiredToggle(path);
+          }}
+          className={[
+            'h-[22px] rounded border px-1 text-[10px] leading-4',
+            required
+              ? 'border-primary/40 bg-primary/10 text-primary'
+              : 'border-border-ide bg-bg-sidebar text-text-secondary',
+          ].join(' ')}
+        >
+          req
+        </button>
+      );
+    };
+
+    return [
+      {
+        Element: TypeButton,
+        onClick: (_nodeData, event) => event.stopPropagation(),
+      },
+      {
+        Element: RequiredButton,
+        onClick: (_nodeData, event) => event.stopPropagation(),
+      },
+    ];
+  }, [editable, safeSchema, source, onChange]);
+
+  return (
+    <div data-testid="page-context-schema-tree-editor" className="min-w-0 text-[11px]">
+      <JsonEditor
+        data={compactTree}
+        {...(editable ? { setData: handleSetData } : {})}
+        rootName="schema"
+        viewOnly={!editable}
+        onUpdate={handleUpdate}
+        onEdit={handleUpdate}
+        onAdd={handleUpdate}
+        onDelete={handleUpdate}
+        showErrorMessages
+        enableClipboard={false}
+        theme={compactTreeTheme}
+        indent={2}
+        collapse={false}
+        collapseAnimationTime={120}
+        showCollectionCount={false}
+        showArrayIndices={false}
+        showStringQuotes
+        showIconTooltips
+        restrictTypeSelection
+        restrictDrag
+        restrictAdd={(nodeData) => !editable || Array.isArray(nodeData.value)}
+        restrictDelete={(nodeData) => !editable || isArrayDescriptorPath(nodeData.path)}
+        defaultValue="any"
+        minWidth="0"
+        maxWidth="100%"
+        rootFontSize="11px"
+        customButtons={customButtons}
+        translations={{
+          KEY_NEW: '字段名',
+          TOOLTIP_ADD: '添加字段',
+          TOOLTIP_EDIT: '编辑',
+          TOOLTIP_DELETE: '删除',
+          TOOLTIP_COPY: '复制',
+          ERROR_UPDATE: 'Schema 更新失败',
+          ERROR_DELETE: 'Schema 删除失败',
+          ERROR_ADD: 'Schema 添加失败',
+        }}
+        className="page-context-schema-json-tree"
+      />
+      {error ? (
+        <div className="mt-1 rounded border border-danger/20 bg-danger/5 px-2 py-1 text-[10px] text-danger">
+          {error}
+        </div>
+      ) : null}
+    </div>
+  );
+}

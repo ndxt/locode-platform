@@ -33,10 +33,10 @@ import { usePageDebugStore } from '../store/pageDebugStore';
 import { useDiagnosticStore } from '../store/diagnosticStore';
 import { ExpressionInput } from '@shenbi/expression-input';
 import {
-  ContextSchemaEditor,
   createContextSchemaForKind,
   getContextSchemaSummary,
 } from '../context-schema-editor';
+import { PageContextSchemaTreeEditor } from './PageContextSchemaTreeEditor';
 import { PanelSidecarPortal } from '../ui/PanelSidecar';
 
 // ---------------------------------------------------------------------------
@@ -943,12 +943,11 @@ function VariableEditorPanel({
             )
           }
         >
-          <ContextSchemaEditor
+          <PageContextSchemaTreeEditor
             value={schemaEditing ? schemaDraft : localSchema}
             onChange={(nextSchema) => {
               setSchemaDraft(nextSchema);
             }}
-            showRootKind={false}
             source={{ type: 'manual', id: name }}
             mode={schemaEditing ? 'edit' : 'readonly'}
           />

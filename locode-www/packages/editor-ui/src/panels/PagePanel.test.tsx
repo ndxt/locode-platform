@@ -3,6 +3,11 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
 import type { PageSchema } from '@shenbi/schema';
 import { PagePanel } from './PagePanel';
+import {
+  compactTreeToContextSchema,
+  contextSchemaToCompactTree,
+  validateCompactSchemaTree,
+} from './PageContextSchemaTreeEditor';
 import { PanelSidecarProvider } from '../ui/PanelSidecar';
 
 beforeAll(() => {
@@ -33,7 +38,95 @@ function renderWithSidecar(schema: PageSchema, onPatchSchema = vi.fn()) {
   return onPatchSchema;
 }
 
+function addSchemaTreeField(name: string, addButtonIndex = 0) {
+  fireEvent.click(screen.getAllByTitle('添加字段')[addButtonIndex]!);
+  const input = screen.getByDisplayValue('字段名');
+  fireEvent.change(input, {
+    target: { value: name },
+  });
+  fireEvent.keyDown(input, { key: 'Enter' });
+}
+
 describe('PagePanel', () => {
+  it('round-trips compact schema trees and preserves same-path metadata', () => {
+    const source = { type: 'manual' as const, id: 'filter' };
+    const schema = {
+      kind: 'object' as const,
+      source,
+      allowUnknownChildren: true,
+      properties: {
+        user: {
+          kind: 'object' as const,
+          required: true,
+          nullable: true,
+          customType: 'UserFilter',
+          source: { type: 'manual' as const, id: 'user' },
+          properties: {
+            name: {
+              kind: 'string' as const,
+              enum: ['Alice', 'Bob'],
+              source: { type: 'manual' as const, id: 'name' },
+            },
+          },
+        },
+        rows: {
+          kind: 'array' as const,
+          source: { type: 'manual' as const, id: 'rows' },
+          items: {
+            kind: 'object' as const,
+            properties: {
+              id: { kind: 'number' as const, required: true },
+            },
+          },
+        },
+        enabled: { kind: 'boolean' as const },
+      },
+    };
+
+    const compact = contextSchemaToCompactTree(schema);
+    expect(compact).toEqual({
+      user: { name: 'string' },
+      rows: [{ id: 'number' }],
+      enabled: 'boolean',
+    });
+
+    const restored = compactTreeToContextSchema(compact, schema, source);
+    expect(restored).toMatchObject({
+      kind: 'object',
+      allowUnknownChildren: true,
+      properties: {
+        user: {
+          kind: 'object',
+          required: true,
+          nullable: true,
+          customType: 'UserFilter',
+          properties: {
+            name: {
+              kind: 'string',
+              enum: ['Alice', 'Bob'],
+            },
+          },
+        },
+        rows: {
+          kind: 'array',
+          items: {
+            kind: 'object',
+            properties: {
+              id: { kind: 'number', required: true },
+            },
+          },
+        },
+        enabled: { kind: 'boolean' },
+      },
+    });
+  });
+
+  it('rejects compact tree shapes that would break schema semantics', () => {
+    expect(validateCompactSchemaTree({ 'bad-name': 'string' })).toMatchObject({ valid: false });
+    expect(validateCompactSchemaTree(['string', 'number'])).toMatchObject({ valid: false });
+    expect(validateCompactSchemaTree({ ok: 'plain text' })).toMatchObject({ valid: false });
+  });
+
   it('anchors context detail panel to the sidebar sidecar host instead of the viewport', async () => {
     const schema: PageSchema = {
       id: 'page-1',
@@ -160,11 +253,17 @@ describe('PagePanel', () => {
 
     expect(screen.getByTestId('page-context-default-section')).toHaveTextContent('Default Value');
     expect(screen.getByTestId('page-context-default-section')).toHaveTextContent('{}');
-    expect(screen.getByTestId('page-context-schema-section')).toHaveTextContent('object · 0 fields');
-    expect(screen.queryByPlaceholderText('字段名')).not.toBeInTheDocument();
+    expect(screen.getByTestId('page-context-schema-section')).toHaveTextContent(
+      'object · 0 fields',
+    );
+
+    fireEvent.click(screen.getByText('Schema'));
+    expect(screen.getByTestId('page-context-schema-tree-editor')).toBeInTheDocument();
+    expect(screen.queryByText('Object Fields')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('page-context-schema-edit'));
-    expect(screen.getByPlaceholderText('字段名')).toBeInTheDocument();
+    expect(screen.getByTestId('page-context-schema-tree-editor')).toBeInTheDocument();
+    expect(screen.queryByText('Object Fields')).not.toBeInTheDocument();
   });
 
   it('edits schema fields from the context detail panel after explicit edit', async () => {
@@ -186,13 +285,16 @@ describe('PagePanel', () => {
     fireEvent.click(screen.getByText('filter'));
     await screen.findByTestId('page-context-detail-panel');
     expect(screen.getByText('Schema')).toBeInTheDocument();
-    expect(screen.queryByPlaceholderText('字段名')).not.toBeInTheDocument();
+    expect(screen.queryByText('Object Fields')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('page-context-schema-edit'));
-    fireEvent.change(screen.getByPlaceholderText('字段名'), {
-      target: { value: 'keyword' },
+    expect(screen.getByTestId('page-context-schema-tree-editor')).toBeInTheDocument();
+    addSchemaTreeField('keyword');
+    await screen.findByTestId('page-schema-type-keyword');
+    fireEvent.change(screen.getByTestId('page-schema-type-keyword'), {
+      target: { value: 'string' },
     });
-    fireEvent.click(screen.getByText('添加'));
+    fireEvent.click(screen.getByTestId('page-schema-required-keyword'));
     fireEvent.click(screen.getByTestId('page-context-schema-done'));
 
     await waitFor(() => {
@@ -201,13 +303,50 @@ describe('PagePanel', () => {
           paramsSchema: expect.objectContaining({
             filter: expect.objectContaining({
               properties: expect.objectContaining({
-                keyword: expect.objectContaining({ kind: 'any' }),
+                keyword: expect.objectContaining({
+                  kind: 'string',
+                  required: true,
+                  source: { type: 'manual', id: 'keyword' },
+                }),
               }),
             }),
           }),
         }),
       );
     });
+  });
+
+  it('keeps schema tree edits as draft until done and discards cancel', async () => {
+    const onPatchSchema = renderWithSidecar({
+      id: 'page-1',
+      name: 'Page 1',
+      body: [],
+      params: {
+        filter: {},
+      },
+      paramsSchema: {
+        filter: {
+          kind: 'object',
+          properties: {
+            keyword: { kind: 'any' },
+          },
+        },
+      },
+    });
+
+    fireEvent.click(screen.getByText('filter'));
+    await screen.findByTestId('page-context-detail-panel');
+    fireEvent.click(screen.getByTestId('page-context-schema-edit'));
+
+    fireEvent.change(screen.getByTestId('page-schema-type-keyword'), {
+      target: { value: 'string' },
+    });
+    expect(onPatchSchema).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId('page-context-schema-cancel'));
+    fireEvent.click(screen.getByTestId('page-context-schema-edit'));
+    expect(screen.getByTestId('page-schema-type-keyword')).toHaveValue('any');
+    expect(onPatchSchema).not.toHaveBeenCalled();
   });
 
   it('edits nested object schema fields with tree rows', async () => {
@@ -230,18 +369,15 @@ describe('PagePanel', () => {
     await screen.findByTestId('page-context-detail-panel');
     fireEvent.click(screen.getByTestId('page-context-schema-edit'));
 
-    fireEvent.change(screen.getByPlaceholderText('字段名'), {
-      target: { value: 'user' },
-    });
-    fireEvent.change(screen.getAllByRole('combobox').at(-1)!, {
+    addSchemaTreeField('user');
+    await screen.findByTestId('page-schema-type-user');
+    fireEvent.change(screen.getByTestId('page-schema-type-user'), {
       target: { value: 'object' },
     });
-    fireEvent.click(screen.getByText('添加'));
-
-    fireEvent.change(screen.getAllByPlaceholderText('字段名')[0]!, {
-      target: { value: 'name' },
+    await waitFor(() => {
+      expect(screen.getAllByTitle('添加字段').length).toBeGreaterThan(1);
     });
-    fireEvent.click(screen.getAllByText('添加')[0]!);
+    addSchemaTreeField('name', 1);
     fireEvent.click(screen.getByTestId('page-context-schema-done'));
 
     await waitFor(() => {
@@ -284,13 +420,15 @@ describe('PagePanel', () => {
     await screen.findByTestId('page-context-detail-panel');
     fireEvent.click(screen.getByTestId('page-context-schema-edit'));
 
-    fireEvent.change(screen.getAllByRole('combobox').at(-1)!, {
+    fireEvent.change(screen.getByTestId('page-schema-type-0'), {
       target: { value: 'object' },
     });
-    fireEvent.change(screen.getByPlaceholderText('字段名'), {
-      target: { value: 'id' },
+    await screen.findByTitle('添加字段');
+    addSchemaTreeField('id');
+    await screen.findByTestId('page-schema-type-0__id');
+    fireEvent.change(screen.getByTestId('page-schema-type-0__id'), {
+      target: { value: 'number' },
     });
-    fireEvent.click(screen.getByText('添加'));
     fireEvent.click(screen.getByTestId('page-context-schema-done'));
 
     await waitFor(() => {
@@ -301,7 +439,7 @@ describe('PagePanel', () => {
               items: expect.objectContaining({
                 kind: 'object',
                 properties: expect.objectContaining({
-                  id: expect.objectContaining({ kind: 'any' }),
+                  id: expect.objectContaining({ kind: 'number' }),
                 }),
               }),
             }),
