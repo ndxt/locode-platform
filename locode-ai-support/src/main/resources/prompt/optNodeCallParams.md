@@ -14,7 +14,14 @@
 {
   "paramName": "常量字符串",
   "paramAge": 18,
-  "paramFlag": true
+  "paramFlag": true,
+  "filterMap": {
+    "column1": "这是一个Map常量",
+    "column2": {
+      "column3": "常量也是可以为任意格式的json",
+      "column4": "嵌套常量"
+    }
+  }
 }
 ```
 
@@ -31,6 +38,13 @@
   "paramName2": {
     "__type__": "template",
     "value": "=userName + age  + '=开头的为计算表达式'"
+  },
+  "paramName3": {
+     "subAttr" : {
+        "__type__": "template",
+        "value": "=column1 + column2, 变量也是可以嵌套的，层次没有限制"
+     },
+    "subAttr2" : "字符串常量，和变量是可以混合的，互不影响"
   }
 }
 ```
