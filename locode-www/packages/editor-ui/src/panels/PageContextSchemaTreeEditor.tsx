@@ -349,6 +349,7 @@ export function PageContextSchemaTreeEditor({
   const safeSchema = value ?? { kind: 'any' };
   const editable = mode === 'edit';
   const [error, setError] = useState<string | null>(null);
+  const [arrayItemFieldName, setArrayItemFieldName] = useState('');
   const compactTree = useMemo(() => contextSchemaToCompactTree(safeSchema), [safeSchema]);
 
   const applyCompactTree = (nextData: JsonData): boolean | string => {
@@ -388,6 +389,43 @@ export function PageContextSchemaTreeEditor({
     );
   };
 
+  const handleAddObjectField = (path: readonly CompactPathSegment[], rawName: string) => {
+    const fieldName = normalizeContextFieldName(rawName.trim());
+    if (!fieldName || fieldName !== rawName.trim()) {
+      setError('Field names may only use letters, numbers, and _.');
+      return false;
+    }
+    let added = false;
+    const nextSchema = updateSchemaAtCompactPath(safeSchema, path, (current) => {
+      const objectSchema =
+        current?.kind === 'object'
+          ? cloneContextValueSchema(current)
+          : createContextSchemaForKind('object', current?.source ?? source);
+      if (objectSchema.properties?.[fieldName]) {
+        return objectSchema;
+      }
+      added = true;
+      return {
+        ...objectSchema,
+        kind: 'object',
+        properties: {
+          ...(objectSchema.properties ?? {}),
+          [fieldName]: {
+            kind: 'any',
+            source: { type: 'manual', id: fieldName },
+          },
+        },
+      };
+    });
+    if (!added) {
+      setError(`Duplicate field name: ${fieldName}`);
+      return false;
+    }
+    setError(null);
+    onChange(nextSchema);
+    return true;
+  };
+
   const customButtons = useMemo<JsonEditorCustomButton[]>(() => {
     if (!editable) {
       return [];
@@ -398,6 +436,9 @@ export function PageContextSchemaTreeEditor({
         return null;
       }
       const path = nodeData.path as CompactPathSegment[];
+      if (safeSchema.kind === 'array' && isArrayDescriptorPath(path)) {
+        return null;
+      }
       const schemaAtPath = getSchemaAtCompactPath(safeSchema, path);
       const kind =
         schemaAtPath?.kind ??
@@ -470,10 +511,103 @@ export function PageContextSchemaTreeEditor({
 
   return (
     <div data-testid="page-context-schema-tree-editor" className="min-w-0 text-[11px]">
+      <style>
+        {`
+          .page-context-schema-json-tree,
+          .page-context-schema-json-tree .jer-editor-container {
+            overflow: hidden;
+          }
+          .page-context-schema-json-tree .jer-collection-header-row,
+          .page-context-schema-json-tree .jer-value-main-row {
+            max-width: 100%;
+            min-width: 0;
+          }
+          .page-context-schema-json-tree .jer-value-and-buttons {
+            min-width: 0;
+            padding-left: 4px;
+          }
+          .page-context-schema-json-tree .jer-edit-buttons,
+          .page-context-schema-json-tree .jer-confirm-buttons {
+            flex: 0 0 auto;
+            gap: 2px;
+            height: 18px;
+            margin-left: 4px;
+            font-size: 11px;
+          }
+          .page-context-schema-json-tree .jer-collection-input-button-row {
+            width: auto;
+            max-width: 100%;
+            justify-content: flex-start;
+            font-size: 11px;
+          }
+          .page-context-schema-json-tree .jer-icon {
+            width: 14px !important;
+            height: 14px !important;
+          }
+          .page-context-schema-json-tree .jer-input-new-key {
+            width: min(150px, calc(100% - 72px));
+            min-width: 0;
+            height: 22px;
+            font-size: 10px;
+          }
+          .page-context-schema-json-tree select[data-testid^="page-schema-type-"] {
+            max-width: 86px;
+          }
+        `}
+      </style>
+      {editable && safeSchema.kind === 'array' ? (
+        <div className="mb-1.5 flex min-w-0 flex-wrap items-center gap-1.5 rounded border border-border-ide/60 bg-bg-sidebar/40 px-2 py-1">
+          <span className="text-[10px] text-text-secondary">Item Type</span>
+          <select
+            data-testid="page-schema-array-item-type"
+            value={
+              (safeSchema.items?.kind ?? 'any') === 'void'
+                ? 'any'
+                : (safeSchema.items?.kind ?? 'any')
+            }
+            onChange={(event) => {
+              handleKindChange([0], event.target.value as ContextValueSchemaKind);
+            }}
+            className="h-[24px] rounded border border-border-ide bg-bg-sidebar px-1.5 text-[10px] leading-4 text-text-secondary outline-none focus:border-primary"
+          >
+            {EDITABLE_KIND_OPTIONS.map((option) => (
+              <option key={option} value={option}>
+                {option}
+              </option>
+            ))}
+          </select>
+          {safeSchema.items?.kind === 'object' ? (
+            <form
+              className="ml-auto flex min-w-0 flex-1 items-center gap-1"
+              onSubmit={(event) => {
+                event.preventDefault();
+                if (handleAddObjectField([0], arrayItemFieldName)) {
+                  setArrayItemFieldName('');
+                }
+              }}
+            >
+              <input
+                value={arrayItemFieldName}
+                onChange={(event) => setArrayItemFieldName(event.target.value)}
+                placeholder="字段名"
+                className="h-[24px] min-w-0 flex-1 rounded border border-border-ide bg-bg-sidebar px-1.5 text-[10px] leading-4 outline-none placeholder:text-text-secondary/50 focus:border-primary"
+              />
+              <button
+                type="submit"
+                data-testid="page-schema-array-item-add-field"
+                disabled={!arrayItemFieldName.trim()}
+                className="h-[24px] rounded bg-primary/10 px-1.5 text-[10px] text-primary disabled:opacity-40"
+              >
+                添加字段
+              </button>
+            </form>
+          ) : null}
+        </div>
+      ) : null}
       <JsonEditor
         data={compactTree}
         {...(editable ? { setData: handleSetData } : {})}
-        rootName="schema"
+        rootName=""
         viewOnly={!editable}
         onUpdate={handleUpdate}
         onEdit={handleUpdate}
@@ -491,6 +625,9 @@ export function PageContextSchemaTreeEditor({
         showIconTooltips
         restrictTypeSelection
         restrictDrag
+        restrictEdit={(nodeData) =>
+          !editable || Array.isArray(nodeData.value) || isRecord(nodeData.value)
+        }
         restrictAdd={(nodeData) => !editable || Array.isArray(nodeData.value)}
         restrictDelete={(nodeData) => !editable || isArrayDescriptorPath(nodeData.path)}
         defaultValue="any"

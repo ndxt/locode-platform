@@ -36,6 +36,7 @@ import {
   createContextSchemaForKind,
   getContextSchemaSummary,
 } from '../context-schema-editor';
+import { mergePageContextValueSchemaWithDefaultValue } from './page-context-schema-merge';
 import { PageContextSchemaTreeEditor } from './PageContextSchemaTreeEditor';
 import { PanelSidecarPortal } from '../ui/PanelSidecar';
 
@@ -781,6 +782,48 @@ function VariableEditorPanel({
   const onPatchSchemaRef = useRef(onPatchSchema);
   onPatchSchemaRef.current = onPatchSchema;
 
+  const commitContextValue = useCallback(
+    (explicitSchema: ContextValueSchema, finalValue: unknown) => {
+      const currentSchema = schemaRef.current;
+      const patch = onPatchSchemaRef.current;
+      const nextContextSchema = mergePageContextValueSchemaWithDefaultValue(
+        explicitSchema,
+        finalValue,
+        name,
+      );
+
+      if (patch) {
+        if (type === 'state') {
+          patch({
+            state: {
+              ...currentSchema.state,
+              [name]: {
+                ...((currentSchema.state?.[name] as StateFieldDef) || {}),
+                type: nextContextSchema.kind,
+                default: finalValue,
+                schema: nextContextSchema,
+              }
+            }
+          });
+        } else {
+          patch({
+            params: {
+              ...currentSchema.params,
+              [name]: finalValue
+            },
+            paramsSchema: {
+              ...currentSchema.paramsSchema,
+              [name]: nextContextSchema,
+            }
+          });
+        }
+      }
+
+      return nextContextSchema;
+    },
+    [name, type],
+  );
+
   useEffect(() => {
     if (!schemaEditing) {
       setSchemaDraft(cloneContextValueSchema(localSchema));
@@ -789,45 +832,18 @@ function VariableEditorPanel({
 
   // Auto-save only when user actually modifies values (not on initial mount)
   useEffect(() => {
-    if (!onPatchSchemaRef.current || !dirtyRef.current) return;
+    if (!dirtyRef.current) return;
     if (localDefaultResult.error) return;
     const finalValue = localDefaultResult.value;
 
     const timer = setTimeout(() => {
-      const currentSchema = schemaRef.current;
-      const patch = onPatchSchemaRef.current;
-      if (!patch) return;
-      const nextContextSchema = mergeContextValueSchema(
-        localSchema,
-        inferContextValueSchemaFromValue(finalValue, { type: 'default-value', id: name }),
-      );
-      if (type === 'state') {
-        patch({
-          state: {
-            ...currentSchema.state,
-            [name]: {
-              ...((currentSchema.state?.[name] as StateFieldDef) || {}),
-              type: localType,
-              default: finalValue,
-              schema: nextContextSchema,
-            }
-          }
-        });
-      } else {
-        patch({
-          params: {
-            ...currentSchema.params,
-            [name]: finalValue
-          },
-          paramsSchema: {
-            ...currentSchema.paramsSchema,
-            [name]: nextContextSchema,
-          }
-        });
-      }
+      if (!dirtyRef.current) return;
+      dirtyRef.current = false;
+      const nextContextSchema = commitContextValue(localSchema, finalValue);
+      setLocalSchema(cloneContextValueSchema(nextContextSchema));
     }, 400);
     return () => clearTimeout(timer);
-  }, [localDefault, localDefaultResult.error, localDefaultResult.value, localSchema, localType, name, type]);
+  }, [commitContextValue, localDefault, localDefaultResult.error, localDefaultResult.value, localSchema]);
 
   return (
     <div className="flex flex-col h-full bg-bg-panel border-l border-border-ide">
@@ -917,8 +933,17 @@ function VariableEditorPanel({
                   data-testid="page-context-schema-done"
                   onClick={(event) => {
                     event.stopPropagation();
-                    dirtyRef.current = true;
-                    setLocalSchema(cloneContextValueSchema(schemaDraft));
+                    if (localDefaultResult.error) {
+                      setDefaultValueOpen(true);
+                      return;
+                    }
+                    const nextContextSchema = commitContextValue(
+                      schemaDraft,
+                      localDefaultResult.value,
+                    );
+                    dirtyRef.current = false;
+                    setLocalSchema(cloneContextValueSchema(nextContextSchema));
+                    setSchemaDraft(cloneContextValueSchema(nextContextSchema));
                     setSchemaEditing(false);
                   }}
                   className="rounded bg-primary/10 px-1.5 py-0.5 text-[11px] text-primary"

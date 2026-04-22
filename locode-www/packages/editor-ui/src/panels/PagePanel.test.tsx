@@ -1,13 +1,14 @@
 import React from 'react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeAll, describe, expect, it, vi } from 'vitest';
-import type { PageSchema } from '@shenbi/schema';
+import type { ContextValueSchema, PageSchema } from '@shenbi/schema';
 import { PagePanel } from './PagePanel';
 import {
   compactTreeToContextSchema,
   contextSchemaToCompactTree,
   validateCompactSchemaTree,
 } from './PageContextSchemaTreeEditor';
+import { mergePageContextValueSchemaWithDefaultValue } from './page-context-schema-merge';
 import { PanelSidecarProvider } from '../ui/PanelSidecar';
 
 beforeAll(() => {
@@ -125,6 +126,100 @@ describe('PagePanel', () => {
     expect(validateCompactSchemaTree({ 'bad-name': 'string' })).toMatchObject({ valid: false });
     expect(validateCompactSchemaTree(['string', 'number'])).toMatchObject({ valid: false });
     expect(validateCompactSchemaTree({ ok: 'plain text' })).toMatchObject({ valid: false });
+  });
+
+  it('merges default-value schema inference by only filling missing object fields', () => {
+    const merged = mergePageContextValueSchemaWithDefaultValue(
+      { kind: 'object', properties: {} },
+      { sort: 'userName' },
+      'filter',
+    );
+
+    expect(merged.kind).toBe('object');
+    if (merged.kind !== 'object') throw new Error('Expected object schema');
+    expect(merged.properties?.sort).toMatchObject({
+      kind: 'string',
+      source: { type: 'default-value', id: 'filter' },
+    });
+  });
+
+  it('keeps schema fields when default-value fields are removed', () => {
+    const explicitSchema: ContextValueSchema = {
+      kind: 'object',
+      properties: {
+        sort: {
+          kind: 'string',
+          required: true,
+          source: { type: 'manual', id: 'sort' },
+        },
+      },
+    };
+
+    const merged = mergePageContextValueSchemaWithDefaultValue(explicitSchema, {}, 'filter');
+
+    expect(merged.kind).toBe('object');
+    if (merged.kind !== 'object') throw new Error('Expected object schema');
+    expect(merged.properties?.sort).toMatchObject({
+      kind: 'string',
+      required: true,
+      source: { type: 'manual', id: 'sort' },
+    });
+  });
+
+  it('keeps manually edited schema types over default-value inference', () => {
+    const explicitSchema: ContextValueSchema = {
+      kind: 'object',
+      properties: {
+        sort: {
+          kind: 'number',
+          nullable: true,
+          source: { type: 'manual', id: 'sort' },
+        },
+      },
+    };
+
+    const merged = mergePageContextValueSchemaWithDefaultValue(
+      explicitSchema,
+      { sort: 'userName' },
+      'filter',
+    );
+
+    expect(merged.kind).toBe('object');
+    if (merged.kind !== 'object') throw new Error('Expected object schema');
+    expect(merged.properties?.sort).toMatchObject({
+      kind: 'number',
+      nullable: true,
+      source: { type: 'manual', id: 'sort' },
+    });
+  });
+
+  it('does not overwrite existing array item schema from default values', () => {
+    const explicitSchema: ContextValueSchema = {
+      kind: 'array',
+      items: {
+        kind: 'object',
+        properties: {
+          id: { kind: 'number', required: true },
+        },
+      },
+    };
+
+    const merged = mergePageContextValueSchemaWithDefaultValue(
+      explicitSchema,
+      [{ id: '001', name: 'Alice' }],
+      'rows',
+    );
+
+    expect(merged.kind).toBe('array');
+    if (merged.kind !== 'array') throw new Error('Expected array schema');
+    expect(merged.items).toMatchObject({
+      kind: 'object',
+      properties: {
+        id: { kind: 'number', required: true },
+      },
+    });
+    if (merged.items?.kind !== 'object') throw new Error('Expected object item schema');
+    expect(merged.items.properties?.name).toBeUndefined();
   });
 
   it('anchors context detail panel to the sidebar sidecar host instead of the viewport', async () => {
@@ -258,7 +353,9 @@ describe('PagePanel', () => {
     );
 
     fireEvent.click(screen.getByText('Schema'));
-    expect(screen.getByTestId('page-context-schema-tree-editor')).toBeInTheDocument();
+    const tree = screen.getByTestId('page-context-schema-tree-editor');
+    expect(tree).toBeInTheDocument();
+    expect(within(tree).queryByText('schema')).not.toBeInTheDocument();
     expect(screen.queryByText('Object Fields')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByTestId('page-context-schema-edit'));
@@ -297,23 +394,21 @@ describe('PagePanel', () => {
     fireEvent.click(screen.getByTestId('page-schema-required-keyword'));
     fireEvent.click(screen.getByTestId('page-context-schema-done'));
 
-    await waitFor(() => {
-      expect(onPatchSchema).toHaveBeenCalledWith(
-        expect.objectContaining({
-          paramsSchema: expect.objectContaining({
-            filter: expect.objectContaining({
-              properties: expect.objectContaining({
-                keyword: expect.objectContaining({
-                  kind: 'string',
-                  required: true,
-                  source: { type: 'manual', id: 'keyword' },
-                }),
+    expect(onPatchSchema).toHaveBeenCalledWith(
+      expect.objectContaining({
+        paramsSchema: expect.objectContaining({
+          filter: expect.objectContaining({
+            properties: expect.objectContaining({
+              keyword: expect.objectContaining({
+                kind: 'string',
+                required: true,
+                source: { type: 'manual', id: 'keyword' },
               }),
             }),
           }),
         }),
-      );
-    });
+      }),
+    );
   });
 
   it('keeps schema tree edits as draft until done and discards cancel', async () => {
@@ -420,11 +515,14 @@ describe('PagePanel', () => {
     await screen.findByTestId('page-context-detail-panel');
     fireEvent.click(screen.getByTestId('page-context-schema-edit'));
 
-    fireEvent.change(screen.getByTestId('page-schema-type-0'), {
+    fireEvent.change(screen.getByTestId('page-schema-array-item-type'), {
       target: { value: 'object' },
     });
-    await screen.findByTitle('添加字段');
-    addSchemaTreeField('id');
+    expect(screen.queryByTestId('page-schema-type-0')).not.toBeInTheDocument();
+    fireEvent.change(screen.getByPlaceholderText('字段名'), {
+      target: { value: 'id' },
+    });
+    fireEvent.click(screen.getByTestId('page-schema-array-item-add-field'));
     await screen.findByTestId('page-schema-type-0__id');
     fireEvent.change(screen.getByTestId('page-schema-type-0__id'), {
       target: { value: 'number' },
