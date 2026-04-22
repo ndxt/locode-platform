@@ -51,6 +51,11 @@ public abstract class SystemTempFileUtils {
                      + UuidOpt.getUuidAsString32() +".tmp";
     }
 
+    public static String getRandomTempFilePath(String extName){
+        return getTempDirectory() //SysParametersUtils.getTempHome()+ File.separatorChar
+                + UuidOpt.getUuidAsString32() +"." + extName;
+    }
+
     public static long checkTempFileSize(String filePath){
         File f = new File(filePath);
         if(!f.exists())
