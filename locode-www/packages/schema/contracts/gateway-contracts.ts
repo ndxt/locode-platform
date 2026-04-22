@@ -738,7 +738,7 @@ const gatewayFocusedProps: Partial<Record<GatewayComponentType, Record<string, C
     columnName: textProp('兼容示例字段，循环节点ID', { default: '' }),
   },
   'Gateway.Query': {
-    // type: "query",
+    // nodeType: "query",
     tableId: textProp('元数据表ID, 必填', {
       default: '',
       required: true,
