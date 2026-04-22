@@ -698,7 +698,7 @@ describe('PagePanel', () => {
     );
   });
 
-  it('creates table state templates and excludes unchecked metadata fields', async () => {
+  it('creates table state templates via template mode with selectable fields', async () => {
     const onPatchSchema = vi.fn();
     const { pluginContext } = createMetadataPluginContext();
     renderWithSidecar(
@@ -716,26 +716,30 @@ describe('PagePanel', () => {
     fireEvent.change(screen.getByPlaceholderText('变量名 (如 modalVisible)'), {
       target: { value: 'employeeTable' },
     });
-    fireEvent.change(screen.getByTestId('page-context-create-type'), {
-      target: { value: 'metadata-object' },
-    });
-    fireEvent.click(screen.getByTestId('page-context-create-table-preset'));
-    await waitFor(() => {
-      const select = screen.getByTestId('page-context-create-metadata-table') as HTMLSelectElement;
-      expect(select.options.length).toBeGreaterThan(1);
-    });
-    fireEvent.change(screen.getByTestId('page-context-create-metadata-table'), {
-      target: { value: 'employee' },
-    });
-    const idField = (await screen.findByTestId(
-      'page-context-create-metadata-field-id',
-    )) as HTMLInputElement;
-    const nameField = screen.getByTestId(
-      'page-context-create-metadata-field-name',
-    ) as HTMLInputElement;
-    expect(idField.checked).toBe(true);
-    expect(nameField.checked).toBe(true);
-    fireEvent.click(nameField);
+
+    // Switch to template mode
+    fireEvent.click(screen.getByTestId('create-mode-template'));
+
+    // Select the table-state template
+    fireEvent.click(screen.getByTestId('page-context-create-preset-table-state'));
+
+    // Default fields should be checked (loading, pagination, selectedRowKeys, tableData)
+    // sorter and selectedRows should not be checked by default
+    const loadingField = screen.getByTestId('page-context-create-preset-field-loading') as HTMLInputElement;
+    const paginationField = screen.getByTestId('page-context-create-preset-field-pagination') as HTMLInputElement;
+    const selectedRowKeysField = screen.getByTestId('page-context-create-preset-field-selectedRowKeys') as HTMLInputElement;
+    const tableDataField = screen.getByTestId('page-context-create-preset-field-tableData') as HTMLInputElement;
+    const sorterField = screen.getByTestId('page-context-create-preset-field-sorter') as HTMLInputElement;
+    const selectedRowsField = screen.getByTestId('page-context-create-preset-field-selectedRows') as HTMLInputElement;
+
+    expect(loadingField.checked).toBe(true);
+    expect(paginationField.checked).toBe(true);
+    expect(selectedRowKeysField.checked).toBe(true);
+    expect(tableDataField.checked).toBe(true);
+    expect(sorterField.checked).toBe(false);
+    expect(selectedRowsField.checked).toBe(false);
+
+    // Submit with default fields (no metadata import needed for basic usage)
     fireEvent.click(screen.getByTestId('confirm-add-state'));
 
     expect(onPatchSchema).toHaveBeenCalledWith(
@@ -743,47 +747,38 @@ describe('PagePanel', () => {
         state: expect.objectContaining({
           employeeTable: expect.objectContaining({
             type: 'object',
-            default: {
+            default: expect.objectContaining({
               loading: false,
-              pagination: { current: 1, pageSize: 10, total: 0 },
+              pagination: { pageNo: 1, pageSize: 10, totalRows: 0 },
               selectedRowKeys: [],
-              selectedRows: [],
-              sorter: {},
               tableData: [],
-            },
+            }),
             schema: expect.objectContaining({
               kind: 'object',
               properties: expect.objectContaining({
                 loading: expect.objectContaining({ kind: 'boolean' }),
-                pagination: expect.objectContaining({ kind: 'object' }),
+                pagination: expect.objectContaining({
+                  kind: 'object',
+                  properties: expect.objectContaining({
+                    pageNo: expect.objectContaining({ kind: 'number' }),
+                    pageSize: expect.objectContaining({ kind: 'number' }),
+                    totalRows: expect.objectContaining({ kind: 'number' }),
+                  }),
+                }),
                 selectedRowKeys: expect.objectContaining({ kind: 'array' }),
-                selectedRows: expect.objectContaining({
-                  kind: 'array',
-                  items: expect.objectContaining({
-                    properties: expect.objectContaining({
-                      id: expect.objectContaining({ kind: 'number' }),
-                    }),
-                  }),
-                }),
-                sorter: expect.objectContaining({ kind: 'object', allowUnknownChildren: true }),
-                tableData: expect.objectContaining({
-                  kind: 'array',
-                  items: expect.objectContaining({
-                    properties: expect.objectContaining({
-                      id: expect.objectContaining({ kind: 'number' }),
-                    }),
-                  }),
-                }),
+                tableData: expect.objectContaining({ kind: 'array' }),
               }),
             }),
           }),
         }),
       }),
     );
+    // Verify sorter and selectedRows are NOT in the output
     const patch = onPatchSchema.mock.calls[0]?.[0] as Partial<PageSchema>;
-    const tableDataSchema = patch.state?.employeeTable?.schema?.properties?.tableData;
-    expect(tableDataSchema?.items?.properties?.name).toBeUndefined();
+    expect(patch.state?.employeeTable?.schema?.properties?.sorter).toBeUndefined();
+    expect(patch.state?.employeeTable?.schema?.properties?.selectedRows).toBeUndefined();
   });
+
 
   it('replaces an existing param data type with a selected metadata object', async () => {
     const onPatchSchema = vi.fn();
@@ -964,7 +959,7 @@ describe('PagePanel', () => {
     expect(onPatchSchema).not.toHaveBeenCalled();
   });
 
-  it('shows default value expanded and schema collapsed in readonly mode', async () => {
+  it('shows default value expanded and schema collapsed, auto-enters edit when expanded', async () => {
     renderWithSidecar({
       id: 'page-1',
       name: 'Page 1',
@@ -989,16 +984,17 @@ describe('PagePanel', () => {
       'object · 0 fields',
     );
 
+    // Clicking Schema now auto-enters edit mode
     fireEvent.click(screen.getByText('Schema'));
     const tree = screen.getByTestId('page-context-schema-tree-editor');
     expect(tree).toBeInTheDocument();
     expect(within(tree).queryByText('schema')).not.toBeInTheDocument();
     expect(screen.queryByText('Object Fields')).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByTestId('page-context-schema-edit'));
-    expect(screen.getByTestId('page-context-schema-tree-editor')).toBeInTheDocument();
-    expect(screen.queryByText('Object Fields')).not.toBeInTheDocument();
+    // Edit mode is auto-entered, so done/cancel buttons should be visible
+    expect(screen.getByTestId('page-context-schema-done')).toBeInTheDocument();
+    expect(screen.getByTestId('page-context-schema-cancel')).toBeInTheDocument();
   });
+
 
   it('edits schema fields from the context detail panel after explicit edit', async () => {
     const onPatchSchema = renderWithSidecar({
@@ -1021,7 +1017,7 @@ describe('PagePanel', () => {
     expect(screen.getByText('Schema')).toBeInTheDocument();
     expect(screen.queryByText('Object Fields')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByTestId('page-context-schema-edit'));
+    fireEvent.click(screen.getByText('Schema'));
     expect(screen.getByTestId('page-context-schema-tree-editor')).toBeInTheDocument();
     addSchemaTreeField('keyword');
     await screen.findByTestId('page-schema-type-keyword');
@@ -1074,7 +1070,7 @@ describe('PagePanel', () => {
 
     fireEvent.click(screen.getByText('filter'));
     await screen.findByTestId('page-context-detail-panel');
-    fireEvent.click(screen.getByTestId('page-context-schema-edit'));
+    fireEvent.click(screen.getByText('Schema'));
     fireEvent.change(screen.getByTestId('page-schema-type-user'), {
       target: { value: 'metadata-object' },
     });
@@ -1132,7 +1128,7 @@ describe('PagePanel', () => {
 
     fireEvent.click(screen.getByText('filter'));
     await screen.findByTestId('page-context-detail-panel');
-    fireEvent.click(screen.getByTestId('page-context-schema-edit'));
+    fireEvent.click(screen.getByText('Schema'));
 
     fireEvent.change(screen.getByTestId('page-schema-type-keyword'), {
       target: { value: 'string' },
@@ -1140,7 +1136,9 @@ describe('PagePanel', () => {
     expect(onPatchSchema).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByTestId('page-context-schema-cancel'));
-    fireEvent.click(screen.getByTestId('page-context-schema-edit'));
+    // Schema section is still open but in readonly mode. Close then reopen to auto-edit.
+    fireEvent.click(screen.getByText('Schema')); // close
+    fireEvent.click(screen.getByText('Schema')); // reopen with auto-edit
     expect(screen.getByTestId('page-schema-type-keyword')).toHaveValue('any');
     expect(onPatchSchema).not.toHaveBeenCalled();
   });
@@ -1163,7 +1161,7 @@ describe('PagePanel', () => {
 
     fireEvent.click(screen.getByText('filter'));
     await screen.findByTestId('page-context-detail-panel');
-    fireEvent.click(screen.getByTestId('page-context-schema-edit'));
+    fireEvent.click(screen.getByText('Schema'));
 
     addSchemaTreeField('user');
     await screen.findByTestId('page-schema-type-user');
