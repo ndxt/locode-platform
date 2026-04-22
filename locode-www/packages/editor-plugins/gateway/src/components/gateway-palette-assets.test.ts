@@ -38,7 +38,6 @@ describe('buildGatewayPaletteAssets', () => {
   it('only exposes bridgeable nodes in edge insertion mode', () => {
     const edgeInsertIds = flattenIds('edge-insert');
 
-    expect(edgeInsertIds).toContain('data-definition');
     expect(edgeInsertIds).toContain('sql-query');
     expect(edgeInsertIds).toContain('branch');
     expect(edgeInsertIds).toContain('loop-group');
@@ -46,7 +45,22 @@ describe('buildGatewayPaletteAssets', () => {
     expect(edgeInsertIds).toContain('loop-end');
     expect(edgeInsertIds).toContain('loop-break');
     expect(edgeInsertIds).toContain('loop-continue');
+    expect(edgeInsertIds).not.toContain('data-definition');
     expect(edgeInsertIds).not.toContain('metadata');
     expect(edgeInsertIds).not.toContain('end');
+  });
+
+  it('moves SQL query into the database group and removes the data group from the palette', () => {
+    const groups = buildGatewayPaletteAssets();
+
+    expect(groups.map((group) => group.id)).not.toContain('data');
+    expect(groups.find((group) => group.id === 'database')?.assets.map((asset) => asset.id)).toEqual([
+      'sql-query',
+      'query',
+      'update',
+      'sql-run',
+      'sql-write',
+      'commit',
+    ]);
   });
 });

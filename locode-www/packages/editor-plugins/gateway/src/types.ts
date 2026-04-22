@@ -376,6 +376,12 @@ export const NODE_CONTRACTS: Record<GatewayNodeKind, GatewayNodeContract> =
   gatewayContractByKind as Record<GatewayNodeKind, GatewayNodeContract>;
 
 /** Node kinds that users can drag from the palette (start remains implicit) */
+const HIDDEN_PALETTE_NODE_KINDS = new Set<GatewayNodeKind>([
+  'start',
+  'data-definition',
+  'metadata',
+]);
+
 export const DRAGGABLE_NODE_KINDS: GatewayNodeKind[] = (
   Object.keys(gatewayContractByKind) as GatewayNodeKind[]
-).filter((kind) => kind !== 'start');
+).filter((kind) => !HIDDEN_PALETTE_NODE_KINDS.has(kind));

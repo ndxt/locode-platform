@@ -125,14 +125,6 @@ const GATEWAY_GROUPS: Record<string, GatewayGroupConfig> = {
       buildGatewayNodeAsset(endContract, 'endpoints', '入口 / 出口'),
     ],
   },
-  data: {
-    name: '数据',
-    assets: [
-      buildGatewayNodeAsset(gatewayContractByKind['data-definition']!, 'data', '数据'),
-      buildGatewayNodeAsset(gatewayContractByKind['metadata']!, 'data', '数据'),
-      buildGatewayNodeAsset(gatewayContractByKind['sql-query']!, 'data', '数据'),
-    ],
-  },
   flow: {
     name: '流程控制',
     assets: [
@@ -143,6 +135,7 @@ const GATEWAY_GROUPS: Record<string, GatewayGroupConfig> = {
   database: {
     name: '数据库',
     assets: [
+      buildGatewayNodeAsset(gatewayContractByKind['sql-query']!, 'database', '数据库'),
       buildGatewayNodeAsset(gatewayContractByKind['query']!, 'database', '数据库'),
       buildGatewayNodeAsset(gatewayContractByKind['update']!, 'database', '数据库'),
       buildGatewayNodeAsset(gatewayContractByKind['sql-run']!, 'database', '数据库'),

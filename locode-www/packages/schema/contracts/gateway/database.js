@@ -4,7 +4,7 @@ export const sqlQueryContract = {
     componentType: 'Gateway.SqlQuery',
     nodeType: 'sql-query',
     displayNameKey: 'SQL 查询',
-    category: 'gateway-data',
+    category: 'gateway-database',
     icon: 'Database',
     color: '#f59e0b',
     description: '执行 SQL 查询语句',
