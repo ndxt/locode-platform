@@ -29,23 +29,26 @@ function createSchema(id: string, name = id): PageSchema {
   };
 }
 
-
-function createMemoryVFS(initialFiles: Record<string, PageSchema>): VirtualFileSystemAdapter & { files: Map<string, PageSchema> } {
+function createMemoryVFS(
+  initialFiles: Record<string, PageSchema>,
+): VirtualFileSystemAdapter & { files: Map<string, PageSchema> } {
   const files = new Map<string, PageSchema>(Object.entries(initialFiles));
-  const nodes = new Map(Array.from(files.entries()).map(([id, schema]) => [
-    id,
-    {
+  const nodes = new Map(
+    Array.from(files.entries()).map(([id, schema]) => [
       id,
-      name: schema.name ?? id,
-      type: 'file' as const,
-      fileType: 'page' as const,
-      parentId: null,
-      path: `/${id}.page.json`,
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
-      size: JSON.stringify(schema).length,
-    },
-  ]));
+      {
+        id,
+        name: schema.name ?? id,
+        type: 'file' as const,
+        fileType: 'page' as const,
+        parentId: null,
+        path: `/${id}.page.json`,
+        createdAt: Date.now(),
+        updatedAt: Date.now(),
+        size: JSON.stringify(schema).length,
+      },
+    ]),
+  );
 
   return {
     files,
@@ -115,7 +118,9 @@ function createMemoryVFS(initialFiles: Record<string, PageSchema>): VirtualFileS
   };
 }
 
-function createBridge(initialFiles: Record<string, PageSchema> = { current: createSchema('current', 'Current Page') }) {
+function createBridge(
+  initialFiles: Record<string, PageSchema> = { current: createSchema('current', 'Current Page') },
+) {
   const vfs = createMemoryVFS(initialFiles);
   const tabManager = new TabManager();
   const editor = createEditor({
@@ -145,7 +150,8 @@ function createBridge(initialFiles: Record<string, PageSchema> = { current: crea
     replaceSchema: (schema) => {
       void editor.commands.execute('schema.replace', { schema });
     },
-    appendBlock: async (node, parentTreeId) => bridge.execute('node.append', { node, parentTreeId }),
+    appendBlock: async (node, parentTreeId) =>
+      bridge.execute('node.append', { node, parentTreeId }),
     removeNode: async (treeId) => bridge.execute('node.remove', { treeId }),
     subscribe: () => () => undefined,
   };
@@ -158,7 +164,9 @@ function createBridge(initialFiles: Record<string, PageSchema> = { current: crea
   };
 }
 
-function createPersistence(initialValues: Record<string, unknown> = {}): PluginPersistenceService & { store: Map<string, unknown> } {
+function createPersistence(
+  initialValues: Record<string, unknown> = {},
+): PluginPersistenceService & { store: Map<string, unknown> } {
   const store = new Map<string, unknown>(Object.entries(initialValues));
   return {
     store,
@@ -182,7 +190,10 @@ class LoopScenarioAIClient implements AIClient {
     private readonly createEvents: AgentEvent[],
   ) {}
 
-  async *runStream(request: RunRequest, _options: RunStreamOptions = {}): AsyncIterable<AgentEvent> {
+  async *runStream(
+    request: RunRequest,
+    _options: RunStreamOptions = {},
+  ): AsyncIterable<AgentEvent> {
     this.runRequests.push(request);
     for (const event of this.createEvents) {
       yield event;
@@ -198,7 +209,10 @@ class LoopScenarioAIClient implements AIClient {
     return next;
   }
 
-  async *chatStream(_request: ChatRequest, _options: RunStreamOptions = {}): AsyncIterable<{ delta: string }> {
+  async *chatStream(
+    _request: ChatRequest,
+    _options: RunStreamOptions = {},
+  ): AsyncIterable<{ delta: string }> {
     yield { delta: '' };
   }
 
@@ -222,131 +236,140 @@ describe('useAgentLoop', () => {
   it('plans a project, waits for confirmation, creates a page in background, and completes with loop summary', async () => {
     const { bridge, commandLog, fileStorage, tabManager } = createBridge();
     const persistence = createPersistence();
-    const fetchMock = vi.fn(async () => new Response(JSON.stringify({
-      success: true,
-      data: {
-        traceFile: '.ai-debug/traces/2026-03-16T00-00-00-000Z-success.json',
-      },
-    }), {
-      status: 200,
-      headers: { 'Content-Type': 'application/json' },
-    }));
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            success: true,
+            data: {
+              traceFile: '.ai-debug/traces/2026-03-16T00-00-00-000Z-success.json',
+            },
+          }),
+          {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          },
+        ),
+    );
     vi.stubGlobal('fetch', fetchMock);
-    const client = new LoopScenarioAIClient([
-      {
-        content: [
-          'Status: 正在拆解项目页面',
-          'Action: proposeProjectPlan',
-          `Action Input: ${JSON.stringify({
-            projectName: '客服中台',
-            pages: [
-              {
-                pageId: 'dashboard',
-                pageName: '客服看板',
-                action: 'create',
-                description: '展示客服工作量、会话趋势和工单状态',
-              },
-            ],
-          })}`,
-        ].join('\n'),
-      },
-      {
-        content: [
-          'Reasoning Summary: 先生成项目首页',
-          'Action: createPage',
-          `Action Input: ${JSON.stringify({
-            pageId: 'dashboard',
-            pageName: '客服看板',
-            prompt: '生成一个客服看板页面，包含统计卡、趋势图和工单表格。',
-          })}`,
-        ].join('\n'),
-      },
-      {
-        content: 'Action: finish\nAction Input: {"summary":"项目完成"}',
-      },
-    ], [
-      {
-        type: 'plan',
-        data: {
-          pageTitle: '客服看板',
-          pageType: 'dashboard',
-          blocks: [
-            {
-              id: 'hero',
-              description: '核心统计区',
-              components: ['Card', 'Statistic'],
-              priority: 1,
-              complexity: 'simple',
-            },
-          ],
+    const client = new LoopScenarioAIClient(
+      [
+        {
+          content: [
+            'Status: 正在拆解项目页面',
+            'Action: proposeProjectPlan',
+            `Action Input: ${JSON.stringify({
+              projectName: '客服中台',
+              pages: [
+                {
+                  pageId: 'dashboard',
+                  pageName: '客服看板',
+                  action: 'create',
+                  description: '展示客服工作量、会话趋势和工单状态',
+                },
+              ],
+            })}`,
+          ].join('\n'),
         },
-      },
-      {
-        type: 'schema:skeleton',
-        data: {
-          schema: {
-            id: 'dashboard',
-            name: '客服看板',
-            body: [
-              {
-                id: 'hero-skeleton',
-                component: 'Container',
-                children: [],
-              },
-            ],
-          },
+        {
+          content: [
+            'Reasoning Summary: 先生成项目首页',
+            'Action: createPage',
+            `Action Input: ${JSON.stringify({
+              pageId: 'dashboard',
+              pageName: '客服看板',
+              prompt: '生成一个客服看板页面，包含统计卡、趋势图和工单表格。',
+            })}`,
+          ].join('\n'),
         },
-      },
-      {
-        type: 'schema:block:start',
-        data: {
-          blockId: 'hero',
-          description: '核心统计区',
+        {
+          content: 'Action: finish\nAction Input: {"summary":"项目完成"}',
         },
-      },
-      {
-        type: 'schema:block',
-        data: {
-          blockId: 'hero',
-          node: {
-            id: 'hero',
-            component: 'Card',
-            props: {
-              title: '客服看板',
-            },
-          },
-          durationMs: 12,
-        },
-      },
-      {
-        type: 'schema:done',
-        data: {
-          schema: {
-            id: 'dashboard',
-            name: '客服看板',
-            body: [
+      ],
+      [
+        {
+          type: 'plan',
+          data: {
+            pageTitle: '客服看板',
+            pageType: 'dashboard',
+            blocks: [
               {
                 id: 'hero',
-                component: 'Card',
-                props: {
-                  title: '客服看板',
-                },
+                description: '核心统计区',
+                components: ['Card', 'Statistic'],
+                priority: 1,
+                complexity: 'simple',
               },
             ],
           },
         },
-      },
-      {
-        type: 'done',
-        data: {
-          metadata: {
-            sessionId: 'session-loop',
-            conversationId: 'conv-loop',
-            durationMs: 123,
+        {
+          type: 'schema:skeleton',
+          data: {
+            schema: {
+              id: 'dashboard',
+              name: '客服看板',
+              body: [
+                {
+                  id: 'hero-skeleton',
+                  component: 'Container',
+                  children: [],
+                },
+              ],
+            },
           },
         },
-      },
-    ]);
+        {
+          type: 'schema:block:start',
+          data: {
+            blockId: 'hero',
+            description: '核心统计区',
+          },
+        },
+        {
+          type: 'schema:block',
+          data: {
+            blockId: 'hero',
+            node: {
+              id: 'hero',
+              component: 'Card',
+              props: {
+                title: '客服看板',
+              },
+            },
+            durationMs: 12,
+          },
+        },
+        {
+          type: 'schema:done',
+          data: {
+            schema: {
+              id: 'dashboard',
+              name: '客服看板',
+              body: [
+                {
+                  id: 'hero',
+                  component: 'Card',
+                  props: {
+                    title: '客服看板',
+                  },
+                },
+              ],
+            },
+          },
+        },
+        {
+          type: 'done',
+          data: {
+            metadata: {
+              sessionId: 'session-loop',
+              conversationId: 'conv-loop',
+              durationMs: 123,
+            },
+          },
+        },
+      ],
+    );
     setAIClient(client);
     const onDone = vi.fn();
     const onError = vi.fn();
@@ -377,7 +400,9 @@ describe('useAgentLoop', () => {
       expect(result.current.pages).toHaveLength(1);
     });
 
-    const persisted = persistence.store.get('ai-chat:agent-loop-state') as { loopState?: { status?: string } } | undefined;
+    const persisted = persistence.store.get('ai-chat:agent-loop-state') as
+      | { loopState?: { status?: string } }
+      | undefined;
     expect(persisted?.loopState?.status).toBe('awaiting_confirmation');
 
     await act(async () => {
@@ -416,7 +441,9 @@ describe('useAgentLoop', () => {
         },
       },
     ]);
-    expect(result.current.lastRunResult?.debugFile).toBe('.ai-debug/traces/2026-03-16T00-00-00-000Z-success.json');
+    expect(result.current.lastRunResult?.debugFile).toBe(
+      '.ai-debug/traces/2026-03-16T00-00-00-000Z-success.json',
+    );
     expect(client.runRequests[0]).toMatchObject({
       plannerModel: 'planner-model',
       blockModel: 'block-model',
@@ -427,16 +454,21 @@ describe('useAgentLoop', () => {
     expect(fileStorage.files.get(createdFileId!)).toMatchObject({
       name: '客服看板',
     });
-    expect(fetchMock).toHaveBeenCalledWith('/api/ai/debug/trace', expect.objectContaining({
-      method: 'POST',
-    }));
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/ai/debug/trace',
+      expect.objectContaining({
+        method: 'POST',
+      }),
+    );
     expect(commandLog[0]?.commandId).toBe('shell.ensureCurrentTab');
     expect(commandLog.map((entry) => entry.commandId)).toContain('file.writeSchema');
     expect(commandLog.map((entry) => entry.commandId)).toContain('tab.open');
-    expect(commandLog.filter((entry) => entry.commandId === 'tab.syncState').length).toBeGreaterThanOrEqual(3);
+    expect(
+      commandLog.filter((entry) => entry.commandId === 'tab.syncState').length,
+    ).toBeGreaterThanOrEqual(3);
     expect(tabManager.getTab(createdFileId!)).toMatchObject({
+      fileName: '客服看板',
       isGenerating: false,
-      schema: expect.objectContaining({ name: '客服看板' }),
     });
     expect(persistence.remove).toHaveBeenCalledWith('ai-chat', 'agent-loop-state');
   });
@@ -498,45 +530,61 @@ describe('useAgentLoop', () => {
     const persistence = createPersistence();
     const onDone = vi.fn();
     const onError = vi.fn();
-    const client = new LoopScenarioAIClient([
-      {
-        content: 'Action: listWorkspaceFiles\nAction Input: {}',
-      },
-      {
-        content: JSON.stringify({
-          reasoning: '工作区为空，现在需要提出项目计划。',
-        }, null, 2),
-      },
-      {
-        content: [
-          'Action: proposeProjectPlan',
-          `Action Input: ${JSON.stringify({
-            projectName: '订单管理后台',
-            pages: [
-              {
-                pageId: 'order-list',
-                pageName: '订单列表页',
-                action: 'create',
-                description: '展示订单列表、筛选和分页',
-              },
-            ],
-          })}`,
-        ].join('\n'),
-      },
-      {
-        content: 'Action: finish\nAction Input: {"summary":"项目完成"}',
-      },
-    ], []);
+    const client = new LoopScenarioAIClient(
+      [
+        {
+          content: 'Action: listWorkspaceFiles\nAction Input: {}',
+        },
+        {
+          content: JSON.stringify(
+            {
+              reasoning: '工作区为空，现在需要提出项目计划。',
+            },
+            null,
+            2,
+          ),
+        },
+        {
+          content: [
+            'Action: proposeProjectPlan',
+            `Action Input: ${JSON.stringify({
+              projectName: '订单管理后台',
+              pages: [
+                {
+                  pageId: 'order-list',
+                  pageName: '订单列表页',
+                  action: 'create',
+                  description: '展示订单列表、筛选和分页',
+                },
+              ],
+            })}`,
+          ].join('\n'),
+        },
+        {
+          content: 'Action: finish\nAction Input: {"summary":"项目完成"}',
+        },
+      ],
+      [],
+    );
     setAIClient(client);
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
-      success: true,
-      data: {
-        traceFile: '.ai-debug/traces/2026-03-16T00-00-00-000Z-success.json',
-      },
-    }), {
-      status: 200,
-      headers: { 'Content-Type': 'application/json' },
-    })));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              success: true,
+              data: {
+                traceFile: '.ai-debug/traces/2026-03-16T00-00-00-000Z-success.json',
+              },
+            }),
+            {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' },
+            },
+          ),
+      ),
+    );
 
     const { result } = renderHook(() => useAgentLoop(bridge, persistence));
 
@@ -580,44 +628,60 @@ describe('useAgentLoop', () => {
   it('normalizes parsed assistant actions before sending the next loop turn', async () => {
     const { bridge } = createBridge();
     const persistence = createPersistence();
-    const client = new LoopScenarioAIClient([
-      {
-        content: JSON.stringify({
-          reasoning: '先查看工作区文件。',
-          action: 'listWorkspaceFiles',
-          action_input: {},
-        }, null, 2),
-      },
-      {
-        content: [
-          'Action: proposeProjectPlan',
-          `Action Input: ${JSON.stringify({
-            projectName: '订单管理后台',
-            pages: [
-              {
-                pageId: 'order-list',
-                pageName: '订单列表页',
-                action: 'create',
-                description: '展示订单列表、筛选和分页',
-              },
-            ],
-          })}`,
-        ].join('\n'),
-      },
-      {
-        content: 'Action: finish\nAction Input: {"summary":"项目完成"}',
-      },
-    ], []);
+    const client = new LoopScenarioAIClient(
+      [
+        {
+          content: JSON.stringify(
+            {
+              reasoning: '先查看工作区文件。',
+              action: 'listWorkspaceFiles',
+              action_input: {},
+            },
+            null,
+            2,
+          ),
+        },
+        {
+          content: [
+            'Action: proposeProjectPlan',
+            `Action Input: ${JSON.stringify({
+              projectName: '订单管理后台',
+              pages: [
+                {
+                  pageId: 'order-list',
+                  pageName: '订单列表页',
+                  action: 'create',
+                  description: '展示订单列表、筛选和分页',
+                },
+              ],
+            })}`,
+          ].join('\n'),
+        },
+        {
+          content: 'Action: finish\nAction Input: {"summary":"项目完成"}',
+        },
+      ],
+      [],
+    );
     setAIClient(client);
-    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
-      success: true,
-      data: {
-        traceFile: '.ai-debug/traces/2026-03-16T00-00-00-000Z-success.json',
-      },
-    }), {
-      status: 200,
-      headers: { 'Content-Type': 'application/json' },
-    })));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        async () =>
+          new Response(
+            JSON.stringify({
+              success: true,
+              data: {
+                traceFile: '.ai-debug/traces/2026-03-16T00-00-00-000Z-success.json',
+              },
+            }),
+            {
+              status: 200,
+              headers: { 'Content-Type': 'application/json' },
+            },
+          ),
+      ),
+    );
 
     const { result } = renderHook(() => useAgentLoop(bridge, persistence));
 
@@ -652,51 +716,54 @@ describe('useAgentLoop', () => {
   });
 
   it('falls back to the approved plan when execution-phase model replies are malformed', () => {
-    const fallbackCreate = buildExecutionFallbackAction({
-      conversationId: 'conv-fallback',
-      status: 'executing',
-      createdFileIds: ['订单列表页'],
-      completedPageIds: ['order-list'],
-      failedPageIds: [],
-      updatedAt: '2026-03-16T00:00:00.000Z',
-      approvedPlan: {
-        projectName: '订单管理后台',
-        pages: [
-          {
-            pageId: 'order-list',
-            pageName: '订单列表页',
-            action: 'create',
-            description: '展示订单列表、筛选和分页',
-          },
-          {
-            pageId: 'order-detail',
-            pageName: '订单详情页',
-            action: 'create',
-            description: '展示订单详情和商品信息',
-            prompt: '订单详情页完整建页说明',
-            evidence: '文档要求展示基础信息与物流信息。',
-          },
-        ],
-      },
-    }, [
+    const fallbackCreate = buildExecutionFallbackAction(
       {
-        pageId: 'order-list',
-        pageName: '订单列表页',
-        action: 'create',
-        description: '展示订单列表、筛选和分页',
-        status: 'done',
-        fileId: '订单列表页',
+        conversationId: 'conv-fallback',
+        status: 'executing',
+        createdFileIds: ['订单列表页'],
+        completedPageIds: ['order-list'],
+        failedPageIds: [],
+        updatedAt: '2026-03-16T00:00:00.000Z',
+        approvedPlan: {
+          projectName: '订单管理后台',
+          pages: [
+            {
+              pageId: 'order-list',
+              pageName: '订单列表页',
+              action: 'create',
+              description: '展示订单列表、筛选和分页',
+            },
+            {
+              pageId: 'order-detail',
+              pageName: '订单详情页',
+              action: 'create',
+              description: '展示订单详情和商品信息',
+              prompt: '订单详情页完整建页说明',
+              evidence: '文档要求展示基础信息与物流信息。',
+            },
+          ],
+        },
       },
-      {
-        pageId: 'order-detail',
-        pageName: '订单详情页',
-        action: 'create',
-        description: '展示订单详情和商品信息',
-        prompt: '订单详情页完整建页说明',
-        evidence: '文档要求展示基础信息与物流信息。',
-        status: 'waiting',
-      },
-    ]);
+      [
+        {
+          pageId: 'order-list',
+          pageName: '订单列表页',
+          action: 'create',
+          description: '展示订单列表、筛选和分页',
+          status: 'done',
+          fileId: '订单列表页',
+        },
+        {
+          pageId: 'order-detail',
+          pageName: '订单详情页',
+          action: 'create',
+          description: '展示订单详情和商品信息',
+          prompt: '订单详情页完整建页说明',
+          evidence: '文档要求展示基础信息与物流信息。',
+          status: 'waiting',
+        },
+      ],
+    );
 
     expect(fallbackCreate).toEqual({
       reasoningSummary: '按已确认规划继续执行下一页',
@@ -707,38 +774,42 @@ describe('useAgentLoop', () => {
         prompt: '订单详情页完整建页说明',
         evidence: '文档要求展示基础信息与物流信息。',
       },
-      rawActionInput: '{"pageId":"order-detail","pageName":"订单详情页","prompt":"订单详情页完整建页说明","evidence":"文档要求展示基础信息与物流信息。"}',
+      rawActionInput:
+        '{"pageId":"order-detail","pageName":"订单详情页","prompt":"订单详情页完整建页说明","evidence":"文档要求展示基础信息与物流信息。"}',
     });
 
-    const fallbackFinish = buildExecutionFallbackAction({
-      conversationId: 'conv-fallback',
-      status: 'executing',
-      createdFileIds: ['订单列表页', '订单详情页'],
-      completedPageIds: ['order-list', 'order-detail'],
-      failedPageIds: [],
-      updatedAt: '2026-03-16T00:00:00.000Z',
-      approvedPlan: {
-        projectName: '订单管理后台',
-        pages: [],
-      },
-    }, [
+    const fallbackFinish = buildExecutionFallbackAction(
       {
-        pageId: 'order-list',
-        pageName: '订单列表页',
-        action: 'create',
-        description: '展示订单列表、筛选和分页',
-        status: 'done',
-        fileId: '订单列表页',
+        conversationId: 'conv-fallback',
+        status: 'executing',
+        createdFileIds: ['订单列表页', '订单详情页'],
+        completedPageIds: ['order-list', 'order-detail'],
+        failedPageIds: [],
+        updatedAt: '2026-03-16T00:00:00.000Z',
+        approvedPlan: {
+          projectName: '订单管理后台',
+          pages: [],
+        },
       },
-      {
-        pageId: 'order-detail',
-        pageName: '订单详情页',
-        action: 'create',
-        description: '展示订单详情和商品信息',
-        status: 'done',
-        fileId: '订单详情页',
-      },
-    ]);
+      [
+        {
+          pageId: 'order-list',
+          pageName: '订单列表页',
+          action: 'create',
+          description: '展示订单列表、筛选和分页',
+          status: 'done',
+          fileId: '订单列表页',
+        },
+        {
+          pageId: 'order-detail',
+          pageName: '订单详情页',
+          action: 'create',
+          description: '展示订单详情和商品信息',
+          status: 'done',
+          fileId: '订单详情页',
+        },
+      ],
+    );
 
     expect(fallbackFinish).toEqual({
       reasoningSummary: '所有计划页面已完成，结束本轮项目执行',
@@ -753,21 +824,24 @@ describe('useAgentLoop', () => {
   it('writes a debug dump when ReAct parsing fails', async () => {
     const { bridge } = createBridge();
     const persistence = createPersistence();
-    const client = new LoopScenarioAIClient([
-      { content: '-1.0' },
-      { content: '-1.0' },
-    ], []);
+    const client = new LoopScenarioAIClient([{ content: '-1.0' }, { content: '-1.0' }], []);
     setAIClient(client);
     const onError = vi.fn();
-    const fetchMock = vi.fn(async () => new Response(JSON.stringify({
-      success: true,
-      data: {
-        debugFile: '.ai-debug/errors/2026-03-16T00-00-00-000Z-client-debug.json',
-      },
-    }), {
-      status: 200,
-      headers: { 'Content-Type': 'application/json' },
-    }));
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            success: true,
+            data: {
+              debugFile: '.ai-debug/errors/2026-03-16T00-00-00-000Z-client-debug.json',
+            },
+          }),
+          {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          },
+        ),
+    );
     vi.stubGlobal('fetch', fetchMock);
 
     const { result } = renderHook(() => useAgentLoop(bridge, persistence));
@@ -786,9 +860,12 @@ describe('useAgentLoop', () => {
       );
     });
 
-    expect(fetchMock).toHaveBeenCalledWith('/api/ai/debug/client-error', expect.objectContaining({
-      method: 'POST',
-    }));
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/ai/debug/client-error',
+      expect.objectContaining({
+        method: 'POST',
+      }),
+    );
     expect(onError).toHaveBeenCalledWith(
       expect.stringContaining('.ai-debug/errors/2026-03-16T00-00-00-000Z-client-debug.json'),
     );
@@ -798,58 +875,86 @@ describe('useAgentLoop', () => {
   it('model responds with valid JSON object from the start', async () => {
     const { bridge } = createBridge();
     const persistence = createPersistence();
-    const fetchMock = vi.fn(async () => new Response(JSON.stringify({
-      success: true,
-      data: { traceFile: '.ai-debug/traces/json-success.json' },
-    }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            success: true,
+            data: { traceFile: '.ai-debug/traces/json-success.json' },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+    );
     vi.stubGlobal('fetch', fetchMock);
 
     // With JSON protocol, the model returns JSON objects directly
-    const client = new LoopScenarioAIClient([
-      // Turn 1: valid JSON → listWorkspaceFiles
-      { content: '{"action":"listWorkspaceFiles","actionInput":{}}' },
-      // Turn 2: valid JSON → proposeProjectPlan
-      {
-        content: JSON.stringify({
-          reasoningSummary: '根据用户需求规划项目',
-          action: 'proposeProjectPlan',
-          actionInput: {
-            projectName: '订单管理后台',
-            pages: [
-              { pageId: 'order-list', pageName: '订单列表页', action: 'create', description: '展示订单列表' },
-              { pageId: 'order-detail', pageName: '订单详情页', action: 'create', description: '展示订单详情' },
-              { pageId: 'order-create', pageName: '创建订单页', action: 'create', description: '创建订单表单' },
-            ],
-          },
-        }),
-      },
-      // Turn 3 (after confirm): createPage
-      {
-        content: JSON.stringify({
-          action: 'createPage',
-          actionInput: { pageId: 'order-list', pageName: '订单列表页', description: '展示订单列表' },
-        }),
-      },
-      // Turn 4: finish
-      { content: '{"action":"finish","actionInput":{"summary":"项目完成"}}' },
-    ], [
-      {
-        type: 'schema:done',
-        data: {
-          schema: {
-            id: 'order-list',
-            name: '订单列表页',
-            body: [{ id: 'table', component: 'Table', props: { title: '订单列表' } }],
+    const client = new LoopScenarioAIClient(
+      [
+        // Turn 1: valid JSON → listWorkspaceFiles
+        { content: '{"action":"listWorkspaceFiles","actionInput":{}}' },
+        // Turn 2: valid JSON → proposeProjectPlan
+        {
+          content: JSON.stringify({
+            reasoningSummary: '根据用户需求规划项目',
+            action: 'proposeProjectPlan',
+            actionInput: {
+              projectName: '订单管理后台',
+              pages: [
+                {
+                  pageId: 'order-list',
+                  pageName: '订单列表页',
+                  action: 'create',
+                  description: '展示订单列表',
+                },
+                {
+                  pageId: 'order-detail',
+                  pageName: '订单详情页',
+                  action: 'create',
+                  description: '展示订单详情',
+                },
+                {
+                  pageId: 'order-create',
+                  pageName: '创建订单页',
+                  action: 'create',
+                  description: '创建订单表单',
+                },
+              ],
+            },
+          }),
+        },
+        // Turn 3 (after confirm): createPage
+        {
+          content: JSON.stringify({
+            action: 'createPage',
+            actionInput: {
+              pageId: 'order-list',
+              pageName: '订单列表页',
+              description: '展示订单列表',
+            },
+          }),
+        },
+        // Turn 4: finish
+        { content: '{"action":"finish","actionInput":{"summary":"项目完成"}}' },
+      ],
+      [
+        {
+          type: 'schema:done',
+          data: {
+            schema: {
+              id: 'order-list',
+              name: '订单列表页',
+              body: [{ id: 'table', component: 'Table', props: { title: '订单列表' } }],
+            },
           },
         },
-      },
-      {
-        type: 'done',
-        data: {
-          metadata: { sessionId: 's', conversationId: 'c', durationMs: 100 },
+        {
+          type: 'done',
+          data: {
+            metadata: { sessionId: 's', conversationId: 'c', durationMs: 100 },
+          },
         },
-      },
-    ]);
+      ],
+    );
     setAIClient(client);
 
     const onDone = vi.fn();
@@ -894,28 +999,31 @@ describe('useAgentLoop', () => {
   it('preserves group, prompt, and evidence on confirmed project plans', async () => {
     const { bridge } = createBridge();
     const persistence = createPersistence();
-    const client = new LoopScenarioAIClient([
-      { content: '{"action":"listWorkspaceFiles","actionInput":{}}' },
-      {
-        content: JSON.stringify({
-          action: 'proposeProjectPlan',
-          actionInput: {
-            projectName: '订单管理后台',
-            pages: [
-              {
-                pageId: 'order-list',
-                pageName: '订单列表页',
-                action: 'create',
-                group: '订单管理',
-                description: '展示订单列表',
-                prompt: '订单列表页完整建页说明',
-                evidence: '文档要求支持筛选、导出与行内编辑。',
-              },
-            ],
-          },
-        }),
-      },
-    ], []);
+    const client = new LoopScenarioAIClient(
+      [
+        { content: '{"action":"listWorkspaceFiles","actionInput":{}}' },
+        {
+          content: JSON.stringify({
+            action: 'proposeProjectPlan',
+            actionInput: {
+              projectName: '订单管理后台',
+              pages: [
+                {
+                  pageId: 'order-list',
+                  pageName: '订单列表页',
+                  action: 'create',
+                  group: '订单管理',
+                  description: '展示订单列表',
+                  prompt: '订单列表页完整建页说明',
+                  evidence: '文档要求支持筛选、导出与行内编辑。',
+                },
+              ],
+            },
+          }),
+        },
+      ],
+      [],
+    );
     setAIClient(client);
 
     const { result } = renderHook(() => useAgentLoop(bridge, persistence));
@@ -974,31 +1082,49 @@ describe('useAgentLoop', () => {
       },
     };
     const persistence = createPersistence();
-    const fetchMock = vi.fn(async () => new Response(JSON.stringify({
-      success: true,
-      data: { traceFile: '.ai-debug/traces/create-file-error.json' },
-    }), { status: 200, headers: { 'Content-Type': 'application/json' } }));
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(
+          JSON.stringify({
+            success: true,
+            data: { traceFile: '.ai-debug/traces/create-file-error.json' },
+          }),
+          { status: 200, headers: { 'Content-Type': 'application/json' } },
+        ),
+    );
     vi.stubGlobal('fetch', fetchMock);
 
-    const client = new LoopScenarioAIClient([
-      {
-        content: JSON.stringify({
-          action: 'proposeProjectPlan',
-          actionInput: {
-            projectName: '订单管理后台',
-            pages: [
-              { pageId: 'order-list', pageName: '订单列表页', action: 'create', description: '展示订单列表' },
-            ],
-          },
-        }),
-      },
-      {
-        content: JSON.stringify({
-          action: 'createPage',
-          actionInput: { pageId: 'order-list', pageName: '订单列表页', description: '展示订单列表' },
-        }),
-      },
-    ], []);
+    const client = new LoopScenarioAIClient(
+      [
+        {
+          content: JSON.stringify({
+            action: 'proposeProjectPlan',
+            actionInput: {
+              projectName: '订单管理后台',
+              pages: [
+                {
+                  pageId: 'order-list',
+                  pageName: '订单列表页',
+                  action: 'create',
+                  description: '展示订单列表',
+                },
+              ],
+            },
+          }),
+        },
+        {
+          content: JSON.stringify({
+            action: 'createPage',
+            actionInput: {
+              pageId: 'order-list',
+              pageName: '订单列表页',
+              description: '展示订单列表',
+            },
+          }),
+        },
+      ],
+      [],
+    );
     setAIClient(client);
 
     const onDone = vi.fn();

@@ -19,6 +19,7 @@
 | Files 插件 | `packages/editor-plugins/files/README.md` |
 | Setter 插件 | `packages/editor-plugins/setter/README.md` |
 | AI Chat 插件 | `packages/editor-plugins/ai-chat/README.md` |
+| Gateway 插件 | `packages/editor-plugins/gateway/README.md` |
 
 ## `docs/` 现在保留什么
 
@@ -31,6 +32,8 @@
 | `docs/active/platform-plugin-lifecycle-and-service-freeze.md` | 插件平台生命周期与服务面冻结结论 |
 | `docs/active/roadmap-next-steps.md` | 当前主线下一步工作 |
 | `docs/active/schema-component-contract-spec-v1.md` | 组件契约补充规范 |
+| `docs/active/setter-conditional-dependency-spec.md` | Setter 条件显隐、字段依赖和默认值规范 |
+| `docs/active/context-value-schema-design.md` | 页面 / 接口上下文 Schema 统一设计 |
 | `docs/active/process-ui-guidelines.md` | UI 规范与设计约束 |
 | `docs/active/process-code-review-playbook.md` | Code Review 规范 |
 

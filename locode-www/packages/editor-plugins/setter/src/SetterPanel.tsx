@@ -22,6 +22,7 @@ import {
   VariableSelectInput,
 } from '@shenbi/expression-input';
 import type { VariableOption } from '@shenbi/expression-input';
+import { getPluginStorageAccess } from '@shenbi/editor-plugin-api';
 import { ArrowRight, CircleHelp, Code, Link2, Plus, Trash2 } from 'lucide-react';
 
 export interface SetterPanelProps {
@@ -31,6 +32,7 @@ export interface SetterPanelProps {
   fieldErrors?: Record<string, string | undefined>;
   onPatchSchema?: (patch: Partial<PageSchema>) => void;
   onPatchProps?: (patch: Record<string, unknown>) => void;
+  onPatchChildren?: (children: unknown) => void;
   onPatchColumns?: (columns: unknown[]) => void;
   onPatchStyle?: (patch: Record<string, unknown>) => void;
   onPatchEvents?: (patch: Record<string, unknown>) => void;
@@ -49,6 +51,7 @@ export function SetterPanel({
   fieldErrors,
   onPatchSchema,
   onPatchProps,
+  onPatchChildren,
   onPatchColumns,
   onPatchStyle,
   onPatchEvents,
@@ -67,6 +70,7 @@ export function SetterPanel({
         {...(schema ? { schema } : {})}
         {...(fieldErrors ? { fieldErrors } : {})}
         {...(onPatchProps ? { onPatchProps } : {})}
+        {...(onPatchChildren ? { onPatchChildren } : {})}
         {...(onPatchColumns ? { onPatchColumns } : {})}
         {...(onPatchLogic ? { onPatchLogic } : {})}
         {...(pluginContext ? { pluginContext } : {})}
@@ -122,6 +126,41 @@ function formatValue(value: unknown, fallback: unknown): string {
   } catch {
     return String(candidate);
   }
+}
+
+function formatChildrenValue(value: unknown, fallback: unknown): string {
+  if (Array.isArray(value) && value.length === 0) {
+    return formatValue(fallback, '');
+  }
+  return formatValue(value, fallback);
+}
+
+function isEditableChildrenValue(value: unknown): boolean {
+  return (
+    value === undefined
+    || value === null
+    || typeof value === 'string'
+    || typeof value === 'number'
+    || typeof value === 'boolean'
+    || (Array.isArray(value) && value.length === 0)
+  );
+}
+
+function shouldShowChildrenField(
+  selectedNode: SchemaNode,
+  contract: ComponentContract,
+): boolean {
+  if (!contract.children) {
+    return false;
+  }
+  if (contract.children.type === 'text') {
+    return true;
+  }
+  return (
+    contract.componentType === 'Button'
+    && contract.children.type === 'mixed'
+    && isEditableChildrenValue(selectedNode.children)
+  );
 }
 
 function isExpressionLiteral(raw: string): boolean {
@@ -456,6 +495,7 @@ interface PropsSetterProps {
   schema?: PageSchema | undefined;
   fieldErrors?: Record<string, string | undefined>;
   onPatchProps?: (patch: Record<string, unknown>) => void;
+  onPatchChildren?: (children: unknown) => void;
   onPatchColumns?: (columns: unknown[]) => void;
   onPatchLogic?: (patch: Record<string, unknown>) => void;
   pluginContext?: PluginContext | undefined;
@@ -470,6 +510,7 @@ function PropsSetter({
   schema,
   fieldErrors = {},
   onPatchProps,
+  onPatchChildren,
   onPatchColumns,
   onPatchLogic,
   pluginContext,
@@ -582,6 +623,14 @@ function PropsSetter({
     );
   }
 
+  const showChildrenField = shouldShowChildrenField(selectedNode, contract);
+  const hasChildrenDefault = Boolean(
+    contract.children
+    && Object.prototype.hasOwnProperty.call(contract.children, 'default'),
+  );
+  const childrenDefault = hasChildrenDefault ? contract.children?.default : '';
+  const patchChildren = onPatchChildren ?? pluginContext?.document?.patchSelectedNode?.children;
+
   return (
     <div className="flex flex-col gap-4 p-3 text-text-primary">
       <SetterGroup title={t('panel.currentNode')}>
@@ -592,10 +641,44 @@ function PropsSetter({
       </SetterGroup>
 
       <SetterGroup title={t('panel.contractProps')}>
-        {sortedPropEntries.length === 0 ? (
+        {sortedPropEntries.length === 0 && !showChildrenField ? (
           <div className="text-[12px] text-text-secondary">{t('empty.noProps')}</div>
         ) : (
           <div className="flex flex-col gap-3">
+            {showChildrenField && contract.children ? (
+              <ChildrenField
+                label={contract.children.description ?? '内容'}
+                description={contract.children.description}
+                schema={schema}
+                value={drafts.__children__ ?? formatChildrenValue(selectedNode.children, childrenDefault)}
+                currentValue={selectedNode.children}
+                defaultValue={childrenDefault}
+                hasDefault={hasChildrenDefault}
+                error={fieldErrors.children}
+                readOnly={!patchChildren}
+                onChangeDraft={(next) => {
+                  setDrafts((prev) => ({ ...prev, __children__: next }));
+                  patchChildren?.(next);
+                }}
+                onCommit={(next) => {
+                  patchChildren?.(next);
+                  setDrafts((prev) => {
+                    const copy = { ...prev };
+                    delete copy.__children__;
+                    return copy;
+                  });
+                }}
+                onReset={() => {
+                  patchChildren?.(childrenDefault);
+                  setDrafts((prev) => {
+                    const copy = { ...prev };
+                    delete copy.__children__;
+                    return copy;
+                  });
+                }}
+              />
+            ) : null}
+
             {groupedPropEntries.basic.length > 0 ? (
               <PropsGroup
                 title={t('panel.basicProps')}
@@ -691,6 +774,54 @@ function PropsSetter({
   );
 }
 
+interface ChildrenFieldProps {
+  label: string;
+  description?: string | undefined;
+  schema?: PageSchema | undefined;
+  value: string;
+  currentValue: unknown;
+  defaultValue: unknown;
+  hasDefault: boolean;
+  error?: string | undefined;
+  readOnly?: boolean;
+  onChangeDraft: (next: string) => void;
+  onCommit: (next: string) => void;
+  onReset: () => void;
+}
+
+function ChildrenField({
+  label,
+  description,
+  schema,
+  value,
+  currentValue,
+  defaultValue,
+  hasDefault,
+  error,
+  readOnly,
+  onChangeDraft,
+  onCommit,
+  onReset,
+}: ChildrenFieldProps) {
+  const normalizeText = (next: unknown) => (typeof next === 'string' ? next : String(next ?? ''));
+  return (
+    <PropertyField
+      label={label}
+      propKey="children"
+      value={value}
+      schema={schema}
+      controlType="input"
+      {...(description ? { description } : {})}
+      {...(error ? { error } : {})}
+      canReset={hasDefault && !isSameValue(currentValue, defaultValue)}
+      {...(readOnly !== undefined ? { readOnly } : {})}
+      onReset={onReset}
+      onChange={(next) => onChangeDraft(normalizeText(next))}
+      onCommit={(next) => onCommit(normalizeText(next))}
+    />
+  );
+}
+
 interface PropsGroupProps {
   title: string;
   entries: PropEntry[];
@@ -720,6 +851,11 @@ function PropsGroup({
   variableOptions,
   currentFileId,
 }: PropsGroupProps) {
+  const storageAccess = useMemo(
+    () => (pluginContext ? getPluginStorageAccess(pluginContext) : undefined),
+    [pluginContext],
+  );
+
   return (
     <div className="flex flex-col gap-2">
       <div className="text-[11px] font-semibold text-text-secondary">{title}</div>
@@ -782,7 +918,7 @@ function PropsGroup({
           // --- Model.fileId: file picker ---
           const isModelFileIdField = selectedNode.component === 'Model' && propName === 'fileId';
           if (isModelFileIdField) {
-            const fileOptions = pluginContext?.filesystem?.queryFileOptions?.('page') ?? [];
+            const fileOptions = storageAccess?.filesystem?.queryFileOptions?.('page') ?? [];
             const rawValue = drafts[propName] ?? formatValue(currentValue, propMeta.default);
             const error = errors[propName] ?? fieldErrors[propName];
             return (

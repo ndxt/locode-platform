@@ -68,7 +68,7 @@ describe('AppShell primary panels', () => {
     );
 
     expect(screen.getByText('Files Primary Panel')).toBeInTheDocument();
-    expect(screen.getByPlaceholderText('Search components...')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('搜索组件...')).toBeInTheDocument();
     resolveSidebarTabs().forEach((tab) => {
       expect(screen.getAllByText(tab.label).length).toBeGreaterThan(0);
     });
@@ -182,6 +182,6 @@ describe('AppShell primary panels', () => {
     );
 
     expect(screen.getByText('Files Primary Panel')).toBeInTheDocument();
-    expect(screen.queryByPlaceholderText('Search components...')).toBeNull();
+    expect(screen.queryByPlaceholderText('搜索组件...')).toBeNull();
   });
 });

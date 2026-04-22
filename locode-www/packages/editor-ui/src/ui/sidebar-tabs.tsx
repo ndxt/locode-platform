@@ -105,6 +105,7 @@ export function createBuiltinSidebarTabs(): SidebarTabContribution[] {
       id: 'sidebar-data',
       label: i18n.t('workbench.data', { ns: 'editorUi' }),
       order: 30,
+      allowOverflow: true,
       badgeCount: (context) => getContextErrorCount(context),
       render: (context) => {
         const fileId = getProjectionFileId(context);

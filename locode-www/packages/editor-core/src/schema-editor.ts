@@ -651,6 +651,30 @@ export function patchSchemaNodeProps(
   return nextSchema;
 }
 
+export function patchSchemaNodeChildren(
+  schema: PageSchema,
+  treeId: string | undefined,
+  children: unknown,
+): PageSchema {
+  if (!treeId) {
+    return schema;
+  }
+
+  const nextSchema = deepCloneSchema(schema);
+  const node = getSchemaNodeByTreeId(nextSchema, treeId);
+  if (!node) {
+    return schema;
+  }
+
+  if (children === undefined) {
+    delete node.children;
+  } else {
+    node.children = children as SchemaNode['children'];
+  }
+
+  return nextSchema;
+}
+
 export function patchSchemaNodeEvents(
   schema: PageSchema,
   treeId: string | undefined,

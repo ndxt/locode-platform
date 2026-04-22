@@ -21,8 +21,9 @@ export default defineConfig(({ mode }) => ({
   },
   server: {
     // https: true,
-    host: '0.0.0.0',
-    port: 8080,
+    host: 'localhost',
+    port: 8888,
+    strictPort: false,
     proxy: {
       '/apis/ws/info': {
         target: 'http://192.168.133.23:8080', // 杨

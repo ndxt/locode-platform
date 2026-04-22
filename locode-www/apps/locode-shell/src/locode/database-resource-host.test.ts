@@ -11,6 +11,7 @@ import {
 import type { LocodeDatabaseResourceApi } from './database-resources';
 import {
   enqueueLocodeDatabaseDiffScan,
+  getLocodeDatabaseMetadataTableSchema,
   listLocodeBoundDatabaseResourceOptions,
   listLocodeDatabaseMetadataTableOptions,
   listLocodeDatabaseResourceList,
@@ -241,6 +242,42 @@ function createApi(overrides: Partial<LocodeDatabaseResourceApi> = {}): LocodeDa
 describe('database resource host helpers', () => {
   beforeEach(() => {
     useBackgroundTaskStore.getState().reset();
+  });
+
+  it('reads metadata table schema through the command api and caches the result', async () => {
+    const context: LocodeDatabaseCommandContext = {
+      applicationId: 'app-1',
+    };
+    const resource = {
+      serviceId: 'svc-1',
+      serviceName: '元数据资源',
+      dbtype: 'postgresql' as const,
+    };
+    const readMetadataTableSchema = vi.fn(async () => ({
+      kind: 'object' as const,
+      properties: {
+        orderId: { kind: 'number' as const },
+      },
+      source: { type: 'metadata-table' as const, id: 'meta_order' },
+    }));
+    const api = createApi({
+      listResources: vi.fn(async () => [resource]),
+      listMetadataTableOptions: vi.fn(async () => [
+        { tableId: 'meta_order', tableName: 'ORDER' },
+      ]),
+      readMetadataTableSchema,
+    });
+
+    const first = await getLocodeDatabaseMetadataTableSchema(context, api, {
+      tableId: 'meta_order',
+    });
+    const second = await getLocodeDatabaseMetadataTableSchema(context, api, {
+      tableId: 'meta_order',
+    });
+
+    expect(first.properties?.orderId?.kind).toBe('number');
+    expect(second.properties?.orderId?.kind).toBe('number');
+    expect(readMetadataTableSchema).toHaveBeenCalledTimes(1);
   });
 
   it('opens a resource draft, creates the hidden db file once, and reuses it later', async () => {

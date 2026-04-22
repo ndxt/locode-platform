@@ -274,6 +274,7 @@ export const checkboxContract = {
     children: {
         type: 'text',
         description: '复选框文本',
+        default: '复选框',
     },
 };
 // Checkbox.Group

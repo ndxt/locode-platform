@@ -127,6 +127,7 @@ export interface ContractSlot {
 export interface ContractChildren {
   type: 'none' | 'text' | 'node' | 'nodes' | 'mixed';
   description?: string;
+  default?: unknown;
 }
 
 export interface ComponentContractV1 {

@@ -14,6 +14,7 @@ export interface InspectorProps {
   selectedNode?: SchemaNode;
   contract?: ComponentContract;
   onPatchProps?: (patch: Record<string, unknown>) => void;
+  onPatchChildren?: (children: unknown) => void;
   onPatchColumns?: (columns: unknown[]) => void;
   onPatchStyle?: (patch: Record<string, unknown>) => void;
   onPatchEvents?: (patch: Record<string, unknown>) => void;
@@ -26,6 +27,7 @@ export function Inspector({
   selectedNode,
   contract,
   onPatchProps,
+  onPatchChildren,
   onPatchColumns,
   onPatchStyle,
   onPatchEvents,
@@ -73,6 +75,7 @@ export function Inspector({
     },
     editing: {
       ...(onPatchProps ? { onPatchProps } : {}),
+      ...(onPatchChildren ? { onPatchChildren } : {}),
       ...(onPatchColumns ? { onPatchColumns } : {}),
       ...(onPatchStyle ? { onPatchStyle } : {}),
       ...(onPatchEvents ? { onPatchEvents } : {}),
@@ -83,6 +86,7 @@ export function Inspector({
     contract,
     handlePatchSchema,
     liveSchema,
+    onPatchChildren,
     onPatchColumns,
     onPatchEvents,
     onPatchLogic,

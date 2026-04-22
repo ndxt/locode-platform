@@ -2,10 +2,7 @@ import { renderHook, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { TabManager, type EditorStateSnapshot } from '@shenbi/editor-core';
 import type { PageSchema } from '@shenbi/schema';
-import {
-  useWorkspaceHost,
-  WorkspaceHostImportValidationError,
-} from './useWorkspaceHost';
+import { useWorkspaceHost, WorkspaceHostImportValidationError } from './useWorkspaceHost';
 
 const useFileWorkspaceMock = vi.fn();
 
@@ -81,6 +78,10 @@ function createWorkspaceFileState(overrides: Record<string, unknown> = {}) {
   };
 }
 
+function renderWorkspaceHost(options: Parameters<typeof useWorkspaceHost>[0]) {
+  return renderHook(() => useWorkspaceHost(options));
+}
+
 describe('useWorkspaceHost', () => {
   it('closing a clean tab does not fall back to shell dirty state', async () => {
     Object.defineProperty(globalThis, 'indexedDB', {
@@ -99,7 +100,7 @@ describe('useWorkspaceHost', () => {
     const confirmClose = vi.fn(async () => true);
     const execute = vi.fn(async () => undefined);
 
-    const { result } = renderHook(() => useWorkspaceHost({
+    const { result } = renderWorkspaceHost({
       appMode: 'shell',
       activeProjectId: 'project-1',
       activeScenarioSnapshot: createSnapshot('scenario'),
@@ -135,7 +136,7 @@ describe('useWorkspaceHost', () => {
           redo: vi.fn(),
         },
       },
-    }));
+    });
 
     await (result.current.handleCloseTab as unknown as (fileId: string) => Promise<void>)('page-1');
 
@@ -166,7 +167,7 @@ describe('useWorkspaceHost', () => {
     const confirmClose = vi.fn(async () => true);
     const execute = vi.fn(async () => undefined);
 
-    const { result } = renderHook(() => useWorkspaceHost({
+    const { result } = renderWorkspaceHost({
       appMode: 'shell',
       activeProjectId: 'project-1',
       activeScenarioSnapshot: createSnapshot('scenario'),
@@ -202,9 +203,11 @@ describe('useWorkspaceHost', () => {
           redo: vi.fn(),
         },
       },
-    }));
+    });
 
-    await (result.current.handleCloseOtherTabs as unknown as (fileId: string) => Promise<void>)('page-1');
+    await (result.current.handleCloseOtherTabs as unknown as (fileId: string) => Promise<void>)(
+      'page-1',
+    );
 
     expect(confirmClose).toHaveBeenCalledWith('文件未保存，确定关闭？');
     expect(execute).toHaveBeenCalledWith('tab.closeOthers', { fileId: 'page-1' });
@@ -215,11 +218,13 @@ describe('useWorkspaceHost', () => {
       configurable: true,
       value: {},
     });
-    useFileWorkspaceMock.mockReturnValue(createWorkspaceFileState({
-      isDirty: true,
-      canUndo: true,
-      fileStatus: '未保存',
-    }));
+    useFileWorkspaceMock.mockReturnValue(
+      createWorkspaceFileState({
+        isDirty: true,
+        canUndo: true,
+        fileStatus: '未保存',
+      }),
+    );
 
     const tabManager = new TabManager();
     tabManager.openTab('page-1', {
@@ -230,7 +235,7 @@ describe('useWorkspaceHost', () => {
     });
     const execute = vi.fn(async () => undefined);
 
-    renderHook(() => useWorkspaceHost({
+    renderWorkspaceHost({
       appMode: 'shell',
       activeProjectId: 'project-1',
       activeScenarioSnapshot: createSnapshot('scenario'),
@@ -265,7 +270,7 @@ describe('useWorkspaceHost', () => {
           redo: vi.fn(),
         },
       },
-    }));
+    });
 
     expect(execute).toHaveBeenCalledWith('tab.syncState', {
       fileId: 'page-1',
@@ -278,11 +283,13 @@ describe('useWorkspaceHost', () => {
       configurable: true,
       value: {},
     });
-    useFileWorkspaceMock.mockReturnValue(createWorkspaceFileState({
-      isDirty: false,
-      canUndo: false,
-      fileStatus: '已保存',
-    }));
+    useFileWorkspaceMock.mockReturnValue(
+      createWorkspaceFileState({
+        isDirty: false,
+        canUndo: false,
+        fileStatus: '已保存',
+      }),
+    );
 
     const tabManager = new TabManager();
     tabManager.openTab('page-1', {
@@ -293,7 +300,7 @@ describe('useWorkspaceHost', () => {
     });
     const execute = vi.fn(async () => undefined);
 
-    renderHook(() => useWorkspaceHost({
+    renderWorkspaceHost({
       appMode: 'shell',
       activeProjectId: 'project-1',
       activeScenarioSnapshot: createSnapshot('scenario'),
@@ -328,7 +335,7 @@ describe('useWorkspaceHost', () => {
           redo: vi.fn(),
         },
       },
-    }));
+    });
 
     expect(execute).not.toHaveBeenCalledWith('tab.syncState', {
       fileId: 'page-1',
@@ -357,7 +364,7 @@ describe('useWorkspaceHost', () => {
       success: vi.fn(),
     };
 
-    const { result } = renderHook(() => useWorkspaceHost({
+    const { result } = renderWorkspaceHost({
       appMode: 'shell',
       activeProjectId: 'project-1',
       activeScenarioSnapshot: createSnapshot('scenario'),
@@ -388,13 +395,15 @@ describe('useWorkspaceHost', () => {
           redo: vi.fn(),
         },
       },
-    }));
+    });
 
     const event = {
       target: {
-        files: [{
-          text: vi.fn(async () => JSON.stringify(createSchema('imported-page'))),
-        }],
+        files: [
+          {
+            text: vi.fn(async () => JSON.stringify(createSchema('imported-page'))),
+          },
+        ],
         value: 'C:\\fakepath\\page.json',
       },
     };
@@ -418,11 +427,13 @@ describe('useWorkspaceHost', () => {
       configurable: true,
       value: {},
     });
-    useFileWorkspaceMock.mockReturnValue(createWorkspaceFileState({
-      activeFileId: 'api-1',
-      activeFileType: 'api',
-      activeFileName: 'API 1',
-    }));
+    useFileWorkspaceMock.mockReturnValue(
+      createWorkspaceFileState({
+        activeFileId: 'api-1',
+        activeFileType: 'api',
+        activeFileName: 'API 1',
+      }),
+    );
 
     const tabManager = new TabManager();
     tabManager.openTab('api-1', {
@@ -446,7 +457,7 @@ describe('useWorkspaceHost', () => {
     };
     const apiImportHandler = vi.fn(() => apiSchema);
 
-    const { result } = renderHook(() => useWorkspaceHost({
+    const { result } = renderWorkspaceHost({
       appMode: 'shell',
       activeProjectId: 'project-1',
       activeScenarioSnapshot: createSnapshot('scenario'),
@@ -480,13 +491,15 @@ describe('useWorkspaceHost', () => {
           redo: vi.fn(),
         },
       },
-    }));
+    });
 
     const event = {
       target: {
-        files: [{
-          text: vi.fn(async () => JSON.stringify(apiSchema)),
-        }],
+        files: [
+          {
+            text: vi.fn(async () => JSON.stringify(apiSchema)),
+          },
+        ],
         value: 'C:\\fakepath\\api.json',
       },
     };
@@ -512,11 +525,13 @@ describe('useWorkspaceHost', () => {
       configurable: true,
       value: {},
     });
-    useFileWorkspaceMock.mockReturnValue(createWorkspaceFileState({
-      activeFileId: 'db-1',
-      activeFileType: 'db',
-      activeFileName: 'DB 1',
-    }));
+    useFileWorkspaceMock.mockReturnValue(
+      createWorkspaceFileState({
+        activeFileId: 'db-1',
+        activeFileType: 'db',
+        activeFileName: 'DB 1',
+      }),
+    );
 
     const tabManager = new TabManager();
     tabManager.openTab('db-1', {
@@ -541,7 +556,7 @@ describe('useWorkspaceHost', () => {
     };
     const dbImportHandler = vi.fn(() => dbSchema);
 
-    const { result } = renderHook(() => useWorkspaceHost({
+    const { result } = renderWorkspaceHost({
       appMode: 'shell',
       activeProjectId: 'project-1',
       activeScenarioSnapshot: createSnapshot('scenario'),
@@ -575,13 +590,15 @@ describe('useWorkspaceHost', () => {
           redo: vi.fn(),
         },
       },
-    }));
+    });
 
     const event = {
       target: {
-        files: [{
-          text: vi.fn(async () => JSON.stringify(dbSchema)),
-        }],
+        files: [
+          {
+            text: vi.fn(async () => JSON.stringify(dbSchema)),
+          },
+        ],
         value: 'C:\\fakepath\\db.json',
       },
     };
@@ -610,7 +627,7 @@ describe('useWorkspaceHost', () => {
     useFileWorkspaceMock.mockReturnValue(createWorkspaceFileState());
     const vfs = createVfs();
 
-    const { result } = renderHook(() => useWorkspaceHost({
+    const { result } = renderWorkspaceHost({
       appMode: 'shell',
       activeProjectId: 'project-1',
       activeScenarioSnapshot: createSnapshot('scenario'),
@@ -645,7 +662,7 @@ describe('useWorkspaceHost', () => {
           redo: vi.fn(),
         },
       },
-    }));
+    });
 
     await waitFor(() => {
       expect(result.current.filesystemService).toBeDefined();
@@ -681,7 +698,7 @@ describe('useWorkspaceHost', () => {
       success: vi.fn(),
     };
 
-    const { result } = renderHook(() => useWorkspaceHost({
+    const { result } = renderWorkspaceHost({
       appMode: 'shell',
       activeProjectId: 'project-1',
       activeScenarioSnapshot: createSnapshot('scenario'),
@@ -712,13 +729,15 @@ describe('useWorkspaceHost', () => {
           redo: vi.fn(),
         },
       },
-    }));
+    });
 
     const event = {
       target: {
-        files: [{
-          text: vi.fn(async () => '{invalid json'),
-        }],
+        files: [
+          {
+            text: vi.fn(async () => '{invalid json'),
+          },
+        ],
         value: 'C:\\fakepath\\page.json',
       },
     };
@@ -751,7 +770,7 @@ describe('useWorkspaceHost', () => {
       success: vi.fn(),
     };
 
-    const { result } = renderHook(() => useWorkspaceHost({
+    const { result } = renderWorkspaceHost({
       appMode: 'shell',
       activeProjectId: 'project-1',
       activeScenarioSnapshot: createSnapshot('scenario'),
@@ -782,13 +801,15 @@ describe('useWorkspaceHost', () => {
           redo: vi.fn(),
         },
       },
-    }));
+    });
 
     const event = {
       target: {
-        files: [{
-          text: vi.fn(async () => JSON.stringify({ id: 'missing-body', name: 'Missing Body' })),
-        }],
+        files: [
+          {
+            text: vi.fn(async () => JSON.stringify({ id: 'missing-body', name: 'Missing Body' })),
+          },
+        ],
         value: 'C:\\fakepath\\page.json',
       },
     };
@@ -805,11 +826,13 @@ describe('useWorkspaceHost', () => {
       configurable: true,
       value: {},
     });
-    useFileWorkspaceMock.mockReturnValue(createWorkspaceFileState({
-      activeFileId: 'db-1',
-      activeFileType: 'db',
-      activeFileName: 'DB 1',
-    }));
+    useFileWorkspaceMock.mockReturnValue(
+      createWorkspaceFileState({
+        activeFileId: 'db-1',
+        activeFileType: 'db',
+        activeFileName: 'DB 1',
+      }),
+    );
 
     const tabManager = new TabManager();
     tabManager.openTab('db-1', {
@@ -825,7 +848,7 @@ describe('useWorkspaceHost', () => {
       success: vi.fn(),
     };
 
-    const { result } = renderHook(() => useWorkspaceHost({
+    const { result } = renderWorkspaceHost({
       appMode: 'shell',
       activeProjectId: 'project-1',
       activeScenarioSnapshot: createSnapshot('scenario'),
@@ -861,13 +884,15 @@ describe('useWorkspaceHost', () => {
           redo: vi.fn(),
         },
       },
-    }));
+    });
 
     const event = {
       target: {
-        files: [{
-          text: vi.fn(async () => JSON.stringify({ id: 'invalid-db', nodes: [] })),
-        }],
+        files: [
+          {
+            text: vi.fn(async () => JSON.stringify({ id: 'invalid-db', nodes: [] })),
+          },
+        ],
         value: 'C:\\fakepath\\db.json',
       },
     };

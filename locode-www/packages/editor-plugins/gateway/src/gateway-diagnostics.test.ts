@@ -289,6 +289,61 @@ describe('collectGatewayDiagnostics', () => {
     ]));
   });
 
+  it('reports type mismatches for gateway node config references', async () => {
+    const diagnostics = await collectGatewayDiagnostics(createContextDocument(createDocument({
+      nodes: [
+        {
+          id: 'define',
+          kind: 'define-data',
+          label: '定义数据',
+          position: { x: 0, y: 0 },
+          config: {
+            jsonValue: '{"project":{"id":1},"rows":[{"id":1}]}',
+          },
+        },
+        {
+          id: 'filter',
+          kind: 'filter',
+          label: '筛选',
+          position: { x: 220, y: 0 },
+          config: {
+            data: 'define.project',
+          },
+        },
+        {
+          id: 'update',
+          kind: 'update',
+          label: '更新数据',
+          position: { x: 440, y: 0 },
+          config: {
+            tableId: 'table-1',
+            data: 'define.rows',
+          },
+        },
+      ],
+    })));
+
+    expect(diagnostics).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        code: 'GW_TYPE_MISMATCH_FILTER_INPUT',
+        anchors: expect.objectContaining({
+          nodeId: 'filter',
+          fieldKey: 'data',
+        }),
+        typeContext: expect.objectContaining({
+          sourcePath: 'define.project',
+        }),
+      }),
+      expect.objectContaining({
+        code: 'GW_TYPE_MISMATCH_UPDATE_INPUT',
+        anchors: expect.objectContaining({
+          nodeId: 'update',
+          fieldKey: 'data',
+        }),
+      }),
+    ]));
+  });
+
   it('reports edge diagnostics when a target input has multiple incoming edges', async () => {
     const diagnostics = await collectGatewayDiagnostics(createContextDocument(createDocument({
       nodes: [

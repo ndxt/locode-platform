@@ -5,6 +5,7 @@ import com.centit.framework.jdbc.dao.BaseDaoImpl;
 import com.centit.framework.jdbc.dao.DatabaseOptUtils;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.NumberBaseOpt;
+import com.centit.support.algorithm.StringBaseOpt;
 import net.locode.platform.application.po.ApplicationInfo;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.stereotype.Repository;
@@ -67,5 +68,17 @@ public class ApplicationInfoDao extends BaseDaoImpl<ApplicationInfo, String> {
         map.put("flowCount", flowCount);
         map.put("moduleCount", moduleCount);
         return map;
+    }
+
+    public String getApplicationRequirementDesc(String applicationId) {
+        return StringBaseOpt.castObjectToString(DatabaseOptUtils.getScalarObjectQuery(this,
+                "select REQUIREMENT_DESC from F_APPLICATION_INFO where APPLICATION_ID = ?",
+                new Object[]{applicationId}));
+    }
+
+    public void updateApplicationRequirementDesc(ApplicationInfo applicationInfo) {
+        super.updateObject(new String[]{
+                "requirementDesc", "lastUpdator", "lastUpdateTime"
+        }, applicationInfo);
     }
 }

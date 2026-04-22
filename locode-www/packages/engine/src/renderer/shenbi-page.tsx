@@ -2,6 +2,7 @@ import { createElement, useMemo, useRef, useCallback, type ReactElement } from '
 import type { PageSchema } from '@shenbi/schema';
 import type {
   ComponentResolver,
+  GatewayExecutor,
   NestedModuleInvoker,
   PageRuntime,
   CompiledNode,
@@ -21,6 +22,7 @@ export interface ShenbiPageProps {
   forcedOpenDialogId?: string;
   fileLoader?: ((fileId: string) => Promise<PageSchema>) | undefined;
   gatewayLoader?: ((fileId: string) => Promise<Record<string, unknown>>) | undefined;
+  gatewayExecutor?: GatewayExecutor | undefined;
   /** 渲染模式：'design'（编辑画布，无副作用）或 'runtime'（完整运行），默认 'runtime' */
   mode?: ShenbiRenderMode;
   /** 与 usePageRuntime 共用同一 Map，供嵌套 Model 登记与 callModuleMethod */
@@ -38,14 +40,18 @@ export function ShenbiPage({
   forcedOpenDialogId,
   fileLoader,
   gatewayLoader,
+  gatewayExecutor,
   mode = 'runtime',
   nestedModuleRegistry,
 }: ShenbiPageProps): ReactElement | null {
   const containerRef = useRef<HTMLDivElement>(null);
-  const handleContainerRef = useCallback((element: HTMLDivElement | null) => {
-    containerRef.current = element;
-    onRootReady?.(element);
-  }, [onRootReady]);
+  const handleContainerRef = useCallback(
+    (element: HTMLDivElement | null) => {
+      containerRef.current = element;
+      onRootReady?.(element);
+    },
+    [onRootReady],
+  );
 
   const getPopupContainer = useCallback((): HTMLElement => {
     return containerRef.current ?? document.body;
@@ -59,9 +65,19 @@ export function ShenbiPage({
       getPopupContainer,
       ...(fileLoader ? { fileLoader } : {}),
       ...(gatewayLoader ? { gatewayLoader } : {}),
+      ...(gatewayExecutor ? { gatewayExecutor } : {}),
       ...(nestedModuleRegistry ? { nestedModuleRegistry } : {}),
     }),
-    [runtime, resolver, mode, getPopupContainer, fileLoader, gatewayLoader, nestedModuleRegistry],
+    [
+      runtime,
+      resolver,
+      mode,
+      getPopupContainer,
+      fileLoader,
+      gatewayLoader,
+      gatewayExecutor,
+      nestedModuleRegistry,
+    ],
   );
 
   const resolvedDialogs = useMemo<CompiledNode[] | undefined>(() => {
@@ -87,7 +103,10 @@ export function ShenbiPage({
         } else {
           // If indexing failed, try identifying via schema node ID comparison
           const schemaNode = schema.dialogs?.[index];
-          const realId = typeof schemaNode === 'object' && schemaNode !== null && 'id' in schemaNode ? String(schemaNode.id) : undefined;
+          const realId =
+            typeof schemaNode === 'object' && schemaNode !== null && 'id' in schemaNode
+              ? String(schemaNode.id)
+              : undefined;
           if (realId) {
             subviewNode = resolvedDialogs.find((d) => d.id === realId) ?? null;
           }
@@ -108,7 +127,7 @@ export function ShenbiPage({
       createElement(
         ShenbiContext,
         { value: contextValue },
-          createElement(
+        createElement(
           'div',
           {
             ref: handleContainerRef,
@@ -122,7 +141,7 @@ export function ShenbiPage({
               overflow: 'hidden',
               boxSizing: 'border-box',
             },
-            'data-shenbi-page-root': true
+            'data-shenbi-page-root': true,
           },
           createElement(NodeRenderer, {
             key: dialogId,
@@ -130,21 +149,25 @@ export function ShenbiPage({
             extraContext: { dialogPayload: payload, dialogId, __isDrillIn: true },
             open: true,
             ...(isDrawer
-              ? { onClose: () => { runtime.dispatch({ type: 'SET', key: visibleKey, value: false }) } }
-              : { onCancel: () => { runtime.dispatch({ type: 'SET', key: visibleKey, value: false }) } }),
-          })
+              ? {
+                  onClose: () => {
+                    runtime.dispatch({ type: 'SET', key: visibleKey, value: false });
+                  },
+                }
+              : {
+                  onCancel: () => {
+                    runtime.dispatch({ type: 'SET', key: visibleKey, value: false });
+                  },
+                }),
+          }),
         ),
       ),
     );
   }
 
   const bodyElements = Array.isArray(compiledBody)
-    ? compiledBody.map((node, i) =>
-      createElement(NodeRenderer, { key: node.id ?? i, node }),
-    )
+    ? compiledBody.map((node, i) => createElement(NodeRenderer, { key: node.id ?? i, node }))
     : createElement(NodeRenderer, { node: compiledBody });
-
-
 
   const dialogElements = resolvedDialogs?.map((dialog, i) => {
     const dialogId = dialog.id ?? `dialog_${i}`;
@@ -164,8 +187,16 @@ export function ShenbiPage({
       extraContext: { dialogPayload: payload, dialogId, __isForcedOpen: isForcedOpen },
       open: isOpen,
       ...(isDrawer
-        ? { onClose: () => { runtime.dispatch({ type: 'SET', key: visibleKey, value: false }) } }
-        : { onCancel: () => { runtime.dispatch({ type: 'SET', key: visibleKey, value: false }) } }),
+        ? {
+            onClose: () => {
+              runtime.dispatch({ type: 'SET', key: visibleKey, value: false });
+            },
+          }
+        : {
+            onCancel: () => {
+              runtime.dispatch({ type: 'SET', key: visibleKey, value: false });
+            },
+          }),
     });
   });
 

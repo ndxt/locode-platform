@@ -36,6 +36,57 @@ describe('schema-tree-utils', () => {
     }, resolveContract)).toBeUndefined();
   });
 
+  it('mixed 组件会按当前 children 状态判断是否能作为容器', () => {
+    const schema = {
+      id: 'page-1',
+      body: [
+        {
+          id: 'button-text',
+          component: 'Button',
+          children: '按钮',
+        },
+        {
+          id: 'button-empty',
+          component: 'Button',
+          children: [],
+        },
+        {
+          id: 'button-container',
+          component: 'Button',
+          children: [{ id: 'icon-1', component: 'Icon' }],
+        },
+        {
+          id: 'card-empty',
+          component: 'Card',
+          children: [],
+        },
+        {
+          id: 'card-legacy',
+          component: 'Card',
+        },
+      ],
+    };
+    const resolveContract = (componentType: string) => {
+      if (componentType === 'Button') {
+        return { children: { type: 'mixed', default: '按钮' } };
+      }
+      if (componentType === 'Card') {
+        return { children: { type: 'mixed' } };
+      }
+      return undefined;
+    };
+
+    expect(canSchemaNodeAcceptCanvasChildren(schema as any, 'button-text', resolveContract)).toBe(false);
+    expect(canSchemaNodeAcceptCanvasChildren(schema as any, 'button-empty', resolveContract)).toBe(false);
+    expect(canSchemaNodeAcceptCanvasChildren(schema as any, 'button-container', resolveContract)).toBe(true);
+    expect(canSchemaNodeAcceptCanvasChildren(schema as any, 'card-empty', resolveContract)).toBe(true);
+    expect(canSchemaNodeAcceptCanvasChildren(schema as any, 'card-legacy', resolveContract)).toBe(true);
+    expect(resolveCanvasDropPosition(schema as any, {
+      placement: 'inside',
+      targetNodeSchemaId: 'button-empty',
+    }, resolveContract)).toBeUndefined();
+  });
+
   it('复制节点时会为整棵子树刷新 id', () => {
     vi.spyOn(globalThis.crypto, 'randomUUID').mockReturnValue(
       '11111111-1111-1111-1111-111111111111',

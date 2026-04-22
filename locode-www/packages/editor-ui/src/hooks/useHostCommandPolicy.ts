@@ -1,4 +1,4 @@
-import { useCallback } from 'react';
+import { useCallback, useRef } from 'react';
 
 export interface HostCommandPolicyInterceptor {
   matches: (commandId: string, payload?: unknown) => boolean;
@@ -20,20 +20,28 @@ export function useHostCommandPolicy({
   commandHandlers,
   interceptors = [],
 }: UseHostCommandPolicyOptions): UseHostCommandPolicyResult {
-  const executeCommand = useCallback(async (commandId: string, payload?: unknown) => {
-    for (const interceptor of interceptors) {
-      if (interceptor.matches(commandId, payload)) {
-        return await interceptor.handle(commandId, payload);
+  const commandHandlersRef = useRef(commandHandlers);
+  commandHandlersRef.current = commandHandlers;
+  const interceptorsRef = useRef(interceptors);
+  interceptorsRef.current = interceptors;
+
+  const executeCommand = useCallback(
+    async (commandId: string, payload?: unknown) => {
+      for (const interceptor of interceptorsRef.current) {
+        if (interceptor.matches(commandId, payload)) {
+          return await interceptor.handle(commandId, payload);
+        }
       }
-    }
 
-    const commandHandler = commandHandlers?.[commandId];
-    if (commandHandler) {
-      return await commandHandler(payload);
-    }
+      const commandHandler = commandHandlersRef.current?.[commandId];
+      if (commandHandler) {
+        return await commandHandler(payload);
+      }
 
-    return await executeBaseCommand(commandId, payload);
-  }, [commandHandlers, executeBaseCommand, interceptors]);
+      return await executeBaseCommand(commandId, payload);
+    },
+    [executeBaseCommand],
+  );
 
   return {
     executeCommand,

@@ -1,4 +1,6 @@
 export * from './expression';
+export * from './context';
+export * from './context-type-registry';
 export * from './action';
 export * from './action-contract';
 export * from './node';

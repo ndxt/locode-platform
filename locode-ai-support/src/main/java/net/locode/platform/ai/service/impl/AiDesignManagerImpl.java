@@ -27,7 +27,7 @@ public class AiDesignManagerImpl implements AiDesignManager {
     private static final String WORKFLOW_SPEC_RESOURCE = "template/workflowSpecification.json";
     private static final String WORKFLOW_EXAMPLE_RESOURCE = "template/workflowExample.json";
     private static final String MODULES_SPEC_RESOURCE = "template/modules.json";
-    private static final String TABLE_STRUCT_PROMPT_RESOURCE = "prompt/tableStruct.md";
+    private static final String TABLE_STRUCT_PROMPT_RESOURCE = "prompt/tableDesignJson.md";
     private static final String ROLE_FORMULA_PROMPT_RESOURCE = "prompt/roleFormula.md";
     private static final String FORMULA_FUNC_DESC_RESOURCE = "prompt/funcDesc.md";
     private static final String FORMULA_SYSTEM_PROMPT = "你是表达式生成专家，擅长根据需求生成可执行的复杂表达式。";

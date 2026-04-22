@@ -36,6 +36,18 @@ Setter 插件对 schema 的写操作应统一通过 `PluginContext.document.patc
 1. Setter 增强优先新增 inspector tab，不要在宿主层加专属 props。
 2. 不允许重新引入已删除的旧 alias 或字段级 helper。
 3. 如果需要新的宿主能力，先证明不能仅靠现有 `document / selection / commands / notifications` 或现有 grouped accessor 完成。
+4. 属性条件显隐必须消费 `@shenbi/schema` 的组件契约，普通属性和结构化字段共用同一套 `dependsOn` 判断，不要在 Setter 中按组件名硬编码业务规则。
+
+## 条件显隐入口
+
+Setter 条件显隐、默认值和隐藏后重置策略见 [`docs/active/setter-conditional-dependency-spec.md`](../../../docs/active/setter-conditional-dependency-spec.md)。
+
+落地实现主要在：
+
+- `src/SetterPanel.tsx`
+- `src/SetterPanel.test.tsx`
+- `src/locales/zh-CN.json`
+- `src/locales/en-US.json`
 
 ## 不负责什么
 

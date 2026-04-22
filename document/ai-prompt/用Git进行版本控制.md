@@ -72,3 +72,7 @@ filePath 可以用这个对象来映射，所有的接口也可以用这个类�
 
 现在检查一下有没有依赖 HistoryVersion 地方，重点检查 locode-platform-core/src/main/java/net/locode/platform/application/service/impl/ 中的类
 如果 确认没有则 删除 HistoryVersion 相关的所有类，数据库 我会手动删除
+
+## git目录结构整理
+根据 locode-platform-core/src/main/java/net/locode/platform/application/service/impl/ApplicationVersionManagerImpl.java 类中的
+注释和代码，整理git上的目录结构，记录在 locode-ai-support/src/main/resources/prompt/git-file-struct.md 文件中

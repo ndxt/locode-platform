@@ -3,36 +3,49 @@ package net.locode.platform.dde.engine.bizopt.data;
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.CollectionsOpt;
+import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.NumberBaseOpt;
+import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.common.LeftRightPair;
 import com.centit.support.database.jsonmaptable.GeneralJsonObjectDao;
-import com.centit.support.database.utils.DatabaseAccess;
-import com.centit.support.database.utils.PageDesc;
-import com.centit.support.database.utils.QueryAndNamedParams;
-import com.centit.support.database.utils.QueryUtils;
+import com.centit.support.database.utils.*;
+import com.centit.support.report.ExcelExportUtil;
 import net.locode.platform.dde.engine.BizOperation;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
+import net.locode.platform.dde.model.FileDataSet;
 import net.locode.platform.dde.model.OptNode;
 import net.locode.platform.dde.po.CallApiLogDetail;
 import net.locode.platform.dde.utils.BizModelJSONTransform;
 import net.locode.platform.dde.utils.BizOptUtil;
 import net.locode.platform.dde.utils.ConstantValue;
 import net.locode.platform.dde.utils.DataSetOptUtil;
+import net.locode.platform.file.utils.SystemTempFileUtils;
 import net.locode.platform.framework.common.PageQueryResult;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.resource.po.DataService;
 import net.locode.platform.resource.service.MetaDataCache;
 import net.locode.platform.resource.transaction.AbstractSourceConnectThreadHolder;
 import net.locode.platform.system.po.UserInfo;
+import org.apache.commons.csv.CSVFormat;
+import org.apache.commons.csv.CSVPrinter;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.poi.ss.usermodel.Cell;
+import org.apache.poi.ss.usermodel.Row;
+import org.apache.poi.xssf.streaming.SXSSFSheet;
+import org.apache.poi.xssf.streaming.SXSSFWorkbook;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
 
+import java.io.*;
+import java.nio.charset.StandardCharsets;
 import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.ResultSetMetaData;
 import java.util.List;
 import java.util.Map;
 
@@ -75,6 +88,8 @@ public class QuerySqlOperation implements BizOperation {
      *      }
      *    ]
      *}，
+     * offlineFile : "true|false, 是否将查询结果输出为离线文件，减少大数据量查询的内存占用， 和分页属性互斥",
+     * offlineFileFormat : "csv|json|excel, 离线文件格式，默认csv。offlineFile=true时有效",
      * @param bizModel 业务模型数据
      * @param bizOptNode 操作节点配置信息
      * @param dataOptContext 数据操作上下文
@@ -103,6 +118,13 @@ public class QuerySqlOperation implements BizOperation {
         if(bizOptNode.getBooleanParam(varTrans, "isAppendRequestParams", false)) {
             Object requestParams = bizModel.getStackData(ConstantValue.REQUEST_PARAMS_TAG);
             queryParams = CollectionsOpt.unionTwoMap(queryParams, CollectionsOpt.objectToMap(requestParams));
+        }
+        boolean offlineFile = bizOptNode.getBooleanParam(varTrans, "offlineFile", false);
+        if (offlineFile) {
+            String fileFormat = bizOptNode.getStringParam(varTrans, "offlineFileFormat", "csv");
+            FileDataSet fileDataSet = queryDatabaseToFile(databaseCode, querySql, queryParams, fileFormat, bizOptNode, dataOptContext);
+            bizModel.putDataSet(bizOptNode.getId(), fileDataSet.getData());
+            return BizOptUtil.createResponseSuccessData(1);
         }
         if(isPaging){
             boolean isReturnPageInfo = bizOptNode.getBooleanParam(varTrans, "isReturnPageInfo", false);
@@ -141,28 +163,7 @@ public class QuerySqlOperation implements BizOperation {
 
         DataService databaseInfo = metaDataCache.getDataService(databaseCode);
         Connection conn = AbstractSourceConnectThreadHolder.fetchConnect(databaseInfo);
-        UserInfo userDetails = dataOptContext.getCurrentUser();
-        String topUnit = dataOptContext.fetchTopUnit();
-        QueryAndNamedParams qap = null;
-        if (userDetails != null) {
-            List<String> filters = dataScopePowerManager.listUserDataFiltersByApiId(topUnit,
-                    userDetails.getUserCode(), dataOptContext.getOptApiInfo().getOptApiId());
-            if (filters != null) {
-                DataPowerFilter dataPowerFilter = dataScopePowerManager.createUserDataPowerFilter(userDetails, topUnit,
-                        dataOptContext.getOptApiInfo().getApplicationId());
-                dataPowerFilter.addSourceData(params);
-                qap = dataPowerFilter.translateQuery(sqlSen, filters);
-            }
-        }
-        if(qap == null){
-            qap = QueryUtils.translateQuery(sqlSen, params);
-        }
-        //debug模式下，添加日志，显示sql语句
-        if(ConstantValue.RUN_TYPE_DEBUG.equals(dataOptContext.getRunType()) ||
-                (ConstantValue.LOGLEVEL_CHECK_DEBUG & dataOptContext.getLogLevel()) != 0){
-            CallApiLogDetail detailLog = BizOptUtil.createLogDetail(bizOptNode, dataOptContext);
-            detailLog.setLogInfo(qap.toString());
-        }
+        QueryAndNamedParams qap = translateSql(sqlSen, params, bizOptNode, dataOptContext);
         Map<String, Object> paramsMap = CollectionsOpt.unionTwoMap(qap.getParams(), params);
         // 添加分页查询属性
         if(isPaging){
@@ -197,4 +198,152 @@ public class QuerySqlOperation implements BizOperation {
         }
     }
 
+    /**
+     * SQL翻译：数据权限过滤 + 参数绑定 + debug日志
+     */
+    private QueryAndNamedParams translateSql(String sqlSen, Map<String, Object> params,
+                                             OptNode bizOptNode, DataOptContext dataOptContext) {
+        UserInfo userDetails = dataOptContext.getCurrentUser();
+        String topUnit = dataOptContext.fetchTopUnit();
+        QueryAndNamedParams qap = null;
+        if (userDetails != null) {
+            List<String> filters = dataScopePowerManager.listUserDataFiltersByApiId(topUnit,
+                    userDetails.getUserCode(), dataOptContext.getOptApiInfo().getOptApiId());
+            if (filters != null) {
+                DataPowerFilter dataPowerFilter = dataScopePowerManager.createUserDataPowerFilter(userDetails, topUnit,
+                        dataOptContext.getOptApiInfo().getApplicationId());
+                dataPowerFilter.addSourceData(params);
+                qap = dataPowerFilter.translateQuery(sqlSen, filters);
+            }
+        }
+        if (qap == null) {
+            qap = QueryUtils.translateQuery(sqlSen, params);
+        }
+        if (ConstantValue.RUN_TYPE_DEBUG.equals(dataOptContext.getRunType()) ||
+                (ConstantValue.LOGLEVEL_CHECK_DEBUG & dataOptContext.getLogLevel()) != 0) {
+            CallApiLogDetail detailLog = BizOptUtil.createLogDetail(bizOptNode, dataOptContext);
+            detailLog.setLogInfo(qap.toString());
+        }
+        return qap;
+    }
+
+    /**
+     * 将SQL查询结果流式写入临时文件，返回 FileDataSet
+     */
+    private FileDataSet queryDatabaseToFile(String databaseCode, String sqlSen, Map<String, Object> params,
+                                            String fileFormat, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
+        DataService databaseInfo = metaDataCache.getDataService(databaseCode);
+        Connection conn = AbstractSourceConnectThreadHolder.fetchConnect(databaseInfo);
+        QueryAndNamedParams qnp = translateSql(sqlSen, params, bizOptNode, dataOptContext);
+
+        QueryAndParams qap = QueryAndParams.createFromQueryAndNamedParams(qnp);
+        try (PreparedStatement stmt = conn.prepareStatement(qap.getQuery())) {
+            DatabaseAccess.setQueryStmtParameters(stmt, qap.getParams());
+            try (ResultSet rs = stmt.executeQuery()) {
+                ResultSetMetaData metaData = rs.getMetaData();
+                int columnCount = metaData.getColumnCount();
+                String[] fieldNames = new String[columnCount];
+                for (int i = 0; i < columnCount; i++) {
+                    fieldNames[i] = FieldType.mapPropName(metaData.getColumnLabel(i + 1));
+                }
+                String ext = resolveFileExtension(fileFormat);
+                String tempFilePath = SystemTempFileUtils.getRandomTempFilePath(ext);
+
+                long rowCount = switch (fileFormat.toLowerCase()) {
+                    case "json" -> writeResultSetToJson(rs, fieldNames, columnCount, tempFilePath);
+                    case "excel" -> writeResultSetToExcel(rs, fieldNames, columnCount, tempFilePath);
+                    default -> writeResultSetToCsv(rs, fieldNames, columnCount, tempFilePath);
+                };
+
+                File tempFile = new File(tempFilePath);
+                String fileName = "query_" + DatetimeOpt.convertDateToString(
+                        DatetimeOpt.currentUtilDate(), "yyyyMMdd_HHmmss") + "." + ext;
+                FileDataSet fileDataSet = new FileDataSet(fileName, tempFile.length(),
+                        new FileInputStream(tempFile));
+                logger.info("离线文件查询完成 - format: {}, rows: {}, file: {}", fileFormat, rowCount, tempFilePath);
+                return fileDataSet;
+            }
+        }
+    }
+
+    private static String resolveFileExtension(String fileFormat) {
+        return switch (fileFormat.toLowerCase()) {
+            case "json" -> "json";
+            case "excel" -> "xlsx";
+            default -> ".csv";
+        };
+    }
+
+    private long writeResultSetToCsv(ResultSet rs, String[] fieldNames, int columnCount,
+                                     String filePath) throws Exception {
+        long rowCount = 0;
+        try (BufferedWriter writer = new BufferedWriter(
+                new OutputStreamWriter(new FileOutputStream(filePath), StandardCharsets.UTF_8));
+             CSVPrinter csvPrinter = CSVFormat.EXCEL.print(writer)) {
+            csvPrinter.printRecord((Object[]) fieldNames);
+            Object[] values = new Object[columnCount];
+            while (rs.next()) {
+                for (int i = 0; i < columnCount; i++) {
+                    values[i] = StringBaseOpt.castObjectToString(rs.getObject(i + 1), "");
+                }
+                csvPrinter.printRecord(values);
+                rowCount++;
+            }
+        }
+        return rowCount;
+    }
+
+    private long writeResultSetToJson(ResultSet rs, String[] fieldNames, int columnCount,
+                                      String filePath) throws Exception {
+        long rowCount = 0;
+        try (BufferedWriter writer = new BufferedWriter(
+                new OutputStreamWriter(new FileOutputStream(filePath), StandardCharsets.UTF_8))) {
+            writer.write('[');
+            while (rs.next()) {
+                if (rowCount > 0) {
+                    writer.write(',');
+                }
+                JSONObject row = new JSONObject();
+                for (int i = 0; i < columnCount; i++) {
+                    Object val = rs.getObject(i + 1);
+                    if (val != null) {
+                        if (val instanceof java.time.LocalDateTime || val instanceof java.time.LocalDate) {
+                            row.put(fieldNames[i], DatetimeOpt.castObjectToDate(val));
+                        } else {
+                            row.put(fieldNames[i], val);
+                        }
+                    }
+                }
+                writer.write(row.toJSONString());
+                rowCount++;
+            }
+            writer.write(']');
+        }
+        return rowCount;
+    }
+
+    private long writeResultSetToExcel(ResultSet rs, String[] fieldNames, int columnCount,
+                                       String filePath) throws Exception {
+        long rowCount = 0;
+        try (SXSSFWorkbook workbook = new SXSSFWorkbook(200)) {
+            SXSSFSheet sheet = workbook.createSheet("Sheet1");
+            Row headerRow = sheet.createRow(0);
+            for (int i = 0; i < columnCount; i++) {
+                Cell cell = headerRow.createCell(i);
+                cell.setCellValue(fieldNames[i]);
+            }
+            while (rs.next()) {
+                Row dataRow = sheet.createRow((int) rowCount + 1);
+                for (int i = 0; i < columnCount; i++) {
+                    Cell cell = dataRow.createCell(i);
+                    ExcelExportUtil.setCellValue(cell, rs.getObject(i + 1));
+                }
+                rowCount++;
+            }
+            try (FileOutputStream fos = new FileOutputStream(filePath)) {
+                workbook.write(fos);
+            }
+        }
+        return rowCount;
+    }
 }

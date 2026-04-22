@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, type Dispatch, type SetStateAction } from 'react';
+import { useCallback, useEffect, useMemo, useRef, type Dispatch, type SetStateAction } from 'react';
 
 export type SelectionSyncMode = 'shell' | 'scenarios';
 
@@ -19,6 +19,7 @@ export interface UseSelectionSyncResult {
   selectedNodeId: string | undefined;
   selectTreeNode: (treeNodeId: string) => void;
   selectSchemaNode: (schemaNodeId: string) => void;
+  clearSelection: () => void;
 }
 
 export function useSelectionSync<TSchema, TTreeNode>(
@@ -36,16 +37,25 @@ export function useSelectionSync<TSchema, TTreeNode>(
     getDefaultSelectedNodeId,
     getTreeIdBySchemaNodeId,
   } = options;
+  const explicitlyClearedRef = useRef<Record<SelectionSyncMode, boolean>>({
+    shell: false,
+    scenarios: false,
+  });
 
   useEffect(() => {
     if (mode === 'shell') {
       const currentSelected = shellSelectedNodeId;
       if (currentSelected && getNodeByTreeId(schema, currentSelected)) {
+        explicitlyClearedRef.current.shell = false;
+        return;
+      }
+      if (!currentSelected && explicitlyClearedRef.current.shell) {
         return;
       }
 
       const nextDefault = getDefaultSelectedNodeId(treeNodes);
       if (nextDefault !== currentSelected) {
+        explicitlyClearedRef.current.shell = false;
         setShellSelectedNodeId(nextDefault);
       }
       return;
@@ -53,8 +63,13 @@ export function useSelectionSync<TSchema, TTreeNode>(
 
     setScenarioSelectedNodeId((previousNodeId) => {
       if (previousNodeId && getNodeByTreeId(schema, previousNodeId)) {
+        explicitlyClearedRef.current.scenarios = false;
         return previousNodeId;
       }
+      if (!previousNodeId && explicitlyClearedRef.current.scenarios) {
+        return previousNodeId;
+      }
+      explicitlyClearedRef.current.scenarios = false;
       return getDefaultSelectedNodeId(treeNodes);
     });
   }, [
@@ -73,25 +88,49 @@ export function useSelectionSync<TSchema, TTreeNode>(
     [mode, scenarioSelectedNodeId, shellSelectedNodeId],
   );
 
-  const selectTreeNode = useCallback((treeNodeId: string) => {
-    if (mode === 'shell') {
-      setShellSelectedNodeId(treeNodeId);
-      return;
-    }
-    setScenarioSelectedNodeId(treeNodeId);
-  }, [mode, setScenarioSelectedNodeId, setShellSelectedNodeId]);
+  const setSelectedNodeId = useCallback(
+    (nextNodeId: string | undefined) => {
+      if (mode === 'shell') {
+        setShellSelectedNodeId(nextNodeId);
+        return;
+      }
+      setScenarioSelectedNodeId(nextNodeId);
+    },
+    [mode, setScenarioSelectedNodeId, setShellSelectedNodeId],
+  );
 
-  const selectSchemaNode = useCallback((schemaNodeId: string) => {
-    const treeNodeId = getTreeIdBySchemaNodeId(schema, schemaNodeId);
-    if (!treeNodeId) {
-      return;
-    }
-    selectTreeNode(treeNodeId);
-  }, [getTreeIdBySchemaNodeId, schema, selectTreeNode]);
+  const clearSelection = useCallback(() => {
+    explicitlyClearedRef.current[mode] = true;
+    setSelectedNodeId(undefined);
+  }, [mode, setSelectedNodeId]);
+
+  const selectTreeNode = useCallback(
+    (treeNodeId: string) => {
+      if (!treeNodeId) {
+        clearSelection();
+        return;
+      }
+      explicitlyClearedRef.current[mode] = false;
+      setSelectedNodeId(treeNodeId);
+    },
+    [clearSelection, mode, setSelectedNodeId],
+  );
+
+  const selectSchemaNode = useCallback(
+    (schemaNodeId: string) => {
+      const treeNodeId = getTreeIdBySchemaNodeId(schema, schemaNodeId);
+      if (!treeNodeId) {
+        return;
+      }
+      selectTreeNode(treeNodeId);
+    },
+    [getTreeIdBySchemaNodeId, schema, selectTreeNode],
+  );
 
   return {
     selectedNodeId,
     selectTreeNode,
     selectSchemaNode,
+    clearSelection,
   };
 }

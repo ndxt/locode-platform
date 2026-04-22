@@ -7,7 +7,7 @@ export default defineConfig({
   resolve: {
     alias: {
       '@shenbi/engine': path.resolve(__dirname, '../../../../engine/src'),
-      '@shenbi/schema': path.resolve(__dirname, '../../../../schema/src'),
+      '@shenbi/schema': path.resolve(__dirname, '../../../../schema/types/index.ts'),
     },
   },
   server: {

@@ -13,8 +13,16 @@ import { createGatewayInspectorPropsTab } from './components/GatewayInspectorPro
 import { GatewayOutlinePanel } from './components/GatewayOutlinePanel';
 import { GatewayContextPanel } from './components/GatewayContextPanel';
 import { createGatewayHostAdapter } from './gateway-host-adapter';
-import { gatewayDiagnosticProvider } from './gateway-diagnostics';
+import {
+  gatewayDiagnosticProvider,
+  isGatewayDocumentSchema,
+  resolveGatewayNodeSchemas,
+} from './gateway-diagnostics';
+import { applyGatewayMetaToDocument } from './backend-flow';
+import { inferGatewayInputSchema, inferGatewayOutputSchema } from './gateway-context';
 import { useDiagnosticStore } from '@shenbi/editor-ui';
+
+const RESOLVE_GATEWAY_SCHEMA_COMMAND_ID = 'locode.schema.resolveGatewaySchema';
 
 function isGatewayContextBadgeDiagnostic(diagnostic: {
   level: string;
@@ -42,6 +50,10 @@ function getGatewayContextBadgeCount(fileId?: string): number {
   }
   const diagnostics = useDiagnosticStore.getState().getFileDiagnostics(fileId);
   return diagnostics.filter((diagnostic) => isGatewayContextBadgeDiagnostic(diagnostic)).length;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
 export function createGatewayPlugin(): EditorPluginManifest {
@@ -102,6 +114,45 @@ export function createGatewayPlugin(): EditorPluginManifest {
       ],
       diagnosticProviders: [
         gatewayDiagnosticProvider,
+      ],
+      commands: [
+        {
+          id: RESOLVE_GATEWAY_SCHEMA_COMMAND_ID,
+          title: 'Resolve Gateway Schema',
+          category: 'Schema',
+          description: 'Resolve Gateway input and output schema for cross-file diagnostics.',
+          execute: async (context, payload) => {
+            const payloadRecord = isRecord(payload) ? payload : {};
+            const fileId = typeof payloadRecord.fileId === 'string' ? payloadRecord.fileId : '';
+            const content = isGatewayDocumentSchema(payloadRecord.content)
+              ? payloadRecord.content
+              : fileId
+                ? await context.filesystem?.readFile(fileId).catch(() => undefined)
+                : undefined;
+            if (!isGatewayDocumentSchema(content)) {
+              return undefined;
+            }
+            const document = applyGatewayMetaToDocument(content);
+            const nodeSchemas = await resolveGatewayNodeSchemas(
+              {
+                file: {
+                  id: fileId || document.id,
+                  type: 'api',
+                  name: typeof payloadRecord.fileName === 'string' ? payloadRecord.fileName : document.name,
+                },
+                content: document as unknown as Record<string, unknown>,
+                pluginContext: context,
+              },
+              document,
+            );
+            return {
+              fileId: fileId || document.id,
+              fileName: typeof payloadRecord.fileName === 'string' ? payloadRecord.fileName : document.name,
+              inputSchema: inferGatewayInputSchema(document),
+              outputSchema: inferGatewayOutputSchema(document, { nodeSchemas }),
+            };
+          },
+        },
       ],
     },
   });

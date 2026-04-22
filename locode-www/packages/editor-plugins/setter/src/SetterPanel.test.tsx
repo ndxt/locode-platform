@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import type { PluginContext } from '@shenbi/editor-plugin-api';
 import type { ComponentContract, PageSchema, SchemaNode } from '@shenbi/schema';
-import { buttonContract, formItemContract, tableContract } from '@shenbi/schema';
+import { buttonContract, formItemContract, tableContract, tagContract } from '@shenbi/schema';
 import { VariableSelectInput } from '@shenbi/expression-input';
 import { SetterPanel } from './SetterPanel';
 
@@ -57,6 +58,110 @@ describe('SetterPanel/Props contract-driven controls', () => {
     fireEvent.change(typeSelect, { target: { value: linkOptionValue } });
 
     expect(onPatchProps).toHaveBeenCalledWith({ type: 'link' });
+  });
+
+  it('Button 文本 children 会通过独立通道回写', () => {
+    const onPatchChildren = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'btn-children-1',
+      component: 'Button',
+      children: '驳回',
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={buttonContract}
+        onPatchChildren={onPatchChildren}
+        activeTab="props"
+      />,
+    );
+
+    const input = screen.getByLabelText('children') as HTMLInputElement;
+    expect(input.value).toBe('驳回');
+
+    fireEvent.change(input, { target: { value: '退回' } });
+    expect(onPatchChildren).toHaveBeenLastCalledWith('退回');
+    fireEvent.blur(input);
+
+    expect(onPatchChildren).toHaveBeenCalledWith('退回');
+  });
+
+  it('children 编辑缺少直连回调时会从插件上下文回写', () => {
+    const onPatchChildren = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'btn-children-context',
+      component: 'Button',
+      children: '通过',
+    };
+    const pluginContext = {
+      document: {
+        patchSelectedNode: {
+          children: onPatchChildren,
+        },
+      },
+    } satisfies PluginContext;
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={buttonContract}
+        pluginContext={pluginContext}
+        activeTab="props"
+      />,
+    );
+
+    const input = screen.getByLabelText('children') as HTMLInputElement;
+    expect(input.readOnly).toBe(false);
+
+    fireEvent.change(input, { target: { value: '批准' } });
+
+    expect(onPatchChildren).toHaveBeenLastCalledWith('批准');
+  });
+
+  it('Tag 文本 children 支持表达式并通过独立通道回写', () => {
+    const onPatchChildren = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'tag-children-1',
+      component: 'Tag',
+      children: '{{text}}',
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={tagContract}
+        onPatchChildren={onPatchChildren}
+        activeTab="props"
+      />,
+    );
+
+    const input = screen.getByLabelText('children') as HTMLInputElement;
+    expect(input.value).toBe('{{text}}');
+
+    fireEvent.change(input, { target: { value: '{{record.status}}' } });
+    fireEvent.blur(input);
+
+    expect(onPatchChildren).toHaveBeenCalledWith('{{record.status}}');
+  });
+
+  it('Button 已有非空子节点数组时不展示文本 children 输入', () => {
+    const selectedNode: SchemaNode = {
+      id: 'btn-children-2',
+      component: 'Button',
+      children: [{ id: 'icon-1', component: 'Icon' }] as any,
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={buttonContract}
+        onPatchChildren={vi.fn()}
+        activeTab="props"
+      />,
+    );
+
+    expect(screen.queryByLabelText('children')).toBeNull();
   });
 
   it('enum 选项支持 label/value，并显示标签但回写原始值', () => {

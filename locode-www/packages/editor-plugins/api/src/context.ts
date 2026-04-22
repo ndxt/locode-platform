@@ -34,6 +34,7 @@ export interface PluginSelectionService {
 
 export interface PluginDocumentPatchService {
   props?: (patch: Record<string, unknown>) => void;
+  children?: (children: unknown) => void;
   columns?: (columns: unknown[]) => void;
   style?: (patch: Record<string, unknown>) => void;
   events?: (patch: Record<string, unknown>) => void;

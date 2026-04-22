@@ -479,6 +479,7 @@ export const tagContract = {
     children: {
         type: 'text',
         description: '标签内容',
+        default: '标签',
     },
 };
 // Tag.CheckableTag
@@ -505,6 +506,7 @@ export const checkableTagContract = {
     children: {
         type: 'text',
         description: '标签内容',
+        default: '标签',
     },
 };
 // Timeline

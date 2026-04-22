@@ -37,6 +37,7 @@ import { useCanvasDocumentContext } from '../hooks/useCanvasDocumentContext';
 import { useCanvasRuntime } from '../hooks/useCanvasRuntime';
 import { pageSchemaDiagnosticProvider } from '../diagnostics/pageDiagnosticProvider';
 import { semanticDiagnosticProvider } from '../diagnostics/semanticDiagnosticProvider';
+import { invalidateGatewaySchema } from '../diagnostics/cross-file-schema-resolver';
 import { useDiagnosticStore } from '../store/diagnosticStore';
 import {
   createWorkspacePersistenceService,
@@ -74,6 +75,7 @@ import type { ToolbarMenuItem } from './ToolbarMenus';
 import { resolveActivityBarItems } from './activitybar-items';
 import type { CanvasDropTarget, CanvasSurfaceHandle, CanvasToolMode } from '../canvas/types';
 import { createBuiltinSidebarTabs } from './sidebar-tabs';
+import { PanelSidecarProvider } from './PanelSidecar';
 import type { ProjectDropdownItem } from './TitleBar';
 import { NewProjectWizard, type ProjectCategory } from './NewProjectWizard';
 import { SchemaJsonViewer } from './SchemaJsonViewer';
@@ -476,6 +478,7 @@ export function AppShell({
   const currentLocale = useCurrentLocale();
   const currentLocaleRef = React.useRef(currentLocale);
   const [showJsonViewer, setShowJsonViewer] = React.useState(false);
+  const [diagnosticSaveEpoch, setDiagnosticSaveEpoch] = React.useState(0);
   currentLocaleRef.current = currentLocale;
   const { t } = useTranslation('editorUi');
   const replaceFileDiagnostics = useDiagnosticStore((state) => state.replaceFileDiagnostics);
@@ -561,6 +564,10 @@ export function AppShell({
         pluginContributes.diagnosticProviders,
       ),
     [pluginContributes.diagnosticProviders],
+  );
+  const componentBindingRules = React.useMemo(
+    () => pluginContributes.componentBindingRules,
+    [pluginContributes.componentBindingRules],
   );
   const activityItems = React.useMemo(
     () => [...pluginContributes.activityBarItems, ...(activityBarProps?.items ?? [])],
@@ -1648,7 +1655,7 @@ export function AppShell({
     openContextMenuAt(area, event.clientX, event.clientY);
   };
 
-  React.useEffect(() => {
+  React.useLayoutEffect(() => {
     if (isDebugInteractionLocked) {
       return;
     }
@@ -1727,7 +1734,7 @@ export function AppShell({
         rootElement.removeEventListener('contextmenu', handleContextMenuEvent, true);
       }
     };
-  }, [canvasSurface, handleSurfacePointerSelection, openContextMenuAt, isDebugInteractionLocked]);
+  }, [canvasSurface, handleSurfacePointerSelection, isDebugInteractionLocked, openContextMenuAt]);
 
   React.useEffect(() => {
     const root = document.documentElement;
@@ -2015,10 +2022,10 @@ export function AppShell({
         : undefined;
 
     if (
-      providerDoc
-      && sessionDoc
-      && sessionDoc !== providerDoc
-      && canvasDocContext.documentVersion !== lastSyncedRendererDocumentVersionRef.current
+      providerDoc &&
+      sessionDoc &&
+      sessionDoc !== providerDoc &&
+      canvasDocContext.documentVersion !== lastSyncedRendererDocumentVersionRef.current
     ) {
       return providerDoc;
     }
@@ -2033,7 +2040,12 @@ export function AppShell({
     }
 
     return providerDoc ?? sessionDoc;
-  }, [activeFileTab, canvasDocContext.documentVersion, canvasDocContext.provider, getRendererContent]);
+  }, [
+    activeFileTab,
+    canvasDocContext.documentVersion,
+    canvasDocContext.provider,
+    getRendererContent,
+  ]);
 
   React.useEffect(() => {
     if (!activeDiagnosticFile) {
@@ -2064,6 +2076,7 @@ export function AppShell({
               file: activeDiagnosticFile,
               content,
               pluginContext: resolvedPluginContext,
+              componentBindingRules,
             });
             diagnosticsByProvider[provider.id] = Array.isArray(diagnostics) ? diagnostics : [];
           } catch (error) {
@@ -2094,9 +2107,79 @@ export function AppShell({
     activeDiagnosticFile,
     activePageDiagnosticContent,
     canvasRendererContent,
+    componentBindingRules,
+    diagnosticSaveEpoch,
     diagnosticProviders,
     replaceFileDiagnostics,
     resolvedPluginContext,
+  ]);
+
+  React.useEffect(() => {
+    if (!tabs || diagnosticSaveEpoch === 0) {
+      return;
+    }
+
+    let disposed = false;
+    void (async () => {
+      for (const tab of tabs) {
+        if (!isFileTabState(tab)) {
+          continue;
+        }
+        const file: EditorDiagnosticFileContext = {
+          id: tab.fileId,
+          type: tab.fileType,
+          ...(tab.fileName ? { name: tab.fileName } : {}),
+          ...(tab.filePath ? { path: tab.filePath } : {}),
+        };
+        const content = tab.fileType === 'page'
+          ? (isRecord((tab as TabState & { schema?: unknown }).schema)
+              ? (tab as TabState & { schema?: Record<string, unknown> }).schema
+              : undefined)
+          : (getRendererContent?.(tab.fileId) ?? getRendererTabSchema(tab));
+        const availableProviders = diagnosticProviders.filter((provider) => {
+          if (!provider.fileTypes || provider.fileTypes.length === 0) {
+            return true;
+          }
+          return provider.fileTypes.includes(file.type);
+        });
+        if (availableProviders.length === 0) {
+          if (!disposed) {
+            replaceFileDiagnostics(file.id, {});
+          }
+          continue;
+        }
+        const diagnosticsByProvider: Record<string, EditorDiagnostic[]> = {};
+        for (const provider of availableProviders) {
+          try {
+            const diagnostics = await provider.provide({
+              file,
+              content,
+              pluginContext: resolvedPluginContext,
+              componentBindingRules,
+            });
+            diagnosticsByProvider[provider.id] = Array.isArray(diagnostics) ? diagnostics : [];
+          } catch (error) {
+            diagnosticsByProvider[provider.id] = [];
+            console.error(`[diagnostics] provider "${provider.id}" failed`, error);
+          }
+        }
+        if (!disposed) {
+          replaceFileDiagnostics(file.id, diagnosticsByProvider);
+        }
+      }
+    })();
+
+    return () => {
+      disposed = true;
+    };
+  }, [
+    componentBindingRules,
+    diagnosticProviders,
+    diagnosticSaveEpoch,
+    getRendererContent,
+    replaceFileDiagnostics,
+    resolvedPluginContext,
+    tabs,
   ]);
 
   // When the host saves a renderer-owned file (via tab.save), notify the
@@ -2104,6 +2187,8 @@ export function AppShell({
   React.useEffect(() => {
     if (!onRendererSaveNotify) return undefined;
     return onRendererSaveNotify(() => {
+      invalidateGatewaySchema();
+      setDiagnosticSaveEpoch((value) => value + 1);
       canvasDocDispatchRef.current.save();
     });
   }, [onRendererSaveNotify]);
@@ -2280,7 +2365,7 @@ export function AppShell({
       />
 
       {/* Main Container */}
-      <div className="flex-1 flex overflow-hidden">
+      <div className="flex-1 min-h-0 flex overflow-hidden">
         <div
           data-shenbi-shortcut-area="activity-bar"
           onContextMenu={(event) => openContextMenu('activity-bar', event)}
@@ -2296,28 +2381,34 @@ export function AppShell({
         {effectiveShowSidebar ? (
           <div
             style={{ width: sidebarSize }}
-            className="relative shrink-0 flex flex-col h-full"
+            className="relative shrink-0 flex flex-col h-full min-h-0 overflow-visible"
             data-shenbi-shortcut-area="sidebar"
             onContextMenu={(event) => openContextMenu('sidebar', event)}
           >
-            <div className="flex-1 overflow-hidden bg-bg-sidebar border-r border-border-ide flex flex-col">
-              {activePrimaryPanel && activePrimaryPanel.id !== 'files' ? (
-                <div className="h-8 shrink-0 flex items-center px-3 border-b border-border-ide bg-bg-panel text-[11px] font-semibold uppercase tracking-wide text-text-secondary">
-                  {activePrimaryPanel.label}
+            <PanelSidecarProvider>
+              <div
+                className={`flex-1 min-h-0 bg-bg-sidebar border-r border-border-ide flex flex-col ${activePrimaryPanel?.allowOverflow ? 'overflow-visible' : 'overflow-hidden'}`}
+              >
+                {activePrimaryPanel && activePrimaryPanel.id !== 'files' ? (
+                  <div className="h-8 shrink-0 flex items-center px-3 border-b border-border-ide bg-bg-panel text-[11px] font-semibold uppercase tracking-wide text-text-secondary">
+                    {activePrimaryPanel.label}
+                  </div>
+                ) : null}
+                <div
+                  className={`flex-1 min-h-0 ${activePrimaryPanel?.allowOverflow ? 'overflow-visible' : 'overflow-hidden'}`}
+                >
+                  {activePrimaryPanel ? activePrimaryPanel.render(panelRenderContext) : null}
                 </div>
-              ) : null}
-              <div className="flex-1 overflow-hidden">
-                {activePrimaryPanel ? activePrimaryPanel.render(panelRenderContext) : null}
               </div>
-            </div>
-            <div
-              className="absolute right-0 top-0 bottom-0 w-1 cursor-col-resize hover:bg-primary z-20 transition-colors"
-              onMouseDown={(e) => startSidebarResize(e, 'horizontal', false)}
-            />
+              <div
+                className="absolute right-0 top-0 bottom-0 w-1 cursor-col-resize hover:bg-primary z-20 transition-colors"
+                onMouseDown={(e) => startSidebarResize(e, 'horizontal', false)}
+              />
+            </PanelSidecarProvider>
           </div>
         ) : null}
 
-        <div className="flex-1 flex flex-col overflow-hidden min-w-0">
+        <div className="flex-1 min-h-0 flex flex-col overflow-hidden min-w-0">
           <EditorTabs
             label={schemaName ?? undefined}
             tabs={tabs}
@@ -2346,11 +2437,11 @@ export function AppShell({
             />
           ) : null}
 
-          <div className="flex-1 flex overflow-hidden">
+          <div className="flex-1 min-h-0 flex overflow-hidden">
             {shouldRenderFileContextPanel ? (
               <div
                 style={{ width: fileContextPanelSize }}
-                className="relative shrink-0 flex flex-col h-full"
+                className="relative shrink-0 flex flex-col h-full min-h-0 overflow-visible"
                 data-shenbi-shortcut-area="sidebar"
                 onContextMenu={(event) => openContextMenu('sidebar', event)}
               >
@@ -2383,7 +2474,7 @@ export function AppShell({
               </div>
             ) : null}
             {/* Editor/Canvas Area Container */}
-            <div className="flex-1 min-w-[320px] flex flex-col overflow-hidden relative bg-bg-canvas">
+            <div className="flex-1 min-h-0 min-w-[320px] flex flex-col overflow-hidden relative bg-bg-canvas">
               {!hasOpenEditorTab && isTabWorkspace ? (
                 <EmptyWorkspaceState />
               ) : activeWorkbenchView ? (

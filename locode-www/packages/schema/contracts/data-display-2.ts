@@ -490,6 +490,7 @@ export const tagContract: ComponentContract = {
   children: {
     type: 'text',
     description: '标签内容',
+    default: '标签',
   },
 };
 
@@ -517,6 +518,7 @@ export const checkableTagContract: ComponentContract = {
   children: {
     type: 'text',
     description: '标签内容',
+    default: '标签',
   },
 };
 

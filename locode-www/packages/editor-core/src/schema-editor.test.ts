@@ -7,6 +7,7 @@ import {
   getTreeIdBySchemaNodeId,
   insertSchemaNodeAt,
   patchSchemaNodeColumns,
+  patchSchemaNodeChildren,
   patchSchemaNodeEvents,
   patchSchemaNodeLogic,
   patchSchemaNodeStyle,
@@ -115,6 +116,15 @@ describe('schema-editor/patchSchemaNodeEvents', () => {
     expect(getSchemaNodeByTreeId(cleared, 'body')?.columns).toBeUndefined();
   });
 
+  it('能回写 children，且支持清空 children', () => {
+    const schema = createSchema();
+    const updated = patchSchemaNodeChildren(schema, 'body.children.0', '提交查询');
+    expect(getSchemaNodeByTreeId(updated, 'body.children.0')?.children).toBe('提交查询');
+
+    const cleared = patchSchemaNodeChildren(updated, 'body.children.0', undefined);
+    expect(getSchemaNodeByTreeId(cleared, 'body.children.0')?.children).toBeUndefined();
+  });
+
   it('列树能兼容从 props.columns 读取旧格式表格定义', () => {
     const schema: PageSchema = {
       id: 'table-page',
@@ -142,6 +152,32 @@ describe('schema-editor/patchSchemaNodeEvents', () => {
     const tree = buildEditorTree(schema);
     expect(tree[0]?.children?.map((node) => node.name)).toEqual(['姓名', '状态']);
     expect(getTreeIdBySchemaNodeId(schema, 'status-tag')).toBe('body.columns.1.render');
+  });
+
+  it('能回写表格列 render 节点 children', () => {
+    const schema: PageSchema = {
+      id: 'table-page',
+      name: 'table-page',
+      body: {
+        id: 'table-node',
+        component: 'Table',
+        columns: [
+          { title: '姓名', dataIndex: 'name' },
+          {
+            title: '状态',
+            dataIndex: 'status',
+            render: {
+              id: 'status-tag',
+              component: 'Tag',
+              children: '{{text}}',
+            },
+          },
+        ],
+      },
+    };
+
+    const updated = patchSchemaNodeChildren(schema, 'body.columns.1.render', '{{record.status}}');
+    expect(getSchemaNodeByTreeId(updated, 'body.columns.1.render')?.children).toBe('{{record.status}}');
   });
 
   it('列树能兼容从 Table.children 里误写的列定义读取旧脏数据', () => {

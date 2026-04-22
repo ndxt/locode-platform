@@ -28,6 +28,8 @@ import net.locode.platform.system.po.LoginInfo;
 import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+
+import java.util.regex.Pattern;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
 
@@ -166,9 +168,8 @@ public class MetaObjectController extends BaseController {
                 I18nSupport.getMessage("error.611.query_format_invalid"));
         }
         sqlSen = SecurityOptUtils.decodeSecurityString(sqlSen);
-        if (!StringUtils.startsWithIgnoreCase(sqlSen, "select")
-            || StringUtils.containsAnyIgnoreCase(sqlSen, ";",
-            "update", "delete", "insert", "drop", "create", "alter")) {
+        if (!Pattern.compile("(?i)^select\\b").matcher(sqlSen).find()
+            || Pattern.compile("(?i)\\b(;|update|delete|insert|drop|create|alter)\\b").matcher(sqlSen).find()) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                 I18nSupport.getMessage("error.611.query_format_invalid"));
         }

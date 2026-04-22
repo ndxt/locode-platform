@@ -1,3 +1,5 @@
+/// <reference path="../crypto-js.d.ts" />
+
 import CryptoJS from 'crypto-js';
 import { Base64 } from 'js-base64';
 

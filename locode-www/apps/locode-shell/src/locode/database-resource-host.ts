@@ -1,6 +1,10 @@
 import type { PluginFileSystemService, PluginPersistenceService } from '@shenbi/editor-plugin-api';
 import { useBackgroundTaskStore } from '@shenbi/editor-ui';
-import type { ContractCommandEnumOption, ContractCommandEnumResult } from '@shenbi/schema';
+import type {
+  ContextValueSchema,
+  ContractCommandEnumOption,
+  ContractCommandEnumResult,
+} from '@shenbi/schema';
 import {
   cloneDatabaseSchemaBundle,
   createBlankDatabaseDocument,
@@ -34,6 +38,7 @@ import {
 import {
   bindExistingLocodeDatabaseResourceWorkflow,
   createAndBindLocodeDatabaseResourceWorkflow,
+  type LocodeDatabaseMetadataTableSchemaInput,
   type LocodeDatabaseMetadataTableOption,
   updateLocodeDatabaseResourceWorkflow,
   type LocodeDatabaseResourceApi,
@@ -78,6 +83,8 @@ const boundResourceOptionInflightReads = new Map<string, Promise<ContractCommand
 const boundResourceOptionSuccessReads = new Map<string, ContractCommandEnumResult>();
 const metadataTableOptionInflightReads = new Map<string, Promise<ContractCommandEnumResult>>();
 const metadataTableOptionSuccessReads = new Map<string, ContractCommandEnumResult>();
+const metadataTableSchemaInflightReads = new Map<string, Promise<ContextValueSchema>>();
+const metadataTableSchemaSuccessReads = new Map<string, ContextValueSchema>();
 
 function getDatabaseDiffTaskId(serviceId: string) {
   return `database-diff:${serviceId}`;
@@ -157,6 +164,34 @@ function getMetadataTableOptionCacheKey(applicationId: string, resourceId?: stri
   return `${applicationId}:${resourceId?.trim() || '__all__'}`;
 }
 
+function getMetadataTableSchemaCacheKey(
+  applicationId: string,
+  tableId: string,
+  resourceId?: string,
+): string {
+  return `${applicationId}:${resourceId?.trim() || '__all__'}:${tableId}`;
+}
+
+function cloneContextValueSchema(schema: ContextValueSchema): ContextValueSchema {
+  return {
+    ...schema,
+    ...(schema.source ? { source: { ...schema.source } } : {}),
+    ...(schema.properties
+      ? {
+          properties: Object.fromEntries(
+            Object.entries(schema.properties).map(([key, value]) => [
+              key,
+              cloneContextValueSchema(value),
+            ]),
+          ),
+        }
+      : {}),
+    ...(schema.items ? { items: cloneContextValueSchema(schema.items) } : {}),
+    ...(schema.oneOf ? { oneOf: schema.oneOf.map((item) => cloneContextValueSchema(item)) } : {}),
+    ...(schema.enum ? { enum: [...schema.enum] } : {}),
+  };
+}
+
 function clearBoundResourceOptionCache(applicationId?: string): void {
   if (applicationId) {
     const key = getBoundResourceOptionCacheKey(applicationId);
@@ -196,6 +231,8 @@ function clearMetadataTableOptionCache(options?: {
 
   clearMatching(metadataTableOptionInflightReads);
   clearMatching(metadataTableOptionSuccessReads);
+  clearMatching(metadataTableSchemaInflightReads);
+  clearMatching(metadataTableSchemaSuccessReads);
 }
 
 function buildDatabaseResourceOptionLabel(resource: DatabaseResourceSummary): string {
@@ -733,6 +770,88 @@ export async function listLocodeDatabaseMetadataTableOptions(
   } finally {
     if (metadataTableOptionInflightReads.get(cacheKey) === request) {
       metadataTableOptionInflightReads.delete(cacheKey);
+    }
+  }
+}
+
+export async function getLocodeDatabaseMetadataTableSchema(
+  context: LocodeDatabaseCommandContext,
+  api: LocodeDatabaseResourceApi,
+  input: LocodeDatabaseMetadataTableSchemaInput,
+): Promise<ContextValueSchema> {
+  const applicationId = context.applicationId?.trim();
+  const tableId = input.tableId?.trim();
+  if (!applicationId || !tableId) {
+    return {
+      kind: 'object',
+      properties: {},
+      allowUnknownChildren: true,
+      description: '未选择元数据表',
+    };
+  }
+
+  const resourceId = input.resourceId?.trim();
+  const cacheKey = getMetadataTableSchemaCacheKey(applicationId, tableId, resourceId);
+  const cached = metadataTableSchemaSuccessReads.get(cacheKey);
+  if (cached) {
+    return cloneContextValueSchema(cached);
+  }
+  const inflight = metadataTableSchemaInflightReads.get(cacheKey);
+  if (inflight) {
+    return cloneContextValueSchema(await inflight);
+  }
+
+  const request = (async () => {
+    const resources = await api.listResources({ applicationId });
+    const selectedResources = resourceId
+      ? resources.filter((resource) => resource.serviceId === resourceId)
+      : resources;
+    let selectedResource = selectedResources[0];
+
+    if (!resourceId && selectedResources.length > 1) {
+      for (const resource of selectedResources) {
+        const tables = await api.listMetadataTableOptions(resource);
+        if (tables.some((table) => table.tableId === tableId)) {
+          selectedResource = resource;
+          break;
+        }
+      }
+    }
+
+    if (!selectedResource) {
+      return {
+        kind: 'object',
+        properties: {},
+        allowUnknownChildren: true,
+        source: { type: 'metadata-table', id: tableId, label: tableId },
+        description: '元数据资源不存在，已退化为宽松对象',
+      } satisfies ContextValueSchema;
+    }
+
+    if (!api.readMetadataTableSchema) {
+      return {
+        kind: 'object',
+        properties: {},
+        allowUnknownChildren: true,
+        source: { type: 'metadata-table', id: tableId, label: tableId },
+        description: '元数据表 schema 命令不可用，已退化为宽松对象',
+      } satisfies ContextValueSchema;
+    }
+
+    return api.readMetadataTableSchema(selectedResource, {
+      tableId,
+      ...(resourceId ? { resourceId } : {}),
+    });
+  })();
+
+  metadataTableSchemaInflightReads.set(cacheKey, request);
+  try {
+    const schema = await request;
+    metadataTableSchemaSuccessReads.set(cacheKey, schema);
+    return cloneContextValueSchema(schema);
+  } finally {
+    if (metadataTableSchemaInflightReads.get(cacheKey) === request) {
+      metadataTableSchemaInflightReads.delete(cacheKey);
     }
   }
 }

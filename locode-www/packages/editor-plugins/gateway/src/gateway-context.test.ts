@@ -3,6 +3,8 @@ import {
   buildGatewayContextProjection,
   buildGatewayVariableSourceOptions,
   collectGatewayAncestorNodeIds,
+  inferGatewayInputSchema,
+  inferGatewayOutputSchema,
   isGatewaySchemaPathValid,
 } from './gateway-context';
 import type { GatewayDocumentSchema } from './types';
@@ -92,6 +94,95 @@ describe('buildGatewayContextProjection', () => {
     expect(isGatewaySchemaPathValid(projection.schemaRoots, 'define.project.id')).toBe(true);
     expect(isGatewaySchemaPathValid(projection.schemaRoots, 'define.project.name')).toBe(false);
     expect(isGatewaySchemaPathValid(projection.schemaRoots, 'params.projectId')).toBe(true);
+  });
+
+  it('prefers document contextSchema params over default-value inference', () => {
+    const projection = buildGatewayContextProjection(createDocument({
+      params: {
+        pageNo: '1',
+      },
+      contextSchema: {
+        params: {
+          pageNo: { kind: 'number' },
+          filters: {
+            kind: 'object',
+            properties: {
+              status: { kind: 'string' },
+            },
+          },
+        },
+      },
+    }));
+
+    expect(projection.schemaRoots.params.properties?.pageNo?.kind).toBe('number');
+    expect(isGatewaySchemaPathValid(projection.schemaRoots, 'params.filters.status')).toBe(true);
+  });
+
+  it('infers gateway input schema from default params and explicit context schema', () => {
+    const inputSchema = inferGatewayInputSchema(createDocument({
+      params: {
+        pageNo: '1',
+        keyword: '',
+      },
+      contextSchema: {
+        params: {
+          pageNo: { kind: 'number', required: true },
+        },
+      },
+    }));
+
+    expect(inputSchema.pageNo?.kind).toBe('number');
+    expect(inputSchema.pageNo?.required).toBe(true);
+    expect(inputSchema.keyword?.kind).toBe('string');
+  });
+
+  it('uses resolved query node schemas and wraps list queries as arrays', () => {
+    const projection = buildGatewayContextProjection(createDocument({
+      nodes: [
+        { id: 'start', kind: 'start', label: '开始', position: { x: 0, y: 0 }, config: {} },
+        {
+          id: 'query',
+          kind: 'query',
+          label: '查询订单',
+          position: { x: 220, y: 0 },
+          config: { tableId: 'order', queryType: 'list' },
+        },
+      ],
+      edges: [
+        { id: 'e1', source: 'start', sourceHandle: 'request', target: 'query', targetHandle: 'input' },
+      ],
+    }), {
+      nodeSchemas: {
+        query: {
+          kind: 'object',
+          properties: {
+            orderId: { kind: 'number' },
+          },
+        },
+      },
+    });
+
+    expect(projection.schemaRoots.query?.kind).toBe('array');
+    expect(isGatewaySchemaPathValid(projection.schemaRoots, 'query.orderId')).toBe(true);
+  });
+
+  it('infers end node schema from returnData reference', () => {
+    const document = createDocument({
+      nodes: [
+        { id: 'start', kind: 'start', label: '开始', position: { x: 0, y: 0 }, config: {} },
+        { id: 'define', kind: 'define-data', label: '定义数据', position: { x: 220, y: 0 }, config: { jsonValue: '{"payload":{"id":1}}' } },
+        { id: 'end', kind: 'end', label: '返回结果', position: { x: 440, y: 0 }, config: { returnData: 'define.payload' } },
+      ],
+      edges: [
+        { id: 'e1', source: 'start', sourceHandle: 'request', target: 'define', targetHandle: 'input' },
+        { id: 'e2', source: 'define', sourceHandle: 'result', target: 'end', targetHandle: 'input' },
+      ],
+    });
+    const projection = buildGatewayContextProjection(document);
+
+    expect(projection.schemaRoots.end?.kind).toBe('object');
+    expect(isGatewaySchemaPathValid(projection.schemaRoots, 'end.id')).toBe(true);
+    expect(inferGatewayOutputSchema(document)?.properties?.id?.kind).toBe('number');
   });
 
   it('exposes reserved gateway variable roots for backend placeholders', () => {

@@ -33,27 +33,21 @@ describe('Console', () => {
   });
 
   it('Debug 页在 page 文件下渲染页面调试视图', () => {
-    render(
-      <Console activeFile={{ fileId: 'page-1', fileType: 'page', fileName: 'Page 1' }} />,
-    );
+    render(<Console activeFile={{ fileId: 'page-1', fileType: 'page', fileName: 'Page 1' }} />);
 
-    fireEvent.click(screen.getByText('Debug'));
+    fireEvent.click(screen.getByText('调试'));
     expect(screen.getByText(/No action trace yet.|暂无动作轨迹/)).toBeInTheDocument();
   });
 
   it('Debug 页在 api 文件下沿用网关执行视图', () => {
-    render(
-      <Console activeFile={{ fileId: 'api-1', fileType: 'api', fileName: 'API 1' }} />,
-    );
+    render(<Console activeFile={{ fileId: 'api-1', fileType: 'api', fileName: 'API 1' }} />);
 
-    fireEvent.click(screen.getByText('Debug'));
+    fireEvent.click(screen.getByText('调试'));
     expect(screen.getByText('准备就绪')).toBeInTheDocument();
   });
 
   it('网关执行开始时会自动切换到 Debug 页', () => {
-    render(
-      <Console activeFile={{ fileId: 'page-1', fileType: 'page', fileName: 'Page 1' }} />,
-    );
+    render(<Console activeFile={{ fileId: 'page-1', fileType: 'page', fileName: 'Page 1' }} />);
 
     act(() => {
       useExecutionStore.setState({ isRunning: true });
@@ -85,11 +79,9 @@ describe('Console', () => {
       ],
     });
 
-    render(
-      <Console activeFile={{ fileId: 'page-1', fileType: 'page', fileName: 'Page 1' }} />,
-    );
+    render(<Console activeFile={{ fileId: 'page-1', fileType: 'page', fileName: 'Page 1' }} />);
 
-    expect(screen.getByText('Problems')).toBeInTheDocument();
+    expect(screen.getByText('问题')).toBeInTheDocument();
     expect(screen.getByText('state.loadingX -> method:query -> Page 1')).toBeInTheDocument();
     expect(screen.getByText('setState key does not exist: loadingX')).toBeInTheDocument();
     expect(screen.getByText('methods.query.body[0].key')).toBeInTheDocument();

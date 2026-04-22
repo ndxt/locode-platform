@@ -10,6 +10,7 @@ import {
   isFileTabState,
   type VirtualFileSystemAdapter,
 } from '@shenbi/editor-core';
+import type { GatewayExecutor } from '@shenbi/engine';
 import {
   AppShell,
   createWorkspacePersistenceService,
@@ -80,6 +81,7 @@ import {
   bindLocodeDatabaseResource,
   createAndBindLocodeDatabaseResource,
   enqueueLocodeDatabaseDiffScan,
+  getLocodeDatabaseMetadataTableSchema,
   getLocodeDatabaseResourceDetail,
   listLocodeBoundDatabaseResourceOptions,
   listLocodeDatabaseMetadataTableOptions,
@@ -525,6 +527,31 @@ export function PreviewShellApp({
     },
     [runtimeProjectId, vfs],
   );
+  const gatewayExecutor = useMemo<GatewayExecutor | undefined>(() => {
+    const executeFile = workspaceState.filesystemService?.executeFile;
+    if (!executeFile) {
+      return undefined;
+    }
+    return async (gatewayFileId, request) => {
+      return await executeFile(
+        gatewayFileId,
+        {
+          method: request.method,
+          path: request.path,
+          query: request.query,
+          params: request.params,
+          body: request.body,
+          headers: request.headers,
+        },
+        {
+          mode: 'debug',
+          method: request.method,
+          query: request.query,
+          headers: request.headers,
+        },
+      );
+    };
+  }, [workspaceState.filesystemService]);
 
   const fileLoader = useCallback(
     async (fileId: string) => {
@@ -632,6 +659,12 @@ export function PreviewShellApp({
                 locodeDatabaseCommandContext,
                 locodeDatabaseApi,
                 (payload ?? {}) as { resourceId?: string },
+              ),
+            'locode.database.getMetadataTableSchema': (payload) =>
+              getLocodeDatabaseMetadataTableSchema(
+                locodeDatabaseCommandContext,
+                locodeDatabaseApi,
+                (payload ?? {}) as { tableId: string; resourceId?: string },
               ),
             'locode.database.listReferenceableResources': () =>
               listLocodeReferenceableDatabaseResources(
@@ -896,6 +929,7 @@ export function PreviewShellApp({
           ...(canvasState.selectedNode ? { selectedNode: canvasState.selectedNode } : {}),
           ...(canvasState.selectedContract ? { contract: canvasState.selectedContract } : {}),
           onPatchProps: canvasState.patchSelectedNode.props,
+          onPatchChildren: canvasState.patchSelectedNode.children,
           onPatchColumns: canvasState.patchSelectedNode.columns,
           onPatchStyle: canvasState.patchSelectedNode.style,
           onPatchEvents: canvasState.patchSelectedNode.events,
@@ -1030,6 +1064,7 @@ export function PreviewShellApp({
           shellGenerationReason={workspaceState.shellGenerationReason}
           fileId={activeDocumentTab?.fileId ?? shellSnapshot.currentFileId ?? activeScenario}
           gatewayLoader={gatewayLoader}
+          {...(gatewayExecutor ? { gatewayExecutor } : {})}
           fileLoader={fileLoader}
         />
 

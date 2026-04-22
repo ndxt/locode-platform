@@ -24,6 +24,7 @@ import {
   type PhysicalDriftResult,
   type PhysicalTableSnapshot,
 } from '@shenbi/editor-plugin-database-er';
+import type { ContextValueSchema, ContextValueSchemaKind } from '@shenbi/schema';
 import type { LocodeApiClient } from './client';
 import { encodeLocodeSecret } from './security';
 
@@ -32,6 +33,8 @@ const boundResourceListInflight = new Map<string, Promise<DatabaseResourceSummar
 const boundResourceListSuccess = new Map<string, DatabaseResourceSummary[]>();
 const metadataTableListInflight = new Map<string, Promise<LocodeDatabaseMetadataTableOption[]>>();
 const metadataTableListSuccess = new Map<string, LocodeDatabaseMetadataTableOption[]>();
+const metadataTableSchemaInflight = new Map<string, Promise<ContextValueSchema>>();
+const metadataTableSchemaSuccess = new Map<string, ContextValueSchema>();
 
 function cloneDatabaseResourceSummary(resource: DatabaseResourceSummary): DatabaseResourceSummary {
   return { ...resource };
@@ -55,6 +58,26 @@ function cloneMetadataTableOptionList(
   return options.map((option) => cloneMetadataTableOption(option));
 }
 
+function cloneContextValueSchema(schema: ContextValueSchema): ContextValueSchema {
+  return {
+    ...schema,
+    ...(schema.source ? { source: { ...schema.source } } : {}),
+    ...(schema.properties
+      ? {
+          properties: Object.fromEntries(
+            Object.entries(schema.properties).map(([key, value]) => [
+              key,
+              cloneContextValueSchema(value),
+            ]),
+          ),
+        }
+      : {}),
+    ...(schema.items ? { items: cloneContextValueSchema(schema.items) } : {}),
+    ...(schema.oneOf ? { oneOf: schema.oneOf.map((item) => cloneContextValueSchema(item)) } : {}),
+    ...(schema.enum ? { enum: [...schema.enum] } : {}),
+  };
+}
+
 function clearBoundResourceListCache(applicationId?: string): void {
   if (applicationId) {
     boundResourceListInflight.delete(applicationId);
@@ -70,11 +93,23 @@ function clearMetadataTableListCache(resourceId?: string): void {
   if (resourceId) {
     metadataTableListInflight.delete(resourceId);
     metadataTableListSuccess.delete(resourceId);
+    for (const key of metadataTableSchemaInflight.keys()) {
+      if (key.startsWith(`${resourceId}:`)) {
+        metadataTableSchemaInflight.delete(key);
+      }
+    }
+    for (const key of metadataTableSchemaSuccess.keys()) {
+      if (key.startsWith(`${resourceId}:`)) {
+        metadataTableSchemaSuccess.delete(key);
+      }
+    }
     return;
   }
 
   metadataTableListInflight.clear();
   metadataTableListSuccess.clear();
+  metadataTableSchemaInflight.clear();
+  metadataTableSchemaSuccess.clear();
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -396,7 +431,7 @@ function normalizeDraftColumn(value: unknown): DraftColumnSnapshot | null {
     return null;
   }
 
-  const name = pickString(value, ['columnName', 'name']);
+  const name = pickString(value, ['columnName', 'propertyName', 'fieldName', 'name']);
   const type = formatColumnType(value);
   if (!name || !type) {
     return null;
@@ -405,6 +440,9 @@ function normalizeDraftColumn(value: unknown): DraftColumnSnapshot | null {
   const columnComment = pickString(value, ['columnComment', 'comment']);
   const comment = pickString(value, ['columnComment', 'fieldLabelName', 'comment']);
   const defaultValue = pickString(value, ['defaultValue']);
+  const dictCode = pickString(value, ['dictCode', 'dictionaryCode', 'dictionary', 'dataCode']);
+  const entityRef = pickString(value, ['entityRef', 'referenceEntity', 'refEntity']);
+  const format = pickString(value, ['format', 'fieldFormat', 'displayFormat']);
 
   return {
     name,
@@ -414,6 +452,9 @@ function normalizeDraftColumn(value: unknown): DraftColumnSnapshot | null {
     ...(comment ? { comment } : {}),
     ...(fieldLabelName ? { fieldLabelName } : {}),
     ...(columnComment ? { columnComment } : {}),
+    ...(dictCode ? { dictCode } : {}),
+    ...(entityRef ? { entityRef } : {}),
+    ...(format ? { format } : {}),
     ...(pickBoolean(value, ['mandatory', 'notNull', 'isNotNull']) ? { notNull: true } : {}),
     ...(pickBoolean(value, ['autoIncrement', 'isAutoIncrement']) ? { autoIncrement: true } : {}),
     ...(defaultValue ? { defaultValue } : {}),
@@ -468,6 +509,11 @@ export interface LocodeDatabaseMetadataTableOption {
   tableId: string;
   tableName: string;
   tableLabelName?: string;
+}
+
+export interface LocodeDatabaseMetadataTableSchemaInput {
+  tableId: string;
+  resourceId?: string | undefined;
 }
 
 function normalizeMetadataTableListItem(value: unknown): LocodeDatabaseMetadataTableOption | null {
@@ -549,6 +595,77 @@ function normalizeMetadataTableDetail(
     columns: extractList<unknown>(columnsPayload)
       .map((column) => normalizeMetadataColumn(column))
       .filter((column): column is MetadataColumnSnapshot => Boolean(column)),
+  };
+}
+
+function mapMetadataColumnTypeToContextKind(type: string | undefined): ContextValueSchemaKind {
+  const normalized = type?.trim().toLowerCase() ?? '';
+  if (
+    normalized.includes('int') ||
+    normalized.includes('number') ||
+    normalized.includes('decimal') ||
+    normalized.includes('double') ||
+    normalized.includes('float') ||
+    normalized.includes('numeric') ||
+    normalized.includes('real')
+  ) {
+    return 'number';
+  }
+  if (
+    normalized.includes('bool') ||
+    normalized === 'bit' ||
+    normalized.startsWith('bit(')
+  ) {
+    return 'boolean';
+  }
+  if (
+    normalized.includes('json') ||
+    normalized.includes('object') ||
+    normalized.includes('map') ||
+    normalized.includes('struct')
+  ) {
+    return 'object';
+  }
+  if (normalized.includes('array') || normalized.includes('list')) {
+    return 'array';
+  }
+  return 'string';
+}
+
+function metadataTableToContextSchema(table: MetadataTableSnapshot): ContextValueSchema {
+  const properties: Record<string, ContextValueSchema> = {};
+  for (const column of table.columns) {
+    const kind = mapMetadataColumnTypeToContextKind(column.type);
+    const description = column.comment ?? column.fieldLabelName;
+    properties[column.name] = {
+      kind,
+      ...(kind === 'array' ? { items: { kind: 'any' } } : {}),
+      ...(description ? { description } : {}),
+      ...(column.notNull ? { required: true } : {}),
+      ...(column.dictCode ? { customType: `dict:${column.dictCode}` } : {}),
+      source: {
+        type: 'metadata-table',
+        id: `${table.id}.${column.name}`,
+        label: column.fieldLabelName ?? column.name,
+        description: [
+          column.type ? `type=${column.type}` : '',
+          column.dictCode ? `dict=${column.dictCode}` : '',
+          column.entityRef ? `entity=${column.entityRef}` : '',
+          column.format ? `format=${column.format}` : '',
+          column.columnComment ?? '',
+        ].filter(Boolean).join('; '),
+      },
+    };
+  }
+  return {
+    kind: 'object',
+    properties,
+    source: {
+      type: 'metadata-table',
+      id: table.id,
+      label: table.tableLabelName ?? table.tableName,
+    },
+    description: table.tableComment ?? table.tableLabelName ?? table.tableName,
   };
 }
 
@@ -794,6 +911,10 @@ export interface LocodeDatabaseResourceApi {
   listMetadataTableOptions: (
     resource: DatabaseResourceSummary,
   ) => Promise<LocodeDatabaseMetadataTableOption[]>;
+  readMetadataTableSchema?: (
+    resource: DatabaseResourceSummary,
+    input: LocodeDatabaseMetadataTableSchemaInput,
+  ) => Promise<ContextValueSchema>;
   getResourceDetail: (input: { resourceId: string }) => Promise<DatabaseResourceDetail>;
   testConnection: (input: CreateLocodeDatabaseResourceInput) => Promise<void>;
   createResource: (input: CreateLocodeDatabaseResourceInput) => Promise<DatabaseResourceSummary>;
@@ -1360,6 +1481,85 @@ export async function readLocodeDatabaseMetadataSchema(
   };
 }
 
+export async function readLocodeDatabaseMetadataTableSchema(
+  client: LocodeApiClient,
+  resource: DatabaseResourceSummary,
+  input: LocodeDatabaseMetadataTableSchemaInput,
+): Promise<ContextValueSchema> {
+  const tableId = input.tableId.trim();
+  if (!tableId) {
+    return {
+      kind: 'object',
+      properties: {},
+      allowUnknownChildren: true,
+      description: '未选择元数据表',
+    };
+  }
+
+  const cacheKey = `${resource.serviceId}:${tableId}`;
+  const cached = metadataTableSchemaSuccess.get(cacheKey);
+  if (cached) {
+    return cloneContextValueSchema(cached);
+  }
+  const inflight = metadataTableSchemaInflight.get(cacheKey);
+  if (inflight) {
+    return cloneContextValueSchema(await inflight);
+  }
+
+  const request = (async () => {
+    try {
+      const [detailPayload, columnsPayload] = await Promise.all([
+        client.request<unknown>(`/res/meta/table/${tableId}`),
+        client.request<unknown>(`/res/meta/columns/${tableId}`, {
+          query: {
+            tableId,
+            pageNo: 1,
+            pageSize: 500,
+          },
+        }),
+      ]);
+      const table = normalizeMetadataTableDetail(
+        detailPayload,
+        columnsPayload,
+        0,
+        {
+          tableId,
+          tableName: tableId,
+        },
+      );
+      if (!table) {
+        return {
+          kind: 'object',
+          properties: {},
+          allowUnknownChildren: true,
+          source: { type: 'metadata-table', id: tableId, label: tableId },
+          description: '元数据表读取失败，已退化为宽松对象',
+        } satisfies ContextValueSchema;
+      }
+      return metadataTableToContextSchema(table);
+    } catch {
+      return {
+        kind: 'object',
+        properties: {},
+        allowUnknownChildren: true,
+        source: { type: 'metadata-table', id: tableId, label: tableId },
+        description: '元数据字段读取失败，已退化为宽松对象',
+      } satisfies ContextValueSchema;
+    }
+  })();
+
+  metadataTableSchemaInflight.set(cacheKey, request);
+  try {
+    const schema = await request;
+    metadataTableSchemaSuccess.set(cacheKey, schema);
+    return cloneContextValueSchema(schema);
+  } finally {
+    if (metadataTableSchemaInflight.get(cacheKey) === request) {
+      metadataTableSchemaInflight.delete(cacheKey);
+    }
+  }
+}
+
 export async function scanLocodeDatabaseSchemaBundle(
   client: LocodeApiClient,
   resource: DatabaseResourceSummary,
@@ -1456,6 +1656,8 @@ export function createLocodeDatabaseResourceApi(
     listAllResources: (input) => listLocodeAllDatabaseResources(client, input),
     listMetadataTableOptions: (resource) =>
       listLocodeDatabaseMetadataTableOptions(client, resource),
+    readMetadataTableSchema: (resource, input) =>
+      readLocodeDatabaseMetadataTableSchema(client, resource, input),
     getResourceDetail: (input) => getLocodeDatabaseResourceDetail(client, input),
     testConnection: (input) => testLocodeDatabaseConnection(client, input),
     createResource: (input) => createLocodeDatabaseResource(client, input),

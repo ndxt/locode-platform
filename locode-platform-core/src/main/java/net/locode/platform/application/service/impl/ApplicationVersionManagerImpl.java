@@ -59,6 +59,7 @@ import java.util.zip.ZipFile;
 /**
  * repo中项目的目录结构
  * application.json / - 应用信息文件
+ * requirement.md / - 应用总体需求描述文档
  * modules.json / - 模块信息文件 - 保存模块列表信息
  * modules/ - 模块文件夹
  * + [modules]/ - 具体模块相关文件 模块ID为目录名，每个模块一个文件夹 ； exportModuleData
@@ -158,6 +159,7 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
         String repPath = buildTempRepoPath(applicationInfo);
         try {
             saveJsonToFile(appData.getLeft(), repPath + File.separator + "application.json");
+            saveStringToFile(applicationInfo.getRequirementDesc(), repPath + File.separator + "requirement.md");
             // 4. 导出资源信息
             JSONObject resourceData = exchangeManager.exportDataService(appId);
             saveJsonToFile(resourceData, repPath + File.separator + "services.json");
@@ -1264,7 +1266,12 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
             return Collections.emptyMap();
         }
         JSONObject appJson = new JSONObject();
-        appJson.put("applicationInfo", JSON.parseObject(Files.readString(appJsonFile.toPath())));
+        JSONObject appInfo = JSON.parseObject(Files.readString(appJsonFile.toPath()));
+        File requirementFile = new File(localRepoPath, "requirement.md");
+        if(requirementFile.exists()) {
+            appInfo.put("requirementDesc", Files.readString(requirementFile.toPath()));
+        }
+        appJson.put("applicationInfo", appInfo);
         File modulesJsonFile = new File(localRepoPath, "modules.json");
         if (modulesJsonFile.exists()) {
             appJson.put("modules", JSON.parseArray(Files.readString(modulesJsonFile.toPath())));

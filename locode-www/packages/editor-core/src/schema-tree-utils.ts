@@ -17,6 +17,7 @@ export interface SchemaNodeDropTarget {
 export interface SchemaComponentContractLike {
   children?: {
     type: string;
+    default?: unknown;
   } | undefined;
 }
 
@@ -81,6 +82,30 @@ export function canDropInsideComponent(
   return Boolean(contract?.children && ['node', 'nodes', 'mixed'].includes(contract.children.type));
 }
 
+function canNodeAcceptChildren(
+  node: SchemaNode,
+  resolveContract: SchemaComponentContractResolver,
+): boolean {
+  const childrenContract = resolveContract(node.component)?.children;
+  if (!childrenContract) {
+    return false;
+  }
+  if (childrenContract.type === 'node' || childrenContract.type === 'nodes') {
+    return true;
+  }
+  if (childrenContract.type !== 'mixed') {
+    return false;
+  }
+  const hasTextDefault = Object.prototype.hasOwnProperty.call(childrenContract, 'default');
+  if (Array.isArray(node.children)) {
+    return hasTextDefault ? node.children.length > 0 : true;
+  }
+  return (
+    node.children === undefined
+    && !hasTextDefault
+  );
+}
+
 export function canSchemaNodeAcceptCanvasChildren(
   schema: PageSchema,
   schemaNodeId: string | undefined,
@@ -97,7 +122,7 @@ export function canSchemaNodeAcceptCanvasChildren(
   if (!targetNode) {
     return false;
   }
-  return canDropInsideComponent(targetNode.component, resolveContract);
+  return canNodeAcceptChildren(targetNode, resolveContract);
 }
 
 export function createClonedNodeId(componentType: string): string {
@@ -171,7 +196,7 @@ export function resolveCanvasDropPosition(
   }
 
   if (target.placement === 'inside') {
-    if (!canDropInsideComponent(targetNode.component, resolveContract)) {
+    if (!canNodeAcceptChildren(targetNode, resolveContract)) {
       return undefined;
     }
     const childCount = Array.isArray(targetNode.children) ? targetNode.children.length : 0;
