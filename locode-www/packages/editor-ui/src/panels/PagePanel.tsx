@@ -1463,7 +1463,7 @@ function DataItem({
       {/* Delete confirmation */}
       {confirmingDelete ? (
         <div className="mt-1 flex flex-col gap-1.5 rounded border border-red-500/30 bg-red-500/5 px-2 py-1.5">
-          <div className="text-[10px] text-red-600 dark:text-red-400">
+          <div className="text-[11px] font-sans leading-relaxed text-red-600 dark:text-red-400">
             确认删除 <span className="font-mono font-semibold">{name}</span>？
             {refCount > 0 ? (
               <span className="ml-1 font-semibold">当前文件中有 {refCount} 处引用。</span>
