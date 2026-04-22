@@ -245,7 +245,7 @@ describe('PagePanel', () => {
     });
   });
 
-  it('does not add default-value fields back into metadata-table object schemas', () => {
+  it('adds new default-value fields to metadata-table schemas without overwriting declared fields', () => {
     const explicitSchema: ContextValueSchema = {
       kind: 'object',
       source: { type: 'metadata-table', id: 'employee', label: '员工' },
@@ -265,8 +265,72 @@ describe('PagePanel', () => {
 
     expect(merged.kind).toBe('object');
     if (merged.kind !== 'object') throw new Error('Expected object schema');
+    // Declared metadata field keeps its original type (number, not string)
+    expect(merged.properties?.id).toMatchObject({
+      kind: 'number',
+      source: { type: 'metadata-table', id: 'employee.id', label: '员工ID' },
+    });
+    // New field from default value is added with default-value source
+    expect(merged.properties?.name).toMatchObject({
+      kind: 'string',
+      source: { type: 'default-value', id: 'employee' },
+    });
+  });
+
+  it('protects metadata-table field types from being overwritten by mismatched default values', () => {
+    const explicitSchema: ContextValueSchema = {
+      kind: 'object',
+      source: { type: 'metadata-table', id: 'employee', label: '员工' },
+      properties: {
+        id: {
+          kind: 'number',
+          required: true,
+          source: { type: 'metadata-table', id: 'employee.id', label: '员工ID' },
+        },
+        name: {
+          kind: 'string',
+          source: { type: 'metadata-table', id: 'employee.name', label: '姓名' },
+        },
+      },
+    };
+
+    const merged = mergePageContextValueSchemaWithDefaultValue(
+      explicitSchema,
+      { id: 'not-a-number', name: 42, isNew: true },
+      'employee',
+    );
+
+    expect(merged.kind).toBe('object');
+    if (merged.kind !== 'object') throw new Error('Expected object schema');
+    // Declared fields keep their original types despite mismatched defaults
+    expect(merged.properties?.id).toMatchObject({ kind: 'number', required: true });
+    expect(merged.properties?.name).toMatchObject({ kind: 'string' });
+    // Non-declared field is added from default value
+    expect(merged.properties?.isNew).toMatchObject({
+      kind: 'boolean',
+      source: { type: 'default-value', id: 'employee' },
+    });
+  });
+
+  it('returns cloned metadata-table schema unchanged when default value is not an object', () => {
+    const explicitSchema: ContextValueSchema = {
+      kind: 'object',
+      source: { type: 'metadata-table', id: 'employee', label: '员工' },
+      properties: {
+        id: { kind: 'number' },
+      },
+    };
+
+    const merged = mergePageContextValueSchemaWithDefaultValue(
+      explicitSchema,
+      'not-an-object',
+      'employee',
+    );
+
+    expect(merged.kind).toBe('object');
+    if (merged.kind !== 'object') throw new Error('Expected object schema');
     expect(merged.properties?.id).toMatchObject({ kind: 'number' });
-    expect(merged.properties?.name).toBeUndefined();
+    expect(Object.keys(merged.properties ?? {})).toEqual(['id']);
   });
 
   it('does not overwrite existing array item schema from default values', () => {
@@ -333,6 +397,43 @@ describe('PagePanel', () => {
     expect(generated.kind).toBe('object');
     if (generated.kind !== 'object') throw new Error('Expected object schema');
     expect(generated.properties?.id).toBeUndefined();
+  });
+
+  it('uses camel-case property keys when creating metadata object schemas', () => {
+    const metadataSchema: ContextValueSchema = {
+      kind: 'object',
+      source: { type: 'metadata-table', id: 'users', label: '用户' },
+      properties: {
+        add_time: {
+          kind: 'string',
+          source: { type: 'metadata-table', id: 'users.add_time', label: '添加时间' },
+        },
+        USER_CODE: {
+          kind: 'string',
+          source: {
+            type: 'metadata-table',
+            id: 'users.USER_CODE',
+            label: '用户编码',
+            description: 'property=userCode; column=USER_CODE',
+          },
+        },
+      },
+    };
+
+    const generated = createMetadataObjectContextSchema(metadataSchema, ['addTime', 'userCode']);
+
+    expect(generated.kind).toBe('object');
+    if (generated.kind !== 'object') throw new Error('Expected object schema');
+    expect(generated.properties?.addTime).toMatchObject({
+      kind: 'string',
+      source: { type: 'metadata-table', id: 'users.add_time', label: '添加时间' },
+    });
+    expect(generated.properties?.userCode).toMatchObject({
+      kind: 'string',
+      source: { type: 'metadata-table', id: 'users.USER_CODE', label: '用户编码' },
+    });
+    expect(generated.properties?.add_time).toBeUndefined();
+    expect(generated.properties?.USER_CODE).toBeUndefined();
   });
 
   it('creates table state presets with selected metadata row schema', () => {

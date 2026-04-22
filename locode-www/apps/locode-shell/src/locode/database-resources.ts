@@ -35,6 +35,7 @@ const metadataTableListInflight = new Map<string, Promise<LocodeDatabaseMetadata
 const metadataTableListSuccess = new Map<string, LocodeDatabaseMetadataTableOption[]>();
 const metadataTableSchemaInflight = new Map<string, Promise<ContextValueSchema>>();
 const metadataTableSchemaSuccess = new Map<string, ContextValueSchema>();
+const METADATA_TABLE_SCHEMA_CACHE_VERSION = 'property-key-v2';
 
 function cloneDatabaseResourceSummary(resource: DatabaseResourceSummary): DatabaseResourceSummary {
   return { ...resource };
@@ -143,6 +144,45 @@ function pickString(record: Record<string, unknown>, keys: string[]): string | u
     }
   }
   return undefined;
+}
+
+function toLowerCamelIdentifier(value: string): string {
+  const trimmed = value.trim();
+  if (!trimmed) {
+    return trimmed;
+  }
+  if (/^[a-z$][a-zA-Z0-9$]*$/.test(trimmed)) {
+    return trimmed;
+  }
+
+  const parts = trimmed
+    .split(/[^a-zA-Z0-9]+/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+  if (parts.length === 0) {
+    return trimmed;
+  }
+
+  const [first = '', ...rest] = parts;
+  return [
+    first.toLowerCase(),
+    ...rest.map((part) => `${part.slice(0, 1).toUpperCase()}${part.slice(1).toLowerCase()}`),
+  ].join('');
+}
+
+function pickColumnPropertyName(record: Record<string, unknown>): string | undefined {
+  return pickString(record, [
+    'propertyName',
+    'propName',
+    'fieldName',
+    'fieldCode',
+    'javaFieldName',
+    'javaName',
+    'attrName',
+    'attributeName',
+    'entityField',
+    'entityFieldName',
+  ]);
 }
 
 function pickNumber(record: Record<string, unknown>, keys: string[]): number | undefined {
@@ -549,6 +589,7 @@ function normalizeMetadataColumn(value: unknown): MetadataColumnSnapshot | null 
   const columnComment = pickString(value, ['columnComment', 'comment']);
   const comment = pickString(value, ['columnComment', 'fieldLabelName', 'comment']);
   const defaultValue = pickString(value, ['defaultValue']);
+  const propertyName = pickColumnPropertyName(value);
 
   return {
     name,
@@ -558,6 +599,7 @@ function normalizeMetadataColumn(value: unknown): MetadataColumnSnapshot | null 
     ...(comment ? { comment } : {}),
     ...(fieldLabelName ? { fieldLabelName } : {}),
     ...(columnComment ? { columnComment } : {}),
+    ...(propertyName ? { propertyName } : {}),
     ...(pickBoolean(value, ['mandatory', 'notNull', 'isNotNull']) ? { notNull: true } : {}),
     ...(pickBoolean(value, ['autoIncrement', 'isAutoIncrement']) ? { autoIncrement: true } : {}),
     ...(defaultValue ? { defaultValue } : {}),
@@ -637,7 +679,8 @@ function metadataTableToContextSchema(table: MetadataTableSnapshot): ContextValu
   for (const column of table.columns) {
     const kind = mapMetadataColumnTypeToContextKind(column.type);
     const description = column.comment ?? column.fieldLabelName;
-    properties[column.name] = {
+    const propertyKey = column.propertyName?.trim() || toLowerCamelIdentifier(column.name);
+    properties[propertyKey] = {
       kind,
       ...(kind === 'array' ? { items: { kind: 'any' } } : {}),
       ...(description ? { description } : {}),
@@ -648,6 +691,8 @@ function metadataTableToContextSchema(table: MetadataTableSnapshot): ContextValu
         id: `${table.id}.${column.name}`,
         label: column.fieldLabelName ?? column.name,
         description: [
+          propertyKey !== column.name ? `property=${propertyKey}` : '',
+          column.name ? `column=${column.name}` : '',
           column.type ? `type=${column.type}` : '',
           column.dictCode ? `dict=${column.dictCode}` : '',
           column.entityRef ? `entity=${column.entityRef}` : '',
@@ -1496,7 +1541,7 @@ export async function readLocodeDatabaseMetadataTableSchema(
     };
   }
 
-  const cacheKey = `${resource.serviceId}:${tableId}`;
+  const cacheKey = `${resource.serviceId}:${tableId}:${METADATA_TABLE_SCHEMA_CACHE_VERSION}`;
   const cached = metadataTableSchemaSuccess.get(cacheKey);
   if (cached) {
     return cloneContextValueSchema(cached);

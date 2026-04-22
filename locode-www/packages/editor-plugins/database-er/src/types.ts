@@ -165,6 +165,7 @@ export interface SchemaColumnSnapshot {
   dictCode?: string;
   entityRef?: string;
   format?: string;
+  propertyName?: string;
   notNull?: boolean;
   autoIncrement?: boolean;
   defaultValue?: string;

@@ -2,6 +2,7 @@ import { cloneContextValueSchema, type ContextValueSchema } from '@shenbi/schema
 
 export interface MetadataSchemaField {
   key: string;
+  sourceKey: string;
   schema: ContextValueSchema;
   label?: string | undefined;
   description?: string | undefined;
@@ -24,12 +25,51 @@ export interface TableStateContextPreset {
   schema: ContextValueSchema;
 }
 
+function toLowerCamelIdentifier(value: string): string {
+  const trimmed = value.trim();
+  if (!trimmed) {
+    return trimmed;
+  }
+  if (/^[a-z$][a-zA-Z0-9$]*$/.test(trimmed)) {
+    return trimmed;
+  }
+
+  const parts = trimmed
+    .split(/[^a-zA-Z0-9]+/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+  if (parts.length === 0) {
+    return trimmed;
+  }
+
+  const [first = '', ...rest] = parts;
+  return [
+    first.toLowerCase(),
+    ...rest.map((part) => `${part.slice(0, 1).toUpperCase()}${part.slice(1).toLowerCase()}`),
+  ].join('');
+}
+
+function getPropertyNameFromSourceDescription(description: string | undefined): string | undefined {
+  if (!description) {
+    return undefined;
+  }
+  const match = description.match(/(?:^|;\s*)property=([^;]+)/);
+  return match?.[1]?.trim() || undefined;
+}
+
+function getMetadataSchemaPropertyKey(sourceKey: string, schema: ContextValueSchema): string {
+  return toLowerCamelIdentifier(
+    getPropertyNameFromSourceDescription(schema.source?.description) ?? sourceKey,
+  );
+}
+
 export function getMetadataSchemaFields(schema: ContextValueSchema | undefined): MetadataSchemaField[] {
   if (schema?.kind !== 'object') {
     return [];
   }
   return Object.entries(schema.properties ?? {}).map(([key, fieldSchema]) => ({
-    key,
+    key: getMetadataSchemaPropertyKey(key, fieldSchema),
+    sourceKey: key,
     schema: cloneContextValueSchema(fieldSchema),
     label: fieldSchema.source?.label,
     description: fieldSchema.description ?? fieldSchema.source?.description,
@@ -46,8 +86,14 @@ export function createMetadataObjectContextSchema(
     metadataSchema.kind === 'object'
       ? Object.fromEntries(
           Object.entries(metadataSchema.properties ?? {})
-            .filter(([key]) => selected.has(key))
-            .map(([key, fieldSchema]) => [key, cloneContextValueSchema(fieldSchema)]),
+            .filter(([key, fieldSchema]) => {
+              const propertyKey = getMetadataSchemaPropertyKey(key, fieldSchema);
+              return selected.has(key) || selected.has(propertyKey);
+            })
+            .map(([key, fieldSchema]) => [
+              getMetadataSchemaPropertyKey(key, fieldSchema),
+              cloneContextValueSchema(fieldSchema),
+            ]),
         )
       : {};
 

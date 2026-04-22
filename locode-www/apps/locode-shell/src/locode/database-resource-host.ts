@@ -85,6 +85,7 @@ const metadataTableOptionInflightReads = new Map<string, Promise<ContractCommand
 const metadataTableOptionSuccessReads = new Map<string, ContractCommandEnumResult>();
 const metadataTableSchemaInflightReads = new Map<string, Promise<ContextValueSchema>>();
 const metadataTableSchemaSuccessReads = new Map<string, ContextValueSchema>();
+const METADATA_TABLE_SCHEMA_CACHE_VERSION = 'property-key-v2';
 
 function getDatabaseDiffTaskId(serviceId: string) {
   return `database-diff:${serviceId}`;
@@ -169,7 +170,7 @@ function getMetadataTableSchemaCacheKey(
   tableId: string,
   resourceId?: string,
 ): string {
-  return `${applicationId}:${resourceId?.trim() || '__all__'}:${tableId}`;
+  return `${applicationId}:${resourceId?.trim() || '__all__'}:${tableId}:${METADATA_TABLE_SCHEMA_CACHE_VERSION}`;
 }
 
 function cloneContextValueSchema(schema: ContextValueSchema): ContextValueSchema {
