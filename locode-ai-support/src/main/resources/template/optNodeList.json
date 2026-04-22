@@ -37,7 +37,7 @@
   },
   "sqlQuery": {
     "returnData": true,
-    "describe": "功能描述 在指定的数据库中执行sql查询语句，并将查询结果作为数据集返回"
+    "describe": "功能描述 在指定的数据库中执行sql查询语句，并将查询结果作为数据集返回，对于大数据查询可以直接存储到临时文件中，支持json、csv、excel格式"
   },
   "sqlRun": {
     "returnData": false,
