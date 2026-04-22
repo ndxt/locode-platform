@@ -105,15 +105,17 @@ public class OptApiInfoDao extends BaseDaoImpl<OptApiInfo, String> {
 
     public JSONObject getApiDocument(String optApiId) {
         JSONObject optInfo = DatabaseOptUtils.getObjectBySqlAsJson(this,
-                "select EXT_PROPS as extProps, fake_data as fakeData " +
+                "select EXT_PROPS, fake_data " +
                         "from F_OPT_API_INFO where OPT_API_ID = ?",
                 new Object[]{optApiId});
         JSONObject jsonObject = new JSONObject();
         if (optInfo != null) {
             String extProps = optInfo.getString("extProps");
-            JSONObject extPropsObj = JSONObject.parseObject(extProps);
-            if(extPropsObj != null){
-                jsonObject.put("params", extPropsObj.get("params"));
+            if(StringUtils.isNotBlank(extProps)) {
+                JSONObject extPropsObj = JSONObject.parseObject(extProps);
+                if (extPropsObj != null) {
+                    jsonObject.put("params", extPropsObj.get("params"));
+                }
             }
             String fakeData = optInfo.getString("fakeData");
             if(StringUtils.isNotBlank(fakeData) && (fakeData.startsWith("{") || fakeData.startsWith("["))){
