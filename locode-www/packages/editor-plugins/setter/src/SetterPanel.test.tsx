@@ -60,6 +60,205 @@ describe('SetterPanel/Props contract-driven controls', () => {
     expect(onPatchProps).toHaveBeenCalledWith({ type: 'link' });
   });
 
+  it('按 ContractProp.dependsOn 与旧 setter.dependsOn 控制属性可见性', () => {
+    const contract: ComponentContract = {
+      componentType: 'Demo.Conditional',
+      version: '1.0.0',
+      props: {
+        enabled: { type: 'boolean', default: false },
+        mode: { type: 'string', default: 'simple' },
+        fallback: { type: 'boolean', default: false },
+        hidden: { type: 'boolean', default: false },
+        legacy: {
+          type: 'string',
+          default: '',
+          setter: { type: 'text', dependsOn: 'enabled' },
+        },
+        eqField: {
+          type: 'string',
+          default: '',
+          dependsOn: { field: 'mode', value: 'advanced' },
+        },
+        allField: {
+          type: 'string',
+          default: '',
+          dependsOn: { all: ['enabled', { field: 'mode', value: 'advanced' }] },
+        },
+        anyField: {
+          type: 'string',
+          default: '',
+          dependsOn: { any: [{ field: 'mode', value: 'advanced' }, { field: 'fallback', value: true }] },
+        },
+        notField: {
+          type: 'string',
+          default: '',
+          dependsOn: { not: { field: 'hidden', value: true } },
+        },
+      },
+    };
+
+    const { rerender } = render(
+      <SetterPanel
+        selectedNode={{
+          id: 'conditional-1',
+          component: 'Demo.Conditional',
+          props: { enabled: false, mode: 'simple', fallback: false, hidden: false },
+        }}
+        contract={contract}
+        onPatchProps={vi.fn()}
+        activeTab="props"
+      />,
+    );
+
+    expect(screen.queryByLabelText('legacy')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('eqField')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('allField')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('anyField')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('notField')).toBeInTheDocument();
+
+    rerender(
+      <SetterPanel
+        selectedNode={{
+          id: 'conditional-1',
+          component: 'Demo.Conditional',
+          props: { enabled: true, mode: 'advanced', fallback: false, hidden: true },
+        }}
+        contract={contract}
+        onPatchProps={vi.fn()}
+        activeTab="props"
+      />,
+    );
+
+    expect(screen.getByLabelText('legacy')).toBeInTheDocument();
+    expect(screen.getByLabelText('eqField')).toBeInTheDocument();
+    expect(screen.getByLabelText('allField')).toBeInTheDocument();
+    expect(screen.getByLabelText('anyField')).toBeInTheDocument();
+    expect(screen.queryByLabelText('notField')).not.toBeInTheDocument();
+  });
+
+  it('隐藏属性按 resetOnHidden 写回默认值或删除值', async () => {
+    const onPatchProps = vi.fn();
+    const contract: ComponentContract = {
+      componentType: 'Demo.Reset',
+      version: '1.0.0',
+      props: {
+        enabled: { type: 'boolean', default: false },
+        resetDefault: {
+          type: 'string',
+          default: 'safe',
+          dependsOn: { field: 'enabled', value: true },
+          resetOnHidden: 'default',
+        },
+        resetRemove: {
+          type: 'string',
+          dependsOn: { field: 'enabled', value: true },
+          resetOnHidden: 'remove',
+        },
+        keep: {
+          type: 'string',
+          default: '',
+          dependsOn: { field: 'enabled', value: true },
+        },
+      },
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={{
+          id: 'reset-1',
+          component: 'Demo.Reset',
+          props: {
+            enabled: false,
+            resetDefault: 'custom',
+            resetRemove: 'legacy',
+            keep: 'retained',
+          },
+        }}
+        contract={contract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+      />,
+    );
+
+    await waitFor(() => {
+      expect(onPatchProps).toHaveBeenCalledWith({
+        resetDefault: 'safe',
+        resetRemove: undefined,
+      });
+    });
+  });
+
+  it('objectList 行字段按 row scope 隐藏并重置隐藏列', async () => {
+    const onPatchProps = vi.fn();
+    const contract: ComponentContract = {
+      componentType: 'Demo.Rows',
+      version: '1.0.0',
+      props: {
+        items: {
+          type: 'array',
+          default: [],
+          setter: {
+            type: 'objectList',
+            rowTemplate: { kind: 'text', text: '', amount: 0, secret: '' },
+            columns: [
+              { key: 'kind', label: 'Kind', prop: { type: 'string', default: 'text' } },
+              {
+                key: 'text',
+                label: 'Text',
+                prop: { type: 'string', default: '', dependsOn: { field: 'kind', value: 'text' } },
+              },
+              {
+                key: 'amount',
+                label: 'Amount',
+                prop: {
+                  type: 'number',
+                  default: 0,
+                  dependsOn: { field: 'kind', value: 'number' },
+                  resetOnHidden: 'default',
+                },
+              },
+              {
+                key: 'secret',
+                label: 'Secret',
+                prop: {
+                  type: 'string',
+                  dependsOn: { field: 'kind', value: 'secret' },
+                  resetOnHidden: 'remove',
+                },
+              },
+            ],
+          },
+        },
+      },
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={{
+          id: 'rows-1',
+          component: 'Demo.Rows',
+          props: {
+            items: [{ kind: 'text', text: 'hello', amount: 5, secret: 'legacy' }],
+          },
+        }}
+        contract={contract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+      />,
+    );
+
+    expect(screen.getByLabelText('items-0-kind')).toBeInTheDocument();
+    expect(screen.getByLabelText('items-0-text')).toBeInTheDocument();
+    expect(screen.queryByLabelText('items-0-amount')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('items-0-secret')).not.toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(onPatchProps).toHaveBeenCalledWith({
+        items: [{ kind: 'text', text: 'hello', amount: 0 }],
+      });
+    });
+  });
+
   it('Button 文本 children 会通过独立通道回写', () => {
     const onPatchChildren = vi.fn();
     const selectedNode: SchemaNode = {

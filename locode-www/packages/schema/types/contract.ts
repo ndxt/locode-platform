@@ -92,6 +92,36 @@ export interface ContractPropSetterConfig {
   arrayModeValue?: unknown;
 }
 
+export type ContractPropConditionOperator =
+  | 'truthy'
+  | 'falsy'
+  | 'eq'
+  | 'ne'
+  | 'in'
+  | 'notIn'
+  | 'exists'
+  | 'empty'
+  | 'notEmpty';
+
+export type ContractPropDependencyScope = 'props' | 'row' | 'document';
+
+export interface ContractPropCondition {
+  field: string;
+  op?: ContractPropConditionOperator;
+  value?: unknown;
+  values?: unknown[];
+  scope?: ContractPropDependencyScope;
+}
+
+export type ContractPropDependsOn =
+  | string
+  | ContractPropCondition
+  | { all: ContractPropDependsOn[] }
+  | { any: ContractPropDependsOn[] }
+  | { not: ContractPropDependsOn };
+
+export type ContractPropResetOnHidden = boolean | 'default' | 'remove';
+
 export interface ContractEnumOption {
   value: string | number | boolean;
   label?: string;
@@ -112,6 +142,8 @@ export interface ContractProp {
   deprecated?: boolean;
   deprecatedMessage?: string;
   setter?: ContractPropSetterType | ContractPropSetterConfig;
+  dependsOn?: ContractPropDependsOn;
+  resetOnHidden?: ContractPropResetOnHidden;
 }
 
 export interface ContractEvent {

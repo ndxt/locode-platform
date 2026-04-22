@@ -272,7 +272,8 @@ describe('GatewayConfigPanel', () => {
 
     expect(screen.getByText('脱敏查询')).toBeInTheDocument();
     expect(screen.getByText('追加请求参数')).toBeInTheDocument();
-    expect(screen.getByText('返回分页信息')).toBeInTheDocument();
+    expect(screen.getByText('子级深度')).toBeInTheDocument();
+    expect(screen.queryByText('返回分页信息')).not.toBeInTheDocument();
     expect(screen.getByTitle('desensitize')).toBeInTheDocument();
     expect(screen.getByTitle('是否对查询结果中的敏感字段进行脱敏处理。')).toBeInTheDocument();
     expect(screen.getByRole('option', { name: '单条查询' })).toBeInTheDocument();
@@ -346,7 +347,7 @@ describe('GatewayConfigPanel', () => {
     }), undefined);
   });
 
-  it('query 节点始终显示分页与请求参数选项，且非 list 时会强制分页开关为 false', async () => {
+  it('query 节点仅在 list 查询时显示分页返回选项，切回 get 时重置分页开关', async () => {
     const onUpdateConfig = vi.fn();
 
     function Host() {
@@ -378,15 +379,8 @@ describe('GatewayConfigPanel', () => {
 
     render(<Host />);
 
-    expect(screen.getByRole('checkbox', { name: 'isReturnPageInfo' })).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: 'isReturnPageInfo' })).not.toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: 'isAppendRequestParams' })).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('checkbox', { name: 'isReturnPageInfo' }));
-    expect(onUpdateConfig).toHaveBeenLastCalledWith('node-query', expect.objectContaining({
-      queryType: 'get',
-      tableId: 'meta_order',
-      isReturnPageInfo: false,
-    }), undefined);
 
     const queryTypeSelect = screen.getByRole('combobox', { name: 'queryType' }) as HTMLSelectElement;
     const listValue = Array.from(queryTypeSelect.options).find((option) => option.text === '列表查询')?.value;
@@ -394,6 +388,7 @@ describe('GatewayConfigPanel', () => {
 
     fireEvent.change(queryTypeSelect, { target: { value: listValue } });
 
+    expect(screen.getByRole('checkbox', { name: 'isReturnPageInfo' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('checkbox', { name: 'isReturnPageInfo' }));
     expect(onUpdateConfig).toHaveBeenLastCalledWith('node-query', expect.objectContaining({
       queryType: 'list',
@@ -410,6 +405,142 @@ describe('GatewayConfigPanel', () => {
       tableId: 'meta_order',
       isReturnPageInfo: false,
     }), undefined);
+  });
+
+  it('sql-query 节点按 firstRowAsObject/offlineFile/isPaging 显示互斥查询字段', async () => {
+    const onUpdateConfig = vi.fn();
+
+    function Host() {
+      const [selectedNode, setSelectedNode] = React.useState(
+        createGatewayNode('sql-query', {
+          databaseId: 'main',
+          querySql: 'select * from demo',
+          firstRowAsObject: false,
+          offlineFile: false,
+          offlineFileFormat: 'json',
+          isPaging: false,
+          isReturnPageInfo: false,
+        }),
+      );
+
+      return (
+        <GatewayConfigPanel
+          selectedNode={selectedNode}
+          onUpdateConfig={(nodeId, config, patch) => {
+            onUpdateConfig(nodeId, config, patch);
+            setSelectedNode((prev) => ({
+              ...prev,
+              data: {
+                ...prev.data,
+                ...(patch?.label ? { label: patch.label } : {}),
+                config,
+              },
+            }));
+          }}
+        />
+      );
+    }
+
+    render(<Host />);
+
+    expect(screen.getByRole('checkbox', { name: 'offlineFile' })).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'isPaging' })).toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'offlineFileFormat' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: 'isReturnPageInfo' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'offlineFile' }));
+    expect(screen.getByRole('combobox', { name: 'offlineFileFormat' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'isPaging' }));
+    expect(screen.getByRole('checkbox', { name: 'isReturnPageInfo' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'firstRowAsObject' }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('checkbox', { name: 'offlineFile' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('checkbox', { name: 'isPaging' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('checkbox', { name: 'isReturnPageInfo' })).not.toBeInTheDocument();
+      expect(onUpdateConfig).toHaveBeenLastCalledWith('node-sql-query', expect.objectContaining({
+        firstRowAsObject: true,
+        offlineFile: false,
+        offlineFileFormat: 'csv',
+        isPaging: false,
+        isReturnPageInfo: false,
+      }), undefined);
+    });
+  });
+
+  it('loop-start 节点按 cycleType 显示循环对象、区间和树遍历字段', async () => {
+    const onUpdateConfig = vi.fn();
+
+    function Host() {
+      const [selectedNode, setSelectedNode] = React.useState(
+        createGatewayNode('loop-start', {
+          cycleType: 'forEach',
+          loopObject: 'items',
+          source: 'items',
+          rangeBegin: 1,
+          rangeEnd: 10,
+          rangeStep: 2,
+          traverseType: 'breadthFirst',
+          childrenField: 'nodes',
+        }),
+      );
+
+      return (
+        <GatewayConfigPanel
+          selectedNode={selectedNode}
+          onUpdateConfig={(nodeId, config, patch) => {
+            onUpdateConfig(nodeId, config, patch);
+            setSelectedNode((prev) => ({
+              ...prev,
+              data: {
+                ...prev.data,
+                ...(patch?.label ? { label: patch.label } : {}),
+                config,
+              },
+            }));
+          }}
+        />
+      );
+    }
+
+    render(<Host />);
+
+    expect(screen.getByLabelText('loopObject')).toBeInTheDocument();
+    expect(screen.getByLabelText('source')).toBeInTheDocument();
+    expect(screen.queryByLabelText('rangeBegin')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('childrenField')).not.toBeInTheDocument();
+
+    const cycleTypeSelect = screen.getByRole('combobox', { name: 'cycleType' }) as HTMLSelectElement;
+    const rangeValue = Array.from(cycleTypeSelect.options).find((option) => option.text === '区间循环')?.value;
+    const traverseTreeValue = Array.from(cycleTypeSelect.options).find((option) => option.text === '树遍历')?.value;
+
+    fireEvent.change(cycleTypeSelect, { target: { value: rangeValue } });
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('rangeBegin')).toBeInTheDocument();
+      expect(screen.getByLabelText('rangeEnd')).toBeInTheDocument();
+      expect(screen.queryByLabelText('loopObject')).not.toBeInTheDocument();
+      expect(onUpdateConfig).toHaveBeenLastCalledWith('node-loop-start', expect.objectContaining({
+        cycleType: 'range',
+        loopObject: '',
+        source: '',
+        traverseType: 'depthFirst',
+        childrenField: 'children',
+      }), undefined);
+    });
+
+    fireEvent.change(screen.getByRole('combobox', { name: 'cycleType' }), {
+      target: { value: traverseTreeValue },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('loopObject')).toBeInTheDocument();
+      expect(screen.getByLabelText('childrenField')).toBeInTheDocument();
+      expect(screen.getByRole('combobox', { name: 'traverseType' })).toBeInTheDocument();
+      expect(screen.queryByLabelText('rangeBegin')).not.toBeInTheDocument();
+    });
   });
 
   it('query 节点的 tableId 使用命令型下拉并回写元数据表 ID', async () => {

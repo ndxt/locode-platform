@@ -45,6 +45,31 @@ describe('collectGatewayDiagnostics', () => {
     ]));
   });
 
+  it('reports missing sql-query required fields with node anchors', async () => {
+    const diagnostics = await collectGatewayDiagnostics(createContextDocument(createDocument({
+      nodes: [
+        { id: 'sql-query', kind: 'sql-query', label: 'SQL 查询', position: { x: 0, y: 0 }, config: {} },
+      ],
+    })));
+
+    expect(diagnostics).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        code: 'GW_NODE_REQUIRED_sql-query_databaseId',
+        anchors: expect.objectContaining({
+          nodeId: 'sql-query',
+          fieldKey: 'databaseId',
+        }),
+      }),
+      expect.objectContaining({
+        code: 'GW_NODE_REQUIRED_sql-query_querySql',
+        anchors: expect.objectContaining({
+          nodeId: 'sql-query',
+          fieldKey: 'querySql',
+        }),
+      }),
+    ]));
+  });
+
   it('reports commandEnum diagnostics when a saved selection no longer exists', async () => {
     const execute = vi.fn(async () => ({
       options: [
