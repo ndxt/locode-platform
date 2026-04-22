@@ -73,6 +73,8 @@ function cloneContextValueSchema(schema: ContextValueSchema): ContextValueSchema
         }
       : {}),
     ...(schema.items ? { items: cloneContextValueSchema(schema.items) } : {}),
+    ...(schema.oneOf ? { oneOf: schema.oneOf.map((item) => cloneContextValueSchema(item)) } : {}),
+    ...(schema.enum ? { enum: [...schema.enum] } : {}),
   };
 }
 
@@ -438,6 +440,9 @@ function normalizeDraftColumn(value: unknown): DraftColumnSnapshot | null {
   const columnComment = pickString(value, ['columnComment', 'comment']);
   const comment = pickString(value, ['columnComment', 'fieldLabelName', 'comment']);
   const defaultValue = pickString(value, ['defaultValue']);
+  const dictCode = pickString(value, ['dictCode', 'dictionaryCode', 'dictionary', 'dataCode']);
+  const entityRef = pickString(value, ['entityRef', 'referenceEntity', 'refEntity']);
+  const format = pickString(value, ['format', 'fieldFormat', 'displayFormat']);
 
   return {
     name,
@@ -447,6 +452,9 @@ function normalizeDraftColumn(value: unknown): DraftColumnSnapshot | null {
     ...(comment ? { comment } : {}),
     ...(fieldLabelName ? { fieldLabelName } : {}),
     ...(columnComment ? { columnComment } : {}),
+    ...(dictCode ? { dictCode } : {}),
+    ...(entityRef ? { entityRef } : {}),
+    ...(format ? { format } : {}),
     ...(pickBoolean(value, ['mandatory', 'notNull', 'isNotNull']) ? { notNull: true } : {}),
     ...(pickBoolean(value, ['autoIncrement', 'isAutoIncrement']) ? { autoIncrement: true } : {}),
     ...(defaultValue ? { defaultValue } : {}),
@@ -628,17 +636,24 @@ function metadataTableToContextSchema(table: MetadataTableSnapshot): ContextValu
   const properties: Record<string, ContextValueSchema> = {};
   for (const column of table.columns) {
     const kind = mapMetadataColumnTypeToContextKind(column.type);
+    const description = column.comment ?? column.fieldLabelName;
     properties[column.name] = {
       kind,
       ...(kind === 'array' ? { items: { kind: 'any' } } : {}),
-      ...(column.comment || column.fieldLabelName
-        ? { description: column.comment ?? column.fieldLabelName }
-        : {}),
+      ...(description ? { description } : {}),
       ...(column.notNull ? { required: true } : {}),
+      ...(column.dictCode ? { customType: `dict:${column.dictCode}` } : {}),
       source: {
         type: 'metadata-table',
         id: `${table.id}.${column.name}`,
         label: column.fieldLabelName ?? column.name,
+        description: [
+          column.type ? `type=${column.type}` : '',
+          column.dictCode ? `dict=${column.dictCode}` : '',
+          column.entityRef ? `entity=${column.entityRef}` : '',
+          column.format ? `format=${column.format}` : '',
+          column.columnComment ?? '',
+        ].filter(Boolean).join('; '),
       },
     };
   }

@@ -22,6 +22,7 @@ import {
   VariableSelectInput,
 } from '@shenbi/expression-input';
 import type { VariableOption } from '@shenbi/expression-input';
+import { getPluginStorageAccess } from '@shenbi/editor-plugin-api';
 import { ArrowRight, CircleHelp, Code, Link2, Plus, Trash2 } from 'lucide-react';
 
 export interface SetterPanelProps {
@@ -850,6 +851,11 @@ function PropsGroup({
   variableOptions,
   currentFileId,
 }: PropsGroupProps) {
+  const storageAccess = useMemo(
+    () => (pluginContext ? getPluginStorageAccess(pluginContext) : undefined),
+    [pluginContext],
+  );
+
   return (
     <div className="flex flex-col gap-2">
       <div className="text-[11px] font-semibold text-text-secondary">{title}</div>
@@ -912,7 +918,7 @@ function PropsGroup({
           // --- Model.fileId: file picker ---
           const isModelFileIdField = selectedNode.component === 'Model' && propName === 'fileId';
           if (isModelFileIdField) {
-            const fileOptions = pluginContext?.filesystem?.queryFileOptions?.('page') ?? [];
+            const fileOptions = storageAccess?.filesystem?.queryFileOptions?.('page') ?? [];
             const rawValue = drafts[propName] ?? formatValue(currentValue, propMeta.default);
             const error = errors[propName] ?? fieldErrors[propName];
             return (

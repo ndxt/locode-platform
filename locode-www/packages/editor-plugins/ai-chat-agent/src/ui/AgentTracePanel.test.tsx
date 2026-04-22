@@ -671,7 +671,7 @@ describe('Agent Trace UI', () => {
     fireEvent.click(screen.getByRole('button', { name: '展开 规划阶段' }));
     expect(screen.getByText('工具调用')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /页面专家 · 执行阶段/ }));
+    fireEvent.click(screen.getByText('页面专家 · 执行阶段'));
 
     expect(await screen.findByRole('tab', { name: 'Messages' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('tab', { name: 'Messages' }));
@@ -714,7 +714,7 @@ describe('Agent Trace UI', () => {
       />,
     );
 
-    await screen.findByText('可拖拽宽度');
+    await screen.findAllByText('可拖拽宽度');
     const pane = screen.getByTestId('agent-trace-timeline-pane');
     const resizer = screen.getByTestId('agent-trace-pane-resizer');
 

@@ -291,7 +291,7 @@ export function isGatewaySchemaPathValid(
   return isContextSchemaPathValid(roots, reference);
 }
 
-function createParamsContextSchema(document: GatewayDocumentSchema): GatewayContextSchema {
+export function createParamsContextSchema(document: GatewayDocumentSchema): GatewayContextSchema {
   const inferredParamsSchema = inferContextValueSchemaFromValue(
     document.params ?? {},
     { type: 'default-value', id: 'params', label: '接口参数' },
@@ -302,6 +302,44 @@ function createParamsContextSchema(document: GatewayDocumentSchema): GatewayCont
       })
     : undefined;
   return mergeContextValueSchema(explicitParamsSchema, inferredParamsSchema);
+}
+
+export function inferGatewayInputSchema(
+  document: GatewayDocumentSchema,
+): Record<string, GatewayContextSchema> {
+  return Object.fromEntries(
+    Object.entries(createParamsContextSchema(document).properties ?? {}).map(([key, schema]) => [
+      key,
+      cloneSchema(schema),
+    ]),
+  );
+}
+
+export function inferGatewayOutputSchema(
+  document: GatewayDocumentSchema,
+  options: GatewayContextProjectionOptions = {},
+): GatewayContextSchema | undefined {
+  const projection = buildGatewayContextProjection(document, options);
+  const endSchemas = document.nodes
+    .filter((node) => node.kind === 'end')
+    .map((node) => projection.schemaRoots[node.id])
+    .filter((schema): schema is GatewayContextSchema => Boolean(schema))
+    .map((schema) => ({
+      ...cloneSchema(schema),
+      source: schema.source ?? { type: 'api-return' as const, id: document.id, label: document.name },
+    }));
+
+  if (endSchemas.length === 0) {
+    return undefined;
+  }
+  if (endSchemas.length === 1) {
+    return endSchemas[0];
+  }
+  return {
+    kind: 'any',
+    oneOf: endSchemas,
+    source: { type: 'api-return', id: document.id, label: document.name },
+  };
 }
 
 function createFixedGroups(document: GatewayDocumentSchema): GatewayContextGroup[] {

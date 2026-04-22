@@ -57,3 +57,6 @@ export * from './plugins';
 export * from './plugins/host-plugin-registrations';
 export * from './plugins/use-plugin-context';
 export * from './diagnostics/semanticDiagnosticProvider';
+export * from './diagnostics/componentDataBindingChecker';
+export * from './diagnostics/cross-file-schema-resolver';
+export * from './diagnostics/diagnostic-serializer';

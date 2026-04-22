@@ -1,4 +1,4 @@
-import type { PluginContext } from '@shenbi/editor-plugin-api';
+import { getPluginStorageAccess, type PluginContext } from '@shenbi/editor-plugin-api';
 import React, { useMemo, useState, useEffect, useCallback, useRef } from 'react';
 import { createPortal } from 'react-dom';
 import { useTranslation } from '@shenbi/i18n';
@@ -982,6 +982,11 @@ function CallModuleMethodNameInput({
 }) {
   const [methods, setMethods] = useState<string[]>([]);
   const [loading, setLoading] = useState(false);
+  const storageAccess = useMemo(
+    () => (pluginContext ? getPluginStorageAccess(pluginContext) : undefined),
+    [pluginContext],
+  );
+  const filesystem = storageAccess?.filesystem;
 
   useEffect(() => {
     let cancelled = false;
@@ -990,7 +995,7 @@ function CallModuleMethodNameInput({
       setMethods([]);
       return undefined;
     }
-    const fs = pluginContext?.filesystem;
+    const fs = filesystem;
     if (!fs?.readFile) {
       setMethods([]);
       return undefined;
@@ -1012,7 +1017,7 @@ function CallModuleMethodNameInput({
     return () => {
       cancelled = true;
     };
-  }, [moduleNodeId, fileId, pluginContext?.filesystem]);
+  }, [moduleNodeId, fileId, filesystem]);
 
   const disabled = !moduleNodeId.trim() || !fileId;
   return (
@@ -1047,6 +1052,10 @@ function InlineActionSetter({
   pluginContext?: PluginContext | undefined;
 }) {
   const { schema } = useExpressionSchema();
+  const storageAccess = useMemo(
+    () => (pluginContext ? getPluginStorageAccess(pluginContext) : undefined),
+    [pluginContext],
+  );
   const modelNodes = useMemo(() => collectModelNodes(schema), [schema]);
   const modelVariableOptions = useMemo(
     () =>
@@ -1085,6 +1094,7 @@ function InlineActionSetter({
     () => schemaNodeRefsToPageVariableOptions(formRefNodes, 'page.form'),
     [formRefNodes],
   );
+  const gatewayFileOptions = storageAccess?.filesystem?.queryFileOptions?.('api') ?? [];
 
   if (!contract) {
     return <div className="af-setter__no-contract">No contract for <code>{action.type}</code></div>;
@@ -1159,7 +1169,7 @@ function InlineActionSetter({
               <VariableSelectInput
                 mode="single"
                 schema={schema}
-                externalOptions={pluginContext?.filesystem?.queryFileOptions?.('api') ?? []}
+                externalOptions={gatewayFileOptions}
                 value={String(val)}
                 placeholder={param.descriptionEn ?? param.name}
                 ariaLabel={`${action.type}.${param.name}`}

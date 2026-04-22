@@ -349,8 +349,10 @@ describe('AppShell iframe canvas mode', () => {
     act(() => {
       input?.focus();
     });
-    fireEvent.keyDown(input as HTMLInputElement, { key: 's', ctrlKey: true });
 
-    expect(hostExecute).toHaveBeenCalledWith('file.saveSchema', undefined);
+    await waitFor(() => {
+      fireEvent.keyDown(input as HTMLInputElement, { key: 's', ctrlKey: true });
+      expect(hostExecute).toHaveBeenCalledWith('file.saveSchema', undefined);
+    });
   });
 });

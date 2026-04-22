@@ -48,25 +48,31 @@ function createBridge(): EditorAIBridge {
 
 function createPersistenceStateContext(): PluginContext {
   const persistedState = new Map<string, unknown>([
-    ['ai-chat:model-selection', { plannerModel: 'GLM-4.6', blockModel: 'openai-compatible::GLM-4.7' }],
+    [
+      'ai-chat:model-selection',
+      { plannerModel: 'GLM-4.6', blockModel: 'openai-compatible::GLM-4.7' },
+    ],
     ['ai-chat:ui', { thinkingEnabled: true, draftText: '已保存草稿' }],
     ['ai-chat:prompt-history', ['历史提示词']],
-    ['ai-chat:session', {
-      messages: [
-        {
-          id: 'msg-1',
-          role: 'assistant',
-          content: '已保存消息',
-          timestamp: 1,
+    [
+      'ai-chat:session',
+      {
+        messages: [
+          {
+            id: 'msg-1',
+            role: 'assistant',
+            content: '已保存消息',
+            timestamp: 1,
+          },
+        ],
+        conversationId: 'conv-1',
+        lastMetadata: {
+          sessionId: 'session-persisted',
+          memoryDebugFile: '.ai-debug/memory/persisted-finalize.json',
         },
-      ],
-      conversationId: 'conv-1',
-      lastMetadata: {
-        sessionId: 'session-persisted',
-        memoryDebugFile: '.ai-debug/memory/persisted-finalize.json',
+        lastDebugFile: '.ai-debug/traces/persisted-success.json',
       },
-      lastDebugFile: '.ai-debug/traces/persisted-success.json',
-    }],
+    ],
   ]);
 
   return {
@@ -77,7 +83,9 @@ function createPersistenceStateContext(): PluginContext {
       getWorkspaceId: () => 'test-workspace',
     },
     persistence: {
-      getJSON: vi.fn(async (namespace: string, key: string) => persistedState.get(`${namespace}:${key}`)),
+      getJSON: vi.fn(async (namespace: string, key: string) =>
+        persistedState.get(`${namespace}:${key}`),
+      ),
       setJSON: vi.fn().mockResolvedValue(undefined),
       remove: vi.fn().mockResolvedValue(undefined),
     },
@@ -117,15 +125,18 @@ describe('AIPanel', () => {
       expect(screen.getByLabelText('Planner')).toHaveValue('openai-compatible::GLM-4.6');
       expect(screen.getByLabelText('Block')).toHaveValue('openai-compatible::GLM-4.7');
     });
-    expect(screen.getByPlaceholderText('输入调试提示词，Enter 发送，Shift+Enter 换行')).toHaveValue('已保存草稿');
+    expect(screen.getByPlaceholderText('输入调试提示词，Enter 发送，Shift+Enter 换行')).toHaveValue(
+      '已保存草稿',
+    );
     expect(screen.getByText('已保存消息')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: '历史输入' })).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText('Planner'), { target: { value: 'nextai::gemini-2.5-pro' } });
-    fireEvent.change(
-      screen.getByPlaceholderText('输入调试提示词，Enter 发送，Shift+Enter 换行'),
-      { target: { value: '更新后的草稿' } },
-    );
+    fireEvent.change(screen.getByLabelText('Planner'), {
+      target: { value: 'nextai::gemini-2.5-pro' },
+    });
+    fireEvent.change(screen.getByPlaceholderText('输入调试提示词，Enter 发送，Shift+Enter 换行'), {
+      target: { value: '更新后的草稿' },
+    });
 
     await waitFor(() => {
       expect(pluginContext.persistence?.getJSON).toHaveBeenCalledWith('ai-chat', 'model-selection');
@@ -141,7 +152,9 @@ describe('AIPanel', () => {
         blockConcurrency: 3,
         draftText: '更新后的草稿',
       });
-      expect(getLatestPersistenceWrite(pluginContext, 'prompt-history')?.[2]).toEqual(['历史提示词']);
+      expect(getLatestPersistenceWrite(pluginContext, 'prompt-history')?.[2]).toEqual([
+        '历史提示词',
+      ]);
       expect(getLatestPersistenceWrite(pluginContext, 'session')?.[2]).toEqual({
         messages: [
           {
@@ -173,9 +186,12 @@ describe('AIPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: '清空' }));
 
     await waitFor(() => {
-      expect(pluginContext.commands?.execute).toHaveBeenCalledWith('workspace.resetDocument', undefined);
+      expect(pluginContext.commands?.execute).toHaveBeenCalledWith(
+        'workspace.resetDocument',
+        undefined,
+      );
       expect(screen.queryByText('已保存消息')).toBeNull();
-      expect(screen.getByText(/你好！我是 Shenbi 智能开发助手/)).toBeInTheDocument();
+      expect(screen.getByText(/你好！我是 乐扣 智能开发助手/)).toBeInTheDocument();
     });
   });
 
@@ -185,7 +201,9 @@ describe('AIPanel', () => {
     await waitFor(() => {
       expect(screen.getByLabelText('Planner')).toHaveValue('openai-compatible::GLM-4.7');
     });
-    expect(screen.getByPlaceholderText('输入调试提示词，Enter 发送，Shift+Enter 换行')).toHaveValue('');
+    expect(screen.getByPlaceholderText('输入调试提示词，Enter 发送，Shift+Enter 换行')).toHaveValue(
+      '',
+    );
   });
 
   it('在成功运行后显示完整 debugFile 路径', async () => {
@@ -198,7 +216,13 @@ describe('AIPanel', () => {
         _conversationId: string | undefined,
         _onMessageStart: () => string,
         _onMessageDelta: (id: string, chunk: string) => void,
-        onDone: (metadata: { sessionId: string; debugFile?: string; memoryDebugFile?: string; durationMs?: number; tokensUsed?: number }) => void,
+        onDone: (metadata: {
+          sessionId: string;
+          debugFile?: string;
+          memoryDebugFile?: string;
+          durationMs?: number;
+          tokensUsed?: number;
+        }) => void,
         _onError: (error: string) => void,
         _blockConcurrency: number | undefined,
         onRunComplete: (result: {
@@ -254,15 +278,18 @@ describe('AIPanel', () => {
       expect(screen.getByLabelText('Planner')).toHaveValue('openai-compatible::GLM-4.7');
     });
 
-    fireEvent.change(
-      screen.getByPlaceholderText('输入调试提示词，Enter 发送，Shift+Enter 换行'),
-      { target: { value: '生成一个页面' } },
-    );
+    fireEvent.change(screen.getByPlaceholderText('输入调试提示词，Enter 发送，Shift+Enter 换行'), {
+      target: { value: '生成一个页面' },
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
 
     await waitFor(() => {
-      expect(screen.getByText('Trace File: .ai-debug/traces/2026-03-11-success.json')).toBeInTheDocument();
-      expect(screen.getByText('Memory Dump: .ai-debug/memory/2026-03-11-finalize.json')).toBeInTheDocument();
+      expect(
+        screen.getByText('Trace File: .ai-debug/traces/2026-03-11-success.json'),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByText('Memory Dump: .ai-debug/memory/2026-03-11-finalize.json'),
+      ).toBeInTheDocument();
       expect(screen.getByText('耗时: 321ms')).toBeInTheDocument();
       expect(screen.getByText('Tokens: 128')).toBeInTheDocument();
     });
@@ -278,7 +305,12 @@ describe('AIPanel', () => {
         _conversationId: string | undefined,
         _onMessageStart: () => string,
         _onMessageDelta: (id: string, chunk: string) => void,
-        _onDone: (metadata: { sessionId: string; debugFile?: string; durationMs?: number; tokensUsed?: number }) => void,
+        _onDone: (metadata: {
+          sessionId: string;
+          debugFile?: string;
+          durationMs?: number;
+          tokensUsed?: number;
+        }) => void,
         onError: (error: string) => void,
       ) => {
         onError('Provider unavailable. Trace file: .ai-debug/traces/2026-03-11-error.json');
@@ -291,14 +323,17 @@ describe('AIPanel', () => {
       expect(screen.getByLabelText('Planner')).toHaveValue('openai-compatible::GLM-4.7');
     });
 
-    fireEvent.change(
-      screen.getByPlaceholderText('输入调试提示词，Enter 发送，Shift+Enter 换行'),
-      { target: { value: '生成失败' } },
-    );
+    fireEvent.change(screen.getByPlaceholderText('输入调试提示词，Enter 发送，Shift+Enter 换行'), {
+      target: { value: '生成失败' },
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
 
     await waitFor(() => {
-      expect(screen.getByText('[Error]: Provider unavailable. Trace file: .ai-debug/traces/2026-03-11-error.json')).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          '[Error]: Provider unavailable. Trace file: .ai-debug/traces/2026-03-11-error.json',
+        ),
+      ).toBeInTheDocument();
     });
   });
 
@@ -312,7 +347,12 @@ describe('AIPanel', () => {
         _conversationId: string | undefined,
         _onMessageStart: () => string,
         _onMessageDelta: (id: string, chunk: string) => void,
-        _onDone: (metadata: { sessionId: string; debugFile?: string; durationMs?: number; tokensUsed?: number }) => void,
+        _onDone: (metadata: {
+          sessionId: string;
+          debugFile?: string;
+          durationMs?: number;
+          tokensUsed?: number;
+        }) => void,
         onError: (error: string) => void,
       ) => {
         onError('prompt is required. Debug file: .ai-debug/errors/2026-03-11-error.json');
@@ -325,14 +365,17 @@ describe('AIPanel', () => {
       expect(screen.getByLabelText('Planner')).toHaveValue('openai-compatible::GLM-4.7');
     });
 
-    fireEvent.change(
-      screen.getByPlaceholderText('输入调试提示词，Enter 发送，Shift+Enter 换行'),
-      { target: { value: '生成失败' } },
-    );
+    fireEvent.change(screen.getByPlaceholderText('输入调试提示词，Enter 发送，Shift+Enter 换行'), {
+      target: { value: '生成失败' },
+    });
     fireEvent.click(screen.getByRole('button', { name: 'Send' }));
 
     await waitFor(() => {
-      expect(screen.getByText('[Error]: prompt is required. Debug file: .ai-debug/errors/2026-03-11-error.json')).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          '[Error]: prompt is required. Debug file: .ai-debug/errors/2026-03-11-error.json',
+        ),
+      ).toBeInTheDocument();
     });
   });
 
@@ -359,7 +402,9 @@ describe('AIPanel', () => {
 
     const fileInput = document.querySelector('input[type="file"]') as HTMLInputElement | null;
     expect(fileInput).not.toBeNull();
-    const imageFile = new File([Uint8Array.from([1, 2, 3])], 'wireframe.png', { type: 'image/png' });
+    const imageFile = new File([Uint8Array.from([1, 2, 3])], 'wireframe.png', {
+      type: 'image/png',
+    });
 
     fireEvent.change(fileInput!, {
       target: {
@@ -373,7 +418,9 @@ describe('AIPanel', () => {
       expect(screen.getByText('wireframe.png')).toBeInTheDocument();
     });
 
-    const attachments = useAgentRunState.runAgent.mock.calls[0]?.[11] as Array<{ dataUrl: string; name: string }> | undefined;
+    const attachments = useAgentRunState.runAgent.mock.calls[0]?.[11] as
+      | Array<{ dataUrl: string; name: string }>
+      | undefined;
     expect(attachments).toEqual([
       expect.objectContaining({
         name: 'wireframe.png',
@@ -382,24 +429,26 @@ describe('AIPanel', () => {
     ]);
 
     await waitFor(() => {
-      const sessionWrite = [...(pluginContext.persistence?.setJSON.mock.calls ?? [])].reverse().find(
-        ([namespace, key]) => namespace === 'ai-chat' && key === 'session',
-      );
+      const sessionWrite = [...(pluginContext.persistence?.setJSON.mock.calls ?? [])]
+        .reverse()
+        .find(([namespace, key]) => namespace === 'ai-chat' && key === 'session');
       expect(sessionWrite).toBeTruthy();
       expect(JSON.stringify(sessionWrite?.[2] ?? {})).not.toContain('base64');
-      expect(sessionWrite?.[2]).toEqual(expect.objectContaining({
-        messages: expect.arrayContaining([
-          expect.objectContaining({
-            role: 'user',
-            attachments: [
-              expect.objectContaining({
-                attachmentId: expect.any(String),
-                name: 'wireframe.png',
-              }),
-            ],
-          }),
-        ]),
-      }));
+      expect(sessionWrite?.[2]).toEqual(
+        expect.objectContaining({
+          messages: expect.arrayContaining([
+            expect.objectContaining({
+              role: 'user',
+              attachments: [
+                expect.objectContaining({
+                  attachmentId: expect.any(String),
+                  name: 'wireframe.png',
+                }),
+              ],
+            }),
+          ]),
+        }),
+      );
     });
   });
 });

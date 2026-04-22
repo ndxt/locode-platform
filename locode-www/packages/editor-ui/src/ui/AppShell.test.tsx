@@ -1,11 +1,12 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { AppShell as RawAppShell } from './AppShell';
-import { beforeEach, describe, it, expect, vi } from 'vitest';
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import React from 'react';
 import { defineEditorPlugin, type ActivityBarItemIconProps } from '@shenbi/editor-plugin-api';
 import type { WorkspacePersistenceAdapter } from '../persistence/workspace-persistence';
 import { createPageCanvasPlugin } from '@shenbi/editor-plugin-page-canvas';
 import { usePageDebugStore } from '../store/pageDebugStore';
+import { i18n } from '@shenbi/i18n';
 
 const pageCanvasPlugin = createPageCanvasPlugin();
 
@@ -83,11 +84,16 @@ function fireCanvasPointerEvent(
 }
 
 describe('AppShell', () => {
-  beforeEach(() => {
+  beforeEach(async () => {
+    await i18n.changeLanguage('en-US');
     usePageDebugStore.setState({
       files: {},
       nextFocusToken: 1,
     });
+  });
+
+  afterEach(async () => {
+    await i18n.changeLanguage('zh-CN');
   });
 
   it('辅助面板宽度拖拽后会持久化并在重新挂载后恢复', async () => {
@@ -210,8 +216,8 @@ describe('AppShell', () => {
     expect(document.querySelector('[data-shenbi-shortcut-area="sidebar"]')).not.toBeNull();
     expect(document.querySelector('[data-shenbi-shortcut-area="inspector"]')).not.toBeNull();
     expect(screen.getByText('Ready')).toBeInTheDocument();
-    expect(screen.getByText('Run')).toBeInTheDocument();
-    expect(screen.getByText('Editor UI Package')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Run' })).toBeInTheDocument();
+    expect(screen.getByText('Locode IDE')).toBeInTheDocument();
     expect(screen.getByTestId('test-content')).toBeInTheDocument();
   });
 
@@ -242,7 +248,7 @@ describe('AppShell', () => {
     });
 
     await waitFor(() => {
-      expect(screen.getByText(/Actions Trace|动作轨迹/)).toBeInTheDocument();
+      expect(screen.getByText('boom')).toBeInTheDocument();
     });
   });
 
@@ -1948,14 +1954,14 @@ describe('AppShell', () => {
     const searchInput = screen.getByLabelText('Command Palette Search');
 
     fireEvent.change(searchInput, { target: { value: 'save schema' } });
-    expect(
-      await screen.findByRole('option', { name: /Persist Selected Schema/ }),
-    ).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByRole('option', { name: /Persist Selected Schema/ })).toBeInTheDocument();
+    });
 
     fireEvent.change(searchInput, { target: { value: 'store' } });
-    expect(
-      await screen.findByRole('option', { name: /Persist Selected Schema/ }),
-    ).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getByRole('option', { name: /Persist Selected Schema/ })).toBeInTheDocument();
+    });
   });
 
   it('命令面板会在空搜索时展示最近使用命令', async () => {
@@ -2161,10 +2167,10 @@ describe('AppShell', () => {
     const breadcrumb = screen.getByText('Page');
 
     expect(
-      leftButton.compareDocumentPosition(breadcrumb) & Node.DOCUMENT_POSITION_FOLLOWING,
+      breadcrumb.compareDocumentPosition(leftButton) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(
-      rightButton.compareDocumentPosition(breadcrumb) & Node.DOCUMENT_POSITION_PRECEDING,
+      leftButton.compareDocumentPosition(rightButton) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
   });
 

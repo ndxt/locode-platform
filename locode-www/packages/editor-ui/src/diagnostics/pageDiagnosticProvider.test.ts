@@ -15,7 +15,7 @@ function createContext(content: Record<string, unknown>): DiagnosticProviderCont
 }
 
 describe('collectPageSchemaDiagnostics', () => {
-  it('会为 setState.key 缺失输出包含链路的 Error 诊断', () => {
+  it('会为 setState.key 缺失输出包含链路的 Error 诊断', async () => {
     const context = createContext({
       id: 'page-demo',
       name: 'Demo Page',
@@ -36,7 +36,7 @@ describe('collectPageSchemaDiagnostics', () => {
       body: [],
     });
 
-    const diagnostics = collectPageSchemaDiagnostics(context);
+    const diagnostics = await collectPageSchemaDiagnostics(context);
     const target = diagnostics.find((item) => item.code === 'SET_STATE_KEY_NOT_FOUND');
     expect(target).toBeDefined();
     expect(target?.level).toBe('error');
@@ -53,7 +53,7 @@ describe('collectPageSchemaDiagnostics', () => {
     });
   });
 
-  it('会校验 callMethod.name / fetch.datasource 以及表达式依赖', () => {
+  it('会校验 callMethod.name / fetch.datasource 以及表达式依赖', async () => {
     const context = createContext({
       id: 'page-demo',
       name: 'Demo Page',
@@ -81,7 +81,7 @@ describe('collectPageSchemaDiagnostics', () => {
       body: [],
     });
 
-    const diagnostics = collectPageSchemaDiagnostics(context);
+    const diagnostics = await collectPageSchemaDiagnostics(context);
     expect(diagnostics.some((item) => item.code === 'CALL_METHOD_NOT_FOUND')).toBe(true);
     expect(diagnostics.some((item) => item.code === 'FETCH_DATASOURCE_NOT_FOUND')).toBe(true);
     expect(
@@ -101,7 +101,7 @@ describe('collectPageSchemaDiagnostics', () => {
     });
   });
 
-  it('method.params 在方法作用域内应视为合法 params 引用', () => {
+  it('method.params 在方法作用域内应视为合法 params 引用', async () => {
     const context = createContext({
       id: 'page-demo',
       name: 'Demo Page',
@@ -124,7 +124,7 @@ describe('collectPageSchemaDiagnostics', () => {
       body: [],
     });
 
-    const diagnostics = collectPageSchemaDiagnostics(context);
+    const diagnostics = await collectPageSchemaDiagnostics(context);
     const methodValueDiagnostic = diagnostics.find(
       (item) => item.code === 'EXPR_REF_NOT_FOUND' && item.chain.reference === 'params.values',
     );
@@ -146,7 +146,7 @@ describe('collectPageSchemaDiagnostics', () => {
     });
   });
 
-  it('会使用 paramsSchema/state.schema/method.paramSchema 校验嵌套引用', () => {
+  it('会使用 paramsSchema/state.schema/method.paramSchema 校验嵌套引用', async () => {
     const context = createContext({
       id: 'page-demo',
       name: 'Demo Page',
@@ -199,7 +199,7 @@ describe('collectPageSchemaDiagnostics', () => {
       body: [],
     });
 
-    const diagnostics = collectPageSchemaDiagnostics(context);
+    const diagnostics = await collectPageSchemaDiagnostics(context);
 
     expect(
       diagnostics.some(
@@ -223,7 +223,7 @@ describe('collectPageSchemaDiagnostics', () => {
     ).toBe(true);
   });
 
-  it('会覆盖 watcher/lifecycle/event action chain 并附带 scope', () => {
+  it('会覆盖 watcher/lifecycle/event action chain 并附带 scope', async () => {
     const context = createContext({
       id: 'page-demo',
       name: 'Demo Page',
@@ -256,7 +256,7 @@ describe('collectPageSchemaDiagnostics', () => {
       ],
     });
 
-    const diagnostics = collectPageSchemaDiagnostics(context);
+    const diagnostics = await collectPageSchemaDiagnostics(context);
 
     expect(
       diagnostics.some(
@@ -278,7 +278,7 @@ describe('collectPageSchemaDiagnostics', () => {
     ).toBe(true);
   });
 
-  it('会把列 render 内事件错误锚定到最近的 outline 节点', () => {
+  it('会把列 render 内事件错误锚定到最近的 outline 节点', async () => {
     const context = createContext({
       id: 'page-demo',
       name: 'Demo Page',
@@ -307,7 +307,7 @@ describe('collectPageSchemaDiagnostics', () => {
       ],
     });
 
-    const diagnostics = collectPageSchemaDiagnostics(context);
+    const diagnostics = await collectPageSchemaDiagnostics(context);
     const target = diagnostics.find((item) => item.code === 'GATEWAY_FILE_NOT_FOUND');
 
     expect(target).toBeDefined();
@@ -319,7 +319,7 @@ describe('collectPageSchemaDiagnostics', () => {
     });
   });
 
-  it('watch[] 多源会逐项校验并定位到对应 schemaPath', () => {
+  it('watch[] 多源会逐项校验并定位到对应 schemaPath', async () => {
     const context = createContext({
       id: 'page-demo',
       name: 'Demo Page',
@@ -341,7 +341,7 @@ describe('collectPageSchemaDiagnostics', () => {
       body: [],
     });
 
-    const diagnostics = collectPageSchemaDiagnostics(context);
+    const diagnostics = await collectPageSchemaDiagnostics(context);
     const missingState = diagnostics.find(
       (item) => item.code === 'WATCH_SOURCE_NOT_FOUND' && item.chain.reference === 'state.loadingX',
     );
@@ -357,8 +357,184 @@ describe('collectPageSchemaDiagnostics', () => {
     expect(invalidPrefix?.schemaPath).toBe('watchers[0].watch[2]');
   });
 
-  it('非 page 文件不产出诊断', () => {
-    const diagnostics = collectPageSchemaDiagnostics({
+  it('会校验 setState/callMethod/loop 的类型约束', async () => {
+    const diagnostics = await collectPageSchemaDiagnostics(createContext({
+      id: 'page-demo',
+      name: 'Demo Page',
+      state: {
+        count: { type: 'number', default: 0 },
+        rows: {
+          type: 'array',
+          default: [{ id: 1 }],
+          schema: {
+            kind: 'array',
+            items: {
+              kind: 'object',
+              properties: {
+                id: { kind: 'number' },
+              },
+            },
+          },
+        },
+        user: {
+          type: 'object',
+          default: { name: 'Alice' },
+        },
+      },
+      methods: {
+        save: {
+          paramSchema: {
+            id: { kind: 'number', required: true },
+          },
+          body: [],
+        },
+        submit: {
+          body: [
+            { type: 'setState', key: 'count', value: '{{ state.user.name }}' },
+            { type: 'callMethod', name: 'save', params: { id: '{{ state.user.name }}' } },
+            { type: 'loop', data: '{{ state.user }}', body: [] },
+          ],
+        },
+      },
+      body: [],
+    }));
+
+    expect(diagnostics.some((item) => item.code === 'SET_STATE_TYPE_MISMATCH')).toBe(true);
+    expect(diagnostics.some((item) => item.code === 'CALL_METHOD_PARAM_TYPE_MISMATCH')).toBe(true);
+    expect(diagnostics.some((item) => item.code === 'LOOP_DATA_TYPE_MISMATCH')).toBe(true);
+  });
+
+  it('会通过 Gateway schema 校验参数和 onSuccess response 引用', async () => {
+    const diagnostics = await collectPageSchemaDiagnostics({
+      ...createContext({
+        id: 'page-demo',
+        name: 'Demo Page',
+        state: {
+          keyword: { type: 'string', default: '' },
+          count: { type: 'number', default: 0 },
+        },
+        methods: {
+          query: {
+            body: [
+              {
+                type: 'callGateway',
+                gatewayFileId: 'api-orders',
+                params: {
+                  userId: '{{ state.keyword }}',
+                  extra: 1,
+                },
+                onSuccess: [
+                  { type: 'setState', key: 'count', value: '{{ response.name }}' },
+                ],
+              },
+            ],
+          },
+        },
+        body: [],
+      }),
+      pluginContext: {
+        filesystem: {
+          queryFileOptions: () => [{ rawValue: 'api-orders' }],
+        } as any,
+        commands: {
+          execute: async (commandId: string) => {
+            if (commandId !== 'locode.schema.resolveGatewaySchema') {
+              return undefined;
+            }
+            return {
+              fileId: 'api-orders',
+              fileName: 'Orders API',
+              inputSchema: {
+                userId: { kind: 'number', required: true },
+                pageNo: { kind: 'number', required: true },
+              },
+              outputSchema: {
+                kind: 'object',
+                properties: {
+                  name: { kind: 'string' },
+                },
+              },
+            };
+          },
+        },
+      } as any,
+    });
+
+    expect(diagnostics.some((item) => item.code === 'GATEWAY_PARAM_TYPE_MISMATCH')).toBe(true);
+    expect(diagnostics.some((item) => item.code === 'GATEWAY_PARAM_KEY_NOT_FOUND')).toBe(true);
+    expect(diagnostics.some((item) => item.code === 'GATEWAY_REQUIRED_PARAM_MISSING')).toBe(true);
+    expect(
+      diagnostics.some(
+        (item) => item.code === 'SET_STATE_TYPE_MISMATCH' && item.chain.reference === 'state.count',
+      ),
+    ).toBe(true);
+  });
+
+  it('会校验 Table/Form 组件绑定规则', async () => {
+    const diagnostics = await collectPageSchemaDiagnostics(createContext({
+      id: 'page-demo',
+      name: 'Demo Page',
+      state: {
+        row: {
+          type: 'object',
+          default: { id: 1 },
+        },
+        rows: {
+          type: 'array',
+          default: [{ id: 1 }],
+          schema: {
+            kind: 'array',
+            items: {
+              kind: 'object',
+              properties: {
+                id: { kind: 'number' },
+              },
+            },
+          },
+        },
+        form: {
+          type: 'object',
+          default: { age: '12' },
+        },
+      },
+      body: [
+        {
+          id: 'table-1',
+          component: 'Table',
+          props: {
+            dataSource: '{{ state.row }}',
+            columns: [{ title: 'Name', dataIndex: 'name' }],
+          },
+        },
+        {
+          id: 'form-1',
+          component: 'Form',
+          props: {
+            initialValues: '{{ state.form }}',
+          },
+          children: [
+            {
+              component: 'Form.Item',
+              props: { name: 'age' },
+              children: [{ component: 'InputNumber' }],
+            },
+            {
+              component: 'Form.Item',
+              props: { name: 'missing' },
+              children: [{ component: 'Input' }],
+            },
+          ],
+        },
+      ],
+    }));
+
+    expect(diagnostics.some((item) => item.code === 'TABLE_DATASOURCE_TYPE')).toBe(true);
+    expect(diagnostics.some((item) => item.code === 'FORM_ITEM_VALUE_TYPE_MISMATCH')).toBe(true);
+    expect(diagnostics.some((item) => item.code === 'FORM_ITEM_FIELD_NOT_FOUND')).toBe(true);
+  });
+
+  it('非 page 文件不产出诊断', async () => {
+    const diagnostics = await collectPageSchemaDiagnostics({
       file: {
         id: 'api-file-1',
         type: 'api',

@@ -5,11 +5,9 @@ import {
   type CreateFilesPluginOptions,
   type FileExplorerProps,
 } from '@shenbi/editor-plugin-files';
-import {
-  defineEditorPlugin,
-  type EditorPluginManifest,
-} from '@shenbi/editor-plugin-api';
+import { defineEditorPlugin, type EditorPluginManifest } from '@shenbi/editor-plugin-api';
 import type { WorkspaceHostState } from '../../hooks/useWorkspaceHost';
+import { useDialog } from '../../hooks/use-dialog';
 
 type WorkspaceFilesHostSource = Pick<
   WorkspaceHostState,
@@ -79,9 +77,7 @@ export function createWorkspaceFilesHostAdapter(
         ? { problemCountByFileId: options.problemCountByFileId }
         : {}),
       statusText: workspace.fileExplorerStatusText,
-      canSaveActiveFile: Boolean(
-        activeFileId && workspace.dirtyFileIds.has(activeFileId),
-      ),
+      canSaveActiveFile: Boolean(activeFileId && workspace.dirtyFileIds.has(activeFileId)),
       onSaveActiveFile: workspace.handleSaveGuarded,
       initialExpandedIds: workspace.fileExplorerExpandedIds,
       initialFocusedId: workspace.fileExplorerFocusedId,
@@ -104,6 +100,11 @@ export function createWorkspaceFilesHostAdapter(
   };
 }
 
+function HostFileExplorer({ explorerProps }: { explorerProps: FileExplorerProps }) {
+  const { confirm, DialogPortal } = useDialog();
+  return <FileExplorer {...explorerProps} confirmDelete={confirm} dialogPortal={DialogPortal} />;
+}
+
 export function createFilesHostPlugin({
   hostAdapter,
   hostAdapterRef,
@@ -113,7 +114,7 @@ export function createFilesHostPlugin({
     ...options,
     renderPrimaryPanel: () => {
       const adapter = hostAdapterRef ? hostAdapterRef.current : hostAdapter;
-      return <FileExplorer {...adapter.explorerProps} />;
+      return <HostFileExplorer explorerProps={adapter.explorerProps} />;
     },
   });
 }

@@ -187,6 +187,8 @@ function cloneContextValueSchema(schema: ContextValueSchema): ContextValueSchema
         }
       : {}),
     ...(schema.items ? { items: cloneContextValueSchema(schema.items) } : {}),
+    ...(schema.oneOf ? { oneOf: schema.oneOf.map((item) => cloneContextValueSchema(item)) } : {}),
+    ...(schema.enum ? { enum: [...schema.enum] } : {}),
   };
 }
 

@@ -162,6 +162,9 @@ export interface SchemaColumnSnapshot {
   comment?: string;
   fieldLabelName?: string;
   columnComment?: string;
+  dictCode?: string;
+  entityRef?: string;
+  format?: string;
   notNull?: boolean;
   autoIncrement?: boolean;
   defaultValue?: string;

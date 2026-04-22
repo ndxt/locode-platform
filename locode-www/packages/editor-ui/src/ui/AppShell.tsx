@@ -37,6 +37,7 @@ import { useCanvasDocumentContext } from '../hooks/useCanvasDocumentContext';
 import { useCanvasRuntime } from '../hooks/useCanvasRuntime';
 import { pageSchemaDiagnosticProvider } from '../diagnostics/pageDiagnosticProvider';
 import { semanticDiagnosticProvider } from '../diagnostics/semanticDiagnosticProvider';
+import { invalidateGatewaySchema } from '../diagnostics/cross-file-schema-resolver';
 import { useDiagnosticStore } from '../store/diagnosticStore';
 import {
   createWorkspacePersistenceService,
@@ -477,6 +478,7 @@ export function AppShell({
   const currentLocale = useCurrentLocale();
   const currentLocaleRef = React.useRef(currentLocale);
   const [showJsonViewer, setShowJsonViewer] = React.useState(false);
+  const [diagnosticSaveEpoch, setDiagnosticSaveEpoch] = React.useState(0);
   currentLocaleRef.current = currentLocale;
   const { t } = useTranslation('editorUi');
   const replaceFileDiagnostics = useDiagnosticStore((state) => state.replaceFileDiagnostics);
@@ -562,6 +564,10 @@ export function AppShell({
         pluginContributes.diagnosticProviders,
       ),
     [pluginContributes.diagnosticProviders],
+  );
+  const componentBindingRules = React.useMemo(
+    () => pluginContributes.componentBindingRules,
+    [pluginContributes.componentBindingRules],
   );
   const activityItems = React.useMemo(
     () => [...pluginContributes.activityBarItems, ...(activityBarProps?.items ?? [])],
@@ -2070,6 +2076,7 @@ export function AppShell({
               file: activeDiagnosticFile,
               content,
               pluginContext: resolvedPluginContext,
+              componentBindingRules,
             });
             diagnosticsByProvider[provider.id] = Array.isArray(diagnostics) ? diagnostics : [];
           } catch (error) {
@@ -2100,9 +2107,79 @@ export function AppShell({
     activeDiagnosticFile,
     activePageDiagnosticContent,
     canvasRendererContent,
+    componentBindingRules,
+    diagnosticSaveEpoch,
     diagnosticProviders,
     replaceFileDiagnostics,
     resolvedPluginContext,
+  ]);
+
+  React.useEffect(() => {
+    if (!tabs || diagnosticSaveEpoch === 0) {
+      return;
+    }
+
+    let disposed = false;
+    void (async () => {
+      for (const tab of tabs) {
+        if (!isFileTabState(tab)) {
+          continue;
+        }
+        const file: EditorDiagnosticFileContext = {
+          id: tab.fileId,
+          type: tab.fileType,
+          ...(tab.fileName ? { name: tab.fileName } : {}),
+          ...(tab.filePath ? { path: tab.filePath } : {}),
+        };
+        const content = tab.fileType === 'page'
+          ? (isRecord((tab as TabState & { schema?: unknown }).schema)
+              ? (tab as TabState & { schema?: Record<string, unknown> }).schema
+              : undefined)
+          : (getRendererContent?.(tab.fileId) ?? getRendererTabSchema(tab));
+        const availableProviders = diagnosticProviders.filter((provider) => {
+          if (!provider.fileTypes || provider.fileTypes.length === 0) {
+            return true;
+          }
+          return provider.fileTypes.includes(file.type);
+        });
+        if (availableProviders.length === 0) {
+          if (!disposed) {
+            replaceFileDiagnostics(file.id, {});
+          }
+          continue;
+        }
+        const diagnosticsByProvider: Record<string, EditorDiagnostic[]> = {};
+        for (const provider of availableProviders) {
+          try {
+            const diagnostics = await provider.provide({
+              file,
+              content,
+              pluginContext: resolvedPluginContext,
+              componentBindingRules,
+            });
+            diagnosticsByProvider[provider.id] = Array.isArray(diagnostics) ? diagnostics : [];
+          } catch (error) {
+            diagnosticsByProvider[provider.id] = [];
+            console.error(`[diagnostics] provider "${provider.id}" failed`, error);
+          }
+        }
+        if (!disposed) {
+          replaceFileDiagnostics(file.id, diagnosticsByProvider);
+        }
+      }
+    })();
+
+    return () => {
+      disposed = true;
+    };
+  }, [
+    componentBindingRules,
+    diagnosticProviders,
+    diagnosticSaveEpoch,
+    getRendererContent,
+    replaceFileDiagnostics,
+    resolvedPluginContext,
+    tabs,
   ]);
 
   // When the host saves a renderer-owned file (via tab.save), notify the
@@ -2110,6 +2187,8 @@ export function AppShell({
   React.useEffect(() => {
     if (!onRendererSaveNotify) return undefined;
     return onRendererSaveNotify(() => {
+      invalidateGatewaySchema();
+      setDiagnosticSaveEpoch((value) => value + 1);
       canvasDocDispatchRef.current.save();
     });
   }, [onRendererSaveNotify]);

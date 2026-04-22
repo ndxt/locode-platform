@@ -10,6 +10,13 @@ import type {
   ContractProp,
   ContextValueSchema,
 } from '@shenbi/schema';
+import {
+  collectContextSchemaTypeMismatches,
+  createAnyContextSchema,
+  createArrayContextSchema,
+  createObjectContextSchema,
+  resolveContextSchemaPath,
+} from '@shenbi/schema';
 import { applyGatewayMetaToDocument, isHttpGatewayTaskType } from './backend-flow';
 import { buildGatewayContextProjection, getSchemaPathSegments, isGatewaySchemaPathValid } from './gateway-context';
 import type { GatewayDocumentSchema, GatewayNodeKind, GatewayTaskType } from './types';
@@ -142,7 +149,7 @@ async function resolveCommandEnum(
   return request;
 }
 
-function isGatewayDocumentSchema(value: unknown): value is GatewayDocumentSchema {
+export function isGatewayDocumentSchema(value: unknown): value is GatewayDocumentSchema {
   return Boolean(
     value
     && typeof value === 'object'
@@ -165,6 +172,7 @@ function createDiagnostic(
   code: string,
   message: string,
   anchors?: EditorDiagnosticAnchor | undefined,
+  typeContext?: EditorDiagnostic['typeContext'] | undefined,
 ): EditorDiagnostic {
   return {
     id: [context.file.id, code, anchors?.nodeId ?? anchors?.fieldKey ?? 'file', message].join(':'),
@@ -173,6 +181,7 @@ function createDiagnostic(
     message,
     file: context.file,
     ...(anchors ? { anchors } : {}),
+    ...(typeContext ? { typeContext } : {}),
     chain: buildChain(context),
   };
 }
@@ -275,7 +284,12 @@ function documentReferencesQueryNode(document: GatewayDocumentSchema): boolean {
 }
 
 function looksLikeReference(reference: string): boolean {
-  if (!reference || /\s/.test(reference) || /[\[\]{}()=+\-*/><]/.test(reference)) {
+  const invalidReferenceChars = '[]{}()=+-*/><';
+  if (
+    !reference
+    || /\s/.test(reference)
+    || [...reference].some((char) => invalidReferenceChars.includes(char))
+  ) {
     return false;
   }
   return /^[A-Za-z_][\w-]*(\.[A-Za-z_][\w-]*)*$/.test(reference);
@@ -423,7 +437,7 @@ async function collectCommandEnumDiagnostics(
   return suppressedRequiredFields;
 }
 
-async function resolveGatewayNodeSchemas(
+export async function resolveGatewayNodeSchemas(
   context: DiagnosticProviderContext,
   document: GatewayDocumentSchema,
 ): Promise<Record<string, ContextValueSchema>> {
@@ -551,9 +565,60 @@ function collectStructuredReferenceDiagnostics(
 ) {
   const contextProjection = buildGatewayContextProjection(document, { nodeSchemas });
 
+  const collectNodeConfigTypeDiagnostic = (
+    node: GatewayDocumentSchema['nodes'][number],
+    fieldKey: string,
+    expected: ContextValueSchema,
+    code: string,
+    label: string,
+  ) => {
+    const reference = unwrapStructuredReference(node.config[fieldKey]);
+    if (!reference || !looksLikeReference(reference)) {
+      return;
+    }
+    const resolved = resolveContextSchemaPath(contextProjection.schemaRoots, reference);
+    if (!resolved.valid || !resolved.schema || resolved.schema.kind === 'any') {
+      return;
+    }
+    const mismatches = collectContextSchemaTypeMismatches(resolved.schema, expected, reference);
+    if (mismatches.length === 0) {
+      return;
+    }
+    output.push(createDiagnostic(
+      context,
+      code,
+      `${node.label} 的 ${label} 类型不正确：${mismatches[0]?.reason ?? '类型不兼容'}`,
+      createNodeAnchor(context.file.id, node.id, fieldKey),
+      {
+        actual: resolved.schema,
+        expected,
+        sourcePath: reference,
+      },
+    ));
+  };
+
   for (const node of document.nodes) {
     const contract = getNodeContract(node.kind);
     const props = contract.props ?? {};
+
+    if (node.kind === 'filter') {
+      collectNodeConfigTypeDiagnostic(
+        node,
+        'data',
+        createArrayContextSchema(createAnyContextSchema()),
+        'GW_TYPE_MISMATCH_FILTER_INPUT',
+        '原始数据集',
+      );
+    }
+    if (node.kind === 'update') {
+      collectNodeConfigTypeDiagnostic(
+        node,
+        'data',
+        createObjectContextSchema({}, { allowUnknownChildren: true }),
+        'GW_TYPE_MISMATCH_UPDATE_INPUT',
+        '待更新数据',
+      );
+    }
 
     for (const [fieldKey, prop] of Object.entries(props)) {
       const rawValue = node.config[fieldKey];
