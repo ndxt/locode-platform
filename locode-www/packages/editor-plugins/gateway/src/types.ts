@@ -7,18 +7,17 @@ import type {
   ComponentContract,
   ContextValueSchema,
   ContractPort,
+  GatewayNodeContract,
   PortDataType,
 } from '@shenbi/schema';
 import {
   gatewayContractByKind,
-  GATEWAY_KIND_TO_COMPONENT_TYPE,
-  GATEWAY_COMPONENT_TYPE_TO_KIND,
   PORT_TYPE_COLORS,
 } from '@shenbi/schema';
 
 // Re-export shared types and constants so existing consumers keep working
 export type { PortDataType, ContractPort };
-export { PORT_TYPE_COLORS, GATEWAY_KIND_TO_COMPONENT_TYPE, GATEWAY_COMPONENT_TYPE_TO_KIND };
+export { PORT_TYPE_COLORS };
 
 /** Gateway node kind enum — the runtime identifier used in React Flow */
 export type GatewayNodeKind =
@@ -274,7 +273,7 @@ export interface GatewayDocumentSchema {
  * Get the unified contract for a gateway node kind.
  * This replaces the old `NODE_CONTRACTS[kind]` pattern.
  */
-export function getNodeContract(kind: GatewayNodeKind): ComponentContract {
+export function getNodeContract(kind: GatewayNodeKind): GatewayNodeContract {
   const contract = gatewayContractByKind[kind];
   if (!contract) {
     throw new Error(`Unknown gateway node kind: ${kind}`);
@@ -373,8 +372,8 @@ export function getBranchConditions(config?: Record<string, unknown>): GatewayBr
  * Backward-compatible NODE_CONTRACTS-like lookup object.
  * Uses the unified contracts under the hood.
  */
-export const NODE_CONTRACTS: Record<GatewayNodeKind, ComponentContract> =
-  gatewayContractByKind as Record<GatewayNodeKind, ComponentContract>;
+export const NODE_CONTRACTS: Record<GatewayNodeKind, GatewayNodeContract> =
+  gatewayContractByKind as Record<GatewayNodeKind, GatewayNodeContract>;
 
 /** Node kinds that users can drag from the palette (start remains implicit) */
 export const DRAGGABLE_NODE_KINDS: GatewayNodeKind[] = (

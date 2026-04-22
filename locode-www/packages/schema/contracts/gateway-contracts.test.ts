@@ -2,7 +2,13 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { getGatewayContractByKind } from './gateway-contracts';
+import * as gatewayContractsModule from './gateway-contracts';
+import {
+  gatewayContractByKind,
+  gatewayContractMap,
+  gatewayContracts,
+  getGatewayContractByKind,
+} from './gateway-contracts';
 
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
 
@@ -17,6 +23,20 @@ function readBackendCallParamKeys(fileName: string): string[] {
 }
 
 describe('gateway contracts align with backend templates', () => {
+  it('uses nodeType as the single gateway kind source', () => {
+    const nodeTypes = gatewayContracts.map((contract) => contract.nodeType);
+    const componentTypes = gatewayContracts.map((contract) => contract.componentType);
+
+    expect(new Set(nodeTypes).size).toBe(nodeTypes.length);
+    expect(new Set(componentTypes).size).toBe(componentTypes.length);
+    expect(gatewayContractByKind.query?.componentType).toBe('Gateway.Query');
+    expect(gatewayContractByKind.query?.nodeType).toBe('query');
+    expect(gatewayContractMap['Gateway.Query']?.nodeType).toBe('query');
+    expect(gatewayContractByKind.query?.props).not.toHaveProperty('nodeType');
+    expect(gatewayContractsModule).not.toHaveProperty('GATEWAY_KIND_TO_COMPONENT_TYPE');
+    expect(gatewayContractsModule).not.toHaveProperty('GATEWAY_COMPONENT_TYPE_TO_KIND');
+  });
+
   it('results / cycle / jumpCycle / query / update / sqlRun / callModule / defineData / append / filter / check / script use backend field names', () => {
     const cases = [
       { kind: 'end', fileName: 'results.json' },

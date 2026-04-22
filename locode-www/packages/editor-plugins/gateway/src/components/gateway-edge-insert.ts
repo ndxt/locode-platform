@@ -1,11 +1,11 @@
-import type { ComponentContract } from '@shenbi/schema';
+import type { GatewayNodeContract } from '@shenbi/schema';
 import { isPortTypeCompatible } from '../validation';
 import type {
   GatewayNode,
   PortDataType,
   GatewayNodeKind,
 } from '../types';
-import { GATEWAY_COMPONENT_TYPE_TO_KIND, getContractOutputs, getNodeContract, getNodeInputs, getNodeOutputs } from '../types';
+import { getNodeContract, getNodeInputs, getNodeOutputs } from '../types';
 
 function findTargetInputType(
   targetNode: GatewayNode | null,
@@ -21,14 +21,12 @@ function findTargetInputType(
 }
 
 export function resolveBridgeOutputHandle(
-  contract: ComponentContract,
+  contract: GatewayNodeContract,
   targetNode: GatewayNode | null,
   targetHandle?: string,
 ): string | undefined {
-  const contractKind = GATEWAY_COMPONENT_TYPE_TO_KIND[contract.componentType as keyof typeof GATEWAY_COMPONENT_TYPE_TO_KIND] as GatewayNodeKind | undefined;
-  const outputs = contractKind
-    ? getNodeOutputs(contractKind, undefined, contract)
-    : getContractOutputs(contract);
+  const contractKind = contract.nodeType as GatewayNodeKind;
+  const outputs = getNodeOutputs(contractKind, undefined, contract);
   if (outputs.length === 0) {
     return undefined;
   }

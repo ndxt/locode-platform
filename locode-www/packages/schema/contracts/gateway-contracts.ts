@@ -119,204 +119,10 @@ export type GatewayComponentType =
   | 'Gateway.SessionData'
   | 'Gateway.WorkCalendar';
 
-/**
- * Maps a GatewayNodeKind (used in React Flow runtime) to the unified
- * componentType string used in the contract registry.
- */
-export const GATEWAY_KIND_TO_COMPONENT_TYPE: Record<string, GatewayComponentType> = {
-  'start': 'Gateway.Start',
-  'end': 'Gateway.End',
-  'data-definition': 'Gateway.DataDefinition',
-  'metadata': 'Gateway.Metadata',
-  'sql-query': 'Gateway.SqlQuery',
-  'branch': 'Gateway.Branch',
-  'loop-start': 'Gateway.LoopStart',
-  'loop-end': 'Gateway.LoopEnd',
-  'loop-break': 'Gateway.LoopBreak',
-  'loop-continue': 'Gateway.LoopContinue',
-  // Database
-  'query': 'Gateway.Query',
-  'update': 'Gateway.Update',
-  'sql-run': 'Gateway.SqlRun',
-  'sql-write': 'Gateway.SqlWrite',
-  'commit': 'Gateway.Commit',
-  // HTTP / Module
-  'http': 'Gateway.Http',
-  'call-module': 'Gateway.CallModule',
-  // Data processing
-  'define-data': 'Gateway.DefineData',
-  'map': 'Gateway.Map',
-  'filter': 'Gateway.Filter',
-  'append': 'Gateway.Append',
-  'desensitize': 'Gateway.Desensitize',
-  'assignment': 'Gateway.Assignment',
-  'check': 'Gateway.Check',
-  'stat': 'Gateway.Stat',
-  'inter-line': 'Gateway.InterLine',
-  'cross-table': 'Gateway.CrossTable',
-  'sort': 'Gateway.Sort',
-  'sort-as-tree': 'Gateway.SortAsTree',
-  'to-tree': 'Gateway.ToTree',
-  'join': 'Gateway.Join',
-  'union': 'Gateway.Union',
-  'intersect': 'Gateway.Intersect',
-  'minus': 'Gateway.Minus',
-  'compare': 'Gateway.Compare',
-  'script': 'Gateway.Script',
-  'encrypt': 'Gateway.Encrypt',
-  'decipher': 'Gateway.Decipher',
-  'signature': 'Gateway.Signature',
-  // ES / Redis
-  'es-query': 'Gateway.EsQuery',
-  'es-write': 'Gateway.EsWrite',
-  'redis-read': 'Gateway.RedisRead',
-  'redis-write': 'Gateway.RedisWrite',
-  // File
-  'excel-in': 'Gateway.ExcelIn',
-  'excel-out': 'Gateway.ExcelOut',
-  'zip': 'Gateway.Zip',
-  'report': 'Gateway.Report',
-  'mark-shade': 'Gateway.MarkShade',
-  'qr-code': 'Gateway.QrCode',
-  'file-load': 'Gateway.FileLoad',
-  'file-save': 'Gateway.FileSave',
-  'file-delete': 'Gateway.FileDelete',
-  'file-auth': 'Gateway.FileAuth',
-  'chart-image': 'Gateway.ChartImage',
-  'to-pdf': 'Gateway.ToPdf',
-  'ftp-upload': 'Gateway.FtpUpload',
-  'ftp-download': 'Gateway.FtpDownload',
-  'file-check': 'Gateway.FileCheck',
-  'file-merge': 'Gateway.FileMerge',
-  'csv-read': 'Gateway.CsvRead',
-  'csv-write': 'Gateway.CsvWrite',
-  'obj-read': 'Gateway.ObjRead',
-  'obj-write': 'Gateway.ObjWrite',
-  'sqlite-out': 'Gateway.SqliteOut',
-  'sqlite-in': 'Gateway.SqliteIn',
-  // Workflow
-  'create-flow': 'Gateway.CreateFlow',
-  'submit-flow': 'Gateway.SubmitFlow',
-  'task-list': 'Gateway.TaskList',
-  'task-manager': 'Gateway.TaskManager',
-  'flow-runtime': 'Gateway.FlowRuntime',
-  'flow-status': 'Gateway.FlowStatus',
-  'flow-dispatch': 'Gateway.FlowDispatch',
-  // System
-  'unit-filter': 'Gateway.UnitFilter',
-  'user-filter': 'Gateway.UserFilter',
-  'user-manager': 'Gateway.UserManager',
-  'unit-manager': 'Gateway.UnitManager',
-  'user-role-m': 'Gateway.UserRoleM',
-  'user-unit-m': 'Gateway.UserUnitM',
-  'user-role-q': 'Gateway.UserRoleQ',
-  'user-unit-q': 'Gateway.UserUnitQ',
-  'dictionary': 'Gateway.Dictionary',
-  'notice': 'Gateway.Notice',
-  'log-write': 'Gateway.LogWrite',
-  'log-query': 'Gateway.LogQuery',
-  'serial-number': 'Gateway.SerialNumber',
-  'session-data': 'Gateway.SessionData',
-  'work-calendar': 'Gateway.WorkCalendar',
-};
-
-/** Reverse map: componentType → kind */
-export const GATEWAY_COMPONENT_TYPE_TO_KIND: Record<GatewayComponentType, string> = {
-  'Gateway.Start': 'start',
-  'Gateway.End': 'end',
-  'Gateway.DataDefinition': 'data-definition',
-  'Gateway.Metadata': 'metadata',
-  'Gateway.SqlQuery': 'sql-query',
-  'Gateway.Branch': 'branch',
-  'Gateway.LoopStart': 'loop-start',
-  'Gateway.LoopEnd': 'loop-end',
-  'Gateway.LoopBreak': 'loop-break',
-  'Gateway.LoopContinue': 'loop-continue',
-  // Database
-  'Gateway.Query': 'query',
-  'Gateway.Update': 'update',
-  'Gateway.SqlRun': 'sql-run',
-  'Gateway.SqlWrite': 'sql-write',
-  'Gateway.Commit': 'commit',
-  // HTTP / Module
-  'Gateway.Http': 'http',
-  'Gateway.CallModule': 'call-module',
-  // Data processing
-  'Gateway.DefineData': 'define-data',
-  'Gateway.Map': 'map',
-  'Gateway.Filter': 'filter',
-  'Gateway.Append': 'append',
-  'Gateway.Desensitize': 'desensitize',
-  'Gateway.Assignment': 'assignment',
-  'Gateway.Check': 'check',
-  'Gateway.Stat': 'stat',
-  'Gateway.InterLine': 'inter-line',
-  'Gateway.CrossTable': 'cross-table',
-  'Gateway.Sort': 'sort',
-  'Gateway.SortAsTree': 'sort-as-tree',
-  'Gateway.ToTree': 'to-tree',
-  'Gateway.Join': 'join',
-  'Gateway.Union': 'union',
-  'Gateway.Intersect': 'intersect',
-  'Gateway.Minus': 'minus',
-  'Gateway.Compare': 'compare',
-  'Gateway.Script': 'script',
-  'Gateway.Encrypt': 'encrypt',
-  'Gateway.Decipher': 'decipher',
-  'Gateway.Signature': 'signature',
-  // ES / Redis
-  'Gateway.EsQuery': 'es-query',
-  'Gateway.EsWrite': 'es-write',
-  'Gateway.RedisRead': 'redis-read',
-  'Gateway.RedisWrite': 'redis-write',
-  // File
-  'Gateway.ExcelIn': 'excel-in',
-  'Gateway.ExcelOut': 'excel-out',
-  'Gateway.Zip': 'zip',
-  'Gateway.Report': 'report',
-  'Gateway.MarkShade': 'mark-shade',
-  'Gateway.QrCode': 'qr-code',
-  'Gateway.FileLoad': 'file-load',
-  'Gateway.FileSave': 'file-save',
-  'Gateway.FileDelete': 'file-delete',
-  'Gateway.FileAuth': 'file-auth',
-  'Gateway.ChartImage': 'chart-image',
-  'Gateway.ToPdf': 'to-pdf',
-  'Gateway.FtpUpload': 'ftp-upload',
-  'Gateway.FtpDownload': 'ftp-download',
-  'Gateway.FileCheck': 'file-check',
-  'Gateway.FileMerge': 'file-merge',
-  'Gateway.CsvRead': 'csv-read',
-  'Gateway.CsvWrite': 'csv-write',
-  'Gateway.ObjRead': 'obj-read',
-  'Gateway.ObjWrite': 'obj-write',
-  'Gateway.SqliteOut': 'sqlite-out',
-  'Gateway.SqliteIn': 'sqlite-in',
-  // Workflow
-  'Gateway.CreateFlow': 'create-flow',
-  'Gateway.SubmitFlow': 'submit-flow',
-  'Gateway.TaskList': 'task-list',
-  'Gateway.TaskManager': 'task-manager',
-  'Gateway.FlowRuntime': 'flow-runtime',
-  'Gateway.FlowStatus': 'flow-status',
-  'Gateway.FlowDispatch': 'flow-dispatch',
-  // System
-  'Gateway.UnitFilter': 'unit-filter',
-  'Gateway.UserFilter': 'user-filter',
-  'Gateway.UserManager': 'user-manager',
-  'Gateway.UnitManager': 'unit-manager',
-  'Gateway.UserRoleM': 'user-role-m',
-  'Gateway.UserUnitM': 'user-unit-m',
-  'Gateway.UserRoleQ': 'user-role-q',
-  'Gateway.UserUnitQ': 'user-unit-q',
-  'Gateway.Dictionary': 'dictionary',
-  'Gateway.Notice': 'notice',
-  'Gateway.LogWrite': 'log-write',
-  'Gateway.LogQuery': 'log-query',
-  'Gateway.SerialNumber': 'serial-number',
-  'Gateway.SessionData': 'session-data',
-  'Gateway.WorkCalendar': 'work-calendar',
-};
+export interface GatewayNodeContract extends ComponentContract {
+  componentType: GatewayComponentType;
+  nodeType: string;
+}
 
 // ---------------------------------------------------------------------------
 // Contract definitions
@@ -738,7 +544,6 @@ const gatewayFocusedProps: Partial<Record<GatewayComponentType, Record<string, C
     columnName: textProp('兼容示例字段，循环节点ID', { default: '' }),
   },
   'Gateway.Query': {
-    // nodeType: "query",
     tableId: textProp('元数据表ID, 必填', {
       default: '',
       required: true,
@@ -757,9 +562,9 @@ const gatewayFocusedProps: Partial<Record<GatewayComponentType, Record<string, C
       default: 1,
       dependsOn: { field: 'queryType', value: 'list' }
     }),
-    pageSize: numberProp('每页数量，默认20',  {
+    pageSize: numberProp('每页数量，默认20', {
       default: 20,
-      dependsOn: { field: 'queryType', value: 'list' }
+      dependsOn: { field: 'queryType', value: 'list' },
     }),
     isReturnPageInfo: booleanProp('是否返回分页数据，仅 queryType=list 时有效，默认false', {
       default: false,
@@ -931,8 +736,9 @@ function getFocusedProps(componentType: GatewayComponentType): Record<string, Co
   return gatewayFocusedProps[componentType] ?? {};
 }
 
-const startContract: ComponentContract = {
+const startContract: GatewayNodeContract = {
   componentType: 'Gateway.Start',
+  nodeType: 'start',
   displayNameKey: '开始',
   category: 'gateway-endpoints',
   icon: 'Play',
@@ -949,8 +755,9 @@ const startContract: ComponentContract = {
   },
 };
 
-const endContract: ComponentContract = {
+const endContract: GatewayNodeContract = {
   componentType: 'Gateway.End',
+  nodeType: 'end',
   displayNameKey: '返回结果',
   category: 'gateway-endpoints',
   icon: 'Square',
@@ -966,8 +773,9 @@ const endContract: ComponentContract = {
   },
 };
 
-const dataDefinitionContract: ComponentContract = {
+const dataDefinitionContract: GatewayNodeContract = {
   componentType: 'Gateway.DataDefinition',
+  nodeType: 'data-definition',
   displayNameKey: '数据定义',
   category: 'gateway-data',
   icon: 'Variable',
@@ -985,8 +793,9 @@ const dataDefinitionContract: ComponentContract = {
   },
 };
 
-const metadataContract: ComponentContract = {
+const metadataContract: GatewayNodeContract = {
   componentType: 'Gateway.Metadata',
+  nodeType: 'metadata',
   displayNameKey: '元数据',
   category: 'gateway-data',
   icon: 'FileJson',
@@ -1001,14 +810,16 @@ const metadataContract: ComponentContract = {
   },
 };
 
-const sqlQueryContract: ComponentContract = {
+const sqlQueryContract: GatewayNodeContract = {
   componentType: 'Gateway.SqlQuery',
+  nodeType: 'sql-query',
   displayNameKey: 'SQL 查询',
   category: 'gateway-data',
   icon: 'Database',
   color: '#f59e0b',
   description: '执行 SQL 查询语句',
   version: COMPONENT_CONTRACT_V1_VERSION,
+  props: getFocusedProps('Gateway.SqlQuery'),
   ports: {
     inputs: [
       { id: 'params', label: '查询参数', dataType: 'object' },
@@ -1019,8 +830,9 @@ const sqlQueryContract: ComponentContract = {
   },
 };
 
-const branchContract: ComponentContract = {
+const branchContract: GatewayNodeContract = {
   componentType: 'Gateway.Branch',
+  nodeType: 'branch',
   displayNameKey: '条件分支',
   category: 'gateway-flow',
   icon: 'GitBranch',
@@ -1039,8 +851,9 @@ const branchContract: ComponentContract = {
   },
 };
 
-const loopStartContract: ComponentContract = {
+const loopStartContract: GatewayNodeContract = {
   componentType: 'Gateway.LoopStart',
+  nodeType: 'loop-start',
   displayNameKey: '开始循环',
   category: 'gateway-flow',
   icon: 'Play',
@@ -1058,8 +871,9 @@ const loopStartContract: ComponentContract = {
   },
 };
 
-const loopEndContract: ComponentContract = {
+const loopEndContract: GatewayNodeContract = {
   componentType: 'Gateway.LoopEnd',
+  nodeType: 'loop-end',
   displayNameKey: '结束循环',
   category: 'gateway-flow',
   icon: 'Square',
@@ -1076,8 +890,9 @@ const loopEndContract: ComponentContract = {
   },
 };
 
-const loopBreakContract: ComponentContract = {
+const loopBreakContract: GatewayNodeContract = {
   componentType: 'Gateway.LoopBreak',
+  nodeType: 'loop-break',
   displayNameKey: '跳出循环',
   category: 'gateway-flow',
   icon: 'LogOut',
@@ -1095,8 +910,9 @@ const loopBreakContract: ComponentContract = {
   },
 };
 
-const loopContinueContract: ComponentContract = {
+const loopContinueContract: GatewayNodeContract = {
   componentType: 'Gateway.LoopContinue',
+  nodeType: 'loop-continue',
   displayNameKey: '继续循环',
   category: 'gateway-flow',
   icon: 'SkipForward',
@@ -1118,8 +934,9 @@ const loopContinueContract: ComponentContract = {
 // Database contracts
 // ---------------------------------------------------------------------------
 
-const queryContract: ComponentContract = {
+const queryContract: GatewayNodeContract = {
   componentType: 'Gateway.Query',
+  nodeType: 'query',
   displayNameKey: '元数据查询',
   category: 'gateway-database',
   icon: 'Search',
@@ -1133,8 +950,9 @@ const queryContract: ComponentContract = {
   },
 };
 
-const updateContract: ComponentContract = {
+const updateContract: GatewayNodeContract = {
   componentType: 'Gateway.Update',
+  nodeType: 'update',
   displayNameKey: '元数据更新',
   category: 'gateway-database',
   icon: 'PenLine',
@@ -1148,8 +966,9 @@ const updateContract: ComponentContract = {
   },
 };
 
-const sqlRunContract: ComponentContract = {
+const sqlRunContract: GatewayNodeContract = {
   componentType: 'Gateway.SqlRun',
+  nodeType: 'sql-run',
   displayNameKey: 'SQL 执行',
   category: 'gateway-database',
   icon: 'Play',
@@ -1163,8 +982,9 @@ const sqlRunContract: ComponentContract = {
   },
 };
 
-const sqlWriteContract: ComponentContract = {
+const sqlWriteContract: GatewayNodeContract = {
   componentType: 'Gateway.SqlWrite',
+  nodeType: 'sql-write',
   displayNameKey: 'SQL 写入',
   category: 'gateway-database',
   icon: 'DatabaseZap',
@@ -1177,8 +997,9 @@ const sqlWriteContract: ComponentContract = {
   },
 };
 
-const commitContract: ComponentContract = {
+const commitContract: GatewayNodeContract = {
   componentType: 'Gateway.Commit',
+  nodeType: 'commit',
   displayNameKey: '事务提交',
   category: 'gateway-database',
   icon: 'CheckCircle',
@@ -1195,8 +1016,9 @@ const commitContract: ComponentContract = {
 // HTTP / Module contracts
 // ---------------------------------------------------------------------------
 
-const httpContract: ComponentContract = {
+const httpContract: GatewayNodeContract = {
   componentType: 'Gateway.Http',
+  nodeType: 'http',
   displayNameKey: 'HTTP 请求',
   category: 'gateway-http',
   icon: 'Globe',
@@ -1209,8 +1031,9 @@ const httpContract: ComponentContract = {
   },
 };
 
-const callModuleContract: ComponentContract = {
+const callModuleContract: GatewayNodeContract = {
   componentType: 'Gateway.CallModule',
+  nodeType: 'call-module',
   displayNameKey: '调用模块',
   category: 'gateway-http',
   icon: 'Blocks',
@@ -1228,8 +1051,9 @@ const callModuleContract: ComponentContract = {
 // Data processing contracts
 // ---------------------------------------------------------------------------
 
-const defineDataContract: ComponentContract = {
+const defineDataContract: GatewayNodeContract = {
   componentType: 'Gateway.DefineData',
+  nodeType: 'define-data',
   displayNameKey: '定义数据',
   category: 'gateway-data-proc',
   icon: 'FileCode',
@@ -1243,8 +1067,9 @@ const defineDataContract: ComponentContract = {
   },
 };
 
-const mapContract: ComponentContract = {
+const mapContract: GatewayNodeContract = {
   componentType: 'Gateway.Map',
+  nodeType: 'map',
   displayNameKey: '字段映射',
   category: 'gateway-data-proc',
   icon: 'ArrowLeftRight',
@@ -1257,8 +1082,9 @@ const mapContract: ComponentContract = {
   },
 };
 
-const filterContract: ComponentContract = {
+const filterContract: GatewayNodeContract = {
   componentType: 'Gateway.Filter',
+  nodeType: 'filter',
   displayNameKey: '数据筛选',
   category: 'gateway-data-proc',
   icon: 'Filter',
@@ -1272,8 +1098,9 @@ const filterContract: ComponentContract = {
   },
 };
 
-const appendContract: ComponentContract = {
+const appendContract: GatewayNodeContract = {
   componentType: 'Gateway.Append',
+  nodeType: 'append',
   displayNameKey: '添加字段',
   category: 'gateway-data-proc',
   icon: 'PlusSquare',
@@ -1287,8 +1114,9 @@ const appendContract: ComponentContract = {
   },
 };
 
-const desensitizeContract: ComponentContract = {
+const desensitizeContract: GatewayNodeContract = {
   componentType: 'Gateway.Desensitize',
+  nodeType: 'desensitize',
   displayNameKey: '数据脱敏',
   category: 'gateway-data-proc',
   icon: 'EyeOff',
@@ -1301,8 +1129,9 @@ const desensitizeContract: ComponentContract = {
   },
 };
 
-const assignmentContract: ComponentContract = {
+const assignmentContract: GatewayNodeContract = {
   componentType: 'Gateway.Assignment',
+  nodeType: 'assignment',
   displayNameKey: '数据赋值',
   category: 'gateway-data-proc',
   icon: 'Equal',
@@ -1315,8 +1144,9 @@ const assignmentContract: ComponentContract = {
   },
 };
 
-const checkContract: ComponentContract = {
+const checkContract: GatewayNodeContract = {
   componentType: 'Gateway.Check',
+  nodeType: 'check',
   displayNameKey: '数据校验',
   category: 'gateway-data-proc',
   icon: 'ShieldCheck',
@@ -1330,8 +1160,9 @@ const checkContract: ComponentContract = {
   },
 };
 
-const statContract: ComponentContract = {
+const statContract: GatewayNodeContract = {
   componentType: 'Gateway.Stat',
+  nodeType: 'stat',
   displayNameKey: '分组统计',
   category: 'gateway-data-proc',
   icon: 'BarChart2',
@@ -1344,8 +1175,9 @@ const statContract: ComponentContract = {
   },
 };
 
-const interLineContract: ComponentContract = {
+const interLineContract: GatewayNodeContract = {
   componentType: 'Gateway.InterLine',
+  nodeType: 'inter-line',
   displayNameKey: '跨行计算',
   category: 'gateway-data-proc',
   icon: 'Rows',
@@ -1358,8 +1190,9 @@ const interLineContract: ComponentContract = {
   },
 };
 
-const crossTableContract: ComponentContract = {
+const crossTableContract: GatewayNodeContract = {
   componentType: 'Gateway.CrossTable',
+  nodeType: 'cross-table',
   displayNameKey: '交叉制表',
   category: 'gateway-data-proc',
   icon: 'Table',
@@ -1372,8 +1205,9 @@ const crossTableContract: ComponentContract = {
   },
 };
 
-const sortContract: ComponentContract = {
+const sortContract: GatewayNodeContract = {
   componentType: 'Gateway.Sort',
+  nodeType: 'sort',
   displayNameKey: '数据排序',
   category: 'gateway-data-proc',
   icon: 'ArrowUpDown',
@@ -1386,8 +1220,9 @@ const sortContract: ComponentContract = {
   },
 };
 
-const sortAsTreeContract: ComponentContract = {
+const sortAsTreeContract: GatewayNodeContract = {
   componentType: 'Gateway.SortAsTree',
+  nodeType: 'sort-as-tree',
   displayNameKey: '树形排序',
   category: 'gateway-data-proc',
   icon: 'Network',
@@ -1400,8 +1235,9 @@ const sortAsTreeContract: ComponentContract = {
   },
 };
 
-const toTreeContract: ComponentContract = {
+const toTreeContract: GatewayNodeContract = {
   componentType: 'Gateway.ToTree',
+  nodeType: 'to-tree',
   displayNameKey: '生成树形',
   category: 'gateway-data-proc',
   icon: 'GitFork',
@@ -1414,8 +1250,9 @@ const toTreeContract: ComponentContract = {
   },
 };
 
-const joinContract: ComponentContract = {
+const joinContract: GatewayNodeContract = {
   componentType: 'Gateway.Join',
+  nodeType: 'join',
   displayNameKey: '数据关联',
   category: 'gateway-data-proc',
   icon: 'Link',
@@ -1431,8 +1268,9 @@ const joinContract: ComponentContract = {
   },
 };
 
-const unionContract: ComponentContract = {
+const unionContract: GatewayNodeContract = {
   componentType: 'Gateway.Union',
+  nodeType: 'union',
   displayNameKey: '数据合并',
   category: 'gateway-data-proc',
   icon: 'Merge',
@@ -1448,8 +1286,9 @@ const unionContract: ComponentContract = {
   },
 };
 
-const intersectContract: ComponentContract = {
+const intersectContract: GatewayNodeContract = {
   componentType: 'Gateway.Intersect',
+  nodeType: 'intersect',
   displayNameKey: '数据交集',
   category: 'gateway-data-proc',
   icon: 'Combine',
@@ -1465,8 +1304,9 @@ const intersectContract: ComponentContract = {
   },
 };
 
-const minusContract: ComponentContract = {
+const minusContract: GatewayNodeContract = {
   componentType: 'Gateway.Minus',
+  nodeType: 'minus',
   displayNameKey: '数据差集',
   category: 'gateway-data-proc',
   icon: 'Minus',
@@ -1482,8 +1322,9 @@ const minusContract: ComponentContract = {
   },
 };
 
-const compareContract: ComponentContract = {
+const compareContract: GatewayNodeContract = {
   componentType: 'Gateway.Compare',
+  nodeType: 'compare',
   displayNameKey: '数据比较',
   category: 'gateway-data-proc',
   icon: 'GitCompare',
@@ -1499,8 +1340,9 @@ const compareContract: ComponentContract = {
   },
 };
 
-const scriptContract: ComponentContract = {
+const scriptContract: GatewayNodeContract = {
   componentType: 'Gateway.Script',
+  nodeType: 'script',
   displayNameKey: 'JS 脚本',
   category: 'gateway-data-proc',
   icon: 'Code',
@@ -1514,8 +1356,9 @@ const scriptContract: ComponentContract = {
   },
 };
 
-const encryptContract: ComponentContract = {
+const encryptContract: GatewayNodeContract = {
   componentType: 'Gateway.Encrypt',
+  nodeType: 'encrypt',
   displayNameKey: '数据加密',
   category: 'gateway-data-proc',
   icon: 'Lock',
@@ -1528,8 +1371,9 @@ const encryptContract: ComponentContract = {
   },
 };
 
-const decipherContract: ComponentContract = {
+const decipherContract: GatewayNodeContract = {
   componentType: 'Gateway.Decipher',
+  nodeType: 'decipher',
   displayNameKey: '数据解密',
   category: 'gateway-data-proc',
   icon: 'Unlock',
@@ -1542,8 +1386,9 @@ const decipherContract: ComponentContract = {
   },
 };
 
-const signatureContract: ComponentContract = {
+const signatureContract: GatewayNodeContract = {
   componentType: 'Gateway.Signature',
+  nodeType: 'signature',
   displayNameKey: '数字签名',
   category: 'gateway-data-proc',
   icon: 'PenTool',
@@ -1561,8 +1406,9 @@ const signatureContract: ComponentContract = {
 // ES / Redis Contracts
 // ---------------------------------------------------------------------------
 
-const esQueryContract: ComponentContract = {
+const esQueryContract: GatewayNodeContract = {
   componentType: 'Gateway.EsQuery',
+  nodeType: 'es-query',
   displayNameKey: 'ES 查询',
   category: 'gateway-data',
   icon: 'Database',
@@ -1575,8 +1421,9 @@ const esQueryContract: ComponentContract = {
   },
 };
 
-const esWriteContract: ComponentContract = {
+const esWriteContract: GatewayNodeContract = {
   componentType: 'Gateway.EsWrite',
+  nodeType: 'es-write',
   displayNameKey: 'ES 写入',
   category: 'gateway-data',
   icon: 'Database',
@@ -1589,8 +1436,9 @@ const esWriteContract: ComponentContract = {
   },
 };
 
-const redisReadContract: ComponentContract = {
+const redisReadContract: GatewayNodeContract = {
   componentType: 'Gateway.RedisRead',
+  nodeType: 'redis-read',
   displayNameKey: 'Redis 读取',
   category: 'gateway-data',
   icon: 'Database',
@@ -1603,8 +1451,9 @@ const redisReadContract: ComponentContract = {
   },
 };
 
-const redisWriteContract: ComponentContract = {
+const redisWriteContract: GatewayNodeContract = {
   componentType: 'Gateway.RedisWrite',
+  nodeType: 'redis-write',
   displayNameKey: 'Redis 写入',
   category: 'gateway-data',
   icon: 'Database',
@@ -1621,8 +1470,9 @@ const redisWriteContract: ComponentContract = {
 // File Contracts
 // ---------------------------------------------------------------------------
 
-const excelInContract: ComponentContract = {
+const excelInContract: GatewayNodeContract = {
   componentType: 'Gateway.ExcelIn',
+  nodeType: 'excel-in',
   displayNameKey: 'Excel 输入',
   category: 'gateway-file',
   icon: 'FileSpreadsheet',
@@ -1635,8 +1485,9 @@ const excelInContract: ComponentContract = {
   },
 };
 
-const excelOutContract: ComponentContract = {
+const excelOutContract: GatewayNodeContract = {
   componentType: 'Gateway.ExcelOut',
+  nodeType: 'excel-out',
   displayNameKey: 'Excel 输出',
   category: 'gateway-file',
   icon: 'FileSpreadsheet',
@@ -1649,8 +1500,9 @@ const excelOutContract: ComponentContract = {
   },
 };
 
-const zipContract: ComponentContract = {
+const zipContract: GatewayNodeContract = {
   componentType: 'Gateway.Zip',
+  nodeType: 'zip',
   displayNameKey: '压缩/解压',
   category: 'gateway-file',
   icon: 'FileArchive',
@@ -1663,8 +1515,9 @@ const zipContract: ComponentContract = {
   },
 };
 
-const reportContract: ComponentContract = {
+const reportContract: GatewayNodeContract = {
   componentType: 'Gateway.Report',
+  nodeType: 'report',
   displayNameKey: '报表',
   category: 'gateway-file',
   icon: 'FileText',
@@ -1677,8 +1530,9 @@ const reportContract: ComponentContract = {
   },
 };
 
-const markShadeContract: ComponentContract = {
+const markShadeContract: GatewayNodeContract = {
   componentType: 'Gateway.MarkShade',
+  nodeType: 'mark-shade',
   displayNameKey: '标记 shading',
   category: 'gateway-file',
   icon: 'Highlighter',
@@ -1691,8 +1545,9 @@ const markShadeContract: ComponentContract = {
   },
 };
 
-const qrCodeContract: ComponentContract = {
+const qrCodeContract: GatewayNodeContract = {
   componentType: 'Gateway.QrCode',
+  nodeType: 'qr-code',
   displayNameKey: '二维码',
   category: 'gateway-file',
   icon: 'QrCode',
@@ -1705,8 +1560,9 @@ const qrCodeContract: ComponentContract = {
   },
 };
 
-const fileLoadContract: ComponentContract = {
+const fileLoadContract: GatewayNodeContract = {
   componentType: 'Gateway.FileLoad',
+  nodeType: 'file-load',
   displayNameKey: '文件加载',
   category: 'gateway-file',
   icon: 'FileUp',
@@ -1719,8 +1575,9 @@ const fileLoadContract: ComponentContract = {
   },
 };
 
-const fileSaveContract: ComponentContract = {
+const fileSaveContract: GatewayNodeContract = {
   componentType: 'Gateway.FileSave',
+  nodeType: 'file-save',
   displayNameKey: '文件保存',
   category: 'gateway-file',
   icon: 'FileDown',
@@ -1733,8 +1590,9 @@ const fileSaveContract: ComponentContract = {
   },
 };
 
-const fileDeleteContract: ComponentContract = {
+const fileDeleteContract: GatewayNodeContract = {
   componentType: 'Gateway.FileDelete',
+  nodeType: 'file-delete',
   displayNameKey: '文件删除',
   category: 'gateway-file',
   icon: 'FileX',
@@ -1747,8 +1605,9 @@ const fileDeleteContract: ComponentContract = {
   },
 };
 
-const fileAuthContract: ComponentContract = {
+const fileAuthContract: GatewayNodeContract = {
   componentType: 'Gateway.FileAuth',
+  nodeType: 'file-auth',
   displayNameKey: '文件鉴权',
   category: 'gateway-file',
   icon: 'FileLock',
@@ -1761,8 +1620,9 @@ const fileAuthContract: ComponentContract = {
   },
 };
 
-const chartImageContract: ComponentContract = {
+const chartImageContract: GatewayNodeContract = {
   componentType: 'Gateway.ChartImage',
+  nodeType: 'chart-image',
   displayNameKey: '图表图片',
   category: 'gateway-file',
   icon: 'Image',
@@ -1775,8 +1635,9 @@ const chartImageContract: ComponentContract = {
   },
 };
 
-const toPdfContract: ComponentContract = {
+const toPdfContract: GatewayNodeContract = {
   componentType: 'Gateway.ToPdf',
+  nodeType: 'to-pdf',
   displayNameKey: '转 PDF',
   category: 'gateway-file',
   icon: 'FileText',
@@ -1789,8 +1650,9 @@ const toPdfContract: ComponentContract = {
   },
 };
 
-const ftpUploadContract: ComponentContract = {
+const ftpUploadContract: GatewayNodeContract = {
   componentType: 'Gateway.FtpUpload',
+  nodeType: 'ftp-upload',
   displayNameKey: 'FTP 上传',
   category: 'gateway-file',
   icon: 'Upload',
@@ -1803,8 +1665,9 @@ const ftpUploadContract: ComponentContract = {
   },
 };
 
-const ftpDownloadContract: ComponentContract = {
+const ftpDownloadContract: GatewayNodeContract = {
   componentType: 'Gateway.FtpDownload',
+  nodeType: 'ftp-download',
   displayNameKey: 'FTP 下载',
   category: 'gateway-file',
   icon: 'Download',
@@ -1817,8 +1680,9 @@ const ftpDownloadContract: ComponentContract = {
   },
 };
 
-const fileCheckContract: ComponentContract = {
+const fileCheckContract: GatewayNodeContract = {
   componentType: 'Gateway.FileCheck',
+  nodeType: 'file-check',
   displayNameKey: '文件检查',
   category: 'gateway-file',
   icon: 'FileCheck',
@@ -1831,8 +1695,9 @@ const fileCheckContract: ComponentContract = {
   },
 };
 
-const fileMergeContract: ComponentContract = {
+const fileMergeContract: GatewayNodeContract = {
   componentType: 'Gateway.FileMerge',
+  nodeType: 'file-merge',
   displayNameKey: '文件合并',
   category: 'gateway-file',
   icon: 'Combine',
@@ -1845,8 +1710,9 @@ const fileMergeContract: ComponentContract = {
   },
 };
 
-const csvReadContract: ComponentContract = {
+const csvReadContract: GatewayNodeContract = {
   componentType: 'Gateway.CsvRead',
+  nodeType: 'csv-read',
   displayNameKey: 'CSV 读取',
   category: 'gateway-file',
   icon: 'FileSpreadsheet',
@@ -1859,8 +1725,9 @@ const csvReadContract: ComponentContract = {
   },
 };
 
-const csvWriteContract: ComponentContract = {
+const csvWriteContract: GatewayNodeContract = {
   componentType: 'Gateway.CsvWrite',
+  nodeType: 'csv-write',
   displayNameKey: 'CSV 写入',
   category: 'gateway-file',
   icon: 'FileSpreadsheet',
@@ -1873,8 +1740,9 @@ const csvWriteContract: ComponentContract = {
   },
 };
 
-const objReadContract: ComponentContract = {
+const objReadContract: GatewayNodeContract = {
   componentType: 'Gateway.ObjRead',
+  nodeType: 'obj-read',
   displayNameKey: '对象读取',
   category: 'gateway-file',
   icon: 'Package',
@@ -1887,8 +1755,9 @@ const objReadContract: ComponentContract = {
   },
 };
 
-const objWriteContract: ComponentContract = {
+const objWriteContract: GatewayNodeContract = {
   componentType: 'Gateway.ObjWrite',
+  nodeType: 'obj-write',
   displayNameKey: '对象写入',
   category: 'gateway-file',
   icon: 'Package',
@@ -1901,8 +1770,9 @@ const objWriteContract: ComponentContract = {
   },
 };
 
-const sqliteOutContract: ComponentContract = {
+const sqliteOutContract: GatewayNodeContract = {
   componentType: 'Gateway.SqliteOut',
+  nodeType: 'sqlite-out',
   displayNameKey: 'SQLite 输出',
   category: 'gateway-file',
   icon: 'Database',
@@ -1915,8 +1785,9 @@ const sqliteOutContract: ComponentContract = {
   },
 };
 
-const sqliteInContract: ComponentContract = {
+const sqliteInContract: GatewayNodeContract = {
   componentType: 'Gateway.SqliteIn',
+  nodeType: 'sqlite-in',
   displayNameKey: 'SQLite 输入',
   category: 'gateway-file',
   icon: 'Database',
@@ -1933,8 +1804,9 @@ const sqliteInContract: ComponentContract = {
 // Workflow Contracts
 // ---------------------------------------------------------------------------
 
-const createFlowContract: ComponentContract = {
+const createFlowContract: GatewayNodeContract = {
   componentType: 'Gateway.CreateFlow',
+  nodeType: 'create-flow',
   displayNameKey: '创建流程',
   category: 'gateway-workflow',
   icon: 'Plus',
@@ -1947,8 +1819,9 @@ const createFlowContract: ComponentContract = {
   },
 };
 
-const submitFlowContract: ComponentContract = {
+const submitFlowContract: GatewayNodeContract = {
   componentType: 'Gateway.SubmitFlow',
+  nodeType: 'submit-flow',
   displayNameKey: '提交流程',
   category: 'gateway-workflow',
   icon: 'Check',
@@ -1961,8 +1834,9 @@ const submitFlowContract: ComponentContract = {
   },
 };
 
-const taskListContract: ComponentContract = {
+const taskListContract: GatewayNodeContract = {
   componentType: 'Gateway.TaskList',
+  nodeType: 'task-list',
   displayNameKey: '任务列表',
   category: 'gateway-workflow',
   icon: 'List',
@@ -1975,8 +1849,9 @@ const taskListContract: ComponentContract = {
   },
 };
 
-const taskManagerContract: ComponentContract = {
+const taskManagerContract: GatewayNodeContract = {
   componentType: 'Gateway.TaskManager',
+  nodeType: 'task-manager',
   displayNameKey: '任务管理',
   category: 'gateway-workflow',
   icon: 'Settings',
@@ -1989,8 +1864,9 @@ const taskManagerContract: ComponentContract = {
   },
 };
 
-const flowRuntimeContract: ComponentContract = {
+const flowRuntimeContract: GatewayNodeContract = {
   componentType: 'Gateway.FlowRuntime',
+  nodeType: 'flow-runtime',
   displayNameKey: '流程运行时',
   category: 'gateway-workflow',
   icon: 'Play',
@@ -2003,8 +1879,9 @@ const flowRuntimeContract: ComponentContract = {
   },
 };
 
-const flowStatusContract: ComponentContract = {
+const flowStatusContract: GatewayNodeContract = {
   componentType: 'Gateway.FlowStatus',
+  nodeType: 'flow-status',
   displayNameKey: '流程状态',
   category: 'gateway-workflow',
   icon: 'Activity',
@@ -2017,8 +1894,9 @@ const flowStatusContract: ComponentContract = {
   },
 };
 
-const flowDispatchContract: ComponentContract = {
+const flowDispatchContract: GatewayNodeContract = {
   componentType: 'Gateway.FlowDispatch',
+  nodeType: 'flow-dispatch',
   displayNameKey: '流程分发',
   category: 'gateway-workflow',
   icon: 'Share2',
@@ -2035,8 +1913,9 @@ const flowDispatchContract: ComponentContract = {
 // System Contracts
 // ---------------------------------------------------------------------------
 
-const unitFilterContract: ComponentContract = {
+const unitFilterContract: GatewayNodeContract = {
   componentType: 'Gateway.UnitFilter',
+  nodeType: 'unit-filter',
   displayNameKey: '单位筛选',
   category: 'gateway-system',
   icon: 'Filter',
@@ -2049,8 +1928,9 @@ const unitFilterContract: ComponentContract = {
   },
 };
 
-const userFilterContract: ComponentContract = {
+const userFilterContract: GatewayNodeContract = {
   componentType: 'Gateway.UserFilter',
+  nodeType: 'user-filter',
   displayNameKey: '用户筛选',
   category: 'gateway-system',
   icon: 'Filter',
@@ -2063,8 +1943,9 @@ const userFilterContract: ComponentContract = {
   },
 };
 
-const userManagerContract: ComponentContract = {
+const userManagerContract: GatewayNodeContract = {
   componentType: 'Gateway.UserManager',
+  nodeType: 'user-manager',
   displayNameKey: '用户管理',
   category: 'gateway-system',
   icon: 'Users',
@@ -2077,8 +1958,9 @@ const userManagerContract: ComponentContract = {
   },
 };
 
-const unitManagerContract: ComponentContract = {
+const unitManagerContract: GatewayNodeContract = {
   componentType: 'Gateway.UnitManager',
+  nodeType: 'unit-manager',
   displayNameKey: '单位管理',
   category: 'gateway-system',
   icon: 'Building',
@@ -2091,8 +1973,9 @@ const unitManagerContract: ComponentContract = {
   },
 };
 
-const userRoleMContract: ComponentContract = {
+const userRoleMContract: GatewayNodeContract = {
   componentType: 'Gateway.UserRoleM',
+  nodeType: 'user-role-m',
   displayNameKey: '用户角色管理',
   category: 'gateway-system',
   icon: 'UserCheck',
@@ -2105,8 +1988,9 @@ const userRoleMContract: ComponentContract = {
   },
 };
 
-const userUnitMContract: ComponentContract = {
+const userUnitMContract: GatewayNodeContract = {
   componentType: 'Gateway.UserUnitM',
+  nodeType: 'user-unit-m',
   displayNameKey: '用户单位管理',
   category: 'gateway-system',
   icon: 'UserCheck',
@@ -2119,8 +2003,9 @@ const userUnitMContract: ComponentContract = {
   },
 };
 
-const userRoleQContract: ComponentContract = {
+const userRoleQContract: GatewayNodeContract = {
   componentType: 'Gateway.UserRoleQ',
+  nodeType: 'user-role-q',
   displayNameKey: '用户角色查询',
   category: 'gateway-system',
   icon: 'UserSearch',
@@ -2133,8 +2018,9 @@ const userRoleQContract: ComponentContract = {
   },
 };
 
-const userUnitQContract: ComponentContract = {
+const userUnitQContract: GatewayNodeContract = {
   componentType: 'Gateway.UserUnitQ',
+  nodeType: 'user-unit-q',
   displayNameKey: '用户单位查询',
   category: 'gateway-system',
   icon: 'UserSearch',
@@ -2147,8 +2033,9 @@ const userUnitQContract: ComponentContract = {
   },
 };
 
-const dictionaryContract: ComponentContract = {
+const dictionaryContract: GatewayNodeContract = {
   componentType: 'Gateway.Dictionary',
+  nodeType: 'dictionary',
   displayNameKey: '字典',
   category: 'gateway-system',
   icon: 'Book',
@@ -2161,8 +2048,9 @@ const dictionaryContract: ComponentContract = {
   },
 };
 
-const noticeContract: ComponentContract = {
+const noticeContract: GatewayNodeContract = {
   componentType: 'Gateway.Notice',
+  nodeType: 'notice',
   displayNameKey: '通知',
   category: 'gateway-system',
   icon: 'Bell',
@@ -2175,8 +2063,9 @@ const noticeContract: ComponentContract = {
   },
 };
 
-const logWriteContract: ComponentContract = {
+const logWriteContract: GatewayNodeContract = {
   componentType: 'Gateway.LogWrite',
+  nodeType: 'log-write',
   displayNameKey: '日志写入',
   category: 'gateway-system',
   icon: 'FilePlus',
@@ -2189,8 +2078,9 @@ const logWriteContract: ComponentContract = {
   },
 };
 
-const logQueryContract: ComponentContract = {
+const logQueryContract: GatewayNodeContract = {
   componentType: 'Gateway.LogQuery',
+  nodeType: 'log-query',
   displayNameKey: '日志查询',
   category: 'gateway-system',
   icon: 'FileSearch',
@@ -2203,8 +2093,9 @@ const logQueryContract: ComponentContract = {
   },
 };
 
-const serialNumberContract: ComponentContract = {
+const serialNumberContract: GatewayNodeContract = {
   componentType: 'Gateway.SerialNumber',
+  nodeType: 'serial-number',
   displayNameKey: '流水号',
   category: 'gateway-system',
   icon: 'Hash',
@@ -2217,8 +2108,9 @@ const serialNumberContract: ComponentContract = {
   },
 };
 
-const sessionDataContract: ComponentContract = {
+const sessionDataContract: GatewayNodeContract = {
   componentType: 'Gateway.SessionData',
+  nodeType: 'session-data',
   displayNameKey: '会话数据',
   category: 'gateway-system',
   icon: 'Database',
@@ -2231,8 +2123,9 @@ const sessionDataContract: ComponentContract = {
   },
 };
 
-const workCalendarContract: ComponentContract = {
+const workCalendarContract: GatewayNodeContract = {
   componentType: 'Gateway.WorkCalendar',
+  nodeType: 'work-calendar',
   displayNameKey: '工作日历',
   category: 'gateway-system',
   icon: 'Calendar',
@@ -2250,7 +2143,7 @@ const workCalendarContract: ComponentContract = {
 // ---------------------------------------------------------------------------
 
 /** All built-in gateway node contracts */
-export const gatewayContracts: ComponentContract[] = [
+export const gatewayContracts: GatewayNodeContract[] = [
   // Endpoints
   startContract,
   endContract,
@@ -2357,23 +2250,21 @@ export const gatewayContracts: ComponentContract[] = [
 }));
 
 /** Quick lookup by componentType */
-export const gatewayContractMap: Record<string, ComponentContract> = Object.fromEntries(
+export const gatewayContractMap: Record<string, GatewayNodeContract> = Object.fromEntries(
   gatewayContracts.map((c) => [c.componentType, c]),
 );
 
 /** Quick lookup by runtime kind (e.g. 'start', 'sql-query') */
-export const gatewayContractByKind: Record<string, ComponentContract> = Object.fromEntries(
-  Object.entries(GATEWAY_KIND_TO_COMPONENT_TYPE)
-    .filter(([, componentType]) => componentType in gatewayContractMap)
-    .map(([kind, componentType]) => [kind, gatewayContractMap[componentType]!]),
+export const gatewayContractByKind: Record<string, GatewayNodeContract> = Object.fromEntries(
+  gatewayContracts.map((contract) => [contract.nodeType, contract]),
 );
 
 /** Get gateway contract by componentType */
-export function getGatewayContract(componentType: string): ComponentContract | undefined {
+export function getGatewayContract(componentType: string): GatewayNodeContract | undefined {
   return gatewayContractMap[componentType];
 }
 
 /** Get gateway contract by runtime kind */
-export function getGatewayContractByKind(kind: string): ComponentContract | undefined {
+export function getGatewayContractByKind(kind: string): GatewayNodeContract | undefined {
   return gatewayContractByKind[kind];
 }

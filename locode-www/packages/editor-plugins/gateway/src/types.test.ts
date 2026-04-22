@@ -18,6 +18,7 @@ describe('NODE_CONTRACTS', () => {
     ];
     for (const kind of kinds) {
       expect(NODE_CONTRACTS[kind]).toBeDefined();
+      expect(NODE_CONTRACTS[kind].nodeType).toBe(kind);
       expect(NODE_CONTRACTS[kind].componentType).toBeTruthy();
       expect(NODE_CONTRACTS[kind].description).toBeTruthy();
     }

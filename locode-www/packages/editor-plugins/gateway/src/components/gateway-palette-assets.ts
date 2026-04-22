@@ -1,5 +1,5 @@
-import type { ComponentContract } from '@shenbi/schema';
-import { gatewayContracts, gatewayContractByKind, GATEWAY_COMPONENT_TYPE_TO_KIND } from '@shenbi/schema';
+import type { GatewayNodeContract } from '@shenbi/schema';
+import { gatewayContracts, gatewayContractByKind } from '@shenbi/schema';
 import type { PaletteAsset, PaletteAssetGroup } from '@shenbi/editor-ui';
 import type { GatewayNodeKind } from '../types';
 import { getContractInputs, getContractOutputs } from '../types';
@@ -16,18 +16,13 @@ const LOOP_CHILD_KINDS: GatewayNodeKind[] = [
   'loop-continue',
 ];
 
-function contractToKind(contract: ComponentContract): string {
-  return GATEWAY_COMPONENT_TYPE_TO_KIND[contract.componentType as keyof typeof GATEWAY_COMPONENT_TYPE_TO_KIND]
-    ?? contract.componentType;
-}
-
 function buildGatewayNodeAsset(
-  contract: ComponentContract,
+  contract: GatewayNodeContract,
   groupId: string,
   groupName: string,
   overrides: Partial<PaletteAsset> = {},
 ): PaletteAsset {
-  const kind = contractToKind(contract);
+  const kind = contract.nodeType;
   const inputs = getContractInputs(contract);
   const outputs = getContractOutputs(contract);
   const canBridge = inputs.length > 0 && outputs.length > 0;
