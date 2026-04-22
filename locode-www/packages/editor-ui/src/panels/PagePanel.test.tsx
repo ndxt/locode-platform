@@ -9,6 +9,10 @@ import {
   validateCompactSchemaTree,
 } from './PageContextSchemaTreeEditor';
 import { mergePageContextValueSchemaWithDefaultValue } from './page-context-schema-merge';
+import {
+  createMetadataObjectContextSchema,
+  createTableStateContextPreset,
+} from './page-context-schema-presets';
 import { PanelSidecarProvider } from '../ui/PanelSidecar';
 
 beforeAll(() => {
@@ -28,11 +32,16 @@ beforeAll(() => {
   }
 });
 
-function renderWithSidecar(schema: PageSchema, onPatchSchema = vi.fn()) {
+function renderWithSidecar(schema: PageSchema, onPatchSchema = vi.fn(), pluginContext?: any) {
   render(
     <div className="relative" style={{ width: 320, height: 640 }}>
       <PanelSidecarProvider>
-        <PagePanel schema={schema} onPatchSchema={onPatchSchema} fileId="page-1" />
+        <PagePanel
+          schema={schema}
+          onPatchSchema={onPatchSchema}
+          fileId="page-1"
+          pluginContext={pluginContext}
+        />
       </PanelSidecarProvider>
     </div>,
   );
@@ -46,6 +55,49 @@ function addSchemaTreeField(name: string, addButtonIndex = 0) {
     target: { value: name },
   });
   fireEvent.keyDown(input, { key: 'Enter' });
+}
+
+function createMetadataPluginContext(options?: {
+  schema?: ContextValueSchema;
+  listReject?: boolean;
+  schemaReject?: boolean;
+}) {
+  const metadataSchema =
+    options?.schema ??
+    ({
+      kind: 'object',
+      source: { type: 'metadata-table', id: 'employee', label: '员工' },
+      properties: {
+        id: {
+          kind: 'number',
+          required: true,
+          source: { type: 'metadata-table', id: 'employee.id', label: '员工ID' },
+        },
+        name: {
+          kind: 'string',
+          description: '员工姓名',
+          source: { type: 'metadata-table', id: 'employee.name', label: '姓名' },
+        },
+      },
+    } satisfies ContextValueSchema);
+  const execute = vi.fn(async (commandId: string) => {
+    if (commandId === 'locode.database.listMetadataTableOptions') {
+      if (options?.listReject) {
+        throw new Error('list failed');
+      }
+      return {
+        options: [{ value: 'employee', label: '员工表', groupLabel: '人事库' }],
+      };
+    }
+    if (commandId === 'locode.database.getMetadataTableSchema') {
+      if (options?.schemaReject) {
+        throw new Error('schema failed');
+      }
+      return metadataSchema;
+    }
+    return undefined;
+  });
+  return { pluginContext: { commands: { execute } }, execute };
 }
 
 describe('PagePanel', () => {
@@ -222,6 +274,87 @@ describe('PagePanel', () => {
     expect(merged.items.properties?.name).toBeUndefined();
   });
 
+  it('creates metadata object schemas from selected fields and preserves field metadata', () => {
+    const metadataSchema: ContextValueSchema = {
+      kind: 'object',
+      source: { type: 'metadata-table', id: 'employee', label: '员工' },
+      properties: {
+        id: {
+          kind: 'number',
+          required: true,
+          description: '员工ID',
+          source: { type: 'metadata-table', id: 'employee.id', label: '员工ID' },
+        },
+        name: {
+          kind: 'string',
+          customType: 'dict:EMPLOYEE_NAME',
+          source: { type: 'metadata-table', id: 'employee.name', label: '姓名' },
+        },
+      },
+    };
+
+    const generated = createMetadataObjectContextSchema(metadataSchema, ['name']);
+
+    expect(generated).toMatchObject({
+      kind: 'object',
+      source: { type: 'metadata-table', id: 'employee', label: '员工' },
+      properties: {
+        name: {
+          kind: 'string',
+          customType: 'dict:EMPLOYEE_NAME',
+          source: { type: 'metadata-table', id: 'employee.name', label: '姓名' },
+        },
+      },
+    });
+    expect(generated.kind).toBe('object');
+    if (generated.kind !== 'object') throw new Error('Expected object schema');
+    expect(generated.properties?.id).toBeUndefined();
+  });
+
+  it('creates table state presets with selected metadata row schema', () => {
+    const rowSchema: ContextValueSchema = {
+      kind: 'object',
+      properties: {
+        id: { kind: 'number', required: true },
+      },
+    };
+
+    const preset = createTableStateContextPreset(rowSchema);
+
+    expect(preset.defaultValue).toEqual({
+      loading: false,
+      pagination: { current: 1, pageSize: 10, total: 0 },
+      selectedRowKeys: [],
+      selectedRows: [],
+      sorter: {},
+      tableData: [],
+    });
+    expect(preset.schema).toMatchObject({
+      kind: 'object',
+      properties: {
+        loading: { kind: 'boolean' },
+        pagination: {
+          kind: 'object',
+          properties: {
+            current: { kind: 'number' },
+            pageSize: { kind: 'number' },
+            total: { kind: 'number' },
+          },
+        },
+        selectedRowKeys: { kind: 'array', items: { kind: 'any' } },
+        selectedRows: {
+          kind: 'array',
+          items: { kind: 'object', properties: { id: { kind: 'number', required: true } } },
+        },
+        sorter: { kind: 'object', allowUnknownChildren: true },
+        tableData: {
+          kind: 'array',
+          items: { kind: 'object', properties: { id: { kind: 'number', required: true } } },
+        },
+      },
+    });
+  });
+
   it('anchors context detail panel to the sidebar sidecar host instead of the viewport', async () => {
     const schema: PageSchema = {
       id: 'page-1',
@@ -325,6 +458,242 @@ describe('PagePanel', () => {
         }),
       }),
     );
+  });
+
+  it('creates params from selected metadata fields', async () => {
+    const onPatchSchema = vi.fn();
+    const { pluginContext, execute } = createMetadataPluginContext();
+    renderWithSidecar(
+      {
+        id: 'page-1',
+        name: 'Page 1',
+        body: [],
+        params: {},
+      },
+      onPatchSchema,
+      pluginContext,
+    );
+
+    fireEvent.click(screen.getAllByTitle('新增')[0]!);
+    fireEvent.change(screen.getByPlaceholderText('参数名 (如 projectId)'), {
+      target: { value: 'filter' },
+    });
+    fireEvent.click(screen.getByTestId('page-context-create-mode-metadata'));
+    await waitFor(() => {
+      expect(execute).toHaveBeenCalledWith('locode.database.listMetadataTableOptions', undefined);
+    });
+    await waitFor(() => {
+      const select = screen.getByTestId('page-context-create-metadata-table') as HTMLSelectElement;
+      expect(select.options.length).toBeGreaterThan(1);
+    });
+    fireEvent.change(screen.getByTestId('page-context-create-metadata-table'), {
+      target: { value: 'employee' },
+    });
+    await screen.findByTestId('page-context-create-field-id');
+    fireEvent.click(screen.getByTestId('confirm-add-param'));
+
+    expect(onPatchSchema).toHaveBeenCalledWith(
+      expect.objectContaining({
+        params: { filter: {} },
+        paramsSchema: expect.objectContaining({
+          filter: expect.objectContaining({
+            kind: 'object',
+            properties: expect.objectContaining({
+              id: expect.objectContaining({
+                kind: 'number',
+                required: true,
+                source: { type: 'metadata-table', id: 'employee.id', label: '员工ID' },
+              }),
+              name: expect.objectContaining({
+                kind: 'string',
+                description: '员工姓名',
+              }),
+            }),
+          }),
+        }),
+      }),
+    );
+  });
+
+  it('creates state objects from selected metadata fields', async () => {
+    const onPatchSchema = vi.fn();
+    const { pluginContext } = createMetadataPluginContext();
+    renderWithSidecar(
+      {
+        id: 'page-1',
+        name: 'Page 1',
+        body: [],
+        state: {},
+      },
+      onPatchSchema,
+      pluginContext,
+    );
+
+    fireEvent.click(screen.getAllByTitle('新增')[1]!);
+    fireEvent.change(screen.getByPlaceholderText('变量名 (如 modalVisible)'), {
+      target: { value: 'employee' },
+    });
+    fireEvent.click(screen.getByTestId('page-context-create-mode-metadata'));
+    await waitFor(() => {
+      const select = screen.getByTestId('page-context-create-metadata-table') as HTMLSelectElement;
+      expect(select.options.length).toBeGreaterThan(1);
+    });
+    fireEvent.change(screen.getByTestId('page-context-create-metadata-table'), {
+      target: { value: 'employee' },
+    });
+    await screen.findByTestId('page-context-create-field-name');
+    fireEvent.click(screen.getByTestId('confirm-add-state'));
+
+    expect(onPatchSchema).toHaveBeenCalledWith(
+      expect.objectContaining({
+        state: expect.objectContaining({
+          employee: expect.objectContaining({
+            type: 'object',
+            default: {},
+            schema: expect.objectContaining({
+              kind: 'object',
+              properties: expect.objectContaining({
+                id: expect.objectContaining({ kind: 'number' }),
+                name: expect.objectContaining({ kind: 'string' }),
+              }),
+            }),
+          }),
+        }),
+      }),
+    );
+  });
+
+  it('creates table state templates and excludes unchecked metadata fields', async () => {
+    const onPatchSchema = vi.fn();
+    const { pluginContext } = createMetadataPluginContext();
+    renderWithSidecar(
+      {
+        id: 'page-1',
+        name: 'Page 1',
+        body: [],
+        state: {},
+      },
+      onPatchSchema,
+      pluginContext,
+    );
+
+    fireEvent.click(screen.getAllByTitle('新增')[1]!);
+    fireEvent.change(screen.getByPlaceholderText('变量名 (如 modalVisible)'), {
+      target: { value: 'employeeTable' },
+    });
+    fireEvent.click(screen.getByTestId('page-context-create-mode-table'));
+    await waitFor(() => {
+      const select = screen.getByTestId('page-context-create-metadata-table') as HTMLSelectElement;
+      expect(select.options.length).toBeGreaterThan(1);
+    });
+    fireEvent.change(screen.getByTestId('page-context-create-metadata-table'), {
+      target: { value: 'employee' },
+    });
+    const idField = (await screen.findByTestId('page-context-create-field-id')) as HTMLInputElement;
+    const nameField = screen.getByTestId('page-context-create-field-name') as HTMLInputElement;
+    expect(idField.checked).toBe(true);
+    expect(nameField.checked).toBe(true);
+    fireEvent.click(nameField);
+    fireEvent.click(screen.getByTestId('confirm-add-state'));
+
+    expect(onPatchSchema).toHaveBeenCalledWith(
+      expect.objectContaining({
+        state: expect.objectContaining({
+          employeeTable: expect.objectContaining({
+            type: 'object',
+            default: {
+              loading: false,
+              pagination: { current: 1, pageSize: 10, total: 0 },
+              selectedRowKeys: [],
+              selectedRows: [],
+              sorter: {},
+              tableData: [],
+            },
+            schema: expect.objectContaining({
+              kind: 'object',
+              properties: expect.objectContaining({
+                loading: expect.objectContaining({ kind: 'boolean' }),
+                pagination: expect.objectContaining({ kind: 'object' }),
+                selectedRowKeys: expect.objectContaining({ kind: 'array' }),
+                selectedRows: expect.objectContaining({
+                  kind: 'array',
+                  items: expect.objectContaining({
+                    properties: expect.objectContaining({
+                      id: expect.objectContaining({ kind: 'number' }),
+                    }),
+                  }),
+                }),
+                sorter: expect.objectContaining({ kind: 'object', allowUnknownChildren: true }),
+                tableData: expect.objectContaining({
+                  kind: 'array',
+                  items: expect.objectContaining({
+                    properties: expect.objectContaining({
+                      id: expect.objectContaining({ kind: 'number' }),
+                    }),
+                  }),
+                }),
+              }),
+            }),
+          }),
+        }),
+      }),
+    );
+    const patch = onPatchSchema.mock.calls[0]?.[0] as Partial<PageSchema>;
+    const tableDataSchema = patch.state?.employeeTable?.schema?.properties?.tableData;
+    expect(tableDataSchema?.items?.properties?.name).toBeUndefined();
+  });
+
+  it('prevents creating duplicate context names', () => {
+    const onPatchSchema = renderWithSidecar({
+      id: 'page-1',
+      name: 'Page 1',
+      body: [],
+      state: {
+        rows: { type: 'array', default: [], schema: { kind: 'array', items: { kind: 'any' } } },
+      },
+    });
+
+    fireEvent.click(screen.getAllByTitle('新增')[1]!);
+    fireEvent.change(screen.getByPlaceholderText('变量名 (如 modalVisible)'), {
+      target: { value: 'rows' },
+    });
+    expect(screen.getByText('已存在同名 State')).toBeInTheDocument();
+    expect(screen.getByTestId('confirm-add-state')).toBeDisabled();
+    fireEvent.click(screen.getByTestId('confirm-add-state'));
+    expect(onPatchSchema).not.toHaveBeenCalled();
+  });
+
+  it('shows metadata load errors and does not submit generated schema', async () => {
+    const onPatchSchema = vi.fn();
+    const { pluginContext } = createMetadataPluginContext({ schemaReject: true });
+    renderWithSidecar(
+      {
+        id: 'page-1',
+        name: 'Page 1',
+        body: [],
+        params: {},
+      },
+      onPatchSchema,
+      pluginContext,
+    );
+
+    fireEvent.click(screen.getAllByTitle('新增')[0]!);
+    fireEvent.change(screen.getByPlaceholderText('参数名 (如 projectId)'), {
+      target: { value: 'filter' },
+    });
+    fireEvent.click(screen.getByTestId('page-context-create-mode-metadata'));
+    await waitFor(() => {
+      const select = screen.getByTestId('page-context-create-metadata-table') as HTMLSelectElement;
+      expect(select.options.length).toBeGreaterThan(1);
+    });
+    fireEvent.change(screen.getByTestId('page-context-create-metadata-table'), {
+      target: { value: 'employee' },
+    });
+
+    expect(await screen.findByText('元数据字段加载失败')).toBeInTheDocument();
+    expect(screen.getByTestId('confirm-add-param')).toBeDisabled();
+    fireEvent.click(screen.getByTestId('confirm-add-param'));
+    expect(onPatchSchema).not.toHaveBeenCalled();
   });
 
   it('shows default value expanded and schema collapsed in readonly mode', async () => {

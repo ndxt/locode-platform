@@ -11,7 +11,8 @@ import {
   Trash2,
   Check,
   X,
-  Code
+  Code,
+  Search
 } from 'lucide-react';
 const LogicOverlay = React.lazy(() => import('@shenbi/editor-plugin-logic-flow').then(m => ({ default: m.LogicOverlay })));
 import { useTranslation } from '@shenbi/i18n';
@@ -28,6 +29,8 @@ import {
   type ComputedFieldDef,
   type DataSourceDef,
   type SyncToUrlDef,
+  type ContractCommandEnumOption,
+  type ContractCommandEnumResult,
 } from '@shenbi/schema';
 import { usePageDebugStore } from '../store/pageDebugStore';
 import { useDiagnosticStore } from '../store/diagnosticStore';
@@ -37,6 +40,11 @@ import {
   getContextSchemaSummary,
 } from '../context-schema-editor';
 import { mergePageContextValueSchemaWithDefaultValue } from './page-context-schema-merge';
+import {
+  createMetadataObjectContextSchema,
+  createTableStateContextPreset,
+  getMetadataSchemaFields,
+} from './page-context-schema-presets';
 import { PageContextSchemaTreeEditor } from './PageContextSchemaTreeEditor';
 import { PanelSidecarPortal } from '../ui/PanelSidecar';
 
@@ -199,6 +207,54 @@ function createSchemaForTypedDefault(
   );
 }
 
+type ContextCreateTarget = 'state' | 'param';
+type ContextCreateMode = 'manual' | 'metadata' | 'table';
+type HostCommandExecute = (commandId: string, payload?: unknown) => Promise<unknown>;
+
+function isEnumPrimitiveValue(value: unknown): value is string | number | boolean {
+  return (
+    typeof value === 'string'
+    || typeof value === 'number'
+    || typeof value === 'boolean'
+  );
+}
+
+function isCommandEnumOption(value: unknown): value is ContractCommandEnumOption {
+  return Boolean(
+    value
+    && typeof value === 'object'
+    && 'value' in value
+    && isEnumPrimitiveValue((value as { value?: unknown }).value)
+    && typeof (value as { label?: unknown }).label === 'string',
+  );
+}
+
+function normalizeCommandEnumResult(value: unknown): ContractCommandEnumResult {
+  if (!value || typeof value !== 'object' || !Array.isArray((value as { options?: unknown[] }).options)) {
+    return { options: [] };
+  }
+  return {
+    options: (value as { options: unknown[] }).options
+      .filter((option): option is ContractCommandEnumOption => isCommandEnumOption(option))
+      .map((option) => ({
+        value: option.value,
+        label: option.label,
+        ...(typeof option.groupLabel === 'string' && option.groupLabel.trim()
+          ? { groupLabel: option.groupLabel.trim() }
+          : {}),
+        ...(option.disabled === true ? { disabled: true } : {}),
+      })),
+  };
+}
+
+function isContextValueSchema(value: unknown): value is ContextValueSchema {
+  return Boolean(
+    value
+    && typeof value === 'object'
+    && typeof (value as { kind?: unknown }).kind === 'string',
+  );
+}
+
 function formatMethodIo(method: MethodDef): string {
   const paramsCount = new Set([
     ...(method.params ?? []),
@@ -232,32 +288,30 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
     return state.files[debugFileId]?.currentActionKey ?? null;
   });
 
-
-
-  const [addingState, setAddingState] = useState(false);
-  const [newStateKey, setNewStateKey] = useState('');
-  const [newStateDefault, setNewStateDefault] = useState('');
-  const [newStateType, setNewStateType] = useState<ContextValueSchemaKind>('string');
-
-  const [addingParam, setAddingParam] = useState(false);
-  const [newParamKey, setNewParamKey] = useState('');
-  const [newParamDefault, setNewParamDefault] = useState('');
-  const [newParamType, setNewParamType] = useState<ContextValueSchemaKind>('string');
-
   const [addingMethod, setAddingMethod] = useState(false);
   const [newMethodName, setNewMethodName] = useState('');
 
   const [activeMethodId, setActiveMethodId] = useState<string | null>(null);
   const [activeStateKey, setActiveStateKey] = useState<string | null>(null);
   const [activeParamKey, setActiveParamKey] = useState<string | null>(null);
+  const [createTarget, setCreateTarget] = useState<ContextCreateTarget | null>(null);
 
   const handleOpenOverlay = (type: 'method' | 'state' | 'param', id: string) => {
+    setCreateTarget(null);
     setActiveMethodId(type === 'method' ? `method:${id}` : null);
     setActiveStateKey(type === 'state' ? id : null);
     setActiveParamKey(type === 'param' ? id : null);
   };
 
+  const handleOpenCreateOverlay = (target: ContextCreateTarget) => {
+    setCreateTarget(target);
+    setActiveMethodId(null);
+    setActiveStateKey(null);
+    setActiveParamKey(null);
+  };
+
   const handleCloseOverlay = () => {
+    setCreateTarget(null);
     setActiveMethodId(null);
     setActiveStateKey(null);
     setActiveParamKey(null);
@@ -291,67 +345,12 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
     return ak.localeCompare(bk);
   });
   const methodEntries = sortEntriesByKey(Object.entries(schema.methods ?? {}));
-  const newParamDefaultResult = parseTypedDefaultInput(newParamDefault, newParamType);
-  const newStateDefaultResult = parseTypedDefaultInput(newStateDefault, newStateType);
-
-  // Handlers for State CRUD
-  const handleAddState = () => {
-    if (!newStateKey.trim()) return;
-    if (!onPatchSchema) return;
-    if (newStateDefaultResult.error) return;
-
-    const key = newStateKey.trim();
-    const parsedDefault = newStateDefaultResult.value;
-
-    const inferredSchema = createSchemaForTypedDefault(newStateType, key, parsedDefault);
-    onPatchSchema({
-      state: {
-        ...(schema.state ?? {}),
-        [key]: {
-          type: newStateType,
-          default: parsedDefault,
-          schema: inferredSchema,
-        },
-      },
-    });
-
-    setAddingState(false);
-    setNewStateKey('');
-    setNewStateDefault('');
-    setNewStateType('string');
-  };
 
   const handleDeleteState = (key: string) => {
     if (!onPatchSchema) return;
     const newState = { ...(schema.state ?? {}) };
     delete newState[key];
     onPatchSchema({ state: newState });
-  };
-
-  const handleAddParam = () => {
-    if (!newParamKey.trim()) return;
-    if (!onPatchSchema) return;
-    if (newParamDefaultResult.error) return;
-
-    const key = newParamKey.trim();
-    const parsedDefault = newParamDefaultResult.value;
-    const inferredSchema = createSchemaForTypedDefault(newParamType, key, parsedDefault);
-
-    onPatchSchema({
-      params: {
-        ...(schema.params ?? {}),
-        [key]: parsedDefault,
-      },
-      paramsSchema: {
-        ...(schema.paramsSchema ?? {}),
-        [key]: inferredSchema,
-      },
-    });
-
-    setAddingParam(false);
-    setNewParamKey('');
-    setNewParamDefault('');
-    setNewParamType('string');
   };
 
   const handleDeleteParam = (key: string) => {
@@ -405,9 +404,9 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
           title={t('pagePanel.params', { defaultValue: '页面参数 (Params)' })}
           icon={<Database size={14} strokeWidth={1.5} className="text-primary" />}
           count={paramsEntries.length}
-          onAdd={onPatchSchema ? () => setAddingParam(true) : undefined}
+          onAdd={onPatchSchema ? () => handleOpenCreateOverlay('param') : undefined}
         >
-          {paramsEntries.length === 0 && !addingParam ? (
+          {paramsEntries.length === 0 ? (
             <EmptyHint text={t('pagePanel.empty', { category: t('pagePanel.params'), defaultValue: '暂无页面参数' })} />
           ) : (
             <>
@@ -421,67 +420,6 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
                   onDelete={onPatchSchema ? () => handleDeleteParam(name) : undefined}
                 />
               ))}
-              {addingParam && (
-                <div className="flex flex-col gap-1.5 p-2 bg-text-primary/5 rounded-md border border-primary/30 shadow-inner">
-                  <input
-                    autoFocus
-                    type="text"
-                    placeholder={t('pagePanel.paramPlaceholder', { defaultValue: '参数名 (如 projectId)' })}
-                    value={newParamKey}
-                    onChange={(e) => setNewParamKey(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') handleAddParam();
-                      if (e.key === 'Escape') setAddingParam(false);
-                    }}
-                    className={compactAddFieldInputClass}
-                  />
-                  <select
-                    data-testid="new-param-type"
-                    value={newParamType}
-                    onChange={(event) => {
-                      const nextType = event.target.value as ContextValueSchemaKind;
-                      setNewParamType(nextType);
-                      if (!newParamDefault.trim()) {
-                        setNewParamDefault(defaultInputTextForKind(nextType));
-                      }
-                    }}
-                    className={compactAddFieldInputClass}
-                  >
-                    {ADDABLE_CONTEXT_KINDS.map((kind) => (
-                      <option key={kind} value={kind}>
-                        {kind}
-                      </option>
-                    ))}
-                  </select>
-                  <ExpressionInput
-                    value={newParamDefault}
-                    onChange={(text) => setNewParamDefault(text)}
-                    schema={schema}
-                    singleLine={true}
-                    placeholder={t('pagePanel.defaultValuePlaceholder', { defaultValue: '默认值 (可选，支持JSON)' })}
-                    className={compactAddExpressionClass}
-                  />
-                  {newParamDefaultResult.error ? (
-                    <div className="text-[10px] text-danger">{newParamDefaultResult.error}</div>
-                  ) : null}
-                  <div className="flex gap-1 justify-end mt-1">
-                    <button
-                      onClick={() => setAddingParam(false)}
-                      className="p-1 hover:bg-bg-panel rounded text-text-secondary hover:text-text-primary transition-colors"
-                    >
-                      <X size={12} strokeWidth={2} />
-                    </button>
-                    <button
-                      data-testid="confirm-add-param"
-                      onClick={handleAddParam}
-                      disabled={!newParamKey.trim() || Boolean(newParamDefaultResult.error)}
-                      className="p-1 hover:bg-primary/20 bg-primary/10 rounded text-primary transition-colors disabled:opacity-50 disabled:pointer-events-none"
-                    >
-                      <Check size={12} strokeWidth={2} />
-                    </button>
-                  </div>
-                </div>
-              )}
             </>
           )}
         </DataGroup>
@@ -491,9 +429,9 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
           title={t('pagePanel.stateData')}
           icon={<Activity size={14} strokeWidth={1.5} className="text-green-500" />}
           count={stateEntries.length}
-          onAdd={onPatchSchema ? () => setAddingState(true) : undefined}
+          onAdd={onPatchSchema ? () => handleOpenCreateOverlay('state') : undefined}
         >
-          {stateEntries.length === 0 && !addingState ? (
+          {stateEntries.length === 0 ? (
             <EmptyHint text={t('pagePanel.empty', { category: t('pagePanel.stateData'), defaultValue: '暂无状态数据' })} />
           ) : (
             <>
@@ -507,67 +445,6 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
                   onDelete={onPatchSchema ? () => handleDeleteState(name) : undefined}
                 />
               ))}
-              {addingState && (
-                <div className="flex flex-col gap-1.5 p-2 bg-text-primary/5 rounded-md border border-primary/30 shadow-inner">
-                  <input
-                    autoFocus
-                    type="text"
-                    placeholder={t('pagePanel.statePlaceholder', { defaultValue: '变量名 (如 modalVisible)' })}
-                    value={newStateKey}
-                    onChange={(e) => setNewStateKey(e.target.value)}
-                    onKeyDown={(e) => {
-                      if (e.key === 'Enter') handleAddState();
-                      if (e.key === 'Escape') setAddingState(false);
-                    }}
-                    className={compactAddFieldInputClass}
-                  />
-                  <select
-                    data-testid="new-state-type"
-                    value={newStateType}
-                    onChange={(event) => {
-                      const nextType = event.target.value as ContextValueSchemaKind;
-                      setNewStateType(nextType);
-                      if (!newStateDefault.trim()) {
-                        setNewStateDefault(defaultInputTextForKind(nextType));
-                      }
-                    }}
-                    className={compactAddFieldInputClass}
-                  >
-                    {ADDABLE_CONTEXT_KINDS.map((kind) => (
-                      <option key={kind} value={kind}>
-                        {kind}
-                      </option>
-                    ))}
-                  </select>
-                  <ExpressionInput
-                    value={newStateDefault}
-                    onChange={(text) => setNewStateDefault(text)}
-                    schema={schema}
-                    singleLine={true}
-                    placeholder={t('pagePanel.defaultValuePlaceholder', { defaultValue: '默认值 (可选，支持JSON)' })}
-                    className={compactAddExpressionClass}
-                  />
-                  {newStateDefaultResult.error ? (
-                    <div className="text-[10px] text-danger">{newStateDefaultResult.error}</div>
-                  ) : null}
-                  <div className="flex gap-1 justify-end mt-1">
-                    <button
-                      onClick={() => setAddingState(false)}
-                      className="p-1 hover:bg-bg-panel rounded text-text-secondary hover:text-text-primary transition-colors"
-                    >
-                      <X size={12} strokeWidth={2} />
-                    </button>
-                    <button
-                      data-testid="confirm-add-state"
-                      onClick={handleAddState}
-                      disabled={!newStateKey.trim() || Boolean(newStateDefaultResult.error)}
-                      className="p-1 hover:bg-primary/20 bg-primary/10 rounded text-primary transition-colors disabled:opacity-50 disabled:pointer-events-none"
-                    >
-                      <Check size={12} strokeWidth={2} />
-                    </button>
-                  </div>
-                </div>
-              )}
             </>
           )}
         </DataGroup>
@@ -686,13 +563,21 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
       </div>
 
       {/* Logic Overlay / Variable Editor Panel */}
-      {(activeMethodId || activeStateKey || activeParamKey) && (
+      {(createTarget || activeMethodId || activeStateKey || activeParamKey) && (
         <PanelSidecarPortal
           testId="page-context-detail-panel"
-          width={activeMethodId ? 'min(760px, calc(100vw - 360px))' : '360px'}
+          width={activeMethodId ? 'min(760px, calc(100vw - 360px))' : createTarget ? '420px' : '360px'}
           maxWidth="calc(100vw - 280px)"
         >
-          {activeMethodId ? (
+          {createTarget ? (
+            <ContextValueCreatePanel
+              target={createTarget}
+              schema={schema}
+              onPatchSchema={onPatchSchema}
+              pluginContext={pluginContext}
+              onClose={handleCloseOverlay}
+            />
+          ) : activeMethodId ? (
             <React.Suspense fallback={<div className="flex h-full items-center justify-center text-[12px] text-text-secondary/50">加载逻辑流面板中...</div>}>
               <LogicOverlay
                 schema={schema}
@@ -726,6 +611,479 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
         </PanelSidecarPortal>
       )}
 
+    </div>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Context Value Create Panel
+// ---------------------------------------------------------------------------
+
+function ContextValueCreatePanel({
+  target,
+  schema,
+  onPatchSchema,
+  pluginContext,
+  onClose,
+}: {
+  target: ContextCreateTarget;
+  schema: PageSchema;
+  onPatchSchema?: ((patch: Partial<PageSchema>) => void) | undefined;
+  pluginContext?: any | undefined;
+  onClose: () => void;
+}) {
+  const [mode, setMode] = useState<ContextCreateMode>('manual');
+  const [name, setName] = useState('');
+  const [manualType, setManualType] = useState<ContextValueSchemaKind>('string');
+  const [manualDefault, setManualDefault] = useState('');
+  const [tableOptions, setTableOptions] = useState<ContractCommandEnumOption[]>([]);
+  const [tableOptionsLoading, setTableOptionsLoading] = useState(false);
+  const [tableOptionsError, setTableOptionsError] = useState<string | null>(null);
+  const [selectedTableId, setSelectedTableId] = useState('');
+  const [metadataSchema, setMetadataSchema] = useState<ContextValueSchema | null>(null);
+  const [metadataSchemaLoading, setMetadataSchemaLoading] = useState(false);
+  const [metadataSchemaError, setMetadataSchemaError] = useState<string | null>(null);
+  const [selectedFieldKeys, setSelectedFieldKeys] = useState<Set<string>>(() => new Set());
+  const [fieldSearch, setFieldSearch] = useState('');
+
+  const executeCommand = pluginContext?.commands?.execute as HostCommandExecute | undefined;
+  const manualDefaultResult = parseTypedDefaultInput(manualDefault, manualType);
+  const nameKey = name.trim();
+  const existingNames = target === 'state' ? schema.state ?? {} : schema.params ?? {};
+  const duplicateName = Boolean(nameKey && Object.prototype.hasOwnProperty.call(existingNames, nameKey));
+  const metadataMode = mode === 'metadata' || mode === 'table';
+  const metadataFields = useMemo(() => getMetadataSchemaFields(metadataSchema ?? undefined), [metadataSchema]);
+  const visibleMetadataFields = useMemo(() => {
+    const query = fieldSearch.trim().toLowerCase();
+    if (!query) {
+      return metadataFields;
+    }
+    return metadataFields.filter((field) => {
+      return (
+        field.key.toLowerCase().includes(query)
+        || (field.label ?? '').toLowerCase().includes(query)
+        || (field.description ?? '').toLowerCase().includes(query)
+      );
+    });
+  }, [fieldSearch, metadataFields]);
+
+  useEffect(() => {
+    if (target === 'param' && mode === 'table') {
+      setMode('manual');
+    }
+  }, [mode, target]);
+
+  useEffect(() => {
+    if (!metadataMode) {
+      return undefined;
+    }
+    if (!executeCommand) {
+      setTableOptions([]);
+      setTableOptionsError('当前宿主命令服务不可用');
+      return undefined;
+    }
+
+    let cancelled = false;
+    setTableOptionsLoading(true);
+    setTableOptionsError(null);
+    void Promise.resolve(executeCommand('locode.database.listMetadataTableOptions', undefined))
+      .then((result) => {
+        if (cancelled) return;
+        setTableOptions(normalizeCommandEnumResult(result).options);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setTableOptions([]);
+        setTableOptionsError('元数据表加载失败');
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setTableOptionsLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [executeCommand, metadataMode]);
+
+  useEffect(() => {
+    if (!metadataMode || !selectedTableId) {
+      setMetadataSchema(null);
+      setMetadataSchemaError(null);
+      setSelectedFieldKeys(new Set());
+      return undefined;
+    }
+    if (!executeCommand) {
+      setMetadataSchema(null);
+      setMetadataSchemaError('当前宿主命令服务不可用');
+      return undefined;
+    }
+
+    let cancelled = false;
+    setMetadataSchemaLoading(true);
+    setMetadataSchemaError(null);
+    void Promise.resolve(executeCommand('locode.database.getMetadataTableSchema', { tableId: selectedTableId }))
+      .then((result) => {
+        if (cancelled) return;
+        if (isContextValueSchema(result)) {
+          setMetadataSchema(result);
+          setSelectedFieldKeys(new Set(getMetadataSchemaFields(result).map((field) => field.key)));
+        } else {
+          setMetadataSchema(null);
+          setSelectedFieldKeys(new Set());
+          setMetadataSchemaError('元数据表 Schema 无效');
+        }
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setMetadataSchema(null);
+        setSelectedFieldKeys(new Set());
+        setMetadataSchemaError('元数据字段加载失败');
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setMetadataSchemaLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [executeCommand, metadataMode, selectedTableId]);
+
+  useEffect(() => {
+    setSelectedFieldKeys(new Set(getMetadataSchemaFields(metadataSchema ?? undefined).map((field) => field.key)));
+  }, [metadataSchema]);
+
+  const createMetadataSchema = () => {
+    if (!metadataSchema) {
+      return undefined;
+    }
+    return createMetadataObjectContextSchema(metadataSchema, selectedFieldKeys);
+  };
+
+  const handleSubmit = () => {
+    if (!onPatchSchema || !nameKey || duplicateName) return;
+
+    if (mode === 'manual') {
+      if (manualDefaultResult.error) return;
+      const parsedDefault = manualDefaultResult.value;
+      const inferredSchema = createSchemaForTypedDefault(manualType, nameKey, parsedDefault);
+      if (target === 'state') {
+        onPatchSchema({
+          state: {
+            ...(schema.state ?? {}),
+            [nameKey]: {
+              type: manualType,
+              default: parsedDefault,
+              schema: inferredSchema,
+            },
+          },
+        });
+      } else {
+        onPatchSchema({
+          params: {
+            ...(schema.params ?? {}),
+            [nameKey]: parsedDefault,
+          },
+          paramsSchema: {
+            ...(schema.paramsSchema ?? {}),
+            [nameKey]: inferredSchema,
+          },
+        });
+      }
+      onClose();
+      return;
+    }
+
+    const objectSchema = createMetadataSchema();
+    if (!objectSchema || selectedFieldKeys.size === 0) {
+      return;
+    }
+    if (mode === 'table') {
+      const preset = createTableStateContextPreset(objectSchema);
+      onPatchSchema({
+        state: {
+          ...(schema.state ?? {}),
+          [nameKey]: {
+            type: 'object',
+            default: preset.defaultValue,
+            schema: preset.schema,
+          },
+        },
+      });
+      onClose();
+      return;
+    }
+
+    if (target === 'state') {
+      onPatchSchema({
+        state: {
+          ...(schema.state ?? {}),
+          [nameKey]: {
+            type: 'object',
+            default: {},
+            schema: objectSchema,
+          },
+        },
+      });
+    } else {
+      onPatchSchema({
+        params: {
+          ...(schema.params ?? {}),
+          [nameKey]: {},
+        },
+        paramsSchema: {
+          ...(schema.paramsSchema ?? {}),
+          [nameKey]: objectSchema,
+        },
+      });
+    }
+    onClose();
+  };
+
+  const metadataSubmitDisabled =
+    !nameKey
+    || duplicateName
+    || !selectedTableId
+    || !metadataSchema
+    || metadataSchemaLoading
+    || selectedFieldKeys.size === 0
+    || Boolean(metadataSchemaError);
+  const submitDisabled =
+    mode === 'manual'
+      ? !nameKey || duplicateName || Boolean(manualDefaultResult.error)
+      : metadataSubmitDisabled;
+  const modeOptions: Array<{ value: ContextCreateMode; label: string }> =
+    target === 'state'
+      ? [
+          { value: 'manual', label: '手动' },
+          { value: 'metadata', label: '元数据对象' },
+          { value: 'table', label: '表格状态' },
+        ]
+      : [
+          { value: 'manual', label: '手动' },
+          { value: 'metadata', label: '元数据对象' },
+        ];
+
+  return (
+    <div className="flex h-full flex-col bg-bg-panel border-l border-border-ide">
+      <div className="h-10 flex shrink-0 items-center justify-between border-b border-border-ide bg-bg-sidebar px-3">
+        <div className="flex items-center gap-2">
+          {target === 'state' ? (
+            <Activity size={14} className="text-green-500" />
+          ) : (
+            <Database size={14} className="text-primary" />
+          )}
+          <span className="text-[13px] font-medium">
+            {target === 'state' ? '新增状态数据' : '新增页面参数'}
+          </span>
+        </div>
+        <button type="button" onClick={onClose} className="rounded p-1 hover:bg-text-primary/5">
+          <X size={14} />
+        </button>
+      </div>
+
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3 text-[11px]">
+        <div className="flex rounded border border-border-ide/70 bg-bg-sidebar p-0.5">
+          {modeOptions.map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              data-testid={`page-context-create-mode-${option.value}`}
+              onClick={() => setMode(option.value)}
+              className={`h-[26px] flex-1 rounded-sm px-2 text-[11px] ${
+                mode === option.value
+                  ? 'bg-primary/10 text-primary'
+                  : 'text-text-secondary hover:bg-text-primary/5'
+              }`}
+            >
+              {option.label}
+            </button>
+          ))}
+        </div>
+
+        <div className="flex flex-col gap-1.5">
+          <label className="text-[11px] font-medium text-text-secondary">名称</label>
+          <input
+            autoFocus
+            type="text"
+            placeholder={target === 'state' ? '变量名 (如 modalVisible)' : '参数名 (如 projectId)'}
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            className={compactAddFieldInputClass}
+          />
+          {duplicateName ? (
+            <div className="text-[10px] text-danger">已存在同名 {target === 'state' ? 'State' : 'Param'}</div>
+          ) : null}
+        </div>
+
+        {mode === 'manual' ? (
+          <div className="flex flex-col gap-2">
+            <select
+              data-testid={target === 'state' ? 'new-state-type' : 'new-param-type'}
+              value={manualType}
+              onChange={(event) => {
+                const nextType = event.target.value as ContextValueSchemaKind;
+                setManualType(nextType);
+                if (!manualDefault.trim()) {
+                  setManualDefault(defaultInputTextForKind(nextType));
+                }
+              }}
+              className={compactAddFieldInputClass}
+            >
+              {ADDABLE_CONTEXT_KINDS.map((kind) => (
+                <option key={kind} value={kind}>
+                  {kind}
+                </option>
+              ))}
+            </select>
+            <ExpressionInput
+              value={manualDefault}
+              onChange={(text) => setManualDefault(text)}
+              schema={schema}
+              singleLine={true}
+              placeholder="默认值 (可选，支持JSON)"
+              className={compactAddExpressionClass}
+            />
+            {manualDefaultResult.error ? (
+              <div className="text-[10px] text-danger">{manualDefaultResult.error}</div>
+            ) : null}
+          </div>
+        ) : (
+          <div className="flex min-h-0 flex-col gap-2">
+            <select
+              data-testid="page-context-create-metadata-table"
+              value={selectedTableId}
+              onChange={(event) => setSelectedTableId(event.target.value)}
+              className={compactAddFieldInputClass}
+            >
+              <option value="">
+                {tableOptionsLoading ? '加载元数据表中...' : '选择元数据表'}
+              </option>
+              {tableOptions.map((option) => (
+                <option key={String(option.value)} value={String(option.value)} disabled={option.disabled}>
+                  {option.groupLabel ? `${option.groupLabel} / ${option.label}` : option.label}
+                </option>
+              ))}
+            </select>
+            {tableOptionsError ? (
+              <div className="text-[10px] text-danger">{tableOptionsError}</div>
+            ) : null}
+            {!tableOptionsLoading && !tableOptionsError && tableOptions.length === 0 ? (
+              <div className="rounded border border-border-ide/60 bg-bg-sidebar/40 px-2 py-4 text-center text-[11px] text-text-secondary/70">
+                暂无可用元数据表
+              </div>
+            ) : null}
+            {metadataSchemaError ? (
+              <div className="text-[10px] text-danger">{metadataSchemaError}</div>
+            ) : null}
+
+            {selectedTableId ? (
+              <div className="flex min-h-0 flex-col gap-2 rounded border border-border-ide/60 bg-bg-sidebar/30 p-2">
+                <div className="flex items-center gap-1.5">
+                  <Search size={12} className="text-text-secondary" />
+                  <input
+                    value={fieldSearch}
+                    onChange={(event) => setFieldSearch(event.target.value)}
+                    placeholder="搜索字段"
+                    className="h-[24px] min-w-0 flex-1 rounded border border-border-ide bg-bg-sidebar px-1.5 text-[10px] outline-none focus:border-primary"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setSelectedFieldKeys(new Set(metadataFields.map((field) => field.key)))}
+                    className="h-[24px] rounded px-1.5 text-[10px] text-primary hover:bg-primary/10"
+                  >
+                    全选
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedFieldKeys(new Set())}
+                    className="h-[24px] rounded px-1.5 text-[10px] text-text-secondary hover:bg-text-primary/5"
+                  >
+                    清空
+                  </button>
+                </div>
+                <div className="text-[10px] text-text-secondary/70">
+                  已选 {selectedFieldKeys.size} / {metadataFields.length}
+                </div>
+                <div className="max-h-[260px] min-h-[120px] overflow-y-auto rounded border border-border-ide/50 bg-bg-panel">
+                  {metadataSchemaLoading ? (
+                    <div className="px-2 py-4 text-center text-[11px] text-text-secondary/70">
+                      加载字段中...
+                    </div>
+                  ) : visibleMetadataFields.length > 0 ? (
+                    visibleMetadataFields.map((field) => (
+                      <label
+                        key={field.key}
+                        className="flex cursor-pointer items-start gap-2 border-b border-border-ide/40 px-2 py-1.5 last:border-b-0 hover:bg-text-primary/[0.03]"
+                      >
+                        <input
+                          type="checkbox"
+                          data-testid={`page-context-create-field-${field.key}`}
+                          checked={selectedFieldKeys.has(field.key)}
+                          onChange={(event) => {
+                            setSelectedFieldKeys((current) => {
+                              const next = new Set(current);
+                              if (event.target.checked) {
+                                next.add(field.key);
+                              } else {
+                                next.delete(field.key);
+                              }
+                              return next;
+                            });
+                          }}
+                          className="mt-0.5"
+                        />
+                        <span className="min-w-0 flex-1">
+                          <span className="flex min-w-0 items-center gap-1.5">
+                            <span className="truncate font-mono text-[11px] text-primary">{field.key}</span>
+                            <span className="shrink-0 rounded bg-text-primary/5 px-1 text-[10px] text-text-secondary">
+                              {field.schema.kind}
+                            </span>
+                            {field.required ? (
+                              <span className="shrink-0 text-[10px] text-danger">必填</span>
+                            ) : null}
+                          </span>
+                          {field.label || field.description ? (
+                            <span className="mt-0.5 block truncate text-[10px] text-text-secondary/70">
+                              {field.label ?? field.description}
+                            </span>
+                          ) : null}
+                        </span>
+                      </label>
+                    ))
+                  ) : (
+                    <div className="px-2 py-4 text-center text-[11px] text-text-secondary/70">
+                      暂无可选字段
+                    </div>
+                  )}
+                </div>
+              </div>
+            ) : null}
+          </div>
+        )}
+      </div>
+
+      <div className="flex h-10 shrink-0 items-center justify-end gap-1 border-t border-border-ide bg-bg-sidebar px-3">
+        <button
+          type="button"
+          onClick={onClose}
+          className="rounded px-2 py-1 text-[11px] text-text-secondary hover:bg-text-primary/5"
+        >
+          取消
+        </button>
+        <button
+          type="button"
+          data-testid={target === 'state' ? 'confirm-add-state' : 'confirm-add-param'}
+          onClick={handleSubmit}
+          disabled={submitDisabled}
+          className="rounded bg-primary/10 px-2 py-1 text-[11px] text-primary disabled:opacity-50"
+        >
+          创建
+        </button>
+      </div>
     </div>
   );
 }
