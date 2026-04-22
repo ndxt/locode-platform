@@ -1,0 +1,19 @@
+export type ApiParams = Record<string, unknown>;
+
+export type OrgUnitParams = {
+  topUnit: string;
+  unitCode: string;
+  [key: string]: unknown;
+};
+
+export type LdapSyncData = {
+  id: string | number;
+};
+
+export type CoreResponsePayload = {
+  code?: number;
+  message?: string;
+  data?: {
+    originMessage?: string;
+  };
+};

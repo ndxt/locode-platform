@@ -1,0 +1,42 @@
+{
+  "name": "@shenbi/admin",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --mode production",
+    "build": "tsc -p tsconfig.json --noEmit && vite build --mode testline",
+    "build:cloud": "tsc -p tsconfig.json --noEmit && vite build --mode cloud",
+    "type-check": "tsc -p tsconfig.json --noEmit",
+    "test": "node ./node_modules/vitest/vitest.mjs run --passWithNoTests"
+  },
+  "dependencies": {
+    "@ant-design/icons": "^6.1.0",
+    "@stomp/stompjs": "^7.3.0",
+    "antd": "^6.3.0",
+    "axios": "^1.13.2",
+    "crypto-js": "^4.2.0",
+    "dayjs": "^1.11.19",
+    "js-base64": "^3.7.8",
+    "lodash": "^4.17.21",
+    "monaco-editor": "^0.38.0",
+    "qs": "^6.14.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "react-router-dom": "^7.9.5",
+    "sockjs-client": "^1.6.1",
+    "zustand": "^5.0.8"
+  },
+  "devDependencies": {
+    "@types/crypto-js": "^4.2.2",
+    "@types/node": "^22.10.2",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "@types/sockjs-client": "^1.5.4",
+    "@vitejs/plugin-react": "^4.3.4",
+    "less": "^4.4.2",
+    "typescript": "^5.7.3",
+    "vite": "^6.0.0",
+    "vitest": "^4.1.0"
+  }
+}

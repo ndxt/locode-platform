@@ -1,0 +1,45 @@
+.login_bg {
+  display: flex;
+  flex: auto;
+  background: url('@/image/login_bg.png') no-repeat;
+  background-size: cover;
+  justify-content: center;
+  align-items: center;
+  position: relative;
+
+  &::after {
+    content: '开发平台';
+    color: #fff;
+    background: url('@/image/login_logo.png') no-repeat center left;
+    position: absolute;
+    left: 40px;
+    top: 30px;
+    font-size: 22px;
+    padding-left: 110px;
+  }
+
+  .login_form_panel {
+    width: 250px;
+    position: relative;
+    z-index: 1;
+
+    .ant-tabs {
+      margin-bottom: 8px;
+    }
+
+    .ant-tabs-tab {
+      font-size: 14px;
+      padding: 8px 10px;
+    }
+
+    .ant-tabs-tab + .ant-tabs-tab {
+      margin-left: 10px;
+    }
+
+    .other {
+      display: flex;
+      justify-content: space-evenly;
+      margin-top: 8px;
+    }
+  }
+}

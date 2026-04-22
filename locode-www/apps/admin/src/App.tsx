@@ -1,0 +1,40 @@
+import { ConfigProvider, message, notification, theme } from 'antd';
+import zhCN from 'antd/locale/zh_CN';
+import dayjs from 'dayjs';
+import 'dayjs/locale/zh-cn';
+import { useEffect, useMemo } from 'react';
+import { RouterProvider } from 'react-router-dom';
+import { appRouter } from '@/router';
+import { useStore } from '@/store';
+
+import './style.less';
+
+dayjs.locale('zh-cn');
+
+export default function App() {
+  const themeDark = useStore((state) => state.themeDark);
+
+  const locale = useMemo(() => zhCN, []);
+  const themeConfig = useMemo(
+    () => ({
+      algorithm: themeDark ? [theme.darkAlgorithm] : [],
+      token: {},
+    }),
+    [themeDark],
+  );
+
+  useEffect(() => {
+    message.config({ top: 30 });
+    notification.config({
+      duration: 10,
+      maxCount: 5,
+      placement: 'bottomRight',
+    });
+  }, []);
+
+  return (
+    <ConfigProvider locale={locale} theme={themeConfig}>
+      <RouterProvider router={appRouter} />
+    </ConfigProvider>
+  );
+}
