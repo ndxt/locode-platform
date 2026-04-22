@@ -112,6 +112,12 @@
     "updateType": "更新类型",
     "data": "数据内容",
     "databaseId": "数据源",
+    "querySql": "查询 SQL",
+    "firstRowAsObject": "首行作为对象",
+    "offlineFile": "输出离线文件",
+    "offlineFileFormat": "离线文件格式",
+    "isPaging": "分页查询",
+    "extraFilters": "额外过滤条件",
     "runSql": "执行 SQL",
     "isBatch": "批量执行",
     "runParams": "执行参数",
@@ -184,6 +190,11 @@
     "queryType": {
       "get": "单条查询",
       "list": "列表查询"
+    },
+    "offlineFileFormat": {
+      "csv": "CSV",
+      "json": "JSON",
+      "excel": "Excel"
     },
     "updateType": {
       "new": "新增",
@@ -294,6 +305,12 @@
     "updateType": "元数据更新方式，如 save、merge、delete。",
     "data": "更新节点写入或处理的数据内容。",
     "databaseId": "SQL 执行所使用的数据源标识。",
+    "querySql": "要执行的查询 SQL 文本。",
+    "firstRowAsObject": "是否只将第一行结果作为对象返回。",
+    "offlineFile": "是否把查询结果输出为离线文件。",
+    "offlineFileFormat": "离线文件的输出格式。",
+    "isPaging": "是否按分页模式执行查询。",
+    "extraFilters": "查询时追加的额外过滤条件映射。",
     "runSql": "要执行的 SQL 文本。",
     "isBatch": "是否按批量模式执行 SQL。",
     "runParams": "SQL 执行参数，单条或批量模式结构不同。",

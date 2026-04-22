@@ -15,6 +15,7 @@ import {
   createAnyContextSchema,
   createArrayContextSchema,
   createObjectContextSchema,
+  isContractPropVisible,
   resolveContextSchemaPath,
 } from '@shenbi/schema';
 import { applyGatewayMetaToDocument, isHttpGatewayTaskType } from './backend-flow';
@@ -91,6 +92,21 @@ function normalizeSetterConfig(prop: ContractProp) {
     return { type: prop.setter };
   }
   return prop.setter;
+}
+
+function isGatewayNodePropVisible(
+  prop: ContractProp | undefined,
+  props: Record<string, ContractProp>,
+  config: Record<string, unknown>,
+): boolean {
+  if (!prop) {
+    return true;
+  }
+  return isContractPropVisible(prop, {
+    props: config,
+    propsMeta: props,
+    defaultScope: 'props',
+  });
 }
 
 function areEnumValuesEqual(left: unknown, right: unknown): boolean {
@@ -310,6 +326,7 @@ function isMissingValue(value: unknown): boolean {
 
 const REQUIRED_NODE_FIELDS: Partial<Record<GatewayNodeKind, string[]>> = {
   query: ['tableId'],
+  'sql-query': ['databaseId', 'querySql'],
   update: ['tableId', 'data'],
   'sql-run': ['databaseId', 'runSql'],
   'call-module': ['optApiId'],
@@ -357,8 +374,12 @@ function collectRequiredNodeDiagnostics(
 ) {
   for (const node of document.nodes) {
     const requiredFields = REQUIRED_NODE_FIELDS[node.kind] ?? [];
+    const props = getNodeContract(node.kind).props ?? {};
     for (const field of requiredFields) {
       if (suppressedFields.has(createFieldAnchorKey(node.id, field))) {
+        continue;
+      }
+      if (!isGatewayNodePropVisible(props[field], props, node.config)) {
         continue;
       }
       if (isMissingValue(node.config[field])) {
@@ -388,6 +409,9 @@ async function collectCommandEnumDiagnostics(
     for (const [fieldKey, prop] of Object.entries(props)) {
       const setter = normalizeSetterConfig(prop);
       if (setter?.type !== 'commandEnum') {
+        continue;
+      }
+      if (!isGatewayNodePropVisible(prop, props, node.config)) {
         continue;
       }
 
@@ -621,6 +645,9 @@ function collectStructuredReferenceDiagnostics(
     }
 
     for (const [fieldKey, prop] of Object.entries(props)) {
+      if (!isGatewayNodePropVisible(prop, props, node.config)) {
+        continue;
+      }
       const rawValue = node.config[fieldKey];
       const setterType = typeof prop.setter === 'string' ? prop.setter : prop.setter?.type;
 
@@ -681,6 +708,7 @@ function collectStructuredReferenceDiagnostics(
 
       if ((setterType === 'objectList' || setterType === 'keyValueList') && Array.isArray(rawValue)) {
         const columns = typeof prop.setter === 'object' ? prop.setter.columns ?? [] : [];
+        const rowMeta = Object.fromEntries(columns.map((column) => [column.key, column.prop]));
         for (let rowIndex = 0; rowIndex < rawValue.length; rowIndex += 1) {
           const row = rawValue[rowIndex];
           if (!isRecord(row)) {
@@ -689,6 +717,15 @@ function collectStructuredReferenceDiagnostics(
           for (const column of columns) {
             const columnSetter = typeof column.prop.setter === 'string' ? column.prop.setter : column.prop.setter?.type;
             if (columnSetter !== 'variable' && columnSetter !== 'rightValue') {
+              continue;
+            }
+            if (!isContractPropVisible(column.prop, {
+              props: node.config,
+              propsMeta: props,
+              row,
+              rowMeta,
+              defaultScope: 'row',
+            })) {
               continue;
             }
             const reference = unwrapStructuredReference(row[column.key]);

@@ -112,6 +112,12 @@
     "updateType": "Update Type",
     "data": "Data",
     "databaseId": "Database",
+    "querySql": "Query SQL",
+    "firstRowAsObject": "First Row As Object",
+    "offlineFile": "Offline File",
+    "offlineFileFormat": "Offline File Format",
+    "isPaging": "Paging Query",
+    "extraFilters": "Extra Filters",
     "runSql": "Run SQL",
     "isBatch": "Batch Mode",
     "runParams": "Run Params",
@@ -184,6 +190,11 @@
     "queryType": {
       "get": "Get One",
       "list": "List"
+    },
+    "offlineFileFormat": {
+      "csv": "CSV",
+      "json": "JSON",
+      "excel": "Excel"
     },
     "updateType": {
       "new": "Create",
@@ -294,6 +305,12 @@
     "updateType": "Metadata update mode, such as save, merge, or delete.",
     "data": "Data payload written or processed by the update node.",
     "databaseId": "Data source identifier used by SQL execution.",
+    "querySql": "SQL query text to execute.",
+    "firstRowAsObject": "Whether to return only the first result row as an object.",
+    "offlineFile": "Whether to export query results as an offline file.",
+    "offlineFileFormat": "Output format for the offline file.",
+    "isPaging": "Whether to execute the query in paging mode.",
+    "extraFilters": "Additional filter mappings appended to the query.",
     "runSql": "SQL text to execute.",
     "isBatch": "Whether to execute SQL in batch mode.",
     "runParams": "Execution params for SQL; the shape depends on single or batch mode.",

@@ -538,6 +538,12 @@ const gatewayQueryTypeOptions = [
   enumOption('list', 'List'),
 ];
 
+const gatewayOfflineFileFormatOptions = [
+  enumOption('csv', 'CSV'),
+  enumOption('json', 'JSON'),
+  enumOption('excel', 'Excel'),
+];
+
 const gatewayUpdateTypeOptions = [
   enumOption('new', 'Create'),
   enumOption('update', 'Update'),
@@ -604,6 +610,80 @@ const gatewayFocusedProps: Partial<Record<GatewayComponentType, Record<string, C
       },
     },
   },
+  'Gateway.SqlQuery': {
+    databaseId: textProp('数据库ID, 必填', {
+      default: '',
+      required: true,
+      setter: {
+        type: 'commandEnum',
+        commandId: 'locode.database.listBoundResourceOptions',
+      },
+    }),
+    querySql: {
+      type: 'string',
+      default: '',
+      required: true,
+      description: '查询 SQL 文本',
+      setter: {
+        type: 'textarea',
+        placeholder: 'select * from demo where id = :id',
+      },
+    },
+    firstRowAsObject: booleanProp('是否将第一行作为对象返回，默认false', { default: false }),
+    offlineFile: booleanProp('是否输出离线文件，默认false', {
+      default: false,
+      dependsOn: { field: 'firstRowAsObject', op: 'falsy' },
+      resetOnHidden: 'default',
+    }),
+    offlineFileFormat: enumProp('离线文件格式：csv|json|excel，默认csv', gatewayOfflineFileFormatOptions, {
+      default: 'csv',
+      setter: 'enum',
+      dependsOn: { field: 'offlineFile', value: true },
+      resetOnHidden: 'default',
+    }),
+    isPaging: booleanProp('是否按分页查询，默认false', {
+      default: false,
+      dependsOn: { field: 'firstRowAsObject', op: 'falsy' },
+      resetOnHidden: 'default',
+    }),
+    isReturnPageInfo: booleanProp('是否返回分页数据，仅分页查询时有效，默认false', {
+      default: false,
+      dependsOn: {
+        all: [
+          { field: 'firstRowAsObject', op: 'falsy' },
+          { field: 'isPaging', value: true },
+        ],
+      },
+      resetOnHidden: 'default',
+    }),
+    isAppendRequestParams: booleanProp('是否将 HTTP 请求参数追加到查询条件，默认false', { default: false }),
+    queryParams: typedValueProp(
+      '查询参数 MAP，支持 pageNo 和 pageSize 分页参数',
+      {
+        valueKinds: ['constant', 'template', 'variable', 'json-string', 'json-string-template', 'list-as-map'],
+        defaultValue: {
+          __type__: 'list-as-map',
+          value: [],
+        },
+        columns: [
+          { key: 'key', label: '请求参数名', prop: textProp('请求参数名', { default: '' }) },
+        ],
+      },
+    ),
+    extraFilters: typedValueProp(
+      '额外过滤条件 MAP',
+      {
+        valueKinds: ['constant', 'template', 'variable', 'json-string', 'json-string-template', 'list-as-map'],
+        defaultValue: {
+          __type__: 'list-as-map',
+          value: [],
+        },
+        columns: [
+          { key: 'key', label: '过滤参数名', prop: textProp('过滤参数名', { default: '' }) },
+        ],
+      },
+    ),
+  },
   'Gateway.Branch': {
     conditions: branchConditionsProp,
     elseBranch: booleanProp('是否保留 else 分支出口', { default: true }),
@@ -613,16 +693,42 @@ const gatewayFocusedProps: Partial<Record<GatewayComponentType, Record<string, C
       default: 'forEach',
       setter: 'enum',
     }),
-    loopObject: expressionStringProp('forEach/traverseTree 的遍历对象，通常为数据集引用'),
-    source: expressionStringProp('兼容旧字段，等同 loopObject'),
-    rangeBegin: numberProp('range 起始值，默认0', { default: 0 }),
-    rangeEnd: numberProp('range 结束值（不包含），默认0', { default: 0 }),
-    rangeStep: numberProp('range 步长，默认1', { default: 1 }),
+    loopObject: {
+      ...expressionStringProp('forEach/traverseTree 的遍历对象，通常为数据集引用'),
+      dependsOn: { field: 'cycleType', op: 'in', values: ['forEach', 'traverseTree'] },
+      resetOnHidden: 'default',
+    },
+    source: {
+      ...expressionStringProp('兼容旧字段，等同 loopObject'),
+      dependsOn: { field: 'cycleType', op: 'in', values: ['forEach', 'traverseTree'] },
+      resetOnHidden: 'default',
+    },
+    rangeBegin: numberProp('range 起始值，默认0', {
+      default: 0,
+      dependsOn: { field: 'cycleType', value: 'range' },
+      resetOnHidden: 'default',
+    }),
+    rangeEnd: numberProp('range 结束值（不包含），默认0', {
+      default: 0,
+      dependsOn: { field: 'cycleType', value: 'range' },
+      resetOnHidden: 'default',
+    }),
+    rangeStep: numberProp('range 步长，默认1', {
+      default: 1,
+      dependsOn: { field: 'cycleType', value: 'range' },
+      resetOnHidden: 'default',
+    }),
     traverseType: enumProp('traverseTree 遍历方式：depthFirst|breadthFirst，默认depthFirst', gatewayTraverseTypeOptions, {
       default: 'depthFirst',
       setter: 'enum',
+      dependsOn: { field: 'cycleType', value: 'traverseTree' },
+      resetOnHidden: 'default',
     }),
-    childrenField: textProp('traverseTree 子节点字段名，默认children', { default: 'children' }),
+    childrenField: textProp('traverseTree 子节点字段名，默认children', {
+      default: 'children',
+      dependsOn: { field: 'cycleType', value: 'traverseTree' },
+      resetOnHidden: 'default',
+    }),
     maxLoopTimes: numberProp('最大循环次数，默认10000', { default: 10000 }),
   },
   'Gateway.LoopBreak': {
@@ -642,8 +748,15 @@ const gatewayFocusedProps: Partial<Record<GatewayComponentType, Record<string, C
     }),
     queryType: enumProp('查询类别：get|list，默认get', gatewayQueryTypeOptions, { default: 'get', setter: 'enum' }),
     desensitize: booleanProp('结果是否脱敏处理，默认false', { default: false }),
-    withChildrenDeep: numberProp('级联查询深度，仅 queryType=get 时有效，默认1', { default: 1 }),
-    isReturnPageInfo: booleanProp('是否返回分页数据，仅 queryType=list 时有效，默认false', { default: false }),
+    withChildrenDeep: numberProp('级联查询深度，仅 queryType=get 时有效，默认1', {
+      default: 1,
+      dependsOn: { field: 'queryType', value: 'get' },
+    }),
+    isReturnPageInfo: booleanProp('是否返回分页数据，仅 queryType=list 时有效，默认false', {
+      default: false,
+      dependsOn: { field: 'queryType', value: 'list' },
+      resetOnHidden: 'default',
+    }),
     isAppendRequestParams: booleanProp('是否将 HTTP 请求参数追加到查询条件，默认false', { default: false }),
     queryParams: typedValueProp(
       '查询参数 MAP，支持 pageNo 和 pageSize 分页参数',
@@ -887,6 +1000,7 @@ const sqlQueryContract: ComponentContract = {
   color: '#f59e0b',
   description: '执行 SQL 查询语句',
   version: COMPONENT_CONTRACT_V1_VERSION,
+  props: getFocusedProps('Gateway.SqlQuery'),
   ports: {
     inputs: [
       { id: 'params', label: '查询参数', dataType: 'object' },

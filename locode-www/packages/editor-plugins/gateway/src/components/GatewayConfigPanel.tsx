@@ -22,6 +22,23 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
+function mergeGatewayConfigPatches(
+  currentConfig: Record<string, unknown>,
+  ...patches: Array<Record<string, unknown>>
+): Record<string, unknown> {
+  const nextConfig = { ...currentConfig };
+  for (const patch of patches) {
+    for (const [key, value] of Object.entries(patch)) {
+      if (value === undefined) {
+        delete nextConfig[key];
+      } else {
+        nextConfig[key] = value;
+      }
+    }
+  }
+  return nextConfig;
+}
+
 function normalizeQueryParamsValue(value: unknown): unknown {
   if (isRecord(value) && value.__type__ === 'list-as-map' && Array.isArray(value.value)) {
     return value;
@@ -194,11 +211,7 @@ export function GatewayConfigPanel({
     const configPatch = { ...patch };
     delete configPatch.name;
     const normalizedPatch = normalizeGatewayPatch(kind, config, configPatch);
-    const nextConfig = {
-      ...config,
-      ...configPatch,
-      ...normalizedPatch,
-    };
+    const nextConfig = mergeGatewayConfigPatches(config, configPatch, normalizedPatch);
     if (nextLabel) {
       onUpdateConfig(nodeId, nextConfig, { label: nextLabel });
       return;

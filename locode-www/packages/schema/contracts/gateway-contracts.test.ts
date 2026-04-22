@@ -24,6 +24,7 @@ describe('gateway contracts align with backend templates', () => {
       { kind: 'loop-break', fileName: 'jumpCycle.json', omitKeys: ['endType'] },
       { kind: 'loop-continue', fileName: 'jumpCycle.json', omitKeys: ['endType'] },
       { kind: 'query', fileName: 'query.json' },
+      { kind: 'sql-query', fileName: 'sqlQuery.json' },
       { kind: 'update', fileName: 'update.json' },
       { kind: 'sql-run', fileName: 'sqlRun.json' },
       { kind: 'call-module', fileName: 'callModule.json' },
@@ -105,6 +106,33 @@ describe('gateway contracts align with backend templates', () => {
     expect(getGatewayContractByKind('script')?.props?.scriptType?.enum?.[0]).toEqual(
       expect.objectContaining({ value: 'python', label: 'Python' }),
     );
+  });
+
+  it('gateway conditional dependency metadata is declared for query, sql-query, and loop-start', () => {
+    const queryProps = getGatewayContractByKind('query')?.props ?? {};
+    expect(queryProps.withChildrenDeep?.dependsOn).toEqual({ field: 'queryType', value: 'get' });
+    expect(queryProps.isReturnPageInfo?.dependsOn).toEqual({ field: 'queryType', value: 'list' });
+    expect(queryProps.isReturnPageInfo?.resetOnHidden).toBe('default');
+
+    const sqlQueryProps = getGatewayContractByKind('sql-query')?.props ?? {};
+    expect(sqlQueryProps.offlineFile?.dependsOn).toEqual({ field: 'firstRowAsObject', op: 'falsy' });
+    expect(sqlQueryProps.offlineFileFormat?.dependsOn).toEqual({ field: 'offlineFile', value: true });
+    expect(sqlQueryProps.isReturnPageInfo?.dependsOn).toEqual({
+      all: [
+        { field: 'firstRowAsObject', op: 'falsy' },
+        { field: 'isPaging', value: true },
+      ],
+    });
+    expect(sqlQueryProps.isReturnPageInfo?.resetOnHidden).toBe('default');
+
+    const loopProps = getGatewayContractByKind('loop-start')?.props ?? {};
+    expect(loopProps.loopObject?.dependsOn).toEqual({
+      field: 'cycleType',
+      op: 'in',
+      values: ['forEach', 'traverseTree'],
+    });
+    expect(loopProps.rangeBegin?.dependsOn).toEqual({ field: 'cycleType', value: 'range' });
+    expect(loopProps.childrenField?.dependsOn).toEqual({ field: 'cycleType', value: 'traverseTree' });
   });
 
   it('data-definition shares the backend-aligned jsonValue field', () => {
