@@ -802,6 +802,7 @@ function ContextValueCreatePanel({
                   ? 'border-primary/40 bg-primary/10 text-primary'
                   : 'border-border-ide/60 bg-bg-sidebar/30 text-text-secondary hover:border-primary/20',
               ].join(' ')}
+              style={{ fontSize: 11 }}
             >
               <div className="flex items-center justify-center gap-1.5">
                 <Code size={13} />
@@ -819,6 +820,7 @@ function ContextValueCreatePanel({
                     ? 'border-primary/40 bg-primary/10 text-primary'
                     : 'border-border-ide/60 bg-bg-sidebar/30 text-text-secondary hover:border-primary/20',
                 ].join(' ')}
+                style={{ fontSize: 11 }}
               >
                 <div className="flex items-center justify-center gap-1.5">
                   <Component size={13} />
@@ -1096,6 +1098,7 @@ function VariableEditorPanel({
                     setPendingMetadataSchema(null);
                   }}
                   className="rounded px-2 py-1 text-[11px] text-text-secondary hover:bg-text-primary/5"
+                  style={{ fontSize: 11 }}
                 >
                   取消
                 </button>
@@ -1105,6 +1108,7 @@ function VariableEditorPanel({
                   onClick={handleApplyMetadataType}
                   disabled={!pendingMetadataSchema}
                   className="rounded bg-primary/10 px-2 py-1 text-[11px] text-primary disabled:opacity-50"
+                  style={{ fontSize: 11 }}
                 >
                   应用元数据类型
                 </button>
@@ -1476,7 +1480,8 @@ function DataItem({
               type="button"
               data-testid={`cancel-delete-${name}`}
               onClick={(e) => { e.stopPropagation(); setConfirmingDelete(false); }}
-              className="rounded px-2 py-1 text-[11px] font-sans text-text-secondary hover:bg-text-primary/5 transition-colors leading-none"
+              className="rounded px-2 py-1 font-sans text-text-secondary hover:bg-text-primary/5 transition-colors leading-none"
+              style={{ fontSize: 11 }}
             >
               取消
             </button>
@@ -1484,7 +1489,8 @@ function DataItem({
               type="button"
               data-testid={`confirm-delete-${name}`}
               onClick={(e) => { e.stopPropagation(); onDelete!(); }}
-              className="rounded bg-red-500/10 px-2 py-1 text-[11px] font-sans font-medium text-red-600 dark:text-red-400 hover:bg-red-500/20 transition-colors leading-none"
+              className="rounded bg-red-500/10 px-2 py-1 font-sans font-medium text-red-600 dark:text-red-400 hover:bg-red-500/20 transition-colors leading-none"
+              style={{ fontSize: 11 }}
             >
               {refCount > 0 ? `删除 (${refCount} 引用)` : '删除'}
             </button>
