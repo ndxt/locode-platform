@@ -10,8 +10,11 @@
      - `info`：`tableId`、`tableName`、`tableLabelName`，可选 `tableComment`。
      - `extends`：`id`、`type`(固定 `T-node`)、`x`、`y`、`tableTag`。
    - `relations`：每项包含 `info` 与 `extends`。
-     - `info`：`relationsName`、`parentTable`、`chileTable`、`relationsDesc`、`referenceColumns`。
-     - `referenceColumns`：`index`、`parentColumn`、`childColumn`、`key`。
+     - `info`：`relationName`、`relationComment`、`referenceColumns`、`syncToMetadata`。
+       - `relationName`：关联关系名称。
+       - `relationComment`：关联关系描述。
+       - `referenceColumns`：列映射数组，每项包含 `parentColumn`、`childColumn`。
+       - `syncToMetadata`：**布尔值**，是否同步此关联关系到元数据（发布时生效）。`true` 时发布模块表时会将此关联关系同步到元数据库；`false` 时仅在设计中保留，不同步到元数据。
      - `extends`：`id`、`type`(固定 `polyline`)、`sourceNodeId`、`targetNodeId`、`startPoint`、`endPoint`、`properties`、`text`、`pointsList`。
      - `properties`：`parentId`、`parentTable`、`chileId`、`chileTable`、`relationsName`、`relationsDesc`、`referenceColumns`、`id`、`tableType`(固定 `R`)、`projectName`。
      - `text`：`x`、`y`、`value`。
@@ -37,6 +40,37 @@ fieldType 类型列表
 - boolean
 - timestamp
 - enum
+
+## 关联关系中的 syncToMetadata 属性
+
+`syncToMetadata` 是关联关系（relations）中的一个重要属性，用于控制该关联关系是否在发布模块表时同步到元数据库。
+
+### 属性说明
+- **类型**：布尔值（true/false）
+- **默认值**：false
+- **作用**：
+  - `true`：发布模块表时，此关联关系会被同步到元数据库（MetaRelation），用于数据库 ORM 配置和数据权限控制
+  - `false`：关联关系仅在设计中保留，不会同步到元数据库
+
+### 使用场景
+- **设置为 true**：当关联关系需要在运行时被使用时，例如：
+  - 数据权限控制需要基于此关联关系
+  - ORM 框架需要此关联关系进行数据映射
+  - 业务逻辑需要通过此关联关系进行数据查询
+  
+- **设置为 false**：当关联关系仅用于设计参考时，例如：
+  - 临时的设计关系，不需要在运行时使用
+  - 逻辑关系，不对应实际的数据库外键
+
+### 发布流程
+当调用 `publishModuleTables()` 方法发布模块表时：
+1. 遍历模块中的所有表，发布表结构到元数据库
+2. 遍历模块中的所有关联关系
+3. 对于 `syncToMetadata=true` 的关联关系：
+   - 检查关联关系是否有效（父表、子表、列映射都存在）
+   - 如果有效，将其保存或更新到元数据库（MetaRelation）
+4. 对于 `syncToMetadata=false` 的关联关系：
+   - 跳过，不进行任何处理
 
 
 简洁示例
@@ -80,16 +114,13 @@ fieldType 类型列表
   "relations": [
     {
       "info": {
-        "relationsName": "T_ORDER - T_USER",
-        "parentTable": "T_ORDER",
-        "chileTable": "T_USER",
-        "relationsDesc": "",
+        "relationName": "T_ORDER - T_USER",
+        "relationComment": "",
+        "syncToMetadata": true,
         "referenceColumns": [
           {
-            "index": 1,
             "parentColumn": "USER_ID",
-            "childColumn": "USER_ID",
-            "key": 1
+            "childColumn": "USER_ID"
           }
         ]
       },
