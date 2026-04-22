@@ -237,41 +237,31 @@ public class QuerySqlOperation implements BizOperation {
         QueryAndNamedParams qnp = translateSql(sqlSen, params, bizOptNode, dataOptContext);
 
         QueryAndParams qap = QueryAndParams.createFromQueryAndNamedParams(qnp);
-        PreparedStatement stmt = null;
-        ResultSet rs = null;
-        try {
-            stmt = conn.prepareStatement(qap.getQuery());
+        try (PreparedStatement stmt = conn.prepareStatement(qap.getQuery())) {
             DatabaseAccess.setQueryStmtParameters(stmt, qap.getParams());
-            rs = stmt.executeQuery();
+            try (ResultSet rs = stmt.executeQuery()) {
+                ResultSetMetaData metaData = rs.getMetaData();
+                int columnCount = metaData.getColumnCount();
+                String[] fieldNames = new String[columnCount];
+                for (int i = 0; i < columnCount; i++) {
+                    fieldNames[i] = FieldType.mapPropName(metaData.getColumnLabel(i + 1));
+                }
+                String ext = resolveFileExtension(fileFormat);
+                String tempFilePath = SystemTempFileUtils.getRandomTempFilePath(ext);
 
-            ResultSetMetaData metaData = rs.getMetaData();
-            int columnCount = metaData.getColumnCount();
-            String[] fieldNames = new String[columnCount];
-            for (int i = 0; i < columnCount; i++) {
-                fieldNames[i] = FieldType.mapPropName(metaData.getColumnLabel(i + 1));
-            }
-            String ext = resolveFileExtension(fileFormat);
-            String tempFilePath = SystemTempFileUtils.getRandomTempFilePath(ext);
+                long rowCount = switch (fileFormat.toLowerCase()) {
+                    case "json" -> writeResultSetToJson(rs, fieldNames, columnCount, tempFilePath);
+                    case "excel" -> writeResultSetToExcel(rs, fieldNames, columnCount, tempFilePath);
+                    default -> writeResultSetToCsv(rs, fieldNames, columnCount, tempFilePath);
+                };
 
-            long rowCount = switch (fileFormat.toLowerCase()) {
-                case "json" -> writeResultSetToJson(rs, fieldNames, columnCount, tempFilePath);
-                case "excel" -> writeResultSetToExcel(rs, fieldNames, columnCount, tempFilePath);
-                default -> writeResultSetToCsv(rs, fieldNames, columnCount, tempFilePath);
-            };
-
-            File tempFile = new File(tempFilePath);
-            String fileName = "query_" + DatetimeOpt.convertDateToString(
-                    DatetimeOpt.currentUtilDate(), "yyyyMMdd_HHmmss") +"." + ext;
-            FileDataSet fileDataSet = new FileDataSet(fileName, tempFile.length(),
-                    new FileInputStream(tempFile));
-            logger.info("离线文件查询完成 - format: {}, rows: {}, file: {}", fileFormat, rowCount, tempFilePath);
-            return fileDataSet;
-        } finally {
-            if (rs != null) {
-                try { rs.close(); } catch (Exception ignored) {}
-            }
-            if (stmt != null) {
-                try { stmt.close(); } catch (Exception ignored) {}
+                File tempFile = new File(tempFilePath);
+                String fileName = "query_" + DatetimeOpt.convertDateToString(
+                        DatetimeOpt.currentUtilDate(), "yyyyMMdd_HHmmss") + "." + ext;
+                FileDataSet fileDataSet = new FileDataSet(fileName, tempFile.length(),
+                        new FileInputStream(tempFile));
+                logger.info("离线文件查询完成 - format: {}, rows: {}, file: {}", fileFormat, rowCount, tempFilePath);
+                return fileDataSet;
             }
         }
     }
