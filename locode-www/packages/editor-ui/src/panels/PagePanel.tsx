@@ -14,6 +14,8 @@ import {
   Code,
   Search,
   Pencil,
+  Component,
+  Braces,
 } from 'lucide-react';
 const LogicOverlay = React.lazy(() => import('@shenbi/editor-plugin-logic-flow').then(m => ({ default: m.LogicOverlay })));
 import { useTranslation } from '@shenbi/i18n';
@@ -801,7 +803,10 @@ function ContextValueCreatePanel({
                   : 'border-border-ide/60 bg-bg-sidebar/30 text-text-secondary hover:border-primary/20',
               ].join(' ')}
             >
-              🔤 自定义变量
+              <div className="flex items-center justify-center gap-1.5">
+                <Code size={13} />
+                <span>自定义变量</span>
+              </div>
             </button>
             {target === 'state' ? (
               <button
@@ -815,7 +820,10 @@ function ContextValueCreatePanel({
                     : 'border-border-ide/60 bg-bg-sidebar/30 text-text-secondary hover:border-primary/20',
                 ].join(' ')}
               >
-                🧩 组件状态模板
+                <div className="flex items-center justify-center gap-1.5">
+                  <Component size={13} />
+                  <span>组件状态模板</span>
+                </div>
               </button>
             ) : null}
           </div>
@@ -1307,7 +1315,10 @@ function SchemaSourceBadge({ schema }: { schema: ContextValueSchema }) {
         data-testid="schema-source-badge"
         className="flex items-center gap-1.5 rounded bg-blue-500/10 px-2 py-1 text-[10px] text-blue-600 dark:text-blue-400"
       >
-        <span className="shrink-0 font-medium">🧩 组件模板</span>
+        <span className="flex items-center gap-1 shrink-0 font-medium">
+          <Component size={12} />
+          <span>组件模板</span>
+        </span>
         <span className="truncate text-blue-500/80">{label}</span>
       </div>
     );
@@ -1320,7 +1331,10 @@ function SchemaSourceBadge({ schema }: { schema: ContextValueSchema }) {
         data-testid="schema-source-badge"
         className="flex items-center gap-1.5 rounded bg-green-500/10 px-2 py-1 text-[10px] text-green-600 dark:text-green-400"
       >
-        <span className="shrink-0 font-medium">🗄️ 元数据表</span>
+        <span className="flex items-center gap-1 shrink-0 font-medium">
+          <Database size={12} />
+          <span>元数据表</span>
+        </span>
         <span className="truncate text-green-500/80">{label}</span>
       </div>
     );
