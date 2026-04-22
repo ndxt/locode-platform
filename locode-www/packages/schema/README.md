@@ -51,6 +51,7 @@
    - `docs/README.md`
 3. 组件契约新增时，优先新增 contract 文件并补导出，不要直接在消费侧硬编码。
 4. 页面 / 接口上下文的新字段必须优先复用 `ContextValueSchema`，不要在消费侧新增一套平行的类型描述。
+5. 组件属性存在条件显隐、前置字段依赖或隐藏后重置规则时，先按 Setter 条件依赖规范扩展 `ContractProp`，不要在 Setter 或 Gateway 面板里写死字段名。
 
 ## 上下文 Schema
 
@@ -87,4 +88,5 @@
 
 - 跨包架构背景：[`docs/active/architecture-overview.md`](../../docs/active/architecture-overview.md)
 - 页面 / 接口上下文 Schema 设计：[`docs/active/context-value-schema-design.md`](../../docs/active/context-value-schema-design.md)
+- Setter 条件依赖与默认值规范：[`docs/active/setter-conditional-dependency-spec.md`](../../docs/active/setter-conditional-dependency-spec.md)
 - 旧的引擎/Schema 冻结说明：[`docs/active/architecture-contract-freeze-v1.md`](../../docs/active/architecture-contract-freeze-v1.md)

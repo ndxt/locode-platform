@@ -17,11 +17,11 @@ export default defineConfig(({ command }) => ({
   ],
   server: {
     proxy: {
-      // '/apis/locode': {
-      //   target: 'https://cloud.centit.com/locode/v2',
-      //   changeOrigin: true,
-      //   rewrite: (path) => path.replace(/^\/apis\/locode/, '/api'),
-      // },
+      '/apis/locode': {
+        target: 'https://cloud.centit.com/locode/v2',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/apis\/locode/, '/api'),
+      },
       // '/apis/locode': {
       //   target: 'http://192.168.134.250:30659',
       //   changeOrigin: true,
@@ -32,11 +32,11 @@ export default defineConfig(({ command }) => ({
       //   changeOrigin: true,
       //   rewrite: (path) => path.replace(/^\/apis\/locode/, '/apis'),
       // },
-      '/apis/locode': {
-        target: 'http://localhost:8080',
-        changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/apis\/locode/, '/apis'),
-      },
+      // '/apis/locode': {
+      //   target: 'http://localhost:8080',
+      //   changeOrigin: true,
+      //   rewrite: (path) => path.replace(/^\/apis\/locode/, '/apis'),
+      // },
       '^/api(?:/|$)': {
         target: 'http://localhost:3100',
         changeOrigin: true,

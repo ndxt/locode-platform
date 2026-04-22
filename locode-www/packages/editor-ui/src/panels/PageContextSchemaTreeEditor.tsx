@@ -13,6 +13,14 @@ import type {
 } from '@shenbi/schema';
 import { cloneContextValueSchema } from '@shenbi/schema';
 import { createContextSchemaForKind, normalizeContextFieldName } from '../context-schema-editor';
+import {
+  CONTEXT_SCHEMA_TYPE_OPTIONS,
+  METADATA_OBJECT_TYPE_VALUE,
+  ContextMetadataSchemaPicker,
+  getHostCommandExecute,
+  getSchemaTypePickerValue,
+  type ContextSchemaTypeValue,
+} from './ContextMetadataSchemaPicker';
 
 type CompactSchemaValue = string | CompactSchemaObject | CompactSchemaValue[];
 interface CompactSchemaObject {
@@ -31,15 +39,6 @@ const COMPACT_PRIMITIVE_KINDS = new Set<ContextValueSchemaKind>([
   'any',
   'void',
 ]);
-
-const EDITABLE_KIND_OPTIONS: ContextValueSchemaKind[] = [
-  'string',
-  'number',
-  'boolean',
-  'object',
-  'array',
-  'any',
-];
 
 const compactTreeTheme: ThemeInput = {
   styles: {
@@ -97,6 +96,13 @@ function pathToId(path: readonly CompactPathSegment[]): string {
     return 'root';
   }
   return path.map((segment) => String(segment).replace(/[^a-zA-Z0-9_]/g, '_')).join('__');
+}
+
+function formatCompactPath(path: readonly CompactPathSegment[]): string {
+  if (path.length === 0) {
+    return 'root';
+  }
+  return path.map((segment) => (typeof segment === 'number' ? 'item' : segment)).join('.');
 }
 
 function createManualSource(id: string, fallback?: ContextSchemaSource): ContextSchemaSource {
@@ -338,6 +344,7 @@ export interface PageContextSchemaTreeEditorProps {
   onChange: (schema: ContextValueSchema) => void;
   source?: ContextSchemaSource | undefined;
   mode?: 'readonly' | 'edit';
+  pluginContext?: any | undefined;
 }
 
 export function PageContextSchemaTreeEditor({
@@ -345,11 +352,15 @@ export function PageContextSchemaTreeEditor({
   onChange,
   source,
   mode = 'edit',
+  pluginContext,
 }: PageContextSchemaTreeEditorProps) {
   const safeSchema = value ?? { kind: 'any' };
   const editable = mode === 'edit';
   const [error, setError] = useState<string | null>(null);
   const [arrayItemFieldName, setArrayItemFieldName] = useState('');
+  const [metadataTargetPath, setMetadataTargetPath] = useState<CompactPathSegment[] | null>(null);
+  const [pendingMetadataSchema, setPendingMetadataSchema] = useState<ContextValueSchema | null>(null);
+  const executeCommand = getHostCommandExecute(pluginContext);
   const compactTree = useMemo(() => contextSchemaToCompactTree(safeSchema), [safeSchema]);
 
   const applyCompactTree = (nextData: JsonData): boolean | string => {
@@ -370,13 +381,39 @@ export function PageContextSchemaTreeEditor({
     applyCompactTree(nextData);
   };
 
-  const handleKindChange = (path: readonly CompactPathSegment[], kind: ContextValueSchemaKind) => {
+  const handleOpenMetadataPicker = (path: readonly CompactPathSegment[]) => {
     setError(null);
+    setPendingMetadataSchema(null);
+    setMetadataTargetPath([...path]);
+  };
+
+  const handleKindChange = (path: readonly CompactPathSegment[], kind: ContextSchemaTypeValue) => {
+    if (kind === METADATA_OBJECT_TYPE_VALUE) {
+      handleOpenMetadataPicker(path);
+      return;
+    }
+    setError(null);
+    setMetadataTargetPath(null);
+    setPendingMetadataSchema(null);
     onChange(
       updateSchemaAtCompactPath(safeSchema, path, (current) =>
         createSchemaForCompactKind(kind, current, current?.source ?? source),
       ),
     );
+  };
+
+  const handleApplyMetadataSchema = () => {
+    if (!metadataTargetPath || !pendingMetadataSchema) {
+      return;
+    }
+    setError(null);
+    onChange(
+      updateSchemaAtCompactPath(safeSchema, metadataTargetPath, () =>
+        cloneContextValueSchema(pendingMetadataSchema),
+      ),
+    );
+    setMetadataTargetPath(null);
+    setPendingMetadataSchema(null);
   };
 
   const handleRequiredToggle = (path: readonly CompactPathSegment[]) => {
@@ -449,21 +486,26 @@ export function PageContextSchemaTreeEditor({
             : isCompactPrimitiveKind(nodeData.value)
               ? nodeData.value
               : 'any');
+      const pickerValue = schemaAtPath
+        ? getSchemaTypePickerValue(schemaAtPath)
+        : kind === 'void'
+          ? 'any'
+          : kind;
       return (
         <select
           aria-label="Schema type"
           data-testid={`page-schema-type-${pathToId(path)}`}
-          value={kind === 'void' ? 'any' : kind}
+          value={pickerValue}
           onClick={(event) => event.stopPropagation()}
           onChange={(event) => {
             event.stopPropagation();
-            handleKindChange(path, event.target.value as ContextValueSchemaKind);
+            handleKindChange(path, event.target.value as ContextSchemaTypeValue);
           }}
           className="h-[22px] rounded border border-border-ide bg-bg-sidebar px-1 text-[10px] leading-4 text-text-secondary outline-none focus:border-primary"
         >
-          {EDITABLE_KIND_OPTIONS.map((option) => (
-            <option key={option} value={option}>
-              {option}
+          {CONTEXT_SCHEMA_TYPE_OPTIONS.map((option) => (
+            <option key={option.value} value={option.value}>
+              {option.label}
             </option>
           ))}
         </select>
@@ -561,18 +603,18 @@ export function PageContextSchemaTreeEditor({
           <select
             data-testid="page-schema-array-item-type"
             value={
-              (safeSchema.items?.kind ?? 'any') === 'void'
-                ? 'any'
-                : (safeSchema.items?.kind ?? 'any')
+              safeSchema.items
+                ? getSchemaTypePickerValue(safeSchema.items)
+                : 'any'
             }
             onChange={(event) => {
-              handleKindChange([0], event.target.value as ContextValueSchemaKind);
+              handleKindChange([0], event.target.value as ContextSchemaTypeValue);
             }}
             className="h-[24px] rounded border border-border-ide bg-bg-sidebar px-1.5 text-[10px] leading-4 text-text-secondary outline-none focus:border-primary"
           >
-            {EDITABLE_KIND_OPTIONS.map((option) => (
-              <option key={option} value={option}>
-                {option}
+            {CONTEXT_SCHEMA_TYPE_OPTIONS.map((option) => (
+              <option key={option.value} value={option.value}>
+                {option.label}
               </option>
             ))}
           </select>
@@ -602,6 +644,45 @@ export function PageContextSchemaTreeEditor({
               </button>
             </form>
           ) : null}
+        </div>
+      ) : null}
+      {editable && metadataTargetPath ? (
+        <div
+          data-testid="page-schema-metadata-panel"
+          className="mb-2 flex min-h-0 flex-col gap-2 rounded border border-primary/20 bg-primary/[0.03] p-2"
+        >
+          <div className="flex items-center justify-between gap-2">
+            <span className="min-w-0 truncate text-[11px] font-medium text-text-secondary">
+              元数据对象 · {formatCompactPath(metadataTargetPath)}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setMetadataTargetPath(null);
+                setPendingMetadataSchema(null);
+              }}
+              className="rounded px-1.5 py-0.5 text-[10px] text-text-secondary hover:bg-text-primary/5"
+            >
+              取消
+            </button>
+          </div>
+          <ContextMetadataSchemaPicker
+            executeCommand={executeCommand}
+            onSchemaChange={setPendingMetadataSchema}
+            testIdPrefix="page-schema-metadata"
+            fieldListClassName="max-h-[180px] min-h-[96px]"
+          />
+          <div className="flex justify-end">
+            <button
+              type="button"
+              data-testid="page-schema-metadata-apply"
+              onClick={handleApplyMetadataSchema}
+              disabled={!pendingMetadataSchema}
+              className="rounded bg-primary/10 px-2 py-1 text-[11px] text-primary disabled:opacity-50"
+            >
+              应用到节点
+            </button>
+          </div>
         </div>
       ) : null}
       <JsonEditor

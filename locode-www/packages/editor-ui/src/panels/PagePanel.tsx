@@ -11,8 +11,7 @@ import {
   Trash2,
   Check,
   X,
-  Code,
-  Search
+  Code
 } from 'lucide-react';
 const LogicOverlay = React.lazy(() => import('@shenbi/editor-plugin-logic-flow').then(m => ({ default: m.LogicOverlay })));
 import { useTranslation } from '@shenbi/i18n';
@@ -29,8 +28,6 @@ import {
   type ComputedFieldDef,
   type DataSourceDef,
   type SyncToUrlDef,
-  type ContractCommandEnumOption,
-  type ContractCommandEnumResult,
 } from '@shenbi/schema';
 import { usePageDebugStore } from '../store/pageDebugStore';
 import { useDiagnosticStore } from '../store/diagnosticStore';
@@ -41,11 +38,17 @@ import {
 } from '../context-schema-editor';
 import { mergePageContextValueSchemaWithDefaultValue } from './page-context-schema-merge';
 import {
-  createMetadataObjectContextSchema,
   createTableStateContextPreset,
-  getMetadataSchemaFields,
 } from './page-context-schema-presets';
 import { PageContextSchemaTreeEditor } from './PageContextSchemaTreeEditor';
+import {
+  ContextMetadataSchemaPicker,
+  ContextSchemaTypeSelect,
+  METADATA_OBJECT_TYPE_VALUE,
+  getHostCommandExecute,
+  getSchemaTypePickerValue,
+  type ContextSchemaTypeValue,
+} from './ContextMetadataSchemaPicker';
 import { PanelSidecarPortal } from '../ui/PanelSidecar';
 
 // ---------------------------------------------------------------------------
@@ -65,15 +68,6 @@ const EMPTY_BREAKPOINTS: Record<string, true> = {};
 function sortEntriesByKey<T>(entries: readonly [string, T][]): [string, T][] {
   return [...entries].sort((a, b) => a[0].localeCompare(b[0]));
 }
-
-const ADDABLE_CONTEXT_KINDS: ContextValueSchemaKind[] = [
-  'string',
-  'number',
-  'boolean',
-  'object',
-  'array',
-  'any',
-];
 
 const compactAddFieldInputClass =
   'w-full h-[28px] bg-bg-panel border border-border-ide rounded-sm px-2 py-1 text-[11px] leading-4 outline-none focus:border-primary/50 placeholder:text-[11px] placeholder:leading-4';
@@ -208,52 +202,6 @@ function createSchemaForTypedDefault(
 }
 
 type ContextCreateTarget = 'state' | 'param';
-type ContextCreateMode = 'manual' | 'metadata' | 'table';
-type HostCommandExecute = (commandId: string, payload?: unknown) => Promise<unknown>;
-
-function isEnumPrimitiveValue(value: unknown): value is string | number | boolean {
-  return (
-    typeof value === 'string'
-    || typeof value === 'number'
-    || typeof value === 'boolean'
-  );
-}
-
-function isCommandEnumOption(value: unknown): value is ContractCommandEnumOption {
-  return Boolean(
-    value
-    && typeof value === 'object'
-    && 'value' in value
-    && isEnumPrimitiveValue((value as { value?: unknown }).value)
-    && typeof (value as { label?: unknown }).label === 'string',
-  );
-}
-
-function normalizeCommandEnumResult(value: unknown): ContractCommandEnumResult {
-  if (!value || typeof value !== 'object' || !Array.isArray((value as { options?: unknown[] }).options)) {
-    return { options: [] };
-  }
-  return {
-    options: (value as { options: unknown[] }).options
-      .filter((option): option is ContractCommandEnumOption => isCommandEnumOption(option))
-      .map((option) => ({
-        value: option.value,
-        label: option.label,
-        ...(typeof option.groupLabel === 'string' && option.groupLabel.trim()
-          ? { groupLabel: option.groupLabel.trim() }
-          : {}),
-        ...(option.disabled === true ? { disabled: true } : {}),
-      })),
-  };
-}
-
-function isContextValueSchema(value: unknown): value is ContextValueSchema {
-  return Boolean(
-    value
-    && typeof value === 'object'
-    && typeof (value as { kind?: unknown }).kind === 'string',
-  );
-}
 
 function formatMethodIo(method: MethodDef): string {
   const paramsCount = new Set([
@@ -605,6 +553,7 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
               name={(activeStateKey || activeParamKey) ?? ''}
               schema={schema}
               onPatchSchema={onPatchSchema}
+              pluginContext={pluginContext}
               onClose={handleCloseOverlay}
             />
           )}
@@ -632,150 +581,42 @@ function ContextValueCreatePanel({
   pluginContext?: any | undefined;
   onClose: () => void;
 }) {
-  const [mode, setMode] = useState<ContextCreateMode>('manual');
   const [name, setName] = useState('');
-  const [manualType, setManualType] = useState<ContextValueSchemaKind>('string');
+  const [selectedType, setSelectedType] = useState<ContextSchemaTypeValue>('string');
   const [manualDefault, setManualDefault] = useState('');
-  const [tableOptions, setTableOptions] = useState<ContractCommandEnumOption[]>([]);
-  const [tableOptionsLoading, setTableOptionsLoading] = useState(false);
-  const [tableOptionsError, setTableOptionsError] = useState<string | null>(null);
-  const [selectedTableId, setSelectedTableId] = useState('');
   const [metadataSchema, setMetadataSchema] = useState<ContextValueSchema | null>(null);
-  const [metadataSchemaLoading, setMetadataSchemaLoading] = useState(false);
-  const [metadataSchemaError, setMetadataSchemaError] = useState<string | null>(null);
-  const [selectedFieldKeys, setSelectedFieldKeys] = useState<Set<string>>(() => new Set());
-  const [fieldSearch, setFieldSearch] = useState('');
+  const [useTableStatePreset, setUseTableStatePreset] = useState(false);
 
-  const executeCommand = pluginContext?.commands?.execute as HostCommandExecute | undefined;
+  const executeCommand = getHostCommandExecute(pluginContext);
+  const metadataTypeSelected = selectedType === METADATA_OBJECT_TYPE_VALUE;
+  const manualType: ContextValueSchemaKind = metadataTypeSelected
+    ? 'object'
+    : (selectedType as ContextValueSchemaKind);
   const manualDefaultResult = parseTypedDefaultInput(manualDefault, manualType);
   const nameKey = name.trim();
   const existingNames = target === 'state' ? schema.state ?? {} : schema.params ?? {};
   const duplicateName = Boolean(nameKey && Object.prototype.hasOwnProperty.call(existingNames, nameKey));
-  const metadataMode = mode === 'metadata' || mode === 'table';
-  const metadataFields = useMemo(() => getMetadataSchemaFields(metadataSchema ?? undefined), [metadataSchema]);
-  const visibleMetadataFields = useMemo(() => {
-    const query = fieldSearch.trim().toLowerCase();
-    if (!query) {
-      return metadataFields;
-    }
-    return metadataFields.filter((field) => {
-      return (
-        field.key.toLowerCase().includes(query)
-        || (field.label ?? '').toLowerCase().includes(query)
-        || (field.description ?? '').toLowerCase().includes(query)
-      );
-    });
-  }, [fieldSearch, metadataFields]);
 
   useEffect(() => {
-    if (target === 'param' && mode === 'table') {
-      setMode('manual');
-    }
-  }, [mode, target]);
-
-  useEffect(() => {
-    if (!metadataMode) {
-      return undefined;
-    }
-    if (!executeCommand) {
-      setTableOptions([]);
-      setTableOptionsError('当前宿主命令服务不可用');
-      return undefined;
-    }
-
-    let cancelled = false;
-    setTableOptionsLoading(true);
-    setTableOptionsError(null);
-    void Promise.resolve(executeCommand('locode.database.listMetadataTableOptions', undefined))
-      .then((result) => {
-        if (cancelled) return;
-        setTableOptions(normalizeCommandEnumResult(result).options);
-      })
-      .catch(() => {
-        if (cancelled) return;
-        setTableOptions([]);
-        setTableOptionsError('元数据表加载失败');
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setTableOptionsLoading(false);
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [executeCommand, metadataMode]);
-
-  useEffect(() => {
-    if (!metadataMode || !selectedTableId) {
+    if (!metadataTypeSelected) {
       setMetadataSchema(null);
-      setMetadataSchemaError(null);
-      setSelectedFieldKeys(new Set());
-      return undefined;
+      setUseTableStatePreset(false);
     }
-    if (!executeCommand) {
-      setMetadataSchema(null);
-      setMetadataSchemaError('当前宿主命令服务不可用');
-      return undefined;
-    }
-
-    let cancelled = false;
-    setMetadataSchemaLoading(true);
-    setMetadataSchemaError(null);
-    void Promise.resolve(executeCommand('locode.database.getMetadataTableSchema', { tableId: selectedTableId }))
-      .then((result) => {
-        if (cancelled) return;
-        if (isContextValueSchema(result)) {
-          setMetadataSchema(result);
-          setSelectedFieldKeys(new Set(getMetadataSchemaFields(result).map((field) => field.key)));
-        } else {
-          setMetadataSchema(null);
-          setSelectedFieldKeys(new Set());
-          setMetadataSchemaError('元数据表 Schema 无效');
-        }
-      })
-      .catch(() => {
-        if (cancelled) return;
-        setMetadataSchema(null);
-        setSelectedFieldKeys(new Set());
-        setMetadataSchemaError('元数据字段加载失败');
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setMetadataSchemaLoading(false);
-        }
-      });
-
-    return () => {
-      cancelled = true;
-    };
-  }, [executeCommand, metadataMode, selectedTableId]);
-
-  useEffect(() => {
-    setSelectedFieldKeys(new Set(getMetadataSchemaFields(metadataSchema ?? undefined).map((field) => field.key)));
-  }, [metadataSchema]);
-
-  const createMetadataSchema = () => {
-    if (!metadataSchema) {
-      return undefined;
-    }
-    return createMetadataObjectContextSchema(metadataSchema, selectedFieldKeys);
-  };
+  }, [metadataTypeSelected]);
 
   const handleSubmit = () => {
     if (!onPatchSchema || !nameKey || duplicateName) return;
 
-    if (mode === 'manual') {
+    if (!metadataTypeSelected) {
       if (manualDefaultResult.error) return;
       const parsedDefault = manualDefaultResult.value;
-      const inferredSchema = createSchemaForTypedDefault(manualType, nameKey, parsedDefault);
+      const inferredSchema = createSchemaForTypedDefault(selectedType, nameKey, parsedDefault);
       if (target === 'state') {
         onPatchSchema({
           state: {
             ...(schema.state ?? {}),
             [nameKey]: {
-              type: manualType,
+              type: selectedType,
               default: parsedDefault,
               schema: inferredSchema,
             },
@@ -797,12 +638,11 @@ function ContextValueCreatePanel({
       return;
     }
 
-    const objectSchema = createMetadataSchema();
-    if (!objectSchema || selectedFieldKeys.size === 0) {
+    if (!metadataSchema) {
       return;
     }
-    if (mode === 'table') {
-      const preset = createTableStateContextPreset(objectSchema);
+    if (target === 'state' && useTableStatePreset) {
+      const preset = createTableStateContextPreset(metadataSchema);
       onPatchSchema({
         state: {
           ...(schema.state ?? {}),
@@ -824,7 +664,7 @@ function ContextValueCreatePanel({
           [nameKey]: {
             type: 'object',
             default: {},
-            schema: objectSchema,
+            schema: metadataSchema,
           },
         },
       });
@@ -836,36 +676,17 @@ function ContextValueCreatePanel({
         },
         paramsSchema: {
           ...(schema.paramsSchema ?? {}),
-          [nameKey]: objectSchema,
+          [nameKey]: metadataSchema,
         },
       });
     }
     onClose();
   };
 
-  const metadataSubmitDisabled =
+  const submitDisabled =
     !nameKey
     || duplicateName
-    || !selectedTableId
-    || !metadataSchema
-    || metadataSchemaLoading
-    || selectedFieldKeys.size === 0
-    || Boolean(metadataSchemaError);
-  const submitDisabled =
-    mode === 'manual'
-      ? !nameKey || duplicateName || Boolean(manualDefaultResult.error)
-      : metadataSubmitDisabled;
-  const modeOptions: Array<{ value: ContextCreateMode; label: string }> =
-    target === 'state'
-      ? [
-          { value: 'manual', label: '手动' },
-          { value: 'metadata', label: '元数据对象' },
-          { value: 'table', label: '表格状态' },
-        ]
-      : [
-          { value: 'manual', label: '手动' },
-          { value: 'metadata', label: '元数据对象' },
-        ];
+    || (metadataTypeSelected ? !metadataSchema : Boolean(manualDefaultResult.error));
 
   return (
     <div className="flex h-full flex-col bg-bg-panel border-l border-border-ide">
@@ -886,24 +707,6 @@ function ContextValueCreatePanel({
       </div>
 
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3 text-[11px]">
-        <div className="flex rounded border border-border-ide/70 bg-bg-sidebar p-0.5">
-          {modeOptions.map((option) => (
-            <button
-              key={option.value}
-              type="button"
-              data-testid={`page-context-create-mode-${option.value}`}
-              onClick={() => setMode(option.value)}
-              className={`h-[26px] flex-1 rounded-sm px-2 text-[11px] ${
-                mode === option.value
-                  ? 'bg-primary/10 text-primary'
-                  : 'text-text-secondary hover:bg-text-primary/5'
-              }`}
-            >
-              {option.label}
-            </button>
-          ))}
-        </div>
-
         <div className="flex flex-col gap-1.5">
           <label className="text-[11px] font-medium text-text-secondary">名称</label>
           <input
@@ -919,26 +722,23 @@ function ContextValueCreatePanel({
           ) : null}
         </div>
 
-        {mode === 'manual' ? (
+        <div className="flex flex-col gap-1.5">
+          <label className="text-[11px] font-medium text-text-secondary">Data Type</label>
+          <ContextSchemaTypeSelect
+            testId="page-context-create-type"
+            value={selectedType}
+            onChange={(nextType) => {
+              setSelectedType(nextType);
+              if (nextType !== METADATA_OBJECT_TYPE_VALUE && !manualDefault.trim()) {
+                setManualDefault(defaultInputTextForKind(nextType));
+              }
+            }}
+            className={compactAddFieldInputClass}
+          />
+        </div>
+
+        {!metadataTypeSelected ? (
           <div className="flex flex-col gap-2">
-            <select
-              data-testid={target === 'state' ? 'new-state-type' : 'new-param-type'}
-              value={manualType}
-              onChange={(event) => {
-                const nextType = event.target.value as ContextValueSchemaKind;
-                setManualType(nextType);
-                if (!manualDefault.trim()) {
-                  setManualDefault(defaultInputTextForKind(nextType));
-                }
-              }}
-              className={compactAddFieldInputClass}
-            >
-              {ADDABLE_CONTEXT_KINDS.map((kind) => (
-                <option key={kind} value={kind}>
-                  {kind}
-                </option>
-              ))}
-            </select>
             <ExpressionInput
               value={manualDefault}
               onChange={(text) => setManualDefault(text)}
@@ -953,115 +753,22 @@ function ContextValueCreatePanel({
           </div>
         ) : (
           <div className="flex min-h-0 flex-col gap-2">
-            <select
-              data-testid="page-context-create-metadata-table"
-              value={selectedTableId}
-              onChange={(event) => setSelectedTableId(event.target.value)}
-              className={compactAddFieldInputClass}
-            >
-              <option value="">
-                {tableOptionsLoading ? '加载元数据表中...' : '选择元数据表'}
-              </option>
-              {tableOptions.map((option) => (
-                <option key={String(option.value)} value={String(option.value)} disabled={option.disabled}>
-                  {option.groupLabel ? `${option.groupLabel} / ${option.label}` : option.label}
-                </option>
-              ))}
-            </select>
-            {tableOptionsError ? (
-              <div className="text-[10px] text-danger">{tableOptionsError}</div>
+            {target === 'state' ? (
+              <label className="flex items-center gap-2 rounded border border-border-ide/60 bg-bg-sidebar/30 px-2 py-1.5 text-[11px] text-text-secondary">
+                <input
+                  type="checkbox"
+                  data-testid="page-context-create-table-preset"
+                  checked={useTableStatePreset}
+                  onChange={(event) => setUseTableStatePreset(event.target.checked)}
+                />
+                <span>作为表格状态容器</span>
+              </label>
             ) : null}
-            {!tableOptionsLoading && !tableOptionsError && tableOptions.length === 0 ? (
-              <div className="rounded border border-border-ide/60 bg-bg-sidebar/40 px-2 py-4 text-center text-[11px] text-text-secondary/70">
-                暂无可用元数据表
-              </div>
-            ) : null}
-            {metadataSchemaError ? (
-              <div className="text-[10px] text-danger">{metadataSchemaError}</div>
-            ) : null}
-
-            {selectedTableId ? (
-              <div className="flex min-h-0 flex-col gap-2 rounded border border-border-ide/60 bg-bg-sidebar/30 p-2">
-                <div className="flex items-center gap-1.5">
-                  <Search size={12} className="text-text-secondary" />
-                  <input
-                    value={fieldSearch}
-                    onChange={(event) => setFieldSearch(event.target.value)}
-                    placeholder="搜索字段"
-                    className="h-[24px] min-w-0 flex-1 rounded border border-border-ide bg-bg-sidebar px-1.5 text-[10px] outline-none focus:border-primary"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setSelectedFieldKeys(new Set(metadataFields.map((field) => field.key)))}
-                    className="h-[24px] rounded px-1.5 text-[10px] text-primary hover:bg-primary/10"
-                  >
-                    全选
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedFieldKeys(new Set())}
-                    className="h-[24px] rounded px-1.5 text-[10px] text-text-secondary hover:bg-text-primary/5"
-                  >
-                    清空
-                  </button>
-                </div>
-                <div className="text-[10px] text-text-secondary/70">
-                  已选 {selectedFieldKeys.size} / {metadataFields.length}
-                </div>
-                <div className="max-h-[260px] min-h-[120px] overflow-y-auto rounded border border-border-ide/50 bg-bg-panel">
-                  {metadataSchemaLoading ? (
-                    <div className="px-2 py-4 text-center text-[11px] text-text-secondary/70">
-                      加载字段中...
-                    </div>
-                  ) : visibleMetadataFields.length > 0 ? (
-                    visibleMetadataFields.map((field) => (
-                      <label
-                        key={field.key}
-                        className="flex cursor-pointer items-start gap-2 border-b border-border-ide/40 px-2 py-1.5 last:border-b-0 hover:bg-text-primary/[0.03]"
-                      >
-                        <input
-                          type="checkbox"
-                          data-testid={`page-context-create-field-${field.key}`}
-                          checked={selectedFieldKeys.has(field.key)}
-                          onChange={(event) => {
-                            setSelectedFieldKeys((current) => {
-                              const next = new Set(current);
-                              if (event.target.checked) {
-                                next.add(field.key);
-                              } else {
-                                next.delete(field.key);
-                              }
-                              return next;
-                            });
-                          }}
-                          className="mt-0.5"
-                        />
-                        <span className="min-w-0 flex-1">
-                          <span className="flex min-w-0 items-center gap-1.5">
-                            <span className="truncate font-mono text-[11px] text-primary">{field.key}</span>
-                            <span className="shrink-0 rounded bg-text-primary/5 px-1 text-[10px] text-text-secondary">
-                              {field.schema.kind}
-                            </span>
-                            {field.required ? (
-                              <span className="shrink-0 text-[10px] text-danger">必填</span>
-                            ) : null}
-                          </span>
-                          {field.label || field.description ? (
-                            <span className="mt-0.5 block truncate text-[10px] text-text-secondary/70">
-                              {field.label ?? field.description}
-                            </span>
-                          ) : null}
-                        </span>
-                      </label>
-                    ))
-                  ) : (
-                    <div className="px-2 py-4 text-center text-[11px] text-text-secondary/70">
-                      暂无可选字段
-                    </div>
-                  )}
-                </div>
-              </div>
-            ) : null}
+            <ContextMetadataSchemaPicker
+              executeCommand={executeCommand}
+              onSchemaChange={setMetadataSchema}
+              testIdPrefix="page-context-create-metadata"
+            />
           </div>
         )}
       </div>
@@ -1097,12 +804,14 @@ function VariableEditorPanel({
   name,
   schema,
   onPatchSchema,
+  pluginContext,
   onClose
 }: {
   type: 'state' | 'param';
   name: string;
   schema: PageSchema;
   onPatchSchema?: ((patch: Partial<PageSchema>) => void) | undefined;
+  pluginContext?: any | undefined;
   onClose: () => void;
 }) {
   const { t } = useTranslation('editorUi');
@@ -1128,6 +837,9 @@ function VariableEditorPanel({
   const [defaultValueOpen, setDefaultValueOpen] = useState(true);
   const [schemaOpen, setSchemaOpen] = useState(false);
   const [schemaEditing, setSchemaEditing] = useState(false);
+  const [metadataTypePicking, setMetadataTypePicking] = useState(false);
+  const [pendingMetadataSchema, setPendingMetadataSchema] = useState<ContextValueSchema | null>(null);
+  const executeCommand = getHostCommandExecute(pluginContext);
 
   // Track whether user has made any changes (skip auto-save on mount)
   const dirtyRef = useRef(false);
@@ -1182,6 +894,24 @@ function VariableEditorPanel({
     [name, type],
   );
 
+  const handleApplyMetadataType = () => {
+    if (!pendingMetadataSchema) {
+      return;
+    }
+    const objectDefaultResult = parseTypedDefaultInput(localDefault, 'object');
+    const finalValue = objectDefaultResult.error ? {} : objectDefaultResult.value;
+    if (objectDefaultResult.error) {
+      setLocalDefault('{}');
+    }
+    const nextContextSchema = commitContextValue(pendingMetadataSchema, finalValue);
+    dirtyRef.current = false;
+    setMetadataTypePicking(false);
+    setPendingMetadataSchema(null);
+    setSchemaEditing(false);
+    setLocalSchema(cloneContextValueSchema(nextContextSchema));
+    setSchemaDraft(cloneContextValueSchema(nextContextSchema));
+  };
+
   useEffect(() => {
     if (!schemaEditing) {
       setSchemaDraft(cloneContextValueSchema(localSchema));
@@ -1219,28 +949,60 @@ function VariableEditorPanel({
       <div className="flex-1 overflow-y-auto p-3 flex flex-col gap-3 text-[11px]">
         <div className="flex flex-col gap-1.5">
           <label className="text-[11px] font-medium text-text-secondary">Data Type</label>
-          <select
-            data-testid="page-context-data-type-select"
-            value={localType}
-            onChange={(e) => {
-              const nextSchema = createContextSchemaForKind(e.target.value as ContextValueSchemaKind, {
-                type: 'manual',
-                id: name,
-              });
+          <ContextSchemaTypeSelect
+            testId="page-context-data-type-select"
+            value={
+              metadataTypePicking
+                ? METADATA_OBJECT_TYPE_VALUE
+                : getSchemaTypePickerValue(localSchema)
+            }
+            onChange={(nextType) => {
+              if (nextType === METADATA_OBJECT_TYPE_VALUE) {
+                setMetadataTypePicking(true);
+                setPendingMetadataSchema(null);
+                return;
+              }
+              const nextSchema = createContextSchemaForKind(nextType, { type: 'manual', id: name });
+              setMetadataTypePicking(false);
+              setPendingMetadataSchema(null);
               dirtyRef.current = true;
               setSchemaEditing(false);
               setSchemaDraft(cloneContextValueSchema(nextSchema));
               setLocalSchema(nextSchema);
             }}
             className="h-[30px] bg-bg-sidebar border border-border-ide rounded px-2 py-1 text-[11px] leading-4 outline-none focus:border-primary"
-          >
-            <option value="string">String</option>
-            <option value="number">Number</option>
-            <option value="boolean">Boolean</option>
-            <option value="object">Object (JSON)</option>
-            <option value="array">Array (JSON)</option>
-            <option value="any">Any</option>
-          </select>
+          />
+          {metadataTypePicking ? (
+            <div className="flex min-h-0 flex-col gap-2 rounded border border-border-ide/60 bg-bg-sidebar/30 p-2">
+              <ContextMetadataSchemaPicker
+                executeCommand={executeCommand}
+                onSchemaChange={setPendingMetadataSchema}
+                testIdPrefix="page-context-editor-metadata"
+                fieldListClassName="max-h-[220px] min-h-[120px]"
+              />
+              <div className="flex justify-end gap-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMetadataTypePicking(false);
+                    setPendingMetadataSchema(null);
+                  }}
+                  className="rounded px-2 py-1 text-[11px] text-text-secondary hover:bg-text-primary/5"
+                >
+                  取消
+                </button>
+                <button
+                  type="button"
+                  data-testid="page-context-editor-metadata-apply"
+                  onClick={handleApplyMetadataType}
+                  disabled={!pendingMetadataSchema}
+                  className="rounded bg-primary/10 px-2 py-1 text-[11px] text-primary disabled:opacity-50"
+                >
+                  应用元数据类型
+                </button>
+              </div>
+            </div>
+          ) : null}
         </div>
 
         <CodePanelSection
@@ -1333,6 +1095,7 @@ function VariableEditorPanel({
             }}
             source={{ type: 'manual', id: name }}
             mode={schemaEditing ? 'edit' : 'readonly'}
+            pluginContext={pluginContext}
           />
         </CodePanelSection>
       </div>
