@@ -6,7 +6,7 @@ LoCode 平台应用在 Git 仓库中的目录结构设计，用于版本管理�
 ## 完整目录结构
 
 ```
-ver_[applicationId]_[datatime]/   # 项目版本目录
+[applicationId]/                  # 项目版本目录 ; 临时导入导出时的目录路径为 ： ver_[applicationId]_[datatime]/ 
 ├── application.json              # 应用信息文件
 ├── requirement.md                # 应用总体需求描述文档
 ├── modules.json                  # 模块信息文件 - 保存模块列表信息
