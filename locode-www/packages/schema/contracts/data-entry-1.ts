@@ -1,4 +1,5 @@
 import {
+  defineContractProps,
   COMPONENT_CONTRACT_V1_VERSION,
   type ComponentContract,
 } from '../types/contract';
@@ -10,7 +11,7 @@ export const autoCompleteContract: ComponentContract = {
   category: 'data-entry',
   icon: 'TextSearch',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     allowClear: {
       type: 'any',
       allowExpression: true,
@@ -75,7 +76,7 @@ export const autoCompleteContract: ComponentContract = {
       allowExpression: true,
       description: '输入框的值',
     },
-  },
+  }),
   events: {
     onChange: {
       description: '输入框值变化时的回调',
@@ -118,7 +119,7 @@ export const cascaderContract: ComponentContract = {
   category: 'data-entry',
   icon: 'ListTree',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     allowClear: {
       type: 'any',
       default: true,
@@ -210,7 +211,7 @@ export const cascaderContract: ComponentContract = {
       allowExpression: true,
       description: '指定选中项',
     },
-  },
+  }),
   events: {
     onChange: {
       description: '选择完成后的回调',
@@ -241,7 +242,7 @@ export const checkboxContract: ComponentContract = {
   category: 'data-entry',
   icon: 'CheckSquare',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     checked: {
       type: 'boolean',
       allowExpression: true,
@@ -269,7 +270,7 @@ export const checkboxContract: ComponentContract = {
       allowExpression: true,
       description: '根据 value 进行比较，判断是否选中',
     },
-  },
+  }),
   events: {
     onChange: {
       description: '变化时的回调函数',
@@ -291,7 +292,7 @@ export const checkboxGroupContract: ComponentContract = {
   category: 'data-entry',
   icon: 'CheckSquare',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     defaultValue: {
       type: 'array',
       description: '默认选中的选项',
@@ -317,7 +318,7 @@ export const checkboxGroupContract: ComponentContract = {
       allowExpression: true,
       description: '用于设置当前选中的值',
     },
-  },
+  }),
   events: {
     onChange: {
       description: '变化时的回调函数',
@@ -338,7 +339,7 @@ export const colorPickerContract: ComponentContract = {
   category: 'data-entry',
   icon: 'Palette',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     allowClear: {
       type: 'boolean',
       default: false,
@@ -400,7 +401,7 @@ export const colorPickerContract: ComponentContract = {
       allowExpression: true,
       description: '颜色值',
     },
-  },
+  }),
   events: {
     onChange: {
       description: '颜色变化的回调',

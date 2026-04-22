@@ -1,4 +1,5 @@
 import {
+  defineContractProps,
   COMPONENT_CONTRACT_V1_VERSION,
   type ComponentContract,
 } from '../types/contract';
@@ -10,7 +11,7 @@ export const modelContract: ComponentContract = {
   version: COMPONENT_CONTRACT_V1_VERSION,
   icon: 'LayoutTemplate',
   description: '将另一个页面作为可复用组件嵌入',
-  props: {
+  props: defineContractProps({
     fileId: {
       type: 'string',
       required: true,
@@ -22,7 +23,7 @@ export const modelContract: ComponentContract = {
       allowExpression: true,
       description: '传递给子页面的参数（覆盖子页面 Context 中声明的 params 默认值）',
     },
-  },
+  }),
   events: {},
   slots: {},
   children: {

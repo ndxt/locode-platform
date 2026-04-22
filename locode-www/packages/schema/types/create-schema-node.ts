@@ -1,5 +1,4 @@
-import type { ComponentContract } from './contract';
-import type { ContractProp } from './contract';
+import { getContractPropEntries, type ComponentContract, type ContractProp } from './contract';
 import type { PropValue } from './expression';
 import type { SchemaNode } from './node';
 
@@ -39,8 +38,8 @@ export function createSchemaNodeFromContract(
   contract: ComponentContract,
   options: CreateSchemaNodeOptions = {},
 ): SchemaNode {
-  const props = Object.entries(contract.props ?? {}).reduce<Record<string, PropValue>>((acc, [key, value]) => {
-    const defaultValue = resolveDefaultPropValue(value);
+  const props = getContractPropEntries(contract).reduce<Record<string, PropValue>>((acc, { key, prop }) => {
+    const defaultValue = resolveDefaultPropValue(prop);
     if (defaultValue !== undefined) {
       acc[key] = defaultValue as PropValue;
     }

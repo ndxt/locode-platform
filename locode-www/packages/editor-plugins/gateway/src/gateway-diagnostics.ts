@@ -15,6 +15,8 @@ import {
   createAnyContextSchema,
   createArrayContextSchema,
   createObjectContextSchema,
+  contractPropsToRecord,
+  getContractPropEntries,
   isContractPropVisible,
   resolveContextSchemaPath,
 } from '@shenbi/schema';
@@ -374,7 +376,7 @@ function collectRequiredNodeDiagnostics(
 ) {
   for (const node of document.nodes) {
     const requiredFields = REQUIRED_NODE_FIELDS[node.kind] ?? [];
-    const props = getNodeContract(node.kind).props ?? {};
+    const props = contractPropsToRecord(getNodeContract(node.kind).props);
     for (const field of requiredFields) {
       if (suppressedFields.has(createFieldAnchorKey(node.id, field))) {
         continue;
@@ -404,9 +406,9 @@ async function collectCommandEnumDiagnostics(
 
   for (const node of document.nodes) {
     const contract = getNodeContract(node.kind);
-    const props = contract.props ?? {};
+    const props = contractPropsToRecord(contract.props);
 
-    for (const [fieldKey, prop] of Object.entries(props)) {
+    for (const { key: fieldKey, prop } of getContractPropEntries(contract)) {
       const setter = normalizeSetterConfig(prop);
       if (setter?.type !== 'commandEnum') {
         continue;
@@ -623,7 +625,7 @@ function collectStructuredReferenceDiagnostics(
 
   for (const node of document.nodes) {
     const contract = getNodeContract(node.kind);
-    const props = contract.props ?? {};
+    const props = contractPropsToRecord(contract.props);
 
     if (node.kind === 'filter') {
       collectNodeConfigTypeDiagnostic(
@@ -644,7 +646,7 @@ function collectStructuredReferenceDiagnostics(
       );
     }
 
-    for (const [fieldKey, prop] of Object.entries(props)) {
+    for (const { key: fieldKey, prop } of getContractPropEntries(contract)) {
       if (!isGatewayNodePropVisible(prop, props, node.config)) {
         continue;
       }

@@ -1,4 +1,5 @@
 import {
+  defineContractProps,
   COMPONENT_CONTRACT_V1_VERSION,
   type ComponentContract,
 } from '../types/contract';
@@ -10,7 +11,7 @@ export const treeContract: ComponentContract = {
   category: 'data-display',
   icon: 'TreePine',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     treeData: {
       type: 'array',
       allowExpression: true,
@@ -159,7 +160,7 @@ export const treeContract: ComponentContract = {
       type: 'function',
       description: '是否允许拖拽时放置在该节点',
     },
-  },
+  }),
   events: {
     onSelect: {
       description: '点击树节点触发',
@@ -239,7 +240,7 @@ export const treeNodeContract: ComponentContract = {
   category: 'data-display',
   icon: 'GitBranch',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     key: {
       type: 'string',
       description: '节点 key',
@@ -280,7 +281,7 @@ export const treeNodeContract: ComponentContract = {
       allowExpression: true,
       description: '设置叶子节点',
     },
-  },
+  }),
   events: {},
   slots: {},
   children: {
@@ -296,7 +297,7 @@ export const directoryTreeContract: ComponentContract = {
   category: 'data-display',
   icon: 'FolderTree',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     expandAction: {
       type: 'any',
       default: 'click',
@@ -326,7 +327,7 @@ export const directoryTreeContract: ComponentContract = {
       allowExpression: true,
       description: '设置选中的树节点',
     },
-  },
+  }),
   events: {
     onSelect: {
       description: '点击树节点触发',

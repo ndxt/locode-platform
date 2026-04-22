@@ -1,3 +1,5 @@
+import { getContractPropEntries } from './contract';
+
 function deepCloneValue(value) {
     if (value === undefined) {
         return value;
@@ -24,8 +26,8 @@ function resolveDefaultPropValue(prop) {
     return deepCloneValue(prop.default);
 }
 export function createSchemaNodeFromContract(contract, options = {}) {
-    const props = Object.entries(contract.props ?? {}).reduce((acc, [key, value]) => {
-        const defaultValue = resolveDefaultPropValue(value);
+    const props = getContractPropEntries(contract).reduce((acc, { key, prop }) => {
+        const defaultValue = resolveDefaultPropValue(prop);
         if (defaultValue !== undefined) {
             acc[key] = defaultValue;
         }

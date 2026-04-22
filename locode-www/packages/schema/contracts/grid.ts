@@ -1,4 +1,5 @@
 import {
+  defineContractProps,
   COMPONENT_CONTRACT_V1_VERSION,
   type ComponentContract,
 } from '../types/contract';
@@ -10,7 +11,7 @@ export const rowContract: ComponentContract = {
   category: 'layout',
   icon: 'Columns3',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     align: {
       type: 'enum',
       enum: ['top', 'middle', 'bottom', 'stretch'],
@@ -37,7 +38,7 @@ export const rowContract: ComponentContract = {
       allowExpression: true,
       description: '是否自动换行',
     },
-  },
+  }),
   events: {},
   slots: {},
   children: {
@@ -53,7 +54,7 @@ export const colContract: ComponentContract = {
   category: 'layout',
   icon: 'RectangleHorizontal',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     flex: {
       type: 'any',
       allowExpression: true,
@@ -118,7 +119,7 @@ export const colContract: ComponentContract = {
       allowExpression: true,
       description: '屏幕 ≥ 1600px 时的响应式配置',
     },
-  },
+  }),
   events: {},
   slots: {},
   children: {

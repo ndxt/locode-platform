@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { builtinContracts, builtinContractMap } from '../types';
+import { builtinContracts, builtinContractMap, contractPropsToRecord, getContractPropEntries } from '../types';
 
 /**
  * Snapshot 测试：锁定每个组件契约的 props/events/slots key 列表。
@@ -11,7 +11,7 @@ describe('contract-keys snapshot', () => {
       const snapshot = {
         componentType: contract.componentType,
         category: contract.category,
-        propKeys: Object.keys(contract.props ?? {}).sort(),
+        propKeys: getContractPropEntries(contract).map((entry) => entry.key).sort(),
         eventKeys: Object.keys(contract.events ?? {}).sort(),
         slotKeys: Object.keys(contract.slots ?? {}).sort(),
         childrenType: contract.children?.type ?? null,
@@ -28,5 +28,23 @@ describe('contract-keys snapshot', () => {
     const mapKeys = Object.keys(builtinContractMap).sort();
     const arrayKeys = builtinContracts.map((c) => c.componentType).sort();
     expect(mapKeys).toEqual(arrayKeys);
+  });
+
+  it('all contract prop keys are unique', () => {
+    for (const contract of builtinContracts) {
+      const propKeys = getContractPropEntries(contract).map((entry) => entry.key);
+      expect(new Set(propKeys).size, `${contract.componentType} has duplicate prop keys`).toBe(
+        propKeys.length,
+      );
+    }
+  });
+
+  it('contractPropsToRecord supports keyed lookup from ordered props', () => {
+    const button = builtinContractMap.Button;
+    const entries = getContractPropEntries(button);
+    const props = contractPropsToRecord(button.props);
+
+    expect(props.type).toBe(entries.find((entry) => entry.key === 'type')?.prop);
+    expect(props.loading).toBe(entries.find((entry) => entry.key === 'loading')?.prop);
   });
 });

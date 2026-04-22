@@ -1,4 +1,5 @@
 import {
+  defineContractProps,
   COMPONENT_CONTRACT_V1_VERSION,
   type ComponentContract,
 } from '../types/contract';
@@ -10,7 +11,7 @@ export const drawerContract: ComponentContract = {
   category: 'feedback',
   icon: 'PanelRight',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     open: {
       type: 'boolean',
       default: false,
@@ -139,7 +140,7 @@ export const drawerContract: ComponentContract = {
       deprecatedMessage: '请使用 styles.header 替换',
       description: '头部样式（已废弃）',
     },
-  },
+  }),
   events: {
     onClose: {
       description: '点击遮罩层或关闭按钮的回调',

@@ -1,4 +1,5 @@
 import {
+  defineContractProps,
   COMPONENT_CONTRACT_V1_VERSION,
   type ContractProp,
   type ComponentContract,
@@ -35,7 +36,7 @@ export const tableContract: ComponentContract = {
   icon: 'Table',
   usageScenario: '展示多行结构化数据列表，支持分页、排序、筛选',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     rowKey: {
       type: 'any',
       allowExpression: true,
@@ -88,7 +89,7 @@ export const tableContract: ComponentContract = {
       allowExpression: true,
       description: '扩展字段：editingKey 等',
     },
-  },
+  }),
   events: {
     onChange: {
       params: [

@@ -1,4 +1,5 @@
 import {
+  defineContractProps,
   COMPONENT_CONTRACT_V1_VERSION,
   type ComponentContract,
 } from '../types/contract';
@@ -10,7 +11,7 @@ export const floatButtonContract: ComponentContract = {
   category: 'general',
   icon: 'CircleDot',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     icon: {
       type: 'SchemaNode',
       description: '设置按钮图标组件',
@@ -53,7 +54,7 @@ export const floatButtonContract: ComponentContract = {
       allowExpression: true,
       description: '附带徽标',
     },
-  },
+  }),
   events: {
     onClick: {
       description: '点击按钮时的回调',
@@ -73,7 +74,7 @@ export const floatButtonGroupContract: ComponentContract = {
   category: 'general',
   icon: 'Layers',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     open: {
       type: 'boolean',
       allowExpression: true,
@@ -103,7 +104,7 @@ export const floatButtonGroupContract: ComponentContract = {
       allowExpression: true,
       description: '菜单弹出位置',
     },
-  },
+  }),
   events: {
     onOpenChange: {
       description: '菜单打开状态变化回调',
@@ -128,7 +129,7 @@ export const floatButtonBackTopContract: ComponentContract = {
   category: 'general',
   icon: 'ArrowUp',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     duration: {
       type: 'number',
       default: 450,
@@ -145,7 +146,7 @@ export const floatButtonBackTopContract: ComponentContract = {
       allowExpression: true,
       description: '滚动高度达到此参数值才出现',
     },
-  },
+  }),
   events: {
     onClick: {
       description: '点击按钮的回调函数',

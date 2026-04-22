@@ -1,4 +1,5 @@
 import {
+  defineContractProps,
   COMPONENT_CONTRACT_V1_VERSION,
   type ComponentContract,
 } from '../types/contract';
@@ -11,7 +12,7 @@ export const spaceContract: ComponentContract = {
   icon: 'GripHorizontal',
   usageScenario: '控制相邻元素间距（如按钮组、标签组），不适合用作动态/历史记录列表容器',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     align: {
       type: 'enum',
       enum: ['start', 'end', 'center', 'baseline'],
@@ -46,7 +47,7 @@ export const spaceContract: ComponentContract = {
       allowExpression: true,
       description: '是否自动换行，仅在 horizontal 时有效',
     },
-  },
+  }),
   events: {},
   slots: {},
   children: {
@@ -62,7 +63,7 @@ export const spaceCompactContract: ComponentContract = {
   category: 'layout',
   icon: 'Minimize2',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     block: {
       type: 'boolean',
       default: false,
@@ -83,7 +84,7 @@ export const spaceCompactContract: ComponentContract = {
       allowExpression: true,
       description: '子组件大小',
     },
-  },
+  }),
   events: {},
   slots: {},
   children: {

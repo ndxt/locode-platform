@@ -3,6 +3,7 @@ import {
   gatewayContractByKind,
   getBuiltinContract,
   getGatewayContractByKind,
+  getContractPropEntries,
   type ComponentContract,
   type ContractProp,
 } from '@shenbi/schema';
@@ -41,8 +42,8 @@ function isPageComponentContract(contract: ComponentContract): boolean {
 
 function summarizeProps(props: ComponentContract['props']): Record<string, ContractPropSummary> {
   return Object.fromEntries(
-    Object.entries(props ?? {}).map(([name, prop]) => [
-      name,
+    getContractPropEntries({ props }).map(({ key, prop }) => [
+      key,
       {
         type: prop.type,
         ...(prop.description ? { description: prop.description } : {}),

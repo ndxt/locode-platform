@@ -19,6 +19,7 @@ import '@xyflow/react/dist/style.css';
 import type { CanvasRendererHostRuntime, PluginContext } from '@shenbi/editor-plugin-api';
 import { CanvasToolRail, CanvasZoomHud, readPaletteDragPayload, type CanvasToolMode, useExecutionStore } from '@shenbi/editor-ui';
 import type { ContextValueSchema } from '@shenbi/schema';
+import { getContractPropEntries } from '@shenbi/schema';
 import { Focus } from 'lucide-react';
 
 import { nodeTypes as baseNodeTypes } from '../nodes/node-registry';
@@ -508,7 +509,7 @@ export function GatewayCanvas({
       return node;
     }
     const contract = kind ? NODE_CONTRACTS[kind as GatewayNodeKind] : undefined;
-    if (!contract?.props || Object.keys(contract.props).length === 0) {
+    if (getContractPropEntries(contract).length === 0) {
       return null;
     }
     return node;

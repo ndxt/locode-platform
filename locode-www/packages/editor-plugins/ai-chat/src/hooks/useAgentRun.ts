@@ -1,6 +1,7 @@
 import { useState, useCallback, useRef, useEffect } from 'react';
 import type { EditorAIBridge } from '../ai/editor-ai-bridge';
 import type { ComponentContract, PageSchema, SchemaNode } from '@shenbi/schema';
+import { getContractPropEntries } from '@shenbi/schema';
 import { aiClient } from '../ai/sse-client';
 import { executeAgentOperation } from '../ai/operation-executor';
 import { createSchemaDigest, type AgentIntent, type PagePlan, type RunAttachmentInput, type RunMetadata, type RunRequest } from '../ai/api-types';
@@ -88,7 +89,7 @@ function summarizeComponents(contracts: ComponentContract[]): string {
     return contracts
         .slice(0, 50)
         .map((contract) => {
-            const propsCount = Array.isArray(contract.props) ? contract.props.length : 0;
+            const propsCount = getContractPropEntries(contract).length;
             const slotsCount = Array.isArray(contract.slots) ? contract.slots.length : 0;
             return `${contract.componentType}(props:${propsCount},slots:${slotsCount})`;
         })

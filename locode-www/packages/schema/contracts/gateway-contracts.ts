@@ -3,9 +3,12 @@
 // ---------------------------------------------------------------------------
 
 import {
+  defineContractProps,
   type ComponentContract,
   type ContractEnumOption,
   type ContractProp,
+  type ContractPropEntry,
+  type ContractProps,
   type ContractTypedValueKind,
   type PortDataType,
   COMPONENT_CONTRACT_V1_VERSION,
@@ -122,6 +125,10 @@ export type GatewayComponentType =
 export interface GatewayNodeContract extends ComponentContract {
   componentType: GatewayComponentType;
   nodeType: string;
+}
+
+function propEntry(key: string, prop: ContractProp): ContractPropEntry {
+  return { key, prop };
 }
 
 // ---------------------------------------------------------------------------
@@ -370,42 +377,42 @@ const gatewayNodeLogLevelOptions = [
   enumOption('debug', 'Debug'),
 ];
 
-const gatewayCommonNodeProps: Record<string, ContractProp> = {
-  name: textProp('节点名称，用于生成后台节点 name。', { default: '' }),
-  description: textProp('节点说明，用于生成后台节点 description。', {
+const gatewayCommonNodeProps: ContractProps = [
+  propEntry('name', textProp('节点名称，用于生成后台节点 name。', { default: '' })),
+  propEntry('description', textProp('节点说明，用于生成后台节点 description。', {
     default: '',
     setter: 'textarea',
-  }),
-  exceptionAsError: booleanProp('执行节点异常时，是否将异常视为错误并中断流程。', { default: false }),
-  logLevel: enumProp('节点日志级别：error|info|debug，默认info。', gatewayNodeLogLevelOptions, {
+  })),
+  propEntry('exceptionAsError', booleanProp('执行节点异常时，是否将异常视为错误并中断流程。', { default: false })),
+  propEntry('logLevel', enumProp('节点日志级别：error|info|debug，默认info。', gatewayNodeLogLevelOptions, {
     default: 'info',
     setter: 'enum',
-  }),
-};
+  })),
+];
 
-const gatewayFocusedProps: Partial<Record<GatewayComponentType, Record<string, ContractProp>>> = {
-  'Gateway.Start': {
-    httpMethod: readOnlyMirrorProp('HTTP 方法镜像，以接口级 taskType 为准', 'GET'),
-    path: readOnlyMirrorProp('路由镜像，以接口级 routeUrl 为准', '/'),
-  },
-  'Gateway.End': {
-    resultType: enumProp(
+const gatewayFocusedProps: Partial<Record<GatewayComponentType, ContractProps>> = {
+  'Gateway.Start': [
+    propEntry('httpMethod', readOnlyMirrorProp('HTTP 方法镜像，以接口级 taskType 为准', 'GET')),
+    propEntry('path', readOnlyMirrorProp('路由镜像，以接口级 routeUrl 为准', '/')),
+  ],
+  'Gateway.End': [
+    propEntry('resultType', enumProp(
       '返回类型：model|state|data|raw|file|error|dump，默认model',
       gatewayResultTypeOptions,
       { default: 'model', setter: 'enum' },
-    ),
-    returnData: typedValueProp(
+    )),
+    propEntry('returnData', typedValueProp(
       '返回数据或数据集引用，resultType 为 data/raw/file/error 时常用',
       {
         valueKinds: ['constant', 'template', 'variable'],
         allowCustomVariable: false,
         defaultValue: '',
       },
-    ),
-    resultOptions: textProp('兼容旧字段，等同 resultType', { default: '' }),
-  },
-  'Gateway.DataDefinition': {
-    jsonValue: {
+    )),
+    propEntry('resultOptions', textProp('兼容旧字段，等同 resultType', { default: '' })),
+  ],
+  'Gateway.DataDefinition': [
+    propEntry('jsonValue', {
       type: 'any',
       default: '{}',
       required: true,
@@ -414,18 +421,18 @@ const gatewayFocusedProps: Partial<Record<GatewayComponentType, Record<string, C
         type: 'textarea',
         placeholder: '{}',
       },
-    },
-  },
-  'Gateway.SqlQuery': {
-    databaseId: textProp('数据库ID, 必填', {
+    }),
+  ],
+  'Gateway.SqlQuery': [
+    propEntry('databaseId', textProp('数据库ID, 必填', {
       default: '',
       required: true,
       setter: {
         type: 'commandEnum',
         commandId: 'locode.database.listBoundResourceOptions',
       },
-    }),
-    querySql: {
+    })),
+    propEntry('querySql', {
       type: 'string',
       default: '',
       required: true,
@@ -434,25 +441,25 @@ const gatewayFocusedProps: Partial<Record<GatewayComponentType, Record<string, C
         type: 'textarea',
         placeholder: 'select * from demo where id = :id',
       },
-    },
-    firstRowAsObject: booleanProp('是否将第一行作为对象返回，默认false', { default: false }),
-    offlineFile: booleanProp('是否输出离线文件，默认false', {
+    }),
+    propEntry('firstRowAsObject', booleanProp('是否将第一行作为对象返回，默认false', { default: false })),
+    propEntry('offlineFile', booleanProp('是否输出离线文件，默认false', {
       default: false,
       dependsOn: { field: 'firstRowAsObject', op: 'falsy' },
       resetOnHidden: 'default',
-    }),
-    offlineFileFormat: enumProp('离线文件格式：csv|json|excel，默认csv', gatewayOfflineFileFormatOptions, {
+    })),
+    propEntry('offlineFileFormat', enumProp('离线文件格式：csv|json|excel，默认csv', gatewayOfflineFileFormatOptions, {
       default: 'csv',
       setter: 'enum',
       dependsOn: { field: 'offlineFile', value: true },
       resetOnHidden: 'default',
-    }),
-    isPaging: booleanProp('是否按分页查询，默认false', {
+    })),
+    propEntry('isPaging', booleanProp('是否按分页查询，默认false', {
       default: false,
       dependsOn: { field: 'firstRowAsObject', op: 'falsy' },
       resetOnHidden: 'default',
-    }),
-    isReturnPageInfo: booleanProp('是否返回分页数据，仅分页查询时有效，默认false', {
+    })),
+    propEntry('isReturnPageInfo', booleanProp('是否返回分页数据，仅分页查询时有效，默认false', {
       default: false,
       dependsOn: {
         all: [
@@ -461,9 +468,9 @@ const gatewayFocusedProps: Partial<Record<GatewayComponentType, Record<string, C
         ],
       },
       resetOnHidden: 'default',
-    }),
-    isAppendRequestParams: booleanProp('是否将 HTTP 请求参数追加到查询条件，默认false', { default: false }),
-    queryParams: typedValueProp(
+    })),
+    propEntry('isAppendRequestParams', booleanProp('是否将 HTTP 请求参数追加到查询条件，默认false', { default: false })),
+    propEntry('queryParams', typedValueProp(
       '查询参数 MAP，支持 pageNo 和 pageSize 分页参数',
       {
         valueKinds: ['constant', 'template', 'variable', 'json-string', 'json-string-template', 'list-as-map'],
@@ -475,8 +482,8 @@ const gatewayFocusedProps: Partial<Record<GatewayComponentType, Record<string, C
           { key: 'key', label: '请求参数名', prop: textProp('请求参数名', { default: '' }) },
         ],
       },
-    ),
-    extraFilters: typedValueProp(
+    )),
+    propEntry('extraFilters', typedValueProp(
       '额外过滤条件 MAP',
       {
         valueKinds: ['constant', 'template', 'variable', 'json-string', 'json-string-template', 'list-as-map'],
@@ -488,133 +495,143 @@ const gatewayFocusedProps: Partial<Record<GatewayComponentType, Record<string, C
           { key: 'key', label: '过滤参数名', prop: textProp('过滤参数名', { default: '' }) },
         ],
       },
-    ),
-  },
-  'Gateway.Branch': {
-    conditions: branchConditionsProp,
-    elseBranch: booleanProp('是否保留 else 分支出口', { default: true }),
-  },
-  'Gateway.LoopStart': {
-    cycleType: enumProp('循环方式：forEach|range|traverseTree，默认forEach', gatewayCycleTypeOptions, {
+    )),
+  ],
+  'Gateway.Branch': [
+    propEntry('conditions', branchConditionsProp),
+    propEntry('elseBranch', booleanProp('是否保留 else 分支出口', { default: true })),
+  ],
+  'Gateway.LoopStart': [
+    propEntry('cycleType', enumProp('循环方式：forEach|range|traverseTree，默认forEach', gatewayCycleTypeOptions, {
       default: 'forEach',
       setter: 'enum',
-    }),
-    loopObject: {
+    })),
+    propEntry('loopObject', {
       ...expressionStringProp('forEach/traverseTree 的遍历对象，通常为数据集引用'),
       dependsOn: { field: 'cycleType', op: 'in', values: ['forEach', 'traverseTree'] },
       resetOnHidden: 'default',
-    },
-    source: {
+    }),
+    propEntry('source', {
       ...expressionStringProp('兼容旧字段，等同 loopObject'),
       dependsOn: { field: 'cycleType', op: 'in', values: ['forEach', 'traverseTree'] },
       resetOnHidden: 'default',
-    },
-    rangeBegin: numberProp('range 起始值，默认0', {
+    }),
+    propEntry('rangeBegin', numberProp('range 起始值，默认0', {
       default: 0,
       dependsOn: { field: 'cycleType', value: 'range' },
       resetOnHidden: 'default',
-    }),
-    rangeEnd: numberProp('range 结束值（不包含），默认0', {
+    })),
+    propEntry('rangeEnd', numberProp('range 结束值（不包含），默认0', {
       default: 0,
       dependsOn: { field: 'cycleType', value: 'range' },
       resetOnHidden: 'default',
-    }),
-    rangeStep: numberProp('range 步长，默认1', {
+    })),
+    propEntry('rangeStep', numberProp('range 步长，默认1', {
       default: 1,
       dependsOn: { field: 'cycleType', value: 'range' },
       resetOnHidden: 'default',
-    }),
-    traverseType: enumProp('traverseTree 遍历方式：depthFirst|breadthFirst，默认depthFirst', gatewayTraverseTypeOptions, {
+    })),
+    propEntry('traverseType', enumProp('traverseTree 遍历方式：depthFirst|breadthFirst，默认depthFirst', gatewayTraverseTypeOptions, {
       default: 'depthFirst',
       setter: 'enum',
       dependsOn: { field: 'cycleType', value: 'traverseTree' },
       resetOnHidden: 'default',
-    }),
-    childrenField: textProp('traverseTree 子节点字段名，默认children', {
+    })),
+    propEntry('childrenField', textProp('traverseTree 子节点字段名，默认children', {
       default: 'children',
       dependsOn: { field: 'cycleType', value: 'traverseTree' },
       resetOnHidden: 'default',
-    }),
-    maxLoopTimes: numberProp('最大循环次数，默认10000', { default: 10000 }),
-  },
-  'Gateway.LoopBreak': {
-    columnName: textProp('兼容示例字段，循环节点ID', { default: '' }),
-  },
-  'Gateway.LoopContinue': {
-    columnName: textProp('兼容示例字段，循环节点ID', { default: '' }),
-  },
-  'Gateway.Query': {
-    tableId: textProp('元数据表ID, 必填', {
+    })),
+    propEntry('maxLoopTimes', numberProp('最大循环次数，默认10000', { default: 10000 })),
+  ],
+  'Gateway.LoopBreak': [
+    propEntry('columnName', textProp('兼容示例字段，循环节点ID', { default: '' })),
+  ],
+  'Gateway.LoopContinue': [
+    propEntry('columnName', textProp('兼容示例字段，循环节点ID', { default: '' })),
+  ],
+  'Gateway.Query': [
+    propEntry('tableId', textProp('元数据表ID, 必填', {
       default: '',
       required: true,
       setter: {
         type: 'commandEnum',
         commandId: 'locode.database.listMetadataTableOptions',
       },
-    }),
-    queryType: enumProp('查询类别：get|list，默认get', gatewayQueryTypeOptions, { default: 'get', setter: 'enum' }),
-    desensitize: booleanProp('结果是否脱敏处理，默认false', { default: false }),
-    withChildrenDeep: numberProp('级联查询深度，仅 queryType=get 时有效，默认1', {
-      default: 1,
-      dependsOn: { field: 'queryType', value: 'get' },
-    }),
-    pageNo: numberProp('页码，默认1', {
-      default: 1,
-      dependsOn: { field: 'queryType', value: 'list' }
-    }),
-    pageSize: numberProp('每页数量，默认20', {
-      default: 20,
-      dependsOn: { field: 'queryType', value: 'list' },
-    }),
-    isReturnPageInfo: booleanProp('是否返回分页数据，仅 queryType=list 时有效，默认false', {
+    })),
+    propEntry('queryType', enumProp('查询类别：get|list，默认get', gatewayQueryTypeOptions, { default: 'get', setter: 'enum' })),
+    propEntry('isReturnPageInfo', booleanProp('是否返回分页数据，仅 queryType=list 时有效，默认false', {
       default: false,
       dependsOn: { field: 'queryType', value: 'list' },
       resetOnHidden: 'default',
-    }),
-    isAppendRequestParams: booleanProp('是否将 HTTP 请求参数追加到查询条件，默认false', { default: false }),
-    queryParams: typedValueProp(
+    })),
+    propEntry('withChildrenDeep', numberProp('级联查询深度，仅 queryType=get 时有效，默认1', {
+      default: 1,
+      dependsOn: { field: 'queryType', value: 'get' },
+    })),
+    propEntry('pageNo', numberProp('页码，默认1', {
+      default: 1,
+      dependsOn: {
+        all: [
+          { field: 'queryType', value: 'list' },
+          { field: 'isReturnPageInfo', value: true },
+        ]
+      },
+    })),
+    propEntry('pageSize', numberProp('每页数量，默认20', {
+      default: 20,
+      dependsOn: {
+        all: [
+          { field: 'queryType', value: 'list' },
+          { field: 'isReturnPageInfo', value: true },
+        ]
+      },
+    })),
+    propEntry('desensitize', booleanProp('结果是否脱敏处理，默认false', { default: false })),
+    propEntry('isAppendRequestParams', booleanProp('是否将 HTTP 请求参数追加到查询条件，默认false', { default: false })),
+    propEntry('queryParams', typedValueProp(
       '查询参数 MAP，支持 pageNo 和 pageSize 分页参数',
       {
         valueKinds: ['constant', 'template', 'variable', 'json-string', 'json-string-template', 'list-as-map'],
         defaultValue: {
-          __type__: 'list-as-map',
-          value: [],
+          __type__: 'variable',
+          value: "",
         },
         columns: [
           { key: 'key', label: '请求参数名', prop: textProp('请求参数名', { default: '' }) },
         ],
       },
-    ),
-  },
-  'Gateway.Update': {
-    tableId: textProp('元数据表ID', {
+    )),
+  ],
+  'Gateway.Update': [
+    propEntry('tableId', textProp('元数据表ID', {
       default: '',
       required: true,
       setter: {
         type: 'commandEnum',
         commandId: 'locode.database.listMetadataTableOptions',
       },
-    }),
-    updateType: enumProp('修改类别', gatewayUpdateTypeOptions, {
+    })),
+    propEntry('updateType', enumProp('修改类别', gatewayUpdateTypeOptions, {
       default: 'update',
       setter: 'enum',
-    }),
-    withChildrenDeep: numberProp('级联查询深度', { default: 0 }),
-    data: {
+    })),
+    propEntry('withChildrenDeep', numberProp('级联查询深度', { default: 0 })),
+    propEntry('data', {
       ...variableProp('待更新的数据集'),
       required: true,
-    },
-  },
-  'Gateway.SqlRun': {
-    databaseId: textProp('数据库ID', {
+    }),
+  ],
+  'Gateway.SqlRun': [
+    propEntry('databaseId', textProp('数据库ID', {
       default: '',
       required: true,
       setter: {
         type: 'commandEnum',
         commandId: 'locode.database.listBoundResourceOptions',
       },
-    }),
-    runSql: {
+    })),
+    propEntry('runSql', {
       type: 'string',
       default: '',
       required: true,
@@ -623,31 +640,31 @@ const gatewayFocusedProps: Partial<Record<GatewayComponentType, Record<string, C
         type: 'textarea',
         placeholder: 'update demo set name = :name where id = :id',
       },
-    },
-    isBatch: booleanProp('是否批量执行', { default: false }),
-    isAppendRequestParams: booleanProp('是否将 HTTP 请求参数追加到参数对象', { default: false }),
-    runParams: {
+    }),
+    propEntry('isBatch', booleanProp('是否批量执行', { default: false })),
+    propEntry('isAppendRequestParams', booleanProp('是否将 HTTP 请求参数追加到参数对象', { default: false })),
+    propEntry('runParams', {
       type: 'any',
       default: {},
       description: 'SQL 参数对象；批量模式时可填写数组',
       setter: {
         type: 'json',
       },
-    },
-  },
-  'Gateway.CallModule': {
-    optApiId: textProp('子 API 的 ID', { default: '', required: true }),
-    requestParams: {
+    }),
+  ],
+  'Gateway.CallModule': [
+    propEntry('optApiId', textProp('子 API 的 ID', { default: '', required: true })),
+    propEntry('requestParams', {
       type: 'object',
       default: {},
       description: '传给子 API 的请求参数对象',
       setter: {
         type: 'json',
       },
-    },
-  },
-  'Gateway.DefineData': {
-    jsonValue: {
+    }),
+  ],
+  'Gateway.DefineData': [
+    propEntry('jsonValue', {
       type: 'any',
       default: '{}',
       required: true,
@@ -656,14 +673,14 @@ const gatewayFocusedProps: Partial<Record<GatewayComponentType, Record<string, C
         type: 'textarea',
         placeholder: '{}',
       },
-    },
-  },
-  'Gateway.Filter': {
-    data: {
+    }),
+  ],
+  'Gateway.Filter': [
+    propEntry('data', {
       ...variableProp('原始数据集变量'),
       required: true,
-    },
-    filters: objectListProp(
+    }),
+    propEntry('filters', objectListProp(
       '过滤规则列表',
       [
         {
@@ -680,26 +697,26 @@ const gatewayFocusedProps: Partial<Record<GatewayComponentType, Record<string, C
         { key: 'description', label: '说明', prop: textProp('过滤条件描述', { default: '' }) },
       ],
       { filter: '', description: '' },
-    ),
-  },
-  'Gateway.Append': {
-    targetData: {
+    )),
+  ],
+  'Gateway.Append': [
+    propEntry('targetData', {
       ...rightValueProp('目标数据集，指向需要添加派生字段的数据集'),
       required: true,
-    },
-    fieldMap: mapTableProp('派生字段映射关系，key 为字段名，value 为计算表达式'),
-  },
-  'Gateway.Check': {
-    targetData: {
+    }),
+    propEntry('fieldMap', mapTableProp('派生字段映射关系，key 为字段名，value 为计算表达式')),
+  ],
+  'Gateway.Check': [
+    propEntry('targetData', {
       ...rightValueProp('待校验的数据'),
       required: true,
-    },
-    appendResult: booleanProp('是否在源数据中追加校验结果', { default: false }),
-    resultFieldName: textProp('校验结果属性标签 boolean 值', { default: '__check_rule_result' }),
-    appendMsg: booleanProp('是否在源数据中追加校验结果描述', { default: false }),
-    msgFieldName: textProp('校验结果描述属性标签', { default: '__check_rule_result_msg' }),
-    ruleRefTableMate: stringListProp('表 ID，可以是多个'),
-    checkRules: objectListProp(
+    }),
+    propEntry('appendResult', booleanProp('是否在源数据中追加校验结果', { default: false })),
+    propEntry('resultFieldName', textProp('校验结果属性标签 boolean 值', { default: '__check_rule_result' })),
+    propEntry('appendMsg', booleanProp('是否在源数据中追加校验结果描述', { default: false })),
+    propEntry('msgFieldName', textProp('校验结果描述属性标签', { default: '__check_rule_result_msg' })),
+    propEntry('ruleRefTableMate', stringListProp('表 ID，可以是多个')),
+    propEntry('checkRules', objectListProp(
       '校验规则列表',
       [
         { key: 'fieldName', label: '字段名', prop: textProp('待校验字段名称', { default: '' }) },
@@ -716,11 +733,11 @@ const gatewayFocusedProps: Partial<Record<GatewayComponentType, Record<string, C
         },
       ],
       { fieldName: '', ruleId: '', params: {} },
-    ),
-  },
-  'Gateway.Script': {
-    scriptType: enumProp('python | js', gatewayScriptTypeOptions, { default: 'js', setter: 'enum' }),
-    scriptText: {
+    )),
+  ],
+  'Gateway.Script': [
+    propEntry('scriptType', enumProp('python | js', gatewayScriptTypeOptions, { default: 'js', setter: 'enum' })),
+    propEntry('scriptText', {
       type: 'string',
       default: '',
       required: true,
@@ -728,12 +745,21 @@ const gatewayFocusedProps: Partial<Record<GatewayComponentType, Record<string, C
       setter: {
         type: 'textarea',
       },
-    },
-  },
+    }),
+  ],
 };
 
-function getFocusedProps(componentType: GatewayComponentType): Record<string, ContractProp> {
-  return gatewayFocusedProps[componentType] ?? {};
+function getFocusedProps(componentType: GatewayComponentType): ContractProps {
+  return defineContractProps(gatewayFocusedProps[componentType]);
+}
+
+function mergeGatewayNodeProps(props: ContractProps | undefined): ContractProps {
+  const focusedProps = defineContractProps(props);
+  const focusedKeys = new Set(focusedProps.map((entry) => entry.key));
+  const commonProps = defineContractProps(gatewayCommonNodeProps).filter((entry) => (
+    !focusedKeys.has(entry.key)
+  ));
+  return [...focusedProps, ...commonProps];
 }
 
 const startContract: GatewayNodeContract = {
@@ -2243,10 +2269,7 @@ export const gatewayContracts: GatewayNodeContract[] = [
   workCalendarContract,
 ].map((contract) => ({
   ...contract,
-  props: {
-    ...gatewayCommonNodeProps,
-    ...(contract.props ?? {}),
-  },
+  props: mergeGatewayNodeProps(contract.props),
 }));
 
 /** Quick lookup by componentType */

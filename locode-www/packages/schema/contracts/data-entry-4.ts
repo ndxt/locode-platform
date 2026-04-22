@@ -1,4 +1,5 @@
 import {
+  defineContractProps,
   COMPONENT_CONTRACT_V1_VERSION,
   type ComponentContract,
 } from '../types/contract';
@@ -10,7 +11,7 @@ export const transferContract: ComponentContract = {
   category: 'data-entry',
   icon: 'ArrowLeftRight',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     dataSource: {
       type: 'array',
       allowExpression: true,
@@ -95,7 +96,7 @@ export const transferContract: ComponentContract = {
       allowExpression: true,
       description: '标题集合',
     },
-  },
+  }),
   events: {
     onChange: {
       description: '选项在两栏之间转移时的回调函数',
@@ -140,7 +141,7 @@ export const treeSelectContract: ComponentContract = {
   category: 'data-entry',
   icon: 'TreePine',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     allowClear: {
       type: 'any',
       default: false,
@@ -273,7 +274,7 @@ export const treeSelectContract: ComponentContract = {
       allowExpression: true,
       description: '当前选中的值',
     },
-  },
+  }),
   events: {
     onChange: {
       description: '选中树节点时调用此函数',
@@ -317,7 +318,7 @@ export const uploadContract: ComponentContract = {
   category: 'data-entry',
   icon: 'Upload',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     accept: {
       type: 'string',
       allowExpression: true,
@@ -417,7 +418,7 @@ export const uploadContract: ComponentContract = {
       allowExpression: true,
       description: '上传请求时是否携带 cookie',
     },
-  },
+  }),
   events: {
     onChange: {
       description: '上传文件改变时的状态',
@@ -450,7 +451,7 @@ export const uploadDraggerContract: ComponentContract = {
   category: 'data-entry',
   icon: 'UploadCloud',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     accept: {
       type: 'string',
       allowExpression: true,
@@ -531,7 +532,7 @@ export const uploadDraggerContract: ComponentContract = {
       allowExpression: true,
       description: '上传请求时是否携带 cookie',
     },
-  },
+  }),
   events: {
     onChange: {
       description: '上传文件改变时的状态',

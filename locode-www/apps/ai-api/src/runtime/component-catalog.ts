@@ -1,5 +1,5 @@
 import type { PageType } from '@shenbi/ai-agents';
-import type { ComponentContract } from '@shenbi/schema';
+import { getContractPropEntries, type ComponentContract } from '@shenbi/schema';
 import * as schemaContractsModule from '../../../../packages/schema/contracts/index.ts';
 
 type ComponentGroupName =
@@ -606,10 +606,10 @@ const legacyKnowledgeZoneGroupMap: Record<LegacyZoneType, ComponentGroupName[]> 
 };
 
 function summarizeContract(contract: ComponentContract): CompiledComponentSummary {
-  const propSummary = Object.entries(contract.props ?? {})
-    .filter(([, prop]) => !prop.deprecated)
+  const propSummary = getContractPropEntries(contract)
+    .filter(({ prop }) => !prop.deprecated)
     .slice(0, 12)
-    .map(([name, prop]) => formatContractProp(name, prop));
+    .map(({ key, prop }) => formatContractProp(key, prop));
   const eventSummary = Object.keys(contract.events ?? {})
     .slice(0, 3)
     .map((name) => name);
@@ -1155,9 +1155,9 @@ function buildSchemaContract(componentType: string): string {
     lines.push(`  valid-props (use ONLY these): ${summary.propSummary.join(', ')}`);
   }
 
-  const functionPropRules = Object.entries(contract.props ?? {})
-    .filter(([, prop]) => prop.type === 'function' && !prop.deprecated)
-    .map(([propName]) => {
+  const functionPropRules = getContractPropEntries(contract)
+    .filter(({ prop }) => prop.type === 'function' && !prop.deprecated)
+    .map(({ key: propName }) => {
       const example = functionPropExamples[`${componentType}.${propName}`];
       return example
         ? `  function-prop ${componentType}.${propName}: MUST use {"type":"JSFunction","params":[...],"body":"..."} JSON. Example: ${example}`

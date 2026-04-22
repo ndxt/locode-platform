@@ -129,6 +129,15 @@ export interface ContractEnumOption {
 
 export type ContractEnumValue = string | number | boolean | ContractEnumOption;
 
+export interface ContractPropEntry {
+  key: string;
+  prop: ContractProp;
+}
+
+export type ContractProps = ContractPropEntry[];
+
+export type ContractPropsInput = ContractProps | Record<string, ContractProp> | undefined;
+
 export interface ContractProp {
   type: ContractValueType;
   oneOf?: ContractProp[];
@@ -169,7 +178,7 @@ export interface ComponentContractV1 {
   category?: string;
   icon?: string;
   usageScenario?: string;
-  props?: Record<string, ContractProp>;
+  props?: ContractProps;
   events?: Record<string, ContractEvent>;
   slots?: Record<string, ContractSlot>;
   children?: ContractChildren;
@@ -188,6 +197,37 @@ export interface ComponentContractV1 {
 }
 
 export type ComponentContract = ComponentContractV1;
+
+export function defineContractProps(props: ContractPropsInput): ContractProps {
+  if (!props) {
+    return [];
+  }
+  if (Array.isArray(props)) {
+    return props.map((entry) => ({ key: entry.key, prop: entry.prop }));
+  }
+  return Object.entries(props).map(([key, prop]) => ({ key, prop }));
+}
+
+export function contractPropsToRecord(props: ContractPropsInput): Record<string, ContractProp> {
+  const record: Record<string, ContractProp> = {};
+  for (const { key, prop } of defineContractProps(props)) {
+    record[key] = prop;
+  }
+  return record;
+}
+
+export function getContractPropEntries(
+  contract: { props?: ContractPropsInput } | undefined,
+): ContractProps {
+  return defineContractProps(contract?.props);
+}
+
+export function getContractProp(
+  contract: { props?: ContractPropsInput } | undefined,
+  key: string,
+): ContractProp | undefined {
+  return contractPropsToRecord(contract?.props)[key];
+}
 
 export interface Diagnostic {
   level: 'error' | 'warning' | 'info';

@@ -16,14 +16,14 @@ import {
   typographyTitleContract,
 } from '../contracts';
 import { createSchemaNodeFromContract } from './create-schema-node';
-import type { ComponentContract } from './contract';
+import { defineContractProps, type ComponentContract } from './contract';
 
 describe('createSchemaNodeFromContract', () => {
   it('creates a schema node with generated id and default props', () => {
     const contract: ComponentContract = {
       componentType: 'Button',
       version: '1.0.0',
-      props: {
+      props: defineContractProps({
         type: {
           type: 'string',
           default: 'primary',
@@ -32,7 +32,7 @@ describe('createSchemaNodeFromContract', () => {
           type: 'boolean',
           default: false,
         },
-      },
+      }),
       children: {
         type: 'none',
       },
@@ -91,14 +91,14 @@ describe('createSchemaNodeFromContract', () => {
     const contract: ComponentContract = {
       componentType: 'Table',
       version: '1.0.0',
-      props: {
+      props: defineContractProps({
         pagination: {
           type: 'object',
           default: {
             pageSize: 10,
           },
         },
-      },
+      }),
       children: {
         type: 'none',
       },

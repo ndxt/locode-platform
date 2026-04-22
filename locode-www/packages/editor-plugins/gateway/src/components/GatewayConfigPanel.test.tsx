@@ -280,6 +280,44 @@ describe('GatewayConfigPanel', () => {
     expect(screen.getByRole('option', { name: '列表查询' })).toBeInTheDocument();
   });
 
+  it('query 节点配置面板按合约顺序渲染字段', () => {
+    render(
+      <GatewayConfigPanel
+        selectedNode={createGatewayNode('query', {
+          desensitize: false,
+          queryType: 'get',
+          tableId: 'meta_table',
+          withChildrenDeep: 1,
+          isAppendRequestParams: false,
+          queryParams: {
+            __type__: 'list-as-map',
+            value: [],
+          },
+        })}
+        onUpdateConfig={vi.fn()}
+      />,
+    );
+
+    const tableId = screen.getByLabelText('tableId');
+    const queryType = screen.getByLabelText('queryType');
+    const desensitize = screen.getByLabelText('desensitize');
+    const withChildrenDeep = screen.getByLabelText('withChildrenDeep');
+    const isAppendRequestParams = screen.getByLabelText('isAppendRequestParams');
+    const queryParamsKind = screen.getByLabelText('queryParams-typed-kind');
+    const name = screen.getByLabelText('name');
+
+    expect(tableId.compareDocumentPosition(queryType) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(queryType.compareDocumentPosition(desensitize) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(desensitize.compareDocumentPosition(withChildrenDeep) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(
+      withChildrenDeep.compareDocumentPosition(isAppendRequestParams) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      isAppendRequestParams.compareDocumentPosition(queryParamsKind) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(queryParamsKind.compareDocumentPosition(name) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it('query 节点的 queryParams 顶层可直接切到 variable 并按 typedValue 结构回写', async () => {
     const onUpdateConfig = vi.fn();
 

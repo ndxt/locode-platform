@@ -14,6 +14,8 @@ import {
   type PageSchema,
   type SchemaNode,
   type WatcherDef,
+  contractPropsToRecord,
+  getContractPropEntries,
   isContractPropVisible,
 } from '@shenbi/schema';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
@@ -478,20 +480,6 @@ function parseFormItemName(raw: string, previousValue: unknown): string | string
   return raw;
 }
 
-function isStructuredContractType(contractProp: ContractProp): boolean {
-  if (isCustomStructuredSetter(contractProp)) {
-    return true;
-  }
-  return (
-    contractProp.type === 'object'
-    || contractProp.type === 'array'
-    || contractProp.type === 'any'
-    || contractProp.type === 'function'
-    || contractProp.type === 'SchemaNode'
-    || contractProp.type === 'Expression'
-  );
-}
-
 function parsePropsPatch(raw: string): Record<string, unknown> {
   const trimmed = raw.trim();
   if (!trimmed) {
@@ -598,7 +586,10 @@ function PropsSetter({
   const [showPropsJson, setShowPropsJson] = useState(false);
   const [propsJsonDraft, setPropsJsonDraft] = useState('{}');
   const [propsJsonError, setPropsJsonError] = useState<string | undefined>(undefined);
-  const propsRecord = contract?.props ?? EMPTY_CONTRACT_PROPS;
+  const propsRecord = useMemo(
+    () => contractPropsToRecord(contract?.props) ?? EMPTY_CONTRACT_PROPS,
+    [contract?.props],
+  );
 
   useEffect(() => {
     setDrafts({});
@@ -617,17 +608,9 @@ function PropsSetter({
     setPropsJsonError(undefined);
   }, [selectedNode?.id, selectedNode?.props, selectedNode?.columns, contract?.componentType]);
 
-  const sortedPropEntries = useMemo(
-    () =>
-      Object.entries(propsRecord).sort((a, b) => {
-        const aRequired = a[1].required ? 0 : 1;
-        const bRequired = b[1].required ? 0 : 1;
-        if (aRequired !== bRequired) {
-          return aRequired - bRequired;
-        }
-        return a[0].localeCompare(b[0]);
-      }),
-    [propsRecord],
+  const orderedPropEntries = useMemo(
+    () => getContractPropEntries(contract).map(({ key, prop }) => [key, prop] as PropEntry),
+    [contract],
   );
 
   const propsForVisibility = useMemo(
@@ -643,44 +626,32 @@ function PropsSetter({
   }), [propsForVisibility, propsRecord, schema]);
 
   const visiblePropEntries = useMemo(
-    () => sortedPropEntries.filter(([, propMeta]) => (
+    () => orderedPropEntries.filter(([, propMeta]) => (
       isContractPropVisible(propMeta, propVisibilityContext)
     )),
-    [propVisibilityContext, sortedPropEntries],
+    [propVisibilityContext, orderedPropEntries],
   );
 
   useEffect(() => {
     if (!selectedNode || !onPatchProps) {
       return;
     }
-    const resetPatch = buildHiddenResetPatch(sortedPropEntries, selectedNode, propVisibilityContext);
+    const resetPatch = buildHiddenResetPatch(orderedPropEntries, selectedNode, propVisibilityContext);
     if (Object.keys(resetPatch).length > 0) {
       onPatchProps(resetPatch);
     }
-  }, [onPatchProps, propVisibilityContext, selectedNode, sortedPropEntries]);
+  }, [onPatchProps, propVisibilityContext, selectedNode, orderedPropEntries]);
 
-  const groupedPropEntries = useMemo(() => {
-    const basic: PropEntry[] = [];
-    const structured: PropEntry[] = [];
+  const propEntriesForRender = useMemo(() => {
+    const entries: PropEntry[] = [];
     for (const entry of visiblePropEntries) {
-      const [propName, propMeta] = entry;
+      const [propName] = entry;
       if (selectedNode?.component === 'Form.Item' && propName === 'required') {
         continue;
       }
-      if (
-        selectedNode?.component === 'Form.Item'
-        && (propName === 'label' || propName === 'name' || propName === 'rules')
-      ) {
-        basic.push(entry);
-        continue;
-      }
-      if (isStructuredContractType(propMeta)) {
-        structured.push(entry);
-      } else {
-        basic.push(entry);
-      }
+      entries.push(entry);
     }
-    return { basic, structured };
+    return entries;
   }, [selectedNode?.component, visiblePropEntries]);
 
   const commitPropChange = (propName: string, propMeta: ContractProp, next: unknown) => {
@@ -744,7 +715,7 @@ function PropsSetter({
       </SetterGroup>
 
       <SetterGroup title={t('panel.contractProps')}>
-        {visiblePropEntries.length === 0 && !showChildrenField ? (
+        {propEntriesForRender.length === 0 && !showChildrenField ? (
           <div className="text-[12px] text-text-secondary">{t('empty.noProps')}</div>
         ) : (
           <div className="flex flex-col gap-3">
@@ -782,30 +753,10 @@ function PropsSetter({
               />
             ) : null}
 
-            {groupedPropEntries.basic.length > 0 ? (
+            {propEntriesForRender.length > 0 ? (
               <PropsGroup
                 title={t('panel.basicProps')}
-                entries={groupedPropEntries.basic}
-                selectedNode={selectedNode}
-                propsRecord={propsRecord}
-                schema={schema}
-                drafts={drafts}
-                errors={errors}
-                fieldErrors={fieldErrors}
-                pluginContext={pluginContext}
-                variableOptions={variableOptions}
-                currentFileId={currentFileId}
-                onChangeDraft={(propName, next) => {
-                  setDrafts((prev) => ({ ...prev, [propName]: next }));
-                }}
-                onCommit={commitPropChange}
-              />
-            ) : null}
-
-            {groupedPropEntries.structured.length > 0 ? (
-              <PropsGroup
-                title={t('panel.structuralProps')}
-                entries={groupedPropEntries.structured}
+                entries={propEntriesForRender}
                 selectedNode={selectedNode}
                 propsRecord={propsRecord}
                 schema={schema}

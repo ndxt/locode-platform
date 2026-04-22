@@ -1,4 +1,5 @@
 import {
+  defineContractProps,
   COMPONENT_CONTRACT_V1_VERSION,
   type ComponentContract,
 } from '../types/contract';
@@ -9,7 +10,7 @@ export const inputContract: ComponentContract = {
   category: 'data-entry',
   icon: 'TextCursorInput',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     value: { type: 'any', allowExpression: true },
     defaultValue: { type: 'any', allowExpression: true },
     placeholder: { type: 'string', allowExpression: true },
@@ -22,7 +23,7 @@ export const inputContract: ComponentContract = {
       default: 'text',
       allowExpression: true,
     },
-  },
+  }),
   events: {
     onChange: {
       params: [{ name: 'event', type: 'ChangeEvent<HTMLInputElement>' }],

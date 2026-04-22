@@ -1,4 +1,5 @@
 import {
+  defineContractProps,
   COMPONENT_CONTRACT_V1_VERSION,
   type ComponentContract,
 } from '../types/contract';
@@ -10,7 +11,7 @@ export const cardContract: ComponentContract = {
   icon: 'CreditCard',
   usageScenario: '通用内容容器、信息分组卡片、KPI展示块',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     title: {
       type: 'any',
       allowExpression: true,
@@ -34,7 +35,7 @@ export const cardContract: ComponentContract = {
       default: false,
       allowExpression: true,
     },
-  },
+  }),
   events: {},
   slots: {
     title: { description: '标题插槽', multiple: false },

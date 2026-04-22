@@ -1,4 +1,5 @@
 import {
+  defineContractProps,
   COMPONENT_CONTRACT_V1_VERSION,
   type ComponentContract,
 } from '../types/contract';
@@ -11,7 +12,7 @@ export const tabsContract: ComponentContract = {
   icon: 'Columns2',
   usageScenario: '多视图内容切换、分类内容展示（如全部/进行中/已完成）',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     activeKey: {
       type: 'string',
       allowExpression: true,
@@ -123,7 +124,7 @@ export const tabsContract: ComponentContract = {
       allowExpression: true,
       description: '自定义折叠下拉菜单',
     },
-  },
+  }),
   events: {
     onChange: {
       description: '切换面板的回调',
@@ -162,7 +163,7 @@ export const tabPaneContract: ComponentContract = {
   category: 'navigation',
   icon: 'Square',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     key: {
       type: 'string',
       description: '对应 activeKey',
@@ -203,7 +204,7 @@ export const tabPaneContract: ComponentContract = {
       allowExpression: true,
       description: '隐藏时销毁 DOM',
     },
-  },
+  }),
   events: {},
   slots: {},
   children: {

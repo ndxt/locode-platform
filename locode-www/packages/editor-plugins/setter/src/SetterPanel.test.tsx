@@ -3,7 +3,13 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
 import type { ComponentContract, PageSchema, SchemaNode } from '@shenbi/schema';
-import { buttonContract, formItemContract, tableContract, tagContract } from '@shenbi/schema';
+import {
+  buttonContract,
+  defineContractProps,
+  formItemContract,
+  tableContract,
+  tagContract,
+} from '@shenbi/schema';
 import { VariableSelectInput } from '@shenbi/expression-input';
 import { SetterPanel } from './SetterPanel';
 
@@ -60,11 +66,55 @@ describe('SetterPanel/Props contract-driven controls', () => {
     expect(onPatchProps).toHaveBeenCalledWith({ type: 'link' });
   });
 
+  it('按 contract.props 数组顺序渲染，条件隐藏后不重排剩余字段', () => {
+    const contract: ComponentContract = {
+      componentType: 'Demo.Ordered',
+      version: '1.0.0',
+      props: defineContractProps([
+        { key: 'zField', prop: { type: 'string', default: '' } },
+        { key: 'requiredField', prop: { type: 'string', default: '', required: true } },
+        { key: 'aField', prop: { type: 'string', default: '' } },
+        { key: 'gate', prop: { type: 'boolean', default: false } },
+        {
+          key: 'hiddenField',
+          prop: {
+            type: 'string',
+            default: '',
+            dependsOn: { field: 'gate', value: true },
+          },
+        },
+      ]),
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={{
+          id: 'ordered-1',
+          component: 'Demo.Ordered',
+          props: { zField: '', requiredField: '', aField: '', gate: false },
+        }}
+        contract={contract}
+        onPatchProps={vi.fn()}
+        activeTab="props"
+      />,
+    );
+
+    const zField = screen.getByLabelText('zField');
+    const requiredField = screen.getByLabelText('requiredField');
+    const aField = screen.getByLabelText('aField');
+    const gate = screen.getByLabelText('gate');
+
+    expect(screen.queryByLabelText('hiddenField')).not.toBeInTheDocument();
+    expect(zField.compareDocumentPosition(requiredField) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(requiredField.compareDocumentPosition(aField) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(aField.compareDocumentPosition(gate) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it('按 ContractProp.dependsOn 与旧 setter.dependsOn 控制属性可见性', () => {
     const contract: ComponentContract = {
       componentType: 'Demo.Conditional',
       version: '1.0.0',
-      props: {
+      props: defineContractProps({
         enabled: { type: 'boolean', default: false },
         mode: { type: 'string', default: 'simple' },
         fallback: { type: 'boolean', default: false },
@@ -94,7 +144,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
           default: '',
           dependsOn: { not: { field: 'hidden', value: true } },
         },
-      },
+      }),
     };
 
     const { rerender } = render(
@@ -141,7 +191,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
     const contract: ComponentContract = {
       componentType: 'Demo.Reset',
       version: '1.0.0',
-      props: {
+      props: defineContractProps({
         enabled: { type: 'boolean', default: false },
         resetDefault: {
           type: 'string',
@@ -159,7 +209,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
           default: '',
           dependsOn: { field: 'enabled', value: true },
         },
-      },
+      }),
     };
 
     render(
@@ -193,7 +243,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
     const contract: ComponentContract = {
       componentType: 'Demo.Rows',
       version: '1.0.0',
-      props: {
+      props: defineContractProps({
         items: {
           type: 'array',
           default: [],
@@ -229,7 +279,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
             ],
           },
         },
-      },
+      }),
     };
 
     render(
@@ -368,7 +418,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
     const contract: ComponentContract = {
       componentType: 'Gateway.ApiMeta',
       version: '1.0.0',
-      props: {
+      props: defineContractProps({
         logLevel: {
           type: 'enum',
           default: 1,
@@ -378,7 +428,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
             { value: 7, label: 'Debug' },
           ],
         },
-      },
+      }),
     };
     const selectedNode: SchemaNode = {
       id: 'api-meta-1',
@@ -425,7 +475,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
     const contract: ComponentContract = {
       componentType: 'Gateway.Query',
       version: '1.0.0',
-      props: {
+      props: defineContractProps({
         tableId: {
           type: 'string',
           default: '',
@@ -434,7 +484,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
             commandId: 'locode.database.listMetadataTableOptions',
           },
         },
-      },
+      }),
     };
     const selectedNode: SchemaNode = {
       id: 'query-command-enum-1',
@@ -502,7 +552,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
     const contract: ComponentContract = {
       componentType: 'Gateway.SqlRun',
       version: '1.0.0',
-      props: {
+      props: defineContractProps({
         databaseId: {
           type: 'string',
           default: '',
@@ -511,7 +561,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
             commandId: 'locode.database.listBoundResourceOptions',
           },
         },
-      },
+      }),
     };
     const selectedNode: SchemaNode = {
       id: 'sql-run-command-enum-1',
@@ -543,7 +593,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
     const contract: ComponentContract = {
       componentType: 'Gateway.Query',
       version: '1.0.0',
-      props: {
+      props: defineContractProps({
         tableId: {
           type: 'string',
           default: '',
@@ -552,7 +602,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
             commandId: 'locode.database.listMetadataTableOptions',
           },
         },
-      },
+      }),
     };
     const selectedNode: SchemaNode = {
       id: 'query-command-enum-2',
@@ -583,7 +633,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
     const contract: ComponentContract = {
       componentType: 'Gateway.Query',
       version: '1.0.0',
-      props: {
+      props: defineContractProps({
         tableId: {
           type: 'string',
           default: '',
@@ -593,7 +643,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
             commandId: 'locode.database.listMetadataTableOptions',
           },
         },
-      },
+      }),
     };
     const selectedNode: SchemaNode = {
       id: 'query-command-enum-required-empty',
@@ -632,7 +682,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
     const contract: ComponentContract = {
       componentType: 'Gateway.Query',
       version: '1.0.0',
-      props: {
+      props: defineContractProps({
         tableId: {
           type: 'string',
           default: '',
@@ -641,7 +691,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
             commandId: 'locode.database.listMetadataTableOptions',
           },
         },
-      },
+      }),
     };
     const selectedNode: SchemaNode = {
       id: 'query-command-enum-3',
@@ -669,14 +719,14 @@ describe('SetterPanel/Props contract-driven controls', () => {
     const contract: ComponentContract = {
       componentType: 'Gateway.Query',
       version: '1.0.0',
-      props: {
+      props: defineContractProps({
         tableId: {
           type: 'string',
           default: '',
           required: true,
           description: '元数据表 ID',
         },
-      },
+      }),
     };
     const selectedNode: SchemaNode = {
       id: 'query-1',
@@ -774,7 +824,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
     const contract: ComponentContract = {
       componentType: 'Gateway.End',
       version: '1.0.0',
-      props: {
+      props: defineContractProps({
         returnData: {
           type: 'any',
           default: '',
@@ -784,7 +834,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
             allowCustomVariable: false,
           },
         },
-      },
+      }),
     };
     const selectedNode: SchemaNode = {
       id: 'gateway-end-constant',
@@ -814,7 +864,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
     const contract: ComponentContract = {
       componentType: 'Gateway.End',
       version: '1.0.0',
-      props: {
+      props: defineContractProps({
         returnData: {
           type: 'any',
           default: '',
@@ -824,7 +874,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
             allowCustomVariable: false,
           },
         },
-      },
+      }),
     };
 
     const { rerender } = render(
@@ -889,7 +939,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
     const contract: ComponentContract = {
       componentType: 'Gateway.End',
       version: '1.0.0',
-      props: {
+      props: defineContractProps({
         returnData: {
           type: 'any',
           default: '',
@@ -899,7 +949,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
             allowCustomVariable: false,
           },
         },
-      },
+      }),
     };
 
     function Host() {
@@ -975,7 +1025,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
     const contract: ComponentContract = {
       componentType: 'Gateway.End',
       version: '1.0.0',
-      props: {
+      props: defineContractProps({
         returnData: {
           type: 'any',
           default: '',
@@ -985,7 +1035,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
             allowCustomVariable: false,
           },
         },
-      },
+      }),
     };
 
     function Host() {
@@ -1042,7 +1092,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
     expect(onPatchProps).not.toHaveBeenCalled();
   });
 
-  it('Props 按基础属性与结构属性分组展示', () => {
+  it('Props 按 contract 顺序展示结构化字段', () => {
     const selectedNode: SchemaNode = {
       id: 'table-2',
       component: 'Table',
@@ -1061,7 +1111,20 @@ describe('SetterPanel/Props contract-driven controls', () => {
     );
 
     expect(screen.getByText('基础属性')).toBeInTheDocument();
-    expect(screen.getByText('结构属性')).toBeInTheDocument();
+    expect(screen.queryByText('结构属性')).not.toBeInTheDocument();
+
+    const rowKey = screen.getByTitle('rowKey');
+    const dataSource = screen.getByTitle('dataSource');
+    const columns = screen.getByText('columns');
+    const loading = screen.getByTitle('loading');
+    const bordered = screen.getByTitle('bordered');
+    const pagination = screen.getByTitle('pagination');
+
+    expect(rowKey.compareDocumentPosition(dataSource) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(dataSource.compareDocumentPosition(columns) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(columns.compareDocumentPosition(loading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(loading.compareDocumentPosition(bordered) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(bordered.compareDocumentPosition(pagination) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('高级属性 JSON 视图可回写 props patch', () => {
@@ -1289,13 +1352,13 @@ describe('SetterPanel/Props contract-driven controls', () => {
     const contract: ComponentContract = {
       componentType: 'Gateway.Append',
       version: '1.0.0',
-      props: {
+      props: defineContractProps({
         targetData: {
           type: 'object',
           default: { __type__: 'rightValue', value: '' },
           setter: { type: 'rightValue' },
         },
-      },
+      }),
     };
     const selectedNode: SchemaNode = {
       id: 'gateway-append-1',
@@ -1326,7 +1389,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
     const contract: ComponentContract = {
       componentType: 'Gateway.Query',
       version: '1.0.0',
-      props: {
+      props: defineContractProps({
         queryParams: {
           type: 'any',
           default: {
@@ -1341,7 +1404,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
             ],
           },
         },
-      },
+      }),
     };
     const selectedNode: SchemaNode = {
       id: 'gateway-query-1',
@@ -1372,7 +1435,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
     const contract: ComponentContract = {
       componentType: 'Gateway.Query',
       version: '1.0.0',
-      props: {
+      props: defineContractProps({
         queryParams: {
           type: 'any',
           default: {
@@ -1388,7 +1451,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
             ],
           },
         },
-      },
+      }),
     };
 
     function Host() {
@@ -1459,13 +1522,13 @@ describe('SetterPanel/Props contract-driven controls', () => {
     const contract: ComponentContract = {
       componentType: 'Gateway.Append',
       version: '1.0.0',
-      props: {
+      props: defineContractProps({
         fieldMap: {
           type: 'object',
           default: {},
           setter: { type: 'mapTable' },
         },
-      },
+      }),
     };
     function Host() {
       const [selectedNode, setSelectedNode] = useState<SchemaNode>({
@@ -1508,13 +1571,13 @@ describe('SetterPanel/Props contract-driven controls', () => {
     const contract: ComponentContract = {
       componentType: 'Gateway.Check',
       version: '1.0.0',
-      props: {
+      props: defineContractProps({
         ruleRefTableMate: {
           type: 'array',
           default: [],
           setter: { type: 'stringList' },
         },
-      },
+      }),
     };
     function Host() {
       const [selectedNode, setSelectedNode] = useState<SchemaNode>({

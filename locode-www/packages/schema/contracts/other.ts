@@ -1,4 +1,5 @@
 import {
+  defineContractProps,
   COMPONENT_CONTRACT_V1_VERSION,
   type ComponentContract,
 } from '../types/contract';
@@ -10,7 +11,7 @@ export const affixContract: ComponentContract = {
   category: 'other',
   icon: 'Pin',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     offsetBottom: {
       type: 'number',
       allowExpression: true,
@@ -32,7 +33,7 @@ export const affixContract: ComponentContract = {
       deprecatedMessage: '请使用 onVisibleChange',
       description: '固定状态改变时触发的回调函数（已废弃）',
     },
-  },
+  }),
   events: {
     onVisibleChange: {
       description: '固定状态改变时触发的回调函数',
@@ -53,7 +54,7 @@ export const appContract: ComponentContract = {
   category: 'other',
   icon: 'AppWindow',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     component: {
       type: 'any',
       default: false,
@@ -66,7 +67,7 @@ export const appContract: ComponentContract = {
       allowExpression: true,
       description: '设置组件的布局方向',
     },
-  },
+  }),
   events: {},
   slots: {},
   children: {
@@ -82,7 +83,7 @@ export const configProviderContract: ComponentContract = {
   category: 'other',
   icon: 'Settings',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     autoInsertSpaceInButton: {
       type: 'boolean',
       allowExpression: true,
@@ -203,7 +204,7 @@ export const configProviderContract: ComponentContract = {
       allowExpression: true,
       description: '设置水波纹效果配置',
     },
-  },
+  }),
   events: {},
   slots: {},
   children: {
@@ -219,7 +220,7 @@ export const backTopContract: ComponentContract = {
   category: 'other',
   icon: 'ArrowUp',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     duration: {
       type: 'number',
       default: 450,
@@ -236,7 +237,7 @@ export const backTopContract: ComponentContract = {
       allowExpression: true,
       description: '滚动高度达到此参数值才出现',
     },
-  },
+  }),
   events: {
     onClick: {
       description: '点击按钮的回调函数',

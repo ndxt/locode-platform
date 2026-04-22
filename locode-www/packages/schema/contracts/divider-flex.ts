@@ -1,4 +1,5 @@
 import {
+  defineContractProps,
   COMPONENT_CONTRACT_V1_VERSION,
   type ComponentContract,
 } from '../types/contract';
@@ -10,7 +11,7 @@ export const dividerContract: ComponentContract = {
   category: 'layout',
   icon: 'Minus',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     dashed: {
       type: 'boolean',
       default: false,
@@ -50,7 +51,7 @@ export const dividerContract: ComponentContract = {
       allowExpression: true,
       description: '分割线样式',
     },
-  },
+  }),
   events: {},
   slots: {},
   children: {
@@ -67,7 +68,7 @@ export const flexContract: ComponentContract = {
   category: 'layout',
   icon: 'MoveHorizontal',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     vertical: {
       type: 'boolean',
       default: false,
@@ -108,7 +109,7 @@ export const flexContract: ComponentContract = {
       default: 'div',
       description: '自定义元素类型',
     },
-  },
+  }),
   events: {},
   slots: {},
   children: {
@@ -124,7 +125,7 @@ export const masonryContract: ComponentContract = {
   category: 'layout',
   icon: 'LayoutGrid',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     columns: {
       type: 'any',
       default: 3,
@@ -154,7 +155,7 @@ export const masonryContract: ComponentContract = {
       allowExpression: true,
       description: '是否按顺序排列',
     },
-  },
+  }),
   events: {
     onLayoutChange: {
       description: '列排序变化回调',
@@ -175,7 +176,7 @@ export const splitterContract: ComponentContract = {
   category: 'layout',
   icon: 'SplitSquareHorizontal',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     orientation: {
       type: 'enum',
       enum: ['horizontal', 'vertical'],
@@ -189,7 +190,7 @@ export const splitterContract: ComponentContract = {
       allowExpression: true,
       description: '懒加载模式',
     },
-  },
+  }),
   events: {
     onResize: {
       description: '面板大小变化回调',
@@ -225,7 +226,7 @@ export const splitterPanelContract: ComponentContract = {
   category: 'layout',
   icon: 'Square',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     size: {
       type: 'any',
       allowExpression: true,
@@ -257,7 +258,7 @@ export const splitterPanelContract: ComponentContract = {
       allowExpression: true,
       description: '是否启用拖拽',
     },
-  },
+  }),
   events: {},
   slots: {},
   children: {

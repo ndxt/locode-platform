@@ -1,4 +1,5 @@
 import {
+  defineContractProps,
   COMPONENT_CONTRACT_V1_VERSION,
   type ComponentContract,
 } from '../types/contract';
@@ -9,7 +10,7 @@ export const formContract: ComponentContract = {
   category: 'data-entry',
   icon: 'ClipboardList',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     layout: {
       type: 'enum',
       enum: ['horizontal', 'vertical', 'inline'],
@@ -30,7 +31,7 @@ export const formContract: ComponentContract = {
       default: true,
       allowExpression: true,
     },
-  },
+  }),
   events: {
     onValuesChange: {
       params: [

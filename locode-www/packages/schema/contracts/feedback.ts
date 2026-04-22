@@ -1,4 +1,5 @@
 import {
+  defineContractProps,
   COMPONENT_CONTRACT_V1_VERSION,
   type ComponentContract,
 } from '../types/contract';
@@ -10,7 +11,7 @@ export const alertContract: ComponentContract = {
   category: 'feedback',
   icon: 'AlertCircle',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     action: {
       type: 'SchemaNode',
       description: '自定义操作项',
@@ -61,7 +62,7 @@ export const alertContract: ComponentContract = {
       allowExpression: true,
       description: '指定警告提示的样式',
     },
-  },
+  }),
   events: {
     onClose: {
       description: '关闭时触发的回调函数',
@@ -91,7 +92,7 @@ export const popconfirmContract: ComponentContract = {
   category: 'feedback',
   icon: 'HelpCircle',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     cancelButtonProps: {
       type: 'object',
       allowExpression: true,
@@ -173,7 +174,7 @@ export const popconfirmContract: ComponentContract = {
       allowExpression: true,
       description: '修改箭头的显示状态',
     },
-  },
+  }),
   events: {
     onOpenChange: {
       description: '显示隐藏的回调',
@@ -202,7 +203,7 @@ export const progressContract: ComponentContract = {
   category: 'feedback',
   icon: 'Percent',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     format: {
       type: 'function',
       description: '内容的格式函数',
@@ -286,7 +287,7 @@ export const progressContract: ComponentContract = {
       allowExpression: true,
       description: '仪表盘进度条缺口位置',
     },
-  },
+  }),
   events: {},
   slots: {},
   children: {
@@ -301,7 +302,7 @@ export const resultContract: ComponentContract = {
   category: 'feedback',
   icon: 'CircleCheck',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     extra: {
       type: 'SchemaNode',
       description: '操作区',
@@ -325,7 +326,7 @@ export const resultContract: ComponentContract = {
       type: 'SchemaNode',
       description: 'title 文字',
     },
-  },
+  }),
   events: {},
   slots: {},
   children: {
@@ -340,7 +341,7 @@ export const skeletonContract: ComponentContract = {
   category: 'feedback',
   icon: 'Scan',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     active: {
       type: 'boolean',
       default: false,
@@ -377,7 +378,7 @@ export const skeletonContract: ComponentContract = {
       allowExpression: true,
       description: '是否显示标题占位图',
     },
-  },
+  }),
   events: {},
   slots: {},
   children: {
@@ -393,7 +394,7 @@ export const skeletonButtonContract: ComponentContract = {
   category: 'feedback',
   icon: 'Square',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     active: {
       type: 'boolean',
       default: false,
@@ -420,7 +421,7 @@ export const skeletonButtonContract: ComponentContract = {
       allowExpression: true,
       description: '按钮大小',
     },
-  },
+  }),
   events: {},
   slots: {},
   children: {
@@ -435,7 +436,7 @@ export const skeletonInputContract: ComponentContract = {
   category: 'feedback',
   icon: 'Minus',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     active: {
       type: 'boolean',
       default: false,
@@ -449,7 +450,7 @@ export const skeletonInputContract: ComponentContract = {
       allowExpression: true,
       description: '输入框大小',
     },
-  },
+  }),
   events: {},
   slots: {},
   children: {
@@ -464,7 +465,7 @@ export const skeletonImageContract: ComponentContract = {
   category: 'feedback',
   icon: 'Image',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     active: {
       type: 'boolean',
       default: false,
@@ -476,7 +477,7 @@ export const skeletonImageContract: ComponentContract = {
       allowExpression: true,
       description: '自定义样式',
     },
-  },
+  }),
   events: {},
   slots: {},
   children: {
@@ -491,7 +492,7 @@ export const spinContract: ComponentContract = {
   category: 'feedback',
   icon: 'Loader',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     delay: {
       type: 'number',
       allowExpression: true,
@@ -534,7 +535,7 @@ export const spinContract: ComponentContract = {
       allowExpression: true,
       description: '包装器的类属性',
     },
-  },
+  }),
   events: {},
   slots: {},
   children: {
@@ -550,7 +551,7 @@ export const watermarkContract: ComponentContract = {
   category: 'feedback',
   icon: 'Droplets',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     content: {
       type: 'any',
       allowExpression: true,
@@ -599,7 +600,7 @@ export const watermarkContract: ComponentContract = {
       allowExpression: true,
       description: '是否继承父元素的水印',
     },
-  },
+  }),
   events: {},
   slots: {},
   children: {

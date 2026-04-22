@@ -1,4 +1,5 @@
 import {
+  defineContractProps,
   COMPONENT_CONTRACT_V1_VERSION,
   type ComponentContract,
 } from '../types/contract';
@@ -10,7 +11,7 @@ export const layoutContract: ComponentContract = {
   category: 'layout',
   icon: 'Layout',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     hasSider: {
       type: 'boolean',
       default: false,
@@ -28,7 +29,7 @@ export const layoutContract: ComponentContract = {
       type: 'string',
       description: '最外层容器 className',
     },
-  },
+  }),
   events: {},
   slots: {},
   children: {
@@ -44,7 +45,7 @@ export const layoutHeaderContract: ComponentContract = {
   category: 'layout',
   icon: 'PanelTop',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     className: {
       type: 'string',
       description: '容器 className',
@@ -53,7 +54,7 @@ export const layoutHeaderContract: ComponentContract = {
       type: 'object',
       description: '样式对象',
     },
-  },
+  }),
   events: {},
   slots: {},
   children: {
@@ -69,7 +70,7 @@ export const layoutContentContract: ComponentContract = {
   category: 'layout',
   icon: 'LayoutDashboard',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     className: {
       type: 'string',
       description: '容器 className',
@@ -78,7 +79,7 @@ export const layoutContentContract: ComponentContract = {
       type: 'object',
       description: '样式对象',
     },
-  },
+  }),
   events: {},
   slots: {},
   children: {
@@ -94,7 +95,7 @@ export const layoutFooterContract: ComponentContract = {
   category: 'layout',
   icon: 'PanelBottom',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     className: {
       type: 'string',
       description: '容器 className',
@@ -103,7 +104,7 @@ export const layoutFooterContract: ComponentContract = {
       type: 'object',
       description: '样式对象',
     },
-  },
+  }),
   events: {},
   slots: {},
   children: {
@@ -119,7 +120,7 @@ export const layoutSiderContract: ComponentContract = {
   category: 'layout',
   icon: 'PanelLeft',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     breakpoint: {
       type: 'enum',
       enum: ['xs', 'sm', 'md', 'lg', 'xl', 'xxl'],
@@ -169,7 +170,7 @@ export const layoutSiderContract: ComponentContract = {
       type: 'object',
       description: '零宽度触发器样式',
     },
-  },
+  }),
   events: {
     onBreakpoint: {
       description: '触发响应式布局断点回调',

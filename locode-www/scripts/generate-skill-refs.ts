@@ -8,7 +8,11 @@
  */
 
 import { builtinContracts } from '../packages/schema/contracts/index';
-import type { ComponentContract, ContractProp } from '../packages/schema/types/contract';
+import {
+    getContractPropEntries,
+    type ComponentContract,
+    type ContractProp,
+} from '../packages/schema/types/contract';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 
@@ -104,8 +108,9 @@ function generateContractMarkdown(contracts: ComponentContract[]): string {
             }
 
             // Props
-            if (contract.props && Object.keys(contract.props).length > 0) {
-                const propStrs = Object.entries(contract.props).map(([name, prop]) => formatProp(name, prop));
+            const propEntries = getContractPropEntries(contract);
+            if (propEntries.length > 0) {
+                const propStrs = propEntries.map(({ key, prop }) => formatProp(key, prop));
                 lines.push(`- **props**: ${propStrs.join(', ')}`);
             }
 

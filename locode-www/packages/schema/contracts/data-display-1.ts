@@ -1,4 +1,5 @@
 import {
+  defineContractProps,
   COMPONENT_CONTRACT_V1_VERSION,
   type ComponentContract,
 } from '../types/contract';
@@ -10,7 +11,7 @@ export const avatarContract: ComponentContract = {
   category: 'data-display',
   icon: 'User',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     alt: {
       type: 'string',
       allowExpression: true,
@@ -60,7 +61,7 @@ export const avatarContract: ComponentContract = {
       allowExpression: true,
       description: 'CORS 属性',
     },
-  },
+  }),
   events: {
     onError: {
       description: '图片加载失败事件',
@@ -82,7 +83,7 @@ export const avatarGroupContract: ComponentContract = {
   category: 'data-display',
   icon: 'Users',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     maxCount: {
       type: 'number',
       allowExpression: true,
@@ -113,7 +114,7 @@ export const avatarGroupContract: ComponentContract = {
       allowExpression: true,
       description: '头像大小',
     },
-  },
+  }),
   events: {},
   slots: {},
   children: {
@@ -129,7 +130,7 @@ export const badgeContract: ComponentContract = {
   category: 'data-display',
   icon: 'BadgeInfo',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     color: {
       type: 'string',
       allowExpression: true,
@@ -190,7 +191,7 @@ export const badgeContract: ComponentContract = {
       allowExpression: true,
       description: '设置样式',
     },
-  },
+  }),
   events: {},
   slots: {},
   children: {
@@ -206,7 +207,7 @@ export const badgeRibbonContract: ComponentContract = {
   category: 'data-display',
   icon: 'Ribbon',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     color: {
       type: 'string',
       allowExpression: true,
@@ -223,7 +224,7 @@ export const badgeRibbonContract: ComponentContract = {
       type: 'SchemaNode',
       description: '缎带中填入的内容',
     },
-  },
+  }),
   events: {},
   slots: {},
   children: {
@@ -239,7 +240,7 @@ export const calendarContract: ComponentContract = {
   category: 'data-display',
   icon: 'Calendar',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     cellRender: {
       type: 'function',
       description: '自定义单元格渲染',
@@ -285,7 +286,7 @@ export const calendarContract: ComponentContract = {
       allowExpression: true,
       description: '展示日期',
     },
-  },
+  }),
   events: {
     onSelect: {
       description: '点击选择日期回调',
@@ -312,7 +313,7 @@ export const carouselContract: ComponentContract = {
   category: 'data-display',
   icon: 'GalleryHorizontal',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     autoplay: {
       type: 'boolean',
       default: false,
@@ -363,7 +364,7 @@ export const carouselContract: ComponentContract = {
       allowExpression: true,
       description: '是否等待动画完成',
     },
-  },
+  }),
   events: {
     afterChange: {
       description: '切换面板的回调',
@@ -391,7 +392,7 @@ export const collapseContract: ComponentContract = {
   category: 'data-display',
   icon: 'PanelTopClose',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     accordion: {
       type: 'boolean',
       default: false,
@@ -445,7 +446,7 @@ export const collapseContract: ComponentContract = {
       allowExpression: true,
       description: '折叠面板大小',
     },
-  },
+  }),
   events: {
     onChange: {
       description: '切换面板的回调',
@@ -466,7 +467,7 @@ export const collapsePanelContract: ComponentContract = {
   category: 'data-display',
   icon: 'Square',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     collapsible: {
       type: 'enum',
       enum: ['header', 'icon', 'disabled'],
@@ -498,7 +499,7 @@ export const collapsePanelContract: ComponentContract = {
       allowExpression: true,
       description: '是否展示当前面板上的箭头',
     },
-  },
+  }),
   events: {},
   slots: {},
   children: {
@@ -514,7 +515,7 @@ export const emptyContract: ComponentContract = {
   category: 'data-display',
   icon: 'Inbox',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     description: {
       type: 'SchemaNode',
       description: '自定义描述内容',
@@ -530,7 +531,7 @@ export const emptyContract: ComponentContract = {
       allowExpression: true,
       description: '图片样式',
     },
-  },
+  }),
   events: {},
   slots: {},
   children: {

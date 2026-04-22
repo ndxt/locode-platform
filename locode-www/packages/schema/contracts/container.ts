@@ -1,4 +1,5 @@
 import {
+  defineContractProps,
   COMPONENT_CONTRACT_V1_VERSION,
   type ComponentContract,
 } from '../types/contract';
@@ -8,7 +9,7 @@ export const containerContract: ComponentContract = {
   runtimeType: 'shenbi.Container',
   category: 'layout',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     direction: {
       type: 'enum',
       enum: ['row', 'row-reverse', 'column', 'column-reverse'],
@@ -34,7 +35,7 @@ export const containerContract: ComponentContract = {
       allowExpression: true,
       description: '透传 CSSProperties',
     },
-  },
+  }),
   events: {},
   slots: {},
   children: {
@@ -48,7 +49,7 @@ export const pageEmbedContract: ComponentContract = {
   runtimeType: 'shenbi.PageEmbed',
   category: 'layout',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {},
+  props: defineContractProps({}),
   events: {},
   slots: {},
   children: {

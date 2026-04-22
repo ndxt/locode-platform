@@ -1,4 +1,5 @@
 import {
+  defineContractProps,
   COMPONENT_CONTRACT_V1_VERSION,
   type ComponentContract,
 } from '../types/contract';
@@ -9,7 +10,7 @@ export const modalContract: ComponentContract = {
   category: 'feedback',
   icon: 'Layers2',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     open: {
       type: 'boolean',
       allowExpression: true,
@@ -39,7 +40,7 @@ export const modalContract: ComponentContract = {
       allowExpression: true,
       description: '支持 null/ReactNode',
     },
-  },
+  }),
   events: {
     onOk: {
       description: '点击底部「确定」按钮时触发',

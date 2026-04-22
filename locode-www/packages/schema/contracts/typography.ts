@@ -1,4 +1,5 @@
 import {
+  defineContractProps,
   COMPONENT_CONTRACT_V1_VERSION,
   type ComponentContract,
 } from '../types/contract';
@@ -10,7 +11,7 @@ export const typographyTextContract: ComponentContract = {
   category: 'general',
   icon: 'Type',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     type: {
       type: 'enum',
       enum: ['secondary', 'success', 'warning', 'danger'],
@@ -83,7 +84,7 @@ export const typographyTextContract: ComponentContract = {
       allowExpression: true,
       description: '下划线',
     },
-  },
+  }),
   events: {
     onClick: {
       description: '点击事件',
@@ -105,7 +106,7 @@ export const typographyTitleContract: ComponentContract = {
   category: 'general',
   icon: 'Heading',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     level: {
       type: 'enum',
       enum: [1, 2, 3, 4, 5],
@@ -173,7 +174,7 @@ export const typographyTitleContract: ComponentContract = {
       allowExpression: true,
       description: '下划线',
     },
-  },
+  }),
   events: {
     onClick: {
       description: '点击事件',
@@ -195,7 +196,7 @@ export const typographyParagraphContract: ComponentContract = {
   category: 'general',
   icon: 'AlignLeft',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     type: {
       type: 'enum',
       enum: ['secondary', 'success', 'warning', 'danger'],
@@ -262,7 +263,7 @@ export const typographyParagraphContract: ComponentContract = {
       allowExpression: true,
       description: '下划线',
     },
-  },
+  }),
   events: {
     onClick: {
       description: '点击事件',

@@ -1,4 +1,5 @@
 import {
+  defineContractProps,
   COMPONENT_CONTRACT_V1_VERSION,
   type ComponentContract,
 } from '../types/contract';
@@ -9,7 +10,7 @@ export const selectContract: ComponentContract = {
   category: 'data-entry',
   icon: 'ListFilter',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     value: { type: 'any', allowExpression: true },
     defaultValue: { type: 'any', allowExpression: true },
     options: { type: 'array', allowExpression: true },
@@ -23,7 +24,7 @@ export const selectContract: ComponentContract = {
     showSearch: { type: 'boolean', default: false, allowExpression: true },
     disabled: { type: 'boolean', default: false, allowExpression: true },
     style: { type: 'object', allowExpression: true },
-  },
+  }),
   events: {
     onChange: {
       params: [

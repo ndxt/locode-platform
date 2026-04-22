@@ -1,4 +1,5 @@
 import {
+  defineContractProps,
   COMPONENT_CONTRACT_V1_VERSION,
   type ComponentContract,
 } from '../types/contract';
@@ -11,7 +12,7 @@ export const chartLineContract: ComponentContract = {
   icon: 'TrendingUp',
   version: COMPONENT_CONTRACT_V1_VERSION,
   usageScenario: '展示数据连续变化趋势，适用于时间序列、月度/季度趋势分析、多指标对比折线',
-  props: {
+  props: defineContractProps({
     data: {
       type: 'array',
       required: true,
@@ -91,7 +92,7 @@ export const chartLineContract: ComponentContract = {
       allowExpression: true,
       description: '滚动条配置',
     },
-  },
+  }),
   events: {
     onReady: {
       description: '图表渲染完成的回调',
@@ -112,7 +113,7 @@ export const chartColumnContract: ComponentContract = {
   icon: 'BarChart2',
   version: COMPONENT_CONTRACT_V1_VERSION,
   usageScenario: '展示各类别之间的数据对比，适用于月度销售额、部门人数、品类排行等场景',
-  props: {
+  props: defineContractProps({
     data: {
       type: 'array',
       required: true,
@@ -192,7 +193,7 @@ export const chartColumnContract: ComponentContract = {
       allowExpression: true,
       description: '主题，"light" / "dark"',
     },
-  },
+  }),
   events: {
     onReady: {
       description: '图表渲染完成的回调',
@@ -213,7 +214,7 @@ export const chartBarContract: ComponentContract = {
   icon: 'AlignLeft',
   version: COMPONENT_CONTRACT_V1_VERSION,
   usageScenario: '水平方向柱状图，适用于类别名称较长、排行榜、横向对比场景',
-  props: {
+  props: defineContractProps({
     data: {
       type: 'array',
       required: true,
@@ -288,7 +289,7 @@ export const chartBarContract: ComponentContract = {
       allowExpression: true,
       description: '主题，"light" / "dark"',
     },
-  },
+  }),
   events: {
     onReady: {
       description: '图表渲染完成的回调',
@@ -309,7 +310,7 @@ export const chartAreaContract: ComponentContract = {
   icon: 'AreaChart',
   version: COMPONENT_CONTRACT_V1_VERSION,
   usageScenario: '折线与坐标轴之间区域着色，强调累计总量与趋势变化，适用于流量、销售额趋势展示',
-  props: {
+  props: defineContractProps({
     data: {
       type: 'array',
       required: true,
@@ -389,7 +390,7 @@ export const chartAreaContract: ComponentContract = {
       allowExpression: true,
       description: '缩略轴',
     },
-  },
+  }),
   events: {
     onReady: {
       description: '图表渲染完成的回调',
@@ -410,7 +411,7 @@ export const chartPieContract: ComponentContract = {
   icon: 'PieChart',
   version: COMPONENT_CONTRACT_V1_VERSION,
   usageScenario: '展示各部分占总体的比例关系，适用于部门占比、类别分布、资源分配等场景；innerRadius >0 时变为环图',
-  props: {
+  props: defineContractProps({
     data: {
       type: 'array',
       required: true,
@@ -475,7 +476,7 @@ export const chartPieContract: ComponentContract = {
       allowExpression: true,
       description: '主题，"light" / "dark"',
     },
-  },
+  }),
   events: {
     onReady: {
       description: '图表渲染完成的回调',
@@ -496,7 +497,7 @@ export const chartGaugeContract: ComponentContract = {
   icon: 'Gauge',
   version: COMPONENT_CONTRACT_V1_VERSION,
   usageScenario: '展示单一指标的达成进度或比率，适用于 KPI 完成率、系统使用率、业务目标进度等场景',
-  props: {
+  props: defineContractProps({
     data: {
       type: 'object',
       required: true,
@@ -544,7 +545,7 @@ export const chartGaugeContract: ComponentContract = {
       allowExpression: true,
       description: '主题，"light" / "dark"',
     },
-  },
+  }),
   events: {
     onReady: {
       description: '图表渲染完成的回调',

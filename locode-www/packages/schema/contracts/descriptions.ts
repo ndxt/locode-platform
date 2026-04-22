@@ -1,4 +1,5 @@
 import {
+  defineContractProps,
   COMPONENT_CONTRACT_V1_VERSION,
   type ComponentContract,
 } from '../types/contract';
@@ -11,7 +12,7 @@ export const descriptionsContract: ComponentContract = {
   icon: 'AlignJustify',
   usageScenario: '展示详情键值对信息（如事项基本信息、订单详情）',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     title: {
       type: 'SchemaNode',
       description: '描述列表的标题',
@@ -68,7 +69,7 @@ export const descriptionsContract: ComponentContract = {
       deprecatedMessage: '请使用 styles.content 替换',
       description: '自定义内容样式（已废弃）',
     },
-  },
+  }),
   events: {},
   slots: {},
   children: {
@@ -84,7 +85,7 @@ export const descriptionsItemContract: ComponentContract = {
   category: 'data-display',
   icon: 'Minus',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     label: {
       type: 'SchemaNode',
       description: '内容的描述',
@@ -107,7 +108,7 @@ export const descriptionsItemContract: ComponentContract = {
       deprecatedMessage: '请使用 styles.content 替换',
       description: '自定义内容样式（已废弃）',
     },
-  },
+  }),
   events: {},
   slots: {},
   children: {

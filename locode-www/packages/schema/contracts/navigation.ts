@@ -1,4 +1,5 @@
 import {
+  defineContractProps,
   COMPONENT_CONTRACT_V1_VERSION,
   type ContractProp,
   type ComponentContract,
@@ -89,7 +90,7 @@ export const anchorContract: ComponentContract = {
   category: 'navigation',
   icon: 'Anchor',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     affix: {
       type: 'boolean',
       default: true,
@@ -137,7 +138,7 @@ export const anchorContract: ComponentContract = {
       allowExpression: true,
       description: '是否替换历史记录',
     },
-  },
+  }),
   events: {
     onChange: {
       description: '监听锚点链接改变',
@@ -165,7 +166,7 @@ export const breadcrumbContract: ComponentContract = {
   category: 'navigation',
   icon: 'ChevronRight',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     items: {
       type: 'array',
       allowExpression: true,
@@ -185,7 +186,7 @@ export const breadcrumbContract: ComponentContract = {
       allowExpression: true,
       description: '路由参数',
     },
-  },
+  }),
   events: {},
   slots: {},
   children: {
@@ -201,7 +202,7 @@ export const dropdownContract: ComponentContract = {
   category: 'navigation',
   icon: 'ChevronDown',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     menu: {
       type: 'object',
       allowExpression: true,
@@ -243,7 +244,7 @@ export const dropdownContract: ComponentContract = {
       allowExpression: true,
       description: '关闭时销毁',
     },
-  },
+  }),
   events: {
     onOpenChange: {
       description: '菜单显示状态改变时调用',
@@ -267,7 +268,7 @@ export const menuContract: ComponentContract = {
   category: 'navigation',
   icon: 'Menu',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     items: {
       type: 'array',
       allowExpression: true,
@@ -336,7 +337,7 @@ export const menuContract: ComponentContract = {
       allowExpression: true,
       description: 'SubMenu 展开/关闭的触发行为',
     },
-  },
+  }),
   events: {
     onClick: {
       description: '点击菜单项时的回调',
@@ -369,7 +370,7 @@ export const paginationContract: ComponentContract = {
   category: 'navigation',
   icon: 'MoreHorizontal',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: paginationShape,
+  props: defineContractProps(paginationShape),
   events: {
     onChange: {
       description: '页码改变的回调',
@@ -400,7 +401,7 @@ export const stepsContract: ComponentContract = {
   icon: 'ListOrdered',
   usageScenario: '展示流程步骤、审批进度、任务完成阶段',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     current: {
       type: 'number',
       default: 0,
@@ -470,7 +471,7 @@ export const stepsContract: ComponentContract = {
       allowExpression: true,
       description: '屏幕宽度小于 532px 时自动垂直显示',
     },
-  },
+  }),
   events: {
     onChange: {
       description: '步骤改变时触发',

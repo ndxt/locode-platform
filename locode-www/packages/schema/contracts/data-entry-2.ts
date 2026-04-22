@@ -1,4 +1,5 @@
 import {
+  defineContractProps,
   COMPONENT_CONTRACT_V1_VERSION,
   type ComponentContract,
 } from '../types/contract';
@@ -10,7 +11,7 @@ export const datePickerContract: ComponentContract = {
   category: 'data-entry',
   icon: 'Calendar',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     allowClear: {
       type: 'any',
       default: true,
@@ -97,7 +98,7 @@ export const datePickerContract: ComponentContract = {
       allowExpression: true,
       description: '日期',
     },
-  },
+  }),
   events: {
     onChange: {
       description: '时间发生变化的回调',
@@ -131,7 +132,7 @@ export const rangePickerContract: ComponentContract = {
   category: 'data-entry',
   icon: 'CalendarRange',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     allowClear: {
       type: 'any',
       default: true,
@@ -199,7 +200,7 @@ export const rangePickerContract: ComponentContract = {
       allowExpression: true,
       description: '日期',
     },
-  },
+  }),
   events: {
     onChange: {
       description: '时间发生变化的回调',
@@ -234,7 +235,7 @@ export const timePickerContract: ComponentContract = {
   category: 'data-entry',
   icon: 'Clock',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     allowClear: {
       type: 'any',
       default: true,
@@ -313,7 +314,7 @@ export const timePickerContract: ComponentContract = {
       allowExpression: true,
       description: '当前时间',
     },
-  },
+  }),
   events: {
     onChange: {
       description: '时间发生变化的回调',
@@ -340,7 +341,7 @@ export const inputNumberContract: ComponentContract = {
   category: 'data-entry',
   icon: 'Hash',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     addonAfter: {
       type: 'SchemaNode',
       description: '带标签的 input，设置后置标签',
@@ -451,7 +452,7 @@ export const inputNumberContract: ComponentContract = {
       allowExpression: true,
       description: '当前值',
     },
-  },
+  }),
   events: {
     onChange: {
       description: '值变化时的回调',

@@ -1,4 +1,5 @@
 import {
+  defineContractProps,
   COMPONENT_CONTRACT_V1_VERSION,
   type ComponentContract,
 } from '../types/contract';
@@ -9,7 +10,7 @@ export const formItemContract: ComponentContract = {
   category: 'data-entry',
   icon: 'SquareDashedBottom',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     name: {
       type: 'any',
       description: '字段路径，支持 string 或 string[]',
@@ -39,7 +40,7 @@ export const formItemContract: ComponentContract = {
       type: 'string',
       allowExpression: true,
     },
-  },
+  }),
   events: {},
   slots: {},
   children: {

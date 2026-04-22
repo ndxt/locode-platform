@@ -1,4 +1,5 @@
 import {
+  defineContractProps,
   COMPONENT_CONTRACT_V1_VERSION,
   type ComponentContract,
 } from '../types/contract';
@@ -10,7 +11,7 @@ export const imageContract: ComponentContract = {
   category: 'data-display',
   icon: 'Image',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     alt: {
       type: 'string',
       allowExpression: true,
@@ -46,7 +47,7 @@ export const imageContract: ComponentContract = {
       allowExpression: true,
       description: '图片宽度',
     },
-  },
+  }),
   events: {
     onError: {
       description: '加载错误回调',
@@ -70,7 +71,7 @@ export const imagePreviewGroupContract: ComponentContract = {
   category: 'data-display',
   icon: 'Images',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     items: {
       type: 'array',
       allowExpression: true,
@@ -87,7 +88,7 @@ export const imagePreviewGroupContract: ComponentContract = {
       allowExpression: true,
       description: '预览参数',
     },
-  },
+  }),
   events: {},
   slots: {},
   children: {
@@ -103,7 +104,7 @@ export const popoverContract: ComponentContract = {
   category: 'data-display',
   icon: 'MessageSquare',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     arrow: {
       type: 'any',
       default: true,
@@ -175,7 +176,7 @@ export const popoverContract: ComponentContract = {
       allowExpression: true,
       description: '关闭时是否销毁',
     },
-  },
+  }),
   events: {
     onOpenChange: {
       description: '显示隐藏的回调',
@@ -196,7 +197,7 @@ export const qrCodeContract: ComponentContract = {
   category: 'data-display',
   icon: 'QrCode',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     bgColor: {
       type: 'string',
       default: 'transparent',
@@ -252,7 +253,7 @@ export const qrCodeContract: ComponentContract = {
       allowExpression: true,
       description: '扫描后的地址',
     },
-  },
+  }),
   events: {
     onRefresh: {
       description: '点击刷新按钮的回调',
@@ -272,7 +273,7 @@ export const segmentedContract: ComponentContract = {
   category: 'data-display',
   icon: 'RectangleEllipsis',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     block: {
       type: 'boolean',
       default: false,
@@ -312,7 +313,7 @@ export const segmentedContract: ComponentContract = {
       allowExpression: true,
       description: '是否垂直显示',
     },
-  },
+  }),
   events: {
     onChange: {
       description: '选项变化时的回调函数',
@@ -334,7 +335,7 @@ export const statisticContract: ComponentContract = {
   icon: 'BarChart3',
   usageScenario: '展示KPI数值、汇总指标、数字看板（如会议数、完成率）',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     decimalSeparator: {
       type: 'string',
       default: '.',
@@ -384,7 +385,7 @@ export const statisticContract: ComponentContract = {
       allowExpression: true,
       description: '设置数值的样式',
     },
-  },
+  }),
   events: {},
   slots: {},
   children: {
@@ -399,7 +400,7 @@ export const statisticCountdownContract: ComponentContract = {
   category: 'data-display',
   icon: 'Timer',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     format: {
       type: 'string',
       default: 'HH:mm:ss',
@@ -429,7 +430,7 @@ export const statisticCountdownContract: ComponentContract = {
       allowExpression: true,
       description: '设置数值的样式',
     },
-  },
+  }),
   events: {
     onFinish: {
       description: '倒计时完成时触发',
@@ -453,7 +454,7 @@ export const tagContract: ComponentContract = {
   category: 'data-display',
   icon: 'Tag',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     bordered: {
       type: 'boolean',
       default: true,
@@ -475,7 +476,7 @@ export const tagContract: ComponentContract = {
       type: 'SchemaNode',
       description: '设置图标',
     },
-  },
+  }),
   events: {
     onClose: {
       description: '关闭时的回调',
@@ -501,13 +502,13 @@ export const checkableTagContract: ComponentContract = {
   category: 'data-display',
   icon: 'BadgeCheck',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     checked: {
       type: 'boolean',
       allowExpression: true,
       description: '设置标签的选中状态',
     },
-  },
+  }),
   events: {
     onChange: {
       description: '点击标签时的回调',
@@ -530,7 +531,7 @@ export const timelineContract: ComponentContract = {
   icon: 'GitCommitVertical',
   usageScenario: '展示时序动态、操作日志、历史记录、最新动态列表',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     items: {
       type: 'array',
       allowExpression: true,
@@ -557,7 +558,7 @@ export const timelineContract: ComponentContract = {
       allowExpression: true,
       description: '节点倒序排列',
     },
-  },
+  }),
   events: {},
   slots: {},
   children: {
@@ -573,7 +574,7 @@ export const timelineItemContract: ComponentContract = {
   category: 'data-display',
   icon: 'Circle',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     color: {
       type: 'string',
       default: 'blue',
@@ -594,7 +595,7 @@ export const timelineItemContract: ComponentContract = {
       allowExpression: true,
       description: '自定义节点位置',
     },
-  },
+  }),
   events: {},
   slots: {},
   children: {
@@ -610,7 +611,7 @@ export const tooltipContract: ComponentContract = {
   category: 'data-display',
   icon: 'Info',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     arrow: {
       type: 'any',
       default: true,
@@ -683,7 +684,7 @@ export const tooltipContract: ComponentContract = {
       allowExpression: true,
       description: '关闭时是否销毁',
     },
-  },
+  }),
   events: {
     onOpenChange: {
       description: '显示隐藏的回调',
@@ -704,7 +705,7 @@ export const tourContract: ComponentContract = {
   category: 'data-display',
   icon: 'MapPin',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     arrow: {
       type: 'any',
       default: true,
@@ -750,7 +751,7 @@ export const tourContract: ComponentContract = {
       allowExpression: true,
       description: 'Tour 的层级',
     },
-  },
+  }),
   events: {
     onChange: {
       description: '步骤改变时的回调',

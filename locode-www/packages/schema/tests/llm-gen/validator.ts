@@ -1,5 +1,10 @@
 import type { PageSchema, SchemaNode } from '../../types';
-import type { ComponentContract, ContractProp, Diagnostic } from '../../types/contract';
+import {
+  contractPropsToRecord,
+  type ComponentContract,
+  type ContractProp,
+  type Diagnostic,
+} from '../../types/contract';
 import { builtinContractMap } from '../../contracts';
 
 /**
@@ -155,7 +160,7 @@ export class SchemaValidator {
 
       // 如果契约存在，验证 prop 是否在契约中定义
       if (contract?.props) {
-        const contractProp = contract.props[propName];
+        const contractProp = contractPropsToRecord(contract.props)[propName];
         if (!contractProp) {
           // 检查是否是通用属性
           const allowedCommonProps = ['style', 'className', 'id', 'key', 'ref', 'if', 'show', 'loop', 'slots'];

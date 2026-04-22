@@ -1,4 +1,5 @@
 import {
+  defineContractProps,
   COMPONENT_CONTRACT_V1_VERSION,
   type ComponentContract,
 } from '../types/contract';
@@ -10,7 +11,7 @@ export const radioContract: ComponentContract = {
   category: 'data-entry',
   icon: 'CircleDot',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     checked: {
       type: 'boolean',
       allowExpression: true,
@@ -32,7 +33,7 @@ export const radioContract: ComponentContract = {
       allowExpression: true,
       description: '根据 value 进行比较，判断是否选中',
     },
-  },
+  }),
   events: {
     onChange: {
       description: '变化时的回调函数',
@@ -54,7 +55,7 @@ export const radioGroupContract: ComponentContract = {
   category: 'data-entry',
   icon: 'CircleDot',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     buttonStyle: {
       type: 'enum',
       enum: ['outline', 'solid'],
@@ -100,7 +101,7 @@ export const radioGroupContract: ComponentContract = {
       allowExpression: true,
       description: '用于设置当前选中的值',
     },
-  },
+  }),
   events: {
     onChange: {
       description: '变化时的回调函数',
@@ -121,7 +122,7 @@ export const rateContract: ComponentContract = {
   category: 'data-entry',
   icon: 'Star',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     allowClear: {
       type: 'boolean',
       default: true,
@@ -165,7 +166,7 @@ export const rateContract: ComponentContract = {
       allowExpression: true,
       description: '当前数',
     },
-  },
+  }),
   events: {
     onChange: {
       description: '选择时的回调',
@@ -189,7 +190,7 @@ export const sliderContract: ComponentContract = {
   category: 'data-entry',
   icon: 'SlidersHorizontal',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     defaultValue: {
       type: 'any',
       default: 0,
@@ -264,7 +265,7 @@ export const sliderContract: ComponentContract = {
       allowExpression: true,
       description: '是否垂直方向',
     },
-  },
+  }),
   events: {
     onChange: {
       description: '当 Slider 的值发生改变时触发',
@@ -288,7 +289,7 @@ export const switchContract: ComponentContract = {
   category: 'data-entry',
   icon: 'ToggleLeft',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     autoFocus: {
       type: 'boolean',
       default: false,
@@ -332,7 +333,7 @@ export const switchContract: ComponentContract = {
       type: 'SchemaNode',
       description: '非选中时的内容',
     },
-  },
+  }),
   events: {
     onChange: {
       description: '变化时的回调函数',
@@ -362,7 +363,7 @@ export const mentionsContract: ComponentContract = {
   category: 'data-entry',
   icon: 'AtSign',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     autoFocus: {
       type: 'boolean',
       default: false,
@@ -426,7 +427,7 @@ export const mentionsContract: ComponentContract = {
       allowExpression: true,
       description: '输入框的值',
     },
-  },
+  }),
   events: {
     onChange: {
       description: '输入框值变化时的回调',

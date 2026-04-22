@@ -1,4 +1,5 @@
 import {
+  defineContractProps,
   COMPONENT_CONTRACT_V1_VERSION,
   type ComponentContract,
 } from '../types/contract';
@@ -9,7 +10,7 @@ export const buttonContract: ComponentContract = {
   category: 'general',
   icon: 'MousePointerClick',
   version: COMPONENT_CONTRACT_V1_VERSION,
-  props: {
+  props: defineContractProps({
     type: {
       type: 'enum',
       enum: ['primary', 'default', 'dashed', 'text', 'link'],
@@ -43,7 +44,7 @@ export const buttonContract: ComponentContract = {
       description: '按钮样式对象',
     },
     icon: { type: 'SchemaNode', description: '按钮图标节点' },
-  },
+  }),
   events: {
     onClick: {
       description: '点击按钮',

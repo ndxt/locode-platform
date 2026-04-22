@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { builtinContracts } from '../types';
+import { builtinContracts, getContractPropEntries } from '../types';
 import type { ContractProp } from '../types/contract';
 
 const VALID_CATEGORIES = new Set([
@@ -37,7 +37,7 @@ describe('prop-structure consistency', () => {
       });
 
       if (contract.props) {
-        for (const [propName, prop] of Object.entries(contract.props)) {
+        for (const { key: propName, prop } of getContractPropEntries(contract)) {
           describe(`prop: ${propName}`, () => {
             if (prop.type === 'enum') {
               it('enum prop should have non-empty enum array', () => {
