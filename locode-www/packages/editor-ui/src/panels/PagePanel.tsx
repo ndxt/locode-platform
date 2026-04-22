@@ -1471,12 +1471,12 @@ function DataItem({
               <span className="ml-1 text-text-secondary/70">（无引用）</span>
             )}
           </div>
-          <div className="flex justify-end gap-1">
+          <div className="flex justify-end gap-1.5 mt-0.5">
             <button
               type="button"
               data-testid={`cancel-delete-${name}`}
               onClick={(e) => { e.stopPropagation(); setConfirmingDelete(false); }}
-              className="rounded px-1.5 py-0.5 text-[10px] text-text-secondary hover:bg-text-primary/5"
+              className="rounded px-2 py-1 text-[11px] font-sans text-text-secondary hover:bg-text-primary/5 transition-colors leading-none"
             >
               取消
             </button>
@@ -1484,7 +1484,7 @@ function DataItem({
               type="button"
               data-testid={`confirm-delete-${name}`}
               onClick={(e) => { e.stopPropagation(); onDelete!(); }}
-              className="rounded bg-red-500/15 px-1.5 py-0.5 text-[10px] font-medium text-red-600 dark:text-red-400 hover:bg-red-500/25"
+              className="rounded bg-red-500/10 px-2 py-1 text-[11px] font-sans font-medium text-red-600 dark:text-red-400 hover:bg-red-500/20 transition-colors leading-none"
             >
               {refCount > 0 ? `删除 (${refCount} 引用)` : '删除'}
             </button>
