@@ -738,7 +738,7 @@ const gatewayFocusedProps: Partial<Record<GatewayComponentType, Record<string, C
     columnName: textProp('兼容示例字段，循环节点ID', { default: '' }),
   },
   'Gateway.Query': {
-    type: "query",
+    // type: "query",
     tableId: textProp('元数据表ID, 必填', {
       default: '',
       required: true,
@@ -753,12 +753,6 @@ const gatewayFocusedProps: Partial<Record<GatewayComponentType, Record<string, C
       default: 1,
       dependsOn: { field: 'queryType', value: 'get' },
     }),
-    isReturnPageInfo: booleanProp('是否返回分页数据，仅 queryType=list 时有效，默认false', {
-      default: false,
-      dependsOn: { field: 'queryType', value: 'list' },
-      resetOnHidden: 'default',
-    }),
-    withChildrenDeep: numberProp('级联查询深度，仅 queryType=get 时有效，默认1', { default: 1 }),
     pageNo: numberProp('页码，默认1', {
       default: 1,
       dependsOn: { field: 'queryType', value: 'list' }
@@ -769,7 +763,8 @@ const gatewayFocusedProps: Partial<Record<GatewayComponentType, Record<string, C
     }),
     isReturnPageInfo: booleanProp('是否返回分页数据，仅 queryType=list 时有效，默认false', {
       default: false,
-      dependsOn: { field: 'queryType', value: 'list' }
+      dependsOn: { field: 'queryType', value: 'list' },
+      resetOnHidden: 'default',
     }),
     isAppendRequestParams: booleanProp('是否将 HTTP 请求参数追加到查询条件，默认false', { default: false }),
     queryParams: typedValueProp(
