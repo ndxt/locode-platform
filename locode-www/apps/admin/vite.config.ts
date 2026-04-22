@@ -1,0 +1,44 @@
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+export default defineConfig(({ mode }) => ({
+  plugins: [react()],
+  define: {
+    global: 'globalThis',
+  },
+  optimizeDeps: {
+    include: ['sockjs-client', '@stomp/stompjs'],
+  },
+  base: mode === 'cloud' ? '/locode/v2' : mode === 'production' || mode === 'testline' ? '/' : '',
+  resolve: {
+    alias: {
+      '@': path.resolve(__dirname, 'src'),
+    },
+  },
+  server: {
+    host: '0.0.0.0',
+    port: 8080,
+    proxy: {
+      '/apis/ws/info': {
+        target: 'http://192.168.133.23:8080',
+        ws: true,
+        changeOrigin: true,
+        rewrite: (requestPath) => requestPath.replace('/apis/ws/info', '/apis/ws'),
+      },
+      '/apis/ws': {
+        target: 'http://192.168.133.23:8080',
+        ws: true,
+        changeOrigin: true,
+      },
+      '/apis': {
+        target: 'http://127.0.0.1:18080',
+        // target: 'http://192.168.133.23:8080', // 杨
+        changeOrigin: true,
+      },
+    },
+  },
+}));
