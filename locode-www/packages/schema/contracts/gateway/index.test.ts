@@ -2,21 +2,21 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import * as gatewayContractsModule from './gateway-contracts';
+import * as gatewayContractsModule from '.';
 import {
   gatewayContractByKind,
   gatewayContractMap,
   gatewayContracts,
   getGatewayContractByKind,
-} from './gateway-contracts';
-import { contractPropsToRecord, getContractPropEntries } from '../types/contract';
+} from '.';
+import { contractPropsToRecord, getContractPropEntries } from '../../types/contract';
 
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
 
 function readBackendCallParamKeys(fileName: string): string[] {
   const templatePath = path.resolve(
     currentDir,
-    '../../../../locode-ai-support/src/main/resources/template/nodeCallParams',
+    '../../../../../locode-ai-support/src/main/resources/template/nodeCallParams',
     fileName,
   );
   const payload = JSON.parse(readFileSync(templatePath, 'utf-8')) as { callParams?: Record<string, unknown> };

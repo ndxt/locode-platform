@@ -203,8 +203,8 @@ const sqlQueryProps = {
 | 修改目标 | 主要文件 | 说明 |
 |----------|----------|------|
 | 条件依赖类型 | `packages/schema/types/contract.ts` | 增加 `ContractPropDependsOn`、`resetOnHidden`，并兼容旧的 `setter.dependsOn`。 |
-| AntD / 页面组件契约 | `packages/schema/contracts/*.ts` | Button、Input、Form.Item、Table 等普通组件一组件一文件。 |
-| Gateway/API 节点契约 | `packages/schema/contracts/gateway-contracts.ts` | Gateway 节点属性、端口、默认值、`dependsOn` 都在这里。 |
+| AntD / 页面组件契约 | `packages/schema/contracts/page/*` | Button、Input、Form.Item、Table 等普通组件按领域归档，根同名文件只做兼容 re-export。 |
+| Gateway/API 节点契约 | `packages/schema/contracts/gateway/` | Gateway 节点属性、端口、默认值、`dependsOn` 按节点领域归档，`gateway-contracts.ts` 只做兼容 re-export。 |
 | Gateway 后端模板对齐 | `../locode-ai-support/src/main/resources/template/nodeCallParams/*.json` | 确认字段名、默认值和业务语义，前端合约不要臆造后端不存在的字段。 |
 | Setter 渲染实现 | `packages/editor-plugins/setter/src/SetterPanel.tsx` | 普通属性 `entries.map` 和结构化字段 `columns.map` 都要过滤隐藏字段。 |
 | Setter 测试 | `packages/editor-plugins/setter/src/SetterPanel.test.tsx` | 覆盖顶层字段、`objectList` 行内字段、隐藏后 reset 策略。 |
@@ -212,7 +212,7 @@ const sqlQueryProps = {
 | Gateway 诊断 | `packages/editor-plugins/gateway/src/gateway-diagnostics.ts` | 隐藏字段不应触发 required 或 commandEnum 诊断，除非旧数据仍会被提交。 |
 | Gateway 测试 | `packages/editor-plugins/gateway/src/components/GatewayConfigPanel.test.tsx`、`packages/editor-plugins/gateway/src/gateway-diagnostics.test.ts` | 覆盖节点配置面板和诊断行为。 |
 | Setter 文案 | `packages/editor-plugins/setter/src/locales/zh-CN.json`、`packages/editor-plugins/setter/src/locales/en-US.json` | 新增字段 label / description 时补国际化文案。 |
-| 契约测试 | `packages/schema/contracts/gateway-contracts.test.ts`、`packages/schema/contracts/prop-structure.test.ts` | 校验契约字段、默认值、依赖字段存在性。 |
+| 契约测试 | `packages/schema/contracts/gateway/index.test.ts`、`packages/schema/contracts/prop-structure.test.ts` | 校验契约字段、默认值、依赖字段存在性。 |
 
 ## 9. 落地顺序
 
@@ -221,4 +221,4 @@ const sqlQueryProps = {
 3. 增加隐藏字段 reset 策略，默认保留旧值。
 4. 先给 `Gateway.SqlQuery`、`Gateway.Query`、`Gateway.LoopStart` 补契约和测试。
 5. 再推广到 `Form.Item`、`Table` 等通用组件。
-6. 最后按 `packages/schema/contracts/*.ts` 和 `gateway-contracts.ts` 批量补其他组件，不改 legacy `packages/base/` 和 `packages/base_vue/`。
+6. 最后按 `packages/schema/contracts/page/*` 和 `packages/schema/contracts/gateway/*` 批量补其他组件，不改 legacy `packages/base/` 和 `packages/base_vue/`。

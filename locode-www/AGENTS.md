@@ -255,8 +255,8 @@ pnpm test:plugin-context-boundaries
 - `packages/editor-plugins/gateway/src/types.ts`
   - Canonical runtime/document types for Gateway nodes, edges, and `.api.json`.
   - `GatewayDocumentSchema` is the persisted format: `{ id, name, type: 'api-gateway', nodes, edges, params?, viewport? }`.
-- `packages/schema/contracts/gateway-contracts.ts`
-  - Contract source of truth for Gateway node kinds, port definitions, prop metadata, icons, and colors.
+- `packages/schema/contracts/gateway/`
+  - Contract source of truth for Gateway node kinds, port definitions, prop metadata, icons, and colors. `gateway-contracts.ts` is only a compatibility re-export.
   - If dropped nodes have the wrong handles, labels, or max-instance behavior, start here before editing React Flow code.
 - Distinguish this from page-schema drag/drop:
   - Page canvas drag/drop lives in `packages/editor-ui/src/hooks/useCanvasDragDrop.ts` and `packages/editor-core/src/schema-tree-utils.ts`.
