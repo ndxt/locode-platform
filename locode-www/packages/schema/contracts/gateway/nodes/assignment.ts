@@ -6,8 +6,8 @@ const assignTypeOptions = [
   enumOption('assign', '直接赋值'),
   enumOption('append', '追加记录'),
   enumOption('merge', '合并属性'),
-  enumOption('property', '对某一个属性赋值'),
-  enumOption('delete', '删除一个属性'),
+  enumOption('property', '属性赋值'),
+  enumOption('delete', '删除属性'),
 ];
 
 export const assignmentProps: ContractProps = [

@@ -13,8 +13,8 @@ API接口逻辑编排（OptFlow）是 Locode 低代码平台的核心运行引�
 | 4.5 | [数据服务节点](./4.5-data-nodes.md) | 数据库操作（query、update、sqlQuery、sqlRun、sqlWrite、commit）、外部数据源（http、esQuery、esWrite、redisRead、redisWrite） |
 | 4.6 | [数据处理节点](./4.6-transform-nodes.md) | 数据转换与计算（map、filter、append、assignment、check、stat、join、union、intersect、minus、compare、sort、sortAsTree、toTree、crossTable、interLine、defineData、script、encrypt、decipher、signature、desensitize） |
 | 4.7 | [文件操作节点](./4.8-file-nodes.md) | 文件读写与转换（excelIn/Out、fileLoad/Save、report、toPdf、zip、csvRead/Write、objRead/Write、sqliteIn/Out等） |
-| 4.8 | [系统功能节点](./4.9-system-nodes.md) | 平台内置服务（dictionary、notice、logWrite、logQuery、serialNumber、sessionData、workCalendar、userFilter、unitFilter等） |
-| 4.9 | [工作流节点](../chapter5-workflow/5.5-optflow-workflow-nodes.md) | 工作流引擎集成节点（createFlow、submitFlow、taskList等），详见第五章5.5节 |
+| 4.8 | [系统功能节点](./4.9-system-nodes.md) | 平台内置服务（dictionary、notice、logWrite、logQuery、serialNumber、sessionData、workCalendar、unitFilter、userFilter、userManager、unitManager、userRoleM、userUnitM、userRoleQ、userUnitQ） |
+| 4.9 | [工作流节点](../chapter5-workflow/5.5-optflow-workflow-nodes.md) | 工作流引擎集成节点（createFlow、submitFlow、taskList、taskManager、flowRuntime、flowStatus、flowDispatch、flowScript、viewFlow），详见第五章5.5节 |
 
 ## 节点分类说明
 
