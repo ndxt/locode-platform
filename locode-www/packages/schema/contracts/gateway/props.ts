@@ -199,7 +199,7 @@ export const gatewayCommonNodeProps: ContractProps = [
   ),
   propEntry(
     'exceptionAsError',
-    booleanProp('执行节点异常时，是否将异常视为错误并中断流程。', { default: false }),
+    booleanProp('执行节点异常时，是否将异常视为错误并中断流程。', { default: true }),
   ),
   propEntry(
     'logLevel',

@@ -111,11 +111,11 @@ public class OptNode {
                 }
                 case "variable": { // __type__ :template, value: =template
                     String variable = StringBaseOpt.castObjectToString(jsonObject.get("value"));
-                    return varTrains.getVarValue(variable);
+                    return varTrains.attainExpressionValue(variable);
                 }
                 case "variable-template": {
                     String variable = StringBaseOpt.castObjectToString(jsonObject.get("value"));
-                    return JSONTransformer.transformer(varTrains.getVarValue(variable), varTrains);
+                    return JSONTransformer.transformer(varTrains.attainExpressionValue(variable), varTrains);
                 }
                 case "json-string": {
                     String jsonString = StringBaseOpt.castObjectToString(jsonObject.get("value"));

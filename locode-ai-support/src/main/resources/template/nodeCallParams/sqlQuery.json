@@ -7,6 +7,8 @@
     "offlineFile" : "true|false, 是否将查询结果输出为离线文件，减少大数据量查询的内存占用， 和分页属性互斥, 默认false",
     "offlineFileFormat" : "csv|json|excel, 离线文件格式，默认csv。offlineFile=true时有效",
     "isPaging": "true|false, 是否分页",
+    "pageNo" : "页码",
+    "pageSize" : "每页记录数",
     "isReturnPageInfo": "true|false, 是否返回分页信息， 如果返回分页信息，列表将放在objList属性中，分页信息在pageDesc属性中",
     "isAppendRequestParams": "true|false, 是否添加请求参数",
     "queryParams": {
