@@ -75,7 +75,7 @@ import type { ToolbarMenuItem } from './ToolbarMenus';
 import { resolveActivityBarItems } from './activitybar-items';
 import type { CanvasDropTarget, CanvasSurfaceHandle, CanvasToolMode } from '../canvas/types';
 import { createBuiltinSidebarTabs } from './sidebar-tabs';
-import { PanelSidecarProvider } from './PanelSidecar';
+import { PanelSidecarProvider, type PanelSidecarResizeState } from './PanelSidecar';
 import type { ProjectDropdownItem } from './TitleBar';
 import { NewProjectWizard, type ProjectCategory } from './NewProjectWizard';
 import { SchemaJsonViewer } from './SchemaJsonViewer';
@@ -373,6 +373,7 @@ interface StoredLayoutState {
   inspectorSize?: number;
   assistantPanelSize?: number;
   consoleSize?: number;
+  panelSidecarSizes?: Record<string, number>;
 }
 
 interface StoredWorkbenchPreferences {
@@ -546,6 +547,26 @@ export function AppShell({
     startResize: startConsoleResize,
     setSize: setConsoleSize,
   } = useResize(192, 100, 800);
+  const [panelSidecarSizes, setPanelSidecarSizes] = React.useState<Record<string, number>>({});
+  const handlePanelSidecarSizeChange = React.useCallback((key: string, size: number) => {
+    setPanelSidecarSizes((current) =>
+      current[key] === size
+        ? current
+        : {
+            ...current,
+            [key]: size,
+          },
+    );
+  }, []);
+  const panelSidecarResize = React.useMemo<PanelSidecarResizeState>(
+    () => ({
+      sizes: panelSidecarSizes,
+      onSizeChange: handlePanelSidecarSizeChange,
+      minSize: 280,
+      maxSize: 1100,
+    }),
+    [handlePanelSidecarSizeChange, panelSidecarSizes],
+  );
   // ---------- Infinite canvas: large static workspace ----------
   // Use a generously-sized workspace so the user can pan far in every direction.
   // Height grows dynamically only when content is very tall.
@@ -1333,6 +1354,9 @@ export function AppShell({
         if (nextState.consoleSize !== undefined) {
           setConsoleSize(nextState.consoleSize);
         }
+        if (nextState.panelSidecarSizes !== undefined) {
+          setPanelSidecarSizes(nextState.panelSidecarSizes);
+        }
 
         setTheme(storedPreferences?.theme ?? 'dark');
 
@@ -1384,6 +1408,7 @@ export function AppShell({
         inspectorSize,
         assistantPanelSize: aiPanelSize,
         consoleSize,
+        panelSidecarSizes,
         ...(activeAuxiliaryPanelId ? { activeAuxiliaryPanelId } : {}),
       })
       .catch(() => undefined);
@@ -1396,6 +1421,7 @@ export function AppShell({
     fileContextPanelSize,
     layoutHydrated,
     persistence,
+    panelSidecarSizes,
     showAssistantPanel,
     showConsole,
     showFileContextPanel,
@@ -2387,7 +2413,7 @@ export function AppShell({
             data-shenbi-shortcut-area="sidebar"
             onContextMenu={(event) => openContextMenu('sidebar', event)}
           >
-            <PanelSidecarProvider>
+            <PanelSidecarProvider resize={panelSidecarResize}>
               <div
                 className={`flex-1 min-h-0 bg-bg-sidebar border-r border-border-ide flex flex-col ${activePrimaryPanel?.allowOverflow ? 'overflow-visible' : 'overflow-hidden'}`}
               >
@@ -2469,6 +2495,7 @@ export function AppShell({
                     ? {}
                     : { onEndDragComponent: handleSidebarEndDragComponent })}
                   pluginContext={resolvedPluginContext}
+                  sidecarResize={panelSidecarResize}
                 />
                 <div
                   className="absolute right-0 top-0 bottom-0 w-1 cursor-col-resize hover:bg-primary z-20 transition-colors"

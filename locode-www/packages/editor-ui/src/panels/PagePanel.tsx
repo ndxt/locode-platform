@@ -672,6 +672,16 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
       {(createTarget || activeMethodId || activeStateKey || activeParamKey) && (
         <PanelSidecarPortal
           testId="page-context-detail-panel"
+          resizeKey={
+            activeMethodId
+              ? 'page-context-method'
+              : createTarget
+                ? 'page-context-create'
+                : 'page-context-variable'
+          }
+          defaultResizeWidth={activeMethodId ? 760 : createTarget ? 420 : 360}
+          minResizeWidth={activeMethodId ? 560 : 320}
+          maxResizeWidth={1100}
           width={
             activeMethodId ? 'min(760px, calc(100vw - 360px))' : createTarget ? '420px' : '360px'
           }

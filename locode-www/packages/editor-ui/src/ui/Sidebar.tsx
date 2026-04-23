@@ -7,7 +7,7 @@ import {
   type SidebarTabRenderContext,
 } from './sidebar-tabs';
 import { useDiagnosticStore } from '../store/diagnosticStore';
-import { PanelSidecarProvider } from './PanelSidecar';
+import { PanelSidecarProvider, type PanelSidecarResizeState } from './PanelSidecar';
 export type {
   CreateFilesSidebarTabOptions,
   SidebarTabContribution,
@@ -31,6 +31,7 @@ export interface SidebarProps {
   tabs?: SidebarTabContribution[];
   pluginContext?: PluginContext;
   activeFile?: { id: string; name: string; type: string } | undefined;
+  sidecarResize?: PanelSidecarResizeState | undefined;
 }
 
 export function Sidebar({
@@ -48,6 +49,7 @@ export function Sidebar({
   tabs,
   pluginContext,
   activeFile,
+  sidecarResize,
 }: SidebarProps) {
   const [innerActiveTab, setInnerActiveTab] = useState<string>('components');
 
@@ -145,7 +147,7 @@ export function Sidebar({
     <div
       className={`relative w-full h-full min-h-0 bg-bg-sidebar border-r border-border-ide flex flex-col shrink-0 ${allowActiveTabOverflow ? 'overflow-visible' : 'overflow-hidden'}`}
     >
-      <PanelSidecarProvider>
+      <PanelSidecarProvider resize={sidecarResize}>
         <div className="h-9 flex items-center border-b border-border-ide shrink-0 bg-bg-panel px-1">
           {resolvedTabs.map((tab) => (
             <TabItem
