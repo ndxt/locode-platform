@@ -38,6 +38,7 @@ describe('PanelSidecarPortal', () => {
 
     const sidecar = await screen.findByTestId('demo-sidecar');
     expect(sidecar).toHaveStyle({ width: '360px' });
+    expect(sidecar).toHaveStyle({ transition: 'none', animation: 'none' });
 
     fireEvent.mouseDown(screen.getByTestId('demo-sidecar-resize-handle'), { clientX: 360 });
     fireEvent.mouseMove(document, { clientX: 460 });

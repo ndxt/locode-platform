@@ -118,9 +118,11 @@ export function PanelSidecarPortal({
   return createPortal(
     <div
       {...(testId ? { 'data-testid': testId } : {})}
-      className={`pointer-events-auto relative h-full bg-bg-panel border-l border-r border-border-ide/60 dark:border-white/10 shadow-[8px_0_24px_rgba(0,0,0,0.15)] dark:shadow-[-8px_0_32px_rgba(0,0,0,0.6)] flex flex-col animate-in slide-in-from-left-4 duration-200 ${className ?? ''}`}
+      className={`pointer-events-auto relative h-full bg-bg-panel border-l border-r border-border-ide/60 dark:border-white/10 shadow-[8px_0_24px_rgba(0,0,0,0.15)] dark:shadow-[-8px_0_32px_rgba(0,0,0,0.6)] flex flex-col ${className ?? ''}`}
       style={{
         width: resolvedWidth,
+        transition: 'none',
+        animation: 'none',
         ...(maxWidth ? { maxWidth } : {}),
       }}
     >
@@ -128,7 +130,7 @@ export function PanelSidecarPortal({
       {resizeEnabled ? (
         <div
           data-testid={testId ? `${testId}-resize-handle` : 'panel-sidecar-resize-handle'}
-          className="absolute right-0 top-0 bottom-0 z-30 w-1 cursor-col-resize hover:bg-primary transition-colors"
+          className="absolute right-0 top-0 bottom-0 z-30 w-1 cursor-col-resize hover:bg-primary"
           onMouseDown={handleResizeMouseDown}
         />
       ) : null}
