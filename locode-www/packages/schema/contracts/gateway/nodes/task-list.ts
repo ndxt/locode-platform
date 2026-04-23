@@ -1,72 +1,81 @@
 import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
 import type { GatewayNodeContract } from '../shared';
-import { gatewayCallParamsProps } from '../props';
+import {
+  propEntry,
+  textProp,
+  booleanProp,
+  enumProp,
+  enumOption,
+  expressionStringProp,
+  typedValueProp,
+  objectListProp,
+} from '../props';
 
-export const taskListProps: ContractProps = gatewayCallParamsProps([
-  {
-    key: 'taskType',
-    description: 'static | grantor | dynamic | staticGrantor | all | nodeOperators | unit',
-    kind: 'enum',
-    values: ['static', 'grantor', 'dynamic', 'staticGrantor', 'all', 'nodeOperators', 'unit'],
-  },
-  {
-    key: 'queryParams',
-    description: '查询过滤条件',
-    kind: 'listAsMap',
-    columns: [
-      {
-        key: 'key',
-        label: 'key',
-        description: 'userCode',
-      },
-      {
-        key: 'template',
-        label: 'template',
-        description: '#{session.userCode}',
-      },
-      {
-        key: 'value',
-        label: 'value',
-        description: '常量值',
-      },
-    ],
-  },
-  {
-    key: 'paramList',
-    description: 'paramList 列表',
-    kind: 'objectList',
-    columns: [
-      {
-        key: 'fieldName',
-        label: 'fieldName',
-        description: 'flowInstId',
-      },
-      {
-        key: 'fieldValue',
-        label: 'fieldValue',
-        description: '#{flowInstId}',
-      },
-    ],
-    rowTemplate: {
-      fieldName: '',
-      fieldValue: '',
-    },
-  },
-  {
-    key: 'sortField',
-    description: 'createTime',
-  },
-  {
-    key: 'sortOrder',
-    description: 'desc',
-  },
-  {
-    key: 'isReturnPageInfo',
-    description: 'true|false',
-    kind: 'boolean',
-    default: false,
-  },
-]);
+export const taskListProps: ContractProps = [
+  propEntry(
+    'taskType',
+    enumProp(
+      'static | grantor | dynamic | staticGrantor | all | nodeOperators | unit',
+      [
+        enumOption('static', 'static'),
+        enumOption('grantor', 'grantor'),
+        enumOption('dynamic', 'dynamic'),
+        enumOption('staticGrantor', 'staticGrantor'),
+        enumOption('all', 'all'),
+        enumOption('nodeOperators', 'nodeOperators'),
+        enumOption('unit', 'unit'),
+      ],
+      { setter: 'enum' },
+    ),
+  ),
+  propEntry(
+    'queryParams',
+    typedValueProp('查询过滤条件', {
+      valueKinds: [
+        'constant',
+        'template',
+        'variable',
+        'json-string',
+        'json-string-template',
+        'list-as-map',
+      ],
+      defaultValue: { __type__: 'list-as-map', value: [] },
+      columns: [
+        { key: 'key', label: 'key', prop: textProp('userCode', { default: '' }) },
+        {
+          key: 'template',
+          label: 'template',
+          prop: expressionStringProp('#{session.userCode}', ''),
+        },
+        { key: 'value', label: 'value', prop: textProp('常量值', { default: '' }) },
+      ],
+    }),
+  ),
+  propEntry(
+    'paramList',
+    objectListProp(
+      'paramList 列表',
+      [
+        { key: 'fieldName', label: 'fieldName', prop: textProp('flowInstId', { default: '' }) },
+        {
+          key: 'fieldValue',
+          label: 'fieldValue',
+          prop: expressionStringProp('#{flowInstId}', ''),
+        },
+      ],
+      { fieldName: '', fieldValue: '' },
+    ),
+  ),
+  propEntry('sortField', textProp('createTime', { default: '' })),
+  propEntry(
+    'sortOrder',
+    enumProp('desc', [enumOption('asc', 'asc'), enumOption('desc', 'desc')], {
+      default: 'desc',
+      setter: 'enum',
+    }),
+  ),
+  propEntry('isReturnPageInfo', booleanProp('true|false', { default: false })),
+];
 
 export const taskListContract: GatewayNodeContract = {
   componentType: 'Gateway.TaskList',

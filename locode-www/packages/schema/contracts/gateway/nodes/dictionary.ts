@@ -1,19 +1,11 @@
 import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
 import type { GatewayNodeContract } from '../shared';
-import { gatewayCallParamsProps } from '../props';
+import { propEntry, textProp, booleanProp } from '../props';
 
-export const dictionaryProps: ContractProps = gatewayCallParamsProps([
-  {
-    key: 'catalog',
-    description: '字典类别代码',
-  },
-  {
-    key: 'asTree',
-    description: 'true | false 是否返回树形结构，默认false',
-    kind: 'boolean',
-    default: false,
-  },
-]);
+export const dictionaryProps: ContractProps = [
+  propEntry('catalog', textProp('字典类别代码', { default: '' })),
+  propEntry('asTree', booleanProp('true | false 是否返回树形结构，默认false', { default: false })),
+];
 
 export const dictionaryContract: GatewayNodeContract = {
   componentType: 'Gateway.Dictionary',

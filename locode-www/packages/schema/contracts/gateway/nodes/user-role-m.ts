@@ -1,19 +1,23 @@
 import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
 import type { GatewayNodeContract } from '../shared';
-import { gatewayCallParamsProps } from '../props';
+import { propEntry, enumProp, enumOption, variableProp } from '../props';
 
-export const userRoleMProps: ContractProps = gatewayCallParamsProps([
-  {
-    key: 'optType',
-    description: '操作类型：create(创建用户角色关系) | delete(删除用户角色关系)',
-  },
-  {
-    key: 'userRole',
-    description:
+export const userRoleMProps: ContractProps = [
+  propEntry(
+    'optType',
+    enumProp(
+      '操作类型：create(创建用户角色关系) | delete(删除用户角色关系)',
+      [enumOption('create', '创建用户角色关系'), enumOption('delete', '删除用户角色关系')],
+      { setter: 'enum' },
+    ),
+  ),
+  propEntry(
+    'userRole',
+    variableProp(
       '-------------------------------------------------------------------------------------------------------------- 创建用户角色关系时必须包含： - userRole: 用户角色关系信息（userCode, roleCode） - topUnit 从上下文自动获取 删除用户角色关系时必须包含： - userRole.userCode: 用户代码 - userRole.roleCode: 角色代码',
-    kind: 'variable',
-  },
-]);
+    ),
+  ),
+];
 
 export const userRoleMContract: GatewayNodeContract = {
   componentType: 'Gateway.UserRoleM',

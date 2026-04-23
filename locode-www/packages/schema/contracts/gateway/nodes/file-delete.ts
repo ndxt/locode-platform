@@ -1,14 +1,16 @@
 import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
 import type { GatewayNodeContract } from '../shared';
-import { gatewayCallParamsProps } from '../props';
+import { propEntry, textProp } from '../props';
 
-export const fileDeleteProps: ContractProps = gatewayCallParamsProps([
-  {
-    key: 'fileId',
-    description:
+export const fileDeleteProps: ContractProps = [
+  propEntry(
+    'fileId',
+    textProp(
       '[fileId1, fileId2, ...], // 可以是单个文件:单个字符串，也可以是多个文件：字符串数组',
-  },
-]);
+      { default: '' },
+    ),
+  ),
+];
 
 export const fileDeleteContract: GatewayNodeContract = {
   componentType: 'Gateway.FileDelete',

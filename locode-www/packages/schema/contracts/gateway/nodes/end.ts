@@ -34,7 +34,7 @@ export const endProps: ContractProps = [
 
 export const endContract: GatewayNodeContract = {
   componentType: 'Gateway.End',
-  nodeType: 'results',
+  nodeType: 'end',
   displayNameKey: '返回结果',
   category: 'gateway-endpoints',
   icon: 'Square',

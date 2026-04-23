@@ -1,43 +1,43 @@
 import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
 import type { GatewayNodeContract } from '../shared';
-import { gatewayCallParamsProps } from '../props';
+import { propEntry, textProp, enumProp, enumOption, typedValueProp, variableProp } from '../props';
 
-export const joinProps: ContractProps = gatewayCallParamsProps([
-  {
-    key: 'data',
-    description: '数据集名.变量名',
-    kind: 'variable',
-  },
-  {
-    key: 'data2',
-    description: '数据集名.变量名',
-    kind: 'variable',
-  },
-  {
-    key: 'joinType',
-    description: '连接类型：inner|left|right|outer|append，默认inner',
-    kind: 'enum',
-    default: 'inner',
-    values: ['inner', 'left', 'right', 'outer', 'append'],
-  },
-  {
-    key: 'primaryKeyMap',
-    description: '[{"key":"data1的属性名","value":"data2的属性名"}]',
-    kind: 'listAsMap',
-    columns: [
-      {
-        key: 'key',
-        label: 'key',
-        description: 'data1的属性名',
-      },
-      {
-        key: 'value',
-        label: 'value',
-        description: 'data2的属性名',
-      },
-    ],
-  },
-]);
+export const joinProps: ContractProps = [
+  propEntry('data', variableProp('数据集名.变量名')),
+  propEntry('data2', variableProp('数据集名.变量名')),
+  propEntry(
+    'joinType',
+    enumProp(
+      '连接类型：inner|left|right|outer|append，默认inner',
+      [
+        enumOption('inner', 'inner'),
+        enumOption('left', 'left'),
+        enumOption('right', 'right'),
+        enumOption('outer', 'outer'),
+        enumOption('append', 'append'),
+      ],
+      { default: 'inner', setter: 'enum' },
+    ),
+  ),
+  propEntry(
+    'primaryKeyMap',
+    typedValueProp('[{"key":"data1的属性名","value":"data2的属性名"}]', {
+      valueKinds: [
+        'constant',
+        'template',
+        'variable',
+        'json-string',
+        'json-string-template',
+        'list-as-map',
+      ],
+      defaultValue: { __type__: 'list-as-map', value: [] },
+      columns: [
+        { key: 'key', label: 'key', prop: textProp('data1的属性名', { default: '' }) },
+        { key: 'value', label: 'value', prop: textProp('data2的属性名', { default: '' }) },
+      ],
+    }),
+  ),
+];
 
 export const joinContract: GatewayNodeContract = {
   componentType: 'Gateway.Join',

@@ -1,23 +1,28 @@
 import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
 import type { GatewayNodeContract } from '../shared';
-import { gatewayCallParamsProps } from '../props';
+import { propEntry, enumProp, enumOption, stringListProp } from '../props';
 
-export const commitProps: ContractProps = gatewayCallParamsProps([
-  {
-    key: 'optType',
-    description: 'commit ｜ rollback',
-  },
-  {
-    key: 'databaseType',
-    description: 'all ｜ list',
-  },
-  {
-    key: 'databaseCodes',
-    description: '{ databaseType = list //可以是多个数据库 代码 }',
-    kind: 'number',
-    default: 0,
-  },
-]);
+export const commitProps: ContractProps = [
+  propEntry(
+    'optType',
+    enumProp(
+      'commit ｜ rollback',
+      [enumOption('commit', 'commit'), enumOption('rollback', 'rollback')],
+      { setter: 'enum' },
+    ),
+  ),
+  propEntry(
+    'databaseType',
+    enumProp('all ｜ list', [enumOption('all', 'all'), enumOption('list', 'list')], {
+      setter: 'enum',
+    }),
+  ),
+  propEntry('databaseCodes', {
+    ...stringListProp('{ databaseType = list //可以是多个数据库 代码 }'),
+    dependsOn: { field: 'databaseType', value: 'list' },
+    resetOnHidden: 'default',
+  }),
+];
 
 export const commitContract: GatewayNodeContract = {
   componentType: 'Gateway.Commit',

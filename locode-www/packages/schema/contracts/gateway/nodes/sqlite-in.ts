@@ -1,32 +1,44 @@
 import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
 import type { GatewayNodeContract } from '../shared';
-import { gatewayCallParamsProps } from '../props';
+import { propEntry, textProp, enumProp, enumOption, stringListProp } from '../props';
 
-export const sqliteInProps: ContractProps = gatewayCallParamsProps([
-  {
-    key: 'file',
-    description: 'SQLite 数据库文件',
-  },
-  {
-    key: 'readType',
-    description:
+export const sqliteInProps: ContractProps = [
+  propEntry('file', textProp('SQLite 数据库文件', { default: '' })),
+  propEntry(
+    'readType',
+    enumProp(
       '读取类型: singleTable(单表)、sql(SQL查询)、multiTables(多表)、allTables(所有表,默认)',
-  },
-  {
-    key: 'tableName',
-    description: '表名，readType=singleTable 时使用',
-  },
-  {
-    key: 'querySQL',
-    description: '查询SQL，readType=sql 时使用',
-  },
-  {
-    key: 'tableNames',
-    description: '表名列表(逗号分隔)，readType=multiTables 时使用',
-    kind: 'number',
-    default: 0,
-  },
-]);
+      [
+        enumOption('singleTable', '单表'),
+        enumOption('sql', 'SQL查询'),
+        enumOption('multiTables', '多表'),
+        enumOption('allTables', '所有表'),
+      ],
+      { default: 'allTables', setter: 'enum' },
+    ),
+  ),
+  propEntry(
+    'tableName',
+    textProp('表名，readType=singleTable 时使用', {
+      default: '',
+      dependsOn: { field: 'readType', value: 'singleTable' },
+      resetOnHidden: 'default',
+    }),
+  ),
+  propEntry(
+    'querySQL',
+    textProp('查询SQL，readType=sql 时使用', {
+      default: '',
+      dependsOn: { field: 'readType', value: 'sql' },
+      resetOnHidden: 'default',
+    }),
+  ),
+  propEntry('tableNames', {
+    ...stringListProp('表名列表(逗号分隔)，readType=multiTables 时使用'),
+    dependsOn: { field: 'readType', value: 'multiTables' },
+    resetOnHidden: 'default',
+  }),
+];
 
 export const sqliteInContract: GatewayNodeContract = {
   componentType: 'Gateway.SqliteIn',

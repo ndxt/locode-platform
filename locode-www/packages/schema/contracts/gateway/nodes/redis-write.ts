@@ -1,33 +1,32 @@
 import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
 import type { GatewayNodeContract } from '../shared';
-import { gatewayCallParamsProps } from '../props';
+import { propEntry, textProp, enumProp, enumOption, typedValueProp } from '../props';
 
-export const redisWriteProps: ContractProps = gatewayCallParamsProps([
-  {
-    key: 'databaseId',
-    description: 'REDIS 数据库资源ID',
-  },
-  {
-    key: 'key',
-    description: '数据的key',
-  },
-  {
-    key: 'expireTime',
-    description: '数据有效期',
-  },
-  {
-    key: 'expireTimeUnit',
-    description:
+export const redisWriteProps: ContractProps = [
+  propEntry('databaseId', textProp('REDIS 数据库资源ID', { default: '' })),
+  propEntry('key', textProp('数据的key', { default: '' })),
+  propEntry('expireTime', textProp('数据有效期', { default: '' })),
+  propEntry(
+    'expireTimeUnit',
+    enumProp(
       '数据有效期单位，可选值：秒（S） | 分钟（M） | 小时（H） | 天（D） | 用不过期（N）',
-    kind: 'number',
-    default: 0,
-  },
-  {
-    key: 'data',
-    description: '主键关键字名 optType = insert | update | merge 时有效',
-    kind: 'typedValue',
-  },
-]);
+      [
+        enumOption('S', '秒'),
+        enumOption('M', '分钟'),
+        enumOption('H', '小时'),
+        enumOption('D', '天'),
+        enumOption('N', '用不过期'),
+      ],
+      { setter: 'enum' },
+    ),
+  ),
+  propEntry(
+    'data',
+    typedValueProp('主键关键字名 optType = insert | update | merge 时有效', {
+      defaultValue: { __type__: 'template', value: '' },
+    }),
+  ),
+];
 
 export const redisWriteContract: GatewayNodeContract = {
   componentType: 'Gateway.RedisWrite',

@@ -1,17 +1,11 @@
 import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
 import type { GatewayNodeContract } from '../shared';
-import { gatewayCallParamsProps } from '../props';
+import { propEntry, textProp } from '../props';
 
-export const redisReadProps: ContractProps = gatewayCallParamsProps([
-  {
-    key: 'databaseId',
-    description: 'REDIS 数据库资源ID',
-  },
-  {
-    key: 'key',
-    description: '数据的key',
-  },
-]);
+export const redisReadProps: ContractProps = [
+  propEntry('databaseId', textProp('REDIS 数据库资源ID', { default: '' })),
+  propEntry('key', textProp('数据的key', { default: '' })),
+];
 
 export const redisReadContract: GatewayNodeContract = {
   componentType: 'Gateway.RedisRead',

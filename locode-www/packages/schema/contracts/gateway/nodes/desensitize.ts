@@ -1,31 +1,28 @@
 import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
 import type { GatewayNodeContract } from '../shared';
-import { gatewayCallParamsProps } from '../props';
+import { propEntry, textProp, typedValueProp, rightValueProp } from '../props';
 
-export const desensitizeProps: ContractProps = gatewayCallParamsProps([
-  {
-    key: 'targetData',
-    description: '变量表达式.通常指向一个数据集',
-    kind: 'rightValue',
-  },
-  {
-    key: 'desensitizeFields',
-    description: '脱敏操作',
-    kind: 'listAsMap',
-    columns: [
-      {
-        key: 'key',
-        label: 'key',
-        description: 'fieldName',
-      },
-      {
-        key: 'value',
-        label: 'value',
-        description: 'rule; 脱密规则',
-      },
-    ],
-  },
-]);
+export const desensitizeProps: ContractProps = [
+  propEntry('targetData', rightValueProp('变量表达式.通常指向一个数据集')),
+  propEntry(
+    'desensitizeFields',
+    typedValueProp('脱敏操作', {
+      valueKinds: [
+        'constant',
+        'template',
+        'variable',
+        'json-string',
+        'json-string-template',
+        'list-as-map',
+      ],
+      defaultValue: { __type__: 'list-as-map', value: [] },
+      columns: [
+        { key: 'key', label: 'key', prop: textProp('fieldName', { default: '' }) },
+        { key: 'value', label: 'value', prop: textProp('rule; 脱密规则', { default: '' }) },
+      ],
+    }),
+  ),
+];
 
 export const desensitizeContract: GatewayNodeContract = {
   componentType: 'Gateway.Desensitize',

@@ -1,21 +1,15 @@
 import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
 import type { GatewayNodeContract } from '../shared';
-import { gatewayCallParamsProps } from '../props';
+import { propEntry, textProp } from '../props';
 
-export const ftpUploadProps: ContractProps = gatewayCallParamsProps([
-  {
-    key: 'ftpServerId',
-    description: 'FTP 服务器资源ID String',
-  },
-  {
-    key: 'file',
-    description: '文件数据源',
-  },
-  {
-    key: 'filePath',
-    description: 'FTP 服务器上的目标路径 String 模板，默认为根目录 /',
-  },
-]);
+export const ftpUploadProps: ContractProps = [
+  propEntry('ftpServerId', textProp('FTP 服务器资源ID String', { default: '' })),
+  propEntry('file', textProp('文件数据源', { default: '' })),
+  propEntry(
+    'filePath',
+    textProp('FTP 服务器上的目标路径 String 模板，默认为根目录 /', { default: '' }),
+  ),
+];
 
 export const ftpUploadContract: GatewayNodeContract = {
   componentType: 'Gateway.FtpUpload',

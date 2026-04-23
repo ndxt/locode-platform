@@ -1,33 +1,14 @@
 import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
 import type { GatewayNodeContract } from '../shared';
-import { gatewayCallParamsProps } from '../props';
+import { propEntry, textProp, booleanProp, mapTableProp, variableProp } from '../props';
 
-export const reportProps: ContractProps = gatewayCallParamsProps([
-  {
-    key: 'data',
-    description: '变量， 数据集就用这个',
-    kind: 'variable',
-  },
-  {
-    key: 'fileName',
-    description: '文书文件名',
-  },
-  {
-    key: 'templateFile',
-    description: '模版文件word模版文件.docx',
-  },
-  {
-    key: 'toPdf',
-    description: 'true | false 文件是否转换为pdf',
-    kind: 'boolean',
-    default: false,
-  },
-  {
-    key: 'pictures',
-    description: '图片MAP',
-    kind: 'mapTable',
-  },
-]);
+export const reportProps: ContractProps = [
+  propEntry('data', variableProp('变量， 数据集就用这个')),
+  propEntry('fileName', textProp('文书文件名', { default: '' })),
+  propEntry('templateFile', textProp('模版文件word模版文件.docx', { default: '' })),
+  propEntry('toPdf', booleanProp('true | false 文件是否转换为pdf', { default: false })),
+  propEntry('pictures', mapTableProp('图片MAP')),
+];
 
 export const reportContract: GatewayNodeContract = {
   componentType: 'Gateway.Report',

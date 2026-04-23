@@ -1,52 +1,44 @@
 import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
 import type { GatewayNodeContract } from '../shared';
-import { gatewayCallParamsProps } from '../props';
+import { propEntry, textProp, booleanProp, enumProp, enumOption } from '../props';
 
-export const serialNumberProps: ContractProps = gatewayCallParamsProps([
-  {
-    key: 'codeCode',
-    description: '序列号代码（必填）',
-    kind: 'number',
-    default: 0,
-    required: true,
-  },
-  {
-    key: 'optTye',
-    description: '序列号类型：new(生成) | view(预览)，默认new',
-    kind: 'number',
-    default: 0,
-  },
-  {
-    key: 'baseDateType',
-    description: '基准日期类型：Y(年) | M(月) | W(周) | D(日) | N(无周期)，默认Y',
-  },
-  {
-    key: 'lshField',
-    description: '返回结果中序列号字段名，默认lsh',
-    kind: 'number',
-    default: 0,
-  },
-  {
-    key: 'owner',
-    description: '序列号拥有者代码，默认空',
-    kind: 'number',
-    default: 0,
-  },
-  {
-    key: 'isBaseDate',
-    description: '是否使用自定义基准日期，默认false',
-  },
-  {
-    key: 'codeBaseDate',
-    description: '自定义基准日期，默认当前时间',
-  },
-  {
-    key: 'template',
-    description: '序列号模板，支持变量替换',
-    kind: 'number',
-    default: 0,
-  },
-]);
+export const serialNumberProps: ContractProps = [
+  propEntry('codeCode', textProp('序列号代码（必填）', { default: '', required: true })),
+  propEntry(
+    'optTye',
+    enumProp(
+      '序列号类型：new(生成) | view(预览)，默认new',
+      [enumOption('new', '生成'), enumOption('view', '预览')],
+      { default: 'new', setter: 'enum' },
+    ),
+  ),
+  propEntry(
+    'baseDateType',
+    enumProp(
+      '基准日期类型：Y(年) | M(月) | W(周) | D(日) | N(无周期)，默认Y',
+      [
+        enumOption('Y', '年'),
+        enumOption('M', '月'),
+        enumOption('W', '周'),
+        enumOption('D', '日'),
+        enumOption('N', '无周期'),
+      ],
+      { default: 'Y', setter: 'enum' },
+    ),
+  ),
+  propEntry('lshField', textProp('返回结果中序列号字段名，默认lsh', { default: 'lsh' })),
+  propEntry('owner', textProp('序列号拥有者代码，默认空', { default: '' })),
+  propEntry('isBaseDate', booleanProp('是否使用自定义基准日期，默认false', { default: false })),
+  propEntry(
+    'codeBaseDate',
+    textProp('自定义基准日期，默认当前时间', {
+      default: '',
+      dependsOn: { field: 'isBaseDate', value: true },
+      resetOnHidden: 'default',
+    }),
+  ),
+  propEntry('template', textProp('序列号模板，支持变量替换', { default: '' })),
+];
 
 export const serialNumberContract: GatewayNodeContract = {
   componentType: 'Gateway.SerialNumber',

@@ -1,23 +1,24 @@
 import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
 import type { GatewayNodeContract } from '../shared';
-import { gatewayCallParamsProps } from '../props';
+import { propEntry, textProp } from '../props';
 
-export const fileAuthProps: ContractProps = gatewayCallParamsProps([
-  {
-    key: 'userCode',
-    description:
+export const fileAuthProps: ContractProps = [
+  propEntry(
+    'userCode',
+    textProp(
       '[userCode1, userCode2, ...], // // 可以是单个用户:单个字符串，也可以是多个用户：字符串数组',
-  },
-  {
-    key: 'fileId',
-    description:
+      { default: '' },
+    ),
+  ),
+  propEntry(
+    'fileId',
+    textProp(
       '[fileId1, fileId2, ...], // 可以是单个文件:单个字符串，也可以是多个文件：字符串数组',
-  },
-  {
-    key: 'autoDesc',
-    description: '授权描述',
-  },
-]);
+      { default: '' },
+    ),
+  ),
+  propEntry('autoDesc', textProp('授权描述', { default: '' })),
+];
 
 export const fileAuthContract: GatewayNodeContract = {
   componentType: 'Gateway.FileAuth',

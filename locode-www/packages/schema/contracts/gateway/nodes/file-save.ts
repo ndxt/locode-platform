@@ -1,14 +1,15 @@
 import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
 import type { GatewayNodeContract } from '../shared';
-import { gatewayCallParamsProps } from '../props';
+import { propEntry } from '../props';
 
-export const fileSaveProps: ContractProps = gatewayCallParamsProps([
-  {
-    key: 'fileInfo',
+export const fileSaveProps: ContractProps = [
+  propEntry('fileInfo', {
+    type: 'object',
     description: '文件数据对象，包含文件内容和元信息，以下字段为fileInfo对象的子属性',
-    kind: 'file',
-  },
-]);
+    default: {},
+    setter: 'json',
+  }),
+];
 
 export const fileSaveContract: GatewayNodeContract = {
   componentType: 'Gateway.FileSave',

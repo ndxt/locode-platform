@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -20,6 +20,10 @@ function resolveBackendTemplatePath(fileName: string): string {
     '../../../../../locode-ai-support/src/main/resources/template/nodeCallParams',
     fileName,
   );
+}
+
+function resolveGatewayNodeSourcePath(fileName: string): string {
+  return path.resolve(currentDir, 'nodes', fileName);
 }
 
 function readBackendCallParamKeys(fileName: string): string[] {
@@ -91,6 +95,22 @@ describe('gateway contracts align with backend templates', () => {
     ]);
     expect(queryPropKeys.slice(9)).toContain('name');
     expect(queryPropKeys.slice(9)).toContain('description');
+  });
+
+  it('authors gateway node props explicitly without helper descriptor DSL', () => {
+    const nodeSourceFiles = readdirSync(path.resolve(currentDir, 'nodes')).filter(
+      (fileName) => fileName.endsWith('.ts') && fileName !== 'index.ts',
+    );
+
+    for (const fileName of nodeSourceFiles) {
+      expect(readFileSync(resolveGatewayNodeSourcePath(fileName), 'utf-8')).not.toContain(
+        'gatewayCallParamsProps(',
+      );
+    }
+
+    const propsSource = readFileSync(path.resolve(currentDir, 'props.ts'), 'utf-8');
+    expect(propsSource).not.toContain('gatewayCallParamsProps');
+    expect(propsSource).not.toContain('gatewayCallParamProp');
   });
 
   it('every gateway node with a backend template exposes backend field names', () => {
@@ -197,6 +217,64 @@ describe('gateway contracts align with backend templates', () => {
           'list-as-map',
         ],
       }),
+    );
+  });
+
+  it('compare / http / report / task-list keep explicit structured prop metadata', () => {
+    const compareProps = contractPropsToRecord(getGatewayContractByKind('compare')?.props);
+    expect(compareProps.data?.setter).toEqual(expect.objectContaining({ type: 'variable' }));
+    expect(compareProps.data2?.setter).toEqual(expect.objectContaining({ type: 'variable' }));
+
+    const httpProps = contractPropsToRecord(getGatewayContractByKind('http')?.props);
+    expect(httpProps.method?.setter).toBe('enum');
+    expect(httpProps.bodyType?.dependsOn).toEqual({
+      field: 'method',
+      op: 'in',
+      values: ['post', 'put'],
+    });
+    expect(httpProps.parameters?.setter).toEqual(
+      expect.objectContaining({
+        type: 'typedValue',
+        valueKinds: [
+          'constant',
+          'template',
+          'variable',
+          'json-string',
+          'json-string-template',
+          'list-as-map',
+        ],
+      }),
+    );
+    expect(httpProps.file?.setter).toBe('json');
+    expect(httpProps.fileFieldName?.dependsOn).toEqual({
+      field: 'bodyType',
+      op: 'in',
+      values: ['file', 'multipart'],
+    });
+
+    const reportProps = contractPropsToRecord(getGatewayContractByKind('report')?.props);
+    expect(reportProps.data?.setter).toEqual(expect.objectContaining({ type: 'variable' }));
+    expect(reportProps.pictures?.setter).toEqual(expect.objectContaining({ type: 'mapTable' }));
+
+    const taskListProps = contractPropsToRecord(getGatewayContractByKind('task-list')?.props);
+    expect(taskListProps.queryParams?.setter).toEqual(
+      expect.objectContaining({
+        type: 'typedValue',
+        valueKinds: [
+          'constant',
+          'template',
+          'variable',
+          'json-string',
+          'json-string-template',
+          'list-as-map',
+        ],
+      }),
+    );
+    expect(taskListProps.paramList?.setter).toEqual(
+      expect.objectContaining({ type: 'objectList' }),
+    );
+    expect(taskListProps.sortOrder?.enum).toEqual(
+      expect.arrayContaining([expect.objectContaining({ value: 'asc' })]),
     );
   });
 

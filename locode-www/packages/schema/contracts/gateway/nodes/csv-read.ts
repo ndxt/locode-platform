@@ -1,31 +1,23 @@
 import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
 import type { GatewayNodeContract } from '../shared';
-import { gatewayCallParamsProps } from '../props';
+import { propEntry, textProp, numberProp, booleanProp, enumProp, enumOption } from '../props';
 
-export const csvReadProps: ContractProps = gatewayCallParamsProps([
-  {
-    key: 'file',
-    description: 'CSV 文件数据源',
-  },
-  {
-    key: 'charset',
-    description: 'UTF-8 | GBK | GB2312 CSV 文件编码',
-    kind: 'enum',
-    values: ['UTF-8', 'GBK', 'GB2312'],
-  },
-  {
-    key: 'firstRowAsHeader',
-    description: 'true | false 是否第一行是标题行',
-    kind: 'boolean',
-    default: false,
-  },
-  {
-    key: 'header',
-    description: 'column1,column2,column3 CSV 文件的列名，多个列用逗号分隔',
-    kind: 'number',
-    default: 1,
-  },
-]);
+export const csvReadProps: ContractProps = [
+  propEntry('file', textProp('CSV 文件数据源', { default: '' })),
+  propEntry(
+    'charset',
+    enumProp(
+      'UTF-8 | GBK | GB2312 CSV 文件编码',
+      [enumOption('UTF-8', 'UTF-8'), enumOption('GBK', 'GBK'), enumOption('GB2312', 'GB2312')],
+      { setter: 'enum' },
+    ),
+  ),
+  propEntry('firstRowAsHeader', booleanProp('true | false 是否第一行是标题行', { default: false })),
+  propEntry(
+    'header',
+    numberProp('column1,column2,column3 CSV 文件的列名，多个列用逗号分隔', { default: 1 }),
+  ),
+];
 
 export const csvReadContract: GatewayNodeContract = {
   componentType: 'Gateway.CsvRead',

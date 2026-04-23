@@ -1,8 +1,7 @@
 import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
 import type { GatewayNodeContract } from '../shared';
-import { gatewayCallParamsProps } from '../props';
 
-export const loopEndProps: ContractProps = gatewayCallParamsProps([]);
+export const loopEndProps: ContractProps = [];
 
 export const loopEndContract: GatewayNodeContract = {
   componentType: 'Gateway.LoopEnd',

@@ -1,19 +1,11 @@
 import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
 import type { GatewayNodeContract } from '../shared';
-import { gatewayCallParamsProps } from '../props';
+import { propEntry, variableProp } from '../props';
 
-export const compareProps: ContractProps = gatewayCallParamsProps([
-  {
-    key: 'data',
-    description: '第一个对象,变量表达式',
-    kind: 'variable',
-  },
-  {
-    key: 'data2',
-    description: '第二个对象,变量表达式',
-    kind: 'variable',
-  },
-]);
+export const compareProps: ContractProps = [
+  propEntry('data', variableProp('第一个对象,变量表达式')),
+  propEntry('data2', variableProp('第二个对象,变量表达式')),
+];
 
 export const compareContract: GatewayNodeContract = {
   componentType: 'Gateway.Compare',

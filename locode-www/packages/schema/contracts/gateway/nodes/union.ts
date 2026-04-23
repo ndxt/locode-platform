@@ -1,19 +1,11 @@
 import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
 import type { GatewayNodeContract } from '../shared';
-import { gatewayCallParamsProps } from '../props';
+import { propEntry, variableProp } from '../props';
 
-export const unionProps: ContractProps = gatewayCallParamsProps([
-  {
-    key: 'data',
-    description: '数据集名.变量名',
-    kind: 'variable',
-  },
-  {
-    key: 'data2',
-    description: '数据集名.变量名',
-    kind: 'variable',
-  },
-]);
+export const unionProps: ContractProps = [
+  propEntry('data', variableProp('数据集名.变量名')),
+  propEntry('data2', variableProp('数据集名.变量名')),
+];
 
 export const unionContract: GatewayNodeContract = {
   componentType: 'Gateway.Union',

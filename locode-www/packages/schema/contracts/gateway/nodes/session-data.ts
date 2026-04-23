@@ -1,23 +1,30 @@
 import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
 import type { GatewayNodeContract } from '../shared';
-import { gatewayCallParamsProps } from '../props';
+import { propEntry, textProp, enumProp, enumOption } from '../props';
 
-export const sessionDataProps: ContractProps = gatewayCallParamsProps([
-  {
-    key: 'optType',
-    description:
+export const sessionDataProps: ContractProps = [
+  propEntry(
+    'optType',
+    enumProp(
       '操作类型：login(登录) | logout(登出) | kickOthers(踢掉其他会话) | sessionData(修改会话数据)',
-  },
-  {
-    key: 'userId',
-    description:
+      [
+        enumOption('login', '登录'),
+        enumOption('logout', '登出'),
+        enumOption('kickOthers', '踢掉其他会话'),
+        enumOption('sessionData', '修改会话数据'),
+      ],
+      { setter: 'enum' },
+    ),
+  ),
+  propEntry(
+    'userId',
+    textProp(
       '用户ID（登录名 loginName 、用户代码 userCode、 电话号码 phoneNumber、 emailId），用于login操作',
-  },
-  {
-    key: 'sessionData',
-    description: '会话数据JSON，用于sessionData操作',
-  },
-]);
+      { default: '' },
+    ),
+  ),
+  propEntry('sessionData', textProp('会话数据JSON，用于sessionData操作', { default: '' })),
+];
 
 export const sessionDataContract: GatewayNodeContract = {
   componentType: 'Gateway.SessionData',

@@ -1,76 +1,87 @@
 import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
 import type { GatewayNodeContract } from '../shared';
-import { gatewayCallParamsProps } from '../props';
+import { propEntry, textProp, enumProp, enumOption, typedValueProp } from '../props';
 
-export const flowRuntimeProps: ContractProps = gatewayCallParamsProps([
-  {
-    key: 'setType',
-    description: 'byFlow | byNode',
-    kind: 'enum',
-    values: ['byFlow', 'byNode'],
-  },
-  {
-    key: 'flowInstId',
-    description: '流程实例ID（setType=byFlow必填）',
-    required: true,
-  },
-  {
-    key: 'nodeInstId',
-    description: '节点实例ID（setType=byNode必填）',
-    required: true,
-  },
-  {
-    key: 'flowVariable',
-    description: '流程变量，value为空则删除对应变量',
-    kind: 'listAsMap',
-    columns: [
-      {
-        key: 'key',
-        label: 'key',
-        description: '变量名',
-      },
-      {
-        key: 'value',
-        label: 'value',
-        description: '变量值或数组',
-      },
-    ],
-  },
-  {
-    key: 'flowTeam',
-    description: '流程角色人员，value为空则删除对应角色',
-    kind: 'listAsMap',
-    columns: [
-      {
-        key: 'key',
-        label: 'key',
-        description: '角色代码',
-      },
-      {
-        key: 'value',
-        label: 'value',
-        description: '人员代码或数组',
-      },
-    ],
-  },
-  {
-    key: 'flowOrganize',
-    description: '流程机构角色，value为空则删除对应机构角色',
-    kind: 'listAsMap',
-    columns: [
-      {
-        key: 'key',
-        label: 'key',
-        description: '机构角色',
-      },
-      {
-        key: 'value',
-        label: 'value',
-        description: '机构代码或数组',
-      },
-    ],
-  },
-]);
+export const flowRuntimeProps: ContractProps = [
+  propEntry(
+    'setType',
+    enumProp('byFlow | byNode', [enumOption('byFlow', 'byFlow'), enumOption('byNode', 'byNode')], {
+      setter: 'enum',
+    }),
+  ),
+  propEntry(
+    'flowInstId',
+    textProp('流程实例ID（setType=byFlow必填）', {
+      default: '',
+      required: true,
+      dependsOn: { field: 'setType', value: 'byFlow' },
+      resetOnHidden: 'default',
+    }),
+  ),
+  propEntry(
+    'nodeInstId',
+    textProp('节点实例ID（setType=byNode必填）', {
+      default: '',
+      required: true,
+      dependsOn: { field: 'setType', value: 'byNode' },
+      resetOnHidden: 'default',
+    }),
+  ),
+  propEntry(
+    'flowVariable',
+    typedValueProp('流程变量，value为空则删除对应变量', {
+      valueKinds: [
+        'constant',
+        'template',
+        'variable',
+        'json-string',
+        'json-string-template',
+        'list-as-map',
+      ],
+      defaultValue: { __type__: 'list-as-map', value: [] },
+      columns: [
+        { key: 'key', label: 'key', prop: textProp('变量名', { default: '' }) },
+        { key: 'value', label: 'value', prop: textProp('变量值或数组', { default: '' }) },
+      ],
+    }),
+  ),
+  propEntry(
+    'flowTeam',
+    typedValueProp('流程角色人员，value为空则删除对应角色', {
+      valueKinds: [
+        'constant',
+        'template',
+        'variable',
+        'json-string',
+        'json-string-template',
+        'list-as-map',
+      ],
+      defaultValue: { __type__: 'list-as-map', value: [] },
+      columns: [
+        { key: 'key', label: 'key', prop: textProp('角色代码', { default: '' }) },
+        { key: 'value', label: 'value', prop: textProp('人员代码或数组', { default: '' }) },
+      ],
+    }),
+  ),
+  propEntry(
+    'flowOrganize',
+    typedValueProp('流程机构角色，value为空则删除对应机构角色', {
+      valueKinds: [
+        'constant',
+        'template',
+        'variable',
+        'json-string',
+        'json-string-template',
+        'list-as-map',
+      ],
+      defaultValue: { __type__: 'list-as-map', value: [] },
+      columns: [
+        { key: 'key', label: 'key', prop: textProp('机构角色', { default: '' }) },
+        { key: 'value', label: 'value', prop: textProp('机构代码或数组', { default: '' }) },
+      ],
+    }),
+  ),
+];
 
 export const flowRuntimeContract: GatewayNodeContract = {
   componentType: 'Gateway.FlowRuntime',

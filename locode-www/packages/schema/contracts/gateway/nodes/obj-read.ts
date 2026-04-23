@@ -1,17 +1,18 @@
 import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
 import type { GatewayNodeContract } from '../shared';
-import { gatewayCallParamsProps } from '../props';
+import { propEntry, textProp, enumProp, enumOption } from '../props';
 
-export const objReadProps: ContractProps = gatewayCallParamsProps([
-  {
-    key: 'file',
-    description: '文件数据源，支持 JSON 和 XML 格式',
-  },
-  {
-    key: 'fileType',
-    description: '文件类型，json 或 xml，默认为 json',
-  },
-]);
+export const objReadProps: ContractProps = [
+  propEntry('file', textProp('文件数据源，支持 JSON 和 XML 格式', { default: '' })),
+  propEntry(
+    'fileType',
+    enumProp(
+      '文件类型，json 或 xml，默认为 json',
+      [enumOption('json', 'JSON'), enumOption('xml', 'XML')],
+      { default: 'json', setter: 'enum' },
+    ),
+  ),
+];
 
 export const objReadContract: GatewayNodeContract = {
   componentType: 'Gateway.ObjRead',

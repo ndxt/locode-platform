@@ -1,21 +1,15 @@
 import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
 import type { GatewayNodeContract } from '../shared';
-import { gatewayCallParamsProps } from '../props';
+import { propEntry, textProp } from '../props';
 
-export const fileMergeProps: ContractProps = gatewayCallParamsProps([
-  {
-    key: 'file',
-    description: '文件数据源，可以是一个文件，也可以是多个文件',
-  },
-  {
-    key: 'fileType',
-    description: '文件类型，pdf、txt、jpeg 等 String 目前支持 pdf',
-  },
-  {
-    key: 'fileName',
-    description: '合并后的文件名 String',
-  },
-]);
+export const fileMergeProps: ContractProps = [
+  propEntry('file', textProp('文件数据源，可以是一个文件，也可以是多个文件', { default: '' })),
+  propEntry(
+    'fileType',
+    textProp('文件类型，pdf、txt、jpeg 等 String 目前支持 pdf', { default: '' }),
+  ),
+  propEntry('fileName', textProp('合并后的文件名 String', { default: '' })),
+];
 
 export const fileMergeContract: GatewayNodeContract = {
   componentType: 'Gateway.FileMerge',

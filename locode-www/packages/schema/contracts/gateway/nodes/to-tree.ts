@@ -1,28 +1,28 @@
 import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
 import type { GatewayNodeContract } from '../shared';
-import { gatewayCallParamsProps } from '../props';
+import { propEntry, textProp, expressionStringProp, variableProp } from '../props';
 
-export const toTreeProps: ContractProps = gatewayCallParamsProps([
-  {
-    key: 'data',
-    description: '数据集名.变量名',
-    kind: 'variable',
-  },
-  {
-    key: 'parentExpress',
-    description: '数据记录中 从父记录中获取的值的 表达式，和下面的值相等表示父子关系成立',
-    kind: 'expression',
-  },
-  {
-    key: 'childExpress',
-    description: '数据记录中 从子记录中获取的值的 表达式，和上面的值相等表示子父关系成立',
-    kind: 'expression',
-  },
-  {
-    key: 'childrenFiled',
-    description: '子记录集的字段名，默认children，它是一个树形结构的数组',
-  },
-]);
+export const toTreeProps: ContractProps = [
+  propEntry('data', variableProp('数据集名.变量名')),
+  propEntry(
+    'parentExpress',
+    expressionStringProp(
+      '数据记录中 从父记录中获取的值的 表达式，和下面的值相等表示父子关系成立',
+      '',
+    ),
+  ),
+  propEntry(
+    'childExpress',
+    expressionStringProp(
+      '数据记录中 从子记录中获取的值的 表达式，和上面的值相等表示子父关系成立',
+      '',
+    ),
+  ),
+  propEntry(
+    'childrenFiled',
+    textProp('子记录集的字段名，默认children，它是一个树形结构的数组', { default: '' }),
+  ),
+];
 
 export const toTreeContract: GatewayNodeContract = {
   componentType: 'Gateway.ToTree',

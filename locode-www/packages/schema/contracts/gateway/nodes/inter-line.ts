@@ -1,46 +1,30 @@
 import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
 import type { GatewayNodeContract } from '../shared';
-import { gatewayCallParamsProps } from '../props';
+import {
+  propEntry,
+  textProp,
+  expressionStringProp,
+  objectListProp,
+  stringListProp,
+  variableProp,
+} from '../props';
 
-export const interLineProps: ContractProps = gatewayCallParamsProps([
-  {
-    key: 'data',
-    description: '数据集名.变量名',
-    kind: 'variable',
-  },
-  {
-    key: 'groupBy',
-    description: 'fieldName，fieldName2，fieldName3',
-    kind: 'stringList',
-  },
-  {
-    key: 'sortBy',
-    description: 'fieldName，fieldName2，fieldName3',
-    kind: 'stringList',
-  },
-  {
-    key: 'calcFields',
-    description: 'calcFields 列表',
-    kind: 'objectList',
-    columns: [
-      {
-        key: 'targetField',
-        label: 'targetField',
-        description: 'fieldName',
-      },
-      {
-        key: 'expression',
-        label: 'expression',
-        description: '计算表达式',
-        kind: 'expression',
-      },
-    ],
-    rowTemplate: {
-      targetField: '',
-      expression: '',
-    },
-  },
-]);
+export const interLineProps: ContractProps = [
+  propEntry('data', variableProp('数据集名.变量名')),
+  propEntry('groupBy', stringListProp('fieldName，fieldName2，fieldName3')),
+  propEntry('sortBy', stringListProp('fieldName，fieldName2，fieldName3')),
+  propEntry(
+    'calcFields',
+    objectListProp(
+      'calcFields 列表',
+      [
+        { key: 'targetField', label: 'targetField', prop: textProp('fieldName', { default: '' }) },
+        { key: 'expression', label: 'expression', prop: expressionStringProp('计算表达式', '') },
+      ],
+      { targetField: '', expression: '' },
+    ),
+  ),
+];
 
 export const interLineContract: GatewayNodeContract = {
   componentType: 'Gateway.InterLine',

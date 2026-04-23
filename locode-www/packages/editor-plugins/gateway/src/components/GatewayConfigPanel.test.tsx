@@ -653,6 +653,88 @@ describe('GatewayConfigPanel', () => {
     });
   });
 
+  it('http 节点按 method/bodyType 显示请求体和文件字段', async () => {
+    const onUpdateConfig = vi.fn();
+
+    function Host() {
+      const [selectedNode, setSelectedNode] = React.useState(
+        createGatewayNode('http', {
+          httpServiceId: 'svc-http',
+          method: 'get',
+          bodyType: 'json',
+          fileFieldName: 'upload',
+          file: { fileId: 'file-1' },
+          body: {
+            __type__: 'template',
+            value: '{"name":"demo"}',
+          },
+        }),
+      );
+
+      return (
+        <GatewayConfigPanel
+          selectedNode={selectedNode}
+          onUpdateConfig={(nodeId, config, patch) => {
+            onUpdateConfig(nodeId, config, patch);
+            setSelectedNode((prev) => ({
+              ...prev,
+              data: {
+                ...prev.data,
+                ...(patch?.label ? { label: patch.label } : {}),
+                config,
+              },
+            }));
+          }}
+        />
+      );
+    }
+
+    render(<Host />);
+
+    expect(screen.queryByRole('combobox', { name: 'bodyType' })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('body-typed-kind')).not.toBeInTheDocument();
+
+    const methodSelect = screen.getByRole('combobox', { name: 'method' }) as HTMLSelectElement;
+    const postValue = Array.from(methodSelect.options).find(
+      (option) => option.text === 'post',
+    )?.value;
+
+    fireEvent.change(methodSelect, {
+      target: { value: postValue },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByRole('combobox', { name: 'bodyType' })).toBeInTheDocument();
+      expect(screen.getByLabelText('body-typed-kind')).toBeInTheDocument();
+    });
+
+    const bodyTypeSelect = screen.getByRole('combobox', { name: 'bodyType' }) as HTMLSelectElement;
+    const fileValue = Array.from(bodyTypeSelect.options).find(
+      (option) => option.text === 'file',
+    )?.value;
+    const jsonValue = Array.from(bodyTypeSelect.options).find(
+      (option) => option.text === 'json',
+    )?.value;
+
+    fireEvent.change(bodyTypeSelect, {
+      target: { value: fileValue },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('fileFieldName')).toBeInTheDocument();
+      expect(screen.getByLabelText('file')).toBeInTheDocument();
+    });
+
+    fireEvent.change(screen.getByRole('combobox', { name: 'bodyType' }), {
+      target: { value: jsonValue },
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByLabelText('fileFieldName')).not.toBeInTheDocument();
+      expect(screen.queryByLabelText('file')).not.toBeInTheDocument();
+    });
+  });
+
   it('loop-start 节点按 cycleType 显示循环对象、区间和树遍历字段', async () => {
     const onUpdateConfig = vi.fn();
 

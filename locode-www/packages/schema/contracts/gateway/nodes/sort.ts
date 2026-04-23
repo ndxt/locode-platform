@@ -1,23 +1,12 @@
 import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
 import type { GatewayNodeContract } from '../shared';
-import { gatewayCallParamsProps } from '../props';
+import { propEntry, textProp, stringListProp, variableProp } from '../props';
 
-export const sortProps: ContractProps = gatewayCallParamsProps([
-  {
-    key: 'data',
-    description: '数据集名.变量名',
-    kind: 'variable',
-  },
-  {
-    key: 'sortBy',
-    description: 'fieldName，fieldName2，fieldName3',
-    kind: 'stringList',
-  },
-  {
-    key: 'nullAsFist',
-    description: 'true/false',
-  },
-]);
+export const sortProps: ContractProps = [
+  propEntry('data', variableProp('数据集名.变量名')),
+  propEntry('sortBy', stringListProp('fieldName，fieldName2，fieldName3')),
+  propEntry('nullAsFist', textProp('true/false', { default: '' })),
+];
 
 export const sortContract: GatewayNodeContract = {
   componentType: 'Gateway.Sort',

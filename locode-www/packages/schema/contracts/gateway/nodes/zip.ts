@@ -1,24 +1,17 @@
 import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
 import type { GatewayNodeContract } from '../shared';
-import { gatewayCallParamsProps } from '../props';
+import { propEntry, textProp, enumProp, enumOption, variableProp } from '../props';
 
-export const zipProps: ContractProps = gatewayCallParamsProps([
-  {
-    key: 'optType',
-    description: 'zip | unzip',
-    kind: 'enum',
-    values: ['zip', 'unzip'],
-  },
-  {
-    key: 'fileData',
-    description: '待解压或者压缩的文件(S)， optType = zip 时，可能是多个文件',
-    kind: 'variable',
-  },
-  {
-    key: 'fileName',
-    description: '压缩后文件名 optType = zip',
-  },
-]);
+export const zipProps: ContractProps = [
+  propEntry(
+    'optType',
+    enumProp('zip | unzip', [enumOption('zip', 'zip'), enumOption('unzip', 'unzip')], {
+      setter: 'enum',
+    }),
+  ),
+  propEntry('fileData', variableProp('待解压或者压缩的文件(S)， optType = zip 时，可能是多个文件')),
+  propEntry('fileName', textProp('压缩后文件名 optType = zip', { default: '' })),
+];
 
 export const zipContract: GatewayNodeContract = {
   componentType: 'Gateway.Zip',

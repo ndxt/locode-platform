@@ -1,21 +1,15 @@
 import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
 import type { GatewayNodeContract } from '../shared';
-import { gatewayCallParamsProps } from '../props';
+import { propEntry, textProp } from '../props';
 
-export const userUnitQProps: ContractProps = gatewayCallParamsProps([
-  {
-    key: 'queryType',
-    description: 'userUnit 查询当前租户下的角色，unitUser 查询当前应用下的角色',
-  },
-  {
-    key: 'userCode',
-    description: '用户代码， queryType = userUnit',
-  },
-  {
-    key: 'unitCode',
-    description: '机构代码， queryType = unitUser',
-  },
-]);
+export const userUnitQProps: ContractProps = [
+  propEntry(
+    'queryType',
+    textProp('userUnit 查询当前租户下的角色，unitUser 查询当前应用下的角色', { default: '' }),
+  ),
+  propEntry('userCode', textProp('用户代码， queryType = userUnit', { default: '' })),
+  propEntry('unitCode', textProp('机构代码， queryType = unitUser', { default: '' })),
+];
 
 export const userUnitQContract: GatewayNodeContract = {
   componentType: 'Gateway.UserUnitQ',

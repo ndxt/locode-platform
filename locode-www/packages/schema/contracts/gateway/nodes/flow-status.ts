@@ -1,47 +1,80 @@
 import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
 import type { GatewayNodeContract } from '../shared';
-import { gatewayCallParamsProps } from '../props';
+import { propEntry, textProp, enumProp, enumOption } from '../props';
 
-export const flowStatusProps: ContractProps = gatewayCallParamsProps([
-  {
-    key: 'optType',
-    description:
+export const flowStatusProps: ContractProps = [
+  propEntry(
+    'optType',
+    enumProp(
       'stopFlow | suspendFlow | activateFlow | deleteFlow | suspendNode | activateNode | updateNodeState',
-    kind: 'enum',
-    values: [
-      'stopFlow',
-      'suspendFlow',
-      'activateFlow',
-      'deleteFlow',
-      'suspendNode',
-      'activateNode',
-      'updateNodeState',
-    ],
-  },
-  {
-    key: 'flowInstId',
-    description: '流程实例ID（stopFlow/suspendFlow/activateFlow/deleteFlow必填）',
-    required: true,
-  },
-  {
-    key: 'adminDesc',
-    description: '管理原因说明（stopFlow/suspendFlow/activateFlow可选）',
-  },
-  {
-    key: 'nodeInstId',
-    description: '节点实例ID（suspendNode/activateNode/updateNodeState必填）',
-    required: true,
-  },
-  {
-    key: 'newState',
-    description: '节点状态（updateNodeState必填）',
-    required: true,
-  },
-  {
-    key: 'managerUser',
-    description: '用户代码（deleteFlow可选，默认当前用户）',
-  },
-]);
+      [
+        enumOption('stopFlow', 'stopFlow'),
+        enumOption('suspendFlow', 'suspendFlow'),
+        enumOption('activateFlow', 'activateFlow'),
+        enumOption('deleteFlow', 'deleteFlow'),
+        enumOption('suspendNode', 'suspendNode'),
+        enumOption('activateNode', 'activateNode'),
+        enumOption('updateNodeState', 'updateNodeState'),
+      ],
+      { setter: 'enum' },
+    ),
+  ),
+  propEntry(
+    'flowInstId',
+    textProp('流程实例ID（stopFlow/suspendFlow/activateFlow/deleteFlow必填）', {
+      default: '',
+      required: true,
+      dependsOn: {
+        field: 'optType',
+        op: 'in',
+        values: ['stopFlow', 'suspendFlow', 'activateFlow', 'deleteFlow'],
+      },
+      resetOnHidden: 'default',
+    }),
+  ),
+  propEntry(
+    'adminDesc',
+    textProp('管理原因说明（stopFlow/suspendFlow/activateFlow可选）', {
+      default: '',
+      dependsOn: {
+        field: 'optType',
+        op: 'in',
+        values: ['stopFlow', 'suspendFlow', 'activateFlow'],
+      },
+      resetOnHidden: 'default',
+    }),
+  ),
+  propEntry(
+    'nodeInstId',
+    textProp('节点实例ID（suspendNode/activateNode/updateNodeState必填）', {
+      default: '',
+      required: true,
+      dependsOn: {
+        field: 'optType',
+        op: 'in',
+        values: ['suspendNode', 'activateNode', 'updateNodeState'],
+      },
+      resetOnHidden: 'default',
+    }),
+  ),
+  propEntry(
+    'newState',
+    textProp('节点状态（updateNodeState必填）', {
+      default: '',
+      required: true,
+      dependsOn: { field: 'optType', value: 'updateNodeState' },
+      resetOnHidden: 'default',
+    }),
+  ),
+  propEntry(
+    'managerUser',
+    textProp('用户代码（deleteFlow可选，默认当前用户）', {
+      default: '',
+      dependsOn: { field: 'optType', value: 'deleteFlow' },
+      resetOnHidden: 'default',
+    }),
+  ),
+];
 
 export const flowStatusContract: GatewayNodeContract = {
   componentType: 'Gateway.FlowStatus',

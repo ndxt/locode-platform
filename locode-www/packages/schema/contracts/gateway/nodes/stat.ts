@@ -1,47 +1,57 @@
 import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
 import type { GatewayNodeContract } from '../shared';
-import { gatewayCallParamsProps } from '../props';
+import {
+  propEntry,
+  textProp,
+  enumProp,
+  enumOption,
+  objectListProp,
+  stringListProp,
+  variableProp,
+} from '../props';
 
-export const statProps: ContractProps = gatewayCallParamsProps([
-  {
-    key: 'data',
-    description: '数据集名.变量名',
-    kind: 'variable',
-  },
-  {
-    key: 'groupBy',
-    description: 'fieldName，fieldName2，fieldName3',
-    kind: 'stringList',
-  },
-  {
-    key: 'calcFields',
-    description: 'calcFields 列表',
-    kind: 'objectList',
-    columns: [
-      {
-        key: 'targetField',
-        label: 'targetField',
-        description: 'fieldName',
-      },
-      {
-        key: 'statField',
-        label: 'statField',
-        description: 'fieldName 被统计的字段名',
-      },
-      {
-        key: 'statType',
-        label: 'statType',
-        description:
-          'count | countDistinct | min | max | mean | sum | sumSq | prod | sumLog | geometricMean | variance | gather | concat',
-      },
-    ],
-    rowTemplate: {
-      targetField: '',
-      statField: '',
-      statType: '',
-    },
-  },
-]);
+export const statProps: ContractProps = [
+  propEntry('data', variableProp('数据集名.变量名')),
+  propEntry('groupBy', stringListProp('fieldName，fieldName2，fieldName3')),
+  propEntry(
+    'calcFields',
+    objectListProp(
+      'calcFields 列表',
+      [
+        { key: 'targetField', label: 'targetField', prop: textProp('fieldName', { default: '' }) },
+        {
+          key: 'statField',
+          label: 'statField',
+          prop: textProp('fieldName 被统计的字段名', { default: '' }),
+        },
+        {
+          key: 'statType',
+          label: 'statType',
+          prop: enumProp(
+            'count | countDistinct | min | max | mean | sum | sumSq | prod | sumLog | geometricMean | variance | gather | concat',
+            [
+              enumOption('count', 'count'),
+              enumOption('countDistinct', 'countDistinct'),
+              enumOption('min', 'min'),
+              enumOption('max', 'max'),
+              enumOption('mean', 'mean'),
+              enumOption('sum', 'sum'),
+              enumOption('sumSq', 'sumSq'),
+              enumOption('prod', 'prod'),
+              enumOption('sumLog', 'sumLog'),
+              enumOption('geometricMean', 'geometricMean'),
+              enumOption('variance', 'variance'),
+              enumOption('gather', 'gather'),
+              enumOption('concat', 'concat'),
+            ],
+            { setter: 'enum' },
+          ),
+        },
+      ],
+      { targetField: '', statField: '', statType: '' },
+    ),
+  ),
+];
 
 export const statContract: GatewayNodeContract = {
   componentType: 'Gateway.Stat',
