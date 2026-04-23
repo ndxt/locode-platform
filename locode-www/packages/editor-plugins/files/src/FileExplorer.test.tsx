@@ -124,6 +124,26 @@ describe('FileExplorer', () => {
     });
   });
 
+  it('renders saving files with a pending indicator instead of the dirty dot', async () => {
+    render(
+      <FileExplorer
+        tree={tree}
+        activeFileId="file-1"
+        dirtyFileIds={new Set(['file-1'])}
+        savingFileIds={new Set(['file-1'])}
+        onOpenFile={vi.fn()}
+        onCreateFile={vi.fn()}
+        onCreateDirectory={vi.fn()}
+        onDeleteNode={vi.fn()}
+        onRenameNode={vi.fn()}
+        onRefresh={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByTestId('file-explorer-saving-indicator')).toBeInTheDocument();
+    expect(screen.queryByTitle('未保存')).not.toBeInTheDocument();
+  });
+
   it('opens the new-file type dropdown from the toolbar', async () => {
     renderExplorer();
 

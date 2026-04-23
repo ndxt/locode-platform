@@ -41,6 +41,8 @@
     "activityTriggered": "活动插件已触发"
   },
   "toolbar": {
+    "save": "保存 (Ctrl+S)",
+    "saving": "保存中...",
     "undo": "撤销 (Ctrl+Z)",
     "redo": "重做 (Ctrl+Shift+Z)",
     "clearPage": "清空页面",

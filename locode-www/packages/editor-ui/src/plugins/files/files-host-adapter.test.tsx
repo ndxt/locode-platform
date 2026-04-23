@@ -24,6 +24,7 @@ function createWorkspace() {
       activeTabId: 'page-1',
     },
     dirtyFileIds: new Set(['page-1']),
+    savingFileIds: new Set<string>(),
     fileExplorerStatusText: 'Unsaved',
     fileExplorerExpandedIds: ['root'],
     fileExplorerFocusedId: 'page-1',
@@ -52,6 +53,7 @@ describe('files-host-adapter', () => {
 
     expect(adapter.activeFileId).toBe('page-1');
     expect(adapter.explorerProps.activeFileId).toBe('page-1');
+    expect(adapter.explorerProps.savingFileIds).toBe(workspace.savingFileIds);
     expect(adapter.explorerProps.statusText).toBe('Unsaved');
     expect(adapter.explorerProps.canSaveActiveFile).toBe(true);
     adapter.closeActiveFile();
@@ -100,6 +102,7 @@ describe('files-host-adapter', () => {
         ],
         activeFileId: 'page-1',
         dirtyFileIds: new Set(['page-1']),
+        savingFileIds: new Set<string>(),
         statusText: 'First status',
         canSaveActiveFile: true,
         onSaveActiveFile: vi.fn(),
@@ -187,6 +190,7 @@ describe('files-host-adapter', () => {
           tree: [],
           activeFileId: 'page-1',
           dirtyFileIds: new Set<string>(),
+          savingFileIds: new Set<string>(),
           statusText: 'idle',
           canSaveActiveFile: false,
           onSaveActiveFile: vi.fn(),

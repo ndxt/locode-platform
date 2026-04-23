@@ -55,7 +55,7 @@ export interface UseFileWorkspaceResult {
   filesPrimaryPanelOptions: CreateFilesSidebarTabOptions | undefined;
   filesSidebarTab: SidebarTabContribution | undefined;
   filesSidebarTabOptions: CreateFilesSidebarTabOptions | undefined;
-  handleSave: () => void;
+  handleSave: () => Promise<void>;
   handleUndo: () => void;
   handleRedo: () => void;
   refreshFiles: () => void;
@@ -173,15 +173,16 @@ export function useFileWorkspace(options: UseFileWorkspaceOptions): UseFileWorks
       return;
     }
 
-    void commandsRef.current.execute('file.saveAs', { name: nextName.trim() })
-      .then((saveAsResult) => {
-        const nextFileId = typeof saveAsResult === 'string' ? saveAsResult : nextName.trim();
-        setStatusState({ kind: 'saved', fileId: nextFileId });
-        refreshFiles();
-      })
-      .catch((error) => {
-        reportError('status.saveAsFailed', error);
+    try {
+      const saveAsResult = await commandsRef.current.execute('file.saveAs', {
+        name: nextName.trim(),
       });
+      const nextFileId = typeof saveAsResult === 'string' ? saveAsResult : nextName.trim();
+      setStatusState({ kind: 'saved', fileId: nextFileId });
+      refreshFiles();
+    } catch (error) {
+      reportError('status.saveAsFailed', error);
+    }
   }, [refreshFiles, reportError]);
 
   const handleOpenFile = useCallback((fileId: string) => {
@@ -195,19 +196,18 @@ export function useFileWorkspace(options: UseFileWorkspaceOptions): UseFileWorks
       });
   }, [refreshFiles, reportError]);
 
-  const handleSave = useCallback(() => {
+  const handleSave = useCallback(async () => {
     if (mode === 'shell') {
       if (documentActionsRef.current) {
-        void Promise.resolve(documentActionsRef.current.save())
-          .then(() => {
-            if (activeFileIdRef.current) {
-              setStatusState({ kind: 'saved', fileId: activeFileIdRef.current });
-            }
-            refreshFiles();
-          })
-          .catch((error) => {
-            reportError('status.saveFailed', error);
-          });
+        try {
+          await Promise.resolve(documentActionsRef.current.save());
+          if (activeFileIdRef.current) {
+            setStatusState({ kind: 'saved', fileId: activeFileIdRef.current });
+          }
+          refreshFiles();
+        } catch (error) {
+          reportError('status.saveFailed', error);
+        }
         return;
       }
       if (!activeFileIdRef.current) {
@@ -216,29 +216,27 @@ export function useFileWorkspace(options: UseFileWorkspaceOptions): UseFileWorks
         onErrorRef.current?.(t(translationKey));
         return;
       }
-      void commandsRef.current.execute('tab.save')
-        .then(() => {
-          setStatusState({ kind: 'saved', fileId: activeFileIdRef.current! });
-          refreshFiles();
-        })
-        .catch((error) => {
-          reportError('status.saveFailed', error);
-        });
+      try {
+        await commandsRef.current.execute('tab.save');
+        setStatusState({ kind: 'saved', fileId: activeFileIdRef.current! });
+        refreshFiles();
+      } catch (error) {
+        reportError('status.saveFailed', error);
+      }
       return;
     }
 
     if (!activeFileIdRef.current) {
-      requestSaveAs();
+      await requestSaveAs();
       return;
     }
-    void commandsRef.current.execute('file.saveSchema')
-      .then(() => {
-        setStatusState({ kind: 'saved', fileId: activeFileIdRef.current! });
-        refreshFiles();
-      })
-      .catch((error) => {
-        reportError('status.saveFailed', error);
-      });
+    try {
+      await commandsRef.current.execute('file.saveSchema');
+      setStatusState({ kind: 'saved', fileId: activeFileIdRef.current! });
+      refreshFiles();
+    } catch (error) {
+      reportError('status.saveFailed', error);
+    }
   }, [mode, refreshFiles, reportError, requestSaveAs, t]);
 
   const handleSaveAs = useCallback(() => {

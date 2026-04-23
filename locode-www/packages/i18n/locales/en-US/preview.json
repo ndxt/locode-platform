@@ -41,6 +41,8 @@
     "activityTriggered": "Activity plugin triggered"
   },
   "toolbar": {
+    "save": "Save (Ctrl+S)",
+    "saving": "Saving...",
     "undo": "Undo (Ctrl+Z)",
     "redo": "Redo (Ctrl+Shift+Z)",
     "clearPage": "Clear Page",

@@ -26,6 +26,7 @@ function createWorkspace(overrides?: Partial<PreviewWorkspaceState>): PreviewWor
       activeTabId: 'page-1',
     },
     dirtyFileIds: new Set<string>(),
+    savingFileIds: new Set<string>(),
     activeFileName: 'page-1',
     filesPrimaryPanelOptions: {
       files: [],

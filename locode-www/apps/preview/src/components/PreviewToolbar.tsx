@@ -1,6 +1,6 @@
-import { DatabaseZap, FileDown, FileUp, Redo2, Undo2 } from 'lucide-react';
+import { DatabaseZap, FileDown, FileUp, Loader2, Redo2, Save, Undo2 } from 'lucide-react';
 import type { ChangeEvent, RefObject } from 'react';
-import type { AppMode, RenderMode, ScenarioKey } from '../preview-types';
+import type { AppMode, ScenarioKey } from '../preview-types';
 
 interface Option<T extends string> {
   label: string;
@@ -17,9 +17,11 @@ interface PreviewToolbarProps {
   onImportJSONFile: (event: ChangeEvent<HTMLInputElement>) => void | Promise<void>;
   onExportJSON: () => void;
   isDirty: boolean;
+  isSaving: boolean;
   canUndo: boolean;
   canRedo: boolean;
   shellGenerationLock: boolean;
+  onSave: () => void;
   onUndo: () => void;
   onRedo: () => void;
   onClearLocalDatabases?: () => void | Promise<void>;
@@ -35,9 +37,11 @@ export function PreviewToolbar({
   onImportJSONFile,
   onExportJSON,
   isDirty: _isDirty,
+  isSaving,
   canUndo,
   canRedo,
   shellGenerationLock,
+  onSave,
   onUndo,
   onRedo,
   onClearLocalDatabases,
@@ -74,6 +78,19 @@ export function PreviewToolbar({
             style={{ display: 'none' }}
             onChange={onImportJSONFile}
           />
+          <button
+            type="button"
+            aria-label={previewT('toolbar.save')}
+            aria-busy={isSaving}
+            className="p-1.5 rounded text-text-secondary transition-colors hover:bg-bg-activity-bar hover:text-text-primary disabled:cursor-wait disabled:opacity-70"
+            disabled={isSaving}
+            onClick={() => {
+              void onSave();
+            }}
+            title={isSaving ? previewT('toolbar.saving') : previewT('toolbar.save')}
+          >
+            {isSaving ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />}
+          </button>
           <button
             type="button"
             aria-label={previewT('toolbar.importJSON')}

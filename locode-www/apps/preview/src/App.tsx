@@ -792,6 +792,10 @@ export function PreviewShellApp({
       },
     ],
     commandHandlers: {
+      'file.saveSchema': (payload) =>
+        appMode === 'shell'
+          ? workspaceState.handleSaveGuarded()
+          : executeBaseCommand('file.saveSchema', payload),
       'shell.ensureCurrentTab': workspaceState.ensureCurrentShellTab,
       'workspace.resetDocument': handleResetWorkspace,
       ...locodeDatabaseCommandHandlers,
@@ -967,6 +971,7 @@ export function PreviewShellApp({
         onBreadcrumbHover={canvasState.handleBreadcrumbHover}
         tabs={appMode === 'shell' ? workspaceState.tabSnapshot.tabs : undefined}
         activeTabId={workspaceState.tabSnapshot.activeTabId}
+        savingFileIds={workspaceState.savingFileIds}
         onActivateTab={workspaceState.handleActivateTab}
         onCloseTab={workspaceState.handleCloseTab}
         onCloseOtherTabs={workspaceState.handleCloseOtherTabs}
@@ -1029,9 +1034,14 @@ export function PreviewShellApp({
             onImportJSONFile={workspaceState.handleImportJSONFile}
             onExportJSON={handleExportJSON}
             isDirty={workspaceState.isDirty}
+            isSaving={Boolean(
+              workspaceState.tabSnapshot.activeTabId &&
+                workspaceState.savingFileIds.has(workspaceState.tabSnapshot.activeTabId),
+            )}
             canUndo={workspaceState.canUndo}
             canRedo={workspaceState.canRedo}
             shellGenerationLock={workspaceState.shellGenerationLock}
+            onSave={workspaceState.handleSaveGuarded}
             onUndo={workspaceState.handleUndoGuarded}
             onRedo={workspaceState.handleRedoGuarded}
             onClearLocalDatabases={handleClearLocalDatabases}

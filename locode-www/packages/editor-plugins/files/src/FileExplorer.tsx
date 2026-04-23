@@ -21,6 +21,7 @@ import {
   Check,
   ArrowUp,
   ArrowDown,
+  Loader2,
 } from 'lucide-react';
 import type { FSTreeNode, FileType } from '@shenbi/editor-core';
 import { useTranslation } from '@shenbi/i18n';
@@ -30,6 +31,7 @@ export interface FileExplorerProps {
   tree: FSTreeNode[];
   activeFileId: string | undefined;
   dirtyFileIds?: Set<string> | undefined;
+  savingFileIds?: Set<string> | undefined;
   problemCountByFileId?: Record<string, number> | undefined;
   statusText?: string | undefined;
   canSaveActiveFile?: boolean | undefined;
@@ -554,6 +556,7 @@ interface TreeNodeItemProps {
   activeFileId: string | undefined;
   focusedId: string | undefined;
   dirtyFileIds: Set<string> | undefined;
+  savingFileIds: Set<string> | undefined;
   problemCountByFileId?: Record<string, number> | undefined;
   expandedIds: Set<string>;
   renamingId: string | undefined;
@@ -581,6 +584,7 @@ function TreeNodeItem({
   activeFileId,
   focusedId,
   dirtyFileIds,
+  savingFileIds,
   problemCountByFileId,
   expandedIds,
   renamingId,
@@ -601,11 +605,13 @@ function TreeNodeItem({
   onDrop,
   onDragEnd,
 }: TreeNodeItemProps) {
+  const { t } = useTranslation('pluginFiles');
   const isDir = node.type === 'directory';
   const isExpanded = expandedIds.has(node.id);
   const isActive = node.id === activeFileId;
   const isFocused = node.id === focusedId;
   const isDirty = !isDir && dirtyFileIds?.has(node.id);
+  const isSaving = !isDir && savingFileIds?.has(node.id);
   const problemCount = !isDir ? (problemCountByFileId?.[node.id] ?? 0) : 0;
   const hasProblems = problemCount > 0;
   const isRenaming = renamingId === node.id;
@@ -820,13 +826,20 @@ function TreeNodeItem({
                 {problemCount > 99 ? '99+' : problemCount}
               </span>
             ) : null}
-            {/* Dirty dot */}
-            {isDirty && (
+            {isSaving ? (
+              <span
+                className="shrink-0"
+                data-testid="file-explorer-saving-indicator"
+                title={t('status.savingShort')}
+              >
+                <Loader2 size={11} className="animate-spin text-primary" />
+              </span>
+            ) : isDirty ? (
               <span
                 className="inline-block h-[6px] w-[6px] shrink-0 rounded-full bg-[var(--text-secondary)] opacity-80"
                 title="未保存"
               />
-            )}
+            ) : null}
           </span>
         )}
 
@@ -866,6 +879,7 @@ function TreeNodeItem({
               activeFileId={activeFileId}
               focusedId={focusedId}
               dirtyFileIds={dirtyFileIds}
+              savingFileIds={savingFileIds}
               expandedIds={expandedIds}
               renamingId={renamingId}
               creating={creating}
@@ -1096,6 +1110,7 @@ export function FileExplorer({
   tree,
   activeFileId,
   dirtyFileIds,
+  savingFileIds,
   problemCountByFileId,
   canSaveActiveFile,
   onSaveActiveFile,
@@ -1758,6 +1773,7 @@ export function FileExplorer({
                 activeFileId={activeFileId}
                 focusedId={focusedId}
                 dirtyFileIds={dirtyFileIds}
+                savingFileIds={savingFileIds}
                 problemCountByFileId={problemCountByFileId}
                 expandedIds={expandedIds}
                 renamingId={renamingId}
