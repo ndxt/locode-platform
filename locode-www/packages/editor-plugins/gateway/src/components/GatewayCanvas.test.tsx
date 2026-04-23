@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import {
   GatewayCanvas,
+  createGatewayNodeId,
   shouldDeferNodeDocumentEmit,
   shouldEmitNodeDocumentImmediately,
 } from './GatewayCanvas';
@@ -11,6 +12,7 @@ import type { GatewayNode } from '../types';
 import { createDefaultGatewayDocument, gatewayDocumentToGraph } from '../gateway-document';
 
 afterEach(() => {
+  vi.restoreAllMocks();
   cleanup();
 });
 
@@ -70,6 +72,16 @@ describe('GatewayCanvas', () => {
     expect(shouldDeferNodeDocumentEmit([{ type: 'remove' }])).toBe(false);
     expect(shouldEmitNodeDocumentImmediately([{ type: 'remove' }])).toBe(true);
     expect(shouldEmitNodeDocumentImmediately([{ type: 'add' }])).toBe(true);
+  });
+
+  it('creates short random node ids scoped to the current graph', () => {
+    vi.spyOn(Math, 'random')
+      .mockReturnValueOnce(0.5)
+      .mockReturnValueOnce(0.5)
+      .mockReturnValueOnce(0.25);
+
+    expect(createGatewayNodeId()).toBe('i00000');
+    expect(createGatewayNodeId([{ id: 'i00000' }, { id: 'start-1' }])).toBe('900000');
   });
 
   it('renders the shared tool rail with gateway-specific actions', () => {
@@ -307,7 +319,6 @@ describe('GatewayCanvas', () => {
     vi.stubGlobal('DOMMatrixReadOnly', DOMMatrixReadOnlyMock);
 
     const onNodesChange = vi.fn();
-
     const { container } = render(
       <GatewayCanvas
         nodes={[
@@ -452,6 +463,7 @@ describe('GatewayCanvas', () => {
     const nextNodes = onNodesChange.mock.calls[0]?.[0] as GatewayNode[];
     expect(nextNodes).toHaveLength(1);
     expect(nextNodes[0]).toEqual(expect.objectContaining({
+      id: expect.stringMatching(/^[0-9a-z]{6}$/),
       type: 'sql-query',
       width: 200,
       initialHeight: 60,
