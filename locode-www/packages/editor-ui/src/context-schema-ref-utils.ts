@@ -162,6 +162,16 @@ export function collectSchemaPreviewRows(
   return [];
 }
 
+export function getContextTypeRefFieldCount(
+  schema: ContextValueSchema,
+  resolvedSchema?: ContextValueSchema | undefined,
+): number {
+  if (!schema.typeRef) {
+    return 0;
+  }
+  return splitContextSchemaRefProperties(schema, resolvedSchema).refEntries.length;
+}
+
 export function getContextSchemaRefExtensionCount(schema: ContextValueSchema): number {
   if (!schema.typeRef || schema.kind !== 'object') {
     return 0;
@@ -171,9 +181,9 @@ export function getContextSchemaRefExtensionCount(schema: ContextValueSchema): n
 
 export function getContextSchemaRefSummary(schema: ContextValueSchema): string {
   const summary = [
+    getContextTypeRefDisplayLabel(schema),
     '全局类型',
     getContextTypeRefKindLabel(schema.typeRef),
-    getContextTypeRefDisplayLabel(schema),
   ];
   const extensionCount = getContextSchemaRefExtensionCount(schema);
   if (extensionCount > 0) {

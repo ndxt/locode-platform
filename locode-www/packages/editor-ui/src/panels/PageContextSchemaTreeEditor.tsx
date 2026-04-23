@@ -6,7 +6,7 @@ import {
   type ThemeInput,
   type UpdateFunction,
 } from 'json-edit-react';
-import { ChevronDown, ChevronRight, Trash2 } from 'lucide-react';
+import { Trash2 } from 'lucide-react';
 import type {
   ContextSchemaSource,
   ContextValueSchema,
@@ -16,6 +16,7 @@ import { cloneContextValueSchema } from '@shenbi/schema';
 import { createContextSchemaForKind, normalizeContextFieldName } from '../context-schema-editor';
 import {
   collectSchemaPreviewRows,
+  getContextTypeRefFieldCount,
   getContextTypeRefDisplayLabel,
   getContextTypeRefKindLabel,
   splitContextSchemaRefProperties,
@@ -23,7 +24,7 @@ import {
 import {
   CONTEXT_SCHEMA_TYPE_OPTIONS,
   METADATA_OBJECT_TYPE_VALUE,
-  ContextTypePicker,
+  ContextSchemaTypeDialog,
   getHostCommandExecute,
   getSchemaTypePickerValue,
   type ContextSchemaTypeValue,
@@ -380,6 +381,69 @@ function isExpandableSchema(schema: ContextValueSchema): boolean {
   return Boolean(schema.typeRef || schema.kind === 'object' || schema.kind === 'array');
 }
 
+function getSchemaKindLabel(schema: ContextValueSchema): string {
+  if (schema.typeRef) {
+    return '全局类型';
+  }
+  switch (schema.kind) {
+    case 'string':
+      return '字符串';
+    case 'number':
+      return '数字';
+    case 'boolean':
+      return '布尔';
+    case 'object':
+      return '对象';
+    case 'array':
+      return '数组';
+    case 'void':
+      return '空';
+    case 'any':
+    default:
+      return '任意';
+  }
+}
+
+function getSchemaSummaryLabel(schema: ContextValueSchema): string {
+  if (schema.typeRef) {
+    return `${getContextTypeRefKindLabel(schema.typeRef)} · ${getContextTypeRefDisplayLabel(schema)}`;
+  }
+  if (schema.kind === 'object') {
+    return `${Object.keys(schema.properties ?? {}).length} 个字段`;
+  }
+  if (schema.kind === 'array') {
+    const itemSchema = schema.items ?? { kind: 'any' as const };
+    const itemLabel = itemSchema.typeRef
+      ? `全局类型 · ${getContextTypeRefDisplayLabel(itemSchema)}`
+      : getSchemaKindLabel(itemSchema);
+    return `数组元素类型：${itemLabel}`;
+  }
+  return '基础类型';
+}
+
+function formatSchemaBreadcrumb(path: readonly CompactPathSegment[]): string {
+  if (path.length === 0) {
+    return '结构';
+  }
+  return ['结构', ...path.map((segment) => (typeof segment === 'number' ? '数组元素' : segment))].join(
+    ' / ',
+  );
+}
+
+function getSchemaTypeDialogTitle(path: readonly CompactPathSegment[]): string {
+  if (path.length === 0) {
+    return '设置对象类型';
+  }
+  const lastSegment = path[path.length - 1];
+  if (typeof lastSegment === 'number') {
+    const fieldSegment = [...path].reverse().find((segment) => typeof segment === 'string');
+    return typeof fieldSegment === 'string'
+      ? `设置字段「${fieldSegment}」的数组元素类型`
+      : '设置数组元素类型';
+  }
+  return `设置字段「${lastSegment}」的类型`;
+}
+
 function getManualSourceForPath(path: readonly CompactPathSegment[]): ContextSchemaSource {
   const id = formatCompactPath(path);
   return { type: 'manual', id };
@@ -496,7 +560,6 @@ function useResolvedTypeRefSchema(
 }
 
 interface RefAwareTreeHandlers {
-  onKindChange: (path: readonly CompactPathSegment[], kind: ContextSchemaTypeValue) => void;
   onRequiredToggle: (path: readonly CompactPathSegment[]) => void;
   onAddObjectField: (
     path: readonly CompactPathSegment[],
@@ -512,58 +575,89 @@ interface RefAwareTreeHandlers {
   onDeleteObjectField: (path: readonly CompactPathSegment[], key: string) => void;
 }
 
-interface RefAwareSchemaNodeProps {
-  schema: ContextValueSchema;
+interface RefAwareSchemaPanelProps {
+  rootSchema: ContextValueSchema;
   path: CompactPathSegment[];
   editable: boolean;
-  source?: ContextSchemaSource | undefined;
   executeCommand?: ((commandId: string, payload?: unknown) => Promise<unknown>) | undefined;
   pluginContext?: unknown;
   handlers: RefAwareTreeHandlers;
+  onOpenTypeDialog: (path: readonly CompactPathSegment[]) => void;
+  onOpenStructure: (path: readonly CompactPathSegment[]) => void;
+  onBack?: (() => void) | undefined;
+  onCancelEdit?: (() => void) | undefined;
+  onCommitEdit?: (() => void) | undefined;
 }
 
 function GlobalTypeSchemaPreview({
   schema,
   resolvedSchema,
   previewStatus,
+  extensionCount,
+  allowChangeType = false,
+  onChangeType,
 }: {
   schema: ContextValueSchema;
   resolvedSchema?: ContextValueSchema | undefined;
   previewStatus: 'live' | 'snapshot';
+  extensionCount?: number | undefined;
+  allowChangeType?: boolean | undefined;
+  onChangeType?: (() => void) | undefined;
 }) {
   const [fieldsOpen, setFieldsOpen] = useState(false);
   const rows = collectSchemaPreviewRows(schema, resolvedSchema);
   const displayLabel = getContextTypeRefDisplayLabel(schema);
+  const fieldCount = getContextTypeRefFieldCount(schema, resolvedSchema);
 
   return (
     <div
       data-testid="page-context-schema-type-ref-preview"
       className="flex min-w-0 flex-col gap-2 rounded border border-primary/20 bg-primary/[0.03] p-2"
     >
-      <div className="flex min-w-0 items-center gap-1.5">
-        <span className="shrink-0 rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
-          全局类型
-        </span>
-        <span className="shrink-0 text-[10px] text-text-secondary">
-          {getContextTypeRefKindLabel(schema.typeRef)}
-        </span>
-        <span className="min-w-0 truncate text-[11px] font-medium" title={displayLabel}>
-          {displayLabel}
-        </span>
-        <span className="ml-auto shrink-0 text-[10px] text-text-secondary/70">
-          {rows.length} fields
-        </span>
+      <div className="flex min-w-0 items-start justify-between gap-2">
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <span className="min-w-0 truncate text-[12px] font-medium text-text-primary" title={displayLabel}>
+              {displayLabel}
+            </span>
+            {extensionCount && extensionCount > 0 ? (
+              <span className="shrink-0 rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
+                +{extensionCount} 扩展
+              </span>
+            ) : null}
+          </div>
+          <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[10px] text-text-secondary/70">
+            <span>全局类型</span>
+            <span>·</span>
+            <span>{getContextTypeRefKindLabel(schema.typeRef)}</span>
+            <span>·</span>
+            <span>{fieldCount} 个字段</span>
+          </div>
+        </div>
+        <div className="flex shrink-0 items-center gap-1">
+          {allowChangeType && onChangeType ? (
+            <button
+              type="button"
+              onClick={onChangeType}
+              className="rounded px-1.5 py-0.5 text-[10px] text-text-secondary hover:bg-text-primary/5"
+            >
+              更换类型
+            </button>
+          ) : null}
+          <button
+            type="button"
+            data-testid="page-context-schema-type-ref-toggle-fields"
+            onClick={() => setFieldsOpen((current) => !current)}
+            className="rounded px-1.5 py-0.5 text-[10px] text-primary hover:bg-primary/10"
+          >
+            {fieldsOpen ? '收起字段预览' : '查看字段预览'}
+          </button>
+        </div>
       </div>
-      <div className="flex min-w-0 items-center justify-between gap-2 text-[10px] text-text-secondary/70">
-        <span>{previewStatus === 'live' ? '最新字段预览' : '快照字段预览'}</span>
-        <button
-          type="button"
-          data-testid="page-context-schema-type-ref-toggle-fields"
-          onClick={() => setFieldsOpen((current) => !current)}
-          className="rounded px-1.5 py-0.5 text-primary hover:bg-primary/10"
-        >
-          {fieldsOpen ? '收起字段预览' : '查看字段预览'}
-        </button>
+      <div className="text-[10px] text-text-secondary/70">
+        {previewStatus === 'live'
+          ? '最新字段预览'
+          : '快照字段预览，当前来源不可用，展示保存时快照'}
       </div>
       {fieldsOpen ? (
         <div
@@ -585,7 +679,7 @@ function GlobalTypeSchemaPreview({
                   </span>
                 ) : null}
                 <span className="shrink-0 rounded bg-text-primary/5 px-1 text-[10px] text-text-secondary">
-                  {row.kind}
+                  {row.schema.typeRef ? '全局类型' : getSchemaKindLabel(row.schema)}
                 </span>
                 {row.required ? (
                   <span className="shrink-0 text-[10px] text-danger">必填</span>
@@ -603,32 +697,83 @@ function GlobalTypeSchemaPreview({
   );
 }
 
+function SchemaEditorToolbar({
+  title,
+  showBack = false,
+  onBack,
+  onCancelEdit,
+  onCommitEdit,
+}: {
+  title: string;
+  showBack?: boolean | undefined;
+  onBack?: (() => void) | undefined;
+  onCancelEdit?: (() => void) | undefined;
+  onCommitEdit?: (() => void) | undefined;
+}) {
+  return (
+    <div className="flex min-w-0 items-center justify-between gap-2 rounded border border-border-ide/60 bg-bg-sidebar/40 px-2 py-1.5">
+      <div className="flex min-w-0 items-center gap-2">
+        {showBack && onBack ? (
+          <button
+            type="button"
+            data-testid="page-schema-breadcrumb-back"
+            onClick={onBack}
+            className="rounded px-1.5 py-0.5 text-[10px] text-text-secondary hover:bg-text-primary/5"
+          >
+            返回
+          </button>
+        ) : null}
+        <span data-testid="page-schema-breadcrumb" className="truncate text-[11px] font-medium text-text-secondary">
+          {title}
+        </span>
+      </div>
+      {onCancelEdit && onCommitEdit ? (
+        <div className="flex shrink-0 items-center gap-1">
+          <button
+            type="button"
+            data-testid="page-context-schema-cancel"
+            onClick={onCancelEdit}
+            className="rounded px-1.5 py-0.5 text-[11px] text-text-secondary hover:bg-text-primary/5"
+          >
+            取消
+          </button>
+          <button
+            type="button"
+            data-testid="page-context-schema-done"
+            onClick={onCommitEdit}
+            className="rounded bg-primary/10 px-1.5 py-0.5 text-[11px] text-primary"
+          >
+            完成
+          </button>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 function SchemaFieldRow({
   fieldKey,
   child,
   parentPath,
   editable,
-  source,
-  executeCommand,
-  pluginContext,
   handlers,
+  onOpenTypeDialog,
+  onOpenStructure,
   reservedFieldKeys,
 }: {
   fieldKey: string;
   child: ContextValueSchema;
   parentPath: CompactPathSegment[];
   editable: boolean;
-  source?: ContextSchemaSource | undefined;
-  executeCommand?: ((commandId: string, payload?: unknown) => Promise<unknown>) | undefined;
-  pluginContext?: unknown;
   handlers: RefAwareTreeHandlers;
+  onOpenTypeDialog: (path: readonly CompactPathSegment[]) => void;
+  onOpenStructure: (path: readonly CompactPathSegment[]) => void;
   reservedFieldKeys?: ReadonlySet<string> | undefined;
 }) {
   const childPath = [...parentPath, fieldKey];
   const expandable = isExpandableSchema(child);
-  const [expanded, setExpanded] = useState(() => !editable && expandable);
   const [nameDraft, setNameDraft] = useState(fieldKey);
-  const label = child.typeRef ? getContextTypeRefDisplayLabel(child) : child.kind;
+  const label = getSchemaSummaryLabel(child);
 
   useEffect(() => {
     setNameDraft(fieldKey);
@@ -636,98 +781,97 @@ function SchemaFieldRow({
 
   return (
     <div className="border-b border-border-ide/40 last:border-b-0">
-      <div className="flex min-h-[30px] min-w-0 items-center gap-1.5 px-2 py-1">
-        {expandable ? (
-          <button
-            type="button"
-            onClick={() => setExpanded((current) => !current)}
-            className="shrink-0 rounded p-0.5 text-text-secondary hover:bg-text-primary/5"
-            aria-label={expanded ? '折叠字段' : '展开字段'}
-          >
-            {expanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
-          </button>
+      <div className="flex min-h-[42px] min-w-0 items-start gap-2 px-2 py-1.5">
+        {editable ? (
+          <div className="min-w-0 flex-1">
+            <input
+              value={nameDraft}
+              onChange={(event) => setNameDraft(event.target.value)}
+              onBlur={() => {
+                if (!handlers.onRenameObjectField(parentPath, fieldKey, nameDraft, reservedFieldKeys)) {
+                  setNameDraft(fieldKey);
+                }
+              }}
+              className="h-[24px] min-w-0 w-full rounded border border-border-ide bg-bg-sidebar px-1.5 font-mono text-[11px] text-primary outline-none focus:border-primary"
+            />
+            <div className="mt-0.5 truncate text-[10px] text-text-secondary/70" title={label}>
+              {label}
+            </div>
+          </div>
         ) : (
-          <span className="w-[17px] shrink-0" />
+          <div className="min-w-0 flex-1">
+            <div className="flex min-w-0 items-center gap-1.5">
+              <span className="min-w-0 truncate font-mono text-[11px] text-primary">{fieldKey}</span>
+              <span className="shrink-0 rounded bg-text-primary/5 px-1 py-0.5 text-[10px] text-text-secondary">
+                {getSchemaKindLabel(child)}
+              </span>
+              {child.required ? (
+                <span className="shrink-0 text-[10px] text-danger">必填</span>
+              ) : null}
+            </div>
+            <div className="mt-0.5 truncate text-[10px] text-text-secondary/70" title={label}>
+              {label}
+            </div>
+          </div>
         )}
         {editable ? (
-          <input
-            value={nameDraft}
-            onChange={(event) => setNameDraft(event.target.value)}
-            onBlur={() => {
-              if (!handlers.onRenameObjectField(parentPath, fieldKey, nameDraft, reservedFieldKeys)) {
-                setNameDraft(fieldKey);
-              }
-            }}
-            className="h-[24px] min-w-0 flex-1 rounded border border-border-ide bg-bg-sidebar px-1.5 font-mono text-[11px] text-primary outline-none focus:border-primary"
-          />
+          <div className="flex shrink-0 items-center gap-1">
+            <button
+              type="button"
+              data-testid={`page-schema-change-type-${pathToId(childPath)}`}
+              onClick={() => onOpenTypeDialog(childPath)}
+              className="rounded px-1.5 py-0.5 text-[10px] text-primary hover:bg-primary/10"
+            >
+              更换类型
+            </button>
+            {expandable ? (
+              <button
+                type="button"
+                data-testid={`page-schema-open-structure-${pathToId(childPath)}`}
+                onClick={() => onOpenStructure(childPath)}
+                className="rounded px-1.5 py-0.5 text-[10px] text-text-secondary hover:bg-text-primary/5"
+              >
+                编辑结构
+              </button>
+            ) : null}
+            <button
+              type="button"
+              data-testid={`page-schema-required-${pathToId(childPath)}`}
+              title={child.required ? '取消必填' : '设为必填'}
+              onClick={() => handlers.onRequiredToggle(childPath)}
+              className={[
+                'h-[24px] shrink-0 rounded border px-1.5 text-[10px] leading-4',
+                child.required
+                  ? 'border-primary/40 bg-primary/10 text-primary'
+                  : 'border-border-ide bg-bg-sidebar text-text-secondary',
+              ].join(' ')}
+            >
+              必填
+            </button>
+            <button
+              type="button"
+              title="删除字段"
+              onClick={() => handlers.onDeleteObjectField(parentPath, fieldKey)}
+              className="flex h-[24px] w-[24px] shrink-0 items-center justify-center rounded text-text-secondary hover:bg-danger/10 hover:text-danger"
+            >
+              <Trash2 size={12} />
+            </button>
+          </div>
         ) : (
-          <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-primary">
-            {fieldKey}
-          </span>
+          <div className="flex shrink-0 items-center gap-1">
+            {expandable ? (
+              <button
+                type="button"
+                data-testid={`page-schema-open-structure-${pathToId(childPath)}`}
+                onClick={() => onOpenStructure(childPath)}
+                className="rounded px-1.5 py-0.5 text-[10px] text-text-secondary hover:bg-text-primary/5"
+              >
+                查看结构
+              </button>
+            ) : null}
+          </div>
         )}
-        {editable ? (
-          <select
-            aria-label="Schema type"
-            data-testid={`page-schema-type-${pathToId(childPath)}`}
-            value={getSchemaTypePickerValue(child)}
-            onChange={(event) =>
-              handlers.onKindChange(childPath, event.target.value as ContextSchemaTypeValue)
-            }
-            className="h-[24px] w-[92px] shrink-0 rounded border border-border-ide bg-bg-sidebar px-1 text-[10px] leading-4 text-text-secondary outline-none focus:border-primary"
-          >
-            {CONTEXT_SCHEMA_TYPE_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-        ) : (
-          <span className="max-w-[110px] shrink-0 truncate text-[10px] text-text-secondary">
-            {label}
-          </span>
-        )}
-        {editable ? (
-          <button
-            type="button"
-            data-testid={`page-schema-required-${pathToId(childPath)}`}
-            title={child.required ? '取消必填' : '设为必填'}
-            onClick={() => handlers.onRequiredToggle(childPath)}
-            className={[
-              'h-[24px] shrink-0 rounded border px-1 text-[10px] leading-4',
-              child.required
-                ? 'border-primary/40 bg-primary/10 text-primary'
-                : 'border-border-ide bg-bg-sidebar text-text-secondary',
-            ].join(' ')}
-          >
-            req
-          </button>
-        ) : child.required ? (
-          <span className="shrink-0 text-[10px] text-danger">必填</span>
-        ) : null}
-        {editable ? (
-          <button
-            type="button"
-            title="删除字段"
-            onClick={() => handlers.onDeleteObjectField(parentPath, fieldKey)}
-            className="flex h-[24px] w-[24px] shrink-0 items-center justify-center rounded text-text-secondary hover:bg-danger/10 hover:text-danger"
-          >
-            <Trash2 size={12} />
-          </button>
-        ) : null}
       </div>
-      {expanded && expandable ? (
-        <div className="ml-4 border-l border-border-ide/60 py-1 pl-2 pr-2">
-          <RefAwareSchemaNode
-            schema={child}
-            path={childPath}
-            editable={editable}
-            source={source}
-            executeCommand={executeCommand}
-            pluginContext={pluginContext}
-            handlers={handlers}
-          />
-        </div>
-      ) : null}
     </div>
   );
 }
@@ -736,28 +880,38 @@ function ObjectSchemaFields({
   schema,
   path,
   editable,
-  source,
-  executeCommand,
-  pluginContext,
   handlers,
+  onOpenTypeDialog,
+  onOpenStructure,
   entries,
   reservedFieldKeys,
-  title = 'Object Fields',
+  title = '字段',
   emptyText = '暂无字段',
-}: RefAwareSchemaNodeProps & {
+  headerActions,
+}: {
+  schema: ContextValueSchema;
+  path: CompactPathSegment[];
+  editable: boolean;
+  handlers: RefAwareTreeHandlers;
+  onOpenTypeDialog: (path: readonly CompactPathSegment[]) => void;
+  onOpenStructure: (path: readonly CompactPathSegment[]) => void;
   entries?: Array<[string, ContextValueSchema]> | undefined;
   reservedFieldKeys?: ReadonlySet<string> | undefined;
   title?: string | undefined;
   emptyText?: string | undefined;
+  headerActions?: React.ReactNode;
 }) {
   const [newFieldName, setNewFieldName] = useState('');
   const fieldEntries = entries ?? Object.entries(schema.properties ?? {});
 
   return (
     <div className="rounded border border-border-ide/60 bg-bg-sidebar/40">
-      <div className="flex min-w-0 items-center justify-between border-b border-border-ide/50 px-2 py-1.5">
-        <span className="text-[11px] font-medium text-text-secondary">{title}</span>
-        <span className="text-[10px] text-text-secondary/70">{fieldEntries.length} fields</span>
+      <div className="flex min-w-0 items-center justify-between gap-2 border-b border-border-ide/50 px-2 py-1.5">
+        <div className="flex min-w-0 items-center gap-1.5">
+          <span className="text-[11px] font-medium text-text-secondary">{title}</span>
+          <span className="text-[10px] text-text-secondary/70">{fieldEntries.length} 个字段</span>
+        </div>
+        {headerActions}
       </div>
       {fieldEntries.length > 0 ? (
         fieldEntries.map(([key, child]) => (
@@ -767,17 +921,14 @@ function ObjectSchemaFields({
             child={child}
             parentPath={path}
             editable={editable}
-            source={source}
-            executeCommand={executeCommand}
-            pluginContext={pluginContext}
             handlers={handlers}
+            onOpenTypeDialog={onOpenTypeDialog}
+            onOpenStructure={onOpenStructure}
             reservedFieldKeys={reservedFieldKeys}
           />
         ))
       ) : (
-        <div className="px-2 py-3 text-center text-[11px] text-text-secondary/70">
-          {emptyText}
-        </div>
+        <div className="px-2 py-3 text-center text-[11px] text-text-secondary/70">{emptyText}</div>
       )}
       {editable ? (
         <form
@@ -809,120 +960,225 @@ function ObjectSchemaFields({
   );
 }
 
-function ArraySchemaNode({
+function ArraySchemaSummary({
   schema,
   path,
   editable,
-  source,
-  executeCommand,
-  pluginContext,
-  handlers,
-}: RefAwareSchemaNodeProps) {
+  onOpenTypeDialog,
+  onOpenStructure,
+}: {
+  schema: ContextValueSchema;
+  path: CompactPathSegment[];
+  editable: boolean;
+  onOpenTypeDialog: (path: readonly CompactPathSegment[]) => void;
+  onOpenStructure: (path: readonly CompactPathSegment[]) => void;
+}) {
   const itemSchema = schema.items ?? { kind: 'any' as const };
   const itemPath = [...path, 0];
+  const expandable = isExpandableSchema(itemSchema);
+
   return (
-    <div className="flex min-w-0 flex-col gap-1.5 rounded border border-border-ide/60 bg-bg-sidebar/40 p-2">
-      <div className="flex min-w-0 items-center gap-1.5">
-        <span className="text-[10px] text-text-secondary">Item Type</span>
-        {editable ? (
-          <select
-            data-testid={path.length === 0 ? 'page-schema-array-item-type' : undefined}
-            value={getSchemaTypePickerValue(itemSchema)}
-            onChange={(event) =>
-              handlers.onKindChange(itemPath, event.target.value as ContextSchemaTypeValue)
-            }
-            className="h-[24px] rounded border border-border-ide bg-bg-sidebar px-1.5 text-[10px] leading-4 text-text-secondary outline-none focus:border-primary"
-          >
-            {CONTEXT_SCHEMA_TYPE_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-        ) : (
-          <span className="rounded bg-text-primary/5 px-1.5 py-0.5 text-[10px] text-text-secondary">
-            {itemSchema.typeRef ? getContextTypeRefDisplayLabel(itemSchema) : itemSchema.kind}
-          </span>
-        )}
-      </div>
-      {isExpandableSchema(itemSchema) ? (
-        <RefAwareSchemaNode
-          schema={itemSchema}
-          path={itemPath}
-          editable={editable}
-          source={source}
-          executeCommand={executeCommand}
-          pluginContext={pluginContext}
-          handlers={handlers}
-        />
-      ) : (
-        <div className="rounded border border-border-ide/50 bg-bg-panel px-2 py-1.5 text-[11px] text-text-secondary">
-          当前类型没有子字段。
+    <div className="rounded border border-border-ide/60 bg-bg-sidebar/40">
+      <div className="flex min-w-0 items-start justify-between gap-2 border-b border-border-ide/50 px-2 py-1.5">
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 items-center gap-1.5">
+            <span className="text-[11px] font-medium text-text-secondary">数组元素类型</span>
+            <span className="shrink-0 rounded bg-text-primary/5 px-1 py-0.5 text-[10px] text-text-secondary">
+              {getSchemaKindLabel(itemSchema)}
+            </span>
+          </div>
+          <div className="mt-0.5 truncate text-[10px] text-text-secondary/70" title={getSchemaSummaryLabel(itemSchema)}>
+            {getSchemaSummaryLabel(itemSchema)}
+          </div>
         </div>
-      )}
-    </div>
-  );
-}
-
-function GlobalTypeSchemaNode({
-  schema,
-  path,
-  editable,
-  source,
-  executeCommand,
-  pluginContext,
-  handlers,
-}: RefAwareSchemaNodeProps) {
-  const { resolvedSchema, previewStatus } = useResolvedTypeRefSchema(
-    schema,
-    executeCommand,
-    pluginContext,
-  );
-  const { extensionEntries, refFieldKeys } = splitContextSchemaRefProperties(
-    schema,
-    resolvedSchema,
-  );
-
-  return (
-    <div className="flex min-w-0 flex-col gap-2">
-      <GlobalTypeSchemaPreview
-        schema={schema}
-        resolvedSchema={resolvedSchema}
-        previewStatus={previewStatus}
-      />
-      {schema.kind === 'object' ? (
-        <ObjectSchemaFields
-          schema={schema}
-          path={path}
-          editable={editable}
-          source={source}
-          executeCommand={executeCommand}
-          pluginContext={pluginContext}
-          handlers={handlers}
-          entries={extensionEntries}
-          reservedFieldKeys={refFieldKeys}
-          title="扩展字段"
-          emptyText="暂无扩展字段"
-        />
+        <div className="flex shrink-0 items-center gap-1">
+          {editable ? (
+            <button
+              type="button"
+              data-testid={`page-schema-change-type-${pathToId(itemPath)}`}
+              onClick={() => onOpenTypeDialog(itemPath)}
+              className="rounded px-1.5 py-0.5 text-[10px] text-primary hover:bg-primary/10"
+            >
+              更换类型
+            </button>
+          ) : null}
+          {expandable ? (
+            <button
+              type="button"
+              data-testid={`page-schema-open-structure-${pathToId(itemPath)}`}
+              onClick={() => onOpenStructure(itemPath)}
+              className="rounded px-1.5 py-0.5 text-[10px] text-text-secondary hover:bg-text-primary/5"
+            >
+              {editable ? '编辑结构' : '查看结构'}
+            </button>
+          ) : null}
+        </div>
+      </div>
+      {!expandable ? (
+        <div className="px-2 py-3 text-[11px] text-text-secondary/70">当前类型没有子字段。</div>
       ) : null}
     </div>
   );
 }
 
-function RefAwareSchemaNode(props: RefAwareSchemaNodeProps) {
-  const { schema } = props;
-  if (schema.typeRef) {
-    return <GlobalTypeSchemaNode {...props} />;
-  }
-  if (schema.kind === 'object') {
-    return <ObjectSchemaFields {...props} />;
-  }
-  if (schema.kind === 'array') {
-    return <ArraySchemaNode {...props} />;
-  }
+function GlobalTypeSchemaPanel({
+  rootSchema,
+  path,
+  editable,
+  executeCommand,
+  pluginContext,
+  handlers,
+  onOpenTypeDialog,
+  onOpenStructure,
+  onBack,
+  onCancelEdit,
+  onCommitEdit,
+}: RefAwareSchemaPanelProps) {
+  const schema = getSchemaAtCompactPath(rootSchema, path) ?? rootSchema;
+  const { resolvedSchema, previewStatus } = useResolvedTypeRefSchema(
+    schema,
+    executeCommand,
+    pluginContext,
+  );
+  const { extensionEntries, refFieldKeys } = splitContextSchemaRefProperties(schema, resolvedSchema);
+  const nested = path.length > 0;
+  const extensionActions =
+    editable && !nested && onCancelEdit && onCommitEdit ? (
+      <div className="flex items-center gap-1">
+        <button
+          type="button"
+          data-testid="page-context-schema-cancel"
+          onClick={onCancelEdit}
+          className="rounded px-1.5 py-0.5 text-[11px] text-text-secondary hover:bg-text-primary/5"
+        >
+          取消
+        </button>
+        <button
+          type="button"
+          data-testid="page-context-schema-done"
+          onClick={onCommitEdit}
+          className="rounded bg-primary/10 px-1.5 py-0.5 text-[11px] text-primary"
+        >
+          完成
+        </button>
+      </div>
+    ) : null;
+
   return (
-    <div className="rounded border border-border-ide/50 bg-bg-sidebar/60 px-2 py-1.5 text-[11px] text-text-secondary">
-      当前类型没有子字段。
+    <div className="flex min-w-0 flex-col gap-2">
+      {nested ? (
+        <SchemaEditorToolbar
+          title={formatSchemaBreadcrumb(path)}
+          showBack
+          onBack={onBack}
+          onCancelEdit={editable ? onCancelEdit : undefined}
+          onCommitEdit={editable ? onCommitEdit : undefined}
+        />
+      ) : null}
+      <div className="rounded border border-border-ide/60 bg-bg-sidebar/40">
+        <div className="border-b border-border-ide/50 px-2 py-1.5">
+          <span className="text-[11px] font-medium text-text-secondary">类型来源</span>
+        </div>
+        <div className="p-2">
+          <GlobalTypeSchemaPreview
+            schema={schema}
+            resolvedSchema={resolvedSchema}
+            previewStatus={previewStatus}
+            extensionCount={extensionEntries.length}
+            allowChangeType={editable && nested}
+            onChangeType={nested ? () => onOpenTypeDialog(path) : undefined}
+          />
+        </div>
+      </div>
+      {schema.kind === 'object' ? (
+        <ObjectSchemaFields
+          schema={schema}
+          path={path}
+          editable={editable}
+          handlers={handlers}
+          onOpenTypeDialog={onOpenTypeDialog}
+          onOpenStructure={onOpenStructure}
+          entries={extensionEntries}
+          reservedFieldKeys={refFieldKeys}
+          title="扩展字段"
+          emptyText="未添加扩展字段"
+          headerActions={extensionActions}
+        />
+      ) : null}
+      {schema.kind !== 'object' && !nested && editable && onCancelEdit && onCommitEdit ? (
+        <SchemaEditorToolbar title="结构" onCancelEdit={onCancelEdit} onCommitEdit={onCommitEdit} />
+      ) : null}
+    </div>
+  );
+}
+
+function RefAwareSchemaContent({
+  rootSchema,
+  path,
+  editable,
+  executeCommand,
+  pluginContext,
+  handlers,
+  onOpenTypeDialog,
+  onOpenStructure,
+  onBack,
+  onCancelEdit,
+  onCommitEdit,
+}: RefAwareSchemaPanelProps) {
+  const schema = getSchemaAtCompactPath(rootSchema, path) ?? rootSchema;
+  const nested = path.length > 0;
+
+  if (schema.typeRef) {
+    return (
+      <GlobalTypeSchemaPanel
+        rootSchema={rootSchema}
+        path={path}
+        editable={editable}
+        executeCommand={executeCommand}
+        pluginContext={pluginContext}
+        handlers={handlers}
+        onOpenTypeDialog={onOpenTypeDialog}
+        onOpenStructure={onOpenStructure}
+        onBack={onBack}
+        onCancelEdit={onCancelEdit}
+        onCommitEdit={onCommitEdit}
+      />
+    );
+  }
+
+  return (
+    <div className="flex min-w-0 flex-col gap-2">
+      {nested ? (
+        <SchemaEditorToolbar
+          title={formatSchemaBreadcrumb(path)}
+          showBack
+          onBack={onBack}
+          onCancelEdit={editable ? onCancelEdit : undefined}
+          onCommitEdit={editable ? onCommitEdit : undefined}
+        />
+      ) : null}
+      {schema.kind === 'object' ? (
+        <ObjectSchemaFields
+          schema={schema}
+          path={path}
+          editable={editable}
+          handlers={handlers}
+          onOpenTypeDialog={onOpenTypeDialog}
+          onOpenStructure={onOpenStructure}
+        />
+      ) : schema.kind === 'array' ? (
+        <ArraySchemaSummary
+          schema={schema}
+          path={path}
+          editable={editable}
+          onOpenTypeDialog={onOpenTypeDialog}
+          onOpenStructure={onOpenStructure}
+        />
+      ) : (
+        <div className="rounded border border-border-ide/50 bg-bg-sidebar/60 px-2 py-1.5 text-[11px] text-text-secondary">
+          当前类型没有子字段。
+        </div>
+      )}
     </div>
   );
 }
@@ -933,6 +1189,8 @@ export interface PageContextSchemaTreeEditorProps {
   source?: ContextSchemaSource | undefined;
   mode?: 'readonly' | 'edit';
   pluginContext?: any | undefined;
+  onCancelEdit?: (() => void) | undefined;
+  onCommitEdit?: (() => void) | undefined;
 }
 
 export function PageContextSchemaTreeEditor({
@@ -941,15 +1199,19 @@ export function PageContextSchemaTreeEditor({
   source,
   mode = 'edit',
   pluginContext,
+  onCancelEdit,
+  onCommitEdit,
 }: PageContextSchemaTreeEditorProps) {
   const safeSchema = value ?? { kind: 'any' };
   const editable = mode === 'edit';
   const [error, setError] = useState<string | null>(null);
   const [arrayItemFieldName, setArrayItemFieldName] = useState('');
   const [metadataTargetPath, setMetadataTargetPath] = useState<CompactPathSegment[] | null>(null);
+  const [pendingTypeValue, setPendingTypeValue] = useState<ContextSchemaTypeValue>('any');
   const [pendingMetadataSchema, setPendingMetadataSchema] = useState<ContextValueSchema | null>(
     null,
   );
+  const [drillPath, setDrillPath] = useState<CompactPathSegment[]>([]);
   const executeCommand = getHostCommandExecute(pluginContext);
   const compactTree = useMemo(() => contextSchemaToCompactTree(safeSchema), [safeSchema]);
   const useRefAwareEditor = useMemo(() => hasAnyTypeRef(safeSchema), [safeSchema]);
@@ -972,20 +1234,65 @@ export function PageContextSchemaTreeEditor({
     applyCompactTree(nextData);
   };
 
-  const handleOpenMetadataPicker = (path: readonly CompactPathSegment[]) => {
+  useEffect(() => {
+    let nextPath = drillPath;
+    while (nextPath.length > 0 && !getSchemaAtCompactPath(safeSchema, nextPath)) {
+      nextPath = nextPath.slice(0, -1);
+    }
+    if (nextPath.length !== drillPath.length) {
+      setDrillPath(nextPath);
+    }
+  }, [drillPath, safeSchema]);
+
+  const handleOpenTypeDialog = (
+    path: readonly CompactPathSegment[],
+    typeValue?: ContextSchemaTypeValue,
+  ) => {
+    const currentSchema = path.length === 0 ? safeSchema : getSchemaAtCompactPath(safeSchema, path);
+    const nextTypeValue =
+      typeValue ?? (currentSchema ? getSchemaTypePickerValue(currentSchema) : 'any');
     setError(null);
-    setPendingMetadataSchema(null);
+    setPendingTypeValue(nextTypeValue);
+    setPendingMetadataSchema(
+      nextTypeValue === METADATA_OBJECT_TYPE_VALUE && currentSchema?.typeRef
+        ? cloneContextValueSchema(currentSchema)
+        : null,
+    );
     setMetadataTargetPath([...path]);
+  };
+
+  const handleCloseTypeDialog = () => {
+    setMetadataTargetPath(null);
+    setPendingTypeValue('any');
+    setPendingMetadataSchema(null);
+  };
+
+  const handlePendingTypeValueChange = (nextTypeValue: ContextSchemaTypeValue) => {
+    setPendingTypeValue(nextTypeValue);
+    if (nextTypeValue !== METADATA_OBJECT_TYPE_VALUE) {
+      setPendingMetadataSchema(null);
+      return;
+    }
+    if (!metadataTargetPath) {
+      setPendingMetadataSchema(null);
+      return;
+    }
+    const currentSchema =
+      metadataTargetPath.length === 0
+        ? safeSchema
+        : getSchemaAtCompactPath(safeSchema, metadataTargetPath);
+    setPendingMetadataSchema(
+      currentSchema?.typeRef ? cloneContextValueSchema(currentSchema) : null,
+    );
   };
 
   const handleKindChange = (path: readonly CompactPathSegment[], kind: ContextSchemaTypeValue) => {
     if (kind === METADATA_OBJECT_TYPE_VALUE) {
-      handleOpenMetadataPicker(path);
+      handleOpenTypeDialog(path, kind);
       return;
     }
     setError(null);
-    setMetadataTargetPath(null);
-    setPendingMetadataSchema(null);
+    handleCloseTypeDialog();
     onChange(
       updateSchemaAtCompactPath(safeSchema, path, (current) =>
         createSchemaForCompactKind(kind, current, current?.source ?? source),
@@ -993,8 +1300,30 @@ export function PageContextSchemaTreeEditor({
     );
   };
 
-  const handleApplyMetadataSchema = () => {
-    if (!metadataTargetPath || !pendingMetadataSchema) {
+  const handleApplyTypeDialog = () => {
+    if (!metadataTargetPath) {
+      return;
+    }
+    const currentSchema =
+      metadataTargetPath.length === 0
+        ? safeSchema
+        : getSchemaAtCompactPath(safeSchema, metadataTargetPath);
+    const replacementSchema =
+      pendingTypeValue === METADATA_OBJECT_TYPE_VALUE
+        ? pendingMetadataSchema
+          ? safeSchema.typeRef && currentSchema?.source?.type === 'manual'
+            ? {
+                ...cloneContextValueSchema(pendingMetadataSchema),
+                source: { ...currentSchema.source },
+              }
+            : cloneContextValueSchema(pendingMetadataSchema)
+          : null
+        : createSchemaForCompactKind(
+            pendingTypeValue,
+            currentSchema,
+            currentSchema?.source ?? source,
+          );
+    if (!replacementSchema) {
       return;
     }
     setError(null);
@@ -1003,17 +1332,11 @@ export function PageContextSchemaTreeEditor({
         setSchemaSourceForRootExtension(
           safeSchema,
           metadataTargetPath,
-          safeSchema.typeRef && current?.source?.type === 'manual'
-            ? {
-                ...cloneContextValueSchema(pendingMetadataSchema),
-                source: { ...current.source },
-              }
-            : cloneContextValueSchema(pendingMetadataSchema),
+          replacementSchema,
         ),
       ),
     );
-    setMetadataTargetPath(null);
-    setPendingMetadataSchema(null);
+    handleCloseTypeDialog();
   };
 
   const handleRequiredToggle = (path: readonly CompactPathSegment[]) => {
@@ -1142,7 +1465,6 @@ export function PageContextSchemaTreeEditor({
   };
 
   const refAwareHandlers: RefAwareTreeHandlers = {
-    onKindChange: handleKindChange,
     onRequiredToggle: handleRequiredToggle,
     onAddObjectField: handleAddObjectField,
     onRenameObjectField: handleRenameObjectField,
@@ -1220,7 +1542,7 @@ export function PageContextSchemaTreeEditor({
               : 'border-border-ide bg-bg-sidebar text-text-secondary',
           ].join(' ')}
         >
-          req
+          必填
         </button>
       );
     };
@@ -1235,10 +1557,10 @@ export function PageContextSchemaTreeEditor({
         onClick: (_nodeData, event) => event.stopPropagation(),
       },
     ];
-  }, [editable, safeSchema, source, onChange]);
+  }, [editable, safeSchema, source]);
 
   return (
-    <div data-testid="page-context-schema-tree-editor" className="min-w-0 text-[11px]">
+    <div data-testid="page-context-schema-tree-editor" className="relative min-w-0 text-[11px]">
       <style>
         {`
           .page-context-schema-json-tree,
@@ -1283,63 +1605,39 @@ export function PageContextSchemaTreeEditor({
           }
         `}
       </style>
-      {useRefAwareEditor ? (
-        <>
-          {editable && metadataTargetPath ? (
-            <div
-              data-testid="page-schema-metadata-panel"
-              className="mb-2 flex min-h-0 flex-col gap-2 rounded border border-primary/20 bg-primary/[0.03] p-2"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="min-w-0 truncate text-[11px] font-medium text-text-secondary">
-                  全局类型 · {formatCompactPath(metadataTargetPath)}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMetadataTargetPath(null);
-                    setPendingMetadataSchema(null);
-                  }}
-                  className="rounded px-1.5 py-0.5 text-[10px] text-text-secondary hover:bg-text-primary/5"
-                >
-                  取消
-                </button>
-              </div>
-              <ContextTypePicker
-                executeCommand={executeCommand}
-                pluginContext={pluginContext}
-                onSchemaChange={setPendingMetadataSchema}
-                testIdPrefix="page-schema-metadata"
-                fieldListClassName="max-h-[180px] min-h-[96px]"
-              />
-              <div className="flex justify-end">
-                <button
-                  type="button"
-                  data-testid="page-schema-metadata-apply"
-                  onClick={handleApplyMetadataSchema}
-                  disabled={!pendingMetadataSchema}
-                  className="rounded bg-primary/10 px-2 py-1 text-[11px] text-primary disabled:opacity-50"
-                >
-                  应用到节点
-                </button>
-              </div>
-            </div>
-          ) : null}
-          <RefAwareSchemaNode
-            schema={safeSchema}
-            path={[]}
-            editable={editable}
-            source={source}
-            executeCommand={executeCommand}
-            pluginContext={pluginContext}
-            handlers={refAwareHandlers}
-          />
-        </>
+      {editable && metadataTargetPath ? (
+        <ContextSchemaTypeDialog
+          title={getSchemaTypeDialogTitle(metadataTargetPath)}
+          typeValue={pendingTypeValue}
+          onTypeValueChange={handlePendingTypeValueChange}
+          executeCommand={executeCommand}
+          pluginContext={pluginContext}
+          pendingMetadataSchema={pendingMetadataSchema}
+          onMetadataSchemaChange={setPendingMetadataSchema}
+          onClose={handleCloseTypeDialog}
+          onApply={handleApplyTypeDialog}
+          testIdPrefix="page-schema-metadata"
+          variant="inline"
+        />
+      ) : useRefAwareEditor ? (
+        <RefAwareSchemaContent
+          rootSchema={safeSchema}
+          path={drillPath}
+          editable={editable}
+          executeCommand={executeCommand}
+          pluginContext={pluginContext}
+          handlers={refAwareHandlers}
+          onOpenTypeDialog={handleOpenTypeDialog}
+          onOpenStructure={(path) => setDrillPath([...path])}
+          onBack={() => setDrillPath((current) => current.slice(0, -1))}
+          onCancelEdit={safeSchema.typeRef ? onCancelEdit : undefined}
+          onCommitEdit={safeSchema.typeRef ? onCommitEdit : undefined}
+        />
       ) : (
         <>
           {editable && safeSchema.kind === 'array' ? (
             <div className="mb-1.5 flex min-w-0 flex-wrap items-center gap-1.5 rounded border border-border-ide/60 bg-bg-sidebar/40 px-2 py-1">
-              <span className="text-[10px] text-text-secondary">Item Type</span>
+              <span className="text-[10px] text-text-secondary">数组元素类型</span>
               <select
                 data-testid="page-schema-array-item-type"
                 value={safeSchema.items ? getSchemaTypePickerValue(safeSchema.items) : 'any'}
@@ -1382,46 +1680,6 @@ export function PageContextSchemaTreeEditor({
               ) : null}
             </div>
           ) : null}
-          {editable && metadataTargetPath ? (
-            <div
-              data-testid="page-schema-metadata-panel"
-              className="mb-2 flex min-h-0 flex-col gap-2 rounded border border-primary/20 bg-primary/[0.03] p-2"
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="min-w-0 truncate text-[11px] font-medium text-text-secondary">
-                  全局类型 · {formatCompactPath(metadataTargetPath)}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMetadataTargetPath(null);
-                    setPendingMetadataSchema(null);
-                  }}
-                  className="rounded px-1.5 py-0.5 text-[10px] text-text-secondary hover:bg-text-primary/5"
-                >
-                  取消
-                </button>
-              </div>
-              <ContextTypePicker
-                executeCommand={executeCommand}
-                pluginContext={pluginContext}
-                onSchemaChange={setPendingMetadataSchema}
-                testIdPrefix="page-schema-metadata"
-                fieldListClassName="max-h-[180px] min-h-[96px]"
-              />
-              <div className="flex justify-end">
-                <button
-                  type="button"
-                  data-testid="page-schema-metadata-apply"
-                  onClick={handleApplyMetadataSchema}
-                  disabled={!pendingMetadataSchema}
-                  className="rounded bg-primary/10 px-2 py-1 text-[11px] text-primary disabled:opacity-50"
-                >
-                  应用到节点
-                </button>
-              </div>
-            </div>
-          ) : null}
           <JsonEditor
             data={compactTree}
             {...(editable ? { setData: handleSetData } : {})}
@@ -1459,9 +1717,9 @@ export function PageContextSchemaTreeEditor({
               TOOLTIP_EDIT: '编辑',
               TOOLTIP_DELETE: '删除',
               TOOLTIP_COPY: '复制',
-              ERROR_UPDATE: 'Schema 更新失败',
-              ERROR_DELETE: 'Schema 删除失败',
-              ERROR_ADD: 'Schema 添加失败',
+              ERROR_UPDATE: '结构更新失败',
+              ERROR_DELETE: '结构删除失败',
+              ERROR_ADD: '结构添加失败',
             }}
             className="page-context-schema-json-tree"
           />

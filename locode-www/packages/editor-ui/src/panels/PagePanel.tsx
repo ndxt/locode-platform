@@ -40,6 +40,8 @@ import { useDiagnosticStore } from '../store/diagnosticStore';
 import { ExpressionInput } from '@shenbi/expression-input';
 import { createContextSchemaForKind, getContextSchemaSummary } from '../context-schema-editor';
 import {
+  getContextSchemaRefExtensionCount,
+  getContextTypeRefFieldCount,
   getContextTypeRefDisplayLabel,
   getContextTypeRefKindLabel,
 } from '../context-schema-ref-utils';
@@ -49,6 +51,7 @@ import { countContextReferences } from './context-reference-count';
 import { PageContextSchemaTreeEditor } from './PageContextSchemaTreeEditor';
 import {
   ContextSchemaTypeSelect,
+  ContextSchemaTypeDialog,
   ContextTypePicker,
   METADATA_OBJECT_TYPE_VALUE,
   getHostCommandExecute,
@@ -138,10 +141,10 @@ function parseTypedDefaultInput(
     try {
       const parsed = JSON.parse(raw);
       if (kind === 'object' && (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))) {
-        return { value: {}, error: 'Object 默认值必须是 JSON 对象' };
+        return { value: {}, error: '对象默认值必须是 JSON 对象' };
       }
       if (kind === 'array' && !Array.isArray(parsed)) {
-        return { value: [], error: 'Array 默认值必须是 JSON 数组' };
+        return { value: [], error: '数组默认值必须是 JSON 数组' };
       }
       return { value: parsed };
     } catch {
@@ -1012,6 +1015,9 @@ function VariableEditorPanel({
   const [schemaOpen, setSchemaOpen] = useState(false);
   const [schemaEditing, setSchemaEditing] = useState(false);
   const [metadataTypePicking, setMetadataTypePicking] = useState(false);
+  const [pendingRootTypeValue, setPendingRootTypeValue] = useState<ContextSchemaTypeValue>(() =>
+    getSchemaTypePickerValue(localSchema),
+  );
   const [pendingMetadataSchema, setPendingMetadataSchema] = useState<ContextValueSchema | null>(
     null,
   );
@@ -1071,7 +1077,23 @@ function VariableEditorPanel({
     [name, type],
   );
 
-  const handleApplyMetadataType = () => {
+  const handleCloseRootTypeDialog = () => {
+    setMetadataTypePicking(false);
+    setPendingRootTypeValue(getSchemaTypePickerValue(localSchema));
+    setPendingMetadataSchema(null);
+  };
+
+  const handleApplyRootTypeDialog = () => {
+    if (pendingRootTypeValue !== METADATA_OBJECT_TYPE_VALUE) {
+      const nextSchema = createContextSchemaForKind(pendingRootTypeValue, { type: 'manual', id: name });
+      dirtyRef.current = true;
+      setMetadataTypePicking(false);
+      setPendingMetadataSchema(null);
+      setSchemaEditing(false);
+      setSchemaDraft(cloneContextValueSchema(nextSchema));
+      setLocalSchema(nextSchema);
+      return;
+    }
     if (!pendingMetadataSchema) {
       return;
     }
@@ -1083,10 +1105,20 @@ function VariableEditorPanel({
     const nextContextSchema = commitContextValue(pendingMetadataSchema, finalValue);
     dirtyRef.current = false;
     setMetadataTypePicking(false);
+    setPendingRootTypeValue(METADATA_OBJECT_TYPE_VALUE);
     setPendingMetadataSchema(null);
     setSchemaEditing(false);
     setLocalSchema(cloneContextValueSchema(nextContextSchema));
     setSchemaDraft(cloneContextValueSchema(nextContextSchema));
+  };
+
+  const handleRootTypeValueChange = (nextTypeValue: ContextSchemaTypeValue) => {
+    setPendingRootTypeValue(nextTypeValue);
+    if (nextTypeValue !== METADATA_OBJECT_TYPE_VALUE) {
+      setPendingMetadataSchema(null);
+      return;
+    }
+    setPendingMetadataSchema(localSchema.typeRef ? cloneContextValueSchema(localSchema) : null);
   };
 
   useEffect(() => {
@@ -1094,6 +1126,12 @@ function VariableEditorPanel({
       setSchemaDraft(cloneContextValueSchema(localSchema));
     }
   }, [localSchema, schemaEditing]);
+
+  useEffect(() => {
+    if (!metadataTypePicking) {
+      setPendingRootTypeValue(getSchemaTypePickerValue(localSchema));
+    }
+  }, [localSchema, metadataTypePicking]);
 
   // Auto-save only when user actually modifies values (not on initial mount)
   useEffect(() => {
@@ -1117,7 +1155,7 @@ function VariableEditorPanel({
   ]);
 
   return (
-    <div className="flex flex-col h-full bg-bg-panel border-l border-border-ide">
+    <div className="relative flex h-full flex-col border-l border-border-ide bg-bg-panel">
       <VariableEditorHeader
         name={name}
         type={type}
@@ -1126,20 +1164,34 @@ function VariableEditorPanel({
         onClose={onClose}
       />
 
-      <div className="flex-1 overflow-y-auto p-3 flex flex-col gap-3 text-[11px]">
+      {metadataTypePicking ? (
+        <ContextSchemaTypeDialog
+          title="设置对象类型"
+          typeValue={pendingRootTypeValue}
+          onTypeValueChange={handleRootTypeValueChange}
+          executeCommand={executeCommand}
+          pluginContext={pluginContext}
+          pendingMetadataSchema={pendingMetadataSchema}
+          onMetadataSchemaChange={setPendingMetadataSchema}
+          onClose={handleCloseRootTypeDialog}
+          onApply={handleApplyRootTypeDialog}
+          testIdPrefix="page-context-editor-metadata"
+        />
+      ) : null}
+
+      <div className="flex flex-1 flex-col gap-3 overflow-y-auto p-3 text-[11px]">
         <div className="flex flex-col gap-1.5">
-          <label className="text-[11px] font-medium text-text-secondary">Data Type</label>
+          <label className="text-[11px] font-medium text-text-secondary">数据类型</label>
           <ContextSchemaTypeSelect
             testId="page-context-data-type-select"
-            value={
-              metadataTypePicking
-                ? METADATA_OBJECT_TYPE_VALUE
-                : getSchemaTypePickerValue(localSchema)
-            }
+            value={metadataTypePicking ? pendingRootTypeValue : getSchemaTypePickerValue(localSchema)}
             onChange={(nextType) => {
+              setPendingRootTypeValue(nextType);
               if (nextType === METADATA_OBJECT_TYPE_VALUE) {
                 setMetadataTypePicking(true);
-                setPendingMetadataSchema(null);
+                setPendingMetadataSchema(
+                  localSchema.typeRef ? cloneContextValueSchema(localSchema) : null,
+                );
                 return;
               }
               const nextSchema = createContextSchemaForKind(nextType, { type: 'manual', id: name });
@@ -1153,44 +1205,10 @@ function VariableEditorPanel({
             className="h-[30px] bg-bg-sidebar border border-border-ide rounded px-2 py-1 text-[11px] leading-4 outline-none focus:border-primary"
           />
           <SchemaSourceBadge schema={localSchema} />
-          {metadataTypePicking ? (
-            <div className="flex min-h-0 flex-col gap-2 rounded border border-border-ide/60 bg-bg-sidebar/30 p-2">
-              <ContextTypePicker
-                executeCommand={executeCommand}
-                pluginContext={pluginContext}
-                onSchemaChange={setPendingMetadataSchema}
-                testIdPrefix="page-context-editor-metadata"
-                fieldListClassName="max-h-[220px] min-h-[120px]"
-              />
-              <div className="flex justify-end gap-1">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMetadataTypePicking(false);
-                    setPendingMetadataSchema(null);
-                  }}
-                  className="rounded px-2 py-1 text-[11px] text-text-secondary hover:bg-text-primary/5"
-                  style={{ fontSize: 11 }}
-                >
-                  取消
-                </button>
-                <button
-                  type="button"
-                  data-testid="page-context-editor-metadata-apply"
-                  onClick={handleApplyMetadataType}
-                  disabled={!pendingMetadataSchema}
-                  className="rounded bg-primary/10 px-2 py-1 text-[11px] text-primary disabled:opacity-50"
-                  style={{ fontSize: 11 }}
-                >
-                  应用全局类型
-                </button>
-              </div>
-            </div>
-          ) : null}
         </div>
 
         <CodePanelSection
-          title="Default Value"
+          title="默认值"
           open={defaultValueOpen}
           onToggle={() => setDefaultValueOpen((current) => !current)}
           testId="page-context-default-section"
@@ -1204,7 +1222,7 @@ function VariableEditorPanel({
               }}
               schema={schema}
               singleLine={false}
-              placeholder="Enter default value..."
+              placeholder="输入默认值..."
               debounceMs={300}
               className="flex-1 text-[11px] [&_.expression-editor__editable]:text-[11px] [&_.expression-editor__placeholder]:text-[11px]"
             />
@@ -1215,7 +1233,7 @@ function VariableEditorPanel({
         </CodePanelSection>
 
         <CodePanelSection
-          title="Schema"
+          title="结构"
           summary={getContextSchemaSummary(schemaEditing ? schemaDraft : localSchema)}
           open={schemaOpen}
           onToggle={() => {
@@ -1231,7 +1249,7 @@ function VariableEditorPanel({
           }}
           testId="page-context-schema-section"
           action={
-            schemaEditing ? (
+            schemaEditing && !schemaHasTypeRef ? (
               <div className="flex items-center gap-1">
                 <button
                   type="button"
@@ -1268,7 +1286,7 @@ function VariableEditorPanel({
                   完成
                 </button>
               </div>
-            ) : (
+            ) : !schemaEditing ? (
               <button
                 type="button"
                 data-testid={schemaHasTypeRef ? 'page-context-schema-edit-extension' : 'page-context-schema-edit'}
@@ -1282,7 +1300,7 @@ function VariableEditorPanel({
               >
                 {schemaHasTypeRef ? '编辑扩展' : '编辑'}
               </button>
-            )
+            ) : null
           }
         >
           <PageContextSchemaTreeEditor
@@ -1293,6 +1311,29 @@ function VariableEditorPanel({
             source={{ type: 'manual', id: name }}
             mode={schemaEditing ? 'edit' : 'readonly'}
             pluginContext={pluginContext}
+            onCancelEdit={
+              schemaHasTypeRef
+                ? () => {
+                    setSchemaDraft(cloneContextValueSchema(localSchema));
+                    setSchemaEditing(false);
+                  }
+                : undefined
+            }
+            onCommitEdit={
+              schemaHasTypeRef
+                ? () => {
+                    if (localDefaultResult.error) {
+                      setDefaultValueOpen(true);
+                      return;
+                    }
+                    const nextContextSchema = commitContextValue(schemaDraft, localDefaultResult.value);
+                    dirtyRef.current = false;
+                    setLocalSchema(cloneContextValueSchema(nextContextSchema));
+                    setSchemaDraft(cloneContextValueSchema(nextContextSchema));
+                    setSchemaEditing(false);
+                  }
+                : undefined
+            }
           />
         </CodePanelSection>
       </div>
@@ -1386,19 +1427,33 @@ function SchemaSourceBadge({ schema }: { schema: ContextValueSchema }) {
   const source = schema.source;
   if (schema.typeRef) {
     const label = getContextTypeRefDisplayLabel(schema);
+    const fieldCount = getContextTypeRefFieldCount(schema);
+    const extensionCount = getContextSchemaRefExtensionCount(schema);
     return (
       <div
         data-testid="schema-source-badge"
-        className="flex items-center gap-1.5 rounded bg-primary/10 px-2 py-1 text-[10px] text-primary"
+        className="rounded border border-primary/20 bg-primary/[0.03] px-2 py-1.5 text-primary"
       >
-        <span className="flex items-center gap-1 shrink-0 font-medium">
-          <Link size={12} />
+        <div className="flex min-w-0 items-center gap-1.5">
+          <span className="flex shrink-0 items-center gap-1 font-medium">
+            <Link size={12} />
+          </span>
+          <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-text-primary">
+            {label}
+          </span>
+          {extensionCount > 0 ? (
+            <span className="shrink-0 rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
+              +{extensionCount} 扩展
+            </span>
+          ) : null}
+        </div>
+        <div className="mt-0.5 flex flex-wrap items-center gap-1 text-[10px] text-text-secondary/70">
           <span>全局类型</span>
-        </span>
-        <span className="shrink-0 text-primary/70">
-          {getContextTypeRefKindLabel(schema.typeRef)}
-        </span>
-        <span className="truncate text-primary/80">{label}</span>
+          <span>·</span>
+          <span>{getContextTypeRefKindLabel(schema.typeRef)}</span>
+          <span>·</span>
+          <span>{fieldCount} 个字段</span>
+        </div>
       </div>
     );
   }

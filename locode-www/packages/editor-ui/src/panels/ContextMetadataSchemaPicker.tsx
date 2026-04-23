@@ -23,12 +23,12 @@ export const BASIC_CONTEXT_SCHEMA_TYPE_OPTIONS: Array<{
   value: ContextValueSchemaKind;
   label: string;
 }> = [
-  { value: 'string', label: 'String' },
-  { value: 'number', label: 'Number' },
-  { value: 'boolean', label: 'Boolean' },
-  { value: 'object', label: 'Object (JSON)' },
-  { value: 'array', label: 'Array (JSON)' },
-  { value: 'any', label: 'Any' },
+  { value: 'string', label: '字符串' },
+  { value: 'number', label: '数字' },
+  { value: 'boolean', label: '布尔' },
+  { value: 'object', label: '对象' },
+  { value: 'array', label: '数组' },
+  { value: 'any', label: '任意' },
 ];
 
 export const CONTEXT_SCHEMA_TYPE_OPTIONS: Array<{
@@ -347,6 +347,122 @@ export function ContextTypePicker({
           testIdPrefix={testIdPrefix}
         />
       )}
+    </div>
+  );
+}
+
+export function ContextSchemaTypeDialog({
+  title,
+  typeValue,
+  onTypeValueChange,
+  executeCommand,
+  pluginContext,
+  pendingMetadataSchema,
+  onMetadataSchemaChange,
+  onClose,
+  onApply,
+  testIdPrefix = 'context-type-dialog',
+  applyLabel = '应用',
+  variant = 'overlay',
+}: {
+  title: string;
+  typeValue: ContextSchemaTypeValue;
+  onTypeValueChange: (value: ContextSchemaTypeValue) => void;
+  executeCommand?: HostCommandExecute | undefined;
+  pluginContext?: unknown;
+  pendingMetadataSchema?: ContextValueSchema | null | undefined;
+  onMetadataSchemaChange: (schema: ContextValueSchema | null) => void;
+  onClose: () => void;
+  onApply: () => void;
+  testIdPrefix?: string | undefined;
+  applyLabel?: string | undefined;
+  variant?: 'overlay' | 'inline' | undefined;
+}) {
+  const applyDisabled = typeValue === METADATA_OBJECT_TYPE_VALUE && !pendingMetadataSchema;
+  const overlay = variant === 'overlay';
+
+  return (
+    <div
+      data-testid={`${testIdPrefix}-dialog`}
+      className={
+        overlay
+          ? 'absolute inset-0 z-20 flex items-start justify-center bg-bg-panel/70 p-3 backdrop-blur-[1px]'
+          : 'flex min-h-0 w-full flex-col'
+      }
+    >
+      <div
+        className={
+          overlay
+            ? 'flex w-full max-w-[440px] min-h-0 flex-col gap-3 rounded border border-border-ide bg-bg-panel p-3 shadow-lg'
+            : 'flex min-h-0 w-full flex-col gap-3 px-1 py-1'
+        }
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <div className="truncate text-[12px] font-medium text-text-primary">{title}</div>
+            <div className="mt-0.5 text-[10px] text-text-secondary">选择类型后再应用到当前节点</div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded px-1.5 py-0.5 text-[10px] text-text-secondary hover:bg-text-primary/5"
+          >
+            取消
+          </button>
+        </div>
+        <div className="flex min-h-0 flex-col gap-1.5">
+          <label className="text-[10px] font-medium text-text-secondary">类型类别</label>
+          <ContextSchemaTypeSelect
+            testId={`${testIdPrefix}-type`}
+            value={typeValue}
+            onChange={onTypeValueChange}
+            className="h-[28px] w-full rounded border border-border-ide bg-bg-sidebar px-2 py-1 text-[11px] leading-4 outline-none focus:border-primary"
+          />
+        </div>
+        {typeValue === METADATA_OBJECT_TYPE_VALUE ? (
+          <ContextTypePicker
+            executeCommand={executeCommand}
+            pluginContext={pluginContext}
+            onSchemaChange={onMetadataSchemaChange}
+            testIdPrefix={testIdPrefix}
+            fieldListClassName="max-h-[220px] min-h-[120px]"
+          />
+        ) : (
+          <div
+            className={
+              overlay
+                ? 'rounded border border-border-ide/60 bg-bg-sidebar/30 px-2 py-3 text-[11px] text-text-secondary'
+                : 'rounded bg-bg-sidebar/30 px-2 py-3 text-[11px] text-text-secondary'
+            }
+          >
+            将当前节点设置为 {CONTEXT_SCHEMA_TYPE_OPTIONS.find((option) => option.value === typeValue)?.label}
+          </div>
+        )}
+        <div
+          className={
+            overlay
+              ? 'flex items-center justify-end gap-1 border-t border-border-ide pt-2'
+              : 'flex items-center justify-end gap-1 pt-1'
+          }
+        >
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded px-2 py-1 text-[11px] text-text-secondary hover:bg-text-primary/5"
+          >
+            取消
+          </button>
+          <button
+            type="button"
+            data-testid={`${testIdPrefix}-apply`}
+            onClick={onApply}
+            disabled={applyDisabled}
+            className="rounded bg-primary/10 px-2 py-1 text-[11px] text-primary disabled:opacity-50"
+          >
+            {applyLabel}
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

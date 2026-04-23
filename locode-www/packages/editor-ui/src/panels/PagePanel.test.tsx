@@ -536,7 +536,7 @@ describe('PagePanel', () => {
     const detailPanel = await screen.findByTestId('page-context-detail-panel');
     expect(detailPanel).toHaveClass('h-full');
     expect(detailPanel).not.toHaveClass('fixed');
-    expect(screen.getByText('Data Type')).toBeInTheDocument();
+    expect(screen.getByText('数据类型')).toBeInTheDocument();
     expect(screen.getByTestId('page-context-data-type-select')).toHaveClass('text-[11px]');
   });
 
@@ -996,7 +996,7 @@ describe('PagePanel', () => {
     expect(screen.queryByTestId('page-context-schema-edit')).not.toBeInTheDocument();
     expect(screen.getByTestId('page-context-schema-edit-extension')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByText('Schema'));
+    fireEvent.click(screen.getByText('结构'));
     expect(screen.getByTestId('page-context-schema-type-ref-preview')).toBeInTheDocument();
     expect(screen.queryByTestId('page-context-schema-type-ref-fields')).not.toBeInTheDocument();
     fireEvent.click(screen.getByTestId('page-context-schema-type-ref-toggle-fields'));
@@ -1047,14 +1047,15 @@ describe('PagePanel', () => {
 
     fireEvent.click(screen.getByText('employee'));
     await screen.findByTestId('page-context-detail-panel');
-    fireEvent.click(screen.getByText('Schema'));
+    fireEvent.click(screen.getByText('结构'));
     fireEvent.click(screen.getByTestId('page-context-schema-edit-extension'));
     fireEvent.change(screen.getByPlaceholderText('字段名'), {
       target: { value: 'profile' },
     });
     fireEvent.click(screen.getByTitle('添加字段'));
-    await screen.findByTestId('page-schema-type-profile');
-    fireEvent.change(screen.getByTestId('page-schema-type-profile'), {
+    await screen.findByTestId('page-schema-change-type-profile');
+    fireEvent.click(screen.getByTestId('page-schema-change-type-profile'));
+    fireEvent.change(screen.getByTestId('page-schema-metadata-type'), {
       target: { value: 'metadata-object' },
     });
     await waitFor(() => {
@@ -1065,6 +1066,9 @@ describe('PagePanel', () => {
       target: { value: 'employee' },
     });
     await screen.findByTestId('page-schema-metadata-field-id');
+    await waitFor(() => {
+      expect(screen.getByTestId('page-schema-metadata-apply')).not.toBeDisabled();
+    });
     fireEvent.click(screen.getByTestId('page-schema-metadata-apply'));
     fireEvent.click(screen.getByTestId('page-context-schema-done'));
 
@@ -1088,6 +1092,109 @@ describe('PagePanel', () => {
                   }),
                   properties: expect.objectContaining({
                     id: expect.objectContaining({ kind: 'number' }),
+                  }),
+                }),
+              }),
+            }),
+          }),
+        }),
+      }),
+    );
+  });
+
+  it('uses field-based titles when selecting array item global types in extension fields', async () => {
+    const onPatchSchema = vi.fn();
+    const { pluginContext } = createMetadataPluginContext();
+    renderWithSidecar(
+      {
+        id: 'page-1',
+        name: 'Page 1',
+        body: [],
+        state: {
+          employee: {
+            type: 'object',
+            default: {},
+            schema: {
+              kind: 'object',
+              source: { type: 'metadata-table', id: 'employee', label: '员工' },
+              typeRef: {
+                kind: 'metadata-table',
+                id: 'employee',
+                label: '员工',
+                fields: ['id', 'name'],
+              },
+              properties: {
+                id: {
+                  kind: 'number',
+                  source: { type: 'metadata-table', id: 'employee.id', label: '员工ID' },
+                },
+                name: {
+                  kind: 'string',
+                  source: { type: 'metadata-table', id: 'employee.name', label: '姓名' },
+                },
+              },
+            },
+          },
+        },
+      },
+      onPatchSchema,
+      pluginContext,
+    );
+
+    fireEvent.click(screen.getByText('employee'));
+    await screen.findByTestId('page-context-detail-panel');
+    fireEvent.click(screen.getByText('结构'));
+    fireEvent.click(screen.getByTestId('page-context-schema-edit-extension'));
+    fireEvent.change(screen.getByPlaceholderText('字段名'), {
+      target: { value: 'logs' },
+    });
+    fireEvent.click(screen.getByTitle('添加字段'));
+    await screen.findByTestId('page-schema-change-type-logs');
+    fireEvent.click(screen.getByTestId('page-schema-change-type-logs'));
+    fireEvent.change(screen.getByTestId('page-schema-metadata-type'), {
+      target: { value: 'array' },
+    });
+    fireEvent.click(screen.getByTestId('page-schema-metadata-apply'));
+
+    fireEvent.click(screen.getByTestId('page-schema-open-structure-logs'));
+    await screen.findByTestId('page-schema-change-type-logs__0');
+    fireEvent.click(screen.getByTestId('page-schema-change-type-logs__0'));
+
+    expect(screen.getByText('设置字段「logs」的数组元素类型')).toBeInTheDocument();
+    expect(screen.queryByText('logs.item')).not.toBeInTheDocument();
+
+    fireEvent.change(screen.getByTestId('page-schema-metadata-type'), {
+      target: { value: 'metadata-object' },
+    });
+    await waitFor(() => {
+      const select = screen.getByTestId('page-schema-metadata-table') as HTMLSelectElement;
+      expect(select.options.length).toBeGreaterThan(1);
+    });
+    fireEvent.change(screen.getByTestId('page-schema-metadata-table'), {
+      target: { value: 'employee' },
+    });
+    await screen.findByTestId('page-schema-metadata-field-id');
+    fireEvent.click(screen.getByTestId('page-schema-metadata-apply'));
+    fireEvent.click(screen.getByTestId('page-context-schema-done'));
+
+    expect(onPatchSchema).toHaveBeenCalledWith(
+      expect.objectContaining({
+        state: expect.objectContaining({
+          employee: expect.objectContaining({
+            schema: expect.objectContaining({
+              typeRef: expect.objectContaining({
+                kind: 'metadata-table',
+                id: 'employee',
+              }),
+              properties: expect.objectContaining({
+                logs: expect.objectContaining({
+                  kind: 'array',
+                  items: expect.objectContaining({
+                    kind: 'object',
+                    typeRef: expect.objectContaining({
+                      kind: 'metadata-table',
+                      id: 'employee',
+                    }),
                   }),
                 }),
               }),
@@ -1172,14 +1279,14 @@ describe('PagePanel', () => {
     fireEvent.click(screen.getByText('filter'));
     await screen.findByTestId('page-context-detail-panel');
 
-    expect(screen.getByTestId('page-context-default-section')).toHaveTextContent('Default Value');
+    expect(screen.getByTestId('page-context-default-section')).toHaveTextContent('默认值');
     expect(screen.getByTestId('page-context-default-section')).toHaveTextContent('{}');
     expect(screen.getByTestId('page-context-schema-section')).toHaveTextContent(
       'object · 0 fields',
     );
 
     // Clicking Schema now auto-enters edit mode
-    fireEvent.click(screen.getByText('Schema'));
+    fireEvent.click(screen.getByText('结构'));
     const tree = screen.getByTestId('page-context-schema-tree-editor');
     expect(tree).toBeInTheDocument();
     expect(within(tree).queryByText('schema')).not.toBeInTheDocument();
@@ -1207,10 +1314,10 @@ describe('PagePanel', () => {
 
     fireEvent.click(screen.getByText('filter'));
     await screen.findByTestId('page-context-detail-panel');
-    expect(screen.getByText('Schema')).toBeInTheDocument();
+    expect(screen.getByText('结构')).toBeInTheDocument();
     expect(screen.queryByText('Object Fields')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByText('Schema'));
+    fireEvent.click(screen.getByText('结构'));
     expect(screen.getByTestId('page-context-schema-tree-editor')).toBeInTheDocument();
     addSchemaTreeField('keyword');
     await screen.findByTestId('page-schema-type-keyword');
@@ -1263,7 +1370,7 @@ describe('PagePanel', () => {
 
     fireEvent.click(screen.getByText('filter'));
     await screen.findByTestId('page-context-detail-panel');
-    fireEvent.click(screen.getByText('Schema'));
+    fireEvent.click(screen.getByText('结构'));
     fireEvent.change(screen.getByTestId('page-schema-type-user'), {
       target: { value: 'metadata-object' },
     });
@@ -1321,7 +1428,7 @@ describe('PagePanel', () => {
 
     fireEvent.click(screen.getByText('filter'));
     await screen.findByTestId('page-context-detail-panel');
-    fireEvent.click(screen.getByText('Schema'));
+    fireEvent.click(screen.getByText('结构'));
 
     fireEvent.change(screen.getByTestId('page-schema-type-keyword'), {
       target: { value: 'string' },
@@ -1330,8 +1437,8 @@ describe('PagePanel', () => {
 
     fireEvent.click(screen.getByTestId('page-context-schema-cancel'));
     // Schema section is still open but in readonly mode. Close then reopen to auto-edit.
-    fireEvent.click(screen.getByText('Schema')); // close
-    fireEvent.click(screen.getByText('Schema')); // reopen with auto-edit
+    fireEvent.click(screen.getByText('结构')); // close
+    fireEvent.click(screen.getByText('结构')); // reopen with auto-edit
     expect(screen.getByTestId('page-schema-type-keyword')).toHaveValue('any');
     expect(onPatchSchema).not.toHaveBeenCalled();
   });
@@ -1354,7 +1461,7 @@ describe('PagePanel', () => {
 
     fireEvent.click(screen.getByText('filter'));
     await screen.findByTestId('page-context-detail-panel');
-    fireEvent.click(screen.getByText('Schema'));
+    fireEvent.click(screen.getByText('结构'));
 
     addSchemaTreeField('user');
     await screen.findByTestId('page-schema-type-user');
