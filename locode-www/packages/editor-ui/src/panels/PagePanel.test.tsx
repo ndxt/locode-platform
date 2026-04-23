@@ -950,7 +950,7 @@ describe('PagePanel', () => {
     expect(patch.state?.employee?.schema?.properties?.oldField).toBeUndefined();
   });
 
-  it('shows typeRef schemas as fixed global previews until detached', async () => {
+  it('shows typeRef schemas as fixed global previews and keeps fields collapsed by default', async () => {
     const onPatchSchema = vi.fn();
     renderWithSidecar(
       {
@@ -994,39 +994,108 @@ describe('PagePanel', () => {
     expect(screen.getByTestId('schema-source-badge')).toHaveTextContent('全局类型');
     expect(screen.getByTestId('page-context-schema-section')).toHaveTextContent('全局类型');
     expect(screen.queryByTestId('page-context-schema-edit')).not.toBeInTheDocument();
-    expect(screen.getByTestId('page-context-schema-detach')).toBeInTheDocument();
+    expect(screen.getByTestId('page-context-schema-edit-extension')).toBeInTheDocument();
 
     fireEvent.click(screen.getByText('Schema'));
     expect(screen.getByTestId('page-context-schema-type-ref-preview')).toBeInTheDocument();
+    expect(screen.queryByTestId('page-context-schema-type-ref-fields')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('page-context-schema-type-ref-toggle-fields'));
     expect(screen.getByTestId('page-context-schema-type-ref-fields')).toHaveTextContent('id');
     expect(screen.getByTestId('page-context-schema-type-ref-fields')).toHaveTextContent('name');
     expect(screen.queryByTestId('page-context-schema-done')).not.toBeInTheDocument();
+    expect(onPatchSchema).not.toHaveBeenCalled();
+  });
 
-    fireEvent.click(screen.getByTestId('page-context-schema-detach'));
+  it('keeps root typeRef and saves extension fields separately', async () => {
+    const onPatchSchema = vi.fn();
+    const { pluginContext } = createMetadataPluginContext();
+    renderWithSidecar(
+      {
+        id: 'page-1',
+        name: 'Page 1',
+        body: [],
+        state: {
+          employee: {
+            type: 'object',
+            default: {},
+            schema: {
+              kind: 'object',
+              source: { type: 'metadata-table', id: 'employee', label: '员工' },
+              typeRef: {
+                kind: 'metadata-table',
+                id: 'employee',
+                label: '员工',
+                fields: ['id', 'name'],
+              },
+              properties: {
+                id: {
+                  kind: 'number',
+                  source: { type: 'metadata-table', id: 'employee.id', label: '员工ID' },
+                },
+                name: {
+                  kind: 'string',
+                  source: { type: 'metadata-table', id: 'employee.name', label: '姓名' },
+                },
+              },
+            },
+          },
+        },
+      },
+      onPatchSchema,
+      pluginContext,
+    );
+
+    fireEvent.click(screen.getByText('employee'));
+    await screen.findByTestId('page-context-detail-panel');
+    fireEvent.click(screen.getByText('Schema'));
+    fireEvent.click(screen.getByTestId('page-context-schema-edit-extension'));
+    fireEvent.change(screen.getByPlaceholderText('字段名'), {
+      target: { value: 'profile' },
+    });
+    fireEvent.click(screen.getByTitle('添加字段'));
+    await screen.findByTestId('page-schema-type-profile');
+    fireEvent.change(screen.getByTestId('page-schema-type-profile'), {
+      target: { value: 'metadata-object' },
+    });
+    await waitFor(() => {
+      const select = screen.getByTestId('page-schema-metadata-table') as HTMLSelectElement;
+      expect(select.options.length).toBeGreaterThan(1);
+    });
+    fireEvent.change(screen.getByTestId('page-schema-metadata-table'), {
+      target: { value: 'employee' },
+    });
+    await screen.findByTestId('page-schema-metadata-field-id');
+    fireEvent.click(screen.getByTestId('page-schema-metadata-apply'));
+    fireEvent.click(screen.getByTestId('page-context-schema-done'));
 
     expect(onPatchSchema).toHaveBeenCalledWith(
       expect.objectContaining({
         state: expect.objectContaining({
           employee: expect.objectContaining({
             schema: expect.objectContaining({
-              kind: 'object',
-              source: { type: 'manual', id: 'employee' },
+              typeRef: expect.objectContaining({
+                kind: 'metadata-table',
+                id: 'employee',
+              }),
               properties: expect.objectContaining({
                 id: expect.objectContaining({ kind: 'number' }),
                 name: expect.objectContaining({ kind: 'string' }),
+                profile: expect.objectContaining({
+                  kind: 'object',
+                  typeRef: expect.objectContaining({
+                    kind: 'metadata-table',
+                    id: 'employee',
+                  }),
+                  properties: expect.objectContaining({
+                    id: expect.objectContaining({ kind: 'number' }),
+                  }),
+                }),
               }),
             }),
           }),
         }),
       }),
     );
-    const patch = onPatchSchema.mock.calls[0]?.[0] as Partial<PageSchema>;
-    expect(patch.state?.employee?.schema).not.toHaveProperty('typeRef');
-    expect(patch.state?.employee?.schema?.properties?.id?.source).toEqual({
-      type: 'manual',
-      id: 'employee.id',
-    });
-    expect(screen.getByTestId('page-context-schema-done')).toBeInTheDocument();
   });
 
   it('prevents creating duplicate context names', () => {

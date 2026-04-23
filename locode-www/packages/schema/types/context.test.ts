@@ -11,6 +11,7 @@ import {
   mergeContextValueSchema,
   resolveContextSchemaPath,
   resolveContextSchemaPathWithRefs,
+  resolveContextSchemaWithRefs,
   type ContextValueSchema,
 } from './context';
 import { ContextTypeRegistry } from './context-type-registry';
@@ -184,6 +185,17 @@ describe('ContextValueSchema utilities', () => {
         },
       },
     });
+    registry.registerType({
+      ref: { kind: 'metadata-table', id: 'department', label: 'Department' },
+      label: 'Department',
+      schema: {
+        kind: 'object',
+        properties: {
+          code: { kind: 'string' },
+          title: { kind: 'string' },
+        },
+      },
+    });
 
     const roots: Record<string, ContextValueSchema> = {
       state: {
@@ -191,10 +203,19 @@ describe('ContextValueSchema utilities', () => {
         properties: {
           employee: {
             kind: 'object',
-            typeRef: { kind: 'metadata-table', id: 'employee', fields: ['id'] },
+            typeRef: { kind: 'metadata-table', id: 'employee', fields: ['id', 'oldName'] },
             properties: {
               id: { kind: 'number' },
               oldName: { kind: 'string' },
+              note: { kind: 'string', source: { type: 'manual', id: 'employee.note' } },
+              department: {
+                kind: 'object',
+                source: { type: 'manual', id: 'employee.department' },
+                typeRef: { kind: 'metadata-table', id: 'department', fields: ['code'] },
+                properties: {
+                  code: { kind: 'string' },
+                },
+              },
             },
           },
         },
@@ -211,7 +232,48 @@ describe('ContextValueSchema utilities', () => {
       (await resolveContextSchemaPathWithRefs(roots, 'state.employee.oldName', registry)).valid,
     ).toBe(false);
     expect(
+      (await resolveContextSchemaPathWithRefs(roots, 'state.employee.note', registry)).valid,
+    ).toBe(true);
+    expect(
+      (await resolveContextSchemaPathWithRefs(roots, 'state.employee.department.code', registry))
+        .valid,
+    ).toBe(true);
+    expect(
       await isContextSchemaAssignableWithRefs({ kind: 'number' }, employeeIdSchema, registry),
     ).toBe(true);
+  });
+
+  it('keeps referenced fields ahead of conflicting local snapshot fields', async () => {
+    const registry = new ContextTypeRegistry();
+    registry.registerType({
+      ref: { kind: 'metadata-table', id: 'employee', label: 'Employee' },
+      label: 'Employee',
+      schema: {
+        kind: 'object',
+        properties: {
+          id: { kind: 'number' },
+        },
+      },
+    });
+
+    const resolved = await resolveContextSchemaWithRefs(
+      {
+        kind: 'object',
+        typeRef: { kind: 'metadata-table', id: 'employee', fields: ['id'] },
+        properties: {
+          id: { kind: 'string', source: { type: 'manual', id: 'employee.id' } },
+          note: { kind: 'string', source: { type: 'manual', id: 'employee.note' } },
+        },
+      },
+      registry,
+    );
+
+    expect(resolved).toMatchObject({
+      kind: 'object',
+      properties: {
+        id: { kind: 'number' },
+        note: { kind: 'string' },
+      },
+    });
   });
 });

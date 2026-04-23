@@ -184,7 +184,7 @@ function applyLocalSchemaAnnotations(
   resolvedSchema: ContextValueSchema,
   referenceSchema: ContextValueSchema,
 ): ContextValueSchema {
-  return {
+  const next: ContextValueSchema = {
     ...resolvedSchema,
     ...(referenceSchema.description ? { description: referenceSchema.description } : {}),
     ...(referenceSchema.source ? { source: { ...referenceSchema.source } } : {}),
@@ -192,6 +192,32 @@ function applyLocalSchemaAnnotations(
     ...(referenceSchema.required !== undefined ? { required: referenceSchema.required } : {}),
     ...(referenceSchema.nullable !== undefined ? { nullable: referenceSchema.nullable } : {}),
   };
+
+  if (next.kind === 'object' && referenceSchema.kind === 'object') {
+    const referenceProperties = referenceSchema.properties ?? {};
+    const resolvedProperties = next.properties ?? {};
+    const requestedRefFields = new Set(referenceSchema.typeRef?.fields ?? []);
+    const localExtensionEntries = Object.entries(referenceProperties).filter(([key, child]) => {
+      if (key in resolvedProperties || requestedRefFields.has(key)) {
+        return false;
+      }
+      if (requestedRefFields.size > 0) {
+        return true;
+      }
+      return child.source?.type === 'manual';
+    });
+
+    if (localExtensionEntries.length > 0) {
+      next.properties = {
+        ...resolvedProperties,
+        ...Object.fromEntries(
+          localExtensionEntries.map(([key, value]) => [key, cloneContextValueSchema(value)]),
+        ),
+      };
+    }
+  }
+
+  return next;
 }
 
 function toLowerCamelIdentifier(value: string): string {

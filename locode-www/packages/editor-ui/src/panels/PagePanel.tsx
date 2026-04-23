@@ -26,7 +26,6 @@ import {
   inferContextSchemaFromType,
   inferContextValueSchemaFromValue,
   mergeContextValueSchema,
-  type ContextSchemaSource,
   type ContextValueSchema,
   type ContextValueSchemaKind,
   type PageSchema,
@@ -40,6 +39,10 @@ import { usePageDebugStore } from '../store/pageDebugStore';
 import { useDiagnosticStore } from '../store/diagnosticStore';
 import { ExpressionInput } from '@shenbi/expression-input';
 import { createContextSchemaForKind, getContextSchemaSummary } from '../context-schema-editor';
+import {
+  getContextTypeRefDisplayLabel,
+  getContextTypeRefKindLabel,
+} from '../context-schema-ref-utils';
 import { mergePageContextValueSchemaWithDefaultValue } from './page-context-schema-merge';
 import { createTableStateContextPreset } from './page-context-schema-presets';
 import { countContextReferences } from './context-reference-count';
@@ -200,91 +203,6 @@ function createSchemaForTypedDefault(
     createContextSchemaForKind(kind, { type: 'manual', id }),
     inferContextValueSchemaFromValue(defaultValue, { type: 'default-value', id }),
   );
-}
-
-const GLOBAL_TYPE_SOURCE_TYPES = new Set<ContextSchemaSource['type']>([
-  'metadata-table',
-  'gateway-node',
-  'request',
-  'api-return',
-  'component',
-]);
-
-function getTypeRefSourceLabel(schema: ContextValueSchema): string {
-  switch (schema.typeRef?.kind) {
-    case 'metadata-table':
-      return '元数据表';
-    case 'gateway-input':
-      return 'Gateway 入参';
-    case 'gateway-output':
-      return 'Gateway 返回';
-    case 'component-state':
-      return '组件状态';
-    case 'page-state':
-      return '页面状态';
-    case 'page-param':
-      return '页面参数';
-    case 'method-param':
-      return '方法入参';
-    case 'method-return':
-      return '方法返回';
-    case 'custom':
-      return '自定义类型';
-    default:
-      return '全局类型';
-  }
-}
-
-function getTypeRefDisplayLabel(schema: ContextValueSchema): string {
-  return (
-    schema.typeRef?.label ??
-    schema.source?.label ??
-    schema.typeRef?.id ??
-    schema.source?.id ??
-    '未命名类型'
-  );
-}
-
-function shouldDetachGlobalSource(source: ContextSchemaSource | undefined): boolean {
-  return Boolean(source && GLOBAL_TYPE_SOURCE_TYPES.has(source.type));
-}
-
-function createDetachedSchemaSource(rootId: string, path: readonly string[]): ContextSchemaSource {
-  return {
-    type: 'manual',
-    id: path.length > 0 ? `${rootId}.${path.join('.')}` : rootId,
-  };
-}
-
-function detachContextSchemaFromTypeRef(
-  schema: ContextValueSchema,
-  rootId: string,
-  path: readonly string[] = [],
-): ContextValueSchema {
-  const next = cloneContextValueSchema(schema);
-  if (next.typeRef) {
-    delete next.typeRef;
-  }
-  if (path.length === 0 || shouldDetachGlobalSource(next.source)) {
-    next.source = createDetachedSchemaSource(rootId, path);
-  }
-  if (next.kind === 'object' && next.properties) {
-    next.properties = Object.fromEntries(
-      Object.entries(next.properties).map(([key, child]) => [
-        key,
-        detachContextSchemaFromTypeRef(child, rootId, [...path, key]),
-      ]),
-    );
-  }
-  if (next.kind === 'array' && next.items) {
-    next.items = detachContextSchemaFromTypeRef(next.items, rootId, [...path, '[]']);
-  }
-  if (next.oneOf) {
-    next.oneOf = next.oneOf.map((option, index) =>
-      detachContextSchemaFromTypeRef(option, rootId, [...path, `oneOf${index}`]),
-    );
-  }
-  return next;
 }
 
 type ContextCreateTarget = 'state' | 'param';
@@ -1171,26 +1089,6 @@ function VariableEditorPanel({
     setSchemaDraft(cloneContextValueSchema(nextContextSchema));
   };
 
-  const handleDetachSchemaTypeRef = () => {
-    if (!localSchema.typeRef) {
-      return;
-    }
-    if (localDefaultResult.error) {
-      setDefaultValueOpen(true);
-      return;
-    }
-
-    const detachedSchema = detachContextSchemaFromTypeRef(localSchema, name);
-    const nextContextSchema = commitContextValue(detachedSchema, localDefaultResult.value);
-    dirtyRef.current = false;
-    setMetadataTypePicking(false);
-    setPendingMetadataSchema(null);
-    setSchemaOpen(true);
-    setSchemaEditing(true);
-    setLocalSchema(cloneContextValueSchema(nextContextSchema));
-    setSchemaDraft(cloneContextValueSchema(nextContextSchema));
-  };
-
   useEffect(() => {
     if (!schemaEditing) {
       setSchemaDraft(cloneContextValueSchema(localSchema));
@@ -1370,24 +1268,10 @@ function VariableEditorPanel({
                   完成
                 </button>
               </div>
-            ) : schemaHasTypeRef ? (
-              onPatchSchema ? (
-                <button
-                  type="button"
-                  data-testid="page-context-schema-detach"
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    handleDetachSchemaTypeRef();
-                  }}
-                  className="rounded px-1.5 py-0.5 text-[11px] text-primary hover:bg-primary/10"
-                >
-                  转为自定义结构
-                </button>
-              ) : null
             ) : (
               <button
                 type="button"
-                data-testid="page-context-schema-edit"
+                data-testid={schemaHasTypeRef ? 'page-context-schema-edit-extension' : 'page-context-schema-edit'}
                 onClick={(event) => {
                   event.stopPropagation();
                   setSchemaDraft(cloneContextValueSchema(localSchema));
@@ -1396,7 +1280,7 @@ function VariableEditorPanel({
                 }}
                 className="rounded px-1.5 py-0.5 text-[11px] text-primary hover:bg-primary/10"
               >
-                编辑
+                {schemaHasTypeRef ? '编辑扩展' : '编辑'}
               </button>
             )
           }
@@ -1501,7 +1385,7 @@ function EmptyHint({ text }: { text: string }) {
 function SchemaSourceBadge({ schema }: { schema: ContextValueSchema }) {
   const source = schema.source;
   if (schema.typeRef) {
-    const label = getTypeRefDisplayLabel(schema);
+    const label = getContextTypeRefDisplayLabel(schema);
     return (
       <div
         data-testid="schema-source-badge"
@@ -1511,7 +1395,9 @@ function SchemaSourceBadge({ schema }: { schema: ContextValueSchema }) {
           <Link size={12} />
           <span>全局类型</span>
         </span>
-        <span className="shrink-0 text-primary/70">{getTypeRefSourceLabel(schema)}</span>
+        <span className="shrink-0 text-primary/70">
+          {getContextTypeRefKindLabel(schema.typeRef)}
+        </span>
         <span className="truncate text-primary/80">{label}</span>
       </div>
     );

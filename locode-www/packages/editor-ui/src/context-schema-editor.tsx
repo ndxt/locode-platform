@@ -6,6 +6,7 @@ import type {
   ContextValueSchemaKind,
 } from '@shenbi/schema';
 import { cloneContextValueSchema } from '@shenbi/schema';
+import { getContextSchemaRefSummary } from './context-schema-ref-utils';
 
 export interface ContextSchemaField {
   name: string;
@@ -48,13 +49,7 @@ function isComplexSchema(schema: ContextValueSchema): boolean {
 export function getContextSchemaSummary(schema: ContextValueSchema | undefined): string {
   const safeSchema = schema ?? { kind: 'any' };
   if (safeSchema.typeRef) {
-    const count =
-      safeSchema.kind === 'object'
-        ? Object.keys(safeSchema.properties ?? {}).length
-        : safeSchema.kind === 'array'
-          ? 1
-          : 0;
-    return count > 0 ? `全局类型 · ${count} ${count === 1 ? 'field' : 'fields'}` : '全局类型';
+    return getContextSchemaRefSummary(safeSchema);
   }
   if (safeSchema.kind === 'object') {
     const count = Object.keys(safeSchema.properties ?? {}).length;
