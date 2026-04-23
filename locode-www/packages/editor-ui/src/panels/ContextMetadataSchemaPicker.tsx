@@ -3,9 +3,11 @@ import { Search } from 'lucide-react';
 import type {
   ContextValueSchema,
   ContextValueSchemaKind,
+  ContextTypeRefKind,
   ContractCommandEnumOption,
   ContractCommandEnumResult,
 } from '@shenbi/schema';
+import { cloneContextValueSchema } from '@shenbi/schema';
 import {
   createMetadataObjectContextSchema,
   getMetadataSchemaFields,
@@ -13,9 +15,7 @@ import {
 
 export const METADATA_OBJECT_TYPE_VALUE = 'metadata-object';
 
-export type ContextSchemaTypeValue =
-  | ContextValueSchemaKind
-  | typeof METADATA_OBJECT_TYPE_VALUE;
+export type ContextSchemaTypeValue = ContextValueSchemaKind | typeof METADATA_OBJECT_TYPE_VALUE;
 
 export type HostCommandExecute = (commandId: string, payload?: unknown) => Promise<unknown>;
 
@@ -36,7 +36,7 @@ export const CONTEXT_SCHEMA_TYPE_OPTIONS: Array<{
   label: string;
 }> = [
   ...BASIC_CONTEXT_SCHEMA_TYPE_OPTIONS,
-  { value: METADATA_OBJECT_TYPE_VALUE, label: '元数据对象' },
+  { value: METADATA_OBJECT_TYPE_VALUE, label: '全局类型' },
 ];
 
 export function getHostCommandExecute(pluginContext: unknown): HostCommandExecute | undefined {
@@ -46,6 +46,9 @@ export function getHostCommandExecute(pluginContext: unknown): HostCommandExecut
 }
 
 export function getSchemaTypePickerValue(schema: ContextValueSchema): ContextSchemaTypeValue {
+  if (schema.typeRef) {
+    return METADATA_OBJECT_TYPE_VALUE;
+  }
   if (schema.kind === 'object' && schema.source?.type === 'metadata-table') {
     return METADATA_OBJECT_TYPE_VALUE;
   }
@@ -56,28 +59,24 @@ export function getSchemaTypePickerValue(schema: ContextValueSchema): ContextSch
 }
 
 function isEnumPrimitiveValue(value: unknown): value is string | number | boolean {
-  return (
-    typeof value === 'string'
-    || typeof value === 'number'
-    || typeof value === 'boolean'
-  );
+  return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean';
 }
 
 function isCommandEnumOption(value: unknown): value is ContractCommandEnumOption {
   return Boolean(
-    value
-      && typeof value === 'object'
-      && 'value' in value
-      && isEnumPrimitiveValue((value as { value?: unknown }).value)
-      && typeof (value as { label?: unknown }).label === 'string',
+    value &&
+    typeof value === 'object' &&
+    'value' in value &&
+    isEnumPrimitiveValue((value as { value?: unknown }).value) &&
+    typeof (value as { label?: unknown }).label === 'string',
   );
 }
 
 function normalizeCommandEnumResult(value: unknown): ContractCommandEnumResult {
   if (
-    !value
-    || typeof value !== 'object'
-    || !Array.isArray((value as { options?: unknown[] }).options)
+    !value ||
+    typeof value !== 'object' ||
+    !Array.isArray((value as { options?: unknown[] }).options)
   ) {
     return { options: [] };
   }
@@ -97,10 +96,80 @@ function normalizeCommandEnumResult(value: unknown): ContractCommandEnumResult {
 
 export function isContextValueSchema(value: unknown): value is ContextValueSchema {
   return Boolean(
-    value
-      && typeof value === 'object'
-      && typeof (value as { kind?: unknown }).kind === 'string',
+    value && typeof value === 'object' && typeof (value as { kind?: unknown }).kind === 'string',
   );
+}
+
+function getPluginFilesystem(
+  pluginContext: unknown,
+): { queryFileOptions?: ((type: 'api') => any[]) | undefined } | undefined {
+  return (
+    pluginContext as
+      | { filesystem?: { queryFileOptions?: ((type: 'api') => any[]) | undefined } }
+      | undefined
+  )?.filesystem;
+}
+
+function normalizeGatewayOptions(pluginContext: unknown): ContractCommandEnumOption[] {
+  const options = getPluginFilesystem(pluginContext)?.queryFileOptions?.('api') ?? [];
+  return options
+    .map((option: any): ContractCommandEnumOption | null => {
+      const value = option?.rawValue ?? option?.value ?? option?.id ?? option?.path;
+      const label = option?.label ?? option?.name ?? option?.path ?? value;
+      if (typeof value !== 'string' || !value.trim()) {
+        return null;
+      }
+      return {
+        value,
+        label: String(label || value),
+        ...(typeof option?.groupLabel === 'string' ? { groupLabel: option.groupLabel } : {}),
+      };
+    })
+    .filter((option): option is ContractCommandEnumOption => Boolean(option));
+}
+
+function isGatewaySchemaResult(value: unknown): value is {
+  fileId?: string | undefined;
+  fileName?: string | undefined;
+  inputSchema?: Record<string, ContextValueSchema> | undefined;
+  outputSchema?: ContextValueSchema | undefined;
+} {
+  return Boolean(value && typeof value === 'object');
+}
+
+function createGatewayTypeSchema(
+  gatewayResult: {
+    fileId?: string | undefined;
+    fileName?: string | undefined;
+    inputSchema?: Record<string, ContextValueSchema> | undefined;
+    outputSchema?: ContextValueSchema | undefined;
+  },
+  gatewayFileId: string,
+  refKind: Extract<ContextTypeRefKind, 'gateway-input' | 'gateway-output'>,
+): ContextValueSchema | null {
+  const id = gatewayResult.fileId || gatewayFileId;
+  const label = gatewayResult.fileName || gatewayFileId;
+  if (refKind === 'gateway-input') {
+    return {
+      kind: 'object',
+      properties: Object.fromEntries(
+        Object.entries(gatewayResult.inputSchema ?? {}).map(([key, value]) => [
+          key,
+          cloneContextValueSchema(value),
+        ]),
+      ),
+      source: { type: 'request', id, label },
+      typeRef: { kind: 'gateway-input', id, label },
+    };
+  }
+  if (!gatewayResult.outputSchema) {
+    return null;
+  }
+  return {
+    ...cloneContextValueSchema(gatewayResult.outputSchema),
+    source: { type: 'api-return', id, label },
+    typeRef: { kind: 'gateway-output', id, label },
+  };
 }
 
 export function ContextSchemaTypeSelect({
@@ -130,6 +199,155 @@ export function ContextSchemaTypeSelect({
         </option>
       ))}
     </select>
+  );
+}
+
+function ContextGatewaySchemaPicker({
+  executeCommand,
+  pluginContext,
+  mode,
+  onSchemaChange,
+  testIdPrefix,
+}: {
+  executeCommand?: HostCommandExecute | undefined;
+  pluginContext?: unknown;
+  mode: 'gateway-input' | 'gateway-output';
+  onSchemaChange: (schema: ContextValueSchema | null) => void;
+  testIdPrefix: string;
+}) {
+  const [selectedGatewayId, setSelectedGatewayId] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const gatewayOptions = useMemo(() => normalizeGatewayOptions(pluginContext), [pluginContext]);
+
+  useEffect(() => {
+    if (!selectedGatewayId) {
+      setError(null);
+      onSchemaChange(null);
+      return undefined;
+    }
+    if (!executeCommand) {
+      setError('当前宿主命令服务不可用');
+      onSchemaChange(null);
+      return undefined;
+    }
+
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+    void Promise.resolve(
+      executeCommand('locode.schema.resolveGatewaySchema', { fileId: selectedGatewayId }),
+    )
+      .then((result) => {
+        if (cancelled) return;
+        if (!isGatewaySchemaResult(result)) {
+          setError('接口 Schema 无效');
+          onSchemaChange(null);
+          return;
+        }
+        const nextSchema = createGatewayTypeSchema(result, selectedGatewayId, mode);
+        if (!nextSchema) {
+          setError('接口 Schema 无有效返回类型');
+          onSchemaChange(null);
+          return;
+        }
+        onSchemaChange(nextSchema);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setError('接口 Schema 加载失败');
+        onSchemaChange(null);
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [executeCommand, mode, onSchemaChange, selectedGatewayId]);
+
+  return (
+    <div className="flex min-h-0 flex-col gap-2">
+      <select
+        data-testid={`${testIdPrefix}-gateway`}
+        value={selectedGatewayId}
+        onChange={(event) => setSelectedGatewayId(event.target.value)}
+        className="h-[28px] w-full rounded border border-border-ide bg-bg-sidebar px-2 py-1 text-[11px] leading-4 outline-none focus:border-primary"
+      >
+        <option value="">{loading ? '加载接口 Schema 中...' : '选择 Gateway 接口'}</option>
+        {gatewayOptions.map((option) => (
+          <option
+            key={String(option.value)}
+            value={String(option.value)}
+            disabled={option.disabled}
+          >
+            {option.groupLabel ? `${option.groupLabel} / ${option.label}` : option.label}
+          </option>
+        ))}
+      </select>
+      {!loading && gatewayOptions.length === 0 ? (
+        <div className="rounded border border-border-ide/60 bg-bg-sidebar/40 px-2 py-4 text-center text-[11px] text-text-secondary/70">
+          暂无可用 Gateway 接口
+        </div>
+      ) : null}
+      {error ? <div className="text-[10px] text-danger">{error}</div> : null}
+    </div>
+  );
+}
+
+export function ContextTypePicker({
+  executeCommand,
+  pluginContext,
+  onSchemaChange,
+  testIdPrefix = 'context-type',
+  fieldListClassName = 'max-h-[260px] min-h-[120px]',
+}: {
+  executeCommand?: HostCommandExecute | undefined;
+  pluginContext?: unknown;
+  onSchemaChange: (schema: ContextValueSchema | null) => void;
+  testIdPrefix?: string | undefined;
+  fieldListClassName?: string | undefined;
+}) {
+  const [category, setCategory] = useState<'metadata-table' | 'gateway-input' | 'gateway-output'>(
+    'metadata-table',
+  );
+
+  useEffect(() => {
+    onSchemaChange(null);
+  }, [category, onSchemaChange]);
+
+  return (
+    <div className="flex min-h-0 flex-col gap-2">
+      <select
+        data-testid={`${testIdPrefix}-category`}
+        value={category}
+        onChange={(event) => setCategory(event.target.value as typeof category)}
+        className="h-[28px] w-full rounded border border-border-ide bg-bg-sidebar px-2 py-1 text-[11px] leading-4 outline-none focus:border-primary"
+      >
+        <option value="metadata-table">元数据表</option>
+        <option value="gateway-input">Gateway 入参</option>
+        <option value="gateway-output">Gateway 返回</option>
+      </select>
+      {category === 'metadata-table' ? (
+        <ContextMetadataSchemaPicker
+          executeCommand={executeCommand}
+          onSchemaChange={onSchemaChange}
+          testIdPrefix={testIdPrefix}
+          fieldListClassName={fieldListClassName}
+        />
+      ) : (
+        <ContextGatewaySchemaPicker
+          executeCommand={executeCommand}
+          pluginContext={pluginContext}
+          mode={category}
+          onSchemaChange={onSchemaChange}
+          testIdPrefix={testIdPrefix}
+        />
+      )}
+    </div>
   );
 }
 
@@ -165,9 +383,9 @@ export function ContextMetadataSchemaPicker({
     }
     return metadataFields.filter((field) => {
       return (
-        field.key.toLowerCase().includes(query)
-        || (field.label ?? '').toLowerCase().includes(query)
-        || (field.description ?? '').toLowerCase().includes(query)
+        field.key.toLowerCase().includes(query) ||
+        (field.label ?? '').toLowerCase().includes(query) ||
+        (field.description ?? '').toLowerCase().includes(query)
       );
     });
   }, [fieldSearch, metadataFields]);
@@ -271,11 +489,13 @@ export function ContextMetadataSchemaPicker({
         onChange={(event) => setSelectedTableId(event.target.value)}
         className="h-[28px] w-full rounded border border-border-ide bg-bg-sidebar px-2 py-1 text-[11px] leading-4 outline-none focus:border-primary"
       >
-        <option value="">
-          {tableOptionsLoading ? '加载元数据表中...' : '选择元数据表'}
-        </option>
+        <option value="">{tableOptionsLoading ? '加载元数据表中...' : '选择元数据表'}</option>
         {tableOptions.map((option) => (
-          <option key={String(option.value)} value={String(option.value)} disabled={option.disabled}>
+          <option
+            key={String(option.value)}
+            value={String(option.value)}
+            disabled={option.disabled}
+          >
             {option.groupLabel ? `${option.groupLabel} / ${option.label}` : option.label}
           </option>
         ))}
@@ -306,7 +526,9 @@ export function ContextMetadataSchemaPicker({
             <button
               type="button"
               data-testid={`${testIdPrefix}-select-all`}
-              onClick={() => setSelectedFieldKeys(new Set(metadataFields.map((field) => field.key)))}
+              onClick={() =>
+                setSelectedFieldKeys(new Set(metadataFields.map((field) => field.key)))
+              }
               className="h-[24px] rounded px-1.5 text-[10px] text-primary hover:bg-primary/10"
             >
               全选
@@ -358,7 +580,9 @@ export function ContextMetadataSchemaPicker({
                   />
                   <span className="min-w-0 flex-1">
                     <span className="flex min-w-0 items-center gap-1.5">
-                      <span className="truncate font-mono text-[11px] text-primary">{field.key}</span>
+                      <span className="truncate font-mono text-[11px] text-primary">
+                        {field.key}
+                      </span>
                       <span className="shrink-0 rounded bg-text-primary/5 px-1 text-[10px] text-text-secondary">
                         {field.schema.kind}
                       </span>

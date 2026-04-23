@@ -16,7 +16,7 @@ import { createContextSchemaForKind, normalizeContextFieldName } from '../contex
 import {
   CONTEXT_SCHEMA_TYPE_OPTIONS,
   METADATA_OBJECT_TYPE_VALUE,
-  ContextMetadataSchemaPicker,
+  ContextTypePicker,
   getHostCommandExecute,
   getSchemaTypePickerValue,
   type ContextSchemaTypeValue,
@@ -116,6 +116,7 @@ function cloneMetadata(schema: ContextValueSchema | undefined): Partial<ContextV
   return {
     ...(schema.description ? { description: schema.description } : {}),
     ...(schema.source ? { source: { ...schema.source } } : {}),
+    ...(schema.typeRef ? { typeRef: cloneContextValueSchema(schema).typeRef } : {}),
     ...(schema.required !== undefined ? { required: schema.required } : {}),
     ...(schema.allowUnknownChildren !== undefined
       ? { allowUnknownChildren: schema.allowUnknownChildren }
@@ -359,7 +360,9 @@ export function PageContextSchemaTreeEditor({
   const [error, setError] = useState<string | null>(null);
   const [arrayItemFieldName, setArrayItemFieldName] = useState('');
   const [metadataTargetPath, setMetadataTargetPath] = useState<CompactPathSegment[] | null>(null);
-  const [pendingMetadataSchema, setPendingMetadataSchema] = useState<ContextValueSchema | null>(null);
+  const [pendingMetadataSchema, setPendingMetadataSchema] = useState<ContextValueSchema | null>(
+    null,
+  );
   const executeCommand = getHostCommandExecute(pluginContext);
   const compactTree = useMemo(() => contextSchemaToCompactTree(safeSchema), [safeSchema]);
 
@@ -602,11 +605,7 @@ export function PageContextSchemaTreeEditor({
           <span className="text-[10px] text-text-secondary">Item Type</span>
           <select
             data-testid="page-schema-array-item-type"
-            value={
-              safeSchema.items
-                ? getSchemaTypePickerValue(safeSchema.items)
-                : 'any'
-            }
+            value={safeSchema.items ? getSchemaTypePickerValue(safeSchema.items) : 'any'}
             onChange={(event) => {
               handleKindChange([0], event.target.value as ContextSchemaTypeValue);
             }}
@@ -653,7 +652,7 @@ export function PageContextSchemaTreeEditor({
         >
           <div className="flex items-center justify-between gap-2">
             <span className="min-w-0 truncate text-[11px] font-medium text-text-secondary">
-              元数据对象 · {formatCompactPath(metadataTargetPath)}
+              全局类型 · {formatCompactPath(metadataTargetPath)}
             </span>
             <button
               type="button"
@@ -666,8 +665,9 @@ export function PageContextSchemaTreeEditor({
               取消
             </button>
           </div>
-          <ContextMetadataSchemaPicker
+          <ContextTypePicker
             executeCommand={executeCommand}
+            pluginContext={pluginContext}
             onSchemaChange={setPendingMetadataSchema}
             testIdPrefix="page-schema-metadata"
             fieldListClassName="max-h-[180px] min-h-[96px]"

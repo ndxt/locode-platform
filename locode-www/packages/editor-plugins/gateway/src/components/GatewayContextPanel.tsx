@@ -1,13 +1,6 @@
 import React from 'react';
-import { useDiagnosticStore } from '@shenbi/editor-ui';
-import {
-  ChevronDown,
-  ChevronRight,
-  Check,
-  Plus,
-  Trash2,
-  X,
-} from 'lucide-react';
+import { ContextTypePicker, useDiagnosticStore } from '@shenbi/editor-ui';
+import { ChevronDown, ChevronRight, Check, Plus, Trash2, X } from 'lucide-react';
 import {
   inferContextValueSchemaFromValue,
   mergeContextValueSchema,
@@ -110,7 +103,10 @@ function SchemaTree({
         <SchemaTree key={key} schema={value} depth={depth + 1} name={key} />
       ))}
       {schema.allowUnknownChildren ? (
-        <div className="gateway-context__field gateway-context__field--wildcard" style={{ paddingLeft: (depth + 1) * 14 }}>
+        <div
+          className="gateway-context__field gateway-context__field--wildcard"
+          style={{ paddingLeft: (depth + 1) * 14 }}
+        >
           <span className="gateway-context__field-name">*</span>
           <span className="gateway-context__field-type">any</span>
         </div>
@@ -131,10 +127,24 @@ function GatewayParamsEditor() {
   const [newKey, setNewKey] = React.useState('');
   const [newDefault, setNewDefault] = React.useState('');
   const [newKind, setNewKind] = React.useState<ContextValueSchemaKind>('string');
+  const [useGlobalType, setUseGlobalType] = React.useState(false);
+  const [newGlobalSchema, setNewGlobalSchema] = React.useState<ContextValueSchema | null>(null);
+  const executeCommand = React.useMemo(
+    () =>
+      sidebarState.pluginContext?.commands?.execute
+        ? async (commandId: string, payload?: unknown) =>
+            sidebarState.pluginContext!.commands!.execute(commandId, payload)
+        : undefined,
+    [sidebarState.pluginContext],
+  );
 
   const commitParam = () => {
     const key = newKey.trim();
-    if (!key || !sidebarState.onDocumentParamsChange || !sidebarState.onDocumentContextSchemaChange) {
+    if (
+      !key ||
+      !sidebarState.onDocumentParamsChange ||
+      !sidebarState.onDocumentContextSchemaChange
+    ) {
       return;
     }
     const value = parseDefaultInput(newDefault);
@@ -142,12 +152,13 @@ function GatewayParamsEditor() {
       ...params,
       [key]: value,
     };
+    const manualSchema = mergeContextValueSchema(
+      { kind: newKind, source: { type: 'manual', id: key, label: key } },
+      inferContextValueSchemaFromValue(value, { type: 'default-value', id: key }),
+    );
     const nextParamSchema = {
       ...paramSchema,
-      [key]: mergeContextValueSchema(
-        { kind: newKind, source: { type: 'manual', id: key, label: key } },
-        inferContextValueSchemaFromValue(value, { type: 'default-value', id: key }),
-      ),
+      [key]: useGlobalType && newGlobalSchema ? newGlobalSchema : manualSchema,
     };
     sidebarState.onDocumentParamsChange(nextParams);
     sidebarState.onDocumentContextSchemaChange({
@@ -158,6 +169,8 @@ function GatewayParamsEditor() {
     setNewKey('');
     setNewDefault('');
     setNewKind('string');
+    setUseGlobalType(false);
+    setNewGlobalSchema(null);
   };
 
   const deleteParam = (key: string) => {
@@ -242,9 +255,12 @@ function GatewayParamsEditor() {
               value={newKind}
               onChange={(event) => setNewKind(event.target.value as ContextValueSchemaKind)}
               className="gateway-context__input"
+              disabled={useGlobalType}
             >
               {EDITABLE_CONTEXT_KINDS.map((kind) => (
-                <option key={kind} value={kind}>{schemaTypeLabel(kind)}</option>
+                <option key={kind} value={kind}>
+                  {schemaTypeLabel(kind)}
+                </option>
               ))}
             </select>
             <input
@@ -253,6 +269,17 @@ function GatewayParamsEditor() {
               placeholder="默认值"
               className="gateway-context__input"
             />
+            <button
+              type="button"
+              className="gateway-context__icon-btn"
+              onClick={() => {
+                setUseGlobalType((value) => !value);
+                setNewGlobalSchema(null);
+              }}
+              title="选择全局类型"
+            >
+              T
+            </button>
             <button
               type="button"
               className="gateway-context__icon-btn"
@@ -265,11 +292,22 @@ function GatewayParamsEditor() {
               type="button"
               className="gateway-context__icon-btn"
               onClick={commitParam}
-              disabled={!newKey.trim()}
+              disabled={!newKey.trim() || (useGlobalType && !newGlobalSchema)}
               title="保存"
             >
               <Check size={13} />
             </button>
+            {useGlobalType ? (
+              <div className="gateway-context__param-type-picker">
+                <ContextTypePicker
+                  executeCommand={executeCommand}
+                  pluginContext={sidebarState.pluginContext}
+                  onSchemaChange={setNewGlobalSchema}
+                  testIdPrefix="gateway-param-type"
+                  fieldListClassName="max-h-[160px] min-h-[88px]"
+                />
+              </div>
+            ) : null}
           </div>
         ) : null}
       </div>
@@ -289,7 +327,9 @@ function ContextGroupCard({
   const [expanded, setExpanded] = React.useState(defaultExpanded);
 
   return (
-    <div className={`gateway-context__group${errorCount > 0 ? ' gateway-context__group--error' : ''}`}>
+    <div
+      className={`gateway-context__group${errorCount > 0 ? ' gateway-context__group--error' : ''}`}
+    >
       <button
         type="button"
         className="gateway-context__group-header"
@@ -304,9 +344,7 @@ function ContextGroupCard({
             <span className="gateway-context__group-subtitle">{group.subtitle}</span>
           ) : null}
         </span>
-        {errorCount > 0 ? (
-          <span className="gateway-context__badge">{errorCount}</span>
-        ) : null}
+        {errorCount > 0 ? <span className="gateway-context__badge">{errorCount}</span> : null}
       </button>
       {expanded ? (
         <div className="gateway-context__group-body">
@@ -362,8 +400,8 @@ export function GatewayContextPanel() {
   const diagnosticProjection = useDiagnosticStore.getState().getFileProjection(fileId);
   const fileLevelErrorCount = Math.max(
     0,
-    diagnosticProjection.fileErrorCount
-      - Object.values(diagnosticProjection.nodeErrorCount).reduce((sum, count) => sum + count, 0),
+    diagnosticProjection.fileErrorCount -
+      Object.values(diagnosticProjection.nodeErrorCount).reduce((sum, count) => sum + count, 0),
   );
 
   return (
@@ -386,13 +424,17 @@ export function GatewayContextPanel() {
       <div className="gateway-sidebar__section">
         <div className="gateway-sidebar__section-title">在线节点上下文</div>
         <div className="gateway-context">
-          {projection.nodeGroups.length > 0 ? projection.nodeGroups.map((group) => (
-            <ContextGroupCard
-              key={group.id}
-              group={group}
-              errorCount={group.nodeId ? diagnosticProjection.nodeErrorCount[group.nodeId] ?? 0 : 0}
-            />
-          )) : (
+          {projection.nodeGroups.length > 0 ? (
+            projection.nodeGroups.map((group) => (
+              <ContextGroupCard
+                key={group.id}
+                group={group}
+                errorCount={
+                  group.nodeId ? (diagnosticProjection.nodeErrorCount[group.nodeId] ?? 0) : 0
+                }
+              />
+            ))
+          ) : (
             <div className="gateway-sidebar__empty">当前主链上还没有可推导的节点上下文。</div>
           )}
         </div>
@@ -406,7 +448,9 @@ export function GatewayContextPanel() {
               <ContextGroupCard
                 key={group.id}
                 group={group}
-                errorCount={group.nodeId ? diagnosticProjection.nodeErrorCount[group.nodeId] ?? 0 : 0}
+                errorCount={
+                  group.nodeId ? (diagnosticProjection.nodeErrorCount[group.nodeId] ?? 0) : 0
+                }
               />
             ))}
           </div>

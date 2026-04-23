@@ -1,7 +1,10 @@
 import type {
   Action,
   ActionChain,
+  ContextSchemaTypeResolver,
   ContextValueSchema,
+  ContextTypeRef,
+  MethodDef,
   PageSchema,
   SchemaNode,
   StateFieldDef,
@@ -19,6 +22,7 @@ import {
   inferContextValueSchemaFromValue,
   isExpressionString,
   mergeContextValueSchema,
+  resolveContextSchemaWithRefs,
   resolveContextSchemaPath,
 } from '@shenbi/schema';
 import type {
@@ -30,6 +34,11 @@ import type {
 import { getPluginStorageAccess } from '@shenbi/editor-plugin-api';
 import { collectComponentBindingDiagnostics } from './componentDataBindingChecker';
 import { resolveGatewaySchema } from './cross-file-schema-resolver';
+import {
+  createEditorContextTypeRegistry,
+  getMissingContextTypeRefFields,
+  readContextTypeRefSnapshot,
+} from './context-type-resolver';
 
 interface PageReferenceIndex {
   stateRoots: Set<string>;
@@ -48,6 +57,13 @@ interface PageReferenceIndex {
 
 interface ActionSchemaContext {
   extraRoots?: Record<string, ContextValueSchema> | undefined;
+}
+
+interface ContextTypeRefDiagnosticTarget {
+  schema: ContextValueSchema;
+  schemaPath: string;
+  reference: string;
+  scope: string;
 }
 
 export const PAGE_SCHEMA_DIAGNOSTIC_PROVIDER_ID = 'shenbi.diagnostics.page-schema';
@@ -120,13 +136,7 @@ function expandContextSchemaPaths(
     return;
   }
   if (schema.kind === 'array' && schema.items) {
-    expandContextSchemaPaths(
-      schema.items,
-      `${prefix}.0`,
-      output,
-      maxDepth,
-      currentDepth + 1,
-    );
+    expandContextSchemaPaths(schema.items, `${prefix}.0`, output, maxDepth, currentDepth + 1);
     if (schema.items.kind === 'object') {
       for (const [key, nestedSchema] of Object.entries(schema.items.properties ?? {})) {
         expandContextSchemaPaths(
@@ -267,11 +277,14 @@ function buildActionSchemaRoots(
   const datasourceProperties: Record<string, ContextValueSchema> = Object.fromEntries(
     Object.keys(schema.dataSources ?? {}).map((key) => [
       key,
-      createObjectContextSchema({
-        data: createAnyContextSchema('datasource data'),
-        loading: { kind: 'boolean' },
-        error: createAnyContextSchema('datasource error'),
-      }, { allowUnknownChildren: true }),
+      createObjectContextSchema(
+        {
+          data: createAnyContextSchema('datasource data'),
+          loading: { kind: 'boolean' },
+          error: createAnyContextSchema('datasource error'),
+        },
+        { allowUnknownChildren: true },
+      ),
     ]),
   );
 
@@ -286,6 +299,86 @@ function buildActionSchemaRoots(
     ),
     ds: createObjectContextSchema(datasourceProperties, { allowUnknownChildren: true }),
     ...(schemaContext.extraRoots ?? {}),
+  };
+}
+
+async function resolveSchemaRecordRefs(
+  record: Record<string, ContextValueSchema> | undefined,
+  resolver: ContextSchemaTypeResolver | undefined,
+): Promise<Record<string, ContextValueSchema> | undefined> {
+  if (!record) {
+    return undefined;
+  }
+  const entries = await Promise.all(
+    Object.entries(record).map(
+      async ([key, value]) => [key, await resolveContextSchemaWithRefs(value, resolver)] as const,
+    ),
+  );
+  return Object.fromEntries(
+    entries.filter((entry): entry is readonly [string, ContextValueSchema] => Boolean(entry[1])),
+  );
+}
+
+async function resolvePageSchemaContextRefs(
+  schema: PageSchema,
+  resolver: ContextSchemaTypeResolver | undefined,
+): Promise<PageSchema> {
+  if (!resolver) {
+    return schema;
+  }
+  const state = Object.fromEntries(
+    await Promise.all(
+      Object.entries(schema.state ?? {}).map(async ([key, value]) => {
+        const fieldDef = value as StateFieldDef;
+        const nextFieldDef: StateFieldDef = { ...fieldDef };
+        if (fieldDef.schema) {
+          const resolvedSchema = await resolveContextSchemaWithRefs(fieldDef.schema, resolver);
+          if (resolvedSchema) {
+            nextFieldDef.schema = resolvedSchema;
+          }
+        }
+        return [key, nextFieldDef] as const;
+      }),
+    ),
+  );
+  const paramsSchema = await resolveSchemaRecordRefs(schema.paramsSchema, resolver);
+  const methods = Object.fromEntries(
+    await Promise.all(
+      Object.entries(schema.methods ?? {}).map(
+        async ([methodName, methodDef]) =>
+          [
+            methodName,
+            await (async (): Promise<MethodDef> => {
+              const nextMethodDef: MethodDef = { ...methodDef };
+              if (methodDef.paramSchema) {
+                const resolvedParamSchema = await resolveSchemaRecordRefs(
+                  methodDef.paramSchema,
+                  resolver,
+                );
+                if (resolvedParamSchema) {
+                  nextMethodDef.paramSchema = resolvedParamSchema;
+                }
+              }
+              if (methodDef.returnSchema) {
+                const resolvedReturnSchema = await resolveContextSchemaWithRefs(
+                  methodDef.returnSchema,
+                  resolver,
+                );
+                if (resolvedReturnSchema) {
+                  nextMethodDef.returnSchema = resolvedReturnSchema;
+                }
+              }
+              return nextMethodDef;
+            })(),
+          ] as const,
+      ),
+    ),
+  );
+  return {
+    ...schema,
+    ...(Object.keys(state).length > 0 ? { state } : {}),
+    ...(paramsSchema ? { paramsSchema } : {}),
+    ...(Object.keys(methods).length > 0 ? { methods } : {}),
   };
 }
 
@@ -312,10 +405,7 @@ function resolveActionValueSchema(
   return inferContextValueSchemaFromValue(value);
 }
 
-function getStatePathSchema(
-  schema: PageSchema,
-  statePath: string,
-): ContextValueSchema | undefined {
+function getStatePathSchema(schema: PageSchema, statePath: string): ContextValueSchema | undefined {
   const roots = buildActionSchemaRoots(schema, undefined);
   const resolved = resolveContextSchemaPath(roots, `state.${statePath}`);
   return resolved.valid ? resolved.schema : undefined;
@@ -500,10 +590,7 @@ function resolveMethodActionPath(
   return normalizeActionPathFromSchemaPath(suffix);
 }
 
-function resolveFieldKey(
-  actionSchemaPath: string,
-  schemaPath: string,
-): string | undefined {
+function resolveFieldKey(actionSchemaPath: string, schemaPath: string): string | undefined {
   if (!schemaPath || schemaPath === actionSchemaPath) {
     return undefined;
   }
@@ -514,7 +601,10 @@ function resolveFieldKey(
   if (!suffix.startsWith('.')) {
     return undefined;
   }
-  const candidate = suffix.slice(1).split(/[.[\]]/)[0]?.trim();
+  const candidate = suffix
+    .slice(1)
+    .split(/[.[\]]/)[0]
+    ?.trim();
   return candidate || undefined;
 }
 
@@ -529,11 +619,9 @@ function buildAnchors(
   const resolvedActionPath = actionSchemaPath
     ? resolveMethodActionPath(methodKey, actionSchemaPath)
     : undefined;
-  const resolvedFieldKey = fieldKey ?? (
-    actionSchemaPath && schemaPath
-      ? resolveFieldKey(actionSchemaPath, schemaPath)
-      : undefined
-  );
+  const resolvedFieldKey =
+    fieldKey ??
+    (actionSchemaPath && schemaPath ? resolveFieldKey(actionSchemaPath, schemaPath) : undefined);
   if (!methodKey && !resolvedActionPath && !resolvedFieldKey && !nodeId) {
     return undefined;
   }
@@ -546,10 +634,7 @@ function buildAnchors(
   };
 }
 
-function addDiagnostic(
-  bucket: Map<string, EditorDiagnostic>,
-  diagnostic: EditorDiagnostic,
-): void {
+function addDiagnostic(bucket: Map<string, EditorDiagnostic>, diagnostic: EditorDiagnostic): void {
   bucket.set(diagnostic.id, diagnostic);
 }
 
@@ -564,13 +649,7 @@ function createDiagnostic(
   anchors?: EditorDiagnosticAnchor | undefined,
   typeContext?: EditorDiagnostic['typeContext'] | undefined,
 ): EditorDiagnostic {
-  const id = [
-    context.file.id,
-    code,
-    schemaPath ?? '',
-    reference,
-    scope,
-  ].join(':');
+  const id = [context.file.id, code, schemaPath ?? '', reference, scope].join(':');
   return {
     id,
     level: 'error',
@@ -586,6 +665,149 @@ function createDiagnostic(
       page,
     },
   };
+}
+
+function formatContextTypeRef(typeRef: ContextTypeRef): string {
+  return `${typeRef.kind}:${typeRef.id}`;
+}
+
+function collectContextTypeRefTargetsFromSchema(
+  schema: ContextValueSchema | undefined,
+  schemaPath: string,
+  reference: string,
+  scope: string,
+  output: ContextTypeRefDiagnosticTarget[],
+): void {
+  if (!schema) {
+    return;
+  }
+  if (schema.typeRef) {
+    output.push({ schema, schemaPath, reference, scope });
+  }
+  if (schema.kind === 'object') {
+    for (const [key, child] of Object.entries(schema.properties ?? {})) {
+      collectContextTypeRefTargetsFromSchema(
+        child,
+        `${schemaPath}.properties.${key}`,
+        `${reference}.${key}`,
+        scope,
+        output,
+      );
+    }
+  }
+  if (schema.kind === 'array' && schema.items) {
+    collectContextTypeRefTargetsFromSchema(
+      schema.items,
+      `${schemaPath}.items`,
+      `${reference}.0`,
+      scope,
+      output,
+    );
+  }
+  for (let index = 0; index < (schema.oneOf ?? []).length; index += 1) {
+    collectContextTypeRefTargetsFromSchema(
+      schema.oneOf?.[index],
+      `${schemaPath}.oneOf[${index}]`,
+      reference,
+      scope,
+      output,
+    );
+  }
+}
+
+function collectPageContextTypeRefTargets(schema: PageSchema): ContextTypeRefDiagnosticTarget[] {
+  const output: ContextTypeRefDiagnosticTarget[] = [];
+  for (const [key, value] of Object.entries(schema.state ?? {})) {
+    collectContextTypeRefTargetsFromSchema(
+      (value as StateFieldDef | undefined)?.schema,
+      `state.${key}.schema`,
+      `state.${key}`,
+      'state',
+      output,
+    );
+  }
+  for (const [key, value] of Object.entries(schema.paramsSchema ?? {})) {
+    collectContextTypeRefTargetsFromSchema(
+      value,
+      `paramsSchema.${key}`,
+      `params.${key}`,
+      'params',
+      output,
+    );
+  }
+  for (const [methodName, methodDef] of Object.entries(schema.methods ?? {})) {
+    for (const [paramName, paramSchema] of Object.entries(methodDef.paramSchema ?? {})) {
+      collectContextTypeRefTargetsFromSchema(
+        paramSchema,
+        `methods.${methodName}.paramSchema.${paramName}`,
+        `params.${paramName}`,
+        `method:${methodName}`,
+        output,
+      );
+    }
+    collectContextTypeRefTargetsFromSchema(
+      methodDef.returnSchema,
+      `methods.${methodName}.returnSchema`,
+      `methods.${methodName}.return`,
+      `method:${methodName}`,
+      output,
+    );
+  }
+  return output;
+}
+
+async function collectContextTypeRefDiagnostics(
+  context: DiagnosticProviderContext,
+  schema: PageSchema,
+  page: string,
+  output: Map<string, EditorDiagnostic>,
+): Promise<void> {
+  if (!context.pluginContext) {
+    return;
+  }
+  const resolver = createEditorContextTypeRegistry(context);
+  const seen = new Set<string>();
+  for (const target of collectPageContextTypeRefTargets(schema)) {
+    const typeRef = target.schema.typeRef;
+    if (!typeRef) {
+      continue;
+    }
+    const key = `${target.schemaPath}:${formatContextTypeRef(typeRef)}`;
+    if (seen.has(key)) {
+      continue;
+    }
+    seen.add(key);
+    const resolved = await readContextTypeRefSnapshot(resolver, typeRef);
+    if (!resolved) {
+      addDiagnostic(
+        output,
+        createDiagnostic(
+          context,
+          'CONTEXT_TYPE_REF_NOT_FOUND',
+          `Global context type cannot be resolved: ${formatContextTypeRef(typeRef)}`,
+          target.reference,
+          target.scope,
+          page,
+          target.schemaPath,
+        ),
+      );
+      continue;
+    }
+    for (const missingField of getMissingContextTypeRefFields(resolved, typeRef)) {
+      addDiagnostic(
+        output,
+        createDiagnostic(
+          context,
+          'CONTEXT_TYPE_REF_FIELD_NOT_FOUND',
+          `Global context type field no longer exists: ${missingField}`,
+          `${target.reference}.${missingField}`,
+          target.scope,
+          page,
+          target.schemaPath,
+        ),
+      );
+    }
+  }
 }
 
 function validateReference(
@@ -643,14 +865,7 @@ function scanExpressions(
           scope,
           page,
           schemaPath,
-          buildAnchors(
-            context.file.id,
-            methodKey,
-            actionSchemaPath,
-            schemaPath,
-            undefined,
-            nodeId,
-          ),
+          buildAnchors(context.file.id, methodKey, actionSchemaPath, schemaPath, undefined, nodeId),
         ),
       );
     }
@@ -735,13 +950,24 @@ async function walkActionChain(
             scope,
             page,
             `${actionPath}.key`,
-            buildAnchors(context.file.id, methodKey, actionPath, `${actionPath}.key`, 'key', nodeId),
+            buildAnchors(
+              context.file.id,
+              methodKey,
+              actionPath,
+              `${actionPath}.key`,
+              'key',
+              nodeId,
+            ),
           ),
         );
       }
       const targetSchema = normalizedKey ? getStatePathSchema(schema, normalizedKey) : undefined;
       const actualSchema = resolveActionValueSchema(action.value, actionRoots);
-      const mismatches = collectContextSchemaTypeMismatches(actualSchema, targetSchema, `state.${normalizedKey}`);
+      const mismatches = collectContextSchemaTypeMismatches(
+        actualSchema,
+        targetSchema,
+        `state.${normalizedKey}`,
+      );
       if (normalizedKey && mismatches.length > 0) {
         addDiagnostic(
           output,
@@ -753,7 +979,14 @@ async function walkActionChain(
             scope,
             page,
             `${actionPath}.value`,
-            buildAnchors(context.file.id, methodKey, actionPath, `${actionPath}.value`, 'value', nodeId),
+            buildAnchors(
+              context.file.id,
+              methodKey,
+              actionPath,
+              `${actionPath}.value`,
+              'value',
+              nodeId,
+            ),
             {
               actual: actualSchema,
               expected: targetSchema,
@@ -777,7 +1010,14 @@ async function walkActionChain(
             scope,
             page,
             `${actionPath}.name`,
-            buildAnchors(context.file.id, methodKey, actionPath, `${actionPath}.name`, 'name', nodeId),
+            buildAnchors(
+              context.file.id,
+              methodKey,
+              actionPath,
+              `${actionPath}.name`,
+              'name',
+              nodeId,
+            ),
           ),
         );
       }
@@ -810,7 +1050,11 @@ async function walkActionChain(
             continue;
           }
           const actualSchema = resolveActionValueSchema(paramValue, actionRoots);
-          const mismatches = collectContextSchemaTypeMismatches(actualSchema, expectedSchema, paramKey);
+          const mismatches = collectContextSchemaTypeMismatches(
+            actualSchema,
+            expectedSchema,
+            paramKey,
+          );
           if (mismatches.length > 0) {
             addDiagnostic(
               output,
@@ -851,7 +1095,14 @@ async function walkActionChain(
                 scope,
                 page,
                 `${actionPath}.params`,
-                buildAnchors(context.file.id, methodKey, actionPath, `${actionPath}.params`, 'params', nodeId),
+                buildAnchors(
+                  context.file.id,
+                  methodKey,
+                  actionPath,
+                  `${actionPath}.params`,
+                  'params',
+                  nodeId,
+                ),
                 { expected: expectedSchema },
               ),
             );
@@ -888,7 +1139,8 @@ async function walkActionChain(
 
     let gatewayOutputSchema: ContextValueSchema | undefined;
     if (action.type === 'callGateway') {
-      const gatewayFileId = typeof action.gatewayFileId === 'string' ? action.gatewayFileId.trim() : '';
+      const gatewayFileId =
+        typeof action.gatewayFileId === 'string' ? action.gatewayFileId.trim() : '';
       if (!gatewayFileId) {
         addDiagnostic(
           output,
@@ -917,7 +1169,12 @@ async function walkActionChain(
           : undefined;
         if (
           !isExpressionString(gatewayFileId) &&
-          !(filesystem?.queryFileOptions?.('api') ?? []).some((opt) => opt.rawValue === gatewayFileId || opt.path === gatewayFileId || opt.path === gatewayPath)
+          !(filesystem?.queryFileOptions?.('api') ?? []).some(
+            (opt) =>
+              opt.rawValue === gatewayFileId ||
+              opt.path === gatewayFileId ||
+              opt.path === gatewayPath,
+          )
         ) {
           addDiagnostic(
             output,
@@ -971,7 +1228,11 @@ async function walkActionChain(
               continue;
             }
             const actualSchema = resolveActionValueSchema(paramValue, actionRoots);
-            const mismatches = collectContextSchemaTypeMismatches(actualSchema, expectedSchema, paramKey);
+            const mismatches = collectContextSchemaTypeMismatches(
+              actualSchema,
+              expectedSchema,
+              paramKey,
+            );
             if (mismatches.length > 0) {
               addDiagnostic(
                 output,
@@ -1013,7 +1274,14 @@ async function walkActionChain(
                   scope,
                   page,
                   `${actionPath}.params`,
-                  buildAnchors(context.file.id, methodKey, actionPath, `${actionPath}.params`, 'params', nodeId),
+                  buildAnchors(
+                    context.file.id,
+                    methodKey,
+                    actionPath,
+                    `${actionPath}.params`,
+                    'params',
+                    nodeId,
+                  ),
                   {
                     expected: expectedSchema,
                     sourceFileId: gatewaySchema.fileId,
@@ -1043,7 +1311,14 @@ async function walkActionChain(
             scope,
             page,
             `${actionPath}.data`,
-            buildAnchors(context.file.id, methodKey, actionPath, `${actionPath}.data`, 'data', nodeId),
+            buildAnchors(
+              context.file.id,
+              methodKey,
+              actionPath,
+              `${actionPath}.data`,
+              'data',
+              nodeId,
+            ),
             {
               actual: dataSchema,
               expected,
@@ -1085,12 +1360,14 @@ async function walkActionChain(
         nestedExtraRoots.response = gatewayOutputSchema;
       }
       if (action.type === 'loop' && subChainName === 'body') {
-        const itemKey = typeof action.itemKey === 'string' && action.itemKey.trim()
-          ? action.itemKey.trim()
-          : 'item';
-        const indexKey = typeof action.indexKey === 'string' && action.indexKey.trim()
-          ? action.indexKey.trim()
-          : 'index';
+        const itemKey =
+          typeof action.itemKey === 'string' && action.itemKey.trim()
+            ? action.itemKey.trim()
+            : 'item';
+        const indexKey =
+          typeof action.indexKey === 'string' && action.indexKey.trim()
+            ? action.indexKey.trim()
+            : 'index';
         nestedExtraRoots[itemKey] = loopItemSchema ?? createAnyContextSchema('loop item');
         nestedExtraRoots[indexKey] = { kind: 'number' };
       }
@@ -1190,11 +1467,7 @@ function walkSchemaNodes(
 
   if (isRecord(input.slots)) {
     for (const [slotName, slotValue] of Object.entries(input.slots)) {
-      walkSchemaNodes(
-        toSchemaNodeInput(slotValue),
-        `${basePath}.slots.${slotName}`,
-        visitor,
-      );
+      walkSchemaNodes(toSchemaNodeInput(slotValue), `${basePath}.slots.${slotName}`, visitor);
     }
   }
 
@@ -1223,10 +1496,14 @@ export async function collectPageSchemaDiagnostics(
     return [];
   }
 
-  const schema = context.content;
-  const page = buildPageLabel(schema, context);
+  const rawSchema = context.content;
+  const page = buildPageLabel(rawSchema, context);
+  const typeResolver = context.pluginContext ? createEditorContextTypeRegistry(context) : undefined;
+  const schema = await resolvePageSchemaContextRefs(rawSchema, typeResolver);
   const referenceIndex = buildReferenceIndex(schema);
   const diagnostics = new Map<string, EditorDiagnostic>();
+
+  await collectContextTypeRefDiagnostics(context, rawSchema, page, diagnostics);
 
   for (const [methodName, methodDef] of Object.entries(schema.methods ?? {})) {
     await walkActionChain(
@@ -1369,19 +1646,21 @@ export async function collectPageSchemaDiagnostics(
     }
     const treeId = toTreeNodeId(nodePath);
     for (const [eventName, actionChain] of Object.entries(events)) {
-      bodyEventWalks.push(walkActionChain(
-        actionChain as ActionChain,
-        `event:${node.component}#${eventName}`,
-        `${nodePath}.events.${eventName}`,
-        undefined,
-        schema,
-        page,
-        context,
-        referenceIndex,
-        {},
-        treeId,
-        diagnostics,
-      ));
+      bodyEventWalks.push(
+        walkActionChain(
+          actionChain as ActionChain,
+          `event:${node.component}#${eventName}`,
+          `${nodePath}.events.${eventName}`,
+          undefined,
+          schema,
+          page,
+          context,
+          referenceIndex,
+          {},
+          treeId,
+          diagnostics,
+        ),
+      );
     }
   });
   await Promise.all(bodyEventWalks);
@@ -1394,19 +1673,21 @@ export async function collectPageSchemaDiagnostics(
     }
     const treeId = toTreeNodeId(nodePath);
     for (const [eventName, actionChain] of Object.entries(events)) {
-      dialogEventWalks.push(walkActionChain(
-        actionChain as ActionChain,
-        `event:${node.component}#${eventName}`,
-        `${nodePath}.events.${eventName}`,
-        undefined,
-        schema,
-        page,
-        context,
-        referenceIndex,
-        {},
-        treeId,
-        diagnostics,
-      ));
+      dialogEventWalks.push(
+        walkActionChain(
+          actionChain as ActionChain,
+          `event:${node.component}#${eventName}`,
+          `${nodePath}.events.${eventName}`,
+          undefined,
+          schema,
+          page,
+          context,
+          referenceIndex,
+          {},
+          treeId,
+          diagnostics,
+        ),
+      );
     }
   });
   await Promise.all(dialogEventWalks);

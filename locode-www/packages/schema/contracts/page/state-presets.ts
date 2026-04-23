@@ -275,6 +275,13 @@ export function buildPresetFromTemplate(
     schema: {
       kind: 'object',
       source: { type: 'component', id: template.id, label: template.label },
+      typeRef: {
+        kind: 'component-state',
+        id: template.id,
+        label: template.label,
+        fields: [...selectedFieldKeys],
+        ...(rowSchema?.typeRef ? { params: { rowTypeRef: rowSchema.typeRef } } : {}),
+      },
       properties,
     },
   };
@@ -284,7 +291,5 @@ export function buildPresetFromTemplate(
  * Get the default selected field keys for a template.
  */
 export function getDefaultSelectedFieldKeys(template: StatePresetTemplate): Set<string> {
-  return new Set(
-    template.fields.filter((field) => field.defaultOn).map((field) => field.key),
-  );
+  return new Set(template.fields.filter((field) => field.defaultOn).map((field) => field.key));
 }

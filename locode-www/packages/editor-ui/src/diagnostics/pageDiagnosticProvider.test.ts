@@ -86,8 +86,7 @@ describe('collectPageSchemaDiagnostics', () => {
     expect(diagnostics.some((item) => item.code === 'FETCH_DATASOURCE_NOT_FOUND')).toBe(true);
     expect(
       diagnostics.some(
-        (item) =>
-          item.code === 'EXPR_REF_NOT_FOUND' && item.chain.reference === 'params.missingId',
+        (item) => item.code === 'EXPR_REF_NOT_FOUND' && item.chain.reference === 'params.missingId',
       ),
     ).toBe(true);
     const expressionDiagnostic = diagnostics.find(
@@ -203,22 +202,27 @@ describe('collectPageSchemaDiagnostics', () => {
 
     expect(
       diagnostics.some(
-        (item) => item.code === 'EXPR_REF_NOT_FOUND' && item.chain.reference === 'params.filters.status',
+        (item) =>
+          item.code === 'EXPR_REF_NOT_FOUND' && item.chain.reference === 'params.filters.status',
       ),
     ).toBe(false);
     expect(
       diagnostics.some(
-        (item) => item.code === 'SET_STATE_KEY_NOT_FOUND' && item.chain.reference === 'state.form.user.id',
+        (item) =>
+          item.code === 'SET_STATE_KEY_NOT_FOUND' && item.chain.reference === 'state.form.user.id',
       ),
     ).toBe(false);
     expect(
       diagnostics.some(
-        (item) => item.code === 'SET_STATE_KEY_NOT_FOUND' && item.chain.reference === 'state.form.user.missing',
+        (item) =>
+          item.code === 'SET_STATE_KEY_NOT_FOUND' &&
+          item.chain.reference === 'state.form.user.missing',
       ),
     ).toBe(true);
     expect(
       diagnostics.some(
-        (item) => item.code === 'EXPR_REF_NOT_FOUND' && item.chain.reference === 'params.payload.missing',
+        (item) =>
+          item.code === 'EXPR_REF_NOT_FOUND' && item.chain.reference === 'params.payload.missing',
       ),
     ).toBe(true);
   });
@@ -265,15 +269,13 @@ describe('collectPageSchemaDiagnostics', () => {
     ).toBe(true);
     expect(
       diagnostics.some(
-        (item) =>
-          item.code === 'CALL_METHOD_NOT_FOUND' && item.chain.scope === 'lifecycle:onLoad',
+        (item) => item.code === 'CALL_METHOD_NOT_FOUND' && item.chain.scope === 'lifecycle:onLoad',
       ),
     ).toBe(true);
     expect(
       diagnostics.some(
         (item) =>
-          item.code === 'FETCH_DATASOURCE_NOT_FOUND' &&
-          item.chain.scope === 'event:Button#onClick',
+          item.code === 'FETCH_DATASOURCE_NOT_FOUND' && item.chain.scope === 'event:Button#onClick',
       ),
     ).toBe(true);
   });
@@ -358,46 +360,48 @@ describe('collectPageSchemaDiagnostics', () => {
   });
 
   it('会校验 setState/callMethod/loop 的类型约束', async () => {
-    const diagnostics = await collectPageSchemaDiagnostics(createContext({
-      id: 'page-demo',
-      name: 'Demo Page',
-      state: {
-        count: { type: 'number', default: 0 },
-        rows: {
-          type: 'array',
-          default: [{ id: 1 }],
-          schema: {
-            kind: 'array',
-            items: {
-              kind: 'object',
-              properties: {
-                id: { kind: 'number' },
+    const diagnostics = await collectPageSchemaDiagnostics(
+      createContext({
+        id: 'page-demo',
+        name: 'Demo Page',
+        state: {
+          count: { type: 'number', default: 0 },
+          rows: {
+            type: 'array',
+            default: [{ id: 1 }],
+            schema: {
+              kind: 'array',
+              items: {
+                kind: 'object',
+                properties: {
+                  id: { kind: 'number' },
+                },
               },
             },
           },
-        },
-        user: {
-          type: 'object',
-          default: { name: 'Alice' },
-        },
-      },
-      methods: {
-        save: {
-          paramSchema: {
-            id: { kind: 'number', required: true },
+          user: {
+            type: 'object',
+            default: { name: 'Alice' },
           },
-          body: [],
         },
-        submit: {
-          body: [
-            { type: 'setState', key: 'count', value: '{{ state.user.name }}' },
-            { type: 'callMethod', name: 'save', params: { id: '{{ state.user.name }}' } },
-            { type: 'loop', data: '{{ state.user }}', body: [] },
-          ],
+        methods: {
+          save: {
+            paramSchema: {
+              id: { kind: 'number', required: true },
+            },
+            body: [],
+          },
+          submit: {
+            body: [
+              { type: 'setState', key: 'count', value: '{{ state.user.name }}' },
+              { type: 'callMethod', name: 'save', params: { id: '{{ state.user.name }}' } },
+              { type: 'loop', data: '{{ state.user }}', body: [] },
+            ],
+          },
         },
-      },
-      body: [],
-    }));
+        body: [],
+      }),
+    );
 
     expect(diagnostics.some((item) => item.code === 'SET_STATE_TYPE_MISMATCH')).toBe(true);
     expect(diagnostics.some((item) => item.code === 'CALL_METHOD_PARAM_TYPE_MISMATCH')).toBe(true);
@@ -423,9 +427,7 @@ describe('collectPageSchemaDiagnostics', () => {
                   userId: '{{ state.keyword }}',
                   extra: 1,
                 },
-                onSuccess: [
-                  { type: 'setState', key: 'count', value: '{{ response.name }}' },
-                ],
+                onSuccess: [{ type: 'setState', key: 'count', value: '{{ response.name }}' }],
               },
             ],
           },
@@ -471,65 +473,146 @@ describe('collectPageSchemaDiagnostics', () => {
   });
 
   it('会校验 Table/Form 组件绑定规则', async () => {
-    const diagnostics = await collectPageSchemaDiagnostics(createContext({
-      id: 'page-demo',
-      name: 'Demo Page',
-      state: {
-        row: {
-          type: 'object',
-          default: { id: 1 },
+    const diagnostics = await collectPageSchemaDiagnostics(
+      createContext({
+        id: 'page-demo',
+        name: 'Demo Page',
+        state: {
+          row: {
+            type: 'object',
+            default: { id: 1 },
+          },
+          rows: {
+            type: 'array',
+            default: [{ id: 1 }],
+            schema: {
+              kind: 'array',
+              items: {
+                kind: 'object',
+                properties: {
+                  id: { kind: 'number' },
+                },
+              },
+            },
+          },
+          form: {
+            type: 'object',
+            default: { age: '12' },
+          },
         },
-        rows: {
-          type: 'array',
-          default: [{ id: 1 }],
-          schema: {
-            kind: 'array',
-            items: {
+        body: [
+          {
+            id: 'table-1',
+            component: 'Table',
+            props: {
+              dataSource: '{{ state.row }}',
+              columns: [{ title: 'Name', dataIndex: 'name' }],
+            },
+          },
+          {
+            id: 'form-1',
+            component: 'Form',
+            props: {
+              initialValues: '{{ state.form }}',
+            },
+            children: [
+              {
+                component: 'Form.Item',
+                props: { name: 'age' },
+                children: [{ component: 'InputNumber' }],
+              },
+              {
+                component: 'Form.Item',
+                props: { name: 'missing' },
+                children: [{ component: 'Input' }],
+              },
+            ],
+          },
+        ],
+      }),
+    );
+
+    expect(diagnostics.some((item) => item.code === 'TABLE_DATASOURCE_TYPE')).toBe(true);
+    expect(diagnostics.some((item) => item.code === 'FORM_ITEM_VALUE_TYPE_MISMATCH')).toBe(true);
+    expect(diagnostics.some((item) => item.code === 'FORM_ITEM_FIELD_NOT_FOUND')).toBe(true);
+  });
+
+  it('会按 typeRef 解析最新元数据并发现已删除字段引用', async () => {
+    const diagnostics = await collectPageSchemaDiagnostics({
+      ...createContext({
+        id: 'page-demo',
+        name: 'Demo Page',
+        state: {
+          employee: {
+            type: 'object',
+            default: {},
+            schema: {
               kind: 'object',
+              source: { type: 'metadata-table', id: 'employee', label: 'Employee' },
+              typeRef: {
+                kind: 'metadata-table',
+                id: 'employee',
+                label: 'Employee',
+                fields: ['id', 'oldName'],
+              },
               properties: {
                 id: { kind: 'number' },
+                oldName: { kind: 'string' },
               },
             },
           },
         },
-        form: {
-          type: 'object',
-          default: { age: '12' },
-        },
-      },
-      body: [
-        {
-          id: 'table-1',
-          component: 'Table',
-          props: {
-            dataSource: '{{ state.row }}',
-            columns: [{ title: 'Name', dataIndex: 'name' }],
+        methods: {
+          submit: {
+            body: [{ type: 'setState', key: 'employee.id', value: '{{ state.employee.oldName }}' }],
           },
         },
-        {
-          id: 'form-1',
-          component: 'Form',
-          props: {
-            initialValues: '{{ state.form }}',
+        body: [
+          {
+            id: 'form-1',
+            component: 'Form',
+            props: { initialValues: '{{ state.employee }}' },
+            children: [
+              {
+                component: 'Form.Item',
+                props: { name: 'oldName' },
+                children: [{ component: 'Input' }],
+              },
+            ],
           },
-          children: [
-            {
-              component: 'Form.Item',
-              props: { name: 'age' },
-              children: [{ component: 'InputNumber' }],
-            },
-            {
-              component: 'Form.Item',
-              props: { name: 'missing' },
-              children: [{ component: 'Input' }],
-            },
-          ],
+        ],
+      }),
+      pluginContext: {
+        commands: {
+          execute: async (commandId: string) => {
+            if (commandId !== 'locode.database.getMetadataTableSchema') {
+              return undefined;
+            }
+            return {
+              kind: 'object',
+              source: { type: 'metadata-table', id: 'employee', label: 'Employee' },
+              properties: {
+                id: { kind: 'number' },
+              },
+            };
+          },
         },
-      ],
-    }));
+      } as any,
+    });
 
-    expect(diagnostics.some((item) => item.code === 'TABLE_DATASOURCE_TYPE')).toBe(true);
-    expect(diagnostics.some((item) => item.code === 'FORM_ITEM_VALUE_TYPE_MISMATCH')).toBe(true);
+    expect(
+      diagnostics.some(
+        (item) =>
+          item.code === 'CONTEXT_TYPE_REF_FIELD_NOT_FOUND' &&
+          item.chain.reference === 'state.employee.oldName',
+      ),
+    ).toBe(true);
+    expect(
+      diagnostics.some(
+        (item) =>
+          item.code === 'EXPR_REF_NOT_FOUND' && item.chain.reference === 'state.employee.oldName',
+      ),
+    ).toBe(true);
     expect(diagnostics.some((item) => item.code === 'FORM_ITEM_FIELD_NOT_FOUND')).toBe(true);
   });
 

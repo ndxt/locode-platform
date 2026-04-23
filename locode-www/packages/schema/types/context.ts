@@ -28,10 +28,40 @@ export interface ContextSchemaSource {
   description?: string | undefined;
 }
 
+export type ContextTypeRefKind =
+  | 'metadata-table'
+  | 'gateway-input'
+  | 'gateway-output'
+  | 'component-state'
+  | 'page-state'
+  | 'page-param'
+  | 'method-param'
+  | 'method-return'
+  | 'custom';
+
+export type ContextTypeRefParamValue =
+  | string
+  | number
+  | boolean
+  | null
+  | ContextTypeRef
+  | ContextTypeRefParamValue[]
+  | { [key: string]: ContextTypeRefParamValue };
+
+export interface ContextTypeRef {
+  kind: ContextTypeRefKind;
+  id: string;
+  label?: string | undefined;
+  version?: string | undefined;
+  fields?: string[] | undefined;
+  params?: Record<string, ContextTypeRefParamValue> | undefined;
+}
+
 export interface ContextValueSchema {
   kind: ContextValueSchemaKind;
   description?: string | undefined;
   source?: ContextSchemaSource | undefined;
+  typeRef?: ContextTypeRef | undefined;
   properties?: Record<string, ContextValueSchema> | undefined;
   items?: ContextValueSchema | undefined;
   required?: boolean | undefined;
@@ -57,6 +87,12 @@ export interface SchemaTypeMismatch {
 
 const MAX_SCHEMA_RECURSION_DEPTH = 12;
 
+export interface ContextSchemaTypeResolver {
+  resolveTypeRef(
+    typeRef: ContextTypeRef,
+  ): ContextValueSchema | undefined | Promise<ContextValueSchema | undefined>;
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
@@ -69,6 +105,139 @@ function formatSchemaPath(basePath: string | undefined, segment: string): string
     return basePath;
   }
   return `${basePath}.${segment}`;
+}
+
+function cloneContextTypeRefParam(value: ContextTypeRefParamValue): ContextTypeRefParamValue {
+  if (Array.isArray(value)) {
+    return value.map((item) => cloneContextTypeRefParam(item));
+  }
+  if (value && typeof value === 'object') {
+    if (
+      typeof (value as { kind?: unknown }).kind === 'string' &&
+      typeof (value as { id?: unknown }).id === 'string'
+    ) {
+      return cloneContextTypeRef(value as ContextTypeRef);
+    }
+    return Object.fromEntries(
+      Object.entries(value).map(([key, nested]) => [key, cloneContextTypeRefParam(nested)]),
+    );
+  }
+  return value;
+}
+
+export function cloneContextTypeRef(typeRef: ContextTypeRef): ContextTypeRef {
+  return {
+    kind: typeRef.kind,
+    id: typeRef.id,
+    ...(typeRef.label ? { label: typeRef.label } : {}),
+    ...(typeRef.version ? { version: typeRef.version } : {}),
+    ...(typeRef.fields ? { fields: [...typeRef.fields] } : {}),
+    ...(typeRef.params
+      ? {
+          params: Object.fromEntries(
+            Object.entries(typeRef.params).map(([key, value]) => [
+              key,
+              cloneContextTypeRefParam(value),
+            ]),
+          ),
+        }
+      : {}),
+  };
+}
+
+export function isContextTypeRef(value: unknown): value is ContextTypeRef {
+  return Boolean(
+    value &&
+    typeof value === 'object' &&
+    typeof (value as { kind?: unknown }).kind === 'string' &&
+    typeof (value as { id?: unknown }).id === 'string',
+  );
+}
+
+export function getContextTypeRefKey(typeRef: ContextTypeRef): string {
+  const fields = typeRef.fields?.length ? `#${typeRef.fields.join(',')}` : '';
+  const params = typeRef.params ? `?${JSON.stringify(typeRef.params)}` : '';
+  return `${typeRef.kind}:${typeRef.id}${fields}${params}`;
+}
+
+function projectSchemaFields(
+  schema: ContextValueSchema,
+  fields: readonly string[] | undefined,
+): ContextValueSchema {
+  if (!fields || fields.length === 0 || schema.kind !== 'object') {
+    return cloneContextValueSchema(schema);
+  }
+  const fieldSet = new Set(fields);
+  return {
+    ...cloneContextValueSchema(schema),
+    kind: 'object',
+    properties: Object.fromEntries(
+      Object.entries(schema.properties ?? {})
+        .map(([key, value]) => [getProjectedFieldKey(key, value, fieldSet), value] as const)
+        .filter((entry): entry is readonly [string, ContextValueSchema] => Boolean(entry[0]))
+        .map(([key, value]) => [key, cloneContextValueSchema(value)]),
+    ),
+  };
+}
+
+function applyLocalSchemaAnnotations(
+  resolvedSchema: ContextValueSchema,
+  referenceSchema: ContextValueSchema,
+): ContextValueSchema {
+  return {
+    ...resolvedSchema,
+    ...(referenceSchema.description ? { description: referenceSchema.description } : {}),
+    ...(referenceSchema.source ? { source: { ...referenceSchema.source } } : {}),
+    ...(referenceSchema.typeRef ? { typeRef: cloneContextTypeRef(referenceSchema.typeRef) } : {}),
+    ...(referenceSchema.required !== undefined ? { required: referenceSchema.required } : {}),
+    ...(referenceSchema.nullable !== undefined ? { nullable: referenceSchema.nullable } : {}),
+  };
+}
+
+function toLowerCamelIdentifier(value: string): string {
+  const trimmed = value.trim();
+  if (!trimmed) {
+    return trimmed;
+  }
+  if (/^[a-z$][a-zA-Z0-9$]*$/.test(trimmed)) {
+    return trimmed;
+  }
+  const parts = trimmed
+    .split(/[^a-zA-Z0-9]+/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+  if (parts.length === 0) {
+    return trimmed;
+  }
+  const [first = '', ...rest] = parts;
+  return [
+    first.toLowerCase(),
+    ...rest.map((part) => `${part.slice(0, 1).toUpperCase()}${part.slice(1).toLowerCase()}`),
+  ].join('');
+}
+
+function getPropertyNameFromSourceDescription(description: string | undefined): string | undefined {
+  if (!description) {
+    return undefined;
+  }
+  const match = description.match(/(?:^|;\s*)property=([^;]+)/);
+  return match?.[1]?.trim() || undefined;
+}
+
+function getProjectedFieldKey(
+  key: string,
+  schema: ContextValueSchema,
+  fieldSet: ReadonlySet<string>,
+): string | undefined {
+  if (fieldSet.has(key)) {
+    return key;
+  }
+  const propertyName = getPropertyNameFromSourceDescription(schema.source?.description);
+  if (propertyName && fieldSet.has(propertyName)) {
+    return propertyName;
+  }
+  const lowerCamel = toLowerCamelIdentifier(propertyName ?? key);
+  return fieldSet.has(lowerCamel) ? lowerCamel : undefined;
 }
 
 export function createAnyContextSchema(description?: string): ContextValueSchema {
@@ -104,6 +273,7 @@ export function cloneContextValueSchema(schema: ContextValueSchema): ContextValu
   return {
     ...schema,
     ...(schema.source ? { source: { ...schema.source } } : {}),
+    ...(schema.typeRef ? { typeRef: cloneContextTypeRef(schema.typeRef) } : {}),
     ...(schema.properties
       ? {
           properties: Object.fromEntries(
@@ -126,7 +296,9 @@ export function inferContextValueSchemaFromValue(
 ): ContextValueSchema {
   if (Array.isArray(value)) {
     return createArrayContextSchema(
-      value.length > 0 ? inferContextValueSchemaFromValue(value[0], source) : createAnyContextSchema(),
+      value.length > 0
+        ? inferContextValueSchemaFromValue(value[0], source)
+        : createAnyContextSchema(),
       { source },
     );
   }
@@ -177,13 +349,13 @@ export function inferContextSchemaFromType(
 ): ContextValueSchema {
   const normalized = type?.trim().toLowerCase();
   if (
-    normalized === 'string'
-    || normalized === 'number'
-    || normalized === 'boolean'
-    || normalized === 'object'
-    || normalized === 'array'
-    || normalized === 'any'
-    || normalized === 'void'
+    normalized === 'string' ||
+    normalized === 'number' ||
+    normalized === 'boolean' ||
+    normalized === 'object' ||
+    normalized === 'array' ||
+    normalized === 'any' ||
+    normalized === 'void'
   ) {
     if (normalized === 'object') {
       const inferred = inferContextValueSchemaFromValue(fallbackValue);
@@ -219,7 +391,12 @@ export function mergeContextValueSchema(
       ...(next.properties ?? {}),
     };
   }
-  if (next.kind === 'array' && !next.items && inferredSchema.kind === 'array' && inferredSchema.items) {
+  if (
+    next.kind === 'array' &&
+    !next.items &&
+    inferredSchema.kind === 'array' &&
+    inferredSchema.items
+  ) {
     next.items = cloneContextValueSchema(inferredSchema.items);
   }
   return next;
@@ -302,11 +479,93 @@ export function resolveContextSchemaPath(
   return { valid: true, schema: current };
 }
 
+export async function resolveContextSchemaWithRefs(
+  schema: ContextValueSchema | undefined,
+  resolver?: ContextSchemaTypeResolver | undefined,
+  depth = 0,
+): Promise<ContextValueSchema | undefined> {
+  if (!schema) {
+    return undefined;
+  }
+  if (!resolver || depth > MAX_SCHEMA_RECURSION_DEPTH) {
+    return cloneContextValueSchema(schema);
+  }
+
+  let current = cloneContextValueSchema(schema);
+  if (schema.typeRef) {
+    const resolved = await resolver.resolveTypeRef(schema.typeRef);
+    if (resolved) {
+      current = applyLocalSchemaAnnotations(
+        projectSchemaFields(resolved, schema.typeRef.fields),
+        schema,
+      );
+    }
+  }
+
+  if (current.oneOf && current.oneOf.length > 0) {
+    const resolvedOneOf = await Promise.all(
+      current.oneOf.map((item) => resolveContextSchemaWithRefs(item, resolver, depth + 1)),
+    );
+    current.oneOf = resolvedOneOf.filter((item): item is ContextValueSchema => Boolean(item));
+  }
+  if (current.kind === 'object' && current.properties) {
+    const entries = await Promise.all(
+      Object.entries(current.properties).map(
+        async ([key, value]) =>
+          [key, await resolveContextSchemaWithRefs(value, resolver, depth + 1)] as const,
+      ),
+    );
+    current.properties = Object.fromEntries(
+      entries.filter((entry): entry is readonly [string, ContextValueSchema] => Boolean(entry[1])),
+    );
+  }
+  if (current.kind === 'array' && current.items) {
+    current.items = await resolveContextSchemaWithRefs(current.items, resolver, depth + 1);
+  }
+  return current;
+}
+
+export async function resolveContextSchemaRootsWithRefs(
+  roots: Record<string, ContextValueSchema>,
+  resolver?: ContextSchemaTypeResolver | undefined,
+): Promise<Record<string, ContextValueSchema>> {
+  if (!resolver) {
+    return Object.fromEntries(
+      Object.entries(roots).map(([key, value]) => [key, cloneContextValueSchema(value)]),
+    );
+  }
+  const entries = await Promise.all(
+    Object.entries(roots).map(
+      async ([key, value]) => [key, await resolveContextSchemaWithRefs(value, resolver)] as const,
+    ),
+  );
+  return Object.fromEntries(
+    entries.filter((entry): entry is readonly [string, ContextValueSchema] => Boolean(entry[1])),
+  );
+}
+
+export async function resolveContextSchemaPathWithRefs(
+  roots: Record<string, ContextValueSchema>,
+  reference: string,
+  resolver?: ContextSchemaTypeResolver | undefined,
+): Promise<ContextSchemaPathValidationResult> {
+  const resolvedRoots = await resolveContextSchemaRootsWithRefs(roots, resolver);
+  return resolveContextSchemaPath(resolvedRoots, reference);
+}
+
 export function isContextSchemaPathValid(
   roots: Record<string, ContextValueSchema>,
   reference: string,
 ): boolean {
   return resolveContextSchemaPath(roots, reference).valid;
+}
+
+export async function isContextSchemaPathValidWithRefs(
+  roots: Record<string, ContextValueSchema>,
+  reference: string,
+  resolver?: ContextSchemaTypeResolver | undefined,
+): Promise<boolean> {
+  return (await resolveContextSchemaPathWithRefs(roots, reference, resolver)).valid;
 }
 
 function isDictCustomType(customType: string | undefined): boolean {
@@ -328,10 +587,7 @@ function addMismatch(
   });
 }
 
-function enumValuesAssignable(
-  source: ContextValueSchema,
-  target: ContextValueSchema,
-): boolean {
+function enumValuesAssignable(source: ContextValueSchema, target: ContextValueSchema): boolean {
   if (!target.enum || target.enum.length === 0) {
     return true;
   }
@@ -368,10 +624,17 @@ function collectAssignableMismatches(
   }
   if (target.oneOf && target.oneOf.length > 0) {
     const matchesOneTarget = target.oneOf.some(
-      (option) => collectContextSchemaTypeMismatches(source, option, basePath, depth + 1).length === 0,
+      (option) =>
+        collectContextSchemaTypeMismatches(source, option, basePath, depth + 1).length === 0,
     );
     if (!matchesOneTarget) {
-      addMismatch(output, basePath, source, target, 'Source schema does not match any union branch');
+      addMismatch(
+        output,
+        basePath,
+        source,
+        target,
+        'Source schema does not match any union branch',
+      );
     }
     return;
   }
@@ -379,14 +642,25 @@ function collectAssignableMismatches(
     return;
   }
   if (source.nullable && !target.nullable) {
-    addMismatch(output, basePath, source, target, 'Nullable value is not assignable to non-nullable target');
+    addMismatch(
+      output,
+      basePath,
+      source,
+      target,
+      'Nullable value is not assignable to non-nullable target',
+    );
     return;
   }
   if (source.customType || target.customType) {
     if (source.customType === target.customType) {
       return;
     }
-    if (source.customType && !target.customType && isDictCustomType(source.customType) && target.kind === 'string') {
+    if (
+      source.customType &&
+      !target.customType &&
+      isDictCustomType(source.customType) &&
+      target.kind === 'string'
+    ) {
       return;
     }
     if (target.customType) {
@@ -470,11 +744,40 @@ export function isContextSchemaAssignable(
   return collectContextSchemaTypeMismatches(source, target).length === 0;
 }
 
+export async function collectContextSchemaTypeMismatchesWithRefs(
+  source: ContextValueSchema | undefined,
+  target: ContextValueSchema | undefined,
+  resolver?: ContextSchemaTypeResolver | undefined,
+  basePath = '',
+): Promise<SchemaTypeMismatch[]> {
+  const [resolvedSource, resolvedTarget] = await Promise.all([
+    resolveContextSchemaWithRefs(source, resolver),
+    resolveContextSchemaWithRefs(target, resolver),
+  ]);
+  return collectContextSchemaTypeMismatches(resolvedSource, resolvedTarget, basePath);
+}
+
+export async function isContextSchemaAssignableWithRefs(
+  source: ContextValueSchema | undefined,
+  target: ContextValueSchema | undefined,
+  resolver?: ContextSchemaTypeResolver | undefined,
+): Promise<boolean> {
+  return (await collectContextSchemaTypeMismatchesWithRefs(source, target, resolver)).length === 0;
+}
+
 export function isContextSchemaTypeCompatible(
   source: ContextValueSchema | undefined,
   target: ContextValueSchema | undefined,
 ): boolean {
   return isContextSchemaAssignable(source, target);
+}
+
+export async function isContextSchemaTypeCompatibleWithRefs(
+  source: ContextValueSchema | undefined,
+  target: ContextValueSchema | undefined,
+  resolver?: ContextSchemaTypeResolver | undefined,
+): Promise<boolean> {
+  return isContextSchemaAssignableWithRefs(source, target, resolver);
 }
 
 function formatTsPropertyKey(key: string): string {
@@ -510,12 +813,15 @@ export function contextValueSchemaToTypeScript(schema: ContextValueSchema | unde
         break;
       case 'object': {
         const properties = Object.entries(schema.properties ?? {});
-        const objectLiteral = properties.length > 0
-          ? `{ ${properties.map(([key, child]) => {
-              const optional = child.required === false ? '?' : '';
-              return `${formatTsPropertyKey(key)}${optional}: ${contextValueSchemaToTypeScript(child)};`;
-            }).join(' ')} }`
-          : '{}';
+        const objectLiteral =
+          properties.length > 0
+            ? `{ ${properties
+                .map(([key, child]) => {
+                  const optional = child.required === false ? '?' : '';
+                  return `${formatTsPropertyKey(key)}${optional}: ${contextValueSchemaToTypeScript(child)};`;
+                })
+                .join(' ')} }`
+            : '{}';
         typeSource = schema.allowUnknownChildren
           ? `${objectLiteral} & Record<string, any>`
           : objectLiteral;
@@ -538,4 +844,28 @@ export function generateContextDeclarationFromRoots(
   return Object.entries(roots)
     .map(([name, schema]) => contextSchemaToTypeScript(name, schema))
     .join('\n');
+}
+
+export function collectContextTypeRefs(
+  schema: ContextValueSchema | undefined,
+  output: ContextTypeRef[] = [],
+): ContextTypeRef[] {
+  if (!schema) {
+    return output;
+  }
+  if (schema.typeRef) {
+    output.push(cloneContextTypeRef(schema.typeRef));
+  }
+  if (schema.kind === 'object') {
+    for (const child of Object.values(schema.properties ?? {})) {
+      collectContextTypeRefs(child, output);
+    }
+  }
+  if (schema.kind === 'array') {
+    collectContextTypeRefs(schema.items, output);
+  }
+  for (const option of schema.oneOf ?? []) {
+    collectContextTypeRefs(option, output);
+  }
+  return output;
 }

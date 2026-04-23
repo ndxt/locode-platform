@@ -17,7 +17,9 @@ import {
   Component,
   Braces,
 } from 'lucide-react';
-const LogicOverlay = React.lazy(() => import('@shenbi/editor-plugin-logic-flow').then(m => ({ default: m.LogicOverlay })));
+const LogicOverlay = React.lazy(() =>
+  import('@shenbi/editor-plugin-logic-flow').then((m) => ({ default: m.LogicOverlay })),
+);
 import { useTranslation } from '@shenbi/i18n';
 import {
   cloneContextValueSchema,
@@ -36,19 +38,14 @@ import {
 import { usePageDebugStore } from '../store/pageDebugStore';
 import { useDiagnosticStore } from '../store/diagnosticStore';
 import { ExpressionInput } from '@shenbi/expression-input';
-import {
-  createContextSchemaForKind,
-  getContextSchemaSummary,
-} from '../context-schema-editor';
+import { createContextSchemaForKind, getContextSchemaSummary } from '../context-schema-editor';
 import { mergePageContextValueSchemaWithDefaultValue } from './page-context-schema-merge';
-import {
-  createTableStateContextPreset,
-} from './page-context-schema-presets';
+import { createTableStateContextPreset } from './page-context-schema-presets';
 import { countContextReferences } from './context-reference-count';
 import { PageContextSchemaTreeEditor } from './PageContextSchemaTreeEditor';
 import {
-  ContextMetadataSchemaPicker,
   ContextSchemaTypeSelect,
+  ContextTypePicker,
   METADATA_OBJECT_TYPE_VALUE,
   getHostCommandExecute,
   getSchemaTypePickerValue,
@@ -122,9 +119,7 @@ function parseTypedDefaultInput(
   }
   if (kind === 'number') {
     const value = Number(trimmed);
-    return Number.isFinite(value)
-      ? { value }
-      : { value: 0, error: '请输入有效数字' };
+    return Number.isFinite(value) ? { value } : { value: 0, error: '请输入有效数字' };
   }
   if (kind === 'boolean') {
     if (trimmed === 'true') {
@@ -192,10 +187,7 @@ function getParamContextSchema(
 }
 
 function getStateContextSchema(def: StateFieldDef | undefined): ContextValueSchema {
-  return mergeContextValueSchema(
-    def?.schema,
-    inferContextSchemaFromType(def?.type, def?.default),
-  );
+  return mergeContextValueSchema(def?.schema, inferContextSchemaFromType(def?.type, def?.default));
 }
 
 function createSchemaForTypedDefault(
@@ -212,10 +204,8 @@ function createSchemaForTypedDefault(
 type ContextCreateTarget = 'state' | 'param';
 
 function formatMethodIo(method: MethodDef): string {
-  const paramsCount = new Set([
-    ...(method.params ?? []),
-    ...Object.keys(method.paramSchema ?? {}),
-  ]).size;
+  const paramsCount = new Set([...(method.params ?? []), ...Object.keys(method.paramSchema ?? {})])
+    .size;
   const returnKind = method.returnSchema?.kind ?? 'void';
   return `${paramsCount} params -> ${returnKind}`;
 }
@@ -274,13 +264,19 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
     setActiveParamKey(null);
   };
 
-  const handleQueryBreakpoint = useCallback((actionKey: string) => {
-    return Boolean(breakpointMap[actionKey]);
-  }, [breakpointMap]);
+  const handleQueryBreakpoint = useCallback(
+    (actionKey: string) => {
+      return Boolean(breakpointMap[actionKey]);
+    },
+    [breakpointMap],
+  );
 
-  const handleToggleBreakpoint = useCallback((actionKey: string) => {
-    toggleBreakpoint(debugFileId, actionKey);
-  }, [debugFileId, toggleBreakpoint]);
+  const handleToggleBreakpoint = useCallback(
+    (actionKey: string) => {
+      toggleBreakpoint(debugFileId, actionKey);
+    },
+    [debugFileId, toggleBreakpoint],
+  );
 
   if (!schema) {
     return (
@@ -298,13 +294,25 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
 
   const paramsEntries = sortEntriesByKey(Object.entries(schema.params ?? {})).filter(filterEntry);
   const stateEntries = sortEntriesByKey(Object.entries(schema.state ?? {})).filter(filterEntry);
-  const computedEntries = sortEntriesByKey(Object.entries(schema.computed ?? {})).filter(filterEntry);
-  const dataSourceEntries = sortEntriesByKey(Object.entries(schema.dataSources ?? {})).filter(filterEntry);
-  const syncToUrlEntries = [...(schema.syncToUrl ?? [])].sort((a, b) => {
-    const ak = String((a as SyncToUrlDef).stateKey ?? '');
-    const bk = String((b as SyncToUrlDef).stateKey ?? '');
-    return ak.localeCompare(bk);
-  }).filter((def) => !searchLower || String((def as SyncToUrlDef).stateKey ?? '').toLowerCase().includes(searchLower));
+  const computedEntries = sortEntriesByKey(Object.entries(schema.computed ?? {})).filter(
+    filterEntry,
+  );
+  const dataSourceEntries = sortEntriesByKey(Object.entries(schema.dataSources ?? {})).filter(
+    filterEntry,
+  );
+  const syncToUrlEntries = [...(schema.syncToUrl ?? [])]
+    .sort((a, b) => {
+      const ak = String((a as SyncToUrlDef).stateKey ?? '');
+      const bk = String((b as SyncToUrlDef).stateKey ?? '');
+      return ak.localeCompare(bk);
+    })
+    .filter(
+      (def) =>
+        !searchLower ||
+        String((def as SyncToUrlDef).stateKey ?? '')
+          .toLowerCase()
+          .includes(searchLower),
+    );
   const methodEntries = sortEntriesByKey(Object.entries(schema.methods ?? {})).filter(filterEntry);
 
   const handleDeleteState = (key: string) => {
@@ -359,7 +367,10 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
       {/* Search bar */}
       <div className="shrink-0 px-3 pt-3 pb-1">
         <div className="relative">
-          <Search size={12} className="absolute left-2 top-1/2 -translate-y-1/2 text-text-secondary/50" />
+          <Search
+            size={12}
+            className="absolute left-2 top-1/2 -translate-y-1/2 text-text-secondary/50"
+          />
           <input
             type="text"
             data-testid="page-context-search"
@@ -392,7 +403,12 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
           onAdd={onPatchSchema ? () => handleOpenCreateOverlay('param') : undefined}
         >
           {paramsEntries.length === 0 ? (
-            <EmptyHint text={t('pagePanel.empty', { category: t('pagePanel.params'), defaultValue: '暂无页面参数' })} />
+            <EmptyHint
+              text={t('pagePanel.empty', {
+                category: t('pagePanel.params'),
+                defaultValue: '暂无页面参数',
+              })}
+            />
           ) : (
             <>
               {paramsEntries.map(([name, value]) => (
@@ -418,7 +434,12 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
           onAdd={onPatchSchema ? () => handleOpenCreateOverlay('state') : undefined}
         >
           {stateEntries.length === 0 ? (
-            <EmptyHint text={t('pagePanel.empty', { category: t('pagePanel.stateData'), defaultValue: '暂无状态数据' })} />
+            <EmptyHint
+              text={t('pagePanel.empty', {
+                category: t('pagePanel.stateData'),
+                defaultValue: '暂无状态数据',
+              })}
+            />
           ) : (
             <>
               {stateEntries.map(([name, def]) => (
@@ -439,7 +460,9 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
         {/* Methods / Actions */}
         <DataGroup
           title={t('pagePanel.methods', { defaultValue: '页面动作 (Methods)' })}
-          icon={<Code size={14} strokeWidth={1.5} className="text-yellow-600 dark:text-yellow-400" />}
+          icon={
+            <Code size={14} strokeWidth={1.5} className="text-yellow-600 dark:text-yellow-400" />
+          }
           count={methodEntries.length}
           onAdd={onPatchSchema ? () => setAddingMethod(true) : undefined}
         >
@@ -466,7 +489,9 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
                   <input
                     autoFocus
                     type="text"
-                    placeholder={t('pagePanel.methodPlaceholder', { defaultValue: '方法名 (如 onSubmit)' })}
+                    placeholder={t('pagePanel.methodPlaceholder', {
+                      defaultValue: '方法名 (如 onSubmit)',
+                    })}
                     value={newMethodName}
                     onChange={(e) => setNewMethodName(e.target.value)}
                     onKeyDown={(e) => {
@@ -476,10 +501,17 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
                     className="w-full bg-bg-panel border border-border-ide rounded-sm px-2 py-1 text-[11px] outline-none focus:border-primary/50"
                   />
                   <div className="flex gap-1 justify-end mt-1">
-                    <button onClick={() => setAddingMethod(false)} className="p-1 hover:bg-bg-panel rounded text-text-secondary hover:text-text-primary transition-colors">
+                    <button
+                      onClick={() => setAddingMethod(false)}
+                      className="p-1 hover:bg-bg-panel rounded text-text-secondary hover:text-text-primary transition-colors"
+                    >
                       <X size={12} strokeWidth={2} />
                     </button>
-                    <button onClick={handleAddMethod} disabled={!newMethodName.trim()} className="p-1 hover:bg-primary/20 bg-primary/10 rounded text-primary transition-colors disabled:opacity-50 disabled:pointer-events-none">
+                    <button
+                      onClick={handleAddMethod}
+                      disabled={!newMethodName.trim()}
+                      className="p-1 hover:bg-primary/20 bg-primary/10 rounded text-primary transition-colors disabled:opacity-50 disabled:pointer-events-none"
+                    >
                       <Check size={12} strokeWidth={2} />
                     </button>
                   </div>
@@ -554,7 +586,9 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
       {(createTarget || activeMethodId || activeStateKey || activeParamKey) && (
         <PanelSidecarPortal
           testId="page-context-detail-panel"
-          width={activeMethodId ? 'min(760px, calc(100vw - 360px))' : createTarget ? '420px' : '360px'}
+          width={
+            activeMethodId ? 'min(760px, calc(100vw - 360px))' : createTarget ? '420px' : '360px'
+          }
           maxWidth="calc(100vw - 280px)"
         >
           {createTarget ? (
@@ -566,7 +600,13 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
               onClose={handleCloseOverlay}
             />
           ) : activeMethodId ? (
-            <React.Suspense fallback={<div className="flex h-full items-center justify-center text-[12px] text-text-secondary/50">加载逻辑流面板中...</div>}>
+            <React.Suspense
+              fallback={
+                <div className="flex h-full items-center justify-center text-[12px] text-text-secondary/50">
+                  加载逻辑流面板中...
+                </div>
+              }
+            >
               <LogicOverlay
                 schema={schema}
                 onPatchSchema={onPatchSchema}
@@ -599,7 +639,6 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
           )}
         </PanelSidecarPortal>
       )}
-
     </div>
   );
 }
@@ -636,14 +675,17 @@ function ContextValueCreatePanel({
   const [templateResult, setTemplateResult] = useState<StatePresetBuildResult | null>(null);
 
   const executeCommand = getHostCommandExecute(pluginContext);
-  const metadataTypeSelected = createMode === 'custom' && selectedType === METADATA_OBJECT_TYPE_VALUE;
+  const metadataTypeSelected =
+    createMode === 'custom' && selectedType === METADATA_OBJECT_TYPE_VALUE;
   const manualType: ContextValueSchemaKind = metadataTypeSelected
     ? 'object'
     : (selectedType as ContextValueSchemaKind);
   const manualDefaultResult = parseTypedDefaultInput(manualDefault, manualType);
   const nameKey = name.trim();
-  const existingNames = target === 'state' ? schema.state ?? {} : schema.params ?? {};
-  const duplicateName = Boolean(nameKey && Object.prototype.hasOwnProperty.call(existingNames, nameKey));
+  const existingNames = target === 'state' ? (schema.state ?? {}) : (schema.params ?? {});
+  const duplicateName = Boolean(
+    nameKey && Object.prototype.hasOwnProperty.call(existingNames, nameKey),
+  );
 
   useEffect(() => {
     if (!metadataTypeSelected) {
@@ -747,11 +789,13 @@ function ContextValueCreatePanel({
   };
 
   const submitDisabled =
-    !nameKey
-    || duplicateName
-    || (createMode === 'template'
+    !nameKey ||
+    duplicateName ||
+    (createMode === 'template'
       ? !templateResult
-      : metadataTypeSelected ? !metadataSchema : Boolean(manualDefaultResult.error));
+      : metadataTypeSelected
+        ? !metadataSchema
+        : Boolean(manualDefaultResult.error));
 
   return (
     <div className="flex h-full flex-col bg-bg-panel border-l border-border-ide">
@@ -784,7 +828,9 @@ function ContextValueCreatePanel({
             className={compactAddFieldInputClass}
           />
           {duplicateName ? (
-            <div className="text-[10px] text-danger">已存在同名 {target === 'state' ? 'State' : 'Param'}</div>
+            <div className="text-[10px] text-danger">
+              已存在同名 {target === 'state' ? 'State' : 'Param'}
+            </div>
           ) : null}
         </div>
 
@@ -865,8 +911,9 @@ function ContextValueCreatePanel({
               </div>
             ) : (
               <div className="flex min-h-0 flex-col gap-2">
-                <ContextMetadataSchemaPicker
+                <ContextTypePicker
                   executeCommand={executeCommand}
+                  pluginContext={pluginContext}
                   onSchemaChange={setMetadataSchema}
                   testIdPrefix="page-context-create-metadata"
                 />
@@ -879,6 +926,7 @@ function ContextValueCreatePanel({
         {createMode === 'template' ? (
           <StatePresetTemplatePicker
             executeCommand={executeCommand}
+            pluginContext={pluginContext}
             onResultChange={setTemplateResult}
             testIdPrefix="page-context-create-preset"
           />
@@ -917,7 +965,7 @@ function VariableEditorPanel({
   schema,
   onPatchSchema,
   pluginContext,
-  onClose
+  onClose,
 }: {
   type: 'state' | 'param';
   name: string;
@@ -950,7 +998,9 @@ function VariableEditorPanel({
   const [schemaOpen, setSchemaOpen] = useState(false);
   const [schemaEditing, setSchemaEditing] = useState(false);
   const [metadataTypePicking, setMetadataTypePicking] = useState(false);
-  const [pendingMetadataSchema, setPendingMetadataSchema] = useState<ContextValueSchema | null>(null);
+  const [pendingMetadataSchema, setPendingMetadataSchema] = useState<ContextValueSchema | null>(
+    null,
+  );
   const executeCommand = getHostCommandExecute(pluginContext);
 
   // Track whether user has made any changes (skip auto-save on mount)
@@ -984,19 +1034,19 @@ function VariableEditorPanel({
                 type: nextContextSchema.kind,
                 default: finalValue,
                 schema: nextContextSchema,
-              }
-            }
+              },
+            },
           });
         } else {
           patch({
             params: {
               ...currentSchema.params,
-              [name]: finalValue
+              [name]: finalValue,
             },
             paramsSchema: {
               ...currentSchema.paramsSchema,
               [name]: nextContextSchema,
-            }
+            },
           });
         }
       }
@@ -1043,7 +1093,13 @@ function VariableEditorPanel({
       setLocalSchema(cloneContextValueSchema(nextContextSchema));
     }, 400);
     return () => clearTimeout(timer);
-  }, [commitContextValue, localDefault, localDefaultResult.error, localDefaultResult.value, localSchema]);
+  }, [
+    commitContextValue,
+    localDefault,
+    localDefaultResult.error,
+    localDefaultResult.value,
+    localSchema,
+  ]);
 
   return (
     <div className="flex flex-col h-full bg-bg-panel border-l border-border-ide">
@@ -1084,8 +1140,9 @@ function VariableEditorPanel({
           <SchemaSourceBadge schema={localSchema} />
           {metadataTypePicking ? (
             <div className="flex min-h-0 flex-col gap-2 rounded border border-border-ide/60 bg-bg-sidebar/30 p-2">
-              <ContextMetadataSchemaPicker
+              <ContextTypePicker
                 executeCommand={executeCommand}
+                pluginContext={pluginContext}
                 onSchemaChange={setPendingMetadataSchema}
                 testIdPrefix="page-context-editor-metadata"
                 fieldListClassName="max-h-[220px] min-h-[120px]"
@@ -1110,7 +1167,7 @@ function VariableEditorPanel({
                   className="rounded bg-primary/10 px-2 py-1 text-[11px] text-primary disabled:opacity-50"
                   style={{ fontSize: 11 }}
                 >
-                  应用元数据类型
+                  应用全局类型
                 </button>
               </div>
             </div>
@@ -1126,7 +1183,10 @@ function VariableEditorPanel({
           <div className="flex flex-col gap-1.5 min-h-[150px]">
             <ExpressionInput
               value={localDefault}
-              onChange={(text) => { dirtyRef.current = true; setLocalDefault(text); }}
+              onChange={(text) => {
+                dirtyRef.current = true;
+                setLocalDefault(text);
+              }}
               schema={schema}
               singleLine={false}
               placeholder="Enter default value..."
@@ -1258,9 +1318,14 @@ function CodePanelSection({
           ) : (
             <ChevronRight size={13} className="shrink-0 text-text-secondary" />
           )}
-          <span className="min-w-0 flex-1 text-[11px] font-medium text-text-secondary">{title}</span>
+          <span className="min-w-0 flex-1 text-[11px] font-medium text-text-secondary">
+            {title}
+          </span>
           {summary ? (
-            <span className="max-w-[160px] truncate text-[10px] text-text-secondary/70" title={summary}>
+            <span
+              className="max-w-[160px] truncate text-[10px] text-text-secondary/70"
+              title={summary}
+            >
               {summary}
             </span>
           ) : null}
@@ -1295,11 +1360,7 @@ function formatValue(value: unknown): string {
 // ---------------------------------------------------------------------------
 
 function EmptyHint({ text }: { text: string }) {
-  return (
-    <div className="text-[11px] text-text-secondary/60 italic px-2 py-2">
-      {text}
-    </div>
-  );
+  return <div className="text-[11px] text-text-secondary/60 italic px-2 py-2">{text}</div>;
 }
 
 /**
@@ -1398,11 +1459,7 @@ function DataGroup({
         )}
       </div>
 
-      {isOpen && (
-        <div className="p-2 flex flex-col gap-1.5">
-          {children}
-        </div>
-      )}
+      {isOpen && <div className="p-2 flex flex-col gap-1.5">{children}</div>}
     </div>
   );
 }
@@ -1434,7 +1491,9 @@ function DataItem({
       className={`flex flex-col group py-1.5 px-2 rounded-md transition-colors border ${onClick ? 'cursor-pointer hover:border-primary/30 border-transparent hover:bg-primary/5' : 'hover:bg-text-primary/5 border-transparent hover:border-border-ide/30'} ${hasError ? 'border-red-500/50 bg-red-500/5' : ''} relative`}
       onClick={confirmingDelete ? undefined : onClick}
     >
-      <div className={`flex justify-between items-center pr-1 ${showValue && !confirmingDelete ? 'mb-1.5' : ''}`}>
+      <div
+        className={`flex justify-between items-center pr-1 ${showValue && !confirmingDelete ? 'mb-1.5' : ''}`}
+      >
         <div className="flex items-center gap-2 overflow-hidden flex-1">
           <span
             className={`text-[12px] font-mono font-medium ${hasError ? 'text-red-500' : isFunction ? 'text-yellow-600 dark:text-yellow-400' : 'text-primary'} truncate`}
@@ -1479,7 +1538,10 @@ function DataItem({
             <button
               type="button"
               data-testid={`cancel-delete-${name}`}
-              onClick={(e) => { e.stopPropagation(); setConfirmingDelete(false); }}
+              onClick={(e) => {
+                e.stopPropagation();
+                setConfirmingDelete(false);
+              }}
               className="rounded px-2 py-1 font-sans text-text-secondary hover:bg-text-primary/5 transition-colors leading-none"
               style={{ fontSize: 11 }}
             >
@@ -1488,7 +1550,10 @@ function DataItem({
             <button
               type="button"
               data-testid={`confirm-delete-${name}`}
-              onClick={(e) => { e.stopPropagation(); onDelete!(); }}
+              onClick={(e) => {
+                e.stopPropagation();
+                onDelete!();
+              }}
               className="rounded bg-red-500/10 px-2 py-1 font-sans font-medium text-red-600 dark:text-red-400 hover:bg-red-500/20 transition-colors leading-none"
               style={{ fontSize: 11 }}
             >
@@ -1499,7 +1564,10 @@ function DataItem({
       ) : null}
 
       {showValue && !confirmingDelete && (
-        <div className="text-[11px] font-mono text-text-secondary/90 bg-text-primary/[0.02] px-2 py-1 rounded-sm border border-border-ide/30 truncate" title={value}>
+        <div
+          className="text-[11px] font-mono text-text-secondary/90 bg-text-primary/[0.02] px-2 py-1 rounded-sm border border-border-ide/30 truncate"
+          title={value}
+        >
           {value}
         </div>
       )}
@@ -1543,7 +1611,7 @@ function VariableEditorHeader({
       return;
     }
     // Check for duplicates
-    const existingNames = type === 'state' ? schema.state ?? {} : schema.params ?? {};
+    const existingNames = type === 'state' ? (schema.state ?? {}) : (schema.params ?? {});
     if (Object.prototype.hasOwnProperty.call(existingNames, newName)) {
       setDraft(name);
       setEditing(false);
@@ -1588,7 +1656,10 @@ function VariableEditorHeader({
             onChange={(e) => setDraft(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === 'Enter') handleRename();
-              if (e.key === 'Escape') { setDraft(name); setEditing(false); }
+              if (e.key === 'Escape') {
+                setDraft(name);
+                setEditing(false);
+              }
             }}
             onBlur={handleRename}
             className="min-w-0 flex-1 rounded border border-primary/40 bg-bg-panel px-1.5 py-0.5 text-[13px] font-medium outline-none"
@@ -1600,7 +1671,10 @@ function VariableEditorHeader({
               <button
                 type="button"
                 data-testid="variable-rename-btn"
-                onClick={() => { setDraft(name); setEditing(true); }}
+                onClick={() => {
+                  setDraft(name);
+                  setEditing(true);
+                }}
                 className="shrink-0 rounded p-0.5 text-text-secondary/40 hover:text-primary hover:bg-primary/10 transition-colors"
                 title="重命名"
               >
@@ -1609,7 +1683,9 @@ function VariableEditorHeader({
             ) : null}
           </>
         )}
-        <span className="text-[10px] bg-text-primary/5 px-1.5 py-0.5 rounded text-text-secondary uppercase shrink-0">{type}</span>
+        <span className="text-[10px] bg-text-primary/5 px-1.5 py-0.5 rounded text-text-secondary uppercase shrink-0">
+          {type}
+        </span>
       </div>
       <button onClick={onClose} className="p-1 hover:bg-text-primary/5 rounded shrink-0">
         <X size={14} />

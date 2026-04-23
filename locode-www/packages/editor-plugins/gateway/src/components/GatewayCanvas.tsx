@@ -17,7 +17,13 @@ import {
 } from '@xyflow/react';
 import '@xyflow/react/dist/style.css';
 import type { CanvasRendererHostRuntime, PluginContext } from '@shenbi/editor-plugin-api';
-import { CanvasToolRail, CanvasZoomHud, readPaletteDragPayload, type CanvasToolMode, useExecutionStore } from '@shenbi/editor-ui';
+import {
+  CanvasToolRail,
+  CanvasZoomHud,
+  readPaletteDragPayload,
+  type CanvasToolMode,
+  useExecutionStore,
+} from '@shenbi/editor-ui';
 import type { ContextValueSchema } from '@shenbi/schema';
 import { getContractPropEntries } from '@shenbi/schema';
 import { Focus } from 'lucide-react';
@@ -26,12 +32,7 @@ import { nodeTypes as baseNodeTypes } from '../nodes/node-registry';
 import type { NodeMenuAction } from '../nodes/BaseNode';
 import { TypedEdge, type TypedEdgeAddNodePayload } from '../edges/TypedEdge';
 import { isValidConnection } from '../validation';
-import type {
-  GatewayNode,
-  GatewayEdge,
-  GatewayNodeKind,
-  GatewayNodeData,
-} from '../types';
+import type { GatewayNode, GatewayEdge, GatewayNodeKind, GatewayNodeData } from '../types';
 import {
   NODE_CONTRACTS,
   getNodeContract,
@@ -96,9 +97,7 @@ function createNodeId(): string {
 
 function isContextValueSchema(value: unknown): value is ContextValueSchema {
   return Boolean(
-    value
-    && typeof value === 'object'
-    && typeof (value as { kind?: unknown }).kind === 'string',
+    value && typeof value === 'object' && typeof (value as { kind?: unknown }).kind === 'string',
   );
 }
 
@@ -134,7 +133,8 @@ export interface GatewayCanvasProps {
   onDocumentParamsChange?: ((params: Record<string, unknown>) => void) | undefined;
   /** Callback to update root-level structured context schema */
   onDocumentContextSchemaChange?:
-    ((contextSchema: GatewayDocumentContextSchema | undefined) => void) | undefined;
+    | ((contextSchema: GatewayDocumentContextSchema | undefined) => void)
+    | undefined;
   /** Root-level API metadata */
   documentMeta?: GatewayDocumentMeta | undefined;
   /** Callback to update root-level API metadata */
@@ -151,7 +151,9 @@ function getMeaningfulNodeChanges(changes: readonly NodeChangeLike[]): NodeChang
 
 export function shouldDeferNodeDocumentEmit(changes: readonly NodeChangeLike[]): boolean {
   const meaningfulChanges = getMeaningfulNodeChanges(changes);
-  return meaningfulChanges.length > 0 && meaningfulChanges.every((change) => change.type === 'position');
+  return (
+    meaningfulChanges.length > 0 && meaningfulChanges.every((change) => change.type === 'position')
+  );
 }
 
 export function shouldEmitNodeDocumentImmediately(changes: readonly NodeChangeLike[]): boolean {
@@ -204,9 +206,10 @@ export function GatewayCanvas({
   const previousDocumentIdRef = useRef(documentId);
   const [viewportSize, setViewportSize] = useState({ width: 0, height: 0 });
   const querySchemaInputs = useMemo(
-    () => nodes
-      .map((node) => ({ nodeId: node.id, tableId: getQueryNodeTableId(node) }))
-      .filter((entry): entry is { nodeId: string; tableId: string } => Boolean(entry.tableId)),
+    () =>
+      nodes
+        .map((node) => ({ nodeId: node.id, tableId: getQueryNodeTableId(node) }))
+        .filter((entry): entry is { nodeId: string; tableId: string } => Boolean(entry.tableId)),
     [nodes],
   );
   const [queryNodeSchemas, setQueryNodeSchemas] = useState<Record<string, ContextValueSchema>>({});
@@ -229,30 +232,29 @@ export function GatewayCanvas({
 
   React.useEffect(() => {
     if (focusedNodeId && reactFlowInstance.current) {
-      const nextNodes = nodesRef.current.map(n => ({
+      const nextNodes = nodesRef.current.map((n) => ({
         ...n,
-        selected: n.id === focusedNodeId
+        selected: n.id === focusedNodeId,
       }));
       onNodesChangeProp(nextNodes);
-      
+
       requestAnimationFrame(() => {
         const instance = reactFlowInstance.current;
         if (!instance) return;
-        
+
         const node = instance.getNode(focusedNodeId);
         if (node && node.position) {
           const zoom = instance.getZoom();
           // Adjust for the ~320px wide property panel on the right
-          const PANEL_WIDTHOffset = 320; 
-          const offsetX = (PANEL_WIDTHOffset / 2) / zoom;
+          const PANEL_WIDTHOffset = 320;
+          const offsetX = PANEL_WIDTHOffset / 2 / zoom;
           const nodeW = node.measured?.width ?? 200;
           const nodeH = node.measured?.height ?? 80;
-          
-          instance.setCenter(
-            node.position.x + nodeW / 2 + offsetX,
-            node.position.y + nodeH / 2,
-            { zoom: Math.max(zoom, 1), duration: 400 }
-          );
+
+          instance.setCenter(node.position.x + nodeW / 2 + offsetX, node.position.y + nodeH / 2, {
+            zoom: Math.max(zoom, 1),
+            duration: 400,
+          });
         } else {
           // fallback to fitView
           instance.fitView({
@@ -264,7 +266,6 @@ export function GatewayCanvas({
       });
     }
   }, [focusedNodeId, onNodesChangeProp]);
-
 
   React.useEffect(() => {
     nodesRef.current = nodes;
@@ -322,9 +323,7 @@ export function GatewayCanvas({
             const result = await executeCommand('locode.database.getMetadataTableSchema', {
               tableId,
             });
-            return isContextValueSchema(result)
-              ? ([nodeId, result] as const)
-              : undefined;
+            return isContextValueSchema(result) ? ([nodeId, result] as const) : undefined;
           } catch {
             return undefined;
           }
@@ -334,7 +333,9 @@ export function GatewayCanvas({
         return;
       }
       setQueryNodeSchemas(
-        Object.fromEntries(entries.filter((entry): entry is readonly [string, ContextValueSchema] => Boolean(entry))),
+        Object.fromEntries(
+          entries.filter((entry): entry is readonly [string, ContextValueSchema] => Boolean(entry)),
+        ),
       );
     })();
 
@@ -343,25 +344,27 @@ export function GatewayCanvas({
     };
   }, [pluginContext, querySchemaInputs]);
 
-  const emitDocumentChange = useCallback((
-    nextNodes: GatewayNode[],
-    nextEdges: GatewayEdge[],
-  ) => {
-    if (!onDocumentChange || !documentId) {
-      return;
-    }
-    onDocumentChange(gatewayGraphToDocument({
-      id: documentId,
-      name: documentName ?? 'API Workflow',
-      nodes: nextNodes,
-      edges: nextEdges,
-      ...(documentParamsRef.current ? { params: documentParamsRef.current } : {}),
-      ...(documentContextSchemaRef.current
-        ? { contextSchema: documentContextSchemaRef.current }
-        : {}),
-      ...(documentMetaRef.current ? { meta: documentMetaRef.current } : {}),
-    }));
-  }, [documentId, documentName, onDocumentChange]);
+  const emitDocumentChange = useCallback(
+    (nextNodes: GatewayNode[], nextEdges: GatewayEdge[]) => {
+      if (!onDocumentChange || !documentId) {
+        return;
+      }
+      onDocumentChange(
+        gatewayGraphToDocument({
+          id: documentId,
+          name: documentName ?? 'API Workflow',
+          nodes: nextNodes,
+          edges: nextEdges,
+          ...(documentParamsRef.current ? { params: documentParamsRef.current } : {}),
+          ...(documentContextSchemaRef.current
+            ? { contextSchema: documentContextSchemaRef.current }
+            : {}),
+          ...(documentMetaRef.current ? { meta: documentMetaRef.current } : {}),
+        }),
+      );
+    },
+    [documentId, documentName, onDocumentChange],
+  );
 
   const flushPendingInteractionDocument = useCallback(() => {
     const pendingDocument = pendingInteractionDocumentRef.current;
@@ -374,8 +377,9 @@ export function GatewayCanvas({
 
   const handleNodesChange: OnNodesChange = useCallback(
     (changes) => {
-      const next = (applyNodeChanges(changes, nodes) as GatewayNode[])
-        .map((node) => withGatewayNodeRuntime(node));
+      const next = (applyNodeChanges(changes, nodes) as GatewayNode[]).map((node) =>
+        withGatewayNodeRuntime(node),
+      );
       onNodesChangeProp(next);
 
       if (shouldDeferNodeDocumentEmit(changes)) {
@@ -426,12 +430,17 @@ export function GatewayCanvas({
   );
 
   const handleIsValidConnection = useCallback<IsValidConnection<GatewayEdge>>(
-    (connection) => isValidConnection({
-      source: connection.source,
-      target: connection.target,
-      sourceHandle: connection.sourceHandle ?? null,
-      targetHandle: connection.targetHandle ?? null,
-    }, nodes, edges),
+    (connection) =>
+      isValidConnection(
+        {
+          source: connection.source,
+          target: connection.target,
+          sourceHandle: connection.sourceHandle ?? null,
+          targetHandle: connection.targetHandle ?? null,
+        },
+        nodes,
+        edges,
+      ),
     [nodes, edges],
   );
 
@@ -490,30 +499,36 @@ export function GatewayCanvas({
     [emitDocumentChange, nodes, onNodesChangeProp, onDirty],
   );
 
-  const defaultEdgeOptions = useMemo(() => ({
-    type: 'typed',
-    animated: false,
-  }), []);
+  const defaultEdgeOptions = useMemo(
+    () => ({
+      type: 'typed',
+      animated: false,
+    }),
+    [],
+  );
   const selectedNodes = useMemo(() => nodes.filter((node) => Boolean(node.selected)), [nodes]);
   const selectedNodesRef = useRef(selectedNodes);
   React.useEffect(() => {
     selectedNodesRef.current = selectedNodes;
   }, [selectedNodes]);
 
-  const resolveConfigurableNode = useCallback((node: GatewayNode | undefined | null): GatewayNode | null => {
-    if (!node) {
-      return null;
-    }
-    const kind = node.data?.kind;
-    if (kind === 'branch') {
+  const resolveConfigurableNode = useCallback(
+    (node: GatewayNode | undefined | null): GatewayNode | null => {
+      if (!node) {
+        return null;
+      }
+      const kind = node.data?.kind;
+      if (kind === 'branch') {
+        return node;
+      }
+      const contract = kind ? NODE_CONTRACTS[kind as GatewayNodeKind] : undefined;
+      if (getContractPropEntries(contract).length === 0) {
+        return null;
+      }
       return node;
-    }
-    const contract = kind ? NODE_CONTRACTS[kind as GatewayNodeKind] : undefined;
-    if (getContractPropEntries(contract).length === 0) {
-      return null;
-    }
-    return node;
-  }, []);
+    },
+    [],
+  );
 
   // Track explicitly opened node for config panel
   const selectedConfigNode = useMemo<GatewayNode | null>(() => {
@@ -538,27 +553,30 @@ export function GatewayCanvas({
     if (!selectedConfigNode) {
       return undefined;
     }
-    const variableSources = buildGatewayVariableSourceOptions({
-      id: documentId ?? 'gateway-document',
-      name: documentName ?? 'Gateway Document',
-      type: 'api-gateway',
-      nodes: nodes.map((node) => ({
-        id: node.id,
-        kind: node.data.kind,
-        label: node.data.label,
-        position: node.position,
-        config: node.data.config,
-      })),
-      edges: edges.map((edge) => ({
-        id: edge.id,
-        source: edge.source,
-        sourceHandle: edge.sourceHandle ?? '',
-        target: edge.target,
-        targetHandle: edge.targetHandle ?? '',
-      })),
-      ...(documentParams ? { params: documentParams } : {}),
-      ...(documentContextSchema ? { contextSchema: documentContextSchema } : {}),
-    }, selectedConfigNode.id);
+    const variableSources = buildGatewayVariableSourceOptions(
+      {
+        id: documentId ?? 'gateway-document',
+        name: documentName ?? 'Gateway Document',
+        type: 'api-gateway',
+        nodes: nodes.map((node) => ({
+          id: node.id,
+          kind: node.data.kind,
+          label: node.data.label,
+          position: node.position,
+          config: node.data.config,
+        })),
+        edges: edges.map((edge) => ({
+          id: edge.id,
+          source: edge.source,
+          sourceHandle: edge.sourceHandle ?? '',
+          target: edge.target,
+          targetHandle: edge.targetHandle ?? '',
+        })),
+        ...(documentParams ? { params: documentParams } : {}),
+        ...(documentContextSchema ? { contextSchema: documentContextSchema } : {}),
+      },
+      selectedConfigNode.id,
+    );
     return variableSources.map((entry) => ({
       label: entry.label,
       path: entry.value,
@@ -566,71 +584,89 @@ export function GatewayCanvas({
       category: 'gateway' as const,
       status: 'available' as const,
     }));
-  }, [documentContextSchema, documentId, documentName, documentParams, edges, nodes, selectedConfigNode]);
-  const minimapModel = useMemo(() => buildGatewayMinimapModel({
+  }, [
+    documentContextSchema,
+    documentId,
+    documentName,
+    documentParams,
+    edges,
     nodes,
-    viewport: viewportState,
-    viewportWidth: viewportSize.width,
-    viewportHeight: viewportSize.height,
-  }), [nodes, viewportSize.height, viewportSize.width, viewportState]);
-  const railActions = useMemo(() => [
-        {
-      id: 'fit-graph',
-      title: 'Fit Graph (Shift+1)',
-      icon: <Focus size={14} />,
-      onClick: () => {
-        reactFlowInstance.current?.fitView({ padding: 0.2, duration: 200 });
+    selectedConfigNode,
+  ]);
+  const minimapModel = useMemo(
+    () =>
+      buildGatewayMinimapModel({
+        nodes,
+        viewport: viewportState,
+        viewportWidth: viewportSize.width,
+        viewportHeight: viewportSize.height,
+      }),
+    [nodes, viewportSize.height, viewportSize.width, viewportState],
+  );
+  const railActions = useMemo(
+    () => [
+      {
+        id: 'fit-graph',
+        title: 'Fit Graph (Shift+1)',
+        icon: <Focus size={14} />,
+        onClick: () => {
+          reactFlowInstance.current?.fitView({ padding: 0.2, duration: 200 });
+        },
       },
-    },
-    {
-      id: 'focus-selected',
-      title: 'Focus Selected Nodes (Shift+3)',
-      icon: <span className="canvas-tool-rail__focus-dot" aria-hidden="true" />,
-      disabled: selectedNodes.length === 0,
-      onClick: () => {
-        if (selectedNodes.length === 0) {
+      {
+        id: 'focus-selected',
+        title: 'Focus Selected Nodes (Shift+3)',
+        icon: <span className="canvas-tool-rail__focus-dot" aria-hidden="true" />,
+        disabled: selectedNodes.length === 0,
+        onClick: () => {
+          if (selectedNodes.length === 0) {
+            return;
+          }
+          void reactFlowInstance.current?.fitView({
+            nodes: selectedNodes.map((node) => ({ id: node.id })),
+            padding: 0.3,
+            duration: 200,
+          });
+        },
+      },
+    ],
+    [selectedNodes],
+  );
+  const runtime = useMemo<CanvasRendererHostRuntime>(
+    () => ({
+      zoomIn: () => {
+        reactFlowInstance.current?.zoomIn();
+      },
+      zoomOut: () => {
+        reactFlowInstance.current?.zoomOut();
+      },
+      resetZoom: () => {
+        reactFlowInstance.current?.zoomTo(1);
+      },
+      fitCanvas: () => {
+        reactFlowInstance.current?.fitView({ padding: 0.2 });
+      },
+      centerCanvas: () => {
+        reactFlowInstance.current?.fitView({ padding: 0.2, duration: 0 });
+      },
+      focusSelection: () => {
+        const selected = selectedNodesRef.current;
+        if (selected.length === 0) {
           return;
         }
         void reactFlowInstance.current?.fitView({
-          nodes: selectedNodes.map((node) => ({ id: node.id })),
+          nodes: selected.map((node) => ({ id: node.id })),
           padding: 0.3,
           duration: 200,
         });
       },
-    },
-  ], [selectedNodes]);
-  const runtime = useMemo<CanvasRendererHostRuntime>(() => ({
-    zoomIn: () => {
-      reactFlowInstance.current?.zoomIn();
-    },
-    zoomOut: () => {
-      reactFlowInstance.current?.zoomOut();
-    },
-    resetZoom: () => {
-      reactFlowInstance.current?.zoomTo(1);
-    },
-    fitCanvas: () => {
-      reactFlowInstance.current?.fitView({ padding: 0.2 });
-    },
-    centerCanvas: () => {
-      reactFlowInstance.current?.fitView({ padding: 0.2, duration: 0 });
-    },
-    focusSelection: () => {
-      const selected = selectedNodesRef.current;
-      if (selected.length === 0) {
-        return;
-      }
-      void reactFlowInstance.current?.fitView({
-        nodes: selected.map((node) => ({ id: node.id })),
-        padding: 0.3,
-        duration: 200,
-      });
-    },
-    getScale: () => zoomRef.current,
-    isSpacePanActive: () => isSpacePressedRef.current,
-    isCanvasPanning: () => isViewportPanningRef.current,
-    hasCanvasDragSession: () => false,
-  }), []);
+      getScale: () => zoomRef.current,
+      isSpacePanActive: () => isSpacePressedRef.current,
+      isCanvasPanning: () => isViewportPanningRef.current,
+      hasCanvasDragSession: () => false,
+    }),
+    [],
+  );
 
   React.useEffect(() => {
     onCanvasRuntimeReady?.(runtime);
@@ -666,9 +702,14 @@ export function GatewayCanvas({
 
   const handleAddNodeFromEdge = useCallback((payload: TypedEdgeAddNodePayload) => {
     const sourceNode = nodesRef.current.find((node) => node.id === payload.sourceNodeId);
-    const resolvedSourceHandle = payload.sourceHandle
-      ?? (sourceNode
-        ? getNodeOutputs(sourceNode.data.kind, sourceNode.data.config, getNodeContract(sourceNode.data.kind))[0]?.id
+    const resolvedSourceHandle =
+      payload.sourceHandle ??
+      (sourceNode
+        ? getNodeOutputs(
+            sourceNode.data.kind,
+            sourceNode.data.config,
+            getNodeContract(sourceNode.data.kind),
+          )[0]?.id
         : undefined);
 
     if (!resolvedSourceHandle) {
@@ -678,9 +719,7 @@ export function GatewayCanvas({
     // Read targetHandle from the actual edge data (edgesRef) rather than
     // React Flow's EdgeProps, because EdgeProps.targetHandle can be null.
     const originalEdge = edgesRef.current.find((e) => e.id === payload.edgeId);
-    const resolvedTargetHandle = originalEdge?.targetHandle
-      ?? payload.targetHandle
-      ?? undefined;
+    const resolvedTargetHandle = originalEdge?.targetHandle ?? payload.targetHandle ?? undefined;
 
     setSelectorPanel({
       visible: true,
@@ -697,239 +736,264 @@ export function GatewayCanvas({
   }, []);
 
   // Handle node selection from panel
-  const handleSelectNodeFromPanel = useCallback((kind: GatewayNodeKind) => {
-    if (!selectorPanel || !reactFlowInstance.current) {
-      return;
-    }
-
-    // Handle "change node" mode: replace the existing node's type
-    if (selectorPanel.changeNodeId) {
-      const contract = getNodeContract(kind);
-      const nodeId = selectorPanel.changeNodeId;
-
-      // Get old node's contract to know old handle IDs
-      const oldNode = nodesRef.current.find((n) => n.id === nodeId);
-      const oldContract = oldNode ? getNodeContract(oldNode.data.kind as GatewayNodeKind) : undefined;
-
-      const nextNodes = nodesRef.current.map((n) => {
-        if (n.id !== nodeId) return n;
-        return withGatewayNodeRuntime({
-          ...n,
-          type: kind,
-          data: {
-            ...n.data,
-            kind,
-            label: contract.displayNameKey ?? kind,
-          },
-        });
-      });
-
-      // Remap edge handles: old input/output IDs → new contract's first input/output
-      const newInputId = getNodeInputs(kind, {}, contract)[0]?.id;
-      const newOutputId = getNodeOutputs(kind, {}, contract)[0]?.id;
-      const oldInputIds = new Set(oldNode ? getNodeInputs(oldNode.data.kind, oldNode.data.config, oldContract!).map((p) => p.id) : []);
-      const oldOutputIds = new Set(oldNode ? getNodeOutputs(oldNode.data.kind, oldNode.data.config, oldContract!).map((p) => p.id) : []);
-
-      const nextEdges = edgesRef.current
-        .map((e) => {
-          let edge = e;
-          // Remap target handle (this node is the target)
-          if (e.target === nodeId && e.targetHandle && oldInputIds.has(e.targetHandle)) {
-            edge = { ...edge, targetHandle: newInputId ?? null };
-          }
-          // Remap source handle (this node is the source)
-          if (e.source === nodeId && e.sourceHandle && oldOutputIds.has(e.sourceHandle)) {
-            edge = { ...edge, sourceHandle: newOutputId ?? null };
-          }
-          return edge;
-        })
-        // Drop edges where the new contract has no matching port
-        .filter((e) => {
-          if (e.target === nodeId && !newInputId) return false;
-          if (e.source === nodeId && !newOutputId) return false;
-          return true;
-        });
-
-      onNodesChangeProp(nextNodes);
-      onEdgesChangeProp(nextEdges);
-      emitDocumentChange(nextNodes, nextEdges);
-      onDirty?.();
-      setSelectorPanel(null);
-      return;
-    }
-
-    const contract = getNodeContract(kind);
-    if (selectorPanel.edgeId && (getNodeInputs(kind, {}, contract).length === 0 || getNodeOutputs(kind, {}, contract).length === 0)) {
-      return;
-    }
-    const sourceNode = nodesRef.current.find((n) => n.id === selectorPanel.sourceNodeId);
-    const targetNode = selectorPanel.targetNodeId
-      ? nodesRef.current.find((node) => node.id === selectorPanel.targetNodeId)
-      : null;
-
-    if (!sourceNode) {
-      return;
-    }
-
-    const downstreamIds = selectorPanel.edgeId && targetNode
-      ? collectDownstreamNodeIds(selectorPanel.targetNodeId!, edgesRef.current)
-      : new Set<string>();
-
-    const shiftedNodes = new Map<string, GatewayNode>();
-    let newNodePosition = {
-      x: sourceNode.position.x + INSERT_NODE_GAP_X,
-      y: sourceNode.position.y,
-    };
-
-    if (selectorPanel.edgeId && targetNode) {
-      const nextTargetX = Math.max(
-        targetNode.position.x,
-        sourceNode.position.x + INSERT_NODE_GAP_X * 2,
-      );
-      const downstreamShiftX = nextTargetX - targetNode.position.x;
-
-      newNodePosition = {
-        x: nextTargetX - INSERT_NODE_GAP_X,
-        y: targetNode.position.y,
-      };
-
-      if (downstreamShiftX > 0) {
-        for (const node of nodesRef.current) {
-          if (downstreamIds.has(node.id)) {
-            shiftedNodes.set(node.id, {
-              ...node,
-              position: {
-                ...node.position,
-                x: node.position.x + downstreamShiftX,
-              },
-            });
-          }
-        }
+  const handleSelectNodeFromPanel = useCallback(
+    (kind: GatewayNodeKind) => {
+      if (!selectorPanel || !reactFlowInstance.current) {
+        return;
       }
-    }
 
-    const newNode: GatewayNode = withGatewayNodeRuntime({
-      id: createNodeId(),
-      type: kind,
-      position: newNodePosition,
-      data: {
-        kind,
-        label: contract.displayNameKey ?? kind,
-        config: {},
-      },
-    });
+      // Handle "change node" mode: replace the existing node's type
+      if (selectorPanel.changeNodeId) {
+        const contract = getNodeContract(kind);
+        const nodeId = selectorPanel.changeNodeId;
 
-    const edgeToNewNode: GatewayEdge = {
-      id: `edge_${Date.now()}`,
-      type: 'typed',
-      source: selectorPanel.sourceNodeId,
-      sourceHandle: selectorPanel.sourceHandle,
-      target: newNode.id,
-      targetHandle: getNodeInputs(kind, {}, contract)[0]?.id || 'input',
-    };
+        // Get old node's contract to know old handle IDs
+        const oldNode = nodesRef.current.find((n) => n.id === nodeId);
+        const oldContract = oldNode
+          ? getNodeContract(oldNode.data.kind as GatewayNodeKind)
+          : undefined;
 
-    // 一次性添加新节点 + 所有边
-    let nextEdges = [...edgesRef.current, edgeToNewNode];
-    if (selectorPanel.edgeId && selectorPanel.targetNodeId) {
-      const bridgeOutputHandle = resolveBridgeOutputHandle(
-        contract,
-        targetNode ?? null,
-        selectorPanel.targetHandle,
-      );
-      nextEdges = nextEdges.filter((edge) => edge.id !== selectorPanel.edgeId);
+        const nextNodes = nodesRef.current.map((n) => {
+          if (n.id !== nodeId) return n;
+          return withGatewayNodeRuntime({
+            ...n,
+            type: kind,
+            data: {
+              ...n.data,
+              kind,
+              label: contract.displayNameKey ?? kind,
+            },
+          });
+        });
 
-      // Resolve the target handle: use the stored value from the original edge,
-      // or fall back to the target node's first input handle.
-      const targetContract = targetNode
-        ? getNodeContract(targetNode.data.kind)
-        : undefined;
-      const resolvedTargetHandle = selectorPanel.targetHandle
-        || (targetNode ? getNodeInputs(targetNode.data.kind, targetNode.data.config, targetContract!)[0]?.id : undefined)
-        || 'input';
-
-      const secondEdge: GatewayEdge = {
-        id: `edge_${Date.now()}_insert`,
-        type: 'typed',
-        source: newNode.id,
-        sourceHandle: bridgeOutputHandle || getNodeOutputs(kind, {}, contract)[0]?.id || 'output',
-        target: selectorPanel.targetNodeId,
-        targetHandle: resolvedTargetHandle,
-      };
-      nextEdges.push(secondEdge);
-    }
-
-    const nextNodes = nodesRef.current.map((node) => shiftedNodes.get(node.id) ?? node);
-    onNodesChangeProp([...nextNodes, newNode]);
-    onEdgesChangeProp(nextEdges);
-    emitDocumentChange([...nextNodes, newNode], nextEdges);
-    onDirty?.();
-    setSelectorPanel(null);
-  }, [emitDocumentChange, selectorPanel, onNodesChangeProp, onEdgesChangeProp, onDirty]);
-
-  const handleNodeMenuAction = useCallback((nodeId: string, action: NodeMenuAction) => {
-    switch (action) {
-      case 'delete': {
-        const nextNodes = nodesRef.current.filter((n) => n.id !== nodeId);
-        const nextEdges = edgesRef.current.filter(
-          (e) => e.source !== nodeId && e.target !== nodeId,
+        // Remap edge handles: old input/output IDs → new contract's first input/output
+        const newInputId = getNodeInputs(kind, {}, contract)[0]?.id;
+        const newOutputId = getNodeOutputs(kind, {}, contract)[0]?.id;
+        const oldInputIds = new Set(
+          oldNode
+            ? getNodeInputs(oldNode.data.kind, oldNode.data.config, oldContract!).map((p) => p.id)
+            : [],
         );
+        const oldOutputIds = new Set(
+          oldNode
+            ? getNodeOutputs(oldNode.data.kind, oldNode.data.config, oldContract!).map((p) => p.id)
+            : [],
+        );
+
+        const nextEdges = edgesRef.current
+          .map((e) => {
+            let edge = e;
+            // Remap target handle (this node is the target)
+            if (e.target === nodeId && e.targetHandle && oldInputIds.has(e.targetHandle)) {
+              edge = { ...edge, targetHandle: newInputId ?? null };
+            }
+            // Remap source handle (this node is the source)
+            if (e.source === nodeId && e.sourceHandle && oldOutputIds.has(e.sourceHandle)) {
+              edge = { ...edge, sourceHandle: newOutputId ?? null };
+            }
+            return edge;
+          })
+          // Drop edges where the new contract has no matching port
+          .filter((e) => {
+            if (e.target === nodeId && !newInputId) return false;
+            if (e.source === nodeId && !newOutputId) return false;
+            return true;
+          });
+
         onNodesChangeProp(nextNodes);
         onEdgesChangeProp(nextEdges);
         emitDocumentChange(nextNodes, nextEdges);
         onDirty?.();
-        break;
+        setSelectorPanel(null);
+        return;
       }
-      case 'duplicate': {
-        const sourceNode = nodesRef.current.find((n) => n.id === nodeId);
-        if (!sourceNode) break;
-        const newNode: GatewayNode = withGatewayNodeRuntime({
-          id: `node_${Date.now()}`,
-          type: sourceNode.type,
-          position: {
-            x: sourceNode.position.x + 40,
-            y: sourceNode.position.y + 60,
-          },
-          data: { ...sourceNode.data },
-        });
-        onNodesChangeProp([...nodesRef.current, newNode]);
-        emitDocumentChange([...nodesRef.current, newNode], edgesRef.current);
-        onDirty?.();
-        break;
-      }
-      case 'change': {
-        const targetNode = nodesRef.current.find((n) => n.id === nodeId);
-        if (!targetNode) break;
-        const flowPos = reactFlowInstance.current?.flowToScreenPosition(targetNode.position);
-        const x = flowPos ? flowPos.x + 220 : 400;
-        const y = flowPos ? flowPos.y : 200;
-        setSelectorPanel({
-          visible: true,
-          position: { x, y },
-          sourceNodeId: nodeId,
-          sourceHandle: '',
-          changeNodeId: nodeId,
-        });
-        break;
-      }
-    }
-  }, [onNodesChangeProp, onEdgesChangeProp, onDirty]);
 
-  const handleUpdateNodeConfig = useCallback((nodeId: string, nextConfig: Record<string, unknown>, patch?: { label?: string }) => {
-    const nextNodes = nodesRef.current.map((n) => {
-      if (n.id !== nodeId) return n;
-      return {
-        ...n,
-        data: {
-          ...n.data,
-          ...(patch?.label ? { label: patch.label } : {}),
-          config: nextConfig,
-        },
+      const contract = getNodeContract(kind);
+      if (
+        selectorPanel.edgeId &&
+        (getNodeInputs(kind, {}, contract).length === 0 ||
+          getNodeOutputs(kind, {}, contract).length === 0)
+      ) {
+        return;
+      }
+      const sourceNode = nodesRef.current.find((n) => n.id === selectorPanel.sourceNodeId);
+      const targetNode = selectorPanel.targetNodeId
+        ? nodesRef.current.find((node) => node.id === selectorPanel.targetNodeId)
+        : null;
+
+      if (!sourceNode) {
+        return;
+      }
+
+      const downstreamIds =
+        selectorPanel.edgeId && targetNode
+          ? collectDownstreamNodeIds(selectorPanel.targetNodeId!, edgesRef.current)
+          : new Set<string>();
+
+      const shiftedNodes = new Map<string, GatewayNode>();
+      let newNodePosition = {
+        x: sourceNode.position.x + INSERT_NODE_GAP_X,
+        y: sourceNode.position.y,
       };
-    });
-    onNodesChangeProp(nextNodes);
-    emitDocumentChange(nextNodes, edgesRef.current);
-    onDirty?.();
-  }, [emitDocumentChange, onNodesChangeProp, onDirty]);
+
+      if (selectorPanel.edgeId && targetNode) {
+        const nextTargetX = Math.max(
+          targetNode.position.x,
+          sourceNode.position.x + INSERT_NODE_GAP_X * 2,
+        );
+        const downstreamShiftX = nextTargetX - targetNode.position.x;
+
+        newNodePosition = {
+          x: nextTargetX - INSERT_NODE_GAP_X,
+          y: targetNode.position.y,
+        };
+
+        if (downstreamShiftX > 0) {
+          for (const node of nodesRef.current) {
+            if (downstreamIds.has(node.id)) {
+              shiftedNodes.set(node.id, {
+                ...node,
+                position: {
+                  ...node.position,
+                  x: node.position.x + downstreamShiftX,
+                },
+              });
+            }
+          }
+        }
+      }
+
+      const newNode: GatewayNode = withGatewayNodeRuntime({
+        id: createNodeId(),
+        type: kind,
+        position: newNodePosition,
+        data: {
+          kind,
+          label: contract.displayNameKey ?? kind,
+          config: {},
+        },
+      });
+
+      const edgeToNewNode: GatewayEdge = {
+        id: `edge_${Date.now()}`,
+        type: 'typed',
+        source: selectorPanel.sourceNodeId,
+        sourceHandle: selectorPanel.sourceHandle,
+        target: newNode.id,
+        targetHandle: getNodeInputs(kind, {}, contract)[0]?.id || 'input',
+      };
+
+      // 一次性添加新节点 + 所有边
+      let nextEdges = [...edgesRef.current, edgeToNewNode];
+      if (selectorPanel.edgeId && selectorPanel.targetNodeId) {
+        const bridgeOutputHandle = resolveBridgeOutputHandle(
+          contract,
+          targetNode ?? null,
+          selectorPanel.targetHandle,
+        );
+        nextEdges = nextEdges.filter((edge) => edge.id !== selectorPanel.edgeId);
+
+        // Resolve the target handle: use the stored value from the original edge,
+        // or fall back to the target node's first input handle.
+        const targetContract = targetNode ? getNodeContract(targetNode.data.kind) : undefined;
+        const resolvedTargetHandle =
+          selectorPanel.targetHandle ||
+          (targetNode
+            ? getNodeInputs(targetNode.data.kind, targetNode.data.config, targetContract!)[0]?.id
+            : undefined) ||
+          'input';
+
+        const secondEdge: GatewayEdge = {
+          id: `edge_${Date.now()}_insert`,
+          type: 'typed',
+          source: newNode.id,
+          sourceHandle: bridgeOutputHandle || getNodeOutputs(kind, {}, contract)[0]?.id || 'output',
+          target: selectorPanel.targetNodeId,
+          targetHandle: resolvedTargetHandle,
+        };
+        nextEdges.push(secondEdge);
+      }
+
+      const nextNodes = nodesRef.current.map((node) => shiftedNodes.get(node.id) ?? node);
+      onNodesChangeProp([...nextNodes, newNode]);
+      onEdgesChangeProp(nextEdges);
+      emitDocumentChange([...nextNodes, newNode], nextEdges);
+      onDirty?.();
+      setSelectorPanel(null);
+    },
+    [emitDocumentChange, selectorPanel, onNodesChangeProp, onEdgesChangeProp, onDirty],
+  );
+
+  const handleNodeMenuAction = useCallback(
+    (nodeId: string, action: NodeMenuAction) => {
+      switch (action) {
+        case 'delete': {
+          const nextNodes = nodesRef.current.filter((n) => n.id !== nodeId);
+          const nextEdges = edgesRef.current.filter(
+            (e) => e.source !== nodeId && e.target !== nodeId,
+          );
+          onNodesChangeProp(nextNodes);
+          onEdgesChangeProp(nextEdges);
+          emitDocumentChange(nextNodes, nextEdges);
+          onDirty?.();
+          break;
+        }
+        case 'duplicate': {
+          const sourceNode = nodesRef.current.find((n) => n.id === nodeId);
+          if (!sourceNode) break;
+          const newNode: GatewayNode = withGatewayNodeRuntime({
+            id: `node_${Date.now()}`,
+            type: sourceNode.type,
+            position: {
+              x: sourceNode.position.x + 40,
+              y: sourceNode.position.y + 60,
+            },
+            data: { ...sourceNode.data },
+          });
+          onNodesChangeProp([...nodesRef.current, newNode]);
+          emitDocumentChange([...nodesRef.current, newNode], edgesRef.current);
+          onDirty?.();
+          break;
+        }
+        case 'change': {
+          const targetNode = nodesRef.current.find((n) => n.id === nodeId);
+          if (!targetNode) break;
+          const flowPos = reactFlowInstance.current?.flowToScreenPosition(targetNode.position);
+          const x = flowPos ? flowPos.x + 220 : 400;
+          const y = flowPos ? flowPos.y : 200;
+          setSelectorPanel({
+            visible: true,
+            position: { x, y },
+            sourceNodeId: nodeId,
+            sourceHandle: '',
+            changeNodeId: nodeId,
+          });
+          break;
+        }
+      }
+    },
+    [onNodesChangeProp, onEdgesChangeProp, onDirty],
+  );
+
+  const handleUpdateNodeConfig = useCallback(
+    (nodeId: string, nextConfig: Record<string, unknown>, patch?: { label?: string }) => {
+      const nextNodes = nodesRef.current.map((n) => {
+        if (n.id !== nodeId) return n;
+        return {
+          ...n,
+          data: {
+            ...n.data,
+            ...(patch?.label ? { label: patch.label } : {}),
+            config: nextConfig,
+          },
+        };
+      });
+      onNodesChangeProp(nextNodes);
+      emitDocumentChange(nextNodes, edgesRef.current);
+      onDirty?.();
+    },
+    [emitDocumentChange, onNodesChangeProp, onDirty],
+  );
 
   const handleCloseNodeConfigPanel = useCallback(() => {
     setConfigPanelNodeId(null);
@@ -938,34 +1002,37 @@ export function GatewayCanvas({
   const handleUpdateNodeConfigRef = useRef(handleUpdateNodeConfig);
   handleUpdateNodeConfigRef.current = handleUpdateNodeConfig;
 
-  const handleSelectNodeFromSidebar = useCallback((nodeId: string) => {
-    const targetNode = nodesRef.current.find((node) => node.id === nodeId);
-    if (!targetNode) {
-      return;
-    }
-
-    const nextNodes = nodesRef.current.map((node) => ({
-      ...node,
-      selected: node.id === nodeId,
-    }));
-    onNodesChangeProp(nextNodes);
-    setConfigPanelNodeId(resolveConfigurableNode(targetNode)?.id ?? null);
-
-    requestAnimationFrame(() => {
-      const instance = reactFlowInstance.current;
-      if (!instance) {
+  const handleSelectNodeFromSidebar = useCallback(
+    (nodeId: string) => {
+      const targetNode = nodesRef.current.find((node) => node.id === nodeId);
+      if (!targetNode) {
         return;
       }
-      const runtimeNode = instance.getNode(nodeId);
-      const nodeWidth = runtimeNode?.measured?.width ?? targetNode.width ?? 200;
-      const nodeHeight = runtimeNode?.measured?.height ?? targetNode.height ?? 60;
-      instance.setCenter(
-        targetNode.position.x + nodeWidth / 2,
-        targetNode.position.y + nodeHeight / 2,
-        { zoom: Math.max(instance.getZoom(), 1), duration: 240 },
-      );
-    });
-  }, [onNodesChangeProp, resolveConfigurableNode]);
+
+      const nextNodes = nodesRef.current.map((node) => ({
+        ...node,
+        selected: node.id === nodeId,
+      }));
+      onNodesChangeProp(nextNodes);
+      setConfigPanelNodeId(resolveConfigurableNode(targetNode)?.id ?? null);
+
+      requestAnimationFrame(() => {
+        const instance = reactFlowInstance.current;
+        if (!instance) {
+          return;
+        }
+        const runtimeNode = instance.getNode(nodeId);
+        const nodeWidth = runtimeNode?.measured?.width ?? targetNode.width ?? 200;
+        const nodeHeight = runtimeNode?.measured?.height ?? targetNode.height ?? 60;
+        instance.setCenter(
+          targetNode.position.x + nodeWidth / 2,
+          targetNode.position.y + nodeHeight / 2,
+          { zoom: Math.max(instance.getZoom(), 1), duration: 240 },
+        );
+      });
+    },
+    [onNodesChangeProp, resolveConfigurableNode],
+  );
 
   React.useEffect(() => {
     setGatewayInspectorState({
@@ -989,9 +1056,14 @@ export function GatewayCanvas({
       ...(documentContextSchema ? { documentContextSchema } : {}),
       ...(documentMeta ? { documentMeta } : {}),
       nodeSchemas: queryNodeSchemas,
+      ...(pluginContext ? { pluginContext } : {}),
       onDocumentParamsChange,
       onDocumentContextSchemaChange,
-      ...(configPanelNodeId ? { selectedNodeId: configPanelNodeId } : selectedNodes[0] ? { selectedNodeId: selectedNodes[0].id } : {}),
+      ...(configPanelNodeId
+        ? { selectedNodeId: configPanelNodeId }
+        : selectedNodes[0]
+          ? { selectedNodeId: selectedNodes[0].id }
+          : {}),
       onSelectNode: handleSelectNodeFromSidebar,
     });
   }, [
@@ -1006,23 +1078,28 @@ export function GatewayCanvas({
     nodes,
     onDocumentContextSchemaChange,
     onDocumentParamsChange,
+    pluginContext,
     queryNodeSchemas,
     selectedNodes,
   ]);
 
-  React.useEffect(() => (
-    () => {
+  React.useEffect(
+    () => () => {
       clearGatewaySidebarState(documentId);
-    }
-  ), [documentId]);
+    },
+    [documentId],
+  );
 
-  const canvasCallbacks = useMemo<GatewayCanvasCallbacks>(() => ({
-    onAddNode: (...args) => handleAddNodeRef.current?.(...args),
-    onNodeMenuAction: (...args) => handleNodeMenuActionRef.current?.(...args),
-    onAddNodeFromEdge: (...args) => handleAddNodeFromEdgeRef.current?.(...args),
-    onUpdateConfig: (...args) => handleUpdateNodeConfigRef.current?.(...args),
-    onRunToNode: requestRunToNode,
-  }), [requestRunToNode]);
+  const canvasCallbacks = useMemo<GatewayCanvasCallbacks>(
+    () => ({
+      onAddNode: (...args) => handleAddNodeRef.current?.(...args),
+      onNodeMenuAction: (...args) => handleNodeMenuActionRef.current?.(...args),
+      onAddNodeFromEdge: (...args) => handleAddNodeFromEdgeRef.current?.(...args),
+      onUpdateConfig: (...args) => handleUpdateNodeConfigRef.current?.(...args),
+      onRunToNode: requestRunToNode,
+    }),
+    [requestRunToNode],
+  );
 
   // Keep refs so context value stays stable but always calls latest handlers
   const handleAddNodeRef = useRef(handleAddNode);
@@ -1032,9 +1109,12 @@ export function GatewayCanvas({
   const handleAddNodeFromEdgeRef = useRef(handleAddNodeFromEdge);
   handleAddNodeFromEdgeRef.current = handleAddNodeFromEdge;
 
-  const edgeTypes = useMemo(() => ({
-    typed: TypedEdge,
-  }), []);
+  const edgeTypes = useMemo(
+    () => ({
+      typed: TypedEdge,
+    }),
+    [],
+  );
 
   // Zoom control functions — delegate to ReactFlow instance
   const handleZoomIn = useCallback(() => {
@@ -1086,9 +1166,8 @@ export function GatewayCanvas({
     };
 
     syncViewportSize();
-    const observer = typeof ResizeObserver === 'function'
-      ? new ResizeObserver(() => syncViewportSize())
-      : null;
+    const observer =
+      typeof ResizeObserver === 'function' ? new ResizeObserver(() => syncViewportSize()) : null;
     observer?.observe(element);
 
     return () => {
@@ -1099,8 +1178,10 @@ export function GatewayCanvas({
   React.useEffect(() => {
     const shouldHandleSpace = (target: EventTarget | null) => {
       const element = target instanceof HTMLElement ? target : document.activeElement;
-      return !(element instanceof HTMLElement
-        && (element.tagName === 'INPUT' || element.tagName === 'TEXTAREA' || element.isContentEditable));
+      return !(
+        element instanceof HTMLElement &&
+        (element.tagName === 'INPUT' || element.tagName === 'TEXTAREA' || element.isContentEditable)
+      );
     };
 
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -1150,7 +1231,13 @@ export function GatewayCanvas({
 
   React.useEffect(() => {
     const instance = reactFlowInstance.current;
-    if (!flowReady || !instance || hasInitializedViewportRef.current || viewportSize.width <= 0 || viewportSize.height <= 0) {
+    if (
+      !flowReady ||
+      !instance ||
+      hasInitializedViewportRef.current ||
+      viewportSize.width <= 0 ||
+      viewportSize.height <= 0
+    ) {
       return;
     }
 
@@ -1192,93 +1279,96 @@ export function GatewayCanvas({
         />
       </div>
       <GatewayCanvasProvider value={canvasCallbacks}>
-      <ReactFlow
-        className="canvas-grid"
-        nodes={nodes}
-        edges={useMemo(() => {
-          if (!lastResult?.logs) return edges;
-          
-          let logsToProcess = lastResult.logs;
-          if (focusedNodeId) {
-            const focusedIndex = lastResult.logs.findIndex((l: any) => l.nodeId === focusedNodeId);
-            if (focusedIndex !== -1) {
-              logsToProcess = lastResult.logs.slice(0, focusedIndex + 1);
-            }
-          }
+        <ReactFlow
+          className="canvas-grid"
+          nodes={nodes}
+          edges={useMemo(() => {
+            if (!lastResult?.logs) return edges;
 
-          const executedNodeIds = new Set(logsToProcess.map((l: any) => l.nodeId));
-          return edges.map(edge => {
-            const isTraversed = executedNodeIds.has(edge.source) && executedNodeIds.has(edge.target);
-            if (isTraversed) {
-              return {
-                ...edge,
-                animated: true,
-                className: `${edge.className || ''} gateway-edge--flow-active`
-              };
+            let logsToProcess = lastResult.logs;
+            if (focusedNodeId) {
+              const focusedIndex = lastResult.logs.findIndex(
+                (l: any) => l.nodeId === focusedNodeId,
+              );
+              if (focusedIndex !== -1) {
+                logsToProcess = lastResult.logs.slice(0, focusedIndex + 1);
+              }
             }
-            return edge;
-          });
-        }, [edges, lastResult?.logs, focusedNodeId])}
-        onNodesChange={handleNodesChange}
-        onEdgesChange={handleEdgesChange}
-        onConnect={handleConnect}
-        isValidConnection={handleIsValidConnection}
-        nodeTypes={baseNodeTypes}
-        edgeTypes={edgeTypes}
-        defaultEdgeOptions={defaultEdgeOptions}
-        onDragOver={handleDragOver}
-        onDrop={handleDrop}
-        onInit={(instance) => {
-          reactFlowInstance.current = instance;
-          setFlowReady(true);
-        }}
-        onMoveStart={() => {
-          setConfigPanelNodeId(null);
-          if (effectivePan) {
-            setIsViewportPanning(true);
-          }
-        }}
-        onMove={(_, viewport) => {
-          updateViewportState(viewport);
-        }}
-        onMoveEnd={() => {
-          setIsViewportPanning(false);
-          flushPendingInteractionDocument();
-        }}
-        snapToGrid
-        snapGrid={[16, 16]}
-        deleteKeyCode={['Backspace', 'Delete']}
-        multiSelectionKeyCode="Shift"
-        minZoom={0.1}
-        proOptions={{ hideAttribution: true }}
-        nodesDraggable={!effectivePan}
-        onNodeClick={(_, node) => {
-          setConfigPanelNodeId(resolveConfigurableNode(node as GatewayNode)?.id ?? null);
-        }}
-        onPaneClick={() => {
-          setConfigPanelNodeId(null);
-        }}
-        onNodeDragStart={() => {
-          setConfigPanelNodeId(null);
-        }}
-        onNodeDragStop={() => flushPendingInteractionDocument()}
-        elementsSelectable={!effectivePan}
-        selectionOnDrag={!effectivePan}
-        panOnDrag={effectivePan ? [0, 1] : [1]}
-      >
-        <CanvasZoomHud
-          className="nopan"
-          scale={zoom}
-          minimapModel={minimapModel}
-          menuOpen={showZoomMenu}
-          menuRef={zoomMenuRef}
-          onZoomIn={handleZoomIn}
-          onZoomOut={handleZoomOut}
-          onToggleMenu={() => setShowZoomMenu((prev) => !prev)}
-          onSelectScale={handleZoomTo}
-          onFit={handleZoomToFit}
-        />
-      </ReactFlow>
+
+            const executedNodeIds = new Set(logsToProcess.map((l: any) => l.nodeId));
+            return edges.map((edge) => {
+              const isTraversed =
+                executedNodeIds.has(edge.source) && executedNodeIds.has(edge.target);
+              if (isTraversed) {
+                return {
+                  ...edge,
+                  animated: true,
+                  className: `${edge.className || ''} gateway-edge--flow-active`,
+                };
+              }
+              return edge;
+            });
+          }, [edges, lastResult?.logs, focusedNodeId])}
+          onNodesChange={handleNodesChange}
+          onEdgesChange={handleEdgesChange}
+          onConnect={handleConnect}
+          isValidConnection={handleIsValidConnection}
+          nodeTypes={baseNodeTypes}
+          edgeTypes={edgeTypes}
+          defaultEdgeOptions={defaultEdgeOptions}
+          onDragOver={handleDragOver}
+          onDrop={handleDrop}
+          onInit={(instance) => {
+            reactFlowInstance.current = instance;
+            setFlowReady(true);
+          }}
+          onMoveStart={() => {
+            setConfigPanelNodeId(null);
+            if (effectivePan) {
+              setIsViewportPanning(true);
+            }
+          }}
+          onMove={(_, viewport) => {
+            updateViewportState(viewport);
+          }}
+          onMoveEnd={() => {
+            setIsViewportPanning(false);
+            flushPendingInteractionDocument();
+          }}
+          snapToGrid
+          snapGrid={[16, 16]}
+          deleteKeyCode={['Backspace', 'Delete']}
+          multiSelectionKeyCode="Shift"
+          minZoom={0.1}
+          proOptions={{ hideAttribution: true }}
+          nodesDraggable={!effectivePan}
+          onNodeClick={(_, node) => {
+            setConfigPanelNodeId(resolveConfigurableNode(node as GatewayNode)?.id ?? null);
+          }}
+          onPaneClick={() => {
+            setConfigPanelNodeId(null);
+          }}
+          onNodeDragStart={() => {
+            setConfigPanelNodeId(null);
+          }}
+          onNodeDragStop={() => flushPendingInteractionDocument()}
+          elementsSelectable={!effectivePan}
+          selectionOnDrag={!effectivePan}
+          panOnDrag={effectivePan ? [0, 1] : [1]}
+        >
+          <CanvasZoomHud
+            className="nopan"
+            scale={zoom}
+            minimapModel={minimapModel}
+            menuOpen={showZoomMenu}
+            menuRef={zoomMenuRef}
+            onZoomIn={handleZoomIn}
+            onZoomOut={handleZoomOut}
+            onToggleMenu={() => setShowZoomMenu((prev) => !prev)}
+            onSelectScale={handleZoomTo}
+            onFit={handleZoomToFit}
+          />
+        </ReactFlow>
       </GatewayCanvasProvider>
 
       {selectorPanel?.visible && (

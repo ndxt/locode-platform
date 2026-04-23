@@ -7,3 +7,8 @@ export * from './SetterPanel';
 
 export * from './PagePanel';
 export * from './FilePanel';
+export {
+  ContextTypePicker,
+  getHostCommandExecute,
+  type HostCommandExecute,
+} from './ContextMetadataSchemaPicker';
