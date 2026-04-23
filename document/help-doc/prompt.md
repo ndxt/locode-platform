@@ -45,3 +45,26 @@ c）上面提到的optNode的参数提供方式
 如果没有请在 “第五章 工作流引擎” 添加 流程相关API组件 章节
 相关的java代码在 locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/workflow
 同时更新相关的目录
+
+
+# 元数据查询
+help-doc/chapter4-optflow/4.5-data-nodes.md文件中 元数据查询 中国 queryParams 描述有误
+参数名个格式为 字段名_语义后缀，如：userName_lk 就是用户名模糊匹配
+值 value 和 template 理论上只有一个后效template优先级更高，参见 locode-ai-support/src/main/resources/prompt/optNodeCallParams.md
+
+查询参数名的 语义后缀 参见下面代码
+/Users/codefan/projects/centit/centit-persistence/centit-database/src/main/java/com/centit/support/database/jsonmaptable/GeneralJsonObjectDao.java
+中的 590行开始的 dealSuffixSql 方法 可以将这个 查询参数语义后缀 单独形成一个文档；es 查询的也有和这个一致的查询参数语义后缀（虽然实现方式不一样，但是语义是一致的）
+es查询参数语义后缀 参见下面代码
+centit-es-client/src/main/java/com/centit/search/service/Impl/ESSearcher.java 中276行开始的 makeFilterCondition 方法
+
+# 重构 document/help-doc/chapter4-optflow 中的组件分类
+
+chapter4-optflow 中的组件分类 没有和 locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt 中的代码分类一致
+esQuery 组件的参数描述完全错误，需要参见
+locode-platform-core/src/main/java/net/locode/platform/dde/engine/bizopt/data/EsQueryOperation.java
+————
+请根据代码和 locode-ai-support/src/main/resources/template/nodeCallParams的描述文件，仔细核对所有的组件参数。
+
+# 执行顺序
+请根据上面的问题，指定一个整改计划，然后按计划执行

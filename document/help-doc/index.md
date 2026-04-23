@@ -31,11 +31,11 @@
 | 4.2 | [节点参数提供方式（callParams）](./chapter4-optflow/4.2-call-params.md) | 9种参数类型（常量、模板、变量、JSON等）的详细规范 |
 | 4.3 | [动态SQL语句](./chapter4-optflow/4.3-dynamic-sql.md) | 参数驱动SQL语法、条件片段、预处理指令 |
 | 4.4 | [控制节点详解](./chapter4-optflow/4.4-control-nodes.md) | start、results、branch、cycle、jumpCycle、finishCycle、callModule |
-| 4.5 | [数据库操作节点](./chapter4-optflow/4.5-data-nodes.md) | query、update、sqlQuery、sqlRun、sqlWrite、commit |
-| 4.6 | [数据处理节点](./chapter4-optflow/4.6-transform-nodes.md) | map、filter、append、assignment、check、stat、join、union等 |
-| 4.7 | [外部服务调用节点](./chapter4-optflow/4.7-external-nodes.md) | http、esQuery、esWrite、redisRead、redisWrite |
-| 4.8 | [文件操作节点](./chapter4-optflow/4.8-file-nodes.md) | excelIn/Out、fileLoad/Save、report、toPdf、zip等 |
-| 4.9 | [系统功能节点](./chapter4-optflow/4.9-system-nodes.md) | dictionary、notice、logWrite、serialNumber、userFilter等 |
+| 4.5 | [数据服务节点](./chapter4-optflow/4.5-data-nodes.md) | 数据库操作（query、update、sqlQuery、sqlRun、sqlWrite、commit）+ 外部数据源（http、esQuery、esWrite、redisRead、redisWrite） |
+| 4.6 | [数据处理节点](./chapter4-optflow/4.6-transform-nodes.md) | map、filter、append、assignment、check、stat、join、union、intersect、minus等 |
+| 4.7 | [文件操作节点](./chapter4-optflow/4.8-file-nodes.md) | excelIn/Out、fileLoad/Save、report、toPdf、zip等 |
+| 4.8 | [系统功能节点](./chapter4-optflow/4.9-system-nodes.md) | dictionary、notice、logWrite、serialNumber、userFilter等 |
+| 4.9 | [工作流节点](./chapter5-workflow/5.5-optflow-workflow-nodes.md) | createFlow、submitFlow、taskList等（详见第五章5.5节） |
 
 ### [第五章 工作流引擎](./chapter5-workflow/index.md)
 
@@ -53,3 +53,4 @@
 
 - [附录A：校验表达式内置函数参考](./appendix/appendix-a-embed-functions.md)
 - [附录B：OptFlow节点完整清单](./appendix/appendix-b-node-list.md)
+- [附录C：查询参数语义后缀参考](./appendix/appendix-c-query-param-suffix.md)

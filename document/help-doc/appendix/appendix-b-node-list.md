@@ -66,17 +66,17 @@
 
 ---
 
-## B.4 外部系统节点
+## B.4 数据服务节点（外部数据源）
 
-外部系统节点用于与第三方服务和中间件交互。
+外部数据源节点用于与第三方服务、ElasticSearch、Redis 等交互。代码位于 `bizopt/data/`，与数据库操作节点同属数据服务大类。
 
 | 类型键（type） | 中文名称 | 是否返回数据 | 简要描述 | 详细文档 |
 |----------------|----------|:------------:|----------|----------|
-| `http` | HTTP 调用节点 | true | 调用第三方服务，目前支持 HTTP(S) 协议的 REST 服务。 | [4.7.1](../chapter4-optflow/4.7-external-nodes.md) |
-| `esQuery` | ES 查询节点 | true | 从 ElasticSearch 读取数据，支持平台内置 ES 和租户私有 ES。 | [4.7.2](../chapter4-optflow/4.7-external-nodes.md) |
-| `esWrite` | ES 写入节点 | false | 将指定数据写入 ElasticSearch 库。 | [4.7.3](../chapter4-optflow/4.7-external-nodes.md) |
-| `redisRead` | Redis 读取节点 | true | 从 Redis 数据库中读取数据。 | [4.7.4](../chapter4-optflow/4.7-external-nodes.md) |
-| `redisWrite` | Redis 写入节点 | false | 将数据写入 Redis 服务器中。 | [4.7.5](../chapter4-optflow/4.7-external-nodes.md) |
+| `http` | HTTP 调用节点 | true | 调用第三方服务，目前支持 HTTP(S) 协议的 REST 服务。 | [4.5](../chapter4-optflow/4.5-data-nodes.md) |
+| `esQuery` | ES 查询节点 | true | 查询 ElasticSearch 数据库，支持全文检索、过滤条件、高亮、排序和分页。 | [4.5](../chapter4-optflow/4.5-data-nodes.md) |
+| `esWrite` | ES 写入节点 | false | 将数据写入 ElasticSearch，支持 insert/update/delete/merge 操作。 | [4.5](../chapter4-optflow/4.5-data-nodes.md) |
+| `redisRead` | Redis 读取节点 | true | 从 Redis 数据库中读取数据。 | [4.5](../chapter4-optflow/4.5-data-nodes.md) |
+| `redisWrite` | Redis 写入节点 | false | 将数据写入 Redis 服务器中，可设置过期时间。 | [4.5](../chapter4-optflow/4.5-data-nodes.md) |
 
 ---
 
@@ -158,9 +158,9 @@
 | 分类 | 节点数量 | 类型键列表 |
 |------|:--------:|-----------|
 | 控制节点 | 7 | `start`, `results`, `branch`, `cycle`, `jumpCycle`, `finishCycle`, `callModule` |
-| 数据节点 | 6 | `query`, `update`, `sqlQuery`, `sqlRun`, `sqlWrite`, `commit` |
-| 转换节点 | 22 | `map`, `filter`, `append`, `desensitize`, `assignment`, `check`, `stat`, `interLine`, `crossTable`, `sort`, `sortAsTree`, `toTree`, `join`, `union`, `intersect`, `minus`, `compare`, `defineData`, `script`, `encrypt`, `decipher`, `signature` |
-| 外部系统节点 | 5 | `http`, `esQuery`, `esWrite`, `redisRead`, `redisWrite` |
+| 数据服务节点（数据库） | 6 | `query`, `update`, `sqlQuery`, `sqlRun`, `sqlWrite`, `commit` |
+| 数据服务节点（外部数据源） | 5 | `http`, `esQuery`, `esWrite`, `redisRead`, `redisWrite` |
+| 数据处理节点 | 22 | `map`, `filter`, `append`, `desensitize`, `assignment`, `check`, `stat`, `interLine`, `crossTable`, `sort`, `sortAsTree`, `toTree`, `join`, `union`, `intersect`, `minus`, `compare`, `defineData`, `script`, `encrypt`, `decipher`, `signature` |
 | 文件操作节点 | 22 | `excelIn`, `excelOut`, `zip`, `report`, `markShade`, `qrCode`, `fileLoad`, `fileSave`, `fileDelete`, `fileAuth`, `chartImage`, `toPdf`, `ftpUpload`, `ftpDownload`, `fileCheck`, `fileMerge`, `csvRead`, `csvWrite`, `objRead`, `objWrite`, `sqliteOut`, `sqliteIn` |
 | 系统功能节点 | 15 | `unitFilter`, `userFilter`, `userManager`, `unitManager`, `userRoleM`, `userUnitM`, `userRoleQ`, `userUnitQ`, `dictionary`, `notice`, `logWrite`, `logQuery`, `serialNumber`, `sessionData`, `workCalendar` |
 | 工作流节点 | 9 | `createFlow`, `submitFlow`, `taskList`, `taskManager`, `flowRuntime`, `flowStatus`, `flowDispatch`, `flowScript`, `viewFlow` |
