@@ -19,7 +19,9 @@ function readBackendCallParamKeys(fileName: string): string[] {
     '../../../../../locode-ai-support/src/main/resources/template/nodeCallParams',
     fileName,
   );
-  const payload = JSON.parse(readFileSync(templatePath, 'utf-8')) as { callParams?: Record<string, unknown> };
+  const payload = JSON.parse(readFileSync(templatePath, 'utf-8')) as {
+    callParams?: Record<string, unknown>;
+  };
   return Object.keys(payload.callParams ?? {});
 }
 
@@ -33,7 +35,9 @@ describe('gateway contracts align with backend templates', () => {
     expect(gatewayContractByKind.query?.componentType).toBe('Gateway.Query');
     expect(gatewayContractByKind.query?.nodeType).toBe('query');
     expect(gatewayContractMap['Gateway.Query']?.nodeType).toBe('query');
-    expect(contractPropsToRecord(gatewayContractByKind.query?.props)).not.toHaveProperty('nodeType');
+    expect(contractPropsToRecord(gatewayContractByKind.query?.props)).not.toHaveProperty(
+      'nodeType',
+    );
     expect(gatewayContractsModule).not.toHaveProperty('GATEWAY_KIND_TO_COMPONENT_TYPE');
     expect(gatewayContractsModule).not.toHaveProperty('GATEWAY_COMPONENT_TYPE_TO_KIND');
   });
@@ -89,64 +93,81 @@ describe('gateway contracts align with backend templates', () => {
       );
       const actualKeys = getContractPropEntries(contract).map((entry) => entry.key);
       for (const expectedKey of expectedKeys) {
-        expect(actualKeys, `${testCase.kind} is missing backend field ${expectedKey}`).toContain(expectedKey);
+        expect(actualKeys, `${testCase.kind} is missing backend field ${expectedKey}`).toContain(
+          expectedKey,
+        );
       }
     }
   });
 
   it('start node mirrors HTTP metadata as read-only props', () => {
     const props = contractPropsToRecord(getGatewayContractByKind('start')?.props);
-    expect(props.httpMethod?.setter).toEqual(expect.objectContaining({
-      type: 'text',
-      readOnly: true,
-    }));
-    expect(props.path?.setter).toEqual(expect.objectContaining({
-      type: 'text',
-      readOnly: true,
-    }));
+    expect(props.httpMethod?.setter).toEqual(
+      expect.objectContaining({
+        type: 'text',
+        readOnly: true,
+      }),
+    );
+    expect(props.path?.setter).toEqual(
+      expect.objectContaining({
+        type: 'text',
+        readOnly: true,
+      }),
+    );
   });
 
   it('branch / append / check / query use structured setter metadata', () => {
-    expect(contractPropsToRecord(getGatewayContractByKind('end')?.props).returnData?.setter).toEqual(
+    expect(
+      contractPropsToRecord(getGatewayContractByKind('end')?.props).returnData?.setter,
+    ).toEqual(
       expect.objectContaining({
         type: 'typedValue',
         valueKinds: ['constant', 'template', 'variable'],
         allowCustomVariable: false,
       }),
     );
-    expect(contractPropsToRecord(getGatewayContractByKind('branch')?.props).conditions?.setter).toEqual(
-      expect.objectContaining({ type: 'objectList' }),
-    );
-    expect(contractPropsToRecord(getGatewayContractByKind('append')?.props).fieldMap?.setter).toEqual(
-      expect.objectContaining({ type: 'mapTable' }),
-    );
-    expect(contractPropsToRecord(getGatewayContractByKind('check')?.props).ruleRefTableMate?.setter).toEqual(
-      expect.objectContaining({ type: 'stringList' }),
-    );
-    expect(contractPropsToRecord(getGatewayContractByKind('query')?.props).queryParams?.setter).toEqual(
+    expect(
+      contractPropsToRecord(getGatewayContractByKind('branch')?.props).conditions?.setter,
+    ).toEqual(expect.objectContaining({ type: 'objectList' }));
+    expect(
+      contractPropsToRecord(getGatewayContractByKind('append')?.props).fieldMap?.setter,
+    ).toEqual(expect.objectContaining({ type: 'mapTable' }));
+    expect(
+      contractPropsToRecord(getGatewayContractByKind('check')?.props).ruleRefTableMate?.setter,
+    ).toEqual(expect.objectContaining({ type: 'stringList' }));
+    expect(
+      contractPropsToRecord(getGatewayContractByKind('query')?.props).queryParams?.setter,
+    ).toEqual(
       expect.objectContaining({
         type: 'typedValue',
-        valueKinds: ['constant', 'template', 'variable', 'json-string', 'json-string-template', 'list-as-map'],
+        valueKinds: [
+          'constant',
+          'template',
+          'variable',
+          'json-string',
+          'json-string-template',
+          'list-as-map',
+        ],
       }),
     );
   });
 
   it('focused gateway enum props expose label/value entries for localized selects', () => {
-    expect(contractPropsToRecord(getGatewayContractByKind('end')?.props).resultType?.enum?.[0]).toEqual(
-      expect.objectContaining({ value: 'model', label: 'Model' }),
-    );
-    expect(contractPropsToRecord(getGatewayContractByKind('loop-start')?.props).cycleType?.enum?.[0]).toEqual(
-      expect.objectContaining({ value: 'forEach', label: 'For Each' }),
-    );
-    expect(contractPropsToRecord(getGatewayContractByKind('query')?.props).queryType?.enum?.[0]).toEqual(
-      expect.objectContaining({ value: 'get', label: 'Get' }),
-    );
-    expect(contractPropsToRecord(getGatewayContractByKind('update')?.props).updateType?.enum?.[0]).toEqual(
-      expect.objectContaining({ value: 'new', label: 'Create' }),
-    );
-    expect(contractPropsToRecord(getGatewayContractByKind('script')?.props).scriptType?.enum?.[0]).toEqual(
-      expect.objectContaining({ value: 'python', label: 'Python' }),
-    );
+    expect(
+      contractPropsToRecord(getGatewayContractByKind('end')?.props).resultType?.enum?.[0],
+    ).toEqual(expect.objectContaining({ value: 'model', label: 'Model' }));
+    expect(
+      contractPropsToRecord(getGatewayContractByKind('loop-start')?.props).cycleType?.enum?.[0],
+    ).toEqual(expect.objectContaining({ value: 'forEach', label: 'For Each' }));
+    expect(
+      contractPropsToRecord(getGatewayContractByKind('query')?.props).queryType?.enum?.[0],
+    ).toEqual(expect.objectContaining({ value: 'get', label: 'Get' }));
+    expect(
+      contractPropsToRecord(getGatewayContractByKind('update')?.props).updateType?.enum?.[0],
+    ).toEqual(expect.objectContaining({ value: 'new', label: 'Create' }));
+    expect(
+      contractPropsToRecord(getGatewayContractByKind('script')?.props).scriptType?.enum?.[0],
+    ).toEqual(expect.objectContaining({ value: 'python', label: 'Python' }));
   });
 
   it('gateway conditional dependency metadata is declared for query, sql-query, and loop-start', () => {
@@ -156,8 +177,14 @@ describe('gateway contracts align with backend templates', () => {
     expect(queryProps.isReturnPageInfo?.resetOnHidden).toBe('default');
 
     const sqlQueryProps = contractPropsToRecord(getGatewayContractByKind('sql-query')?.props);
-    expect(sqlQueryProps.offlineFile?.dependsOn).toEqual({ field: 'firstRowAsObject', op: 'falsy' });
-    expect(sqlQueryProps.offlineFileFormat?.dependsOn).toEqual({ field: 'offlineFile', value: true });
+    expect(sqlQueryProps.offlineFile?.dependsOn).toEqual({
+      field: 'firstRowAsObject',
+      op: 'falsy',
+    });
+    expect(sqlQueryProps.offlineFileFormat?.dependsOn).toEqual({
+      field: 'offlineFile',
+      value: true,
+    });
     expect(sqlQueryProps.isReturnPageInfo?.dependsOn).toEqual({
       all: [
         { field: 'firstRowAsObject', op: 'falsy' },
@@ -173,18 +200,23 @@ describe('gateway contracts align with backend templates', () => {
       values: ['forEach', 'traverseTree'],
     });
     expect(loopProps.rangeBegin?.dependsOn).toEqual({ field: 'cycleType', value: 'range' });
-    expect(loopProps.childrenField?.dependsOn).toEqual({ field: 'cycleType', value: 'traverseTree' });
+    expect(loopProps.childrenField?.dependsOn).toEqual({
+      field: 'cycleType',
+      value: 'traverseTree',
+    });
   });
 
   it('data-definition shares the backend-aligned jsonValue field', () => {
     const contract = getGatewayContractByKind('data-definition');
-    expect(contractPropsToRecord(contract?.props)).toEqual(expect.objectContaining({
-      name: expect.any(Object),
-      description: expect.any(Object),
-      exceptionAsError: expect.any(Object),
-      logLevel: expect.any(Object),
-      jsonValue: expect.any(Object),
-    }));
+    expect(contractPropsToRecord(contract?.props)).toEqual(
+      expect.objectContaining({
+        name: expect.any(Object),
+        description: expect.any(Object),
+        exceptionAsError: expect.any(Object),
+        logLevel: expect.any(Object),
+        jsonValue: expect.any(Object),
+      }),
+    );
   });
 
   it('every gateway node exposes common backend node fields in props', () => {
