@@ -174,7 +174,23 @@ describe('gateway contracts align with backend templates', () => {
     const queryProps = contractPropsToRecord(getGatewayContractByKind('query')?.props);
     expect(queryProps.withChildrenDeep?.dependsOn).toEqual({ field: 'queryType', value: 'get' });
     expect(queryProps.pageNo?.dependsOn).toEqual({ field: 'queryType', value: 'list' });
+    expect(queryProps.pageNo?.type).toBe('number');
+    expect(queryProps.pageNo?.default).toBe(1);
+    expect(queryProps.pageNo?.setter).toEqual(
+      expect.objectContaining({
+        type: 'typedValue',
+        valueKinds: ['constant', 'template', 'variable'],
+      }),
+    );
     expect(queryProps.pageSize?.dependsOn).toEqual({ field: 'queryType', value: 'list' });
+    expect(queryProps.pageSize?.type).toBe('number');
+    expect(queryProps.pageSize?.default).toBe(20);
+    expect(queryProps.pageSize?.setter).toEqual(
+      expect.objectContaining({
+        type: 'typedValue',
+        valueKinds: ['constant', 'template', 'variable'],
+      }),
+    );
     expect(queryProps.isReturnPageInfo?.dependsOn).toEqual({ field: 'queryType', value: 'list' });
     expect(queryProps.isReturnPageInfo?.default).toBe(true);
     expect(queryProps.isReturnPageInfo?.resetOnHidden).toBe('default');

@@ -860,6 +860,134 @@ describe('SetterPanel/Props contract-driven controls', () => {
     expect(onPatchProps).toHaveBeenCalledWith({ returnData: 'result.changed' });
   });
 
+  it('typedValue number 字段默认按数字常量回显，并回写 number', () => {
+    const onPatchProps = vi.fn();
+    const contract: ComponentContract = {
+      componentType: 'Gateway.Query',
+      version: '1.0.0',
+      props: defineContractProps({
+        pageNo: {
+          type: 'number',
+          default: 1,
+          setter: {
+            type: 'typedValue',
+            valueKinds: ['constant', 'template', 'variable'],
+          },
+        },
+      }),
+    };
+    const selectedNode: SchemaNode = {
+      id: 'gateway-query-page',
+      component: 'Gateway.Query',
+      props: {},
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={contract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+      />,
+    );
+
+    expect(screen.getByLabelText('pageNo-typed-kind')).toHaveValue('constant');
+    const input = screen.getByLabelText('pageNo') as HTMLInputElement;
+    expect(input.type).toBe('number');
+    expect(input).toHaveValue(1);
+
+    fireEvent.change(input, { target: { value: '3' } });
+    fireEvent.blur(input);
+
+    expect(onPatchProps).toHaveBeenCalledWith({ pageNo: 3 });
+  });
+
+  it('typedValue number 字段切换 template/variable 时保留结构化值', async () => {
+    const onPatchProps = vi.fn();
+    const contract: ComponentContract = {
+      componentType: 'Gateway.Query',
+      version: '1.0.0',
+      props: defineContractProps({
+        pageNo: {
+          type: 'number',
+          default: 1,
+          setter: {
+            type: 'typedValue',
+            valueKinds: ['constant', 'template', 'variable'],
+            allowCustomVariable: false,
+          },
+        },
+      }),
+    };
+
+    function Host() {
+      const [selectedNode, setSelectedNode] = useState<SchemaNode>({
+        id: 'gateway-query-page-switch',
+        component: 'Gateway.Query',
+        props: { pageNo: 2 },
+      });
+      return (
+        <SetterPanel
+          selectedNode={selectedNode}
+          contract={contract}
+          onPatchProps={(patch) => {
+            onPatchProps(patch);
+            setSelectedNode((prev) => ({
+              ...prev,
+              props: {
+                ...(prev.props ?? {}),
+                ...patch,
+              },
+            }));
+          }}
+          variableOptions={[
+            {
+              label: '请求页码 (params.pageNo)',
+              path: 'params.pageNo',
+              rawValue: 'params.pageNo',
+              category: 'gateway',
+              status: 'available',
+            },
+          ]}
+          activeTab="props"
+        />
+      );
+    }
+
+    render(<Host />);
+
+    fireEvent.change(screen.getByLabelText('pageNo-typed-kind'), {
+      target: { value: 'template' },
+    });
+
+    expect(onPatchProps).toHaveBeenLastCalledWith({
+      pageNo: {
+        __type__: 'template',
+        value: '2',
+      },
+    });
+
+    fireEvent.change(screen.getByLabelText('pageNo-typed-kind'), {
+      target: { value: 'variable' },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('pageNo-typed-kind')).toHaveValue('variable');
+    });
+
+    fireEvent.focus(screen.getByLabelText('pageNo'));
+    const optionButtons = await screen.findAllByRole('button', { name: /请求页码 \(params\.pageNo\)/ });
+    const pageNoOption = optionButtons.find((button) => button.className.includes('var-select__menu-item'));
+    fireEvent.mouseDown(pageNoOption!);
+
+    expect(onPatchProps).toHaveBeenLastCalledWith({
+      pageNo: {
+        __type__: 'variable',
+        value: 'params.pageNo',
+      },
+    });
+  });
+
   it('typedValue 会自动识别旧的 template/variable 值类型', async () => {
     const contract: ComponentContract = {
       componentType: 'Gateway.End',

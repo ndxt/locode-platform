@@ -3,6 +3,7 @@ import {
   type ContractProp,
   type ContractPropEntry,
   type ContractProps,
+  type ContractPropSetterConfig,
   type ContractTypedValueKind,
 } from '../../types/contract';
 
@@ -152,25 +153,32 @@ export function expressionStringProp(description: string, defaultValue = ''): Co
   };
 }
 
+export interface TypedValueSetterOptions {
+  valueKinds?: ContractTypedValueKind[];
+  allowCustomVariable?: boolean;
+  columns?: Array<{ key: string; label?: string; prop: ContractProp }>;
+}
+
+export function typedValueSetter(options: TypedValueSetterOptions = {}): ContractPropSetterConfig {
+  return {
+    type: 'typedValue',
+    valueKinds: options.valueKinds ?? ['constant', 'template', 'variable'],
+    allowCustomVariable: options.allowCustomVariable ?? false,
+    ...(options.columns ? { columns: options.columns } : {}),
+  };
+}
+
 export function typedValueProp(
   description: string,
-  options: {
-    valueKinds?: ContractTypedValueKind[];
-    allowCustomVariable?: boolean;
+  options: TypedValueSetterOptions & {
     defaultValue?: unknown;
-    columns?: Array<{ key: string; label?: string; prop: ContractProp }>;
   } = {},
 ): ContractProp {
   return {
     type: 'any',
     default: options.defaultValue ?? '',
     description,
-    setter: {
-      type: 'typedValue',
-      valueKinds: options.valueKinds ?? ['constant', 'template', 'variable'],
-      allowCustomVariable: options.allowCustomVariable ?? false,
-      ...(options.columns ? { columns: options.columns } : {}),
-    },
+    setter: typedValueSetter(options),
   };
 }
 

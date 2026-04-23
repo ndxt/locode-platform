@@ -53,6 +53,27 @@
 4. 页面 / 接口上下文的新字段必须优先复用 `ContextValueSchema`，不要在消费侧新增一套平行的类型描述。
 5. 组件属性存在条件显隐、前置字段依赖或隐藏后重置规则时，先按 Setter 条件依赖规范扩展 `ContractProp`，不要在 Setter 或 Gateway 面板里写死字段名。
 
+## Gateway Contract Props 约定
+
+Gateway 节点 contract 的字段类型由基础 prop helper 表达，例如 `numberProp`、`textProp`、`booleanProp`、`enumProp`。如果某个基础字段需要支持“常量值 / 模板 / 变量”等复杂值切换，不要新增 `typedNumberProp`、`typedStringProp` 这类类型专用 helper，而是在基础 prop 上配置 `typedValueSetter`。
+
+示例：
+
+```ts
+propEntry(
+  'pageNo',
+  numberProp('页码，默认1', {
+    default: 1,
+    dependsOn: { field: 'queryType', value: 'list' },
+    setter: typedValueSetter({
+      valueKinds: ['constant', 'template', 'variable'],
+    }),
+  }),
+);
+```
+
+这里 `numberProp` 仍表示常量模式的值语义是 number；`typedValueSetter` 只表示编辑器允许把该字段切换为结构化复杂值。常量模式应保持基础类型直存，复杂模式继续使用 `{ __type__, value }` 结构。
+
 ## 上下文 Schema
 
 `ContextValueSchema` 是页面上下文和 Gateway 接口上下文共享的字段描述语言，支持：

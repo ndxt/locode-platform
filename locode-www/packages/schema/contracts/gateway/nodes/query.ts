@@ -7,6 +7,7 @@ import {
   booleanProp,
   enumProp,
   enumOption,
+  typedValueSetter,
   typedValueProp,
 } from '../props';
 
@@ -65,6 +66,9 @@ export const queryProps: ContractProps = [
     numberProp('页码，默认1', {
       default: 1,
       dependsOn: { field: 'queryType', value: 'list' },
+      setter: typedValueSetter({
+        valueKinds: ['constant', 'template', 'variable'],
+      }),
     }),
   ),
   propEntry(
@@ -72,6 +76,9 @@ export const queryProps: ContractProps = [
     numberProp('每页数量，默认20', {
       default: 20,
       dependsOn: { field: 'queryType', value: 'list' },
+      setter: typedValueSetter({
+        valueKinds: ['constant', 'template', 'variable'],
+      }),
     }),
   ),
   propEntry(

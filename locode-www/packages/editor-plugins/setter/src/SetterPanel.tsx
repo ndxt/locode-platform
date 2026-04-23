@@ -1268,19 +1268,33 @@ function resolveTypedValueKind(
   return supportedKinds[0] ?? 'constant';
 }
 
-function resolveTypedValueRaw(value: unknown): string {
+function resolveTypedValueRaw(value: unknown, propMeta: ContractProp): string {
   if (isRecord(value) && typeof value.value === 'string') {
     return value.value;
   }
   if (typeof value === 'string') {
     return value;
   }
+  if (propMeta.type === 'number' && typeof value === 'number') {
+    return String(value);
+  }
   return '';
 }
 
-function buildTypedDirectValuePayload(kind: DirectTypedValueKind, raw: string): unknown {
-  if (kind === 'constant') {
+function buildTypedConstantPayload(propMeta: ContractProp, raw: string): unknown {
+  if (propMeta.type === 'any') {
     return raw;
+  }
+  return parseValueByContractType(raw, propMeta);
+}
+
+function buildTypedDirectValuePayload(
+  kind: DirectTypedValueKind,
+  raw: string,
+  propMeta: ContractProp,
+): unknown {
+  if (kind === 'constant') {
+    return buildTypedConstantPayload(propMeta, raw);
   }
   return {
     __type__: kind,
@@ -1417,7 +1431,7 @@ function TypedValueField({
   const required = propMeta.required;
   const supportedKinds = useMemo(() => resolveTypedValueKinds(setter), [setter]);
   const currentKind = resolveTypedValueKind(value, supportedKinds);
-  const currentRawValue = resolveTypedValueRaw(value);
+  const currentRawValue = resolveTypedValueRaw(value, propMeta);
   const currentListRows = useMemo(() => normalizeTypedValueListAsMapRows(value), [value]);
   const [draftValue, setDraftValue] = useState(currentRawValue);
 
@@ -1426,7 +1440,7 @@ function TypedValueField({
   }, [currentRawValue, currentKind]);
 
   const commitDirectDraft = (kind: DirectTypedValueKind, nextRawValue: string) => {
-    onCommit(buildTypedDirectValuePayload(kind, nextRawValue));
+    onCommit(buildTypedDirectValuePayload(kind, nextRawValue, propMeta));
   };
 
   const commitListRows = (nextRows: TypedValueListAsMapRow[]) => {
@@ -1485,6 +1499,7 @@ function TypedValueField({
 
       {currentKind === 'constant' ? (
         <input
+          type={propMeta.type === 'number' ? 'number' : 'text'}
           aria-label={propKey}
           value={draftValue}
           readOnly={readOnly}
