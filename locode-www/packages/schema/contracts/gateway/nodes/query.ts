@@ -29,49 +29,12 @@ export const queryProps: ContractProps = [
       setter: 'enum',
     }),
   ),
-  propEntry('desensitize', booleanProp('结果是否脱敏处理，默认false', { default: false })),
   propEntry(
     'withChildrenDeep',
     numberProp('级联查询深度，仅 queryType=get 时有效，默认1', {
       default: 1,
       dependsOn: { field: 'queryType', value: 'get' },
     }),
-  ),
-  propEntry(
-    'pageNo',
-    numberProp('页码，默认1', {
-      default: 1,
-      dependsOn: {
-        all: [
-          { field: 'queryType', value: 'list' },
-          { field: 'isReturnPageInfo', value: true },
-        ],
-      },
-    }),
-  ),
-  propEntry(
-    'pageSize',
-    numberProp('每页数量，默认20', {
-      default: 20,
-      dependsOn: {
-        all: [
-          { field: 'queryType', value: 'list' },
-          { field: 'isReturnPageInfo', value: true },
-        ],
-      },
-    }),
-  ),
-  propEntry(
-    'isReturnPageInfo',
-    booleanProp('是否返回分页数据，仅 queryType=list 时有效，默认false', {
-      default: false,
-      dependsOn: { field: 'queryType', value: 'list' },
-      resetOnHidden: 'default',
-    }),
-  ),
-  propEntry(
-    'isAppendRequestParams',
-    booleanProp('是否将 HTTP 请求参数追加到查询条件，默认false', { default: false }),
   ),
   propEntry(
     'queryParams',
@@ -91,6 +54,33 @@ export const queryProps: ContractProps = [
       columns: [{ key: 'key', label: '请求参数名', prop: textProp('请求参数名', { default: '' }) }],
     }),
   ),
+  propEntry(
+    'isAppendRequestParams',
+    booleanProp('是否将 HTTP 请求参数追加到查询条件，默认false', { default: false }),
+  ),
+  propEntry(
+    'pageNo',
+    numberProp('页码，默认1', {
+      default: 1,
+      dependsOn: { field: 'queryType', value: 'list' },
+    }),
+  ),
+  propEntry(
+    'pageSize',
+    numberProp('每页数量，默认20', {
+      default: 20,
+      dependsOn: { field: 'queryType', value: 'list' },
+    }),
+  ),
+  propEntry(
+    'isReturnPageInfo',
+    booleanProp('是否返回分页数据，仅 queryType=list 时有效，默认false', {
+      default: true,
+      dependsOn: { field: 'queryType', value: 'list' },
+      resetOnHidden: 'default',
+    }),
+  ),
+  propEntry('desensitize', booleanProp('结果是否脱敏处理，默认false', { default: false })),
 ];
 
 export const queryContract: GatewayNodeContract = {

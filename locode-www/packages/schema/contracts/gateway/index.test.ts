@@ -50,13 +50,13 @@ describe('gateway contracts align with backend templates', () => {
     expect(queryPropKeys.slice(0, 9)).toEqual([
       'tableId',
       'queryType',
-      'desensitize',
       'withChildrenDeep',
+      'queryParams',
+      'isAppendRequestParams',
       'pageNo',
       'pageSize',
       'isReturnPageInfo',
-      'isAppendRequestParams',
-      'queryParams',
+      'desensitize',
     ]);
     expect(queryPropKeys.slice(9)).toContain('name');
     expect(queryPropKeys.slice(9)).toContain('description');
@@ -173,7 +173,10 @@ describe('gateway contracts align with backend templates', () => {
   it('gateway conditional dependency metadata is declared for query, sql-query, and loop-start', () => {
     const queryProps = contractPropsToRecord(getGatewayContractByKind('query')?.props);
     expect(queryProps.withChildrenDeep?.dependsOn).toEqual({ field: 'queryType', value: 'get' });
+    expect(queryProps.pageNo?.dependsOn).toEqual({ field: 'queryType', value: 'list' });
+    expect(queryProps.pageSize?.dependsOn).toEqual({ field: 'queryType', value: 'list' });
     expect(queryProps.isReturnPageInfo?.dependsOn).toEqual({ field: 'queryType', value: 'list' });
+    expect(queryProps.isReturnPageInfo?.default).toBe(true);
     expect(queryProps.isReturnPageInfo?.resetOnHidden).toBe('default');
 
     const sqlQueryProps = contractPropsToRecord(getGatewayContractByKind('sql-query')?.props);
