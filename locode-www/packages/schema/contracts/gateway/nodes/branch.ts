@@ -1,6 +1,30 @@
 import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
 import type { GatewayNodeContract } from '../shared';
-import { propEntry, booleanProp, branchConditionsProp } from '../props';
+import { propEntry, booleanProp, objectListProp, textProp } from '../props';
+
+const branchConditionsProp = objectListProp(
+  '分支条件列表，真实执行表达式仍然写在边上。',
+  [
+    { key: 'name', label: '名称', prop: textProp('分支名称', { default: '' }) },
+    {
+      key: 'expression',
+      label: '表达式',
+      prop: {
+        type: 'string',
+        default: '',
+        description: '条件表达式',
+        allowExpression: true,
+        setter: {
+          type: 'expression',
+        },
+      },
+    },
+  ],
+  {
+    name: '条件',
+    expression: '',
+  },
+);
 
 export const branchProps: ContractProps = [
   propEntry('conditions', branchConditionsProp),

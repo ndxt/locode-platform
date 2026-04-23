@@ -6,9 +6,11 @@ import {
   numberProp,
   booleanProp,
   enumProp,
+  enumOption,
   typedValueProp,
-  gatewayQueryTypeOptions,
 } from '../props';
+
+const gatewayQueryTypeOptions = [enumOption('get', 'Get'), enumOption('list', 'List')];
 
 export const queryProps: ContractProps = [
   propEntry(

@@ -174,74 +174,7 @@ export function typedValueProp(
   };
 }
 
-export const branchConditionsProp = objectListProp(
-  '分支条件列表，真实执行表达式仍然写在边上。',
-  [
-    { key: 'name', label: '名称', prop: textProp('分支名称', { default: '' }) },
-    {
-      key: 'expression',
-      label: '表达式',
-      prop: {
-        type: 'string',
-        default: '',
-        description: '条件表达式',
-        allowExpression: true,
-        setter: {
-          type: 'expression',
-        },
-      },
-    },
-  ],
-  {
-    name: '条件',
-    expression: '',
-  },
-);
-
-export const gatewayResultTypeOptions = [
-  enumOption('model', 'Model'),
-  enumOption('state', 'State'),
-  enumOption('data', 'Data'),
-  enumOption('raw', 'Raw'),
-  enumOption('file', 'File'),
-  enumOption('error', 'Error'),
-  enumOption('dump', 'Dump'),
-];
-
-export const gatewayCycleTypeOptions = [
-  enumOption('forEach', 'For Each'),
-  enumOption('range', 'Range'),
-  enumOption('traverseTree', 'Traverse Tree'),
-];
-
-export const gatewayTraverseTypeOptions = [
-  enumOption('depthFirst', 'Depth First'),
-  enumOption('breadthFirst', 'Breadth First'),
-];
-
-export const gatewayQueryTypeOptions = [enumOption('get', 'Get'), enumOption('list', 'List')];
-
-export const gatewayOfflineFileFormatOptions = [
-  enumOption('csv', 'CSV'),
-  enumOption('json', 'JSON'),
-  enumOption('excel', 'Excel'),
-];
-
-export const gatewayUpdateTypeOptions = [
-  enumOption('new', 'Create'),
-  enumOption('update', 'Update'),
-  enumOption('delete', 'Delete'),
-  enumOption('merge', 'Merge'),
-  enumOption('softDelete', 'Soft Delete'),
-  enumOption('updateWithVersion', 'Update With Version'),
-];
-
-export const gatewayScriptTypeOptions = [
-  enumOption('python', 'Python'),
-  enumOption('js', 'JavaScript'),
-];
-
-export const gatewayNodeLogLevelOptions = [
+const gatewayNodeLogLevelOptions = [
   enumOption('error', 'Error'),
   enumOption('info', 'Info'),
   enumOption('debug', 'Debug'),

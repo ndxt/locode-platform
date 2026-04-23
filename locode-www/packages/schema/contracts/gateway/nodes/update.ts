@@ -1,13 +1,15 @@
 import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
 import type { GatewayNodeContract } from '../shared';
-import {
-  propEntry,
-  textProp,
-  numberProp,
-  enumProp,
-  variableProp,
-  gatewayUpdateTypeOptions,
-} from '../props';
+import { propEntry, textProp, numberProp, enumProp, enumOption, variableProp } from '../props';
+
+const gatewayUpdateTypeOptions = [
+  enumOption('new', 'Create'),
+  enumOption('update', 'Update'),
+  enumOption('delete', 'Delete'),
+  enumOption('merge', 'Merge'),
+  enumOption('softDelete', 'Soft Delete'),
+  enumOption('updateWithVersion', 'Update With Version'),
+];
 
 export const updateProps: ContractProps = [
   propEntry(

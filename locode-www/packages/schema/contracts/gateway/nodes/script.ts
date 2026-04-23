@@ -1,6 +1,8 @@
 import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
 import type { GatewayNodeContract } from '../shared';
-import { propEntry, enumProp, gatewayScriptTypeOptions } from '../props';
+import { propEntry, enumProp, enumOption } from '../props';
+
+const gatewayScriptTypeOptions = [enumOption('python', 'Python'), enumOption('js', 'JavaScript')];
 
 export const scriptProps: ContractProps = [
   propEntry(

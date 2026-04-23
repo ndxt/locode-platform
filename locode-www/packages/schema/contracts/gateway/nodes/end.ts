@@ -1,6 +1,16 @@
 import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
 import type { GatewayNodeContract } from '../shared';
-import { propEntry, textProp, enumProp, typedValueProp, gatewayResultTypeOptions } from '../props';
+import { propEntry, textProp, enumProp, enumOption, typedValueProp } from '../props';
+
+const gatewayResultTypeOptions = [
+  enumOption('model', 'Model'),
+  enumOption('state', 'State'),
+  enumOption('data', 'Data'),
+  enumOption('raw', 'Raw'),
+  enumOption('file', 'File'),
+  enumOption('error', 'Error'),
+  enumOption('dump', 'Dump'),
+];
 
 export const endProps: ContractProps = [
   propEntry(

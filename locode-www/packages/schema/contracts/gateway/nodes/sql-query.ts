@@ -1,13 +1,12 @@
 import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
 import type { GatewayNodeContract } from '../shared';
-import {
-  propEntry,
-  textProp,
-  booleanProp,
-  enumProp,
-  typedValueProp,
-  gatewayOfflineFileFormatOptions,
-} from '../props';
+import { propEntry, textProp, booleanProp, enumProp, enumOption, typedValueProp } from '../props';
+
+const gatewayOfflineFileFormatOptions = [
+  enumOption('csv', 'CSV'),
+  enumOption('json', 'JSON'),
+  enumOption('excel', 'Excel'),
+];
 
 export const sqlQueryProps: ContractProps = [
   propEntry(

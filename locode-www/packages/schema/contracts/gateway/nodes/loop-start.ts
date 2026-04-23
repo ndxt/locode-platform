@@ -5,10 +5,20 @@ import {
   textProp,
   numberProp,
   enumProp,
+  enumOption,
   expressionStringProp,
-  gatewayCycleTypeOptions,
-  gatewayTraverseTypeOptions,
 } from '../props';
+
+const gatewayCycleTypeOptions = [
+  enumOption('forEach', 'For Each'),
+  enumOption('range', 'Range'),
+  enumOption('traverseTree', 'Traverse Tree'),
+];
+
+const gatewayTraverseTypeOptions = [
+  enumOption('depthFirst', 'Depth First'),
+  enumOption('breadthFirst', 'Breadth First'),
+];
 
 export const loopStartProps: ContractProps = [
   propEntry(
