@@ -17,6 +17,36 @@ function clampSize(size: number, minSize: number, maxSize: number): number {
   return Math.min(Math.max(size, minSize), maxSize);
 }
 
+const iframePointerEventsSnapshots = new Map<HTMLIFrameElement, string>();
+let iframePointerEventsLockCount = 0;
+
+function suspendIframePointerEvents(): () => void {
+  iframePointerEventsLockCount += 1;
+
+  if (iframePointerEventsLockCount === 1) {
+    document.querySelectorAll('iframe').forEach((iframe) => {
+      iframePointerEventsSnapshots.set(iframe, iframe.style.pointerEvents);
+      iframe.style.pointerEvents = 'none';
+    });
+  }
+
+  let released = false;
+  return () => {
+    if (released) {
+      return;
+    }
+    released = true;
+    iframePointerEventsLockCount = Math.max(0, iframePointerEventsLockCount - 1);
+    if (iframePointerEventsLockCount > 0) {
+      return;
+    }
+    iframePointerEventsSnapshots.forEach((pointerEvents, iframe) => {
+      iframe.style.pointerEvents = pointerEvents;
+    });
+    iframePointerEventsSnapshots.clear();
+  };
+}
+
 export function startDocumentResize({
   event,
   direction,
@@ -31,6 +61,7 @@ export function startDocumentResize({
   const startPos = direction === 'horizontal' ? event.clientX : event.clientY;
   const initialSize = clampSize(startSize, minSize, maxSize);
   let latestSize = initialSize;
+  const restoreIframePointerEvents = suspendIframePointerEvents();
 
   document.body.style.cursor = direction === 'horizontal' ? 'col-resize' : 'row-resize';
   document.body.style.userSelect = 'none';
@@ -46,6 +77,7 @@ export function startDocumentResize({
   const cleanup = () => {
     document.body.style.cursor = '';
     document.body.style.userSelect = '';
+    restoreIframePointerEvents();
     document.removeEventListener('mousemove', handleMouseMove);
     document.removeEventListener('mouseup', handleMouseUp);
   };
