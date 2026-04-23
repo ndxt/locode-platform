@@ -39,6 +39,32 @@ function mergeGatewayConfigPatches(
   return nextConfig;
 }
 
+function areGatewayConfigValuesEqual(left: unknown, right: unknown): boolean {
+  if (Object.is(left, right)) {
+    return true;
+  }
+  try {
+    return JSON.stringify(left) === JSON.stringify(right);
+  } catch {
+    return false;
+  }
+}
+
+function areGatewayConfigsEqual(
+  left: Record<string, unknown>,
+  right: Record<string, unknown>,
+): boolean {
+  const leftKeys = Object.keys(left);
+  const rightKeys = Object.keys(right);
+  if (leftKeys.length !== rightKeys.length) {
+    return false;
+  }
+  return leftKeys.every((key) => (
+    Object.prototype.hasOwnProperty.call(right, key)
+    && areGatewayConfigValuesEqual(left[key], right[key])
+  ));
+}
+
 function normalizeQueryParamsValue(value: unknown): unknown {
   if (isRecord(value) && value.__type__ === 'list-as-map' && Array.isArray(value.value)) {
     return value;
@@ -214,6 +240,9 @@ export function GatewayConfigPanel({
     const nextConfig = mergeGatewayConfigPatches(config, configPatch, normalizedPatch);
     if (nextLabel) {
       onUpdateConfig(nodeId, nextConfig, { label: nextLabel });
+      return;
+    }
+    if (areGatewayConfigsEqual(nextConfig, config)) {
       return;
     }
     onUpdateConfig(nodeId, nextConfig);

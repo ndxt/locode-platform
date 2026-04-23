@@ -1,0 +1,65 @@
+import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
+import type { GatewayNodeContract } from '../shared';
+import {
+  propEntry,
+  textProp,
+  booleanProp,
+  rightValueProp,
+  objectListProp,
+  stringListProp,
+} from '../props';
+
+export const checkProps: ContractProps = [
+  propEntry('targetData', {
+    ...rightValueProp('待校验的数据'),
+    required: true,
+  }),
+  propEntry('appendResult', booleanProp('是否在源数据中追加校验结果', { default: false })),
+  propEntry(
+    'resultFieldName',
+    textProp('校验结果属性标签 boolean 值', { default: '__check_rule_result' }),
+  ),
+  propEntry('appendMsg', booleanProp('是否在源数据中追加校验结果描述', { default: false })),
+  propEntry(
+    'msgFieldName',
+    textProp('校验结果描述属性标签', { default: '__check_rule_result_msg' }),
+  ),
+  propEntry('ruleRefTableMate', stringListProp('表 ID，可以是多个')),
+  propEntry(
+    'checkRules',
+    objectListProp(
+      '校验规则列表',
+      [
+        { key: 'fieldName', label: '字段名', prop: textProp('待校验字段名称', { default: '' }) },
+        { key: 'ruleId', label: '规则ID', prop: textProp('规则ID', { default: '' }) },
+        {
+          key: 'params',
+          label: '规则参数',
+          prop: {
+            type: 'object',
+            default: {},
+            description: '应用于规则的参数',
+            setter: { type: 'json' },
+          },
+        },
+      ],
+      { fieldName: '', ruleId: '', params: {} },
+    ),
+  ),
+];
+
+export const checkContract: GatewayNodeContract = {
+  componentType: 'Gateway.Check',
+  nodeType: 'check',
+  displayNameKey: '数据校验',
+  category: 'gateway-data-proc',
+  icon: 'ShieldCheck',
+  color: '#a855f7',
+  description: '对数据集中的数据按照规则进行校验，返回校验不通过的数据和错误信息',
+  version: COMPONENT_CONTRACT_V1_VERSION,
+  props: checkProps,
+  ports: {
+    inputs: [{ id: 'input', label: '输入', dataType: 'array' }],
+    outputs: [{ id: 'output', label: '输出', dataType: 'array' }],
+  },
+};

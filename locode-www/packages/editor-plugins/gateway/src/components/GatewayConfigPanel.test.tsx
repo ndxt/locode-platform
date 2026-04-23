@@ -300,22 +300,24 @@ describe('GatewayConfigPanel', () => {
 
     const tableId = screen.getByLabelText('tableId');
     const queryType = screen.getByLabelText('queryType');
-    const desensitize = screen.getByLabelText('desensitize');
     const withChildrenDeep = screen.getByLabelText('withChildrenDeep');
-    const isAppendRequestParams = screen.getByLabelText('isAppendRequestParams');
     const queryParamsKind = screen.getByLabelText('queryParams-typed-kind');
+    const isAppendRequestParams = screen.getByLabelText('isAppendRequestParams');
+    const desensitize = screen.getByLabelText('desensitize');
     const name = screen.getByLabelText('name');
 
     expect(tableId.compareDocumentPosition(queryType) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(queryType.compareDocumentPosition(desensitize) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(desensitize.compareDocumentPosition(withChildrenDeep) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(queryType.compareDocumentPosition(withChildrenDeep) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(
-      withChildrenDeep.compareDocumentPosition(isAppendRequestParams) & Node.DOCUMENT_POSITION_FOLLOWING,
+      withChildrenDeep.compareDocumentPosition(queryParamsKind) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
     expect(
-      isAppendRequestParams.compareDocumentPosition(queryParamsKind) & Node.DOCUMENT_POSITION_FOLLOWING,
+      queryParamsKind.compareDocumentPosition(isAppendRequestParams) & Node.DOCUMENT_POSITION_FOLLOWING,
     ).toBeTruthy();
-    expect(queryParamsKind.compareDocumentPosition(name) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(
+      isAppendRequestParams.compareDocumentPosition(desensitize) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(desensitize.compareDocumentPosition(name) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('query 节点的 queryParams 顶层可直接切到 variable 并按 typedValue 结构回写', async () => {
@@ -442,6 +444,96 @@ describe('GatewayConfigPanel', () => {
       queryType: 'get',
       tableId: 'meta_order',
       isReturnPageInfo: false,
+    }), undefined);
+  });
+
+  it('query 节点分页字段使用 typedValue，常量回写 number 且变量回写结构化值', async () => {
+    const onUpdateConfig = vi.fn();
+
+    function Host() {
+      const [selectedNode, setSelectedNode] = React.useState(
+        createGatewayNode('query', {
+          queryType: 'list',
+          tableId: 'meta_order',
+          pageNo: 1,
+          pageSize: 20,
+        }),
+      );
+
+      return (
+        <GatewayConfigPanel
+          selectedNode={selectedNode}
+          onUpdateConfig={(nodeId, config, patch) => {
+            onUpdateConfig(nodeId, config, patch);
+            setSelectedNode((prev) => ({
+              ...prev,
+              data: {
+                ...prev.data,
+                ...(patch?.label ? { label: patch.label } : {}),
+                config,
+              },
+            }));
+          }}
+          variableOptions={[
+            {
+              label: '请求页码 (params.pageNo)',
+              path: 'params.pageNo',
+              rawValue: 'params.pageNo',
+              category: 'gateway',
+              status: 'available',
+            },
+            {
+              label: '每页数量 (params.pageSize)',
+              path: 'params.pageSize',
+              rawValue: 'params.pageSize',
+              category: 'gateway',
+              status: 'available',
+            },
+          ]}
+        />
+      );
+    }
+
+    render(<Host />);
+
+    expect(screen.getByLabelText('pageNo-typed-kind')).toHaveValue('constant');
+    expect(screen.getByLabelText('pageSize-typed-kind')).toHaveValue('constant');
+
+    const pageNoInput = screen.getByLabelText('pageNo') as HTMLInputElement;
+    expect(pageNoInput.type).toBe('number');
+    expect(pageNoInput).toHaveValue(1);
+
+    fireEvent.change(pageNoInput, { target: { value: '3' } });
+    fireEvent.blur(pageNoInput);
+
+    expect(onUpdateConfig).toHaveBeenLastCalledWith('node-query', expect.objectContaining({
+      queryType: 'list',
+      tableId: 'meta_order',
+      pageNo: 3,
+      pageSize: 20,
+    }), undefined);
+
+    fireEvent.change(screen.getByLabelText('pageSize-typed-kind'), {
+      target: { value: 'variable' },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('pageSize-typed-kind')).toHaveValue('variable');
+    });
+
+    fireEvent.focus(screen.getByLabelText('pageSize'));
+    const optionButtons = await screen.findAllByRole('button', { name: /每页数量 \(params\.pageSize\)/ });
+    const pageSizeOption = optionButtons.find((button) => button.className.includes('var-select__menu-item'));
+    fireEvent.mouseDown(pageSizeOption!);
+
+    expect(onUpdateConfig).toHaveBeenLastCalledWith('node-query', expect.objectContaining({
+      queryType: 'list',
+      tableId: 'meta_order',
+      pageNo: 3,
+      pageSize: {
+        __type__: 'variable',
+        value: 'params.pageSize',
+      },
     }), undefined);
   });
 
