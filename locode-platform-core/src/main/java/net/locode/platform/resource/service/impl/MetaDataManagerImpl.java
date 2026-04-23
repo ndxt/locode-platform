@@ -80,10 +80,10 @@ public class MetaDataManagerImpl implements MetaDataManager {
         List<MetaTable> metaTables;
         if (tableNames != null) {
             dbTables = getJdbcMetadata(databaseCode, true, tableNames);
-            metaTables = metaTableDao.listObjectsByProperties(CollectionsOpt.createHashMap("serviceId", databaseCode, "tableNames", tableNames));
+            metaTables = metaTableDao.listMetaTableByNames(databaseCode, tableNames);
         } else {
             dbTables = getJdbcMetadata(databaseCode, true, null);
-            metaTables = metaTableDao.listObjectsByFilter("where service_id = ?", new Object[]{databaseCode});
+            metaTables = metaTableDao.listObjectsByProperties(Map.of("serviceId", databaseCode));
         }
         Comparator<TableInfo> comparator = (o1, o2) ->
             StringUtils.compare(o1.getTableName().toUpperCase(), o2.getTableName().toUpperCase());
@@ -275,8 +275,8 @@ public class MetaDataManagerImpl implements MetaDataManager {
         for (MetaTable table : deleteTables) {
             metaTableDao.deleteObjectReferences(table);
             metaTableDao.deleteObjectById(table.getTableId());
-            //删除对应的设计表格； 这也是唯一的删除已经发布的表的方法
-            tableStructDao.deleteObjectById(table.getTableId());
+            //将对应的设计表格设置为 新建，这样保留的结构也可以在页面上删除
+            tableStructDao.resetTableStruct2New(table.getTableId());
         }
     }
 
