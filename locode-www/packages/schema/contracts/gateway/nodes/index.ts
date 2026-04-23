@@ -2,7 +2,6 @@ import { defineContractProps, type ContractProps } from '../../../types/contract
 import type { GatewayComponentType, GatewayNodeContract } from '../shared';
 import { startContract, startProps } from './start';
 import { endContract, endProps } from './end';
-import { dataDefinitionContract, dataDefinitionProps } from './data-definition';
 import { metadataContract } from './metadata';
 import { sqlQueryContract, sqlQueryProps } from './sql-query';
 import { branchContract, branchProps } from './branch';
@@ -90,7 +89,6 @@ import { workCalendarContract, workCalendarProps } from './work-calendar';
 
 export { startContract, startProps } from './start';
 export { endContract, endProps } from './end';
-export { dataDefinitionContract, dataDefinitionProps } from './data-definition';
 export { metadataContract } from './metadata';
 export { sqlQueryContract, sqlQueryProps } from './sql-query';
 export { branchContract, branchProps } from './branch';
@@ -179,7 +177,6 @@ export { workCalendarContract, workCalendarProps } from './work-calendar';
 export const gatewayNodeContracts: GatewayNodeContract[] = [
   startContract,
   endContract,
-  dataDefinitionContract,
   metadataContract,
   sqlQueryContract,
   branchContract,
@@ -269,7 +266,6 @@ export const gatewayNodeContracts: GatewayNodeContract[] = [
 const gatewayFocusedProps: Partial<Record<GatewayComponentType, ContractProps>> = {
   'Gateway.Start': startProps,
   'Gateway.End': endProps,
-  'Gateway.DataDefinition': dataDefinitionProps,
   'Gateway.SqlQuery': sqlQueryProps,
   'Gateway.Branch': branchProps,
   'Gateway.LoopStart': loopStartProps,

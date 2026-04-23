@@ -1,6 +1,6 @@
 import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
 import type { GatewayNodeContract } from '../shared';
-import { propEntry, textProp } from '../props';
+import {propEntry, textProp, typedValueSetter} from '../props';
 
 export const callModuleProps: ContractProps = [
   propEntry('optApiId', textProp('子 API 的 ID', { default: '', required: true })),
@@ -8,9 +8,9 @@ export const callModuleProps: ContractProps = [
     type: 'object',
     default: {},
     description: '传给子 API 的请求参数对象',
-    setter: {
-      type: 'json',
-    },
+    setter: typedValueSetter({
+      valueKinds: ['constant', 'template', 'variable'],
+    }),
   }),
 ];
 

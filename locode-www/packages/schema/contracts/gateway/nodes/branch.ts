@@ -1,6 +1,6 @@
 import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
 import type { GatewayNodeContract } from '../shared';
-import { propEntry, booleanProp, objectListProp, textProp } from '../props';
+import {propEntry, booleanProp, objectListProp, textProp, numberProp} from '../props';
 
 const branchConditionsProp = objectListProp(
   '分支条件列表，真实执行表达式仍然写在边上。',
@@ -18,6 +18,11 @@ const branchConditionsProp = objectListProp(
           type: 'expression',
         },
       },
+    },
+    {
+      key: 'stepOrder',
+      label: '顺序',
+      prop: numberProp('分支顺序'),
     },
   ],
   {

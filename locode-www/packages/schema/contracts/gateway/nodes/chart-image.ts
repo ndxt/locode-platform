@@ -1,16 +1,16 @@
 import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
 import type { GatewayNodeContract } from '../shared';
-import { gatewayCallParamsProps } from '../props';
+import {gatewayCallParamsProps, propEntry, typedValueSetter} from '../props';
 
 export const chartImageProps: ContractProps = gatewayCallParamsProps([
+  {
+    key: 'title',
+    description: '图表标题 String',
+  },
   {
     key: 'data',
     description: '变量， 数据集就用这个',
     kind: 'variable',
-  },
-  {
-    key: 'title',
-    description: '图表标题 String',
   },
   {
     key: 'chartType',
@@ -31,6 +31,7 @@ export const chartImageProps: ContractProps = gatewayCallParamsProps([
   {
     key: 'style',
     description: '{ 图表样式 JSONObject , 这部分比较复杂， }',
+    kind: 'json',
   },
 ]);
 
