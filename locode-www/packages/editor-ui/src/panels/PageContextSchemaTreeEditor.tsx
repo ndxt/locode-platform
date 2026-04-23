@@ -8,6 +8,7 @@ import {
 } from 'json-edit-react';
 import type {
   ContextSchemaSource,
+  ContextTypeRef,
   ContextValueSchema,
   ContextValueSchemaKind,
 } from '@shenbi/schema';
@@ -229,6 +230,124 @@ export function compactTreeToContextSchema(
 interface ValidationResult {
   valid: boolean;
   message?: string | undefined;
+}
+
+interface SchemaPreviewRow {
+  key: string;
+  kind: string;
+  required: boolean;
+  label?: string | undefined;
+}
+
+function getContextTypeRefKindLabel(typeRef: ContextTypeRef | undefined): string {
+  switch (typeRef?.kind) {
+    case 'metadata-table':
+      return '元数据表';
+    case 'gateway-input':
+      return 'Gateway 入参';
+    case 'gateway-output':
+      return 'Gateway 返回';
+    case 'component-state':
+      return '组件状态';
+    case 'page-state':
+      return '页面状态';
+    case 'page-param':
+      return '页面参数';
+    case 'method-param':
+      return '方法入参';
+    case 'method-return':
+      return '方法返回';
+    case 'custom':
+      return '自定义类型';
+    default:
+      return '全局类型';
+  }
+}
+
+function getContextTypeRefDisplayLabel(schema: ContextValueSchema): string {
+  return (
+    schema.typeRef?.label ??
+    schema.source?.label ??
+    schema.typeRef?.id ??
+    schema.source?.id ??
+    '未命名类型'
+  );
+}
+
+function collectSchemaPreviewRows(schema: ContextValueSchema): SchemaPreviewRow[] {
+  if (schema.kind === 'object') {
+    return Object.entries(schema.properties ?? {}).map(([key, child]) => ({
+      key,
+      kind: child.kind,
+      required: child.required === true,
+      label: child.source?.label ?? child.description,
+    }));
+  }
+  if (schema.kind === 'array') {
+    return [
+      {
+        key: '[]',
+        kind: schema.items?.kind ?? 'any',
+        required: false,
+        label: schema.items?.source?.label ?? schema.items?.description,
+      },
+    ];
+  }
+  return [];
+}
+
+function GlobalTypeSchemaPreview({ schema }: { schema: ContextValueSchema }) {
+  const rows = collectSchemaPreviewRows(schema);
+  const displayLabel = getContextTypeRefDisplayLabel(schema);
+
+  return (
+    <div
+      data-testid="page-context-schema-type-ref-preview"
+      className="flex min-w-0 flex-col gap-2 rounded border border-primary/20 bg-primary/[0.03] p-2"
+    >
+      <div className="flex min-w-0 items-center gap-1.5">
+        <span className="shrink-0 rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
+          全局类型
+        </span>
+        <span className="shrink-0 text-[10px] text-text-secondary">
+          {getContextTypeRefKindLabel(schema.typeRef)}
+        </span>
+        <span className="min-w-0 truncate text-[11px] font-medium" title={displayLabel}>
+          {displayLabel}
+        </span>
+      </div>
+      <div
+        data-testid="page-context-schema-type-ref-fields"
+        className="max-h-[260px] overflow-y-auto rounded border border-border-ide/60 bg-bg-panel"
+      >
+        {rows.length > 0 ? (
+          rows.map((row) => (
+            <div
+              key={row.key}
+              className="flex min-w-0 items-center gap-2 border-b border-border-ide/40 px-2 py-1.5 last:border-b-0"
+            >
+              <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-primary">
+                {row.key}
+              </span>
+              {row.label ? (
+                <span className="min-w-0 flex-1 truncate text-[10px] text-text-secondary/70">
+                  {row.label}
+                </span>
+              ) : null}
+              <span className="shrink-0 rounded bg-text-primary/5 px-1 text-[10px] text-text-secondary">
+                {row.kind}
+              </span>
+              {row.required ? <span className="shrink-0 text-[10px] text-danger">必填</span> : null}
+            </div>
+          ))
+        ) : (
+          <div className="px-2 py-4 text-center text-[11px] text-text-secondary/70">
+            暂无字段预览
+          </div>
+        )}
+      </div>
+    </div>
+  );
 }
 
 export function validateCompactSchemaTree(value: JsonData): ValidationResult {
@@ -600,134 +719,140 @@ export function PageContextSchemaTreeEditor({
           }
         `}
       </style>
-      {editable && safeSchema.kind === 'array' ? (
-        <div className="mb-1.5 flex min-w-0 flex-wrap items-center gap-1.5 rounded border border-border-ide/60 bg-bg-sidebar/40 px-2 py-1">
-          <span className="text-[10px] text-text-secondary">Item Type</span>
-          <select
-            data-testid="page-schema-array-item-type"
-            value={safeSchema.items ? getSchemaTypePickerValue(safeSchema.items) : 'any'}
-            onChange={(event) => {
-              handleKindChange([0], event.target.value as ContextSchemaTypeValue);
-            }}
-            className="h-[24px] rounded border border-border-ide bg-bg-sidebar px-1.5 text-[10px] leading-4 text-text-secondary outline-none focus:border-primary"
-          >
-            {CONTEXT_SCHEMA_TYPE_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-          {safeSchema.items?.kind === 'object' ? (
-            <form
-              className="ml-auto flex min-w-0 flex-1 items-center gap-1"
-              onSubmit={(event) => {
-                event.preventDefault();
-                if (handleAddObjectField([0], arrayItemFieldName)) {
-                  setArrayItemFieldName('');
-                }
-              }}
-            >
-              <input
-                value={arrayItemFieldName}
-                onChange={(event) => setArrayItemFieldName(event.target.value)}
-                placeholder="字段名"
-                className="h-[24px] min-w-0 flex-1 rounded border border-border-ide bg-bg-sidebar px-1.5 text-[10px] leading-4 outline-none placeholder:text-text-secondary/50 focus:border-primary"
-              />
-              <button
-                type="submit"
-                data-testid="page-schema-array-item-add-field"
-                disabled={!arrayItemFieldName.trim()}
-                className="h-[24px] rounded bg-primary/10 px-1.5 text-[10px] text-primary disabled:opacity-40"
+      {safeSchema.typeRef ? (
+        <GlobalTypeSchemaPreview schema={safeSchema} />
+      ) : (
+        <>
+          {editable && safeSchema.kind === 'array' ? (
+            <div className="mb-1.5 flex min-w-0 flex-wrap items-center gap-1.5 rounded border border-border-ide/60 bg-bg-sidebar/40 px-2 py-1">
+              <span className="text-[10px] text-text-secondary">Item Type</span>
+              <select
+                data-testid="page-schema-array-item-type"
+                value={safeSchema.items ? getSchemaTypePickerValue(safeSchema.items) : 'any'}
+                onChange={(event) => {
+                  handleKindChange([0], event.target.value as ContextSchemaTypeValue);
+                }}
+                className="h-[24px] rounded border border-border-ide bg-bg-sidebar px-1.5 text-[10px] leading-4 text-text-secondary outline-none focus:border-primary"
               >
-                添加字段
-              </button>
-            </form>
+                {CONTEXT_SCHEMA_TYPE_OPTIONS.map((option) => (
+                  <option key={option.value} value={option.value}>
+                    {option.label}
+                  </option>
+                ))}
+              </select>
+              {safeSchema.items?.kind === 'object' ? (
+                <form
+                  className="ml-auto flex min-w-0 flex-1 items-center gap-1"
+                  onSubmit={(event) => {
+                    event.preventDefault();
+                    if (handleAddObjectField([0], arrayItemFieldName)) {
+                      setArrayItemFieldName('');
+                    }
+                  }}
+                >
+                  <input
+                    value={arrayItemFieldName}
+                    onChange={(event) => setArrayItemFieldName(event.target.value)}
+                    placeholder="字段名"
+                    className="h-[24px] min-w-0 flex-1 rounded border border-border-ide bg-bg-sidebar px-1.5 text-[10px] leading-4 outline-none placeholder:text-text-secondary/50 focus:border-primary"
+                  />
+                  <button
+                    type="submit"
+                    data-testid="page-schema-array-item-add-field"
+                    disabled={!arrayItemFieldName.trim()}
+                    className="h-[24px] rounded bg-primary/10 px-1.5 text-[10px] text-primary disabled:opacity-40"
+                  >
+                    添加字段
+                  </button>
+                </form>
+              ) : null}
+            </div>
           ) : null}
-        </div>
-      ) : null}
-      {editable && metadataTargetPath ? (
-        <div
-          data-testid="page-schema-metadata-panel"
-          className="mb-2 flex min-h-0 flex-col gap-2 rounded border border-primary/20 bg-primary/[0.03] p-2"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className="min-w-0 truncate text-[11px] font-medium text-text-secondary">
-              全局类型 · {formatCompactPath(metadataTargetPath)}
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                setMetadataTargetPath(null);
-                setPendingMetadataSchema(null);
-              }}
-              className="rounded px-1.5 py-0.5 text-[10px] text-text-secondary hover:bg-text-primary/5"
+          {editable && metadataTargetPath ? (
+            <div
+              data-testid="page-schema-metadata-panel"
+              className="mb-2 flex min-h-0 flex-col gap-2 rounded border border-primary/20 bg-primary/[0.03] p-2"
             >
-              取消
-            </button>
-          </div>
-          <ContextTypePicker
-            executeCommand={executeCommand}
-            pluginContext={pluginContext}
-            onSchemaChange={setPendingMetadataSchema}
-            testIdPrefix="page-schema-metadata"
-            fieldListClassName="max-h-[180px] min-h-[96px]"
+              <div className="flex items-center justify-between gap-2">
+                <span className="min-w-0 truncate text-[11px] font-medium text-text-secondary">
+                  全局类型 · {formatCompactPath(metadataTargetPath)}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setMetadataTargetPath(null);
+                    setPendingMetadataSchema(null);
+                  }}
+                  className="rounded px-1.5 py-0.5 text-[10px] text-text-secondary hover:bg-text-primary/5"
+                >
+                  取消
+                </button>
+              </div>
+              <ContextTypePicker
+                executeCommand={executeCommand}
+                pluginContext={pluginContext}
+                onSchemaChange={setPendingMetadataSchema}
+                testIdPrefix="page-schema-metadata"
+                fieldListClassName="max-h-[180px] min-h-[96px]"
+              />
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  data-testid="page-schema-metadata-apply"
+                  onClick={handleApplyMetadataSchema}
+                  disabled={!pendingMetadataSchema}
+                  className="rounded bg-primary/10 px-2 py-1 text-[11px] text-primary disabled:opacity-50"
+                >
+                  应用到节点
+                </button>
+              </div>
+            </div>
+          ) : null}
+          <JsonEditor
+            data={compactTree}
+            {...(editable ? { setData: handleSetData } : {})}
+            rootName=""
+            viewOnly={!editable}
+            onUpdate={handleUpdate}
+            onEdit={handleUpdate}
+            onAdd={handleUpdate}
+            onDelete={handleUpdate}
+            showErrorMessages
+            enableClipboard={false}
+            theme={compactTreeTheme}
+            indent={2}
+            collapse={false}
+            collapseAnimationTime={120}
+            showCollectionCount={false}
+            showArrayIndices={false}
+            showStringQuotes
+            showIconTooltips
+            restrictTypeSelection
+            restrictDrag
+            restrictEdit={(nodeData) =>
+              !editable || Array.isArray(nodeData.value) || isRecord(nodeData.value)
+            }
+            restrictAdd={(nodeData) => !editable || Array.isArray(nodeData.value)}
+            restrictDelete={(nodeData) => !editable || isArrayDescriptorPath(nodeData.path)}
+            defaultValue="any"
+            minWidth="0"
+            maxWidth="100%"
+            rootFontSize="11px"
+            customButtons={customButtons}
+            translations={{
+              KEY_NEW: '字段名',
+              TOOLTIP_ADD: '添加字段',
+              TOOLTIP_EDIT: '编辑',
+              TOOLTIP_DELETE: '删除',
+              TOOLTIP_COPY: '复制',
+              ERROR_UPDATE: 'Schema 更新失败',
+              ERROR_DELETE: 'Schema 删除失败',
+              ERROR_ADD: 'Schema 添加失败',
+            }}
+            className="page-context-schema-json-tree"
           />
-          <div className="flex justify-end">
-            <button
-              type="button"
-              data-testid="page-schema-metadata-apply"
-              onClick={handleApplyMetadataSchema}
-              disabled={!pendingMetadataSchema}
-              className="rounded bg-primary/10 px-2 py-1 text-[11px] text-primary disabled:opacity-50"
-            >
-              应用到节点
-            </button>
-          </div>
-        </div>
-      ) : null}
-      <JsonEditor
-        data={compactTree}
-        {...(editable ? { setData: handleSetData } : {})}
-        rootName=""
-        viewOnly={!editable}
-        onUpdate={handleUpdate}
-        onEdit={handleUpdate}
-        onAdd={handleUpdate}
-        onDelete={handleUpdate}
-        showErrorMessages
-        enableClipboard={false}
-        theme={compactTreeTheme}
-        indent={2}
-        collapse={false}
-        collapseAnimationTime={120}
-        showCollectionCount={false}
-        showArrayIndices={false}
-        showStringQuotes
-        showIconTooltips
-        restrictTypeSelection
-        restrictDrag
-        restrictEdit={(nodeData) =>
-          !editable || Array.isArray(nodeData.value) || isRecord(nodeData.value)
-        }
-        restrictAdd={(nodeData) => !editable || Array.isArray(nodeData.value)}
-        restrictDelete={(nodeData) => !editable || isArrayDescriptorPath(nodeData.path)}
-        defaultValue="any"
-        minWidth="0"
-        maxWidth="100%"
-        rootFontSize="11px"
-        customButtons={customButtons}
-        translations={{
-          KEY_NEW: '字段名',
-          TOOLTIP_ADD: '添加字段',
-          TOOLTIP_EDIT: '编辑',
-          TOOLTIP_DELETE: '删除',
-          TOOLTIP_COPY: '复制',
-          ERROR_UPDATE: 'Schema 更新失败',
-          ERROR_DELETE: 'Schema 删除失败',
-          ERROR_ADD: 'Schema 添加失败',
-        }}
-        className="page-context-schema-json-tree"
-      />
+        </>
+      )}
       {error ? (
         <div className="mt-1 rounded border border-danger/20 bg-danger/5 px-2 py-1 text-[10px] text-danger">
           {error}

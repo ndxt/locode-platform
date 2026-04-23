@@ -333,6 +333,33 @@ describe('PagePanel', () => {
     expect(Object.keys(merged.properties ?? {})).toEqual(['id']);
   });
 
+  it('keeps typeRef schemas fixed when merging default values', () => {
+    const explicitSchema: ContextValueSchema = {
+      kind: 'object',
+      source: { type: 'metadata-table', id: 'employee', label: '员工' },
+      typeRef: {
+        kind: 'metadata-table',
+        id: 'employee',
+        label: '员工',
+        fields: ['id'],
+      },
+      properties: {
+        id: { kind: 'number' },
+      },
+    };
+
+    const merged = mergePageContextValueSchemaWithDefaultValue(
+      explicitSchema,
+      { id: 1, name: 'Alice' },
+      'employee',
+    );
+
+    expect(merged.kind).toBe('object');
+    if (merged.kind !== 'object') throw new Error('Expected object schema');
+    expect(merged.typeRef).toEqual(explicitSchema.typeRef);
+    expect(Object.keys(merged.properties ?? {})).toEqual(['id']);
+  });
+
   it('does not overwrite existing array item schema from default values', () => {
     const explicitSchema: ContextValueSchema = {
       kind: 'array',
@@ -386,6 +413,12 @@ describe('PagePanel', () => {
     expect(generated).toMatchObject({
       kind: 'object',
       source: { type: 'metadata-table', id: 'employee', label: '员工' },
+      typeRef: {
+        kind: 'metadata-table',
+        id: 'employee',
+        label: '员工',
+        fields: ['name'],
+      },
       properties: {
         name: {
           kind: 'string',
@@ -724,12 +757,24 @@ describe('PagePanel', () => {
     fireEvent.click(screen.getByTestId('page-context-create-preset-table-state'));
 
     // All table state template fields should be checked by default
-    const loadingField = screen.getByTestId('page-context-create-preset-field-loading') as HTMLInputElement;
-    const paginationField = screen.getByTestId('page-context-create-preset-field-pagination') as HTMLInputElement;
-    const selectedRowKeysField = screen.getByTestId('page-context-create-preset-field-selectedRowKeys') as HTMLInputElement;
-    const tableDataField = screen.getByTestId('page-context-create-preset-field-tableData') as HTMLInputElement;
-    const sorterField = screen.getByTestId('page-context-create-preset-field-sorter') as HTMLInputElement;
-    const selectedRowsField = screen.getByTestId('page-context-create-preset-field-selectedRows') as HTMLInputElement;
+    const loadingField = screen.getByTestId(
+      'page-context-create-preset-field-loading',
+    ) as HTMLInputElement;
+    const paginationField = screen.getByTestId(
+      'page-context-create-preset-field-pagination',
+    ) as HTMLInputElement;
+    const selectedRowKeysField = screen.getByTestId(
+      'page-context-create-preset-field-selectedRowKeys',
+    ) as HTMLInputElement;
+    const tableDataField = screen.getByTestId(
+      'page-context-create-preset-field-tableData',
+    ) as HTMLInputElement;
+    const sorterField = screen.getByTestId(
+      'page-context-create-preset-field-sorter',
+    ) as HTMLInputElement;
+    const selectedRowsField = screen.getByTestId(
+      'page-context-create-preset-field-selectedRows',
+    ) as HTMLInputElement;
 
     expect(loadingField.checked).toBe(true);
     expect(paginationField.checked).toBe(true);
@@ -780,7 +825,6 @@ describe('PagePanel', () => {
     expect(patch.state?.employeeTable?.schema?.properties?.sorter).toBeDefined();
     expect(patch.state?.employeeTable?.schema?.properties?.selectedRows).toBeDefined();
   });
-
 
   it('replaces an existing param data type with a selected metadata object', async () => {
     const onPatchSchema = vi.fn();
@@ -906,6 +950,85 @@ describe('PagePanel', () => {
     expect(patch.state?.employee?.schema?.properties?.oldField).toBeUndefined();
   });
 
+  it('shows typeRef schemas as fixed global previews until detached', async () => {
+    const onPatchSchema = vi.fn();
+    renderWithSidecar(
+      {
+        id: 'page-1',
+        name: 'Page 1',
+        body: [],
+        state: {
+          employee: {
+            type: 'object',
+            default: {},
+            schema: {
+              kind: 'object',
+              source: { type: 'metadata-table', id: 'employee', label: '员工' },
+              typeRef: {
+                kind: 'metadata-table',
+                id: 'employee',
+                label: '员工',
+                fields: ['id', 'name'],
+              },
+              properties: {
+                id: {
+                  kind: 'number',
+                  source: { type: 'metadata-table', id: 'employee.id', label: '员工ID' },
+                },
+                name: {
+                  kind: 'string',
+                  source: { type: 'metadata-table', id: 'employee.name', label: '姓名' },
+                },
+              },
+            },
+          },
+        },
+      },
+      onPatchSchema,
+    );
+
+    fireEvent.click(screen.getByText('employee'));
+    await screen.findByTestId('page-context-detail-panel');
+
+    expect(screen.getByTestId('page-context-data-type-select')).toHaveValue('metadata-object');
+    expect(screen.getByTestId('schema-source-badge')).toHaveTextContent('全局类型');
+    expect(screen.getByTestId('page-context-schema-section')).toHaveTextContent('全局类型');
+    expect(screen.queryByTestId('page-context-schema-edit')).not.toBeInTheDocument();
+    expect(screen.getByTestId('page-context-schema-detach')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('Schema'));
+    expect(screen.getByTestId('page-context-schema-type-ref-preview')).toBeInTheDocument();
+    expect(screen.getByTestId('page-context-schema-type-ref-fields')).toHaveTextContent('id');
+    expect(screen.getByTestId('page-context-schema-type-ref-fields')).toHaveTextContent('name');
+    expect(screen.queryByTestId('page-context-schema-done')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByTestId('page-context-schema-detach'));
+
+    expect(onPatchSchema).toHaveBeenCalledWith(
+      expect.objectContaining({
+        state: expect.objectContaining({
+          employee: expect.objectContaining({
+            schema: expect.objectContaining({
+              kind: 'object',
+              source: { type: 'manual', id: 'employee' },
+              properties: expect.objectContaining({
+                id: expect.objectContaining({ kind: 'number' }),
+                name: expect.objectContaining({ kind: 'string' }),
+              }),
+            }),
+          }),
+        }),
+      }),
+    );
+    const patch = onPatchSchema.mock.calls[0]?.[0] as Partial<PageSchema>;
+    expect(patch.state?.employee?.schema).not.toHaveProperty('typeRef');
+    expect(patch.state?.employee?.schema?.properties?.id?.source).toEqual({
+      type: 'manual',
+      id: 'employee.id',
+    });
+    expect(screen.getByTestId('page-context-schema-done')).toBeInTheDocument();
+  });
+
   it('prevents creating duplicate context names', () => {
     const onPatchSchema = renderWithSidecar({
       id: 'page-1',
@@ -996,7 +1119,6 @@ describe('PagePanel', () => {
     expect(screen.getByTestId('page-context-schema-done')).toBeInTheDocument();
     expect(screen.getByTestId('page-context-schema-cancel')).toBeInTheDocument();
   });
-
 
   it('edits schema fields from the context detail panel after explicit edit', async () => {
     const onPatchSchema = renderWithSidecar({

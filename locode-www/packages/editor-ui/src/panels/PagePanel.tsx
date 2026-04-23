@@ -26,6 +26,7 @@ import {
   inferContextSchemaFromType,
   inferContextValueSchemaFromValue,
   mergeContextValueSchema,
+  type ContextSchemaSource,
   type ContextValueSchema,
   type ContextValueSchemaKind,
   type PageSchema,
@@ -199,6 +200,91 @@ function createSchemaForTypedDefault(
     createContextSchemaForKind(kind, { type: 'manual', id }),
     inferContextValueSchemaFromValue(defaultValue, { type: 'default-value', id }),
   );
+}
+
+const GLOBAL_TYPE_SOURCE_TYPES = new Set<ContextSchemaSource['type']>([
+  'metadata-table',
+  'gateway-node',
+  'request',
+  'api-return',
+  'component',
+]);
+
+function getTypeRefSourceLabel(schema: ContextValueSchema): string {
+  switch (schema.typeRef?.kind) {
+    case 'metadata-table':
+      return '元数据表';
+    case 'gateway-input':
+      return 'Gateway 入参';
+    case 'gateway-output':
+      return 'Gateway 返回';
+    case 'component-state':
+      return '组件状态';
+    case 'page-state':
+      return '页面状态';
+    case 'page-param':
+      return '页面参数';
+    case 'method-param':
+      return '方法入参';
+    case 'method-return':
+      return '方法返回';
+    case 'custom':
+      return '自定义类型';
+    default:
+      return '全局类型';
+  }
+}
+
+function getTypeRefDisplayLabel(schema: ContextValueSchema): string {
+  return (
+    schema.typeRef?.label ??
+    schema.source?.label ??
+    schema.typeRef?.id ??
+    schema.source?.id ??
+    '未命名类型'
+  );
+}
+
+function shouldDetachGlobalSource(source: ContextSchemaSource | undefined): boolean {
+  return Boolean(source && GLOBAL_TYPE_SOURCE_TYPES.has(source.type));
+}
+
+function createDetachedSchemaSource(rootId: string, path: readonly string[]): ContextSchemaSource {
+  return {
+    type: 'manual',
+    id: path.length > 0 ? `${rootId}.${path.join('.')}` : rootId,
+  };
+}
+
+function detachContextSchemaFromTypeRef(
+  schema: ContextValueSchema,
+  rootId: string,
+  path: readonly string[] = [],
+): ContextValueSchema {
+  const next = cloneContextValueSchema(schema);
+  if (next.typeRef) {
+    delete next.typeRef;
+  }
+  if (path.length === 0 || shouldDetachGlobalSource(next.source)) {
+    next.source = createDetachedSchemaSource(rootId, path);
+  }
+  if (next.kind === 'object' && next.properties) {
+    next.properties = Object.fromEntries(
+      Object.entries(next.properties).map(([key, child]) => [
+        key,
+        detachContextSchemaFromTypeRef(child, rootId, [...path, key]),
+      ]),
+    );
+  }
+  if (next.kind === 'array' && next.items) {
+    next.items = detachContextSchemaFromTypeRef(next.items, rootId, [...path, '[]']);
+  }
+  if (next.oneOf) {
+    next.oneOf = next.oneOf.map((option, index) =>
+      detachContextSchemaFromTypeRef(option, rootId, [...path, `oneOf${index}`]),
+    );
+  }
+  return next;
 }
 
 type ContextCreateTarget = 'state' | 'param';
@@ -1002,6 +1088,7 @@ function VariableEditorPanel({
     null,
   );
   const executeCommand = getHostCommandExecute(pluginContext);
+  const schemaHasTypeRef = Boolean(localSchema.typeRef);
 
   // Track whether user has made any changes (skip auto-save on mount)
   const dirtyRef = useRef(false);
@@ -1070,6 +1157,26 @@ function VariableEditorPanel({
     setMetadataTypePicking(false);
     setPendingMetadataSchema(null);
     setSchemaEditing(false);
+    setLocalSchema(cloneContextValueSchema(nextContextSchema));
+    setSchemaDraft(cloneContextValueSchema(nextContextSchema));
+  };
+
+  const handleDetachSchemaTypeRef = () => {
+    if (!localSchema.typeRef) {
+      return;
+    }
+    if (localDefaultResult.error) {
+      setDefaultValueOpen(true);
+      return;
+    }
+
+    const detachedSchema = detachContextSchemaFromTypeRef(localSchema, name);
+    const nextContextSchema = commitContextValue(detachedSchema, localDefaultResult.value);
+    dirtyRef.current = false;
+    setMetadataTypePicking(false);
+    setPendingMetadataSchema(null);
+    setSchemaOpen(true);
+    setSchemaEditing(true);
     setLocalSchema(cloneContextValueSchema(nextContextSchema));
     setSchemaDraft(cloneContextValueSchema(nextContextSchema));
   };
@@ -1206,8 +1313,8 @@ function VariableEditorPanel({
           onToggle={() => {
             setSchemaOpen((current) => {
               const next = !current;
-              // Auto-enter edit mode when opening (if editable)
-              if (next && onPatchSchema && !schemaEditing) {
+              // Auto-enter edit mode for custom schemas. Global type refs stay read-only.
+              if (next && onPatchSchema && !schemaEditing && !schemaHasTypeRef) {
                 setSchemaDraft(cloneContextValueSchema(localSchema));
                 setSchemaEditing(true);
               }
@@ -1253,6 +1360,20 @@ function VariableEditorPanel({
                   完成
                 </button>
               </div>
+            ) : schemaHasTypeRef ? (
+              onPatchSchema ? (
+                <button
+                  type="button"
+                  data-testid="page-context-schema-detach"
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    handleDetachSchemaTypeRef();
+                  }}
+                  className="rounded px-1.5 py-0.5 text-[11px] text-primary hover:bg-primary/10"
+                >
+                  转为自定义结构
+                </button>
+              ) : null
             ) : (
               <button
                 type="button"
@@ -1369,6 +1490,23 @@ function EmptyHint({ text }: { text: string }) {
  */
 function SchemaSourceBadge({ schema }: { schema: ContextValueSchema }) {
   const source = schema.source;
+  if (schema.typeRef) {
+    const label = getTypeRefDisplayLabel(schema);
+    return (
+      <div
+        data-testid="schema-source-badge"
+        className="flex items-center gap-1.5 rounded bg-primary/10 px-2 py-1 text-[10px] text-primary"
+      >
+        <span className="flex items-center gap-1 shrink-0 font-medium">
+          <Link size={12} />
+          <span>全局类型</span>
+        </span>
+        <span className="shrink-0 text-primary/70">{getTypeRefSourceLabel(schema)}</span>
+        <span className="truncate text-primary/80">{label}</span>
+      </div>
+    );
+  }
+
   if (!source) return null;
 
   if (source.type === 'component') {
