@@ -127,7 +127,7 @@ export const TABLE_STATE_PRESET: StatePresetTemplate = {
       key: 'selectedRows',
       label: '选中行数据',
       description: '当前选中行的完整数据对象数组',
-      defaultOn: false,
+      defaultOn: true,
       injectRowSchema: true,
       schema: {
         kind: 'array',
@@ -140,7 +140,7 @@ export const TABLE_STATE_PRESET: StatePresetTemplate = {
       key: 'sorter',
       label: '排序信息',
       description: '当前排序字段和方向',
-      defaultOn: false,
+      defaultOn: true,
       schema: {
         kind: 'object',
         properties: {},

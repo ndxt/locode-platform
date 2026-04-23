@@ -27,18 +27,14 @@ describe('state-presets', () => {
       expect(pagination!.defaultValue).toEqual({ pageNo: 1, pageSize: 10, totalRows: 0 });
     });
 
-    it('defaults loading, pagination, selectedRowKeys, tableData on', () => {
+    it('defaults all table state fields on', () => {
       const defaults = getDefaultSelectedFieldKeys(TABLE_STATE_PRESET);
       expect(defaults.has('loading')).toBe(true);
       expect(defaults.has('pagination')).toBe(true);
       expect(defaults.has('selectedRowKeys')).toBe(true);
+      expect(defaults.has('selectedRows')).toBe(true);
+      expect(defaults.has('sorter')).toBe(true);
       expect(defaults.has('tableData')).toBe(true);
-    });
-
-    it('defaults selectedRows and sorter off', () => {
-      const defaults = getDefaultSelectedFieldKeys(TABLE_STATE_PRESET);
-      expect(defaults.has('selectedRows')).toBe(false);
-      expect(defaults.has('sorter')).toBe(false);
     });
 
     it('marks selectedRows and tableData as injectRowSchema', () => {
@@ -143,7 +139,7 @@ describe('state-presets', () => {
   describe('getDefaultSelectedFieldKeys', () => {
     it('returns only defaultOn fields', () => {
       const keys = getDefaultSelectedFieldKeys(TABLE_STATE_PRESET);
-      expect(keys.size).toBe(4);
+      expect(keys.size).toBe(6);
       for (const field of TABLE_STATE_PRESET.fields) {
         if (field.defaultOn) {
           expect(keys.has(field.key)).toBe(true);

@@ -723,8 +723,7 @@ describe('PagePanel', () => {
     // Select the table-state template
     fireEvent.click(screen.getByTestId('page-context-create-preset-table-state'));
 
-    // Default fields should be checked (loading, pagination, selectedRowKeys, tableData)
-    // sorter and selectedRows should not be checked by default
+    // All table state template fields should be checked by default
     const loadingField = screen.getByTestId('page-context-create-preset-field-loading') as HTMLInputElement;
     const paginationField = screen.getByTestId('page-context-create-preset-field-pagination') as HTMLInputElement;
     const selectedRowKeysField = screen.getByTestId('page-context-create-preset-field-selectedRowKeys') as HTMLInputElement;
@@ -736,8 +735,8 @@ describe('PagePanel', () => {
     expect(paginationField.checked).toBe(true);
     expect(selectedRowKeysField.checked).toBe(true);
     expect(tableDataField.checked).toBe(true);
-    expect(sorterField.checked).toBe(false);
-    expect(selectedRowsField.checked).toBe(false);
+    expect(sorterField.checked).toBe(true);
+    expect(selectedRowsField.checked).toBe(true);
 
     // Submit with default fields (no metadata import needed for basic usage)
     fireEvent.click(screen.getByTestId('confirm-add-state'));
@@ -751,6 +750,8 @@ describe('PagePanel', () => {
               loading: false,
               pagination: { pageNo: 1, pageSize: 10, totalRows: 0 },
               selectedRowKeys: [],
+              selectedRows: [],
+              sorter: {},
               tableData: [],
             }),
             schema: expect.objectContaining({
@@ -766,6 +767,8 @@ describe('PagePanel', () => {
                   }),
                 }),
                 selectedRowKeys: expect.objectContaining({ kind: 'array' }),
+                selectedRows: expect.objectContaining({ kind: 'array' }),
+                sorter: expect.objectContaining({ kind: 'object' }),
                 tableData: expect.objectContaining({ kind: 'array' }),
               }),
             }),
@@ -773,10 +776,9 @@ describe('PagePanel', () => {
         }),
       }),
     );
-    // Verify sorter and selectedRows are NOT in the output
     const patch = onPatchSchema.mock.calls[0]?.[0] as Partial<PageSchema>;
-    expect(patch.state?.employeeTable?.schema?.properties?.sorter).toBeUndefined();
-    expect(patch.state?.employeeTable?.schema?.properties?.selectedRows).toBeUndefined();
+    expect(patch.state?.employeeTable?.schema?.properties?.sorter).toBeDefined();
+    expect(patch.state?.employeeTable?.schema?.properties?.selectedRows).toBeDefined();
   });
 
 
