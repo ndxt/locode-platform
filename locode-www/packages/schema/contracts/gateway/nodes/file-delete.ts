@@ -1,5 +1,14 @@
-import { COMPONENT_CONTRACT_V1_VERSION } from '../../../types/contract';
+import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
 import type { GatewayNodeContract } from '../shared';
+import { gatewayCallParamsProps } from '../props';
+
+export const fileDeleteProps: ContractProps = gatewayCallParamsProps([
+  {
+    key: 'fileId',
+    description:
+      '[fileId1, fileId2, ...], // 可以是单个文件:单个字符串，也可以是多个文件：字符串数组',
+  },
+]);
 
 export const fileDeleteContract: GatewayNodeContract = {
   componentType: 'Gateway.FileDelete',
@@ -10,6 +19,7 @@ export const fileDeleteContract: GatewayNodeContract = {
   color: '#ef4444',
   description: '删除文件',
   version: COMPONENT_CONTRACT_V1_VERSION,
+  props: fileDeleteProps,
   ports: {
     inputs: [{ id: 'file', label: '文件', dataType: 'any' }],
     outputs: [{ id: 'result', label: '结果', dataType: 'object' }],

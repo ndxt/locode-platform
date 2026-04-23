@@ -1,6 +1,6 @@
-import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
+import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
 import type { GatewayNodeContract } from '../shared';
-import {enumOption, enumProp, propEntry, rightValueProp, typedValueSetter} from "../props";
+import { enumOption, enumProp, propEntry, rightValueProp, typedValueSetter } from '../props';
 
 const assignTypeOptions = [
   enumOption('assign', '直接赋值'),
@@ -17,11 +17,15 @@ export const assignmentProps: ContractProps = [
   }),
   propEntry(
     'assignType',
-    enumProp('赋值方式：assign | append | merge | property | delete，默认assign', assignTypeOptions, {
-      default: 'assign',
-      setter: 'enum',
-      resetOnHidden: 'default',
-    }),
+    enumProp(
+      '赋值方式：assign | append | merge | property | delete，默认assign',
+      assignTypeOptions,
+      {
+        default: 'assign',
+        setter: 'enum',
+        resetOnHidden: 'default',
+      },
+    ),
   ),
   propEntry('property', {
     type: 'string',
@@ -29,11 +33,13 @@ export const assignmentProps: ContractProps = [
     setter: {
       type: 'text',
     },
-    dependsOn:{ any :[
-        { field: 'assignType', value: 'append' } ,
-        { field: 'assignType', value: 'property' } ,
-        { field: 'assignType', value: 'delete' } ,
-      ]}
+    dependsOn: {
+      any: [
+        { field: 'assignType', value: 'append' },
+        { field: 'assignType', value: 'property' },
+        { field: 'assignType', value: 'delete' },
+      ],
+    },
   }),
   propEntry('data', {
     type: 'any',
@@ -43,7 +49,7 @@ export const assignmentProps: ContractProps = [
     setter: typedValueSetter({
       valueKinds: ['constant', 'template', 'variable'],
     }),
-    dependsOn:{ not : { field: 'assignType', value: 'delete' }} ,
+    dependsOn: { not: { field: 'assignType', value: 'delete' } },
   }),
 ];
 

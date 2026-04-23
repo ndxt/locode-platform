@@ -1,5 +1,23 @@
-import { COMPONENT_CONTRACT_V1_VERSION } from '../../../types/contract';
+import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
 import type { GatewayNodeContract } from '../shared';
+import { gatewayCallParamsProps } from '../props';
+
+export const fileAuthProps: ContractProps = gatewayCallParamsProps([
+  {
+    key: 'userCode',
+    description:
+      '[userCode1, userCode2, ...], // // 可以是单个用户:单个字符串，也可以是多个用户：字符串数组',
+  },
+  {
+    key: 'fileId',
+    description:
+      '[fileId1, fileId2, ...], // 可以是单个文件:单个字符串，也可以是多个文件：字符串数组',
+  },
+  {
+    key: 'autoDesc',
+    description: '授权描述',
+  },
+]);
 
 export const fileAuthContract: GatewayNodeContract = {
   componentType: 'Gateway.FileAuth',
@@ -10,6 +28,7 @@ export const fileAuthContract: GatewayNodeContract = {
   color: '#8b5cf6',
   description: '文件权限鉴权',
   version: COMPONENT_CONTRACT_V1_VERSION,
+  props: fileAuthProps,
   ports: {
     inputs: [
       { id: 'file', label: '文件', dataType: 'any' },

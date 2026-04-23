@@ -1,5 +1,23 @@
-import { COMPONENT_CONTRACT_V1_VERSION } from '../../../types/contract';
+import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
 import type { GatewayNodeContract } from '../shared';
+import { gatewayCallParamsProps } from '../props';
+
+export const sortProps: ContractProps = gatewayCallParamsProps([
+  {
+    key: 'data',
+    description: '数据集名.变量名',
+    kind: 'variable',
+  },
+  {
+    key: 'sortBy',
+    description: 'fieldName，fieldName2，fieldName3',
+    kind: 'stringList',
+  },
+  {
+    key: 'nullAsFist',
+    description: 'true/false',
+  },
+]);
 
 export const sortContract: GatewayNodeContract = {
   componentType: 'Gateway.Sort',
@@ -10,6 +28,7 @@ export const sortContract: GatewayNodeContract = {
   color: '#a855f7',
   description: '将指定的数据根据排序字段进行排序',
   version: COMPONENT_CONTRACT_V1_VERSION,
+  props: sortProps,
   ports: {
     inputs: [{ id: 'input', label: '输入', dataType: 'array' }],
     outputs: [{ id: 'output', label: '输出', dataType: 'array' }],

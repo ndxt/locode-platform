@@ -1,5 +1,20 @@
-import { COMPONENT_CONTRACT_V1_VERSION } from '../../../types/contract';
+import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
 import type { GatewayNodeContract } from '../shared';
+import { gatewayCallParamsProps } from '../props';
+
+export const fileLoadProps: ContractProps = gatewayCallParamsProps([
+  {
+    key: 'fileId',
+    description:
+      '[fileId1, fileId2, ...], // 可以是单个文件:单个字符串，也可以是多个文件：字符串数组',
+  },
+  {
+    key: 'isPreview',
+    description: 'true | false, 是否是获取预览文件， 默认值为false',
+    kind: 'boolean',
+    default: false,
+  },
+]);
 
 export const fileLoadContract: GatewayNodeContract = {
   componentType: 'Gateway.FileLoad',
@@ -10,6 +25,7 @@ export const fileLoadContract: GatewayNodeContract = {
   color: '#64748b',
   description: '加载文件内容',
   version: COMPONENT_CONTRACT_V1_VERSION,
+  props: fileLoadProps,
   ports: {
     inputs: [{ id: 'file', label: '文件', dataType: 'any' }],
     outputs: [{ id: 'content', label: '内容', dataType: 'any' }],

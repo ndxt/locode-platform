@@ -8,7 +8,7 @@ import {
   enumOption,
   typedValueProp,
   numberProp,
-  typedValueSetter
+  typedValueSetter,
 } from '../props';
 
 const gatewayOfflineFileFormatOptions = [
@@ -104,10 +104,12 @@ export const sqlQueryProps: ContractProps = [
     'isPaging',
     booleanProp('是否按分页查询，默认false', {
       default: false,
-      dependsOn: { all :[
+      dependsOn: {
+        all: [
           { field: 'firstRowAsObject', op: 'falsy' },
           { field: 'offlineFile', op: 'falsy' },
-        ]},
+        ],
+      },
       resetOnHidden: 'default',
     }),
   ),
@@ -157,7 +159,6 @@ export const sqlQueryProps: ContractProps = [
       resetOnHidden: 'default',
     }),
   ),
-
 ];
 
 export const sqlQueryContract: GatewayNodeContract = {

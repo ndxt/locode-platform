@@ -1,4 +1,4 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
@@ -7,22 +7,53 @@ import {
   gatewayContractByKind,
   gatewayContractMap,
   gatewayContracts,
+  getFocusedProps,
   getGatewayContractByKind,
 } from '.';
 import { contractPropsToRecord, getContractPropEntries } from '../../types/contract';
 
 const currentDir = path.dirname(fileURLToPath(import.meta.url));
 
-function readBackendCallParamKeys(fileName: string): string[] {
-  const templatePath = path.resolve(
+function resolveBackendTemplatePath(fileName: string): string {
+  return path.resolve(
     currentDir,
     '../../../../../locode-ai-support/src/main/resources/template/nodeCallParams',
     fileName,
   );
+}
+
+function readBackendCallParamKeys(fileName: string): string[] {
+  const templatePath = resolveBackendTemplatePath(fileName);
   const payload = JSON.parse(readFileSync(templatePath, 'utf-8')) as {
     callParams?: Record<string, unknown>;
   };
   return Object.keys(payload.callParams ?? {});
+}
+
+const backendTemplateFileExceptions: Record<string, string | null> = {
+  end: 'results.json',
+  'loop-start': 'cycle.json',
+  'loop-break': 'jumpCycle.json',
+  'loop-continue': 'jumpCycle.json',
+  'loop-end': 'finishCycle.json',
+  'data-definition': 'defineData.json',
+  metadata: null,
+};
+
+const backendFieldOmitKeys: Record<string, readonly string[]> = {
+  'loop-break': ['endType'],
+  'loop-continue': ['endType'],
+};
+
+function kebabToCamel(value: string): string {
+  return value.replace(/-([a-z0-9])/g, (_, char: string) => char.toUpperCase());
+}
+
+function getBackendTemplateFileName(kind: string): string | null {
+  if (Object.prototype.hasOwnProperty.call(backendTemplateFileExceptions, kind)) {
+    return backendTemplateFileExceptions[kind] ?? null;
+  }
+  return `${kebabToCamel(kind)}.json`;
 }
 
 describe('gateway contracts align with backend templates', () => {
@@ -62,40 +93,57 @@ describe('gateway contracts align with backend templates', () => {
     expect(queryPropKeys.slice(9)).toContain('description');
   });
 
-  it('results / cycle / jumpCycle / query / update / sqlRun / callModule / defineData / append / filter / check / script use backend field names', () => {
-    const cases = [
-      { kind: 'end', fileName: 'results.json' },
-      { kind: 'loop-start', fileName: 'cycle.json' },
-      { kind: 'loop-break', fileName: 'jumpCycle.json', omitKeys: ['endType'] },
-      { kind: 'loop-continue', fileName: 'jumpCycle.json', omitKeys: ['endType'] },
-      { kind: 'query', fileName: 'query.json' },
-      { kind: 'sql-query', fileName: 'sqlQuery.json' },
-      { kind: 'update', fileName: 'update.json' },
-      { kind: 'sql-run', fileName: 'sqlRun.json' },
-      { kind: 'call-module', fileName: 'callModule.json' },
-      { kind: 'define-data', fileName: 'defineData.json' },
-      { kind: 'append', fileName: 'append.json' },
-      { kind: 'filter', fileName: 'filter.json' },
-      { kind: 'check', fileName: 'check.json' },
-      { kind: 'script', fileName: 'script.json' },
-    ] as const satisfies ReadonlyArray<{
-      kind: string;
-      fileName: string;
-      omitKeys?: readonly string[];
-    }>;
+  it('every gateway node with a backend template exposes backend field names', () => {
+    const nodesWithoutTemplates: string[] = [];
 
-    for (const testCase of cases) {
-      const contract = getGatewayContractByKind(testCase.kind);
-      expect(contract, `missing contract for ${testCase.kind}`).toBeTruthy();
+    for (const contract of gatewayContracts) {
+      const fileName = getBackendTemplateFileName(contract.nodeType);
+      if (!fileName || !existsSync(resolveBackendTemplatePath(fileName))) {
+        nodesWithoutTemplates.push(contract.nodeType);
+        continue;
+      }
 
-      const expectedKeys = readBackendCallParamKeys(testCase.fileName).filter(
-        (key) => !testCase.omitKeys?.includes(key),
+      const omitKeys = backendFieldOmitKeys[contract.nodeType] ?? [];
+      const expectedKeys = readBackendCallParamKeys(fileName).filter(
+        (key) => !omitKeys.includes(key),
       );
       const actualKeys = getContractPropEntries(contract).map((entry) => entry.key);
       for (const expectedKey of expectedKeys) {
-        expect(actualKeys, `${testCase.kind} is missing backend field ${expectedKey}`).toContain(
-          expectedKey,
-        );
+        expect(
+          actualKeys,
+          `${contract.nodeType} is missing backend field ${expectedKey}`,
+        ).toContain(expectedKey);
+      }
+    }
+
+    expect(nodesWithoutTemplates).toEqual(['metadata']);
+  });
+
+  it('focused gateway props are mapped for all backend-configurable nodes', () => {
+    for (const contract of gatewayContracts) {
+      const focusedKeys = getFocusedProps(contract.componentType).map((entry) => entry.key);
+
+      if (contract.nodeType === 'metadata') {
+        expect(focusedKeys).toEqual([]);
+        continue;
+      }
+
+      const fileName = getBackendTemplateFileName(contract.nodeType);
+      expect(fileName, `${contract.nodeType} should resolve backend template`).toBeTruthy();
+      if (!fileName) {
+        continue;
+      }
+
+      const omitKeys = backendFieldOmitKeys[contract.nodeType] ?? [];
+      const expectedKeys = readBackendCallParamKeys(fileName).filter(
+        (key) => !omitKeys.includes(key),
+      );
+
+      for (const expectedKey of expectedKeys) {
+        expect(
+          focusedKeys,
+          `${contract.nodeType} focused props are missing backend field ${expectedKey}`,
+        ).toContain(expectedKey);
       }
     }
   });
@@ -207,6 +255,7 @@ describe('gateway contracts align with backend templates', () => {
     expect(sqlQueryProps.isReturnPageInfo?.dependsOn).toEqual({
       all: [
         { field: 'firstRowAsObject', op: 'falsy' },
+        { field: 'offlineFile', op: 'falsy' },
         { field: 'isPaging', value: true },
       ],
     });
