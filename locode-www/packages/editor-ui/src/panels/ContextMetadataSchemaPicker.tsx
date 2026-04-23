@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Search } from 'lucide-react';
 import type {
   ContextValueSchema,
-  ContextValueSchemaKind,
   ContextTypeRefKind,
   ContractCommandEnumOption,
   ContractCommandEnumResult,
@@ -12,50 +11,19 @@ import {
   createMetadataObjectContextSchema,
   getMetadataSchemaFields,
 } from './page-context-schema-presets';
-
-export const METADATA_OBJECT_TYPE_VALUE = 'metadata-object';
-
-export type ContextSchemaTypeValue = ContextValueSchemaKind | typeof METADATA_OBJECT_TYPE_VALUE;
+import {
+  CONTEXT_SCHEMA_TYPE_OPTIONS,
+  METADATA_OBJECT_TYPE_VALUE,
+  type ContextSchemaTypeValue,
+  getSchemaTypePickerValue,
+} from './schema-type-picker-utils';
 
 export type HostCommandExecute = (commandId: string, payload?: unknown) => Promise<unknown>;
-
-export const BASIC_CONTEXT_SCHEMA_TYPE_OPTIONS: Array<{
-  value: ContextValueSchemaKind;
-  label: string;
-}> = [
-  { value: 'string', label: '字符串' },
-  { value: 'number', label: '数字' },
-  { value: 'boolean', label: '布尔' },
-  { value: 'object', label: '对象' },
-  { value: 'array', label: '数组' },
-  { value: 'any', label: '任意' },
-];
-
-export const CONTEXT_SCHEMA_TYPE_OPTIONS: Array<{
-  value: ContextSchemaTypeValue;
-  label: string;
-}> = [
-  ...BASIC_CONTEXT_SCHEMA_TYPE_OPTIONS,
-  { value: METADATA_OBJECT_TYPE_VALUE, label: '全局类型' },
-];
 
 export function getHostCommandExecute(pluginContext: unknown): HostCommandExecute | undefined {
   const execute = (pluginContext as { commands?: { execute?: unknown } } | undefined)?.commands
     ?.execute;
   return typeof execute === 'function' ? (execute as HostCommandExecute) : undefined;
-}
-
-export function getSchemaTypePickerValue(schema: ContextValueSchema): ContextSchemaTypeValue {
-  if (schema.typeRef) {
-    return METADATA_OBJECT_TYPE_VALUE;
-  }
-  if (schema.kind === 'object' && schema.source?.type === 'metadata-table') {
-    return METADATA_OBJECT_TYPE_VALUE;
-  }
-  if (schema.kind === 'void') {
-    return 'any';
-  }
-  return schema.kind;
 }
 
 function isEnumPrimitiveValue(value: unknown): value is string | number | boolean {
@@ -467,6 +435,13 @@ export function ContextSchemaTypeDialog({
   );
 }
 
+export {
+  CONTEXT_SCHEMA_TYPE_OPTIONS,
+  METADATA_OBJECT_TYPE_VALUE,
+  getSchemaTypePickerValue,
+};
+export type { ContextSchemaTypeValue };
+
 export function ContextMetadataSchemaPicker({
   executeCommand,
   onSchemaChange,
@@ -553,18 +528,23 @@ export function ContextMetadataSchemaPicker({
       setMetadataSchema(null);
       setMetadataSchemaError(null);
       setSelectedFieldKeys(new Set());
+      onSchemaChange(null);
       return undefined;
     }
     if (!executeCommand) {
       setMetadataSchema(null);
       setMetadataSchemaError('当前宿主命令服务不可用');
       setSelectedFieldKeys(new Set());
+      onSchemaChange(null);
       return undefined;
     }
 
     let cancelled = false;
     setMetadataSchemaLoading(true);
     setMetadataSchemaError(null);
+    setMetadataSchema(null);
+    setSelectedFieldKeys(new Set());
+    onSchemaChange(null);
     void Promise.resolve(
       executeCommand('locode.database.getMetadataTableSchema', { tableId: selectedTableId }),
     )
@@ -572,12 +552,19 @@ export function ContextMetadataSchemaPicker({
         if (cancelled) return;
         if (isContextValueSchema(result)) {
           const fields = getMetadataSchemaFields(result);
+          const nextSelectedFieldKeys = new Set(fields.map((field) => field.key));
+          const nextSelectedSchema = createMetadataObjectContextSchema(
+            result,
+            nextSelectedFieldKeys,
+          );
           setMetadataSchema(result);
-          setSelectedFieldKeys(new Set(fields.map((field) => field.key)));
+          setSelectedFieldKeys(nextSelectedFieldKeys);
+          onSchemaChange(nextSelectedSchema);
         } else {
           setMetadataSchema(null);
           setSelectedFieldKeys(new Set());
           setMetadataSchemaError('元数据表 Schema 无效');
+          onSchemaChange(null);
         }
       })
       .catch(() => {
@@ -585,6 +572,7 @@ export function ContextMetadataSchemaPicker({
         setMetadataSchema(null);
         setSelectedFieldKeys(new Set());
         setMetadataSchemaError('元数据字段加载失败');
+        onSchemaChange(null);
       })
       .finally(() => {
         if (!cancelled) {
@@ -595,7 +583,7 @@ export function ContextMetadataSchemaPicker({
     return () => {
       cancelled = true;
     };
-  }, [executeCommand, selectedTableId]);
+  }, [executeCommand, onSchemaChange, selectedTableId]);
 
   return (
     <div className="flex min-h-0 flex-col gap-2">

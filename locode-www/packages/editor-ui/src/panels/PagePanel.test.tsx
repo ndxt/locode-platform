@@ -48,13 +48,59 @@ function renderWithSidecar(schema: PageSchema, onPatchSchema = vi.fn(), pluginCo
   return onPatchSchema;
 }
 
-function addSchemaTreeField(name: string, addButtonIndex = 0) {
-  fireEvent.click(screen.getAllByTitle('添加字段')[addButtonIndex]!);
-  const input = screen.getByDisplayValue('字段名');
+function addSchemaTreeFieldAt(name: string, schemaId: string) {
+  fireEvent.click(screen.getByTestId(`page-schema-add-field-${schemaId}`));
+  const input = screen.getByTestId(`page-schema-new-field-${schemaId}`);
   fireEvent.change(input, {
     target: { value: name },
   });
-  fireEvent.keyDown(input, { key: 'Enter' });
+  fireEvent.click(screen.getByTestId(`page-schema-confirm-add-field-${schemaId}`));
+}
+
+function openCreateTypePicker() {
+  fireEvent.click(screen.getByTestId('page-context-create-type'));
+}
+
+function openSchemaTypePicker(schemaId: string) {
+  fireEvent.click(screen.getByTestId(`page-schema-type-${schemaId}`));
+}
+
+async function applyCreateType(typeValue: string) {
+  openCreateTypePicker();
+  fireEvent.click(await screen.findByTestId(`page-context-create-type-type-${typeValue}`));
+  fireEvent.click(screen.getByTestId('page-context-create-type-apply'));
+}
+
+async function applyCreateMetadataType(tableId = 'employee') {
+  openCreateTypePicker();
+  fireEvent.click(await screen.findByTestId('page-context-create-type-type-metadata-object'));
+  await waitFor(() => {
+    expect(screen.getByTestId('page-context-create-type-table')).toBeInTheDocument();
+  });
+  fireEvent.change(screen.getByTestId('page-context-create-type-table'), {
+    target: { value: tableId },
+  });
+  await screen.findByTestId('page-context-create-type-field-id');
+  fireEvent.click(screen.getByTestId('page-context-create-type-apply'));
+}
+
+async function applySchemaType(schemaId: string, typeValue: string) {
+  openSchemaTypePicker(schemaId);
+  fireEvent.click(await screen.findByTestId(`page-schema-picker-${schemaId}-type-${typeValue}`));
+  fireEvent.click(screen.getByTestId(`page-schema-picker-${schemaId}-apply`));
+}
+
+async function applySchemaMetadataType(schemaId: string, tableId = 'employee') {
+  openSchemaTypePicker(schemaId);
+  fireEvent.click(await screen.findByTestId(`page-schema-picker-${schemaId}-type-metadata-object`));
+  await waitFor(() => {
+    expect(screen.getByTestId(`page-schema-picker-${schemaId}-table`)).toBeInTheDocument();
+  });
+  fireEvent.change(screen.getByTestId(`page-schema-picker-${schemaId}-table`), {
+    target: { value: tableId },
+  });
+  await screen.findByTestId(`page-schema-picker-${schemaId}-field-id`);
+  fireEvent.click(screen.getByTestId(`page-schema-picker-${schemaId}-apply`));
 }
 
 function createMetadataPluginContext(options?: {
@@ -536,8 +582,9 @@ describe('PagePanel', () => {
     const detailPanel = await screen.findByTestId('page-context-detail-panel');
     expect(detailPanel).toHaveClass('h-full');
     expect(detailPanel).not.toHaveClass('fixed');
-    expect(screen.getByText('数据类型')).toBeInTheDocument();
-    expect(screen.getByTestId('page-context-data-type-select')).toHaveClass('text-[11px]');
+    expect(screen.queryByText('数据类型')).not.toBeInTheDocument();
+    expect(screen.getByTestId('page-context-schema-tree-editor')).toBeInTheDocument();
+    expect(screen.getByTestId('page-schema-type-root')).toBeInTheDocument();
   });
 
   it('keeps the context list as the local scroll container', () => {
@@ -561,7 +608,7 @@ describe('PagePanel', () => {
     });
   });
 
-  it('adds typed params with matching default value and schema', () => {
+  it('adds typed params with matching default value and schema', async () => {
     const onPatchSchema = renderWithSidecar({
       id: 'page-1',
       name: 'Page 1',
@@ -573,9 +620,7 @@ describe('PagePanel', () => {
     fireEvent.change(screen.getByPlaceholderText('参数名 (如 projectId)'), {
       target: { value: 'enabled' },
     });
-    fireEvent.change(screen.getByTestId('page-context-create-type'), {
-      target: { value: 'boolean' },
-    });
+    await applyCreateType('boolean');
     fireEvent.click(screen.getByTestId('confirm-add-param'));
 
     expect(onPatchSchema).toHaveBeenCalledWith(
@@ -588,7 +633,7 @@ describe('PagePanel', () => {
     );
   });
 
-  it('adds typed state with matching default value and schema', () => {
+  it('adds typed state with matching default value and schema', async () => {
     const onPatchSchema = renderWithSidecar({
       id: 'page-1',
       name: 'Page 1',
@@ -600,9 +645,7 @@ describe('PagePanel', () => {
     fireEvent.change(screen.getByPlaceholderText('变量名 (如 modalVisible)'), {
       target: { value: 'rows' },
     });
-    fireEvent.change(screen.getByTestId('page-context-create-type'), {
-      target: { value: 'array' },
-    });
+    await applyCreateType('array');
     fireEvent.click(screen.getByTestId('confirm-add-state'));
 
     expect(onPatchSchema).toHaveBeenCalledWith(
@@ -636,21 +679,9 @@ describe('PagePanel', () => {
     fireEvent.change(screen.getByPlaceholderText('参数名 (如 projectId)'), {
       target: { value: 'filter' },
     });
-    fireEvent.change(screen.getByTestId('page-context-create-type'), {
-      target: { value: 'metadata-object' },
-    });
+    await applyCreateMetadataType('employee');
     await waitFor(() => {
       expect(execute).toHaveBeenCalledWith('locode.database.listMetadataTableOptions', undefined);
-    });
-    await waitFor(() => {
-      const select = screen.getByTestId('page-context-create-metadata-table') as HTMLSelectElement;
-      expect(select.options.length).toBeGreaterThan(1);
-    });
-    fireEvent.change(screen.getByTestId('page-context-create-metadata-table'), {
-      target: { value: 'employee' },
-    });
-    await screen.findByTestId('page-context-create-metadata-field-id');
-    await waitFor(() => {
       expect(screen.getByTestId('confirm-add-param')).not.toBeDisabled();
     });
     fireEvent.click(screen.getByTestId('confirm-add-param'));
@@ -696,17 +727,7 @@ describe('PagePanel', () => {
     fireEvent.change(screen.getByPlaceholderText('变量名 (如 modalVisible)'), {
       target: { value: 'employee' },
     });
-    fireEvent.change(screen.getByTestId('page-context-create-type'), {
-      target: { value: 'metadata-object' },
-    });
-    await waitFor(() => {
-      const select = screen.getByTestId('page-context-create-metadata-table') as HTMLSelectElement;
-      expect(select.options.length).toBeGreaterThan(1);
-    });
-    fireEvent.change(screen.getByTestId('page-context-create-metadata-table'), {
-      target: { value: 'employee' },
-    });
-    await screen.findByTestId('page-context-create-metadata-field-name');
+    await applyCreateMetadataType('employee');
     await waitFor(() => {
       expect(screen.getByTestId('confirm-add-state')).not.toBeDisabled();
     });
@@ -850,39 +871,20 @@ describe('PagePanel', () => {
 
     fireEvent.click(screen.getByText('filter'));
     await screen.findByTestId('page-context-detail-panel');
-    fireEvent.change(screen.getByTestId('page-context-data-type-select'), {
-      target: { value: 'metadata-object' },
-    });
-    await waitFor(() => {
-      const select = screen.getByTestId('page-context-editor-metadata-table') as HTMLSelectElement;
-      expect(select.options.length).toBeGreaterThan(1);
-    });
-    fireEvent.change(screen.getByTestId('page-context-editor-metadata-table'), {
-      target: { value: 'employee' },
-    });
-    await screen.findByTestId('page-context-editor-metadata-field-id');
-    await waitFor(() => {
-      expect(screen.getByTestId('page-context-editor-metadata-apply')).not.toBeDisabled();
-    });
-    fireEvent.click(screen.getByTestId('page-context-editor-metadata-apply'));
+    await applySchemaMetadataType('root', 'employee');
 
-    expect(onPatchSchema).toHaveBeenCalledWith(
-      expect.objectContaining({
-        params: { filter: {} },
-        paramsSchema: expect.objectContaining({
-          filter: expect.objectContaining({
-            kind: 'object',
-            source: { type: 'metadata-table', id: 'employee', label: '员工' },
-            properties: expect.objectContaining({
-              id: expect.objectContaining({ kind: 'number' }),
-              name: expect.objectContaining({ kind: 'string' }),
-            }),
-          }),
+    await waitFor(() => {
+      const patch = onPatchSchema.mock.calls.at(-1)?.[0] as Partial<PageSchema>;
+      expect(patch.paramsSchema?.filter).toMatchObject({
+        kind: 'object',
+        typeRef: { kind: 'metadata-table', id: 'employee' },
+        properties: expect.objectContaining({
+          id: expect.objectContaining({ kind: 'number' }),
+          name: expect.objectContaining({ kind: 'string' }),
+          keyword: expect.objectContaining({ kind: 'string' }),
         }),
-      }),
-    );
-    const patch = onPatchSchema.mock.calls[0]?.[0] as Partial<PageSchema>;
-    expect(patch.paramsSchema?.filter?.properties?.keyword).toBeUndefined();
+      });
+    });
   });
 
   it('replaces an existing state data type with a selected metadata object', async () => {
@@ -912,45 +914,23 @@ describe('PagePanel', () => {
 
     fireEvent.click(screen.getByText('employee'));
     await screen.findByTestId('page-context-detail-panel');
-    fireEvent.change(screen.getByTestId('page-context-data-type-select'), {
-      target: { value: 'metadata-object' },
-    });
-    await waitFor(() => {
-      const select = screen.getByTestId('page-context-editor-metadata-table') as HTMLSelectElement;
-      expect(select.options.length).toBeGreaterThan(1);
-    });
-    fireEvent.change(screen.getByTestId('page-context-editor-metadata-table'), {
-      target: { value: 'employee' },
-    });
-    await screen.findByTestId('page-context-editor-metadata-field-name');
-    await waitFor(() => {
-      expect(screen.getByTestId('page-context-editor-metadata-apply')).not.toBeDisabled();
-    });
-    fireEvent.click(screen.getByTestId('page-context-editor-metadata-apply'));
+    await applySchemaMetadataType('root', 'employee');
 
-    expect(onPatchSchema).toHaveBeenCalledWith(
-      expect.objectContaining({
-        state: expect.objectContaining({
-          employee: expect.objectContaining({
-            type: 'object',
-            default: {},
-            schema: expect.objectContaining({
-              kind: 'object',
-              source: { type: 'metadata-table', id: 'employee', label: '员工' },
-              properties: expect.objectContaining({
-                id: expect.objectContaining({ kind: 'number' }),
-                name: expect.objectContaining({ kind: 'string' }),
-              }),
-            }),
-          }),
+    await waitFor(() => {
+      const patch = onPatchSchema.mock.calls.at(-1)?.[0] as Partial<PageSchema>;
+      expect(patch.state?.employee?.schema).toMatchObject({
+        kind: 'object',
+        typeRef: { kind: 'metadata-table', id: 'employee' },
+        properties: expect.objectContaining({
+          id: expect.objectContaining({ kind: 'number' }),
+          name: expect.objectContaining({ kind: 'string' }),
+          oldField: expect.objectContaining({ kind: 'string' }),
         }),
-      }),
-    );
-    const patch = onPatchSchema.mock.calls[0]?.[0] as Partial<PageSchema>;
-    expect(patch.state?.employee?.schema?.properties?.oldField).toBeUndefined();
+      });
+    });
   });
 
-  it('shows typeRef schemas as fixed global previews and keeps fields collapsed by default', async () => {
+  it('shows typeRef schemas inline in the tree and keeps来源字段只读', async () => {
     const onPatchSchema = vi.fn();
     renderWithSidecar(
       {
@@ -990,19 +970,12 @@ describe('PagePanel', () => {
     fireEvent.click(screen.getByText('employee'));
     await screen.findByTestId('page-context-detail-panel');
 
-    expect(screen.getByTestId('page-context-data-type-select')).toHaveValue('metadata-object');
-    expect(screen.getByTestId('schema-source-badge')).toHaveTextContent('全局类型');
-    expect(screen.getByTestId('page-context-schema-section')).toHaveTextContent('全局类型');
-    expect(screen.queryByTestId('page-context-schema-edit')).not.toBeInTheDocument();
-    expect(screen.getByTestId('page-context-schema-edit-extension')).toBeInTheDocument();
-
-    fireEvent.click(screen.getByText('结构'));
-    expect(screen.getByTestId('page-context-schema-type-ref-preview')).toBeInTheDocument();
-    expect(screen.queryByTestId('page-context-schema-type-ref-fields')).not.toBeInTheDocument();
-    fireEvent.click(screen.getByTestId('page-context-schema-type-ref-toggle-fields'));
-    expect(screen.getByTestId('page-context-schema-type-ref-fields')).toHaveTextContent('id');
-    expect(screen.getByTestId('page-context-schema-type-ref-fields')).toHaveTextContent('name');
-    expect(screen.queryByTestId('page-context-schema-done')).not.toBeInTheDocument();
+    expect(screen.queryByText('数据类型')).not.toBeInTheDocument();
+    expect(screen.getByTestId('page-schema-type-root')).toHaveTextContent('全局类型');
+    expect(screen.getByTestId('page-context-schema-tree-editor')).toHaveTextContent('id');
+    expect(screen.getByTestId('page-context-schema-tree-editor')).toHaveTextContent('name');
+    expect(screen.getAllByText('来源').length).toBeGreaterThan(0);
+    expect(screen.queryByTestId('page-schema-delete-id')).not.toBeInTheDocument();
     expect(onPatchSchema).not.toHaveBeenCalled();
   });
 
@@ -1047,59 +1020,29 @@ describe('PagePanel', () => {
 
     fireEvent.click(screen.getByText('employee'));
     await screen.findByTestId('page-context-detail-panel');
-    fireEvent.click(screen.getByText('结构'));
-    fireEvent.click(screen.getByTestId('page-context-schema-edit-extension'));
-    fireEvent.change(screen.getByPlaceholderText('字段名'), {
-      target: { value: 'profile' },
-    });
-    fireEvent.click(screen.getByTitle('添加字段'));
-    await screen.findByTestId('page-schema-change-type-profile');
-    fireEvent.click(screen.getByTestId('page-schema-change-type-profile'));
-    fireEvent.change(screen.getByTestId('page-schema-metadata-type'), {
-      target: { value: 'metadata-object' },
-    });
-    await waitFor(() => {
-      const select = screen.getByTestId('page-schema-metadata-table') as HTMLSelectElement;
-      expect(select.options.length).toBeGreaterThan(1);
-    });
-    fireEvent.change(screen.getByTestId('page-schema-metadata-table'), {
-      target: { value: 'employee' },
-    });
-    await screen.findByTestId('page-schema-metadata-field-id');
-    await waitFor(() => {
-      expect(screen.getByTestId('page-schema-metadata-apply')).not.toBeDisabled();
-    });
-    fireEvent.click(screen.getByTestId('page-schema-metadata-apply'));
-    fireEvent.click(screen.getByTestId('page-context-schema-done'));
+    addSchemaTreeFieldAt('profile', 'root');
+    await applySchemaMetadataType('profile', 'employee');
 
-    expect(onPatchSchema).toHaveBeenCalledWith(
-      expect.objectContaining({
-        state: expect.objectContaining({
-          employee: expect.objectContaining({
-            schema: expect.objectContaining({
-              typeRef: expect.objectContaining({
-                kind: 'metadata-table',
-                id: 'employee',
-              }),
-              properties: expect.objectContaining({
-                id: expect.objectContaining({ kind: 'number' }),
-                name: expect.objectContaining({ kind: 'string' }),
-                profile: expect.objectContaining({
-                  kind: 'object',
-                  typeRef: expect.objectContaining({
-                    kind: 'metadata-table',
-                    id: 'employee',
-                  }),
-                  properties: expect.objectContaining({
-                    id: expect.objectContaining({ kind: 'number' }),
-                  }),
-                }),
-              }),
+    await waitFor(() => {
+      const patch = onPatchSchema.mock.calls.at(-1)?.[0] as Partial<PageSchema>;
+      expect(patch.state?.employee?.schema).toMatchObject({
+        typeRef: { kind: 'metadata-table', id: 'employee' },
+        properties: expect.objectContaining({
+          id: expect.objectContaining({ kind: 'number' }),
+          name: expect.objectContaining({ kind: 'string' }),
+          profile: expect.objectContaining({
+            kind: 'object',
+            typeRef: expect.objectContaining({
+              kind: 'metadata-table',
+              id: 'employee',
+            }),
+            properties: expect.objectContaining({
+              id: expect.objectContaining({ kind: 'number' }),
             }),
           }),
         }),
-      }),
-    );
+      });
+    });
   });
 
   it('uses field-based titles when selecting array item global types in extension fields', async () => {
@@ -1143,66 +1086,34 @@ describe('PagePanel', () => {
 
     fireEvent.click(screen.getByText('employee'));
     await screen.findByTestId('page-context-detail-panel');
-    fireEvent.click(screen.getByText('结构'));
-    fireEvent.click(screen.getByTestId('page-context-schema-edit-extension'));
-    fireEvent.change(screen.getByPlaceholderText('字段名'), {
-      target: { value: 'logs' },
-    });
-    fireEvent.click(screen.getByTitle('添加字段'));
-    await screen.findByTestId('page-schema-change-type-logs');
-    fireEvent.click(screen.getByTestId('page-schema-change-type-logs'));
-    fireEvent.change(screen.getByTestId('page-schema-metadata-type'), {
-      target: { value: 'array' },
-    });
-    fireEvent.click(screen.getByTestId('page-schema-metadata-apply'));
-
-    fireEvent.click(screen.getByTestId('page-schema-open-structure-logs'));
-    await screen.findByTestId('page-schema-change-type-logs__0');
-    fireEvent.click(screen.getByTestId('page-schema-change-type-logs__0'));
-
+    addSchemaTreeFieldAt('logs', 'root');
+    await applySchemaType('logs', 'array');
+    openSchemaTypePicker('logs__item');
     expect(screen.getByText('设置字段「logs」的数组元素类型')).toBeInTheDocument();
     expect(screen.queryByText('logs.item')).not.toBeInTheDocument();
-
-    fireEvent.change(screen.getByTestId('page-schema-metadata-type'), {
-      target: { value: 'metadata-object' },
-    });
+    fireEvent.click(screen.getByTestId('page-schema-picker-logs__item-type-metadata-object'));
     await waitFor(() => {
-      const select = screen.getByTestId('page-schema-metadata-table') as HTMLSelectElement;
-      expect(select.options.length).toBeGreaterThan(1);
+      expect(screen.getByTestId('page-schema-picker-logs__item-table')).toBeInTheDocument();
     });
-    fireEvent.change(screen.getByTestId('page-schema-metadata-table'), {
+    fireEvent.change(screen.getByTestId('page-schema-picker-logs__item-table'), {
       target: { value: 'employee' },
     });
-    await screen.findByTestId('page-schema-metadata-field-id');
-    fireEvent.click(screen.getByTestId('page-schema-metadata-apply'));
-    fireEvent.click(screen.getByTestId('page-context-schema-done'));
+    await screen.findByTestId('page-schema-picker-logs__item-field-id');
+    fireEvent.click(screen.getByTestId('page-schema-picker-logs__item-apply'));
 
-    expect(onPatchSchema).toHaveBeenCalledWith(
-      expect.objectContaining({
-        state: expect.objectContaining({
-          employee: expect.objectContaining({
-            schema: expect.objectContaining({
-              typeRef: expect.objectContaining({
-                kind: 'metadata-table',
-                id: 'employee',
-              }),
-              properties: expect.objectContaining({
-                logs: expect.objectContaining({
-                  kind: 'array',
-                  items: expect.objectContaining({
-                    kind: 'object',
-                    typeRef: expect.objectContaining({
-                      kind: 'metadata-table',
-                      id: 'employee',
-                    }),
-                  }),
-                }),
-              }),
-            }),
+    await waitFor(() => {
+      const patch = onPatchSchema.mock.calls.at(-1)?.[0] as Partial<PageSchema>;
+      expect(patch.state?.employee?.schema?.properties?.logs).toMatchObject({
+        kind: 'array',
+        items: expect.objectContaining({
+          kind: 'object',
+          typeRef: expect.objectContaining({
+            kind: 'metadata-table',
+            id: 'employee',
           }),
         }),
-      }),
-    );
+      });
+    });
   });
 
   it('prevents creating duplicate context names', () => {
@@ -1243,14 +1154,12 @@ describe('PagePanel', () => {
     fireEvent.change(screen.getByPlaceholderText('参数名 (如 projectId)'), {
       target: { value: 'filter' },
     });
-    fireEvent.change(screen.getByTestId('page-context-create-type'), {
-      target: { value: 'metadata-object' },
-    });
+    openCreateTypePicker();
+    fireEvent.click(await screen.findByTestId('page-context-create-type-type-metadata-object'));
     await waitFor(() => {
-      const select = screen.getByTestId('page-context-create-metadata-table') as HTMLSelectElement;
-      expect(select.options.length).toBeGreaterThan(1);
+      expect(screen.getByTestId('page-context-create-type-table')).toBeInTheDocument();
     });
-    fireEvent.change(screen.getByTestId('page-context-create-metadata-table'), {
+    fireEvent.change(screen.getByTestId('page-context-create-type-table'), {
       target: { value: 'employee' },
     });
 
@@ -1260,7 +1169,7 @@ describe('PagePanel', () => {
     expect(onPatchSchema).not.toHaveBeenCalled();
   });
 
-  it('shows default value expanded and schema collapsed, auto-enters edit when expanded', async () => {
+  it('shows 默认值与结构区，结构默认展开为可编辑树', async () => {
     renderWithSidecar({
       id: 'page-1',
       name: 'Page 1',
@@ -1284,19 +1193,13 @@ describe('PagePanel', () => {
     expect(screen.getByTestId('page-context-schema-section')).toHaveTextContent(
       'object · 0 fields',
     );
-
-    // Clicking Schema now auto-enters edit mode
-    fireEvent.click(screen.getByText('结构'));
     const tree = screen.getByTestId('page-context-schema-tree-editor');
     expect(tree).toBeInTheDocument();
     expect(within(tree).queryByText('schema')).not.toBeInTheDocument();
-    expect(screen.queryByText('Object Fields')).not.toBeInTheDocument();
-    // Edit mode is auto-entered, so done/cancel buttons should be visible
-    expect(screen.getByTestId('page-context-schema-done')).toBeInTheDocument();
-    expect(screen.getByTestId('page-context-schema-cancel')).toBeInTheDocument();
+    expect(screen.queryByTestId('page-context-data-type-select')).not.toBeInTheDocument();
   });
 
-  it('edits schema fields from the context detail panel after explicit edit', async () => {
+  it('edits schema fields from the context detail panel with auto-save', async () => {
     const onPatchSchema = renderWithSidecar({
       id: 'page-1',
       name: 'Page 1',
@@ -1314,34 +1217,19 @@ describe('PagePanel', () => {
 
     fireEvent.click(screen.getByText('filter'));
     await screen.findByTestId('page-context-detail-panel');
-    expect(screen.getByText('结构')).toBeInTheDocument();
-    expect(screen.queryByText('Object Fields')).not.toBeInTheDocument();
-
-    fireEvent.click(screen.getByText('结构'));
     expect(screen.getByTestId('page-context-schema-tree-editor')).toBeInTheDocument();
-    addSchemaTreeField('keyword');
-    await screen.findByTestId('page-schema-type-keyword');
-    fireEvent.change(screen.getByTestId('page-schema-type-keyword'), {
-      target: { value: 'string' },
-    });
+    addSchemaTreeFieldAt('keyword', 'root');
+    await applySchemaType('keyword', 'string');
     fireEvent.click(screen.getByTestId('page-schema-required-keyword'));
-    fireEvent.click(screen.getByTestId('page-context-schema-done'));
 
-    expect(onPatchSchema).toHaveBeenCalledWith(
-      expect.objectContaining({
-        paramsSchema: expect.objectContaining({
-          filter: expect.objectContaining({
-            properties: expect.objectContaining({
-              keyword: expect.objectContaining({
-                kind: 'string',
-                required: true,
-                source: { type: 'manual', id: 'keyword' },
-              }),
-            }),
-          }),
-        }),
-      }),
-    );
+    await waitFor(() => {
+      const patch = onPatchSchema.mock.calls.at(-1)?.[0] as Partial<PageSchema>;
+      expect(patch.paramsSchema?.filter?.properties?.keyword).toMatchObject({
+        kind: 'string',
+        required: true,
+        source: { type: 'manual', id: 'keyword' },
+      });
+    });
   });
 
   it('replaces a schema tree field type with a selected metadata object', async () => {
@@ -1370,45 +1258,22 @@ describe('PagePanel', () => {
 
     fireEvent.click(screen.getByText('filter'));
     await screen.findByTestId('page-context-detail-panel');
-    fireEvent.click(screen.getByText('结构'));
-    fireEvent.change(screen.getByTestId('page-schema-type-user'), {
-      target: { value: 'metadata-object' },
-    });
-    await waitFor(() => {
-      const select = screen.getByTestId('page-schema-metadata-table') as HTMLSelectElement;
-      expect(select.options.length).toBeGreaterThan(1);
-    });
-    fireEvent.change(screen.getByTestId('page-schema-metadata-table'), {
-      target: { value: 'employee' },
-    });
-    await screen.findByTestId('page-schema-metadata-field-id');
-    await waitFor(() => {
-      expect(screen.getByTestId('page-schema-metadata-apply')).not.toBeDisabled();
-    });
-    fireEvent.click(screen.getByTestId('page-schema-metadata-apply'));
-    fireEvent.click(screen.getByTestId('page-context-schema-done'));
+    await applySchemaMetadataType('user', 'employee');
 
-    expect(onPatchSchema).toHaveBeenCalledWith(
-      expect.objectContaining({
-        paramsSchema: expect.objectContaining({
-          filter: expect.objectContaining({
-            properties: expect.objectContaining({
-              user: expect.objectContaining({
-                kind: 'object',
-                source: { type: 'metadata-table', id: 'employee', label: '员工' },
-                properties: expect.objectContaining({
-                  id: expect.objectContaining({ kind: 'number' }),
-                  name: expect.objectContaining({ kind: 'string' }),
-                }),
-              }),
-            }),
-          }),
+    await waitFor(() => {
+      const patch = onPatchSchema.mock.calls.at(-1)?.[0] as Partial<PageSchema>;
+      expect(patch.paramsSchema?.filter?.properties?.user).toMatchObject({
+        kind: 'object',
+        typeRef: { kind: 'metadata-table', id: 'employee' },
+        properties: expect.objectContaining({
+          id: expect.objectContaining({ kind: 'number' }),
+          name: expect.objectContaining({ kind: 'string' }),
         }),
-      }),
-    );
+      });
+    });
   });
 
-  it('keeps schema tree edits as draft until done and discards cancel', async () => {
+  it('auto-saves schema tree edits without draft buttons', async () => {
     const onPatchSchema = renderWithSidecar({
       id: 'page-1',
       name: 'Page 1',
@@ -1428,19 +1293,16 @@ describe('PagePanel', () => {
 
     fireEvent.click(screen.getByText('filter'));
     await screen.findByTestId('page-context-detail-panel');
-    fireEvent.click(screen.getByText('结构'));
+    expect(screen.queryByTestId('page-context-schema-done')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('page-context-schema-cancel')).not.toBeInTheDocument();
+    await applySchemaType('keyword', 'string');
 
-    fireEvent.change(screen.getByTestId('page-schema-type-keyword'), {
-      target: { value: 'string' },
+    await waitFor(() => {
+      const patch = onPatchSchema.mock.calls.at(-1)?.[0] as Partial<PageSchema>;
+      expect(patch.paramsSchema?.filter?.properties?.keyword).toMatchObject({
+        kind: 'string',
+      });
     });
-    expect(onPatchSchema).not.toHaveBeenCalled();
-
-    fireEvent.click(screen.getByTestId('page-context-schema-cancel'));
-    // Schema section is still open but in readonly mode. Close then reopen to auto-edit.
-    fireEvent.click(screen.getByText('结构')); // close
-    fireEvent.click(screen.getByText('结构')); // reopen with auto-edit
-    expect(screen.getByTestId('page-schema-type-keyword')).toHaveValue('any');
-    expect(onPatchSchema).not.toHaveBeenCalled();
   });
 
   it('edits nested object schema fields with tree rows', async () => {
@@ -1461,36 +1323,18 @@ describe('PagePanel', () => {
 
     fireEvent.click(screen.getByText('filter'));
     await screen.findByTestId('page-context-detail-panel');
-    fireEvent.click(screen.getByText('结构'));
-
-    addSchemaTreeField('user');
-    await screen.findByTestId('page-schema-type-user');
-    fireEvent.change(screen.getByTestId('page-schema-type-user'), {
-      target: { value: 'object' },
-    });
-    await waitFor(() => {
-      expect(screen.getAllByTitle('添加字段').length).toBeGreaterThan(1);
-    });
-    addSchemaTreeField('name', 1);
-    fireEvent.click(screen.getByTestId('page-context-schema-done'));
+    addSchemaTreeFieldAt('user', 'root');
+    await applySchemaType('user', 'object');
+    addSchemaTreeFieldAt('name', 'user');
 
     await waitFor(() => {
-      expect(onPatchSchema).toHaveBeenCalledWith(
-        expect.objectContaining({
-          paramsSchema: expect.objectContaining({
-            filter: expect.objectContaining({
-              properties: expect.objectContaining({
-                user: expect.objectContaining({
-                  kind: 'object',
-                  properties: expect.objectContaining({
-                    name: expect.objectContaining({ kind: 'any' }),
-                  }),
-                }),
-              }),
-            }),
-          }),
+      const patch = onPatchSchema.mock.calls.at(-1)?.[0] as Partial<PageSchema>;
+      expect(patch.paramsSchema?.filter?.properties?.user).toMatchObject({
+        kind: 'object',
+        properties: expect.objectContaining({
+          name: expect.objectContaining({ kind: 'any' }),
         }),
-      );
+      });
     });
   });
 
@@ -1512,37 +1356,18 @@ describe('PagePanel', () => {
 
     fireEvent.click(screen.getByText('rows'));
     await screen.findByTestId('page-context-detail-panel');
-    fireEvent.click(screen.getByTestId('page-context-schema-edit'));
-
-    fireEvent.change(screen.getByTestId('page-schema-array-item-type'), {
-      target: { value: 'object' },
-    });
-    expect(screen.queryByTestId('page-schema-type-0')).not.toBeInTheDocument();
-    fireEvent.change(screen.getByPlaceholderText('字段名'), {
-      target: { value: 'id' },
-    });
-    fireEvent.click(screen.getByTestId('page-schema-array-item-add-field'));
-    await screen.findByTestId('page-schema-type-0__id');
-    fireEvent.change(screen.getByTestId('page-schema-type-0__id'), {
-      target: { value: 'number' },
-    });
-    fireEvent.click(screen.getByTestId('page-context-schema-done'));
+    await applySchemaType('item', 'object');
+    addSchemaTreeFieldAt('id', 'item');
+    await applySchemaType('item__id', 'number');
 
     await waitFor(() => {
-      expect(onPatchSchema).toHaveBeenCalledWith(
-        expect.objectContaining({
-          paramsSchema: expect.objectContaining({
-            rows: expect.objectContaining({
-              items: expect.objectContaining({
-                kind: 'object',
-                properties: expect.objectContaining({
-                  id: expect.objectContaining({ kind: 'number' }),
-                }),
-              }),
-            }),
-          }),
+      const patch = onPatchSchema.mock.calls.at(-1)?.[0] as Partial<PageSchema>;
+      expect(patch.paramsSchema?.rows?.items).toMatchObject({
+        kind: 'object',
+        properties: expect.objectContaining({
+          id: expect.objectContaining({ kind: 'number' }),
         }),
-      );
+      });
     });
   });
 });
