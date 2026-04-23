@@ -17,3 +17,5 @@ lowcode-agent/
 # Build artifacts
 *.d.ts
 *.d.ts.map
+packages/schema/contracts/*.js
+packages/schema/contracts/**/*.js
