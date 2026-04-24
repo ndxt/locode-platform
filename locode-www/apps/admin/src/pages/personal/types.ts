@@ -1,5 +1,3 @@
-import type { FormItemConfig } from '@/components/types';
-
 export type PersonalRow = Record<string, unknown>;
 
 export type TenantRow = PersonalRow & {
@@ -22,16 +20,6 @@ export type LoginOperationProps = {
   onDelete: (row: PersonalRow) => Promise<void>;
 };
 
-export type PersonalModalProps = {
-  title: string;
-  text?: string;
-  width?: number;
-  items: FormItemConfig[];
-  api: (data: Record<string, unknown>) => Promise<unknown>;
-  initialData: () => PersonalRow;
-  onOk?: (() => void) | undefined;
-};
-
 export type PersonalUserProps = {
   userInfo: Record<string, unknown>;
   onOk?: () => void;
@@ -39,4 +27,21 @@ export type PersonalUserProps = {
 
 export type PersonalPasswordProps = {
   userInfo: Record<string, unknown>;
+};
+
+export type SetInfoItemsOptions = {
+  disabledDate?: (date: unknown) => boolean;
+};
+
+export type OrgOperateProps = {
+  item: PersonalRow;
+  active: string;
+  onQuit: (topUnit: string) => Promise<void>;
+  onRevoke: (topUnit: string) => Promise<void>;
+  onReply: (topUnit: string, accept: boolean) => Promise<void>;
+};
+
+export type TenantOperationProps = {
+  row?: TenantRow;
+  onApply: (row: TenantRow) => Promise<void>;
 };

@@ -107,7 +107,7 @@ const Modal = forwardRef<ModalRef, SmartModalProps>(function Modal(
       ) : null}
       <AntModal
         centered
-        maskClosable={false}
+        mask={{ blur: true }}
         open={openState}
         confirmLoading={loading}
         onOk={() => void ok()}

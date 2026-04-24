@@ -1,29 +1,37 @@
 import { checkRule } from '@/utils';
 import type { FormItemConfig } from '@/components/types';
+import type { SetInfoItemsOptions } from './types';
 
-export const setInfoItems: FormItemConfig[] = [
-  { key: 'loginName', label: '登录名', readonly: true },
-  { key: 'userName', label: '姓名', type: 'Input', validate: true },
-  {
-    key: 'userSex',
-    label: '性别',
-    type: 'RadioGroup',
-    property: {
-      options: [
-        { label: '男', value: 'M' },
-        { label: '女', value: 'W' },
-      ],
+export function setInfoItems({ disabledDate }: SetInfoItemsOptions) {
+  return [
+    { key: 'loginName', label: '登录名', readonly: true },
+    { key: 'userName', label: '姓名', type: 'Input', validate: true },
+    {
+      key: 'userSex',
+      label: '性别',
+      type: 'RadioGroup',
+      property: {
+        options: [
+          { label: '男', value: 'M' },
+          { label: '女', value: 'W' },
+        ],
+      },
     },
-  },
-  { key: 'userBirthday', label: '生日', type: 'DatePicker', property: { format: 'YYYY-MM-DD' } },
-  {
-    key: 'userDesc',
-    label: '描述',
-    type: 'Textarea',
-    attrs: { className: 'full-width', labelCol: { span: 3 } },
-    property: { rows: 3 },
-  },
-];
+    {
+      key: 'userBirthday',
+      label: '生日',
+      type: 'DatePicker',
+      property: { format: 'YYYY-MM-DD', disabledDate },
+    },
+    {
+      key: 'userDesc',
+      label: '描述',
+      type: 'Textarea',
+      attrs: { className: 'full-width', labelCol: { span: 3 } },
+      property: { rows: 3 },
+    },
+  ] as FormItemConfig[];
+}
 
 export const setPasswordItems: FormItemConfig[] = [
   { key: 'userName', label: '姓名', readonly: true },
@@ -75,7 +83,12 @@ export const setPhoneItems: FormItemConfig[] = [
   { key: 'userName', label: '姓名', readonly: true },
   { key: 'loginName', label: '登录名', readonly: true },
   { key: 'oldPhone', label: '原手机号', readonly: true },
-  { key: 'phoneNumber', label: '新手机号', type: 'Input', validate: true },
+  {
+    key: 'phoneNumber',
+    label: '新手机号',
+    type: 'Input',
+    validate: (value) => checkRule('phone', value, '新手机号'),
+  },
   { key: 'verifyCode', label: '验证码', type: 'Input' },
 ];
 

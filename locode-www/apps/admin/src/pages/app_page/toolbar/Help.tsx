@@ -1,7 +1,8 @@
 import { DeleteOutlined } from '@ant-design/icons';
-import { Button, Drawer, Empty, Input, Popconfirm, Spin, Tree, message } from 'antd';
+import { Button, Drawer, Input, Popconfirm, Spin, Tree, message } from 'antd';
 import { forwardRef, useImperativeHandle, useMemo, useState } from 'react';
 import { helpApi } from '@/api';
+import { Empty } from '@/components';
 import { useStore } from '@/store';
 import { buildTree, searchTree } from '@/utils';
 import type { HelpNode, ToolbarPanelRef } from '../types';

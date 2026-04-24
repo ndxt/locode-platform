@@ -1,6 +1,8 @@
 export type DictOption = {
   dataCode: string | number;
   dataValue: string;
+  dataOrder?: string | number;
+  disabled?: boolean;
   color?: string;
 };
 

@@ -10,7 +10,103 @@
     }
   }
 }
+.table_container {
+  overflow: hidden;
+  display: flex;
+  flex: auto;
+  min-height: 0;
 
+  .ant-spin-nested-loading,
+  .ant-spin-container,
+  .ant-table,
+  .ant-table-container {
+    width: 100%;
+    display: flex;
+  }
+
+  .ant-spin-nested-loading,
+  .ant-spin-container,
+  .ant-table-container {
+    flex: auto;
+    min-height: 0;
+    flex-direction: column;
+  }
+
+  .ant-table {
+    overflow: hidden;
+
+    .to {
+      cursor: pointer;
+      color: #2db7f5;
+      border-bottom: 1px solid transparent;
+      overflow: hidden;
+      text-overflow: ellipsis;
+
+      &:hover {
+        border-bottom-color: initial;
+      }
+    }
+  }
+
+  .ant-table-header {
+    flex: none;
+  }
+
+  .ant-table-body {
+    flex: auto;
+    min-height: 0;
+  }
+
+  .ant-pagination {
+    flex: none;
+    overflow: initial;
+
+    .ant-pagination-prev,
+    .ant-pagination-next,
+    .ant-pagination-item-link {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      overflow: visible;
+    }
+
+    .anticon {
+      font-size: 12px !important;
+      line-height: 1;
+      margin: 0;
+    }
+
+    .ant-pagination-disabled {
+      .anticon {
+        opacity: 0.55;
+      }
+    }
+  }
+
+  .ant-table-tbody {
+    .anticon:not(.mark_check) {
+      margin: 0 5px;
+    }
+
+    .ant-tag {
+      margin: 0 5px;
+    }
+
+    .ant-select {
+      min-width: 0;
+
+      .anticon {
+        font-size: 12px !important;
+        margin: 0;
+      }
+    }
+
+    .open_span {
+      display: inline;
+      margin: 0;
+    }
+  }
+}
 .expression {
   flex: auto;
   display: flex;
@@ -126,6 +222,37 @@
     .ant-alert {
       margin-top: 10px;
       text-align: left;
+    }
+  }
+}
+
+.send {
+  color: #0166fe;
+  cursor: pointer;
+
+  &.loading {
+    color: #979797;
+    cursor: wait;
+  }
+
+  &.sended {
+    color: #979797;
+    cursor: not-allowed;
+  }
+}
+
+.icon_select {
+  max-height: 300px;
+  overflow: hidden auto;
+
+  .anticon {
+    padding: 2px;
+    border: 2px solid transparent;
+    cursor: pointer;
+
+    &:hover,
+    &.on {
+      border-color: #116dff;
     }
   }
 }

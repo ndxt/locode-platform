@@ -62,16 +62,33 @@ export function checkRule(type: string, value: unknown, label = '字段'): Promi
 
   switch (type) {
     case 'loginName': {
-      const ok = /^[a-zA-Z][a-zA-Z0-9_]{3,31}$/.test(text);
+      const ok = /^[a-zA-Z][^\s@\u4e00-\u9fa5]*$/.test(text);
       if (!ok) {
-        return Promise.reject(new Error(`${label}需以字母开头，4-32位字母数字下划线`));
+        return Promise.reject(new Error(`${label}必须以字母开头且不能有@、空格、中文`));
       }
       break;
     }
     case 'password': {
-      const ok = /^(?=.*[A-Za-z])(?=.*\d)(?=.*[^A-Za-z\d]).{8,64}$/.test(text);
+      const ok =
+        /^(?=.*\d)(?=.*[a-z])(?=.*[A-Z])(?=.*[!@#$%^&*()\-_+=[\]{};:'",.<>?/\\|~]).{8,}$/.test(
+          text,
+        );
       if (!ok) {
-        return Promise.reject(new Error(`${label}需8-64位，且包含字母、数字、特殊字符`));
+        return Promise.reject(new Error(`${label}至少为8位，包含数字、大小写字母、特殊字符`));
+      }
+      break;
+    }
+    case 'email': {
+      const ok = /^\w+([-.+]\w+)*@\w+([-.]\w+)*\.\w+([-.]\w+)*$/.test(text);
+      if (!ok) {
+        return Promise.reject(new Error(`请输入正确的邮箱地址`));
+      }
+      break;
+    }
+    case 'phone': {
+      const ok = /^(13[0-9]|14[57]|15[0-35-9]|17[0-35-9]|18[0-9])\d{8}$/.test(text);
+      if (!ok) {
+        return Promise.reject(new Error(`请输入正确的手机号`));
       }
       break;
     }

@@ -7,6 +7,7 @@ export type {
   ModalRef,
   CaptchaRef,
   SendVerifyProps,
+  SmartEmptyProps,
   SmartModalProps,
   TableChildProps,
 } from './types';
@@ -33,8 +34,6 @@ export { default as TreeSelect } from './TreeSelect';
 export { default as UnitSelect } from './UnitSelect';
 export { default as Upload } from './Upload';
 export { default as UserSelect } from './UserSelect';
-export { default as Header } from './Header';
-export { default as Footer } from './Footer';
 export { default as ResetTable } from './meta_data/resetTable';
 export { default as UpdateMetadata } from './meta_data/updateMetadata';
 export { default as UpdateTable } from './meta_data/updateTable';

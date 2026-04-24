@@ -63,11 +63,10 @@ const ResetTable = forwardRef<MetaDataPanelRef, MetaDataPanelProps>(function Res
             onChange={(event) => updateData({ tableName: event.target.value })}
             suffix={
               translateLoading ? (
-                <LoadingOutlined className="blue" style={{ fontSize: 20 }} />
+                <LoadingOutlined className="blue" />
               ) : (
                 <TranslationOutlined
                   className={`blue ${formData.tableLabelName ? '' : 'ban'}`}
-                  style={{ fontSize: 20 }}
                   onClick={() => void translateEn()}
                 />
               )

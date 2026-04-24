@@ -1,19 +1,8 @@
 import { DeleteOutlined, FrownOutlined, UndoOutlined } from '@ant-design/icons';
-import {
-  Button,
-  Descriptions,
-  Empty,
-  Input,
-  message,
-  Popconfirm,
-  Space,
-  Tabs,
-  Tag,
-  Tooltip,
-} from 'antd';
+import { Button, Descriptions, Input, message, Popconfirm, Space, Tabs, Tag, Tooltip } from 'antd';
 import { useEffect, useMemo, useState } from 'react';
 import { orgApi, userApi } from '@/api';
-import { Table } from '@/components';
+import { Empty, Table } from '@/components';
 import { isAdminUser, isSystemUser, resolveUserInfo, useStore } from '@/store';
 import { systemUserColumns, systemUserWaitColumns } from './columns';
 import type { UserListParams, UserRow, UserTab } from './types';

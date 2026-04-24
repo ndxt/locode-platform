@@ -78,6 +78,9 @@ const Table = forwardRef<TableRef, SmartTableProps>(function Table(
     banOperation = false,
     children,
     expandedRowRender,
+    expandable: expandableProp,
+    className,
+    scroll,
     ...restProps
   },
   ref,
@@ -131,6 +134,7 @@ const Table = forwardRef<TableRef, SmartTableProps>(function Table(
 
     return mappedColumns;
   }, [banOperation, childMap, columns, useOrder]);
+  const tableClassName = ['table_container', className].filter(Boolean).join(' ');
 
   const reload = async (
     nextParams?: TableRow,
@@ -215,6 +219,7 @@ const Table = forwardRef<TableRef, SmartTableProps>(function Table(
   return (
     <AntTable
       {...restProps}
+      className={tableClassName}
       size="small"
       loading={loadingProp ?? loading}
       columns={computedColumns as any[]}
@@ -222,8 +227,11 @@ const Table = forwardRef<TableRef, SmartTableProps>(function Table(
       pagination={(paginationProp ?? pagination) as any}
       rowSelection={rowSelection as any}
       expandable={{
+        ...((expandableProp as Record<string, unknown> | undefined) ?? {}),
+        showExpandColumn:
+          (expandableProp as any)?.showExpandColumn ?? Boolean(expandedRowRender || expandableProp),
         expandedRowKeys,
-        expandedRowRender: expandedRowRender as any,
+        ...(expandedRowRender ? { expandedRowRender: expandedRowRender as any } : {}),
         onExpand: (expanded, record) => {
           const key = record.key as string | number;
           setExpandedRowKeys((prev) =>
@@ -233,14 +241,19 @@ const Table = forwardRef<TableRef, SmartTableProps>(function Table(
                 : [...prev, key]
               : prev.filter((item) => item !== key),
           );
+          (expandableProp as any)?.onExpand?.(expanded, record);
         },
-        expandIcon: ({ expanded, onExpand, record }) => (
-          <span onClick={(event) => onExpand(record, event)} style={{ cursor: 'pointer' }}>
-            {expanded ? <CaretDownOutlined /> : <CaretRightOutlined />}
-          </span>
-        ),
+        expandIcon:
+          (expandableProp as any)?.expandIcon ??
+          (expandedRowRender
+            ? ({ expanded, onExpand, record }) => (
+                <span onClick={(event) => onExpand(record, event)} style={{ cursor: 'pointer' }}>
+                  {expanded ? <CaretDownOutlined /> : <CaretRightOutlined />}
+                </span>
+              )
+            : () => null),
       }}
-      scroll={{ y: 520 }}
+      scroll={scroll ?? { y: '100%' }}
       onChange={(nextPagination: any, _filters: any, sorter: any) => {
         const sort = sorter?.field ? String(sorter.field) : '';
         const order = sorter?.order ? String(sorter.order).replace('end', '') : '';

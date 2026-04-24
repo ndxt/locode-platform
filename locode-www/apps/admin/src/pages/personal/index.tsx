@@ -11,7 +11,6 @@ import {
   Button,
   Card,
   Descriptions,
-  Empty,
   Popconfirm,
   Spin,
   Tag,
@@ -21,6 +20,7 @@ import {
 } from 'antd';
 import { useEffect, useMemo, useState } from 'react';
 import { fileApi, personalApi, userApi } from '@/api';
+import { Empty } from '@/components';
 import { resolveUserInfo, useStore } from '@/store';
 import JoinTenant from './operation/JoinTenant';
 import LoginInfos from './operation/LoginInfos';
@@ -29,12 +29,12 @@ import SetInfo from './operation/SetInfo';
 import SetPassword from './operation/SetPassword';
 import SetPhone from './operation/SetPhone';
 import './style.less';
-import type { PersonalRow } from './types';
+import type { OrgOperateProps, PersonalRow } from './types';
 
 const orgTabs = [
-  { key: 'O', label: '机构/组织/团队' },
-  { key: 'U', label: '待审核租户' },
-  { key: 'T', label: '待确认租户' },
+  { key: 'O', tab: '机构/组织/团队' },
+  { key: 'U', tab: '待审核租户' },
+  { key: 'T', tab: '待确认租户' },
 ];
 
 export default function PersonalPage() {
@@ -123,7 +123,7 @@ export default function PersonalPage() {
       <div className="title">
         <div>
           <label>基本信息</label>
-          <Tag bordered={false} color={userTag.color}>
+          <Tag variant="filled" color={userTag.color}>
             {userTag.text}
           </Tag>
         </div>
@@ -261,19 +261,7 @@ export default function PersonalPage() {
   );
 }
 
-function OrgOperate({
-  item,
-  active,
-  onQuit,
-  onRevoke,
-  onReply,
-}: {
-  item: PersonalRow;
-  active: string;
-  onQuit: (topUnit: string) => Promise<void>;
-  onRevoke: (topUnit: string) => Promise<void>;
-  onReply: (topUnit: string, accept: boolean) => Promise<void>;
-}) {
+function OrgOperate({ item, active, onQuit, onRevoke, onReply }: OrgOperateProps) {
   const topUnit = String(item.topUnit ?? '');
   const tenantName = String(item.tenantName ?? '暂无名称');
 

@@ -47,7 +47,7 @@ export default function GetFileDetail({ row, path = [] }: GetFileDetailProps) {
         </Descriptions.Item>
         <Descriptions.Item label="文件类型">{String(info.fileType ?? '')}</Descriptions.Item>
         <Descriptions.Item label="文件状态">
-          <Tag bordered={false} color={state.color}>
+          <Tag variant="filled" color={state.color}>
             {state.text}
           </Tag>
         </Descriptions.Item>

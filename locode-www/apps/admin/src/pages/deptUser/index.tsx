@@ -1,19 +1,8 @@
 import { DeleteOutlined } from '@ant-design/icons';
-import {
-  Descriptions,
-  Empty,
-  Input,
-  Popconfirm,
-  Space,
-  Spin,
-  Tag,
-  Tooltip,
-  Tree,
-  message,
-} from 'antd';
+import { Descriptions, Input, Popconfirm, Space, Spin, Tag, Tooltip, Tree, message } from 'antd';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { orgApi, powerApi, userApi } from '@/api';
-import { type TableRef, Table } from '@/components';
+import { Empty, Table, type TableRef } from '@/components';
 import { resolveUserInfo, useStore } from '@/store';
 import { buildTree, flatTree, searchTree } from '@/utils';
 import { userRoleColumns, userUnitColumns } from '@/pages/user/columns';
@@ -199,12 +188,12 @@ export default function DeptUserPage() {
             <Descriptions.Item label="姓名">{String(selected.userName ?? '')}</Descriptions.Item>
             <Descriptions.Item label="登录名">{String(selected.loginName ?? '')}</Descriptions.Item>
             <Descriptions.Item label="类型">
-              <Tag bordered={false} color={userType.color}>
+              <Tag variant="filled" color={userType.color}>
                 {userType.text}
               </Tag>
             </Descriptions.Item>
             <Descriptions.Item label="状态">
-              <Tag bordered={false} color={userStatus.color}>
+              <Tag variant="filled" color={userStatus.color}>
                 {userStatus.text}
               </Tag>
             </Descriptions.Item>

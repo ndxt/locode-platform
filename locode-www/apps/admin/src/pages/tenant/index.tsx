@@ -1,7 +1,8 @@
 import { UsergroupAddOutlined } from '@ant-design/icons';
-import { Avatar, Descriptions, Empty, Input, Menu, Pagination, Spin, Tag } from 'antd';
+import { Avatar, Descriptions, Input, Menu, Pagination, Spin, Tag } from 'antd';
 import { useEffect, useMemo, useState } from 'react';
 import { fileApi, tenantApi } from '@/api';
+import { Empty } from '@/components';
 import SetQuota from './operation/SetQuota';
 import SetTenant from './operation/SetTenant';
 import './style.less';
@@ -118,7 +119,7 @@ export default function TenantPage() {
             <Descriptions.Item label="名称">{String(selected.tenantName ?? '')}</Descriptions.Item>
             <Descriptions.Item label="归属人">{String(selected.ownUser ?? '')}</Descriptions.Item>
             <Descriptions.Item label="状态">
-              <Tag bordered={false} color={tenantStatus.color}>
+              <Tag variant="filled" color={tenantStatus.color}>
                 {tenantStatus.text}
               </Tag>
             </Descriptions.Item>

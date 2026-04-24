@@ -1,8 +1,8 @@
 import { DeleteOutlined, UsergroupAddOutlined } from '@ant-design/icons';
-import { Avatar, Descriptions, Empty, Popconfirm, Space, Tag, message } from 'antd';
+import { Avatar, Descriptions, Popconfirm, Space, Tag, message } from 'antd';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { fileApi, tenantApi } from '@/api';
-import { type TableRef, Table } from '@/components';
+import { Empty, Table, type TableRef } from '@/components';
 import { resolveUserInfo, useStore } from '@/store';
 import { lesseeAdminColumns } from './columns';
 import RemoveTenant from './operation/RemoveTenant';
@@ -79,7 +79,7 @@ export default function LesseePage() {
           <Descriptions.Item label="名称">{String(current.tenantName ?? '')}</Descriptions.Item>
           <Descriptions.Item label="归属人">{String(current.ownUser ?? '')}</Descriptions.Item>
           <Descriptions.Item label="状态">
-            <Tag bordered={false} color={tenantStatus.color}>
+            <Tag variant="filled" color={tenantStatus.color}>
               {tenantStatus.text}
             </Tag>
           </Descriptions.Item>

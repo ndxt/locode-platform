@@ -1,8 +1,9 @@
 import { PlayCircleOutlined, QuestionCircleOutlined, SettingOutlined } from '@ant-design/icons';
-import { Avatar, Drawer, Empty, Spin, Tooltip } from 'antd';
+import { Avatar, Drawer, Spin, Tooltip } from 'antd';
 import { forwardRef, useImperativeHandle, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { appApi, groupApi } from '@/api';
+import { Empty } from '@/components';
 import { resolveUserInfo, useStore } from '@/store';
 import type { MemberRow, ToolbarPanelRef } from '../types';
 import SetMember from './operation/SetMember';

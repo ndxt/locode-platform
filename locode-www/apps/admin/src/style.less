@@ -21,9 +21,16 @@ p {
   overflow: hidden;
 }
 #root {
+  width: 100vw;
+  height: 100vh;
+  display: flex;
+  flex-direction: column;
 }
 * {
   box-sizing: border-box;
+}
+.anticon {
+  font-size: 18px !important;
 }
 .blue,
 .get {
@@ -45,6 +52,17 @@ p {
   color: #979797;
   cursor: not-allowed !important;
 }
+.ant-spin,
+.ant-empty {
+  &.center {
+    display: flex;
+    flex: auto;
+    flex-direction: column;
+    justify-content: center;
+    align-items: center;
+    margin: 50px 0;
+  }
+}
 .ant-layout-content {
   display: flex;
   flex-direction: column;
@@ -59,11 +77,24 @@ p {
 .ant-form-item .ant-form-item-label > label {
   color: #878787;
 }
+.request_prompt {
+  margin-left: -35px;
+  font-size: 13px;
 
-.center-page {
-  min-height: 100vh;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding: 24px;
+  & > div {
+    display: flex;
+
+    label {
+      color: #b5b5b5;
+      flex: none;
+    }
+
+    & > div {
+      max-height: 150px;
+      overflow: auto;
+      word-break: break-all;
+      padding-right: 5px;
+      flex-direction: column;
+    }
+  }
 }
