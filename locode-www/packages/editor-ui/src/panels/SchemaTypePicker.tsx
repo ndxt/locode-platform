@@ -176,6 +176,13 @@ function TableDataStructurePreview() {
       <div className="mb-2 text-[10px] font-medium text-text-secondary">数据结构</div>
       <div className="space-y-1.5 font-mono text-[10px] leading-4">
         <div className="flex items-center gap-2">
+          <ToggleLeft className="h-3 w-3 text-primary" />
+          <span className="text-text-primary">loading</span>
+          <span className="rounded bg-text-primary/5 px-1.5 py-0.5 text-text-secondary">
+            boolean
+          </span>
+        </div>
+        <div className="flex items-center gap-2">
           <Brackets className="h-3 w-3 text-violet-500" />
           <span className="text-text-primary">objList</span>
           <span className="rounded bg-primary/8 px-1.5 py-0.5 text-primary">
@@ -212,7 +219,7 @@ function TableDataStructurePreview() {
         </div>
       </div>
       <div className="mt-2 rounded bg-bg-panel px-2 py-1 text-[10px] text-text-secondary">
-        默认值将自动填充 objList、pageDesc 和 selectedKeys。
+        默认值将自动填充 loading、objList、pageDesc 和 selectedKeys。
       </div>
     </div>
   );

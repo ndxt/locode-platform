@@ -76,7 +76,7 @@ export const CONTEXT_SCHEMA_TYPE_OPTIONS: SchemaTypeCatalogOption[] = [
   {
     value: COMPONENT_TABLE_DATA_TYPE_VALUE,
     label: '表格数据',
-    description: '表格组件常用数据，包含数据列表、分页信息和选中键。',
+    description: '表格组件常用数据，包含加载状态、数据列表、分页信息和选中键。',
     group: 'component',
   },
   {
@@ -110,6 +110,10 @@ export function createComponentTableDataSchema(sourceId = 'tableData'): ContextV
     customType: COMPONENT_TABLE_DATA_TYPE_VALUE,
     source: createComponentSchemaSource(sourceId, '表格数据'),
     properties: {
+      loading: {
+        kind: 'boolean',
+        source: createComponentSchemaSource(`${sourceId}.loading`, '加载状态'),
+      },
       objList: {
         kind: 'array',
         source: createComponentSchemaSource(`${sourceId}.objList`, '对象列表'),
@@ -151,6 +155,7 @@ export function createComponentTableDataSchema(sourceId = 'tableData'): ContextV
 }
 
 export function createComponentTableDataDefaultValue(): {
+  loading: boolean;
   objList: unknown[];
   pageDesc: {
     pageNo: number;
@@ -160,6 +165,7 @@ export function createComponentTableDataDefaultValue(): {
   selectedKeys: string[];
 } {
   return {
+    loading: false,
     objList: [],
     pageDesc: {
       pageNo: 1,

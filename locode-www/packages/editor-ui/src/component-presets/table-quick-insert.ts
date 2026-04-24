@@ -31,7 +31,6 @@ export interface TableQuickInsertPreview {
   rowSchema: ContextValueSchema;
   tableBaseName: string;
   stateName: string;
-  loadingStateName: string;
   queryMethodName: string;
   changeMethodName: string;
   rowKey: string;
@@ -89,6 +88,76 @@ function toPascalIdentifier(value: string): string {
   return `${lowerCamel.slice(0, 1).toUpperCase()}${lowerCamel.slice(1)}`;
 }
 
+function isLikelyOpaqueIdentifier(value: string): boolean {
+  const trimmed = value.trim();
+  if (!trimmed) {
+    return false;
+  }
+  if (/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(trimmed)) {
+    return true;
+  }
+  if (
+    /^[A-Za-z0-9]{18,}$/.test(trimmed) &&
+    /[a-z]/.test(trimmed) &&
+    /[A-Z]/.test(trimmed) &&
+    /\d/.test(trimmed)
+  ) {
+    return true;
+  }
+  return /^[A-Za-z0-9]{24,}$/.test(trimmed);
+}
+
+function getDescriptionValue(description: string | undefined, key: string): string | undefined {
+  if (!description) {
+    return undefined;
+  }
+  const match = description.match(new RegExp(`(?:^|;\\s*)${key}=([^;]+)`));
+  return match?.[1]?.trim() || undefined;
+}
+
+function getIdentifierCandidates(value: string | undefined): string[] {
+  if (!value) {
+    return [];
+  }
+  const candidates: string[] = [];
+  const parenthesizedMatches = value.matchAll(/\(([^()]+)\)/g);
+  for (const match of parenthesizedMatches) {
+    if (match[1]) {
+      candidates.push(match[1]);
+    }
+  }
+  const pathParts = value
+    .split(/[\/|]+/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+  if (pathParts.length > 1) {
+    candidates.push(...pathParts.reverse());
+  }
+  candidates.push(value);
+  candidates.push(...value.split(/[,，;；\s]+/).reverse());
+  return candidates.map((candidate) => candidate.trim()).filter(Boolean);
+}
+
+function resolveIdentifierCandidate(value: string | undefined, allowOpaque = false): string {
+  for (const candidate of getIdentifierCandidates(value)) {
+    if (!allowOpaque && isLikelyOpaqueIdentifier(candidate)) {
+      continue;
+    }
+    const identifier = toLowerCamelIdentifier(candidate);
+    if (identifier) {
+      return identifier;
+    }
+  }
+  return '';
+}
+
+function trimTableSuffix(value: string): string {
+  if (value !== 'table' && value.endsWith('Table')) {
+    return value.slice(0, -5);
+  }
+  return value;
+}
+
 function ensureUniqueName(baseName: string, existingNames: ReadonlySet<string>): string {
   const fallback = baseName || 'tableData';
   if (!existingNames.has(fallback)) {
@@ -106,9 +175,31 @@ function ensureUniqueName(baseName: string, existingNames: ReadonlySet<string>):
 function resolveTableBaseName(schema: ContextValueSchema): string {
   const sourceId = schema.source?.id;
   const sourceLabel = schema.source?.label;
-  return (
-    toLowerCamelIdentifier(sourceId ?? '') || toLowerCamelIdentifier(sourceLabel ?? '') || 'table'
-  );
+  const sourceDescription = schema.source?.description;
+  const baseName =
+    resolveIdentifierCandidate(getDescriptionValue(sourceDescription, 'tableName')) ||
+    resolveIdentifierCandidate(getDescriptionValue(sourceDescription, 'tableCode')) ||
+    resolveIdentifierCandidate(getDescriptionValue(sourceDescription, 'table')) ||
+    resolveIdentifierCandidate(getDescriptionValue(sourceDescription, 'name')) ||
+    resolveIdentifierCandidate(getDescriptionValue(sourceDescription, 'code')) ||
+    resolveIdentifierCandidate(sourceLabel) ||
+    resolveIdentifierCandidate(schema.description) ||
+    resolveIdentifierCandidate(sourceId);
+  return trimTableSuffix(baseName || 'table');
+}
+
+function createStateBaseName(tableBaseName: string): string {
+  return tableBaseName === 'table' ? 'tableData' : `${tableBaseName}TableData`;
+}
+
+function createQueryBaseName(tableBaseName: string): string {
+  const pascalName = toPascalIdentifier(tableBaseName) || 'Table';
+  return tableBaseName === 'table' ? 'queryTable' : `query${pascalName}Table`;
+}
+
+function createChangeBaseName(tableBaseName: string): string {
+  const pascalName = toPascalIdentifier(tableBaseName) || 'Table';
+  return tableBaseName === 'table' ? 'handleTableChange' : `handle${pascalName}TableChange`;
 }
 
 function getPreferredRowKey(fields: readonly MetadataSchemaField[]): string {
@@ -143,7 +234,7 @@ function createTableDataSchema(
       kind: 'component-state',
       id: 'component-table-data',
       label: '表格数据',
-      fields: ['objList', 'pageDesc', 'selectedKeys'],
+      fields: ['loading', 'objList', 'pageDesc', 'selectedKeys'],
       ...(rowSchema.typeRef ? { params: { rowTypeRef: rowSchema.typeRef } } : {}),
     },
   };
@@ -161,17 +252,12 @@ export function createTableQuickInsertPreview(
   const tableBaseName = resolveTableBaseName(config.metadataSchema);
   const stateNames = new Set(Object.keys(pageSchema.state ?? {}));
   const methodNames = new Set(Object.keys(pageSchema.methods ?? {}));
-  const stateBaseName = tableBaseName === 'table' ? 'tableData' : `${tableBaseName}TableData`;
-  const loadingBaseName =
-    tableBaseName === 'table' ? 'tableLoading' : `${tableBaseName}TableLoading`;
+  const stateBaseName = createStateBaseName(tableBaseName);
   const stateName = ensureUniqueName(stateBaseName, stateNames);
-  const loadingStateName = ensureUniqueName(loadingBaseName, stateNames);
-  const queryBaseName = methodNames.has('query')
-    ? `query${toPascalIdentifier(tableBaseName) || 'Table'}`
-    : 'query';
+  const queryBaseName = createQueryBaseName(tableBaseName);
   const queryMethodName = ensureUniqueName(queryBaseName, methodNames);
   const changeMethodName = ensureUniqueName(
-    `handle${toPascalIdentifier(tableBaseName) || 'Table'}TableChange`,
+    createChangeBaseName(tableBaseName),
     new Set([...methodNames, queryMethodName]),
   );
   const rowKey =
@@ -185,7 +271,6 @@ export function createTableQuickInsertPreview(
     rowSchema,
     tableBaseName,
     stateName,
-    loadingStateName,
     queryMethodName,
     changeMethodName,
     rowKey,
@@ -206,7 +291,7 @@ function createTableNode(
     props: {
       ...(node.props ?? {}),
       dataSource: `{{ ${statePath}.objList }}`,
-      loading: `{{ state.${preview.loadingStateName} }}`,
+      loading: `{{ ${statePath}.loading }}`,
       rowKey: preview.rowKey,
       size: 'middle',
       bordered: false,
@@ -260,13 +345,8 @@ function createQueryMethod(preview: TableQuickInsertPreview): MethodDef {
         body: [
           {
             type: 'setState',
-            key: preview.loadingStateName,
-            value: true,
-          },
-          {
-            type: 'setState',
             key: preview.stateName,
-            value: `{{ Object.assign({}, ${statePath}, { selectedKeys: [] }) }}`,
+            value: `{{ Object.assign({}, ${statePath}, { loading: true, selectedKeys: [] }) }}`,
           },
           {
             type: 'callGateway',
@@ -304,8 +384,8 @@ function createQueryMethod(preview: TableQuickInsertPreview): MethodDef {
         finally: [
           {
             type: 'setState',
-            key: preview.loadingStateName,
-            value: false,
+            key: preview.stateName,
+            value: `{{ Object.assign({}, ${statePath}, { loading: false }) }}`,
           },
         ],
       },
@@ -342,17 +422,6 @@ function createTableState(preview: TableQuickInsertPreview): StateFieldDef {
   };
 }
 
-function createLoadingState(): StateFieldDef {
-  return {
-    type: 'boolean',
-    default: false,
-    schema: {
-      kind: 'boolean',
-      source: { type: 'component', id: 'table.loading', label: '表格加载状态' },
-    },
-  };
-}
-
 export function applyTableQuickInsertPreset(
   pageSchema: PageSchema,
   options: TableQuickInsertApplyOptions,
@@ -370,7 +439,6 @@ export function applyTableQuickInsertPreset(
   nextSchema.state = {
     ...(nextSchema.state ?? {}),
     [preview.stateName]: createTableState(preview),
-    [preview.loadingStateName]: createLoadingState(),
   };
   nextSchema.methods = {
     ...(nextSchema.methods ?? {}),

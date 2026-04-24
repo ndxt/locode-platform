@@ -516,10 +516,6 @@ function TableQuickInsertConfig({
                     value={preview.stateName}
                   />
                   <PreviewRow
-                    label={String(t('quickInsert.tableConfig.loadingStateName'))}
-                    value={preview.loadingStateName}
-                  />
-                  <PreviewRow
                     label={String(t('quickInsert.tableConfig.queryMethod'))}
                     value={preview.queryMethodName}
                   />
@@ -527,6 +523,7 @@ function TableQuickInsertConfig({
                     <div className="font-medium text-text-primary">
                       {t('quickInsert.tableConfig.dataShape')}
                     </div>
+                    <div className="font-mono">loading: boolean</div>
                     <div className="font-mono">objList: Array&lt;Object&gt;</div>
                     <div className="font-mono">pageDesc: pageNo, pageSize, totalRows</div>
                     <div className="font-mono">selectedKeys: Array&lt;string&gt;</div>

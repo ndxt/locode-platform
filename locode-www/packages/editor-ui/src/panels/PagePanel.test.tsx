@@ -696,6 +696,7 @@ describe('PagePanel', () => {
       await screen.findByTestId('page-context-create-type-type-component-table-data'),
     );
     expect(screen.getByText('数据结构')).toBeInTheDocument();
+    expect(screen.getByText('loading')).toBeInTheDocument();
     expect(screen.getByText('objList')).toBeInTheDocument();
     expect(screen.getByText('selectedKeys')).toBeInTheDocument();
     fireEvent.click(screen.getByTestId('page-context-create-type-apply'));
@@ -707,6 +708,7 @@ describe('PagePanel', () => {
           tableData: expect.objectContaining({
             type: 'object',
             default: {
+              loading: false,
               objList: [],
               pageDesc: {
                 pageNo: 1,
@@ -719,6 +721,9 @@ describe('PagePanel', () => {
               kind: 'object',
               customType: 'component-table-data',
               properties: expect.objectContaining({
+                loading: expect.objectContaining({
+                  kind: 'boolean',
+                }),
                 objList: expect.objectContaining({
                   kind: 'array',
                   items: expect.objectContaining({ kind: 'object' }),

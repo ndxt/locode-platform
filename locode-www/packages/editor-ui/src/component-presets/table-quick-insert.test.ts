@@ -24,6 +24,17 @@ function createMetadataSchema(): ContextValueSchema {
   };
 }
 
+function createOpaqueIdMetadataSchema(label = '用户表'): ContextValueSchema {
+  return {
+    ...createMetadataSchema(),
+    source: {
+      type: 'metadata-table',
+      id: 'fFZrXxx8SwSj2cBBCEmB6Q',
+      label,
+    },
+  };
+}
+
 function createPageSchema(overrides: Partial<PageSchema> = {}): PageSchema {
   return {
     id: 'page',
@@ -41,13 +52,45 @@ describe('table quick insert preset', () => {
     });
 
     expect(preview.stateName).toBe('usersTableData');
-    expect(preview.loadingStateName).toBe('usersTableLoading');
-    expect(preview.queryMethodName).toBe('query');
+    expect(preview.queryMethodName).toBe('queryUsersTable');
     expect(preview.rowKey).toBe('id');
     expect(preview.selectedFields.map((field) => field.key)).toEqual(['id', 'userName']);
   });
 
-  it('inserts table node, table states, query draft, and change method in one schema', () => {
+  it('ignores opaque metadata ids when generating names', () => {
+    const preview = createTableQuickInsertPreview(createPageSchema(), {
+      metadataSchema: createOpaqueIdMetadataSchema(),
+      selectedFieldKeys: ['id', 'userName'],
+    });
+
+    expect(preview.tableBaseName).toBe('table');
+    expect(preview.stateName).toBe('tableData');
+    expect(preview.queryMethodName).toBe('queryTable');
+    expect(preview.changeMethodName).toBe('handleTableChange');
+  });
+
+  it('uses readable table names from metadata labels before opaque ids', () => {
+    const preview = createTableQuickInsertPreview(createPageSchema(), {
+      metadataSchema: createOpaqueIdMetadataSchema('AI 日志 / 用户表 (users)'),
+      selectedFieldKeys: ['id'],
+    });
+
+    expect(preview.tableBaseName).toBe('users');
+    expect(preview.stateName).toBe('usersTableData');
+    expect(preview.queryMethodName).toBe('queryUsersTable');
+  });
+
+  it('uses the right side of grouped metadata labels as the table name', () => {
+    const preview = createTableQuickInsertPreview(createPageSchema(), {
+      metadataSchema: createOpaqueIdMetadataSchema('AI 日志 / 用户表 users'),
+      selectedFieldKeys: ['id'],
+    });
+
+    expect(preview.tableBaseName).toBe('users');
+    expect(preview.stateName).toBe('usersTableData');
+  });
+
+  it('inserts table node, table state, query draft, and change method in one schema', () => {
     const contract = getBuiltinContract('Table');
     expect(contract).toBeTruthy();
 
@@ -61,11 +104,15 @@ describe('table quick insert preset', () => {
 
     expect(result.schema.lifecycle?.onMount).toBeUndefined();
     expect(result.schema.state?.usersTableData?.default).toEqual({
+      loading: false,
       objList: [],
       pageDesc: { pageNo: 1, pageSize: 10, totalRows: 0 },
       selectedKeys: [],
     });
-    expect(result.schema.state?.usersTableLoading?.default).toBe(false);
+    expect(result.schema.state?.usersTableLoading).toBeUndefined();
+    expect(result.schema.state?.usersTableData?.schema?.properties?.loading).toEqual(
+      expect.objectContaining({ kind: 'boolean' }),
+    );
     expect(
       result.schema.state?.usersTableData?.schema?.properties?.objList?.items?.properties,
     ).toEqual(
@@ -83,7 +130,7 @@ describe('table quick insert preset', () => {
     expect(tableNode?.component).toBe('Table');
     expect(tableNode?.props?.rowKey).toBe('userName');
     expect(tableNode?.props?.dataSource).toBe('{{ state.usersTableData.objList }}');
-    expect(tableNode?.props?.loading).toBe('{{ state.usersTableLoading }}');
+    expect(tableNode?.props?.loading).toBe('{{ state.usersTableData.loading }}');
     expect(tableNode?.props?.pagination).toEqual(
       expect.objectContaining({
         current: '{{ state.usersTableData.pageDesc.pageNo }}',
@@ -107,16 +154,37 @@ describe('table quick insert preset', () => {
       expect.objectContaining({ type: 'setState', key: 'usersTableData' }),
     );
 
-    expect(result.schema.methods?.query?.body?.[0]).toEqual(
+    expect(result.schema.methods?.query).toBeUndefined();
+    const queryAction = result.schema.methods?.queryUsersTable?.body?.[0] as
+      | { body?: unknown[]; finally?: unknown[] }
+      | undefined;
+    expect(queryAction).toEqual(
       expect.objectContaining({
         type: 'tryCatch',
         body: expect.arrayContaining([
+          expect.objectContaining({
+            type: 'setState',
+            key: 'usersTableData',
+            value:
+              '{{ Object.assign({}, state.usersTableData, { loading: true, selectedKeys: [] }) }}',
+          }),
           expect.objectContaining({ type: 'callGateway', gatewayFileId: '' }),
         ]),
       }),
     );
+    expect(queryAction?.finally).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          type: 'setState',
+          key: 'usersTableData',
+          value: '{{ Object.assign({}, state.usersTableData, { loading: false }) }}',
+        }),
+      ]),
+    );
     expect(result.schema.methods?.handleUsersTableChange?.body).toEqual(
-      expect.arrayContaining([expect.objectContaining({ type: 'callMethod', name: 'query' })]),
+      expect.arrayContaining([
+        expect.objectContaining({ type: 'callMethod', name: 'queryUsersTable' }),
+      ]),
     );
   });
 
@@ -128,11 +196,9 @@ describe('table quick insert preset', () => {
       createPageSchema({
         state: {
           usersTableData: { type: 'object' },
-          usersTableLoading: { type: 'boolean' },
         },
         methods: {
-          query: { body: [] },
-          queryUsers: { body: [] },
+          queryUsersTable: { body: [] },
           handleUsersTableChange: { body: [] },
         },
       }),
@@ -145,8 +211,7 @@ describe('table quick insert preset', () => {
     );
 
     expect(result.preview.stateName).toBe('usersTableData2');
-    expect(result.preview.loadingStateName).toBe('usersTableLoading2');
-    expect(result.preview.queryMethodName).toBe('queryUsers2');
+    expect(result.preview.queryMethodName).toBe('queryUsersTable2');
     expect(result.preview.changeMethodName).toBe('handleUsersTableChange2');
   });
 });
