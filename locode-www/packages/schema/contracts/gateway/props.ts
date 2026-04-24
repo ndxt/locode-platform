@@ -106,6 +106,7 @@ export function objectListProp(
   description: string,
   columns: Array<{ key: string; label?: string; prop: ContractProp }>,
   rowTemplate: Record<string, unknown>,
+  options: Partial<ContractProp> = {},
 ): ContractProp {
   return {
     type: 'array',
@@ -116,6 +117,7 @@ export function objectListProp(
       columns,
       rowTemplate,
     },
+    ...options,
   };
 }
 

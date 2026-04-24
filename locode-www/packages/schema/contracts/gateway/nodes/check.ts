@@ -6,7 +6,7 @@ import {
   booleanProp,
   rightValueProp,
   objectListProp,
-  stringListProp,
+  stringListProp, typedValueSetter,
 } from '../props';
 
 export const checkProps: ContractProps = [
@@ -55,12 +55,15 @@ export const checkProps: ContractProps = [
           prop: {
             type: 'object',
             default: {},
-            description: '应用于规则的参数',
+            description: '应用于规则的参数；{param1:value1, param2:value2}',
             setter: { type: 'json' },
           },
         },
       ],
-      { fieldName: '', ruleId: '', params: {} },
+      {fieldName: '', ruleId: '', params: {} },
+      {setter: typedValueSetter({
+        valueKinds: ['constant', 'template', 'variable'],
+      }),}
     ),
   ),
 ];
