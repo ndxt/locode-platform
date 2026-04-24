@@ -691,6 +691,24 @@ function collectStructuredReferenceDiagnostics(
         continue;
       }
 
+      if (setterType === 'file') {
+        const reference = isRecord(rawValue) && rawValue.__type__ === 'variable'
+          ? unwrapStructuredReference(rawValue)
+          : undefined;
+        if (!reference || !looksLikeReference(reference)) {
+          continue;
+        }
+        if (!isGatewaySchemaPathValid(contextProjection.schemaRoots, reference)) {
+          output.push(createDiagnostic(
+            context,
+            'GW_FILE_REF_NOT_FOUND',
+            `${node.label} 引用了不存在的文件变量：${reference}`,
+            createNodeAnchor(context.file.id, node.id, fieldKey),
+          ));
+        }
+        continue;
+      }
+
       if (setterType === 'mapTable' && isRecord(rawValue)) {
         for (const [mapKey, mapValue] of Object.entries(rawValue)) {
           const reference = unwrapStructuredReference(mapValue);
@@ -718,7 +736,7 @@ function collectStructuredReferenceDiagnostics(
           }
           for (const column of columns) {
             const columnSetter = typeof column.prop.setter === 'string' ? column.prop.setter : column.prop.setter?.type;
-            if (columnSetter !== 'variable' && columnSetter !== 'rightValue') {
+            if (columnSetter !== 'variable' && columnSetter !== 'rightValue' && columnSetter !== 'file') {
               continue;
             }
             if (!isContractPropVisible(column.prop, {
@@ -730,7 +748,12 @@ function collectStructuredReferenceDiagnostics(
             })) {
               continue;
             }
-            const reference = unwrapStructuredReference(row[column.key]);
+            const columnValue = row[column.key];
+            const reference = columnSetter === 'file'
+              ? (isRecord(columnValue) && columnValue.__type__ === 'variable'
+                ? unwrapStructuredReference(columnValue)
+                : undefined)
+              : unwrapStructuredReference(columnValue);
             if (!reference || !looksLikeReference(reference)) {
               continue;
             }

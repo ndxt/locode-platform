@@ -134,6 +134,22 @@ export function rightValueProp(
   };
 }
 
+export function fileProp(description: string, options: Partial<ContractProp> = {}): ContractProp {
+  return {
+    type: 'object',
+    default: {
+      __type__: 'fileId',
+      value: '',
+    },
+    description,
+    setter: {
+      type: 'file',
+      placeholder: '文件ID 或 数据集名.变量名',
+    },
+    ...options,
+  };
+}
+
 export function objectListProp(
   description: string,
   columns: Array<{ key: string; label?: string; prop: ContractProp }>,
@@ -178,7 +194,10 @@ export function mapTableProp(
 //     separator: ',',
 //   },
 // })
-export function stringListProp(description: string, options: Partial<ContractProp> = {}): ContractProp {
+export function stringListProp(
+  description: string,
+  options: Partial<ContractProp> = {},
+): ContractProp {
   return {
     type: 'array',
     default: [],

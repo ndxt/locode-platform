@@ -1512,6 +1512,87 @@ describe('SetterPanel/Props contract-driven controls', () => {
     });
   });
 
+  it('file setter 支持在 fileId 和 variable 两种结构之间切换回写', async () => {
+    const onPatchProps = vi.fn();
+    const contract: ComponentContract = {
+      componentType: 'Gateway.MarkShade',
+      version: '1.0.0',
+      props: defineContractProps({
+        fileData: {
+          type: 'object',
+          default: { __type__: 'fileId', value: '' },
+          setter: { type: 'file' },
+        },
+      }),
+    };
+
+    function Host() {
+      const [selectedNode, setSelectedNode] = useState<SchemaNode>({
+        id: 'gateway-file-1',
+        component: 'Gateway.MarkShade',
+        props: {
+          fileData: { __type__: 'fileId', value: 'file-001' },
+        },
+      });
+
+      return (
+        <SetterPanel
+          selectedNode={selectedNode}
+          contract={contract}
+          onPatchProps={(patch) => {
+            onPatchProps(patch);
+            setSelectedNode((prev) => ({
+              ...prev,
+              props: {
+                ...(prev.props ?? {}),
+                ...patch,
+              },
+            }));
+          }}
+          activeTab="props"
+          variableOptions={[
+            {
+              label: '上传文件 (uploadedFile)',
+              path: 'uploadedFile',
+              rawValue: 'uploadedFile',
+              category: 'gateway',
+              status: 'available',
+            },
+          ]}
+        />
+      );
+    }
+
+    render(<Host />);
+
+    expect(screen.getByLabelText('fileData-file-kind')).toHaveValue('fileId');
+
+    const input = screen.getByRole('textbox', { name: 'fileData' }) as HTMLInputElement;
+    fireEvent.change(input, { target: { value: 'file-002' } });
+    fireEvent.blur(input);
+
+    expect(onPatchProps).toHaveBeenLastCalledWith({
+      fileData: { __type__: 'fileId', value: 'file-002' },
+    });
+
+    fireEvent.change(screen.getByLabelText('fileData-file-kind'), {
+      target: { value: 'variable' },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('fileData-file-kind')).toHaveValue('variable');
+    });
+
+    fireEvent.focus(screen.getByLabelText('fileData'));
+    const optionButtons = await screen.findAllByRole('button', { name: /上传文件 \(uploadedFile\)/ });
+    const fileOption = optionButtons.find((button) => button.className.includes('var-select__menu-item'));
+    fireEvent.mouseDown(fileOption!);
+
+    expect(onPatchProps).toHaveBeenLastCalledWith({
+      fileData: { __type__: 'variable', value: 'uploadedFile' },
+    });
+  });
+
   it('typedValue 的 list-as-map 模式兼容旧数组值回显', () => {
     const onPatchProps = vi.fn();
     const contract: ComponentContract = {
