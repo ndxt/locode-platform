@@ -36,7 +36,7 @@ export const checkProps: ContractProps = [
     stringListProp('表 ID，可以是多个', {
         setter: {
           type: 'commandEnum',
-          commandId: 'locode.database.listBoundResourceOptions',
+          commandId: 'locode.database.listMetadataTableOptions',
           multiSelect: true,
           separator: ',',
         },
