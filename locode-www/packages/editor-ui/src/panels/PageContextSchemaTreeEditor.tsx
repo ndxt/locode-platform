@@ -1,12 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
-  Asterisk,
   Ban,
   Braces,
   Brackets,
   ChevronDown,
   ChevronRight,
   Hash,
+  Infinity as InfinityIcon,
   Link2,
   Lock,
   Plus,
@@ -323,7 +323,7 @@ function SchemaKindIcon({
     case 'void':
       return <Ban className={iconClassName} strokeWidth={1.9} />;
     default:
-      return <Asterisk className={iconClassName} strokeWidth={1.9} />;
+      return <InfinityIcon className={iconClassName} strokeWidth={1.9} />;
   }
 }
 

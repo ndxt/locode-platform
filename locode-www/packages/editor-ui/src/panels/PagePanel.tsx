@@ -1,7 +1,6 @@
 import React, { useState, useCallback, useMemo } from 'react';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
 import {
-  Asterisk,
   Ban,
   Braces,
   Brackets,
@@ -13,6 +12,7 @@ import {
   Zap,
   Globe,
   Hash,
+  Infinity as InfinityIcon,
   Link,
   Lock,
   Trash2,
@@ -781,7 +781,7 @@ function SchemaTypeLegend() {
     {
       key: 'any',
       label: t('pagePanel.schemaLegend.any', { defaultValue: '任意类型' }),
-      icon: <Asterisk className={`${iconClass} text-orange-500`} />,
+      icon: <InfinityIcon className={`${iconClass} text-orange-500`} />,
     },
     {
       key: 'null',
