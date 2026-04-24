@@ -10,6 +10,7 @@ import {
   Link2,
   Lock,
   Plus,
+  Table2,
   ToggleLeft,
   Trash2,
   Type,
@@ -36,7 +37,9 @@ import {
 import { createMetadataObjectContextSchema } from './page-context-schema-presets';
 import { SchemaTypePickerPopover } from './SchemaTypePicker';
 import {
+  COMPONENT_TABLE_DATA_TYPE_VALUE,
   METADATA_OBJECT_TYPE_VALUE,
+  createComponentTableDataSchema,
   type ContextSchemaTypeValue,
   getSchemaTypePickerValue,
 } from './schema-type-picker-utils';
@@ -258,6 +261,9 @@ function getSchemaKindLabel(schema: ContextValueSchema): string {
   if (schema.typeRef) {
     return `Ref:${schema.typeRef.label ?? schema.typeRef.id}`;
   }
+  if (schema.customType === COMPONENT_TABLE_DATA_TYPE_VALUE) {
+    return '表格数据';
+  }
   switch (schema.kind) {
     case 'string':
       return 'string';
@@ -279,6 +285,9 @@ function getSchemaKindLabel(schema: ContextValueSchema): string {
 function getSchemaIconTone(schema: ContextValueSchema): string {
   if (schema.typeRef) {
     return 'text-primary';
+  }
+  if (schema.customType === COMPONENT_TABLE_DATA_TYPE_VALUE) {
+    return 'text-cyan-600 dark:text-cyan-400';
   }
   switch (schema.kind) {
     case 'string':
@@ -308,6 +317,9 @@ function SchemaKindIcon({
   const iconClassName = `h-3 w-3 shrink-0 ${getSchemaIconTone(schema)} ${className}`;
   if (schema.typeRef) {
     return <Link2 className={iconClassName} strokeWidth={1.9} />;
+  }
+  if (schema.customType === COMPONENT_TABLE_DATA_TYPE_VALUE) {
+    return <Table2 className={iconClassName} strokeWidth={1.9} />;
   }
   switch (schema.kind) {
     case 'string':
@@ -557,6 +569,15 @@ function applyPickedSchema(
   currentSchema: ContextValueSchema | undefined,
   pickerState: PickerState,
 ): ContextValueSchema {
+  if (pickerState.typeValue === COMPONENT_TABLE_DATA_TYPE_VALUE) {
+    return {
+      ...createComponentTableDataSchema(pickerState.fallbackSource?.id ?? 'tableData'),
+      ...(pickerState.fallbackSource ? { source: { ...pickerState.fallbackSource } } : {}),
+      ...(currentSchema?.required !== undefined ? { required: currentSchema.required } : {}),
+      ...(currentSchema?.description ? { description: currentSchema.description } : {}),
+    };
+  }
+
   if (pickerState.typeValue !== METADATA_OBJECT_TYPE_VALUE) {
     const nextSchema = coerceSchemaKind(
       currentSchema,
@@ -922,12 +943,6 @@ function SchemaTreeNode({
   pageSchema,
   onChange,
   onOpenPicker,
-  activePicker,
-  onPickerTypeValueChange,
-  onPickerReferenceSchemaChange,
-  onPickerArrayItemSchemaChange,
-  onClosePicker,
-  onApplyPicker,
   readOnlySource = false,
   parentLabelForArrayItem,
 }: {
@@ -947,12 +962,6 @@ function SchemaTreeNode({
     title: string,
     fallbackSource?: ContextSchemaSource | undefined,
   ) => void;
-  activePicker: PickerState | null;
-  onPickerTypeValueChange: (value: ContextSchemaTypeValue) => void;
-  onPickerReferenceSchemaChange: (schema: ContextValueSchema | null) => void;
-  onPickerArrayItemSchemaChange: (schema: ContextValueSchema | null) => void;
-  onClosePicker: () => void;
-  onApplyPicker: () => void;
   readOnlySource?: boolean | undefined;
   parentLabelForArrayItem?: string | undefined;
 }) {
@@ -963,10 +972,6 @@ function SchemaTreeNode({
     () => isRoot || (schema.kind === 'object' && !schema.typeRef),
   );
   const [newFieldName, setNewFieldName] = useState('');
-  const isPickerOpen =
-    activePicker &&
-    activePicker.path?.length === path.length &&
-    activePicker.path.every((segment, index) => segment === path[index]);
 
   useEffect(() => {
     if (!isExpandableSchema(schema, resolvedSchema)) {
@@ -1120,26 +1125,6 @@ function SchemaTreeNode({
         </div>
       ) : null}
 
-      {isPickerOpen ? (
-        <div className="px-2 pb-2" style={{ marginLeft: `${depth * 16 + 30}px` }}>
-          <SchemaTypePickerPopover
-            title={activePicker.title}
-            typeValue={activePicker.typeValue}
-            onTypeValueChange={onPickerTypeValueChange}
-            executeCommand={executeCommand}
-            pluginContext={pluginContext}
-            pageSchema={pageSchema}
-            pendingReferenceSchema={activePicker.pendingReferenceSchema}
-            onReferenceSchemaChange={onPickerReferenceSchemaChange}
-            pendingArrayItemSchema={activePicker.pendingArrayItemSchema}
-            onArrayItemSchemaChange={(nextSchema) => onPickerArrayItemSchemaChange(nextSchema)}
-            onClose={onClosePicker}
-            onApply={onApplyPicker}
-            testIdPrefix={`page-schema-picker-${schemaId}`}
-          />
-        </div>
-      ) : null}
-
       {expanded ? (
         <div className="flex flex-col">
           {childRows.map((child) => (
@@ -1159,12 +1144,6 @@ function SchemaTreeNode({
               pageSchema={pageSchema}
               onChange={onChange}
               onOpenPicker={onOpenPicker}
-              activePicker={activePicker}
-              onPickerTypeValueChange={onPickerTypeValueChange}
-              onPickerReferenceSchemaChange={onPickerReferenceSchemaChange}
-              onPickerArrayItemSchemaChange={onPickerArrayItemSchemaChange}
-              onClosePicker={onClosePicker}
-              onApplyPicker={onApplyPicker}
               readOnlySource={child.readOnlySource}
               parentLabelForArrayItem={child.key === '数组元素' ? label : undefined}
             />
@@ -1297,11 +1276,12 @@ export function PageContextSchemaTreeEditor({
     },
     [],
   );
+  const pickerSchemaId = pickerState?.path ? pathToDomId(pickerState.path) : 'root';
 
   return (
     <div
       data-testid="page-context-schema-tree-editor"
-      className="flex min-h-0 flex-col rounded border border-border-ide/60 bg-bg-sidebar/30 py-1"
+      className="relative flex min-h-0 flex-col rounded border border-border-ide/60 bg-bg-sidebar/30 py-1"
     >
       <SchemaTreeNode
         rootSchema={safeSchema}
@@ -1315,13 +1295,27 @@ export function PageContextSchemaTreeEditor({
         pageSchema={pageSchema}
         onChange={onChange}
         onOpenPicker={handleOpenPicker}
-        activePicker={pickerState}
-        onPickerTypeValueChange={handlePickerTypeValueChange}
-        onPickerReferenceSchemaChange={handlePickerReferenceSchemaChange}
-        onPickerArrayItemSchemaChange={handlePickerArrayItemSchemaChange}
-        onClosePicker={() => setPickerState(null)}
-        onApplyPicker={handleApplyPicker}
       />
+      {pickerState ? (
+        <div className="absolute left-2 right-2 top-8 z-50">
+          <SchemaTypePickerPopover
+            title={pickerState.title}
+            typeValue={pickerState.typeValue}
+            onTypeValueChange={handlePickerTypeValueChange}
+            executeCommand={executeCommand}
+            pluginContext={pluginContext}
+            pageSchema={pageSchema}
+            pendingReferenceSchema={pickerState.pendingReferenceSchema}
+            onReferenceSchemaChange={handlePickerReferenceSchemaChange}
+            pendingArrayItemSchema={pickerState.pendingArrayItemSchema}
+            onArrayItemSchemaChange={(nextSchema) => handlePickerArrayItemSchemaChange(nextSchema)}
+            onClose={() => setPickerState(null)}
+            onApply={handleApplyPicker}
+            testIdPrefix={`page-schema-picker-${pickerSchemaId}`}
+            className="h-[520px] max-h-[calc(100vh-260px)]"
+          />
+        </div>
+      ) : null}
       <div className="border-t border-border-ide/50 px-3 py-2 text-[10px] text-text-secondary">
         点击字段类型即可切换类型；来源字段只读，本地字段可直接编辑。
       </div>

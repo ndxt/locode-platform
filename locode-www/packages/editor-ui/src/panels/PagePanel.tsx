@@ -50,7 +50,10 @@ import { PageContextSchemaTreeEditor } from './PageContextSchemaTreeEditor';
 import { getHostCommandExecute } from './ContextMetadataSchemaPicker';
 import { SchemaTypePickerPopover, SchemaTypePickerTrigger } from './SchemaTypePicker';
 import {
+  COMPONENT_TABLE_DATA_TYPE_VALUE,
   METADATA_OBJECT_TYPE_VALUE,
+  createComponentTableDataDefaultValue,
+  createComponentTableDataSchema,
   getSchemaTypePickerValue,
   type ContextSchemaTypeValue,
 } from './schema-type-picker-utils';
@@ -821,6 +824,10 @@ function createDraftSchemaForType(
     return cloneContextValueSchema(referenceSchema);
   }
 
+  if (typeValue === COMPONENT_TABLE_DATA_TYPE_VALUE) {
+    return createComponentTableDataSchema(id);
+  }
+
   if (typeValue === 'array') {
     return {
       ...createContextSchemaForKind('array', { type: 'manual', id }),
@@ -958,7 +965,9 @@ function VariableDraftPanel({
       draftDefault,
       getSchemaDefaultInputKind(normalizedSchema),
     );
-    if (normalizedDefault.error) {
+    if (pendingTypeValue === COMPONENT_TABLE_DATA_TYPE_VALUE) {
+      setDraftDefault(JSON.stringify(createComponentTableDataDefaultValue(), null, 2));
+    } else if (normalizedDefault.error) {
       setDraftDefault(defaultInputTextForKind(getSchemaDefaultInputKind(normalizedSchema)));
     }
     setTypePickerOpen(false);

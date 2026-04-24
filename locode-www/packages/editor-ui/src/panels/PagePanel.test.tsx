@@ -679,6 +679,70 @@ describe('PagePanel', () => {
     );
   });
 
+  it('adds table data component type with expected schema shape', async () => {
+    const onPatchSchema = renderWithSidecar({
+      id: 'page-1',
+      name: 'Page 1',
+      body: [],
+      state: {},
+    });
+
+    fireEvent.click(screen.getAllByTitle('新增')[1]!);
+    fireEvent.change(screen.getByPlaceholderText('变量名 (如 modalVisible)'), {
+      target: { value: 'tableData' },
+    });
+    openCreateTypePicker();
+    fireEvent.click(
+      await screen.findByTestId('page-context-create-type-type-component-table-data'),
+    );
+    expect(screen.getByText('数据结构')).toBeInTheDocument();
+    expect(screen.getByText('objList')).toBeInTheDocument();
+    expect(screen.getByText('selectedKeys')).toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('page-context-create-type-apply'));
+    fireEvent.click(screen.getByTestId('confirm-add-state'));
+
+    expect(onPatchSchema).toHaveBeenCalledWith(
+      expect.objectContaining({
+        state: expect.objectContaining({
+          tableData: expect.objectContaining({
+            type: 'object',
+            default: {
+              objList: [],
+              pageDesc: {
+                pageNo: 1,
+                pageSize: 10,
+                totalRows: 0,
+              },
+              selectedKeys: [],
+            },
+            schema: expect.objectContaining({
+              kind: 'object',
+              customType: 'component-table-data',
+              properties: expect.objectContaining({
+                objList: expect.objectContaining({
+                  kind: 'array',
+                  items: expect.objectContaining({ kind: 'object' }),
+                }),
+                pageDesc: expect.objectContaining({
+                  kind: 'object',
+                  properties: expect.objectContaining({
+                    pageNo: expect.objectContaining({ kind: 'number' }),
+                    pageSize: expect.objectContaining({ kind: 'number' }),
+                    totalRows: expect.objectContaining({ kind: 'number' }),
+                  }),
+                }),
+                selectedKeys: expect.objectContaining({
+                  kind: 'array',
+                  items: expect.objectContaining({ kind: 'string' }),
+                }),
+              }),
+            }),
+          }),
+        }),
+      }),
+    );
+  });
+
   it('creates params from selected metadata fields', async () => {
     const onPatchSchema = vi.fn();
     const { pluginContext, execute } = createMetadataPluginContext();

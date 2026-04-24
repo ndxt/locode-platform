@@ -5,14 +5,18 @@ import {
 } from '../context-schema-ref-utils';
 
 export const METADATA_OBJECT_TYPE_VALUE = 'metadata-object';
+export const COMPONENT_TABLE_DATA_TYPE_VALUE = 'component-table-data';
 
-export type ContextSchemaTypeValue = ContextValueSchemaKind | typeof METADATA_OBJECT_TYPE_VALUE;
+export type ContextSchemaTypeValue =
+  | ContextValueSchemaKind
+  | typeof METADATA_OBJECT_TYPE_VALUE
+  | typeof COMPONENT_TABLE_DATA_TYPE_VALUE;
 
 export interface SchemaTypeCatalogOption {
   value: ContextSchemaTypeValue;
   label: string;
   description: string;
-  group: 'basic' | 'complex' | 'reference';
+  group: 'basic' | 'complex' | 'component' | 'reference';
 }
 
 export const BASIC_CONTEXT_SCHEMA_TYPE_OPTIONS: Array<{
@@ -70,6 +74,12 @@ export const CONTEXT_SCHEMA_TYPE_OPTIONS: SchemaTypeCatalogOption[] = [
     group: 'complex',
   },
   {
+    value: COMPONENT_TABLE_DATA_TYPE_VALUE,
+    label: '表格数据',
+    description: '表格组件常用数据，包含数据列表、分页信息和选中键。',
+    group: 'component',
+  },
+  {
     value: METADATA_OBJECT_TYPE_VALUE,
     label: '全局类型',
     description: '引用元数据表、Gateway 入参/返回等固定来源类型。',
@@ -81,10 +91,83 @@ export function getSchemaTypePickerValue(schema: ContextValueSchema): ContextSch
   if (schema.typeRef) {
     return METADATA_OBJECT_TYPE_VALUE;
   }
+  if (schema.customType === COMPONENT_TABLE_DATA_TYPE_VALUE) {
+    return COMPONENT_TABLE_DATA_TYPE_VALUE;
+  }
   if (schema.kind === 'object' && schema.source?.type === 'metadata-table') {
     return METADATA_OBJECT_TYPE_VALUE;
   }
   return schema.kind;
+}
+
+function createComponentSchemaSource(id: string, label: string) {
+  return { type: 'component' as const, id, label };
+}
+
+export function createComponentTableDataSchema(sourceId = 'tableData'): ContextValueSchema {
+  return {
+    kind: 'object',
+    customType: COMPONENT_TABLE_DATA_TYPE_VALUE,
+    source: createComponentSchemaSource(sourceId, '表格数据'),
+    properties: {
+      objList: {
+        kind: 'array',
+        source: createComponentSchemaSource(`${sourceId}.objList`, '对象列表'),
+        items: {
+          kind: 'object',
+          allowUnknownChildren: true,
+          source: createComponentSchemaSource(`${sourceId}.objList.item`, '行数据'),
+          properties: {},
+        },
+      },
+      pageDesc: {
+        kind: 'object',
+        source: createComponentSchemaSource(`${sourceId}.pageDesc`, '分页信息'),
+        properties: {
+          pageNo: {
+            kind: 'number',
+            source: createComponentSchemaSource(`${sourceId}.pageDesc.pageNo`, '当前页码'),
+          },
+          pageSize: {
+            kind: 'number',
+            source: createComponentSchemaSource(`${sourceId}.pageDesc.pageSize`, '每页条数'),
+          },
+          totalRows: {
+            kind: 'number',
+            source: createComponentSchemaSource(`${sourceId}.pageDesc.totalRows`, '总条数'),
+          },
+        },
+      },
+      selectedKeys: {
+        kind: 'array',
+        source: createComponentSchemaSource(`${sourceId}.selectedKeys`, '选中键'),
+        items: {
+          kind: 'string',
+          source: createComponentSchemaSource(`${sourceId}.selectedKeys.item`, '选中键'),
+        },
+      },
+    },
+  };
+}
+
+export function createComponentTableDataDefaultValue(): {
+  objList: unknown[];
+  pageDesc: {
+    pageNo: number;
+    pageSize: number;
+    totalRows: number;
+  };
+  selectedKeys: string[];
+} {
+  return {
+    objList: [],
+    pageDesc: {
+      pageNo: 1,
+      pageSize: 10,
+      totalRows: 0,
+    },
+    selectedKeys: [],
+  };
 }
 
 export function getSchemaTypeLabel(typeValue: ContextSchemaTypeValue): string {

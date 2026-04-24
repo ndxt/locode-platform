@@ -9,6 +9,7 @@ import {
   Hash,
   Infinity as InfinityIcon,
   Link2,
+  Table2,
   ToggleLeft,
   Type,
 } from 'lucide-react';
@@ -23,6 +24,7 @@ import {
 } from './ContextMetadataSchemaPicker';
 import {
   CONTEXT_SCHEMA_TYPE_OPTIONS,
+  COMPONENT_TABLE_DATA_TYPE_VALUE,
   METADATA_OBJECT_TYPE_VALUE,
   type ContextSchemaTypeValue,
   getSchemaTypeTriggerSummary,
@@ -47,9 +49,10 @@ const optionGroupMeta: Record<
   basic: { title: '基础类型', description: '文本、数值、布尔、空值等基础值。' },
   complex: { title: '复杂类型', description: '对象和数组结构。' },
   reference: { title: '引用类型', description: '元数据、接口和页面内类型。' },
+  component: { title: '组件类型', description: '面向组件状态的常用结构。' },
 } as const;
 
-type SchemaTypeCatalogGroup = 'basic' | 'complex' | 'reference';
+type SchemaTypeCatalogGroup = 'basic' | 'complex' | 'component' | 'reference';
 
 function getSchemaRecentKey(schema: ContextValueSchema): string {
   if (schema.typeRef) {
@@ -119,6 +122,9 @@ function getTypeGroup(value: ContextSchemaTypeValue): SchemaTypeCatalogGroup {
   if (value === METADATA_OBJECT_TYPE_VALUE) {
     return 'reference';
   }
+  if (value === COMPONENT_TABLE_DATA_TYPE_VALUE) {
+    return 'component';
+  }
   if (value === 'object' || value === 'array') {
     return 'complex';
   }
@@ -157,9 +163,59 @@ function getTypeIcon(value: ContextSchemaTypeValue, className = 'h-3.5 w-3.5') {
       return <Ban className={`${className} text-text-secondary`} />;
     case METADATA_OBJECT_TYPE_VALUE:
       return <Link2 className={`${className} text-primary`} />;
+    case COMPONENT_TABLE_DATA_TYPE_VALUE:
+      return <Table2 className={`${className} text-cyan-600 dark:text-cyan-400`} />;
     default:
       return <InfinityIcon className={`${className} text-orange-500`} />;
   }
+}
+
+function TableDataStructurePreview() {
+  return (
+    <div className="mt-3 border-t border-border-ide/60 pt-3">
+      <div className="mb-2 text-[10px] font-medium text-text-secondary">数据结构</div>
+      <div className="space-y-1.5 font-mono text-[10px] leading-4">
+        <div className="flex items-center gap-2">
+          <Brackets className="h-3 w-3 text-violet-500" />
+          <span className="text-text-primary">objList</span>
+          <span className="rounded bg-primary/8 px-1.5 py-0.5 text-primary">
+            Array&lt;Object&gt;
+          </span>
+        </div>
+        <div className="flex items-center gap-2">
+          <Braces className="h-3 w-3 text-emerald-600 dark:text-emerald-400" />
+          <span className="text-text-primary">pageDesc</span>
+          <span className="rounded bg-text-primary/5 px-1.5 py-0.5 text-text-secondary">
+            Object
+          </span>
+        </div>
+        <div className="ml-5 grid grid-cols-[minmax(0,1fr)_auto] gap-x-2 gap-y-1 border-l border-border-ide/70 pl-3">
+          <span className="text-text-secondary">pageNo</span>
+          <span className="rounded bg-text-primary/5 px-1.5 py-0.5 text-text-secondary">
+            number
+          </span>
+          <span className="text-text-secondary">pageSize</span>
+          <span className="rounded bg-text-primary/5 px-1.5 py-0.5 text-text-secondary">
+            number
+          </span>
+          <span className="text-text-secondary">totalRows</span>
+          <span className="rounded bg-text-primary/5 px-1.5 py-0.5 text-text-secondary">
+            number
+          </span>
+        </div>
+        <div className="flex items-center gap-2">
+          <Brackets className="h-3 w-3 text-violet-500" />
+          <span className="text-text-primary">selectedKeys</span>
+          <span className="rounded bg-primary/8 px-1.5 py-0.5 text-primary">
+            Array&lt;string&gt;
+          </span>
+        </div>
+      </div>
+      <div className="mt-2 rounded bg-bg-panel px-2 py-1 text-[10px] text-text-secondary">
+        默认值将自动填充 objList、pageDesc 和 selectedKeys。
+      </div>
+    </div>
+  );
 }
 
 export function SchemaTypePickerTrigger({
@@ -262,6 +318,7 @@ export function SchemaTypePickerPopover({
   const groupedOptions = {
     basic: CONTEXT_SCHEMA_TYPE_OPTIONS.filter((option) => option.group === 'basic'),
     complex: CONTEXT_SCHEMA_TYPE_OPTIONS.filter((option) => option.group === 'complex'),
+    component: CONTEXT_SCHEMA_TYPE_OPTIONS.filter((option) => option.group === 'component'),
     reference: CONTEXT_SCHEMA_TYPE_OPTIONS.filter((option) => option.group === 'reference'),
   };
   const applyDisabled = typeValue === METADATA_OBJECT_TYPE_VALUE && !pendingReferenceSchema;
@@ -311,7 +368,7 @@ export function SchemaTypePickerPopover({
 
       <div className="flex min-h-0 flex-1 overflow-hidden">
         <div className="scrollbar-hide w-[154px] shrink-0 overflow-y-auto border-r border-border-ide/70 bg-bg-sidebar/40 p-2">
-          {(['basic', 'complex', 'reference'] as const).map((groupKey) => (
+          {(['basic', 'complex', 'component', 'reference'] as const).map((groupKey) => (
             <div key={groupKey} className="mb-2 last:mb-0">
               <div className="mb-1 px-1 text-[10px] font-medium text-text-secondary">
                 {optionGroupMeta[groupKey].title}
@@ -466,6 +523,7 @@ export function SchemaTypePickerPopover({
               <div className="mt-2 text-[10px] leading-4 text-text-secondary">
                 {selectedOption?.description}
               </div>
+              {typeValue === COMPONENT_TABLE_DATA_TYPE_VALUE ? <TableDataStructurePreview /> : null}
             </div>
           )}
 
