@@ -59,7 +59,11 @@ export function enumOption(value: string | number, label: string): ContractEnumO
   return { value, label };
 }
 
-export function readOnlyMirrorProp(description: string, defaultValue: string): ContractProp {
+export function readOnlyMirrorProp(
+  description: string,
+  defaultValue: string,
+  options: Partial<ContractProp> = {},
+): ContractProp {
   return {
     type: 'string',
     default: defaultValue,
@@ -68,10 +72,14 @@ export function readOnlyMirrorProp(description: string, defaultValue: string): C
       type: 'text',
       readOnly: true,
     },
+    ...options,
   };
 }
 
-export function variableProp(description: string): ContractProp {
+export function variableProp(
+  description: string,
+  options: Partial<ContractProp> = {},
+): ContractProp {
   return {
     type: 'object',
     default: {
@@ -83,10 +91,14 @@ export function variableProp(description: string): ContractProp {
       type: 'variable',
       placeholder: '数据集名.变量名',
     },
+    ...options,
   };
 }
 
-export function templateProp(description: string): ContractProp {
+export function templateProp(
+  description: string,
+  options: Partial<ContractProp> = {},
+): ContractProp {
   return {
     type: 'object',
     default: {
@@ -98,10 +110,14 @@ export function templateProp(description: string): ContractProp {
       type: 'expression',
       placeholder: '支持模板语法 ${变量名} 或 ${数据集名.字段名} 和表达式 =变量名+数据集名.字段名',
     },
+    ...options,
   };
 }
 
-export function rightValueProp(description: string): ContractProp {
+export function rightValueProp(
+  description: string,
+  options: Partial<ContractProp> = {},
+): ContractProp {
   return {
     type: 'object',
     default: {
@@ -114,6 +130,7 @@ export function rightValueProp(description: string): ContractProp {
       type: 'rightValue',
       placeholder: '数据集名.变量名 或表达式',
     },
+    ...options,
   };
 }
 
@@ -136,7 +153,10 @@ export function objectListProp(
   };
 }
 
-export function mapTableProp(description: string): ContractProp {
+export function mapTableProp(
+  description: string,
+  options: Partial<ContractProp> = {},
+): ContractProp {
   return {
     type: 'object',
     default: {},
@@ -144,6 +164,7 @@ export function mapTableProp(description: string): ContractProp {
     setter: {
       type: 'mapTable',
     },
+    ...options,
   };
 }
 
@@ -177,8 +198,9 @@ export function stringListProp(description: string, options: Partial<ContractPro
 // ], true)
 export function stringListSelectProp(
   description: string,
-  options: ContractEnumOption[],
+  enumOptions: ContractEnumOption[],
   multiSelect = true,
+  options: Partial<ContractProp> = {},
 ): ContractProp {
   return {
     type: 'array',
@@ -186,14 +208,19 @@ export function stringListSelectProp(
     description,
     setter: {
       type: 'stringListSelect',
-      options,
+      options: enumOptions,
       multiSelect,
       separator: ',',
     },
+    ...options,
   };
 }
 
-export function expressionStringProp(description: string, defaultValue = ''): ContractProp {
+export function expressionStringProp(
+  description: string,
+  defaultValue = '',
+  options: Partial<ContractProp> = {},
+): ContractProp {
   return {
     type: 'string',
     default: defaultValue,
@@ -202,6 +229,7 @@ export function expressionStringProp(description: string, defaultValue = ''): Co
     setter: {
       type: 'expression',
     },
+    ...options,
   };
 }
 
@@ -225,12 +253,14 @@ export function typedValueProp(
   options: TypedValueSetterOptions & {
     defaultValue?: unknown;
   } = {},
+  propOptions: Partial<ContractProp> = {},
 ): ContractProp {
   return {
     type: 'any',
     default: options.defaultValue ?? '',
     description,
     setter: typedValueSetter(options),
+    ...propOptions,
   };
 }
 
