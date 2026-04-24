@@ -1,14 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ChevronDown, ChevronRight, Link2, Plus, Trash2 } from 'lucide-react';
+import { ChevronDown, ChevronRight, Link2, Lock, Plus, Trash2 } from 'lucide-react';
 import type {
   ContextSchemaSource,
   ContextValueSchema,
   ContextValueSchemaKind,
+  PageSchema,
 } from '@shenbi/schema';
-import {
-  cloneContextValueSchema,
-  getContextTypeRefKey,
-} from '@shenbi/schema';
+import { cloneContextValueSchema, getContextTypeRefKey } from '@shenbi/schema';
 import { createContextSchemaForKind, normalizeContextFieldName } from '../context-schema-editor';
 import {
   getContextTypeRefDisplayLabel,
@@ -47,6 +45,7 @@ interface PickerState {
   title: string;
   typeValue: ContextSchemaTypeValue;
   pendingReferenceSchema: ContextValueSchema | null;
+  pendingArrayItemSchema: ContextValueSchema | null;
   fallbackSource?: ContextSchemaSource | undefined;
 }
 
@@ -201,10 +200,7 @@ export function validateCompactSchemaTree(value: unknown): ValidationResult {
   return validateCompactSchemaValue(value, []);
 }
 
-function validateCompactSchemaValue(
-  value: unknown,
-  path: CompactPathSegment[],
-): ValidationResult {
+function validateCompactSchemaValue(value: unknown, path: CompactPathSegment[]): ValidationResult {
   if (Array.isArray(value)) {
     if (value.length !== 1) {
       return { valid: false, message: '数组 Schema 只能保留一个元素描述。' };
@@ -244,27 +240,30 @@ function pathToDomId(path: readonly TreePathSegment[]): string {
 
 function getSchemaKindLabel(schema: ContextValueSchema): string {
   if (schema.typeRef) {
-    return '全局类型';
+    return `Ref:${schema.typeRef.label ?? schema.typeRef.id}`;
   }
   switch (schema.kind) {
     case 'string':
-      return '字符串';
+      return 'string';
     case 'number':
-      return '数字';
+      return 'number';
     case 'boolean':
-      return '布尔';
+      return 'boolean';
     case 'object':
-      return '对象';
+      return schema.typeRef ? 'Object (本地扩展)' : 'Object (本地)';
     case 'array':
-      return '数组';
+      return `Array<${schema.items ? getSchemaKindLabel(schema.items) : 'any'}>`;
     case 'void':
-      return '空值';
+      return 'null';
     default:
-      return '任意';
+      return 'any';
   }
 }
 
-function isExpandableSchema(schema: ContextValueSchema, resolvedSchema?: ContextValueSchema): boolean {
+function isExpandableSchema(
+  schema: ContextValueSchema,
+  resolvedSchema?: ContextValueSchema,
+): boolean {
   const effectiveSchema = schema.typeRef && resolvedSchema ? resolvedSchema : schema;
   if (schema.typeRef && schema.kind === 'object') {
     return true;
@@ -456,7 +455,10 @@ function coerceSchemaKind(
   kind: ContextValueSchemaKind,
   fallbackSource?: ContextSchemaSource,
 ): ContextValueSchema {
-  const nextSchema = createContextSchemaForKind(kind, getEditableSource(currentSchema, fallbackSource));
+  const nextSchema = createContextSchemaForKind(
+    kind,
+    getEditableSource(currentSchema, fallbackSource),
+  );
   return {
     ...nextSchema,
     ...(currentSchema?.required !== undefined ? { required: currentSchema.required } : {}),
@@ -489,11 +491,23 @@ function applyPickedSchema(
   pickerState: PickerState,
 ): ContextValueSchema {
   if (pickerState.typeValue !== METADATA_OBJECT_TYPE_VALUE) {
-    return coerceSchemaKind(
+    const nextSchema = coerceSchemaKind(
       currentSchema,
       pickerState.typeValue as ContextValueSchemaKind,
       pickerState.fallbackSource,
     );
+    if (pickerState.typeValue === 'array') {
+      return {
+        ...nextSchema,
+        kind: 'array',
+        items:
+          pickerState.pendingArrayItemSchema ??
+          (currentSchema?.kind === 'array' && currentSchema.items
+            ? cloneContextValueSchema(currentSchema.items)
+            : { kind: 'any', source: pickerState.fallbackSource }),
+      };
+    }
+    return nextSchema;
   }
   if (!pickerState.pendingReferenceSchema) {
     return currentSchema ? cloneContextValueSchema(currentSchema) : { kind: 'any' };
@@ -674,10 +688,10 @@ function TreeTypeButton({
       disabled={disabled}
       onClick={onClick}
       className={[
-        'inline-flex items-center rounded border px-2 py-0.5 text-[10px] leading-4',
+        'inline-flex items-center rounded px-2 py-0.5 text-[10px] leading-4',
         disabled
-          ? 'cursor-default border-border-ide/60 bg-bg-sidebar/30 text-text-secondary'
-          : 'border-border-ide/70 bg-bg-sidebar/60 text-text-secondary hover:border-primary/25 hover:text-text-primary',
+          ? 'cursor-default bg-text-primary/5 text-text-secondary'
+          : 'bg-primary/8 text-primary hover:bg-primary/12 hover:text-primary',
       ].join(' ')}
     >
       {getSchemaKindLabel(schema)}
@@ -722,20 +736,26 @@ function TreeNodeRow({
 }) {
   return (
     <div
-      className="flex min-h-[28px] items-center gap-1.5 rounded-sm px-2 py-1 hover:bg-text-primary/[0.03]"
+      className="group/schema-row relative flex min-h-[30px] items-center gap-1.5 rounded-sm px-2 py-1 transition-colors hover:bg-primary/8"
       style={{ paddingLeft: `${depth * 16 + 6}px` }}
     >
+      {depth > 0 ? (
+        <span
+          className="pointer-events-none absolute bottom-0 top-0 border-l border-border-ide/60"
+          style={{ left: `${depth * 16 + 14}px` }}
+        />
+      ) : null}
       {expandable ? (
         <button
           type="button"
           onClick={onToggle}
-          className="shrink-0 rounded p-0.5 text-text-secondary hover:bg-text-primary/5"
+          className="relative z-10 shrink-0 rounded bg-bg-panel p-0.5 text-text-secondary hover:bg-text-primary/5"
           aria-label={expanded ? '折叠' : '展开'}
         >
           {expanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
         </button>
       ) : (
-        <span className="w-[17px] shrink-0" />
+        <span className="relative z-10 w-[17px] shrink-0" />
       )}
 
       {editableName ? (
@@ -743,12 +763,12 @@ function TreeNodeRow({
           data-testid={`page-schema-field-name-${schemaId}`}
           value={label}
           onChange={(event) => onNameChange?.(event.target.value)}
-          className={`${fieldInputClass} flex-1 font-mono`}
+          className={`${fieldInputClass} relative z-10 flex-1 font-mono`}
         />
       ) : (
         <span
           className={`min-w-0 flex-1 truncate font-mono text-[11px] ${
-            isRoot ? 'font-medium text-text-primary' : 'text-primary'
+            isRoot ? 'font-medium text-text-primary' : 'text-text-primary'
           }`}
           title={label}
         >
@@ -758,7 +778,10 @@ function TreeNodeRow({
 
       {readOnlySource ? (
         <span className="shrink-0 rounded bg-text-primary/5 px-1.5 py-0.5 text-[10px] text-text-secondary">
-          来源
+          <span className="inline-flex items-center gap-1">
+            <Lock size={10} />
+            来源只读
+          </span>
         </span>
       ) : null}
 
@@ -796,7 +819,7 @@ function TreeNodeRow({
           title="添加字段"
           data-testid={`page-schema-add-field-${schemaId}`}
           onClick={onAddField}
-          className="shrink-0 rounded p-1 text-text-secondary hover:bg-text-primary/5 hover:text-text-primary"
+          className="shrink-0 rounded p-1 text-text-secondary opacity-0 transition-opacity hover:bg-text-primary/5 hover:text-text-primary group-hover/schema-row:opacity-100"
         >
           <Plus size={12} />
         </button>
@@ -807,7 +830,7 @@ function TreeNodeRow({
           type="button"
           data-testid={`page-schema-delete-${schemaId}`}
           onClick={onDelete}
-          className="shrink-0 rounded p-1 text-text-secondary hover:bg-danger/8 hover:text-danger"
+          className="shrink-0 rounded p-1 text-text-secondary opacity-0 transition-opacity hover:bg-danger/8 hover:text-danger group-hover/schema-row:opacity-100"
         >
           <Trash2 size={12} />
         </button>
@@ -825,11 +848,13 @@ function SchemaTreeNode({
   fallbackSource,
   executeCommand,
   pluginContext,
+  pageSchema,
   onChange,
   onOpenPicker,
   activePicker,
   onPickerTypeValueChange,
   onPickerReferenceSchemaChange,
+  onPickerArrayItemSchemaChange,
   onClosePicker,
   onApplyPicker,
   readOnlySource = false,
@@ -843,6 +868,7 @@ function SchemaTreeNode({
   fallbackSource?: ContextSchemaSource | undefined;
   executeCommand?: HostCommandExecute | undefined;
   pluginContext?: unknown;
+  pageSchema?: PageSchema | undefined;
   onChange: (nextSchema: ContextValueSchema) => void;
   onOpenPicker: (
     path: TreePath,
@@ -853,6 +879,7 @@ function SchemaTreeNode({
   activePicker: PickerState | null;
   onPickerTypeValueChange: (value: ContextSchemaTypeValue) => void;
   onPickerReferenceSchemaChange: (schema: ContextValueSchema | null) => void;
+  onPickerArrayItemSchemaChange: (schema: ContextValueSchema | null) => void;
   onClosePicker: () => void;
   onApplyPicker: () => void;
   readOnlySource?: boolean | undefined;
@@ -878,7 +905,10 @@ function SchemaTreeNode({
 
   const childRows = useMemo(() => {
     if (schema.typeRef && schema.kind === 'object') {
-      const { refEntries, extensionEntries } = splitContextSchemaRefProperties(schema, resolvedSchema);
+      const { refEntries, extensionEntries } = splitContextSchemaRefProperties(
+        schema,
+        resolvedSchema,
+      );
       return [
         ...refEntries.map(([key, child]) => ({
           key,
@@ -945,18 +975,20 @@ function SchemaTreeNode({
         onChange(renameObjectPropertyAtPath(rootSchema, path, normalized));
       };
 
-  const handleRequiredToggle = readOnlySource || isRoot
-    ? undefined
-    : () => {
-        onChange(
-          updateSchemaAtPath(rootSchema, path, (current) => ({
-            ...(current ? cloneContextValueSchema(current) : { kind: 'any' as const }),
-            required: !current?.required,
-          })),
-        );
-      };
+  const handleRequiredToggle =
+    readOnlySource || isRoot
+      ? undefined
+      : () => {
+          onChange(
+            updateSchemaAtPath(rootSchema, path, (current) => ({
+              ...(current ? cloneContextValueSchema(current) : { kind: 'any' as const }),
+              required: !current?.required,
+            })),
+          );
+        };
 
-  const handleDelete = readOnlySource || isRoot ? undefined : () => onChange(deleteSchemaAtPath(rootSchema, path));
+  const handleDelete =
+    readOnlySource || isRoot ? undefined : () => onChange(deleteSchemaAtPath(rootSchema, path));
   const handleAddFieldButton = canAddField ? () => setExpanded(true) : undefined;
   const handleAddField = () => {
     const key = normalizeContextFieldName(newFieldName.trim());
@@ -1021,8 +1053,11 @@ function SchemaTreeNode({
             onTypeValueChange={onPickerTypeValueChange}
             executeCommand={executeCommand}
             pluginContext={pluginContext}
+            pageSchema={pageSchema}
             pendingReferenceSchema={activePicker.pendingReferenceSchema}
             onReferenceSchemaChange={onPickerReferenceSchemaChange}
+            pendingArrayItemSchema={activePicker.pendingArrayItemSchema}
+            onArrayItemSchemaChange={(nextSchema) => onPickerArrayItemSchemaChange(nextSchema)}
             onClose={onClosePicker}
             onApply={onApplyPicker}
             testIdPrefix={`page-schema-picker-${schemaId}`}
@@ -1046,11 +1081,13 @@ function SchemaTreeNode({
               )}
               executeCommand={executeCommand}
               pluginContext={pluginContext}
+              pageSchema={pageSchema}
               onChange={onChange}
               onOpenPicker={onOpenPicker}
               activePicker={activePicker}
               onPickerTypeValueChange={onPickerTypeValueChange}
               onPickerReferenceSchemaChange={onPickerReferenceSchemaChange}
+              onPickerArrayItemSchemaChange={onPickerArrayItemSchemaChange}
               onClosePicker={onClosePicker}
               onApplyPicker={onApplyPicker}
               readOnlySource={child.readOnlySource}
@@ -1106,6 +1143,7 @@ export interface PageContextSchemaTreeEditorProps {
   onChange: (schema: ContextValueSchema) => void;
   source?: ContextSchemaSource | undefined;
   pluginContext?: unknown;
+  pageSchema?: PageSchema | undefined;
   rootLabel?: string | undefined;
 }
 
@@ -1114,6 +1152,7 @@ export function PageContextSchemaTreeEditor({
   onChange,
   source,
   pluginContext,
+  pageSchema,
   rootLabel = 'schema',
 }: PageContextSchemaTreeEditorProps) {
   const safeSchema = value ? cloneContextValueSchema(value) : { kind: 'any' as const };
@@ -1131,6 +1170,10 @@ export function PageContextSchemaTreeEditor({
       title,
       typeValue: getSchemaTypePickerValue(currentSchema),
       pendingReferenceSchema: currentSchema.typeRef ? cloneContextValueSchema(currentSchema) : null,
+      pendingArrayItemSchema:
+        currentSchema.kind === 'array' && currentSchema.items
+          ? cloneContextValueSchema(currentSchema.items)
+          : { kind: 'any' },
       fallbackSource,
     });
   };
@@ -1153,6 +1196,10 @@ export function PageContextSchemaTreeEditor({
             typeValue: nextTypeValue,
             pendingReferenceSchema:
               nextTypeValue === METADATA_OBJECT_TYPE_VALUE ? current.pendingReferenceSchema : null,
+            pendingArrayItemSchema:
+              nextTypeValue === 'array'
+                ? (current.pendingArrayItemSchema ?? { kind: 'any' })
+                : current.pendingArrayItemSchema,
           }
         : current,
     );
@@ -1162,6 +1209,15 @@ export function PageContextSchemaTreeEditor({
     (nextSchema: ContextValueSchema | null) => {
       setPickerState((current) =>
         current ? { ...current, pendingReferenceSchema: nextSchema } : current,
+      );
+    },
+    [],
+  );
+
+  const handlePickerArrayItemSchemaChange = React.useCallback(
+    (nextSchema: ContextValueSchema | null) => {
+      setPickerState((current) =>
+        current ? { ...current, pendingArrayItemSchema: nextSchema } : current,
       );
     },
     [],
@@ -1181,11 +1237,13 @@ export function PageContextSchemaTreeEditor({
         fallbackSource={source}
         executeCommand={executeCommand}
         pluginContext={pluginContext}
+        pageSchema={pageSchema}
         onChange={onChange}
         onOpenPicker={handleOpenPicker}
         activePicker={pickerState}
         onPickerTypeValueChange={handlePickerTypeValueChange}
         onPickerReferenceSchemaChange={handlePickerReferenceSchemaChange}
+        onPickerArrayItemSchemaChange={handlePickerArrayItemSchemaChange}
         onClosePicker={() => setPickerState(null)}
         onApplyPicker={handleApplyPicker}
       />

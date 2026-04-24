@@ -5,8 +5,14 @@ import type {
   ContextTypeRefKind,
   ContractCommandEnumOption,
   ContractCommandEnumResult,
+  PageSchema,
+  StateFieldDef,
 } from '@shenbi/schema';
-import { cloneContextValueSchema } from '@shenbi/schema';
+import {
+  cloneContextValueSchema,
+  inferContextSchemaFromType,
+  inferContextValueSchemaFromValue,
+} from '@shenbi/schema';
 import {
   createMetadataObjectContextSchema,
   getMetadataSchemaFields,
@@ -68,12 +74,26 @@ export function isContextValueSchema(value: unknown): value is ContextValueSchem
   );
 }
 
+interface PluginFilesystemOption {
+  rawValue?: unknown;
+  value?: unknown;
+  id?: unknown;
+  path?: unknown;
+  label?: unknown;
+  name?: unknown;
+  groupLabel?: unknown;
+}
+
 function getPluginFilesystem(
   pluginContext: unknown,
-): { queryFileOptions?: ((type: 'api') => any[]) | undefined } | undefined {
+): { queryFileOptions?: ((type: 'api') => PluginFilesystemOption[]) | undefined } | undefined {
   return (
     pluginContext as
-      | { filesystem?: { queryFileOptions?: ((type: 'api') => any[]) | undefined } }
+      | {
+          filesystem?: {
+            queryFileOptions?: ((type: 'api') => PluginFilesystemOption[]) | undefined;
+          };
+        }
       | undefined
   )?.filesystem;
 }
@@ -81,7 +101,7 @@ function getPluginFilesystem(
 function normalizeGatewayOptions(pluginContext: unknown): ContractCommandEnumOption[] {
   const options = getPluginFilesystem(pluginContext)?.queryFileOptions?.('api') ?? [];
   return options
-    .map((option: any): ContractCommandEnumOption | null => {
+    .map((option): ContractCommandEnumOption | null => {
       const value = option?.rawValue ?? option?.value ?? option?.id ?? option?.path;
       const label = option?.label ?? option?.name ?? option?.path ?? value;
       if (typeof value !== 'string' || !value.trim()) {
@@ -89,7 +109,7 @@ function normalizeGatewayOptions(pluginContext: unknown): ContractCommandEnumOpt
       }
       return {
         value,
-        label: String(label || value),
+        label: String(label ?? value),
         ...(typeof option?.groupLabel === 'string' ? { groupLabel: option.groupLabel } : {}),
       };
     })
@@ -266,22 +286,194 @@ function ContextGatewaySchemaPicker({
   );
 }
 
+interface PageTypeOption {
+  id: string;
+  label: string;
+  group: '页面参数' | '页面状态' | '方法入参' | '方法返回';
+  summary: string;
+  schema: ContextValueSchema;
+}
+
+function cloneSchemaWithPageTypeRef(
+  schema: ContextValueSchema,
+  kind: Exclude<
+    ContextTypeRefKind,
+    'metadata-table' | 'gateway-input' | 'gateway-output' | 'component-state' | 'custom'
+  >,
+  id: string,
+  label: string,
+): ContextValueSchema {
+  return {
+    ...cloneContextValueSchema(schema),
+    typeRef: { kind, id, label },
+  };
+}
+
+function buildPageTypeOptions(pageSchema: PageSchema | undefined): PageTypeOption[] {
+  if (!pageSchema) {
+    return [];
+  }
+  const options: PageTypeOption[] = [];
+
+  for (const [name, value] of Object.entries(pageSchema.params ?? {})) {
+    const declared = pageSchema.paramsSchema?.[name];
+    const inferred = inferContextValueSchemaFromValue(value, { type: 'default-value', id: name });
+    const schema = cloneSchemaWithPageTypeRef(declared ?? inferred, 'page-param', name, name);
+    options.push({
+      id: `page-param:${name}`,
+      label: name,
+      group: '页面参数',
+      summary: schema.kind,
+      schema,
+    });
+  }
+
+  for (const [name, def] of Object.entries(pageSchema.state ?? {})) {
+    const stateDef = def as StateFieldDef;
+    const sourceSchema =
+      stateDef.schema ?? inferContextSchemaFromType(stateDef.type, stateDef.default);
+    const schema = cloneSchemaWithPageTypeRef(sourceSchema, 'page-state', name, name);
+    options.push({
+      id: `page-state:${name}`,
+      label: name,
+      group: '页面状态',
+      summary: schema.kind,
+      schema,
+    });
+  }
+
+  for (const [methodName, method] of Object.entries(pageSchema.methods ?? {})) {
+    for (const [paramName, paramSchema] of Object.entries(method.paramSchema ?? {})) {
+      const label = `${methodName}.${paramName}`;
+      const schema = cloneSchemaWithPageTypeRef(paramSchema, 'method-param', label, label);
+      options.push({
+        id: `method-param:${label}`,
+        label,
+        group: '方法入参',
+        summary: schema.kind,
+        schema,
+      });
+    }
+    if (method.returnSchema) {
+      const label = `${methodName}.return`;
+      const schema = cloneSchemaWithPageTypeRef(method.returnSchema, 'method-return', label, label);
+      options.push({
+        id: `method-return:${label}`,
+        label,
+        group: '方法返回',
+        summary: schema.kind,
+        schema,
+      });
+    }
+  }
+
+  return options.sort((a, b) => `${a.group}:${a.label}`.localeCompare(`${b.group}:${b.label}`));
+}
+
+function ContextPageSchemaPicker({
+  pageSchema,
+  onSchemaChange,
+  testIdPrefix,
+  fieldListClassName,
+}: {
+  pageSchema?: PageSchema | undefined;
+  onSchemaChange: (schema: ContextValueSchema | null) => void;
+  testIdPrefix: string;
+  fieldListClassName: string;
+}) {
+  const [query, setQuery] = useState('');
+  const [selectedId, setSelectedId] = useState('');
+  const pageTypeOptions = useMemo(() => buildPageTypeOptions(pageSchema), [pageSchema]);
+  const visibleOptions = useMemo(() => {
+    const lowered = query.trim().toLowerCase();
+    if (!lowered) {
+      return pageTypeOptions;
+    }
+    return pageTypeOptions.filter(
+      (option) =>
+        option.label.toLowerCase().includes(lowered) ||
+        option.group.toLowerCase().includes(lowered),
+    );
+  }, [pageTypeOptions, query]);
+
+  useEffect(() => {
+    const option = pageTypeOptions.find((item) => item.id === selectedId);
+    onSchemaChange(option ? cloneContextValueSchema(option.schema) : null);
+  }, [onSchemaChange, pageTypeOptions, selectedId]);
+
+  return (
+    <div className="flex min-h-0 flex-col gap-2">
+      <div className="flex items-center gap-1.5 rounded border border-border-ide bg-bg-panel px-2 py-1">
+        <Search size={12} className="shrink-0 text-text-secondary" />
+        <input
+          data-testid={`${testIdPrefix}-page-type-search`}
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="搜索页面类型"
+          className="h-[24px] min-w-0 flex-1 bg-transparent text-[11px] outline-none placeholder:text-text-muted"
+        />
+      </div>
+      <div
+        className={[
+          fieldListClassName,
+          'overflow-y-auto rounded border border-border-ide/60 bg-bg-panel p-1',
+        ].join(' ')}
+      >
+        {visibleOptions.length > 0 ? (
+          visibleOptions.map((option) => (
+            <button
+              key={option.id}
+              type="button"
+              data-testid={`${testIdPrefix}-page-type-${option.id.replace(/[^a-zA-Z0-9_-]/g, '_')}`}
+              onClick={() => setSelectedId(option.id)}
+              className={[
+                'mb-1 flex w-full items-center gap-2 rounded border px-2 py-1.5 text-left last:mb-0',
+                selectedId === option.id
+                  ? 'border-primary/40 bg-primary/10'
+                  : 'border-border-ide/60 bg-bg-sidebar/30 hover:bg-bg-sidebar',
+              ].join(' ')}
+            >
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-mono text-[11px] text-primary">
+                  {option.label}
+                </span>
+                <span className="block truncate text-[10px] text-text-secondary">
+                  {option.group}
+                </span>
+              </span>
+              <span className="shrink-0 rounded bg-text-primary/5 px-1.5 py-0.5 text-[10px] text-text-secondary">
+                {option.summary}
+              </span>
+            </button>
+          ))
+        ) : (
+          <div className="px-2 py-4 text-center text-[11px] text-text-secondary/70">
+            暂无可用页面类型
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 export function ContextTypePicker({
   executeCommand,
   pluginContext,
+  pageSchema,
   onSchemaChange,
   testIdPrefix = 'context-type',
   fieldListClassName = 'max-h-[260px] min-h-[120px]',
 }: {
   executeCommand?: HostCommandExecute | undefined;
   pluginContext?: unknown;
+  pageSchema?: PageSchema | undefined;
   onSchemaChange: (schema: ContextValueSchema | null) => void;
   testIdPrefix?: string | undefined;
   fieldListClassName?: string | undefined;
 }) {
-  const [category, setCategory] = useState<'metadata-table' | 'gateway-input' | 'gateway-output'>(
-    'metadata-table',
-  );
+  const [category, setCategory] = useState<
+    'metadata-table' | 'gateway-input' | 'gateway-output' | 'page-type'
+  >('metadata-table');
 
   useEffect(() => {
     onSchemaChange(null);
@@ -298,10 +490,18 @@ export function ContextTypePicker({
         <option value="metadata-table">元数据表</option>
         <option value="gateway-input">Gateway 入参</option>
         <option value="gateway-output">Gateway 返回</option>
+        <option value="page-type">页面类型</option>
       </select>
       {category === 'metadata-table' ? (
         <ContextMetadataSchemaPicker
           executeCommand={executeCommand}
+          onSchemaChange={onSchemaChange}
+          testIdPrefix={testIdPrefix}
+          fieldListClassName={fieldListClassName}
+        />
+      ) : category === 'page-type' ? (
+        <ContextPageSchemaPicker
+          pageSchema={pageSchema}
           onSchemaChange={onSchemaChange}
           testIdPrefix={testIdPrefix}
           fieldListClassName={fieldListClassName}
@@ -403,7 +603,8 @@ export function ContextSchemaTypeDialog({
                 : 'rounded bg-bg-sidebar/30 px-2 py-3 text-[11px] text-text-secondary'
             }
           >
-            将当前节点设置为 {CONTEXT_SCHEMA_TYPE_OPTIONS.find((option) => option.value === typeValue)?.label}
+            将当前节点设置为{' '}
+            {CONTEXT_SCHEMA_TYPE_OPTIONS.find((option) => option.value === typeValue)?.label}
           </div>
         )}
         <div
@@ -435,11 +636,7 @@ export function ContextSchemaTypeDialog({
   );
 }
 
-export {
-  CONTEXT_SCHEMA_TYPE_OPTIONS,
-  METADATA_OBJECT_TYPE_VALUE,
-  getSchemaTypePickerValue,
-};
+export { CONTEXT_SCHEMA_TYPE_OPTIONS, METADATA_OBJECT_TYPE_VALUE, getSchemaTypePickerValue };
 export type { ContextSchemaTypeValue };
 
 export function ContextMetadataSchemaPicker({

@@ -1,6 +1,7 @@
 import React from 'react';
-import { ChevronDown } from 'lucide-react';
-import type { ContextValueSchema } from '@shenbi/schema';
+import { ChevronDown, Clock3 } from 'lucide-react';
+import type { ContextValueSchema, ContextValueSchemaKind, PageSchema } from '@shenbi/schema';
+import { cloneContextValueSchema, getContextTypeRefKey } from '@shenbi/schema';
 import { getContextTypeRefKindLabel } from '../context-schema-ref-utils';
 import type { HostCommandExecute } from './ContextMetadataSchemaPicker';
 import { ContextTypePicker } from './ContextMetadataSchemaPicker';
@@ -11,11 +12,84 @@ import {
   getSchemaTypeTriggerSummary,
 } from './schema-type-picker-utils';
 
+const RECENT_SCHEMA_TYPES_STORAGE_KEY = 'shenbi.schemaTypePicker.recent.v1';
+const ARRAY_ITEM_TYPE_OPTIONS: ContextValueSchemaKind[] = [
+  'any',
+  'string',
+  'number',
+  'boolean',
+  'object',
+];
+
 const optionGroupMeta = {
   basic: { title: '基础类型' },
   complex: { title: '复合类型' },
   reference: { title: '引用类型' },
 } as const;
+
+function getSchemaRecentKey(schema: ContextValueSchema): string {
+  if (schema.typeRef) {
+    return getContextTypeRefKey(schema.typeRef);
+  }
+  return `kind:${schema.kind}`;
+}
+
+function readRecentSchemas(): ContextValueSchema[] {
+  try {
+    const raw = globalThis.localStorage?.getItem(RECENT_SCHEMA_TYPES_STORAGE_KEY);
+    if (!raw) {
+      return [];
+    }
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) {
+      return [];
+    }
+    return parsed
+      .filter((item): item is ContextValueSchema =>
+        Boolean(item && typeof item === 'object' && typeof item.kind === 'string'),
+      )
+      .slice(0, 6)
+      .map((item) => cloneContextValueSchema(item));
+  } catch {
+    return [];
+  }
+}
+
+function rememberRecentSchema(schema: ContextValueSchema): void {
+  if (!schema.typeRef) {
+    return;
+  }
+  try {
+    const key = getSchemaRecentKey(schema);
+    const next = [
+      cloneContextValueSchema(schema),
+      ...readRecentSchemas().filter((item) => getSchemaRecentKey(item) !== key),
+    ].slice(0, 6);
+    globalThis.localStorage?.setItem(RECENT_SCHEMA_TYPES_STORAGE_KEY, JSON.stringify(next));
+  } catch {
+    // localStorage may be unavailable in restricted browser contexts.
+  }
+}
+
+function createArrayItemSchema(kind: ContextValueSchemaKind): ContextValueSchema {
+  if (kind === 'object') {
+    return { kind: 'object', properties: {}, source: { type: 'manual', id: 'item' } };
+  }
+  return { kind, source: { type: 'manual', id: 'item' } };
+}
+
+function getArrayItemLabel(schema: ContextValueSchema | null | undefined): string {
+  if (!schema) {
+    return 'any';
+  }
+  if (schema.typeRef) {
+    return `Ref:${schema.typeRef.label ?? schema.typeRef.id}`;
+  }
+  if (schema.kind === 'object') {
+    return 'Object';
+  }
+  return schema.kind;
+}
 
 export function SchemaTypePickerTrigger({
   value,
@@ -78,6 +152,9 @@ export function SchemaTypePickerPopover({
   pluginContext,
   pendingReferenceSchema,
   onReferenceSchemaChange,
+  pendingArrayItemSchema,
+  onArrayItemSchemaChange,
+  pageSchema,
   onClose,
   onApply,
   testIdPrefix = 'schema-type-picker',
@@ -91,18 +168,31 @@ export function SchemaTypePickerPopover({
   pluginContext?: unknown;
   pendingReferenceSchema?: ContextValueSchema | null | undefined;
   onReferenceSchemaChange: (schema: ContextValueSchema | null) => void;
+  pendingArrayItemSchema?: ContextValueSchema | null | undefined;
+  onArrayItemSchemaChange?: ((schema: ContextValueSchema | null) => void) | undefined;
+  pageSchema?: PageSchema | undefined;
   onClose: () => void;
   onApply: () => void;
   testIdPrefix?: string | undefined;
   applyLabel?: string | undefined;
   className?: string | undefined;
 }) {
+  const [recentSchemas, setRecentSchemas] = React.useState<ContextValueSchema[]>(() =>
+    readRecentSchemas(),
+  );
   const groupedOptions = {
     basic: CONTEXT_SCHEMA_TYPE_OPTIONS.filter((option) => option.group === 'basic'),
     complex: CONTEXT_SCHEMA_TYPE_OPTIONS.filter((option) => option.group === 'complex'),
     reference: CONTEXT_SCHEMA_TYPE_OPTIONS.filter((option) => option.group === 'reference'),
   };
   const applyDisabled = typeValue === METADATA_OBJECT_TYPE_VALUE && !pendingReferenceSchema;
+  const handleApply = () => {
+    if (typeValue === METADATA_OBJECT_TYPE_VALUE && pendingReferenceSchema) {
+      rememberRecentSchema(pendingReferenceSchema);
+      setRecentSchemas(readRecentSchemas());
+    }
+    onApply();
+  };
 
   return (
     <div
@@ -125,6 +215,31 @@ export function SchemaTypePickerPopover({
           取消
         </button>
       </div>
+
+      {recentSchemas.length > 0 ? (
+        <div className="flex flex-col gap-1.5">
+          <div className="flex items-center gap-1.5 text-[10px] font-medium text-text-secondary">
+            <Clock3 size={11} />
+            最近使用
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {recentSchemas.map((recent, index) => (
+              <button
+                key={getSchemaRecentKey(recent)}
+                type="button"
+                data-testid={`${testIdPrefix}-recent-${index}`}
+                onClick={() => {
+                  onTypeValueChange(METADATA_OBJECT_TYPE_VALUE);
+                  onReferenceSchemaChange(cloneContextValueSchema(recent));
+                }}
+                className="rounded border border-border-ide bg-bg-sidebar/50 px-2 py-1 text-[10px] text-primary hover:border-primary/40 hover:bg-primary/10"
+              >
+                {recent.typeRef?.label ?? recent.typeRef?.id ?? recent.kind}
+              </button>
+            ))}
+          </div>
+        </div>
+      ) : null}
 
       <div className="flex flex-col gap-3">
         {(['basic', 'complex', 'reference'] as const).map((groupKey) => (
@@ -173,6 +288,7 @@ export function SchemaTypePickerPopover({
           <ContextTypePicker
             executeCommand={executeCommand}
             pluginContext={pluginContext}
+            pageSchema={pageSchema}
             onSchemaChange={onReferenceSchemaChange}
             testIdPrefix={testIdPrefix}
             fieldListClassName="max-h-[220px] min-h-[120px]"
@@ -183,6 +299,36 @@ export function SchemaTypePickerPopover({
               {pendingReferenceSchema.typeRef.label ?? pendingReferenceSchema.typeRef.id}
             </div>
           ) : null}
+        </div>
+      ) : null}
+
+      {typeValue === 'array' ? (
+        <div className="rounded border border-border-ide/70 bg-bg-sidebar/30 p-2">
+          <div className="mb-2 text-[10px] font-medium text-text-secondary">配置数组项类型</div>
+          <div className="grid grid-cols-2 gap-1.5">
+            {ARRAY_ITEM_TYPE_OPTIONS.map((kind) => {
+              const selected = (pendingArrayItemSchema?.kind ?? 'any') === kind;
+              return (
+                <button
+                  key={kind}
+                  type="button"
+                  data-testid={`${testIdPrefix}-array-item-${kind}`}
+                  onClick={() => onArrayItemSchemaChange?.(createArrayItemSchema(kind))}
+                  className={[
+                    'rounded border px-2 py-1.5 text-left text-[11px]',
+                    selected
+                      ? 'border-primary/40 bg-primary/10 text-primary'
+                      : 'border-border-ide bg-bg-panel text-text-secondary hover:bg-bg-sidebar',
+                  ].join(' ')}
+                >
+                  Array&lt;{kind === 'object' ? 'Object' : kind}&gt;
+                </button>
+              );
+            })}
+          </div>
+          <div className="mt-2 text-[10px] text-text-secondary">
+            当前数组项：{getArrayItemLabel(pendingArrayItemSchema)}
+          </div>
         </div>
       ) : null}
 
@@ -197,7 +343,7 @@ export function SchemaTypePickerPopover({
         <button
           type="button"
           data-testid={`${testIdPrefix}-apply`}
-          onClick={onApply}
+          onClick={handleApply}
           disabled={applyDisabled}
           className="rounded bg-primary/10 px-2 py-1 text-[11px] text-primary disabled:opacity-50"
         >
