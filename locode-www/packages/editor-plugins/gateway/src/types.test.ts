@@ -18,6 +18,7 @@ describe('NODE_CONTRACTS', () => {
     ];
     for (const kind of kinds) {
       expect(NODE_CONTRACTS[kind]).toBeDefined();
+      expect(NODE_CONTRACTS[kind].nodeType).toBe(kind);
       expect(NODE_CONTRACTS[kind].componentType).toBeTruthy();
       expect(NODE_CONTRACTS[kind].description).toBeTruthy();
     }
@@ -85,14 +86,16 @@ describe('NODE_CONTRACTS', () => {
 });
 
 describe('DRAGGABLE_NODE_KINDS', () => {
-  it('excludes only start from draggable node kinds', () => {
+  it('excludes hidden palette node kinds', () => {
     expect(DRAGGABLE_NODE_KINDS).not.toContain('start');
+    expect(DRAGGABLE_NODE_KINDS).not.toContain('data-definition');
+    expect(DRAGGABLE_NODE_KINDS).not.toContain('metadata');
   });
 
   it('includes visible insertable gateway node kinds', () => {
     expect(DRAGGABLE_NODE_KINDS).toContain('end');
-    expect(DRAGGABLE_NODE_KINDS).toContain('data-definition');
-    expect(DRAGGABLE_NODE_KINDS).toContain('metadata');
+    expect(DRAGGABLE_NODE_KINDS).not.toContain('data-definition');
+    expect(DRAGGABLE_NODE_KINDS).not.toContain('metadata');
     expect(DRAGGABLE_NODE_KINDS).toContain('sql-query');
     expect(DRAGGABLE_NODE_KINDS).toContain('branch');
     expect(DRAGGABLE_NODE_KINDS).not.toContain('loop');

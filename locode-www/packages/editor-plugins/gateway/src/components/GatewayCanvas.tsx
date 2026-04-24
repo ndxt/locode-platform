@@ -19,6 +19,7 @@ import '@xyflow/react/dist/style.css';
 import type { CanvasRendererHostRuntime, PluginContext } from '@shenbi/editor-plugin-api';
 import { CanvasToolRail, CanvasZoomHud, readPaletteDragPayload, type CanvasToolMode, useExecutionStore } from '@shenbi/editor-ui';
 import type { ContextValueSchema } from '@shenbi/schema';
+import { getContractPropEntries } from '@shenbi/schema';
 import { Focus } from 'lucide-react';
 
 import { nodeTypes as baseNodeTypes } from '../nodes/node-registry';
@@ -67,6 +68,7 @@ type SelectorPanelState = {
 
 const INSERT_NODE_GAP_X = 280;
 const DEFAULT_GATEWAY_VIEWPORT: GatewayViewport = { x: 0, y: 0, zoom: 1 };
+const SHORT_NODE_ID_SPACE = 36 ** 6;
 
 function collectDownstreamNodeIds(startNodeId: string, edges: GatewayEdge[]): Set<string> {
   const visited = new Set<string>();
@@ -89,8 +91,17 @@ function collectDownstreamNodeIds(startNodeId: string, edges: GatewayEdge[]): Se
   return visited;
 }
 
-function createNodeId(): string {
-  return `node_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+export function createGatewayNodeId(existingNodes: readonly Pick<GatewayNode, 'id'>[] = []): string {
+  const usedIds = new Set(existingNodes.map((node) => node.id));
+  for (let index = 0; index < 100; index += 1) {
+    const candidate = Math.floor(Math.random() * SHORT_NODE_ID_SPACE)
+      .toString(36)
+      .padStart(6, '0');
+    if (!usedIds.has(candidate)) {
+      return candidate;
+    }
+  }
+  return Date.now().toString(36);
 }
 
 function isContextValueSchema(value: unknown): value is ContextValueSchema {
@@ -472,7 +483,7 @@ export function GatewayCanvas({
       }) ?? { x: event.clientX, y: event.clientY };
 
       const newNode: GatewayNode = withGatewayNodeRuntime({
-        id: createNodeId(),
+        id: createGatewayNodeId(nodes),
         type: kind,
         position,
         data: {
@@ -508,7 +519,7 @@ export function GatewayCanvas({
       return node;
     }
     const contract = kind ? NODE_CONTRACTS[kind as GatewayNodeKind] : undefined;
-    if (!contract?.props || Object.keys(contract.props).length === 0) {
+    if (getContractPropEntries(contract).length === 0) {
       return null;
     }
     return node;
@@ -808,7 +819,7 @@ export function GatewayCanvas({
     }
 
     const newNode: GatewayNode = withGatewayNodeRuntime({
-      id: createNodeId(),
+      id: createGatewayNodeId(nodesRef.current),
       type: kind,
       position: newNodePosition,
       data: {
@@ -882,7 +893,7 @@ export function GatewayCanvas({
         const sourceNode = nodesRef.current.find((n) => n.id === nodeId);
         if (!sourceNode) break;
         const newNode: GatewayNode = withGatewayNodeRuntime({
-          id: `node_${Date.now()}`,
+          id: createGatewayNodeId(nodesRef.current),
           type: sourceNode.type,
           position: {
             x: sourceNode.position.x + 40,

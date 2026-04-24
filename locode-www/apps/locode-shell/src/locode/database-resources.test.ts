@@ -9,6 +9,7 @@ import {
   listLocodeAllDatabaseResources,
   listLocodeDatabaseMetadataTableOptions,
   listLocodeDatabaseResources,
+  readLocodeDatabaseMetadataTableSchema,
   readLocodeDatabaseTableData,
   readLocodeDatabaseDraftSchema,
   readLocodeDatabaseMetadataSchema,
@@ -667,6 +668,83 @@ describe('database resources adapters', () => {
         },
       ],
     });
+  });
+
+  it('uses metadata propertyName as context schema property keys', async () => {
+    const client = {
+      request: vi
+        .fn()
+        .mockResolvedValueOnce({
+          tableId: 'meta-camel-1',
+          tableName: 'CUSTOMER',
+          tableLabelName: '客户',
+        })
+        .mockResolvedValueOnce({
+          objList: [
+            {
+              columnName: 'CUSTOMER_ID',
+              fieldType: 'integer',
+              mandatory: true,
+              fieldLabelName: '客户编号',
+              propertyName: 'customerId',
+            },
+            {
+              columnName: 'CUSTOMER_NAME',
+              fieldType: 'string',
+              fieldLabelName: '客户名称',
+              propertyName: 'customerName',
+            },
+            {
+              columnName: 'CREATE_TIME',
+              fieldType: 'date',
+              fieldLabelName: '创建时间',
+            },
+          ],
+        }),
+    } as unknown as LocodeApiClient;
+
+    const schema = await readLocodeDatabaseMetadataTableSchema(
+      client,
+      {
+        serviceId: 'svc-meta-camel-1',
+        serviceName: '元数据',
+        dbtype: 'postgresql',
+      },
+      {
+        tableId: 'meta-camel-1',
+      },
+    );
+
+    expect(schema.kind).toBe('object');
+    if (schema.kind !== 'object') throw new Error('Expected object schema');
+    expect(schema.properties?.customerId).toMatchObject({
+      kind: 'number',
+      required: true,
+      source: {
+        type: 'metadata-table',
+        id: 'meta-camel-1.CUSTOMER_ID',
+        label: '客户编号',
+      },
+    });
+    expect(schema.properties?.customerName).toMatchObject({
+      kind: 'string',
+      source: {
+        type: 'metadata-table',
+        id: 'meta-camel-1.CUSTOMER_NAME',
+        label: '客户名称',
+      },
+    });
+    expect(schema.properties?.createTime).toMatchObject({
+      kind: 'string',
+      source: {
+        type: 'metadata-table',
+        id: 'meta-camel-1.CREATE_TIME',
+        label: '创建时间',
+      },
+    });
+    expect(schema.properties?.CUSTOMER_ID).toBeUndefined();
+    expect(schema.properties?.CUSTOMER_NAME).toBeUndefined();
+    expect(schema.properties?.CREATE_TIME).toBeUndefined();
   });
 
   it('builds a three-layer schema bundle and reports staged progress', async () => {

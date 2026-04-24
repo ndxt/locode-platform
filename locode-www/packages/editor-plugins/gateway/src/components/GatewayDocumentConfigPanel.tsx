@@ -5,8 +5,10 @@ import type { EditorDiagnostic } from '@shenbi/editor-plugin-api';
 import { useDiagnosticStore } from '@shenbi/editor-ui';
 import {
   COMPONENT_CONTRACT_V1_VERSION,
+  defineContractProps,
   type ComponentContract,
   type ContractEnumOption,
+  type ContractProp,
   type SchemaNode,
 } from '@shenbi/schema';
 import type { GatewayDocumentMeta } from '../types';
@@ -87,7 +89,7 @@ const gatewayRequestBodyTypeOptions = [
 ];
 
 function buildContract(meta: GatewayDocumentMeta): ComponentContract {
-  const props: NonNullable<ComponentContract['props']> = {
+  const props: Record<string, ContractProp> = {
     taskType: {
       type: 'enum',
       enum: gatewayTaskTypeOptions,
@@ -151,7 +153,7 @@ function buildContract(meta: GatewayDocumentMeta): ComponentContract {
     componentType: 'Gateway.ApiMeta',
     displayNameKey: '接口配置',
     version: COMPONENT_CONTRACT_V1_VERSION,
-    props,
+    props: defineContractProps(props),
   };
 }
 

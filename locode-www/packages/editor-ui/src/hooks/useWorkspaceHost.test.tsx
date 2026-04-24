@@ -1,5 +1,5 @@
-import { renderHook, waitFor } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { act, renderHook, waitFor } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { TabManager, type EditorStateSnapshot } from '@shenbi/editor-core';
 import type { PageSchema } from '@shenbi/schema';
 import { useWorkspaceHost, WorkspaceHostImportValidationError } from './useWorkspaceHost';
@@ -51,6 +51,7 @@ function createMessages() {
     generationLockReasonFallback: '只读',
     statusNoActiveFile: '无活动文件',
     statusUnsavedShort: '未保存',
+    statusSavingShort: '保存中...',
     statusAutoSaved: '已自动保存',
     statusSavedShort: '已保存',
   };
@@ -83,6 +84,83 @@ function renderWorkspaceHost(options: Parameters<typeof useWorkspaceHost>[0]) {
 }
 
 describe('useWorkspaceHost', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('tracks pending saves for the active file and shows saving status', async () => {
+    vi.useFakeTimers();
+    Object.defineProperty(globalThis, 'indexedDB', {
+      configurable: true,
+      value: {},
+    });
+
+    let resolveSave!: () => void;
+    const savePromise = new Promise<void>((resolve) => {
+      resolveSave = resolve;
+    });
+    const handleSave = vi.fn(() => savePromise);
+    useFileWorkspaceMock.mockReturnValue(createWorkspaceFileState({ handleSave }));
+
+    const tabManager = new TabManager();
+    tabManager.openTab('page-1', {
+      filePath: '/page-1.page.json',
+      fileType: 'page',
+      fileName: 'Page 1',
+      isDirty: false,
+    });
+
+    const { result } = renderWorkspaceHost({
+      appMode: 'shell',
+      activeProjectId: 'project-1',
+      activeScenarioSnapshot: createSnapshot('scenario'),
+      consumePendingMigration: () => null,
+      fileEditor: {
+        commands: { execute: vi.fn(async () => undefined) },
+        eventBus: { on: vi.fn(() => () => undefined) },
+      },
+      shellSnapshot: {
+        schema: createSchema('shell'),
+        currentFileId: 'page-1',
+        isDirty: false,
+        canUndo: false,
+        canRedo: false,
+      },
+      tabManager,
+      vfs: createVfs(),
+      createEmptySchema: () => createSchema('empty'),
+      messages: createMessages(),
+      notifications: {
+        warning: vi.fn(),
+        error: vi.fn(),
+        success: vi.fn(),
+      },
+    });
+
+    let saveTask!: Promise<void>;
+    act(() => {
+      saveTask = result.current.handleSaveGuarded();
+    });
+
+    expect(handleSave).toHaveBeenCalledTimes(1);
+    expect(result.current.savingFileIds.has('page-1')).toBe(true);
+    expect(result.current.fileExplorerStatusText).toBe('保存中...');
+
+    await act(async () => {
+      resolveSave();
+      await Promise.resolve();
+    });
+
+    expect(result.current.savingFileIds.has('page-1')).toBe(true);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300);
+      await saveTask;
+    });
+
+    expect(result.current.savingFileIds.has('page-1')).toBe(false);
+  });
+
   it('closing a clean tab does not fall back to shell dirty state', async () => {
     Object.defineProperty(globalThis, 'indexedDB', {
       configurable: true,

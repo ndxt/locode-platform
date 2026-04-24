@@ -37,6 +37,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 type SaveSource = 'manual' | 'auto';
 
+const MIN_SAVE_PENDING_MS = 300;
+
 export class WorkspaceHostImportValidationError extends Error {
   constructor(message: string) {
     super(message);
@@ -69,6 +71,7 @@ export interface WorkspaceHostMessages {
   generationLockReasonFallback: string;
   statusNoActiveFile: string;
   statusUnsavedShort: string;
+  statusSavingShort: string;
   statusAutoSaved: string;
   statusSavedShort: string;
 }
@@ -130,6 +133,7 @@ export interface WorkspaceHostState {
   handleFocusedIdChange: (nextFocusedId: string | undefined) => void;
   tabSnapshot: TabManagerSnapshot;
   dirtyFileIds: Set<string>;
+  savingFileIds: Set<string>;
   activeFileName?: string | undefined;
   filesPrimaryPanelOptions: unknown;
   isDirty: boolean;
@@ -140,7 +144,7 @@ export interface WorkspaceHostState {
   shellGenerationReason: string;
   notifyGenerationLock: () => boolean;
   filesystemService?: PluginFileSystemService | undefined;
-  handleSaveGuarded: () => void;
+  handleSaveGuarded: () => Promise<void>;
   handleUndoGuarded: () => void;
   handleRedoGuarded: () => void;
   ensureCurrentShellTab: () => Promise<string | undefined>;
@@ -226,7 +230,10 @@ export function useWorkspaceHost({
   const [fileExplorerExpandedIds, setFileExplorerExpandedIds] = useState<string[]>([]);
   const [fileExplorerFocusedId, setFileExplorerFocusedId] = useState<string | undefined>();
   const [shellSaveSources, setShellSaveSources] = useState<Record<string, SaveSource>>({});
+  const [savingFileIds, setSavingFileIds] = useState<Set<string>>(() => new Set());
   const [, setRendererSyncTick] = useState(0);
+  const savingFileIdsRef = useRef(savingFileIds);
+  savingFileIdsRef.current = savingFileIds;
 
   useEffect(() => {
     setVfsInitialized(false);
@@ -358,6 +365,9 @@ export function useWorkspaceHost({
     () => (activeShellTab?.kind === 'file' ? activeShellTab : undefined),
     [activeShellTab],
   );
+  const activeSavingFileId = activeDocument?.fileId ?? activeShellFileTab?.fileId;
+  const activeSavingFileIdRef = useRef<string | undefined>(activeSavingFileId);
+  activeSavingFileIdRef.current = activeSavingFileId;
   const canSyncActiveDocumentStateToTab = useMemo(() => {
     if (
       appMode !== 'shell'
@@ -403,6 +413,9 @@ export function useWorkspaceHost({
     if (!activeShellFileTab) {
       return messages.statusNoActiveFile;
     }
+    if (savingFileIds.has(activeShellFileTab.fileId)) {
+      return messages.statusSavingShort;
+    }
     if (isDirty) {
       return messages.statusUnsavedShort;
     }
@@ -415,8 +428,10 @@ export function useWorkspaceHost({
     messages.statusAutoSaved,
     messages.statusNoActiveFile,
     messages.statusSavedShort,
+    messages.statusSavingShort,
     messages.statusUnsavedShort,
     activeShellFileTab,
+    savingFileIds,
   ]);
 
   // Stable Ref Pattern: notifyGenerationLock must have a stable identity
@@ -752,11 +767,47 @@ export function useWorkspaceHost({
   const handleRedoRef = useRef(handleRedo);
   handleRedoRef.current = handleRedo;
 
-  const handleSaveGuarded = useCallback(() => {
+  const markFileSaving = useCallback((fileId: string, saving: boolean) => {
+    setSavingFileIds((current) => {
+      const next = new Set(current);
+      if (saving) {
+        next.add(fileId);
+      } else {
+        next.delete(fileId);
+      }
+      if (next.size === current.size && next.has(fileId) === current.has(fileId)) {
+        savingFileIdsRef.current = current;
+        return current;
+      }
+      savingFileIdsRef.current = next;
+      return next;
+    });
+  }, []);
+
+  const handleSaveGuarded = useCallback(async () => {
     if (!notifyGenerationLock()) {
-      handleSaveRef.current();
+      const fileId = activeSavingFileIdRef.current;
+      if (fileId && savingFileIdsRef.current.has(fileId)) {
+        return;
+      }
+      const startedAt = Date.now();
+      if (fileId) {
+        markFileSaving(fileId, true);
+      }
+      try {
+        await handleSaveRef.current();
+      } finally {
+        if (fileId) {
+          const elapsed = Date.now() - startedAt;
+          const remaining = Math.max(0, MIN_SAVE_PENDING_MS - elapsed);
+          if (remaining > 0) {
+            await new Promise((resolve) => setTimeout(resolve, remaining));
+          }
+          markFileSaving(fileId, false);
+        }
+      }
     }
-  }, [notifyGenerationLock]);
+  }, [markFileSaving, notifyGenerationLock]);
 
   const handleUndoGuarded = useCallback(() => {
     if (!notifyGenerationLock()) {
@@ -796,6 +847,7 @@ export function useWorkspaceHost({
     handleFocusedIdChange: stableFocusedId,
     tabSnapshot,
     dirtyFileIds,
+    savingFileIds,
     activeFileName,
     filesPrimaryPanelOptions,
     isDirty,

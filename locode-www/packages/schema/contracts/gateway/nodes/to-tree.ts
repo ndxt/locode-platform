@@ -1,0 +1,41 @@
+import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
+import type { GatewayNodeContract } from '../shared';
+import { propEntry, textProp, expressionStringProp, variableProp } from '../props';
+
+export const toTreeProps: ContractProps = [
+  propEntry('data', variableProp('数据集名.变量名')),
+  propEntry(
+    'parentExpress',
+    expressionStringProp(
+      '数据记录中 从父记录中获取的值的 表达式，和下面的值相等表示父子关系成立',
+      '',
+    ),
+  ),
+  propEntry(
+    'childExpress',
+    expressionStringProp(
+      '数据记录中 从子记录中获取的值的 表达式，和上面的值相等表示子父关系成立',
+      '',
+    ),
+  ),
+  propEntry(
+    'childrenFiled',
+    textProp('子记录集的字段名，默认children，它是一个树形结构的数组', { default: '' }),
+  ),
+];
+
+export const toTreeContract: GatewayNodeContract = {
+  componentType: 'Gateway.ToTree',
+  nodeType: 'to-tree',
+  displayNameKey: '生成树形',
+  category: 'gateway-data-proc',
+  icon: 'GitFork',
+  color: '#a855f7',
+  description: '将列表数据转换为树形结构的数据集',
+  version: COMPONENT_CONTRACT_V1_VERSION,
+  props: toTreeProps,
+  ports: {
+    inputs: [{ id: 'input', label: '输入', dataType: 'array' }],
+    outputs: [{ id: 'output', label: '树形数据', dataType: 'array' }],
+  },
+};

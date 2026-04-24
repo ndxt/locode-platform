@@ -72,6 +72,12 @@ public class TableStructDao extends BaseDaoImpl<TableStruct, String> {
         return this.listObjectsBySql(querySql.getLeft(), new Object[] {serviceId});
     }
 
+    public void resetTableStruct2New(String tableId){
+        DatabaseOptUtils.doExecuteSql(this,
+                "update F_TABLE_STRUCT set PUBLISH_STATUS = 'N' where TABLE_ID = ?",
+                new Object[]{tableId});
+    }
+
     public void mergeMetaTable(MetaTable metaTable){
         TableStruct tableStruct = this.getObjectById(metaTable.getTableId());
         if(tableStruct==null) {

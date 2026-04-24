@@ -59,7 +59,7 @@ locode.database.getMetadataTableSchema
 2. 新增上下文字段时优先复用 `ContextValueSchema`，不要在 Gateway 内部定义平行 schema 类型。
 3. 新增宿主能力优先走 `PluginContext.commands`，不要绕过插件协议直接依赖 shell 实现。
 4. 修改 `.api.json` 持久化结构时，同步检查 `gateway-document.ts`、`GatewayEditor.tsx` 和相关测试。
-5. 节点属性显隐、默认值和字段依赖优先写到 `packages/schema/contracts/gateway-contracts.ts`，Gateway 面板只保留保存兼容和历史数据兜底。
+5. 节点属性显隐、默认值和字段依赖优先写到 `packages/schema/contracts/gateway/` 对应领域文件，Gateway 面板只保留保存兼容和历史数据兜底。
 
 ## API 节点属性入口
 
@@ -67,8 +67,8 @@ API/Gateway 节点属性规范见 [`docs/active/setter-conditional-dependency-sp
 
 修改具体节点时优先检查：
 
-- `packages/schema/contracts/gateway-contracts.ts`
-- `packages/schema/contracts/gateway-contracts.test.ts`
+- `packages/schema/contracts/gateway/`
+- `packages/schema/contracts/gateway/index.test.ts`
 - `../locode-ai-support/src/main/resources/template/nodeCallParams/*.json`
 - `src/components/GatewayConfigPanel.tsx`
 - `src/components/GatewayConfigPanel.test.tsx`

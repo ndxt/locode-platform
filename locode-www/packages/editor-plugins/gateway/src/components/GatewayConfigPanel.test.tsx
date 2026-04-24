@@ -117,10 +117,13 @@ describe('GatewayConfigPanel', () => {
     });
     fireEvent.blur(descriptionField);
 
-    expect(onUpdateConfig).toHaveBeenCalledWith('node-update', expect.objectContaining({
-      description: '第一行\n第二行说明',
-      updateType: 'update',
-    }));
+    expect(onUpdateConfig).toHaveBeenCalledWith(
+      'node-update',
+      expect.objectContaining({
+        description: '第一行\n第二行说明',
+        updateType: 'update',
+      }),
+    );
   });
 
   it('end 节点的 returnData 使用 typedValue 选择器，并兼容字符串常量回显', () => {
@@ -198,16 +201,22 @@ describe('GatewayConfigPanel', () => {
     fireEvent.focus(screen.getByLabelText('returnData'));
 
     const queryButtons = await screen.findAllByRole('button', { name: /查询结果 \(query\)/ });
-    const queryOption = queryButtons.find((button) => button.className.includes('var-select__menu-item'));
+    const queryOption = queryButtons.find((button) =>
+      button.className.includes('var-select__menu-item'),
+    );
     fireEvent.mouseDown(queryOption!);
 
-    expect(onUpdateConfig).toHaveBeenCalledWith('node-end', expect.objectContaining({
-      resultType: 'data',
-      returnData: {
-        __type__: 'variable',
-        value: 'query',
-      },
-    }), undefined);
+    expect(onUpdateConfig).toHaveBeenCalledWith(
+      'node-end',
+      expect.objectContaining({
+        resultType: 'data',
+        returnData: {
+          __type__: 'variable',
+          value: 'query',
+        },
+      }),
+      undefined,
+    );
   });
 
   it('分支节点条件通过统一 Setter 回写，并补齐稳定 id 与顺序', () => {
@@ -216,9 +225,7 @@ describe('GatewayConfigPanel', () => {
     render(
       <GatewayConfigPanel
         selectedNode={createGatewayNode('branch', {
-          conditions: [
-            { id: 'condition-a', name: '条件A', expression: 'a > 1', order: 1 },
-          ],
+          conditions: [{ id: 'condition-a', name: '条件A', expression: 'a > 1', order: 1 }],
           elseBranch: true,
         })}
         onUpdateConfig={onUpdateConfig}
@@ -232,9 +239,7 @@ describe('GatewayConfigPanel', () => {
     });
 
     expect(onUpdateConfig).toHaveBeenLastCalledWith('node-branch', {
-      conditions: [
-        { id: 'condition-a', name: '库存足够', expression: 'a > 1', order: 1 },
-      ],
+      conditions: [{ id: 'condition-a', name: '库存足够', expression: 'a > 1', order: 1 }],
       elseBranch: true,
     });
   });
@@ -272,11 +277,59 @@ describe('GatewayConfigPanel', () => {
 
     expect(screen.getByText('脱敏查询')).toBeInTheDocument();
     expect(screen.getByText('追加请求参数')).toBeInTheDocument();
-    expect(screen.getByText('返回分页信息')).toBeInTheDocument();
+    expect(screen.getByText('子级深度')).toBeInTheDocument();
+    expect(screen.queryByText('返回分页信息')).not.toBeInTheDocument();
     expect(screen.getByTitle('desensitize')).toBeInTheDocument();
     expect(screen.getByTitle('是否对查询结果中的敏感字段进行脱敏处理。')).toBeInTheDocument();
     expect(screen.getByRole('option', { name: '单条查询' })).toBeInTheDocument();
     expect(screen.getByRole('option', { name: '列表查询' })).toBeInTheDocument();
+  });
+
+  it('query 节点配置面板按合约顺序渲染字段', () => {
+    render(
+      <GatewayConfigPanel
+        selectedNode={createGatewayNode('query', {
+          desensitize: false,
+          queryType: 'get',
+          tableId: 'meta_table',
+          withChildrenDeep: 1,
+          isAppendRequestParams: false,
+          queryParams: {
+            __type__: 'list-as-map',
+            value: [],
+          },
+        })}
+        onUpdateConfig={vi.fn()}
+      />,
+    );
+
+    const tableId = screen.getByLabelText('tableId');
+    const queryType = screen.getByLabelText('queryType');
+    const withChildrenDeep = screen.getByLabelText('withChildrenDeep');
+    const queryParamsKind = screen.getByLabelText('queryParams-typed-kind');
+    const isAppendRequestParams = screen.getByLabelText('isAppendRequestParams');
+    const desensitize = screen.getByLabelText('desensitize');
+    const name = screen.getByLabelText('name');
+
+    expect(
+      tableId.compareDocumentPosition(queryType) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      queryType.compareDocumentPosition(withChildrenDeep) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      withChildrenDeep.compareDocumentPosition(queryParamsKind) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      queryParamsKind.compareDocumentPosition(isAppendRequestParams) &
+        Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      isAppendRequestParams.compareDocumentPosition(desensitize) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      desensitize.compareDocumentPosition(name) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 
   it('query 节点的 queryParams 顶层可直接切到 variable 并按 typedValue 结构回写', async () => {
@@ -333,20 +386,26 @@ describe('GatewayConfigPanel', () => {
 
     fireEvent.focus(screen.getByLabelText('queryParams'));
     const optionButtons = await screen.findAllByRole('button', { name: /查询结果 \(query\)/ });
-    const queryOption = optionButtons.find((button) => button.className.includes('var-select__menu-item'));
+    const queryOption = optionButtons.find((button) =>
+      button.className.includes('var-select__menu-item'),
+    );
     fireEvent.mouseDown(queryOption!);
 
-    expect(onUpdateConfig).toHaveBeenLastCalledWith('node-query', expect.objectContaining({
-      queryType: 'get',
-      tableId: 'meta_order',
-      queryParams: {
-        __type__: 'variable',
-        value: 'query',
-      },
-    }), undefined);
+    expect(onUpdateConfig).toHaveBeenLastCalledWith(
+      'node-query',
+      expect.objectContaining({
+        queryType: 'get',
+        tableId: 'meta_order',
+        queryParams: {
+          __type__: 'variable',
+          value: 'query',
+        },
+      }),
+      undefined,
+    );
   });
 
-  it('query 节点始终显示分页与请求参数选项，且非 list 时会强制分页开关为 false', async () => {
+  it('query 节点仅在 list 查询时显示分页返回选项，切回 get 时重置分页开关', async () => {
     const onUpdateConfig = vi.fn();
 
     function Host() {
@@ -378,38 +437,385 @@ describe('GatewayConfigPanel', () => {
 
     render(<Host />);
 
-    expect(screen.getByRole('checkbox', { name: 'isReturnPageInfo' })).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: 'isReturnPageInfo' })).not.toBeInTheDocument();
     expect(screen.getByRole('checkbox', { name: 'isAppendRequestParams' })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('checkbox', { name: 'isReturnPageInfo' }));
-    expect(onUpdateConfig).toHaveBeenLastCalledWith('node-query', expect.objectContaining({
-      queryType: 'get',
-      tableId: 'meta_order',
-      isReturnPageInfo: false,
-    }), undefined);
-
-    const queryTypeSelect = screen.getByRole('combobox', { name: 'queryType' }) as HTMLSelectElement;
-    const listValue = Array.from(queryTypeSelect.options).find((option) => option.text === '列表查询')?.value;
-    const getValue = Array.from(queryTypeSelect.options).find((option) => option.text === '单条查询')?.value;
+    const queryTypeSelect = screen.getByRole('combobox', {
+      name: 'queryType',
+    }) as HTMLSelectElement;
+    const listValue = Array.from(queryTypeSelect.options).find(
+      (option) => option.text === '列表查询',
+    )?.value;
+    const getValue = Array.from(queryTypeSelect.options).find(
+      (option) => option.text === '单条查询',
+    )?.value;
 
     fireEvent.change(queryTypeSelect, { target: { value: listValue } });
 
+    expect(screen.getByRole('checkbox', { name: 'isReturnPageInfo' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('checkbox', { name: 'isReturnPageInfo' }));
-    expect(onUpdateConfig).toHaveBeenLastCalledWith('node-query', expect.objectContaining({
-      queryType: 'list',
-      tableId: 'meta_order',
-      isReturnPageInfo: true,
-    }), undefined);
+    expect(onUpdateConfig).toHaveBeenLastCalledWith(
+      'node-query',
+      expect.objectContaining({
+        queryType: 'list',
+        tableId: 'meta_order',
+        isReturnPageInfo: true,
+      }),
+      undefined,
+    );
 
     fireEvent.change(screen.getByRole('combobox', { name: 'queryType' }), {
       target: { value: getValue },
     });
 
-    expect(onUpdateConfig).toHaveBeenLastCalledWith('node-query', expect.objectContaining({
-      queryType: 'get',
-      tableId: 'meta_order',
-      isReturnPageInfo: false,
-    }), undefined);
+    expect(onUpdateConfig).toHaveBeenLastCalledWith(
+      'node-query',
+      expect.objectContaining({
+        queryType: 'get',
+        tableId: 'meta_order',
+        isReturnPageInfo: false,
+      }),
+      undefined,
+    );
+  });
+
+  it('query 节点分页字段使用 typedValue，常量回写 number 且变量回写结构化值', async () => {
+    const onUpdateConfig = vi.fn();
+
+    function Host() {
+      const [selectedNode, setSelectedNode] = React.useState(
+        createGatewayNode('query', {
+          queryType: 'list',
+          tableId: 'meta_order',
+          pageNo: 1,
+          pageSize: 20,
+        }),
+      );
+
+      return (
+        <GatewayConfigPanel
+          selectedNode={selectedNode}
+          onUpdateConfig={(nodeId, config, patch) => {
+            onUpdateConfig(nodeId, config, patch);
+            setSelectedNode((prev) => ({
+              ...prev,
+              data: {
+                ...prev.data,
+                ...(patch?.label ? { label: patch.label } : {}),
+                config,
+              },
+            }));
+          }}
+          variableOptions={[
+            {
+              label: '请求页码 (params.pageNo)',
+              path: 'params.pageNo',
+              rawValue: 'params.pageNo',
+              category: 'gateway',
+              status: 'available',
+            },
+            {
+              label: '每页数量 (params.pageSize)',
+              path: 'params.pageSize',
+              rawValue: 'params.pageSize',
+              category: 'gateway',
+              status: 'available',
+            },
+          ]}
+        />
+      );
+    }
+
+    render(<Host />);
+
+    expect(screen.getByLabelText('pageNo-typed-kind')).toHaveValue('constant');
+    expect(screen.getByLabelText('pageSize-typed-kind')).toHaveValue('constant');
+
+    const pageNoInput = screen.getByLabelText('pageNo') as HTMLInputElement;
+    expect(pageNoInput.type).toBe('number');
+    expect(pageNoInput).toHaveValue(1);
+
+    fireEvent.change(pageNoInput, { target: { value: '3' } });
+    fireEvent.blur(pageNoInput);
+
+    expect(onUpdateConfig).toHaveBeenLastCalledWith(
+      'node-query',
+      expect.objectContaining({
+        queryType: 'list',
+        tableId: 'meta_order',
+        pageNo: 3,
+        pageSize: 20,
+      }),
+      undefined,
+    );
+
+    fireEvent.change(screen.getByLabelText('pageSize-typed-kind'), {
+      target: { value: 'variable' },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('pageSize-typed-kind')).toHaveValue('variable');
+    });
+
+    fireEvent.focus(screen.getByLabelText('pageSize'));
+    const optionButtons = await screen.findAllByRole('button', {
+      name: /每页数量 \(params\.pageSize\)/,
+    });
+    const pageSizeOption = optionButtons.find((button) =>
+      button.className.includes('var-select__menu-item'),
+    );
+    fireEvent.mouseDown(pageSizeOption!);
+
+    expect(onUpdateConfig).toHaveBeenLastCalledWith(
+      'node-query',
+      expect.objectContaining({
+        queryType: 'list',
+        tableId: 'meta_order',
+        pageNo: 3,
+        pageSize: {
+          __type__: 'variable',
+          value: 'params.pageSize',
+        },
+      }),
+      undefined,
+    );
+  });
+
+  it('sql-query 节点按 firstRowAsObject/offlineFile/isPaging 显示互斥查询字段', async () => {
+    const onUpdateConfig = vi.fn();
+
+    function Host() {
+      const [selectedNode, setSelectedNode] = React.useState(
+        createGatewayNode('sql-query', {
+          databaseId: 'main',
+          querySql: 'select * from demo',
+          firstRowAsObject: false,
+          offlineFile: false,
+          offlineFileFormat: 'json',
+          isPaging: false,
+          isReturnPageInfo: false,
+        }),
+      );
+
+      return (
+        <GatewayConfigPanel
+          selectedNode={selectedNode}
+          onUpdateConfig={(nodeId, config, patch) => {
+            onUpdateConfig(nodeId, config, patch);
+            setSelectedNode((prev) => ({
+              ...prev,
+              data: {
+                ...prev.data,
+                ...(patch?.label ? { label: patch.label } : {}),
+                config,
+              },
+            }));
+          }}
+        />
+      );
+    }
+
+    render(<Host />);
+
+    expect(screen.getByRole('checkbox', { name: 'offlineFile' })).toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'isPaging' })).toBeInTheDocument();
+    expect(screen.queryByRole('combobox', { name: 'offlineFileFormat' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: 'isReturnPageInfo' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'offlineFile' }));
+    expect(screen.getByRole('combobox', { name: 'offlineFileFormat' })).toBeInTheDocument();
+    expect(screen.queryByRole('checkbox', { name: 'isPaging' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'offlineFile' }));
+    expect(screen.queryByRole('combobox', { name: 'offlineFileFormat' })).not.toBeInTheDocument();
+    expect(screen.getByRole('checkbox', { name: 'isPaging' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'isPaging' }));
+    expect(screen.getByRole('checkbox', { name: 'isReturnPageInfo' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'firstRowAsObject' }));
+
+    await waitFor(() => {
+      expect(screen.queryByRole('checkbox', { name: 'offlineFile' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('checkbox', { name: 'isPaging' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('checkbox', { name: 'isReturnPageInfo' })).not.toBeInTheDocument();
+      expect(onUpdateConfig).toHaveBeenLastCalledWith(
+        'node-sql-query',
+        expect.objectContaining({
+          firstRowAsObject: true,
+          offlineFile: false,
+          offlineFileFormat: 'csv',
+          isPaging: false,
+          isReturnPageInfo: false,
+        }),
+        undefined,
+      );
+    });
+  });
+
+  it('http 节点按 method/bodyType 显示请求体和文件字段', async () => {
+    const onUpdateConfig = vi.fn();
+
+    function Host() {
+      const [selectedNode, setSelectedNode] = React.useState(
+        createGatewayNode('http', {
+          httpServiceId: 'svc-http',
+          method: 'get',
+          bodyType: 'json',
+          fileFieldName: 'upload',
+          file: { fileId: 'file-1' },
+          body: {
+            __type__: 'template',
+            value: '{"name":"demo"}',
+          },
+        }),
+      );
+
+      return (
+        <GatewayConfigPanel
+          selectedNode={selectedNode}
+          onUpdateConfig={(nodeId, config, patch) => {
+            onUpdateConfig(nodeId, config, patch);
+            setSelectedNode((prev) => ({
+              ...prev,
+              data: {
+                ...prev.data,
+                ...(patch?.label ? { label: patch.label } : {}),
+                config,
+              },
+            }));
+          }}
+        />
+      );
+    }
+
+    render(<Host />);
+
+    expect(screen.queryByRole('combobox', { name: 'bodyType' })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('body-typed-kind')).not.toBeInTheDocument();
+
+    const methodSelect = screen.getByRole('combobox', { name: 'method' }) as HTMLSelectElement;
+    const postValue = Array.from(methodSelect.options).find(
+      (option) => option.text === 'post',
+    )?.value;
+
+    fireEvent.change(methodSelect, {
+      target: { value: postValue },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByRole('combobox', { name: 'bodyType' })).toBeInTheDocument();
+      expect(screen.getByLabelText('body-typed-kind')).toBeInTheDocument();
+    });
+
+    const bodyTypeSelect = screen.getByRole('combobox', { name: 'bodyType' }) as HTMLSelectElement;
+    const fileValue = Array.from(bodyTypeSelect.options).find(
+      (option) => option.text === 'file',
+    )?.value;
+    const jsonValue = Array.from(bodyTypeSelect.options).find(
+      (option) => option.text === 'json',
+    )?.value;
+
+    fireEvent.change(bodyTypeSelect, {
+      target: { value: fileValue },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('fileFieldName')).toBeInTheDocument();
+      expect(screen.getByLabelText('file')).toBeInTheDocument();
+    });
+
+    fireEvent.change(screen.getByRole('combobox', { name: 'bodyType' }), {
+      target: { value: jsonValue },
+    });
+
+    await waitFor(() => {
+      expect(screen.queryByLabelText('fileFieldName')).not.toBeInTheDocument();
+      expect(screen.queryByLabelText('file')).not.toBeInTheDocument();
+    });
+  });
+
+  it('loop-start 节点按 cycleType 显示循环对象、区间和树遍历字段', async () => {
+    const onUpdateConfig = vi.fn();
+
+    function Host() {
+      const [selectedNode, setSelectedNode] = React.useState(
+        createGatewayNode('loop-start', {
+          cycleType: 'forEach',
+          loopObject: 'items',
+          source: 'items',
+          rangeBegin: 1,
+          rangeEnd: 10,
+          rangeStep: 2,
+          traverseType: 'breadthFirst',
+          childrenField: 'nodes',
+        }),
+      );
+
+      return (
+        <GatewayConfigPanel
+          selectedNode={selectedNode}
+          onUpdateConfig={(nodeId, config, patch) => {
+            onUpdateConfig(nodeId, config, patch);
+            setSelectedNode((prev) => ({
+              ...prev,
+              data: {
+                ...prev.data,
+                ...(patch?.label ? { label: patch.label } : {}),
+                config,
+              },
+            }));
+          }}
+        />
+      );
+    }
+
+    render(<Host />);
+
+    expect(screen.getByLabelText('loopObject')).toBeInTheDocument();
+    expect(screen.getByLabelText('source')).toBeInTheDocument();
+    expect(screen.queryByLabelText('rangeBegin')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('childrenField')).not.toBeInTheDocument();
+
+    const cycleTypeSelect = screen.getByRole('combobox', {
+      name: 'cycleType',
+    }) as HTMLSelectElement;
+    const rangeValue = Array.from(cycleTypeSelect.options).find(
+      (option) => option.text === '区间循环',
+    )?.value;
+    const traverseTreeValue = Array.from(cycleTypeSelect.options).find(
+      (option) => option.text === '树遍历',
+    )?.value;
+
+    fireEvent.change(cycleTypeSelect, { target: { value: rangeValue } });
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('rangeBegin')).toBeInTheDocument();
+      expect(screen.getByLabelText('rangeEnd')).toBeInTheDocument();
+      expect(screen.queryByLabelText('loopObject')).not.toBeInTheDocument();
+      expect(onUpdateConfig).toHaveBeenLastCalledWith(
+        'node-loop-start',
+        expect.objectContaining({
+          cycleType: 'range',
+          loopObject: '',
+          source: '',
+          traverseType: 'depthFirst',
+          childrenField: 'children',
+        }),
+        undefined,
+      );
+    });
+
+    fireEvent.change(screen.getByRole('combobox', { name: 'cycleType' }), {
+      target: { value: traverseTreeValue },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('loopObject')).toBeInTheDocument();
+      expect(screen.getByLabelText('childrenField')).toBeInTheDocument();
+      expect(screen.getByRole('combobox', { name: 'traverseType' })).toBeInTheDocument();
+      expect(screen.queryByLabelText('rangeBegin')).not.toBeInTheDocument();
+    });
   });
 
   it('query 节点的 tableId 使用命令型下拉并回写元数据表 ID', async () => {
@@ -501,7 +907,9 @@ describe('GatewayConfigPanel', () => {
       />,
     );
 
-    const databaseSelect = screen.getByRole('combobox', { name: 'databaseId' }) as HTMLSelectElement;
+    const databaseSelect = screen.getByRole('combobox', {
+      name: 'databaseId',
+    }) as HTMLSelectElement;
     await waitFor(() => {
       expect(screen.getByRole('option', { name: '报表库 (mysql)' })).toBeInTheDocument();
     });
@@ -534,18 +942,20 @@ describe('GatewayConfigPanel', () => {
 
   it('节点真实诊断会落到具体字段，并显示必填星号与错误文案', () => {
     useDiagnosticStore.getState().replaceFileDiagnostics('gateway-api-1', {
-      gateway: [{
-        id: 'diag-table-id',
-        level: 'error',
-        code: 'GW_NODE_REQUIRED_query_tableId',
-        message: 'query 缺少必填配置：tableId',
-        file: { id: 'gateway-api-1', name: 'demo.api.json' },
-        anchors: {
-          fileId: 'gateway-api-1',
-          nodeId: 'node-query',
-          fieldKey: 'tableId',
+      gateway: [
+        {
+          id: 'diag-table-id',
+          level: 'error',
+          code: 'GW_NODE_REQUIRED_query_tableId',
+          message: 'query 缺少必填配置：tableId',
+          file: { id: 'gateway-api-1', name: 'demo.api.json' },
+          anchors: {
+            fileId: 'gateway-api-1',
+            nodeId: 'node-query',
+            fieldKey: 'tableId',
+          },
         },
-      }],
+      ],
     });
 
     render(

@@ -10,6 +10,7 @@ import net.locode.platform.resource.po.MetaColumn;
 import net.locode.platform.resource.po.MetaTable;
 import org.springframework.stereotype.Repository;
 
+import java.util.List;
 import java.util.Map;
 
 @Repository("metaTableDao")
@@ -18,6 +19,11 @@ public class MetaTableDao extends BaseDaoImpl<MetaTable, String> {
     public MetaTable getMetaTableByName(String serviceId, String tableName) {
         return this.getObjectByProperties(CollectionsOpt.createHashMap(
                 "serviceId", serviceId, "tableName", tableName));
+    }
+
+    public List<MetaTable> listMetaTableByNames(String serviceId, String [] tableNames) {
+        return this.listObjectsByProperties(CollectionsOpt.createHashMap(
+                "serviceId", serviceId, "tableName_in", tableNames));
     }
 
     public MetaTable getMetaTableWithColumnsById(String tableId) {

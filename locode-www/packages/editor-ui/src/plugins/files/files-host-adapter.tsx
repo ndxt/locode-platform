@@ -14,6 +14,7 @@ type WorkspaceFilesHostSource = Pick<
   | 'fsTree'
   | 'tabSnapshot'
   | 'dirtyFileIds'
+  | 'savingFileIds'
   | 'fileExplorerStatusText'
   | 'fileExplorerExpandedIds'
   | 'fileExplorerFocusedId'
@@ -73,6 +74,7 @@ export function createWorkspaceFilesHostAdapter(
       tree: workspace.fsTree,
       activeFileId,
       dirtyFileIds: workspace.dirtyFileIds,
+      savingFileIds: workspace.savingFileIds,
       ...(options?.problemCountByFileId
         ? { problemCountByFileId: options.problemCountByFileId }
         : {}),

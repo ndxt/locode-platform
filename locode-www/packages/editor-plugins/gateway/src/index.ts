@@ -46,8 +46,6 @@ export {
   getNodeInputs,
   getNodeOutputs,
   PORT_TYPE_COLORS,
-  GATEWAY_KIND_TO_COMPONENT_TYPE,
-  GATEWAY_COMPONENT_TYPE_TO_KIND,
 } from './types';
 export type { PortDataType, ContractPort } from './types';
 export { isPortTypeCompatible, isValidConnection } from './validation';

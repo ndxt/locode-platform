@@ -1,5 +1,9 @@
 import type { ColumnSchema, PropValue, SchemaNode } from '@shenbi/schema';
-import type { ComponentContract, ContractProp } from '../../../../packages/schema/types/contract.ts';
+import {
+  contractPropsToRecord,
+  type ComponentContract,
+  type ContractProp,
+} from '../../../../packages/schema/types/contract.ts';
 import * as schemaContractsModule from '../../../../packages/schema/contracts/index.ts';
 import { supportedComponents, supportedComponentList, supportedComponentSet } from './component-catalog.ts';
 
@@ -401,10 +405,11 @@ function sanitizePropsByContract(
   if (!contract?.props || !props || typeof props !== 'object') {
     return;
   }
+  const contractProps = contractPropsToRecord(contract.props);
 
   const sanitizedProps: Record<string, PropValue> = {};
   for (const [propName, propValue] of Object.entries(props)) {
-    const contractProp = contract.props[propName];
+    const contractProp = contractProps[propName];
     if (!contractProp) {
       pushDiagnostic(diagnostics, node.component, propName, propValue, 'drop', 'unknown prop');
       continue;

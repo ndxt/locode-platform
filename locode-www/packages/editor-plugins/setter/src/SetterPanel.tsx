@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   type ActionChain,
   type ColumnSchema,
@@ -8,11 +8,15 @@ import {
   type ContractEnumOption,
   type ContractProp,
   type ContractPropSetterConfig,
+  type ContractPropVisibilityContext,
   type ContractTypedValueKind,
   type LifecycleDef,
   type PageSchema,
   type SchemaNode,
   type WatcherDef,
+  contractPropsToRecord,
+  getContractPropEntries,
+  isContractPropVisible,
 } from '@shenbi/schema';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
 import { i18n, useTranslation } from '@shenbi/i18n';
@@ -244,6 +248,13 @@ type PropControlType = 'input' | 'select' | 'number' | 'checkbox' | 'textarea';
 type PropEntry = [string, ContractProp];
 type RuleObject = Record<string, unknown>;
 type EnumPrimitiveValue = string | number | boolean;
+type ContractStructuredColumn = NonNullable<ContractPropSetterConfig['columns']>[number];
+
+const EMPTY_CONTRACT_PROPS: Record<string, ContractProp> = {};
+
+type HiddenResetAction =
+  | { type: 'set'; value: unknown }
+  | { type: 'remove' };
 
 interface SelectOption {
   domValue: string;
@@ -381,6 +392,71 @@ function getNodePropCurrentValue(node: SchemaNode, propName: string, fallback: u
   return node.props?.[propName] ?? fallback;
 }
 
+function getNodePropsForVisibility(node: SchemaNode | undefined): Record<string, unknown> {
+  const props: Record<string, unknown> = {
+    ...(node?.props ?? {}),
+  };
+  if (node?.component === 'Table' && Array.isArray(node.columns)) {
+    props.columns = node.columns;
+  }
+  return props;
+}
+
+function getNodePropExplicitValue(
+  node: SchemaNode,
+  propName: string,
+): { exists: boolean; value: unknown } {
+  if (node.component === 'Table' && propName === 'columns' && Array.isArray(node.columns)) {
+    return { exists: true, value: node.columns };
+  }
+  if (node.props && Object.prototype.hasOwnProperty.call(node.props, propName)) {
+    return { exists: true, value: node.props[propName] };
+  }
+  return { exists: false, value: undefined };
+}
+
+function resolveHiddenResetAction(propMeta: ContractProp): HiddenResetAction | undefined {
+  if (propMeta.resetOnHidden === undefined || propMeta.resetOnHidden === false) {
+    return undefined;
+  }
+  if (propMeta.resetOnHidden === 'remove') {
+    return { type: 'remove' };
+  }
+  if (Object.prototype.hasOwnProperty.call(propMeta, 'default')) {
+    return { type: 'set', value: propMeta.default };
+  }
+  return { type: 'remove' };
+}
+
+function buildHiddenResetPatch(
+  entries: PropEntry[],
+  node: SchemaNode,
+  visibilityContext: ContractPropVisibilityContext,
+): Record<string, unknown> {
+  const patch: Record<string, unknown> = {};
+  for (const [propName, propMeta] of entries) {
+    if (isContractPropVisible(propMeta, visibilityContext)) {
+      continue;
+    }
+    const resetAction = resolveHiddenResetAction(propMeta);
+    if (!resetAction) {
+      continue;
+    }
+    const current = getNodePropExplicitValue(node, propName);
+    if (!current.exists) {
+      continue;
+    }
+    if (resetAction.type === 'remove') {
+      patch[propName] = undefined;
+      continue;
+    }
+    if (!isSameValue(current.value, resetAction.value)) {
+      patch[propName] = resetAction.value;
+    }
+  }
+  return patch;
+}
+
 function formatFormItemName(value: unknown): string {
   if (typeof value === 'string') {
     return value;
@@ -402,20 +478,6 @@ function parseFormItemName(raw: string, previousValue: unknown): string | string
       .filter((token) => token.length > 0);
   }
   return raw;
-}
-
-function isStructuredContractType(contractProp: ContractProp): boolean {
-  if (isCustomStructuredSetter(contractProp)) {
-    return true;
-  }
-  return (
-    contractProp.type === 'object'
-    || contractProp.type === 'array'
-    || contractProp.type === 'any'
-    || contractProp.type === 'function'
-    || contractProp.type === 'SchemaNode'
-    || contractProp.type === 'Expression'
-  );
 }
 
 function parsePropsPatch(raw: string): Record<string, unknown> {
@@ -524,7 +586,10 @@ function PropsSetter({
   const [showPropsJson, setShowPropsJson] = useState(false);
   const [propsJsonDraft, setPropsJsonDraft] = useState('{}');
   const [propsJsonError, setPropsJsonError] = useState<string | undefined>(undefined);
-  const propsRecord = contract?.props ?? {};
+  const propsRecord = useMemo(
+    () => contractPropsToRecord(contract?.props) ?? EMPTY_CONTRACT_PROPS,
+    [contract?.props],
+  );
 
   useEffect(() => {
     setDrafts({});
@@ -543,42 +608,51 @@ function PropsSetter({
     setPropsJsonError(undefined);
   }, [selectedNode?.id, selectedNode?.props, selectedNode?.columns, contract?.componentType]);
 
-  const sortedPropEntries = useMemo(
-    () =>
-      Object.entries(propsRecord).sort((a, b) => {
-        const aRequired = a[1].required ? 0 : 1;
-        const bRequired = b[1].required ? 0 : 1;
-        if (aRequired !== bRequired) {
-          return aRequired - bRequired;
-        }
-        return a[0].localeCompare(b[0]);
-      }),
-    [propsRecord],
+  const orderedPropEntries = useMemo(
+    () => getContractPropEntries(contract).map(({ key, prop }) => [key, prop] as PropEntry),
+    [contract],
   );
 
-  const groupedPropEntries = useMemo(() => {
-    const basic: PropEntry[] = [];
-    const structured: PropEntry[] = [];
-    for (const entry of sortedPropEntries) {
-      const [propName, propMeta] = entry;
+  const propsForVisibility = useMemo(
+    () => getNodePropsForVisibility(selectedNode),
+    [selectedNode],
+  );
+
+  const propVisibilityContext = useMemo<ContractPropVisibilityContext>(() => ({
+    props: propsForVisibility,
+    propsMeta: propsRecord,
+    defaultScope: 'props',
+    ...(schema ? { document: schema as unknown as Record<string, unknown> } : {}),
+  }), [propsForVisibility, propsRecord, schema]);
+
+  const visiblePropEntries = useMemo(
+    () => orderedPropEntries.filter(([, propMeta]) => (
+      isContractPropVisible(propMeta, propVisibilityContext)
+    )),
+    [propVisibilityContext, orderedPropEntries],
+  );
+
+  useEffect(() => {
+    if (!selectedNode || !onPatchProps) {
+      return;
+    }
+    const resetPatch = buildHiddenResetPatch(orderedPropEntries, selectedNode, propVisibilityContext);
+    if (Object.keys(resetPatch).length > 0) {
+      onPatchProps(resetPatch);
+    }
+  }, [onPatchProps, propVisibilityContext, selectedNode, orderedPropEntries]);
+
+  const propEntriesForRender = useMemo(() => {
+    const entries: PropEntry[] = [];
+    for (const entry of visiblePropEntries) {
+      const [propName] = entry;
       if (selectedNode?.component === 'Form.Item' && propName === 'required') {
         continue;
       }
-      if (
-        selectedNode?.component === 'Form.Item'
-        && (propName === 'label' || propName === 'name' || propName === 'rules')
-      ) {
-        basic.push(entry);
-        continue;
-      }
-      if (isStructuredContractType(propMeta)) {
-        structured.push(entry);
-      } else {
-        basic.push(entry);
-      }
+      entries.push(entry);
     }
-    return { basic, structured };
-  }, [selectedNode?.component, sortedPropEntries]);
+    return entries;
+  }, [selectedNode?.component, visiblePropEntries]);
 
   const commitPropChange = (propName: string, propMeta: ContractProp, next: unknown) => {
     if (!selectedNode) {
@@ -641,7 +715,7 @@ function PropsSetter({
       </SetterGroup>
 
       <SetterGroup title={t('panel.contractProps')}>
-        {sortedPropEntries.length === 0 && !showChildrenField ? (
+        {propEntriesForRender.length === 0 && !showChildrenField ? (
           <div className="text-[12px] text-text-secondary">{t('empty.noProps')}</div>
         ) : (
           <div className="flex flex-col gap-3">
@@ -679,30 +753,12 @@ function PropsSetter({
               />
             ) : null}
 
-            {groupedPropEntries.basic.length > 0 ? (
+            {propEntriesForRender.length > 0 ? (
               <PropsGroup
                 title={t('panel.basicProps')}
-                entries={groupedPropEntries.basic}
+                entries={propEntriesForRender}
                 selectedNode={selectedNode}
-                schema={schema}
-                drafts={drafts}
-                errors={errors}
-                fieldErrors={fieldErrors}
-                pluginContext={pluginContext}
-                variableOptions={variableOptions}
-                currentFileId={currentFileId}
-                onChangeDraft={(propName, next) => {
-                  setDrafts((prev) => ({ ...prev, [propName]: next }));
-                }}
-                onCommit={commitPropChange}
-              />
-            ) : null}
-
-            {groupedPropEntries.structured.length > 0 ? (
-              <PropsGroup
-                title={t('panel.structuralProps')}
-                entries={groupedPropEntries.structured}
-                selectedNode={selectedNode}
+                propsRecord={propsRecord}
                 schema={schema}
                 drafts={drafts}
                 errors={errors}
@@ -826,6 +882,7 @@ interface PropsGroupProps {
   title: string;
   entries: PropEntry[];
   selectedNode: SchemaNode;
+  propsRecord: Record<string, ContractProp>;
   schema?: PageSchema | undefined;
   drafts: Record<string, string>;
   errors: Record<string, string | undefined>;
@@ -841,6 +898,7 @@ function PropsGroup({
   title,
   entries,
   selectedNode,
+  propsRecord,
   schema,
   drafts,
   errors,
@@ -855,6 +913,11 @@ function PropsGroup({
     () => (pluginContext ? getPluginStorageAccess(pluginContext) : undefined),
     [pluginContext],
   );
+  const parentProps = useMemo(
+    () => getNodePropsForVisibility(selectedNode),
+    [selectedNode],
+  );
+  const documentValues = schema ? schema as unknown as Record<string, unknown> : undefined;
 
   return (
     <div className="flex flex-col gap-2">
@@ -985,6 +1048,9 @@ function PropsGroup({
                   propMeta={propMeta}
                   value={currentValue}
                   schema={schema}
+                  parentProps={parentProps}
+                  propsMeta={propsRecord}
+                  {...(documentValues ? { documentValues } : {})}
                   variableOptions={variableOptions}
                   canReset={canReset}
                   onReset={canReset ? () => onCommit(propName, propMeta, propMeta.default) : undefined}
@@ -1049,6 +1115,55 @@ function normalizeObjectArray(value: unknown): Array<Record<string, unknown>> {
   return value
     .filter((item): item is Record<string, unknown> => isRecord(item))
     .map((item) => ({ ...item }));
+}
+
+function buildRowMeta(columns: ContractStructuredColumn[]): Record<string, ContractProp> {
+  return Object.fromEntries(columns.map((column) => [column.key, column.prop]));
+}
+
+function normalizeRowsForHiddenColumnResets(
+  rows: Array<Record<string, unknown>>,
+  columns: ContractStructuredColumn[],
+  parentProps: Record<string, unknown>,
+  propsMeta: Record<string, ContractProp>,
+  documentValues: Record<string, unknown> | undefined,
+): { rows: Array<Record<string, unknown>>; changed: boolean } {
+  const rowMeta = buildRowMeta(columns);
+  let changed = false;
+  const nextRows = rows.map((row) => {
+    let nextRow = row;
+    for (const column of columns) {
+      const context: ContractPropVisibilityContext = {
+        props: parentProps,
+        propsMeta,
+        row,
+        rowMeta,
+        defaultScope: 'row',
+        ...(documentValues ? { document: documentValues } : {}),
+      };
+      if (isContractPropVisible(column.prop, context)) {
+        continue;
+      }
+      const resetAction = resolveHiddenResetAction(column.prop);
+      if (!resetAction || !Object.prototype.hasOwnProperty.call(nextRow, column.key)) {
+        continue;
+      }
+      if (nextRow === row) {
+        nextRow = { ...row };
+      }
+      if (resetAction.type === 'remove') {
+        delete nextRow[column.key];
+        changed = true;
+        continue;
+      }
+      if (!isSameValue(nextRow[column.key], resetAction.value)) {
+        nextRow[column.key] = resetAction.value;
+        changed = true;
+      }
+    }
+    return nextRow;
+  });
+  return { rows: nextRows, changed };
 }
 
 function normalizeStringArray(value: unknown): string[] {
@@ -1153,19 +1268,33 @@ function resolveTypedValueKind(
   return supportedKinds[0] ?? 'constant';
 }
 
-function resolveTypedValueRaw(value: unknown): string {
+function resolveTypedValueRaw(value: unknown, propMeta: ContractProp): string {
   if (isRecord(value) && typeof value.value === 'string') {
     return value.value;
   }
   if (typeof value === 'string') {
     return value;
   }
+  if (propMeta.type === 'number' && typeof value === 'number') {
+    return String(value);
+  }
   return '';
 }
 
-function buildTypedDirectValuePayload(kind: DirectTypedValueKind, raw: string): unknown {
-  if (kind === 'constant') {
+function buildTypedConstantPayload(propMeta: ContractProp, raw: string): unknown {
+  if (propMeta.type === 'any') {
     return raw;
+  }
+  return parseValueByContractType(raw, propMeta);
+}
+
+function buildTypedDirectValuePayload(
+  kind: DirectTypedValueKind,
+  raw: string,
+  propMeta: ContractProp,
+): unknown {
+  if (kind === 'constant') {
+    return buildTypedConstantPayload(propMeta, raw);
   }
   return {
     __type__: kind,
@@ -1302,7 +1431,7 @@ function TypedValueField({
   const required = propMeta.required;
   const supportedKinds = useMemo(() => resolveTypedValueKinds(setter), [setter]);
   const currentKind = resolveTypedValueKind(value, supportedKinds);
-  const currentRawValue = resolveTypedValueRaw(value);
+  const currentRawValue = resolveTypedValueRaw(value, propMeta);
   const currentListRows = useMemo(() => normalizeTypedValueListAsMapRows(value), [value]);
   const [draftValue, setDraftValue] = useState(currentRawValue);
 
@@ -1311,7 +1440,7 @@ function TypedValueField({
   }, [currentRawValue, currentKind]);
 
   const commitDirectDraft = (kind: DirectTypedValueKind, nextRawValue: string) => {
-    onCommit(buildTypedDirectValuePayload(kind, nextRawValue));
+    onCommit(buildTypedDirectValuePayload(kind, nextRawValue, propMeta));
   };
 
   const commitListRows = (nextRows: TypedValueListAsMapRow[]) => {
@@ -1370,6 +1499,7 @@ function TypedValueField({
 
       {currentKind === 'constant' ? (
         <input
+          type={propMeta.type === 'number' ? 'number' : 'text'}
           aria-label={propKey}
           value={draftValue}
           readOnly={readOnly}
@@ -1586,6 +1716,9 @@ function ContractStructuredField({
   propMeta,
   value,
   schema,
+  parentProps,
+  propsMeta,
+  documentValues,
   variableOptions,
   canReset,
   onReset,
@@ -1596,6 +1729,9 @@ function ContractStructuredField({
   propMeta: ContractProp;
   value: unknown;
   schema?: PageSchema | undefined;
+  parentProps: Record<string, unknown>;
+  propsMeta: Record<string, ContractProp>;
+  documentValues?: Record<string, unknown> | undefined;
   variableOptions: VariableOption[] | undefined;
   canReset: boolean | undefined;
   onReset: (() => void) | undefined;
@@ -1607,6 +1743,40 @@ function ContractStructuredField({
   const required = propMeta.required;
   const readOnly = Boolean(setter?.readOnly);
   const variableValue = resolveStructuredDraftValue(value, propMeta.default);
+  const lastObjectListResetSignature = useRef<string | undefined>(undefined);
+  const objectListState = useMemo(() => {
+    if (setterType !== 'keyValueList' && setterType !== 'objectList') {
+      return undefined;
+    }
+    const rows = normalizeObjectArray(value ?? propMeta.default);
+    const columns = setter?.columns ?? [];
+    const normalized = normalizeRowsForHiddenColumnResets(
+      rows,
+      columns,
+      parentProps,
+      propsMeta,
+      documentValues,
+    );
+    return {
+      rows: normalized.rows,
+      columns,
+      rowTemplate: setter?.rowTemplate ?? {},
+      changed: normalized.changed,
+    };
+  }, [documentValues, parentProps, propMeta.default, propsMeta, setter, setterType, value]);
+
+  useEffect(() => {
+    if (!objectListState?.changed || readOnly) {
+      lastObjectListResetSignature.current = undefined;
+      return;
+    }
+    const resetSignature = formatValue(objectListState.rows, '');
+    if (lastObjectListResetSignature.current === resetSignature) {
+      return;
+    }
+    lastObjectListResetSignature.current = resetSignature;
+    onCommit(objectListState.rows);
+  }, [objectListState, onCommit, readOnly]);
 
   if (setterType === 'typedValue') {
     return (
@@ -1793,9 +1963,10 @@ function ContractStructuredField({
   }
 
   if (setterType === 'keyValueList' || setterType === 'objectList') {
-    const rows = normalizeObjectArray(value ?? propMeta.default);
-    const columns = setter?.columns ?? [];
-    const rowTemplate = setter?.rowTemplate ?? {};
+    const rows = objectListState?.rows ?? [];
+    const columns = objectListState?.columns ?? [];
+    const rowTemplate = objectListState?.rowTemplate ?? {};
+    const rowMeta = buildRowMeta(columns);
     return (
       <div className="flex flex-col gap-2 rounded border border-border-ide p-2 bg-bg-canvas">
         <div className="flex items-center justify-between">
@@ -1825,7 +1996,14 @@ function ContractStructuredField({
         {rows.length === 0 ? <div className="text-[11px] text-text-secondary">No rows</div> : null}
         {rows.map((row, rowIndex) => (
           <div key={buildStructuredFieldId(label, rowIndex)} className="rounded border border-border-ide p-2 bg-bg-sidebar flex flex-col gap-2">
-            {columns.map((column) => {
+            {columns.filter((column) => isContractPropVisible(column.prop, {
+              props: parentProps,
+              propsMeta,
+              row,
+              rowMeta,
+              defaultScope: 'row',
+              ...(documentValues ? { document: documentValues } : {}),
+            })).map((column) => {
               const columnValue = row[column.key] ?? column.prop.default;
               const columnControlType = resolvePropControlType(column.prop, columnValue);
               const rawColumnValue = formatValue(columnValue, column.prop.default);

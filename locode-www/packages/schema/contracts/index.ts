@@ -34,13 +34,13 @@ import {
   layoutContentContract,
   layoutFooterContract,
   layoutSiderContract,
-} from './layout';
-import { containerContract, pageEmbedContract } from './container';
-import { modelContract } from './model';
+} from './page/layout';
+import { containerContract, pageEmbedContract } from './page/layout';
+import { modelContract } from './page/layout';
 
-import { rowContract, colContract } from './grid';
+import { rowContract, colContract } from './page/layout';
 
-import { spaceContract, spaceCompactContract } from './space';
+import { spaceContract, spaceCompactContract } from './page/layout';
 
 import {
   dividerContract,
@@ -48,25 +48,25 @@ import {
   masonryContract,
   splitterContract,
   splitterPanelContract,
-} from './divider-flex';
+} from './page/layout';
 
 // ================== General ==================
-import { buttonContract } from './button';
+import { buttonContract } from './page/general';
 
 import {
   floatButtonContract,
   floatButtonGroupContract,
   floatButtonBackTopContract,
-} from './float-button';
+} from './page/general';
 
 import {
   typographyTextContract,
   typographyTitleContract,
   typographyParagraphContract,
-} from './typography';
+} from './page/general';
 
 // ================== Navigation ==================
-import { tabsContract, tabPaneContract } from './tabs';
+import { tabsContract, tabPaneContract } from './page/navigation';
 
 import {
   anchorContract,
@@ -75,13 +75,13 @@ import {
   menuContract,
   paginationContract,
   stepsContract,
-} from './navigation';
+} from './page/navigation';
 
 // ================== Data Entry ==================
-import { inputContract } from './input';
-import { selectContract } from './select';
-import { formContract } from './form';
-import { formItemContract } from './form-item';
+import { inputContract } from './page/data-entry';
+import { selectContract } from './page/data-entry';
+import { formContract } from './page/data-entry';
+import { formItemContract } from './page/data-entry';
 
 import {
   autoCompleteContract,
@@ -89,14 +89,14 @@ import {
   checkboxContract,
   checkboxGroupContract,
   colorPickerContract,
-} from './data-entry-1';
+} from './page/data-entry';
 
 import {
   datePickerContract,
   rangePickerContract,
   timePickerContract,
   inputNumberContract,
-} from './data-entry-2';
+} from './page/data-entry';
 
 import {
   radioContract,
@@ -105,20 +105,20 @@ import {
   sliderContract,
   switchContract,
   mentionsContract,
-} from './data-entry-3';
+} from './page/data-entry';
 
 import {
   transferContract,
   treeSelectContract,
   uploadContract,
   uploadDraggerContract,
-} from './data-entry-4';
+} from './page/data-entry';
 
 // ================== Data Display ==================
-import { cardContract } from './card';
-import { tableContract } from './table';
-import { treeContract, treeNodeContract, directoryTreeContract } from './tree';
-import { descriptionsContract, descriptionsItemContract } from './descriptions';
+import { cardContract } from './page/data-display';
+import { tableContract } from './page/data-display';
+import { treeContract, treeNodeContract, directoryTreeContract } from './page/data-display';
+import { descriptionsContract, descriptionsItemContract } from './page/data-display';
 
 import {
   avatarContract,
@@ -130,7 +130,7 @@ import {
   collapseContract,
   collapsePanelContract,
   emptyContract,
-} from './data-display-1';
+} from './page/data-display';
 
 import {
   imageContract,
@@ -146,11 +146,11 @@ import {
   timelineItemContract,
   tooltipContract,
   tourContract,
-} from './data-display-2';
+} from './page/data-display';
 
 // ================== Feedback ==================
-import { modalContract } from './modal';
-import { drawerContract } from './drawer';
+import { modalContract } from './page/feedback';
+import { drawerContract } from './page/feedback';
 
 import {
   alertContract,
@@ -163,7 +163,7 @@ import {
   skeletonImageContract,
   spinContract,
   watermarkContract,
-} from './feedback';
+} from './page/feedback';
 
 // ================== Other ==================
 import {
@@ -171,7 +171,7 @@ import {
   appContract,
   configProviderContract,
   backTopContract,
-} from './other';
+} from './page/other';
 
 // ================== Charts ==================
 import {
@@ -181,44 +181,13 @@ import {
   chartAreaContract,
   chartPieContract,
   chartGaugeContract,
-} from './charts';
+} from './page/charts';
 
 // ================== Re-exports ==================
-export * from './layout';
-export * from './container';
-export * from './grid';
-export * from './space';
-export * from './divider-flex';
-export * from './button';
-export * from './float-button';
-export * from './typography';
-export * from './tabs';
-export * from './navigation';
-export * from './input';
-export * from './select';
-export * from './form';
-export * from './form-item';
-export * from './data-entry-1';
-export * from './data-entry-2';
-export * from './data-entry-3';
-export * from './data-entry-4';
-export * from './card';
-export * from './table';
-export * from './tree';
-export * from './descriptions';
-export * from './data-display-1';
-export * from './data-display-2';
-export * from './modal';
-export * from './drawer';
-export * from './feedback';
-export * from './other';
-export * from './charts';
-
-// ================== Model ==================
-export * from './model';
+export * from './page';
 
 // ================== Gateway ==================
-export * from './gateway-contracts';
+export * from './gateway';
 
 // ================== Action Contracts ==================
 export * from './action-contracts';

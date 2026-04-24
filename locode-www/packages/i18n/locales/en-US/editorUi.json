@@ -257,6 +257,7 @@
   "editorTabs": {
     "unsaved": "Unsaved",
     "unsavedTooltip": "Unsaved (Ctrl+S to save)",
+    "saving": "Saving...",
     "close": "Close",
     "closeOthers": "Close Others",
     "closeSaved": "Close Saved",

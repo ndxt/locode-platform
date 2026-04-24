@@ -33,4 +33,23 @@ describe('EditorTabs', () => {
     expect(screen.getByText('Page 1')).toHaveClass('italic');
     expect(container.querySelector('span.w-2.h-2.rounded-full.bg-text-secondary')).not.toBeNull();
   });
+
+  it('renders saving tabs with a pending indicator instead of the dirty dot', () => {
+    const { container } = render(
+      <EditorTabs
+        tabs={[{
+          fileId: 'page-1',
+          filePath: '/page-1.page.json',
+          fileType: 'page',
+          fileName: 'Page 1',
+          isDirty: true,
+        }]}
+        activeTabId="page-1"
+        savingFileIds={new Set(['page-1'])}
+      />,
+    );
+
+    expect(screen.getByTestId('editor-tab-saving-indicator')).toBeInTheDocument();
+    expect(container.querySelector('span.w-2.h-2.rounded-full.bg-text-secondary')).toBeNull();
+  });
 });

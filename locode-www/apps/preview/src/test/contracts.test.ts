@@ -4,9 +4,14 @@ import { describe, expect, it } from 'vitest';
 import {
   builtinContracts,
   builtinContractMap,
+  contractPropsToRecord,
   getBuiltinContract,
 } from '@shenbi/schema';
 import type { ComponentContract } from '@shenbi/schema';
+
+function propsOf(contract: ComponentContract) {
+  return contractPropsToRecord(contract.props);
+}
 
 describe('contracts/runtime verification', () => {
   it('builtinContracts 数量应不小于 Step1 基线', () => {
@@ -99,9 +104,10 @@ describe('contracts/Step1 组件覆盖', () => {
 describe('contracts/props 结构验证', () => {
   it('Button 契约 props 正确', () => {
     const button = getBuiltinContract('Button') as ComponentContract;
-    expect(button.props?.type?.type).toBe('enum');
-    expect(button.props?.type?.enum).toContain('primary');
-    expect(button.props?.loading?.type).toBe('boolean');
+    const props = propsOf(button);
+    expect(props.type?.type).toBe('enum');
+    expect(props.type?.enum).toContain('primary');
+    expect(props.loading?.type).toBe('boolean');
     expect(button.events?.onClick).toBeDefined();
     expect(button.children?.type).toBe('mixed');
   });
@@ -109,51 +115,57 @@ describe('contracts/props 结构验证', () => {
   it('Layout.Sider 契约有折叠事件', () => {
     const sider = getBuiltinContract('Layout.Sider') as ComponentContract;
     expect(sider.events?.onCollapse).toBeDefined();
-    expect(sider.props?.collapsible?.type).toBe('boolean');
+    expect(propsOf(sider).collapsible?.type).toBe('boolean');
   });
 
   it('Table 契约有 onChange 事件', () => {
     const table = getBuiltinContract('Table') as ComponentContract;
     expect(table.events?.onChange).toBeDefined();
-    expect(table.props?.dataSource?.type).toBe('array');
-    expect(table.props?.columns?.type).toBe('array');
+    const props = propsOf(table);
+    expect(props.dataSource?.type).toBe('array');
+    expect(props.columns?.type).toBe('array');
   });
 
   it('Tabs 契约有 items 配置', () => {
     const tabs = getBuiltinContract('Tabs') as ComponentContract;
-    expect(tabs.props?.items?.type).toBe('array');
-    expect(tabs.props?.type?.enum).toContain('line');
+    const props = propsOf(tabs);
+    expect(props.items?.type).toBe('array');
+    expect(props.type?.enum).toContain('line');
     expect(tabs.events?.onChange).toBeDefined();
   });
 
   it('Tree 契约有 treeData 配置', () => {
     const tree = getBuiltinContract('Tree') as ComponentContract;
-    expect(tree.props?.treeData?.type).toBe('array');
-    expect(tree.props?.checkable?.type).toBe('boolean');
+    const props = propsOf(tree);
+    expect(props.treeData?.type).toBe('array');
+    expect(props.checkable?.type).toBe('boolean');
     expect(tree.events?.onSelect).toBeDefined();
     expect(tree.events?.onCheck).toBeDefined();
   });
 
   it('Drawer 契约有 open 属性', () => {
     const drawer = getBuiltinContract('Drawer') as ComponentContract;
-    expect(drawer.props?.open?.type).toBe('boolean');
-    expect(drawer.props?.placement?.enum).toContain('right');
+    const props = propsOf(drawer);
+    expect(props.open?.type).toBe('boolean');
+    expect(props.placement?.enum).toContain('right');
     expect(drawer.events?.onClose).toBeDefined();
   });
 
   it('Descriptions 契约正确', () => {
     const desc = getBuiltinContract('Descriptions') as ComponentContract;
-    expect(desc.props?.bordered?.type).toBe('boolean');
-    expect(desc.props?.column?.default).toBe(3);
+    const props = propsOf(desc);
+    expect(props.bordered?.type).toBe('boolean');
+    expect(props.column?.default).toBe(3);
     expect(desc.children?.type).toBe('nodes');
   });
 
   it('废弃属性标记正确', () => {
     const drawer = getBuiltinContract('Drawer') as ComponentContract;
-    expect(drawer.props?.width?.deprecated).toBe(true);
-    expect(drawer.props?.height?.deprecated).toBe(true);
+    const drawerProps = propsOf(drawer);
+    expect(drawerProps.width?.deprecated).toBe(true);
+    expect(drawerProps.height?.deprecated).toBe(true);
     
     const tabs = getBuiltinContract('Tabs') as ComponentContract;
-    expect(tabs.props?.tabPosition?.deprecated).toBe(true);
+    expect(propsOf(tabs).tabPosition?.deprecated).toBe(true);
   });
 });

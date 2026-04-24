@@ -1,5 +1,5 @@
-import type { ComponentContract } from '@shenbi/schema';
-import { gatewayContracts, gatewayContractByKind, GATEWAY_COMPONENT_TYPE_TO_KIND } from '@shenbi/schema';
+import type { GatewayNodeContract } from '@shenbi/schema';
+import { gatewayContracts, gatewayContractByKind } from '@shenbi/schema';
 import type { PaletteAsset, PaletteAssetGroup } from '@shenbi/editor-ui';
 import type { GatewayNodeKind } from '../types';
 import { getContractInputs, getContractOutputs } from '../types';
@@ -16,18 +16,13 @@ const LOOP_CHILD_KINDS: GatewayNodeKind[] = [
   'loop-continue',
 ];
 
-function contractToKind(contract: ComponentContract): string {
-  return GATEWAY_COMPONENT_TYPE_TO_KIND[contract.componentType as keyof typeof GATEWAY_COMPONENT_TYPE_TO_KIND]
-    ?? contract.componentType;
-}
-
 function buildGatewayNodeAsset(
-  contract: ComponentContract,
+  contract: GatewayNodeContract,
   groupId: string,
   groupName: string,
   overrides: Partial<PaletteAsset> = {},
 ): PaletteAsset {
-  const kind = contractToKind(contract);
+  const kind = contract.nodeType;
   const inputs = getContractInputs(contract);
   const outputs = getContractOutputs(contract);
   const canBridge = inputs.length > 0 && outputs.length > 0;
@@ -130,14 +125,6 @@ const GATEWAY_GROUPS: Record<string, GatewayGroupConfig> = {
       buildGatewayNodeAsset(endContract, 'endpoints', '入口 / 出口'),
     ],
   },
-  data: {
-    name: '数据',
-    assets: [
-      buildGatewayNodeAsset(gatewayContractByKind['data-definition']!, 'data', '数据'),
-      buildGatewayNodeAsset(gatewayContractByKind['metadata']!, 'data', '数据'),
-      buildGatewayNodeAsset(gatewayContractByKind['sql-query']!, 'data', '数据'),
-    ],
-  },
   flow: {
     name: '流程控制',
     assets: [
@@ -148,6 +135,7 @@ const GATEWAY_GROUPS: Record<string, GatewayGroupConfig> = {
   database: {
     name: '数据库',
     assets: [
+      buildGatewayNodeAsset(gatewayContractByKind['sql-query']!, 'database', '数据库'),
       buildGatewayNodeAsset(gatewayContractByKind['query']!, 'database', '数据库'),
       buildGatewayNodeAsset(gatewayContractByKind['update']!, 'database', '数据库'),
       buildGatewayNodeAsset(gatewayContractByKind['sql-run']!, 'database', '数据库'),

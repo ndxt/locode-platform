@@ -1,5 +1,16 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { X, FileCode, Workflow, Database, BookOpen, ChevronLeft, ChevronRight, Plug, Activity } from 'lucide-react';
+import {
+  X,
+  FileCode,
+  Workflow,
+  Database,
+  BookOpen,
+  ChevronLeft,
+  ChevronRight,
+  Plug,
+  Activity,
+  Loader2,
+} from 'lucide-react';
 import type { FileType, TabState } from '@shenbi/editor-core';
 import { useTranslation } from '@shenbi/i18n';
 
@@ -27,6 +38,7 @@ export interface EditorTabsProps {
   /** Multi-tab mode */
   tabs?: TabState[] | undefined;
   activeTabId?: string | undefined;
+  savingFileIds?: Set<string> | undefined;
   onActivateTab?: ((fileId: string) => void) | undefined;
   onCloseTab?: ((fileId: string) => void) | undefined;
   onCloseOtherTabs?: ((fileId: string) => void) | undefined;
@@ -50,6 +62,7 @@ function TabItem({
   icon: Icon,
   active = false,
   isDirty = false,
+  isSaving = false,
   problemCount = 0,
   dragging = false,
   dropSide,
@@ -68,6 +81,7 @@ function TabItem({
   icon: React.ComponentType<{ size: number; className?: string }>;
   active?: boolean;
   isDirty?: boolean;
+  isSaving?: boolean;
   problemCount?: number;
   dragging?: boolean;
   dropSide?: 'left' | 'right' | null;
@@ -89,7 +103,13 @@ function TabItem({
         ${active ? 'bg-bg-editor text-text-primary' : 'bg-bg-panel text-text-secondary hover:bg-hover-bg hover:text-text-primary'}
         ${dragging ? 'opacity-50' : ''}
       `}
-      title={isDirty ? `${label} - ${t('editorTabs.unsaved')}` : label}
+      title={
+        isSaving
+          ? `${label} - ${t('editorTabs.saving')}`
+          : isDirty
+            ? `${label} - ${t('editorTabs.unsaved')}`
+            : label
+      }
       onClick={onClick}
       onAuxClick={onAuxClick}
       onContextMenu={onContextMenu}
@@ -114,14 +134,26 @@ function TabItem({
       ) : null}
       {onClose ? (
         <div className="w-[18px] h-[18px] flex items-center justify-center shrink-0">
-          {isDirty && (
+          {isSaving ? (
+            <span data-testid="editor-tab-saving-indicator" title={t('editorTabs.saving')}>
+              <Loader2 size={12} className="animate-spin text-primary" />
+            </span>
+          ) : isDirty ? (
             <span
               className="w-2 h-2 rounded-full bg-text-secondary group-hover:hidden"
               title={t('editorTabs.unsavedTooltip')}
             />
-          )}
+          ) : null}
           <div
-            className={`p-0.5 rounded-sm hover:bg-bg-activity-bar ${isDirty ? 'hidden group-hover:block' : (active ? 'opacity-100' : 'opacity-0 group-hover:opacity-100')}`}
+            className={`p-0.5 rounded-sm hover:bg-bg-activity-bar ${
+              isSaving
+                ? 'hidden'
+                : isDirty
+                  ? 'hidden group-hover:block'
+                  : active
+                    ? 'opacity-100'
+                    : 'opacity-0 group-hover:opacity-100'
+            }`}
             onClick={(e) => {
               e.stopPropagation();
               onClose();
@@ -130,6 +162,14 @@ function TabItem({
             <X size={12} />
           </div>
         </div>
+      ) : isSaving ? (
+        <span
+          className="shrink-0"
+          data-testid="editor-tab-saving-indicator"
+          title={t('editorTabs.saving')}
+        >
+          <Loader2 size={12} className="animate-spin text-primary" />
+        </span>
       ) : isDirty ? (
         <span
           className="w-2 h-2 rounded-full bg-text-secondary shrink-0"
@@ -146,6 +186,7 @@ export function EditorTabs({
   label,
   tabs,
   activeTabId,
+  savingFileIds,
   onActivateTab,
   onCloseTab,
   onCloseOtherTabs,
@@ -274,6 +315,7 @@ export function EditorTabs({
                 icon={Icon}
                 active={tab.fileId === activeTabId}
                 isDirty={tab.isDirty}
+                isSaving={savingFileIds?.has(tab.fileId) ?? false}
                 problemCount={problemCountByFileId?.[tab.fileId] ?? 0}
                 dragging={dragIndex === index}
                 dropSide={ds}

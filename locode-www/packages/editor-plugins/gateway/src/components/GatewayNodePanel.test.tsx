@@ -41,8 +41,12 @@ describe('GatewayNodePanel', () => {
     expect(screen.getByText('入口 / 出口')).toBeInTheDocument();
     expect(screen.getByText('数据处理')).toBeInTheDocument();
     expect(screen.getByText('流程控制')).toBeInTheDocument();
+    expect(screen.queryByText('数据')).not.toBeInTheDocument();
     expect(screen.queryByText('开始')).not.toBeInTheDocument();
+    expect(screen.queryByText('数据定义')).not.toBeInTheDocument();
+    expect(screen.queryByText('元数据')).not.toBeInTheDocument();
     expect(screen.getByText('返回结果')).toBeInTheDocument();
+    expect(screen.getByText('SQL 查询')).toBeInTheDocument();
     expect(screen.getByText('循环')).toBeInTheDocument();
   });
 

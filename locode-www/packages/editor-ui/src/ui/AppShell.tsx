@@ -122,6 +122,7 @@ interface AppShellProps {
   /** Multi-tab mode */
   tabs?: TabState[] | undefined;
   activeTabId?: string | undefined;
+  savingFileIds?: Set<string> | undefined;
   onActivateTab?: ((fileId: string) => void) | undefined;
   onCloseTab?: ((fileId: string) => void) | undefined;
   onCloseOtherTabs?: ((fileId: string) => void) | undefined;
@@ -412,6 +413,7 @@ export function AppShell({
   hoveredNodeSchemaId,
   tabs,
   activeTabId,
+  savingFileIds,
   onActivateTab,
   onCloseTab,
   onCloseOtherTabs,
@@ -2413,6 +2415,7 @@ export function AppShell({
             label={schemaName ?? undefined}
             tabs={tabs}
             activeTabId={activeTabId}
+            savingFileIds={savingFileIds}
             problemCountByFileId={problemCountByFileId}
             onActivateTab={onActivateTab}
             onCloseTab={onCloseTab}

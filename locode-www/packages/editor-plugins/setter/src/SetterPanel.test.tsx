@@ -3,7 +3,13 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
 import type { ComponentContract, PageSchema, SchemaNode } from '@shenbi/schema';
-import { buttonContract, formItemContract, tableContract, tagContract } from '@shenbi/schema';
+import {
+  buttonContract,
+  defineContractProps,
+  formItemContract,
+  tableContract,
+  tagContract,
+} from '@shenbi/schema';
 import { VariableSelectInput } from '@shenbi/expression-input';
 import { SetterPanel } from './SetterPanel';
 
@@ -58,6 +64,249 @@ describe('SetterPanel/Props contract-driven controls', () => {
     fireEvent.change(typeSelect, { target: { value: linkOptionValue } });
 
     expect(onPatchProps).toHaveBeenCalledWith({ type: 'link' });
+  });
+
+  it('按 contract.props 数组顺序渲染，条件隐藏后不重排剩余字段', () => {
+    const contract: ComponentContract = {
+      componentType: 'Demo.Ordered',
+      version: '1.0.0',
+      props: defineContractProps([
+        { key: 'zField', prop: { type: 'string', default: '' } },
+        { key: 'requiredField', prop: { type: 'string', default: '', required: true } },
+        { key: 'aField', prop: { type: 'string', default: '' } },
+        { key: 'gate', prop: { type: 'boolean', default: false } },
+        {
+          key: 'hiddenField',
+          prop: {
+            type: 'string',
+            default: '',
+            dependsOn: { field: 'gate', value: true },
+          },
+        },
+      ]),
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={{
+          id: 'ordered-1',
+          component: 'Demo.Ordered',
+          props: { zField: '', requiredField: '', aField: '', gate: false },
+        }}
+        contract={contract}
+        onPatchProps={vi.fn()}
+        activeTab="props"
+      />,
+    );
+
+    const zField = screen.getByLabelText('zField');
+    const requiredField = screen.getByLabelText('requiredField');
+    const aField = screen.getByLabelText('aField');
+    const gate = screen.getByLabelText('gate');
+
+    expect(screen.queryByLabelText('hiddenField')).not.toBeInTheDocument();
+    expect(zField.compareDocumentPosition(requiredField) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(requiredField.compareDocumentPosition(aField) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(aField.compareDocumentPosition(gate) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('按 ContractProp.dependsOn 与旧 setter.dependsOn 控制属性可见性', () => {
+    const contract: ComponentContract = {
+      componentType: 'Demo.Conditional',
+      version: '1.0.0',
+      props: defineContractProps({
+        enabled: { type: 'boolean', default: false },
+        mode: { type: 'string', default: 'simple' },
+        fallback: { type: 'boolean', default: false },
+        hidden: { type: 'boolean', default: false },
+        legacy: {
+          type: 'string',
+          default: '',
+          setter: { type: 'text', dependsOn: 'enabled' },
+        },
+        eqField: {
+          type: 'string',
+          default: '',
+          dependsOn: { field: 'mode', value: 'advanced' },
+        },
+        allField: {
+          type: 'string',
+          default: '',
+          dependsOn: { all: ['enabled', { field: 'mode', value: 'advanced' }] },
+        },
+        anyField: {
+          type: 'string',
+          default: '',
+          dependsOn: { any: [{ field: 'mode', value: 'advanced' }, { field: 'fallback', value: true }] },
+        },
+        notField: {
+          type: 'string',
+          default: '',
+          dependsOn: { not: { field: 'hidden', value: true } },
+        },
+      }),
+    };
+
+    const { rerender } = render(
+      <SetterPanel
+        selectedNode={{
+          id: 'conditional-1',
+          component: 'Demo.Conditional',
+          props: { enabled: false, mode: 'simple', fallback: false, hidden: false },
+        }}
+        contract={contract}
+        onPatchProps={vi.fn()}
+        activeTab="props"
+      />,
+    );
+
+    expect(screen.queryByLabelText('legacy')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('eqField')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('allField')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('anyField')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('notField')).toBeInTheDocument();
+
+    rerender(
+      <SetterPanel
+        selectedNode={{
+          id: 'conditional-1',
+          component: 'Demo.Conditional',
+          props: { enabled: true, mode: 'advanced', fallback: false, hidden: true },
+        }}
+        contract={contract}
+        onPatchProps={vi.fn()}
+        activeTab="props"
+      />,
+    );
+
+    expect(screen.getByLabelText('legacy')).toBeInTheDocument();
+    expect(screen.getByLabelText('eqField')).toBeInTheDocument();
+    expect(screen.getByLabelText('allField')).toBeInTheDocument();
+    expect(screen.getByLabelText('anyField')).toBeInTheDocument();
+    expect(screen.queryByLabelText('notField')).not.toBeInTheDocument();
+  });
+
+  it('隐藏属性按 resetOnHidden 写回默认值或删除值', async () => {
+    const onPatchProps = vi.fn();
+    const contract: ComponentContract = {
+      componentType: 'Demo.Reset',
+      version: '1.0.0',
+      props: defineContractProps({
+        enabled: { type: 'boolean', default: false },
+        resetDefault: {
+          type: 'string',
+          default: 'safe',
+          dependsOn: { field: 'enabled', value: true },
+          resetOnHidden: 'default',
+        },
+        resetRemove: {
+          type: 'string',
+          dependsOn: { field: 'enabled', value: true },
+          resetOnHidden: 'remove',
+        },
+        keep: {
+          type: 'string',
+          default: '',
+          dependsOn: { field: 'enabled', value: true },
+        },
+      }),
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={{
+          id: 'reset-1',
+          component: 'Demo.Reset',
+          props: {
+            enabled: false,
+            resetDefault: 'custom',
+            resetRemove: 'legacy',
+            keep: 'retained',
+          },
+        }}
+        contract={contract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+      />,
+    );
+
+    await waitFor(() => {
+      expect(onPatchProps).toHaveBeenCalledWith({
+        resetDefault: 'safe',
+        resetRemove: undefined,
+      });
+    });
+  });
+
+  it('objectList 行字段按 row scope 隐藏并重置隐藏列', async () => {
+    const onPatchProps = vi.fn();
+    const contract: ComponentContract = {
+      componentType: 'Demo.Rows',
+      version: '1.0.0',
+      props: defineContractProps({
+        items: {
+          type: 'array',
+          default: [],
+          setter: {
+            type: 'objectList',
+            rowTemplate: { kind: 'text', text: '', amount: 0, secret: '' },
+            columns: [
+              { key: 'kind', label: 'Kind', prop: { type: 'string', default: 'text' } },
+              {
+                key: 'text',
+                label: 'Text',
+                prop: { type: 'string', default: '', dependsOn: { field: 'kind', value: 'text' } },
+              },
+              {
+                key: 'amount',
+                label: 'Amount',
+                prop: {
+                  type: 'number',
+                  default: 0,
+                  dependsOn: { field: 'kind', value: 'number' },
+                  resetOnHidden: 'default',
+                },
+              },
+              {
+                key: 'secret',
+                label: 'Secret',
+                prop: {
+                  type: 'string',
+                  dependsOn: { field: 'kind', value: 'secret' },
+                  resetOnHidden: 'remove',
+                },
+              },
+            ],
+          },
+        },
+      }),
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={{
+          id: 'rows-1',
+          component: 'Demo.Rows',
+          props: {
+            items: [{ kind: 'text', text: 'hello', amount: 5, secret: 'legacy' }],
+          },
+        }}
+        contract={contract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+      />,
+    );
+
+    expect(screen.getByLabelText('items-0-kind')).toBeInTheDocument();
+    expect(screen.getByLabelText('items-0-text')).toBeInTheDocument();
+    expect(screen.queryByLabelText('items-0-amount')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('items-0-secret')).not.toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(onPatchProps).toHaveBeenCalledWith({
+        items: [{ kind: 'text', text: 'hello', amount: 0 }],
+      });
+    });
   });
 
   it('Button 文本 children 会通过独立通道回写', () => {
@@ -169,7 +418,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
     const contract: ComponentContract = {
       componentType: 'Gateway.ApiMeta',
       version: '1.0.0',
-      props: {
+      props: defineContractProps({
         logLevel: {
           type: 'enum',
           default: 1,
@@ -179,7 +428,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
             { value: 7, label: 'Debug' },
           ],
         },
-      },
+      }),
     };
     const selectedNode: SchemaNode = {
       id: 'api-meta-1',
@@ -226,7 +475,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
     const contract: ComponentContract = {
       componentType: 'Gateway.Query',
       version: '1.0.0',
-      props: {
+      props: defineContractProps({
         tableId: {
           type: 'string',
           default: '',
@@ -235,7 +484,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
             commandId: 'locode.database.listMetadataTableOptions',
           },
         },
-      },
+      }),
     };
     const selectedNode: SchemaNode = {
       id: 'query-command-enum-1',
@@ -303,7 +552,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
     const contract: ComponentContract = {
       componentType: 'Gateway.SqlRun',
       version: '1.0.0',
-      props: {
+      props: defineContractProps({
         databaseId: {
           type: 'string',
           default: '',
@@ -312,7 +561,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
             commandId: 'locode.database.listBoundResourceOptions',
           },
         },
-      },
+      }),
     };
     const selectedNode: SchemaNode = {
       id: 'sql-run-command-enum-1',
@@ -344,7 +593,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
     const contract: ComponentContract = {
       componentType: 'Gateway.Query',
       version: '1.0.0',
-      props: {
+      props: defineContractProps({
         tableId: {
           type: 'string',
           default: '',
@@ -353,7 +602,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
             commandId: 'locode.database.listMetadataTableOptions',
           },
         },
-      },
+      }),
     };
     const selectedNode: SchemaNode = {
       id: 'query-command-enum-2',
@@ -384,7 +633,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
     const contract: ComponentContract = {
       componentType: 'Gateway.Query',
       version: '1.0.0',
-      props: {
+      props: defineContractProps({
         tableId: {
           type: 'string',
           default: '',
@@ -394,7 +643,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
             commandId: 'locode.database.listMetadataTableOptions',
           },
         },
-      },
+      }),
     };
     const selectedNode: SchemaNode = {
       id: 'query-command-enum-required-empty',
@@ -433,7 +682,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
     const contract: ComponentContract = {
       componentType: 'Gateway.Query',
       version: '1.0.0',
-      props: {
+      props: defineContractProps({
         tableId: {
           type: 'string',
           default: '',
@@ -442,7 +691,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
             commandId: 'locode.database.listMetadataTableOptions',
           },
         },
-      },
+      }),
     };
     const selectedNode: SchemaNode = {
       id: 'query-command-enum-3',
@@ -470,14 +719,14 @@ describe('SetterPanel/Props contract-driven controls', () => {
     const contract: ComponentContract = {
       componentType: 'Gateway.Query',
       version: '1.0.0',
-      props: {
+      props: defineContractProps({
         tableId: {
           type: 'string',
           default: '',
           required: true,
           description: '元数据表 ID',
         },
-      },
+      }),
     };
     const selectedNode: SchemaNode = {
       id: 'query-1',
@@ -575,7 +824,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
     const contract: ComponentContract = {
       componentType: 'Gateway.End',
       version: '1.0.0',
-      props: {
+      props: defineContractProps({
         returnData: {
           type: 'any',
           default: '',
@@ -585,7 +834,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
             allowCustomVariable: false,
           },
         },
-      },
+      }),
     };
     const selectedNode: SchemaNode = {
       id: 'gateway-end-constant',
@@ -611,11 +860,139 @@ describe('SetterPanel/Props contract-driven controls', () => {
     expect(onPatchProps).toHaveBeenCalledWith({ returnData: 'result.changed' });
   });
 
+  it('typedValue number 字段默认按数字常量回显，并回写 number', () => {
+    const onPatchProps = vi.fn();
+    const contract: ComponentContract = {
+      componentType: 'Gateway.Query',
+      version: '1.0.0',
+      props: defineContractProps({
+        pageNo: {
+          type: 'number',
+          default: 1,
+          setter: {
+            type: 'typedValue',
+            valueKinds: ['constant', 'template', 'variable'],
+          },
+        },
+      }),
+    };
+    const selectedNode: SchemaNode = {
+      id: 'gateway-query-page',
+      component: 'Gateway.Query',
+      props: {},
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={contract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+      />,
+    );
+
+    expect(screen.getByLabelText('pageNo-typed-kind')).toHaveValue('constant');
+    const input = screen.getByLabelText('pageNo') as HTMLInputElement;
+    expect(input.type).toBe('number');
+    expect(input).toHaveValue(1);
+
+    fireEvent.change(input, { target: { value: '3' } });
+    fireEvent.blur(input);
+
+    expect(onPatchProps).toHaveBeenCalledWith({ pageNo: 3 });
+  });
+
+  it('typedValue number 字段切换 template/variable 时保留结构化值', async () => {
+    const onPatchProps = vi.fn();
+    const contract: ComponentContract = {
+      componentType: 'Gateway.Query',
+      version: '1.0.0',
+      props: defineContractProps({
+        pageNo: {
+          type: 'number',
+          default: 1,
+          setter: {
+            type: 'typedValue',
+            valueKinds: ['constant', 'template', 'variable'],
+            allowCustomVariable: false,
+          },
+        },
+      }),
+    };
+
+    function Host() {
+      const [selectedNode, setSelectedNode] = useState<SchemaNode>({
+        id: 'gateway-query-page-switch',
+        component: 'Gateway.Query',
+        props: { pageNo: 2 },
+      });
+      return (
+        <SetterPanel
+          selectedNode={selectedNode}
+          contract={contract}
+          onPatchProps={(patch) => {
+            onPatchProps(patch);
+            setSelectedNode((prev) => ({
+              ...prev,
+              props: {
+                ...(prev.props ?? {}),
+                ...patch,
+              },
+            }));
+          }}
+          variableOptions={[
+            {
+              label: '请求页码 (params.pageNo)',
+              path: 'params.pageNo',
+              rawValue: 'params.pageNo',
+              category: 'gateway',
+              status: 'available',
+            },
+          ]}
+          activeTab="props"
+        />
+      );
+    }
+
+    render(<Host />);
+
+    fireEvent.change(screen.getByLabelText('pageNo-typed-kind'), {
+      target: { value: 'template' },
+    });
+
+    expect(onPatchProps).toHaveBeenLastCalledWith({
+      pageNo: {
+        __type__: 'template',
+        value: '2',
+      },
+    });
+
+    fireEvent.change(screen.getByLabelText('pageNo-typed-kind'), {
+      target: { value: 'variable' },
+    });
+
+    await waitFor(() => {
+      expect(screen.getByLabelText('pageNo-typed-kind')).toHaveValue('variable');
+    });
+
+    fireEvent.focus(screen.getByLabelText('pageNo'));
+    const optionButtons = await screen.findAllByRole('button', { name: /请求页码 \(params\.pageNo\)/ });
+    const pageNoOption = optionButtons.find((button) => button.className.includes('var-select__menu-item'));
+    fireEvent.mouseDown(pageNoOption!);
+
+    expect(onPatchProps).toHaveBeenLastCalledWith({
+      pageNo: {
+        __type__: 'variable',
+        value: 'params.pageNo',
+      },
+    });
+  });
+
   it('typedValue 会自动识别旧的 template/variable 值类型', async () => {
     const contract: ComponentContract = {
       componentType: 'Gateway.End',
       version: '1.0.0',
-      props: {
+      props: defineContractProps({
         returnData: {
           type: 'any',
           default: '',
@@ -625,7 +1002,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
             allowCustomVariable: false,
           },
         },
-      },
+      }),
     };
 
     const { rerender } = render(
@@ -690,7 +1067,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
     const contract: ComponentContract = {
       componentType: 'Gateway.End',
       version: '1.0.0',
-      props: {
+      props: defineContractProps({
         returnData: {
           type: 'any',
           default: '',
@@ -700,7 +1077,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
             allowCustomVariable: false,
           },
         },
-      },
+      }),
     };
 
     function Host() {
@@ -776,7 +1153,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
     const contract: ComponentContract = {
       componentType: 'Gateway.End',
       version: '1.0.0',
-      props: {
+      props: defineContractProps({
         returnData: {
           type: 'any',
           default: '',
@@ -786,7 +1163,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
             allowCustomVariable: false,
           },
         },
-      },
+      }),
     };
 
     function Host() {
@@ -843,7 +1220,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
     expect(onPatchProps).not.toHaveBeenCalled();
   });
 
-  it('Props 按基础属性与结构属性分组展示', () => {
+  it('Props 按 contract 顺序展示结构化字段', () => {
     const selectedNode: SchemaNode = {
       id: 'table-2',
       component: 'Table',
@@ -862,7 +1239,20 @@ describe('SetterPanel/Props contract-driven controls', () => {
     );
 
     expect(screen.getByText('基础属性')).toBeInTheDocument();
-    expect(screen.getByText('结构属性')).toBeInTheDocument();
+    expect(screen.queryByText('结构属性')).not.toBeInTheDocument();
+
+    const rowKey = screen.getByTitle('rowKey');
+    const dataSource = screen.getByTitle('dataSource');
+    const columns = screen.getByText('columns');
+    const loading = screen.getByTitle('loading');
+    const bordered = screen.getByTitle('bordered');
+    const pagination = screen.getByTitle('pagination');
+
+    expect(rowKey.compareDocumentPosition(dataSource) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(dataSource.compareDocumentPosition(columns) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(columns.compareDocumentPosition(loading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(loading.compareDocumentPosition(bordered) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(bordered.compareDocumentPosition(pagination) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
   it('高级属性 JSON 视图可回写 props patch', () => {
@@ -1090,13 +1480,13 @@ describe('SetterPanel/Props contract-driven controls', () => {
     const contract: ComponentContract = {
       componentType: 'Gateway.Append',
       version: '1.0.0',
-      props: {
+      props: defineContractProps({
         targetData: {
           type: 'object',
           default: { __type__: 'rightValue', value: '' },
           setter: { type: 'rightValue' },
         },
-      },
+      }),
     };
     const selectedNode: SchemaNode = {
       id: 'gateway-append-1',
@@ -1127,7 +1517,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
     const contract: ComponentContract = {
       componentType: 'Gateway.Query',
       version: '1.0.0',
-      props: {
+      props: defineContractProps({
         queryParams: {
           type: 'any',
           default: {
@@ -1142,7 +1532,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
             ],
           },
         },
-      },
+      }),
     };
     const selectedNode: SchemaNode = {
       id: 'gateway-query-1',
@@ -1173,7 +1563,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
     const contract: ComponentContract = {
       componentType: 'Gateway.Query',
       version: '1.0.0',
-      props: {
+      props: defineContractProps({
         queryParams: {
           type: 'any',
           default: {
@@ -1189,7 +1579,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
             ],
           },
         },
-      },
+      }),
     };
 
     function Host() {
@@ -1260,13 +1650,13 @@ describe('SetterPanel/Props contract-driven controls', () => {
     const contract: ComponentContract = {
       componentType: 'Gateway.Append',
       version: '1.0.0',
-      props: {
+      props: defineContractProps({
         fieldMap: {
           type: 'object',
           default: {},
           setter: { type: 'mapTable' },
         },
-      },
+      }),
     };
     function Host() {
       const [selectedNode, setSelectedNode] = useState<SchemaNode>({
@@ -1309,13 +1699,13 @@ describe('SetterPanel/Props contract-driven controls', () => {
     const contract: ComponentContract = {
       componentType: 'Gateway.Check',
       version: '1.0.0',
-      props: {
+      props: defineContractProps({
         ruleRefTableMate: {
           type: 'array',
           default: [],
           setter: { type: 'stringList' },
         },
-      },
+      }),
     };
     function Host() {
       const [selectedNode, setSelectedNode] = useState<SchemaNode>({

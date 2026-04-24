@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { builtinContracts } from '../types';
+import { builtinContracts, contractPropsToRecord, getContractPropEntries } from '../types';
 import antdGolden from './antd-api-golden.json';
 
 /**
@@ -58,7 +58,7 @@ describe('Ant Design API Alignment', () => {
             goldenData.props as Record<string, unknown>,
           )) {
             it(`should have prop "${propName}"`, () => {
-              const hasProp = contract.props?.[propName] !== undefined;
+              const hasProp = contractPropsToRecord(contract.props)[propName] !== undefined;
 
               // 检查是否已弃用
               const isDeprecated =
@@ -85,7 +85,7 @@ describe('Ant Design API Alignment', () => {
 
         // 检查多余 Props（契约中有但 golden 中没有）
         if (contract.props) {
-          for (const propName of Object.keys(contract.props)) {
+          for (const { key: propName } of getContractPropEntries(contract)) {
             it(`prop "${propName}" should be in golden`, () => {
               const inGolden = goldenData.props?.[propName] !== undefined;
 
@@ -148,7 +148,7 @@ describe('Ant Design API Alignment', () => {
                 const goldenDeprecated = (propDef as { deprecated: boolean })
                   .deprecated;
                 const contractDeprecated =
-                  contract.props?.[propName]?.deprecated ?? false;
+                  contractPropsToRecord(contract.props)[propName]?.deprecated ?? false;
 
                 if (goldenDeprecated !== contractDeprecated) {
                   warnMismatch(
@@ -178,7 +178,7 @@ describe('Ant Design API Alignment', () => {
       for (const [propName, propDef] of Object.entries(
         (goldenData.props ?? {}) as Record<string, unknown>,
       )) {
-        const contractProp = contract.props[propName];
+        const contractProp = contractPropsToRecord(contract.props)[propName];
 
         if (
           typeof propDef === 'object' &&

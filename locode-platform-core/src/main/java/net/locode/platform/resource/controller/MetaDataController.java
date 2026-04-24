@@ -178,8 +178,22 @@ public class MetaDataController extends BaseController {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         String databaseId = tablesDesc.getString("databaseId");
         String[] tableNames = StringBaseOpt.objectToStringArray(tablesDesc.get("tableNames"));
+        if(tableNames == null || tableNames.length == 0){
+            return;
+        }
         applicationResourcesManager.assertResourcePower(databaseId, currentUser.getUserCode());
         metaDataManager.syncDb(databaseId, currentUser.getUserCode(), tableNames );
+    }
+
+    @Operation(summary = "反向工程接口，反向工程数据库中所有的表")
+    @PostMapping("/syncDatabase/{databaseId}")
+    @WrapUpResponseBody
+    public void syncDatabaseMateData(
+            @Parameter(description = "数据库ID", required = true) @PathVariable String databaseId,
+            HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        applicationResourcesManager.assertResourcePower(databaseId, currentUser.getUserCode());
+        metaDataManager.syncDb(databaseId, currentUser.getUserCode(), null);
     }
 
     @Operation(summary = "获取数据库中指定表的元数据（含字段）")

@@ -57,6 +57,7 @@ export function usePreviewWorkspaceState({
     generationLockReasonFallback: 'AI 正在生成此页面，当前页为只读预览。',
     statusNoActiveFile: filesT('status.noActiveFile'),
     statusUnsavedShort: filesT('status.unsavedShort'),
+    statusSavingShort: filesT('status.savingShort'),
     statusAutoSaved: filesT('status.autoSaved'),
     statusSavedShort: filesT('status.savedShort'),
   }), [previewT, filesT]);

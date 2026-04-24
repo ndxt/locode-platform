@@ -51,6 +51,8 @@ public class MetadataQueryOperation implements BizOperation {
      * queryType : "查询类别： get | list ",
      * desensitize :"true|false, 结果是否脱敏处理",
      * withChildrenDeep : "级联查询深度，queryType = get",
+     * pageNo : "页码",
+     * pageSize : "每页记录数",
      * isReturnPageInfo: "true|false, 是否返回分页数据 queryType = list",
      * isAppendRequestParams: "true|false, 是否添加请求参数",
      * queryParams:{

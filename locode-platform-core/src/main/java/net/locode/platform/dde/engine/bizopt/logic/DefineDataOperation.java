@@ -33,16 +33,23 @@ public class DefineDataOperation  implements BizOperation {
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
-        String jsonValue = bizOptNode.getStringParam(varTrans, "jsonValue", null);
-        if (StringUtils.isNotEmpty(jsonValue)){
-            Object data =
-                    JSONTransformer.transformer(jsonValue.startsWith("{") || jsonValue.startsWith("[") ?
-                            JSON.parse(jsonValue) : jsonValue, varTrans);
-            bizModel.putDataSet(bizOptNode.getId(), data);
-        }else {
+        Object jsonValue = bizOptNode.getParam(varTrans, "jsonValue");
+        if(jsonValue == null) {
             return BizOptUtil.createResponseData(0, 1,
                     ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                     messageSource.getMessage("error.701.field_is_blank", new String[]{"SetsName"}, dataOptContext.getLocale()));
+        }
+        if(jsonValue instanceof String jsonString){
+            if (StringUtils.isNotEmpty(jsonString)) {
+                Object data =
+                        JSONTransformer.transformer(jsonString.startsWith("{") || jsonString.startsWith("[") ?
+                                JSON.parse(jsonString) : jsonString, varTrans);
+                bizModel.putDataSet(bizOptNode.getId(), data);
+            }
+        } else {
+            Object data =
+                    JSONTransformer.transformer(jsonValue, varTrans);
+            bizModel.putDataSet(bizOptNode.getId(), data);
         }
         return BizOptUtil.createResponseSuccessData(1);
     }
