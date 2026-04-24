@@ -1,16 +1,34 @@
 import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
 import type { GatewayNodeContract } from '../shared';
-import { propEntry, textProp, numberProp, booleanProp, enumProp, enumOption } from '../props';
+import {
+  propEntry,
+  textProp,
+  numberProp,
+  booleanProp,
+  enumProp,
+  enumOption,
+  variableProp,
+  typedValueSetter, charsetProp
+} from '../props';
 
 export const csvWriteProps: ContractProps = [
-  propEntry('data', numberProp('数据源，支持列表或单个对象', { default: 0 })),
-  propEntry('fileName', textProp('CSV 文件名（可选，支持模板变量）', { default: '' })),
+  propEntry('data', variableProp('数据集名.变量名', {
+    default: '', required: true,
+    setter: typedValueSetter({
+      valueKinds: ['variable', 'template'],
+    }),
+  })),
+  propEntry('fileName', textProp('CSV 文件名（可选，支持模板变量）', {
+    default: '', required: true,
+    setter: typedValueSetter({
+      valueKinds: ['constant', 'template'],
+    }),
+  })),
   propEntry(
     'charset',
-    enumProp(
+    charsetProp(
       'UTF-8 | GBK | GB2312 CSV 文件编码',
-      [enumOption('UTF-8', 'UTF-8'), enumOption('GBK', 'GBK'), enumOption('GB2312', 'GB2312')],
-      { setter: 'enum' },
+      { default: 'UTF-8', setter: 'enum' },
     ),
   ),
   propEntry('firstRowAsHeader', booleanProp('true | false 是否第一行是标题行', { default: false })),

@@ -1,21 +1,37 @@
 import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
 import type { GatewayNodeContract } from '../shared';
-import { propEntry, textProp, numberProp, booleanProp, enumProp, enumOption } from '../props';
+import {
+  propEntry,
+  fileProp,
+  numberProp,
+  booleanProp,
+  enumProp,
+  enumOption,
+  typedValueSetter,
+  charsetProp
+} from '../props';
 
 export const csvReadProps: ContractProps = [
-  propEntry('file', textProp('CSV 文件数据源', { default: '' })),
-  propEntry(
-    'charset',
-    enumProp(
-      'UTF-8 | GBK | GB2312 CSV 文件编码',
-      [enumOption('UTF-8', 'UTF-8'), enumOption('GBK', 'GBK'), enumOption('GB2312', 'GB2312')],
-      { setter: 'enum' },
-    ),
-  ),
-  propEntry('firstRowAsHeader', booleanProp('true | false 是否第一行是标题行', { default: false })),
+  propEntry('file', fileProp('CSV 文件数据源', {
+    default: '', required: true,
+    setter: typedValueSetter({
+      valueKinds: ['fileId', 'variable'],
+    }),
+  })),
+  propEntry('firstRowAsHeader', booleanProp('true | false 是否第一行是标题行', { default: true })),
   propEntry(
     'header',
-    numberProp('column1,column2,column3 CSV 文件的列名，多个列用逗号分隔', { default: 1 }),
+    numberProp('column1,column2,column3 CSV 文件的列名，多个列用逗号分隔', {
+      default: 1,
+      dependsOn: {field: 'firstRowAsHeader', op: "truthy"},
+    }),
+  ),
+  propEntry(
+    'charset',
+    charsetProp(
+      'UTF-8 | GBK | GB2312 CSV 文件编码',
+      { default: 'UTF-8', setter: 'enum' },
+    ),
   ),
 ];
 

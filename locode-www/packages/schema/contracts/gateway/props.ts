@@ -71,7 +71,7 @@ export function readOnlyMirrorProp(description: string, defaultValue: string): C
   };
 }
 
-export function variableProp(description: string): ContractProp {
+export function variableProp(description: string, options: Partial<ContractProp> = {}): ContractProp {
   return {
     type: 'object',
     default: {
@@ -83,10 +83,11 @@ export function variableProp(description: string): ContractProp {
       type: 'variable',
       placeholder: '数据集名.变量名',
     },
+    ...options,
   };
 }
 
-export function templateProp(description: string): ContractProp {
+export function templateProp(description: string, options: Partial<ContractProp> = {}): ContractProp {
   return {
     type: 'object',
     default: {
@@ -98,6 +99,7 @@ export function templateProp(description: string): ContractProp {
       type: 'expression',
       placeholder: '支持模板语法 ${变量名} 或 ${数据集名.字段名} 和表达式 =变量名+数据集名.字段名',
     },
+    ...options,
   };
 }
 
@@ -271,6 +273,18 @@ const gatewayNodeLogLevelOptions = [
   enumOption('info', 'Info'),
   enumOption('debug', 'Debug'),
 ];
+
+const charsetOptions = [
+  enumOption('UTF-8', 'UTF-8'),
+  enumOption('GBK', 'GBK'),
+  enumOption('GB2312', 'GB2312'),
+  enumOption('ISO-8859-1', 'ISO-8859-1'),
+  enumOption('US-ASCII', 'US-ASCII'),
+];
+
+export function charsetProp(description = '文件编码', options: Partial<ContractProp> = {}): ContractProp {
+  return enumProp(description, charsetOptions, { setter: 'enum', ...options });
+}
 
 export const gatewayCommonNodeProps: ContractProps = [
   propEntry('name', textProp('节点名称，用于生成后台节点 name。', { default: '' })),
