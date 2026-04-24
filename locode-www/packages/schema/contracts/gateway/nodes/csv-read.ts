@@ -5,15 +5,13 @@ import {
   fileProp,
   numberProp,
   booleanProp,
-  enumProp,
-  enumOption,
   typedValueSetter,
   charsetProp
 } from '../props';
 
 export const csvReadProps: ContractProps = [
   propEntry('file', fileProp('CSV 文件数据源', {
-    default: '', required: true,
+    required: true,
     setter: typedValueSetter({
       valueKinds: ['fileId', 'variable'],
     }),

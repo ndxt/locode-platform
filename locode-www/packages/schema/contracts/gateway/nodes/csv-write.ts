@@ -5,21 +5,20 @@ import {
   textProp,
   numberProp,
   booleanProp,
-  enumProp,
-  enumOption,
   variableProp,
-  typedValueSetter, charsetProp
+  typedValueSetter,
+  charsetProp
 } from '../props';
 
 export const csvWriteProps: ContractProps = [
   propEntry('data', variableProp('数据集名.变量名', {
-    default: '', required: true,
+    required: true,
     setter: typedValueSetter({
       valueKinds: ['variable', 'template'],
     }),
   })),
   propEntry('fileName', textProp('CSV 文件名（可选，支持模板变量）', {
-    default: '', required: true,
+    required: true,
     setter: typedValueSetter({
       valueKinds: ['constant', 'template'],
     }),

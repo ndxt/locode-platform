@@ -1,9 +1,14 @@
 import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
 import type { GatewayNodeContract } from '../shared';
-import {propEntry, readOnlyMirrorProp, textProp} from '../props';
+import {enumOption, enumProp, propEntry, readOnlyMirrorProp, textProp} from '../props';
 
 export const loopContinueProps: ContractProps = [
-   propEntry('endType', textProp('跳出当前循环步骤进入下一个循环', { default: 'continue' })),
+   propEntry('endType',
+     enumProp(
+     '进入下一个循环',
+       [enumOption('continue', 'continue')],
+       { default: 'continue', setter: 'enum' },
+   )),
 ];
 
 export const loopContinueContract: GatewayNodeContract = {

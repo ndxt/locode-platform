@@ -194,32 +194,6 @@ export function stringListProp(
   };
 }
 
-// 字符串列表选择属性 - 用于静态选项列表的场景
-// 选项在代码中预定义，支持多选，结果用逗号分隔
-// 示例：stringListSelectProp('选择状态', [
-//   enumOption('active', '激活'),
-//   enumOption('inactive', '停用'),
-// ], true)
-export function stringListSelectProp(
-  description: string,
-  enumOptions: ContractEnumOption[],
-  multiSelect = true,
-  options: Partial<ContractProp> = {},
-): ContractProp {
-  return {
-    type: 'array',
-    default: [],
-    description,
-    setter: {
-      type: 'stringListSelect',
-      options: enumOptions,
-      multiSelect,
-      separator: ',',
-    },
-    ...options,
-  };
-}
-
 export function expressionStringProp(
   description: string,
   defaultValue = '',

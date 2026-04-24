@@ -4,7 +4,7 @@ import {propEntry, textProp, expressionStringProp, typedValueProp, typedValueSet
 
 export const createFlowProps: ContractProps = [
   propEntry('flowCode', textProp('要创建的流程代码，必填', {
-      default: '', required: true,
+      required: true,
       setter: typedValueSetter({
         valueKinds: ['constant', 'template'],
       }),
@@ -13,13 +13,12 @@ export const createFlowProps: ContractProps = [
   propEntry('flowOptId', templateProp('业务主键，必填', { default: '=', required: true })),
   propEntry('flowOptTag', templateProp('业务标签，用于查询，非必填', { default: '=' })),
   propEntry('unitCode', textProp('业务所属机构、单位，非必填',  {
-    default: '',
     setter: typedValueSetter({
       valueKinds: ['constant', 'template'],
     }),
   })),
   propEntry('userCode', textProp('创建人员，必填',  {
-    default: '', required: true,
+    required: true,
     setter: typedValueSetter({
       valueKinds: ['constant', 'template'],
     }),

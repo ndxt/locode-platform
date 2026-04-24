@@ -42,7 +42,7 @@ public class EncryptOperation  implements BizOperation {
      *     "__type__": "variable",
      *     "value": "数据集名.变量名"
      * },
-     * encryptObject: "加密对象：field ｜ file ｜ dataSet ： 字段｜文件｜数据集",
+     * encryptObject: "加密对象：field ｜ file ｜ data ： 字段｜文件｜数据",
      * plainField: "待加密的字段 cipherType = filed",
      * cipherField: "加密后的添加的密文字段 cipherType = filed",
      * algorithm : "加密算法：AES | SM2 | SM4 | AES_CBC | SM4_CBC",
@@ -66,11 +66,11 @@ public class EncryptOperation  implements BizOperation {
         //AES / SM4 / AES_CBC (CBC)  / SM4(EBC) / SM4_CBC(CBC)
         String algorithm = bizOptNode.getStringParam(varTrans, "algorithm", "AES");
         String password = bizOptNode.getStringParam(varTrans, "password", "");
-        String encryptObject = bizOptNode.getStringParam(varTrans, "encryptObject", "dataSet");
+        String encryptObject = bizOptNode.getStringParam(varTrans, "encryptObject", "data");
         // raw hex base64
         String encodeType = bizOptNode.getStringParam(varTrans, "encodeType", "raw");
-        //解密数据 cipherData ，整个数据集 dataSet
-        if("dataSet".equals(encryptObject)) {
+        //解密数据 cipherData ，数据 data
+        if("data".equals(encryptObject)) {
             byte[] cipherText = encryptData(JSON.toJSONString(cipherData).getBytes(StandardCharsets.UTF_8), algorithm, password);
             bizModel.putDataSet(bizOptNode.getId(), encodeBytes(cipherText, encodeType).getRight());
             return BizOptUtil.createResponseSuccessData(1);

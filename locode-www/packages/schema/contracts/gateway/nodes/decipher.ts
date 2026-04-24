@@ -1,22 +1,32 @@
 import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
 import type { GatewayNodeContract } from '../shared';
-import { propEntry, textProp, enumProp, enumOption, variableProp } from '../props';
+import {propEntry, textProp, enumProp, enumOption, variableProp, typedValueSetter} from '../props';
 
 export const decipherProps: ContractProps = [
-  propEntry('data', variableProp('数据集名.变量名')),
+  propEntry('data', variableProp('数据集名.变量名', {
+    required: true,
+    setter: typedValueSetter({
+      valueKinds: ['variable', 'template'],
+    }),
+  })),
   propEntry(
     'decipherObject',
     enumProp(
-      '解密对象：field ｜ file ｜ dataSet ： 字段｜文件｜数据集',
-      [enumOption('字段', '字段'), enumOption('文件', '文件'), enumOption('数据集', '数据集')],
+      '解密对象：field ｜ file ｜ data ： 字段｜文件｜数据',
+      [ enumOption('data', '数据'),
+        enumOption('file', '文件'),
+        enumOption('field', '字段')],
       { setter: 'enum' },
     ),
   ),
-  propEntry('cipherField', textProp('待解密的字段 decipherObject = field', { default: '' })),
-  propEntry(
-    'plainField',
-    textProp('解密后的添加的明文字段 decipherObject = field', { default: '' }),
-  ),
+  propEntry('cipherField', textProp('待解密的字段', {
+    required: true,
+    dependsOn: { field: 'decipherObject', value: 'field' },
+  })),
+  propEntry('plainField',  textProp('解密后的添加的明文字段', {
+      required: true,
+      dependsOn: { field: 'decipherObject', value: 'field' },
+  })),
   propEntry(
     'algorithm',
     enumProp(
@@ -33,17 +43,19 @@ export const decipherProps: ContractProps = [
   ),
   propEntry(
     'password',
-    enumProp(
-      '密码 algorithm = AES_CBC | SM4_CBC 密码长度为32bytes',
-      [enumOption('AES_CBC', 'AES_CBC'), enumOption('SM4_CBC', 'SM4_CBC')],
-      { setter: 'enum' },
-    ),
-  ),
+    textProp('密码 algorithm = AES_CBC | SM4_CBC 密码长度为32bytes', {
+      required: true,
+      setter: typedValueSetter({
+        valueKinds: ['constant', 'template'],
+      }),
+    })),
   propEntry(
     'encodeType',
     enumProp(
       '编码方式：raw | base64 | hex，默认raw',
-      [enumOption('raw', 'raw'), enumOption('base64', 'base64'), enumOption('hex', 'hex')],
+      [ enumOption('raw', 'raw'),
+        enumOption('base64', 'base64'),
+        enumOption('hex', 'hex')],
       { default: 'raw', setter: 'enum' },
     ),
   ),

@@ -12,7 +12,7 @@ import {
 
 export const crossTableProps: ContractProps = [
   propEntry('data', variableProp('数据集名.变量名', {
-    default: '', required: true,
+    required: true,
     setter: typedValueSetter({
       valueKinds: ['variable', 'template'],
     }),

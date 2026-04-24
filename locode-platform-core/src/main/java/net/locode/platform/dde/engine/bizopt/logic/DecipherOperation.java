@@ -42,7 +42,7 @@ public class DecipherOperation implements BizOperation {
      *     "__type__": "variable",
      *     "value": "数据集名.变量名"
      * },
-     * decipherObject: "解密对象：field ｜ file ｜ dataSet ： 字段｜文件｜数据集",
+     * decipherObject: "解密对象：field ｜ file ｜ data ： 字段｜文件｜数据集",
      * cipherField: "待解密的字段 cipherType = field",
      * encodeType ： "待解密的字段 编码方式 raw | base64 | hex"
      * plainField: "解密后的添加的明文字段 cipherType = filed",
@@ -64,12 +64,12 @@ public class DecipherOperation implements BizOperation {
                     messageSource.getMessage("dde.604.data_source_not_found", null, dataOptContext.getLocale()));
         }
         //AES / SM4
-        String cipherObject = bizOptNode.getStringParam(varTrans, "decipherObject", "dataSet");
+        String cipherObject = bizOptNode.getStringParam(varTrans, "decipherObject", "data");
         String encodeType = bizOptNode.getStringParam(varTrans, "encodeType", "raw");
         String algorithm = bizOptNode.getStringParam(varTrans, "algorithm", "AES");
         String password = bizOptNode.getStringParam(varTrans, "password", "");
-        //解密数据 cipherData ，整个数据集 dataSet
-        if("dataSet".equals(cipherObject)) {
+        //解密数据 cipherData ，数据 data
+        if("data".equals(cipherObject)) {
             byte[] cipherBytes = decodeBytes(cipherData, encodeType);
             byte[] objectText = decipherBytes(cipherBytes, algorithm, password);
             //整个数据集都是以json形式存储的

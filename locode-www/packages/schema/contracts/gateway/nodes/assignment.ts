@@ -29,7 +29,6 @@ export const assignmentProps: ContractProps = [
   ),
   propEntry('property', {
     type: 'string',
-    default: '',
     setter: {
       type: 'text',
     },
@@ -43,7 +42,6 @@ export const assignmentProps: ContractProps = [
   }),
   propEntry('data', {
     type: 'any',
-    default: '',
     required: true,
     description: '根据描述语言生成新的数据集',
     setter: typedValueSetter({
