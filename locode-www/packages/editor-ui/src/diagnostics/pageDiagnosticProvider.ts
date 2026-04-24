@@ -39,6 +39,7 @@ import {
   getMissingContextTypeRefFields,
   readContextTypeRefSnapshot,
 } from './context-type-resolver';
+import { analyzePageContextReferences } from '../panels/context-reference-count';
 
 interface PageReferenceIndex {
   stateRoots: Set<string>;
@@ -648,11 +649,12 @@ function createDiagnostic(
   schemaPath: string | undefined,
   anchors?: EditorDiagnosticAnchor | undefined,
   typeContext?: EditorDiagnostic['typeContext'] | undefined,
+  level: EditorDiagnostic['level'] = 'error',
 ): EditorDiagnostic {
   const id = [context.file.id, code, schemaPath ?? '', reference, scope].join(':');
   return {
     id,
-    level: 'error',
+    level,
     code,
     message,
     file: context.file,
@@ -665,6 +667,59 @@ function createDiagnostic(
       page,
     },
   };
+}
+
+function collectUnusedContextReferenceDiagnostics(
+  context: DiagnosticProviderContext,
+  schema: PageSchema,
+  page: string,
+  diagnostics: Map<string, EditorDiagnostic>,
+): void {
+  const report = analyzePageContextReferences(schema);
+  const targets = [
+    {
+      kind: 'state',
+      code: 'CONTEXT_STATE_UNUSED',
+      referencePrefix: 'state',
+      scope: 'context:state',
+      message: (name: string) => `State is not referenced: ${name}`,
+    },
+    {
+      kind: 'param',
+      code: 'CONTEXT_PARAM_UNUSED',
+      referencePrefix: 'params',
+      scope: 'context:param',
+      message: (name: string) => `Page parameter is not referenced: ${name}`,
+    },
+    {
+      kind: 'method',
+      code: 'CONTEXT_METHOD_UNUSED',
+      referencePrefix: 'methods',
+      scope: 'context:method',
+      message: (name: string) => `Method is not called: ${name}`,
+    },
+  ] as const;
+
+  for (const target of targets) {
+    for (const name of report.unused[target.kind]) {
+      const reference = `${target.referencePrefix}.${name}`;
+      addDiagnostic(
+        diagnostics,
+        createDiagnostic(
+          context,
+          target.code,
+          target.message(name),
+          reference,
+          target.scope,
+          page,
+          reference,
+          { fileId: context.file.id },
+          undefined,
+          'warning',
+        ),
+      );
+    }
+  }
 }
 
 function formatContextTypeRef(typeRef: ContextTypeRef): string {
@@ -1503,6 +1558,7 @@ export async function collectPageSchemaDiagnostics(
   const referenceIndex = buildReferenceIndex(schema);
   const diagnostics = new Map<string, EditorDiagnostic>();
 
+  collectUnusedContextReferenceDiagnostics(context, schema, page, diagnostics);
   await collectContextTypeRefDiagnostics(context, rawSchema, page, diagnostics);
 
   for (const [methodName, methodDef] of Object.entries(schema.methods ?? {})) {

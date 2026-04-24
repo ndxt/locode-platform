@@ -626,6 +626,59 @@ describe('PagePanel', () => {
     });
   });
 
+  it('shows direct context reference counts and reuses them in delete confirmation', () => {
+    renderWithSidecar({
+      id: 'page-1',
+      name: 'Page 1',
+      params: {
+        projectId: 'p1',
+        unusedParam: '',
+      },
+      state: {
+        tableData: { type: 'object', default: {} },
+        loading: { type: 'boolean', default: false },
+        unusedState: { type: 'string', default: '' },
+      },
+      methods: {
+        query: {
+          body: [{ type: 'setState', key: 'loading', value: '{{ params.projectId }}' }],
+        },
+        handleTable: {
+          body: [{ type: 'callMethod', name: 'query' }],
+        },
+        unusedMethod: {
+          body: [],
+        },
+      },
+      body: [
+        {
+          id: 'table-1',
+          component: 'Table',
+          props: {
+            dataSource: '{{ state.tableData.objList }}',
+          },
+          events: {
+            onChange: [{ type: 'callMethod', name: 'handleTable' }],
+          },
+        },
+      ],
+    });
+
+    expect(screen.getByTestId('context-ref-count-projectId')).toHaveTextContent('1');
+    expect(screen.getByTestId('context-ref-count-unusedParam')).toHaveTextContent('0');
+    expect(screen.getByTestId('context-ref-count-tableData')).toHaveTextContent('1');
+    expect(screen.getByTestId('context-ref-count-loading')).toHaveTextContent('1');
+    expect(screen.getByTestId('context-ref-count-unusedState')).toHaveTextContent('0');
+    expect(screen.getByTestId('context-ref-count-query')).toHaveTextContent('1');
+    expect(screen.getByTestId('context-ref-count-handleTable')).toHaveTextContent('1');
+    expect(screen.getByTestId('context-ref-count-unusedMethod')).toHaveTextContent('0');
+
+    fireEvent.click(screen.getByTestId('delete-tableData'));
+
+    expect(screen.getByText(/当前文件中有 1 处引用/)).toBeInTheDocument();
+    expect(screen.getByTestId('confirm-delete-tableData')).toHaveTextContent('删除 (1 引用)');
+  });
+
   it('adds typed params with matching default value and schema', async () => {
     const onPatchSchema = renderWithSidecar({
       id: 'page-1',

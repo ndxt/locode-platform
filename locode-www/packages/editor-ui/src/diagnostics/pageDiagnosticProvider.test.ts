@@ -616,6 +616,76 @@ describe('collectPageSchemaDiagnostics', () => {
     expect(diagnostics.some((item) => item.code === 'FORM_ITEM_FIELD_NOT_FOUND')).toBe(true);
   });
 
+  it('会为未引用的 State、Param 和 Method 输出 Warning 诊断', async () => {
+    const diagnostics = await collectPageSchemaDiagnostics(
+      createContext({
+        id: 'page-demo',
+        name: 'Demo Page',
+        params: {
+          usedParam: '',
+          unusedParam: '',
+        },
+        state: {
+          usedState: { type: 'string', default: '' },
+          unusedState: { type: 'string', default: '' },
+        },
+        methods: {
+          usedMethod: {
+            body: [{ type: 'message', content: '{{ params.usedParam }}' }],
+          },
+          selfOnly: {
+            body: [{ type: 'callMethod', name: 'selfOnly' }],
+          },
+          unusedMethod: {
+            body: [],
+          },
+        },
+        body: [
+          {
+            id: 'input-1',
+            component: 'Input',
+            props: {
+              value: '{{ state.usedState }}',
+            },
+            events: {
+              onChange: [{ type: 'callMethod', name: 'usedMethod' }],
+            },
+          },
+        ],
+      }),
+    );
+
+    const warnings = diagnostics.filter((item) => item.level === 'warning');
+
+    expect(
+      warnings.some(
+        (item) =>
+          item.code === 'CONTEXT_STATE_UNUSED' && item.chain.reference === 'state.unusedState',
+      ),
+    ).toBe(true);
+    expect(
+      warnings.some(
+        (item) =>
+          item.code === 'CONTEXT_PARAM_UNUSED' && item.chain.reference === 'params.unusedParam',
+      ),
+    ).toBe(true);
+    expect(
+      warnings.some(
+        (item) =>
+          item.code === 'CONTEXT_METHOD_UNUSED' && item.chain.reference === 'methods.unusedMethod',
+      ),
+    ).toBe(true);
+    expect(
+      warnings.some(
+        (item) =>
+          item.code === 'CONTEXT_METHOD_UNUSED' && item.chain.reference === 'methods.selfOnly',
+      ),
+    ).toBe(true);
+    expect(warnings.some((item) => item.chain.reference === 'state.usedState')).toBe(false);
+    expect(warnings.some((item) => item.chain.reference === 'params.usedParam')).toBe(false);
+    expect(warnings.some((item) => item.chain.reference === 'methods.usedMethod')).toBe(false);
+  });
+
   it('非 page 文件不产出诊断', async () => {
     const diagnostics = await collectPageSchemaDiagnostics({
       file: {

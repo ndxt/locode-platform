@@ -45,7 +45,7 @@ import { usePageDebugStore } from '../store/pageDebugStore';
 import { useDiagnosticStore } from '../store/diagnosticStore';
 import { createContextSchemaForKind, getContextSchemaSummary } from '../context-schema-editor';
 import { mergePageContextValueSchemaWithDefaultValue } from './page-context-schema-merge';
-import { countContextReferences } from './context-reference-count';
+import { analyzePageContextReferences } from './context-reference-count';
 import { PageContextSchemaTreeEditor } from './PageContextSchemaTreeEditor';
 import { getHostCommandExecute } from './ContextMetadataSchemaPicker';
 import { SchemaTypePickerPopover, SchemaTypePickerTrigger } from './SchemaTypePicker';
@@ -231,6 +231,10 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
     return useDiagnosticStore.getState().getFileProjection(diagnosticFileId);
   }, [diagnosticFileId, diagnosticFiles]);
   const methodErrorCount = diagnosticProjection?.methodErrorCount ?? {};
+  const contextReferenceReport = useMemo(
+    () => (schema ? analyzePageContextReferences(schema) : undefined),
+    [schema],
+  );
   const breakpointMap = usePageDebugStore(
     (state) => state.files[debugFileId]?.breakpoints ?? EMPTY_BREAKPOINTS,
   );
@@ -452,7 +456,7 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
                   value={formatValue(value)}
                   onClick={() => handleOpenOverlay('param', name)}
                   onDelete={onPatchSchema ? () => handleDeleteParam(name) : undefined}
-                  refCount={countContextReferences(schema, name, 'param')}
+                  refCount={contextReferenceReport?.counts.param[name] ?? 0}
                 />
               ))}
             </>
@@ -483,7 +487,7 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
                   value={formatValue((def as StateFieldDef).default)}
                   onClick={() => handleOpenOverlay('state', name)}
                   onDelete={onPatchSchema ? () => handleDeleteState(name) : undefined}
-                  refCount={countContextReferences(schema, name, 'state')}
+                  refCount={contextReferenceReport?.counts.state[name] ?? 0}
                 />
               ))}
             </>
@@ -513,7 +517,7 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
                     errorCount={methodErrorCount[name] ?? 0}
                     onClick={() => handleOpenOverlay('method', name)}
                     onDelete={onPatchSchema ? () => handleDeleteMethod(name) : undefined}
-                    refCount={countContextReferences(schema, name, 'method')}
+                    refCount={contextReferenceReport?.counts.method[name] ?? 0}
                   />
                 </div>
               ))}
@@ -1271,7 +1275,7 @@ function DataItem({
   value,
   errorCount = 0,
   isFunction = false,
-  refCount = 0,
+  refCount,
   onClick,
   onDelete,
 }: {
@@ -1287,6 +1291,10 @@ function DataItem({
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const showValue = value && value !== '—';
   const hasError = errorCount > 0;
+  const refCountValue = refCount ?? 0;
+  const showRefCount = typeof refCount === 'number';
+  const refCountLabel = refCountValue > 99 ? '99+' : String(refCountValue);
+  const refCountTitle = refCountValue === 0 ? '未被引用' : `当前文件中有 ${refCountValue} 处引用`;
   return (
     <div
       className={`flex flex-col group py-1.5 px-2 rounded-md transition-colors border ${onClick ? 'cursor-pointer hover:border-primary/30 border-transparent hover:bg-primary/5' : 'hover:bg-text-primary/5 border-transparent hover:border-border-ide/30'} ${hasError ? 'border-red-500/50 bg-red-500/5' : ''} relative`}
@@ -1308,10 +1316,25 @@ function DataItem({
               {errorCount > 99 ? '99+' : errorCount}
             </span>
           ) : null}
+          {showRefCount ? (
+            <span
+              data-testid={`context-ref-count-${name}`}
+              title={refCountTitle}
+              className={`inline-flex h-[14px] min-w-[14px] items-center justify-center rounded-full border px-1 text-[10px] leading-none ${
+                refCountValue === 0
+                  ? 'border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-300'
+                  : 'border-primary/25 bg-primary/10 text-primary'
+              }`}
+            >
+              {refCountLabel}
+            </span>
+          ) : null}
         </div>
 
         {onDelete && !confirmingDelete && (
           <button
+            type="button"
+            data-testid={`delete-${name}`}
             onClick={(e) => {
               e.stopPropagation();
               setConfirmingDelete(true);
@@ -1329,8 +1352,8 @@ function DataItem({
         <div className="mt-1 flex flex-col gap-1.5 rounded border border-red-500/30 bg-red-500/5 px-2 py-1.5">
           <div className="text-[11px] font-sans leading-relaxed text-red-600 dark:text-red-400">
             确认删除 <span className="font-mono font-semibold">{name}</span>？
-            {refCount > 0 ? (
-              <span className="ml-1 font-semibold">当前文件中有 {refCount} 处引用。</span>
+            {refCountValue > 0 ? (
+              <span className="ml-1 font-semibold">当前文件中有 {refCountValue} 处引用。</span>
             ) : (
               <span className="ml-1 text-text-secondary/70">（无引用）</span>
             )}
@@ -1358,7 +1381,7 @@ function DataItem({
               className="rounded bg-red-500/10 px-2 py-1 font-sans font-medium text-red-600 dark:text-red-400 hover:bg-red-500/20 transition-colors leading-none"
               style={{ fontSize: 11 }}
             >
-              {refCount > 0 ? `删除 (${refCount} 引用)` : '删除'}
+              {refCountValue > 0 ? `删除 (${refCountValue} 引用)` : '删除'}
             </button>
           </div>
         </div>
