@@ -127,8 +127,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
             jdbcMetadata.setDBConfig(conn);
             if (sourceInfo.getExtProps() != null && sourceInfo.getExtProps().containsKey(CONTAIN_SCHEMA)) {
                 jdbcMetadata.setDBSchema(sourceInfo.getExtProps().getString(CONTAIN_SCHEMA).toUpperCase());
-            }
-            if (StringUtils.contains(sourceInfo.getDatabaseUrl(), CONTAIN_ORACLE)) {
+            } else if (StringUtils.contains(sourceInfo.getDatabaseUrl(), CONTAIN_ORACLE)) {
                 jdbcMetadata.setDBSchema(sourceInfo.getUsername().toUpperCase());
             }
             return jdbcMetadata.listTables(withColumn, tableNames);
