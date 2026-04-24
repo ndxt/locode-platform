@@ -16,7 +16,11 @@ import type { ContextValueSchema, ContextValueSchemaKind, PageSchema } from '@sh
 import { cloneContextValueSchema, getContextTypeRefKey } from '@shenbi/schema';
 import { getContextTypeRefKindLabel } from '../context-schema-ref-utils';
 import type { HostCommandExecute } from './ContextMetadataSchemaPicker';
-import { ContextTypePicker } from './ContextMetadataSchemaPicker';
+import {
+  CONTEXT_TYPE_PICKER_CATEGORIES,
+  ContextTypePicker,
+  type ContextTypePickerCategory,
+} from './ContextMetadataSchemaPicker';
 import {
   CONTEXT_SCHEMA_TYPE_OPTIONS,
   METADATA_OBJECT_TYPE_VALUE,
@@ -119,6 +123,22 @@ function getTypeGroup(value: ContextSchemaTypeValue): SchemaTypeCatalogGroup {
     return 'complex';
   }
   return 'basic';
+}
+
+function getReferenceCategoryForSchema(schema: ContextValueSchema): ContextTypePickerCategory {
+  switch (schema.typeRef?.kind) {
+    case 'gateway-input':
+      return 'gateway-input';
+    case 'gateway-output':
+      return 'gateway-output';
+    case 'page-param':
+    case 'page-state':
+    case 'method-param':
+    case 'method-return':
+      return 'page-type';
+    default:
+      return 'metadata-table';
+  }
 }
 
 function getTypeIcon(value: ContextSchemaTypeValue, className = 'h-3.5 w-3.5') {
@@ -234,6 +254,8 @@ export function SchemaTypePickerPopover({
   const [activeGroup, setActiveGroup] = React.useState<SchemaTypeCatalogGroup>(() =>
     getTypeGroup(typeValue),
   );
+  const [referenceCategory, setReferenceCategory] =
+    React.useState<ContextTypePickerCategory>('metadata-table');
   React.useEffect(() => {
     setActiveGroup(getTypeGroup(typeValue));
   }, [typeValue]);
@@ -260,6 +282,9 @@ export function SchemaTypePickerPopover({
   const selectedOption =
     CONTEXT_SCHEMA_TYPE_OPTIONS.find((option) => option.value === typeValue) ??
     CONTEXT_SCHEMA_TYPE_OPTIONS[0];
+  const selectedReferenceCategory = CONTEXT_TYPE_PICKER_CATEGORIES.find(
+    (item) => item.value === referenceCategory,
+  );
   const selectedGroupMeta = optionGroupMeta[activeGroup];
 
   return (
@@ -293,6 +318,41 @@ export function SchemaTypePickerPopover({
               </div>
               <div className="flex flex-col gap-1">
                 {groupedOptions[groupKey].map((option) => {
+                  if (option.value === METADATA_OBJECT_TYPE_VALUE) {
+                    return CONTEXT_TYPE_PICKER_CATEGORIES.map((item) => {
+                      const sourceSelected =
+                        typeValue === METADATA_OBJECT_TYPE_VALUE &&
+                        referenceCategory === item.value;
+                      return (
+                        <button
+                          key={item.value}
+                          type="button"
+                          data-testid={
+                            item.value === 'metadata-table'
+                              ? `${testIdPrefix}-type-${METADATA_OBJECT_TYPE_VALUE}`
+                              : `${testIdPrefix}-source-${item.value}`
+                          }
+                          onClick={() => {
+                            handleSelectType(METADATA_OBJECT_TYPE_VALUE);
+                            setReferenceCategory(item.value);
+                            onReferenceSchemaChange(null);
+                          }}
+                          className={[
+                            'group flex items-center gap-2 rounded border px-2 py-1.5 text-left transition-colors',
+                            sourceSelected
+                              ? 'border-primary/35 bg-primary/10 text-primary'
+                              : 'border-transparent text-text-secondary hover:border-border-ide/80 hover:bg-bg-panel hover:text-text-primary',
+                          ].join(' ')}
+                        >
+                          <span className="shrink-0">{item.icon}</span>
+                          <span className="min-w-0 flex-1 truncate text-[11px] font-medium">
+                            {item.label}
+                          </span>
+                          {sourceSelected ? <Check className="h-3 w-3 shrink-0" /> : null}
+                        </button>
+                      );
+                    });
+                  }
                   const selected = option.value === typeValue;
                   return (
                     <button
@@ -328,14 +388,18 @@ export function SchemaTypePickerPopover({
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2">
                 <span className="truncate text-[12px] font-semibold text-text-primary">
-                  {selectedOption?.label ?? selectedGroupMeta.title}
+                  {typeValue === METADATA_OBJECT_TYPE_VALUE
+                    ? (selectedReferenceCategory?.label ?? selectedOption?.label)
+                    : (selectedOption?.label ?? selectedGroupMeta.title)}
                 </span>
                 <span className="rounded bg-bg-sidebar px-1.5 py-0.5 text-[10px] text-text-secondary">
                   {selectedGroupMeta.title}
                 </span>
               </div>
               <div className="mt-1 text-[10px] leading-4 text-text-secondary">
-                {selectedOption?.description ?? selectedGroupMeta.description}
+                {typeValue === METADATA_OBJECT_TYPE_VALUE
+                  ? (selectedReferenceCategory?.description ?? selectedOption?.description)
+                  : (selectedOption?.description ?? selectedGroupMeta.description)}
               </div>
             </div>
           </div>
@@ -355,6 +419,7 @@ export function SchemaTypePickerPopover({
                     onClick={() => {
                       onTypeValueChange(METADATA_OBJECT_TYPE_VALUE);
                       setActiveGroup('reference');
+                      setReferenceCategory(getReferenceCategoryForSchema(recent));
                       onReferenceSchemaChange(cloneContextValueSchema(recent));
                     }}
                     className="rounded border border-border-ide bg-bg-panel px-2 py-1 text-[10px] text-primary hover:border-primary/40 hover:bg-primary/10"
@@ -367,7 +432,7 @@ export function SchemaTypePickerPopover({
           ) : null}
 
           {typeValue === METADATA_OBJECT_TYPE_VALUE ? (
-            <div className="flex min-h-0 flex-col gap-2 rounded border border-border-ide/70 bg-bg-sidebar/25 p-2">
+            <div className="flex min-h-0 flex-col gap-2">
               <ContextTypePicker
                 executeCommand={executeCommand}
                 pluginContext={pluginContext}
@@ -376,6 +441,10 @@ export function SchemaTypePickerPopover({
                 testIdPrefix={testIdPrefix}
                 fieldListClassName="max-h-[260px] min-h-[140px]"
                 layout="rail"
+                category={referenceCategory}
+                onCategoryChange={setReferenceCategory}
+                hideCategoryNav
+                compact
               />
               {pendingReferenceSchema?.typeRef ? (
                 <div className="rounded bg-bg-panel/80 px-2 py-1 text-[10px] text-text-secondary">

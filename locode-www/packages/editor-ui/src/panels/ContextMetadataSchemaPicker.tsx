@@ -375,11 +375,13 @@ function ContextPageSchemaPicker({
   onSchemaChange,
   testIdPrefix,
   fieldListClassName,
+  compact = false,
 }: {
   pageSchema?: PageSchema | undefined;
   onSchemaChange: (schema: ContextValueSchema | null) => void;
   testIdPrefix: string;
   fieldListClassName: string;
+  compact?: boolean | undefined;
 }) {
   const [query, setQuery] = useState('');
   const [selectedId, setSelectedId] = useState('');
@@ -416,7 +418,9 @@ function ContextPageSchemaPicker({
       <div
         className={[
           fieldListClassName,
-          'scrollbar-hide overflow-y-auto rounded border border-border-ide/60 bg-bg-panel p-1',
+          compact
+            ? 'scrollbar-hide overflow-y-auto rounded bg-bg-panel p-1'
+            : 'scrollbar-hide overflow-y-auto rounded border border-border-ide/60 bg-bg-panel p-1',
         ].join(' ')}
       >
         {visibleOptions.length > 0 ? (
@@ -456,13 +460,13 @@ function ContextPageSchemaPicker({
   );
 }
 
-type ContextTypePickerCategory =
+export type ContextTypePickerCategory =
   | 'metadata-table'
   | 'gateway-input'
   | 'gateway-output'
   | 'page-type';
 
-const contextTypePickerCategories: Array<{
+export const CONTEXT_TYPE_PICKER_CATEGORIES: Array<{
   value: ContextTypePickerCategory;
   label: string;
   description: string;
@@ -502,6 +506,10 @@ export function ContextTypePicker({
   testIdPrefix = 'context-type',
   fieldListClassName = 'max-h-[260px] min-h-[120px]',
   layout = 'tabs',
+  category: controlledCategory,
+  onCategoryChange,
+  hideCategoryNav = false,
+  compact = false,
 }: {
   executeCommand?: HostCommandExecute | undefined;
   pluginContext?: unknown;
@@ -510,8 +518,13 @@ export function ContextTypePicker({
   testIdPrefix?: string | undefined;
   fieldListClassName?: string | undefined;
   layout?: 'tabs' | 'rail' | undefined;
+  category?: ContextTypePickerCategory | undefined;
+  onCategoryChange?: ((category: ContextTypePickerCategory) => void) | undefined;
+  hideCategoryNav?: boolean | undefined;
+  compact?: boolean | undefined;
 }) {
   const [category, setCategory] = useState<ContextTypePickerCategory>('metadata-table');
+  const selectedCategory = controlledCategory ?? category;
   const hasMountedRef = useRef(false);
 
   useEffect(() => {
@@ -520,18 +533,23 @@ export function ContextTypePicker({
       return;
     }
     hasMountedRef.current = true;
-  }, [category, onSchemaChange]);
+  }, [onSchemaChange, selectedCategory]);
+
+  const setCategoryValue = (nextCategory: ContextTypePickerCategory) => {
+    setCategory(nextCategory);
+    onCategoryChange?.(nextCategory);
+  };
 
   const categorySelect = (
     <select
       data-testid={`${testIdPrefix}-category`}
-      value={category}
-      onChange={(event) => setCategory(event.target.value as ContextTypePickerCategory)}
+      value={selectedCategory}
+      onChange={(event) => setCategoryValue(event.target.value as ContextTypePickerCategory)}
       className="sr-only"
       aria-hidden="true"
       tabIndex={-1}
     >
-      {contextTypePickerCategories.map((item) => (
+      {CONTEXT_TYPE_PICKER_CATEGORIES.map((item) => (
         <option key={item.value} value={item.value}>
           {item.label}
         </option>
@@ -547,14 +565,14 @@ export function ContextTypePicker({
           : 'flex flex-wrap gap-1'
       }
     >
-      {contextTypePickerCategories.map((item) => {
-        const selected = category === item.value;
+      {CONTEXT_TYPE_PICKER_CATEGORIES.map((item) => {
+        const selected = selectedCategory === item.value;
         return (
           <button
             key={item.value}
             type="button"
             data-testid={`${testIdPrefix}-category-${item.value}`}
-            onClick={() => setCategory(item.value)}
+            onClick={() => setCategoryValue(item.value)}
             className={[
               'flex items-center gap-1.5 rounded border px-2 py-1.5 text-left transition-colors',
               layout === 'rail' ? 'w-full' : '',
@@ -579,25 +597,27 @@ export function ContextTypePicker({
   );
 
   const pickerContent =
-    category === 'metadata-table' ? (
+    selectedCategory === 'metadata-table' ? (
       <ContextMetadataSchemaPicker
         executeCommand={executeCommand}
         onSchemaChange={onSchemaChange}
         testIdPrefix={testIdPrefix}
         fieldListClassName={fieldListClassName}
+        compact={compact}
       />
-    ) : category === 'page-type' ? (
+    ) : selectedCategory === 'page-type' ? (
       <ContextPageSchemaPicker
         pageSchema={pageSchema}
         onSchemaChange={onSchemaChange}
         testIdPrefix={testIdPrefix}
         fieldListClassName={fieldListClassName}
+        compact={compact}
       />
     ) : (
       <ContextGatewaySchemaPicker
         executeCommand={executeCommand}
         pluginContext={pluginContext}
-        mode={category}
+        mode={selectedCategory}
         onSchemaChange={onSchemaChange}
         testIdPrefix={testIdPrefix}
       />
@@ -605,10 +625,16 @@ export function ContextTypePicker({
 
   if (layout === 'rail') {
     return (
-      <div className="flex min-h-0 overflow-hidden rounded border border-border-ide/60 bg-bg-panel">
+      <div
+        className={
+          compact
+            ? 'flex min-h-0 overflow-hidden'
+            : 'flex min-h-0 overflow-hidden rounded border border-border-ide/60 bg-bg-panel'
+        }
+      >
         {categorySelect}
-        {categoryButtons}
-        <div className="min-w-0 flex-1 p-2">{pickerContent}</div>
+        {hideCategoryNav ? null : categoryButtons}
+        <div className={compact ? 'min-w-0 flex-1' : 'min-w-0 flex-1 p-2'}>{pickerContent}</div>
       </div>
     );
   }
@@ -616,7 +642,7 @@ export function ContextTypePicker({
   return (
     <div className="flex min-h-0 flex-col gap-2">
       {categorySelect}
-      {categoryButtons}
+      {hideCategoryNav ? null : categoryButtons}
       {pickerContent}
     </div>
   );
@@ -747,11 +773,13 @@ export function ContextMetadataSchemaPicker({
   onSchemaChange,
   testIdPrefix = 'page-context-metadata',
   fieldListClassName = 'max-h-[260px] min-h-[120px]',
+  compact = false,
 }: {
   executeCommand?: HostCommandExecute | undefined;
   onSchemaChange: (schema: ContextValueSchema | null) => void;
   testIdPrefix?: string | undefined;
   fieldListClassName?: string | undefined;
+  compact?: boolean | undefined;
 }) {
   const [tableOptions, setTableOptions] = useState<ContractCommandEnumOption[]>([]);
   const [tableOptionsLoading, setTableOptionsLoading] = useState(false);
@@ -917,7 +945,13 @@ export function ContextMetadataSchemaPicker({
       ) : null}
 
       {selectedTableId ? (
-        <div className="flex min-h-0 flex-col gap-2 rounded border border-border-ide/60 bg-bg-sidebar/30 p-2">
+        <div
+          className={
+            compact
+              ? 'flex min-h-0 flex-col gap-2'
+              : 'flex min-h-0 flex-col gap-2 rounded border border-border-ide/60 bg-bg-sidebar/30 p-2'
+          }
+        >
           <div className="flex items-center gap-1.5">
             <Search size={12} className="shrink-0 text-text-secondary" />
             <input
@@ -952,7 +986,9 @@ export function ContextMetadataSchemaPicker({
           <div
             className={[
               fieldListClassName,
-              'scrollbar-hide overflow-y-auto rounded border border-border-ide/50 bg-bg-panel',
+              compact
+                ? 'scrollbar-hide overflow-y-auto rounded bg-bg-panel'
+                : 'scrollbar-hide overflow-y-auto rounded border border-border-ide/50 bg-bg-panel',
             ].join(' ')}
           >
             {metadataSchemaLoading ? (

@@ -1029,70 +1029,72 @@ function VariableDraftPanel({
       </div>
 
       <div className="scrollbar-hide min-h-0 flex-1 overflow-y-auto px-4 py-3 text-[12px]">
-        <div className="grid grid-cols-[120px_minmax(0,1fr)] items-center gap-x-3 gap-y-2">
-          <label className="text-[11px] font-medium text-text-secondary">
-            变量名称 <span className="text-danger">*</span>
-          </label>
-          <div>
+        <div className="relative">
+          <div className="grid grid-cols-[120px_minmax(0,1fr)] items-center gap-x-3 gap-y-2">
+            <label className="text-[11px] font-medium text-text-secondary">
+              变量名称 <span className="text-danger">*</span>
+            </label>
+            <div>
+              <input
+                autoFocus={mode === 'create'}
+                data-testid="page-context-variable-name"
+                value={draftName}
+                onChange={(event) => setDraftName(event.target.value)}
+                placeholder={isState ? '变量名 (如 modalVisible)' : '参数名 (如 projectId)'}
+                className="h-[34px] w-full rounded border border-border-ide bg-bg-panel px-3 text-[12px] outline-none placeholder:text-text-muted focus:border-primary"
+              />
+              {duplicateName ? (
+                <div className="mt-1 text-[10px] text-danger">
+                  已存在同名 {isState ? 'State' : 'Param'}
+                </div>
+              ) : null}
+            </div>
+
+            <label className="text-[11px] font-medium text-text-secondary">变量描述</label>
             <input
-              autoFocus={mode === 'create'}
-              data-testid="page-context-variable-name"
-              value={draftName}
-              onChange={(event) => setDraftName(event.target.value)}
-              placeholder={isState ? '变量名 (如 modalVisible)' : '参数名 (如 projectId)'}
+              value={draftDescription}
+              onChange={(event) => setDraftDescription(event.target.value)}
+              placeholder="请输入变量描述（选填）"
               className="h-[34px] w-full rounded border border-border-ide bg-bg-panel px-3 text-[12px] outline-none placeholder:text-text-muted focus:border-primary"
             />
-            {duplicateName ? (
-              <div className="mt-1 text-[10px] text-danger">
-                已存在同名 {isState ? 'State' : 'Param'}
-              </div>
-            ) : null}
+
+            <label className="text-[11px] font-medium text-text-secondary">
+              {t('pagePanel.rootType', { defaultValue: '根类型' })}{' '}
+              <span className="text-danger">*</span>
+            </label>
+            <div>
+              <SchemaTypePickerTrigger
+                testId="page-context-create-type"
+                value={activeTypeValue}
+                schema={draftSchema.typeRef ? draftSchema : null}
+                open={typePickerOpen}
+                onClick={handleOpenTypePicker}
+                className="min-h-[34px] rounded"
+              />
+            </div>
           </div>
 
-          <label className="text-[11px] font-medium text-text-secondary">变量描述</label>
-          <input
-            value={draftDescription}
-            onChange={(event) => setDraftDescription(event.target.value)}
-            placeholder="请输入变量描述（选填）"
-            className="h-[34px] w-full rounded border border-border-ide bg-bg-panel px-3 text-[12px] outline-none placeholder:text-text-muted focus:border-primary"
-          />
-
-          <label className="text-[11px] font-medium text-text-secondary">
-            {t('pagePanel.rootType', { defaultValue: '根类型' })}{' '}
-            <span className="text-danger">*</span>
-          </label>
-          <div>
-            <SchemaTypePickerTrigger
-              testId="page-context-create-type"
-              value={activeTypeValue}
-              schema={draftSchema.typeRef ? draftSchema : null}
-              open={typePickerOpen}
-              onClick={handleOpenTypePicker}
-              className="min-h-[34px] rounded"
-            />
-          </div>
+          {typePickerOpen ? (
+            <div className="absolute left-0 right-0 top-full z-40 mt-3">
+              <SchemaTypePickerPopover
+                title="选择变量类型"
+                typeValue={pendingTypeValue}
+                onTypeValueChange={setPendingTypeValue}
+                executeCommand={executeCommand}
+                pluginContext={pluginContext}
+                pageSchema={schema}
+                pendingReferenceSchema={pendingReferenceSchema}
+                onReferenceSchemaChange={setPendingReferenceSchema}
+                pendingArrayItemSchema={pendingArrayItemSchema}
+                onArrayItemSchemaChange={setPendingArrayItemSchema}
+                onClose={() => setTypePickerOpen(false)}
+                onApply={handleApplyTypePicker}
+                testIdPrefix="page-context-create-type"
+                className="max-h-[520px]"
+              />
+            </div>
+          ) : null}
         </div>
-
-        {typePickerOpen ? (
-          <div className="relative z-30 mt-3">
-            <SchemaTypePickerPopover
-              title="选择变量类型"
-              typeValue={pendingTypeValue}
-              onTypeValueChange={setPendingTypeValue}
-              executeCommand={executeCommand}
-              pluginContext={pluginContext}
-              pageSchema={schema}
-              pendingReferenceSchema={pendingReferenceSchema}
-              onReferenceSchemaChange={setPendingReferenceSchema}
-              pendingArrayItemSchema={pendingArrayItemSchema}
-              onArrayItemSchemaChange={setPendingArrayItemSchema}
-              onClose={() => setTypePickerOpen(false)}
-              onApply={handleApplyTypePicker}
-              testIdPrefix="page-context-create-type"
-              className="max-h-[520px]"
-            />
-          </div>
-        ) : null}
 
         <SchemaTypeLegend />
 
