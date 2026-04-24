@@ -1,11 +1,39 @@
-import type { FormInstance, ModalProps } from 'antd';
-import type { ReactNode } from 'react';
+import type {
+  FormInstance,
+  FormProps,
+  ModalProps,
+  SelectProps,
+  TableProps,
+  TreeSelectProps,
+  UploadProps,
+} from 'antd';
+import type { ComponentType, ReactNode } from 'react';
 
 export type FormRef = {
   form: FormInstance;
   validate: () => Promise<Record<string, unknown>>;
   reset: () => void;
 };
+
+export type FormItemConfig = {
+  key?: string;
+  label?: ReactNode;
+  type?: string;
+  readonly?: boolean;
+  validate?:
+    | boolean
+    | ((value: unknown, formData: Record<string, unknown>) => Promise<unknown> | unknown);
+  property?: Record<string, unknown>;
+  attrs?: Record<string, unknown>;
+};
+
+export type SmartFormProps = {
+  items?: Array<FormItemConfig | null | false | ''>;
+  data?: Record<string, unknown>;
+  onChange?: (data: Record<string, unknown>) => void;
+  widgets?: Record<string, ComponentType<any>>;
+  children?: ReactNode;
+} & Omit<FormProps, 'children' | 'form' | 'onChange' | 'onValuesChange'>;
 
 export type TableRef = {
   reload: (
@@ -14,6 +42,28 @@ export type TableRef = {
     sort?: { sort?: string; order?: string },
   ) => Promise<Record<string, unknown>[]>;
 };
+
+export type TableRow = Record<string, unknown>;
+
+export type TableChildProps = {
+  value?: unknown;
+  row?: TableRow;
+  record?: TableRow;
+  index?: number;
+};
+
+export type SmartTableProps = {
+  columns?: Array<Record<string, unknown>>;
+  query?: (params: Record<string, unknown>) => Promise<unknown>;
+  data?: Array<Record<string, unknown>> | null;
+  selection?: Record<string, unknown> | null;
+  useOrder?: boolean;
+  banOperation?: boolean;
+  children?: ReactNode;
+} & Omit<
+  TableProps<Record<string, unknown>>,
+  'children' | 'columns' | 'dataSource' | 'onChange' | 'rowSelection'
+>;
 
 export type ModalRef = {
   open: () => Promise<void>;
@@ -26,8 +76,14 @@ export type SmartModalProps = {
   after?: (read: () => void) => Promise<void> | void;
   submit?: (payload?: unknown) => Promise<boolean | void> | boolean | void;
   close?: () => Promise<void> | void;
-  trigger?: ReactNode;
-} & ModalProps;
+  children?: ReactNode;
+} & Omit<
+  ModalProps,
+  'children' | 'confirmLoading' | 'onCancel' | 'onOk' | 'open' | 'title' | 'footer'
+> & {
+    title?: ModalProps['title'];
+    footer?: ModalProps['footer'];
+  };
 
 export type CaptchaRef = {
   loadCaptcha: () => Promise<void>;
@@ -37,4 +93,118 @@ export type SendVerifyProps = {
   verifyType: 'R' | 'F';
   sendValue: string;
   checkValue?: () => Promise<unknown>;
+};
+
+export type CommonSelectOption = {
+  label?: ReactNode;
+  value?: string | number;
+  disabled?: boolean;
+  [key: string]: unknown;
+};
+
+export type DictSelectProps = Omit<SelectProps, 'options'> & {
+  catalogCode?: string;
+  readonly?: boolean;
+  disabledOption?: unknown[];
+  options?: CommonSelectOption[];
+};
+
+export type DictListSelectProps = DictSelectProps;
+
+export type UnitSelectProps = Omit<SelectProps, 'options'> & {
+  topUnit?: string;
+  readonly?: boolean;
+  disabledOption?: unknown[];
+};
+
+export type UserSelectProps = Omit<SelectProps, 'options'> & {
+  topUnit?: string;
+  readonly?: boolean;
+  disabledOption?: unknown[];
+  onResult?: (rows: Record<string, unknown>[]) => void;
+};
+
+export type RoleSelectProps = Omit<SelectProps, 'options'> & {
+  topUnit?: string;
+  applicationId?: string;
+  readonly?: boolean;
+  disabledOption?: unknown[];
+  banDefault?: boolean;
+};
+
+export type RuleSelectProps = Omit<SelectProps, 'options'> & {
+  topUnit?: string;
+  readonly?: boolean;
+  disabledOption?: unknown[];
+};
+
+export type PageSelectProps = Omit<SelectProps, 'options'> & {
+  topUnit?: string;
+  readonly?: boolean;
+  disabledOption?: unknown[];
+};
+
+export type ModuleSelectProps = Omit<TreeSelectProps, 'treeData'> & {
+  appInfo?: Record<string, unknown>;
+  applicationId?: string;
+  useAll?: boolean;
+  readonly?: boolean;
+  disabledOption?: unknown[];
+};
+
+export type ResourceSelectProps = Omit<SelectProps, 'options'> & {
+  sourceType?: unknown;
+  readonly?: boolean;
+  disabledOption?: unknown[];
+};
+
+export type IconSelectProps = Omit<SelectProps, 'options'> & {
+  readonly?: boolean;
+};
+
+export type SmartTreeSelectProps = TreeSelectProps & {
+  options?: TreeSelectProps['treeData'];
+};
+
+export type SmartUploadProps = UploadProps & {
+  libraryId?: string;
+  folderPath?: string;
+  text?: ReactNode;
+  ok?: (file: Record<string, unknown>) => void;
+};
+
+export type CodeEditorProps = {
+  value?: string;
+  language?: string;
+  readonly?: boolean;
+  height?: number | string;
+  onChange?: (value: string) => void;
+};
+
+export type ExpressionVariable = {
+  key: string;
+  name?: string;
+  type?: string;
+  value?: string;
+  [key: string]: unknown;
+};
+
+export type ExpressionFunctionItem = {
+  key: string;
+  title: string;
+  label: string;
+  info?: string;
+};
+
+export type ExpressionFunctionGroup = {
+  key: string;
+  title: string;
+  children: ExpressionFunctionItem[];
+};
+
+export type ExpressionProps = {
+  value?: string;
+  readonly?: boolean;
+  params?: ExpressionVariable[];
+  onChange?: (value: string) => void;
 };

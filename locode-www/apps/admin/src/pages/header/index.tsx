@@ -20,7 +20,9 @@ export default function HeaderPage() {
     <Layout.Header className="header_page">
       <Typography.Text className="header_page__title">Locode Admin React</Typography.Text>
       <Space>
-        <Typography.Text className="header_page__user">{String(userInfo?.loginName ?? '')}</Typography.Text>
+        <Typography.Text className="header_page__user">
+          {String(userInfo?.loginName ?? '')}
+        </Typography.Text>
         <Button size="small" onClick={logout}>
           退出
         </Button>

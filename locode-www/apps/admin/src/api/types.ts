@@ -17,3 +17,5 @@ export type CoreResponsePayload = {
     originMessage?: string;
   };
 };
+
+export type FileUploadProgress = (progress: { percent: number }) => void;

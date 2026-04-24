@@ -1,23 +1,66 @@
 import { message, Modal as AntModal, Skeleton } from 'antd';
-import { forwardRef, useImperativeHandle, useState } from 'react';
+import {
+  Children,
+  forwardRef,
+  isValidElement,
+  useImperativeHandle,
+  useMemo,
+  useState,
+} from 'react';
 import type { ModalRef, SmartModalProps } from './types';
 
+function normalizeChildKey(key: string): string {
+  return key.replace(/^\.\$/, '').replace(/^\./, '');
+}
+
+function formatError(error: any): string {
+  const errorFields = error?.errorFields as Array<{ errors?: string[] }> | undefined;
+  const messages = errorFields?.flatMap((item) => item.errors ?? []).filter(Boolean);
+  return messages?.length ? messages.join('、') : error?.message || '请检查表单项';
+}
+
 const Modal = forwardRef<ModalRef, SmartModalProps>(function Modal(
-  { before, after, submit, close, trigger, children, ...restProps },
+  { before, after, submit, close, children, title, footer, ...restProps },
   ref,
 ) {
   const [openState, setOpenState] = useState(false);
   const [reading, setReading] = useState(false);
   const [loading, setLoading] = useState(false);
 
+  const modalChildren = useMemo(() => {
+    const body: React.ReactNode[] = [];
+    let trigger: React.ReactNode = null;
+    let titleNode: React.ReactNode = null;
+    let footerNode: React.ReactNode = null;
+
+    Children.toArray(children).forEach((child) => {
+      if (!isValidElement(child) || child.key === null) {
+        body.push(child);
+        return;
+      }
+
+      const key = normalizeChildKey(String(child.key));
+      if (key === 'trigger' || key === 'icon') {
+        trigger = child;
+      } else if (key === 'title') {
+        titleNode = child;
+      } else if (key === 'footer') {
+        footerNode = child;
+      } else {
+        body.push(child);
+      }
+    });
+
+    return { body, footerNode, titleNode, trigger };
+  }, [children]);
+
   const open = async (): Promise<void> => {
-    const pass = (await before?.()) ?? true;
-    if (!pass) {
-      return;
-    }
+    const passed = (await before?.()) ?? true;
+    if (!passed) return;
 
     setOpenState(true);
     setReading(false);
+
     if (after) {
       await after(() => setReading(true));
     } else {
@@ -35,33 +78,31 @@ const Modal = forwardRef<ModalRef, SmartModalProps>(function Modal(
   const ok = async (payload?: unknown): Promise<void> => {
     setLoading(true);
     try {
-      const result = await submit?.(payload);
-      if (result === false) {
+      const result = (await submit?.(payload)) ?? true;
+      if (!result) {
         setLoading(false);
         return;
       }
       await cancel();
-    } catch (error: any) {
+    } catch (error) {
       setLoading(false);
-      message.error(error?.message || '请检查表单项');
+      message.error(formatError(error));
     }
   };
 
-  useImperativeHandle(
-    ref,
-    () => ({
-      open,
-      ok,
-      cancel,
-    }),
-    [],
-  );
+  useImperativeHandle(ref, () => ({ cancel, ok, open }), [before, after, submit, close]);
 
   return (
     <>
-      {trigger ? (
-        <span onClick={() => void open()} style={{ cursor: 'pointer', margin: '0 5px', display: 'inline-block' }}>
-          {trigger}
+      {modalChildren.trigger ? (
+        <span
+          onClick={(event) => {
+            event.stopPropagation();
+            void open();
+          }}
+          style={{ cursor: 'pointer', display: 'inline-block', margin: '0 5px' }}
+        >
+          {modalChildren.trigger}
         </span>
       ) : null}
       <AntModal
@@ -72,8 +113,10 @@ const Modal = forwardRef<ModalRef, SmartModalProps>(function Modal(
         onOk={() => void ok()}
         onCancel={() => void cancel()}
         {...restProps}
+        {...(modalChildren.titleNode ? { title: modalChildren.titleNode } : { title })}
+        {...(modalChildren.footerNode ? { footer: modalChildren.footerNode } : { footer })}
       >
-        {reading ? children : <Skeleton active />}
+        {reading ? modalChildren.body : <Skeleton active />}
       </AntModal>
     </>
   );

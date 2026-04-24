@@ -1,0 +1,129 @@
+import { Badge, Calendar, Descriptions, Dropdown, message } from 'antd';
+import dayjs, { type Dayjs } from 'dayjs';
+import { useEffect, useMemo, useState } from 'react';
+import { calendarApi } from '@/api';
+import { isAdminUser, isSystemUser, resolveUserInfo, useStore } from '@/store';
+import SetFlag from './operation/SetFlag';
+import './style.less';
+import type { CalendarFlag, CalendarOption } from './types';
+
+const options: CalendarOption[] = [
+  { value: 'C', label: '正常上班' },
+  { value: 'D', label: '正常休息' },
+  { value: 'B', label: '周末调班' },
+  { value: 'A', label: '工作日放假' },
+];
+
+function normalDay(current: Dayjs) {
+  return [6, 0].includes(current.day())
+    ? { status: 'success' as const, dayType: '休' }
+    : { status: 'warning' as const, dayType: '班' };
+}
+
+export default function CalendarPage() {
+  const userInfo = useStore((state) => state.userInfo);
+  const info = resolveUserInfo(userInfo);
+  const topUnit = String(info.topUnit ?? '');
+  const isSA = isSystemUser(info) || isAdminUser(info);
+  const [value, setValue] = useState(dayjs());
+  const [dateData, setDateData] = useState<CalendarFlag[]>([]);
+
+  const valueInfo = useMemo(
+    () => dateData.find((item) => item.workDay === value.format('YYYYMMDD')),
+    [dateData, value],
+  );
+
+  const getData = (current: Dayjs): CalendarFlag | undefined =>
+    dateData.find((item) => item.workDay === current.format('YYYYMMDD'));
+
+  const reload = async (target = value): Promise<void> => {
+    if (!topUnit) return;
+    setDateData([]);
+    const response = await calendarApi.get({
+      topUnit,
+      sCurDate: target.format('YYYY-MM'),
+    });
+    const payload = response?.data as { code?: number; data?: CalendarFlag[] } | undefined;
+    setDateData(payload?.code === 0 && Array.isArray(payload.data) ? payload.data : []);
+  };
+
+  const remove = async (current: Dayjs): Promise<void> => {
+    const item = getData(current);
+    if (!item?.topUnit) return;
+    const response = await calendarApi.remove(item.topUnit, current.format('YYYY-MM-DD'));
+    const payload = response?.data as { code?: number; message?: string } | undefined;
+    if (payload?.code === 0) {
+      message.success('删除成功');
+      await reload();
+    } else {
+      message.error(payload?.message || '删除失败');
+    }
+  };
+
+  const renderDate = (current: Dayjs) => {
+    const data = getData(current);
+    const day = normalDay(current);
+    const menu = data
+      ? [{ key: 'remove', label: <span className="calendar_page__menu">删除标记</span> }]
+      : [
+          {
+            key: 'flag',
+            label: (
+              <SetFlag current={current} options={options} onOk={() => void reload(current)} />
+            ),
+          },
+        ];
+
+    return (
+      <Dropdown
+        trigger={['contextMenu']}
+        menu={{
+          items: isSA ? menu : [],
+          onClick: ({ key }) => {
+            if (key === 'remove') void remove(current);
+          },
+        }}
+      >
+        <div className="item">
+          <b>{current.month() + 1}</b>
+          <div className="bg">
+            <Badge size="small" status={day.status} text={day.dayType} />
+            <span>{current.date()}</span>
+          </div>
+          {data ? <div className="text">{String(data.workDayDesc ?? '')}</div> : null}
+        </div>
+      </Dropdown>
+    );
+  };
+
+  useEffect(() => {
+    void reload();
+  }, [topUnit]);
+
+  return (
+    <div className="calendar_page panel_div">
+      <Calendar
+        value={value}
+        onSelect={(nextValue) => setValue(nextValue)}
+        onPanelChange={(nextValue) => {
+          setValue(nextValue);
+          void reload(nextValue);
+        }}
+        fullCellRender={(current, info) =>
+          info.type === 'date' ? renderDate(current) : info.originNode
+        }
+      />
+      <Descriptions bordered size="small">
+        <Descriptions.Item label="日期" span={3}>
+          {value.format('YYYY-MM-DD')}
+        </Descriptions.Item>
+        <Descriptions.Item label="类型" span={3}>
+          {options.find((item) => item.value === valueInfo?.dayType)?.label}
+        </Descriptions.Item>
+        <Descriptions.Item label="描述" span={3}>
+          {valueInfo?.workDayDesc}
+        </Descriptions.Item>
+      </Descriptions>
+    </div>
+  );
+}

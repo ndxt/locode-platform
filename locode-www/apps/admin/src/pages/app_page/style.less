@@ -1,7 +1,56 @@
 .app_page {
-  padding: 16px;
+  display: flex;
+  flex: auto;
+  overflow: hidden;
 
-  .title {
-    margin: 0 0 12px;
+  .ant-menu {
+    flex: none;
+    width: 300px;
+
+    .ant-image {
+      display: flex;
+      max-width: 20px;
+      max-height: 20px;
+      margin-right: 10px;
+    }
+
+    .anticon {
+      font-size: 18px;
+    }
+  }
+
+  .develop_module {
+    display: flex;
+
+    label {
+      flex: auto;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+
+    .anticon {
+      font-size: 20px;
+    }
+
+    &.sub_mod {
+      .anticon {
+        display: none;
+      }
+
+      &:hover {
+        .anticon {
+          display: inline-flex;
+        }
+      }
+    }
+  }
+
+  .panel_div {
+    padding: 10px;
+    display: flex;
+    flex: auto;
+    overflow: hidden;
   }
 }

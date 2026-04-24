@@ -12,6 +12,13 @@ export type LoginForm = {
   autoLogin?: boolean;
 };
 
+export type LoginSetPasswordForm = {
+  username?: string;
+  password?: string;
+  newPassword?: string;
+  password2?: string;
+};
+
 export type DirectoryOption = { label: string; value: string };
 
 export type LoginInfo = {
@@ -51,3 +58,7 @@ export type EnterpriseLoginItemsArgs = LoginItemsArgs & {
 };
 
 export type FormItemConfig = Record<string, unknown>;
+
+export type LoginSetPasswordProps = {
+  username?: string;
+};

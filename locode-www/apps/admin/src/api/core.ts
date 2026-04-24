@@ -23,43 +23,46 @@ http.interceptors.request.use((request: any) => {
   return nextRequest;
 });
 
-http.interceptors.response.use((response: any) => {
-  const token = response?.headers?.['x-auth-token'];
-  if (token) {
-    setCache('accessToken', token);
-    useStore.getState().setAccessToken(token);
-  }
+http.interceptors.response.use(
+  (response: any) => {
+    const token = response?.headers?.['x-auth-token'];
+    if (token) {
+      setCache('accessToken', token);
+      useStore.getState().setAccessToken(token);
+    }
 
-  const payload = response?.data as CoreResponsePayload | undefined;
+    const payload = response?.data as CoreResponsePayload | undefined;
 
-  if (payload?.code && payload.code !== 0) {
-    if (payload.code === 302) {
+    if (payload?.code && payload.code !== 0) {
+      if (payload.code === 302) {
+        handleAuthExpired();
+      } else {
+        promptError(
+          response?.config?.method ?? 'get',
+          response?.config?.url ?? '',
+          payload.code,
+          payload.data?.originMessage || payload.message || '请求失败',
+        );
+      }
+    }
+
+    return response;
+  },
+  (error: any) => {
+    const status = error?.response?.status as number | undefined;
+    if (status === 401 || status === 302) {
       handleAuthExpired();
     } else {
       promptError(
-        response?.config?.method ?? 'get',
-        response?.config?.url ?? '',
-        payload.code,
-        payload.data?.originMessage || payload.message || '请求失败',
+        error?.config?.method ?? 'get',
+        error?.config?.url ?? '',
+        status ?? 500,
+        error?.message ?? '请求失败',
       );
     }
-  }
-
-  return response;
-}, (error: any) => {
-  const status = error?.response?.status as number | undefined;
-  if (status === 401 || status === 302) {
-    handleAuthExpired();
-  } else {
-    promptError(
-      error?.config?.method ?? 'get',
-      error?.config?.url ?? '',
-      status ?? 500,
-      error?.message ?? '请求失败',
-    );
-  }
-  return Promise.reject(error);
-});
+    return Promise.reject(error);
+  },
+);
 
 function handleAuthExpired(): void {
   delCache('accessToken');

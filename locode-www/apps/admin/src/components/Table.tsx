@@ -1,17 +1,72 @@
 import { CaretDownOutlined, CaretRightOutlined } from '@ant-design/icons';
 import { Table as AntTable } from 'antd';
-import { forwardRef, useEffect, useImperativeHandle, useMemo, useState } from 'react';
-import type { TableRef } from './types';
+import {
+  Children,
+  cloneElement,
+  forwardRef,
+  isValidElement,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  useState,
+  type ReactElement,
+  type ReactNode,
+} from 'react';
+import type { SmartTableProps, TableChildProps, TableRef, TableRow } from './types';
 
-function setKey(list: any[]): Record<string, unknown>[] {
+function normalizeChildKey(key: string): string {
+  return key.replace(/^\.\$/, '').replace(/^\./, '');
+}
+
+function withKey(list: TableRow[]): TableRow[] {
   return (list ?? []).map((item, index) => ({
     ...item,
-    key: item?.key ?? index + 1,
+    key: item.key ?? index + 1,
     index: index + 1,
   }));
 }
 
-const Table = forwardRef<TableRef, any>(function Table(
+function readRows(response: unknown): { list: TableRow[]; total: number } {
+  const payload = (response as { data?: unknown })?.data ?? response;
+  const body = (payload as { code?: number; data?: unknown })?.data;
+  if ((payload as { code?: number })?.code !== 0) return { list: [], total: 0 };
+
+  if (Array.isArray(body)) {
+    return { list: body as TableRow[], total: body.length };
+  }
+
+  const list = Array.isArray((body as any)?.objList) ? (body as any).objList : [];
+  const total = Number((body as any)?.pageDesc?.totalRows ?? list.length);
+  return { list, total };
+}
+
+function useChildrenMap(children: ReactNode) {
+  return useMemo(() => {
+    const keyed = new Map<string, ReactNode>();
+    const ordered: Array<{ key?: string; node: ReactNode }> = [];
+
+    Children.toArray(children).forEach((child) => {
+      if (isValidElement(child) && child.key !== null) {
+        const key = normalizeChildKey(String(child.key));
+        keyed.set(key, child);
+        ordered.push({ key, node: child });
+      } else {
+        ordered.push({ node: child });
+      }
+    });
+
+    return { keyed, ordered };
+  }, [children]);
+}
+
+function renderChild(child: ReactNode, props: TableChildProps): ReactNode {
+  if (isValidElement(child)) {
+    return cloneElement(child as ReactElement<any>, props);
+  }
+  return child;
+}
+
+const Table = forwardRef<TableRef, SmartTableProps>(function Table(
   {
     columns = [],
     loading: loadingProp,
@@ -21,18 +76,19 @@ const Table = forwardRef<TableRef, any>(function Table(
     selection = null,
     useOrder = true,
     banOperation = false,
-
+    children,
     expandedRowRender,
     ...restProps
   },
   ref,
 ) {
+  const childMap = useChildrenMap(children);
   const [loading, setLoading] = useState(false);
-  const [dataSource, setDataSource] = useState<Record<string, unknown>[]>([]);
-  const [params, setParams] = useState<Record<string, unknown>>({});
+  const [dataSource, setDataSource] = useState<TableRow[]>([]);
+  const [params, setParams] = useState<TableRow>({});
   const [selectedRowKeys, setSelectedRowKeys] = useState<Array<string | number>>([]);
   const [expandedRowKeys, setExpandedRowKeys] = useState<Array<string | number>>([]);
-  const [sortState, setSortState] = useState<{ sort: string; order: string }>({ sort: '', order: '' });
+  const [sortState, setSortState] = useState({ sort: '', order: '' });
   const [pagination, setPagination] = useState({
     current: 1,
     pageSize: 20,
@@ -41,122 +97,120 @@ const Table = forwardRef<TableRef, any>(function Table(
   });
 
   const computedColumns = useMemo(() => {
-    let cols = [...(columns as any[])];
+    const usedChildKeys = new Set<string>();
+    const nextColumns = [...columns];
 
-    if (useOrder && cols.length) {
-      const hasOrder = cols.some((item) => item?.dataIndex === 'index');
-      if (!hasOrder) {
-        cols.unshift({ title: '', dataIndex: 'index', width: 40, align: 'center' });
-      }
+    if (useOrder && nextColumns.length && !nextColumns.some((item) => item.dataIndex === 'index')) {
+      nextColumns.unshift({ title: '', dataIndex: 'index', width: 40, align: 'center' });
     }
 
-    if (banOperation) {
-      cols = cols.filter((item) => item?.dataIndex !== 'operation');
-    }
+    const mappedColumns = nextColumns
+      .filter((item) => !banOperation || item.dataIndex !== 'operation')
+      .map((item) => {
+        const dataIndex = String(item.dataIndex ?? '');
+        const child = childMap.keyed.get(dataIndex);
+        if (!child) return item;
 
-    return cols;
-  }, [banOperation, columns, useOrder]);
+        usedChildKeys.add(dataIndex);
+        return {
+          ...item,
+          render: (value: unknown, row: TableRow, index: number) =>
+            renderChild(child, { value, row, record: row, index }),
+        };
+      });
+
+    childMap.ordered.forEach(({ key, node }) => {
+      if (!key || usedChildKeys.has(key) || (banOperation && key === 'operation')) return;
+      mappedColumns.push({
+        title: '',
+        dataIndex: key,
+        render: (value: unknown, row: TableRow, index: number) =>
+          renderChild(node, { value, row, record: row, index }),
+      });
+    });
+
+    return mappedColumns;
+  }, [banOperation, childMap, columns, useOrder]);
 
   const reload = async (
-    nextParams?: Record<string, unknown>,
+    nextParams?: TableRow,
     page?: { current?: number; pageSize?: number },
     sort?: { sort?: string; order?: string },
-  ): Promise<Record<string, unknown>[]> => {
+  ): Promise<TableRow[]> => {
     setLoading(true);
     setSelectedRowKeys([]);
     setExpandedRowKeys([]);
 
     if (Array.isArray(data)) {
-      const list = setKey(data);
+      const list = withKey(data);
       setDataSource(list);
       setLoading(false);
       return list;
     }
 
     const queryParams = nextParams ?? params;
-    const current = page?.current ?? pagination.current;
+    const pageNo = page?.current ?? pagination.current;
     const pageSize = page?.pageSize ?? pagination.pageSize;
-    const querySort = sort ?? sortState;
+    const nextSort = sort ?? sortState;
 
     setParams(queryParams);
-    setSortState({ sort: querySort.sort ?? '', order: querySort.order ?? '' });
+    setSortState({ sort: nextSort.sort ?? '', order: nextSort.order ?? '' });
 
-    if (typeof query !== 'function') {
+    if (!query) {
       setLoading(false);
       return [];
     }
 
     const response = await query({
       ...queryParams,
-      pageNo: current,
+      pageNo,
       pageSize,
-      sort: querySort.sort ?? '',
-      order: querySort.order ?? '',
+      sort: nextSort.sort ?? '',
+      order: nextSort.order ?? '',
     });
+    const { list, total } = readRows(response);
+    const rows = withKey(list);
 
-    const payload = response?.data ?? response;
-    const code = payload?.code;
-    const rawData = payload?.data;
+    setDataSource(rows);
+    setPagination((prev) => ({ ...prev, current: pageNo, pageSize, total }));
 
-    if (code === 0) {
-      const list = Array.isArray(rawData)
-        ? rawData
-        : Array.isArray(rawData?.objList)
-          ? rawData.objList
-          : [];
-
-      const dataRows = setKey(list as any[]);
-      setDataSource(dataRows);
-
-      const total = rawData?.pageDesc?.totalRows ?? dataRows.length;
-      setPagination((prev) => ({ ...prev, current, pageSize, total }));
-
-      if ((selection as any)?.type === 'radio' && dataRows.length) {
-        const firstKey = dataRows[0]?.key as string | number;
-        setSelectedRowKeys([firstKey]);
-      }
-
-      setLoading(false);
-      return dataRows;
+    if (selection?.type === 'radio' && rows.length) {
+      setSelectedRowKeys([rows[0]?.key as string | number]);
     }
 
     setLoading(false);
-    return [];
+    return rows;
   };
 
-  useImperativeHandle(ref, () => ({ reload }), [data, params, pagination.current, pagination.pageSize, query, selection, sortState]);
+  useImperativeHandle(ref, () => ({ reload }), [
+    data,
+    params,
+    pagination,
+    query,
+    selection,
+    sortState,
+  ]);
 
   useEffect(() => {
     if (Array.isArray(data)) {
-      setDataSource(setKey(data));
+      setDataSource(withKey(data));
     }
   }, [data]);
 
   const rowSelection = selection
-    ? { ...(selection as object), selectedRowKeys, onChange: (keys: Array<string | number>) => setSelectedRowKeys(keys) }
+    ? {
+        ...selection,
+        selectedRowKeys,
+        onChange: (keys: Array<string | number>, rows: TableRow[]) => {
+          setSelectedRowKeys(keys);
+          (
+            selection.onChange as
+              | ((keys: Array<string | number>, rows: TableRow[]) => void)
+              | undefined
+          )?.(keys, rows);
+        },
+      }
     : undefined;
-
-  const expandable: any = {
-    expandedRowKeys,
-    onExpand: (expanded: boolean, record: any) => {
-      const key = record?.key as string | number;
-      setExpandedRowKeys((prev) => {
-        if (expanded) {
-          return record?.children === undefined ? [key] : [...prev, key];
-        }
-        return prev.filter((item) => item !== key);
-      });
-    },
-    expandIcon: ({ expanded, onExpand, record }: any) => (
-      <span onClick={(event) => onExpand(record, event)} style={{ cursor: 'pointer' }}>
-        {expanded ? <CaretDownOutlined /> : <CaretRightOutlined />}
-      </span>
-    ),
-  };
-
-  if (typeof expandedRowRender === 'function') {
-    expandable.expandedRowRender = (record: Record<string, unknown>) => expandedRowRender(record);
-  }
 
   return (
     <AntTable
@@ -167,16 +221,38 @@ const Table = forwardRef<TableRef, any>(function Table(
       dataSource={dataSource}
       pagination={(paginationProp ?? pagination) as any}
       rowSelection={rowSelection as any}
-      expandable={expandable}
+      expandable={{
+        expandedRowKeys,
+        expandedRowRender: expandedRowRender as any,
+        onExpand: (expanded, record) => {
+          const key = record.key as string | number;
+          setExpandedRowKeys((prev) =>
+            expanded
+              ? record.children === undefined
+                ? [key]
+                : [...prev, key]
+              : prev.filter((item) => item !== key),
+          );
+        },
+        expandIcon: ({ expanded, onExpand, record }) => (
+          <span onClick={(event) => onExpand(record, event)} style={{ cursor: 'pointer' }}>
+            {expanded ? <CaretDownOutlined /> : <CaretRightOutlined />}
+          </span>
+        ),
+      }}
       scroll={{ y: 520 }}
       onChange={(nextPagination: any, _filters: any, sorter: any) => {
         const sort = sorter?.field ? String(sorter.field) : '';
         const order = sorter?.order ? String(sorter.order).replace('end', '') : '';
-        void reload(undefined, { current: nextPagination?.current, pageSize: nextPagination?.pageSize }, { sort, order });
+        void reload(
+          undefined,
+          { current: nextPagination?.current, pageSize: nextPagination?.pageSize },
+          { sort, order },
+        );
       }}
-      onRow={(record: any) => ({
+      onRow={(record) => ({
         onClick: () => {
-          if ((selection as any)?.type === 'radio') {
+          if (selection?.type === 'radio') {
             setSelectedRowKeys([record.key as string | number]);
           }
         },

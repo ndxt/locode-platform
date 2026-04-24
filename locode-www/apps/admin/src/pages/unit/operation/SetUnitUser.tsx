@@ -2,7 +2,7 @@ import { EditOutlined, PlusOutlined } from '@ant-design/icons';
 import { Button, message } from 'antd';
 import { useRef, useState } from 'react';
 import { orgApi } from '@/api';
-import { type FormRef, type ModalRef, Form, Modal } from '@/components';
+import { type FormRef, Form, Modal } from '@/components';
 import { addUnitUserItems, setUnitUserItems } from '../form_items';
 import type { SetUnitUserProps } from '../types';
 
@@ -13,7 +13,6 @@ export default function SetUnitUser({
   disabledUserCodes = [],
   onOk,
 }: SetUnitUserProps) {
-  const modalRef = useRef<ModalRef>(null);
   const formRef = useRef<FormRef>(null);
   const [loading, setLoading] = useState(false);
   const [formData, setFormData] = useState<Record<string, unknown>>({
@@ -22,7 +21,7 @@ export default function SetUnitUser({
     unitName: unit?.unitName,
   });
 
-  const open = async (): Promise<void> => {
+  const beforeOpen = (): boolean => {
     if (row?.userUnitId) {
       setFormData({
         ...row,
@@ -38,7 +37,7 @@ export default function SetUnitUser({
         userOrder: 1,
       });
     }
-    await modalRef.current?.open();
+    return true;
   };
 
   const submit = async (): Promise<boolean> => {
@@ -51,7 +50,9 @@ export default function SetUnitUser({
         topUnit,
         unitCode: unit?.unitCode,
       };
-      const response = row?.userUnitId ? await orgApi.setUserUnit(payload) : await orgApi.addUserUnit(payload);
+      const response = row?.userUnitId
+        ? await orgApi.setUserUnit(payload)
+        : await orgApi.addUserUnit(payload);
       const result = response?.data as { code?: number; message?: string } | undefined;
       if (result?.code === 0) {
         message.success('保存成功');
@@ -66,36 +67,32 @@ export default function SetUnitUser({
   };
 
   return (
-    <>
+    <Modal
+      title={`${row ? '修改' : '新增'}机构用户`}
+      width={640}
+      before={beforeOpen}
+      submit={submit}
+      close={async () => {
+        setLoading(false);
+        formRef.current?.reset();
+      }}
+    >
       {row ? (
-        <span onClick={() => void open()} style={{ marginRight: 8 }}>
+        <span key="trigger" style={{ marginRight: 8 }}>
           <EditOutlined className="blue" />
         </span>
       ) : (
-        <Button type="primary" icon={<PlusOutlined />} onClick={() => void open()}>
+        <Button key="trigger" type="primary" icon={<PlusOutlined />}>
           新增用户
         </Button>
       )}
-
-      <Modal
-        ref={modalRef}
-        title={`${row ? '修改' : '新增'}机构用户`}
-        width={640}
-        submit={submit}
-        close={async () => {
-          setLoading(false);
-          formRef.current?.reset();
-        }}
-      >
-        <Form
-          ref={formRef}
-          items={row ? setUnitUserItems : addUnitUserItems(disabledUserCodes)}
-          data={formData}
-          onChange={setFormData}
-          disabled={loading}
-        />
-      </Modal>
-    </>
+      <Form
+        ref={formRef}
+        items={row ? setUnitUserItems : addUnitUserItems(disabledUserCodes)}
+        data={formData}
+        onChange={setFormData}
+        disabled={loading}
+      />
+    </Modal>
   );
 }
-

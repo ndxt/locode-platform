@@ -35,8 +35,9 @@ export default defineConfig(({ mode }) => ({
         changeOrigin: true,
       },
       '/apis': {
-        target: 'http://127.0.0.1:18080',
-        // target: 'http://192.168.133.23:8080', // 杨
+        target: 'http://192.168.134.250:30659',
+        // target: 'http://192.168.133.23:8080', // 杨  
+        rewrite: (path) => path.replace(/^\/apis\/locode/, '/apis'),
         changeOrigin: true,
       },
     },

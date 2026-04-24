@@ -1,0 +1,143 @@
+.calendar_page {
+  .ant-picker-calendar {
+    flex: 2;
+    display: flex;
+    flex-direction: column;
+    border-radius: 10px;
+    overflow: hidden;
+    padding-right: 10px;
+
+    .ant-picker-panel,
+    .ant-picker-date-panel,
+    .ant-picker-body {
+      display: flex;
+      flex: auto;
+    }
+
+    .ant-picker-cell-in-view {
+      .bg * {
+        font-weight: bold;
+      }
+    }
+
+    table {
+      display: flex;
+      flex-direction: column;
+
+      tbody {
+        display: flex;
+        flex-direction: column;
+        flex: auto;
+      }
+
+      tr {
+        display: flex;
+        flex: 1;
+        overflow: hidden;
+
+        th,
+        td {
+          border: 1px solid #f0f0f0;
+          flex: 1;
+          overflow: hidden;
+        }
+
+        .ant-picker-cell-selected {
+          border: 1px solid #1677ff !important;
+          border-radius: 5px;
+
+          * {
+            color: #1677ff;
+          }
+        }
+      }
+    }
+
+    .item {
+      position: relative;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+
+      &:hover {
+        background: #eee;
+      }
+
+      b {
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        font-style: italic;
+        font-size: 4em;
+        opacity: 0.03;
+        color: #000000;
+      }
+
+      .bg {
+        margin-right: 5px;
+
+        .ant-badge {
+          margin-right: 10px;
+        }
+      }
+
+      .text {
+        color: #000;
+        padding: 0 5px;
+        background: #00bc6a33;
+        text-align: left;
+        border-radius: 5px;
+        margin: 1px;
+        overflow: hidden;
+      }
+    }
+  }
+
+  .ant-dropdown-menu-item {
+    padding: 0 !important;
+  }
+
+  .ant-descriptions {
+    flex: 1;
+    margin-left: 10px;
+
+    .ant-descriptions-item-label {
+      width: 60px;
+      display: table-cell !important;
+    }
+  }
+}
+
+.useDark {
+  .calendar_page {
+    .ant-picker-calendar {
+      table {
+        th,
+        td {
+          border-color: #ffffff14;
+        }
+      }
+    }
+
+    .item {
+      &:hover {
+        background: #ffffff14;
+      }
+
+      b {
+        color: #fff;
+        opacity: 0.05;
+      }
+
+      .text {
+        color: #fff;
+      }
+    }
+  }
+}

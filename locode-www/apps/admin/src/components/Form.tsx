@@ -1,6 +1,39 @@
-import { Button, Checkbox, DatePicker, Form as AntForm, Input, InputNumber, Radio, Select, Switch } from 'antd';
-import { forwardRef, useEffect, useImperativeHandle, useMemo } from 'react';
-import type { FormRef } from './types';
+import {
+  Button,
+  Checkbox,
+  DatePicker,
+  Form as AntForm,
+  Input,
+  InputNumber,
+  Radio,
+  Select,
+  Switch,
+} from 'antd';
+import {
+  Children,
+  forwardRef,
+  isValidElement,
+  useEffect,
+  useImperativeHandle,
+  useMemo,
+  type ReactNode,
+} from 'react';
+import CodeEditor from './CodeEditor';
+import DictListSelect from './DictListSelect';
+import DictSelect from './DictSelect';
+import Expression from './Expression';
+import IconSelect from './IconSelect';
+import ModuleSelect from './ModuleSelect';
+import MonacoEditor from './MonacoEditor';
+import PageSelect from './PageSelect';
+import ResourceSelect from './ResourceSelect';
+import RoleSelect from './RoleSelect';
+import RuleSelect from './RuleSelect';
+import TreeSelect from './TreeSelect';
+import type { FormItemConfig, FormRef, SmartFormProps } from './types';
+import UnitSelect from './UnitSelect';
+import Upload from './Upload';
+import UserSelect from './UserSelect';
 
 const { RangePicker } = DatePicker;
 const { TextArea, Password } = Input;
@@ -20,42 +53,51 @@ const BUILTIN_WIDGETS: Record<string, React.ComponentType<any>> = {
   RadioGroup,
   Checkbox,
   CheckboxGroup,
+  CodeEditor,
+  DictListSelect,
+  DictSelect,
+  Expression,
+  IconSelect,
+  ModuleSelect,
+  MonacoEditor,
+  PageSelect,
+  ResourceSelect,
+  RoleSelect,
+  RuleSelect,
   Button,
+  TreeSelect,
+  UnitSelect,
+  Upload,
+  UserSelect,
 };
 
 function getValuePropName(type?: string): 'value' | 'checked' {
-  if (type === 'Switch' || type === 'Radio' || type === 'Checkbox') {
-    return 'checked';
-  }
-  return 'value';
+  return type === 'Switch' || type === 'Radio' || type === 'Checkbox' ? 'checked' : 'value';
 }
 
-function buildRule(item: any, formData: Record<string, unknown>): any[] | undefined {
-  const validate = item?.validate;
-  if (!validate) {
-    return undefined;
-  }
+function normalizeChildKey(key: string): string {
+  return key.replace(/^\.\$/, '').replace(/^\./, '');
+}
+
+function buildRules(item: FormItemConfig, formData: Record<string, unknown>) {
+  const validate = item.validate;
+  if (!validate) return undefined;
 
   if (validate === true) {
-    return [{ required: true, message: `${String(item?.label ?? '')}不能为空` }];
+    return [{ required: true, message: `${String(item.label ?? '')}不能为空` }];
   }
 
-  if (typeof validate !== 'function') {
-    return undefined;
-  }
+  if (typeof validate !== 'function') return undefined;
 
   return [
     {
       validator: async (_: unknown, value: unknown) => {
         const result = await validate(value, formData);
-        if (result === true || result === undefined || result === null) {
-          return Promise.resolve();
+        if (result === false) {
+          return Promise.reject(new Error(`${String(item.label ?? '')}校验失败`));
         }
         if (typeof result === 'string') {
           return Promise.reject(new Error(result));
-        }
-        if (result === false) {
-          return Promise.reject(new Error(`${String(item?.label ?? '')}校验失败`));
         }
         return Promise.resolve();
       },
@@ -63,15 +105,39 @@ function buildRule(item: any, formData: Record<string, unknown>): any[] | undefi
   ];
 }
 
-const Form = forwardRef<FormRef, any>(function Form(
-  { items = [], data = {}, onChange, widgets = {}, ...restProps },
+function useChildrenMap(children: ReactNode) {
+  return useMemo(() => {
+    const keyed = new Map<string, ReactNode>();
+    const ordered: Array<{ key?: string; node: ReactNode }> = [];
+
+    Children.toArray(children).forEach((child) => {
+      if (isValidElement(child) && child.key !== null) {
+        const key = normalizeChildKey(String(child.key));
+        keyed.set(key, child);
+        ordered.push({ key, node: child });
+      } else {
+        ordered.push({ node: child });
+      }
+    });
+
+    return { keyed, ordered };
+  }, [children]);
+}
+
+const Form = forwardRef<FormRef, SmartFormProps>(function Form(
+  { items = [], data = {}, onChange, widgets = {}, children, ...restProps },
   ref,
 ) {
   const [form] = AntForm.useForm();
+  const formData = data ?? {};
+  const formItems = useMemo(() => items.filter(Boolean) as FormItemConfig[], [items]);
+  const childMap = useChildrenMap(children);
+  const mergedWidgets = useMemo(() => ({ ...BUILTIN_WIDGETS, ...widgets }), [widgets]);
+  const usedChildKeys = new Set<string>();
 
   useEffect(() => {
-    form.setFieldsValue((data ?? {}) as object);
-  }, [data, form]);
+    form.setFieldsValue(formData);
+  }, [form, formData]);
 
   useImperativeHandle(
     ref,
@@ -83,50 +149,69 @@ const Form = forwardRef<FormRef, any>(function Form(
     [form],
   );
 
-  const mergedWidgets = useMemo(() => ({ ...BUILTIN_WIDGETS, ...(widgets as object) }), [widgets]);
+  const renderContent = (item: FormItemConfig): ReactNode => {
+    const key = String(item.key ?? '');
+    const matchedChild = key ? childMap.keyed.get(key) : undefined;
+    if (matchedChild) {
+      usedChildKeys.add(key);
+      return matchedChild;
+    }
+
+    if (item.readonly) {
+      return <span>{String(formData[item.key ?? ''] ?? '')}</span>;
+    }
+
+    if (item.type === 'Button') {
+      const { text = '搜索', ...buttonProps } = item.property ?? {};
+      return <Button {...buttonProps}>{String(text)}</Button>;
+    }
+
+    if (!item.type) return null;
+
+    const Widget = mergedWidgets[item.type];
+    if (!Widget) return null;
+
+    return <Widget {...(item.property ?? {})}>{(item.property?.text ?? null) as ReactNode}</Widget>;
+  };
+
+  const renderItem = (item: FormItemConfig, index: number) => {
+    const content = renderContent(item);
+    if (!content) return null;
+
+    const rules = buildRules(item, formData);
+    const shouldBind = !!item.key && item.type !== 'Button';
+
+    return (
+      <AntForm.Item
+        key={`${String(item.key)}-${index}`}
+        label={item.label}
+        valuePropName={getValuePropName(item.type)}
+        {...(item.attrs ?? {})}
+        {...(shouldBind ? { name: item.key } : {})}
+        {...(rules ? { rules } : {})}
+      >
+        {content}
+      </AntForm.Item>
+    );
+  };
 
   return (
     <AntForm
       form={form}
       {...restProps}
-      onValuesChange={(changedValues: any, allValues: any) => {
-        const next = {
-          ...((data ?? {}) as Record<string, unknown>),
+      onValuesChange={(changedValues, allValues) => {
+        onChange?.({
+          ...formData,
           ...(allValues ?? {}),
           ...(changedValues ?? {}),
-        };
-        onChange?.(next);
+        });
       }}
     >
-      {(items as any[]).map((item, index) => {
-        if (!item) {
-          return null;
-        }
-
-        const widgetType = item.type as string | undefined;
-        const property = (item.property ?? {}) as Record<string, unknown>;
-        const Widget = widgetType ? (mergedWidgets as Record<string, any>)[widgetType] : undefined;
-
-        const content = item.readonly
-          ? <span>{String((data as any)?.[item.key] ?? '')}</span>
-          : widgetType === 'Button'
-            ? <Button {...property}>{String((property as any).text ?? '搜索')}</Button>
-            : Widget
-              ? <Widget {...property}>{(property as any).text as React.ReactNode}</Widget>
-              : null;
-
-        return (
-          <AntForm.Item
-            key={`${String(item.key)}-${index}`}
-            name={item.key}
-            label={item.label}
-            valuePropName={getValuePropName(widgetType)}
-            rules={buildRule(item, (data ?? {}) as Record<string, unknown>)}
-            {...(item.attrs ?? {})}
-          >
-            {content}
-          </AntForm.Item>
-        );
+      {formItems.map(renderItem)}
+      {childMap.ordered.map(({ key, node }, index) => {
+        if (key && usedChildKeys.has(key)) return null;
+        if (!node) return null;
+        return <AntForm.Item key={`child-${key ?? index}`}>{node}</AntForm.Item>;
       })}
     </AntForm>
   );

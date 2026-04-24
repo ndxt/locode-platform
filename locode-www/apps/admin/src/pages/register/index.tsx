@@ -1,9 +1,10 @@
-import { Button, Card, Form as AntForm, Input, message, Typography } from 'antd';
+import { Button, Form as AntForm, Input, message } from 'antd';
 import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { personalApi } from '@/api';
 import { type FormRef, Form, SendVerify } from '@/components';
 import { registerItems } from './form_items';
+import '../login/style.less';
 
 function toVerifyPayload(loginCode: string): Record<string, unknown> {
   if (loginCode.includes('@')) return { verifyChannel: 'E', emailNo: loginCode };
@@ -14,7 +15,10 @@ export default function RegisterPage() {
   const navigate = useNavigate();
   const formRef = useRef<FormRef>(null);
   const [loading, setLoading] = useState(false);
-  const [formData, setFormData] = useState<Record<string, unknown>>({ agree: false, verifyCode: '' });
+  const [formData, setFormData] = useState<Record<string, unknown>>({
+    agree: false,
+    verifyCode: '',
+  });
 
   const submit = async (): Promise<void> => {
     try {
@@ -51,29 +55,55 @@ export default function RegisterPage() {
   };
 
   return (
-    <div className="center-page">
-      <Card style={{ width: 420 }}>
-        <Typography.Title level={4}>注册</Typography.Title>
-        <Form ref={formRef} items={registerItems} data={formData} onChange={setFormData}  />
+    <div className="login_bg">
+      <div className="login_form_panel">
+        <div className="auth_panel_title">注册账号</div>
+        <Form ref={formRef} items={registerItems} data={formData} onChange={setFormData} />
         <AntForm.Item>
           <Input
             placeholder="验证码"
             value={String(formData.verifyCode ?? '')}
-            onChange={(event) => setFormData((prev) => ({ ...prev, verifyCode: event.target.value }))}
-            suffix={<SendVerify verifyType="R" sendValue={String(formData.loginCode ?? '')} checkValue={async () => formRef.current?.form.validateFields(['loginCode'])} />}
+            onChange={(event) =>
+              setFormData((prev) => ({ ...prev, verifyCode: event.target.value }))
+            }
+            suffix={
+              <SendVerify
+                verifyType="R"
+                sendValue={String(formData.loginCode ?? '')}
+                checkValue={async () => formRef.current?.form.validateFields(['loginCode'])}
+              />
+            }
           />
         </AntForm.Item>
         <AntForm.Item>
-          <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-            <input type="checkbox" checked={Boolean(formData.agree)} onChange={(event) => setFormData((prev) => ({ ...prev, agree: event.target.checked }))} />
-            <a onClick={() => window.open('https://cloud.centit.com/locode/api/fileserver/fileserver/download/preview/dd16b35cfc7a406dbae1b842b27fa865?closeAuth=true')}>同意用户使用协议</a>
+          <label className="auth_agreement">
+            <input
+              type="checkbox"
+              checked={Boolean(formData.agree)}
+              onChange={(event) =>
+                setFormData((prev) => ({ ...prev, agree: event.target.checked }))
+              }
+            />
+            <a
+              onClick={() =>
+                window.open(
+                  'https://cloud.centit.com/locode/api/fileserver/fileserver/download/preview/dd16b35cfc7a406dbae1b842b27fa865?closeAuth=true',
+                )
+              }
+            >
+              同意用户使用协议
+            </a>
           </label>
         </AntForm.Item>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <Button type="primary" onClick={() => void submit()} loading={loading} block>确定</Button>
-          <Button onClick={() => navigate('/login')} block>返回</Button>
+        <div className="auth_actions">
+          <Button type="primary" onClick={() => void submit()} loading={loading} block>
+            确定
+          </Button>
+          <Button onClick={() => navigate('/login')} block>
+            返回
+          </Button>
         </div>
-      </Card>
+      </div>
     </div>
   );
 }

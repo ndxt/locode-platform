@@ -22,3 +22,34 @@ export type UserListParams = {
   userName: string;
   phoneNumber: string;
 };
+
+export type CheckUserProps = {
+  row: Record<string, unknown>;
+  onOk?: () => void;
+};
+
+export type CheckUserData = Record<string, unknown> & {
+  isAccept?: boolean;
+};
+
+export type SetPasswordProps = {
+  row: Record<string, unknown>;
+  onOk?: () => void;
+};
+
+export type SetUserProps = {
+  row?: Record<string, unknown>;
+  onOk?: () => void;
+};
+
+export type SetUserRoleProps = {
+  user: Record<string, unknown>;
+  onOk?: () => void;
+};
+
+export type SetUserUnitProps = {
+  user?: Record<string, unknown>;
+  row?: Record<string, unknown>;
+  disabledUnit?: Array<Record<string, unknown>>;
+  onOk?: () => void;
+};

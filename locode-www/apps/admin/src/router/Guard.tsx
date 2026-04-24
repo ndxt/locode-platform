@@ -67,7 +67,16 @@ export default function Guard() {
       message.error(`您暂无权限查看（${current?.title ?? routeName}）页面`);
       navigate('/system/unit', { replace: true });
     }
-  }, [authNames, location.hash, location.pathname, location.search, matches, navigate, noAuth, userInfo]);
+  }, [
+    authNames,
+    location.hash,
+    location.pathname,
+    location.search,
+    matches,
+    navigate,
+    noAuth,
+    userInfo,
+  ]);
 
   useEffect(() => {
     const matched = location.pathname.match(/^\/app\/([^/]+)/);
@@ -79,7 +88,9 @@ export default function Guard() {
     appApi
       .get(applicationId)
       .then((response) => {
-        const payload = response?.data as { code?: number; data?: Record<string, unknown> } | undefined;
+        const payload = response?.data as
+          | { code?: number; data?: Record<string, unknown> }
+          | undefined;
         if (payload?.code === 0 && payload.data) {
           setAppInfo(applicationId, payload.data);
         }

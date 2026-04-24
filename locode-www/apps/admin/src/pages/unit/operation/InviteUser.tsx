@@ -2,17 +2,16 @@ import { UserAddOutlined } from '@ant-design/icons';
 import { message, Tooltip } from 'antd';
 import { useRef, useState } from 'react';
 import { orgApi } from '@/api';
-import { type FormRef, type ModalRef, Form, Modal } from '@/components';
+import { type FormRef, Form, Modal } from '@/components';
 import { inviteUserItems } from '../form_items';
 import type { InviteUserProps } from '../types';
 
 export default function InviteUser({ topUnit, unitCode, unitName, row, onOk }: InviteUserProps) {
-  const modalRef = useRef<ModalRef>(null);
   const formRef = useRef<FormRef>(null);
   const [loading, setLoading] = useState(false);
   const [formData, setFormData] = useState<Record<string, unknown>>({});
 
-  const open = async (): Promise<void> => {
+  const beforeOpen = (): boolean => {
     setFormData({
       applyType: 'T',
       topUnit,
@@ -21,7 +20,7 @@ export default function InviteUser({ topUnit, unitCode, unitName, row, onOk }: I
       userCode: row.userCode,
       userName: row.userName,
     });
-    await modalRef.current?.open();
+    return true;
   };
 
   const submit = async (): Promise<boolean> => {
@@ -53,26 +52,28 @@ export default function InviteUser({ topUnit, unitCode, unitName, row, onOk }: I
   };
 
   return (
-    <>
-      <span onClick={() => void open()} style={{ marginRight: 8 }}>
+    <Modal
+      title="邀请用户"
+      width={360}
+      before={beforeOpen}
+      submit={submit}
+      close={async () => {
+        setLoading(false);
+        formRef.current?.reset();
+      }}
+    >
+      <span key="trigger" style={{ marginRight: 8 }}>
         <Tooltip title="邀请加入" placement="right">
           <UserAddOutlined className="orange" />
         </Tooltip>
       </span>
-      <Modal
-        ref={modalRef}
-        title="邀请用户"
-        width={360}
-        submit={submit}
-        close={async () => {
-          setLoading(false);
-          formRef.current?.reset();
-        }}
-      >
-        <Form ref={formRef} items={inviteUserItems} data={formData} onChange={setFormData} disabled={loading} />
-      </Modal>
-    </>
+      <Form
+        ref={formRef}
+        items={inviteUserItems}
+        data={formData}
+        onChange={setFormData}
+        disabled={loading}
+      />
+    </Modal>
   );
 }
-
-

@@ -1,0 +1,63 @@
+import { Button, message } from 'antd';
+import dayjs from 'dayjs';
+import { useRef, useState } from 'react';
+import { powerApi } from '@/api';
+import { type FormRef, Form, Modal } from '@/components';
+import { resolveUserInfo, useStore } from '@/store';
+import { setRoleUserItems } from '../form_items';
+import type { RoleUserData, SetRoleUserProps } from '../types';
+
+export default function SetRoleUser({ role, onOk }: SetRoleUserProps) {
+  const formRef = useRef<FormRef>(null);
+  const userInfo = useStore((state) => state.userInfo);
+  const topUnit = String(resolveUserInfo(userInfo).topUnit ?? '');
+  const [formData, setFormData] = useState<RoleUserData>({ topUnit });
+
+  const submit = async (): Promise<boolean> => {
+    await formRef.current?.validate();
+    const [obtainDate, secedeDate] = formData.date ?? [];
+    const response = await powerApi.addUserRole({
+      ...formData,
+      topUnit,
+      roleCode: role.roleCode,
+      obtainDate: obtainDate ? dayjs(obtainDate as dayjs.ConfigType).format('YYYY-MM-DD') : '',
+      secedeDate: secedeDate ? dayjs(secedeDate as dayjs.ConfigType).format('YYYY-MM-DD') : '',
+    });
+    const payload = response?.data as { code?: number; message?: string } | undefined;
+    if (payload?.code === 0) {
+      message.success('保存成功');
+      onOk();
+      return true;
+    }
+    message.error(payload?.message || '保存失败');
+    return false;
+  };
+
+  return (
+    <Modal
+      title="新建角色用户"
+      width={400}
+      after={(read) => {
+        setFormData({
+          topUnit,
+          roleCode: String(role.roleCode ?? ''),
+          roleName: String(role.roleName ?? ''),
+        });
+        read();
+      }}
+      close={() => formRef.current?.reset()}
+      submit={submit}
+    >
+      <Button key="trigger" className="green">
+        新建
+      </Button>
+      <Form
+        ref={formRef}
+        items={setRoleUserItems}
+        data={formData}
+        labelCol={{ span: 6 }}
+        onChange={setFormData}
+      />
+    </Modal>
+  );
+}

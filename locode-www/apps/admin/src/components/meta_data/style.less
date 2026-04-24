@@ -1,0 +1,68 @@
+.metadata_panel {
+  flex: auto;
+  display: flex;
+  overflow: hidden;
+
+  .left {
+    width: 400px;
+    flex: none;
+    padding-right: 10px;
+    overflow: hidden auto;
+  }
+
+  .right {
+    flex: auto;
+    display: flex;
+    flex-direction: column;
+    padding-left: 10px;
+    overflow: hidden;
+  }
+
+  .title {
+    margin-bottom: 10px;
+  }
+}
+
+.metadata_relation_panel {
+  display: flex;
+  overflow: hidden;
+
+  .left {
+    width: 350px;
+    flex: none;
+    padding-right: 10px;
+    overflow: hidden auto;
+  }
+
+  .right {
+    flex: auto;
+    display: flex;
+    flex-direction: column;
+    padding-left: 10px;
+    overflow: hidden auto;
+  }
+}
+
+.metadata_field_info_modal {
+  ul {
+    max-height: 300px;
+    overflow: hidden auto;
+    font-size: 12px;
+  }
+
+  .ant-input-group {
+    display: flex;
+
+    .ant-select {
+      min-width: auto;
+
+      &:first-of-type {
+        flex: 3;
+      }
+
+      &:last-of-type {
+        flex: 2;
+      }
+    }
+  }
+}

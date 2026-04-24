@@ -73,7 +73,7 @@ export default function SendVerify({ verifyType, sendValue, checkValue }: SendVe
   };
 
   return (
-    <Button  type="link" onClick={() => void send()} disabled={seconds > 0} loading={loading}>
+    <Button type="link" onClick={() => void send()} disabled={seconds > 0} loading={loading}>
       {seconds > 0 ? `${seconds}s` : '发送验证码'}
     </Button>
   );
