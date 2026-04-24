@@ -7,13 +7,28 @@ import {
   enumProp,
   enumOption,
   stringListProp,
-  variableProp,
+  variableProp, typedValueSetter,
 } from '../props';
 
 export const crossTableProps: ContractProps = [
-  propEntry('data', variableProp('数据集名.变量名')),
-  propEntry('rowFields', stringListProp('fieldName，fieldName2，fieldName3')),
-  propEntry('columnFields', stringListProp('fieldName，fieldName2，fieldName3')),
+  propEntry('data', variableProp('数据集名.变量名', {
+    default: '', required: true,
+    setter: typedValueSetter({
+      valueKinds: ['variable', 'template'],
+    }),
+  })),
+  propEntry('rowFields', stringListProp('fieldName，fieldName2，fieldName3', {
+    required: true,
+    setter: typedValueSetter({
+      valueKinds: ['constant', 'template'],
+    }),
+  })),
+  propEntry('columnFields', stringListProp('fieldName，fieldName2，fieldName3', {
+    required: true,
+    setter: typedValueSetter({
+      valueKinds: ['constant', 'template'],
+    }),
+  })),
   propEntry('filedConcatChar', textProp(': 字段名之间的连接字符，默认值为 ：', { default: '：' })),
   propEntry(
     'fieldContainColumn',
