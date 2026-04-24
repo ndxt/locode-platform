@@ -160,7 +160,7 @@ function TableType({ value }: TableTypeProps) {
 function PublishStatus({ value }: PublishStatusProps) {
   const item = tableStatus[String(value ?? '')];
   return item ? (
-    <Tag bordered={false} color={item.color}>
+    <Tag variant="filled" color={item.color}>
       {item.text}
     </Tag>
   ) : null;

@@ -1,57 +1,96 @@
-import { Select } from 'antd';
+import { TreeSelect } from 'antd';
 import { useEffect, useMemo, useState } from 'react';
 import { powerApi } from '@/api';
 import { resolveUserInfo, useStore } from '@/store';
-import type { CommonSelectOption, RoleSelectProps } from './types';
+import type { RoleSelectProps } from './types';
+
+const EMPTY_DISABLED: unknown[] = [];
+
+function hasValue(list: unknown[], value: unknown): boolean {
+  return list.some((item) => String(item) === String(value));
+}
+
+function findLabel(treeData: Array<Record<string, any>>, value: unknown): string {
+  if (Array.isArray(value)) {
+    return value
+      .map((item) => findLabel(treeData, item))
+      .filter(Boolean)
+      .join('，');
+  }
+
+  const stack = [...treeData];
+  while (stack.length) {
+    const item = stack.shift();
+    if (String(item?.roleCode) === String(value)) {
+      return String(item?.roleName ?? value ?? '');
+    }
+    if (Array.isArray(item?.children)) {
+      stack.push(...item.children);
+    }
+  }
+  return String(value ?? '');
+}
 
 export default function RoleSelect({
   topUnit,
   applicationId,
   readonly = false,
-  disabledOption = [],
+  disabledOption = EMPTY_DISABLED,
   banDefault = false,
   value,
   ...props
 }: RoleSelectProps) {
   const userInfo = useStore((state) => state.userInfo);
   const resolvedTopUnit = topUnit || String(resolveUserInfo(userInfo).topUnit ?? '');
-  const [options, setOptions] = useState<CommonSelectOption[]>([]);
+  const [treeData, setTreeData] = useState<Array<Record<string, unknown>>>([]);
 
   useEffect(() => {
+    if (!resolvedTopUnit && !applicationId) {
+      setTreeData([]);
+      return;
+    }
+
     const request = applicationId
-      ? powerApi.listAppRole({ applicationId })
+      ? powerApi.listAppRole({ topUnit: resolvedTopUnit, applicationId })
       : powerApi.listRole({ topUnit: resolvedTopUnit }, banDefault);
+
     request.then((response) => {
       const payload = response?.data as
         | { code?: number; data?: Array<Record<string, unknown>> }
         | undefined;
-      if (payload?.code === 0) {
-        setOptions(
-          (payload.data ?? []).map((item) => ({
-            label: String(item.roleName ?? item.roleCode ?? ''),
-            value: String(item.roleCode ?? ''),
-            disabled: disabledOption.includes(item.roleCode),
-          })),
-        );
-      }
+      const rows =
+        payload?.code === 0
+          ? (payload.data ?? []).map((item) => ({
+              ...item,
+              disabled: hasValue(disabledOption, item.roleCode),
+            }))
+          : [];
+      setTreeData([
+        {
+          roleCode: applicationId || 'GD',
+          roleName: applicationId ? '应用角色' : '租户角色',
+          disabled: true,
+          children: rows,
+        },
+      ]);
     });
   }, [applicationId, banDefault, disabledOption, resolvedTopUnit]);
 
-  const label = useMemo(
-    () => options.find((item) => String(item.value) === String(value))?.label,
-    [options, value],
-  );
+  const text = useMemo(() => findLabel(treeData, value), [treeData, value]);
 
-  if (readonly) return <span>{label ?? String(value ?? '')}</span>;
+  if (readonly) return <span>{text}</span>;
 
   return (
-    <Select
+    <TreeSelect
       allowClear
       showSearch
-      optionFilterProp="label"
+      treeDefaultExpandAll
+      treeNodeFilterProp="roleName"
+      fieldNames={{ value: 'roleCode', label: 'roleName' }}
+      popupMatchSelectWidth={false}
       {...props}
       value={value}
-      options={options}
+      treeData={treeData}
     />
   );
 }

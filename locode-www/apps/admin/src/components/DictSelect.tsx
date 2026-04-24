@@ -1,9 +1,41 @@
 import { Select } from 'antd';
-import { useMemo } from 'react';
-import { useStore } from '@/store';
+import { useEffect, useMemo, useState } from 'react';
+import { dictApi } from '@/api';
+import { resolveUserInfo, useStore } from '@/store';
+import type { DictOption } from '@/store/types';
 import type { CommonSelectOption, DictSelectProps } from './types';
 
+const EMPTY_DISABLED: unknown[] = [];
+const TOP_UNIT_DICTS = ['UT', 'DT', 'RT', 'ST', 'PR', 'relType'];
+
+function hasValue(list: unknown[], value: unknown): boolean {
+  return list.some((item) => String(item) === String(value));
+}
+
+function normalizeOption(item: CommonSelectOption | DictOption): CommonSelectOption {
+  const next = item as CommonSelectOption & DictOption;
+  const value = next.value ?? next.dataCode;
+  const label = next.label ?? next.dataValue;
+
+  return {
+    ...next,
+    value,
+    label,
+  };
+}
+
+function optionOrder(item: CommonSelectOption): number {
+  return Number((item as CommonSelectOption & DictOption).dataOrder ?? 0);
+}
+
 function optionText(options: CommonSelectOption[], value: unknown): string {
+  if (Array.isArray(value)) {
+    return value
+      .map((item) => optionText(options, item))
+      .filter(Boolean)
+      .join('，');
+  }
+
   const item = options.find((next) => String(next.value) === String(value));
   return String(item?.label ?? value ?? '');
 }
@@ -11,22 +43,53 @@ function optionText(options: CommonSelectOption[], value: unknown): string {
 export default function DictSelect({
   catalogCode = '',
   readonly = false,
-  disabledOption = [],
+  disabledOption = EMPTY_DISABLED,
   options,
   value,
   ...props
 }: DictSelectProps) {
   const dict = useStore((state) => state.dict);
+  const userInfo = useStore((state) => state.userInfo);
+  const setDict = useStore((state) => state.setDict);
+  const topUnit = String(resolveUserInfo(userInfo).topUnit ?? '');
+  const needTopUnit = TOP_UNIT_DICTS.includes(catalogCode);
+  const catalogKey = needTopUnit ? (topUnit ? `${topUnit}-${catalogCode}` : '') : catalogCode;
+  const cachedOptions = dict[catalogKey];
+  const [remoteOptions, setRemoteOptions] = useState<DictOption[]>([]);
+
+  useEffect(() => {
+    if (options) return;
+    if (!catalogKey) {
+      setRemoteOptions([]);
+      return;
+    }
+    if (cachedOptions?.length) {
+      setRemoteOptions([...cachedOptions]);
+      return;
+    }
+
+    dictApi.getDetail({ topUnit, catalogCode: catalogKey }).then((response) => {
+      const payload = response?.data as { code?: number; data?: DictOption[] } | undefined;
+      const rows = payload?.code === 0 ? (payload.data ?? []) : [];
+      setRemoteOptions(rows);
+      if (rows.length) {
+        setDict(catalogKey, rows);
+      }
+    });
+  }, [cachedOptions, catalogKey, options, setDict, topUnit]);
+
   const computedOptions = useMemo<CommonSelectOption[]>(
     () =>
-      options ??
-      (dict[catalogCode] ?? []).map((item) => ({
-        label: item.dataValue,
-        value: item.dataCode as string | number,
-        color: item.color,
-        disabled: disabledOption.includes(item.dataCode),
-      })),
-    [catalogCode, dict, disabledOption, options],
+      (options ?? remoteOptions)
+        .map((item) => {
+          const option = normalizeOption(item);
+          return {
+            ...option,
+            disabled: option.disabled || hasValue(disabledOption, option.value),
+          };
+        })
+        .sort((prev, next) => optionOrder(prev) - optionOrder(next)),
+    [disabledOption, options, remoteOptions],
   );
 
   if (readonly) return <span>{optionText(computedOptions, value)}</span>;
@@ -36,6 +99,7 @@ export default function DictSelect({
       allowClear
       showSearch
       optionFilterProp="label"
+      popupMatchSelectWidth={false}
       {...props}
       value={value}
       options={computedOptions}

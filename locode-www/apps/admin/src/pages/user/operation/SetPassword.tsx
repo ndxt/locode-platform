@@ -71,7 +71,6 @@ export default function SetPassword({ row, onOk }: SetPasswordProps) {
           key="newPassword"
           suffix={
             <ReloadOutlined
-              style={{ fontSize: 18 }}
               onClick={() => {
                 const password = getRandomString();
                 formRef.current?.form.setFieldValue('newPassword', password);

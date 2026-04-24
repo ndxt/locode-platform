@@ -1,47 +1,85 @@
 import { Select } from 'antd';
 import { useEffect, useMemo, useState } from 'react';
-import { serviceApi } from '@/api';
+import { appApi, serviceApi } from '@/api';
+import { resolveUserInfo, useStore } from '@/store';
 import type { CommonSelectOption, ResourceSelectProps } from './types';
 
+const EMPTY_DISABLED: unknown[] = [];
+
+function hasValue(list: unknown[], value: unknown): boolean {
+  return list.some((item) => String(item) === String(value));
+}
+
+function optionText(options: CommonSelectOption[], value: unknown): string {
+  if (Array.isArray(value)) {
+    return value
+      .map((item) => optionText(options, item))
+      .filter(Boolean)
+      .join('，');
+  }
+
+  const item = options.find((next) => String(next.value) === String(value));
+  return String(item?.label ?? value ?? '');
+}
+
 export default function ResourceSelect({
+  topUnit,
+  applicationId = '',
   sourceType,
   readonly = false,
-  disabledOption = [],
+  disabledOption = EMPTY_DISABLED,
   value,
   ...props
 }: ResourceSelectProps) {
+  const userInfo = useStore((state) => state.userInfo);
+  const resolvedTopUnit = topUnit || String(resolveUserInfo(userInfo).topUnit ?? '');
   const [options, setOptions] = useState<CommonSelectOption[]>([]);
 
   useEffect(() => {
-    serviceApi.list({ serviceType: sourceType, pageSize: -1 }).then((response) => {
+    if (!resolvedTopUnit) {
+      setOptions([]);
+      return;
+    }
+
+    const request = applicationId
+      ? appApi.listServices({
+          topUnit: resolvedTopUnit,
+          applicationId,
+          resourceType: 'D',
+          pageSize: -1,
+        })
+      : serviceApi.list({ topUnit: resolvedTopUnit, serviceType: sourceType, pageSize: -1 });
+
+    request.then((response) => {
       const payload = response?.data as
-        | { code?: number; data?: { objList?: Array<Record<string, unknown>> } }
+        | {
+            code?: number;
+            data?: Array<Record<string, unknown>> | { objList?: Array<Record<string, unknown>> };
+          }
         | undefined;
-      if (payload?.code === 0) {
-        setOptions(
-          (payload.data?.objList ?? []).map((item) => ({
-            label: String(item.serviceName ?? item.serviceId ?? ''),
-            value: String(item.serviceId ?? ''),
-            disabled: disabledOption.includes(item.serviceId),
-            more: item,
-          })),
-        );
-      }
+      const data = payload?.code === 0 ? payload.data : [];
+      const rows = Array.isArray(data) ? data : (data?.objList ?? []);
+      setOptions(
+        rows.map((item) => ({
+          ...item,
+          label: String(item.serviceName ?? item.serviceId ?? ''),
+          value: String(item.serviceId ?? ''),
+          disabled: hasValue(disabledOption, item.serviceId),
+        })),
+      );
     });
-  }, [disabledOption, sourceType]);
+  }, [applicationId, disabledOption, resolvedTopUnit, sourceType]);
 
-  const label = useMemo(
-    () => options.find((item) => String(item.value) === String(value))?.label,
-    [options, value],
-  );
+  const text = useMemo(() => optionText(options, value), [options, value]);
 
-  if (readonly) return <span>{label ?? String(value ?? '')}</span>;
+  if (readonly) return <span>{text}</span>;
 
   return (
     <Select
       allowClear
       showSearch
       optionFilterProp="label"
+      popupMatchSelectWidth={false}
       {...props}
       value={value}
       options={options}

@@ -162,7 +162,7 @@ export default function AppRecyclePage() {
 
 function Published({ row }: PublishedProps<RecycleRow>) {
   return row?.publishTime ? (
-    <Tag bordered={false} color="blue">
+    <Tag variant="filled" color="blue">
       已发布
     </Tag>
   ) : null;
@@ -175,7 +175,7 @@ function TaskType({ value, map }: TaskTypeProps) {
 function LogLevel({ value, map }: LogLevelProps) {
   const item = map[String(value ?? '')];
   return item ? (
-    <Tag bordered={false} color={item.color || 'default'}>
+    <Tag variant="filled" color={item.color || 'default'}>
       {item.dataValue ?? ''}
     </Tag>
   ) : null;

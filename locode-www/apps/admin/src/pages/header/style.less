@@ -1,10 +1,51 @@
 .header_page {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  height: 30px !important;
+  padding: 0 10px !important;
+  line-height: normal !important;
+  background: #fff !important;
 
-  &__title,
-  &__user {
-    color: #fff;
+  &:before {
+    padding-right: 10px;
+    margin-right: 10px;
+    border-right: 1px solid;
+    font-family: '幼圆';
+    font-size: 18px;
+    font-weight: bold;
+    content: '乐扣';
+  }
+
+  &__title {
+    flex: auto;
+  }
+
+  &__other {
+    display: flex;
+    align-items: center;
+
+    & > * {
+      margin: 0 5px;
+    }
+
+    & > .anticon {
+      cursor: pointer;
+    }
+
+    .tenant {
+      cursor: default;
+    }
+
+    .ant-avatar {
+      cursor: pointer;
+    }
+  }
+
+  &__theme {
+    cursor: pointer;
+  }
+
+  &.useDark {
+    background: #141414 !important;
   }
 }

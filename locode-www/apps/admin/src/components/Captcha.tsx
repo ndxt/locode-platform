@@ -34,14 +34,24 @@ const Captcha = forwardRef<CaptchaRef>(function Captcha(_, ref) {
   useImperativeHandle(
     ref,
     () => ({
+      getCaptcha: loadCaptcha,
       loadCaptcha,
     }),
     [],
   );
 
+  if (!captcha) {
+    return (
+      <span
+        style={{ display: 'inline-block', width: 72, height: 22, cursor: 'pointer' }}
+        onClick={() => void loadCaptcha()}
+      />
+    );
+  }
+
   return (
     <Image
-      {...(captcha ? { src: captcha } : {})}
+      src={captcha}
       width={72}
       preview={false}
       style={{ cursor: 'pointer' }}

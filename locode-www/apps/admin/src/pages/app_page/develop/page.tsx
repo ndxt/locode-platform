@@ -80,7 +80,7 @@ function ResourceName({ value }: ResourceNameProps) {
 
 function Published({ row }: PublishedProps<PageRow>) {
   return row?.publishTime ? (
-    <Tag bordered={false} color="blue">
+    <Tag variant="filled" color="blue">
       已发布
     </Tag>
   ) : null;

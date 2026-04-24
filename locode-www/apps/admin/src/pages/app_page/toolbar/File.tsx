@@ -6,7 +6,6 @@ import {
   Checkbox,
   Drawer,
   Dropdown,
-  Empty,
   Popconfirm,
   Spin,
   Tooltip,
@@ -14,6 +13,7 @@ import {
 } from 'antd';
 import { forwardRef, useImperativeHandle, useMemo, useState } from 'react';
 import { fileApi, folderApi, libraryApi } from '@/api';
+import { Empty } from '@/components';
 import { useStore } from '@/store';
 import { getFileIcon } from '@/utils';
 import type { FileIconProps, FileNode, ToolbarPanelRef } from '../types';

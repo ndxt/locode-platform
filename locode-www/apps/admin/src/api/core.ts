@@ -1,5 +1,7 @@
+import { ExclamationCircleOutlined } from '@ant-design/icons';
 import axios from 'axios';
-import { message, notification } from 'antd';
+import { message, notification, Tag } from 'antd';
+import { createElement as c, type ReactNode } from 'react';
 import { delCache, getCache, setCache } from '@/utils';
 import { useStore } from '@/store';
 import type { CoreResponsePayload } from './types';
@@ -38,8 +40,7 @@ http.interceptors.response.use(
         handleAuthExpired();
       } else {
         promptError(
-          response?.config?.method ?? 'get',
-          response?.config?.url ?? '',
+          response?.config,
           payload.code,
           payload.data?.originMessage || payload.message || '请求失败',
         );
@@ -53,12 +54,7 @@ http.interceptors.response.use(
     if (status === 401 || status === 302) {
       handleAuthExpired();
     } else {
-      promptError(
-        error?.config?.method ?? 'get',
-        error?.config?.url ?? '',
-        status ?? 500,
-        error?.message ?? '请求失败',
-      );
+      promptError(error?.config, status ?? 500, error?.message ?? '请求失败');
     }
     return Promise.reject(error);
   },
@@ -74,17 +70,67 @@ function handleAuthExpired(): void {
   }
 }
 
-function promptError(method: string, url: string, status: number, detail: string): void {
+function formatRequestValue(value: unknown): string {
+  if (!value) return '';
+  if (value instanceof FormData) return 'FileData';
+  if (typeof value === 'string') return value;
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return String(value);
+  }
+}
+
+function renderPromptLine(label: string, content: ReactNode) {
+  return c('div', { key: label }, [
+    c('label', { key: 'label' }, label),
+    c('div', { key: 'content' }, content),
+  ]);
+}
+
+function promptError(config: any, status: number, detail: string): void {
   const catchCodes = useStore.getState().config.catchCodes;
+  const { method = 'get', url = '', params, data } = config ?? {};
+  const methodColor: Record<string, string> = {
+    get: 'blue',
+    post: 'green',
+    put: 'orange',
+    delete: 'red',
+  };
+  const requestMethod = String(method).toLowerCase();
+  const requestParams = `${formatRequestValue(params)}${formatRequestValue(data)}`;
+
   if (catchCodes.includes(status)) {
     notification.error({
-      message: `请求错误 ${status} ${method.toUpperCase()}`,
-      description: `${url}\n${detail}`,
-      placement: 'bottomRight',
-      duration: 8,
+      style: { width: 600 },
+      icon: c(ExclamationCircleOutlined, { className: 'red' }),
+      message: c('div', { style: { display: 'flex', alignItems: 'center' } }, [
+        c('span', {}, '请求错误'),
+        c(
+          Tag,
+          { color: 'red', variant: 'filled', style: { fontSize: 14, margin: '0 10px' } },
+          status,
+        ),
+        c(
+          Tag,
+          { color: methodColor[requestMethod] ?? 'default', variant: 'filled' },
+          requestMethod.toUpperCase(),
+        ),
+      ]),
+      description: c('div', { className: 'request_prompt' }, [
+        renderPromptLine('地址：', url),
+        renderPromptLine('参数：', requestParams),
+        renderPromptLine('说明：', detail),
+      ]),
     });
     return;
   }
 
-  message.error(`${status} ${detail}`);
+  message.error({
+    icon: ' ',
+    content: c('div', {}, [
+      c(Tag, { key: 'status', color: 'red', variant: 'filled' }, status),
+      c('span', { key: 'detail' }, detail),
+    ]),
+  });
 }

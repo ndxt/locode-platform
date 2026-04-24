@@ -6,7 +6,7 @@ import { type FormRef, type TableRef, Form, Modal, Table } from '@/components';
 import { resolveUserInfo, useStore } from '@/store';
 import { personalTenantColumns } from '../columns';
 import { reloadJoinTenantItems } from '../form_items';
-import type { JoinTenantProps, TenantRow } from '../types';
+import type { JoinTenantProps, TenantOperationProps, TenantRow } from '../types';
 
 export default function JoinTenant({ onOk }: JoinTenantProps) {
   const formRef = useRef<FormRef>(null);
@@ -37,7 +37,11 @@ export default function JoinTenant({ onOk }: JoinTenantProps) {
     <Modal
       title="搜索并申请加入租户"
       width={600}
-      footer={false}
+      footer={null}
+      after={(read) => {
+        read();
+        window.setTimeout(() => void reload(), 0);
+      }}
       close={() => formRef.current?.reset()}
     >
       <Button key="trigger" className="green" size="small">
@@ -59,13 +63,7 @@ export default function JoinTenant({ onOk }: JoinTenantProps) {
   );
 }
 
-function TenantOperation({
-  row,
-  onApply,
-}: {
-  row?: TenantRow;
-  onApply: (row: TenantRow) => Promise<void>;
-}) {
+function TenantOperation({ row, onApply }: TenantOperationProps) {
   if (!row) return null;
 
   if (row.applied) {

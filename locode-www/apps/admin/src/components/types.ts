@@ -1,4 +1,5 @@
 import type {
+  EmptyProps,
   FormInstance,
   FormProps,
   ModalProps,
@@ -85,14 +86,21 @@ export type SmartModalProps = {
     footer?: ModalProps['footer'];
   };
 
+export type SmartEmptyProps = EmptyProps;
+
 export type CaptchaRef = {
   loadCaptcha: () => Promise<void>;
+  getCaptcha: () => Promise<void>;
 };
 
 export type SendVerifyProps = {
-  verifyType: 'R' | 'F';
+  verifyType: string;
   sendValue: string;
-  checkValue?: () => Promise<unknown>;
+  checkValue?: () => Promise<unknown> | unknown;
+};
+
+export type SendVerifyForm = {
+  captchaCode?: string;
 };
 
 export type CommonSelectOption = {
@@ -109,9 +117,13 @@ export type DictSelectProps = Omit<SelectProps, 'options'> & {
   options?: CommonSelectOption[];
 };
 
-export type DictListSelectProps = DictSelectProps;
+export type DictListSelectProps = Omit<SelectProps, 'options'> & {
+  topUnit?: string;
+  readonly?: boolean;
+  disabledOption?: unknown[];
+};
 
-export type UnitSelectProps = Omit<SelectProps, 'options'> & {
+export type UnitSelectProps = Omit<TreeSelectProps, 'treeData'> & {
   topUnit?: string;
   readonly?: boolean;
   disabledOption?: unknown[];
@@ -119,12 +131,13 @@ export type UnitSelectProps = Omit<SelectProps, 'options'> & {
 
 export type UserSelectProps = Omit<SelectProps, 'options'> & {
   topUnit?: string;
+  groupId?: string;
   readonly?: boolean;
   disabledOption?: unknown[];
   onResult?: (rows: Record<string, unknown>[]) => void;
 };
 
-export type RoleSelectProps = Omit<SelectProps, 'options'> & {
+export type RoleSelectProps = Omit<TreeSelectProps, 'treeData'> & {
   topUnit?: string;
   applicationId?: string;
   readonly?: boolean;
@@ -153,6 +166,8 @@ export type ModuleSelectProps = Omit<TreeSelectProps, 'treeData'> & {
 };
 
 export type ResourceSelectProps = Omit<SelectProps, 'options'> & {
+  topUnit?: string;
+  applicationId?: string;
   sourceType?: unknown;
   readonly?: boolean;
   disabledOption?: unknown[];
@@ -164,9 +179,12 @@ export type IconSelectProps = Omit<SelectProps, 'options'> & {
 
 export type SmartTreeSelectProps = TreeSelectProps & {
   options?: TreeSelectProps['treeData'];
+  disabledOption?: unknown[];
 };
 
-export type SmartUploadProps = UploadProps & {
+export type SmartUploadProps = Omit<UploadProps, 'onChange' | 'value'> & {
+  value?: string | string[];
+  onChange?: (value: string | string[]) => void;
   libraryId?: string;
   folderPath?: string;
   text?: ReactNode;

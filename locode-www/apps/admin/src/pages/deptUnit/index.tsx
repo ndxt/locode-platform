@@ -1,19 +1,8 @@
 import { DeleteOutlined } from '@ant-design/icons';
-import {
-  Descriptions,
-  Empty,
-  Input,
-  Popconfirm,
-  Space,
-  Spin,
-  Tabs,
-  Tag,
-  Tree,
-  message,
-} from 'antd';
+import { Descriptions, Input, Popconfirm, Space, Spin, Tabs, Tag, Tree, message } from 'antd';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { orgApi } from '@/api';
-import { type TableRef, Form, Table } from '@/components';
+import { Empty, Form, Table, type TableRef } from '@/components';
 import { resolveUserInfo, useStore } from '@/store';
 import { buildTree, searchTree } from '@/utils';
 import SetUnit from '@/pages/unit/operation/SetUnit';
@@ -209,7 +198,7 @@ export default function DeptUnitPage() {
               <Descriptions.Item label="类别">{String(selected.unitType ?? '')}</Descriptions.Item>
               <Descriptions.Item label="标签">{String(selected.unitTag ?? '')}</Descriptions.Item>
               <Descriptions.Item label="状态">
-                <Tag bordered={false} color={unitStatus.color}>
+                <Tag variant="filled" color={unitStatus.color}>
                   {unitStatus.text}
                 </Tag>
               </Descriptions.Item>

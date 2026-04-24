@@ -1,16 +1,81 @@
+import { EditOutlined } from '@ant-design/icons';
+import { Input, message } from 'antd';
+import { useRef, useState } from 'react';
 import { personalApi } from '@/api';
+import { type FormRef, Form, Modal, SendVerify } from '@/components';
 import { setEmailItems } from '../form_items';
-import type { PersonalUserProps } from '../types';
-import PersonalModal from './PersonalModal';
+import type { PersonalRow, PersonalUserProps } from '../types';
 
 export default function SetEmail({ userInfo, onOk }: PersonalUserProps) {
+  const formRef = useRef<FormRef>(null);
+  const [loading, setLoading] = useState(false);
+  const [formData, setFormData] = useState<PersonalRow>({});
+
+  const submit = async (): Promise<boolean> => {
+    try {
+      const values = (await formRef.current?.validate()) ?? {};
+      const nextData = { ...formData, ...values };
+      setLoading(true);
+
+      const response = await personalApi.changeEmail({
+        userCode: userInfo.userCode,
+        emailId: nextData.emailId,
+        verifyCode: nextData.verifyCode,
+        verifyChannel: 'E',
+      });
+      const payload = response?.data as { code?: number; message?: string } | undefined;
+      if (payload?.code === 0) {
+        message.success('修改成功');
+        onOk?.();
+        return true;
+      }
+      message.error(payload?.message || '修改失败');
+      return false;
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
-    <PersonalModal
+    <Modal
       title="修改邮箱"
-      items={setEmailItems}
-      api={personalApi.changeEmail}
-      initialData={() => ({ ...userInfo, oldEmail: userInfo.emailId })}
-      onOk={onOk}
-    />
+      width={400}
+      after={(read) => {
+        read();
+        setFormData({
+          userName: userInfo.userName,
+          loginName: userInfo.loginName,
+          oldEmail: userInfo.emailId ?? '暂无',
+        });
+      }}
+      close={() => {
+        formRef.current?.reset();
+        setLoading(false);
+      }}
+      submit={submit}
+    >
+      <EditOutlined key="icon" className="blue" />
+      <Form
+        ref={formRef}
+        items={setEmailItems}
+        data={formData}
+        disabled={loading}
+        labelCol={{ span: 5 }}
+        onChange={setFormData}
+      >
+        <Input
+          key="verifyCode"
+          value={String(formData.verifyCode ?? '')}
+          onChange={(event) => setFormData((prev) => ({ ...prev, verifyCode: event.target.value }))}
+          suffix={
+            <SendVerify
+              verifyType="C"
+              sendValue={String(formData.emailId ?? '')}
+              checkValue={() => formRef.current?.form.validateFields(['emailId'])}
+            />
+          }
+        />
+      </Form>
+    </Modal>
   );
 }

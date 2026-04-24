@@ -2,7 +2,6 @@
 import {
   Button,
   Descriptions,
-  Empty,
   Input,
   Popconfirm,
   Space,
@@ -14,7 +13,7 @@ import {
 } from 'antd';
 import { useEffect, useMemo, useState } from 'react';
 import { orgApi } from '@/api';
-import { Table } from '@/components';
+import { Empty, Table } from '@/components';
 import { resolveUserInfo, useStore, isSystemUser, isAdminUser } from '@/store';
 import { buildTree, searchTree } from '@/utils';
 import { unitUserColumns, userWaitColumns } from './columns';
