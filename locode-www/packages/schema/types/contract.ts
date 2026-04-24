@@ -43,6 +43,7 @@ export type ContractPropSetterType =
   | 'json'
   | 'expression'
   | 'typedValue'
+  | 'file'
   | 'variable'
   | 'rightValue'
   | 'enum'
@@ -50,12 +51,14 @@ export type ContractPropSetterType =
   | 'keyValueList'
   | 'objectList'
   | 'mapTable'
-  | 'stringList';
+  | 'stringList'
+  | 'stringListSelect';
 
 export type ContractTypedValueKind =
   | 'constant'
   | 'template'
   | 'variable'
+  | 'fileId'
   | 'json-string'
   | 'json-string-template'
   | 'list-as-map';
@@ -90,6 +93,9 @@ export interface ContractPropSetterConfig {
   dependsOn?: string;
   objectModeValue?: unknown;
   arrayModeValue?: unknown;
+  options?: ContractEnumOption[];
+  multiSelect?: boolean;
+  separator?: string;
 }
 
 export type ContractPropConditionOperator =

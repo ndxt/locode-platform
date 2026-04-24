@@ -198,17 +198,9 @@ public interface MetaDataManager {
      * 获取元数据的VTO信息
      * @param databaseCode 数据库id
      * @param tableCode 表代码
-     * @return 返回前端要暂时的数据
+     * @return 返回前端要暂存的数据表模式信息
      */
     MetaTableCascade getMetaTableCascade(String databaseCode, String tableCode);
-
-    /**
-     * 从TableStore导入元数据
-     * @param databaseCode 数据库id
-     * @param jsonObject TableStore中的元数据
-     * @param userCode 操作人员
-     */
-    void importRelationFromTableStore(String databaseCode, JSONObject jsonObject, String userCode);
 
     /**
      *  查询符合条件的表

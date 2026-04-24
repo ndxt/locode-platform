@@ -3,13 +3,13 @@ import type { GatewayNodeContract } from '../shared';
 import { propEntry, textProp, enumProp, enumOption, typedValueProp } from '../props';
 
 const gatewayResultTypeOptions = [
-  enumOption('model', 'Model'),
-  enumOption('state', 'State'),
-  enumOption('data', 'Data'),
-  enumOption('raw', 'Raw'),
-  enumOption('file', 'File'),
-  enumOption('error', 'Error'),
-  enumOption('dump', 'Dump'),
+  enumOption('state', '返回状态'),
+  enumOption('data', '返回数据集'),
+  enumOption('file', '文件'),
+  enumOption('raw', '按原始格式返回'),
+  enumOption('error', '报错信息'),
+  enumOption('dump', '调试数据'),
+  enumOption('model', '所有模型数据'),
 ];
 
 export const endProps: ContractProps = [

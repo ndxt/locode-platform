@@ -5,7 +5,7 @@ export const loopEndProps: ContractProps = [];
 
 export const loopEndContract: GatewayNodeContract = {
   componentType: 'Gateway.LoopEnd',
-  nodeType: 'loop-end',
+  nodeType: 'finish-cycle',
   displayNameKey: '结束循环',
   category: 'gateway-flow',
   icon: 'Square',

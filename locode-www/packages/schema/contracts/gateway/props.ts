@@ -71,7 +71,7 @@ export function readOnlyMirrorProp(description: string, defaultValue: string): C
   };
 }
 
-export function variableProp(description: string): ContractProp {
+export function variableProp(description: string, options: Partial<ContractProp> = {}): ContractProp {
   return {
     type: 'object',
     default: {
@@ -83,6 +83,23 @@ export function variableProp(description: string): ContractProp {
       type: 'variable',
       placeholder: '数据集名.变量名',
     },
+    ...options,
+  };
+}
+
+export function templateProp(description: string, options: Partial<ContractProp> = {}): ContractProp {
+  return {
+    type: 'object',
+    default: {
+      __type__: 'template',
+      value: '',
+    },
+    description,
+    setter: {
+      type: 'expression',
+      placeholder: '支持模板语法 ${变量名} 或 ${数据集名.字段名} 和表达式 =变量名+数据集名.字段名',
+    },
+    ...options,
   };
 }
 
@@ -102,10 +119,27 @@ export function rightValueProp(description: string): ContractProp {
   };
 }
 
+export function fileProp(description: string, options: Partial<ContractProp> = {}): ContractProp {
+  return {
+    type: 'object',
+    default: {
+      __type__: 'fileId',
+      value: '',
+    },
+    description,
+    setter: {
+      type: 'file',
+      placeholder: '文件ID 或 数据集名.变量名',
+    },
+    ...options,
+  };
+}
+
 export function objectListProp(
   description: string,
   columns: Array<{ key: string; label?: string; prop: ContractProp }>,
   rowTemplate: Record<string, unknown>,
+  options: Partial<ContractProp> = {},
 ): ContractProp {
   return {
     type: 'array',
@@ -116,10 +150,14 @@ export function objectListProp(
       columns,
       rowTemplate,
     },
+    ...options,
   };
 }
 
-export function mapTableProp(description: string): ContractProp {
+export function mapTableProp(
+  description: string,
+  options: Partial<ContractProp> = {},
+): ContractProp {
   return {
     type: 'object',
     default: {},
@@ -127,10 +165,24 @@ export function mapTableProp(description: string): ContractProp {
     setter: {
       type: 'mapTable',
     },
+    ...options,
   };
 }
 
-export function stringListProp(description: string): ContractProp {
+// 字符串列表属性 - 用于动态获取选项的场景
+// 配合 commandEnum setter 使用，从后端命令动态获取选项列表
+// 示例：stringListProp('表 ID，可以是多个', {
+//   setter: {
+//     type: 'commandEnum',
+//     commandId: 'locode.database.listBoundResourceOptions',
+//     multiSelect: true,
+//     separator: ',',
+//   },
+// })
+export function stringListProp(
+  description: string,
+  options: Partial<ContractProp> = {},
+): ContractProp {
   return {
     type: 'array',
     default: [],
@@ -138,10 +190,15 @@ export function stringListProp(description: string): ContractProp {
     setter: {
       type: 'stringList',
     },
+    ...options,
   };
 }
 
-export function expressionStringProp(description: string, defaultValue = ''): ContractProp {
+export function expressionStringProp(
+  description: string,
+  defaultValue = '',
+  options: Partial<ContractProp> = {},
+): ContractProp {
   return {
     type: 'string',
     default: defaultValue,
@@ -150,6 +207,7 @@ export function expressionStringProp(description: string, defaultValue = ''): Co
     setter: {
       type: 'expression',
     },
+    ...options,
   };
 }
 
@@ -173,12 +231,14 @@ export function typedValueProp(
   options: TypedValueSetterOptions & {
     defaultValue?: unknown;
   } = {},
+  propOptions: Partial<ContractProp> = {},
 ): ContractProp {
   return {
     type: 'any',
     default: options.defaultValue ?? '',
     description,
     setter: typedValueSetter(options),
+    ...propOptions,
   };
 }
 
@@ -187,6 +247,18 @@ const gatewayNodeLogLevelOptions = [
   enumOption('info', 'Info'),
   enumOption('debug', 'Debug'),
 ];
+
+const charsetOptions = [
+  enumOption('UTF-8', 'UTF-8'),
+  enumOption('GBK', 'GBK'),
+  enumOption('GB2312', 'GB2312'),
+  enumOption('ISO-8859-1', 'ISO-8859-1'),
+  enumOption('US-ASCII', 'US-ASCII'),
+];
+
+export function charsetProp(description = '文件编码', options: Partial<ContractProp> = {}): ContractProp {
+  return enumProp(description, charsetOptions, { setter: 'enum', ...options });
+}
 
 export const gatewayCommonNodeProps: ContractProps = [
   propEntry('name', textProp('节点名称，用于生成后台节点 name。', { default: '' })),

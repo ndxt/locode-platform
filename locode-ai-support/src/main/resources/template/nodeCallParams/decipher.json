@@ -5,7 +5,7 @@
       "__type__": "variable",
       "value": "数据集名.变量名"
     },
-    "decipherObject": "解密对象：field ｜ file ｜ dataSet ： 字段｜文件｜数据集",
+    "decipherObject": "解密对象：field ｜ file ｜ data ： 字段｜文件｜数据",
     "cipherField": "待解密的字段 decipherObject = field",
     "plainField": "解密后的添加的明文字段 decipherObject = field",
     "algorithm": "加密算法：AES | SM2 | SM4 | AES_CBC | SM4_CBC，默认AES",

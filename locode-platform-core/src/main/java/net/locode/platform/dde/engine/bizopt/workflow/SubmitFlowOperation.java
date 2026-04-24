@@ -35,9 +35,10 @@ public class SubmitFlowOperation implements BizOperation {
      * 提交流程节点
      * nodeInstId : "待提交的流程节点，必填",
      * grantorUser : "授权用户 userCode，非必填",
-     * flowOptName: "业务名称，用于显示在待办列表中，非必填"
-     * flowOptId: "业务主键，非必填"
-     * flowOptTag: "业务标签，用于查询，非必填"
+     * flowOptTag: "业务标签，用于查询，非必填, 如有变化可以填写"
+     * flowOptName: "业务名称，用于显示在待办列表中，非必填, 如有变化可以填写"
+     * nodeOptTag: "节点操作标签，非必填，仅用于待办查询"
+     * nodeOptDesc: "节点操作描述，非必填, 仅用于待办查询"
      * unitCode: "业务所属机构、单位，非必填",
      * userCode: "创建人员，必填",
      * variables:{
@@ -99,11 +100,14 @@ public class SubmitFlowOperation implements BizOperation {
         }
         String unitCode = bizOptNode.getStringParam(varTrans,"unitCode", null);
         String flowOptName = bizOptNode.getStringParam(varTrans,"flowOptName", null);
-        String flowOptId = bizOptNode.getStringParam(varTrans,"flowOptId", null);
         String flowOptTag = bizOptNode.getStringParam(varTrans,"flowOptTag", null);
         String grantorUser = bizOptNode.getStringParam(varTrans,"grantorUser", null);
+        String nodeOptTag = bizOptNode.getStringParam(varTrans,"nodeOptTag", null);
+        String nodeOptDesc = bizOptNode.getStringParam(varTrans,"nodeOptDesc", null);
+
         SubmitOptOptions submitOptOption = SubmitOptOptions.create();
-        submitOptOption.nodeInst(nodeInstId).grantor(grantorUser).optId(flowOptId).optTag(flowOptTag).unit(unitCode)
+        submitOptOption.nodeInst(nodeInstId).nodeDesc(nodeOptDesc).nodeTag(nodeOptTag).
+                grantor(grantorUser).optTag(flowOptTag).unit(unitCode)
                 .user(userCode).optName(flowOptName);
 
         CreateFlowOperation.fillSubmitOptOptions(submitOptOption, bizOptNode, varTrans, dataOptContext);

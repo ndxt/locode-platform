@@ -11,7 +11,6 @@ const branchConditionsProp = objectListProp(
       label: '表达式',
       prop: {
         type: 'string',
-        default: '',
         description: '条件表达式',
         allowExpression: true,
         setter: {

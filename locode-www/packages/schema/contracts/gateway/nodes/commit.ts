@@ -7,8 +7,8 @@ export const commitProps: ContractProps = [
     'optType',
     enumProp(
       'commit ｜ rollback',
-      [enumOption('commit', 'commit'), enumOption('rollback', 'rollback')],
-      { setter: 'enum' },
+      [enumOption('commit', '提交事务'), enumOption('rollback', '会滚事务')],
+      { default: 'commit', setter: 'enum' },
     ),
   ),
   propEntry(
@@ -18,7 +18,14 @@ export const commitProps: ContractProps = [
     }),
   ),
   propEntry('databaseCodes', {
-    ...stringListProp('{ databaseType = list //可以是多个数据库 代码 }'),
+    ...stringListProp('{ databaseType = list //可以是多个数据库 代码 }', {
+      setter: {
+        type: 'commandEnum',
+        commandId: 'locode.database.listBoundResourceOptions',
+        multiSelect: true,
+        separator: ',',
+      },
+    }),
     dependsOn: { field: 'databaseType', value: 'list' },
     resetOnHidden: 'default',
   }),

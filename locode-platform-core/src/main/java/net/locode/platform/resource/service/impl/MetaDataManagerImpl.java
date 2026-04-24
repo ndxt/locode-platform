@@ -6,7 +6,10 @@ import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.ObjectException;
-import com.centit.support.database.metadata.*;
+import com.centit.support.database.metadata.JdbcMetadata;
+import com.centit.support.database.metadata.SimpleTableField;
+import com.centit.support.database.metadata.SimpleTableInfo;
+import com.centit.support.database.metadata.TableField;
 import com.centit.support.database.utils.DBType;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.framework.common.I18nSupport;
@@ -85,12 +88,10 @@ public class MetaDataManagerImpl implements MetaDataManager {
             dbTables = getJdbcMetadata(databaseCode, true, null);
             metaTables = metaTableDao.listObjectsByProperties(Map.of("serviceId", databaseCode));
         }
-        Comparator<TableInfo> comparator = (o1, o2) ->
-            StringUtils.compare(o1.getTableName().toUpperCase(), o2.getTableName().toUpperCase());
 
         Triple<List<SimpleTableInfo>, List<Pair<MetaTable, SimpleTableInfo>>, List<MetaTable>> triple =
-            compareMetaBetweenDbTables(metaTables, dbTables, comparator);
-
+            compareMetaBetweenDbTables(metaTables, dbTables,  (o1, o2) ->
+                    StringUtils.compare(o1.getTableName().toUpperCase(), o2.getTableName().toUpperCase()));
         if (triple.getLeft() != null && !triple.getLeft().isEmpty()) {
             addSyncData(databaseCode, recorder, triple.getLeft());
         }
@@ -127,8 +128,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
             jdbcMetadata.setDBConfig(conn);
             if (sourceInfo.getExtProps() != null && sourceInfo.getExtProps().containsKey(CONTAIN_SCHEMA)) {
                 jdbcMetadata.setDBSchema(sourceInfo.getExtProps().getString(CONTAIN_SCHEMA).toUpperCase());
-            }
-            if (StringUtils.contains(sourceInfo.getDatabaseUrl(), CONTAIN_ORACLE)) {
+            } else if (StringUtils.contains(sourceInfo.getDatabaseUrl(), CONTAIN_ORACLE)) {
                 jdbcMetadata.setDBSchema(sourceInfo.getUsername().toUpperCase());
             }
             return jdbcMetadata.listTables(withColumn, tableNames);
@@ -138,16 +138,14 @@ public class MetaDataManagerImpl implements MetaDataManager {
         }
     }
 
-
     @Override
     public List<SimpleTableInfo> listRealTablesWithoutColumn(String databaseCode) {
         List<SimpleTableInfo> dbTableInfo = getJdbcMetadata(databaseCode, false, null);
         dbTableInfo.sort(Comparator.comparing(SimpleTableInfo::getTableType));
         List<MetaTable> metaTables = metaTableDao.listObjectsByProperties(CollectionsOpt.createHashMap("resourceId", databaseCode));
-        Comparator<TableInfo> comparator = (o1, o2) ->
-                StringUtils.compare(o1.getTableName().toUpperCase(), o2.getTableName().toUpperCase());
         Triple<List<SimpleTableInfo>, List<Pair<MetaTable, SimpleTableInfo>>, List<MetaTable>> triple =
-                compareMetaBetweenDbTables(metaTables, dbTableInfo, comparator);
+                compareMetaBetweenDbTables(metaTables, dbTableInfo, (o1, o2) ->
+                        StringUtils.compare(o1.getTableName().toUpperCase(), o2.getTableName().toUpperCase()));
         if (triple.getRight() != null && !triple.getRight().isEmpty()) {
             for (MetaTable metaTable : triple.getRight()) {
                 SimpleTableInfo simpleTableInfo = new SimpleTableInfo();
@@ -247,6 +245,7 @@ public class MetaDataManagerImpl implements MetaDataManager {
         metaTableDao.saveNewObject(metaTable);
         tableStructDao.mergeMetaTable(metaTable);
     }
+
     private void addSyncData(String databaseCode, String recorder, List<SimpleTableInfo> insertNewTables) {
         for (SimpleTableInfo table : insertNewTables) {
             addSyncSingleTable(databaseCode, recorder, table, null);
@@ -358,9 +357,8 @@ public class MetaDataManagerImpl implements MetaDataManager {
 
     @Override
     public List<MetaRelation> listMetaRelation(String tableId) {
-        List<MetaRelation> list = metaRelationDao.listObjectsByProperties(
+        return metaRelationDao.listObjectsByProperties(
             CollectionsOpt.createHashMap("parentTableId", tableId));
-        return list;
     }
 
     @Override
@@ -443,59 +441,6 @@ public class MetaDataManagerImpl implements MetaDataManager {
         tableCascade.setTableFields(metaTable.getColumns());
 
         return tableCascade;
-    }
-
-    /**
-     * 导入：分按模块导入（需要提供数据库资源id databaseCode， 和安资源导入两种方式
-     * @param databaseCode 数据库
-     * @param jsonObject tableStore中的表
-     * @param userCode 创建人员
-     */
-    @Override
-    @Transactional
-    public void importRelationFromTableStore(String databaseCode, JSONObject jsonObject, String userCode){
-
-       /* List<MetaRelation> refList = TableStoreJsonUtils.fetchRelations(jsonObject);
-        if(refList==null || refList.isEmpty())
-            return ;
-        for(MetaRelation ref : refList){
-            MetaTable parentTable = metaTableDao.getMetaTable(databaseCode, ref.getParentTableId());
-            if(parentTable==null) continue;
-            String parentTableId = parentTable.getTableId();
-            MetaTable childTable = metaTableDao.getMetaTable(databaseCode, ref.getChildTableId());
-            if(childTable==null) continue;
-            String childTableId = childTable.getTableId();
-
-            if(StringUtils.isNotBlank(parentTableId) && StringUtils.isNotBlank(childTableId)) {
-                List<MetaRelation> relations = metaRelationDao.listRelationByTables(parentTableId, childTableId);
-                if(relations==null || relations.size()==0){ // saveNew
-                    ref.setRelationId(relationId);
-                    ref.setParentTableId(parentTableId);
-                    ref.setChildTableId(childTableId);
-                    List<MetaRelDetail> details = ref.getRelationDetails();
-                    if(details!=null && details.size()>0) {
-                        for (MetaRelDetail detail : details) {
-                            detail.setRelationId(relationId);
-                        }
-                        metaRelationDao.saveNewObject(ref);
-                        metaRelationDao.saveObjectReference(ref, "relationDetails");
-                    }
-                } else if(relations.size()==1){ // update
-                    MetaRelation dbRelation = relations.get(0);
-                    dbRelation.setRelationName(ref.getRelationName());
-                    dbRelation.setRelationComment(ref.getRelationComment());
-                    metaRelationDao.updateObject(dbRelation);
-                    List<MetaRelDetail> details = ref.getRelationDetails();
-                    if(details!=null && details.size()>0) {
-                        for (MetaRelDetail detail : details) {
-                            detail.setRelationId(dbRelation.getRelationId());
-                        }
-                        dbRelation.setRelationDetails(details);
-                        metaRelationDao.saveObjectReference(dbRelation, "relationDetails");
-                    }
-                }
-            }
-        }*/
     }
 
     @Override

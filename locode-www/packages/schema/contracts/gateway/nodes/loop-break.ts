@@ -1,14 +1,19 @@
 import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
 import type { GatewayNodeContract } from '../shared';
-import { propEntry, textProp } from '../props';
+import {enumOption, enumProp, propEntry, textProp} from '../props';
 
 export const loopBreakProps: ContractProps = [
-  propEntry('columnName', textProp('兼容示例字段，循环节点ID', { default: '' })),
+  propEntry('endType',
+    enumProp(
+      '跳出循环',
+      [enumOption('break', 'break')],
+      { default: 'break', setter: 'enum' },
+    )),
 ];
 
 export const loopBreakContract: GatewayNodeContract = {
   componentType: 'Gateway.LoopBreak',
-  nodeType: 'loop-break',
+  nodeType: 'jump-cycle',
   displayNameKey: '跳出循环',
   category: 'gateway-flow',
   icon: 'LogOut',

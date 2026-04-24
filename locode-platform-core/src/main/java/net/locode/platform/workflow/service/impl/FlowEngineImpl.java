@@ -1241,10 +1241,10 @@ public class FlowEngineImpl implements FlowEngine {
 
         if (saveOptions) {
             // 更新流程业务名称，长度必须大于1个字符
-            if(StringUtils.length(options.getFlowOptName())>1) {
+            if(StringUtils.isNotBlank(options.getFlowOptName())) {
                 flowInst.setFlowOptName(options.getFlowOptName());
             }
-            if(StringUtils.length(options.getFlowOptTag())>1) {
+            if(StringUtils.isNotBlank(options.getFlowOptTag())) {
                 flowInst.setFlowOptTag(options.getFlowOptTag());
             }
             saveValueAndRoleInOptions(nodeInst.getFlowInstId(), nodeInst.getRunToken(), options);
@@ -1254,6 +1254,8 @@ public class FlowEngineImpl implements FlowEngine {
         nodeInst.setLastUpdateTime(updateTime);
         nodeInst.setLastUpdator(options.getUserCode());
         nodeInst.setNodeState(NodeInstance.NODE_STATE_COMPLETE);
+        nodeInst.setNodeOptTag(options.getNodeOptTag());
+        nodeInst.setNodeOptDesc(options.getNodeOptDesc());
         //创建节点提交日志 S:提交节点
         if (saveLog) {
             OperationLog wfActLog = FlowOptUtils.createActionLog(options.getTopUnit(),
@@ -1278,7 +1280,6 @@ public class FlowEngineImpl implements FlowEngine {
         //这个后面是不是还有保存，
         flowInst.setLastUpdateTime(updateTime);
         flowInst.setLastUpdator(options.getUserCode());
-
         List<String> nextNodeInsts = new ArrayList<>();
         //判断是否为临时插入节点
         if (nodeInst.getRunToken().endsWith(NodeInstance.RUN_TOKEN_INSERT)) {

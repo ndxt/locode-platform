@@ -15,6 +15,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.certification.PasswordEncoder;
+import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
@@ -23,10 +24,7 @@ import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.dto.LoginDto;
 import net.locode.platform.system.dto.UserInfoDto;
 import net.locode.platform.system.po.*;
-import net.locode.platform.system.service.CodeVerifyManager;
-import net.locode.platform.system.service.PersonalSettingManager;
-import net.locode.platform.system.service.UserAuthManager;
-import net.locode.platform.system.service.UserInfoManager;
+import net.locode.platform.system.service.*;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
@@ -57,6 +55,9 @@ public class PersonalSettingController extends BaseController {
 
     @Autowired
     protected PasswordEncoder passwordEncoder;
+
+    @Autowired
+    private TenantManager tenantManager;
 
     //---  用户注册接口----
     @Operation(summary = "验证用户输入的关键字是否可用")
@@ -193,7 +194,7 @@ public class PersonalSettingController extends BaseController {
         @ApiResponse(responseCode = "404", description = "应用不存在"),
         @ApiResponse(responseCode = "403", description = "用户无权限访问该应用")
     })
-    @RequestMapping(value = "/appSet/{applicationId}", method = RequestMethod.GET)
+    @GetMapping(value = "/appSet/{applicationId}")
     @WrapUpResponseBody
     public JSONObject currentAppSetting(
         @Parameter(description = "应用ID，标识具体的应用系统", required = true, example = "app001")
@@ -207,7 +208,7 @@ public class PersonalSettingController extends BaseController {
         summary = "设置当前用户应用设置信息",
         description = "保存或更新当前登录用户在指定应用下的个人设置信息，设置信息会覆盖原有数据"
     )
-    @RequestMapping(value = "/appSet/{applicationId}", method = RequestMethod.POST)
+    @PostMapping(value = "/appSet/{applicationId}")
     @WrapUpResponseBody
     public void updateAppSetting(
         @Parameter(description = "应用ID，标识具体的应用系统", required = true, example = "app001")
@@ -219,6 +220,42 @@ public class PersonalSettingController extends BaseController {
         HttpServletRequest request) {
         UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
         personalSettingManager.saveUserAppSetUp(userInfo.getUserCode(), applicationId, userSetUp);
+    }
+
+    @Operation( summary = "获取当前用户详细信息，前端可以配置获取的信息清单" +
+            "details = ['userInfo','loginInfo','appSet','tenantList','tenant','userPowers']" +
+            "其中 appSet 需要参数applicationId， tenant、userPowers 需要参数 topUnit"
+            )
+    @GetMapping(value = "/userDetails")
+    @WrapUpResponseBody
+    public JSONObject currentUserDetails(String [] details, String applicationId, String topUnit, HttpServletRequest request) {
+        UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
+        JSONObject result = new JSONObject();
+        for(String detail: details){
+            switch (detail){
+                case "userInfo":
+                    result.put("userInfo", userInfo);
+                    break;
+                case "loginInfo":
+                    result.put("loginInfo", SessionDataUtils.getSessionLoginInfo(request));
+                    break;
+                case "appSet":
+                    result.put("appSet", personalSettingManager.getUserAppSetUp(userInfo.getUserCode(), applicationId));
+                    break;
+                case "tenantList":
+                    result.put("tenantList", tenantManager.listUserTenants(userInfo.getUserCode()));
+                    break;
+                case "tenant":
+                    result.put("tenant", tenantManager.getTenant(topUnit));
+                    break;
+                case "userPowers":
+                    result.put("userPowers", SecurityMetadata.getUserPowerInfo(topUnit, userInfo.getUserCode()));
+                    break;
+                default:
+                    break;
+            }
+        }
+        return result;
     }
 
     //-----------------------------绑定客户端设备相关接口------------------------------------------------------------------

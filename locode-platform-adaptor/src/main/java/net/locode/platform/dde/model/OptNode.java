@@ -144,6 +144,9 @@ public class OptNode {
                     }
                     return resultMap;
                 }
+                case "fileId": {
+                    return jsonObject;
+                }
                 default: {// "raw"
                     JSONObject valueJson = new JSONObject();
                     for(Map.Entry<String, Object> entry : jsonObject.entrySet()) {

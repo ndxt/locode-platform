@@ -376,6 +376,7 @@ function isCustomStructuredSetter(contractProp: ContractProp): boolean {
   const setterType = normalizeSetterConfig(contractProp)?.type;
   return (
     setterType === 'typedValue'
+    || setterType === 'file'
     || setterType === 'variable'
     || setterType === 'rightValue'
     || setterType === 'keyValueList'
@@ -1403,6 +1404,131 @@ function normalizeTypedValueVariableOptions(
   ];
 }
 
+type FileValueKind = 'variable' | 'fileId';
+
+function resolveFileValueKind(value: unknown): FileValueKind {
+  if (isRecord(value) && value.__type__ === 'variable') {
+    return 'variable';
+  }
+  return 'fileId';
+}
+
+function resolveFileValueRaw(value: unknown): string {
+  if (isRecord(value) && typeof value.value === 'string') {
+    return value.value;
+  }
+  if (typeof value === 'string') {
+    return value;
+  }
+  return '';
+}
+
+function buildFileValuePayload(kind: FileValueKind, rawValue: string) {
+  return {
+    __type__: kind,
+    value: rawValue,
+  };
+}
+
+function FileValueField({
+  label,
+  propKey,
+  propMeta,
+  value,
+  variableOptions,
+  canReset,
+  onReset,
+  onCommit,
+}: {
+  label: string;
+  propKey: string;
+  propMeta: ContractProp;
+  value: unknown;
+  variableOptions: VariableOption[] | undefined;
+  canReset: boolean | undefined;
+  onReset: (() => void) | undefined;
+  onCommit: (value: unknown) => void;
+}) {
+  const { t } = useTranslation('pluginSetter');
+  const setter = normalizeSetterConfig(propMeta);
+  const readOnly = Boolean(setter?.readOnly);
+  const description = propMeta.description;
+  const required = propMeta.required;
+  const currentKind = resolveFileValueKind(value);
+  const currentRawValue = resolveFileValueRaw(value);
+
+  return (
+    <div className="flex flex-col gap-2 rounded border border-border-ide p-2 bg-bg-canvas">
+      <div className="flex items-center justify-between">
+        <span className="text-[10px] uppercase text-text-secondary">{t(`propLabels.${label}`, label)}</span>
+        <div className="flex items-center gap-2">
+          {required ? <span className="text-red-400 text-[10px]">*</span> : null}
+          {canReset ? (
+            <button
+              type="button"
+              aria-label={`${t(`propLabels.${label}`, label)}-reset`}
+              onClick={onReset}
+              className="rounded border border-border-ide px-1.5 py-0.5 text-[9px] text-text-secondary hover:text-text-primary hover:bg-bg-activity-bar"
+            >
+              {t('common.reset')}
+            </button>
+          ) : null}
+        </div>
+      </div>
+
+      <div className="grid grid-cols-[72px_1fr] items-center gap-2">
+        <span className="text-[11px] text-text-secondary">{t('typedValue.kind')}</span>
+        <select
+          aria-label={`${propKey}-file-kind`}
+          value={currentKind}
+          disabled={readOnly}
+          onChange={(event) => {
+            onCommit(buildFileValuePayload(event.target.value as FileValueKind, currentRawValue));
+          }}
+          className="bg-bg-sidebar border border-border-ide rounded px-2 py-1 text-[12px] text-text-primary focus:outline-none focus:ring-1 focus:ring-primary/20"
+        >
+          <option value="fileId">fileId</option>
+          <option value="variable">variable</option>
+        </select>
+      </div>
+
+      {currentKind === 'fileId' ? (
+        <input
+          aria-label={propKey}
+          value={currentRawValue}
+          readOnly={readOnly}
+          placeholder={setter?.placeholder ?? '文件ID'}
+          onChange={(event) => onCommit(buildFileValuePayload('fileId', event.target.value))}
+          onBlur={(event) => onCommit(buildFileValuePayload('fileId', event.target.value))}
+          className="bg-bg-sidebar border border-border-ide rounded px-2 py-1 text-[12px] text-text-primary focus:outline-none focus:ring-1 focus:ring-primary/20"
+        />
+      ) : null}
+
+      {currentKind === 'variable' ? (
+        <VariableSelectInput
+          mode="single"
+          schema={undefined}
+          externalOptions={normalizeTypedValueVariableOptions(variableOptions, currentRawValue)}
+          value={currentRawValue}
+          placeholder={setter?.placeholder ?? '数据集名.变量名'}
+          ariaLabel={propKey}
+          allowedCategories={['gateway']}
+          allowMissingSelections={true}
+          showTypeHint={false}
+          mapOptionToValue={(option) => option.rawValue ?? option.path}
+          mapOptionToLabel={(option) => option.label ?? option.rawValue ?? option.path}
+          disabled={readOnly}
+          onChange={(nextValue) => {
+            onCommit(buildFileValuePayload('variable', nextValue));
+          }}
+        />
+      ) : null}
+
+      {description ? <div className="text-[11px] text-text-secondary">{t(`propDescriptions.${label}`, description)}</div> : null}
+    </div>
+  );
+}
+
 function TypedValueField({
   label,
   propKey,
@@ -1786,6 +1912,21 @@ function ContractStructuredField({
         propMeta={propMeta}
         value={value}
         schema={schema}
+        variableOptions={variableOptions}
+        canReset={canReset}
+        onReset={onReset}
+        onCommit={onCommit}
+      />
+    );
+  }
+
+  if (setterType === 'file') {
+    return (
+      <FileValueField
+        label={label}
+        propKey={propKey}
+        propMeta={propMeta}
+        value={value}
         variableOptions={variableOptions}
         canReset={canReset}
         onReset={onReset}
