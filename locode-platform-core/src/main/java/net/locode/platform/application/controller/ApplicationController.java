@@ -113,7 +113,7 @@ public class ApplicationController  extends BaseController {
     /**
      * 5. 获取应用详情
      */
-    @Operation(summary = "获取应用详情, 包括所有信息，用于开发", description = "根据应用ID获取详细信息")
+    @Operation(summary = "获取应用详情, 包括所有信息，用于开发只有开发人员可以调用", description = "根据应用ID获取详细信息")
     @GetMapping("/detail/{applicationId}")
     @WrapUpResponseBody
     public ApplicationInfo getApplicationDetail(
@@ -132,18 +132,15 @@ public class ApplicationController  extends BaseController {
     /**
      * 5. 获取应用详情
      */
-    @Operation(summary = "获取应用详情, 包括所有信息，用于开发", description = "根据应用ID获取详细信息")
+    @Operation(summary = "获取应用运行时详情, 用于运行时没有权限限制", description = "根据应用ID获取详细信息")
     @GetMapping("/{applicationId}")
     @WrapUpResponseBody
     public ApplicationInfo getApplicationRunningInfo(
-            @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
-            HttpServletRequest request) {
-        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+            @Parameter(description = "应用ID", required = true) @PathVariable String applicationId) {
         ApplicationInfo applicationInfo = applicationManager.getAppRunningInfoById(applicationId);
         if (null == applicationInfo) {
             throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID, I18nSupport.getMessage("error.604.application_not_found"));
         }
-        SecurityMetadata.assertTenantUser(applicationInfo.getTopUnit(), currentUser.getUserCode());
         return applicationInfo;
     }
 
