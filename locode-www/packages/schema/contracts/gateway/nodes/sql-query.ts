@@ -125,7 +125,7 @@ export const sqlQueryProps: ContractProps = [
         ],
       },
       setter: typedValueSetter({
-        valueKinds: ['constant', 'template', 'variable'],
+        valueKinds: ['constant', 'template'],
       }),
     }),
   ),

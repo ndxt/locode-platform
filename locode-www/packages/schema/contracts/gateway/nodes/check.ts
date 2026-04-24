@@ -14,17 +14,34 @@ export const checkProps: ContractProps = [
     ...rightValueProp('待校验的数据'),
     required: true,
   }),
-  propEntry('appendResult', booleanProp('是否在源数据中追加校验结果', { default: false })),
+  propEntry('appendResult', booleanProp('是否在源数据中追加校验结果',
+    { default: false })),
   propEntry(
     'resultFieldName',
-    textProp('校验结果属性标签 boolean 值', { default: '__check_rule_result' }),
+    textProp('校验结果属性标签 boolean 值', {
+      default: '__check_rule_result',
+      dependsOn: { field: 'appendResult', op: 'truthy' },
+    }),
   ),
-  propEntry('appendMsg', booleanProp('是否在源数据中追加校验结果描述', { default: false })),
+  propEntry('appendMsg', booleanProp('是否在源数据中追加校验结果描述', {
+    default: false })),
   propEntry(
     'msgFieldName',
-    textProp('校验结果描述属性标签', { default: '__check_rule_result_msg' }),
+    textProp('校验结果描述属性标签', {
+      default: '__check_rule_result_msg',
+      dependsOn: { field: 'appendMsg', op: 'truthy' },
+    }),
   ),
-  propEntry('ruleRefTableMate', stringListProp('表 ID，可以是多个')),
+  propEntry('ruleRefTableMate',
+    stringListProp('表 ID，可以是多个', {
+        setter: {
+          type: 'commandEnum',
+          commandId: 'locode.database.listBoundResourceOptions',
+          multiSelect: true,
+          separator: ',',
+        },
+      }),
+    ),
   propEntry(
     'checkRules',
     objectListProp(

@@ -50,7 +50,8 @@ export type ContractPropSetterType =
   | 'keyValueList'
   | 'objectList'
   | 'mapTable'
-  | 'stringList';
+  | 'stringList'
+  | 'stringListSelect';
 
 export type ContractTypedValueKind =
   | 'constant'
@@ -90,6 +91,9 @@ export interface ContractPropSetterConfig {
   dependsOn?: string;
   objectModeValue?: unknown;
   arrayModeValue?: unknown;
+  options?: ContractEnumOption[];
+  multiSelect?: boolean;
+  separator?: string;
 }
 
 export type ContractPropConditionOperator =
