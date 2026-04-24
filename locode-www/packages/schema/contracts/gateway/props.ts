@@ -59,11 +59,7 @@ export function enumOption(value: string | number, label: string): ContractEnumO
   return { value, label };
 }
 
-export function readOnlyMirrorProp(
-  description: string,
-  defaultValue: string,
-  options: Partial<ContractProp> = {},
-): ContractProp {
+export function readOnlyMirrorProp(description: string, defaultValue: string): ContractProp {
   return {
     type: 'string',
     default: defaultValue,
@@ -72,14 +68,10 @@ export function readOnlyMirrorProp(
       type: 'text',
       readOnly: true,
     },
-    ...options,
   };
 }
 
-export function variableProp(
-  description: string,
-  options: Partial<ContractProp> = {},
-): ContractProp {
+export function variableProp(description: string): ContractProp {
   return {
     type: 'object',
     default: {
@@ -91,14 +83,10 @@ export function variableProp(
       type: 'variable',
       placeholder: '数据集名.变量名',
     },
-    ...options,
   };
 }
 
-export function templateProp(
-  description: string,
-  options: Partial<ContractProp> = {},
-): ContractProp {
+export function templateProp(description: string): ContractProp {
   return {
     type: 'object',
     default: {
@@ -110,14 +98,10 @@ export function templateProp(
       type: 'expression',
       placeholder: '支持模板语法 ${变量名} 或 ${数据集名.字段名} 和表达式 =变量名+数据集名.字段名',
     },
-    ...options,
   };
 }
 
-export function rightValueProp(
-  description: string,
-  options: Partial<ContractProp> = {},
-): ContractProp {
+export function rightValueProp(description: string): ContractProp {
   return {
     type: 'object',
     default: {
@@ -130,7 +114,6 @@ export function rightValueProp(
       type: 'rightValue',
       placeholder: '数据集名.变量名 或表达式',
     },
-    ...options,
   };
 }
 
