@@ -62,6 +62,14 @@ public class NodeInstance {
     @Schema(title = "节点状态", description = "N-正常运行中 B-已回退 C-已完成 F-被强制结束 W-等待子流程返回 P-暂停 S-等待前置节点 T-等待消息触发")
     private String nodeState;
 
+    @Column(name = "NODE_OPT_TAG")
+    @Schema(title = "节点业务操作标签")
+    private String nodeOptTag;
+
+    @Column(name = "NODE_OPT_DESC")
+    @Schema(title = "节点业务操作描述")
+    private String nodeOptDesc;
+
     @Column(name = "SUB_FLOW_INST_ID")
     @Schema(title = "子流程实例ID")
     private String subFlowInstId;
