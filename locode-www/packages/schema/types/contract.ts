@@ -52,7 +52,7 @@ export type ContractPropSetterType =
   | 'objectList'
   | 'mapTable'
   | 'stringList'
-  | 'stringListSelect';
+  | 'color';
 
 export type ContractTypedValueKind =
   | 'constant'

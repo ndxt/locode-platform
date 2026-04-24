@@ -21,7 +21,6 @@ export const sqlQueryProps: ContractProps = [
   propEntry(
     'databaseId',
     textProp('数据库ID, 必填', {
-      default: '',
       required: true,
       setter: {
         type: 'commandEnum',
@@ -31,7 +30,6 @@ export const sqlQueryProps: ContractProps = [
   ),
   propEntry('querySql', {
     type: 'string',
-    default: '',
     required: true,
     description: '查询 SQL 文本',
     setter: {

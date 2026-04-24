@@ -154,6 +154,12 @@ export function objectListProp(
   };
 }
 
+/**
+ * 键值对属性 设置，可以用一个表格设置键值对
+ * 这个最好能够设置 key的名称 和 值的名称 可能需要和 list-as-map 对应
+ * @param description 描述
+ * @param options 属性选项
+ */
 export function mapTableProp(
   description: string,
   options: Partial<ContractProp> = {},
@@ -164,6 +170,22 @@ export function mapTableProp(
     description,
     setter: {
       type: 'mapTable',
+    },
+    ...options,
+  };
+}
+
+export function charsetProp(description = '文件编码', options: Partial<ContractProp> = {}): ContractProp {
+  return enumProp(description, charsetOptions, { setter: 'enum', ...options });
+}
+
+export function colorProp(description: string, options: Partial<ContractProp> = {}): ContractProp {
+  return {
+    type: 'string',
+    default: '#000000',
+    description,
+    setter: {
+      type: 'color',
     },
     ...options,
   };
@@ -256,9 +278,19 @@ const charsetOptions = [
   enumOption('US-ASCII', 'US-ASCII'),
 ];
 
-export function charsetProp(description = '文件编码', options: Partial<ContractProp> = {}): ContractProp {
-  return enumProp(description, charsetOptions, { setter: 'enum', ...options });
-}
+// 常用颜色常量
+export const COLOR_CONSTANTS = {
+  BLACK: '#000000',
+  WHITE: '#FFFFFF',
+  RED: '#FF0000',
+  GREEN: '#00FF00',
+  BLUE: '#0000FF',
+  YELLOW: '#FFFF00',
+  CYAN: '#00FFFF',
+  MAGENTA: '#FF00FF',
+  GRAY: '#808080',
+  LIGHT_GRAY: '#D3D3D3',
+} as const;
 
 export const gatewayCommonNodeProps: ContractProps = [
   propEntry('name', textProp('节点名称，用于生成后台节点 name。', { default: '' })),
