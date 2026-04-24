@@ -1,5 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Search } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Database, FileInput, FileOutput, FileText, Search } from 'lucide-react';
 import type {
   ContextValueSchema,
   ContextTypeRefKind,
@@ -416,7 +416,7 @@ function ContextPageSchemaPicker({
       <div
         className={[
           fieldListClassName,
-          'overflow-y-auto rounded border border-border-ide/60 bg-bg-panel p-1',
+          'scrollbar-hide overflow-y-auto rounded border border-border-ide/60 bg-bg-panel p-1',
         ].join(' ')}
       >
         {visibleOptions.length > 0 ? (
@@ -456,6 +456,44 @@ function ContextPageSchemaPicker({
   );
 }
 
+type ContextTypePickerCategory =
+  | 'metadata-table'
+  | 'gateway-input'
+  | 'gateway-output'
+  | 'page-type';
+
+const contextTypePickerCategories: Array<{
+  value: ContextTypePickerCategory;
+  label: string;
+  description: string;
+  icon: React.ReactNode;
+}> = [
+  {
+    value: 'metadata-table',
+    label: '元数据',
+    description: '数据库表结构',
+    icon: <Database size={12} />,
+  },
+  {
+    value: 'gateway-input',
+    label: '接口入参',
+    description: 'Gateway 请求',
+    icon: <FileInput size={12} />,
+  },
+  {
+    value: 'gateway-output',
+    label: '接口返回',
+    description: 'Gateway 响应',
+    icon: <FileOutput size={12} />,
+  },
+  {
+    value: 'page-type',
+    label: '页面类型',
+    description: '当前页面 Schema',
+    icon: <FileText size={12} />,
+  },
+];
+
 export function ContextTypePicker({
   executeCommand,
   pluginContext,
@@ -463,6 +501,7 @@ export function ContextTypePicker({
   onSchemaChange,
   testIdPrefix = 'context-type',
   fieldListClassName = 'max-h-[260px] min-h-[120px]',
+  layout = 'tabs',
 }: {
   executeCommand?: HostCommandExecute | undefined;
   pluginContext?: unknown;
@@ -470,51 +509,115 @@ export function ContextTypePicker({
   onSchemaChange: (schema: ContextValueSchema | null) => void;
   testIdPrefix?: string | undefined;
   fieldListClassName?: string | undefined;
+  layout?: 'tabs' | 'rail' | undefined;
 }) {
-  const [category, setCategory] = useState<
-    'metadata-table' | 'gateway-input' | 'gateway-output' | 'page-type'
-  >('metadata-table');
+  const [category, setCategory] = useState<ContextTypePickerCategory>('metadata-table');
+  const hasMountedRef = useRef(false);
 
   useEffect(() => {
-    onSchemaChange(null);
+    if (hasMountedRef.current) {
+      onSchemaChange(null);
+      return;
+    }
+    hasMountedRef.current = true;
   }, [category, onSchemaChange]);
+
+  const categorySelect = (
+    <select
+      data-testid={`${testIdPrefix}-category`}
+      value={category}
+      onChange={(event) => setCategory(event.target.value as ContextTypePickerCategory)}
+      className="sr-only"
+      aria-hidden="true"
+      tabIndex={-1}
+    >
+      {contextTypePickerCategories.map((item) => (
+        <option key={item.value} value={item.value}>
+          {item.label}
+        </option>
+      ))}
+    </select>
+  );
+
+  const categoryButtons = (
+    <div
+      className={
+        layout === 'rail'
+          ? 'scrollbar-hide flex w-[116px] shrink-0 flex-col gap-1 overflow-y-auto border-r border-border-ide/60 bg-bg-sidebar/40 p-1.5'
+          : 'flex flex-wrap gap-1'
+      }
+    >
+      {contextTypePickerCategories.map((item) => {
+        const selected = category === item.value;
+        return (
+          <button
+            key={item.value}
+            type="button"
+            data-testid={`${testIdPrefix}-category-${item.value}`}
+            onClick={() => setCategory(item.value)}
+            className={[
+              'flex items-center gap-1.5 rounded border px-2 py-1.5 text-left transition-colors',
+              layout === 'rail' ? 'w-full' : '',
+              selected
+                ? 'border-primary/35 bg-primary/10 text-primary'
+                : 'border-transparent text-text-secondary hover:border-border-ide/70 hover:bg-bg-panel hover:text-text-primary',
+            ].join(' ')}
+          >
+            <span className="shrink-0">{item.icon}</span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[11px] font-medium">{item.label}</span>
+              {layout === 'rail' ? (
+                <span className="block truncate text-[9px] text-text-secondary">
+                  {item.description}
+                </span>
+              ) : null}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+
+  const pickerContent =
+    category === 'metadata-table' ? (
+      <ContextMetadataSchemaPicker
+        executeCommand={executeCommand}
+        onSchemaChange={onSchemaChange}
+        testIdPrefix={testIdPrefix}
+        fieldListClassName={fieldListClassName}
+      />
+    ) : category === 'page-type' ? (
+      <ContextPageSchemaPicker
+        pageSchema={pageSchema}
+        onSchemaChange={onSchemaChange}
+        testIdPrefix={testIdPrefix}
+        fieldListClassName={fieldListClassName}
+      />
+    ) : (
+      <ContextGatewaySchemaPicker
+        executeCommand={executeCommand}
+        pluginContext={pluginContext}
+        mode={category}
+        onSchemaChange={onSchemaChange}
+        testIdPrefix={testIdPrefix}
+      />
+    );
+
+  if (layout === 'rail') {
+    return (
+      <div className="flex min-h-0 overflow-hidden rounded border border-border-ide/60 bg-bg-panel">
+        {categorySelect}
+        {categoryButtons}
+        <div className="min-w-0 flex-1 p-2">{pickerContent}</div>
+      </div>
+    );
+  }
 
   return (
     <div className="flex min-h-0 flex-col gap-2">
-      <select
-        data-testid={`${testIdPrefix}-category`}
-        value={category}
-        onChange={(event) => setCategory(event.target.value as typeof category)}
-        className="h-[28px] w-full rounded border border-border-ide bg-bg-sidebar px-2 py-1 text-[11px] leading-4 outline-none focus:border-primary"
-      >
-        <option value="metadata-table">元数据表</option>
-        <option value="gateway-input">Gateway 入参</option>
-        <option value="gateway-output">Gateway 返回</option>
-        <option value="page-type">页面类型</option>
-      </select>
-      {category === 'metadata-table' ? (
-        <ContextMetadataSchemaPicker
-          executeCommand={executeCommand}
-          onSchemaChange={onSchemaChange}
-          testIdPrefix={testIdPrefix}
-          fieldListClassName={fieldListClassName}
-        />
-      ) : category === 'page-type' ? (
-        <ContextPageSchemaPicker
-          pageSchema={pageSchema}
-          onSchemaChange={onSchemaChange}
-          testIdPrefix={testIdPrefix}
-          fieldListClassName={fieldListClassName}
-        />
-      ) : (
-        <ContextGatewaySchemaPicker
-          executeCommand={executeCommand}
-          pluginContext={pluginContext}
-          mode={category}
-          onSchemaChange={onSchemaChange}
-          testIdPrefix={testIdPrefix}
-        />
-      )}
+      {categorySelect}
+      {categoryButtons}
+      {pickerContent}
     </div>
   );
 }
@@ -849,7 +952,7 @@ export function ContextMetadataSchemaPicker({
           <div
             className={[
               fieldListClassName,
-              'overflow-y-auto rounded border border-border-ide/50 bg-bg-panel',
+              'scrollbar-hide overflow-y-auto rounded border border-border-ide/50 bg-bg-panel',
             ].join(' ')}
           >
             {metadataSchemaLoading ? (

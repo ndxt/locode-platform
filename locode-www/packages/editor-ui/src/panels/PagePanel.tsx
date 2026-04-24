@@ -1028,7 +1028,7 @@ function VariableDraftPanel({
         </button>
       </div>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3 text-[12px]">
+      <div className="scrollbar-hide min-h-0 flex-1 overflow-y-auto px-4 py-3 text-[12px]">
         <div className="grid grid-cols-[120px_minmax(0,1fr)] items-center gap-x-3 gap-y-2">
           <label className="text-[11px] font-medium text-text-secondary">
             变量名称 <span className="text-danger">*</span>
@@ -1061,7 +1061,7 @@ function VariableDraftPanel({
             {t('pagePanel.rootType', { defaultValue: '根类型' })}{' '}
             <span className="text-danger">*</span>
           </label>
-          <div className="relative">
+          <div>
             <SchemaTypePickerTrigger
               testId="page-context-create-type"
               value={activeTypeValue}
@@ -1070,28 +1070,29 @@ function VariableDraftPanel({
               onClick={handleOpenTypePicker}
               className="min-h-[34px] rounded"
             />
-            {typePickerOpen ? (
-              <div className="absolute left-0 top-full z-30 mt-2 w-full min-w-[560px]">
-                <SchemaTypePickerPopover
-                  title="选择变量类型"
-                  typeValue={pendingTypeValue}
-                  onTypeValueChange={setPendingTypeValue}
-                  executeCommand={executeCommand}
-                  pluginContext={pluginContext}
-                  pageSchema={schema}
-                  pendingReferenceSchema={pendingReferenceSchema}
-                  onReferenceSchemaChange={setPendingReferenceSchema}
-                  pendingArrayItemSchema={pendingArrayItemSchema}
-                  onArrayItemSchemaChange={setPendingArrayItemSchema}
-                  onClose={() => setTypePickerOpen(false)}
-                  onApply={handleApplyTypePicker}
-                  testIdPrefix="page-context-create-type"
-                  className="max-h-[520px] overflow-y-auto"
-                />
-              </div>
-            ) : null}
           </div>
         </div>
+
+        {typePickerOpen ? (
+          <div className="relative z-30 mt-3">
+            <SchemaTypePickerPopover
+              title="选择变量类型"
+              typeValue={pendingTypeValue}
+              onTypeValueChange={setPendingTypeValue}
+              executeCommand={executeCommand}
+              pluginContext={pluginContext}
+              pageSchema={schema}
+              pendingReferenceSchema={pendingReferenceSchema}
+              onReferenceSchemaChange={setPendingReferenceSchema}
+              pendingArrayItemSchema={pendingArrayItemSchema}
+              onArrayItemSchemaChange={setPendingArrayItemSchema}
+              onClose={() => setTypePickerOpen(false)}
+              onApply={handleApplyTypePicker}
+              testIdPrefix="page-context-create-type"
+              className="max-h-[520px]"
+            />
+          </div>
+        ) : null}
 
         <SchemaTypeLegend />
 
@@ -1162,7 +1163,7 @@ function VariableDraftPanel({
           }
           onClick={handleSave}
           disabled={saveDisabled}
-          className="min-w-[140px] rounded bg-primary px-4 py-2 text-[12px] font-medium text-text-inverse disabled:cursor-not-allowed disabled:opacity-50"
+          className="min-w-[140px] rounded bg-primary px-4 py-2 text-[12px] font-medium text-white disabled:cursor-not-allowed disabled:opacity-50"
         >
           保存
         </button>

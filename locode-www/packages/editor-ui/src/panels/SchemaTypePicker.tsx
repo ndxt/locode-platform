@@ -1,5 +1,17 @@
 import React from 'react';
-import { ChevronDown, Clock3 } from 'lucide-react';
+import {
+  Ban,
+  Braces,
+  Brackets,
+  Check,
+  ChevronDown,
+  Clock3,
+  Hash,
+  Infinity as InfinityIcon,
+  Link2,
+  ToggleLeft,
+  Type,
+} from 'lucide-react';
 import type { ContextValueSchema, ContextValueSchemaKind, PageSchema } from '@shenbi/schema';
 import { cloneContextValueSchema, getContextTypeRefKey } from '@shenbi/schema';
 import { getContextTypeRefKindLabel } from '../context-schema-ref-utils';
@@ -21,11 +33,19 @@ const ARRAY_ITEM_TYPE_OPTIONS: ContextValueSchemaKind[] = [
   'object',
 ];
 
-const optionGroupMeta = {
-  basic: { title: '基础类型' },
-  complex: { title: '复合类型' },
-  reference: { title: '引用类型' },
+const optionGroupMeta: Record<
+  SchemaTypeCatalogGroup,
+  {
+    title: string;
+    description: string;
+  }
+> = {
+  basic: { title: '基础类型', description: '文本、数值、布尔、空值等基础值。' },
+  complex: { title: '复杂类型', description: '对象和数组结构。' },
+  reference: { title: '引用类型', description: '元数据、接口和页面内类型。' },
 } as const;
+
+type SchemaTypeCatalogGroup = 'basic' | 'complex' | 'reference';
 
 function getSchemaRecentKey(schema: ContextValueSchema): string {
   if (schema.typeRef) {
@@ -89,6 +109,37 @@ function getArrayItemLabel(schema: ContextValueSchema | null | undefined): strin
     return 'Object';
   }
   return schema.kind;
+}
+
+function getTypeGroup(value: ContextSchemaTypeValue): SchemaTypeCatalogGroup {
+  if (value === METADATA_OBJECT_TYPE_VALUE) {
+    return 'reference';
+  }
+  if (value === 'object' || value === 'array') {
+    return 'complex';
+  }
+  return 'basic';
+}
+
+function getTypeIcon(value: ContextSchemaTypeValue, className = 'h-3.5 w-3.5') {
+  switch (value) {
+    case 'string':
+      return <Type className={`${className} text-slate-500 dark:text-slate-300`} />;
+    case 'number':
+      return <Hash className={`${className} text-blue-500`} />;
+    case 'boolean':
+      return <ToggleLeft className={`${className} text-blue-500`} />;
+    case 'object':
+      return <Braces className={`${className} text-emerald-600 dark:text-emerald-400`} />;
+    case 'array':
+      return <Brackets className={`${className} text-violet-500`} />;
+    case 'void':
+      return <Ban className={`${className} text-text-secondary`} />;
+    case METADATA_OBJECT_TYPE_VALUE:
+      return <Link2 className={`${className} text-primary`} />;
+    default:
+      return <InfinityIcon className={`${className} text-orange-500`} />;
+  }
 }
 
 export function SchemaTypePickerTrigger({
@@ -180,6 +231,12 @@ export function SchemaTypePickerPopover({
   const [recentSchemas, setRecentSchemas] = React.useState<ContextValueSchema[]>(() =>
     readRecentSchemas(),
   );
+  const [activeGroup, setActiveGroup] = React.useState<SchemaTypeCatalogGroup>(() =>
+    getTypeGroup(typeValue),
+  );
+  React.useEffect(() => {
+    setActiveGroup(getTypeGroup(typeValue));
+  }, [typeValue]);
   const groupedOptions = {
     basic: CONTEXT_SCHEMA_TYPE_OPTIONS.filter((option) => option.group === 'basic'),
     complex: CONTEXT_SCHEMA_TYPE_OPTIONS.filter((option) => option.group === 'complex'),
@@ -193,16 +250,27 @@ export function SchemaTypePickerPopover({
     }
     onApply();
   };
+  const handleSelectType = (nextTypeValue: ContextSchemaTypeValue) => {
+    onTypeValueChange(nextTypeValue);
+    setActiveGroup(getTypeGroup(nextTypeValue));
+    if (nextTypeValue !== METADATA_OBJECT_TYPE_VALUE) {
+      onReferenceSchemaChange(null);
+    }
+  };
+  const selectedOption =
+    CONTEXT_SCHEMA_TYPE_OPTIONS.find((option) => option.value === typeValue) ??
+    CONTEXT_SCHEMA_TYPE_OPTIONS[0];
+  const selectedGroupMeta = optionGroupMeta[activeGroup];
 
   return (
     <div
       data-testid={`${testIdPrefix}-panel`}
       className={[
-        'z-20 flex min-h-0 w-full flex-col gap-3 rounded-lg border border-border-ide bg-bg-panel p-3 shadow-[0_10px_32px_rgba(15,23,42,0.12)]',
+        'z-20 flex min-h-[360px] w-full min-w-0 flex-col overflow-hidden rounded-lg border border-border-ide bg-bg-panel shadow-[0_12px_36px_rgba(15,23,42,0.14)]',
         className ?? '',
       ].join(' ')}
     >
-      <div className="flex items-start justify-between gap-3">
+      <div className="flex items-start justify-between gap-3 border-b border-border-ide/70 px-3 py-3">
         <div className="min-w-0">
           <div className="truncate text-[12px] font-medium text-text-primary">{title}</div>
           <div className="mt-0.5 text-[10px] text-text-secondary">选择类型后再应用到当前节点</div>
@@ -216,127 +284,166 @@ export function SchemaTypePickerPopover({
         </button>
       </div>
 
-      {recentSchemas.length > 0 ? (
-        <div className="flex flex-col gap-1.5">
-          <div className="flex items-center gap-1.5 text-[10px] font-medium text-text-secondary">
-            <Clock3 size={11} />
-            最近使用
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {recentSchemas.map((recent, index) => (
-              <button
-                key={getSchemaRecentKey(recent)}
-                type="button"
-                data-testid={`${testIdPrefix}-recent-${index}`}
-                onClick={() => {
-                  onTypeValueChange(METADATA_OBJECT_TYPE_VALUE);
-                  onReferenceSchemaChange(cloneContextValueSchema(recent));
-                }}
-                className="rounded border border-border-ide bg-bg-sidebar/50 px-2 py-1 text-[10px] text-primary hover:border-primary/40 hover:bg-primary/10"
-              >
-                {recent.typeRef?.label ?? recent.typeRef?.id ?? recent.kind}
-              </button>
-            ))}
-          </div>
-        </div>
-      ) : null}
-
-      <div className="flex flex-col gap-3">
-        {(['basic', 'complex', 'reference'] as const).map((groupKey) => (
-          <div key={groupKey} className="flex flex-col gap-1.5">
-            <div className="text-[10px] font-medium text-text-secondary">
-              {optionGroupMeta[groupKey].title}
-            </div>
-            <div className="grid grid-cols-1 gap-1">
-              {groupedOptions[groupKey].map((option) => {
-                const selected = option.value === typeValue;
-                return (
-                  <button
-                    key={option.value}
-                    type="button"
-                    data-testid={`${testIdPrefix}-type-${option.value}`}
-                    onClick={() => onTypeValueChange(option.value)}
-                    className={[
-                      'flex items-start gap-2 rounded border px-2.5 py-2 text-left transition-colors',
-                      selected
-                        ? 'border-primary/40 bg-primary/8 text-primary'
-                        : 'border-border-ide/70 bg-bg-sidebar/40 text-text-primary hover:border-primary/25 hover:bg-bg-sidebar/70',
-                    ].join(' ')}
-                  >
-                    <span className="min-w-0 flex-1">
-                      <span className="block text-[11px] font-medium">{option.label}</span>
-                      <span
-                        className={[
-                          'mt-0.5 block text-[10px]',
-                          selected ? 'text-primary/80' : 'text-text-secondary',
-                        ].join(' ')}
-                      >
-                        {option.description}
+      <div className="flex min-h-0 flex-1 overflow-hidden">
+        <div className="scrollbar-hide w-[154px] shrink-0 overflow-y-auto border-r border-border-ide/70 bg-bg-sidebar/40 p-2">
+          {(['basic', 'complex', 'reference'] as const).map((groupKey) => (
+            <div key={groupKey} className="mb-2 last:mb-0">
+              <div className="mb-1 px-1 text-[10px] font-medium text-text-secondary">
+                {optionGroupMeta[groupKey].title}
+              </div>
+              <div className="flex flex-col gap-1">
+                {groupedOptions[groupKey].map((option) => {
+                  const selected = option.value === typeValue;
+                  return (
+                    <button
+                      key={option.value}
+                      type="button"
+                      data-testid={`${testIdPrefix}-type-${option.value}`}
+                      onClick={() => handleSelectType(option.value)}
+                      className={[
+                        'group flex items-center gap-2 rounded border px-2 py-1.5 text-left transition-colors',
+                        selected
+                          ? 'border-primary/35 bg-primary/10 text-primary'
+                          : 'border-transparent text-text-secondary hover:border-border-ide/80 hover:bg-bg-panel hover:text-text-primary',
+                      ].join(' ')}
+                    >
+                      {getTypeIcon(option.value, 'h-3 w-3')}
+                      <span className="min-w-0 flex-1 truncate text-[11px] font-medium">
+                        {option.label}
                       </span>
-                    </span>
-                  </button>
-                );
-              })}
+                      {selected ? <Check className="h-3 w-3 shrink-0" /> : null}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </div>
+
+        <div className="scrollbar-hide min-w-0 flex-1 overflow-y-auto p-3">
+          <div className="mb-3 flex items-start gap-2">
+            <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded bg-primary/8">
+              {getTypeIcon(typeValue)}
+            </div>
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-2">
+                <span className="truncate text-[12px] font-semibold text-text-primary">
+                  {selectedOption?.label ?? selectedGroupMeta.title}
+                </span>
+                <span className="rounded bg-bg-sidebar px-1.5 py-0.5 text-[10px] text-text-secondary">
+                  {selectedGroupMeta.title}
+                </span>
+              </div>
+              <div className="mt-1 text-[10px] leading-4 text-text-secondary">
+                {selectedOption?.description ?? selectedGroupMeta.description}
+              </div>
             </div>
           </div>
-        ))}
-      </div>
 
-      {typeValue === METADATA_OBJECT_TYPE_VALUE ? (
-        <div className="flex min-h-0 flex-col gap-2 rounded border border-border-ide/70 bg-bg-sidebar/30 p-2">
-          <div className="text-[10px] font-medium text-text-secondary">引用来源</div>
-          <ContextTypePicker
-            executeCommand={executeCommand}
-            pluginContext={pluginContext}
-            pageSchema={pageSchema}
-            onSchemaChange={onReferenceSchemaChange}
-            testIdPrefix={testIdPrefix}
-            fieldListClassName="max-h-[220px] min-h-[120px]"
-          />
-          {pendingReferenceSchema?.typeRef ? (
-            <div className="rounded bg-bg-panel/70 px-2 py-1 text-[10px] text-text-secondary">
-              当前来源：{getContextTypeRefKindLabel(pendingReferenceSchema.typeRef)} ·{' '}
-              {pendingReferenceSchema.typeRef.label ?? pendingReferenceSchema.typeRef.id}
+          {recentSchemas.length > 0 ? (
+            <div className="mb-3 flex flex-col gap-1.5 rounded border border-border-ide/60 bg-bg-sidebar/30 px-2 py-2">
+              <div className="flex items-center gap-1.5 text-[10px] font-medium text-text-secondary">
+                <Clock3 size={11} />
+                最近使用
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {recentSchemas.map((recent, index) => (
+                  <button
+                    key={getSchemaRecentKey(recent)}
+                    type="button"
+                    data-testid={`${testIdPrefix}-recent-${index}`}
+                    onClick={() => {
+                      onTypeValueChange(METADATA_OBJECT_TYPE_VALUE);
+                      setActiveGroup('reference');
+                      onReferenceSchemaChange(cloneContextValueSchema(recent));
+                    }}
+                    className="rounded border border-border-ide bg-bg-panel px-2 py-1 text-[10px] text-primary hover:border-primary/40 hover:bg-primary/10"
+                  >
+                    {recent.typeRef?.label ?? recent.typeRef?.id ?? recent.kind}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : null}
+
+          {typeValue === METADATA_OBJECT_TYPE_VALUE ? (
+            <div className="flex min-h-0 flex-col gap-2 rounded border border-border-ide/70 bg-bg-sidebar/25 p-2">
+              <ContextTypePicker
+                executeCommand={executeCommand}
+                pluginContext={pluginContext}
+                pageSchema={pageSchema}
+                onSchemaChange={onReferenceSchemaChange}
+                testIdPrefix={testIdPrefix}
+                fieldListClassName="max-h-[260px] min-h-[140px]"
+                layout="rail"
+              />
+              {pendingReferenceSchema?.typeRef ? (
+                <div className="rounded bg-bg-panel/80 px-2 py-1 text-[10px] text-text-secondary">
+                  当前来源：{getContextTypeRefKindLabel(pendingReferenceSchema.typeRef)} ·{' '}
+                  {pendingReferenceSchema.typeRef.label ?? pendingReferenceSchema.typeRef.id}
+                </div>
+              ) : null}
+            </div>
+          ) : (
+            <div className="rounded border border-border-ide/70 bg-bg-sidebar/25 p-3">
+              <div className="text-[10px] font-medium text-text-secondary">当前将设置为</div>
+              <div className="mt-2 flex items-center gap-2">
+                {getTypeIcon(typeValue, 'h-4 w-4')}
+                <span className="text-[12px] font-medium text-text-primary">
+                  {selectedOption?.label}
+                </span>
+                <span className="text-[10px] text-text-secondary">{selectedOption?.value}</span>
+              </div>
+              <div className="mt-2 text-[10px] leading-4 text-text-secondary">
+                {selectedOption?.description}
+              </div>
+            </div>
+          )}
+
+          {typeValue === 'array' ? (
+            <div className="mt-3 rounded border border-border-ide/70 bg-bg-sidebar/30 p-2">
+              <div className="mb-2 text-[10px] font-medium text-text-secondary">配置数组项类型</div>
+              <div className="grid grid-cols-2 gap-1.5">
+                {ARRAY_ITEM_TYPE_OPTIONS.map((kind) => {
+                  const selected = (pendingArrayItemSchema?.kind ?? 'any') === kind;
+                  return (
+                    <button
+                      key={kind}
+                      type="button"
+                      data-testid={`${testIdPrefix}-array-item-${kind}`}
+                      onClick={() => onArrayItemSchemaChange?.(createArrayItemSchema(kind))}
+                      className={[
+                        'flex items-center gap-1.5 rounded border px-2 py-1.5 text-left text-[11px]',
+                        selected
+                          ? 'border-primary/40 bg-primary/10 text-primary'
+                          : 'border-border-ide bg-bg-panel text-text-secondary hover:bg-bg-sidebar',
+                      ].join(' ')}
+                    >
+                      {getTypeIcon(kind)}
+                      <span>Array&lt;{kind === 'object' ? 'Object' : kind}&gt;</span>
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="mt-2 text-[10px] text-text-secondary">
+                当前数组项：{getArrayItemLabel(pendingArrayItemSchema)}
+              </div>
+            </div>
+          ) : null}
+
+          {typeValue === 'object' ? (
+            <div className="mt-3 rounded border border-emerald-500/20 bg-emerald-500/5 px-2 py-2 text-[10px] leading-4 text-text-secondary">
+              对象类型会在结构树中继续编辑字段，字段数据仍写入现有 properties。
             </div>
           ) : null}
         </div>
-      ) : null}
+      </div>
 
-      {typeValue === 'array' ? (
-        <div className="rounded border border-border-ide/70 bg-bg-sidebar/30 p-2">
-          <div className="mb-2 text-[10px] font-medium text-text-secondary">配置数组项类型</div>
-          <div className="grid grid-cols-2 gap-1.5">
-            {ARRAY_ITEM_TYPE_OPTIONS.map((kind) => {
-              const selected = (pendingArrayItemSchema?.kind ?? 'any') === kind;
-              return (
-                <button
-                  key={kind}
-                  type="button"
-                  data-testid={`${testIdPrefix}-array-item-${kind}`}
-                  onClick={() => onArrayItemSchemaChange?.(createArrayItemSchema(kind))}
-                  className={[
-                    'rounded border px-2 py-1.5 text-left text-[11px]',
-                    selected
-                      ? 'border-primary/40 bg-primary/10 text-primary'
-                      : 'border-border-ide bg-bg-panel text-text-secondary hover:bg-bg-sidebar',
-                  ].join(' ')}
-                >
-                  Array&lt;{kind === 'object' ? 'Object' : kind}&gt;
-                </button>
-              );
-            })}
-          </div>
-          <div className="mt-2 text-[10px] text-text-secondary">
-            当前数组项：{getArrayItemLabel(pendingArrayItemSchema)}
-          </div>
-        </div>
-      ) : null}
-
-      <div className="flex items-center justify-end gap-1 border-t border-border-ide pt-2">
+      <div className="flex items-center justify-end gap-2 border-t border-border-ide/70 bg-bg-sidebar/40 px-3 py-2">
         <button
           type="button"
           onClick={onClose}
-          className="rounded px-2 py-1 text-[11px] text-text-secondary hover:bg-text-primary/5"
+          className="min-w-[88px] rounded border border-border-ide bg-bg-panel px-3 py-1.5 text-[11px] text-text-secondary hover:bg-bg-sidebar hover:text-text-primary"
         >
           取消
         </button>
@@ -345,7 +452,7 @@ export function SchemaTypePickerPopover({
           data-testid={`${testIdPrefix}-apply`}
           onClick={handleApply}
           disabled={applyDisabled}
-          className="rounded bg-primary/10 px-2 py-1 text-[11px] text-primary disabled:opacity-50"
+          className="min-w-[96px] rounded bg-primary px-3 py-1.5 text-[11px] font-medium text-white disabled:cursor-not-allowed disabled:opacity-50"
         >
           {applyLabel}
         </button>
