@@ -29,6 +29,8 @@ export interface HostCommandRegistryOptions {
   setShowConsole: (value: boolean) => void;
   setShowAssistantPanel: (value: boolean) => void;
   setShowCommandPalette: (value: boolean) => void;
+  openComponentQuickInsert?: (() => void) | undefined;
+  canOpenComponentQuickInsert?: boolean | undefined;
   toggleMaximize: () => void;
   zoomCanvasIn: () => void;
   zoomCanvasOut: () => void;
@@ -89,6 +91,22 @@ export function createHostCommandRegistry(options: HostCommandRegistryOptions): 
         options.setShowCommandPalette(true);
       },
     },
+    options.canOpenComponentQuickInsert && options.openComponentQuickInsert
+      ? {
+          id: 'componentQuickInsert.open',
+          title: t('hostCommands.openComponentQuickInsert'),
+          category: t('hostCommands.category.workbench'),
+          aliases: ['quick insert component', 'insert component'],
+          keywords: ['component', 'insert', 'quick', 'palette'],
+          description: 'Open the component quick insert panel.',
+          shortcut: 'Shift+N',
+          when: 'editorFocused && !inputFocused',
+          priority: 90,
+          execute: () => {
+            options.openComponentQuickInsert?.();
+          },
+        }
+      : undefined,
     createDelegatedCommand(
       'editor.undo',
       t('hostCommands.undo'),
@@ -334,7 +352,8 @@ export function hostCommandsToShortcuts(hostCommands: readonly HostCommandDefini
     }));
 }
 
-export function hostCommandsToMenus(_hostCommands: readonly HostCommandDefinition[]): MenuContribution[] {
+export function hostCommandsToMenus(hostCommands: readonly HostCommandDefinition[]): MenuContribution[] {
+  void hostCommands;
   // 初始阶段不在工具栏上显示内置命令按钮。
   // 用户仍然可以通过快捷键和命令面板 (Cmd+Shift+P) 访问全部命令。
   return [];

@@ -39,6 +39,8 @@ export interface PalettePanelProps {
   showGroupHeaders?: boolean | undefined;
   variant?: 'sidebar' | 'overlay' | undefined;
   dragEnabled?: boolean | undefined;
+  autoFocusSearch?: boolean | undefined;
+  searchInputTestId?: string | undefined;
   onInsert?: ((payload: PaletteDragPayload, item: PaletteItem) => void) | undefined;
   onStartDrag?: ((payload: PaletteDragPayload, item: PaletteItem) => void) | undefined;
   onEndDrag?: (() => void) | undefined;
@@ -391,6 +393,8 @@ export function PalettePanel({
   showGroupHeaders = true,
   variant = 'sidebar',
   dragEnabled = true,
+  autoFocusSearch = false,
+  searchInputTestId,
   onInsert,
   onStartDrag,
   onEndDrag,
@@ -401,6 +405,7 @@ export function PalettePanel({
   const [hoveredItem, setHoveredItem] = useState<PaletteItem | null>(null);
   const [tooltipPos, setTooltipPos] = useState({ top: 0, left: 0 });
   const containerRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const closeTimeoutRef = useRef<number | null>(null);
   const resolvedGroups = assetGroups
     ? buildPaletteGroupsFromAssetGroups(assetGroups, insertKind)
@@ -469,6 +474,19 @@ export function PalettePanel({
     };
   }, []);
 
+  useEffect(() => {
+    if (!autoFocusSearch) {
+      return;
+    }
+    const frameId = window.requestAnimationFrame(() => {
+      searchInputRef.current?.focus({ preventScroll: true });
+      searchInputRef.current?.select();
+    });
+    return () => {
+      window.cancelAnimationFrame(frameId);
+    };
+  }, [autoFocusSearch]);
+
   return (
     <div
       className={`flex flex-col h-full bg-bg-sidebar text-text-primary select-none ${
@@ -478,20 +496,32 @@ export function PalettePanel({
       }`}
       ref={containerRef}
     >
-      <div className="p-1.5 px-2 border-b border-border-ide/50">
+      <div
+        className={`border-b border-border-ide/50 ${
+          variant === 'overlay' ? 'p-3' : 'p-1.5 px-2'
+        }`}
+      >
         <div className="relative flex items-center">
-          <Search size={12} className="absolute left-2 text-text-secondary opacity-70" />
+          <Search size={12} className="absolute left-2.5 text-text-secondary opacity-70" />
           <input
+            ref={searchInputRef}
             type="text"
             placeholder={searchPlaceholder ?? t('search.placeholder')}
             value={searchTerm}
             onChange={(event) => setSearchTerm(event.target.value)}
-            className="w-full bg-text-primary/[0.03] dark:bg-text-primary/[0.05] border border-transparent rounded-[4px] h-6 pl-7 pr-2 text-xs text-text-primary focus:outline-none focus:bg-transparent focus:border-primary/50 focus:ring-1 focus:ring-primary/20 placeholder:text-text-secondary/60 transition-colors"
+            {...(searchInputTestId ? { 'data-testid': searchInputTestId } : {})}
+            className={`w-full bg-text-primary/[0.03] dark:bg-text-primary/[0.05] border border-transparent rounded-[4px] pl-8 pr-2 text-xs text-text-primary focus:outline-none focus:bg-transparent focus:border-primary/50 focus:ring-1 focus:ring-primary/20 placeholder:text-text-secondary/60 transition-colors ${
+              variant === 'overlay' ? 'h-8' : 'h-6'
+            }`}
           />
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-3 custom-scrollbar">
+      <div
+        className={`flex-1 overflow-y-auto custom-scrollbar ${
+          variant === 'overlay' ? 'p-5 pt-4' : 'p-3'
+        }`}
+      >
         {filteredGroups.map((group) => (
           <div key={group.id} className="mb-6 last:mb-0">
             {showGroupHeaders ? (

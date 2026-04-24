@@ -19,7 +19,8 @@ export function ComponentPanel({
 }: ComponentPanelProps) {
   const { t } = useTranslation('editorUi');
   const assetGroups = React.useMemo(
-    () => buildPagePaletteAssets(contracts, t as unknown as (key: string, ...args: any[]) => string),
+    () =>
+      buildPagePaletteAssets(contracts, t as unknown as (key: string, ...args: unknown[]) => string),
     [contracts, t],
   );
 

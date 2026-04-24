@@ -275,6 +275,7 @@
   },
   "hostCommands": {
     "openCommandPalette": "Open Command Palette",
+    "openComponentQuickInsert": "Quick Insert Component",
     "undo": "Undo",
     "redo": "Redo",
     "saveFile": "Save File",

@@ -275,6 +275,7 @@
   },
   "hostCommands": {
     "openCommandPalette": "打开命令面板",
+    "openComponentQuickInsert": "快速插入组件",
     "undo": "撤销",
     "redo": "重做",
     "saveFile": "保存文件",

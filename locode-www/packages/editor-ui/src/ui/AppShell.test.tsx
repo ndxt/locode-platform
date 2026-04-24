@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import React from 'react';
 import { defineEditorPlugin, type ActivityBarItemIconProps } from '@shenbi/editor-plugin-api';
 import type { WorkspacePersistenceAdapter } from '../persistence/workspace-persistence';
+import type { ComponentContract } from '@shenbi/schema';
 import { createPageCanvasPlugin } from '@shenbi/editor-plugin-page-canvas';
 import { usePageDebugStore } from '../store/pageDebugStore';
 import { i18n } from '@shenbi/i18n';
@@ -66,6 +67,14 @@ function createWorkbenchSessionTab(sessionId = 'session-a') {
     fileName: `Session ${sessionId}`,
     isDirty: false,
   };
+}
+
+function createComponentContract(componentType = 'Button'): ComponentContract {
+  return {
+    componentType,
+    category: 'general',
+    icon: 'MousePointer2',
+  } as ComponentContract;
 }
 
 function fireCanvasPointerEvent(
@@ -1240,6 +1249,43 @@ describe('AppShell', () => {
     fireEvent.keyDown(screen.getByText('Content'), { key: 's', ctrlKey: true });
 
     expect(pluginExecute).toHaveBeenCalledTimes(1);
+  });
+
+  it('页面画布支持 Shift+N 打开组件快速插入面板并聚焦搜索', async () => {
+    const onInsertComponent = vi.fn();
+
+    render(
+      <AppShell
+        tabs={[createPageTab()]}
+        activeTabId="page-1"
+        sidebarProps={{
+          contracts: [createComponentContract()],
+          onInsertComponent,
+        }}
+      >
+        <div>Content</div>
+      </AppShell>,
+    );
+
+    const shortcutEvent = new KeyboardEvent('keydown', {
+      key: 'n',
+      shiftKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    const dispatchResult = fireEvent(screen.getByText('Content'), shortcutEvent);
+
+    expect(dispatchResult).toBe(false);
+    expect(shortcutEvent.defaultPrevented).toBe(true);
+
+    const panel = await screen.findByTestId('component-quick-insert-panel');
+    const searchInput = within(panel).getByTestId('component-quick-insert-search');
+    await waitFor(() => expect(searchInput).toHaveFocus());
+
+    fireEvent.click(within(panel).getByText('Button'));
+
+    expect(onInsertComponent).toHaveBeenCalledWith('Button');
+    expect(screen.queryByTestId('component-quick-insert-panel')).toBeNull();
   });
 
   it('输入框聚焦时默认屏蔽快捷键', () => {

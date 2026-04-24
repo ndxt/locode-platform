@@ -80,6 +80,7 @@ import type { ProjectDropdownItem } from './TitleBar';
 import { NewProjectWizard, type ProjectCategory } from './NewProjectWizard';
 import { SchemaJsonViewer } from './SchemaJsonViewer';
 import { resolvePublicAssetCssUrl } from './publicAssetUrl';
+import { ComponentQuickInsertPanel } from '../panels/ComponentQuickInsertPanel';
 
 interface AppShellProps {
   children: React.ReactNode;
@@ -495,7 +496,10 @@ export function AppShell({
   const [showConsole, setShowConsole] = React.useState(true);
   const [showAssistantPanel, setShowAssistantPanel] = React.useState(false);
   const [showCommandPalette, setShowCommandPalette] = React.useState(false);
+  const [showComponentQuickInsert, setShowComponentQuickInsert] = React.useState(false);
   const [showNewProjectWizard, setShowNewProjectWizard] = React.useState(false);
+  const [internalPageDebugActive, setInternalPageDebugActive] = React.useState(false);
+  const [internalPageDebugRunEpoch, setInternalPageDebugRunEpoch] = React.useState(0);
   const [problemFocusTick, setProblemFocusTick] = React.useState(0);
   const [contextMenuState, setContextMenuState] = React.useState<{
     open: boolean;
@@ -651,6 +655,23 @@ export function AppShell({
     () => (isFileTabState(activeEditorTab) ? activeEditorTab : undefined),
     [activeEditorTab],
   );
+  const resolvedPageDebugActive = pageDebugActive ?? internalPageDebugActive;
+  const resolvedPageDebugRunEpoch = pageDebugRunEpoch ?? internalPageDebugRunEpoch;
+  const isPageSurfaceActive = activeFileTab?.fileType === 'page';
+  const pageDebugLockActive = isPageSurfaceActive && resolvedPageDebugActive;
+  const effectiveCanvasReadOnly = canvasReadOnly || pageDebugLockActive;
+  const canOpenComponentQuickInsert = Boolean(
+    isPageSurfaceActive &&
+      !effectiveCanvasReadOnly &&
+      sidebarProps?.contracts?.length &&
+      sidebarProps?.onInsertComponent,
+  );
+
+  React.useEffect(() => {
+    if (!canOpenComponentQuickInsert) {
+      setShowComponentQuickInsert(false);
+    }
+  }, [canOpenComponentQuickInsert]);
   const activeWorkbenchTab = React.useMemo(
     () => (isWorkbenchTabState(activeEditorTab) ? activeEditorTab : undefined),
     [activeEditorTab],
@@ -965,6 +986,8 @@ export function AppShell({
         setShowConsole,
         setShowAssistantPanel,
         setShowCommandPalette,
+        canOpenComponentQuickInsert,
+        openComponentQuickInsert: () => setShowComponentQuickInsert(true),
         toggleMaximize,
         zoomCanvasIn,
         zoomCanvasOut,
@@ -980,6 +1003,7 @@ export function AppShell({
       }),
     [
       activeCanvasTool,
+      canOpenComponentQuickInsert,
       canvasScale,
       auxiliaryPanels.length,
       centerCanvasStage,
@@ -1045,9 +1069,9 @@ export function AppShell({
         hasSelection: Boolean(pluginContext?.selection?.getSelectedNodeId?.()),
         hasCanvasSelection: Boolean(selectedNodeSchemaId),
         canCanvasDeleteSelection:
-          canDeleteSelectedNode ?? (Boolean(selectedNodeSchemaId) && !canvasReadOnly),
+          canDeleteSelectedNode ?? (Boolean(selectedNodeSchemaId) && !effectiveCanvasReadOnly),
         canCanvasDuplicateSelection:
-          canDuplicateSelectedNode ?? (Boolean(selectedNodeSchemaId) && !canvasReadOnly),
+          canDuplicateSelectedNode ?? (Boolean(selectedNodeSchemaId) && !effectiveCanvasReadOnly),
         canCanvasMoveSelectionUp: canMoveSelectedNodeUp ?? false,
         canCanvasMoveSelectionDown: canMoveSelectedNodeDown ?? false,
         canvasSelectToolActive: activeCanvasTool === 'select',
@@ -1071,7 +1095,7 @@ export function AppShell({
           ...baseContext,
           editorFocused: isEditorActive,
           inputFocused: paletteInputFocused ? false : baseContext.inputFocused,
-          canvasReadOnly,
+          canvasReadOnly: effectiveCanvasReadOnly,
         };
       }
 
@@ -1079,7 +1103,7 @@ export function AppShell({
         ...baseContext,
         editorFocused: isEditorActive,
         inputFocused: paletteInputFocused ? false : baseContext.inputFocused,
-        canvasReadOnly,
+        canvasReadOnly: effectiveCanvasReadOnly,
         canvasFocused: area === 'canvas',
         sidebarFocused: area === 'sidebar',
         inspectorFocused: area === 'inspector',
@@ -1093,13 +1117,55 @@ export function AppShell({
       canDuplicateSelectedNode,
       canMoveSelectedNodeDown,
       canMoveSelectedNodeUp,
-      canvasReadOnly,
+      effectiveCanvasReadOnly,
       pluginContext?.selection,
       selectedNodeSchemaId,
       showInspector,
       showSidebar,
     ],
   );
+
+  React.useEffect(() => {
+    if (!canOpenComponentQuickInsert) {
+      return;
+    }
+
+    const handleComponentQuickInsertKeyDown = (event: KeyboardEvent) => {
+      const isQuickInsertShortcut =
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.altKey &&
+        event.shiftKey &&
+        event.key.toLowerCase() === 'n';
+      if (!isQuickInsertShortcut) {
+        return;
+      }
+
+      const context = getRuntimeContext(undefined, event.target);
+      if (!context.editorFocused) {
+        return;
+      }
+
+      event.preventDefault();
+      event.stopPropagation();
+      if (!context.inputFocused) {
+        setShowComponentQuickInsert(true);
+      }
+    };
+
+    const hostDocument = document;
+    const frameDocument =
+      canvasSurface?.ownerDocument && canvasSurface.ownerDocument !== hostDocument
+        ? canvasSurface.ownerDocument
+        : null;
+    hostDocument.addEventListener('keydown', handleComponentQuickInsertKeyDown, true);
+    frameDocument?.addEventListener('keydown', handleComponentQuickInsertKeyDown, true);
+    return () => {
+      hostDocument.removeEventListener('keydown', handleComponentQuickInsertKeyDown, true);
+      frameDocument?.removeEventListener('keydown', handleComponentQuickInsertKeyDown, true);
+    };
+  }, [canOpenComponentQuickInsert, canvasSurface, getRuntimeContext]);
+
   const resolveCommandState = React.useCallback(
     (commandId: string, area?: ContextMenuArea, eventTarget?: EventTarget | null) => {
       const context = getRuntimeContext(area, eventTarget);
@@ -1838,13 +1904,6 @@ export function AppShell({
       ...extraActions,
     ];
   }, [hostCommandMap, pluginCommandMap, resolveCommandState, runCommand]);
-  const [internalPageDebugActive, setInternalPageDebugActive] = React.useState(false);
-  const [internalPageDebugRunEpoch, setInternalPageDebugRunEpoch] = React.useState(0);
-  const resolvedPageDebugActive = pageDebugActive ?? internalPageDebugActive;
-  const resolvedPageDebugRunEpoch = pageDebugRunEpoch ?? internalPageDebugRunEpoch;
-  const isPageSurfaceActive = activeFileTab?.fileType === 'page';
-  const pageDebugLockActive = isPageSurfaceActive && resolvedPageDebugActive;
-  const effectiveCanvasReadOnly = canvasReadOnly || pageDebugLockActive;
   const canvasHost = React.useMemo<CanvasRendererHostContext>(
     () => ({
       selection: {
@@ -2276,9 +2335,10 @@ export function AppShell({
     }
   }, [activeFileTab?.fileId, activeFileProblemCount, setShowConsole, showConsole]);
 
-  // Exit page debug runtime mode when switching tabs.
+  // Reset page-only transient UI when switching tabs.
   React.useEffect(() => {
     setInternalPageDebugActive(false);
+    setShowComponentQuickInsert(false);
   }, [activeTabId]);
 
   const handleGlobalRun = useCallback(() => {
@@ -2539,6 +2599,25 @@ export function AppShell({
                   <span>No editor available for this file type</span>
                 </div>
               )}
+              {showComponentQuickInsert && canOpenComponentQuickInsert ? (
+                <div className="absolute inset-0 z-[70] flex items-center justify-center pointer-events-none">
+                  <div
+                    aria-hidden="true"
+                    className="absolute inset-0 pointer-events-auto"
+                    onMouseDown={() => setShowComponentQuickInsert(false)}
+                  />
+                  <div
+                    className="relative pointer-events-auto"
+                    onMouseDown={(event) => event.stopPropagation()}
+                  >
+                    <ComponentQuickInsertPanel
+                      contracts={sidebarProps?.contracts}
+                      onInsert={sidebarProps?.onInsertComponent}
+                      onClose={() => setShowComponentQuickInsert(false)}
+                    />
+                  </div>
+                </div>
+              ) : null}
               <CommandPalette
                 commands={commandPaletteCommands}
                 recentCommandIds={recentCommandIdsRef.current}

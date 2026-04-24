@@ -1,4 +1,5 @@
 export * from './ComponentPanel';
+export * from './ComponentQuickInsertPanel';
 export * from './PalettePanel';
 export * from './palette-model';
 export * from './page-palette-assets';
