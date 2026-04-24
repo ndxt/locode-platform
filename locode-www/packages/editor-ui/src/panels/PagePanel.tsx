@@ -1,6 +1,10 @@
 import React, { useState, useCallback, useMemo } from 'react';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
 import {
+  Asterisk,
+  Ban,
+  Braces,
+  Brackets,
   Database,
   Plus,
   ChevronDown,
@@ -8,12 +12,16 @@ import {
   Activity,
   Zap,
   Globe,
+  Hash,
   Link,
+  Lock,
   Trash2,
   Check,
   X,
   Code,
   Search,
+  ToggleLeft,
+  Type,
 } from 'lucide-react';
 const LogicOverlay = React.lazy(() =>
   import('@shenbi/editor-plugin-logic-flow').then((m) => ({ default: m.LogicOverlay })),
@@ -725,6 +733,83 @@ function getDraftRootLabel(
   return '当前值';
 }
 
+function SchemaTypeLegend() {
+  const { t } = useTranslation('editorUi');
+  const iconClass = 'h-3 w-3 shrink-0';
+  const items: Array<{
+    key: string;
+    label: string;
+    icon: React.ReactNode;
+  }> = [
+    {
+      key: 'string',
+      label: t('pagePanel.schemaLegend.string', { defaultValue: '字符串' }),
+      icon: <Type className={`${iconClass} text-slate-500 dark:text-slate-300`} />,
+    },
+    {
+      key: 'number',
+      label: t('pagePanel.schemaLegend.number', { defaultValue: '数值' }),
+      icon: <Hash className={`${iconClass} text-blue-500`} />,
+    },
+    {
+      key: 'boolean',
+      label: t('pagePanel.schemaLegend.boolean', { defaultValue: '布尔值' }),
+      icon: <ToggleLeft className={`${iconClass} text-blue-500`} />,
+    },
+    {
+      key: 'object-local',
+      label: t('pagePanel.schemaLegend.objectLocal', { defaultValue: 'Object（本地）' }),
+      icon: <Braces className={`${iconClass} text-emerald-600 dark:text-emerald-400`} />,
+    },
+    {
+      key: 'object-extension',
+      label: t('pagePanel.schemaLegend.objectExtension', {
+        defaultValue: 'Object（本地扩展）',
+      }),
+      icon: <Braces className={`${iconClass} text-emerald-600 dark:text-emerald-400`} />,
+    },
+    {
+      key: 'array',
+      label: t('pagePanel.schemaLegend.array', { defaultValue: '数组' }),
+      icon: <Brackets className={`${iconClass} text-violet-500`} />,
+    },
+    {
+      key: 'ref',
+      label: t('pagePanel.schemaLegend.ref', { defaultValue: '引用类型' }),
+      icon: <Link className={`${iconClass} text-primary`} />,
+    },
+    {
+      key: 'any',
+      label: t('pagePanel.schemaLegend.any', { defaultValue: '任意类型' }),
+      icon: <Asterisk className={`${iconClass} text-orange-500`} />,
+    },
+    {
+      key: 'null',
+      label: t('pagePanel.schemaLegend.null', { defaultValue: '空值' }),
+      icon: <Ban className={`${iconClass} text-text-secondary`} />,
+    },
+    {
+      key: 'readonly',
+      label: t('pagePanel.schemaLegend.readonly', { defaultValue: '只读' }),
+      icon: <Lock className={`${iconClass} text-text-secondary`} />,
+    },
+  ];
+
+  return (
+    <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded border border-border-ide/60 bg-bg-sidebar/30 px-3 py-2 text-[10px] text-text-secondary">
+      <span className="font-medium text-text-secondary">
+        {t('pagePanel.schemaLegend.label', { defaultValue: '图例：' })}
+      </span>
+      {items.map((item) => (
+        <span key={item.key} className="inline-flex items-center gap-1 whitespace-nowrap">
+          {item.icon}
+          <span>{item.label}</span>
+        </span>
+      ))}
+    </div>
+  );
+}
+
 function createDraftSchemaForType(
   typeValue: ContextSchemaTypeValue,
   id: string,
@@ -1007,6 +1092,8 @@ function VariableDraftPanel({
             ) : null}
           </div>
         </div>
+
+        <SchemaTypeLegend />
 
         <div className="mt-4">
           <div className="mb-2 flex items-center justify-between">

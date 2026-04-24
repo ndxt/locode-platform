@@ -332,6 +332,19 @@
       "void": "Null",
       "any": "Any"
     },
+    "schemaLegend": {
+      "label": "Legend:",
+      "string": "String",
+      "number": "Number",
+      "boolean": "Boolean",
+      "objectLocal": "Object (local)",
+      "objectExtension": "Object (extension)",
+      "array": "Array",
+      "ref": "Reference",
+      "any": "Any",
+      "null": "Null",
+      "readonly": "Readonly"
+    },
     "itemType": {
       "computed": "Computed",
       "auto": "auto",

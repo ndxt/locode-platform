@@ -1,5 +1,19 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ChevronDown, ChevronRight, Link2, Lock, Plus, Trash2 } from 'lucide-react';
+import {
+  Asterisk,
+  Ban,
+  Braces,
+  Brackets,
+  ChevronDown,
+  ChevronRight,
+  Hash,
+  Link2,
+  Lock,
+  Plus,
+  ToggleLeft,
+  Trash2,
+  Type,
+} from 'lucide-react';
 import type {
   ContextSchemaSource,
   ContextValueSchema,
@@ -60,6 +74,8 @@ const ARRAY_ITEM_SEGMENT = '__array_item__';
 const emptySchema: ContextValueSchema = { kind: 'any' };
 const fieldInputClass =
   'h-[24px] min-w-0 rounded border border-border-ide bg-bg-sidebar px-2 text-[11px] leading-4 outline-none focus:border-primary';
+const fieldNameInputClass =
+  'h-[24px] min-w-0 rounded border border-transparent bg-transparent px-2 text-[11px] leading-4 outline-none transition-colors hover:border-border-ide hover:bg-bg-panel focus:border-primary focus:bg-bg-panel group-hover/schema-row:border-border-ide/80 group-hover/schema-row:bg-bg-panel';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -257,6 +273,57 @@ function getSchemaKindLabel(schema: ContextValueSchema): string {
       return 'null';
     default:
       return 'any';
+  }
+}
+
+function getSchemaIconTone(schema: ContextValueSchema): string {
+  if (schema.typeRef) {
+    return 'text-primary';
+  }
+  switch (schema.kind) {
+    case 'string':
+      return 'text-slate-500 dark:text-slate-300';
+    case 'number':
+      return 'text-blue-500';
+    case 'boolean':
+      return 'text-blue-500';
+    case 'object':
+      return 'text-emerald-600 dark:text-emerald-400';
+    case 'array':
+      return 'text-violet-500';
+    case 'void':
+      return 'text-text-secondary';
+    default:
+      return 'text-orange-500';
+  }
+}
+
+function SchemaKindIcon({
+  schema,
+  className = '',
+}: {
+  schema: ContextValueSchema;
+  className?: string | undefined;
+}) {
+  const iconClassName = `h-3 w-3 shrink-0 ${getSchemaIconTone(schema)} ${className}`;
+  if (schema.typeRef) {
+    return <Link2 className={iconClassName} strokeWidth={1.9} />;
+  }
+  switch (schema.kind) {
+    case 'string':
+      return <Type className={iconClassName} strokeWidth={1.9} />;
+    case 'number':
+      return <Hash className={iconClassName} strokeWidth={1.9} />;
+    case 'boolean':
+      return <ToggleLeft className={iconClassName} strokeWidth={1.9} />;
+    case 'object':
+      return <Braces className={iconClassName} strokeWidth={1.9} />;
+    case 'array':
+      return <Brackets className={iconClassName} strokeWidth={1.9} />;
+    case 'void':
+      return <Ban className={iconClassName} strokeWidth={1.9} />;
+    default:
+      return <Asterisk className={iconClassName} strokeWidth={1.9} />;
   }
 }
 
@@ -672,6 +739,7 @@ function TreeTypeButton({
             : 'border-primary/20 bg-primary/8 text-primary hover:bg-primary/12',
         ].join(' ')}
       >
+        <SchemaKindIcon schema={schema} />
         <span className="shrink-0 rounded bg-primary/12 px-1 text-[10px]">全局类型</span>
         <span className="truncate">{getContextTypeRefDisplayLabel(schema)}</span>
         {previewStatus === 'snapshot' ? (
@@ -688,12 +756,13 @@ function TreeTypeButton({
       disabled={disabled}
       onClick={onClick}
       className={[
-        'inline-flex items-center rounded px-2 py-0.5 text-[10px] leading-4',
+        'inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] leading-4',
         disabled
           ? 'cursor-default bg-text-primary/5 text-text-secondary'
           : 'bg-primary/8 text-primary hover:bg-primary/12 hover:text-primary',
       ].join(' ')}
     >
+      <SchemaKindIcon schema={schema} />
       {getSchemaKindLabel(schema)}
     </button>
   );
@@ -758,12 +827,14 @@ function TreeNodeRow({
         <span className="relative z-10 w-[17px] shrink-0" />
       )}
 
+      <SchemaKindIcon schema={schema} className="relative z-10" />
+
       {editableName ? (
         <input
           data-testid={`page-schema-field-name-${schemaId}`}
           value={label}
           onChange={(event) => onNameChange?.(event.target.value)}
-          className={`${fieldInputClass} relative z-10 flex-1 font-mono`}
+          className={`${fieldNameInputClass} relative z-10 flex-1 font-mono`}
         />
       ) : (
         <span
@@ -889,7 +960,7 @@ function SchemaTreeNode({
   const schemaId = pathToDomId(path);
   const isRoot = path.length === 0;
   const [expanded, setExpanded] = useState(
-    () => isRoot || schema.kind === 'object' || Boolean(schema.typeRef),
+    () => isRoot || (schema.kind === 'object' && !schema.typeRef),
   );
   const [newFieldName, setNewFieldName] = useState('');
   const isPickerOpen =
@@ -898,10 +969,14 @@ function SchemaTreeNode({
     activePicker.path.every((segment, index) => segment === path[index]);
 
   useEffect(() => {
-    if (isExpandableSchema(schema, resolvedSchema)) {
-      setExpanded(true);
+    if (!isExpandableSchema(schema, resolvedSchema)) {
+      return;
     }
-  }, [resolvedSchema, schema.kind, schema.typeRef]);
+    if (schema.typeRef && !isRoot) {
+      return;
+    }
+    setExpanded(true);
+  }, [isRoot, resolvedSchema, schema.kind, schema.typeRef]);
 
   const childRows = useMemo(() => {
     if (schema.typeRef && schema.kind === 'object') {
