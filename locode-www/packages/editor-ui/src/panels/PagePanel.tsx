@@ -189,11 +189,19 @@ function getStateContextSchema(def: StateFieldDef | undefined): ContextValueSche
 
 type ContextCreateTarget = 'state' | 'param';
 
-function formatMethodIo(method: MethodDef): string {
-  const paramsCount = new Set([...(method.params ?? []), ...Object.keys(method.paramSchema ?? {})])
-    .size;
-  const returnKind = method.returnSchema?.kind ?? 'void';
-  return `${paramsCount} params -> ${returnKind}`;
+function getKnownContextSchemaKind(kind: string | undefined): ContextValueSchemaKind | null {
+  switch (kind) {
+    case 'string':
+    case 'number':
+    case 'boolean':
+    case 'object':
+    case 'array':
+    case 'void':
+    case 'any':
+      return kind;
+    default:
+      return null;
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -300,6 +308,34 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
           .includes(searchLower),
     );
   const methodEntries = sortEntriesByKey(Object.entries(schema.methods ?? {})).filter(filterEntry);
+  const formatSchemaKindLabel = useCallback(
+    (kind: string | undefined) => {
+      const knownKind = getKnownContextSchemaKind(kind);
+      if (!knownKind) {
+        return kind ?? '';
+      }
+      return t(`pagePanel.schemaKind.${knownKind}`, { defaultValue: knownKind });
+    },
+    [t],
+  );
+  const formatActionCount = useCallback(
+    (count: number) => t('pagePanel.actionCount', { count, defaultValue: `${count} actions` }),
+    [t],
+  );
+  const formatMethodIo = useCallback(
+    (method: MethodDef) => {
+      const paramsCount = new Set([
+        ...(method.params ?? []),
+        ...Object.keys(method.paramSchema ?? {}),
+      ]).size;
+      return t('pagePanel.methodIo', {
+        paramsCount,
+        returnType: formatSchemaKindLabel(method.returnSchema?.kind ?? 'void'),
+        defaultValue: `${paramsCount} params -> ${method.returnSchema?.kind ?? 'void'}`,
+      });
+    },
+    [formatSchemaKindLabel, t],
+  );
 
   const handleDeleteState = (key: string) => {
     if (!onPatchSchema) return;
@@ -360,7 +396,7 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
           <input
             type="text"
             data-testid="page-context-search"
-            placeholder="搜索变量..."
+            placeholder={t('pagePanel.searchPlaceholder', { defaultValue: '搜索变量...' })}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="w-full rounded border border-border-ide/50 bg-bg-panel pl-7 pr-2 py-1.5 text-[11px] outline-none placeholder:text-text-secondary/40 focus:border-primary/40"
@@ -383,7 +419,7 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
       >
         {/* Params */}
         <DataGroup
-          title={t('pagePanel.params', { defaultValue: '页面参数 (Params)' })}
+          title={t('pagePanel.params', { defaultValue: '页面参数' })}
           icon={<Database size={14} strokeWidth={1.5} className="text-primary" />}
           count={paramsEntries.length}
           onAdd={onPatchSchema ? () => handleOpenCreateOverlay('param') : undefined}
@@ -401,7 +437,7 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
                 <DataItem
                   key={name}
                   name={name}
-                  type={getParamContextSchema(schema, name, value).kind}
+                  type={formatSchemaKindLabel(getParamContextSchema(schema, name, value).kind)}
                   value={formatValue(value)}
                   onClick={() => handleOpenOverlay('param', name)}
                   onDelete={onPatchSchema ? () => handleDeleteParam(name) : undefined}
@@ -432,7 +468,7 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
                 <DataItem
                   key={name}
                   name={name}
-                  type={getStateContextSchema(def as StateFieldDef).kind}
+                  type={formatSchemaKindLabel(getStateContextSchema(def as StateFieldDef).kind)}
                   value={formatValue((def as StateFieldDef).default)}
                   onClick={() => handleOpenOverlay('state', name)}
                   onDelete={onPatchSchema ? () => handleDeleteState(name) : undefined}
@@ -445,7 +481,7 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
 
         {/* Methods / Actions */}
         <DataGroup
-          title={t('pagePanel.methods', { defaultValue: '页面动作 (Methods)' })}
+          title={t('pagePanel.methods', { defaultValue: '方法' })}
           icon={
             <Code size={14} strokeWidth={1.5} className="text-yellow-600 dark:text-yellow-400" />
           }
@@ -461,7 +497,7 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
                   <DataItem
                     name={name}
                     isFunction={true}
-                    type={`${def.body?.length ?? 0} actions`}
+                    type={formatActionCount(def.body?.length ?? 0)}
                     value={formatMethodIo(def)}
                     errorCount={methodErrorCount[name] ?? 0}
                     onClick={() => handleOpenOverlay('method', name)}
@@ -510,7 +546,7 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
         {/* Computed */}
         {computedEntries.length > 0 && (
           <DataGroup
-            title={t('pagePanel.computed', { defaultValue: '计算属性 (Computed)' })}
+            title={t('pagePanel.computed', { defaultValue: '计算属性' })}
             icon={<Zap size={14} strokeWidth={1.5} className="text-orange-500" />}
             count={computedEntries.length}
           >
@@ -518,7 +554,7 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
               <DataItem
                 key={name}
                 name={name}
-                type="computed"
+                type={t('pagePanel.itemType.computed', { defaultValue: '计算属性' })}
                 value={`deps: [${(def as ComputedFieldDef).deps?.join(', ') ?? ''}]`}
               />
             ))}
@@ -528,7 +564,7 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
         {/* DataSources */}
         {dataSourceEntries.length > 0 && (
           <DataGroup
-            title={t('pagePanel.dataSources', { defaultValue: '数据源 (DataSources)' })}
+            title={t('pagePanel.dataSources', { defaultValue: '数据源' })}
             icon={<Globe size={14} strokeWidth={1.5} className="text-blue-500" />}
             count={dataSourceEntries.length}
           >
@@ -538,7 +574,12 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
                 <DataItem
                   key={name}
                   name={name}
-                  type={`${ds.api?.method ?? 'GET'} ${ds.auto ? '(auto)' : ''}`}
+                  type={[
+                    ds.api?.method ?? 'GET',
+                    ds.auto ? `(${t('pagePanel.itemType.auto', { defaultValue: '自动' })})` : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' ')}
                   value={formatValue(ds.api?.url)}
                 />
               );
@@ -549,7 +590,7 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
         {/* SyncToUrl */}
         {syncToUrlEntries.length > 0 && (
           <DataGroup
-            title={t('pagePanel.syncToUrl', { defaultValue: 'URL 同步 (SyncToUrl)' })}
+            title={t('pagePanel.syncToUrl', { defaultValue: '地址同步' })}
             icon={<Link size={14} strokeWidth={1.5} className="text-purple-500" />}
             count={syncToUrlEntries.length}
           >
@@ -559,7 +600,7 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
                 <DataItem
                   key={i}
                   name={sym.stateKey}
-                  type="syncToUrl"
+                  type={t('pagePanel.itemType.syncToUrl', { defaultValue: '地址同步' })}
                   value={`?${sym.queryKey || sym.stateKey}=...`}
                 />
               );
@@ -666,6 +707,24 @@ function getSchemaDefaultInputKind(schema: ContextValueSchema): ContextValueSche
   return schema.typeRef ? 'object' : schema.kind;
 }
 
+function getDraftRootLabel(
+  draftSchema: ContextValueSchema,
+  draftNameKey: string,
+  existingName: string | undefined,
+): string {
+  const explicitName = draftNameKey || existingName;
+  if (explicitName) {
+    return explicitName;
+  }
+  if (draftSchema.kind === 'object' || draftSchema.typeRef) {
+    return '根对象';
+  }
+  if (draftSchema.kind === 'array') {
+    return '根数组';
+  }
+  return '当前值';
+}
+
 function createDraftSchemaForType(
   typeValue: ContextSchemaTypeValue,
   id: string,
@@ -730,6 +789,7 @@ function VariableDraftPanel({
   pluginContext?: unknown;
   onClose: () => void;
 }) {
+  const { t } = useTranslation('editorUi');
   const isState = target === 'state';
   const existingDef =
     mode === 'edit' && name ? (isState ? schema.state?.[name] : schema.params?.[name]) : undefined;
@@ -913,7 +973,8 @@ function VariableDraftPanel({
           />
 
           <label className="text-[11px] font-medium text-text-secondary">
-            相关型 <span className="text-danger">*</span>
+            {t('pagePanel.rootType', { defaultValue: '根类型' })}{' '}
+            <span className="text-danger">*</span>
           </label>
           <div className="relative">
             <SchemaTypePickerTrigger
@@ -961,7 +1022,7 @@ function VariableDraftPanel({
               source={{ type: 'manual', id: draftNameKey || name || 'schema' }}
               pluginContext={pluginContext}
               pageSchema={schema}
-              rootLabel={draftNameKey || name || '[item]'}
+              rootLabel={getDraftRootLabel(draftSchema, draftNameKey, name)}
             />
           </div>
         </div>

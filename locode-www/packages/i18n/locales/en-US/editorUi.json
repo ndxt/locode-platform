@@ -301,7 +301,7 @@
     "description": "Open an existing file from the tree, create a new page or gateway file, or start an AI conversation to generate pages."
   },
   "pagePanel": {
-    "title": "Page State (Page Data)",
+    "title": "Page Data",
     "params": "Page Params",
     "stateData": "State Data",
     "computed": "Computed",
@@ -311,14 +311,32 @@
     "lifecycle": "Lifecycle",
     "syncToUrl": "SyncToUrl",
     "contextData": "Context Data",
-    "addState": "Add State Parameter",
+    "addState": "Add State",
+    "rootType": "Root Type",
+    "searchPlaceholder": "Search variables...",
     "paramPlaceholder": "Param Name (e.g., projectId)",
     "statePlaceholder": "Variable Name (e.g., modalVisible)",
     "methodPlaceholder": "Method Name (e.g., onSubmit)",
     "defaultValuePlaceholder": "Default Value (optional, JSON supported)",
     "empty": "No {{category}}",
     "noMethods": "No methods or actions",
-    "noSchema": "Current file is not a page type and has no page data to display."
+    "noSchema": "Current file is not a page type and has no page data to display.",
+    "actionCount": "{{count}} actions",
+    "methodIo": "{{paramsCount}} params -> {{returnType}}",
+    "schemaKind": {
+      "string": "String",
+      "number": "Number",
+      "boolean": "Boolean",
+      "object": "Object",
+      "array": "Array",
+      "void": "Null",
+      "any": "Any"
+    },
+    "itemType": {
+      "computed": "Computed",
+      "auto": "auto",
+      "syncToUrl": "SyncToUrl"
+    }
   },
   "schemaTree": {
     "hidden": "Hidden"

@@ -744,6 +744,8 @@ describe('PagePanel', () => {
     fireEvent.click(screen.getAllByTitle('新增')[1]!);
     expect(screen.queryByTestId('create-mode-custom')).not.toBeInTheDocument();
     expect(screen.queryByTestId('create-mode-template')).not.toBeInTheDocument();
+    expect(screen.getByText('根类型')).toBeInTheDocument();
+    expect(screen.queryByText('相关型')).not.toBeInTheDocument();
     fireEvent.change(screen.getByPlaceholderText('变量名 (如 modalVisible)'), {
       target: { value: 'employee' },
     });
@@ -770,6 +772,27 @@ describe('PagePanel', () => {
         }),
       }),
     );
+  });
+
+  it('uses semantic root labels before a new variable is named', async () => {
+    renderWithSidecar({
+      id: 'page-1',
+      name: 'Page 1',
+      body: [],
+      state: {},
+    });
+
+    fireEvent.click(screen.getAllByTitle('新增')[1]!);
+    await screen.findByTestId('page-context-detail-panel');
+    expect(screen.getByTestId('page-context-schema-tree-editor')).toHaveTextContent('当前值');
+
+    await applyCreateType('object');
+    const tree = screen.getByTestId('page-context-schema-tree-editor');
+    expect(tree).toHaveTextContent('根对象');
+    expect(within(tree).queryByText('[item]')).not.toBeInTheDocument();
+
+    await applyCreateType('array');
+    expect(screen.getByTestId('page-context-schema-tree-editor')).toHaveTextContent('根数组');
   });
 
   it('replaces an existing param data type with a selected metadata object', async () => {

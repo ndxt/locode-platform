@@ -301,24 +301,42 @@
     "description": "请从左侧文件树中选择文件进行编辑，或通过 AI 对话创建新页面。"
   },
   "pagePanel": {
-    "title": "页面状态 (Page Data)",
-    "params": "页面参数 (Params)",
-    "stateData": "状态数据 (State)",
-    "computed": "计算属性 (Computed)",
-    "methods": "方法 (Methods)",
-    "dataSources": "数据源 (DataSources)",
-    "watchers": "监听器 (Watchers)",
-    "lifecycle": "生命周期 (Lifecycle)",
-    "syncToUrl": "URL 同步 (SyncToUrl)",
-    "contextData": "上下文数据 (Context)",
-    "addState": "新增 State 参数",
+    "title": "页面数据",
+    "params": "页面参数",
+    "stateData": "状态数据",
+    "computed": "计算属性",
+    "methods": "方法",
+    "dataSources": "数据源",
+    "watchers": "监听器",
+    "lifecycle": "生命周期",
+    "syncToUrl": "地址同步",
+    "contextData": "上下文数据",
+    "addState": "新增状态数据",
+    "rootType": "根类型",
+    "searchPlaceholder": "搜索变量...",
     "paramPlaceholder": "参数名 (如 projectId)",
     "statePlaceholder": "变量名 (如 modalVisible)",
     "methodPlaceholder": "方法名 (如 onSubmit)",
     "defaultValuePlaceholder": "默认值 (可选，支持JSON)",
     "empty": "暂无{{category}}",
     "noMethods": "暂无动作或方法",
-    "noSchema": "当前文件不是页面类型，无法展示页面数据。"
+    "noSchema": "当前文件不是页面类型，无法展示页面数据。",
+    "actionCount": "{{count}} 个动作",
+    "methodIo": "{{paramsCount}} 个参数 -> {{returnType}}",
+    "schemaKind": {
+      "string": "字符串",
+      "number": "数值",
+      "boolean": "布尔值",
+      "object": "对象",
+      "array": "数组",
+      "void": "空值",
+      "any": "任意"
+    },
+    "itemType": {
+      "computed": "计算属性",
+      "auto": "自动",
+      "syncToUrl": "地址同步"
+    }
   },
   "schemaTree": {
     "hidden": "已隐藏"
