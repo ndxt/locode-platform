@@ -86,6 +86,21 @@ export function variableProp(description: string): ContractProp {
   };
 }
 
+export function templateProp(description: string): ContractProp {
+  return {
+    type: 'object',
+    default: {
+      __type__: 'template',
+      value: '',
+    },
+    description,
+    setter: {
+      type: 'expression',
+      placeholder: '支持模板语法 ${变量名} 或 ${数据集名.字段名} 和表达式 =变量名+数据集名.字段名',
+    },
+  };
+}
+
 export function rightValueProp(description: string): ContractProp {
   return {
     type: 'object',
