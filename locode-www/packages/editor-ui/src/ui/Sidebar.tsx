@@ -8,6 +8,7 @@ import {
 } from './sidebar-tabs';
 import { useDiagnosticStore } from '../store/diagnosticStore';
 import { PanelSidecarProvider, type PanelSidecarResizeState } from './PanelSidecar';
+import type { ComponentQuickInsertPresetRequest } from '../component-presets/quick-insert-presets';
 export type {
   CreateFilesSidebarTabOptions,
   SidebarTabContribution,
@@ -24,6 +25,7 @@ export interface SidebarProps {
   onSelectNode?: (nodeId: string) => void;
   onEnterSubview?: (treeId: string) => void;
   onInsertComponent?: (componentType: string) => void;
+  onInsertComponentPreset?: (request: ComponentQuickInsertPresetRequest) => void;
   onStartDragComponent?: (componentType: string) => void;
   onEndDragComponent?: () => void;
   activeTabId?: string;

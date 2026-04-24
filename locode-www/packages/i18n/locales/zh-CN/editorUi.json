@@ -5,6 +5,43 @@
   "search": {
     "placeholder": "搜索组件..."
   },
+  "quickInsert": {
+    "tableConfig": {
+      "title": "配置表格",
+      "subtitle": "选择元数据并生成表格绑定",
+      "back": "返回",
+      "close": "取消",
+      "cancel": "返回",
+      "apply": "插入表格",
+      "metadata": "元数据表",
+      "metadataPlaceholder": "选择元数据表",
+      "loadingMetadata": "加载元数据表中...",
+      "loadingFields": "加载字段中...",
+      "metadataUnavailable": "当前宿主命令服务不可用",
+      "metadataLoadFailed": "元数据表加载失败",
+      "fieldLoadFailed": "元数据字段加载失败",
+      "invalidMetadataSchema": "元数据表 Schema 无效",
+      "emptyMetadata": "暂无可用元数据表",
+      "emptyFields": "暂无可选字段",
+      "fields": "表格字段",
+      "searchFields": "搜索字段",
+      "selectAll": "全选",
+      "clear": "清空",
+      "selectedCount": "已选 {{selected}} / {{total}}",
+      "required": "必填",
+      "rowKey": "行主键",
+      "preview": "生成预览",
+      "previewEmpty": "选择元数据后预览生成内容",
+      "columns": "列",
+      "columnsValue": "{{count}} 列",
+      "stateName": "表格状态",
+      "loadingStateName": "加载状态",
+      "queryMethod": "查询方法",
+      "dataShape": "数据结构",
+      "gatewayHint": "query 的 Gateway 先留空，补完接口后即可调用。",
+      "presetHint": "表格可智能配置"
+    }
+  },
   "popover": {
     "subComponents": "子组件",
     "documentation": "文档说明",

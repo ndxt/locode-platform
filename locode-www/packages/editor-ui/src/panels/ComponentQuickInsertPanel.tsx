@@ -1,25 +1,616 @@
 import React from 'react';
-import type { ComponentContract } from '@shenbi/schema';
+import { ArrowLeft, Check, Database, Search, Table2 } from 'lucide-react';
+import type {
+  ComponentContract,
+  ContextValueSchema,
+  ContractCommandEnumOption,
+  ContractCommandEnumResult,
+  PageSchema,
+} from '@shenbi/schema';
 import { useTranslation } from '@shenbi/i18n';
+import { getHostCommandExecute, isContextValueSchema } from './ContextMetadataSchemaPicker';
 import { PalettePanel } from './PalettePanel';
 import { buildPagePaletteAssets } from './page-palette-assets';
+import {
+  createTableQuickInsertPreview,
+  type TableQuickInsertPreview,
+} from '../component-presets/table-quick-insert';
+import {
+  getComponentQuickInsertPresetPanelMode,
+  type ComponentQuickInsertPresetPanelMode,
+  type ComponentQuickInsertPresetRequest,
+} from '../component-presets/quick-insert-presets';
+import { getMetadataSchemaFields, type MetadataSchemaField } from './page-context-schema-presets';
 
 export interface ComponentQuickInsertPanelProps {
   contracts?: ComponentContract[] | undefined;
+  pageSchema?: PageSchema | undefined;
+  pluginContext?: unknown;
   onInsert?: ((componentType: string) => void) | undefined;
+  onInsertPreset?: ((request: ComponentQuickInsertPresetRequest) => void) | undefined;
   onClose: () => void;
+}
+
+type PanelMode = 'search' | ComponentQuickInsertPresetPanelMode;
+
+function isEnumPrimitiveValue(value: unknown): value is string | number | boolean {
+  return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean';
+}
+
+function isCommandEnumOption(value: unknown): value is ContractCommandEnumOption {
+  return Boolean(
+    value &&
+    typeof value === 'object' &&
+    'value' in value &&
+    isEnumPrimitiveValue((value as { value?: unknown }).value) &&
+    typeof (value as { label?: unknown }).label === 'string',
+  );
+}
+
+function normalizeCommandEnumResult(value: unknown): ContractCommandEnumResult {
+  if (
+    !value ||
+    typeof value !== 'object' ||
+    !Array.isArray((value as { options?: unknown[] }).options)
+  ) {
+    return { options: [] };
+  }
+  return {
+    options: (value as { options: unknown[] }).options
+      .filter((option): option is ContractCommandEnumOption => isCommandEnumOption(option))
+      .map((option) => ({
+        value: option.value,
+        label: option.label,
+        ...(typeof option.groupLabel === 'string' && option.groupLabel.trim()
+          ? { groupLabel: option.groupLabel.trim() }
+          : {}),
+        ...(option.disabled === true ? { disabled: true } : {}),
+      })),
+  };
+}
+
+function getPreferredRowKey(fields: readonly MetadataSchemaField[]): string {
+  const exact = fields.find((field) => ['id', 'key', 'code'].includes(field.key.toLowerCase()));
+  if (exact) {
+    return exact.key;
+  }
+  const fuzzy = fields.find((field) => /(^|_|\b)(id|key|code)($|_|\b)/i.test(field.key));
+  return fuzzy?.key ?? fields[0]?.key ?? '';
+}
+
+function getOptionLabel(options: readonly ContractCommandEnumOption[], value: string): string {
+  const option = options.find((item) => String(item.value) === value);
+  if (!option) {
+    return value;
+  }
+  return option.groupLabel ? `${option.groupLabel} / ${option.label}` : option.label;
+}
+
+function enrichMetadataSchema(
+  schema: ContextValueSchema,
+  tableId: string,
+  tableLabel: string,
+): ContextValueSchema {
+  return {
+    ...schema,
+    source: {
+      ...(schema.source ?? { type: 'metadata-table' as const }),
+      type: schema.source?.type ?? 'metadata-table',
+      id: schema.source?.id ?? tableId,
+      label: schema.source?.label ?? tableLabel,
+    },
+  };
+}
+
+function formatTypeLabel(schema: ContextValueSchema | undefined): string {
+  if (!schema) {
+    return 'any';
+  }
+  if (schema.typeRef?.label) {
+    return `Ref:${schema.typeRef.label}`;
+  }
+  return schema.kind;
+}
+
+function TableQuickInsertConfig({
+  pageSchema,
+  pluginContext,
+  onBack,
+  onClose,
+  onApplyPreset,
+}: {
+  pageSchema: PageSchema;
+  pluginContext?: unknown;
+  onBack: () => void;
+  onClose: () => void;
+  onApplyPreset: (request: ComponentQuickInsertPresetRequest) => void;
+}) {
+  const { t } = useTranslation('editorUi');
+  const executeCommand = React.useMemo(() => getHostCommandExecute(pluginContext), [pluginContext]);
+  const [tableOptions, setTableOptions] = React.useState<ContractCommandEnumOption[]>([]);
+  const [tableOptionsLoading, setTableOptionsLoading] = React.useState(false);
+  const [tableOptionsError, setTableOptionsError] = React.useState<string | null>(null);
+  const [selectedTableId, setSelectedTableId] = React.useState('');
+  const [metadataSchema, setMetadataSchema] = React.useState<ContextValueSchema | null>(null);
+  const [metadataSchemaLoading, setMetadataSchemaLoading] = React.useState(false);
+  const [metadataSchemaError, setMetadataSchemaError] = React.useState<string | null>(null);
+  const [selectedFieldKeys, setSelectedFieldKeys] = React.useState<Set<string>>(() => new Set());
+  const [fieldSearch, setFieldSearch] = React.useState('');
+  const [rowKey, setRowKey] = React.useState('');
+
+  const metadataFields = React.useMemo(
+    () => getMetadataSchemaFields(metadataSchema ?? undefined),
+    [metadataSchema],
+  );
+  const selectedFieldKeyList = React.useMemo(
+    () =>
+      metadataFields.filter((field) => selectedFieldKeys.has(field.key)).map((field) => field.key),
+    [metadataFields, selectedFieldKeys],
+  );
+  const visibleMetadataFields = React.useMemo(() => {
+    const query = fieldSearch.trim().toLowerCase();
+    if (!query) {
+      return metadataFields;
+    }
+    return metadataFields.filter(
+      (field) =>
+        field.key.toLowerCase().includes(query) ||
+        (field.label ?? '').toLowerCase().includes(query) ||
+        (field.description ?? '').toLowerCase().includes(query),
+    );
+  }, [fieldSearch, metadataFields]);
+  const preview = React.useMemo<TableQuickInsertPreview | null>(() => {
+    if (!metadataSchema || selectedFieldKeyList.length === 0) {
+      return null;
+    }
+    return createTableQuickInsertPreview(pageSchema, {
+      metadataSchema,
+      selectedFieldKeys: selectedFieldKeyList,
+      rowKey,
+    });
+  }, [metadataSchema, pageSchema, rowKey, selectedFieldKeyList]);
+
+  React.useEffect(() => {
+    if (!executeCommand) {
+      setTableOptions([]);
+      setTableOptionsError(String(t('quickInsert.tableConfig.metadataUnavailable')));
+      return undefined;
+    }
+
+    let cancelled = false;
+    setTableOptionsLoading(true);
+    setTableOptionsError(null);
+    void Promise.resolve(executeCommand('locode.database.listMetadataTableOptions', undefined))
+      .then((result) => {
+        if (cancelled) return;
+        setTableOptions(normalizeCommandEnumResult(result).options);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setTableOptions([]);
+        setTableOptionsError(String(t('quickInsert.tableConfig.metadataLoadFailed')));
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setTableOptionsLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [executeCommand, t]);
+
+  React.useEffect(() => {
+    if (!selectedTableId) {
+      setMetadataSchema(null);
+      setMetadataSchemaError(null);
+      setSelectedFieldKeys(new Set());
+      setFieldSearch('');
+      setRowKey('');
+      return undefined;
+    }
+    if (!executeCommand) {
+      setMetadataSchema(null);
+      setMetadataSchemaError(String(t('quickInsert.tableConfig.metadataUnavailable')));
+      setSelectedFieldKeys(new Set());
+      setRowKey('');
+      return undefined;
+    }
+
+    let cancelled = false;
+    setMetadataSchemaLoading(true);
+    setMetadataSchemaError(null);
+    setMetadataSchema(null);
+    setSelectedFieldKeys(new Set());
+    setRowKey('');
+    void Promise.resolve(
+      executeCommand('locode.database.getMetadataTableSchema', { tableId: selectedTableId }),
+    )
+      .then((result) => {
+        if (cancelled) return;
+        if (!isContextValueSchema(result)) {
+          setMetadataSchemaError(String(t('quickInsert.tableConfig.invalidMetadataSchema')));
+          return;
+        }
+        const nextSchema = enrichMetadataSchema(
+          result,
+          selectedTableId,
+          getOptionLabel(tableOptions, selectedTableId),
+        );
+        const fields = getMetadataSchemaFields(nextSchema);
+        const nextSelected = new Set(fields.map((field) => field.key));
+        setMetadataSchema(nextSchema);
+        setSelectedFieldKeys(nextSelected);
+        setRowKey(getPreferredRowKey(fields));
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setMetadataSchema(null);
+        setSelectedFieldKeys(new Set());
+        setRowKey('');
+        setMetadataSchemaError(String(t('quickInsert.tableConfig.fieldLoadFailed')));
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setMetadataSchemaLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [executeCommand, selectedTableId, t, tableOptions]);
+
+  React.useEffect(() => {
+    if (selectedFieldKeyList.length === 0) {
+      setRowKey('');
+      return;
+    }
+    if (!rowKey || !selectedFieldKeys.has(rowKey)) {
+      setRowKey(
+        getPreferredRowKey(metadataFields.filter((field) => selectedFieldKeys.has(field.key))),
+      );
+    }
+  }, [metadataFields, rowKey, selectedFieldKeyList.length, selectedFieldKeys]);
+
+  const applyDisabled = !metadataSchema || selectedFieldKeyList.length === 0 || !preview;
+
+  return (
+    <div
+      data-testid="table-quick-insert-config"
+      className="flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-border-ide bg-bg-sidebar text-text-primary shadow-2xl"
+    >
+      <div className="flex shrink-0 items-center justify-between border-b border-border-ide px-5 py-4">
+        <div className="flex min-w-0 items-center gap-3">
+          <button
+            type="button"
+            data-testid="table-quick-insert-back"
+            onClick={onBack}
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded border border-border-ide text-text-secondary hover:bg-text-primary/5 hover:text-text-primary"
+            aria-label={String(t('quickInsert.tableConfig.back'))}
+          >
+            <ArrowLeft size={15} />
+          </button>
+          <div className="min-w-0">
+            <div className="truncate text-[14px] font-semibold">
+              {t('quickInsert.tableConfig.title')}
+            </div>
+            <div className="mt-0.5 truncate text-[11px] text-text-secondary">
+              {t('quickInsert.tableConfig.subtitle')}
+            </div>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          className="rounded px-2 py-1 text-[12px] text-text-secondary hover:bg-text-primary/5 hover:text-text-primary"
+        >
+          {t('quickInsert.tableConfig.close')}
+        </button>
+      </div>
+
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-5 py-4">
+        <label className="flex shrink-0 flex-col gap-1.5">
+          <span className="text-[11px] font-medium text-text-secondary">
+            {t('quickInsert.tableConfig.metadata')}
+          </span>
+          <select
+            data-testid="table-quick-insert-metadata"
+            value={selectedTableId}
+            onChange={(event) => setSelectedTableId(event.target.value)}
+            className="h-9 w-full rounded border border-border-ide bg-bg-panel px-3 text-[12px] outline-none focus:border-primary focus:ring-1 focus:ring-primary/20"
+          >
+            <option value="">
+              {tableOptionsLoading
+                ? t('quickInsert.tableConfig.loadingMetadata')
+                : t('quickInsert.tableConfig.metadataPlaceholder')}
+            </option>
+            {tableOptions.map((option) => (
+              <option
+                key={String(option.value)}
+                value={String(option.value)}
+                disabled={option.disabled}
+              >
+                {option.groupLabel ? `${option.groupLabel} / ${option.label}` : option.label}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        {tableOptionsError ? (
+          <div className="shrink-0 rounded border border-danger/30 bg-danger/5 px-3 py-2 text-[11px] text-danger">
+            {tableOptionsError}
+          </div>
+        ) : null}
+        {!tableOptionsLoading && !tableOptionsError && tableOptions.length === 0 ? (
+          <div className="shrink-0 rounded border border-border-ide bg-bg-panel px-3 py-5 text-center text-[12px] text-text-secondary">
+            {t('quickInsert.tableConfig.emptyMetadata')}
+          </div>
+        ) : null}
+        {metadataSchemaError ? (
+          <div className="shrink-0 rounded border border-danger/30 bg-danger/5 px-3 py-2 text-[11px] text-danger">
+            {metadataSchemaError}
+          </div>
+        ) : null}
+
+        <div className="flex min-h-0 flex-1 gap-3 overflow-hidden">
+          <div className="flex min-h-0 flex-[1.1] flex-col rounded border border-border-ide bg-bg-panel">
+            <div className="flex shrink-0 items-center justify-between border-b border-border-ide px-3 py-2">
+              <div>
+                <div className="text-[12px] font-semibold">
+                  {t('quickInsert.tableConfig.fields')}
+                </div>
+                <div className="mt-0.5 text-[10px] text-text-secondary">
+                  {t('quickInsert.tableConfig.selectedCount', {
+                    selected: selectedFieldKeys.size,
+                    total: metadataFields.length,
+                  })}
+                </div>
+              </div>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  data-testid="table-quick-insert-select-all"
+                  onClick={() =>
+                    setSelectedFieldKeys(new Set(metadataFields.map((field) => field.key)))
+                  }
+                  disabled={metadataFields.length === 0}
+                  className="rounded px-2 py-1 text-[11px] text-primary hover:bg-primary/10 disabled:text-text-muted disabled:hover:bg-transparent"
+                >
+                  {t('quickInsert.tableConfig.selectAll')}
+                </button>
+                <button
+                  type="button"
+                  data-testid="table-quick-insert-clear"
+                  onClick={() => setSelectedFieldKeys(new Set())}
+                  disabled={metadataFields.length === 0}
+                  className="rounded px-2 py-1 text-[11px] text-text-secondary hover:bg-text-primary/5 disabled:text-text-muted disabled:hover:bg-transparent"
+                >
+                  {t('quickInsert.tableConfig.clear')}
+                </button>
+              </div>
+            </div>
+            <div className="relative shrink-0 border-b border-border-ide p-2">
+              <Search
+                size={13}
+                className="absolute left-4 top-1/2 -translate-y-1/2 text-text-secondary"
+              />
+              <input
+                data-testid="table-quick-insert-field-search"
+                value={fieldSearch}
+                onChange={(event) => setFieldSearch(event.target.value)}
+                placeholder={String(t('quickInsert.tableConfig.searchFields'))}
+                className="h-8 w-full rounded border border-border-ide bg-bg-sidebar pl-8 pr-2 text-[12px] outline-none focus:border-primary"
+              />
+            </div>
+            <div className="scrollbar-hide min-h-0 flex-1 overflow-y-auto p-1.5">
+              {metadataSchemaLoading ? (
+                <div className="px-2 py-8 text-center text-[12px] text-text-secondary">
+                  {t('quickInsert.tableConfig.loadingFields')}
+                </div>
+              ) : visibleMetadataFields.length > 0 ? (
+                visibleMetadataFields.map((field) => (
+                  <label
+                    key={field.key}
+                    className="flex cursor-pointer items-start gap-2 rounded px-2 py-2 hover:bg-text-primary/[0.04]"
+                  >
+                    <input
+                      type="checkbox"
+                      data-testid={`table-quick-insert-field-${field.key}`}
+                      checked={selectedFieldKeys.has(field.key)}
+                      onChange={(event) => {
+                        setSelectedFieldKeys((current) => {
+                          const next = new Set(current);
+                          if (event.target.checked) {
+                            next.add(field.key);
+                          } else {
+                            next.delete(field.key);
+                          }
+                          return next;
+                        });
+                      }}
+                      className="mt-[3px]"
+                    />
+                    <span className="min-w-0 flex-1">
+                      <span className="flex min-w-0 items-center gap-1.5">
+                        <span className="truncate font-mono text-[12px] text-primary">
+                          {field.key}
+                        </span>
+                        <span className="shrink-0 rounded bg-text-primary/5 px-1.5 py-0.5 text-[10px] text-text-secondary">
+                          {formatTypeLabel(field.schema)}
+                        </span>
+                        {field.required ? (
+                          <span className="shrink-0 rounded border border-danger/30 px-1 py-0.5 text-[10px] text-danger">
+                            {t('quickInsert.tableConfig.required')}
+                          </span>
+                        ) : null}
+                      </span>
+                      {field.label || field.description ? (
+                        <span className="mt-0.5 block truncate text-[10px] text-text-secondary/70">
+                          {field.label ?? field.description}
+                        </span>
+                      ) : null}
+                    </span>
+                  </label>
+                ))
+              ) : (
+                <div className="px-2 py-8 text-center text-[12px] text-text-secondary">
+                  {t('quickInsert.tableConfig.emptyFields')}
+                </div>
+              )}
+            </div>
+          </div>
+
+          <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden">
+            <label className="flex shrink-0 flex-col gap-1.5">
+              <span className="text-[11px] font-medium text-text-secondary">
+                {t('quickInsert.tableConfig.rowKey')}
+              </span>
+              <select
+                data-testid="table-quick-insert-row-key"
+                value={preview?.rowKey ?? rowKey}
+                onChange={(event) => setRowKey(event.target.value)}
+                disabled={selectedFieldKeyList.length === 0}
+                className="h-9 w-full rounded border border-border-ide bg-bg-panel px-3 text-[12px] outline-none focus:border-primary disabled:text-text-muted"
+              >
+                {metadataFields
+                  .filter((field) => selectedFieldKeys.has(field.key))
+                  .map((field) => (
+                    <option key={field.key} value={field.key}>
+                      {field.key}
+                    </option>
+                  ))}
+              </select>
+            </label>
+            <div className="min-h-0 flex-1 rounded border border-border-ide bg-bg-panel p-3">
+              <div className="mb-3 flex items-center gap-2">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded bg-primary/10 text-primary">
+                  <Table2 size={15} />
+                </span>
+                <div className="min-w-0">
+                  <div className="text-[12px] font-semibold">
+                    {t('quickInsert.tableConfig.preview')}
+                  </div>
+                  <div className="truncate text-[10px] text-text-secondary">
+                    {preview?.tableLabel ?? t('quickInsert.tableConfig.previewEmpty')}
+                  </div>
+                </div>
+              </div>
+              {preview ? (
+                <div className="flex flex-col gap-2 text-[11px]">
+                  <PreviewRow
+                    label={String(t('quickInsert.tableConfig.columns'))}
+                    value={String(
+                      t('quickInsert.tableConfig.columnsValue', {
+                        count: preview.selectedFields.length,
+                      }),
+                    )}
+                  />
+                  <PreviewRow
+                    label={String(t('quickInsert.tableConfig.rowKey'))}
+                    value={preview.rowKey}
+                  />
+                  <PreviewRow
+                    label={String(t('quickInsert.tableConfig.stateName'))}
+                    value={preview.stateName}
+                  />
+                  <PreviewRow
+                    label={String(t('quickInsert.tableConfig.loadingStateName'))}
+                    value={preview.loadingStateName}
+                  />
+                  <PreviewRow
+                    label={String(t('quickInsert.tableConfig.queryMethod'))}
+                    value={preview.queryMethodName}
+                  />
+                  <div className="mt-1 rounded border border-border-ide/70 bg-bg-sidebar/60 p-2 text-[10px] leading-5 text-text-secondary">
+                    <div className="font-medium text-text-primary">
+                      {t('quickInsert.tableConfig.dataShape')}
+                    </div>
+                    <div className="font-mono">objList: Array&lt;Object&gt;</div>
+                    <div className="font-mono">pageDesc: pageNo, pageSize, totalRows</div>
+                    <div className="font-mono">selectedKeys: Array&lt;string&gt;</div>
+                  </div>
+                  <div className="rounded border border-primary/20 bg-primary/5 px-2 py-1.5 text-[10px] leading-4 text-text-secondary">
+                    {t('quickInsert.tableConfig.gatewayHint')}
+                  </div>
+                </div>
+              ) : (
+                <div className="flex h-[160px] items-center justify-center rounded border border-dashed border-border-ide text-[12px] text-text-secondary">
+                  {t('quickInsert.tableConfig.previewEmpty')}
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div className="flex shrink-0 items-center justify-end gap-2 border-t border-border-ide px-5 py-3">
+        <button
+          type="button"
+          onClick={onBack}
+          className="h-9 min-w-[96px] rounded border border-border-ide bg-bg-panel px-4 text-[13px] text-text-primary hover:bg-text-primary/5"
+        >
+          {t('quickInsert.tableConfig.cancel')}
+        </button>
+        <button
+          type="button"
+          data-testid="table-quick-insert-apply"
+          onClick={() => {
+            if (!metadataSchema || !preview || selectedFieldKeyList.length === 0) {
+              return;
+            }
+            onApplyPreset({
+              componentType: 'Table',
+              table: {
+                metadataSchema,
+                selectedFieldKeys: selectedFieldKeyList,
+                rowKey: preview.rowKey,
+              },
+            });
+          }}
+          disabled={applyDisabled}
+          className="h-9 min-w-[112px] rounded bg-primary px-4 text-[13px] font-medium text-white hover:bg-primary/90 disabled:bg-primary/45 disabled:text-white/70"
+        >
+          {t('quickInsert.tableConfig.apply')}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function PreviewRow({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="flex items-center justify-between gap-3 rounded bg-bg-sidebar/60 px-2 py-1.5">
+      <span className="shrink-0 text-text-secondary">{label}</span>
+      <span className="min-w-0 truncate font-mono text-primary">{value}</span>
+    </div>
+  );
 }
 
 export function ComponentQuickInsertPanel({
   contracts = [],
+  pageSchema,
+  pluginContext,
   onInsert,
+  onInsertPreset,
   onClose,
 }: ComponentQuickInsertPanelProps) {
   const { t } = useTranslation('editorUi');
+  const [mode, setMode] = React.useState<PanelMode>('search');
+  const [searchTerm, setSearchTerm] = React.useState('');
   const assetGroups = React.useMemo(
     () =>
-      buildPagePaletteAssets(contracts, t as unknown as (key: string, ...args: unknown[]) => string),
+      buildPagePaletteAssets(
+        contracts,
+        t as unknown as (key: string, ...args: unknown[]) => string,
+      ),
     [contracts, t],
+  );
+  const hasPresetContract = React.useMemo(
+    () =>
+      contracts.some((contract) => getComponentQuickInsertPresetPanelMode(contract.componentType)),
+    [contracts],
   );
 
   React.useEffect(() => {
@@ -39,21 +630,50 @@ export function ComponentQuickInsertPanel({
   return (
     <div
       data-testid="component-quick-insert-panel"
-      className="h-[520px] max-h-[calc(100vh-140px)] w-[420px] max-w-[calc(100vw-48px)]"
+      className="h-[560px] max-h-[calc(100vh-140px)] w-[520px] max-w-[calc(100vw-48px)]"
     >
-      <PalettePanel
-        assetGroups={assetGroups}
-        layout="grid"
-        insertKind="quick-insert"
-        variant="overlay"
-        dragEnabled={false}
-        autoFocusSearch
-        searchInputTestId="component-quick-insert-search"
-        onInsert={(payload) => {
-          onInsert?.(payload.type);
-          onClose();
-        }}
-      />
+      {mode === 'table-config' && pageSchema ? (
+        <TableQuickInsertConfig
+          pageSchema={pageSchema}
+          pluginContext={pluginContext}
+          onBack={() => setMode('search')}
+          onClose={onClose}
+          onApplyPreset={(request) => {
+            onInsertPreset?.(request);
+            onClose();
+          }}
+        />
+      ) : (
+        <div className="relative h-full">
+          <PalettePanel
+            assetGroups={assetGroups}
+            layout="grid"
+            insertKind="quick-insert"
+            variant="overlay"
+            dragEnabled={false}
+            autoFocusSearch
+            searchTerm={searchTerm}
+            searchInputTestId="component-quick-insert-search"
+            onSearchTermChange={setSearchTerm}
+            onInsert={(payload) => {
+              const presetMode = getComponentQuickInsertPresetPanelMode(payload.type);
+              if (presetMode && pageSchema && onInsertPreset) {
+                setMode(presetMode);
+                return;
+              }
+              onInsert?.(payload.type);
+              onClose();
+            }}
+          />
+          {pageSchema && onInsertPreset && hasPresetContract ? (
+            <div className="pointer-events-none absolute right-3 top-3 flex items-center gap-1 rounded border border-border-ide bg-bg-sidebar/90 px-2 py-1 text-[10px] text-text-secondary shadow-sm">
+              <Database size={11} />
+              <Check size={11} />
+              <span>{t('quickInsert.tableConfig.presetHint')}</span>
+            </div>
+          ) : null}
+        </div>
+      )}
     </div>
   );
 }

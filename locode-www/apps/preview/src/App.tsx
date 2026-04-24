@@ -927,6 +927,7 @@ export function PreviewShellApp({
           onSelectNode: canvasState.selectTreeNode,
           ...(canvasState.selectedNodeId ? { selectedNodeId: canvasState.selectedNodeId } : {}),
           onInsertComponent: canvasState.handleInsertComponent,
+          onInsertComponentPreset: canvasState.handleInsertComponentPreset,
           onEnterSubview: canvasState.enterSubview,
         }}
         inspectorProps={{

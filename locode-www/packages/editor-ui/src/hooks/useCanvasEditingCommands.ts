@@ -21,6 +21,10 @@ import {
 import { createSchemaNodeFromContract, getBuiltinContract, type PageSchema } from '@shenbi/schema';
 import type { SchemaNode } from '@shenbi/schema';
 import type { CanvasDropTarget } from '../canvas/types';
+import {
+  applyComponentQuickInsertPreset,
+  type ComponentQuickInsertPresetRequest,
+} from '../component-presets/quick-insert-presets';
 import { useNodePatchDispatch } from './useNodePatchDispatch';
 import { useSelectionSync } from './useSelectionSync';
 import { useSubviewScope, findTreeNodeById, type SubviewScope } from './useSubviewScope';
@@ -57,6 +61,7 @@ export interface CanvasEditingState {
   handleBreadcrumbSelect: (treeNodeId: string) => void;
   handleBreadcrumbHover: (treeNodeId: string | null) => void;
   handleInsertComponent: (componentType: string) => void;
+  handleInsertComponentPreset: (request: ComponentQuickInsertPresetRequest) => void;
   handleDeleteSelectedNode: () => void;
   handleDuplicateSelectedNode: () => void;
   moveSelectedNode: (direction: -1 | 1) => void;
@@ -342,25 +347,64 @@ export function useCanvasEditingCommands({
     [activeSchema, executeSchemaCommand, notifyCommandLocked, selectSchemaNode],
   );
 
+  const resolveDefaultInsertTarget = useCallback((): CanvasDropTarget => {
+    const canAppendInside = selectedNode?.id
+      ? canSchemaNodeAcceptCanvasChildren(activeSchema, selectedNode.id, getBuiltinContract)
+      : false;
+    return selectedNodeId && canAppendInside && selectedNode?.id
+      ? {
+          placement: 'inside',
+          targetNodeSchemaId: selectedNode.id,
+        }
+      : {
+          placement: selectedNode?.id ? 'after' : 'root',
+          ...(selectedNode?.id ? { targetNodeSchemaId: selectedNode.id } : {}),
+        };
+  }, [activeSchema, selectedNode, selectedNodeId]);
+
   const handleInsertComponent = useCallback(
     (componentType: string) => {
-      const canAppendInside = selectedNode?.id
-        ? canSchemaNodeAcceptCanvasChildren(activeSchema, selectedNode.id, getBuiltinContract)
-        : false;
-      insertComponentAtTarget(
-        componentType,
-        selectedNodeId && canAppendInside && selectedNode?.id
-          ? {
-              placement: 'inside',
-              targetNodeSchemaId: selectedNode.id,
-            }
-          : {
-              placement: selectedNode?.id ? 'after' : 'root',
-              ...(selectedNode?.id ? { targetNodeSchemaId: selectedNode.id } : {}),
-            },
-      );
+      insertComponentAtTarget(componentType, resolveDefaultInsertTarget());
     },
-    [activeSchema, insertComponentAtTarget, selectedNode, selectedNodeId],
+    [insertComponentAtTarget, resolveDefaultInsertTarget],
+  );
+
+  const handleInsertComponentPreset = useCallback(
+    (request: ComponentQuickInsertPresetRequest) => {
+      const contract = getBuiltinContract(request.componentType);
+      if (!contract || notifyCommandLocked()) {
+        return;
+      }
+      const position = resolveCanvasDropPosition(
+        activeSchema,
+        resolveDefaultInsertTarget(),
+        getBuiltinContract,
+      );
+      if (!position) {
+        return;
+      }
+
+      const result = applyComponentQuickInsertPreset(activeSchema, request, {
+        contract,
+        insertPosition: position,
+      });
+      if (!result) {
+        return;
+      }
+      executeSchemaCommand('schema.replace', { schema: result.schema });
+      if (result.nodeId) {
+        requestAnimationFrame(() => {
+          selectSchemaNode(result.nodeId!);
+        });
+      }
+    },
+    [
+      activeSchema,
+      executeSchemaCommand,
+      notifyCommandLocked,
+      resolveDefaultInsertTarget,
+      selectSchemaNode,
+    ],
   );
 
   const handleDeleteSelectedNode = useCallback(() => {
@@ -505,6 +549,7 @@ export function useCanvasEditingCommands({
     handleBreadcrumbSelect,
     handleBreadcrumbHover,
     handleInsertComponent,
+    handleInsertComponentPreset,
     handleDeleteSelectedNode,
     handleDuplicateSelectedNode,
     moveSelectedNode,

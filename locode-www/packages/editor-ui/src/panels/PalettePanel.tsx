@@ -40,7 +40,9 @@ export interface PalettePanelProps {
   variant?: 'sidebar' | 'overlay' | undefined;
   dragEnabled?: boolean | undefined;
   autoFocusSearch?: boolean | undefined;
+  searchTerm?: string | undefined;
   searchInputTestId?: string | undefined;
+  onSearchTermChange?: ((value: string) => void) | undefined;
   onInsert?: ((payload: PaletteDragPayload, item: PaletteItem) => void) | undefined;
   onStartDrag?: ((payload: PaletteDragPayload, item: PaletteItem) => void) | undefined;
   onEndDrag?: (() => void) | undefined;
@@ -394,13 +396,15 @@ export function PalettePanel({
   variant = 'sidebar',
   dragEnabled = true,
   autoFocusSearch = false,
+  searchTerm: controlledSearchTerm,
   searchInputTestId,
+  onSearchTermChange,
   onInsert,
   onStartDrag,
   onEndDrag,
 }: PalettePanelProps) {
   const { t } = useTranslation('editorUi');
-  const [searchTerm, setSearchTerm] = useState('');
+  const [uncontrolledSearchTerm, setUncontrolledSearchTerm] = useState('');
   const [activeParent, setActiveParent] = useState<PaletteItem | null>(null);
   const [hoveredItem, setHoveredItem] = useState<PaletteItem | null>(null);
   const [tooltipPos, setTooltipPos] = useState({ top: 0, left: 0 });
@@ -410,6 +414,13 @@ export function PalettePanel({
   const resolvedGroups = assetGroups
     ? buildPaletteGroupsFromAssetGroups(assetGroups, insertKind)
     : (groups ?? []);
+  const searchTerm = controlledSearchTerm ?? uncontrolledSearchTerm;
+  const setSearchTerm = (nextValue: string) => {
+    if (controlledSearchTerm === undefined) {
+      setUncontrolledSearchTerm(nextValue);
+    }
+    onSearchTermChange?.(nextValue);
+  };
 
   const filteredGroups = resolvedGroups
     .map((group) => {

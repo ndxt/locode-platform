@@ -66,6 +66,7 @@ import {
   useTranslation,
   type SupportedLocale,
 } from '@shenbi/i18n';
+import type { PageSchema } from '@shenbi/schema';
 
 import { TitleBar } from './TitleBar';
 import type { ActivityBarItemContribution, ActivityBarProps } from './ActivityBar';
@@ -338,6 +339,10 @@ function isCanvasInteractiveTarget(target: HTMLElement): boolean {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function isPageSchema(value: unknown): value is PageSchema {
+  return isRecord(value) && 'body' in value;
 }
 
 function resolveCanvasRenderer(
@@ -1321,6 +1326,20 @@ export function AppShell({
     }
     return undefined;
   }, [activeDiagnosticFile?.type, activeFileTab, resolvedPluginContext.document]);
+  const activePageSchema = React.useMemo<PageSchema | undefined>(() => {
+    if (activeFileTab?.fileType !== 'page') {
+      return undefined;
+    }
+    const documentSchema = resolvedPluginContext.document?.getSchema?.();
+    if (isPageSchema(documentSchema)) {
+      return documentSchema;
+    }
+    const tabSchema = (activeFileTab as (TabState & { schema?: unknown }) | undefined)?.schema;
+    if (isPageSchema(tabSchema)) {
+      return tabSchema;
+    }
+    return undefined;
+  }, [activeFileTab, resolvedPluginContext.document]);
 
   const panelRenderContext = React.useMemo(
     () => ({
@@ -2612,7 +2631,10 @@ export function AppShell({
                   >
                     <ComponentQuickInsertPanel
                       contracts={sidebarProps?.contracts}
+                      pageSchema={activePageSchema}
+                      pluginContext={resolvedPluginContext}
                       onInsert={sidebarProps?.onInsertComponent}
+                      onInsertPreset={sidebarProps?.onInsertComponentPreset}
                       onClose={() => setShowComponentQuickInsert(false)}
                     />
                   </div>
