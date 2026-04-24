@@ -25,7 +25,6 @@ export const PORT_TYPE_COLORS: Record<PortDataType, string> = {
 export type GatewayComponentType =
   | 'Gateway.Start'
   | 'Gateway.End'
-  | 'Gateway.DataDefinition'
   | 'Gateway.Metadata'
   | 'Gateway.SqlQuery'
   | 'Gateway.Branch'
