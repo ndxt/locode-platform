@@ -35,8 +35,8 @@ public class SubmitFlowOperation implements BizOperation {
      * 提交流程节点
      * nodeInstId : "待提交的流程节点，必填",
      * grantorUser : "授权用户 userCode，非必填",
-     * flowOptName: "业务名称，用于显示在待办列表中，非必填, 如有变化可以填写"
      * flowOptTag: "业务标签，用于查询，非必填, 如有变化可以填写"
+     * flowOptName: "业务名称，用于显示在待办列表中，非必填, 如有变化可以填写"
      * nodeOptTag: "节点操作标签，非必填，仅用于待办查询"
      * nodeOptDesc: "节点操作描述，非必填, 仅用于待办查询"
      * unitCode: "业务所属机构、单位，非必填",
