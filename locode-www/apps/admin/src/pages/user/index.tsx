@@ -1,9 +1,21 @@
 import { DeleteOutlined, FrownOutlined, UndoOutlined } from '@ant-design/icons';
-import { Button, Descriptions, Empty, Input, Popconfirm, Space, Tabs, Tag, Tooltip, message } from 'antd';
+import {
+  Button,
+  Descriptions,
+  Empty,
+  Input,
+  message,
+  Popconfirm,
+  Space,
+  Tabs,
+  Tag,
+  Tooltip,
+} from 'antd';
 import { useEffect, useMemo, useState } from 'react';
 import { orgApi, userApi } from '@/api';
 import { Table } from '@/components';
 import { isAdminUser, isSystemUser, resolveUserInfo, useStore } from '@/store';
+import { systemUserColumns, systemUserWaitColumns } from './columns';
 import type { UserListParams, UserRow, UserTab } from './types';
 
 const defaultSearch: UserListParams = {
@@ -43,8 +55,16 @@ export default function UserPage() {
       { key: 'userCode', label: '用户ID', children: String(selected.userCode ?? '') },
       { key: 'userName', label: '姓名', children: String(selected.userName ?? '') },
       { key: 'loginName', label: '登录名', children: String(selected.loginName ?? '') },
-      { key: 'userType', label: '类型', children: <Tag color={userType.color}>{userType.text}</Tag> },
-      { key: 'userStatus', label: '状态', children: <Tag color={userStatus.color}>{userStatus.text}</Tag> },
+      {
+        key: 'userType',
+        label: '类型',
+        children: <Tag color={userType.color}>{userType.text}</Tag>,
+      },
+      {
+        key: 'userStatus',
+        label: '状态',
+        children: <Tag color={userStatus.color}>{userStatus.text}</Tag>,
+      },
       { key: 'jobNumber', label: '工号', children: String(selected.jobNumber ?? '') },
       { key: 'phoneNumber', label: '手机', children: String(selected.phoneNumber ?? '') },
       { key: 'emailId', label: '邮箱', children: String(selected.emailId ?? '') },
@@ -54,62 +74,6 @@ export default function UserPage() {
     ],
     [selected, userStatus.color, userStatus.text, userType.color, userType.text],
   );
-
-  const systemUserColumns = [
-    { title: '姓名', dataIndex: 'userName' },
-    { title: '登录名', dataIndex: 'loginName' },
-    { title: '手机', dataIndex: 'phoneNumber' },
-    { title: '邮箱', dataIndex: 'emailId' },
-    {
-      title: '操作',
-      dataIndex: 'operation',
-      width: 120,
-      render: (_: unknown, row: UserRow) => (
-        <>
-          <Button type="link" size="small" onClick={() => void onSelectRow(row)}>
-            查看
-          </Button>
-          {isSA ? (
-            <Popconfirm title={`删除用户（${String(row.userName ?? '')}）？`} onConfirm={() => void removeUser(row)}>
-              <DeleteOutlined className="red" />
-            </Popconfirm>
-          ) : null}
-        </>
-      ),
-    },
-  ];
-
-  const systemUserWaitColumns = [
-    { title: '用户ID', dataIndex: 'userCode' },
-    { title: '姓名', dataIndex: 'userName' },
-    { title: '登录名', dataIndex: 'loginName' },
-    { title: '部门', dataIndex: 'unitName' },
-    {
-      title: '操作',
-      dataIndex: 'operation',
-      width: 110,
-      render: (_: unknown, row: UserRow) => (
-        <>
-          <Button type="link" size="small" onClick={() => void onSelectRow(row)}>
-            查看
-          </Button>
-          {activeLeft === 'T' ? (
-            row.applyState === 'R' ? (
-              <Tooltip title="已拒绝" placement="left">
-                <FrownOutlined className="red" style={{ cursor: 'default' }} />
-              </Tooltip>
-            ) : (
-              <Popconfirm title={`撤销邀请（${String(row.userName ?? '')}）加入？`} onConfirm={() => void revokeInvite(row)}>
-                <Tooltip title="撤销" placement="left">
-                  <UndoOutlined className="orange" />
-                </Tooltip>
-              </Popconfirm>
-            )
-          ) : null}
-        </>
-      ),
-    },
-  ];
 
   const loadSystemUser = async (): Promise<void> => {
     if (!topUnit) {
@@ -123,9 +87,9 @@ export default function UserPage() {
     });
     const payload = response?.data as
       | {
-        code?: number;
-        data?: { objList?: UserRow[] } | UserRow[];
-      }
+          code?: number;
+          data?: { objList?: UserRow[] } | UserRow[];
+        }
       | undefined;
 
     if (payload?.code === 0) {
@@ -161,9 +125,9 @@ export default function UserPage() {
     });
     const payload = response?.data as
       | {
-        code?: number;
-        data?: { objList?: UserRow[] } | UserRow[];
-      }
+          code?: number;
+          data?: { objList?: UserRow[] } | UserRow[];
+        }
       | undefined;
 
     if (payload?.code === 0) {
@@ -271,7 +235,9 @@ export default function UserPage() {
             value={search.phoneNumber}
             placeholder="手机"
             style={{ width: 150 }}
-            onChange={(event) => setSearch((prev) => ({ ...prev, phoneNumber: event.target.value }))}
+            onChange={(event) =>
+              setSearch((prev) => ({ ...prev, phoneNumber: event.target.value }))
+            }
           />
           <Button onClick={() => void reloadLeft()}>查询</Button>
         </Space>
@@ -283,13 +249,75 @@ export default function UserPage() {
           data={rows}
           pagination={false}
           columns={activeLeft === 'O' ? systemUserColumns : systemUserWaitColumns}
-        />
+        >
+          <UserOperation
+            key="operation"
+            activeLeft={activeLeft}
+            isSA={isSA}
+            onSelect={onSelectRow}
+            onRemove={removeUser}
+            onRevoke={revokeInvite}
+          />
+        </Table>
       </div>
 
       <div style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
         <div style={{ marginBottom: 10 }}>基本信息</div>
-        {Object.keys(selected).length ? <Descriptions column={1} size="small" items={detailItems} /> : <Empty style={{ marginTop: 24 }} />}
+        {Object.keys(selected).length ? (
+          <Descriptions column={1} size="small" items={detailItems} />
+        ) : (
+          <Empty style={{ marginTop: 24 }} />
+        )}
       </div>
     </div>
+  );
+}
+
+function UserOperation({
+  row,
+  activeLeft,
+  isSA,
+  onSelect,
+  onRemove,
+  onRevoke,
+}: {
+  row?: UserRow;
+  activeLeft: UserTab;
+  isSA: boolean;
+  onSelect: (row: UserRow) => Promise<void>;
+  onRemove: (row: UserRow) => Promise<void>;
+  onRevoke: (row: UserRow) => Promise<void>;
+}) {
+  if (!row) return null;
+
+  return (
+    <>
+      <Button type="link" size="small" onClick={() => void onSelect(row)}>
+        查看
+      </Button>
+      {activeLeft === 'O' && isSA ? (
+        <Popconfirm
+          title={`删除用户（${String(row.userName ?? '')}）？`}
+          onConfirm={() => void onRemove(row)}
+        >
+          <DeleteOutlined className="red" />
+        </Popconfirm>
+      ) : null}
+      {activeLeft === 'T' && row.applyState === 'R' ? (
+        <Tooltip title="已拒绝" placement="left">
+          <FrownOutlined className="red" style={{ cursor: 'default' }} />
+        </Tooltip>
+      ) : null}
+      {activeLeft === 'T' && row.applyState !== 'R' ? (
+        <Popconfirm
+          title={`撤销邀请（${String(row.userName ?? '')}）加入？`}
+          onConfirm={() => void onRevoke(row)}
+        >
+          <Tooltip title="撤销" placement="left">
+            <UndoOutlined className="orange" />
+          </Tooltip>
+        </Popconfirm>
+      ) : null}
+    </>
   );
 }

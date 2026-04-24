@@ -1,10 +1,23 @@
 ﻿import { DeleteOutlined, FrownOutlined, UndoOutlined } from '@ant-design/icons';
-import { Button, Descriptions, Empty, Input, Popconfirm, Space, Spin, Tabs, Tag, Tooltip, message } from 'antd';
+import {
+  Button,
+  Descriptions,
+  Empty,
+  Input,
+  Popconfirm,
+  Space,
+  Spin,
+  Tabs,
+  Tag,
+  Tooltip,
+  message,
+} from 'antd';
 import { useEffect, useMemo, useState } from 'react';
 import { orgApi } from '@/api';
 import { Table } from '@/components';
 import { resolveUserInfo, useStore, isSystemUser, isAdminUser } from '@/store';
 import { buildTree, searchTree } from '@/utils';
+import { unitUserColumns, userWaitColumns } from './columns';
 import QueryUser from './operation/QueryUser';
 import SetUnit from './operation/SetUnit';
 import SetUnitUser from './operation/SetUnitUser';
@@ -15,10 +28,7 @@ export default function UnitPage() {
   const userInfo = useStore((state) => state.userInfo);
   const info = resolveUserInfo(userInfo);
   const topUnit = String(info.topUnit ?? '');
-  const isSA = useMemo(
-    () => isSystemUser(info) || isAdminUser(info),
-    [info.tenantRole, topUnit],
-  );
+  const isSA = useMemo(() => isSystemUser(info) || isAdminUser(info), [info.tenantRole, topUnit]);
 
   const [loading, setLoading] = useState(false);
   const [keyword, setKeyword] = useState('');
@@ -50,7 +60,10 @@ export default function UnitPage() {
     const payload = response?.data as { code?: number; data?: { objList?: UnitRow[] } } | undefined;
     if (payload?.code === 0 && payload.data?.objList?.length) {
       const source = payload.data.objList.map((item) => ({ ...item }));
-      const tree = buildTree(source as any[], { key: 'unitCode', parentKey: 'parentUnit' }) as UnitRow[];
+      const tree = buildTree(source as any[], {
+        key: 'unitCode',
+        parentKey: 'parentUnit',
+      }) as UnitRow[];
       setTreeData(tree);
       const first = tree[0];
       if (first?.unitCode) {
@@ -78,9 +91,9 @@ export default function UnitPage() {
     });
     const payload = response?.data as
       | {
-        code?: number;
-        data?: { objList?: UnitUserRow[] } | UnitUserRow[];
-      }
+          code?: number;
+          data?: { objList?: UnitUserRow[] } | UnitUserRow[];
+        }
       | undefined;
 
     if (payload?.code === 0) {
@@ -127,9 +140,9 @@ export default function UnitPage() {
     });
     const payload = response?.data as
       | {
-        code?: number;
-        data?: { objList?: UserWaitRow[] } | UserWaitRow[];
-      }
+          code?: number;
+          data?: { objList?: UserWaitRow[] } | UserWaitRow[];
+        }
       | undefined;
 
     if (payload?.code === 0) {
@@ -203,60 +216,6 @@ export default function UnitPage() {
     return { text: '未知', color: 'default' };
   }, [selected.unitStatus]);
 
-  const unitUserColumns = [
-    { title: '姓名', dataIndex: 'userName' },
-    { title: '登录名', dataIndex: 'loginName' },
-    { title: '岗位', dataIndex: 'userStationText' },
-    { title: '职务', dataIndex: 'userRankText' },
-    { title: '职级', dataIndex: 'userPostText' },
-    { title: '关系', dataIndex: 'relTypeText' },
-    {
-      title: '操作',
-      dataIndex: 'operation',
-      width: 120,
-      render: (_: unknown, row: UnitUserRow) => (
-        <>
-          <SetUnitUser
-            topUnit={topUnit}
-            unit={selected}
-            row={row}
-            disabledUserCodes={disabledUserCodes}
-            onOk={() => void loadUnitUsers({ userName: unitUserKeyword })}
-          />
-          {isSA && row.userUnitId ? (
-            <Popconfirm title={`删除用户（${String(row.userName ?? '')}）？`} onConfirm={() => void removeUnitUser(String(row.userUnitId))}>
-              <DeleteOutlined className="red" />
-            </Popconfirm>
-          ) : null}
-        </>
-      ),
-    },
-  ];
-
-  const userWaitColumns = [
-    { title: '用户ID', dataIndex: 'userCode' },
-    { title: '姓名', dataIndex: 'userName' },
-    { title: '登录名', dataIndex: 'loginName' },
-    { title: '部门', dataIndex: 'unitName' },
-    {
-      title: '操作',
-      dataIndex: 'operation',
-      width: 80,
-      render: (_: unknown, row: UserWaitRow) =>
-        row.applyState === 'R' ? (
-          <Tooltip title="已拒绝" placement="left">
-            <FrownOutlined className="red" style={{ cursor: 'default' }} />
-          </Tooltip>
-        ) : (
-          <Popconfirm title={`撤销邀请（${String(row.userName ?? '')}）？`} onConfirm={() => void revokeInvite(String(row.userCode ?? ''))}>
-            <Tooltip title="撤销" placement="left">
-              <UndoOutlined className="orange" />
-            </Tooltip>
-          </Popconfirm>
-        ),
-    },
-  ];
-
   const basicInfoItems = useMemo(
     () => [
       { key: 'unitCode', label: '代码', children: String(selected.unitCode ?? '') },
@@ -277,7 +236,12 @@ export default function UnitPage() {
     <div className="panel_div" style={{ display: 'flex', gap: 16, minHeight: 600 }}>
       <div className="left" style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
         <div style={{ display: 'flex', gap: 8 }}>
-          <Input allowClear value={keyword} onChange={(event) => setKeyword(event.target.value)} placeholder="请输入名称或代码" />
+          <Input
+            allowClear
+            value={keyword}
+            onChange={(event) => setKeyword(event.target.value)}
+            placeholder="请输入名称或代码"
+          />
           {isSA ? (
             <>
               <SetUnit topUnit={topUnit} parent={selected} onOk={() => void loadUnits()} />
@@ -337,7 +301,9 @@ export default function UnitPage() {
                 placeholder="按姓名搜索"
                 style={{ width: 220 }}
               />
-              <Button onClick={() => void loadUnitUsers({ userName: unitUserKeyword })}>查询</Button>
+              <Button onClick={() => void loadUnitUsers({ userName: unitUserKeyword })}>
+                查询
+              </Button>
               {isSA && selected.unitCode ? (
                 <>
                   <SetUnitUser
@@ -361,7 +327,17 @@ export default function UnitPage() {
               data={unitUserList}
               pagination={false}
               columns={unitUserColumns}
-            />
+            >
+              <UnitUserOperation
+                key="operation"
+                topUnit={topUnit}
+                unit={selected}
+                disabledUserCodes={disabledUserCodes}
+                isSA={isSA}
+                onReload={() => loadUnitUsers({ userName: unitUserKeyword })}
+                onRemove={removeUnitUser}
+              />
+            </Table>
           </div>
         ) : null}
 
@@ -384,7 +360,9 @@ export default function UnitPage() {
               data={userWaitList}
               pagination={false}
               columns={userWaitColumns}
-            />
+            >
+              <UserWaitOperation key="operation" onRevoke={revokeInvite} />
+            </Table>
           </div>
         ) : null}
       </div>
@@ -392,7 +370,80 @@ export default function UnitPage() {
   );
 }
 
-function TreeNode({ node, selectedCode, onSelect, onRemove, onReload, isSA, topUnit }: TreeNodeProps) {
+function UnitUserOperation({
+  row,
+  topUnit,
+  unit,
+  disabledUserCodes,
+  isSA,
+  onReload,
+  onRemove,
+}: {
+  row?: UnitUserRow;
+  topUnit: string;
+  unit: UnitRow;
+  disabledUserCodes: string[];
+  isSA: boolean;
+  onReload: () => Promise<void>;
+  onRemove: (userUnitId: string) => Promise<void>;
+}) {
+  if (!row) return null;
+
+  return (
+    <>
+      <SetUnitUser
+        topUnit={topUnit}
+        unit={unit}
+        row={row}
+        disabledUserCodes={disabledUserCodes}
+        onOk={() => void onReload()}
+      />
+      {isSA && row.userUnitId ? (
+        <Popconfirm
+          title={`删除用户（${String(row.userName ?? '')}）？`}
+          onConfirm={() => void onRemove(String(row.userUnitId))}
+        >
+          <DeleteOutlined className="red" />
+        </Popconfirm>
+      ) : null}
+    </>
+  );
+}
+
+function UserWaitOperation({
+  row,
+  onRevoke,
+}: {
+  row?: UserWaitRow;
+  onRevoke: (userCode: string) => Promise<void>;
+}) {
+  if (!row) return null;
+
+  return row.applyState === 'R' ? (
+    <Tooltip title="已拒绝" placement="left">
+      <FrownOutlined className="red" style={{ cursor: 'default' }} />
+    </Tooltip>
+  ) : (
+    <Popconfirm
+      title={`撤销邀请（${String(row.userName ?? '')}）？`}
+      onConfirm={() => void onRevoke(String(row.userCode ?? ''))}
+    >
+      <Tooltip title="撤销" placement="left">
+        <UndoOutlined className="orange" />
+      </Tooltip>
+    </Popconfirm>
+  );
+}
+
+function TreeNode({
+  node,
+  selectedCode,
+  onSelect,
+  onRemove,
+  onReload,
+  isSA,
+  topUnit,
+}: TreeNodeProps) {
   const hasChildren = Array.isArray(node.children) && node.children.length > 0;
   const isSelected = selectedCode === String(node.unitCode ?? '');
 
@@ -408,16 +459,16 @@ function TreeNode({ node, selectedCode, onSelect, onRemove, onReload, isSA, topU
           background: isSelected ? '#e6f4ff' : undefined,
         }}
       >
-        <span style={{ cursor: "pointer" }} onClick={() => onSelect(String(node.unitCode ?? ""))}>
-          {String(node.unitName ?? node.unitCode ?? "")}
+        <span style={{ cursor: 'pointer' }} onClick={() => onSelect(String(node.unitCode ?? ''))}>
+          {String(node.unitName ?? node.unitCode ?? '')}
         </span>
         {isSA ? (
           <span>
             <SetUnit topUnit={topUnit} row={node} onOk={onReload} />
             {!hasChildren ? (
               <Popconfirm
-                title={`删除机构（${String(node.unitName ?? "")}）？`}
-                onConfirm={() => onRemove(String(node.unitCode ?? ""))}
+                title={`删除机构（${String(node.unitName ?? '')}）？`}
+                onConfirm={() => onRemove(String(node.unitCode ?? ''))}
               >
                 <DeleteOutlined className="red" style={{ marginLeft: 8 }} />
               </Popconfirm>

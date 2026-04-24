@@ -1,0 +1,216 @@
+.app_toolbar_drawer {
+  .info_panel {
+    .operate {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+
+      &::before {
+        content: '项目组成员';
+      }
+
+      .anticon {
+        margin: 0 5px;
+        font-size: 20px;
+        cursor: pointer;
+      }
+    }
+
+    .members {
+      display: flex;
+      flex-wrap: wrap;
+      margin-top: 10px;
+      overflow: hidden auto;
+
+      li {
+        padding: 5px 10px;
+        display: flex;
+        align-items: center;
+        position: relative;
+        cursor: pointer;
+        border: 1px solid transparent;
+        border-radius: 5px;
+        width: 127px;
+
+        &:hover {
+          border-color: #1890ff;
+        }
+
+        div {
+          margin-left: 10px;
+          display: flex;
+          flex-direction: column;
+          flex: auto;
+
+          span:last-child {
+            opacity: 0.5;
+          }
+        }
+      }
+    }
+  }
+
+  .file_panel {
+    .operate {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 10px;
+
+      > div {
+        display: flex;
+        flex: auto;
+        justify-content: flex-end;
+
+        > * {
+          margin: 0 5px;
+        }
+      }
+
+      .anticon {
+        font-size: 20px;
+        cursor: pointer;
+      }
+    }
+
+    ul {
+      display: flex;
+      margin-top: 10px;
+      flex-direction: column;
+      overflow: hidden auto;
+
+      li {
+        display: flex;
+        align-items: center;
+        border: 1px solid transparent;
+        border-radius: 5px;
+        cursor: pointer;
+        margin: 2px 0;
+
+        &:hover {
+          border-color: #1668dc;
+        }
+
+        span.anticon {
+          font-size: 26px;
+        }
+
+        .item {
+          flex: auto;
+          display: flex;
+          align-items: center;
+
+          .icon {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 30px;
+            width: 30px;
+
+            img {
+              max-width: 100%;
+              max-height: 100%;
+            }
+          }
+
+          > div {
+            margin-left: 5px;
+            flex: auto;
+            display: flex;
+            flex-direction: column;
+
+            .name {
+              word-break: break-all;
+              font-size: 13px;
+            }
+
+            .tip {
+              display: flex;
+              justify-content: space-between;
+
+              span {
+                color: #b5b5b5;
+                font-size: 12px;
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  &.help_drawer {
+    .help_panel {
+      display: flex;
+      height: 100%;
+
+      .left {
+        width: 300px;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+
+        .operate {
+          display: flex;
+
+          .ant-input-affix-wrapper {
+            flex: auto;
+          }
+        }
+
+        .ant-tree {
+          margin-top: 10px;
+          flex: auto;
+        }
+
+        .help_tree_title {
+          display: flex;
+          align-items: center;
+
+          > span:first-child {
+            flex: auto;
+          }
+
+          &:hover {
+            .anticon {
+              display: block;
+            }
+          }
+
+          .anticon {
+            font-size: 18px;
+            display: none;
+          }
+        }
+      }
+
+      .right {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        margin-left: 10px;
+        overflow: hidden;
+
+        .editor {
+          flex: 1;
+          resize: none;
+        }
+      }
+    }
+  }
+
+  &.useDark {
+    .operate,
+    .members,
+    .name {
+      color: #fff;
+    }
+  }
+}
+
+.invite_action {
+  .anticon {
+    font-size: 20px;
+    cursor: pointer;
+  }
+}

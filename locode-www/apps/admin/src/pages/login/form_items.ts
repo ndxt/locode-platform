@@ -1,6 +1,11 @@
+import { checkRule } from '@/utils';
 import type { EnterpriseLoginItemsArgs, FormItemConfig, LoginItemsArgs } from './types';
 
-function buildCommonItems({ loading, onChangeName, captchaNode }: LoginItemsArgs): FormItemConfig[] {
+function buildCommonItems({
+  loading,
+  onChangeName,
+  captchaNode,
+}: LoginItemsArgs): FormItemConfig[] {
   return [
     {
       key: 'username',
@@ -49,3 +54,23 @@ export function enterpriseLoginItems(args: EnterpriseLoginItemsArgs): FormItemCo
   ];
 }
 
+export const setPasswordItems: FormItemConfig[] = [
+  { key: 'username', label: '登录名', readonly: true },
+  { key: 'password', label: '旧密码', type: 'InputPassword', validate: true },
+  {
+    key: 'newPassword',
+    label: '新密码',
+    type: 'InputPassword',
+    validate: (value: unknown) => checkRule('password', value, '新密码'),
+  },
+  {
+    key: 'password2',
+    label: '确认密码',
+    type: 'InputPassword',
+    validate: (value: unknown, formData: Record<string, unknown>) => {
+      if (!value) return '确认密码不能为空';
+      if (value !== formData.newPassword) return '密码不一致';
+      return true;
+    },
+  },
+];

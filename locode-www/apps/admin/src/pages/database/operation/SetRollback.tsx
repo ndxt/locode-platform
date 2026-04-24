@@ -1,0 +1,72 @@
+import { Button, message } from 'antd';
+import { useRef, useState } from 'react';
+import { metaApi } from '@/api';
+import { type FormRef, Form, Modal } from '@/components';
+import { setRollbackItems } from '../form_items';
+import type { SetRollbackProps } from '../types';
+
+export default function SetRollback({ database, onOk }: SetRollbackProps) {
+  const formRef = useRef<FormRef>(null);
+  const [formData, setFormData] = useState<Record<string, unknown>>({
+    tableMode: '1',
+  });
+  const [tableOptions, setTableOptions] = useState<Array<Record<string, unknown>>>([]);
+
+  const submit = async (): Promise<boolean> => {
+    await formRef.current?.validate();
+    const response = await metaApi.syncTables({
+      databaseId: database.serviceId,
+      tableNames: formData.tableMode === '2' ? formData.tableNames : [],
+    });
+    const payload = response?.data as { code?: number; message?: string } | undefined;
+    if (payload?.code === 0) {
+      message.success('同步成功');
+      onOk?.();
+      return true;
+    }
+    message.error(payload?.message || '同步失败');
+    return false;
+  };
+
+  return (
+    <Modal
+      title="反向工程"
+      width={600}
+      after={async (read) => {
+        setFormData({
+          serviceId: database.serviceId,
+          serviceName: database.serviceName,
+          tableMode: '1',
+          tableNames: [],
+        });
+        const response = await metaApi.queryTable(String(database.serviceId ?? ''));
+        const payload = response?.data as
+          | { code?: number; data?: Array<Record<string, unknown>> }
+          | undefined;
+        if (payload?.code === 0 && payload.data) {
+          setTableOptions(
+            payload.data.map((item) => ({
+              ...item,
+              value: item.tableName,
+              label: `${String(item.tableName ?? '')}（${String(item.tableLabelName ?? '')}）`,
+            })),
+          );
+        }
+        read();
+      }}
+      submit={submit}
+      close={() => formRef.current?.reset()}
+    >
+      <Button key="trigger" className="orange" style={{ marginLeft: 5 }}>
+        反向工程
+      </Button>
+      <Form
+        ref={formRef}
+        items={setRollbackItems(tableOptions)}
+        data={formData}
+        labelCol={{ span: 3 }}
+        onChange={setFormData}
+      />
+    </Modal>
+  );
+}

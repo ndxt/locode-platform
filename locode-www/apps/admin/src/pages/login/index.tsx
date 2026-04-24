@@ -2,10 +2,11 @@ import { message, Tabs } from 'antd';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { authApi, ldapApi } from '@/api';
-import { type CaptchaRef, Captcha, Form } from '@/components';
+import { type CaptchaRef, type ModalRef, Captcha, Form } from '@/components';
 import { useStore } from '@/store';
 import { delCache, getCache, setCache, getDeviceFingerprint, getSecret, setSecret } from '@/utils';
 import { enterpriseLoginItems, loginItems } from './form_items';
+import SetPassword from './operation/SetPassword';
 import './style.less';
 import type {
   DirectoryOption,
@@ -55,6 +56,7 @@ function applyAccessToken(payload: LoginPayload, setAccessToken: (token: string)
 export default function LoginPage() {
   const navigate = useNavigate();
   const captchaRef = useRef<CaptchaRef>(null);
+  const setPasswordRef = useRef<ModalRef>(null);
   const [mode, setMode] = useState<LoginMode>('password');
   const [loading, setLoading] = useState(false);
   const [formData, setFormData] = useState<LoginForm>({
@@ -113,7 +115,12 @@ export default function LoginPage() {
   const formItems = useMemo(
     () =>
       mode === 'enterprise'
-        ? enterpriseLoginItems({ loading, onChangeName, captchaNode: <Captcha ref={captchaRef} />, directoryOptions })
+        ? enterpriseLoginItems({
+            loading,
+            onChangeName,
+            captchaNode: <Captcha ref={captchaRef} />,
+            directoryOptions,
+          })
         : loginItems({ loading, onChangeName, captchaNode: <Captcha ref={captchaRef} /> }),
     [directoryOptions, loading, mode],
   );
@@ -178,13 +185,21 @@ export default function LoginPage() {
   return (
     <div className="login_bg">
       <div className="login_form_panel">
-        <Tabs activeKey={mode} onChange={(key) => setMode(key as LoginMode)} items={[{ key: 'password', label: '密码登录' }, { key: 'enterprise', label: '企业账号登录' }]} />
+        <Tabs
+          activeKey={mode}
+          onChange={(key) => setMode(key as LoginMode)}
+          items={[
+            { key: 'password', label: '密码登录' },
+            { key: 'enterprise', label: '企业账号登录' },
+          ]}
+        />
         <Form items={formItems} data={formData} onChange={setFormData} onFinish={onSubmit} />
         <div className="other">
           <a onClick={() => navigate('/retrieve')}>忘记密码？</a>
           <a onClick={() => navigate('/register')}>注册账号</a>
         </div>
       </div>
+      <SetPassword ref={setPasswordRef} username={formData.username ?? ''} />
     </div>
   );
 }

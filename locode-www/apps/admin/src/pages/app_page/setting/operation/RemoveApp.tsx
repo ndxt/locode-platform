@@ -1,0 +1,61 @@
+import { Button, message } from 'antd';
+import { useRef, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { appApi } from '@/api';
+import { type FormRef, Form, Modal } from '@/components';
+import { useStore } from '@/store';
+import { settingItems } from '../../form_items';
+
+export default function RemoveApp() {
+  const formRef = useRef<FormRef>(null);
+  const navigate = useNavigate();
+  const appInfo = useStore((state) => state.appInfo);
+  const [loading, setLoading] = useState(false);
+  const [formData, setFormData] = useState<Record<string, unknown>>({});
+
+  const submit = async (): Promise<boolean> => {
+    try {
+      setLoading(true);
+      await formRef.current?.validate();
+      const response = await appApi.remove(String(appInfo.applicationId ?? ''));
+      const result = response?.data as { code?: number; message?: string } | undefined;
+      if (result?.code === 0) {
+        message.success('删除成功');
+        navigate('/application');
+        return true;
+      }
+      message.error(result?.message || '删除失败');
+      return false;
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <Modal
+      title="删除应用"
+      width={400}
+      after={(read) => {
+        setFormData({ appNameConf: appInfo.appName });
+        read();
+      }}
+      close={() => {
+        setLoading(false);
+        formRef.current?.reset();
+      }}
+      submit={submit}
+    >
+      <Button key="trigger" danger>
+        删除应用
+      </Button>
+      <Form
+        ref={formRef}
+        items={settingItems.removeAppItems}
+        data={formData}
+        disabled={loading}
+        labelCol={{ span: 5 }}
+        onChange={setFormData}
+      />
+    </Modal>
+  );
+}

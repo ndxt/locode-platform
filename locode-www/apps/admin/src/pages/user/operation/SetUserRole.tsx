@@ -1,0 +1,70 @@
+import { Button, message } from 'antd';
+import dayjs from 'dayjs';
+import { useRef, useState } from 'react';
+import { powerApi } from '@/api';
+import { type FormRef, Form, Modal } from '@/components';
+import { resolveUserInfo, useStore } from '@/store';
+import { setUserRoleItems } from '../form_items';
+import type { SetUserRoleProps } from '../types';
+
+export default function SetUserRole({ user, onOk }: SetUserRoleProps) {
+  const formRef = useRef<FormRef>(null);
+  const userInfo = useStore((state) => state.userInfo);
+  const topUnit = String(resolveUserInfo(userInfo).topUnit ?? '');
+  const [loading, setLoading] = useState(false);
+  const [formData, setFormData] = useState<Record<string, unknown>>({ topUnit });
+
+  const submit = async (): Promise<boolean> => {
+    try {
+      setLoading(true);
+      const values = (await formRef.current?.validate()) ?? {};
+      const date = (values.date ?? formData.date ?? []) as unknown[];
+      const [obtainDate, secedeDate] = date;
+      const response = await powerApi.addUserRole({
+        ...formData,
+        ...values,
+        topUnit,
+        obtainDate: obtainDate ? dayjs(obtainDate as dayjs.ConfigType).format('YYYY-MM-DD') : '',
+        secedeDate: secedeDate ? dayjs(secedeDate as dayjs.ConfigType).format('YYYY-MM-DD') : '',
+      });
+      const result = response?.data as { code?: number; message?: string } | undefined;
+      if (result?.code === 0) {
+        message.success('保存成功');
+        onOk?.();
+        return true;
+      }
+      message.error(result?.message || '保存失败');
+      return false;
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <Modal
+      title="新建用户角色"
+      width={400}
+      after={(read) => {
+        setFormData({ topUnit, userCode: user.userCode, userName: user.userName });
+        read();
+      }}
+      close={() => {
+        setLoading(false);
+        formRef.current?.reset();
+      }}
+      submit={submit}
+    >
+      <Button key="trigger" className="green">
+        新建
+      </Button>
+      <Form
+        ref={formRef}
+        items={setUserRoleItems}
+        data={formData}
+        disabled={loading}
+        labelCol={{ span: 6 }}
+        onChange={setFormData}
+      />
+    </Modal>
+  );
+}

@@ -2,17 +2,16 @@ import { EditOutlined, PlusOutlined } from '@ant-design/icons';
 import { Button, message } from 'antd';
 import { useRef, useState } from 'react';
 import { ldapApi } from '@/api';
-import { type FormRef, type ModalRef, Form, Modal } from '@/components';
+import { type FormRef, Form, Modal } from '@/components';
 import { setSyncLdapItems } from '../form_items';
 import type { SetSyncLdapProps } from '../types';
 
 export default function SetSyncLdap({ topUnit, row, onOk }: SetSyncLdapProps) {
-  const modalRef = useRef<ModalRef>(null);
   const formRef = useRef<FormRef>(null);
   const [loading, setLoading] = useState(false);
   const [formData, setFormData] = useState<Record<string, unknown>>({});
 
-  const open = async (): Promise<void> => {
+  const beforeOpen = (): boolean => {
     if (row) {
       const next = { ...row };
       if (next.extProps && typeof next.extProps === 'object') {
@@ -22,7 +21,7 @@ export default function SetSyncLdap({ topUnit, row, onOk }: SetSyncLdapProps) {
     } else {
       setFormData({ topUnit, directoryType: 'LDAP', canLogin: true });
     }
-    await modalRef.current?.open();
+    return true;
   };
 
   const submit = async (): Promise<boolean> => {
@@ -54,31 +53,32 @@ export default function SetSyncLdap({ topUnit, row, onOk }: SetSyncLdapProps) {
   };
 
   return (
-    <>
+    <Modal
+      title={`${row ? '修改' : '新建'}同步目录`}
+      width={760}
+      before={beforeOpen}
+      submit={submit}
+      close={async () => {
+        setLoading(false);
+        formRef.current?.reset();
+      }}
+    >
       {row ? (
-        <span onClick={() => void open()} style={{ marginRight: 8 }}>
+        <span key="trigger" style={{ marginRight: 8 }}>
           <EditOutlined className="blue" />
         </span>
       ) : (
-        <Button  icon={<PlusOutlined />} onClick={() => void open()}>
+        <Button key="trigger" icon={<PlusOutlined />}>
           新建
         </Button>
       )}
-
-      <Modal
-        ref={modalRef}
-        title={`${row ? '修改' : '新建'}同步目录`}
-        width={760}
-        submit={submit}
-        close={async () => {
-          setLoading(false);
-          formRef.current?.reset();
-        }}
-      >
-        <Form ref={formRef} items={setSyncLdapItems} data={formData} onChange={setFormData} disabled={loading} />
-      </Modal>
-    </>
+      <Form
+        ref={formRef}
+        items={setSyncLdapItems}
+        data={formData}
+        onChange={setFormData}
+        disabled={loading}
+      />
+    </Modal>
   );
 }
-
-

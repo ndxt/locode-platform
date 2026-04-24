@@ -1,0 +1,60 @@
+.database_page {
+  flex-direction: column;
+}
+
+.database_modal {
+  &__title {
+    width: 100%;
+    display: flex;
+    margin-bottom: 10px;
+    align-items: center;
+    justify-content: space-between;
+
+    .anticon {
+      cursor: pointer;
+      font-size: 20px;
+    }
+  }
+
+  &__params {
+    width: 100%;
+    display: flex;
+    margin-bottom: 6px;
+
+    & > * {
+      flex: 1;
+    }
+
+    .ant-select {
+      margin-right: 10px;
+    }
+
+    .anticon {
+      cursor: pointer;
+      font-size: 20px;
+      flex: none;
+      margin-left: 10px;
+    }
+  }
+
+  &__test {
+    position: absolute;
+    bottom: 20px;
+    right: 170px;
+  }
+
+  &__url {
+    width: 100%;
+  }
+
+  &__menu_action {
+    min-width: 75px;
+    padding: 5px 10px;
+  }
+
+  &__selected_tables {
+    max-height: 300px;
+    overflow: hidden auto;
+    font-size: 12px;
+  }
+}

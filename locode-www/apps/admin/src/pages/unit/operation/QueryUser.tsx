@@ -25,9 +25,9 @@ export default function QueryUser({ topUnit, unitCode, unitName }: QueryUserProp
     const response = await userApi.exactQueryUser(params);
     const payload = response?.data as
       | {
-        code?: number;
-        data?: { objList?: QueryRow[] } | QueryRow[];
-      }
+          code?: number;
+          data?: { objList?: QueryRow[] } | QueryRow[];
+        }
       | undefined;
 
     if (payload?.code === 0) {
@@ -52,7 +52,9 @@ export default function QueryUser({ topUnit, unitCode, unitName }: QueryUserProp
 
   const markInvited = (userCode: string): void => {
     setData((prev) =>
-      prev.map((row) => (String(row.userCode ?? '') === userCode ? { ...row, invited: true } : row)),
+      prev.map((row) =>
+        String(row.userCode ?? '') === userCode ? { ...row, invited: true } : row,
+      ),
     );
   };
 
@@ -66,31 +68,21 @@ export default function QueryUser({ topUnit, unitCode, unitName }: QueryUserProp
         title: '操作',
         dataIndex: 'operation',
         width: 90,
-        render: (_: unknown, row: QueryRow) =>
-          row.invited ? (
-            <Tooltip title="已邀请" placement="right">
-              <CheckOutlined className="green" />
-            </Tooltip>
-          ) : (
-            <InviteUser
-              topUnit={topUnit}
-              unitCode={unitCode}
-              unitName={unitName}
-              row={row}
-              onOk={() => markInvited(String(row.userCode ?? ''))}
-            />
-          ),
       },
     ],
-    [topUnit, unitCode, unitName],
+    [],
   );
 
   return (
     <>
-      <Button onClick={() => setOpen(true)}>
-        邀请
-      </Button>
-      <Modal title="搜索并邀请用户加入" open={open} width={1000} footer={null} onCancel={() => setOpen(false)}>
+      <Button onClick={() => setOpen(true)}>邀请</Button>
+      <Modal
+        title="搜索并邀请用户加入"
+        open={open}
+        width={1000}
+        footer={null}
+        onCancel={() => setOpen(false)}
+      >
         <Space style={{ marginBottom: 12, width: '100%' }} wrap>
           <Input
             allowClear
@@ -111,7 +103,9 @@ export default function QueryUser({ topUnit, unitCode, unitName }: QueryUserProp
             placeholder="手机"
             style={{ width: 150 }}
             value={params.phoneNumber}
-            onChange={(event) => setParams((prev) => ({ ...prev, phoneNumber: event.target.value }))}
+            onChange={(event) =>
+              setParams((prev) => ({ ...prev, phoneNumber: event.target.value }))
+            }
           />
           <Input
             allowClear
@@ -125,16 +119,46 @@ export default function QueryUser({ topUnit, unitCode, unitName }: QueryUserProp
           </Button>
         </Space>
 
-        <Table
-          useOrder={false}
-          loading={loading}
-          data={data}
-          pagination={false}
-          columns={columns}
-        />
+        <Table useOrder={false} loading={loading} data={data} pagination={false} columns={columns}>
+          <QueryUserOperation
+            key="operation"
+            topUnit={topUnit}
+            unitCode={unitCode}
+            unitName={unitName}
+            onInvited={markInvited}
+          />
+        </Table>
       </Modal>
     </>
   );
 }
 
+function QueryUserOperation({
+  row,
+  topUnit,
+  unitCode,
+  unitName,
+  onInvited,
+}: {
+  row?: QueryRow;
+  topUnit: string;
+  unitCode: string;
+  unitName: string;
+  onInvited: (userCode: string) => void;
+}) {
+  if (!row) return null;
 
+  return row.invited ? (
+    <Tooltip title="已邀请" placement="right">
+      <CheckOutlined className="green" />
+    </Tooltip>
+  ) : (
+    <InviteUser
+      topUnit={topUnit}
+      unitCode={unitCode}
+      unitName={unitName}
+      row={row}
+      onOk={() => onInvited(String(row.userCode ?? ''))}
+    />
+  );
+}

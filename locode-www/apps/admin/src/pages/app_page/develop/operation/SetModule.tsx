@@ -1,0 +1,59 @@
+import { EditOutlined, PlusOutlined } from '@ant-design/icons';
+import { Tooltip, message } from 'antd';
+import { useRef, useState } from 'react';
+import { moduleApi } from '@/api';
+import { type FormRef, Form, Modal } from '@/components';
+import { useStore } from '@/store';
+import { developItems } from '../../form_items';
+import type { SetModuleProps } from '../../types';
+
+export default function SetModule({ row = {}, onOk }: SetModuleProps) {
+  const formRef = useRef<FormRef>(null);
+  const appInfo = useStore((state) => state.appInfo);
+  const [formData, setFormData] = useState<Record<string, unknown>>({});
+
+  const submit = async (): Promise<boolean> => {
+    await formRef.current?.validate();
+    const response = row.moduleId ? await moduleApi.set(formData) : await moduleApi.add(formData);
+    const payload = response?.data as { code?: number; message?: string } | undefined;
+    if (payload?.code === 0) {
+      message.success('保存成功');
+      onOk?.();
+      return true;
+    }
+    message.error(payload?.message || '保存失败');
+    return false;
+  };
+
+  return (
+    <Modal
+      title={`${row.moduleId ? '修改' : '新增'}模块`}
+      width={450}
+      after={(read) => {
+        setFormData({
+          applicationId: appInfo.applicationId,
+          ...row,
+          preModuleId: row.preModuleId || row.moduleId || appInfo.applicationId,
+        });
+        read();
+      }}
+      submit={submit}
+      close={() => formRef.current?.reset()}
+    >
+      {row.moduleId ? (
+        <EditOutlined key="trigger" className="blue" />
+      ) : (
+        <Tooltip key="trigger" title="新建模块">
+          <PlusOutlined className="green" />
+        </Tooltip>
+      )}
+      <Form
+        ref={formRef}
+        items={developItems.setModuleItems}
+        data={formData}
+        labelCol={{ span: 5 }}
+        onChange={setFormData}
+      />
+    </Modal>
+  );
+}
