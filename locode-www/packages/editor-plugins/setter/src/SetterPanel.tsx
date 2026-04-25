@@ -23,16 +23,12 @@ import { i18n, useTranslation } from '@shenbi/i18n';
 import { ExpressionInput, MethodBindInput, VariableSelectInput } from '@shenbi/expression-input';
 import type { VariableOption } from '@shenbi/expression-input';
 import { getPluginStorageAccess } from '@shenbi/editor-plugin-api';
+import { ArrowRight, CircleHelp, Code, Link2, Trash2 } from 'lucide-react';
 import {
-  ArrowRight,
-  ChevronDown,
-  CircleHelp,
-  Code,
-  GripVertical,
-  Link2,
-  Plus,
-  Trash2,
-} from 'lucide-react';
+  CompactObjectListField,
+  type CompactObjectListFieldAdapter,
+  type CompactObjectListRow,
+} from './CompactObjectListField';
 
 export interface SetterPanelProps {
   selectedNode?: SchemaNode;
@@ -259,10 +255,6 @@ const SETTER_CONTROL_CLASS =
   'h-6 rounded border px-2 text-[12px] font-normal leading-4 text-text-primary focus:outline-none focus:ring-1';
 const SETTER_TEXT_CONTROL_CLASS = `${SETTER_CONTROL_CLASS} bg-bg-canvas`;
 const SETTER_SELECT_CONTROL_CLASS = `${SETTER_CONTROL_CLASS} bg-bg-canvas appearance-none`;
-const TABLE_COLUMN_INPUT_CLASS =
-  'h-[22px] min-w-0 rounded border border-border-ide bg-bg-canvas px-1.5 text-[12px] font-normal leading-4';
-const TABLE_COLUMN_SELECT_CLASS =
-  'h-[22px] min-w-0 rounded border border-border-ide bg-bg-canvas px-1 text-[12px] font-normal leading-4';
 
 type HiddenResetAction = { type: 'set'; value: unknown } | { type: 'remove' };
 
@@ -2072,6 +2064,29 @@ function ContractStructuredField({
     );
   }
 
+  if (setterType === 'objectList' && setter?.layout === 'compactList') {
+    const rows = objectListState?.rows ?? [];
+    const columns = objectListState?.columns ?? [];
+    const rowTemplate = objectListState?.rowTemplate ?? {};
+    return (
+      <CompactObjectListField
+        label={label}
+        rows={rows}
+        columns={columns}
+        rowTemplate={rowTemplate}
+        readOnly={readOnly}
+        sortable={setter.sortable ?? true}
+        confirmDelete={setter.confirmDelete ?? true}
+        {...(setter.addLabel ? { addLabel: setter.addLabel } : {})}
+        {...(setter.emptyLabel ? { emptyLabel: setter.emptyLabel } : {})}
+        {...(setter.rowTitleKey ? { rowTitleKey: setter.rowTitleKey } : {})}
+        {...(setter.rowKeyField ? { rowKeyField: setter.rowKeyField } : {})}
+        testIdPrefix={`compact-list-${propKey}`}
+        onChange={onCommit}
+      />
+    );
+  }
+
   if (setterType === 'keyValueList' || setterType === 'objectList') {
     const rows = objectListState?.rows ?? [];
     const columns = objectListState?.columns ?? [];
@@ -2254,51 +2269,6 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
-function updateColumnAt(
-  columns: ColumnSchema[],
-  index: number,
-  updater: (column: ColumnSchema) => ColumnSchema,
-): ColumnSchema[] {
-  return columns.map((column, i) => (i === index ? updater(column) : column));
-}
-
-type ColumnDropPosition = 'before' | 'after';
-
-interface ColumnDropTarget {
-  index: number;
-  position: ColumnDropPosition;
-  lineOffset: number;
-}
-
-function isActiveColumnDragPointerEvent(event: PointerEvent, drag: { pointerId: number }): boolean {
-  return event.pointerId === drag.pointerId || event.pointerId == null || event.pointerId === 0;
-}
-
-function moveColumn(
-  columns: ColumnSchema[],
-  fromIndex: number,
-  toIndex: number,
-  position: ColumnDropPosition = fromIndex < toIndex ? 'after' : 'before',
-): ColumnSchema[] {
-  if (fromIndex < 0 || toIndex < 0 || fromIndex >= columns.length || toIndex >= columns.length) {
-    return columns;
-  }
-  const next = [...columns];
-  const [moved] = next.splice(fromIndex, 1);
-  if (!moved) {
-    return columns;
-  }
-  let insertIndex = position === 'after' ? toIndex + 1 : toIndex;
-  if (fromIndex < insertIndex) {
-    insertIndex -= 1;
-  }
-  if (insertIndex === fromIndex) {
-    return columns;
-  }
-  next.splice(Math.max(0, Math.min(insertIndex, next.length)), 0, moved);
-  return next;
-}
-
 function parseWidthValue(raw: string): number | string | undefined {
   const trimmed = raw.trim();
   if (!trimmed) {
@@ -2344,70 +2314,20 @@ function updateColumnFieldValue(column: ColumnSchema, rawValue: string): ColumnS
   return next;
 }
 
-function getColumnAlignValue(column: ColumnSchema): '' | 'left' | 'center' | 'right' {
-  return column.align === 'left' || column.align === 'center' || column.align === 'right'
-    ? column.align
-    : '';
+function toTableCompactRow(column: ColumnSchema): CompactObjectListRow {
+  const editable = toEditableColumn(column);
+  return {
+    ...editable,
+    field: getColumnFieldValue(editable),
+  };
 }
 
-function getColumnAdvancedSummaries(column: ColumnSchema): Array<{
-  key: 'width' | 'align';
-  value: string;
-}> {
-  const summaries: Array<{ key: 'width' | 'align'; value: string }> = [];
-  if (column.width != null && String(column.width).trim()) {
-    summaries.push({ key: 'width', value: String(column.width) });
-  }
-  const align = getColumnAlignValue(column);
-  if (align) {
-    summaries.push({ key: 'align', value: align });
-  }
-  return summaries;
-}
-
-function resolveColumnListDropTargetFromClientY(
-  listElement: HTMLElement,
-  clientY: number,
-  sourceIndex: number | null,
-): ColumnDropTarget | null {
-  const rowElements = Array.from(
-    listElement.querySelectorAll<HTMLElement>('[data-table-column-index]'),
+function toTableColumn(row: CompactObjectListRow): ColumnSchema {
+  const { field, ...rest } = row;
+  return updateColumnFieldValue(
+    rest as ColumnSchema,
+    typeof field === 'string' ? field : String(field ?? ''),
   );
-  if (rowElements.length === 0) {
-    return null;
-  }
-
-  const listRect = listElement.getBoundingClientRect();
-  let closest: ColumnDropTarget | null = null;
-  let closestDistance = Number.POSITIVE_INFINITY;
-
-  rowElements.forEach((rowElement) => {
-    const index = Number(rowElement.dataset.tableColumnIndex);
-    if (!Number.isInteger(index)) {
-      return;
-    }
-    const rect = rowElement.getBoundingClientRect();
-    const midpoint = rect.top + rect.height / 2;
-    const position = clientY >= midpoint ? 'after' : 'before';
-    const targetY = position === 'after' ? rect.bottom : rect.top;
-    const distance = Math.abs(clientY - targetY);
-    if (distance < closestDistance) {
-      closestDistance = distance;
-      const resolvedPosition =
-        rect.height > 0
-          ? position
-          : sourceIndex != null && sourceIndex < index
-            ? 'after'
-            : 'before';
-      closest = {
-        index,
-        position: resolvedPosition,
-        lineOffset: (resolvedPosition === 'after' ? rect.bottom : rect.top) - listRect.top,
-      };
-    }
-  });
-
-  return closest;
 }
 
 function TableColumnsField({
@@ -2420,415 +2340,80 @@ function TableColumnsField({
   onChange: (columns: ColumnSchema[]) => void;
 }) {
   const { t } = useTranslation('pluginSetter');
-  const [draggingIndex, setDraggingIndex] = useState<number | null>(null);
-  const [dropTarget, setDropTarget] = useState<ColumnDropTarget | null>(null);
-  const [confirmingDeleteIndex, setConfirmingDeleteIndex] = useState<number | null>(null);
-  const [expandedColumnIndex, setExpandedColumnIndex] = useState<number | null>(null);
-  const listRef = useRef<HTMLDivElement | null>(null);
-  const columnsRef = useRef(columns);
-  const dropTargetRef = useRef<ColumnDropTarget | null>(null);
-  const pointerDragRef = useRef<{ sourceIndex: number; pointerId: number } | null>(null);
-  const pointerDragCleanupRef = useRef<((resetUi?: boolean) => void) | null>(null);
-
-  useEffect(() => {
-    columnsRef.current = columns;
-  }, [columns]);
-
-  const setActiveDropTarget = (target: ColumnDropTarget | null) => {
-    dropTargetRef.current = target;
-    setDropTarget((current) =>
-      current?.index === target?.index &&
-      current?.position === target?.position &&
-      current?.lineOffset === target?.lineOffset
-        ? current
-        : target,
-    );
-  };
-
-  useEffect(() => {
-    return () => {
-      pointerDragCleanupRef.current?.(false);
-    };
-  }, []);
-
-  const handleAddColumn = () => {
-    const nextIndex = columns.length + 1;
-    setConfirmingDeleteIndex(null);
-    setExpandedColumnIndex(null);
-    onChange([
-      ...columns,
-      { title: t('columns.columnWithIndex', { index: nextIndex }), dataIndex: `field${nextIndex}` },
-    ]);
-  };
-
-  const handleDeleteColumn = (index: number) => {
-    setConfirmingDeleteIndex(null);
-    setExpandedColumnIndex(null);
-    onChange(columns.filter((_, i) => i !== index));
-  };
-
-  const handleColumnPointerDown = (
-    event: React.PointerEvent<HTMLButtonElement>,
-    sourceIndex: number,
-  ) => {
-    if (event.button != null && event.button !== 0) {
-      return;
-    }
-    event.preventDefault();
-    event.stopPropagation();
-    pointerDragCleanupRef.current?.();
-    const handleElement = event.currentTarget;
-    const ownerDocument = handleElement.ownerDocument;
-    const ownerWindow = ownerDocument.defaultView ?? window;
-    const previousCursor = ownerDocument.body.style.cursor;
-    const previousUserSelect = ownerDocument.body.style.userSelect;
-    const pointerId = event.pointerId;
-    try {
-      handleElement.setPointerCapture(pointerId);
-    } catch {
-      // Pointer capture can fail in test environments; document listeners still drive the drag.
-    }
-
-    let cleanedUp = false;
-    const cleanupPointerDrag = (resetUi = true) => {
-      if (cleanedUp) {
-        return;
-      }
-      cleanedUp = true;
-      ownerWindow.removeEventListener('pointermove', handlePointerMove);
-      ownerWindow.removeEventListener('pointerup', handlePointerUp);
-      ownerWindow.removeEventListener('pointercancel', handlePointerCancel);
-      try {
-        if (handleElement.hasPointerCapture(pointerId)) {
-          handleElement.releasePointerCapture(pointerId);
+  const columnFields: ContractStructuredColumn[] = [
+    {
+      key: 'title',
+      label: t('columns.title'),
+      prop: { type: 'string', default: '' },
+    },
+    {
+      key: 'field',
+      label: t('columns.field'),
+      prop: { type: 'string', default: '' },
+    },
+    {
+      key: 'width',
+      label: t('columns.width'),
+      placement: 'advanced',
+      summary: { prefix: 'w:' },
+      prop: { type: 'any' },
+    },
+    {
+      key: 'align',
+      label: t('columns.align'),
+      placement: 'advanced',
+      summary: true,
+      prop: { type: 'enum', enum: ['left', 'center', 'right'] },
+    },
+  ];
+  const fieldAdapters: Record<string, CompactObjectListFieldAdapter> = {
+    field: {
+      getValue: (row) => getColumnFieldValue(row as ColumnSchema),
+      setValue: (row, value) => {
+        const fieldValue = typeof value === 'string' ? value : String(value ?? '');
+        return {
+          ...(updateColumnFieldValue(row as ColumnSchema, fieldValue) as CompactObjectListRow),
+          field: fieldValue,
+        };
+      },
+    },
+    width: {
+      parseValue: (raw) => (typeof raw === 'string' ? parseWidthValue(raw) : raw),
+      formatValue: (value) => (value == null ? '' : String(value)),
+      setValue: (row, value) => {
+        const next = { ...row };
+        if (value === undefined) {
+          delete next.width;
+        } else {
+          next.width = value;
         }
-      } catch {
-        // Ignore release errors from browsers or test environments without full pointer capture.
-      }
-      pointerDragRef.current = null;
-      if (pointerDragCleanupRef.current === cleanupPointerDrag) {
-        pointerDragCleanupRef.current = null;
-      }
-      ownerDocument.body.style.cursor = previousCursor;
-      ownerDocument.body.style.userSelect = previousUserSelect;
-      if (resetUi) {
-        setDraggingIndex(null);
-        setActiveDropTarget(null);
-      }
-    };
-
-    const handlePointerMove = (pointerEvent: PointerEvent) => {
-      const drag = pointerDragRef.current;
-      if (!drag || !isActiveColumnDragPointerEvent(pointerEvent, drag)) {
-        return;
-      }
-      pointerEvent.preventDefault();
-      const listElement = listRef.current;
-      if (!listElement) {
-        setActiveDropTarget(null);
-        return;
-      }
-      setActiveDropTarget(
-        resolveColumnListDropTargetFromClientY(listElement, pointerEvent.clientY, drag.sourceIndex),
-      );
-    };
-
-    const handlePointerUp = (pointerEvent: PointerEvent) => {
-      const drag = pointerDragRef.current;
-      if (!drag || !isActiveColumnDragPointerEvent(pointerEvent, drag)) {
-        return;
-      }
-      pointerEvent.preventDefault();
-      const listElement = listRef.current;
-      const target =
-        dropTargetRef.current ??
-        (listElement
-          ? resolveColumnListDropTargetFromClientY(
-              listElement,
-              pointerEvent.clientY,
-              drag.sourceIndex,
-            )
-          : null);
-      const currentColumns = columnsRef.current;
-      const nextColumns = target
-        ? moveColumn(currentColumns, drag.sourceIndex, target.index, target.position)
-        : currentColumns;
-      cleanupPointerDrag();
-      if (nextColumns !== currentColumns) {
-        onChange(nextColumns);
-      }
-    };
-
-    const handlePointerCancel = (pointerEvent: PointerEvent) => {
-      const drag = pointerDragRef.current;
-      if (!drag || !isActiveColumnDragPointerEvent(pointerEvent, drag)) {
-        return;
-      }
-      cleanupPointerDrag();
-    };
-
-    pointerDragRef.current = { sourceIndex, pointerId };
-    pointerDragCleanupRef.current = cleanupPointerDrag;
-    ownerDocument.body.style.cursor = 'grabbing';
-    ownerDocument.body.style.userSelect = 'none';
-    ownerWindow.addEventListener('pointermove', handlePointerMove, { passive: false });
-    ownerWindow.addEventListener('pointerup', handlePointerUp, { passive: false });
-    ownerWindow.addEventListener('pointercancel', handlePointerCancel, { passive: false });
-    setDraggingIndex(sourceIndex);
-    setActiveDropTarget(null);
-    setConfirmingDeleteIndex(null);
-    setExpandedColumnIndex(null);
+        return next;
+      },
+    },
   };
 
   return (
-    <div className="flex flex-col gap-1.5 rounded border border-border-ide bg-bg-canvas p-1.5">
-      <div className="flex items-center justify-between px-0.5">
-        <span className="text-[9.5px] uppercase text-text-secondary">{label}</span>
-        <button
-          type="button"
-          aria-label={t('columns.newColumn')}
-          title={t('columns.newColumn')}
-          className="flex size-6 items-center justify-center rounded text-primary hover:bg-primary/10 hover:text-blue-300"
-          onClick={handleAddColumn}
-        >
-          <Plus size={14} />
-        </button>
-      </div>
-
-      {columns.length === 0 ? (
-        <div className="text-[11px] text-text-secondary">{t('empty.noColumns')}</div>
-      ) : null}
-
-      <div
-        ref={listRef}
-        className={`relative flex flex-col gap-1 ${
-          draggingIndex != null ? 'cursor-grabbing select-none [&_*]:!cursor-grabbing' : ''
-        }`}
-        data-testid="table-column-list"
-      >
-        {draggingIndex != null && dropTarget != null && dropTarget.index !== draggingIndex ? (
-          <div
-            data-drop-position={dropTarget.position}
-            data-testid="table-column-drop-indicator"
-            className="pointer-events-none absolute left-1 right-1 z-20 h-0.5 -translate-y-1/2 rounded-full bg-primary shadow-[0_0_0_1px_rgba(37,99,235,0.22)]"
-            style={{ top: dropTarget.lineOffset }}
-          />
-        ) : null}
-        {columns.map((column, index) => {
-          const editable = toEditableColumn(column);
-          const title = typeof editable.title === 'string' ? editable.title : '';
-          const fieldValue = getColumnFieldValue(editable);
-          const width = editable.width == null ? '' : String(editable.width);
-          const align = getColumnAlignValue(editable);
-          const advancedSummaries = getColumnAdvancedSummaries(editable).map((summary) => ({
-            ...summary,
-            label:
-              summary.key === 'width'
-                ? t('columns.widthSummary', { value: summary.value })
-                : t('columns.alignSummary', { value: summary.value }),
-          }));
-          const advancedOpen = expandedColumnIndex === index;
-          const advancedToggleLabel = advancedOpen
-            ? t('columns.collapseAdvancedAriaLabel', { index: index + 1 })
-            : t('columns.expandAdvancedAriaLabel', { index: index + 1 });
-          const advancedColumnFields = [
-            {
-              key: 'width',
-              label: t('columns.width'),
-              control: (
-                <input
-                  aria-label={t('columns.widthAriaLabel', { index: index + 1 })}
-                  className={TABLE_COLUMN_INPUT_CLASS}
-                  placeholder={t('columns.width')}
-                  value={width}
-                  onChange={(event) => {
-                    const parsedWidth = parseWidthValue(event.target.value);
-                    onChange(
-                      updateColumnAt(columns, index, (prev) => {
-                        const next = { ...toEditableColumn(prev) };
-                        if (parsedWidth === undefined) {
-                          delete next.width;
-                        } else {
-                          next.width = parsedWidth;
-                        }
-                        return next;
-                      }),
-                    );
-                  }}
-                />
-              ),
-            },
-            {
-              key: 'align',
-              label: t('columns.align'),
-              control: (
-                <select
-                  aria-label={t('columns.alignAriaLabel', { index: index + 1 })}
-                  className={TABLE_COLUMN_SELECT_CLASS}
-                  value={align}
-                  onChange={(event) => {
-                    const nextAlign = event.target.value;
-                    onChange(
-                      updateColumnAt(columns, index, (prev) => {
-                        const next = { ...toEditableColumn(prev) };
-                        if (!nextAlign) {
-                          delete next.align;
-                        } else {
-                          next.align = nextAlign as 'left' | 'center' | 'right';
-                        }
-                        return next;
-                      }),
-                    );
-                  }}
-                >
-                  <option value="">{t('columns.defaultAlign')}</option>
-                  <option value="left">left</option>
-                  <option value="center">center</option>
-                  <option value="right">right</option>
-                </select>
-              ),
-            },
-          ];
-
-          return (
-            <div
-              key={`col-${index}`}
-              data-table-column-index={index}
-              data-testid={`table-column-row-${index}`}
-              className={`grid grid-cols-[18px_minmax(0,1.35fr)_minmax(0,1fr)_minmax(58px,auto)_24px] items-center gap-1 rounded border bg-bg-sidebar p-1 transition-colors ${
-                draggingIndex === index ? 'border-primary/60 opacity-70' : 'border-border-ide'
-              }`}
-            >
-              <button
-                type="button"
-                data-testid={`table-column-drag-${index}`}
-                aria-label={t('columns.dragAriaLabel', { index: index + 1 })}
-                title={t('columns.columnWithIndex', { index: index + 1 })}
-                onPointerDown={(event) => handleColumnPointerDown(event, index)}
-                className={`flex size-6 touch-none cursor-grab select-none items-center justify-center rounded text-text-secondary hover:bg-text-primary/[0.06] hover:text-text-primary active:cursor-grabbing ${
-                  draggingIndex === index ? 'cursor-grabbing text-primary' : ''
-                }`}
-              >
-                <GripVertical size={14} />
-              </button>
-              <input
-                aria-label={t('columns.titleAriaLabel', { index: index + 1 })}
-                className={TABLE_COLUMN_INPUT_CLASS}
-                placeholder={t('columns.title')}
-                value={title}
-                onChange={(event) => {
-                  onChange(
-                    updateColumnAt(columns, index, (prev) => ({
-                      ...toEditableColumn(prev),
-                      title: event.target.value,
-                    })),
-                  );
-                }}
-              />
-              <input
-                aria-label={t('columns.fieldAriaLabel', { index: index + 1 })}
-                className={TABLE_COLUMN_INPUT_CLASS}
-                placeholder={t('columns.field')}
-                value={fieldValue}
-                onChange={(event) => {
-                  onChange(
-                    updateColumnAt(columns, index, (prev) =>
-                      updateColumnFieldValue(prev, event.target.value),
-                    ),
-                  );
-                }}
-              />
-              <button
-                type="button"
-                aria-label={advancedToggleLabel}
-                title={advancedToggleLabel}
-                className={`flex h-[22px] min-w-0 items-center justify-end gap-1 rounded border px-1 text-[10.5px] leading-[14px] ${
-                  advancedOpen
-                    ? 'border-primary/40 bg-primary/10 text-primary'
-                    : 'border-border-ide bg-bg-canvas text-text-secondary hover:border-primary/30 hover:text-text-primary'
-                }`}
-                onClick={() => {
-                  setConfirmingDeleteIndex(null);
-                  setExpandedColumnIndex((current) => (current === index ? null : index));
-                }}
-              >
-                <span className="flex min-w-0 flex-1 items-center justify-end gap-0.5 overflow-hidden">
-                  {advancedSummaries.length > 0 ? (
-                    advancedSummaries.slice(0, 2).map((summary) => (
-                      <span
-                        key={summary.key}
-                        className="max-w-[42px] truncate rounded bg-text-primary/[0.06] px-1 text-text-secondary"
-                        title={summary.label}
-                      >
-                        {summary.label}
-                      </span>
-                    ))
-                  ) : (
-                    <span className="truncate">{t('columns.advanced')}</span>
-                  )}
-                </span>
-                <ChevronDown
-                  size={12}
-                  className={`shrink-0 transition-transform ${advancedOpen ? 'rotate-180' : ''}`}
-                />
-              </button>
-              <button
-                type="button"
-                aria-label={t('columns.deleteColumnAriaLabel', { index: index + 1 })}
-                title={t('columns.deleteColumnAriaLabel', { index: index + 1 })}
-                className="flex size-6 items-center justify-center rounded text-red-400 hover:bg-red-500/10 hover:text-red-300"
-                onClick={() => {
-                  setExpandedColumnIndex(null);
-                  setConfirmingDeleteIndex((current) => (current === index ? null : index));
-                }}
-              >
-                <Trash2 size={13} />
-              </button>
-              {advancedOpen ? (
-                <div className="col-start-2 col-end-6 mt-0.5 grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-1 rounded border border-border-ide/70 bg-bg-canvas/80 p-1.5">
-                  {advancedColumnFields.map((field) => (
-                    <label key={field.key} className="flex min-w-0 items-center gap-1">
-                      <span className="w-8 shrink-0 text-[10px] text-text-secondary">
-                        {field.label}
-                      </span>
-                      {field.control}
-                    </label>
-                  ))}
-                </div>
-              ) : null}
-              {confirmingDeleteIndex === index ? (
-                <div className="col-start-2 col-end-6 mt-0.5 flex flex-col gap-1 rounded border border-red-500/30 bg-red-500/5 px-2 py-1.5">
-                  <div className="text-[11px] leading-[15px] text-red-600 dark:text-red-400">
-                    {t('columns.deleteConfirm', { index: index + 1 })}
-                  </div>
-                  <div className="flex justify-end gap-1.5">
-                    <button
-                      type="button"
-                      data-testid={`cancel-delete-column-${index}`}
-                      className="rounded px-2 py-1 text-[11px] leading-none text-text-secondary hover:bg-text-primary/5"
-                      onClick={() => setConfirmingDeleteIndex(null)}
-                    >
-                      {t('common.cancel')}
-                    </button>
-                    <button
-                      type="button"
-                      data-testid={`confirm-delete-column-${index}`}
-                      className="rounded bg-red-500/10 px-2 py-1 text-[11px] font-medium leading-none text-red-600 hover:bg-red-500/20 dark:text-red-400"
-                      onClick={() => handleDeleteColumn(index)}
-                    >
-                      {t('columns.delete')}
-                    </button>
-                  </div>
-                </div>
-              ) : null}
-            </div>
-          );
-        })}
-      </div>
-    </div>
+    <CompactObjectListField
+      label={label}
+      rows={columns.map(toTableCompactRow)}
+      columns={columnFields}
+      rowTemplate={{
+        title: t('columns.columnWithIndex', { index: columns.length + 1 }),
+        field: `field${columns.length + 1}`,
+      }}
+      rowTitleKey="title"
+      sortable
+      confirmDelete
+      addLabel={t('columns.newColumn')}
+      emptyLabel={t('empty.noColumns')}
+      rowLabel={(index) => `${t('columns.column')}${index + 1}`}
+      testIdPrefix="table-column"
+      deleteTestIdPrefix="delete-column"
+      fieldAdapters={fieldAdapters}
+      onChange={(nextRows) => onChange(nextRows.map(toTableColumn))}
+    />
   );
 }
-
 interface StyleSetterProps {
   selectedNode?: SchemaNode;
   onPatchStyle?: (patch: Record<string, unknown>) => void;

@@ -64,6 +64,8 @@ export interface ContractPropSetterColumn {
   key: string;
   label?: string;
   prop: ContractProp;
+  placement?: 'primary' | 'advanced';
+  summary?: boolean | { prefix?: string; hideDefault?: boolean };
 }
 
 export interface ContractCommandEnumOption {
@@ -79,6 +81,7 @@ export interface ContractCommandEnumResult {
 
 export interface ContractPropSetterConfig {
   type: ContractPropSetterType;
+  layout?: 'stacked' | 'compactList';
   placeholder?: string;
   readOnly?: boolean;
   commandId?: string;
@@ -87,6 +90,12 @@ export interface ContractPropSetterConfig {
   allowCustomVariable?: boolean;
   columns?: ContractPropSetterColumn[];
   rowTemplate?: Record<string, unknown>;
+  rowTitleKey?: string;
+  rowKeyField?: string;
+  sortable?: boolean;
+  confirmDelete?: boolean;
+  addLabel?: string;
+  emptyLabel?: string;
   dependsOn?: string;
   objectModeValue?: unknown;
   arrayModeValue?: unknown;

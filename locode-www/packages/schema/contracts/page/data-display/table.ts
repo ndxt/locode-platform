@@ -49,6 +49,35 @@ export const tableContract: ComponentContract = {
     columns: {
       type: 'array',
       allowExpression: true,
+      setter: {
+        type: 'objectList',
+        layout: 'compactList',
+        rowTitleKey: 'title',
+        rowKeyField: 'field',
+        sortable: true,
+        confirmDelete: true,
+        addLabel: '新增列',
+        emptyLabel: '暂无列，点击新增创建。',
+        rowTemplate: { title: '列', field: 'field' },
+        columns: [
+          { key: 'title', label: '标题', prop: { type: 'string', default: '' } },
+          { key: 'field', label: '字段', prop: { type: 'string', default: '' } },
+          {
+            key: 'width',
+            label: '宽度',
+            placement: 'advanced',
+            summary: { prefix: 'w:' },
+            prop: { type: 'any' },
+          },
+          {
+            key: 'align',
+            label: '对齐',
+            placement: 'advanced',
+            summary: true,
+            prop: { type: 'enum', enum: ['left', 'center', 'right'] },
+          },
+        ],
+      },
     },
     loading: {
       type: 'boolean',

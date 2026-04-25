@@ -424,6 +424,18 @@
     "deleteColumnAriaLabel": "删除列{{index}}",
     "deleteConfirm": "确定删除列{{index}}吗？"
   },
+  "compactList": {
+    "add": "新增",
+    "empty": "暂无项目",
+    "advanced": "高级",
+    "defaultOption": "默认",
+    "delete": "删除",
+    "dragAriaLabel": "拖动{{item}}排序",
+    "expandAdvancedAriaLabel": "展开{{item}}高级配置",
+    "collapseAdvancedAriaLabel": "收起{{item}}高级配置",
+    "deleteItemAriaLabel": "删除{{item}}",
+    "deleteConfirm": "确定删除{{item}}吗？"
+  },
   "validation": {
     "required": "必填校验",
     "requiredPlaceholder": "请输入必填提示文案",

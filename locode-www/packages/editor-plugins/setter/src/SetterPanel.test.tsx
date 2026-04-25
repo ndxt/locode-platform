@@ -7,8 +7,11 @@ import {
   buttonContract,
   defineContractProps,
   formItemContract,
+  selectContract,
   tableContract,
   tagContract,
+  tabsContract,
+  timelineContract,
 } from '@shenbi/schema';
 import { VariableSelectInput } from '@shenbi/expression-input';
 import { SetterPanel } from './SetterPanel';
@@ -1640,6 +1643,114 @@ describe('SetterPanel/Props contract-driven controls', () => {
 
     dispatchGlobalPointerEvent('pointerup');
     expect(document.body.style.cursor).toBe('');
+  });
+
+  it('Select.options 使用契约紧凑列表并回写 props', () => {
+    const onPatchProps = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'select-1',
+      component: 'Select',
+      props: {
+        options: [{ label: '选项A', value: 'a', disabled: true }],
+      },
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={selectContract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+      />,
+    );
+
+    expect(screen.getAllByText('禁用').length).toBeGreaterThan(0);
+    fireEvent.change(screen.getByLabelText('选项A 标签'), { target: { value: '选项B' } });
+
+    let lastPatch = onPatchProps.mock.calls.at(-1)?.[0] as Record<string, unknown>;
+    expect(lastPatch.options).toEqual([
+      expect.objectContaining({ label: '选项B', value: 'a', disabled: true }),
+    ]);
+
+    fireEvent.click(screen.getByRole('button', { name: '展开选项A高级配置' }));
+    fireEvent.click(screen.getByLabelText('选项A 禁用'));
+
+    lastPatch = onPatchProps.mock.calls.at(-1)?.[0] as Record<string, unknown>;
+    expect(lastPatch.options).toEqual([
+      expect.objectContaining({ label: '选项A', value: 'a', disabled: false }),
+    ]);
+  });
+
+  it('Tabs.items 使用契约紧凑列表并支持复杂字段 JSON 回写', () => {
+    const onPatchProps = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'tabs-1',
+      component: 'Tabs',
+      props: {
+        items: [{ label: 'Tab A', key: 'tab-a', children: '内容A' }],
+      },
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={tabsContract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+      />,
+    );
+
+    fireEvent.change(screen.getByLabelText('Tab A Key'), { target: { value: 'tab-b' } });
+    let lastPatch = onPatchProps.mock.calls.at(-1)?.[0] as Record<string, unknown>;
+    expect(lastPatch.items).toEqual([
+      expect.objectContaining({ label: 'Tab A', key: 'tab-b', children: '内容A' }),
+    ]);
+
+    fireEvent.click(screen.getByRole('button', { name: '展开Tab A高级配置' }));
+    fireEvent.change(screen.getByLabelText('Tab A 内容'), {
+      target: { value: '{"component":"Text","children":"详情"}' },
+    });
+
+    lastPatch = onPatchProps.mock.calls.at(-1)?.[0] as Record<string, unknown>;
+    expect(lastPatch.items).toEqual([
+      expect.objectContaining({
+        children: { component: 'Text', children: '详情' },
+      }),
+    ]);
+  });
+
+  it('Timeline.items 使用 AntD v6 字段配置紧凑列表', () => {
+    const onPatchProps = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'timeline-1',
+      component: 'Timeline',
+      props: {
+        items: [{ content: '提交申请', title: '开始', color: 'blue' }],
+      },
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={timelineContract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+      />,
+    );
+
+    fireEvent.change(screen.getByLabelText('提交申请 内容'), { target: { value: '审批通过' } });
+    let lastPatch = onPatchProps.mock.calls.at(-1)?.[0] as Record<string, unknown>;
+    expect(lastPatch.items).toEqual([
+      expect.objectContaining({ content: '审批通过', title: '开始', color: 'blue' }),
+    ]);
+
+    fireEvent.click(screen.getByRole('button', { name: '展开提交申请高级配置' }));
+    fireEvent.change(screen.getByLabelText('提交申请 颜色'), { target: { value: 'green' } });
+
+    lastPatch = onPatchProps.mock.calls.at(-1)?.[0] as Record<string, unknown>;
+    expect(lastPatch.items).toEqual([
+      expect.objectContaining({ content: '提交申请', title: '开始', color: 'green' }),
+    ]);
   });
 
   it('Table props JSON 中的 columns 会拆分为 onPatchColumns 回写', () => {
