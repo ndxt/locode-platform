@@ -38,6 +38,11 @@ function createMetadataSchema(): ContextValueSchema {
   };
 }
 
+function selectQuickInsertOption(container: HTMLElement, testId: string, optionName: string) {
+  fireEvent.click(within(container).getByTestId(testId));
+  fireEvent.click(within(container).getByRole('option', { name: optionName }));
+}
+
 describe('ComponentQuickInsertPanel', () => {
   beforeEach(async () => {
     await i18n.changeLanguage('en-US');
@@ -98,9 +103,7 @@ describe('ComponentQuickInsertPanel', () => {
       expect(within(panel).getByTestId('table-quick-insert-metadata')).not.toBeDisabled(),
     );
 
-    fireEvent.change(within(panel).getByTestId('table-quick-insert-metadata'), {
-      target: { value: 'users' },
-    });
+    selectQuickInsertOption(panel, 'table-quick-insert-metadata', 'Users');
 
     const idField = await within(panel).findByTestId('table-quick-insert-field-id');
     const nameField = await within(panel).findByTestId('table-quick-insert-field-userName');
@@ -108,9 +111,7 @@ describe('ComponentQuickInsertPanel', () => {
     expect((nameField as HTMLInputElement).checked).toBe(true);
 
     fireEvent.click(nameField);
-    fireEvent.change(within(panel).getByTestId('table-quick-insert-row-key'), {
-      target: { value: 'id' },
-    });
+    selectQuickInsertOption(panel, 'table-quick-insert-row-key', 'id');
     fireEvent.click(within(panel).getByTestId('table-quick-insert-apply'));
 
     expect(onInsert).not.toHaveBeenCalled();

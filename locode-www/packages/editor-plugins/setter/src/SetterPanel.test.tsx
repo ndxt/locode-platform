@@ -59,7 +59,9 @@ describe('SetterPanel/Props contract-driven controls', () => {
     );
 
     const typeSelect = screen.getByLabelText('type') as HTMLSelectElement;
-    const linkOptionValue = Array.from(typeSelect.options).find((option) => option.text === 'link')?.value;
+    const linkOptionValue = Array.from(typeSelect.options).find(
+      (option) => option.text === 'link',
+    )?.value;
     expect(linkOptionValue).toBeTruthy();
     fireEvent.change(typeSelect, { target: { value: linkOptionValue } });
 
@@ -105,8 +107,12 @@ describe('SetterPanel/Props contract-driven controls', () => {
     const gate = screen.getByLabelText('gate');
 
     expect(screen.queryByLabelText('hiddenField')).not.toBeInTheDocument();
-    expect(zField.compareDocumentPosition(requiredField) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(requiredField.compareDocumentPosition(aField) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(
+      zField.compareDocumentPosition(requiredField) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      requiredField.compareDocumentPosition(aField) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     expect(aField.compareDocumentPosition(gate) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
@@ -137,7 +143,12 @@ describe('SetterPanel/Props contract-driven controls', () => {
         anyField: {
           type: 'string',
           default: '',
-          dependsOn: { any: [{ field: 'mode', value: 'advanced' }, { field: 'fallback', value: true }] },
+          dependsOn: {
+            any: [
+              { field: 'mode', value: 'advanced' },
+              { field: 'fallback', value: true },
+            ],
+          },
         },
         notField: {
           type: 'string',
@@ -464,11 +475,11 @@ describe('SetterPanel/Props contract-driven controls', () => {
       commands: {
         execute: vi.fn(
           async () =>
-            await new Promise<{ options: Array<{ value: string; label: string; groupLabel?: string }> }>(
-              (resolve) => {
-                resolveCommand = resolve;
-              },
-            ),
+            await new Promise<{
+              options: Array<{ value: string; label: string; groupLabel?: string }>;
+            }>((resolve) => {
+              resolveCommand = resolve;
+            }),
         ),
       },
     };
@@ -661,7 +672,9 @@ describe('SetterPanel/Props contract-driven controls', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText('当前没有可用的元数据表，请先确认后台是否已同步数据')).toBeInTheDocument();
+      expect(
+        screen.getByText('当前没有可用的元数据表，请先确认后台是否已同步数据'),
+      ).toBeInTheDocument();
     });
     expect(screen.getByRole('combobox', { name: 'tableId' })).toHaveClass('border-red-400/70');
   });
@@ -806,13 +819,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
       children: '提交',
     };
 
-    render(
-      <SetterPanel
-        selectedNode={selectedNode}
-        contract={buttonContract}
-        activeTab="props"
-      />,
-    );
+    render(<SetterPanel selectedNode={selectedNode} contract={buttonContract} activeTab="props" />);
 
     const input = screen.getByLabelText('disabled');
     expect(input.getAttribute('type')).not.toBe('checkbox');
@@ -976,8 +983,12 @@ describe('SetterPanel/Props contract-driven controls', () => {
     });
 
     fireEvent.focus(screen.getByLabelText('pageNo'));
-    const optionButtons = await screen.findAllByRole('button', { name: /请求页码 \(params\.pageNo\)/ });
-    const pageNoOption = optionButtons.find((button) => button.className.includes('var-select__menu-item'));
+    const optionButtons = await screen.findAllByRole('button', {
+      name: /请求页码 \(params\.pageNo\)/,
+    });
+    const pageNoOption = optionButtons.find((button) =>
+      button.className.includes('var-select__menu-item'),
+    );
     fireEvent.mouseDown(pageNoOption!);
 
     expect(onPatchProps).toHaveBeenLastCalledWith({
@@ -1137,7 +1148,9 @@ describe('SetterPanel/Props contract-driven controls', () => {
 
     fireEvent.focus(screen.getByLabelText('returnData'));
     const queryButtons = await screen.findAllByRole('button', { name: /查询结果 \(query\)/ });
-    const queryOption = queryButtons.find((button) => button.className.includes('var-select__menu-item'));
+    const queryOption = queryButtons.find((button) =>
+      button.className.includes('var-select__menu-item'),
+    );
     fireEvent.mouseDown(queryOption!);
 
     expect(onPatchProps).toHaveBeenLastCalledWith({
@@ -1230,13 +1243,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
       },
     };
 
-    render(
-      <SetterPanel
-        selectedNode={selectedNode}
-        contract={tableContract}
-        activeTab="props"
-      />,
-    );
+    render(<SetterPanel selectedNode={selectedNode} contract={tableContract} activeTab="props" />);
 
     expect(screen.getByText('基础属性')).toBeInTheDocument();
     expect(screen.queryByText('结构属性')).not.toBeInTheDocument();
@@ -1248,11 +1255,21 @@ describe('SetterPanel/Props contract-driven controls', () => {
     const bordered = screen.getByTitle('bordered');
     const pagination = screen.getByTitle('pagination');
 
-    expect(rowKey.compareDocumentPosition(dataSource) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(dataSource.compareDocumentPosition(columns) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(columns.compareDocumentPosition(loading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(loading.compareDocumentPosition(bordered) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(bordered.compareDocumentPosition(pagination) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(
+      rowKey.compareDocumentPosition(dataSource) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      dataSource.compareDocumentPosition(columns) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      columns.compareDocumentPosition(loading) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      loading.compareDocumentPosition(bordered) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      bordered.compareDocumentPosition(pagination) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
   });
 
   it('高级属性 JSON 视图可回写 props patch', () => {
@@ -1317,9 +1334,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
     const selectedNode: SchemaNode = {
       id: 'table-3',
       component: 'Table',
-      columns: [
-        { title: '姓名', dataIndex: 'name' },
-      ],
+      columns: [{ title: '姓名', dataIndex: 'name' }],
     };
 
     render(
@@ -1337,6 +1352,95 @@ describe('SetterPanel/Props contract-driven controls', () => {
     expect(onPatchColumns).toHaveBeenCalled();
     const lastCall = onPatchColumns.mock.calls.at(-1)?.[0] as Array<Record<string, unknown>>;
     expect(lastCall[0]?.title).toBe('用户名');
+  });
+
+  it('Table.columns 字段编辑会合并 dataIndex 与 key', () => {
+    const onPatchColumns = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'table-3',
+      component: 'Table',
+      columns: [{ title: '姓名', dataIndex: 'name', key: 'name' }],
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={tableContract}
+        onPatchColumns={onPatchColumns}
+        activeTab="props"
+      />,
+    );
+
+    fireEvent.change(screen.getByLabelText('列1 字段'), { target: { value: 'userName' } });
+
+    const lastCall = onPatchColumns.mock.calls.at(-1)?.[0] as Array<Record<string, unknown>>;
+    expect(lastCall[0]).toEqual(expect.objectContaining({ dataIndex: 'userName' }));
+    expect(lastCall[0]).not.toHaveProperty('key');
+  });
+
+  it('Table.columns 删除列前需要确认', () => {
+    const onPatchColumns = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'table-3',
+      component: 'Table',
+      columns: [{ title: '姓名', dataIndex: 'name' }],
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={tableContract}
+        onPatchColumns={onPatchColumns}
+        activeTab="props"
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '删除列1' }));
+
+    expect(screen.getByText('确定删除列1吗？')).toBeInTheDocument();
+    expect(onPatchColumns).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId('cancel-delete-column-0'));
+    expect(screen.queryByText('确定删除列1吗？')).not.toBeInTheDocument();
+    expect(onPatchColumns).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: '删除列1' }));
+    fireEvent.click(screen.getByTestId('confirm-delete-column-0'));
+
+    expect(onPatchColumns).toHaveBeenCalledWith([]);
+  });
+
+  it('Table.columns 支持拖动列顺序', () => {
+    const onPatchColumns = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'table-4',
+      component: 'Table',
+      columns: [
+        { title: '姓名', dataIndex: 'name' },
+        { title: '邮箱', dataIndex: 'email' },
+      ],
+    };
+    const dataTransferStore = new Map<string, string>();
+    const dataTransfer = {
+      effectAllowed: '',
+      setData: vi.fn((type: string, value: string) => dataTransferStore.set(type, value)),
+      getData: vi.fn((type: string) => dataTransferStore.get(type) ?? ''),
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={tableContract}
+        onPatchColumns={onPatchColumns}
+        activeTab="props"
+      />,
+    );
+
+    fireEvent.dragStart(screen.getByTestId('table-column-drag-0'), { dataTransfer });
+    fireEvent.drop(screen.getByTestId('table-column-row-1'), { dataTransfer });
+
+    const lastCall = onPatchColumns.mock.calls.at(-1)?.[0] as Array<Record<string, unknown>>;
+    expect(lastCall.map((column) => column.dataIndex)).toEqual(['email', 'name']);
   });
 
   it('Table props JSON 中的 columns 会拆分为 onPatchColumns 回写', () => {
@@ -1526,10 +1630,15 @@ describe('SetterPanel/Props contract-driven controls', () => {
           },
           setter: {
             type: 'typedValue',
-            valueKinds: ['constant', 'template', 'variable', 'json-string', 'json-string-template', 'list-as-map'],
-            columns: [
-              { key: 'key', label: '请求参数名', prop: { type: 'string', default: '' } },
+            valueKinds: [
+              'constant',
+              'template',
+              'variable',
+              'json-string',
+              'json-string-template',
+              'list-as-map',
             ],
+            columns: [{ key: 'key', label: '请求参数名', prop: { type: 'string', default: '' } }],
           },
         },
       }),
@@ -1538,9 +1647,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
       id: 'gateway-query-1',
       component: 'Gateway.Query',
       props: {
-        queryParams: [
-          { key: 'orderId', template: '=params.orderId' },
-        ],
+        queryParams: [{ key: 'orderId', template: '=params.orderId' }],
       },
     };
 
@@ -1572,11 +1679,16 @@ describe('SetterPanel/Props contract-driven controls', () => {
           },
           setter: {
             type: 'typedValue',
-            valueKinds: ['constant', 'template', 'variable', 'json-string', 'json-string-template', 'list-as-map'],
-            allowCustomVariable: false,
-            columns: [
-              { key: 'key', label: '请求参数名', prop: { type: 'string', default: '' } },
+            valueKinds: [
+              'constant',
+              'template',
+              'variable',
+              'json-string',
+              'json-string-template',
+              'list-as-map',
             ],
+            allowCustomVariable: false,
+            columns: [{ key: 'key', label: '请求参数名', prop: { type: 'string', default: '' } }],
           },
         },
       }),
@@ -1634,7 +1746,9 @@ describe('SetterPanel/Props contract-driven controls', () => {
 
     fireEvent.focus(screen.getByLabelText('queryParams'));
     const optionButtons = await screen.findAllByRole('button', { name: /查询结果 \(query\)/ });
-    const queryOption = optionButtons.find((button) => button.className.includes('var-select__menu-item'));
+    const queryOption = optionButtons.find((button) =>
+      button.className.includes('var-select__menu-item'),
+    );
     fireEvent.mouseDown(queryOption!);
 
     expect(onPatchProps).toHaveBeenLastCalledWith({
@@ -1686,8 +1800,12 @@ describe('SetterPanel/Props contract-driven controls', () => {
     render(<Host />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Add' }));
-    fireEvent.change(screen.getByRole('textbox', { name: 'fieldMap-0-key' }), { target: { value: 'statusText' } });
-    fireEvent.change(screen.getByRole('textbox', { name: 'fieldMap-0-value' }), { target: { value: '=state.label' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'fieldMap-0-key' }), {
+      target: { value: 'statusText' },
+    });
+    fireEvent.change(screen.getByRole('textbox', { name: 'fieldMap-0-value' }), {
+      target: { value: '=state.label' },
+    });
 
     expect(onPatchProps).toHaveBeenLastCalledWith({
       fieldMap: { statusText: '=state.label' },
@@ -1735,7 +1853,9 @@ describe('SetterPanel/Props contract-driven controls', () => {
     render(<Host />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Add' }));
-    fireEvent.change(screen.getByRole('textbox', { name: 'ruleRefTableMate-0' }), { target: { value: 'T_DEMO' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'ruleRefTableMate-0' }), {
+      target: { value: 'T_DEMO' },
+    });
 
     expect(onPatchProps).toHaveBeenLastCalledWith({
       ruleRefTableMate: ['T_DEMO'],
@@ -1764,9 +1884,9 @@ describe('SetterPanel/Events watchers', () => {
 
   function findWatcherOption(path: string): HTMLButtonElement {
     const candidates = Array.from(document.querySelectorAll('button'));
-    const button = candidates.find(
-      (node) => node.textContent?.trim().startsWith(path),
-    ) as HTMLButtonElement | undefined;
+    const button = candidates.find((node) => node.textContent?.trim().startsWith(path)) as
+      | HTMLButtonElement
+      | undefined;
     if (!button) {
       throw new Error(`watcher option not found: ${path}`);
     }
@@ -1790,12 +1910,12 @@ describe('SetterPanel/Events watchers', () => {
         allowedCategories={['state']}
         allowMissingSelections={true}
         showTypeHint={false}
-        mapOptionToValue={(option) => (
+        mapOptionToValue={(option) =>
           option.path.startsWith('state.') ? option.path.slice('state.'.length) : option.path
-        )}
-        mapOptionToLabel={(option) => (
+        }
+        mapOptionToLabel={(option) =>
           option.path.startsWith('state.') ? option.path.slice('state.'.length) : option.path
-        )}
+        }
       />,
     );
 
@@ -1987,7 +2107,12 @@ describe('SetterPanel/Events watchers', () => {
       const watcherPatchCall = onPatchSchema.mock.calls
         .map((call) => call[0] as Partial<PageSchema>)
         .reverse()
-        .find((patch) => Array.isArray(patch.watchers) && patch.watchers.length > 0 && Array.isArray(patch.watchers[0]?.watch));
+        .find(
+          (patch) =>
+            Array.isArray(patch.watchers) &&
+            patch.watchers.length > 0 &&
+            Array.isArray(patch.watchers[0]?.watch),
+        );
       expect(watcherPatchCall).toBeTruthy();
       expect(watcherPatchCall?.watchers?.[0]?.watch).toEqual(['state.loading', 'params.values']);
     });
@@ -2031,7 +2156,12 @@ describe('SetterPanel/Events watchers', () => {
       const watcherPatchCall = onPatchSchema.mock.calls
         .map((call) => call[0] as Partial<PageSchema>)
         .reverse()
-        .find((patch) => Array.isArray(patch.watchers) && patch.watchers.length > 0 && Array.isArray(patch.watchers[0]?.watch));
+        .find(
+          (patch) =>
+            Array.isArray(patch.watchers) &&
+            patch.watchers.length > 0 &&
+            Array.isArray(patch.watchers[0]?.watch),
+        );
       expect(watcherPatchCall?.watchers?.[0]?.watch).toEqual(['state.loading']);
     });
   });

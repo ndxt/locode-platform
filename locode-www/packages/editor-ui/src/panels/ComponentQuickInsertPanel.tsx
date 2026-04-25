@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowLeft, Check, Database, Search, Table2 } from 'lucide-react';
+import { ArrowLeft, Check, ChevronDown, Database, Search, Table2 } from 'lucide-react';
 import type {
   ComponentContract,
   ContextValueSchema,
@@ -32,6 +32,132 @@ export interface ComponentQuickInsertPanelProps {
 }
 
 type PanelMode = 'search' | ComponentQuickInsertPresetPanelMode;
+
+interface QuickInsertSelectOption {
+  value: string;
+  label: string;
+  disabled?: boolean | undefined;
+}
+
+function QuickInsertSelect({
+  value,
+  options,
+  placeholder,
+  emptyOptionLabel,
+  disabled,
+  testId,
+  onChange,
+}: {
+  value: string;
+  options: QuickInsertSelectOption[];
+  placeholder: string;
+  emptyOptionLabel?: string | undefined;
+  disabled?: boolean | undefined;
+  testId: string;
+  onChange: (value: string) => void;
+}) {
+  const [open, setOpen] = React.useState(false);
+  const rootRef = React.useRef<HTMLDivElement | null>(null);
+  const listboxId = React.useId();
+  const selectedOption = options.find((option) => option.value === value);
+  const listOptions = emptyOptionLabel
+    ? [{ value: '', label: emptyOptionLabel }, ...options]
+    : options;
+  const canOpen = !disabled && listOptions.some((option) => !option.disabled);
+
+  React.useEffect(() => {
+    if (!open) {
+      return undefined;
+    }
+
+    const handlePointerDown = (event: MouseEvent) => {
+      if (!rootRef.current?.contains(event.target as Node)) {
+        setOpen(false);
+      }
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setOpen(false);
+      }
+    };
+
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [open]);
+
+  const commitValue = (nextValue: string) => {
+    onChange(nextValue);
+    setOpen(false);
+  };
+
+  return (
+    <div ref={rootRef} className="relative min-w-0">
+      <button
+        type="button"
+        data-testid={testId}
+        role="combobox"
+        aria-expanded={open}
+        aria-controls={listboxId}
+        aria-haspopup="listbox"
+        disabled={disabled}
+        onClick={() => {
+          if (canOpen) {
+            setOpen((current) => !current);
+          }
+        }}
+        onKeyDown={(event) => {
+          if (
+            (event.key === 'ArrowDown' || event.key === 'Enter' || event.key === ' ') &&
+            canOpen
+          ) {
+            event.preventDefault();
+            setOpen(true);
+          }
+        }}
+        className="flex h-7 w-full min-w-0 items-center justify-between gap-2 rounded border border-border-ide bg-bg-panel px-2 text-left text-[11px] leading-[14px] text-text-primary outline-none hover:border-border-ide/80 focus:border-primary focus:ring-1 focus:ring-primary/20 disabled:cursor-not-allowed disabled:text-text-muted"
+      >
+        <span className={selectedOption ? 'min-w-0 truncate' : 'min-w-0 truncate text-text-muted'}>
+          {selectedOption?.label ?? placeholder}
+        </span>
+        <ChevronDown
+          size={13}
+          className={`shrink-0 text-text-secondary transition-transform ${open ? 'rotate-180' : ''}`}
+        />
+      </button>
+      {open ? (
+        <div
+          id={listboxId}
+          role="listbox"
+          className="absolute left-0 right-0 top-full z-50 mt-1 max-h-[132px] overflow-y-auto rounded border border-border-ide bg-bg-panel py-0.5 text-[11px] leading-[14px] text-text-primary shadow-xl"
+        >
+          {listOptions.map((option) => {
+            const selected = option.value === value;
+            return (
+              <button
+                key={option.value || '__empty__'}
+                type="button"
+                role="option"
+                aria-selected={selected}
+                disabled={option.disabled}
+                onClick={() => commitValue(option.value)}
+                className={`flex min-h-6 w-full items-center justify-between gap-2 px-2 py-1 text-left outline-none ${
+                  selected ? 'bg-primary text-white' : 'hover:bg-text-primary/[0.06]'
+                } disabled:cursor-not-allowed disabled:text-text-muted`}
+              >
+                <span className="min-w-0 truncate">{option.label}</span>
+                {selected ? <Check size={12} className="shrink-0" /> : null}
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
+    </div>
+  );
+}
 
 function isEnumPrimitiveValue(value: unknown): value is string | number | boolean {
   return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean';
@@ -315,27 +441,23 @@ function TableQuickInsertConfig({
           <span className="text-[11px] font-medium text-text-secondary">
             {t('quickInsert.tableConfig.metadata')}
           </span>
-          <select
-            data-testid="table-quick-insert-metadata"
+          <QuickInsertSelect
             value={selectedTableId}
-            onChange={(event) => setSelectedTableId(event.target.value)}
-            className="h-9 w-full rounded border border-border-ide bg-bg-panel px-3 text-[12px] outline-none focus:border-primary focus:ring-1 focus:ring-primary/20"
-          >
-            <option value="">
-              {tableOptionsLoading
+            onChange={setSelectedTableId}
+            testId="table-quick-insert-metadata"
+            disabled={tableOptionsLoading}
+            placeholder={String(
+              tableOptionsLoading
                 ? t('quickInsert.tableConfig.loadingMetadata')
-                : t('quickInsert.tableConfig.metadataPlaceholder')}
-            </option>
-            {tableOptions.map((option) => (
-              <option
-                key={String(option.value)}
-                value={String(option.value)}
-                disabled={option.disabled}
-              >
-                {option.groupLabel ? `${option.groupLabel} / ${option.label}` : option.label}
-              </option>
-            ))}
-          </select>
+                : t('quickInsert.tableConfig.metadataPlaceholder'),
+            )}
+            emptyOptionLabel={String(t('quickInsert.tableConfig.metadataPlaceholder'))}
+            options={tableOptions.map((option) => ({
+              value: String(option.value),
+              label: option.groupLabel ? `${option.groupLabel} / ${option.label}` : option.label,
+              ...(option.disabled ? { disabled: true } : {}),
+            }))}
+          />
         </label>
 
         {tableOptionsError ? (
@@ -401,7 +523,7 @@ function TableQuickInsertConfig({
                 value={fieldSearch}
                 onChange={(event) => setFieldSearch(event.target.value)}
                 placeholder={String(t('quickInsert.tableConfig.searchFields'))}
-                className="h-8 w-full rounded border border-border-ide bg-bg-sidebar pl-8 pr-2 text-[12px] outline-none focus:border-primary"
+                className="h-7 w-full rounded border border-border-ide bg-bg-sidebar pl-8 pr-2 text-[11px] outline-none focus:border-primary"
               />
             </div>
             <div className="scrollbar-hide min-h-0 flex-1 overflow-y-auto p-1.5">
@@ -467,21 +589,19 @@ function TableQuickInsertConfig({
               <span className="text-[11px] font-medium text-text-secondary">
                 {t('quickInsert.tableConfig.rowKey')}
               </span>
-              <select
-                data-testid="table-quick-insert-row-key"
+              <QuickInsertSelect
                 value={preview?.rowKey ?? rowKey}
-                onChange={(event) => setRowKey(event.target.value)}
+                onChange={setRowKey}
                 disabled={selectedFieldKeyList.length === 0}
-                className="h-9 w-full rounded border border-border-ide bg-bg-panel px-3 text-[12px] outline-none focus:border-primary disabled:text-text-muted"
-              >
-                {metadataFields
+                testId="table-quick-insert-row-key"
+                placeholder={String(t('quickInsert.tableConfig.rowKey'))}
+                options={metadataFields
                   .filter((field) => selectedFieldKeys.has(field.key))
-                  .map((field) => (
-                    <option key={field.key} value={field.key}>
-                      {field.key}
-                    </option>
-                  ))}
-              </select>
+                  .map((field) => ({
+                    value: field.key,
+                    label: field.key,
+                  }))}
+              />
             </label>
             <div className="min-h-0 flex-1 rounded border border-border-ide bg-bg-panel p-3">
               <div className="mb-3 flex items-center gap-2">

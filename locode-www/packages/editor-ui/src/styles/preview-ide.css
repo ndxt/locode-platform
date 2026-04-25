@@ -312,6 +312,17 @@ body {
   background-color: var(--bg-canvas);
 }
 
+.shenbi-setter-panel {
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.shenbi-setter-panel :where(input, select, textarea, button) {
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 16px;
+}
+
 /* Scrollbar Styles */
 ::-webkit-scrollbar {
   width: 10px;

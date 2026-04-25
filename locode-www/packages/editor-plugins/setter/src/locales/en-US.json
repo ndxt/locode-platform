@@ -414,7 +414,10 @@
     "fieldAriaLabel": "Column {{index}} Field",
     "keyAriaLabel": "Column {{index}} Key",
     "widthAriaLabel": "Column {{index}} Width",
-    "alignAriaLabel": "Column {{index}} Align"
+    "alignAriaLabel": "Column {{index}} Align",
+    "dragAriaLabel": "Drag column {{index}} to reorder",
+    "deleteColumnAriaLabel": "Delete column {{index}}",
+    "deleteConfirm": "Delete column {{index}}?"
   },
   "validation": {
     "required": "Required Validation",
@@ -453,7 +456,8 @@
     "editHint": "Editable fields: if / show / loop. Set to null to remove logic."
   },
   "common": {
-    "reset": "Reset"
+    "reset": "Reset",
+    "cancel": "Cancel"
   },
   "typedValue": {
     "kind": "Value Type",

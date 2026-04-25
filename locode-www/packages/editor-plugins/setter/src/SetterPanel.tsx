@@ -20,14 +20,10 @@ import {
 } from '@shenbi/schema';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
 import { i18n, useTranslation } from '@shenbi/i18n';
-import {
-  ExpressionInput,
-  MethodBindInput,
-  VariableSelectInput,
-} from '@shenbi/expression-input';
+import { ExpressionInput, MethodBindInput, VariableSelectInput } from '@shenbi/expression-input';
 import type { VariableOption } from '@shenbi/expression-input';
 import { getPluginStorageAccess } from '@shenbi/editor-plugin-api';
-import { ArrowRight, CircleHelp, Code, Link2, Plus, Trash2 } from 'lucide-react';
+import { ArrowRight, CircleHelp, Code, GripVertical, Link2, Plus, Trash2 } from 'lucide-react';
 
 export interface SetterPanelProps {
   selectedNode?: SchemaNode;
@@ -66,8 +62,10 @@ export function SetterPanel({
   currentFileId,
   showLogicSection = true,
 }: SetterPanelProps) {
+  let panel: React.ReactNode = null;
+
   if (activeTab === 'props') {
-    return (
+    panel = (
       <PropsSetter
         {...(selectedNode ? { selectedNode } : {})}
         {...(contract ? { contract } : {})}
@@ -83,17 +81,15 @@ export function SetterPanel({
         showLogicSection={showLogicSection}
       />
     );
-  }
-  if (activeTab === 'style') {
-    return (
+  } else if (activeTab === 'style') {
+    panel = (
       <StyleSetter
         {...(selectedNode ? { selectedNode } : {})}
         {...(onPatchStyle ? { onPatchStyle } : {})}
       />
     );
-  }
-  if (activeTab === 'events') {
-    return (
+  } else if (activeTab === 'events') {
+    panel = (
       <EventSetter
         {...(selectedNode ? { selectedNode } : {})}
         {...(contract ? { contract } : {})}
@@ -102,10 +98,8 @@ export function SetterPanel({
         {...(onPatchEvents ? { onPatchEvents } : {})}
       />
     );
-  }
-
-  if (activeTab === 'logic') {
-    return (
+  } else if (activeTab === 'logic') {
+    panel = (
       <LogicSetter
         {...(selectedNode ? { selectedNode } : {})}
         {...(onPatchLogic ? { onPatchLogic } : {})}
@@ -113,8 +107,7 @@ export function SetterPanel({
     );
   }
 
-
-  return null;
+  return panel ? <div className="shenbi-setter-panel h-full min-h-0">{panel}</div> : null;
 }
 
 function formatValue(value: unknown, fallback: unknown): string {
@@ -141,19 +134,16 @@ function formatChildrenValue(value: unknown, fallback: unknown): string {
 
 function isEditableChildrenValue(value: unknown): boolean {
   return (
-    value === undefined
-    || value === null
-    || typeof value === 'string'
-    || typeof value === 'number'
-    || typeof value === 'boolean'
-    || (Array.isArray(value) && value.length === 0)
+    value === undefined ||
+    value === null ||
+    typeof value === 'string' ||
+    typeof value === 'number' ||
+    typeof value === 'boolean' ||
+    (Array.isArray(value) && value.length === 0)
   );
 }
 
-function shouldShowChildrenField(
-  selectedNode: SchemaNode,
-  contract: ComponentContract,
-): boolean {
+function shouldShowChildrenField(selectedNode: SchemaNode, contract: ComponentContract): boolean {
   if (!contract.children) {
     return false;
   }
@@ -161,9 +151,9 @@ function shouldShowChildrenField(
     return true;
   }
   return (
-    contract.componentType === 'Button'
-    && contract.children.type === 'mixed'
-    && isEditableChildrenValue(selectedNode.children)
+    contract.componentType === 'Button' &&
+    contract.children.type === 'mixed' &&
+    isEditableChildrenValue(selectedNode.children)
   );
 }
 
@@ -218,12 +208,17 @@ function parseValueByContractType(raw: unknown, contractProp: ContractProp): unk
     try {
       parsed = JSON.parse(trimmed) as unknown;
     } catch {
-      throw new Error(i18n.t('pluginSetter:errors.mustBeArrayJsonForType', { type: contractProp.type }));
+      throw new Error(
+        i18n.t('pluginSetter:errors.mustBeArrayJsonForType', { type: contractProp.type }),
+      );
     }
     if (contractProp.type === 'array' && !Array.isArray(parsed)) {
       throw new Error(i18n.t('pluginSetter:errors.mustBeArrayJson'));
     }
-    if (contractProp.type === 'object' && (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))) {
+    if (
+      contractProp.type === 'object' &&
+      (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))
+    ) {
       throw new Error(i18n.t('pluginSetter:errors.mustBeObjectJson'));
     }
     return parsed;
@@ -251,10 +246,16 @@ type EnumPrimitiveValue = string | number | boolean;
 type ContractStructuredColumn = NonNullable<ContractPropSetterConfig['columns']>[number];
 
 const EMPTY_CONTRACT_PROPS: Record<string, ContractProp> = {};
+const SETTER_CONTROL_CLASS =
+  'h-6 rounded border px-2 text-[12px] font-normal leading-4 text-text-primary focus:outline-none focus:ring-1';
+const SETTER_TEXT_CONTROL_CLASS = `${SETTER_CONTROL_CLASS} bg-bg-canvas`;
+const SETTER_SELECT_CONTROL_CLASS = `${SETTER_CONTROL_CLASS} bg-bg-canvas appearance-none`;
+const TABLE_COLUMN_INPUT_CLASS =
+  'h-[22px] min-w-0 rounded border border-border-ide bg-bg-canvas px-1.5 text-[12px] font-normal leading-4';
+const TABLE_COLUMN_SELECT_CLASS =
+  'h-[22px] min-w-0 rounded border border-border-ide bg-bg-canvas px-1 text-[12px] font-normal leading-4';
 
-type HiddenResetAction =
-  | { type: 'set'; value: unknown }
-  | { type: 'remove' };
+type HiddenResetAction = { type: 'set'; value: unknown } | { type: 'remove' };
 
 interface SelectOption {
   domValue: string;
@@ -270,25 +271,29 @@ function isEnumPrimitiveValue(value: unknown): value is EnumPrimitiveValue {
 
 function isContractEnumOption(value: unknown): value is ContractEnumOption {
   return Boolean(
-    value
-    && typeof value === 'object'
-    && 'value' in value
-    && isEnumPrimitiveValue((value as { value?: unknown }).value),
+    value &&
+    typeof value === 'object' &&
+    'value' in value &&
+    isEnumPrimitiveValue((value as { value?: unknown }).value),
   );
 }
 
 function isCommandEnumOption(value: unknown): value is ContractCommandEnumOption {
   return Boolean(
-    value
-    && typeof value === 'object'
-    && 'value' in value
-    && isEnumPrimitiveValue((value as { value?: unknown }).value)
-    && typeof (value as { label?: unknown }).label === 'string',
+    value &&
+    typeof value === 'object' &&
+    'value' in value &&
+    isEnumPrimitiveValue((value as { value?: unknown }).value) &&
+    typeof (value as { label?: unknown }).label === 'string',
   );
 }
 
 function normalizeCommandEnumResult(value: unknown): ContractCommandEnumResult {
-  if (!value || typeof value !== 'object' || !Array.isArray((value as { options?: unknown[] }).options)) {
+  if (
+    !value ||
+    typeof value !== 'object' ||
+    !Array.isArray((value as { options?: unknown[] }).options)
+  ) {
     throw new Error(i18n.t('errors.commandEnumInvalidResult'));
   }
   return {
@@ -335,13 +340,16 @@ function shouldUseExpressionEditor(contractProp: ContractProp, currentValue: unk
     return true;
   }
   return Boolean(
-    contractProp.allowExpression
-    && typeof currentValue === 'string'
-    && isExpressionLiteral(currentValue)
+    contractProp.allowExpression &&
+    typeof currentValue === 'string' &&
+    isExpressionLiteral(currentValue),
   );
 }
 
-function resolvePropControlType(contractProp: ContractProp, currentValue: unknown): PropControlType {
+function resolvePropControlType(
+  contractProp: ContractProp,
+  currentValue: unknown,
+): PropControlType {
   const setter = normalizeSetterConfig(contractProp);
   if (setter?.type === 'enum' || setter?.type === 'commandEnum') {
     return 'select';
@@ -349,15 +357,22 @@ function resolvePropControlType(contractProp: ContractProp, currentValue: unknow
   if (setter?.type === 'textarea' || setter?.type === 'json') {
     return 'textarea';
   }
-  if (setter?.type === 'text' || setter?.type === 'expression' || setter?.type === 'variable' || setter?.type === 'rightValue') {
-    return 'input';
-  }
   if (
-    shouldUseExpressionEditor(contractProp, currentValue)
+    setter?.type === 'text' ||
+    setter?.type === 'expression' ||
+    setter?.type === 'variable' ||
+    setter?.type === 'rightValue'
   ) {
     return 'input';
   }
-  if (contractProp.type === 'enum' && Array.isArray(contractProp.enum) && contractProp.enum.length > 0) {
+  if (shouldUseExpressionEditor(contractProp, currentValue)) {
+    return 'input';
+  }
+  if (
+    contractProp.type === 'enum' &&
+    Array.isArray(contractProp.enum) &&
+    contractProp.enum.length > 0
+  ) {
     return 'select';
   }
   if (contractProp.type === 'boolean') {
@@ -375,13 +390,13 @@ function resolvePropControlType(contractProp: ContractProp, currentValue: unknow
 function isCustomStructuredSetter(contractProp: ContractProp): boolean {
   const setterType = normalizeSetterConfig(contractProp)?.type;
   return (
-    setterType === 'typedValue'
-    || setterType === 'variable'
-    || setterType === 'rightValue'
-    || setterType === 'keyValueList'
-    || setterType === 'objectList'
-    || setterType === 'mapTable'
-    || setterType === 'stringList'
+    setterType === 'typedValue' ||
+    setterType === 'variable' ||
+    setterType === 'rightValue' ||
+    setterType === 'keyValueList' ||
+    setterType === 'objectList' ||
+    setterType === 'mapTable' ||
+    setterType === 'stringList'
   );
 }
 
@@ -508,13 +523,18 @@ function getRequiredRuleMessage(rulesValue: unknown): string {
   return typeof requiredRule?.message === 'string' ? requiredRule.message : '';
 }
 
-function updateRulesRequired(rulesValue: unknown, required: boolean, requiredMessage?: string): RuleObject[] {
+function updateRulesRequired(
+  rulesValue: unknown,
+  required: boolean,
+  requiredMessage?: string,
+): RuleObject[] {
   const rules = normalizeRules(rulesValue);
   if (required) {
     if (rules.some((rule) => rule.required === true)) {
       return rules;
     }
-    const message = requiredMessage?.trim() || i18n.t('pluginSetter:validation.requiredDefaultMessage');
+    const message =
+      requiredMessage?.trim() || i18n.t('pluginSetter:validation.requiredDefaultMessage');
     return [{ required: true, message }, ...rules];
   }
 
@@ -613,22 +633,23 @@ function PropsSetter({
     [contract],
   );
 
-  const propsForVisibility = useMemo(
-    () => getNodePropsForVisibility(selectedNode),
-    [selectedNode],
+  const propsForVisibility = useMemo(() => getNodePropsForVisibility(selectedNode), [selectedNode]);
+
+  const propVisibilityContext = useMemo<ContractPropVisibilityContext>(
+    () => ({
+      props: propsForVisibility,
+      propsMeta: propsRecord,
+      defaultScope: 'props',
+      ...(schema ? { document: schema as unknown as Record<string, unknown> } : {}),
+    }),
+    [propsForVisibility, propsRecord, schema],
   );
 
-  const propVisibilityContext = useMemo<ContractPropVisibilityContext>(() => ({
-    props: propsForVisibility,
-    propsMeta: propsRecord,
-    defaultScope: 'props',
-    ...(schema ? { document: schema as unknown as Record<string, unknown> } : {}),
-  }), [propsForVisibility, propsRecord, schema]);
-
   const visiblePropEntries = useMemo(
-    () => orderedPropEntries.filter(([, propMeta]) => (
-      isContractPropVisible(propMeta, propVisibilityContext)
-    )),
+    () =>
+      orderedPropEntries.filter(([, propMeta]) =>
+        isContractPropVisible(propMeta, propVisibilityContext),
+      ),
     [propVisibilityContext, orderedPropEntries],
   );
 
@@ -636,7 +657,11 @@ function PropsSetter({
     if (!selectedNode || !onPatchProps) {
       return;
     }
-    const resetPatch = buildHiddenResetPatch(orderedPropEntries, selectedNode, propVisibilityContext);
+    const resetPatch = buildHiddenResetPatch(
+      orderedPropEntries,
+      selectedNode,
+      propVisibilityContext,
+    );
     if (Object.keys(resetPatch).length > 0) {
       onPatchProps(resetPatch);
     }
@@ -682,11 +707,7 @@ function PropsSetter({
   };
 
   if (!selectedNode) {
-    return (
-      <div className="p-4 text-[12px] text-text-secondary">
-        {t('panel.selectNodeFirst')}
-      </div>
-    );
+    return <div className="p-4 text-[12px] text-text-secondary">{t('panel.selectNodeFirst')}</div>;
   }
 
   if (!contract) {
@@ -699,82 +720,84 @@ function PropsSetter({
 
   const showChildrenField = shouldShowChildrenField(selectedNode, contract);
   const hasChildrenDefault = Boolean(
-    contract.children
-    && Object.prototype.hasOwnProperty.call(contract.children, 'default'),
+    contract.children && Object.prototype.hasOwnProperty.call(contract.children, 'default'),
   );
   const childrenDefault = hasChildrenDefault ? contract.children?.default : '';
   const patchChildren = onPatchChildren ?? pluginContext?.document?.patchSelectedNode?.children;
 
   return (
-    <div className="flex flex-col gap-4 p-3 text-text-primary">
-      <SetterGroup title={t('panel.currentNode')}>
-        <div className="text-[12px] text-text-secondary break-all">
-          <div>{t('props.component')}：{selectedNode.component}</div>
-          {selectedNode.id ? <div>ID：{selectedNode.id}</div> : null}
+    <div className="flex flex-col gap-3 p-2 text-text-primary">
+      <div className="flex min-w-0 items-center gap-1.5 rounded border border-border-ide/70 bg-bg-canvas px-2 py-1 text-[11px] leading-[15px] text-text-secondary">
+        <span className="shrink-0 text-text-muted">{t('panel.currentNode')}</span>
+        <span className="shrink-0 text-text-primary">{selectedNode.component}</span>
+        {selectedNode.id ? (
+          <span className="min-w-0 truncate" title={selectedNode.id}>
+            ID: {selectedNode.id}
+          </span>
+        ) : null}
+      </div>
+
+      {propEntriesForRender.length === 0 && !showChildrenField ? (
+        <div className="text-[12px] text-text-secondary">{t('empty.noProps')}</div>
+      ) : (
+        <div className="flex flex-col gap-3">
+          {showChildrenField && contract.children ? (
+            <ChildrenField
+              label={contract.children.description ?? '内容'}
+              description={contract.children.description}
+              schema={schema}
+              value={
+                drafts.__children__ ?? formatChildrenValue(selectedNode.children, childrenDefault)
+              }
+              currentValue={selectedNode.children}
+              defaultValue={childrenDefault}
+              hasDefault={hasChildrenDefault}
+              error={fieldErrors.children}
+              readOnly={!patchChildren}
+              onChangeDraft={(next) => {
+                setDrafts((prev) => ({ ...prev, __children__: next }));
+                patchChildren?.(next);
+              }}
+              onCommit={(next) => {
+                patchChildren?.(next);
+                setDrafts((prev) => {
+                  const copy = { ...prev };
+                  delete copy.__children__;
+                  return copy;
+                });
+              }}
+              onReset={() => {
+                patchChildren?.(childrenDefault);
+                setDrafts((prev) => {
+                  const copy = { ...prev };
+                  delete copy.__children__;
+                  return copy;
+                });
+              }}
+            />
+          ) : null}
+
+          {propEntriesForRender.length > 0 ? (
+            <PropsGroup
+              title={t('panel.basicProps')}
+              entries={propEntriesForRender}
+              selectedNode={selectedNode}
+              propsRecord={propsRecord}
+              schema={schema}
+              drafts={drafts}
+              errors={errors}
+              fieldErrors={fieldErrors}
+              pluginContext={pluginContext}
+              variableOptions={variableOptions}
+              currentFileId={currentFileId}
+              onChangeDraft={(propName, next) => {
+                setDrafts((prev) => ({ ...prev, [propName]: next }));
+              }}
+              onCommit={commitPropChange}
+            />
+          ) : null}
         </div>
-      </SetterGroup>
-
-      <SetterGroup title={t('panel.contractProps')}>
-        {propEntriesForRender.length === 0 && !showChildrenField ? (
-          <div className="text-[12px] text-text-secondary">{t('empty.noProps')}</div>
-        ) : (
-          <div className="flex flex-col gap-3">
-            {showChildrenField && contract.children ? (
-              <ChildrenField
-                label={contract.children.description ?? '内容'}
-                description={contract.children.description}
-                schema={schema}
-                value={drafts.__children__ ?? formatChildrenValue(selectedNode.children, childrenDefault)}
-                currentValue={selectedNode.children}
-                defaultValue={childrenDefault}
-                hasDefault={hasChildrenDefault}
-                error={fieldErrors.children}
-                readOnly={!patchChildren}
-                onChangeDraft={(next) => {
-                  setDrafts((prev) => ({ ...prev, __children__: next }));
-                  patchChildren?.(next);
-                }}
-                onCommit={(next) => {
-                  patchChildren?.(next);
-                  setDrafts((prev) => {
-                    const copy = { ...prev };
-                    delete copy.__children__;
-                    return copy;
-                  });
-                }}
-                onReset={() => {
-                  patchChildren?.(childrenDefault);
-                  setDrafts((prev) => {
-                    const copy = { ...prev };
-                    delete copy.__children__;
-                    return copy;
-                  });
-                }}
-              />
-            ) : null}
-
-            {propEntriesForRender.length > 0 ? (
-              <PropsGroup
-                title={t('panel.basicProps')}
-                entries={propEntriesForRender}
-                selectedNode={selectedNode}
-                propsRecord={propsRecord}
-                schema={schema}
-                drafts={drafts}
-                errors={errors}
-                fieldErrors={fieldErrors}
-                pluginContext={pluginContext}
-                variableOptions={variableOptions}
-                currentFileId={currentFileId}
-                onChangeDraft={(propName, next) => {
-                  setDrafts((prev) => ({ ...prev, [propName]: next }));
-                }}
-                onCommit={commitPropChange}
-              />
-            ) : null}
-          </div>
-        )}
-      </SetterGroup>
+      )}
 
       {showLogicSection ? (
         <LogicSetter selectedNode={selectedNode} {...(onPatchLogic ? { onPatchLogic } : {})} />
@@ -798,7 +821,10 @@ function PropsSetter({
               onBlur={(event) => {
                 try {
                   const patch = parsePropsPatch(event.target.value);
-                  if (selectedNode.component === 'Table' && Object.prototype.hasOwnProperty.call(patch, 'columns')) {
+                  if (
+                    selectedNode.component === 'Table' &&
+                    Object.prototype.hasOwnProperty.call(patch, 'columns')
+                  ) {
                     const columnsValue = patch.columns;
                     if (!Array.isArray(columnsValue)) {
                       throw new Error(t('errors.propsColumnsMustBeArray'));
@@ -813,16 +839,17 @@ function PropsSetter({
                   }
                   setPropsJsonError(undefined);
                 } catch (err) {
-                  const message = err instanceof Error ? err.message : t('errors.propsJsonParseFailed');
+                  const message =
+                    err instanceof Error ? err.message : t('errors.propsJsonParseFailed');
                   setPropsJsonError(message);
                 }
               }}
               className="w-full min-h-[140px] bg-bg-canvas border border-border-ide rounded px-2 py-1 text-[11px] font-mono text-text-primary focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/20"
             />
-            {propsJsonError ? <div className="text-[11px] text-red-400">{propsJsonError}</div> : null}
-            <div className="text-[11px] text-text-secondary">
-              {t('props.batchEditHint')}
-            </div>
+            {propsJsonError ? (
+              <div className="text-[11px] text-red-400">{propsJsonError}</div>
+            ) : null}
+            <div className="text-[11px] text-text-secondary">{t('props.batchEditHint')}</div>
           </div>
         ) : null}
       </SetterGroup>
@@ -913,11 +940,8 @@ function PropsGroup({
     () => (pluginContext ? getPluginStorageAccess(pluginContext) : undefined),
     [pluginContext],
   );
-  const parentProps = useMemo(
-    () => getNodePropsForVisibility(selectedNode),
-    [selectedNode],
-  );
-  const documentValues = schema ? schema as unknown as Record<string, unknown> : undefined;
+  const parentProps = useMemo(() => getNodePropsForVisibility(selectedNode), [selectedNode]);
+  const documentValues = schema ? (schema as unknown as Record<string, unknown>) : undefined;
 
   return (
     <div className="flex flex-col gap-2">
@@ -925,12 +949,12 @@ function PropsGroup({
       <div className="flex flex-col gap-2">
         {entries.map(([propName, propMeta]) => {
           const currentValue = getNodePropCurrentValue(selectedNode, propName, propMeta.default);
-          const canReset = propMeta.default !== undefined && !isSameValue(currentValue, propMeta.default);
-          const isFormItemRulesField = (
-            selectedNode.component === 'Form.Item'
-            && propName === 'rules'
-            && !(typeof currentValue === 'string' && isExpressionLiteral(currentValue))
-          );
+          const canReset =
+            propMeta.default !== undefined && !isSameValue(currentValue, propMeta.default);
+          const isFormItemRulesField =
+            selectedNode.component === 'Form.Item' &&
+            propName === 'rules' &&
+            !(typeof currentValue === 'string' && isExpressionLiteral(currentValue));
           if (isFormItemRulesField) {
             const error = errors[propName] ?? fieldErrors[propName];
             return (
@@ -968,9 +992,8 @@ function PropsGroup({
                     }
                   }}
                   onCommit={(next) => {
-                    const nextName = typeof next === 'string'
-                      ? parseFormItemName(next, currentValue)
-                      : next;
+                    const nextName =
+                      typeof next === 'string' ? parseFormItemName(next, currentValue) : next;
                     onCommit(propName, propMeta, nextName);
                   }}
                 />
@@ -1002,17 +1025,20 @@ function PropsGroup({
                   allowMissingSelections={true}
                   showTypeHint={false}
                   optionFilter={(option) => {
-                    if (currentFileId && (option.rawValue === currentFileId || option.path === `page.${currentFileId}`)) {
+                    if (
+                      currentFileId &&
+                      (option.rawValue === currentFileId || option.path === `page.${currentFileId}`)
+                    ) {
                       return false;
                     }
                     return true;
                   }}
-                  mapOptionToValue={(option) => (
-                    option.path.startsWith('page.') ? option.path.slice('page.'.length) : option.rawValue ?? option.path
-                  )}
-                  mapOptionToLabel={(option) => (
-                    option.label ?? option.rawValue ?? option.path
-                  )}
+                  mapOptionToValue={(option) =>
+                    option.path.startsWith('page.')
+                      ? option.path.slice('page.'.length)
+                      : (option.rawValue ?? option.path)
+                  }
+                  mapOptionToLabel={(option) => option.label ?? option.rawValue ?? option.path}
                   onChange={(nextValue) => {
                     onChangeDraft(propName, nextValue);
                     onCommit(propName, propMeta, nextValue);
@@ -1053,7 +1079,9 @@ function PropsGroup({
                   {...(documentValues ? { documentValues } : {})}
                   variableOptions={variableOptions}
                   canReset={canReset}
-                  onReset={canReset ? () => onCommit(propName, propMeta, propMeta.default) : undefined}
+                  onReset={
+                    canReset ? () => onCommit(propName, propMeta, propMeta.default) : undefined
+                  }
                   onCommit={(next) => onCommit(propName, propMeta, next)}
                 />
                 {error ? <div className="text-[11px] text-red-400">{error}</div> : null}
@@ -1220,15 +1248,18 @@ function resolveTypedValueKinds(
   setter: ContractPropSetterConfig | undefined,
 ): SupportedTypedValueKind[] {
   const configuredKinds = setter?.valueKinds ?? ['constant', 'template', 'variable'];
-  const supportedKinds = configuredKinds.filter((kind): kind is SupportedTypedValueKind => (
-    kind === 'constant'
-    || kind === 'template'
-    || kind === 'variable'
-    || kind === 'json-string'
-    || kind === 'json-string-template'
-    || kind === 'list-as-map'
-  ));
-  return supportedKinds.length > 0 ? Array.from(new Set(supportedKinds)) : ['constant', 'template', 'variable'];
+  const supportedKinds = configuredKinds.filter(
+    (kind): kind is SupportedTypedValueKind =>
+      kind === 'constant' ||
+      kind === 'template' ||
+      kind === 'variable' ||
+      kind === 'json-string' ||
+      kind === 'json-string-template' ||
+      kind === 'list-as-map',
+  );
+  return supportedKinds.length > 0
+    ? Array.from(new Set(supportedKinds))
+    : ['constant', 'template', 'variable'];
 }
 
 function resolveTypedValueKind(
@@ -1236,10 +1267,10 @@ function resolveTypedValueKind(
   supportedKinds: SupportedTypedValueKind[],
 ): SupportedTypedValueKind {
   if (
-    isRecord(value)
-    && value.__type__ === 'list-as-map'
-    && Array.isArray(value.value)
-    && supportedKinds.includes('list-as-map')
+    isRecord(value) &&
+    value.__type__ === 'list-as-map' &&
+    Array.isArray(value.value) &&
+    supportedKinds.includes('list-as-map')
   ) {
     return 'list-as-map';
   }
@@ -1252,13 +1283,17 @@ function resolveTypedValueKind(
   if (isRecord(value) && value.__type__ === 'variable' && supportedKinds.includes('variable')) {
     return 'variable';
   }
-  if (isRecord(value) && value.__type__ === 'json-string' && supportedKinds.includes('json-string')) {
+  if (
+    isRecord(value) &&
+    value.__type__ === 'json-string' &&
+    supportedKinds.includes('json-string')
+  ) {
     return 'json-string';
   }
   if (
-    isRecord(value)
-    && value.__type__ === 'json-string-template'
-    && supportedKinds.includes('json-string-template')
+    isRecord(value) &&
+    value.__type__ === 'json-string-template' &&
+    supportedKinds.includes('json-string-template')
   ) {
     return 'json-string-template';
   }
@@ -1303,11 +1338,12 @@ function buildTypedDirectValuePayload(
 }
 
 function normalizeTypedValueListAsMapRows(value: unknown): TypedValueListAsMapRow[] {
-  const rawRows = isRecord(value) && value.__type__ === 'list-as-map' && Array.isArray(value.value)
-    ? value.value
-    : Array.isArray(value)
-      ? value
-      : [];
+  const rawRows =
+    isRecord(value) && value.__type__ === 'list-as-map' && Array.isArray(value.value)
+      ? value.value
+      : Array.isArray(value)
+        ? value
+        : [];
 
   return rawRows.map((entry) => {
     if (!isRecord(entry)) {
@@ -1322,7 +1358,11 @@ function normalizeTypedValueListAsMapRows(value: unknown): TypedValueListAsMapRo
       } satisfies TypedValueListAsMapRow;
     }
 
-    if (isRecord(entry.value) && entry.value.__type__ === 'variable' && typeof entry.value.value === 'string') {
+    if (
+      isRecord(entry.value) &&
+      entry.value.__type__ === 'variable' &&
+      typeof entry.value.value === 'string'
+    ) {
       return {
         key: typeof entry.key === 'string' ? entry.key : '',
         kind: 'variable',
@@ -1330,7 +1370,11 @@ function normalizeTypedValueListAsMapRows(value: unknown): TypedValueListAsMapRo
       } satisfies TypedValueListAsMapRow;
     }
 
-    if (isRecord(entry.value) && entry.value.__type__ === 'template' && typeof entry.value.value === 'string') {
+    if (
+      isRecord(entry.value) &&
+      entry.value.__type__ === 'template' &&
+      typeof entry.value.value === 'string'
+    ) {
       return {
         key: typeof entry.key === 'string' ? entry.key : '',
         kind: 'template',
@@ -1382,11 +1426,12 @@ function normalizeTypedValueVariableOptions(
   if (!normalizedCurrentValue) {
     return options;
   }
-  const hasCurrentValue = options.some((option) => (
-    option.rawValue === normalizedCurrentValue
-    || option.path === normalizedCurrentValue
-    || option.label === normalizedCurrentValue
-  ));
+  const hasCurrentValue = options.some(
+    (option) =>
+      option.rawValue === normalizedCurrentValue ||
+      option.path === normalizedCurrentValue ||
+      option.label === normalizedCurrentValue,
+  );
   if (hasCurrentValue) {
     return options;
   }
@@ -1455,7 +1500,9 @@ function TypedValueField({
   return (
     <div className="flex flex-col gap-2 rounded border border-border-ide p-2 bg-bg-canvas">
       <div className="flex items-center justify-between">
-        <span className="text-[10px] uppercase text-text-secondary">{t(`propLabels.${label}`, label)}</span>
+        <span className="text-[10px] uppercase text-text-secondary">
+          {t(`propLabels.${label}`, label)}
+        </span>
         <div className="flex items-center gap-2">
           {required ? <span className="text-red-400 text-[10px]">*</span> : null}
           {canReset ? (
@@ -1581,15 +1628,16 @@ function TypedValueField({
       {currentKind === 'list-as-map' ? (
         <div className="flex flex-col gap-2 rounded border border-border-ide p-2 bg-bg-sidebar">
           <div className="flex items-center justify-between">
-            <span className="text-[10px] uppercase text-text-secondary">{t('typedValue.kinds.list-as-map')}</span>
+            <span className="text-[10px] uppercase text-text-secondary">
+              {t('typedValue.kinds.list-as-map')}
+            </span>
             {!readOnly ? (
               <button
                 type="button"
                 aria-label={`${propKey}-add`}
-                onClick={() => commitListRows([
-                  ...currentListRows,
-                  createDefaultTypedValueListAsMapRow(),
-                ])}
+                onClick={() =>
+                  commitListRows([...currentListRows, createDefaultTypedValueListAsMapRow()])
+                }
                 className="text-[11px] text-primary hover:text-blue-300"
               >
                 Add
@@ -1600,11 +1648,14 @@ function TypedValueField({
             <div className="text-[11px] text-text-secondary">{t('typedValue.listAsMap.empty')}</div>
           ) : null}
           {currentListRows.map((row, rowIndex) => {
-            const rowVariableOptions = normalizeTypedValueVariableOptions(variableOptions, row.rawValue);
+            const rowVariableOptions = normalizeTypedValueVariableOptions(
+              variableOptions,
+              row.rawValue,
+            );
             const commitRow = (patch: Partial<TypedValueListAsMapRow>) => {
-              const nextRows = currentListRows.map((currentRow, currentIndex) => (
-                currentIndex === rowIndex ? { ...currentRow, ...patch } : currentRow
-              ));
+              const nextRows = currentListRows.map((currentRow, currentIndex) =>
+                currentIndex === rowIndex ? { ...currentRow, ...patch } : currentRow,
+              );
               commitListRows(nextRows);
             };
 
@@ -1694,7 +1745,11 @@ function TypedValueField({
                     type="button"
                     aria-label={`${propKey}-remove-${rowIndex}`}
                     className="self-end text-[11px] text-red-400 hover:text-red-300"
-                    onClick={() => commitListRows(currentListRows.filter((_, currentIndex) => currentIndex !== rowIndex))}
+                    onClick={() =>
+                      commitListRows(
+                        currentListRows.filter((_, currentIndex) => currentIndex !== rowIndex),
+                      )
+                    }
                   >
                     Remove
                   </button>
@@ -1705,7 +1760,11 @@ function TypedValueField({
         </div>
       ) : null}
 
-      {description ? <div className="text-[11px] text-text-secondary">{t(`propDescriptions.${label}`, description)}</div> : null}
+      {description ? (
+        <div className="text-[11px] text-text-secondary">
+          {t(`propDescriptions.${label}`, description)}
+        </div>
+      ) : null}
     </div>
   );
 }
@@ -1808,14 +1867,18 @@ function ContractStructuredField({
         {...(onReset ? { onReset } : {})}
         {...(description ? { description } : {})}
         {...(required ? { required } : {})}
-        onChange={(next) => onCommit({
-          __type__: setterType,
-          value: typeof next === 'string' ? next : String(next ?? ''),
-        })}
-        onCommit={(next) => onCommit({
-          __type__: setterType,
-          value: typeof next === 'string' ? next : String(next ?? ''),
-        })}
+        onChange={(next) =>
+          onCommit({
+            __type__: setterType,
+            value: typeof next === 'string' ? next : String(next ?? ''),
+          })
+        }
+        onCommit={(next) =>
+          onCommit({
+            __type__: setterType,
+            value: typeof next === 'string' ? next : String(next ?? ''),
+          })
+        }
       />
     );
   }
@@ -1848,7 +1911,9 @@ function ContractStructuredField({
             ) : null}
           </div>
         </div>
-        {items.length === 0 ? <div className="text-[11px] text-text-secondary">No items</div> : null}
+        {items.length === 0 ? (
+          <div className="text-[11px] text-text-secondary">No items</div>
+        ) : null}
         {items.map((item, index) => (
           <div key={buildStructuredFieldId(label, index)} className="flex items-center gap-2">
             <input
@@ -1857,7 +1922,9 @@ function ContractStructuredField({
               value={item}
               disabled={readOnly}
               onChange={(event) => {
-                const nextItems = items.map((entry, itemIndex) => itemIndex === index ? event.target.value : entry);
+                const nextItems = items.map((entry, itemIndex) =>
+                  itemIndex === index ? event.target.value : entry,
+                );
                 onCommit(nextItems);
               }}
             />
@@ -1898,10 +1965,15 @@ function ContractStructuredField({
             {!readOnly ? (
               <button
                 type="button"
-                onClick={() => onCommit(Object.fromEntries([
-                  ...entries,
-                  { key: `field${entries.length + 1}`, value: '' },
-                ].map((entry) => [entry.key, entry.value])))}
+                onClick={() =>
+                  onCommit(
+                    Object.fromEntries(
+                      [...entries, { key: `field${entries.length + 1}`, value: '' }].map(
+                        (entry) => [entry.key, entry.value],
+                      ),
+                    ),
+                  )
+                }
                 className="text-[11px] text-primary hover:text-blue-300"
               >
                 Add
@@ -1909,9 +1981,14 @@ function ContractStructuredField({
             ) : null}
           </div>
         </div>
-        {entries.length === 0 ? <div className="text-[11px] text-text-secondary">No mappings</div> : null}
+        {entries.length === 0 ? (
+          <div className="text-[11px] text-text-secondary">No mappings</div>
+        ) : null}
         {entries.map((entry, index) => (
-          <div key={buildStructuredFieldId(label, index)} className="grid grid-cols-[1fr_1fr_auto] gap-2">
+          <div
+            key={buildStructuredFieldId(label, index)}
+            className="grid grid-cols-[1fr_1fr_auto] gap-2"
+          >
             <input
               aria-label={buildStructuredFieldId(label, index, 'key')}
               className="bg-bg-sidebar border border-border-ide rounded px-2 py-1 text-[11px]"
@@ -1919,11 +1996,21 @@ function ContractStructuredField({
               disabled={readOnly}
               placeholder="key"
               onChange={(event) => {
-                const nextEntries = entries.map((current, itemIndex) => itemIndex === index ? {
-                  ...current,
-                  key: event.target.value,
-                } : current);
-                onCommit(Object.fromEntries(nextEntries.filter((item) => item.key.trim()).map((item) => [item.key, item.value])));
+                const nextEntries = entries.map((current, itemIndex) =>
+                  itemIndex === index
+                    ? {
+                        ...current,
+                        key: event.target.value,
+                      }
+                    : current,
+                );
+                onCommit(
+                  Object.fromEntries(
+                    nextEntries
+                      .filter((item) => item.key.trim())
+                      .map((item) => [item.key, item.value]),
+                  ),
+                );
               }}
             />
             <input
@@ -1933,11 +2020,21 @@ function ContractStructuredField({
               disabled={readOnly}
               placeholder="value"
               onChange={(event) => {
-                const nextEntries = entries.map((current, itemIndex) => itemIndex === index ? {
-                  ...current,
-                  value: event.target.value,
-                } : current);
-                onCommit(Object.fromEntries(nextEntries.filter((item) => item.key.trim()).map((item) => [item.key, item.value])));
+                const nextEntries = entries.map((current, itemIndex) =>
+                  itemIndex === index
+                    ? {
+                        ...current,
+                        value: event.target.value,
+                      }
+                    : current,
+                );
+                onCommit(
+                  Object.fromEntries(
+                    nextEntries
+                      .filter((item) => item.key.trim())
+                      .map((item) => [item.key, item.value]),
+                  ),
+                );
               }}
             />
             {!readOnly ? (
@@ -1945,12 +2042,16 @@ function ContractStructuredField({
                 type="button"
                 aria-label={`${label}-remove-${index}`}
                 className="text-[11px] text-red-400 hover:text-red-300"
-                onClick={() => onCommit(Object.fromEntries(
-                  entries
-                    .filter((_, itemIndex) => itemIndex !== index)
-                    .filter((item) => item.key.trim())
-                    .map((item) => [item.key, item.value]),
-                ))}
+                onClick={() =>
+                  onCommit(
+                    Object.fromEntries(
+                      entries
+                        .filter((_, itemIndex) => itemIndex !== index)
+                        .filter((item) => item.key.trim())
+                        .map((item) => [item.key, item.value]),
+                    ),
+                  )
+                }
               >
                 Remove
               </button>
@@ -1995,59 +2096,72 @@ function ContractStructuredField({
         </div>
         {rows.length === 0 ? <div className="text-[11px] text-text-secondary">No rows</div> : null}
         {rows.map((row, rowIndex) => (
-          <div key={buildStructuredFieldId(label, rowIndex)} className="rounded border border-border-ide p-2 bg-bg-sidebar flex flex-col gap-2">
-            {columns.filter((column) => isContractPropVisible(column.prop, {
-              props: parentProps,
-              propsMeta,
-              row,
-              rowMeta,
-              defaultScope: 'row',
-              ...(documentValues ? { document: documentValues } : {}),
-            })).map((column) => {
-              const columnValue = row[column.key] ?? column.prop.default;
-              const columnControlType = resolvePropControlType(column.prop, columnValue);
-              const rawColumnValue = formatValue(columnValue, column.prop.default);
-              const commitRowValue = (next: unknown) => {
-                const nextRows = rows.map((currentRow, currentIndex) => {
-                  if (currentIndex !== rowIndex) {
-                    return currentRow;
-                  }
-                  return {
-                    ...currentRow,
-                    [column.key]: parseValueByContractType(next, column.prop),
-                  };
-                });
-                onCommit(nextRows);
-              };
-              return (
-                <PropertyField
-                  key={column.key}
-                  label={column.label ?? column.key}
-                  propKey={buildStructuredFieldId(label, rowIndex, column.key)}
-                  value={columnControlType === 'checkbox' ? Boolean(columnValue) : rawColumnValue}
-                  schema={schema}
-                  controlType={columnControlType}
-                  isExpression={shouldUseExpressionEditor(column.prop, columnValue)}
-                  readOnly={readOnly || Boolean(normalizeSetterConfig(column.prop)?.readOnly)}
-                  {...(column.prop.description ? { description: column.prop.description } : {})}
-                  {...(column.prop.required ? { required: true } : {})}
-                  options={Array.isArray(column.prop.enum) ? column.prop.enum.map((item) => String(item)) : []}
-                  onChange={(next) => {
-                    if (columnControlType === 'checkbox' || columnControlType === 'select') {
-                      return;
+          <div
+            key={buildStructuredFieldId(label, rowIndex)}
+            className="rounded border border-border-ide p-2 bg-bg-sidebar flex flex-col gap-2"
+          >
+            {columns
+              .filter((column) =>
+                isContractPropVisible(column.prop, {
+                  props: parentProps,
+                  propsMeta,
+                  row,
+                  rowMeta,
+                  defaultScope: 'row',
+                  ...(documentValues ? { document: documentValues } : {}),
+                }),
+              )
+              .map((column) => {
+                const columnValue = row[column.key] ?? column.prop.default;
+                const columnControlType = resolvePropControlType(column.prop, columnValue);
+                const rawColumnValue = formatValue(columnValue, column.prop.default);
+                const commitRowValue = (next: unknown) => {
+                  const nextRows = rows.map((currentRow, currentIndex) => {
+                    if (currentIndex !== rowIndex) {
+                      return currentRow;
                     }
-                    commitRowValue(next);
-                  }}
-                  onCommit={commitRowValue}
-                />
-              );
-            })}
+                    return {
+                      ...currentRow,
+                      [column.key]: parseValueByContractType(next, column.prop),
+                    };
+                  });
+                  onCommit(nextRows);
+                };
+                return (
+                  <PropertyField
+                    key={column.key}
+                    label={column.label ?? column.key}
+                    propKey={buildStructuredFieldId(label, rowIndex, column.key)}
+                    value={columnControlType === 'checkbox' ? Boolean(columnValue) : rawColumnValue}
+                    schema={schema}
+                    controlType={columnControlType}
+                    isExpression={shouldUseExpressionEditor(column.prop, columnValue)}
+                    readOnly={readOnly || Boolean(normalizeSetterConfig(column.prop)?.readOnly)}
+                    {...(column.prop.description ? { description: column.prop.description } : {})}
+                    {...(column.prop.required ? { required: true } : {})}
+                    options={
+                      Array.isArray(column.prop.enum)
+                        ? column.prop.enum.map((item) => String(item))
+                        : []
+                    }
+                    onChange={(next) => {
+                      if (columnControlType === 'checkbox' || columnControlType === 'select') {
+                        return;
+                      }
+                      commitRowValue(next);
+                    }}
+                    onCommit={commitRowValue}
+                  />
+                );
+              })}
             {!readOnly ? (
               <button
                 type="button"
                 aria-label={`${label}-remove-${rowIndex}`}
                 className="self-end text-[11px] text-red-400 hover:text-red-300"
-                onClick={() => onCommit(rows.filter((_, currentIndex) => currentIndex !== rowIndex))}
+                onClick={() =>
+                  onCommit(rows.filter((_, currentIndex) => currentIndex !== rowIndex))
+                }
               >
                 Remove
               </button>
@@ -2139,6 +2253,25 @@ function updateColumnAt(
   return columns.map((column, i) => (i === index ? updater(column) : column));
 }
 
+function moveColumn(columns: ColumnSchema[], fromIndex: number, toIndex: number): ColumnSchema[] {
+  if (
+    fromIndex === toIndex ||
+    fromIndex < 0 ||
+    toIndex < 0 ||
+    fromIndex >= columns.length ||
+    toIndex >= columns.length
+  ) {
+    return columns;
+  }
+  const next = [...columns];
+  const [moved] = next.splice(fromIndex, 1);
+  if (!moved) {
+    return columns;
+  }
+  next.splice(toIndex, 0, moved);
+  return next;
+}
+
 function parseWidthValue(raw: string): number | string | undefined {
   const trimmed = raw.trim();
   if (!trimmed) {
@@ -2155,6 +2288,35 @@ function toEditableColumn(column: ColumnSchema): ColumnSchema {
   return isRecord(column) ? { ...column } : {};
 }
 
+function getColumnFieldValue(column: ColumnSchema): string {
+  if (typeof column.dataIndex === 'string' && column.dataIndex.length > 0) {
+    return column.dataIndex;
+  }
+  return typeof column.key === 'string' ? column.key : '';
+}
+
+function updateColumnFieldValue(column: ColumnSchema, rawValue: string): ColumnSchema {
+  const next = toEditableColumn(column);
+  const fieldValue = rawValue.trim();
+  if (!fieldValue) {
+    delete next.dataIndex;
+    delete next.key;
+    return next;
+  }
+
+  const hasDataIndex = typeof next.dataIndex === 'string' && next.dataIndex.length > 0;
+  const hasKeyOnly = !hasDataIndex && typeof next.key === 'string' && next.key.length > 0;
+  if (hasKeyOnly) {
+    next.key = fieldValue;
+    delete next.dataIndex;
+    return next;
+  }
+
+  next.dataIndex = fieldValue;
+  delete next.key;
+  return next;
+}
+
 function TableColumnsField({
   label,
   columns,
@@ -2165,25 +2327,50 @@ function TableColumnsField({
   onChange: (columns: ColumnSchema[]) => void;
 }) {
   const { t } = useTranslation('pluginSetter');
+  const [draggingIndex, setDraggingIndex] = useState<number | null>(null);
+  const [confirmingDeleteIndex, setConfirmingDeleteIndex] = useState<number | null>(null);
 
   const handleAddColumn = () => {
     const nextIndex = columns.length + 1;
+    setConfirmingDeleteIndex(null);
     onChange([
       ...columns,
       { title: t('columns.columnWithIndex', { index: nextIndex }), dataIndex: `field${nextIndex}` },
     ]);
   };
 
+  const handleDeleteColumn = (index: number) => {
+    setConfirmingDeleteIndex(null);
+    onChange(columns.filter((_, i) => i !== index));
+  };
+
+  const handleDropColumn = (event: React.DragEvent, targetIndex: number) => {
+    event.preventDefault();
+    const rawDragIndex = event.dataTransfer.getData('text/plain');
+    const parsedDragIndex = rawDragIndex.trim() ? Number(rawDragIndex) : Number.NaN;
+    const sourceIndex = Number.isInteger(parsedDragIndex) ? parsedDragIndex : draggingIndex;
+    setDraggingIndex(null);
+    if (sourceIndex == null) {
+      return;
+    }
+    const nextColumns = moveColumn(columns, sourceIndex, targetIndex);
+    if (nextColumns !== columns) {
+      onChange(nextColumns);
+    }
+  };
+
   return (
-    <div className="flex flex-col gap-2 rounded border border-border-ide p-2 bg-bg-canvas">
-      <div className="flex items-center justify-between">
-        <span className="text-[10px] uppercase text-text-secondary">{label}</span>
+    <div className="flex flex-col gap-1.5 rounded border border-border-ide bg-bg-canvas p-1.5">
+      <div className="flex items-center justify-between px-0.5">
+        <span className="text-[9.5px] uppercase text-text-secondary">{label}</span>
         <button
           type="button"
-          className="text-[11px] text-primary hover:text-blue-300"
+          aria-label={t('columns.newColumn')}
+          title={t('columns.newColumn')}
+          className="flex size-6 items-center justify-center rounded text-primary hover:bg-primary/10 hover:text-blue-300"
           onClick={handleAddColumn}
         >
-          {t('columns.newColumn')}
+          <Plus size={14} />
         </button>
       </div>
 
@@ -2191,82 +2378,79 @@ function TableColumnsField({
         <div className="text-[11px] text-text-secondary">{t('empty.noColumns')}</div>
       ) : null}
 
-      <div className="flex flex-col gap-2">
+      <div className="flex flex-col gap-1">
         {columns.map((column, index) => {
           const editable = toEditableColumn(column);
           const title = typeof editable.title === 'string' ? editable.title : '';
-          const dataIndex = typeof editable.dataIndex === 'string' ? editable.dataIndex : '';
-          const key = typeof editable.key === 'string' ? editable.key : '';
+          const fieldValue = getColumnFieldValue(editable);
           const width = editable.width == null ? '' : String(editable.width);
-          const align = editable.align === 'left' || editable.align === 'center' || editable.align === 'right'
-            ? editable.align
-            : '';
+          const align =
+            editable.align === 'left' || editable.align === 'center' || editable.align === 'right'
+              ? editable.align
+              : '';
 
           return (
-            <div key={`col-${index}`} className="rounded border border-border-ide p-2 bg-bg-sidebar">
-              <div className="mb-2 flex items-center justify-between">
-                <span className="text-[11px] text-text-secondary">{t('columns.column')} {index + 1}</span>
-                <button
-                  type="button"
-                  className="text-[11px] text-red-400 hover:text-red-300"
-                  onClick={() => {
-                    onChange(columns.filter((_, i) => i !== index));
-                  }}
-                >
-                  {t('columns.delete')}
-                </button>
-              </div>
-              <div className="grid grid-cols-2 gap-2">
-                <input
-                  aria-label={t('columns.titleAriaLabel', { index: index + 1 })}
-                  className="bg-bg-canvas border border-border-ide rounded px-2 py-1 text-[11px]"
-                  placeholder={t('columns.title')}
-                  value={title}
-                  onChange={(event) => {
-                    onChange(updateColumnAt(columns, index, (prev) => ({
+            <div
+              key={`col-${index}`}
+              data-testid={`table-column-row-${index}`}
+              onDragOver={(event) => event.preventDefault()}
+              onDrop={(event) => handleDropColumn(event, index)}
+              className={`grid grid-cols-[18px_minmax(0,1.35fr)_minmax(0,1fr)_56px_72px_24px] items-center gap-1 rounded border bg-bg-sidebar p-1 transition-colors ${
+                draggingIndex === index ? 'border-primary/60 opacity-70' : 'border-border-ide'
+              }`}
+            >
+              <button
+                type="button"
+                draggable
+                data-testid={`table-column-drag-${index}`}
+                aria-label={t('columns.dragAriaLabel', { index: index + 1 })}
+                title={t('columns.columnWithIndex', { index: index + 1 })}
+                onDragStart={(event) => {
+                  setDraggingIndex(index);
+                  event.dataTransfer.effectAllowed = 'move';
+                  event.dataTransfer.setData('text/plain', String(index));
+                }}
+                onDragEnd={() => setDraggingIndex(null)}
+                className="flex size-6 cursor-grab items-center justify-center rounded text-text-secondary hover:bg-text-primary/[0.06] hover:text-text-primary active:cursor-grabbing"
+              >
+                <GripVertical size={14} />
+              </button>
+              <input
+                aria-label={t('columns.titleAriaLabel', { index: index + 1 })}
+                className={TABLE_COLUMN_INPUT_CLASS}
+                placeholder={t('columns.title')}
+                value={title}
+                onChange={(event) => {
+                  onChange(
+                    updateColumnAt(columns, index, (prev) => ({
                       ...toEditableColumn(prev),
                       title: event.target.value,
-                    })));
-                  }}
-                />
-                <input
-                  aria-label={t('columns.fieldAriaLabel', { index: index + 1 })}
-                  className="bg-bg-canvas border border-border-ide rounded px-2 py-1 text-[11px]"
-                  placeholder="dataIndex"
-                  value={dataIndex}
-                  onChange={(event) => {
-                    onChange(updateColumnAt(columns, index, (prev) => ({
-                      ...toEditableColumn(prev),
-                      dataIndex: event.target.value,
-                    })));
-                  }}
-                />
-                <input
-                  aria-label={t('columns.keyAriaLabel', { index: index + 1 })}
-                  className="bg-bg-canvas border border-border-ide rounded px-2 py-1 text-[11px]"
-                  placeholder="key"
-                  value={key}
-                  onChange={(event) => {
-                    onChange(updateColumnAt(columns, index, (prev) => {
-                      const next = { ...toEditableColumn(prev) };
-                      const nextKey = event.target.value.trim();
-                      if (!nextKey) {
-                        delete next.key;
-                      } else {
-                        next.key = nextKey;
-                      }
-                      return next;
-                    }));
-                  }}
-                />
-                <input
-                  aria-label={t('columns.widthAriaLabel', { index: index + 1 })}
-                  className="bg-bg-canvas border border-border-ide rounded px-2 py-1 text-[11px]"
-                  placeholder="width"
-                  value={width}
-                  onChange={(event) => {
-                    const parsedWidth = parseWidthValue(event.target.value);
-                    onChange(updateColumnAt(columns, index, (prev) => {
+                    })),
+                  );
+                }}
+              />
+              <input
+                aria-label={t('columns.fieldAriaLabel', { index: index + 1 })}
+                className={TABLE_COLUMN_INPUT_CLASS}
+                placeholder={t('columns.field')}
+                value={fieldValue}
+                onChange={(event) => {
+                  onChange(
+                    updateColumnAt(columns, index, (prev) =>
+                      updateColumnFieldValue(prev, event.target.value),
+                    ),
+                  );
+                }}
+              />
+              <input
+                aria-label={t('columns.widthAriaLabel', { index: index + 1 })}
+                className={TABLE_COLUMN_INPUT_CLASS}
+                placeholder={t('columns.width')}
+                value={width}
+                onChange={(event) => {
+                  const parsedWidth = parseWidthValue(event.target.value);
+                  onChange(
+                    updateColumnAt(columns, index, (prev) => {
                       const next = { ...toEditableColumn(prev) };
                       if (parsedWidth === undefined) {
                         delete next.width;
@@ -2274,16 +2458,18 @@ function TableColumnsField({
                         next.width = parsedWidth;
                       }
                       return next;
-                    }));
-                  }}
-                />
-                <select
-                  aria-label={t('columns.alignAriaLabel', { index: index + 1 })}
-                  className="bg-bg-canvas border border-border-ide rounded px-2 py-1 text-[11px] col-span-2"
-                  value={align}
-                  onChange={(event) => {
-                    const nextAlign = event.target.value;
-                    onChange(updateColumnAt(columns, index, (prev) => {
+                    }),
+                  );
+                }}
+              />
+              <select
+                aria-label={t('columns.alignAriaLabel', { index: index + 1 })}
+                className={TABLE_COLUMN_SELECT_CLASS}
+                value={align}
+                onChange={(event) => {
+                  const nextAlign = event.target.value;
+                  onChange(
+                    updateColumnAt(columns, index, (prev) => {
                       const next = { ...toEditableColumn(prev) };
                       if (!nextAlign) {
                         delete next.align;
@@ -2291,15 +2477,51 @@ function TableColumnsField({
                         next.align = nextAlign as 'left' | 'center' | 'right';
                       }
                       return next;
-                    }));
-                  }}
-                >
-                  <option value="">{t('columns.defaultAlign')}</option>
-                  <option value="left">left</option>
-                  <option value="center">center</option>
-                  <option value="right">right</option>
-                </select>
-              </div>
+                    }),
+                  );
+                }}
+              >
+                <option value="">{t('columns.defaultAlign')}</option>
+                <option value="left">left</option>
+                <option value="center">center</option>
+                <option value="right">right</option>
+              </select>
+              <button
+                type="button"
+                aria-label={t('columns.deleteColumnAriaLabel', { index: index + 1 })}
+                title={t('columns.deleteColumnAriaLabel', { index: index + 1 })}
+                className="flex size-6 items-center justify-center rounded text-red-400 hover:bg-red-500/10 hover:text-red-300"
+                onClick={() =>
+                  setConfirmingDeleteIndex((current) => (current === index ? null : index))
+                }
+              >
+                <Trash2 size={13} />
+              </button>
+              {confirmingDeleteIndex === index ? (
+                <div className="col-start-2 col-end-7 mt-0.5 flex flex-col gap-1 rounded border border-red-500/30 bg-red-500/5 px-2 py-1.5">
+                  <div className="text-[11px] leading-[15px] text-red-600 dark:text-red-400">
+                    {t('columns.deleteConfirm', { index: index + 1 })}
+                  </div>
+                  <div className="flex justify-end gap-1.5">
+                    <button
+                      type="button"
+                      data-testid={`cancel-delete-column-${index}`}
+                      className="rounded px-2 py-1 text-[11px] leading-none text-text-secondary hover:bg-text-primary/5"
+                      onClick={() => setConfirmingDeleteIndex(null)}
+                    >
+                      {t('common.cancel')}
+                    </button>
+                    <button
+                      type="button"
+                      data-testid={`confirm-delete-column-${index}`}
+                      className="rounded bg-red-500/10 px-2 py-1 text-[11px] font-medium leading-none text-red-600 hover:bg-red-500/20 dark:text-red-400"
+                      onClick={() => handleDeleteColumn(index)}
+                    >
+                      {t('columns.delete')}
+                    </button>
+                  </div>
+                </div>
+              ) : null}
             </div>
           );
         })}
@@ -2354,9 +2576,7 @@ function StyleSetter({ selectedNode, onPatchStyle }: StyleSetterProps) {
 
   if (!selectedNode) {
     return (
-      <div className="p-4 text-[12px] text-text-secondary">
-        {t('panel.selectNodeFirstCanvas')}
-      </div>
+      <div className="p-4 text-[12px] text-text-secondary">{t('panel.selectNodeFirstCanvas')}</div>
     );
   }
 
@@ -2380,7 +2600,8 @@ function StyleSetter({ selectedNode, onPatchStyle }: StyleSetterProps) {
           className="w-full min-h-[140px] bg-bg-canvas border border-border-ide rounded px-2 py-1 text-[11px] font-mono text-text-primary focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/20"
         />
         {error ? <div className="text-[11px] text-red-400">{error}</div> : null}
-        <div className="text-[11px] text-text-secondary"
+        <div
+          className="text-[11px] text-text-secondary"
           dangerouslySetInnerHTML={{ __html: t('style.supportHint') }}
         />
       </SetterGroup>
@@ -2395,8 +2616,6 @@ interface EventSetterProps {
   onPatchSchema?: (patch: Partial<PageSchema>) => void;
   onPatchEvents?: (patch: Record<string, unknown>) => void;
 }
-
-
 
 function readBoundMethodName(actions: unknown): string {
   if (!Array.isArray(actions) || actions.length !== 1) {
@@ -2504,7 +2723,10 @@ function normalizeWatcherMethod(watcher: WatcherDef): string {
   return '';
 }
 
-function isRootSelection(selectedNode: SchemaNode | undefined, schema: PageSchema | undefined): boolean {
+function isRootSelection(
+  selectedNode: SchemaNode | undefined,
+  schema: PageSchema | undefined,
+): boolean {
   if (!schema || !selectedNode) {
     return !selectedNode;
   }
@@ -2529,7 +2751,13 @@ function hasMethodWriteToPath(methodBody: ActionChain | undefined, sourcePath: s
   });
 }
 
-function EventSetter({ selectedNode, contract, schema, onPatchSchema, onPatchEvents }: EventSetterProps) {
+function EventSetter({
+  selectedNode,
+  contract,
+  schema,
+  onPatchSchema,
+  onPatchEvents,
+}: EventSetterProps) {
   const { t } = useTranslation('pluginSetter');
   const [watcherWarnings, setWatcherWarnings] = useState<string[]>([]);
   const [showPageEvents, setShowPageEvents] = useState(false);
@@ -2609,10 +2837,7 @@ function EventSetter({ selectedNode, contract, schema, onPatchSchema, onPatchEve
       });
     };
 
-    const patchWatcherAt = (
-      index: number,
-      updater: (watcher: WatcherDef) => WatcherDef,
-    ) => {
+    const patchWatcherAt = (index: number, updater: (watcher: WatcherDef) => WatcherDef) => {
       const current = watchers[index] ?? {
         id: `watcher-${Date.now()}-${index}`,
         ...buildWatcherSourcePatch([]),
@@ -2706,7 +2931,10 @@ function EventSetter({ selectedNode, contract, schema, onPatchSchema, onPatchEve
               const sources = normalizeWatcherSources(watcher);
               const methodName = normalizeWatcherMethod(watcher);
               return (
-                <div key={watcherRowKey} className="rounded-lg border border-primary/60 bg-primary/5 overflow-hidden">
+                <div
+                  key={watcherRowKey}
+                  className="rounded-lg border border-primary/60 bg-primary/5 overflow-hidden"
+                >
                   <div className="px-3 py-2 flex flex-col gap-2">
                     <div className="flex items-center min-w-0">
                       <VariableSelectInput
@@ -2771,9 +2999,7 @@ function EventSetter({ selectedNode, contract, schema, onPatchSchema, onPatchEve
               );
             })}
 
-            <div className="text-[12px] text-text-secondary">
-              {t('pageEvents.watchersHint')}
-            </div>
+            <div className="text-[12px] text-text-secondary">{t('pageEvents.watchersHint')}</div>
 
             {watcherWarnings.length > 0 ? (
               <div className="rounded border border-yellow-500/40 bg-yellow-500/10 p-2 text-[11px] text-yellow-300">
@@ -2790,17 +3016,15 @@ function EventSetter({ selectedNode, contract, schema, onPatchSchema, onPatchEve
 
   if (!selectedNode) {
     return (
-      <div className="p-4 text-[12px] text-text-secondary">
-        {t('panel.selectNodeFirstCanvas')}
-      </div>
+      <div className="p-4 text-[12px] text-text-secondary">{t('panel.selectNodeFirstCanvas')}</div>
     );
   }
 
   const eventRecord = selectedNode.events ?? {};
   const contractEventNames = contract?.events ? Object.keys(contract.events) : [];
   const schemaEventNames = Object.keys(eventRecord);
-  const eventNamesUnion = Array.from(new Set([...contractEventNames, ...schemaEventNames])).sort((a, b) =>
-    a.localeCompare(b),
+  const eventNamesUnion = Array.from(new Set([...contractEventNames, ...schemaEventNames])).sort(
+    (a, b) => a.localeCompare(b),
   );
   const hasContractEvents = contractEventNames.length > 0;
 
@@ -2808,7 +3032,9 @@ function EventSetter({ selectedNode, contract, schema, onPatchSchema, onPatchEve
     <div className="flex flex-col gap-3 p-3 text-text-primary">
       <div className="rounded-md border border-border-ide/80 overflow-hidden">
         <div className="px-3 py-2 flex justify-between items-center border-b border-border-ide/60">
-          <span className="text-[12px] font-semibold text-text-secondary uppercase">{t('events.boundEvents')}</span>
+          <span className="text-[12px] font-semibold text-text-secondary uppercase">
+            {t('events.boundEvents')}
+          </span>
           {!hasContractEvents ? (
             <button
               type="button"
@@ -2852,7 +3078,9 @@ function EventSetter({ selectedNode, contract, schema, onPatchSchema, onPatchEve
                         ariaLabel={`${eventName} method bind`}
                         onChange={(method) => {
                           const methodName = method.trim();
-                          const nextChain = methodName ? [{ type: 'callMethod', name: methodName }] : [];
+                          const nextChain = methodName
+                            ? [{ type: 'callMethod', name: methodName }]
+                            : [];
                           onPatchEvents?.({ [eventName]: nextChain });
                         }}
                       />
@@ -2938,9 +3166,7 @@ function LogicSetter({ selectedNode, onPatchLogic }: LogicSetterProps) {
         className="w-full min-h-[140px] bg-bg-canvas border border-border-ide rounded px-2 py-1 text-[11px] font-mono text-text-primary focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/20"
       />
       {error ? <div className="text-[11px] text-red-400">{error}</div> : null}
-      <div className="text-[11px] text-text-secondary">
-        {t('logic.editHint')}
-      </div>
+      <div className="text-[11px] text-text-secondary">{t('logic.editHint')}</div>
     </SetterGroup>
   );
 }
@@ -3084,38 +3310,42 @@ function PropertyField({
   const selectOptions = React.useMemo<SelectOption[]>(() => {
     const normalized = isCommandSelect
       ? commandResult.options.map((item) => ({
-        domValue: encodeEnumDomValue(item.value),
-        rawValue: item.value,
-        label: item.label,
-        ...(item.groupLabel ? { groupLabel: item.groupLabel } : {}),
-        ...(item.disabled === true ? { disabled: true } : {}),
-      }))
+          domValue: encodeEnumDomValue(item.value),
+          rawValue: item.value,
+          label: item.label,
+          ...(item.groupLabel ? { groupLabel: item.groupLabel } : {}),
+          ...(item.disabled === true ? { disabled: true } : {}),
+        }))
       : Array.isArray(options)
         ? options.flatMap((item) => {
-          if (isContractEnumOption(item)) {
-            const rawValue = item.value;
-            const fallbackLabel = item.label ?? String(rawValue);
-            return [{
-              domValue: encodeEnumDomValue(rawValue),
-              rawValue,
-              label: t(`propEnumLabels.${propKey ?? label}.${String(rawValue)}`, fallbackLabel),
-            }];
-          }
-          if (isEnumPrimitiveValue(item)) {
-            return [{
-              domValue: encodeEnumDomValue(item),
-              rawValue: item,
-              label: t(`propEnumLabels.${propKey ?? label}.${String(item)}`, String(item)),
-            }];
-          }
-          return [];
-        })
+            if (isContractEnumOption(item)) {
+              const rawValue = item.value;
+              const fallbackLabel = item.label ?? String(rawValue);
+              return [
+                {
+                  domValue: encodeEnumDomValue(rawValue),
+                  rawValue,
+                  label: t(`propEnumLabels.${propKey ?? label}.${String(rawValue)}`, fallbackLabel),
+                },
+              ];
+            }
+            if (isEnumPrimitiveValue(item)) {
+              return [
+                {
+                  domValue: encodeEnumDomValue(item),
+                  rawValue: item,
+                  label: t(`propEnumLabels.${propKey ?? label}.${String(item)}`, String(item)),
+                },
+              ];
+            }
+            return [];
+          })
         : [];
 
     if (
-      isEnumPrimitiveValue(value)
-      && !(isCommandSelect && value === '')
-      && !normalized.some((option) => areEnumValuesEqual(option.rawValue, value))
+      isEnumPrimitiveValue(value) &&
+      !(isCommandSelect && value === '') &&
+      !normalized.some((option) => areEnumValuesEqual(option.rawValue, value))
     ) {
       normalized.unshift({
         domValue: encodeEnumDomValue(value),
@@ -3146,36 +3376,35 @@ function PropertyField({
     };
   }, [selectOptions]);
   const selectedOption = selectOptions.find((option) => areEnumValuesEqual(option.rawValue, value));
-  const selectedOptionValue = selectedOption?.domValue ?? (
-    isEnumPrimitiveValue(value) && !(isCommandSelect && value === '')
+  const selectedOptionValue =
+    selectedOption?.domValue ??
+    (isEnumPrimitiveValue(value) && !(isCommandSelect && value === '')
       ? encodeEnumDomValue(value)
-      : ''
-  );
-  const selectPlaceholder = isCommandSelect && selectOptions.length === 0
-    ? commandLoading
-      ? t('props.commandEnumLoading')
-      : commandError
-        ? t('props.commandEnumLoadFailed')
-        : t('empty.commandEnumOptions')
-    : undefined;
-  const commandSelectionMissing = isCommandSelect
-    && !commandLoading
-    && isEnumPrimitiveValue(value)
-    && value !== ''
-    && !commandResult.options.some((option) => areEnumValuesEqual(option.value, value));
-  const derivedCommandError = commandError
-    ?? (
-      isCommandSelect
-      && !commandLoading
-      && required
-      && commandResult.options.length === 0
-        ? t('errors.commandEnumRequiredOptionsEmpty')
-        : commandSelectionMissing
-          ? t('errors.commandEnumSelectedValueMissing')
-          : undefined
-    );
+      : '');
+  const selectPlaceholder =
+    isCommandSelect && selectOptions.length === 0
+      ? commandLoading
+        ? t('props.commandEnumLoading')
+        : commandError
+          ? t('props.commandEnumLoadFailed')
+          : t('empty.commandEnumOptions')
+      : undefined;
+  const commandSelectionMissing =
+    isCommandSelect &&
+    !commandLoading &&
+    isEnumPrimitiveValue(value) &&
+    value !== '' &&
+    !commandResult.options.some((option) => areEnumValuesEqual(option.value, value));
+  const derivedCommandError =
+    commandError ??
+    (isCommandSelect && !commandLoading && required && commandResult.options.length === 0
+      ? t('errors.commandEnumRequiredOptionsEmpty')
+      : commandSelectionMissing
+        ? t('errors.commandEnumSelectedValueMissing')
+        : undefined);
   const fieldError = error ?? derivedCommandError;
-  const useExpressionInput = isExpression && (controlType === 'input' || controlType === 'textarea');
+  const useExpressionInput =
+    isExpression && (controlType === 'input' || controlType === 'textarea');
   const labelClassName = `text-[10px] uppercase block mb-1 flex justify-between items-center whitespace-nowrap overflow-hidden ${
     fieldError ? 'text-red-500' : 'text-text-secondary'
   }`;
@@ -3193,7 +3422,10 @@ function PropertyField({
           {displayLabel}
           {required ? <span className="text-red-500"> *</span> : null}
           {description ? (
-            <span title={t(`propDescriptions.${label}`, description)} className="text-text-muted cursor-help">
+            <span
+              title={t(`propDescriptions.${label}`, description)}
+              className="text-text-muted cursor-help"
+            >
               <CircleHelp size={10} />
             </span>
           ) : null}
@@ -3251,7 +3483,7 @@ function PropertyField({
                 onCommit?.((event.target as HTMLInputElement).value);
               }
             }}
-            className={`flex-1 bg-bg-canvas border rounded px-2 py-1 text-[12px] text-text-primary focus:outline-none focus:ring-1 w-full min-w-0 ${controlClassName} ${
+            className={`flex-1 w-full min-w-0 ${SETTER_TEXT_CONTROL_CLASS} ${controlClassName} ${
               isExpression ? 'font-mono text-yellow-400 border-yellow-500/50 bg-yellow-500/5' : ''
             }`}
           />
@@ -3291,7 +3523,7 @@ function PropertyField({
             readOnly={readOnly}
             onChange={(event) => onChange?.(event.target.value)}
             onBlur={(event) => onCommit?.(event.target.value)}
-            className={`flex-1 bg-bg-canvas border rounded px-2 py-1 text-[12px] text-text-primary focus:outline-none focus:ring-1 w-full min-w-0 ${controlClassName} ${
+            className={`flex-1 w-full min-w-0 ${SETTER_TEXT_CONTROL_CLASS} ${controlClassName} ${
               isExpression ? 'font-mono text-yellow-400 border-yellow-500/50 bg-yellow-500/5' : ''
             }`}
           />
@@ -3304,15 +3536,18 @@ function PropertyField({
             value={selectedOptionValue}
             disabled={readOnly || (isCommandSelect && commandLoading && selectOptions.length === 0)}
             onChange={(event) => {
-              const nextOption = selectOptions.find((option) => option.domValue === event.target.value);
-              const nextValue = nextOption?.rawValue ?? (
-                selectOptions.find((option) => String(option.rawValue) === event.target.value)?.rawValue
-                ?? event.target.value
+              const nextOption = selectOptions.find(
+                (option) => option.domValue === event.target.value,
               );
+              const nextValue =
+                nextOption?.rawValue ??
+                selectOptions.find((option) => String(option.rawValue) === event.target.value)
+                  ?.rawValue ??
+                event.target.value;
               onChange?.(nextValue);
               onCommit?.(nextValue);
             }}
-            className={`flex-1 bg-bg-canvas border rounded px-2 py-1 text-[12px] text-text-primary focus:outline-none focus:ring-1 appearance-none w-full min-w-0 ${controlClassName}`}
+            className={`flex-1 w-full min-w-0 ${SETTER_SELECT_CONTROL_CLASS} ${controlClassName}`}
           >
             {selectPlaceholder ? (
               <option value="" disabled>
@@ -3344,7 +3579,7 @@ function PropertyField({
             readOnly={readOnly}
             onChange={(event) => onChange?.(event.target.value)}
             onBlur={(event) => onCommit?.(event.target.value)}
-            className={`flex-1 min-h-[88px] bg-bg-canvas border rounded px-2 py-1 text-[11px] font-mono text-text-primary focus:outline-none focus:ring-1 w-full min-w-0 ${controlClassName} ${
+            className={`flex-1 min-h-[80px] bg-bg-canvas border rounded px-2 py-1 text-[11px] font-mono text-text-primary focus:outline-none focus:ring-1 w-full min-w-0 ${controlClassName} ${
               isExpression ? 'text-yellow-400 border-yellow-500/50 bg-yellow-500/5' : ''
             }`}
           />
@@ -3364,7 +3599,7 @@ function PropertyField({
             onBlur={() => {
               onCommit?.(expressionDraftRef.current);
             }}
-            className={`flex-1 min-h-[88px] w-full min-w-0 ${fieldError ? 'border-red-400/70 ring-1 ring-red-500/20 rounded' : ''} ${
+            className={`flex-1 min-h-[80px] w-full min-w-0 ${fieldError ? 'border-red-400/70 ring-1 ring-red-500/20 rounded' : ''} ${
               isExpression ? 'text-yellow-400 border-yellow-500/50 bg-yellow-500/5' : ''
             }`}
           />

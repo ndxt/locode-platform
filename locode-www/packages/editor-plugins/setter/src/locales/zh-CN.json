@@ -414,7 +414,10 @@
     "fieldAriaLabel": "列{{index}} 字段",
     "keyAriaLabel": "列{{index}} key",
     "widthAriaLabel": "列{{index}} 宽度",
-    "alignAriaLabel": "列{{index}} 对齐"
+    "alignAriaLabel": "列{{index}} 对齐",
+    "dragAriaLabel": "拖动列{{index}}排序",
+    "deleteColumnAriaLabel": "删除列{{index}}",
+    "deleteConfirm": "确定删除列{{index}}吗？"
   },
   "validation": {
     "required": "必填校验",
@@ -453,7 +456,8 @@
     "editHint": "可编辑字段：if / show / loop。删除逻辑可把字段设置为 null。"
   },
   "common": {
-    "reset": "重置"
+    "reset": "重置",
+    "cancel": "取消"
   },
   "typedValue": {
     "kind": "值类型",
