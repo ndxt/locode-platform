@@ -2,12 +2,13 @@ import { DeleteOutlined, DownOutlined, HddOutlined } from '@ant-design/icons';
 import { Button, Dropdown, Popconfirm, Space, Tag, Tooltip, message } from 'antd';
 import { useRef, useState } from 'react';
 import { tableApi } from '@/api';
-import { type TableRef, Form, Modal, SetFieldInfo, Table } from '@/components';
+import { type TableRef, Form, Modal, Table } from '@/components';
 import { tableColumns } from '../columns';
 import { reloadTableItems } from '../form_items';
 import DelTableField from './DelTableField';
 import EditTable from './EditTable';
 import PublishTable from './PublishTable';
+import SetFieldInfo from './SetFieldInfo';
 import SetRollback from './SetRollback';
 import SetTable from './SetTable';
 import SetTableAttr from './SetTableAttr';
@@ -154,7 +155,6 @@ export default function GetTable({ database }: GetTableProps) {
           ref={tableRef}
           query={tableApi.list}
           columns={tableColumns}
-          scroll={false}
           selection={{
             type: 'checkbox',
             onChange: (_keys: Array<string | number>, rows: Record<string, unknown>[]) =>

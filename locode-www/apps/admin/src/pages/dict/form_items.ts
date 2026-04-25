@@ -80,7 +80,7 @@ export const setDictItems = [
     key: 'catalogDesc',
     label: '描述',
     type: 'Textarea',
-    attrs: { className: 'full-width', labelCol: { span: 3 } },
+    attrs: { className: 'full-width', labelCol: { span: 6 } },
     property: { rows: 3 },
   },
 ];

@@ -2,9 +2,9 @@ import { FileSyncOutlined } from '@ant-design/icons';
 import { Button, Tooltip, message } from 'antd';
 import { useRef, useState } from 'react';
 import { tableApi } from '@/api';
-import { Modal, ResetTable } from '@/components';
-import type { MetaDataPanelRef } from '@/components/meta_data/types';
-import type { SetTableProps, TableMetadataJson } from '../types';
+import { Modal } from '@/components';
+import type { MetaDataPanelRef, SetTableProps, TableMetadataJson } from '../types';
+import ResetTable from './ResetTable';
 
 export default function SetTable({ serviceId = '', row, onOk }: SetTableProps) {
   const resetTableRef = useRef<MetaDataPanelRef>(null);

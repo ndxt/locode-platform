@@ -2,9 +2,9 @@ import { EditOutlined } from '@ant-design/icons';
 import { message } from 'antd';
 import { useRef, useState } from 'react';
 import { metaApi } from '@/api';
-import { Modal, UpdateTable } from '@/components';
-import type { MetaDataPanelRef } from '@/components/meta_data/types';
-import type { EditTableProps } from '../types';
+import { Modal } from '@/components';
+import type { EditTableProps, MetaDataPanelRef } from '../types';
+import UpdateTable from './UpdateTable';
 
 export default function EditTable({ row, onOk }: EditTableProps) {
   const updateTableRef = useRef<MetaDataPanelRef>(null);
