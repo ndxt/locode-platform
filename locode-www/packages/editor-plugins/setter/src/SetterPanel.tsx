@@ -2262,14 +2262,25 @@ function updateColumnAt(
   return columns.map((column, i) => (i === index ? updater(column) : column));
 }
 
-function moveColumn(columns: ColumnSchema[], fromIndex: number, toIndex: number): ColumnSchema[] {
-  if (
-    fromIndex === toIndex ||
-    fromIndex < 0 ||
-    toIndex < 0 ||
-    fromIndex >= columns.length ||
-    toIndex >= columns.length
-  ) {
+type ColumnDropPosition = 'before' | 'after';
+
+interface ColumnDropTarget {
+  index: number;
+  position: ColumnDropPosition;
+  lineOffset: number;
+}
+
+function isActiveColumnDragPointerEvent(event: PointerEvent, drag: { pointerId: number }): boolean {
+  return event.pointerId === drag.pointerId || event.pointerId == null || event.pointerId === 0;
+}
+
+function moveColumn(
+  columns: ColumnSchema[],
+  fromIndex: number,
+  toIndex: number,
+  position: ColumnDropPosition = fromIndex < toIndex ? 'after' : 'before',
+): ColumnSchema[] {
+  if (fromIndex < 0 || toIndex < 0 || fromIndex >= columns.length || toIndex >= columns.length) {
     return columns;
   }
   const next = [...columns];
@@ -2277,7 +2288,14 @@ function moveColumn(columns: ColumnSchema[], fromIndex: number, toIndex: number)
   if (!moved) {
     return columns;
   }
-  next.splice(toIndex, 0, moved);
+  let insertIndex = position === 'after' ? toIndex + 1 : toIndex;
+  if (fromIndex < insertIndex) {
+    insertIndex -= 1;
+  }
+  if (insertIndex === fromIndex) {
+    return columns;
+  }
+  next.splice(Math.max(0, Math.min(insertIndex, next.length)), 0, moved);
   return next;
 }
 
@@ -2347,6 +2365,51 @@ function getColumnAdvancedSummaries(column: ColumnSchema): Array<{
   return summaries;
 }
 
+function resolveColumnListDropTargetFromClientY(
+  listElement: HTMLElement,
+  clientY: number,
+  sourceIndex: number | null,
+): ColumnDropTarget | null {
+  const rowElements = Array.from(
+    listElement.querySelectorAll<HTMLElement>('[data-table-column-index]'),
+  );
+  if (rowElements.length === 0) {
+    return null;
+  }
+
+  const listRect = listElement.getBoundingClientRect();
+  let closest: ColumnDropTarget | null = null;
+  let closestDistance = Number.POSITIVE_INFINITY;
+
+  rowElements.forEach((rowElement) => {
+    const index = Number(rowElement.dataset.tableColumnIndex);
+    if (!Number.isInteger(index)) {
+      return;
+    }
+    const rect = rowElement.getBoundingClientRect();
+    const midpoint = rect.top + rect.height / 2;
+    const position = clientY >= midpoint ? 'after' : 'before';
+    const targetY = position === 'after' ? rect.bottom : rect.top;
+    const distance = Math.abs(clientY - targetY);
+    if (distance < closestDistance) {
+      closestDistance = distance;
+      const resolvedPosition =
+        rect.height > 0
+          ? position
+          : sourceIndex != null && sourceIndex < index
+            ? 'after'
+            : 'before';
+      closest = {
+        index,
+        position: resolvedPosition,
+        lineOffset: (resolvedPosition === 'after' ? rect.bottom : rect.top) - listRect.top,
+      };
+    }
+  });
+
+  return closest;
+}
+
 function TableColumnsField({
   label,
   columns,
@@ -2358,8 +2421,35 @@ function TableColumnsField({
 }) {
   const { t } = useTranslation('pluginSetter');
   const [draggingIndex, setDraggingIndex] = useState<number | null>(null);
+  const [dropTarget, setDropTarget] = useState<ColumnDropTarget | null>(null);
   const [confirmingDeleteIndex, setConfirmingDeleteIndex] = useState<number | null>(null);
   const [expandedColumnIndex, setExpandedColumnIndex] = useState<number | null>(null);
+  const listRef = useRef<HTMLDivElement | null>(null);
+  const columnsRef = useRef(columns);
+  const dropTargetRef = useRef<ColumnDropTarget | null>(null);
+  const pointerDragRef = useRef<{ sourceIndex: number; pointerId: number } | null>(null);
+  const pointerDragCleanupRef = useRef<((resetUi?: boolean) => void) | null>(null);
+
+  useEffect(() => {
+    columnsRef.current = columns;
+  }, [columns]);
+
+  const setActiveDropTarget = (target: ColumnDropTarget | null) => {
+    dropTargetRef.current = target;
+    setDropTarget((current) =>
+      current?.index === target?.index &&
+      current?.position === target?.position &&
+      current?.lineOffset === target?.lineOffset
+        ? current
+        : target,
+    );
+  };
+
+  useEffect(() => {
+    return () => {
+      pointerDragCleanupRef.current?.(false);
+    };
+  }, []);
 
   const handleAddColumn = () => {
     const nextIndex = columns.length + 1;
@@ -2377,21 +2467,117 @@ function TableColumnsField({
     onChange(columns.filter((_, i) => i !== index));
   };
 
-  const handleDropColumn = (event: React.DragEvent, targetIndex: number) => {
-    event.preventDefault();
-    const rawDragIndex = event.dataTransfer.getData('text/plain');
-    const parsedDragIndex = rawDragIndex.trim() ? Number(rawDragIndex) : Number.NaN;
-    const sourceIndex = Number.isInteger(parsedDragIndex) ? parsedDragIndex : draggingIndex;
-    setDraggingIndex(null);
-    setConfirmingDeleteIndex(null);
-    setExpandedColumnIndex(null);
-    if (sourceIndex == null) {
+  const handleColumnPointerDown = (
+    event: React.PointerEvent<HTMLButtonElement>,
+    sourceIndex: number,
+  ) => {
+    if (event.button != null && event.button !== 0) {
       return;
     }
-    const nextColumns = moveColumn(columns, sourceIndex, targetIndex);
-    if (nextColumns !== columns) {
-      onChange(nextColumns);
+    event.preventDefault();
+    event.stopPropagation();
+    pointerDragCleanupRef.current?.();
+    const handleElement = event.currentTarget;
+    const ownerDocument = handleElement.ownerDocument;
+    const ownerWindow = ownerDocument.defaultView ?? window;
+    const previousCursor = ownerDocument.body.style.cursor;
+    const previousUserSelect = ownerDocument.body.style.userSelect;
+    const pointerId = event.pointerId;
+    try {
+      handleElement.setPointerCapture(pointerId);
+    } catch {
+      // Pointer capture can fail in test environments; document listeners still drive the drag.
     }
+
+    let cleanedUp = false;
+    const cleanupPointerDrag = (resetUi = true) => {
+      if (cleanedUp) {
+        return;
+      }
+      cleanedUp = true;
+      ownerWindow.removeEventListener('pointermove', handlePointerMove);
+      ownerWindow.removeEventListener('pointerup', handlePointerUp);
+      ownerWindow.removeEventListener('pointercancel', handlePointerCancel);
+      try {
+        if (handleElement.hasPointerCapture(pointerId)) {
+          handleElement.releasePointerCapture(pointerId);
+        }
+      } catch {
+        // Ignore release errors from browsers or test environments without full pointer capture.
+      }
+      pointerDragRef.current = null;
+      if (pointerDragCleanupRef.current === cleanupPointerDrag) {
+        pointerDragCleanupRef.current = null;
+      }
+      ownerDocument.body.style.cursor = previousCursor;
+      ownerDocument.body.style.userSelect = previousUserSelect;
+      if (resetUi) {
+        setDraggingIndex(null);
+        setActiveDropTarget(null);
+      }
+    };
+
+    const handlePointerMove = (pointerEvent: PointerEvent) => {
+      const drag = pointerDragRef.current;
+      if (!drag || !isActiveColumnDragPointerEvent(pointerEvent, drag)) {
+        return;
+      }
+      pointerEvent.preventDefault();
+      const listElement = listRef.current;
+      if (!listElement) {
+        setActiveDropTarget(null);
+        return;
+      }
+      setActiveDropTarget(
+        resolveColumnListDropTargetFromClientY(listElement, pointerEvent.clientY, drag.sourceIndex),
+      );
+    };
+
+    const handlePointerUp = (pointerEvent: PointerEvent) => {
+      const drag = pointerDragRef.current;
+      if (!drag || !isActiveColumnDragPointerEvent(pointerEvent, drag)) {
+        return;
+      }
+      pointerEvent.preventDefault();
+      const listElement = listRef.current;
+      const target =
+        dropTargetRef.current ??
+        (listElement
+          ? resolveColumnListDropTargetFromClientY(
+              listElement,
+              pointerEvent.clientY,
+              drag.sourceIndex,
+            )
+          : null);
+      const currentColumns = columnsRef.current;
+      const nextColumns = target
+        ? moveColumn(currentColumns, drag.sourceIndex, target.index, target.position)
+        : currentColumns;
+      cleanupPointerDrag();
+      if (nextColumns !== currentColumns) {
+        onChange(nextColumns);
+      }
+    };
+
+    const handlePointerCancel = (pointerEvent: PointerEvent) => {
+      const drag = pointerDragRef.current;
+      if (!drag || !isActiveColumnDragPointerEvent(pointerEvent, drag)) {
+        return;
+      }
+      cleanupPointerDrag();
+    };
+
+    pointerDragRef.current = { sourceIndex, pointerId };
+    pointerDragCleanupRef.current = cleanupPointerDrag;
+    ownerDocument.body.style.cursor = 'grabbing';
+    ownerDocument.body.style.userSelect = 'none';
+    ownerWindow.addEventListener('pointermove', handlePointerMove, { passive: false });
+    ownerWindow.addEventListener('pointerup', handlePointerUp, { passive: false });
+    ownerWindow.addEventListener('pointercancel', handlePointerCancel, { passive: false });
+    setDraggingIndex(sourceIndex);
+    setActiveDropTarget(null);
+    setConfirmingDeleteIndex(null);
+    setExpandedColumnIndex(null);
   };
 
   return (
@@ -2413,7 +2599,21 @@ function TableColumnsField({
         <div className="text-[11px] text-text-secondary">{t('empty.noColumns')}</div>
       ) : null}
 
-      <div className="flex flex-col gap-1">
+      <div
+        ref={listRef}
+        className={`relative flex flex-col gap-1 ${
+          draggingIndex != null ? 'cursor-grabbing select-none [&_*]:!cursor-grabbing' : ''
+        }`}
+        data-testid="table-column-list"
+      >
+        {draggingIndex != null && dropTarget != null && dropTarget.index !== draggingIndex ? (
+          <div
+            data-drop-position={dropTarget.position}
+            data-testid="table-column-drop-indicator"
+            className="pointer-events-none absolute left-1 right-1 z-20 h-0.5 -translate-y-1/2 rounded-full bg-primary shadow-[0_0_0_1px_rgba(37,99,235,0.22)]"
+            style={{ top: dropTarget.lineOffset }}
+          />
+        ) : null}
         {columns.map((column, index) => {
           const editable = toEditableColumn(column);
           const title = typeof editable.title === 'string' ? editable.title : '';
@@ -2493,26 +2693,21 @@ function TableColumnsField({
           return (
             <div
               key={`col-${index}`}
+              data-table-column-index={index}
               data-testid={`table-column-row-${index}`}
-              onDragOver={(event) => event.preventDefault()}
-              onDrop={(event) => handleDropColumn(event, index)}
               className={`grid grid-cols-[18px_minmax(0,1.35fr)_minmax(0,1fr)_minmax(58px,auto)_24px] items-center gap-1 rounded border bg-bg-sidebar p-1 transition-colors ${
                 draggingIndex === index ? 'border-primary/60 opacity-70' : 'border-border-ide'
               }`}
             >
               <button
                 type="button"
-                draggable
                 data-testid={`table-column-drag-${index}`}
                 aria-label={t('columns.dragAriaLabel', { index: index + 1 })}
                 title={t('columns.columnWithIndex', { index: index + 1 })}
-                onDragStart={(event) => {
-                  setDraggingIndex(index);
-                  event.dataTransfer.effectAllowed = 'move';
-                  event.dataTransfer.setData('text/plain', String(index));
-                }}
-                onDragEnd={() => setDraggingIndex(null)}
-                className="flex size-6 cursor-grab items-center justify-center rounded text-text-secondary hover:bg-text-primary/[0.06] hover:text-text-primary active:cursor-grabbing"
+                onPointerDown={(event) => handleColumnPointerDown(event, index)}
+                className={`flex size-6 touch-none cursor-grab select-none items-center justify-center rounded text-text-secondary hover:bg-text-primary/[0.06] hover:text-text-primary active:cursor-grabbing ${
+                  draggingIndex === index ? 'cursor-grabbing text-primary' : ''
+                }`}
               >
                 <GripVertical size={14} />
               </button>

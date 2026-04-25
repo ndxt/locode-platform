@@ -13,6 +13,15 @@ import {
 import { VariableSelectInput } from '@shenbi/expression-input';
 import { SetterPanel } from './SetterPanel';
 
+function dispatchGlobalPointerEvent(
+  type: 'pointermove' | 'pointerup' | 'pointercancel',
+  init: MouseEventInit = {},
+) {
+  act(() => {
+    window.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, ...init }));
+  });
+}
+
 describe('SetterPanel/Props contract-driven controls', () => {
   it('boolean 属性使用 checkbox 并回写布尔值', () => {
     const onPatchProps = vi.fn();
@@ -1486,11 +1495,60 @@ describe('SetterPanel/Props contract-driven controls', () => {
         { title: '邮箱', dataIndex: 'email' },
       ],
     };
-    const dataTransferStore = new Map<string, string>();
-    const dataTransfer = {
-      effectAllowed: '',
-      setData: vi.fn((type: string, value: string) => dataTransferStore.set(type, value)),
-      getData: vi.fn((type: string) => dataTransferStore.get(type) ?? ''),
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={tableContract}
+        onPatchColumns={onPatchColumns}
+        activeTab="props"
+      />,
+    );
+
+    vi.spyOn(screen.getByTestId('table-column-row-0'), 'getBoundingClientRect').mockReturnValue({
+      top: 0,
+      bottom: 20,
+      left: 0,
+      right: 100,
+      width: 100,
+      height: 20,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    } as DOMRect);
+    vi.spyOn(screen.getByTestId('table-column-row-1'), 'getBoundingClientRect').mockReturnValue({
+      top: 20,
+      bottom: 40,
+      left: 0,
+      right: 100,
+      width: 100,
+      height: 20,
+      x: 0,
+      y: 20,
+      toJSON: () => ({}),
+    } as DOMRect);
+
+    fireEvent.pointerDown(screen.getByTestId('table-column-drag-0'), {
+      button: 0,
+      pointerId: 1,
+    });
+    dispatchGlobalPointerEvent('pointermove', { clientY: 35 });
+    dispatchGlobalPointerEvent('pointerup', { clientY: 35 });
+
+    const lastCall = onPatchColumns.mock.calls.at(-1)?.[0] as Array<Record<string, unknown>>;
+    expect(lastCall.map((column) => column.dataIndex)).toEqual(['email', 'name']);
+  });
+
+  it('Table.columns 拖拽悬停显示前后插入标记并按位置排序', () => {
+    const onPatchColumns = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'table-4',
+      component: 'Table',
+      columns: [
+        { title: '姓名', dataIndex: 'name' },
+        { title: '邮箱', dataIndex: 'email' },
+        { title: '电话', dataIndex: 'phone' },
+      ],
     };
 
     render(
@@ -1502,11 +1560,86 @@ describe('SetterPanel/Props contract-driven controls', () => {
       />,
     );
 
-    fireEvent.dragStart(screen.getByTestId('table-column-drag-0'), { dataTransfer });
-    fireEvent.drop(screen.getByTestId('table-column-row-1'), { dataTransfer });
+    const firstRow = screen.getByTestId('table-column-row-0');
+    vi.spyOn(firstRow, 'getBoundingClientRect').mockReturnValue({
+      top: 0,
+      bottom: 20,
+      left: 0,
+      right: 100,
+      width: 100,
+      height: 20,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    } as DOMRect);
+    vi.spyOn(screen.getByTestId('table-column-row-1'), 'getBoundingClientRect').mockReturnValue({
+      top: 20,
+      bottom: 40,
+      left: 0,
+      right: 100,
+      width: 100,
+      height: 20,
+      x: 0,
+      y: 20,
+      toJSON: () => ({}),
+    } as DOMRect);
+    vi.spyOn(screen.getByTestId('table-column-row-2'), 'getBoundingClientRect').mockReturnValue({
+      top: 40,
+      bottom: 60,
+      left: 0,
+      right: 100,
+      width: 100,
+      height: 20,
+      x: 0,
+      y: 40,
+      toJSON: () => ({}),
+    } as DOMRect);
+
+    fireEvent.pointerDown(screen.getByTestId('table-column-drag-2'), {
+      button: 0,
+      pointerId: 2,
+    });
+    dispatchGlobalPointerEvent('pointermove', { clientY: 2 });
+    expect(screen.getByTestId('table-column-drop-indicator')).toHaveAttribute(
+      'data-drop-position',
+      'before',
+    );
+    expect(screen.getByTestId('table-column-drop-indicator')).toHaveStyle({ top: '0px' });
+
+    dispatchGlobalPointerEvent('pointermove', { clientY: 18 });
+    expect(screen.getByTestId('table-column-drop-indicator')).toHaveAttribute(
+      'data-drop-position',
+      'after',
+    );
+    expect(screen.getByTestId('table-column-drop-indicator')).toHaveStyle({ top: '20px' });
+    expect(document.body.style.cursor).toBe('grabbing');
+
+    dispatchGlobalPointerEvent('pointerup', { clientY: 18 });
 
     const lastCall = onPatchColumns.mock.calls.at(-1)?.[0] as Array<Record<string, unknown>>;
-    expect(lastCall.map((column) => column.dataIndex)).toEqual(['email', 'name']);
+    expect(lastCall.map((column) => column.dataIndex)).toEqual(['name', 'phone', 'email']);
+  });
+
+  it('Table.columns 使用 pointer 拖拽而不是浏览器原生拖拽', () => {
+    const selectedNode: SchemaNode = {
+      id: 'table-4',
+      component: 'Table',
+      columns: [
+        { title: '姓名', dataIndex: 'name' },
+        { title: '邮箱', dataIndex: 'email' },
+      ],
+    };
+
+    render(<SetterPanel selectedNode={selectedNode} contract={tableContract} activeTab="props" />);
+
+    const dragHandle = screen.getByTestId('table-column-drag-0');
+    expect(dragHandle).not.toHaveAttribute('draggable');
+
+    fireEvent.pointerDown(dragHandle, { button: 0, pointerId: 3 });
+    expect(document.body.style.cursor).toBe('grabbing');
+
+    dispatchGlobalPointerEvent('pointerup');
+    expect(document.body.style.cursor).toBe('');
   });
 
   it('Table props JSON 中的 columns 会拆分为 onPatchColumns 回写', () => {
