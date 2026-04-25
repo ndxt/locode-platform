@@ -80,6 +80,34 @@ describe('SetterPanel/Props contract-driven controls', () => {
     expect(onPatchProps).toHaveBeenCalledWith({ type: 'link' });
   });
 
+  it('enumList 属性使用多选枚举并按顺序回写数组', () => {
+    const onPatchProps = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'table-enum-list',
+      component: 'Table',
+      props: { sortDirections: ['ascend'] },
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={tableContract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+      />,
+    );
+
+    const ascend = screen.getByLabelText('sortDirections ascend') as HTMLInputElement;
+    const descend = screen.getByLabelText('sortDirections descend') as HTMLInputElement;
+    expect(ascend.checked).toBe(true);
+    expect(descend.checked).toBe(false);
+
+    fireEvent.click(descend);
+    expect(onPatchProps).toHaveBeenLastCalledWith({
+      sortDirections: ['ascend', 'descend'],
+    });
+  });
+
   it('按 contract.props 数组顺序渲染，条件隐藏后不重排剩余字段', () => {
     const contract: ComponentContract = {
       componentType: 'Demo.Ordered',
@@ -823,6 +851,31 @@ describe('SetterPanel/Props contract-driven controls', () => {
     expect(screen.getAllByText('属性值必须是object JSON')).toHaveLength(1);
   });
 
+  it('Table.classNames 等 JSON 对象配置非法时不回写', () => {
+    const onPatchProps = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'table-json-props',
+      component: 'Table',
+      props: { classNames: { table: 'dense-table' } },
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={tableContract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+      />,
+    );
+
+    const editor = screen.getByLabelText('classNames');
+    fireEvent.change(editor, { target: { value: '{' } });
+    fireEvent.blur(editor);
+
+    expect(onPatchProps).not.toHaveBeenCalled();
+    expect(screen.getAllByText('属性值必须是object JSON')).toHaveLength(1);
+  });
+
   it('Table.rowSelection 使用紧凑对象配置并保留高级函数配置', () => {
     const onPatchProps = vi.fn();
     const selectedNode: SchemaNode = {
@@ -1010,16 +1063,12 @@ describe('SetterPanel/Props contract-driven controls', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: '展开pagination高级配置' }));
-    const placementEditor = screen.getByLabelText('pagination 位置');
-    fireEvent.change(placementEditor, {
-      target: { value: '["topStart","bottomEnd"]' },
-    });
-    fireEvent.blur(placementEditor);
+    fireEvent.click(screen.getByLabelText('pagination 位置 topStart'));
 
     let lastPatch = onPatchProps.mock.calls.at(-1)?.[0] as Record<string, unknown>;
     expect(lastPatch.pagination).toEqual(
       expect.objectContaining({
-        placement: ['topStart', 'bottomEnd'],
+        placement: ['bottomEnd', 'topStart'],
       }),
     );
 
@@ -1055,6 +1104,69 @@ describe('SetterPanel/Props contract-driven controls', () => {
     expect(onPatchProps).toHaveBeenLastCalledWith({
       pagination: { current: 1, pageSize: 10 },
     });
+  });
+
+  it('Table.scroll/sticky/expandable 使用紧凑对象配置并正确回写', () => {
+    const onPatchProps = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'table-complex-props',
+      component: 'Table',
+      props: {
+        scroll: { x: 1200, y: 400, scrollToFirstRowOnChange: true },
+        sticky: { offsetHeader: 64 },
+        expandable: {
+          childrenColumnName: 'children',
+          columnWidth: 48,
+          expandedRowKeys: ['1'],
+          expandRowByClick: true,
+        },
+      },
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={tableContract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+      />,
+    );
+
+    expect(screen.getByLabelText('scroll 横向滚动')).toHaveValue('1200');
+    expect(screen.getByRole('switch', { name: '启用sticky' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    expect(screen.getByRole('switch', { name: '启用expandable' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+
+    fireEvent.change(screen.getByLabelText('scroll 纵向滚动'), {
+      target: { value: '480' },
+    });
+    let lastPatch = onPatchProps.mock.calls.at(-1)?.[0] as Record<string, unknown>;
+    expect(lastPatch.scroll).toEqual(
+      expect.objectContaining({
+        x: 1200,
+        y: 480,
+        scrollToFirstRowOnChange: true,
+      }),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '展开expandable高级配置' }));
+    fireEvent.change(screen.getByLabelText('expandable 缩进宽度'), {
+      target: { value: '20' },
+    });
+    lastPatch = onPatchProps.mock.calls.at(-1)?.[0] as Record<string, unknown>;
+    expect(lastPatch.expandable).toEqual(
+      expect.objectContaining({
+        indentSize: 20,
+      }),
+    );
+
+    fireEvent.click(screen.getByRole('switch', { name: '启用sticky' }));
+    expect(onPatchProps).toHaveBeenLastCalledWith({ sticky: undefined });
   });
 
   it('allowExpression 的 boolean 遇到表达式时降级为文本输入', () => {
@@ -1668,6 +1780,54 @@ describe('SetterPanel/Props contract-driven controls', () => {
 
     lastCall = onPatchColumns.mock.calls.at(-1)?.[0] as Array<Record<string, unknown>>;
     expect(lastCall[0]?.align).toBe('left');
+  });
+
+  it('Table.columns 高级字段支持固定、隐藏、响应式和复杂渲染配置', () => {
+    const onPatchColumns = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'table-3',
+      component: 'Table',
+      columns: [
+        {
+          title: '姓名',
+          dataIndex: 'name',
+          fixed: 'left',
+          hidden: true,
+          sorter: true,
+          responsive: ['md'],
+        },
+      ],
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={tableContract}
+        onPatchColumns={onPatchColumns}
+        activeTab="props"
+      />,
+    );
+
+    expect(screen.getByText('fixed:left')).toBeInTheDocument();
+    expect(screen.getByText('隐藏')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '展开列1高级配置' }));
+    fireEvent.click(screen.getByLabelText('列1 响应式 lg'));
+
+    let lastCall = onPatchColumns.mock.calls.at(-1)?.[0] as Array<Record<string, unknown>>;
+    expect(lastCall[0]?.responsive).toEqual(['md', 'lg']);
+
+    fireEvent.change(screen.getByLabelText('列1 最小宽度'), {
+      target: { value: '120' },
+    });
+    lastCall = onPatchColumns.mock.calls.at(-1)?.[0] as Array<Record<string, unknown>>;
+    expect(lastCall[0]?.minWidth).toBe(120);
+
+    fireEvent.change(screen.getByLabelText('列1 渲染'), {
+      target: { value: '{"component":"Text","children":"姓名"}' },
+    });
+    lastCall = onPatchColumns.mock.calls.at(-1)?.[0] as Array<Record<string, unknown>>;
+    expect(lastCall[0]?.render).toEqual({ component: 'Text', children: '姓名' });
   });
 
   it('Table.columns 同一时间只展开一列高级配置', () => {

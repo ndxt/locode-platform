@@ -5,6 +5,16 @@ import {
   type ComponentContract,
 } from '../../../types/contract';
 
+export const paginationPlacementOptions = [
+  'topStart',
+  'topCenter',
+  'topEnd',
+  'bottomStart',
+  'bottomCenter',
+  'bottomEnd',
+  'none',
+];
+
 export const paginationShape: Record<string, ContractProp> = {
   current: {
     type: 'number',
@@ -41,7 +51,9 @@ export const paginationShape: Record<string, ContractProp> = {
   placement: {
     type: 'array',
     default: ['bottomEnd'],
+    enum: paginationPlacementOptions,
     allowExpression: true,
+    setter: { type: 'enumList' },
     description: '表格分页显示位置',
   },
   pageSizeOptions: {

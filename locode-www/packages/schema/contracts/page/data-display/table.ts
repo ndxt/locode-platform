@@ -4,7 +4,121 @@ import {
   type ContractProp,
   type ComponentContract,
 } from '../../../types/contract';
-import { paginationShape } from '../navigation/navigation';
+import { paginationPlacementOptions, paginationShape } from '../navigation/navigation';
+
+const tableSortDirections = ['ascend', 'descend'];
+const tableResponsiveBreakpoints = ['xs', 'sm', 'md', 'lg', 'xl', 'xxl'];
+
+export const tableScrollShape: Record<string, ContractProp> = {
+  x: {
+    type: 'any',
+    allowExpression: true,
+    description: '横向滚动宽度，支持数字、百分比或 max-content',
+  },
+  y: {
+    type: 'any',
+    allowExpression: true,
+    description: '纵向滚动高度',
+  },
+  scrollToFirstRowOnChange: {
+    type: 'boolean',
+    allowExpression: true,
+    description: '分页、排序、筛选变化后是否滚动到首行',
+  },
+};
+
+export const tableStickyShape: Record<string, ContractProp> = {
+  offsetHeader: {
+    type: 'number',
+    allowExpression: true,
+    description: '固定表头距离顶部偏移',
+  },
+  offsetScroll: {
+    type: 'number',
+    allowExpression: true,
+    description: '固定滚动条距离底部偏移',
+  },
+  getContainer: {
+    type: 'function',
+    description: '设置 sticky 滚动条挂载容器',
+    setter: 'textarea',
+  },
+};
+
+export const tableExpandableShape: Record<string, ContractProp> = {
+  childrenColumnName: {
+    type: 'string',
+    default: 'children',
+    allowExpression: true,
+    description: '树形数据子节点字段名',
+  },
+  columnWidth: {
+    type: 'any',
+    allowExpression: true,
+    description: '展开列宽度',
+  },
+  expandedRowKeys: {
+    type: 'array',
+    allowExpression: true,
+    description: '展开行的 key 数组',
+    setter: 'textarea',
+  },
+  defaultExpandedRowKeys: {
+    type: 'array',
+    allowExpression: true,
+    description: '默认展开行的 key 数组',
+    setter: 'textarea',
+  },
+  expandRowByClick: {
+    type: 'boolean',
+    default: false,
+    allowExpression: true,
+    description: '点击行时是否展开',
+  },
+  fixed: {
+    type: 'enum',
+    enum: [true, 'left', 'right'],
+    allowExpression: true,
+    description: '展开图标列是否固定',
+  },
+  indentSize: {
+    type: 'number',
+    allowExpression: true,
+    description: '树形数据缩进宽度',
+  },
+  showExpandColumn: {
+    type: 'boolean',
+    default: true,
+    allowExpression: true,
+    description: '是否展示展开列',
+  },
+  columnTitle: {
+    type: 'any',
+    allowExpression: true,
+    description: '展开列标题',
+    setter: 'textarea',
+  },
+  expandedRowClassName: {
+    type: 'function',
+    description: '展开行 className 函数',
+    setter: 'textarea',
+  },
+  expandedRowRender: {
+    type: 'function',
+    description: '展开行渲染函数',
+    setter: 'textarea',
+  },
+  expandIcon: {
+    type: 'function',
+    description: '自定义展开图标',
+    setter: 'textarea',
+  },
+  rowExpandable: {
+    type: 'function',
+    description: '是否允许行展开',
+    setter: 'textarea',
+  },
+};
 
 export const rowSelectionShape: Record<string, ContractProp> = {
   align: {
@@ -116,6 +230,181 @@ export const tableContract: ComponentContract = {
             summary: true,
             prop: { type: 'enum', enum: ['left', 'center', 'right'] },
           },
+          {
+            key: 'fixed',
+            label: '固定',
+            placement: 'advanced',
+            summary: { prefix: 'fixed:' },
+            prop: {
+              type: 'enum',
+              enum: [true, 'start', 'end', 'left', 'right'],
+              allowExpression: true,
+            },
+          },
+          {
+            key: 'hidden',
+            label: '隐藏',
+            placement: 'advanced',
+            summary: { hideDefault: true },
+            prop: { type: 'boolean', default: false, allowExpression: true },
+          },
+          {
+            key: 'ellipsis',
+            label: '省略',
+            placement: 'advanced',
+            summary: { hideDefault: true },
+            prop: { type: 'any', default: false, allowExpression: true, setter: 'textarea' },
+          },
+          {
+            key: 'minWidth',
+            label: '最小宽度',
+            placement: 'advanced',
+            summary: { prefix: 'min:' },
+            prop: { type: 'number', allowExpression: true },
+          },
+          {
+            key: 'className',
+            label: '类名',
+            placement: 'advanced',
+            prop: { type: 'string', allowExpression: true },
+          },
+          {
+            key: 'rowScope',
+            label: '行作用域',
+            placement: 'advanced',
+            prop: { type: 'enum', enum: ['row', 'rowgroup'], allowExpression: true },
+          },
+          {
+            key: 'responsive',
+            label: '响应式',
+            placement: 'advanced',
+            summary: { prefix: 'bp:' },
+            prop: {
+              type: 'array',
+              enum: tableResponsiveBreakpoints,
+              allowExpression: true,
+              setter: { type: 'enumList' },
+            },
+          },
+          {
+            key: 'sorter',
+            label: '排序',
+            placement: 'advanced',
+            summary: true,
+            prop: { type: 'any', allowExpression: true, setter: 'textarea' },
+          },
+          {
+            key: 'sortOrder',
+            label: '排序状态',
+            placement: 'advanced',
+            prop: { type: 'enum', enum: tableSortDirections, allowExpression: true },
+          },
+          {
+            key: 'defaultSortOrder',
+            label: '默认排序',
+            placement: 'advanced',
+            prop: { type: 'enum', enum: tableSortDirections, allowExpression: true },
+          },
+          {
+            key: 'sortDirections',
+            label: '排序方向',
+            placement: 'advanced',
+            summary: { prefix: 'sort:' },
+            prop: {
+              type: 'array',
+              enum: tableSortDirections,
+              allowExpression: true,
+              setter: { type: 'enumList' },
+            },
+          },
+          {
+            key: 'filters',
+            label: '筛选项',
+            placement: 'advanced',
+            prop: { type: 'array', allowExpression: true, setter: 'textarea' },
+          },
+          {
+            key: 'filteredValue',
+            label: '筛选值',
+            placement: 'advanced',
+            prop: { type: 'array', allowExpression: true, setter: 'textarea' },
+          },
+          {
+            key: 'filterMultiple',
+            label: '筛选多选',
+            placement: 'advanced',
+            summary: { hideDefault: true },
+            prop: { type: 'boolean', default: true, allowExpression: true },
+          },
+          {
+            key: 'filterMode',
+            label: '筛选模式',
+            placement: 'advanced',
+            summary: { hideDefault: true },
+            prop: { type: 'enum', enum: ['menu', 'tree'], default: 'menu', allowExpression: true },
+          },
+          {
+            key: 'filterSearch',
+            label: '筛选搜索',
+            placement: 'advanced',
+            summary: { hideDefault: true },
+            prop: { type: 'any', default: false, allowExpression: true, setter: 'textarea' },
+          },
+          {
+            key: 'filterOnClose',
+            label: '关闭后筛选',
+            placement: 'advanced',
+            summary: { hideDefault: true },
+            prop: { type: 'boolean', default: true, allowExpression: true },
+          },
+          {
+            key: 'onCell',
+            label: '单元格属性',
+            placement: 'advanced',
+            prop: { type: 'function', setter: 'textarea' },
+          },
+          {
+            key: 'onHeaderCell',
+            label: '表头属性',
+            placement: 'advanced',
+            prop: { type: 'function', setter: 'textarea' },
+          },
+          {
+            key: 'onFilter',
+            label: '筛选函数',
+            placement: 'advanced',
+            prop: { type: 'function', setter: 'textarea' },
+          },
+          {
+            key: 'shouldCellUpdate',
+            label: '单元格更新',
+            placement: 'advanced',
+            prop: { type: 'function', setter: 'textarea' },
+          },
+          {
+            key: 'render',
+            label: '渲染',
+            placement: 'advanced',
+            prop: { type: 'any', allowExpression: true, setter: 'textarea' },
+          },
+          {
+            key: 'editRender',
+            label: '编辑渲染',
+            placement: 'advanced',
+            prop: { type: 'any', allowExpression: true, setter: 'textarea' },
+          },
+          {
+            key: 'if',
+            label: '动态显示',
+            placement: 'advanced',
+            prop: { type: 'any', allowExpression: true, setter: 'expression' },
+          },
+          {
+            key: 'editRules',
+            label: '编辑校验',
+            placement: 'advanced',
+            prop: { type: 'array', allowExpression: true, setter: 'textarea' },
+          },
         ],
       },
     },
@@ -133,6 +422,208 @@ export const tableContract: ComponentContract = {
       type: 'enum',
       enum: ['small', 'middle', 'large'],
       allowExpression: true,
+    },
+    showHeader: {
+      type: 'boolean',
+      default: true,
+      allowExpression: true,
+      description: '是否显示表头',
+    },
+    rowHoverable: {
+      type: 'boolean',
+      default: true,
+      allowExpression: true,
+      description: '是否启用行 hover 效果',
+    },
+    tableLayout: {
+      type: 'enum',
+      enum: ['auto', 'fixed'],
+      allowExpression: true,
+      description: '表格元素的 table-layout 属性',
+    },
+    virtual: {
+      type: 'boolean',
+      default: false,
+      allowExpression: true,
+      description: '是否启用虚拟滚动',
+    },
+    sortDirections: {
+      type: 'array',
+      default: tableSortDirections,
+      enum: tableSortDirections,
+      allowExpression: true,
+      description: '支持的排序方向',
+      setter: { type: 'enumList' },
+    },
+    showSorterTooltip: {
+      type: 'any',
+      allowExpression: true,
+      description: '表头排序 tooltip 配置',
+      setter: 'textarea',
+    },
+    scroll: {
+      type: 'object',
+      allowExpression: true,
+      shape: tableScrollShape,
+      setter: {
+        type: 'object',
+        layout: 'compactObject',
+        columns: [
+          {
+            key: 'x',
+            label: '横向滚动',
+            prop: { type: 'any', allowExpression: true },
+            summary: { prefix: 'x:' },
+          },
+          {
+            key: 'y',
+            label: '纵向滚动',
+            prop: { type: 'any', allowExpression: true },
+            summary: { prefix: 'y:' },
+          },
+          {
+            key: 'scrollToFirstRowOnChange',
+            label: '变化回首行',
+            placement: 'advanced',
+            summary: { hideDefault: true },
+            prop: { type: 'boolean', default: false, allowExpression: true },
+          },
+        ],
+      },
+    },
+    sticky: {
+      type: 'any',
+      allowExpression: true,
+      shape: tableStickyShape,
+      oneOf: [
+        {
+          type: 'boolean',
+        },
+        {
+          type: 'object',
+          shape: tableStickyShape,
+        },
+      ],
+      setter: {
+        type: 'object',
+        layout: 'compactObject',
+        toggleable: true,
+        toggleDefaultValue: {},
+        columns: [
+          {
+            key: 'offsetHeader',
+            label: '表头偏移',
+            prop: { type: 'number', allowExpression: true },
+            summary: { prefix: 'head:' },
+          },
+          {
+            key: 'offsetScroll',
+            label: '滚动条偏移',
+            prop: { type: 'number', allowExpression: true },
+            summary: { prefix: 'scroll:' },
+          },
+          {
+            key: 'getContainer',
+            label: '容器函数',
+            placement: 'advanced',
+            prop: { type: 'function', setter: 'textarea' },
+          },
+        ],
+      },
+    },
+    expandable: {
+      type: 'object',
+      allowExpression: true,
+      shape: tableExpandableShape,
+      setter: {
+        type: 'object',
+        layout: 'compactObject',
+        toggleable: true,
+        toggleDefaultValue: {},
+        columns: [
+          {
+            key: 'childrenColumnName',
+            label: '子节点字段',
+            prop: { type: 'string', default: 'children', allowExpression: true },
+            summary: { hideDefault: true },
+          },
+          {
+            key: 'columnWidth',
+            label: '展开列宽',
+            prop: { type: 'any', allowExpression: true },
+            summary: { prefix: 'w:' },
+          },
+          {
+            key: 'expandedRowKeys',
+            label: '展开键',
+            prop: { type: 'array', allowExpression: true, setter: 'textarea' },
+            summary: true,
+          },
+          {
+            key: 'expandRowByClick',
+            label: '点击行展开',
+            prop: { type: 'boolean', default: false, allowExpression: true },
+            summary: { hideDefault: true },
+          },
+          {
+            key: 'defaultExpandedRowKeys',
+            label: '默认展开键',
+            placement: 'advanced',
+            prop: { type: 'array', allowExpression: true, setter: 'textarea' },
+          },
+          {
+            key: 'fixed',
+            label: '固定展开列',
+            placement: 'advanced',
+            summary: true,
+            prop: { type: 'enum', enum: [true, 'left', 'right'], allowExpression: true },
+          },
+          {
+            key: 'indentSize',
+            label: '缩进宽度',
+            placement: 'advanced',
+            summary: { prefix: 'indent:' },
+            prop: { type: 'number', allowExpression: true },
+          },
+          {
+            key: 'showExpandColumn',
+            label: '显示展开列',
+            placement: 'advanced',
+            summary: { hideDefault: true },
+            prop: { type: 'boolean', default: true, allowExpression: true },
+          },
+          {
+            key: 'columnTitle',
+            label: '展开列标题',
+            placement: 'advanced',
+            prop: { type: 'any', allowExpression: true, setter: 'textarea' },
+          },
+          {
+            key: 'expandedRowClassName',
+            label: '展开行类名',
+            placement: 'advanced',
+            prop: { type: 'function', setter: 'textarea' },
+          },
+          {
+            key: 'expandedRowRender',
+            label: '展开行渲染',
+            placement: 'advanced',
+            prop: { type: 'function', setter: 'textarea' },
+          },
+          {
+            key: 'expandIcon',
+            label: '展开图标',
+            placement: 'advanced',
+            prop: { type: 'function', setter: 'textarea' },
+          },
+          {
+            key: 'rowExpandable',
+            label: '允许展开',
+            placement: 'advanced',
+            prop: { type: 'function', setter: 'textarea' },
+          },
+        ],
+      },
     },
     pagination: {
       type: 'any',
@@ -192,8 +683,9 @@ export const tableContract: ComponentContract = {
             prop: {
               type: 'array',
               default: ['bottomEnd'],
+              enum: paginationPlacementOptions,
               allowExpression: true,
-              setter: 'textarea',
+              setter: { type: 'enumList' },
             },
           },
           {
@@ -434,6 +926,55 @@ export const tableContract: ComponentContract = {
           },
         ],
       },
+    },
+    classNames: {
+      type: 'object',
+      allowExpression: true,
+      description: 'Table 语义化 DOM className 映射',
+      setter: 'json',
+    },
+    styles: {
+      type: 'object',
+      allowExpression: true,
+      description: 'Table 语义化 DOM style 映射',
+      setter: 'json',
+    },
+    locale: {
+      type: 'object',
+      allowExpression: true,
+      description: '表格文案配置',
+      setter: 'json',
+    },
+    components: {
+      type: 'object',
+      allowExpression: true,
+      description: '覆盖默认表格元素',
+      setter: 'json',
+    },
+    title: {
+      type: 'function',
+      description: '表格标题渲染函数',
+      setter: 'textarea',
+    },
+    footer: {
+      type: 'function',
+      description: '表格尾部渲染函数',
+      setter: 'textarea',
+    },
+    summary: {
+      type: 'function',
+      description: '总结栏渲染函数',
+      setter: 'textarea',
+    },
+    rowClassName: {
+      type: 'function',
+      description: '行 className 函数',
+      setter: 'textarea',
+    },
+    getPopupContainer: {
+      type: 'function',
+      description: '设置表格内浮层渲染父节点',
+      setter: 'textarea',
     },
     editable: {
       type: 'object',

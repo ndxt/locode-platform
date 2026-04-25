@@ -6,7 +6,7 @@ import { ChevronDown, GripVertical, Plus, Trash2 } from 'lucide-react';
 
 export type CompactObjectListRow = Record<string, unknown>;
 
-type CompactListControlType = 'input' | 'select' | 'number' | 'checkbox' | 'textarea';
+type CompactListControlType = 'input' | 'select' | 'number' | 'checkbox' | 'textarea' | 'enumList';
 type CompactDropPosition = 'before' | 'after';
 
 interface CompactDropTarget {
@@ -151,6 +151,18 @@ function parseValueByContractType(raw: unknown, contractProp: ContractProp): unk
     if (!trimmed) {
       return trimmed;
     }
+    if (trimmed === 'true') {
+      return true;
+    }
+    if (trimmed === 'false') {
+      return false;
+    }
+    if (trimmed === 'null') {
+      return null;
+    }
+    if (/^-?\d+(?:\.\d+)?$/.test(trimmed)) {
+      return Number(trimmed);
+    }
     if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
       try {
         return JSON.parse(trimmed);
@@ -187,6 +199,12 @@ function findEnumDomValue(options: CompactEnumOption[], value: unknown): string 
 
 function resolveControlType(prop: ContractProp, value: unknown): CompactListControlType {
   const setter = typeof prop.setter === 'string' ? { type: prop.setter } : prop.setter;
+  if (prop.allowExpression && typeof value === 'string' && isExpressionLiteral(value)) {
+    return 'input';
+  }
+  if (setter?.type === 'enumList') {
+    return 'enumList';
+  }
   if (setter?.type === 'enum' || setter?.type === 'commandEnum') {
     return 'select';
   }
@@ -611,6 +629,65 @@ export function CompactObjectListField({
             </option>
           ))}
         </select>
+      );
+    }
+
+    if (controlType === 'enumList') {
+      const options = normalizeEnumOptions(column.prop);
+      const selectedValues = Array.isArray(value)
+        ? value.filter((item): item is string | number | boolean => isEnumPrimitive(item))
+        : [];
+      const displayOptions = [...options];
+      selectedValues.forEach((item) => {
+        if (!displayOptions.some((option) => isSameValue(option.rawValue, item))) {
+          displayOptions.push({
+            domValue: String(item),
+            rawValue: item,
+            label: String(item),
+          });
+        }
+      });
+
+      return (
+        <div
+          role="group"
+          aria-label={ariaLabel}
+          className="flex min-h-[22px] w-full min-w-0 flex-wrap items-center gap-1 rounded border border-border-ide bg-bg-canvas px-1 py-0.5"
+        >
+          {displayOptions.length === 0 ? (
+            <span className="text-[11px] text-text-secondary">
+              {t('compactList.defaultOption')}
+            </span>
+          ) : null}
+          {displayOptions.map((option, optionIndex) => {
+            const checked = selectedValues.some((item) => isSameValue(item, option.rawValue));
+            return (
+              <label
+                key={`${option.domValue}-${optionIndex}`}
+                className={`inline-flex h-[18px] items-center gap-1 rounded border px-1.5 text-[10.5px] leading-none ${
+                  checked
+                    ? 'border-primary/40 bg-primary/10 text-primary'
+                    : 'border-border-ide bg-bg-sidebar text-text-secondary'
+                } ${readOnly ? 'cursor-not-allowed opacity-60' : 'cursor-pointer hover:border-primary/30 hover:text-text-primary'}`}
+              >
+                <input
+                  aria-label={`${ariaLabel} ${option.label}`}
+                  type="checkbox"
+                  className="size-3 accent-primary"
+                  checked={checked}
+                  disabled={readOnly}
+                  onChange={(event) => {
+                    const next = event.target.checked
+                      ? [...selectedValues, option.rawValue]
+                      : selectedValues.filter((item) => !isSameValue(item, option.rawValue));
+                    commitRowValue(rowIndex, column, next);
+                  }}
+                />
+                <span>{option.label}</span>
+              </label>
+            );
+          })}
+        </div>
       );
     }
 

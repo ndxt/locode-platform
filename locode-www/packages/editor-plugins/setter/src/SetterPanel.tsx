@@ -233,6 +233,18 @@ function parseValueByContractType(raw: unknown, contractProp: ContractProp): unk
     if (!trimmed) {
       return trimmed;
     }
+    if (trimmed === 'true') {
+      return true;
+    }
+    if (trimmed === 'false') {
+      return false;
+    }
+    if (trimmed === 'null') {
+      return null;
+    }
+    if (/^-?\d+(?:\.\d+)?$/.test(trimmed)) {
+      return Number(trimmed);
+    }
     if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
       try {
         return JSON.parse(trimmed);
@@ -244,7 +256,7 @@ function parseValueByContractType(raw: unknown, contractProp: ContractProp): unk
   return raw;
 }
 
-type PropControlType = 'input' | 'select' | 'number' | 'checkbox' | 'textarea';
+type PropControlType = 'input' | 'select' | 'number' | 'checkbox' | 'textarea' | 'enumList';
 type PropEntry = [string, ContractProp];
 type RuleObject = Record<string, unknown>;
 type EnumPrimitiveValue = string | number | boolean;
@@ -352,6 +364,12 @@ function resolvePropControlType(
   currentValue: unknown,
 ): PropControlType {
   const setter = normalizeSetterConfig(contractProp);
+  if (shouldUseExpressionEditor(contractProp, currentValue)) {
+    return 'input';
+  }
+  if (setter?.type === 'enumList') {
+    return 'enumList';
+  }
   if (setter?.type === 'enum' || setter?.type === 'commandEnum') {
     return 'select';
   }
@@ -364,9 +382,6 @@ function resolvePropControlType(
     setter?.type === 'variable' ||
     setter?.type === 'rightValue'
   ) {
-    return 'input';
-  }
-  if (shouldUseExpressionEditor(contractProp, currentValue)) {
     return 'input';
   }
   if (
@@ -1105,7 +1120,9 @@ function PropsGroup({
                     ? Boolean(currentValue)
                     : controlType === 'select'
                       ? (currentValue ?? propMeta.default ?? '')
-                      : rawValue
+                      : controlType === 'enumList'
+                        ? (currentValue ?? propMeta.default ?? [])
+                        : rawValue
                 }
                 schema={schema}
                 isExpression={shouldUseExpressionEditor(propMeta, currentValue)}
@@ -2177,20 +2194,28 @@ function ContractStructuredField({
                     key={column.key}
                     label={column.label ?? column.key}
                     propKey={buildStructuredFieldId(label, rowIndex, column.key)}
-                    value={columnControlType === 'checkbox' ? Boolean(columnValue) : rawColumnValue}
+                    value={
+                      columnControlType === 'checkbox'
+                        ? Boolean(columnValue)
+                        : columnControlType === 'select'
+                          ? (columnValue ?? column.prop.default ?? '')
+                          : columnControlType === 'enumList'
+                            ? (columnValue ?? column.prop.default ?? [])
+                            : rawColumnValue
+                    }
                     schema={schema}
                     controlType={columnControlType}
                     isExpression={shouldUseExpressionEditor(column.prop, columnValue)}
                     readOnly={readOnly || Boolean(normalizeSetterConfig(column.prop)?.readOnly)}
                     {...(column.prop.description ? { description: column.prop.description } : {})}
                     {...(column.prop.required ? { required: true } : {})}
-                    options={
-                      Array.isArray(column.prop.enum)
-                        ? column.prop.enum.map((item) => String(item))
-                        : []
-                    }
+                    options={column.prop.enum}
                     onChange={(next) => {
-                      if (columnControlType === 'checkbox' || columnControlType === 'select') {
+                      if (
+                        columnControlType === 'checkbox' ||
+                        columnControlType === 'select' ||
+                        columnControlType === 'enumList'
+                      ) {
                         return;
                       }
                       commitRowValue(next);
@@ -2493,6 +2518,87 @@ function CompactObjectField({
       );
     }
 
+    if (controlType === 'enumList') {
+      const options = Array.isArray(field.prop.enum)
+        ? field.prop.enum.flatMap((item) => {
+            if (isContractEnumOption(item)) {
+              return [
+                {
+                  domValue: String(item.value),
+                  rawValue: item.value,
+                  label: item.label ?? String(item.value),
+                },
+              ];
+            }
+            if (isEnumPrimitiveValue(item)) {
+              return [
+                {
+                  domValue: String(item),
+                  rawValue: item,
+                  label: String(item),
+                },
+              ];
+            }
+            return [];
+          })
+        : [];
+      const selectedValues = Array.isArray(fieldValue)
+        ? fieldValue.filter((item): item is EnumPrimitiveValue => isEnumPrimitiveValue(item))
+        : [];
+      const displayOptions = [...options];
+      selectedValues.forEach((item) => {
+        if (!displayOptions.some((option) => areEnumValuesEqual(option.rawValue, item))) {
+          displayOptions.push({
+            domValue: String(item),
+            rawValue: item,
+            label: String(item),
+          });
+        }
+      });
+
+      return (
+        <div
+          role="group"
+          aria-label={ariaLabel}
+          className="flex min-h-6 w-full min-w-0 flex-wrap items-center gap-1 rounded border border-border-ide bg-bg-canvas px-1 py-0.5"
+        >
+          {displayOptions.length === 0 ? (
+            <span className="text-[11px] text-text-secondary">{t('empty.commandEnumOptions')}</span>
+          ) : null}
+          {displayOptions.map((option) => {
+            const checked = selectedValues.some((item) =>
+              areEnumValuesEqual(item, option.rawValue),
+            );
+            return (
+              <label
+                key={option.domValue}
+                className={`inline-flex h-[18px] items-center gap-1 rounded border px-1.5 text-[10.5px] leading-none ${
+                  checked
+                    ? 'border-primary/40 bg-primary/10 text-primary'
+                    : 'border-border-ide bg-bg-sidebar text-text-secondary'
+                } ${readOnly ? 'cursor-not-allowed opacity-60' : 'cursor-pointer hover:border-primary/30 hover:text-text-primary'}`}
+              >
+                <input
+                  aria-label={`${ariaLabel} ${option.label}`}
+                  type="checkbox"
+                  checked={checked}
+                  disabled={readOnly}
+                  onChange={(event) => {
+                    const next = event.target.checked
+                      ? [...selectedValues, option.rawValue]
+                      : selectedValues.filter((item) => !areEnumValuesEqual(item, option.rawValue));
+                    commitFieldValue(field, next);
+                  }}
+                  className="size-3 accent-primary"
+                />
+                <span>{option.label}</span>
+              </label>
+            );
+          })}
+        </div>
+      );
+    }
+
     if (controlType === 'textarea' && isExpression) {
       return (
         <ExpressionInput
@@ -2560,10 +2666,7 @@ function CompactObjectField({
   return (
     <div className="flex flex-col gap-1.5 rounded border border-border-ide bg-bg-canvas p-1.5">
       <div className="flex items-center justify-between gap-2 px-0.5">
-        <span
-          title={label}
-          className="min-w-0 truncate text-[9.5px] uppercase text-text-secondary"
-        >
+        <span title={label} className="min-w-0 truncate text-[9.5px] uppercase text-text-secondary">
           {label}
         </span>
         <div className="flex items-center gap-1.5">
@@ -2754,6 +2857,177 @@ function TableColumnsField({
       placement: 'advanced',
       summary: true,
       prop: { type: 'enum', enum: ['left', 'center', 'right'] },
+    },
+    {
+      key: 'fixed',
+      label: t('columns.fixed'),
+      placement: 'advanced',
+      summary: { prefix: 'fixed:' },
+      prop: { type: 'enum', enum: [true, 'start', 'end', 'left', 'right'], allowExpression: true },
+    },
+    {
+      key: 'hidden',
+      label: t('columns.hidden'),
+      placement: 'advanced',
+      summary: { hideDefault: true },
+      prop: { type: 'boolean', default: false, allowExpression: true },
+    },
+    {
+      key: 'ellipsis',
+      label: t('columns.ellipsis'),
+      placement: 'advanced',
+      summary: { hideDefault: true },
+      prop: { type: 'any', default: false, allowExpression: true, setter: 'textarea' },
+    },
+    {
+      key: 'minWidth',
+      label: t('columns.minWidth'),
+      placement: 'advanced',
+      summary: { prefix: 'min:' },
+      prop: { type: 'number', allowExpression: true },
+    },
+    {
+      key: 'className',
+      label: t('columns.className'),
+      placement: 'advanced',
+      prop: { type: 'string', allowExpression: true },
+    },
+    {
+      key: 'rowScope',
+      label: t('columns.rowScope'),
+      placement: 'advanced',
+      prop: { type: 'enum', enum: ['row', 'rowgroup'], allowExpression: true },
+    },
+    {
+      key: 'responsive',
+      label: t('columns.responsive'),
+      placement: 'advanced',
+      summary: { prefix: 'bp:' },
+      prop: {
+        type: 'array',
+        enum: ['xs', 'sm', 'md', 'lg', 'xl', 'xxl'],
+        allowExpression: true,
+        setter: { type: 'enumList' },
+      },
+    },
+    {
+      key: 'sorter',
+      label: t('columns.sorter'),
+      placement: 'advanced',
+      summary: true,
+      prop: { type: 'any', allowExpression: true, setter: 'textarea' },
+    },
+    {
+      key: 'sortOrder',
+      label: t('columns.sortOrder'),
+      placement: 'advanced',
+      prop: { type: 'enum', enum: ['ascend', 'descend'], allowExpression: true },
+    },
+    {
+      key: 'defaultSortOrder',
+      label: t('columns.defaultSortOrder'),
+      placement: 'advanced',
+      prop: { type: 'enum', enum: ['ascend', 'descend'], allowExpression: true },
+    },
+    {
+      key: 'sortDirections',
+      label: t('columns.sortDirections'),
+      placement: 'advanced',
+      summary: { prefix: 'sort:' },
+      prop: {
+        type: 'array',
+        enum: ['ascend', 'descend'],
+        allowExpression: true,
+        setter: { type: 'enumList' },
+      },
+    },
+    {
+      key: 'filters',
+      label: t('columns.filters'),
+      placement: 'advanced',
+      prop: { type: 'array', allowExpression: true, setter: 'textarea' },
+    },
+    {
+      key: 'filteredValue',
+      label: t('columns.filteredValue'),
+      placement: 'advanced',
+      prop: { type: 'array', allowExpression: true, setter: 'textarea' },
+    },
+    {
+      key: 'filterMultiple',
+      label: t('columns.filterMultiple'),
+      placement: 'advanced',
+      summary: { hideDefault: true },
+      prop: { type: 'boolean', default: true, allowExpression: true },
+    },
+    {
+      key: 'filterMode',
+      label: t('columns.filterMode'),
+      placement: 'advanced',
+      summary: { hideDefault: true },
+      prop: { type: 'enum', enum: ['menu', 'tree'], default: 'menu', allowExpression: true },
+    },
+    {
+      key: 'filterSearch',
+      label: t('columns.filterSearch'),
+      placement: 'advanced',
+      summary: { hideDefault: true },
+      prop: { type: 'any', default: false, allowExpression: true, setter: 'textarea' },
+    },
+    {
+      key: 'filterOnClose',
+      label: t('columns.filterOnClose'),
+      placement: 'advanced',
+      summary: { hideDefault: true },
+      prop: { type: 'boolean', default: true, allowExpression: true },
+    },
+    {
+      key: 'onCell',
+      label: t('columns.onCell'),
+      placement: 'advanced',
+      prop: { type: 'function', setter: 'textarea' },
+    },
+    {
+      key: 'onHeaderCell',
+      label: t('columns.onHeaderCell'),
+      placement: 'advanced',
+      prop: { type: 'function', setter: 'textarea' },
+    },
+    {
+      key: 'onFilter',
+      label: t('columns.onFilter'),
+      placement: 'advanced',
+      prop: { type: 'function', setter: 'textarea' },
+    },
+    {
+      key: 'shouldCellUpdate',
+      label: t('columns.shouldCellUpdate'),
+      placement: 'advanced',
+      prop: { type: 'function', setter: 'textarea' },
+    },
+    {
+      key: 'render',
+      label: t('columns.render'),
+      placement: 'advanced',
+      prop: { type: 'any', allowExpression: true, setter: 'textarea' },
+    },
+    {
+      key: 'editRender',
+      label: t('columns.editRender'),
+      placement: 'advanced',
+      prop: { type: 'any', allowExpression: true, setter: 'textarea' },
+    },
+    {
+      key: 'if',
+      label: t('columns.if'),
+      placement: 'advanced',
+      prop: { type: 'any', allowExpression: true, setter: 'expression' },
+    },
+    {
+      key: 'editRules',
+      label: t('columns.editRules'),
+      placement: 'advanced',
+      prop: { type: 'array', allowExpression: true, setter: 'textarea' },
     },
   ];
   const fieldAdapters: Record<string, CompactObjectListFieldAdapter> = {
@@ -3629,6 +3903,22 @@ function PropertyField({
           : t(`propEnumLabels.${propKey ?? label}.${String(value)}`, String(value)),
       });
     }
+    if (Array.isArray(value)) {
+      value.forEach((item) => {
+        if (
+          isEnumPrimitiveValue(item) &&
+          !normalized.some((option) => areEnumValuesEqual(option.rawValue, item))
+        ) {
+          normalized.push({
+            domValue: encodeEnumDomValue(item),
+            rawValue: item,
+            label: isCommandSelect
+              ? String(item)
+              : t(`propEnumLabels.${propKey ?? label}.${String(item)}`, String(item)),
+          });
+        }
+      });
+    }
 
     return normalized;
   }, [commandResult.options, isCommandSelect, label, options, propKey, t, value]);
@@ -3843,6 +4133,53 @@ function PropertyField({
               </optgroup>
             ))}
           </select>
+        ) : null}
+
+        {controlType === 'enumList' ? (
+          <div
+            id={inputId}
+            role="group"
+            aria-label={ariaLabel}
+            className={`flex min-h-6 flex-1 flex-wrap items-center gap-1 rounded border bg-bg-canvas px-1 py-0.5 ${controlClassName}`}
+          >
+            {selectOptions.length === 0 ? (
+              <span className="text-[11px] text-text-secondary">
+                {t('empty.commandEnumOptions')}
+              </span>
+            ) : null}
+            {selectOptions.map((opt) => {
+              const selectedValues = Array.isArray(value)
+                ? value.filter((item): item is EnumPrimitiveValue => isEnumPrimitiveValue(item))
+                : [];
+              const checked = selectedValues.some((item) => areEnumValuesEqual(item, opt.rawValue));
+              return (
+                <label
+                  key={opt.domValue}
+                  className={`inline-flex h-[18px] items-center gap-1 rounded border px-1.5 text-[10.5px] leading-none ${
+                    checked
+                      ? 'border-primary/40 bg-primary/10 text-primary'
+                      : 'border-border-ide bg-bg-sidebar text-text-secondary'
+                  } ${readOnly || opt.disabled ? 'cursor-not-allowed opacity-60' : 'cursor-pointer hover:border-primary/30 hover:text-text-primary'}`}
+                >
+                  <input
+                    aria-label={`${ariaLabel} ${opt.label}`}
+                    type="checkbox"
+                    checked={checked}
+                    disabled={readOnly || opt.disabled}
+                    onChange={(event) => {
+                      const next = event.target.checked
+                        ? [...selectedValues, opt.rawValue]
+                        : selectedValues.filter((item) => !areEnumValuesEqual(item, opt.rawValue));
+                      onChange?.(next);
+                      onCommit?.(next);
+                    }}
+                    className="size-3 accent-primary"
+                  />
+                  <span>{opt.label}</span>
+                </label>
+              );
+            })}
+          </div>
         ) : null}
 
         {controlType === 'textarea' && !useExpressionInput ? (

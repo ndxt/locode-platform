@@ -46,6 +46,7 @@ export type ContractPropSetterType =
   | 'variable'
   | 'rightValue'
   | 'enum'
+  | 'enumList'
   | 'commandEnum'
   | 'object'
   | 'keyValueList'
