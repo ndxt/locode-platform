@@ -935,6 +935,128 @@ describe('SetterPanel/Props contract-driven controls', () => {
     expect(onPatchProps).toHaveBeenLastCalledWith({ rowSelection: undefined });
   });
 
+  it('Table.pagination 使用紧凑对象配置并保留分页高级摘要', () => {
+    const onPatchProps = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'table-1',
+      component: 'Table',
+      props: {
+        pagination: {
+          current: '{{ state.pagination.current }}',
+          pageSize: '{{ state.pagination.pageSize }}',
+          total: 80,
+          align: 'center',
+          showSizeChanger: true,
+        },
+      },
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={tableContract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+      />,
+    );
+
+    expect(screen.queryByLabelText('pagination')).not.toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: '启用pagination' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    expect(screen.getByLabelText('pagination 当前页')).toHaveTextContent(
+      'state.pagination.current',
+    );
+    expect(screen.getByLabelText('pagination 每页条数')).toHaveTextContent(
+      'state.pagination.pageSize',
+    );
+    expect(screen.getByText('center')).toBeInTheDocument();
+    expect(screen.getByText('切换条数')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('pagination 总数'), {
+      target: { value: '120' },
+    });
+    const lastPatch = onPatchProps.mock.calls.at(-1)?.[0] as Record<string, unknown>;
+    expect(lastPatch.pagination).toEqual(
+      expect.objectContaining({
+        current: '{{ state.pagination.current }}',
+        pageSize: '{{ state.pagination.pageSize }}',
+        total: 120,
+      }),
+    );
+  });
+
+  it('Table.pagination 可以展开高级配置并关闭为 false', () => {
+    const onPatchProps = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'table-1',
+      component: 'Table',
+      props: {
+        pagination: {
+          current: 1,
+          pageSize: 10,
+        },
+      },
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={tableContract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '展开pagination高级配置' }));
+    const placementEditor = screen.getByLabelText('pagination 位置');
+    fireEvent.change(placementEditor, {
+      target: { value: '["topStart","bottomEnd"]' },
+    });
+    fireEvent.blur(placementEditor);
+
+    let lastPatch = onPatchProps.mock.calls.at(-1)?.[0] as Record<string, unknown>;
+    expect(lastPatch.pagination).toEqual(
+      expect.objectContaining({
+        placement: ['topStart', 'bottomEnd'],
+      }),
+    );
+
+    fireEvent.click(screen.getByRole('switch', { name: '启用pagination' }));
+    lastPatch = onPatchProps.mock.calls.at(-1)?.[0] as Record<string, unknown>;
+    expect(lastPatch).toEqual({ pagination: false });
+  });
+
+  it('Table.pagination 关闭时只显示启用开关并可恢复默认配置', () => {
+    const onPatchProps = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'table-1',
+      component: 'Table',
+      props: {
+        pagination: false,
+      },
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={tableContract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+      />,
+    );
+
+    const toggle = screen.getByRole('switch', { name: '启用pagination' });
+    expect(toggle).toHaveAttribute('aria-checked', 'false');
+    expect(screen.queryByLabelText('pagination 当前页')).not.toBeInTheDocument();
+
+    fireEvent.click(toggle);
+    expect(onPatchProps).toHaveBeenLastCalledWith({
+      pagination: { current: 1, pageSize: 10 },
+    });
+  });
+
   it('allowExpression 的 boolean 遇到表达式时降级为文本输入', () => {
     const selectedNode: SchemaNode = {
       id: 'btn-3',

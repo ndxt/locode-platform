@@ -2077,6 +2077,8 @@ function ContractStructuredField({
         canReset={Boolean(canReset)}
         toggleable={setter.toggleable === true}
         toggleDefaultValue={setter.toggleDefaultValue}
+        toggleOffValue={setter.toggleOffValue}
+        hasToggleOffValue={Object.prototype.hasOwnProperty.call(setter, 'toggleOffValue')}
         {...(onReset ? { onReset } : {})}
         onChange={onCommit}
       />
@@ -2312,6 +2314,21 @@ function parseCompactObjectFieldValue(raw: unknown, prop: ContractProp): unknown
   if (typeof raw === 'string' && raw.trim() === '' && prop.type !== 'string') {
     return undefined;
   }
+  if (prop.type === 'any' && typeof raw === 'string') {
+    const trimmed = raw.trim();
+    if (trimmed === 'true') {
+      return true;
+    }
+    if (trimmed === 'false') {
+      return false;
+    }
+    if (trimmed === 'null') {
+      return null;
+    }
+    if (/^-?\d+(?:\.\d+)?$/.test(trimmed)) {
+      return Number(trimmed);
+    }
+  }
   try {
     return parseValueByContractType(raw, prop);
   } catch {
@@ -2358,6 +2375,8 @@ function CompactObjectField({
   canReset = false,
   toggleable = false,
   toggleDefaultValue,
+  toggleOffValue,
+  hasToggleOffValue = false,
   onReset,
   onChange,
 }: {
@@ -2370,13 +2389,17 @@ function CompactObjectField({
   canReset?: boolean;
   toggleable?: boolean;
   toggleDefaultValue?: unknown;
+  toggleOffValue?: unknown;
+  hasToggleOffValue?: boolean;
   onReset?: () => void;
   onChange: (nextValue: unknown) => void;
 }) {
   const { t } = useTranslation('pluginSetter');
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const fields = normalizeObjectFields(columns, propMeta.shape);
-  const enabled = !toggleable || value !== undefined;
+  const enabled =
+    !toggleable ||
+    (value !== undefined && !(hasToggleOffValue && isSameValue(value, toggleOffValue)));
   const objectValue = normalizeCompactObjectValue(value, propMeta.default);
   const primaryFields = fields.filter((field) => field.placement !== 'advanced');
   const advancedFields = fields.filter((field) => field.placement === 'advanced');
@@ -2537,7 +2560,12 @@ function CompactObjectField({
   return (
     <div className="flex flex-col gap-1.5 rounded border border-border-ide bg-bg-canvas p-1.5">
       <div className="flex items-center justify-between gap-2 px-0.5">
-        <span className="min-w-0 truncate text-[9.5px] uppercase text-text-secondary">{label}</span>
+        <span
+          title={label}
+          className="min-w-0 truncate text-[9.5px] uppercase text-text-secondary"
+        >
+          {label}
+        </span>
         <div className="flex items-center gap-1.5">
           {canReset && onReset ? (
             <button
@@ -2565,7 +2593,7 @@ function CompactObjectField({
               onClick={() => {
                 if (enabled) {
                   setAdvancedOpen(false);
-                  onChange(undefined);
+                  onChange(hasToggleOffValue ? toggleOffValue : undefined);
                   return;
                 }
                 onChange(toggleDefaultValue ?? propMeta.default ?? {});

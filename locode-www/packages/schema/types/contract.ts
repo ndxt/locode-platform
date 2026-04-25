@@ -99,6 +99,7 @@ export interface ContractPropSetterConfig {
   emptyLabel?: string;
   toggleable?: boolean;
   toggleDefaultValue?: unknown;
+  toggleOffValue?: unknown;
   dependsOn?: string;
   objectModeValue?: unknown;
   arrayModeValue?: unknown;
