@@ -47,6 +47,7 @@ export type ContractPropSetterType =
   | 'rightValue'
   | 'enum'
   | 'commandEnum'
+  | 'object'
   | 'keyValueList'
   | 'objectList'
   | 'mapTable'
@@ -81,7 +82,7 @@ export interface ContractCommandEnumResult {
 
 export interface ContractPropSetterConfig {
   type: ContractPropSetterType;
-  layout?: 'stacked' | 'compactList';
+  layout?: 'stacked' | 'compactList' | 'compactObject';
   placeholder?: string;
   readOnly?: boolean;
   commandId?: string;
@@ -96,6 +97,8 @@ export interface ContractPropSetterConfig {
   confirmDelete?: boolean;
   addLabel?: string;
   emptyLabel?: string;
+  toggleable?: boolean;
+  toggleDefaultValue?: unknown;
   dependsOn?: string;
   objectModeValue?: unknown;
   arrayModeValue?: unknown;

@@ -803,7 +803,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
     const selectedNode: SchemaNode = {
       id: 'table-1',
       component: 'Table',
-      props: { rowSelection: { type: 'checkbox' } },
+      props: { editable: { editingKey: '1' } },
     };
 
     render(
@@ -815,12 +815,124 @@ describe('SetterPanel/Props contract-driven controls', () => {
       />,
     );
 
-    const editor = screen.getByLabelText('rowSelection');
+    const editor = screen.getByLabelText('editable');
     fireEvent.change(editor, { target: { value: '{' } });
     fireEvent.blur(editor);
 
     expect(onPatchProps).not.toHaveBeenCalled();
     expect(screen.getAllByText('属性值必须是object JSON')).toHaveLength(1);
+  });
+
+  it('Table.rowSelection 使用紧凑对象配置并保留高级函数配置', () => {
+    const onPatchProps = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'table-1',
+      component: 'Table',
+      props: {
+        rowSelection: {
+          type: 'checkbox',
+          selectedRowKeys: '{{ state.selectedRowKeys }}',
+          columnWidth: 48,
+          getCheckboxProps: {
+            type: 'JSFunction',
+            params: ['record'],
+            body: 'return { disabled: record.disabled };',
+          },
+        },
+      },
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={tableContract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+      />,
+    );
+
+    expect(screen.queryByLabelText('rowSelection')).not.toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: '启用rowSelection' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    expect(screen.getByLabelText('rowSelection 类型')).toBeInTheDocument();
+    expect(screen.getByLabelText('rowSelection 选中键')).toHaveTextContent('state.selectedRowKeys');
+    expect(screen.getByText('w:48')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('rowSelection 类型'), { target: { value: 'radio' } });
+    let lastPatch = onPatchProps.mock.calls.at(-1)?.[0] as Record<string, unknown>;
+    expect(lastPatch.rowSelection).toEqual(
+      expect.objectContaining({
+        type: 'radio',
+        selectedRowKeys: '{{ state.selectedRowKeys }}',
+      }),
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '展开rowSelection高级配置' }));
+    const checkboxPropsEditor = screen.getByLabelText('rowSelection 选择属性');
+    fireEvent.change(checkboxPropsEditor, {
+      target: { value: '{"disabled":true}' },
+    });
+    fireEvent.blur(checkboxPropsEditor);
+
+    lastPatch = onPatchProps.mock.calls.at(-1)?.[0] as Record<string, unknown>;
+    expect(lastPatch.rowSelection).toEqual(
+      expect.objectContaining({
+        getCheckboxProps: { disabled: true },
+      }),
+    );
+  });
+
+  it('Table.rowSelection 未开启时只显示启用开关', () => {
+    const onPatchProps = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'table-1',
+      component: 'Table',
+      props: {},
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={tableContract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+      />,
+    );
+
+    const toggle = screen.getByRole('switch', { name: '启用rowSelection' });
+    expect(toggle).toHaveAttribute('aria-checked', 'false');
+    expect(screen.queryByLabelText('rowSelection 类型')).not.toBeInTheDocument();
+
+    fireEvent.click(toggle);
+    expect(onPatchProps).toHaveBeenLastCalledWith({ rowSelection: { type: 'checkbox' } });
+  });
+
+  it('Table.rowSelection 开关关闭后移除行选择配置', () => {
+    const onPatchProps = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'table-1',
+      component: 'Table',
+      props: {
+        rowSelection: { type: 'checkbox' },
+      },
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={tableContract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+      />,
+    );
+
+    const toggle = screen.getByRole('switch', { name: '启用rowSelection' });
+    expect(toggle).toHaveAttribute('aria-checked', 'true');
+
+    fireEvent.click(toggle);
+    expect(onPatchProps).toHaveBeenLastCalledWith({ rowSelection: undefined });
   });
 
   it('allowExpression 的 boolean 遇到表达式时降级为文本输入', () => {

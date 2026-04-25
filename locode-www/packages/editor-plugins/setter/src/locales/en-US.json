@@ -436,6 +436,17 @@
     "deleteItemAriaLabel": "Delete {{item}}",
     "deleteConfirm": "Delete {{item}}?"
   },
+  "compactObject": {
+    "advanced": "Advanced",
+    "defaultOption": "Default",
+    "enable": "Enable",
+    "disable": "Disable",
+    "enabled": "On",
+    "disabled": "Off",
+    "toggleAriaLabel": "Enable {{item}}",
+    "expandAdvancedAriaLabel": "Expand advanced settings for {{item}}",
+    "collapseAdvancedAriaLabel": "Collapse advanced settings for {{item}}"
+  },
   "validation": {
     "required": "Required Validation",
     "requiredPlaceholder": "Enter required field message",

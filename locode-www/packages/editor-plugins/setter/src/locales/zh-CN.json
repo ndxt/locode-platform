@@ -436,6 +436,17 @@
     "deleteItemAriaLabel": "删除{{item}}",
     "deleteConfirm": "确定删除{{item}}吗？"
   },
+  "compactObject": {
+    "advanced": "高级",
+    "defaultOption": "默认",
+    "enable": "启用",
+    "disable": "关闭",
+    "enabled": "已启用",
+    "disabled": "未启用",
+    "toggleAriaLabel": "启用{{item}}",
+    "expandAdvancedAriaLabel": "展开{{item}}高级配置",
+    "collapseAdvancedAriaLabel": "收起{{item}}高级配置"
+  },
   "validation": {
     "required": "必填校验",
     "requiredPlaceholder": "请输入必填提示文案",

@@ -23,7 +23,7 @@ import { i18n, useTranslation } from '@shenbi/i18n';
 import { ExpressionInput, MethodBindInput, VariableSelectInput } from '@shenbi/expression-input';
 import type { VariableOption } from '@shenbi/expression-input';
 import { getPluginStorageAccess } from '@shenbi/editor-plugin-api';
-import { ArrowRight, CircleHelp, Code, Link2, Trash2 } from 'lucide-react';
+import { ArrowRight, ChevronDown, CircleHelp, Code, Link2, Trash2 } from 'lucide-react';
 import {
   CompactObjectListField,
   type CompactObjectListFieldAdapter,
@@ -394,6 +394,7 @@ function isCustomStructuredSetter(contractProp: ContractProp): boolean {
     setterType === 'typedValue' ||
     setterType === 'variable' ||
     setterType === 'rightValue' ||
+    setterType === 'object' ||
     setterType === 'keyValueList' ||
     setterType === 'objectList' ||
     setterType === 'mapTable' ||
@@ -2064,6 +2065,24 @@ function ContractStructuredField({
     );
   }
 
+  if (setterType === 'object' && setter?.layout === 'compactObject') {
+    return (
+      <CompactObjectField
+        label={label}
+        value={value}
+        propMeta={propMeta}
+        columns={setter.columns ?? []}
+        schema={schema}
+        readOnly={readOnly}
+        canReset={Boolean(canReset)}
+        toggleable={setter.toggleable === true}
+        toggleDefaultValue={setter.toggleDefaultValue}
+        {...(onReset ? { onReset } : {})}
+        onChange={onCommit}
+      />
+    );
+  }
+
   if (setterType === 'objectList' && setter?.layout === 'compactList') {
     const rows = objectListState?.rows ?? [];
     const columns = objectListState?.columns ?? [];
@@ -2261,6 +2280,349 @@ function FormItemRulesField({
           onChange(nextRules);
         }}
       />
+    </div>
+  );
+}
+
+function getStructuredColumnLabel(column: ContractStructuredColumn): string {
+  return column.label ?? column.key;
+}
+
+function normalizeObjectFields(
+  columns: ContractStructuredColumn[],
+  shape: Record<string, ContractProp> | undefined,
+): ContractStructuredColumn[] {
+  if (columns.length > 0) {
+    return columns;
+  }
+  return Object.entries(shape ?? {}).map(([key, prop]) => ({ key, prop }));
+}
+
+function normalizeCompactObjectValue(value: unknown, fallback: unknown): Record<string, unknown> {
+  if (isRecord(value)) {
+    return value;
+  }
+  if (isRecord(fallback)) {
+    return fallback;
+  }
+  return {};
+}
+
+function parseCompactObjectFieldValue(raw: unknown, prop: ContractProp): unknown {
+  if (typeof raw === 'string' && raw.trim() === '' && prop.type !== 'string') {
+    return undefined;
+  }
+  try {
+    return parseValueByContractType(raw, prop);
+  } catch {
+    return raw;
+  }
+}
+
+function resolveCompactObjectSummary(
+  column: ContractStructuredColumn,
+  value: unknown,
+): string | undefined {
+  const summary = column.summary;
+  if (!summary || value === undefined || value === null || value === '') {
+    return undefined;
+  }
+  if (
+    typeof summary === 'object' &&
+    summary.hideDefault &&
+    isSameValue(value, column.prop.default)
+  ) {
+    return undefined;
+  }
+  if (typeof value === 'boolean') {
+    if (value) {
+      return getStructuredColumnLabel(column);
+    }
+    return `${getStructuredColumnLabel(column)}:false`;
+  }
+  const text = formatValue(value, '');
+  if (!text.trim()) {
+    return undefined;
+  }
+  const prefix = typeof summary === 'object' ? (summary.prefix ?? '') : '';
+  return `${prefix}${text}`;
+}
+
+function CompactObjectField({
+  label,
+  value,
+  propMeta,
+  columns,
+  schema,
+  readOnly = false,
+  canReset = false,
+  toggleable = false,
+  toggleDefaultValue,
+  onReset,
+  onChange,
+}: {
+  label: string;
+  value: unknown;
+  propMeta: ContractProp;
+  columns: ContractStructuredColumn[];
+  schema?: PageSchema | undefined;
+  readOnly?: boolean;
+  canReset?: boolean;
+  toggleable?: boolean;
+  toggleDefaultValue?: unknown;
+  onReset?: () => void;
+  onChange: (nextValue: unknown) => void;
+}) {
+  const { t } = useTranslation('pluginSetter');
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const fields = normalizeObjectFields(columns, propMeta.shape);
+  const enabled = !toggleable || value !== undefined;
+  const objectValue = normalizeCompactObjectValue(value, propMeta.default);
+  const primaryFields = fields.filter((field) => field.placement !== 'advanced');
+  const advancedFields = fields.filter((field) => field.placement === 'advanced');
+  const advancedSummaries = advancedFields
+    .map((field) => resolveCompactObjectSummary(field, objectValue[field.key]))
+    .filter((summary): summary is string => Boolean(summary));
+
+  const commitFieldValue = (field: ContractStructuredColumn, raw: unknown) => {
+    const parsed = parseCompactObjectFieldValue(raw, field.prop);
+    const next = { ...objectValue };
+    if (parsed === undefined) {
+      delete next[field.key];
+    } else {
+      next[field.key] = parsed;
+    }
+    onChange(next);
+  };
+
+  const renderFieldControl = (field: ContractStructuredColumn) => {
+    const fieldValue = objectValue[field.key] ?? field.prop.default;
+    const controlType = resolvePropControlType(field.prop, fieldValue);
+    const fieldLabel = getStructuredColumnLabel(field);
+    const ariaLabel = `${label} ${fieldLabel}`;
+    const displayValue =
+      typeof fieldValue === 'boolean' ? String(fieldValue) : formatValue(fieldValue, '');
+    const isExpression = shouldUseExpressionEditor(field.prop, fieldValue);
+
+    if (controlType === 'checkbox') {
+      return (
+        <input
+          aria-label={ariaLabel}
+          type="checkbox"
+          checked={Boolean(fieldValue)}
+          disabled={readOnly}
+          onChange={(event) => commitFieldValue(field, event.target.checked)}
+          className="size-4 accent-primary"
+        />
+      );
+    }
+
+    if (controlType === 'select') {
+      const options = Array.isArray(field.prop.enum)
+        ? field.prop.enum.flatMap((item) => {
+            if (isContractEnumOption(item)) {
+              return [
+                {
+                  domValue: String(item.value),
+                  rawValue: item.value,
+                  label: item.label ?? String(item.value),
+                },
+              ];
+            }
+            if (isEnumPrimitiveValue(item)) {
+              return [
+                {
+                  domValue: String(item),
+                  rawValue: item,
+                  label: String(item),
+                },
+              ];
+            }
+            return [];
+          })
+        : [];
+      const selectedOption = options.find((option) =>
+        areEnumValuesEqual(option.rawValue, fieldValue),
+      );
+      return (
+        <select
+          aria-label={ariaLabel}
+          value={selectedOption?.domValue ?? ''}
+          disabled={readOnly}
+          onChange={(event) => {
+            const selected =
+              options.find((option) => option.domValue === event.target.value) ??
+              options.find((option) => String(option.rawValue) === event.target.value);
+            commitFieldValue(
+              field,
+              selected?.rawValue ?? (event.target.value === '' ? undefined : event.target.value),
+            );
+          }}
+          className={`${SETTER_SELECT_CONTROL_CLASS} w-full min-w-0 border-border-ide focus:border-primary/50 focus:ring-primary/20`}
+        >
+          <option value="">{t('compactObject.defaultOption')}</option>
+          {options.map((option) => (
+            <option key={option.domValue} value={option.domValue}>
+              {option.label}
+            </option>
+          ))}
+        </select>
+      );
+    }
+
+    if (controlType === 'textarea' && isExpression) {
+      return (
+        <ExpressionInput
+          value={displayValue}
+          ariaLabel={ariaLabel}
+          schema={schema}
+          singleLine={false}
+          disabled={readOnly}
+          onChange={(text) => commitFieldValue(field, text)}
+          onBlur={() => undefined}
+          className="min-h-[52px] w-full min-w-0"
+        />
+      );
+    }
+
+    if (controlType === 'textarea') {
+      return (
+        <textarea
+          key={`${field.key}-${displayValue}`}
+          aria-label={ariaLabel}
+          defaultValue={displayValue}
+          readOnly={readOnly}
+          onBlur={(event) => commitFieldValue(field, event.target.value)}
+          className="min-h-[52px] w-full min-w-0 rounded border border-border-ide bg-bg-canvas px-1.5 py-1 text-[11px] font-mono leading-4 text-text-primary focus:border-primary/50 focus:outline-none focus:ring-1 focus:ring-primary/20"
+        />
+      );
+    }
+
+    if (controlType === 'input' && isExpression) {
+      return (
+        <ExpressionInput
+          value={displayValue}
+          ariaLabel={ariaLabel}
+          schema={schema}
+          singleLine={true}
+          disabled={readOnly}
+          onChange={(text) => commitFieldValue(field, text)}
+          onBlur={() => undefined}
+          className="w-full min-w-0"
+        />
+      );
+    }
+
+    return (
+      <input
+        aria-label={ariaLabel}
+        type={controlType === 'number' ? 'number' : 'text'}
+        value={displayValue}
+        readOnly={readOnly}
+        onChange={(event) => commitFieldValue(field, event.target.value)}
+        className={`${SETTER_TEXT_CONTROL_CLASS} w-full min-w-0 border-border-ide focus:border-primary/50 focus:ring-primary/20`}
+      />
+    );
+  };
+
+  const renderField = (field: ContractStructuredColumn) => (
+    <label key={field.key} className="flex min-w-0 flex-col gap-1">
+      <span className="truncate text-[10px] leading-3 text-text-secondary">
+        {getStructuredColumnLabel(field)}
+      </span>
+      {renderFieldControl(field)}
+    </label>
+  );
+
+  return (
+    <div className="flex flex-col gap-1.5 rounded border border-border-ide bg-bg-canvas p-1.5">
+      <div className="flex items-center justify-between gap-2 px-0.5">
+        <span className="min-w-0 truncate text-[9.5px] uppercase text-text-secondary">{label}</span>
+        <div className="flex items-center gap-1.5">
+          {canReset && onReset ? (
+            <button
+              type="button"
+              aria-label={`${label}-reset`}
+              onClick={onReset}
+              className="rounded border border-border-ide px-1.5 py-0.5 text-[9px] text-text-secondary hover:bg-bg-activity-bar hover:text-text-primary"
+            >
+              {t('common.reset')}
+            </button>
+          ) : null}
+          {toggleable ? (
+            <button
+              type="button"
+              role="switch"
+              aria-checked={enabled}
+              aria-label={t('compactObject.toggleAriaLabel', { item: label })}
+              title={enabled ? t('compactObject.disable') : t('compactObject.enable')}
+              disabled={readOnly}
+              className={`inline-flex h-[18px] items-center gap-1 rounded border px-1.5 text-[9.5px] leading-none transition-colors ${
+                enabled
+                  ? 'border-primary/30 bg-primary/[0.08] text-primary hover:border-primary/45 hover:bg-primary/[0.12]'
+                  : 'border-border-ide bg-bg-sidebar text-text-secondary hover:border-primary/30 hover:text-text-primary'
+              } disabled:cursor-not-allowed disabled:opacity-60`}
+              onClick={() => {
+                if (enabled) {
+                  setAdvancedOpen(false);
+                  onChange(undefined);
+                  return;
+                }
+                onChange(toggleDefaultValue ?? propMeta.default ?? {});
+              }}
+            >
+              <span
+                className={`size-1.5 rounded-full ${enabled ? 'bg-primary' : 'bg-text-secondary/40'}`}
+              />
+              <span>{enabled ? t('compactObject.enabled') : t('compactObject.disabled')}</span>
+            </button>
+          ) : null}
+        </div>
+      </div>
+      {enabled ? (
+        <div className="grid grid-cols-2 gap-1.5">{primaryFields.map(renderField)}</div>
+      ) : null}
+      {enabled && advancedFields.length > 0 ? (
+        <button
+          type="button"
+          aria-label={
+            advancedOpen
+              ? t('compactObject.collapseAdvancedAriaLabel', { item: label })
+              : t('compactObject.expandAdvancedAriaLabel', { item: label })
+          }
+          className={`flex h-[22px] min-w-0 items-center justify-between gap-1 rounded border px-1.5 text-[10.5px] leading-[14px] ${
+            advancedOpen
+              ? 'border-primary/40 bg-primary/10 text-primary'
+              : 'border-border-ide bg-bg-sidebar text-text-secondary hover:border-primary/30 hover:text-text-primary'
+          }`}
+          onClick={() => setAdvancedOpen((current) => !current)}
+        >
+          <span className="flex min-w-0 items-center gap-1 overflow-hidden">
+            {advancedSummaries.length > 0 ? (
+              advancedSummaries.slice(0, 3).map((summary) => (
+                <span
+                  key={summary}
+                  className="max-w-[72px] truncate rounded bg-text-primary/[0.06] px-1 text-text-secondary"
+                  title={summary}
+                >
+                  {summary}
+                </span>
+              ))
+            ) : (
+              <span>{t('compactObject.advanced')}</span>
+            )}
+          </span>
+          <ChevronDown
+            size={12}
+            className={`shrink-0 transition-transform ${advancedOpen ? 'rotate-180' : ''}`}
+          />
+        </button>
+      ) : null}
+      {enabled && advancedOpen ? (
+        <div className="grid grid-cols-2 gap-1.5 rounded border border-border-ide/70 bg-bg-sidebar p-1.5">
+          {advancedFields.map(renderField)}
+        </div>
+      ) : null}
     </div>
   );
 }

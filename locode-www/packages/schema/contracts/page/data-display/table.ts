@@ -7,11 +7,19 @@ import {
 import { paginationShape } from '../navigation/navigation';
 
 export const rowSelectionShape: Record<string, ContractProp> = {
+  align: {
+    type: 'enum',
+    enum: ['left', 'center', 'right'],
+  },
   type: {
     type: 'enum',
     enum: ['checkbox', 'radio'],
   },
   selectedRowKeys: {
+    type: 'array',
+    allowExpression: true,
+  },
+  defaultSelectedRowKeys: {
     type: 'array',
     allowExpression: true,
   },
@@ -25,6 +33,38 @@ export const rowSelectionShape: Record<string, ContractProp> = {
   },
   columnWidth: {
     type: 'number',
+    allowExpression: true,
+  },
+  columnTitle: {
+    type: 'any',
+    allowExpression: true,
+  },
+  fixed: {
+    type: 'boolean',
+    allowExpression: true,
+  },
+  getCheckboxProps: {
+    type: 'any',
+    allowExpression: true,
+  },
+  getTitleCheckboxProps: {
+    type: 'any',
+    allowExpression: true,
+  },
+  hideSelectAll: {
+    type: 'boolean',
+    allowExpression: true,
+  },
+  renderCell: {
+    type: 'any',
+    allowExpression: true,
+  },
+  selections: {
+    type: 'any',
+    allowExpression: true,
+  },
+  onCell: {
+    type: 'any',
     allowExpression: true,
   },
 };
@@ -112,6 +152,116 @@ export const tableContract: ComponentContract = {
       type: 'object',
       allowExpression: true,
       shape: rowSelectionShape,
+      setter: {
+        type: 'object',
+        layout: 'compactObject',
+        toggleable: true,
+        toggleDefaultValue: { type: 'checkbox' },
+        columns: [
+          {
+            key: 'type',
+            label: '类型',
+            prop: { type: 'enum', enum: ['checkbox', 'radio'], default: 'checkbox' },
+            summary: { hideDefault: true },
+          },
+          {
+            key: 'selectedRowKeys',
+            label: '选中键',
+            prop: {
+              type: 'any',
+              allowExpression: true,
+              setter: 'expression',
+            },
+            summary: true,
+          },
+          {
+            key: 'columnWidth',
+            label: '列宽',
+            placement: 'advanced',
+            summary: { prefix: 'w:' },
+            prop: { type: 'any', allowExpression: true },
+          },
+          {
+            key: 'align',
+            label: '对齐',
+            placement: 'advanced',
+            summary: true,
+            prop: { type: 'enum', enum: ['left', 'center', 'right'], default: 'left' },
+          },
+          {
+            key: 'fixed',
+            label: '固定',
+            placement: 'advanced',
+            summary: true,
+            prop: { type: 'boolean', allowExpression: true, default: false },
+          },
+          {
+            key: 'preserveSelectedRowKeys',
+            label: '保留选中',
+            placement: 'advanced',
+            summary: true,
+            prop: { type: 'boolean', allowExpression: true, default: false },
+          },
+          {
+            key: 'checkStrictly',
+            label: '严格选择',
+            placement: 'advanced',
+            summary: { hideDefault: true },
+            prop: { type: 'boolean', allowExpression: true, default: true },
+          },
+          {
+            key: 'hideSelectAll',
+            label: '隐藏全选',
+            placement: 'advanced',
+            summary: true,
+            prop: { type: 'boolean', allowExpression: true, default: false },
+          },
+          {
+            key: 'defaultSelectedRowKeys',
+            label: '默认选中键',
+            placement: 'advanced',
+            prop: { type: 'any', allowExpression: true, setter: 'expression' },
+          },
+          {
+            key: 'selections',
+            label: '选择菜单',
+            placement: 'advanced',
+            summary: true,
+            prop: { type: 'any', allowExpression: true, setter: 'textarea' },
+          },
+          {
+            key: 'columnTitle',
+            label: '列标题',
+            placement: 'advanced',
+            prop: { type: 'any', allowExpression: true, setter: 'textarea' },
+          },
+          {
+            key: 'getCheckboxProps',
+            label: '选择属性',
+            placement: 'advanced',
+            summary: true,
+            prop: { type: 'any', allowExpression: true, setter: 'textarea' },
+          },
+          {
+            key: 'getTitleCheckboxProps',
+            label: '表头选择属性',
+            placement: 'advanced',
+            prop: { type: 'any', allowExpression: true, setter: 'textarea' },
+          },
+          {
+            key: 'renderCell',
+            label: '渲染选择框',
+            placement: 'advanced',
+            prop: { type: 'any', allowExpression: true, setter: 'textarea' },
+          },
+          {
+            key: 'onCell',
+            label: '单元格属性',
+            placement: 'advanced',
+            prop: { type: 'any', allowExpression: true, setter: 'textarea' },
+          },
+        ],
+      },
     },
     editable: {
       type: 'object',
