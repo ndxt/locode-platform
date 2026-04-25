@@ -1378,6 +1378,72 @@ describe('SetterPanel/Props contract-driven controls', () => {
     expect(lastCall[0]).not.toHaveProperty('key');
   });
 
+  it('Table.columns 默认折叠高级配置并显示摘要', () => {
+    const selectedNode: SchemaNode = {
+      id: 'table-3',
+      component: 'Table',
+      columns: [{ title: '姓名', dataIndex: 'name', width: 120, align: 'center' }],
+    };
+
+    render(<SetterPanel selectedNode={selectedNode} contract={tableContract} activeTab="props" />);
+
+    expect(screen.getByLabelText('列1 标题')).toBeInTheDocument();
+    expect(screen.getByLabelText('列1 字段')).toBeInTheDocument();
+    expect(screen.queryByLabelText('列1 宽度')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('列1 对齐')).not.toBeInTheDocument();
+    expect(screen.getByText('w:120')).toBeInTheDocument();
+    expect(screen.getByText('center')).toBeInTheDocument();
+  });
+
+  it('Table.columns 展开高级配置后可编辑宽度和对齐', () => {
+    const onPatchColumns = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'table-3',
+      component: 'Table',
+      columns: [{ title: '姓名', dataIndex: 'name', width: 120, align: 'center' }],
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={tableContract}
+        onPatchColumns={onPatchColumns}
+        activeTab="props"
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '展开列1高级配置' }));
+    fireEvent.change(screen.getByLabelText('列1 宽度'), { target: { value: '140' } });
+
+    let lastCall = onPatchColumns.mock.calls.at(-1)?.[0] as Array<Record<string, unknown>>;
+    expect(lastCall[0]?.width).toBe(140);
+
+    fireEvent.change(screen.getByLabelText('列1 对齐'), { target: { value: 'left' } });
+
+    lastCall = onPatchColumns.mock.calls.at(-1)?.[0] as Array<Record<string, unknown>>;
+    expect(lastCall[0]?.align).toBe('left');
+  });
+
+  it('Table.columns 同一时间只展开一列高级配置', () => {
+    const selectedNode: SchemaNode = {
+      id: 'table-3',
+      component: 'Table',
+      columns: [
+        { title: '姓名', dataIndex: 'name', width: 120 },
+        { title: '邮箱', dataIndex: 'email', width: 160 },
+      ],
+    };
+
+    render(<SetterPanel selectedNode={selectedNode} contract={tableContract} activeTab="props" />);
+
+    fireEvent.click(screen.getByRole('button', { name: '展开列1高级配置' }));
+    expect(screen.getByLabelText('列1 宽度')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '展开列2高级配置' }));
+    expect(screen.queryByLabelText('列1 宽度')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('列2 宽度')).toBeInTheDocument();
+  });
+
   it('Table.columns 删除列前需要确认', () => {
     const onPatchColumns = vi.fn();
     const selectedNode: SchemaNode = {

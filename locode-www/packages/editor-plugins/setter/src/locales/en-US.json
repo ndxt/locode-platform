@@ -408,6 +408,7 @@
     "key": "Key",
     "width": "Width",
     "align": "Align",
+    "advanced": "Advanced",
     "defaultAlign": "Default",
     "delete": "Delete",
     "titleAriaLabel": "Column {{index}} Title",
@@ -415,6 +416,10 @@
     "keyAriaLabel": "Column {{index}} Key",
     "widthAriaLabel": "Column {{index}} Width",
     "alignAriaLabel": "Column {{index}} Align",
+    "expandAdvancedAriaLabel": "Expand advanced settings for column {{index}}",
+    "collapseAdvancedAriaLabel": "Collapse advanced settings for column {{index}}",
+    "widthSummary": "w:{{value}}",
+    "alignSummary": "{{value}}",
     "dragAriaLabel": "Drag column {{index}} to reorder",
     "deleteColumnAriaLabel": "Delete column {{index}}",
     "deleteConfirm": "Delete column {{index}}?"

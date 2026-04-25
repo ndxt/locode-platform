@@ -408,6 +408,7 @@
     "key": "key",
     "width": "宽度",
     "align": "对齐",
+    "advanced": "高级",
     "defaultAlign": "默认对齐",
     "delete": "删除",
     "titleAriaLabel": "列{{index}} 标题",
@@ -415,6 +416,10 @@
     "keyAriaLabel": "列{{index}} key",
     "widthAriaLabel": "列{{index}} 宽度",
     "alignAriaLabel": "列{{index}} 对齐",
+    "expandAdvancedAriaLabel": "展开列{{index}}高级配置",
+    "collapseAdvancedAriaLabel": "收起列{{index}}高级配置",
+    "widthSummary": "w:{{value}}",
+    "alignSummary": "{{value}}",
     "dragAriaLabel": "拖动列{{index}}排序",
     "deleteColumnAriaLabel": "删除列{{index}}",
     "deleteConfirm": "确定删除列{{index}}吗？"

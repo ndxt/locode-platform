@@ -23,7 +23,16 @@ import { i18n, useTranslation } from '@shenbi/i18n';
 import { ExpressionInput, MethodBindInput, VariableSelectInput } from '@shenbi/expression-input';
 import type { VariableOption } from '@shenbi/expression-input';
 import { getPluginStorageAccess } from '@shenbi/editor-plugin-api';
-import { ArrowRight, CircleHelp, Code, GripVertical, Link2, Plus, Trash2 } from 'lucide-react';
+import {
+  ArrowRight,
+  ChevronDown,
+  CircleHelp,
+  Code,
+  GripVertical,
+  Link2,
+  Plus,
+  Trash2,
+} from 'lucide-react';
 
 export interface SetterPanelProps {
   selectedNode?: SchemaNode;
@@ -2317,6 +2326,27 @@ function updateColumnFieldValue(column: ColumnSchema, rawValue: string): ColumnS
   return next;
 }
 
+function getColumnAlignValue(column: ColumnSchema): '' | 'left' | 'center' | 'right' {
+  return column.align === 'left' || column.align === 'center' || column.align === 'right'
+    ? column.align
+    : '';
+}
+
+function getColumnAdvancedSummaries(column: ColumnSchema): Array<{
+  key: 'width' | 'align';
+  value: string;
+}> {
+  const summaries: Array<{ key: 'width' | 'align'; value: string }> = [];
+  if (column.width != null && String(column.width).trim()) {
+    summaries.push({ key: 'width', value: String(column.width) });
+  }
+  const align = getColumnAlignValue(column);
+  if (align) {
+    summaries.push({ key: 'align', value: align });
+  }
+  return summaries;
+}
+
 function TableColumnsField({
   label,
   columns,
@@ -2329,10 +2359,12 @@ function TableColumnsField({
   const { t } = useTranslation('pluginSetter');
   const [draggingIndex, setDraggingIndex] = useState<number | null>(null);
   const [confirmingDeleteIndex, setConfirmingDeleteIndex] = useState<number | null>(null);
+  const [expandedColumnIndex, setExpandedColumnIndex] = useState<number | null>(null);
 
   const handleAddColumn = () => {
     const nextIndex = columns.length + 1;
     setConfirmingDeleteIndex(null);
+    setExpandedColumnIndex(null);
     onChange([
       ...columns,
       { title: t('columns.columnWithIndex', { index: nextIndex }), dataIndex: `field${nextIndex}` },
@@ -2341,6 +2373,7 @@ function TableColumnsField({
 
   const handleDeleteColumn = (index: number) => {
     setConfirmingDeleteIndex(null);
+    setExpandedColumnIndex(null);
     onChange(columns.filter((_, i) => i !== index));
   };
 
@@ -2350,6 +2383,8 @@ function TableColumnsField({
     const parsedDragIndex = rawDragIndex.trim() ? Number(rawDragIndex) : Number.NaN;
     const sourceIndex = Number.isInteger(parsedDragIndex) ? parsedDragIndex : draggingIndex;
     setDraggingIndex(null);
+    setConfirmingDeleteIndex(null);
+    setExpandedColumnIndex(null);
     if (sourceIndex == null) {
       return;
     }
@@ -2384,10 +2419,76 @@ function TableColumnsField({
           const title = typeof editable.title === 'string' ? editable.title : '';
           const fieldValue = getColumnFieldValue(editable);
           const width = editable.width == null ? '' : String(editable.width);
-          const align =
-            editable.align === 'left' || editable.align === 'center' || editable.align === 'right'
-              ? editable.align
-              : '';
+          const align = getColumnAlignValue(editable);
+          const advancedSummaries = getColumnAdvancedSummaries(editable).map((summary) => ({
+            ...summary,
+            label:
+              summary.key === 'width'
+                ? t('columns.widthSummary', { value: summary.value })
+                : t('columns.alignSummary', { value: summary.value }),
+          }));
+          const advancedOpen = expandedColumnIndex === index;
+          const advancedToggleLabel = advancedOpen
+            ? t('columns.collapseAdvancedAriaLabel', { index: index + 1 })
+            : t('columns.expandAdvancedAriaLabel', { index: index + 1 });
+          const advancedColumnFields = [
+            {
+              key: 'width',
+              label: t('columns.width'),
+              control: (
+                <input
+                  aria-label={t('columns.widthAriaLabel', { index: index + 1 })}
+                  className={TABLE_COLUMN_INPUT_CLASS}
+                  placeholder={t('columns.width')}
+                  value={width}
+                  onChange={(event) => {
+                    const parsedWidth = parseWidthValue(event.target.value);
+                    onChange(
+                      updateColumnAt(columns, index, (prev) => {
+                        const next = { ...toEditableColumn(prev) };
+                        if (parsedWidth === undefined) {
+                          delete next.width;
+                        } else {
+                          next.width = parsedWidth;
+                        }
+                        return next;
+                      }),
+                    );
+                  }}
+                />
+              ),
+            },
+            {
+              key: 'align',
+              label: t('columns.align'),
+              control: (
+                <select
+                  aria-label={t('columns.alignAriaLabel', { index: index + 1 })}
+                  className={TABLE_COLUMN_SELECT_CLASS}
+                  value={align}
+                  onChange={(event) => {
+                    const nextAlign = event.target.value;
+                    onChange(
+                      updateColumnAt(columns, index, (prev) => {
+                        const next = { ...toEditableColumn(prev) };
+                        if (!nextAlign) {
+                          delete next.align;
+                        } else {
+                          next.align = nextAlign as 'left' | 'center' | 'right';
+                        }
+                        return next;
+                      }),
+                    );
+                  }}
+                >
+                  <option value="">{t('columns.defaultAlign')}</option>
+                  <option value="left">left</option>
+                  <option value="center">center</option>
+                  <option value="right">right</option>
+                </select>
+              ),
+            },
+          ];
 
           return (
             <div
@@ -2395,7 +2496,7 @@ function TableColumnsField({
               data-testid={`table-column-row-${index}`}
               onDragOver={(event) => event.preventDefault()}
               onDrop={(event) => handleDropColumn(event, index)}
-              className={`grid grid-cols-[18px_minmax(0,1.35fr)_minmax(0,1fr)_56px_72px_24px] items-center gap-1 rounded border bg-bg-sidebar p-1 transition-colors ${
+              className={`grid grid-cols-[18px_minmax(0,1.35fr)_minmax(0,1fr)_minmax(58px,auto)_24px] items-center gap-1 rounded border bg-bg-sidebar p-1 transition-colors ${
                 draggingIndex === index ? 'border-primary/60 opacity-70' : 'border-border-ide'
               }`}
             >
@@ -2442,63 +2543,66 @@ function TableColumnsField({
                   );
                 }}
               />
-              <input
-                aria-label={t('columns.widthAriaLabel', { index: index + 1 })}
-                className={TABLE_COLUMN_INPUT_CLASS}
-                placeholder={t('columns.width')}
-                value={width}
-                onChange={(event) => {
-                  const parsedWidth = parseWidthValue(event.target.value);
-                  onChange(
-                    updateColumnAt(columns, index, (prev) => {
-                      const next = { ...toEditableColumn(prev) };
-                      if (parsedWidth === undefined) {
-                        delete next.width;
-                      } else {
-                        next.width = parsedWidth;
-                      }
-                      return next;
-                    }),
-                  );
-                }}
-              />
-              <select
-                aria-label={t('columns.alignAriaLabel', { index: index + 1 })}
-                className={TABLE_COLUMN_SELECT_CLASS}
-                value={align}
-                onChange={(event) => {
-                  const nextAlign = event.target.value;
-                  onChange(
-                    updateColumnAt(columns, index, (prev) => {
-                      const next = { ...toEditableColumn(prev) };
-                      if (!nextAlign) {
-                        delete next.align;
-                      } else {
-                        next.align = nextAlign as 'left' | 'center' | 'right';
-                      }
-                      return next;
-                    }),
-                  );
+              <button
+                type="button"
+                aria-label={advancedToggleLabel}
+                title={advancedToggleLabel}
+                className={`flex h-[22px] min-w-0 items-center justify-end gap-1 rounded border px-1 text-[10.5px] leading-[14px] ${
+                  advancedOpen
+                    ? 'border-primary/40 bg-primary/10 text-primary'
+                    : 'border-border-ide bg-bg-canvas text-text-secondary hover:border-primary/30 hover:text-text-primary'
+                }`}
+                onClick={() => {
+                  setConfirmingDeleteIndex(null);
+                  setExpandedColumnIndex((current) => (current === index ? null : index));
                 }}
               >
-                <option value="">{t('columns.defaultAlign')}</option>
-                <option value="left">left</option>
-                <option value="center">center</option>
-                <option value="right">right</option>
-              </select>
+                <span className="flex min-w-0 flex-1 items-center justify-end gap-0.5 overflow-hidden">
+                  {advancedSummaries.length > 0 ? (
+                    advancedSummaries.slice(0, 2).map((summary) => (
+                      <span
+                        key={summary.key}
+                        className="max-w-[42px] truncate rounded bg-text-primary/[0.06] px-1 text-text-secondary"
+                        title={summary.label}
+                      >
+                        {summary.label}
+                      </span>
+                    ))
+                  ) : (
+                    <span className="truncate">{t('columns.advanced')}</span>
+                  )}
+                </span>
+                <ChevronDown
+                  size={12}
+                  className={`shrink-0 transition-transform ${advancedOpen ? 'rotate-180' : ''}`}
+                />
+              </button>
               <button
                 type="button"
                 aria-label={t('columns.deleteColumnAriaLabel', { index: index + 1 })}
                 title={t('columns.deleteColumnAriaLabel', { index: index + 1 })}
                 className="flex size-6 items-center justify-center rounded text-red-400 hover:bg-red-500/10 hover:text-red-300"
-                onClick={() =>
-                  setConfirmingDeleteIndex((current) => (current === index ? null : index))
-                }
+                onClick={() => {
+                  setExpandedColumnIndex(null);
+                  setConfirmingDeleteIndex((current) => (current === index ? null : index));
+                }}
               >
                 <Trash2 size={13} />
               </button>
+              {advancedOpen ? (
+                <div className="col-start-2 col-end-6 mt-0.5 grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-1 rounded border border-border-ide/70 bg-bg-canvas/80 p-1.5">
+                  {advancedColumnFields.map((field) => (
+                    <label key={field.key} className="flex min-w-0 items-center gap-1">
+                      <span className="w-8 shrink-0 text-[10px] text-text-secondary">
+                        {field.label}
+                      </span>
+                      {field.control}
+                    </label>
+                  ))}
+                </div>
+              ) : null}
               {confirmingDeleteIndex === index ? (
-                <div className="col-start-2 col-end-7 mt-0.5 flex flex-col gap-1 rounded border border-red-500/30 bg-red-500/5 px-2 py-1.5">
+                <div className="col-start-2 col-end-6 mt-0.5 flex flex-col gap-1 rounded border border-red-500/30 bg-red-500/5 px-2 py-1.5">
                   <div className="text-[11px] leading-[15px] text-red-600 dark:text-red-400">
                     {t('columns.deleteConfirm', { index: index + 1 })}
                   </div>
