@@ -114,7 +114,7 @@ describe('buildGatewayContextProjection', () => {
       },
     }));
 
-    expect(projection.schemaRoots.params.properties?.pageNo?.kind).toBe('number');
+    expect(projection.schemaRoots.params?.properties?.pageNo?.kind).toBe('number');
     expect(isGatewaySchemaPathValid(projection.schemaRoots, 'params.filters.status')).toBe(true);
   });
 

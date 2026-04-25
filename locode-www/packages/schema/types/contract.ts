@@ -52,7 +52,7 @@ export type ContractPropSetterType =
   | 'objectList'
   | 'mapTable'
   | 'stringList'
-  | 'stringListSelect';
+  | 'color';
 
 export type ContractTypedValueKind =
   | 'constant'
@@ -96,6 +96,8 @@ export interface ContractPropSetterConfig {
   options?: ContractEnumOption[];
   multiSelect?: boolean;
   separator?: string;
+  keyLabel?: string;
+  valueLabel?: string;
 }
 
 export type ContractPropConditionOperator =

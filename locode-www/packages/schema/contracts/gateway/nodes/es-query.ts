@@ -4,90 +4,64 @@ import {
   propEntry,
   textProp,
   numberProp,
-  booleanProp,
-  enumProp,
-  enumOption,
-  expressionStringProp,
-  typedValueProp,
+  colorProp,
+  typedValueSetter,
+  COLOR_CONSTANTS,
+  mapTableProp,
 } from '../props';
 
 export const esQueryProps: ContractProps = [
-  propEntry('databaseId', textProp('ES 数据库资源ID', { default: '' })),
-  propEntry('index', textProp('查询的索引名', { default: '' })),
-  propEntry('queryWord', textProp('查询关键字', { default: '' })),
-  propEntry('minimumShouldMath', textProp('最小匹配数量', { default: '' })),
-  propEntry('highlightColor', textProp('高亮颜色', { default: '' })),
+  propEntry('databaseId', textProp('ES 数据库资源ID', {
+      required: true,
+      setter: {
+        type: 'commandEnum',
+        commandId: 'locode.database.listBoundResourceOptions',
+      },
+    }),
+  ),
+  propEntry('index', textProp('查询的索引名', {
+    required: true,
+    setter: typedValueSetter({
+      valueKinds: ['constant', 'template'],
+    }),
+  })),
+  propEntry('queryWord', textProp('查询关键字', {
+    required: true,
+    setter: typedValueSetter({
+      valueKinds: ['constant', 'template'],
+    }),
+  })),
+  propEntry('minimumShouldMath', numberProp('最小匹配度', { default: 0.7 })),
+  propEntry('highlightColor', colorProp('高亮颜色', { default: COLOR_CONSTANTS.YELLOW })),
   propEntry(
     'filterMap',
-    typedValueProp('这个是过滤条件', {
-      valueKinds: [
-        'constant',
-        'template',
-        'variable',
-        'json-string',
-        'json-string-template',
-        'list-as-map',
-      ],
-      defaultValue: { __type__: 'list-as-map', value: [] },
-      columns: [
-        { key: 'key', label: 'key', prop: textProp('请求参数名', { default: '' }) },
-        {
-          key: 'template',
-          label: 'template',
-          prop: expressionStringProp('字符串模版，或者表达式（=开头），优先级高于下面的value', ''),
-        },
-        { key: 'value', label: 'value', prop: textProp('参数值常量', { default: '' }) },
-      ],
-    }),
+    mapTableProp('这个是过滤条件； key为带查询语义后缀的字段名，value或者template为对应的过滤参数',
+      '字段名(语义后缀)', '过滤参数')
   ),
   propEntry(
     'queryFields',
-    typedValueProp('查询返回的字段列表', {
-      valueKinds: [
-        'constant',
-        'template',
-        'variable',
-        'json-string',
-        'json-string-template',
-        'list-as-map',
-      ],
-      defaultValue: { __type__: 'list-as-map', value: [] },
-      columns: [
-        { key: 'key', label: 'key', prop: textProp('字段名', { default: '' }) },
-        {
-          key: 'value',
-          label: 'value',
-          prop: booleanProp('true|false 是否高亮显示', { default: false }),
-        },
-      ],
-    }),
+    mapTableProp('查询返回的字段列表； key为返回的字段名，value为true|false 是否高亮显示',
+      '字段名', '是否高亮')
   ),
   propEntry(
     'sortFields',
-    typedValueProp('排序字段', {
-      valueKinds: [
-        'constant',
-        'template',
-        'variable',
-        'json-string',
-        'json-string-template',
-        'list-as-map',
-      ],
-      defaultValue: { __type__: 'list-as-map', value: [] },
-      columns: [
-        { key: 'key', label: 'key', prop: textProp('字段', { default: '' }) },
-        {
-          key: 'value',
-          label: 'value',
-          prop: enumProp('ASC|DESC', [enumOption('ASC', 'ASC'), enumOption('DESC', 'DESC')], {
-            setter: 'enum',
-          }),
-        },
-      ],
+    mapTableProp('排序字段； key为排序的字段名，value为ASC|DESC 排序方式',
+      '字段名', '排序方式')
+  ),
+  propEntry('pageNo', numberProp('1 页码', {
+      default: 1,
+      setter: typedValueSetter({
+        valueKinds: ['constant', 'template'],
+      }),
     }),
   ),
-  propEntry('pageNo', numberProp('1 页码', { default: 1 })),
-  propEntry('pageSize', textProp('20 每页数量', { default: '' })),
+  propEntry('pageSize', textProp('20 每页数量', {
+      default: 20,
+      setter: typedValueSetter({
+        valueKinds: ['constant', 'template'],
+      }),
+    }),
+  ),
 ];
 
 export const esQueryContract: GatewayNodeContract = {
