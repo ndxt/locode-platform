@@ -158,10 +158,14 @@ export function objectListProp(
  * 键值对属性 设置，可以用一个表格设置键值对
  * 这个最好能够设置 key的名称 和 值的名称 可能需要和 list-as-map 对应
  * @param description 描述
+ * @param keyLabel key列的标签
+ * @param valueLabel value列的标签
  * @param options 属性选项
  */
 export function mapTableProp(
   description: string,
+  keyLabel: string,
+  valueLabel: string,
   options: Partial<ContractProp> = {},
 ): ContractProp {
   return {
@@ -170,6 +174,8 @@ export function mapTableProp(
     description,
     setter: {
       type: 'mapTable',
+      keyLabel,
+      valueLabel,
     },
     ...options,
   };

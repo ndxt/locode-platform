@@ -35,15 +35,18 @@ export const esQueryProps: ContractProps = [
   propEntry('highlightColor', colorProp('高亮颜色', { default: COLOR_CONSTANTS.YELLOW })),
   propEntry(
     'filterMap',
-    mapTableProp('这个是过滤条件； key为带查询语义后缀的字段名，value或者template为对应的过滤参数')
+    mapTableProp('这个是过滤条件； key为带查询语义后缀的字段名，value或者template为对应的过滤参数',
+      '字段名(语义后缀)', '过滤参数')
   ),
   propEntry(
     'queryFields',
-    mapTableProp('查询返回的字段列表； key为返回的字段名，value为true|false 是否高亮显示')
+    mapTableProp('查询返回的字段列表； key为返回的字段名，value为true|false 是否高亮显示',
+      '字段名', '是否高亮')
   ),
   propEntry(
     'sortFields',
-    mapTableProp('排序字段； key为排序的字段名，value为ASC|DESC 排序方式')
+    mapTableProp('排序字段； key为排序的字段名，value为ASC|DESC 排序方式',
+      '字段名', '排序方式')
   ),
   propEntry('pageNo', numberProp('1 页码', {
       default: 1,

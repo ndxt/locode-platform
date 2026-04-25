@@ -7,7 +7,8 @@ export const appendProps: ContractProps = [
     ...rightValueProp('目标数据集，指向需要添加派生字段的数据集'),
     required: true,
   }),
-  propEntry('fieldMap', mapTableProp('派生字段映射关系，key 为字段名，value 为计算表达式')),
+  propEntry('fieldMap', mapTableProp('派生字段映射关系，key 为字段名，value 为计算表达式',
+    '字段名', '计算表达式')),
 ];
 
 export const appendContract: GatewayNodeContract = {

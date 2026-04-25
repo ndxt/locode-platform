@@ -7,7 +7,8 @@ export const reportProps: ContractProps = [
   propEntry('fileName', textProp('文书文件名', { default: '' })),
   propEntry('templateFile', textProp('模版文件word模版文件.docx', { default: '' })),
   propEntry('toPdf', booleanProp('true | false 文件是否转换为pdf', { default: false })),
-  propEntry('pictures', mapTableProp('图片MAP')),
+  propEntry('pictures', mapTableProp('图片MAP',
+    '图片名', '图片路径')),
 ];
 
 export const reportContract: GatewayNodeContract = {

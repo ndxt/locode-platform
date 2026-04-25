@@ -9,7 +9,8 @@ export const desensitizeProps: ContractProps = [
   }),
   propEntry(
     'desensitizeFields',
-    mapTableProp('脱敏字段：key 为字段名，value 脱密规则')),
+    mapTableProp('脱敏字段：key 为字段名，value 脱密规则',
+      '字段名', '脱敏规则')),
 ];
 
 export const desensitizeContract: GatewayNodeContract = {

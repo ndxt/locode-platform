@@ -8,103 +8,102 @@ import {
   enumProp,
   enumOption,
   typedValueProp,
-  variableProp,
+  variableProp, typedValueSetter, fileProp, mapTableProp,
 } from '../props';
 
 export const excelOutProps: ContractProps = [
-  propEntry('data', variableProp('变量， 数据集就用这个')),
+  propEntry('data', variableProp('数据集名.变量名', {
+      required: true,
+      setter: typedValueSetter({
+        valueKinds: ['variable', 'template'],
+      }),
+    })),
   propEntry(
     'optType',
     enumProp(
-      'blank | append | template | jxls',
-      [
-        enumOption('blank', 'blank'),
-        enumOption('append', 'append'),
-        enumOption('template', 'template'),
-        enumOption('jxls', 'jxls'),
+      '导出方式',
+      [ enumOption('blank', '新建文件'),
+        enumOption('append', '追加数据'),
+        enumOption('template', '指定位置'),
+        enumOption('jxls', 'jxls模版'),
       ],
-      { setter: 'enum' },
+      { default : 'blank', setter: 'enum' },
     ),
   ),
   propEntry(
-    'fileName',
-    enumProp(
-      'excel文件名 optType = blank | template | jxls',
-      [
-        enumOption('blank', 'blank'),
-        enumOption('template', 'template'),
-        enumOption('jxls', 'jxls'),
-      ],
-      { setter: 'enum' },
-    ),
-  ),
-  propEntry('toPdf', booleanProp('true | false 文件是否转换为pdf', { default: false })),
+    'fileName', textProp('excel文件名', {
+      required: true,
+      setter: typedValueSetter({
+        valueKinds: ['constant', 'template'],
+      }),
+      dependsOn: { field: 'optType', op: 'ne', value: 'append' },
+    })),
   propEntry(
-    'templateFile',
-    enumProp(
-      '模版文件 optType = template | jxls',
-      [enumOption('template', 'template'), enumOption('jxls', 'jxls')],
-      { setter: 'enum' },
-    ),
-  ),
-  propEntry('excelFile', textProp('已有excel文件 optType = append', { default: '' })),
+    'templateFile', fileProp('模版文件', {
+      required: true,
+      setter: typedValueSetter({
+        valueKinds: ['fileId', 'variable'],
+      }),
+      dependsOn: {
+        any: [{field: 'optType', value: 'template'},
+          {field: 'optType', value: 'jxls'},
+        ]
+      }
+    })),
+  propEntry('excelFile',fileProp('现有excel文件', {
+    required: true,
+    setter: typedValueSetter({
+      valueKinds: ['fileId', 'variable'],
+    }),
+    dependsOn: { field: 'optType', value: 'append' },
+  })),
   propEntry(
     'mergeCellColumnRange',
-    enumProp(
-      '合并单元格列范围 2,3, AA-AC 支持枚举和范围设置， 0 和 空表示没有合并的列，optType = blank | append | template',
-      [
-        enumOption('blank', 'blank'),
-        enumOption('append', 'append'),
-        enumOption('template', 'template'),
-      ],
-      { setter: 'enum' },
-    ),
+    textProp(
+      '合并单元格列范围 2,3, AA-AC 支持枚举和范围设置， 0 和 空表示没有合并的列',
+      {
+        dependsOn: {field: 'optType', op: 'ne', value: 'append'},
+      }),
   ),
   propEntry(
-    'sheetName',
-    enumProp(
-      'sheetName （文字）或者 sheetIndex（数字） optType = template | append，默认Sheet1',
-      [enumOption('template', 'template'), enumOption('append', 'append')],
-      { setter: 'enum' },
-    ),
-  ),
+    'sheetName', textProp('sheetName （文字）或者 sheetIndex（数字）', {
+      default: 'Sheet1"',
+      required: true,
+      setter: typedValueSetter({
+        valueKinds: ['constant', 'variable'],
+      }),
+      dependsOn: {
+        any: [{field: 'optType', value: 'template'},
+          {field: 'optType', value: 'append'},
+        ]
+      }
+    })),
   propEntry(
     'asTemplate',
-    booleanProp('true | false 被最加的文件 excelFile 是否作为模版 optType = append', {
+    booleanProp('是否作为模版', {
       default: false,
+      dependsOn: {field: 'optType', value: 'append'},
+      resetOnHidden: false,
     }),
   ),
   propEntry(
     'beginRow',
-    numberProp('开始行 optType = template 或者 optType = append && asTemplate = true', {
+    numberProp('开始行', {
       default: 0,
+      dependsOn: {
+        any: [{field: 'optType', value: 'template'},
+          {field: 'asTemplate', op: 'truthy'},
+        ]
+      }
     }),
   ),
   propEntry(
     'columnFieldMap',
-    typedValueProp('optType = blank | append | template', {
-      valueKinds: [
-        'constant',
-        'template',
-        'variable',
-        'json-string',
-        'json-string-template',
-        'list-as-map',
-      ],
-      defaultValue: { __type__: 'list-as-map', value: [] },
-      columns: [
-        {
-          key: 'key',
-          label: 'key',
-          prop: textProp('列：列名、 AA 或者 列序号 27; optType = blank key为title标题名', {
-            default: '',
-          }),
-        },
-        { key: 'value', label: 'value', prop: textProp('属性名', { default: '' }) },
-      ],
-    }),
-  ),
-  propEntry('__note', textProp('mergedCellUserUpper 已废弃，引擎不再读取此参数', { default: '' })),
+    mapTableProp('列字段映射',
+      '列名AA/标题名', '属性名',{
+        dependsOn: { field: 'headerInRow', op: 'ne', value: 'jxls' },
+  })),
+  propEntry('toPdf', booleanProp('true | false 文件是否转换为pdf', { default: false })),
 ];
 
 export const excelOutContract: GatewayNodeContract = {

@@ -96,6 +96,8 @@ export interface ContractPropSetterConfig {
   options?: ContractEnumOption[];
   multiSelect?: boolean;
   separator?: string;
+  keyLabel?: string;
+  valueLabel?: string;
 }
 
 export type ContractPropConditionOperator =
