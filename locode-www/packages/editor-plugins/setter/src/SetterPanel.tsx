@@ -788,7 +788,6 @@ function PropsSetter({
               readOnly={!patchChildren}
               onChangeDraft={(next) => {
                 setDrafts((prev) => ({ ...prev, __children__: next }));
-                patchChildren?.(next);
               }}
               onCommit={(next) => {
                 patchChildren?.(next);
@@ -2451,6 +2450,7 @@ function CompactObjectField({
 }) {
   const { t } = useTranslation('pluginSetter');
   const [advancedOpen, setAdvancedOpen] = useState(false);
+  const [fieldDrafts, setFieldDrafts] = useState<Record<string, string>>({});
   const fields = normalizeObjectFields(columns, propMeta.shape);
   const enabled =
     !toggleable ||
@@ -2462,8 +2462,20 @@ function CompactObjectField({
     .map((field) => resolveCompactObjectSummary(field, objectValue[field.key]))
     .filter((summary): summary is string => Boolean(summary));
 
+  useEffect(() => {
+    setFieldDrafts({});
+  }, [value]);
+
   const commitFieldValue = (field: ContractStructuredColumn, raw: unknown) => {
     const parsed = parseCompactObjectFieldValue(raw, field.prop);
+    const hasCurrentValue = Object.prototype.hasOwnProperty.call(objectValue, field.key);
+    const currentValue = objectValue[field.key];
+    if (
+      (parsed === undefined && !hasCurrentValue) ||
+      (parsed !== undefined && isSameValue(parsed, currentValue))
+    ) {
+      return;
+    }
     const next = { ...objectValue };
     if (parsed === undefined) {
       delete next[field.key];
@@ -2471,6 +2483,28 @@ function CompactObjectField({
       next[field.key] = parsed;
     }
     onChange(next);
+  };
+
+  const setFieldDraftValue = (fieldKey: string, nextValue: string) => {
+    setFieldDrafts((current) =>
+      current[fieldKey] === nextValue ? current : { ...current, [fieldKey]: nextValue },
+    );
+  };
+
+  const clearFieldDraftValue = (fieldKey: string) => {
+    setFieldDrafts((current) => {
+      if (!(fieldKey in current)) {
+        return current;
+      }
+      const next = { ...current };
+      delete next[fieldKey];
+      return next;
+    });
+  };
+
+  const commitFieldDraftValue = (field: ContractStructuredColumn, rawValue: string) => {
+    commitFieldValue(field, rawValue);
+    clearFieldDraftValue(field.key);
   };
 
   const renderFieldControl = (field: ContractStructuredColumn) => {
@@ -2481,6 +2515,7 @@ function CompactObjectField({
     const displayValue =
       typeof fieldValue === 'boolean' ? String(fieldValue) : formatValue(fieldValue, '');
     const isExpression = shouldUseExpressionEditor(field.prop, fieldValue);
+    const draftValue = fieldDrafts[field.key] ?? displayValue;
 
     if (controlType === 'checkbox') {
       return (
@@ -2632,13 +2667,13 @@ function CompactObjectField({
     if (controlType === 'textarea' && isExpression) {
       return (
         <ExpressionInput
-          value={displayValue}
+          value={draftValue}
           ariaLabel={ariaLabel}
           schema={schema}
           singleLine={false}
           disabled={readOnly}
-          onChange={(text) => commitFieldValue(field, text)}
-          onBlur={() => undefined}
+          onChange={(text) => setFieldDraftValue(field.key, text)}
+          onBlur={() => commitFieldDraftValue(field, fieldDrafts[field.key] ?? displayValue)}
           className="min-h-[52px] w-full min-w-0"
         />
       );
@@ -2647,11 +2682,11 @@ function CompactObjectField({
     if (controlType === 'textarea') {
       return (
         <textarea
-          key={`${field.key}-${displayValue}`}
           aria-label={ariaLabel}
-          defaultValue={displayValue}
+          value={draftValue}
           readOnly={readOnly}
-          onBlur={(event) => commitFieldValue(field, event.target.value)}
+          onChange={(event) => setFieldDraftValue(field.key, event.target.value)}
+          onBlur={(event) => commitFieldDraftValue(field, event.target.value)}
           className="min-h-[52px] w-full min-w-0 rounded border border-border-ide bg-bg-canvas px-1.5 py-1 text-[11px] font-mono leading-4 text-text-primary focus:border-primary/50 focus:outline-none focus:ring-1 focus:ring-primary/20"
         />
       );
@@ -2660,13 +2695,18 @@ function CompactObjectField({
     if (controlType === 'input' && isExpression) {
       return (
         <ExpressionInput
-          value={displayValue}
+          value={draftValue}
           ariaLabel={ariaLabel}
           schema={schema}
           singleLine={true}
           disabled={readOnly}
-          onChange={(text) => commitFieldValue(field, text)}
-          onBlur={() => undefined}
+          onChange={(text) => setFieldDraftValue(field.key, text)}
+          onBlur={() => commitFieldDraftValue(field, fieldDrafts[field.key] ?? displayValue)}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              commitFieldDraftValue(field, fieldDrafts[field.key] ?? displayValue);
+            }
+          }}
           className="w-full min-w-0"
         />
       );
@@ -2676,9 +2716,15 @@ function CompactObjectField({
       <input
         aria-label={ariaLabel}
         type={controlType === 'number' ? 'number' : 'text'}
-        value={displayValue}
+        value={draftValue}
         readOnly={readOnly}
-        onChange={(event) => commitFieldValue(field, event.target.value)}
+        onChange={(event) => setFieldDraftValue(field.key, event.target.value)}
+        onBlur={(event) => commitFieldDraftValue(field, event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') {
+            commitFieldDraftValue(field, event.currentTarget.value);
+          }
+        }}
         className={`${SETTER_TEXT_CONTROL_CLASS} w-full min-w-0 border-border-ide focus:border-primary/50 focus:ring-primary/20`}
       />
     );
@@ -2881,6 +2927,15 @@ function buildButtonIconNode(value: unknown, patch: Record<string, unknown>): Sc
   } as SchemaNode;
 }
 
+function parseButtonIconRotateDraft(raw: string): number | string | undefined {
+  const trimmed = raw.trim();
+  if (!trimmed) {
+    return undefined;
+  }
+  const parsed = Number(trimmed);
+  return Number.isNaN(parsed) ? trimmed : parsed;
+}
+
 function ButtonIconField({
   label,
   value,
@@ -2905,9 +2960,43 @@ function ButtonIconField({
   const twoToneColorValue =
     typeof iconProps.twoToneColor === 'string' ? iconProps.twoToneColor : '';
   const datalistId = `${label}-icon-options`;
+  const [iconNameDraft, setIconNameDraft] = useState(iconName);
+  const [rotateDraft, setRotateDraft] = useState(rotateValue);
+  const [twoToneColorDraft, setTwoToneColorDraft] = useState(twoToneColorValue);
+
+  useEffect(() => {
+    setIconNameDraft(iconName);
+    setRotateDraft(rotateValue);
+    setTwoToneColorDraft(twoToneColorValue);
+  }, [iconName, rotateValue, twoToneColorValue]);
 
   const commitIconPatch = (patch: Record<string, unknown>) => {
-    onChange(buildButtonIconNode(value, patch));
+    onChange(
+      buildButtonIconNode(value, {
+        name: iconNameDraft.trim() || DEFAULT_BUTTON_ICON_NAME,
+        rotate: parseButtonIconRotateDraft(rotateDraft),
+        twoToneColor: twoToneColorDraft,
+        ...patch,
+      }),
+    );
+  };
+  const commitIconNameDraft = () => {
+    const nextName = iconNameDraft.trim() || DEFAULT_BUTTON_ICON_NAME;
+    setIconNameDraft(nextName);
+    if (nextName !== iconName) {
+      commitIconPatch({ name: nextName });
+    }
+  };
+  const commitRotateDraft = () => {
+    const nextRotate = parseButtonIconRotateDraft(rotateDraft);
+    if (!isSameValue(nextRotate, parseButtonIconRotateDraft(rotateValue))) {
+      commitIconPatch({ rotate: nextRotate });
+    }
+  };
+  const commitTwoToneColorDraft = () => {
+    if (twoToneColorDraft !== twoToneColorValue) {
+      commitIconPatch({ twoToneColor: twoToneColorDraft });
+    }
   };
 
   return (
@@ -2955,9 +3044,15 @@ function ButtonIconField({
             <input
               aria-label={`${label} ${t('iconSetter.name')}`}
               list={datalistId}
-              value={iconName}
+              value={iconNameDraft}
               placeholder={t('iconSetter.namePlaceholder')}
-              onChange={(event) => commitIconPatch({ name: event.target.value })}
+              onChange={(event) => setIconNameDraft(event.target.value)}
+              onBlur={commitIconNameDraft}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  commitIconNameDraft();
+                }
+              }}
               className={`${SETTER_TEXT_CONTROL_CLASS} w-full min-w-0 border-border-ide focus:border-primary/50 focus:ring-primary/20`}
             />
             <datalist id={datalistId}>
@@ -3009,12 +3104,14 @@ function ButtonIconField({
                 <input
                   aria-label={`${label} ${t('iconSetter.rotate')}`}
                   type="number"
-                  value={rotateValue}
-                  onChange={(event) =>
-                    commitIconPatch({
-                      rotate: event.target.value === '' ? undefined : Number(event.target.value),
-                    })
-                  }
+                  value={rotateDraft}
+                  onChange={(event) => setRotateDraft(event.target.value)}
+                  onBlur={commitRotateDraft}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') {
+                      commitRotateDraft();
+                    }
+                  }}
                   className={`${SETTER_TEXT_CONTROL_CLASS} w-full min-w-0 border-border-ide focus:border-primary/50 focus:ring-primary/20`}
                 />
               </label>
@@ -3024,9 +3121,15 @@ function ButtonIconField({
                 </span>
                 <input
                   aria-label={`${label} ${t('iconSetter.twoToneColor')}`}
-                  value={twoToneColorValue}
+                  value={twoToneColorDraft}
                   placeholder="#1677ff"
-                  onChange={(event) => commitIconPatch({ twoToneColor: event.target.value })}
+                  onChange={(event) => setTwoToneColorDraft(event.target.value)}
+                  onBlur={commitTwoToneColorDraft}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') {
+                      commitTwoToneColorDraft();
+                    }
+                  }}
                   className={`${SETTER_TEXT_CONTROL_CLASS} w-full min-w-0 border-border-ide focus:border-primary/50 focus:ring-primary/20`}
                 />
               </label>
@@ -4302,6 +4405,11 @@ function PropertyField({
             readOnly={readOnly}
             onChange={(event) => onChange?.(event.target.value)}
             onBlur={(event) => onCommit?.(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter') {
+                onCommit?.((event.target as HTMLInputElement).value);
+              }
+            }}
             className={`flex-1 w-full min-w-0 ${SETTER_TEXT_CONTROL_CLASS} ${controlClassName} ${
               isExpression ? 'font-mono text-yellow-400 border-yellow-500/50 bg-yellow-500/5' : ''
             }`}

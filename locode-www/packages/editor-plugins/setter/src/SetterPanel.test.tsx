@@ -156,9 +156,12 @@ describe('SetterPanel/Props contract-driven controls', () => {
     );
     expect(screen.getByLabelText('loading 延迟')).toHaveValue(200);
 
-    fireEvent.change(screen.getByLabelText('loading 延迟'), {
+    const delayInput = screen.getByLabelText('loading 延迟');
+    fireEvent.change(delayInput, {
       target: { value: '320' },
     });
+    expect(onPatchProps).not.toHaveBeenCalled();
+    fireEvent.blur(delayInput);
     expect(onPatchProps).toHaveBeenLastCalledWith({ loading: { delay: 320 } });
 
     fireEvent.click(screen.getByRole('switch', { name: '启用loading' }));
@@ -188,9 +191,12 @@ describe('SetterPanel/Props contract-driven controls', () => {
     );
 
     expect(screen.getByLabelText('classNames 根节点')).toHaveValue('primary-action');
-    fireEvent.change(screen.getByLabelText('classNames 图标'), {
+    const classNamesIconInput = screen.getByLabelText('classNames 图标');
+    fireEvent.change(classNamesIconInput, {
       target: { value: 'primary-action__icon' },
     });
+    expect(onPatchProps).not.toHaveBeenCalled();
+    fireEvent.blur(classNamesIconInput);
     expect(onPatchProps).toHaveBeenLastCalledWith({
       classNames: {
         root: 'primary-action',
@@ -209,9 +215,13 @@ describe('SetterPanel/Props contract-driven controls', () => {
 
     const iconNameInput = screen.getByLabelText('icon 图标名称');
     expect(iconNameInput).toHaveValue('SearchOutlined');
+    const callCountBeforeIconTyping = onPatchProps.mock.calls.length;
     fireEvent.change(iconNameInput, {
       target: { value: 'DownloadOutlined' },
     });
+    expect(iconNameInput).toHaveValue('DownloadOutlined');
+    expect(onPatchProps).toHaveBeenCalledTimes(callCountBeforeIconTyping);
+    fireEvent.blur(iconNameInput);
     expect(onPatchProps).toHaveBeenLastCalledWith({
       icon: {
         id: 'icon-1',
@@ -226,7 +236,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
       icon: {
         id: 'icon-1',
         component: 'Icon',
-        props: { name: 'SearchOutlined', spin: true },
+        props: { name: 'DownloadOutlined', spin: true },
       },
     });
 
@@ -594,7 +604,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
     expect(input.value).toBe('驳回');
 
     fireEvent.change(input, { target: { value: '退回' } });
-    expect(onPatchChildren).toHaveBeenLastCalledWith('退回');
+    expect(onPatchChildren).not.toHaveBeenCalled();
     fireEvent.blur(input);
 
     expect(onPatchChildren).toHaveBeenCalledWith('退回');
@@ -628,6 +638,8 @@ describe('SetterPanel/Props contract-driven controls', () => {
     expect(input.readOnly).toBe(false);
 
     fireEvent.change(input, { target: { value: '批准' } });
+    expect(onPatchChildren).not.toHaveBeenCalled();
+    fireEvent.blur(input);
 
     expect(onPatchChildren).toHaveBeenLastCalledWith('批准');
   });
@@ -1240,9 +1252,12 @@ describe('SetterPanel/Props contract-driven controls', () => {
     expect(screen.getByText('center')).toBeInTheDocument();
     expect(screen.getByText('切换条数')).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText('pagination 总数'), {
+    const totalInput = screen.getByLabelText('pagination 总数');
+    fireEvent.change(totalInput, {
       target: { value: '120' },
     });
+    expect(onPatchProps).not.toHaveBeenCalled();
+    fireEvent.blur(totalInput);
     const lastPatch = onPatchProps.mock.calls.at(-1)?.[0] as Record<string, unknown>;
     expect(lastPatch.pagination).toEqual(
       expect.objectContaining({
@@ -1355,9 +1370,12 @@ describe('SetterPanel/Props contract-driven controls', () => {
       'true',
     );
 
-    fireEvent.change(screen.getByLabelText('scroll 纵向滚动'), {
+    const scrollYInput = screen.getByLabelText('scroll 纵向滚动');
+    fireEvent.change(scrollYInput, {
       target: { value: '480' },
     });
+    expect(onPatchProps).not.toHaveBeenCalled();
+    fireEvent.blur(scrollYInput);
     let lastPatch = onPatchProps.mock.calls.at(-1)?.[0] as Record<string, unknown>;
     expect(lastPatch.scroll).toEqual(
       expect.objectContaining({
@@ -1368,9 +1386,11 @@ describe('SetterPanel/Props contract-driven controls', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: '展开expandable高级配置' }));
-    fireEvent.change(screen.getByLabelText('expandable 缩进宽度'), {
+    const indentInput = screen.getByLabelText('expandable 缩进宽度');
+    fireEvent.change(indentInput, {
       target: { value: '20' },
     });
+    fireEvent.blur(indentInput);
     lastPatch = onPatchProps.mock.calls.at(-1)?.[0] as Record<string, unknown>;
     expect(lastPatch.expandable).toEqual(
       expect.objectContaining({
@@ -1918,7 +1938,10 @@ describe('SetterPanel/Props contract-driven controls', () => {
     );
 
     const titleInput = screen.getByLabelText('列1 标题');
+    const callCountBeforeTyping = onPatchColumns.mock.calls.length;
     fireEvent.change(titleInput, { target: { value: '用户名' } });
+    expect(onPatchColumns).toHaveBeenCalledTimes(callCountBeforeTyping);
+    fireEvent.blur(titleInput);
 
     expect(onPatchColumns).toHaveBeenCalled();
     const lastCall = onPatchColumns.mock.calls.at(-1)?.[0] as Array<Record<string, unknown>>;
@@ -1942,7 +1965,10 @@ describe('SetterPanel/Props contract-driven controls', () => {
       />,
     );
 
-    fireEvent.change(screen.getByLabelText('列1 字段'), { target: { value: 'userName' } });
+    const fieldInput = screen.getByLabelText('列1 字段');
+    fireEvent.change(fieldInput, { target: { value: 'userName' } });
+    expect(onPatchColumns).not.toHaveBeenCalled();
+    fireEvent.blur(fieldInput);
 
     const lastCall = onPatchColumns.mock.calls.at(-1)?.[0] as Array<Record<string, unknown>>;
     expect(lastCall[0]).toEqual(expect.objectContaining({ dataIndex: 'userName' }));
@@ -1984,7 +2010,10 @@ describe('SetterPanel/Props contract-driven controls', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: '展开列1高级配置' }));
-    fireEvent.change(screen.getByLabelText('列1 宽度'), { target: { value: '140' } });
+    const widthInput = screen.getByLabelText('列1 宽度');
+    fireEvent.change(widthInput, { target: { value: '140' } });
+    expect(onPatchColumns).not.toHaveBeenCalled();
+    fireEvent.blur(widthInput);
 
     let lastCall = onPatchColumns.mock.calls.at(-1)?.[0] as Array<Record<string, unknown>>;
     expect(lastCall[0]?.width).toBe(140);
@@ -2030,15 +2059,19 @@ describe('SetterPanel/Props contract-driven controls', () => {
     let lastCall = onPatchColumns.mock.calls.at(-1)?.[0] as Array<Record<string, unknown>>;
     expect(lastCall[0]?.responsive).toEqual(['md', 'lg']);
 
-    fireEvent.change(screen.getByLabelText('列1 最小宽度'), {
+    const minWidthInput = screen.getByLabelText('列1 最小宽度');
+    fireEvent.change(minWidthInput, {
       target: { value: '120' },
     });
+    fireEvent.blur(minWidthInput);
     lastCall = onPatchColumns.mock.calls.at(-1)?.[0] as Array<Record<string, unknown>>;
     expect(lastCall[0]?.minWidth).toBe(120);
 
-    fireEvent.change(screen.getByLabelText('列1 渲染'), {
+    const renderEditor = screen.getByLabelText('列1 渲染');
+    fireEvent.change(renderEditor, {
       target: { value: '{"component":"Text","children":"姓名"}' },
     });
+    fireEvent.blur(renderEditor);
     lastCall = onPatchColumns.mock.calls.at(-1)?.[0] as Array<Record<string, unknown>>;
     expect(lastCall[0]?.render).toEqual({ component: 'Text', children: '姓名' });
   });
@@ -2272,7 +2305,10 @@ describe('SetterPanel/Props contract-driven controls', () => {
     );
 
     expect(screen.getAllByText('禁用').length).toBeGreaterThan(0);
-    fireEvent.change(screen.getByLabelText('选项A 标签'), { target: { value: '选项B' } });
+    const labelInput = screen.getByLabelText('选项A 标签');
+    fireEvent.change(labelInput, { target: { value: '选项B' } });
+    expect(onPatchProps).not.toHaveBeenCalled();
+    fireEvent.blur(labelInput);
 
     let lastPatch = onPatchProps.mock.calls.at(-1)?.[0] as Record<string, unknown>;
     expect(lastPatch.options).toEqual([
@@ -2307,16 +2343,21 @@ describe('SetterPanel/Props contract-driven controls', () => {
       />,
     );
 
-    fireEvent.change(screen.getByLabelText('Tab A Key'), { target: { value: 'tab-b' } });
+    const keyInput = screen.getByLabelText('Tab A Key');
+    fireEvent.change(keyInput, { target: { value: 'tab-b' } });
+    expect(onPatchProps).not.toHaveBeenCalled();
+    fireEvent.blur(keyInput);
     let lastPatch = onPatchProps.mock.calls.at(-1)?.[0] as Record<string, unknown>;
     expect(lastPatch.items).toEqual([
       expect.objectContaining({ label: 'Tab A', key: 'tab-b', children: '内容A' }),
     ]);
 
     fireEvent.click(screen.getByRole('button', { name: '展开Tab A高级配置' }));
-    fireEvent.change(screen.getByLabelText('Tab A 内容'), {
+    const childrenEditor = screen.getByLabelText('Tab A 内容');
+    fireEvent.change(childrenEditor, {
       target: { value: '{"component":"Text","children":"详情"}' },
     });
+    fireEvent.blur(childrenEditor);
 
     lastPatch = onPatchProps.mock.calls.at(-1)?.[0] as Record<string, unknown>;
     expect(lastPatch.items).toEqual([
@@ -2345,14 +2386,19 @@ describe('SetterPanel/Props contract-driven controls', () => {
       />,
     );
 
-    fireEvent.change(screen.getByLabelText('提交申请 内容'), { target: { value: '审批通过' } });
+    const contentInput = screen.getByLabelText('提交申请 内容');
+    fireEvent.change(contentInput, { target: { value: '审批通过' } });
+    expect(onPatchProps).not.toHaveBeenCalled();
+    fireEvent.blur(contentInput);
     let lastPatch = onPatchProps.mock.calls.at(-1)?.[0] as Record<string, unknown>;
     expect(lastPatch.items).toEqual([
       expect.objectContaining({ content: '审批通过', title: '开始', color: 'blue' }),
     ]);
 
     fireEvent.click(screen.getByRole('button', { name: '展开提交申请高级配置' }));
-    fireEvent.change(screen.getByLabelText('提交申请 颜色'), { target: { value: 'green' } });
+    const colorInput = screen.getByLabelText('提交申请 颜色');
+    fireEvent.change(colorInput, { target: { value: 'green' } });
+    fireEvent.blur(colorInput);
 
     lastPatch = onPatchProps.mock.calls.at(-1)?.[0] as Record<string, unknown>;
     expect(lastPatch.items).toEqual([
@@ -2427,9 +2473,12 @@ describe('SetterPanel/Props contract-driven controls', () => {
     );
     expect(screen.getByLabelText('classNames 根节点')).toHaveValue('search-form');
 
-    fireEvent.change(screen.getByLabelText('wrapperCol 偏移'), {
+    const wrapperOffsetInput = screen.getByLabelText('wrapperCol 偏移');
+    fireEvent.change(wrapperOffsetInput, {
       target: { value: '2' },
     });
+    expect(onPatchProps).not.toHaveBeenCalled();
+    fireEvent.blur(wrapperOffsetInput);
     expect(onPatchProps).toHaveBeenLastCalledWith({
       wrapperCol: { span: 18, offset: 2 },
     });
@@ -2470,9 +2519,12 @@ describe('SetterPanel/Props contract-driven controls', () => {
     expect(screen.getByLabelText('labelCol 跨度')).toHaveValue(8);
     expect(screen.getByLabelText('validateDebounce')).toHaveValue(300);
 
-    fireEvent.change(screen.getByLabelText('labelCol 偏移'), {
+    const labelOffsetInput = screen.getByLabelText('labelCol 偏移');
+    fireEvent.change(labelOffsetInput, {
       target: { value: '1' },
     });
+    expect(onPatchProps).not.toHaveBeenCalled();
+    fireEvent.blur(labelOffsetInput);
     expect(onPatchProps).toHaveBeenLastCalledWith({
       labelCol: { span: 8, offset: 1 },
     });

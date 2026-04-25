@@ -1,10 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
-import {
-  Box,
-  ChevronRight,
-  Info,
-  Search,
-} from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Box, ChevronRight, Info, Search } from 'lucide-react';
 import * as LucideIcons from 'lucide-react';
 import { useTranslation } from '@shenbi/i18n';
 import {
@@ -57,7 +52,9 @@ export function beginPaletteDrag(
   event.dataTransfer.setData(PALETTE_DRAG_MIME, JSON.stringify(payload));
 }
 
-export function readPaletteDragPayload(dataTransfer: DataTransfer | null): PaletteDragPayload | null {
+export function readPaletteDragPayload(
+  dataTransfer: DataTransfer | null,
+): PaletteDragPayload | null {
   if (!dataTransfer) {
     return null;
   }
@@ -86,7 +83,12 @@ function renderPaletteIcon(iconName?: string, size = 18): React.ReactNode {
   if (!iconName) {
     return <Box size={size} strokeWidth={1.5} />;
   }
-  const IconComponent = (LucideIcons as unknown as Record<string, React.ComponentType<{ size?: number; strokeWidth?: number }>>)[iconName as LucideIconName];
+  const IconComponent = (
+    LucideIcons as unknown as Record<
+      string,
+      React.ComponentType<{ size?: number; strokeWidth?: number }>
+    >
+  )[iconName as LucideIconName];
   if (!IconComponent) {
     return <Box size={size} strokeWidth={1.5} />;
   }
@@ -179,7 +181,9 @@ function PalettePopover({
                     {renderPaletteIcon(child.icon)}
                   </div>
                   <span className="truncate flex-1">{child.name}</span>
-                  {hoveredItem?.id === child.id ? <ChevronRight size={12} className="opacity-50" /> : null}
+                  {hoveredItem?.id === child.id ? (
+                    <ChevronRight size={12} className="opacity-50" />
+                  ) : null}
                 </div>
               ))}
             </div>
@@ -192,7 +196,9 @@ function PalettePopover({
               {renderPaletteIcon(currentItem.icon)}
             </div>
             <div className="flex flex-col">
-              <span className="font-bold text-text-primary text-[14px] leading-none mb-1">{currentItem.id}</span>
+              <span className="font-bold text-text-primary text-[14px] leading-none mb-1">
+                {currentItem.id}
+              </span>
               <span className="text-[11px] font-semibold text-text-secondary uppercase opacity-70">
                 {t('popover.documentation')}
               </span>
@@ -235,7 +241,9 @@ function PaletteDocTooltip({
             {renderPaletteIcon(item.icon)}
           </div>
           <div className="flex flex-col">
-            <span className="font-bold text-text-primary text-[14px] leading-none mb-1">{item.id}</span>
+            <span className="font-bold text-text-primary text-[14px] leading-none mb-1">
+              {item.id}
+            </span>
             <span className="text-[11px] font-semibold text-text-secondary uppercase opacity-70">
               {t('popover.componentDocs')}
             </span>
@@ -249,7 +257,7 @@ function PaletteDocTooltip({
   );
 }
 
-function GridPaletteItem({
+const GridPaletteItem = React.memo(function GridPaletteItem({
   item,
   active,
   onInsert,
@@ -293,16 +301,12 @@ function GridPaletteItem({
           }
         }}
         className={`flex flex-col items-center justify-center h-full min-h-[72px] w-full p-2 rounded-md transition-colors group/card ${
-          active
-            ? 'bg-primary/10 text-primary'
-            : 'bg-transparent hover:bg-text-primary/5'
+          active ? 'bg-primary/10 text-primary' : 'bg-transparent hover:bg-text-primary/5'
         } ${canInsertItem(item) ? 'cursor-pointer active:scale-95' : 'cursor-default'}`}
       >
         <div
           className={`transition-colors mb-2 ${
-            active
-              ? 'text-primary'
-              : 'text-text-secondary group-hover/card:text-text-primary'
+            active ? 'text-primary' : 'text-text-secondary group-hover/card:text-text-primary'
           }`}
         >
           {renderPaletteIcon(item.icon)}
@@ -329,9 +333,9 @@ function GridPaletteItem({
       </div>
     </div>
   );
-}
+});
 
-function ListPaletteItem({
+const ListPaletteItem = React.memo(function ListPaletteItem({
   item,
   onInsert,
   onStartDrag,
@@ -377,15 +381,13 @@ function ListPaletteItem({
       </div>
       <div className="min-w-0 flex-1 flex flex-col gap-0.5">
         <span className="text-[13px] font-medium text-text-primary truncate">{item.name}</span>
-        <span className="text-[11px] text-text-secondary truncate">
-          {item.description}
-        </span>
+        <span className="text-[11px] text-text-secondary truncate">{item.description}</span>
       </div>
     </div>
   );
-}
+});
 
-export function PalettePanel({
+function PalettePanelBase({
   groups,
   assetGroups,
   layout = 'grid',
@@ -411,56 +413,71 @@ export function PalettePanel({
   const containerRef = useRef<HTMLDivElement>(null);
   const searchInputRef = useRef<HTMLInputElement>(null);
   const closeTimeoutRef = useRef<number | null>(null);
-  const resolvedGroups = assetGroups
-    ? buildPaletteGroupsFromAssetGroups(assetGroups, insertKind)
-    : (groups ?? []);
+  const resolvedGroups = useMemo(
+    () =>
+      assetGroups ? buildPaletteGroupsFromAssetGroups(assetGroups, insertKind) : (groups ?? []),
+    [assetGroups, groups, insertKind],
+  );
   const searchTerm = controlledSearchTerm ?? uncontrolledSearchTerm;
-  const setSearchTerm = (nextValue: string) => {
-    if (controlledSearchTerm === undefined) {
-      setUncontrolledSearchTerm(nextValue);
-    }
-    onSearchTermChange?.(nextValue);
-  };
+  const setSearchTerm = useCallback(
+    (nextValue: string) => {
+      if (controlledSearchTerm === undefined) {
+        setUncontrolledSearchTerm(nextValue);
+      }
+      onSearchTermChange?.(nextValue);
+    },
+    [controlledSearchTerm, onSearchTermChange],
+  );
 
-  const filteredGroups = resolvedGroups
-    .map((group) => {
-      const matchedItems = group.items.filter((item) => {
-        const lowerSearch = searchTerm.toLowerCase();
-        if (!lowerSearch) {
-          return true;
-        }
-        const selfMatch = item.id.toLowerCase().includes(lowerSearch)
-          || item.name.toLowerCase().includes(lowerSearch)
-          || (item.description?.toLowerCase().includes(lowerSearch) ?? false);
-        const childMatch = item.children?.some((child) => (
-          child.id.toLowerCase().includes(lowerSearch)
-          || child.name.toLowerCase().includes(lowerSearch)
-          || (child.description?.toLowerCase().includes(lowerSearch) ?? false)
-        )) ?? false;
-        return selfMatch || childMatch;
+  const filteredGroups = useMemo(
+    () =>
+      resolvedGroups
+        .map((group) => {
+          const lowerSearch = searchTerm.toLowerCase();
+          const matchedItems = group.items.filter((item) => {
+            if (!lowerSearch) {
+              return true;
+            }
+            const selfMatch =
+              item.id.toLowerCase().includes(lowerSearch) ||
+              item.name.toLowerCase().includes(lowerSearch) ||
+              (item.description?.toLowerCase().includes(lowerSearch) ?? false);
+            const childMatch =
+              item.children?.some(
+                (child) =>
+                  child.id.toLowerCase().includes(lowerSearch) ||
+                  child.name.toLowerCase().includes(lowerSearch) ||
+                  (child.description?.toLowerCase().includes(lowerSearch) ?? false),
+              ) ?? false;
+            return selfMatch || childMatch;
+          });
+          return { ...group, items: matchedItems };
+        })
+        .filter((group) => group.items.length > 0),
+    [resolvedGroups, searchTerm],
+  );
+
+  const handleMouseEnter = useCallback(
+    (event: React.MouseEvent, item: PaletteItem) => {
+      if (layout !== 'grid') {
+        return;
+      }
+      if (closeTimeoutRef.current) {
+        window.clearTimeout(closeTimeoutRef.current);
+        closeTimeoutRef.current = null;
+      }
+      setHoveredItem(item);
+      setActiveParent(item);
+      const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+      setTooltipPos({
+        top: Math.max(20, Math.min(rect.top - 10, window.innerHeight - 250)),
+        left: rect.right + 8,
       });
-      return { ...group, items: matchedItems };
-    })
-    .filter((group) => group.items.length > 0);
+    },
+    [layout],
+  );
 
-  const handleMouseEnter = (event: React.MouseEvent, item: PaletteItem) => {
-    if (layout !== 'grid') {
-      return;
-    }
-    if (closeTimeoutRef.current) {
-      window.clearTimeout(closeTimeoutRef.current);
-      closeTimeoutRef.current = null;
-    }
-    setHoveredItem(item);
-    setActiveParent(item);
-    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
-    setTooltipPos({
-      top: Math.max(20, Math.min(rect.top - 10, window.innerHeight - 250)),
-      left: rect.right + 8,
-    });
-  };
-
-  const handleMouseLeave = () => {
+  const handleMouseLeave = useCallback(() => {
     if (layout !== 'grid') {
       return;
     }
@@ -468,14 +485,14 @@ export function PalettePanel({
       setHoveredItem(null);
       setActiveParent(null);
     }, 150);
-  };
+  }, [layout]);
 
-  const handlePopoverMouseEnter = () => {
+  const handlePopoverMouseEnter = useCallback(() => {
     if (closeTimeoutRef.current) {
       window.clearTimeout(closeTimeoutRef.current);
       closeTimeoutRef.current = null;
     }
-  };
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -508,9 +525,7 @@ export function PalettePanel({
       ref={containerRef}
     >
       <div
-        className={`border-b border-border-ide/50 ${
-          variant === 'overlay' ? 'p-3' : 'p-1.5 px-2'
-        }`}
+        className={`border-b border-border-ide/50 ${variant === 'overlay' ? 'p-3' : 'p-1.5 px-2'}`}
       >
         <div className="relative flex items-center">
           <Search size={12} className="absolute left-2.5 text-text-secondary opacity-70" />
@@ -542,8 +557,14 @@ export function PalettePanel({
               </h3>
             ) : null}
 
-            <div className={layout === 'grid' ? 'grid grid-cols-[repeat(auto-fill,minmax(70px,1fr))] gap-1' : 'flex flex-col gap-1.5'}>
-              {group.items.map((item) => (
+            <div
+              className={
+                layout === 'grid'
+                  ? 'grid grid-cols-[repeat(auto-fill,minmax(70px,1fr))] gap-1'
+                  : 'flex flex-col gap-1.5'
+              }
+            >
+              {group.items.map((item) =>
                 layout === 'grid' ? (
                   <GridPaletteItem
                     key={item.id}
@@ -565,8 +586,8 @@ export function PalettePanel({
                     onEndDrag={onEndDrag}
                     dragEnabled={dragEnabled}
                   />
-                )
-              ))}
+                ),
+              )}
             </div>
           </div>
         ))}
@@ -579,7 +600,10 @@ export function PalettePanel({
         ) : null}
       </div>
 
-      {layout === 'grid' && activeParent && activeParent.children && activeParent.children.length > 0 ? (
+      {layout === 'grid' &&
+      activeParent &&
+      activeParent.children &&
+      activeParent.children.length > 0 ? (
         <div onMouseEnter={handlePopoverMouseEnter} onMouseLeave={handleMouseLeave}>
           <PalettePopover
             parent={activeParent}
@@ -595,7 +619,9 @@ export function PalettePanel({
         </div>
       ) : null}
 
-      {layout === 'grid' && activeParent && (!activeParent.children || activeParent.children.length === 0) ? (
+      {layout === 'grid' &&
+      activeParent &&
+      (!activeParent.children || activeParent.children.length === 0) ? (
         <div onMouseEnter={handlePopoverMouseEnter} onMouseLeave={handleMouseLeave}>
           <PaletteDocTooltip
             item={activeParent}
@@ -615,3 +641,5 @@ export function PalettePanel({
     </div>
   );
 }
+
+export const PalettePanel = React.memo(PalettePanelBase);

@@ -393,6 +393,7 @@ export function CompactObjectListField({
   const [dropTarget, setDropTarget] = useState<CompactDropTarget | null>(null);
   const [confirmingDeleteIndex, setConfirmingDeleteIndex] = useState<number | null>(null);
   const [expandedIndex, setExpandedIndex] = useState<number | null>(null);
+  const [draftValues, setDraftValues] = useState<Record<string, string>>({});
   const listRef = useRef<HTMLDivElement | null>(null);
   const rowsRef = useRef(rows);
   const dropTargetRef = useRef<CompactDropTarget | null>(null);
@@ -401,12 +402,17 @@ export function CompactObjectListField({
 
   const primaryColumns = columns.filter((column) => column.placement !== 'advanced');
   const advancedColumns = columns.filter((column) => column.placement === 'advanced');
+  const columnKeysSignature = columns.map((column) => column.key).join('\u001f');
   const canSort = sortable && !readOnly && rows.length > 1;
   const canMutate = !readOnly;
 
   useEffect(() => {
     rowsRef.current = rows;
   }, [rows]);
+
+  useEffect(() => {
+    setDraftValues({});
+  }, [rows, columnKeysSignature]);
 
   useEffect(() => {
     return () => {
@@ -441,14 +447,52 @@ export function CompactObjectListField({
     rawValue: unknown,
   ) => {
     const adapter = fieldAdapters?.[column.key];
+    const currentRow = rows[rowIndex];
+    if (!currentRow) {
+      return;
+    }
     const parsed = adapter?.parseValue
       ? adapter.parseValue(rawValue, column)
       : parseValueByContractType(rawValue, column.prop);
+    const currentValue = getColumnValue(currentRow, column, adapter);
+    if (isSameValue(parsed, currentValue)) {
+      return;
+    }
     onChange(
       rows.map((row, index) =>
         index === rowIndex ? setColumnValue(row, column, adapter, parsed) : row,
       ),
     );
+  };
+
+  const getDraftKey = (rowIndex: number, column: ContractPropSetterColumn) =>
+    `${rowIndex}:${column.key}`;
+
+  const setDraftValue = (draftKey: string, nextValue: string) => {
+    setDraftValues((current) =>
+      current[draftKey] === nextValue ? current : { ...current, [draftKey]: nextValue },
+    );
+  };
+
+  const clearDraftValue = (draftKey: string) => {
+    setDraftValues((current) => {
+      if (!(draftKey in current)) {
+        return current;
+      }
+      const next = { ...current };
+      delete next[draftKey];
+      return next;
+    });
+  };
+
+  const commitDraftValue = (
+    rowIndex: number,
+    column: ContractPropSetterColumn,
+    draftKey: string,
+    rawValue: string,
+  ) => {
+    commitRowValue(rowIndex, column, rawValue);
+    clearDraftValue(draftKey);
   };
 
   const handleAdd = () => {
@@ -592,6 +636,11 @@ export function CompactObjectListField({
     const controlType = resolveControlType(column.prop, value);
     const fieldLabel = getColumnLabel(column);
     const ariaLabel = `${resolveRowLabel(rowIndex)} ${fieldLabel}`;
+    const displayValue = adapter?.formatValue
+      ? adapter.formatValue(value, column)
+      : formatValue(value, '');
+    const draftKey = getDraftKey(rowIndex, column);
+    const draftValue = draftValues[draftKey] ?? displayValue;
 
     if (controlType === 'checkbox') {
       return (
@@ -697,9 +746,10 @@ export function CompactObjectListField({
           aria-label={ariaLabel}
           className="min-h-[48px] w-full min-w-0 rounded border border-border-ide bg-bg-canvas px-1.5 py-1 text-[11px] font-normal leading-4"
           placeholder={fieldLabel}
-          value={adapter?.formatValue ? adapter.formatValue(value, column) : formatValue(value, '')}
+          value={draftValue}
           disabled={readOnly}
-          onChange={(event) => commitRowValue(rowIndex, column, event.target.value)}
+          onChange={(event) => setDraftValue(draftKey, event.target.value)}
+          onBlur={(event) => commitDraftValue(rowIndex, column, draftKey, event.target.value)}
         />
       );
     }
@@ -710,9 +760,15 @@ export function CompactObjectListField({
         type={controlType === 'number' ? 'number' : 'text'}
         className={COMPACT_INPUT_CLASS}
         placeholder={fieldLabel}
-        value={adapter?.formatValue ? adapter.formatValue(value, column) : formatValue(value, '')}
+        value={draftValue}
         disabled={readOnly}
-        onChange={(event) => commitRowValue(rowIndex, column, event.target.value)}
+        onChange={(event) => setDraftValue(draftKey, event.target.value)}
+        onBlur={(event) => commitDraftValue(rowIndex, column, draftKey, event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') {
+            commitDraftValue(rowIndex, column, draftKey, event.currentTarget.value);
+          }
+        }}
       />
     );
   };
