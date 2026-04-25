@@ -8,6 +8,7 @@ import {
   defineContractProps,
   formContract,
   formItemContract,
+  iconContract,
   selectContract,
   tableContract,
   tagContract,
@@ -164,7 +165,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
     expect(onPatchProps).toHaveBeenLastCalledWith({ loading: false });
   });
 
-  it('Button 语义 classNames/styles 与 icon JSON 能正确回写', () => {
+  it('Button 语义 classNames/styles 与 icon 配置能正确回写', () => {
     const onPatchProps = vi.fn();
     const selectedNode: SchemaNode = {
       id: 'btn-semantic-props',
@@ -172,7 +173,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
       props: {
         classNames: { root: 'primary-action' },
         styles: { icon: { marginInlineEnd: 4 } },
-        icon: { id: 'icon-1', component: 'Icon' },
+        icon: { id: 'icon-1', component: 'Icon', props: { name: 'SearchOutlined' } },
       },
       children: '提交',
     };
@@ -206,13 +207,89 @@ describe('SetterPanel/Props contract-driven controls', () => {
       },
     });
 
-    const iconEditor = screen.getByLabelText('icon');
-    fireEvent.change(iconEditor, {
-      target: { value: '{"id":"icon-2","component":"Icon"}' },
+    const iconNameInput = screen.getByLabelText('icon 图标名称');
+    expect(iconNameInput).toHaveValue('SearchOutlined');
+    fireEvent.change(iconNameInput, {
+      target: { value: 'DownloadOutlined' },
     });
-    fireEvent.blur(iconEditor);
     expect(onPatchProps).toHaveBeenLastCalledWith({
-      icon: { id: 'icon-2', component: 'Icon' },
+      icon: {
+        id: 'icon-1',
+        component: 'Icon',
+        props: { name: 'DownloadOutlined' },
+      },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: '展开icon高级配置' }));
+    fireEvent.click(screen.getByLabelText('icon 旋转动画'));
+    expect(onPatchProps).toHaveBeenLastCalledWith({
+      icon: {
+        id: 'icon-1',
+        component: 'Icon',
+        props: { name: 'SearchOutlined', spin: true },
+      },
+    });
+
+    fireEvent.click(screen.getByRole('switch', { name: '启用icon' }));
+    expect(onPatchProps).toHaveBeenLastCalledWith({ icon: undefined });
+  });
+
+  it('Icon 组件契约支持图标名称和旋转配置', () => {
+    const onPatchProps = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'icon-node-1',
+      component: 'Icon',
+      props: { name: 'SearchOutlined', spin: false },
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={iconContract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+      />,
+    );
+
+    const nameInput = screen.getByLabelText('name');
+    expect(nameInput).toHaveValue('SearchOutlined');
+    fireEvent.change(nameInput, { target: { value: 'PlusOutlined' } });
+    fireEvent.blur(nameInput);
+    expect(onPatchProps).toHaveBeenLastCalledWith({ name: 'PlusOutlined' });
+
+    fireEvent.click(screen.getByLabelText('spin'));
+    expect(onPatchProps).toHaveBeenLastCalledWith({ spin: true });
+    fireEvent.change(screen.getByLabelText('rotate'), { target: { value: '90' } });
+    fireEvent.blur(screen.getByLabelText('rotate'));
+    expect(onPatchProps).toHaveBeenLastCalledWith({ rotate: 90 });
+  });
+
+  it('Button icon 未配置时可以一键启用默认 Icon 节点', () => {
+    const onPatchProps = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'btn-icon-empty',
+      component: 'Button',
+      props: {},
+      children: '查询',
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={buttonContract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+      />,
+    );
+
+    const toggle = screen.getByRole('switch', { name: '启用icon' });
+    expect(toggle).toHaveAttribute('aria-checked', 'false');
+    fireEvent.click(toggle);
+    expect(onPatchProps).toHaveBeenLastCalledWith({
+      icon: {
+        component: 'Icon',
+        props: { name: 'SearchOutlined' },
+      },
     });
   });
 

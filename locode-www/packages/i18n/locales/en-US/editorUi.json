@@ -98,7 +98,8 @@
     "select": "Select dropdown component.",
     "table": "Table component for displaying row and column data.",
     "form": "Form container.",
-    "formItem": "Form item containing label and input control."
+    "formItem": "Form item containing label and input control.",
+    "icon": "Ant Design icon component."
   },
   "componentName": {
     "affix": "Affix",
@@ -145,6 +146,7 @@
     "floatButtonGroup": "Float Button Group",
     "form": "Form",
     "formItem": "Form Item",
+    "icon": "Icon",
     "image": "Image",
     "imagePreviewGroup": "Image Preview Group",
     "input": "Input",

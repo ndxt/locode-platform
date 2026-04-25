@@ -14,6 +14,7 @@ import {
   type PageSchema,
   type SchemaNode,
   type WatcherDef,
+  antdIconNameOptions,
   contractPropsToRecord,
   getContractPropEntries,
   isContractPropVisible,
@@ -1028,6 +1029,21 @@ function PropsGroup({
                     onCommit(propName, propMeta, nextName);
                   }}
                 />
+              </div>
+            );
+          }
+
+          const isButtonIconField = selectedNode.component === 'Button' && propName === 'icon';
+          if (isButtonIconField) {
+            const error = errors[propName] ?? fieldErrors[propName];
+            return (
+              <div key={propName} className="flex flex-col gap-1">
+                <ButtonIconField
+                  label={propName}
+                  value={currentValue}
+                  onChange={(nextIcon) => onCommit(propName, propMeta, nextIcon)}
+                />
+                {error ? <div className="text-[11px] text-red-400">{error}</div> : null}
               </div>
             );
           }
@@ -2834,6 +2850,191 @@ function toTableColumn(row: CompactObjectListRow): ColumnSchema {
   return updateColumnFieldValue(
     rest as ColumnSchema,
     typeof field === 'string' ? field : String(field ?? ''),
+  );
+}
+
+const DEFAULT_BUTTON_ICON_NAME = 'SearchOutlined';
+
+function getButtonIconProps(value: unknown): Record<string, unknown> {
+  if (!isRecord(value) || !isRecord(value.props)) {
+    return {};
+  }
+  return value.props;
+}
+
+function buildButtonIconNode(value: unknown, patch: Record<string, unknown>): SchemaNode {
+  const base = isRecord(value) ? { ...value } : {};
+  const currentProps = getButtonIconProps(value);
+  const nextProps: Record<string, unknown> = { ...currentProps, ...patch };
+  for (const [key, propValue] of Object.entries(nextProps)) {
+    if (propValue === undefined || propValue === null || propValue === '') {
+      delete nextProps[key];
+    }
+  }
+  if (!nextProps.name) {
+    nextProps.name = DEFAULT_BUTTON_ICON_NAME;
+  }
+  return {
+    ...base,
+    component: 'Icon',
+    props: nextProps,
+  } as SchemaNode;
+}
+
+function ButtonIconField({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: unknown;
+  onChange: (nextIcon: unknown) => void;
+}) {
+  const { t } = useTranslation('pluginSetter');
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  const enabled = isRecord(value);
+  const iconProps = getButtonIconProps(value);
+  const iconName =
+    typeof iconProps.name === 'string' && iconProps.name.trim()
+      ? iconProps.name
+      : DEFAULT_BUTTON_ICON_NAME;
+  const rotateValue =
+    typeof iconProps.rotate === 'number' || typeof iconProps.rotate === 'string'
+      ? String(iconProps.rotate)
+      : '';
+  const twoToneColorValue =
+    typeof iconProps.twoToneColor === 'string' ? iconProps.twoToneColor : '';
+  const datalistId = `${label}-icon-options`;
+
+  const commitIconPatch = (patch: Record<string, unknown>) => {
+    onChange(buildButtonIconNode(value, patch));
+  };
+
+  return (
+    <div className="flex flex-col gap-1.5 rounded border border-border-ide bg-bg-canvas p-1.5">
+      <div className="flex items-center justify-between gap-2 px-0.5">
+        <span title={label} className="min-w-0 truncate text-[9.5px] uppercase text-text-secondary">
+          {label}
+        </span>
+        <button
+          type="button"
+          role="switch"
+          aria-checked={enabled}
+          aria-label={t('compactObject.toggleAriaLabel', { item: label })}
+          title={enabled ? t('compactObject.disable') : t('compactObject.enable')}
+          className={`inline-flex h-[18px] items-center gap-1 rounded border px-1.5 text-[9.5px] leading-none transition-colors ${
+            enabled
+              ? 'border-primary/30 bg-primary/[0.08] text-primary hover:border-primary/45 hover:bg-primary/[0.12]'
+              : 'border-border-ide bg-bg-sidebar text-text-secondary hover:border-primary/30 hover:text-text-primary'
+          }`}
+          onClick={() => {
+            if (enabled) {
+              setAdvancedOpen(false);
+              onChange(undefined);
+              return;
+            }
+            onChange({
+              component: 'Icon',
+              props: { name: DEFAULT_BUTTON_ICON_NAME },
+            });
+          }}
+        >
+          <span
+            className={`size-1.5 rounded-full ${enabled ? 'bg-primary' : 'bg-text-secondary/40'}`}
+          />
+          <span>{enabled ? t('compactObject.enabled') : t('compactObject.disabled')}</span>
+        </button>
+      </div>
+
+      {enabled ? (
+        <>
+          <label className="flex min-w-0 flex-col gap-1">
+            <span className="truncate text-[10px] leading-3 text-text-secondary">
+              {t('iconSetter.name')}
+            </span>
+            <input
+              aria-label={`${label} ${t('iconSetter.name')}`}
+              list={datalistId}
+              value={iconName}
+              placeholder={t('iconSetter.namePlaceholder')}
+              onChange={(event) => commitIconPatch({ name: event.target.value })}
+              className={`${SETTER_TEXT_CONTROL_CLASS} w-full min-w-0 border-border-ide focus:border-primary/50 focus:ring-primary/20`}
+            />
+            <datalist id={datalistId}>
+              {antdIconNameOptions.map((option) => (
+                <option key={option} value={option} />
+              ))}
+            </datalist>
+          </label>
+
+          <button
+            type="button"
+            aria-label={
+              advancedOpen
+                ? t('compactObject.collapseAdvancedAriaLabel', { item: label })
+                : t('compactObject.expandAdvancedAriaLabel', { item: label })
+            }
+            className={`flex h-[22px] min-w-0 items-center justify-between gap-1 rounded border px-1.5 text-[10.5px] leading-[14px] ${
+              advancedOpen
+                ? 'border-primary/40 bg-primary/10 text-primary'
+                : 'border-border-ide bg-bg-sidebar text-text-secondary hover:border-primary/30 hover:text-text-primary'
+            }`}
+            onClick={() => setAdvancedOpen((current) => !current)}
+          >
+            <span>{t('compactObject.advanced')}</span>
+            <ChevronDown
+              size={12}
+              className={`shrink-0 transition-transform ${advancedOpen ? 'rotate-180' : ''}`}
+            />
+          </button>
+
+          {advancedOpen ? (
+            <div className="grid grid-cols-2 gap-1.5 rounded border border-border-ide/70 bg-bg-sidebar p-1.5">
+              <label className="flex min-w-0 items-center gap-1.5">
+                <input
+                  aria-label={`${label} ${t('iconSetter.spin')}`}
+                  type="checkbox"
+                  checked={Boolean(iconProps.spin)}
+                  onChange={(event) => commitIconPatch({ spin: event.target.checked || undefined })}
+                  className="size-4 accent-primary"
+                />
+                <span className="truncate text-[10px] leading-3 text-text-secondary">
+                  {t('iconSetter.spin')}
+                </span>
+              </label>
+              <label className="flex min-w-0 flex-col gap-1">
+                <span className="truncate text-[10px] leading-3 text-text-secondary">
+                  {t('iconSetter.rotate')}
+                </span>
+                <input
+                  aria-label={`${label} ${t('iconSetter.rotate')}`}
+                  type="number"
+                  value={rotateValue}
+                  onChange={(event) =>
+                    commitIconPatch({
+                      rotate: event.target.value === '' ? undefined : Number(event.target.value),
+                    })
+                  }
+                  className={`${SETTER_TEXT_CONTROL_CLASS} w-full min-w-0 border-border-ide focus:border-primary/50 focus:ring-primary/20`}
+                />
+              </label>
+              <label className="col-span-2 flex min-w-0 flex-col gap-1">
+                <span className="truncate text-[10px] leading-3 text-text-secondary">
+                  {t('iconSetter.twoToneColor')}
+                </span>
+                <input
+                  aria-label={`${label} ${t('iconSetter.twoToneColor')}`}
+                  value={twoToneColorValue}
+                  placeholder="#1677ff"
+                  onChange={(event) => commitIconPatch({ twoToneColor: event.target.value })}
+                  className={`${SETTER_TEXT_CONTROL_CLASS} w-full min-w-0 border-border-ide focus:border-primary/50 focus:ring-primary/20`}
+                />
+              </label>
+            </div>
+          ) : null}
+        </>
+      ) : null}
+    </div>
   );
 }
 

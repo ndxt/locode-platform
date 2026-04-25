@@ -25,6 +25,9 @@
     "type": "Type",
     "status": "Status",
     "icon": "Icon",
+    "spin": "Spin",
+    "rotate": "Rotate",
+    "twoToneColor": "Two Tone Color",
     "src": "Source",
     "href": "Link",
     "target": "Target",
@@ -276,6 +279,9 @@
     "ghost": "Whether to show ghost style",
     "block": "Whether to display as block button",
     "icon": "Icon component",
+    "spin": "Whether the icon spins",
+    "rotate": "Icon rotate degrees",
+    "twoToneColor": "Two-tone icon color",
     "iconPlacement": "Button icon placement",
     "href": "Link URL to navigate to",
     "target": "Link target, e.g. _blank",
@@ -553,6 +559,13 @@
     "toggleAriaLabel": "Enable {{item}}",
     "expandAdvancedAriaLabel": "Expand advanced settings for {{item}}",
     "collapseAdvancedAriaLabel": "Collapse advanced settings for {{item}}"
+  },
+  "iconSetter": {
+    "name": "Icon Name",
+    "namePlaceholder": "e.g. SearchOutlined",
+    "spin": "Spin",
+    "rotate": "Rotate",
+    "twoToneColor": "Two Tone Color"
   },
   "validation": {
     "required": "Required Validation",

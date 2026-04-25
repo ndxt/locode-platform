@@ -1059,6 +1059,26 @@ exports[`contract-keys snapshot > Form.Item keys snapshot 1`] = `
 }
 `;
 
+exports[`contract-keys snapshot > Icon keys snapshot 1`] = `
+{
+  "category": "general",
+  "childrenType": "none",
+  "componentType": "Icon",
+  "eventKeys": [
+    "onClick",
+  ],
+  "propKeys": [
+    "className",
+    "name",
+    "rotate",
+    "spin",
+    "style",
+    "twoToneColor",
+  ],
+  "slotKeys": [],
+}
+`;
+
 exports[`contract-keys snapshot > Image keys snapshot 1`] = `
 {
   "category": "data-display",
@@ -2501,4 +2521,4 @@ exports[`contract-keys snapshot > Watermark keys snapshot 1`] = `
 }
 `;
 
-exports[`contract-keys snapshot > total component count 1`] = `106`;
+exports[`contract-keys snapshot > total component count 1`] = `107`;

@@ -17,6 +17,7 @@
   },
   "dependencies": {
     "@ant-design/charts": "^2.6.7",
+    "@ant-design/icons": "^6.1.0",
     "@shenbi/editor-core": "workspace:*",
     "@shenbi/editor-plugin-ai-chat": "workspace:*",
     "@shenbi/editor-plugin-ai-chat-agent": "workspace:*",

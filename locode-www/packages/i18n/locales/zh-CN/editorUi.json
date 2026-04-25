@@ -98,7 +98,8 @@
     "select": "选择器组件。",
     "table": "表格组件，展示行列数据。",
     "form": "表单容器。",
-    "formItem": "表单项，包含标签和输入控件。"
+    "formItem": "表单项，包含标签和输入控件。",
+    "icon": "Ant Design 图标组件。"
   },
   "componentName": {
     "affix": "固钉",
@@ -145,6 +146,7 @@
     "floatButtonGroup": "悬浮按钮组",
     "form": "表单",
     "formItem": "表单项",
+    "icon": "图标",
     "image": "图片",
     "imagePreviewGroup": "图片预览组",
     "input": "输入框",

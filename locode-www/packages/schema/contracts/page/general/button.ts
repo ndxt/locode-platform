@@ -4,6 +4,7 @@ import {
   type ContractProp,
   type ComponentContract,
 } from '../../../types/contract';
+import { antdIconNameOptions } from './icon';
 
 export const buttonColorOptions = [
   'default',
@@ -184,7 +185,43 @@ export const buttonContract: ComponentContract = {
     icon: {
       type: 'SchemaNode',
       description: '按钮图标节点',
-      setter: 'textarea',
+      setter: {
+        type: 'object',
+        layout: 'compactObject',
+        columns: [
+          {
+            key: 'name',
+            label: '图标',
+            prop: {
+              type: 'string',
+              enum: antdIconNameOptions,
+              default: 'SearchOutlined',
+              allowExpression: true,
+            },
+          },
+          {
+            key: 'spin',
+            label: '旋转',
+            placement: 'advanced',
+            summary: { hideDefault: true },
+            prop: { type: 'boolean', default: false, allowExpression: true },
+          },
+          {
+            key: 'rotate',
+            label: '角度',
+            placement: 'advanced',
+            summary: { prefix: 'rot:' },
+            prop: { type: 'number', allowExpression: true },
+          },
+          {
+            key: 'twoToneColor',
+            label: '双色',
+            placement: 'advanced',
+            summary: true,
+            prop: { type: 'string', allowExpression: true },
+          },
+        ],
+      },
     },
     iconPlacement: {
       type: 'enum',

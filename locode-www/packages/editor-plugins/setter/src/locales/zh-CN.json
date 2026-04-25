@@ -25,6 +25,9 @@
     "type": "类型",
     "status": "状态",
     "icon": "图标",
+    "spin": "旋转",
+    "rotate": "旋转角度",
+    "twoToneColor": "双色颜色",
     "src": "地址",
     "href": "链接",
     "target": "目标",
@@ -276,6 +279,9 @@
     "ghost": "是否为幽灵按钮",
     "block": "是否为块级按钮",
     "icon": "图标组件",
+    "spin": "是否有旋转动画",
+    "rotate": "图标旋转角度",
+    "twoToneColor": "双色图标主题色",
     "iconPlacement": "按钮图标位置",
     "href": "点击跳转的地址",
     "target": "链接打开方式，如 _blank",
@@ -553,6 +559,13 @@
     "toggleAriaLabel": "启用{{item}}",
     "expandAdvancedAriaLabel": "展开{{item}}高级配置",
     "collapseAdvancedAriaLabel": "收起{{item}}高级配置"
+  },
+  "iconSetter": {
+    "name": "图标名称",
+    "namePlaceholder": "如 SearchOutlined",
+    "spin": "旋转动画",
+    "rotate": "旋转角度",
+    "twoToneColor": "双色颜色"
   },
   "validation": {
     "required": "必填校验",
