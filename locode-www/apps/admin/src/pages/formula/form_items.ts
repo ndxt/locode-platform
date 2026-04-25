@@ -1,6 +1,7 @@
+import type { FormItemConfig } from '@/components/types';
 import type { FormulaAppointType } from './types';
 
-export const reloadFormulaItems = [
+export const reloadFormulaItems: FormItemConfig[] = [
   {
     key: 'formulaName',
     label: '名称',
@@ -14,7 +15,7 @@ export const reloadFormulaItems = [
   },
 ];
 
-export const setFormulaItems = [
+export const setFormulaItems: FormItemConfig[] = [
   { key: 'formulaName', label: '名称', type: 'Input', validate: true },
   {
     key: 'roleFormula',
@@ -39,6 +40,41 @@ export const appointTitle: Record<FormulaAppointType, string> = {
   XZ: '职务',
 };
 
-export function setAppointItems(type: FormulaAppointType) {
-  return [{ key: 'value', label: appointTitle[type] }];
+export function setAppointItems(type: FormulaAppointType): FormItemConfig[] {
+  const items = {
+    U: [
+      {
+        key: 'value',
+        label: '用户',
+        type: 'UserSelect',
+        property: { mode: 'multiple', style: { width: 370 } },
+      },
+    ],
+    D: [
+      {
+        key: 'value',
+        label: '机构',
+        type: 'UnitSelect',
+        property: { multiple: true, style: { width: 370 } },
+      },
+    ],
+    RO: [
+      {
+        key: 'value',
+        label: '角色',
+        type: 'RoleSelect',
+        property: { multiple: true, style: { width: 370 } },
+      },
+    ],
+    XZ: [
+      {
+        key: 'value',
+        label: '职务',
+        type: 'DictSelect',
+        property: { mode: 'multiple', catalogCode: 'RT', style: { width: 370 } },
+      },
+    ],
+  };
+
+  return items[type];
 }

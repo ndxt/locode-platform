@@ -78,7 +78,7 @@ export default function SetPage({ row, onOk }: SetPageProps) {
       )}
       <Form
         ref={formRef}
-        items={developPageItems.setPageItems}
+        items={developPageItems.setPageItems(appInfo)}
         data={formData}
         disabled={loading}
         labelCol={{ span: 5 }}

@@ -25,7 +25,12 @@ export default function Toolbar() {
 
   return (
     <>
-      <FloatButton.Group trigger="hover" type="primary" icon={<AppstoreAddOutlined />}>
+      <FloatButton.Group
+        className="app_toolbar"
+        trigger="hover"
+        type="primary"
+        icon={<AppstoreAddOutlined />}
+      >
         <FloatButton
           tooltip="运行"
           icon={<PlayCircleOutlined className="green" />}

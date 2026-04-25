@@ -1,14 +1,13 @@
 import { DeleteOutlined, LoadingOutlined, SyncOutlined } from '@ant-design/icons';
-import { Button, Modal, Popconfirm, Tooltip, message } from 'antd';
+import { Button, Popconfirm, Tooltip, message } from 'antd';
 import { useState } from 'react';
 import { ldapApi } from '@/api';
-import { Table } from '@/components';
+import { Modal, Table } from '@/components';
 import SetSyncLdap from './SetSyncLdap';
 import { systemSyncLdapColumns } from '../columns';
-import type { LdapRow, SyncLdapProps } from '../types';
+import type { LdapRow, SyncLdapOperationProps, SyncLdapProps } from '../types';
 
 export default function SyncLdap({ topUnit }: SyncLdapProps) {
-  const [open, setOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [syncingId, setSyncingId] = useState('');
   const [rows, setRows] = useState<LdapRow[]>([]);
@@ -69,44 +68,38 @@ export default function SyncLdap({ topUnit }: SyncLdapProps) {
   };
 
   return (
-    <>
-      <Button
-        className="orange"
-        onClick={() => {
-          setOpen(true);
-          void load();
-        }}
-      >
+    <Modal
+      title="同步用户和机构"
+      width={700}
+      footer={null}
+      after={(read) => {
+        read();
+        void load();
+      }}
+    >
+      <Button key="trigger" className="orange">
         同步用户和机构
       </Button>
-      <Modal
-        title="同步用户和机构"
-        width={760}
-        open={open}
-        footer={null}
-        onCancel={() => setOpen(false)}
+      <div style={{ textAlign: 'right', marginBottom: 10 }}>
+        <SetSyncLdap topUnit={topUnit} onOk={() => void load()} />
+      </div>
+      <Table
+        useOrder={false}
+        loading={loading}
+        data={rows}
+        pagination={false}
+        columns={systemSyncLdapColumns}
       >
-        <div style={{ textAlign: 'right', marginBottom: 10 }}>
-          <SetSyncLdap topUnit={topUnit} onOk={() => void load()} />
-        </div>
-        <Table
-          useOrder={false}
-          loading={loading}
-          data={rows}
-          pagination={false}
-          columns={systemSyncLdapColumns}
-        >
-          <SyncLdapOperation
-            key="operation"
-            topUnit={topUnit}
-            syncingId={syncingId}
-            onReload={load}
-            onSync={sync}
-            onRemove={remove}
-          />
-        </Table>
-      </Modal>
-    </>
+        <SyncLdapOperation
+          key="operation"
+          topUnit={topUnit}
+          syncingId={syncingId}
+          onReload={load}
+          onSync={sync}
+          onRemove={remove}
+        />
+      </Table>
+    </Modal>
   );
 }
 
@@ -117,14 +110,7 @@ function SyncLdapOperation({
   onReload,
   onSync,
   onRemove,
-}: {
-  row?: LdapRow;
-  topUnit: string;
-  syncingId: string;
-  onReload: () => Promise<void>;
-  onSync: (row: LdapRow) => Promise<void>;
-  onRemove: (directoryId: string) => Promise<void>;
-}) {
+}: SyncLdapOperationProps) {
   if (!row) return null;
 
   return (

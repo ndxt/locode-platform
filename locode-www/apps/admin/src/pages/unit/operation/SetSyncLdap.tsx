@@ -1,4 +1,4 @@
-import { EditOutlined, PlusOutlined } from '@ant-design/icons';
+import { EditOutlined } from '@ant-design/icons';
 import { Button, message } from 'antd';
 import { useRef, useState } from 'react';
 import { ldapApi } from '@/api';
@@ -55,7 +55,7 @@ export default function SetSyncLdap({ topUnit, row, onOk }: SetSyncLdapProps) {
   return (
     <Modal
       title={`${row ? '修改' : '新建'}同步目录`}
-      width={760}
+      width={700}
       before={beforeOpen}
       submit={submit}
       close={async () => {
@@ -68,16 +68,18 @@ export default function SetSyncLdap({ topUnit, row, onOk }: SetSyncLdapProps) {
           <EditOutlined className="blue" />
         </span>
       ) : (
-        <Button key="trigger" icon={<PlusOutlined />}>
+        <Button key="trigger" className="green">
           新建
         </Button>
       )}
       <Form
         ref={formRef}
+        className="inline_form"
         items={setSyncLdapItems}
         data={formData}
         onChange={setFormData}
         disabled={loading}
+        labelCol={{ span: 8 }}
       />
     </Modal>
   );

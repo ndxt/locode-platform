@@ -11,9 +11,9 @@ const AI = forwardRef<ToolbarPanelRef>(function AI(_, ref) {
     <Drawer
       title="AI"
       placement="right"
-      width={500}
+      size={500}
       closable={false}
-      maskStyle={{ background: 'transparent' }}
+      styles={{ mask: { background: 'transparent' } }}
       open={visible}
       onClose={() => setVisible(false)}
     >

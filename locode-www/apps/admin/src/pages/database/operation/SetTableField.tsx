@@ -54,7 +54,8 @@ export default function SetTableField({
   return (
     <Modal
       title={`${useBatch ? '批量' : ''}新建表字段`}
-      width={500}
+      width={620}
+      className="database_table_field_modal"
       after={(read) => {
         setFormData({
           serviceId: database.serviceId,
@@ -72,6 +73,7 @@ export default function SetTableField({
       </div>
       <Form
         ref={formRef}
+        className="inline_form"
         items={setTableFieldItems(useBatch)}
         data={formData}
         labelCol={{ span: 6 }}

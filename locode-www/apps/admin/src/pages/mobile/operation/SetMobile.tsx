@@ -1,7 +1,6 @@
-import { UploadOutlined } from '@ant-design/icons';
-import { Button, Upload, message } from 'antd';
+import { Button, message } from 'antd';
 import { useRef, useState } from 'react';
-import { fileApi, mobileApi } from '@/api';
+import { mobileApi } from '@/api';
 import { type FormRef, Form, Modal } from '@/components';
 import { setMobileItems } from '../form_items';
 import type { MobileData, SetMobileProps } from '../types';
@@ -26,6 +25,10 @@ export default function SetMobile({ applicationId, onOk }: SetMobileProps) {
     return false;
   };
 
+  const uploadOk = (file: Record<string, unknown>): void => {
+    setFormData((prev) => ({ ...prev, apkFileId: String(file.fileId ?? '') }));
+  };
+
   return (
     <Modal
       title="新建版本"
@@ -42,45 +45,12 @@ export default function SetMobile({ applicationId, onOk }: SetMobileProps) {
       </Button>
       <Form
         ref={formRef}
-        items={setMobileItems}
+        items={setMobileItems(uploadOk)}
         data={formData}
         disabled={!applicationId}
         labelCol={{ span: 5 }}
         onChange={setFormData}
-      >
-        <Upload
-          key="apkFileId"
-          maxCount={1}
-          customRequest={async ({ file, onSuccess, onError }: any) => {
-            try {
-              const uploadData = new FormData();
-              uploadData.append('file', file);
-              const response = await fileApi.whole(uploadData, {
-                topUnit: 'system',
-                applicationId: applicationId || 'locode',
-                libraryId: 'locode',
-                folderPath: 'static',
-                fileName: file.name,
-              });
-              const payload = response?.data as
-                | { code?: number; data?: { fileId?: string }; message?: string }
-                | undefined;
-              if (payload?.code === 0) {
-                setFormData((prev) => ({ ...prev, apkFileId: String(payload.data?.fileId ?? '') }));
-                onSuccess?.(payload.data);
-                return;
-              }
-              message.error(payload?.message || '上传失败');
-              onError?.(new Error(payload?.message || '上传失败'));
-            } catch (error) {
-              onError?.(error as Error);
-              message.error('上传失败');
-            }
-          }}
-        >
-          <Button icon={<UploadOutlined />}>上传安装包</Button>
-        </Upload>
-      </Form>
+      />
     </Modal>
   );
 }

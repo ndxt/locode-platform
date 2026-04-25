@@ -34,7 +34,7 @@ export default function TreeSelect({
       showSearch
       treeDefaultExpandAll
       treeNodeFilterProp="label"
-      dropdownStyle={{ maxHeight: 300, overflow: 'auto' }}
+      styles={{ popup: { root: { maxHeight: 300, overflow: 'auto' } } }}
       {...props}
       treeData={nextTreeData}
     />

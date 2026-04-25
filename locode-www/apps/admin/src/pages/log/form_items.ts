@@ -1,9 +1,11 @@
-export const reloadLogItems = [
+import type { FormItemConfig } from '@/components/types';
+
+export const reloadLogItems = (reload: () => void): FormItemConfig[] => [
   {
     key: 'userCode',
     label: '操作用户',
-    type: 'Input',
-    property: { allowClear: true, style: { width: 150 } },
+    type: 'UserSelect',
+    property: { onChange: reload, style: { width: 150 } },
   },
   {
     key: 'optId',
@@ -21,7 +23,7 @@ export const reloadLogItems = [
     key: 'date',
     label: '操作时间',
     type: 'RangePicker',
-    property: { format: 'YYYY-MM-DD', style: { width: 230 } },
+    property: { format: 'YYYY-MM-DD', onChange: reload, style: { width: 230 } },
   },
   {
     key: 'logLevel',
@@ -32,6 +34,7 @@ export const reloadLogItems = [
         { label: '操作日志', value: '0' },
         { label: '错误日志', value: '1' },
       ],
+      onChange: reload,
     },
   },
   {

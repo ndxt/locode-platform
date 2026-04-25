@@ -13,6 +13,8 @@ export default function SetUserRole({ user, onOk }: SetUserRoleProps) {
   const topUnit = String(resolveUserInfo(userInfo).topUnit ?? '');
   const [loading, setLoading] = useState(false);
   const [formData, setFormData] = useState<Record<string, unknown>>({ topUnit });
+  const disabledDate = (current: unknown): boolean =>
+    !!current && dayjs(current as dayjs.ConfigType).isBefore(dayjs().startOf('day'));
 
   const submit = async (): Promise<boolean> => {
     try {
@@ -59,7 +61,7 @@ export default function SetUserRole({ user, onOk }: SetUserRoleProps) {
       </Button>
       <Form
         ref={formRef}
-        items={setUserRoleItems}
+        items={setUserRoleItems({ disabledDate })}
         data={formData}
         disabled={loading}
         labelCol={{ span: 6 }}

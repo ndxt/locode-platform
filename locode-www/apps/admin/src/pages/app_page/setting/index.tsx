@@ -10,6 +10,7 @@ import RoleSetting from './role';
 import RuleSetting from './rule';
 import VersionSetting from './version';
 import './style.less';
+import type { DispensePayload } from '../types';
 
 const tabs = [
   { key: 'info', label: '基本信息' },
@@ -25,15 +26,7 @@ export default function AppSettingPage() {
   const appInfo = useStore((state) => state.appInfo);
   const [active, setActive] = useState('info');
 
-  const dispense = async ({
-    resourceId,
-    resourceType,
-    reload,
-  }: {
-    resourceId?: unknown;
-    resourceType: string;
-    reload: () => Promise<void>;
-  }): Promise<void> => {
+  const dispense = async ({ resourceId, resourceType, reload }: DispensePayload): Promise<void> => {
     if (!resourceId) return;
     const response = await appApi.addDispense({
       applicationId: appInfo.applicationId,
@@ -54,8 +47,8 @@ export default function AppSettingPage() {
       {active === 'database' ? (
         <DatabaseSetting onDispense={(payload) => void dispense(payload)} />
       ) : null}
-      {active === 'dict' ? <DictSetting /> : null}
-      {active === 'rule' ? <RuleSetting /> : null}
+      {active === 'dict' ? <DictSetting onDispense={(payload) => void dispense(payload)} /> : null}
+      {active === 'rule' ? <RuleSetting onDispense={(payload) => void dispense(payload)} /> : null}
       {active === 'role' ? <RoleSetting /> : null}
       {active === 'i18n' ? <I18nSetting /> : null}
       {active === 'version' ? <VersionSetting /> : null}

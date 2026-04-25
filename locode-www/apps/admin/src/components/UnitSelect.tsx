@@ -81,7 +81,7 @@ export default function UnitSelect({
       treeDefaultExpandAll
       treeNodeFilterProp="unitName"
       fieldNames={{ value: 'unitCode', label: 'unitName' }}
-      dropdownStyle={{ minWidth: 300, maxHeight: 300, overflow: 'auto' }}
+      styles={{ popup: { root: { minWidth: 300, maxHeight: 300, overflow: 'auto' } } }}
       {...props}
       value={value}
       treeData={treeData}

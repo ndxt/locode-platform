@@ -54,8 +54,8 @@ export default function LoginInfos() {
       query={() => personalApi.loginInfos()}
       columns={loginInfoColumns}
       pagination={false}
+      scroll={false}
       useOrder={false}
-      style={{ overflow: 'initial' }}
     >
       <LoginType key="loginType" />
       <AutoLogin key="autoLogin" />

@@ -1,5 +1,10 @@
-import { DeleteOutlined, LoadingOutlined, TranslationOutlined } from '@ant-design/icons';
-import { Button, Dropdown, Input, InputNumber, message, Switch } from 'antd';
+import {
+  DeleteOutlined,
+  DownOutlined,
+  LoadingOutlined,
+  TranslationOutlined,
+} from '@ant-design/icons';
+import { Button, Dropdown, Input, InputNumber, message, Space, Switch } from 'antd';
 import { useEffect, useState } from 'react';
 import { tableApi } from '@/api';
 import { DictSelect, Modal, MonacoEditor, Table } from '@/components';
@@ -104,18 +109,20 @@ export default function SetFieldList({ formData }: SetFieldListProps) {
   return (
     <>
       <div style={{ marginBottom: 10 }}>
-        <Dropdown.Button
-          className="green"
-          size="small"
-          placement="top"
-          menu={{
-            items: fieldAddMenu,
-            onClick: ({ key }) => add(Number(key)),
-          }}
-          onClick={() => add(1)}
-        >
-          新建
-        </Dropdown.Button>
+        <Space.Compact>
+          <Button className="green" size="small" onClick={() => add(1)}>
+            新建
+          </Button>
+          <Dropdown
+            placement="top"
+            menu={{
+              items: fieldAddMenu,
+              onClick: ({ key }) => add(Number(key)),
+            }}
+          >
+            <Button className="green" size="small" icon={<DownOutlined />} />
+          </Dropdown>
+        </Space.Compact>
         <Modal title="从SQL导入字段" width={800} submit={addFromSql} close={() => setSqlValue('')}>
           <Button key="trigger" className="orange" size="small" style={{ marginLeft: 10 }}>
             从SQL导入字段

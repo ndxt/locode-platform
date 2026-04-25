@@ -50,9 +50,9 @@ const Info = forwardRef<ToolbarPanelRef>(function Info(_, ref) {
     <Drawer
       title={String(appInfo.appName ?? '') || '应用信息'}
       placement="right"
-      width={500}
+      size={500}
       closable={false}
-      maskStyle={{ background: 'transparent' }}
+      styles={{ mask: { background: 'transparent' } }}
       className={themeDark ? 'app_toolbar_drawer useDark' : 'app_toolbar_drawer'}
       open={visible}
       onClose={() => setVisible(false)}

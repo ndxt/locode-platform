@@ -7,12 +7,12 @@ import { useStore } from '@/store';
 import { mobileColumns } from './columns';
 import SetMobile from './operation/SetMobile';
 import './style.less';
-import type { MobileRow } from './types';
+import type { MobileOperationProps, MobileRow } from './types';
 
 export default function MobilePage() {
   const tableRef = useRef<TableRef>(null);
   const appInfo = useStore((state) => state.appInfo);
-  const applicationId = String(appInfo?.applicationId ?? 'locode');
+  const applicationId = String(appInfo?.applicationId ?? '');
   const [apkType, setApkType] = useState('Android');
 
   const reload = async (): Promise<void> => {
@@ -56,13 +56,7 @@ export default function MobilePage() {
   );
 }
 
-function MobileOperation({
-  row,
-  onRemove,
-}: {
-  row?: MobileRow;
-  onRemove: (row: MobileRow) => Promise<void>;
-}) {
+function MobileOperation({ row, onRemove }: MobileOperationProps) {
   if (!row) return null;
 
   return (

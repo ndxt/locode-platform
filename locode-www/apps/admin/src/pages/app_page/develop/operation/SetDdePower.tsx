@@ -106,7 +106,7 @@ export default function SetDdePower({ row }: SetDdePowerProps) {
       title={`设置（${String(row.optName ?? '')}）权限角色`}
       width={1000}
       footer={null}
-      bodyStyle={{ display: 'flex', maxHeight: 600 }}
+      styles={{ body: { display: 'flex', maxHeight: 600 } }}
       after={async (read) => {
         await Promise.all([reloadRoles(), reloadScopes()]);
         read();

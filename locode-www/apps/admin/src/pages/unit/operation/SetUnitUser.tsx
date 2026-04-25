@@ -1,4 +1,4 @@
-import { EditOutlined, PlusOutlined } from '@ant-design/icons';
+import { EditOutlined } from '@ant-design/icons';
 import { Button, message } from 'antd';
 import { useRef, useState } from 'react';
 import { orgApi } from '@/api';
@@ -68,8 +68,7 @@ export default function SetUnitUser({
 
   return (
     <Modal
-      title={`${row ? '修改' : '新增'}机构用户`}
-      width={640}
+      title={`${row ? '修改' : '新建'}机构用户`}
       before={beforeOpen}
       submit={submit}
       close={async () => {
@@ -82,16 +81,18 @@ export default function SetUnitUser({
           <EditOutlined className="blue" />
         </span>
       ) : (
-        <Button key="trigger" type="primary" icon={<PlusOutlined />}>
-          新增用户
+        <Button key="trigger" className="green">
+          新建
         </Button>
       )}
       <Form
         ref={formRef}
+        className="inline_form"
         items={row ? setUnitUserItems : addUnitUserItems(disabledUserCodes)}
         data={formData}
         onChange={setFormData}
         disabled={loading}
+        labelCol={{ span: 8 }}
       />
     </Modal>
   );

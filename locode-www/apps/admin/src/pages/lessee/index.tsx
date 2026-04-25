@@ -2,14 +2,14 @@ import { DeleteOutlined, UsergroupAddOutlined } from '@ant-design/icons';
 import { Avatar, Descriptions, Popconfirm, Space, Tag, message } from 'antd';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { fileApi, tenantApi } from '@/api';
-import { Empty, Table, type TableRef } from '@/components';
+import { Empty, Table, UserSelect, type TableRef } from '@/components';
 import { resolveUserInfo, useStore } from '@/store';
 import { lesseeAdminColumns } from './columns';
 import RemoveTenant from './operation/RemoveTenant';
 import SetAdmin from './operation/SetAdmin';
 import TransferTenant from './operation/TransferTenant';
 import './style.less';
-import type { LesseeAdminRow, LesseeRow } from './types';
+import type { AdminOperationProps, AdminRoleProps, LesseeAdminRow, LesseeRow } from './types';
 
 export default function LesseePage() {
   const tableRef = useRef<TableRef>(null);
@@ -35,7 +35,7 @@ export default function LesseePage() {
 
   const reloadAdmin = async (): Promise<void> => {
     const rows = await tableRef.current?.reload();
-    setAdmins(rows as LesseeAdminRow[]);
+    setAdmins((rows ?? []) as LesseeAdminRow[]);
   };
 
   const reload = async (): Promise<void> => {
@@ -68,43 +68,74 @@ export default function LesseePage() {
   return (
     <div className="lessee_page panel_div">
       {Object.keys(current).length ? (
-        <Descriptions>
-          <Descriptions.Item label="Logo">
-            <Avatar
-              src={fileApi.preview(String(current.logoFileId ?? ''))}
-              icon={<UsergroupAddOutlined />}
-            />
-          </Descriptions.Item>
-          <Descriptions.Item label="编码">{String(current.topUnit ?? '')}</Descriptions.Item>
-          <Descriptions.Item label="名称">{String(current.tenantName ?? '')}</Descriptions.Item>
-          <Descriptions.Item label="归属人">{String(current.ownUser ?? '')}</Descriptions.Item>
-          <Descriptions.Item label="状态">
-            <Tag variant="filled" color={tenantStatus.color}>
-              {tenantStatus.text}
-            </Tag>
-          </Descriptions.Item>
-          <Descriptions.Item label="应用数量">
-            {String(current.appNumberLimit ?? 0)}
-          </Descriptions.Item>
-          <Descriptions.Item label="数据库数量">
-            {String(current.databaseNumberLimit ?? 0)}
-          </Descriptions.Item>
-          <Descriptions.Item label="用户数量">
-            {String(current.userNumberLimit ?? 0)}
-          </Descriptions.Item>
-          <Descriptions.Item label="机构数量">
-            {String(current.unitNumberLimit ?? 0)}
-          </Descriptions.Item>
-          <Descriptions.Item label="数据空间">
-            {String(current.dataSpaceLimit ?? 0)}
-          </Descriptions.Item>
-          <Descriptions.Item label="文件空间" span={2}>
-            {String(current.fileSpaceLimit ?? 0)}
-          </Descriptions.Item>
-          <Descriptions.Item label="描述">
-            {String(current.remarks ?? current.tenantDesc ?? '')}
-          </Descriptions.Item>
-        </Descriptions>
+        <Descriptions
+          items={[
+            {
+              key: 'logo',
+              label: 'Logo',
+              children: (
+                <Avatar
+                  {...(current.logoFileId
+                    ? { src: fileApi.preview(String(current.logoFileId)) }
+                    : {})}
+                  icon={<UsergroupAddOutlined />}
+                />
+              ),
+            },
+            { key: 'topUnit', label: '编码', children: String(current.topUnit ?? '') },
+            { key: 'tenantName', label: '名称', children: String(current.tenantName ?? '') },
+            {
+              key: 'ownUser',
+              label: '归属人',
+              children: <UserSelect value={String(current.ownUser ?? '')} readonly />,
+            },
+            {
+              key: 'tenantStatus',
+              label: '状态',
+              children: (
+                <Tag variant="filled" color={tenantStatus.color}>
+                  {tenantStatus.text}
+                </Tag>
+              ),
+            },
+            {
+              key: 'appNumberLimit',
+              label: '应用数量',
+              children: String(current.appNumberLimit ?? 0),
+            },
+            {
+              key: 'databaseNumberLimit',
+              label: '数据库数量',
+              children: String(current.databaseNumberLimit ?? 0),
+            },
+            {
+              key: 'userNumberLimit',
+              label: '用户数量',
+              children: String(current.userNumberLimit ?? 0),
+            },
+            {
+              key: 'unitNumberLimit',
+              label: '机构数量',
+              children: String(current.unitNumberLimit ?? 0),
+            },
+            {
+              key: 'dataSpaceLimit',
+              label: '数据空间',
+              children: String(current.dataSpaceLimit ?? 0),
+            },
+            {
+              key: 'fileSpaceLimit',
+              label: '文件空间',
+              span: 2,
+              children: String(current.fileSpaceLimit ?? 0),
+            },
+            {
+              key: 'tenantDesc',
+              label: '描述',
+              children: String(current.remarks ?? current.tenantDesc ?? ''),
+            },
+          ]}
+        />
       ) : (
         <Empty className="center" />
       )}
@@ -132,23 +163,11 @@ export default function LesseePage() {
   );
 }
 
-function AdminRole({ value, roleName }: { value?: unknown; roleName: (value: unknown) => string }) {
+function AdminRole({ value, roleName }: AdminRoleProps) {
   return <>{roleName(value)}</>;
 }
 
-function AdminOperation({
-  row,
-  tenant,
-  admins,
-  onReload,
-  onRemove,
-}: {
-  row?: LesseeAdminRow;
-  tenant: LesseeRow;
-  admins: LesseeAdminRow[];
-  onReload: () => Promise<void>;
-  onRemove: (row: LesseeAdminRow) => Promise<void>;
-}) {
+function AdminOperation({ row, tenant, admins, onReload, onRemove }: AdminOperationProps) {
   if (!row || row.roleCode === 'tenantOwner') return null;
 
   return (

@@ -23,20 +23,20 @@ export const reloadUserItems = ({
   {
     key: 'unitCode',
     label: '部门',
-    type: 'Input',
-    property: { allowClear: true, style: { width: 130 }, onPressEnter: reloadLeft },
+    type: 'UnitSelect',
+    property: { onChange: reloadLeft, style: { width: 130 } },
   },
   {
     key: 'userStation',
     label: '岗位',
-    type: 'Input',
-    property: { allowClear: true, style: { width: 130 }, onPressEnter: reloadLeft },
+    type: 'DictSelect',
+    property: { catalogCode: 'ST', onChange: reloadLeft, style: { width: 130 } },
   },
   {
     key: 'userRank',
     label: '职务',
-    type: 'Input',
-    property: { allowClear: true, style: { width: 130 }, onPressEnter: reloadLeft },
+    type: 'DictSelect',
+    property: { catalogCode: 'RT', onChange: reloadLeft, style: { width: 130 } },
   },
   {
     key: 'userTag',
@@ -62,10 +62,34 @@ const updateUserItems: FormItemConfig[] = [
 ];
 
 const userUnitDictItems: FormItemConfig[] = [
-  { key: 'userStation', label: '岗位', type: 'Input', validate: true },
-  { key: 'userRank', label: '职务', type: 'Input', validate: true },
-  { key: 'postRank', label: '职级', type: 'Input', validate: true },
-  { key: 'relType', label: '关系', type: 'Input', validate: true },
+  {
+    key: 'userStation',
+    label: '岗位',
+    type: 'DictSelect',
+    validate: true,
+    property: { catalogCode: 'ST' },
+  },
+  {
+    key: 'userRank',
+    label: '职务',
+    type: 'DictSelect',
+    validate: true,
+    property: { catalogCode: 'RT' },
+  },
+  {
+    key: 'postRank',
+    label: '职级',
+    type: 'DictSelect',
+    validate: true,
+    property: { catalogCode: 'PR' },
+  },
+  {
+    key: 'relType',
+    label: '关系',
+    type: 'DictSelect',
+    validate: true,
+    property: { catalogCode: 'relType' },
+  },
 ];
 
 export const addUserItems: FormItemConfig[] = [
@@ -76,7 +100,7 @@ export const addUserItems: FormItemConfig[] = [
     validate: (value) => checkRule('loginName', value, '登录名'),
   },
   { key: 'userName', label: '姓名', type: 'Input', validate: true },
-  { key: 'unitCode', label: '主机构', type: 'Input', validate: true },
+  { key: 'unitCode', label: '主机构', type: 'UnitSelect', validate: true },
   ...userUnitDictItems,
   ...updateUserItems,
   { key: 'newPassword', label: '密码', validate: true },
@@ -121,9 +145,21 @@ export const acceptUserItems: FormItemConfig[] = [
       ],
     },
   },
-  { key: 'unitCode', label: '部门', type: 'Input', validate: true },
-  { key: 'userStation', label: '岗位', type: 'Input', validate: true },
-  { key: 'userRank', label: '职务', type: 'Input', validate: true },
+  { key: 'unitCode', label: '部门', type: 'UnitSelect', validate: true },
+  {
+    key: 'userStation',
+    label: '岗位',
+    type: 'DictSelect',
+    validate: true,
+    property: { catalogCode: 'ST' },
+  },
+  {
+    key: 'userRank',
+    label: '职务',
+    type: 'DictSelect',
+    validate: true,
+    property: { catalogCode: 'RT' },
+  },
 ];
 
 export const rejectUserItems: FormItemConfig[] = [
@@ -143,15 +179,19 @@ export const rejectUserItems: FormItemConfig[] = [
   { key: 'approveRemark', label: '理由', type: 'Textarea', validate: true, property: { rows: 3 } },
 ];
 
-export const setUserRoleItems: FormItemConfig[] = [
+export const setUserRoleItems = ({
+  disabledDate,
+}: {
+  disabledDate?: (date: unknown) => boolean;
+} = {}): FormItemConfig[] => [
   { key: 'userName', label: '姓名', readonly: true },
-  { key: 'roleCode', label: '角色名称', type: 'Input', validate: true },
+  { key: 'roleCode', label: '角色名称', type: 'RoleSelect', validate: true },
   {
     key: 'date',
     label: '生效日期',
     type: 'RangePicker',
     validate: true,
-    property: { format: 'YYYY-MM-DD' },
+    property: { format: 'YYYY-MM-DD', disabledDate },
   },
   { key: 'changeDesc', label: '描述', type: 'Textarea', property: { rows: 3 } },
 ];
@@ -173,12 +213,10 @@ export const addUserUnitItems = (disabledOption: string[] = []): FormItemConfig[
   {
     key: 'unitCode',
     label: '机构',
-    type: 'Input',
-    validate: (value) => {
-      const text = String(value ?? '').trim();
-      if (!text) return Promise.reject(new Error('机构不能为空'));
-      if (disabledOption.includes(text)) return Promise.reject(new Error('用户已属于该机构'));
-      return Promise.resolve(true);
+    type: 'UnitSelect',
+    validate: true,
+    property: {
+      disabledOption,
     },
   },
   ...updateUserUnitItems,

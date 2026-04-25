@@ -37,15 +37,27 @@ export const reloadRoleUserItems: FormItemConfig[] = [
   { key: 'button', type: 'Button', property: { className: 'blue', htmlType: 'submit' } },
 ];
 
-export const setRoleUserItems: FormItemConfig[] = [
+export const setRoleUserItems = ({
+  disabledUser = [],
+  disabledDate,
+}: {
+  disabledUser?: string[];
+  disabledDate?: (date: unknown) => boolean;
+}): FormItemConfig[] => [
   { key: 'roleName', label: '角色名称', readonly: true },
-  { key: 'userCode', label: '姓名', type: 'Input', validate: true },
+  {
+    key: 'userCode',
+    label: '姓名',
+    type: 'UserSelect',
+    validate: true,
+    property: { disabledOption: disabledUser },
+  },
   {
     key: 'date',
     label: '生效日期',
     type: 'RangePicker',
     validate: true,
-    property: { format: 'YYYY-MM-DD' },
+    property: { format: 'YYYY-MM-DD', disabledDate },
   },
   { key: 'changeDesc', label: '描述', type: 'Textarea', property: { rows: 3 } },
 ];

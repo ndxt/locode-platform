@@ -12,7 +12,13 @@ import {
   type ReactElement,
   type ReactNode,
 } from 'react';
-import type { SmartTableProps, TableChildProps, TableRef, TableRow } from './types';
+import type {
+  SmartTableProps,
+  TableChildProps,
+  TableRef,
+  TableRow,
+  TableSelectionChange,
+} from './types';
 
 function normalizeChildKey(key: string): string {
   return key.replace(/^\.\$/, '').replace(/^\./, '');
@@ -24,6 +30,10 @@ function withKey(list: TableRow[]): TableRow[] {
     key: item.key ?? index + 1,
     index: index + 1,
   }));
+}
+
+function withEllipsis(column: Record<string, unknown>): Record<string, unknown> {
+  return { ...column, ellipsis: true };
 }
 
 function readRows(response: unknown): { list: TableRow[]; total: number } {
@@ -66,6 +76,14 @@ function renderChild(child: ReactNode, props: TableChildProps): ReactNode {
   return child;
 }
 
+function notifySelection(
+  selection: Record<string, unknown> | null,
+  rows: TableRow[],
+  keys = rows.map((row) => row.key as string | number),
+): void {
+  (selection?.onChange as TableSelectionChange | undefined)?.(keys, rows);
+}
+
 const Table = forwardRef<TableRef, SmartTableProps>(function Table(
   {
     columns = [],
@@ -79,7 +97,6 @@ const Table = forwardRef<TableRef, SmartTableProps>(function Table(
     children,
     expandedRowRender,
     expandable: expandableProp,
-    className,
     scroll,
     ...restProps
   },
@@ -97,14 +114,17 @@ const Table = forwardRef<TableRef, SmartTableProps>(function Table(
     pageSize: 20,
     total: 0,
     showTotal: (total: number) => `总共 ${total} 条`,
+    size: 'normal',
   });
 
   const computedColumns = useMemo(() => {
     const usedChildKeys = new Set<string>();
-    const nextColumns = [...columns];
+    const nextColumns = columns.map(withEllipsis);
 
     if (useOrder && nextColumns.length && !nextColumns.some((item) => item.dataIndex === 'index')) {
-      nextColumns.unshift({ title: '', dataIndex: 'index', width: 40, align: 'center' });
+      nextColumns.unshift(
+        withEllipsis({ title: '', dataIndex: 'index', width: 40, align: 'center' }),
+      );
     }
 
     const mappedColumns = nextColumns
@@ -127,6 +147,7 @@ const Table = forwardRef<TableRef, SmartTableProps>(function Table(
       mappedColumns.push({
         title: '',
         dataIndex: key,
+        ellipsis: true,
         render: (value: unknown, row: TableRow, index: number) =>
           renderChild(node, { value, row, record: row, index }),
       });
@@ -134,7 +155,6 @@ const Table = forwardRef<TableRef, SmartTableProps>(function Table(
 
     return mappedColumns;
   }, [banOperation, childMap, columns, useOrder]);
-  const tableClassName = ['table_container', className].filter(Boolean).join(' ');
 
   const reload = async (
     nextParams?: TableRow,
@@ -142,6 +162,7 @@ const Table = forwardRef<TableRef, SmartTableProps>(function Table(
     sort?: { sort?: string; order?: string },
   ): Promise<TableRow[]> => {
     setLoading(true);
+    setDataSource([]);
     setSelectedRowKeys([]);
     setExpandedRowKeys([]);
 
@@ -179,7 +200,11 @@ const Table = forwardRef<TableRef, SmartTableProps>(function Table(
     setPagination((prev) => ({ ...prev, current: pageNo, pageSize, total }));
 
     if (selection?.type === 'radio' && rows.length) {
-      setSelectedRowKeys([rows[0]?.key as string | number]);
+      const firstRow = rows[0];
+      if (firstRow) {
+        setSelectedRowKeys([firstRow.key as string | number]);
+        notifySelection(selection, [firstRow]);
+      }
     }
 
     setLoading(false);
@@ -207,32 +232,23 @@ const Table = forwardRef<TableRef, SmartTableProps>(function Table(
         selectedRowKeys,
         onChange: (keys: Array<string | number>, rows: TableRow[]) => {
           setSelectedRowKeys(keys);
-          (
-            selection.onChange as
-              | ((keys: Array<string | number>, rows: TableRow[]) => void)
-              | undefined
-          )?.(keys, rows);
+          notifySelection(selection, rows, keys);
         },
       }
     : undefined;
-
-  return (
-    <AntTable
-      {...restProps}
-      className={tableClassName}
-      size="small"
-      loading={loadingProp ?? loading}
-      columns={computedColumns as any[]}
-      dataSource={dataSource}
-      pagination={(paginationProp ?? pagination) as any}
-      rowSelection={rowSelection as any}
-      expandable={{
+  const tableScroll = scroll === false ? undefined : (scroll ?? { y: '100%' });
+  const tableClassName =
+    scroll === false ? 'table_container table_container_no_scroll' : 'table_container';
+  const hasTreeData = dataSource.some((record) => record.children !== undefined);
+  const useExpandable = Boolean(expandedRowRender || expandableProp || hasTreeData);
+  const expandable = useExpandable
+    ? {
         ...((expandableProp as Record<string, unknown> | undefined) ?? {}),
         showExpandColumn:
           (expandableProp as any)?.showExpandColumn ?? Boolean(expandedRowRender || expandableProp),
         expandedRowKeys,
         ...(expandedRowRender ? { expandedRowRender: expandedRowRender as any } : {}),
-        onExpand: (expanded, record) => {
+        onExpand: (expanded: boolean, record: TableRow) => {
           const key = record.key as string | number;
           setExpandedRowKeys((prev) =>
             expanded
@@ -246,14 +262,27 @@ const Table = forwardRef<TableRef, SmartTableProps>(function Table(
         expandIcon:
           (expandableProp as any)?.expandIcon ??
           (expandedRowRender
-            ? ({ expanded, onExpand, record }) => (
+            ? ({ expanded, onExpand, record }: any) => (
                 <span onClick={(event) => onExpand(record, event)} style={{ cursor: 'pointer' }}>
                   {expanded ? <CaretDownOutlined /> : <CaretRightOutlined />}
                 </span>
               )
             : () => null),
-      }}
-      scroll={scroll ?? { y: '100%' }}
+      }
+    : undefined;
+
+  return (
+    <AntTable
+      {...restProps}
+      className={tableClassName}
+      size="small"
+      loading={loadingProp ?? loading}
+      columns={computedColumns as any[]}
+      dataSource={dataSource}
+      pagination={(paginationProp ?? pagination) as any}
+      rowSelection={rowSelection as any}
+      {...(tableScroll ? { scroll: tableScroll } : {})}
+      {...(expandable ? { expandable: expandable as any } : {})}
       onChange={(nextPagination: any, _filters: any, sorter: any) => {
         const sort = sorter?.field ? String(sorter.field) : '';
         const order = sorter?.order ? String(sorter.order).replace('end', '') : '';
@@ -267,6 +296,7 @@ const Table = forwardRef<TableRef, SmartTableProps>(function Table(
         onClick: () => {
           if (selection?.type === 'radio') {
             setSelectedRowKeys([record.key as string | number]);
+            notifySelection(selection, [record]);
           }
         },
       })}

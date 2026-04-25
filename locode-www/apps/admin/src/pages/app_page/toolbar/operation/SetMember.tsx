@@ -51,7 +51,7 @@ export default function SetMember({ disabledOption = [], onOk }: SetMemberProps)
       </Tooltip>
       <Form
         ref={formRef}
-        items={toolbarItems.inviteMemberItems}
+        items={toolbarItems.inviteMemberItems(disabledOption)}
         data={formData}
         labelCol={{ span: 5 }}
         onChange={setFormData}

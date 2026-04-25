@@ -18,6 +18,10 @@ export type TableRow = Record<string, unknown> & {
   publishStatus?: string;
 };
 
+export type TableMetadataJson = Record<string, unknown> & {
+  columns?: unknown[];
+};
+
 export type SelectedTablesProps = {
   tables: TableRow[];
 };
@@ -45,7 +49,7 @@ export type PublishTableProps = {
 
 export type SetDatabaseProps = {
   row?: DatabaseRow;
-  onOk: () => void;
+  onOk: (row?: DatabaseRow) => void;
 };
 
 export type DatabaseParam = {
@@ -79,6 +83,17 @@ export type SetTableFieldProps = {
 
 export type SetUrlProps = {
   onOk?: (url: string) => void;
+};
+
+export type DatabaseServiceTypeProps = {
+  value?: unknown;
+};
+
+export type DatabaseOperationProps = {
+  row?: DatabaseRow;
+  isSA: boolean;
+  onReload: () => Promise<void>;
+  onRemove: (row: DatabaseRow) => Promise<void>;
 };
 
 export type TableTypeProps = {

@@ -10,82 +10,119 @@
     }
   }
 }
+.full-modal {
+  .ant-modal {
+    width: 100% !important;
+  }
+
+  .ant-modal-body {
+    height: calc(100vh - 160px);
+    overflow: hidden;
+    display: flex;
+  }
+}
+
+.open_span {
+  margin: 0 3px;
+}
+
+.monaco_editor {
+  width: 100%;
+  min-height: 260px;
+  border: 1px solid #d9d9d9;
+}
+
 .table_container {
-  overflow: hidden;
-  display: flex;
   flex: auto;
   min-height: 0;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
 
   .ant-spin-nested-loading,
   .ant-spin-container,
   .ant-table,
   .ant-table-container {
     width: 100%;
+    min-height: 0;
+    flex: auto;
     display: flex;
   }
 
-  .ant-spin-nested-loading,
-  .ant-spin-container,
-  .ant-table-container {
-    flex: auto;
-    min-height: 0;
+  .ant-table-container,
+  .ant-spin-container {
     flex-direction: column;
+  }
+
+  .ant-spin-container {
+    overflow: hidden;
+    height: 100%;
+  }
+
+  .ant-spin,
+  .ant-spin-nested-loading {
+    overflow: hidden;
   }
 
   .ant-table {
     overflow: hidden;
-
-    .to {
-      cursor: pointer;
-      color: #2db7f5;
-      border-bottom: 1px solid transparent;
-      overflow: hidden;
-      text-overflow: ellipsis;
-
-      &:hover {
-        border-bottom-color: initial;
-      }
-    }
   }
 
-  .ant-table-header {
+  .ant-table-header,
+  .ant-pagination {
     flex: none;
+    overflow: initial;
   }
 
   .ant-table-body {
     flex: auto;
     min-height: 0;
+    overflow: auto !important;
   }
 
-  .ant-pagination {
+  &.table_container_no_scroll {
     flex: none;
-    overflow: initial;
+    min-height: initial;
+    overflow: visible;
+    display: block;
 
-    .ant-pagination-prev,
-    .ant-pagination-next,
-    .ant-pagination-item-link {
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
+    .ant-spin-nested-loading,
+    .ant-spin-container,
+    .ant-table,
+    .ant-table-container {
+      min-height: initial;
+      flex: none;
+      display: block;
       overflow: visible;
     }
 
-    .anticon {
-      font-size: 12px !important;
-      line-height: 1;
-      margin: 0;
+    .ant-spin-container {
+      height: auto;
     }
 
-    .ant-pagination-disabled {
-      .anticon {
-        opacity: 0.55;
-      }
+    .ant-table-body {
+      flex: none;
+      min-height: initial;
+      overflow: visible !important;
+    }
+  }
+
+  .to {
+    cursor: pointer;
+    color: #2db7f5;
+    border-bottom: 1px solid transparent;
+    overflow: hidden;
+    text-overflow: ellipsis;
+
+    &:hover {
+      border-bottom-color: initial;
     }
   }
 
   .ant-table-tbody {
-    .anticon:not(.mark_check) {
-      margin: 0 5px;
+    .ant-table-cell:last-child .anticon:not(.mark_check) {
+      font-size: 18px !important;
+      margin: 0 3px;
     }
 
     .ant-tag {
@@ -94,11 +131,6 @@
 
     .ant-select {
       min-width: 0;
-
-      .anticon {
-        font-size: 12px !important;
-        margin: 0;
-      }
     }
 
     .open_span {

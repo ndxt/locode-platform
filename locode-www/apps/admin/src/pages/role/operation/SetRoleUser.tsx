@@ -7,11 +7,13 @@ import { resolveUserInfo, useStore } from '@/store';
 import { setRoleUserItems } from '../form_items';
 import type { RoleUserData, SetRoleUserProps } from '../types';
 
-export default function SetRoleUser({ role, onOk }: SetRoleUserProps) {
+export default function SetRoleUser({ role, disabledUser = [], onOk }: SetRoleUserProps) {
   const formRef = useRef<FormRef>(null);
   const userInfo = useStore((state) => state.userInfo);
   const topUnit = String(resolveUserInfo(userInfo).topUnit ?? '');
   const [formData, setFormData] = useState<RoleUserData>({ topUnit });
+  const disabledDate = (current: unknown): boolean =>
+    !!current && dayjs(current as dayjs.ConfigType).isBefore(dayjs().startOf('day'));
 
   const submit = async (): Promise<boolean> => {
     await formRef.current?.validate();
@@ -53,7 +55,10 @@ export default function SetRoleUser({ role, onOk }: SetRoleUserProps) {
       </Button>
       <Form
         ref={formRef}
-        items={setRoleUserItems}
+        items={setRoleUserItems({
+          disabledUser: disabledUser.map((item) => String(item.userCode ?? '')),
+          disabledDate,
+        })}
         data={formData}
         labelCol={{ span: 6 }}
         onChange={setFormData}

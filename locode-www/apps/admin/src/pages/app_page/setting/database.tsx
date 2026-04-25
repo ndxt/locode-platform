@@ -66,7 +66,15 @@ export default function DatabaseSetting({ onDispense }: DatabaseSettingProps) {
           <Button className="orange" onClick={() => void create()}>
             一键生成文件数据库
           </Button>
-          <SetDatabase onOk={() => void reload()} />
+          <SetDatabase
+            onOk={(row) =>
+              onDispense({
+                resourceId: row?.serviceId,
+                resourceType: '1',
+                reload,
+              })
+            }
+          />
         </Space>
       </Form>
       <Table ref={tableRef} query={appApi.listServices} columns={settingDatabaseColumns}>

@@ -1,17 +1,20 @@
 .metadata_panel {
   flex: auto;
+  min-height: 0;
   display: flex;
   overflow: hidden;
 
   .left {
     width: 400px;
     flex: none;
+    min-height: 0;
     padding-right: 10px;
     overflow: hidden auto;
   }
 
   .right {
     flex: auto;
+    min-height: 0;
     display: flex;
     flex-direction: column;
     padding-left: 10px;
@@ -20,6 +23,61 @@
 
   .title {
     margin-bottom: 10px;
+  }
+}
+
+.metadata_panel__code {
+  flex: auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+
+  .ant-radio-group {
+    flex: none;
+  }
+
+  .monaco_editor {
+    flex: auto;
+    min-height: 0;
+  }
+}
+
+.metadata_panel__table {
+  flex: auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+.metadata_simple_table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 14px;
+
+  th,
+  td {
+    height: 32px;
+    padding: 6px 8px;
+    border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  th {
+    font-weight: 600;
+    text-align: left;
+    background: rgba(0, 0, 0, 0.02);
+  }
+
+  .center {
+    text-align: center;
+  }
+
+  .anticon:not(.mark_check) {
+    font-size: 18px;
+    margin: 0 3px;
+    cursor: pointer;
   }
 }
 

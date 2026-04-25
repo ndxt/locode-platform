@@ -6,7 +6,13 @@ import { type FormRef, type TableRef, Form, Modal, Table } from '@/components';
 import { resolveUserInfo, useStore } from '@/store';
 import { formulaUserColumns } from '../columns';
 import { setFormulaItems } from '../form_items';
-import type { FormulaAppointMap, FormulaAppointType, FormulaRow, SetFormulaProps } from '../types';
+import type {
+  FormulaAppointMap,
+  FormulaAppointPayload,
+  FormulaAppointType,
+  FormulaRow,
+  SetFormulaProps,
+} from '../types';
 import SetAppoint from './SetAppoint';
 
 const defaultAppoint: FormulaAppointMap = {
@@ -49,13 +55,7 @@ export default function SetFormula({ row, onOk }: SetFormulaProps) {
     setLoadingView(false);
   };
 
-  const appoint = async ({
-    type,
-    value,
-  }: {
-    type: FormulaAppointType;
-    value: string[];
-  }): Promise<void> => {
+  const appoint = async ({ type, value }: FormulaAppointPayload): Promise<void> => {
     const nextAppointMap = { ...appointMap, [type]: value };
     const roleFormula = (Object.keys(nextAppointMap) as FormulaAppointType[])
       .filter((key) => nextAppointMap[key].length)

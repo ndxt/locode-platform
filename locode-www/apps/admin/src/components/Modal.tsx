@@ -96,11 +96,12 @@ const Modal = forwardRef<ModalRef, SmartModalProps>(function Modal(
     <>
       {modalChildren.trigger ? (
         <span
+          className="open_span"
           onClick={(event) => {
             event.stopPropagation();
             void open();
           }}
-          style={{ cursor: 'pointer', display: 'inline-block', margin: '0 5px' }}
+          style={{ cursor: 'pointer', display: 'inline-block' }}
         >
           {modalChildren.trigger}
         </span>

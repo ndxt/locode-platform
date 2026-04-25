@@ -27,3 +27,16 @@ export type TransferTenantProps = {
   row: LesseeRow;
   onOk: () => void;
 };
+
+export type AdminRoleProps = {
+  value?: unknown;
+  roleName: (value: unknown) => string;
+};
+
+export type AdminOperationProps = {
+  row?: LesseeAdminRow;
+  tenant: LesseeRow;
+  admins: LesseeAdminRow[];
+  onReload: () => Promise<void>;
+  onRemove: (row: LesseeAdminRow) => Promise<void>;
+};

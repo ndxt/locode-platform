@@ -82,7 +82,7 @@ export default function ImPage() {
 
   return (
     <div className="im_page">
-      <Card title="即时通讯测试页" bordered={false}>
+      <Card title="即时通讯测试页" variant="borderless">
         <Space direction="vertical" size="middle" style={{ width: '100%' }}>
           <Space>
             <Tag color={connected ? 'green' : 'red'}>{connected ? '已连接' : '未连接'}</Tag>
@@ -124,7 +124,7 @@ export default function ImPage() {
           </Space>
         </Space>
       </Card>
-      <Card title="消息列表" bordered={false}>
+      <Card title="消息列表" variant="borderless">
         <List
           dataSource={messageList}
           size="small"

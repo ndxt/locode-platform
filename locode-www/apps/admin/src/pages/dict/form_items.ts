@@ -1,7 +1,7 @@
 import { checkRule } from '@/utils';
 import type { SyncDictFormOptions, SyncDictOption } from './types';
 
-export const reloadDictItems = [
+export const reloadDictItems = (reload: () => void) => [
   {
     key: 'catalogCode',
     label: '编码',
@@ -17,8 +17,8 @@ export const reloadDictItems = [
   {
     key: 'applicationId',
     label: '所属应用',
-    type: 'Input',
-    property: { allowClear: true, style: { width: 180 } },
+    type: 'PageSelect',
+    property: { onChange: reload, style: { width: 180 } },
   },
   {
     key: 'catalogType',
@@ -27,6 +27,7 @@ export const reloadDictItems = [
     property: {
       allowClear: true,
       style: { width: 140 },
+      onChange: reload,
       options: [
         { label: '列表', value: 'L' },
         { label: '树型', value: 'T' },
@@ -94,7 +95,7 @@ export const setDictFieldDescItems = [
     property: { min: 1, placeholder: 'dataOrder' },
   },
   { key: 'parentCode', label: '父级代码', type: 'Input', property: { placeholder: 'parentCode' } },
-  { key: 'extraCode2', label: '附加代码', type: 'Input', property: { placeholder: 'extraCode2' } },
+  { key: 'extraCode', label: '附加代码', type: 'Input', property: { placeholder: 'extraCode' } },
   { key: 'dataDesc', label: '备注', type: 'Input', property: { placeholder: 'dataDesc' } },
 ];
 
@@ -103,24 +104,19 @@ export const setDictDetailItems = [
   { key: 'dataValue', label: '名称', type: 'Input', validate: true },
   { key: 'dataOrder', label: '排序', type: 'InputNumber', property: { min: 1 } },
   { key: 'parentCode', label: '父级代码', type: 'Input' },
-  { key: 'extraCode2', label: '附加代码', type: 'Input' },
-  {
-    key: 'dataStatus',
-    label: '启用',
-    type: 'Select',
-    property: {
-      options: [
-        { label: '启用', value: 'T' },
-        { label: '停用', value: 'F' },
-      ],
-    },
-  },
+  { key: 'extraCode', label: '附加代码', type: 'Input' },
   {
     key: 'dataDesc',
     label: '备注',
     type: 'Textarea',
     attrs: { className: 'full-width', labelCol: { span: 4 } },
     property: { rows: 3 },
+  },
+  {
+    key: 'dataStatus',
+    label: '启用',
+    type: 'Switch',
+    property: { checkedValue: 'T', unCheckedValue: 'F' },
   },
 ];
 
@@ -136,7 +132,7 @@ function syncSelectField(
       options,
       disabled,
       showSearch: true,
-      dropdownMatchSelectWidth: false,
+      popupMatchSelectWidth: false,
       optionFilterProp: 'label',
       onChange,
     },

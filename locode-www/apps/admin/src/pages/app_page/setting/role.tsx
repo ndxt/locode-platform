@@ -7,6 +7,7 @@ import { resolveUserInfo, useStore } from '@/store';
 import SetRole from '@/pages/role/operation/SetRole';
 import { settingRoleColumns } from '../columns';
 import { settingItems } from '../form_items';
+import type { SettingRoleOperationProps } from '../types';
 
 export default function RoleSetting() {
   const tableRef = useRef<TableRef>(null);
@@ -61,17 +62,7 @@ export default function RoleSetting() {
   );
 }
 
-function RoleOperation({
-  row,
-  app,
-  onReload,
-  onRemove,
-}: {
-  row?: Record<string, unknown>;
-  app: Record<string, unknown>;
-  onReload: () => Promise<void>;
-  onRemove: (row: Record<string, unknown>) => Promise<void>;
-}) {
+function RoleOperation({ row, app, onReload, onRemove }: SettingRoleOperationProps) {
   if (!row) return null;
 
   return (

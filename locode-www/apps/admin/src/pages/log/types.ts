@@ -21,3 +21,11 @@ export type LogRow = {
   loading?: boolean;
   [key: string]: unknown;
 };
+
+export type LogTimeProps = {
+  value?: unknown;
+};
+
+export type LogLevelProps = {
+  value?: unknown;
+};

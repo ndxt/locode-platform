@@ -1,7 +1,7 @@
 import { DeleteOutlined, SendOutlined } from '@ant-design/icons';
 import { Popconfirm, Space, Tag, Tooltip, message } from 'antd';
 import { useEffect, useRef, useState } from 'react';
-import { useParams, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { pageApi } from '@/api';
 import { type TableRef, Form, Table } from '@/components';
 import { developPageColumns } from '../columns';
@@ -12,9 +12,8 @@ import SetPage from './operation/SetPage';
 
 export default function PageList() {
   const tableRef = useRef<TableRef>(null);
-  const { applicationId = '' } = useParams();
   const [searchParams] = useSearchParams();
-  const moduleId = searchParams.get('moduleId') || applicationId;
+  const moduleId = searchParams.get('moduleId') || '';
   const [params, setParams] = useState<Record<string, unknown>>({});
 
   const reload = async (): Promise<void> => {

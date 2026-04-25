@@ -2,25 +2,37 @@ import { FileSyncOutlined } from '@ant-design/icons';
 import { Button, Tooltip, message } from 'antd';
 import { useRef, useState } from 'react';
 import { tableApi } from '@/api';
-import { type FormRef, Form, Modal } from '@/components';
-import { setTableItems } from '../form_items';
-import type { SetTableProps } from '../types';
+import { Modal, ResetTable } from '@/components';
+import type { MetaDataPanelRef } from '@/components/meta_data/types';
+import type { SetTableProps, TableMetadataJson } from '../types';
 
 export default function SetTable({ serviceId = '', row, onOk }: SetTableProps) {
-  const formRef = useRef<FormRef>(null);
+  const resetTableRef = useRef<MetaDataPanelRef>(null);
+  const [loading, setLoading] = useState(false);
   const [formData, setFormData] = useState<Record<string, unknown>>({});
 
   const submit = async (): Promise<boolean> => {
-    await formRef.current?.validate();
-    const response = row ? await tableApi.set(formData) : await tableApi.add(formData);
-    const payload = response?.data as { code?: number; message?: string } | undefined;
-    if (payload?.code === 0) {
-      message.success('保存成功');
-      onOk?.();
-      return true;
+    await resetTableRef.current?.Form?.()?.validateFields();
+    const metadataJson = formData.metadataJson as TableMetadataJson | undefined;
+    if (!Array.isArray(metadataJson?.columns) || !metadataJson.columns.length) {
+      message.error('表字段不能为空');
+      return false;
     }
-    message.error(payload?.message || '保存失败');
-    return false;
+
+    try {
+      setLoading(true);
+      const response = row ? await tableApi.set(formData) : await tableApi.add(formData);
+      const payload = response?.data as { code?: number; message?: string } | undefined;
+      if (payload?.code === 0) {
+        message.success('保存成功');
+        onOk?.();
+        return true;
+      }
+      message.error(payload?.message || '保存失败');
+      return false;
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -35,12 +47,15 @@ export default function SetTable({ serviceId = '', row, onOk }: SetTableProps) {
             | undefined;
           setFormData(payload?.code === 0 && payload.data ? payload.data : row);
         } else {
-          setFormData({ serviceId, tableType: 'T' });
+          setFormData({ serviceId });
         }
         read();
       }}
       submit={submit}
-      close={() => formRef.current?.reset()}
+      close={() => {
+        resetTableRef.current?.Form?.()?.resetFields();
+        setLoading(false);
+      }}
     >
       {row ? (
         <Tooltip key="trigger" title="重构" placement="left">
@@ -51,13 +66,7 @@ export default function SetTable({ serviceId = '', row, onOk }: SetTableProps) {
           新建
         </Button>
       )}
-      <Form
-        ref={formRef}
-        items={setTableItems}
-        data={formData}
-        labelCol={{ span: 5 }}
-        onChange={setFormData}
-      />
+      <ResetTable ref={resetTableRef} loading={loading} formData={formData} />
     </Modal>
   );
 }

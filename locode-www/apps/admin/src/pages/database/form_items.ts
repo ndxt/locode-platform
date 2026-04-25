@@ -1,11 +1,5 @@
 import type { FormItemConfig } from '@/components/types';
 
-export const serviceTypeOptions = [
-  { value: 'D', label: '数据库' },
-  { value: 'H', label: 'HTTP服务' },
-  { value: 'S', label: 'SOAP服务' },
-];
-
 export const reloadDatabaseItems = (reload: () => void): FormItemConfig[] => [
   {
     key: 'serviceName',
@@ -16,10 +10,9 @@ export const reloadDatabaseItems = (reload: () => void): FormItemConfig[] => [
   {
     key: 'serviceType',
     label: '类型',
-    type: 'Select',
+    type: 'DictSelect',
     property: {
-      allowClear: true,
-      options: serviceTypeOptions,
+      catalogCode: 'serviceType',
       onChange: reload,
       style: { width: 180 },
     },
@@ -27,19 +20,19 @@ export const reloadDatabaseItems = (reload: () => void): FormItemConfig[] => [
   {
     key: 'applicationId',
     label: '所属应用',
-    type: 'Input',
-    property: { allowClear: true, style: { width: 180 }, onPressEnter: reload },
+    type: 'PageSelect',
+    property: { onChange: reload, style: { width: 180 } },
   },
   { key: 'button', type: 'Button', property: { className: 'blue', htmlType: 'submit' } },
 ];
 
-export const setDatabaseItems: FormItemConfig[] = [
+export const setDatabaseItems = (changeType: (value: unknown) => void): FormItemConfig[] => [
   {
     key: 'serviceType',
     label: '类型',
-    type: 'Select',
+    type: 'DictSelect',
     validate: true,
-    property: { options: serviceTypeOptions },
+    property: { catalogCode: 'serviceType', onChange: changeType },
   },
   { key: 'serviceName', label: '名称', type: 'Input', validate: true },
   {
@@ -64,15 +57,10 @@ export const setUrlItems = (changeType: (value: unknown) => void): FormItemConfi
   {
     key: 'resourceType',
     label: '类型',
-    type: 'Select',
+    type: 'DictSelect',
     validate: true,
     property: {
-      options: [
-        { value: 'MySql', label: 'MySql' },
-        { value: 'Oracle', label: 'Oracle' },
-        { value: 'PostgreSql', label: 'PostgreSql' },
-        { value: 'SqlServer', label: 'SqlServer' },
-      ],
+      catalogCode: 'databaseType',
       onChange: changeType,
     },
   },
@@ -176,8 +164,10 @@ export const setTableAttrItems: FormItemConfig[] = [
 ];
 
 export const setTableFieldItems = (useBatch = false): FormItemConfig[] => [
-  { key: 'serviceName', label: '资源库', readonly: true },
-  ...(useBatch ? [{ key: 'tables', label: '已选表' } as FormItemConfig] : []),
+  { key: 'serviceName', label: '资源库', readonly: true, attrs: { className: 'full-width' } },
+  ...(useBatch
+    ? [{ key: 'tables', label: '已选表', attrs: { className: 'full-width' } } as FormItemConfig]
+    : []),
   {
     key: 'fieldLabelName',
     label: '名称',
@@ -195,16 +185,9 @@ export const setTableFieldItems = (useBatch = false): FormItemConfig[] => [
   {
     key: 'fieldType',
     label: '类型',
-    type: 'Select',
+    type: 'DictSelect',
     validate: true,
-    property: {
-      options: [
-        { value: 'S', label: '字符串' },
-        { value: 'N', label: '数字' },
-        { value: 'D', label: '日期' },
-        { value: 'B', label: '布尔' },
-      ],
-    },
+    property: { catalogCode: 'fieldType' },
   },
   { key: 'columnLength', label: '长度', type: 'InputNumber', property: { min: 1 } },
   { key: 'scale', label: '精度', type: 'InputNumber', property: { min: 1 } },
@@ -227,6 +210,7 @@ export const delTableFieldItems: FormItemConfig[] = [
 ];
 
 export const setRollbackItems = (
+  formData: Record<string, unknown>,
   tableOptions: Array<Record<string, unknown>> = [],
 ): FormItemConfig[] => [
   { key: 'serviceName', label: '资源库', readonly: true },
@@ -242,17 +226,35 @@ export const setRollbackItems = (
       ],
     },
   },
-  {
-    key: 'tableNames',
-    label: '数据',
-    type: 'Select',
-    property: {
-      allowClear: true,
-      showSearch: true,
-      mode: 'multiple',
-      optionFilterProp: 'label',
-      options: tableOptions,
-      style: { width: 350 },
-    },
-  },
+  ...(formData.tableMode === '2'
+    ? [
+        {
+          key: 'tableType',
+          label: '类型',
+          type: 'RadioGroup',
+          validate: true,
+          property: {
+            options: [
+              { value: 'T', label: '表' },
+              { value: 'V', label: '视图' },
+              { value: 'Z', label: '已删除' },
+            ],
+          },
+        },
+        {
+          key: 'tables',
+          label: '数据',
+          type: 'Select',
+          validate: true,
+          property: {
+            allowClear: true,
+            showSearch: true,
+            mode: 'multiple',
+            optionFilterProp: 'label',
+            options: tableOptions,
+            style: { width: 350 },
+          },
+        },
+      ]
+    : []),
 ];

@@ -99,9 +99,9 @@ export default function Guard() {
   }, [loadedAppId, location.pathname, setAppInfo]);
 
   return (
-    <Layout style={{ minHeight: '100vh' }}>
+    <Layout style={{ height: '100vh', minHeight: 0 }}>
       {!hideHeader && <HeaderPage />}
-      <Layout.Content style={{ flex: 1 }}>
+      <Layout.Content style={{ flex: 1, minHeight: 0 }}>
         <Outlet />
       </Layout.Content>
       <FooterPage />

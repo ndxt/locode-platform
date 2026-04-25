@@ -17,3 +17,8 @@ export type SetMobileProps = {
   applicationId: string;
   onOk: () => void;
 };
+
+export type MobileOperationProps = {
+  row?: MobileRow;
+  onRemove: (row: MobileRow) => Promise<void>;
+};

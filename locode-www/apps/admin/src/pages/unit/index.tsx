@@ -9,11 +9,12 @@ import {
   Tabs,
   Tag,
   Tooltip,
+  Tree,
   message,
 } from 'antd';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type Key } from 'react';
 import { orgApi } from '@/api';
-import { Empty, Table } from '@/components';
+import { DictSelect, Empty, Table } from '@/components';
 import { resolveUserInfo, useStore, isSystemUser, isAdminUser } from '@/store';
 import { buildTree, searchTree } from '@/utils';
 import { unitUserColumns, userWaitColumns } from './columns';
@@ -21,7 +22,15 @@ import QueryUser from './operation/QueryUser';
 import SetUnit from './operation/SetUnit';
 import SetUnitUser from './operation/SetUnitUser';
 import SyncLdap from './operation/SyncLdap';
-import type { TreeNodeProps, UnitRow, UnitUserRow, UserWaitRow } from './types';
+import './style.less';
+import type {
+  UnitTitleProps,
+  UnitRow,
+  UnitUserOperationProps,
+  UnitUserRow,
+  UserWaitOperationProps,
+  UserWaitRow,
+} from './types';
 
 export default function UnitPage() {
   const userInfo = useStore((state) => state.userInfo);
@@ -32,6 +41,7 @@ export default function UnitPage() {
   const [loading, setLoading] = useState(false);
   const [keyword, setKeyword] = useState('');
   const [treeData, setTreeData] = useState<UnitRow[]>([]);
+  const [expandedKeys, setExpandedKeys] = useState<Key[]>([]);
   const [selected, setSelected] = useState<UnitRow>({});
   const [active, setActive] = useState('1');
 
@@ -58,13 +68,16 @@ export default function UnitPage() {
     const response = await orgApi.listUnit({ topUnit, pageSize: -1 });
     const payload = response?.data as { code?: number; data?: { objList?: UnitRow[] } } | undefined;
     if (payload?.code === 0 && payload.data?.objList?.length) {
-      const source = payload.data.objList.map((item) => ({ ...item }));
+      const source = payload.data.objList
+        .filter((item) => item.unitCode)
+        .map((item) => ({ ...item, key: String(item.unitCode) }));
       const tree = buildTree(source as any[], {
         key: 'unitCode',
         parentKey: 'parentUnit',
       }) as UnitRow[];
       setTreeData(tree);
       const first = tree[0];
+      setExpandedKeys(first?.unitCode ? [String(first.unitCode)] : []);
       if (first?.unitCode) {
         await selectUnit(String(first.unitCode));
       }
@@ -224,17 +237,33 @@ export default function UnitPage() {
       { key: 'unitShortName', label: '简称', children: String(selected.unitShortName ?? '') },
       { key: 'englishName', label: '英文名', children: String(selected.englishName ?? '') },
       { key: 'unitOrder', label: '排序', children: String(selected.unitOrder ?? '') },
+      {
+        key: 'unitType',
+        label: '类别',
+        children: <DictSelect value={String(selected.unitType ?? '')} readonly catalogCode="DT" />,
+      },
       { key: 'unitTag', label: '标签', children: String(selected.unitTag ?? '') },
-      { key: 'unitStatus', label: '状态', children: <Tag color={status.color}>{status.text}</Tag> },
+      {
+        key: 'unitStatus',
+        label: '状态',
+        children: (
+          <Tag variant="filled" color={status.color}>
+            {status.text}
+          </Tag>
+        ),
+      },
       { key: 'unitDesc', label: '描述', children: String(selected.unitDesc ?? '') },
+      ...(selected.unitWord
+        ? [{ key: 'unitWord', label: 'LDAP标识', children: String(selected.unitWord) }]
+        : []),
     ],
     [selected, status.color, status.text],
   );
 
   return (
-    <div className="panel_div" style={{ display: 'flex', gap: 16, minHeight: 600 }}>
-      <div className="left" style={{ flex: 1, display: 'flex', flexDirection: 'column' }}>
-        <div style={{ display: 'flex', gap: 8 }}>
+    <div className="unit_page panel_div">
+      <div className="left">
+        <div className="search">
           <Input
             allowClear
             value={keyword}
@@ -250,28 +279,33 @@ export default function UnitPage() {
         </div>
 
         {loading ? (
-          <Spin style={{ marginTop: 24 }} />
+          <Spin className="center" />
         ) : filteredTree.length ? (
-          <div style={{ marginTop: 12, overflow: 'auto', border: '1px solid #f0f0f0', padding: 8 }}>
-            {(filteredTree as UnitRow[]).map((node) => (
-              <TreeNode
-                key={String(node.unitCode)}
-                node={node}
-                selectedCode={String(selected.unitCode ?? '')}
-                onSelect={(code) => void selectUnit(code)}
-                onRemove={(code) => void removeUnit(code)}
+          <Tree
+            blockNode
+            autoExpandParent
+            treeData={filteredTree as any[]}
+            expandedKeys={expandedKeys}
+            selectedKeys={[String(selected.unitCode ?? '')]}
+            fieldNames={{ key: 'unitCode', title: 'unitName' }}
+            titleRender={(node) => (
+              <UnitTitle
+                node={node as UnitRow}
+                topUnit={topUnit}
                 isSA={isSA}
                 onReload={() => void loadUnits()}
-                topUnit={topUnit}
+                onRemove={removeUnit}
               />
-            ))}
-          </div>
+            )}
+            onExpand={(keys) => setExpandedKeys(keys)}
+            onSelect={(_, info) => void selectUnit(String((info.node as any).unitCode ?? ''))}
+          />
         ) : (
-          <Empty style={{ marginTop: 24 }} />
+          <Empty className="center" />
         )}
       </div>
 
-      <div className="right" style={{ flex: 2, overflow: 'hidden' }}>
+      <div className="right">
         <Tabs
           activeKey={active}
           onChange={setActive}
@@ -291,7 +325,7 @@ export default function UnitPage() {
         ) : null}
 
         {active === '2' ? (
-          <div>
+          <div className="unit_page__table_panel">
             <Space style={{ marginBottom: 12 }}>
               <Input
                 allowClear
@@ -341,7 +375,7 @@ export default function UnitPage() {
         ) : null}
 
         {active === '3' ? (
-          <div>
+          <div className="unit_page__table_panel">
             <Space style={{ marginBottom: 12 }}>
               <Input
                 allowClear
@@ -377,15 +411,7 @@ function UnitUserOperation({
   isSA,
   onReload,
   onRemove,
-}: {
-  row?: UnitUserRow;
-  topUnit: string;
-  unit: UnitRow;
-  disabledUserCodes: string[];
-  isSA: boolean;
-  onReload: () => Promise<void>;
-  onRemove: (userUnitId: string) => Promise<void>;
-}) {
+}: UnitUserOperationProps) {
   if (!row) return null;
 
   return (
@@ -409,13 +435,7 @@ function UnitUserOperation({
   );
 }
 
-function UserWaitOperation({
-  row,
-  onRevoke,
-}: {
-  row?: UserWaitRow;
-  onRevoke: (userCode: string) => Promise<void>;
-}) {
+function UserWaitOperation({ row, onRevoke }: UserWaitOperationProps) {
   if (!row) return null;
 
   return row.applyState === 'R' ? (
@@ -434,63 +454,25 @@ function UserWaitOperation({
   );
 }
 
-function TreeNode({
-  node,
-  selectedCode,
-  onSelect,
-  onRemove,
-  onReload,
-  isSA,
-  topUnit,
-}: TreeNodeProps) {
+function UnitTitle({ node, topUnit, isSA, onReload, onRemove }: UnitTitleProps) {
   const hasChildren = Array.isArray(node.children) && node.children.length > 0;
-  const isSelected = selectedCode === String(node.unitCode ?? '');
 
   return (
-    <div>
-      <div
-        style={{
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'center',
-          padding: '6px 8px',
-          borderRadius: 4,
-          background: isSelected ? '#e6f4ff' : undefined,
-        }}
-      >
-        <span style={{ cursor: 'pointer' }} onClick={() => onSelect(String(node.unitCode ?? ''))}>
-          {String(node.unitName ?? node.unitCode ?? '')}
+    <>
+      <span className="text">{String(node.unitName ?? node.unitCode ?? '')}</span>
+      {isSA ? (
+        <span className="tree_operation" onClick={(event) => event.stopPropagation()}>
+          <SetUnit topUnit={topUnit} row={node} onOk={onReload} />
+          {!hasChildren ? (
+            <Popconfirm
+              title={`删除机构（${String(node.unitName ?? '')}）？`}
+              onConfirm={() => onRemove(String(node.unitCode ?? ''))}
+            >
+              <DeleteOutlined className="red" />
+            </Popconfirm>
+          ) : null}
         </span>
-        {isSA ? (
-          <span>
-            <SetUnit topUnit={topUnit} row={node} onOk={onReload} />
-            {!hasChildren ? (
-              <Popconfirm
-                title={`删除机构（${String(node.unitName ?? '')}）？`}
-                onConfirm={() => onRemove(String(node.unitCode ?? ''))}
-              >
-                <DeleteOutlined className="red" style={{ marginLeft: 8 }} />
-              </Popconfirm>
-            ) : null}
-          </span>
-        ) : null}
-      </div>
-      {hasChildren ? (
-        <div style={{ marginLeft: 12 }}>
-          {(node.children as any[]).map((child) => (
-            <TreeNode
-              key={String(child.unitCode)}
-              node={child}
-              selectedCode={selectedCode}
-              onSelect={onSelect}
-              onRemove={onRemove}
-              onReload={onReload}
-              isSA={isSA}
-              topUnit={topUnit}
-            />
-          ))}
-        </div>
       ) : null}
-    </div>
+    </>
   );
 }

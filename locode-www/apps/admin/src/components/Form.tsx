@@ -75,6 +75,29 @@ function getValuePropName(type?: string): 'value' | 'checked' {
   return type === 'Switch' || type === 'Radio' || type === 'Checkbox' ? 'checked' : 'value';
 }
 
+function getWidgetProperty(item: FormItemConfig): Record<string, unknown> {
+  const property = item.property ?? {};
+  if (item.type !== 'Switch') return property;
+
+  const { checkedValue: _checkedValue, unCheckedValue: _unCheckedValue, ...rest } = property;
+  return rest;
+}
+
+function getSwitchValueConfig(item: FormItemConfig) {
+  const property = item.property ?? {};
+  if (
+    item.type !== 'Switch' ||
+    (property.checkedValue === undefined && property.unCheckedValue === undefined)
+  ) {
+    return null;
+  }
+
+  return {
+    checkedValue: property.checkedValue ?? true,
+    unCheckedValue: property.unCheckedValue ?? false,
+  };
+}
+
 function normalizeChildKey(key: string): string {
   return key.replace(/^\.\$/, '').replace(/^\./, '');
 }
@@ -171,7 +194,8 @@ const Form = forwardRef<FormRef, SmartFormProps>(function Form(
     const Widget = mergedWidgets[item.type];
     if (!Widget) return null;
 
-    return <Widget {...(item.property ?? {})}>{(item.property?.text ?? null) as ReactNode}</Widget>;
+    const property = getWidgetProperty(item);
+    return <Widget {...property}>{(property.text ?? null) as ReactNode}</Widget>;
   };
 
   const renderItem = (item: FormItemConfig, index: number) => {
@@ -180,12 +204,22 @@ const Form = forwardRef<FormRef, SmartFormProps>(function Form(
 
     const rules = buildRules(item, formData);
     const shouldBind = !!item.key && item.type !== 'Button';
+    const switchValueConfig = getSwitchValueConfig(item);
 
     return (
       <AntForm.Item
         key={`${String(item.key)}-${index}`}
         label={item.label}
-        valuePropName={getValuePropName(item.type)}
+        {...(switchValueConfig ? {} : { valuePropName: getValuePropName(item.type) })}
+        {...(switchValueConfig
+          ? {
+              getValueProps: (value: unknown) => ({
+                checked: value === switchValueConfig.checkedValue,
+              }),
+              normalize: (checked: boolean) =>
+                checked ? switchValueConfig.checkedValue : switchValueConfig.unCheckedValue,
+            }
+          : {})}
         {...(item.attrs ?? {})}
         {...(shouldBind ? { name: item.key } : {})}
         {...(rules ? { rules } : {})}

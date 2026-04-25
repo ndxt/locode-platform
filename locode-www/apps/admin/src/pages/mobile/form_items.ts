@@ -1,6 +1,8 @@
 import type { FormItemConfig } from '@/components/types';
 
-export const setMobileItems: FormItemConfig[] = [
+export const setMobileItems = (
+  uploadOk: (file: Record<string, unknown>) => void,
+): FormItemConfig[] => [
   { key: 'apkVersion', label: '版本号', type: 'Input', validate: true },
   {
     key: 'apkType',
@@ -14,6 +16,12 @@ export const setMobileItems: FormItemConfig[] = [
       ],
     },
   },
-  { key: 'apkFileId', label: '安装包', validate: true },
+  {
+    key: 'apkFileId',
+    label: '安装包',
+    type: 'Upload',
+    validate: true,
+    property: { libraryId: 'locode', folderPath: 'static', ok: uploadOk },
+  },
   { key: 'publishDesc', label: '描述', type: 'Textarea', property: { rows: 3 } },
 ];

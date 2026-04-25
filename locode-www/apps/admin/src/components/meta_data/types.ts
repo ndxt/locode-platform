@@ -1,4 +1,5 @@
 import type { MenuProps } from 'antd';
+import type { ReactNode } from 'react';
 import type { FormRef, TableChildProps } from '@/components';
 
 export type MetadataRecord = Record<string, any>;
@@ -177,5 +178,22 @@ export type DataListPayload<T = MetadataRecord> = MetadataPayload<{
   objList?: T[];
   pageDesc?: { totalRows?: number };
 }>;
+
+export type MetadataSimpleColumn = {
+  title?: ReactNode;
+  dataIndex?: string;
+  align?: string;
+  width?: number | string;
+};
+
+export type MetadataSimpleTableProps<T extends MetadataRecord = MetadataRecord> = {
+  columns: MetadataSimpleColumn[];
+  data: T[];
+  renderCell: (column: MetadataSimpleColumn, row: T, index: number) => ReactNode;
+};
+
+export type MetadataValueCellProps = {
+  value?: unknown;
+};
 
 export type FieldAddMenu = NonNullable<MenuProps['items']>;

@@ -51,7 +51,7 @@ export default function SetFieldCode({ formData, language = 'sql' }: SetFieldCod
   }, [formData?.tableId]);
 
   return (
-    <>
+    <div className="metadata_panel__code">
       <Radio.Group
         value={type}
         options={options}
@@ -62,7 +62,7 @@ export default function SetFieldCode({ formData, language = 'sql' }: SetFieldCod
           void reload(nextType);
         }}
       />
-      <MonacoEditor value={value} language={language} readonly onChange={setValue} />
-    </>
+      <MonacoEditor value={value} language={language} readonly height="100%" onChange={setValue} />
+    </div>
   );
 }

@@ -104,16 +104,25 @@ function promptError(config: any, status: number, detail: string): void {
     notification.error({
       style: { width: 600 },
       icon: c(ExclamationCircleOutlined, { className: 'red' }),
-      message: c('div', { style: { display: 'flex', alignItems: 'center' } }, [
-        c('span', {}, '请求错误'),
+      title: c('div', { style: { display: 'flex', alignItems: 'center' } }, [
+        c('span', { key: 'title' }, '请求错误'),
         c(
           Tag,
-          { color: 'red', variant: 'filled', style: { fontSize: 14, margin: '0 10px' } },
+          {
+            key: 'status',
+            color: 'red',
+            variant: 'filled',
+            style: { fontSize: 14, margin: '0 10px' },
+          },
           status,
         ),
         c(
           Tag,
-          { color: methodColor[requestMethod] ?? 'default', variant: 'filled' },
+          {
+            key: 'method',
+            color: methodColor[requestMethod] ?? 'default',
+            variant: 'filled',
+          },
           requestMethod.toUpperCase(),
         ),
       ]),

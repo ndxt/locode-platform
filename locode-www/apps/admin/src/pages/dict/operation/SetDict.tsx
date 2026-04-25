@@ -8,7 +8,13 @@ import { isSystemUser, resolveUserInfo, useStore } from '@/store';
 import { buildTree, flatTree } from '@/utils';
 import { dictDetailColumns } from '../columns';
 import { addDictItems, setDictFieldDescItems, setDictItems } from '../form_items';
-import type { DictDetailRow, DictRow, SetDictProps } from '../types';
+import type {
+  DictDetailOperationProps,
+  DictDetailRow,
+  DictDetailStatusProps,
+  DictRow,
+  SetDictProps,
+} from '../types';
 import SetDictDetail from './SetDictDetail';
 import SyncDict from './SyncDict';
 
@@ -17,7 +23,7 @@ const defaultFieldDesc = {
   dataValue: '',
   dataOrder: '',
   parentCode: '',
-  extraCode2: '',
+  extraCode: '',
   dataDesc: '',
 };
 
@@ -164,10 +170,12 @@ export default function SetDict({ row, onOk }: SetDictProps) {
         dataDictionaries: flatTree(formData.dataDictionaries ?? []),
       };
       const response = row ? await dictApi.set(payload) : await dictApi.add(payload);
-      const result = response?.data as { code?: number; message?: string } | undefined;
+      const result = response?.data as
+        | { code?: number; data?: DictRow; message?: string }
+        | undefined;
       if (result?.code === 0) {
         message.success('保存成功');
-        onOk?.();
+        onOk?.((result.data ?? payload) as DictRow);
         return true;
       }
       message.error(result?.message || '保存失败');
@@ -180,6 +188,7 @@ export default function SetDict({ row, onOk }: SetDictProps) {
   return (
     <Modal
       title={`${row ? '修改' : '新建'}字典`}
+      wrapClassName="full-modal"
       width={1080}
       submit={submit}
       after={afterOpen}
@@ -197,8 +206,8 @@ export default function SetDict({ row, onOk }: SetDictProps) {
           新建
         </Button>
       )}
-      <div className="dict_modal">
-        <div className="dict_modal__left">
+      <div className="dict_modal panel_div">
+        <div className="left">
           <Form
             ref={dictFormRef}
             items={row ? setDictItems : addDictItems(isSystem)}
@@ -215,8 +224,8 @@ export default function SetDict({ row, onOk }: SetDictProps) {
             onChange={setFieldDesc}
           />
         </div>
-        <div className="dict_modal__right">
-          <div className="dict_modal__toolbar">
+        <div className="right">
+          <div className="dict_modal__toolbar title">
             {row ? <Button onClick={download}>导出</Button> : null}
             {row ? (
               <Upload
@@ -255,8 +264,8 @@ export default function SetDict({ row, onOk }: SetDictProps) {
   );
 }
 
-function DictDetailStatus({ value }: { value?: unknown }) {
-  return value === 'T' ? <CheckOutlined className="green" /> : null;
+function DictDetailStatus({ value }: DictDetailStatusProps) {
+  return value === 'T' ? <CheckOutlined className="mark_check" /> : null;
 }
 
 function DictDetailOperation({
@@ -264,12 +273,7 @@ function DictDetailOperation({
   dataOrder,
   onSetDetail,
   onRemoveDetail,
-}: {
-  row?: DictDetailRow;
-  dataOrder: number;
-  onSetDetail: (nextRow: DictDetailRow, current?: DictDetailRow) => void;
-  onRemoveDetail: (current: DictDetailRow) => void;
-}) {
+}: DictDetailOperationProps) {
   if (!row) return null;
 
   return (

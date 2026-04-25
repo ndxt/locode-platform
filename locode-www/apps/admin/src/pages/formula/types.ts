@@ -23,6 +23,18 @@ export type FormulaAppointType = 'U' | 'D' | 'RO' | 'XZ';
 
 export type FormulaAppointMap = Record<FormulaAppointType, string[]>;
 
+export type FormulaAppointPayload = {
+  type: FormulaAppointType;
+  value: string[];
+};
+
+export type FormulaOperationProps = {
+  row?: FormulaRow;
+  topUnit: string;
+  onReload: () => Promise<void>;
+  onRemove: (row: FormulaRow) => Promise<void>;
+};
+
 export type SetFormulaProps = {
   row?: FormulaRow;
   onOk?: () => void;
@@ -31,5 +43,5 @@ export type SetFormulaProps = {
 export type SetAppointProps = {
   type: FormulaAppointType;
   value?: string[];
-  onOk?: (payload: { type: FormulaAppointType; value: string[] }) => void;
+  onOk?: (payload: FormulaAppointPayload) => void;
 };

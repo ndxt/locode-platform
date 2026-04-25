@@ -2,14 +2,15 @@ import { DeleteOutlined, UndoOutlined } from '@ant-design/icons';
 import { Button, Popconfirm, Space, Tabs, Tag, Tooltip, message } from 'antd';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
-import { ddeApi, pageApi } from '@/api';
+import { ddeApi, flowDefineApi, pageApi } from '@/api';
 import { type TableRef, Form, Table } from '@/components';
 import { useStore } from '@/store';
 import { getCache, setCache } from '@/utils';
-import { recycleDdeColumns, recyclePageColumns } from '../columns';
+import { recycleDdeColumns, recycleFlowColumns, recyclePageColumns } from '../columns';
 import { recycleItems } from '../form_items';
 import './style.less';
 import type {
+  FlowStateProps,
   LogLevelProps,
   PublishedProps,
   RecycleMode,
@@ -45,6 +46,17 @@ export default function AppRecyclePage() {
       ),
     [dict.DDE_LOG_LEVEL],
   );
+  const flowState = useMemo(
+    () =>
+      (dict.FLOW_STATE ?? []).reduce<Record<string, { dataValue?: string; color?: string }>>(
+        (map, item) => {
+          map[String(item.dataCode)] = item;
+          return map;
+        },
+        {},
+      ),
+    [dict.FLOW_STATE],
+  );
 
   const mode =
     active === 'page'
@@ -56,14 +68,23 @@ export default function AppRecyclePage() {
           remove: (row: RecycleRow) => pageApi.delete({ pageId: row.pageId }),
           clear: () => pageApi.clear(),
         }
-      : {
-          formItems: recycleItems.reloadDdeItems,
-          columns: recycleDdeColumns,
-          query: ddeApi.garbage,
-          recover: (row: RecycleRow) => ddeApi.recover(String(row.optApiId ?? '')),
-          remove: (row: RecycleRow) => ddeApi.delete(String(row.optApiId ?? '')),
-          clear: () => ddeApi.clear(),
-        };
+      : active === 'flow'
+        ? {
+            formItems: recycleItems.reloadFlowItems,
+            columns: recycleFlowColumns,
+            query: flowDefineApi.garbage,
+            recover: (row: RecycleRow) => flowDefineApi.recover(String(row.flowCode ?? '')),
+            remove: (row: RecycleRow) => flowDefineApi.delete(String(row.flowCode ?? '')),
+            clear: () => flowDefineApi.clear(),
+          }
+        : {
+            formItems: recycleItems.reloadDdeItems,
+            columns: recycleDdeColumns,
+            query: ddeApi.garbage,
+            recover: (row: RecycleRow) => ddeApi.recover(String(row.optApiId ?? '')),
+            remove: (row: RecycleRow) => ddeApi.delete(String(row.optApiId ?? '')),
+            clear: () => ddeApi.clear(),
+          };
 
   const reload = async (): Promise<void> => {
     await tableRef.current?.reload({ applicationId, ...params });
@@ -105,7 +126,11 @@ export default function AppRecyclePage() {
 
   useEffect(() => {
     const cache = getCache<{ modeTab?: string }>('appState') ?? {};
-    setActive(cache.modeTab === 'dde' ? 'dde' : 'page');
+    setActive(
+      ['page', 'dde', 'flow'].includes(String(cache.modeTab))
+        ? (cache.modeTab as RecycleMode)
+        : 'page',
+    );
   }, []);
 
   useEffect(() => {
@@ -119,6 +144,7 @@ export default function AppRecyclePage() {
         items={[
           { key: 'page', label: '页面' },
           { key: 'dde', label: '接口' },
+          { key: 'flow', label: '流程' },
         ]}
         onChange={(key) => {
           setActive(key as RecycleMode);
@@ -150,10 +176,11 @@ export default function AppRecyclePage() {
           onChange: (_keys: Array<string | number>, rows: RecycleRow[]) => setSelected(rows),
         }}
       >
-        <Published key="pageState" />
-        <Published key="ddeState" />
-        <TaskType key="taskType" map={taskType} />
-        <LogLevel key="logLevel" map={logLevel} />
+        {active === 'page' ? <Published key="pageState" /> : null}
+        {active === 'dde' ? <Published key="ddeState" /> : null}
+        {active === 'dde' ? <TaskType key="taskType" map={taskType} /> : null}
+        {active === 'dde' ? <LogLevel key="logLevel" map={logLevel} /> : null}
+        {active === 'flow' ? <FlowState key="flowState" map={flowState} /> : null}
         <RecycleOperation key="operation" onRecover={recover} onRemove={remove} />
       </Table>
     </div>
@@ -181,18 +208,27 @@ function LogLevel({ value, map }: LogLevelProps) {
   ) : null;
 }
 
+function FlowState({ value, map }: FlowStateProps) {
+  const item = map[String(value ?? '')];
+  return item ? (
+    <Tag variant="filled" color={item.color || 'default'}>
+      {item.dataValue ?? ''}
+    </Tag>
+  ) : null;
+}
+
 function RecycleOperation({ row, onRecover, onRemove }: RecycleOperationProps) {
   if (!row) return null;
 
-  const name = String(row.pageName ?? row.optName ?? '');
+  const name = String(row.pageName ?? row.optName ?? row.flowName ?? '');
 
   return (
-    <Space size="small">
+    <Space className="table_operation" size={0}>
       <Tooltip title="还原" placement="left">
-        <UndoOutlined className="orange" onClick={() => void onRecover(row)} />
+        <UndoOutlined className="table_operation_icon orange" onClick={() => void onRecover(row)} />
       </Tooltip>
       <Popconfirm title={`删除（${name}）？`} onConfirm={() => void onRemove(row)}>
-        <DeleteOutlined className="red" />
+        <DeleteOutlined className="table_operation_icon red" />
       </Popconfirm>
     </Space>
   );

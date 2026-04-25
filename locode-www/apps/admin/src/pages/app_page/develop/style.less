@@ -34,3 +34,41 @@
     overflow: hidden auto;
   }
 }
+
+.flow_panel {
+  display: flex;
+  flex: auto;
+  min-height: 0;
+  overflow: hidden;
+
+  .left {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    overflow: hidden auto;
+  }
+
+  .right {
+    flex: 2;
+    display: flex;
+    flex-direction: column;
+    min-width: 0;
+    overflow: hidden;
+  }
+}
+
+.flow_instance_title {
+  margin-top: 6px;
+}
+
+.flow_instance_params {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 10px 0;
+
+  .ant-form-item {
+    flex: 0 0 50%;
+    margin: 0;
+  }
+}

@@ -1,4 +1,4 @@
-import { ConfigProvider, message, notification, theme } from 'antd';
+import { App as AntApp, ConfigProvider, message, notification, theme } from 'antd';
 import zhCN from 'antd/locale/zh_CN';
 import dayjs from 'dayjs';
 import 'dayjs/locale/zh-cn';
@@ -24,17 +24,27 @@ export default function App() {
   );
 
   useEffect(() => {
+    ConfigProvider.config({
+      theme: themeConfig,
+      holderRender: (children) => (
+        <ConfigProvider locale={locale} theme={themeConfig}>
+          <AntApp>{children}</AntApp>
+        </ConfigProvider>
+      ),
+    });
     message.config({ top: 30 });
     notification.config({
       duration: 10,
       maxCount: 5,
       placement: 'bottomRight',
     });
-  }, []);
+  }, [locale, themeConfig]);
 
   return (
     <ConfigProvider locale={locale} theme={themeConfig}>
-      <RouterProvider router={appRouter} />
+      <AntApp>
+        <RouterProvider router={appRouter} />
+      </AntApp>
     </ConfigProvider>
   );
 }

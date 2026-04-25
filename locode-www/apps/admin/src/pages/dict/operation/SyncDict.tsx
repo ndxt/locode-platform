@@ -25,7 +25,7 @@ function readList(response: unknown): Array<Record<string, unknown>> {
   return Array.isArray(objList) ? objList : [];
 }
 
-export default function SyncDict({ onOk }: SyncDictProps) {
+export default function SyncDict({ parent, onOk }: SyncDictProps) {
   const formRef = useRef<FormRef>(null);
   const [loading, setLoading] = useState(false);
   const [tableOptions, setTableOptions] = useState<SyncDictOption[]>([]);
@@ -108,12 +108,16 @@ export default function SyncDict({ onOk }: SyncDictProps) {
         }),
       );
 
-      const details: DictDetailRow[] = rows.map((item, index) => ({
-        dataCode: String(item[valueKey] ?? ''),
-        dataValue: String(item[titleKey] ?? ''),
-        dataOrder: index + 1,
-        dataTag: 'T',
-      }));
+      const details: DictDetailRow[] = rows.map((item, index) => {
+        const dataCode = String(item[valueKey] ?? '');
+        return {
+          dataCode,
+          dataValue: String(item[titleKey] ?? ''),
+          dataOrder: index + 1,
+          dataTag: 'T',
+          ...(parent?.catalogCode ? { id: { dataCode, catalogCode: parent.catalogCode } } : {}),
+        };
+      });
       message.success('同步成功');
       onOk?.(details);
       return true;

@@ -15,6 +15,10 @@ export default function SetDatabase({ row, onOk }: SetDatabaseProps) {
   const [formData, setFormData] = useState<DatabaseRow>({ topUnit, extProps: {} });
   const [params, setParams] = useState<DatabaseParam[]>([]);
 
+  const changeType = (): void => {
+    setParams([]);
+  };
+
   const getSubmitData = (): Record<string, unknown> => {
     const extProps: Record<string, string> = {};
     params.forEach((item) => {
@@ -32,6 +36,29 @@ export default function SetDatabase({ row, onOk }: SetDatabaseProps) {
     }
   };
 
+  const setSoap = async (): Promise<void> => {
+    await formRef.current?.form.validateFields(['serviceUrl']);
+    const response = await serviceApi.soap({ url: formData.serviceUrl });
+    const payload = response?.data as
+      | { code?: number; data?: string; message?: string }
+      | undefined;
+    if (payload?.code !== 0) {
+      message.error(payload?.message || '获取 SOAP 命名空间失败');
+      return;
+    }
+
+    const soapNameSpace = payload.data ?? '';
+    setParams((prev) => {
+      const matched = prev.find((item) => item.key === 'soapNameSpace');
+      if (matched) {
+        return prev.map((item) =>
+          item.key === 'soapNameSpace' ? { ...item, value: soapNameSpace } : item,
+        );
+      }
+      return [...prev, { key: 'soapNameSpace', value: soapNameSpace }];
+    });
+  };
+
   const submit = async (): Promise<boolean> => {
     await formRef.current?.validate();
     const response = row
@@ -42,7 +69,7 @@ export default function SetDatabase({ row, onOk }: SetDatabaseProps) {
       | undefined;
     if (payload?.code === 0) {
       message.success('保存成功');
-      onOk();
+      onOk(payload.data ?? getSubmitData());
       return true;
     }
     message.error(payload?.message || '保存失败');
@@ -80,25 +107,30 @@ export default function SetDatabase({ row, onOk }: SetDatabaseProps) {
       <Form
         ref={formRef}
         className="inline_form"
-        items={setDatabaseItems}
+        items={setDatabaseItems(changeType)}
         data={formData}
         labelCol={{ span: 5 }}
         onChange={setFormData}
       >
-        <Space.Compact key="serviceUrl" className="database_modal__url">
-          <Input
-            value={String(formData.serviceUrl ?? '')}
-            onChange={(event) =>
-              setFormData((prev) => ({ ...prev, serviceUrl: event.target.value }))
-            }
-          />
-          <SetUrl
-            onOk={(url) => {
-              setFormData((prev) => ({ ...prev, serviceUrl: url }));
-              formRef.current?.form.setFieldValue('serviceUrl', url);
-            }}
-          />
-        </Space.Compact>
+        <Input
+          key="serviceUrl"
+          value={String(formData.serviceUrl ?? '')}
+          onChange={(event) => setFormData((prev) => ({ ...prev, serviceUrl: event.target.value }))}
+          suffix={
+            formData.serviceType === 'D' ? (
+              <SetUrl
+                onOk={(url) => {
+                  setFormData((prev) => ({ ...prev, serviceUrl: url }));
+                  formRef.current?.form.setFieldValue('serviceUrl', url);
+                }}
+              />
+            ) : formData.serviceType === 'H' ? (
+              <span className="blue database_modal__soap" onClick={() => void setSoap()}>
+                设置为soap服务
+              </span>
+            ) : null
+          }
+        />
       </Form>
       <div className="database_modal__title">
         扩展属性

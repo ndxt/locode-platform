@@ -1,5 +1,4 @@
 import {
-  ApiOutlined,
   DeleteOutlined,
   ExperimentOutlined,
   InstagramOutlined,
@@ -7,6 +6,7 @@ import {
   SendOutlined,
   SettingOutlined,
 } from '@ant-design/icons';
+import * as Icons from '@ant-design/icons';
 import { Image, Menu, Popconfirm, message } from 'antd';
 import { useEffect, useMemo, useState } from 'react';
 import { Outlet, useLocation, useNavigate, useParams } from 'react-router-dom';
@@ -16,14 +16,14 @@ import { buildTree, getImgUrl } from '@/utils';
 import SetModule from './develop/operation/SetModule';
 import './style.less';
 import Toolbar from './toolbar';
-import type { ModuleRow } from './types';
+import type { AppPageMenuItems, ModuleRow } from './types';
 
 export default function AppPage() {
   const navigate = useNavigate();
   const location = useLocation();
   const { applicationId = '' } = useParams();
   const appInfo = useStore((state) => state.appInfo);
-  const [modules, setModules] = useState<ModuleRow[]>([]);
+  const [modules, setModules] = useState<AppPageMenuItems>([]);
 
   const selectedKey = useMemo(() => {
     if (location.pathname.endsWith('/design')) return 'design';
@@ -49,7 +49,16 @@ export default function AppPage() {
     selectRoute(key);
   };
 
-  const renderNode = (nodes: ModuleRow[] = []): ModuleRow[] => {
+  const toMenuItems = (nodes: ModuleRow[]): AppPageMenuItems =>
+    nodes.map((node) => ({
+      key: String(node.key ?? ''),
+      icon: node.icon,
+      label: node.label,
+      ...(node.onTitleClick ? { onTitleClick: node.onTitleClick } : {}),
+      ...(node.children?.length ? { children: toMenuItems(node.children) } : {}),
+    })) as AppPageMenuItems;
+
+  const renderNode = (nodes: ModuleRow[] = []): AppPageMenuItems => {
     const sorted = nodes.reduce<ModuleRow[]>((array, item) => {
       if (['A', 'C'].includes(String(item.moduleType ?? ''))) {
         array.unshift(item);
@@ -60,14 +69,16 @@ export default function AppPage() {
     }, []);
 
     const parentNodeIds = new Set(sorted.map((item) => item.preModuleId).filter(Boolean));
-    return buildTree(sorted, {
+    const tree = buildTree(sorted, {
       key: 'moduleId',
       parentKey: 'preModuleId',
       cb: (node) => {
         const isLeafNode = !parentNodeIds.has(node.moduleId);
         node.key = String(node.moduleId ?? '');
         if (!isLeafNode) {
-          node.onTitleClick = ({ domEvent }: any) =>
+          node.onTitleClick = ({
+            domEvent,
+          }: Parameters<NonNullable<ModuleRow['onTitleClick']>>[0]) =>
             selectParent(String(node.moduleId ?? ''), domEvent);
         }
         if (node.moduleType === 'A' || node.moduleType === 'C') {
@@ -83,7 +94,9 @@ export default function AppPage() {
             </div>
           );
         } else {
-          node.icon = <ApiOutlined />;
+          const iconUri = String(node.iconUri ?? '');
+          const Icon = iconUri ? (Icons as Record<string, any>)[iconUri] : null;
+          node.icon = Icon ? <Icon /> : null;
           node.label = (
             <div
               className="develop_module sub_mod"
@@ -107,6 +120,8 @@ export default function AppPage() {
         }
       },
     }) as ModuleRow[];
+
+    return toMenuItems(tree);
   };
 
   const reload = async (): Promise<void> => {
@@ -137,18 +152,14 @@ export default function AppPage() {
     void reload();
   }, [applicationId]);
 
-  const items = [
+  const logoFileId = String(appInfo.logoFileId ?? '');
+  const logoSrc = logoFileId ? fileApi.preview(logoFileId) : getImgUrl('centit_icon.png');
+  const items: AppPageMenuItems = [
     { key: 'design', icon: <ExperimentOutlined />, label: '应用设计' },
     {
       key: 'develop',
-      onTitleClick: ({ domEvent }: any) => selectParent('develop', domEvent),
-      icon: (
-        <Image
-          preview={false}
-          src={fileApi.preview(String(appInfo.logoFileId ?? ''))}
-          fallback={getImgUrl('centit_icon.png')}
-        />
-      ),
+      onTitleClick: ({ domEvent }) => selectParent('develop', domEvent),
+      icon: <Image preview={false} src={logoSrc} fallback={getImgUrl('centit_icon.png')} />,
       label: (
         <div className="develop_module" onClick={(event) => selectParent('develop', event)}>
           <label>{String(appInfo.appName ?? '') || '应用开发'}</label>

@@ -1,4 +1,13 @@
 import type { FormItemConfig } from '@/components/types';
+import type {
+  AppPageRow,
+  CopyChunkItemParams,
+  ModuleItemParams,
+  SelectOption,
+  UploadFileItemParams,
+  UploadItemParams,
+  UploadOk,
+} from './types';
 
 const inputItem = (label = '名称'): FormItemConfig => ({
   label,
@@ -6,17 +15,26 @@ const inputItem = (label = '名称'): FormItemConfig => ({
   property: { allowClear: true, style: { width: 180 } },
 });
 
+const buttonItem: FormItemConfig = {
+  key: 'button',
+  type: 'Button',
+  property: { className: 'blue', htmlType: 'submit' },
+};
+
 export const developPageItems = {
-  reloadPageItems: [
-    { key: 'pageName', ...inputItem() } as FormItemConfig,
-    { key: 'button', type: 'Button', property: { className: 'blue', htmlType: 'submit' } },
-  ],
-  setPageItems: [
+  reloadPageItems: [{ key: 'pageName', ...inputItem() } as FormItemConfig, buttonItem],
+  setPageItems: (appInfo: AppPageRow): FormItemConfig[] => [
     { key: 'appName', label: '应用名称', readonly: true },
-    { key: 'moduleId', label: '模块名称', type: 'Input', validate: true },
+    {
+      key: 'moduleId',
+      label: '模块名称',
+      type: 'ModuleSelect',
+      validate: true,
+      property: { appInfo, useAll: true },
+    },
     { key: 'pageName', label: '页面名称', type: 'Input', validate: true },
     { key: 'modelComment', label: '描述', type: 'Textarea', property: { rows: 3 } },
-  ] as FormItemConfig[],
+  ],
 };
 
 export const developDdeItems = {
@@ -25,112 +43,214 @@ export const developDdeItems = {
     {
       key: 'taskType',
       label: '类型',
-      type: 'Select',
+      type: 'DictSelect',
       property: {
-        allowClear: true,
-        options: [
-          { value: 'G', label: 'GET请求' },
-          { value: 'P', label: 'POST请求' },
-          { value: 'U', label: 'PUT请求' },
-          { value: 'D', label: 'DELETE请求' },
-          { value: 'T', label: '定时任务' },
-          { value: 'M', label: '消息触发任务' },
-          { value: 'S', label: '子模块' },
-        ],
+        catalogCode: 'DDE_TYPE',
         onChange: reload,
         style: { width: 180 },
       },
     },
-    { key: 'button', type: 'Button', property: { className: 'blue', htmlType: 'submit' } },
+    buttonItem,
   ],
-  setDdeItems: [
+  setDdeItems: (appInfo: AppPageRow): FormItemConfig[] => [
     { key: 'appName', label: '应用名称', readonly: true },
-    { key: 'moduleId', label: '模块名称', type: 'Input', validate: true },
+    {
+      key: 'moduleId',
+      label: '模块名称',
+      type: 'ModuleSelect',
+      validate: true,
+      property: { appInfo, useAll: true },
+    },
     { key: 'optName', label: '接口名称', type: 'Input', validate: true },
     {
       key: 'taskType',
       label: '接口类型',
-      type: 'Select',
+      type: 'DictSelect',
       validate: true,
-      property: {
-        options: [
-          { value: 'G', label: 'GET请求' },
-          { value: 'P', label: 'POST请求' },
-          { value: 'U', label: 'PUT请求' },
-          { value: 'D', label: 'DELETE请求' },
-          { value: 'T', label: '定时任务' },
-          { value: 'M', label: '消息触发任务' },
-          { value: 'S', label: '子模块' },
-        ],
-      },
+      property: { catalogCode: 'DDE_TYPE' },
     },
     {
       key: 'logLevel',
       label: '日志级别',
-      type: 'Select',
+      type: 'DictSelect',
       validate: true,
-      property: {
-        options: [
-          { value: 1, label: 'ERROR' },
-          { value: 3, label: 'INFO' },
-          { value: 7, label: 'DEBUG' },
-        ],
-      },
+      property: { catalogCode: 'DDE_LOG_LEVEL' },
     },
     {
       key: 'bufferFreshPeriodType',
       label: '缓存周期',
-      type: 'Select',
-      property: {
-        options: [
-          { value: -1, label: '不缓存' },
-          { value: 1, label: '分' },
-          { value: 2, label: '时' },
-          { value: 3, label: '日' },
-        ],
-      },
+      type: 'DictSelect',
+      property: { catalogCode: 'DDE_BUFFER_PERIOD' },
     },
     { key: 'exitWhenError', label: '报错时退出', type: 'Switch' },
     { key: 'optDesc', label: '描述', type: 'Textarea', property: { rows: 3 } },
-  ] as FormItemConfig[],
-  setDdeScopeItems: [
-    { key: 'moduleId', label: '模块名称', readonly: true },
+  ],
+  setDdeScopeItems: (appInfo: AppPageRow): FormItemConfig[] => [
+    {
+      key: 'moduleId',
+      label: '模块名称',
+      type: 'ModuleSelect',
+      property: { appInfo, useAll: true, disabled: true },
+    },
     { key: 'scopeName', label: '名称', type: 'Input', validate: true },
     { key: 'filterCondition', label: '过滤条件', type: 'Textarea', property: { rows: 4 } },
     { key: 'scopeMemo', label: '权限说明', type: 'Textarea', property: { rows: 4 } },
+  ],
+};
+
+export const developFlowItems = {
+  reloadFlowItems: [{ key: 'flowName', ...inputItem() } as FormItemConfig, buttonItem],
+  setFlowItems: (appInfo: AppPageRow): FormItemConfig[] => [
+    { key: 'appName', label: '应用名称', readonly: true },
+    {
+      key: 'moduleId',
+      label: '模块名称',
+      type: 'ModuleSelect',
+      validate: true,
+      property: { appInfo, useAll: true },
+    },
+    {
+      key: 'flowClass',
+      label: '类型',
+      type: 'RadioGroup',
+      validate: true,
+      property: {
+        options: [
+          { value: 'R', label: '规则流程' },
+          { value: 'F', label: '自由流程' },
+        ],
+      },
+    },
+    { key: 'flowName', label: '流程名称', type: 'Input', validate: true },
+    { key: 'flowDesc', label: '描述', type: 'Textarea', property: { rows: 3 } },
+  ],
+  setFlowVariableItems: [
+    { key: 'varName', label: '名称', type: 'Input', validate: true },
+    {
+      key: 'varType',
+      label: '类型',
+      type: 'RadioGroup',
+      validate: true,
+      property: {
+        options: [
+          { label: '单值', value: 'S' },
+          { label: '集合', value: 'E' },
+        ],
+      },
+    },
+    { key: 'varDesc', label: '说明', type: 'Input', validate: true },
+    { key: 'defaultValue', label: '默认值', type: 'Input' },
+  ] as FormItemConfig[],
+  setFlowStageItems: [
+    { key: 'stageCode', label: '代码', type: 'Input', validate: true },
+    { key: 'stageName', label: '名称', type: 'Input' },
+    { key: 'timeLimit', label: '时间限制', type: 'Input' },
+    { key: 'expireOpt', label: '超时操作', type: 'Input' },
+    {
+      key: 'stageOrder',
+      label: '顺序',
+      type: 'InputNumber',
+      property: { style: { width: '100%' }, min: 0 },
+    },
+    { key: 'expireCallApi', label: '超时调用API', type: 'Input' },
+    { key: 'warningParam', label: '预警参数', type: 'Input' },
+  ] as FormItemConfig[],
+  setFlowRoleItems: [
+    { key: 'roleCode', label: '代码', type: 'Input', validate: true },
+    { key: 'roleName', label: '名称', type: 'Input' },
+    { key: 'formulaCode', label: '约束范围', type: 'Input' },
+    {
+      key: 'roleOrder',
+      label: '排序',
+      type: 'InputNumber',
+      property: { style: { width: '100%' }, min: 0 },
+    },
+  ] as FormItemConfig[],
+  setFlowOrganizeItems: [
+    { key: 'roleCode', label: '代码', type: 'Input', validate: true },
+    { key: 'roleName', label: '名称', type: 'Input' },
+    {
+      key: 'roleOrder',
+      label: '排序',
+      type: 'InputNumber',
+      property: { style: { width: '100%' }, min: 0 },
+    },
+  ] as FormItemConfig[],
+  reloadFlowInstanceItems: ({
+    reload,
+    userResult,
+  }: {
+    reload: () => void;
+    userResult: (rows: AppPageRow[]) => void;
+  }): FormItemConfig[] => [
+    { key: 'flowInstId', ...inputItem('实例号') },
+    { key: 'flowOptName', ...inputItem('实例名称') },
+    {
+      key: 'instState',
+      label: '状态',
+      type: 'DictSelect',
+      property: {
+        catalogCode: 'FLOW_INSTANCE_STATE',
+        onChange: reload,
+        style: { width: 180 },
+      },
+    },
+    {
+      key: 'userCode',
+      label: '发起人',
+      type: 'UserSelect',
+      property: { onResult: userResult, onChange: reload, style: { width: 180 } },
+    },
+    buttonItem,
+  ],
+  setFlowInstanceItems: [
+    { key: 'flowCode', label: '流程代码', readonly: true },
+    { key: 'flowName', label: '流程名称', readonly: true },
+    { key: 'flowOptName', label: '实例名称', type: 'Input', validate: true },
+    { key: 'flowOptTag', label: '业务号', type: 'Input', validate: true },
+    { key: 'userCode', label: '发起人', type: 'UserSelect', validate: true },
+    { key: 'unitCode', label: '机构', type: 'UnitSelect', validate: true },
   ] as FormItemConfig[],
 };
 
 export const developItems = {
-  setModuleItems: [
-    { key: 'preModuleId', label: '父级模块', type: 'Input', validate: true },
+  setModuleItems: ({ appInfo, moduleId }: ModuleItemParams): FormItemConfig[] => [
+    {
+      key: 'preModuleId',
+      label: '父级模块',
+      type: 'ModuleSelect',
+      validate: true,
+      property: { appInfo, disabledOption: moduleId ? [moduleId] : [] },
+    },
     { key: 'moduleName', label: '模块名称', type: 'Input', validate: true },
-    { key: 'iconUri', label: '图标', type: 'Input' },
+    { key: 'iconUri', label: '图标', type: 'IconSelect' },
     { key: 'requirementDesc', label: '描述', type: 'Textarea', property: { rows: 3 } },
-  ] as FormItemConfig[],
+  ],
 };
 
-export const copyChunkItems = ({
-  code,
-  name,
-  title,
-}: {
-  code: string;
-  name: string;
-  title: string;
-}): FormItemConfig[] => [
+export const copyChunkItems = ({ code, name, title }: CopyChunkItemParams): FormItemConfig[] => [
   { key: code, label: `${title}代码`, readonly: true },
   { key: name, label: `${title}名称`, type: 'Input', validate: true },
 ];
 
-export const settingInfoItems: FormItemConfig[] = [
-  { key: 'logoFileId', label: 'Logo', type: 'Input' },
+export const settingInfoItems = (uploadOk: UploadOk): FormItemConfig[] => [
+  {
+    key: 'logoFileId',
+    label: 'Logo',
+    type: 'Upload',
+    property: {
+      listType: 'picture-card',
+      libraryId: 'locode',
+      folderPath: 'static',
+      ok: uploadOk,
+    },
+  },
   { key: 'applicationId', label: '应用ID', readonly: true },
   { key: 'appName', label: '名称', type: 'Input', validate: true },
-  { key: 'topUnit', label: '机构', type: 'Input', validate: true },
+  { key: 'topUnit', label: '机构', type: 'UnitSelect', validate: true },
 ];
 
-export const settingSetupItems: FormItemConfig[] = [
+export const settingSetupItems = (loginPageOption: SelectOption[] = []): FormItemConfig[] => [
   {
     key: 'logLevel',
     label: '日志级别',
@@ -152,11 +272,22 @@ export const settingSetupItems: FormItemConfig[] = [
       options: [
         { value: '', label: '无需登录' },
         { value: 'default', label: '通用登录页' },
+        ...loginPageOption,
       ],
     },
   },
-  { key: 'powerLimit', label: '限制登录权限', type: 'Switch' },
-  { key: 'heartbeat', label: '禁用心跳', type: 'Switch' },
+  {
+    key: 'powerLimit',
+    label: '限制登录权限',
+    type: 'Switch',
+    attrs: { help: '需要显式配置权限的用户才能访问' },
+  },
+  {
+    key: 'heartbeat',
+    label: '禁用心跳',
+    type: 'Switch',
+    attrs: { help: '需要刷新页面生效' },
+  },
   {
     key: 'i18n',
     label: '国际化',
@@ -169,9 +300,9 @@ export const settingSetupItems: FormItemConfig[] = [
       ],
     },
   },
-  { key: 'useCssCode', label: '样式脚本', type: 'Switch' },
-  { key: 'useJsCode', label: 'JS脚本', type: 'Switch' },
-  { key: 'useRouteCode', label: '路由脚本', type: 'Switch' },
+  { key: 'useCss', label: '样式脚本', type: 'Switch' },
+  { key: 'useJs', label: 'JS脚本', type: 'Switch' },
+  { key: 'useRoute', label: '路由脚本', type: 'Switch' },
 ];
 
 export const settingItems = {
@@ -180,19 +311,14 @@ export const settingItems = {
     {
       key: 'serviceType',
       label: '类型',
-      type: 'Select',
+      type: 'DictSelect',
       property: {
-        allowClear: true,
-        options: [
-          { value: 'D', label: '数据库' },
-          { value: 'H', label: 'HTTP服务' },
-          { value: 'S', label: 'SOAP服务' },
-        ],
+        catalogCode: 'serviceType',
         onChange: reload,
         style: { width: 180 },
       },
     },
-    { key: 'button', type: 'Button', property: { className: 'blue', htmlType: 'submit' } },
+    buttonItem,
   ],
   reloadDictItems: (reload: () => void): FormItemConfig[] => [
     { key: 'catalogCode', ...inputItem('编码') },
@@ -211,29 +337,26 @@ export const settingItems = {
         style: { width: 180 },
       },
     },
-    { key: 'button', type: 'Button', property: { className: 'blue', htmlType: 'submit' } },
+    buttonItem,
   ],
   reloadRuleItems: (reload: () => void): FormItemConfig[] => [
     { key: 'ruleName', ...inputItem() },
     {
       key: 'ruleType',
       label: '类别',
-      type: 'Input',
-      property: { allowClear: true, onPressEnter: reload, style: { width: 180 } },
+      type: 'DictSelect',
+      property: { catalogCode: 'RULE_TYPE', onChange: reload, style: { width: 180 } },
     },
-    { key: 'button', type: 'Button', property: { className: 'blue', htmlType: 'submit' } },
+    buttonItem,
   ],
-  reloadRoleItems: [
-    { key: 'roleName', ...inputItem() },
-    { key: 'button', type: 'Button', property: { className: 'blue', htmlType: 'submit' } },
-  ] as FormItemConfig[],
+  reloadRoleItems: [{ key: 'roleName', ...inputItem() }, buttonItem] as FormItemConfig[],
   reloadVersionItems: (reload: () => void): FormItemConfig[] => [
     { key: 'versionLabel', ...inputItem('标签') },
     {
       key: 'creator',
       label: '创建人',
-      type: 'Input',
-      property: { allowClear: true, style: { width: 180 }, onPressEnter: reload },
+      type: 'UserSelect',
+      property: { onChange: reload, style: { width: 180 } },
     },
     {
       key: 'createTime',
@@ -241,7 +364,7 @@ export const settingItems = {
       type: 'RangePicker',
       property: { format: 'YYYY-MM-DD', onChange: reload, style: { width: 230 } },
     },
-    { key: 'button', type: 'Button', property: { className: 'blue', htmlType: 'submit' } },
+    buttonItem,
   ],
   setVersionItems: [
     { key: 'appName', label: '名称', readonly: true },
@@ -261,18 +384,28 @@ export const settingItems = {
     { key: 'versionLabel', label: '标签', type: 'Input', validate: true },
     { key: 'noteInfo', label: '描述', type: 'Textarea', property: { rows: 3 } },
   ] as FormItemConfig[],
-  uploadVersionItems: [
+  uploadVersionItems: ({ applicationId, uploadOk }: UploadItemParams): FormItemConfig[] => [
     { key: 'appName', label: '名称', readonly: true },
     { key: 'versionLabel', label: '标签', type: 'Input', validate: true },
-    { key: 'zipFilePath', label: 'ZIP路径', type: 'Input', validate: true },
+    {
+      key: 'zipFilePath',
+      label: 'ZIP路径',
+      type: 'Upload',
+      property: { libraryId: String(applicationId ?? ''), folderPath: 'static', ok: uploadOk },
+    },
     { key: 'noteInfo', label: '描述', type: 'Textarea', property: { rows: 3 } },
-  ] as FormItemConfig[],
-  importAppItems: [
+  ],
+  importAppItems: ({ applicationId, uploadOk }: UploadItemParams): FormItemConfig[] => [
     { key: 'appName', label: '名称', readonly: true },
     { key: 'versionLabel', label: '标签', type: 'Input', validate: true },
-    { key: 'zipFilePath', label: 'ZIP路径', type: 'Input', validate: true },
+    {
+      key: 'zipFilePath',
+      label: 'ZIP路径',
+      type: 'Upload',
+      property: { libraryId: String(applicationId ?? ''), folderPath: 'static', ok: uploadOk },
+    },
     { key: 'noteInfo', label: '描述', type: 'Textarea', property: { rows: 3 } },
-  ] as FormItemConfig[],
+  ],
   removeAppItems: [
     {
       key: 'appName',
@@ -288,15 +421,31 @@ export const settingItems = {
 };
 
 export const toolbarItems = {
-  inviteMemberItems: [
+  inviteMemberItems: (disabledOption: unknown[] = []): FormItemConfig[] => [
     { key: 'appName', label: '应用名称', readonly: true },
-    { key: 'userCode', label: '用户', type: 'Input', validate: true },
-  ] as FormItemConfig[],
-  uploadFileItems: [
+    {
+      key: 'userCode',
+      label: '用户',
+      type: 'UserSelect',
+      validate: true,
+      property: { disabledOption },
+    },
+  ],
+  uploadFileItems: ({
+    libraryId,
+    parentFolder,
+    uploadOk,
+  }: UploadFileItemParams): FormItemConfig[] => [
     { key: 'appName', label: '应用名称', readonly: true },
     { key: 'path', label: '当前路径', readonly: true },
-    { key: 'fileId', label: '文件', readonly: true },
-  ] as FormItemConfig[],
+    {
+      key: 'fileId',
+      label: ' ',
+      type: 'Upload',
+      attrs: { colon: false },
+      property: { libraryId: String(libraryId ?? ''), folderPath: parentFolder, ok: uploadOk },
+    },
+  ],
   setFolderItems: [
     { key: 'appName', label: '应用名称', readonly: true },
     { key: 'path', label: '当前路径', readonly: true },
@@ -304,52 +453,39 @@ export const toolbarItems = {
     {
       key: 'readPower',
       label: '读取权限',
-      type: 'Select',
+      type: 'DictSelect',
       validate: true,
-      property: {
-        options: [
-          { value: 'A', label: '可公开静态资源' },
-          { value: 'G', label: '需用户登录' },
-          { value: 'T', label: '同租户' },
-          { value: 'W', label: '同工作组' },
-          { value: 'U', label: '同机构' },
-          { value: 'O', label: '仅所有者' },
-          { value: 'P', label: '仅平台组件' },
-        ],
-      },
+      property: { catalogCode: 'FOLDER_POWER' },
     },
     {
       key: 'writePower',
       label: '写入权限',
-      type: 'Select',
+      type: 'DictSelect',
       validate: true,
-      property: {
-        options: [
-          { value: 'A', label: '可公开静态资源' },
-          { value: 'G', label: '需用户登录' },
-          { value: 'T', label: '同租户' },
-          { value: 'W', label: '同工作组' },
-          { value: 'U', label: '同机构' },
-          { value: 'O', label: '仅所有者' },
-          { value: 'P', label: '仅平台组件' },
-        ],
-      },
+      property: { catalogCode: 'FOLDER_POWER' },
     },
   ] as FormItemConfig[],
-  setHelpItems: [
+  setHelpItems: (options: AppPageRow[] = []): FormItemConfig[] => [
     { key: 'appName', label: '应用名称', readonly: true },
-    { key: 'parentDocId', label: '父级文档' },
+    {
+      key: 'parentDocId',
+      label: '父级文档',
+      type: 'TreeSelect',
+      property: {
+        options,
+        fieldNames: { value: 'docId', label: 'docTitle' },
+        treeNodeFilterProp: 'docTitle',
+        allowClear: true,
+        showSearch: true,
+        treeDefaultExpandAll: true,
+      },
+    },
     { key: 'docTitle', label: '文档标题', type: 'Input', validate: true },
-  ] as FormItemConfig[],
+  ],
 };
 
 export const recycleItems = {
-  reloadPageItems: [
-    { key: 'pageName', ...inputItem() } as FormItemConfig,
-    { key: 'button', type: 'Button', property: { className: 'blue', htmlType: 'submit' } },
-  ],
-  reloadDdeItems: [
-    { key: 'optName', ...inputItem() } as FormItemConfig,
-    { key: 'button', type: 'Button', property: { className: 'blue', htmlType: 'submit' } },
-  ],
+  reloadPageItems: [{ key: 'pageName', ...inputItem() } as FormItemConfig, buttonItem],
+  reloadDdeItems: [{ key: 'optName', ...inputItem() } as FormItemConfig, buttonItem],
+  reloadFlowItems: [{ key: 'flowName', ...inputItem() } as FormItemConfig, buttonItem],
 };

@@ -21,7 +21,14 @@ export type RoleUserData = Record<string, unknown> & {
 export type RolePowerNode = Record<string, unknown> & {
   key?: string;
   title?: string;
+  appName?: string;
+  applicationId?: string;
+  moduleId?: string;
+  moduleName?: string;
   optApiId?: string;
+  optName?: string;
+  modules?: RolePowerNode[];
+  optApis?: RolePowerNode[];
   children?: RolePowerNode[];
   isBlue?: boolean;
 };
@@ -36,4 +43,16 @@ export type SetRoleUserProps = {
   role: RoleRow;
   disabledUser: Array<Record<string, unknown>>;
   onOk: () => void;
+};
+
+export type RoleMenuLabelProps = {
+  row: RoleRow;
+  onReload: () => Promise<void>;
+  onRemove: (row: RoleRow) => Promise<void>;
+};
+
+export type RoleUserOperationProps = {
+  row?: RoleUserRow;
+  role: RoleRow;
+  onRemove: (row: RoleUserRow) => Promise<void>;
 };

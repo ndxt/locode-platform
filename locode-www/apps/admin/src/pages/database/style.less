@@ -41,18 +41,35 @@
     right: 170px;
   }
 
-  &__url {
-    width: 100%;
+  &__soap {
+    cursor: pointer;
+    white-space: nowrap;
   }
 
   &__menu_action {
-    min-width: 75px;
+    min-width: 80px;
+    width: max-content;
     padding: 5px 10px;
+    white-space: nowrap;
   }
 
   &__selected_tables {
-    max-height: 300px;
+    max-height: 120px;
     overflow: hidden auto;
     font-size: 12px;
+    line-height: 20px;
+  }
+
+  &__table {
+    flex: auto;
+    min-height: 0;
+    overflow: auto;
+  }
+}
+
+.database_table_field_modal {
+  .ant-select,
+  .ant-input-number {
+    width: 100%;
   }
 }

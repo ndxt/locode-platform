@@ -54,7 +54,7 @@ export default function InviteUser({ topUnit, unitCode, unitName, row, onOk }: I
   return (
     <Modal
       title="邀请用户"
-      width={360}
+      width={300}
       before={beforeOpen}
       submit={submit}
       close={async () => {
@@ -73,6 +73,7 @@ export default function InviteUser({ topUnit, unitCode, unitName, row, onOk }: I
         data={formData}
         onChange={setFormData}
         disabled={loading}
+        labelCol={{ span: 5 }}
       />
     </Modal>
   );

@@ -1,7 +1,6 @@
 import { CloudUploadOutlined } from '@ant-design/icons';
-import { Button, Upload, message } from 'antd';
+import { Tooltip } from 'antd';
 import { useRef, useState } from 'react';
-import { fileApi } from '@/api';
 import { type FormRef, Form, Modal } from '@/components';
 import { useStore } from '@/store';
 import { toolbarItems } from '../../form_items';
@@ -11,6 +10,11 @@ export default function UploadFile({ path = [], onOk }: UploadFileProps) {
   const formRef = useRef<FormRef>(null);
   const appInfo = useStore((state) => state.appInfo);
   const [formData, setFormData] = useState<Record<string, unknown>>({});
+
+  const uploadOk = (file: Record<string, unknown>): void => {
+    setFormData((prev) => ({ ...prev, fileId: String(file.fileId ?? '') }));
+    onOk?.();
+  };
 
   return (
     <Modal
@@ -29,50 +33,20 @@ export default function UploadFile({ path = [], onOk }: UploadFileProps) {
       }}
       close={() => formRef.current?.reset()}
     >
-      <CloudUploadOutlined key="trigger" className="orange" />
+      <Tooltip key="trigger" title="上传文件">
+        <CloudUploadOutlined className="orange" />
+      </Tooltip>
       <Form
         ref={formRef}
-        items={toolbarItems.uploadFileItems}
+        items={toolbarItems.uploadFileItems({
+          libraryId: formData.libraryId,
+          parentFolder: formData.parentFolder,
+          uploadOk,
+        })}
         data={formData}
         labelCol={{ span: 4 }}
         onChange={setFormData}
-      >
-        <Upload.Dragger
-          key="fileId"
-          multiple
-          showUploadList={false}
-          customRequest={async ({ file, onSuccess, onError }: any) => {
-            try {
-              const fileData = new FormData();
-              fileData.append('file', file);
-              const response = await fileApi.whole(fileData, {
-                topUnit: 'system',
-                applicationId: appInfo.applicationId,
-                libraryId: appInfo.applicationId,
-                folderPath: formData.parentFolder,
-                fileName: file.name,
-              });
-              const payload = response?.data as
-                | { code?: number; data?: { fileId?: string }; message?: string }
-                | undefined;
-              if (payload?.code === 0) {
-                message.success('上传成功');
-                setFormData((prev) => ({ ...prev, fileId: payload.data?.fileId }));
-                onOk?.();
-                onSuccess?.(payload.data);
-              } else {
-                message.error(payload?.message || '上传失败');
-                onError?.(new Error(payload?.message || '上传失败'));
-              }
-            } catch (error) {
-              message.error('上传失败');
-              onError?.(error as Error);
-            }
-          }}
-        >
-          <Button icon={<CloudUploadOutlined />}>上传文件</Button>
-        </Upload.Dragger>
-      </Form>
+      />
     </Modal>
   );
 }

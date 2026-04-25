@@ -1,6 +1,9 @@
 .role_page {
   .left {
-    flex: 1;
+    flex: 0 1 auto;
+    width: max-content;
+    min-width: 220px;
+    max-width: 360px;
     display: flex;
     flex-direction: column;
     overflow: hidden;
@@ -8,6 +11,13 @@
     .ant-menu {
       margin-top: 10px;
       flex: auto;
+      width: max-content;
+      min-width: 100%;
+      max-width: 360px;
+
+      .ant-menu-title-content {
+        min-width: 0;
+      }
 
       .ant-menu-item {
         height: 30px;
@@ -32,19 +42,30 @@
     .role_menu_label {
       display: flex;
       align-items: center;
+      min-width: 0;
+      width: 100%;
 
       span:first-child {
         flex: auto;
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
       }
     }
   }
 
   .right {
-    flex: 2;
+    flex: auto;
+    min-height: 0;
     display: flex;
     flex-direction: column;
     margin-left: 20px;
     overflow: hidden;
+
+    .ant-tree {
+      min-height: 0;
+    }
 
     .ant-tree-treenode {
       padding: 0 !important;

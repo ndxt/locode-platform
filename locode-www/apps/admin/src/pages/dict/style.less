@@ -14,21 +14,21 @@
   flex: auto;
   display: flex;
   overflow: hidden;
-}
 
-.dict_modal__left {
-  width: 350px;
-  flex: none;
-  padding-right: 10px;
-  overflow: hidden auto;
-}
+  & > .left {
+    width: 350px;
+    flex: none;
+    padding-right: 10px;
+    overflow: hidden auto;
+  }
 
-.dict_modal__right {
-  flex: auto;
-  display: flex;
-  flex-direction: column;
-  padding-left: 10px;
-  overflow: hidden;
+  & > .right {
+    flex: auto;
+    display: flex;
+    flex-direction: column;
+    padding-left: 10px;
+    overflow: hidden;
+  }
 }
 
 .dict_modal__toolbar {

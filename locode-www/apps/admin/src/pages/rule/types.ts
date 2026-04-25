@@ -1,5 +1,3 @@
-import type { DictOption } from '@/store/types';
-
 export type RuleSearchParams = {
   ruleName?: string;
   ruleType?: string;
@@ -29,12 +27,22 @@ export type RuleRow = {
 export type SetRuleProps = {
   row?: RuleRow;
   readonly?: boolean;
-  onOk?: () => void;
+  onOk?: (row?: RuleRow) => void;
 };
 
 export type RuleFormOptions = {
-  ruleTypeOptions: DictOption[];
   readonly?: boolean;
+};
+
+export type RuleTypeProps = {
+  value?: unknown;
+};
+
+export type RuleOperationProps = {
+  row?: RuleRow;
+  topUnit: string;
+  onReload: () => Promise<void>;
+  onRemove: (row: RuleRow) => Promise<void>;
 };
 
 export type RuleParamsProps = {
