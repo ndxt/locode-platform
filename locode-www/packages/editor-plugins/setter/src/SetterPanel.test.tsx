@@ -6,6 +6,7 @@ import type { ComponentContract, PageSchema, SchemaNode } from '@shenbi/schema';
 import {
   buttonContract,
   defineContractProps,
+  formContract,
   formItemContract,
   selectContract,
   tableContract,
@@ -2316,6 +2317,102 @@ describe('SetterPanel/Props contract-driven controls', () => {
 
     expect(onPatchColumns).toHaveBeenCalledWith([{ title: '邮箱', dataIndex: 'email' }]);
     expect(onPatchProps).toHaveBeenCalledWith({ bordered: false });
+  });
+
+  it('Form 布局、校验触发和语义样式使用契约 Setter 回写', () => {
+    const onPatchProps = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'form-1',
+      component: 'Form',
+      props: {
+        labelCol: { span: 6 },
+        wrapperCol: { span: 18 },
+        validateTrigger: ['onChange'],
+        scrollToFirstError: { focus: true },
+        classNames: { root: 'search-form' },
+      },
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={formContract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+      />,
+    );
+
+    expect(screen.getByLabelText('labelCol 跨度')).toHaveValue(6);
+    expect(screen.getByLabelText('wrapperCol 跨度')).toHaveValue(18);
+    expect(screen.getByRole('switch', { name: '启用scrollToFirstError' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    expect(screen.getByLabelText('classNames 根节点')).toHaveValue('search-form');
+
+    fireEvent.change(screen.getByLabelText('wrapperCol 偏移'), {
+      target: { value: '2' },
+    });
+    expect(onPatchProps).toHaveBeenLastCalledWith({
+      wrapperCol: { span: 18, offset: 2 },
+    });
+
+    fireEvent.click(screen.getByLabelText('validateTrigger onBlur'));
+    expect(onPatchProps).toHaveBeenLastCalledWith({
+      validateTrigger: ['onChange', 'onBlur'],
+    });
+  });
+
+  it('Form.Item 新增字段绑定与校验配置能正确回写', () => {
+    const onPatchProps = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'form-item-extra',
+      component: 'Form.Item',
+      props: {
+        name: 'enabled',
+        label: '启用',
+        valuePropName: 'checked',
+        labelCol: { span: 8 },
+        validateTrigger: ['onBlur'],
+        validateDebounce: 300,
+        messageVariables: { label: '启用状态' },
+        hidden: false,
+      },
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={formItemContract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+      />,
+    );
+
+    expect(screen.getByLabelText('valuePropName')).toHaveValue('checked');
+    expect(screen.getByLabelText('labelCol 跨度')).toHaveValue(8);
+    expect(screen.getByLabelText('validateDebounce')).toHaveValue(300);
+
+    fireEvent.change(screen.getByLabelText('labelCol 偏移'), {
+      target: { value: '1' },
+    });
+    expect(onPatchProps).toHaveBeenLastCalledWith({
+      labelCol: { span: 8, offset: 1 },
+    });
+
+    fireEvent.click(screen.getByLabelText('validateTrigger onChange'));
+    expect(onPatchProps).toHaveBeenLastCalledWith({
+      validateTrigger: ['onBlur', 'onChange'],
+    });
+
+    const messageVariablesEditor = screen.getByLabelText('messageVariables');
+    fireEvent.change(messageVariablesEditor, {
+      target: { value: '{"label":"开关"}' },
+    });
+    fireEvent.blur(messageVariablesEditor);
+    expect(onPatchProps).toHaveBeenLastCalledWith({
+      messageVariables: { label: '开关' },
+    });
   });
 
   it('Form.Item 的 rules.required 可开启必填规则', () => {
