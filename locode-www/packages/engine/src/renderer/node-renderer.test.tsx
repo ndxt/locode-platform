@@ -4,6 +4,8 @@ import { render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import type { CompiledNode } from '../types/contracts';
 import { expr, renderWithContext } from '../test-utils';
+import { createMockRuntime } from '../__mocks__/runtime';
+import { createMockResolver } from '../__mocks__/resolver';
 import { NodeRenderer, ShenbiContext } from './node-renderer';
 
 describe('NodeRenderer', () => {
@@ -738,6 +740,76 @@ describe('NodeRenderer', () => {
     };
     renderWithContext(node);
     expect(screen.getByText('test')).toBeTruthy();
+  });
+
+  it('设计态 Table 有 pagination 配置时保留分页并补足可见页数', () => {
+    const TableComp = (props: any) =>
+      createElement('div', {
+        'data-testid': 'design-table-props',
+      }, JSON.stringify({
+        pagination: props.pagination,
+        rowCount: props.dataSource?.length ?? 0,
+      }));
+    const node: CompiledNode = {
+      Component: TableComp,
+      componentType: 'Table',
+      staticProps: {
+        pagination: { current: 1, pageSize: 10, total: 0 },
+      },
+      dynamicProps: {},
+      compiledColumns: [
+        {
+          config: { title: 'Name', dataIndex: 'name' },
+        },
+      ],
+      allDeps: [],
+    };
+    const runtime = createMockRuntime();
+    const resolver = createMockResolver();
+
+    render(
+      createElement(
+        ShenbiContext,
+        { value: { runtime, resolver, mode: 'design' as const } },
+        createElement(NodeRenderer, { node }),
+      ),
+    );
+
+    const props = JSON.parse(screen.getByTestId('design-table-props').textContent ?? '{}');
+    expect(props.rowCount).toBe(1);
+    expect(props.pagination).toEqual({ current: 1, pageSize: 10, total: 11 });
+  });
+
+  it('设计态 Table 未配置 pagination 时仍关闭分页', () => {
+    const TableComp = (props: any) =>
+      createElement('div', {
+        'data-testid': 'design-table-props',
+      }, JSON.stringify({ pagination: props.pagination }));
+    const node: CompiledNode = {
+      Component: TableComp,
+      componentType: 'Table',
+      staticProps: {},
+      dynamicProps: {},
+      compiledColumns: [
+        {
+          config: { title: 'Name', dataIndex: 'name' },
+        },
+      ],
+      allDeps: [],
+    };
+    const runtime = createMockRuntime();
+    const resolver = createMockResolver();
+
+    render(
+      createElement(
+        ShenbiContext,
+        { value: { runtime, resolver, mode: 'design' as const } },
+        createElement(NodeRenderer, { node }),
+      ),
+    );
+
+    const props = JSON.parse(screen.getByTestId('design-table-props').textContent ?? '{}');
+    expect(props.pagination).toBe(false);
   });
 
   it('columns: dynamicConfig 会在渲染时求值', () => {

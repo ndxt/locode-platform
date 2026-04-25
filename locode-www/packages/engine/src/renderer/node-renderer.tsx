@@ -51,6 +51,44 @@ export function useGetPopupContainer(): (() => HTMLElement) | undefined {
   return ctx?.getPopupContainer;
 }
 
+function isPlainRecord(value: unknown): value is Record<string, any> {
+  return value !== null && typeof value === 'object' && !Array.isArray(value);
+}
+
+function toPositiveNumber(value: unknown): number | undefined {
+  if (typeof value === 'number' && Number.isFinite(value) && value > 0) {
+    return value;
+  }
+  if (typeof value === 'string' && value.trim() !== '') {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
+  }
+  return undefined;
+}
+
+function resolveDesignTablePagination(pagination: unknown): unknown {
+  if (pagination === undefined || pagination === null || pagination === false) {
+    return false;
+  }
+  const fallbackPageSize = 10;
+  if (pagination === true) {
+    return { current: 1, pageSize: fallbackPageSize, total: fallbackPageSize + 1 };
+  }
+  if (!isPlainRecord(pagination)) {
+    return pagination;
+  }
+
+  const pageSize = toPositiveNumber(pagination.pageSize) ?? fallbackPageSize;
+  const current = toPositiveNumber(pagination.current) ?? 1;
+  const total = toPositiveNumber(pagination.total);
+  return {
+    ...pagination,
+    current,
+    pageSize,
+    total: total && total > pageSize ? total : pageSize + 1,
+  };
+}
+
 // ===== ErrorBoundary =====
 
 interface ErrorBoundaryProps {
@@ -645,7 +683,7 @@ export function NodeRenderer({ node, extraContext, ...injectedProps }: NodeRende
       });
       resolvedProps.columns = designColumns;
       resolvedProps.dataSource = [skeletonRow];
-      resolvedProps.pagination = false;
+      resolvedProps.pagination = resolveDesignTablePagination(resolvedProps.pagination);
       resolvedProps.loading = false;
       // 设计模式下保留选择框视觉但禁用交互
       if (resolvedProps.rowSelection) {
