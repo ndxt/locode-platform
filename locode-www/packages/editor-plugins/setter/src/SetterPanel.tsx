@@ -228,6 +228,20 @@ function parseValueByContractType(raw: unknown, contractProp: ContractProp): unk
     }
     return parsed;
   }
+  if (contractProp.type === 'SchemaNode' && typeof raw === 'string') {
+    const trimmed = raw.trim();
+    if (!trimmed) {
+      return trimmed;
+    }
+    if (trimmed.startsWith('{') || trimmed.startsWith('[')) {
+      try {
+        return JSON.parse(trimmed);
+      } catch {
+        return raw;
+      }
+    }
+    return raw;
+  }
   if (contractProp.type === 'any' && typeof raw === 'string') {
     const trimmed = raw.trim();
     if (!trimmed) {

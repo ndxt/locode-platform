@@ -80,6 +80,141 @@ describe('SetterPanel/Props contract-driven controls', () => {
     expect(onPatchProps).toHaveBeenCalledWith({ type: 'link' });
   });
 
+  it('Button 颜色、变体和图标位置使用契约枚举回写', () => {
+    const onPatchProps = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'btn-design-props',
+      component: 'Button',
+      props: {
+        color: 'default',
+        variant: 'outlined',
+        shape: 'default',
+        iconPlacement: 'start',
+      },
+      children: '提交',
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={buttonContract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+      />,
+    );
+
+    const colorSelect = screen.getByLabelText('color') as HTMLSelectElement;
+    const dangerColor = Array.from(colorSelect.options).find((option) => option.text === 'danger');
+    fireEvent.change(colorSelect, { target: { value: dangerColor?.value } });
+    expect(onPatchProps).toHaveBeenLastCalledWith({ color: 'danger' });
+
+    const variantSelect = screen.getByLabelText('variant') as HTMLSelectElement;
+    const solidVariant = Array.from(variantSelect.options).find(
+      (option) => option.text === 'solid',
+    );
+    fireEvent.change(variantSelect, { target: { value: solidVariant?.value } });
+    expect(onPatchProps).toHaveBeenLastCalledWith({ variant: 'solid' });
+
+    const shapeSelect = screen.getByLabelText('shape') as HTMLSelectElement;
+    const squareShape = Array.from(shapeSelect.options).find((option) => option.text === 'square');
+    fireEvent.change(shapeSelect, { target: { value: squareShape?.value } });
+    expect(onPatchProps).toHaveBeenLastCalledWith({ shape: 'square' });
+
+    const iconPlacementSelect = screen.getByLabelText('iconPlacement') as HTMLSelectElement;
+    const endPlacement = Array.from(iconPlacementSelect.options).find(
+      (option) => option.text === 'end',
+    );
+    fireEvent.change(iconPlacementSelect, { target: { value: endPlacement?.value } });
+    expect(onPatchProps).toHaveBeenLastCalledWith({ iconPlacement: 'end' });
+  });
+
+  it('Button loading 使用可开关紧凑对象并支持 delay 配置', () => {
+    const onPatchProps = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'btn-loading-object',
+      component: 'Button',
+      props: {
+        loading: { delay: 200 },
+      },
+      children: '提交',
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={buttonContract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+      />,
+    );
+
+    expect(screen.getByRole('switch', { name: '启用loading' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    expect(screen.getByLabelText('loading 延迟')).toHaveValue(200);
+
+    fireEvent.change(screen.getByLabelText('loading 延迟'), {
+      target: { value: '320' },
+    });
+    expect(onPatchProps).toHaveBeenLastCalledWith({ loading: { delay: 320 } });
+
+    fireEvent.click(screen.getByRole('switch', { name: '启用loading' }));
+    expect(onPatchProps).toHaveBeenLastCalledWith({ loading: false });
+  });
+
+  it('Button 语义 classNames/styles 与 icon JSON 能正确回写', () => {
+    const onPatchProps = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'btn-semantic-props',
+      component: 'Button',
+      props: {
+        classNames: { root: 'primary-action' },
+        styles: { icon: { marginInlineEnd: 4 } },
+        icon: { id: 'icon-1', component: 'Icon' },
+      },
+      children: '提交',
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={buttonContract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+      />,
+    );
+
+    expect(screen.getByLabelText('classNames 根节点')).toHaveValue('primary-action');
+    fireEvent.change(screen.getByLabelText('classNames 图标'), {
+      target: { value: 'primary-action__icon' },
+    });
+    expect(onPatchProps).toHaveBeenLastCalledWith({
+      classNames: {
+        root: 'primary-action',
+        icon: 'primary-action__icon',
+      },
+    });
+
+    const stylesIcon = screen.getByLabelText('styles 图标');
+    fireEvent.change(stylesIcon, { target: { value: '{"marginInlineEnd":8}' } });
+    fireEvent.blur(stylesIcon);
+    expect(onPatchProps).toHaveBeenLastCalledWith({
+      styles: {
+        icon: { marginInlineEnd: 8 },
+      },
+    });
+
+    const iconEditor = screen.getByLabelText('icon');
+    fireEvent.change(iconEditor, {
+      target: { value: '{"id":"icon-2","component":"Icon"}' },
+    });
+    fireEvent.blur(iconEditor);
+    expect(onPatchProps).toHaveBeenLastCalledWith({
+      icon: { id: 'icon-2', component: 'Icon' },
+    });
+  });
+
   it('enumList 属性使用多选枚举并按顺序回写数组', () => {
     const onPatchProps = vi.fn();
     const selectedNode: SchemaNode = {
