@@ -22,17 +22,10 @@
 }
 
 @container (max-width: 310px) {
-  .shenbi-setter-panel .event-setting-row-grid {
-    grid-template-columns: minmax(0, 1fr);
-    padding-right: 20px;
-  }
-
-  .shenbi-setter-panel .event-setting-row-grid > * {
-    min-width: 0;
-  }
-
-  .shenbi-setter-panel .event-setting-row-grid .truncate {
+  .shenbi-setter-panel .event-setting-row-header .truncate {
     white-space: normal;
+    overflow: visible;
+    text-overflow: clip;
   }
 
   .shenbi-setter-panel .event-watcher-row-grid {

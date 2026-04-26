@@ -4827,23 +4827,21 @@ function EventSettingRow({
           : 'border-border-ide/70 bg-bg-sidebar'
       }`}
     >
-      <div className="event-setting-row-grid grid min-w-0 grid-cols-[minmax(92px,0.9fr)_minmax(132px,1.45fr)] items-center gap-2 pr-5">
-        <div className="flex min-w-0 items-start gap-1.5">
-          <Icon size={14} className="mt-0.5 shrink-0 text-primary" />
-          <div className="min-w-0 flex-1">
-            <div className="truncate text-[12px] font-semibold leading-4 text-text-primary">
+      <div className="event-setting-row-header flex min-w-0 items-start gap-1.5 pr-5">
+        <Icon size={14} className="mt-0.5 shrink-0 text-primary" />
+        <div className="min-w-0 flex-1">
+          <div className="flex min-w-0 flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+            <span className="max-w-full break-words text-[12px] font-semibold leading-4 text-text-primary">
               {title}
-            </div>
+            </span>
             {description ? (
-              <div className="mt-0.5 truncate text-[11px] leading-4 text-text-secondary">
+              <span className="min-w-[72px] flex-1 truncate text-[11px] leading-4 text-text-secondary">
                 {description}
-              </div>
+              </span>
             ) : null}
           </div>
-        </div>
-        <div className="min-w-0">
-          {children ? <div className="mb-1">{children}</div> : null}
-          <div className="min-w-0">
+          {children ? <div className="mt-1 min-w-0">{children}</div> : null}
+          <div className="mt-1 min-w-0">
             <MethodBindInput
               value={methodValue}
               methods={methods}
