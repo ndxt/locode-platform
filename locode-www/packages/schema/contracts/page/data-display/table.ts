@@ -819,6 +819,7 @@ export const tableContract: ComponentContract = {
         toggleDefaultValue: { current: 1, pageSize: 10 },
         toggleOffValue: false,
         inlineAdvanced: true,
+        unwrapInSingleGroup: true,
         columns: [
           {
             key: 'current',
@@ -999,6 +1000,7 @@ export const tableContract: ComponentContract = {
         toggleDefaultValue: { type: 'checkbox' },
         toggleOffValue: null,
         inlineAdvanced: true,
+        unwrapInSingleGroup: true,
         columns: [
           {
             key: 'type',

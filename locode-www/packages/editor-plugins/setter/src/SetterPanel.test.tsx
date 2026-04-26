@@ -1144,6 +1144,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
     expandSetterGroup('行选择');
 
     expect(screen.queryByLabelText('rowSelection')).not.toBeInTheDocument();
+    expect(screen.queryByText('ROWSELECTION')).not.toBeInTheDocument();
     expect(screen.getByRole('switch', { name: '启用rowSelection' })).toHaveAttribute(
       'aria-checked',
       'true',
@@ -1267,7 +1268,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
     expandSetterGroup('分页');
 
     expect(screen.queryByLabelText('pagination')).not.toBeInTheDocument();
-    expect(screen.getByText('PAGINATION')).toBeInTheDocument();
+    expect(screen.queryByText('PAGINATION')).not.toBeInTheDocument();
     expect(screen.getByRole('switch', { name: '启用pagination' })).toHaveAttribute(
       'aria-checked',
       'true',

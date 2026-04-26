@@ -1184,6 +1184,9 @@ function PropsSetter({
                     (openGroupKeys[group.key] ?? Boolean(group.defaultOpen));
                   const summary = getSetterGroupSummary(selectedNode, group, entries);
                   const groupToggle = getSetterGroupToggleControl(selectedNode, entries);
+                  const originalGroupEntryCount =
+                    groupedPropEntries.find((item) => item.group.key === group.key)?.entries
+                      .length ?? entries.length;
                   const toggleGroupOpen = () => {
                     if (groupToggle && !groupToggle.enabled) {
                       return;
@@ -1298,6 +1301,7 @@ function PropsSetter({
                             pluginContext={pluginContext}
                             variableOptions={variableOptions}
                             currentFileId={currentFileId}
+                            singleSetterGroupEntry={originalGroupEntryCount === 1}
                             hiddenCompactObjectToggleKeys={
                               groupToggle ? new Set([groupToggle.propName]) : undefined
                             }
@@ -1400,6 +1404,7 @@ interface PropsGroupProps {
   pluginContext?: PluginContext | undefined;
   variableOptions?: VariableOption[] | undefined;
   currentFileId?: string | undefined;
+  singleSetterGroupEntry?: boolean | undefined;
   hiddenCompactObjectToggleKeys?: ReadonlySet<string> | undefined;
 }
 
@@ -1417,6 +1422,7 @@ function PropsGroup({
   pluginContext,
   variableOptions,
   currentFileId,
+  singleSetterGroupEntry = false,
   hiddenCompactObjectToggleKeys,
 }: PropsGroupProps) {
   const storageAccess = useMemo(
@@ -1432,6 +1438,12 @@ function PropsGroup({
       <div className="flex flex-col gap-2">
         {entries.map(([propName, propMeta]) => {
           const currentValue = getNodePropCurrentValue(selectedNode, propName, propMeta.default);
+          const setterConfig = normalizeSetterConfig(propMeta);
+          const shouldUnwrapCompactObjectWrapper =
+            singleSetterGroupEntry &&
+            setterConfig?.type === 'object' &&
+            setterConfig.layout === 'compactObject' &&
+            setterConfig.unwrapInSingleGroup === true;
           const canReset =
             propMeta.default !== undefined && !isSameValue(currentValue, propMeta.default);
           const isFormItemRulesField =
@@ -1578,6 +1590,7 @@ function PropsGroup({
                   variableOptions={variableOptions}
                   canReset={canReset}
                   hideCompactObjectToggle={hiddenCompactObjectToggleKeys?.has(propName) === true}
+                  unwrapCompactObjectWrapper={shouldUnwrapCompactObjectWrapper}
                   onReset={
                     canReset ? () => onCommit(propName, propMeta, propMeta.default) : undefined
                   }
@@ -1587,7 +1600,6 @@ function PropsGroup({
               </div>
             );
           }
-          const setterConfig = normalizeSetterConfig(propMeta);
           const controlType = resolvePropControlType(propMeta, currentValue);
           const rawValue = drafts[propName] ?? formatValue(currentValue, propMeta.default);
           const error = errors[propName] ?? fieldErrors[propName];
@@ -2324,6 +2336,7 @@ function ContractStructuredField({
   variableOptions,
   canReset,
   hideCompactObjectToggle = false,
+  unwrapCompactObjectWrapper = false,
   onReset,
   onCommit,
 }: {
@@ -2338,6 +2351,7 @@ function ContractStructuredField({
   variableOptions: VariableOption[] | undefined;
   canReset: boolean | undefined;
   hideCompactObjectToggle?: boolean;
+  unwrapCompactObjectWrapper?: boolean;
   onReset: (() => void) | undefined;
   onCommit: (value: unknown) => void;
 }) {
@@ -2628,6 +2642,7 @@ function ContractStructuredField({
         hasToggleOffValue={Object.prototype.hasOwnProperty.call(setter, 'toggleOffValue')}
         inlineAdvanced={setter.inlineAdvanced === true}
         hideToggleControl={hideCompactObjectToggle}
+        unwrapWrapper={unwrapCompactObjectWrapper}
         {...(onReset ? { onReset } : {})}
         onChange={onCommit}
       />
@@ -2938,6 +2953,7 @@ function CompactObjectField({
   hasToggleOffValue = false,
   inlineAdvanced = false,
   hideToggleControl = false,
+  unwrapWrapper = false,
   onReset,
   onChange,
 }: {
@@ -2958,6 +2974,7 @@ function CompactObjectField({
   hasToggleOffValue?: boolean;
   inlineAdvanced?: boolean;
   hideToggleControl?: boolean;
+  unwrapWrapper?: boolean;
   onReset?: () => void;
   onChange: (nextValue: unknown) => void;
 }) {
@@ -2989,6 +3006,8 @@ function CompactObjectField({
     .map((field) => resolveCompactObjectSummary(field, objectValue[field.key]))
     .filter((summary): summary is string => Boolean(summary));
   const lastHiddenResetSignature = useRef<string | undefined>(undefined);
+  const showHeader =
+    !unwrapWrapper || Boolean(canReset && onReset) || (toggleable && !hideToggleControl);
 
   useEffect(() => {
     setFieldDrafts({});
@@ -3400,55 +3419,63 @@ function CompactObjectField({
   };
 
   return (
-    <div className="flex flex-col gap-1.5 rounded border border-border-ide bg-bg-canvas p-1.5">
-      <div className="flex items-center justify-between gap-2 px-0.5">
-        <span
-          title={headingText}
-          className="min-w-0 truncate text-[9.5px] uppercase text-text-secondary"
-        >
-          {headingText}
-        </span>
-        <div className="flex items-center gap-1.5">
-          {canReset && onReset ? (
-            <button
-              type="button"
-              aria-label={`${label}-reset`}
-              onClick={onReset}
-              className="rounded border border-border-ide px-1.5 py-0.5 text-[9px] text-text-secondary hover:bg-bg-activity-bar hover:text-text-primary"
-            >
-              {t('common.reset')}
-            </button>
-          ) : null}
-          {toggleable && !hideToggleControl ? (
-            <button
-              type="button"
-              role="switch"
-              aria-checked={enabled}
-              aria-label={t('compactObject.toggleAriaLabel', { item: label })}
-              title={enabled ? t('compactObject.disable') : t('compactObject.enable')}
-              disabled={readOnly}
-              className={`inline-flex h-[18px] items-center gap-1 rounded border px-1.5 text-[9.5px] leading-none transition-colors ${
-                enabled
-                  ? 'border-primary/30 bg-primary/[0.08] text-primary hover:border-primary/45 hover:bg-primary/[0.12]'
-                  : 'border-border-ide bg-bg-sidebar text-text-secondary hover:border-primary/30 hover:text-text-primary'
-              } disabled:cursor-not-allowed disabled:opacity-60`}
-              onClick={() => {
-                if (enabled) {
-                  setAdvancedOpen(false);
-                  onChange(hasToggleOffValue ? toggleOffValue : undefined);
-                  return;
-                }
-                onChange(toggleDefaultValue ?? propMeta.default ?? {});
-              }}
-            >
-              <span
-                className={`size-1.5 rounded-full ${enabled ? 'bg-primary' : 'bg-text-secondary/40'}`}
-              />
-              <span>{enabled ? t('compactObject.enabled') : t('compactObject.disabled')}</span>
-            </button>
-          ) : null}
+    <div
+      className={
+        unwrapWrapper
+          ? 'flex flex-col gap-1.5'
+          : 'flex flex-col gap-1.5 rounded border border-border-ide bg-bg-canvas p-1.5'
+      }
+    >
+      {showHeader ? (
+        <div className="flex items-center justify-between gap-2 px-0.5">
+          <span
+            title={headingText}
+            className="min-w-0 truncate text-[9.5px] uppercase text-text-secondary"
+          >
+            {headingText}
+          </span>
+          <div className="flex items-center gap-1.5">
+            {canReset && onReset ? (
+              <button
+                type="button"
+                aria-label={`${label}-reset`}
+                onClick={onReset}
+                className="rounded border border-border-ide px-1.5 py-0.5 text-[9px] text-text-secondary hover:bg-bg-activity-bar hover:text-text-primary"
+              >
+                {t('common.reset')}
+              </button>
+            ) : null}
+            {toggleable && !hideToggleControl ? (
+              <button
+                type="button"
+                role="switch"
+                aria-checked={enabled}
+                aria-label={t('compactObject.toggleAriaLabel', { item: label })}
+                title={enabled ? t('compactObject.disable') : t('compactObject.enable')}
+                disabled={readOnly}
+                className={`inline-flex h-[18px] items-center gap-1 rounded border px-1.5 text-[9.5px] leading-none transition-colors ${
+                  enabled
+                    ? 'border-primary/30 bg-primary/[0.08] text-primary hover:border-primary/45 hover:bg-primary/[0.12]'
+                    : 'border-border-ide bg-bg-sidebar text-text-secondary hover:border-primary/30 hover:text-text-primary'
+                } disabled:cursor-not-allowed disabled:opacity-60`}
+                onClick={() => {
+                  if (enabled) {
+                    setAdvancedOpen(false);
+                    onChange(hasToggleOffValue ? toggleOffValue : undefined);
+                    return;
+                  }
+                  onChange(toggleDefaultValue ?? propMeta.default ?? {});
+                }}
+              >
+                <span
+                  className={`size-1.5 rounded-full ${enabled ? 'bg-primary' : 'bg-text-secondary/40'}`}
+                />
+                <span>{enabled ? t('compactObject.enabled') : t('compactObject.disabled')}</span>
+              </button>
+            ) : null}
+          </div>
         </div>
-      </div>
+      ) : null}
       {enabled ? (
         <div className="grid grid-cols-2 gap-1.5">{primaryFields.map(renderField)}</div>
       ) : null}
