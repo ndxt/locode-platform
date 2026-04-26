@@ -132,11 +132,18 @@ export const tableExpandableShape: Record<string, ContractProp> = {
 export const rowSelectionShape: Record<string, ContractProp> = {
   align: {
     type: 'enum',
-    enum: ['left', 'center', 'right'],
+    enum: [
+      { value: 'left', label: '左' },
+      { value: 'center', label: '中' },
+      { value: 'right', label: '右' },
+    ],
   },
   type: {
     type: 'enum',
-    enum: ['checkbox', 'radio'],
+    enum: [
+      { value: 'checkbox', label: '多选' },
+      { value: 'radio', label: '单选' },
+    ],
   },
   selectedRowKeys: {
     type: 'array',
@@ -1003,15 +1010,14 @@ export const tableContract: ComponentContract = {
         unwrapInSingleGroup: true,
         columns: [
           {
-            key: 'type',
-            label: '类型',
+            key: 'columnTitle',
+            label: '标题',
             prop: {
-              type: 'enum',
-              enum: ['checkbox', 'radio'],
-              default: 'checkbox',
-              description: '选择类型，checkbox 为多选，radio 为单选。',
+              type: 'any',
+              allowExpression: true,
+              setter: 'text',
+              description: '自定义选择框列表头内容。',
             },
-            summary: { hideDefault: true },
           },
           {
             key: 'selectedRowKeys',
@@ -1025,12 +1031,28 @@ export const tableContract: ComponentContract = {
             summary: true,
           },
           {
+            key: 'type',
+            label: '类型',
+            prop: {
+              type: 'enum',
+              enum: [
+                { value: 'checkbox', label: '多选' },
+                { value: 'radio', label: '单选' },
+              ],
+              default: 'checkbox',
+              setter: { type: 'enum', hideDefaultOption: true },
+              description: '选择类型，checkbox 为多选，radio 为单选。',
+            },
+            summary: { hideDefault: true },
+          },
+          {
             key: 'columnWidth',
             label: '列宽',
             placement: 'advanced',
             summary: { prefix: 'w:' },
             prop: {
-              type: 'any',
+              type: 'number',
+              default: 32,
               allowExpression: true,
               description: '选择框列的宽度。',
             },
@@ -1042,8 +1064,13 @@ export const tableContract: ComponentContract = {
             summary: true,
             prop: {
               type: 'enum',
-              enum: ['left', 'center', 'right'],
+              enum: [
+                { value: 'left', label: '左' },
+                { value: 'center', label: '中' },
+                { value: 'right', label: '右' },
+              ],
               default: 'left',
+              setter: { type: 'enum', hideDefaultOption: true },
               description: '选择框列内容的对齐方式。',
             },
           },
@@ -1093,85 +1120,6 @@ export const tableContract: ComponentContract = {
               allowExpression: true,
               default: false,
               description: '是否隐藏表头全选框和自定义选择项。',
-            },
-          },
-          {
-            key: 'defaultSelectedRowKeys',
-            label: '默认选中键',
-            placement: 'advanced',
-            prop: {
-              type: 'any',
-              allowExpression: true,
-              setter: 'expression',
-              description: '非受控选择的默认选中行 key 数组。',
-            },
-          },
-          {
-            key: 'selections',
-            label: '选择菜单',
-            placement: 'advanced',
-            summary: true,
-            prop: {
-              type: 'any',
-              allowExpression: true,
-              setter: 'textarea',
-              description: '自定义表头选择菜单；设为 true 时使用默认选择项。',
-            },
-          },
-          {
-            key: 'columnTitle',
-            label: '列标题',
-            placement: 'advanced',
-            prop: {
-              type: 'any',
-              allowExpression: true,
-              setter: 'textarea',
-              description: '自定义选择框列表头内容。',
-            },
-          },
-          {
-            key: 'getCheckboxProps',
-            label: '选择属性',
-            placement: 'advanced',
-            summary: true,
-            prop: {
-              type: 'any',
-              allowExpression: true,
-              setter: 'textarea',
-              description: '为每一行选择框动态返回 disabled、name 等属性。',
-            },
-          },
-          {
-            key: 'getTitleCheckboxProps',
-            label: '表头选择属性',
-            placement: 'advanced',
-            prop: {
-              type: 'any',
-              allowExpression: true,
-              setter: 'textarea',
-              description: '为表头选择框动态返回属性。',
-            },
-          },
-          {
-            key: 'renderCell',
-            label: '渲染选择框',
-            placement: 'advanced',
-            prop: {
-              type: 'any',
-              allowExpression: true,
-              setter: 'textarea',
-              description: '自定义选择框单元格渲染，可包裹 Tooltip 或其他内容。',
-            },
-          },
-          {
-            key: 'onCell',
-            label: '单元格属性',
-            placement: 'advanced',
-            prop: {
-              type: 'any',
-              allowExpression: true,
-              setter: 'textarea',
-              description: '为选择列单元格动态返回属性。',
             },
           },
         ],

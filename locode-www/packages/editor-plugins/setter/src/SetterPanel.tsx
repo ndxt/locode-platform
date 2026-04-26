@@ -3137,32 +3137,36 @@ function CompactObjectField({
       const selectedOption = options.find((option) =>
         areEnumValuesEqual(option.rawValue, fieldValue),
       );
+      const hideDefaultOption = normalizeSetterConfig(field.prop)?.hideDefaultOption === true;
       const canUseSegmented =
         options.length > 0 &&
         options.length <= 4 &&
         options.every((option) => option.label.length <= 8 && !option.groupLabel);
       if (canUseSegmented) {
-        const isDefaultSelected = selectedOption === undefined && fieldValue === undefined;
+        const isDefaultSelected =
+          !hideDefaultOption && selectedOption === undefined && fieldValue === undefined;
         return (
           <div
             role="radiogroup"
             aria-label={ariaLabel}
             className="flex h-6 min-w-0 rounded border border-border-ide bg-bg-canvas p-0.5"
           >
-            <button
-              type="button"
-              role="radio"
-              aria-checked={isDefaultSelected}
-              disabled={readOnly}
-              className={`min-w-0 flex-1 rounded px-1.5 text-[10.5px] leading-4 transition-colors ${
-                isDefaultSelected
-                  ? 'bg-primary text-white'
-                  : 'text-text-secondary hover:bg-text-primary/[0.06] hover:text-text-primary'
-              } disabled:cursor-not-allowed disabled:opacity-60`}
-              onClick={() => commitFieldValue(field, undefined)}
-            >
-              {t('compactObject.defaultOption')}
-            </button>
+            {!hideDefaultOption ? (
+              <button
+                type="button"
+                role="radio"
+                aria-checked={isDefaultSelected}
+                disabled={readOnly}
+                className={`min-w-0 flex-1 rounded px-1.5 text-[10.5px] leading-4 transition-colors ${
+                  isDefaultSelected
+                    ? 'bg-primary text-white'
+                    : 'text-text-secondary hover:bg-text-primary/[0.06] hover:text-text-primary'
+                } disabled:cursor-not-allowed disabled:opacity-60`}
+                onClick={() => commitFieldValue(field, undefined)}
+              >
+                {t('compactObject.defaultOption')}
+              </button>
+            ) : null}
             {options.map((option) => {
               const selected = areEnumValuesEqual(option.rawValue, fieldValue);
               return (
@@ -3202,7 +3206,9 @@ function CompactObjectField({
           }}
           className={`${SETTER_SELECT_CONTROL_CLASS} w-full min-w-0 border-border-ide focus:border-primary/50 focus:ring-primary/20`}
         >
-          <option value="">{t('compactObject.defaultOption')}</option>
+          {!hideDefaultOption ? (
+            <option value="">{t('compactObject.defaultOption')}</option>
+          ) : null}
           {options.map((option) => (
             <option key={option.domValue} value={option.domValue} disabled={option.disabled}>
               {option.label}

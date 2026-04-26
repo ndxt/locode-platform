@@ -1113,7 +1113,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
     expect(screen.getAllByText('属性值必须是object JSON')).toHaveLength(1);
   });
 
-  it('Table.rowSelection 使用紧凑对象配置并保留高级函数配置', () => {
+  it('Table.rowSelection 使用紧凑对象配置并隐藏低频高级项', () => {
     const onPatchProps = vi.fn();
     const selectedNode: SchemaNode = {
       id: 'table-1',
@@ -1122,7 +1122,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
         rowSelection: {
           type: 'checkbox',
           selectedRowKeys: '{{ state.selectedRowKeys }}',
-          columnWidth: 48,
+          columnTitle: 'aaaa',
           getCheckboxProps: {
             type: 'JSFunction',
             params: ['record'],
@@ -1151,31 +1151,44 @@ describe('SetterPanel/Props contract-driven controls', () => {
     );
     const typeGroup = screen.getByRole('radiogroup', { name: 'rowSelection 类型' });
     expect(typeGroup).toBeInTheDocument();
+    expect(within(typeGroup).queryByRole('radio', { name: '默认' })).not.toBeInTheDocument();
+    expect(within(typeGroup).getByText('多选').closest('button')).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    const titleInput = screen.getByLabelText('rowSelection 标题');
+    expect(titleInput.tagName).toBe('INPUT');
+    expect(titleInput).toHaveValue('aaaa');
     expect(screen.getByLabelText('rowSelection 选中键')).toHaveTextContent('state.selectedRowKeys');
-    expect(screen.getByLabelText('rowSelection 列宽')).toHaveValue('48');
+    expect(screen.getByLabelText('rowSelection 列宽')).toHaveValue(32);
+    const alignGroup = screen.getByRole('radiogroup', { name: 'rowSelection 对齐' });
+    expect(within(alignGroup).queryByRole('radio', { name: '默认' })).not.toBeInTheDocument();
+    expect(within(alignGroup).getByText('左').closest('button')).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    expect(screen.queryByLabelText('rowSelection 默认选中键')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('rowSelection 选择菜单')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('rowSelection 选择属性')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('rowSelection 表头选择属性')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('rowSelection 渲染选择框')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('rowSelection 单元格属性')).not.toBeInTheDocument();
     expect(
       screen.queryByRole('button', { name: '展开rowSelection高级配置' }),
     ).not.toBeInTheDocument();
 
-    fireEvent.click(within(typeGroup).getByRole('radio', { name: 'radio' }));
+    fireEvent.click(within(typeGroup).getByRole('radio', { name: '单选' }));
     let lastPatch = onPatchProps.mock.calls.at(-1)?.[0] as Record<string, unknown>;
     expect(lastPatch.rowSelection).toEqual(
       expect.objectContaining({
         type: 'radio',
         selectedRowKeys: '{{ state.selectedRowKeys }}',
-      }),
-    );
-
-    const checkboxPropsEditor = screen.getByLabelText('rowSelection 选择属性');
-    fireEvent.change(checkboxPropsEditor, {
-      target: { value: '{"disabled":true}' },
-    });
-    fireEvent.blur(checkboxPropsEditor);
-
-    lastPatch = onPatchProps.mock.calls.at(-1)?.[0] as Record<string, unknown>;
-    expect(lastPatch.rowSelection).toEqual(
-      expect.objectContaining({
-        getCheckboxProps: { disabled: true },
+        columnTitle: 'aaaa',
+        getCheckboxProps: {
+          type: 'JSFunction',
+          params: ['record'],
+          body: 'return { disabled: record.disabled };',
+        },
       }),
     );
   });

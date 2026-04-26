@@ -114,6 +114,7 @@ export interface ContractPropSetterConfig {
   toggleOffValue?: unknown;
   inlineAdvanced?: boolean;
   unwrapInSingleGroup?: boolean;
+  hideDefaultOption?: boolean;
   dependsOn?: string;
   enumListSelectionMode?: 'multiple' | 'singlePerGroup';
   objectModeValue?: unknown;
