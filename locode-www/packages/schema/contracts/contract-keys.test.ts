@@ -75,4 +75,44 @@ describe('contract-keys snapshot', () => {
     expect(props.sticky?.setterGroup).toBe('advanced');
     expect(props.expandable?.setterGroup).toBe('advanced');
   });
+
+  it('Table visible setter props include descriptions for help tooltips', () => {
+    const tableProps = contractPropsToRecord(builtinContractMap.Table.props);
+    const setterProps = [
+      'rowKey',
+      'dataSource',
+      'columns',
+      'loading',
+      'bordered',
+      'size',
+      'showHeader',
+      'rowHoverable',
+      'tableLayout',
+      'virtual',
+      'sortDirections',
+      'showSorterTooltip',
+      'scroll',
+      'sticky',
+      'expandable',
+      'pagination',
+      'rowSelection',
+      'classNames',
+      'styles',
+      'locale',
+      'components',
+      'title',
+      'footer',
+      'summary',
+      'rowClassName',
+      'getPopupContainer',
+      'editable',
+    ];
+
+    for (const propName of setterProps) {
+      expect(
+        tableProps[propName]?.description,
+        `Table.${propName} should have a help description`,
+      ).toBeTruthy();
+    }
+  });
 });
