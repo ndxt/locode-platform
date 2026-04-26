@@ -315,12 +315,12 @@ const SETTER_CONTROL_CLASS =
   'h-6 rounded border px-2 text-[12px] font-normal leading-4 text-text-primary focus:outline-none focus:ring-1';
 const SETTER_TEXT_CONTROL_CLASS = `${SETTER_CONTROL_CLASS} bg-bg-canvas`;
 const SETTER_SELECT_CONTROL_CLASS = `${SETTER_CONTROL_CLASS} bg-bg-canvas appearance-none`;
-const SETTER_GROUP_FILTERS: Array<{ key: SetterGroupFilter; label: string }> = [
-  { key: 'all', label: '全部' },
-  { key: 'data', label: '数据' },
-  { key: 'style', label: '样式' },
-  { key: 'interaction', label: '交互' },
-  { key: 'advanced', label: '高级' },
+const SETTER_GROUP_FILTERS: Array<{ key: SetterGroupFilter; label: string; icon: string }> = [
+  { key: 'all', label: '全部', icon: 'SlidersHorizontal' },
+  { key: 'data', label: '数据', icon: 'Box' },
+  { key: 'style', label: '样式', icon: 'Palette' },
+  { key: 'interaction', label: '交互', icon: 'MousePointer2' },
+  { key: 'advanced', label: '高级', icon: 'Shield' },
 ];
 const TABLE_VISUAL_STYLE_KEYS = new Set([
   'bordered',
@@ -696,6 +696,8 @@ function getSetterGroupIcon(icon: string | undefined) {
       return Palette;
     case 'Shield':
       return Shield;
+    case 'SlidersHorizontal':
+      return SlidersHorizontal;
     default:
       return Box;
   }
@@ -1162,21 +1164,26 @@ function PropsSetter({
                     </button>
                   </div>
                   <div className="flex min-w-0 flex-wrap items-center gap-1">
-                    {SETTER_GROUP_FILTERS.map((filter) => (
-                      <button
-                        key={filter.key}
-                        type="button"
-                        aria-pressed={activeGroupFilter === filter.key}
-                        onClick={() => setActiveGroupFilter(filter.key)}
-                        className={`h-6 rounded-full border px-3 text-[11px] transition-colors ${
-                          activeGroupFilter === filter.key
-                            ? 'border-primary/40 bg-primary/10 text-primary'
-                            : 'border-border-ide bg-bg-sidebar text-text-secondary hover:border-primary/30 hover:text-text-primary'
-                        }`}
-                      >
-                        {filter.label}
-                      </button>
-                    ))}
+                    {SETTER_GROUP_FILTERS.map((filter) => {
+                      const Icon = getSetterGroupIcon(filter.icon);
+
+                      return (
+                        <button
+                          key={filter.key}
+                          type="button"
+                          aria-pressed={activeGroupFilter === filter.key}
+                          onClick={() => setActiveGroupFilter(filter.key)}
+                          className={`inline-flex h-6 items-center gap-1 rounded-full border px-2.5 text-[11px] transition-colors ${
+                            activeGroupFilter === filter.key
+                              ? 'border-primary/40 bg-primary/10 text-primary'
+                              : 'border-border-ide bg-bg-sidebar text-text-secondary hover:border-primary/30 hover:text-text-primary'
+                          }`}
+                        >
+                          <Icon size={12} className="shrink-0" />
+                          <span>{filter.label}</span>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
 
