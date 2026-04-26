@@ -288,21 +288,37 @@ export const tableContract: ComponentContract = {
         emptyLabel: '暂无列，点击新增创建。',
         rowTemplate: { title: '列', field: 'field' },
         columns: [
-          { key: 'title', label: '标题', prop: { type: 'string', default: '' } },
-          { key: 'field', label: '字段', prop: { type: 'string', default: '' } },
+          {
+            key: 'title',
+            label: '标题',
+            prop: { type: 'string', default: '', description: '列标题显示内容。' },
+          },
+          {
+            key: 'field',
+            label: '字段',
+            prop: {
+              type: 'string',
+              default: '',
+              description: '绑定数据字段，普通数据列编辑后写入 dataIndex。',
+            },
+          },
           {
             key: 'width',
             label: '宽度',
             placement: 'advanced',
             summary: { prefix: 'w:' },
-            prop: { type: 'any' },
+            prop: { type: 'any', description: '列宽，支持数字或字符串宽度。' },
           },
           {
             key: 'minWidth',
             label: '最小宽度',
             placement: 'advanced',
             summary: { prefix: 'min:' },
-            prop: { type: 'number', allowExpression: true },
+            prop: {
+              type: 'number',
+              allowExpression: true,
+              description: '列最小宽度，仅在 tableLayout 为 auto 时生效。',
+            },
           },
           {
             key: 'align',
@@ -311,6 +327,7 @@ export const tableContract: ComponentContract = {
             summary: true,
             prop: {
               type: 'enum',
+              description: '列内容对齐方式。',
               enum: [
                 { value: 'left', label: '左' },
                 { value: 'center', label: '中' },
@@ -325,6 +342,7 @@ export const tableContract: ComponentContract = {
             summary: { prefix: 'fixed:' },
             prop: {
               type: 'enum',
+              description: '固定列到左侧或右侧。',
               enum: [
                 { value: 'left', label: '左' },
                 { value: 'right', label: '右' },
@@ -337,14 +355,24 @@ export const tableContract: ComponentContract = {
             label: '隐藏',
             placement: 'advanced',
             summary: { hideDefault: true },
-            prop: { type: 'boolean', default: false, allowExpression: true },
+            prop: {
+              type: 'boolean',
+              default: false,
+              allowExpression: true,
+              description: '是否隐藏该列。',
+            },
           },
           {
             key: 'ellipsis',
             label: '省略',
             placement: 'advanced',
             summary: { hideDefault: true },
-            prop: { type: 'boolean', default: false, allowExpression: true },
+            prop: {
+              type: 'boolean',
+              default: false,
+              allowExpression: true,
+              description: '内容过长时是否省略。',
+            },
           },
         ],
       },
@@ -365,7 +393,11 @@ export const tableContract: ComponentContract = {
     },
     size: {
       type: 'enum',
-      enum: ['small', 'middle', 'large'],
+      enum: [
+        { value: 'small', label: '小' },
+        { value: 'middle', label: '中' },
+        { value: 'large', label: '大' },
+      ],
       allowExpression: true,
       description: '表格尺寸，影响单元格间距和整体密度。',
       setterGroup: 'visual',
@@ -386,7 +418,10 @@ export const tableContract: ComponentContract = {
     },
     tableLayout: {
       type: 'enum',
-      enum: ['auto', 'fixed'],
+      enum: [
+        { value: 'auto', label: '自动' },
+        { value: 'fixed', label: '固定' },
+      ],
       allowExpression: true,
       description: '表格元素的 table-layout 属性',
       setterGroup: 'visual',

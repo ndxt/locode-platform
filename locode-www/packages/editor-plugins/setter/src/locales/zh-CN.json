@@ -207,6 +207,15 @@
       "M": "消息触发",
       "S": "子路由"
     },
+    "size": {
+      "small": "小",
+      "middle": "中",
+      "large": "大"
+    },
+    "tableLayout": {
+      "auto": "自动",
+      "fixed": "固定"
+    },
     "logLevel": {
       "1": "错误日志",
       "3": "信息日志",
@@ -541,6 +550,16 @@
     "dragAriaLabel": "拖动列{{index}}排序",
     "deleteColumnAriaLabel": "删除列{{index}}",
     "deleteConfirm": "确定删除列{{index}}吗？"
+  },
+  "columnDescriptions": {
+    "title": "列标题显示内容。",
+    "field": "绑定数据字段，普通数据列编辑后写入 dataIndex。",
+    "width": "列宽，支持数字或字符串宽度。",
+    "minWidth": "列最小宽度，仅在 tableLayout 为 auto 时生效。",
+    "align": "列内容对齐方式。",
+    "fixed": "固定列到左侧或右侧。",
+    "hidden": "是否隐藏该列。",
+    "ellipsis": "内容过长时是否省略。"
   },
   "compactList": {
     "add": "新增",

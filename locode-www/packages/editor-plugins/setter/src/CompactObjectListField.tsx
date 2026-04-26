@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { PointerEvent as ReactPointerEvent } from 'react';
 import type { ContractEnumOption, ContractProp, ContractPropSetterColumn } from '@shenbi/schema';
 import { useTranslation } from '@shenbi/i18n';
-import { ChevronDown, GripVertical, Plus, Trash2 } from 'lucide-react';
+import { ChevronDown, CircleHelp, GripVertical, Plus, Trash2 } from 'lucide-react';
 
 export type CompactObjectListRow = Record<string, unknown>;
 
@@ -1041,14 +1041,30 @@ export function CompactObjectListField({
                   className="mt-0.5 grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] gap-1 rounded border border-border-ide/70 bg-bg-canvas/80 p-1.5"
                   style={{ gridColumn: '1 / -1' }}
                 >
-                  {advancedColumns.map((column) => (
-                    <label key={column.key} className="flex min-w-0 flex-col gap-0.5">
-                      <span className="truncate text-[10px] leading-4 text-text-secondary">
-                        {getColumnLabel(column)}
-                      </span>
-                      <div className="min-w-0 flex-1">{renderControl(row, index, column)}</div>
-                    </label>
-                  ))}
+                  {advancedColumns.map((column) => {
+                    const description = column.prop.description;
+
+                    return (
+                      <label key={column.key} className="flex min-w-0 flex-col gap-0.5">
+                        <span
+                          title={column.key}
+                          className="flex min-w-0 items-center gap-1 text-[10px] leading-4 text-text-secondary"
+                        >
+                          <span className="truncate">{getColumnLabel(column)}</span>
+                          {description ? (
+                            <span
+                              title={description}
+                              aria-label={description}
+                              className="shrink-0 cursor-help text-text-muted"
+                            >
+                              <CircleHelp size={10} />
+                            </span>
+                          ) : null}
+                        </span>
+                        <div className="min-w-0 flex-1">{renderControl(row, index, column)}</div>
+                      </label>
+                    );
+                  })}
                 </div>
               ) : null}
 

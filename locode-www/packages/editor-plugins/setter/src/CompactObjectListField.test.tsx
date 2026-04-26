@@ -20,7 +20,7 @@ const columns: ContractPropSetterColumn[] = [
     label: '宽度',
     placement: 'advanced',
     summary: { prefix: 'w:' },
-    prop: { type: 'number' },
+    prop: { type: 'number', description: '项目宽度。' },
   },
   {
     key: 'disabled',
@@ -57,6 +57,9 @@ describe('CompactObjectListField', () => {
     expect(onChange.mock.calls.at(-1)?.[0][0]).toEqual(expect.objectContaining({ label: '选项B' }));
 
     fireEvent.click(screen.getByRole('button', { name: '展开选项A高级配置' }));
+    expect(screen.getByTitle('width')).toBeInTheDocument();
+    expect(screen.getByTitle('项目宽度。')).toBeInTheDocument();
+
     const widthInput = screen.getByLabelText('选项A 宽度');
     fireEvent.change(widthInput, { target: { value: '160' } });
     fireEvent.blur(widthInput);

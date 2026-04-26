@@ -207,6 +207,15 @@
       "M": "Message Trigger",
       "S": "Sub Route"
     },
+    "size": {
+      "small": "Small",
+      "middle": "Middle",
+      "large": "Large"
+    },
+    "tableLayout": {
+      "auto": "Auto",
+      "fixed": "Fixed"
+    },
     "logLevel": {
       "1": "Error",
       "3": "Info",
@@ -541,6 +550,16 @@
     "dragAriaLabel": "Drag column {{index}} to reorder",
     "deleteColumnAriaLabel": "Delete column {{index}}",
     "deleteConfirm": "Delete column {{index}}?"
+  },
+  "columnDescriptions": {
+    "title": "Column header display content.",
+    "field": "Bound data field. Regular data columns write to dataIndex after editing.",
+    "width": "Column width, supports number or string width.",
+    "minWidth": "Column minimum width, only takes effect when tableLayout is auto.",
+    "align": "Column content alignment.",
+    "fixed": "Fix the column to the left or right.",
+    "hidden": "Whether to hide this column.",
+    "ellipsis": "Whether to ellipsis overflow content."
   },
   "compactList": {
     "add": "Add",

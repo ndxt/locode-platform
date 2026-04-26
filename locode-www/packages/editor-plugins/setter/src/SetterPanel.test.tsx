@@ -2047,6 +2047,63 @@ describe('SetterPanel/Props contract-driven controls', () => {
     expect(screen.queryByLabelText('scroll 横向滚动')).not.toBeInTheDocument();
   });
 
+  it('Table.visual 使用紧凑开关和分段按钮布局', () => {
+    const onPatchProps = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'table-visual',
+      component: 'Table',
+      props: {
+        bordered: true,
+        size: 'middle',
+        showHeader: true,
+        rowHoverable: false,
+        tableLayout: 'fixed',
+      },
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={tableContract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+      />,
+    );
+
+    expandSetterGroup('视觉样式');
+
+    expect(screen.getByTestId('table-visual-style-field')).toBeInTheDocument();
+    expect(screen.getByTitle('bordered')).toBeInTheDocument();
+    expect(screen.getByTitle('size')).toBeInTheDocument();
+    expect(screen.getByTitle('tableLayout')).toBeInTheDocument();
+
+    expect(screen.getByRole('switch', { name: '边框' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    expect(screen.getByRole('switch', { name: '行悬停' })).toHaveAttribute(
+      'aria-checked',
+      'false',
+    );
+
+    const sizeGroup = screen.getByRole('radiogroup', { name: '尺寸' });
+    expect(within(sizeGroup).getByRole('radio', { name: '中' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    const layoutGroup = screen.getByRole('radiogroup', { name: '表格布局' });
+    expect(within(layoutGroup).getByRole('radio', { name: '固定' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+
+    fireEvent.click(within(sizeGroup).getByRole('radio', { name: '小' }));
+    expect(onPatchProps).toHaveBeenLastCalledWith({ size: 'small' });
+
+    fireEvent.click(screen.getByRole('switch', { name: '行悬停' }));
+    expect(onPatchProps).toHaveBeenLastCalledWith({ rowHoverable: true });
+  });
+
   it('Table 分组支持搜索匹配字段和分组名', () => {
     const selectedNode: SchemaNode = {
       id: 'table-search',
@@ -2365,6 +2422,8 @@ describe('SetterPanel/Props contract-driven controls', () => {
     expect(screen.queryByText('fixed:left')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: '展开列1高级配置' }));
+    expect(screen.getByTitle('width')).toBeInTheDocument();
+    expect(screen.getByTitle('列宽，支持数字或字符串宽度。')).toBeInTheDocument();
     expect(screen.getByLabelText('列1 固定')).toBeInTheDocument();
     expect(screen.getByLabelText('列1 隐藏')).toBeInTheDocument();
     expect(screen.getByLabelText('列1 省略')).toHaveAttribute('role', 'switch');

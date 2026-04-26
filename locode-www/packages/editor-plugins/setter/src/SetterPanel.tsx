@@ -322,6 +322,15 @@ const SETTER_GROUP_FILTERS: Array<{ key: SetterGroupFilter; label: string }> = [
   { key: 'interaction', label: '交互' },
   { key: 'advanced', label: '高级' },
 ];
+const TABLE_VISUAL_STYLE_KEYS = new Set([
+  'bordered',
+  'size',
+  'showHeader',
+  'rowHoverable',
+  'tableLayout',
+]);
+const TABLE_VISUAL_SWITCH_KEYS = new Set(['bordered', 'showHeader', 'rowHoverable']);
+const TABLE_VISUAL_SEGMENTED_KEYS = new Set(['size', 'tableLayout']);
 
 function BooleanSwitch({
   ariaLabel,
@@ -1431,6 +1440,25 @@ function PropsGroup({
   );
   const parentProps = useMemo(() => getNodePropsForVisibility(selectedNode), [selectedNode]);
   const documentValues = schema ? (schema as unknown as Record<string, unknown>) : undefined;
+  const isTableVisualStyleGroup =
+    selectedNode.component === 'Table' &&
+    entries.length > 0 &&
+    entries.every(([propName]) => TABLE_VISUAL_STYLE_KEYS.has(propName));
+
+  if (isTableVisualStyleGroup) {
+    return (
+      <TableVisualStyleField
+        entries={entries}
+        selectedNode={selectedNode}
+        schema={schema}
+        drafts={drafts}
+        errors={errors}
+        fieldErrors={fieldErrors}
+        onChangeDraft={onChangeDraft}
+        onCommit={onCommit}
+      />
+    );
+  }
 
   return (
     <div className="flex flex-col gap-2">
@@ -1642,6 +1670,229 @@ function PropsGroup({
           );
         })}
       </div>
+    </div>
+  );
+}
+
+function getVisualEnumOptions(
+  t: ReturnType<typeof useTranslation>['t'],
+  propName: string,
+  propMeta: ContractProp,
+): SelectOption[] {
+  return Array.isArray(propMeta.enum)
+    ? propMeta.enum.flatMap((item) => {
+        if (isContractEnumOption(item)) {
+          const rawValue = item.value;
+          const fallbackLabel = item.label ?? String(rawValue);
+          return [
+            {
+              domValue: encodeEnumDomValue(rawValue),
+              rawValue,
+              label: t(`propEnumLabels.${propName}.${String(rawValue)}`, fallbackLabel),
+              ...(item.disabled === true ? { disabled: true } : {}),
+            },
+          ];
+        }
+        if (isEnumPrimitiveValue(item)) {
+          return [
+            {
+              domValue: encodeEnumDomValue(item),
+              rawValue: item,
+              label: t(`propEnumLabels.${propName}.${String(item)}`, String(item)),
+            },
+          ];
+        }
+        return [];
+      })
+    : [];
+}
+
+function TableVisualFieldLabel({
+  propName,
+  propMeta,
+}: {
+  propName: string;
+  propMeta: ContractProp;
+}) {
+  const { t } = useTranslation('pluginSetter');
+  const displayLabel = getPropSearchLabel(t, propName);
+  return (
+    <span
+      title={propName}
+      className="flex min-w-0 items-center gap-1 truncate text-[10.5px] leading-4 text-text-secondary"
+    >
+      <span className="truncate">{displayLabel}</span>
+      {propMeta.description ? (
+        <span
+          title={t(`propDescriptions.${propName}`, propMeta.description)}
+          className="shrink-0 cursor-help text-text-muted"
+        >
+          <CircleHelp size={10} />
+        </span>
+      ) : null}
+    </span>
+  );
+}
+
+function TableVisualStyleField({
+  entries,
+  selectedNode,
+  schema,
+  drafts,
+  errors,
+  fieldErrors,
+  onChangeDraft,
+  onCommit,
+}: {
+  entries: PropEntry[];
+  selectedNode: SchemaNode;
+  schema?: PageSchema | undefined;
+  drafts: Record<string, string>;
+  errors: Record<string, string | undefined>;
+  fieldErrors?: Record<string, string | undefined> | undefined;
+  onChangeDraft: (propName: string, next: string) => void;
+  onCommit: (propName: string, propMeta: ContractProp, next: unknown) => void;
+}) {
+  const { t } = useTranslation('pluginSetter');
+  const switchEntries = entries.filter(([propName]) => TABLE_VISUAL_SWITCH_KEYS.has(propName));
+  const segmentedEntries = entries.filter(([propName]) =>
+    TABLE_VISUAL_SEGMENTED_KEYS.has(propName),
+  );
+  const fallbackEntries = entries.filter(([propName, propMeta]) => {
+    if (!TABLE_VISUAL_STYLE_KEYS.has(propName)) {
+      return true;
+    }
+    const currentValue = getNodePropCurrentValue(selectedNode, propName, propMeta.default);
+    return shouldUseExpressionEditor(propMeta, currentValue);
+  });
+  const visibleSwitchEntries = switchEntries.filter(([propName, propMeta]) => {
+    const currentValue = getNodePropCurrentValue(selectedNode, propName, propMeta.default);
+    return !shouldUseExpressionEditor(propMeta, currentValue);
+  });
+  const visibleSegmentedEntries = segmentedEntries.filter(([propName, propMeta]) => {
+    const currentValue = getNodePropCurrentValue(selectedNode, propName, propMeta.default);
+    return !shouldUseExpressionEditor(propMeta, currentValue);
+  });
+
+  const renderFallbackField = ([propName, propMeta]: PropEntry) => {
+    const currentValue = getNodePropCurrentValue(selectedNode, propName, propMeta.default);
+    const controlType = resolvePropControlType(propMeta, currentValue);
+    const rawValue = drafts[propName] ?? formatValue(currentValue, propMeta.default);
+    const error = errors[propName] ?? fieldErrors?.[propName];
+    const setterConfig = normalizeSetterConfig(propMeta);
+    const canReset = propMeta.default !== undefined && !isSameValue(currentValue, propMeta.default);
+    return (
+      <div key={propName} className="flex flex-col gap-1">
+        <PropertyField
+          label={propName}
+          propKey={propName}
+          value={
+            controlType === 'checkbox'
+              ? Boolean(currentValue)
+              : controlType === 'select'
+                ? (currentValue ?? propMeta.default ?? '')
+                : rawValue
+          }
+          schema={schema}
+          isExpression={shouldUseExpressionEditor(propMeta, currentValue)}
+          controlType={controlType}
+          {...(setterConfig ? { setterConfig } : {})}
+          canReset={canReset}
+          readOnly={Boolean(setterConfig?.readOnly)}
+          onReset={() => onCommit(propName, propMeta, propMeta.default)}
+          options={propMeta.enum}
+          {...(propMeta.description ? { description: propMeta.description } : {})}
+          {...(propMeta.required ? { required: true } : {})}
+          {...(error ? { error } : {})}
+          onChange={(next) => {
+            if (typeof next === 'string') {
+              onChangeDraft(propName, next);
+            }
+          }}
+          onCommit={(next) => onCommit(propName, propMeta, next)}
+        />
+      </div>
+    );
+  };
+
+  return (
+    <div className="flex flex-col gap-2" data-testid="table-visual-style-field">
+      {visibleSwitchEntries.length > 0 ? (
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(112px,1fr))] gap-1.5">
+          {visibleSwitchEntries.map(([propName, propMeta]) => {
+            const currentValue = getNodePropCurrentValue(selectedNode, propName, propMeta.default);
+            const checked = Boolean(currentValue);
+            const error = errors[propName] ?? fieldErrors?.[propName];
+            return (
+              <div
+                key={propName}
+                className={`flex min-h-[44px] min-w-0 items-center justify-between gap-2 rounded border px-2 py-1.5 transition-colors ${
+                  checked
+                    ? 'border-primary/25 bg-primary/[0.04]'
+                    : 'border-border-ide bg-bg-sidebar'
+                } ${error ? 'ring-1 ring-red-400/70' : ''}`}
+              >
+                <TableVisualFieldLabel propName={propName} propMeta={propMeta} />
+                <BooleanSwitch
+                  ariaLabel={getPropSearchLabel(t, propName)}
+                  checked={checked}
+                  hasError={Boolean(error)}
+                  onChange={(nextChecked) => onCommit(propName, propMeta, nextChecked)}
+                />
+              </div>
+            );
+          })}
+        </div>
+      ) : null}
+
+      {visibleSegmentedEntries.length > 0 ? (
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(150px,1fr))] gap-2">
+          {visibleSegmentedEntries.map(([propName, propMeta]) => {
+            const currentValue = getNodePropCurrentValue(selectedNode, propName, propMeta.default);
+            const options = getVisualEnumOptions(t, propName, propMeta);
+            const error = errors[propName] ?? fieldErrors?.[propName];
+            return (
+              <div key={propName} className="flex min-w-0 flex-col gap-1">
+                <TableVisualFieldLabel propName={propName} propMeta={propMeta} />
+                <div
+                  role="radiogroup"
+                  aria-label={getPropSearchLabel(t, propName)}
+                  className={`flex h-6 min-w-0 rounded border bg-bg-canvas p-0.5 ${
+                    error
+                      ? 'border-red-400/70 ring-1 ring-red-500/20'
+                      : 'border-border-ide focus-within:border-primary/50 focus-within:ring-1 focus-within:ring-primary/20'
+                  }`}
+                >
+                  {options.map((option) => {
+                    const selected = areEnumValuesEqual(option.rawValue, currentValue);
+                    return (
+                      <button
+                        key={option.domValue}
+                        type="button"
+                        role="radio"
+                        aria-checked={selected}
+                        disabled={option.disabled}
+                        className={`min-w-0 flex-1 truncate rounded px-1.5 text-[11px] leading-4 transition-colors ${
+                          selected
+                            ? 'bg-primary text-white shadow-sm'
+                            : 'text-text-secondary hover:bg-text-primary/[0.06] hover:text-text-primary'
+                        } disabled:cursor-not-allowed disabled:opacity-60`}
+                        onClick={() => onCommit(propName, propMeta, option.rawValue)}
+                      >
+                        {option.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      ) : null}
+
+      {fallbackEntries.length > 0 ? (
+        <div className="flex flex-col gap-2">{fallbackEntries.map(renderFallbackField)}</div>
+      ) : null}
     </div>
   );
 }
@@ -3856,26 +4107,30 @@ function TableColumnsField({
     {
       key: 'title',
       label: t('columns.title'),
-      prop: { type: 'string', default: '' },
+      prop: { type: 'string', default: '', description: t('columnDescriptions.title') },
     },
     {
       key: 'field',
       label: t('columns.field'),
-      prop: { type: 'string', default: '' },
+      prop: { type: 'string', default: '', description: t('columnDescriptions.field') },
     },
     {
       key: 'width',
       label: t('columns.width'),
       placement: 'advanced',
       summary: { prefix: 'w:' },
-      prop: { type: 'any' },
+      prop: { type: 'any', description: t('columnDescriptions.width') },
     },
     {
       key: 'minWidth',
       label: t('columns.minWidth'),
       placement: 'advanced',
       summary: { prefix: 'min:' },
-      prop: { type: 'number', allowExpression: true },
+      prop: {
+        type: 'number',
+        allowExpression: true,
+        description: t('columnDescriptions.minWidth'),
+      },
     },
     {
       key: 'align',
@@ -3884,6 +4139,7 @@ function TableColumnsField({
       summary: true,
       prop: {
         type: 'enum',
+        description: t('columnDescriptions.align'),
         enum: [
           { value: 'left', label: t('columns.alignLeft') },
           { value: 'center', label: t('columns.alignCenter') },
@@ -3898,6 +4154,7 @@ function TableColumnsField({
       summary: { prefix: 'fixed:' },
       prop: {
         type: 'enum',
+        description: t('columnDescriptions.fixed'),
         enum: [
           { value: 'left', label: t('columns.fixedLeft') },
           { value: 'right', label: t('columns.fixedRight') },
@@ -3910,14 +4167,24 @@ function TableColumnsField({
       label: t('columns.hidden'),
       placement: 'advanced',
       summary: { hideDefault: true },
-      prop: { type: 'boolean', default: false, allowExpression: true },
+      prop: {
+        type: 'boolean',
+        default: false,
+        allowExpression: true,
+        description: t('columnDescriptions.hidden'),
+      },
     },
     {
       key: 'ellipsis',
       label: t('columns.ellipsis'),
       placement: 'advanced',
       summary: { hideDefault: true },
-      prop: { type: 'boolean', default: false, allowExpression: true },
+      prop: {
+        type: 'boolean',
+        default: false,
+        allowExpression: true,
+        description: t('columnDescriptions.ellipsis'),
+      },
     },
   ];
   const fieldAdapters: Record<string, CompactObjectListFieldAdapter> = {
