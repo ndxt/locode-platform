@@ -112,6 +112,7 @@ export interface ContractPropSetterConfig {
   toggleable?: boolean;
   toggleDefaultValue?: unknown;
   toggleOffValue?: unknown;
+  inlineAdvanced?: boolean;
   dependsOn?: string;
   objectModeValue?: unknown;
   arrayModeValue?: unknown;

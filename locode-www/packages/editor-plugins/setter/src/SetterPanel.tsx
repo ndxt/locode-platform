@@ -300,6 +300,15 @@ interface ResolvedSetterGroup {
   entries: PropEntry[];
 }
 
+interface SetterGroupToggleControl {
+  propName: string;
+  propMeta: ContractProp;
+  enabled: boolean;
+  toggleDefaultValue: unknown;
+  toggleOffValue: unknown;
+  hasToggleOffValue: boolean;
+}
+
 const EMPTY_CONTRACT_PROPS: Record<string, ContractProp> = {};
 const SETTER_CONTROL_CLASS =
   'h-6 rounded border px-2 text-[12px] font-normal leading-4 text-text-primary focus:outline-none focus:ring-1';
@@ -618,6 +627,36 @@ function getSetterGroupSummary(
     isPropConfigured(node, propName, propMeta),
   ).length;
   return configuredCount > 0 ? `${configuredCount} 项` : undefined;
+}
+
+function getSetterGroupToggleControl(
+  node: SchemaNode,
+  entries: PropEntry[],
+): SetterGroupToggleControl | undefined {
+  if (entries.length !== 1) {
+    return undefined;
+  }
+  const [propName, propMeta] = entries[0]!;
+  const setter = normalizeSetterConfig(propMeta);
+  if (
+    setter?.type !== 'object' ||
+    setter.layout !== 'compactObject' ||
+    setter.toggleable !== true
+  ) {
+    return undefined;
+  }
+  const currentValue = getNodePropCurrentValue(node, propName, propMeta.default);
+  const hasToggleOffValue = Object.prototype.hasOwnProperty.call(setter, 'toggleOffValue');
+  return {
+    propName,
+    propMeta,
+    enabled:
+      currentValue !== undefined &&
+      !(hasToggleOffValue && isSameValue(currentValue, setter.toggleOffValue)),
+    toggleDefaultValue: setter.toggleDefaultValue,
+    toggleOffValue: setter.toggleOffValue,
+    hasToggleOffValue,
+  };
 }
 
 function resolveHiddenResetAction(propMeta: ContractProp): HiddenResetAction | undefined {
@@ -1066,40 +1105,109 @@ function PropsSetter({
                     normalizedGroupSearch.length > 0 ||
                     (openGroupKeys[group.key] ?? Boolean(group.defaultOpen));
                   const summary = getSetterGroupSummary(selectedNode, group, entries);
+                  const groupToggle = getSetterGroupToggleControl(selectedNode, entries);
+                  const toggleGroupOpen = () => {
+                    if (groupToggle && !groupToggle.enabled) {
+                      return;
+                    }
+                    setOpenGroupKeys((current) => ({
+                      ...current,
+                      [group.key]: !(current[group.key] ?? Boolean(group.defaultOpen)),
+                    }));
+                  };
+                  const setGroupToggleEnabled = (enabled: boolean) => {
+                    if (!groupToggle) {
+                      return;
+                    }
+                    commitPropChange(
+                      groupToggle.propName,
+                      groupToggle.propMeta,
+                      enabled
+                        ? (groupToggle.toggleDefaultValue ?? groupToggle.propMeta.default ?? {})
+                        : groupToggle.hasToggleOffValue
+                          ? groupToggle.toggleOffValue
+                          : undefined,
+                    );
+                    if (enabled) {
+                      setOpenGroupKeys((current) => ({ ...current, [group.key]: true }));
+                    }
+                  };
+                  const shouldRenderGroupBody = groupOpen && (!groupToggle || groupToggle.enabled);
+                  const visibleSummary = groupToggle && !groupToggle.enabled ? undefined : summary;
+                  const canToggleGroupOpen = !groupToggle || groupToggle.enabled;
                   return (
                     <div
                       key={group.key}
                       data-testid={`setter-group-${group.key}`}
                       className="overflow-hidden rounded border border-border-ide bg-bg-canvas"
                     >
-                      <button
-                        type="button"
-                        aria-label={`${groupOpen ? '收起' : '展开'}${group.label}`}
-                        className="flex h-9 w-full items-center gap-2 border-b border-border-ide/60 px-2 text-left"
-                        onClick={() =>
-                          setOpenGroupKeys((current) => ({
-                            ...current,
-                            [group.key]: !(current[group.key] ?? Boolean(group.defaultOpen)),
-                          }))
-                        }
+                      <div
+                        className={`flex h-9 w-full items-center gap-2 px-2 ${
+                          shouldRenderGroupBody ? 'border-b border-border-ide/60' : ''
+                        }`}
                       >
-                        <Icon size={14} className="shrink-0 text-primary" />
-                        <span className="min-w-0 flex-1 truncate text-[12px] font-semibold text-text-primary">
-                          {group.label}
-                        </span>
-                        {summary ? (
-                          <span className="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] text-primary">
-                            {summary}
-                          </span>
-                        ) : null}
-                        <ChevronDown
-                          size={14}
-                          className={`shrink-0 text-text-secondary transition-transform ${
-                            groupOpen ? 'rotate-180' : ''
+                        <button
+                          type="button"
+                          className={`flex min-w-0 flex-1 items-center gap-2 text-left ${
+                            canToggleGroupOpen ? '' : 'cursor-default'
                           }`}
-                        />
-                      </button>
-                      {groupOpen ? (
+                          onClick={toggleGroupOpen}
+                        >
+                          <Icon size={14} className="shrink-0 text-primary" />
+                          <span className="min-w-0 flex-1 truncate text-[12px] font-semibold text-text-primary">
+                            {group.label}
+                          </span>
+                          {visibleSummary ? (
+                            <span className="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] text-primary">
+                              {visibleSummary}
+                            </span>
+                          ) : null}
+                        </button>
+                        {groupToggle ? (
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={groupToggle.enabled}
+                            aria-label={t('compactObject.toggleAriaLabel', {
+                              item: groupToggle.propName,
+                            })}
+                            title={
+                              groupToggle.enabled
+                                ? t('compactObject.disable')
+                                : t('compactObject.enable')
+                            }
+                            className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors ${
+                              groupToggle.enabled
+                                ? 'border-primary bg-primary'
+                                : 'border-transparent bg-text-muted/20 hover:bg-text-muted/30'
+                            }`}
+                            onClick={(event) => {
+                              event.stopPropagation();
+                              setGroupToggleEnabled(!groupToggle.enabled);
+                            }}
+                          >
+                            <span
+                              className={`size-4 rounded-full shadow-sm ring-1 ring-black/5 transition-transform ${
+                                groupToggle.enabled ? 'translate-x-4' : 'translate-x-0.5'
+                              } ${groupToggle.enabled ? 'bg-white' : 'bg-bg-canvas'}`}
+                            />
+                          </button>
+                        ) : null}
+                        {canToggleGroupOpen ? (
+                          <button
+                            type="button"
+                            aria-label={`${groupOpen ? '收起' : '展开'}${group.label}`}
+                            className="flex size-6 shrink-0 items-center justify-center rounded text-text-secondary hover:bg-text-primary/[0.06] hover:text-text-primary"
+                            onClick={toggleGroupOpen}
+                          >
+                            <ChevronDown
+                              size={14}
+                              className={`transition-transform ${groupOpen ? 'rotate-180' : ''}`}
+                            />
+                          </button>
+                        ) : null}
+                      </div>
+                      {shouldRenderGroupBody ? (
                         <div className="p-2">
                           <PropsGroup
                             entries={entries}
@@ -1112,6 +1220,9 @@ function PropsSetter({
                             pluginContext={pluginContext}
                             variableOptions={variableOptions}
                             currentFileId={currentFileId}
+                            hiddenCompactObjectToggleKeys={
+                              groupToggle ? new Set([groupToggle.propName]) : undefined
+                            }
                             onChangeDraft={(propName, next) => {
                               setDrafts((prev) => ({ ...prev, [propName]: next }));
                             }}
@@ -1212,6 +1323,7 @@ interface PropsGroupProps {
   pluginContext?: PluginContext | undefined;
   variableOptions?: VariableOption[] | undefined;
   currentFileId?: string | undefined;
+  hiddenCompactObjectToggleKeys?: ReadonlySet<string> | undefined;
 }
 
 function PropsGroup({
@@ -1228,6 +1340,7 @@ function PropsGroup({
   pluginContext,
   variableOptions,
   currentFileId,
+  hiddenCompactObjectToggleKeys,
 }: PropsGroupProps) {
   const storageAccess = useMemo(
     () => (pluginContext ? getPluginStorageAccess(pluginContext) : undefined),
@@ -1387,6 +1500,7 @@ function PropsGroup({
                   {...(documentValues ? { documentValues } : {})}
                   variableOptions={variableOptions}
                   canReset={canReset}
+                  hideCompactObjectToggle={hiddenCompactObjectToggleKeys?.has(propName) === true}
                   onReset={
                     canReset ? () => onCommit(propName, propMeta, propMeta.default) : undefined
                   }
@@ -2090,6 +2204,7 @@ function ContractStructuredField({
   documentValues,
   variableOptions,
   canReset,
+  hideCompactObjectToggle = false,
   onReset,
   onCommit,
 }: {
@@ -2103,6 +2218,7 @@ function ContractStructuredField({
   documentValues?: Record<string, unknown> | undefined;
   variableOptions: VariableOption[] | undefined;
   canReset: boolean | undefined;
+  hideCompactObjectToggle?: boolean;
   onReset: (() => void) | undefined;
   onCommit: (value: unknown) => void;
 }) {
@@ -2377,6 +2493,7 @@ function ContractStructuredField({
     return (
       <CompactObjectField
         label={label}
+        heading={propKey.toUpperCase()}
         value={value}
         propMeta={propMeta}
         columns={setter.columns ?? []}
@@ -2387,6 +2504,8 @@ function ContractStructuredField({
         toggleDefaultValue={setter.toggleDefaultValue}
         toggleOffValue={setter.toggleOffValue}
         hasToggleOffValue={Object.prototype.hasOwnProperty.call(setter, 'toggleOffValue')}
+        inlineAdvanced={setter.inlineAdvanced === true}
+        hideToggleControl={hideCompactObjectToggle}
         {...(onReset ? { onReset } : {})}
         onChange={onCommit}
       />
@@ -2683,6 +2802,7 @@ function resolveCompactObjectSummary(
 
 function CompactObjectField({
   label,
+  heading,
   value,
   propMeta,
   columns,
@@ -2693,10 +2813,13 @@ function CompactObjectField({
   toggleDefaultValue,
   toggleOffValue,
   hasToggleOffValue = false,
+  inlineAdvanced = false,
+  hideToggleControl = false,
   onReset,
   onChange,
 }: {
   label: string;
+  heading?: string;
   value: unknown;
   propMeta: ContractProp;
   columns: ContractStructuredColumn[];
@@ -2707,6 +2830,8 @@ function CompactObjectField({
   toggleDefaultValue?: unknown;
   toggleOffValue?: unknown;
   hasToggleOffValue?: boolean;
+  inlineAdvanced?: boolean;
+  hideToggleControl?: boolean;
   onReset?: () => void;
   onChange: (nextValue: unknown) => void;
 }) {
@@ -2717,6 +2842,7 @@ function CompactObjectField({
   const enabled =
     !toggleable ||
     (value !== undefined && !(hasToggleOffValue && isSameValue(value, toggleOffValue)));
+  const headingText = heading ?? label;
   const objectValue = normalizeCompactObjectValue(value, propMeta.default);
   const primaryFields = fields.filter((field) => field.placement !== 'advanced');
   const advancedFields = fields.filter((field) => field.placement === 'advanced');
@@ -2994,8 +3120,16 @@ function CompactObjectField({
 
   const renderField = (field: ContractStructuredColumn) => (
     <label key={field.key} className="flex min-w-0 flex-col gap-1">
-      <span className="truncate text-[10px] leading-3 text-text-secondary">
-        {getStructuredColumnLabel(field)}
+      <span
+        title={field.key}
+        className="flex min-w-0 items-center gap-1 text-[10px] leading-3 text-text-secondary"
+      >
+        <span className="truncate">{getStructuredColumnLabel(field)}</span>
+        {field.prop.description ? (
+          <span title={field.prop.description} className="shrink-0 cursor-help text-text-muted">
+            <CircleHelp size={10} />
+          </span>
+        ) : null}
       </span>
       {renderFieldControl(field)}
     </label>
@@ -3004,8 +3138,11 @@ function CompactObjectField({
   return (
     <div className="flex flex-col gap-1.5 rounded border border-border-ide bg-bg-canvas p-1.5">
       <div className="flex items-center justify-between gap-2 px-0.5">
-        <span title={label} className="min-w-0 truncate text-[9.5px] uppercase text-text-secondary">
-          {label}
+        <span
+          title={headingText}
+          className="min-w-0 truncate text-[9.5px] uppercase text-text-secondary"
+        >
+          {headingText}
         </span>
         <div className="flex items-center gap-1.5">
           {canReset && onReset ? (
@@ -3018,7 +3155,7 @@ function CompactObjectField({
               {t('common.reset')}
             </button>
           ) : null}
-          {toggleable ? (
+          {toggleable && !hideToggleControl ? (
             <button
               type="button"
               role="switch"
@@ -3051,7 +3188,7 @@ function CompactObjectField({
       {enabled ? (
         <div className="grid grid-cols-2 gap-1.5">{primaryFields.map(renderField)}</div>
       ) : null}
-      {enabled && advancedFields.length > 0 ? (
+      {enabled && advancedFields.length > 0 && !inlineAdvanced ? (
         <button
           type="button"
           aria-label={
@@ -3087,7 +3224,10 @@ function CompactObjectField({
           />
         </button>
       ) : null}
-      {enabled && advancedOpen ? (
+      {enabled && advancedFields.length > 0 && inlineAdvanced ? (
+        <div className="grid grid-cols-2 gap-1.5">{advancedFields.map(renderField)}</div>
+      ) : null}
+      {enabled && advancedOpen && !inlineAdvanced ? (
         <div className="grid grid-cols-2 gap-1.5 rounded border border-border-ide/70 bg-bg-sidebar p-1.5">
           {advancedFields.map(renderField)}
         </div>

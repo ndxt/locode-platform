@@ -74,6 +74,14 @@ describe('contract-keys snapshot', () => {
     expect(props.scroll?.setterGroup).toBe('sortingScroll');
     expect(props.sticky?.setterGroup).toBe('advanced');
     expect(props.expandable?.setterGroup).toBe('advanced');
+
+    for (const propName of ['scroll', 'sticky', 'expandable', 'pagination', 'rowSelection']) {
+      const setter = props[propName]?.setter;
+      expect(typeof setter, `Table.${propName} should use object setter config`).toBe('object');
+      expect((setter as { inlineAdvanced?: boolean }).inlineAdvanced).toBe(true);
+    }
+    expect((props.pagination?.setter as { toggleOffValue?: unknown }).toggleOffValue).toBe(false);
+    expect((props.rowSelection?.setter as { toggleOffValue?: unknown }).toggleOffValue).toBeNull();
   });
 
   it('Table visible setter props include descriptions for help tooltips', () => {

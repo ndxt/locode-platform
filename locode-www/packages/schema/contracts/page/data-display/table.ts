@@ -539,6 +539,7 @@ export const tableContract: ComponentContract = {
       setter: {
         type: 'object',
         layout: 'compactObject',
+        inlineAdvanced: true,
         columns: [
           {
             key: 'x',
@@ -595,6 +596,7 @@ export const tableContract: ComponentContract = {
         layout: 'compactObject',
         toggleable: true,
         toggleDefaultValue: {},
+        inlineAdvanced: true,
         columns: [
           {
             key: 'offsetHeader',
@@ -640,6 +642,7 @@ export const tableContract: ComponentContract = {
         layout: 'compactObject',
         toggleable: true,
         toggleDefaultValue: {},
+        inlineAdvanced: true,
         columns: [
           {
             key: 'childrenColumnName',
@@ -806,6 +809,7 @@ export const tableContract: ComponentContract = {
         toggleable: true,
         toggleDefaultValue: { current: 1, pageSize: 10 },
         toggleOffValue: false,
+        inlineAdvanced: true,
         columns: [
           {
             key: 'current',
@@ -980,83 +984,6 @@ export const tableContract: ComponentContract = {
               description: '分页器尺寸。',
             },
           },
-          {
-            key: 'disabled',
-            label: '禁用',
-            placement: 'advanced',
-            summary: { hideDefault: true },
-            prop: {
-              type: 'boolean',
-              default: false,
-              allowExpression: true,
-              description: '是否禁用分页器交互。',
-            },
-          },
-          {
-            key: 'responsive',
-            label: '响应式',
-            placement: 'advanced',
-            summary: true,
-            prop: {
-              type: 'boolean',
-              allowExpression: true,
-              description: '根据容器宽度自动调整分页器尺寸。',
-            },
-          },
-          {
-            key: 'totalBoundaryShowSizeChanger',
-            label: '条数切换阈值',
-            placement: 'advanced',
-            summary: { prefix: 'threshold:' },
-            prop: {
-              type: 'number',
-              default: 50,
-              allowExpression: true,
-              description: '当 total 大于该值时默认显示每页条数切换器。',
-            },
-          },
-          {
-            key: 'showTotal',
-            label: '总数渲染',
-            placement: 'advanced',
-            prop: {
-              type: 'function',
-              setter: 'textarea',
-              description: '自定义总条数和当前范围的显示内容。',
-            },
-          },
-          {
-            key: 'itemRender',
-            label: '页码渲染',
-            placement: 'advanced',
-            prop: {
-              type: 'function',
-              setter: 'textarea',
-              description: '自定义页码、上一页、下一页按钮的渲染。',
-            },
-          },
-          {
-            key: 'classNames',
-            label: '语义类名',
-            placement: 'advanced',
-            prop: {
-              type: 'any',
-              allowExpression: true,
-              setter: 'textarea',
-              description: '分页器语义化 DOM 的 className 映射。',
-            },
-          },
-          {
-            key: 'styles',
-            label: '语义样式',
-            placement: 'advanced',
-            prop: {
-              type: 'any',
-              allowExpression: true,
-              setter: 'textarea',
-              description: '分页器语义化 DOM 的行内样式映射。',
-            },
-          },
         ],
       },
     },
@@ -1071,6 +998,8 @@ export const tableContract: ComponentContract = {
         layout: 'compactObject',
         toggleable: true,
         toggleDefaultValue: { type: 'checkbox' },
+        toggleOffValue: null,
+        inlineAdvanced: true,
         columns: [
           {
             key: 'type',

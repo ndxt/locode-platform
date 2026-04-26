@@ -1151,7 +1151,10 @@ describe('SetterPanel/Props contract-driven controls', () => {
     );
     expect(screen.getByLabelText('rowSelection 类型')).toBeInTheDocument();
     expect(screen.getByLabelText('rowSelection 选中键')).toHaveTextContent('state.selectedRowKeys');
-    expect(screen.getByText('w:48')).toBeInTheDocument();
+    expect(screen.getByLabelText('rowSelection 列宽')).toHaveValue('48');
+    expect(
+      screen.queryByRole('button', { name: '展开rowSelection高级配置' }),
+    ).not.toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText('rowSelection 类型'), { target: { value: 'radio' } });
     let lastPatch = onPatchProps.mock.calls.at(-1)?.[0] as Record<string, unknown>;
@@ -1162,7 +1165,6 @@ describe('SetterPanel/Props contract-driven controls', () => {
       }),
     );
 
-    fireEvent.click(screen.getByRole('button', { name: '展开rowSelection高级配置' }));
     const checkboxPropsEditor = screen.getByLabelText('rowSelection 选择属性');
     fireEvent.change(checkboxPropsEditor, {
       target: { value: '{"disabled":true}' },
@@ -1198,6 +1200,11 @@ describe('SetterPanel/Props contract-driven controls', () => {
 
     const toggle = screen.getByRole('switch', { name: '启用rowSelection' });
     expect(toggle).toHaveAttribute('aria-checked', 'false');
+    const rowSelectionGroup = screen.getByTestId('setter-group-rowSelection');
+    expect(within(rowSelectionGroup).queryByText(/1\s*项/)).not.toBeInTheDocument();
+    expect(
+      within(rowSelectionGroup).queryByRole('button', { name: '展开行选择' }),
+    ).not.toBeInTheDocument();
     expect(screen.queryByLabelText('rowSelection 类型')).not.toBeInTheDocument();
 
     fireEvent.click(toggle);
@@ -1229,10 +1236,10 @@ describe('SetterPanel/Props contract-driven controls', () => {
     expect(toggle).toHaveAttribute('aria-checked', 'true');
 
     fireEvent.click(toggle);
-    expect(onPatchProps).toHaveBeenLastCalledWith({ rowSelection: undefined });
+    expect(onPatchProps).toHaveBeenLastCalledWith({ rowSelection: null });
   });
 
-  it('Table.pagination 使用紧凑对象配置并保留分页高级摘要', () => {
+  it('Table.pagination 使用紧凑对象配置并内联展示高级项', () => {
     const onPatchProps = vi.fn();
     const selectedNode: SchemaNode = {
       id: 'table-1',
@@ -1260,18 +1267,31 @@ describe('SetterPanel/Props contract-driven controls', () => {
     expandSetterGroup('分页');
 
     expect(screen.queryByLabelText('pagination')).not.toBeInTheDocument();
+    expect(screen.getByText('PAGINATION')).toBeInTheDocument();
     expect(screen.getByRole('switch', { name: '启用pagination' })).toHaveAttribute(
       'aria-checked',
       'true',
     );
+    expect(screen.getByTitle('current')).toHaveTextContent('当前页');
+    expect(screen.getByTitle('当前页码，受控分页时通常绑定状态变量。')).toBeInTheDocument();
     expect(screen.getByLabelText('pagination 当前页')).toHaveTextContent(
       'state.pagination.current',
     );
     expect(screen.getByLabelText('pagination 每页条数')).toHaveTextContent(
       'state.pagination.pageSize',
     );
-    expect(screen.getByText('center')).toBeInTheDocument();
+    expect(screen.getByLabelText('pagination 对齐')).toHaveValue('center');
     expect(screen.getByText('切换条数')).toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: '展开pagination高级配置' }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('pagination 禁用')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('pagination 响应式')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('pagination 条数切换阈值')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('pagination 总数渲染')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('pagination 页码渲染')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('pagination 语义类名')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('pagination 语义样式')).not.toBeInTheDocument();
 
     const totalInput = screen.getByLabelText('pagination 总数');
     fireEvent.change(totalInput, {
@@ -1289,7 +1309,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
     );
   });
 
-  it('Table.pagination 可以展开高级配置并关闭为 false', () => {
+  it('Table.pagination 可编辑高级配置并关闭为 false', () => {
     const onPatchProps = vi.fn();
     const selectedNode: SchemaNode = {
       id: 'table-1',
@@ -1313,7 +1333,6 @@ describe('SetterPanel/Props contract-driven controls', () => {
 
     expandSetterGroup('分页');
 
-    fireEvent.click(screen.getByRole('button', { name: '展开pagination高级配置' }));
     fireEvent.click(screen.getByLabelText('pagination 位置 topStart'));
 
     let lastPatch = onPatchProps.mock.calls.at(-1)?.[0] as Record<string, unknown>;
@@ -1351,6 +1370,11 @@ describe('SetterPanel/Props contract-driven controls', () => {
 
     const toggle = screen.getByRole('switch', { name: '启用pagination' });
     expect(toggle).toHaveAttribute('aria-checked', 'false');
+    const paginationGroup = screen.getByTestId('setter-group-pagination');
+    expect(within(paginationGroup).queryByText(/1\s*项/)).not.toBeInTheDocument();
+    expect(
+      within(paginationGroup).queryByRole('button', { name: '展开分页' }),
+    ).not.toBeInTheDocument();
     expect(screen.queryByLabelText('pagination 当前页')).not.toBeInTheDocument();
 
     fireEvent.click(toggle);
@@ -1397,6 +1421,12 @@ describe('SetterPanel/Props contract-driven controls', () => {
       'aria-checked',
       'true',
     );
+    expect(screen.getByLabelText('scroll 变化回首行')).toBeChecked();
+    expect(screen.queryByRole('button', { name: '展开scroll高级配置' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '展开sticky高级配置' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: '展开expandable高级配置' }),
+    ).not.toBeInTheDocument();
 
     const scrollYInput = screen.getByLabelText('scroll 纵向滚动');
     fireEvent.change(scrollYInput, {
@@ -1413,7 +1443,6 @@ describe('SetterPanel/Props contract-driven controls', () => {
       }),
     );
 
-    fireEvent.click(screen.getByRole('button', { name: '展开expandable高级配置' }));
     const indentInput = screen.getByLabelText('expandable 缩进宽度');
     fireEvent.change(indentInput, {
       target: { value: '20' },
