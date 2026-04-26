@@ -80,11 +80,9 @@ export function SetterPanel({
         {...(onPatchProps ? { onPatchProps } : {})}
         {...(onPatchChildren ? { onPatchChildren } : {})}
         {...(onPatchColumns ? { onPatchColumns } : {})}
-        {...(onPatchLogic ? { onPatchLogic } : {})}
         {...(pluginContext ? { pluginContext } : {})}
         {...(variableOptions ? { variableOptions } : {})}
         {...(currentFileId ? { currentFileId } : {})}
-        showLogicSection={showLogicSection}
       />
     );
   } else if (activeTab === 'style') {
@@ -104,11 +102,13 @@ export function SetterPanel({
         {...(onPatchEvents ? { onPatchEvents } : {})}
       />
     );
-  } else if (activeTab === 'logic') {
+  } else if (activeTab === 'logic' && showLogicSection) {
     panel = (
       <LogicSetter
         {...(selectedNode ? { selectedNode } : {})}
         {...(onPatchLogic ? { onPatchLogic } : {})}
+        {...(onPatchProps ? { onPatchProps } : {})}
+        {...(onPatchColumns ? { onPatchColumns } : {})}
       />
     );
   }
@@ -611,11 +611,9 @@ interface PropsSetterProps {
   onPatchProps?: (patch: Record<string, unknown>) => void;
   onPatchChildren?: (children: unknown) => void;
   onPatchColumns?: (columns: unknown[]) => void;
-  onPatchLogic?: (patch: Record<string, unknown>) => void;
   pluginContext?: PluginContext | undefined;
   variableOptions?: VariableOption[] | undefined;
   currentFileId?: string;
-  showLogicSection?: boolean;
 }
 
 function PropsSetter({
@@ -626,18 +624,13 @@ function PropsSetter({
   onPatchProps,
   onPatchChildren,
   onPatchColumns,
-  onPatchLogic,
   pluginContext,
   variableOptions,
   currentFileId,
-  showLogicSection = true,
 }: PropsSetterProps) {
   const { t } = useTranslation('pluginSetter');
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
-  const [showPropsJson, setShowPropsJson] = useState(false);
-  const [propsJsonDraft, setPropsJsonDraft] = useState('{}');
-  const [propsJsonError, setPropsJsonError] = useState<string | undefined>(undefined);
   const propsRecord = useMemo(
     () => contractPropsToRecord(contract?.props) ?? EMPTY_CONTRACT_PROPS,
     [contract?.props],
@@ -646,19 +639,7 @@ function PropsSetter({
   useEffect(() => {
     setDrafts({});
     setErrors({});
-    setShowPropsJson(false);
   }, [selectedNode?.id, contract?.componentType]);
-
-  useEffect(() => {
-    const propsForJson: Record<string, unknown> = {
-      ...(selectedNode?.props ?? {}),
-    };
-    if (selectedNode?.component === 'Table' && Array.isArray(selectedNode.columns)) {
-      propsForJson.columns = selectedNode.columns;
-    }
-    setPropsJsonDraft(formatJsonValue(propsForJson));
-    setPropsJsonError(undefined);
-  }, [selectedNode?.id, selectedNode?.props, selectedNode?.columns, contract?.componentType]);
 
   const orderedPropEntries = useMemo(
     () => getContractPropEntries(contract).map(({ key, prop }) => [key, prop] as PropEntry),
@@ -830,60 +811,6 @@ function PropsSetter({
         </div>
       )}
 
-      {showLogicSection ? (
-        <LogicSetter selectedNode={selectedNode} {...(onPatchLogic ? { onPatchLogic } : {})} />
-      ) : null}
-
-      <SetterGroup title={t('panel.advancedProps')}>
-        <button
-          type="button"
-          onClick={() => setShowPropsJson((prev) => !prev)}
-          className="w-full text-[12px] text-text-secondary border border-dashed border-border-ide p-3 rounded text-center flex items-center justify-center gap-2 cursor-pointer hover:bg-bg-activity-bar transition-colors"
-        >
-          <Code size={14} />
-          <span>{showPropsJson ? t('props.hideJsonView') : t('props.showJsonView')}</span>
-        </button>
-        {showPropsJson ? (
-          <div className="flex flex-col gap-2">
-            <textarea
-              aria-label="props json"
-              value={propsJsonDraft}
-              onChange={(event) => setPropsJsonDraft(event.target.value)}
-              onBlur={(event) => {
-                try {
-                  const patch = parsePropsPatch(event.target.value);
-                  if (
-                    selectedNode.component === 'Table' &&
-                    Object.prototype.hasOwnProperty.call(patch, 'columns')
-                  ) {
-                    const columnsValue = patch.columns;
-                    if (!Array.isArray(columnsValue)) {
-                      throw new Error(t('errors.propsColumnsMustBeArray'));
-                    }
-                    if (onPatchColumns) {
-                      onPatchColumns(columnsValue as unknown[]);
-                      delete patch.columns;
-                    }
-                  }
-                  if (Object.keys(patch).length > 0) {
-                    onPatchProps?.(patch);
-                  }
-                  setPropsJsonError(undefined);
-                } catch (err) {
-                  const message =
-                    err instanceof Error ? err.message : t('errors.propsJsonParseFailed');
-                  setPropsJsonError(message);
-                }
-              }}
-              className="w-full min-h-[140px] bg-bg-canvas border border-border-ide rounded px-2 py-1 text-[11px] font-mono text-text-primary focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/20"
-            />
-            {propsJsonError ? (
-              <div className="text-[11px] text-red-400">{propsJsonError}</div>
-            ) : null}
-            <div className="text-[11px] text-text-secondary">{t('props.batchEditHint')}</div>
-          </div>
-        ) : null}
-      </SetterGroup>
     </div>
   );
 }
@@ -3965,6 +3892,93 @@ function EventSetter({
 interface LogicSetterProps {
   selectedNode?: SchemaNode;
   onPatchLogic?: (patch: Record<string, unknown>) => void;
+  onPatchProps?: (patch: Record<string, unknown>) => void;
+  onPatchColumns?: (columns: unknown[]) => void;
+}
+
+function PropsJsonSetter({
+  selectedNode,
+  onPatchProps,
+  onPatchColumns,
+}: {
+  selectedNode?: SchemaNode;
+  onPatchProps?: (patch: Record<string, unknown>) => void;
+  onPatchColumns?: (columns: unknown[]) => void;
+}) {
+  const { t } = useTranslation('pluginSetter');
+  const [showPropsJson, setShowPropsJson] = useState(false);
+  const [propsJsonDraft, setPropsJsonDraft] = useState('{}');
+  const [propsJsonError, setPropsJsonError] = useState<string | undefined>(undefined);
+
+  useEffect(() => {
+    setShowPropsJson(false);
+  }, [selectedNode?.id]);
+
+  useEffect(() => {
+    const propsForJson: Record<string, unknown> = {
+      ...(selectedNode?.props ?? {}),
+    };
+    if (selectedNode?.component === 'Table' && Array.isArray(selectedNode.columns)) {
+      propsForJson.columns = selectedNode.columns;
+    }
+    setPropsJsonDraft(formatJsonValue(propsForJson));
+    setPropsJsonError(undefined);
+  }, [selectedNode?.id, selectedNode?.props, selectedNode?.columns]);
+
+  if (!selectedNode) {
+    return null;
+  }
+
+  return (
+    <SetterGroup title={t('panel.advancedProps')}>
+      <button
+        type="button"
+        onClick={() => setShowPropsJson((prev) => !prev)}
+        className="w-full text-[12px] text-text-secondary border border-dashed border-border-ide p-3 rounded text-center flex items-center justify-center gap-2 cursor-pointer hover:bg-bg-activity-bar transition-colors"
+      >
+        <Code size={14} />
+        <span>{showPropsJson ? t('props.hideJsonView') : t('props.showJsonView')}</span>
+      </button>
+      {showPropsJson ? (
+        <div className="flex flex-col gap-2">
+          <textarea
+            aria-label="props json"
+            value={propsJsonDraft}
+            onChange={(event) => setPropsJsonDraft(event.target.value)}
+            onBlur={(event) => {
+              try {
+                const patch = parsePropsPatch(event.target.value);
+                if (
+                  selectedNode.component === 'Table' &&
+                  Object.prototype.hasOwnProperty.call(patch, 'columns')
+                ) {
+                  const columnsValue = patch.columns;
+                  if (!Array.isArray(columnsValue)) {
+                    throw new Error(t('errors.propsColumnsMustBeArray'));
+                  }
+                  if (onPatchColumns) {
+                    onPatchColumns(columnsValue as unknown[]);
+                    delete patch.columns;
+                  }
+                }
+                if (Object.keys(patch).length > 0) {
+                  onPatchProps?.(patch);
+                }
+                setPropsJsonError(undefined);
+              } catch (err) {
+                const message =
+                  err instanceof Error ? err.message : t('errors.propsJsonParseFailed');
+                setPropsJsonError(message);
+              }
+            }}
+            className="w-full min-h-[140px] bg-bg-canvas border border-border-ide rounded px-2 py-1 text-[11px] font-mono text-text-primary focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/20"
+          />
+          {propsJsonError ? <div className="text-[11px] text-red-400">{propsJsonError}</div> : null}
+          <div className="text-[11px] text-text-secondary">{t('props.batchEditHint')}</div>
+        </div>
+      ) : null}
+    </SetterGroup>
+  );
 }
 
 function parseLogicPatch(raw: string): Record<string, unknown> {
@@ -4003,7 +4017,12 @@ function formatLogicValue(node: SchemaNode | undefined): string {
   return JSON.stringify(payload, null, 2);
 }
 
-function LogicSetter({ selectedNode, onPatchLogic }: LogicSetterProps) {
+function LogicSetter({
+  selectedNode,
+  onPatchLogic,
+  onPatchProps,
+  onPatchColumns,
+}: LogicSetterProps) {
   const { t } = useTranslation('pluginSetter');
   const [draft, setDraft] = useState('{}');
   const [error, setError] = useState<string | undefined>(undefined);
@@ -4014,26 +4033,33 @@ function LogicSetter({ selectedNode, onPatchLogic }: LogicSetterProps) {
   }, [selectedNode?.id, selectedNode?.if, selectedNode?.show, selectedNode?.loop]);
 
   return (
-    <SetterGroup title="Logic JSON">
-      <textarea
-        aria-label="logic json"
-        value={draft}
-        onChange={(event) => setDraft(event.target.value)}
-        onBlur={(event) => {
-          try {
-            const patch = parseLogicPatch(event.target.value);
-            onPatchLogic?.(patch);
-            setError(undefined);
-          } catch (err) {
-            const message = err instanceof Error ? err.message : t('errors.logicJsonParseFailed');
-            setError(message);
-          }
-        }}
-        className="w-full min-h-[140px] bg-bg-canvas border border-border-ide rounded px-2 py-1 text-[11px] font-mono text-text-primary focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/20"
+    <div className="flex flex-col gap-3 p-2 text-text-primary">
+      <SetterGroup title="Logic JSON">
+        <textarea
+          aria-label="logic json"
+          value={draft}
+          onChange={(event) => setDraft(event.target.value)}
+          onBlur={(event) => {
+            try {
+              const patch = parseLogicPatch(event.target.value);
+              onPatchLogic?.(patch);
+              setError(undefined);
+            } catch (err) {
+              const message = err instanceof Error ? err.message : t('errors.logicJsonParseFailed');
+              setError(message);
+            }
+          }}
+          className="w-full min-h-[140px] bg-bg-canvas border border-border-ide rounded px-2 py-1 text-[11px] font-mono text-text-primary focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/20"
+        />
+        {error ? <div className="text-[11px] text-red-400">{error}</div> : null}
+        <div className="text-[11px] text-text-secondary">{t('logic.editHint')}</div>
+      </SetterGroup>
+      <PropsJsonSetter
+        {...(selectedNode ? { selectedNode } : {})}
+        {...(onPatchProps ? { onPatchProps } : {})}
+        {...(onPatchColumns ? { onPatchColumns } : {})}
       />
-      {error ? <div className="text-[11px] text-red-400">{error}</div> : null}
-      <div className="text-[11px] text-text-secondary">{t('logic.editHint')}</div>
-    </SetterGroup>
+    </div>
   );
 }
 

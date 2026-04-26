@@ -1877,7 +1877,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
         selectedNode={selectedNode}
         contract={buttonContract}
         onPatchProps={onPatchProps}
-        activeTab="props"
+        activeTab="logic"
       />,
     );
 
@@ -1907,7 +1907,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
         selectedNode={selectedNode}
         contract={buttonContract}
         onPatchProps={onPatchProps}
-        activeTab="props"
+        activeTab="logic"
       />,
     );
 
@@ -1918,6 +1918,52 @@ describe('SetterPanel/Props contract-driven controls', () => {
 
     expect(onPatchProps).not.toHaveBeenCalled();
     expect(screen.getByText('props 必须是对象 JSON')).toBeInTheDocument();
+  });
+
+  it('属性页不再展示 Logic JSON 和高级 JSON 入口', () => {
+    const selectedNode: SchemaNode = {
+      id: 'btn-logic-props',
+      component: 'Button',
+      props: { type: 'default' },
+      if: '{{ state.visible }}',
+      children: '提交',
+    };
+
+    render(<SetterPanel selectedNode={selectedNode} contract={buttonContract} activeTab="props" />);
+
+    expect(screen.queryByLabelText('logic json')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '打开 JSON 视图' })).not.toBeInTheDocument();
+  });
+
+  it('逻辑标签展示 Logic JSON 并回写节点逻辑', () => {
+    const onPatchLogic = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'btn-logic-tab',
+      component: 'Button',
+      props: { type: 'default' },
+      if: '{{ state.visible }}',
+      children: '提交',
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={buttonContract}
+        onPatchLogic={onPatchLogic}
+        activeTab="logic"
+      />,
+    );
+
+    const editor = screen.getByLabelText('logic json');
+    expect(editor).toHaveValue(JSON.stringify({ if: '{{ state.visible }}' }, null, 2));
+    expect(screen.getByRole('button', { name: '打开 JSON 视图' })).toBeInTheDocument();
+
+    fireEvent.change(editor, {
+      target: { value: JSON.stringify({ show: '{{ state.show }}', loop: null }) },
+    });
+    fireEvent.blur(editor);
+
+    expect(onPatchLogic).toHaveBeenCalledWith({ show: '{{ state.show }}', loop: null });
   });
 
   it('Table.columns 可视化编辑会回写 onPatchColumns', () => {
@@ -2422,7 +2468,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
         contract={tableContract}
         onPatchProps={onPatchProps}
         onPatchColumns={onPatchColumns}
-        activeTab="props"
+        activeTab="logic"
       />,
     );
 
