@@ -13,6 +13,7 @@ import {
   type ContractSetterGroupCategory,
   type ContractTypedValueKind,
   type LifecycleDef,
+  type LifecycleMetaDef,
   type PageSchema,
   type SchemaNode,
   type WatcherDef,
@@ -47,6 +48,7 @@ import {
   type CompactObjectListFieldAdapter,
   type CompactObjectListRow,
 } from './CompactObjectListField';
+import './SetterPanel.css';
 
 export interface SetterPanelProps {
   selectedNode?: SchemaNode;
@@ -3473,9 +3475,7 @@ function CompactObjectField({
           }}
           className={`${SETTER_SELECT_CONTROL_CLASS} w-full min-w-0 border-border-ide focus:border-primary/50 focus:ring-primary/20`}
         >
-          {!hideDefaultOption ? (
-            <option value="">{t('compactObject.defaultOption')}</option>
-          ) : null}
+          {!hideDefaultOption ? <option value="">{t('compactObject.defaultOption')}</option> : null}
           {options.map((option) => (
             <option key={option.domValue} value={option.domValue} disabled={option.disabled}>
               {option.label}
@@ -4472,6 +4472,461 @@ function hasMethodWriteToPath(methodBody: ActionChain | undefined, sourcePath: s
   });
 }
 
+type LifecycleName = keyof LifecycleDef;
+type EventSectionId = 'lifecycle' | 'watchers' | 'componentEvents';
+type EventFilterKey = 'all' | 'lifecycle' | 'watchers' | 'configured' | 'unconfigured';
+type EventIcon = React.ComponentType<{ size?: number; className?: string }>;
+
+const LIFECYCLE_EVENT_CONFIG: Array<{
+  key: LifecycleName;
+  Icon: EventIcon;
+  descriptionKey: string;
+}> = [
+  { key: 'onLoad', Icon: Box, descriptionKey: 'pageEvents.onLoadDescription' },
+  { key: 'onMount', Icon: Columns3, descriptionKey: 'pageEvents.onMountDescription' },
+  { key: 'onUnmount', Icon: ArrowRight, descriptionKey: 'pageEvents.onUnmountDescription' },
+];
+
+const PAGE_EVENT_FILTER_OPTIONS: Array<{ key: EventFilterKey; icon: EventIcon; labelKey: string }> =
+  [
+    { key: 'all', icon: SlidersHorizontal, labelKey: 'pageEvents.filterAll' },
+    { key: 'lifecycle', icon: Box, labelKey: 'pageEvents.filterLifecycle' },
+    { key: 'watchers', icon: MousePointer2, labelKey: 'pageEvents.filterWatchers' },
+  ];
+
+const COMPONENT_EVENT_FILTER_OPTIONS: Array<{
+  key: EventFilterKey;
+  icon: EventIcon;
+  labelKey: string;
+}> = [
+  { key: 'all', icon: SlidersHorizontal, labelKey: 'pageEvents.filterAll' },
+  { key: 'configured', icon: Shield, labelKey: 'pageEvents.filterConfigured' },
+  { key: 'unconfigured', icon: CircleHelp, labelKey: 'pageEvents.filterUnconfigured' },
+];
+
+function isLifecycleEnabled(meta: LifecycleMetaDef | undefined, key: LifecycleName): boolean {
+  return meta?.[key]?.enabled !== false;
+}
+
+function buildLifecycleMetaPatch(
+  current: LifecycleMetaDef | undefined,
+  key: LifecycleName,
+  enabled: boolean,
+): LifecycleMetaDef {
+  return {
+    ...(current ?? {}),
+    [key]: {
+      ...(current?.[key] ?? {}),
+      enabled,
+    },
+  };
+}
+
+function normalizeSearchText(value: string): string {
+  return value.trim().toLowerCase();
+}
+
+function matchesSearch(parts: Array<string | undefined>, query: string): boolean {
+  if (!query) {
+    return true;
+  }
+  return parts.some((part) => part?.toLowerCase().includes(query));
+}
+
+function isActionChainConfigured(actions: unknown): boolean {
+  return Array.isArray(actions) && actions.length > 0;
+}
+
+function formatEventCount(count: number): string {
+  return i18n.t('pageEvents.itemsCount', { ns: 'pluginSetter', count });
+}
+
+function EventInspectorToolbar({
+  currentLabel,
+  currentName,
+  currentId,
+  searchValue,
+  configuredOnly,
+  filterOptions,
+  activeFilter,
+  onSearchChange,
+  onConfiguredOnlyChange,
+  onFilterChange,
+}: {
+  currentLabel: string;
+  currentName: string;
+  currentId?: string | undefined;
+  searchValue: string;
+  configuredOnly: boolean;
+  filterOptions: Array<{ key: EventFilterKey; icon: EventIcon; labelKey: string }>;
+  activeFilter: EventFilterKey;
+  onSearchChange: (value: string) => void;
+  onConfiguredOnlyChange: (value: boolean) => void;
+  onFilterChange: (filter: EventFilterKey) => void;
+}) {
+  const { t } = useTranslation('pluginSetter');
+  return (
+    <div className="flex flex-col gap-2">
+      <div className="flex min-w-0 items-center gap-1.5 rounded border border-border-ide/70 bg-bg-canvas px-2 py-1 text-[11px] leading-[15px] text-text-secondary">
+        <span className="shrink-0 text-text-muted">{currentLabel}</span>
+        <span className="min-w-0 truncate text-text-primary" title={currentName}>
+          {currentName}
+        </span>
+        {currentId ? (
+          <span className="min-w-0 truncate" title={currentId}>
+            ID: {currentId}
+          </span>
+        ) : null}
+      </div>
+      <div className="flex flex-col gap-2 rounded border border-border-ide/70 bg-bg-canvas p-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <label className="relative min-w-0 flex-1">
+            <Search
+              size={13}
+              className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-text-muted"
+            />
+            <input
+              aria-label={t('pageEvents.searchEvents')}
+              value={searchValue}
+              placeholder={t('pageEvents.searchEventsPlaceholder')}
+              onChange={(event) => onSearchChange(event.target.value)}
+              className="h-7 w-full min-w-0 rounded border border-border-ide bg-bg-sidebar pl-7 pr-2 text-[12px] text-text-primary outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/20"
+            />
+          </label>
+          <button
+            type="button"
+            aria-pressed={configuredOnly}
+            onClick={() => onConfiguredOnlyChange(!configuredOnly)}
+            className={`inline-flex h-7 shrink-0 items-center gap-1 rounded border px-2 text-[11px] transition-colors ${
+              configuredOnly
+                ? 'border-primary/40 bg-primary/10 text-primary'
+                : 'border-border-ide bg-bg-sidebar text-text-secondary hover:border-primary/30 hover:text-text-primary'
+            }`}
+          >
+            <SlidersHorizontal size={12} />
+            <span>{t('pageEvents.onlyConfigured')}</span>
+          </button>
+        </div>
+        <div className="flex min-w-0 flex-wrap items-center gap-1">
+          {filterOptions.map((filter) => {
+            const Icon = filter.icon;
+            return (
+              <button
+                key={filter.key}
+                type="button"
+                aria-pressed={activeFilter === filter.key}
+                onClick={() => onFilterChange(filter.key)}
+                className={`inline-flex h-6 items-center gap-1 rounded-full border px-2.5 text-[11px] transition-colors ${
+                  activeFilter === filter.key
+                    ? 'border-primary/40 bg-primary/10 text-primary'
+                    : 'border-border-ide bg-bg-sidebar text-text-secondary hover:border-primary/30 hover:text-text-primary'
+                }`}
+              >
+                <Icon size={12} className="shrink-0" />
+                <span>{t(filter.labelKey)}</span>
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function EventSettingGroup({
+  title,
+  Icon,
+  summary,
+  open,
+  action,
+  children,
+  onToggle,
+}: {
+  title: string;
+  Icon: EventIcon;
+  summary?: string | undefined;
+  open: boolean;
+  action?: React.ReactNode;
+  children: React.ReactNode;
+  onToggle: () => void;
+}) {
+  return (
+    <div className="overflow-hidden rounded border border-border-ide bg-bg-canvas">
+      <div
+        className={`flex h-9 w-full items-center gap-2 px-2 ${
+          open ? 'border-b border-border-ide/60' : ''
+        }`}
+      >
+        <button
+          type="button"
+          className="flex min-w-0 flex-1 items-center gap-2 text-left"
+          onClick={onToggle}
+        >
+          <Icon size={14} className="shrink-0 text-primary" />
+          <span className="min-w-0 flex-1 truncate text-[12px] font-semibold text-text-primary">
+            {title}
+          </span>
+          {summary ? (
+            <span className="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] text-primary">
+              {summary}
+            </span>
+          ) : null}
+        </button>
+        {action}
+        <button
+          type="button"
+          aria-label={`${open ? '收起' : '展开'}${title}`}
+          className="flex size-6 shrink-0 items-center justify-center rounded text-text-secondary hover:bg-text-primary/[0.06] hover:text-text-primary"
+          onClick={onToggle}
+        >
+          <ChevronDown size={14} className={`transition-transform ${open ? 'rotate-180' : ''}`} />
+        </button>
+      </div>
+      {open ? <div className="p-2">{children}</div> : null}
+    </div>
+  );
+}
+
+function EventConfiguredSwitch({
+  ariaLabel,
+  checked,
+  onChange,
+}: {
+  ariaLabel: string;
+  checked: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={ariaLabel}
+      className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full border transition-colors ${
+        checked
+          ? 'border-primary bg-primary'
+          : 'border-transparent bg-text-muted/20 hover:bg-text-muted/30'
+      }`}
+      onClick={() => onChange(!checked)}
+    >
+      <span
+        className={`size-3 rounded-full shadow-sm ring-1 ring-black/5 transition-transform ${
+          checked ? 'translate-x-3.5 bg-white' : 'translate-x-0.5 bg-bg-canvas'
+        }`}
+      />
+    </button>
+  );
+}
+
+function EventSettingRow({
+  Icon,
+  title,
+  description,
+  side,
+  enabled,
+  enabledAriaLabel,
+  methodValue,
+  methods,
+  methodAriaLabel,
+  children,
+  onEnabledChange,
+  onMethodChange,
+}: {
+  Icon: EventIcon;
+  title: React.ReactNode;
+  description?: React.ReactNode;
+  side?: React.ReactNode;
+  enabled?: boolean | undefined;
+  enabledAriaLabel?: string | undefined;
+  methodValue: string;
+  methods: string[];
+  methodAriaLabel: string;
+  children?: React.ReactNode;
+  onEnabledChange?: ((checked: boolean) => void) | undefined;
+  onMethodChange: (method: string) => void;
+}) {
+  const sideControl =
+    onEnabledChange && typeof enabled === 'boolean' && enabledAriaLabel ? (
+      <EventConfiguredSwitch
+        ariaLabel={enabledAriaLabel}
+        checked={enabled}
+        onChange={onEnabledChange}
+      />
+    ) : side ? (
+      side
+    ) : null;
+
+  return (
+    <div className="rounded border border-border-ide/70 bg-bg-sidebar px-2 py-1.5">
+      <div className="grid min-w-0 grid-cols-[minmax(92px,1fr)_minmax(128px,1.25fr)_auto] items-center gap-2">
+        <div className="flex min-w-0 items-start gap-1.5">
+          <Icon size={14} className="mt-0.5 shrink-0 text-primary" />
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-[12px] font-semibold leading-4 text-text-primary">
+              {title}
+            </div>
+            {description ? (
+              <div className="mt-0.5 truncate text-[11px] leading-4 text-text-secondary">
+                {description}
+              </div>
+            ) : null}
+          </div>
+        </div>
+        <div className="min-w-0">
+          {children ? <div className="mb-1">{children}</div> : null}
+          <div className="min-w-0">
+            <MethodBindInput
+              value={methodValue}
+              methods={methods}
+              placeholder="bind method..."
+              ariaLabel={methodAriaLabel}
+              className="w-full"
+              onChange={onMethodChange}
+            />
+          </div>
+        </div>
+        {sideControl ? (
+          <div className="flex shrink-0 justify-end self-start pt-0.5">{sideControl}</div>
+        ) : null}
+      </div>
+    </div>
+  );
+}
+
+function EventEmptyState({ children }: { children: React.ReactNode }) {
+  return (
+    <div className="rounded border border-dashed border-border-ide p-3 text-[12px] text-text-secondary">
+      {children}
+    </div>
+  );
+}
+
+function EventGroupBody({ children }: { children: React.ReactNode }) {
+  return <div className="flex flex-col gap-1.5">{children}</div>;
+}
+
+function EventStatusPill({ configured }: { configured: boolean }) {
+  const { t } = useTranslation('pluginSetter');
+  return (
+    <span
+      className={`inline-flex h-5 shrink-0 items-center rounded-full px-2 text-[10px] ${
+        configured ? 'bg-primary/10 text-primary' : 'bg-text-muted/15 text-text-secondary'
+      }`}
+    >
+      {configured ? t('pageEvents.configured') : t('pageEvents.unconfigured')}
+    </span>
+  );
+}
+
+function WatcherEventRow({
+  schema,
+  sources,
+  enabled,
+  methodValue,
+  methods,
+  sourceAriaLabel,
+  methodAriaLabel,
+  enabledAriaLabel,
+  deleteAriaLabel,
+  confirmingDelete,
+  onSourceChange,
+  onEnabledChange,
+  onMethodChange,
+  onRequestDelete,
+  onCancelDelete,
+  onConfirmDelete,
+}: {
+  schema: PageSchema;
+  sources: string[];
+  enabled: boolean;
+  methodValue: string;
+  methods: string[];
+  sourceAriaLabel: string;
+  methodAriaLabel: string;
+  enabledAriaLabel: string;
+  deleteAriaLabel: string;
+  confirmingDelete: boolean;
+  onSourceChange: (sources: string[]) => void;
+  onEnabledChange: (checked: boolean) => void;
+  onMethodChange: (method: string) => void;
+  onRequestDelete: () => void;
+  onCancelDelete: () => void;
+  onConfirmDelete: () => void;
+}) {
+  const { t } = useTranslation('pluginSetter');
+
+  return (
+    <div className="rounded border border-border-ide/70 bg-bg-sidebar px-2 py-1.5">
+      <div className="grid min-w-0 grid-cols-[56px_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1">
+        <div className="min-w-0 text-[11px] text-text-secondary">
+          <span className="truncate">{t('pageEvents.watchField')}</span>
+        </div>
+        <VariableSelectInput
+          mode="multiple"
+          schema={schema}
+          value={sources}
+          placeholder={t('pageEvents.watchPathPlaceholder')}
+          ariaLabel={sourceAriaLabel}
+          allowedCategories={['state', 'params']}
+          allowMissingSelections={true}
+          className="event-watcher-source-select min-w-0"
+          onChange={onSourceChange}
+        />
+        <div className="flex shrink-0 items-center gap-1">
+          <EventConfiguredSwitch
+            ariaLabel={enabledAriaLabel}
+            checked={enabled}
+            onChange={onEnabledChange}
+          />
+          <button
+            type="button"
+            className="flex size-6 shrink-0 items-center justify-center rounded text-red-400 transition-colors hover:bg-red-500/10 hover:text-red-300"
+            aria-label={deleteAriaLabel}
+            title={deleteAriaLabel}
+            onClick={onRequestDelete}
+          >
+            <Trash2 size={13} />
+          </button>
+        </div>
+        <div className="min-w-0 text-[11px] text-text-secondary">{t('pageEvents.runMethod')}</div>
+        <MethodBindInput
+          value={methodValue}
+          methods={methods}
+          placeholder="bind method..."
+          ariaLabel={methodAriaLabel}
+          className="w-full"
+          onChange={onMethodChange}
+        />
+      </div>
+      {confirmingDelete ? (
+        <div className="mt-1 flex flex-col gap-1 rounded border border-red-500/30 bg-red-500/5 px-2 py-1.5">
+          <div className="text-[11px] leading-[15px] text-red-600 dark:text-red-400">
+            {t('pageEvents.deleteWatcherConfirm')}
+          </div>
+          <div className="flex justify-end gap-1.5">
+            <button
+              type="button"
+              data-testid="cancel-delete-watcher"
+              className="rounded px-2 py-1 text-[11px] leading-none text-text-secondary hover:bg-text-primary/5"
+              onClick={onCancelDelete}
+            >
+              {t('common.cancel')}
+            </button>
+            <button
+              type="button"
+              data-testid="confirm-delete-watcher"
+              className="rounded bg-red-500/10 px-2 py-1 text-[11px] font-medium leading-none text-red-600 hover:bg-red-500/20 dark:text-red-400"
+              onClick={onConfirmDelete}
+            >
+              {t('compactList.delete')}
+            </button>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 function EventSetter({
   selectedNode,
   contract,
@@ -4481,14 +4936,25 @@ function EventSetter({
 }: EventSetterProps) {
   const { t } = useTranslation('pluginSetter');
   const [watcherWarnings, setWatcherWarnings] = useState<string[]>([]);
-  const [showPageEvents, setShowPageEvents] = useState(false);
+  const [searchValue, setSearchValue] = useState('');
+  const [configuredOnly, setConfiguredOnly] = useState(false);
+  const [activeEventFilter, setActiveEventFilter] = useState<EventFilterKey>('all');
+  const [collapsedSections, setCollapsedSections] = useState<Set<EventSectionId>>(() => new Set());
+  const [confirmingWatcherDeleteIndex, setConfirmingWatcherDeleteIndex] = useState<number | null>(
+    null,
+  );
 
   const availableMethods = Object.keys(schema?.methods ?? {});
   const rootSelected = isRootSelection(selectedNode, schema);
+  const showPageEvents = !selectedNode || rootSelected;
 
   useEffect(() => {
-    setShowPageEvents(!selectedNode || rootSelected);
-  }, [rootSelected, selectedNode]);
+    setSearchValue('');
+    setConfiguredOnly(false);
+    setActiveEventFilter('all');
+    setCollapsedSections(new Set());
+    setConfirmingWatcherDeleteIndex(null);
+  }, [showPageEvents, selectedNode?.id]);
 
   useEffect(() => {
     if (!showPageEvents || !schema) {
@@ -4500,6 +4966,9 @@ function EventSetter({
     const watchers = schema.watchers ?? [];
     const duplicateSet = new Set<string>();
     watchers.forEach((watcher, index) => {
+      if (watcher.enabled === false) {
+        return;
+      }
       const methodName = normalizeWatcherMethod(watcher);
       const sources = normalizeWatcherSources(watcher);
       if (!methodName || sources.length === 0) {
@@ -4543,7 +5012,26 @@ function EventSetter({
     }
     const lifecycle = schema.lifecycle ?? {};
     const watchers = schema.watchers ?? [];
-    const patchLifecycle = (key: keyof LifecycleDef, methodName: string) => {
+    const lifecycleMeta = schema.lifecycleMeta ?? {};
+    const searchQuery = normalizeSearchText(searchValue);
+    const pageName = schema.name ?? schema.id ?? 'HomePage';
+    const pageActiveFilter =
+      activeEventFilter === 'lifecycle' || activeEventFilter === 'watchers'
+        ? activeEventFilter
+        : 'all';
+    const isSectionOpen = (sectionId: EventSectionId) => !collapsedSections.has(sectionId);
+    const toggleSection = (sectionId: EventSectionId) => {
+      setCollapsedSections((current) => {
+        const next = new Set(current);
+        if (next.has(sectionId)) {
+          next.delete(sectionId);
+        } else {
+          next.add(sectionId);
+        }
+        return next;
+      });
+    };
+    const patchLifecycle = (key: LifecycleName, methodName: string) => {
       const trimmed = methodName.trim();
       const nextLifecycle: LifecycleDef = {
         ...lifecycle,
@@ -4555,6 +5043,11 @@ function EventSetter({
       }
       onPatchSchema({
         lifecycle: nextLifecycle,
+      });
+    };
+    const patchLifecycleEnabled = (key: LifecycleName, enabled: boolean) => {
+      onPatchSchema({
+        lifecycleMeta: buildLifecycleMetaPatch(lifecycleMeta, key, enabled),
       });
     };
 
@@ -4576,6 +5069,7 @@ function EventSetter({
     };
 
     const addWatcher = () => {
+      setConfirmingWatcherDeleteIndex(null);
       const nextWatchers = [
         ...watchers,
         {
@@ -4589,147 +5083,183 @@ function EventSetter({
     };
 
     const removeWatcher = (index: number) => {
+      setConfirmingWatcherDeleteIndex(null);
       const nextWatchers = watchers.filter((_, watcherIndex) => watcherIndex !== index);
       onPatchSchema({ watchers: nextWatchers });
     };
+    const lifecycleRows = LIFECYCLE_EVENT_CONFIG.map(({ key, Icon, descriptionKey }) => {
+      const action = lifecycle[key]?.[0];
+      const methodValue =
+        action?.type === 'callMethod' && typeof action.name === 'string' ? action.name : '';
+      return {
+        key,
+        Icon,
+        descriptionKey,
+        methodValue,
+        enabled: isLifecycleEnabled(lifecycleMeta, key),
+        configured: Boolean(methodValue) || lifecycleMeta[key]?.enabled === false,
+      };
+    });
+    const filteredLifecycleRows = lifecycleRows.filter((row) => {
+      if (pageActiveFilter !== 'all' && pageActiveFilter !== 'lifecycle') {
+        return false;
+      }
+      if (configuredOnly && !row.configured) {
+        return false;
+      }
+      return matchesSearch([row.key, t(`pageEvents.${row.key}`), row.methodValue], searchQuery);
+    });
+    const watcherRows = watchers.map((watcher, index) => {
+      const sources = normalizeWatcherSources(watcher);
+      const methodName = normalizeWatcherMethod(watcher);
+      return {
+        watcher,
+        index,
+        sources,
+        methodName,
+        configured: sources.length > 0 || Boolean(methodName) || watcher.enabled === false,
+      };
+    });
+    const filteredWatchers = watcherRows.filter(({ sources, methodName, index, configured }) => {
+      if (pageActiveFilter !== 'all' && pageActiveFilter !== 'watchers') {
+        return false;
+      }
+      if (configuredOnly && !configured) {
+        return false;
+      }
+      return matchesSearch(
+        [t('pageEvents.watcherTitle', { index: index + 1 }), ...sources, methodName],
+        searchQuery,
+      );
+    });
+    const shouldShowLifecycleGroup = pageActiveFilter === 'all' || pageActiveFilter === 'lifecycle';
+    const shouldShowWatcherGroup = pageActiveFilter === 'all' || pageActiveFilter === 'watchers';
 
     return (
-      <div className="flex flex-col gap-4 p-3 text-text-primary">
-        <div className="rounded-md border border-border-ide/80 overflow-hidden">
-          <div className="px-3 py-2 text-[12px] font-semibold text-text-secondary uppercase border-b border-border-ide/60">
-            {t('pageEvents.lifecycleTitle')}
-          </div>
-          <div className="p-3 flex flex-col gap-2">
-            {(['onLoad', 'onMount', 'onUnmount'] as const).map((key) => {
-              const action = lifecycle[key]?.[0];
-              const methodValue =
-                action?.type === 'callMethod' && typeof action.name === 'string' ? action.name : '';
-              return (
-                <div className="flex items-center gap-2 min-w-0">
-                  <label
-                    className="shrink-0 w-[56px] text-[12px] text-text-primary/90 truncate"
-                    title={t(`pageEvents.${key}`)}
-                  >
-                    {t(`pageEvents.${key}`)}
-                  </label>
-                  <div className="min-w-0 flex-1">
-                    <MethodBindInput
-                      value={methodValue}
-                      methods={availableMethods}
-                      placeholder="bind method..."
-                      ariaLabel={`${key} lifecycle handler`}
-                      onChange={(methodName) => patchLifecycle(key, methodName)}
-                    />
-                  </div>
+      <div className="flex h-full min-h-0 flex-col gap-3 overflow-y-auto p-2 text-text-primary">
+        <EventInspectorToolbar
+          currentLabel={t('pageEvents.currentPage')}
+          currentName={pageName}
+          searchValue={searchValue}
+          configuredOnly={configuredOnly}
+          filterOptions={PAGE_EVENT_FILTER_OPTIONS}
+          activeFilter={pageActiveFilter}
+          onSearchChange={setSearchValue}
+          onConfiguredOnlyChange={setConfiguredOnly}
+          onFilterChange={setActiveEventFilter}
+        />
+
+        {shouldShowLifecycleGroup ? (
+          <EventSettingGroup
+            title={t('pageEvents.lifecycleTitle')}
+            Icon={Box}
+            summary={formatEventCount(lifecycleRows.length)}
+            open={isSectionOpen('lifecycle')}
+            onToggle={() => toggleSection('lifecycle')}
+          >
+            <EventGroupBody>
+              {filteredLifecycleRows.length === 0 ? (
+                <EventEmptyState>{t('pageEvents.noSearchResults')}</EventEmptyState>
+              ) : null}
+              {filteredLifecycleRows.map(({ key, Icon, descriptionKey, enabled, methodValue }) => (
+                <EventSettingRow
+                  key={key}
+                  Icon={Icon}
+                  title={t(`pageEvents.${key}`)}
+                  description={t(descriptionKey)}
+                  enabled={enabled}
+                  enabledAriaLabel={`${key} lifecycle handler ${t('pageEvents.enabled')}`}
+                  methodValue={methodValue}
+                  methods={availableMethods}
+                  methodAriaLabel={`${key} lifecycle handler`}
+                  onEnabledChange={(enabled) => patchLifecycleEnabled(key, enabled)}
+                  onMethodChange={(methodName) => patchLifecycle(key, methodName)}
+                />
+              ))}
+            </EventGroupBody>
+          </EventSettingGroup>
+        ) : null}
+
+        {shouldShowWatcherGroup ? (
+          <EventSettingGroup
+            title={t('pageEvents.watchersTitle')}
+            Icon={MousePointer2}
+            summary={formatEventCount(watchers.length)}
+            open={isSectionOpen('watchers')}
+            onToggle={() => toggleSection('watchers')}
+            action={
+              <button
+                type="button"
+                className="inline-flex h-6 shrink-0 items-center gap-1 rounded border border-border-ide bg-bg-sidebar px-2 text-[11px] text-text-secondary transition-colors hover:border-primary/30 hover:text-text-primary"
+                onClick={addWatcher}
+              >
+                {t('pageEvents.addWatcher')}
+              </button>
+            }
+          >
+            <EventGroupBody>
+              {watchers.length === 0 ? (
+                <EventEmptyState>{t('pageEvents.emptyWatchers')}</EventEmptyState>
+              ) : null}
+              {watchers.length > 0 && filteredWatchers.length === 0 ? (
+                <EventEmptyState>{t('pageEvents.noSearchResults')}</EventEmptyState>
+              ) : null}
+
+              {filteredWatchers.map(({ watcher, index, sources, methodName }) => {
+                const watcherRowKey = resolveWatcherRowKey(watcher, index);
+                return (
+                  <WatcherEventRow
+                    key={watcherRowKey}
+                    schema={schema}
+                    sources={sources}
+                    enabled={watcher.enabled !== false}
+                    enabledAriaLabel={`watcher-${index + 1}-handler ${t('pageEvents.enabled')}`}
+                    methodValue={methodName}
+                    methods={availableMethods}
+                    sourceAriaLabel={`watcher-${index + 1}-sources`}
+                    methodAriaLabel={`watcher-${index + 1}-handler`}
+                    onEnabledChange={(checked) => {
+                      patchWatcherAt(index, (current) => ({
+                        ...current,
+                        enabled: checked,
+                      }));
+                    }}
+                    onMethodChange={(nextMethod) => {
+                      patchWatcherAt(index, (current) => ({
+                        ...current,
+                        methodName: nextMethod,
+                        handler: nextMethod ? [{ type: 'callMethod', name: nextMethod }] : [],
+                      }));
+                    }}
+                    onSourceChange={(nextSources) => {
+                      patchWatcherAt(index, (current) => ({
+                        ...current,
+                        ...buildWatcherSourcePatch(nextSources),
+                      }));
+                    }}
+                    deleteAriaLabel={t('pageEvents.deleteWatcherAriaLabel', { index: index + 1 })}
+                    confirmingDelete={confirmingWatcherDeleteIndex === index}
+                    onRequestDelete={() => {
+                      setConfirmingWatcherDeleteIndex((current) =>
+                        current === index ? null : index,
+                      );
+                    }}
+                    onCancelDelete={() => setConfirmingWatcherDeleteIndex(null)}
+                    onConfirmDelete={() => removeWatcher(index)}
+                  />
+                );
+              })}
+
+              {watcherWarnings.length > 0 ? (
+                <div className="rounded border border-yellow-500/40 bg-yellow-500/10 p-2 text-[11px] text-yellow-300">
+                  {watcherWarnings.map((warning, index) => (
+                    <div key={`${warning}-${index}`}>{warning}</div>
+                  ))}
                 </div>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="rounded-md border border-border-ide/80 overflow-hidden">
-          <div className="px-3 py-2 flex items-center justify-between border-b border-border-ide/60">
-            <span className="text-[12px] font-semibold text-text-secondary uppercase">
-              {t('pageEvents.watchersTitle')}
-            </span>
-            <button
-              type="button"
-              className="text-[12px] text-primary hover:text-primary/80 transition-colors"
-              onClick={addWatcher}
-            >
-              + {t('events.addNew')}
-            </button>
-          </div>
-          <div className="p-3 flex flex-col gap-2">
-            {watchers.length === 0 ? (
-              <div className="text-[12px] text-text-secondary border border-dashed border-border-ide rounded p-3">
-                {t('pageEvents.emptyWatchers')}
-              </div>
-            ) : null}
-
-            {watchers.map((watcher, index) => {
-              const watcherRowKey = resolveWatcherRowKey(watcher, index);
-              const sources = normalizeWatcherSources(watcher);
-              const methodName = normalizeWatcherMethod(watcher);
-              return (
-                <div
-                  key={watcherRowKey}
-                  className="rounded-lg border border-primary/60 bg-primary/5 overflow-hidden"
-                >
-                  <div className="px-3 py-2 flex flex-col gap-2">
-                    <div className="flex items-center min-w-0">
-                      <VariableSelectInput
-                        mode="multiple"
-                        schema={schema}
-                        value={sources}
-                        placeholder={t('pageEvents.watchPathPlaceholder')}
-                        ariaLabel={`watcher-${index + 1}-sources`}
-                        allowedCategories={['state', 'params']}
-                        allowMissingSelections={true}
-                        onChange={(nextSources) => {
-                          patchWatcherAt(index, (current) => ({
-                            ...current,
-                            ...buildWatcherSourcePatch(nextSources),
-                          }));
-                        }}
-                      />
-                    </div>
-                    <div className="flex items-center gap-2 min-w-0">
-                      <ArrowRight size={14} className="text-text-secondary shrink-0" />
-                      <MethodBindInput
-                        value={methodName}
-                        methods={availableMethods}
-                        placeholder="bind method..."
-                        ariaLabel={`watcher-${index + 1}-handler`}
-                        className="flex-1 min-w-0"
-                        onChange={(nextMethod) => {
-                          patchWatcherAt(index, (current) => ({
-                            ...current,
-                            methodName: nextMethod,
-                            handler: nextMethod ? [{ type: 'callMethod', name: nextMethod }] : [],
-                          }));
-                        }}
-                      />
-                    </div>
-                  </div>
-                  <div className="px-3 py-2 border-t border-border-ide/60 flex items-center justify-between">
-                    <div className="inline-flex items-center gap-2 text-[12px] text-text-primary/90">
-                      <BooleanSwitch
-                        ariaLabel={t('pageEvents.enabled')}
-                        checked={watcher.enabled !== false}
-                        onChange={(checked) => {
-                          patchWatcherAt(index, (current) => ({
-                            ...current,
-                            enabled: checked,
-                          }));
-                        }}
-                      />
-                      {t('pageEvents.enabled')}
-                    </div>
-                    <button
-                      type="button"
-                      className="text-text-secondary hover:text-red-400 transition-colors"
-                      onClick={() => removeWatcher(index)}
-                      aria-label={t('columns.delete')}
-                    >
-                      <Trash2 size={14} />
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-
-            <div className="text-[12px] text-text-secondary">{t('pageEvents.watchersHint')}</div>
-
-            {watcherWarnings.length > 0 ? (
-              <div className="rounded border border-yellow-500/40 bg-yellow-500/10 p-2 text-[11px] text-yellow-300">
-                {watcherWarnings.map((warning, index) => (
-                  <div key={`${warning}-${index}`}>{warning}</div>
-                ))}
-              </div>
-            ) : null}
-          </div>
-        </div>
+              ) : null}
+            </EventGroupBody>
+          </EventSettingGroup>
+        ) : null}
       </div>
     );
   }
@@ -4747,18 +5277,74 @@ function EventSetter({
     (a, b) => a.localeCompare(b),
   );
   const hasContractEvents = contractEventNames.length > 0;
+  const searchQuery = normalizeSearchText(searchValue);
+  const componentActiveFilter =
+    activeEventFilter === 'configured' || activeEventFilter === 'unconfigured'
+      ? activeEventFilter
+      : 'all';
+  const isSectionOpen = (sectionId: EventSectionId) => !collapsedSections.has(sectionId);
+  const toggleSection = (sectionId: EventSectionId) => {
+    setCollapsedSections((current) => {
+      const next = new Set(current);
+      if (next.has(sectionId)) {
+        next.delete(sectionId);
+      } else {
+        next.add(sectionId);
+      }
+      return next;
+    });
+  };
+  const componentEventRows = eventNamesUnion.map((eventName) => {
+    const actions = eventRecord[eventName];
+    const methodValue = readBoundMethodName(actions);
+    const configured = isActionChainConfigured(actions);
+    return {
+      eventName,
+      methodValue,
+      configured,
+    };
+  });
+  const filteredComponentEventRows = componentEventRows.filter(
+    ({ eventName, methodValue, configured }) => {
+      if (configuredOnly && !configured) {
+        return false;
+      }
+      if (componentActiveFilter === 'configured' && !configured) {
+        return false;
+      }
+      if (componentActiveFilter === 'unconfigured' && configured) {
+        return false;
+      }
+      return matchesSearch([eventName, methodValue], searchQuery);
+    },
+  );
 
   return (
-    <div className="flex flex-col gap-3 p-3 text-text-primary">
-      <div className="rounded-md border border-border-ide/80 overflow-hidden">
-        <div className="px-3 py-2 flex justify-between items-center border-b border-border-ide/60">
-          <span className="text-[12px] font-semibold text-text-secondary uppercase">
-            {t('events.boundEvents')}
-          </span>
-          {!hasContractEvents ? (
+    <div className="flex h-full min-h-0 flex-col gap-3 overflow-y-auto p-2 text-text-primary">
+      <EventInspectorToolbar
+        currentLabel={t('panel.currentNode')}
+        currentName={selectedNode.component}
+        currentId={selectedNode.id}
+        searchValue={searchValue}
+        configuredOnly={configuredOnly}
+        filterOptions={COMPONENT_EVENT_FILTER_OPTIONS}
+        activeFilter={componentActiveFilter}
+        onSearchChange={setSearchValue}
+        onConfiguredOnlyChange={setConfiguredOnly}
+        onFilterChange={setActiveEventFilter}
+      />
+
+      <EventSettingGroup
+        title={t('pageEvents.componentEvents')}
+        Icon={MousePointer2}
+        summary={formatEventCount(componentEventRows.length)}
+        open={isSectionOpen('componentEvents')}
+        onToggle={() => toggleSection('componentEvents')}
+        action={
+          !hasContractEvents ? (
             <button
               type="button"
-              className="text-[12px] text-primary hover:text-primary/80 transition-colors"
+              className="inline-flex h-6 shrink-0 items-center gap-1 rounded border border-border-ide bg-bg-sidebar px-2 text-[11px] text-text-secondary transition-colors hover:border-primary/30 hover:text-text-primary"
               onClick={() => {
                 if (eventRecord.onClick) {
                   return;
@@ -4766,52 +5352,36 @@ function EventSetter({
                 onPatchEvents?.({ onClick: [] });
               }}
             >
-              + {t('events.addNew')}
+              {t('pageEvents.addOnClick')}
             </button>
+          ) : null
+        }
+      >
+        <EventGroupBody>
+          {componentEventRows.length === 0 ? (
+            <EventEmptyState>{t('empty.noEvents')}</EventEmptyState>
           ) : null}
-        </div>
-        <div className="p-3 flex flex-col gap-2">
-          {eventNamesUnion.length === 0 ? (
-            <div className="text-[12px] text-text-secondary border border-dashed border-border-ide rounded p-3">
-              {t('empty.noEvents')}
-            </div>
+          {componentEventRows.length > 0 && filteredComponentEventRows.length === 0 ? (
+            <EventEmptyState>{t('pageEvents.noSearchResults')}</EventEmptyState>
           ) : null}
-
-          {eventNamesUnion.map((eventName) => {
-            const actions = eventRecord[eventName];
-            const simpleBoundMethod = readBoundMethodName(actions);
-            return (
-              <div key={eventName} className="rounded border border-border-ide/70 bg-bg-canvas">
-                <div className="p-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <span
-                      className="shrink-0 w-[56px] text-[12px] text-text-primary/90 truncate"
-                      title={eventName}
-                    >
-                      {eventName}
-                    </span>
-                    <div className="min-w-0 flex-1">
-                      <MethodBindInput
-                        value={simpleBoundMethod}
-                        methods={availableMethods}
-                        placeholder="bind method..."
-                        ariaLabel={`${eventName} method bind`}
-                        onChange={(method) => {
-                          const methodName = method.trim();
-                          const nextChain = methodName
-                            ? [{ type: 'callMethod', name: methodName }]
-                            : [];
-                          onPatchEvents?.({ [eventName]: nextChain });
-                        }}
-                      />
-                    </div>
-                  </div>
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
+          {filteredComponentEventRows.map(({ eventName, methodValue, configured }) => (
+            <EventSettingRow
+              key={eventName}
+              Icon={MousePointer2}
+              title={eventName}
+              side={<EventStatusPill configured={configured} />}
+              methodValue={methodValue}
+              methods={availableMethods}
+              methodAriaLabel={`${eventName} method bind`}
+              onMethodChange={(method) => {
+                const methodName = method.trim();
+                const nextChain = methodName ? [{ type: 'callMethod', name: methodName }] : [];
+                onPatchEvents?.({ [eventName]: nextChain });
+              }}
+            />
+          ))}
+        </EventGroupBody>
+      </EventSettingGroup>
     </div>
   );
 }

@@ -601,6 +601,9 @@ export function analyzePageContextReferences(schema: PageSchema): PageContextRef
   }
 
   for (const lifecycleName of ['onLoad', 'onMount', 'onUnmount'] as const) {
+    if (schema.lifecycleMeta?.[lifecycleName]?.enabled === false) {
+      continue;
+    }
     scanActionChain(
       schema.lifecycle?.[lifecycleName],
       'lifecycle',

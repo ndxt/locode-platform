@@ -1,0 +1,22 @@
+.shenbi-setter-panel .event-watcher-source-select .var-select__shell {
+  height: 28px;
+  min-height: 28px;
+  overflow: hidden;
+  padding: 3px 6px;
+}
+
+.shenbi-setter-panel .event-watcher-source-select .var-select__shell--multiple {
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+
+.shenbi-setter-panel .event-watcher-source-select .var-select__input--multiple {
+  width: 1px;
+  min-width: 1px;
+  min-height: 20px;
+  flex: 0 1 1px;
+}
+
+.shenbi-setter-panel .event-watcher-source-select .var-select__tag {
+  max-width: 100%;
+}

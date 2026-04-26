@@ -1578,6 +1578,9 @@ export async function collectPageSchemaDiagnostics(
   }
 
   for (const lifecycleName of ['onLoad', 'onMount', 'onUnmount'] as const) {
+    if (schema.lifecycleMeta?.[lifecycleName]?.enabled === false) {
+      continue;
+    }
     const chain = schema.lifecycle?.[lifecycleName];
     await walkActionChain(
       chain,

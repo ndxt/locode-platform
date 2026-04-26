@@ -41,6 +41,16 @@ export interface LifecycleDef {
   onUnmount?: ActionChain;
 }
 
+export interface LifecycleMetaItem {
+  enabled?: boolean;
+}
+
+export interface LifecycleMetaDef {
+  onLoad?: LifecycleMetaItem;
+  onMount?: LifecycleMetaItem;
+  onUnmount?: LifecycleMetaItem;
+}
+
 export interface SyncToUrlDef {
   stateKey: string;
   queryKey?: string;
@@ -62,4 +72,5 @@ export interface PageSchema {
   syncToUrl?: SyncToUrlDef[];
   templates?: Record<string, SchemaNode>;
   lifecycle?: LifecycleDef;
+  lifecycleMeta?: LifecycleMetaDef;
 }

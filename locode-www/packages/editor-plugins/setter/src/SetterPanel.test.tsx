@@ -2094,14 +2094,8 @@ describe('SetterPanel/Props contract-driven controls', () => {
     expect(screen.getByTitle('size')).toBeInTheDocument();
     expect(screen.getByTitle('tableLayout')).toBeInTheDocument();
 
-    expect(screen.getByRole('switch', { name: '边框' })).toHaveAttribute(
-      'aria-checked',
-      'true',
-    );
-    expect(screen.getByRole('switch', { name: '行悬停' })).toHaveAttribute(
-      'aria-checked',
-      'false',
-    );
+    expect(screen.getByRole('switch', { name: '边框' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('switch', { name: '行悬停' })).toHaveAttribute('aria-checked', 'false');
 
     const sizeGroup = screen.getByRole('radiogroup', { name: '尺寸' });
     expect(within(sizeGroup).getByRole('radio', { name: '中' })).toHaveAttribute(
@@ -2394,9 +2388,9 @@ describe('SetterPanel/Props contract-driven controls', () => {
     fireEvent.click(screen.getByRole('button', { name: '展开列1高级配置' }));
     const widthInput = screen.getByLabelText('列1 宽度');
     const minWidthInput = screen.getByLabelText('列1 最小宽度');
-    expect(widthInput.compareDocumentPosition(minWidthInput) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
-      Node.DOCUMENT_POSITION_FOLLOWING,
-    );
+    expect(
+      widthInput.compareDocumentPosition(minWidthInput) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     fireEvent.change(widthInput, { target: { value: '140' } });
     expect(onPatchColumns).not.toHaveBeenCalled();
     fireEvent.blur(widthInput);
@@ -3506,6 +3500,264 @@ describe('SetterPanel/Events watchers', () => {
     });
   });
 
+  it('页面事件页渲染工具栏分组，并支持搜索和折叠', async () => {
+    render(
+      <SetterPanel
+        activeTab="events"
+        schema={{
+          ...createPageSchema(),
+          name: 'HomePage',
+          lifecycle: {
+            onLoad: [{ type: 'callMethod', name: 'query' }],
+          },
+          watchers: [
+            {
+              watch: ['state.loading'],
+              methodName: 'query',
+              handler: [{ type: 'callMethod', name: 'query' }],
+              enabled: true,
+            },
+          ],
+        }}
+        onPatchSchema={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('当前页面')).toBeInTheDocument();
+    expect(screen.getByText('HomePage')).toBeInTheDocument();
+    expect(screen.getByText('页面生命周期')).toBeInTheDocument();
+    expect(screen.getByText('页面监听器')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('搜索事件'), { target: { value: 'state.loading' } });
+
+    await waitFor(() => {
+      expect(screen.getAllByText('state.loading').length).toBeGreaterThan(0);
+      expect(screen.getByText('没有匹配的事件设置。')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: '收起页面监听器' }));
+
+    await waitFor(() => {
+      expect(screen.queryAllByText('state.loading')).toHaveLength(0);
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: '展开页面监听器' }));
+
+    await waitFor(() => {
+      expect(screen.getAllByText('state.loading').length).toBeGreaterThan(0);
+    });
+  });
+
+  it('组件事件页复用事件工具栏和分组，并支持搜索和只看已配置', () => {
+    const contract: ComponentContract = {
+      componentType: 'Table',
+      version: '1.0.0',
+      props: {},
+      events: {
+        onChange: { params: [] },
+        onSelect: { params: [] },
+      },
+    };
+    const selectedNode: SchemaNode = {
+      id: 'data-table',
+      component: 'Table',
+      events: {
+        onChange: [{ type: 'callMethod', name: 'query' }],
+      },
+    };
+
+    render(
+      <SetterPanel
+        activeTab="events"
+        selectedNode={selectedNode}
+        contract={contract}
+        schema={createPageSchema()}
+        onPatchEvents={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('当前节点')).toBeInTheDocument();
+    expect(screen.getByText('Table')).toBeInTheDocument();
+    expect(screen.getByText('ID: data-table')).toBeInTheDocument();
+    expect(screen.getByText('组件事件')).toBeInTheDocument();
+    expect(screen.getByText('onChange')).toBeInTheDocument();
+    expect(screen.getByText('onSelect')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('搜索事件'), { target: { value: 'onSelect' } });
+
+    expect(screen.queryByText('onChange')).not.toBeInTheDocument();
+    expect(screen.getByText('onSelect')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('搜索事件'), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: '只看已配置' }));
+
+    expect(screen.getByText('onChange')).toBeInTheDocument();
+    expect(screen.queryByText('onSelect')).not.toBeInTheDocument();
+  });
+
+  it('组件事件方法绑定仍写入 node.events[eventName]', async () => {
+    const onPatchEvents = vi.fn();
+    const contract: ComponentContract = {
+      componentType: 'Table',
+      version: '1.0.0',
+      props: {},
+      events: {
+        onSelect: { params: [] },
+      },
+    };
+    const selectedNode: SchemaNode = {
+      id: 'data-table',
+      component: 'Table',
+      events: {},
+    };
+
+    render(
+      <SetterPanel
+        activeTab="events"
+        selectedNode={selectedNode}
+        contract={contract}
+        schema={createPageSchema()}
+        onPatchEvents={onPatchEvents}
+      />,
+    );
+
+    const input = screen.getByLabelText('onSelect method bind');
+    fireEvent.focus(input);
+
+    await waitFor(() => {
+      expect(screen.getByText('query()')).toBeInTheDocument();
+    });
+
+    fireEvent.mouseDown(screen.getByText('query()'));
+
+    expect(onPatchEvents).toHaveBeenCalledWith({
+      onSelect: [{ type: 'callMethod', name: 'query' }],
+    });
+  });
+
+  it('生命周期启用开关写入 lifecycleMeta 且保留 lifecycle 方法', async () => {
+    const onPatchSchema = vi.fn();
+
+    function Host() {
+      const [schema, setSchema] = useState<PageSchema>({
+        ...createPageSchema(),
+        lifecycle: {
+          onLoad: [{ type: 'callMethod', name: 'query' }],
+        },
+      });
+      return (
+        <SetterPanel
+          activeTab="events"
+          schema={schema}
+          onPatchSchema={(patch) => {
+            onPatchSchema(patch);
+            setSchema((prev) => ({ ...prev, ...patch }));
+          }}
+        />
+      );
+    }
+
+    render(<Host />);
+
+    fireEvent.click(screen.getByRole('switch', { name: 'onLoad lifecycle handler 启用监听' }));
+
+    await waitFor(() => {
+      expect(onPatchSchema).toHaveBeenLastCalledWith({
+        lifecycleMeta: {
+          onLoad: {
+            enabled: false,
+          },
+        },
+      });
+      expect(screen.getByText('query()')).toBeInTheDocument();
+    });
+  });
+
+  it('watcher 启用开关写入 watchers enabled', async () => {
+    const onPatchSchema = vi.fn();
+
+    function Host() {
+      const [schema, setSchema] = useState<PageSchema>({
+        ...createPageSchema(),
+        watchers: [
+          {
+            watch: ['state.loading'],
+            methodName: 'query',
+            handler: [{ type: 'callMethod', name: 'query' }],
+            enabled: true,
+          },
+        ],
+      });
+      return (
+        <SetterPanel
+          activeTab="events"
+          schema={schema}
+          onPatchSchema={(patch) => {
+            onPatchSchema(patch);
+            setSchema((prev) => ({ ...prev, ...patch }));
+          }}
+        />
+      );
+    }
+
+    render(<Host />);
+
+    fireEvent.click(screen.getByRole('switch', { name: 'watcher-1-handler 启用监听' }));
+
+    await waitFor(() => {
+      const watcherPatchCall = onPatchSchema.mock.calls
+        .map((call) => call[0] as Partial<PageSchema>)
+        .reverse()
+        .find((patch) => Array.isArray(patch.watchers));
+      expect(watcherPatchCall?.watchers?.[0]?.enabled).toBe(false);
+    });
+  });
+
+  it('watcher 删除前使用行内二次确认', async () => {
+    const onPatchSchema = vi.fn();
+
+    function Host() {
+      const [schema, setSchema] = useState<PageSchema>({
+        ...createPageSchema(),
+        watchers: [
+          {
+            watch: ['state.loading'],
+            methodName: 'query',
+            handler: [{ type: 'callMethod', name: 'query' }],
+            enabled: true,
+          },
+        ],
+      });
+      return (
+        <SetterPanel
+          activeTab="events"
+          schema={schema}
+          onPatchSchema={(patch) => {
+            onPatchSchema(patch);
+            setSchema((prev) => ({ ...prev, ...patch }));
+          }}
+        />
+      );
+    }
+
+    render(<Host />);
+
+    fireEvent.click(screen.getByRole('button', { name: '删除监听器 #1' }));
+
+    expect(screen.getByText('确定删除该监听器吗？')).toBeInTheDocument();
+    expect(onPatchSchema).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId('cancel-delete-watcher'));
+    expect(screen.queryByText('确定删除该监听器吗？')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '删除监听器 #1' }));
+    fireEvent.click(screen.getByTestId('confirm-delete-watcher'));
+
+    await waitFor(() => {
+      expect(onPatchSchema).toHaveBeenLastCalledWith({ watchers: [] });
+    });
+  });
+
   it('watch 输入框聚焦时会弹出 state/params 下拉', async () => {
     function Host() {
       const [schema, setSchema] = useState<PageSchema>(createPageSchema());
@@ -3519,7 +3771,7 @@ describe('SetterPanel/Events watchers', () => {
     }
 
     render(<Host />);
-    fireEvent.click(screen.getByRole('button', { name: /\+\s*新增/ }));
+    fireEvent.click(screen.getByRole('button', { name: /新增监听器|Add watcher/ }));
 
     const input = getWatcherInput();
     fireEvent.focus(input);
@@ -3548,7 +3800,7 @@ describe('SetterPanel/Events watchers', () => {
     }
 
     render(<Host />);
-    fireEvent.click(screen.getByRole('button', { name: /\+\s*新增/ }));
+    fireEvent.click(screen.getByRole('button', { name: /新增监听器|Add watcher/ }));
 
     const input = getWatcherInput();
     fireEvent.focus(input);
@@ -3597,7 +3849,7 @@ describe('SetterPanel/Events watchers', () => {
     }
 
     render(<Host />);
-    fireEvent.click(screen.getByRole('button', { name: /\+\s*新增/ }));
+    fireEvent.click(screen.getByRole('button', { name: /新增监听器|Add watcher/ }));
 
     const input = getWatcherInput();
     fireEvent.focus(input);
