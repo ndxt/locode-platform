@@ -339,6 +339,23 @@ describe('SetterPanel/Props contract-driven controls', () => {
     });
   });
 
+  it('Table loading 只使用表达式输入，不渲染布尔开关', () => {
+    const selectedNode: SchemaNode = {
+      id: 'table-loading-expression',
+      component: 'Table',
+      props: {
+        dataSource: '{{ state.tableData }}',
+        loading: '{{ state.loading }}',
+      },
+    };
+
+    render(<SetterPanel selectedNode={selectedNode} contract={tableContract} activeTab="props" />);
+
+    expect(screen.getByLabelText('loading')).toHaveTextContent('state.loading');
+    expect(screen.queryByRole('switch', { name: 'loading' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '加载中-reset' })).not.toBeInTheDocument();
+  });
+
   it('按 contract.props 数组顺序渲染，条件隐藏后不重排剩余字段', () => {
     const contract: ComponentContract = {
       componentType: 'Demo.Ordered',

@@ -383,6 +383,7 @@ export const tableContract: ComponentContract = {
       allowExpression: true,
       description: '控制表格加载状态，可绑定布尔变量展示加载中效果。',
       setterGroup: 'basic',
+      setter: 'expression',
     },
     bordered: {
       type: 'boolean',

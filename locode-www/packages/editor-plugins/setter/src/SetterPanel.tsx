@@ -499,6 +499,14 @@ function shouldUseExpressionEditor(contractProp: ContractProp, currentValue: unk
   );
 }
 
+function shouldShowPropResetAction(contractProp: ContractProp, currentValue: unknown): boolean {
+  const setter = normalizeSetterConfig(contractProp);
+  if (setter?.type === 'expression') {
+    return false;
+  }
+  return contractProp.default !== undefined && !isSameValue(currentValue, contractProp.default);
+}
+
 function resolvePropControlType(
   contractProp: ContractProp,
   currentValue: unknown,
@@ -1479,8 +1487,7 @@ function PropsGroup({
             ((setterConfig?.type === 'object' && setterConfig.layout === 'compactObject') ||
               (setterConfig?.type === 'objectList' && setterConfig.layout === 'compactList')) &&
             setterConfig.unwrapInSingleGroup === true;
-          const canReset =
-            propMeta.default !== undefined && !isSameValue(currentValue, propMeta.default);
+          const canReset = shouldShowPropResetAction(propMeta, currentValue);
           const isFormItemRulesField =
             selectedNode.component === 'Form.Item' &&
             propName === 'rules' &&
@@ -1787,7 +1794,7 @@ function TableVisualStyleField({
     const rawValue = drafts[propName] ?? formatValue(currentValue, propMeta.default);
     const error = errors[propName] ?? fieldErrors?.[propName];
     const setterConfig = normalizeSetterConfig(propMeta);
-    const canReset = propMeta.default !== undefined && !isSameValue(currentValue, propMeta.default);
+    const canReset = shouldShowPropResetAction(propMeta, currentValue);
     return (
       <div key={propName} className="flex flex-col gap-1">
         <PropertyField
