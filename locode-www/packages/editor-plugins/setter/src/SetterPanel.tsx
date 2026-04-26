@@ -1439,10 +1439,10 @@ function PropsGroup({
         {entries.map(([propName, propMeta]) => {
           const currentValue = getNodePropCurrentValue(selectedNode, propName, propMeta.default);
           const setterConfig = normalizeSetterConfig(propMeta);
-          const shouldUnwrapCompactObjectWrapper =
+          const shouldUnwrapStructuredWrapper =
             singleSetterGroupEntry &&
-            setterConfig?.type === 'object' &&
-            setterConfig.layout === 'compactObject' &&
+            ((setterConfig?.type === 'object' && setterConfig.layout === 'compactObject') ||
+              (setterConfig?.type === 'objectList' && setterConfig.layout === 'compactList')) &&
             setterConfig.unwrapInSingleGroup === true;
           const canReset =
             propMeta.default !== undefined && !isSameValue(currentValue, propMeta.default);
@@ -1568,6 +1568,7 @@ function PropsGroup({
                 <TableColumnsField
                   label={propName}
                   columns={nextColumns as ColumnSchema[]}
+                  unwrapWrapper={shouldUnwrapStructuredWrapper}
                   onChange={(columns) => onCommit(propName, propMeta, columns)}
                 />
                 {error ? <div className="text-[11px] text-red-400">{error}</div> : null}
@@ -1590,7 +1591,7 @@ function PropsGroup({
                   variableOptions={variableOptions}
                   canReset={canReset}
                   hideCompactObjectToggle={hiddenCompactObjectToggleKeys?.has(propName) === true}
-                  unwrapCompactObjectWrapper={shouldUnwrapCompactObjectWrapper}
+                  unwrapCompactObjectWrapper={shouldUnwrapStructuredWrapper}
                   onReset={
                     canReset ? () => onCommit(propName, propMeta, propMeta.default) : undefined
                   }
@@ -2662,6 +2663,7 @@ function ContractStructuredField({
         readOnly={readOnly}
         sortable={setter.sortable ?? true}
         confirmDelete={setter.confirmDelete ?? true}
+        unwrapWrapper={unwrapCompactObjectWrapper}
         {...(setter.addLabel ? { addLabel: setter.addLabel } : {})}
         {...(setter.emptyLabel ? { emptyLabel: setter.emptyLabel } : {})}
         {...(setter.rowTitleKey ? { rowTitleKey: setter.rowTitleKey } : {})}
@@ -3841,10 +3843,12 @@ function ButtonIconField({
 function TableColumnsField({
   label,
   columns,
+  unwrapWrapper = false,
   onChange,
 }: {
   label: string;
   columns: ColumnSchema[];
+  unwrapWrapper?: boolean;
   onChange: (columns: ColumnSchema[]) => void;
 }) {
   const { t } = useTranslation('pluginSetter');
@@ -3867,18 +3871,39 @@ function TableColumnsField({
       prop: { type: 'any' },
     },
     {
+      key: 'minWidth',
+      label: t('columns.minWidth'),
+      placement: 'advanced',
+      summary: { prefix: 'min:' },
+      prop: { type: 'number', allowExpression: true },
+    },
+    {
       key: 'align',
       label: t('columns.align'),
       placement: 'advanced',
       summary: true,
-      prop: { type: 'enum', enum: ['left', 'center', 'right'] },
+      prop: {
+        type: 'enum',
+        enum: [
+          { value: 'left', label: t('columns.alignLeft') },
+          { value: 'center', label: t('columns.alignCenter') },
+          { value: 'right', label: t('columns.alignRight') },
+        ],
+      },
     },
     {
       key: 'fixed',
       label: t('columns.fixed'),
       placement: 'advanced',
       summary: { prefix: 'fixed:' },
-      prop: { type: 'enum', enum: [true, 'start', 'end', 'left', 'right'], allowExpression: true },
+      prop: {
+        type: 'enum',
+        enum: [
+          { value: 'left', label: t('columns.fixedLeft') },
+          { value: 'right', label: t('columns.fixedRight') },
+        ],
+        allowExpression: true,
+      },
     },
     {
       key: 'hidden',
@@ -3892,157 +3917,7 @@ function TableColumnsField({
       label: t('columns.ellipsis'),
       placement: 'advanced',
       summary: { hideDefault: true },
-      prop: { type: 'any', default: false, allowExpression: true, setter: 'textarea' },
-    },
-    {
-      key: 'minWidth',
-      label: t('columns.minWidth'),
-      placement: 'advanced',
-      summary: { prefix: 'min:' },
-      prop: { type: 'number', allowExpression: true },
-    },
-    {
-      key: 'className',
-      label: t('columns.className'),
-      placement: 'advanced',
-      prop: { type: 'string', allowExpression: true },
-    },
-    {
-      key: 'rowScope',
-      label: t('columns.rowScope'),
-      placement: 'advanced',
-      prop: { type: 'enum', enum: ['row', 'rowgroup'], allowExpression: true },
-    },
-    {
-      key: 'responsive',
-      label: t('columns.responsive'),
-      placement: 'advanced',
-      summary: { prefix: 'bp:' },
-      prop: {
-        type: 'array',
-        enum: ['xs', 'sm', 'md', 'lg', 'xl', 'xxl'],
-        allowExpression: true,
-        setter: { type: 'enumList' },
-      },
-    },
-    {
-      key: 'sorter',
-      label: t('columns.sorter'),
-      placement: 'advanced',
-      summary: true,
-      prop: { type: 'any', allowExpression: true, setter: 'textarea' },
-    },
-    {
-      key: 'sortOrder',
-      label: t('columns.sortOrder'),
-      placement: 'advanced',
-      prop: { type: 'enum', enum: ['ascend', 'descend'], allowExpression: true },
-    },
-    {
-      key: 'defaultSortOrder',
-      label: t('columns.defaultSortOrder'),
-      placement: 'advanced',
-      prop: { type: 'enum', enum: ['ascend', 'descend'], allowExpression: true },
-    },
-    {
-      key: 'sortDirections',
-      label: t('columns.sortDirections'),
-      placement: 'advanced',
-      summary: { prefix: 'sort:' },
-      prop: {
-        type: 'array',
-        enum: ['ascend', 'descend'],
-        allowExpression: true,
-        setter: { type: 'enumList' },
-      },
-    },
-    {
-      key: 'filters',
-      label: t('columns.filters'),
-      placement: 'advanced',
-      prop: { type: 'array', allowExpression: true, setter: 'textarea' },
-    },
-    {
-      key: 'filteredValue',
-      label: t('columns.filteredValue'),
-      placement: 'advanced',
-      prop: { type: 'array', allowExpression: true, setter: 'textarea' },
-    },
-    {
-      key: 'filterMultiple',
-      label: t('columns.filterMultiple'),
-      placement: 'advanced',
-      summary: { hideDefault: true },
-      prop: { type: 'boolean', default: true, allowExpression: true },
-    },
-    {
-      key: 'filterMode',
-      label: t('columns.filterMode'),
-      placement: 'advanced',
-      summary: { hideDefault: true },
-      prop: { type: 'enum', enum: ['menu', 'tree'], default: 'menu', allowExpression: true },
-    },
-    {
-      key: 'filterSearch',
-      label: t('columns.filterSearch'),
-      placement: 'advanced',
-      summary: { hideDefault: true },
-      prop: { type: 'any', default: false, allowExpression: true, setter: 'textarea' },
-    },
-    {
-      key: 'filterOnClose',
-      label: t('columns.filterOnClose'),
-      placement: 'advanced',
-      summary: { hideDefault: true },
-      prop: { type: 'boolean', default: true, allowExpression: true },
-    },
-    {
-      key: 'onCell',
-      label: t('columns.onCell'),
-      placement: 'advanced',
-      prop: { type: 'function', setter: 'textarea' },
-    },
-    {
-      key: 'onHeaderCell',
-      label: t('columns.onHeaderCell'),
-      placement: 'advanced',
-      prop: { type: 'function', setter: 'textarea' },
-    },
-    {
-      key: 'onFilter',
-      label: t('columns.onFilter'),
-      placement: 'advanced',
-      prop: { type: 'function', setter: 'textarea' },
-    },
-    {
-      key: 'shouldCellUpdate',
-      label: t('columns.shouldCellUpdate'),
-      placement: 'advanced',
-      prop: { type: 'function', setter: 'textarea' },
-    },
-    {
-      key: 'render',
-      label: t('columns.render'),
-      placement: 'advanced',
-      prop: { type: 'any', allowExpression: true, setter: 'textarea' },
-    },
-    {
-      key: 'editRender',
-      label: t('columns.editRender'),
-      placement: 'advanced',
-      prop: { type: 'any', allowExpression: true, setter: 'textarea' },
-    },
-    {
-      key: 'if',
-      label: t('columns.if'),
-      placement: 'advanced',
-      prop: { type: 'any', allowExpression: true, setter: 'expression' },
-    },
-    {
-      key: 'editRules',
-      label: t('columns.editRules'),
-      placement: 'advanced',
-      prop: { type: 'array', allowExpression: true, setter: 'textarea' },
+      prop: { type: 'boolean', default: false, allowExpression: true },
     },
   ];
   const fieldAdapters: Record<string, CompactObjectListFieldAdapter> = {
@@ -4080,6 +3955,8 @@ function TableColumnsField({
         title: t('columns.columnWithIndex', { index: columns.length + 1 }),
         field: `field${columns.length + 1}`,
       }}
+      unwrapWrapper={unwrapWrapper}
+      showAdvancedSummary={false}
       rowTitleKey="title"
       sortable
       confirmDelete

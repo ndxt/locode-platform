@@ -50,11 +50,16 @@ describe('CompactObjectListField', () => {
     expect(screen.getByText('w:120')).toBeInTheDocument();
     expect(screen.getByText('禁用')).toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText('选项A 标签'), { target: { value: '选项B' } });
+    const labelInput = screen.getByLabelText('选项A 标签');
+    expect(labelInput).toHaveClass('w-full', 'max-w-full', 'outline-none');
+    fireEvent.change(labelInput, { target: { value: '选项B' } });
+    fireEvent.blur(labelInput);
     expect(onChange.mock.calls.at(-1)?.[0][0]).toEqual(expect.objectContaining({ label: '选项B' }));
 
     fireEvent.click(screen.getByRole('button', { name: '展开选项A高级配置' }));
-    fireEvent.change(screen.getByLabelText('选项A 宽度'), { target: { value: '160' } });
+    const widthInput = screen.getByLabelText('选项A 宽度');
+    fireEvent.change(widthInput, { target: { value: '160' } });
+    fireEvent.blur(widthInput);
     expect(onChange.mock.calls.at(-1)?.[0][0]).toEqual(expect.objectContaining({ width: 160 }));
 
     fireEvent.click(screen.getByRole('button', { name: '新增选项' }));

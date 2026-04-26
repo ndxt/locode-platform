@@ -38,6 +38,8 @@ export interface CompactObjectListFieldProps {
   emptyLabel?: string;
   rowTitleKey?: string;
   rowKeyField?: string;
+  unwrapWrapper?: boolean;
+  showAdvancedSummary?: boolean;
   rowLabel?: (index: number) => string;
   testIdPrefix?: string;
   deleteTestIdPrefix?: string;
@@ -52,9 +54,41 @@ interface CompactEnumOption {
 }
 
 const COMPACT_INPUT_CLASS =
-  'h-[22px] min-w-0 rounded border border-border-ide bg-bg-canvas px-1.5 text-[12px] font-normal leading-4';
+  'h-[22px] w-full max-w-full min-w-0 box-border truncate rounded border border-border-ide bg-bg-canvas px-1.5 text-[12px] font-normal leading-4 outline-none focus:border-primary focus:ring-1 focus:ring-primary/30';
 const COMPACT_SELECT_CLASS =
-  'h-[22px] min-w-0 rounded border border-border-ide bg-bg-canvas px-1 text-[12px] font-normal leading-4';
+  'h-[22px] w-full max-w-full min-w-0 box-border rounded border border-border-ide bg-bg-canvas px-1 text-[12px] font-normal leading-4 outline-none focus:border-primary focus:ring-1 focus:ring-primary/30';
+
+function CompactBooleanSwitch({
+  ariaLabel,
+  checked,
+  disabled,
+  onChange,
+}: {
+  ariaLabel: string;
+  checked: boolean;
+  disabled?: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-label={ariaLabel}
+      aria-checked={checked}
+      disabled={disabled}
+      className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors ${
+        checked ? 'border-primary bg-primary' : 'border-border-ide bg-bg-sidebar'
+      } disabled:cursor-not-allowed disabled:opacity-60`}
+      onClick={() => onChange(!checked)}
+    >
+      <span
+        className={`size-4 rounded-full shadow-sm ring-1 ring-black/5 transition-transform ${
+          checked ? 'translate-x-4 bg-white' : 'translate-x-0.5 bg-text-muted/70'
+        }`}
+      />
+    </button>
+  );
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -193,12 +227,12 @@ function normalizeEnumOptions(prop: ContractProp): CompactEnumOption[] {
     .filter((entry): entry is CompactEnumOption => Boolean(entry));
 }
 
-function findEnumDomValue(options: CompactEnumOption[], value: unknown): string {
-  return options.find((option) => isSameValue(option.rawValue, value))?.domValue ?? '';
+function normalizePropSetter(prop: ContractProp) {
+  return typeof prop.setter === 'string' ? { type: prop.setter } : prop.setter;
 }
 
 function resolveControlType(prop: ContractProp, value: unknown): CompactListControlType {
-  const setter = typeof prop.setter === 'string' ? { type: prop.setter } : prop.setter;
+  const setter = normalizePropSetter(prop);
   if (prop.allowExpression && typeof value === 'string' && isExpressionLiteral(value)) {
     return 'input';
   }
@@ -382,6 +416,8 @@ export function CompactObjectListField({
   emptyLabel,
   rowTitleKey,
   rowKeyField,
+  unwrapWrapper = false,
+  showAdvancedSummary = true,
   rowLabel,
   testIdPrefix = 'compact-list',
   deleteTestIdPrefix,
@@ -644,24 +680,75 @@ export function CompactObjectListField({
 
     if (controlType === 'checkbox') {
       return (
-        <input
-          aria-label={ariaLabel}
-          type="checkbox"
-          className="size-4 accent-primary"
+        <CompactBooleanSwitch
+          ariaLabel={ariaLabel}
           checked={Boolean(value)}
           disabled={readOnly}
-          onChange={(event) => commitRowValue(rowIndex, column, event.target.checked)}
+          onChange={(checked) => commitRowValue(rowIndex, column, checked)}
         />
       );
     }
 
     if (controlType === 'select') {
       const options = normalizeEnumOptions(column.prop);
+      const setter = normalizePropSetter(column.prop);
+      const selectedOption = options.find((option) => isSameValue(option.rawValue, value));
+      const hideDefaultOption = setter?.hideDefaultOption === true;
+      const canUseSegmented =
+        options.length > 0 && options.length <= 4 && options.every((option) => option.label.length <= 8);
+      if (canUseSegmented) {
+        const isDefaultSelected =
+          !hideDefaultOption && selectedOption === undefined && value === undefined;
+        return (
+          <div
+            role="radiogroup"
+            aria-label={ariaLabel}
+            className="flex h-[22px] min-w-0 rounded border border-border-ide bg-bg-canvas p-0.5"
+          >
+            {!hideDefaultOption ? (
+              <button
+                type="button"
+                role="radio"
+                aria-checked={isDefaultSelected}
+                disabled={readOnly}
+                className={`min-w-0 flex-1 rounded px-1 text-[10.5px] leading-4 transition-colors ${
+                  isDefaultSelected
+                    ? 'bg-primary text-white'
+                    : 'text-text-secondary hover:bg-text-primary/[0.06] hover:text-text-primary'
+                } disabled:cursor-not-allowed disabled:opacity-60`}
+                onClick={() => commitRowValue(rowIndex, column, undefined)}
+              >
+                {t('compactList.defaultOption')}
+              </button>
+            ) : null}
+            {options.map((option, index) => {
+              const selected = isSameValue(option.rawValue, value);
+              return (
+                <button
+                  key={`${option.domValue}-${index}`}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  disabled={readOnly}
+                  className={`min-w-0 flex-1 truncate rounded px-1 text-[10.5px] leading-4 transition-colors ${
+                    selected
+                      ? 'bg-primary text-white'
+                      : 'text-text-secondary hover:bg-text-primary/[0.06] hover:text-text-primary'
+                  } disabled:cursor-not-allowed disabled:opacity-60`}
+                  onClick={() => commitRowValue(rowIndex, column, option.rawValue)}
+                >
+                  {option.label}
+                </button>
+              );
+            })}
+          </div>
+        );
+      }
       return (
         <select
           aria-label={ariaLabel}
           className={COMPACT_SELECT_CLASS}
-          value={findEnumDomValue(options, value)}
+          value={selectedOption?.domValue ?? ''}
           disabled={readOnly}
           onChange={(event) => {
             const selectedOption = options.find((option) => option.domValue === event.target.value);
@@ -671,7 +758,7 @@ export function CompactObjectListField({
             commitRowValue(rowIndex, column, selectedValue);
           }}
         >
-          <option value="">{t('compactList.defaultOption')}</option>
+          {!hideDefaultOption ? <option value="">{t('compactList.defaultOption')}</option> : null}
           {options.map((option, index) => (
             <option key={`${option.domValue}-${index}`} value={option.domValue}>
               {option.label}
@@ -776,28 +863,46 @@ export function CompactObjectListField({
   const gridColumns = [
     canSort ? '18px' : undefined,
     ...primaryColumns.map(() => 'minmax(0, 1fr)'),
-    advancedColumns.length > 0 ? 'minmax(58px, auto)' : undefined,
+    advancedColumns.length > 0
+      ? showAdvancedSummary
+        ? 'minmax(58px, auto)'
+        : '24px'
+      : undefined,
     canMutate ? '24px' : undefined,
   ]
     .filter(Boolean)
     .join(' ');
 
   return (
-    <div className="flex flex-col gap-1.5 rounded border border-border-ide bg-bg-canvas p-1.5">
-      <div className="flex items-center justify-between px-0.5">
-        <span className="text-[9.5px] uppercase text-text-secondary">{label}</span>
-        {canMutate ? (
-          <button
-            type="button"
-            aria-label={addLabel ?? t('compactList.add')}
-            title={addLabel ?? t('compactList.add')}
-            className="flex size-6 items-center justify-center rounded text-primary hover:bg-primary/10 hover:text-blue-300"
-            onClick={handleAdd}
-          >
-            <Plus size={14} />
-          </button>
-        ) : null}
-      </div>
+    <div
+      className={
+        unwrapWrapper
+          ? 'flex flex-col gap-1.5'
+          : 'flex flex-col gap-1.5 rounded border border-border-ide bg-bg-canvas p-1.5'
+      }
+    >
+      {!unwrapWrapper || canMutate ? (
+        <div
+          className={`flex items-center px-0.5 ${
+            unwrapWrapper ? 'justify-end' : 'justify-between'
+          }`}
+        >
+          {!unwrapWrapper ? (
+            <span className="text-[9.5px] uppercase text-text-secondary">{label}</span>
+          ) : null}
+          {canMutate ? (
+            <button
+              type="button"
+              aria-label={addLabel ?? t('compactList.add')}
+              title={addLabel ?? t('compactList.add')}
+              className="flex size-6 items-center justify-center rounded text-primary hover:bg-primary/10 hover:text-blue-300"
+              onClick={handleAdd}
+            >
+              <Plus size={14} />
+            </button>
+          ) : null}
+        </div>
+      ) : null}
 
       {rows.length === 0 ? (
         <div className="text-[11px] text-text-secondary">
@@ -823,11 +928,16 @@ export function CompactObjectListField({
         {rows.map((row, index) => {
           const rowName = resolveRowLabel(index);
           const advancedOpen = expandedIndex === index;
-          const summaryLabels = advancedColumns
-            .map((column) =>
-              resolveSummaryValue(column, getColumnValue(row, column, fieldAdapters?.[column.key])),
-            )
-            .filter((summary): summary is string => Boolean(summary));
+          const summaryLabels = showAdvancedSummary
+            ? advancedColumns
+                .map((column) =>
+                  resolveSummaryValue(
+                    column,
+                    getColumnValue(row, column, fieldAdapters?.[column.key]),
+                  ),
+                )
+                .filter((summary): summary is string => Boolean(summary))
+            : [];
 
           return (
             <div
@@ -875,7 +985,9 @@ export function CompactObjectListField({
                       : 'compactList.expandAdvancedAriaLabel',
                     { item: rowName },
                   )}
-                  className={`flex h-[22px] min-w-0 items-center justify-end gap-1 rounded border px-1 text-[10.5px] leading-[14px] ${
+                  className={`flex h-[22px] min-w-0 items-center rounded border text-[10.5px] leading-[14px] ${
+                    showAdvancedSummary ? 'justify-end gap-1 px-1' : 'justify-center px-0'
+                  } ${
                     advancedOpen
                       ? 'border-primary/40 bg-primary/10 text-primary'
                       : 'border-border-ide bg-bg-canvas text-text-secondary hover:border-primary/30 hover:text-text-primary'
@@ -885,21 +997,23 @@ export function CompactObjectListField({
                     setExpandedIndex((current) => (current === index ? null : index));
                   }}
                 >
-                  <span className="flex min-w-0 flex-1 items-center justify-end gap-0.5 overflow-hidden">
-                    {summaryLabels.length > 0 ? (
-                      summaryLabels.slice(0, 2).map((summary) => (
-                        <span
-                          key={summary}
-                          className="max-w-[42px] truncate rounded bg-text-primary/[0.06] px-1 text-text-secondary"
-                          title={summary}
-                        >
-                          {summary}
-                        </span>
-                      ))
-                    ) : (
-                      <span className="truncate">{t('compactList.advanced')}</span>
-                    )}
-                  </span>
+                  {showAdvancedSummary ? (
+                    <span className="flex min-w-0 flex-1 items-center justify-end gap-0.5 overflow-hidden">
+                      {summaryLabels.length > 0 ? (
+                        summaryLabels.slice(0, 2).map((summary) => (
+                          <span
+                            key={summary}
+                            className="max-w-[42px] truncate rounded bg-text-primary/[0.06] px-1 text-text-secondary"
+                            title={summary}
+                          >
+                            {summary}
+                          </span>
+                        ))
+                      ) : (
+                        <span className="truncate">{t('compactList.advanced')}</span>
+                      )}
+                    </span>
+                  ) : null}
                   <ChevronDown
                     size={12}
                     className={`shrink-0 transition-transform ${advancedOpen ? 'rotate-180' : ''}`}
@@ -928,8 +1042,8 @@ export function CompactObjectListField({
                   style={{ gridColumn: '1 / -1' }}
                 >
                   {advancedColumns.map((column) => (
-                    <label key={column.key} className="flex min-w-0 items-center gap-1">
-                      <span className="w-10 shrink-0 truncate text-[10px] text-text-secondary">
+                    <label key={column.key} className="flex min-w-0 flex-col gap-0.5">
+                      <span className="truncate text-[10px] leading-4 text-text-secondary">
                         {getColumnLabel(column)}
                       </span>
                       <div className="min-w-0 flex-1">{renderControl(row, index, column)}</div>

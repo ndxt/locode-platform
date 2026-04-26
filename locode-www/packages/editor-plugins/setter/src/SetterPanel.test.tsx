@@ -2066,7 +2066,8 @@ describe('SetterPanel/Props contract-driven controls', () => {
     fireEvent.change(search, { target: { value: '列设置' } });
 
     expect(screen.getByTestId('setter-group-columns')).toBeInTheDocument();
-    expect(screen.getByText('columns')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '新增列' })).toBeInTheDocument();
+    expect(screen.queryByText('columns')).not.toBeInTheDocument();
     expect(screen.queryByTestId('setter-group-visual')).not.toBeInTheDocument();
   });
 
@@ -2278,7 +2279,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
     expect(lastCall[0]).not.toHaveProperty('key');
   });
 
-  it('Table.columns 默认折叠高级配置并显示摘要', () => {
+  it('Table.columns 默认折叠高级配置并隐藏摘要', () => {
     const selectedNode: SchemaNode = {
       id: 'table-3',
       component: 'Table',
@@ -2293,8 +2294,8 @@ describe('SetterPanel/Props contract-driven controls', () => {
     expect(screen.getByLabelText('列1 字段')).toBeInTheDocument();
     expect(screen.queryByLabelText('列1 宽度')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('列1 对齐')).not.toBeInTheDocument();
-    expect(screen.getByText('w:120')).toBeInTheDocument();
-    expect(screen.getByText('center')).toBeInTheDocument();
+    expect(screen.queryByText('w:120')).not.toBeInTheDocument();
+    expect(screen.queryByText('center')).not.toBeInTheDocument();
   });
 
   it('Table.columns 展开高级配置后可编辑宽度和对齐', () => {
@@ -2318,6 +2319,10 @@ describe('SetterPanel/Props contract-driven controls', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '展开列1高级配置' }));
     const widthInput = screen.getByLabelText('列1 宽度');
+    const minWidthInput = screen.getByLabelText('列1 最小宽度');
+    expect(widthInput.compareDocumentPosition(minWidthInput) & Node.DOCUMENT_POSITION_FOLLOWING).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
     fireEvent.change(widthInput, { target: { value: '140' } });
     expect(onPatchColumns).not.toHaveBeenCalled();
     fireEvent.blur(widthInput);
@@ -2325,13 +2330,13 @@ describe('SetterPanel/Props contract-driven controls', () => {
     let lastCall = onPatchColumns.mock.calls.at(-1)?.[0] as Array<Record<string, unknown>>;
     expect(lastCall[0]?.width).toBe(140);
 
-    fireEvent.change(screen.getByLabelText('列1 对齐'), { target: { value: 'left' } });
+    fireEvent.click(within(screen.getByLabelText('列1 对齐')).getByRole('radio', { name: '左' }));
 
     lastCall = onPatchColumns.mock.calls.at(-1)?.[0] as Array<Record<string, unknown>>;
     expect(lastCall[0]?.align).toBe('left');
   });
 
-  it('Table.columns 高级字段支持固定、隐藏、响应式和复杂渲染配置', () => {
+  it('Table.columns 高级字段只保留常用列配置', () => {
     const onPatchColumns = vi.fn();
     const selectedNode: SchemaNode = {
       id: 'table-3',
@@ -2342,8 +2347,6 @@ describe('SetterPanel/Props contract-driven controls', () => {
           dataIndex: 'name',
           fixed: 'left',
           hidden: true,
-          sorter: true,
-          responsive: ['md'],
         },
       ],
     };
@@ -2359,30 +2362,28 @@ describe('SetterPanel/Props contract-driven controls', () => {
 
     expandSetterGroup('列设置');
 
-    expect(screen.getByText('fixed:left')).toBeInTheDocument();
-    expect(screen.getByText('隐藏')).toBeInTheDocument();
+    expect(screen.queryByText('fixed:left')).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: '展开列1高级配置' }));
-    fireEvent.click(screen.getByLabelText('列1 响应式 lg'));
-
-    let lastCall = onPatchColumns.mock.calls.at(-1)?.[0] as Array<Record<string, unknown>>;
-    expect(lastCall[0]?.responsive).toEqual(['md', 'lg']);
+    expect(screen.getByLabelText('列1 固定')).toBeInTheDocument();
+    expect(screen.getByLabelText('列1 隐藏')).toBeInTheDocument();
+    expect(screen.getByLabelText('列1 省略')).toHaveAttribute('role', 'switch');
+    expect(
+      within(screen.getByLabelText('列1 固定')).getByRole('radio', { name: '左' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText('列1 类名')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('列1 响应式 lg')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('列1 排序')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('列1 筛选项')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('列1 渲染')).not.toBeInTheDocument();
 
     const minWidthInput = screen.getByLabelText('列1 最小宽度');
     fireEvent.change(minWidthInput, {
       target: { value: '120' },
     });
     fireEvent.blur(minWidthInput);
-    lastCall = onPatchColumns.mock.calls.at(-1)?.[0] as Array<Record<string, unknown>>;
+    const lastCall = onPatchColumns.mock.calls.at(-1)?.[0] as Array<Record<string, unknown>>;
     expect(lastCall[0]?.minWidth).toBe(120);
-
-    const renderEditor = screen.getByLabelText('列1 渲染');
-    fireEvent.change(renderEditor, {
-      target: { value: '{"component":"Text","children":"姓名"}' },
-    });
-    fireEvent.blur(renderEditor);
-    lastCall = onPatchColumns.mock.calls.at(-1)?.[0] as Array<Record<string, unknown>>;
-    expect(lastCall[0]?.render).toEqual({ component: 'Text', children: '姓名' });
   });
 
   it('Table.columns 同一时间只展开一列高级配置', () => {
