@@ -9,6 +9,8 @@ import {
   type ContractProp,
   type ContractPropSetterConfig,
   type ContractPropVisibilityContext,
+  type ContractSetterGroup,
+  type ContractSetterGroupCategory,
   type ContractTypedValueKind,
   type LifecycleDef,
   type PageSchema,
@@ -24,7 +26,22 @@ import { i18n, useTranslation } from '@shenbi/i18n';
 import { ExpressionInput, MethodBindInput, VariableSelectInput } from '@shenbi/expression-input';
 import type { VariableOption } from '@shenbi/expression-input';
 import { getPluginStorageAccess } from '@shenbi/editor-plugin-api';
-import { ArrowRight, ChevronDown, CircleHelp, Code, Link2, Trash2 } from 'lucide-react';
+import {
+  ArrowRight,
+  ArrowUpDown,
+  Box,
+  ChevronDown,
+  CircleHelp,
+  Code,
+  Columns3,
+  Link2,
+  MousePointer2,
+  Palette,
+  Search,
+  Shield,
+  SlidersHorizontal,
+  Trash2,
+} from 'lucide-react';
 import {
   CompactObjectListField,
   type CompactObjectListFieldAdapter,
@@ -276,12 +293,25 @@ type PropEntry = [string, ContractProp];
 type RuleObject = Record<string, unknown>;
 type EnumPrimitiveValue = string | number | boolean;
 type ContractStructuredColumn = NonNullable<ContractPropSetterConfig['columns']>[number];
+type SetterGroupFilter = 'all' | ContractSetterGroupCategory;
+
+interface ResolvedSetterGroup {
+  group: ContractSetterGroup;
+  entries: PropEntry[];
+}
 
 const EMPTY_CONTRACT_PROPS: Record<string, ContractProp> = {};
 const SETTER_CONTROL_CLASS =
   'h-6 rounded border px-2 text-[12px] font-normal leading-4 text-text-primary focus:outline-none focus:ring-1';
 const SETTER_TEXT_CONTROL_CLASS = `${SETTER_CONTROL_CLASS} bg-bg-canvas`;
 const SETTER_SELECT_CONTROL_CLASS = `${SETTER_CONTROL_CLASS} bg-bg-canvas appearance-none`;
+const SETTER_GROUP_FILTERS: Array<{ key: SetterGroupFilter; label: string }> = [
+  { key: 'all', label: '全部' },
+  { key: 'data', label: '数据' },
+  { key: 'style', label: '样式' },
+  { key: 'interaction', label: '交互' },
+  { key: 'advanced', label: '高级' },
+];
 
 type HiddenResetAction = { type: 'set'; value: unknown } | { type: 'remove' };
 
@@ -462,6 +492,134 @@ function getNodePropExplicitValue(
   return { exists: false, value: undefined };
 }
 
+function isEmptyConfigurationValue(value: unknown): boolean {
+  if (value === undefined || value === null || value === '') {
+    return true;
+  }
+  if (Array.isArray(value)) {
+    return value.length === 0;
+  }
+  if (isRecord(value)) {
+    return Object.keys(value).length === 0;
+  }
+  return false;
+}
+
+function isPropConfigured(node: SchemaNode, propName: string, propMeta: ContractProp): boolean {
+  const explicitValue = getNodePropExplicitValue(node, propName);
+  if (explicitValue.exists) {
+    return !isEmptyConfigurationValue(explicitValue.value);
+  }
+  const currentValue = getNodePropCurrentValue(node, propName, propMeta.default);
+  if (isEmptyConfigurationValue(currentValue)) {
+    return false;
+  }
+  if (propMeta.default !== undefined && isSameValue(currentValue, propMeta.default)) {
+    return false;
+  }
+  return true;
+}
+
+function getPropSearchLabel(t: ReturnType<typeof useTranslation>['t'], propName: string): string {
+  return t(`propLabels.${propName}`, propName);
+}
+
+function doesPropMatchSearch(
+  t: ReturnType<typeof useTranslation>['t'],
+  entry: PropEntry,
+  group: ContractSetterGroup,
+  query: string,
+): boolean {
+  if (!query) {
+    return true;
+  }
+  const [propName, propMeta] = entry;
+  const haystack = [
+    propName,
+    getPropSearchLabel(t, propName),
+    propMeta.description,
+    group.key,
+    group.label,
+    group.category,
+  ]
+    .filter((item): item is string => Boolean(item))
+    .join(' ')
+    .toLowerCase();
+  return haystack.includes(query);
+}
+
+function buildResolvedSetterGroups(
+  contract: ComponentContract,
+  entries: PropEntry[],
+  fallbackLabel: string,
+): ResolvedSetterGroup[] {
+  const configuredGroups = [...(contract.setterGroups ?? [])].sort(
+    (left, right) => (left.order ?? 0) - (right.order ?? 0),
+  );
+  const groupMap = new Map(configuredGroups.map((group) => [group.key, group]));
+  const buckets = new Map<string, PropEntry[]>();
+  const fallbackGroup: ContractSetterGroup = {
+    key: '__ungrouped__',
+    label: fallbackLabel,
+    category: 'advanced',
+    defaultOpen: true,
+    order: 999,
+  };
+
+  entries.forEach((entry) => {
+    const [, propMeta] = entry;
+    const groupKey = propMeta.setterGroup && groupMap.has(propMeta.setterGroup)
+      ? propMeta.setterGroup
+      : fallbackGroup.key;
+    buckets.set(groupKey, [...(buckets.get(groupKey) ?? []), entry]);
+  });
+
+  const resolved = configuredGroups
+    .map((group) => ({ group, entries: buckets.get(group.key) ?? [] }))
+    .filter((item) => item.entries.length > 0);
+  const fallbackEntries = buckets.get(fallbackGroup.key) ?? [];
+  if (fallbackEntries.length > 0) {
+    resolved.push({ group: fallbackGroup, entries: fallbackEntries });
+  }
+  return resolved;
+}
+
+function getSetterGroupIcon(icon: string | undefined) {
+  switch (icon) {
+    case 'ArrowUpDown':
+      return ArrowUpDown;
+    case 'ArrowRight':
+      return ArrowRight;
+    case 'Box':
+      return Box;
+    case 'Columns3':
+      return Columns3;
+    case 'MousePointer2':
+      return MousePointer2;
+    case 'Palette':
+      return Palette;
+    case 'Shield':
+      return Shield;
+    default:
+      return Box;
+  }
+}
+
+function getSetterGroupSummary(
+  node: SchemaNode,
+  group: ContractSetterGroup,
+  entries: PropEntry[],
+): string | undefined {
+  if (node.component === 'Table' && group.key === 'columns') {
+    const columns = getNodePropCurrentValue(node, 'columns', []);
+    return `${Array.isArray(columns) ? columns.length : 0} 列`;
+  }
+  const configuredCount = entries.filter(([propName, propMeta]) =>
+    isPropConfigured(node, propName, propMeta),
+  ).length;
+  return configuredCount > 0 ? `${configuredCount} 项` : undefined;
+}
+
 function resolveHiddenResetAction(propMeta: ContractProp): HiddenResetAction | undefined {
   if (propMeta.resetOnHidden === undefined || propMeta.resetOnHidden === false) {
     return undefined;
@@ -631,6 +789,10 @@ function PropsSetter({
   const { t } = useTranslation('pluginSetter');
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [errors, setErrors] = useState<Record<string, string | undefined>>({});
+  const [groupSearch, setGroupSearch] = useState('');
+  const [activeGroupFilter, setActiveGroupFilter] = useState<SetterGroupFilter>('all');
+  const [configuredOnly, setConfiguredOnly] = useState(false);
+  const [openGroupKeys, setOpenGroupKeys] = useState<Record<string, boolean>>({});
   const propsRecord = useMemo(
     () => contractPropsToRecord(contract?.props) ?? EMPTY_CONTRACT_PROPS,
     [contract?.props],
@@ -639,7 +801,18 @@ function PropsSetter({
   useEffect(() => {
     setDrafts({});
     setErrors({});
+    setGroupSearch('');
+    setActiveGroupFilter('all');
+    setConfiguredOnly(false);
   }, [selectedNode?.id, contract?.componentType]);
+
+  useEffect(() => {
+    const nextOpenKeys: Record<string, boolean> = {};
+    for (const group of contract?.setterGroups ?? []) {
+      nextOpenKeys[group.key] = Boolean(group.defaultOpen);
+    }
+    setOpenGroupKeys(nextOpenKeys);
+  }, [selectedNode?.id, contract?.componentType, contract?.setterGroups]);
 
   const orderedPropEntries = useMemo(
     () => getContractPropEntries(contract).map(({ key, prop }) => [key, prop] as PropEntry),
@@ -691,6 +864,47 @@ function PropsSetter({
     }
     return entries;
   }, [selectedNode?.component, visiblePropEntries]);
+
+  const hasSetterGroups = Boolean(contract?.setterGroups?.length);
+  const groupedPropEntries = useMemo(
+    () =>
+      contract
+        ? buildResolvedSetterGroups(contract, propEntriesForRender, t('panel.basicProps'))
+        : [],
+    [contract, propEntriesForRender, t],
+  );
+  const normalizedGroupSearch = groupSearch.trim().toLowerCase();
+  const visibleGroupedPropEntries = useMemo(() => {
+    if (!selectedNode) {
+      return [];
+    }
+    return groupedPropEntries
+      .filter(({ group }) => activeGroupFilter === 'all' || group.category === activeGroupFilter)
+      .map(({ group, entries }) => {
+        const groupMatchesSearch =
+          normalizedGroupSearch.length > 0 &&
+          [group.key, group.label, group.category]
+            .join(' ')
+            .toLowerCase()
+            .includes(normalizedGroupSearch);
+        const nextEntries = entries.filter((entry) => {
+          const [propName, propMeta] = entry;
+          if (configuredOnly && !isPropConfigured(selectedNode, propName, propMeta)) {
+            return false;
+          }
+          return groupMatchesSearch || doesPropMatchSearch(t, entry, group, normalizedGroupSearch);
+        });
+        return { group, entries: nextEntries };
+      })
+      .filter(({ entries }) => entries.length > 0);
+  }, [
+    activeGroupFilter,
+    configuredOnly,
+    groupedPropEntries,
+    normalizedGroupSearch,
+    selectedNode,
+    t,
+  ]);
 
   const commitPropChange = (propName: string, propMeta: ContractProp, next: unknown) => {
     if (!selectedNode) {
@@ -790,23 +1004,144 @@ function PropsSetter({
           ) : null}
 
           {propEntriesForRender.length > 0 ? (
-            <PropsGroup
-              title={t('panel.basicProps')}
-              entries={propEntriesForRender}
-              selectedNode={selectedNode}
-              propsRecord={propsRecord}
-              schema={schema}
-              drafts={drafts}
-              errors={errors}
-              fieldErrors={fieldErrors}
-              pluginContext={pluginContext}
-              variableOptions={variableOptions}
-              currentFileId={currentFileId}
-              onChangeDraft={(propName, next) => {
-                setDrafts((prev) => ({ ...prev, [propName]: next }));
-              }}
-              onCommit={commitPropChange}
-            />
+            hasSetterGroups ? (
+              <div className="flex flex-col gap-2">
+                <div className="flex flex-col gap-2 rounded border border-border-ide/70 bg-bg-canvas p-2">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <label className="relative min-w-0 flex-1">
+                      <Search
+                        size={13}
+                        className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-text-muted"
+                      />
+                      <input
+                        aria-label="搜索属性"
+                        value={groupSearch}
+                        placeholder="搜索属性..."
+                        onChange={(event) => setGroupSearch(event.target.value)}
+                        className="h-7 w-full min-w-0 rounded border border-border-ide bg-bg-sidebar pl-7 pr-2 text-[12px] text-text-primary outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/20"
+                      />
+                    </label>
+                    <button
+                      type="button"
+                      aria-pressed={configuredOnly}
+                      onClick={() => setConfiguredOnly((current) => !current)}
+                      className={`inline-flex h-7 shrink-0 items-center gap-1 rounded border px-2 text-[11px] transition-colors ${
+                        configuredOnly
+                          ? 'border-primary/40 bg-primary/10 text-primary'
+                          : 'border-border-ide bg-bg-sidebar text-text-secondary hover:border-primary/30 hover:text-text-primary'
+                      }`}
+                    >
+                      <SlidersHorizontal size={12} />
+                      <span>只看已配置</span>
+                    </button>
+                  </div>
+                  <div className="flex min-w-0 flex-wrap items-center gap-1">
+                    {SETTER_GROUP_FILTERS.map((filter) => (
+                      <button
+                        key={filter.key}
+                        type="button"
+                        aria-pressed={activeGroupFilter === filter.key}
+                        onClick={() => setActiveGroupFilter(filter.key)}
+                        className={`h-6 rounded-full border px-3 text-[11px] transition-colors ${
+                          activeGroupFilter === filter.key
+                            ? 'border-primary/40 bg-primary/10 text-primary'
+                            : 'border-border-ide bg-bg-sidebar text-text-secondary hover:border-primary/30 hover:text-text-primary'
+                        }`}
+                      >
+                        {filter.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {visibleGroupedPropEntries.length === 0 ? (
+                  <div className="rounded border border-dashed border-border-ide p-3 text-[12px] text-text-secondary">
+                    {t('empty.noProps')}
+                  </div>
+                ) : null}
+
+                {visibleGroupedPropEntries.map(({ group, entries }) => {
+                  const Icon = getSetterGroupIcon(group.icon);
+                  const groupOpen =
+                    normalizedGroupSearch.length > 0 ||
+                    (openGroupKeys[group.key] ?? Boolean(group.defaultOpen));
+                  const summary = getSetterGroupSummary(selectedNode, group, entries);
+                  return (
+                    <div
+                      key={group.key}
+                      data-testid={`setter-group-${group.key}`}
+                      className="overflow-hidden rounded border border-border-ide bg-bg-canvas"
+                    >
+                      <button
+                        type="button"
+                        aria-label={`${groupOpen ? '收起' : '展开'}${group.label}`}
+                        className="flex h-9 w-full items-center gap-2 border-b border-border-ide/60 px-2 text-left"
+                        onClick={() =>
+                          setOpenGroupKeys((current) => ({
+                            ...current,
+                            [group.key]: !(current[group.key] ?? Boolean(group.defaultOpen)),
+                          }))
+                        }
+                      >
+                        <Icon size={14} className="shrink-0 text-primary" />
+                        <span className="min-w-0 flex-1 truncate text-[12px] font-semibold text-text-primary">
+                          {group.label}
+                        </span>
+                        {summary ? (
+                          <span className="shrink-0 rounded-full bg-primary/10 px-2 py-0.5 text-[10px] text-primary">
+                            {summary}
+                          </span>
+                        ) : null}
+                        <ChevronDown
+                          size={14}
+                          className={`shrink-0 text-text-secondary transition-transform ${
+                            groupOpen ? 'rotate-180' : ''
+                          }`}
+                        />
+                      </button>
+                      {groupOpen ? (
+                        <div className="p-2">
+                          <PropsGroup
+                            entries={entries}
+                            selectedNode={selectedNode}
+                            propsRecord={propsRecord}
+                            schema={schema}
+                            drafts={drafts}
+                            errors={errors}
+                            fieldErrors={fieldErrors}
+                            pluginContext={pluginContext}
+                            variableOptions={variableOptions}
+                            currentFileId={currentFileId}
+                            onChangeDraft={(propName, next) => {
+                              setDrafts((prev) => ({ ...prev, [propName]: next }));
+                            }}
+                            onCommit={commitPropChange}
+                          />
+                        </div>
+                      ) : null}
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <PropsGroup
+                title={t('panel.basicProps')}
+                entries={propEntriesForRender}
+                selectedNode={selectedNode}
+                propsRecord={propsRecord}
+                schema={schema}
+                drafts={drafts}
+                errors={errors}
+                fieldErrors={fieldErrors}
+                pluginContext={pluginContext}
+                variableOptions={variableOptions}
+                currentFileId={currentFileId}
+                onChangeDraft={(propName, next) => {
+                  setDrafts((prev) => ({ ...prev, [propName]: next }));
+                }}
+                onCommit={commitPropChange}
+              />
+            )
           ) : null}
         </div>
       )}
@@ -864,7 +1199,7 @@ function ChildrenField({
 }
 
 interface PropsGroupProps {
-  title: string;
+  title?: string;
   entries: PropEntry[];
   selectedNode: SchemaNode;
   propsRecord: Record<string, ContractProp>;
@@ -903,7 +1238,7 @@ function PropsGroup({
 
   return (
     <div className="flex flex-col gap-2">
-      <div className="text-[11px] font-semibold text-text-secondary">{title}</div>
+      {title ? <div className="text-[11px] font-semibold text-text-secondary">{title}</div> : null}
       <div className="flex flex-col gap-2">
         {entries.map(([propName, propMeta]) => {
           const currentValue = getNodePropCurrentValue(selectedNode, propName, propMeta.default);

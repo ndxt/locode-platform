@@ -62,6 +62,17 @@ export type ContractTypedValueKind =
   | 'json-string-template'
   | 'list-as-map';
 
+export type ContractSetterGroupCategory = 'data' | 'style' | 'interaction' | 'advanced';
+
+export interface ContractSetterGroup {
+  key: string;
+  label: string;
+  category: ContractSetterGroupCategory;
+  icon?: string;
+  defaultOpen?: boolean;
+  order?: number;
+}
+
 export interface ContractPropSetterColumn {
   key: string;
   label?: string;
@@ -165,6 +176,7 @@ export interface ContractProp {
   deprecated?: boolean;
   deprecatedMessage?: string;
   setter?: ContractPropSetterType | ContractPropSetterConfig;
+  setterGroup?: string;
   dependsOn?: ContractPropDependsOn;
   resetOnHidden?: ContractPropResetOnHidden;
 }
@@ -193,6 +205,7 @@ export interface ComponentContractV1 {
   icon?: string;
   usageScenario?: string;
   props?: ContractProps;
+  setterGroups?: ContractSetterGroup[];
   events?: Record<string, ContractEvent>;
   slots?: Record<string, ContractSlot>;
   children?: ContractChildren;

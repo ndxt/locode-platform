@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
 import type { ComponentContract, PageSchema, SchemaNode } from '@shenbi/schema';
@@ -25,6 +25,13 @@ function dispatchGlobalPointerEvent(
   act(() => {
     window.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, ...init }));
   });
+}
+
+function expandSetterGroup(label: string) {
+  const expandButton = screen.queryByRole('button', { name: `展开${label}` });
+  if (expandButton) {
+    fireEvent.click(expandButton);
+  }
 }
 
 describe('SetterPanel/Props contract-driven controls', () => {
@@ -319,6 +326,8 @@ describe('SetterPanel/Props contract-driven controls', () => {
         activeTab="props"
       />,
     );
+
+    expandSetterGroup('排序与滚动');
 
     const ascend = screen.getByLabelText('sortDirections ascend') as HTMLInputElement;
     const descend = screen.getByLabelText('sortDirections descend') as HTMLInputElement;
@@ -1068,6 +1077,8 @@ describe('SetterPanel/Props contract-driven controls', () => {
       />,
     );
 
+    expandSetterGroup('高级能力');
+
     const editor = screen.getByLabelText('editable');
     fireEvent.change(editor, { target: { value: '{' } });
     fireEvent.blur(editor);
@@ -1092,6 +1103,8 @@ describe('SetterPanel/Props contract-driven controls', () => {
         activeTab="props"
       />,
     );
+
+    expandSetterGroup('高级能力');
 
     const editor = screen.getByLabelText('classNames');
     fireEvent.change(editor, { target: { value: '{' } });
@@ -1128,6 +1141,8 @@ describe('SetterPanel/Props contract-driven controls', () => {
         activeTab="props"
       />,
     );
+
+    expandSetterGroup('行选择');
 
     expect(screen.queryByLabelText('rowSelection')).not.toBeInTheDocument();
     expect(screen.getByRole('switch', { name: '启用rowSelection' })).toHaveAttribute(
@@ -1179,6 +1194,8 @@ describe('SetterPanel/Props contract-driven controls', () => {
       />,
     );
 
+    expandSetterGroup('行选择');
+
     const toggle = screen.getByRole('switch', { name: '启用rowSelection' });
     expect(toggle).toHaveAttribute('aria-checked', 'false');
     expect(screen.queryByLabelText('rowSelection 类型')).not.toBeInTheDocument();
@@ -1205,6 +1222,8 @@ describe('SetterPanel/Props contract-driven controls', () => {
         activeTab="props"
       />,
     );
+
+    expandSetterGroup('行选择');
 
     const toggle = screen.getByRole('switch', { name: '启用rowSelection' });
     expect(toggle).toHaveAttribute('aria-checked', 'true');
@@ -1237,6 +1256,8 @@ describe('SetterPanel/Props contract-driven controls', () => {
         activeTab="props"
       />,
     );
+
+    expandSetterGroup('分页');
 
     expect(screen.queryByLabelText('pagination')).not.toBeInTheDocument();
     expect(screen.getByRole('switch', { name: '启用pagination' })).toHaveAttribute(
@@ -1290,6 +1311,8 @@ describe('SetterPanel/Props contract-driven controls', () => {
       />,
     );
 
+    expandSetterGroup('分页');
+
     fireEvent.click(screen.getByRole('button', { name: '展开pagination高级配置' }));
     fireEvent.click(screen.getByLabelText('pagination 位置 topStart'));
 
@@ -1323,6 +1346,8 @@ describe('SetterPanel/Props contract-driven controls', () => {
         activeTab="props"
       />,
     );
+
+    expandSetterGroup('分页');
 
     const toggle = screen.getByRole('switch', { name: '启用pagination' });
     expect(toggle).toHaveAttribute('aria-checked', 'false');
@@ -1359,6 +1384,9 @@ describe('SetterPanel/Props contract-driven controls', () => {
         activeTab="props"
       />,
     );
+
+    expandSetterGroup('排序与滚动');
+    expandSetterGroup('高级能力');
 
     expect(screen.getByLabelText('scroll 横向滚动')).toHaveValue('1200');
     expect(screen.getByRole('switch', { name: '启用sticky' })).toHaveAttribute(
@@ -1824,7 +1852,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
     expect(onPatchProps).not.toHaveBeenCalled();
   });
 
-  it('Props 按 contract 顺序展示结构化字段', () => {
+  it('Table props 使用分组折叠布局并默认只展开基础', () => {
     const selectedNode: SchemaNode = {
       id: 'table-2',
       component: 'Table',
@@ -1836,31 +1864,96 @@ describe('SetterPanel/Props contract-driven controls', () => {
 
     render(<SetterPanel selectedNode={selectedNode} contract={tableContract} activeTab="props" />);
 
-    expect(screen.getByText('基础属性')).toBeInTheDocument();
+    expect(screen.queryByText('基础属性')).not.toBeInTheDocument();
     expect(screen.queryByText('结构属性')).not.toBeInTheDocument();
 
-    const rowKey = screen.getByTitle('rowKey');
-    const dataSource = screen.getByTitle('dataSource');
-    const columns = screen.getByText('columns');
-    const loading = screen.getByTitle('loading');
-    const bordered = screen.getByTitle('bordered');
-    const pagination = screen.getByTitle('pagination');
+    const basicGroup = screen.getByTestId('setter-group-basic');
+    const columnsGroup = screen.getByTestId('setter-group-columns');
+    expect(within(basicGroup).getByText('基础')).toBeInTheDocument();
+    expect(within(columnsGroup).getByText('列设置')).toBeInTheDocument();
+    expect(within(columnsGroup).getByText('0 列')).toBeInTheDocument();
+    expect(screen.getByTestId('setter-group-pagination')).toBeInTheDocument();
+    expect(screen.getByTestId('setter-group-rowSelection')).toBeInTheDocument();
+    expect(screen.getByTestId('setter-group-visual')).toBeInTheDocument();
+    expect(screen.getByTestId('setter-group-sortingScroll')).toBeInTheDocument();
+    expect(screen.getByTestId('setter-group-advanced')).toBeInTheDocument();
 
-    expect(
-      rowKey.compareDocumentPosition(dataSource) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(
-      dataSource.compareDocumentPosition(columns) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(
-      columns.compareDocumentPosition(loading) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(
-      loading.compareDocumentPosition(bordered) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
-    expect(
-      bordered.compareDocumentPosition(pagination) & Node.DOCUMENT_POSITION_FOLLOWING,
-    ).toBeTruthy();
+    expect(screen.getByTitle('rowKey')).toBeInTheDocument();
+    expect(screen.getByTitle('dataSource')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '展开列设置' })).toBeInTheDocument();
+    expect(screen.queryByText('columns')).not.toBeInTheDocument();
+    expect(screen.queryByTitle('bordered')).not.toBeInTheDocument();
+    expect(screen.queryByTitle('pagination')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('scroll 横向滚动')).not.toBeInTheDocument();
+  });
+
+  it('Table 分组支持搜索匹配字段和分组名', () => {
+    const selectedNode: SchemaNode = {
+      id: 'table-search',
+      component: 'Table',
+      props: {},
+    };
+
+    render(<SetterPanel selectedNode={selectedNode} contract={tableContract} activeTab="props" />);
+
+    const search = screen.getByRole('textbox', { name: '搜索属性' });
+    fireEvent.change(search, { target: { value: 'bordered' } });
+
+    expect(screen.getByTestId('setter-group-visual')).toBeInTheDocument();
+    expect(screen.getByTitle('bordered')).toBeInTheDocument();
+    expect(screen.queryByTestId('setter-group-basic')).not.toBeInTheDocument();
+
+    fireEvent.change(search, { target: { value: '列设置' } });
+
+    expect(screen.getByTestId('setter-group-columns')).toBeInTheDocument();
+    expect(screen.getByText('columns')).toBeInTheDocument();
+    expect(screen.queryByTestId('setter-group-visual')).not.toBeInTheDocument();
+  });
+
+  it('Table 分组支持按分类筛选', () => {
+    const selectedNode: SchemaNode = {
+      id: 'table-filter',
+      component: 'Table',
+      props: {},
+    };
+
+    render(<SetterPanel selectedNode={selectedNode} contract={tableContract} activeTab="props" />);
+
+    fireEvent.click(screen.getByRole('button', { name: '样式' }));
+    expect(screen.getByTestId('setter-group-visual')).toBeInTheDocument();
+    expect(screen.queryByTestId('setter-group-basic')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('setter-group-pagination')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('setter-group-rowSelection')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '交互' }));
+    expect(screen.getByTestId('setter-group-pagination')).toBeInTheDocument();
+    expect(screen.getByTestId('setter-group-rowSelection')).toBeInTheDocument();
+    expect(screen.getByTestId('setter-group-sortingScroll')).toBeInTheDocument();
+    expect(screen.queryByTestId('setter-group-visual')).not.toBeInTheDocument();
+  });
+
+  it('Table 分组只看已配置时仅保留已有值字段所在分组', () => {
+    const selectedNode: SchemaNode = {
+      id: 'table-configured',
+      component: 'Table',
+      props: {
+        columns: [{ title: '姓名', dataIndex: 'name' }],
+        bordered: true,
+        pagination: { current: 1, pageSize: 10 },
+      },
+    };
+
+    render(<SetterPanel selectedNode={selectedNode} contract={tableContract} activeTab="props" />);
+
+    fireEvent.click(screen.getByRole('button', { name: '只看已配置' }));
+
+    expect(screen.queryByTestId('setter-group-basic')).not.toBeInTheDocument();
+    expect(screen.getByTestId('setter-group-columns')).toBeInTheDocument();
+    expect(screen.getByTestId('setter-group-pagination')).toBeInTheDocument();
+    expect(screen.queryByTestId('setter-group-rowSelection')).not.toBeInTheDocument();
+    expect(screen.getByTestId('setter-group-visual')).toBeInTheDocument();
+    expect(screen.queryByTestId('setter-group-sortingScroll')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('setter-group-advanced')).not.toBeInTheDocument();
   });
 
   it('高级属性 JSON 视图可回写 props patch', () => {
@@ -1983,6 +2076,8 @@ describe('SetterPanel/Props contract-driven controls', () => {
       />,
     );
 
+    expandSetterGroup('列设置');
+
     const titleInput = screen.getByLabelText('列1 标题');
     const callCountBeforeTyping = onPatchColumns.mock.calls.length;
     fireEvent.change(titleInput, { target: { value: '用户名' } });
@@ -2011,6 +2106,8 @@ describe('SetterPanel/Props contract-driven controls', () => {
       />,
     );
 
+    expandSetterGroup('列设置');
+
     const fieldInput = screen.getByLabelText('列1 字段');
     fireEvent.change(fieldInput, { target: { value: 'userName' } });
     expect(onPatchColumns).not.toHaveBeenCalled();
@@ -2029,6 +2126,8 @@ describe('SetterPanel/Props contract-driven controls', () => {
     };
 
     render(<SetterPanel selectedNode={selectedNode} contract={tableContract} activeTab="props" />);
+
+    expandSetterGroup('列设置');
 
     expect(screen.getByLabelText('列1 标题')).toBeInTheDocument();
     expect(screen.getByLabelText('列1 字段')).toBeInTheDocument();
@@ -2054,6 +2153,8 @@ describe('SetterPanel/Props contract-driven controls', () => {
         activeTab="props"
       />,
     );
+
+    expandSetterGroup('列设置');
 
     fireEvent.click(screen.getByRole('button', { name: '展开列1高级配置' }));
     const widthInput = screen.getByLabelText('列1 宽度');
@@ -2096,6 +2197,8 @@ describe('SetterPanel/Props contract-driven controls', () => {
       />,
     );
 
+    expandSetterGroup('列设置');
+
     expect(screen.getByText('fixed:left')).toBeInTheDocument();
     expect(screen.getByText('隐藏')).toBeInTheDocument();
 
@@ -2134,6 +2237,8 @@ describe('SetterPanel/Props contract-driven controls', () => {
 
     render(<SetterPanel selectedNode={selectedNode} contract={tableContract} activeTab="props" />);
 
+    expandSetterGroup('列设置');
+
     fireEvent.click(screen.getByRole('button', { name: '展开列1高级配置' }));
     expect(screen.getByLabelText('列1 宽度')).toBeInTheDocument();
 
@@ -2158,6 +2263,8 @@ describe('SetterPanel/Props contract-driven controls', () => {
         activeTab="props"
       />,
     );
+
+    expandSetterGroup('列设置');
 
     fireEvent.click(screen.getByRole('button', { name: '删除列1' }));
 
@@ -2193,6 +2300,8 @@ describe('SetterPanel/Props contract-driven controls', () => {
         activeTab="props"
       />,
     );
+
+    expandSetterGroup('列设置');
 
     vi.spyOn(screen.getByTestId('table-column-row-0'), 'getBoundingClientRect').mockReturnValue({
       top: 0,
@@ -2248,6 +2357,8 @@ describe('SetterPanel/Props contract-driven controls', () => {
         activeTab="props"
       />,
     );
+
+    expandSetterGroup('列设置');
 
     const firstRow = screen.getByTestId('table-column-row-0');
     vi.spyOn(firstRow, 'getBoundingClientRect').mockReturnValue({
@@ -2320,6 +2431,8 @@ describe('SetterPanel/Props contract-driven controls', () => {
     };
 
     render(<SetterPanel selectedNode={selectedNode} contract={tableContract} activeTab="props" />);
+
+    expandSetterGroup('列设置');
 
     const dragHandle = screen.getByTestId('table-column-drag-0');
     expect(dragHandle).not.toHaveAttribute('draggable');
