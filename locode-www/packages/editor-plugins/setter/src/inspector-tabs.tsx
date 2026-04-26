@@ -5,6 +5,7 @@ import {
   type InspectorTabRenderContext,
 } from '@shenbi/editor-plugin-api';
 import { i18n } from '@shenbi/i18n';
+import { MousePointerClick, Palette, Shield, SlidersHorizontal } from 'lucide-react';
 import { SetterPanel } from './SetterPanel';
 
 export type BuiltinInspectorTabId = 'props' | 'style' | 'events' | 'logic' | 'actions';
@@ -27,6 +28,7 @@ export function createBuiltinInspectorTabs(): InspectorTabContribution[] {
     {
       id: 'props',
       label: t('panel.props'),
+      icon: SlidersHorizontal,
       order: 10,
       render: (context) => {
         const handlers = getPatchHandlers(context);
@@ -46,25 +48,10 @@ export function createBuiltinInspectorTabs(): InspectorTabContribution[] {
       },
     },
     {
-      id: 'style',
-      label: t('panel.style'),
-      order: 20,
-      render: (context) => {
-        const handlers = getPatchHandlers(context);
-        return (
-          <SetterPanel
-            activeTab="style"
-            {...(context.document?.schema ? { schema: context.document.schema } : {})}
-            {...(context.selection.selectedNode ? { selectedNode: context.selection.selectedNode } : {})}
-            {...(handlers.onPatchStyle ? { onPatchStyle: handlers.onPatchStyle } : {})}
-          />
-        );
-      },
-    },
-    {
       id: 'events',
       label: t('panel.events'),
-      order: 30,
+      icon: MousePointerClick,
+      order: 20,
       render: (context) => {
         const handlers = getPatchHandlers(context);
         return (
@@ -82,7 +69,8 @@ export function createBuiltinInspectorTabs(): InspectorTabContribution[] {
     {
       id: 'logic',
       label: t('panel.logic'),
-      order: 40,
+      icon: Shield,
+      order: 30,
       render: (context) => {
         const handlers = getPatchHandlers(context);
         return (
@@ -90,6 +78,23 @@ export function createBuiltinInspectorTabs(): InspectorTabContribution[] {
             activeTab="logic"
             {...(context.selection.selectedNode ? { selectedNode: context.selection.selectedNode } : {})}
             {...(handlers.onPatchLogic ? { onPatchLogic: handlers.onPatchLogic } : {})}
+          />
+        );
+      },
+    },
+    {
+      id: 'style',
+      label: t('panel.style'),
+      icon: Palette,
+      order: 40,
+      render: (context) => {
+        const handlers = getPatchHandlers(context);
+        return (
+          <SetterPanel
+            activeTab="style"
+            {...(context.document?.schema ? { schema: context.document.schema } : {})}
+            {...(context.selection.selectedNode ? { selectedNode: context.selection.selectedNode } : {})}
+            {...(handlers.onPatchStyle ? { onPatchStyle: handlers.onPatchStyle } : {})}
           />
         );
       },

@@ -117,6 +117,7 @@ export function Inspector({
           <TabItem
             key={tab.id}
             label={tab.label}
+            icon={tab.icon}
             isActive={activeTab === tab.id}
             onClick={() => setActiveTab(tab.id)}
           />
@@ -134,15 +135,26 @@ export function Inspector({
   );
 }
 
-function TabItem({ label, isActive, onClick }: { label: string, isActive: boolean, onClick: () => void }) {
+function TabItem({
+  label,
+  icon: Icon,
+  isActive,
+  onClick,
+}: {
+  label: string;
+  icon?: InspectorTabContribution['icon'];
+  isActive: boolean;
+  onClick: () => void;
+}) {
   return (
     <div 
       onClick={onClick}
       className={`
-      flex-1 flex items-center justify-center text-[10px] font-bold uppercase tracking-wider cursor-pointer border-b-2 transition-colors mx-0.5
+      flex-1 flex items-center justify-center gap-1 text-[10px] font-bold uppercase tracking-wider cursor-pointer border-b-2 transition-colors mx-0.5
       ${isActive ? 'border-primary text-text-primary bg-bg-panel' : 'border-transparent text-text-secondary hover:text-text-primary hover:bg-bg-panel/50'}
     `}>
-      {label}
+      {Icon ? <Icon size={12} className="shrink-0" /> : null}
+      <span>{label}</span>
     </div>
   );
 }

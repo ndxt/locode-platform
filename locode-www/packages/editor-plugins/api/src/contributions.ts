@@ -148,6 +148,7 @@ export interface SidebarTabRenderContext {
 
 interface LabeledRenderContribution<TContext> extends OrderedContribution {
   label: string;
+  icon?: React.ComponentType<ActivityBarItemIconProps>;
   allowOverflow?: boolean;
   badgeCount?: (context: TContext) => number | undefined;
   render: (context: TContext) => React.ReactNode;

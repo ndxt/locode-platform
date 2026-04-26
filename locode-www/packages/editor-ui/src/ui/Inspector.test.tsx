@@ -4,6 +4,10 @@ import { describe, expect, it } from 'vitest';
 import { Inspector } from './Inspector';
 import type { InspectorTabContribution } from './inspector-tabs';
 
+const TestIcon = ({ size, className }: { size?: number; className?: string }) => (
+  <svg aria-label="测试图标" width={size} height={size} className={className} />
+);
+
 describe('Inspector', () => {
   it('默认不内置业务 tabs', () => {
     render(<Inspector />);
@@ -42,5 +46,22 @@ describe('Inspector', () => {
 
     fireEvent.click(screen.getByText('Advanced'));
     expect(screen.getByText('Advanced Panel')).toBeInTheDocument();
+  });
+
+  it('支持渲染 tab 图标', () => {
+    const tabs: InspectorTabContribution[] = [
+      {
+        id: 'props',
+        label: '属性',
+        icon: TestIcon,
+        order: 10,
+        render: () => <div>属性面板</div>,
+      },
+    ];
+
+    render(<Inspector tabs={tabs} />);
+
+    expect(screen.getByLabelText('测试图标')).toBeInTheDocument();
+    expect(screen.getByText('属性面板')).toBeInTheDocument();
   });
 });
