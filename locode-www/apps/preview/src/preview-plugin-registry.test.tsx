@@ -1,8 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import {
-  getEnabledPreviewPluginIds,
-  resolvePreviewPlugins,
-} from './preview-plugin-registry';
+import { getEnabledPreviewPluginIds, resolvePreviewPlugins } from './preview-plugin-registry';
 import type {
   PreviewCanvasState,
   PreviewPluginFactoryContext,
@@ -28,7 +25,14 @@ function createContext(appMode: 'shell' | 'scenarios'): PreviewPluginFactoryCont
     dirtyFileIds: new Set<string>(),
     savingFileIds: new Set<string>(),
     activeFileName: undefined,
-    filesPrimaryPanelOptions: { files: [], status: 'idle', onOpenFile: vi.fn(), onSaveFile: vi.fn(), onSaveAsFile: vi.fn(), onRefresh: vi.fn() },
+    filesPrimaryPanelOptions: {
+      files: [],
+      status: 'idle',
+      onOpenFile: vi.fn(),
+      onSaveFile: vi.fn(),
+      onSaveAsFile: vi.fn(),
+      onRefresh: vi.fn(),
+    },
     isDirty: false,
     canUndo: false,
     canRedo: false,
@@ -96,6 +100,7 @@ function createContext(appMode: 'shell' | 'scenarios'): PreviewPluginFactoryCont
       columns: vi.fn(),
       style: vi.fn(),
       events: vi.fn(),
+      eventMeta: vi.fn(),
       logic: vi.fn(),
     },
     selectTreeNode: vi.fn(),

@@ -9,7 +9,10 @@ import { MousePointerClick, Palette, Shield, SlidersHorizontal } from 'lucide-re
 import { SetterPanel } from './SetterPanel';
 
 export type BuiltinInspectorTabId = 'props' | 'style' | 'events' | 'logic' | 'actions';
-export type { InspectorTabContribution, InspectorTabRenderContext } from '@shenbi/editor-plugin-api';
+export type {
+  InspectorTabContribution,
+  InspectorTabRenderContext,
+} from '@shenbi/editor-plugin-api';
 
 function getPatchHandlers(context: InspectorTabRenderContext) {
   return {
@@ -18,6 +21,7 @@ function getPatchHandlers(context: InspectorTabRenderContext) {
     onPatchColumns: context.editing.onPatchColumns,
     onPatchStyle: context.editing.onPatchStyle,
     onPatchEvents: context.editing.onPatchEvents,
+    onPatchEventMeta: context.editing.onPatchEventMeta,
     onPatchLogic: context.editing.onPatchLogic,
   };
 }
@@ -36,13 +40,17 @@ export function createBuiltinInspectorTabs(): InspectorTabContribution[] {
           <SetterPanel
             activeTab="props"
             {...(context.document?.schema ? { schema: context.document.schema } : {})}
-            {...(context.selection.selectedNode ? { selectedNode: context.selection.selectedNode } : {})}
+            {...(context.selection.selectedNode
+              ? { selectedNode: context.selection.selectedNode }
+              : {})}
             {...(context.selection.contract ? { contract: context.selection.contract } : {})}
             {...(handlers.onPatchProps ? { onPatchProps: handlers.onPatchProps } : {})}
             {...(handlers.onPatchChildren ? { onPatchChildren: handlers.onPatchChildren } : {})}
             {...(handlers.onPatchColumns ? { onPatchColumns: handlers.onPatchColumns } : {})}
             {...(handlers.onPatchLogic ? { onPatchLogic: handlers.onPatchLogic } : {})}
-            {...(context.environment?.pluginContext ? { pluginContext: context.environment.pluginContext } : {})}
+            {...(context.environment?.pluginContext
+              ? { pluginContext: context.environment.pluginContext }
+              : {})}
           />
         );
       },
@@ -58,10 +66,15 @@ export function createBuiltinInspectorTabs(): InspectorTabContribution[] {
           <SetterPanel
             activeTab="events"
             {...(context.document?.schema ? { schema: context.document.schema } : {})}
-            {...(context.document?.onPatchSchema ? { onPatchSchema: context.document.onPatchSchema } : {})}
-            {...(context.selection.selectedNode ? { selectedNode: context.selection.selectedNode } : {})}
+            {...(context.document?.onPatchSchema
+              ? { onPatchSchema: context.document.onPatchSchema }
+              : {})}
+            {...(context.selection.selectedNode
+              ? { selectedNode: context.selection.selectedNode }
+              : {})}
             {...(context.selection.contract ? { contract: context.selection.contract } : {})}
             {...(handlers.onPatchEvents ? { onPatchEvents: handlers.onPatchEvents } : {})}
+            {...(handlers.onPatchEventMeta ? { onPatchEventMeta: handlers.onPatchEventMeta } : {})}
           />
         );
       },
@@ -76,7 +89,9 @@ export function createBuiltinInspectorTabs(): InspectorTabContribution[] {
         return (
           <SetterPanel
             activeTab="logic"
-            {...(context.selection.selectedNode ? { selectedNode: context.selection.selectedNode } : {})}
+            {...(context.selection.selectedNode
+              ? { selectedNode: context.selection.selectedNode }
+              : {})}
             {...(handlers.onPatchLogic ? { onPatchLogic: handlers.onPatchLogic } : {})}
           />
         );
@@ -93,7 +108,9 @@ export function createBuiltinInspectorTabs(): InspectorTabContribution[] {
           <SetterPanel
             activeTab="style"
             {...(context.document?.schema ? { schema: context.document.schema } : {})}
-            {...(context.selection.selectedNode ? { selectedNode: context.selection.selectedNode } : {})}
+            {...(context.selection.selectedNode
+              ? { selectedNode: context.selection.selectedNode }
+              : {})}
             {...(handlers.onPatchStyle ? { onPatchStyle: handlers.onPatchStyle } : {})}
           />
         );

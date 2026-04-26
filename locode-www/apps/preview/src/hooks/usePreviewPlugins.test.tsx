@@ -84,6 +84,7 @@ function createCanvas(): PreviewCanvasState {
       columns: vi.fn(),
       style: vi.fn(),
       events: vi.fn(),
+      eventMeta: vi.fn(),
       logic: vi.fn(),
     },
     selectTreeNode: vi.fn(),
@@ -156,17 +157,18 @@ describe('usePreviewPlugins', () => {
     const initialWorkspace = createWorkspace();
 
     const { result, rerender } = renderHook(
-      ({ workspace }) => usePreviewPlugins({
-        appMode: 'shell',
-        previewT,
-        filesT,
-        executeAppCommand,
-        vfs,
-        services,
-        project,
-        workspace,
-        canvas,
-      }),
+      ({ workspace }) =>
+        usePreviewPlugins({
+          appMode: 'shell',
+          previewT,
+          filesT,
+          executeAppCommand,
+          vfs,
+          services,
+          project,
+          workspace,
+          canvas,
+        }),
       {
         initialProps: {
           workspace: initialWorkspace,
@@ -219,17 +221,19 @@ describe('usePreviewPlugins', () => {
       deleteFile: vi.fn(async () => undefined),
     } as never;
 
-    const { result } = renderHook(() => usePreviewPlugins({
-      appMode: 'shell',
-      previewT,
-      filesT,
-      executeAppCommand,
-      vfs,
-      services,
-      project,
-      workspace,
-      canvas,
-    }));
+    const { result } = renderHook(() =>
+      usePreviewPlugins({
+        appMode: 'shell',
+        previewT,
+        filesT,
+        executeAppCommand,
+        vfs,
+        services,
+        project,
+        workspace,
+        canvas,
+      }),
+    );
 
     expect(result.current.map((manifest) => manifest.id)).toContain('shenbi.plugin.gitlab-sync');
   });

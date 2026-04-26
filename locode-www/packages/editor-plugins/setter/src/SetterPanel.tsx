@@ -61,6 +61,7 @@ export interface SetterPanelProps {
   onPatchColumns?: (columns: unknown[]) => void;
   onPatchStyle?: (patch: Record<string, unknown>) => void;
   onPatchEvents?: (patch: Record<string, unknown>) => void;
+  onPatchEventMeta?: (patch: Record<string, unknown>) => void;
   onPatchLogic?: (patch: Record<string, unknown>) => void;
   activeTab?: 'props' | 'style' | 'events' | 'logic';
   pluginContext?: PluginContext;
@@ -80,6 +81,7 @@ export function SetterPanel({
   onPatchColumns,
   onPatchStyle,
   onPatchEvents,
+  onPatchEventMeta,
   onPatchLogic,
   activeTab = 'props',
   pluginContext,
@@ -119,6 +121,7 @@ export function SetterPanel({
         {...(schema ? { schema } : {})}
         {...(onPatchSchema ? { onPatchSchema } : {})}
         {...(onPatchEvents ? { onPatchEvents } : {})}
+        {...(onPatchEventMeta ? { onPatchEventMeta } : {})}
       />
     );
   } else if (activeTab === 'logic' && showLogicSection) {
@@ -4336,6 +4339,7 @@ interface EventSetterProps {
   schema?: PageSchema;
   onPatchSchema?: (patch: Partial<PageSchema>) => void;
   onPatchEvents?: (patch: Record<string, unknown>) => void;
+  onPatchEventMeta?: (patch: Record<string, unknown>) => void;
 }
 
 function readBoundMethodName(actions: unknown): string {
@@ -4537,6 +4541,62 @@ function isActionChainConfigured(actions: unknown): boolean {
   return Array.isArray(actions) && actions.length > 0;
 }
 
+function resolveComponentEventIcon(eventName: string): EventIcon {
+  const normalized = eventName.toLowerCase();
+  if (normalized.includes('rowselection') || normalized.includes('select')) {
+    return Shield;
+  }
+  if (normalized.includes('change') || normalized.includes('input')) {
+    return ArrowUpDown;
+  }
+  if (normalized.includes('click') || normalized.includes('mouse')) {
+    return MousePointer2;
+  }
+  if (normalized.includes('focus') || normalized.includes('blur')) {
+    return Search;
+  }
+  if (normalized.includes('submit') || normalized.includes('load')) {
+    return ArrowRight;
+  }
+  return MousePointer2;
+}
+
+function resolveComponentEventDescription(
+  t: (key: string) => string,
+  eventName: string,
+  contractDescription: string | undefined,
+): string {
+  if (contractDescription?.trim()) {
+    return contractDescription;
+  }
+  const normalized = eventName.toLowerCase();
+  if (normalized.includes('rowselection')) {
+    return t('pageEvents.componentEventDescriptions.rowSelection');
+  }
+  if (normalized.includes('select')) {
+    return t('pageEvents.componentEventDescriptions.select');
+  }
+  if (normalized.includes('change')) {
+    return t('pageEvents.componentEventDescriptions.change');
+  }
+  if (normalized.includes('input')) {
+    return t('pageEvents.componentEventDescriptions.input');
+  }
+  if (normalized.includes('click')) {
+    return t('pageEvents.componentEventDescriptions.click');
+  }
+  if (normalized.includes('focus')) {
+    return t('pageEvents.componentEventDescriptions.focus');
+  }
+  if (normalized.includes('blur')) {
+    return t('pageEvents.componentEventDescriptions.blur');
+  }
+  if (normalized.includes('submit')) {
+    return t('pageEvents.componentEventDescriptions.submit');
+  }
+  return t('pageEvents.componentEventDescriptions.default');
+}
+
 function formatEventCount(count: number): string {
   return i18n.t('pageEvents.itemsCount', { ns: 'pluginSetter', count });
 }
@@ -4724,6 +4784,7 @@ function EventSettingRow({
   title,
   description,
   side,
+  active,
   enabled,
   enabledAriaLabel,
   methodValue,
@@ -4737,6 +4798,7 @@ function EventSettingRow({
   title: React.ReactNode;
   description?: React.ReactNode;
   side?: React.ReactNode;
+  active?: boolean | undefined;
   enabled?: boolean | undefined;
   enabledAriaLabel?: string | undefined;
   methodValue: string;
@@ -4760,7 +4822,7 @@ function EventSettingRow({
   return (
     <div
       className={`relative rounded border px-2 py-1.5 ${
-        onEnabledChange && enabled
+        (onEnabledChange && enabled) || active
           ? 'border-primary/35 bg-primary/[0.035]'
           : 'border-border-ide/70 bg-bg-sidebar'
       }`}
@@ -4808,19 +4870,6 @@ function EventEmptyState({ children }: { children: React.ReactNode }) {
 
 function EventGroupBody({ children }: { children: React.ReactNode }) {
   return <div className="flex flex-col gap-1.5">{children}</div>;
-}
-
-function EventStatusPill({ configured }: { configured: boolean }) {
-  const { t } = useTranslation('pluginSetter');
-  return (
-    <span
-      className={`inline-flex h-5 shrink-0 items-center rounded-full px-2 text-[10px] ${
-        configured ? 'bg-primary/10 text-primary' : 'bg-text-muted/15 text-text-secondary'
-      }`}
-    >
-      {configured ? t('pageEvents.configured') : t('pageEvents.unconfigured')}
-    </span>
-  );
 }
 
 function WatcherEventRow({
@@ -4944,6 +4993,7 @@ function EventSetter({
   schema,
   onPatchSchema,
   onPatchEvents,
+  onPatchEventMeta,
 }: EventSetterProps) {
   const { t } = useTranslation('pluginSetter');
   const [watcherWarnings, setWatcherWarnings] = useState<string[]>([]);
@@ -5282,11 +5332,13 @@ function EventSetter({
   }
 
   const eventRecord = selectedNode.events ?? {};
+  const eventMeta = selectedNode.eventMeta ?? {};
   const contractEventNames = contract?.events ? Object.keys(contract.events) : [];
   const schemaEventNames = Object.keys(eventRecord);
-  const eventNamesUnion = Array.from(new Set([...contractEventNames, ...schemaEventNames])).sort(
-    (a, b) => a.localeCompare(b),
-  );
+  const eventMetaNames = Object.keys(eventMeta);
+  const eventNamesUnion = Array.from(
+    new Set([...contractEventNames, ...schemaEventNames, ...eventMetaNames]),
+  ).sort((a, b) => a.localeCompare(b));
   const hasContractEvents = contractEventNames.length > 0;
   const searchQuery = normalizeSearchText(searchValue);
   const componentActiveFilter =
@@ -5308,10 +5360,15 @@ function EventSetter({
   const componentEventRows = eventNamesUnion.map((eventName) => {
     const actions = eventRecord[eventName];
     const methodValue = readBoundMethodName(actions);
-    const configured = isActionChainConfigured(actions);
+    const enabled = eventMeta[eventName]?.enabled !== false;
+    const configured = isActionChainConfigured(actions) || eventMeta[eventName]?.enabled === false;
+    const contractDescription = contract?.events?.[eventName]?.description;
     return {
       eventName,
+      Icon: resolveComponentEventIcon(eventName),
+      description: resolveComponentEventDescription(t, eventName, contractDescription),
       methodValue,
+      enabled,
       configured,
     };
   });
@@ -5375,22 +5432,33 @@ function EventSetter({
           {componentEventRows.length > 0 && filteredComponentEventRows.length === 0 ? (
             <EventEmptyState>{t('pageEvents.noSearchResults')}</EventEmptyState>
           ) : null}
-          {filteredComponentEventRows.map(({ eventName, methodValue, configured }) => (
-            <EventSettingRow
-              key={eventName}
-              Icon={MousePointer2}
-              title={eventName}
-              side={<EventStatusPill configured={configured} />}
-              methodValue={methodValue}
-              methods={availableMethods}
-              methodAriaLabel={`${eventName} method bind`}
-              onMethodChange={(method) => {
-                const methodName = method.trim();
-                const nextChain = methodName ? [{ type: 'callMethod', name: methodName }] : [];
-                onPatchEvents?.({ [eventName]: nextChain });
-              }}
-            />
-          ))}
+          {filteredComponentEventRows.map(
+            ({ eventName, Icon, description, methodValue, enabled }) => (
+              <EventSettingRow
+                key={eventName}
+                Icon={Icon}
+                title={eventName}
+                description={description}
+                enabled={enabled}
+                enabledAriaLabel={`${eventName} event handler ${t('pageEvents.enabled')}`}
+                methodValue={methodValue}
+                methods={availableMethods}
+                methodAriaLabel={`${eventName} method bind`}
+                {...(onPatchEventMeta
+                  ? {
+                      onEnabledChange: (checked: boolean) => {
+                        onPatchEventMeta({ [eventName]: { enabled: checked } });
+                      },
+                    }
+                  : {})}
+                onMethodChange={(method) => {
+                  const methodName = method.trim();
+                  const nextChain = methodName ? [{ type: 'callMethod', name: methodName }] : [];
+                  onPatchEvents?.({ [eventName]: nextChain });
+                }}
+              />
+            ),
+          )}
         </EventGroupBody>
       </EventSettingGroup>
     </div>

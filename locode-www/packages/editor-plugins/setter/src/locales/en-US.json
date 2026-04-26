@@ -644,6 +644,17 @@
     "watcherTitle": "Watcher #{{index}}",
     "deleteWatcherAriaLabel": "Delete watcher #{{index}}",
     "deleteWatcherConfirm": "Delete this watcher?",
+    "componentEventDescriptions": {
+      "change": "Runs when values, pagination, filters, or sorting change",
+      "select": "Runs when the selection changes",
+      "rowSelection": "Runs when selected rows change",
+      "input": "Runs when input content changes",
+      "click": "Runs on click",
+      "focus": "Runs when focused",
+      "blur": "Runs when blurred",
+      "submit": "Runs on submit",
+      "default": "Calls a method when the component event fires"
+    },
     "selectMethod": "Select method to trigger",
     "bindMethod": "Method",
     "configured": "Configured",

@@ -38,6 +38,7 @@ export interface PluginDocumentPatchService {
   columns?: (columns: unknown[]) => void;
   style?: (patch: Record<string, unknown>) => void;
   events?: (patch: Record<string, unknown>) => void;
+  eventMeta?: (patch: Record<string, unknown>) => void;
   logic?: (patch: Record<string, unknown>) => void;
 }
 
@@ -65,15 +66,22 @@ export interface PluginFileExecutionResult {
 }
 
 export interface PluginFileSystemService {
-  createFile(name: string, fileType: string, content: Record<string, unknown>, parentId?: string): Promise<string>;
+  createFile(
+    name: string,
+    fileType: string,
+    content: Record<string, unknown>,
+    parentId?: string,
+  ): Promise<string>;
   readFile(fileId: string): Promise<Record<string, unknown>>;
   writeFile(fileId: string, content: Record<string, unknown>): Promise<void>;
   deleteFile(fileId: string): Promise<void>;
-  executeFile?: ((
-    fileId: string,
-    request: Record<string, unknown>,
-    options?: PluginFileExecutionOptions,
-  ) => Promise<PluginFileExecutionResult>) | undefined;
+  executeFile?:
+    | ((
+        fileId: string,
+        request: Record<string, unknown>,
+        options?: PluginFileExecutionOptions,
+      ) => Promise<PluginFileExecutionResult>)
+    | undefined;
   queryFileOptions?: ((type: 'api' | 'flow' | 'page' | 'db' | 'dict') => any[]) | undefined;
 }
 
@@ -106,17 +114,18 @@ export function getPluginDocumentAccess(context: PluginContext) {
 export function getPluginSelectionAccess(context: PluginContext) {
   return {
     getSelectedNode: () => context.selection?.getSelectedNode?.(),
-    getSelectedNodeId: () => context.selection?.getSelectedNodeId?.() ?? context.selection?.getSelectedNode?.()?.id,
-    subscribe: (listener: (selectedNodeId: string | undefined) => void) => context.selection?.subscribe?.(listener),
+    getSelectedNodeId: () =>
+      context.selection?.getSelectedNodeId?.() ?? context.selection?.getSelectedNode?.()?.id,
+    subscribe: (listener: (selectedNodeId: string | undefined) => void) =>
+      context.selection?.subscribe?.(listener),
   };
 }
 
 export function getPluginCommandAccess(context: PluginContext) {
   return {
     canExecute: () => Boolean(context.commands?.execute),
-    execute: (commandId: string, payload?: unknown) => (
-      context.commands?.execute(commandId, payload)
-    ),
+    execute: (commandId: string, payload?: unknown) =>
+      context.commands?.execute(commandId, payload),
   };
 }
 

@@ -28,6 +28,12 @@ export interface EditorConfig {
   sortable?: boolean;
 }
 
+export interface EventMetaItem {
+  enabled?: boolean;
+}
+
+export type EventMetaDef = Record<string, EventMetaItem>;
+
 export interface SchemaNode {
   id?: string;
   component: string;
@@ -41,6 +47,7 @@ export interface SchemaNode {
   columns?: ColumnSchema[];
   children?: SchemaNode[] | PropValue;
   events?: Record<string, ActionChain>;
+  eventMeta?: EventMetaDef;
   permission?: string;
   errorBoundary?: {
     fallback: SchemaNode;

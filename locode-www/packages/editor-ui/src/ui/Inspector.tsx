@@ -18,6 +18,7 @@ export interface InspectorProps {
   onPatchColumns?: (columns: unknown[]) => void;
   onPatchStyle?: (patch: Record<string, unknown>) => void;
   onPatchEvents?: (patch: Record<string, unknown>) => void;
+  onPatchEventMeta?: (patch: Record<string, unknown>) => void;
   onPatchLogic?: (patch: Record<string, unknown>) => void;
   tabs?: InspectorTabContribution[];
   pluginContext?: PluginContext;
@@ -31,6 +32,7 @@ export function Inspector({
   onPatchColumns,
   onPatchStyle,
   onPatchEvents,
+  onPatchEventMeta,
   onPatchLogic,
   tabs,
   pluginContext,
@@ -54,8 +56,8 @@ export function Inspector({
   }, [pluginContext?.document]);
 
   // Subscribe to live schema from pluginContext.document
-  const [liveSchema, setLiveSchema] = useState<PageSchema | undefined>(
-    () => pluginContext?.document?.getSchema?.(),
+  const [liveSchema, setLiveSchema] = useState<PageSchema | undefined>(() =>
+    pluginContext?.document?.getSchema?.(),
   );
   useEffect(() => {
     if (!pluginContext?.document) return undefined;
@@ -64,37 +66,42 @@ export function Inspector({
     return unsub;
   }, [pluginContext?.document]);
 
-  const renderContext = useMemo<InspectorTabRenderContext>(() => ({
-    document: {
-      ...(liveSchema ? { schema: liveSchema } : {}),
-      ...(pluginContext?.document?.replaceSchema ? { onPatchSchema: handlePatchSchema } : {}),
-    },
-    selection: {
-      ...(selectedNode ? { selectedNode } : {}),
-      ...(contract ? { contract } : {}),
-    },
-    editing: {
-      ...(onPatchProps ? { onPatchProps } : {}),
-      ...(onPatchChildren ? { onPatchChildren } : {}),
-      ...(onPatchColumns ? { onPatchColumns } : {}),
-      ...(onPatchStyle ? { onPatchStyle } : {}),
-      ...(onPatchEvents ? { onPatchEvents } : {}),
-      ...(onPatchLogic ? { onPatchLogic } : {}),
-    },
-    ...(pluginContext ? { environment: { pluginContext } } : {}),
-  }), [
-    contract,
-    handlePatchSchema,
-    liveSchema,
-    onPatchChildren,
-    onPatchColumns,
-    onPatchEvents,
-    onPatchLogic,
-    onPatchProps,
-    onPatchStyle,
-    pluginContext,
-    selectedNode,
-  ]);
+  const renderContext = useMemo<InspectorTabRenderContext>(
+    () => ({
+      document: {
+        ...(liveSchema ? { schema: liveSchema } : {}),
+        ...(pluginContext?.document?.replaceSchema ? { onPatchSchema: handlePatchSchema } : {}),
+      },
+      selection: {
+        ...(selectedNode ? { selectedNode } : {}),
+        ...(contract ? { contract } : {}),
+      },
+      editing: {
+        ...(onPatchProps ? { onPatchProps } : {}),
+        ...(onPatchChildren ? { onPatchChildren } : {}),
+        ...(onPatchColumns ? { onPatchColumns } : {}),
+        ...(onPatchStyle ? { onPatchStyle } : {}),
+        ...(onPatchEvents ? { onPatchEvents } : {}),
+        ...(onPatchEventMeta ? { onPatchEventMeta } : {}),
+        ...(onPatchLogic ? { onPatchLogic } : {}),
+      },
+      ...(pluginContext ? { environment: { pluginContext } } : {}),
+    }),
+    [
+      contract,
+      handlePatchSchema,
+      liveSchema,
+      onPatchChildren,
+      onPatchColumns,
+      onPatchEventMeta,
+      onPatchEvents,
+      onPatchLogic,
+      onPatchProps,
+      onPatchStyle,
+      pluginContext,
+      selectedNode,
+    ],
+  );
   const resolvedTabs = useMemo(() => resolveInspectorTabs(tabs), [tabs]);
 
   useEffect(() => {
@@ -108,7 +115,8 @@ export function Inspector({
     }
   }, [activeTab, resolvedTabs]);
 
-  const activeTabDefinition = resolvedTabs.find((tab) => tab.id === activeTab) ?? resolvedTabs[0] ?? undefined;
+  const activeTabDefinition =
+    resolvedTabs.find((tab) => tab.id === activeTab) ?? resolvedTabs[0] ?? undefined;
 
   return (
     <div className="w-full h-full bg-bg-panel border-l border-border-ide flex flex-col shrink-0 overflow-hidden">
@@ -147,12 +155,13 @@ function TabItem({
   onClick: () => void;
 }) {
   return (
-    <div 
+    <div
       onClick={onClick}
       className={`
       flex-1 flex items-center justify-center gap-1 text-[10px] font-bold uppercase tracking-wider cursor-pointer border-b-2 transition-colors mx-0.5
       ${isActive ? 'border-primary text-text-primary bg-bg-panel' : 'border-transparent text-text-secondary hover:text-text-primary hover:bg-bg-panel/50'}
-    `}>
+    `}
+    >
       {Icon ? <Icon size={12} className="shrink-0" /> : null}
       <span>{label}</span>
     </div>

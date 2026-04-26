@@ -448,6 +448,9 @@ function scanSchemaNodes(
 
   if (isRecord(input.events)) {
     for (const [eventName, chain] of Object.entries(input.events)) {
+      if (input.eventMeta?.[eventName]?.enabled === false) {
+        continue;
+      }
       scanActionChain(
         chain as ActionChain,
         'component-event',

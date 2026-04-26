@@ -174,6 +174,7 @@ interface InspectorTabEditingContext {
   onPatchColumns?: ((columns: unknown[]) => void) | undefined;
   onPatchStyle?: ((patch: Record<string, unknown>) => void) | undefined;
   onPatchEvents?: ((patch: Record<string, unknown>) => void) | undefined;
+  onPatchEventMeta?: ((patch: Record<string, unknown>) => void) | undefined;
   onPatchLogic?: ((patch: Record<string, unknown>) => void) | undefined;
 }
 

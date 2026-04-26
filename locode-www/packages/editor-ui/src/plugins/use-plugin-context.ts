@@ -74,6 +74,7 @@ export function usePluginContext(options: UsePluginContextOptions): PluginContex
           columns: (columns) => patchSelectedNodeRef.current.columns?.(columns),
           style: (patch) => patchSelectedNodeRef.current.style?.(patch),
           events: (patch) => patchSelectedNodeRef.current.events?.(patch),
+          eventMeta: (patch) => patchSelectedNodeRef.current.eventMeta?.(patch),
           logic: (patch) => patchSelectedNodeRef.current.logic?.(patch),
         },
         subscribe: (listener) => {

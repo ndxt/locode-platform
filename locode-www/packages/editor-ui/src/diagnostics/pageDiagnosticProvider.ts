@@ -1705,6 +1705,9 @@ export async function collectPageSchemaDiagnostics(
     }
     const treeId = toTreeNodeId(nodePath);
     for (const [eventName, actionChain] of Object.entries(events)) {
+      if (node.eventMeta?.[eventName]?.enabled === false) {
+        continue;
+      }
       bodyEventWalks.push(
         walkActionChain(
           actionChain as ActionChain,
@@ -1732,6 +1735,9 @@ export async function collectPageSchemaDiagnostics(
     }
     const treeId = toTreeNodeId(nodePath);
     for (const [eventName, actionChain] of Object.entries(events)) {
+      if (node.eventMeta?.[eventName]?.enabled === false) {
+        continue;
+      }
       dialogEventWalks.push(
         walkActionChain(
           actionChain as ActionChain,

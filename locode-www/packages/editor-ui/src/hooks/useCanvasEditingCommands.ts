@@ -11,6 +11,7 @@ import {
   getTreeIdBySchemaNodeId,
   patchSchemaNodeColumns,
   patchSchemaNodeChildren,
+  patchSchemaNodeEventMeta,
   patchSchemaNodeEvents,
   patchSchemaNodeLogic,
   patchSchemaNodeProps,
@@ -53,6 +54,7 @@ export interface CanvasEditingState {
     columns: (columns: unknown[]) => void;
     style: (patch: Record<string, unknown>) => void;
     events: (patch: Record<string, unknown>) => void;
+    eventMeta: (patch: Record<string, unknown>) => void;
     logic: (patch: Record<string, unknown>) => void;
   };
   selectTreeNode: (treeNodeId: string) => void;
@@ -196,6 +198,7 @@ export function useCanvasEditingCommands({
     handlePatchProps,
     handlePatchChildren,
     handlePatchEvents,
+    handlePatchEventMeta,
     handlePatchColumns,
     handlePatchStyle,
     handlePatchLogic,
@@ -207,6 +210,7 @@ export function useCanvasEditingCommands({
     patchSchemaNodeProps,
     patchSchemaNodeChildren,
     patchSchemaNodeEvents,
+    patchSchemaNodeEventMeta,
     patchSchemaNodeStyle,
     patchSchemaNodeLogic,
     patchSchemaNodeColumns,
@@ -239,6 +243,11 @@ export function useCanvasEditingCommands({
           handlePatchEvents?.(patch);
         }
       },
+      eventMeta: (patch: Record<string, unknown>) => {
+        if (!notifyCommandLocked()) {
+          handlePatchEventMeta?.(patch);
+        }
+      },
       logic: (patch: Record<string, unknown>) => {
         if (!notifyCommandLocked()) {
           handlePatchLogic?.(patch);
@@ -249,6 +258,7 @@ export function useCanvasEditingCommands({
       handlePatchColumns,
       handlePatchChildren,
       handlePatchEvents,
+      handlePatchEventMeta,
       handlePatchLogic,
       handlePatchProps,
       handlePatchStyle,

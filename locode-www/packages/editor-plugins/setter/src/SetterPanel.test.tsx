@@ -3581,7 +3581,9 @@ describe('SetterPanel/Events watchers', () => {
     expect(screen.getByText('ID: data-table')).toBeInTheDocument();
     expect(screen.getByText('组件事件')).toBeInTheDocument();
     expect(screen.getByText('onChange')).toBeInTheDocument();
+    expect(screen.getByText('值、分页、筛选或排序变化时触发')).toBeInTheDocument();
     expect(screen.getByText('onSelect')).toBeInTheDocument();
+    expect(screen.getByText('选择项变化时触发')).toBeInTheDocument();
 
     fireEvent.change(screen.getByLabelText('搜索事件'), { target: { value: 'onSelect' } });
 
@@ -3633,6 +3635,47 @@ describe('SetterPanel/Events watchers', () => {
     expect(onPatchEvents).toHaveBeenCalledWith({
       onSelect: [{ type: 'callMethod', name: 'query' }],
     });
+  });
+
+  it('组件事件启用开关写入 eventMeta 且不清空事件方法', async () => {
+    const onPatchEvents = vi.fn();
+    const onPatchEventMeta = vi.fn();
+    const contract: ComponentContract = {
+      componentType: 'Table',
+      version: '1.0.0',
+      props: {},
+      events: {
+        onChange: { params: [] },
+      },
+    };
+    const selectedNode: SchemaNode = {
+      id: 'data-table',
+      component: 'Table',
+      events: {
+        onChange: [{ type: 'callMethod', name: 'query' }],
+      },
+    };
+
+    render(
+      <SetterPanel
+        activeTab="events"
+        selectedNode={selectedNode}
+        contract={contract}
+        schema={createPageSchema()}
+        onPatchEvents={onPatchEvents}
+        onPatchEventMeta={onPatchEventMeta}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('switch', { name: 'onChange event handler 启用监听' }));
+
+    expect(onPatchEventMeta).toHaveBeenCalledWith({
+      onChange: {
+        enabled: false,
+      },
+    });
+    expect(onPatchEvents).not.toHaveBeenCalled();
+    expect(screen.getByText('query()')).toBeInTheDocument();
   });
 
   it('生命周期启用开关写入 lifecycleMeta 且保留 lifecycle 方法', async () => {
