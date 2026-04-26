@@ -917,6 +917,8 @@ export const tableContract: ComponentContract = {
               type: 'array',
               default: [10, 20, 50, 100],
               allowExpression: true,
+              dependsOn: { field: 'showSizeChanger', op: 'ne', value: false },
+              resetOnHidden: 'remove',
               setter: 'textarea',
               description: '每页条数切换器中的可选值列表。',
             },

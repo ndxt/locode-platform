@@ -1659,6 +1659,48 @@ function normalizeRowsForHiddenColumnResets(
   return { rows: nextRows, changed };
 }
 
+function normalizeObjectForHiddenFieldResets(
+  objectValue: Record<string, unknown>,
+  columns: ContractStructuredColumn[],
+  parentProps: Record<string, unknown>,
+  propsMeta: Record<string, ContractProp>,
+  documentValues: Record<string, unknown> | undefined,
+): { value: Record<string, unknown>; changed: boolean } {
+  const rowMeta = buildRowMeta(columns);
+  let changed = false;
+  let nextValue = objectValue;
+  for (const column of columns) {
+    const context: ContractPropVisibilityContext = {
+      props: parentProps,
+      propsMeta,
+      row: objectValue,
+      rowMeta,
+      defaultScope: 'row',
+      ...(documentValues ? { document: documentValues } : {}),
+    };
+    if (isContractPropVisible(column.prop, context)) {
+      continue;
+    }
+    const resetAction = resolveHiddenResetAction(column.prop);
+    if (!resetAction || !Object.prototype.hasOwnProperty.call(nextValue, column.key)) {
+      continue;
+    }
+    if (nextValue === objectValue) {
+      nextValue = { ...objectValue };
+    }
+    if (resetAction.type === 'remove') {
+      delete nextValue[column.key];
+      changed = true;
+      continue;
+    }
+    if (!isSameValue(nextValue[column.key], resetAction.value)) {
+      nextValue[column.key] = resetAction.value;
+      changed = true;
+    }
+  }
+  return { value: nextValue, changed };
+}
+
 function normalizeStringArray(value: unknown): string[] {
   if (!Array.isArray(value)) {
     return [];
@@ -2539,6 +2581,9 @@ function ContractStructuredField({
         propMeta={propMeta}
         columns={setter.columns ?? []}
         schema={schema}
+        parentProps={parentProps}
+        propsMeta={propsMeta}
+        {...(documentValues ? { documentValues } : {})}
         readOnly={readOnly}
         canReset={Boolean(canReset)}
         toggleable={setter.toggleable === true}
@@ -2846,6 +2891,9 @@ function CompactObjectField({
   propMeta,
   columns,
   schema,
+  parentProps,
+  propsMeta,
+  documentValues,
   readOnly = false,
   canReset = false,
   toggleable = false,
@@ -2863,6 +2911,9 @@ function CompactObjectField({
   propMeta: ContractProp;
   columns: ContractStructuredColumn[];
   schema?: PageSchema | undefined;
+  parentProps: Record<string, unknown>;
+  propsMeta: Record<string, ContractProp>;
+  documentValues?: Record<string, unknown> | undefined;
   readOnly?: boolean;
   canReset?: boolean;
   toggleable?: boolean;
@@ -2877,21 +2928,68 @@ function CompactObjectField({
   const { t } = useTranslation('pluginSetter');
   const [advancedOpen, setAdvancedOpen] = useState(false);
   const [fieldDrafts, setFieldDrafts] = useState<Record<string, string>>({});
-  const fields = normalizeObjectFields(columns, propMeta.shape);
+  const allFields = normalizeObjectFields(columns, propMeta.shape);
   const enabled =
     !toggleable ||
     (value !== undefined && !(hasToggleOffValue && isSameValue(value, toggleOffValue)));
   const headingText = heading ?? label;
+  const actualObjectValue = isRecord(value) ? value : {};
   const objectValue = normalizeCompactObjectValue(value, propMeta.default);
+  const rowMeta = buildRowMeta(allFields);
+  const fieldVisibilityContext: ContractPropVisibilityContext = {
+    props: parentProps,
+    propsMeta,
+    row: objectValue,
+    rowMeta,
+    defaultScope: 'row',
+    ...(documentValues ? { document: documentValues } : {}),
+  };
+  const fields = allFields.filter((field) =>
+    isContractPropVisible(field.prop, fieldVisibilityContext),
+  );
   const primaryFields = fields.filter((field) => field.placement !== 'advanced');
   const advancedFields = fields.filter((field) => field.placement === 'advanced');
   const advancedSummaries = advancedFields
     .map((field) => resolveCompactObjectSummary(field, objectValue[field.key]))
     .filter((summary): summary is string => Boolean(summary));
+  const lastHiddenResetSignature = useRef<string | undefined>(undefined);
 
   useEffect(() => {
     setFieldDrafts({});
   }, [value]);
+
+  useEffect(() => {
+    if (!enabled || readOnly) {
+      lastHiddenResetSignature.current = undefined;
+      return;
+    }
+    const normalized = normalizeObjectForHiddenFieldResets(
+      actualObjectValue,
+      allFields,
+      parentProps,
+      propsMeta,
+      documentValues,
+    );
+    if (!normalized.changed) {
+      lastHiddenResetSignature.current = undefined;
+      return;
+    }
+    const resetSignature = formatValue(normalized.value, '');
+    if (lastHiddenResetSignature.current === resetSignature) {
+      return;
+    }
+    lastHiddenResetSignature.current = resetSignature;
+    onChange(normalized.value);
+  }, [
+    actualObjectValue,
+    allFields,
+    documentValues,
+    enabled,
+    onChange,
+    parentProps,
+    propsMeta,
+    readOnly,
+  ]);
 
   const commitFieldValue = (field: ContractStructuredColumn, raw: unknown) => {
     const parsed = parseCompactObjectFieldValue(raw, field.prop);

@@ -1294,6 +1294,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
       'aria-checked',
       'true',
     );
+    expect(screen.getByLabelText('pagination 条数选项')).toBeInTheDocument();
     expect(screen.getByRole('switch', { name: 'pagination 快速跳转' })).toHaveAttribute(
       'aria-checked',
       'false',
@@ -1335,6 +1336,49 @@ describe('SetterPanel/Props contract-driven controls', () => {
         total: 120,
       }),
     );
+  });
+
+  it('Table.pagination 关联字段按契约 dependsOn 隐藏并清理', async () => {
+    const onPatchProps = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'table-1',
+      component: 'Table',
+      props: {
+        pagination: {
+          current: 1,
+          pageSize: 10,
+          showSizeChanger: false,
+          pageSizeOptions: [10, 20, 50],
+        },
+      },
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={tableContract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+      />,
+    );
+
+    expandSetterGroup('分页');
+
+    expect(screen.getByRole('switch', { name: 'pagination 切换条数' })).toHaveAttribute(
+      'aria-checked',
+      'false',
+    );
+    expect(screen.queryByLabelText('pagination 条数选项')).not.toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(onPatchProps).toHaveBeenCalledWith({
+        pagination: {
+          current: 1,
+          pageSize: 10,
+          showSizeChanger: false,
+        },
+      });
+    });
   });
 
   it('Table.pagination 可编辑高级配置并关闭为 false', () => {
