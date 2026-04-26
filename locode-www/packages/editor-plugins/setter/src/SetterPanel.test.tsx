@@ -1419,6 +1419,48 @@ describe('SetterPanel/Props contract-driven controls', () => {
     expect(lastPatch).toEqual({ pagination: false });
   });
 
+  it('Table.pagination 位置按分组单选回写', () => {
+    const onPatchProps = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'table-1',
+      component: 'Table',
+      props: {
+        pagination: {
+          current: 1,
+          pageSize: 10,
+          placement: ['topStart', 'bottomEnd'],
+        },
+      },
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={tableContract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+      />,
+    );
+
+    expandSetterGroup('分页');
+
+    fireEvent.click(screen.getByLabelText('pagination 位置 上方 中'));
+    let lastPatch = onPatchProps.mock.calls.at(-1)?.[0] as Record<string, unknown>;
+    expect(lastPatch.pagination).toEqual(
+      expect.objectContaining({
+        placement: ['bottomEnd', 'topCenter'],
+      }),
+    );
+
+    fireEvent.click(screen.getByLabelText('pagination 位置 下方 中'));
+    lastPatch = onPatchProps.mock.calls.at(-1)?.[0] as Record<string, unknown>;
+    expect(lastPatch.pagination).toEqual(
+      expect.objectContaining({
+        placement: ['topStart', 'bottomCenter'],
+      }),
+    );
+  });
+
   it('Table.pagination 关闭时只显示启用开关并可恢复默认配置', () => {
     const onPatchProps = vi.fn();
     const selectedNode: SchemaNode = {

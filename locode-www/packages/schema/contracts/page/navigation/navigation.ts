@@ -6,13 +6,13 @@ import {
 } from '../../../types/contract';
 
 export const paginationPlacementOptions = [
-  'topStart',
-  'topCenter',
-  'topEnd',
-  'bottomStart',
-  'bottomCenter',
-  'bottomEnd',
-  'none',
+  { value: 'topStart', label: '左', groupLabel: '上方' },
+  { value: 'topCenter', label: '中', groupLabel: '上方' },
+  { value: 'topEnd', label: '右', groupLabel: '上方' },
+  { value: 'bottomStart', label: '左', groupLabel: '下方' },
+  { value: 'bottomCenter', label: '中', groupLabel: '下方' },
+  { value: 'bottomEnd', label: '右', groupLabel: '下方' },
+  { value: 'none', label: 'none', groupLabel: '不显示' },
 ];
 
 export const paginationShape: Record<string, ContractProp> = {
@@ -53,7 +53,7 @@ export const paginationShape: Record<string, ContractProp> = {
     default: ['bottomEnd'],
     enum: paginationPlacementOptions,
     allowExpression: true,
-    setter: { type: 'enumList' },
+    setter: { type: 'enumList', enumListSelectionMode: 'singlePerGroup' },
     description: '表格分页显示位置',
   },
   pageSizeOptions: {

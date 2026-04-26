@@ -292,6 +292,7 @@ type PropControlType = 'input' | 'select' | 'number' | 'checkbox' | 'textarea' |
 type PropEntry = [string, ContractProp];
 type RuleObject = Record<string, unknown>;
 type EnumPrimitiveValue = string | number | boolean;
+type EnumListSelectionMode = NonNullable<ContractPropSetterConfig['enumListSelectionMode']>;
 type ContractStructuredColumn = NonNullable<ContractPropSetterConfig['columns']>[number];
 type SetterGroupFilter = 'all' | ContractSetterGroupCategory;
 
@@ -440,6 +441,41 @@ function normalizeSetterConfig(contractProp: ContractProp): ContractPropSetterCo
     return { type: contractProp.setter };
   }
   return contractProp.setter;
+}
+
+function resolveEnumListSelectionMode(contractProp: ContractProp): EnumListSelectionMode {
+  const setter = normalizeSetterConfig(contractProp);
+  return setter?.enumListSelectionMode === 'singlePerGroup' ? 'singlePerGroup' : 'multiple';
+}
+
+function resolveEnumListNextValues(
+  selectedValues: EnumPrimitiveValue[],
+  option: SelectOption,
+  checked: boolean,
+  options: SelectOption[],
+  selectionMode: EnumListSelectionMode,
+): EnumPrimitiveValue[] {
+  if (!checked) {
+    return selectedValues.filter((item) => !areEnumValuesEqual(item, option.rawValue));
+  }
+  if (areEnumValuesEqual(option.rawValue, 'none')) {
+    return [option.rawValue];
+  }
+
+  let nextValues = selectedValues.filter((item) => !areEnumValuesEqual(item, 'none'));
+  if (selectionMode === 'singlePerGroup' && option.groupLabel) {
+    nextValues = nextValues.filter(
+      (item) =>
+        !options.some(
+          (candidate) =>
+            candidate.groupLabel === option.groupLabel &&
+            areEnumValuesEqual(candidate.rawValue, item),
+        ),
+    );
+  }
+  return nextValues.some((item) => areEnumValuesEqual(item, option.rawValue))
+    ? nextValues
+    : [...nextValues, option.rawValue];
 }
 
 function shouldUseExpressionEditor(contractProp: ContractProp, currentValue: unknown): boolean {
@@ -3186,6 +3222,7 @@ function CompactObjectField({
       const selectedValues = Array.isArray(fieldValue)
         ? fieldValue.filter((item): item is EnumPrimitiveValue => isEnumPrimitiveValue(item))
         : [];
+      const selectionMode = resolveEnumListSelectionMode(field.prop);
       const displayOptions = [...options];
       selectedValues.forEach((item) => {
         if (!displayOptions.some((option) => areEnumValuesEqual(option.rawValue, item))) {
@@ -3228,14 +3265,13 @@ function CompactObjectField({
               checked={checked}
               disabled={readOnly || option.disabled}
               onChange={(event) => {
-                const next = event.target.checked
-                  ? areEnumValuesEqual(option.rawValue, 'none')
-                    ? [option.rawValue]
-                    : [
-                        ...selectedValues.filter((item) => !areEnumValuesEqual(item, 'none')),
-                        option.rawValue,
-                      ]
-                  : selectedValues.filter((item) => !areEnumValuesEqual(item, option.rawValue));
+                const next = resolveEnumListNextValues(
+                  selectedValues,
+                  option,
+                  event.target.checked,
+                  displayOptions,
+                  selectionMode,
+                );
                 commitFieldValue(field, next);
               }}
               className="size-3 accent-primary"
@@ -5013,6 +5049,11 @@ function PropertyField({
         ? t('errors.commandEnumSelectedValueMissing')
         : undefined);
   const fieldError = error ?? derivedCommandError;
+  const enumListSelectedValues = Array.isArray(value)
+    ? value.filter((item): item is EnumPrimitiveValue => isEnumPrimitiveValue(item))
+    : [];
+  const enumListSelectionMode: EnumListSelectionMode =
+    setterConfig?.enumListSelectionMode === 'singlePerGroup' ? 'singlePerGroup' : 'multiple';
   const useExpressionInput =
     isExpression && (controlType === 'input' || controlType === 'textarea');
   const labelClassName = `text-[10px] uppercase block mb-1 flex justify-between items-center whitespace-nowrap overflow-hidden ${
@@ -5197,10 +5238,9 @@ function PropertyField({
               </span>
             ) : null}
             {selectOptions.map((opt) => {
-              const selectedValues = Array.isArray(value)
-                ? value.filter((item): item is EnumPrimitiveValue => isEnumPrimitiveValue(item))
-                : [];
-              const checked = selectedValues.some((item) => areEnumValuesEqual(item, opt.rawValue));
+              const checked = enumListSelectedValues.some((item) =>
+                areEnumValuesEqual(item, opt.rawValue),
+              );
               return (
                 <label
                   key={opt.domValue}
@@ -5216,9 +5256,13 @@ function PropertyField({
                     checked={checked}
                     disabled={readOnly || opt.disabled}
                     onChange={(event) => {
-                      const next = event.target.checked
-                        ? [...selectedValues, opt.rawValue]
-                        : selectedValues.filter((item) => !areEnumValuesEqual(item, opt.rawValue));
+                      const next = resolveEnumListNextValues(
+                        enumListSelectedValues,
+                        opt,
+                        event.target.checked,
+                        selectOptions,
+                        enumListSelectionMode,
+                      );
                       onChange?.(next);
                       onCommit?.(next);
                     }}

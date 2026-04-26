@@ -893,7 +893,7 @@ export const tableContract: ComponentContract = {
               default: ['bottomEnd'],
               enum: tablePaginationPlacementOptions,
               allowExpression: true,
-              setter: { type: 'enumList' },
+              setter: { type: 'enumList', enumListSelectionMode: 'singlePerGroup' },
               description: '分页器显示位置，可同时配置顶部和底部位置。',
             },
           },
