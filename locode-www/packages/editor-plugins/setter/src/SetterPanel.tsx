@@ -322,6 +322,47 @@ const SETTER_GROUP_FILTERS: Array<{ key: SetterGroupFilter; label: string }> = [
   { key: 'advanced', label: '高级' },
 ];
 
+function BooleanSwitch({
+  ariaLabel,
+  checked,
+  disabled = false,
+  hasError = false,
+  onChange,
+}: {
+  ariaLabel: string;
+  checked: boolean;
+  disabled?: boolean;
+  hasError?: boolean;
+  onChange: (checked: boolean) => void;
+}) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={ariaLabel}
+      title={checked ? '已开启' : '已关闭'}
+      disabled={disabled}
+      className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full border transition-colors ${
+        checked
+          ? 'border-primary bg-primary'
+          : 'border-border-ide bg-bg-sidebar hover:border-primary/40'
+      } ${hasError ? 'ring-1 ring-red-400' : ''} disabled:cursor-not-allowed disabled:opacity-60`}
+      onClick={() => {
+        if (!disabled) {
+          onChange(!checked);
+        }
+      }}
+    >
+      <span
+        className={`size-4 rounded-full shadow-sm ring-1 ring-black/5 transition-transform ${
+          checked ? 'translate-x-4 bg-white' : 'translate-x-0.5 bg-text-muted/70'
+        }`}
+      />
+    </button>
+  );
+}
+
 type HiddenResetAction = { type: 'set'; value: unknown } | { type: 'remove' };
 
 interface SelectOption {
@@ -577,9 +618,10 @@ function buildResolvedSetterGroups(
 
   entries.forEach((entry) => {
     const [, propMeta] = entry;
-    const groupKey = propMeta.setterGroup && groupMap.has(propMeta.setterGroup)
-      ? propMeta.setterGroup
-      : fallbackGroup.key;
+    const groupKey =
+      propMeta.setterGroup && groupMap.has(propMeta.setterGroup)
+        ? propMeta.setterGroup
+        : fallbackGroup.key;
     buckets.set(groupKey, [...(buckets.get(groupKey) ?? []), entry]);
   });
 
@@ -1256,7 +1298,6 @@ function PropsSetter({
           ) : null}
         </div>
       )}
-
     </div>
   );
 }
@@ -2689,19 +2730,17 @@ function FormItemRulesField({
   return (
     <div className="flex flex-col gap-2 rounded border border-border-ide p-2 bg-bg-canvas">
       <div className="text-[10px] uppercase text-text-secondary">rules.required</div>
-      <label className="flex items-center gap-2 text-[12px] text-text-primary">
-        <input
-          aria-label="rules.required"
-          type="checkbox"
+      <div className="flex items-center gap-2 text-[12px] text-text-primary">
+        <BooleanSwitch
+          ariaLabel="rules.required"
           checked={required}
-          onChange={(event) => {
-            const nextRules = updateRulesRequired(rulesValue, event.target.checked, messageDraft);
+          onChange={(checked) => {
+            const nextRules = updateRulesRequired(rulesValue, checked, messageDraft);
             onChange(nextRules);
           }}
-          className="size-4 accent-primary"
         />
         {t('validation.required')}
-      </label>
+      </div>
       <input
         aria-label="rules.required.message"
         className="bg-bg-sidebar border border-border-ide rounded px-2 py-1 text-[11px] text-text-primary disabled:opacity-50"
@@ -2907,13 +2946,11 @@ function CompactObjectField({
 
     if (controlType === 'checkbox') {
       return (
-        <input
-          aria-label={ariaLabel}
-          type="checkbox"
+        <BooleanSwitch
+          ariaLabel={ariaLabel}
           checked={Boolean(fieldValue)}
           disabled={readOnly}
-          onChange={(event) => commitFieldValue(field, event.target.checked)}
-          className="size-4 accent-primary"
+          onChange={(checked) => commitFieldValue(field, checked)}
         />
       );
     }
@@ -2927,6 +2964,8 @@ function CompactObjectField({
                   domValue: String(item.value),
                   rawValue: item.value,
                   label: item.label ?? String(item.value),
+                  ...(item.groupLabel ? { groupLabel: item.groupLabel } : {}),
+                  ...(item.disabled === true ? { disabled: true } : {}),
                 },
               ];
             }
@@ -2945,6 +2984,55 @@ function CompactObjectField({
       const selectedOption = options.find((option) =>
         areEnumValuesEqual(option.rawValue, fieldValue),
       );
+      const canUseSegmented =
+        options.length > 0 &&
+        options.length <= 4 &&
+        options.every((option) => option.label.length <= 8 && !option.groupLabel);
+      if (canUseSegmented) {
+        const isDefaultSelected = selectedOption === undefined && fieldValue === undefined;
+        return (
+          <div
+            role="radiogroup"
+            aria-label={ariaLabel}
+            className="flex h-6 min-w-0 rounded border border-border-ide bg-bg-canvas p-0.5"
+          >
+            <button
+              type="button"
+              role="radio"
+              aria-checked={isDefaultSelected}
+              disabled={readOnly}
+              className={`min-w-0 flex-1 rounded px-1.5 text-[10.5px] leading-4 transition-colors ${
+                isDefaultSelected
+                  ? 'bg-primary text-white'
+                  : 'text-text-secondary hover:bg-text-primary/[0.06] hover:text-text-primary'
+              } disabled:cursor-not-allowed disabled:opacity-60`}
+              onClick={() => commitFieldValue(field, undefined)}
+            >
+              {t('compactObject.defaultOption')}
+            </button>
+            {options.map((option) => {
+              const selected = areEnumValuesEqual(option.rawValue, fieldValue);
+              return (
+                <button
+                  key={option.domValue}
+                  type="button"
+                  role="radio"
+                  aria-checked={selected}
+                  disabled={readOnly || option.disabled}
+                  className={`min-w-0 flex-1 truncate rounded px-1.5 text-[10.5px] leading-4 transition-colors ${
+                    selected
+                      ? 'bg-primary text-white'
+                      : 'text-text-secondary hover:bg-text-primary/[0.06] hover:text-text-primary'
+                  } disabled:cursor-not-allowed disabled:opacity-60`}
+                  onClick={() => commitFieldValue(field, option.rawValue)}
+                >
+                  {option.label}
+                </button>
+              );
+            })}
+          </div>
+        );
+      }
       return (
         <select
           aria-label={ariaLabel}
@@ -2963,7 +3051,7 @@ function CompactObjectField({
         >
           <option value="">{t('compactObject.defaultOption')}</option>
           {options.map((option) => (
-            <option key={option.domValue} value={option.domValue}>
+            <option key={option.domValue} value={option.domValue} disabled={option.disabled}>
               {option.label}
             </option>
           ))}
@@ -2980,6 +3068,8 @@ function CompactObjectField({
                   domValue: String(item.value),
                   rawValue: item.value,
                   label: item.label ?? String(item.value),
+                  ...(item.groupLabel ? { groupLabel: item.groupLabel } : {}),
+                  ...(item.disabled === true ? { disabled: true } : {}),
                 },
               ];
             }
@@ -3008,46 +3098,81 @@ function CompactObjectField({
           });
         }
       });
+      const groupedOptions = new Map<string, SelectOption[]>();
+      const ungroupedOptions: SelectOption[] = [];
+      displayOptions.forEach((option) => {
+        if (!option.groupLabel) {
+          ungroupedOptions.push(option);
+          return;
+        }
+        const current = groupedOptions.get(option.groupLabel) ?? [];
+        current.push(option);
+        groupedOptions.set(option.groupLabel, current);
+      });
+      const hasGroupedOptions = groupedOptions.size > 0;
+      const renderEnumListOption = (option: SelectOption) => {
+        const checked = selectedValues.some((item) => areEnumValuesEqual(item, option.rawValue));
+        const optionLabel = option.groupLabel
+          ? `${option.groupLabel} ${option.label}`
+          : option.label;
+        return (
+          <label
+            key={option.domValue}
+            className={`inline-flex h-[20px] items-center gap-1 rounded border px-1.5 text-[10.5px] leading-none ${
+              checked
+                ? 'border-primary/40 bg-primary/10 text-primary'
+                : 'border-border-ide bg-bg-sidebar text-text-secondary'
+            } ${readOnly || option.disabled ? 'cursor-not-allowed opacity-60' : 'cursor-pointer hover:border-primary/30 hover:text-text-primary'}`}
+          >
+            <input
+              aria-label={`${ariaLabel} ${optionLabel}`}
+              type="checkbox"
+              checked={checked}
+              disabled={readOnly || option.disabled}
+              onChange={(event) => {
+                const next = event.target.checked
+                  ? areEnumValuesEqual(option.rawValue, 'none')
+                    ? [option.rawValue]
+                    : [
+                        ...selectedValues.filter((item) => !areEnumValuesEqual(item, 'none')),
+                        option.rawValue,
+                      ]
+                  : selectedValues.filter((item) => !areEnumValuesEqual(item, option.rawValue));
+                commitFieldValue(field, next);
+              }}
+              className="size-3 accent-primary"
+            />
+            <span>{option.label}</span>
+          </label>
+        );
+      };
 
       return (
         <div
           role="group"
           aria-label={ariaLabel}
-          className="flex min-h-6 w-full min-w-0 flex-wrap items-center gap-1 rounded border border-border-ide bg-bg-canvas px-1 py-0.5"
+          className={`min-h-6 w-full min-w-0 rounded border border-border-ide bg-bg-canvas px-1 py-0.5 ${
+            hasGroupedOptions ? 'flex flex-col gap-1' : 'flex flex-wrap items-center gap-1'
+          }`}
         >
           {displayOptions.length === 0 ? (
             <span className="text-[11px] text-text-secondary">{t('empty.commandEnumOptions')}</span>
           ) : null}
-          {displayOptions.map((option) => {
-            const checked = selectedValues.some((item) =>
-              areEnumValuesEqual(item, option.rawValue),
-            );
-            return (
-              <label
-                key={option.domValue}
-                className={`inline-flex h-[18px] items-center gap-1 rounded border px-1.5 text-[10.5px] leading-none ${
-                  checked
-                    ? 'border-primary/40 bg-primary/10 text-primary'
-                    : 'border-border-ide bg-bg-sidebar text-text-secondary'
-                } ${readOnly ? 'cursor-not-allowed opacity-60' : 'cursor-pointer hover:border-primary/30 hover:text-text-primary'}`}
-              >
-                <input
-                  aria-label={`${ariaLabel} ${option.label}`}
-                  type="checkbox"
-                  checked={checked}
-                  disabled={readOnly}
-                  onChange={(event) => {
-                    const next = event.target.checked
-                      ? [...selectedValues, option.rawValue]
-                      : selectedValues.filter((item) => !areEnumValuesEqual(item, option.rawValue));
-                    commitFieldValue(field, next);
-                  }}
-                  className="size-3 accent-primary"
-                />
-                <span>{option.label}</span>
-              </label>
-            );
-          })}
+          {hasGroupedOptions
+            ? Array.from(groupedOptions.entries()).map(([groupLabel, groupOptions]) => (
+                <div key={groupLabel} className="grid grid-cols-[36px_1fr] items-center gap-1">
+                  <span className="text-[10px] text-text-secondary">{groupLabel}</span>
+                  <div className="flex min-w-0 flex-wrap items-center gap-1">
+                    {groupOptions.map(renderEnumListOption)}
+                  </div>
+                </div>
+              ))
+            : displayOptions.map(renderEnumListOption)}
+          {hasGroupedOptions && ungroupedOptions.length > 0 ? (
+            <div className="flex min-w-0 flex-wrap items-center gap-1">
+              {ungroupedOptions.map(renderEnumListOption)}
+            </div>
+          ) : null}
         </div>
       );
     }
@@ -3118,22 +3243,27 @@ function CompactObjectField({
     );
   };
 
-  const renderField = (field: ContractStructuredColumn) => (
-    <label key={field.key} className="flex min-w-0 flex-col gap-1">
-      <span
-        title={field.key}
-        className="flex min-w-0 items-center gap-1 text-[10px] leading-3 text-text-secondary"
-      >
-        <span className="truncate">{getStructuredColumnLabel(field)}</span>
-        {field.prop.description ? (
-          <span title={field.prop.description} className="shrink-0 cursor-help text-text-muted">
-            <CircleHelp size={10} />
-          </span>
-        ) : null}
-      </span>
-      {renderFieldControl(field)}
-    </label>
-  );
+  const renderField = (field: ContractStructuredColumn) => {
+    const fieldValue = objectValue[field.key] ?? field.prop.default;
+    const controlType = resolvePropControlType(field.prop, fieldValue);
+    const wide = controlType === 'enumList' || controlType === 'textarea';
+    return (
+      <label key={field.key} className={`flex min-w-0 flex-col gap-1 ${wide ? 'col-span-2' : ''}`}>
+        <span
+          title={field.key}
+          className="flex min-w-0 items-center gap-1 text-[10px] leading-3 text-text-secondary"
+        >
+          <span className="truncate">{getStructuredColumnLabel(field)}</span>
+          {field.prop.description ? (
+            <span title={field.prop.description} className="shrink-0 cursor-help text-text-muted">
+              <CircleHelp size={10} />
+            </span>
+          ) : null}
+        </span>
+        {renderFieldControl(field)}
+      </label>
+    );
+  };
 
   return (
     <div className="flex flex-col gap-1.5 rounded border border-border-ide bg-bg-canvas p-1.5">
@@ -3487,18 +3617,16 @@ function ButtonIconField({
 
           {advancedOpen ? (
             <div className="grid grid-cols-2 gap-1.5 rounded border border-border-ide/70 bg-bg-sidebar p-1.5">
-              <label className="flex min-w-0 items-center gap-1.5">
-                <input
-                  aria-label={`${label} ${t('iconSetter.spin')}`}
-                  type="checkbox"
+              <div className="flex min-w-0 items-center gap-1.5">
+                <BooleanSwitch
+                  ariaLabel={`${label} ${t('iconSetter.spin')}`}
                   checked={Boolean(iconProps.spin)}
-                  onChange={(event) => commitIconPatch({ spin: event.target.checked || undefined })}
-                  className="size-4 accent-primary"
+                  onChange={(checked) => commitIconPatch({ spin: checked || undefined })}
                 />
                 <span className="truncate text-[10px] leading-3 text-text-secondary">
                   {t('iconSetter.spin')}
                 </span>
-              </label>
+              </div>
               <label className="flex min-w-0 flex-col gap-1">
                 <span className="truncate text-[10px] leading-3 text-text-secondary">
                   {t('iconSetter.rotate')}
@@ -4240,20 +4368,19 @@ function EventSetter({
                     </div>
                   </div>
                   <div className="px-3 py-2 border-t border-border-ide/60 flex items-center justify-between">
-                    <label className="inline-flex items-center gap-2 text-[12px] text-text-primary/90">
-                      <input
-                        type="checkbox"
-                        className="h-4 w-4 rounded border-border-ide accent-primary"
+                    <div className="inline-flex items-center gap-2 text-[12px] text-text-primary/90">
+                      <BooleanSwitch
+                        ariaLabel={t('pageEvents.enabled')}
                         checked={watcher.enabled !== false}
-                        onChange={(event) => {
+                        onChange={(checked) => {
                           patchWatcherAt(index, (current) => ({
                             ...current,
-                            enabled: event.target.checked,
+                            enabled: checked,
                           }));
                         }}
                       />
                       {t('pageEvents.enabled')}
-                    </label>
+                    </div>
                     <button
                       type="button"
                       className="text-text-secondary hover:text-red-400 transition-colors"
@@ -4693,6 +4820,8 @@ function PropertyField({
                   domValue: encodeEnumDomValue(rawValue),
                   rawValue,
                   label: t(`propEnumLabels.${propKey ?? label}.${String(rawValue)}`, fallbackLabel),
+                  ...(item.groupLabel ? { groupLabel: item.groupLabel } : {}),
+                  ...(item.disabled === true ? { disabled: true } : {}),
                 },
               ];
             }
@@ -4839,17 +4968,15 @@ function PropertyField({
         ) : null}
 
         {controlType === 'checkbox' ? (
-          <input
-            id={inputId}
-            aria-label={ariaLabel}
-            type="checkbox"
+          <BooleanSwitch
+            ariaLabel={ariaLabel}
             checked={Boolean(value)}
             disabled={readOnly}
-            onChange={(event) => {
-              onChange?.(event.target.checked);
-              onCommit?.(event.target.checked);
+            hasError={Boolean(fieldError)}
+            onChange={(checked) => {
+              onChange?.(checked);
+              onCommit?.(checked);
             }}
-            className={`size-4 accent-primary ${fieldError ? 'ring-1 ring-red-400' : ''}`}
           />
         ) : null}
 

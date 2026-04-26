@@ -151,6 +151,8 @@ export type ContractPropResetOnHidden = boolean | 'default' | 'remove';
 export interface ContractEnumOption {
   value: string | number | boolean;
   label?: string;
+  groupLabel?: string;
+  disabled?: boolean;
 }
 
 export type ContractEnumValue = string | number | boolean | ContractEnumOption;

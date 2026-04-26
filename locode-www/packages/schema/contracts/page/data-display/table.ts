@@ -4,10 +4,19 @@ import {
   type ContractProp,
   type ComponentContract,
 } from '../../../types/contract';
-import { paginationPlacementOptions, paginationShape } from '../navigation/navigation';
+import { paginationShape } from '../navigation/navigation';
 
 const tableSortDirections = ['ascend', 'descend'];
 const tableResponsiveBreakpoints = ['xs', 'sm', 'md', 'lg', 'xl', 'xxl'];
+const tablePaginationPlacementOptions = [
+  { value: 'topStart', label: '左', groupLabel: '上方' },
+  { value: 'topCenter', label: '中', groupLabel: '上方' },
+  { value: 'topEnd', label: '右', groupLabel: '上方' },
+  { value: 'bottomStart', label: '左', groupLabel: '下方' },
+  { value: 'bottomCenter', label: '中', groupLabel: '下方' },
+  { value: 'bottomEnd', label: '右', groupLabel: '下方' },
+  { value: 'none', label: 'none', groupLabel: '不显示' },
+];
 
 export const tableScrollShape: Record<string, ContractProp> = {
   x: {
@@ -849,9 +858,29 @@ export const tableContract: ComponentContract = {
             summary: true,
             prop: {
               type: 'enum',
-              enum: ['start', 'center', 'end'],
+              enum: [
+                { value: 'start', label: '左' },
+                { value: 'center', label: '中' },
+                { value: 'end', label: '右' },
+              ],
               allowExpression: true,
               description: '分页器在表格底部或顶部区域内的对齐方式。',
+            },
+          },
+          {
+            key: 'size',
+            label: '尺寸',
+            placement: 'advanced',
+            summary: true,
+            prop: {
+              type: 'enum',
+              enum: [
+                { value: 'large', label: '大' },
+                { value: 'medium', label: '中' },
+                { value: 'small', label: '小' },
+              ],
+              allowExpression: true,
+              description: '分页器尺寸。',
             },
           },
           {
@@ -862,30 +891,22 @@ export const tableContract: ComponentContract = {
             prop: {
               type: 'array',
               default: ['bottomEnd'],
-              enum: paginationPlacementOptions,
+              enum: tablePaginationPlacementOptions,
               allowExpression: true,
               setter: { type: 'enumList' },
               description: '分页器显示位置，可同时配置顶部和底部位置。',
             },
           },
           {
-            key: 'defaultCurrent',
-            label: '默认页',
+            key: 'showSizeChanger',
+            label: '切换条数',
             placement: 'advanced',
+            summary: true,
             prop: {
-              type: 'number',
-              default: 1,
-              description: '非受控分页的默认当前页。',
-            },
-          },
-          {
-            key: 'defaultPageSize',
-            label: '默认条数',
-            placement: 'advanced',
-            prop: {
-              type: 'number',
-              default: 10,
-              description: '非受控分页的默认每页条数。',
+              type: 'boolean',
+              default: false,
+              allowExpression: true,
+              description: '是否显示每页条数切换器。',
             },
           },
           {
@@ -901,27 +922,15 @@ export const tableContract: ComponentContract = {
             },
           },
           {
-            key: 'showSizeChanger',
-            label: '切换条数',
-            placement: 'advanced',
-            summary: true,
-            prop: {
-              type: 'any',
-              allowExpression: true,
-              setter: 'textarea',
-              description: '是否显示每页条数切换器，也可传入 Select 配置。',
-            },
-          },
-          {
             key: 'showQuickJumper',
             label: '快速跳转',
             placement: 'advanced',
             summary: true,
             prop: {
-              type: 'any',
+              type: 'boolean',
+              default: false,
               allowExpression: true,
-              setter: 'textarea',
-              description: '是否显示快速跳页输入，也可配置确认按钮。',
+              description: '是否显示快速跳页输入。',
             },
           },
           {
@@ -966,22 +975,10 @@ export const tableContract: ComponentContract = {
             placement: 'advanced',
             summary: true,
             prop: {
-              type: 'any',
+              type: 'boolean',
+              default: false,
               allowExpression: true,
-              setter: 'textarea',
-              description: '是否启用简洁分页，也可配置只读简洁模式。',
-            },
-          },
-          {
-            key: 'size',
-            label: '尺寸',
-            placement: 'advanced',
-            summary: true,
-            prop: {
-              type: 'enum',
-              enum: ['large', 'medium', 'small'],
-              allowExpression: true,
-              description: '分页器尺寸。',
+              description: '是否启用简洁分页。',
             },
           },
         ],

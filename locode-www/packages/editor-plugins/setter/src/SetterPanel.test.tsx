@@ -35,7 +35,7 @@ function expandSetterGroup(label: string) {
 }
 
 describe('SetterPanel/Props contract-driven controls', () => {
-  it('boolean 属性使用 checkbox 并回写布尔值', () => {
+  it('boolean 属性使用开关并回写布尔值', () => {
     const onPatchProps = vi.fn();
     const selectedNode: SchemaNode = {
       id: 'btn-1',
@@ -53,11 +53,10 @@ describe('SetterPanel/Props contract-driven controls', () => {
       />,
     );
 
-    const checkbox = screen.getByLabelText('disabled') as HTMLInputElement;
-    expect(checkbox.type).toBe('checkbox');
-    expect(checkbox.checked).toBe(false);
+    const switchControl = screen.getByRole('switch', { name: 'disabled' });
+    expect(switchControl).toHaveAttribute('aria-checked', 'false');
 
-    fireEvent.click(checkbox);
+    fireEvent.click(switchControl);
     expect(onPatchProps).toHaveBeenCalledWith({ disabled: true });
   });
 
@@ -1149,14 +1148,15 @@ describe('SetterPanel/Props contract-driven controls', () => {
       'aria-checked',
       'true',
     );
-    expect(screen.getByLabelText('rowSelection 类型')).toBeInTheDocument();
+    const typeGroup = screen.getByRole('radiogroup', { name: 'rowSelection 类型' });
+    expect(typeGroup).toBeInTheDocument();
     expect(screen.getByLabelText('rowSelection 选中键')).toHaveTextContent('state.selectedRowKeys');
     expect(screen.getByLabelText('rowSelection 列宽')).toHaveValue('48');
     expect(
       screen.queryByRole('button', { name: '展开rowSelection高级配置' }),
     ).not.toBeInTheDocument();
 
-    fireEvent.change(screen.getByLabelText('rowSelection 类型'), { target: { value: 'radio' } });
+    fireEvent.click(within(typeGroup).getByRole('radio', { name: 'radio' }));
     let lastPatch = onPatchProps.mock.calls.at(-1)?.[0] as Record<string, unknown>;
     expect(lastPatch.rowSelection).toEqual(
       expect.objectContaining({
@@ -1280,8 +1280,36 @@ describe('SetterPanel/Props contract-driven controls', () => {
     expect(screen.getByLabelText('pagination 每页条数')).toHaveTextContent(
       'state.pagination.pageSize',
     );
-    expect(screen.getByLabelText('pagination 对齐')).toHaveValue('center');
-    expect(screen.getByText('切换条数')).toBeInTheDocument();
+    const alignGroup = screen.getByRole('radiogroup', { name: 'pagination 对齐' });
+    expect(within(alignGroup).getByRole('radio', { name: '中' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    expect(screen.queryByLabelText('pagination 默认页')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('pagination 默认条数')).not.toBeInTheDocument();
+    expect(screen.getByText('上方')).toBeInTheDocument();
+    expect(screen.getByText('下方')).toBeInTheDocument();
+    expect(screen.getByText('不显示')).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: 'pagination 切换条数' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    expect(screen.getByRole('switch', { name: 'pagination 快速跳转' })).toHaveAttribute(
+      'aria-checked',
+      'false',
+    );
+    expect(screen.getByRole('switch', { name: 'pagination 单页隐藏' })).toHaveAttribute(
+      'aria-checked',
+      'false',
+    );
+    expect(screen.getByRole('switch', { name: 'pagination 页码提示' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    expect(screen.getByRole('switch', { name: 'pagination 简洁模式' })).toHaveAttribute(
+      'aria-checked',
+      'false',
+    );
     expect(
       screen.queryByRole('button', { name: '展开pagination高级配置' }),
     ).not.toBeInTheDocument();
@@ -1333,7 +1361,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
 
     expandSetterGroup('分页');
 
-    fireEvent.click(screen.getByLabelText('pagination 位置 topStart'));
+    fireEvent.click(screen.getByLabelText('pagination 位置 上方 左'));
 
     let lastPatch = onPatchProps.mock.calls.at(-1)?.[0] as Record<string, unknown>;
     expect(lastPatch.pagination).toEqual(
@@ -1421,7 +1449,10 @@ describe('SetterPanel/Props contract-driven controls', () => {
       'aria-checked',
       'true',
     );
-    expect(screen.getByLabelText('scroll 变化回首行')).toBeChecked();
+    expect(screen.getByRole('switch', { name: 'scroll 变化回首行' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
     expect(screen.queryByRole('button', { name: '展开scroll高级配置' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: '展开sticky高级配置' })).not.toBeInTheDocument();
     expect(
@@ -2753,10 +2784,10 @@ describe('SetterPanel/Props contract-driven controls', () => {
       />,
     );
 
-    const requiredCheckbox = screen.getByLabelText('rules.required') as HTMLInputElement;
-    expect(requiredCheckbox.checked).toBe(false);
+    const requiredSwitch = screen.getByRole('switch', { name: 'rules.required' });
+    expect(requiredSwitch).toHaveAttribute('aria-checked', 'false');
 
-    fireEvent.click(requiredCheckbox);
+    fireEvent.click(requiredSwitch);
 
     expect(onPatchProps).toHaveBeenCalled();
     const lastPatch = onPatchProps.mock.calls.at(-1)?.[0] as Record<string, unknown>;
@@ -2789,10 +2820,10 @@ describe('SetterPanel/Props contract-driven controls', () => {
       />,
     );
 
-    const requiredCheckbox = screen.getByLabelText('rules.required') as HTMLInputElement;
-    expect(requiredCheckbox.checked).toBe(true);
+    const requiredSwitch = screen.getByRole('switch', { name: 'rules.required' });
+    expect(requiredSwitch).toHaveAttribute('aria-checked', 'true');
 
-    fireEvent.click(requiredCheckbox);
+    fireEvent.click(requiredSwitch);
 
     expect(onPatchProps).toHaveBeenCalled();
     const lastPatch = onPatchProps.mock.calls.at(-1)?.[0] as Record<string, unknown>;
