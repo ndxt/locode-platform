@@ -20,3 +20,36 @@
 .shenbi-setter-panel .event-watcher-source-select .var-select__tag {
   max-width: 100%;
 }
+
+@container (max-width: 310px) {
+  .shenbi-setter-panel .event-setting-row-grid {
+    grid-template-columns: minmax(0, 1fr);
+    padding-right: 20px;
+  }
+
+  .shenbi-setter-panel .event-setting-row-grid > * {
+    min-width: 0;
+  }
+
+  .shenbi-setter-panel .event-setting-row-grid .truncate {
+    white-space: normal;
+  }
+
+  .shenbi-setter-panel .event-watcher-row-grid {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .shenbi-setter-panel .event-watcher-label {
+    grid-column: 1 / -1;
+    white-space: normal;
+  }
+
+  .shenbi-setter-panel .event-watcher-source-select {
+    grid-column: 1 / 2;
+  }
+
+  .shenbi-setter-panel .event-watcher-actions {
+    grid-column: 2 / 3;
+    grid-row: 2 / 3;
+  }
+}

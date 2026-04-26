@@ -4687,7 +4687,7 @@ function EventSettingGroup({
   );
 }
 
-function EventConfiguredSwitch({
+function EventEnabledBadge({
   ariaLabel,
   checked,
   onChange,
@@ -4702,16 +4702,17 @@ function EventConfiguredSwitch({
       role="switch"
       aria-checked={checked}
       aria-label={ariaLabel}
-      className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full border transition-colors ${
+      title={ariaLabel}
+      className={`inline-flex size-4 shrink-0 items-center justify-center rounded-full border transition-colors ${
         checked
-          ? 'border-primary bg-primary'
-          : 'border-transparent bg-text-muted/20 hover:bg-text-muted/30'
+          ? 'border-primary/55 bg-primary/10 hover:bg-primary/15'
+          : 'border-border-ide bg-bg-canvas hover:border-primary/30'
       }`}
       onClick={() => onChange(!checked)}
     >
       <span
-        className={`size-3 rounded-full shadow-sm ring-1 ring-black/5 transition-transform ${
-          checked ? 'translate-x-3.5 bg-white' : 'translate-x-0.5 bg-bg-canvas'
+        className={`size-1.5 rounded-full transition-colors ${
+          checked ? 'bg-primary' : 'bg-text-muted/45'
         }`}
       />
     </button>
@@ -4747,7 +4748,7 @@ function EventSettingRow({
 }) {
   const sideControl =
     onEnabledChange && typeof enabled === 'boolean' && enabledAriaLabel ? (
-      <EventConfiguredSwitch
+      <EventEnabledBadge
         ariaLabel={enabledAriaLabel}
         checked={enabled}
         onChange={onEnabledChange}
@@ -4757,8 +4758,14 @@ function EventSettingRow({
     ) : null;
 
   return (
-    <div className="rounded border border-border-ide/70 bg-bg-sidebar px-2 py-1.5">
-      <div className="grid min-w-0 grid-cols-[minmax(92px,1fr)_minmax(128px,1.25fr)_auto] items-center gap-2">
+    <div
+      className={`relative rounded border px-2 py-1.5 ${
+        onEnabledChange && enabled
+          ? 'border-primary/35 bg-primary/[0.035]'
+          : 'border-border-ide/70 bg-bg-sidebar'
+      }`}
+    >
+      <div className="event-setting-row-grid grid min-w-0 grid-cols-[minmax(92px,0.9fr)_minmax(132px,1.45fr)] items-center gap-2 pr-5">
         <div className="flex min-w-0 items-start gap-1.5">
           <Icon size={14} className="mt-0.5 shrink-0 text-primary" />
           <div className="min-w-0 flex-1">
@@ -4785,10 +4792,8 @@ function EventSettingRow({
             />
           </div>
         </div>
-        {sideControl ? (
-          <div className="flex shrink-0 justify-end self-start pt-0.5">{sideControl}</div>
-        ) : null}
       </div>
+      {sideControl ? <div className="absolute right-1.5 top-1.5">{sideControl}</div> : null}
     </div>
   );
 }
@@ -4856,9 +4861,13 @@ function WatcherEventRow({
   const { t } = useTranslation('pluginSetter');
 
   return (
-    <div className="rounded border border-border-ide/70 bg-bg-sidebar px-2 py-1.5">
-      <div className="grid min-w-0 grid-cols-[56px_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1">
-        <div className="min-w-0 text-[11px] text-text-secondary">
+    <div
+      className={`rounded border px-2 py-1.5 ${
+        enabled ? 'border-primary/35 bg-primary/[0.035]' : 'border-border-ide/70 bg-bg-sidebar'
+      }`}
+    >
+      <div className="event-watcher-row-grid grid min-w-0 grid-cols-[56px_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1">
+        <div className="event-watcher-label min-w-0 text-[11px] text-text-secondary">
           <span className="truncate">{t('pageEvents.watchField')}</span>
         </div>
         <VariableSelectInput
@@ -4872,8 +4881,8 @@ function WatcherEventRow({
           className="event-watcher-source-select min-w-0"
           onChange={onSourceChange}
         />
-        <div className="flex shrink-0 items-center gap-1">
-          <EventConfiguredSwitch
+        <div className="event-watcher-actions flex shrink-0 items-center gap-1">
+          <EventEnabledBadge
             ariaLabel={enabledAriaLabel}
             checked={enabled}
             onChange={onEnabledChange}
@@ -4888,7 +4897,9 @@ function WatcherEventRow({
             <Trash2 size={13} />
           </button>
         </div>
-        <div className="min-w-0 text-[11px] text-text-secondary">{t('pageEvents.runMethod')}</div>
+        <div className="event-watcher-label min-w-0 text-[11px] text-text-secondary">
+          {t('pageEvents.runMethod')}
+        </div>
         <MethodBindInput
           value={methodValue}
           methods={methods}
