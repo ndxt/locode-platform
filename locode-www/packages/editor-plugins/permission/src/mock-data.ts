@@ -1,4 +1,8 @@
 import type {
+  PermissionApiResource,
+  PermissionOrgOption,
+  PermissionRoleApiGrant,
+  PermissionRoleDataScope,
   PermissionMenuItem,
   PermissionMenuRoleGrant,
   PermissionRole,
@@ -75,22 +79,34 @@ export const INITIAL_PERMISSION_ROLES: PermissionRole[] = [
   {
     id: PUBLIC_ROLE_ID,
     name: '公共',
+    code: 'public',
     kind: 'public',
+    status: 'enabled',
     description: '所有已登录用户均可看到该菜单。',
+    remark: '固定角色，不进入角色管理维护。',
+    order: 0,
     userIds: [],
   },
   {
     id: ANONYMOUS_ROLE_ID,
     name: '匿名',
+    code: 'anonymous',
     kind: 'anonymous',
+    status: 'enabled',
     description: '未登录访客可看到该菜单，与公共互斥。',
+    remark: '固定角色，不进入角色管理维护。',
+    order: 0,
     userIds: [],
   },
   {
     id: 'role-admin',
     name: '管理员',
+    code: 'admin',
     kind: 'normal',
+    status: 'enabled',
     description: '拥有系统配置和权限维护能力。',
+    remark: '平台管理员角色，负责全局配置和权限维护。',
+    order: 1,
     userIds: [
       'user-admin',
       'user-config',
@@ -111,8 +127,12 @@ export const INITIAL_PERMISSION_ROLES: PermissionRole[] = [
   {
     id: 'role-system-config',
     name: '系统配置员',
+    code: 'system-config',
     kind: 'normal',
+    status: 'enabled',
     description: '负责菜单、字典、资源等基础配置。',
+    remark: '面向系统配置人员，默认不包含审计类菜单。',
+    order: 2,
     userIds: [
       'user-admin',
       'user-config',
@@ -130,15 +150,23 @@ export const INITIAL_PERMISSION_ROLES: PermissionRole[] = [
   {
     id: 'role-auditor',
     name: '审计员',
+    code: 'auditor',
     kind: 'normal',
+    status: 'enabled',
     description: '查看日志、审计和安全相关菜单。',
+    remark: '审计人员只读访问日志、安全和审计相关资源。',
+    order: 3,
     userIds: ['user-audit', 'user-sec', 'user-observer', 'user-guest'],
   },
   {
     id: 'role-operator',
     name: '运维人员',
+    code: 'operator',
     kind: 'normal',
+    status: 'enabled',
     description: '维护监控、资源和运行状态相关菜单。',
+    remark: '运维角色关注监控、链路和资源运行状态。',
+    order: 4,
     userIds: [
       'user-admin',
       'user-ops',
@@ -154,6 +182,184 @@ export const INITIAL_PERMISSION_ROLES: PermissionRole[] = [
       'user-observer',
     ],
   },
+];
+
+export const INITIAL_PERMISSION_API_RESOURCES: PermissionApiResource[] = [
+  {
+    id: 'api-menu-list',
+    group: '系统管理',
+    name: '查询菜单',
+    method: 'GET',
+    path: '/apis/system/menu/list',
+    permission: 'system:menu:list',
+    description: '查询系统菜单结构。',
+  },
+  {
+    id: 'api-menu-save',
+    group: '系统管理',
+    name: '保存菜单',
+    method: 'POST',
+    path: '/apis/system/menu/save',
+    permission: 'system:menu:save',
+    description: '新增或更新菜单配置。',
+  },
+  {
+    id: 'api-role-list',
+    group: '系统管理',
+    name: '查询角色',
+    method: 'GET',
+    path: '/apis/system/role/list',
+    permission: 'system:role:list',
+    description: '查询角色列表与角色详情。',
+  },
+  {
+    id: 'api-role-save',
+    group: '系统管理',
+    name: '保存角色',
+    method: 'POST',
+    path: '/apis/system/role/save',
+    permission: 'system:role:save',
+    description: '保存角色基础信息和成员范围。',
+  },
+  {
+    id: 'api-role-delete',
+    group: '系统管理',
+    name: '删除角色',
+    method: 'DELETE',
+    path: '/apis/system/role/delete',
+    permission: 'system:role:delete',
+    description: '删除普通角色。',
+  },
+  {
+    id: 'api-user-list',
+    group: '组织人员',
+    name: '查询人员',
+    method: 'GET',
+    path: '/apis/system/user/list',
+    permission: 'system:user:list',
+    description: '查询人员账号列表。',
+  },
+  {
+    id: 'api-org-tree',
+    group: '组织人员',
+    name: '查询机构树',
+    method: 'GET',
+    path: '/apis/system/org/tree',
+    permission: 'system:org:list',
+    description: '查询组织机构树。',
+  },
+  {
+    id: 'api-log-operate',
+    group: '日志中心',
+    name: '查询操作日志',
+    method: 'GET',
+    path: '/apis/log/operate/list',
+    permission: 'log:operate:list',
+    description: '查询用户操作日志。',
+  },
+  {
+    id: 'api-log-alert',
+    group: '日志中心',
+    name: '查询告警',
+    method: 'GET',
+    path: '/apis/log/alert/list',
+    permission: 'log:alert:list',
+    description: '查询安全告警记录。',
+  },
+  {
+    id: 'api-monitor-service',
+    group: '系统监控',
+    name: '服务监控',
+    method: 'GET',
+    path: '/apis/monitor/service/list',
+    permission: 'monitor:service:list',
+    description: '查询服务运行状态。',
+  },
+  {
+    id: 'api-monitor-job',
+    group: '系统监控',
+    name: '任务监控',
+    method: 'GET',
+    path: '/apis/monitor/job/list',
+    permission: 'monitor:job:list',
+    description: '查询定时任务状态。',
+  },
+  {
+    id: 'api-resource-api',
+    group: '资源中心',
+    name: '接口资源',
+    method: 'GET',
+    path: '/apis/resource/api/list',
+    permission: 'resource:api:list',
+    description: '查询接口资源登记信息。',
+  },
+  {
+    id: 'api-ai-agent',
+    group: 'AI中心',
+    name: '智能体列表',
+    method: 'GET',
+    path: '/apis/ai/agent/list',
+    permission: 'ai:agent:list',
+    description: '查询 AI 智能体配置。',
+  },
+  {
+    id: 'api-ai-tool',
+    group: 'AI中心',
+    name: '工具配置',
+    method: 'POST',
+    path: '/apis/ai/tool/save',
+    permission: 'ai:tool:save',
+    description: '保存工具调用配置。',
+  },
+];
+
+export const INITIAL_PERMISSION_ROLE_API_GRANTS: PermissionRoleApiGrant[] = [
+  {
+    roleId: 'role-admin',
+    apiIds: INITIAL_PERMISSION_API_RESOURCES.map((resource) => resource.id),
+  },
+  {
+    roleId: 'role-system-config',
+    apiIds: [
+      'api-menu-list',
+      'api-menu-save',
+      'api-role-list',
+      'api-user-list',
+      'api-org-tree',
+      'api-resource-api',
+    ],
+  },
+  {
+    roleId: 'role-auditor',
+    apiIds: ['api-role-list', 'api-user-list', 'api-log-operate', 'api-log-alert'],
+  },
+  {
+    roleId: 'role-operator',
+    apiIds: [
+      'api-monitor-service',
+      'api-monitor-job',
+      'api-resource-api',
+      'api-ai-agent',
+      'api-ai-tool',
+    ],
+  },
+];
+
+export const INITIAL_PERMISSION_ORG_OPTIONS: PermissionOrgOption[] = [
+  { id: 'org-platform', name: '平台管理部', parentId: null },
+  { id: 'org-config', name: '系统配置部', parentId: 'org-platform' },
+  { id: 'org-security', name: '安全管理部', parentId: 'org-platform' },
+  { id: 'org-ops', name: '运维中心', parentId: null },
+  { id: 'org-monitor', name: '监控平台组', parentId: 'org-ops' },
+  { id: 'org-data', name: '数据治理部', parentId: null },
+  { id: 'org-ai', name: 'AI能力中心', parentId: null },
+];
+
+export const INITIAL_PERMISSION_ROLE_DATA_SCOPES: PermissionRoleDataScope[] = [
+  { roleId: 'role-admin', mode: 'all', orgIds: [] },
+  { roleId: 'role-system-config', mode: 'org-and-children', orgIds: [] },
+  { roleId: 'role-auditor', mode: 'custom', orgIds: ['org-security', 'org-data'] },
+  { roleId: 'role-operator', mode: 'custom', orgIds: ['org-ops', 'org-monitor'] },
 ];
 
 export const INITIAL_PERMISSION_MENU_ROLE_GRANTS: PermissionMenuRoleGrant[] = [
@@ -665,10 +871,42 @@ export function clonePermissionMenus(items = INITIAL_PERMISSION_MENUS): Permissi
   }));
 }
 
+export function clonePermissionRoles(roles = INITIAL_PERMISSION_ROLES): PermissionRole[] {
+  return roles.map((role) => ({ ...role, userIds: [...role.userIds] }));
+}
+
+export function cloneEditablePermissionRoles(): PermissionRole[] {
+  return clonePermissionRoles().filter((role) => role.kind === 'normal');
+}
+
 export function clonePermissionMenuRoleGrants(
   grants = INITIAL_PERMISSION_MENU_ROLE_GRANTS,
 ): PermissionMenuRoleGrant[] {
   return grants.map((grant) => ({ ...grant, roleIds: [...grant.roleIds] }));
+}
+
+export function clonePermissionApiResources(
+  resources = INITIAL_PERMISSION_API_RESOURCES,
+): PermissionApiResource[] {
+  return resources.map((resource) => ({ ...resource }));
+}
+
+export function clonePermissionRoleApiGrants(
+  grants = INITIAL_PERMISSION_ROLE_API_GRANTS,
+): PermissionRoleApiGrant[] {
+  return grants.map((grant) => ({ ...grant, apiIds: [...grant.apiIds] }));
+}
+
+export function clonePermissionRoleDataScopes(
+  scopes = INITIAL_PERMISSION_ROLE_DATA_SCOPES,
+): PermissionRoleDataScope[] {
+  return scopes.map((scope) => ({ ...scope, orgIds: [...scope.orgIds] }));
+}
+
+export function clonePermissionOrgOptions(
+  orgs = INITIAL_PERMISSION_ORG_OPTIONS,
+): PermissionOrgOption[] {
+  return orgs.map((org) => ({ ...org }));
 }
 
 export function flattenPermissionMenus(items: PermissionMenuItem[]): PermissionMenuItem[] {

@@ -48,6 +48,7 @@ import type {
   PermissionRole,
   PermissionUser,
 } from '../types';
+import { PermissionSplitPane } from './shared/PermissionSplitPane';
 
 const ROOT_PARENT_ID = '__root__';
 
@@ -827,344 +828,354 @@ export function MenuManagementView({ context }: MenuManagementViewProps) {
 
   return (
     <section className="permission-page permission-menu-page">
-      <div className="permission-menu-workspace">
-        <div className="permission-menu-list">
-          <div className="permission-section-title">
-            <span>菜单列表</span>
-            <div className="permission-menu-list__tools">
-              <Input
-                size="small"
-                allowClear
-                className="permission-menu-list__search"
-                placeholder="搜索菜单名称"
-                prefix={<Search size={13} />}
-                value={menuKeyword}
-                onChange={(event) => setMenuKeyword(event.target.value)}
-              />
+      <PermissionSplitPane
+        className="permission-menu-workspace"
+        defaultLeftWidth={640}
+        minLeftWidth={360}
+        minRightWidth={500}
+        resizerLabel="调整菜单列表宽度"
+        left={
+          <div className="permission-menu-list">
+            <div className="permission-section-title">
+              <span>菜单列表</span>
+              <div className="permission-menu-list__tools">
+                <Input
+                  size="small"
+                  allowClear
+                  className="permission-menu-list__search"
+                  placeholder="搜索菜单名称"
+                  prefix={<Search size={13} />}
+                  value={menuKeyword}
+                  onChange={(event) => setMenuKeyword(event.target.value)}
+                />
+              </div>
             </div>
-          </div>
-          <div className="permission-menu-table">
-            <div className="permission-menu-table__head">
-              <span>菜单名称</span>
-              <span>状态</span>
-              <span>路由</span>
-            </div>
-            <div className="permission-menu-table__body">
-              {visibleRows.map(({ item, depth }) => {
-                const row = { item, depth };
-                const Icon = getMenuIcon(item);
-                const isExpanded = expandedIds.has(item.id);
-                const hasChildren = Boolean(item.children?.length);
-                const isSelected = selectedMenu?.id === item.id;
-                const activeDropPosition =
-                  dropTarget?.targetId === item.id ? dropTarget.position : null;
-                const rowStyle =
-                  activeDropPosition && dropTarget
-                    ? ({
-                        '--permission-drop-indent': `${dropTarget.depth * 18 + 10}px`,
-                      } as CSSProperties)
-                    : undefined;
+            <div className="permission-menu-table">
+              <div className="permission-menu-table__head">
+                <span>菜单名称</span>
+                <span>状态</span>
+                <span>路由</span>
+              </div>
+              <div className="permission-menu-table__body">
+                {visibleRows.map(({ item, depth }) => {
+                  const row = { item, depth };
+                  const Icon = getMenuIcon(item);
+                  const isExpanded = expandedIds.has(item.id);
+                  const hasChildren = Boolean(item.children?.length);
+                  const isSelected = selectedMenu?.id === item.id;
+                  const activeDropPosition =
+                    dropTarget?.targetId === item.id ? dropTarget.position : null;
+                  const rowStyle =
+                    activeDropPosition && dropTarget
+                      ? ({
+                          '--permission-drop-indent': `${dropTarget.depth * 18 + 10}px`,
+                        } as CSSProperties)
+                      : undefined;
 
-                return (
-                  <div
-                    key={item.id}
-                    className={`permission-menu-table__row ${
-                      isSelected ? 'permission-menu-table__row--selected' : ''
-                    } ${
-                      activeDropPosition
-                        ? `permission-menu-table__row--drop-${activeDropPosition}`
-                        : ''
-                    } ${draggedMenuId === item.id ? 'permission-menu-table__row--dragging' : ''}`}
-                    style={rowStyle}
-                    draggable
-                    onDragStart={(event) => {
-                      if (menuKeyword.trim()) {
-                        event.preventDefault();
-                        notifyWarning('请清空搜索后再拖拽调整菜单位置。');
-                        return;
-                      }
-                      event.dataTransfer.effectAllowed = 'move';
-                      event.dataTransfer.setData('text/plain', item.id);
-                      setDraggedMenuId(item.id);
-                    }}
-                    onDragOver={(event) => {
-                      if (!draggedMenuId || draggedMenuId === item.id) {
-                        return;
-                      }
-                      event.preventDefault();
-                      event.dataTransfer.dropEffect = 'move';
-                      setDropTarget(resolveMenuDropTarget(event, row));
-                    }}
-                    onDragLeave={() => {
-                      setDropTarget((previous) =>
-                        previous?.targetId === item.id ? null : previous,
-                      );
-                    }}
-                    onDrop={(event) => {
-                      event.preventDefault();
-                      handleDropMove(resolveMenuDropTarget(event, row));
-                    }}
-                    onDragEnd={() => {
-                      setDraggedMenuId(null);
-                      setDropTarget(null);
-                    }}
-                    onClick={() => setSelectedId(item.id)}
-                  >
-                    <div className="permission-menu-table__name">
-                      <span style={{ width: depth * 18 }} />
-                      <span className="permission-menu-table__drag-handle" title="拖拽排序">
-                        <GripVertical size={13} />
-                      </span>
-                      <button
-                        type="button"
-                        className="permission-menu-table__expand"
-                        disabled={!hasChildren}
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          handleToggleExpand(item.id);
-                        }}
-                      >
-                        {hasChildren ? (
-                          isExpanded ? (
-                            <ChevronDown size={13} />
-                          ) : (
-                            <ChevronRight size={13} />
-                          )
-                        ) : null}
-                      </button>
-                      <Icon
-                        size={15}
-                        className={
-                          item.children?.length
-                            ? 'permission-menu-table__folder-icon'
-                            : 'permission-menu-table__item-icon'
+                  return (
+                    <div
+                      key={item.id}
+                      className={`permission-menu-table__row ${
+                        isSelected ? 'permission-menu-table__row--selected' : ''
+                      } ${
+                        activeDropPosition
+                          ? `permission-menu-table__row--drop-${activeDropPosition}`
+                          : ''
+                      } ${draggedMenuId === item.id ? 'permission-menu-table__row--dragging' : ''}`}
+                      style={rowStyle}
+                      draggable
+                      onDragStart={(event) => {
+                        if (menuKeyword.trim()) {
+                          event.preventDefault();
+                          notifyWarning('请清空搜索后再拖拽调整菜单位置。');
+                          return;
                         }
-                      />
-                      <span className="permission-menu-table__text">{item.name}</span>
-                      <span className="permission-menu-table__row-actions">
-                        {pendingDeleteId === item.id ? (
-                          <>
-                            <button
-                              type="button"
-                              className="permission-menu-table__action-confirm"
-                              title="确认删除"
-                              onClick={(event) => {
-                                event.stopPropagation();
-                                handleDelete(item);
-                              }}
-                            >
-                              <Check size={13} />
-                            </button>
-                            <button
-                              type="button"
-                              title="取消删除"
-                              onClick={(event) => {
-                                event.stopPropagation();
-                                setPendingDeleteId(null);
-                              }}
-                            >
-                              <X size={13} />
-                            </button>
-                          </>
-                        ) : (
-                          <>
-                            <button
-                              type="button"
-                              title="新增同级菜单"
-                              onClick={(event) => {
-                                event.stopPropagation();
-                                handleCreateSibling(item);
-                              }}
-                            >
-                              <Plus size={13} />
-                            </button>
-                            <button
-                              type="button"
-                              title="新增子菜单"
-                              onClick={(event) => {
-                                event.stopPropagation();
-                                handleCreateChild(item);
-                              }}
-                            >
-                              <Menu size={13} />
-                            </button>
-                            <button
-                              type="button"
-                              title="删除"
-                              onClick={(event) => {
-                                event.stopPropagation();
-                                setPendingDeleteId(item.id);
-                              }}
-                            >
-                              <Trash2 size={13} />
-                            </button>
-                          </>
-                        )}
+                        event.dataTransfer.effectAllowed = 'move';
+                        event.dataTransfer.setData('text/plain', item.id);
+                        setDraggedMenuId(item.id);
+                      }}
+                      onDragOver={(event) => {
+                        if (!draggedMenuId || draggedMenuId === item.id) {
+                          return;
+                        }
+                        event.preventDefault();
+                        event.dataTransfer.dropEffect = 'move';
+                        setDropTarget(resolveMenuDropTarget(event, row));
+                      }}
+                      onDragLeave={() => {
+                        setDropTarget((previous) =>
+                          previous?.targetId === item.id ? null : previous,
+                        );
+                      }}
+                      onDrop={(event) => {
+                        event.preventDefault();
+                        handleDropMove(resolveMenuDropTarget(event, row));
+                      }}
+                      onDragEnd={() => {
+                        setDraggedMenuId(null);
+                        setDropTarget(null);
+                      }}
+                      onClick={() => setSelectedId(item.id)}
+                    >
+                      <div className="permission-menu-table__name">
+                        <span style={{ width: depth * 18 }} />
+                        <span className="permission-menu-table__drag-handle" title="拖拽排序">
+                          <GripVertical size={13} />
+                        </span>
+                        <button
+                          type="button"
+                          className="permission-menu-table__expand"
+                          disabled={!hasChildren}
+                          onClick={(event) => {
+                            event.stopPropagation();
+                            handleToggleExpand(item.id);
+                          }}
+                        >
+                          {hasChildren ? (
+                            isExpanded ? (
+                              <ChevronDown size={13} />
+                            ) : (
+                              <ChevronRight size={13} />
+                            )
+                          ) : null}
+                        </button>
+                        <Icon
+                          size={15}
+                          className={
+                            item.children?.length
+                              ? 'permission-menu-table__folder-icon'
+                              : 'permission-menu-table__item-icon'
+                          }
+                        />
+                        <span className="permission-menu-table__text">{item.name}</span>
+                        <span className="permission-menu-table__row-actions">
+                          {pendingDeleteId === item.id ? (
+                            <>
+                              <button
+                                type="button"
+                                className="permission-menu-table__action-confirm"
+                                title="确认删除"
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  handleDelete(item);
+                                }}
+                              >
+                                <Check size={13} />
+                              </button>
+                              <button
+                                type="button"
+                                title="取消删除"
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  setPendingDeleteId(null);
+                                }}
+                              >
+                                <X size={13} />
+                              </button>
+                            </>
+                          ) : (
+                            <>
+                              <button
+                                type="button"
+                                title="新增同级菜单"
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  handleCreateSibling(item);
+                                }}
+                              >
+                                <Plus size={13} />
+                              </button>
+                              <button
+                                type="button"
+                                title="新增子菜单"
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  handleCreateChild(item);
+                                }}
+                              >
+                                <Menu size={13} />
+                              </button>
+                              <button
+                                type="button"
+                                title="删除"
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  setPendingDeleteId(item.id);
+                                }}
+                              >
+                                <Trash2 size={13} />
+                              </button>
+                            </>
+                          )}
+                        </span>
+                      </div>
+                      <span>
+                        <span className={`permission-status permission-status--${item.status}`}>
+                          {STATUS_LABELS[item.status]}
+                        </span>
                       </span>
+                      <span className="permission-menu-table__route">{item.route || '-'}</span>
                     </div>
-                    <span>
-                      <span className={`permission-status permission-status--${item.status}`}>
-                        {STATUS_LABELS[item.status]}
-                      </span>
-                    </span>
-                    <span className="permission-menu-table__route">{item.route || '-'}</span>
-                  </div>
-                );
-              })}
+                  );
+                })}
+              </div>
             </div>
           </div>
-        </div>
-
-        <div className="permission-menu-detail">
-          <div className="permission-menu-detail__summary">
-            {selectedMenu ? (
-              <>
-                <div className="permission-menu-detail__summary-main">
-                  <div className="permission-menu-detail__summary-title">
-                    <span>{selectedMenu.name}</span>
-                    <span className={`permission-status permission-status--${selectedMenu.status}`}>
-                      {STATUS_LABELS[selectedMenu.status]}
-                    </span>
-                  </div>
-                  <div className="permission-menu-detail__summary-note">
-                    {selectedMenu.remark || '暂无备注'}
-                  </div>
-                </div>
-                <div className="permission-menu-detail__summary-meta">
-                  <span>上级：{selectedParentName}</span>
-                  <span>路由：{selectedMenu.route || '-'}</span>
-                  <span>权限：{selectedMenu.permission || '-'}</span>
-                </div>
-              </>
-            ) : (
-              <span className="permission-menu-detail__summary-empty">暂无选中菜单</span>
-            )}
-          </div>
-          <Tabs
-            activeKey={activeDetailTab}
-            onChange={(key) => setActiveDetailTab(key as DetailTabKey)}
-            items={[
-              {
-                key: 'basic',
-                label: '基础信息',
-                children: selectedMenu ? (
-                  <div className="permission-menu-form">
-                    <label className="permission-menu-form__field">
-                      <span>上级菜单</span>
-                      <Select
-                        value={draft.parentId}
-                        options={parentOptions}
-                        onChange={(parentId) => updateDraft({ parentId })}
-                      />
-                    </label>
-                    <label className="permission-menu-form__switch">
-                      <span>是否显示</span>
-                      <Switch
-                        checked={draft.visible}
-                        onChange={(visible) => updateDraft({ visible })}
-                      />
-                    </label>
-                    <label className="permission-menu-form__field">
-                      <span>
-                        菜单名称 <b>*</b>
+        }
+        right={
+          <div className="permission-menu-detail">
+            <div className="permission-menu-detail__summary">
+              {selectedMenu ? (
+                <>
+                  <div className="permission-menu-detail__summary-main">
+                    <div className="permission-menu-detail__summary-title">
+                      <span>{selectedMenu.name}</span>
+                      <span
+                        className={`permission-status permission-status--${selectedMenu.status}`}
+                      >
+                        {STATUS_LABELS[selectedMenu.status]}
                       </span>
-                      <Input
-                        value={draft.name}
-                        onChange={(event) => updateDraft({ name: event.target.value })}
-                      />
-                    </label>
-                    <label className="permission-menu-form__field">
-                      <span>
-                        路由地址 <b>*</b>
-                      </span>
-                      <Input
-                        value={draft.route}
-                        onChange={(event) => updateDraft({ route: event.target.value })}
-                      />
-                    </label>
-                    <label className="permission-menu-form__field">
-                      <span>
-                        组件路径 <b>*</b>
-                      </span>
-                      <Input
-                        value={draft.component}
-                        onChange={(event) => updateDraft({ component: event.target.value })}
-                      />
-                    </label>
-                    <label className="permission-menu-form__field">
-                      <span>打开方式</span>
-                      <Select
-                        value={draft.openMode}
-                        options={[
-                          { label: '内嵌打开', value: 'internal' },
-                          { label: '新窗口打开', value: 'new-tab' },
-                        ]}
-                        onChange={(openMode) => updateDraft({ openMode })}
-                      />
-                    </label>
-                    <label className="permission-menu-form__field">
-                      <span>权限标识</span>
-                      <Input
-                        value={draft.permission}
-                        onChange={(event) => updateDraft({ permission: event.target.value })}
-                      />
-                    </label>
-                    <label className="permission-menu-form__field permission-menu-form__icon-field">
-                      <span>图标</span>
-                      <Input
-                        prefix={<List size={14} />}
-                        suffix={<SquareArrowOutUpRight size={14} />}
-                        value={draft.icon}
-                        onChange={(event) => updateDraft({ icon: event.target.value })}
-                      />
-                    </label>
-                    <label className="permission-menu-form__field">
-                      <span>排序</span>
-                      <InputNumber
-                        min={1}
-                        value={draft.order}
-                        onChange={(order) => updateDraft({ order: Number(order ?? 1) })}
-                      />
-                    </label>
-                    <label className="permission-menu-form__field permission-menu-form__field--wide">
-                      <span>备注</span>
-                      <Input.TextArea
-                        rows={3}
-                        value={draft.remark}
-                        onChange={(event) => updateDraft({ remark: event.target.value })}
-                      />
-                    </label>
-                    <div className="permission-menu-form__footer">
-                      <Button type="primary" onClick={handleSaveDraft}>
-                        保存
-                      </Button>
-                      <Button onClick={handleResetDraft}>重置</Button>
+                    </div>
+                    <div className="permission-menu-detail__summary-note">
+                      {selectedMenu.remark || '暂无备注'}
                     </div>
                   </div>
-                ) : (
-                  <div className="permission-menu-detail__empty">暂无菜单配置。</div>
-                ),
-              },
-              {
-                key: 'permission',
-                label: '权限设置',
-                children: (
-                  <PermissionRoleSettings
-                    selectedMenu={selectedMenu}
-                    roles={INITIAL_PERMISSION_ROLES}
-                    users={INITIAL_PERMISSION_USERS}
-                    selectedRoleIds={selectedMenuRoleIds}
-                    expandedRoleIds={expandedRoleIds}
-                    onToggleRole={handleToggleRoleGrant}
-                    onToggleRoleExpanded={handleToggleRoleExpanded}
-                    onSave={handleSaveRoleGrants}
-                  />
-                ),
-              },
-            ]}
-          />
-        </div>
-      </div>
+                  <div className="permission-menu-detail__summary-meta">
+                    <span>上级：{selectedParentName}</span>
+                    <span>路由：{selectedMenu.route || '-'}</span>
+                    <span>权限：{selectedMenu.permission || '-'}</span>
+                  </div>
+                </>
+              ) : (
+                <span className="permission-menu-detail__summary-empty">暂无选中菜单</span>
+              )}
+            </div>
+            <Tabs
+              activeKey={activeDetailTab}
+              onChange={(key) => setActiveDetailTab(key as DetailTabKey)}
+              items={[
+                {
+                  key: 'basic',
+                  label: '基础信息',
+                  children: selectedMenu ? (
+                    <div className="permission-menu-form">
+                      <label className="permission-menu-form__field">
+                        <span>上级菜单</span>
+                        <Select
+                          value={draft.parentId}
+                          options={parentOptions}
+                          onChange={(parentId) => updateDraft({ parentId })}
+                        />
+                      </label>
+                      <label className="permission-menu-form__switch">
+                        <span>是否显示</span>
+                        <Switch
+                          checked={draft.visible}
+                          onChange={(visible) => updateDraft({ visible })}
+                        />
+                      </label>
+                      <label className="permission-menu-form__field">
+                        <span>
+                          菜单名称 <b>*</b>
+                        </span>
+                        <Input
+                          value={draft.name}
+                          onChange={(event) => updateDraft({ name: event.target.value })}
+                        />
+                      </label>
+                      <label className="permission-menu-form__field">
+                        <span>
+                          路由地址 <b>*</b>
+                        </span>
+                        <Input
+                          value={draft.route}
+                          onChange={(event) => updateDraft({ route: event.target.value })}
+                        />
+                      </label>
+                      <label className="permission-menu-form__field">
+                        <span>
+                          组件路径 <b>*</b>
+                        </span>
+                        <Input
+                          value={draft.component}
+                          onChange={(event) => updateDraft({ component: event.target.value })}
+                        />
+                      </label>
+                      <label className="permission-menu-form__field">
+                        <span>打开方式</span>
+                        <Select
+                          value={draft.openMode}
+                          options={[
+                            { label: '内嵌打开', value: 'internal' },
+                            { label: '新窗口打开', value: 'new-tab' },
+                          ]}
+                          onChange={(openMode) => updateDraft({ openMode })}
+                        />
+                      </label>
+                      <label className="permission-menu-form__field">
+                        <span>权限标识</span>
+                        <Input
+                          value={draft.permission}
+                          onChange={(event) => updateDraft({ permission: event.target.value })}
+                        />
+                      </label>
+                      <label className="permission-menu-form__field permission-menu-form__icon-field">
+                        <span>图标</span>
+                        <Input
+                          prefix={<List size={14} />}
+                          suffix={<SquareArrowOutUpRight size={14} />}
+                          value={draft.icon}
+                          onChange={(event) => updateDraft({ icon: event.target.value })}
+                        />
+                      </label>
+                      <label className="permission-menu-form__field">
+                        <span>排序</span>
+                        <InputNumber
+                          min={1}
+                          value={draft.order}
+                          onChange={(order) => updateDraft({ order: Number(order ?? 1) })}
+                        />
+                      </label>
+                      <label className="permission-menu-form__field permission-menu-form__field--wide">
+                        <span>备注</span>
+                        <Input.TextArea
+                          rows={3}
+                          value={draft.remark}
+                          onChange={(event) => updateDraft({ remark: event.target.value })}
+                        />
+                      </label>
+                      <div className="permission-menu-form__footer">
+                        <Button type="primary" onClick={handleSaveDraft}>
+                          保存
+                        </Button>
+                        <Button onClick={handleResetDraft}>重置</Button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="permission-menu-detail__empty">暂无菜单配置。</div>
+                  ),
+                },
+                {
+                  key: 'permission',
+                  label: '权限设置',
+                  children: (
+                    <PermissionRoleSettings
+                      selectedMenu={selectedMenu}
+                      roles={INITIAL_PERMISSION_ROLES}
+                      users={INITIAL_PERMISSION_USERS}
+                      selectedRoleIds={selectedMenuRoleIds}
+                      expandedRoleIds={expandedRoleIds}
+                      onToggleRole={handleToggleRoleGrant}
+                      onToggleRoleExpanded={handleToggleRoleExpanded}
+                      onSave={handleSaveRoleGrants}
+                    />
+                  ),
+                },
+              ]}
+            />
+          </div>
+        }
+      />
     </section>
   );
 }

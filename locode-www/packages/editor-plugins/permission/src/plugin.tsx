@@ -3,6 +3,7 @@ import { Building2, Menu, ShieldCheck, UserCog, Users } from 'lucide-react';
 import { MenuManagementView } from './components/MenuManagementView';
 import { PermissionPlaceholderView } from './components/PermissionPlaceholderView';
 import { PermissionSidebarPanel } from './components/PermissionSidebarPanel';
+import { RoleManagementView } from './components/role/RoleManagementView';
 import './styles/permission.css';
 
 export const permissionPlugin = defineEditorPlugin({
@@ -40,13 +41,7 @@ export const permissionPlugin = defineEditorPlugin({
         order: 20,
         label: '角色管理',
         icon: UserCog,
-        render: () => (
-          <PermissionPlaceholderView
-            icon={UserCog}
-            title="角色管理"
-            description="角色、角色成员和授权范围将在后续版本接入。"
-          />
-        ),
+        render: (context) => <RoleManagementView context={context} />,
       },
       {
         id: 'permission.org',

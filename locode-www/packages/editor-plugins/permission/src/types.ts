@@ -10,7 +10,13 @@ export type PermissionMenuOpenMode = 'internal' | 'new-tab';
 
 export type PermissionRoleKind = 'normal' | 'public' | 'anonymous';
 
+export type PermissionRoleStatus = 'enabled' | 'disabled';
+
 export type PermissionUserStatus = 'active' | 'disabled';
+
+export type PermissionApiMethod = 'GET' | 'POST' | 'PUT' | 'DELETE';
+
+export type PermissionDataScopeMode = 'all' | 'org' | 'org-and-children' | 'self' | 'custom';
 
 export interface PermissionMenuItem {
   id: string;
@@ -42,12 +48,43 @@ export interface PermissionUser {
 export interface PermissionRole {
   id: string;
   name: string;
+  code: string;
   kind: PermissionRoleKind;
+  status: PermissionRoleStatus;
   description: string;
+  remark: string;
+  order: number;
   userIds: string[];
 }
 
 export interface PermissionMenuRoleGrant {
   menuId: string;
   roleIds: string[];
+}
+
+export interface PermissionApiResource {
+  id: string;
+  group: string;
+  name: string;
+  method: PermissionApiMethod;
+  path: string;
+  permission: string;
+  description: string;
+}
+
+export interface PermissionRoleApiGrant {
+  roleId: string;
+  apiIds: string[];
+}
+
+export interface PermissionOrgOption {
+  id: string;
+  name: string;
+  parentId: string | null;
+}
+
+export interface PermissionRoleDataScope {
+  roleId: string;
+  mode: PermissionDataScopeMode;
+  orgIds: string[];
 }
