@@ -1,10 +1,14 @@
 package net.locode.platform.system.service.impl;
 
+import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.common.ObjectException;
+import com.centit.support.common.TreeNode;
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.application.dao.ApplicationInfoDao;
+import net.locode.platform.application.dao.ModuleInfoDao;
 import net.locode.platform.application.po.ApplicationInfo;
+import net.locode.platform.application.po.ModuleInfo;
 import net.locode.platform.dde.dao.RolePowerDao;
 import net.locode.platform.framework.certification.PasswordEncoder;
 import net.locode.platform.framework.certification.SecurityMetadata;
@@ -50,6 +54,9 @@ public class UserAuthManagerImpl implements UserAuthManager {
 
     @Autowired
     private RolePowerDao rolePowerDao;
+
+    @Autowired
+    private ModuleInfoDao moduleInfoDao;
 
     @Autowired
     protected PasswordEncoder passwordEncoder;
@@ -167,7 +174,7 @@ public class UserAuthManagerImpl implements UserAuthManager {
     }
 
     @Override
-    public Set<String> getUserOptPowers(String userCode, String applicationId) {
+    public Set<String> listUserOptPowers(String userCode, String applicationId) {
         ApplicationInfo applicationInfo = applicationInfoDao.getObjectById(applicationId);
         if (applicationInfo == null) {
             throw new ObjectException(I18nSupport.getMessage("error.604.application_not_found", applicationId));
@@ -178,5 +185,12 @@ public class UserAuthManagerImpl implements UserAuthManager {
             return null;
         }
         return rolePowerDao.listApiIdsByRoleCodesAndAppId(userRoles, applicationId);
+    }
+
+    @Override
+    public List<TreeNode<ModuleInfo>> listUserOptModules(String userCode, String applicationId) {
+        List<ModuleInfo > modules =moduleInfoDao.listUserOptModules(applicationId, userCode);
+        return CollectionsOpt.storedAsTree(modules,
+                CollectionsOpt.mapParentAndChild(ModuleInfo::getModuleId , ModuleInfo::getPreModuleId));
     }
 }

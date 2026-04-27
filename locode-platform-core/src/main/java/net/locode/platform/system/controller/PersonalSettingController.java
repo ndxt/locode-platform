@@ -223,8 +223,8 @@ public class PersonalSettingController extends BaseController {
     }
 
     @Operation( summary = "获取当前用户详细信息，前端可以配置获取的信息清单" +
-            "details = ['userInfo','loginInfo','appSet','tenantList','tenant','userPowers']" +
-            "其中 appSet 需要参数applicationId， tenant、userPowers 需要参数 topUnit"
+            "details = ['userInfo','loginInfo','appSet','appApis','appModules','tenantList','tenant','userPowers']" +
+            "其中 appSet、appApis、appModules 需要参数applicationId， tenant、userPowers 需要参数 topUnit"
             )
     @GetMapping(value = "/userDetails")
     @WrapUpResponseBody
@@ -241,6 +241,12 @@ public class PersonalSettingController extends BaseController {
                     break;
                 case "appSet":
                     result.put("appSet", personalSettingManager.getUserAppSetUp(userInfo.getUserCode(), applicationId));
+                    break;
+                case "appApis":
+                    result.put("appApis", userAuthManager.listUserOptPowers(userInfo.getUserCode(), applicationId));
+                    break;
+                case "appModules":
+                    result.put("appModules", userAuthManager.listUserOptModules(userInfo.getUserCode(), applicationId));
                     break;
                 case "tenantList":
                     result.put("tenantList", tenantManager.listUserTenants(userInfo.getUserCode()));
