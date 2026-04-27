@@ -711,6 +711,12 @@ function collectStructuredReferenceDiagnostics(
 
       if (setterType === 'mapTable' && isRecord(rawValue)) {
         for (const [mapKey, mapValue] of Object.entries(rawValue)) {
+          if (
+            !isRecord(mapValue)
+            || (mapValue.__type__ !== 'variable' && mapValue.__type__ !== 'template')
+          ) {
+            continue;
+          }
           const reference = unwrapStructuredReference(mapValue);
           if (!reference || !looksLikeReference(reference)) {
             continue;

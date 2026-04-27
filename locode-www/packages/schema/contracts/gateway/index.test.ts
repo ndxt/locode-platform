@@ -325,6 +325,7 @@ describe('gateway contracts align with backend templates', () => {
         type: 'mapTable',
         keyLabel: '参数名',
         valueLabel: '参数值',
+        valueKinds: ['constant', 'variable', 'template'],
       }),
     );
     expect(queryProps.mapTableExample?.default).toEqual({});

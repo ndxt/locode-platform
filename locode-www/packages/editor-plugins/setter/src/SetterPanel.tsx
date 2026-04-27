@@ -27,7 +27,17 @@ import {
 } from '@shenbi/expression-input';
 import type { VariableOption } from '@shenbi/expression-input';
 import { getPluginStorageAccess } from '@shenbi/editor-plugin-api';
-import { ArrowRight, CircleHelp, Code, Link2, Plus, Trash2 } from 'lucide-react';
+import {
+  ArrowRight,
+  Check,
+  CircleHelp,
+  Code,
+  Link2,
+  Plus,
+  RotateCcw,
+  Trash2,
+  X,
+} from 'lucide-react';
 
 export interface SetterPanelProps {
   selectedNode?: SchemaNode;
@@ -1174,25 +1184,69 @@ function normalizeStringArray(value: unknown): string[] {
   return value.map((item) => String(item ?? ''));
 }
 
-function normalizeMapEntries(value: unknown): Array<{ key: string; value: string }> {
+type MapTableValueKind = 'constant' | 'template' | 'variable';
+
+interface MapTableEntry {
+  key: string;
+  kind: MapTableValueKind;
+  rawValue: string;
+}
+
+function normalizeMapTableValue(value: unknown): Pick<MapTableEntry, 'kind' | 'rawValue'> {
+  if (
+    isRecord(value)
+    && (value.__type__ === 'template' || value.__type__ === 'variable')
+    && typeof value.value === 'string'
+  ) {
+    return {
+      kind: value.__type__,
+      rawValue: value.value,
+    };
+  }
+  if (isRecord(value) && typeof value.template === 'string') {
+    return {
+      kind: 'template',
+      rawValue: value.template,
+    };
+  }
+  return {
+    kind: 'constant',
+    rawValue: typeof value === 'string' ? value : formatValue(value, ''),
+  };
+}
+
+function normalizeMapEntries(value: unknown): MapTableEntry[] {
   if (!isRecord(value)) {
     return [];
   }
-  return Object.entries(value).map(([key, entryValue]) => ({
-    key,
-    value: typeof entryValue === 'string' ? entryValue : formatValue(entryValue, ''),
-  }));
+  return Object.entries(value).map(([key, entryValue]) => {
+    const normalizedValue = normalizeMapTableValue(entryValue);
+    return {
+      key,
+      ...normalizedValue,
+    };
+  });
 }
 
-function buildMapTablePayload(entries: Array<{ key: string; value: string }>): Record<string, string> {
+function buildMapTableValuePayload(entry: MapTableEntry): unknown {
+  if (entry.kind === 'constant') {
+    return entry.rawValue;
+  }
+  return {
+    __type__: entry.kind,
+    value: entry.rawValue,
+  };
+}
+
+function buildMapTablePayload(entries: MapTableEntry[]): Record<string, unknown> {
   return Object.fromEntries(
     entries
       .filter((item) => item.key.trim())
-      .map((item) => [item.key, item.value]),
+      .map((item) => [item.key, buildMapTableValuePayload(item)]),
   );
 }
 
-function buildNextMapTableKey(entries: Array<{ key: string; value: string }>): string {
+function buildNextMapTableKey(entries: MapTableEntry[]): string {
   const usedKeys = new Set(entries.map((entry) => entry.key));
   let index = entries.length + 1;
   let nextKey = `field${index}`;
@@ -1201,6 +1255,18 @@ function buildNextMapTableKey(entries: Array<{ key: string; value: string }>): s
     nextKey = `field${index}`;
   }
   return nextKey;
+}
+
+function resolveMapTableValueKinds(
+  setter: ContractPropSetterConfig | undefined,
+): MapTableValueKind[] {
+  const configuredKinds = setter?.valueKinds ?? ['constant', 'variable', 'template'];
+  const supportedKinds = configuredKinds.filter((kind): kind is MapTableValueKind => (
+    kind === 'constant'
+    || kind === 'variable'
+    || kind === 'template'
+  ));
+  return supportedKinds.length > 0 ? Array.from(new Set(supportedKinds)) : ['constant'];
 }
 
 function resolveStructuredDraftValue(value: unknown, fallback: unknown): string {
@@ -1216,7 +1282,7 @@ function resolveStructuredDraftValue(value: unknown, fallback: unknown): string 
   return formatValue(value, fallback);
 }
 
-type RowTypedValueKind = Extract<ContractTypedValueKind, 'constant' | 'template' | 'variable'>;
+type RowTypedValueKind = MapTableValueKind;
 type DirectTypedValueKind = Exclude<ContractTypedValueKind, 'list-as-map'>;
 type SupportedTypedValueKind = ContractTypedValueKind;
 
@@ -1231,7 +1297,7 @@ const listAsMapRowKinds: readonly RowTypedValueKind[] = ['variable', 'template',
 function createDefaultTypedValueListAsMapRow(): TypedValueListAsMapRow {
   return {
     key: '',
-    kind: 'variable',
+    kind: 'constant',
     rawValue: '',
   };
 }
@@ -1596,6 +1662,10 @@ function TypedValueField({
   const keyLabel = keyColumn?.label ?? t('typedValue.listAsMap.key');
   const keyDescription = keyColumn?.prop.description;
   const showKindSelector = supportedKinds.length > 1;
+  const listAsMapValueLabel = t('typedValue.listAsMap.value');
+  const [pendingListRowDeleteIndex, setPendingListRowDeleteIndex] = useState<number | undefined>(undefined);
+  const [hoveredListRowIndex, setHoveredListRowIndex] = useState<number | undefined>(undefined);
+  const [focusedListRowIndex, setFocusedListRowIndex] = useState<number | undefined>(undefined);
 
   return (
     <div className="flex flex-col gap-2 rounded border border-border-ide p-2 bg-bg-canvas">
@@ -1607,18 +1677,24 @@ function TypedValueField({
             <button
               type="button"
               aria-label={`${t(`propLabels.${label}`, label)}-reset`}
-              onClick={onReset}
-              className="rounded border border-border-ide px-1.5 py-0.5 text-[9px] text-text-secondary hover:text-text-primary hover:bg-bg-activity-bar"
+              title="重置"
+              onClick={() => {
+                setPendingListRowDeleteIndex(undefined);
+                onReset?.();
+              }}
+              className="inline-flex size-7 items-center justify-center rounded border border-border-ide text-text-secondary hover:text-text-primary hover:bg-bg-activity-bar"
             >
-              {t('common.reset')}
+              <RotateCcw size={13} />
             </button>
           ) : null}
         </div>
       </div>
 
       {showKindSelector ? (
-        <div className="grid grid-cols-[72px_1fr] items-center gap-2">
-          <span className="text-[11px] text-text-secondary">{t('typedValue.kind')}</span>
+        <div className="flex min-w-0 overflow-hidden rounded border border-border-ide bg-bg-canvas focus-within:border-primary/70 focus-within:ring-1 focus-within:ring-primary/20">
+          <span className="flex w-[72px] shrink-0 items-center border-r border-border-ide bg-bg-activity-bar px-2 !text-[12px] text-text-secondary">
+            {t('typedValue.kind')}
+          </span>
           <select
             aria-label={`${propKey}-typed-kind`}
             value={currentKind}
@@ -1631,7 +1707,8 @@ function TypedValueField({
               }
               commitDirectDraft(nextKind, currentKind === 'list-as-map' ? '' : draftValue);
             }}
-            className="bg-bg-sidebar border border-border-ide rounded px-2 py-1 text-[12px] text-text-primary focus:outline-none focus:ring-1 focus:ring-primary/20"
+            className="h-[30px] min-w-0 flex-1 border-0 bg-transparent px-2 py-1 !text-[12px] text-text-primary outline-none"
+            style={{ fontSize: 12, lineHeight: '18px' }}
           >
             {supportedKinds.map((kind) => (
               <option key={kind} value={kind}>
@@ -1724,129 +1801,189 @@ function TypedValueField({
       ) : null}
 
       {currentKind === 'list-as-map' ? (
-        <div className="flex flex-col gap-2 rounded border border-border-ide p-2 bg-bg-sidebar">
+        <div className="flex flex-col gap-2 rounded border border-border-ide p-2 bg-bg-canvas">
           <div className="flex items-center justify-between">
             <span className="text-[10px] uppercase text-text-secondary">{t('typedValue.kinds.list-as-map')}</span>
             {!readOnly ? (
               <button
                 type="button"
                 aria-label={`${propKey}-add`}
-                onClick={() => commitListRows([
-                  ...currentListRows,
-                  createDefaultTypedValueListAsMapRow(),
-                ])}
-                className="text-[11px] text-primary hover:text-blue-300"
+                title="新增"
+                onClick={() => {
+                  setPendingListRowDeleteIndex(undefined);
+                  commitListRows([
+                    ...currentListRows,
+                    createDefaultTypedValueListAsMapRow(),
+                  ]);
+                }}
+                className="inline-flex size-7 items-center justify-center rounded border border-primary/40 text-primary hover:text-blue-300 hover:bg-primary/10"
               >
-                Add
+                <Plus size={14} />
               </button>
             ) : null}
           </div>
           {currentListRows.length === 0 ? (
-            <div className="text-[11px] text-text-secondary">{t('typedValue.listAsMap.empty')}</div>
+            <div className="rounded border border-border-ide bg-bg-sidebar px-2 py-2 text-[11px] text-text-secondary">
+              {t('typedValue.listAsMap.empty')}
+            </div>
           ) : null}
-          {currentListRows.map((row, rowIndex) => {
-            const rowVariableOptions = normalizeTypedValueVariableOptions(variableOptions, row.rawValue);
-            const commitRow = (patch: Partial<TypedValueListAsMapRow>) => {
-              const nextRows = currentListRows.map((currentRow, currentIndex) => (
-                currentIndex === rowIndex ? { ...currentRow, ...patch } : currentRow
-              ));
-              commitListRows(nextRows);
-            };
+          <div className="flex flex-col gap-2">
+            {currentListRows.map((row, rowIndex) => {
+              const rowVariableOptions = normalizeTypedValueVariableOptions(variableOptions, row.rawValue);
+              const commitRow = (patch: Partial<TypedValueListAsMapRow>) => {
+                const nextRows = currentListRows.map((currentRow, currentIndex) => (
+                  currentIndex === rowIndex ? { ...currentRow, ...patch } : currentRow
+                ));
+                setPendingListRowDeleteIndex(undefined);
+                commitListRows(nextRows);
+              };
 
-            return (
-              <div
-                key={buildStructuredFieldId(propKey, rowIndex)}
-                className="rounded border border-border-ide p-2 bg-bg-canvas flex flex-col gap-2"
-              >
-                <PropertyField
-                  label={keyLabel}
-                  propKey={buildStructuredFieldId(propKey, rowIndex, 'key')}
-                  value={row.key}
-                  schema={schema}
-                  controlType="input"
-                  readOnly={readOnly}
-                  {...(keyDescription ? { description: keyDescription } : {})}
-                  onChange={(next) => commitRow({ key: String(next ?? '') })}
-                  onCommit={(next) => commitRow({ key: String(next ?? '') })}
-                />
+              return (
+                <div
+                  key={buildStructuredFieldId(propKey, rowIndex)}
+                  className="group relative rounded border border-border-ide bg-bg-sidebar p-2"
+                  onMouseEnter={() => setHoveredListRowIndex(rowIndex)}
+                  onMouseLeave={() => setHoveredListRowIndex((current) => (current === rowIndex ? undefined : current))}
+                  onFocus={() => setFocusedListRowIndex(rowIndex)}
+                  onBlur={(event) => {
+                    if (!event.currentTarget.contains(event.relatedTarget)) {
+                      setFocusedListRowIndex((current) => (current === rowIndex ? undefined : current));
+                    }
+                  }}
+                >
+                  <div className="flex min-w-0 flex-col gap-2">
+                    <div className="flex min-w-0 overflow-hidden rounded border border-border-ide bg-bg-canvas focus-within:border-primary/70 focus-within:ring-1 focus-within:ring-primary/20">
+                      <span
+                        className="flex w-[72px] shrink-0 items-center border-r border-border-ide bg-bg-activity-bar px-2 !text-[12px] text-text-secondary"
+                        title={keyDescription}
+                      >
+                        {keyLabel}
+                      </span>
+                      <input
+                        aria-label={buildStructuredFieldId(propKey, rowIndex, 'key')}
+                        className="h-[30px] min-w-0 flex-1 bg-transparent px-2 py-1 !text-[12px] text-text-primary outline-none placeholder:!text-[12px]"
+                        style={{ fontSize: 12, lineHeight: '18px' }}
+                        value={row.key}
+                        disabled={readOnly}
+                        placeholder={keyLabel}
+                        onChange={(event) => commitRow({ key: event.target.value })}
+                      />
+                    </div>
+                    <div className="flex min-w-0 overflow-hidden rounded border border-border-ide bg-bg-canvas focus-within:border-primary/70 focus-within:ring-1 focus-within:ring-primary/20">
+                      <span className="flex w-[72px] shrink-0 items-center border-r border-border-ide bg-bg-activity-bar px-2 !text-[12px] text-text-secondary">
+                        {listAsMapValueLabel}
+                      </span>
+                      <div className="min-w-0 flex-1">
+                        {row.kind === 'constant' ? (
+                          <input
+                            aria-label={buildStructuredFieldId(propKey, rowIndex, 'value')}
+                            value={row.rawValue}
+                            disabled={readOnly}
+                            placeholder={listAsMapValueLabel}
+                            onChange={(event) => commitRow({ rawValue: event.target.value })}
+                            className="h-[30px] w-full min-w-0 bg-transparent px-2 py-1 !text-[12px] text-text-primary outline-none placeholder:!text-[12px]"
+                            style={{ fontSize: 12, lineHeight: '18px' }}
+                          />
+                        ) : null}
 
-                <div className="grid grid-cols-[72px_1fr] items-center gap-2">
-                  <span className="text-[11px] text-text-secondary">{t('typedValue.kind')}</span>
-                  <select
-                    aria-label={buildStructuredFieldId(propKey, rowIndex, 'typed-kind')}
-                    value={row.kind}
-                    disabled={readOnly}
-                    onChange={(event) => {
-                      commitRow({ kind: event.target.value as RowTypedValueKind });
-                    }}
-                    className="bg-bg-sidebar border border-border-ide rounded px-2 py-1 text-[12px] text-text-primary focus:outline-none focus:ring-1 focus:ring-primary/20"
-                  >
-                    {listAsMapRowKinds.map((kind) => (
-                      <option key={kind} value={kind}>
-                        {t(`typedValue.kinds.${kind}`)}
-                      </option>
-                    ))}
-                  </select>
+                        {row.kind === 'template' ? (
+                          <ExpressionInput
+                            value={row.rawValue}
+                            ariaLabel={buildStructuredFieldId(propKey, rowIndex, 'value')}
+                            schema={schema}
+                            singleLine={true}
+                            disabled={readOnly}
+                            onChange={(text) => commitRow({ rawValue: text })}
+                            className="w-full min-w-0 !border-0 !bg-transparent !text-[12px] !shadow-none [&_.expression-editor__editable]:min-h-[30px] [&_.expression-editor__editable]:max-h-[30px] [&_.expression-editor__editable]:px-2 [&_.expression-editor__editable]:py-1 [&_.expression-editor__editable]:!text-[12px] [&_.expression-editor__editable_*]:!text-[12px] [&_.expression-editor__placeholder]:px-2 [&_.expression-editor__placeholder]:py-1 [&_.expression-editor__placeholder]:!text-[12px]"
+                          />
+                        ) : null}
+
+                        {row.kind === 'variable' ? (
+                          <VariableSelectInput
+                            mode="single"
+                            schema={undefined}
+                            externalOptions={rowVariableOptions}
+                            value={row.rawValue}
+                            placeholder={setter?.placeholder ?? t('typedValue.variablePlaceholder')}
+                            ariaLabel={buildStructuredFieldId(propKey, rowIndex, 'value')}
+                            allowedCategories={['gateway']}
+                            allowMissingSelections={Boolean(setter?.allowCustomVariable)}
+                            showTypeHint={false}
+                            mapOptionToValue={(option) => option.rawValue ?? option.path}
+                            mapOptionToLabel={(option) => option.label ?? option.rawValue ?? option.path}
+                            disabled={readOnly}
+                            className="[&_.var-select__shell]:!min-h-[30px] [&_.var-select__shell]:!border-0 [&_.var-select__shell]:!bg-transparent [&_.var-select__shell]:!text-[12px] [&_.var-select__shell]:!shadow-none [&_.var-select__shell]:!rounded-none [&_.var-select__input]:!text-[12px] [&_.var-select__tag]:!text-[12px] [&_.var-select__tag-text]:!text-[12px]"
+                            inputClassName="!text-[12px] placeholder:!text-[12px]"
+                            onChange={(nextValue) => {
+                              commitRow({ rawValue: nextValue });
+                            }}
+                          />
+                        ) : null}
+                      </div>
+                    </div>
+                  </div>
+
+                  {(hoveredListRowIndex === rowIndex || focusedListRowIndex === rowIndex || pendingListRowDeleteIndex === rowIndex) ? (
+                    <div
+                      className="absolute -right-1 -top-1 z-10 flex items-center gap-1 rounded border border-border-ide bg-bg-canvas/95 p-0.5 shadow-sm"
+                    >
+                      <select
+                        aria-label={buildStructuredFieldId(propKey, rowIndex, 'typed-kind')}
+                        value={row.kind}
+                        disabled={readOnly}
+                        onChange={(event) => {
+                          commitRow({ kind: event.target.value as RowTypedValueKind });
+                        }}
+                        className="h-5 w-[58px] rounded border-0 bg-transparent px-1 !text-[12px] text-text-primary outline-none"
+                        style={{ fontSize: 12, lineHeight: '16px' }}
+                      >
+                        {listAsMapRowKinds.map((kind) => (
+                          <option key={kind} value={kind}>
+                            {t(`typedValue.kinds.${kind}`)}
+                          </option>
+                        ))}
+                      </select>
+                      {pendingListRowDeleteIndex === rowIndex ? (
+                        <>
+                          <button
+                            type="button"
+                            aria-label={`${propKey}-confirm-remove-${rowIndex}`}
+                            title="确认删除"
+                            className="inline-flex size-5 items-center justify-center rounded text-red-400 hover:text-red-300 hover:bg-red-500/10"
+                            onClick={() => {
+                              setPendingListRowDeleteIndex(undefined);
+                              commitListRows(currentListRows.filter((_, currentIndex) => currentIndex !== rowIndex));
+                            }}
+                          >
+                            <Check size={12} />
+                          </button>
+                          <button
+                            type="button"
+                            aria-label={`${propKey}-cancel-remove-${rowIndex}`}
+                            title="取消删除"
+                            className="inline-flex size-5 items-center justify-center rounded text-text-secondary hover:text-text-primary hover:bg-bg-activity-bar"
+                            onClick={() => setPendingListRowDeleteIndex(undefined)}
+                          >
+                            <X size={12} />
+                          </button>
+                        </>
+                      ) : (
+                        <button
+                          type="button"
+                          aria-label={`${propKey}-remove-${rowIndex}`}
+                          title="删除"
+                          className="inline-flex size-5 items-center justify-center rounded text-text-secondary hover:text-red-300 hover:bg-red-500/10"
+                          onClick={() => setPendingListRowDeleteIndex(rowIndex)}
+                        >
+                          <X size={12} />
+                        </button>
+                      )}
+                    </div>
+                  ) : null}
                 </div>
-
-                {row.kind === 'constant' ? (
-                  <input
-                    aria-label={buildStructuredFieldId(propKey, rowIndex, 'value')}
-                    value={row.rawValue}
-                    readOnly={readOnly}
-                    placeholder={t('typedValue.listAsMap.value')}
-                    onChange={(event) => commitRow({ rawValue: event.target.value })}
-                    onBlur={(event) => commitRow({ rawValue: event.target.value })}
-                    className="bg-bg-sidebar border border-border-ide rounded px-2 py-1 text-[12px] text-text-primary focus:outline-none focus:ring-1 focus:ring-primary/20"
-                  />
-                ) : null}
-
-                {row.kind === 'template' ? (
-                  <ExpressionInput
-                    value={row.rawValue}
-                    ariaLabel={buildStructuredFieldId(propKey, rowIndex, 'value')}
-                    schema={schema}
-                    singleLine={true}
-                    disabled={readOnly}
-                    onChange={(text) => commitRow({ rawValue: text })}
-                    onBlur={() => commitRow({ rawValue: row.rawValue })}
-                    className="w-full min-w-0"
-                  />
-                ) : null}
-
-                {row.kind === 'variable' ? (
-                  <VariableSelectInput
-                    mode="single"
-                    schema={undefined}
-                    externalOptions={rowVariableOptions}
-                    value={row.rawValue}
-                    placeholder={setter?.placeholder ?? t('typedValue.variablePlaceholder')}
-                    ariaLabel={buildStructuredFieldId(propKey, rowIndex, 'value')}
-                    allowedCategories={['gateway']}
-                    allowMissingSelections={Boolean(setter?.allowCustomVariable)}
-                    showTypeHint={false}
-                    mapOptionToValue={(option) => option.rawValue ?? option.path}
-                    mapOptionToLabel={(option) => option.label ?? option.rawValue ?? option.path}
-                    disabled={readOnly}
-                    onChange={(nextValue) => {
-                      commitRow({ rawValue: nextValue });
-                    }}
-                  />
-                ) : null}
-
-                {!readOnly ? (
-                  <button
-                    type="button"
-                    aria-label={`${propKey}-remove-${rowIndex}`}
-                    className="self-end text-[11px] text-red-400 hover:text-red-300"
-                    onClick={() => commitListRows(currentListRows.filter((_, currentIndex) => currentIndex !== rowIndex))}
-                  >
-                    Remove
-                  </button>
-                ) : null}
-              </div>
-            );
-          })}
+              );
+            })}
+          </div>
         </div>
       ) : null}
 
@@ -1860,6 +1997,8 @@ function MapTableField({
   propKey,
   propMeta,
   value,
+  schema,
+  variableOptions,
   canReset,
   onReset,
   onCommit,
@@ -1868,20 +2007,34 @@ function MapTableField({
   propKey: string;
   propMeta: ContractProp;
   value: unknown;
+  schema?: PageSchema | undefined;
+  variableOptions: VariableOption[] | undefined;
   canReset: boolean | undefined;
   onReset: (() => void) | undefined;
   onCommit: (value: unknown) => void;
 }) {
+  const { t } = useTranslation('pluginSetter');
   const setter = normalizeSetterConfig(propMeta);
   const entries = normalizeMapEntries(value ?? propMeta.default);
+  const supportedValueKinds = useMemo(() => resolveMapTableValueKinds(setter), [setter]);
+  const showValueKindSelector = supportedValueKinds.length > 1;
   const keyTitle = setter?.keyLabel?.trim() || 'key';
   const valueTitle = setter?.valueLabel?.trim() || 'value';
   const readOnly = Boolean(setter?.readOnly);
   const description = propMeta.description;
+  const [pendingDeleteIndex, setPendingDeleteIndex] = useState<number | undefined>(undefined);
+  const [hoveredEntryIndex, setHoveredEntryIndex] = useState<number | undefined>(undefined);
+  const [focusedEntryIndex, setFocusedEntryIndex] = useState<number | undefined>(undefined);
 
-  const commitEntries = (nextEntries: Array<{ key: string; value: string }>) => {
+  const commitEntries = (nextEntries: MapTableEntry[]) => {
     onCommit(buildMapTablePayload(nextEntries));
   };
+
+  useEffect(() => {
+    if (pendingDeleteIndex !== undefined && pendingDeleteIndex >= entries.length) {
+      setPendingDeleteIndex(undefined);
+    }
+  }, [entries.length, pendingDeleteIndex]);
 
   return (
     <div className="flex flex-col gap-2 rounded border border-border-ide p-2 bg-bg-canvas">
@@ -1895,56 +2048,65 @@ function MapTableField({
             <button
               type="button"
               aria-label={`${propKey}-reset`}
-              onClick={onReset}
-              className="rounded border border-border-ide px-1.5 py-0.5 text-[9px] text-text-secondary hover:text-text-primary hover:bg-bg-activity-bar"
+              title="重置"
+              onClick={() => {
+                setPendingDeleteIndex(undefined);
+                onReset?.();
+              }}
+              className="inline-flex size-7 items-center justify-center rounded border border-border-ide text-text-secondary hover:text-text-primary hover:bg-bg-activity-bar"
             >
-              Reset
+              <RotateCcw size={13} />
             </button>
           ) : null}
           {!readOnly ? (
             <button
               type="button"
-              onClick={() => commitEntries([
-                ...entries,
-                { key: buildNextMapTableKey(entries), value: '' },
-              ])}
-              className="text-[11px] text-primary hover:text-blue-300"
+              aria-label={`${propKey}-add`}
+              title="新增"
+              onClick={() => {
+                setPendingDeleteIndex(undefined);
+                commitEntries([
+                  ...entries,
+                  { key: buildNextMapTableKey(entries), kind: 'constant', rawValue: '' },
+                ]);
+              }}
+              className="inline-flex size-7 items-center justify-center rounded border border-primary/40 text-primary hover:text-blue-300 hover:bg-primary/10"
             >
-              Add
+              <Plus size={14} />
             </button>
           ) : null}
         </div>
       </div>
 
-      <div className="overflow-hidden rounded border border-border-ide bg-bg-sidebar">
-        <table className="w-full table-fixed border-collapse text-[11px]">
-          <thead className="bg-bg-activity-bar text-text-secondary">
-            <tr>
-              <th scope="col" className="px-2 py-1 text-left font-medium">
-                <span className="block truncate" title={keyTitle}>{keyTitle}</span>
-              </th>
-              <th scope="col" className="px-2 py-1 text-left font-medium">
-                <span className="block truncate" title={valueTitle}>{valueTitle}</span>
-              </th>
-              {!readOnly ? (
-                <th scope="col" aria-label="actions" className="w-[56px] px-2 py-1 text-right font-medium" />
-              ) : null}
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-border-ide">
-            {entries.length === 0 ? (
-              <tr>
-                <td colSpan={readOnly ? 2 : 3} className="px-2 py-2 text-text-secondary">
-                  No mappings
-                </td>
-              </tr>
-            ) : null}
-            {entries.map((entry, index) => (
-              <tr key={buildStructuredFieldId(propKey, index)}>
-                <td className="p-1 align-top">
+      <div className="flex flex-col gap-2">
+        {entries.length === 0 ? (
+          <div className="rounded border border-border-ide bg-bg-sidebar px-2 py-2 text-[11px] text-text-secondary">
+            No mappings
+          </div>
+        ) : null}
+        <div className="flex flex-col gap-2">
+          {entries.map((entry, index) => (
+            <div
+              key={buildStructuredFieldId(propKey, index)}
+              className="group relative rounded border border-border-ide bg-bg-sidebar p-2"
+              onMouseEnter={() => setHoveredEntryIndex(index)}
+              onMouseLeave={() => setHoveredEntryIndex((current) => (current === index ? undefined : current))}
+              onFocus={() => setFocusedEntryIndex(index)}
+              onBlur={(event) => {
+                if (!event.currentTarget.contains(event.relatedTarget)) {
+                  setFocusedEntryIndex((current) => (current === index ? undefined : current));
+                }
+              }}
+            >
+              <div className="flex min-w-0 flex-col gap-2">
+                <div className="flex min-w-0 overflow-hidden rounded border border-border-ide bg-bg-canvas focus-within:border-primary/70 focus-within:ring-1 focus-within:ring-primary/20">
+                  <span className="flex w-[72px] shrink-0 items-center border-r border-border-ide bg-bg-activity-bar px-2 !text-[12px] text-text-secondary">
+                    {keyTitle}
+                  </span>
                   <input
                     aria-label={buildStructuredFieldId(propKey, index, 'key')}
-                    className="w-full min-w-0 bg-bg-canvas border border-border-ide rounded px-2 py-1 text-[11px]"
+                    className="h-[30px] min-w-0 flex-1 bg-transparent px-2 py-1 !text-[12px] text-text-primary outline-none placeholder:!text-[12px]"
+                    style={{ fontSize: 12, lineHeight: '18px' }}
                     value={entry.key}
                     disabled={readOnly}
                     placeholder={keyTitle}
@@ -1953,42 +2115,148 @@ function MapTableField({
                         ...current,
                         key: event.target.value,
                       } : current);
+                      setPendingDeleteIndex(undefined);
                       commitEntries(nextEntries);
                     }}
                   />
-                </td>
-                <td className="p-1 align-top">
-                  <input
-                    aria-label={buildStructuredFieldId(propKey, index, 'value')}
-                    className="w-full min-w-0 bg-bg-canvas border border-border-ide rounded px-2 py-1 text-[11px]"
-                    value={entry.value}
-                    disabled={readOnly}
-                    placeholder={valueTitle}
-                    onChange={(event) => {
-                      const nextEntries = entries.map((current, itemIndex) => itemIndex === index ? {
-                        ...current,
-                        value: event.target.value,
-                      } : current);
-                      commitEntries(nextEntries);
-                    }}
-                  />
-                </td>
-                {!readOnly ? (
-                  <td className="p-1 text-right align-top">
+                </div>
+                <div className="flex min-w-0 overflow-hidden rounded border border-border-ide bg-bg-canvas focus-within:border-primary/70 focus-within:ring-1 focus-within:ring-primary/20">
+                  <span className="flex w-[72px] shrink-0 items-center border-r border-border-ide bg-bg-activity-bar px-2 !text-[12px] text-text-secondary">
+                    {valueTitle}
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    {entry.kind === 'constant' ? (
+                      <input
+                        aria-label={buildStructuredFieldId(propKey, index, 'value')}
+                        className="h-[30px] w-full min-w-0 bg-transparent px-2 py-1 !text-[12px] text-text-primary outline-none placeholder:!text-[12px]"
+                        style={{ fontSize: 12, lineHeight: '18px' }}
+                        value={entry.rawValue}
+                        disabled={readOnly}
+                        placeholder={valueTitle}
+                        onChange={(event) => {
+                          const nextEntries = entries.map((current, itemIndex) => itemIndex === index ? {
+                            ...current,
+                            rawValue: event.target.value,
+                          } : current);
+                          setPendingDeleteIndex(undefined);
+                          commitEntries(nextEntries);
+                        }}
+                      />
+                    ) : null}
+                    {entry.kind === 'template' ? (
+                      <ExpressionInput
+                        value={entry.rawValue}
+                        ariaLabel={buildStructuredFieldId(propKey, index, 'value')}
+                        schema={schema}
+                        singleLine={true}
+                        disabled={readOnly}
+                        onChange={(text) => {
+                          const nextEntries = entries.map((current, itemIndex) => itemIndex === index ? {
+                            ...current,
+                            rawValue: text,
+                          } : current);
+                          setPendingDeleteIndex(undefined);
+                          commitEntries(nextEntries);
+                        }}
+                        className="w-full min-w-0 !border-0 !bg-transparent !text-[12px] !shadow-none [&_.expression-editor__editable]:min-h-[30px] [&_.expression-editor__editable]:max-h-[30px] [&_.expression-editor__editable]:px-2 [&_.expression-editor__editable]:py-1 [&_.expression-editor__editable]:!text-[12px] [&_.expression-editor__editable_*]:!text-[12px] [&_.expression-editor__placeholder]:px-2 [&_.expression-editor__placeholder]:py-1 [&_.expression-editor__placeholder]:!text-[12px]"
+                      />
+                    ) : null}
+                    {entry.kind === 'variable' ? (
+                      <VariableSelectInput
+                        mode="single"
+                        schema={undefined}
+                        externalOptions={normalizeTypedValueVariableOptions(variableOptions, entry.rawValue)}
+                        value={entry.rawValue}
+                        placeholder={setter?.placeholder ?? t('typedValue.variablePlaceholder')}
+                        ariaLabel={buildStructuredFieldId(propKey, index, 'value')}
+                        allowedCategories={['gateway']}
+                        allowMissingSelections={Boolean(setter?.allowCustomVariable)}
+                        showTypeHint={false}
+                        mapOptionToValue={(option) => option.rawValue ?? option.path}
+                        mapOptionToLabel={(option) => option.label ?? option.rawValue ?? option.path}
+                        disabled={readOnly}
+                        className="[&_.var-select__shell]:!min-h-[30px] [&_.var-select__shell]:!border-0 [&_.var-select__shell]:!bg-transparent [&_.var-select__shell]:!text-[12px] [&_.var-select__shell]:!shadow-none [&_.var-select__shell]:!rounded-none [&_.var-select__input]:!text-[12px] [&_.var-select__tag]:!text-[12px] [&_.var-select__tag-text]:!text-[12px]"
+                        inputClassName="!text-[12px] placeholder:!text-[12px]"
+                        onChange={(nextValue) => {
+                          const nextEntries = entries.map((current, itemIndex) => itemIndex === index ? {
+                            ...current,
+                            rawValue: nextValue,
+                          } : current);
+                          setPendingDeleteIndex(undefined);
+                          commitEntries(nextEntries);
+                        }}
+                      />
+                    ) : null}
+                  </div>
+                </div>
+              </div>
+              {(hoveredEntryIndex === index || focusedEntryIndex === index || pendingDeleteIndex === index) ? (
+                <div
+                  className="absolute -right-1 -top-1 z-10 flex items-center gap-1 rounded border border-border-ide bg-bg-canvas/95 p-0.5 shadow-sm"
+                >
+                  {showValueKindSelector ? (
+                    <select
+                      aria-label={buildStructuredFieldId(propKey, index, 'value-kind')}
+                      className="h-5 w-[58px] rounded border-0 bg-transparent px-1 !text-[12px] text-text-primary outline-none"
+                      style={{ fontSize: 12, lineHeight: '16px' }}
+                      value={entry.kind}
+                      disabled={readOnly}
+                      onChange={(event) => {
+                        const nextEntries = entries.map((current, itemIndex) => itemIndex === index ? {
+                          ...current,
+                          kind: event.target.value as MapTableValueKind,
+                        } : current);
+                        setPendingDeleteIndex(undefined);
+                        commitEntries(nextEntries);
+                      }}
+                    >
+                      {supportedValueKinds.map((kind) => (
+                        <option key={kind} value={kind}>
+                          {t(`typedValue.kinds.${kind}`)}
+                        </option>
+                      ))}
+                    </select>
+                  ) : null}
+                  {pendingDeleteIndex === index ? (
+                    <>
+                      <button
+                        type="button"
+                        aria-label={`${propKey}-confirm-remove-${index}`}
+                        title="确认删除"
+                        className="inline-flex size-5 items-center justify-center rounded text-red-400 hover:text-red-300 hover:bg-red-500/10"
+                        onClick={() => {
+                          setPendingDeleteIndex(undefined);
+                          commitEntries(entries.filter((_, itemIndex) => itemIndex !== index));
+                        }}
+                      >
+                        <Check size={12} />
+                      </button>
+                      <button
+                        type="button"
+                        aria-label={`${propKey}-cancel-remove-${index}`}
+                        title="取消删除"
+                        className="inline-flex size-5 items-center justify-center rounded text-text-secondary hover:text-text-primary hover:bg-bg-activity-bar"
+                        onClick={() => setPendingDeleteIndex(undefined)}
+                      >
+                        <X size={12} />
+                      </button>
+                    </>
+                  ) : (
                     <button
                       type="button"
                       aria-label={`${propKey}-remove-${index}`}
-                      className="text-[11px] text-red-400 hover:text-red-300"
-                      onClick={() => commitEntries(entries.filter((_, itemIndex) => itemIndex !== index))}
+                      title="删除"
+                      className="inline-flex size-5 items-center justify-center rounded text-text-secondary hover:text-red-300 hover:bg-red-500/10"
+                      onClick={() => setPendingDeleteIndex(index)}
                     >
-                      Remove
+                      <X size={12} />
                     </button>
-                  </td>
-                ) : null}
-              </tr>
-            ))}
-          </tbody>
-        </table>
+                  )}
+                </div>
+              ) : null}
+            </div>
+          ))}
+        </div>
       </div>
 
       {description ? <div className="text-[11px] text-text-secondary">{description}</div> : null}
@@ -2186,6 +2454,8 @@ function ContractStructuredField({
         propKey={propKey}
         propMeta={propMeta}
         value={value}
+        schema={schema}
+        variableOptions={variableOptions}
         canReset={canReset}
         onReset={onReset}
         onCommit={onCommit}
