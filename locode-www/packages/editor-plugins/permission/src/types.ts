@@ -55,6 +55,13 @@ export interface PermissionRole {
   remark: string;
   order: number;
   userIds: string[];
+  memberGrants?: PermissionRoleUserGrant[];
+}
+
+export interface PermissionRoleUserGrant {
+  userId: string;
+  effectiveAt: string;
+  expireAt: string;
 }
 
 export interface PermissionMenuRoleGrant {

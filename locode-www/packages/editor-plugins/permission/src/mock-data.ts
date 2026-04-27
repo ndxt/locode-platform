@@ -872,7 +872,15 @@ export function clonePermissionMenus(items = INITIAL_PERMISSION_MENUS): Permissi
 }
 
 export function clonePermissionRoles(roles = INITIAL_PERMISSION_ROLES): PermissionRole[] {
-  return roles.map((role) => ({ ...role, userIds: [...role.userIds] }));
+  return roles.map((role) => ({
+    ...role,
+    userIds: [...role.userIds],
+    ...(role.memberGrants
+      ? {
+          memberGrants: role.memberGrants.map((grant) => ({ ...grant })),
+        }
+      : {}),
+  }));
 }
 
 export function cloneEditablePermissionRoles(): PermissionRole[] {

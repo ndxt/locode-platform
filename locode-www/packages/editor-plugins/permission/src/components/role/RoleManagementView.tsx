@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { Tabs, message as antdMessage } from 'antd';
+import { Input, InputNumber, Modal, Select, Tabs, message as antdMessage } from 'antd';
 import { getPluginFeedbackAccess, type PluginContext } from '@shenbi/editor-plugin-api';
 import {
   cloneEditablePermissionRoles,
@@ -30,18 +30,43 @@ interface RoleManagementViewProps {
 
 type RoleTabKey = 'basic' | 'menu' | 'api-data';
 
-function createDraftRole(order: number): PermissionRole {
+interface CreateRoleFormValues {
+  name: string;
+  code: string;
+  status: PermissionRole['status'];
+  order: number;
+  description: string;
+  remark: string;
+}
+
+function createRoleCodeSuffix(): string {
+  return Date.now().toString(36);
+}
+
+function createEmptyRoleForm(order: number): CreateRoleFormValues {
+  return {
+    name: '',
+    code: `role_${createRoleCodeSuffix()}`,
+    status: 'enabled',
+    order,
+    description: '',
+    remark: '',
+  };
+}
+
+function createDraftRole(order: number, form?: CreateRoleFormValues): PermissionRole {
   const suffix = Date.now().toString(36);
   return {
     id: `role-new-${suffix}`,
-    name: '新建角色',
-    code: `role_${suffix}`,
+    name: form?.name.trim() || '新建角色',
+    code: form?.code.trim() || `role_${suffix}`,
     kind: 'normal',
-    status: 'enabled',
-    description: '前端 Mock 新建角色。',
-    remark: '保存后仅在当前页面生效。',
-    order,
+    status: form?.status ?? 'enabled',
+    description: form?.description.trim() ?? '',
+    remark: form?.remark.trim() ?? '',
+    order: form?.order ?? order,
     userIds: [],
+    memberGrants: [],
   };
 }
 
@@ -54,7 +79,8 @@ function roleFromForm(base: PermissionRole, draft: RoleFormValues): PermissionRo
     order: draft.order,
     description: draft.description.trim(),
     remark: draft.remark.trim(),
-    userIds: [...draft.userIds],
+    userIds: draft.memberGrants.map((grant) => grant.userId),
+    memberGrants: draft.memberGrants.map((grant) => ({ ...grant })),
   };
 }
 
@@ -119,6 +145,10 @@ export function RoleManagementView({ context }: RoleManagementViewProps) {
   const [selectedRoleId, setSelectedRoleId] = useState(
     () => cloneEditablePermissionRoles()[0]?.id ?? '',
   );
+  const [createRoleOpen, setCreateRoleOpen] = useState(false);
+  const [createRoleDraft, setCreateRoleDraft] = useState<CreateRoleFormValues>(() =>
+    createEmptyRoleForm(1),
+  );
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<RoleTabKey>('basic');
   const [menus] = useState(() => clonePermissionMenus());
@@ -165,18 +195,53 @@ export function RoleManagementView({ context }: RoleManagementViewProps) {
     [feedbackAccess],
   );
 
+  const notifyWarning = useCallback(
+    (message: string) => {
+      if (feedbackAccess.notifications?.warning) {
+        feedbackAccess.notifications.warning(message);
+        return;
+      }
+      void antdMessage.warning(message);
+    },
+    [feedbackAccess],
+  );
+
   const updateDraft = useCallback((patch: Partial<RoleFormValues>) => {
     setDraft((previous) => ({ ...previous, ...patch }));
   }, []);
 
+  const openCreateRoleModal = useCallback(() => {
+    setCreateRoleDraft(createEmptyRoleForm(roles.length + 1));
+    setCreateRoleOpen(true);
+  }, [roles.length]);
+
   const handleCreateRole = useCallback(() => {
-    const nextRole = createDraftRole(roles.length + 1);
+    const roleName = createRoleDraft.name.trim();
+    const roleCode = createRoleDraft.code.trim();
+    if (!roleName) {
+      notifyWarning('请输入角色名称。');
+      return;
+    }
+    if (!roleCode) {
+      notifyWarning('请输入角色编码。');
+      return;
+    }
+    if (roles.some((role) => role.code === roleCode)) {
+      notifyWarning('角色编码已存在。');
+      return;
+    }
+    const nextRole = createDraftRole(roles.length + 1, {
+      ...createRoleDraft,
+      name: roleName,
+      code: roleCode,
+    });
     setRoles((previous) => [...previous, nextRole]);
     setSelectedRoleId(nextRole.id);
     setPendingDeleteId(null);
     setActiveTab('basic');
+    setCreateRoleOpen(false);
     notifySuccess('已新增角色。');
-  }, [notifySuccess, roles.length]);
+  }, [createRoleDraft, notifySuccess, notifyWarning, roles]);
 
   const handleDeleteRole = useCallback(
     (role: PermissionRole) => {
@@ -257,7 +322,7 @@ export function RoleManagementView({ context }: RoleManagementViewProps) {
               setSelectedRoleId(roleId);
               setPendingDeleteId(null);
             }}
-            onCreate={handleCreateRole}
+            onCreate={openCreateRoleModal}
             onRequestDelete={setPendingDeleteId}
             onCancelDelete={() => setPendingDeleteId(null)}
             onConfirmDelete={handleDeleteRole}
@@ -346,6 +411,90 @@ export function RoleManagementView({ context }: RoleManagementViewProps) {
           </div>
         }
       />
+      <Modal
+        title="新增角色"
+        open={createRoleOpen}
+        width={620}
+        okText="创建角色"
+        cancelText="取消"
+        onOk={handleCreateRole}
+        onCancel={() => setCreateRoleOpen(false)}
+      >
+        <div className="permission-role-create-modal">
+          <label className="permission-menu-form__field">
+            <span>
+              角色名称 <b>*</b>
+            </span>
+            <Input
+              value={createRoleDraft.name}
+              placeholder="请输入角色名称"
+              onChange={(event) =>
+                setCreateRoleDraft((previous) => ({ ...previous, name: event.target.value }))
+              }
+            />
+          </label>
+          <label className="permission-menu-form__field">
+            <span>
+              角色编码 <b>*</b>
+            </span>
+            <Input
+              value={createRoleDraft.code}
+              placeholder="请输入角色编码"
+              onChange={(event) =>
+                setCreateRoleDraft((previous) => ({ ...previous, code: event.target.value }))
+              }
+            />
+          </label>
+          <label className="permission-menu-form__field">
+            <span>状态</span>
+            <Select
+              value={createRoleDraft.status}
+              options={[
+                { label: '启用', value: 'enabled' },
+                { label: '停用', value: 'disabled' },
+              ]}
+              onChange={(status) => setCreateRoleDraft((previous) => ({ ...previous, status }))}
+            />
+          </label>
+          <label className="permission-menu-form__field">
+            <span>排序</span>
+            <InputNumber
+              min={1}
+              value={createRoleDraft.order}
+              onChange={(order) =>
+                setCreateRoleDraft((previous) => ({
+                  ...previous,
+                  order: Number(order ?? 1),
+                }))
+              }
+            />
+          </label>
+          <label className="permission-menu-form__field permission-menu-form__field--wide">
+            <span>说明</span>
+            <Input
+              value={createRoleDraft.description}
+              placeholder="请输入角色说明"
+              onChange={(event) =>
+                setCreateRoleDraft((previous) => ({
+                  ...previous,
+                  description: event.target.value,
+                }))
+              }
+            />
+          </label>
+          <label className="permission-menu-form__field permission-menu-form__field--wide">
+            <span>备注</span>
+            <Input.TextArea
+              rows={2}
+              value={createRoleDraft.remark}
+              placeholder="请输入备注"
+              onChange={(event) =>
+                setCreateRoleDraft((previous) => ({ ...previous, remark: event.target.value }))
+              }
+            />
+          </label>
+        </div>
+      </Modal>
     </section>
   );
 }
