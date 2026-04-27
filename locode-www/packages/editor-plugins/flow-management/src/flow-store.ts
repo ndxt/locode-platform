@@ -9,14 +9,30 @@ export type FlowSelection =
 interface FlowStoreSnapshot {
   documents: Map<string, FlowDocumentSchema>;
   selections: Map<string, FlowSelection>;
+  focusRequests: Map<string, FlowFocusRequest>;
+  inspectorState: FlowInspectorState;
 }
 
 const store: FlowStoreSnapshot = {
   documents: new Map(),
   selections: new Map(),
+  focusRequests: new Map(),
+  inspectorState: {},
 };
 
 const listeners = new Set<() => void>();
+let focusRequestSeq = 0;
+
+export interface FlowFocusRequest {
+  nodeId: string;
+  token: number;
+}
+
+export interface FlowInspectorState {
+  fileId?: string | undefined;
+  document?: FlowDocumentSchema | undefined;
+  onAttrsChange?: ((patch: Record<string, unknown>) => void) | undefined;
+}
 
 function emitChange() {
   for (const listener of listeners) {
@@ -29,6 +45,10 @@ function subscribe(listener: () => void): () => void {
   return () => {
     listeners.delete(listener);
   };
+}
+
+export function subscribeFlowStore(listener: () => void): () => void {
+  return subscribe(listener);
 }
 
 export function publishFlowDocument(
@@ -50,6 +70,35 @@ export function publishFlowSelection(fileId: string | undefined, selection: Flow
   emitChange();
 }
 
+export function requestFlowNodeFocus(fileId: string | undefined, nodeId: string): void {
+  if (!fileId || !nodeId) {
+    return;
+  }
+  store.selections.set(fileId, { kind: 'node', id: nodeId });
+  store.focusRequests.set(fileId, {
+    nodeId,
+    token: (focusRequestSeq += 1),
+  });
+  emitChange();
+}
+
+export function setFlowInspectorState(nextState: FlowInspectorState): void {
+  store.inspectorState = nextState;
+  emitChange();
+}
+
+export function clearFlowInspectorState(fileId?: string | undefined): void {
+  if (fileId && store.inspectorState.fileId && store.inspectorState.fileId !== fileId) {
+    return;
+  }
+  store.inspectorState = {};
+  emitChange();
+}
+
+export function getFlowInspectorState(): FlowInspectorState {
+  return store.inspectorState;
+}
+
 export function usePublishedFlowDocument(
   fileId: string | undefined,
 ): FlowDocumentSchema | undefined {
@@ -65,5 +114,21 @@ export function usePublishedFlowSelection(fileId: string | undefined): FlowSelec
     subscribe,
     () => (fileId ? (store.selections.get(fileId) ?? { kind: 'document' }) : { kind: 'document' }),
     () => ({ kind: 'document' }),
+  );
+}
+
+export function useFlowFocusRequest(fileId: string | undefined): FlowFocusRequest | undefined {
+  return useSyncExternalStore(
+    subscribe,
+    () => (fileId ? store.focusRequests.get(fileId) : undefined),
+    () => undefined,
+  );
+}
+
+export function useFlowInspectorState(): FlowInspectorState {
+  return useSyncExternalStore(
+    subscribe,
+    () => store.inspectorState,
+    () => ({}),
   );
 }

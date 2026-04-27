@@ -2583,6 +2583,7 @@ export function AppShell({
                 />
                 <Inspector
                   {...inspectorProps}
+                  {...(activeDiagnosticFile ? { activeFile: activeDiagnosticFile } : {})}
                   tabs={inspectorTabs}
                   pluginContext={resolvedPluginContext}
                 />

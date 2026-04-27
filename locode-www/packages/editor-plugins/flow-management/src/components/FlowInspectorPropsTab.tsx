@@ -1,0 +1,156 @@
+import React from 'react';
+import { type InspectorTabContribution } from '@shenbi/editor-plugin-api';
+import { FileSliders } from 'lucide-react';
+import { getFlowInspectorState, subscribeFlowStore, useFlowInspectorState } from '../flow-store';
+
+const EXPIRE_OPTIONS = [
+  { value: 'O', label: '不处理' },
+  { value: 'N', label: '仅通知' },
+  { value: 'C', label: '强制提交' },
+  { value: 'E', label: '终止流程' },
+  { value: 'A', label: '调用 API' },
+];
+
+interface FieldProps {
+  label: string;
+  value: unknown;
+  placeholder?: string | undefined;
+  textarea?: boolean | undefined;
+  onChange: (value: string) => void;
+}
+
+function Field({ label, value, placeholder, textarea, onChange }: FieldProps) {
+  const stringValue = typeof value === 'string' || typeof value === 'number' ? String(value) : '';
+  return (
+    <label className="flow-inspector__field">
+      <span className="flow-inspector__field-label">{label}</span>
+      {textarea ? (
+        <textarea
+          value={stringValue}
+          placeholder={placeholder}
+          className="flow-inspector__textarea"
+          onChange={(event) => onChange(event.target.value)}
+        />
+      ) : (
+        <input
+          value={stringValue}
+          placeholder={placeholder}
+          className="flow-inspector__input"
+          onChange={(event) => onChange(event.target.value)}
+        />
+      )}
+    </label>
+  );
+}
+
+function SelectField({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: unknown;
+  options: Array<{ value: string; label: string }>;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <label className="flow-inspector__field">
+      <span className="flow-inspector__field-label">{label}</span>
+      <select
+        value={typeof value === 'string' ? value : ''}
+        className="flow-inspector__select"
+        onChange={(event) => onChange(event.target.value)}
+      >
+        <option value="">未设置</option>
+        {options.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+function FlowInspectorPropsContent() {
+  const inspectorState = useFlowInspectorState();
+  const document = inspectorState.document;
+  const attrs = document?.attrs ?? {};
+  const patchAttrs = inspectorState.onAttrsChange;
+
+  if (!document || !patchAttrs) {
+    return (
+      <div className="flow-inspector">
+        <div className="flow-inspector__empty">打开流程文件后显示流程属性。</div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flow-inspector">
+      <div className="flow-inspector__header">
+        <div className="flow-inspector__icon">
+          <FileSliders size={15} />
+        </div>
+        <div className="flow-inspector__title">
+          <span>流程属性</span>
+          <small>{document.name}</small>
+        </div>
+      </div>
+      <div className="flow-inspector__section">
+        <div className="flow-inspector__section-title">基础属性</div>
+        <Field
+          label="流程名称"
+          value={attrs.flowName}
+          onChange={(value) => patchAttrs({ flowName: value })}
+        />
+        <Field
+          label="标签"
+          value={attrs.flowTag}
+          placeholder="多个标签用逗号分隔"
+          onChange={(value) => patchAttrs({ flowTag: value })}
+        />
+        <Field
+          label="流程描述"
+          value={attrs.flowDesc}
+          textarea
+          onChange={(value) => patchAttrs({ flowDesc: value })}
+        />
+      </div>
+      <div className="flow-inspector__section">
+        <div className="flow-inspector__section-title">期限配置</div>
+        <Field
+          label="期限设置"
+          value={attrs.timeLimit}
+          placeholder="如 3D4H30M"
+          onChange={(value) => patchAttrs({ timeLimit: value })}
+        />
+        <SelectField
+          label="逾期处理"
+          value={attrs.expireOpt}
+          options={EXPIRE_OPTIONS}
+          onChange={(value) => patchAttrs({ expireOpt: value })}
+        />
+        <Field
+          label="提前预警"
+          value={attrs.warningParam}
+          placeholder="如 1D"
+          onChange={(value) => patchAttrs({ warningParam: value })}
+        />
+      </div>
+    </div>
+  );
+}
+
+export function createFlowInspectorPropsTab(): InspectorTabContribution {
+  return {
+    id: 'props',
+    label: '属性',
+    order: 10,
+    shouldRender: (context) =>
+      context.file?.type === 'flow' || Boolean(getFlowInspectorState().onAttrsChange),
+    subscribe: subscribeFlowStore,
+    render: () => <FlowInspectorPropsContent />,
+  };
+}

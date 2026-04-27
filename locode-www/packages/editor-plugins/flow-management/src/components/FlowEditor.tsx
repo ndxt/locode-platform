@@ -11,7 +11,14 @@ import {
   isFlowDocumentSchema,
   normalizeFlowDocument,
 } from '../flow-document';
-import { publishFlowDocument, publishFlowSelection, type FlowSelection } from '../flow-store';
+import {
+  clearFlowInspectorState,
+  publishFlowDocument,
+  publishFlowSelection,
+  setFlowInspectorState,
+  useFlowFocusRequest,
+  type FlowSelection,
+} from '../flow-store';
 import { useFlowHistory } from '../hooks/useFlowHistory';
 import type { FlowCanvasEdge, FlowCanvasNode, FlowDocumentSchema } from '../types';
 import { FlowCanvas } from './FlowCanvas';
@@ -194,11 +201,20 @@ export function FlowEditor({
         ...history.document.attrs,
         ...patch,
       };
-      const nextDocument = buildDocument(nodesRef.current, edgesRef.current, nextAttrs);
-      persistDocument(nextDocument);
+      persistDocument(buildDocument(nodesRef.current, edgesRef.current, nextAttrs));
     },
     [buildDocument, history.document.attrs, persistDocument],
   );
+
+  useEffect(() => {
+    const flowStoreKey = fileId ?? history.document.id;
+    setFlowInspectorState({
+      fileId: flowStoreKey,
+      document: history.document,
+      onAttrsChange: handleAttrsChange,
+    });
+    return () => clearFlowInspectorState(flowStoreKey);
+  }, [fileId, handleAttrsChange, history.document]);
 
   const handleNodePropertiesChange = useCallback(
     (nodeId: string, patch: Record<string, unknown>) => {
@@ -256,34 +272,6 @@ export function FlowEditor({
     },
     [buildDocument, history.document.attrs, persistDocument],
   );
-
-  const handleDeleteSelected = useCallback(() => {
-    if (readOnly || selectedElement.kind === 'document') {
-      return;
-    }
-    if (selectedElement.kind === 'node') {
-      const selectedNode = nodesRef.current.find((node) => node.id === selectedElement.id);
-      if (selectedNode?.data.nodeType === 'start') {
-        return;
-      }
-      const nextNodes = nodesRef.current.filter((node) => node.id !== selectedElement.id);
-      const nextEdges = edgesRef.current.filter(
-        (edge) => edge.source !== selectedElement.id && edge.target !== selectedElement.id,
-      );
-      nodesRef.current = nextNodes;
-      edgesRef.current = nextEdges;
-      setNodes(nextNodes);
-      setEdges(nextEdges);
-      setSelectedElement({ kind: 'document' });
-      persistDocument(buildDocument(nextNodes, nextEdges, history.document.attrs));
-      return;
-    }
-    const nextEdges = edgesRef.current.filter((edge) => edge.id !== selectedElement.id);
-    edgesRef.current = nextEdges;
-    setEdges(nextEdges);
-    setSelectedElement({ kind: 'document' });
-    persistDocument(buildDocument(nodesRef.current, nextEdges, history.document.attrs));
-  }, [buildDocument, history.document.attrs, persistDocument, readOnly, selectedElement]);
 
   useEffect(() => {
     if (!documentContext) {
@@ -355,6 +343,19 @@ export function FlowEditor({
     selectedElement.kind === 'edge'
       ? edges.find((edge) => edge.id === selectedElement.id)
       : undefined;
+  const flowStoreKey = fileId ?? history.document.id;
+  const focusRequest = useFlowFocusRequest(flowStoreKey);
+  const lastFocusRequestTokenRef = useRef<number | undefined>(undefined);
+
+  useEffect(() => {
+    if (!focusRequest || lastFocusRequestTokenRef.current === focusRequest.token) {
+      return;
+    }
+    lastFocusRequestTokenRef.current = focusRequest.token;
+    if (nodesRef.current.some((node) => node.id === focusRequest.nodeId)) {
+      setSelectedElement({ kind: 'node', id: focusRequest.nodeId });
+    }
+  }, [focusRequest]);
 
   return (
     <div className="flow-editor">
@@ -362,6 +363,7 @@ export function FlowEditor({
         nodes={nodes}
         edges={edges}
         selectedElement={selectedElement}
+        focusNodeRequest={focusRequest}
         readOnly={readOnly}
         initialViewport={history.document.viewport}
         activeCanvasTool={activeCanvasTool}
@@ -373,14 +375,12 @@ export function FlowEditor({
         onSelectElement={setSelectedElement}
       />
       <FlowConfigPanel
-        attrs={history.document.attrs}
         selectedNode={selectedNode}
         selectedEdge={selectedEdge}
         readOnly={readOnly}
-        onAttrsChange={handleAttrsChange}
         onNodePropertiesChange={handleNodePropertiesChange}
         onEdgePropertiesChange={handleEdgePropertiesChange}
-        onDeleteSelected={handleDeleteSelected}
+        onClose={() => setSelectedElement({ kind: 'document' })}
       />
     </div>
   );

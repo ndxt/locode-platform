@@ -1,17 +1,29 @@
 import React from 'react';
-import { FileSliders, Link2, Trash2 } from 'lucide-react';
-import type { FlowCanvasEdge, FlowCanvasNode } from '../types';
+import {
+  Bot,
+  Circle,
+  GitBranch,
+  GitMerge,
+  Link2,
+  Milestone,
+  Play,
+  Repeat2,
+  Route,
+  Split,
+  TimerReset,
+  UserRoundCheck,
+  X,
+} from 'lucide-react';
+import type { FlowCanvasEdge, FlowCanvasNode, FlowNodeType } from '../types';
 import { FLOW_NODE_DEFINITION_BY_TYPE } from '../types';
 
 interface FlowConfigPanelProps {
-  attrs: Record<string, unknown>;
   selectedNode?: FlowCanvasNode | undefined;
   selectedEdge?: FlowCanvasEdge | undefined;
   readOnly?: boolean | undefined;
-  onAttrsChange: (patch: Record<string, unknown>) => void;
   onNodePropertiesChange: (nodeId: string, patch: Record<string, unknown>) => void;
   onEdgePropertiesChange: (edgeId: string, patch: Record<string, unknown>) => void;
-  onDeleteSelected: () => void;
+  onClose: () => void;
 }
 
 interface FieldProps {
@@ -23,61 +35,19 @@ interface FieldProps {
   onChange: (value: string) => void;
 }
 
-function Field({ label, value, disabled, placeholder, textarea, onChange }: FieldProps) {
-  const stringValue = typeof value === 'string' || typeof value === 'number' ? String(value) : '';
-  return (
-    <label className="flow-config__field">
-      <span>{label}</span>
-      {textarea ? (
-        <textarea
-          value={stringValue}
-          disabled={disabled}
-          placeholder={placeholder}
-          onChange={(event) => onChange(event.target.value)}
-        />
-      ) : (
-        <input
-          value={stringValue}
-          disabled={disabled}
-          placeholder={placeholder}
-          onChange={(event) => onChange(event.target.value)}
-        />
-      )}
-    </label>
-  );
-}
-
-function SelectField({
-  label,
-  value,
-  disabled,
-  options,
-  onChange,
-}: {
-  label: string;
-  value: unknown;
-  disabled?: boolean | undefined;
-  options: Array<{ value: string; label: string }>;
-  onChange: (value: string) => void;
-}) {
-  return (
-    <label className="flow-config__field">
-      <span>{label}</span>
-      <select
-        value={typeof value === 'string' ? value : ''}
-        disabled={disabled}
-        onChange={(event) => onChange(event.target.value)}
-      >
-        <option value="">未设置</option>
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
-}
+const NODE_ICONS: Record<FlowNodeType, React.ComponentType<{ size?: number; color?: string }>> = {
+  start: Play,
+  commonly: UserRoundCheck,
+  auto: Bot,
+  child: Milestone,
+  synchro: TimerReset,
+  end: Circle,
+  branch: GitBranch,
+  parallel: Split,
+  instance: Repeat2,
+  converge: GitMerge,
+  youli: Route,
+};
 
 const EXPIRE_OPTIONS = [
   { value: 'O', label: '不处理' },
@@ -121,53 +91,163 @@ const LIMIT_TYPE_OPTIONS = [
   { value: 'C', label: '节点固定期限' },
 ];
 
+function Field({ label, value, disabled, placeholder, textarea, onChange }: FieldProps) {
+  const stringValue = typeof value === 'string' || typeof value === 'number' ? String(value) : '';
+  return (
+    <label className="flow-config__field">
+      <span className="flow-config__field-label">{label}</span>
+      {textarea ? (
+        <textarea
+          value={stringValue}
+          disabled={disabled}
+          placeholder={placeholder}
+          className="flow-config__textarea"
+          onChange={(event) => onChange(event.target.value)}
+        />
+      ) : (
+        <input
+          value={stringValue}
+          disabled={disabled}
+          placeholder={placeholder}
+          className="flow-config__input"
+          onChange={(event) => onChange(event.target.value)}
+        />
+      )}
+    </label>
+  );
+}
+
+function SelectField({
+  label,
+  value,
+  disabled,
+  options,
+  onChange,
+}: {
+  label: string;
+  value: unknown;
+  disabled?: boolean | undefined;
+  options: Array<{ value: string; label: string }>;
+  onChange: (value: string) => void;
+}) {
+  return (
+    <label className="flow-config__field">
+      <span className="flow-config__field-label">{label}</span>
+      <select
+        value={typeof value === 'string' ? value : ''}
+        disabled={disabled}
+        className="flow-config__select"
+        onChange={(event) => onChange(event.target.value)}
+      >
+        <option value="">未设置</option>
+        {options.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="flow-config__section">
       <div className="flow-config__section-title">{title}</div>
-      {children}
+      <div className="flow-config__section-body">{children}</div>
     </section>
   );
 }
 
+function toComponentName(type: FlowNodeType) {
+  return `Workflow.${type.slice(0, 1).toUpperCase()}${type.slice(1)}`;
+}
+
+function ConfigShell({
+  title,
+  subtitle,
+  icon,
+  iconColor,
+  ariaLabel,
+  meta,
+  children,
+  onClose,
+}: {
+  title: string;
+  subtitle: string;
+  icon: React.ReactNode;
+  iconColor: string;
+  ariaLabel: string;
+  meta: string[];
+  children: React.ReactNode;
+  onClose: () => void;
+}) {
+  return (
+    <aside className="flow-config" role="dialog" aria-label={ariaLabel}>
+      <div className="flow-config__header">
+        <div className="flow-config__title-row">
+          <div className="flow-config__icon" style={{ backgroundColor: iconColor }}>
+            {icon}
+          </div>
+          <div className="flow-config__title">
+            <div className="flow-config__name">{title}</div>
+            <div className="flow-config__type">{subtitle}</div>
+          </div>
+        </div>
+        <button type="button" className="flow-config__close" title="关闭" onClick={onClose}>
+          <X size={14} />
+        </button>
+      </div>
+      <div className="flow-config__body">
+        <div className="flow-config__meta">
+          {meta.map((line) => (
+            <div key={line}>{line}</div>
+          ))}
+        </div>
+        <div className="flow-config__group-title">契约属性</div>
+        {children}
+      </div>
+    </aside>
+  );
+}
+
 export function FlowConfigPanel({
-  attrs,
   selectedNode,
   selectedEdge,
   readOnly,
-  onAttrsChange,
   onNodePropertiesChange,
   onEdgePropertiesChange,
-  onDeleteSelected,
+  onClose,
 }: FlowConfigPanelProps) {
   const disabled = Boolean(readOnly);
-  const hasSelection = Boolean(selectedNode || selectedEdge);
 
   if (selectedNode) {
     const definition = FLOW_NODE_DEFINITION_BY_TYPE[selectedNode.data.nodeType];
+    const Icon = NODE_ICONS[selectedNode.data.nodeType];
     const properties = selectedNode.data.properties;
+    const title =
+      typeof properties.nodeName === 'string' && properties.nodeName.trim()
+        ? properties.nodeName.trim()
+        : selectedNode.data.label;
     const patchNode = (patch: Record<string, unknown>) => {
       onNodePropertiesChange(selectedNode.id, patch);
     };
 
     return (
-      <aside className="flow-config">
-        <div className="flow-config__header">
-          <FileSliders size={15} />
-          <span>节点属性</span>
-          {selectedNode.data.nodeType !== 'start' ? (
-            <button
-              type="button"
-              title="删除节点"
-              disabled={disabled}
-              className="flow-config__icon-button"
-              onClick={onDeleteSelected}
-            >
-              <Trash2 size={14} />
-            </button>
-          ) : null}
-        </div>
-        <Section title={definition.label}>
+      <ConfigShell
+        title={title}
+        subtitle={definition.label}
+        icon={<Icon size={14} color="#fff" />}
+        iconColor={definition.color}
+        ariaLabel="节点属性配置"
+        meta={[
+          '当前节点',
+          `组件：${toComponentName(selectedNode.data.nodeType)}`,
+          `ID：${selectedNode.id}`,
+        ]}
+        onClose={onClose}
+      >
+        <Section title="基础属性">
           <Field
             label="节点名称"
             value={properties.nodeName}
@@ -195,6 +275,7 @@ export function FlowConfigPanel({
             onChange={(value) => patchNode({ nodeDesc: value })}
           />
         </Section>
+
         {selectedNode.data.nodeType === 'commonly' ? (
           <Section title="交互操作">
             <SelectField
@@ -231,6 +312,7 @@ export function FlowConfigPanel({
             />
           </Section>
         ) : null}
+
         {selectedNode.data.nodeType === 'auto' ? (
           <Section title="自动执行">
             <SelectField
@@ -255,6 +337,7 @@ export function FlowConfigPanel({
             />
           </Section>
         ) : null}
+
         {selectedNode.data.nodeType === 'synchro' ? (
           <Section title="同步">
             <SelectField
@@ -273,6 +356,7 @@ export function FlowConfigPanel({
             />
           </Section>
         ) : null}
+
         {selectedNode.data.nodeType === 'child' ? (
           <Section title="子流程">
             <Field
@@ -283,6 +367,7 @@ export function FlowConfigPanel({
             />
           </Section>
         ) : null}
+
         <Section title="期限">
           <SelectField
             label="期限类别"
@@ -306,31 +391,36 @@ export function FlowConfigPanel({
             onChange={(value) => patchNode({ expireOpt: value })}
           />
         </Section>
-      </aside>
+      </ConfigShell>
     );
   }
 
   if (selectedEdge) {
     const properties = selectedEdge.data?.properties ?? {};
+    const title =
+      typeof properties.label === 'string' && properties.label.trim()
+        ? properties.label.trim()
+        : '流转属性';
     const patchEdge = (patch: Record<string, unknown>) => {
       onEdgePropertiesChange(selectedEdge.id, patch);
     };
+
     return (
-      <aside className="flow-config">
-        <div className="flow-config__header">
-          <Link2 size={15} />
-          <span>流转属性</span>
-          <button
-            type="button"
-            title="删除连线"
-            disabled={disabled}
-            className="flow-config__icon-button"
-            onClick={onDeleteSelected}
-          >
-            <Trash2 size={14} />
-          </button>
-        </div>
-        <Section title="基本属性">
+      <ConfigShell
+        title={title}
+        subtitle="连线"
+        icon={<Link2 size={14} color="#fff" />}
+        iconColor="#2563eb"
+        ariaLabel="流转属性配置"
+        meta={[
+          '当前连线',
+          `ID：${selectedEdge.id}`,
+          `源节点：${selectedEdge.source}`,
+          `目标节点：${selectedEdge.target}`,
+        ]}
+        onClose={onClose}
+      >
+        <Section title="基础属性">
           <Field
             label="流转名称"
             value={properties.label}
@@ -358,62 +448,9 @@ export function FlowConfigPanel({
             onChange={(value) => patchEdge({ timeLimit: value })}
           />
         </Section>
-      </aside>
+      </ConfigShell>
     );
   }
 
-  return (
-    <aside className="flow-config">
-      <div className="flow-config__header">
-        <FileSliders size={15} />
-        <span>流程属性</span>
-      </div>
-      <Section title="基本属性">
-        <Field
-          label="流程名称"
-          value={attrs.flowName}
-          disabled={disabled}
-          onChange={(value) => onAttrsChange({ flowName: value })}
-        />
-        <Field
-          label="标签"
-          value={attrs.flowTag}
-          disabled={disabled}
-          placeholder="多个标签用逗号分隔"
-          onChange={(value) => onAttrsChange({ flowTag: value })}
-        />
-        <Field
-          label="期限设置"
-          value={attrs.timeLimit}
-          disabled={disabled}
-          placeholder="如 3D4H30M"
-          onChange={(value) => onAttrsChange({ timeLimit: value })}
-        />
-        <SelectField
-          label="逾期处理"
-          value={attrs.expireOpt}
-          disabled={disabled}
-          options={EXPIRE_OPTIONS}
-          onChange={(value) => onAttrsChange({ expireOpt: value })}
-        />
-        <Field
-          label="提前预警"
-          value={attrs.warningParam}
-          disabled={disabled}
-          placeholder="如 1D"
-          onChange={(value) => onAttrsChange({ warningParam: value })}
-        />
-        <Field
-          label="流程描述"
-          value={attrs.flowDesc}
-          disabled={disabled}
-          textarea
-          onChange={(value) => onAttrsChange({ flowDesc: value })}
-        />
-      </Section>
-      {!hasSelection ? (
-        <div className="flow-config__hint">选中节点或连线后可编辑对应属性</div>
-      ) : null}
-    </aside>
-  );
+  return null;
 }
