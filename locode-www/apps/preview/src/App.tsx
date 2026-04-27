@@ -1181,7 +1181,7 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
         >
           <antd.Spin
             size="large"
-            tip={
+            description={
               auth.state.status === 'checking'
                 ? '正在校验乐扣登录状态...'
                 : auth.state.status === 'authenticated'

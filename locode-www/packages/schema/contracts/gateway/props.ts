@@ -87,22 +87,6 @@ export function variableProp(description: string, options: Partial<ContractProp>
   };
 }
 
-export function templateProp(description: string, options: Partial<ContractProp> = {}): ContractProp {
-  return {
-    type: 'object',
-    default: {
-      __type__: 'template',
-      value: '',
-    },
-    description,
-    setter: {
-      type: 'expression',
-      placeholder: '支持模板语法 ${变量名} 或 ${数据集名.字段名} 和表达式 =变量名+数据集名.字段名',
-    },
-    ...options,
-  };
-}
-
 export function rightValueProp(description: string): ContractProp {
   return {
     type: 'object',
@@ -156,7 +140,7 @@ export function objectListProp(
 
 /**
  * 键值对属性 设置，可以用一个表格设置键值对
- * 这个最好能够设置 key的名称 和 值的名称 可能需要和 list-as-map 对应
+ * 通过 keyLabel 和 valueLabel 配置表格 key / value 列头名称。
  * @param description 描述
  * @param keyLabel key列的标签
  * @param valueLabel value列的标签
@@ -224,16 +208,16 @@ export function stringListProp(
 
 export function expressionStringProp(
   description: string,
-  defaultValue = '',
-  options: Partial<ContractProp> = {},
+  options: Partial<ContractProp> & { default?: string } = {},
 ): ContractProp {
   return {
     type: 'string',
-    default: defaultValue,
+    default: options.default ?? '',
     description,
     allowExpression: true,
     setter: {
       type: 'expression',
+      placeholder: '支持模板语法 ${变量名} 或 ${数据集名.字段名} 和表达式 =变量名+数据集名.字段名',
     },
     ...options,
   };

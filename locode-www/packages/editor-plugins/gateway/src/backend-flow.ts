@@ -85,7 +85,7 @@ const FRONTEND_TO_BACKEND_KIND: Partial<Record<GatewayNodeKind, string>> = {
   'loop-break': 'jumpCycle',
   'loop-continue': 'jumpCycle',
   'call-module': 'callModule',
-  'data-definition': 'defineData',
+  'define-data': 'defineData',
 };
 
 const BACKEND_TO_FRONTEND_KIND: Record<string, GatewayNodeKind> = {
@@ -229,7 +229,7 @@ function normalizeCurrentGatewayNodeConfig(
     delete nextConfig.variableName;
   }
 
-  if (kind === 'define-data' || kind === 'data-definition') {
+  if (kind === 'define-data') {
     if (!Object.prototype.hasOwnProperty.call(nextConfig, 'jsonValue') && Object.prototype.hasOwnProperty.call(nextConfig, 'value')) {
       nextConfig.jsonValue = nextConfig.value;
     }

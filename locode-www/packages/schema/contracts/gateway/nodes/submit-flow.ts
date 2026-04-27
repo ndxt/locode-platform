@@ -1,16 +1,16 @@
 import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
 import type { GatewayNodeContract } from '../shared';
-import {propEntry, textProp, expressionStringProp, typedValueProp, templateProp} from '../props';
+import {propEntry, textProp, expressionStringProp, typedValueProp, expressionStringProp} from '../props';
 
 export const submitFlowProps: ContractProps = [
-  propEntry('nodeInstId', templateProp('待提交的流程节点，必填', { default: '=', required: true })),
-  propEntry('nodeOptTag', templateProp('节点操作标签，非必填，仅用于待办查询', { default: '=' })),
-  propEntry('nodeOptDesc', templateProp('节点操作描述，非必填, 仅用于待办查询', { default: '=' })),
-  propEntry('flowOptTag', templateProp('业务标签，用于查询，非必填', { default: '=' })),
-  propEntry('flowOptName', templateProp('业务名称，用于显示在待办列表中，非必填', { default: '=' })),
-  propEntry('unitCode', templateProp('业务所属机构、单位，非必填', { default: '=' })),
-  propEntry('userCode', templateProp('创建人员，必填', { default: '=', required: true })),
-  propEntry('grantorUser', templateProp('授权用户 userCode，非必填', { default: '=' })),
+  propEntry('nodeInstId', expressionStringProp('待提交的流程节点，必填', { default: '=', required: true })),
+  propEntry('nodeOptTag', expressionStringProp('节点操作标签，非必填，仅用于待办查询', { default: '=' })),
+  propEntry('nodeOptDesc', expressionStringProp('节点操作描述，非必填, 仅用于待办查询', { default: '=' })),
+  propEntry('flowOptTag', expressionStringProp('业务标签，用于查询，非必填', { default: '=' })),
+  propEntry('flowOptName', expressionStringProp('业务名称，用于显示在待办列表中，非必填', { default: '=' })),
+  propEntry('unitCode', expressionStringProp('业务所属机构、单位，非必填', { default: '=' })),
+  propEntry('userCode', expressionStringProp('创建人员，必填', { default: '=', required: true })),
+  propEntry('grantorUser', expressionStringProp('授权用户 userCode，非必填', { default: '=' })),
   propEntry(
     'variables',
     typedValueProp(

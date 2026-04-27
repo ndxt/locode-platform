@@ -13,6 +13,7 @@ export const loopBreakProps: ContractProps = [
 
 export const loopBreakContract: GatewayNodeContract = {
   componentType: 'Gateway.LoopBreak',
+  kind: 'loop-break',
   nodeType: 'jump-cycle',
   displayNameKey: '跳出循环',
   category: 'gateway-flow',

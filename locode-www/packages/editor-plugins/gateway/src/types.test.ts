@@ -7,7 +7,7 @@ describe('NODE_CONTRACTS', () => {
     const kinds: GatewayNodeKind[] = [
       'start',
       'end',
-      'data-definition',
+      'define-data',
       'metadata',
       'sql-query',
       'branch',
@@ -18,7 +18,7 @@ describe('NODE_CONTRACTS', () => {
     ];
     for (const kind of kinds) {
       expect(NODE_CONTRACTS[kind]).toBeDefined();
-      expect(NODE_CONTRACTS[kind].nodeType).toBe(kind);
+      expect(NODE_CONTRACTS[kind].kind).toBe(kind);
       expect(NODE_CONTRACTS[kind].componentType).toBeTruthy();
       expect(NODE_CONTRACTS[kind].description).toBeTruthy();
     }

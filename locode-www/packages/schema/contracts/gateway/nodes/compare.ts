@@ -1,10 +1,10 @@
 import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
 import type { GatewayNodeContract } from '../shared';
-import {propEntry, templateProp, variableProp} from '../props';
+import {propEntry, expressionStringProp, variableProp} from '../props';
 
 export const compareProps: ContractProps = [
-  propEntry('data', templateProp('第一个对象,变量表达式')),
-  propEntry('data2', templateProp('第二个对象,变量表达式')),
+  propEntry('data', expressionStringProp('第一个对象,变量表达式')),
+  propEntry('data2', expressionStringProp('第二个对象,变量表达式')),
 ];
 
 export const compareContract: GatewayNodeContract = {
