@@ -1635,7 +1635,9 @@ describe('SetterPanel/Props contract-driven controls', () => {
     );
 
     expect(screen.getByLabelText('queryParams-typed-kind')).toHaveValue('list-as-map');
-    expect(screen.getByRole('textbox', { name: 'queryParams-0-key' })).toHaveValue('orderId');
+    const queryParamKeyInput = screen.getByRole('textbox', { name: 'queryParams-0-key' });
+    fireEvent.mouseEnter(queryParamKeyInput.closest('.group')!);
+    expect(queryParamKeyInput).toHaveValue('orderId');
     expect(screen.getByLabelText('queryParams-0-typed-kind')).toHaveValue('template');
   });
 
@@ -1766,10 +1768,11 @@ describe('SetterPanel/Props contract-driven controls', () => {
 
     render(<Host />);
 
-    expect(screen.getByRole('columnheader', { name: '字段名' })).toBeInTheDocument();
-    expect(screen.getByRole('columnheader', { name: '计算表达式' })).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }));
+    fireEvent.click(screen.getByRole('button', { name: 'fieldMap-add' }));
+    expect(screen.getByText('字段名')).toBeInTheDocument();
+    expect(screen.getByText('计算表达式')).toBeInTheDocument();
+    fireEvent.mouseEnter(screen.getByRole('textbox', { name: 'fieldMap-0-key' }).closest('.group')!);
+    expect(screen.getByRole('combobox', { name: 'fieldMap-0-value-kind' })).toHaveValue('constant');
     fireEvent.change(screen.getByRole('textbox', { name: 'fieldMap-0-key' }), { target: { value: 'statusText' } });
     fireEvent.change(screen.getByRole('textbox', { name: 'fieldMap-0-value' }), { target: { value: '=state.label' } });
 
@@ -1777,10 +1780,106 @@ describe('SetterPanel/Props contract-driven controls', () => {
       fieldMap: { statusText: '=state.label' },
     });
 
+    fireEvent.change(screen.getByRole('combobox', { name: 'fieldMap-0-value-kind' }), { target: { value: 'variable' } });
+
+    expect(onPatchProps).toHaveBeenLastCalledWith({
+      fieldMap: {
+        statusText: {
+          __type__: 'variable',
+          value: '=state.label',
+        },
+      },
+    });
+
     fireEvent.click(screen.getByRole('button', { name: 'fieldMap-remove-0' }));
+
+    expect(screen.getByRole('button', { name: 'fieldMap-confirm-remove-0' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'fieldMap-cancel-remove-0' })).toBeInTheDocument();
+    expect(onPatchProps).toHaveBeenLastCalledWith({
+      fieldMap: {
+        statusText: {
+          __type__: 'variable',
+          value: '=state.label',
+        },
+      },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'fieldMap-cancel-remove-0' }));
+    expect(screen.queryByRole('button', { name: 'fieldMap-confirm-remove-0' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'fieldMap-remove-0' }));
+    fireEvent.click(screen.getByRole('button', { name: 'fieldMap-confirm-remove-0' }));
 
     expect(onPatchProps).toHaveBeenLastCalledWith({
       fieldMap: {},
+    });
+  });
+
+  it('mapTable setter 支持表格布局', () => {
+    const onPatchProps = vi.fn();
+    const contract: ComponentContract = {
+      componentType: 'Gateway.Append',
+      version: '1.0.0',
+      props: defineContractProps({
+        fieldMap: {
+          type: 'object',
+          default: {},
+          setter: {
+            type: 'mapTable',
+            keyLabel: '字段名',
+            valueLabel: '字段值',
+            mapTableLayout: 'table',
+          },
+        },
+      }),
+    };
+    function Host() {
+      const [selectedNode, setSelectedNode] = useState<SchemaNode>({
+        id: 'gateway-append-3',
+        component: 'Gateway.Append',
+        props: { fieldMap: {} },
+      });
+      return (
+        <SetterPanel
+          selectedNode={selectedNode}
+          contract={contract}
+          onPatchProps={(patch) => {
+            onPatchProps(patch);
+            setSelectedNode((prev) => ({
+              ...prev,
+              props: {
+                ...(prev.props ?? {}),
+                ...patch,
+              },
+            }));
+          }}
+          activeTab="props"
+        />
+      );
+    }
+
+    render(<Host />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'fieldMap-add' }));
+    expect(screen.getByText('字段名')).toBeInTheDocument();
+    expect(screen.getByText('字段值')).toBeInTheDocument();
+    fireEvent.change(screen.getByRole('textbox', { name: 'fieldMap-0-key' }), { target: { value: 'name' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'fieldMap-0-value' }), { target: { value: '张三' } });
+
+    expect(onPatchProps).toHaveBeenLastCalledWith({
+      fieldMap: { name: '张三' },
+    });
+
+    fireEvent.mouseEnter(screen.getByRole('textbox', { name: 'fieldMap-0-key' }).closest('.group')!);
+    fireEvent.change(screen.getByRole('combobox', { name: 'fieldMap-0-value-kind' }), { target: { value: 'template' } });
+
+    expect(onPatchProps).toHaveBeenLastCalledWith({
+      fieldMap: {
+        name: {
+          __type__: 'template',
+          value: '张三',
+        },
+      },
     });
   });
 

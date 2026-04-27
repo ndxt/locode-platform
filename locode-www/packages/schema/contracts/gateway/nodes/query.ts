@@ -41,8 +41,27 @@ export const queryProps: ContractProps = [
   ),
   propEntry(
     'queryParams',
-    mapTableProp('这个是过滤条件； key为带查询语义后缀的字段名，value或者template为对应的过滤参数',
-      '字段名(语义后缀)', '过滤参数')
+    typedValueProp('这个是过滤条件；key为带查询语义后缀的字段名，value或者template为对应的过滤参数', {
+      valueKinds: [
+        'constant',
+        'template',
+        'variable',
+        'json-string',
+        'json-string-template',
+        'list-as-map',
+      ],
+      defaultValue: {
+        __type__: 'variable',
+        value: '',
+      },
+      columns: [
+        {
+          key: 'key',
+          label: '字段名(语义后缀)',
+          prop: textProp('字段名(语义后缀)', { default: '' }),
+        },
+      ],
+    }),
   ),
   propEntry(
     'isAppendRequestParams',
@@ -78,8 +97,16 @@ export const queryProps: ContractProps = [
   ),
   propEntry('desensitize', booleanProp('结果是否脱敏处理，默认false', { default: false })),
   propEntry(
-    'mapTableExample',
-    mapTableProp('mapTable 配置示例，回写为 key/value 对象 MAP', '参数名', '参数值'),
+    'mapTableHorizontalExample',
+    mapTableProp('mapTable 水平布局示例，回写为 key/value 对象 MAP', '参数名', '参数值'),
+  ),
+  propEntry(
+    'mapTableTableExample',
+    mapTableProp('mapTable 表格布局示例，回写为 key/value 对象 MAP', '参数名', '参数值', {
+      setter: {
+        mapTableLayout: 'table',
+      },
+    }),
   ),
 ];
 

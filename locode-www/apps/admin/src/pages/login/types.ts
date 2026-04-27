@@ -36,6 +36,9 @@ export type LoginPayload = {
 };
 
 export type SaveMeRow = {
+  username?: string;
+  userCode?: string;
+  loginSource?: string;
   pwd?: string;
 };
 

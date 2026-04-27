@@ -25,11 +25,16 @@
       "@shenbi/editor-ui": ["packages/editor-ui/src/index.ts"],
       "@shenbi/editor-plugin-api": ["packages/editor-plugins/api/src/index.ts"],
       "@shenbi/editor-plugin-files": ["packages/editor-plugins/files/src/index.ts"],
+      "@shenbi/editor-plugin-flow-management": [
+        "packages/editor-plugins/flow-management/src/index.ts"
+      ],
       "@shenbi/editor-plugin-gitlab-sync": ["packages/editor-plugins/gitlab-sync/src/index.ts"],
       "@shenbi/editor-plugin-setter": ["packages/editor-plugins/setter/src/index.ts"],
       "@shenbi/editor-plugin-ai-chat": ["packages/editor-plugins/ai-chat/src/index.ts"],
       "@shenbi/editor-plugin-ai-chat-agent": ["packages/editor-plugins/ai-chat-agent/src/index.ts"],
-      "@shenbi/editor-plugin-shadow-docs-viewer": ["packages/editor-plugins/shadow-docs-viewer/src/index.ts"],
+      "@shenbi/editor-plugin-shadow-docs-viewer": [
+        "packages/editor-plugins/shadow-docs-viewer/src/index.ts"
+      ],
       "@shenbi/editor-plugin-database-er": ["packages/editor-plugins/database-er/src/index.ts"],
       "@shenbi/expression-input": ["packages/expression-input/src/index.ts"]
     }

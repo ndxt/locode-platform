@@ -12,17 +12,13 @@ import { createShadowDocsViewerPlugin } from '@shenbi/editor-plugin-shadow-docs-
 import { type CreateFilesPluginOptions } from '@shenbi/editor-plugin-files';
 import { createSetterPlugin } from '@shenbi/editor-plugin-setter';
 import { createGatewayPlugin } from '@shenbi/editor-plugin-gateway';
+import { createFlowManagementPlugin } from '@shenbi/editor-plugin-flow-management';
 import { databaseErPlugin } from '@shenbi/editor-plugin-database-er';
 import { createPageCanvasPlugin } from '@shenbi/editor-plugin-page-canvas';
 import { createGitLabSyncPlugin } from '../../../packages/editor-plugins/gitlab-sync/src';
-import type {
-  PreviewPluginFactoryContext,
-  PreviewPluginRegistration,
-} from './preview-types';
+import type { PreviewPluginFactoryContext, PreviewPluginRegistration } from './preview-types';
 
-function createWorkspaceCommandPlugin(
-  context: PreviewPluginFactoryContext,
-) {
+function createWorkspaceCommandPlugin(context: PreviewPluginFactoryContext) {
   return defineEditorPlugin({
     id: 'preview.workspace',
     name: 'Preview Workspace Commands',
@@ -42,9 +38,7 @@ function createWorkspaceCommandPlugin(
   });
 }
 
-function createCanvasEditingPlugin(
-  context: PreviewPluginFactoryContext,
-) {
+function createCanvasEditingPlugin(context: PreviewPluginFactoryContext) {
   return defineEditorPlugin({
     id: 'preview.canvas-editing',
     name: 'Preview Canvas Editing',
@@ -169,9 +163,7 @@ function createPreviewSetterPlugin() {
   return createSetterPlugin();
 }
 
-function createFilesPrimaryPlugin(
-  context: PreviewPluginFactoryContext,
-) {
+function createFilesPrimaryPlugin(context: PreviewPluginFactoryContext) {
   return createFilesHostPlugin({
     ...((context.workspace.filesPrimaryPanelOptions as CreateFilesPluginOptions) ?? {
       files: [],
@@ -187,9 +179,7 @@ function createFilesPrimaryPlugin(
   });
 }
 
-function createFilesCommandsPlugin(
-  context: PreviewPluginFactoryContext,
-) {
+function createFilesCommandsPlugin(context: PreviewPluginFactoryContext) {
   return createFilesHostCommandsPlugin({
     hostAdapter: context.adapters.files,
     hostAdapterRef: context.adapters.files.ref,
@@ -199,10 +189,7 @@ function createFilesCommandsPlugin(
   });
 }
 
-
-function createGitLabSyncManifest(
-  context: PreviewPluginFactoryContext,
-) {
+function createGitLabSyncManifest(context: PreviewPluginFactoryContext) {
   return createGitLabSyncPlugin({
     ...context.adapters.gitlabSync,
   });
@@ -231,24 +218,32 @@ export const PREVIEW_PLUGIN_REGISTRATIONS: PreviewPluginRegistration[] = [
     id: 'shenbi.plugin.ai-chat',
     order: 40,
     when: () => true,
-    create: () => createAIChatPlugin({
-      defaultWidth: 300,
-      getAvailableComponents: () => builtinContracts,
-    }),
+    create: () =>
+      createAIChatPlugin({
+        defaultWidth: 300,
+        getAvailableComponents: () => builtinContracts,
+      }),
   },
   {
     id: 'shenbi.plugin.ai-chat-agent',
     order: 45,
     when: () => true,
-    create: () => createAIChatAgentPlugin({
-      defaultWidth: 300,
-    }),
+    create: () =>
+      createAIChatAgentPlugin({
+        defaultWidth: 300,
+      }),
   },
   {
     id: 'shenbi.plugin.gateway',
     order: 50,
     when: () => true,
     create: () => createGatewayPlugin(),
+  },
+  {
+    id: 'shenbi.plugin.flow-management',
+    order: 52,
+    when: (context) => context.featureFlags.shellMode,
+    create: () => createFlowManagementPlugin(),
   },
   {
     id: 'shenbi.plugin.shadow-docs-viewer',

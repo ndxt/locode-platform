@@ -1,0 +1,387 @@
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import type {
+  CanvasRendererDocumentContext,
+  CanvasRendererHostRuntime,
+} from '@shenbi/editor-plugin-api';
+import type { CanvasToolMode } from '@shenbi/editor-ui';
+import {
+  createDefaultFlowDocument,
+  flowDocumentToGraph,
+  flowGraphToDocument,
+  isFlowDocumentSchema,
+  normalizeFlowDocument,
+} from '../flow-document';
+import { publishFlowDocument, publishFlowSelection, type FlowSelection } from '../flow-store';
+import { useFlowHistory } from '../hooks/useFlowHistory';
+import type { FlowCanvasEdge, FlowCanvasNode, FlowDocumentSchema } from '../types';
+import { FlowCanvas } from './FlowCanvas';
+import { FlowConfigPanel } from './FlowConfigPanel';
+import '../styles/flow.css';
+
+function getDocumentSignature(document: FlowDocumentSchema): string {
+  return JSON.stringify(document);
+}
+
+function stripVolatileFlowFields(document: FlowDocumentSchema): FlowDocumentSchema {
+  return {
+    id: document.id,
+    name: document.name,
+    type: document.type,
+    attrs: document.attrs,
+    nodes: document.nodes,
+    edges: document.edges,
+    ...(document.viewport ? { viewport: document.viewport } : {}),
+  };
+}
+
+export interface FlowEditorProps {
+  documentSchema?: FlowDocumentSchema | undefined;
+  fileId?: string | undefined;
+  fileName?: string | undefined;
+  readOnly?: boolean | undefined;
+  activeCanvasTool?: CanvasToolMode | undefined;
+  setActiveCanvasTool?: ((mode: CanvasToolMode) => void) | undefined;
+  onCanvasRuntimeReady?: ((runtime: CanvasRendererHostRuntime | null) => void) | undefined;
+  documentContext?: CanvasRendererDocumentContext | undefined;
+}
+
+export function FlowEditor({
+  documentSchema,
+  fileId,
+  fileName,
+  readOnly,
+  activeCanvasTool,
+  setActiveCanvasTool,
+  onCanvasRuntimeReady,
+  documentContext,
+}: FlowEditorProps) {
+  const fallbackDocument = useMemo(
+    () =>
+      createDefaultFlowDocument(
+        fileId ?? documentSchema?.id ?? 'flow',
+        fileName ?? documentSchema?.name ?? '工作流程',
+      ),
+    [documentSchema?.id, documentSchema?.name, fileId, fileName],
+  );
+  const initialDocument = useMemo(
+    () =>
+      stripVolatileFlowFields(
+        normalizeFlowDocument(
+          documentSchema ?? fallbackDocument,
+          fileId ?? fallbackDocument.id,
+          fileName ?? fallbackDocument.name,
+        ),
+      ),
+    [documentSchema, fallbackDocument, fileId, fileName],
+  );
+  const history = useFlowHistory(initialDocument, {
+    cacheKey: fileId ?? documentSchema?.id,
+  });
+  const initialGraph = useMemo(() => flowDocumentToGraph(history.document), [history.document]);
+  const [nodes, setNodes] = useState(initialGraph.nodes);
+  const [edges, setEdges] = useState(initialGraph.edges);
+  const [selectedElement, setSelectedElement] = useState<FlowSelection>({ kind: 'document' });
+  const nodesRef = useRef(nodes);
+  const edgesRef = useRef(edges);
+  const historyDocumentRef = useRef(history.document);
+  const lastLocalDocumentRef = useRef<FlowDocumentSchema | null>(null);
+  const currentFileIdRef = useRef(fileId ?? documentSchema?.id);
+
+  useEffect(() => {
+    historyDocumentRef.current = history.document;
+  }, [history.document]);
+
+  useEffect(() => {
+    nodesRef.current = nodes;
+  }, [nodes]);
+
+  useEffect(() => {
+    edgesRef.current = edges;
+  }, [edges]);
+
+  useEffect(() => {
+    const graph = flowDocumentToGraph(history.document);
+    setNodes(graph.nodes);
+    setEdges(graph.edges);
+    publishFlowDocument(fileId ?? history.document.id, history.document);
+  }, [fileId, history.document]);
+
+  useEffect(() => {
+    publishFlowSelection(fileId ?? history.document.id, selectedElement);
+  }, [fileId, history.document.id, selectedElement]);
+
+  useEffect(() => {
+    const incomingFileId = fileId ?? documentSchema?.id;
+    const nextDocument = stripVolatileFlowFields(
+      normalizeFlowDocument(
+        isFlowDocumentSchema(documentSchema) ? documentSchema : fallbackDocument,
+        fileId ?? fallbackDocument.id,
+        fileName ?? fallbackDocument.name,
+      ),
+    );
+
+    if (incomingFileId === currentFileIdRef.current) {
+      const incomingSignature = getDocumentSignature(nextDocument);
+      const currentSignature = getDocumentSignature(historyDocumentRef.current);
+      const lastLocalSignature = lastLocalDocumentRef.current
+        ? getDocumentSignature(lastLocalDocumentRef.current)
+        : undefined;
+      if (incomingSignature === currentSignature || incomingSignature === lastLocalSignature) {
+        return;
+      }
+      lastLocalDocumentRef.current = null;
+      history.reset(nextDocument);
+      setSelectedElement({ kind: 'document' });
+      return;
+    }
+
+    currentFileIdRef.current = incomingFileId;
+    lastLocalDocumentRef.current = null;
+    history.reset(nextDocument);
+    setSelectedElement({ kind: 'document' });
+  }, [documentSchema, fallbackDocument, fileId, fileName, history.reset]);
+
+  useEffect(() => {
+    documentContext?.markDirty(history.isDirty);
+  }, [documentContext, history.isDirty]);
+
+  useEffect(() => {
+    documentContext?.reportUndoRedoState({
+      canUndo: history.canUndo,
+      canRedo: history.canRedo,
+    });
+  }, [documentContext, history.canRedo, history.canUndo]);
+
+  const buildDocument = useCallback(
+    (
+      nextNodes: FlowCanvasNode[],
+      nextEdges: FlowCanvasEdge[],
+      nextAttrs: Record<string, unknown>,
+    ) =>
+      stripVolatileFlowFields(
+        flowGraphToDocument({
+          id: fileId ?? history.document.id,
+          name: fileName ?? history.document.name,
+          attrs: nextAttrs,
+          nodes: nextNodes,
+          edges: nextEdges,
+          ...(history.document.viewport ? { viewport: history.document.viewport } : {}),
+        }),
+      ),
+    [fileId, fileName, history.document],
+  );
+
+  const persistDocument = useCallback(
+    (nextDocument: FlowDocumentSchema) => {
+      lastLocalDocumentRef.current = nextDocument;
+      history.pushState(nextDocument);
+      publishFlowDocument(fileId ?? nextDocument.id, nextDocument);
+      documentContext?.replaceDocument?.(nextDocument as unknown as Record<string, unknown>);
+    },
+    [documentContext, fileId, history],
+  );
+
+  const handleGraphChange = useCallback(
+    (nextNodes: FlowCanvasNode[], nextEdges: FlowCanvasEdge[]) => {
+      persistDocument(buildDocument(nextNodes, nextEdges, history.document.attrs));
+    },
+    [buildDocument, history.document.attrs, persistDocument],
+  );
+
+  const handleAttrsChange = useCallback(
+    (patch: Record<string, unknown>) => {
+      const nextAttrs = {
+        ...history.document.attrs,
+        ...patch,
+      };
+      const nextDocument = buildDocument(nodesRef.current, edgesRef.current, nextAttrs);
+      persistDocument(nextDocument);
+    },
+    [buildDocument, history.document.attrs, persistDocument],
+  );
+
+  const handleNodePropertiesChange = useCallback(
+    (nodeId: string, patch: Record<string, unknown>) => {
+      const nextNodes = nodesRef.current.map((node) => {
+        if (node.id !== nodeId) {
+          return node;
+        }
+        const nextProperties = {
+          ...node.data.properties,
+          ...patch,
+        };
+        const nextLabel =
+          typeof nextProperties.nodeName === 'string' && nextProperties.nodeName.trim()
+            ? nextProperties.nodeName.trim()
+            : typeof nextProperties.label === 'string' && nextProperties.label.trim()
+              ? nextProperties.label.trim()
+              : node.data.label;
+        return {
+          ...node,
+          data: {
+            ...node.data,
+            label: nextLabel,
+            properties: nextProperties,
+          },
+        };
+      });
+      nodesRef.current = nextNodes;
+      setNodes(nextNodes);
+      persistDocument(buildDocument(nextNodes, edgesRef.current, history.document.attrs));
+    },
+    [buildDocument, history.document.attrs, persistDocument],
+  );
+
+  const handleEdgePropertiesChange = useCallback(
+    (edgeId: string, patch: Record<string, unknown>) => {
+      const nextEdges = edgesRef.current.map((edge) => {
+        if (edge.id !== edgeId) {
+          return edge;
+        }
+        const nextProperties = {
+          ...(edge.data?.properties ?? {}),
+          ...patch,
+        };
+        return {
+          ...edge,
+          label: typeof nextProperties.label === 'string' ? nextProperties.label : edge.label,
+          data: {
+            properties: nextProperties,
+          },
+        };
+      });
+      edgesRef.current = nextEdges;
+      setEdges(nextEdges);
+      persistDocument(buildDocument(nodesRef.current, nextEdges, history.document.attrs));
+    },
+    [buildDocument, history.document.attrs, persistDocument],
+  );
+
+  const handleDeleteSelected = useCallback(() => {
+    if (readOnly || selectedElement.kind === 'document') {
+      return;
+    }
+    if (selectedElement.kind === 'node') {
+      const selectedNode = nodesRef.current.find((node) => node.id === selectedElement.id);
+      if (selectedNode?.data.nodeType === 'start') {
+        return;
+      }
+      const nextNodes = nodesRef.current.filter((node) => node.id !== selectedElement.id);
+      const nextEdges = edgesRef.current.filter(
+        (edge) => edge.source !== selectedElement.id && edge.target !== selectedElement.id,
+      );
+      nodesRef.current = nextNodes;
+      edgesRef.current = nextEdges;
+      setNodes(nextNodes);
+      setEdges(nextEdges);
+      setSelectedElement({ kind: 'document' });
+      persistDocument(buildDocument(nextNodes, nextEdges, history.document.attrs));
+      return;
+    }
+    const nextEdges = edgesRef.current.filter((edge) => edge.id !== selectedElement.id);
+    edgesRef.current = nextEdges;
+    setEdges(nextEdges);
+    setSelectedElement({ kind: 'document' });
+    persistDocument(buildDocument(nodesRef.current, nextEdges, history.document.attrs));
+  }, [buildDocument, history.document.attrs, persistDocument, readOnly, selectedElement]);
+
+  useEffect(() => {
+    if (!documentContext) {
+      return undefined;
+    }
+    return documentContext.onSaveRequest(() => {
+      const nextDocument = buildDocument(
+        nodesRef.current,
+        edgesRef.current,
+        history.document.attrs,
+      );
+      documentContext.replaceDocument?.(nextDocument as unknown as Record<string, unknown>);
+      history.markSaved();
+      publishFlowDocument(fileId ?? nextDocument.id, nextDocument);
+    });
+  }, [buildDocument, documentContext, fileId, history]);
+
+  useEffect(() => {
+    if (!documentContext) {
+      return undefined;
+    }
+    return documentContext.onUndoRequest(() => {
+      history.undo();
+    });
+  }, [documentContext, history]);
+
+  useEffect(() => {
+    if (!documentContext) {
+      return undefined;
+    }
+    return documentContext.onRedoRequest(() => {
+      history.redo();
+    });
+  }, [documentContext, history]);
+
+  useEffect(() => {
+    if (documentContext) {
+      return undefined;
+    }
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.altKey) {
+        return;
+      }
+      const key = event.key.toLowerCase();
+      if (key === 'z' && !event.shiftKey) {
+        event.preventDefault();
+        history.undo();
+        return;
+      }
+      if ((key === 'z' && event.shiftKey) || key === 'y') {
+        event.preventDefault();
+        history.redo();
+        return;
+      }
+      if (key === 's') {
+        event.preventDefault();
+        history.markSaved();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [documentContext, history]);
+
+  const selectedNode =
+    selectedElement.kind === 'node'
+      ? nodes.find((node) => node.id === selectedElement.id)
+      : undefined;
+  const selectedEdge =
+    selectedElement.kind === 'edge'
+      ? edges.find((edge) => edge.id === selectedElement.id)
+      : undefined;
+
+  return (
+    <div className="flow-editor">
+      <FlowCanvas
+        nodes={nodes}
+        edges={edges}
+        selectedElement={selectedElement}
+        readOnly={readOnly}
+        initialViewport={history.document.viewport}
+        activeCanvasTool={activeCanvasTool}
+        onActiveCanvasToolChange={setActiveCanvasTool}
+        onCanvasRuntimeReady={onCanvasRuntimeReady}
+        onNodesChange={setNodes}
+        onEdgesChange={setEdges}
+        onGraphChange={handleGraphChange}
+        onSelectElement={setSelectedElement}
+      />
+      <FlowConfigPanel
+        attrs={history.document.attrs}
+        selectedNode={selectedNode}
+        selectedEdge={selectedEdge}
+        readOnly={readOnly}
+        onAttrsChange={handleAttrsChange}
+        onNodePropertiesChange={handleNodePropertiesChange}
+        onEdgePropertiesChange={handleEdgePropertiesChange}
+        onDeleteSelected={handleDeleteSelected}
+      />
+    </div>
+  );
+}

@@ -2,13 +2,15 @@ import { ExclamationCircleOutlined } from '@ant-design/icons';
 import axios from 'axios';
 import { message, notification, Tag } from 'antd';
 import { createElement as c, type ReactNode } from 'react';
+import { authApi } from '@/api';
 import { delCache, getCache, setCache } from '@/utils';
 import { useStore } from '@/store';
-import type { CoreResponsePayload } from './types';
+import type { AutoLoginCacheMap, AutoLoginCacheRow, CoreResponsePayload } from './types';
 
 const apiPrefix = import.meta.env.VITE_API_PREFIX;
 
 export const http = axios.create();
+let autoLoginShake = false;
 
 http.interceptors.request.use((request: any) => {
   const nextRequest = { ...request };
@@ -37,7 +39,7 @@ http.interceptors.response.use(
 
     if (payload?.code && payload.code !== 0) {
       if (payload.code === 302) {
-        handleAuthExpired();
+        void autoLogin();
       } else {
         promptError(
           response?.config,
@@ -50,9 +52,9 @@ http.interceptors.response.use(
     return response;
   },
   (error: any) => {
-    const status = error?.response?.status as number | undefined;
+    const status = (error?.response?.status ?? error?.status) as number | undefined;
     if (status === 401 || status === 302) {
-      handleAuthExpired();
+      void autoLogin();
     } else {
       promptError(error?.config, status ?? 500, error?.message ?? '请求失败');
     }
@@ -60,14 +62,61 @@ http.interceptors.response.use(
   },
 );
 
-function handleAuthExpired(): void {
+function parsePayload<T = CoreResponsePayload>(response: unknown): T {
+  const value = response as { data?: T } | T | undefined;
+  return (((value as { data?: T })?.data ?? value) ?? {}) as T;
+}
+
+function backToLogin(): void {
   delCache('accessToken');
   delCache('userInfo');
   useStore.getState().clearSession();
-  message.warning('登录已失效，请重新登录');
   if (!location.hash.startsWith('#/login')) {
     location.hash = '#/login';
   }
+}
+
+async function submitAutoLogin(user: AutoLoginCacheRow): Promise<void> {
+  try {
+    const payload = parsePayload<CoreResponsePayload>(
+      await authApi.autoLogin({
+        userCode: user.userCode,
+        username: user.username,
+        loginSource: user.loginSource,
+        accessToken: getCache<string>('accessToken'),
+      }),
+    );
+
+    if (payload.code === 0) {
+      message.loading('自动登录成功，即将刷新...', 1, () => location.reload());
+      return;
+    }
+
+    message.loading(payload.message || '自动登录失败，即将返回登录页...', 2, backToLogin);
+  } catch {
+    message.loading('自动登录失败，即将返回登录页...', 2, backToLogin);
+  }
+}
+
+function autoLogin(): void {
+  if (autoLoginShake) return;
+  autoLoginShake = true;
+  window.setTimeout(() => {
+    autoLoginShake = false;
+  }, 2000);
+
+  const loginName = getCache<{ loginName?: string }>('userInfo')?.loginName ?? '';
+  const saveMe = getCache<AutoLoginCacheMap>('saveMe') ?? {};
+  const user = saveMe[loginName];
+
+  if (user?.userCode && user.username && user.loginSource) {
+    message.loading('登录已失效，即将自动登录...', 2, () => {
+      void submitAutoLogin(user);
+    });
+    return;
+  }
+
+  message.loading('登录已失效，即将返回登录页...', 2, backToLogin);
 }
 
 function formatRequestValue(value: unknown): string {
