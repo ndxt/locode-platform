@@ -365,7 +365,11 @@ describe('SetterPanel/Props contract-driven controls', () => {
     expect(screen.queryByLabelText('classNames 根节点')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('styles 图标')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('style')).not.toBeInTheDocument();
-    expect(screen.getByLabelText('icon 图标名称')).toHaveValue('SearchOutlined');
+    const iconGroup = screen.getByRole('radiogroup', { name: 'icon 图标名称' });
+    expect(within(iconGroup).getByRole('radio', { name: 'SearchOutlined' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
   });
 
   it('Button icon 配置仍保留在属性页', () => {
@@ -390,15 +394,17 @@ describe('SetterPanel/Props contract-driven controls', () => {
 
     expandSetterGroup('图标');
 
-    const iconNameInput = screen.getByLabelText('icon 图标名称');
-    expect(iconNameInput).toHaveValue('SearchOutlined');
-    const callCountBeforeIconTyping = onPatchProps.mock.calls.length;
-    fireEvent.change(iconNameInput, {
-      target: { value: 'DownloadOutlined' },
+    const iconGroup = screen.getByRole('radiogroup', { name: 'icon 图标名称' });
+    expect(within(iconGroup).getByRole('radio', { name: 'SearchOutlined' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    const callCountBeforeIconSearch = onPatchProps.mock.calls.length;
+    fireEvent.change(screen.getByLabelText('icon 搜索图标'), {
+      target: { value: 'Download' },
     });
-    expect(iconNameInput).toHaveValue('DownloadOutlined');
-    expect(onPatchProps).toHaveBeenCalledTimes(callCountBeforeIconTyping);
-    fireEvent.blur(iconNameInput);
+    expect(onPatchProps).toHaveBeenCalledTimes(callCountBeforeIconSearch);
+    fireEvent.click(within(iconGroup).getByRole('radio', { name: 'DownloadOutlined' }));
     expect(onPatchProps).toHaveBeenLastCalledWith({
       icon: {
         id: 'icon-1',
@@ -408,6 +414,27 @@ describe('SetterPanel/Props contract-driven controls', () => {
     });
 
     fireEvent.click(screen.getByRole('button', { name: '展开icon高级配置' }));
+    const twoToneColorInput = screen.getByLabelText('icon 双色颜色');
+    expect(screen.getByLabelText('icon 双色颜色选择器')).toHaveValue('#1677ff');
+    fireEvent.change(twoToneColorInput, { target: { value: '#ff4d4f' } });
+    fireEvent.blur(twoToneColorInput);
+    expect(onPatchProps).toHaveBeenLastCalledWith({
+      icon: {
+        id: 'icon-1',
+        component: 'Icon',
+        props: { name: 'DownloadOutlined', twoToneColor: '#ff4d4f' },
+      },
+    });
+
+    fireEvent.click(screen.getByLabelText('icon 清除双色颜色'));
+    expect(onPatchProps).toHaveBeenLastCalledWith({
+      icon: {
+        id: 'icon-1',
+        component: 'Icon',
+        props: { name: 'DownloadOutlined' },
+      },
+    });
+
     fireEvent.click(screen.getByLabelText('icon 旋转动画'));
     expect(onPatchProps).toHaveBeenLastCalledWith({
       icon: {
@@ -419,6 +446,43 @@ describe('SetterPanel/Props contract-driven controls', () => {
 
     fireEvent.click(screen.getByRole('switch', { name: '启用icon' }));
     expect(onPatchProps).toHaveBeenLastCalledWith({ icon: undefined });
+  });
+
+  it('Button icon 选择支持按图标风格分类', () => {
+    const onPatchProps = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'btn-icon-style',
+      component: 'Button',
+      props: {
+        icon: { id: 'icon-style-1', component: 'Icon', props: { name: 'SearchOutlined' } },
+      },
+      children: '提交',
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={buttonContract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+      />,
+    );
+
+    expandSetterGroup('图标');
+
+    const styleGroup = screen.getByRole('radiogroup', { name: 'icon 图标风格' });
+    fireEvent.click(within(styleGroup).getByRole('radio', { name: '双色风格' }));
+
+    const iconGroup = screen.getByRole('radiogroup', { name: 'icon 图标名称' });
+    fireEvent.click(within(iconGroup).getByRole('radio', { name: 'EditTwoTone' }));
+
+    expect(onPatchProps).toHaveBeenLastCalledWith({
+      icon: {
+        id: 'icon-style-1',
+        component: 'Icon',
+        props: { name: 'EditTwoTone' },
+      },
+    });
   });
 
   it('Icon 组件契约支持图标名称和旋转配置', () => {

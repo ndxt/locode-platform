@@ -647,6 +647,16 @@
   "iconSetter": {
     "name": "Icon Name",
     "namePlaceholder": "e.g. SearchOutlined",
+    "search": "Search Icon",
+    "searchPlaceholder": "Search or enter icon name...",
+    "selected": "Current Icon",
+    "empty": "No matching icons",
+    "style": "Icon Style",
+    "styles": {
+      "Outlined": "Outlined",
+      "Filled": "Filled",
+      "TwoTone": "Two-tone"
+    },
     "nodeDescription": "Button icon node configuration",
     "nameDescription": "Ant Design icon name, for example SearchOutlined",
     "spin": "Spin",
@@ -654,6 +664,8 @@
     "rotate": "Rotate",
     "rotateDescription": "Icon rotation angle in degrees",
     "twoToneColor": "Two Tone Color",
+    "twoToneColorPicker": "Two Tone Color Picker",
+    "clearTwoToneColor": "Clear Two Tone Color",
     "twoToneColorDescription": "Theme color for two-tone icons"
   },
   "validation": {
@@ -749,7 +761,8 @@
   },
   "common": {
     "reset": "Reset",
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "clear": "Clear"
   },
   "typedValue": {
     "kind": "Value Type",

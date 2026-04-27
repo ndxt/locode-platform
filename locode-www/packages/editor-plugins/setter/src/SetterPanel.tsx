@@ -4145,6 +4145,289 @@ function toTableColumn(row: CompactObjectListRow): ColumnSchema {
 }
 
 const DEFAULT_BUTTON_ICON_NAME = 'SearchOutlined';
+const DEFAULT_ICON_COLOR = '#1677ff';
+type ButtonIconStyle = 'Outlined' | 'Filled' | 'TwoTone';
+
+const BUTTON_ICON_STYLES: ButtonIconStyle[] = ['Outlined', 'Filled', 'TwoTone'];
+const BUTTON_ICON_DEFAULT_NAMES: Record<ButtonIconStyle, string[]> = {
+  Outlined: [
+    'SearchOutlined',
+    'PlusOutlined',
+    'EditOutlined',
+    'DeleteOutlined',
+    'SaveOutlined',
+    'DownloadOutlined',
+    'UploadOutlined',
+    'ReloadOutlined',
+    'SyncOutlined',
+    'SettingOutlined',
+    'UserOutlined',
+    'TeamOutlined',
+    'LockOutlined',
+    'UnlockOutlined',
+    'CheckOutlined',
+    'CloseOutlined',
+    'ArrowLeftOutlined',
+    'ArrowRightOutlined',
+    'UpOutlined',
+    'DownOutlined',
+    'PlayCircleOutlined',
+    'PauseCircleOutlined',
+    'EyeOutlined',
+    'ExportOutlined',
+    'ImportOutlined',
+    'FilterOutlined',
+    'CalendarOutlined',
+    'ClockCircleOutlined',
+    'InfoCircleOutlined',
+    'QuestionCircleOutlined',
+    'ExclamationCircleOutlined',
+    'CheckCircleOutlined',
+    'CloseCircleOutlined',
+    'WarningOutlined',
+    'HomeOutlined',
+    'MenuOutlined',
+    'MoreOutlined',
+    'CopyOutlined',
+    'ShareAltOutlined',
+    'HeartOutlined',
+    'StarOutlined',
+    'BellOutlined',
+    'MailOutlined',
+    'PhoneOutlined',
+    'PrinterOutlined',
+    'FileOutlined',
+    'FolderOutlined',
+    'ShoppingCartOutlined',
+    'AppstoreOutlined',
+    'DashboardOutlined',
+    'CloudOutlined',
+    'DatabaseOutlined',
+    'ToolOutlined',
+    'SafetyOutlined',
+    'ThunderboltOutlined',
+    'SmileOutlined',
+    'LikeOutlined',
+    'DislikeOutlined',
+    'MessageOutlined',
+    'NotificationOutlined',
+    'EnvironmentOutlined',
+  ],
+  Filled: [
+    'EditFilled',
+    'DeleteFilled',
+    'SaveFilled',
+    'SettingFilled',
+    'LockFilled',
+    'UnlockFilled',
+    'PlayCircleFilled',
+    'PauseCircleFilled',
+    'EyeFilled',
+    'FilterFilled',
+    'CalendarFilled',
+    'ClockCircleFilled',
+    'InfoCircleFilled',
+    'QuestionCircleFilled',
+    'ExclamationCircleFilled',
+    'CheckCircleFilled',
+    'CloseCircleFilled',
+    'WarningFilled',
+    'HomeFilled',
+    'CopyFilled',
+    'HeartFilled',
+    'StarFilled',
+    'BellFilled',
+    'MailFilled',
+    'PhoneFilled',
+    'PrinterFilled',
+    'FileFilled',
+    'FolderFilled',
+    'AppstoreFilled',
+    'DashboardFilled',
+    'CloudFilled',
+    'DatabaseFilled',
+    'ToolFilled',
+    'ThunderboltFilled',
+    'SmileFilled',
+    'LikeFilled',
+    'DislikeFilled',
+    'MessageFilled',
+    'NotificationFilled',
+    'EnvironmentFilled',
+  ],
+  TwoTone: [
+    'EditTwoTone',
+    'DeleteTwoTone',
+    'SaveTwoTone',
+    'SettingTwoTone',
+    'LockTwoTone',
+    'UnlockTwoTone',
+    'PlayCircleTwoTone',
+    'PauseCircleTwoTone',
+    'EyeTwoTone',
+    'FilterTwoTone',
+    'CalendarTwoTone',
+    'ClockCircleTwoTone',
+    'InfoCircleTwoTone',
+    'QuestionCircleTwoTone',
+    'ExclamationCircleTwoTone',
+    'CheckCircleTwoTone',
+    'CloseCircleTwoTone',
+    'WarningTwoTone',
+    'HomeTwoTone',
+    'CopyTwoTone',
+    'HeartTwoTone',
+    'StarTwoTone',
+    'BellTwoTone',
+    'MailTwoTone',
+    'PhoneTwoTone',
+    'PrinterTwoTone',
+    'FileTwoTone',
+    'FolderTwoTone',
+    'AppstoreTwoTone',
+    'DashboardTwoTone',
+    'CloudTwoTone',
+    'DatabaseTwoTone',
+    'ToolTwoTone',
+    'ThunderboltTwoTone',
+    'SmileTwoTone',
+    'LikeTwoTone',
+    'DislikeTwoTone',
+    'MessageTwoTone',
+    'NotificationTwoTone',
+    'EnvironmentTwoTone',
+  ],
+};
+const BUTTON_ICON_FALLBACK_NAMES = Array.from(
+  new Set([
+    ...antdIconNameOptions,
+    ...BUTTON_ICON_DEFAULT_NAMES.Outlined,
+    ...BUTTON_ICON_DEFAULT_NAMES.Filled,
+    ...BUTTON_ICON_DEFAULT_NAMES.TwoTone,
+  ]),
+);
+const BUTTON_ICON_SEARCH_LIMIT = 96;
+const ICON_COLOR_PRESETS = [
+  '#1677ff',
+  '#4096ff',
+  '#52c41a',
+  '#faad14',
+  '#ff4d4f',
+  '#722ed1',
+  '#13c2c2',
+  '#eb2f96',
+];
+
+type AntdIconPreviewProps = {
+  className?: string | undefined;
+  style?: React.CSSProperties | undefined;
+  spin?: boolean | undefined;
+  rotate?: number | undefined;
+  twoToneColor?: string | undefined;
+};
+type AntdIconComponentMap = Record<string, React.ComponentType<AntdIconPreviewProps>>;
+
+let cachedAntdIconComponents: AntdIconComponentMap | undefined;
+let antDesignIconComponentsPromise: Promise<AntdIconComponentMap> | undefined;
+
+function loadAntDesignIconComponents(): Promise<AntdIconComponentMap> {
+  if (cachedAntdIconComponents) {
+    return Promise.resolve(cachedAntdIconComponents);
+  }
+  antDesignIconComponentsPromise ??= import('@ant-design/icons').then((module) => {
+    cachedAntdIconComponents = module as unknown as AntdIconComponentMap;
+    return cachedAntdIconComponents;
+  });
+  return antDesignIconComponentsPromise;
+}
+
+function useAntDesignIconComponents(enabled: boolean): AntdIconComponentMap | undefined {
+  const [components, setComponents] = useState(cachedAntdIconComponents);
+
+  useEffect(() => {
+    if (!enabled || components) {
+      return undefined;
+    }
+    let mounted = true;
+    void loadAntDesignIconComponents().then((loadedComponents) => {
+      if (mounted) {
+        setComponents(loadedComponents);
+      }
+    });
+    return () => {
+      mounted = false;
+    };
+  }, [components, enabled]);
+
+  return components;
+}
+
+function getIconColorPickerValue(value: string): string {
+  const trimmed = value.trim();
+  return /^#[0-9a-fA-F]{6}$/.test(trimmed) ? trimmed : DEFAULT_ICON_COLOR;
+}
+
+function getButtonIconStyle(name: string): ButtonIconStyle {
+  if (name.endsWith('Filled')) {
+    return 'Filled';
+  }
+  if (name.endsWith('TwoTone')) {
+    return 'TwoTone';
+  }
+  return 'Outlined';
+}
+
+function isButtonIconName(name: string): boolean {
+  return BUTTON_ICON_STYLES.some((style) => name.endsWith(style));
+}
+
+function getButtonIconChoices(
+  iconName: string,
+  searchText: string,
+  iconStyle: ButtonIconStyle,
+  fullIconNames?: string[] | undefined,
+): string[] {
+  const lowerSearchText = searchText.trim().toLowerCase();
+  const sourceNames = fullIconNames ?? BUTTON_ICON_FALLBACK_NAMES;
+  if (lowerSearchText) {
+    return sourceNames
+      .filter(
+        (option) => option.endsWith(iconStyle) && option.toLowerCase().includes(lowerSearchText),
+      )
+      .slice(0, BUTTON_ICON_SEARCH_LIMIT);
+  }
+
+  const defaultNames = BUTTON_ICON_DEFAULT_NAMES[iconStyle];
+  const uniqueNames = new Set([
+    ...(iconName.endsWith(iconStyle) ? [iconName] : []),
+    ...defaultNames,
+  ]);
+  return Array.from(uniqueNames);
+}
+
+function AntdIconPreview({
+  components,
+  name,
+  color,
+  className,
+}: {
+  components?: AntdIconComponentMap | undefined;
+  name: string;
+  color?: string | undefined;
+  className?: string | undefined;
+}) {
+  const IconComponent = components?.[name] ?? components?.[DEFAULT_BUTTON_ICON_NAME];
+  if (!IconComponent) {
+    return <Box size={16} className={className} />;
+  }
+  return (
+    <IconComponent
+      className={className}
+      style={color ? { color } : undefined}
+      twoToneColor={color || undefined}
+    />
+  );
+}
 
 function getButtonIconProps(value: unknown): Record<string, unknown> {
   if (!isRecord(value) || !isRecord(value.props)) {
@@ -4204,13 +4487,24 @@ function ButtonIconField({
       : '';
   const twoToneColorValue =
     typeof iconProps.twoToneColor === 'string' ? iconProps.twoToneColor : '';
-  const datalistId = `${label}-icon-options`;
   const [iconNameDraft, setIconNameDraft] = useState(iconName);
+  const [iconSearch, setIconSearch] = useState('');
+  const [iconStyle, setIconStyle] = useState<ButtonIconStyle>(getButtonIconStyle(iconName));
   const [rotateDraft, setRotateDraft] = useState(rotateValue);
   const [twoToneColorDraft, setTwoToneColorDraft] = useState(twoToneColorValue);
+  const iconComponents = useAntDesignIconComponents(enabled);
+  const fullIconNames = useMemo(
+    () => (iconComponents ? Object.keys(iconComponents).filter(isButtonIconName) : undefined),
+    [iconComponents],
+  );
+  const visibleIconOptions = useMemo(
+    () => getButtonIconChoices(iconName, iconSearch, iconStyle, fullIconNames),
+    [fullIconNames, iconName, iconSearch, iconStyle],
+  );
 
   useEffect(() => {
     setIconNameDraft(iconName);
+    setIconStyle(getButtonIconStyle(iconName));
     setRotateDraft(rotateValue);
     setTwoToneColorDraft(twoToneColorValue);
   }, [iconName, rotateValue, twoToneColorValue]);
@@ -4225,9 +4519,10 @@ function ButtonIconField({
       }),
     );
   };
-  const commitIconNameDraft = () => {
-    const nextName = iconNameDraft.trim() || DEFAULT_BUTTON_ICON_NAME;
+  const commitIconName = (nextValue: string) => {
+    const nextName = nextValue.trim() || DEFAULT_BUTTON_ICON_NAME;
     setIconNameDraft(nextName);
+    setIconSearch('');
     if (nextName !== iconName) {
       commitIconPatch({ name: nextName });
     }
@@ -4239,9 +4534,16 @@ function ButtonIconField({
     }
   };
   const commitTwoToneColorDraft = () => {
-    if (twoToneColorDraft !== twoToneColorValue) {
-      commitIconPatch({ twoToneColor: twoToneColorDraft });
+    const nextColor = twoToneColorDraft.trim();
+    setTwoToneColorDraft(nextColor);
+    if (nextColor !== twoToneColorValue) {
+      commitIconPatch({ twoToneColor: nextColor });
     }
+  };
+  const commitTwoToneColor = (nextColor: string) => {
+    const normalizedColor = nextColor.trim();
+    setTwoToneColorDraft(normalizedColor);
+    commitIconPatch({ twoToneColor: normalizedColor });
   };
   const renderIconHelp = (descriptionKey: string) => (
     <span
@@ -4294,31 +4596,118 @@ function ButtonIconField({
 
       {enabled ? (
         <>
-          <label className="flex min-w-0 flex-col gap-1">
-            <span className="flex min-w-0 items-center gap-1 text-[10px] leading-3 text-text-secondary">
+          <div className="flex min-w-0 flex-col gap-1">
+            <div className="flex min-w-0 items-center gap-1 text-[10px] leading-3 text-text-secondary">
               <span className="truncate">{t('iconSetter.name')}</span>
               {renderIconHelp('nameDescription')}
-            </span>
-            <input
-              aria-label={`${label} ${t('iconSetter.name')}`}
-              list={datalistId}
-              value={iconNameDraft}
-              placeholder={t('iconSetter.namePlaceholder')}
-              onChange={(event) => setIconNameDraft(event.target.value)}
-              onBlur={commitIconNameDraft}
-              onKeyDown={(event) => {
-                if (event.key === 'Enter') {
-                  commitIconNameDraft();
-                }
-              }}
-              className={`${SETTER_TEXT_CONTROL_CLASS} w-full min-w-0 border-border-ide focus:border-primary/50 focus:ring-primary/20`}
-            />
-            <datalist id={datalistId}>
-              {antdIconNameOptions.map((option) => (
-                <option key={option} value={option} />
-              ))}
-            </datalist>
-          </label>
+            </div>
+            <div className="flex min-w-0 flex-col gap-1 rounded border border-border-ide bg-bg-sidebar p-1.5">
+              <div className="flex min-w-0 items-center gap-1.5 rounded border border-border-ide/70 bg-bg-canvas px-2 py-1">
+                <span className="flex size-7 shrink-0 items-center justify-center rounded border border-primary/20 bg-primary/10 text-primary">
+                  <AntdIconPreview
+                    components={iconComponents}
+                    name={iconNameDraft}
+                    color={twoToneColorDraft || undefined}
+                    className="text-[16px]"
+                  />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[9.5px] leading-3 text-text-muted">
+                    {t('iconSetter.selected')}
+                  </span>
+                  <span className="block truncate text-[11px] leading-4 text-text-primary">
+                    {iconNameDraft}
+                  </span>
+                </span>
+              </div>
+              <div className="relative min-w-0">
+                <Search
+                  size={12}
+                  className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-text-muted"
+                />
+                <input
+                  aria-label={`${label} ${t('iconSetter.search')}`}
+                  value={iconSearch}
+                  placeholder={t('iconSetter.searchPlaceholder')}
+                  onChange={(event) => setIconSearch(event.target.value)}
+                  onKeyDown={(event) => {
+                    if (event.key === 'Enter') {
+                      commitIconName(iconSearch);
+                    }
+                  }}
+                  className={`${SETTER_TEXT_CONTROL_CLASS} w-full min-w-0 border-border-ide pl-7 focus:border-primary/50 focus:ring-primary/20`}
+                />
+              </div>
+              <div
+                role="radiogroup"
+                aria-label={`${label} ${t('iconSetter.style')}`}
+                className="grid grid-cols-3 gap-1"
+              >
+                {BUTTON_ICON_STYLES.map((style) => {
+                  const selected = iconStyle === style;
+                  return (
+                    <button
+                      key={style}
+                      type="button"
+                      role="radio"
+                      aria-checked={selected}
+                      aria-label={t(`iconSetter.styles.${style}`)}
+                      title={t(`iconSetter.styles.${style}`)}
+                      className={`h-6 rounded border px-1.5 text-[10px] leading-none transition-colors ${
+                        selected
+                          ? 'border-primary bg-primary text-white shadow-sm'
+                          : 'border-border-ide bg-bg-canvas text-text-secondary hover:border-primary/60 hover:text-primary'
+                      }`}
+                      onClick={() => {
+                        setIconStyle(style);
+                        setIconSearch('');
+                      }}
+                    >
+                      {t(`iconSetter.styles.${style}`)}
+                    </button>
+                  );
+                })}
+              </div>
+              <div
+                role="radiogroup"
+                aria-label={`${label} ${t('iconSetter.name')}`}
+                className="grid grid-cols-8 gap-0.5"
+              >
+                {visibleIconOptions.length > 0 ? (
+                  visibleIconOptions.map((option) => {
+                    const selected = option === iconNameDraft;
+                    return (
+                      <button
+                        key={option}
+                        type="button"
+                        role="radio"
+                        aria-checked={selected}
+                        aria-label={option}
+                        title={option}
+                        className={`flex size-7 min-w-0 items-center justify-center rounded border transition-colors ${
+                          selected
+                            ? 'border-primary bg-primary text-white shadow-sm'
+                            : 'border-border-ide bg-bg-canvas text-text-primary hover:border-primary/60 hover:text-primary'
+                        }`}
+                        onClick={() => commitIconName(option)}
+                      >
+                        <AntdIconPreview
+                          components={iconComponents}
+                          name={option}
+                          color={twoToneColorDraft || undefined}
+                          className="text-[15px]"
+                        />
+                      </button>
+                    );
+                  })
+                ) : (
+                  <span className="col-span-4 rounded border border-dashed border-border-ide px-2 py-3 text-center text-[10px] text-text-muted">
+                    {t('iconSetter.empty')}
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
 
           <button
             type="button"
@@ -4373,25 +4762,60 @@ function ButtonIconField({
                   className={`${SETTER_TEXT_CONTROL_CLASS} w-full min-w-0 border-border-ide focus:border-primary/50 focus:ring-primary/20`}
                 />
               </label>
-              <label className="col-span-2 flex min-w-0 flex-col gap-1">
+              <div className="col-span-2 flex min-w-0 flex-col gap-1">
                 <span className="flex min-w-0 items-center gap-1 text-[10px] leading-3 text-text-secondary">
                   <span className="truncate">{t('iconSetter.twoToneColor')}</span>
                   {renderIconHelp('twoToneColorDescription')}
                 </span>
-                <input
-                  aria-label={`${label} ${t('iconSetter.twoToneColor')}`}
-                  value={twoToneColorDraft}
-                  placeholder="#1677ff"
-                  onChange={(event) => setTwoToneColorDraft(event.target.value)}
-                  onBlur={commitTwoToneColorDraft}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Enter') {
-                      commitTwoToneColorDraft();
-                    }
-                  }}
-                  className={`${SETTER_TEXT_CONTROL_CLASS} w-full min-w-0 border-border-ide focus:border-primary/50 focus:ring-primary/20`}
-                />
-              </label>
+                <div className="grid grid-cols-[34px_minmax(0,1fr)_auto] gap-1">
+                  <input
+                    aria-label={`${label} ${t('iconSetter.twoToneColorPicker')}`}
+                    type="color"
+                    value={getIconColorPickerValue(twoToneColorDraft)}
+                    onChange={(event) => commitTwoToneColor(event.target.value)}
+                    className="h-7 w-[34px] cursor-pointer rounded border border-border-ide bg-bg-canvas p-0.5"
+                  />
+                  <input
+                    aria-label={`${label} ${t('iconSetter.twoToneColor')}`}
+                    value={twoToneColorDraft}
+                    placeholder="#1677ff"
+                    onChange={(event) => setTwoToneColorDraft(event.target.value)}
+                    onBlur={commitTwoToneColorDraft}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter') {
+                        commitTwoToneColorDraft();
+                      }
+                    }}
+                    className={`${SETTER_TEXT_CONTROL_CLASS} w-full min-w-0 border-border-ide focus:border-primary/50 focus:ring-primary/20`}
+                  />
+                  <button
+                    type="button"
+                    aria-label={`${label} ${t('iconSetter.clearTwoToneColor')}`}
+                    title={t('iconSetter.clearTwoToneColor')}
+                    className="inline-flex h-7 items-center justify-center rounded border border-border-ide bg-bg-canvas px-2 text-[10px] text-text-secondary hover:border-primary/50 hover:text-primary"
+                    onClick={() => commitTwoToneColor('')}
+                  >
+                    {t('common.clear')}
+                  </button>
+                </div>
+                <div className="flex flex-wrap gap-1">
+                  {ICON_COLOR_PRESETS.map((color) => (
+                    <button
+                      key={color}
+                      type="button"
+                      aria-label={`${label} ${t('iconSetter.twoToneColor')} ${color}`}
+                      title={color}
+                      className={`size-5 rounded-full border transition-transform hover:scale-105 ${
+                        twoToneColorDraft === color
+                          ? 'border-primary ring-2 ring-primary/20'
+                          : 'border-border-ide'
+                      }`}
+                      style={{ backgroundColor: color }}
+                      onClick={() => commitTwoToneColor(color)}
+                    />
+                  ))}
+                </div>
+              </div>
             </div>
           ) : null}
         </>

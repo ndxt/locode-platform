@@ -647,6 +647,16 @@
   "iconSetter": {
     "name": "图标名称",
     "namePlaceholder": "如 SearchOutlined",
+    "search": "搜索图标",
+    "searchPlaceholder": "搜索或输入图标名称...",
+    "selected": "当前图标",
+    "empty": "未找到匹配图标",
+    "style": "图标风格",
+    "styles": {
+      "Outlined": "线框风格",
+      "Filled": "实底风格",
+      "TwoTone": "双色风格"
+    },
     "nodeDescription": "按钮图标节点配置",
     "nameDescription": "Ant Design 图标名称，例如 SearchOutlined",
     "spin": "旋转动画",
@@ -654,6 +664,8 @@
     "rotate": "旋转角度",
     "rotateDescription": "图标旋转角度，单位为度",
     "twoToneColor": "双色颜色",
+    "twoToneColorPicker": "双色颜色选择器",
+    "clearTwoToneColor": "清除双色颜色",
     "twoToneColorDescription": "双色图标的主题色"
   },
   "validation": {
@@ -749,7 +761,8 @@
   },
   "common": {
     "reset": "重置",
-    "cancel": "取消"
+    "cancel": "取消",
+    "clear": "清除"
   },
   "typedValue": {
     "kind": "值类型",
