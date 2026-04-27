@@ -20,7 +20,6 @@ export default function SetApp({ onOk }: SetAppProps) {
 
   const uploadOk = ({ fileId }: UploadOkPayload): void => {
     setFormData((prev) => ({ ...prev, logoFileId: fileId }));
-    debugger;
     formRef.current?.form.setFieldValue('logoFileId', fileId);
   };
 
