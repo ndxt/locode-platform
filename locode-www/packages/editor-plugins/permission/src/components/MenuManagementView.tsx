@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import type { DragEvent } from 'react';
+import type { CSSProperties, DragEvent } from 'react';
 import { Button, Input, InputNumber, Select, Switch, Tabs, message as antdMessage } from 'antd';
 import { getPluginFeedbackAccess, type PluginContext } from '@shenbi/editor-plugin-api';
 import {
@@ -32,7 +32,7 @@ import type { PermissionMenuItem, PermissionMenuOpenMode, PermissionMenuStatus }
 const ROOT_PARENT_ID = '__root__';
 
 type DetailTabKey = 'basic' | 'permission';
-type MenuDropPosition = 'before' | 'inside' | 'after';
+type MenuDropPosition = 'before' | 'after';
 
 interface MenuManagementViewProps {
   context: PluginContext;
@@ -60,8 +60,9 @@ interface MenuTableRow {
 }
 
 interface MenuDropTarget {
-  id: string;
+  targetId: string;
   position: MenuDropPosition;
+  depth: number;
 }
 
 function getDefaultSelectedMenu(): PermissionMenuItem {
@@ -272,15 +273,17 @@ function saveMenuItem(
 function moveMenuItem(
   items: PermissionMenuItem[],
   draggedId: string,
-  targetId: string,
-  position: MenuDropPosition,
+  rows: MenuTableRow[],
+  target: MenuDropTarget,
 ): { items: PermissionMenuItem[]; moved: boolean } {
-  if (draggedId === targetId) {
+  const draggedItem = findPermissionMenu(items, draggedId);
+  if (!draggedItem) {
     return { items, moved: false };
   }
 
-  const draggedItem = findPermissionMenu(items, draggedId);
-  if (!draggedItem || containsMenuItem(draggedItem, targetId)) {
+  const rowsWithoutDragged = rows.filter((row) => !containsMenuItem(draggedItem, row.item.id));
+  const targetIndex = rowsWithoutDragged.findIndex((row) => row.item.id === target.targetId);
+  if (targetIndex < 0) {
     return { items, moved: false };
   }
 
@@ -289,38 +292,48 @@ function moveMenuItem(
     return { items, moved: false };
   }
 
-  const targetItem = findPermissionMenu(removedResult.items, targetId);
-  if (!targetItem) {
-    return { items, moved: false };
+  const boundaryIndex = target.position === 'before' ? targetIndex : targetIndex + 1;
+  let desiredDepth = Math.max(0, target.depth);
+  const maxDepth =
+    boundaryIndex > 0 ? Math.min(rowsWithoutDragged[boundaryIndex - 1]?.depth ?? 0, 8) + 1 : 0;
+  desiredDepth = Math.min(desiredDepth, maxDepth);
+
+  let parentId: string | null = null;
+  while (desiredDepth > 0) {
+    const parentRow = rowsWithoutDragged
+      .slice(0, boundaryIndex)
+      .reverse()
+      .find((row) => row.depth === desiredDepth - 1);
+    if (parentRow && findPermissionMenu(removedResult.items, parentRow.item.id)) {
+      parentId = parentRow.item.id;
+      break;
+    }
+    desiredDepth -= 1;
   }
 
-  if (position === 'inside') {
-    const movedItem = {
-      ...removedResult.removed,
-      parentId: targetItem.id,
-    };
-    return {
-      items: normalizeMenuOrders(insertMenuItem(removedResult.items, targetItem.id, movedItem)),
-      moved: true,
-    };
-  }
-
-  const targetSiblings = targetItem.parentId
-    ? (findPermissionMenu(removedResult.items, targetItem.parentId)?.children ?? [])
+  const nextSibling = rowsWithoutDragged
+    .slice(boundaryIndex)
+    .find((row) => row.depth === desiredDepth && row.item.parentId === parentId);
+  const siblings = parentId
+    ? (findPermissionMenu(removedResult.items, parentId)?.children ?? [])
     : removedResult.items;
-  const targetIndex = targetSiblings.findIndex((item) => item.id === targetId);
-  if (targetIndex < 0) {
+  const insertIndex = nextSibling
+    ? Math.max(
+        0,
+        siblings.findIndex((item) => item.id === nextSibling.item.id),
+      )
+    : siblings.length;
+  if (insertIndex < 0) {
     return { items, moved: false };
   }
 
   const movedItem = {
     ...removedResult.removed,
-    parentId: targetItem.parentId,
+    parentId,
   };
-  const insertIndex = position === 'after' ? targetIndex + 1 : targetIndex;
   return {
     items: normalizeMenuOrders(
-      insertMenuItemAt(removedResult.items, targetItem.parentId, movedItem, insertIndex),
+      insertMenuItemAt(removedResult.items, parentId, movedItem, insertIndex),
     ),
     moved: true,
   };
@@ -423,16 +436,22 @@ function flattenVisibleRows(
   ]);
 }
 
-function resolveMenuDropPosition(event: DragEvent<HTMLElement>): MenuDropPosition {
+function resolveMenuDropTarget(event: DragEvent<HTMLElement>, row: MenuTableRow): MenuDropTarget {
   const rect = event.currentTarget.getBoundingClientRect();
   const ratio = (event.clientY - rect.top) / rect.height;
-  if (ratio < 0.28) {
-    return 'before';
+  const relativeX = event.clientX - rect.left;
+  let depth = row.depth;
+  if (relativeX < row.depth * 18 + 18) {
+    depth = Math.max(0, row.depth - 1);
+  } else if (relativeX > row.depth * 18 + 96) {
+    depth = row.depth + 1;
   }
-  if (ratio > 0.72) {
-    return 'after';
-  }
-  return 'inside';
+
+  return {
+    targetId: row.item.id,
+    position: ratio < 0.5 ? 'before' : 'after',
+    depth,
+  };
 }
 
 function getMenuIcon(item: PermissionMenuItem) {
@@ -474,6 +493,12 @@ export function MenuManagementView({ context }: MenuManagementViewProps) {
     () => buildParentOptions(menus, selectedMenu?.id),
     [menus, selectedMenu?.id],
   );
+  const selectedParentName = useMemo(() => {
+    if (!selectedMenu?.parentId) {
+      return '根菜单';
+    }
+    return findPermissionMenu(menus, selectedMenu.parentId)?.name ?? '根菜单';
+  }, [menus, selectedMenu]);
   const filteredTree = useMemo(() => filterMenuTree(menus, menuKeyword), [menuKeyword, menus]);
   const visibleRows = useMemo(
     () => flattenVisibleRows(filteredTree, expandedIds),
@@ -582,14 +607,14 @@ export function MenuManagementView({ context }: MenuManagementViewProps) {
 
   const handleDropMove = useCallback(
     (target: MenuDropTarget) => {
-      if (!draggedMenuId || draggedMenuId === target.id) {
+      if (!draggedMenuId || draggedMenuId === target.targetId) {
         setDraggedMenuId(null);
         setDropTarget(null);
         return;
       }
 
       const draggedItem = findPermissionMenu(menus, draggedMenuId);
-      const targetItem = findPermissionMenu(menus, target.id);
+      const targetItem = findPermissionMenu(menus, target.targetId);
       if (!draggedItem || !targetItem) {
         setDraggedMenuId(null);
         setDropTarget(null);
@@ -597,13 +622,13 @@ export function MenuManagementView({ context }: MenuManagementViewProps) {
       }
 
       if (containsMenuItem(draggedItem, targetItem.id)) {
-        notifyWarning('不能将菜单拖到自身或自己的下级菜单上。');
+        notifyWarning('不能将菜单拖到自身或自己的下级菜单附近。');
         setDraggedMenuId(null);
         setDropTarget(null);
         return;
       }
 
-      const result = moveMenuItem(menus, draggedMenuId, target.id, target.position);
+      const result = moveMenuItem(menus, draggedMenuId, visibleRows, target);
       if (!result.moved) {
         setDraggedMenuId(null);
         setDropTarget(null);
@@ -611,16 +636,15 @@ export function MenuManagementView({ context }: MenuManagementViewProps) {
       }
 
       setMenus(result.items);
-      if (target.position === 'inside') {
-        setExpandedIds((previous) => new Set(previous).add(target.id));
+      const movedItem = findPermissionMenu(result.items, draggedMenuId);
+      if (movedItem?.parentId) {
+        setExpandedIds((previous) => new Set(previous).add(movedItem.parentId ?? ''));
       }
       setDraggedMenuId(null);
       setDropTarget(null);
-      notifySuccess(
-        target.position === 'inside' ? '已移动为目标菜单的子菜单。' : '已更新菜单排序。',
-      );
+      notifySuccess('已移动菜单位置。');
     },
-    [draggedMenuId, menus, notifySuccess, notifyWarning],
+    [draggedMenuId, menus, notifySuccess, notifyWarning, visibleRows],
   );
 
   const handleSaveDraft = useCallback(() => {
@@ -682,11 +706,19 @@ export function MenuManagementView({ context }: MenuManagementViewProps) {
             </div>
             <div className="permission-menu-table__body">
               {visibleRows.map(({ item, depth }) => {
+                const row = { item, depth };
                 const Icon = getMenuIcon(item);
                 const isExpanded = expandedIds.has(item.id);
                 const hasChildren = Boolean(item.children?.length);
                 const isSelected = selectedMenu?.id === item.id;
-                const activeDropPosition = dropTarget?.id === item.id ? dropTarget.position : null;
+                const activeDropPosition =
+                  dropTarget?.targetId === item.id ? dropTarget.position : null;
+                const rowStyle =
+                  activeDropPosition && dropTarget
+                    ? ({
+                        '--permission-drop-indent': `${dropTarget.depth * 18 + 10}px`,
+                      } as CSSProperties)
+                    : undefined;
 
                 return (
                   <div
@@ -698,8 +730,14 @@ export function MenuManagementView({ context }: MenuManagementViewProps) {
                         ? `permission-menu-table__row--drop-${activeDropPosition}`
                         : ''
                     } ${draggedMenuId === item.id ? 'permission-menu-table__row--dragging' : ''}`}
+                    style={rowStyle}
                     draggable
                     onDragStart={(event) => {
+                      if (menuKeyword.trim()) {
+                        event.preventDefault();
+                        notifyWarning('请清空搜索后再拖拽调整菜单位置。');
+                        return;
+                      }
                       event.dataTransfer.effectAllowed = 'move';
                       event.dataTransfer.setData('text/plain', item.id);
                       setDraggedMenuId(item.id);
@@ -710,20 +748,16 @@ export function MenuManagementView({ context }: MenuManagementViewProps) {
                       }
                       event.preventDefault();
                       event.dataTransfer.dropEffect = 'move';
-                      setDropTarget({
-                        id: item.id,
-                        position: resolveMenuDropPosition(event),
-                      });
+                      setDropTarget(resolveMenuDropTarget(event, row));
                     }}
                     onDragLeave={() => {
-                      setDropTarget((previous) => (previous?.id === item.id ? null : previous));
+                      setDropTarget((previous) =>
+                        previous?.targetId === item.id ? null : previous,
+                      );
                     }}
                     onDrop={(event) => {
                       event.preventDefault();
-                      handleDropMove({
-                        id: item.id,
-                        position: resolveMenuDropPosition(event),
-                      });
+                      handleDropMove(resolveMenuDropTarget(event, row));
                     }}
                     onDragEnd={() => {
                       setDraggedMenuId(null);
@@ -837,8 +871,29 @@ export function MenuManagementView({ context }: MenuManagementViewProps) {
         </div>
 
         <div className="permission-menu-detail">
-          <div className="permission-section-title">
-            <span>菜单详情</span>
+          <div className="permission-menu-detail__summary">
+            {selectedMenu ? (
+              <>
+                <div className="permission-menu-detail__summary-main">
+                  <div className="permission-menu-detail__summary-title">
+                    <span>{selectedMenu.name}</span>
+                    <span className={`permission-status permission-status--${selectedMenu.status}`}>
+                      {STATUS_LABELS[selectedMenu.status]}
+                    </span>
+                  </div>
+                  <div className="permission-menu-detail__summary-note">
+                    {selectedMenu.remark || '暂无备注'}
+                  </div>
+                </div>
+                <div className="permission-menu-detail__summary-meta">
+                  <span>上级：{selectedParentName}</span>
+                  <span>路由：{selectedMenu.route || '-'}</span>
+                  <span>权限：{selectedMenu.permission || '-'}</span>
+                </div>
+              </>
+            ) : (
+              <span className="permission-menu-detail__summary-empty">暂无选中菜单</span>
+            )}
           </div>
           <Tabs
             activeKey={activeDetailTab}
