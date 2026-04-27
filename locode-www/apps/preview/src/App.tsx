@@ -927,6 +927,7 @@ export function PreviewShellApp({
           onSelectNode: canvasState.selectTreeNode,
           ...(canvasState.selectedNodeId ? { selectedNodeId: canvasState.selectedNodeId } : {}),
           onInsertComponent: canvasState.handleInsertComponent,
+          onInsertComponentPreset: canvasState.handleInsertComponentPreset,
           onEnterSubview: canvasState.enterSubview,
         }}
         inspectorProps={{
@@ -937,6 +938,7 @@ export function PreviewShellApp({
           onPatchColumns: canvasState.patchSelectedNode.columns,
           onPatchStyle: canvasState.patchSelectedNode.style,
           onPatchEvents: canvasState.patchSelectedNode.events,
+          onPatchEventMeta: canvasState.patchSelectedNode.eventMeta,
           onPatchLogic: canvasState.patchSelectedNode.logic,
         }}
         plugins={plugins}
@@ -1036,7 +1038,7 @@ export function PreviewShellApp({
             isDirty={workspaceState.isDirty}
             isSaving={Boolean(
               workspaceState.tabSnapshot.activeTabId &&
-                workspaceState.savingFileIds.has(workspaceState.tabSnapshot.activeTabId),
+              workspaceState.savingFileIds.has(workspaceState.tabSnapshot.activeTabId),
             )}
             canUndo={workspaceState.canUndo}
             canRedo={workspaceState.canRedo}

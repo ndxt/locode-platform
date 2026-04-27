@@ -127,6 +127,7 @@ interface SidebarTabCommandsContext {
   onInsertComponent?: ((componentType: string) => void) | undefined;
   onStartDragComponent?: ((componentType: string) => void) | undefined;
   onEndDragComponent?: (() => void) | undefined;
+  pagePanelOpenMethodRequest?: PagePanelOpenMethodRequest | undefined;
 }
 
 interface SidebarTabEnvironmentContext extends PluginEnvironmentContext {
@@ -148,6 +149,7 @@ export interface SidebarTabRenderContext {
 
 interface LabeledRenderContribution<TContext> extends OrderedContribution {
   label: string;
+  icon?: React.ComponentType<ActivityBarItemIconProps>;
   allowOverflow?: boolean;
   badgeCount?: (context: TContext) => number | undefined;
   render: (context: TContext) => React.ReactNode;
@@ -165,6 +167,7 @@ export interface FileContextPanelContribution extends LabeledRenderContribution<
 interface InspectorTabSelectionContext {
   selectedNode?: SchemaNode;
   contract?: ComponentContract;
+  selectedNodeTreeId?: string | undefined;
 }
 
 interface InspectorTabEditingContext {
@@ -173,7 +176,27 @@ interface InspectorTabEditingContext {
   onPatchColumns?: ((columns: unknown[]) => void) | undefined;
   onPatchStyle?: ((patch: Record<string, unknown>) => void) | undefined;
   onPatchEvents?: ((patch: Record<string, unknown>) => void) | undefined;
+  onPatchEventMeta?: ((patch: Record<string, unknown>) => void) | undefined;
   onPatchLogic?: ((patch: Record<string, unknown>) => void) | undefined;
+}
+
+export type EventAssistNavigateTarget =
+  | { type: 'subview'; treeId: string }
+  | { type: 'method'; name: string };
+
+export interface EventAssistOpenRequest {
+  eventName: string;
+  requestId: number;
+}
+
+export interface PagePanelOpenMethodRequest {
+  name: string;
+  requestId: number;
+}
+
+interface InspectorTabCommandsContext {
+  onEventAssistNavigate?: ((target: EventAssistNavigateTarget) => void) | undefined;
+  eventAssistOpenRequest?: EventAssistOpenRequest | undefined;
 }
 
 export interface InspectorTabRenderContext {
@@ -181,6 +204,7 @@ export interface InspectorTabRenderContext {
   document?: SidebarTabDocumentContext;
   selection: InspectorTabSelectionContext;
   editing: InspectorTabEditingContext;
+  commands?: InspectorTabCommandsContext | undefined;
   environment?: PluginEnvironmentContext | undefined;
 }
 

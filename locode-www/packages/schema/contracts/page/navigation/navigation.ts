@@ -5,16 +5,26 @@ import {
   type ComponentContract,
 } from '../../../types/contract';
 
+export const paginationPlacementOptions = [
+  { value: 'topStart', label: '左', groupLabel: '上方' },
+  { value: 'topCenter', label: '中', groupLabel: '上方' },
+  { value: 'topEnd', label: '右', groupLabel: '上方' },
+  { value: 'bottomStart', label: '左', groupLabel: '下方' },
+  { value: 'bottomCenter', label: '中', groupLabel: '下方' },
+  { value: 'bottomEnd', label: '右', groupLabel: '下方' },
+  { value: 'none', label: 'none', groupLabel: '不显示' },
+];
+
 export const paginationShape: Record<string, ContractProp> = {
   current: {
     type: 'number',
     allowExpression: true,
     description: '当前页数',
   },
-  defaultCurrent: {
+  pageSize: {
     type: 'number',
-    default: 1,
-    description: '默认的当前页数',
+    allowExpression: true,
+    description: '每页条数',
   },
   total: {
     type: 'number',
@@ -22,24 +32,41 @@ export const paginationShape: Record<string, ContractProp> = {
     allowExpression: true,
     description: '数据总数',
   },
-  pageSize: {
+  defaultCurrent: {
     type: 'number',
-    allowExpression: true,
-    description: '每页条数',
+    default: 1,
+    description: '默认的当前页数',
   },
   defaultPageSize: {
     type: 'number',
     default: 10,
     description: '默认的每页条数',
   },
+  align: {
+    type: 'enum',
+    enum: ['start', 'center', 'end'],
+    allowExpression: true,
+    description: '对齐方式',
+  },
+  placement: {
+    type: 'array',
+    default: ['bottomEnd'],
+    enum: paginationPlacementOptions,
+    allowExpression: true,
+    setter: { type: 'enumList', enumListSelectionMode: 'singlePerGroup' },
+    description: '表格分页显示位置',
+  },
   pageSizeOptions: {
     type: 'array',
     default: [10, 20, 50, 100],
     allowExpression: true,
+    dependsOn: { field: 'showSizeChanger', op: 'ne', value: false },
+    resetOnHidden: 'remove',
     description: '指定每页可以显示多少条',
   },
   showSizeChanger: {
     type: 'boolean',
+    default: false,
     allowExpression: true,
     description: '是否展示 pageSize 切换器',
   },
@@ -48,9 +75,23 @@ export const paginationShape: Record<string, ContractProp> = {
     allowExpression: true,
     description: '是否可以快速跳转至某页',
   },
-  showTotal: {
-    type: 'function',
-    description: '用于显示数据总量和当前数据顺序',
+  hideOnSinglePage: {
+    type: 'boolean',
+    default: false,
+    allowExpression: true,
+    description: '只有一页时是否隐藏分页器',
+  },
+  showLessItems: {
+    type: 'boolean',
+    default: false,
+    allowExpression: true,
+    description: '是否显示较少页面内容',
+  },
+  showTitle: {
+    type: 'boolean',
+    default: true,
+    allowExpression: true,
+    description: '是否显示原生 tooltip 页码提示',
   },
   simple: {
     type: 'any',
@@ -59,9 +100,9 @@ export const paginationShape: Record<string, ContractProp> = {
   },
   size: {
     type: 'enum',
-    enum: ['default', 'small'],
+    enum: ['large', 'medium', 'small'],
     allowExpression: true,
-    description: '当为 small 时，是小尺寸分页',
+    description: '分页组件尺寸',
   },
   disabled: {
     type: 'boolean',
@@ -69,17 +110,34 @@ export const paginationShape: Record<string, ContractProp> = {
     allowExpression: true,
     description: '是否禁用',
   },
-  hideOnSinglePage: {
+  responsive: {
     type: 'boolean',
-    default: false,
     allowExpression: true,
-    description: '只有一页时是否隐藏分页器',
+    description: '当 size 未指定时，根据屏幕宽度自动调整尺寸',
   },
-  align: {
-    type: 'enum',
-    enum: ['start', 'center', 'end'],
+  totalBoundaryShowSizeChanger: {
+    type: 'number',
+    default: 50,
     allowExpression: true,
-    description: '对齐方式',
+    description: '当 total 大于该值时 showSizeChanger 默认为 true',
+  },
+  showTotal: {
+    type: 'function',
+    description: '用于显示数据总量和当前数据顺序',
+  },
+  itemRender: {
+    type: 'function',
+    description: '自定义页码结构',
+  },
+  classNames: {
+    type: 'any',
+    allowExpression: true,
+    description: '自定义组件内部语义化结构的类名',
+  },
+  styles: {
+    type: 'any',
+    allowExpression: true,
+    description: '自定义组件内部语义化结构的内联样式',
   },
 };
 

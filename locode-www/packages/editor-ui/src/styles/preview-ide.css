@@ -312,6 +312,23 @@ body {
   background-color: var(--bg-canvas);
 }
 
+.shenbi-setter-panel {
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.shenbi-setter-panel :where(input, select, textarea, button) {
+  font-family: inherit;
+  font-size: 12px;
+  line-height: 16px;
+}
+
+/* Keep primary-filled controls readable even when component-local button styles set text color. */
+:where(button, [role='button'], [role='radio'], [role='switch']).bg-primary,
+:where(button, [role='button'], [role='radio'], [role='switch']).bg-primary:hover {
+  color: var(--color-text-inverse);
+}
+
 /* Scrollbar Styles */
 ::-webkit-scrollbar {
   width: 10px;

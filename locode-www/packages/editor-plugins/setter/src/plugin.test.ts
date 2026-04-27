@@ -8,9 +8,16 @@ describe('createSetterPlugin', () => {
     expect(plugin.id).toBe('shenbi.plugin.setter');
     expect(plugin.contributes?.inspectorTabs?.map((tab) => tab.id)).toEqual([
       'props',
-      'style',
       'events',
       'logic',
+      'style',
     ]);
+    expect(plugin.contributes?.inspectorTabs?.map((tab) => tab.label)).toEqual([
+      '属性',
+      '事件',
+      '高级',
+      '样式',
+    ]);
+    expect(plugin.contributes?.inspectorTabs?.every((tab) => tab.icon)).toBe(true);
   });
 });

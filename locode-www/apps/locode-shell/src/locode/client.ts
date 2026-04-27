@@ -22,13 +22,71 @@ export function resolveLocodeApiPrefix(isProduction = isLocodeProductionEnvironm
 }
 
 const LOCODE_AUTH_REQUIRED_EVENT = 'locode-auth-required';
+const LOCODE_CACHE_KEY = 'locode2_store';
+const LOCODE_AUTH_CACHE_KEYS = ['accessToken', 'user', 'loginInfo', 'bootstrapAuth'] as const;
+const LOCODE_CURRENT_APPLICATION_KEYS = [
+  'applicationId',
+  'appName',
+  'topUnit',
+  'appType',
+  'appStatus',
+] as const;
+
+function pickDefinedFields(
+  source: Record<string, unknown>,
+  keys: readonly string[],
+): Record<string, unknown> {
+  const picked: Record<string, unknown> = {};
+  for (const key of keys) {
+    if (source[key] !== undefined) {
+      picked[key] = source[key];
+    }
+  }
+  return picked;
+}
+
+function compactCurrentApplication(value: unknown): Record<string, unknown> | undefined {
+  if (!isRecord(value)) {
+    return undefined;
+  }
+  const compacted = pickDefinedFields(value, LOCODE_CURRENT_APPLICATION_KEYS);
+  return Object.keys(compacted).length > 0 ? compacted : undefined;
+}
+
+function compactLocodeCache(cache: Record<string, unknown>): Record<string, unknown> {
+  const compacted = pickDefinedFields(cache, LOCODE_AUTH_CACHE_KEYS);
+  const currentApplication = compactCurrentApplication(cache.currentApplication);
+  if (currentApplication) {
+    compacted.currentApplication = currentApplication;
+  }
+  return compacted;
+}
+
+function buildAuthOnlyCache(cache: Record<string, unknown>): Record<string, unknown> {
+  return pickDefinedFields(cache, ['accessToken', 'bootstrapAuth']);
+}
+
+function writeLocodeCache(cache: Record<string, unknown>): void {
+  if (typeof localStorage === 'undefined') {
+    return;
+  }
+
+  for (const candidate of [cache, compactLocodeCache(cache), buildAuthOnlyCache(cache)]) {
+    try {
+      localStorage.setItem(LOCODE_CACHE_KEY, JSON.stringify(candidate));
+      return;
+    } catch {
+      // Try a smaller representation so auth bootstrap never fails on stale oversized cache data.
+    }
+  }
+}
 
 export function getLocodeCache(): Record<string, unknown> {
   if (typeof localStorage === 'undefined') {
     return {};
   }
   try {
-    return JSON.parse(localStorage.getItem('locode2_store') || '{}') as Record<string, unknown>;
+    return JSON.parse(localStorage.getItem(LOCODE_CACHE_KEY) || '{}') as Record<string, unknown>;
   } catch {
     return {};
   }
@@ -39,7 +97,7 @@ export function setLocodeCache(patch: Record<string, unknown>): void {
     return;
   }
   const cache = getLocodeCache();
-  localStorage.setItem('locode2_store', JSON.stringify({ ...cache, ...patch }));
+  writeLocodeCache({ ...cache, ...patch });
 }
 
 export function clearLocodeAuthCache(): void {
@@ -52,7 +110,7 @@ export function clearLocodeAuthCache(): void {
   delete cache.loginInfo;
   delete cache.currentApplication;
   delete cache.bootstrapAuth;
-  localStorage.setItem('locode2_store', JSON.stringify(cache));
+  writeLocodeCache(cache);
 }
 
 export function setAccessToken(token: string): void {
@@ -125,7 +183,7 @@ export function clearLocodeBootstrapAuth(options: { clearAccessToken?: boolean }
   if (options.clearAccessToken) {
     delete cache.accessToken;
   }
-  localStorage.setItem('locode2_store', JSON.stringify(cache));
+  writeLocodeCache(cache);
 }
 
 function appendQuery(url: URL, query?: Record<string, unknown>): void {

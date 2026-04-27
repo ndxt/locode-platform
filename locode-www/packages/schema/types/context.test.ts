@@ -6,11 +6,15 @@ import {
   inferContextValueSchemaFromValue,
   isContextSchemaAssignable,
   isContextSchemaPathValid,
+  isContextSchemaAssignableWithRefs,
   isContextSchemaTypeCompatible,
   mergeContextValueSchema,
   resolveContextSchemaPath,
+  resolveContextSchemaPathWithRefs,
+  resolveContextSchemaWithRefs,
   type ContextValueSchema,
 } from './context';
+import { ContextTypeRegistry } from './context-type-registry';
 
 describe('ContextValueSchema utilities', () => {
   it('infers nested schema from default values', () => {
@@ -77,10 +81,12 @@ describe('ContextValueSchema utilities', () => {
   it('treats any as compatible and void as incompatible with values', () => {
     expect(isContextSchemaTypeCompatible({ kind: 'number' }, { kind: 'any' })).toBe(true);
     expect(isContextSchemaTypeCompatible({ kind: 'void' }, { kind: 'string' })).toBe(false);
-    expect(isContextSchemaTypeCompatible(
-      { kind: 'array', items: { kind: 'number' } },
-      { kind: 'array', items: { kind: 'boolean' } },
-    )).toBe(false);
+    expect(
+      isContextSchemaTypeCompatible(
+        { kind: 'array', items: { kind: 'number' } },
+        { kind: 'array', items: { kind: 'boolean' } },
+      ),
+    ).toBe(false);
   });
 
   it('checks required object properties recursively', () => {
@@ -116,22 +122,27 @@ describe('ContextValueSchema utilities', () => {
   });
 
   it('handles oneOf, nullable, enum, and dict custom types', () => {
-    expect(isContextSchemaAssignable(
-      { kind: 'string', enum: ['M'] },
-      { kind: 'string', customType: 'dict:sex', enum: ['M', 'F'] },
-    )).toBe(false);
-    expect(isContextSchemaAssignable(
-      { kind: 'string', customType: 'dict:sex', enum: ['M', 'F'] },
-      { kind: 'string' },
-    )).toBe(true);
-    expect(isContextSchemaAssignable(
-      { kind: 'string', nullable: true },
-      { kind: 'string' },
-    )).toBe(false);
-    expect(isContextSchemaAssignable(
-      { kind: 'number' },
-      { kind: 'string', oneOf: [{ kind: 'number' }, { kind: 'boolean' }] },
-    )).toBe(true);
+    expect(
+      isContextSchemaAssignable(
+        { kind: 'string', enum: ['M'] },
+        { kind: 'string', customType: 'dict:sex', enum: ['M', 'F'] },
+      ),
+    ).toBe(false);
+    expect(
+      isContextSchemaAssignable(
+        { kind: 'string', customType: 'dict:sex', enum: ['M', 'F'] },
+        { kind: 'string' },
+      ),
+    ).toBe(true);
+    expect(isContextSchemaAssignable({ kind: 'string', nullable: true }, { kind: 'string' })).toBe(
+      false,
+    );
+    expect(
+      isContextSchemaAssignable(
+        { kind: 'number' },
+        { kind: 'string', oneOf: [{ kind: 'number' }, { kind: 'boolean' }] },
+      ),
+    ).toBe(true);
   });
 
   it('generates TypeScript declarations from context schemas', () => {
@@ -159,5 +170,110 @@ describe('ContextValueSchema utilities', () => {
     expect(generateContextDeclarationFromRoots({ state: { kind: 'any' } })).toBe(
       'declare const state: any;',
     );
+  });
+
+  it('resolves typeRef schemas before validating paths and assignments', async () => {
+    const registry = new ContextTypeRegistry();
+    registry.registerType({
+      ref: { kind: 'metadata-table', id: 'employee', label: 'Employee' },
+      label: 'Employee',
+      schema: {
+        kind: 'object',
+        properties: {
+          id: { kind: 'number' },
+          name: { kind: 'string' },
+        },
+      },
+    });
+    registry.registerType({
+      ref: { kind: 'metadata-table', id: 'department', label: 'Department' },
+      label: 'Department',
+      schema: {
+        kind: 'object',
+        properties: {
+          code: { kind: 'string' },
+          title: { kind: 'string' },
+        },
+      },
+    });
+
+    const roots: Record<string, ContextValueSchema> = {
+      state: {
+        kind: 'object',
+        properties: {
+          employee: {
+            kind: 'object',
+            typeRef: { kind: 'metadata-table', id: 'employee', fields: ['id', 'oldName'] },
+            properties: {
+              id: { kind: 'number' },
+              oldName: { kind: 'string' },
+              note: { kind: 'string', source: { type: 'manual', id: 'employee.note' } },
+              department: {
+                kind: 'object',
+                source: { type: 'manual', id: 'employee.department' },
+                typeRef: { kind: 'metadata-table', id: 'department', fields: ['code'] },
+                properties: {
+                  code: { kind: 'string' },
+                },
+              },
+            },
+          },
+        },
+      },
+    };
+    const employeeIdSchema = (
+      (roots.state as ContextValueSchema).properties?.employee as ContextValueSchema
+    ).properties?.id;
+
+    expect(
+      (await resolveContextSchemaPathWithRefs(roots, 'state.employee.id', registry)).valid,
+    ).toBe(true);
+    expect(
+      (await resolveContextSchemaPathWithRefs(roots, 'state.employee.oldName', registry)).valid,
+    ).toBe(false);
+    expect(
+      (await resolveContextSchemaPathWithRefs(roots, 'state.employee.note', registry)).valid,
+    ).toBe(true);
+    expect(
+      (await resolveContextSchemaPathWithRefs(roots, 'state.employee.department.code', registry))
+        .valid,
+    ).toBe(true);
+    expect(
+      await isContextSchemaAssignableWithRefs({ kind: 'number' }, employeeIdSchema, registry),
+    ).toBe(true);
+  });
+
+  it('keeps referenced fields ahead of conflicting local snapshot fields', async () => {
+    const registry = new ContextTypeRegistry();
+    registry.registerType({
+      ref: { kind: 'metadata-table', id: 'employee', label: 'Employee' },
+      label: 'Employee',
+      schema: {
+        kind: 'object',
+        properties: {
+          id: { kind: 'number' },
+        },
+      },
+    });
+
+    const resolved = await resolveContextSchemaWithRefs(
+      {
+        kind: 'object',
+        typeRef: { kind: 'metadata-table', id: 'employee', fields: ['id'] },
+        properties: {
+          id: { kind: 'string', source: { type: 'manual', id: 'employee.id' } },
+          note: { kind: 'string', source: { type: 'manual', id: 'employee.note' } },
+        },
+      },
+      registry,
+    );
+
+    expect(resolved).toMatchObject({
+      kind: 'object',
+      properties: {
+        id: { kind: 'number' },
+        note: { kind: 'string' },
+      },
+    });
   });
 });

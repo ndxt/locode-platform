@@ -5,6 +5,7 @@ import {
   clearLocodeBootstrapAuth,
   getAccessToken,
   getLocodeBootstrapAuth,
+  getLocodeCache,
   resolveLocodeApiPrefix,
   setLocodeBootstrapAuth,
 } from './client';
@@ -115,5 +116,55 @@ describe('locode bootstrap auth cache', () => {
 
     expect(getAccessToken()).toBeUndefined();
     expect(getLocodeBootstrapAuth()).toBeUndefined();
+  });
+
+  it('compacts stale oversized cache when bootstrap auth would exceed storage quota', () => {
+    const storage = new Map<string, string>([
+      [
+        'locode2_store',
+        JSON.stringify({
+          currentApplication: {
+            applicationId: 'app-1',
+            appName: '应用一',
+            topUnit: 'unit-1',
+            largePayload: 'x'.repeat(1000),
+          },
+        }),
+      ],
+    ]);
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => storage.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        if (key === 'locode2_store' && value.length > 240) {
+          throw new Error('QuotaExceededError');
+        }
+        storage.set(key, value);
+      },
+      removeItem: (key: string) => {
+        storage.delete(key);
+      },
+      clear: () => {
+        storage.clear();
+      },
+    });
+
+    expect(() => {
+      setLocodeBootstrapAuth({
+        accessToken: 'token-1',
+        topUnit: 'unit-1',
+        applicationId: 'app-1',
+      });
+    }).not.toThrow();
+
+    expect(getAccessToken()).toBe('token-1');
+    expect(getLocodeBootstrapAuth()).toEqual({
+      topUnit: 'unit-1',
+      applicationId: 'app-1',
+    });
+    expect(getLocodeCache().currentApplication).toEqual({
+      applicationId: 'app-1',
+      appName: '应用一',
+      topUnit: 'unit-1',
+    });
   });
 });

@@ -1,7 +1,12 @@
 import React, { useMemo, useState } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
-import type { ContextSchemaSource, ContextValueSchema, ContextValueSchemaKind } from '@shenbi/schema';
+import type {
+  ContextSchemaSource,
+  ContextValueSchema,
+  ContextValueSchemaKind,
+} from '@shenbi/schema';
 import { cloneContextValueSchema } from '@shenbi/schema';
+import { getContextSchemaRefSummary } from './context-schema-ref-utils';
 
 export interface ContextSchemaField {
   name: string;
@@ -31,7 +36,9 @@ const fieldSelectClass =
 const subtleButtonClass =
   'rounded px-1.5 py-1 text-[11px] leading-4 text-text-secondary hover:bg-text-primary/5 hover:text-text-primary';
 
-function getKindOptions(allowVoid: boolean): Array<{ value: ContextValueSchemaKind; label: string }> {
+function getKindOptions(
+  allowVoid: boolean,
+): Array<{ value: ContextValueSchemaKind; label: string }> {
   return allowVoid ? [VOID_KIND_OPTION, ...BASE_KIND_OPTIONS] : BASE_KIND_OPTIONS;
 }
 
@@ -41,6 +48,9 @@ function isComplexSchema(schema: ContextValueSchema): boolean {
 
 export function getContextSchemaSummary(schema: ContextValueSchema | undefined): string {
   const safeSchema = schema ?? { kind: 'any' };
+  if (safeSchema.typeRef) {
+    return getContextSchemaRefSummary(safeSchema);
+  }
   if (safeSchema.kind === 'object') {
     const count = Object.keys(safeSchema.properties ?? {}).length;
     return `object · ${count} ${count === 1 ? 'field' : 'fields'}`;
@@ -190,21 +200,11 @@ export function ContextSchemaEditor({
       ) : null}
 
       {schema.kind === 'object' ? (
-        <ObjectSchemaTree
-          schema={schema}
-          onChange={onChange}
-          source={source}
-          mode={mode}
-        />
+        <ObjectSchemaTree schema={schema} onChange={onChange} source={source} mode={mode} />
       ) : null}
 
       {schema.kind === 'array' ? (
-        <ArraySchemaTree
-          schema={schema}
-          onChange={onChange}
-          source={source}
-          mode={mode}
-        />
+        <ArraySchemaTree schema={schema} onChange={onChange} source={source} mode={mode} />
       ) : null}
 
       {!showRootKind && schema.kind !== 'object' && schema.kind !== 'array' ? (
@@ -300,11 +300,16 @@ function ObjectSchemaTree({
                 {mode === 'edit' ? (
                   <input
                     value={key}
-                    onChange={(event) => onChange(renameObjectProperty(schema, key, event.target.value))}
+                    onChange={(event) =>
+                      onChange(renameObjectProperty(schema, key, event.target.value))
+                    }
                     className={`${fieldInputClass} flex-1 font-mono`}
                   />
                 ) : (
-                  <span className="min-w-0 flex-1 truncate font-mono text-[11px] text-primary" title={key}>
+                  <span
+                    className="min-w-0 flex-1 truncate font-mono text-[11px] text-primary"
+                    title={key}
+                  >
                     {key}
                   </span>
                 )}
@@ -573,7 +578,10 @@ export function ContextSchemaFieldListEditor({
         <span className="text-[11px] text-text-secondary/70">{emptyLabel}</span>
       ) : null}
       {fields.map((field, index) => (
-        <div key={`${field.name}:${index}`} className="rounded border border-border-ide/60 bg-bg-panel/70 p-2">
+        <div
+          key={`${field.name}:${index}`}
+          className="rounded border border-border-ide/60 bg-bg-panel/70 p-2"
+        >
           <div className="mb-1.5 flex items-center gap-1.5">
             <input
               value={field.name}

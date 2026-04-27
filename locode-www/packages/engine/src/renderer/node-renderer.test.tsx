@@ -4,6 +4,8 @@ import { render, screen } from '@testing-library/react';
 import { userEvent } from '@testing-library/user-event';
 import type { CompiledNode } from '../types/contracts';
 import { expr, renderWithContext } from '../test-utils';
+import { createMockRuntime } from '../__mocks__/runtime';
+import { createMockResolver } from '../__mocks__/resolver';
 import { NodeRenderer, ShenbiContext } from './node-renderer';
 
 describe('NodeRenderer', () => {
@@ -150,7 +152,9 @@ describe('NodeRenderer', () => {
 
   it('slots: Card title/extra 渲染到正确位置', () => {
     const CardComp = (props: any) =>
-      createElement('div', { 'data-testid': 'card' },
+      createElement(
+        'div',
+        { 'data-testid': 'card' },
         createElement('div', { 'data-testid': 'title' }, props.title),
         createElement('div', { 'data-testid': 'extra' }, props.extra),
         props.children,
@@ -187,7 +191,9 @@ describe('NodeRenderer', () => {
 
   it('compiledPropNodes 会渲染到对应 prop 上', () => {
     const DescriptionsItemComp = (props: any) =>
-      createElement('div', null,
+      createElement(
+        'div',
+        null,
         createElement('div', { 'data-testid': 'label' }, props.label),
         createElement('div', { 'data-testid': 'content' }, props.children),
       );
@@ -217,9 +223,13 @@ describe('NodeRenderer', () => {
     // 模拟 antd Descriptions 的行为：通过 items prop 渲染 label 和 children
     const DescComp = (props: any) => {
       const items = props.items ?? [];
-      return createElement('div', { 'data-testid': 'descriptions' },
+      return createElement(
+        'div',
+        { 'data-testid': 'descriptions' },
         ...items.map((item: any) =>
-          createElement('div', { key: item.key, 'data-testid': `item-${item.key}` },
+          createElement(
+            'div',
+            { key: item.key, 'data-testid': `item-${item.key}` },
             createElement('span', { 'data-testid': `label-${item.key}` }, item.label),
             createElement('span', { 'data-testid': `value-${item.key}` }, item.children),
           ),
@@ -303,9 +313,13 @@ describe('NodeRenderer', () => {
   it('Timeline 将 compiledChildren 转换为 items prop，确保 content 不丢失', () => {
     const TimelineComp = (props: any) => {
       const items = props.items ?? [];
-      return createElement('div', { 'data-testid': 'timeline' },
+      return createElement(
+        'div',
+        { 'data-testid': 'timeline' },
         ...items.map((item: any) =>
-          createElement('div', { key: item.key, 'data-testid': `tl-${item.key}` },
+          createElement(
+            'div',
+            { key: item.key, 'data-testid': `tl-${item.key}` },
             createElement('span', { 'data-testid': `tl-color-${item.key}` }, item.color ?? ''),
             createElement('span', { 'data-testid': `tl-content-${item.key}` }, item.children),
           ),
@@ -349,10 +363,18 @@ describe('NodeRenderer', () => {
   it('Tabs 将 compiledChildren 转换为 items prop，确保 tab/children 不丢失', () => {
     const TabsComp = (props: any) => {
       const items = props.items ?? [];
-      return createElement('div', { 'data-testid': 'tabs' },
+      return createElement(
+        'div',
+        { 'data-testid': 'tabs' },
         ...items.map((item: any) =>
-          createElement('div', { key: item.key, 'data-testid': `tab-${item.key}` },
-            createElement('span', { 'data-testid': `tab-label-${item.key}` }, item.tab ?? item.label ?? ''),
+          createElement(
+            'div',
+            { key: item.key, 'data-testid': `tab-${item.key}` },
+            createElement(
+              'span',
+              { 'data-testid': `tab-label-${item.key}` },
+              item.tab ?? item.label ?? '',
+            ),
             createElement('span', { 'data-testid': `tab-content-${item.key}` }, item.children),
           ),
         ),
@@ -444,6 +466,27 @@ describe('NodeRenderer', () => {
     expect(runtime.__executedActions[0]!.actions).toBe(chain);
   });
 
+  it('事件绑定: disabled eventMeta 不绑定事件且保留事件链', async () => {
+    const chain = [{ type: 'callMethod' as const, name: 'handleSubmit' }];
+    const node: CompiledNode = {
+      Component: 'button',
+      componentType: 'Button',
+      staticProps: {},
+      dynamicProps: {},
+      events: { onClick: chain },
+      eventMeta: { onClick: { enabled: false } },
+      childrenFn: expr('DisabledClick', () => 'DisabledClick'),
+      allDeps: [],
+    };
+
+    const { runtime } = renderWithContext(node);
+
+    await userEvent.click(screen.getByText('DisabledClick'));
+
+    expect(runtime.__executedActions).toHaveLength(0);
+    expect(node.events?.onClick).toBe(chain);
+  });
+
   it('事件绑定: 会把 extraContext 透传给 executeActions', async () => {
     const chain = [{ type: 'callMethod' as const, name: 'handleSubmit' }];
     const node: CompiledNode = {
@@ -466,11 +509,7 @@ describe('NodeRenderer', () => {
     const chain = [{ type: 'callMethod' as const, name: 'handleChange' }];
 
     const InputLike = (props: { value?: string; onChange?: (value: string) => void }) =>
-      createElement(
-        'button',
-        { onClick: () => props.onChange?.('next') },
-        props.value ?? '',
-      );
+      createElement('button', { onClick: () => props.onChange?.('next') }, props.value ?? '');
 
     const node: CompiledNode = {
       Component: InputLike,
@@ -540,11 +579,12 @@ describe('NodeRenderer', () => {
       createElement(
         'button',
         {
-          onClick: () => props.onChange?.(
-            { current: 2, pageSize: 20 },
-            { status: ['enabled'] },
-            { field: 'name', order: 'ascend' },
-          ),
+          onClick: () =>
+            props.onChange?.(
+              { current: 2, pageSize: 20 },
+              { status: ['enabled'] },
+              { field: 'name', order: 'ascend' },
+            ),
         },
         'trigger-table-change',
       );
@@ -573,7 +613,7 @@ describe('NodeRenderer', () => {
   it('事件绑定: executeActions reject 会被捕获避免未处理异常', async () => {
     const chain = [{ type: 'callMethod' as const, name: 'handleReject' }];
     const executeError = new Error('boom');
-    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => { });
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
 
     const node: CompiledNode = {
       Component: 'button',
@@ -704,11 +744,19 @@ describe('NodeRenderer', () => {
   it('columns: render 函数正确生成', () => {
     const TableComp = (props: any) => {
       const cols = props.columns ?? [];
-      return createElement('table', null,
-        createElement('tbody', null,
-          createElement('tr', null,
+      return createElement(
+        'table',
+        null,
+        createElement(
+          'tbody',
+          null,
+          createElement(
+            'tr',
+            null,
             cols.map((col: any, i: number) =>
-              createElement('td', { key: i },
+              createElement(
+                'td',
+                { key: i },
                 col.render ? col.render('val', { name: 'test' }, 0) : col.title,
               ),
             ),
@@ -740,6 +788,84 @@ describe('NodeRenderer', () => {
     expect(screen.getByText('test')).toBeTruthy();
   });
 
+  it('设计态 Table 有 pagination 配置时保留分页并补足可见页数', () => {
+    const TableComp = (props: any) =>
+      createElement(
+        'div',
+        {
+          'data-testid': 'design-table-props',
+        },
+        JSON.stringify({
+          pagination: props.pagination,
+          rowCount: props.dataSource?.length ?? 0,
+        }),
+      );
+    const node: CompiledNode = {
+      Component: TableComp,
+      componentType: 'Table',
+      staticProps: {
+        pagination: { current: 1, pageSize: 10, total: 0 },
+      },
+      dynamicProps: {},
+      compiledColumns: [
+        {
+          config: { title: 'Name', dataIndex: 'name' },
+        },
+      ],
+      allDeps: [],
+    };
+    const runtime = createMockRuntime();
+    const resolver = createMockResolver();
+
+    render(
+      createElement(
+        ShenbiContext,
+        { value: { runtime, resolver, mode: 'design' as const } },
+        createElement(NodeRenderer, { node }),
+      ),
+    );
+
+    const props = JSON.parse(screen.getByTestId('design-table-props').textContent ?? '{}');
+    expect(props.rowCount).toBe(1);
+    expect(props.pagination).toEqual({ current: 1, pageSize: 10, total: 11 });
+  });
+
+  it('设计态 Table 未配置 pagination 时仍关闭分页', () => {
+    const TableComp = (props: any) =>
+      createElement(
+        'div',
+        {
+          'data-testid': 'design-table-props',
+        },
+        JSON.stringify({ pagination: props.pagination }),
+      );
+    const node: CompiledNode = {
+      Component: TableComp,
+      componentType: 'Table',
+      staticProps: {},
+      dynamicProps: {},
+      compiledColumns: [
+        {
+          config: { title: 'Name', dataIndex: 'name' },
+        },
+      ],
+      allDeps: [],
+    };
+    const runtime = createMockRuntime();
+    const resolver = createMockResolver();
+
+    render(
+      createElement(
+        ShenbiContext,
+        { value: { runtime, resolver, mode: 'design' as const } },
+        createElement(NodeRenderer, { node }),
+      ),
+    );
+
+    const props = JSON.parse(screen.getByTestId('design-table-props').textContent ?? '{}');
+    expect(props.pagination).toBe(false);
+  });
+
   it('columns: dynamicConfig 会在渲染时求值', () => {
     const TableComp = (props: any) =>
       createElement('div', { 'data-testid': 'sorter-type' }, typeof props.columns?.[0]?.sorter);
@@ -754,7 +880,8 @@ describe('NodeRenderer', () => {
           config: { title: 'Name', dataIndex: 'name' },
           dynamicConfig: {
             sorter: expr('{{state.enableSorter}}', (ctx) =>
-              ctx.state.enableSorter ? ((a: number, b: number) => a - b) : false),
+              ctx.state.enableSorter ? (a: number, b: number) => a - b : false,
+            ),
           },
         },
       ],
@@ -895,7 +1022,8 @@ describe('NodeRenderer', () => {
       getFieldsValue: vi.fn(),
     };
 
-    const FormComp = (props: any) => createElement('form', { 'data-testid': 'form-root' }, props.children);
+    const FormComp = (props: any) =>
+      createElement('form', { 'data-testid': 'form-root' }, props.children);
     (FormComp as any).useForm = vi.fn(() => [formInstance]);
 
     const node: CompiledNode = {

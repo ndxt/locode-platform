@@ -1,4 +1,11 @@
-import type { ActionChain, PageSchema, PropValue, SchemaNode } from '@shenbi/schema';
+import type {
+  ActionChain,
+  EventMetaDef,
+  EventMetaItem,
+  PageSchema,
+  PropValue,
+  SchemaNode,
+} from '@shenbi/schema';
 
 export interface EditorTreeNode {
   id: string;
@@ -16,7 +23,11 @@ function deepCloneSchema(schema: PageSchema): PageSchema {
 }
 
 function isSchemaNode(value: unknown): value is SchemaNode {
-  return Boolean(value) && typeof value === 'object' && typeof (value as SchemaNode).component === 'string';
+  return (
+    Boolean(value) &&
+    typeof value === 'object' &&
+    typeof (value as SchemaNode).component === 'string'
+  );
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -158,7 +169,11 @@ function buildTreeNode(node: SchemaNode, path: string): EditorTreeNode {
   return treeNode;
 }
 
-function findTreePathBySchemaId(node: SchemaNode, path: string, schemaNodeId: string): string | undefined {
+function findTreePathBySchemaId(
+  node: SchemaNode,
+  path: string,
+  schemaNodeId: string,
+): string | undefined {
   if (node.id === schemaNodeId) {
     return path;
   }
@@ -174,7 +189,11 @@ function findTreePathBySchemaId(node: SchemaNode, path: string, schemaNodeId: st
         if (matched) return matched;
       }
       if (isSchemaNode(col.editRender)) {
-        const matched = findTreePathBySchemaId(col.editRender, `${colPath}.editRender`, schemaNodeId);
+        const matched = findTreePathBySchemaId(
+          col.editRender,
+          `${colPath}.editRender`,
+          schemaNodeId,
+        );
         if (matched) return matched;
       }
     }
@@ -260,7 +279,10 @@ function getRootContainer(
   return schema.dialogs;
 }
 
-function getNodeChildrenContainer(node: SchemaNode, createIfMissing = false): SchemaNode[] | undefined {
+function getNodeChildrenContainer(
+  node: SchemaNode,
+  createIfMissing = false,
+): SchemaNode[] | undefined {
   if (Array.isArray(node.children)) {
     return node.children as SchemaNode[];
   }
@@ -324,11 +346,13 @@ export function appendSchemaNode(
   if (parentTreeId.includes('.columns.')) {
     const isRenderSlot = parentTreeId.endsWith('.render') || parentTreeId.endsWith('.editRender');
     const isColumnNode = !Number.isNaN(Number(parentTreeId.split('.').pop()));
-    
+
     if (isRenderSlot || isColumnNode) {
-      const colTreeId = isRenderSlot ? parentTreeId.split('.').slice(0, -1).join('.') : parentTreeId;
+      const colTreeId = isRenderSlot
+        ? parentTreeId.split('.').slice(0, -1).join('.')
+        : parentTreeId;
       const column = getValueByPath(nextSchema, colTreeId) as Record<string, any>;
-      
+
       if (column && typeof column === 'object') {
         const slotName = isRenderSlot ? parentTreeId.split('.').pop()! : 'render';
         const existingNode = column[slotName];
@@ -340,7 +364,9 @@ export function appendSchemaNode(
 
         if (isSchemaNode(existingNode)) {
           if (existingNode.component === 'Space' || existingNode.component === 'Container') {
-            existingNode.children = Array.isArray(existingNode.children) ? existingNode.children : [];
+            existingNode.children = Array.isArray(existingNode.children)
+              ? existingNode.children
+              : [];
             (existingNode.children as SchemaNode[]).push(node);
           } else {
             column[slotName] = {
@@ -398,11 +424,13 @@ export function insertSchemaNodeAt(
   if (parentTreeId.includes('.columns.')) {
     const isRenderSlot = parentTreeId.endsWith('.render') || parentTreeId.endsWith('.editRender');
     const isColumnNode = !Number.isNaN(Number(parentTreeId.split('.').pop()));
-    
+
     if (isRenderSlot || isColumnNode) {
-      const colTreeId = isRenderSlot ? parentTreeId.split('.').slice(0, -1).join('.') : parentTreeId;
+      const colTreeId = isRenderSlot
+        ? parentTreeId.split('.').slice(0, -1).join('.')
+        : parentTreeId;
       const column = getValueByPath(nextSchema, colTreeId) as Record<string, any>;
-      
+
       if (column && typeof column === 'object') {
         const slotName = isRenderSlot ? parentTreeId.split('.').pop()! : 'render';
         const existingNode = column[slotName];
@@ -414,7 +442,9 @@ export function insertSchemaNodeAt(
 
         if (isSchemaNode(existingNode)) {
           if (existingNode.component === 'Space' || existingNode.component === 'Container') {
-            existingNode.children = Array.isArray(existingNode.children) ? existingNode.children : [];
+            existingNode.children = Array.isArray(existingNode.children)
+              ? existingNode.children
+              : [];
             const targetIdx = clampIndex(index, existingNode.children.length);
             (existingNode.children as SchemaNode[]).splice(targetIdx, 0, node);
           } else {
@@ -460,12 +490,12 @@ export function removeSchemaNode(schema: PageSchema, treeId: string | undefined)
   const tokens = treeId.split('.').filter(Boolean);
   const lastToken = tokens[tokens.length - 1];
   const parentPath = tokens.slice(0, -1).join('.');
-  
+
   if (lastToken === 'render' || lastToken === 'editRender') {
     const parentValue = getValueByPath(nextSchema, parentPath);
     if (parentValue && typeof parentValue === 'object') {
-       delete (parentValue as any)[lastToken];
-       return nextSchema;
+      delete (parentValue as any)[lastToken];
+      return nextSchema;
     }
     return schema;
   }
@@ -514,7 +544,11 @@ export function moveSchemaNode(
       return schema;
     }
     const sourceContainer = getValueByPath(nextSchema, sourceInfo.parentPath);
-    if (Array.isArray(sourceContainer) && sourceInfo.index >= 0 && sourceInfo.index < sourceContainer.length) {
+    if (
+      Array.isArray(sourceContainer) &&
+      sourceInfo.index >= 0 &&
+      sourceInfo.index < sourceContainer.length
+    ) {
       movedNode = sourceContainer.splice(sourceInfo.index, 1)[0] as SchemaNode;
     }
   }
@@ -527,10 +561,14 @@ export function moveSchemaNode(
   // We determine whether the source and target containers are the same to adjust index if dragging forward
   let finalTargetIndex = targetIndex;
   if (lastToken !== 'render' && lastToken !== 'editRender') {
-     const sourceInfo = getParentArrayInfo(sourceTreeId);
-     if (sourceInfo && targetParentTreeId === sourceInfo.parentPath && sourceInfo.index < targetIndex) {
-         finalTargetIndex = targetIndex - 1;
-     }
+    const sourceInfo = getParentArrayInfo(sourceTreeId);
+    if (
+      sourceInfo &&
+      targetParentTreeId === sourceInfo.parentPath &&
+      sourceInfo.index < targetIndex
+    ) {
+      finalTargetIndex = targetIndex - 1;
+    }
   }
 
   return insertSchemaNodeAt(nextSchema, movedNode, finalTargetIndex, targetParentTreeId);
@@ -585,7 +623,10 @@ export function getTreeIdBySchemaNodeId(
     }
   }
 
-  if ((schemaNodeId.startsWith('body') || schemaNodeId.startsWith('dialogs')) && schemaNodeId.includes('.')) {
+  if (
+    (schemaNodeId.startsWith('body') || schemaNodeId.startsWith('dialogs')) &&
+    schemaNodeId.includes('.')
+  ) {
     return schemaNodeId;
   }
 
@@ -700,6 +741,50 @@ export function patchSchemaNodeEvents(
     ...(patch as Record<string, ActionChain>),
   };
   node.events = nextEvents;
+
+  return nextSchema;
+}
+
+export function patchSchemaNodeEventMeta(
+  schema: PageSchema,
+  treeId: string | undefined,
+  patch: Record<string, unknown>,
+): PageSchema {
+  if (!treeId || Object.keys(patch).length === 0) {
+    return schema;
+  }
+
+  const nextSchema = deepCloneSchema(schema);
+  const node = getSchemaNodeByTreeId(nextSchema, treeId);
+  if (!node) {
+    return schema;
+  }
+
+  const currentEventMeta: EventMetaDef =
+    node.eventMeta && typeof node.eventMeta === 'object' && !Array.isArray(node.eventMeta)
+      ? node.eventMeta
+      : {};
+  const nextEventMeta: EventMetaDef = { ...currentEventMeta };
+
+  for (const [eventName, meta] of Object.entries(patch)) {
+    if (meta == null) {
+      delete nextEventMeta[eventName];
+      continue;
+    }
+    if (!isRecord(meta)) {
+      continue;
+    }
+    nextEventMeta[eventName] = {
+      ...(currentEventMeta[eventName] ?? {}),
+      ...(meta as EventMetaItem),
+    };
+  }
+
+  if (Object.keys(nextEventMeta).length === 0) {
+    delete node.eventMeta;
+  } else {
+    node.eventMeta = nextEventMeta;
+  }
 
   return nextSchema;
 }

@@ -26,6 +26,7 @@ import {
   moveSchemaNode,
   patchSchemaNodeColumns,
   patchSchemaNodeChildren,
+  patchSchemaNodeEventMeta,
   patchSchemaNodeEvents,
   patchSchemaNodeLogic,
   patchSchemaNodeProps,
@@ -642,6 +643,23 @@ function registerBuiltinCommands(
       const patch = extractPatchFromArgs(args, 'node.patchEvents');
       const previousSchema = currentState.getSchema();
       const nextSchema = patchSchemaNodeEvents(previousSchema, treeId, patch);
+      if (nextSchema === previousSchema) {
+        return;
+      }
+      currentState.setSchema(nextSchema);
+      currentState.setDirty(true);
+      eventBus.emit('schema:changed', { schema: nextSchema });
+    },
+  });
+
+  commands.register({
+    id: 'node.patchEventMeta',
+    label: 'Patch Node Event Meta',
+    execute(currentState, args) {
+      const treeId = extractTreeIdFromArgs(args, 'node.patchEventMeta');
+      const patch = extractPatchFromArgs(args, 'node.patchEventMeta');
+      const previousSchema = currentState.getSchema();
+      const nextSchema = patchSchemaNodeEventMeta(previousSchema, treeId, patch);
       if (nextSchema === previousSchema) {
         return;
       }

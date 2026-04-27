@@ -44,7 +44,7 @@ const COMPONENT_DESCRIPTION_KEYS: Record<string, string> = {
   'Form.Item': 'component.formItem',
 };
 
-type TranslateFn = (key: string, ...args: any[]) => string;
+type TranslateFn = (key: string, ...args: unknown[]) => string;
 
 function getCategoryName(category: string, t: TranslateFn): string {
   const names: Record<string, string> = {

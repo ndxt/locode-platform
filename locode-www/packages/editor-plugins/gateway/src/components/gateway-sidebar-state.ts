@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from 'react';
 import type { ContextValueSchema } from '@shenbi/schema';
+import type { PluginContext } from '@shenbi/editor-plugin-api';
 import type {
   GatewayDocumentContextSchema,
   GatewayDocumentMeta,
@@ -16,11 +17,13 @@ export interface GatewaySidebarState {
   documentContextSchema?: GatewayDocumentContextSchema | undefined;
   documentMeta?: GatewayDocumentMeta | undefined;
   nodeSchemas?: Record<string, ContextValueSchema> | undefined;
+  pluginContext?: PluginContext | undefined;
   selectedNodeId?: string | undefined;
   onSelectNode?: ((nodeId: string) => void) | undefined;
   onDocumentParamsChange?: ((params: Record<string, unknown>) => void) | undefined;
   onDocumentContextSchemaChange?:
-    ((contextSchema: GatewayDocumentContextSchema | undefined) => void) | undefined;
+    | ((contextSchema: GatewayDocumentContextSchema | undefined) => void)
+    | undefined;
 }
 
 let currentState: GatewaySidebarState = {};

@@ -1,10 +1,22 @@
-import type { PageSchema, StateFieldDef } from '@shenbi/schema';
+import type { ContextValueSchema, PageSchema, StateFieldDef } from '@shenbi/schema';
+import {
+  inferContextSchemaFromType,
+  inferContextValueSchemaFromValue,
+  mergeContextValueSchema,
+} from '@shenbi/schema';
 
 // ---------------------------------------------------------------------------
 // Types
 // ---------------------------------------------------------------------------
 
-export type VariableCategory = 'state' | 'params' | 'computed' | 'methods' | 'ds' | 'gateway' | 'page';
+export type VariableCategory =
+  | 'state'
+  | 'params'
+  | 'computed'
+  | 'methods'
+  | 'ds'
+  | 'gateway'
+  | 'page';
 export type VariableOptionStatus = 'available' | 'missing';
 
 export interface VariableOption {
@@ -52,9 +64,63 @@ function expandObjectKeys(
         : typeof value;
     results.push({ label: key, path, category, typeHint });
     if (value && typeof value === 'object' && !Array.isArray(value)) {
-      results.push(
-        ...expandObjectKeys(value, path, category, maxDepth, currentDepth + 1),
-      );
+      results.push(...expandObjectKeys(value, path, category, maxDepth, currentDepth + 1));
+    }
+  }
+  return results;
+}
+
+function expandSchemaKeys(
+  schema: ContextValueSchema | undefined,
+  prefix: string,
+  category: VariableCategory,
+  maxDepth: number,
+  currentDepth: number,
+): VariableOption[] {
+  if (!schema || currentDepth >= maxDepth || schema.kind === 'any') {
+    return [];
+  }
+  const results: VariableOption[] = [];
+  if (schema.kind === 'object') {
+    for (const [key, child] of Object.entries(schema.properties ?? {})) {
+      const path = `${prefix}.${key}`;
+      results.push({
+        label: key,
+        path,
+        category,
+        typeHint: child.typeRef?.label ?? child.typeRef?.id ?? child.kind,
+        valueType: child.kind,
+        meta: {
+          ...(child.typeRef ? { typeRef: child.typeRef } : {}),
+          ...(child.source ? { source: child.source } : {}),
+        },
+        status: 'available',
+      });
+      results.push(...expandSchemaKeys(child, path, category, maxDepth, currentDepth + 1));
+    }
+    return results;
+  }
+  if (schema.kind === 'array' && schema.items) {
+    results.push(
+      ...expandSchemaKeys(schema.items, `${prefix}.0`, category, maxDepth, currentDepth + 1),
+    );
+    if (schema.items.kind === 'object') {
+      for (const [key, child] of Object.entries(schema.items.properties ?? {})) {
+        const path = `${prefix}.${key}`;
+        results.push({
+          label: key,
+          path,
+          category,
+          typeHint: child.kind,
+          valueType: child.kind,
+          meta: {
+            ...(child.typeRef ? { typeRef: child.typeRef } : {}),
+            ...(child.source ? { source: child.source } : {}),
+          },
+          status: 'available',
+        });
+        results.push(...expandSchemaKeys(child, path, category, maxDepth, currentDepth + 1));
+      }
     }
   }
   return results;
@@ -79,48 +145,66 @@ export function extractVariables(
   // State
   for (const [key, def] of Object.entries(schema.state ?? {})) {
     const stateDef = def as StateFieldDef;
+    const contextSchema = mergeContextValueSchema(
+      stateDef.schema,
+      inferContextSchemaFromType(stateDef.type, stateDef.default),
+    );
     results.push({
       label: key,
       path: `state.${key}`,
       rawValue: key,
       category: 'state',
-      typeHint: stateDef.type ?? 'any',
-      valueType: stateDef.type ?? 'any',
-      meta: { scope: 'state' },
+      typeHint: contextSchema.typeRef?.label ?? contextSchema.typeRef?.id ?? contextSchema.kind,
+      valueType: contextSchema.kind,
+      meta: {
+        scope: 'state',
+        ...(contextSchema.typeRef ? { typeRef: contextSchema.typeRef } : {}),
+        ...(contextSchema.source ? { source: contextSchema.source } : {}),
+      },
       status: 'available',
     });
-    // Expand default value if it's an object
-    if (
+    const schemaChildren = expandSchemaKeys(contextSchema, `state.${key}`, 'state', maxDepth, 1);
+    if (schemaChildren.length > 0) {
+      results.push(...schemaChildren);
+    } else if (
       stateDef.default &&
       typeof stateDef.default === 'object' &&
       !Array.isArray(stateDef.default)
     ) {
-      results.push(
-        ...expandObjectKeys(stateDef.default, `state.${key}`, 'state', maxDepth, 1),
-      );
+      results.push(...expandObjectKeys(stateDef.default, `state.${key}`, 'state', maxDepth, 1));
     }
   }
 
   // Params
-  for (const [key, value] of Object.entries(schema.params ?? {})) {
+  const paramKeys = new Set([
+    ...Object.keys(schema.params ?? {}),
+    ...Object.keys(schema.paramsSchema ?? {}),
+  ]);
+  for (const key of paramKeys) {
+    const value = schema.params?.[key];
+    const contextSchema = mergeContextValueSchema(
+      schema.paramsSchema?.[key],
+      inferContextValueSchemaFromValue(value),
+    );
     results.push({
       label: key,
       path: `params.${key}`,
       rawValue: key,
       category: 'params',
-      typeHint: typeof value,
-      valueType: Array.isArray(value)
-        ? 'array'
-        : value !== null && typeof value === 'object'
-          ? 'object'
-          : typeof value,
-      meta: { scope: 'params' },
+      typeHint: contextSchema.typeRef?.label ?? contextSchema.typeRef?.id ?? contextSchema.kind,
+      valueType: contextSchema.kind,
+      meta: {
+        scope: 'params',
+        ...(contextSchema.typeRef ? { typeRef: contextSchema.typeRef } : {}),
+        ...(contextSchema.source ? { source: contextSchema.source } : {}),
+      },
       status: 'available',
     });
-    if (value && typeof value === 'object' && !Array.isArray(value)) {
-      results.push(
-        ...expandObjectKeys(value, `params.${key}`, 'params', maxDepth, 1),
-      );
+    const schemaChildren = expandSchemaKeys(contextSchema, `params.${key}`, 'params', maxDepth, 1);
+    if (schemaChildren.length > 0) {
+      results.push(...schemaChildren);
+    } else if (value && typeof value === 'object' && !Array.isArray(value)) {
+      results.push(...expandObjectKeys(value, `params.${key}`, 'params', maxDepth, 1));
     }
   }
 
@@ -154,10 +238,34 @@ export function extractVariables(
 
   // DataSources
   for (const key of Object.keys(schema.dataSources ?? {})) {
-    results.push({ label: key, path: `ds.${key}`, category: 'ds', typeHint: 'datasource', status: 'available' });
-    results.push({ label: `${key}.data`, path: `ds.${key}.data`, category: 'ds', typeHint: 'any', status: 'available' });
-    results.push({ label: `${key}.loading`, path: `ds.${key}.loading`, category: 'ds', typeHint: 'boolean', status: 'available' });
-    results.push({ label: `${key}.error`, path: `ds.${key}.error`, category: 'ds', typeHint: 'any', status: 'available' });
+    results.push({
+      label: key,
+      path: `ds.${key}`,
+      category: 'ds',
+      typeHint: 'datasource',
+      status: 'available',
+    });
+    results.push({
+      label: `${key}.data`,
+      path: `ds.${key}.data`,
+      category: 'ds',
+      typeHint: 'any',
+      status: 'available',
+    });
+    results.push({
+      label: `${key}.loading`,
+      path: `ds.${key}.loading`,
+      category: 'ds',
+      typeHint: 'boolean',
+      status: 'available',
+    });
+    results.push({
+      label: `${key}.error`,
+      path: `ds.${key}.error`,
+      category: 'ds',
+      typeHint: 'any',
+      status: 'available',
+    });
   }
 
   return results;
@@ -166,16 +274,11 @@ export function extractVariables(
 /**
  * Filter variables by a query string with fuzzy matching.
  */
-export function filterVariables(
-  variables: VariableOption[],
-  query: string,
-): VariableOption[] {
+export function filterVariables(variables: VariableOption[], query: string): VariableOption[] {
   if (!query) return variables;
   const lower = query.toLowerCase();
   return variables.filter(
-    (v) =>
-      v.path.toLowerCase().includes(lower) ||
-      v.label.toLowerCase().includes(lower),
+    (v) => v.path.toLowerCase().includes(lower) || v.label.toLowerCase().includes(lower),
   );
 }
 

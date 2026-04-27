@@ -20,6 +20,7 @@ export interface UseNodePatchDispatchOptions<TSchema> {
   patchSchemaNodeProps: SchemaPatchFn<TSchema, SchemaPatchPayload>;
   patchSchemaNodeChildren: SchemaPatchFn<TSchema, ChildrenPatchPayload>;
   patchSchemaNodeEvents: SchemaPatchFn<TSchema, SchemaPatchPayload>;
+  patchSchemaNodeEventMeta: SchemaPatchFn<TSchema, SchemaPatchPayload>;
   patchSchemaNodeStyle: SchemaPatchFn<TSchema, SchemaPatchPayload>;
   patchSchemaNodeLogic: SchemaPatchFn<TSchema, SchemaPatchPayload>;
   patchSchemaNodeColumns: SchemaPatchFn<TSchema, ColumnsPatchPayload>;
@@ -29,6 +30,7 @@ export interface UseNodePatchDispatchResult {
   handlePatchProps: (patch: SchemaPatchPayload) => void;
   handlePatchChildren: (children: ChildrenPatchPayload) => void;
   handlePatchEvents: (patch: SchemaPatchPayload) => void;
+  handlePatchEventMeta: (patch: SchemaPatchPayload) => void;
   handlePatchStyle: (patch: SchemaPatchPayload) => void;
   handlePatchLogic: (patch: SchemaPatchPayload) => void;
   handlePatchColumns: (columns: ColumnsPatchPayload) => void;
@@ -45,81 +47,115 @@ export function useNodePatchDispatch<TSchema>(
     patchSchemaNodeProps,
     patchSchemaNodeChildren,
     patchSchemaNodeEvents,
+    patchSchemaNodeEventMeta,
     patchSchemaNodeStyle,
     patchSchemaNodeLogic,
     patchSchemaNodeColumns,
   } = options;
 
-  const handlePatchProps = useCallback((patch: SchemaPatchPayload) => {
-    if (mode === 'shell') {
-      if (!selectedNodeId) {
+  const handlePatchProps = useCallback(
+    (patch: SchemaPatchPayload) => {
+      if (mode === 'shell') {
+        if (!selectedNodeId) {
+          return;
+        }
+        executeShellCommand('node.patchProps', { treeId: selectedNodeId, patch });
         return;
       }
-      executeShellCommand('node.patchProps', { treeId: selectedNodeId, patch });
-      return;
-    }
-    updateScenarioSchema((schema) => patchSchemaNodeProps(schema, selectedNodeId, patch));
-  }, [executeShellCommand, mode, patchSchemaNodeProps, selectedNodeId, updateScenarioSchema]);
+      updateScenarioSchema((schema) => patchSchemaNodeProps(schema, selectedNodeId, patch));
+    },
+    [executeShellCommand, mode, patchSchemaNodeProps, selectedNodeId, updateScenarioSchema],
+  );
 
-  const handlePatchChildren = useCallback((children: ChildrenPatchPayload) => {
-    if (mode === 'shell') {
-      if (!selectedNodeId) {
+  const handlePatchChildren = useCallback(
+    (children: ChildrenPatchPayload) => {
+      if (mode === 'shell') {
+        if (!selectedNodeId) {
+          return;
+        }
+        executeShellCommand('node.patchChildren', { treeId: selectedNodeId, children });
         return;
       }
-      executeShellCommand('node.patchChildren', { treeId: selectedNodeId, children });
-      return;
-    }
-    updateScenarioSchema((schema) => patchSchemaNodeChildren(schema, selectedNodeId, children));
-  }, [executeShellCommand, mode, patchSchemaNodeChildren, selectedNodeId, updateScenarioSchema]);
+      updateScenarioSchema((schema) => patchSchemaNodeChildren(schema, selectedNodeId, children));
+    },
+    [executeShellCommand, mode, patchSchemaNodeChildren, selectedNodeId, updateScenarioSchema],
+  );
 
-  const handlePatchEvents = useCallback((patch: SchemaPatchPayload) => {
-    if (mode === 'shell') {
-      if (!selectedNodeId) {
+  const handlePatchEvents = useCallback(
+    (patch: SchemaPatchPayload) => {
+      if (mode === 'shell') {
+        if (!selectedNodeId) {
+          return;
+        }
+        executeShellCommand('node.patchEvents', { treeId: selectedNodeId, patch });
         return;
       }
-      executeShellCommand('node.patchEvents', { treeId: selectedNodeId, patch });
-      return;
-    }
-    updateScenarioSchema((schema) => patchSchemaNodeEvents(schema, selectedNodeId, patch));
-  }, [executeShellCommand, mode, patchSchemaNodeEvents, selectedNodeId, updateScenarioSchema]);
+      updateScenarioSchema((schema) => patchSchemaNodeEvents(schema, selectedNodeId, patch));
+    },
+    [executeShellCommand, mode, patchSchemaNodeEvents, selectedNodeId, updateScenarioSchema],
+  );
 
-  const handlePatchStyle = useCallback((patch: SchemaPatchPayload) => {
-    if (mode === 'shell') {
-      if (!selectedNodeId) {
+  const handlePatchEventMeta = useCallback(
+    (patch: SchemaPatchPayload) => {
+      if (mode === 'shell') {
+        if (!selectedNodeId) {
+          return;
+        }
+        executeShellCommand('node.patchEventMeta', { treeId: selectedNodeId, patch });
         return;
       }
-      executeShellCommand('node.patchStyle', { treeId: selectedNodeId, patch });
-      return;
-    }
-    updateScenarioSchema((schema) => patchSchemaNodeStyle(schema, selectedNodeId, patch));
-  }, [executeShellCommand, mode, patchSchemaNodeStyle, selectedNodeId, updateScenarioSchema]);
+      updateScenarioSchema((schema) => patchSchemaNodeEventMeta(schema, selectedNodeId, patch));
+    },
+    [executeShellCommand, mode, patchSchemaNodeEventMeta, selectedNodeId, updateScenarioSchema],
+  );
 
-  const handlePatchLogic = useCallback((patch: SchemaPatchPayload) => {
-    if (mode === 'shell') {
-      if (!selectedNodeId) {
+  const handlePatchStyle = useCallback(
+    (patch: SchemaPatchPayload) => {
+      if (mode === 'shell') {
+        if (!selectedNodeId) {
+          return;
+        }
+        executeShellCommand('node.patchStyle', { treeId: selectedNodeId, patch });
         return;
       }
-      executeShellCommand('node.patchLogic', { treeId: selectedNodeId, patch });
-      return;
-    }
-    updateScenarioSchema((schema) => patchSchemaNodeLogic(schema, selectedNodeId, patch));
-  }, [executeShellCommand, mode, patchSchemaNodeLogic, selectedNodeId, updateScenarioSchema]);
+      updateScenarioSchema((schema) => patchSchemaNodeStyle(schema, selectedNodeId, patch));
+    },
+    [executeShellCommand, mode, patchSchemaNodeStyle, selectedNodeId, updateScenarioSchema],
+  );
 
-  const handlePatchColumns = useCallback((columns: ColumnsPatchPayload) => {
-    if (mode === 'shell') {
-      if (!selectedNodeId) {
+  const handlePatchLogic = useCallback(
+    (patch: SchemaPatchPayload) => {
+      if (mode === 'shell') {
+        if (!selectedNodeId) {
+          return;
+        }
+        executeShellCommand('node.patchLogic', { treeId: selectedNodeId, patch });
         return;
       }
-      executeShellCommand('node.patchColumns', { treeId: selectedNodeId, columns });
-      return;
-    }
-    updateScenarioSchema((schema) => patchSchemaNodeColumns(schema, selectedNodeId, columns));
-  }, [executeShellCommand, mode, patchSchemaNodeColumns, selectedNodeId, updateScenarioSchema]);
+      updateScenarioSchema((schema) => patchSchemaNodeLogic(schema, selectedNodeId, patch));
+    },
+    [executeShellCommand, mode, patchSchemaNodeLogic, selectedNodeId, updateScenarioSchema],
+  );
+
+  const handlePatchColumns = useCallback(
+    (columns: ColumnsPatchPayload) => {
+      if (mode === 'shell') {
+        if (!selectedNodeId) {
+          return;
+        }
+        executeShellCommand('node.patchColumns', { treeId: selectedNodeId, columns });
+        return;
+      }
+      updateScenarioSchema((schema) => patchSchemaNodeColumns(schema, selectedNodeId, columns));
+    },
+    [executeShellCommand, mode, patchSchemaNodeColumns, selectedNodeId, updateScenarioSchema],
+  );
 
   return {
     handlePatchProps,
     handlePatchChildren,
     handlePatchEvents,
+    handlePatchEventMeta,
     handlePatchStyle,
     handlePatchLogic,
     handlePatchColumns,

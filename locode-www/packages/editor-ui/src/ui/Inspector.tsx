@@ -1,11 +1,17 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import type { ComponentContract, PageSchema, SchemaNode } from '@shenbi/schema';
-import type { FileContributionContext, PluginContext } from '@shenbi/editor-plugin-api';
+import type {
+  EventAssistNavigateTarget,
+  EventAssistOpenRequest,
+  FileContributionContext,
+  PluginContext,
+} from '@shenbi/editor-plugin-api';
 import {
   resolveInspectorTabs,
   type InspectorTabContribution,
   type InspectorTabRenderContext,
 } from './inspector-tabs';
+
 export type { InspectorTabContribution, InspectorTabRenderContext } from './inspector-tabs';
 
 type InspectorTab = string;
@@ -19,7 +25,12 @@ export interface InspectorProps {
   onPatchColumns?: (columns: unknown[]) => void;
   onPatchStyle?: (patch: Record<string, unknown>) => void;
   onPatchEvents?: (patch: Record<string, unknown>) => void;
+  onPatchEventMeta?: (patch: Record<string, unknown>) => void;
   onPatchLogic?: (patch: Record<string, unknown>) => void;
+  selectedNodeTreeId?: string | undefined;
+  onEventAssistNavigate?: (target: EventAssistNavigateTarget) => void;
+  activeTabRequest?: { tabId: string; requestId: number } | undefined;
+  eventAssistOpenRequest?: EventAssistOpenRequest | undefined;
   tabs?: InspectorTabContribution[];
   pluginContext?: PluginContext;
 }
@@ -33,11 +44,21 @@ export function Inspector({
   onPatchColumns,
   onPatchStyle,
   onPatchEvents,
+  onPatchEventMeta,
   onPatchLogic,
+  selectedNodeTreeId,
+  onEventAssistNavigate,
+  activeTabRequest,
+  eventAssistOpenRequest,
   tabs,
   pluginContext,
 }: InspectorProps) {
-  const [activeTab, setActiveTab] = useState<InspectorTab>('props');
+  const [activeTab, setActiveTab] = useState<InspectorTab>(() => {
+    return (
+      [...(tabs ?? [])].sort((left, right) => (left.order ?? 0) - (right.order ?? 0))[0]?.id ??
+      'props'
+    );
+  });
   const handlePatchSchema = useMemo(() => {
     return (patch: Partial<PageSchema>) => {
       const document = pluginContext?.document;
@@ -55,7 +76,6 @@ export function Inspector({
     };
   }, [pluginContext?.document]);
 
-  // Subscribe to live schema from pluginContext.document
   const [liveSchema, setLiveSchema] = useState<PageSchema | undefined>(() =>
     pluginContext?.document?.getSchema?.(),
   );
@@ -76,6 +96,7 @@ export function Inspector({
       selection: {
         ...(selectedNode ? { selectedNode } : {}),
         ...(contract ? { contract } : {}),
+        ...(selectedNodeTreeId ? { selectedNodeTreeId } : {}),
       },
       editing: {
         ...(onPatchProps ? { onPatchProps } : {}),
@@ -83,23 +104,32 @@ export function Inspector({
         ...(onPatchColumns ? { onPatchColumns } : {}),
         ...(onPatchStyle ? { onPatchStyle } : {}),
         ...(onPatchEvents ? { onPatchEvents } : {}),
+        ...(onPatchEventMeta ? { onPatchEventMeta } : {}),
         ...(onPatchLogic ? { onPatchLogic } : {}),
+      },
+      commands: {
+        ...(onEventAssistNavigate ? { onEventAssistNavigate } : {}),
+        ...(eventAssistOpenRequest ? { eventAssistOpenRequest } : {}),
       },
       ...(pluginContext ? { environment: { pluginContext } } : {}),
     }),
     [
       activeFile,
       contract,
+      eventAssistOpenRequest,
       handlePatchSchema,
       liveSchema,
+      onEventAssistNavigate,
       onPatchChildren,
       onPatchColumns,
+      onPatchEventMeta,
       onPatchEvents,
       onPatchLogic,
       onPatchProps,
       onPatchStyle,
       pluginContext,
       selectedNode,
+      selectedNodeTreeId,
     ],
   );
   const resolvedTabs = useMemo(() => resolveInspectorTabs(tabs), [tabs]);
@@ -132,6 +162,15 @@ export function Inspector({
   }, [renderContext, resolvedTabs, tabAvailabilityVersion]);
 
   useEffect(() => {
+    if (!activeTabRequest) {
+      return;
+    }
+    if (availableTabs.some((tab) => tab.id === activeTabRequest.tabId)) {
+      setActiveTab(activeTabRequest.tabId);
+    }
+  }, [activeTabRequest, availableTabs]);
+
+  useEffect(() => {
     if (availableTabs.length === 0) {
       return;
     }
@@ -152,6 +191,7 @@ export function Inspector({
           <TabItem
             key={tab.id}
             label={tab.label}
+            icon={tab.icon}
             isActive={activeTab === tab.id}
             onClick={() => setActiveTab(tab.id)}
           />
@@ -171,10 +211,12 @@ export function Inspector({
 
 function TabItem({
   label,
+  icon: Icon,
   isActive,
   onClick,
 }: {
   label: string;
+  icon?: InspectorTabContribution['icon'];
   isActive: boolean;
   onClick: () => void;
 }) {
@@ -182,11 +224,12 @@ function TabItem({
     <div
       onClick={onClick}
       className={`
-      flex-1 flex items-center justify-center text-[10px] font-bold uppercase tracking-wider cursor-pointer border-b-2 transition-colors mx-0.5
+      flex-1 flex items-center justify-center gap-1 text-[10px] font-bold uppercase tracking-wider cursor-pointer border-b-2 transition-colors mx-0.5
       ${isActive ? 'border-primary text-text-primary bg-bg-panel' : 'border-transparent text-text-secondary hover:text-text-primary hover:bg-bg-panel/50'}
     `}
     >
-      {label}
+      {Icon ? <Icon size={12} className="shrink-0" /> : null}
+      <span>{label}</span>
     </div>
   );
 }

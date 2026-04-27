@@ -103,6 +103,13 @@ describe('state-presets', () => {
       expect(tableDataSchema?.items?.kind).toBe('object');
       expect(tableDataSchema?.items?.properties?.id?.kind).toBe('number');
       expect(tableDataSchema?.items?.properties?.name?.kind).toBe('string');
+      expect(result.schema.typeRef).toEqual(
+        expect.objectContaining({
+          kind: 'component-state',
+          id: 'table-state',
+          fields: ['tableData', 'selectedRows'],
+        }),
+      );
 
       const selectedRowsSchema = result.schema.properties?.selectedRows;
       expect(selectedRowsSchema?.items?.kind).toBe('object');

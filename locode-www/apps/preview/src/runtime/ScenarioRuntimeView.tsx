@@ -15,9 +15,11 @@ import {
 } from '@shenbi/engine';
 import { usePageDebugStore } from '@shenbi/editor-ui';
 import { installMockFetch } from '../mock/mock-fetch';
+import { AntdSchemaIcon } from './AntdSchemaIcon';
 
 const resolver = antdResolver(antd);
 resolver.register('Container', Container);
+resolver.register('Icon', AntdSchemaIcon);
 
 const OriginalForm = antd.Form;
 const OriginalSelect = antd.Select;

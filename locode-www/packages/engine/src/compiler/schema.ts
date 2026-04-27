@@ -32,7 +32,12 @@ function isSchemaNode(value: unknown): value is SchemaNode {
 }
 
 function isPrimitiveChild(value: unknown): value is string | number | boolean | null {
-  return value == null || typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean';
+  return (
+    value == null ||
+    typeof value === 'string' ||
+    typeof value === 'number' ||
+    typeof value === 'boolean'
+  );
 }
 
 function isCompiledExpression(value: unknown): value is CompiledExpression {
@@ -84,19 +89,19 @@ function compileFunctionToExpression(
   rawValue: unknown,
   compiledFn: (ctx: any, ...args: any[]) => any,
 ): CompiledExpression {
-  const body = isJSFunctionDef(rawValue) ? rawValue.body ?? '' : '';
+  const body = isJSFunctionDef(rawValue) ? (rawValue.body ?? '') : '';
   const deps = body ? extractDeps(body) : [];
   return {
     raw: '{{[JSFunction]}}',
     deps,
-    fn: (ctx) => (...args: any[]) => compiledFn(ctx, ...args),
+    fn:
+      (ctx) =>
+      (...args: any[]) =>
+        compiledFn(ctx, ...args),
   };
 }
 
-function resolveCompiledPropResult(
-  result: CompiledPropResult,
-  ctx: any,
-): any {
+function resolveCompiledPropResult(result: CompiledPropResult, ctx: any): any {
   if (result.isStatic) {
     return result.value;
   }
@@ -193,11 +198,14 @@ function compileAnyToExpression(value: PropValue | unknown): CompiledExpression 
   }
 
   if (typeof compiled === 'function') {
-    const functionBody = isJSFunctionDef(value) ? value.body ?? '' : '';
+    const functionBody = isJSFunctionDef(value) ? (value.body ?? '') : '';
     return {
       raw: '{{[JSFunction]}}',
       deps: functionBody ? extractDeps(functionBody) : [],
-      fn: (ctx) => (...args: any[]) => compiled(ctx, ...args),
+      fn:
+        (ctx) =>
+        (...args: any[]) =>
+          compiled(ctx, ...args),
     };
   }
 
@@ -208,7 +216,9 @@ function compileAnyToExpression(value: PropValue | unknown): CompiledExpression 
   return createStaticExpression(value);
 }
 
-function compileClassName(className: SchemaNode['className']): string | CompiledExpression | undefined {
+function compileClassName(
+  className: SchemaNode['className'],
+): string | CompiledExpression | undefined {
   if (className == null) {
     return undefined;
   }
@@ -222,7 +232,9 @@ function compileClassName(className: SchemaNode['className']): string | Compiled
   return String(className);
 }
 
-function compileStyle(style: SchemaNode['style']): Record<string, any> | CompiledExpression | undefined {
+function compileStyle(
+  style: SchemaNode['style'],
+): Record<string, any> | CompiledExpression | undefined {
   if (style == null) {
     return undefined;
   }
@@ -267,7 +279,11 @@ function compileStyle(style: SchemaNode['style']): Record<string, any> | Compile
   };
 }
 
-function compileColumns(columns: SchemaNode['columns'], resolver: ComponentResolver, parentNodeId?: string): CompiledColumn[] | undefined {
+function compileColumns(
+  columns: SchemaNode['columns'],
+  resolver: ComponentResolver,
+  parentNodeId?: string,
+): CompiledColumn[] | undefined {
   if (!Array.isArray(columns) || columns.length === 0) {
     return undefined;
   }
@@ -311,9 +327,10 @@ function compileColumns(columns: SchemaNode['columns'], resolver: ComponentResol
 
     if (isSchemaNode(render)) {
       // 为缺少 id 的 render 节点自动生成确定性 ID，使画布选中/hover 可用
-      const renderWithId = !render.id && parentNodeId
-        ? { ...render, id: `__col_render_${parentNodeId}_${i}` }
-        : render;
+      const renderWithId =
+        !render.id && parentNodeId
+          ? { ...render, id: `__col_render_${parentNodeId}_${i}` }
+          : render;
       compiled.compiledRender = compileNode(renderWithId as SchemaNode, resolver);
       const renderParams = (column as { renderParams?: string[] }).renderParams;
       if (Array.isArray(renderParams)) {
@@ -322,9 +339,10 @@ function compileColumns(columns: SchemaNode['columns'], resolver: ComponentResol
     }
 
     if (isSchemaNode(editRender)) {
-      const editRenderWithId = !editRender.id && parentNodeId
-        ? { ...editRender, id: `__col_editrender_${parentNodeId}_${i}` }
-        : editRender;
+      const editRenderWithId =
+        !editRender.id && parentNodeId
+          ? { ...editRender, id: `__col_editrender_${parentNodeId}_${i}` }
+          : editRender;
       compiled.compiledEditRender = compileNode(editRenderWithId as SchemaNode, resolver);
       const editRenderParams = (column as { editRenderParams?: string[] }).editRenderParams;
       if (Array.isArray(editRenderParams)) {
@@ -406,9 +424,10 @@ function resolveNodeColumns(node: SchemaNode): SchemaNode['columns'] {
     return childColumns ? [...directColumns, ...childColumns] : directColumns;
   }
 
-  const propColumns = node.props && typeof node.props === 'object' && !Array.isArray(node.props)
-    ? (node.props as Record<string, unknown>).columns
-    : undefined;
+  const propColumns =
+    node.props && typeof node.props === 'object' && !Array.isArray(node.props)
+      ? (node.props as Record<string, unknown>).columns
+      : undefined;
   const normalizedPropColumns = normalizeColumnsValue(propColumns);
   const childColumns = extractColumnsFromChildren(node.children);
 
@@ -422,7 +441,10 @@ function resolveNodeColumns(node: SchemaNode): SchemaNode['columns'] {
 function compileChildren(
   node: SchemaNode,
   resolver: ComponentResolver,
-): Pick<CompiledNode, 'childrenFn' | 'compiledChildren'> & { staticChildren?: any; deps: string[] } {
+): Pick<CompiledNode, 'childrenFn' | 'compiledChildren'> & {
+  staticChildren?: any;
+  deps: string[];
+} {
   const children = node.children;
   if (children == null) {
     return { deps: [] };
@@ -498,7 +520,9 @@ function compileSlots(
   const compiled: Record<string, CompiledNode | CompiledNode[]> = {};
   for (const [slotName, slotValue] of Object.entries(slots)) {
     if (Array.isArray(slotValue)) {
-      compiled[slotName] = slotValue.filter(isSchemaNode).map((item) => compileNode(item, resolver));
+      compiled[slotName] = slotValue
+        .filter(isSchemaNode)
+        .map((item) => compileNode(item, resolver));
       continue;
     }
 
@@ -709,6 +733,9 @@ function compileNode(node: SchemaNode, resolver: ComponentResolver): CompiledNod
   }
   if (node.events) {
     compiledNode.events = node.events;
+  }
+  if (node.eventMeta) {
+    compiledNode.eventMeta = node.eventMeta;
   }
   if (style !== undefined) {
     compiledNode.style = style;
