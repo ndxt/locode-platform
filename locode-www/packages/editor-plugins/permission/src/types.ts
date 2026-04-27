@@ -8,6 +8,10 @@ export type PermissionMenuStatus = 'enabled' | 'hidden';
 
 export type PermissionMenuOpenMode = 'internal' | 'new-tab';
 
+export type PermissionRoleKind = 'normal' | 'public' | 'anonymous';
+
+export type PermissionUserStatus = 'active' | 'disabled';
+
 export interface PermissionMenuItem {
   id: string;
   parentId: string | null;
@@ -25,4 +29,25 @@ export interface PermissionMenuItem {
   openMode: PermissionMenuOpenMode;
   remark: string;
   children?: PermissionMenuItem[];
+}
+
+export interface PermissionUser {
+  id: string;
+  name: string;
+  account: string;
+  org: string;
+  status: PermissionUserStatus;
+}
+
+export interface PermissionRole {
+  id: string;
+  name: string;
+  kind: PermissionRoleKind;
+  description: string;
+  userIds: string[];
+}
+
+export interface PermissionMenuRoleGrant {
+  menuId: string;
+  roleIds: string[];
 }

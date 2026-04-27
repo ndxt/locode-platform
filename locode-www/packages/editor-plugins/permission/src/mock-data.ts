@@ -1,6 +1,173 @@
-import type { PermissionMenuItem } from './types';
+import type {
+  PermissionMenuItem,
+  PermissionMenuRoleGrant,
+  PermissionRole,
+  PermissionUser,
+} from './types';
 
 export const INITIAL_SELECTED_MENU_ID = 'system-menu';
+
+export const PUBLIC_ROLE_ID = 'role-public';
+export const ANONYMOUS_ROLE_ID = 'role-anonymous';
+
+export const INITIAL_PERMISSION_USERS: PermissionUser[] = [
+  { id: 'user-admin', name: '张管理员', account: 'admin', org: '平台管理部', status: 'active' },
+  { id: 'user-config', name: '李配置', account: 'config.li', org: '系统配置部', status: 'active' },
+  { id: 'user-audit', name: '王审计', account: 'audit.wang', org: '审计中心', status: 'active' },
+  { id: 'user-ops', name: '赵运维', account: 'ops.zhao', org: '运维中心', status: 'active' },
+  { id: 'user-org', name: '周机构', account: 'org.zhou', org: '组织管理部', status: 'active' },
+  { id: 'user-sec', name: '孙安全', account: 'security.sun', org: '安全管理部', status: 'active' },
+  { id: 'user-data', name: '吴数据', account: 'data.wu', org: '数据治理部', status: 'active' },
+  { id: 'user-page', name: '郑页面', account: 'page.zheng', org: '页面配置组', status: 'active' },
+  { id: 'user-api', name: '冯接口', account: 'api.feng', org: '接口管理组', status: 'active' },
+  { id: 'user-file', name: '陈文件', account: 'file.chen', org: '文件资源组', status: 'active' },
+  {
+    id: 'user-monitor',
+    name: '刘监控',
+    account: 'monitor.liu',
+    org: '监控平台组',
+    status: 'active',
+  },
+  { id: 'user-job', name: '杨任务', account: 'job.yang', org: '任务调度组', status: 'active' },
+  { id: 'user-trace', name: '朱链路', account: 'trace.zhu', org: '链路追踪组', status: 'active' },
+  { id: 'user-app', name: '何应用', account: 'app.he', org: '应用维护组', status: 'active' },
+  { id: 'user-dict', name: '高字典', account: 'dict.gao', org: '系统配置部', status: 'active' },
+  { id: 'user-ai', name: '林智能', account: 'ai.lin', org: 'AI能力中心', status: 'active' },
+  {
+    id: 'user-knowledge',
+    name: '罗知识',
+    account: 'knowledge.luo',
+    org: '知识运营组',
+    status: 'active',
+  },
+  { id: 'user-model', name: '黄模型', account: 'model.huang', org: '模型服务组', status: 'active' },
+  {
+    id: 'user-prompt',
+    name: '谢提示',
+    account: 'prompt.xie',
+    org: '提示词运营组',
+    status: 'active',
+  },
+  {
+    id: 'user-support',
+    name: '马支持',
+    account: 'support.ma',
+    org: '平台支持组',
+    status: 'active',
+  },
+  {
+    id: 'user-observer',
+    name: '许观察',
+    account: 'observer.xu',
+    org: '业务观察组',
+    status: 'active',
+  },
+  {
+    id: 'user-guest',
+    name: '陈观察',
+    account: 'guest.chen',
+    org: '业务观察组',
+    status: 'disabled',
+  },
+];
+
+export const INITIAL_PERMISSION_ROLES: PermissionRole[] = [
+  {
+    id: PUBLIC_ROLE_ID,
+    name: '公共',
+    kind: 'public',
+    description: '所有已登录用户均可看到该菜单。',
+    userIds: [],
+  },
+  {
+    id: ANONYMOUS_ROLE_ID,
+    name: '匿名',
+    kind: 'anonymous',
+    description: '未登录访客可看到该菜单，与公共互斥。',
+    userIds: [],
+  },
+  {
+    id: 'role-admin',
+    name: '管理员',
+    kind: 'normal',
+    description: '拥有系统配置和权限维护能力。',
+    userIds: [
+      'user-admin',
+      'user-config',
+      'user-ops',
+      'user-sec',
+      'user-data',
+      'user-page',
+      'user-api',
+      'user-file',
+      'user-monitor',
+      'user-job',
+      'user-trace',
+      'user-app',
+      'user-ai',
+      'user-support',
+    ],
+  },
+  {
+    id: 'role-system-config',
+    name: '系统配置员',
+    kind: 'normal',
+    description: '负责菜单、字典、资源等基础配置。',
+    userIds: [
+      'user-admin',
+      'user-config',
+      'user-org',
+      'user-page',
+      'user-api',
+      'user-file',
+      'user-app',
+      'user-dict',
+      'user-data',
+      'user-support',
+      'user-observer',
+    ],
+  },
+  {
+    id: 'role-auditor',
+    name: '审计员',
+    kind: 'normal',
+    description: '查看日志、审计和安全相关菜单。',
+    userIds: ['user-audit', 'user-sec', 'user-observer', 'user-guest'],
+  },
+  {
+    id: 'role-operator',
+    name: '运维人员',
+    kind: 'normal',
+    description: '维护监控、资源和运行状态相关菜单。',
+    userIds: [
+      'user-admin',
+      'user-ops',
+      'user-monitor',
+      'user-job',
+      'user-trace',
+      'user-api',
+      'user-file',
+      'user-data',
+      'user-ai',
+      'user-model',
+      'user-support',
+      'user-observer',
+    ],
+  },
+];
+
+export const INITIAL_PERMISSION_MENU_ROLE_GRANTS: PermissionMenuRoleGrant[] = [
+  { menuId: 'system-menu', roleIds: ['role-admin', 'role-system-config'] },
+  { menuId: 'system-role', roleIds: ['role-admin'] },
+  { menuId: 'system-org', roleIds: ['role-admin', 'role-system-config'] },
+  { menuId: 'system-user', roleIds: ['role-admin', 'role-system-config'] },
+  { menuId: 'log-operate', roleIds: ['role-admin', 'role-auditor'] },
+  { menuId: 'log-login', roleIds: ['role-admin', 'role-auditor'] },
+  { menuId: 'monitor-service', roleIds: ['role-operator'] },
+  { menuId: 'resource-application', roleIds: ['role-admin', 'role-operator'] },
+  { menuId: 'ai-agent', roleIds: ['role-admin'] },
+  { menuId: 'ai-knowledge', roleIds: [PUBLIC_ROLE_ID, 'role-admin'] },
+];
 
 export const INITIAL_PERMISSION_MENUS: PermissionMenuItem[] = [
   {
@@ -496,6 +663,12 @@ export function clonePermissionMenus(items = INITIAL_PERMISSION_MENUS): Permissi
     ...item,
     ...(children ? { children: clonePermissionMenus(children) } : {}),
   }));
+}
+
+export function clonePermissionMenuRoleGrants(
+  grants = INITIAL_PERMISSION_MENU_ROLE_GRANTS,
+): PermissionMenuRoleGrant[] {
+  return grants.map((grant) => ({ ...grant, roleIds: [...grant.roleIds] }));
 }
 
 export function flattenPermissionMenus(items: PermissionMenuItem[]): PermissionMenuItem[] {

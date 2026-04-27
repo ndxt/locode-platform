@@ -1,6 +1,15 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { CSSProperties, DragEvent } from 'react';
-import { Button, Input, InputNumber, Select, Switch, Tabs, message as antdMessage } from 'antd';
+import {
+  Button,
+  Checkbox,
+  Input,
+  InputNumber,
+  Select,
+  Switch,
+  Tabs,
+  message as antdMessage,
+} from 'antd';
 import { getPluginFeedbackAccess, type PluginContext } from '@shenbi/editor-plugin-api';
 import {
   Check,
@@ -12,7 +21,6 @@ import {
   Menu,
   Plus,
   Search,
-  Settings2,
   SquareArrowOutUpRight,
   Trash2,
   User,
@@ -21,13 +29,25 @@ import {
   X,
 } from 'lucide-react';
 import {
+  ANONYMOUS_ROLE_ID,
+  clonePermissionMenuRoleGrants,
   clonePermissionMenus,
   findPermissionMenu,
   flattenPermissionMenus,
   INITIAL_PERMISSION_MENUS,
+  INITIAL_PERMISSION_ROLES,
+  INITIAL_PERMISSION_USERS,
   INITIAL_SELECTED_MENU_ID,
+  PUBLIC_ROLE_ID,
 } from '../mock-data';
-import type { PermissionMenuItem, PermissionMenuOpenMode, PermissionMenuStatus } from '../types';
+import type {
+  PermissionMenuItem,
+  PermissionMenuOpenMode,
+  PermissionMenuRoleGrant,
+  PermissionMenuStatus,
+  PermissionRole,
+  PermissionUser,
+} from '../types';
 
 const ROOT_PARENT_ID = '__root__';
 
@@ -65,6 +85,17 @@ interface MenuDropTarget {
   depth: number;
 }
 
+interface PermissionRoleSettingsProps {
+  selectedMenu: PermissionMenuItem | undefined;
+  roles: PermissionRole[];
+  users: PermissionUser[];
+  selectedRoleIds: string[];
+  expandedRoleIds: Set<string>;
+  onToggleRole: (role: PermissionRole) => void;
+  onToggleRoleExpanded: (roleId: string) => void;
+  onSave: () => void;
+}
+
 function getDefaultSelectedMenu(): PermissionMenuItem {
   const item =
     findPermissionMenu(INITIAL_PERMISSION_MENUS, INITIAL_SELECTED_MENU_ID) ??
@@ -81,6 +112,59 @@ const STATUS_LABELS: Record<PermissionMenuStatus, string> = {
   enabled: '启用',
   hidden: '隐藏',
 };
+
+const ROLE_KIND_LABELS: Record<PermissionRole['kind'], string> = {
+  normal: '普通角色',
+  public: '固定角色',
+  anonymous: '固定角色',
+};
+
+const ROLE_USER_PAGE_SIZE = 10;
+
+function getUserInitials(name: string): string {
+  return name.trim().slice(0, 1).toUpperCase();
+}
+
+function getRoleUsers(role: PermissionRole, users: PermissionUser[]): PermissionUser[] {
+  const userMap = new Map(users.map((user) => [user.id, user]));
+  return role.userIds.flatMap((userId) => {
+    const user = userMap.get(userId);
+    return user ? [user] : [];
+  });
+}
+
+function roleMatchesKeyword(
+  role: PermissionRole,
+  users: PermissionUser[],
+  normalizedKeyword: string,
+): boolean {
+  if (!normalizedKeyword) {
+    return true;
+  }
+
+  const roleText = [role.name, role.description, ROLE_KIND_LABELS[role.kind]]
+    .join(' ')
+    .toLowerCase();
+  if (roleText.includes(normalizedKeyword)) {
+    return true;
+  }
+
+  return getRoleUsers(role, users).some((user) =>
+    [user.name, user.account, user.org].join(' ').toLowerCase().includes(normalizedKeyword),
+  );
+}
+
+function upsertMenuRoleGrant(
+  grants: PermissionMenuRoleGrant[],
+  menuId: string,
+  roleIds: string[],
+): PermissionMenuRoleGrant[] {
+  const nextGrant = { menuId, roleIds };
+  if (!grants.some((grant) => grant.menuId === menuId)) {
+    return [...grants, nextGrant];
+  }
+  return grants.map((grant) => (grant.menuId === menuId ? nextGrant : grant));
+}
 
 function menuToForm(item: PermissionMenuItem): MenuFormValues {
   return {
@@ -483,6 +567,10 @@ export function MenuManagementView({ context }: MenuManagementViewProps) {
   const [draggedMenuId, setDraggedMenuId] = useState<string | null>(null);
   const [dropTarget, setDropTarget] = useState<MenuDropTarget | null>(null);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
+  const [menuRoleGrants, setMenuRoleGrants] = useState<PermissionMenuRoleGrant[]>(() =>
+    clonePermissionMenuRoleGrants(),
+  );
+  const [expandedRoleIds, setExpandedRoleIds] = useState(() => new Set<string>());
 
   const flattenedMenus = useMemo(() => flattenPermissionMenus(menus), [menus]);
   const selectedMenu = useMemo(
@@ -504,6 +592,12 @@ export function MenuManagementView({ context }: MenuManagementViewProps) {
     () => flattenVisibleRows(filteredTree, expandedIds),
     [expandedIds, filteredTree],
   );
+  const selectedMenuRoleIds = useMemo(() => {
+    if (!selectedMenu) {
+      return [];
+    }
+    return menuRoleGrants.find((grant) => grant.menuId === selectedMenu.id)?.roleIds ?? [];
+  }, [menuRoleGrants, selectedMenu]);
 
   useEffect(() => {
     if (!selectedMenu) {
@@ -679,6 +773,57 @@ export function MenuManagementView({ context }: MenuManagementViewProps) {
     }
     setDraft(menuToForm(selectedMenu));
   }, [selectedMenu]);
+
+  const handleToggleRoleGrant = useCallback(
+    (role: PermissionRole) => {
+      if (!selectedMenu) {
+        return;
+      }
+
+      setMenuRoleGrants((previous) => {
+        const currentRoleIds =
+          previous.find((grant) => grant.menuId === selectedMenu.id)?.roleIds ?? [];
+        const roleIdSet = new Set(currentRoleIds);
+
+        if (roleIdSet.has(role.id)) {
+          roleIdSet.delete(role.id);
+        } else {
+          if (role.id === PUBLIC_ROLE_ID) {
+            roleIdSet.delete(ANONYMOUS_ROLE_ID);
+          }
+          if (role.id === ANONYMOUS_ROLE_ID) {
+            roleIdSet.delete(PUBLIC_ROLE_ID);
+          }
+          roleIdSet.add(role.id);
+        }
+
+        const nextRoleIds = INITIAL_PERMISSION_ROLES.filter((item) => roleIdSet.has(item.id)).map(
+          (item) => item.id,
+        );
+        return upsertMenuRoleGrant(previous, selectedMenu.id, nextRoleIds);
+      });
+    },
+    [selectedMenu],
+  );
+
+  const handleToggleRoleExpanded = useCallback((roleId: string) => {
+    setExpandedRoleIds((previous) => {
+      const next = new Set(previous);
+      if (next.has(roleId)) {
+        next.delete(roleId);
+      } else {
+        next.add(roleId);
+      }
+      return next;
+    });
+  }, []);
+
+  const handleSaveRoleGrants = useCallback(() => {
+    if (!selectedMenu) {
+      return;
+    }
+    notifySuccess(`已保存「${selectedMenu.name}」可见范围。`);
+  }, [notifySuccess, selectedMenu]);
 
   return (
     <section className="permission-page permission-menu-page">
@@ -1004,13 +1149,16 @@ export function MenuManagementView({ context }: MenuManagementViewProps) {
                 key: 'permission',
                 label: '权限设置',
                 children: (
-                  <div className="permission-menu-detail__placeholder">
-                    <ShieldPermissionIcon />
-                    <div>
-                      <strong>权限设置将在后续版本接入</strong>
-                      <span>当前菜单的接口授权、数据范围和角色关联会在这里集中配置。</span>
-                    </div>
-                  </div>
+                  <PermissionRoleSettings
+                    selectedMenu={selectedMenu}
+                    roles={INITIAL_PERMISSION_ROLES}
+                    users={INITIAL_PERMISSION_USERS}
+                    selectedRoleIds={selectedMenuRoleIds}
+                    expandedRoleIds={expandedRoleIds}
+                    onToggleRole={handleToggleRoleGrant}
+                    onToggleRoleExpanded={handleToggleRoleExpanded}
+                    onSave={handleSaveRoleGrants}
+                  />
                 ),
               },
             ]}
@@ -1021,6 +1169,197 @@ export function MenuManagementView({ context }: MenuManagementViewProps) {
   );
 }
 
-function ShieldPermissionIcon() {
-  return <Settings2 size={22} />;
+function PermissionRoleSettings({
+  selectedMenu,
+  roles,
+  users,
+  selectedRoleIds,
+  expandedRoleIds,
+  onToggleRole,
+  onToggleRoleExpanded,
+  onSave,
+}: PermissionRoleSettingsProps) {
+  const [roleKeyword, setRoleKeyword] = useState('');
+  const [roleUserPages, setRoleUserPages] = useState<Record<string, number>>({});
+
+  if (!selectedMenu) {
+    return <div className="permission-menu-detail__empty">暂无菜单配置。</div>;
+  }
+
+  const selectedRoleIdSet = new Set(selectedRoleIds);
+  const selectedRoles = roles.filter((role) => selectedRoleIdSet.has(role.id));
+  const selectedNormalRoles = selectedRoles.filter((role) => role.kind === 'normal');
+  const publicSelected = selectedRoleIdSet.has(PUBLIC_ROLE_ID);
+  const anonymousSelected = selectedRoleIdSet.has(ANONYMOUS_ROLE_ID);
+  const visibleUserMap = new Map<string, PermissionUser>();
+  const userCountLabel = publicSelected || anonymousSelected ? '显式用户' : '去重用户';
+  const normalizedRoleKeyword = roleKeyword.trim().toLowerCase();
+  const filteredRoles = roles.filter((role) =>
+    roleMatchesKeyword(role, users, normalizedRoleKeyword),
+  );
+
+  for (const role of selectedNormalRoles) {
+    for (const user of getRoleUsers(role, users)) {
+      if (user.status === 'active') {
+        visibleUserMap.set(user.id, user);
+      }
+    }
+  }
+
+  const visibleUserCount = visibleUserMap.size;
+  const specialNotice = publicSelected
+    ? '所有登录用户可见，普通角色作为显式授权保留。'
+    : anonymousSelected
+      ? '未登录访客可见，普通角色作为显式授权保留。'
+      : selectedRoleIds.length > 0
+        ? `${visibleUserCount} 名已启用用户可见。`
+        : '尚未配置可见角色。';
+
+  return (
+    <div className="permission-role-settings">
+      <div className="permission-visibility-overview">
+        <div className="permission-visibility-overview__item">
+          <span>关联角色</span>
+          <strong>{selectedRoleIds.length}</strong>
+        </div>
+        <div className="permission-visibility-overview__item">
+          <span>{userCountLabel}</span>
+          <strong>{visibleUserCount}</strong>
+        </div>
+        <div className="permission-visibility-overview__notice">{specialNotice}</div>
+        <Button type="primary" onClick={onSave}>
+          保存权限
+        </Button>
+      </div>
+
+      <div className="permission-role-toolbar">
+        <Input
+          allowClear
+          prefix={<Search size={14} />}
+          placeholder="搜索角色、用户、账号或机构"
+          value={roleKeyword}
+          onChange={(event) => setRoleKeyword(event.target.value)}
+        />
+        <span>
+          共 {filteredRoles.length} 个角色
+          {normalizedRoleKeyword ? ` / ${roles.length}` : ''}
+        </span>
+      </div>
+
+      <div className="permission-role-grid">
+        {filteredRoles.length === 0 ? (
+          <div className="permission-role-empty">没有匹配的角色或用户。</div>
+        ) : null}
+        {filteredRoles.map((role) => {
+          const checked = selectedRoleIdSet.has(role.id);
+          const roleUsers = getRoleUsers(role, users);
+          const activeUserCount = roleUsers.filter((user) => user.status === 'active').length;
+          const isSpecialRole = role.kind !== 'normal';
+          const expanded = !isSpecialRole && expandedRoleIds.has(role.id);
+          const totalUserPages = Math.max(1, Math.ceil(roleUsers.length / ROLE_USER_PAGE_SIZE));
+          const currentUserPage = Math.min(roleUserPages[role.id] ?? 1, totalUserPages);
+          const pagedRoleUsers = roleUsers.slice(
+            (currentUserPage - 1) * ROLE_USER_PAGE_SIZE,
+            currentUserPage * ROLE_USER_PAGE_SIZE,
+          );
+          const roleUserSummary =
+            role.kind === 'public'
+              ? '所有登录用户'
+              : role.kind === 'anonymous'
+                ? '未登录访客'
+                : `${activeUserCount} 名启用用户`;
+
+          return (
+            <div
+              key={role.id}
+              className={`permission-role-card ${
+                checked ? 'permission-role-card--selected' : ''
+              } ${isSpecialRole ? 'permission-role-card--special' : ''}`}
+            >
+              <div className="permission-role-card__head">
+                <Checkbox checked={checked} onChange={() => onToggleRole(role)} />
+                <div className="permission-role-card__title">
+                  <span>{role.name}</span>
+                  <em>{ROLE_KIND_LABELS[role.kind]}</em>
+                </div>
+                {!isSpecialRole ? (
+                  <button
+                    type="button"
+                    className="permission-role-card__expand"
+                    onClick={() => onToggleRoleExpanded(role.id)}
+                  >
+                    {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+                  </button>
+                ) : null}
+              </div>
+              <div className="permission-role-card__desc">{role.description}</div>
+              <div className="permission-role-card__meta">
+                <span>{roleUserSummary}</span>
+                {checked ? <span>已关联</span> : <span>未关联</span>}
+              </div>
+
+              {expanded ? (
+                isSpecialRole ? (
+                  <div className="permission-role-card__special-note">
+                    {role.kind === 'public'
+                      ? '公共角色不展开具体用户，表示所有已登录账号均可看到该菜单。'
+                      : '匿名角色不绑定具体用户，表示未登录访客也可看到该菜单。'}
+                  </div>
+                ) : (
+                  <div className="permission-role-users">
+                    {pagedRoleUsers.map((user) => (
+                      <div key={user.id} className="permission-role-user">
+                        <span className="permission-role-user__avatar">
+                          {getUserInitials(user.name)}
+                        </span>
+                        <span className="permission-role-user__name">{user.name}</span>
+                        <span className="permission-role-user__account">{user.account}</span>
+                        <span className="permission-role-user__org">{user.org}</span>
+                        <span
+                          className={`permission-role-user__status permission-role-user__status--${user.status}`}
+                        >
+                          {user.status === 'active' ? '启用' : '停用'}
+                        </span>
+                      </div>
+                    ))}
+                    <div className="permission-role-users__pager">
+                      <span>
+                        第 {currentUserPage}/{totalUserPages} 页 · 共 {roleUsers.length} 人
+                      </span>
+                      <div>
+                        <Button
+                          size="small"
+                          disabled={currentUserPage <= 1}
+                          onClick={() =>
+                            setRoleUserPages((previous) => ({
+                              ...previous,
+                              [role.id]: currentUserPage - 1,
+                            }))
+                          }
+                        >
+                          上一页
+                        </Button>
+                        <Button
+                          size="small"
+                          disabled={currentUserPage >= totalUserPages}
+                          onClick={() =>
+                            setRoleUserPages((previous) => ({
+                              ...previous,
+                              [role.id]: currentUserPage + 1,
+                            }))
+                          }
+                        >
+                          下一页
+                        </Button>
+                      </div>
+                    </div>
+                  </div>
+                )
+              ) : null}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
 }
