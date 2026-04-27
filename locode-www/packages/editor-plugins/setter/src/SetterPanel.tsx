@@ -111,6 +111,9 @@ export function SetterPanel({
     panel = (
       <StyleSetter
         {...(selectedNode ? { selectedNode } : {})}
+        {...(contract ? { contract } : {})}
+        {...(schema ? { schema } : {})}
+        {...(onPatchProps ? { onPatchProps } : {})}
         {...(onPatchStyle ? { onPatchStyle } : {})}
       />
     );
@@ -338,6 +341,13 @@ const TABLE_VISUAL_STYLE_KEYS = new Set([
 ]);
 const TABLE_VISUAL_SWITCH_KEYS = new Set(['bordered', 'showHeader', 'rowHoverable']);
 const TABLE_VISUAL_SEGMENTED_KEYS = new Set(['size', 'tableLayout']);
+const BUTTON_STYLE_PROP_KEYS = new Set([
+  'className',
+  'rootClassName',
+  'classNames',
+  'styles',
+  'style',
+]);
 
 function BooleanSwitch({
   ariaLabel,
@@ -1001,6 +1011,9 @@ function PropsSetter({
     for (const entry of visiblePropEntries) {
       const [propName] = entry;
       if (selectedNode?.component === 'Form.Item' && propName === 'required') {
+        continue;
+      }
+      if (selectedNode?.component === 'Button' && BUTTON_STYLE_PROP_KEYS.has(propName)) {
         continue;
       }
       entries.push(entry);
@@ -4258,6 +4271,9 @@ function TableColumnsField({
 }
 interface StyleSetterProps {
   selectedNode?: SchemaNode;
+  contract?: ComponentContract;
+  schema?: PageSchema;
+  onPatchProps?: (patch: Record<string, unknown>) => void;
   onPatchStyle?: (patch: Record<string, unknown>) => void;
 }
 
@@ -4290,15 +4306,51 @@ function parseStyleValue(raw: string): unknown {
   return parsed;
 }
 
-function StyleSetter({ selectedNode, onPatchStyle }: StyleSetterProps) {
+function StyleSetter({
+  selectedNode,
+  contract,
+  schema,
+  onPatchProps,
+  onPatchStyle,
+}: StyleSetterProps) {
   const { t } = useTranslation('pluginSetter');
   const [draft, setDraft] = useState('');
   const [error, setError] = useState<string | undefined>(undefined);
+  const [propDrafts, setPropDrafts] = useState<Record<string, string>>({});
+  const [propErrors, setPropErrors] = useState<Record<string, string | undefined>>({});
+  const buttonStyleEntries = useMemo<PropEntry[]>(() => {
+    if (selectedNode?.component !== 'Button') {
+      return [];
+    }
+    return getContractPropEntries(contract)
+      .filter(({ key }) => BUTTON_STYLE_PROP_KEYS.has(key))
+      .map(({ key, prop }) => [key, prop] as PropEntry);
+  }, [contract, selectedNode?.component]);
+  const propsRecord = useMemo(
+    () => contractPropsToRecord(contract?.props) ?? EMPTY_CONTRACT_PROPS,
+    [contract?.props],
+  );
 
   useEffect(() => {
     setDraft(formatJsonValue(selectedNode?.style));
     setError(undefined);
   }, [selectedNode?.id, selectedNode?.style]);
+
+  useEffect(() => {
+    setPropDrafts({});
+    setPropErrors({});
+  }, [selectedNode?.id, contract?.componentType]);
+
+  const commitButtonStylePropChange = (propName: string, propMeta: ContractProp, next: unknown) => {
+    try {
+      const parsed = parseValueByContractType(next, propMeta);
+      onPatchProps?.({ [propName]: parsed });
+      setPropErrors((prev) => ({ ...prev, [propName]: undefined }));
+    } catch (err) {
+      const message = err instanceof Error ? err.message : t('errors.propParseFailed');
+      setPropErrors((prev) => ({ ...prev, [propName]: message }));
+    }
+  };
 
   if (!selectedNode) {
     return (
@@ -4308,6 +4360,23 @@ function StyleSetter({ selectedNode, onPatchStyle }: StyleSetterProps) {
 
   return (
     <div className="flex flex-col gap-4 p-3 text-text-primary">
+      {buttonStyleEntries.length > 0 ? (
+        <SetterGroup title={t('style.buttonStyleProps')}>
+          <PropsGroup
+            entries={buttonStyleEntries}
+            selectedNode={selectedNode}
+            propsRecord={propsRecord}
+            schema={schema}
+            drafts={propDrafts}
+            errors={propErrors}
+            fieldErrors={{}}
+            onChangeDraft={(propName, next) => {
+              setPropDrafts((prev) => ({ ...prev, [propName]: next }));
+            }}
+            onCommit={commitButtonStylePropChange}
+          />
+        </SetterGroup>
+      ) : null}
       <SetterGroup title="Style JSON">
         <textarea
           aria-label="style json"

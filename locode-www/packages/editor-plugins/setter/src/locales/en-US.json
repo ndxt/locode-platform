@@ -598,6 +598,7 @@
     "requiredDefaultMessage": "This field is required"
   },
   "style": {
+    "buttonStyleProps": "Button Style Props",
     "supportHint": "Supports JSON object (e.g., <code>{ \"display\": \"none\" }</code>) or expression string (e.g., <code>{{state.dynamicStyle}}</code>)."
   },
   "events": {

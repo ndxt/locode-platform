@@ -183,15 +183,17 @@ describe('SetterPanel/Props contract-driven controls', () => {
     expect(onPatchProps).toHaveBeenLastCalledWith({ loading: false });
   });
 
-  it('Button 语义 classNames/styles 与 icon 配置能正确回写', () => {
+  it('Button 样式字段移动到样式页并保持 props 回写', () => {
     const onPatchProps = vi.fn();
     const selectedNode: SchemaNode = {
       id: 'btn-semantic-props',
       component: 'Button',
       props: {
+        className: 'primary-button',
+        rootClassName: 'primary-button-root',
         classNames: { root: 'primary-action' },
         styles: { icon: { marginInlineEnd: 4 } },
-        icon: { id: 'icon-1', component: 'Icon', props: { name: 'SearchOutlined' } },
+        style: { minWidth: 96 },
       },
       children: '提交',
     };
@@ -201,16 +203,23 @@ describe('SetterPanel/Props contract-driven controls', () => {
         selectedNode={selectedNode}
         contract={buttonContract}
         onPatchProps={onPatchProps}
-        activeTab="props"
+        activeTab="style"
       />,
     );
 
+    const classNameInput = screen.getByLabelText('className');
+    fireEvent.change(classNameInput, { target: { value: 'primary-button-lg' } });
+    fireEvent.blur(classNameInput);
+    expect(onPatchProps).toHaveBeenLastCalledWith({ className: 'primary-button-lg' });
+
+    expect(screen.getByLabelText('rootClassName')).toHaveValue('primary-button-root');
     expect(screen.getByLabelText('classNames 根节点')).toHaveValue('primary-action');
     const classNamesIconInput = screen.getByLabelText('classNames 图标');
+    const callCountBeforeClassNamesTyping = onPatchProps.mock.calls.length;
     fireEvent.change(classNamesIconInput, {
       target: { value: 'primary-action__icon' },
     });
-    expect(onPatchProps).not.toHaveBeenCalled();
+    expect(onPatchProps).toHaveBeenCalledTimes(callCountBeforeClassNamesTyping);
     fireEvent.blur(classNamesIconInput);
     expect(onPatchProps).toHaveBeenLastCalledWith({
       classNames: {
@@ -227,6 +236,59 @@ describe('SetterPanel/Props contract-driven controls', () => {
         icon: { marginInlineEnd: 8 },
       },
     });
+
+    const styleInput = screen.getByLabelText('style');
+    fireEvent.change(styleInput, { target: { value: '{"minWidth":120}' } });
+    fireEvent.blur(styleInput);
+    expect(onPatchProps).toHaveBeenLastCalledWith({
+      style: { minWidth: 120 },
+    });
+  });
+
+  it('Button 属性页不再展示样式专用字段', () => {
+    const selectedNode: SchemaNode = {
+      id: 'btn-style-props-hidden',
+      component: 'Button',
+      props: {
+        className: 'primary-button',
+        rootClassName: 'primary-button-root',
+        classNames: { root: 'primary-action' },
+        styles: { icon: { marginInlineEnd: 4 } },
+        style: { minWidth: 96 },
+        icon: { id: 'icon-1', component: 'Icon', props: { name: 'SearchOutlined' } },
+      },
+      children: '提交',
+    };
+
+    render(<SetterPanel selectedNode={selectedNode} contract={buttonContract} activeTab="props" />);
+
+    expect(screen.queryByLabelText('className')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('rootClassName')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('classNames 根节点')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('styles 图标')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('style')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('icon 图标名称')).toHaveValue('SearchOutlined');
+  });
+
+  it('Button icon 配置仍保留在属性页', () => {
+    const onPatchProps = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'btn-icon-props',
+      component: 'Button',
+      props: {
+        icon: { id: 'icon-1', component: 'Icon', props: { name: 'SearchOutlined' } },
+      },
+      children: '提交',
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={buttonContract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+      />,
+    );
 
     const iconNameInput = screen.getByLabelText('icon 图标名称');
     expect(iconNameInput).toHaveValue('SearchOutlined');
