@@ -1,13 +1,14 @@
-import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
-import type { GatewayNodeContract } from '../shared';
+import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
+import type {GatewayNodeContract} from '../shared';
 import {
-  propEntry,
-  textProp,
   booleanProp,
-  enumProp,
   enumOption,
+  enumProp,
+  propEntry,
   stringListProp,
-  variableProp, typedValueSetter,
+  textProp,
+  typedValueSetter,
+  variableProp,
 } from '../props';
 
 export const crossTableProps: ContractProps = [

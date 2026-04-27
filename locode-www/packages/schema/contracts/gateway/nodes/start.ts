@@ -1,6 +1,6 @@
-import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
-import type { GatewayNodeContract } from '../shared';
-import { propEntry, readOnlyMirrorProp } from '../props';
+import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
+import type {GatewayNodeContract} from '../shared';
+import {propEntry, readOnlyMirrorProp} from '../props';
 
 export const startProps: ContractProps = [
   propEntry('httpMethod', readOnlyMirrorProp('HTTP 方法镜像，以接口级 taskType 为准', 'GET')),

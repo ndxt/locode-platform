@@ -1,18 +1,12 @@
-import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
-import type { GatewayNodeContract } from '../shared';
-import { propEntry, textProp } from '../props';
+import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
+import type {GatewayNodeContract} from '../shared';
+import {propEntry, textProp, variableProp} from '../props';
 
 export const toPdfProps: ContractProps = [
-  propEntry(
-    'file',
-    textProp(
-      '文件数据源，支持 doc、docx、xls、xlsx、ofd、pdf 等格式， 可以是一个文件，也可以是多个文件',
-      { default: '' },
-    ),
-  ),
+  propEntry('file', variableProp('文件数据源，支持 doc、docx、xls、xlsx、ofd、pdf 等格式，可以是一个或多个文件')),
   propEntry(
     'fileType',
-    textProp('文件类型，如 doc、docx、xls、xlsx，当文件名没有扩展名时使用 String', { default: '' }),
+    textProp('文件类型，如 doc、docx、xls、xlsx，当文件名没有扩展名时使用', { default: '' }),
   ),
 ];
 

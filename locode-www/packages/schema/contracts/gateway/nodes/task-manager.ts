@@ -1,6 +1,6 @@
-import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
-import type { GatewayNodeContract } from '../shared';
-import { propEntry, textProp, booleanProp, enumProp, enumOption, typedValueProp } from '../props';
+import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
+import type {GatewayNodeContract} from '../shared';
+import {booleanProp, enumOption, enumProp, mapTableProp, propEntry, textProp} from '../props';
 
 export const taskManagerProps: ContractProps = [
   propEntry(
@@ -174,24 +174,7 @@ export const taskManagerProps: ContractProps = [
       resetOnHidden: 'default',
     }),
   ),
-  propEntry(
-    'queryParams',
-    typedValueProp('查询过滤条件', {
-      valueKinds: [
-        'constant',
-        'template',
-        'variable',
-        'json-string',
-        'json-string-template',
-        'list-as-map',
-      ],
-      defaultValue: { __type__: 'list-as-map', value: [] },
-      columns: [
-        { key: 'key', label: 'key', prop: textProp('pageNo', { default: '' }) },
-        { key: 'value', label: 'value', prop: textProp('1', { default: '' }) },
-      ],
-    }),
-  ),
+  propEntry('queryParams', mapTableProp('查询过滤条件', '参数名', '参数值')),
 ];
 
 export const taskManagerContract: GatewayNodeContract = {

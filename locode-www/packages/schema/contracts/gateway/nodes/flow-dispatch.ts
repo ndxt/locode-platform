@@ -1,6 +1,6 @@
-import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
-import type { GatewayNodeContract } from '../shared';
-import { propEntry, textProp, enumProp, enumOption } from '../props';
+import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
+import type {GatewayNodeContract} from '../shared';
+import {enumOption, enumProp, propEntry, textProp, typedValueSetter} from '../props';
 
 export const flowDispatchProps: ContractProps = [
   propEntry(
@@ -8,78 +8,63 @@ export const flowDispatchProps: ContractProps = [
     enumProp(
       'rollbackNode | reclaimNode | resetNode | addPreNode',
       [
-        enumOption('rollbackNode', 'rollbackNode'),
-        enumOption('reclaimNode', 'reclaimNode'),
-        enumOption('resetNode', 'resetNode'),
-        enumOption('addPreNode', 'addPreNode'),
+        enumOption('rollbackNode', '回退到上一步'),
+        enumOption('reclaimNode', '回收未启动节点'),
+        enumOption('resetNode', '从指定处重新运行'),
+        enumOption('addPreNode', '添加前置节点'),
       ],
       { setter: 'enum' },
     ),
   ),
   propEntry(
-    'nodeInstId',
-    textProp('节点实例ID（rollbackNode/reclaimNode/resetNode/addPreNode必填）', {
-      default: '',
-      required: true,
-    }),
-  ),
-  propEntry(
-    'managerUser',
-    textProp('用户代码（reclaimNode可选，默认当前用户）', {
-      default: '',
-      dependsOn: { field: 'optType', value: 'reclaimNode' },
-      resetOnHidden: 'default',
-    }),
-  ),
-  propEntry(
-    'closeNodeType',
-    textProp('关闭节点类型（resetNode可选，默认A）', {
-      default: '',
-      dependsOn: { field: 'optType', value: 'resetNode' },
-      resetOnHidden: 'default',
-    }),
-  ),
-  propEntry(
-    'userCode',
-    textProp('用户代码（resetNode指定操作人员 / addPreNode节点处理人必填）', {
-      default: '',
-      required: true,
-      dependsOn: { field: 'optType', op: 'in', values: ['resetNode', 'addPreNode'] },
-      resetOnHidden: 'default',
-    }),
-  ),
-  propEntry(
     'flowInstId',
     textProp('流程实例ID（addPreNode必填）', {
-      default: '',
-      required: true,
+      setter: typedValueSetter({valueKinds: ['template', 'constant']}),
       dependsOn: { field: 'optType', value: 'addPreNode' },
+      resetOnHidden: 'default',
+    }),
+  ),
+
+  propEntry(
+    'nodeInstId',
+    textProp('节点实例ID（rollbackNode/reclaimNode/resetNode/addPreNode必填）', {
+      required: true,
+      setter: typedValueSetter({valueKinds: ['template', 'constant']}),
+    }),
+  ),
+
+  propEntry(
+    'closeNodeType',
+    enumProp('关闭节点类型（resetNode可选，默认A）',
+      [
+        enumOption('A', '自动'),
+        enumOption('N', '不关闭其他节点'),
+        enumOption('O', '关闭其他所有节点'),
+      ],{
+        default: 'A',
+        setter: 'enum',
+      dependsOn: { field: 'optType', value: 'resetNode' },
       resetOnHidden: 'default',
     }),
   ),
   propEntry(
     'nodeCode',
     textProp('加签节点代码（addPreNode必填）', {
-      default: '',
-      required: true,
       dependsOn: { field: 'optType', value: 'addPreNode' },
-      resetOnHidden: 'default',
     }),
   ),
   propEntry(
-    'createUser',
-    textProp('创建人代码（addPreNode可选，默认当前用户）', {
-      default: '',
+    'userCode',
+    textProp('用户代码（resetNode指定操作人员 / addPreNode节点处理人必填）', {
       dependsOn: { field: 'optType', value: 'addPreNode' },
-      resetOnHidden: 'default',
+      setter: typedValueSetter({valueKinds: ['template', 'constant']}),
     }),
   ),
   propEntry(
     'unitCode',
     textProp('加签节点处理机构（addPreNode可选）', {
-      default: '',
       dependsOn: { field: 'optType', value: 'addPreNode' },
-      resetOnHidden: 'default',
+      setter: typedValueSetter({valueKinds: ['template', 'constant']}),
     }),
   ),
 ];

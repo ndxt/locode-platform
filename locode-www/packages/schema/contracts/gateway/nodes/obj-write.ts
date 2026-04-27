@@ -1,9 +1,9 @@
-import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
-import type { GatewayNodeContract } from '../shared';
-import { propEntry, textProp, booleanProp, enumProp, enumOption } from '../props';
+import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
+import type {GatewayNodeContract} from '../shared';
+import {booleanProp, enumOption, enumProp, propEntry, textProp, variableProp} from '../props';
 
 export const objWriteProps: ContractProps = [
-  propEntry('data', textProp('数据源，可以是任何对象', { default: '' })),
+  propEntry('data', variableProp('数据源，可以是任何对象')),
   propEntry(
     'fileType',
     enumProp(

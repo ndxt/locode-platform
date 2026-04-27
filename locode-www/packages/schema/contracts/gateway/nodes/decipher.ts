@@ -1,6 +1,6 @@
-import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
-import type { GatewayNodeContract } from '../shared';
-import {propEntry, textProp, enumProp, enumOption, variableProp, typedValueSetter} from '../props';
+import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
+import type {GatewayNodeContract} from '../shared';
+import {enumOption, enumProp, propEntry, textProp, typedValueSetter, variableProp} from '../props';
 
 export const decipherProps: ContractProps = [
   propEntry('data', variableProp('数据集名.变量名', {

@@ -1,6 +1,6 @@
-import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
-import type { GatewayNodeContract } from '../shared';
-import {propEntry, textProp, enumProp, enumOption, typedValueProp, typedValueSetter, variableProp} from '../props';
+import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
+import type {GatewayNodeContract} from '../shared';
+import {enumOption, enumProp, propEntry, textProp, typedValueSetter, variableProp} from '../props';
 
 export const esWriteProps: ContractProps = [
   propEntry('databaseId', textProp('ES 数据库资源ID', {

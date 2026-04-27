@@ -1,6 +1,6 @@
-import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
-import type { GatewayNodeContract } from '../shared';
-import { propEntry, textProp, enumProp, enumOption, variableProp } from '../props';
+import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
+import type {GatewayNodeContract} from '../shared';
+import {enumOption, enumProp, fileProp, propEntry, textProp, typedValueSetter, variableProp} from '../props';
 
 export const signatureProps: ContractProps = [
   propEntry(
@@ -10,8 +10,18 @@ export const signatureProps: ContractProps = [
       setter: 'enum',
     }),
   ),
-  propEntry('data', variableProp('数据集名.变量名：待签名或者验证的数据，dataType=data时有效')),
-  propEntry('file', textProp('文件数据，dataType=file时有效', { default: '' })),
+  propEntry('data', {
+    ...variableProp('待签名或者验证的数据，dataType=data时有效'),
+    dependsOn: { field: 'dataType', value: 'data' },
+    resetOnHidden: 'default',
+  }),
+  propEntry('file', {
+    ...fileProp('文件数据，dataType=file时有效', {
+      setter: typedValueSetter({ valueKinds: ['fileId', 'variable'] }),
+    }),
+    dependsOn: { field: 'dataType', value: 'file' },
+    resetOnHidden: 'default',
+  }),
   propEntry(
     'optType',
     enumProp(
@@ -31,7 +41,11 @@ export const signatureProps: ContractProps = [
   ),
   propEntry(
     'signatureValue',
-    textProp('签名值，只有验证时有这个值 optType = verify', { default: '' }),
+    textProp('签名值，只有验证时有这个值', {
+      default: '',
+      dependsOn: { field: 'optType', value: 'verify' },
+      resetOnHidden: 'default',
+    }),
   ),
 ];
 

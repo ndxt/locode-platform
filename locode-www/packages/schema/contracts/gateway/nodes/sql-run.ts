@@ -1,6 +1,6 @@
-import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
-import type { GatewayNodeContract } from '../shared';
-import { propEntry, textProp, booleanProp } from '../props';
+import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
+import type {GatewayNodeContract} from '../shared';
+import {booleanProp, propEntry, textProp, variableProp} from '../props';
 
 export const sqlRunProps: ContractProps = [
   propEntry(
@@ -25,18 +25,11 @@ export const sqlRunProps: ContractProps = [
     },
   }),
   propEntry('isBatch', booleanProp('是否批量执行', { default: false })),
-  propEntry(
-    'isAppendRequestParams',
-    booleanProp('是否将 HTTP 请求参数追加到参数对象', { default: false }),
-  ),
-  propEntry('runParams', {
-    type: 'any',
-    default: {},
-    description: 'SQL 参数对象；批量模式时可填写数组',
-    setter: {
-      type: 'json',
-    },
-  }),
+  propEntry('isAppendRequestParams', booleanProp('是否添加请求参数，isBatch = false时有效', {
+    default: false,
+    dependsOn: { field: 'isBatch', op: 'falsy' },
+  })),
+  propEntry('runParams', variableProp('SQL 参数，可以是数组(isBatch=true)或对象(isBatch=false)')),
 ];
 
 export const sqlRunContract: GatewayNodeContract = {

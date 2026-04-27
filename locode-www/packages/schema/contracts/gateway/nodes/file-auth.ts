@@ -1,23 +1,30 @@
-import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
-import type { GatewayNodeContract } from '../shared';
-import { propEntry, textProp } from '../props';
+import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
+import type {GatewayNodeContract} from '../shared';
+import {propEntry, stringListProp, textProp, typedValueSetter} from '../props';
 
 export const fileAuthProps: ContractProps = [
   propEntry(
-    'userCode',
-    textProp(
+    'userCode', stringListProp(
       '[userCode1, userCode2, ...], // // 可以是单个用户:单个字符串，也可以是多个用户：字符串数组',
-      { default: '' },
-    ),
+      { setter: typedValueSetter({
+          valueKinds: ['template', 'constant'],
+        }),
+      },),
   ),
   propEntry(
     'fileId',
-    textProp(
+    stringListProp(
       '[fileId1, fileId2, ...], // 可以是单个文件:单个字符串，也可以是多个文件：字符串数组',
-      { default: '' },
+      {  setter: typedValueSetter({
+          valueKinds: ['template', 'constant'],
+        }), },
     ),
   ),
-  propEntry('autoDesc', textProp('授权描述', { default: '' })),
+  propEntry('autoDesc', textProp('授权描述', {
+    setter: typedValueSetter({
+      valueKinds: ['constant', 'template'],
+    }),
+  }))
 ];
 
 export const fileAuthContract: GatewayNodeContract = {

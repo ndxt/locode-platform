@@ -1,13 +1,13 @@
-import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
-import type { GatewayNodeContract } from '../shared';
+import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
+import type {GatewayNodeContract} from '../shared';
 import {
+  booleanProp,
+  enumOption,
+  enumProp,
+  numberProp,
   propEntry,
   textProp,
-  booleanProp,
-  enumProp,
-  enumOption,
   typedValueProp,
-  numberProp,
   typedValueSetter,
 } from '../props';
 

@@ -1,6 +1,6 @@
-import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
-import type { GatewayNodeContract } from '../shared';
-import {propEntry, textProp, typedValueProp, typedValueSetter, expressionStringProp} from '../props';
+import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
+import type {GatewayNodeContract} from '../shared';
+import {expressionStringProp, propEntry, textProp, typedValueProp, typedValueSetter} from '../props';
 
 export const createFlowProps: ContractProps = [
   propEntry('flowCode', textProp('要创建的流程代码，必填', {

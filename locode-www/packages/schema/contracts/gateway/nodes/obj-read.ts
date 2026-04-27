@@ -1,9 +1,12 @@
-import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
-import type { GatewayNodeContract } from '../shared';
-import { propEntry, textProp, enumProp, enumOption } from '../props';
+import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
+import type {GatewayNodeContract} from '../shared';
+import {enumOption, enumProp, fileProp, propEntry, typedValueSetter} from '../props';
 
 export const objReadProps: ContractProps = [
-  propEntry('file', textProp('文件数据源，支持 JSON 和 XML 格式', { default: '' })),
+  propEntry('file', fileProp('文件数据源，支持 JSON 和 XML 格式', {
+    required: true,
+    setter: typedValueSetter({ valueKinds: ['fileId', 'variable'] }),
+  })),
   propEntry(
     'fileType',
     enumProp(

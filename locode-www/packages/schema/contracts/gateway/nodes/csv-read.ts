@@ -1,13 +1,6 @@
-import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
-import type { GatewayNodeContract } from '../shared';
-import {
-  propEntry,
-  fileProp,
-  numberProp,
-  booleanProp,
-  typedValueSetter,
-  charsetProp
-} from '../props';
+import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
+import type {GatewayNodeContract} from '../shared';
+import {booleanProp, charsetProp, fileProp, numberProp, propEntry, typedValueSetter} from '../props';
 
 export const csvReadProps: ContractProps = [
   propEntry('file', fileProp('CSV 文件数据源', {

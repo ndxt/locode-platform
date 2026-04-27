@@ -1,12 +1,14 @@
-import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
-import type { GatewayNodeContract } from '../shared';
-import { propEntry, textProp, enumProp, enumOption, expressionStringProp } from '../props';
+import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
+import type {GatewayNodeContract} from '../shared';
+import {enumOption, enumProp, fileProp, propEntry, textProp, typedValueSetter} from '../props';
 
 export const fileCheckProps: ContractProps = [
-  propEntry('file', textProp('文件数据源', { default: '' })),
+  propEntry('file', fileProp('文件数据源', {
+    required: true,
+    setter: typedValueSetter({ valueKinds: ['fileId', 'variable'] }),
+  })),
   propEntry(
-    'checkType',
-    enumProp(
+    'checkType', enumProp(
       '检查类型：fileSize(文件大小) | xmlSchema(XML Schema) | imageSize(图片尺寸)',
       [
         enumOption('fileSize', '文件大小'),
@@ -16,24 +18,18 @@ export const fileCheckProps: ContractProps = [
       { setter: 'enum' },
     ),
   ),
-  propEntry('ruleExpr', {
-    ...expressionStringProp(
-      '规则表达式，用于 fileSize (变量fileSize) 和 imageSize （变量 width、height、dpi ）',
-      '',
-    ),
+  propEntry('ruleExpr', textProp(
+      '规则表达式，用于 fileSize (变量fileSize) 和 imageSize （变量 width、height、dpi ）',{
     dependsOn: {
       field: 'checkType',
       op: 'in',
       values: ['fileSize', 'imageSize'],
     },
-    resetOnHidden: 'default',
-  }),
+  })),
   propEntry(
-    'schemaFile',
-    textProp('Schema 文件ID，用于 xmlSchema', {
-      default: '',
+    'schemaFile', fileProp('Schema 文件ID，用于 xmlSchema', {
+      setter: typedValueSetter({ valueKinds: ['fileId', 'variable'] }),
       dependsOn: { field: 'checkType', value: 'xmlSchema' },
-      resetOnHidden: 'default',
     }),
   ),
 ];

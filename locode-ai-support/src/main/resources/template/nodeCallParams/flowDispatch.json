@@ -3,12 +3,10 @@
   "callParams": {
     "optType": "rollbackNode | reclaimNode | resetNode | addPreNode",
     "nodeInstId": "节点实例ID（rollbackNode/reclaimNode/resetNode/addPreNode必填）",
-    "managerUser": "用户代码（reclaimNode可选，默认当前用户）",
-    "closeNodeType": "关闭节点类型（resetNode可选，默认A）",
-    "userCode": "用户代码（resetNode指定操作人员 / addPreNode节点处理人必填）",
+    "closeNodeType": "关闭节点类型（resetNode可选，默认A）A ： auto自动，就是现在这个， N ： none 一个也不关闭，相当于新建一个， O ：others 关闭所有其他的节点",
+    "userCode": "用户代码  addPreNode节点处理人必填）",
     "flowInstId": "流程实例ID（addPreNode必填）",
     "nodeCode": "加签节点代码（addPreNode必填）",
-    "createUser": "创建人代码（addPreNode可选，默认当前用户）",
     "unitCode": "加签节点处理机构（addPreNode可选）"
   }
 }

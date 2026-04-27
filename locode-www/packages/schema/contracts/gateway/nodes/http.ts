@@ -1,133 +1,75 @@
-import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
-import type { GatewayNodeContract } from '../shared';
+import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
+import type {GatewayNodeContract} from '../shared';
 import {
+  booleanProp,
+  enumOption,
+  enumProp,
+  expressionStringProp,
+  fileProp,
+  mapTableProp,
+  numberProp,
   propEntry,
   textProp,
-  numberProp,
-  booleanProp,
-  enumProp,
-  enumOption,
-  expressionStringProp,
-  typedValueProp,
+  typedValueSetter,
+  variableProp,
 } from '../props';
 
 export const httpProps: ContractProps = [
   propEntry(
     'httpServiceId',
-    textProp('HTTP(S)服务资源ID,必填,在资源管理中配置', { default: '', required: true }),
+    textProp('HTTP(S)服务资源ID,必填,在资源管理中配置', {
+      default: '',
+      required: true,
+      setter: {
+        type: 'commandEnum',
+        commandId: 'locode.database.listBoundResourceOptions',
+      },
+    }),
   ),
   propEntry(
     'method',
     enumProp(
       'HTTP请求方法:get|post|put|delete,默认post',
       [
-        enumOption('get', 'get'),
-        enumOption('post', 'post'),
-        enumOption('put', 'put'),
-        enumOption('delete', 'delete'),
+        enumOption('get', 'GET'),
+        enumOption('post', 'POST'),
+        enumOption('put', 'PUT'),
+        enumOption('delete', 'DELETE'),
       ],
       { default: 'post', setter: 'enum' },
     ),
   ),
   propEntry(
     'url',
-    textProp('相对URL路径,不是完整http://开头的URL,而是相对于httpServiceId配置的baseUrl的路径', {
-      default: '',
-    }),
+    expressionStringProp('相对URL路径,相对于httpServiceId配置的baseUrl的路径'),
   ),
-  propEntry('timeOut', numberProp('超时时间,整数,单位毫秒,默认300000(5分钟)', { default: 300000 })),
+  propEntry('timeOut', numberProp('超时时间,单位毫秒,默认300000(5分钟)', { default: 300000 })),
   propEntry(
     'autoUnpack',
     booleanProp(
-      'true|false,是否自动解包返回数据,当返回JSON格式为{code,message,data}结构时自动提取data部分,默认false',
+      '是否自动解包返回数据,当返回JSON格式为{code,message,data}结构时自动提取data部分,默认false',
       { default: false },
     ),
   ),
   propEntry(
     'returnAsFile',
-    booleanProp('true|false,是否将响应作为文件返回,默认false', { default: false }),
+    booleanProp('是否将响应作为文件返回,默认false', { default: false }),
   ),
   propEntry(
     'inheritParameter',
-    booleanProp('true|false,是否继承上游请求参数,默认false', { default: false }),
+    booleanProp('是否继承上游请求参数,默认false', { default: false }),
   ),
-  propEntry(
-    'parameters',
-    typedValueProp('请求参数MAP,格式', {
-      valueKinds: [
-        'constant',
-        'template',
-        'variable',
-        'json-string',
-        'json-string-template',
-        'list-as-map',
-      ],
-      defaultValue: { __type__: 'list-as-map', value: [] },
-      columns: [
-        { key: 'key', label: 'key', prop: textProp('参数名', { default: '' }) },
-        {
-          key: 'template',
-          label: 'template',
-          prop: expressionStringProp('字符串模版，或者表达式（=开头），优先级高于下面的value'),
-        },
-        { key: 'value', label: 'value', prop: textProp('数值常量', { default: '' }) },
-      ],
-    }),
-  ),
+  propEntry('parameters', mapTableProp('请求参数MAP', '参数名', '参数值')),
   propEntry(
     'inheritHeader',
-    booleanProp('true|false,是否继承上游请求头,默认false', { default: false }),
+    booleanProp('是否继承上游请求头,默认false', { default: false }),
   ),
-  propEntry(
-    'headers',
-    typedValueProp('自定义请求头MAP,格式', {
-      valueKinds: [
-        'constant',
-        'template',
-        'variable',
-        'json-string',
-        'json-string-template',
-        'list-as-map',
-      ],
-      defaultValue: { __type__: 'list-as-map', value: [] },
-      columns: [
-        { key: 'key', label: 'key', prop: textProp('header名', { default: '' }) },
-        {
-          key: 'template',
-          label: 'template',
-          prop: expressionStringProp('字符串模版，或者表达式（=开头），优先级高于下面的value'),
-        },
-        { key: 'value', label: 'value', prop: textProp('数值常量', { default: '' }) },
-      ],
-    }),
-  ),
+  propEntry('headers', mapTableProp('自定义请求头MAP', 'header名', '值')),
   propEntry(
     'inheritCookie',
-    booleanProp('true|false,是否继承上游Cookie,默认false', { default: false }),
+    booleanProp('是否继承上游Cookie,默认false', { default: false }),
   ),
-  propEntry(
-    'cookies',
-    typedValueProp('自定义Cookie MAP,格式', {
-      valueKinds: [
-        'constant',
-        'template',
-        'variable',
-        'json-string',
-        'json-string-template',
-        'list-as-map',
-      ],
-      defaultValue: { __type__: 'list-as-map', value: [] },
-      columns: [
-        { key: 'key', label: 'key', prop: textProp('cookie名', { default: '' }) },
-        {
-          key: 'template',
-          label: 'template',
-          prop: expressionStringProp('字符串模版，或者表达式（=开头），优先级高于下面的value'),
-        },
-        { key: 'value', label: 'value', prop: textProp('数值常量', { default: '' }) },
-      ],
-    }),
-  ),
+  propEntry('cookies', mapTableProp('自定义Cookie MAP', 'cookie名', '值')),
   propEntry(
     'bodyType',
     enumProp(
@@ -155,17 +97,14 @@ export const httpProps: ContractProps = [
     }),
   ),
   propEntry('file', {
-    type: 'object',
-    default: {},
-    description: '文件数据,可以是文件ID字符串或FileDataSet对象,仅bodyType=file或multipart时有效',
-    setter: 'json',
+    ...fileProp('文件数据,仅bodyType=file或multipart时有效', {
+      setter: typedValueSetter({ valueKinds: ['fileId', 'variable'] }),
+    }),
     dependsOn: { field: 'bodyType', op: 'in', values: ['file', 'multipart'] },
     resetOnHidden: 'default',
   }),
   propEntry('body', {
-    ...typedValueProp('请求体内容,格式: ,根据bodyType格式化', {
-      defaultValue: { __type__: 'template', value: '' },
-    }),
+    ...variableProp('请求体内容,根据bodyType格式化'),
     dependsOn: { field: 'method', op: 'in', values: ['post', 'put'] },
     resetOnHidden: 'default',
   }),

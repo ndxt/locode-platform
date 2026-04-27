@@ -1,14 +1,6 @@
-import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
-import type { GatewayNodeContract } from '../shared';
-import {
-  propEntry,
-  textProp,
-  numberProp,
-  booleanProp,
-  fileProp,
-  typedValueSetter,
-  mapTableProp
-} from '../props';
+import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
+import type {GatewayNodeContract} from '../shared';
+import {booleanProp, fileProp, mapTableProp, numberProp, propEntry, textProp, typedValueSetter} from '../props';
 
 export const excelInProps: ContractProps = [
   propEntry('excelFile', fileProp('excel文件', {

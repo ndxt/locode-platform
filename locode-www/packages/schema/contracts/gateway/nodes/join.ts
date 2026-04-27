@@ -1,6 +1,6 @@
-import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
-import type { GatewayNodeContract } from '../shared';
-import { propEntry, textProp, enumProp, enumOption, typedValueProp, variableProp } from '../props';
+import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
+import type {GatewayNodeContract} from '../shared';
+import {enumOption, enumProp, mapTableProp, propEntry, variableProp} from '../props';
 
 export const joinProps: ContractProps = [
   propEntry('data', variableProp('数据集名.变量名')),
@@ -19,24 +19,7 @@ export const joinProps: ContractProps = [
       { default: 'inner', setter: 'enum' },
     ),
   ),
-  propEntry(
-    'primaryKeyMap',
-    typedValueProp('[{"key":"data1的属性名","value":"data2的属性名"}]', {
-      valueKinds: [
-        'constant',
-        'template',
-        'variable',
-        'json-string',
-        'json-string-template',
-        'list-as-map',
-      ],
-      defaultValue: { __type__: 'list-as-map', value: [] },
-      columns: [
-        { key: 'key', label: 'key', prop: textProp('data1的属性名', { default: '' }) },
-        { key: 'value', label: 'value', prop: textProp('data2的属性名', { default: '' }) },
-      ],
-    }),
-  ),
+  propEntry('primaryKeyMap', mapTableProp('主键映射', 'data1的属性名', 'data2的属性名')),
 ];
 
 export const joinContract: GatewayNodeContract = {

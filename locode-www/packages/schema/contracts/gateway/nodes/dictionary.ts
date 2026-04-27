@@ -1,6 +1,6 @@
-import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
-import type { GatewayNodeContract } from '../shared';
-import {propEntry, textProp, booleanProp, typedValueSetter} from '../props';
+import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
+import type {GatewayNodeContract} from '../shared';
+import {booleanProp, propEntry, textProp, typedValueSetter} from '../props';
 
 export const dictionaryProps: ContractProps = [
   propEntry('catalog', textProp('字典类别代码', {

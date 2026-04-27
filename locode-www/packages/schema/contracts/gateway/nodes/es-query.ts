@@ -1,14 +1,6 @@
-import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
-import type { GatewayNodeContract } from '../shared';
-import {
-  propEntry,
-  textProp,
-  numberProp,
-  colorProp,
-  typedValueSetter,
-  COLOR_CONSTANTS,
-  mapTableProp,
-} from '../props';
+import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
+import type {GatewayNodeContract} from '../shared';
+import {COLOR_CONSTANTS, colorProp, mapTableProp, numberProp, propEntry, textProp, typedValueSetter,} from '../props';
 
 export const esQueryProps: ContractProps = [
   propEntry('databaseId', textProp('ES 数据库资源ID', {

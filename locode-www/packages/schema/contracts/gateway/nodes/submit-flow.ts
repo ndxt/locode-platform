@@ -1,6 +1,6 @@
-import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
-import type { GatewayNodeContract } from '../shared';
-import {propEntry, textProp, expressionStringProp, typedValueProp, expressionStringProp} from '../props';
+import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
+import type {GatewayNodeContract} from '../shared';
+import {expressionStringProp, mapTableProp, propEntry} from '../props';
 
 export const submitFlowProps: ContractProps = [
   propEntry('nodeInstId', expressionStringProp('待提交的流程节点，必填', { default: '=', required: true })),
@@ -11,163 +11,11 @@ export const submitFlowProps: ContractProps = [
   propEntry('unitCode', expressionStringProp('业务所属机构、单位，非必填', { default: '=' })),
   propEntry('userCode', expressionStringProp('创建人员，必填', { default: '=', required: true })),
   propEntry('grantorUser', expressionStringProp('授权用户 userCode，非必填', { default: '=' })),
-  propEntry(
-    'variables',
-    typedValueProp(
-      '[{"key":"流程变量名","template":"字符串模版，或者表达式（=开头），优先级高于下面的value","value":"数值常量"}]',
-      {
-        valueKinds: [
-          'constant',
-          'template',
-          'variable',
-          'json-string',
-          'json-string-template',
-          'list-as-map',
-        ],
-        defaultValue: { __type__: 'list-as-map', value: [] },
-        columns: [
-          { key: 'key', label: 'key', prop: textProp('流程变量名', { default: '' }) },
-          {
-            key: 'template',
-            label: 'template',
-            prop: expressionStringProp(
-              '字符串模版，或者表达式（=开头），优先级高于下面的value',
-              '',
-            ),
-          },
-          { key: 'value', label: 'value', prop: textProp('数值常量', { default: '' }) },
-        ],
-      },
-    ),
-  ),
-  propEntry(
-    'globalVariables',
-    typedValueProp(
-      '[{"key":"流程全局变量名","template":"字符串模版，或者表达式（=开头），优先级高于下面的value","value":"数值常量"}]',
-      {
-        valueKinds: [
-          'constant',
-          'template',
-          'variable',
-          'json-string',
-          'json-string-template',
-          'list-as-map',
-        ],
-        defaultValue: { __type__: 'list-as-map', value: [] },
-        columns: [
-          { key: 'key', label: 'key', prop: textProp('流程全局变量名', { default: '' }) },
-          {
-            key: 'template',
-            label: 'template',
-            prop: expressionStringProp(
-              '字符串模版，或者表达式（=开头），优先级高于下面的value',
-              '',
-            ),
-          },
-          { key: 'value', label: 'value', prop: textProp('数值常量', { default: '' }) },
-        ],
-      },
-    ),
-  ),
-  propEntry(
-    'workTeam',
-    typedValueProp(
-      '[{"key":"办件角色代码：roleCode","template":"字符串模版，或者表达式（=开头），优先级高于下面的value","value":"办件人员常量，可以是数组"}]',
-      {
-        valueKinds: [
-          'constant',
-          'template',
-          'variable',
-          'json-string',
-          'json-string-template',
-          'list-as-map',
-        ],
-        defaultValue: { __type__: 'list-as-map', value: [] },
-        columns: [
-          { key: 'key', label: 'key', prop: textProp('办件角色代码：roleCode', { default: '' }) },
-          {
-            key: 'template',
-            label: 'template',
-            prop: expressionStringProp(
-              '字符串模版，或者表达式（=开头），优先级高于下面的value',
-              '',
-            ),
-          },
-          {
-            key: 'value',
-            label: 'value',
-            prop: textProp('办件人员常量，可以是数组', { default: '' }),
-          },
-        ],
-      },
-    ),
-  ),
-  propEntry(
-    'flowOrganize',
-    typedValueProp(
-      '[{"key":"流程机构角色代码：roleCode","template":"字符串模版，或者表达式（=开头），优先级高于下面的value","value":"流程机构常量，可以是数组"}]',
-      {
-        valueKinds: [
-          'constant',
-          'template',
-          'variable',
-          'json-string',
-          'json-string-template',
-          'list-as-map',
-        ],
-        defaultValue: { __type__: 'list-as-map', value: [] },
-        columns: [
-          {
-            key: 'key',
-            label: 'key',
-            prop: textProp('流程机构角色代码：roleCode', { default: '' }),
-          },
-          {
-            key: 'template',
-            label: 'template',
-            prop: expressionStringProp(
-              '字符串模版，或者表达式（=开头），优先级高于下面的value',
-              '',
-            ),
-          },
-          {
-            key: 'value',
-            label: 'value',
-            prop: textProp('流程机构常量，可以是数组', { default: '' }),
-          },
-        ],
-      },
-    ),
-  ),
-  propEntry(
-    'optParams',
-    typedValueProp(
-      '[{"key":"其他操作参数名称","template":"字符串模版，或者表达式（=开头），优先级高于下面的value","value":"数值常量"}]',
-      {
-        valueKinds: [
-          'constant',
-          'template',
-          'variable',
-          'json-string',
-          'json-string-template',
-          'list-as-map',
-        ],
-        defaultValue: { __type__: 'list-as-map', value: [] },
-        columns: [
-          { key: 'key', label: 'key', prop: textProp('其他操作参数名称', { default: '' }) },
-          {
-            key: 'template',
-            label: 'template',
-            prop: expressionStringProp(
-              '字符串模版，或者表达式（=开头），优先级高于下面的value',
-              '',
-            ),
-          },
-          { key: 'value', label: 'value', prop: textProp('数值常量', { default: '' }) },
-        ],
-      },
-    ),
-  ),
+  propEntry('variables', mapTableProp('流程变量', '变量名', '变量值')),
+  propEntry('globalVariables', mapTableProp('流程全局变量', '变量名', '变量值')),
+  propEntry('workTeam', mapTableProp('办件角色人员', '角色代码', '人员代码')),
+  propEntry('flowOrganize', mapTableProp('流程机构角色', '角色代码', '机构代码')),
+  propEntry('optParams', mapTableProp('其他操作参数', '参数名', '参数值')),
 ];
 
 export const submitFlowContract: GatewayNodeContract = {

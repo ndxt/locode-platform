@@ -1,0 +1,55 @@
+{
+  "flowScript": "流程脚本运行",
+  "callParams": {
+    "script": "流程脚本内容（字符串），支持 setValue/saveValue/saveGlobalValue/saveSuperValue/saveParentValue/setNextOptUser/closeNodes/closeAllIsolatedNodes/closeAllOtherNodes/deleteFlowWorkTeam/assignFlowWorkTeam/deleteFlowOrganize/assignFlowOrganize/runIf",
+    "flowInstId": "流程实例ID（必填）",
+    "nodeInstId": "节点实例ID（必填）",
+    "userCode": "操作用户代码（必填）",
+    "unitCode": "操作用户机构（可选）",
+    "variables": {
+      "__type__": "list-as-map",
+      "value": [
+        {
+          "key": "流程变量名",
+          "value": "流程变量值"
+        }
+      ]
+    },
+    "globalVariables": {
+      "__type__": "list-as-map",
+      "value": [
+        {
+          "key": "流程全局变量名",
+          "value": "流程全局变量值"
+        }
+      ]
+    },
+    "workTeam": {
+      "__type__": "list-as-map",
+      "value": [
+        {
+          "key": "办件角色代码 roleCode",
+          "value": "办件人员，可以是数组"
+        }
+      ]
+    },
+    "flowOrganize": {
+      "__type__": "list-as-map",
+      "value": [
+        {
+          "key": "流程机构角色代码 roleCode",
+          "value": "流程机构，可以是数组"
+        }
+      ]
+    },
+    "optParams": {
+      "__type__": "list-as-map",
+      "value": [
+        {
+          "key": "其他运行参数名称",
+          "value": "参数值"
+        }
+      ]
+    }
+  }
+}

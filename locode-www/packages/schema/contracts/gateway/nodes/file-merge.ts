@@ -1,14 +1,16 @@
-import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
-import type { GatewayNodeContract } from '../shared';
-import { propEntry, textProp } from '../props';
+import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
+import type {GatewayNodeContract} from '../shared';
+import {propEntry, textProp, typedValueSetter, variableProp} from '../props';
 
 export const fileMergeProps: ContractProps = [
-  propEntry('file', textProp('文件数据源，可以是一个文件，也可以是多个文件', { default: '' })),
+  propEntry('file', variableProp('文件数据源，可以是一个文件，也可以是多个文件')),
   propEntry(
     'fileType',
-    textProp('文件类型，pdf、txt、jpeg 等 String 目前支持 pdf', { default: '' }),
+    textProp('文件类型，pdf、txt、jpeg 等 String 目前支持 pdf', { default: 'pdf' }),
   ),
-  propEntry('fileName', textProp('合并后的文件名 String', { default: '' })),
+  propEntry('fileName', textProp('合并后的文件名 String', {
+    setter: typedValueSetter({valueKinds: ['constant', 'template'],}),
+  })),
 ];
 
 export const fileMergeContract: GatewayNodeContract = {

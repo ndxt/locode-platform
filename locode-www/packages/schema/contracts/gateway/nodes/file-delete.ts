@@ -1,15 +1,17 @@
-import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
-import type { GatewayNodeContract } from '../shared';
-import { propEntry, textProp } from '../props';
+import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
+import type {GatewayNodeContract} from '../shared';
+import {propEntry, stringListProp, typedValueSetter} from '../props';
 
 export const fileDeleteProps: ContractProps = [
   propEntry(
     'fileId',
-    textProp(
-      '[fileId1, fileId2, ...], // 可以是单个文件:单个字符串，也可以是多个文件：字符串数组',
-      { default: '' },
-    ),
-  ),
+    stringListProp(
+      '[userCode1, userCode2, ...], // // 可以是单个用户:单个字符串，也可以是多个用户：字符串数组',
+        { setter: typedValueSetter({
+          valueKinds: ['template', 'constant'],
+        }),
+      }),
+   ),
 ];
 
 export const fileDeleteContract: GatewayNodeContract = {

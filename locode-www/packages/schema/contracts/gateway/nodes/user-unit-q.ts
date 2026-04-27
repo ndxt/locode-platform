@@ -1,14 +1,26 @@
-import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
-import type { GatewayNodeContract } from '../shared';
-import { propEntry, textProp } from '../props';
+import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
+import type {GatewayNodeContract} from '../shared';
+import {enumOption, enumProp, propEntry, textProp} from '../props';
 
 export const userUnitQProps: ContractProps = [
   propEntry(
     'queryType',
-    textProp('userUnit 查询当前租户下的角色，unitUser 查询当前应用下的角色', { default: '' }),
+    enumProp(
+      '查询方向',
+      [enumOption('userUnit', '查询用户的机构'), enumOption('unitUser', '查询机构的用户')],
+      { default: 'userUnit', setter: 'enum' },
+    ),
   ),
-  propEntry('userCode', textProp('用户代码， queryType = userUnit', { default: '' })),
-  propEntry('unitCode', textProp('机构代码， queryType = unitUser', { default: '' })),
+  propEntry('userCode', textProp('用户代码，queryType = userUnit', {
+    default: '',
+    dependsOn: { field: 'queryType', value: 'userUnit' },
+    resetOnHidden: 'default',
+  })),
+  propEntry('unitCode', textProp('机构代码，queryType = unitUser', {
+    default: '',
+    dependsOn: { field: 'queryType', value: 'unitUser' },
+    resetOnHidden: 'default',
+  })),
 ];
 
 export const userUnitQContract: GatewayNodeContract = {

@@ -1,9 +1,9 @@
-import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
-import type { GatewayNodeContract } from '../shared';
-import { propEntry, textProp, enumProp, enumOption, typedValueProp } from '../props';
+import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
+import type {GatewayNodeContract} from '../shared';
+import {enumOption, enumProp, mapTableProp, propEntry, textProp, variableProp} from '../props';
 
 export const sqliteOutProps: ContractProps = [
-  propEntry('data', textProp('数据源，支持单表或多表数据', { default: '' })),
+  propEntry('data', variableProp('数据源，支持单表或多表数据')),
   propEntry(
     'dataModel',
     enumProp(
@@ -24,31 +24,13 @@ export const sqliteOutProps: ContractProps = [
   propEntry(
     'primaryKey',
     textProp('表主键，支持逗号分隔的复合主键，默认id，单表模式时有效', {
-      default: '',
+      default: 'id',
       dependsOn: { field: 'dataModel', value: 'single' },
       resetOnHidden: 'default',
     }),
   ),
   propEntry('primaryKeyMap', {
-    ...typedValueProp('主键字段名，多表模式', {
-      valueKinds: [
-        'constant',
-        'template',
-        'variable',
-        'json-string',
-        'json-string-template',
-        'list-as-map',
-      ],
-      defaultValue: { __type__: 'list-as-map', value: [] },
-      columns: [
-        { key: 'key', label: 'key', prop: textProp('表名', { default: '' }) },
-        {
-          key: 'value',
-          label: 'value',
-          prop: textProp('主键名，支持逗号分隔的复合主键', { default: '' }),
-        },
-      ],
-    }),
+    ...mapTableProp('主键字段名，多表模式', '表名', '主键名'),
     dependsOn: { field: 'dataModel', value: 'multiTables' },
     resetOnHidden: 'default',
   }),

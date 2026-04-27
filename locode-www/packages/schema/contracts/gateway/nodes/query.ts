@@ -1,15 +1,14 @@
-import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
-import type { GatewayNodeContract } from '../shared';
+import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
+import type {GatewayNodeContract} from '../shared';
 import {
+  booleanProp,
+  enumOption,
+  enumProp,
+  mapTableProp,
+  numberProp,
   propEntry,
   textProp,
-  numberProp,
-  booleanProp,
-  enumProp,
-  enumOption,
   typedValueSetter,
-  typedValueProp,
-  mapTableProp,
 } from '../props';
 
 const gatewayQueryTypeOptions = [enumOption('get', 'Get'), enumOption('list', 'List')];

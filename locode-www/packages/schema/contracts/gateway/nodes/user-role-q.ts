@@ -1,13 +1,17 @@
-import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
-import type { GatewayNodeContract } from '../shared';
-import { propEntry, textProp } from '../props';
+import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
+import type {GatewayNodeContract} from '../shared';
+import {enumOption, enumProp, propEntry, textProp} from '../props';
 
 export const userRoleQProps: ContractProps = [
   propEntry(
     'queryType',
-    textProp('topUnit 查询当前租户下的角色，application 查询当前应用下的角色', { default: '' }),
+    enumProp(
+      '查询范围',
+      [enumOption('topUnit', '当前租户下的角色'), enumOption('application', '当前应用下的角色')],
+      { default: 'topUnit', setter: 'enum' },
+    ),
   ),
-  propEntry('userCode', textProp('用户代码', { default: '' })),
+  propEntry('userCode', textProp('用户代码', { default: '', required: true })),
 ];
 
 export const userRoleQContract: GatewayNodeContract = {

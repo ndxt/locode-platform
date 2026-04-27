@@ -1,6 +1,6 @@
-import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
-import type { GatewayNodeContract } from '../shared';
-import { propEntry, textProp, enumProp, enumOption } from '../props';
+import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
+import type {GatewayNodeContract} from '../shared';
+import {enumOption, enumProp, propEntry, textProp, typedValueSetter} from '../props';
 
 export const flowStatusProps: ContractProps = [
   propEntry(
@@ -8,13 +8,13 @@ export const flowStatusProps: ContractProps = [
     enumProp(
       'stopFlow | suspendFlow | activateFlow | deleteFlow | suspendNode | activateNode | updateNodeState',
       [
-        enumOption('stopFlow', 'stopFlow'),
-        enumOption('suspendFlow', 'suspendFlow'),
-        enumOption('activateFlow', 'activateFlow'),
-        enumOption('deleteFlow', 'deleteFlow'),
-        enumOption('suspendNode', 'suspendNode'),
-        enumOption('activateNode', 'activateNode'),
-        enumOption('updateNodeState', 'updateNodeState'),
+        enumOption('stopFlow', '关闭流程'),
+        enumOption('suspendFlow', '暂停流程'),
+        enumOption('activateFlow', '激活流程'),
+        enumOption('deleteFlow', '删除流程'),
+        enumOption('suspendNode', '暂停节点'),
+        enumOption('activateNode', '激活节点'),
+        enumOption('updateNodeState', '更新节点状态'),
       ],
       { setter: 'enum' },
     ),
@@ -22,56 +22,45 @@ export const flowStatusProps: ContractProps = [
   propEntry(
     'flowInstId',
     textProp('流程实例ID（stopFlow/suspendFlow/activateFlow/deleteFlow必填）', {
-      default: '',
-      required: true,
       dependsOn: {
         field: 'optType',
         op: 'in',
         values: ['stopFlow', 'suspendFlow', 'activateFlow', 'deleteFlow'],
       },
-      resetOnHidden: 'default',
-    }),
-  ),
-  propEntry(
-    'adminDesc',
-    textProp('管理原因说明（stopFlow/suspendFlow/activateFlow可选）', {
-      default: '',
-      dependsOn: {
-        field: 'optType',
-        op: 'in',
-        values: ['stopFlow', 'suspendFlow', 'activateFlow'],
-      },
-      resetOnHidden: 'default',
     }),
   ),
   propEntry(
     'nodeInstId',
     textProp('节点实例ID（suspendNode/activateNode/updateNodeState必填）', {
-      default: '',
-      required: true,
       dependsOn: {
         field: 'optType',
         op: 'in',
         values: ['suspendNode', 'activateNode', 'updateNodeState'],
       },
-      resetOnHidden: 'default',
     }),
   ),
   propEntry(
     'newState',
-    textProp('节点状态（updateNodeState必填）', {
-      default: '',
-      required: true,
+    enumProp('节点状态 N-正常运行中 B-已回退 C-已完成 F-被强制结束 W-等待子流程返回 P-暂停 S-等待前置节点 T-等待消息触发',
+      [
+        enumOption('N', '正常运行中'),
+        enumOption('B', '已回退'),
+        enumOption('C', '已完成'),
+        enumOption('F', '被强制结束'),
+        enumOption('W', '等待子流程返回'),
+        enumOption('P', '暂停'),
+        enumOption('S', '等待前置节点'),
+        enumOption('T', '等待消息触发'),
+    ], {
+      default : 'N',
+      setter: 'enum' ,
       dependsOn: { field: 'optType', value: 'updateNodeState' },
-      resetOnHidden: 'default',
     }),
   ),
   propEntry(
-    'managerUser',
-    textProp('用户代码（deleteFlow可选，默认当前用户）', {
-      default: '',
-      dependsOn: { field: 'optType', value: 'deleteFlow' },
-      resetOnHidden: 'default',
+    'adminDesc',
+    textProp('管理原因说明', {
+      setter: typedValueSetter({valueKinds: ['template', 'constant']}),
     }),
   ),
 ];

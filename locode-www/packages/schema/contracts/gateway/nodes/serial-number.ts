@@ -1,6 +1,6 @@
-import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
-import type { GatewayNodeContract } from '../shared';
-import { propEntry, textProp, booleanProp, enumProp, enumOption } from '../props';
+import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
+import type {GatewayNodeContract} from '../shared';
+import {booleanProp, enumOption, enumProp, propEntry, textProp} from '../props';
 
 export const serialNumberProps: ContractProps = [
   propEntry('codeCode', textProp('序列号代码（必填）', { default: '', required: true })),

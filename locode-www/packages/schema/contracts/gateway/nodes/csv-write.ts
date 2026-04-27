@@ -1,14 +1,6 @@
-import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
-import type { GatewayNodeContract } from '../shared';
-import {
-  propEntry,
-  textProp,
-  numberProp,
-  booleanProp,
-  variableProp,
-  typedValueSetter,
-  charsetProp
-} from '../props';
+import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
+import type {GatewayNodeContract} from '../shared';
+import {booleanProp, charsetProp, numberProp, propEntry, textProp, typedValueSetter, variableProp} from '../props';
 
 export const csvWriteProps: ContractProps = [
   propEntry('data', variableProp('数据集名.变量名', {
