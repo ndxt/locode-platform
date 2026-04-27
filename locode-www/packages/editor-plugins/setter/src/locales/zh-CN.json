@@ -491,6 +491,7 @@
     "component": "组件",
     "showJsonView": "打开 JSON 视图",
     "hideJsonView": "收起 JSON 视图",
+    "jsonTitle": "Props JSON",
     "batchEditHint": "用于批量编辑 props。失焦后按对象 patch 回写。",
     "expression": "表达式",
     "commandEnumLoading": "加载选项中...",
@@ -668,6 +669,17 @@
     "warningDuplicate": "监听器 #{{index}} 与其他配置重复：{{sourcePath}} -> {{methodName}}()."
   },
   "logic": {
+    "conditionsTitle": "逻辑条件",
+    "ifDescription": "条件为真时渲染节点",
+    "showDescription": "控制节点显示或隐藏",
+    "loopDataDescription": "循环渲染的数据来源",
+    "ifPlaceholder": "例如 {{ state.visible }}",
+    "showPlaceholder": "例如 {{ state.showTable }}",
+    "loopDataPlaceholder": "例如 {{ state.rows }}",
+    "itemKeyPlaceholder": "默认 item",
+    "indexKeyPlaceholder": "默认 index",
+    "keyPlaceholder": "例如 {{ item.id }}",
+    "loopMetaDisabledHint": "配置 loop.data 后可编辑 itemKey / indexKey / key。",
     "editHint": "可编辑字段：if / show / loop。删除逻辑可把字段设置为 null。"
   },
   "common": {

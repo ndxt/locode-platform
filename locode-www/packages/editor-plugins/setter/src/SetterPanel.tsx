@@ -14,6 +14,7 @@ import {
   type ContractTypedValueKind,
   type LifecycleDef,
   type LifecycleMetaDef,
+  type LoopDirective,
   type PageSchema,
   type SchemaNode,
   type WatcherDef,
@@ -128,6 +129,7 @@ export function SetterPanel({
     panel = (
       <LogicSetter
         {...(selectedNode ? { selectedNode } : {})}
+        {...(schema ? { schema } : {})}
         {...(onPatchLogic ? { onPatchLogic } : {})}
         {...(onPatchProps ? { onPatchProps } : {})}
         {...(onPatchColumns ? { onPatchColumns } : {})}
@@ -5465,6 +5467,7 @@ function EventSetter({
 
 interface LogicSetterProps {
   selectedNode?: SchemaNode;
+  schema?: PageSchema;
   onPatchLogic?: (patch: Record<string, unknown>) => void;
   onPatchProps?: (patch: Record<string, unknown>) => void;
   onPatchColumns?: (columns: unknown[]) => void;
@@ -5480,13 +5483,8 @@ function PropsJsonSetter({
   onPatchColumns?: (columns: unknown[]) => void;
 }) {
   const { t } = useTranslation('pluginSetter');
-  const [showPropsJson, setShowPropsJson] = useState(false);
   const [propsJsonDraft, setPropsJsonDraft] = useState('{}');
   const [propsJsonError, setPropsJsonError] = useState<string | undefined>(undefined);
-
-  useEffect(() => {
-    setShowPropsJson(false);
-  }, [selectedNode?.id]);
 
   useEffect(() => {
     const propsForJson: Record<string, unknown> = {
@@ -5505,16 +5503,14 @@ function PropsJsonSetter({
 
   return (
     <SetterGroup title={t('panel.advancedProps')}>
-      <button
-        type="button"
-        onClick={() => setShowPropsJson((prev) => !prev)}
-        className="w-full text-[12px] text-text-secondary border border-dashed border-border-ide p-3 rounded text-center flex items-center justify-center gap-2 cursor-pointer hover:bg-bg-activity-bar transition-colors"
-      >
-        <Code size={14} />
-        <span>{showPropsJson ? t('props.hideJsonView') : t('props.showJsonView')}</span>
-      </button>
-      {showPropsJson ? (
-        <div className="flex flex-col gap-2">
+      <div className="overflow-hidden rounded border border-border-ide bg-bg-canvas">
+        <div className="flex h-9 items-center gap-2 border-b border-border-ide/60 px-2">
+          <Code size={14} className="shrink-0 text-primary" />
+          <span className="min-w-0 flex-1 truncate text-[12px] font-semibold text-text-primary">
+            {t('props.jsonTitle')}
+          </span>
+        </div>
+        <div className="flex flex-col gap-2 p-2">
           <textarea
             aria-label="props json"
             value={propsJsonDraft}
@@ -5545,89 +5541,309 @@ function PropsJsonSetter({
                 setPropsJsonError(message);
               }
             }}
-            className="w-full min-h-[140px] bg-bg-canvas border border-border-ide rounded px-2 py-1 text-[11px] font-mono text-text-primary focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/20"
+            className="w-full min-h-[140px] bg-bg-sidebar border border-border-ide rounded px-2 py-1 text-[11px] font-mono text-text-primary focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/20"
           />
           {propsJsonError ? <div className="text-[11px] text-red-400">{propsJsonError}</div> : null}
           <div className="text-[11px] text-text-secondary">{t('props.batchEditHint')}</div>
         </div>
-      ) : null}
+      </div>
     </SetterGroup>
   );
 }
 
-function parseLogicPatch(raw: string): Record<string, unknown> {
-  const trimmed = raw.trim();
-  if (!trimmed) {
-    return {};
+function formatLogicFieldValue(value: unknown): string {
+  if (value == null) {
+    return '';
   }
-  const parsed = JSON.parse(trimmed) as unknown;
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    throw new Error(i18n.t('pluginSetter:errors.logicMustBeObject'));
+  if (typeof value === 'string') {
+    return value;
   }
-  const source = parsed as Record<string, unknown>;
-  const result: Record<string, unknown> = {};
-  for (const key of ['if', 'show', 'loop']) {
-    if (Object.prototype.hasOwnProperty.call(source, key)) {
-      result[key] = source[key];
-    }
+  try {
+    return JSON.stringify(value);
+  } catch {
+    return String(value);
   }
-  return result;
 }
 
-function formatLogicValue(node: SchemaNode | undefined): string {
-  if (!node) {
-    return '{}';
+function normalizeLogicTextValue(raw: string): string | null {
+  const trimmed = raw.trim();
+  return trimmed ? trimmed : null;
+}
+
+function getLoopDirective(value: unknown): LoopDirective | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return undefined;
   }
-  const payload: Record<string, unknown> = {};
-  if (node.if !== undefined) {
-    payload.if = node.if;
-  }
-  if (node.show !== undefined) {
-    payload.show = node.show;
-  }
-  if (node.loop !== undefined) {
-    payload.loop = node.loop;
-  }
-  return JSON.stringify(payload, null, 2);
+  return value as LoopDirective;
+}
+
+function buildLoopPatch(
+  selectedNode: SchemaNode | undefined,
+  patch: Partial<LoopDirective>,
+): LoopDirective {
+  return {
+    ...(getLoopDirective(selectedNode?.loop) ?? { data: '' }),
+    ...patch,
+  };
+}
+
+interface LogicExpressionFieldProps {
+  label: string;
+  description: string;
+  value: unknown;
+  schema?: PageSchema | undefined;
+  icon: EventIcon;
+  placeholder: string;
+  onCommit: (value: string | null) => void;
+}
+
+function LogicExpressionField({
+  label,
+  description,
+  value,
+  schema,
+  icon: Icon,
+  placeholder,
+  onCommit,
+}: LogicExpressionFieldProps) {
+  const displayValue = formatLogicFieldValue(value);
+  const [draft, setDraft] = useState(displayValue);
+
+  useEffect(() => {
+    setDraft(displayValue);
+  }, [displayValue]);
+
+  const commitDraft = () => {
+    onCommit(normalizeLogicTextValue(draft));
+  };
+
+  return (
+    <div className="rounded border border-border-ide/70 bg-bg-sidebar px-2 py-1.5">
+      <div className="mb-1 flex min-w-0 items-start gap-1.5">
+        <Icon size={14} className="mt-0.5 shrink-0 text-primary" />
+        <div className="min-w-0 flex-1">
+          <div className="text-[12px] font-semibold leading-4 text-text-primary">{label}</div>
+          <div className="truncate text-[11px] leading-4 text-text-secondary">{description}</div>
+        </div>
+      </div>
+      <div
+        onInputCapture={(event) => {
+          const target = event.target;
+          if (!(target instanceof HTMLElement)) {
+            return;
+          }
+          if (!target.classList.contains('expression-editor__editable')) {
+            return;
+          }
+          if (target.querySelector('.expression-pill')) {
+            return;
+          }
+          setDraft(target.textContent ?? '');
+        }}
+      >
+        <ExpressionInput
+          value={draft}
+          ariaLabel={label}
+          schema={schema}
+          placeholder={placeholder}
+          singleLine={true}
+          onChange={setDraft}
+          onBlur={commitDraft}
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              commitDraft();
+            }
+          }}
+          className="logic-expression-input w-full min-w-0"
+        />
+      </div>
+    </div>
+  );
+}
+
+interface LogicTextFieldProps {
+  label: string;
+  value: unknown;
+  placeholder: string;
+  disabled?: boolean;
+  onCommit: (value: string | null) => void;
+}
+
+function LogicTextField({
+  label,
+  value,
+  placeholder,
+  disabled = false,
+  onCommit,
+}: LogicTextFieldProps) {
+  const displayValue = formatLogicFieldValue(value);
+  const [draft, setDraft] = useState(displayValue);
+
+  useEffect(() => {
+    setDraft(displayValue);
+  }, [displayValue]);
+
+  const commitDraft = () => {
+    onCommit(normalizeLogicTextValue(draft));
+  };
+
+  return (
+    <label className="flex min-w-0 flex-col gap-1">
+      <span className="text-[10px] uppercase text-text-secondary">{label}</span>
+      <input
+        aria-label={label}
+        value={draft}
+        disabled={disabled}
+        placeholder={placeholder}
+        onChange={(event) => setDraft(event.target.value)}
+        onBlur={commitDraft}
+        onKeyDown={(event) => {
+          if (event.key === 'Enter') {
+            commitDraft();
+          }
+        }}
+        className="h-7 w-full min-w-0 rounded border border-border-ide bg-bg-sidebar px-2 text-[12px] text-text-primary outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/20 disabled:cursor-not-allowed disabled:opacity-55"
+      />
+    </label>
+  );
 }
 
 function LogicSetter({
   selectedNode,
+  schema,
   onPatchLogic,
   onPatchProps,
   onPatchColumns,
 }: LogicSetterProps) {
   const { t } = useTranslation('pluginSetter');
-  const [draft, setDraft] = useState('{}');
-  const [error, setError] = useState<string | undefined>(undefined);
+  const [logicOpen, setLogicOpen] = useState(true);
+  const loop = getLoopDirective(selectedNode?.loop);
+  const nodeName = selectedNode?.component ?? t('panel.selectNodeFirstCanvas');
 
   useEffect(() => {
-    setDraft(formatLogicValue(selectedNode));
-    setError(undefined);
-  }, [selectedNode?.id, selectedNode?.if, selectedNode?.show, selectedNode?.loop]);
+    setLogicOpen(true);
+  }, [selectedNode?.id]);
 
   return (
-    <div className="flex flex-col gap-3 p-2 text-text-primary">
-      <SetterGroup title="Logic JSON">
-        <textarea
-          aria-label="logic json"
-          value={draft}
-          onChange={(event) => setDraft(event.target.value)}
-          onBlur={(event) => {
-            try {
-              const patch = parseLogicPatch(event.target.value);
-              onPatchLogic?.(patch);
-              setError(undefined);
-            } catch (err) {
-              const message = err instanceof Error ? err.message : t('errors.logicJsonParseFailed');
-              setError(message);
-            }
-          }}
-          className="w-full min-h-[140px] bg-bg-canvas border border-border-ide rounded px-2 py-1 text-[11px] font-mono text-text-primary focus:outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/20"
-        />
-        {error ? <div className="text-[11px] text-red-400">{error}</div> : null}
-        <div className="text-[11px] text-text-secondary">{t('logic.editHint')}</div>
-      </SetterGroup>
+    <div className="flex h-full min-h-0 flex-col gap-3 overflow-y-auto p-2 text-text-primary">
+      <div className="flex min-w-0 items-center gap-1.5 rounded border border-border-ide/70 bg-bg-canvas px-2 py-1 text-[11px] leading-[15px] text-text-secondary">
+        <span className="shrink-0 text-text-muted">{t('panel.currentNode')}</span>
+        <span className="min-w-0 truncate text-text-primary" title={nodeName}>
+          {nodeName}
+        </span>
+        {selectedNode?.id ? (
+          <span className="min-w-0 truncate" title={selectedNode.id}>
+            ID: {selectedNode.id}
+          </span>
+        ) : null}
+      </div>
+
+      <EventSettingGroup
+        title={t('logic.conditionsTitle')}
+        Icon={Shield}
+        summary={formatEventCount(
+          [selectedNode?.if, selectedNode?.show, loop?.data].filter((value) => value !== undefined)
+            .length,
+        )}
+        open={logicOpen}
+        onToggle={() => setLogicOpen((current) => !current)}
+      >
+        <EventGroupBody>
+          <LogicExpressionField
+            label="if"
+            description={t('logic.ifDescription')}
+            value={selectedNode?.if}
+            schema={schema}
+            icon={Link2}
+            placeholder={t('logic.ifPlaceholder')}
+            onCommit={(value) => onPatchLogic?.({ if: value })}
+          />
+          <LogicExpressionField
+            label="show"
+            description={t('logic.showDescription')}
+            value={selectedNode?.show}
+            schema={schema}
+            icon={Link2}
+            placeholder={t('logic.showPlaceholder')}
+            onCommit={(value) => onPatchLogic?.({ show: value })}
+          />
+          <LogicExpressionField
+            label="loop.data"
+            description={t('logic.loopDataDescription')}
+            value={loop?.data}
+            schema={schema}
+            icon={ArrowUpDown}
+            placeholder={t('logic.loopDataPlaceholder')}
+            onCommit={(value) => {
+              if (value == null) {
+                onPatchLogic?.({ loop: null });
+                return;
+              }
+              onPatchLogic?.({ loop: buildLoopPatch(selectedNode, { data: value }) });
+            }}
+          />
+          <div className="grid min-w-0 grid-cols-1 gap-2 rounded border border-border-ide/70 bg-bg-sidebar px-2 py-1.5 sm:grid-cols-3">
+            <LogicTextField
+              label="itemKey"
+              value={loop?.itemKey}
+              placeholder={t('logic.itemKeyPlaceholder')}
+              disabled={!loop}
+              onCommit={(value) => {
+                if (!loop && value == null) {
+                  return;
+                }
+                const nextLoop = buildLoopPatch(selectedNode, {});
+                if (value == null) {
+                  delete nextLoop.itemKey;
+                } else {
+                  nextLoop.itemKey = value;
+                }
+                onPatchLogic?.({ loop: nextLoop });
+              }}
+            />
+            <LogicTextField
+              label="indexKey"
+              value={loop?.indexKey}
+              placeholder={t('logic.indexKeyPlaceholder')}
+              disabled={!loop}
+              onCommit={(value) => {
+                if (!loop && value == null) {
+                  return;
+                }
+                const nextLoop = buildLoopPatch(selectedNode, {});
+                if (value == null) {
+                  delete nextLoop.indexKey;
+                } else {
+                  nextLoop.indexKey = value;
+                }
+                onPatchLogic?.({ loop: nextLoop });
+              }}
+            />
+            <LogicTextField
+              label="key"
+              value={loop?.key}
+              placeholder={t('logic.keyPlaceholder')}
+              disabled={!loop}
+              onCommit={(value) => {
+                if (!loop && value == null) {
+                  return;
+                }
+                const nextLoop = buildLoopPatch(selectedNode, {});
+                if (value == null) {
+                  delete nextLoop.key;
+                } else {
+                  nextLoop.key = value;
+                }
+                onPatchLogic?.({ loop: nextLoop });
+              }}
+            />
+          </div>
+          {!loop ? (
+            <div className="text-[11px] text-text-secondary">{t('logic.loopMetaDisabledHint')}</div>
+          ) : null}
+        </EventGroupBody>
+      </EventSettingGroup>
+
       <PropsJsonSetter
         {...(selectedNode ? { selectedNode } : {})}
         {...(onPatchProps ? { onPatchProps } : {})}

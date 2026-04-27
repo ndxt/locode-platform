@@ -34,6 +34,15 @@ function expandSetterGroup(label: string) {
   }
 }
 
+function editExpressionField(label: string, value: string) {
+  const editor = screen.getByLabelText(label);
+  act(() => {
+    editor.textContent = value;
+    fireEvent.input(editor);
+  });
+  fireEvent.blur(editor);
+}
+
 describe('SetterPanel/Props contract-driven controls', () => {
   it('boolean 属性使用开关并回写布尔值', () => {
     const onPatchProps = vi.fn();
@@ -2203,7 +2212,6 @@ describe('SetterPanel/Props contract-driven controls', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: '打开 JSON 视图' }));
     const editor = screen.getByLabelText('props json');
     fireEvent.change(editor, {
       target: {
@@ -2233,7 +2241,6 @@ describe('SetterPanel/Props contract-driven controls', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: '打开 JSON 视图' }));
     const editor = screen.getByLabelText('props json');
     fireEvent.change(editor, { target: { value: '[]' } });
     fireEvent.blur(editor);
@@ -2257,7 +2264,42 @@ describe('SetterPanel/Props contract-driven controls', () => {
     expect(screen.queryByRole('button', { name: '打开 JSON 视图' })).not.toBeInTheDocument();
   });
 
-  it('逻辑标签展示 Logic JSON 并回写节点逻辑', () => {
+  it('高级页直接展示逻辑字段和 props JSON', () => {
+    const selectedNode: SchemaNode = {
+      id: 'btn-logic-tab',
+      component: 'Button',
+      props: { type: 'default' },
+      if: '{{ state.visible }}',
+      show: '{{ state.enabled }}',
+      loop: {
+        data: '{{ state.rows }}',
+        itemKey: 'row',
+        indexKey: 'rowIndex',
+        key: '{{ row.id }}',
+      },
+      children: '提交',
+    };
+
+    render(<SetterPanel selectedNode={selectedNode} contract={buttonContract} activeTab="logic" />);
+
+    expect(screen.getByText('当前节点')).toBeInTheDocument();
+    expect(screen.getByText('Button')).toBeInTheDocument();
+    expect(screen.getByText('ID: btn-logic-tab')).toBeInTheDocument();
+    expect(screen.getByText('逻辑条件')).toBeInTheDocument();
+    expect(screen.queryByLabelText('logic json')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '打开 JSON 视图' })).not.toBeInTheDocument();
+    expect(screen.getByLabelText('props json')).toHaveValue(
+      JSON.stringify({ type: 'default' }, null, 2),
+    );
+    expect(screen.getByLabelText('if').textContent ?? '').toContain('state.visible');
+    expect(screen.getByLabelText('show').textContent ?? '').toContain('state.enabled');
+    expect(screen.getByLabelText('loop.data').textContent ?? '').toContain('state.rows');
+    expect(screen.getByLabelText('itemKey')).toHaveValue('row');
+    expect(screen.getByLabelText('indexKey')).toHaveValue('rowIndex');
+    expect(screen.getByLabelText('key')).toHaveValue('{{ row.id }}');
+  });
+
+  it('高级页 if/show 使用表达式输入并按字段回写或清空', () => {
     const onPatchLogic = vi.fn();
     const selectedNode: SchemaNode = {
       id: 'btn-logic-tab',
@@ -2276,16 +2318,102 @@ describe('SetterPanel/Props contract-driven controls', () => {
       />,
     );
 
-    const editor = screen.getByLabelText('logic json');
-    expect(editor).toHaveValue(JSON.stringify({ if: '{{ state.visible }}' }, null, 2));
-    expect(screen.getByRole('button', { name: '打开 JSON 视图' })).toBeInTheDocument();
+    editExpressionField('if', '{{ state.canSubmit }}');
+    expect(onPatchLogic).toHaveBeenLastCalledWith({ if: '{{ state.canSubmit }}' });
 
-    fireEvent.change(editor, {
-      target: { value: JSON.stringify({ show: '{{ state.show }}', loop: null }) },
+    editExpressionField('show', '{{ state.show }}');
+    expect(onPatchLogic).toHaveBeenLastCalledWith({ show: '{{ state.show }}' });
+
+    editExpressionField('if', '');
+    expect(onPatchLogic).toHaveBeenLastCalledWith({ if: null });
+  });
+
+  it('高级页 loop.data 保留其他 loop 字段并支持清空 loop', () => {
+    const onPatchLogic = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'list-logic-tab',
+      component: 'List',
+      props: {},
+      loop: {
+        data: '{{ state.rows }}',
+        itemKey: 'row',
+        indexKey: 'rowIndex',
+        key: '{{ row.id }}',
+      },
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={buttonContract}
+        onPatchLogic={onPatchLogic}
+        activeTab="logic"
+      />,
+    );
+
+    editExpressionField('loop.data', '{{ state.filteredRows }}');
+
+    expect(onPatchLogic).toHaveBeenLastCalledWith({
+      loop: {
+        data: '{{ state.filteredRows }}',
+        itemKey: 'row',
+        indexKey: 'rowIndex',
+        key: '{{ row.id }}',
+      },
     });
-    fireEvent.blur(editor);
 
-    expect(onPatchLogic).toHaveBeenCalledWith({ show: '{{ state.show }}', loop: null });
+    editExpressionField('loop.data', '');
+
+    expect(onPatchLogic).toHaveBeenLastCalledWith({ loop: null });
+  });
+
+  it('高级页 loop 元字段会合并回写并可清空单个字段', () => {
+    const onPatchLogic = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'list-logic-meta',
+      component: 'List',
+      props: {},
+      loop: {
+        data: '{{ state.rows }}',
+        itemKey: 'item',
+        indexKey: 'index',
+        key: '{{ item.id }}',
+      },
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={buttonContract}
+        onPatchLogic={onPatchLogic}
+        activeTab="logic"
+      />,
+    );
+
+    const itemKeyInput = screen.getByLabelText('itemKey');
+    fireEvent.change(itemKeyInput, { target: { value: 'row' } });
+    fireEvent.blur(itemKeyInput);
+
+    expect(onPatchLogic).toHaveBeenLastCalledWith({
+      loop: {
+        data: '{{ state.rows }}',
+        itemKey: 'row',
+        indexKey: 'index',
+        key: '{{ item.id }}',
+      },
+    });
+
+    const keyInput = screen.getByLabelText('key');
+    fireEvent.change(keyInput, { target: { value: '' } });
+    fireEvent.blur(keyInput);
+
+    expect(onPatchLogic).toHaveBeenLastCalledWith({
+      loop: {
+        data: '{{ state.rows }}',
+        itemKey: 'item',
+        indexKey: 'index',
+      },
+    });
   });
 
   it('Table.columns 可视化编辑会回写 onPatchColumns', () => {
@@ -2816,7 +2944,6 @@ describe('SetterPanel/Props contract-driven controls', () => {
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: '打开 JSON 视图' }));
     const editor = screen.getByLabelText('props json');
     fireEvent.change(editor, {
       target: {

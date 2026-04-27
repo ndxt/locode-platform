@@ -491,6 +491,7 @@
     "component": "Component",
     "showJsonView": "Open JSON View",
     "hideJsonView": "Close JSON View",
+    "jsonTitle": "Props JSON",
     "batchEditHint": "Batch edit props. Changes are patched on blur.",
     "expression": "Expression",
     "commandEnumLoading": "Loading options...",
@@ -668,6 +669,17 @@
     "warningDuplicate": "Watcher #{{index}} duplicates another rule: {{sourcePath}} -> {{methodName}}()."
   },
   "logic": {
+    "conditionsTitle": "Logic Conditions",
+    "ifDescription": "Render this node when the condition is true",
+    "showDescription": "Control whether the node is visible",
+    "loopDataDescription": "Data source used to render this node repeatedly",
+    "ifPlaceholder": "e.g. {{ state.visible }}",
+    "showPlaceholder": "e.g. {{ state.showTable }}",
+    "loopDataPlaceholder": "e.g. {{ state.rows }}",
+    "itemKeyPlaceholder": "Default item",
+    "indexKeyPlaceholder": "Default index",
+    "keyPlaceholder": "e.g. {{ item.id }}",
+    "loopMetaDisabledHint": "Configure loop.data before editing itemKey / indexKey / key.",
     "editHint": "Editable fields: if / show / loop. Set to null to remove logic."
   },
   "common": {
