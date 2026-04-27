@@ -7,10 +7,8 @@ export const flowScriptProps: ContractProps = [
     'script',
     textProp(
       '流程脚本内容（字符串），支持 setValue/saveValue/saveGlobalValue/saveSuperValue/saveParentValue/setNextOptUser/closeNodes/closeAllIsolatedNodes/closeAllOtherNodes/deleteFlowWorkTeam/assignFlowWorkTeam/deleteFlowOrganize/assignFlowOrganize/runIf',
-      { setter: {
-        type: 'textarea'
-      },}
-    ),
+      { setter: { type: 'textarea' },
+      } ),
   ),
   propEntry('flowInstId', textProp('流程实例ID（必填）', {
     setter: typedValueSetter({valueKinds: ['template', 'constant'],}),
