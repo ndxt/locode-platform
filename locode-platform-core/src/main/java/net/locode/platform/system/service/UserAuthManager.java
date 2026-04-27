@@ -1,10 +1,13 @@
 package net.locode.platform.system.service;
 
+import com.centit.support.common.TreeNode;
 import jakarta.servlet.http.HttpServletRequest;
+import net.locode.platform.application.po.ModuleInfo;
 import net.locode.platform.system.dto.LoginDto;
 import net.locode.platform.system.po.LoginInfo;
 import net.locode.platform.system.po.UserInfo;
 
+import java.util.List;
 import java.util.Set;
 
 public interface UserAuthManager {
@@ -18,5 +21,7 @@ public interface UserAuthManager {
 
     boolean checkUserId(String userId);
 
-    Set<String> getUserOptPowers(String userCode, String applicationId);
+    Set<String> listUserOptPowers(String userCode, String applicationId);
+
+    List<TreeNode<ModuleInfo>> listUserOptModules(String userCode, String applicationId);
 }

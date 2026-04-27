@@ -1,5 +1,6 @@
 package net.locode.platform.system.controller;
 
+import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.BooleanBaseOpt;
 import com.centit.support.algorithm.DatetimeOpt;
@@ -7,6 +8,7 @@ import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.algorithm.UuidOpt;
 import com.centit.support.common.DateTimeSpan;
 import com.centit.support.common.ObjectException;
+import com.centit.support.common.TreeNode;
 import com.centit.support.image.CaptchaImageUtil;
 import com.centit.support.security.SecurityOptUtils;
 import io.swagger.v3.oas.annotations.Operation;
@@ -19,6 +21,7 @@ import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import net.locode.platform.application.po.ModuleInfo;
 import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.certification.UserPowerInfo;
@@ -42,6 +45,7 @@ import org.springframework.web.bind.annotation.*;
 
 import java.awt.image.RenderedImage;
 import java.util.Date;
+import java.util.List;
 import java.util.Random;
 import java.util.Set;
 
@@ -258,14 +262,25 @@ public class AuthController extends BaseController {
             @ApiResponse(responseCode = "403", description = "用户无权限访问该应用"),
             @ApiResponse(responseCode = "404", description = "应用不存在或未配置租户信息")
     })
-    @RequestMapping(value = "/power/{applicationId}", method = RequestMethod.GET)
+    @RequestMapping(value = "/apis/{applicationId}", method = RequestMethod.GET)
     @WrapUpResponseBody
     public Set<String> currentUserOptPowers(
             @Parameter(description = "应用ID，标识具体的应用系统", required = true, example = "app001")
             @PathVariable String applicationId,
             HttpServletRequest request) {
         UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
-        return userAuthManager.getUserOptPowers(userInfo.getUserCode(), applicationId);
+        return userAuthManager.listUserOptPowers(userInfo.getUserCode(), applicationId);
+    }
+
+    @RequestMapping(value = "/modules/{applicationId}", method = RequestMethod.GET)
+    @WrapUpResponseBody
+    public JSONArray currentUserOptModules(
+            @Parameter(description = "应用ID，标识具体的应用系统", required = true, example = "app001")
+            @PathVariable String applicationId,
+            HttpServletRequest request) {
+        UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
+        List<TreeNode<ModuleInfo>> modules = userAuthManager.listUserOptModules(userInfo.getUserCode(), applicationId);
+        return TreeNode.toJSONArray(modules);
     }
 
     //-----------------------------以下为登录用户session中信息----------------------------------------------------------
