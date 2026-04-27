@@ -212,6 +212,42 @@
       "middle": "Middle",
       "large": "Large"
     },
+    "type": {
+      "primary": "Primary",
+      "default": "Default",
+      "dashed": "Dashed",
+      "text": "Text",
+      "link": "Link"
+    },
+    "variant": {
+      "outlined": "Outlined",
+      "dashed": "Dashed",
+      "solid": "Solid",
+      "filled": "Filled",
+      "text": "Text",
+      "link": "Link"
+    },
+    "shape": {
+      "default": "Default",
+      "circle": "Circle",
+      "round": "Round",
+      "square": "Square"
+    },
+    "htmlType": {
+      "button": "Button",
+      "submit": "Submit",
+      "reset": "Reset"
+    },
+    "target": {
+      "_self": "Current",
+      "_blank": "New Tab",
+      "_parent": "Parent",
+      "_top": "Top"
+    },
+    "iconPlacement": {
+      "start": "Start",
+      "end": "End"
+    },
     "tableLayout": {
       "auto": "Auto",
       "fixed": "Fixed"
@@ -273,7 +309,7 @@
     "width": "Width of the modal/component, supports number or string like '600px'",
     "open": "Whether the modal is open",
     "visible": "Whether the component is visible",
-    "disabled": "Whether the component is disabled",
+    "disabled": "Whether the component is disabled, supports boolean expressions",
     "loading": "Whether the component is in loading state",
     "footer": "Footer content, set to null to hide default footer",
     "mask": "Whether to show the mask layer",
@@ -284,9 +320,12 @@
     "placement": "Popup position, e.g. left/right/top/bottom",
     "size": "Component size, e.g. small/middle/large",
     "type": "Button type, e.g. primary/dashed/text/link",
+    "color": "Button color, used together with variant",
+    "variant": "Button variant style, used together with color",
     "danger": "Whether to show danger style",
     "ghost": "Whether to show ghost style",
     "block": "Whether to display as block button",
+    "shape": "Button shape",
     "icon": "Icon component",
     "spin": "Whether the icon spins",
     "rotate": "Icon rotate degrees",
@@ -296,9 +335,11 @@
     "target": "Link target, e.g. _blank",
     "htmlType": "Native button type attribute",
     "autoInsertSpace": "Whether to insert space between two Chinese characters",
+    "className": "Button class name",
     "rootClassName": "Button root class name",
     "classNames": "Semantic DOM class names",
     "styles": "Semantic DOM styles",
+    "style": "Button style object",
     "allowClear": "Whether to allow clearing content",
     "showSearch": "Whether to show search input",
     "mode": "Select mode, e.g. multiple/tags",
@@ -588,9 +629,14 @@
   "iconSetter": {
     "name": "Icon Name",
     "namePlaceholder": "e.g. SearchOutlined",
+    "nodeDescription": "Button icon node configuration",
+    "nameDescription": "Ant Design icon name, for example SearchOutlined",
     "spin": "Spin",
+    "spinDescription": "Whether the icon spins continuously",
     "rotate": "Rotate",
-    "twoToneColor": "Two Tone Color"
+    "rotateDescription": "Icon rotation angle in degrees",
+    "twoToneColor": "Two Tone Color",
+    "twoToneColorDescription": "Theme color for two-tone icons"
   },
   "validation": {
     "required": "Required Validation",

@@ -348,6 +348,16 @@ const BUTTON_STYLE_PROP_KEYS = new Set([
   'styles',
   'style',
 ]);
+const BUTTON_BUTTON_GROUP_PROP_KEYS = new Set([
+  'type',
+  'variant',
+  'size',
+  'shape',
+  'htmlType',
+  'target',
+  'iconPlacement',
+]);
+const BUTTON_INLINE_BOOLEAN_PROP_KEYS = new Set(['danger', 'ghost', 'block']);
 
 function BooleanSwitch({
   ariaLabel,
@@ -743,6 +753,11 @@ function getSetterGroupSummary(
   return configuredCount > 0 ? `${configuredCount} 项` : undefined;
 }
 
+function appendSetterGroupSummaryCount(summary: string | undefined, count: number): string {
+  const current = summary?.match(/^(\d+)\s*项$/)?.[1];
+  return `${(current ? Number(current) : 0) + count} 项`;
+}
+
 function getSetterGroupToggleControl(
   node: SchemaNode,
   entries: PropEntry[],
@@ -1107,6 +1122,41 @@ function PropsSetter({
   );
   const childrenDefault = hasChildrenDefault ? contract.children?.default : '';
   const patchChildren = onPatchChildren ?? pluginContext?.document?.patchSelectedNode?.children;
+  const renderChildrenInBasicGroup =
+    selectedNode.component === 'Button' && showChildrenField && hasSetterGroups;
+  const childrenField =
+    showChildrenField && contract.children ? (
+      <ChildrenField
+        label={contract.children.description ?? '内容'}
+        description={contract.children.description}
+        schema={schema}
+        value={drafts.__children__ ?? formatChildrenValue(selectedNode.children, childrenDefault)}
+        currentValue={selectedNode.children}
+        defaultValue={childrenDefault}
+        hasDefault={hasChildrenDefault}
+        error={fieldErrors.children}
+        readOnly={!patchChildren}
+        onChangeDraft={(next) => {
+          setDrafts((prev) => ({ ...prev, __children__: next }));
+        }}
+        onCommit={(next) => {
+          patchChildren?.(next);
+          setDrafts((prev) => {
+            const copy = { ...prev };
+            delete copy.__children__;
+            return copy;
+          });
+        }}
+        onReset={() => {
+          patchChildren?.(childrenDefault);
+          setDrafts((prev) => {
+            const copy = { ...prev };
+            delete copy.__children__;
+            return copy;
+          });
+        }}
+      />
+    ) : null;
 
   return (
     <div className="flex flex-col gap-3 p-2 text-text-primary">
@@ -1124,40 +1174,7 @@ function PropsSetter({
         <div className="text-[12px] text-text-secondary">{t('empty.noProps')}</div>
       ) : (
         <div className="flex flex-col gap-3">
-          {showChildrenField && contract.children ? (
-            <ChildrenField
-              label={contract.children.description ?? '内容'}
-              description={contract.children.description}
-              schema={schema}
-              value={
-                drafts.__children__ ?? formatChildrenValue(selectedNode.children, childrenDefault)
-              }
-              currentValue={selectedNode.children}
-              defaultValue={childrenDefault}
-              hasDefault={hasChildrenDefault}
-              error={fieldErrors.children}
-              readOnly={!patchChildren}
-              onChangeDraft={(next) => {
-                setDrafts((prev) => ({ ...prev, __children__: next }));
-              }}
-              onCommit={(next) => {
-                patchChildren?.(next);
-                setDrafts((prev) => {
-                  const copy = { ...prev };
-                  delete copy.__children__;
-                  return copy;
-                });
-              }}
-              onReset={() => {
-                patchChildren?.(childrenDefault);
-                setDrafts((prev) => {
-                  const copy = { ...prev };
-                  delete copy.__children__;
-                  return copy;
-                });
-              }}
-            />
-          ) : null}
+          {!renderChildrenInBasicGroup ? childrenField : null}
 
           {propEntriesForRender.length > 0 ? (
             hasSetterGroups ? (
@@ -1226,7 +1243,13 @@ function PropsSetter({
                   const groupOpen =
                     normalizedGroupSearch.length > 0 ||
                     (openGroupKeys[group.key] ?? Boolean(group.defaultOpen));
-                  const summary = getSetterGroupSummary(selectedNode, group, entries);
+                  const baseSummary = getSetterGroupSummary(selectedNode, group, entries);
+                  const summary =
+                    renderChildrenInBasicGroup &&
+                    group.key === 'basic' &&
+                    !isEmptyConfigurationValue(selectedNode.children)
+                      ? appendSetterGroupSummaryCount(baseSummary, 1)
+                      : baseSummary;
                   const groupToggle = getSetterGroupToggleControl(selectedNode, entries);
                   const originalGroupEntryCount =
                     groupedPropEntries.find((item) => item.group.key === group.key)?.entries
@@ -1334,7 +1357,11 @@ function PropsSetter({
                       </div>
                       {shouldRenderGroupBody ? (
                         <div className="p-2">
+                          {renderChildrenInBasicGroup && group.key === 'basic' ? (
+                            <div className="mb-2">{childrenField}</div>
+                          ) : null}
                           <PropsGroup
+                            groupKey={group.key}
                             entries={entries}
                             selectedNode={selectedNode}
                             propsRecord={propsRecord}
@@ -1436,6 +1463,7 @@ function ChildrenField({
 
 interface PropsGroupProps {
   title?: string;
+  groupKey?: string | undefined;
   entries: PropEntry[];
   selectedNode: SchemaNode;
   propsRecord: Record<string, ContractProp>;
@@ -1454,6 +1482,7 @@ interface PropsGroupProps {
 
 function PropsGroup({
   title,
+  groupKey,
   entries,
   selectedNode,
   propsRecord,
@@ -1475,6 +1504,21 @@ function PropsGroup({
   );
   const parentProps = useMemo(() => getNodePropsForVisibility(selectedNode), [selectedNode]);
   const documentValues = schema ? (schema as unknown as Record<string, unknown>) : undefined;
+  const inlineBooleanEntries =
+    selectedNode.component === 'Button' && groupKey === 'appearance'
+      ? entries.filter(([propName, propMeta]) => {
+          if (!BUTTON_INLINE_BOOLEAN_PROP_KEYS.has(propName)) {
+            return false;
+          }
+          const currentValue = getNodePropCurrentValue(selectedNode, propName, propMeta.default);
+          return !shouldUseExpressionEditor(propMeta, currentValue);
+        })
+      : [];
+  const inlineBooleanEntryKeys = new Set(inlineBooleanEntries.map(([propName]) => propName));
+  const normalEntries =
+    inlineBooleanEntryKeys.size > 0
+      ? entries.filter(([propName]) => !inlineBooleanEntryKeys.has(propName))
+      : entries;
   const isTableVisualStyleGroup =
     selectedNode.component === 'Table' &&
     entries.length > 0 &&
@@ -1499,7 +1543,16 @@ function PropsGroup({
     <div className="flex flex-col gap-2">
       {title ? <div className="text-[11px] font-semibold text-text-secondary">{title}</div> : null}
       <div className="flex flex-col gap-2">
-        {entries.map(([propName, propMeta]) => {
+        {inlineBooleanEntries.length > 0 ? (
+          <ButtonInlineBooleanFields
+            entries={inlineBooleanEntries}
+            selectedNode={selectedNode}
+            errors={errors}
+            fieldErrors={fieldErrors}
+            onCommit={onCommit}
+          />
+        ) : null}
+        {normalEntries.map(([propName, propMeta]) => {
           const currentValue = getNodePropCurrentValue(selectedNode, propName, propMeta.default);
           const setterConfig = normalizeSetterConfig(propMeta);
           const shouldUnwrapStructuredWrapper =
@@ -1690,6 +1743,9 @@ function PropsGroup({
                 readOnly={Boolean(setterConfig?.readOnly)}
                 onReset={() => onCommit(propName, propMeta, propMeta.default)}
                 options={propMeta.enum}
+                preferButtonGroup={
+                  selectedNode.component === 'Button' && BUTTON_BUTTON_GROUP_PROP_KEYS.has(propName)
+                }
                 {...(propMeta.description ? { description: propMeta.description } : {})}
                 {...(propMeta.required ? { required: true } : {})}
                 {...(error ? { error } : {})}
@@ -1704,6 +1760,60 @@ function PropsGroup({
           );
         })}
       </div>
+    </div>
+  );
+}
+
+function ButtonInlineBooleanFields({
+  entries,
+  selectedNode,
+  errors,
+  fieldErrors,
+  onCommit,
+}: {
+  entries: PropEntry[];
+  selectedNode: SchemaNode;
+  errors: Record<string, string | undefined>;
+  fieldErrors: Record<string, string | undefined>;
+  onCommit: (propName: string, propMeta: ContractProp, next: unknown) => void;
+}) {
+  const { t } = useTranslation('pluginSetter');
+
+  return (
+    <div className="grid grid-cols-3 gap-2 rounded border border-border-ide/70 bg-bg-sidebar px-2 py-1.5">
+      {entries.map(([propName, propMeta]) => {
+        const currentValue = getNodePropCurrentValue(selectedNode, propName, propMeta.default);
+        const error = errors[propName] ?? fieldErrors[propName];
+        const displayLabel = getPropSearchLabel(t, propName);
+
+        return (
+          <div key={propName} className="flex min-w-0 flex-col gap-1">
+            <div
+              title={propName}
+              className={`flex min-w-0 items-center gap-1 text-[10px] leading-4 ${
+                error ? 'text-red-500' : 'text-text-secondary'
+              }`}
+            >
+              <span className="truncate">{displayLabel}</span>
+              {propMeta.description ? (
+                <span
+                  title={t(`propDescriptions.${propName}`, propMeta.description)}
+                  className="shrink-0 cursor-help text-text-muted"
+                >
+                  <CircleHelp size={10} />
+                </span>
+              ) : null}
+            </div>
+            <BooleanSwitch
+              ariaLabel={propName}
+              checked={Boolean(currentValue)}
+              hasError={Boolean(error)}
+              onChange={(checked) => onCommit(propName, propMeta, checked)}
+            />
+            {error ? <div className="text-[10px] leading-4 text-red-400">{error}</div> : null}
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -2929,6 +3039,7 @@ function ContractStructuredField({
         inlineAdvanced={setter.inlineAdvanced === true}
         hideToggleControl={hideCompactObjectToggle}
         unwrapWrapper={unwrapCompactObjectWrapper}
+        {...(description ? { description } : {})}
         {...(onReset ? { onReset } : {})}
         onChange={onCommit}
       />
@@ -3241,6 +3352,7 @@ function CompactObjectField({
   inlineAdvanced = false,
   hideToggleControl = false,
   unwrapWrapper = false,
+  description,
   onReset,
   onChange,
 }: {
@@ -3262,6 +3374,7 @@ function CompactObjectField({
   inlineAdvanced?: boolean;
   hideToggleControl?: boolean;
   unwrapWrapper?: boolean;
+  description?: string;
   onReset?: () => void;
   onChange: (nextValue: unknown) => void;
 }) {
@@ -3721,9 +3834,17 @@ function CompactObjectField({
         <div className="flex items-center justify-between gap-2 px-0.5">
           <span
             title={headingText}
-            className="min-w-0 truncate text-[9.5px] uppercase text-text-secondary"
+            className="flex min-w-0 items-center gap-1 text-[9.5px] uppercase text-text-secondary"
           >
-            {headingText}
+            <span className="min-w-0 truncate">{headingText}</span>
+            {description ? (
+              <span
+                title={t(`propDescriptions.${label}`, description)}
+                className="shrink-0 cursor-help text-text-muted"
+              >
+                <CircleHelp size={10} />
+              </span>
+            ) : null}
           </span>
           <div className="flex items-center gap-1.5">
             {canReset && onReset ? (
@@ -3982,12 +4103,24 @@ function ButtonIconField({
       commitIconPatch({ twoToneColor: twoToneColorDraft });
     }
   };
+  const renderIconHelp = (descriptionKey: string) => (
+    <span
+      title={t(`iconSetter.${descriptionKey}`)}
+      className="shrink-0 cursor-help text-text-muted"
+    >
+      <CircleHelp size={10} />
+    </span>
+  );
 
   return (
     <div className="flex flex-col gap-1.5 rounded border border-border-ide bg-bg-canvas p-1.5">
       <div className="flex items-center justify-between gap-2 px-0.5">
-        <span title={label} className="min-w-0 truncate text-[9.5px] uppercase text-text-secondary">
-          {label}
+        <span
+          title={label}
+          className="flex min-w-0 items-center gap-1 text-[9.5px] uppercase text-text-secondary"
+        >
+          <span className="min-w-0 truncate">{label}</span>
+          {renderIconHelp('nodeDescription')}
         </span>
         <button
           type="button"
@@ -4022,8 +4155,9 @@ function ButtonIconField({
       {enabled ? (
         <>
           <label className="flex min-w-0 flex-col gap-1">
-            <span className="truncate text-[10px] leading-3 text-text-secondary">
-              {t('iconSetter.name')}
+            <span className="flex min-w-0 items-center gap-1 text-[10px] leading-3 text-text-secondary">
+              <span className="truncate">{t('iconSetter.name')}</span>
+              {renderIconHelp('nameDescription')}
             </span>
             <input
               aria-label={`${label} ${t('iconSetter.name')}`}
@@ -4075,13 +4209,15 @@ function ButtonIconField({
                   checked={Boolean(iconProps.spin)}
                   onChange={(checked) => commitIconPatch({ spin: checked || undefined })}
                 />
-                <span className="truncate text-[10px] leading-3 text-text-secondary">
-                  {t('iconSetter.spin')}
+                <span className="flex min-w-0 items-center gap-1 text-[10px] leading-3 text-text-secondary">
+                  <span className="truncate">{t('iconSetter.spin')}</span>
+                  {renderIconHelp('spinDescription')}
                 </span>
               </div>
               <label className="flex min-w-0 flex-col gap-1">
-                <span className="truncate text-[10px] leading-3 text-text-secondary">
-                  {t('iconSetter.rotate')}
+                <span className="flex min-w-0 items-center gap-1 text-[10px] leading-3 text-text-secondary">
+                  <span className="truncate">{t('iconSetter.rotate')}</span>
+                  {renderIconHelp('rotateDescription')}
                 </span>
                 <input
                   aria-label={`${label} ${t('iconSetter.rotate')}`}
@@ -4098,8 +4234,9 @@ function ButtonIconField({
                 />
               </label>
               <label className="col-span-2 flex min-w-0 flex-col gap-1">
-                <span className="truncate text-[10px] leading-3 text-text-secondary">
-                  {t('iconSetter.twoToneColor')}
+                <span className="flex min-w-0 items-center gap-1 text-[10px] leading-3 text-text-secondary">
+                  <span className="truncate">{t('iconSetter.twoToneColor')}</span>
+                  {renderIconHelp('twoToneColorDescription')}
                 </span>
                 <input
                   aria-label={`${label} ${t('iconSetter.twoToneColor')}`}
@@ -5940,6 +6077,7 @@ interface PropertyFieldProps {
   options?: ContractProp['enum'];
   setterConfig?: ContractPropSetterConfig;
   pluginContext?: PluginContext;
+  preferButtonGroup?: boolean;
   isColor?: boolean;
   isExpression?: boolean;
   required?: boolean;
@@ -5961,6 +6099,7 @@ function PropertyField({
   options = [],
   setterConfig,
   pluginContext,
+  preferButtonGroup = false,
   isColor = false,
   isExpression = false,
   required = false,
@@ -6172,13 +6311,22 @@ function PropertyField({
         ? t('errors.commandEnumSelectedValueMissing')
         : undefined);
   const fieldError = error ?? derivedCommandError;
+  const useButtonGroup =
+    controlType === 'select' &&
+    preferButtonGroup &&
+    !isCommandSelect &&
+    selectOptions.length > 0 &&
+    selectOptions.every((option) => !option.groupLabel);
   const enumListSelectedValues = Array.isArray(value)
     ? value.filter((item): item is EnumPrimitiveValue => isEnumPrimitiveValue(item))
     : [];
   const enumListSelectionMode: EnumListSelectionMode =
     setterConfig?.enumListSelectionMode === 'singlePerGroup' ? 'singlePerGroup' : 'multiple';
+  const forceExpressionInput = setterConfig?.type === 'expression';
   const useExpressionInput =
-    isExpression && (controlType === 'input' || controlType === 'textarea');
+    (isExpression || forceExpressionInput) &&
+    (controlType === 'input' || controlType === 'textarea');
+  const showExpressionBadge = isExpression || forceExpressionInput;
   const labelClassName = `text-[10px] uppercase block mb-1 flex justify-between items-center whitespace-nowrap overflow-hidden ${
     fieldError ? 'text-red-500' : 'text-text-secondary'
   }`;
@@ -6204,7 +6352,7 @@ function PropertyField({
             </span>
           ) : null}
         </span>
-        {isExpression ? (
+        {showExpressionBadge ? (
           <span className="bg-yellow-500/20 text-yellow-500 rounded px-1 flex items-center gap-0.5 ml-2 shrink-0">
             <Link2 size={10} />
             <span className="text-[9px]">{t('props.expression')}</span>
@@ -6221,7 +6369,27 @@ function PropertyField({
           </button>
         ) : null}
       </label>
-      <div className="flex items-center gap-2 group relative">
+      <div
+        className="flex items-center gap-2 group relative"
+        onInputCapture={(event) => {
+          if (!useExpressionInput) {
+            return;
+          }
+          const target = event.target;
+          if (!(target instanceof HTMLElement)) {
+            return;
+          }
+          if (!target.classList.contains('expression-editor__editable')) {
+            return;
+          }
+          if (target.querySelector('.expression-pill')) {
+            return;
+          }
+          const nextValue = target.textContent ?? '';
+          expressionDraftRef.current = nextValue;
+          onChange?.(nextValue);
+        }}
+      >
         {isColor ? (
           <div
             className="w-4 h-4 rounded-sm border border-border-ide shrink-0"
@@ -6256,7 +6424,9 @@ function PropertyField({
               }
             }}
             className={`flex-1 w-full min-w-0 ${SETTER_TEXT_CONTROL_CLASS} ${controlClassName} ${
-              isExpression ? 'font-mono text-yellow-400 border-yellow-500/50 bg-yellow-500/5' : ''
+              showExpressionBadge
+                ? 'font-mono text-yellow-400 border-yellow-500/50 bg-yellow-500/5'
+                : ''
             }`}
           />
         ) : null}
@@ -6281,7 +6451,9 @@ function PropertyField({
               }
             }}
             className={`flex-1 w-full min-w-0 ${fieldError ? 'border-red-400/70 ring-1 ring-red-500/20 rounded' : ''} ${
-              isExpression ? 'font-mono text-yellow-400 border-yellow-500/50 bg-yellow-500/5' : ''
+              showExpressionBadge
+                ? 'font-mono text-yellow-400 border-yellow-500/50 bg-yellow-500/5'
+                : ''
             }`}
           />
         ) : null}
@@ -6301,12 +6473,47 @@ function PropertyField({
               }
             }}
             className={`flex-1 w-full min-w-0 ${SETTER_TEXT_CONTROL_CLASS} ${controlClassName} ${
-              isExpression ? 'font-mono text-yellow-400 border-yellow-500/50 bg-yellow-500/5' : ''
+              showExpressionBadge
+                ? 'font-mono text-yellow-400 border-yellow-500/50 bg-yellow-500/5'
+                : ''
             }`}
           />
         ) : null}
 
-        {controlType === 'select' ? (
+        {controlType === 'select' && useButtonGroup ? (
+          <div
+            id={inputId}
+            role="radiogroup"
+            aria-label={ariaLabel}
+            className={`flex h-6 flex-1 min-w-0 rounded border bg-bg-canvas p-0.5 ${controlClassName}`}
+          >
+            {selectOptions.map((opt) => {
+              const checked = areEnumValuesEqual(opt.rawValue, value);
+              return (
+                <button
+                  key={opt.domValue}
+                  type="button"
+                  role="radio"
+                  aria-checked={checked}
+                  disabled={readOnly || opt.disabled}
+                  className={`min-w-0 flex-1 truncate rounded px-1.5 text-[10.5px] leading-4 transition-colors ${
+                    checked
+                      ? 'bg-primary text-white shadow-sm'
+                      : 'text-text-secondary hover:bg-text-primary/[0.06] hover:text-text-primary'
+                  } disabled:cursor-not-allowed disabled:opacity-60`}
+                  onClick={() => {
+                    onChange?.(opt.rawValue);
+                    onCommit?.(opt.rawValue);
+                  }}
+                >
+                  {opt.label}
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
+
+        {controlType === 'select' && !useButtonGroup ? (
           <select
             id={inputId}
             aria-label={ariaLabel}
@@ -6407,7 +6614,7 @@ function PropertyField({
             onChange={(event) => onChange?.(event.target.value)}
             onBlur={(event) => onCommit?.(event.target.value)}
             className={`flex-1 min-h-[80px] bg-bg-canvas border rounded px-2 py-1 text-[11px] font-mono text-text-primary focus:outline-none focus:ring-1 w-full min-w-0 ${controlClassName} ${
-              isExpression ? 'text-yellow-400 border-yellow-500/50 bg-yellow-500/5' : ''
+              showExpressionBadge ? 'text-yellow-400 border-yellow-500/50 bg-yellow-500/5' : ''
             }`}
           />
         ) : null}
@@ -6427,7 +6634,7 @@ function PropertyField({
               onCommit?.(expressionDraftRef.current);
             }}
             className={`flex-1 min-h-[80px] w-full min-w-0 ${fieldError ? 'border-red-400/70 ring-1 ring-red-500/20 rounded' : ''} ${
-              isExpression ? 'text-yellow-400 border-yellow-500/50 bg-yellow-500/5' : ''
+              showExpressionBadge ? 'text-yellow-400 border-yellow-500/50 bg-yellow-500/5' : ''
             }`}
           />
         ) : null}

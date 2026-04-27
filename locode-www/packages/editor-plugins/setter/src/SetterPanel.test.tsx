@@ -34,6 +34,11 @@ function expandSetterGroup(label: string) {
   }
 }
 
+function clickButtonGroupOption(label: string, option: string) {
+  const group = screen.getByRole('radiogroup', { name: label });
+  fireEvent.click(within(group).getByRole('radio', { name: option }));
+}
+
 function editExpressionField(label: string, value: string) {
   const editor = screen.getByLabelText(label);
   act(() => {
@@ -49,6 +54,33 @@ describe('SetterPanel/Props contract-driven controls', () => {
     const selectedNode: SchemaNode = {
       id: 'btn-1',
       component: 'Button',
+      props: { block: false },
+      children: '提交',
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={buttonContract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+      />,
+    );
+
+    expandSetterGroup('外观');
+
+    const switchControl = screen.getByRole('switch', { name: 'block' });
+    expect(switchControl).toHaveAttribute('aria-checked', 'false');
+
+    fireEvent.click(switchControl);
+    expect(onPatchProps).toHaveBeenCalledWith({ block: true });
+  });
+
+  it('Button disabled 使用表达式输入并回写表达式', () => {
+    const onPatchProps = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'btn-disabled-expression',
+      component: 'Button',
       props: { disabled: false },
       children: '提交',
     };
@@ -62,14 +94,15 @@ describe('SetterPanel/Props contract-driven controls', () => {
       />,
     );
 
-    const switchControl = screen.getByRole('switch', { name: 'disabled' });
-    expect(switchControl).toHaveAttribute('aria-checked', 'false');
+    expandSetterGroup('状态');
 
-    fireEvent.click(switchControl);
-    expect(onPatchProps).toHaveBeenCalledWith({ disabled: true });
+    expect(screen.queryByRole('switch', { name: 'disabled' })).not.toBeInTheDocument();
+
+    editExpressionField('disabled', '{{ state.locked }}');
+    expect(onPatchProps).toHaveBeenLastCalledWith({ disabled: '{{ state.locked }}' });
   });
 
-  it('enum 属性使用 select 并回写枚举值', () => {
+  it('Button 小枚举属性使用按钮组并回写枚举值', () => {
     const onPatchProps = vi.fn();
     const selectedNode: SchemaNode = {
       id: 'btn-2',
@@ -87,14 +120,82 @@ describe('SetterPanel/Props contract-driven controls', () => {
       />,
     );
 
-    const typeSelect = screen.getByLabelText('type') as HTMLSelectElement;
-    const linkOptionValue = Array.from(typeSelect.options).find(
-      (option) => option.text === 'link',
-    )?.value;
-    expect(linkOptionValue).toBeTruthy();
-    fireEvent.change(typeSelect, { target: { value: linkOptionValue } });
+    clickButtonGroupOption('type', '链接');
 
     expect(onPatchProps).toHaveBeenCalledWith({ type: 'link' });
+  });
+
+  it('Button 属性页按契约分组渲染配置项', () => {
+    const selectedNode: SchemaNode = {
+      id: 'btn-grouped-props',
+      component: 'Button',
+      props: {
+        type: 'default',
+        color: 'default',
+        loading: false,
+        href: '',
+        iconPlacement: 'start',
+      },
+      children: '提交',
+    };
+
+    render(<SetterPanel selectedNode={selectedNode} contract={buttonContract} activeTab="props" />);
+
+    expect(screen.getByTestId('setter-group-basic')).toBeInTheDocument();
+    expect(screen.getByTestId('setter-group-state')).toBeInTheDocument();
+    expect(screen.getByTestId('setter-group-icon')).toBeInTheDocument();
+    expect(screen.getByTestId('setter-group-appearance')).toBeInTheDocument();
+    expect(screen.getByTestId('setter-group-advanced')).toBeInTheDocument();
+    expect(screen.queryByTestId('setter-group-link')).not.toBeInTheDocument();
+    expect(
+      Array.from(document.querySelectorAll('[data-testid^="setter-group-"]')).map((node) =>
+        node.getAttribute('data-testid'),
+      ),
+    ).toEqual([
+      'setter-group-basic',
+      'setter-group-state',
+      'setter-group-icon',
+      'setter-group-appearance',
+      'setter-group-advanced',
+    ]);
+    const basicGroup = screen.getByTestId('setter-group-basic');
+    const typeGroup = screen.getByRole('radiogroup', { name: 'type' });
+    expect(typeGroup).toBeInTheDocument();
+    expect(within(typeGroup).getByRole('radio', { name: '主要' })).toBeInTheDocument();
+    expect(within(basicGroup).getByLabelText('children')).toHaveValue('提交');
+    expect(
+      within(basicGroup).queryByRole('radiogroup', { name: 'htmlType' }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('color')).not.toBeInTheDocument();
+
+    expandSetterGroup('外观');
+
+    const appearanceGroup = screen.getByTestId('setter-group-appearance');
+    expect(within(appearanceGroup).getByLabelText('color')).toBeInTheDocument();
+    expect(within(appearanceGroup).getByRole('switch', { name: 'danger' })).toBeInTheDocument();
+    expect(within(appearanceGroup).getByRole('switch', { name: 'ghost' })).toBeInTheDocument();
+    expect(within(appearanceGroup).getByRole('switch', { name: 'block' })).toBeInTheDocument();
+    const variantGroup = within(appearanceGroup).getByRole('radiogroup', { name: 'variant' });
+    const sizeGroup = within(appearanceGroup).getByRole('radiogroup', { name: 'size' });
+    const shapeGroup = within(appearanceGroup).getByRole('radiogroup', { name: 'shape' });
+    expect(within(variantGroup).getByRole('radio', { name: '描边' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    expect(within(sizeGroup).getByRole('radio', { name: '中' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    expect(within(shapeGroup).getByRole('radio', { name: '默认' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+
+    expandSetterGroup('高级能力');
+    const advancedGroup = screen.getByTestId('setter-group-advanced');
+    expect(within(advancedGroup).getByRole('radiogroup', { name: 'htmlType' })).toBeInTheDocument();
+    expect(within(advancedGroup).getByLabelText('href')).toBeInTheDocument();
+    expect(within(advancedGroup).getByRole('radiogroup', { name: 'target' })).toBeInTheDocument();
   });
 
   it('Button 颜色、变体和图标位置使用契约枚举回写', () => {
@@ -120,28 +221,22 @@ describe('SetterPanel/Props contract-driven controls', () => {
       />,
     );
 
+    expandSetterGroup('外观');
+
     const colorSelect = screen.getByLabelText('color') as HTMLSelectElement;
     const dangerColor = Array.from(colorSelect.options).find((option) => option.text === 'danger');
     fireEvent.change(colorSelect, { target: { value: dangerColor?.value } });
     expect(onPatchProps).toHaveBeenLastCalledWith({ color: 'danger' });
 
-    const variantSelect = screen.getByLabelText('variant') as HTMLSelectElement;
-    const solidVariant = Array.from(variantSelect.options).find(
-      (option) => option.text === 'solid',
-    );
-    fireEvent.change(variantSelect, { target: { value: solidVariant?.value } });
+    clickButtonGroupOption('variant', '实色');
     expect(onPatchProps).toHaveBeenLastCalledWith({ variant: 'solid' });
 
-    const shapeSelect = screen.getByLabelText('shape') as HTMLSelectElement;
-    const squareShape = Array.from(shapeSelect.options).find((option) => option.text === 'square');
-    fireEvent.change(shapeSelect, { target: { value: squareShape?.value } });
+    clickButtonGroupOption('shape', '方形');
     expect(onPatchProps).toHaveBeenLastCalledWith({ shape: 'square' });
 
-    const iconPlacementSelect = screen.getByLabelText('iconPlacement') as HTMLSelectElement;
-    const endPlacement = Array.from(iconPlacementSelect.options).find(
-      (option) => option.text === 'end',
-    );
-    fireEvent.change(iconPlacementSelect, { target: { value: endPlacement?.value } });
+    expandSetterGroup('图标');
+
+    clickButtonGroupOption('iconPlacement', '结束');
     expect(onPatchProps).toHaveBeenLastCalledWith({ iconPlacement: 'end' });
   });
 
@@ -164,6 +259,8 @@ describe('SetterPanel/Props contract-driven controls', () => {
         activeTab="props"
       />,
     );
+
+    expandSetterGroup('状态');
 
     expect(screen.getByRole('switch', { name: '启用loading' })).toHaveAttribute(
       'aria-checked',
@@ -262,6 +359,8 @@ describe('SetterPanel/Props contract-driven controls', () => {
 
     render(<SetterPanel selectedNode={selectedNode} contract={buttonContract} activeTab="props" />);
 
+    expandSetterGroup('图标');
+
     expect(screen.queryByLabelText('className')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('rootClassName')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('classNames 根节点')).not.toBeInTheDocument();
@@ -289,6 +388,8 @@ describe('SetterPanel/Props contract-driven controls', () => {
         activeTab="props"
       />,
     );
+
+    expandSetterGroup('图标');
 
     const iconNameInput = screen.getByLabelText('icon 图标名称');
     expect(iconNameInput).toHaveValue('SearchOutlined');
@@ -368,6 +469,8 @@ describe('SetterPanel/Props contract-driven controls', () => {
         activeTab="props"
       />,
     );
+
+    expandSetterGroup('图标');
 
     const toggle = screen.getByRole('switch', { name: '启用icon' });
     expect(toggle).toHaveAttribute('aria-checked', 'false');
@@ -1687,6 +1790,8 @@ describe('SetterPanel/Props contract-driven controls', () => {
     };
 
     render(<SetterPanel selectedNode={selectedNode} contract={buttonContract} activeTab="props" />);
+
+    expandSetterGroup('状态');
 
     const input = screen.getByLabelText('disabled');
     expect(input.getAttribute('type')).not.toBe('checkbox');
