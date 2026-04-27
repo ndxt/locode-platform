@@ -26,6 +26,7 @@
     "@shenbi/editor-ui": "workspace:*",
     "@shenbi/editor-plugin-gateway": "workspace:*",
     "@shenbi/editor-plugin-page-canvas": "workspace:*",
+    "@shenbi/editor-plugin-permission": "workspace:*",
     "@shenbi/editor-plugin-shadow-docs-viewer": "workspace:*",
     "@shenbi/engine": "workspace:*",
     "@shenbi/i18n": "workspace:*",

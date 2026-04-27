@@ -80,6 +80,10 @@ export default defineConfig(({ command }) => ({
         __dirname,
         '../../packages/editor-plugins/database-er/src/index.ts',
       ),
+      '@shenbi/editor-plugin-permission': path.resolve(
+        __dirname,
+        '../../packages/editor-plugins/permission/src/index.ts',
+      ),
       '@shenbi/editor-plugin-shadow-docs-viewer': path.resolve(
         __dirname,
         '../../packages/editor-plugins/shadow-docs-viewer/src/index.ts',

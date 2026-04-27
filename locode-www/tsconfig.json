@@ -31,6 +31,7 @@
       "@shenbi/editor-plugin-ai-chat-agent": ["packages/editor-plugins/ai-chat-agent/src/index.ts"],
       "@shenbi/editor-plugin-shadow-docs-viewer": ["packages/editor-plugins/shadow-docs-viewer/src/index.ts"],
       "@shenbi/editor-plugin-database-er": ["packages/editor-plugins/database-er/src/index.ts"],
+      "@shenbi/editor-plugin-permission": ["packages/editor-plugins/permission/src/index.ts"],
       "@shenbi/expression-input": ["packages/expression-input/src/index.ts"]
     }
   },
