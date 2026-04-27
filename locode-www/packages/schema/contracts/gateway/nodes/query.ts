@@ -8,6 +8,7 @@ import {
   numberProp,
   propEntry,
   textProp,
+  typedValueProp,
   typedValueSetter,
 } from '../props';
 
