@@ -4,18 +4,24 @@ import { appApi } from '@/api';
 import { type FormRef, Form, Modal } from '@/components';
 import { resolveUserInfo, useStore } from '@/store';
 import { setAppItems } from '../form_items';
-import type { SetAppProps } from '../types';
+import type { SetAppFormData, SetAppProps, UploadOkPayload } from '../types';
 
 export default function SetApp({ onOk }: SetAppProps) {
   const formRef = useRef<FormRef>(null);
   const userInfo = useStore((state) => state.userInfo);
   const topUnit = String(resolveUserInfo(userInfo).topUnit ?? '');
   const [loading, setLoading] = useState(false);
-  const [formData, setFormData] = useState<Record<string, unknown>>({});
+  const [formData, setFormData] = useState<SetAppFormData>({});
 
-  const beforeOpen = (): boolean => {
+  const afterOpen = (read: () => void): void => {
     setFormData({ topUnit });
-    return true;
+    read();
+  };
+
+  const uploadOk = ({ fileId }: UploadOkPayload): void => {
+    setFormData((prev) => ({ ...prev, logoFileId: fileId }));
+    debugger;
+    formRef.current?.form.setFieldValue('logoFileId', fileId);
   };
 
   const submit = async (): Promise<boolean> => {
@@ -39,8 +45,8 @@ export default function SetApp({ onOk }: SetAppProps) {
   return (
     <Modal
       title="新建应用"
-      width={460}
-      before={beforeOpen}
+      width={400}
+      after={afterOpen}
       submit={submit}
       close={() => {
         setLoading(false);
@@ -52,11 +58,11 @@ export default function SetApp({ onOk }: SetAppProps) {
       </Button>
       <Form
         ref={formRef}
-        items={setAppItems}
+        items={setAppItems(uploadOk)}
         data={formData}
         onChange={setFormData}
         disabled={loading}
-        labelCol={{ span: 7 }}
+        labelCol={{ span: 6 }}
       />
     </Modal>
   );
