@@ -1,18 +1,30 @@
 import type { ComponentContract, PageSchema } from '@shenbi/schema';
 import {
+  applyFormQuickInsertPreset,
+  type FormQuickInsertApplyResult,
+  type FormQuickInsertConfig,
+} from './form-quick-insert';
+import {
   applyTableQuickInsertPreset,
   type TableQuickInsertApplyResult,
   type TableQuickInsertConfig,
 } from './table-quick-insert';
 
-export type ComponentQuickInsertPresetPanelMode = 'table-config';
+export type ComponentQuickInsertPresetPanelMode = 'table-config' | 'form-config';
 
 export interface TableQuickInsertPresetRequest {
   componentType: 'Table';
   table: TableQuickInsertConfig;
 }
 
-export type ComponentQuickInsertPresetRequest = TableQuickInsertPresetRequest;
+export interface FormQuickInsertPresetRequest {
+  componentType: 'Form';
+  form: FormQuickInsertConfig;
+}
+
+export type ComponentQuickInsertPresetRequest =
+  | TableQuickInsertPresetRequest
+  | FormQuickInsertPresetRequest;
 
 export interface ComponentQuickInsertPresetApplyContext {
   contract: ComponentContract;
@@ -51,7 +63,19 @@ const tableQuickInsertPreset: ComponentQuickInsertPresetDefinition<TableQuickIns
       }),
   };
 
-const COMPONENT_QUICK_INSERT_PRESETS = [tableQuickInsertPreset] as const;
+const formQuickInsertPreset: ComponentQuickInsertPresetDefinition<FormQuickInsertPresetRequest> = {
+  componentType: 'Form',
+  panelMode: 'form-config',
+  apply: (pageSchema, request, context): FormQuickInsertApplyResult =>
+    applyFormQuickInsertPreset(pageSchema, {
+      contract: context.contract,
+      insertPosition: context.insertPosition,
+      metadataSchema: request.form.metadataSchema,
+      selectedFieldKeys: request.form.selectedFieldKeys,
+    }),
+};
+
+const COMPONENT_QUICK_INSERT_PRESETS = [tableQuickInsertPreset, formQuickInsertPreset] as const;
 
 export function getComponentQuickInsertPreset(
   componentType: string,

@@ -10,7 +10,12 @@ function createContract(componentType: string, category = 'general'): ComponentC
   return {
     componentType,
     category,
-    icon: componentType === 'Table' ? 'Table' : 'MousePointer2',
+    icon:
+      componentType === 'Table'
+        ? 'Table'
+        : componentType === 'Form'
+          ? 'ClipboardList'
+          : 'MousePointer2',
   } as ComponentContract;
 }
 
@@ -236,6 +241,62 @@ describe('ComponentQuickInsertPanel', () => {
       table: expect.objectContaining({
         selectedFieldKeys: ['id'],
         rowKey: 'id',
+        metadataSchema: expect.objectContaining({
+          source: expect.objectContaining({ id: 'users', label: 'Users' }),
+        }),
+      }),
+    });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens form config step and applies selected metadata fields', async () => {
+    const onInsert = vi.fn();
+    const onInsertPreset = vi.fn();
+    const onClose = vi.fn();
+    const execute = vi.fn(async (commandId: string) => {
+      if (commandId === 'locode.database.listMetadataTableOptions') {
+        return { options: [{ value: 'users', label: 'Users' }] };
+      }
+      if (commandId === 'locode.database.getMetadataTableSchema') {
+        return createMetadataSchema();
+      }
+      return undefined;
+    });
+
+    render(
+      <ComponentQuickInsertPanel
+        contracts={[createContract('Form', 'data-entry'), createContract('Button')]}
+        pageSchema={createPageSchema()}
+        pluginContext={{ commands: { execute } }}
+        onInsert={onInsert}
+        onInsertPreset={onInsertPreset}
+        onClose={onClose}
+      />,
+    );
+
+    fireEvent.click(screen.getByText('Form'));
+
+    const panel = await screen.findByTestId('form-quick-insert-config');
+    expect(within(panel).getByText('Configure Form')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(within(panel).getByTestId('form-quick-insert-metadata')).not.toBeDisabled(),
+    );
+
+    selectQuickInsertOption(panel, 'form-quick-insert-metadata', 'Users');
+
+    const idField = await within(panel).findByTestId('form-quick-insert-field-id');
+    const nameField = await within(panel).findByTestId('form-quick-insert-field-userName');
+    expect((idField as HTMLInputElement).checked).toBe(true);
+    expect((nameField as HTMLInputElement).checked).toBe(true);
+
+    fireEvent.click(nameField);
+    fireEvent.click(within(panel).getByTestId('form-quick-insert-apply'));
+
+    expect(onInsert).not.toHaveBeenCalled();
+    expect(onInsertPreset).toHaveBeenCalledWith({
+      componentType: 'Form',
+      form: expect.objectContaining({
+        selectedFieldKeys: ['id'],
         metadataSchema: expect.objectContaining({
           source: expect.objectContaining({ id: 'users', label: 'Users' }),
         }),
