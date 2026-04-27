@@ -18,4 +18,12 @@ export type CoreResponsePayload = {
   };
 };
 
+export type AutoLoginCacheRow = {
+  userCode?: string;
+  username?: string;
+  loginSource?: string;
+};
+
+export type AutoLoginCacheMap = Record<string, AutoLoginCacheRow | undefined>;
+
 export type FileUploadProgress = (progress: { percent: number }) => void;
