@@ -1735,7 +1735,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
         fieldMap: {
           type: 'object',
           default: {},
-          setter: { type: 'mapTable' },
+          setter: { type: 'mapTable', keyLabel: '字段名', valueLabel: '计算表达式' },
         },
       }),
     };
@@ -1766,12 +1766,21 @@ describe('SetterPanel/Props contract-driven controls', () => {
 
     render(<Host />);
 
+    expect(screen.getByRole('columnheader', { name: '字段名' })).toBeInTheDocument();
+    expect(screen.getByRole('columnheader', { name: '计算表达式' })).toBeInTheDocument();
+
     fireEvent.click(screen.getByRole('button', { name: 'Add' }));
     fireEvent.change(screen.getByRole('textbox', { name: 'fieldMap-0-key' }), { target: { value: 'statusText' } });
     fireEvent.change(screen.getByRole('textbox', { name: 'fieldMap-0-value' }), { target: { value: '=state.label' } });
 
     expect(onPatchProps).toHaveBeenLastCalledWith({
       fieldMap: { statusText: '=state.label' },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'fieldMap-remove-0' }));
+
+    expect(onPatchProps).toHaveBeenLastCalledWith({
+      fieldMap: {},
     });
   });
 

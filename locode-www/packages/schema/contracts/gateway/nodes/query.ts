@@ -9,6 +9,7 @@ import {
   enumOption,
   typedValueSetter,
   typedValueProp,
+  mapTableProp,
 } from '../props';
 
 const gatewayQueryTypeOptions = [enumOption('get', 'Get'), enumOption('list', 'List')];
@@ -90,6 +91,10 @@ export const queryProps: ContractProps = [
     }),
   ),
   propEntry('desensitize', booleanProp('结果是否脱敏处理，默认false', { default: false })),
+  propEntry(
+    'mapTableExample',
+    mapTableProp('mapTable 配置示例，回写为 key/value 对象 MAP', '参数名', '参数值'),
+  ),
 ];
 
 export const queryContract: GatewayNodeContract = {
