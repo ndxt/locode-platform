@@ -1184,6 +1184,25 @@ function normalizeMapEntries(value: unknown): Array<{ key: string; value: string
   }));
 }
 
+function buildMapTablePayload(entries: Array<{ key: string; value: string }>): Record<string, string> {
+  return Object.fromEntries(
+    entries
+      .filter((item) => item.key.trim())
+      .map((item) => [item.key, item.value]),
+  );
+}
+
+function buildNextMapTableKey(entries: Array<{ key: string; value: string }>): string {
+  const usedKeys = new Set(entries.map((entry) => entry.key));
+  let index = entries.length + 1;
+  let nextKey = `field${index}`;
+  while (usedKeys.has(nextKey)) {
+    index += 1;
+    nextKey = `field${index}`;
+  }
+  return nextKey;
+}
+
 function resolveStructuredDraftValue(value: unknown, fallback: unknown): string {
   if (isRecord(value) && typeof value.value === 'string') {
     return value.value;
@@ -1836,6 +1855,147 @@ function TypedValueField({
   );
 }
 
+function MapTableField({
+  label,
+  propKey,
+  propMeta,
+  value,
+  canReset,
+  onReset,
+  onCommit,
+}: {
+  label: string;
+  propKey: string;
+  propMeta: ContractProp;
+  value: unknown;
+  canReset: boolean | undefined;
+  onReset: (() => void) | undefined;
+  onCommit: (value: unknown) => void;
+}) {
+  const setter = normalizeSetterConfig(propMeta);
+  const entries = normalizeMapEntries(value ?? propMeta.default);
+  const keyTitle = setter?.keyLabel?.trim() || 'key';
+  const valueTitle = setter?.valueLabel?.trim() || 'value';
+  const readOnly = Boolean(setter?.readOnly);
+  const description = propMeta.description;
+
+  const commitEntries = (nextEntries: Array<{ key: string; value: string }>) => {
+    onCommit(buildMapTablePayload(nextEntries));
+  };
+
+  return (
+    <div className="flex flex-col gap-2 rounded border border-border-ide p-2 bg-bg-canvas">
+      <div className="flex items-center justify-between">
+        <div className="flex min-w-0 items-center gap-1">
+          <span className="truncate text-[10px] uppercase text-text-secondary">{label}</span>
+          {propMeta.required ? <span className="text-red-400 text-[10px]">*</span> : null}
+        </div>
+        <div className="flex items-center gap-2">
+          {canReset ? (
+            <button
+              type="button"
+              aria-label={`${propKey}-reset`}
+              onClick={onReset}
+              className="rounded border border-border-ide px-1.5 py-0.5 text-[9px] text-text-secondary hover:text-text-primary hover:bg-bg-activity-bar"
+            >
+              Reset
+            </button>
+          ) : null}
+          {!readOnly ? (
+            <button
+              type="button"
+              onClick={() => commitEntries([
+                ...entries,
+                { key: buildNextMapTableKey(entries), value: '' },
+              ])}
+              className="text-[11px] text-primary hover:text-blue-300"
+            >
+              Add
+            </button>
+          ) : null}
+        </div>
+      </div>
+
+      <div className="overflow-hidden rounded border border-border-ide bg-bg-sidebar">
+        <table className="w-full table-fixed border-collapse text-[11px]">
+          <thead className="bg-bg-activity-bar text-text-secondary">
+            <tr>
+              <th scope="col" className="px-2 py-1 text-left font-medium">
+                <span className="block truncate" title={keyTitle}>{keyTitle}</span>
+              </th>
+              <th scope="col" className="px-2 py-1 text-left font-medium">
+                <span className="block truncate" title={valueTitle}>{valueTitle}</span>
+              </th>
+              {!readOnly ? (
+                <th scope="col" aria-label="actions" className="w-[56px] px-2 py-1 text-right font-medium" />
+              ) : null}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-border-ide">
+            {entries.length === 0 ? (
+              <tr>
+                <td colSpan={readOnly ? 2 : 3} className="px-2 py-2 text-text-secondary">
+                  No mappings
+                </td>
+              </tr>
+            ) : null}
+            {entries.map((entry, index) => (
+              <tr key={buildStructuredFieldId(propKey, index)}>
+                <td className="p-1 align-top">
+                  <input
+                    aria-label={buildStructuredFieldId(propKey, index, 'key')}
+                    className="w-full min-w-0 bg-bg-canvas border border-border-ide rounded px-2 py-1 text-[11px]"
+                    value={entry.key}
+                    disabled={readOnly}
+                    placeholder={keyTitle}
+                    onChange={(event) => {
+                      const nextEntries = entries.map((current, itemIndex) => itemIndex === index ? {
+                        ...current,
+                        key: event.target.value,
+                      } : current);
+                      commitEntries(nextEntries);
+                    }}
+                  />
+                </td>
+                <td className="p-1 align-top">
+                  <input
+                    aria-label={buildStructuredFieldId(propKey, index, 'value')}
+                    className="w-full min-w-0 bg-bg-canvas border border-border-ide rounded px-2 py-1 text-[11px]"
+                    value={entry.value}
+                    disabled={readOnly}
+                    placeholder={valueTitle}
+                    onChange={(event) => {
+                      const nextEntries = entries.map((current, itemIndex) => itemIndex === index ? {
+                        ...current,
+                        value: event.target.value,
+                      } : current);
+                      commitEntries(nextEntries);
+                    }}
+                  />
+                </td>
+                {!readOnly ? (
+                  <td className="p-1 text-right align-top">
+                    <button
+                      type="button"
+                      aria-label={`${propKey}-remove-${index}`}
+                      className="text-[11px] text-red-400 hover:text-red-300"
+                      onClick={() => commitEntries(entries.filter((_, itemIndex) => itemIndex !== index))}
+                    >
+                      Remove
+                    </button>
+                  </td>
+                ) : null}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {description ? <div className="text-[11px] text-text-secondary">{description}</div> : null}
+    </div>
+  );
+}
+
 function ContractStructuredField({
   label,
   propKey,
@@ -2020,86 +2180,16 @@ function ContractStructuredField({
   }
 
   if (setterType === 'mapTable') {
-    const entries = normalizeMapEntries(value ?? propMeta.default);
     return (
-      <div className="flex flex-col gap-2 rounded border border-border-ide p-2 bg-bg-canvas">
-        <div className="flex items-center justify-between">
-          <span className="text-[10px] uppercase text-text-secondary">{label}</span>
-          <div className="flex items-center gap-2">
-            {canReset ? (
-              <button
-                type="button"
-                aria-label={`${label}-reset`}
-                onClick={onReset}
-                className="rounded border border-border-ide px-1.5 py-0.5 text-[9px] text-text-secondary hover:text-text-primary hover:bg-bg-activity-bar"
-              >
-                Reset
-              </button>
-            ) : null}
-            {!readOnly ? (
-              <button
-                type="button"
-                onClick={() => onCommit(Object.fromEntries([
-                  ...entries,
-                  { key: `field${entries.length + 1}`, value: '' },
-                ].map((entry) => [entry.key, entry.value])))}
-                className="text-[11px] text-primary hover:text-blue-300"
-              >
-                Add
-              </button>
-            ) : null}
-          </div>
-        </div>
-        {entries.length === 0 ? <div className="text-[11px] text-text-secondary">No mappings</div> : null}
-        {entries.map((entry, index) => (
-          <div key={buildStructuredFieldId(label, index)} className="grid grid-cols-[1fr_1fr_auto] gap-2">
-            <input
-              aria-label={buildStructuredFieldId(label, index, 'key')}
-              className="bg-bg-sidebar border border-border-ide rounded px-2 py-1 text-[11px]"
-              value={entry.key}
-              disabled={readOnly}
-              placeholder="key"
-              onChange={(event) => {
-                const nextEntries = entries.map((current, itemIndex) => itemIndex === index ? {
-                  ...current,
-                  key: event.target.value,
-                } : current);
-                onCommit(Object.fromEntries(nextEntries.filter((item) => item.key.trim()).map((item) => [item.key, item.value])));
-              }}
-            />
-            <input
-              aria-label={buildStructuredFieldId(label, index, 'value')}
-              className="bg-bg-sidebar border border-border-ide rounded px-2 py-1 text-[11px]"
-              value={entry.value}
-              disabled={readOnly}
-              placeholder="value"
-              onChange={(event) => {
-                const nextEntries = entries.map((current, itemIndex) => itemIndex === index ? {
-                  ...current,
-                  value: event.target.value,
-                } : current);
-                onCommit(Object.fromEntries(nextEntries.filter((item) => item.key.trim()).map((item) => [item.key, item.value])));
-              }}
-            />
-            {!readOnly ? (
-              <button
-                type="button"
-                aria-label={`${label}-remove-${index}`}
-                className="text-[11px] text-red-400 hover:text-red-300"
-                onClick={() => onCommit(Object.fromEntries(
-                  entries
-                    .filter((_, itemIndex) => itemIndex !== index)
-                    .filter((item) => item.key.trim())
-                    .map((item) => [item.key, item.value]),
-                ))}
-              >
-                Remove
-              </button>
-            ) : null}
-          </div>
-        ))}
-        {description ? <div className="text-[11px] text-text-secondary">{description}</div> : null}
-      </div>
+      <MapTableField
+        label={label}
+        propKey={propKey}
+        propMeta={propMeta}
+        value={value}
+        canReset={canReset}
+        onReset={onReset}
+        onCommit={onCommit}
+      />
     );
   }
 

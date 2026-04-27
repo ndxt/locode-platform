@@ -1,29 +1,62 @@
 import { DatabaseOutlined, UnlockOutlined } from '@ant-design/icons';
-import { Button, Input, message, Popconfirm, Space, Tooltip } from 'antd';
-import { useRef, useState } from 'react';
+import { Button, message, Popconfirm, Space, Tooltip } from 'antd';
+import { useMemo, useRef, useState } from 'react';
 import { appApi } from '@/api';
-import { type TableRef, Modal, Table } from '@/components';
+import {
+  type FormRef,
+  type TableRef,
+  DictSelect,
+  Form,
+  Modal,
+  Table,
+  UserSelect,
+} from '@/components';
+import SetDatabase from '@/pages/database/operation/SetDatabase';
+import SetDict from '@/pages/dict/operation/SetDict';
+import { resolveUserInfo, useStore } from '@/store';
 import { dispenseDatabaseColumns, dispenseDictColumns } from '../columns';
+import { setDispenseItems } from '../form_items';
 import type {
+  AppApiPayload,
   AppResourceRow,
   ApplicationRow,
+  CreatorEditorProps,
+  DispenseAction,
   SetDispenseProps,
+  ServiceTypeCellProps,
   UnlockOperationProps,
 } from '../types';
 import PullDispense from './PullDispense';
 
-function readPayload<T>(response: unknown): T | null {
-  const payload = (response as { data?: { code?: number; data?: T } })?.data;
-  return payload?.code === 0 && payload.data ? payload.data : null;
+function readPayload<T>(response: unknown): AppApiPayload<T> {
+  return (((response as { data?: AppApiPayload<T> })?.data ?? response) as AppApiPayload<T>) ?? {};
+}
+
+function nextFrame(): Promise<void> {
+  return new Promise((resolve) => {
+    requestAnimationFrame(() => resolve());
+  });
 }
 
 export default function SetDispense({ app, onOk }: SetDispenseProps) {
+  const formRef = useRef<FormRef>(null);
   const databaseRef = useRef<TableRef>(null);
   const dictRef = useRef<TableRef>(null);
+  const userInfo = useStore((state) => state.userInfo);
+  const topUnit = String(resolveUserInfo(userInfo).topUnit ?? '');
   const [loading, setLoading] = useState(false);
   const [formData, setFormData] = useState<ApplicationRow>(app);
   const [databaseList, setDatabaseList] = useState<AppResourceRow[]>([]);
   const [dictList, setDictList] = useState<AppResourceRow[]>([]);
+  const disabledCreators = useMemo(() => [formData.creator], [formData.creator]);
+  const disabledDatabases = useMemo(
+    () => databaseList.map((item) => String(item.serviceId ?? item.resourceId ?? '')),
+    [databaseList],
+  );
+  const disabledDictionaries = useMemo(
+    () => dictList.map((item) => String(item.catalogCode ?? item.resourceId ?? '')),
+    [dictList],
+  );
 
   const reloadDatabase = async (): Promise<void> => {
     const rows = (await databaseRef.current?.reload({ applicationId: app.applicationId })) ?? [];
@@ -42,29 +75,60 @@ export default function SetDispense({ app, onOk }: SetDispenseProps) {
 
   const afterOpen = async (read: () => void): Promise<void> => {
     const response = await appApi.get(String(app.applicationId ?? ''));
-    setFormData(readPayload<ApplicationRow>(response) ?? app);
+    const { code, data } = readPayload<ApplicationRow>(response);
+    setFormData(code === 0 && data ? data : app);
     read();
+    await nextFrame();
     await Promise.all([reloadDatabase(), reloadDict()]);
   };
 
   const transfer = async (): Promise<void> => {
+    let values: Record<string, unknown>;
+    try {
+      values = (await formRef.current?.validate()) ?? {};
+    } catch {
+      return;
+    }
+
     const creator = String(app.creator ?? '');
-    const newManagerId = String(formData.creator ?? '');
+    const newManagerId = String(values.creator ?? formData.creator ?? '');
     if (!newManagerId || creator === newManagerId) return;
 
     setLoading(true);
-    const response = await appApi.chgPM({
-      applicationId: app.applicationId,
-      newManagerId,
-    });
-    const payload = response?.data as { code?: number; message?: string } | undefined;
-    if (payload?.code === 0) {
-      message.success('转交成功');
-      onOk?.();
-    } else {
-      message.error(payload?.message || '转交失败');
+    try {
+      const response = await appApi.chgPM({
+        applicationId: app.applicationId,
+        newManagerId,
+      });
+      const { code, message: msg } = readPayload(response);
+      if (code === 0) {
+        message.success('转交成功');
+      } else {
+        message.error(msg || '转交失败');
+      }
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
+  };
+
+  const dispense = async ({ resourceId, resourceType, reload }: DispenseAction): Promise<void> => {
+    const nextResourceId = String(resourceId ?? '');
+    if (!nextResourceId) return;
+
+    const response = await appApi.addDispense({
+      topUnit,
+      applicationId: app.applicationId,
+      resourceId: nextResourceId,
+      resourceType,
+      associationType: 'W',
+    });
+    const { code, message: msg } = readPayload(response);
+    if (code === 0) {
+      message.success('引入成功');
+      await reload();
+    } else {
+      message.error(msg || '引入失败');
+    }
   };
 
   const unlock = async (row: AppResourceRow, reload: () => Promise<void>): Promise<void> => {
@@ -73,12 +137,12 @@ export default function SetDispense({ app, onOk }: SetDispenseProps) {
     if (!applicationId || !resourceId) return;
 
     const response = await appApi.removeDispense(applicationId, resourceId);
-    const payload = response?.data as { code?: number; message?: string } | undefined;
-    if (payload?.code === 0) {
+    const { code, message: msg } = readPayload(response);
+    if (code === 0) {
       message.success('解除成功');
       await reload();
     } else {
-      message.error(payload?.message || '解除失败');
+      message.error(msg || '解除失败');
     }
   };
 
@@ -90,33 +154,50 @@ export default function SetDispense({ app, onOk }: SetDispenseProps) {
       before={beforeOpen}
       after={afterOpen}
       close={() => {
+        formRef.current?.reset();
         onOk?.();
       }}
     >
       <Tooltip key="trigger" title="资源分配">
         <DatabaseOutlined className="blue" />
       </Tooltip>
-      <Space.Compact style={{ width: '100%', marginBottom: 12 }}>
-        <Input value={String(formData.appName ?? '')} readOnly style={{ maxWidth: 240 }} />
-        <Input
-          value={String(formData.creator ?? '')}
+      <Form
+        ref={formRef}
+        className="inline_form"
+        items={setDispenseItems}
+        data={formData}
+        disabled={loading}
+        labelCol={{ span: 4 }}
+        onChange={setFormData}
+      >
+        <CreatorEditor
+          key="creator"
           disabled={loading}
-          placeholder="负责人"
-          onChange={(event) => setFormData((prev) => ({ ...prev, creator: event.target.value }))}
+          disabledOption={disabledCreators}
+          loading={loading}
+          onSave={() => void transfer()}
         />
-        <Button className="blue" loading={loading} onClick={() => void transfer()}>
-          保存
-        </Button>
-      </Space.Compact>
+      </Form>
 
       <div className="application_page__section_title">
         <span>资源配置</span>
-        <PullDispense
-          app={app}
-          resourceType="1"
-          disabledData={databaseList.map((item) => String(item.serviceId ?? item.resourceId ?? ''))}
-          onOk={() => void reloadDatabase()}
-        />
+        <div className="application_page__section_actions">
+          <PullDispense
+            app={app}
+            resourceType="1"
+            disabledData={disabledDatabases}
+            onOk={() => void reloadDatabase()}
+          />
+          <SetDatabase
+            onOk={(row) =>
+              void dispense({
+                resourceId: row?.serviceId,
+                resourceType: '1',
+                reload: reloadDatabase,
+              })
+            }
+          />
+        </div>
       </div>
       <Table
         ref={databaseRef}
@@ -124,6 +205,7 @@ export default function SetDispense({ app, onOk }: SetDispenseProps) {
         query={appApi.listServices}
         columns={dispenseDatabaseColumns}
       >
+        <ServiceTypeCell key="serviceType" />
         <UnlockOperation
           key="operation"
           nameKey="serviceName"
@@ -134,12 +216,23 @@ export default function SetDispense({ app, onOk }: SetDispenseProps) {
 
       <div className="application_page__section_title">
         <span>字典配置</span>
-        <PullDispense
-          app={app}
-          resourceType="2"
-          disabledData={dictList.map((item) => String(item.catalogCode ?? item.resourceId ?? ''))}
-          onOk={() => void reloadDict()}
-        />
+        <div className="application_page__section_actions">
+          <PullDispense
+            app={app}
+            resourceType="2"
+            disabledData={disabledDictionaries}
+            onOk={() => void reloadDict()}
+          />
+          <SetDict
+            onOk={(row) =>
+              void dispense({
+                resourceId: row?.catalogCode,
+                resourceType: '2',
+                reload: reloadDict,
+              })
+            }
+          />
+        </div>
       </div>
       <Table
         ref={dictRef}
@@ -156,6 +249,34 @@ export default function SetDispense({ app, onOk }: SetDispenseProps) {
       </Table>
     </Modal>
   );
+}
+
+function CreatorEditor({
+  value,
+  disabled = false,
+  disabledOption = [],
+  loading = false,
+  onChange,
+  onSave,
+}: CreatorEditorProps) {
+  return (
+    <Space.Compact className="application_page__creator">
+      <UserSelect
+        allowClear={false}
+        disabled={disabled}
+        disabledOption={disabledOption}
+        value={value as string | undefined}
+        {...(onChange ? { onChange } : {})}
+      />
+      <Button className="blue" loading={loading} onClick={onSave}>
+        保存
+      </Button>
+    </Space.Compact>
+  );
+}
+
+function ServiceTypeCell({ value }: ServiceTypeCellProps) {
+  return <DictSelect readonly catalogCode="serviceType" value={value as string | undefined} />;
 }
 
 function UnlockOperation({ row, nameKey, titlePrefix, onUnlock }: UnlockOperationProps) {

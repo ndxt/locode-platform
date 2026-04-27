@@ -140,7 +140,7 @@ export function objectListProp(
 
 /**
  * 键值对属性 设置，可以用一个表格设置键值对
- * 这个最好能够设置 key的名称 和 值的名称 可能需要和 list-as-map 对应
+ * 通过 keyLabel 和 valueLabel 配置表格 key / value 列头名称。
  * @param description 描述
  * @param keyLabel key列的标签
  * @param valueLabel value列的标签
