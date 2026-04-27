@@ -24,7 +24,6 @@ export type GatewayNodeKind =
   // Endpoints
   | 'start'
   | 'end'
-  | 'data-definition'
   | 'metadata'
   | 'sql-query'
   // Flow Control

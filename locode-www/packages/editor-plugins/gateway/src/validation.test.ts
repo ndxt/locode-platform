@@ -43,7 +43,7 @@ describe('isValidConnection', () => {
   const startNode = makeNode('start-1', 'start');
   const endNode = makeNode('end-1', 'end');
   const sqlNode = makeNode('sql-1', 'sql-query');
-  const dataDefNode = makeNode('dd-1', 'data-definition');
+  const dataDefNode = makeNode('dd-1', 'define-data');
 
   it('allows valid connection: start -> sql-query (object -> object)', () => {
     const result = isValidConnection(

@@ -54,7 +54,7 @@ export const queryProps: ContractProps = [
         __type__: 'variable',
         value: '',
       },
-      columns: [{ key: 'key', label: '请求参数名', prop: textProp('请求参数名', { default: '' }) }],
+      columns: [{ key: 'key', label: '请求参数名2', prop: textProp('请求参数名', { default: '' }) }],
     }),
   ),
   propEntry(

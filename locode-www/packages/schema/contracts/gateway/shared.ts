@@ -119,7 +119,10 @@ export type GatewayComponentType =
 
 export interface GatewayNodeContract extends ComponentContract {
   componentType: GatewayComponentType;
+  /** Backend node type sent to the server */
   nodeType: string;
+  /** Frontend kind used as the React Flow node type and palette key (defaults to nodeType) */
+  kind?: string;
 }
 
 export function mergeGatewayNodeProps(props: ContractProps | undefined): ContractProps {

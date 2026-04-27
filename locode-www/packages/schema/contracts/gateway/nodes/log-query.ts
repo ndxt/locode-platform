@@ -24,7 +24,7 @@ export const logQueryProps: ContractProps = [
         {
           key: 'template',
           label: 'template',
-          prop: expressionStringProp('字符串模版，或者表达式（=开头），优先级高于下面的value', ''),
+          prop: expressionStringProp('字符串模版，或者表达式（=开头），优先级高于下面的value'),
         },
         { key: 'value', label: 'value', prop: textProp('数值常量', { default: '' }) },
       ],

@@ -87,22 +87,6 @@ export function variableProp(description: string, options: Partial<ContractProp>
   };
 }
 
-export function templateProp(description: string, options: Partial<ContractProp> = {}): ContractProp {
-  return {
-    type: 'object',
-    default: {
-      __type__: 'template',
-      value: '',
-    },
-    description,
-    setter: {
-      type: 'expression',
-      placeholder: '支持模板语法 ${变量名} 或 ${数据集名.字段名} 和表达式 =变量名+数据集名.字段名',
-    },
-    ...options,
-  };
-}
-
 export function rightValueProp(description: string): ContractProp {
   return {
     type: 'object',
@@ -224,16 +208,16 @@ export function stringListProp(
 
 export function expressionStringProp(
   description: string,
-  defaultValue = '',
-  options: Partial<ContractProp> = {},
+  options: Partial<ContractProp> & { default?: string } = {},
 ): ContractProp {
   return {
     type: 'string',
-    default: defaultValue,
+    default: options.default ?? '',
     description,
     allowExpression: true,
     setter: {
       type: 'expression',
+      placeholder: '支持模板语法 ${变量名} 或 ${数据集名.字段名} 和表达式 =变量名+数据集名.字段名',
     },
     ...options,
   };
