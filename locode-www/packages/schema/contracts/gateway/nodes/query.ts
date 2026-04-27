@@ -42,7 +42,7 @@ export const queryProps: ContractProps = [
   ),
   propEntry(
     'queryParams',
-    typedValueProp('查询参数 MAP，支持 pageNo 和 pageSize 分页参数', {
+    typedValueProp('这个是过滤条件；key为带查询语义后缀的字段名，value或者template为对应的过滤参数', {
       valueKinds: [
         'constant',
         'template',
@@ -55,7 +55,13 @@ export const queryProps: ContractProps = [
         __type__: 'variable',
         value: '',
       },
-      columns: [{ key: 'key', label: '请求参数名2', prop: textProp('请求参数名', { default: '' }) }],
+      columns: [
+        {
+          key: 'key',
+          label: '字段名(语义后缀)',
+          prop: textProp('字段名(语义后缀)', { default: '' }),
+        },
+      ],
     }),
   ),
   propEntry(
@@ -92,8 +98,16 @@ export const queryProps: ContractProps = [
   ),
   propEntry('desensitize', booleanProp('结果是否脱敏处理，默认false', { default: false })),
   propEntry(
-    'mapTableExample',
-    mapTableProp('mapTable 配置示例，回写为 key/value 对象 MAP', '参数名', '参数值'),
+    'mapTableHorizontalExample',
+    mapTableProp('mapTable 水平布局示例，回写为 key/value 对象 MAP', '参数名', '参数值'),
+  ),
+  propEntry(
+    'mapTableTableExample',
+    mapTableProp('mapTable 表格布局示例，回写为 key/value 对象 MAP', '参数名', '参数值', {
+      setter: {
+        mapTableLayout: 'table',
+      },
+    }),
   ),
 ];
 

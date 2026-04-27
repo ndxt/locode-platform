@@ -7,7 +7,6 @@ export const userFilterProps: ContractProps = [
     'filterType',
     expressionStringProp(
       '过滤类型：properties(按属性查询) | express(表达式过滤) | roleFormula（内置权限表达式）',
-      '',
     ),
   ),
   propEntry(
