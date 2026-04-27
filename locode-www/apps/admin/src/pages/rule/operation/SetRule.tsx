@@ -1,8 +1,8 @@
 import { DeleteOutlined, EditOutlined, EyeOutlined, PlusOutlined } from '@ant-design/icons';
-import { Button, Input, message, Select, Space } from 'antd';
+import { Button, Input, message, Space } from 'antd';
 import { useRef, useState } from 'react';
 import { ruleApi } from '@/api';
-import { type FormRef, Form, Modal } from '@/components';
+import { DictSelect, type FormRef, type ModalRef, Form, Modal } from '@/components';
 import { isSystemUser, resolveUserInfo, useStore } from '@/store';
 import { addRuleItems, setRuleItems } from '../form_items';
 import type { RuleParamRow, RuleParamsProps, RuleRow, SetRuleProps } from '../types';
@@ -40,9 +40,9 @@ function buildParamDesc(params: RuleParamRow[]): Record<string, { name?: string;
 }
 
 export default function SetRule({ row, readonly = false, onOk }: SetRuleProps) {
+  const modalRef = useRef<ModalRef>(null);
   const formRef = useRef<FormRef>(null);
   const userInfo = useStore((state) => state.userInfo);
-  const ruleTypeOptions = useStore((state) => state.dict.RULE_TYPE ?? []);
   const info = resolveUserInfo(userInfo);
   const topUnit = String(info.topUnit ?? '');
   const isSystem = isSystemUser(info);
@@ -116,10 +116,12 @@ export default function SetRule({ row, readonly = false, onOk }: SetRuleProps) {
       delete payload.paramsTemp;
 
       const response = row ? await ruleApi.set(payload) : await ruleApi.add(payload);
-      const result = response?.data as { code?: number; message?: string } | undefined;
+      const result = response?.data as
+        | { code?: number; data?: RuleRow; message?: string }
+        | undefined;
       if (result?.code === 0) {
         message.success('保存成功');
-        onOk?.();
+        onOk?.((result.data ?? payload) as RuleRow);
         return true;
       }
       message.error(result?.message || '保存失败');
@@ -147,7 +149,10 @@ export default function SetRule({ row, readonly = false, onOk }: SetRuleProps) {
     <Modal
       title={titleText}
       width={680}
-      footer={readonly ? null : undefined}
+      ref={modalRef}
+      footer={
+        readonly ? <Button onClick={() => void modalRef.current?.cancel()}>关闭</Button> : undefined
+      }
       after={afterOpen}
       close={() => {
         formRef.current?.reset();
@@ -160,11 +165,7 @@ export default function SetRule({ row, readonly = false, onOk }: SetRuleProps) {
       <Form
         ref={formRef}
         className="inline_form"
-        items={
-          row || readonly
-            ? setRuleItems({ ruleTypeOptions, readonly })
-            : addRuleItems({ isSystem, ruleTypeOptions, readonly })
-        }
+        items={row || readonly ? setRuleItems({ readonly }) : addRuleItems({ isSystem, readonly })}
         data={formData}
         disabled={loading || readonly}
         labelCol={{ span: 8 }}
@@ -178,7 +179,18 @@ export default function SetRule({ row, readonly = false, onOk }: SetRuleProps) {
           onChange={setParam}
           onRemove={removeParam}
         />
-        {!readonly ? <SetExpression key="ruleFormula" params={formData.paramsTemp ?? []} /> : null}
+        {!readonly ? (
+          <SetExpression
+            key="ruleFormula"
+            value={String(formData.ruleFormula ?? '')}
+            params={formData.paramsTemp ?? []}
+            onChange={(value) => {
+              setFormData((prev) => ({ ...prev, ruleFormula: value }));
+              formRef.current?.form.setFieldValue('ruleFormula', value);
+              void formRef.current?.form.validateFields(['ruleFormula']);
+            }}
+          />
+        ) : null}
       </Form>
     </Modal>
   );
@@ -193,34 +205,24 @@ function RuleParams({ params, readonly = false, onAdd, onChange, onRemove }: Rul
       </div>
       {params.map((item, index) => (
         <Space key={`${item.key}-${index}`} className="rule_params__row" align="center">
-          <Input
-            addonBefore="编码"
-            size="small"
-            value={item.key}
-            disabled={readonly}
-            onChange={(event) => onChange(index, { key: event.target.value })}
-          />
-          <Input
-            addonBefore="名称"
-            size="small"
-            value={item.name}
-            disabled={readonly}
-            onChange={(event) => onChange(index, { name: event.target.value })}
-          />
-          <Select
+          <Space.Compact className="rule_params__input">
+            <Button size="small" disabled>
+              名称
+            </Button>
+            <Input
+              size="small"
+              value={item.name}
+              disabled={readonly}
+              onChange={(event) => onChange(index, { name: event.target.value })}
+            />
+          </Space.Compact>
+          <DictSelect
+            catalogCode="fieldType"
             size="small"
             value={item.type ?? null}
-            disabled={readonly}
+            readonly={readonly}
             placeholder="类型"
-            style={{ width: 130 }}
-            options={[
-              { label: 'String', value: 'String' },
-              { label: 'Integer', value: 'Integer' },
-              { label: 'Long', value: 'Long' },
-              { label: 'Double', value: 'Double' },
-              { label: 'Date', value: 'Date' },
-              { label: 'Boolean', value: 'Boolean' },
-            ]}
+            style={{ width: 173 }}
             onChange={(type) => onChange(index, { type: type ?? '' })}
           />
           {!readonly ? <DeleteOutlined className="red" onClick={() => onRemove(index)} /> : null}

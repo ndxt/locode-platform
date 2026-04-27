@@ -104,7 +104,7 @@ export default function SetFieldInfo({
       }}
     >
       {useBatch ? (
-        <div key="trigger" style={{ width: 75, padding: '5px 10px' }}>
+        <div key="trigger" className="database_modal__menu_action">
           修改表字段
         </div>
       ) : (
@@ -152,11 +152,12 @@ function AutoCreateRuleContent({ formData, onChange }: FieldInfoSlotProps) {
       />
       <Select
         value={formData.autoCreateCondition}
+        options={[
+          { value: 'N', label: '空时生成' },
+          { value: 'A', label: '总是生成' },
+        ]}
         onChange={(value) => onChange({ ...formData, autoCreateCondition: value })}
-      >
-        <Select.Option value="N">空时生成</Select.Option>
-        <Select.Option value="A">总是生成</Select.Option>
-      </Select>
+      />
     </Space.Compact>
   );
 }

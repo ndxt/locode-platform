@@ -9,14 +9,19 @@ export default function SetRollback({ database, onOk }: SetRollbackProps) {
   const formRef = useRef<FormRef>(null);
   const [formData, setFormData] = useState<Record<string, unknown>>({
     tableMode: '1',
+    tableType: 'T',
   });
   const [tableOptions, setTableOptions] = useState<Array<Record<string, unknown>>>([]);
+  const filteredTableOptions = tableOptions.filter(
+    (item) => String(formData.tableType ?? '') === String(item.tableType ?? ''),
+  );
 
   const submit = async (): Promise<boolean> => {
     await formRef.current?.validate();
+    const tables = Array.isArray(formData.tables) ? formData.tables.join(',') : '';
     const response = await metaApi.syncTables({
       databaseId: database.serviceId,
-      tableNames: formData.tableMode === '2' ? formData.tableNames : [],
+      tables,
     });
     const payload = response?.data as { code?: number; message?: string } | undefined;
     if (payload?.code === 0) {
@@ -37,7 +42,8 @@ export default function SetRollback({ database, onOk }: SetRollbackProps) {
           serviceId: database.serviceId,
           serviceName: database.serviceName,
           tableMode: '1',
-          tableNames: [],
+          tableType: 'T',
+          tables: [],
         });
         const response = await metaApi.queryTable(String(database.serviceId ?? ''));
         const payload = response?.data as
@@ -62,7 +68,7 @@ export default function SetRollback({ database, onOk }: SetRollbackProps) {
       </Button>
       <Form
         ref={formRef}
-        items={setRollbackItems(tableOptions)}
+        items={setRollbackItems(formData, filteredTableOptions)}
         data={formData}
         labelCol={{ span: 3 }}
         onChange={setFormData}

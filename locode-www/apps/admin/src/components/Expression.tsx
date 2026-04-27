@@ -148,7 +148,7 @@ export default function Expression({
         <Button className="blue" loading={loading} onClick={() => void test()}>
           计算
         </Button>
-        {result !== undefined ? <Alert message={result} type="info" /> : null}
+        {result !== undefined ? <Alert title={result} type="info" /> : null}
       </div>
     </div>
   );

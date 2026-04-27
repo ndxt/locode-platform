@@ -113,17 +113,20 @@ export default function CalendarPage() {
           info.type === 'date' ? renderDate(current) : info.originNode
         }
       />
-      <Descriptions bordered size="small">
-        <Descriptions.Item label="日期" span={3}>
-          {value.format('YYYY-MM-DD')}
-        </Descriptions.Item>
-        <Descriptions.Item label="类型" span={3}>
-          {options.find((item) => item.value === valueInfo?.dayType)?.label}
-        </Descriptions.Item>
-        <Descriptions.Item label="描述" span={3}>
-          {valueInfo?.workDayDesc}
-        </Descriptions.Item>
-      </Descriptions>
+      <Descriptions
+        bordered
+        size="small"
+        items={[
+          { key: 'date', label: '日期', span: 3, children: value.format('YYYY-MM-DD') },
+          {
+            key: 'type',
+            label: '类型',
+            span: 3,
+            children: options.find((item) => item.value === valueInfo?.dayType)?.label,
+          },
+          { key: 'desc', label: '描述', span: 3, children: valueInfo?.workDayDesc },
+        ]}
+      />
     </div>
   );
 }

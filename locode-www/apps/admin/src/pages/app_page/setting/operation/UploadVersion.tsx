@@ -1,4 +1,5 @@
 import { Button, message } from 'antd';
+import dayjs from 'dayjs';
 import { useRef, useState } from 'react';
 import { versionApi } from '@/api';
 import { type FormRef, Form, Modal } from '@/components';
@@ -11,6 +12,11 @@ export default function UploadVersion({ onOk }: UploadVersionProps) {
   const appInfo = useStore((state) => state.appInfo);
   const [loading, setLoading] = useState(false);
   const [formData, setFormData] = useState<Record<string, unknown>>({});
+
+  const uploadOk = (file: Record<string, unknown>): void => {
+    setFormData((prev) => ({ ...prev, zipFilePath: String(file.fileId ?? '') }));
+    onOk();
+  };
 
   const submit = async (): Promise<boolean> => {
     try {
@@ -35,7 +41,10 @@ export default function UploadVersion({ onOk }: UploadVersionProps) {
       title="上传版本"
       width={400}
       after={(read) => {
-        setFormData({ ...appInfo });
+        setFormData({
+          ...appInfo,
+          versionLabel: `zip_${dayjs().format('YYYY-MM-DD HH:mm:ss')}`,
+        });
         read();
       }}
       close={() => {
@@ -44,12 +53,15 @@ export default function UploadVersion({ onOk }: UploadVersionProps) {
       }}
       submit={submit}
     >
-      <Button key="trigger" className="green" style={{ marginLeft: 5 }}>
-        上传
+      <Button key="trigger" className="orange" style={{ marginLeft: 5 }}>
+        上传版本
       </Button>
       <Form
         ref={formRef}
-        items={settingItems.uploadVersionItems}
+        items={settingItems.uploadVersionItems({
+          applicationId: appInfo.applicationId,
+          uploadOk,
+        })}
         data={formData}
         disabled={loading}
         labelCol={{ span: 5 }}

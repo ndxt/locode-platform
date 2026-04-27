@@ -1,4 +1,4 @@
-import { Button, message } from 'antd';
+import { message } from 'antd';
 import { useMemo, useRef, useState } from 'react';
 import { calendarApi } from '@/api';
 import { type FormRef, Form, Modal } from '@/components';
@@ -43,9 +43,9 @@ export default function SetFlag({ current, options, onOk }: SetFlagProps) {
       close={() => formRef.current?.reset()}
       submit={submit}
     >
-      <Button key="trigger" type="link" size="small">
+      <span key="trigger" style={{ padding: '5px 10px' }}>
         标记
-      </Button>
+      </span>
       <Form
         ref={formRef}
         items={items}

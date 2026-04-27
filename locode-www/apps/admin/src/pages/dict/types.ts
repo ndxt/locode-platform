@@ -5,6 +5,10 @@ export type DictSearchParams = {
   catalogType?: 'L' | 'T' | '';
 };
 
+export type DictTypeProps = {
+  value?: unknown;
+};
+
 export type DictRow = {
   catalogCode?: string;
   catalogName?: string;
@@ -20,13 +24,13 @@ export type DictRow = {
 };
 
 export type DictDetailRow = {
-  id?: number;
+  id?: number | Record<string, unknown>;
   dataCode?: string;
   dataValue?: string;
   dataOrder?: number;
   dataStatus?: 'T' | 'F' | string;
   parentCode?: string;
-  extraCode2?: string;
+  extraCode?: string;
   dataDesc?: string;
   children?: DictDetailRow[];
   [key: string]: unknown;
@@ -34,7 +38,24 @@ export type DictDetailRow = {
 
 export type SetDictProps = {
   row?: DictRow;
-  onOk?: () => void;
+  onOk?: (row?: DictRow) => void;
+};
+
+export type DictOperationProps = {
+  row?: DictRow;
+  onReload: () => Promise<void>;
+  onRemove: (row: DictRow) => Promise<void>;
+};
+
+export type DictDetailStatusProps = {
+  value?: unknown;
+};
+
+export type DictDetailOperationProps = {
+  row?: DictDetailRow;
+  dataOrder: number;
+  onSetDetail: (nextRow: DictDetailRow, current?: DictDetailRow) => void;
+  onRemoveDetail: (current: DictDetailRow) => void;
 };
 
 export type SetDictDetailProps = {

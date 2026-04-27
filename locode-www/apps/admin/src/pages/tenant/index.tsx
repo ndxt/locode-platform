@@ -2,7 +2,7 @@ import { UsergroupAddOutlined } from '@ant-design/icons';
 import { Avatar, Descriptions, Input, Menu, Pagination, Spin, Tag } from 'antd';
 import { useEffect, useMemo, useState } from 'react';
 import { fileApi, tenantApi } from '@/api';
-import { Empty } from '@/components';
+import { Empty, UserSelect } from '@/components';
 import SetQuota from './operation/SetQuota';
 import SetTenant from './operation/SetTenant';
 import './style.less';
@@ -108,43 +108,75 @@ export default function TenantPage() {
       </div>
       <div className="right">
         {Object.keys(selected).length ? (
-          <Descriptions>
-            <Descriptions.Item label="Logo">
-              <Avatar
-                src={fileApi.preview(String(selected.logoFileId ?? ''))}
-                icon={<UsergroupAddOutlined />}
-              />
-            </Descriptions.Item>
-            <Descriptions.Item label="编码">{String(selected.topUnit ?? '')}</Descriptions.Item>
-            <Descriptions.Item label="名称">{String(selected.tenantName ?? '')}</Descriptions.Item>
-            <Descriptions.Item label="归属人">{String(selected.ownUser ?? '')}</Descriptions.Item>
-            <Descriptions.Item label="状态">
-              <Tag variant="filled" color={tenantStatus.color}>
-                {tenantStatus.text}
-              </Tag>
-            </Descriptions.Item>
-            <Descriptions.Item label="应用数量">
-              {String(selected.appNumberLimit ?? 0)}
-            </Descriptions.Item>
-            <Descriptions.Item label="数据库数量">
-              {String(selected.databaseNumberLimit ?? 0)}
-            </Descriptions.Item>
-            <Descriptions.Item label="用户数量">
-              {String(selected.userNumberLimit ?? 0)}
-            </Descriptions.Item>
-            <Descriptions.Item label="机构数量">
-              {String(selected.unitNumberLimit ?? 0)}
-            </Descriptions.Item>
-            <Descriptions.Item label="数据空间">
-              {String(selected.dataSpaceLimit ?? 0)}
-            </Descriptions.Item>
-            <Descriptions.Item label="文件空间" span={2}>
-              {String(selected.fileSpaceLimit ?? 0)}
-            </Descriptions.Item>
-            <Descriptions.Item label="描述" span={3}>
-              {String(selected.tenantDesc ?? '')}
-            </Descriptions.Item>
-          </Descriptions>
+          <Descriptions
+            items={[
+              {
+                key: 'logo',
+                label: 'Logo',
+                children: (
+                  <Avatar
+                    {...(selected.logoFileId
+                      ? { src: fileApi.preview(String(selected.logoFileId)) }
+                      : {})}
+                    icon={<UsergroupAddOutlined />}
+                  />
+                ),
+              },
+              { key: 'topUnit', label: '编码', children: String(selected.topUnit ?? '') },
+              { key: 'tenantName', label: '名称', children: String(selected.tenantName ?? '') },
+              {
+                key: 'ownUser',
+                label: '归属人',
+                children: <UserSelect value={String(selected.ownUser ?? '')} readonly />,
+              },
+              {
+                key: 'tenantStatus',
+                label: '状态',
+                children: (
+                  <Tag variant="filled" color={tenantStatus.color}>
+                    {tenantStatus.text}
+                  </Tag>
+                ),
+              },
+              {
+                key: 'appNumberLimit',
+                label: '应用数量',
+                children: String(selected.appNumberLimit ?? 0),
+              },
+              {
+                key: 'databaseNumberLimit',
+                label: '数据库数量',
+                children: String(selected.databaseNumberLimit ?? 0),
+              },
+              {
+                key: 'userNumberLimit',
+                label: '用户数量',
+                children: String(selected.userNumberLimit ?? 0),
+              },
+              {
+                key: 'unitNumberLimit',
+                label: '机构数量',
+                children: String(selected.unitNumberLimit ?? 0),
+              },
+              {
+                key: 'dataSpaceLimit',
+                label: '数据空间',
+                children: String(selected.dataSpaceLimit ?? 0),
+              },
+              {
+                key: 'fileSpaceLimit',
+                label: '文件空间',
+                span: 2,
+                children: String(selected.fileSpaceLimit ?? 0),
+              },
+              {
+                key: 'tenantDesc',
+                label: '描述',
+                span: 3,
+                children: String(selected.tenantDesc ?? ''),
+              },
+            ]}
+          />
         ) : (
           <Empty className="center" />
         )}

@@ -3,18 +3,17 @@ import { message, Popconfirm } from 'antd';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { metaDataApi } from '@/api';
 import { type TableRef, Form, Table } from '@/components';
-import { buildFieldOptions, buildMetadataDataColumns } from './columns';
-import { updateMetadataItems } from './form_items';
-import SetFieldData from './operation/SetFieldData';
-import './style.less';
+import { buildFieldOptions, buildMetadataDataColumns } from '../columns';
+import { updateMetadataItems } from '../form_items';
 import type {
   MetaDataPanelProps,
   MetadataPayload,
   MetadataRecord,
   DataOperationCellProps,
   SelectOption,
-} from './types';
-import { ensureMetadataJson } from './utils';
+} from '../types';
+import { ensureMetadataJson } from '../utils';
+import SetFieldData from './SetFieldData';
 
 export default function UpdateMetadata({
   loading = false,

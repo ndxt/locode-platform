@@ -8,7 +8,7 @@ import { formulaColumns } from './columns';
 import { reloadFormulaItems } from './form_items';
 import SetFormula from './operation/SetFormula';
 import './style.less';
-import type { FormulaRow, FormulaSearchParams } from './types';
+import type { FormulaOperationProps, FormulaRow, FormulaSearchParams } from './types';
 
 export default function FormulaPage() {
   const tableRef = useRef<TableRef>(null);
@@ -64,17 +64,7 @@ export default function FormulaPage() {
   );
 }
 
-function FormulaOperation({
-  row,
-  topUnit,
-  onReload,
-  onRemove,
-}: {
-  row?: FormulaRow;
-  topUnit: string;
-  onReload: () => Promise<void>;
-  onRemove: (row: FormulaRow) => Promise<void>;
-}) {
+function FormulaOperation({ row, topUnit, onReload, onRemove }: FormulaOperationProps) {
   if (!row || topUnit !== row.topUnit) return null;
 
   return (

@@ -1,4 +1,4 @@
-import { Alert, Button, DatePicker, Descriptions, Dropdown, message } from 'antd';
+import { Alert, Button, DatePicker, Descriptions, Dropdown, Spin, message } from 'antd';
 import dayjs, { type Dayjs } from 'dayjs';
 import { useEffect, useRef, useState } from 'react';
 import { logApi } from '@/api';
@@ -7,7 +7,7 @@ import { isAdminUser, isSystemUser, resolveUserInfo, useStore } from '@/store';
 import { systemLogColumns } from './columns';
 import { reloadLogItems } from './form_items';
 import './style.less';
-import type { LogRow, LogSearchParams } from './types';
+import type { LogLevelProps, LogRow, LogSearchParams, LogTimeProps } from './types';
 
 function formatDay(value: unknown): string {
   return value ? dayjs(value as dayjs.ConfigType).format('YYYY-MM-DD') : '';
@@ -22,6 +22,7 @@ export default function LogPage() {
   const [open, setOpen] = useState(false);
   const [date, setDate] = useState<Dayjs | null>(null);
   const [sum, setSum] = useState(0);
+  const [, forceUpdate] = useState(0);
   const [params, setParams] = useState<LogSearchParams>({
     topUnit,
     date: [],
@@ -37,6 +38,19 @@ export default function LogPage() {
       delete nextParams.date;
     }
     await tableRef.current?.reload(nextParams);
+  };
+
+  const loadLog = async (row: LogRow): Promise<void> => {
+    if (row.more || !row.logId) return;
+    row.loading = true;
+    forceUpdate((value) => value + 1);
+    const response = await logApi.get(String(row.logId));
+    const payload = response?.data as { code?: number; data?: LogRow } | undefined;
+    if (payload?.code === 0 && payload.data) {
+      row.more = payload.data;
+    }
+    row.loading = false;
+    forceUpdate((value) => value + 1);
   };
 
   const querySum = async (nextDate = date): Promise<void> => {
@@ -76,7 +90,7 @@ export default function LogPage() {
     <div className="log_page panel_div">
       <Form
         layout="inline"
-        items={reloadLogItems}
+        items={reloadLogItems(() => void reload())}
         data={params}
         onChange={setParams}
         onFinish={() => void reload()}
@@ -112,7 +126,7 @@ export default function LogPage() {
             之前
             {date ? (
               <Alert
-                message={`总共 ${sum} 条日志`}
+                title={`总共 ${sum} 条日志`}
                 type="info"
                 description={
                   <Button danger size="small" disabled={sum === 0} onClick={() => void removeLog()}>
@@ -136,22 +150,44 @@ export default function LogPage() {
         ref={tableRef}
         query={logApi.list}
         columns={systemLogColumns}
-        expandedRowRender={(row: LogRow) => (
-          <Descriptions column={2}>
-            <Descriptions.Item label="日志编号">{String(row.logId ?? '')}</Descriptions.Item>
-            <Descriptions.Item label="操作时间">
-              {row.optTime ? dayjs(row.optTime).format('YYYY-MM-DD HH:mm:ss') : ''}
-            </Descriptions.Item>
-            <Descriptions.Item label="操作用户">{String(row.userName ?? '')}</Descriptions.Item>
-            <Descriptions.Item label="操作模块">{String(row.moduleId ?? '')}</Descriptions.Item>
-            <Descriptions.Item label="操作信息">
-              {String(row.optContent ?? '')}
-              <br />
-              <br />
-              {String(row.newValue ?? '')}
-            </Descriptions.Item>
-          </Descriptions>
-        )}
+        expandable={{
+          onExpand: (expanded, row) => {
+            if (expanded) void loadLog(row as LogRow);
+          },
+        }}
+        expandedRowRender={(row: LogRow) =>
+          row.loading ? (
+            <Spin className="center" />
+          ) : row.more ? (
+            <Descriptions
+              column={2}
+              items={[
+                { key: 'logId', label: '日志编号', children: String(row.more.logId ?? '') },
+                {
+                  key: 'optTime',
+                  label: '操作时间',
+                  children: row.more.optTime
+                    ? dayjs(row.more.optTime).format('YYYY-MM-DD HH:mm:ss')
+                    : '',
+                },
+                { key: 'userName', label: '操作用户', children: String(row.more.userName ?? '') },
+                { key: 'moduleId', label: '操作模块', children: String(row.more.moduleId ?? '') },
+                {
+                  key: 'optContent',
+                  label: '操作信息',
+                  children: (
+                    <>
+                      {String(row.more.optContent ?? '')}
+                      <br />
+                      <br />
+                      {String(row.more.newValue ?? '')}
+                    </>
+                  ),
+                },
+              ]}
+            />
+          ) : null
+        }
       >
         <LogTime key="optTime" />
         <LogLevel key="logLevel" />
@@ -160,10 +196,10 @@ export default function LogPage() {
   );
 }
 
-function LogTime({ value }: { value?: unknown }) {
+function LogTime({ value }: LogTimeProps) {
   return <>{value ? dayjs(value as dayjs.ConfigType).format('YYYY-MM-DD HH:mm:ss') : ''}</>;
 }
 
-function LogLevel({ value }: { value?: unknown }) {
+function LogLevel({ value }: LogLevelProps) {
   return <>{value === '0' ? '操作日志' : '错误提示'}</>;
 }

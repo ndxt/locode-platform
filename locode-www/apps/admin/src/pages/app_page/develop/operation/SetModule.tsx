@@ -49,7 +49,7 @@ export default function SetModule({ row = {}, onOk }: SetModuleProps) {
       )}
       <Form
         ref={formRef}
-        items={developItems.setModuleItems}
+        items={developItems.setModuleItems({ appInfo, moduleId: formData.moduleId })}
         data={formData}
         labelCol={{ span: 5 }}
         onChange={setFormData}

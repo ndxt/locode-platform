@@ -11,7 +11,20 @@ import SetUser from '@/pages/user/operation/SetUser';
 import SetUserRole from '@/pages/user/operation/SetUserRole';
 import SetUserUnit from '@/pages/user/operation/SetUserUnit';
 import './style.less';
-import type { UserRow, UserTreeRow } from './types';
+import type {
+  RoleOperationProps,
+  UnitNameProps,
+  UnitOperationProps,
+  UserRow,
+  UserTitleProps,
+  UserTreeRow,
+} from './types';
+
+function getUserTreeKey(item: UserTreeRow, index: number): string {
+  return String(
+    item.userCode ?? item.userUnitId ?? item.loginName ?? item.userName ?? `unknown-user-${index}`,
+  );
+}
 
 export default function DeptUserPage() {
   const unitTableRef = useRef<TableRef>(null);
@@ -61,17 +74,17 @@ export default function DeptUserPage() {
       subKey: 'subUnits',
       cb: (node) => {
         const unitUsers = Array.isArray(node.unitUsers) ? node.unitUsers : [];
-        node.key = node.unitCode;
+        node.key = String(node.unitCode ?? node.unitName ?? 'unknown-unit');
         node.title = node.unitName;
-        node.children = unitUsers.map((item: UserTreeRow) => ({
+        node.children = unitUsers.map((item: UserTreeRow, index: number) => ({
           ...item,
-          key: item.userCode,
+          key: getUserTreeKey(item, index),
           title: `${String(item.userName ?? '')}（${String(item.loginName ?? '')}）`,
         }));
         node.disabled = true;
         delete node.unitUsers;
       },
-    }) as UserTreeRow[];
+    }).filter((item) => item.unitCode) as UserTreeRow[];
     setTreeData(
       buildTree(flattened as any[], {
         key: 'unitCode',
@@ -183,26 +196,36 @@ export default function DeptUserPage() {
       <div className="right">
         <div className="title">基本信息</div>
         {Object.keys(selected).length ? (
-          <Descriptions>
-            <Descriptions.Item label="用户ID">{String(selected.userCode ?? '')}</Descriptions.Item>
-            <Descriptions.Item label="姓名">{String(selected.userName ?? '')}</Descriptions.Item>
-            <Descriptions.Item label="登录名">{String(selected.loginName ?? '')}</Descriptions.Item>
-            <Descriptions.Item label="类型">
-              <Tag variant="filled" color={userType.color}>
-                {userType.text}
-              </Tag>
-            </Descriptions.Item>
-            <Descriptions.Item label="状态">
-              <Tag variant="filled" color={userStatus.color}>
-                {userStatus.text}
-              </Tag>
-            </Descriptions.Item>
-            <Descriptions.Item label="工号">{String(selected.jobNumber ?? '')}</Descriptions.Item>
-            <Descriptions.Item label="手机">{String(selected.phoneNumber ?? '')}</Descriptions.Item>
-            <Descriptions.Item label="邮箱">{String(selected.emailId ?? '')}</Descriptions.Item>
-            <Descriptions.Item label="排序">{String(selected.userOrder ?? '')}</Descriptions.Item>
-            <Descriptions.Item label="标签">{String(selected.userTag ?? '')}</Descriptions.Item>
-          </Descriptions>
+          <Descriptions
+            items={[
+              { key: 'userCode', label: '用户ID', children: String(selected.userCode ?? '') },
+              { key: 'userName', label: '姓名', children: String(selected.userName ?? '') },
+              { key: 'loginName', label: '登录名', children: String(selected.loginName ?? '') },
+              {
+                key: 'userType',
+                label: '类型',
+                children: (
+                  <Tag variant="filled" color={userType.color}>
+                    {userType.text}
+                  </Tag>
+                ),
+              },
+              {
+                key: 'userStatus',
+                label: '状态',
+                children: (
+                  <Tag variant="filled" color={userStatus.color}>
+                    {userStatus.text}
+                  </Tag>
+                ),
+              },
+              { key: 'jobNumber', label: '工号', children: String(selected.jobNumber ?? '') },
+              { key: 'phoneNumber', label: '手机', children: String(selected.phoneNumber ?? '') },
+              { key: 'emailId', label: '邮箱', children: String(selected.emailId ?? '') },
+              { key: 'userOrder', label: '排序', children: String(selected.userOrder ?? '') },
+              { key: 'userTag', label: '标签', children: String(selected.userTag ?? '') },
+            ]}
+          />
         ) : (
           <Empty className="center" style={{ flex: 1 }} />
         )}
@@ -219,7 +242,12 @@ export default function DeptUserPage() {
           style={{ flex: 1 }}
         >
           <UnitName key="unitName" />
-          <UnitOperation key="operation" onReload={reloadUnit} onRemove={removeUnit} />
+          <UnitOperation
+            key="operation"
+            user={selected}
+            onReload={reloadUnit}
+            onRemove={removeUnit}
+          />
         </Table>
         <div className="title">
           用户角色
@@ -240,20 +268,12 @@ export default function DeptUserPage() {
   );
 }
 
-function UserTitle({
-  node,
-  onReload,
-  onRemove,
-}: {
-  node: UserTreeRow;
-  onReload: () => Promise<void>;
-  onRemove: (row: UserRow) => Promise<void>;
-}) {
+function UserTitle({ node, onReload, onRemove }: UserTitleProps) {
   return (
     <>
       <span className="text">{String(node.title ?? '')}</span>
       {node.userCode ? (
-        <span onClick={(event) => event.stopPropagation()}>
+        <span className="tree_operation" onClick={(event) => event.stopPropagation()}>
           <SetUser row={node} onOk={() => void onReload()} />
           <SetPassword row={node} />
           <Popconfirm
@@ -268,7 +288,7 @@ function UserTitle({
   );
 }
 
-function UnitName({ value, row }: { value?: unknown; row?: UserRow }) {
+function UnitName({ value, row }: UnitNameProps) {
   return (
     <Tooltip title={`${String(row?.unitPathName ?? '')}/${String(value ?? '')}`} placement="left">
       <span>{String(value ?? '')}</span>
@@ -276,22 +296,14 @@ function UnitName({ value, row }: { value?: unknown; row?: UserRow }) {
   );
 }
 
-function UnitOperation({
-  row,
-  onReload,
-  onRemove,
-}: {
-  row?: UserRow;
-  onReload: () => Promise<void>;
-  onRemove: (row: UserRow) => Promise<void>;
-}) {
+function UnitOperation({ row, user, onReload, onRemove }: UnitOperationProps) {
   if (!row) return null;
 
   return (
     <Space size="small">
       <SetUserUnit row={row} onOk={() => void onReload()} />
       <Popconfirm
-        title={`删除用户的机构（${String(row.unitName ?? '')}）中？`}
+        title={`删除用户（${String(user.userName ?? '')}）的机构（${String(row.unitName ?? '')}）中？`}
         placement="topRight"
         onConfirm={() => void onRemove(row)}
       >
@@ -301,15 +313,7 @@ function UnitOperation({
   );
 }
 
-function RoleOperation({
-  row,
-  user,
-  onRemove,
-}: {
-  row?: UserRow;
-  user: UserRow;
-  onRemove: (row: UserRow) => Promise<void>;
-}) {
+function RoleOperation({ row, user, onRemove }: RoleOperationProps) {
   if (!row) return null;
 
   return (

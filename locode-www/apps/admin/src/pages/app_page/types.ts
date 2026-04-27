@@ -1,20 +1,84 @@
+import type { MenuProps } from 'antd';
 import type { Key, ReactNode } from 'react';
+import type { FormItemConfig } from '@/components/types';
 
 export type AppPageRow = Record<string, unknown>;
 
+export type SelectOption = {
+  value: string;
+  label: string;
+};
+
+export type UploadOk = (file: AppPageRow) => void;
+
+export type ModuleItemParams = {
+  appInfo: AppPageRow;
+  moduleId?: unknown;
+};
+
+export type CopyChunkItemParams = {
+  code: string;
+  name: string;
+  title: string;
+};
+
+export type UploadItemParams = {
+  applicationId?: unknown;
+  uploadOk: UploadOk;
+};
+
+export type UploadFileItemParams = {
+  libraryId?: unknown;
+  parentFolder?: unknown;
+  uploadOk: UploadOk;
+};
+
 export type ModuleRow = AppPageRow & {
   key?: string;
+  icon?: ReactNode;
   label?: ReactNode;
   moduleId?: string;
   preModuleId?: string;
   children?: ModuleRow[];
+  onTitleClick?: (info: { domEvent: { stopPropagation?: () => void } }) => void;
 };
+
+export type AppPageMenuItems = NonNullable<MenuProps['items']>;
 
 export type PageRow = AppPageRow;
 
 export type DdeRow = AppPageRow;
 
-export type RecycleMode = 'page' | 'dde';
+export type FlowRow = AppPageRow;
+
+export type FlowParamType = 'variable' | 'stage' | 'role' | 'organize';
+
+export type FlowParamSection = 'variables' | 'stages' | 'roles' | 'organizes';
+
+export type FlowParamListKey = 'listVariables' | 'listStages' | 'listRoles' | 'listOrganizes';
+
+export type FlowStateMap = Record<string, { dataValue?: string; color?: string }>;
+
+export type FlowInstanceFormData = AppPageRow & {
+  variables: Record<string, unknown>;
+  stages: Record<string, unknown>;
+  roles: Record<string, unknown>;
+  organizes: Record<string, unknown>;
+};
+
+export type FlowParamLists = Record<FlowParamListKey, AppPageRow[]>;
+
+export type FlowParamMode = {
+  title: string;
+  labelCol: { span: number };
+  items: FormItemConfig[];
+  add: (data: AppPageRow) => Promise<unknown>;
+  set: (data: AppPageRow) => Promise<unknown>;
+};
+
+export type DevelopMode = 'page' | 'dde' | 'flow';
+
+export type RecycleMode = 'page' | 'dde' | 'flow';
 
 export type RecycleRow = AppPageRow;
 
@@ -57,7 +121,7 @@ export type ToolbarPanelRef = {
 };
 
 export type CopyChunkProps = {
-  type: 'page' | 'dde';
+  type: 'page' | 'dde' | 'flow';
   row: AppPageRow;
   onOk: () => void;
 };
@@ -85,6 +149,31 @@ export type SetModuleProps = {
 export type SetPageProps = {
   row?: AppPageRow;
   onOk: () => void;
+};
+
+export type SetFlowProps = {
+  row?: FlowRow;
+  onOk: () => void;
+};
+
+export type SetFlowParamsProps = {
+  type: FlowParamType;
+  row?: AppPageRow;
+  onOk: () => void;
+};
+
+export type SetFlowInstanceProps = {
+  parent: FlowRow;
+  userOptions?: AppPageRow[];
+  onOk: () => void;
+};
+
+export type GetFlowInstanceProps = {
+  row: FlowRow;
+};
+
+export type GetFlowVersionProps = {
+  row: FlowRow;
 };
 
 export type ScopeOperationProps = {
@@ -125,6 +214,40 @@ export type PageOperationProps = {
   onReload: () => Promise<void>;
 };
 
+export type FlowOperationProps = {
+  row?: FlowRow;
+  onEnable: (row: FlowRow) => Promise<void>;
+  onDisable: (row: FlowRow) => Promise<void>;
+  onPublish: (row: FlowRow) => Promise<void>;
+  onRemove: (row: FlowRow) => Promise<void>;
+  onReload: () => Promise<void>;
+};
+
+export type FlowParamOperationProps = {
+  row?: AppPageRow;
+  type: FlowParamType;
+  onReload: (type: FlowParamType) => Promise<void>;
+  onRemove: (type: FlowParamType, row: AppPageRow) => Promise<void>;
+};
+
+export type FlowInstanceOperationProps = {
+  row?: AppPageRow;
+  onSuspend: (row: AppPageRow) => Promise<void>;
+  onActivate: (row: AppPageRow) => Promise<void>;
+  onStop: (row: AppPageRow) => Promise<void>;
+  onRestart: (row: AppPageRow) => Promise<void>;
+  onRemove: (row: AppPageRow) => Promise<void>;
+};
+
+export type FlowStateProps = {
+  value?: unknown;
+  map: FlowStateMap;
+};
+
+export type FlowClassProps = {
+  value?: unknown;
+};
+
 export type RecycleOperationProps = {
   row?: RecycleRow;
   onRecover: (row: RecycleRow) => Promise<void>;
@@ -137,7 +260,18 @@ export type ImportAppProps = {
 
 export type SetCodeProps = {
   title: string;
+  use?: boolean;
   value?: string;
+  language?: string;
+  onOk: (value: string) => void;
+};
+
+export type CodeSwitchProps = {
+  checked?: boolean;
+  title: string;
+  value?: string;
+  language: string;
+  onChange?: (checked: boolean) => void;
   onOk: (value: string) => void;
 };
 
@@ -159,12 +293,35 @@ export type DatabaseSettingProps = {
   onDispense: (payload: DispensePayload) => void;
 };
 
+export type ResourceSettingProps = {
+  onDispense: (payload: DispensePayload) => void;
+};
+
 export type ServiceTypeProps = {
   value?: unknown;
   map: Record<string, string>;
 };
 
 export type DatabaseOperationProps = {
+  row?: AppPageRow;
+  onReload: () => Promise<void>;
+};
+
+export type DictOperationProps = {
+  row?: AppPageRow;
+  onReload: () => Promise<void>;
+};
+
+export type CatalogTypeProps = {
+  value?: unknown;
+};
+
+export type RuleTypeProps = {
+  value?: unknown;
+  map: Record<string, string>;
+};
+
+export type RuleOperationProps = {
   row?: AppPageRow;
   onReload: () => Promise<void>;
 };
@@ -177,6 +334,13 @@ export type VersionOperationProps = {
   row?: VersionRow;
   applicationId: string;
   onReload: () => Promise<void>;
+};
+
+export type SettingRoleOperationProps = {
+  row?: AppPageRow;
+  app: Record<string, unknown>;
+  onReload: () => Promise<void>;
+  onRemove: (row: AppPageRow) => Promise<void>;
 };
 
 export type GetFileDetailProps = {

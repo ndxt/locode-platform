@@ -1,4 +1,8 @@
-export type UnitRow = Record<string, unknown>;
+export type UnitRow = Record<string, unknown> & {
+  unitCode?: string;
+  unitName?: string;
+  children?: UnitRow[];
+};
 
 export type UnitUserRow = {
   key: string;
@@ -23,14 +27,36 @@ export type UserWaitRow = {
   [key: string]: unknown;
 };
 
-export type TreeNodeProps = {
-  node: any;
-  selectedCode: string;
-  onSelect: (code: string) => void;
-  onRemove: (code: string) => void;
-  onReload: () => void;
-  isSA: boolean;
+export type UnitTitleProps = {
+  node: UnitRow;
   topUnit: string;
+  isSA: boolean;
+  onReload: () => void;
+  onRemove: (unitCode: string) => Promise<void>;
+};
+
+export type UnitUserOperationProps = {
+  row?: UnitUserRow;
+  topUnit: string;
+  unit: UnitRow;
+  disabledUserCodes: string[];
+  isSA: boolean;
+  onReload: () => Promise<void>;
+  onRemove: (userUnitId: string) => Promise<void>;
+};
+
+export type UserWaitOperationProps = {
+  row?: UserWaitRow;
+  onRevoke: (userCode: string) => Promise<void>;
+};
+
+export type SyncLdapOperationProps = {
+  row?: LdapRow;
+  topUnit: string;
+  syncingId: string;
+  onReload: () => Promise<void>;
+  onSync: (row: LdapRow) => Promise<void>;
+  onRemove: (directoryId: string) => Promise<void>;
 };
 
 export type SetUnitProps = {
@@ -70,6 +96,14 @@ export type QueryUserProps = {
   topUnit: string;
   unitCode: string;
   unitName: string;
+};
+
+export type QueryUserOperationProps = {
+  row?: QueryRow;
+  topUnit: string;
+  unitCode: string;
+  unitName: string;
+  onInvited: () => void;
 };
 
 export type QueryRow = {

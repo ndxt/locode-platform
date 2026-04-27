@@ -1,7 +1,7 @@
 import { CopyOutlined } from '@ant-design/icons';
 import { Tooltip, message } from 'antd';
 import { useMemo, useRef, useState } from 'react';
-import { ddeApi, pageApi } from '@/api';
+import { ddeApi, flowDefineApi, pageApi } from '@/api';
 import { type FormRef, Form, Modal } from '@/components';
 import { copyChunkItems } from '../../form_items';
 import type { CopyChunkProps } from '../../types';
@@ -10,21 +10,27 @@ export default function CopyChunk({ type, row, onOk }: CopyChunkProps) {
   const formRef = useRef<FormRef>(null);
   const [loading, setLoading] = useState(false);
   const [formData, setFormData] = useState<Record<string, unknown>>({});
-  const mode = useMemo(
-    () =>
-      type === 'page'
-        ? {
-            items: { code: 'pageId', name: 'pageName', title: '页面' },
-            get: pageApi.get,
-            copy: pageApi.add,
-          }
-        : {
-            items: { code: 'optApiId', name: 'optName', title: '接口' },
-            get: ddeApi.get,
-            copy: ddeApi.add,
-          },
-    [type],
-  );
+  const mode = useMemo(() => {
+    if (type === 'page') {
+      return {
+        items: { code: 'pageId', name: 'pageName', title: '页面' },
+        get: pageApi.get,
+        copy: pageApi.add,
+      };
+    }
+    if (type === 'flow') {
+      return {
+        items: { code: 'flowCode', name: 'flowName', title: '流程' },
+        get: flowDefineApi.get,
+        copy: flowDefineApi.copy,
+      };
+    }
+    return {
+      items: { code: 'optApiId', name: 'optName', title: '接口' },
+      get: ddeApi.get,
+      copy: ddeApi.add,
+    };
+  }, [type]);
 
   const submit = async (): Promise<boolean> => {
     try {

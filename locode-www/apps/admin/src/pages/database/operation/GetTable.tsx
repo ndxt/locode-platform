@@ -8,6 +8,7 @@ import { reloadTableItems } from '../form_items';
 import DelTableField from './DelTableField';
 import EditTable from './EditTable';
 import PublishTable from './PublishTable';
+import SetFieldInfo from './SetFieldInfo';
 import SetRollback from './SetRollback';
 import SetTable from './SetTable';
 import SetTableAttr from './SetTableAttr';
@@ -68,9 +69,9 @@ export default function GetTable({ database }: GetTableProps) {
       footer={false}
       after={(read) => {
         read();
-        void reload();
+        window.setTimeout(() => void reload(), 0);
       }}
-      bodyStyle={{ display: 'flex', flexDirection: 'column', height: 'calc(100vh - 120px)' }}
+      styles={{ body: { display: 'flex', flexDirection: 'column', height: 'calc(100vh - 120px)' } }}
     >
       <Tooltip key="trigger" title="元数据">
         <HddOutlined className="orange" />
@@ -108,6 +109,17 @@ export default function GetTable({ database }: GetTableProps) {
                   ),
                 },
                 {
+                  key: 'fieldInfo',
+                  label: (
+                    <SetFieldInfo
+                      useBatch
+                      parent={{ serviceId: String(database.serviceId ?? '') }}
+                      tables={tables}
+                      onOk={() => void reload()}
+                    />
+                  ),
+                },
+                {
                   key: 'field',
                   label: (
                     <SetTableField
@@ -132,23 +144,28 @@ export default function GetTable({ database }: GetTableProps) {
               <DownOutlined />
             </Button>
           </Dropdown>
+          <a download href={`/apis/res/service/${String(database.serviceId ?? '')}`}>
+            <Button>导出</Button>
+          </a>
           <SetRollback database={database} onOk={() => void reload()} />
         </Space>
       </Form>
-      <Table
-        ref={tableRef}
-        query={tableApi.list}
-        columns={tableColumns}
-        selection={{
-          type: 'checkbox',
-          onChange: (_keys: Array<string | number>, rows: Record<string, unknown>[]) =>
-            setTables(rows as TableRow[]),
-        }}
-      >
-        <TableType key="tableType" />
-        <PublishStatus key="publishStatus" />
-        <TableOperation database={database} key="operation" onReload={reload} onRemove={remove} />
-      </Table>
+      <div className="database_modal__table">
+        <Table
+          ref={tableRef}
+          query={tableApi.list}
+          columns={tableColumns}
+          selection={{
+            type: 'checkbox',
+            onChange: (_keys: Array<string | number>, rows: Record<string, unknown>[]) =>
+              setTables(rows as TableRow[]),
+          }}
+        >
+          <TableType key="tableType" />
+          <PublishStatus key="publishStatus" />
+          <TableOperation database={database} key="operation" onReload={reload} onRemove={remove} />
+        </Table>
+      </div>
     </Modal>
   );
 }

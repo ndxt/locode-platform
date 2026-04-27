@@ -30,6 +30,10 @@ const version = '/apis/app/version';
 const page = '/apis/page/info';
 const dde = '/apis/dde/info';
 const ddeScope = '/apis/dde/optScope';
+const flowDefine = '/apis/flow/define';
+const flowModule = '/apis/flow/module';
+const flowManager = '/apis/flow/manager';
+const flowEngine = '/apis/flow/engine';
 
 function value(data: ApiParams, key: string): string {
   return String(data?.[key] ?? '');
@@ -478,4 +482,171 @@ export const ddeScopeApi = {
   add: (data: ApiParams = {}) => http.post(ddeScope, data),
   set: (data: ApiParams = {}) => http.put(ddeScope, data),
   remove: (optScopeCode = '') => http.delete(`${ddeScope}/${optScopeCode}`),
+};
+
+export const flowDefineApi = {
+  query: (params: ApiParams = {}) => http.get(`${flowDefine}/draft/query`, { params }),
+  get: (flowCode = '') => http.get(`${flowDefine}/draft/${flowCode}`),
+  add: (data: ApiParams = {}) => http.post(flowDefine, data),
+  set: (data: ApiParams = {}) => http.put(`${flowDefine}/${value(data, 'flowCode')}`, data),
+  save: (data: ApiParams = {}) =>
+    http.put(`${flowDefine}/draftJson/${value(data, 'flowCode')}`, data),
+  copy: (data: ApiParams = {}) => http.post(`${flowDefine}/copy`, data),
+  publish: (flowCode = '') => http.post(`${flowDefine}/publish/${flowCode}`),
+  disable: (flowCode = '') => http.put(`${flowDefine}/disable/${flowCode}`),
+  enable: (flowCode = '') => http.put(`${flowDefine}/enable/${flowCode}`),
+  garbage: (params: ApiParams = {}) => http.get(`${flowDefine}/recycle`, { params }),
+  recycle: (flowCode = '') => http.put(`${flowDefine}/recycle/${flowCode}`),
+  recover: (flowCode = '') => http.put(`${flowDefine}/recover/${flowCode}`),
+  delete: (flowCode = '') => http.delete(`${flowDefine}/recycle/${flowCode}`),
+  clear: () => http.delete(`${flowDefine}/recycle`),
+  listVersions: (params: ApiParams = {}) =>
+    http.get(`${flowDefine}/versions/${value(params, 'flowCode')}`, { params }),
+  getVersion: (flowCode = '', version = '') =>
+    http.get(`${flowDefine}/detail/${flowCode}/${version}`),
+  getRoles: () => http.get(`${flowDefine}/roles`),
+  getRolesByType: (roleType = '') => http.get(`${flowDefine}/roles/${roleType}`),
+  getRoleTypes: () => http.get(`${flowDefine}/roleTypes`),
+  getOptTypes: () => http.get(`${flowDefine}/optTypes`),
+  getNodeTypes: () => http.get(`${flowDefine}/nodeTypes`),
+  getMap: (moduleId = '') => http.get(`${flowDefine}/module/${moduleId}/map`),
+  getLast: (flowCode = '') => http.get(`${flowDefine}/last/${flowCode}`),
+  getJson: (flowCode = '', version = '') => http.get(`${flowDefine}/json/${flowCode}/${version}`),
+  getInsideUnitExp: () => http.get(`${flowDefine}/insideUnitExp`),
+  getFlowNodes: (flowCode = '') => http.get(`${flowDefine}/flowNodes/${flowCode}`),
+  checkFormula: (params: ApiParams = {}) => http.get(`${flowDefine}/checkFormula`, { params }),
+};
+
+export const flowModuleApi = {
+  listVariables: (params: ApiParams = {}) =>
+    http.get(`${flowModule}/variables/${value(params, 'moduleId')}`, { params }),
+  listVariablesMap: (params: ApiParams = {}) =>
+    http.get(`${flowModule}/variables/map/${value(params, 'moduleId')}`, { params }),
+  listStages: (params: ApiParams = {}) =>
+    http.get(`${flowModule}/stages/${value(params, 'moduleId')}`, { params }),
+  listStagesMap: (params: ApiParams = {}) =>
+    http.get(`${flowModule}/stages/map/${value(params, 'moduleId')}`, { params }),
+  listRoles: (params: ApiParams = {}) =>
+    http.get(`${flowModule}/roles/${value(params, 'moduleId')}`, { params }),
+  listRolesMap: (params: ApiParams = {}) =>
+    http.get(`${flowModule}/roles/map/${value(params, 'moduleId')}`, { params }),
+  listOrganizes: (params: ApiParams = {}) =>
+    http.get(`${flowModule}/organizes/${value(params, 'moduleId')}`, { params }),
+  listOrganizesMap: (params: ApiParams = {}) =>
+    http.get(`${flowModule}/organizes/map/${value(params, 'moduleId')}`, { params }),
+  setVariable: (data: ApiParams = {}) => http.put(`${flowModule}/variable`, data),
+  addVariable: (data: ApiParams = {}) => http.post(`${flowModule}/variable`, data),
+  setStage: (data: ApiParams = {}) => http.put(`${flowModule}/stage`, data),
+  addStage: (data: ApiParams = {}) => http.post(`${flowModule}/stage`, data),
+  setRole: (data: ApiParams = {}) => http.put(`${flowModule}/role`, data),
+  addRole: (data: ApiParams = {}) => http.post(`${flowModule}/role`, data),
+  setOrganize: (data: ApiParams = {}) => http.put(`${flowModule}/organize`, data),
+  addOrganize: (data: ApiParams = {}) => http.post(`${flowModule}/organize`, data),
+  deleteVariable: (moduleId = '', varName = '') =>
+    http.delete(`${flowModule}/variable/${moduleId}/${varName}`),
+  deleteStage: (moduleId = '', stageCode = '') =>
+    http.delete(`${flowModule}/stage/${moduleId}/${stageCode}`),
+  deleteRole: (moduleId = '', roleCode = '') =>
+    http.delete(`${flowModule}/role/${moduleId}/${roleCode}`),
+  deleteOrganize: (moduleId = '', roleCode = '') =>
+    http.delete(`${flowModule}/organize/${moduleId}/${roleCode}`),
+};
+
+export const flowManagerApi = {
+  list: (params: ApiParams = {}) => http.get(flowManager, { params }),
+  listDetails: (params: ApiParams = {}) =>
+    http.get(`${flowManager}/instances/detailed`, { params }),
+  listNodes: (params: ApiParams = {}) => http.get(`${flowManager}/nodeInstances`, { params }),
+  get: (flowInstId = '') => http.get(`${flowManager}/instance/${flowInstId}`),
+  getStages: (flowInstId = '') => http.get(`${flowManager}/instance/${flowInstId}/stages`),
+  getNodes: (flowInstId = '') => http.get(`${flowManager}/instance/${flowInstId}/nodeList`),
+  getActiveNodes: (flowInstId = '') =>
+    http.get(`${flowManager}/instance/${flowInstId}/activeNodes`),
+  getLogs: (flowInstId = '') => http.get(`${flowManager}/flowLogs/${flowInstId}`),
+  listUserLogs: (params: ApiParams = {}) =>
+    http.get(`${flowManager}/userLogs/${value(params, 'userCode')}`, { params }),
+  getWarnLogs: (flowInstId = '') => http.get(`${flowManager}/warnings/${flowInstId}`),
+  getNodeLogs: (flowInstId = '', nodeInstId = '') =>
+    http.get(`${flowManager}/nodeLogs/${flowInstId}/${nodeInstId}`),
+  add: (data: ApiParams = {}) => http.post(`${flowManager}/instance`, data),
+  setState: (data: ApiParams = {}) => http.post(`${flowManager}/instance/state`, data),
+  setSuspend: (data: ApiParams = {}) =>
+    http.post(`${flowManager}/instance/${value(data, 'flowInstId')}/suspend`, data),
+  setActivate: (data: ApiParams = {}) =>
+    http.post(`${flowManager}/instance/${value(data, 'flowInstId')}/activate`, data),
+  setStop: (data: ApiParams = {}) =>
+    http.post(`${flowManager}/instance/${value(data, 'flowInstId')}/stop`, data),
+  setRestart: (data: ApiParams = {}) =>
+    http.post(`${flowManager}/instance/${value(data, 'flowInstId')}/restart`, data),
+  setTimerSuspend: (flowInstId = '') =>
+    http.post(`${flowManager}/instance/${flowInstId}/timer/suspend`),
+  setTimerActivate: (flowInstId = '') =>
+    http.post(`${flowManager}/instance/${flowInstId}/timer/activate`),
+  setNodeSuspend: (nodeInstId = '') => http.post(`${flowManager}/node/${nodeInstId}/suspend`),
+  setNodeActivate: (nodeInstId = '') => http.post(`${flowManager}/node/${nodeInstId}/activate`),
+  submitNode: (nodeInstId = '') => http.post(`${flowManager}/node/${nodeInstId}/forceCommit`),
+  assignNode: (data: ApiParams = {}) =>
+    http.post(`${flowManager}/node/${value(data, 'nodeInstId')}/assign`, data),
+  setNodeTimerSuspend: (nodeInstId = '') =>
+    http.post(`${flowManager}/node/${nodeInstId}/timer/suspend`),
+  setNodeTimerActivate: (nodeInstId = '') =>
+    http.post(`${flowManager}/node/${nodeInstId}/timer/activate`),
+  setNodeState: (nodeInstId = '', newState = '') =>
+    http.put(`${flowManager}/node/${nodeInstId}/state/${newState}`),
+  setUnit: (flowInstId = '', unitCode = '') =>
+    http.put(`${flowManager}/instance/${flowInstId}/unit/${unitCode}`),
+  setVersion: (data: ApiParams = {}) =>
+    http.put(`${flowManager}/upgrade/${value(data, 'flowCode')}`, data),
+  remove: (flowInstId = '') => http.delete(`${flowManager}/instance/${flowInstId}`),
+  removeBatch: (data: unknown[] = []) => http.delete(`${flowManager}/instances`, { data }),
+};
+
+export const flowEngineApi = {
+  getWorkTeam: (flowInstId = '') => http.get(`${flowEngine}/workTeam/${flowInstId}`),
+  getWorkTeamUsersByRole: (flowInstId = '', roleCode = '') =>
+    http.get(`${flowEngine}/workTeam/${flowInstId}/${roleCode}/users`),
+  getOrganize: (flowInstId = '') => http.get(`${flowEngine}/organize/${flowInstId}`),
+  getOrganizeUnitsByRole: (flowInstId = '', roleCode = '') =>
+    http.get(`${flowEngine}/organize/${flowInstId}/${roleCode}/units`),
+  getNodeVariable: (flowInstId = '', runToken = '', varName = '') =>
+    http.get(`${flowEngine}/nodeVariable/${flowInstId}/${runToken}/${varName}`),
+  getNodeStage: (nodeInstId = '') => http.get(`${flowEngine}/nodeStage/${nodeInstId}`),
+  getNodeInstances: (flowInstId = '', nodeCode = '') =>
+    http.get(`${flowEngine}/nodeInstances/${flowInstId}/${nodeCode}`),
+  getNodeForCreate: (flowInstId = '') => http.get(`${flowEngine}/nodeForCreate/${flowInstId}`),
+  getNodeCanBeReclaim: (nodeInstId = '') =>
+    http.get(`${flowEngine}/nodeCanBeReclaim/${nodeInstId}`),
+  getFlowVariables: (flowInstId = '') => http.get(`${flowEngine}/flowVariables/${flowInstId}`),
+  getFlowVariablesByName: (flowInstId = '', varName = '') =>
+    http.get(`${flowEngine}/flowVariables/${flowInstId}/${varName}`),
+  addWorkTeam: (data: ApiParams = {}) => http.post(`${flowEngine}/workTeam`, data),
+  addSingleWorkTeam: (data: ApiParams = {}) => http.post(`${flowEngine}/workTeam/single`, data),
+  viewNextNode: (data: ApiParams = {}) => http.post(`${flowEngine}/viewNextNode`, data),
+  viewNextNodeOperator: (data: ApiParams = {}) =>
+    http.post(`${flowEngine}/viewNextNodeOperator`, data),
+  updateParentNode: (data: ApiParams = {}) => http.post(`${flowEngine}/updateParentNode`, data),
+  updateNodeParam: (data: ApiParams = {}) => http.post(`${flowEngine}/updateNodeParam`, data),
+  submitOpt: (data: ApiParams = {}) => http.post(`${flowEngine}/submitOpt`, data),
+  rollBackNode: (data: ApiParams = {}) => http.post(`${flowEngine}/rollBackNode`, data),
+  reclaimNode: (data: ApiParams = {}) =>
+    http.post(`${flowEngine}/reclaimNode/${value(data, 'nodeInstId')}`, data),
+  prepNode: (data: ApiParams = {}) => http.post(`${flowEngine}/prepNode`, data),
+  addOrganize: (data: ApiParams = {}) => http.post(`${flowEngine}/organize`, data),
+  addSingleOrganize: (data: ApiParams = {}) => http.post(`${flowEngine}/organize/single`, data),
+  saveNodeVariable: (data: ApiParams = {}) => http.post(`${flowEngine}/nodeVariable`, data),
+  lockTask: (data: ApiParams = {}) => http.post(`${flowEngine}/lockTask`, data),
+  isolatedNode: (data: ApiParams = {}) => http.post(`${flowEngine}/isolatedNode`, data),
+  saveFlowVariable: (data: ApiParams = {}) => http.post(`${flowEngine}/flowVariable`, data),
+  duplicateMultiNode: (data: ApiParams = {}) => http.post(`${flowEngine}/duplicateMultiNode`, data),
+  disableOtherBranch: (data: ApiParams = {}) => http.post(`${flowEngine}/disableOtherBranch`, data),
+  createInstance: (data: ApiParams = {}) => http.post(`${flowEngine}/createInstance`, data),
+  deleteFlowVariable: (data: ApiParams = {}) => http.delete(`${flowEngine}/flowVariable`, { data }),
+  deleteWorkTeamByRole: (flowInstId = '', roleCode = '') =>
+    http.delete(`${flowEngine}/workTeam/${flowInstId}/${roleCode}`),
+  deleteWorkTeamByUser: (flowInstId = '', roleCode = '', userCode = '') =>
+    http.delete(`${flowEngine}/workTeam/${flowInstId}/${roleCode}/${userCode}`),
+  deleteOrganizeByRole: (flowInstId = '', roleCode = '') =>
+    http.delete(`${flowEngine}/organize/${flowInstId}/${roleCode}`),
+  deleteOrganizeByUnit: (flowInstId = '', roleCode = '', unitCode = '') =>
+    http.delete(`${flowEngine}/organize/${flowInstId}/${roleCode}/${unitCode}`),
 };

@@ -5,8 +5,9 @@ import { resolveUserInfo, useStore } from '@/store';
 import SetRule from '@/pages/rule/operation/SetRule';
 import { settingRuleColumns } from '../columns';
 import { settingItems } from '../form_items';
+import type { ResourceSettingProps, RuleOperationProps, RuleTypeProps } from '../types';
 
-export default function RuleSetting() {
+export default function RuleSetting({ onDispense }: ResourceSettingProps) {
   const tableRef = useRef<TableRef>(null);
   const userInfo = useStore((state) => state.userInfo);
   const appInfo = useStore((state) => state.appInfo);
@@ -46,7 +47,16 @@ export default function RuleSetting() {
         onChange={setParams}
         onFinish={() => void reload()}
       >
-        <SetRule key="operation" onOk={() => void reload()} />
+        <SetRule
+          key="operation"
+          onOk={(row) =>
+            onDispense({
+              resourceId: row?.ruleId,
+              resourceType: '3',
+              reload,
+            })
+          }
+        />
       </Form>
       <Table ref={tableRef} query={appApi.listRules} columns={settingRuleColumns}>
         <RuleType key="ruleType" map={ruleTypeMap} />
@@ -56,17 +66,11 @@ export default function RuleSetting() {
   );
 }
 
-function RuleType({ value, map }: { value?: unknown; map: Record<string, string> }) {
+function RuleType({ value, map }: RuleTypeProps) {
   return <>{map[String(value ?? '')] ?? String(value ?? '')}</>;
 }
 
-function RuleOperation({
-  row,
-  onReload,
-}: {
-  row?: Record<string, unknown>;
-  onReload: () => Promise<void>;
-}) {
+function RuleOperation({ row, onReload }: RuleOperationProps) {
   if (!row) return null;
 
   return <SetRule row={row as any} onOk={() => void onReload()} />;

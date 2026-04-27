@@ -1,32 +1,22 @@
 import { DeleteOutlined } from '@ant-design/icons';
 import { message, Popconfirm } from 'antd';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ruleApi } from '@/api';
-import { type TableRef, Form, Table } from '@/components';
+import { DictSelect, type TableRef, Form, Table } from '@/components';
 import { isAdminUser, isSystemUser, resolveUserInfo, useStore } from '@/store';
 import { ruleColumns } from './columns';
 import { reloadRuleItems } from './form_items';
 import SetRule from './operation/SetRule';
 import './style.less';
-import type { RuleRow, RuleSearchParams } from './types';
+import type { RuleOperationProps, RuleRow, RuleSearchParams, RuleTypeProps } from './types';
 
 export default function RulePage() {
   const tableRef = useRef<TableRef>(null);
   const userInfo = useStore((state) => state.userInfo);
-  const ruleTypeOptions = useStore((state) => state.dict.RULE_TYPE ?? []);
   const info = resolveUserInfo(userInfo);
   const topUnit = String(info.topUnit ?? '');
-  const isSA = useMemo(() => isSystemUser(info) || isAdminUser(info), [info.tenantRole, topUnit]);
+  const isSA = isSystemUser(info) || isAdminUser(info);
   const [params, setParams] = useState<RuleSearchParams>({});
-
-  const ruleTypeMap = useMemo(
-    () =>
-      ruleTypeOptions.reduce<Record<string, string>>((result, item) => {
-        result[String(item.dataCode)] = item.dataValue;
-        return result;
-      }, {}),
-    [ruleTypeOptions],
-  );
 
   const reload = async (): Promise<void> => {
     if (!topUnit) return;
@@ -60,7 +50,7 @@ export default function RulePage() {
       <div className="rule_page__toolbar">
         <Form
           layout="inline"
-          items={reloadRuleItems(ruleTypeOptions)}
+          items={reloadRuleItems(() => void reload())}
           data={params}
           onChange={setParams}
           onFinish={() => void reload()}
@@ -69,28 +59,18 @@ export default function RulePage() {
         </Form>
       </div>
       <Table ref={tableRef} query={ruleApi.list} banOperation={!isSA} columns={ruleColumns}>
-        <RuleType key="ruleType" map={ruleTypeMap} />
+        <RuleType key="ruleType" />
         <RuleOperation key="operation" topUnit={topUnit} onReload={reload} onRemove={remove} />
       </Table>
     </div>
   );
 }
 
-function RuleType({ value, map }: { value?: unknown; map: Record<string, string> }) {
-  return <>{map[String(value ?? '')] ?? String(value ?? '')}</>;
+function RuleType({ value }: RuleTypeProps) {
+  return <DictSelect value={value as string} readonly catalogCode="RULE_TYPE" />;
 }
 
-function RuleOperation({
-  row,
-  topUnit,
-  onReload,
-  onRemove,
-}: {
-  row?: RuleRow;
-  topUnit: string;
-  onReload: () => Promise<void>;
-  onRemove: (row: RuleRow) => Promise<void>;
-}) {
+function RuleOperation({ row, topUnit, onReload, onRemove }: RuleOperationProps) {
   if (!row) return null;
 
   return topUnit === row.topUnit ? (

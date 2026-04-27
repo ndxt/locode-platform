@@ -106,10 +106,13 @@ export default function ApplicationPage() {
 }
 
 function ApplicationLogo({ value }: { value?: unknown }) {
+  const logoFileId = String(value ?? '');
+  const logoSrc = logoFileId ? fileApi.preview(logoFileId) : getImgUrl('centit_icon.png');
+
   return (
     <Image
       preview={false}
-      src={fileApi.preview(String(value ?? ''))}
+      src={logoSrc}
       fallback={getImgUrl('centit_icon.png')}
       style={{ maxHeight: 30, width: 'auto' }}
     />
@@ -129,9 +132,9 @@ function ApplicationName({
 
   return (
     <Tooltip title="运行" placement="left">
-      <button className="application_page__link" type="button" onClick={() => onPreview(row)}>
+      <div className="to" onClick={() => onPreview(row)}>
         {String(value ?? '')}
-      </button>
+      </div>
     </Tooltip>
   );
 }

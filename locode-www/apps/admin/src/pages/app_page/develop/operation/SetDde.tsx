@@ -80,7 +80,7 @@ export default function SetDde({ row, onOk }: SetDdeProps) {
       )}
       <Form
         ref={formRef}
-        items={developDdeItems.setDdeItems}
+        items={developDdeItems.setDdeItems(appInfo)}
         data={formData}
         disabled={loading}
         labelCol={{ span: 5 }}

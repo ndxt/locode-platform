@@ -12,6 +12,10 @@ export default function ImportApp({ onOk }: ImportAppProps) {
   const appInfo = useStore((state) => state.appInfo);
   const [formData, setFormData] = useState<Record<string, unknown>>({});
 
+  const uploadOk = (file: Record<string, unknown>): void => {
+    setFormData((prev) => ({ ...prev, zipFilePath: String(file.fileId ?? '') }));
+  };
+
   const submit = async (): Promise<boolean> => {
     await formRef.current?.validate();
     const response = await versionApi.upload(formData);
@@ -46,7 +50,10 @@ export default function ImportApp({ onOk }: ImportAppProps) {
       </Button>
       <Form
         ref={formRef}
-        items={settingItems.importAppItems}
+        items={settingItems.importAppItems({
+          applicationId: appInfo.applicationId,
+          uploadOk,
+        })}
         data={formData}
         labelCol={{ span: 4 }}
         onChange={setFormData}

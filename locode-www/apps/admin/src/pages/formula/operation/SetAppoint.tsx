@@ -1,4 +1,4 @@
-import { Button, Select } from 'antd';
+import { Button } from 'antd';
 import { useRef, useState } from 'react';
 import { type FormRef, Form, Modal } from '@/components';
 import { appointTitle, setAppointItems } from '../form_items';
@@ -37,18 +37,9 @@ export default function SetAppoint({ type, value = [], onOk }: SetAppointProps) 
         ref={formRef}
         items={setAppointItems(type)}
         data={formData}
-        labelCol={{ span: 3 }}
+        labelCol={{ span: 2 }}
         onChange={setFormData}
-      >
-        <Select
-          key="value"
-          mode="tags"
-          allowClear
-          tokenSeparators={[',', '，']}
-          placeholder={`请输入${appointTitle[type]}编码`}
-          style={{ width: 420 }}
-        />
-      </Form>
+      />
     </Modal>
   );
 }

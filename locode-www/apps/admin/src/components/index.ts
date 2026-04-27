@@ -1,5 +1,4 @@
 import './style.less';
-import './meta_data/style.less';
 
 export type {
   FormRef,
@@ -34,13 +33,3 @@ export { default as TreeSelect } from './TreeSelect';
 export { default as UnitSelect } from './UnitSelect';
 export { default as Upload } from './Upload';
 export { default as UserSelect } from './UserSelect';
-export { default as ResetTable } from './meta_data/resetTable';
-export { default as UpdateMetadata } from './meta_data/updateMetadata';
-export { default as UpdateTable } from './meta_data/updateTable';
-export { default as SetExpression } from './meta_data/operation/SetExpression';
-export { default as SetFieldCode } from './meta_data/operation/SetFieldCode';
-export { default as SetFieldData } from './meta_data/operation/SetFieldData';
-export { default as SetFieldIndex } from './meta_data/operation/SetFieldIndex';
-export { default as SetFieldInfo } from './meta_data/operation/SetFieldInfo';
-export { default as SetFieldList } from './meta_data/operation/SetFieldList';
-export { default as SetFieldRel } from './meta_data/operation/SetFieldRel';

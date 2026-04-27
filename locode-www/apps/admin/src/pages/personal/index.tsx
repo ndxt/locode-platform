@@ -32,9 +32,9 @@ import './style.less';
 import type { OrgOperateProps, PersonalRow } from './types';
 
 const orgTabs = [
-  { key: 'O', tab: '机构/组织/团队' },
-  { key: 'U', tab: '待审核租户' },
-  { key: 'T', tab: '待确认租户' },
+  { key: 'O', label: '机构/组织/团队' },
+  { key: 'U', label: '待审核租户' },
+  { key: 'T', label: '待确认租户' },
 ];
 
 export default function PersonalPage() {
@@ -130,7 +130,7 @@ export default function PersonalPage() {
       </div>
       <div className="user-header">
         <div className="avatar-wrapper">
-          <Avatar size={80} src={avatarUrl} icon={<UserOutlined />} />
+          <Avatar size={80} {...(avatarUrl ? { src: avatarUrl } : {})} icon={<UserOutlined />} />
           <Upload
             beforeUpload={(file) => {
               if (!file.type.startsWith('image/')) {
@@ -188,31 +188,58 @@ export default function PersonalPage() {
           </Upload>
         </div>
         <div className="user-info">
-          <Descriptions size="small">
-            <Descriptions.Item label="姓名">{String(info.userName ?? '')}</Descriptions.Item>
-            <Descriptions.Item label="性别">{sexText}</Descriptions.Item>
-            <Descriptions.Item label="生日">
-              {info.userBirthday ? String(info.userBirthday).substring(0, 10) : '暂无'}
-            </Descriptions.Item>
-            <Descriptions.Item label="手机">
-              {String(info.phoneNumber ?? '暂无')}
-              <SetPhone userInfo={info} onOk={() => void refreshUser()} />
-            </Descriptions.Item>
-            <Descriptions.Item label="邮箱">
-              {String(info.emailId ?? '暂无')}
-              <SetEmail userInfo={info} onOk={() => void refreshUser()} />
-            </Descriptions.Item>
-            <Descriptions.Item label="密码">
-              ******
-              <SetPassword userInfo={info} />
-            </Descriptions.Item>
-            <Descriptions.Item label="描述" span={2}>
-              {String(info.userDesc ?? '暂无')}
-            </Descriptions.Item>
-            <Descriptions.Item>
-              <SetInfo userInfo={info} onOk={() => void refreshUser()} />
-            </Descriptions.Item>
-          </Descriptions>
+          <Descriptions
+            size="small"
+            items={[
+              { key: 'userName', label: '姓名', children: String(info.userName ?? '') },
+              { key: 'userSex', label: '性别', children: sexText },
+              {
+                key: 'userBirthday',
+                label: '生日',
+                children: info.userBirthday ? String(info.userBirthday).substring(0, 10) : '暂无',
+              },
+              {
+                key: 'phoneNumber',
+                label: '手机',
+                children: (
+                  <>
+                    {String(info.phoneNumber ?? '暂无')}
+                    <SetPhone userInfo={info} onOk={() => void refreshUser()} />
+                  </>
+                ),
+              },
+              {
+                key: 'emailId',
+                label: '邮箱',
+                children: (
+                  <>
+                    {String(info.emailId ?? '暂无')}
+                    <SetEmail userInfo={info} onOk={() => void refreshUser()} />
+                  </>
+                ),
+              },
+              {
+                key: 'password',
+                label: '密码',
+                children: (
+                  <>
+                    ******
+                    <SetPassword userInfo={info} />
+                  </>
+                ),
+              },
+              {
+                key: 'userDesc',
+                label: '描述',
+                span: 2,
+                children: String(info.userDesc ?? '暂无'),
+              },
+              {
+                key: 'operation',
+                children: <SetInfo userInfo={info} onOk={() => void refreshUser()} />,
+              },
+            ]}
+          />
         </div>
       </div>
       <Card

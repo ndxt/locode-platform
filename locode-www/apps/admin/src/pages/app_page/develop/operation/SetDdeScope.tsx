@@ -4,12 +4,14 @@ import { useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { ddeScopeApi } from '@/api';
 import { type FormRef, Form, Modal } from '@/components';
+import { useStore } from '@/store';
 import { developDdeItems } from '../../form_items';
 import type { SetDdeScopeProps } from '../../types';
 
 export default function SetDdeScope({ row, onOk }: SetDdeScopeProps) {
   const formRef = useRef<FormRef>(null);
   const [searchParams] = useSearchParams();
+  const appInfo = useStore((state) => state.appInfo);
   const moduleId = searchParams.get('moduleId') || '';
   const [loading, setLoading] = useState(false);
   const [formData, setFormData] = useState<Record<string, unknown>>({});
@@ -55,7 +57,7 @@ export default function SetDdeScope({ row, onOk }: SetDdeScopeProps) {
       )}
       <Form
         ref={formRef}
-        items={developDdeItems.setDdeScopeItems}
+        items={developDdeItems.setDdeScopeItems(appInfo)}
         data={formData}
         disabled={loading}
         labelCol={{ span: 4 }}

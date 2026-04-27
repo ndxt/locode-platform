@@ -47,7 +47,7 @@ export default function TransferTenant({ row, onOk }: TransferTenantProps) {
       </Button>
       <Form
         ref={formRef}
-        items={transferTenantItems}
+        items={transferTenantItems([String(info.userCode ?? '')])}
         data={formData}
         labelCol={{ span: 5 }}
         onChange={setFormData}

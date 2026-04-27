@@ -5,8 +5,9 @@ import { resolveUserInfo, useStore } from '@/store';
 import SetDict from '@/pages/dict/operation/SetDict';
 import { settingDictColumns } from '../columns';
 import { settingItems } from '../form_items';
+import type { CatalogTypeProps, DictOperationProps, ResourceSettingProps } from '../types';
 
-export default function DictSetting() {
+export default function DictSetting({ onDispense }: ResourceSettingProps) {
   const tableRef = useRef<TableRef>(null);
   const userInfo = useStore((state) => state.userInfo);
   const appInfo = useStore((state) => state.appInfo);
@@ -38,7 +39,16 @@ export default function DictSetting() {
         onChange={setParams}
         onFinish={() => void reload()}
       >
-        <SetDict key="operation" onOk={() => void reload()} />
+        <SetDict
+          key="operation"
+          onOk={(row) =>
+            onDispense({
+              resourceId: row?.catalogCode,
+              resourceType: '2',
+              reload,
+            })
+          }
+        />
       </Form>
       <Table ref={tableRef} query={appApi.listDictionaries} columns={settingDictColumns}>
         <CatalogType key="catalogType" />
@@ -48,17 +58,11 @@ export default function DictSetting() {
   );
 }
 
-function CatalogType({ value }: { value?: unknown }) {
+function CatalogType({ value }: CatalogTypeProps) {
   return <>{value === 'L' ? '列表' : '树型'}</>;
 }
 
-function DictOperation({
-  row,
-  onReload,
-}: {
-  row?: Record<string, unknown>;
-  onReload: () => Promise<void>;
-}) {
+function DictOperation({ row, onReload }: DictOperationProps) {
   if (!row) return null;
 
   return <SetDict row={row as any} onOk={() => void onReload()} />;

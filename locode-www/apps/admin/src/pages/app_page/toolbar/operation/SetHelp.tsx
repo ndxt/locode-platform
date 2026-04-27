@@ -1,5 +1,5 @@
 import { EditOutlined } from '@ant-design/icons';
-import { Button, TreeSelect, message } from 'antd';
+import { Button, message } from 'antd';
 import { useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { helpApi } from '@/api';
@@ -85,21 +85,11 @@ export default function SetHelp({ row, parent, treeData = [], onOk }: SetHelpPro
       )}
       <Form
         ref={formRef}
-        items={toolbarItems.setHelpItems}
+        items={toolbarItems.setHelpItems(options)}
         data={formData}
         labelCol={{ span: 5 }}
         onChange={setFormData}
-      >
-        <TreeSelect
-          key="parentDocId"
-          allowClear
-          showSearch
-          treeDefaultExpandAll
-          treeData={options}
-          fieldNames={{ value: 'docId', label: 'docTitle' }}
-          treeNodeFilterProp="docTitle"
-        />
-      </Form>
+      />
     </Modal>
   );
 }

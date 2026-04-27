@@ -8,7 +8,7 @@ import { dictColumns } from './columns';
 import { reloadDictItems } from './form_items';
 import SetDict from './operation/SetDict';
 import './style.less';
-import type { DictRow, DictSearchParams } from './types';
+import type { DictOperationProps, DictRow, DictSearchParams, DictTypeProps } from './types';
 
 export default function DictPage() {
   const tableRef = useRef<TableRef>(null);
@@ -52,7 +52,7 @@ export default function DictPage() {
       <div className="dict_page__toolbar">
         <Form
           layout="inline"
-          items={reloadDictItems}
+          items={reloadDictItems(() => void reload())}
           data={params}
           onChange={setParams}
           onFinish={() => void reload()}
@@ -68,19 +68,11 @@ export default function DictPage() {
   );
 }
 
-function DictType({ value }: { value?: unknown }) {
+function DictType({ value }: DictTypeProps) {
   return <>{value === 'L' ? '列表' : '树型'}</>;
 }
 
-function DictOperation({
-  row,
-  onReload,
-  onRemove,
-}: {
-  row?: DictRow;
-  onReload: () => Promise<void>;
-  onRemove: (row: DictRow) => Promise<void>;
-}) {
+function DictOperation({ row, onReload, onRemove }: DictOperationProps) {
   if (!row) return null;
 
   return (

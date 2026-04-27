@@ -10,6 +10,7 @@ import {
   Spin,
   Tooltip,
   message,
+  type MenuProps,
 } from 'antd';
 import { forwardRef, useImperativeHandle, useMemo, useState } from 'react';
 import { fileApi, folderApi, libraryApi } from '@/api';
@@ -20,6 +21,10 @@ import type { FileIconProps, FileNode, ToolbarPanelRef } from '../types';
 import GetFileDetail from './operation/GetFileDetail';
 import SetFolder from './operation/SetFolder';
 import UploadFile from './operation/UploadFile';
+
+const stopDropdownClick: NonNullable<MenuProps['onClick']> = ({ domEvent }) => {
+  domEvent.stopPropagation();
+};
 
 const File = forwardRef<ToolbarPanelRef>(function File(_, ref) {
   const appInfo = useStore((state) => state.appInfo);
@@ -167,9 +172,9 @@ const File = forwardRef<ToolbarPanelRef>(function File(_, ref) {
     <Drawer
       title={String(appInfo.appName ?? '') || '文件库'}
       placement="right"
-      width={500}
+      size={500}
       closable={false}
-      maskStyle={{ background: 'transparent' }}
+      styles={{ mask: { background: 'transparent' } }}
       className={themeDark ? 'app_toolbar_drawer useDark' : 'app_toolbar_drawer'}
       open={visible}
       onClose={() => setVisible(false)}
@@ -214,11 +219,16 @@ const File = forwardRef<ToolbarPanelRef>(function File(_, ref) {
           <Spin className="center" />
         ) : list.length ? (
           <ul>
-            {list.map((item) => (
-              <li key={String(item.folderId || item.fileId)} onClick={() => void to(item)}>
+            {list.map((item, index) => (
+              <li
+                key={`${item.folderId ? 'folder' : 'file'}-${String(item.folderId || item.fileId || index)}-${index}`}
+                onClick={() => void to(item)}
+                onContextMenu={(event) => event.stopPropagation()}
+              >
                 <Dropdown
                   trigger={['contextMenu']}
                   menu={{
+                    onClick: stopDropdownClick,
                     items: item.fileId
                       ? [
                           {
@@ -228,7 +238,11 @@ const File = forwardRef<ToolbarPanelRef>(function File(_, ref) {
                           {
                             key: 'download',
                             label: (
-                              <a download href={fileApi.downloadFile(String(item.fileId ?? ''))}>
+                              <a
+                                download
+                                href={fileApi.downloadFile(String(item.fileId ?? ''))}
+                                onClick={(event) => event.stopPropagation()}
+                              >
                                 下载
                               </a>
                             ),
@@ -254,7 +268,16 @@ const File = forwardRef<ToolbarPanelRef>(function File(_, ref) {
                           },
                           {
                             key: 'download',
-                            label: <span onClick={() => downloadZip(item)}>打包下载</span>,
+                            label: (
+                              <span
+                                onClick={(event) => {
+                                  event.stopPropagation();
+                                  downloadZip(item);
+                                }}
+                              >
+                                打包下载
+                              </span>
+                            ),
                           },
                           { type: 'divider' },
                           {

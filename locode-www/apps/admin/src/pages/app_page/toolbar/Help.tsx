@@ -89,9 +89,9 @@ const Help = forwardRef<ToolbarPanelRef>(function Help(_, ref) {
     <Drawer
       title={String(appInfo.appName ?? '') || '帮助文档'}
       placement="right"
-      width={1200}
+      size={1200}
       closable={false}
-      maskStyle={{ background: 'transparent' }}
+      styles={{ mask: { background: 'transparent' } }}
       className="app_toolbar_drawer help_drawer"
       open={visible}
       onClose={() => setVisible(false)}

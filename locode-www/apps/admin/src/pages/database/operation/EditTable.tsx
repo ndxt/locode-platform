@@ -2,25 +2,31 @@ import { EditOutlined } from '@ant-design/icons';
 import { message } from 'antd';
 import { useRef, useState } from 'react';
 import { metaApi } from '@/api';
-import { type FormRef, Form, Modal } from '@/components';
-import { editTableItems } from '../form_items';
-import type { EditTableProps } from '../types';
+import { Modal } from '@/components';
+import type { EditTableProps, MetaDataPanelRef } from '../types';
+import UpdateTable from './UpdateTable';
 
 export default function EditTable({ row, onOk }: EditTableProps) {
-  const formRef = useRef<FormRef>(null);
+  const updateTableRef = useRef<MetaDataPanelRef>(null);
+  const [loading, setLoading] = useState(false);
   const [formData, setFormData] = useState<Record<string, unknown>>({});
 
   const submit = async (): Promise<boolean> => {
-    await formRef.current?.validate();
-    const response = await metaApi.setTable(formData);
-    const payload = response?.data as { code?: number; message?: string } | undefined;
-    if (payload?.code === 0) {
-      message.success('保存成功');
-      onOk?.();
-      return true;
+    try {
+      await updateTableRef.current?.Form?.()?.validateFields();
+      setLoading(true);
+      const response = await metaApi.setTable(formData);
+      const payload = response?.data as { code?: number; message?: string } | undefined;
+      if (payload?.code === 0) {
+        message.success('保存成功');
+        onOk?.();
+        return true;
+      }
+      message.error(payload?.message || '保存失败');
+      return false;
+    } finally {
+      setLoading(false);
     }
-    message.error(payload?.message || '保存失败');
-    return false;
   };
 
   return (
@@ -36,16 +42,13 @@ export default function EditTable({ row, onOk }: EditTableProps) {
         read();
       }}
       submit={submit}
-      close={() => formRef.current?.reset()}
+      close={() => {
+        updateTableRef.current?.Form?.()?.resetFields();
+        setLoading(false);
+      }}
     >
       <EditOutlined key="trigger" className="blue" />
-      <Form
-        ref={formRef}
-        items={editTableItems}
-        data={formData}
-        labelCol={{ span: 5 }}
-        onChange={setFormData}
-      />
+      <UpdateTable ref={updateTableRef} loading={loading} formData={formData} />
     </Modal>
   );
 }

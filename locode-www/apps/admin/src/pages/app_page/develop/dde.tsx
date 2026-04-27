@@ -1,7 +1,7 @@
 import { DeleteOutlined, SendOutlined } from '@ant-design/icons';
 import { Popconfirm, Space, Tag, Tooltip, message } from 'antd';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useParams, useSearchParams } from 'react-router-dom';
+import { useSearchParams } from 'react-router-dom';
 import { ddeApi } from '@/api';
 import { type TableRef, Form, Table } from '@/components';
 import { useStore } from '@/store';
@@ -31,10 +31,9 @@ const fallbackTaskType: Record<string, string> = {
 
 export default function DdeList() {
   const tableRef = useRef<TableRef>(null);
-  const { applicationId = '' } = useParams();
   const [searchParams] = useSearchParams();
   const dict = useStore((state) => state.dict);
-  const moduleId = searchParams.get('moduleId') || applicationId;
+  const moduleId = searchParams.get('moduleId') || '';
   const [params, setParams] = useState<Record<string, unknown>>({});
 
   const taskTypeText = useMemo(

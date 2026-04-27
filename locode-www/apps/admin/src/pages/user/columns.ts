@@ -1,17 +1,17 @@
 export const systemUserColumns = [
-  { title: '姓名', dataIndex: 'userName' },
-  { title: '登录名', dataIndex: 'loginName' },
-  { title: '手机', dataIndex: 'phoneNumber' },
+  { title: '姓名', dataIndex: 'userName', align: 'center', sorter: true },
+  { title: '登录名', dataIndex: 'loginName', align: 'center', sorter: true },
+  { title: '手机', dataIndex: 'phoneNumber', align: 'center' },
   { title: '邮箱', dataIndex: 'emailId' },
-  { title: '操作', dataIndex: 'operation', width: 120 },
+  { title: '操作', dataIndex: 'operation', width: 110 },
 ];
 
 export const systemUserWaitColumns = [
-  { title: '用户ID', dataIndex: 'userCode' },
-  { title: '姓名', dataIndex: 'userName' },
-  { title: '登录名', dataIndex: 'loginName' },
+  { title: '用户ID', dataIndex: 'userCode', align: 'center', sorter: true },
+  { title: '姓名', dataIndex: 'userName', align: 'center', sorter: true },
+  { title: '登录名', dataIndex: 'loginName', align: 'center' },
   { title: '部门', dataIndex: 'unitName' },
-  { title: '操作', dataIndex: 'operation', width: 110 },
+  { title: '操作', dataIndex: 'operation', width: 50 },
 ];
 
 export const userUnitColumns = [

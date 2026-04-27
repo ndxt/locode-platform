@@ -1,18 +1,32 @@
 import { Input } from 'antd';
+import Modal from './Modal';
+import MonacoEditor from './MonacoEditor';
 import type { CodeEditorProps } from './types';
 
 export default function CodeEditor({
   value = '',
+  language = 'javascript',
   readonly = false,
-  height = 260,
+  height = 400,
+  style,
   onChange,
 }: CodeEditorProps) {
   return (
-    <Input.TextArea
-      value={value}
-      readOnly={readonly}
-      style={{ height, fontFamily: 'Consolas, monospace' }}
-      onChange={(event) => onChange?.(event.target.value)}
-    />
+    <Modal title="编辑数据" width={800} footer={null}>
+      <Input.TextArea
+        key="trigger"
+        value={value}
+        readOnly
+        rows={3}
+        style={{ fontFamily: 'Consolas, monospace', ...style }}
+      />
+      <MonacoEditor
+        value={value}
+        language={language}
+        readonly={readonly}
+        height={height}
+        {...(onChange ? { onChange } : {})}
+      />
+    </Modal>
   );
 }

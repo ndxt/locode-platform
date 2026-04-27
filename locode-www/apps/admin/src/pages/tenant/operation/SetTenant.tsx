@@ -9,6 +9,10 @@ export default function SetTenant({ onOk }: SetTenantProps) {
   const formRef = useRef<FormRef>(null);
   const [formData, setFormData] = useState<TenantRow>({});
 
+  const uploadOk = (file: Record<string, unknown>): void => {
+    setFormData((prev) => ({ ...prev, logoFileId: String(file.fileId ?? '') }));
+  };
+
   const submit = async (): Promise<boolean> => {
     await formRef.current?.validate();
     const response = await tenantApi.add(formData);
@@ -38,7 +42,7 @@ export default function SetTenant({ onOk }: SetTenantProps) {
       </Button>
       <Form
         ref={formRef}
-        items={setTenantItems}
+        items={setTenantItems(uploadOk)}
         data={formData}
         labelCol={{ span: 5 }}
         onChange={setFormData}

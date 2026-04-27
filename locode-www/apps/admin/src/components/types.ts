@@ -8,7 +8,7 @@ import type {
   TreeSelectProps,
   UploadProps,
 } from 'antd';
-import type { ComponentType, ReactNode } from 'react';
+import type { ComponentType, CSSProperties, ReactNode } from 'react';
 
 export type FormRef = {
   form: FormInstance;
@@ -53,6 +53,8 @@ export type TableChildProps = {
   index?: number;
 };
 
+export type TableSelectionChange = (keys: Array<string | number>, rows: TableRow[]) => void;
+
 export type SmartTableProps = {
   columns?: Array<Record<string, unknown>>;
   query?: (params: Record<string, unknown>) => Promise<unknown>;
@@ -61,9 +63,10 @@ export type SmartTableProps = {
   useOrder?: boolean;
   banOperation?: boolean;
   children?: ReactNode;
+  scroll?: TableProps<Record<string, unknown>>['scroll'] | false;
 } & Omit<
   TableProps<Record<string, unknown>>,
-  'children' | 'columns' | 'dataSource' | 'onChange' | 'rowSelection'
+  'children' | 'columns' | 'dataSource' | 'onChange' | 'rowSelection' | 'scroll'
 >;
 
 export type ModalRef = {
@@ -80,7 +83,7 @@ export type SmartModalProps = {
   children?: ReactNode;
 } & Omit<
   ModalProps,
-  'children' | 'confirmLoading' | 'onCancel' | 'onOk' | 'open' | 'title' | 'footer'
+  'bodyStyle' | 'children' | 'confirmLoading' | 'onCancel' | 'onOk' | 'open' | 'title' | 'footer'
 > & {
     title?: ModalProps['title'];
     footer?: ModalProps['footer'];
@@ -196,6 +199,8 @@ export type CodeEditorProps = {
   language?: string;
   readonly?: boolean;
   height?: number | string;
+  className?: string;
+  style?: CSSProperties;
   onChange?: (value: string) => void;
 };
 

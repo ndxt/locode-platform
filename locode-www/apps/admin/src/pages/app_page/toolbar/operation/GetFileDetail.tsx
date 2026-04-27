@@ -37,24 +37,38 @@ export default function GetFileDetail({ row, path = [] }: GetFileDetailProps) {
       }}
     >
       <span key="trigger">详情</span>
-      <Descriptions column={2} labelStyle={{ width: 80 }}>
-        <Descriptions.Item label="应用名称">{String(appInfo.appName ?? '')}</Descriptions.Item>
-        <Descriptions.Item label="文件路径">{String(info.path ?? '')}</Descriptions.Item>
-        <Descriptions.Item label="文件ID">{String(info.fileId ?? '')}</Descriptions.Item>
-        <Descriptions.Item label="文件名">{String(info.fileName ?? '')}</Descriptions.Item>
-        <Descriptions.Item label="文件大小">
-          {`${(Number(info.fileSize ?? 0) / 1024).toFixed(0)}KB`}
-        </Descriptions.Item>
-        <Descriptions.Item label="文件类型">{String(info.fileType ?? '')}</Descriptions.Item>
-        <Descriptions.Item label="文件状态">
-          <Tag variant="filled" color={state.color}>
-            {state.text}
-          </Tag>
-        </Descriptions.Item>
-        <Descriptions.Item label="创建时间">{String(info.createTime ?? '')}</Descriptions.Item>
-        <Descriptions.Item label="MD5">{String(info.fileMd5 ?? '')}</Descriptions.Item>
-        <Descriptions.Item label="下载次数">{String(info.downloadTimes ?? '')}</Descriptions.Item>
-      </Descriptions>
+      <Descriptions
+        column={2}
+        styles={{ label: { width: 80 } }}
+        items={[
+          { key: 'appName', label: '应用名称', children: String(appInfo.appName ?? '') },
+          { key: 'path', label: '文件路径', children: String(info.path ?? '') },
+          { key: 'fileId', label: '文件ID', children: String(info.fileId ?? '') },
+          { key: 'fileName', label: '文件名', children: String(info.fileName ?? '') },
+          {
+            key: 'fileSize',
+            label: '文件大小',
+            children: `${(Number(info.fileSize ?? 0) / 1024).toFixed(0)}KB`,
+          },
+          { key: 'fileType', label: '文件类型', children: String(info.fileType ?? '') },
+          {
+            key: 'fileState',
+            label: '文件状态',
+            children: (
+              <Tag variant="filled" color={state.color}>
+                {state.text}
+              </Tag>
+            ),
+          },
+          { key: 'createTime', label: '创建时间', children: String(info.createTime ?? '') },
+          { key: 'fileMd5', label: 'MD5', children: String(info.fileMd5 ?? '') },
+          {
+            key: 'downloadTimes',
+            label: '下载次数',
+            children: String(info.downloadTimes ?? ''),
+          },
+        ]}
+      />
     </Modal>
   );
 }

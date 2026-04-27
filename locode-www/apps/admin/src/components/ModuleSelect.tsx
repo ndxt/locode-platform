@@ -93,7 +93,7 @@ export default function ModuleSelect({
       treeDefaultExpandAll
       treeNodeFilterProp="moduleName"
       fieldNames={{ value: 'moduleId', label: 'moduleName' }}
-      dropdownStyle={{ minWidth: 300, maxHeight: 300, overflow: 'auto' }}
+      styles={{ popup: { root: { minWidth: 300, maxHeight: 300, overflow: 'auto' } } }}
       {...props}
       value={value}
       treeData={treeData}

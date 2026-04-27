@@ -41,7 +41,7 @@ export default function RemoveTenant({ row }: RemoveTenantProps) {
       </Button>
       <Alert
         showIcon
-        message="注销当前租户"
+        title="注销当前租户"
         description="一旦注销租户成功，就无法挽回，请确认是否进行注销操作？"
         type="error"
         icon={<ExclamationCircleOutlined />}

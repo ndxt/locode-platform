@@ -4,13 +4,12 @@ import { forwardRef, useEffect, useImperativeHandle, useRef, useState } from 're
 import { type FormRef, Form } from '@/components';
 import { resolveUserInfo, useStore } from '@/store';
 import { translate } from '@/utils';
-import { resetTableItems } from './form_items';
-import SetFieldCode from './operation/SetFieldCode';
-import SetFieldIndex from './operation/SetFieldIndex';
-import SetFieldList from './operation/SetFieldList';
-import './style.less';
-import type { MetaDataPanelProps, MetaDataPanelRef } from './types';
-import { ensureMetadataJson } from './utils';
+import { resetTableItems } from '../form_items';
+import type { MetaDataPanelProps, MetaDataPanelRef } from '../types';
+import { ensureMetadataJson } from '../utils';
+import SetFieldCode from './SetFieldCode';
+import SetFieldIndex from './SetFieldIndex';
+import SetFieldList from './SetFieldList';
 
 const ResetTable = forwardRef<MetaDataPanelRef, MetaDataPanelProps>(function ResetTable(
   { loading = false, formData = {} },

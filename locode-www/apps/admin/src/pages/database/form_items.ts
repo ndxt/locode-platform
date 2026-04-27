@@ -1,10 +1,13 @@
 import type { FormItemConfig } from '@/components/types';
+import type { MetadataItemsContext } from './types';
 
-export const serviceTypeOptions = [
-  { value: 'D', label: '数据库' },
-  { value: 'H', label: 'HTTP服务' },
-  { value: 'S', label: 'SOAP服务' },
-];
+const dataService = (readonly = true) => ({
+  key: 'serviceId',
+  label: '资源库',
+  type: 'ResourceSelect',
+  validate: !readonly,
+  property: { readonly },
+});
 
 export const reloadDatabaseItems = (reload: () => void): FormItemConfig[] => [
   {
@@ -16,10 +19,9 @@ export const reloadDatabaseItems = (reload: () => void): FormItemConfig[] => [
   {
     key: 'serviceType',
     label: '类型',
-    type: 'Select',
+    type: 'DictSelect',
     property: {
-      allowClear: true,
-      options: serviceTypeOptions,
+      catalogCode: 'serviceType',
       onChange: reload,
       style: { width: 180 },
     },
@@ -27,19 +29,19 @@ export const reloadDatabaseItems = (reload: () => void): FormItemConfig[] => [
   {
     key: 'applicationId',
     label: '所属应用',
-    type: 'Input',
-    property: { allowClear: true, style: { width: 180 }, onPressEnter: reload },
+    type: 'PageSelect',
+    property: { onChange: reload, style: { width: 180 } },
   },
   { key: 'button', type: 'Button', property: { className: 'blue', htmlType: 'submit' } },
 ];
 
-export const setDatabaseItems: FormItemConfig[] = [
+export const setDatabaseItems = (changeType: (value: unknown) => void): FormItemConfig[] => [
   {
     key: 'serviceType',
     label: '类型',
-    type: 'Select',
+    type: 'DictSelect',
     validate: true,
-    property: { options: serviceTypeOptions },
+    property: { catalogCode: 'serviceType', onChange: changeType },
   },
   { key: 'serviceName', label: '名称', type: 'Input', validate: true },
   {
@@ -64,15 +66,10 @@ export const setUrlItems = (changeType: (value: unknown) => void): FormItemConfi
   {
     key: 'resourceType',
     label: '类型',
-    type: 'Select',
+    type: 'DictSelect',
     validate: true,
     property: {
-      options: [
-        { value: 'MySql', label: 'MySql' },
-        { value: 'Oracle', label: 'Oracle' },
-        { value: 'PostgreSql', label: 'PostgreSql' },
-        { value: 'SqlServer', label: 'SqlServer' },
-      ],
+      catalogCode: 'databaseType',
       onChange: changeType,
     },
   },
@@ -176,8 +173,10 @@ export const setTableAttrItems: FormItemConfig[] = [
 ];
 
 export const setTableFieldItems = (useBatch = false): FormItemConfig[] => [
-  { key: 'serviceName', label: '资源库', readonly: true },
-  ...(useBatch ? [{ key: 'tables', label: '已选表' } as FormItemConfig] : []),
+  { key: 'serviceName', label: '资源库', readonly: true, attrs: { className: 'full-width', labelCol: { span: 3 } } },
+  ...(useBatch
+    ? [{ key: 'tables', label: '已选表', attrs: { className: 'full-width', labelCol: { span: 3 } } } as FormItemConfig]
+    : []),
   {
     key: 'fieldLabelName',
     label: '名称',
@@ -195,16 +194,9 @@ export const setTableFieldItems = (useBatch = false): FormItemConfig[] => [
   {
     key: 'fieldType',
     label: '类型',
-    type: 'Select',
+    type: 'DictSelect',
     validate: true,
-    property: {
-      options: [
-        { value: 'S', label: '字符串' },
-        { value: 'N', label: '数字' },
-        { value: 'D', label: '日期' },
-        { value: 'B', label: '布尔' },
-      ],
-    },
+    property: { catalogCode: 'fieldType' },
   },
   { key: 'columnLength', label: '长度', type: 'InputNumber', property: { min: 1 } },
   { key: 'scale', label: '精度', type: 'InputNumber', property: { min: 1 } },
@@ -227,32 +219,181 @@ export const delTableFieldItems: FormItemConfig[] = [
 ];
 
 export const setRollbackItems = (
+  formData: Record<string, unknown>,
   tableOptions: Array<Record<string, unknown>> = [],
 ): FormItemConfig[] => [
-  { key: 'serviceName', label: '资源库', readonly: true },
-  {
-    key: 'tableMode',
-    label: '方式',
-    type: 'RadioGroup',
-    validate: true,
-    property: {
-      options: [
-        { value: '1', label: '全部' },
-        { value: '2', label: '可选' },
-      ],
+    { key: 'serviceName', label: '资源库', readonly: true },
+    {
+      key: 'tableMode',
+      label: '方式',
+      type: 'RadioGroup',
+      validate: true,
+      property: {
+        options: [
+          { value: '1', label: '全部' },
+          { value: '2', label: '可选' },
+        ],
+      },
     },
-  },
+    ...(formData.tableMode === '2'
+      ? [
+        {
+          key: 'tableType',
+          label: '类型',
+          type: 'RadioGroup',
+          validate: true,
+          property: {
+            options: [
+              { value: 'T', label: '表' },
+              { value: 'V', label: '视图' },
+              { value: 'Z', label: '已删除' },
+            ],
+          },
+        },
+        {
+          key: 'tables',
+          label: '数据',
+          type: 'Select',
+          validate: true,
+          property: {
+            allowClear: true,
+            showSearch: true,
+            mode: 'multiple',
+            optionFilterProp: 'label',
+            options: tableOptions,
+            style: { width: 350 },
+          },
+        },
+      ]
+      : []),
+  ];
+
+export const resetTableItems = ({ formData } = {} as MetadataItemsContext) => [
+  dataService(!['N', 'W'].includes(String(formData?.publishStatus ?? ''))),
+  { key: 'tableLabelName', label: '名称', type: 'Input', validate: true },
+  { key: 'tableName', label: '代码', type: 'Input', validate: true },
+  { key: 'tableComment', label: '描述', type: 'Textarea', property: { rows: 3 } },
+];
+
+export const updateTableItems = [
+  dataService(),
+  { key: 'tableName', label: '代码', readonly: true },
+  { key: 'tableLabelName', label: '名称', type: 'Input', validate: true },
+  { key: 'deleteTagField', label: '逻辑删除标识', type: 'Input' },
+  { key: 'checkVersionField', label: '更新版本标识', type: 'Input' },
+  { key: 'tableComment', label: '描述', type: 'Textarea', property: { rows: 3 } },
+];
+
+export const updateMetadataItems = ({ fieldOptions = [] } = {} as MetadataItemsContext) => [
+  dataService(),
+  { key: 'tableName', label: '代码', readonly: true },
+  { key: 'tableLabelName', label: '名称', readonly: true },
   {
-    key: 'tableNames',
-    label: '数据',
+    key: 'fields',
+    label: '表字段',
     type: 'Select',
-    property: {
-      allowClear: true,
-      showSearch: true,
-      mode: 'multiple',
-      optionFilterProp: 'label',
-      options: tableOptions,
-      style: { width: 350 },
-    },
+    property: { allowClear: true, showSearch: true, mode: 'multiple', options: fieldOptions },
   },
+];
+
+export const setFieldInfoItems = (
+  { useBatch, formData, onRuleChange, ruleParamsItems = [] } = {} as MetadataItemsContext,
+) => [
+    dataService(),
+    ...(useBatch
+      ? [
+        {
+          key: 'tables',
+          label: '已选表',
+          attrs: { className: 'full-width', labelCol: { span: 3 } },
+        },
+        {
+          key: 'columnName',
+          label: '代码',
+          type: 'Input',
+          validate: true,
+          attrs: { className: 'full-width', labelCol: { span: 3 } },
+        },
+      ]
+      : [
+        { key: 'columnName', label: '代码', readonly: true },
+        { key: 'fieldLabelName', label: '名称', type: 'Input', validate: true },
+        {
+          key: 'fieldType',
+          label: '类型',
+          type: 'DictSelect',
+          validate: true,
+          property: { catalogCode: 'fieldType' },
+        },
+      ]),
+    {
+      key: 'autoCreateRule',
+      label: '生成规则',
+      type: 'DictSelect',
+      property: { catalogCode: 'AUTO_RULE_TYPE' },
+    },
+    { key: 'autoCreateParam', label: '生成参数', type: 'Input' },
+    {
+      key: 'sensitiveType',
+      label: '脱敏操作',
+      type: 'DictSelect',
+      property: { catalogCode: 'SENSITIVE_TYPE' },
+    },
+    {
+      key: 'checkRuleId',
+      label: '校验规则',
+      type: 'RuleSelect',
+      property: { onChange: onRuleChange },
+    },
+    ...ruleParamsItems,
+    {
+      key: 'referenceType',
+      label: '引用类型',
+      type: 'DictSelect',
+      property: { catalogCode: 'QUOTE_TYPE' },
+    },
+    formData?.referenceType === '1'
+      ? { key: 'referenceData', label: '关联数据', type: 'DictListSelect' }
+      : {
+        key: 'referenceData',
+        label: '引用数据',
+        type: 'CodeEditor',
+        property: { style: { width: '255px', margin: '0 -5px' } },
+      },
+    { key: 'lazyFetch', label: '延迟加载', type: 'Switch' },
+    { key: 'mandatory', label: '必填', type: 'Switch' },
+    {
+      key: 'columnComment',
+      label: '描述',
+      type: 'Textarea',
+      attrs: { className: 'full-width', labelCol: { span: 3 } },
+      property: { rows: 3 },
+    },
+  ];
+
+export const setFieldRelItems = (
+  { tableOptions = [], changeTable } = {} as MetadataItemsContext,
+) => [
+    dataService(),
+    { key: 'parentTable', label: '引用表', readonly: true },
+    {
+      key: 'childTableId',
+      label: '被引用表',
+      type: 'Select',
+      validate: true,
+      property: {
+        showSearch: true,
+        options: tableOptions,
+        onChange: changeTable,
+        optionFilterProp: 'label',
+      },
+    },
+    { key: 'relationName', label: '引用名称', type: 'Input', validate: true },
+    { key: 'relationComment', label: '描述', type: 'Textarea', property: { rows: 3 } },
+  ];
+
+export const setFieldDataItems = ({ fieldItems = [] } = {} as MetadataItemsContext) => [
+  dataService(),
+  { key: 'tableLabel', label: '表', readonly: true },
+  ...fieldItems,
 ];

@@ -1,5 +1,5 @@
 import { DeleteOutlined } from '@ant-design/icons';
-import { Checkbox, Descriptions, Menu, Popconfirm, Space, Tabs, Tree, message } from 'antd';
+import { Checkbox, Descriptions, Menu, Popconfirm, Space, Spin, Tabs, Tree, message } from 'antd';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ddeApi, powerApi } from '@/api';
 import { Empty, Form, Table, type TableRef } from '@/components';
@@ -9,7 +9,13 @@ import { reloadRoleUserItems } from './form_items';
 import SetRole from './operation/SetRole';
 import SetRoleUser from './operation/SetRoleUser';
 import './style.less';
-import type { RolePowerNode, RoleRow, RoleUserRow } from './types';
+import type {
+  RoleMenuLabelProps,
+  RolePowerNode,
+  RoleRow,
+  RoleUserOperationProps,
+  RoleUserRow,
+} from './types';
 
 const roleTypes: Record<string, string> = {
   F: '系统内置的',
@@ -18,6 +24,11 @@ const roleTypes: Record<string, string> = {
   S: '业务系统角色',
   A: '虚拟的，代表全部，用于查询',
 };
+
+function readTreeKey(value: unknown, fallback: string): string {
+  const key = String(value ?? '').trim();
+  return key || fallback;
+}
 
 export default function RolePage() {
   const userTableRef = useRef<TableRef>(null);
@@ -97,12 +108,12 @@ export default function RolePage() {
     setSelected(nextSelected);
   };
 
-  const reloadRoles = async (): Promise<void> => {
+  const reloadRoles = async (nextHasRole = hasRole): Promise<void> => {
     if (!topUnit) return;
     setLoading(true);
     setSelected({});
     setCheckedKeys([]);
-    const response = await powerApi.listRole({ topUnit, hasRole });
+    const response = await powerApi.listRole({ topUnit, hasRole: nextHasRole });
     const payload = response?.data as { code?: number; data?: RoleRow[] } | undefined;
     const list = payload?.code === 0 ? (payload.data ?? []) : [];
     setRoles(list);
@@ -116,18 +127,21 @@ export default function RolePage() {
     if (!topUnit) return;
     const response = await ddeApi.apiTree(topUnit);
     const payload = response?.data as { code?: number; data?: RolePowerNode[] } | undefined;
-    const walk = (nodes: RolePowerNode[] = []): RolePowerNode[] =>
-      nodes.map((node) => {
-        const children =
-          (node.modules as RolePowerNode[] | undefined) ??
-          (node.optApis as RolePowerNode[] | undefined);
+    const walk = (nodes: RolePowerNode[] = [], parentKey = 'power'): RolePowerNode[] =>
+      nodes.map((node, index) => {
+        const { children: rawChildren, modules, optApis, ...nodeProps } = node;
+        const children = modules ?? optApis ?? rawChildren;
+        const key = readTreeKey(
+          node.optApiId ?? node.moduleId ?? node.applicationId ?? node.key,
+          `${parentKey}-${index}`,
+        );
         const nextNode: RolePowerNode = {
-          ...node,
+          ...nodeProps,
           checkable: !!node.optApiId,
-          key: String(node.optApiId ?? node.moduleId ?? node.applicationId ?? ''),
+          key,
           title: String(node.optName ?? node.moduleName ?? node.appName ?? ''),
         };
-        if (children?.length) nextNode.children = walk(children);
+        if (children?.length) nextNode.children = walk(children, key);
         return nextNode;
       });
     setPower(payload?.code === 0 ? walk(payload.data ?? []) : []);
@@ -201,13 +215,20 @@ export default function RolePage() {
     <div className="role_page panel_div">
       <div className="left">
         <div className="search">
-          <Checkbox checked={hasRole} onChange={(event) => setHasRole(event.target.checked)}>
+          <Checkbox
+            checked={hasRole}
+            onChange={(event) => {
+              const nextHasRole = event.target.checked;
+              setHasRole(nextHasRole);
+              void reloadRoles(nextHasRole);
+            }}
+          >
             仅显示有角色的应用
           </Checkbox>
           <SetRole onOk={() => void reloadRoles()} />
         </div>
         {loading ? (
-          <div className="center">加载中...</div>
+          <Spin className="center" />
         ) : roles.length ? (
           <Menu
             mode="inline"
@@ -233,20 +254,18 @@ export default function RolePage() {
         {active === '1' ? (
           <>
             {Object.keys(selected).length ? (
-              <Descriptions>
-                <Descriptions.Item label="编码">
-                  {String(selected.roleCode ?? '')}
-                </Descriptions.Item>
-                <Descriptions.Item label="名称">
-                  {String(selected.roleName ?? '')}
-                </Descriptions.Item>
-                <Descriptions.Item label="类型">
-                  {roleTypes[String(selected.roleType ?? '')] ?? ''}
-                </Descriptions.Item>
-                <Descriptions.Item label="描述">
-                  {String(selected.roleDesc ?? '')}
-                </Descriptions.Item>
-              </Descriptions>
+              <Descriptions
+                items={[
+                  { key: 'roleCode', label: '编码', children: String(selected.roleCode ?? '') },
+                  { key: 'roleName', label: '名称', children: String(selected.roleName ?? '') },
+                  {
+                    key: 'roleType',
+                    label: '类型',
+                    children: roleTypes[String(selected.roleType ?? '')] ?? '',
+                  },
+                  { key: 'roleDesc', label: '描述', children: String(selected.roleDesc ?? '') },
+                ]}
+              />
             ) : (
               <Empty />
             )}
@@ -302,15 +321,7 @@ export default function RolePage() {
   );
 }
 
-function RoleMenuLabel({
-  row,
-  onReload,
-  onRemove,
-}: {
-  row: RoleRow;
-  onReload: () => Promise<void>;
-  onRemove: (row: RoleRow) => Promise<void>;
-}) {
+function RoleMenuLabel({ row, onReload, onRemove }: RoleMenuLabelProps) {
   const removable = !['F', 'G'].includes(String(row.roleType ?? ''));
 
   if (!removable) return <span>{String(row.roleName ?? '')}</span>;
@@ -331,15 +342,7 @@ function RoleMenuLabel({
   );
 }
 
-function RoleUserOperation({
-  row,
-  role,
-  onRemove,
-}: {
-  row?: RoleUserRow;
-  role: RoleRow;
-  onRemove: (row: RoleUserRow) => Promise<void>;
-}) {
+function RoleUserOperation({ row, role, onRemove }: RoleUserOperationProps) {
   if (!row) return null;
 
   return (

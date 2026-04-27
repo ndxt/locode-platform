@@ -7,9 +7,9 @@ export const formulaColumns = [
 ];
 
 export const formulaUserColumns = [
-  { title: '用户代码', dataIndex: 'userCode' },
-  { title: '姓名', dataIndex: 'userName' },
-  { title: '登录名', dataIndex: 'loginName' },
+  { title: '编码', dataIndex: 'userCode', align: 'center' },
+  { title: '姓名', dataIndex: 'userName', align: 'center' },
+  { title: '登录名', dataIndex: 'loginName', align: 'center' },
 ];
 
 export const formulaUnitColumns = [

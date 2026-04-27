@@ -1,7 +1,8 @@
 import { checkRule } from '@/utils';
+import type { FormItemConfig } from '@/components/types';
 import type { RuleFormOptions } from './types';
 
-export function reloadRuleItems(ruleTypeOptions: RuleFormOptions['ruleTypeOptions']) {
+export function reloadRuleItems(reload?: () => void): FormItemConfig[] {
   return [
     {
       key: 'ruleName',
@@ -12,14 +13,11 @@ export function reloadRuleItems(ruleTypeOptions: RuleFormOptions['ruleTypeOption
     {
       key: 'ruleType',
       label: '类别',
-      type: 'Select',
+      type: 'DictSelect',
       property: {
-        allowClear: true,
+        catalogCode: 'RULE_TYPE',
+        onChange: reload,
         style: { width: 180 },
-        options: ruleTypeOptions.map((item) => ({
-          label: item.dataValue,
-          value: item.dataCode,
-        })),
       },
     },
     {
@@ -30,24 +28,21 @@ export function reloadRuleItems(ruleTypeOptions: RuleFormOptions['ruleTypeOption
   ];
 }
 
-function updateRuleItems({ ruleTypeOptions, readonly = false }: RuleFormOptions) {
+function updateRuleItems({ readonly = false }: RuleFormOptions = {}): FormItemConfig[] {
   return [
     { key: 'ruleName', label: '名称', type: 'Input', readonly, validate: !readonly },
     {
       key: 'ruleType',
       label: '类别',
-      type: 'Select',
+      type: 'DictSelect',
       readonly,
       validate: !readonly,
-      property: {
-        options: ruleTypeOptions.map((item) => ({
-          label: item.dataValue,
-          value: item.dataCode,
-        })),
-      },
+      property: { catalogCode: 'RULE_TYPE' },
     },
     {
       key: 'paramsTempSlot',
+      type: 'Input',
+      readonly: true,
       attrs: { className: 'full-width', labelCol: { span: 4 } },
     },
     {
@@ -57,7 +52,7 @@ function updateRuleItems({ ruleTypeOptions, readonly = false }: RuleFormOptions)
       readonly,
       validate: !readonly,
       attrs: { className: 'full-width', labelCol: { span: 4 } },
-      property: { rows: 4 },
+      property: { rows: 3 },
     },
     {
       key: 'faultMessage',
@@ -72,6 +67,7 @@ function updateRuleItems({ ruleTypeOptions, readonly = false }: RuleFormOptions)
       label: '说明',
       type: 'Textarea',
       readonly,
+      validate: !readonly,
       attrs: { className: 'full-width', labelCol: { span: 4 } },
       property: { rows: 3 },
     },
@@ -79,22 +75,26 @@ function updateRuleItems({ ruleTypeOptions, readonly = false }: RuleFormOptions)
 }
 
 export function addRuleItems({
-  ruleTypeOptions,
+  isSystem,
   readonly = false,
-}: RuleFormOptions & { isSystem: boolean }) {
+}: RuleFormOptions & { isSystem: boolean }): FormItemConfig[] {
   return [
-    {
-      key: 'ruleId',
-      label: '编码',
-      type: 'Input',
-      readonly,
-      validate: (value: unknown) => checkRule('text', value, '编码'),
-    },
-    ...updateRuleItems({ ruleTypeOptions, readonly }),
+    ...(isSystem
+      ? [
+          {
+            key: 'ruleId',
+            label: '编码',
+            type: 'Input',
+            readonly,
+            validate: (value: unknown) => checkRule('text', value, '编码'),
+          },
+        ]
+      : []),
+    ...updateRuleItems({ readonly }),
   ];
 }
 
-export function setRuleItems(options: RuleFormOptions) {
+export function setRuleItems(options: RuleFormOptions): FormItemConfig[] {
   return [
     { key: 'ruleId', label: '编码', type: 'Input', readonly: true },
     ...updateRuleItems(options),

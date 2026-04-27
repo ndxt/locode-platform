@@ -1,15 +1,20 @@
 import { DeleteOutlined } from '@ant-design/icons';
 import { Popconfirm, Space, message } from 'antd';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { serviceApi } from '@/api';
-import { type TableRef, Form, Table } from '@/components';
+import { DictSelect, type TableRef, Form, Table } from '@/components';
 import { isAdminUser, isSystemUser, resolveUserInfo, useStore } from '@/store';
 import { databaseColumns } from './columns';
-import { reloadDatabaseItems, serviceTypeOptions } from './form_items';
+import { reloadDatabaseItems } from './form_items';
 import GetTable from './operation/GetTable';
 import SetDatabase from './operation/SetDatabase';
 import './style.less';
-import type { DatabaseRow, DatabaseSearch } from './types';
+import type {
+  DatabaseOperationProps,
+  DatabaseRow,
+  DatabaseSearch,
+  DatabaseServiceTypeProps,
+} from './types';
 
 export default function DatabasePage() {
   const tableRef = useRef<TableRef>(null);
@@ -18,15 +23,6 @@ export default function DatabasePage() {
   const topUnit = String(info.topUnit ?? '');
   const isSA = isSystemUser(info) || isAdminUser(info);
   const [params, setParams] = useState<DatabaseSearch>({});
-
-  const serviceTypeText = useMemo(
-    () =>
-      serviceTypeOptions.reduce<Record<string, string>>((map, item) => {
-        map[item.value] = item.label;
-        return map;
-      }, {}),
-    [],
-  );
 
   const reload = async (): Promise<void> => {
     const { serviceName, serviceType, applicationId } = params;
@@ -66,28 +62,18 @@ export default function DatabasePage() {
         {isSA ? <SetDatabase key="operation" onOk={() => void reload()} /> : null}
       </Form>
       <Table ref={tableRef} query={serviceApi.list} columns={databaseColumns} banOperation={!isSA}>
-        <ServiceType key="serviceType" map={serviceTypeText} />
+        <ServiceType key="serviceType" />
         <DatabaseOperation key="operation" isSA={isSA} onReload={reload} onRemove={remove} />
       </Table>
     </div>
   );
 }
 
-function ServiceType({ value, map }: { value?: unknown; map: Record<string, string> }) {
-  return <>{map[String(value ?? '')] ?? String(value ?? '')}</>;
+function ServiceType({ value }: DatabaseServiceTypeProps) {
+  return <DictSelect value={value as string} readonly catalogCode="serviceType" />;
 }
 
-function DatabaseOperation({
-  row,
-  isSA,
-  onReload,
-  onRemove,
-}: {
-  row?: DatabaseRow;
-  isSA: boolean;
-  onReload: () => Promise<void>;
-  onRemove: (row: DatabaseRow) => Promise<void>;
-}) {
+function DatabaseOperation({ row, isSA, onReload, onRemove }: DatabaseOperationProps) {
   if (!row || !isSA) return null;
 
   return (
