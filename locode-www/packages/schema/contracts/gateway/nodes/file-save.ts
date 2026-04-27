@@ -1,14 +1,9 @@
-import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
-import type { GatewayNodeContract } from '../shared';
-import { propEntry } from '../props';
+import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
+import type {GatewayNodeContract} from '../shared';
+import {fileProp, propEntry} from '../props';
 
 export const fileSaveProps: ContractProps = [
-  propEntry('fileInfo', {
-    type: 'object',
-    description: '文件数据对象，包含文件内容和元信息，以下字段为fileInfo对象的子属性',
-    default: {},
-    setter: 'json',
-  }),
+  propEntry('fileInfo', fileProp('文件数据对象，包含文件内容和元信息')),
 ];
 
 export const fileSaveContract: GatewayNodeContract = {

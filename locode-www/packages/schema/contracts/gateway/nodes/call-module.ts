@@ -1,5 +1,5 @@
-import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
-import type { GatewayNodeContract } from '../shared';
+import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
+import type {GatewayNodeContract} from '../shared';
 import {propEntry, textProp, typedValueSetter} from '../props';
 
 export const callModuleProps: ContractProps = [

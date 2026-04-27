@@ -1,6 +1,6 @@
-import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
-import type { GatewayNodeContract } from '../shared';
-import { propEntry, textProp, booleanProp, mapTableProp, variableProp } from '../props';
+import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
+import type {GatewayNodeContract} from '../shared';
+import {booleanProp, mapTableProp, propEntry, textProp, variableProp} from '../props';
 
 export const reportProps: ContractProps = [
   propEntry('data', variableProp('变量， 数据集就用这个')),

@@ -1,10 +1,20 @@
-import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
-import type { GatewayNodeContract } from '../shared';
-import { propEntry, textProp } from '../props';
+import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
+import type {GatewayNodeContract} from '../shared';
+import {propEntry, textProp} from '../props';
 
 export const redisReadProps: ContractProps = [
-  propEntry('databaseId', textProp('REDIS 数据库资源ID', { default: '' })),
-  propEntry('key', textProp('数据的key', { default: '' })),
+  propEntry(
+    'databaseId',
+    textProp('REDIS 数据库资源ID', {
+      default: '',
+      required: true,
+      setter: {
+        type: 'commandEnum',
+        commandId: 'locode.database.listBoundResourceOptions',
+      },
+    }),
+  ),
+  propEntry('key', textProp('数据的key', { default: '', required: true })),
 ];
 
 export const redisReadContract: GatewayNodeContract = {

@@ -1,6 +1,6 @@
-import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
-import type { GatewayNodeContract } from '../shared';
-import { propEntry, textProp, enumProp, enumOption } from '../props';
+import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
+import type {GatewayNodeContract} from '../shared';
+import {enumOption, enumProp, propEntry, textProp} from '../props';
 
 export const logWriteProps: ContractProps = [
   propEntry(

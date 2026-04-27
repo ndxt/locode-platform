@@ -1,6 +1,6 @@
-import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
-import type { GatewayNodeContract } from '../shared';
-import {propEntry, booleanProp, objectListProp, textProp, numberProp} from '../props';
+import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
+import type {GatewayNodeContract} from '../shared';
+import {booleanProp, numberProp, objectListProp, propEntry, textProp} from '../props';
 
 const branchConditionsProp = objectListProp(
   '分支条件列表，真实执行表达式仍然写在边上。',

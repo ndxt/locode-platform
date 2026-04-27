@@ -1,14 +1,16 @@
-import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
-import type { GatewayNodeContract } from '../shared';
+import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
+import type {GatewayNodeContract} from '../shared';
 import {
+  booleanProp,
+  enumOption,
+  enumProp,
+  fileProp,
+  mapTableProp,
+  numberProp,
   propEntry,
   textProp,
-  numberProp,
-  booleanProp,
-  enumProp,
-  enumOption,
-  typedValueProp,
-  variableProp, typedValueSetter, fileProp, mapTableProp,
+  typedValueSetter,
+  variableProp,
 } from '../props';
 
 export const excelOutProps: ContractProps = [

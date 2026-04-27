@@ -37,7 +37,7 @@ excel-out.ts、sql-query.ts query.ts
 
 file-auth.ts、file-check.ts、file-delete.ts file-merge.ts file-save.ts filter.ts  flow-dispatch.ts flow-runtime.ts   
 file-load.ts flow-status.ts  ftp-download.ts ftp-upload.ts http.ts index.ts  inter-line.ts intersect.ts  join.ts
-log-query.ts log-write.ts map.ts mark-shade.ts metadata.ts  minus.ts notice.ts   obj-read.ts obj-write.ts qr-code.ts
+log-query.ts log-write.ts map.ts mark-shade.ts  minus.ts notice.ts   obj-read.ts obj-write.ts qr-code.ts
 query.ts   redis-read.ts           sql-query.ts            task-manager.ts         user-role-m.ts
 redis-write.ts          sql-run.ts              to-pdf.ts               user-role-q.ts
 report.ts               sql-write.ts            to-tree.ts              user-unit-m.ts
@@ -48,4 +48,6 @@ signature.ts            stat.ts                 update.ts
 sort-as-tree.ts         submit-flow.ts          user-filter.ts
 sort.ts                 task-list.ts            user-manager.ts
 
-**注意，仅重构 2. 需要重构的组件 列出的文件， map参数用mapTableProp，any参数用 variableProp， 尽量不要用 typedValueProp **
+**注意，
+认证分析 1. 已经确认过部分组件 和 locode-ai-support/src/main/resources/template/nodeCallParams 对应的json文件的参数描述的对应关系，
+仅重构 2. 需要重构的组件 列出的文件， map参数用mapTableProp，any参数用 variableProp， 尽量不要用 typedValueProp **

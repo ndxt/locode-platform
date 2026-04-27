@@ -1,6 +1,6 @@
-import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
-import type { GatewayNodeContract } from '../shared';
-import { propEntry, textProp, booleanProp, typedValueProp, variableProp } from '../props';
+import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
+import type {GatewayNodeContract} from '../shared';
+import {booleanProp, mapTableProp, propEntry, variableProp} from '../props';
 
 export const intersectProps: ContractProps = [
   propEntry('data', variableProp('数据集名.变量名')),
@@ -9,24 +9,7 @@ export const intersectProps: ContractProps = [
     'unionData',
     booleanProp('true|false，false:用data2中的数据过滤data中的数据，默认false', { default: false }),
   ),
-  propEntry(
-    'primaryKeyMap',
-    typedValueProp('[{"key":"data的主键属性名","value":"data2的主键属性名"}]', {
-      valueKinds: [
-        'constant',
-        'template',
-        'variable',
-        'json-string',
-        'json-string-template',
-        'list-as-map',
-      ],
-      defaultValue: { __type__: 'list-as-map', value: [] },
-      columns: [
-        { key: 'key', label: 'key', prop: textProp('data的主键属性名', { default: '' }) },
-        { key: 'value', label: 'value', prop: textProp('data2的主键属性名', { default: '' }) },
-      ],
-    }),
-  ),
+  propEntry('primaryKeyMap', mapTableProp('主键映射，用于比较两个数据集的主键', 'data的主键属性名', 'data2的主键属性名')),
 ];
 
 export const intersectContract: GatewayNodeContract = {

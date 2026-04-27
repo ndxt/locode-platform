@@ -1,9 +1,12 @@
-import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
-import type { GatewayNodeContract } from '../shared';
-import { propEntry, textProp, enumProp, enumOption, stringListProp } from '../props';
+import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
+import type {GatewayNodeContract} from '../shared';
+import {enumOption, enumProp, fileProp, propEntry, stringListProp, textProp, typedValueSetter} from '../props';
 
 export const sqliteInProps: ContractProps = [
-  propEntry('file', textProp('SQLite 数据库文件', { default: '' })),
+  propEntry('file', fileProp('SQLite 数据库文件', {
+    required: true,
+    setter: typedValueSetter({ valueKinds: ['fileId', 'variable'] }),
+  })),
   propEntry(
     'readType',
     enumProp(

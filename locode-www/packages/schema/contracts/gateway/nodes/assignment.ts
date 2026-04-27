@@ -1,6 +1,6 @@
-import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
-import type { GatewayNodeContract } from '../shared';
-import { enumOption, enumProp, propEntry, rightValueProp, typedValueSetter } from '../props';
+import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
+import type {GatewayNodeContract} from '../shared';
+import {enumOption, enumProp, propEntry, rightValueProp, typedValueSetter} from '../props';
 
 const assignTypeOptions = [
   enumOption('assign', '直接赋值'),

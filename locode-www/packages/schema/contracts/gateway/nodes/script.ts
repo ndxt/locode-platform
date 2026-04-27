@@ -1,6 +1,6 @@
-import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
-import type { GatewayNodeContract } from '../shared';
-import { propEntry, enumProp, enumOption } from '../props';
+import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
+import type {GatewayNodeContract} from '../shared';
+import {enumOption, enumProp, propEntry} from '../props';
 
 const gatewayScriptTypeOptions = [enumOption('python', 'Python'), enumOption('js', 'JavaScript')];
 
@@ -11,7 +11,6 @@ export const scriptProps: ContractProps = [
   ),
   propEntry('scriptText', {
     type: 'string',
-    default: '',
     required: true,
     description: 'js/python 脚本，必须包含 runOpt(var bizModel) 函数',
     setter: {

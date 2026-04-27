@@ -1,14 +1,14 @@
-import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
-import type { GatewayNodeContract } from '../shared';
+import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
+import type {GatewayNodeContract} from '../shared';
 import {
+  booleanProp,
+  enumOption,
+  enumProp,
+  expressionStringProp,
+  mapTableProp,
+  objectListProp,
   propEntry,
   textProp,
-  booleanProp,
-  enumProp,
-  enumOption,
-  expressionStringProp,
-  typedValueProp,
-  objectListProp,
 } from '../props';
 
 export const taskListProps: ContractProps = [
@@ -28,53 +28,31 @@ export const taskListProps: ContractProps = [
       { setter: 'enum' },
     ),
   ),
-  propEntry(
-    'queryParams',
-    typedValueProp('查询过滤条件', {
-      valueKinds: [
-        'constant',
-        'template',
-        'variable',
-        'json-string',
-        'json-string-template',
-        'list-as-map',
-      ],
-      defaultValue: { __type__: 'list-as-map', value: [] },
-      columns: [
-        { key: 'key', label: 'key', prop: textProp('userCode', { default: '' }) },
-        {
-          key: 'template',
-          label: 'template',
-          prop: expressionStringProp('#{session.userCode}'),
-        },
-        { key: 'value', label: 'value', prop: textProp('常量值', { default: '' }) },
-      ],
-    }),
-  ),
+  propEntry('queryParams', mapTableProp('查询过滤条件', '参数名', '参数值')),
   propEntry(
     'paramList',
     objectListProp(
-      'paramList 列表',
+      '额外过滤参数列表',
       [
-        { key: 'fieldName', label: 'fieldName', prop: textProp('flowInstId', { default: '' }) },
+        { key: 'fieldName', label: '字段名', prop: textProp('字段名', { default: '' }) },
         {
           key: 'fieldValue',
-          label: 'fieldValue',
-          prop: expressionStringProp('#{flowInstId}'),
+          label: '字段值',
+          prop: expressionStringProp('字段值'),
         },
       ],
       { fieldName: '', fieldValue: '' },
     ),
   ),
-  propEntry('sortField', textProp('createTime', { default: '' })),
+  propEntry('sortField', textProp('排序字段', { default: 'createTime' })),
   propEntry(
     'sortOrder',
-    enumProp('desc', [enumOption('asc', 'asc'), enumOption('desc', 'desc')], {
+    enumProp('排序方向', [enumOption('asc', 'asc'), enumOption('desc', 'desc')], {
       default: 'desc',
       setter: 'enum',
     }),
   ),
-  propEntry('isReturnPageInfo', booleanProp('true|false', { default: false })),
+  propEntry('isReturnPageInfo', booleanProp('是否返回分页信息', { default: false })),
 ];
 
 export const taskListContract: GatewayNodeContract = {

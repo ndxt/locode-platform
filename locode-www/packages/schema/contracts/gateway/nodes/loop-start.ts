@@ -1,13 +1,6 @@
-import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
-import type { GatewayNodeContract } from '../shared';
-import {
-  propEntry,
-  textProp,
-  numberProp,
-  enumProp,
-  enumOption,
-  expressionStringProp,
-} from '../props';
+import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
+import type {GatewayNodeContract} from '../shared';
+import {enumOption, enumProp, expressionStringProp, numberProp, propEntry, textProp,} from '../props';
 
 const gatewayCycleTypeOptions = [
   enumOption('forEach', 'For Each'),

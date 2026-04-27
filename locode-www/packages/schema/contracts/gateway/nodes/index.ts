@@ -1,95 +1,94 @@
-import { defineContractProps, type ContractProps } from '../../../types/contract';
-import type { GatewayComponentType, GatewayNodeContract } from '../shared';
-import { startContract, startProps } from './start';
-import { endContract, endProps } from './end';
-import { metadataContract } from './metadata';
-import { sqlQueryContract, sqlQueryProps } from './sql-query';
-import { branchContract, branchProps } from './branch';
-import { loopStartContract, loopStartProps } from './loop-start';
-import { loopEndContract, loopEndProps } from './loop-end';
-import { loopBreakContract, loopBreakProps } from './loop-break';
-import { loopContinueContract, loopContinueProps } from './loop-continue';
-import { queryContract, queryProps } from './query';
-import { updateContract, updateProps } from './update';
-import { sqlRunContract, sqlRunProps } from './sql-run';
-import { sqlWriteContract, sqlWriteProps } from './sql-write';
-import { commitContract, commitProps } from './commit';
-import { httpContract, httpProps } from './http';
-import { callModuleContract, callModuleProps } from './call-module';
-import { defineDataContract, defineDataProps } from './define-data';
-import { mapContract, mapProps } from './map';
-import { filterContract, filterProps } from './filter';
-import { appendContract, appendProps } from './append';
-import { desensitizeContract, desensitizeProps } from './desensitize';
-import { assignmentContract, assignmentProps } from './assignment';
-import { checkContract, checkProps } from './check';
-import { statContract, statProps } from './stat';
-import { interLineContract, interLineProps } from './inter-line';
-import { crossTableContract, crossTableProps } from './cross-table';
-import { sortContract, sortProps } from './sort';
-import { sortAsTreeContract, sortAsTreeProps } from './sort-as-tree';
-import { toTreeContract, toTreeProps } from './to-tree';
-import { joinContract, joinProps } from './join';
-import { unionContract, unionProps } from './union';
-import { intersectContract, intersectProps } from './intersect';
-import { minusContract, minusProps } from './minus';
-import { compareContract, compareProps } from './compare';
-import { scriptContract, scriptProps } from './script';
-import { encryptContract, encryptProps } from './encrypt';
-import { decipherContract, decipherProps } from './decipher';
-import { signatureContract, signatureProps } from './signature';
-import { esQueryContract, esQueryProps } from './es-query';
-import { esWriteContract, esWriteProps } from './es-write';
-import { redisReadContract, redisReadProps } from './redis-read';
-import { redisWriteContract, redisWriteProps } from './redis-write';
-import { excelInContract, excelInProps } from './excel-in';
-import { excelOutContract, excelOutProps } from './excel-out';
-import { zipContract, zipProps } from './zip';
-import { reportContract, reportProps } from './report';
-import { markShadeContract, markShadeProps } from './mark-shade';
-import { qrCodeContract, qrCodeProps } from './qr-code';
-import { fileLoadContract, fileLoadProps } from './file-load';
-import { fileSaveContract, fileSaveProps } from './file-save';
-import { fileDeleteContract, fileDeleteProps } from './file-delete';
-import { fileAuthContract, fileAuthProps } from './file-auth';
-import { chartImageContract, chartImageProps } from './chart-image';
-import { toPdfContract, toPdfProps } from './to-pdf';
-import { ftpUploadContract, ftpUploadProps } from './ftp-upload';
-import { ftpDownloadContract, ftpDownloadProps } from './ftp-download';
-import { fileCheckContract, fileCheckProps } from './file-check';
-import { fileMergeContract, fileMergeProps } from './file-merge';
-import { csvReadContract, csvReadProps } from './csv-read';
-import { csvWriteContract, csvWriteProps } from './csv-write';
-import { objReadContract, objReadProps } from './obj-read';
-import { objWriteContract, objWriteProps } from './obj-write';
-import { sqliteOutContract, sqliteOutProps } from './sqlite-out';
-import { sqliteInContract, sqliteInProps } from './sqlite-in';
-import { createFlowContract, createFlowProps } from './create-flow';
-import { submitFlowContract, submitFlowProps } from './submit-flow';
-import { taskListContract, taskListProps } from './task-list';
-import { taskManagerContract, taskManagerProps } from './task-manager';
-import { flowRuntimeContract, flowRuntimeProps } from './flow-runtime';
-import { flowStatusContract, flowStatusProps } from './flow-status';
-import { flowDispatchContract, flowDispatchProps } from './flow-dispatch';
-import { unitFilterContract, unitFilterProps } from './unit-filter';
-import { userFilterContract, userFilterProps } from './user-filter';
-import { userManagerContract, userManagerProps } from './user-manager';
-import { unitManagerContract, unitManagerProps } from './unit-manager';
-import { userRoleMContract, userRoleMProps } from './user-role-m';
-import { userUnitMContract, userUnitMProps } from './user-unit-m';
-import { userRoleQContract, userRoleQProps } from './user-role-q';
-import { userUnitQContract, userUnitQProps } from './user-unit-q';
-import { dictionaryContract, dictionaryProps } from './dictionary';
-import { noticeContract, noticeProps } from './notice';
-import { logWriteContract, logWriteProps } from './log-write';
-import { logQueryContract, logQueryProps } from './log-query';
-import { serialNumberContract, serialNumberProps } from './serial-number';
-import { sessionDataContract, sessionDataProps } from './session-data';
-import { workCalendarContract, workCalendarProps } from './work-calendar';
+import {type ContractProps, defineContractProps} from '../../../types/contract';
+import type {GatewayComponentType, GatewayNodeContract} from '../shared';
+import {startContract, startProps} from './start';
+import {endContract, endProps} from './end';
+import {sqlQueryContract, sqlQueryProps} from './sql-query';
+import {branchContract, branchProps} from './branch';
+import {loopStartContract, loopStartProps} from './loop-start';
+import {loopEndContract, loopEndProps} from './loop-end';
+import {loopBreakContract, loopBreakProps} from './loop-break';
+import {loopContinueContract, loopContinueProps} from './loop-continue';
+import {queryContract, queryProps} from './query';
+import {updateContract, updateProps} from './update';
+import {sqlRunContract, sqlRunProps} from './sql-run';
+import {sqlWriteContract, sqlWriteProps} from './sql-write';
+import {commitContract, commitProps} from './commit';
+import {httpContract, httpProps} from './http';
+import {callModuleContract, callModuleProps} from './call-module';
+import {defineDataContract, defineDataProps} from './define-data';
+import {mapContract, mapProps} from './map';
+import {filterContract, filterProps} from './filter';
+import {appendContract, appendProps} from './append';
+import {desensitizeContract, desensitizeProps} from './desensitize';
+import {assignmentContract, assignmentProps} from './assignment';
+import {checkContract, checkProps} from './check';
+import {statContract, statProps} from './stat';
+import {interLineContract, interLineProps} from './inter-line';
+import {crossTableContract, crossTableProps} from './cross-table';
+import {sortContract, sortProps} from './sort';
+import {sortAsTreeContract, sortAsTreeProps} from './sort-as-tree';
+import {toTreeContract, toTreeProps} from './to-tree';
+import {joinContract, joinProps} from './join';
+import {unionContract, unionProps} from './union';
+import {intersectContract, intersectProps} from './intersect';
+import {minusContract, minusProps} from './minus';
+import {compareContract, compareProps} from './compare';
+import {scriptContract, scriptProps} from './script';
+import {encryptContract, encryptProps} from './encrypt';
+import {decipherContract, decipherProps} from './decipher';
+import {signatureContract, signatureProps} from './signature';
+import {esQueryContract, esQueryProps} from './es-query';
+import {esWriteContract, esWriteProps} from './es-write';
+import {redisReadContract, redisReadProps} from './redis-read';
+import {redisWriteContract, redisWriteProps} from './redis-write';
+import {excelInContract, excelInProps} from './excel-in';
+import {excelOutContract, excelOutProps} from './excel-out';
+import {zipContract, zipProps} from './zip';
+import {reportContract, reportProps} from './report';
+import {markShadeContract, markShadeProps} from './mark-shade';
+import {qrCodeContract, qrCodeProps} from './qr-code';
+import {fileLoadContract, fileLoadProps} from './file-load';
+import {fileSaveContract, fileSaveProps} from './file-save';
+import {fileDeleteContract, fileDeleteProps} from './file-delete';
+import {fileAuthContract, fileAuthProps} from './file-auth';
+import {chartImageContract, chartImageProps} from './chart-image';
+import {toPdfContract, toPdfProps} from './to-pdf';
+import {ftpUploadContract, ftpUploadProps} from './ftp-upload';
+import {ftpDownloadContract, ftpDownloadProps} from './ftp-download';
+import {fileCheckContract, fileCheckProps} from './file-check';
+import {fileMergeContract, fileMergeProps} from './file-merge';
+import {csvReadContract, csvReadProps} from './csv-read';
+import {csvWriteContract, csvWriteProps} from './csv-write';
+import {objReadContract, objReadProps} from './obj-read';
+import {objWriteContract, objWriteProps} from './obj-write';
+import {sqliteOutContract, sqliteOutProps} from './sqlite-out';
+import {sqliteInContract, sqliteInProps} from './sqlite-in';
+import {createFlowContract, createFlowProps} from './create-flow';
+import {submitFlowContract, submitFlowProps} from './submit-flow';
+import {taskListContract, taskListProps} from './task-list';
+import {taskManagerContract, taskManagerProps} from './task-manager';
+import {flowRuntimeContract, flowRuntimeProps} from './flow-runtime';
+import {flowStatusContract, flowStatusProps} from './flow-status';
+import {flowDispatchContract, flowDispatchProps} from './flow-dispatch';
+import {flowScriptContract, flowScriptProps} from './flow-script';
+import {unitFilterContract, unitFilterProps} from './unit-filter';
+import {userFilterContract, userFilterProps} from './user-filter';
+import {userManagerContract, userManagerProps} from './user-manager';
+import {unitManagerContract, unitManagerProps} from './unit-manager';
+import {userRoleMContract, userRoleMProps} from './user-role-m';
+import {userUnitMContract, userUnitMProps} from './user-unit-m';
+import {userRoleQContract, userRoleQProps} from './user-role-q';
+import {userUnitQContract, userUnitQProps} from './user-unit-q';
+import {dictionaryContract, dictionaryProps} from './dictionary';
+import {noticeContract, noticeProps} from './notice';
+import {logWriteContract, logWriteProps} from './log-write';
+import {logQueryContract, logQueryProps} from './log-query';
+import {serialNumberContract, serialNumberProps} from './serial-number';
+import {sessionDataContract, sessionDataProps} from './session-data';
+import {workCalendarContract, workCalendarProps} from './work-calendar';
 
 export { startContract, startProps } from './start';
 export { endContract, endProps } from './end';
-export { metadataContract } from './metadata';
 export { sqlQueryContract, sqlQueryProps } from './sql-query';
 export { branchContract, branchProps } from './branch';
 export { loopStartContract, loopStartProps } from './loop-start';
@@ -158,6 +157,7 @@ export { taskManagerContract, taskManagerProps } from './task-manager';
 export { flowRuntimeContract, flowRuntimeProps } from './flow-runtime';
 export { flowStatusContract, flowStatusProps } from './flow-status';
 export { flowDispatchContract, flowDispatchProps } from './flow-dispatch';
+export { flowScriptContract, flowScriptProps } from './flow-script';
 export { unitFilterContract, unitFilterProps } from './unit-filter';
 export { userFilterContract, userFilterProps } from './user-filter';
 export { userManagerContract, userManagerProps } from './user-manager';
@@ -177,7 +177,6 @@ export { workCalendarContract, workCalendarProps } from './work-calendar';
 export const gatewayNodeContracts: GatewayNodeContract[] = [
   startContract,
   endContract,
-  metadataContract,
   sqlQueryContract,
   branchContract,
   loopStartContract,
@@ -246,6 +245,7 @@ export const gatewayNodeContracts: GatewayNodeContract[] = [
   flowRuntimeContract,
   flowStatusContract,
   flowDispatchContract,
+  flowScriptContract,
   unitFilterContract,
   userFilterContract,
   userManagerContract,
@@ -334,6 +334,7 @@ const gatewayFocusedProps: Partial<Record<GatewayComponentType, ContractProps>> 
   'Gateway.FlowRuntime': flowRuntimeProps,
   'Gateway.FlowStatus': flowStatusProps,
   'Gateway.FlowDispatch': flowDispatchProps,
+  'Gateway.FlowScript': flowScriptProps,
   'Gateway.UnitFilter': unitFilterProps,
   'Gateway.UserFilter': userFilterProps,
   'Gateway.UserManager': userManagerProps,

@@ -6,6 +6,5 @@
     "adminDesc": "管理原因说明（stopFlow/suspendFlow/activateFlow可选）",
     "nodeInstId": "节点实例ID（suspendNode/activateNode/updateNodeState必填）",
     "newState": "节点状态（updateNodeState必填）",
-    "managerUser": "用户代码（deleteFlow可选，默认当前用户）"
   }
 }

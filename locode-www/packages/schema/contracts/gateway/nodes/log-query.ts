@@ -1,35 +1,9 @@
-import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
-import type { GatewayNodeContract } from '../shared';
-import { propEntry, textProp, expressionStringProp, typedValueProp } from '../props';
+import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
+import type {GatewayNodeContract} from '../shared';
+import {mapTableProp, propEntry} from '../props';
 
 export const logQueryProps: ContractProps = [
-  propEntry(
-    'queryParams',
-    typedValueProp('日志查询过滤条件', {
-      valueKinds: [
-        'constant',
-        'template',
-        'variable',
-        'json-string',
-        'json-string-template',
-        'list-as-map',
-      ],
-      defaultValue: { __type__: 'list-as-map', value: [] },
-      columns: [
-        {
-          key: 'key',
-          label: 'key',
-          prop: textProp('属性名 支持 _lk ，_in 等后缀，默认 _eq', { default: '' }),
-        },
-        {
-          key: 'template',
-          label: 'template',
-          prop: expressionStringProp('字符串模版，或者表达式（=开头），优先级高于下面的value'),
-        },
-        { key: 'value', label: 'value', prop: textProp('数值常量', { default: '' }) },
-      ],
-    }),
-  ),
+  propEntry('queryParams', mapTableProp('日志查询过滤条件', '属性名(支持_lk,_in等后缀)', '过滤值')),
 ];
 
 export const logQueryContract: GatewayNodeContract = {

@@ -334,5 +334,9 @@
   "flowDispatch": {
     "returnData": false,
     "describe": "流程调度管理，支持节点回退、回收、重置 与 添加前置节点 操作。"
+  },
+  "flowScript": {
+    "returnData": true,
+    "describe": "流程脚本运行，支持在流程中执行自定义脚本，可操作流程变量、全局变量、办理人员与机构等。"
   }
 }

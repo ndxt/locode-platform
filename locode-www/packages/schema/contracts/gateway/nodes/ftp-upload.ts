@@ -1,14 +1,24 @@
-import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
-import type { GatewayNodeContract } from '../shared';
-import { propEntry, textProp } from '../props';
+import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
+import type {GatewayNodeContract} from '../shared';
+import {expressionStringProp, fileProp, propEntry, textProp, typedValueSetter} from '../props';
 
 export const ftpUploadProps: ContractProps = [
-  propEntry('ftpServerId', textProp('FTP 服务器资源ID String', { default: '' })),
-  propEntry('file', textProp('文件数据源', { default: '' })),
   propEntry(
-    'filePath',
-    textProp('FTP 服务器上的目标路径 String 模板，默认为根目录 /', { default: '' }),
+    'ftpServerId',
+    textProp('FTP 服务器资源ID', {
+      default: '',
+      required: true,
+      setter: {
+        type: 'commandEnum',
+        commandId: 'locode.database.listBoundResourceOptions',
+      },
+    }),
   ),
+  propEntry('file', fileProp('文件数据源', {
+    required: true,
+    setter: typedValueSetter({ valueKinds: ['fileId', 'variable'] }),
+  })),
+  propEntry('filePath', expressionStringProp('FTP 服务器上的目标路径，默认为根目录 /', { default: '/' })),
 ];
 
 export const ftpUploadContract: GatewayNodeContract = {

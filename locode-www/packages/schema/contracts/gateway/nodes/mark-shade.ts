@@ -1,15 +1,6 @@
-import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
-import type { GatewayNodeContract } from '../shared';
-import {
-  propEntry,
-  textProp,
-  numberProp,
-  booleanProp,
-  enumProp,
-  enumOption,
-  typedValueProp,
-  variableProp,
-} from '../props';
+import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
+import type {GatewayNodeContract} from '../shared';
+import {booleanProp, colorProp, enumOption, enumProp, numberProp, propEntry, textProp, variableProp,} from '../props';
 
 export const markShadeProps: ContractProps = [
   propEntry(
@@ -103,8 +94,7 @@ export const markShadeProps: ContractProps = [
   ),
   propEntry(
     'color',
-    textProp('string 水印颜色', {
-      default: '',
+    colorProp('水印颜色', {
       dependsOn: { field: 'optType', op: 'in', values: ['imageText', 'pdfText'] },
       resetOnHidden: 'default',
     }),
@@ -112,19 +102,19 @@ export const markShadeProps: ContractProps = [
   propEntry('textList', {
     type: 'array',
     default: [],
-    description: '[ { x: x坐标',
+    description: '文字水印列表，每项包含 x, y, text 等属性',
     setter: 'json',
     dependsOn: { field: 'optType', op: 'in', values: ['imageText', 'pdfText'] },
     resetOnHidden: 'default',
   }),
-  propEntry('text', {
-    ...typedValueProp('文字列表，可以是单个文字，也可以是一个文字列表', {
-      valueKinds: ['constant', 'template', 'variable', 'json-string', 'json-string-template'],
-      defaultValue: '',
+  propEntry(
+    'text',
+    textProp('水印文字内容', {
+      default: '',
+      dependsOn: { field: 'optType', op: 'in', values: ['imageText', 'pdfText'] },
+      resetOnHidden: 'default',
     }),
-    dependsOn: { field: 'optType', op: 'in', values: ['imageText', 'pdfText'] },
-    resetOnHidden: 'default',
-  }),
+  ),
   propEntry(
     'rotation',
     textProp('string 水印旋转角度', {

@@ -37,7 +37,6 @@ public class FlowStatusOperation implements BizOperation {
      *
      * deleteFlow:
      * flowInstId: "流程实例ID（必填）",
-     * managerUser: "用户代码（可选，默认当前用户）",
      *
      * @param bizModel 业务模型数据
      * @param bizOptNode 操作节点配置信息
@@ -87,10 +86,6 @@ public class FlowStatusOperation implements BizOperation {
         if (StringUtils.isBlank(adminDesc) && dataOptContext.getOptApiInfo() != null) {
             adminDesc = dataOptContext.getOptApiInfo().getOptApiId();
         }
-        if (StringUtils.isBlank(adminDesc)) {
-            adminDesc = "api";
-        }
-
         switch (statusType) {
             case "stop" -> flowInstManager.stopInstance(flowInstId, managerUser, adminDesc);
             case "suspend" -> flowInstManager.suspendInstance(flowInstId, managerUser, adminDesc);
@@ -172,13 +167,13 @@ public class FlowStatusOperation implements BizOperation {
                 messageSource.getMessage("error.701.field_is_blank",
                     new Object[]{"flowInstId"}, dataOptContext.getLocale()));
         }
-        String managerUser = bizOptNode.getStringParam(varTrans, "managerUser", dataOptContext.getCurrentUserCode());
-        if (StringUtils.isBlank(managerUser)) {
+        UserInfo managerUser = dataOptContext.getCurrentUser();
+        if (managerUser == null) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                messageSource.getMessage("error.701.field_is_blank",
-                    new Object[]{"managerUser"}, dataOptContext.getLocale()));
+                    messageSource.getMessage("error.701.field_is_blank",
+                            new Object[]{"currentUser"}, dataOptContext.getLocale()));
         }
-        boolean deleted = flowInstManager.deleteFlowInstById(flowInstId, managerUser);
+        boolean deleted = flowInstManager.deleteFlowInstById(flowInstId, managerUser.getUserCode());
         return BizOptUtil.createResponseSuccessData(deleted ? 1 : 0);
     }
 }

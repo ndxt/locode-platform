@@ -1,6 +1,6 @@
-import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
-import type { GatewayNodeContract } from '../shared';
-import {propEntry, expressionStringProp, variableProp} from '../props';
+import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
+import type {GatewayNodeContract} from '../shared';
+import {expressionStringProp, propEntry} from '../props';
 
 export const compareProps: ContractProps = [
   propEntry('data', expressionStringProp('第一个对象,变量表达式')),

@@ -1,13 +1,14 @@
-import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
-import type { GatewayNodeContract } from '../shared';
-import { propEntry, textProp, booleanProp } from '../props';
+import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
+import type {GatewayNodeContract} from '../shared';
+import {booleanProp, propEntry, stringListProp, typedValueSetter} from '../props';
 
 export const fileLoadProps: ContractProps = [
   propEntry(
-    'fileId',
-    textProp(
+    'fileId',  stringListProp(
       '[fileId1, fileId2, ...], // 可以是单个文件:单个字符串，也可以是多个文件：字符串数组',
-      { default: '' },
+      {  setter: typedValueSetter({
+          valueKinds: ['template', 'constant'],
+        }), },
     ),
   ),
   propEntry(
