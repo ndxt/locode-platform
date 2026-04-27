@@ -74,8 +74,12 @@ export function createBuiltinSidebarTabs(): SidebarTabContribution[] {
         return (
           <SchemaTree
             {...(context.selection.treeNodes ? { nodes: context.selection.treeNodes } : {})}
-            {...(context.selection.selectedNodeId ? { selectedNodeId: context.selection.selectedNodeId } : {})}
-            {...(context.selection.onSelectNode ? { onSelect: context.selection.onSelectNode } : {})}
+            {...(context.selection.selectedNodeId
+              ? { selectedNodeId: context.selection.selectedNodeId }
+              : {})}
+            {...(context.selection.onSelectNode
+              ? { onSelect: context.selection.onSelectNode }
+              : {})}
             {...(context.environment.contracts ? { contracts: context.environment.contracts } : {})}
             {...(fileId ? { fileId } : {})}
             hideModules
@@ -91,10 +95,18 @@ export function createBuiltinSidebarTabs(): SidebarTabContribution[] {
         const fileId = getProjectionFileId(context);
         return (
           <ModulePanel
-            {...((context.selection.fullTreeNodes ?? context.selection.treeNodes) ? { treeNodes: context.selection.fullTreeNodes ?? context.selection.treeNodes } : {})}
-            {...(context.selection.selectedNodeId ? { selectedNodeId: context.selection.selectedNodeId } : {})}
-            {...(context.selection.onSelectNode ? { onSelectNode: context.selection.onSelectNode } : {})}
-            {...(context.selection.onEnterSubview ? { onEnterSubview: context.selection.onEnterSubview } : {})}
+            {...((context.selection.fullTreeNodes ?? context.selection.treeNodes)
+              ? { treeNodes: context.selection.fullTreeNodes ?? context.selection.treeNodes }
+              : {})}
+            {...(context.selection.selectedNodeId
+              ? { selectedNodeId: context.selection.selectedNodeId }
+              : {})}
+            {...(context.selection.onSelectNode
+              ? { onSelectNode: context.selection.onSelectNode }
+              : {})}
+            {...(context.selection.onEnterSubview
+              ? { onEnterSubview: context.selection.onEnterSubview }
+              : {})}
             {...(context.environment.contracts ? { contracts: context.environment.contracts } : {})}
             {...(fileId ? { fileId } : {})}
           />
@@ -115,6 +127,9 @@ export function createBuiltinSidebarTabs(): SidebarTabContribution[] {
             onPatchSchema={context.document?.onPatchSchema}
             {...(fileId ? { fileId } : {})}
             pluginContext={context.environment?.pluginContext}
+            {...(context.commands.pagePanelOpenMethodRequest
+              ? { openMethodRequest: context.commands.pagePanelOpenMethodRequest }
+              : {})}
           />
         );
       },

@@ -750,9 +750,49 @@
     "openForEvent": "打开 {{event}} 辅助配置",
     "dialogTitle": "{{event}} 辅助配置",
     "dialogDescription": "选择常用动作，自动补齐方法、弹窗或事件绑定。",
+    "backToList": "返回列表",
+    "apply": "确认生成",
+    "navigationUnavailable": "已生成配置，当前宿主暂不支持自动打开目标。",
     "searchAriaLabel": "搜索事件辅助",
     "searchPlaceholder": "搜索方法、弹窗或动作...",
     "noSuggestions": "暂无可用辅助建议。",
+    "noExistingOverlay": "暂无可用的弹窗或抽屉。",
+    "noPageOptions": "暂无可选页面",
+    "overlayPreviewNew": "确认后将新增弹窗/抽屉、打开方法、关闭方法，并把当前事件绑定到打开方法。",
+    "overlayPreviewExisting": "确认后将新增打开已有弹窗/抽屉的方法，并把当前事件绑定到该方法。",
+    "overlayModes": {
+      "new": "新建",
+      "existing": "使用已有"
+    },
+    "contentModes": {
+      "empty": "空内容",
+      "model": "嵌入页面模块"
+    },
+    "openTargets": {
+      "subview": "打开弹窗内容",
+      "openMethod": "打开打开方法",
+      "closeMethod": "打开关闭方法",
+      "none": "不跳转"
+    },
+    "fields": {
+      "title": "显示名称",
+      "nodeId": "节点 ID",
+      "openMethodName": "打开方法名",
+      "closeMethodName": "关闭方法名",
+      "size": "宽度",
+      "contentMode": "内容模式",
+      "modelFileId": "嵌入页面",
+      "modelParams": "模块参数",
+      "existingOverlayId": "选择弹窗",
+      "openTarget": "生成后打开"
+    },
+    "validation": {
+      "required": "必填",
+      "duplicated": "{{name}} 已存在，请换一个名称。",
+      "overlayRequired": "请选择已有弹窗或抽屉。",
+      "modelFileRequired": "请选择要嵌入的页面。",
+      "paramsInvalid": "模块参数必须是 JSON 对象或表达式。"
+    },
     "categories": {
       "all": "全部",
       "method": "方法",

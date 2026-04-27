@@ -1,6 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import type { ComponentContract } from '@shenbi/schema';
-import type { PluginContext, SchemaTreeNode } from '@shenbi/editor-plugin-api';
+import type {
+  PagePanelOpenMethodRequest,
+  PluginContext,
+  SchemaTreeNode,
+} from '@shenbi/editor-plugin-api';
 import {
   resolveSidebarTabs,
   type SidebarTabContribution,
@@ -28,6 +32,7 @@ export interface SidebarProps {
   onInsertComponentPreset?: (request: ComponentQuickInsertPresetRequest) => void;
   onStartDragComponent?: (componentType: string) => void;
   onEndDragComponent?: () => void;
+  pagePanelOpenMethodRequest?: PagePanelOpenMethodRequest | undefined;
   activeTabId?: string;
   onChangeActiveTab?: (tabId: string) => void;
   tabs?: SidebarTabContribution[];
@@ -46,6 +51,7 @@ export function Sidebar({
   onInsertComponent,
   onStartDragComponent,
   onEndDragComponent,
+  pagePanelOpenMethodRequest,
   activeTabId,
   onChangeActiveTab,
   tabs,
@@ -80,48 +86,55 @@ export function Sidebar({
 
   // Force rerender when diagnostics change so badge counts update across tabs
   useDiagnosticStore((state) =>
-    diagnosticFileId ? state.files[diagnosticFileId]?.updatedAt : undefined
+    diagnosticFileId ? state.files[diagnosticFileId]?.updatedAt : undefined,
   );
 
-  const renderContext = useMemo<SidebarTabRenderContext>(() => ({
-    ...(activeFile ? { file: { id: activeFile.id, name: activeFile.name, type: activeFile.type } } : {}),
-    document: {
-      ...(liveSchema ? { schema: liveSchema } : {}),
-      onPatchSchema: (patch) => {
-        if (!liveSchema || !pluginContext?.document?.replaceSchema) return;
-        pluginContext.document.replaceSchema({ ...liveSchema, ...patch });
+  const renderContext = useMemo<SidebarTabRenderContext>(
+    () => ({
+      ...(activeFile
+        ? { file: { id: activeFile.id, name: activeFile.name, type: activeFile.type } }
+        : {}),
+      document: {
+        ...(liveSchema ? { schema: liveSchema } : {}),
+        onPatchSchema: (patch) => {
+          if (!liveSchema || !pluginContext?.document?.replaceSchema) return;
+          pluginContext.document.replaceSchema({ ...liveSchema, ...patch });
+        },
       },
-    },
-    selection: {
-      ...(treeNodes ? { treeNodes } : {}),
-      ...(fullTreeNodes ? { fullTreeNodes } : {}),
-      ...(selectedNodeId ? { selectedNodeId } : {}),
-      ...(onSelectNode ? { onSelectNode } : {}),
-      ...(onEnterSubview ? { onEnterSubview } : {}),
-    },
-    commands: {
-      ...(onInsertComponent ? { onInsertComponent } : {}),
-      ...(onStartDragComponent ? { onStartDragComponent } : {}),
-      ...(onEndDragComponent ? { onEndDragComponent } : {}),
-    },
-    environment: {
-      ...(contracts ? { contracts } : {}),
-      ...(pluginContext ? { pluginContext } : {}),
-    },
-  }), [
-    activeFile,
-    contracts,
-    fullTreeNodes,
-    liveSchema,
-    onEndDragComponent,
-    onEnterSubview,
-    onInsertComponent,
-    onSelectNode,
-    onStartDragComponent,
-    pluginContext,
-    selectedNodeId,
-    treeNodes,
-  ]);
+      selection: {
+        ...(treeNodes ? { treeNodes } : {}),
+        ...(fullTreeNodes ? { fullTreeNodes } : {}),
+        ...(selectedNodeId ? { selectedNodeId } : {}),
+        ...(onSelectNode ? { onSelectNode } : {}),
+        ...(onEnterSubview ? { onEnterSubview } : {}),
+      },
+      commands: {
+        ...(onInsertComponent ? { onInsertComponent } : {}),
+        ...(onStartDragComponent ? { onStartDragComponent } : {}),
+        ...(onEndDragComponent ? { onEndDragComponent } : {}),
+        ...(pagePanelOpenMethodRequest ? { pagePanelOpenMethodRequest } : {}),
+      },
+      environment: {
+        ...(contracts ? { contracts } : {}),
+        ...(pluginContext ? { pluginContext } : {}),
+      },
+    }),
+    [
+      activeFile,
+      contracts,
+      fullTreeNodes,
+      liveSchema,
+      onEndDragComponent,
+      onEnterSubview,
+      onInsertComponent,
+      onSelectNode,
+      onStartDragComponent,
+      pagePanelOpenMethodRequest,
+      pluginContext,
+      selectedNodeId,
+      treeNodes,
+    ],
+  );
   const resolvedTabs = useMemo(() => resolveSidebarTabs(tabs), [tabs]);
   const activeTab = activeTabId ?? innerActiveTab;
   const setActiveTab = (nextTabId: string) => {
@@ -142,7 +155,8 @@ export function Sidebar({
     }
   }, [activeTab, resolvedTabs, activeTabId]);
 
-  const activeTabDefinition = resolvedTabs.find((tab) => tab.id === activeTab) ?? resolvedTabs[0] ?? undefined;
+  const activeTabDefinition =
+    resolvedTabs.find((tab) => tab.id === activeTab) ?? resolvedTabs[0] ?? undefined;
   const allowActiveTabOverflow = Boolean(activeTabDefinition?.allowOverflow);
 
   return (
@@ -162,7 +176,9 @@ export function Sidebar({
           ))}
         </div>
 
-        <div className={`flex-1 min-h-0 ${allowActiveTabOverflow ? 'overflow-visible' : 'overflow-hidden'}`}>
+        <div
+          className={`flex-1 min-h-0 ${allowActiveTabOverflow ? 'overflow-visible' : 'overflow-hidden'}`}
+        >
           {activeTabDefinition ? (
             <div
               style={{ height: '100%' }}
@@ -177,9 +193,19 @@ export function Sidebar({
   );
 }
 
-function TabItem({ label, active, badgeCount, onClick }: { label: string, active: boolean, badgeCount?: number | undefined, onClick: () => void }) {
+function TabItem({
+  label,
+  active,
+  badgeCount,
+  onClick,
+}: {
+  label: string;
+  active: boolean;
+  badgeCount?: number | undefined;
+  onClick: () => void;
+}) {
   return (
-    <div 
+    <div
       onClick={onClick}
       className={`
         flex-1 h-full flex items-center justify-center text-[10px] font-bold uppercase tracking-wider cursor-pointer border-b-2 transition-colors mx-0.5

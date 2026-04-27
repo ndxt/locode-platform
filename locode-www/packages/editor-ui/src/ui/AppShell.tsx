@@ -15,6 +15,8 @@ import {
   type EditorPluginActivateResult,
   type EditorPluginCleanup,
   type EditorPluginManifest,
+  type EventAssistNavigateTarget,
+  type PagePanelOpenMethodRequest,
   type PluginContext,
   mergeContributions,
 } from '@shenbi/editor-plugin-api';
@@ -518,6 +520,9 @@ export function AppShell({
   const [activePrimaryPanelId, setActivePrimaryPanelId] = React.useState('');
   const [showFileContextPanel, setShowFileContextPanel] = React.useState(true);
   const [activeFileContextTabId, setActiveFileContextTabId] = React.useState('components');
+  const [pagePanelOpenMethodRequest, setPagePanelOpenMethodRequest] = React.useState<
+    PagePanelOpenMethodRequest | undefined
+  >();
   const [activeActivityItemId, setActiveActivityItemId] = React.useState('');
   const [activeAuxiliaryPanelId, setActiveAuxiliaryPanelId] = React.useState<string | undefined>();
 
@@ -667,9 +672,9 @@ export function AppShell({
   const effectiveCanvasReadOnly = canvasReadOnly || pageDebugLockActive;
   const canOpenComponentQuickInsert = Boolean(
     isPageSurfaceActive &&
-      !effectiveCanvasReadOnly &&
-      sidebarProps?.contracts?.length &&
-      sidebarProps?.onInsertComponent,
+    !effectiveCanvasReadOnly &&
+    sidebarProps?.contracts?.length &&
+    sidebarProps?.onInsertComponent,
   );
 
   React.useEffect(() => {
@@ -1345,8 +1350,10 @@ export function AppShell({
     () => ({
       selection: {
         ...(sidebarProps?.treeNodes ? { treeNodes: sidebarProps.treeNodes } : {}),
+        ...(sidebarProps?.fullTreeNodes ? { fullTreeNodes: sidebarProps.fullTreeNodes } : {}),
         ...(sidebarProps?.selectedNodeId ? { selectedNodeId: sidebarProps.selectedNodeId } : {}),
         ...(sidebarProps?.onSelectNode ? { onSelectNode: sidebarProps.onSelectNode } : {}),
+        ...(sidebarProps?.onEnterSubview ? { onEnterSubview: sidebarProps.onEnterSubview } : {}),
       },
       commands: {
         ...(sidebarProps?.onInsertComponent
@@ -1358,6 +1365,7 @@ export function AppShell({
         ...(sidebarProps?.onEndDragComponent
           ? { onEndDragComponent: sidebarProps.onEndDragComponent }
           : {}),
+        ...(pagePanelOpenMethodRequest ? { pagePanelOpenMethodRequest } : {}),
       },
       environment: {
         ...(sidebarProps?.contracts ? { contracts: sidebarProps.contracts } : {}),
@@ -1367,12 +1375,15 @@ export function AppShell({
     [
       resolvedPluginContext,
       sidebarProps?.contracts,
+      sidebarProps?.fullTreeNodes,
       sidebarProps?.onEndDragComponent,
+      sidebarProps?.onEnterSubview,
       sidebarProps?.onInsertComponent,
       sidebarProps?.onSelectNode,
       sidebarProps?.onStartDragComponent,
       sidebarProps?.selectedNodeId,
       sidebarProps?.treeNodes,
+      pagePanelOpenMethodRequest,
     ],
   );
   const resolvedPluginContextRef = React.useRef(resolvedPluginContext);
@@ -1383,6 +1394,27 @@ export function AppShell({
       return resolvedPluginContext.commands?.execute(commandId, payload);
     },
     [recordRecentCommand, resolvedPluginContext.commands],
+  );
+  const handleEventAssistNavigate = React.useCallback(
+    (target: EventAssistNavigateTarget) => {
+      if (target.type === 'subview') {
+        setShowSidebar(true);
+        setShowFileContextPanel(true);
+        setActiveFileContextTabId('subviews');
+        sidebarProps?.onSelectNode?.(target.treeId);
+        sidebarProps?.onEnterSubview?.(target.treeId);
+        return;
+      }
+
+      setShowSidebar(true);
+      setShowFileContextPanel(true);
+      setActiveFileContextTabId('sidebar-data');
+      setPagePanelOpenMethodRequest({
+        name: target.name,
+        requestId: Date.now(),
+      });
+    },
+    [sidebarProps],
   );
 
   const toggleTheme = (newTheme: ThemeMode) => {
@@ -2237,11 +2269,12 @@ export function AppShell({
           ...(tab.fileName ? { name: tab.fileName } : {}),
           ...(tab.filePath ? { path: tab.filePath } : {}),
         };
-        const content = tab.fileType === 'page'
-          ? (isRecord((tab as TabState & { schema?: unknown }).schema)
+        const content =
+          tab.fileType === 'page'
+            ? isRecord((tab as TabState & { schema?: unknown }).schema)
               ? (tab as TabState & { schema?: Record<string, unknown> }).schema
-              : undefined)
-          : (getRendererContent?.(tab.fileId) ?? getRendererTabSchema(tab));
+              : undefined
+            : (getRendererContent?.(tab.fileId) ?? getRendererTabSchema(tab));
         const availableProviders = diagnosticProviders.filter((provider) => {
           if (!provider.fileTypes || provider.fileTypes.length === 0) {
             return true;
@@ -2575,6 +2608,7 @@ export function AppShell({
                     : { onEndDragComponent: handleSidebarEndDragComponent })}
                   pluginContext={resolvedPluginContext}
                   sidecarResize={panelSidecarResize}
+                  {...(pagePanelOpenMethodRequest ? { pagePanelOpenMethodRequest } : {})}
                 />
                 <div
                   className="absolute right-0 top-0 bottom-0 w-1 cursor-col-resize hover:bg-primary z-20 transition-colors"
@@ -2713,6 +2747,8 @@ export function AppShell({
                   {...inspectorProps}
                   tabs={inspectorTabs}
                   pluginContext={resolvedPluginContext}
+                  {...(selectedNodeTreeId ? { selectedNodeTreeId } : {})}
+                  onEventAssistNavigate={handleEventAssistNavigate}
                 />
               </div>
             )}

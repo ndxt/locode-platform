@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import type { ComponentContract, PageSchema, SchemaNode } from '@shenbi/schema';
-import type { PluginContext } from '@shenbi/editor-plugin-api';
+import type { EventAssistNavigateTarget, PluginContext } from '@shenbi/editor-plugin-api';
 import {
   resolveInspectorTabs,
   type InspectorTabContribution,
@@ -20,6 +20,8 @@ export interface InspectorProps {
   onPatchEvents?: (patch: Record<string, unknown>) => void;
   onPatchEventMeta?: (patch: Record<string, unknown>) => void;
   onPatchLogic?: (patch: Record<string, unknown>) => void;
+  selectedNodeTreeId?: string | undefined;
+  onEventAssistNavigate?: (target: EventAssistNavigateTarget) => void;
   tabs?: InspectorTabContribution[];
   pluginContext?: PluginContext;
 }
@@ -34,6 +36,8 @@ export function Inspector({
   onPatchEvents,
   onPatchEventMeta,
   onPatchLogic,
+  selectedNodeTreeId,
+  onEventAssistNavigate,
   tabs,
   pluginContext,
 }: InspectorProps) {
@@ -75,6 +79,7 @@ export function Inspector({
       selection: {
         ...(selectedNode ? { selectedNode } : {}),
         ...(contract ? { contract } : {}),
+        ...(selectedNodeTreeId ? { selectedNodeTreeId } : {}),
       },
       editing: {
         ...(onPatchProps ? { onPatchProps } : {}),
@@ -85,12 +90,16 @@ export function Inspector({
         ...(onPatchEventMeta ? { onPatchEventMeta } : {}),
         ...(onPatchLogic ? { onPatchLogic } : {}),
       },
+      commands: {
+        ...(onEventAssistNavigate ? { onEventAssistNavigate } : {}),
+      },
       ...(pluginContext ? { environment: { pluginContext } } : {}),
     }),
     [
       contract,
       handlePatchSchema,
       liveSchema,
+      onEventAssistNavigate,
       onPatchChildren,
       onPatchColumns,
       onPatchEventMeta,
@@ -100,6 +109,7 @@ export function Inspector({
       onPatchStyle,
       pluginContext,
       selectedNode,
+      selectedNodeTreeId,
     ],
   );
   const resolvedTabs = useMemo(() => resolveInspectorTabs(tabs), [tabs]);

@@ -1,6 +1,6 @@
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Inspector } from './Inspector';
 import type { InspectorTabContribution } from './inspector-tabs';
 
@@ -63,5 +63,38 @@ describe('Inspector', () => {
 
     expect(screen.getByLabelText('测试图标')).toBeInTheDocument();
     expect(screen.getByText('属性面板')).toBeInTheDocument();
+  });
+
+  it('向插件 tab 透传选中节点 treeId 和事件辅助导航回调', () => {
+    const onEventAssistNavigate = vi.fn();
+    const tabs: InspectorTabContribution[] = [
+      {
+        id: 'events',
+        label: '事件配置',
+        order: 30,
+        render: (context) => (
+          <button
+            type="button"
+            onClick={() =>
+              context.commands?.onEventAssistNavigate?.({ type: 'method', name: 'openDialog' })
+            }
+          >
+            {context.selection.selectedNodeTreeId}
+          </button>
+        ),
+      },
+    ];
+
+    render(
+      <Inspector
+        tabs={tabs}
+        selectedNodeTreeId="body.0"
+        onEventAssistNavigate={onEventAssistNavigate}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'body.0' }));
+
+    expect(onEventAssistNavigate).toHaveBeenCalledWith({ type: 'method', name: 'openDialog' });
   });
 });

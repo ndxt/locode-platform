@@ -3,9 +3,11 @@ import type {
   ComponentContract,
   MethodDef,
   PageSchema,
+  PropValue,
   SchemaNode,
   StateFieldDef,
 } from '@shenbi/schema';
+import type { EventAssistNavigateTarget } from '@shenbi/editor-plugin-api';
 
 export type EventAssistCategory =
   | 'method'
@@ -16,6 +18,10 @@ export type EventAssistCategory =
   | 'navigation'
   | 'feedback';
 
+export type EventAssistOpenTarget = 'subview' | 'openMethod' | 'closeMethod' | 'none';
+export type EventAssistContentMode = 'empty' | 'model';
+export type EventAssistOverlayMode = 'new' | 'existing';
+
 export interface EventAssistContext {
   schema: PageSchema;
   selectedNode: SchemaNode;
@@ -23,10 +29,34 @@ export interface EventAssistContext {
   eventName: string;
 }
 
+export interface EventAssistDraft {
+  kind: 'direct' | 'overlay';
+  assistId: string;
+  overlayComponent?: 'Modal' | 'Drawer' | undefined;
+  overlayMode?: EventAssistOverlayMode | undefined;
+  existingOverlayId?: string | undefined;
+  title?: string | undefined;
+  nodeId?: string | undefined;
+  openMethodName?: string | undefined;
+  closeMethodName?: string | undefined;
+  size?: string | undefined;
+  contentMode?: EventAssistContentMode | undefined;
+  modelFileId?: string | undefined;
+  modelParams?: string | undefined;
+  openTarget?: EventAssistOpenTarget | undefined;
+}
+
+export interface EventAssistValidationIssue {
+  field: keyof EventAssistDraft | 'general';
+  messageKey: string;
+  messageParams?: Record<string, string | number> | undefined;
+}
+
 export interface EventAssistApplyResult {
   schemaPatch?: Partial<PageSchema> | undefined;
   propsPatch?: Record<string, unknown> | undefined;
   eventsPatch?: Record<string, unknown> | undefined;
+  navigateTarget?: EventAssistNavigateTarget | undefined;
 }
 
 export interface EventAssist {
@@ -37,7 +67,12 @@ export interface EventAssist {
   descriptionKey: string;
   descriptionParams?: Record<string, string | number> | undefined;
   keywords: string[];
-  apply: () => EventAssistApplyResult;
+  requiresConfirm: boolean;
+  defaultOpenTarget?: EventAssistOpenTarget | undefined;
+  fields?: Array<keyof EventAssistDraft>;
+  createDraft: () => EventAssistDraft;
+  validateDraft: (draft: EventAssistDraft) => EventAssistValidationIssue[];
+  apply: (draft: EventAssistDraft) => EventAssistApplyResult;
 }
 
 export interface EventAssistProvider {
@@ -124,6 +159,13 @@ function getDialogIds(schema: PageSchema): Set<string> {
   return new Set((schema.dialogs ?? []).map((dialog) => dialog.id).filter(Boolean) as string[]);
 }
 
+function findOverlayIndex(schema: PageSchema, id: string | undefined): number {
+  if (!id) {
+    return -1;
+  }
+  return (schema.dialogs ?? []).findIndex((dialog) => dialog.id === id);
+}
+
 function callMethodEventPatch(eventName: string, name: string, params?: Record<string, string>) {
   return {
     [eventName]: [
@@ -149,18 +191,6 @@ function createMethodPatch(
   };
 }
 
-function createOverlayMethodName(
-  schema: PageSchema,
-  selectedNode: SchemaNode,
-  action: 'open' | 'close',
-  overlay: 'Dialog' | 'Drawer',
-): string {
-  return ensureUniqueName(
-    `${action}${getNodeBaseName(selectedNode)}${overlay}`,
-    getMethodNames(schema),
-  );
-}
-
 function getOverlayLabel(node: SchemaNode): string {
   const props = node.props ?? {};
   const title = props.title;
@@ -174,66 +204,160 @@ function findOverlays(schema: PageSchema, component: 'Modal' | 'Drawer'): Schema
   return (schema.dialogs ?? []).filter((dialog) => dialog.component === component && dialog.id);
 }
 
-function mergeSchemaPatches(
-  ...patches: Array<Partial<PageSchema> | undefined>
-): Partial<PageSchema> {
-  return patches.reduce<Partial<PageSchema>>((merged, patch) => {
-    if (!patch) {
-      return merged;
-    }
-    return {
-      ...merged,
-      ...patch,
-      ...(patch.methods ? { methods: { ...(merged.methods ?? {}), ...patch.methods } } : {}),
-      ...(patch.state ? { state: { ...(merged.state ?? {}), ...patch.state } } : {}),
-      ...(patch.dialogs ? { dialogs: patch.dialogs } : {}),
-    };
-  }, {});
+function parseSizeValue(raw: string | undefined): string | number | undefined {
+  const trimmed = String(raw ?? '').trim();
+  if (!trimmed) {
+    return undefined;
+  }
+  const numberValue = Number(trimmed);
+  return Number.isNaN(numberValue) ? trimmed : numberValue;
 }
 
-function createOpenOverlayMethod(
-  schema: PageSchema,
-  selectedNode: SchemaNode,
-  overlayNode: SchemaNode,
-  overlay: 'modal' | 'drawer',
-): { methodName: string; schemaPatch: Partial<PageSchema> } {
-  const methodName = createOverlayMethodName(
-    schema,
-    selectedNode,
-    'open',
-    overlay === 'modal' ? 'Dialog' : 'Drawer',
+export function parseEventAssistModelParams(raw: string | undefined): PropValue {
+  const trimmed = String(raw ?? '').trim();
+  if (!trimmed) {
+    return {};
+  }
+  if (trimmed.startsWith('{{') && trimmed.endsWith('}}')) {
+    return trimmed;
+  }
+  return JSON.parse(trimmed) as PropValue;
+}
+
+function getDraftText(draft: EventAssistDraft, key: keyof EventAssistDraft): string {
+  const value = draft[key];
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+function validateIdentifier(
+  issues: EventAssistValidationIssue[],
+  field: keyof EventAssistDraft,
+  value: string | undefined,
+  existing: ReadonlySet<string>,
+  current?: string | undefined,
+) {
+  const trimmed = String(value ?? '').trim();
+  if (!trimmed) {
+    issues.push({ field, messageKey: 'eventAssists.validation.required' });
+    return;
+  }
+  if (existing.has(trimmed) && trimmed !== current) {
+    issues.push({
+      field,
+      messageKey: 'eventAssists.validation.duplicated',
+      messageParams: { name: trimmed },
+    });
+  }
+}
+
+function validateOverlayDraft(context: EventAssistContext, draft: EventAssistDraft) {
+  const issues: EventAssistValidationIssue[] = [];
+  const overlayMode = draft.overlayMode ?? 'new';
+  validateIdentifier(
+    issues,
+    'openMethodName',
+    draft.openMethodName,
+    getMethodNames(context.schema),
   );
+
+  if (overlayMode === 'existing') {
+    if (!draft.existingOverlayId || findOverlayIndex(context.schema, draft.existingOverlayId) < 0) {
+      issues.push({
+        field: 'existingOverlayId',
+        messageKey: 'eventAssists.validation.overlayRequired',
+      });
+    }
+    return issues;
+  }
+
+  validateIdentifier(issues, 'nodeId', draft.nodeId, getDialogIds(context.schema));
+  validateIdentifier(
+    issues,
+    'closeMethodName',
+    draft.closeMethodName,
+    getMethodNames(context.schema),
+  );
+  if (!getDraftText(draft, 'title')) {
+    issues.push({ field: 'title', messageKey: 'eventAssists.validation.required' });
+  }
+  if ((draft.contentMode ?? 'empty') === 'model') {
+    if (!getDraftText(draft, 'modelFileId')) {
+      issues.push({
+        field: 'modelFileId',
+        messageKey: 'eventAssists.validation.modelFileRequired',
+      });
+    }
+    try {
+      parseEventAssistModelParams(draft.modelParams);
+    } catch {
+      issues.push({ field: 'modelParams', messageKey: 'eventAssists.validation.paramsInvalid' });
+    }
+  }
+  return issues;
+}
+
+function createOverlayChildren(draft: EventAssistDraft): SchemaNode['children'] {
+  if ((draft.contentMode ?? 'empty') !== 'model') {
+    return draft.overlayComponent === 'Drawer' ? [] : '内容';
+  }
+  const nodeId = getDraftText(draft, 'nodeId');
   return {
-    methodName,
-    schemaPatch: createMethodPatch(schema, methodName, {
-      body: [{ type: overlay, id: overlayNode.id ?? '', open: true }] as ActionChain,
-    }),
+    id: `${nodeId}Model`,
+    component: 'Model',
+    props: {
+      fileId: getDraftText(draft, 'modelFileId'),
+      params: parseEventAssistModelParams(draft.modelParams),
+    },
   };
 }
 
-function createOverlayNode(
-  id: string,
-  component: 'Modal' | 'Drawer',
-  title: string,
-  closeMethodName: string,
-): SchemaNode {
+function createOverlayNode(draft: EventAssistDraft): SchemaNode {
+  const component = draft.overlayComponent ?? 'Modal';
+  const nodeId = getDraftText(draft, 'nodeId');
+  const size = parseSizeValue(draft.size);
   return {
-    id,
+    id: nodeId,
     component,
     props: {
-      title,
-      ...(component === 'Drawer' ? { width: 480 } : { width: 520 }),
+      title: getDraftText(draft, 'title'),
+      ...(component === 'Drawer' && size !== undefined ? { width: size } : {}),
+      ...(component === 'Modal' && size !== undefined ? { width: size } : {}),
     },
     events: {
       [component === 'Drawer' ? 'onClose' : 'onCancel']: [
-        { type: 'callMethod', name: closeMethodName },
+        { type: 'callMethod', name: getDraftText(draft, 'closeMethodName') },
       ],
     },
-    children: component === 'Drawer' ? '抽屉内容' : '对话框内容',
+    children: createOverlayChildren(draft),
   };
 }
 
-function createNewOverlayAssist(
+function resolveOverlayNavigateTarget(
+  schema: PageSchema,
+  draft: EventAssistDraft,
+  overlayId: string,
+): EventAssistNavigateTarget | undefined {
+  const openTarget = draft.openTarget ?? 'subview';
+  if (openTarget === 'none') {
+    return undefined;
+  }
+  if (openTarget === 'openMethod') {
+    return { type: 'method', name: getDraftText(draft, 'openMethodName') };
+  }
+  if (openTarget === 'closeMethod') {
+    return { type: 'method', name: getDraftText(draft, 'closeMethodName') };
+  }
+  const overlayIndex =
+    draft.overlayMode === 'existing'
+      ? findOverlayIndex(schema, overlayId)
+      : (schema.dialogs ?? []).length;
+  if (overlayIndex < 0) {
+    return undefined;
+  }
+  return { type: 'subview', treeId: `dialogs.${overlayIndex}` };
+}
+
+function createOverlayAssist(
   context: EventAssistContext,
   component: 'Modal' | 'Drawer',
 ): EventAssist {
@@ -241,16 +365,32 @@ function createNewOverlayAssist(
   const isModal = component === 'Modal';
   const overlayType = isModal ? 'modal' : 'drawer';
   const overlayLabel = isModal ? 'Dialog' : 'Drawer';
+  const baseName = getNodeBaseName(selectedNode);
+  const existingOverlays = findOverlays(schema, component);
   return {
-    id: `${overlayType}:create:${eventName}`,
+    id: `${overlayType}:configure:${eventName}`,
     category: isModal ? 'dialog' : 'drawer',
     titleKey: isModal ? 'eventAssists.createDialogTitle' : 'eventAssists.createDrawerTitle',
     descriptionKey: isModal
       ? 'eventAssists.createDialogDescription'
       : 'eventAssists.createDrawerDescription',
     keywords: [eventName, selectedNode.component, overlayType, 'create', 'open'],
-    apply: () => {
-      const baseName = getNodeBaseName(selectedNode);
+    requiresConfirm: true,
+    defaultOpenTarget: 'subview',
+    fields: [
+      'overlayMode',
+      'existingOverlayId',
+      'title',
+      'nodeId',
+      'openMethodName',
+      'closeMethodName',
+      'size',
+      'contentMode',
+      'modelFileId',
+      'modelParams',
+      'openTarget',
+    ],
+    createDraft: () => {
       const dialogId = ensureUniqueName(
         lowerFirst(`${baseName}${overlayLabel}`),
         getDialogIds(schema),
@@ -259,58 +399,62 @@ function createNewOverlayAssist(
       const openMethodName = ensureUniqueName(`open${baseName}${overlayLabel}`, methodNames);
       methodNames.add(openMethodName);
       const closeMethodName = ensureUniqueName(`close${baseName}${overlayLabel}`, methodNames);
-      const title = isModal ? '对话框' : '抽屉';
-      const overlayNode = createOverlayNode(dialogId, component, title, closeMethodName);
+      return {
+        kind: 'overlay',
+        assistId: `${overlayType}:configure:${eventName}`,
+        overlayComponent: component,
+        overlayMode: 'new',
+        existingOverlayId: existingOverlays[0]?.id,
+        title: isModal ? '对话框' : '抽屉',
+        nodeId: dialogId,
+        openMethodName,
+        closeMethodName,
+        size: isModal ? '520' : '480',
+        contentMode: 'empty',
+        modelFileId: '',
+        modelParams: '{}',
+        openTarget: 'subview',
+      };
+    },
+    validateDraft: (draft) => validateOverlayDraft(context, draft),
+    apply: (draft) => {
+      const overlayMode = draft.overlayMode ?? 'new';
+      const openMethodName = getDraftText(draft, 'openMethodName');
+      const existingOverlay = (schema.dialogs ?? []).find(
+        (dialog) => dialog.id === draft.existingOverlayId,
+      );
+      const overlayId =
+        overlayMode === 'existing' ? (existingOverlay?.id ?? '') : getDraftText(draft, 'nodeId');
+      const openMethod: MethodDef = {
+        body: [{ type: overlayType, id: overlayId, open: true }] as ActionChain,
+      };
+
+      if (overlayMode === 'existing') {
+        return {
+          schemaPatch: createMethodPatch(schema, openMethodName, openMethod),
+          eventsPatch: callMethodEventPatch(eventName, openMethodName),
+          navigateTarget: resolveOverlayNavigateTarget(schema, draft, overlayId),
+        };
+      }
+
+      const closeMethodName = getDraftText(draft, 'closeMethodName');
+      const overlayNode = createOverlayNode(draft);
       return {
         schemaPatch: {
           dialogs: [...(schema.dialogs ?? []), overlayNode],
           methods: {
             ...(schema.methods ?? {}),
-            [openMethodName]: {
-              body: [{ type: overlayType, id: dialogId, open: true }],
-            },
+            [openMethodName]: openMethod,
             [closeMethodName]: {
-              body: [{ type: overlayType, id: dialogId, open: false }],
+              body: [{ type: overlayType, id: overlayId, open: false }] as ActionChain,
             },
           },
         },
         eventsPatch: callMethodEventPatch(eventName, openMethodName),
+        navigateTarget: resolveOverlayNavigateTarget(schema, draft, overlayId),
       };
     },
   };
-}
-
-function createExistingOverlayAssists(
-  context: EventAssistContext,
-  component: 'Modal' | 'Drawer',
-): EventAssist[] {
-  const { schema, selectedNode, eventName } = context;
-  const isModal = component === 'Modal';
-  const overlayType = isModal ? 'modal' : 'drawer';
-  return findOverlays(schema, component).map((overlayNode) => ({
-    id: `${overlayType}:existing:${overlayNode.id}:${eventName}`,
-    category: isModal ? 'dialog' : 'drawer',
-    titleKey: isModal
-      ? 'eventAssists.openExistingDialogTitle'
-      : 'eventAssists.openExistingDrawerTitle',
-    titleParams: { name: getOverlayLabel(overlayNode) },
-    descriptionKey: isModal
-      ? 'eventAssists.openExistingDialogDescription'
-      : 'eventAssists.openExistingDrawerDescription',
-    keywords: [eventName, selectedNode.component, overlayType, overlayNode.id ?? ''],
-    apply: () => {
-      const { methodName, schemaPatch } = createOpenOverlayMethod(
-        schema,
-        selectedNode,
-        overlayNode,
-        overlayType,
-      );
-      return {
-        schemaPatch,
-        eventsPatch: callMethodEventPatch(eventName, methodName),
-      };
-    },
-  }));
 }
 
 function createSimpleMethodAssist(
@@ -334,6 +478,11 @@ function createSimpleMethodAssist(
     titleKey: options.titleKey,
     descriptionKey: options.descriptionKey,
     keywords: [eventName, selectedNode.component, ...options.keywords],
+    requiresConfirm: false,
+    defaultOpenTarget: 'openMethod',
+    fields: [],
+    createDraft: () => ({ kind: 'direct', assistId: `${options.id}:${eventName}` }),
+    validateDraft: () => [],
     apply: () => {
       const methodName = ensureUniqueName(options.methodBaseName, getMethodNames(schema));
       return {
@@ -342,6 +491,7 @@ function createSimpleMethodAssist(
           body: options.body,
         }),
         eventsPatch: callMethodEventPatch(eventName, methodName, options.eventParams),
+        navigateTarget: { type: 'method', name: methodName },
       };
     },
   };
@@ -355,8 +505,14 @@ function createBindMethodAssists(context: EventAssistContext): EventAssist[] {
     titleParams: { method: methodName },
     descriptionKey: 'eventAssists.bindExistingMethodDescription',
     keywords: [context.eventName, context.selectedNode.component, methodName, 'method'],
+    requiresConfirm: false,
+    defaultOpenTarget: 'openMethod',
+    fields: [],
+    createDraft: () => ({ kind: 'direct', assistId: `method:${methodName}:${context.eventName}` }),
+    validateDraft: () => [],
     apply: () => ({
       eventsPatch: callMethodEventPatch(context.eventName, methodName),
+      navigateTarget: { type: 'method', name: methodName },
     }),
   }));
 }
@@ -368,10 +524,8 @@ function createGenericClickAssists(context: EventAssistContext): EventAssist[] {
   }
   const baseName = getNodeBaseName(context.selectedNode);
   return [
-    ...createExistingOverlayAssists(context, 'Modal'),
-    createNewOverlayAssist(context, 'Modal'),
-    ...createExistingOverlayAssists(context, 'Drawer'),
-    createNewOverlayAssist(context, 'Drawer'),
+    createOverlayAssist(context, 'Modal'),
+    createOverlayAssist(context, 'Drawer'),
     createSimpleMethodAssist(context, {
       id: 'message:success',
       category: 'feedback',
@@ -414,6 +568,11 @@ function createTableOnChangeAssist(context: EventAssistContext): EventAssist[] {
       titleKey: 'eventAssists.tableChangeTitle',
       descriptionKey: 'eventAssists.tableChangeDescription',
       keywords: ['table', 'pagination', 'filters', 'sorter', 'change'],
+      requiresConfirm: false,
+      defaultOpenTarget: 'openMethod',
+      fields: [],
+      createDraft: () => ({ kind: 'direct', assistId: 'table:onChange:state' }),
+      validateDraft: () => [],
       apply: () => {
         const stateName = createTableStateName(schema, selectedNode, 'Data');
         const methodName = ensureUniqueName(
@@ -461,6 +620,7 @@ function createTableOnChangeAssist(context: EventAssistContext): EventAssist[] {
             filters: '{{ event[1] }}',
             sorter: '{{ event[2] }}',
           }),
+          navigateTarget: { type: 'method', name: methodName },
         };
       },
     },
@@ -479,6 +639,11 @@ function createTableRowSelectionAssist(context: EventAssistContext): EventAssist
       titleKey: 'eventAssists.tableSelectionTitle',
       descriptionKey: 'eventAssists.tableSelectionDescription',
       keywords: ['table', 'rowSelection', 'selectedRowKeys', 'selectedRows'],
+      requiresConfirm: false,
+      defaultOpenTarget: 'openMethod',
+      fields: [],
+      createDraft: () => ({ kind: 'direct', assistId: 'table:rowSelection:state' }),
+      validateDraft: () => [],
       apply: () => {
         const stateName = createTableStateName(schema, selectedNode, 'Selection');
         const methodName = ensureUniqueName(
@@ -528,6 +693,7 @@ function createTableRowSelectionAssist(context: EventAssistContext): EventAssist
             selectedRows: '{{ event[1] }}',
             info: '{{ event[2] }}',
           }),
+          navigateTarget: { type: 'method', name: methodName },
         };
       },
     },
@@ -552,8 +718,8 @@ function createFormAssists(context: EventAssistContext): EventAssist[] {
         body: [{ type: 'message', level: 'success', content: '提交成功' }],
         keywords: ['form', 'submit', 'success'],
       }),
-      ...createExistingOverlayAssists(context, 'Modal'),
-      ...createExistingOverlayAssists(context, 'Drawer'),
+      createOverlayAssist(context, 'Modal'),
+      createOverlayAssist(context, 'Drawer'),
     ];
   }
   if (context.eventName === 'onFinishFailed') {
@@ -646,25 +812,4 @@ export const defaultEventAssistRegistry = createDefaultEventAssistRegistry();
 
 export function getEventAssists(context: EventAssistContext): EventAssist[] {
   return defaultEventAssistRegistry.getAssists(context);
-}
-
-export function combineEventAssistApplyResults(
-  results: Array<EventAssistApplyResult | undefined>,
-): EventAssistApplyResult {
-  return results.reduce<EventAssistApplyResult>((merged, result) => {
-    if (!result) {
-      return merged;
-    }
-    return {
-      schemaPatch: mergeSchemaPatches(merged.schemaPatch, result.schemaPatch),
-      propsPatch:
-        merged.propsPatch || result.propsPatch
-          ? { ...(merged.propsPatch ?? {}), ...(result.propsPatch ?? {}) }
-          : undefined,
-      eventsPatch:
-        merged.eventsPatch || result.eventsPatch
-          ? { ...(merged.eventsPatch ?? {}), ...(result.eventsPatch ?? {}) }
-          : undefined,
-    };
-  }, {});
 }

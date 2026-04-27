@@ -1,5 +1,5 @@
 import React, { useState, useCallback, useMemo } from 'react';
-import type { PluginContext } from '@shenbi/editor-plugin-api';
+import type { PagePanelOpenMethodRequest, PluginContext } from '@shenbi/editor-plugin-api';
 import {
   Ban,
   Braces,
@@ -68,6 +68,7 @@ export interface PagePanelProps {
   onPatchSchema?: ((patch: Partial<PageSchema>) => void) | undefined;
   fileId?: string | undefined;
   pluginContext?: PluginContext | undefined;
+  openMethodRequest?: PagePanelOpenMethodRequest | undefined;
 }
 
 const EMPTY_BREAKPOINTS: Record<string, true> = {};
@@ -219,7 +220,13 @@ function getKnownContextSchemaKind(kind: string | undefined): ContextValueSchema
 // Component
 // ---------------------------------------------------------------------------
 
-export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: PagePanelProps) {
+export function PagePanel({
+  schema,
+  onPatchSchema,
+  fileId,
+  pluginContext,
+  openMethodRequest,
+}: PagePanelProps) {
   const { t } = useTranslation('editorUi');
   const debugFileId = fileId ?? schema?.id ?? '__page-debug__';
   const diagnosticFileId = fileId ?? schema?.id ?? '';
@@ -251,6 +258,16 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
   const [activeStateKey, setActiveStateKey] = useState<string | null>(null);
   const [activeParamKey, setActiveParamKey] = useState<string | null>(null);
   const [createTarget, setCreateTarget] = useState<ContextCreateTarget | null>(null);
+
+  React.useEffect(() => {
+    if (!openMethodRequest?.name) {
+      return;
+    }
+    setCreateTarget(null);
+    setActiveStateKey(null);
+    setActiveParamKey(null);
+    setActiveMethodId(`method:${openMethodRequest.name}`);
+  }, [openMethodRequest?.name, openMethodRequest?.requestId]);
 
   const handleOpenOverlay = (type: 'method' | 'state' | 'param', id: string) => {
     setCreateTarget(null);

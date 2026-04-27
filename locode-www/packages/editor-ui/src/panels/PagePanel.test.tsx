@@ -1,6 +1,7 @@
 import React from 'react';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { PagePanelOpenMethodRequest } from '@shenbi/editor-plugin-api';
 import type { ContextValueSchema, PageSchema } from '@shenbi/schema';
 import { PagePanel } from './PagePanel';
 import {
@@ -36,7 +37,12 @@ beforeEach(() => {
   localStorage.clear();
 });
 
-function renderWithSidecar(schema: PageSchema, onPatchSchema = vi.fn(), pluginContext?: unknown) {
+function renderWithSidecar(
+  schema: PageSchema,
+  onPatchSchema = vi.fn(),
+  pluginContext?: unknown,
+  openMethodRequest?: PagePanelOpenMethodRequest,
+) {
   render(
     <div className="relative" style={{ width: 320, height: 640 }}>
       <PanelSidecarProvider>
@@ -45,6 +51,7 @@ function renderWithSidecar(schema: PageSchema, onPatchSchema = vi.fn(), pluginCo
           onPatchSchema={onPatchSchema}
           fileId="page-1"
           pluginContext={pluginContext}
+          openMethodRequest={openMethodRequest}
         />
       </PanelSidecarProvider>
     </div>,
@@ -677,6 +684,26 @@ describe('PagePanel', () => {
 
     expect(screen.getByText(/当前文件中有 1 处引用/)).toBeInTheDocument();
     expect(screen.getByTestId('confirm-delete-tableData')).toHaveTextContent('删除 (1 引用)');
+  });
+
+  it('opens the requested method sidecar from event assist navigation', () => {
+    renderWithSidecar(
+      {
+        id: 'page-1',
+        name: 'Page 1',
+        body: [],
+        methods: {
+          openDialog: {
+            body: [],
+          },
+        },
+      },
+      vi.fn(),
+      undefined,
+      { name: 'openDialog', requestId: 1 },
+    );
+
+    expect(screen.getByTestId('page-context-detail-panel')).toBeInTheDocument();
   });
 
   it('adds typed params with matching default value and schema', async () => {

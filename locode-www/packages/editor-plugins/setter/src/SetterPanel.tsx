@@ -23,7 +23,7 @@ import {
   getContractPropEntries,
   isContractPropVisible,
 } from '@shenbi/schema';
-import type { PluginContext } from '@shenbi/editor-plugin-api';
+import type { EventAssistNavigateTarget, PluginContext } from '@shenbi/editor-plugin-api';
 import { i18n, useTranslation } from '@shenbi/i18n';
 import { ExpressionInput, MethodBindInput, VariableSelectInput } from '@shenbi/expression-input';
 import type { VariableOption } from '@shenbi/expression-input';
@@ -57,6 +57,9 @@ import {
   type EventAssist,
   type EventAssistApplyResult,
   type EventAssistCategory,
+  type EventAssistDraft,
+  type EventAssistOpenTarget,
+  type EventAssistValidationIssue,
 } from './event-assists';
 import './SetterPanel.css';
 
@@ -78,6 +81,8 @@ export interface SetterPanelProps {
   variableOptions?: VariableOption[] | undefined;
   currentFileId?: string;
   showLogicSection?: boolean;
+  selectedNodeTreeId?: string | undefined;
+  onEventAssistNavigate?: (target: EventAssistNavigateTarget) => void;
 }
 
 export function SetterPanel({
@@ -98,6 +103,8 @@ export function SetterPanel({
   variableOptions,
   currentFileId,
   showLogicSection = true,
+  selectedNodeTreeId,
+  onEventAssistNavigate,
 }: SetterPanelProps) {
   let panel: React.ReactNode = null;
 
@@ -136,6 +143,9 @@ export function SetterPanel({
         {...(onPatchProps ? { onPatchProps } : {})}
         {...(onPatchEvents ? { onPatchEvents } : {})}
         {...(onPatchEventMeta ? { onPatchEventMeta } : {})}
+        {...(pluginContext ? { pluginContext } : {})}
+        {...(selectedNodeTreeId ? { selectedNodeTreeId } : {})}
+        {...(onEventAssistNavigate ? { onEventAssistNavigate } : {})}
       />
     );
   } else if (activeTab === 'logic' && showLogicSection) {
@@ -5123,6 +5133,9 @@ interface EventSetterProps {
   onPatchProps?: (patch: Record<string, unknown>) => void;
   onPatchEvents?: (patch: Record<string, unknown>) => void;
   onPatchEventMeta?: (patch: Record<string, unknown>) => void;
+  pluginContext?: PluginContext;
+  selectedNodeTreeId?: string | undefined;
+  onEventAssistNavigate?: (target: EventAssistNavigateTarget) => void;
 }
 
 function readBoundMethodName(actions: unknown): string {
@@ -5401,17 +5414,24 @@ const EVENT_ASSIST_CATEGORY_OPTIONS: Array<{
 function EventAssistDialog({
   eventName,
   assists,
+  schema,
+  pluginContext,
   onApply,
   onClose,
 }: {
   eventName: string | null;
   assists: EventAssist[];
-  onApply: (assist: EventAssist) => void;
+  schema?: PageSchema | undefined;
+  pluginContext?: PluginContext | undefined;
+  onApply: (assist: EventAssist, draft: EventAssistDraft) => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation('pluginSetter');
   const [searchValue, setSearchValue] = useState('');
   const [activeCategory, setActiveCategory] = useState<EventAssistCategory | 'all'>('all');
+  const [selectedAssist, setSelectedAssist] = useState<EventAssist | null>(null);
+  const [draft, setDraft] = useState<EventAssistDraft | null>(null);
+  const [issues, setIssues] = useState<EventAssistValidationIssue[]>([]);
   const formatAssistText = (
     key: string,
     params?: Record<string, string | number> | undefined,
@@ -5420,6 +5440,9 @@ function EventAssistDialog({
   useEffect(() => {
     setSearchValue('');
     setActiveCategory('all');
+    setSelectedAssist(null);
+    setDraft(null);
+    setIssues([]);
   }, [eventName]);
 
   if (!eventName) {
@@ -5442,6 +5465,208 @@ function EventAssistDialog({
     const description = formatAssistText(assist.descriptionKey, assist.descriptionParams);
     return matchesSearch([title, description, ...assist.keywords], searchQuery);
   });
+  const pageOptions = (pluginContext?.filesystem?.queryFileOptions?.('page') ?? [])
+    .map((option: unknown) => {
+      if (!isRecord(option)) {
+        return undefined;
+      }
+      const value = String(option.rawValue ?? option.value ?? option.id ?? option.path ?? '');
+      if (!value) {
+        return undefined;
+      }
+      return {
+        value: value.startsWith('page.') ? value.slice('page.'.length) : value,
+        label: String(option.label ?? option.name ?? value),
+      };
+    })
+    .filter((option): option is { value: string; label: string } => Boolean(option));
+  const overlayOptions = (schema?.dialogs ?? [])
+    .filter((node) => !draft?.overlayComponent || node.component === draft.overlayComponent)
+    .map((node) => ({
+      value: node.id ?? '',
+      label:
+        typeof node.props?.title === 'string' && node.props.title.trim()
+          ? node.props.title
+          : (node.id ?? node.component),
+    }))
+    .filter((option) => option.value);
+  const issueMap = issues.reduce<Record<string, EventAssistValidationIssue>>((map, issue) => {
+    map[issue.field] = issue;
+    return map;
+  }, {});
+  const renderIssue = (field: keyof EventAssistDraft | 'general') => {
+    const issue = issueMap[field];
+    return issue ? (
+      <div className="text-[10px] leading-3 text-red-500">
+        {formatAssistText(issue.messageKey, issue.messageParams)}
+      </div>
+    ) : null;
+  };
+  const updateDraft = (patch: Partial<EventAssistDraft>) => {
+    setDraft((current) => (current ? { ...current, ...patch } : current));
+    setIssues([]);
+  };
+  const applyAssist = (assist: EventAssist, nextDraft: EventAssistDraft) => {
+    const nextIssues = assist.validateDraft(nextDraft);
+    if (nextIssues.length > 0) {
+      setIssues(nextIssues);
+      return;
+    }
+    onApply(assist, nextDraft);
+  };
+  const handleSelectAssist = (assist: EventAssist) => {
+    const nextDraft = assist.createDraft();
+    if (!assist.requiresConfirm) {
+      applyAssist(assist, nextDraft);
+      return;
+    }
+    setSelectedAssist(assist);
+    setDraft(nextDraft);
+    setIssues([]);
+  };
+  const renderFieldLabel = (labelKey: string) => (
+    <span className="text-[10px] uppercase text-text-secondary">{t(labelKey)}</span>
+  );
+  const renderTextField = (
+    field: keyof EventAssistDraft,
+    labelKey: string,
+    placeholderKey?: string,
+  ) => (
+    <label className="flex min-w-0 flex-col gap-1">
+      {renderFieldLabel(labelKey)}
+      <input
+        aria-label={t(labelKey)}
+        value={typeof draft?.[field] === 'string' ? draft[field] : ''}
+        placeholder={placeholderKey ? t(placeholderKey) : undefined}
+        onChange={(event) =>
+          updateDraft({ [field]: event.target.value } as Partial<EventAssistDraft>)
+        }
+        className="h-8 w-full min-w-0 rounded border border-border-ide bg-bg-canvas px-2 text-[12px] text-text-primary outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/20"
+      />
+      {renderIssue(field)}
+    </label>
+  );
+  const renderSelectField = (
+    field: keyof EventAssistDraft,
+    labelKey: string,
+    options: Array<{ value: string; label: string }>,
+  ) => (
+    <label className="flex min-w-0 flex-col gap-1">
+      {renderFieldLabel(labelKey)}
+      <select
+        aria-label={t(labelKey)}
+        value={typeof draft?.[field] === 'string' ? draft[field] : ''}
+        onChange={(event) =>
+          updateDraft({ [field]: event.target.value } as Partial<EventAssistDraft>)
+        }
+        className="h-8 w-full min-w-0 rounded border border-border-ide bg-bg-canvas px-2 text-[12px] text-text-primary outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/20"
+      >
+        {options.map((option) => (
+          <option key={option.value} value={option.value}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+      {renderIssue(field)}
+    </label>
+  );
+  const renderOverlayDraft = () => {
+    if (!draft || draft.kind !== 'overlay') {
+      return null;
+    }
+    const isNew = (draft.overlayMode ?? 'new') === 'new';
+    const targetOptions: Array<{ value: EventAssistOpenTarget; label: string }> = [
+      { value: 'subview', label: t('eventAssists.openTargets.subview') },
+      { value: 'openMethod', label: t('eventAssists.openTargets.openMethod') },
+      ...(isNew
+        ? [{ value: 'closeMethod' as const, label: t('eventAssists.openTargets.closeMethod') }]
+        : []),
+      { value: 'none', label: t('eventAssists.openTargets.none') },
+    ];
+    return (
+      <div className="flex flex-col gap-3">
+        <div className="rounded border border-border-ide/80 bg-bg-sidebar p-2">
+          <div className="grid grid-cols-2 gap-1">
+            {(['new', 'existing'] as const).map((mode) => (
+              <button
+                key={mode}
+                type="button"
+                aria-pressed={(draft.overlayMode ?? 'new') === mode}
+                className={`h-8 rounded border text-[12px] transition-colors ${
+                  (draft.overlayMode ?? 'new') === mode
+                    ? 'border-primary/45 bg-primary/10 text-primary'
+                    : 'border-border-ide bg-bg-canvas text-text-secondary hover:border-primary/30 hover:text-text-primary'
+                }`}
+                onClick={() => updateDraft({ overlayMode: mode })}
+              >
+                {t(`eventAssists.overlayModes.${mode}`)}
+              </button>
+            ))}
+          </div>
+          {!isNew && overlayOptions.length === 0 ? (
+            <div className="mt-2 text-[11px] text-text-secondary">
+              {t('eventAssists.noExistingOverlay')}
+            </div>
+          ) : null}
+        </div>
+        {isNew ? (
+          <>
+            <div className="grid grid-cols-2 gap-2">
+              {renderTextField('title', 'eventAssists.fields.title')}
+              {renderTextField('nodeId', 'eventAssists.fields.nodeId')}
+              {renderTextField('openMethodName', 'eventAssists.fields.openMethodName')}
+              {renderTextField('closeMethodName', 'eventAssists.fields.closeMethodName')}
+              {renderTextField('size', 'eventAssists.fields.size')}
+              {renderSelectField('contentMode', 'eventAssists.fields.contentMode', [
+                { value: 'empty', label: t('eventAssists.contentModes.empty') },
+                { value: 'model', label: t('eventAssists.contentModes.model') },
+              ])}
+            </div>
+            {draft.contentMode === 'model' ? (
+              <div className="grid grid-cols-1 gap-2 rounded border border-border-ide/80 bg-bg-sidebar p-2">
+                {renderSelectField(
+                  'modelFileId',
+                  'eventAssists.fields.modelFileId',
+                  pageOptions.length > 0
+                    ? pageOptions
+                    : [{ value: '', label: t('eventAssists.noPageOptions') }],
+                )}
+                <label className="flex min-w-0 flex-col gap-1">
+                  {renderFieldLabel('eventAssists.fields.modelParams')}
+                  <textarea
+                    aria-label={t('eventAssists.fields.modelParams')}
+                    value={draft.modelParams ?? ''}
+                    onChange={(event) => updateDraft({ modelParams: event.target.value })}
+                    className="min-h-[62px] w-full min-w-0 rounded border border-border-ide bg-bg-canvas px-2 py-1 text-[11px] font-mono text-text-primary outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/20"
+                  />
+                  {renderIssue('modelParams')}
+                </label>
+              </div>
+            ) : null}
+          </>
+        ) : (
+          <div className="grid grid-cols-1 gap-2">
+            {renderSelectField(
+              'existingOverlayId',
+              'eventAssists.fields.existingOverlayId',
+              overlayOptions.length > 0
+                ? overlayOptions
+                : [{ value: '', label: t('eventAssists.noExistingOverlay') }],
+            )}
+            {renderTextField('openMethodName', 'eventAssists.fields.openMethodName')}
+          </div>
+        )}
+        {renderSelectField(
+          'openTarget',
+          'eventAssists.fields.openTarget',
+          targetOptions as Array<{ value: string; label: string }>,
+        )}
+        <div className="rounded border border-border-ide/70 bg-bg-sidebar px-2 py-1.5 text-[11px] leading-[16px] text-text-secondary">
+          {isNew ? t('eventAssists.overlayPreviewNew') : t('eventAssists.overlayPreviewExisting')}
+        </div>
+      </div>
+    );
+  };
 
   return (
     <div
@@ -5464,10 +5689,14 @@ function EventAssistDialog({
           <Plus size={15} className="shrink-0 text-primary" />
           <div className="min-w-0 flex-1">
             <div className="truncate text-[13px] font-semibold text-text-primary">
-              {t('eventAssists.dialogTitle', { event: eventName })}
+              {selectedAssist
+                ? formatAssistText(selectedAssist.titleKey, selectedAssist.titleParams)
+                : t('eventAssists.dialogTitle', { event: eventName })}
             </div>
             <div className="truncate text-[11px] text-text-secondary">
-              {t('eventAssists.dialogDescription')}
+              {selectedAssist
+                ? formatAssistText(selectedAssist.descriptionKey, selectedAssist.descriptionParams)
+                : t('eventAssists.dialogDescription')}
             </div>
           </div>
           <button
@@ -5479,59 +5708,66 @@ function EventAssistDialog({
             <X size={15} />
           </button>
         </div>
-        <div className="flex flex-col gap-2 border-b border-border-ide/70 bg-bg-sidebar/70 p-2">
-          <label className="relative min-w-0">
-            <Search
-              size={13}
-              className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-text-muted"
-            />
-            <input
-              aria-label={t('eventAssists.searchAriaLabel')}
-              value={searchValue}
-              placeholder={t('eventAssists.searchPlaceholder')}
-              onChange={(event) => setSearchValue(event.target.value)}
-              className="h-8 w-full min-w-0 rounded border border-border-ide bg-bg-canvas pl-7 pr-2 text-[12px] text-text-primary outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/20"
-            />
-          </label>
-          <div className="flex min-w-0 flex-wrap items-center gap-1">
-            <button
-              type="button"
-              aria-pressed={activeCategory === 'all'}
-              className={`inline-flex h-6 items-center gap-1 rounded-full border px-2.5 text-[11px] transition-colors ${
-                activeCategory === 'all'
-                  ? 'border-primary/40 bg-primary/10 text-primary'
-                  : 'border-border-ide bg-bg-canvas text-text-secondary hover:border-primary/30 hover:text-text-primary'
-              }`}
-              onClick={() => setActiveCategory('all')}
-            >
-              <SlidersHorizontal size={12} />
-              <span>{t('eventAssists.categories.all')}</span>
-            </button>
-            {EVENT_ASSIST_CATEGORY_OPTIONS.filter(
-              (category) => (categoryCounts[category.key] ?? 0) > 0,
-            ).map((category) => {
-              const Icon = category.icon;
-              return (
-                <button
-                  key={category.key}
-                  type="button"
-                  aria-pressed={activeCategory === category.key}
-                  className={`inline-flex h-6 items-center gap-1 rounded-full border px-2.5 text-[11px] transition-colors ${
-                    activeCategory === category.key
-                      ? 'border-primary/40 bg-primary/10 text-primary'
-                      : 'border-border-ide bg-bg-canvas text-text-secondary hover:border-primary/30 hover:text-text-primary'
-                  }`}
-                  onClick={() => setActiveCategory(category.key)}
-                >
-                  <Icon size={12} />
-                  <span>{t(category.labelKey)}</span>
-                </button>
-              );
-            })}
+        {!selectedAssist ? (
+          <div className="flex flex-col gap-2 border-b border-border-ide/70 bg-bg-sidebar/70 p-2">
+            <label className="relative min-w-0">
+              <Search
+                size={13}
+                className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-text-muted"
+              />
+              <input
+                aria-label={t('eventAssists.searchAriaLabel')}
+                value={searchValue}
+                placeholder={t('eventAssists.searchPlaceholder')}
+                onChange={(event) => setSearchValue(event.target.value)}
+                className="h-8 w-full min-w-0 rounded border border-border-ide bg-bg-canvas pl-7 pr-2 text-[12px] text-text-primary outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/20"
+              />
+            </label>
+            <div className="flex min-w-0 flex-wrap items-center gap-1">
+              <button
+                type="button"
+                aria-pressed={activeCategory === 'all'}
+                className={`inline-flex h-6 items-center gap-1 rounded-full border px-2.5 text-[11px] transition-colors ${
+                  activeCategory === 'all'
+                    ? 'border-primary/40 bg-primary/10 text-primary'
+                    : 'border-border-ide bg-bg-canvas text-text-secondary hover:border-primary/30 hover:text-text-primary'
+                }`}
+                onClick={() => setActiveCategory('all')}
+              >
+                <SlidersHorizontal size={12} />
+                <span>{t('eventAssists.categories.all')}</span>
+              </button>
+              {EVENT_ASSIST_CATEGORY_OPTIONS.filter(
+                (category) => (categoryCounts[category.key] ?? 0) > 0,
+              ).map((category) => {
+                const Icon = category.icon;
+                return (
+                  <button
+                    key={category.key}
+                    type="button"
+                    aria-pressed={activeCategory === category.key}
+                    className={`inline-flex h-6 items-center gap-1 rounded-full border px-2.5 text-[11px] transition-colors ${
+                      activeCategory === category.key
+                        ? 'border-primary/40 bg-primary/10 text-primary'
+                        : 'border-border-ide bg-bg-canvas text-text-secondary hover:border-primary/30 hover:text-text-primary'
+                    }`}
+                    onClick={() => setActiveCategory(category.key)}
+                  >
+                    <Icon size={12} />
+                    <span>{t(category.labelKey)}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
-        </div>
+        ) : null}
         <div className="min-h-0 flex-1 overflow-y-auto p-2">
-          {filteredAssists.length === 0 ? (
+          {selectedAssist && draft ? (
+            <div className="flex flex-col gap-3">
+              {renderIssue('general')}
+              {renderOverlayDraft()}
+            </div>
+          ) : filteredAssists.length === 0 ? (
             <EventEmptyState>{t('eventAssists.noSuggestions')}</EventEmptyState>
           ) : (
             <div className="grid grid-cols-1 gap-1.5">
@@ -5550,7 +5786,7 @@ function EventAssistDialog({
                     key={assist.id}
                     type="button"
                     className="group flex min-w-0 items-start gap-2 rounded border border-border-ide/80 bg-bg-sidebar px-2 py-2 text-left transition-colors hover:border-primary/40 hover:bg-primary/[0.035]"
-                    onClick={() => onApply(assist)}
+                    onClick={() => handleSelectAssist(assist)}
                   >
                     <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded border border-primary/25 bg-primary/10 text-primary">
                       <Icon size={14} />
@@ -5569,6 +5805,29 @@ function EventAssistDialog({
             </div>
           )}
         </div>
+        {selectedAssist && draft ? (
+          <div className="flex justify-between gap-2 border-t border-border-ide/70 bg-bg-sidebar/70 p-2">
+            <button
+              type="button"
+              className="h-7 rounded border border-border-ide bg-bg-canvas px-2 text-[11px] text-text-secondary hover:border-primary/30 hover:text-text-primary"
+              onClick={() => {
+                setSelectedAssist(null);
+                setDraft(null);
+                setIssues([]);
+              }}
+            >
+              {t('eventAssists.backToList')}
+            </button>
+            <button
+              type="button"
+              data-testid="event-assist-apply"
+              className="h-7 rounded border border-primary/45 bg-primary px-3 text-[11px] font-semibold text-white hover:bg-primary/90"
+              onClick={() => applyAssist(selectedAssist, draft)}
+            >
+              {t('eventAssists.apply')}
+            </button>
+          </div>
+        ) : null}
       </div>
     </div>
   );
@@ -5996,6 +6255,8 @@ function EventSetter({
   onPatchProps,
   onPatchEvents,
   onPatchEventMeta,
+  pluginContext,
+  onEventAssistNavigate,
 }: EventSetterProps) {
   const { t } = useTranslation('pluginSetter');
   const [watcherWarnings, setWatcherWarnings] = useState<string[]>([]);
@@ -6406,8 +6667,8 @@ function EventSetter({
     activeAssistEventName && canUseEventAssists
       ? getComponentEventAssists(activeAssistEventName)
       : [];
-  const applyComponentEventAssist = (assist: EventAssist) => {
-    const result: EventAssistApplyResult = assist.apply();
+  const applyComponentEventAssist = (assist: EventAssist, draft: EventAssistDraft) => {
+    const result: EventAssistApplyResult = assist.apply(draft);
     if (result.schemaPatch && Object.keys(result.schemaPatch).length > 0) {
       onPatchSchema?.(result.schemaPatch);
     }
@@ -6416,6 +6677,13 @@ function EventSetter({
     }
     if (result.eventsPatch && Object.keys(result.eventsPatch).length > 0) {
       onPatchEvents?.(result.eventsPatch);
+    }
+    if (result.navigateTarget) {
+      if (onEventAssistNavigate) {
+        onEventAssistNavigate(result.navigateTarget);
+      } else {
+        pluginContext?.notifications?.info?.(t('eventAssists.navigationUnavailable'));
+      }
     }
     setActiveAssistEventName(null);
   };
@@ -6509,6 +6777,8 @@ function EventSetter({
       <EventAssistDialog
         eventName={activeAssistEventName}
         assists={activeEventAssists}
+        schema={schema}
+        pluginContext={pluginContext}
         onApply={applyComponentEventAssist}
         onClose={() => setActiveAssistEventName(null)}
       />

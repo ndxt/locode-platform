@@ -750,9 +750,49 @@
     "openForEvent": "Open {{event}} assistant",
     "dialogTitle": "{{event}} Assistant",
     "dialogDescription": "Pick a common action and generate methods, overlays, or event bindings.",
+    "backToList": "Back",
+    "apply": "Generate",
+    "navigationUnavailable": "Configuration generated. The current host cannot open the target automatically.",
     "searchAriaLabel": "Search event assistants",
     "searchPlaceholder": "Search methods, overlays, or actions...",
     "noSuggestions": "No assistant suggestions available.",
+    "noExistingOverlay": "No existing dialog or drawer.",
+    "noPageOptions": "No page options",
+    "overlayPreviewNew": "This will create an overlay, open/close methods, and bind this event to the open method.",
+    "overlayPreviewExisting": "This will create an opener method for an existing overlay and bind this event to it.",
+    "overlayModes": {
+      "new": "Create new",
+      "existing": "Use existing"
+    },
+    "contentModes": {
+      "empty": "Empty content",
+      "model": "Embedded page model"
+    },
+    "openTargets": {
+      "subview": "Open overlay content",
+      "openMethod": "Open opener method",
+      "closeMethod": "Open closer method",
+      "none": "Do not navigate"
+    },
+    "fields": {
+      "title": "Display Name",
+      "nodeId": "Node ID",
+      "openMethodName": "Open Method",
+      "closeMethodName": "Close Method",
+      "size": "Width",
+      "contentMode": "Content Mode",
+      "modelFileId": "Embedded Page",
+      "modelParams": "Model Params",
+      "existingOverlayId": "Overlay",
+      "openTarget": "Open After Generate"
+    },
+    "validation": {
+      "required": "Required",
+      "duplicated": "{{name}} already exists. Choose another name.",
+      "overlayRequired": "Select an existing dialog or drawer.",
+      "modelFileRequired": "Select a page to embed.",
+      "paramsInvalid": "Model params must be a JSON object or expression."
+    },
     "categories": {
       "all": "All",
       "method": "Methods",

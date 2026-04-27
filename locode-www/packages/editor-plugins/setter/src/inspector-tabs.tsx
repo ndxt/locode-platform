@@ -73,8 +73,18 @@ export function createBuiltinInspectorTabs(): InspectorTabContribution[] {
               ? { selectedNode: context.selection.selectedNode }
               : {})}
             {...(context.selection.contract ? { contract: context.selection.contract } : {})}
+            {...(context.selection.selectedNodeTreeId
+              ? { selectedNodeTreeId: context.selection.selectedNodeTreeId }
+              : {})}
+            {...(handlers.onPatchProps ? { onPatchProps: handlers.onPatchProps } : {})}
             {...(handlers.onPatchEvents ? { onPatchEvents: handlers.onPatchEvents } : {})}
             {...(handlers.onPatchEventMeta ? { onPatchEventMeta: handlers.onPatchEventMeta } : {})}
+            {...(context.environment?.pluginContext
+              ? { pluginContext: context.environment.pluginContext }
+              : {})}
+            {...(context.commands?.onEventAssistNavigate
+              ? { onEventAssistNavigate: context.commands.onEventAssistNavigate }
+              : {})}
           />
         );
       },
