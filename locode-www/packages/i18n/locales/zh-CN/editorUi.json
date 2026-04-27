@@ -71,10 +71,11 @@
       "items": "字段",
       "itemsValue": "{{count}} 项",
       "formName": "表单名称",
+      "dataState": "数据状态",
+      "loadMethod": "加载方法",
       "submitMethod": "提交方法",
-      "failedMethod": "失败方法",
       "dataShape": "表单数据",
-      "gatewayHint": "提交方法先显示成功提示，后续可在方法里补接口调用。",
+      "gatewayHint": "加载方法先留空 Gateway，后续补接口后会写入表单默认值。",
       "presetHint": "表单可智能配置"
     }
   },

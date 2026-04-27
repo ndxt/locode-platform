@@ -6,6 +6,7 @@ import {
   type MethodDef,
   type PageSchema,
   type SchemaNode,
+  type StateFieldDef,
 } from '@shenbi/schema';
 import { insertSchemaNodeAt } from '@shenbi/editor-core';
 import {
@@ -24,8 +25,9 @@ export interface FormQuickInsertPreview {
   selectedFields: MetadataSchemaField[];
   valuesSchema: ContextValueSchema;
   formBaseName: string;
+  formDataStateName: string;
+  loadMethodName: string;
   submitMethodName: string;
-  failedMethodName: string;
   formLabel: string;
 }
 
@@ -153,6 +155,20 @@ function trimFormSuffix(value: string): string {
   return value;
 }
 
+function createStateBaseName(formBaseName: string): string {
+  return formBaseName === 'form' ? 'formData' : `${formBaseName}FormData`;
+}
+
+function createLoadBaseName(formBaseName: string): string {
+  const pascalName = toPascalIdentifier(formBaseName) || 'Form';
+  return formBaseName === 'form' ? 'loadFormData' : `load${pascalName}FormData`;
+}
+
+function createSubmitBaseName(formBaseName: string): string {
+  const pascalName = toPascalIdentifier(formBaseName) || 'Form';
+  return formBaseName === 'form' ? 'handleFormSubmit' : `handle${pascalName}Submit`;
+}
+
 function ensureUniqueName(baseName: string, existingNames: ReadonlySet<string>): string {
   const fallback = baseName || 'form';
   if (!existingNames.has(fallback)) {
@@ -200,10 +216,29 @@ function isDateLikeField(field: MetadataSchemaField): boolean {
   return /date|time|日期|时间/i.test(getFieldSearchText(field));
 }
 
-function createControlNode(field: MetadataSchemaField): SchemaNode {
+function toNodeIdPart(value: string): string {
+  return (
+    value
+      .replace(/[^a-zA-Z0-9_-]+/g, '-')
+      .replace(/^-+|-+$/g, '')
+      .toLowerCase() || 'field'
+  );
+}
+
+function createFieldNodeIds(formNodeId: string | undefined, field: MetadataSchemaField) {
+  const baseId = formNodeId || 'form';
+  const fieldIdPart = toNodeIdPart(field.key);
+  return {
+    itemId: `${baseId}-${fieldIdPart}-item`,
+    controlId: `${baseId}-${fieldIdPart}-control`,
+  };
+}
+
+function createControlNode(field: MetadataSchemaField, id: string): SchemaNode {
   const label = getFieldLabel(field);
   if (field.schema.enum && field.schema.enum.length > 0) {
     return {
+      id,
       component: 'Select',
       props: {
         allowClear: true,
@@ -214,11 +249,13 @@ function createControlNode(field: MetadataSchemaField): SchemaNode {
   }
   if (field.schema.kind === 'boolean') {
     return {
+      id,
       component: 'Switch',
     };
   }
   if (field.schema.kind === 'number') {
     return {
+      id,
       component: 'InputNumber',
       props: {
         style: { width: '100%' },
@@ -228,6 +265,7 @@ function createControlNode(field: MetadataSchemaField): SchemaNode {
   }
   if (isDateLikeField(field)) {
     return {
+      id,
       component: 'DatePicker',
       props: {
         style: { width: '100%' },
@@ -236,6 +274,7 @@ function createControlNode(field: MetadataSchemaField): SchemaNode {
     };
   }
   return {
+    id,
     component: 'Input',
     props: {
       allowClear: true,
@@ -244,10 +283,15 @@ function createControlNode(field: MetadataSchemaField): SchemaNode {
   };
 }
 
-function createFormItemNode(field: MetadataSchemaField): SchemaNode {
+function createFormItemNode(
+  field: MetadataSchemaField,
+  formNodeId: string | undefined,
+): SchemaNode {
   const label = getFieldLabel(field);
-  const control = createControlNode(field);
+  const ids = createFieldNodeIds(formNodeId, field);
+  const control = createControlNode(field, ids.controlId);
   return {
+    id: ids.itemId,
     component: 'Form.Item',
     props: {
       name: field.key,
@@ -271,30 +315,6 @@ function createFormItemNode(field: MetadataSchemaField): SchemaNode {
   };
 }
 
-function createActionsItemNode(): SchemaNode {
-  return {
-    component: 'Form.Item',
-    props: {},
-    children: [
-      {
-        component: 'Button',
-        props: {
-          type: 'primary',
-          htmlType: 'submit',
-        },
-        children: '提交',
-      },
-      {
-        component: 'Button',
-        props: {
-          htmlType: 'reset',
-        },
-        children: '重置',
-      },
-    ],
-  };
-}
-
 function createFormNode(contract: ComponentContract, preview: FormQuickInsertPreview): SchemaNode {
   const node = createSchemaNodeFromContract(contract);
   return {
@@ -304,6 +324,7 @@ function createFormNode(contract: ComponentContract, preview: FormQuickInsertPre
       name: preview.formBaseName,
       layout: 'vertical',
       scrollToFirstError: true,
+      initialValues: `{{ state.${preview.formDataStateName} }}`,
     },
     events: {
       onFinish: [
@@ -315,17 +336,37 @@ function createFormNode(contract: ComponentContract, preview: FormQuickInsertPre
           },
         },
       ],
-      onFinishFailed: [
-        {
-          type: 'callMethod',
-          name: preview.failedMethodName,
-          params: {
-            errorInfo: '{{ event }}',
-          },
-        },
-      ],
     },
-    children: [...preview.selectedFields.map(createFormItemNode), createActionsItemNode()],
+    children: preview.selectedFields.map((field) => createFormItemNode(field, node.id)),
+  };
+}
+
+function createFormDataState(preview: FormQuickInsertPreview): StateFieldDef {
+  return {
+    type: 'object',
+    default: {},
+    schema: cloneContextValueSchema(preview.valuesSchema),
+  };
+}
+
+function createLoadMethod(preview: FormQuickInsertPreview): MethodDef {
+  return {
+    params: [],
+    body: [
+      {
+        type: 'callGateway',
+        gatewayFileId: '',
+        params: {},
+        data: '',
+        onSuccess: [
+          {
+            type: 'setState',
+            key: preview.formDataStateName,
+            value: '{{ response?.data ?? response ?? {} }}',
+          },
+        ],
+      },
+    ],
   };
 }
 
@@ -333,13 +374,6 @@ function createSubmitMethod(): MethodDef {
   return {
     params: ['values'],
     body: [{ type: 'message', level: 'success', content: '提交成功' }],
-  };
-}
-
-function createFailedMethod(): MethodDef {
-  return {
-    params: ['errorInfo'],
-    body: [{ type: 'message', level: 'error', content: '请检查表单内容' }],
   };
 }
 
@@ -353,12 +387,13 @@ export function createFormQuickInsertPreview(
   const selectedFieldKeys = selectedFields.map((field) => field.key);
   const valuesSchema = createMetadataObjectContextSchema(config.metadataSchema, selectedFieldKeys);
   const formBaseName = resolveFormBaseName(config.metadataSchema);
+  const stateNames = new Set(Object.keys(pageSchema.state ?? {}));
   const methodNames = new Set(Object.keys(pageSchema.methods ?? {}));
-  const pascalName = toPascalIdentifier(formBaseName) || 'Form';
-  const submitMethodName = ensureUniqueName(`handle${pascalName}Submit`, methodNames);
-  const failedMethodName = ensureUniqueName(
-    `handle${pascalName}SubmitFailed`,
-    new Set([...methodNames, submitMethodName]),
+  const formDataStateName = ensureUniqueName(createStateBaseName(formBaseName), stateNames);
+  const loadMethodName = ensureUniqueName(createLoadBaseName(formBaseName), methodNames);
+  const submitMethodName = ensureUniqueName(
+    createSubmitBaseName(formBaseName),
+    new Set([...methodNames, loadMethodName]),
   );
 
   return {
@@ -374,8 +409,9 @@ export function createFormQuickInsertPreview(
       },
     },
     formBaseName,
+    formDataStateName,
+    loadMethodName,
     submitMethodName,
-    failedMethodName,
     formLabel: getFormLabel(config.metadataSchema),
   };
 }
@@ -394,10 +430,14 @@ export function applyFormQuickInsertPreset(
   );
   const nextSchema = deepClone(schemaWithNode);
 
+  nextSchema.state = {
+    ...(nextSchema.state ?? {}),
+    [preview.formDataStateName]: createFormDataState(preview),
+  };
   nextSchema.methods = {
     ...(nextSchema.methods ?? {}),
+    [preview.loadMethodName]: createLoadMethod(preview),
     [preview.submitMethodName]: createSubmitMethod(),
-    [preview.failedMethodName]: createFailedMethod(),
   };
 
   return {

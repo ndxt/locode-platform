@@ -71,10 +71,11 @@
       "items": "Fields",
       "itemsValue": "{{count}} items",
       "formName": "Form Name",
+      "dataState": "Data State",
+      "loadMethod": "Load Method",
       "submitMethod": "Submit Method",
-      "failedMethod": "Failure Method",
       "dataShape": "Form Values",
-      "gatewayHint": "The submit method shows a success message first; add an API call later.",
+      "gatewayHint": "The load method keeps Gateway empty first; fill it later to write default form values.",
       "presetHint": "Form supports smart setup"
     }
   },

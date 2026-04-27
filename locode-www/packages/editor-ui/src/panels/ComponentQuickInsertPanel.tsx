@@ -1078,12 +1078,16 @@ function FormQuickInsertConfig({
                     value={preview.formBaseName}
                   />
                   <PreviewRow
-                    label={String(t('quickInsert.formConfig.submitMethod'))}
-                    value={preview.submitMethodName}
+                    label={String(t('quickInsert.formConfig.dataState'))}
+                    value={preview.formDataStateName}
                   />
                   <PreviewRow
-                    label={String(t('quickInsert.formConfig.failedMethod'))}
-                    value={preview.failedMethodName}
+                    label={String(t('quickInsert.formConfig.loadMethod'))}
+                    value={preview.loadMethodName}
+                  />
+                  <PreviewRow
+                    label={String(t('quickInsert.formConfig.submitMethod'))}
+                    value={preview.submitMethodName}
                   />
                   <div className="mt-1 rounded border border-border-ide/70 bg-bg-sidebar/60 p-2 text-[10px] leading-5 text-text-secondary">
                     <div className="font-medium text-text-primary">

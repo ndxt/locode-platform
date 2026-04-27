@@ -66,8 +66,9 @@ describe('form quick insert preset', () => {
     });
 
     expect(preview.formBaseName).toBe('users');
+    expect(preview.formDataStateName).toBe('usersFormData');
+    expect(preview.loadMethodName).toBe('loadUsersFormData');
     expect(preview.submitMethodName).toBe('handleUsersSubmit');
-    expect(preview.failedMethodName).toBe('handleUsersSubmitFailed');
     expect(preview.selectedFields.map((field) => field.key)).toEqual(['id', 'userName']);
   });
 
@@ -78,10 +79,11 @@ describe('form quick insert preset', () => {
     });
 
     expect(preview.formBaseName).toBe('users');
+    expect(preview.loadMethodName).toBe('loadUsersFormData');
     expect(preview.submitMethodName).toBe('handleUsersSubmit');
   });
 
-  it('inserts form items, controls, submit methods, and events', () => {
+  it('inserts selectable form items, initial data state, load method, submit method, and events', () => {
     const contract = getBuiltinContract('Form');
     expect(contract).toBeTruthy();
 
@@ -100,6 +102,7 @@ describe('form quick insert preset', () => {
         name: 'users',
         layout: 'vertical',
         scrollToFirstError: true,
+        initialValues: '{{ state.usersFormData }}',
       }),
     );
     expect(formNode?.events?.onFinish?.[0]).toEqual(
@@ -109,28 +112,27 @@ describe('form quick insert preset', () => {
         params: { values: '{{ event }}' },
       }),
     );
-    expect(formNode?.events?.onFinishFailed?.[0]).toEqual(
-      expect.objectContaining({ type: 'callMethod', name: 'handleUsersSubmitFailed' }),
-    );
+    expect(formNode?.events?.onFinishFailed).toBeUndefined();
 
     const items = formNode?.children as any[];
-    expect(items).toHaveLength(6);
+    expect(items).toHaveLength(5);
     expect(items[0]).toMatchObject({
+      id: expect.stringMatching(/userName|username/i),
       component: 'Form.Item',
       props: {
         name: 'userName',
         label: '用户名',
         rules: [{ required: true, message: '请输入用户名' }],
       },
-      children: [{ component: 'Input' }],
+      children: [{ id: expect.any(String), component: 'Input' }],
     });
     expect(items[1]).toMatchObject({
       props: { name: 'age' },
-      children: [{ component: 'InputNumber' }],
+      children: [{ id: expect.any(String), component: 'InputNumber' }],
     });
     expect(items[2]).toMatchObject({
       props: { name: 'enabled', valuePropName: 'checked' },
-      children: [{ component: 'Switch' }],
+      children: [{ id: expect.any(String), component: 'Switch' }],
     });
     expect(items[3]).toMatchObject({
       props: { name: 'status' },
@@ -151,33 +153,54 @@ describe('form quick insert preset', () => {
       props: { name: 'createdAt' },
       children: [{ component: 'DatePicker' }],
     });
-    expect(items[5]).toMatchObject({
-      component: 'Form.Item',
-      children: [
-        { component: 'Button', props: { type: 'primary', htmlType: 'submit' }, children: '提交' },
-        { component: 'Button', props: { htmlType: 'reset' }, children: '重置' },
-      ],
-    });
+    expect(items.some((item) => item?.component === 'Button')).toBe(false);
+    expect(
+      items.flatMap((item) => item.children ?? []).some((item) => item?.component === 'Button'),
+    ).toBe(false);
 
+    expect(result.schema.state?.usersFormData).toEqual({
+      type: 'object',
+      default: {},
+      schema: expect.objectContaining({
+        kind: 'object',
+        properties: expect.objectContaining({
+          userName: expect.objectContaining({ kind: 'string' }),
+          age: expect.objectContaining({ kind: 'number' }),
+        }),
+      }),
+    });
+    expect(result.schema.methods?.loadUsersFormData?.body).toEqual([
+      expect.objectContaining({
+        type: 'callGateway',
+        gatewayFileId: '',
+        onSuccess: [
+          {
+            type: 'setState',
+            key: 'usersFormData',
+            value: '{{ response?.data ?? response ?? {} }}',
+          },
+        ],
+      }),
+    ]);
     expect(result.schema.methods?.handleUsersSubmit).toEqual({
       params: ['values'],
       body: [{ type: 'message', level: 'success', content: '提交成功' }],
     });
-    expect(result.schema.methods?.handleUsersSubmitFailed).toEqual({
-      params: ['errorInfo'],
-      body: [{ type: 'message', level: 'error', content: '请检查表单内容' }],
-    });
+    expect(result.schema.methods?.handleUsersSubmitFailed).toBeUndefined();
   });
 
-  it('deduplicates generated method names', () => {
+  it('deduplicates generated state and method names', () => {
     const contract = getBuiltinContract('Form');
     expect(contract).toBeTruthy();
 
     const result = applyFormQuickInsertPreset(
       createPageSchema({
+        state: {
+          usersFormData: { type: 'object' },
+        },
         methods: {
+          loadUsersFormData: { body: [] },
           handleUsersSubmit: { body: [] },
-          handleUsersSubmitFailed: { body: [] },
         },
       }),
       {
@@ -188,8 +211,9 @@ describe('form quick insert preset', () => {
       },
     );
 
+    expect(result.preview.formDataStateName).toBe('usersFormData2');
+    expect(result.preview.loadMethodName).toBe('loadUsersFormData2');
     expect(result.preview.submitMethodName).toBe('handleUsersSubmit2');
-    expect(result.preview.failedMethodName).toBe('handleUsersSubmitFailed2');
     const body = result.schema.body;
     const formNode = Array.isArray(body) ? body[0] : body;
     expect(formNode?.events?.onFinish?.[0]).toEqual(
