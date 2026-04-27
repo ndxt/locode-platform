@@ -5415,14 +5415,12 @@ function EventAssistDialog({
   eventName,
   assists,
   schema,
-  pluginContext,
   onApply,
   onClose,
 }: {
   eventName: string | null;
   assists: EventAssist[];
   schema?: PageSchema | undefined;
-  pluginContext?: PluginContext | undefined;
   onApply: (assist: EventAssist, draft: EventAssistDraft) => void;
   onClose: () => void;
 }) {
@@ -5432,6 +5430,7 @@ function EventAssistDialog({
   const [selectedAssist, setSelectedAssist] = useState<EventAssist | null>(null);
   const [draft, setDraft] = useState<EventAssistDraft | null>(null);
   const [issues, setIssues] = useState<EventAssistValidationIssue[]>([]);
+  const [showOverlayAdvanced, setShowOverlayAdvanced] = useState(false);
   const formatAssistText = (
     key: string,
     params?: Record<string, string | number> | undefined,
@@ -5443,6 +5442,7 @@ function EventAssistDialog({
     setSelectedAssist(null);
     setDraft(null);
     setIssues([]);
+    setShowOverlayAdvanced(false);
   }, [eventName]);
 
   if (!eventName) {
@@ -5465,21 +5465,6 @@ function EventAssistDialog({
     const description = formatAssistText(assist.descriptionKey, assist.descriptionParams);
     return matchesSearch([title, description, ...assist.keywords], searchQuery);
   });
-  const pageOptions = (pluginContext?.filesystem?.queryFileOptions?.('page') ?? [])
-    .map((option: unknown) => {
-      if (!isRecord(option)) {
-        return undefined;
-      }
-      const value = String(option.rawValue ?? option.value ?? option.id ?? option.path ?? '');
-      if (!value) {
-        return undefined;
-      }
-      return {
-        value: value.startsWith('page.') ? value.slice('page.'.length) : value,
-        label: String(option.label ?? option.name ?? value),
-      };
-    })
-    .filter((option): option is { value: string; label: string } => Boolean(option));
   const overlayOptions = (schema?.dialogs ?? [])
     .filter((node) => !draft?.overlayComponent || node.component === draft.overlayComponent)
     .map((node) => ({
@@ -5510,6 +5495,16 @@ function EventAssistDialog({
     const nextIssues = assist.validateDraft(nextDraft);
     if (nextIssues.length > 0) {
       setIssues(nextIssues);
+      if (
+        nextDraft.kind === 'overlay' &&
+        nextIssues.some((issue) =>
+          ['nodeId', 'openMethodName', 'closeMethodName', 'size', 'openTarget'].includes(
+            String(issue.field),
+          ),
+        )
+      ) {
+        setShowOverlayAdvanced(true);
+      }
       return;
     }
     onApply(assist, nextDraft);
@@ -5523,6 +5518,7 @@ function EventAssistDialog({
     setSelectedAssist(assist);
     setDraft(nextDraft);
     setIssues([]);
+    setShowOverlayAdvanced(false);
   };
   const renderFieldLabel = (labelKey: string) => (
     <span className="text-[10px] uppercase text-text-secondary">{t(labelKey)}</span>
@@ -5575,6 +5571,13 @@ function EventAssistDialog({
       return null;
     }
     const isNew = (draft.overlayMode ?? 'new') === 'new';
+    const overlayName =
+      draft.overlayComponent === 'Drawer'
+        ? t('eventAssists.overlayNames.drawer')
+        : t('eventAssists.overlayNames.dialog');
+    const selectedOverlayLabel =
+      overlayOptions.find((option) => option.value === draft.existingOverlayId)?.label ??
+      t('eventAssists.noExistingOverlay');
     const targetOptions: Array<{ value: EventAssistOpenTarget; label: string }> = [
       { value: 'subview', label: t('eventAssists.openTargets.subview') },
       { value: 'openMethod', label: t('eventAssists.openTargets.openMethod') },
@@ -5583,25 +5586,53 @@ function EventAssistDialog({
         : []),
       { value: 'none', label: t('eventAssists.openTargets.none') },
     ];
+    const renderChoiceCard = ({
+      active,
+      title,
+      description,
+      onClick,
+      disabled = false,
+    }: {
+      active: boolean;
+      title: string;
+      description: string;
+      onClick: () => void;
+      disabled?: boolean;
+    }) => (
+      <button
+        type="button"
+        aria-pressed={active}
+        disabled={disabled}
+        className={`flex min-h-[58px] min-w-0 flex-col items-start justify-center rounded border px-3 py-2 text-left transition-colors ${
+          active
+            ? 'border-primary/45 bg-primary/10 text-primary shadow-[0_0_0_1px_rgba(37,99,235,0.08)]'
+            : 'border-border-ide bg-bg-canvas text-text-primary hover:border-primary/30 hover:bg-primary/[0.035]'
+        } ${disabled ? 'cursor-not-allowed opacity-50' : ''}`}
+        onClick={onClick}
+      >
+        <span className="text-[12px] font-semibold leading-4">{title}</span>
+        <span className="mt-0.5 text-[11px] leading-[15px] text-text-secondary">{description}</span>
+      </button>
+    );
     return (
       <div className="flex flex-col gap-3">
         <div className="rounded border border-border-ide/80 bg-bg-sidebar p-2">
-          <div className="grid grid-cols-2 gap-1">
-            {(['new', 'existing'] as const).map((mode) => (
-              <button
-                key={mode}
-                type="button"
-                aria-pressed={(draft.overlayMode ?? 'new') === mode}
-                className={`h-8 rounded border text-[12px] transition-colors ${
-                  (draft.overlayMode ?? 'new') === mode
-                    ? 'border-primary/45 bg-primary/10 text-primary'
-                    : 'border-border-ide bg-bg-canvas text-text-secondary hover:border-primary/30 hover:text-text-primary'
-                }`}
-                onClick={() => updateDraft({ overlayMode: mode })}
-              >
-                {t(`eventAssists.overlayModes.${mode}`)}
-              </button>
-            ))}
+          <div className="mb-2 text-[11px] font-semibold text-text-primary">
+            {t('eventAssists.overlaySections.target')}
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            {renderChoiceCard({
+              active: isNew,
+              title: t('eventAssists.overlayModes.new'),
+              description: t('eventAssists.overlayModeHints.new', { overlay: overlayName }),
+              onClick: () => updateDraft({ overlayMode: 'new' }),
+            })}
+            {renderChoiceCard({
+              active: !isNew,
+              title: t('eventAssists.overlayModes.existing'),
+              description: t('eventAssists.overlayModeHints.existing', { overlay: overlayName }),
+              onClick: () => updateDraft({ overlayMode: 'existing' }),
+            })}
           </div>
           {!isNew && overlayOptions.length === 0 ? (
             <div className="mt-2 text-[11px] text-text-secondary">
@@ -5610,40 +5641,7 @@ function EventAssistDialog({
           ) : null}
         </div>
         {isNew ? (
-          <>
-            <div className="grid grid-cols-2 gap-2">
-              {renderTextField('title', 'eventAssists.fields.title')}
-              {renderTextField('nodeId', 'eventAssists.fields.nodeId')}
-              {renderTextField('openMethodName', 'eventAssists.fields.openMethodName')}
-              {renderTextField('closeMethodName', 'eventAssists.fields.closeMethodName')}
-              {renderTextField('size', 'eventAssists.fields.size')}
-              {renderSelectField('contentMode', 'eventAssists.fields.contentMode', [
-                { value: 'empty', label: t('eventAssists.contentModes.empty') },
-                { value: 'model', label: t('eventAssists.contentModes.model') },
-              ])}
-            </div>
-            {draft.contentMode === 'model' ? (
-              <div className="grid grid-cols-1 gap-2 rounded border border-border-ide/80 bg-bg-sidebar p-2">
-                {renderSelectField(
-                  'modelFileId',
-                  'eventAssists.fields.modelFileId',
-                  pageOptions.length > 0
-                    ? pageOptions
-                    : [{ value: '', label: t('eventAssists.noPageOptions') }],
-                )}
-                <label className="flex min-w-0 flex-col gap-1">
-                  {renderFieldLabel('eventAssists.fields.modelParams')}
-                  <textarea
-                    aria-label={t('eventAssists.fields.modelParams')}
-                    value={draft.modelParams ?? ''}
-                    onChange={(event) => updateDraft({ modelParams: event.target.value })}
-                    className="min-h-[62px] w-full min-w-0 rounded border border-border-ide bg-bg-canvas px-2 py-1 text-[11px] font-mono text-text-primary outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/20"
-                  />
-                  {renderIssue('modelParams')}
-                </label>
-              </div>
-            ) : null}
-          </>
+          renderTextField('title', 'eventAssists.fields.title')
         ) : (
           <div className="grid grid-cols-1 gap-2">
             {renderSelectField(
@@ -5653,16 +5651,54 @@ function EventAssistDialog({
                 ? overlayOptions
                 : [{ value: '', label: t('eventAssists.noExistingOverlay') }],
             )}
-            {renderTextField('openMethodName', 'eventAssists.fields.openMethodName')}
           </div>
         )}
-        {renderSelectField(
-          'openTarget',
-          'eventAssists.fields.openTarget',
-          targetOptions as Array<{ value: string; label: string }>,
-        )}
-        <div className="rounded border border-border-ide/70 bg-bg-sidebar px-2 py-1.5 text-[11px] leading-[16px] text-text-secondary">
-          {isNew ? t('eventAssists.overlayPreviewNew') : t('eventAssists.overlayPreviewExisting')}
+        <div className="rounded border border-border-ide/80 bg-bg-sidebar">
+          <button
+            type="button"
+            aria-expanded={showOverlayAdvanced}
+            className="flex h-8 w-full items-center justify-between px-2 text-left text-[11px] font-semibold text-text-primary hover:bg-text-primary/[0.04]"
+            onClick={() => setShowOverlayAdvanced((value) => !value)}
+          >
+            <span>{t('eventAssists.overlaySections.advanced')}</span>
+            <ChevronDown
+              size={14}
+              className={`text-text-secondary transition-transform ${
+                showOverlayAdvanced ? 'rotate-180' : ''
+              }`}
+            />
+          </button>
+          {showOverlayAdvanced ? (
+            <div className="grid grid-cols-2 gap-2 border-t border-border-ide/70 p-2">
+              {isNew ? (
+                <>
+                  {renderTextField('nodeId', 'eventAssists.fields.nodeId')}
+                  {renderTextField('size', 'eventAssists.fields.size')}
+                  {renderTextField('openMethodName', 'eventAssists.fields.openMethodName')}
+                  {renderTextField('closeMethodName', 'eventAssists.fields.closeMethodName')}
+                </>
+              ) : (
+                renderTextField('openMethodName', 'eventAssists.fields.openMethodName')
+              )}
+              <div className="col-span-2">
+                {renderSelectField(
+                  'openTarget',
+                  'eventAssists.fields.openTarget',
+                  targetOptions as Array<{ value: string; label: string }>,
+                )}
+              </div>
+            </div>
+          ) : null}
+        </div>
+        <div className="rounded border border-primary/15 bg-primary/[0.035] px-2 py-1.5 text-[11px] leading-[16px] text-text-secondary">
+          {isNew
+            ? t('eventAssists.overlayPreviewNew', {
+                overlay: overlayName,
+              })
+            : t('eventAssists.overlayPreviewExisting', {
+                overlay: overlayName,
+                target: selectedOverlayLabel,
+              })}
         </div>
       </div>
     );
@@ -6778,7 +6814,6 @@ function EventSetter({
         eventName={activeAssistEventName}
         assists={activeEventAssists}
         schema={schema}
-        pluginContext={pluginContext}
         onApply={applyComponentEventAssist}
         onClose={() => setActiveAssistEventName(null)}
       />

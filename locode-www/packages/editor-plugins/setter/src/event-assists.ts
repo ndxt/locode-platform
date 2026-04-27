@@ -298,7 +298,7 @@ function validateOverlayDraft(context: EventAssistContext, draft: EventAssistDra
 
 function createOverlayChildren(draft: EventAssistDraft): SchemaNode['children'] {
   if ((draft.contentMode ?? 'empty') !== 'model') {
-    return draft.overlayComponent === 'Drawer' ? [] : '内容';
+    return [];
   }
   const nodeId = getDraftText(draft, 'nodeId');
   return {
@@ -366,7 +366,6 @@ function createOverlayAssist(
   const overlayType = isModal ? 'modal' : 'drawer';
   const overlayLabel = isModal ? 'Dialog' : 'Drawer';
   const baseName = getNodeBaseName(selectedNode);
-  const existingOverlays = findOverlays(schema, component);
   return {
     id: `${overlayType}:configure:${eventName}`,
     category: isModal ? 'dialog' : 'drawer',
@@ -375,21 +374,9 @@ function createOverlayAssist(
       ? 'eventAssists.createDialogDescription'
       : 'eventAssists.createDrawerDescription',
     keywords: [eventName, selectedNode.component, overlayType, 'create', 'open'],
-    requiresConfirm: true,
+    requiresConfirm: false,
     defaultOpenTarget: 'subview',
-    fields: [
-      'overlayMode',
-      'existingOverlayId',
-      'title',
-      'nodeId',
-      'openMethodName',
-      'closeMethodName',
-      'size',
-      'contentMode',
-      'modelFileId',
-      'modelParams',
-      'openTarget',
-    ],
+    fields: [],
     createDraft: () => {
       const dialogId = ensureUniqueName(
         lowerFirst(`${baseName}${overlayLabel}`),
@@ -404,7 +391,6 @@ function createOverlayAssist(
         assistId: `${overlayType}:configure:${eventName}`,
         overlayComponent: component,
         overlayMode: 'new',
-        existingOverlayId: existingOverlays[0]?.id,
         title: isModal ? '对话框' : '抽屉',
         nodeId: dialogId,
         openMethodName,
@@ -455,6 +441,56 @@ function createOverlayAssist(
       };
     },
   };
+}
+
+function createExistingOverlayAssists(
+  context: EventAssistContext,
+  component: 'Modal' | 'Drawer',
+): EventAssist[] {
+  const { schema, selectedNode, eventName } = context;
+  const isModal = component === 'Modal';
+  const overlayType = isModal ? 'modal' : 'drawer';
+  const overlayLabel = isModal ? 'Dialog' : 'Drawer';
+  const baseName = getNodeBaseName(selectedNode);
+  return findOverlays(schema, component).map((overlay) => {
+    const overlayId = overlay.id ?? '';
+    const overlayName = getOverlayLabel(overlay);
+    return {
+      id: `${overlayType}:existing:${overlayId}:${eventName}`,
+      category: isModal ? 'dialog' : 'drawer',
+      titleKey: isModal
+        ? 'eventAssists.openExistingDialogTitle'
+        : 'eventAssists.openExistingDrawerTitle',
+      titleParams: { name: overlayName },
+      descriptionKey: isModal
+        ? 'eventAssists.openExistingDialogDescription'
+        : 'eventAssists.openExistingDrawerDescription',
+      keywords: [eventName, selectedNode.component, overlayType, overlayId, overlayName, 'open'],
+      requiresConfirm: false,
+      defaultOpenTarget: 'subview',
+      fields: [],
+      createDraft: () => ({
+        kind: 'overlay',
+        assistId: `${overlayType}:existing:${overlayId}:${eventName}`,
+        overlayComponent: component,
+        overlayMode: 'existing',
+        existingOverlayId: overlayId,
+        openMethodName: ensureUniqueName(`open${baseName}${overlayLabel}`, getMethodNames(schema)),
+        openTarget: 'subview',
+      }),
+      validateDraft: (draft) => validateOverlayDraft(context, draft),
+      apply: (draft) => {
+        const openMethodName = getDraftText(draft, 'openMethodName');
+        return {
+          schemaPatch: createMethodPatch(schema, openMethodName, {
+            body: [{ type: overlayType, id: overlayId, open: true }] as ActionChain,
+          }),
+          eventsPatch: callMethodEventPatch(eventName, openMethodName),
+          navigateTarget: resolveOverlayNavigateTarget(schema, draft, overlayId),
+        };
+      },
+    };
+  });
 }
 
 function createSimpleMethodAssist(
@@ -525,7 +561,9 @@ function createGenericClickAssists(context: EventAssistContext): EventAssist[] {
   const baseName = getNodeBaseName(context.selectedNode);
   return [
     createOverlayAssist(context, 'Modal'),
+    ...createExistingOverlayAssists(context, 'Modal'),
     createOverlayAssist(context, 'Drawer'),
+    ...createExistingOverlayAssists(context, 'Drawer'),
     createSimpleMethodAssist(context, {
       id: 'message:success',
       category: 'feedback',

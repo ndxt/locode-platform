@@ -4042,32 +4042,24 @@ describe('SetterPanel/Events watchers', () => {
     fireEvent.click(screen.getByRole('button', { name: '打开 onClick 辅助配置' }));
     fireEvent.click(await screen.findByRole('button', { name: /点击弹出对话框/ }));
 
-    expect(onPatchSchema).not.toHaveBeenCalled();
-    expect(screen.getByLabelText('显示名称')).toHaveValue('对话框');
-
-    fireEvent.change(screen.getByLabelText('显示名称'), { target: { value: '用户详情' } });
-    fireEvent.change(screen.getByLabelText('节点 ID'), { target: { value: 'userDialog' } });
-    fireEvent.change(screen.getByLabelText('打开方法名'), { target: { value: 'openUserDialog' } });
-    fireEvent.change(screen.getByLabelText('关闭方法名'), { target: { value: 'closeUserDialog' } });
-    fireEvent.click(screen.getByTestId('event-assist-apply'));
-
     const schemaPatch = onPatchSchema.mock.calls[0]?.[0] as Partial<PageSchema>;
     expect(schemaPatch.dialogs?.[0]).toMatchObject({
-      id: 'userDialog',
+      id: 'buttonDialog',
       component: 'Modal',
-      props: { title: '用户详情' },
+      props: { title: '对话框' },
       events: {
-        onCancel: [{ type: 'callMethod', name: 'closeUserDialog' }],
+        onCancel: [{ type: 'callMethod', name: 'closeButtonDialog' }],
       },
+      children: [],
     });
-    expect(schemaPatch.methods?.openUserDialog?.body).toEqual([
-      { type: 'modal', id: 'userDialog', open: true },
+    expect(schemaPatch.methods?.openButtonDialog?.body).toEqual([
+      { type: 'modal', id: 'buttonDialog', open: true },
     ]);
-    expect(schemaPatch.methods?.closeUserDialog?.body).toEqual([
-      { type: 'modal', id: 'userDialog', open: false },
+    expect(schemaPatch.methods?.closeButtonDialog?.body).toEqual([
+      { type: 'modal', id: 'buttonDialog', open: false },
     ]);
     expect(onPatchEvents).toHaveBeenCalledWith({
-      onClick: [{ type: 'callMethod', name: 'openUserDialog' }],
+      onClick: [{ type: 'callMethod', name: 'openButtonDialog' }],
     });
     expect(onEventAssistNavigate).toHaveBeenCalledWith({ type: 'subview', treeId: 'dialogs.0' });
   });
@@ -4103,9 +4095,7 @@ describe('SetterPanel/Events watchers', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: '打开 onClick 辅助配置' }));
-    fireEvent.click(await screen.findByRole('button', { name: /点击弹出对话框/ }));
-    fireEvent.click(screen.getByRole('button', { name: '使用已有' }));
-    fireEvent.click(screen.getByTestId('event-assist-apply'));
+    fireEvent.click(await screen.findByRole('button', { name: /打开已有对话框：用户详情/ }));
 
     const schemaPatch = onPatchSchema.mock.calls[0]?.[0] as Partial<PageSchema>;
     expect(schemaPatch.dialogs).toBeUndefined();
@@ -4117,14 +4107,9 @@ describe('SetterPanel/Events watchers', () => {
     });
   });
 
-  it('Button onClick 辅助可嵌入页面 Model 并写入 params', async () => {
+  it('Button onClick 辅助创建弹窗时不再展示内容模式配置', async () => {
     const onPatchSchema = vi.fn();
     const onPatchEvents = vi.fn();
-    const pluginContext = {
-      filesystem: {
-        queryFileOptions: vi.fn(() => [{ rawValue: 'page.user-detail', label: '用户详情页' }]),
-      },
-    } satisfies PluginContext;
 
     render(
       <SetterPanel
@@ -4139,45 +4124,42 @@ describe('SetterPanel/Events watchers', () => {
         schema={createPageSchema()}
         onPatchSchema={onPatchSchema}
         onPatchEvents={onPatchEvents}
-        pluginContext={pluginContext}
       />,
     );
 
     fireEvent.click(screen.getByRole('button', { name: '打开 onClick 辅助配置' }));
     fireEvent.click(await screen.findByRole('button', { name: /点击弹出对话框/ }));
-    fireEvent.change(screen.getByLabelText('内容模式'), { target: { value: 'model' } });
-    fireEvent.change(screen.getByLabelText('嵌入页面'), { target: { value: 'user-detail' } });
-    fireEvent.change(screen.getByLabelText('模块参数'), {
-      target: { value: '{"id":"{{ state.currentUserId }}"}' },
-    });
-    fireEvent.click(screen.getByTestId('event-assist-apply'));
 
     const schemaPatch = onPatchSchema.mock.calls[0]?.[0] as Partial<PageSchema>;
-    expect(schemaPatch.dialogs?.[0].children).toMatchObject({
-      id: 'buttonDialogModel',
-      component: 'Model',
-      props: {
-        fileId: 'user-detail',
-        params: { id: '{{ state.currentUserId }}' },
-      },
-    });
+    expect(schemaPatch.dialogs?.[0].children).toEqual([]);
+    expect(screen.queryByText('嵌入页面模块')).not.toBeInTheDocument();
     expect(onPatchEvents).toHaveBeenCalledWith({
       onClick: [{ type: 'callMethod', name: 'openButtonDialog' }],
     });
   });
 
-  it('Button onClick 辅助在名称冲突时先提示且不写入 schema', async () => {
+  it('Button onClick 辅助在名称冲突时自动追加后缀', async () => {
     const onPatchSchema = vi.fn();
     const onPatchEvents = vi.fn();
+    const baseSchema = createPageSchema();
     const schema: PageSchema = {
-      ...createPageSchema(),
+      ...baseSchema,
       dialogs: [
         {
-          id: 'userDialog',
+          id: 'buttonDialog',
           component: 'Modal',
-          props: { title: '用户详情' },
+          props: { title: '已有弹窗' },
         },
       ],
+      methods: {
+        ...(baseSchema.methods ?? {}),
+        openButtonDialog: {
+          body: [{ type: 'modal', id: 'buttonDialog', open: true }],
+        },
+        closeButtonDialog: {
+          body: [{ type: 'modal', id: 'buttonDialog', open: false }],
+        },
+      },
     };
 
     render(
@@ -4198,12 +4180,21 @@ describe('SetterPanel/Events watchers', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '打开 onClick 辅助配置' }));
     fireEvent.click(await screen.findByRole('button', { name: /点击弹出对话框/ }));
-    fireEvent.change(screen.getByLabelText('节点 ID'), { target: { value: 'userDialog' } });
-    fireEvent.click(screen.getByTestId('event-assist-apply'));
 
-    expect(await screen.findByText('userDialog 已存在，请换一个名称。')).toBeInTheDocument();
-    expect(onPatchSchema).not.toHaveBeenCalled();
-    expect(onPatchEvents).not.toHaveBeenCalled();
+    const schemaPatch = onPatchSchema.mock.calls[0]?.[0] as Partial<PageSchema>;
+    expect(schemaPatch.dialogs?.[1]).toMatchObject({
+      id: 'buttonDialog2',
+      component: 'Modal',
+    });
+    expect(schemaPatch.methods?.openButtonDialog2?.body).toEqual([
+      { type: 'modal', id: 'buttonDialog2', open: true },
+    ]);
+    expect(schemaPatch.methods?.closeButtonDialog2?.body).toEqual([
+      { type: 'modal', id: 'buttonDialog2', open: false },
+    ]);
+    expect(onPatchEvents).toHaveBeenCalledWith({
+      onClick: [{ type: 'callMethod', name: 'openButtonDialog2' }],
+    });
   });
 
   it('Table onChange 辅助生成分页筛选排序状态与事件参数映射', async () => {

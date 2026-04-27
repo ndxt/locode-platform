@@ -757,16 +757,23 @@
     "searchPlaceholder": "Search methods, overlays, or actions...",
     "noSuggestions": "No assistant suggestions available.",
     "noExistingOverlay": "No existing dialog or drawer.",
-    "noPageOptions": "No page options",
-    "overlayPreviewNew": "This will create an overlay, open/close methods, and bind this event to the open method.",
-    "overlayPreviewExisting": "This will create an opener method for an existing overlay and bind this event to it.",
+    "overlayPreviewNew": "After clicking, a new {{overlay}} opens. The system creates open/close methods and binds this event.",
+    "overlayPreviewExisting": "After clicking, the existing {{overlay}} opens: {{target}}. The system creates an opener method and binds this event.",
+    "overlayNames": {
+      "dialog": "dialog",
+      "drawer": "drawer"
+    },
+    "overlaySections": {
+      "target": "What opens",
+      "advanced": "Advanced settings"
+    },
     "overlayModes": {
       "new": "Create new",
       "existing": "Use existing"
     },
-    "contentModes": {
-      "empty": "Empty content",
-      "model": "Embedded page model"
+    "overlayModeHints": {
+      "new": "Create a new {{overlay}} automatically",
+      "existing": "Choose an existing {{overlay}} from this page"
     },
     "openTargets": {
       "subview": "Open overlay content",
