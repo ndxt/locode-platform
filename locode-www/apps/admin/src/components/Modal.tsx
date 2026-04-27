@@ -101,7 +101,7 @@ const Modal = forwardRef<ModalRef, SmartModalProps>(function Modal(
             event.stopPropagation();
             void open();
           }}
-          style={{ cursor: 'pointer', display: 'inline-block' }}
+          style={{ cursor: 'pointer', display: 'flex' }}
         >
           {modalChildren.trigger}
         </span>

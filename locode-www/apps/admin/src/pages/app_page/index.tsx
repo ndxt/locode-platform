@@ -8,7 +8,7 @@ import {
 } from '@ant-design/icons';
 import * as Icons from '@ant-design/icons';
 import { Image, Menu, Popconfirm, message } from 'antd';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ComponentType } from 'react';
 import { Outlet, useLocation, useNavigate, useParams } from 'react-router-dom';
 import { fileApi, moduleApi } from '@/api';
 import { useStore } from '@/store';
@@ -95,7 +95,9 @@ export default function AppPage() {
           );
         } else {
           const iconUri = String(node.iconUri ?? '');
-          const Icon = iconUri ? (Icons as Record<string, any>)[iconUri] : null;
+          const Icon = iconUri
+            ? (Icons as unknown as Record<string, ComponentType<Record<string, unknown>>>)[iconUri]
+            : null;
           node.icon = Icon ? <Icon /> : null;
           node.label = (
             <div
