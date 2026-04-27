@@ -36,7 +36,7 @@ export const developFlowColumns = [
   { title: '状态', dataIndex: 'flowState', align: 'center', width: 80 },
   { title: '版本', dataIndex: 'flowVersion', align: 'center', width: 80 },
   { title: '发布时间', dataIndex: 'flowPublishTime', align: 'center', sorter: true },
-  { title: '操作', dataIndex: 'operation', width: 230 },
+  { title: '操作', dataIndex: 'operation', width: 240 },
 ];
 
 export const developFlowVariableColumns = [

@@ -3,6 +3,7 @@ import { Handle, Position, type NodeProps } from '@xyflow/react';
 import {
   Bot,
   Circle,
+  CircleAlert,
   GitBranch,
   GitMerge,
   Milestone,
@@ -15,6 +16,7 @@ import {
 } from 'lucide-react';
 import type { FlowCanvasNode, FlowNodeType } from '../types';
 import { FLOW_NODE_DEFINITION_BY_TYPE } from '../types';
+import { validateFlowNodeProperties } from '../flow-validation';
 
 const NODE_ICONS: Record<FlowNodeType, React.ComponentType<{ size?: number }>> = {
   start: Play,
@@ -42,6 +44,7 @@ export function FlowNodeView({ data, selected }: NodeProps<FlowCanvasNode>) {
   const definition = FLOW_NODE_DEFINITION_BY_TYPE[data.nodeType];
   const Icon = NODE_ICONS[data.nodeType];
   const nodeCode = data.properties.nodeCode;
+  const issues = validateFlowNodeProperties(data.nodeType, data.properties);
 
   return (
     <div
@@ -62,6 +65,11 @@ export function FlowNodeView({ data, selected }: NodeProps<FlowCanvasNode>) {
       </div>
       {shouldRenderSourceHandle(data.nodeType) ? (
         <Handle type="source" position={Position.Bottom} className="flow-node__handle" />
+      ) : null}
+      {issues.length > 0 ? (
+        <div className="flow-node__warning" title={issues[0]?.message}>
+          <CircleAlert size={13} />
+        </div>
       ) : null}
     </div>
   );

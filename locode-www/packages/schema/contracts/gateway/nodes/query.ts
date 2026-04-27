@@ -8,6 +8,7 @@ import {
   numberProp,
   propEntry,
   textProp,
+  typedValueProp,
   typedValueSetter,
 } from '../props';
 
@@ -104,6 +105,7 @@ export const queryProps: ContractProps = [
     'mapTableTableExample',
     mapTableProp('mapTable 表格布局示例，回写为 key/value 对象 MAP', '参数名', '参数值', {
       setter: {
+        type: 'mapTable',
         mapTableLayout: 'table',
       },
     }),
