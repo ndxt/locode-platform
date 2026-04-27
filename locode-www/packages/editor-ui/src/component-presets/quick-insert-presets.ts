@@ -5,12 +5,17 @@ import {
   type FormQuickInsertConfig,
 } from './form-quick-insert';
 import {
+  applyModelQuickInsertPreset,
+  type ModelQuickInsertApplyResult,
+  type ModelQuickInsertConfig,
+} from './model-quick-insert';
+import {
   applyTableQuickInsertPreset,
   type TableQuickInsertApplyResult,
   type TableQuickInsertConfig,
 } from './table-quick-insert';
 
-export type ComponentQuickInsertPresetPanelMode = 'table-config' | 'form-config';
+export type ComponentQuickInsertPresetPanelMode = 'table-config' | 'form-config' | 'model-config';
 
 export interface TableQuickInsertPresetRequest {
   componentType: 'Table';
@@ -22,9 +27,15 @@ export interface FormQuickInsertPresetRequest {
   form: FormQuickInsertConfig;
 }
 
+export interface ModelQuickInsertPresetRequest {
+  componentType: 'Model';
+  model: ModelQuickInsertConfig;
+}
+
 export type ComponentQuickInsertPresetRequest =
   | TableQuickInsertPresetRequest
-  | FormQuickInsertPresetRequest;
+  | FormQuickInsertPresetRequest
+  | ModelQuickInsertPresetRequest;
 
 export interface ComponentQuickInsertPresetApplyContext {
   contract: ComponentContract;
@@ -75,7 +86,25 @@ const formQuickInsertPreset: ComponentQuickInsertPresetDefinition<FormQuickInser
     }),
 };
 
-const COMPONENT_QUICK_INSERT_PRESETS = [tableQuickInsertPreset, formQuickInsertPreset] as const;
+const modelQuickInsertPreset: ComponentQuickInsertPresetDefinition<ModelQuickInsertPresetRequest> =
+  {
+    componentType: 'Model',
+    panelMode: 'model-config',
+    apply: (pageSchema, request, context): ModelQuickInsertApplyResult =>
+      applyModelQuickInsertPreset(pageSchema, {
+        contract: context.contract,
+        insertPosition: context.insertPosition,
+        fileId: request.model.fileId,
+        pageLabel: request.model.pageLabel,
+        targetPageSchema: request.model.targetPageSchema,
+      }),
+  };
+
+const COMPONENT_QUICK_INSERT_PRESETS = [
+  tableQuickInsertPreset,
+  formQuickInsertPreset,
+  modelQuickInsertPreset,
+] as const;
 
 export function getComponentQuickInsertPreset(
   componentType: string,

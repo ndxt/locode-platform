@@ -77,6 +77,30 @@
       "dataShape": "Form Values",
       "gatewayHint": "The load method keeps Gateway empty first; fill it later to write default form values.",
       "presetHint": "Form supports smart setup"
+    },
+    "modelConfig": {
+      "title": "Configure Embedded Page",
+      "subtitle": "Choose another page and bind parameters automatically",
+      "back": "Back",
+      "close": "Cancel",
+      "cancel": "Back",
+      "apply": "Insert Page",
+      "page": "Page",
+      "pagePlaceholder": "Select page to embed",
+      "filesystemUnavailable": "File service is unavailable",
+      "pageLoadFailed": "Failed to load page",
+      "invalidPageSchema": "Invalid page schema",
+      "emptyPages": "No embeddable pages",
+      "loadingPage": "Loading page...",
+      "preview": "Generated Preview",
+      "previewEmpty": "Choose a page to preview parameter bindings",
+      "fileId": "Page ID",
+      "params": "Params",
+      "paramsValue": "{{count}} params",
+      "paramBindings": "Param Bindings",
+      "emptyParams": "Target page has no declared params",
+      "hint": "Same-name page params bind to params, same-name state binds to state, others use target defaults.",
+      "presetHint": "Model supports smart setup"
     }
   },
   "popover": {

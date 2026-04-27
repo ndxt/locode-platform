@@ -5,6 +5,7 @@ import {
   Check,
   ChevronDown,
   ClipboardList,
+  LayoutTemplate,
   Search,
   Table2,
 } from 'lucide-react';
@@ -37,6 +38,10 @@ import {
   createFormQuickInsertPreview,
   type FormQuickInsertPreview,
 } from '../component-presets/form-quick-insert';
+import {
+  createModelQuickInsertPreview,
+  type ModelQuickInsertPreview,
+} from '../component-presets/model-quick-insert';
 import {
   getComponentQuickInsertPresetPanelMode,
   type ComponentQuickInsertPresetPanelMode,
@@ -262,6 +267,78 @@ function formatTypeLabel(schema: ContextValueSchema | undefined): string {
     return `Ref:${schema.typeRef.label}`;
   }
   return schema.kind;
+}
+
+interface PluginFilesystemOption {
+  rawValue?: unknown;
+  value?: unknown;
+  id?: unknown;
+  path?: unknown;
+  label?: unknown;
+  name?: unknown;
+  groupLabel?: unknown;
+}
+
+function getPluginFilesystem(pluginContext: unknown):
+  | {
+      queryFileOptions?: ((type: 'page') => PluginFilesystemOption[]) | undefined;
+      readFile?: ((fileId: string) => Promise<Record<string, unknown>>) | undefined;
+    }
+  | undefined {
+  return (
+    pluginContext as
+      | {
+          filesystem?: {
+            queryFileOptions?: ((type: 'page') => PluginFilesystemOption[]) | undefined;
+            readFile?: ((fileId: string) => Promise<Record<string, unknown>>) | undefined;
+          };
+        }
+      | undefined
+  )?.filesystem;
+}
+
+function isPageSchema(value: unknown): value is PageSchema {
+  return Boolean(value && typeof value === 'object' && 'body' in value);
+}
+
+function getCurrentPageIdentitySet(pageSchema: PageSchema): Set<string> {
+  return new Set(
+    [pageSchema.id, pageSchema.name, pageSchema.id ? `page.${pageSchema.id}` : undefined]
+      .filter((value): value is string => Boolean(value && value.trim()))
+      .map((value) => value.trim()),
+  );
+}
+
+function normalizePageFileOptions(
+  pluginContext: unknown,
+  pageSchema: PageSchema,
+): ContractCommandEnumOption[] {
+  const currentIdentities = getCurrentPageIdentitySet(pageSchema);
+  const options = getPluginFilesystem(pluginContext)?.queryFileOptions?.('page') ?? [];
+  return options
+    .map((option): ContractCommandEnumOption | null => {
+      const value = option.rawValue ?? option.value ?? option.id ?? option.path;
+      const label = option.label ?? option.name ?? option.path ?? value;
+      const path = typeof option.path === 'string' ? option.path : undefined;
+      if (typeof value !== 'string' || !value.trim()) {
+        return null;
+      }
+      if (
+        currentIdentities.has(value.trim()) ||
+        (path && currentIdentities.has(path.trim())) ||
+        (typeof label === 'string' && currentIdentities.has(label.trim()))
+      ) {
+        return null;
+      }
+      return {
+        value,
+        label: String(label ?? value),
+        ...(typeof option.groupLabel === 'string' && option.groupLabel.trim()
+          ? { groupLabel: option.groupLabel.trim() }
+          : {}),
+      };
+    })
+    .filter((option): option is ContractCommandEnumOption => Boolean(option));
 }
 
 function TableQuickInsertConfig({
@@ -1146,6 +1223,258 @@ function FormQuickInsertConfig({
   );
 }
 
+function ModelQuickInsertConfig({
+  pageSchema,
+  pluginContext,
+  onBack,
+  onClose,
+  onApplyPreset,
+}: {
+  pageSchema: PageSchema;
+  pluginContext?: unknown;
+  onBack: () => void;
+  onClose: () => void;
+  onApplyPreset: (request: ComponentQuickInsertPresetRequest) => void;
+}) {
+  const { t } = useTranslation('editorUi');
+  const filesystem = React.useMemo(() => getPluginFilesystem(pluginContext), [pluginContext]);
+  const [pageOptions, setPageOptions] = React.useState<ContractCommandEnumOption[]>([]);
+  const [pageOptionsError, setPageOptionsError] = React.useState<string | null>(null);
+  const [selectedFileId, setSelectedFileId] = React.useState('');
+  const [targetPageSchema, setTargetPageSchema] = React.useState<PageSchema | null>(null);
+  const [targetPageLoading, setTargetPageLoading] = React.useState(false);
+  const [targetPageError, setTargetPageError] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    if (!filesystem?.queryFileOptions || !filesystem.readFile) {
+      setPageOptions([]);
+      setPageOptionsError(String(t('quickInsert.modelConfig.filesystemUnavailable')));
+      return;
+    }
+    setPageOptions(normalizePageFileOptions(pluginContext, pageSchema));
+    setPageOptionsError(null);
+  }, [filesystem, pageSchema, pluginContext, t]);
+
+  React.useEffect(() => {
+    if (!selectedFileId) {
+      setTargetPageSchema(null);
+      setTargetPageError(null);
+      return undefined;
+    }
+    if (!filesystem?.readFile) {
+      setTargetPageSchema(null);
+      setTargetPageError(String(t('quickInsert.modelConfig.filesystemUnavailable')));
+      return undefined;
+    }
+
+    let cancelled = false;
+    setTargetPageLoading(true);
+    setTargetPageError(null);
+    setTargetPageSchema(null);
+    void Promise.resolve(filesystem.readFile(selectedFileId))
+      .then((content) => {
+        if (cancelled) return;
+        if (!isPageSchema(content)) {
+          setTargetPageError(String(t('quickInsert.modelConfig.invalidPageSchema')));
+          return;
+        }
+        setTargetPageSchema(content);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setTargetPageError(String(t('quickInsert.modelConfig.pageLoadFailed')));
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setTargetPageLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [filesystem, selectedFileId, t]);
+
+  const selectedPageLabel = selectedFileId
+    ? getOptionLabel(pageOptions, selectedFileId)
+    : undefined;
+  const preview = React.useMemo<ModelQuickInsertPreview | null>(() => {
+    if (!selectedFileId || !targetPageSchema) {
+      return null;
+    }
+    return createModelQuickInsertPreview(pageSchema, {
+      fileId: selectedFileId,
+      pageLabel: selectedPageLabel,
+      targetPageSchema,
+    });
+  }, [pageSchema, selectedFileId, selectedPageLabel, targetPageSchema]);
+  const applyDisabled = !preview || targetPageLoading;
+
+  return (
+    <div
+      data-testid="model-quick-insert-config"
+      className="flex h-full min-h-0 flex-col overflow-hidden rounded-xl border border-border-ide bg-bg-sidebar text-text-primary shadow-2xl"
+    >
+      <div className="flex shrink-0 items-center justify-between border-b border-border-ide px-5 py-4">
+        <div className="flex min-w-0 items-center gap-3">
+          <button
+            type="button"
+            data-testid="model-quick-insert-back"
+            onClick={onBack}
+            className="flex h-8 w-8 shrink-0 items-center justify-center rounded border border-border-ide text-text-secondary hover:bg-text-primary/5 hover:text-text-primary"
+            aria-label={String(t('quickInsert.modelConfig.back'))}
+          >
+            <ArrowLeft size={15} />
+          </button>
+          <div className="min-w-0">
+            <div className="truncate text-[14px] font-semibold">
+              {t('quickInsert.modelConfig.title')}
+            </div>
+            <div className="mt-0.5 truncate text-[11px] text-text-secondary">
+              {t('quickInsert.modelConfig.subtitle')}
+            </div>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          className="rounded px-2 py-1 text-[12px] text-text-secondary hover:bg-text-primary/5 hover:text-text-primary"
+        >
+          {t('quickInsert.modelConfig.close')}
+        </button>
+      </div>
+
+      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden px-5 py-4">
+        <label className="flex shrink-0 flex-col gap-1.5">
+          <span className="text-[11px] font-medium text-text-secondary">
+            {t('quickInsert.modelConfig.page')}
+          </span>
+          <QuickInsertSelect
+            value={selectedFileId}
+            onChange={setSelectedFileId}
+            testId="model-quick-insert-page"
+            placeholder={String(t('quickInsert.modelConfig.pagePlaceholder'))}
+            emptyOptionLabel={String(t('quickInsert.modelConfig.pagePlaceholder'))}
+            options={pageOptions.map((option) => ({
+              value: String(option.value),
+              label: option.groupLabel ? `${option.groupLabel} / ${option.label}` : option.label,
+              ...(option.disabled ? { disabled: true } : {}),
+            }))}
+          />
+        </label>
+
+        {pageOptionsError ? (
+          <div className="shrink-0 rounded border border-danger/30 bg-danger/5 px-3 py-2 text-[11px] text-danger">
+            {pageOptionsError}
+          </div>
+        ) : null}
+        {!pageOptionsError && pageOptions.length === 0 ? (
+          <div className="shrink-0 rounded border border-border-ide bg-bg-panel px-3 py-5 text-center text-[12px] text-text-secondary">
+            {t('quickInsert.modelConfig.emptyPages')}
+          </div>
+        ) : null}
+        {targetPageError ? (
+          <div className="shrink-0 rounded border border-danger/30 bg-danger/5 px-3 py-2 text-[11px] text-danger">
+            {targetPageError}
+          </div>
+        ) : null}
+
+        <div className="min-h-0 flex-1 rounded border border-border-ide bg-bg-panel p-3">
+          <div className="mb-3 flex items-center gap-2">
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded bg-primary/10 text-primary">
+              <LayoutTemplate size={15} />
+            </span>
+            <div className="min-w-0">
+              <div className="text-[12px] font-semibold">
+                {t('quickInsert.modelConfig.preview')}
+              </div>
+              <div className="truncate text-[10px] text-text-secondary">
+                {preview?.pageLabel ??
+                  (targetPageLoading
+                    ? t('quickInsert.modelConfig.loadingPage')
+                    : t('quickInsert.modelConfig.previewEmpty'))}
+              </div>
+            </div>
+          </div>
+          {preview ? (
+            <div className="flex flex-col gap-2 text-[11px]">
+              <PreviewRow
+                label={String(t('quickInsert.modelConfig.fileId'))}
+                value={preview.fileId}
+              />
+              <PreviewRow
+                label={String(t('quickInsert.modelConfig.params'))}
+                value={String(
+                  t('quickInsert.modelConfig.paramsValue', {
+                    count: preview.params.length,
+                  }),
+                )}
+              />
+              <div className="mt-1 rounded border border-border-ide/70 bg-bg-sidebar/60 p-2 text-[10px] leading-5 text-text-secondary">
+                <div className="font-medium text-text-primary">
+                  {t('quickInsert.modelConfig.paramBindings')}
+                </div>
+                {preview.params.length > 0 ? (
+                  preview.params.map((param) => (
+                    <div key={param.key} className="flex min-w-0 items-center gap-2">
+                      <span className="min-w-[80px] truncate font-mono text-primary">
+                        {param.key}
+                      </span>
+                      <span className="min-w-0 truncate font-mono">{String(param.value)}</span>
+                    </div>
+                  ))
+                ) : (
+                  <div>{t('quickInsert.modelConfig.emptyParams')}</div>
+                )}
+              </div>
+              <div className="rounded border border-primary/20 bg-primary/5 px-2 py-1.5 text-[10px] leading-4 text-text-secondary">
+                {t('quickInsert.modelConfig.hint')}
+              </div>
+            </div>
+          ) : (
+            <div className="flex h-[220px] items-center justify-center rounded border border-dashed border-border-ide text-[12px] text-text-secondary">
+              {targetPageLoading
+                ? t('quickInsert.modelConfig.loadingPage')
+                : t('quickInsert.modelConfig.previewEmpty')}
+            </div>
+          )}
+        </div>
+      </div>
+
+      <div className="flex shrink-0 items-center justify-end gap-2 border-t border-border-ide px-5 py-3">
+        <button
+          type="button"
+          onClick={onBack}
+          className="h-9 min-w-[96px] rounded border border-border-ide bg-bg-panel px-4 text-[13px] text-text-primary hover:bg-text-primary/5"
+        >
+          {t('quickInsert.modelConfig.cancel')}
+        </button>
+        <button
+          type="button"
+          data-testid="model-quick-insert-apply"
+          onClick={() => {
+            if (!preview || !targetPageSchema) {
+              return;
+            }
+            onApplyPreset({
+              componentType: 'Model',
+              model: {
+                fileId: selectedFileId,
+                pageLabel: selectedPageLabel,
+                targetPageSchema,
+              },
+            });
+          }}
+          disabled={applyDisabled}
+          className="h-9 min-w-[112px] rounded bg-primary px-4 text-[13px] font-medium text-white hover:bg-primary/90 disabled:bg-primary/45 disabled:text-white/70"
+        >
+          {t('quickInsert.modelConfig.apply')}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function PreviewRow({ label, value }: { label: string; value: string }) {
   return (
     <div className="flex items-center justify-between gap-3 rounded bg-bg-sidebar/60 px-2 py-1.5">
@@ -1386,6 +1715,17 @@ export function ComponentQuickInsertPanel({
         />
       ) : mode === 'form-config' && pageSchema ? (
         <FormQuickInsertConfig
+          pageSchema={pageSchema}
+          pluginContext={pluginContext}
+          onBack={() => setMode('search')}
+          onClose={onClose}
+          onApplyPreset={(request) => {
+            onInsertPreset?.(request);
+            onClose();
+          }}
+        />
+      ) : mode === 'model-config' && pageSchema ? (
+        <ModelQuickInsertConfig
           pageSchema={pageSchema}
           pluginContext={pluginContext}
           onBack={() => setMode('search')}

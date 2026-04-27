@@ -15,7 +15,9 @@ function createContract(componentType: string, category = 'general'): ComponentC
         ? 'Table'
         : componentType === 'Form'
           ? 'ClipboardList'
-          : 'MousePointer2',
+          : componentType === 'Model'
+            ? 'LayoutTemplate'
+            : 'MousePointer2',
   } as ComponentContract;
 }
 
@@ -299,6 +301,73 @@ describe('ComponentQuickInsertPanel', () => {
         selectedFieldKeys: ['id'],
         metadataSchema: expect.objectContaining({
           source: expect.objectContaining({ id: 'users', label: 'Users' }),
+        }),
+      }),
+    });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('opens model config step, excludes current page, and applies selected page', async () => {
+    const onInsert = vi.fn();
+    const onInsertPreset = vi.fn();
+    const onClose = vi.fn();
+    const readFile = vi.fn(async (fileId: string) => {
+      if (fileId === 'detail-page') {
+        return {
+          id: 'detail-page',
+          name: 'Detail Page',
+          paramsSchema: {
+            recordId: { kind: 'string' },
+          },
+          body: [],
+        };
+      }
+      return undefined;
+    });
+
+    render(
+      <ComponentQuickInsertPanel
+        contracts={[createContract('Model', 'layout'), createContract('Button')]}
+        pageSchema={{
+          ...createPageSchema(),
+          id: 'current-page',
+          paramsSchema: { recordId: { kind: 'string' } },
+        }}
+        pluginContext={{
+          filesystem: {
+            queryFileOptions: vi.fn(() => [
+              { rawValue: 'current-page', label: 'Current Page' },
+              { rawValue: 'detail-page', label: 'Detail Page' },
+            ]),
+            readFile,
+          },
+        }}
+        onInsert={onInsert}
+        onInsertPreset={onInsertPreset}
+        onClose={onClose}
+      />,
+    );
+
+    fireEvent.click(screen.getByText('Model'));
+
+    const panel = await screen.findByTestId('model-quick-insert-config');
+    expect(within(panel).getByText('Configure Embedded Page')).toBeInTheDocument();
+    fireEvent.click(within(panel).getByTestId('model-quick-insert-page'));
+    expect(within(panel).queryByRole('option', { name: 'Current Page' })).not.toBeInTheDocument();
+    fireEvent.click(within(panel).getByRole('option', { name: 'Detail Page' }));
+
+    await within(panel).findByText('{{ params.recordId }}');
+    fireEvent.click(within(panel).getByTestId('model-quick-insert-apply'));
+
+    expect(onInsert).not.toHaveBeenCalled();
+    expect(onInsertPreset).toHaveBeenCalledWith({
+      componentType: 'Model',
+      model: expect.objectContaining({
+        fileId: 'detail-page',
+        pageLabel: 'Detail Page',
+        targetPageSchema: expect.objectContaining({
+          id: 'detail-page',
+          paramsSchema: expect.objectContaining({ recordId: { kind: 'string' } }),
         }),
       }),
     });

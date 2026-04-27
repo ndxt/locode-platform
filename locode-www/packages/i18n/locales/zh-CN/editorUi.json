@@ -77,6 +77,30 @@
       "dataShape": "表单数据",
       "gatewayHint": "加载方法先留空 Gateway，后续补接口后会写入表单默认值。",
       "presetHint": "表单可智能配置"
+    },
+    "modelConfig": {
+      "title": "配置页面嵌入",
+      "subtitle": "选择其他页面并自动绑定入参",
+      "back": "返回",
+      "close": "取消",
+      "cancel": "返回",
+      "apply": "插入页面",
+      "page": "页面",
+      "pagePlaceholder": "选择要嵌入的页面",
+      "filesystemUnavailable": "当前文件服务不可用",
+      "pageLoadFailed": "页面加载失败",
+      "invalidPageSchema": "页面 Schema 无效",
+      "emptyPages": "暂无可嵌入页面",
+      "loadingPage": "加载页面中...",
+      "preview": "生成预览",
+      "previewEmpty": "选择页面后预览参数绑定",
+      "fileId": "页面 ID",
+      "params": "参数",
+      "paramsValue": "{{count}} 个",
+      "paramBindings": "参数绑定",
+      "emptyParams": "目标页面没有声明参数",
+      "hint": "同名页面参数会绑定 params，同名状态会绑定 state，其余使用目标默认值。",
+      "presetHint": "页面嵌入可智能配置"
     }
   },
   "popover": {
