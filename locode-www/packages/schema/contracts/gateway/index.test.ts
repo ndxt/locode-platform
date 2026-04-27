@@ -218,6 +218,10 @@ describe('gateway contracts align with backend templates', () => {
         ],
       }),
     );
+    expect(contractPropsToRecord(getGatewayContractByKind('query')?.props).queryParams?.default).toEqual({
+      __type__: 'variable',
+      value: '',
+    });
   });
 
   it('compare / http / report / task-list keep explicit structured prop metadata', () => {
