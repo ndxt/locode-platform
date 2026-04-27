@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   canSchemaNodeAcceptCanvasChildren,
   cloneSchemaNodeWithFreshIds,
+  getInsertedNodeTreeId,
   getTreeArrayPosition,
   resolveCanvasDropPosition,
 } from './schema-tree-utils';
@@ -113,5 +114,11 @@ describe('schema-tree-utils', () => {
       targetParentTreeId: 'body.0',
       index: 1,
     });
+  });
+
+  it('会根据插入位置生成新节点 treeId', () => {
+    expect(getInsertedNodeTreeId({ index: 1 })).toBe('body.1');
+    expect(getInsertedNodeTreeId({ parentTreeId: 'dialogs', index: 0 })).toBe('dialogs.0');
+    expect(getInsertedNodeTreeId({ parentTreeId: 'body.0', index: 2 })).toBe('body.0.children.2');
   });
 });

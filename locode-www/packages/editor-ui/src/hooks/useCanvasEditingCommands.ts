@@ -5,6 +5,7 @@ import {
   cloneSchemaNodeWithFreshIds,
   getAncestorChain,
   getContainerNodeCount,
+  getInsertedNodeTreeId,
   getDefaultSelectedNodeId,
   getSchemaNodeByTreeId,
   getTreeArrayPosition,
@@ -341,6 +342,7 @@ export function useCanvasEditingCommands({
         return;
       }
 
+      const insertedTreeId = getInsertedNodeTreeId(position);
       const node = createSchemaNodeFromContract(contract);
       executeSchemaCommand('node.insertAt', {
         node,
@@ -348,13 +350,11 @@ export function useCanvasEditingCommands({
         index: position.index,
       });
 
-      if (node.id) {
-        requestAnimationFrame(() => {
-          selectSchemaNode(node.id!);
-        });
-      }
+      requestAnimationFrame(() => {
+        selectTreeNode(insertedTreeId);
+      });
     },
-    [activeSchema, executeSchemaCommand, notifyCommandLocked, selectSchemaNode],
+    [activeSchema, executeSchemaCommand, notifyCommandLocked, selectTreeNode],
   );
 
   const resolveDefaultInsertTarget = useCallback((): CanvasDropTarget => {
@@ -401,19 +401,18 @@ export function useCanvasEditingCommands({
       if (!result) {
         return;
       }
+      const insertedTreeId = getInsertedNodeTreeId(position);
       executeSchemaCommand('schema.replace', { schema: result.schema });
-      if (result.nodeId) {
-        requestAnimationFrame(() => {
-          selectSchemaNode(result.nodeId!);
-        });
-      }
+      requestAnimationFrame(() => {
+        selectTreeNode(insertedTreeId);
+      });
     },
     [
       activeSchema,
       executeSchemaCommand,
       notifyCommandLocked,
       resolveDefaultInsertTarget,
-      selectSchemaNode,
+      selectTreeNode,
     ],
   );
 
@@ -437,18 +436,20 @@ export function useCanvasEditingCommands({
     if (!position) {
       return;
     }
+    const insertedTreeId = getInsertedNodeTreeId({
+      parentTreeId: position.targetParentTreeId,
+      index: position.index + 1,
+    });
     const duplicatedNode = cloneSchemaNodeWithFreshIds(selectedNode);
     executeSchemaCommand('node.insertAt', {
       node: duplicatedNode,
       ...(position.targetParentTreeId ? { parentTreeId: position.targetParentTreeId } : {}),
       index: position.index + 1,
     });
-    if (duplicatedNode.id) {
-      requestAnimationFrame(() => {
-        selectSchemaNode(duplicatedNode.id!);
-      });
-    }
-  }, [executeSchemaCommand, notifyCommandLocked, selectSchemaNode, selectedNode, selectedNodeId]);
+    requestAnimationFrame(() => {
+      selectTreeNode(insertedTreeId);
+    });
+  }, [executeSchemaCommand, notifyCommandLocked, selectTreeNode, selectedNode, selectedNodeId]);
 
   const moveSelectedNode = useCallback(
     (direction: -1 | 1) => {

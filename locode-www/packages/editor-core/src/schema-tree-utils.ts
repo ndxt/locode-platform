@@ -71,6 +71,19 @@ export function getTreeArrayPosition(treeId: string | undefined): SchemaTreeArra
   return undefined;
 }
 
+export function getInsertedNodeTreeId(position: {
+  parentTreeId?: string | undefined;
+  index: number;
+}): string {
+  if (!position.parentTreeId) {
+    return `body.${position.index}`;
+  }
+  if (position.parentTreeId === 'dialogs') {
+    return `dialogs.${position.index}`;
+  }
+  return `${position.parentTreeId}.children.${position.index}`;
+}
+
 export function canDropInsideComponent(
   componentType: string | undefined,
   resolveContract: SchemaComponentContractResolver,

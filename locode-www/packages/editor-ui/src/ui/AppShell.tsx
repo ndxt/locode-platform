@@ -1076,7 +1076,11 @@ export function AppShell({
       const baseContext = getShortcutEventContext(contextTarget, shortcutRoot, {
         sidebarVisible: showSidebar,
         inspectorVisible: showInspector,
-        hasSelection: Boolean(pluginContext?.selection?.getSelectedNodeId?.()),
+        hasSelection: Boolean(
+          pluginContext?.selection?.getSelectedNodeId?.() ??
+          selectedNodeTreeId ??
+          selectedNodeSchemaId,
+        ),
         hasCanvasSelection: Boolean(selectedNodeSchemaId),
         canCanvasDeleteSelection:
           canDeleteSelectedNode ?? (Boolean(selectedNodeSchemaId) && !effectiveCanvasReadOnly),
@@ -1130,6 +1134,7 @@ export function AppShell({
       effectiveCanvasReadOnly,
       pluginContext?.selection,
       selectedNodeSchemaId,
+      selectedNodeTreeId,
       showInspector,
       showSidebar,
     ],
