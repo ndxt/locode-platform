@@ -897,6 +897,44 @@ function createDefaultApiContent(name: string): Record<string, unknown> {
   };
 }
 
+function createDefaultFlowContent(name: string): Record<string, unknown> {
+  return {
+    id: `flow-${Date.now()}`,
+    name,
+    type: 'workflow-flow',
+    attrs: {
+      flowName: name,
+      expireOpt: 'O',
+      flowDesc: '',
+    },
+    nodes: [
+      {
+        id: 'start-1',
+        type: 'start',
+        x: 120,
+        y: 120,
+        properties: {
+          label: '开始',
+          nodeName: '开始',
+          nodeType: 'A',
+        },
+      },
+      {
+        id: 'end-1',
+        type: 'end',
+        x: 120,
+        y: 420,
+        properties: {
+          label: '结束',
+          nodeName: '结束',
+          nodeType: 'F',
+        },
+      },
+    ],
+    edges: [],
+  };
+}
+
 function registerVFSCommands(
   commands: CommandManager,
   eventBus: EventBus<EditorEventMap>,
@@ -918,7 +956,9 @@ function registerVFSCommands(
         ? args.content
         : fileType === 'api'
           ? createDefaultApiContent(args.name)
-          : { id: 'page', name: args.name, body: [] };
+          : fileType === 'flow'
+            ? createDefaultFlowContent(args.name)
+            : { id: 'page', name: args.name, body: [] };
       const node = await vfs.createFile(projectId, parentId, args.name, fileType, content);
       eventBus.emit('fs:nodeCreated', { node });
       eventBus.emit('fs:treeChanged', undefined);

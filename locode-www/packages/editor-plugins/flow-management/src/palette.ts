@@ -1,0 +1,126 @@
+import type { PaletteAssetGroup } from '@shenbi/editor-ui';
+import {
+  FLOW_NODE_DEFINITIONS,
+  FLOW_NODE_TYPES,
+  type FlowNodeDefinition,
+  type FlowNodeType,
+} from './types';
+
+export const FLOW_NODE_DRAG_MIME = 'application/x-shenbi-flow-node';
+const SHARED_PALETTE_DRAG_MIME = 'application/x-shenbi-palette-item';
+
+const FLOW_NODE_TYPE_SET = new Set<string>(FLOW_NODE_TYPES);
+
+const FLOW_NODE_ICON_BY_TYPE: Record<FlowNodeType, string> = {
+  start: 'Play',
+  commonly: 'UserRoundCheck',
+  auto: 'Bot',
+  child: 'Milestone',
+  synchro: 'TimerReset',
+  end: 'Circle',
+  branch: 'GitBranch',
+  parallel: 'Split',
+  instance: 'Repeat2',
+  converge: 'GitMerge',
+  youli: 'Route',
+};
+
+interface FlowNodeDragPayload {
+  kind: 'workflow-flow-node';
+  type: FlowNodeType;
+  label: string;
+  description?: string;
+  icon?: string;
+  meta?: Record<string, unknown>;
+}
+
+function isFlowNodeType(type: unknown): type is FlowNodeType {
+  return typeof type === 'string' && FLOW_NODE_TYPE_SET.has(type);
+}
+
+function buildFlowNodePayload(definition: FlowNodeDefinition): FlowNodeDragPayload {
+  return {
+    kind: 'workflow-flow-node',
+    type: definition.type,
+    label: definition.label,
+    icon: FLOW_NODE_ICON_BY_TYPE[definition.type],
+    meta: {
+      color: definition.color,
+    },
+  };
+}
+
+export function buildFlowPaletteAssets(): PaletteAssetGroup[] {
+  const groupConfigs = [
+    { id: 'base', name: '基础节点', group: 'base' },
+    { id: 'route', name: '路由', group: 'route' },
+  ] as const;
+
+  return groupConfigs.map((groupConfig) => ({
+    id: groupConfig.id,
+    name: groupConfig.name,
+    assets: FLOW_NODE_DEFINITIONS.filter(
+      (definition) => definition.group === groupConfig.group,
+    ).map((definition) => ({
+      id: definition.type,
+      type: definition.type,
+      name: definition.label,
+      icon: FLOW_NODE_ICON_BY_TYPE[definition.type],
+      color: definition.color,
+      sourceType: 'workflow-flow-node',
+      groupId: groupConfig.id,
+      groupName: groupConfig.name,
+      dragPayload: buildFlowNodePayload(definition),
+      draggable: true,
+      insertable: true,
+    })),
+  }));
+}
+
+function readLegacyFlowNodeDragPayload(dataTransfer: DataTransfer): FlowNodeType | undefined {
+  const rawPayload = dataTransfer.getData(FLOW_NODE_DRAG_MIME);
+  if (!rawPayload) {
+    return undefined;
+  }
+  try {
+    const payload = JSON.parse(rawPayload) as Partial<FlowNodeDragPayload>;
+    if (payload.kind === 'workflow-flow-node' && isFlowNodeType(payload.type)) {
+      return payload.type;
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
+
+function readSharedFlowNodeDragPayload(dataTransfer: DataTransfer): FlowNodeType | undefined {
+  const rawPayload = dataTransfer.getData(SHARED_PALETTE_DRAG_MIME);
+  if (!rawPayload) {
+    return undefined;
+  }
+  try {
+    const payload = JSON.parse(rawPayload) as Partial<FlowNodeDragPayload>;
+    if (payload.kind === 'workflow-flow-node' && isFlowNodeType(payload.type)) {
+      return payload.type;
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
+}
+
+export function hasFlowNodeDragPayload(dataTransfer: DataTransfer | null): boolean {
+  return Boolean(
+    dataTransfer?.types.includes(SHARED_PALETTE_DRAG_MIME) ||
+    dataTransfer?.types.includes(FLOW_NODE_DRAG_MIME),
+  );
+}
+
+export function readFlowNodeDragPayload(
+  dataTransfer: DataTransfer | null,
+): FlowNodeType | undefined {
+  if (!dataTransfer) {
+    return undefined;
+  }
+  return readSharedFlowNodeDragPayload(dataTransfer) ?? readLegacyFlowNodeDragPayload(dataTransfer);
+}

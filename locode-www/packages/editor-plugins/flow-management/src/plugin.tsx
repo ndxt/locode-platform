@@ -1,0 +1,81 @@
+import React from 'react';
+import { defineEditorPlugin, type EditorPluginManifest } from '@shenbi/editor-plugin-api';
+import type { CanvasToolMode } from '@shenbi/editor-ui';
+import { Network } from 'lucide-react';
+import { FlowEditor } from './components/FlowEditor';
+import { FlowManagementPanel } from './components/FlowManagementPanel';
+import { FlowNodePanel } from './components/FlowNodePanel';
+import { FlowOutlinePanel } from './components/FlowOutlinePanel';
+import { isFlowDocumentSchema } from './flow-document';
+import type { FlowDocumentSchema } from './types';
+import './styles/flow.css';
+
+export function createFlowManagementPlugin(): EditorPluginManifest {
+  return defineEditorPlugin({
+    id: 'shenbi.plugin.flow-management',
+    name: '流程管理',
+    contributes: {
+      activityBarItems: [
+        {
+          id: 'workflow',
+          label: '流程管理',
+          icon: Network,
+          order: 6,
+          section: 'main',
+          target: { type: 'panel', panelId: 'workflow' },
+        },
+      ],
+      primaryPanels: [
+        {
+          id: 'workflow',
+          label: '流程管理',
+          order: 6,
+          render: (context) => <FlowManagementPanel context={context} />,
+        },
+      ],
+      fileContextPanels: [
+        {
+          id: 'flow.components',
+          label: '工具',
+          fileTypes: ['flow'],
+          defaultActive: true,
+          order: 10,
+          render: () => <FlowNodePanel />,
+        },
+        {
+          id: 'flow.outline',
+          label: '流程节点',
+          fileTypes: ['flow'],
+          order: 20,
+          render: (context) => <FlowOutlinePanel context={context} />,
+        },
+      ],
+      canvasRenderers: [
+        {
+          id: 'workflow-flow-canvas',
+          fileTypes: ['flow'],
+          order: 10,
+          matches: (context) => !context.content || isFlowDocumentSchema(context.content),
+          render: (context) => {
+            const interaction = context.canvasHost.interaction;
+            const content = isFlowDocumentSchema(context.content) ? context.content : undefined;
+            return (
+              <FlowEditor
+                documentSchema={content as FlowDocumentSchema | undefined}
+                fileId={context.file.id}
+                fileName={context.file.name}
+                readOnly={context.surface.readOnly}
+                activeCanvasTool={interaction.activeTool as CanvasToolMode | undefined}
+                setActiveCanvasTool={
+                  interaction.setActiveTool as ((mode: CanvasToolMode) => void) | undefined
+                }
+                onCanvasRuntimeReady={interaction.onRuntimeReady}
+                documentContext={context.document}
+              />
+            );
+          },
+        },
+      ],
+    },
+  });
+}
