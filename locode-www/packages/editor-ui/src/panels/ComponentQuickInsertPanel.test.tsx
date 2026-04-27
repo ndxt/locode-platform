@@ -66,6 +66,7 @@ describe('ComponentQuickInsertPanel', () => {
       />,
     );
 
+    expect(screen.getByLabelText('Smart setup')).toBeInTheDocument();
     fireEvent.click(screen.getByText('Button'));
 
     expect(onInsert).toHaveBeenCalledWith('Button');

@@ -28,8 +28,8 @@ export interface SidebarProps {
   selectedNodeId?: string;
   onSelectNode?: (nodeId: string) => void;
   onEnterSubview?: (treeId: string) => void;
-  onInsertComponent?: (componentType: string) => void;
-  onInsertComponentPreset?: (request: ComponentQuickInsertPresetRequest) => void;
+  onInsertComponent?: (componentType: string) => string | undefined;
+  onInsertComponentPreset?: (request: ComponentQuickInsertPresetRequest) => string | undefined;
   onStartDragComponent?: (componentType: string) => void;
   onEndDragComponent?: () => void;
   pagePanelOpenMethodRequest?: PagePanelOpenMethodRequest | undefined;

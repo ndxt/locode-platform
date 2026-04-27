@@ -184,6 +184,11 @@ export type EventAssistNavigateTarget =
   | { type: 'subview'; treeId: string }
   | { type: 'method'; name: string };
 
+export interface EventAssistOpenRequest {
+  eventName: string;
+  requestId: number;
+}
+
 export interface PagePanelOpenMethodRequest {
   name: string;
   requestId: number;
@@ -191,6 +196,7 @@ export interface PagePanelOpenMethodRequest {
 
 interface InspectorTabCommandsContext {
   onEventAssistNavigate?: ((target: EventAssistNavigateTarget) => void) | undefined;
+  eventAssistOpenRequest?: EventAssistOpenRequest | undefined;
 }
 
 export interface InspectorTabRenderContext {

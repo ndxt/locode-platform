@@ -85,6 +85,9 @@ export function createBuiltinInspectorTabs(): InspectorTabContribution[] {
             {...(context.commands?.onEventAssistNavigate
               ? { onEventAssistNavigate: context.commands.onEventAssistNavigate }
               : {})}
+            {...(context.commands?.eventAssistOpenRequest
+              ? { eventAssistOpenRequest: context.commands.eventAssistOpenRequest }
+              : {})}
           />
         );
       },

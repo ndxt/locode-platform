@@ -23,7 +23,11 @@ import {
   getContractPropEntries,
   isContractPropVisible,
 } from '@shenbi/schema';
-import type { EventAssistNavigateTarget, PluginContext } from '@shenbi/editor-plugin-api';
+import type {
+  EventAssistNavigateTarget,
+  EventAssistOpenRequest,
+  PluginContext,
+} from '@shenbi/editor-plugin-api';
 import { i18n, useTranslation } from '@shenbi/i18n';
 import { ExpressionInput, MethodBindInput, VariableSelectInput } from '@shenbi/expression-input';
 import type { VariableOption } from '@shenbi/expression-input';
@@ -83,6 +87,7 @@ export interface SetterPanelProps {
   showLogicSection?: boolean;
   selectedNodeTreeId?: string | undefined;
   onEventAssistNavigate?: (target: EventAssistNavigateTarget) => void;
+  eventAssistOpenRequest?: EventAssistOpenRequest | undefined;
 }
 
 export function SetterPanel({
@@ -105,6 +110,7 @@ export function SetterPanel({
   showLogicSection = true,
   selectedNodeTreeId,
   onEventAssistNavigate,
+  eventAssistOpenRequest,
 }: SetterPanelProps) {
   let panel: React.ReactNode = null;
 
@@ -146,6 +152,7 @@ export function SetterPanel({
         {...(pluginContext ? { pluginContext } : {})}
         {...(selectedNodeTreeId ? { selectedNodeTreeId } : {})}
         {...(onEventAssistNavigate ? { onEventAssistNavigate } : {})}
+        {...(eventAssistOpenRequest ? { eventAssistOpenRequest } : {})}
       />
     );
   } else if (activeTab === 'logic' && showLogicSection) {
@@ -5136,6 +5143,7 @@ interface EventSetterProps {
   pluginContext?: PluginContext;
   selectedNodeTreeId?: string | undefined;
   onEventAssistNavigate?: (target: EventAssistNavigateTarget) => void;
+  eventAssistOpenRequest?: EventAssistOpenRequest | undefined;
 }
 
 function readBoundMethodName(actions: unknown): string {
@@ -5415,12 +5423,14 @@ function EventAssistDialog({
   eventName,
   assists,
   schema,
+  pluginContext,
   onApply,
   onClose,
 }: {
   eventName: string | null;
   assists: EventAssist[];
   schema?: PageSchema | undefined;
+  pluginContext?: PluginContext | undefined;
   onApply: (assist: EventAssist, draft: EventAssistDraft) => void;
   onClose: () => void;
 }) {
@@ -5430,7 +5440,6 @@ function EventAssistDialog({
   const [selectedAssist, setSelectedAssist] = useState<EventAssist | null>(null);
   const [draft, setDraft] = useState<EventAssistDraft | null>(null);
   const [issues, setIssues] = useState<EventAssistValidationIssue[]>([]);
-  const [showOverlayAdvanced, setShowOverlayAdvanced] = useState(false);
   const formatAssistText = (
     key: string,
     params?: Record<string, string | number> | undefined,
@@ -5442,13 +5451,13 @@ function EventAssistDialog({
     setSelectedAssist(null);
     setDraft(null);
     setIssues([]);
-    setShowOverlayAdvanced(false);
   }, [eventName]);
 
   if (!eventName) {
     return null;
   }
 
+  const isSimpleClickMode = eventName.toLowerCase().includes('click') && !selectedAssist;
   const searchQuery = normalizeSearchText(searchValue);
   const categoryCounts = assists.reduce<Record<string, number>>((counts, assist) => {
     counts[assist.category] = (counts[assist.category] ?? 0) + 1;
@@ -5465,14 +5474,35 @@ function EventAssistDialog({
     const description = formatAssistText(assist.descriptionKey, assist.descriptionParams);
     return matchesSearch([title, description, ...assist.keywords], searchQuery);
   });
+  const pageOptions = (pluginContext?.filesystem?.queryFileOptions?.('page') ?? [])
+    .map((option: unknown) => {
+      if (!isRecord(option)) {
+        return undefined;
+      }
+      const value = String(option.rawValue ?? option.value ?? option.id ?? option.path ?? '');
+      if (!value) {
+        return undefined;
+      }
+      return {
+        value: value.startsWith('page.') ? value.slice('page.'.length) : value,
+        label: String(option.label ?? option.name ?? value),
+      };
+    })
+    .filter((option): option is { value: string; label: string } => Boolean(option));
   const overlayOptions = (schema?.dialogs ?? [])
     .filter((node) => !draft?.overlayComponent || node.component === draft.overlayComponent)
     .map((node) => ({
       value: node.id ?? '',
-      label:
-        typeof node.props?.title === 'string' && node.props.title.trim()
-          ? node.props.title
-          : (node.id ?? node.component),
+      label: (() => {
+        const title = node.props?.title;
+        if (typeof title === 'string' && title.trim()) {
+          const trimmed = title.trim();
+          if (!trimmed.includes('{{') && trimmed.length <= 24) {
+            return trimmed;
+          }
+        }
+        return node.id ?? node.component;
+      })(),
     }))
     .filter((option) => option.value);
   const issueMap = issues.reduce<Record<string, EventAssistValidationIssue>>((map, issue) => {
@@ -5495,16 +5525,6 @@ function EventAssistDialog({
     const nextIssues = assist.validateDraft(nextDraft);
     if (nextIssues.length > 0) {
       setIssues(nextIssues);
-      if (
-        nextDraft.kind === 'overlay' &&
-        nextIssues.some((issue) =>
-          ['nodeId', 'openMethodName', 'closeMethodName', 'size', 'openTarget'].includes(
-            String(issue.field),
-          ),
-        )
-      ) {
-        setShowOverlayAdvanced(true);
-      }
       return;
     }
     onApply(assist, nextDraft);
@@ -5518,7 +5538,6 @@ function EventAssistDialog({
     setSelectedAssist(assist);
     setDraft(nextDraft);
     setIssues([]);
-    setShowOverlayAdvanced(false);
   };
   const renderFieldLabel = (labelKey: string) => (
     <span className="text-[10px] uppercase text-text-secondary">{t(labelKey)}</span>
@@ -5578,14 +5597,7 @@ function EventAssistDialog({
     const selectedOverlayLabel =
       overlayOptions.find((option) => option.value === draft.existingOverlayId)?.label ??
       t('eventAssists.noExistingOverlay');
-    const targetOptions: Array<{ value: EventAssistOpenTarget; label: string }> = [
-      { value: 'subview', label: t('eventAssists.openTargets.subview') },
-      { value: 'openMethod', label: t('eventAssists.openTargets.openMethod') },
-      ...(isNew
-        ? [{ value: 'closeMethod' as const, label: t('eventAssists.openTargets.closeMethod') }]
-        : []),
-      { value: 'none', label: t('eventAssists.openTargets.none') },
-    ];
+    const hasExistingOverlay = overlayOptions.length > 0;
     const renderChoiceCard = ({
       active,
       title,
@@ -5617,9 +5629,6 @@ function EventAssistDialog({
     return (
       <div className="flex flex-col gap-3">
         <div className="rounded border border-border-ide/80 bg-bg-sidebar p-2">
-          <div className="mb-2 text-[11px] font-semibold text-text-primary">
-            {t('eventAssists.overlaySections.target')}
-          </div>
           <div className="grid grid-cols-2 gap-2">
             {renderChoiceCard({
               active: isNew,
@@ -5631,6 +5640,7 @@ function EventAssistDialog({
               active: !isNew,
               title: t('eventAssists.overlayModes.existing'),
               description: t('eventAssists.overlayModeHints.existing', { overlay: overlayName }),
+              disabled: !hasExistingOverlay,
               onClick: () => updateDraft({ overlayMode: 'existing' }),
             })}
           </div>
@@ -5653,43 +5663,6 @@ function EventAssistDialog({
             )}
           </div>
         )}
-        <div className="rounded border border-border-ide/80 bg-bg-sidebar">
-          <button
-            type="button"
-            aria-expanded={showOverlayAdvanced}
-            className="flex h-8 w-full items-center justify-between px-2 text-left text-[11px] font-semibold text-text-primary hover:bg-text-primary/[0.04]"
-            onClick={() => setShowOverlayAdvanced((value) => !value)}
-          >
-            <span>{t('eventAssists.overlaySections.advanced')}</span>
-            <ChevronDown
-              size={14}
-              className={`text-text-secondary transition-transform ${
-                showOverlayAdvanced ? 'rotate-180' : ''
-              }`}
-            />
-          </button>
-          {showOverlayAdvanced ? (
-            <div className="grid grid-cols-2 gap-2 border-t border-border-ide/70 p-2">
-              {isNew ? (
-                <>
-                  {renderTextField('nodeId', 'eventAssists.fields.nodeId')}
-                  {renderTextField('size', 'eventAssists.fields.size')}
-                  {renderTextField('openMethodName', 'eventAssists.fields.openMethodName')}
-                  {renderTextField('closeMethodName', 'eventAssists.fields.closeMethodName')}
-                </>
-              ) : (
-                renderTextField('openMethodName', 'eventAssists.fields.openMethodName')
-              )}
-              <div className="col-span-2">
-                {renderSelectField(
-                  'openTarget',
-                  'eventAssists.fields.openTarget',
-                  targetOptions as Array<{ value: string; label: string }>,
-                )}
-              </div>
-            </div>
-          ) : null}
-        </div>
         <div className="rounded border border-primary/15 bg-primary/[0.035] px-2 py-1.5 text-[11px] leading-[16px] text-text-secondary">
           {isNew
             ? t('eventAssists.overlayPreviewNew', {
@@ -5702,6 +5675,40 @@ function EventAssistDialog({
         </div>
       </div>
     );
+  };
+  const renderDirectDraft = () => {
+    if (!draft || draft.kind !== 'direct') {
+      return null;
+    }
+    if (draft.assistId.startsWith('message:')) {
+      return (
+        <div className="flex flex-col gap-3">
+          {renderTextField('messageText', 'eventAssists.fields.messageText')}
+          <div className="rounded border border-primary/15 bg-primary/[0.035] px-2 py-1.5 text-[11px] leading-[16px] text-text-secondary">
+            {t('eventAssists.messagePreview', {
+              text: draft.messageText || t('eventAssists.defaultMessageText'),
+            })}
+          </div>
+        </div>
+      );
+    }
+    if (draft.assistId.startsWith('navigate:')) {
+      return (
+        <div className="flex flex-col gap-3">
+          {renderSelectField(
+            'navigateTo',
+            'eventAssists.fields.navigateTo',
+            pageOptions.length > 0
+              ? [{ value: '', label: t('eventAssists.selectPagePlaceholder') }, ...pageOptions]
+              : [{ value: '', label: t('eventAssists.noPageOptions') }],
+          )}
+          <div className="rounded border border-primary/15 bg-primary/[0.035] px-2 py-1.5 text-[11px] leading-[16px] text-text-secondary">
+            {t('eventAssists.navigatePreview')}
+          </div>
+        </div>
+      );
+    }
+    return null;
   };
 
   return (
@@ -5719,7 +5726,7 @@ function EventAssistDialog({
         aria-modal="true"
         aria-label={t('eventAssists.dialogTitle', { event: eventName })}
         data-testid="event-assist-dialog"
-        className="event-assist-dialog flex max-h-[min(620px,calc(100vh-48px))] w-[min(560px,calc(100vw-32px))] flex-col overflow-hidden rounded-lg border border-border-ide bg-bg-canvas shadow-2xl"
+        className="event-assist-dialog flex max-h-[min(620px,calc(100vh-48px))] w-[min(520px,calc(100vw-32px))] flex-col overflow-hidden rounded-xl border border-border-ide bg-bg-sidebar shadow-2xl"
       >
         <div className="flex h-11 items-center gap-2 border-b border-border-ide/70 px-3">
           <Plus size={15} className="shrink-0 text-primary" />
@@ -5727,12 +5734,16 @@ function EventAssistDialog({
             <div className="truncate text-[13px] font-semibold text-text-primary">
               {selectedAssist
                 ? formatAssistText(selectedAssist.titleKey, selectedAssist.titleParams)
-                : t('eventAssists.dialogTitle', { event: eventName })}
+                : isSimpleClickMode
+                  ? t('eventAssists.simpleClickTitle')
+                  : t('eventAssists.dialogTitle', { event: eventName })}
             </div>
             <div className="truncate text-[11px] text-text-secondary">
               {selectedAssist
                 ? formatAssistText(selectedAssist.descriptionKey, selectedAssist.descriptionParams)
-                : t('eventAssists.dialogDescription')}
+                : isSimpleClickMode
+                  ? t('eventAssists.simpleClickDescription')
+                  : t('eventAssists.dialogDescription')}
             </div>
           </div>
           <button
@@ -5744,7 +5755,7 @@ function EventAssistDialog({
             <X size={15} />
           </button>
         </div>
-        {!selectedAssist ? (
+        {!selectedAssist && !isSimpleClickMode ? (
           <div className="flex flex-col gap-2 border-b border-border-ide/70 bg-bg-sidebar/70 p-2">
             <label className="relative min-w-0">
               <Search
@@ -5797,16 +5808,18 @@ function EventAssistDialog({
             </div>
           </div>
         ) : null}
-        <div className="min-h-0 flex-1 overflow-y-auto p-2">
+        <div className={`min-h-0 flex-1 overflow-y-auto ${isSimpleClickMode ? 'p-5' : 'p-2'}`}>
           {selectedAssist && draft ? (
             <div className="flex flex-col gap-3">
               {renderIssue('general')}
-              {renderOverlayDraft()}
+              {renderOverlayDraft() ?? renderDirectDraft()}
             </div>
           ) : filteredAssists.length === 0 ? (
             <EventEmptyState>{t('eventAssists.noSuggestions')}</EventEmptyState>
           ) : (
-            <div className="grid grid-cols-1 gap-1.5">
+            <div
+              className={isSimpleClickMode ? 'grid grid-cols-2 gap-2' : 'grid grid-cols-1 gap-1.5'}
+            >
               {filteredAssists.map((assist) => {
                 const category = EVENT_ASSIST_CATEGORY_OPTIONS.find(
                   (item) => item.key === assist.category,
@@ -5821,17 +5834,29 @@ function EventAssistDialog({
                   <button
                     key={assist.id}
                     type="button"
-                    className="group flex min-w-0 items-start gap-2 rounded border border-border-ide/80 bg-bg-sidebar px-2 py-2 text-left transition-colors hover:border-primary/40 hover:bg-primary/[0.035]"
+                    className={`group min-w-0 rounded-md border border-border-ide/80 bg-bg-canvas transition-colors hover:border-primary/40 hover:bg-primary/[0.035] ${
+                      isSimpleClickMode
+                        ? 'flex min-h-[104px] flex-col items-center justify-center px-3 py-3 text-center'
+                        : 'flex items-start gap-2 px-2 py-2 text-left'
+                    }`}
                     onClick={() => handleSelectAssist(assist)}
                   >
-                    <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded border border-primary/25 bg-primary/10 text-primary">
+                    <span
+                      className={`flex shrink-0 items-center justify-center rounded border border-primary/25 bg-primary/10 text-primary ${
+                        isSimpleClickMode ? 'mb-2 size-8' : 'mt-0.5 size-7'
+                      }`}
+                    >
                       <Icon size={14} />
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[12px] font-semibold text-text-primary">
                         {title}
                       </span>
-                      <span className="mt-0.5 block text-[11px] leading-[15px] text-text-secondary">
+                      <span
+                        className={`mt-0.5 block text-[11px] leading-[15px] text-text-secondary ${
+                          isSimpleClickMode ? 'line-clamp-2' : ''
+                        }`}
+                      >
                         {description}
                       </span>
                     </span>
@@ -6293,6 +6318,7 @@ function EventSetter({
   onPatchEventMeta,
   pluginContext,
   onEventAssistNavigate,
+  eventAssistOpenRequest,
 }: EventSetterProps) {
   const { t } = useTranslation('pluginSetter');
   const [watcherWarnings, setWatcherWarnings] = useState<string[]>([]);
@@ -6317,6 +6343,22 @@ function EventSetter({
     setConfirmingWatcherDeleteIndex(null);
     setActiveAssistEventName(null);
   }, [showPageEvents, selectedNode?.id]);
+
+  useEffect(() => {
+    const eventName = eventAssistOpenRequest?.eventName;
+    if (!eventName || showPageEvents || !contract?.events?.[eventName]) {
+      return;
+    }
+    setActiveEventFilter('all');
+    setConfiguredOnly(false);
+    setCollapsedSections(new Set());
+    setActiveAssistEventName(eventName);
+  }, [
+    contract?.events,
+    eventAssistOpenRequest?.eventName,
+    eventAssistOpenRequest?.requestId,
+    showPageEvents,
+  ]);
 
   useEffect(() => {
     if (!showPageEvents || !schema) {
@@ -6814,6 +6856,7 @@ function EventSetter({
         eventName={activeAssistEventName}
         assists={activeEventAssists}
         schema={schema}
+        pluginContext={pluginContext}
         onApply={applyComponentEventAssist}
         onClose={() => setActiveAssistEventName(null)}
       />

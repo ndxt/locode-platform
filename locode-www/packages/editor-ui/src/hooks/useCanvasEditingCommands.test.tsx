@@ -58,9 +58,11 @@ describe('useCanvasEditingCommands', () => {
       expect(result.current.state.selectedNodeId).toBe('body.0');
     });
 
+    let insertedTreeId: string | undefined;
     act(() => {
-      result.current.state.handleInsertComponent('Button');
+      insertedTreeId = result.current.state.handleInsertComponent('Button');
     });
+    expect(insertedTreeId).toBe('body.0.children.0');
 
     await waitFor(() => {
       expect(result.current.state.selectedNodeId).toBe('body.0.children.0');

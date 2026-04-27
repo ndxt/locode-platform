@@ -1322,6 +1322,57 @@ describe('AppShell', () => {
     expect(screen.queryByTestId('component-quick-insert-panel')).toBeNull();
   });
 
+  it('Alt+N 插入 Button 后会打开点击事件辅助请求', async () => {
+    const onInsertComponent = vi.fn(() => 'body.0');
+
+    render(
+      <AppShell
+        tabs={[createPageTab()]}
+        activeTabId="page-1"
+        sidebarProps={{
+          contracts: [createComponentContract()],
+          onInsertComponent,
+        }}
+        inspectorProps={{
+          tabs: [
+            {
+              id: 'props',
+              label: 'Props',
+              render: () => <div>Props Tab</div>,
+            },
+            {
+              id: 'events',
+              label: 'Events',
+              render: (context) => (
+                <div>Event Assist: {context.commands?.eventAssistOpenRequest?.eventName}</div>
+              ),
+            },
+          ],
+        }}
+      >
+        <div>Content</div>
+      </AppShell>,
+    );
+
+    fireEvent(
+      screen.getByText('Content'),
+      new KeyboardEvent('keydown', {
+        key: 'n',
+        altKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+
+    const panel = await screen.findByTestId('component-quick-insert-panel');
+    fireEvent.click(within(panel).getByText('Button'));
+
+    expect(onInsertComponent).toHaveBeenCalledWith('Button');
+    await waitFor(() => {
+      expect(screen.getByText('Event Assist: onClick')).toBeInTheDocument();
+    });
+  });
+
   it('侧栏拖拽组件会记录常用组件次数', async () => {
     render(
       <AppShell

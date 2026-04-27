@@ -1,6 +1,10 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import type { ComponentContract, PageSchema, SchemaNode } from '@shenbi/schema';
-import type { EventAssistNavigateTarget, PluginContext } from '@shenbi/editor-plugin-api';
+import type {
+  EventAssistNavigateTarget,
+  EventAssistOpenRequest,
+  PluginContext,
+} from '@shenbi/editor-plugin-api';
 import {
   resolveInspectorTabs,
   type InspectorTabContribution,
@@ -22,6 +26,8 @@ export interface InspectorProps {
   onPatchLogic?: (patch: Record<string, unknown>) => void;
   selectedNodeTreeId?: string | undefined;
   onEventAssistNavigate?: (target: EventAssistNavigateTarget) => void;
+  activeTabRequest?: { tabId: string; requestId: number } | undefined;
+  eventAssistOpenRequest?: EventAssistOpenRequest | undefined;
   tabs?: InspectorTabContribution[];
   pluginContext?: PluginContext;
 }
@@ -38,6 +44,8 @@ export function Inspector({
   onPatchLogic,
   selectedNodeTreeId,
   onEventAssistNavigate,
+  activeTabRequest,
+  eventAssistOpenRequest,
   tabs,
   pluginContext,
 }: InspectorProps) {
@@ -92,6 +100,7 @@ export function Inspector({
       },
       commands: {
         ...(onEventAssistNavigate ? { onEventAssistNavigate } : {}),
+        ...(eventAssistOpenRequest ? { eventAssistOpenRequest } : {}),
       },
       ...(pluginContext ? { environment: { pluginContext } } : {}),
     }),
@@ -100,6 +109,7 @@ export function Inspector({
       handlePatchSchema,
       liveSchema,
       onEventAssistNavigate,
+      eventAssistOpenRequest,
       onPatchChildren,
       onPatchColumns,
       onPatchEventMeta,
@@ -113,6 +123,15 @@ export function Inspector({
     ],
   );
   const resolvedTabs = useMemo(() => resolveInspectorTabs(tabs), [tabs]);
+
+  useEffect(() => {
+    if (!activeTabRequest) {
+      return;
+    }
+    if (resolvedTabs.some((tab) => tab.id === activeTabRequest.tabId)) {
+      setActiveTab(activeTabRequest.tabId);
+    }
+  }, [activeTabRequest, resolvedTabs]);
 
   useEffect(() => {
     if (resolvedTabs.length === 0) {

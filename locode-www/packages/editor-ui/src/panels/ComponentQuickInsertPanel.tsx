@@ -30,6 +30,7 @@ import {
   type ComponentQuickInsertPresetPanelMode,
   type ComponentQuickInsertPresetRequest,
 } from '../component-presets/quick-insert-presets';
+import { hasComponentQuickInsertPostAction } from '../component-presets/quick-insert-smart-actions';
 import { getMetadataSchemaFields, type MetadataSchemaField } from './page-context-schema-presets';
 
 export interface ComponentQuickInsertPanelProps {
@@ -833,9 +834,10 @@ export function ComponentQuickInsertPanel({
     ];
   }, [frequentItems, quickInsertGroups, t]);
   const canUsePreset = Boolean(pageSchema && onInsertPreset);
-  const hasSmartPreset = React.useCallback(
+  const hasSmartAction = React.useCallback(
     (componentType: string) =>
-      canUsePreset && Boolean(getComponentQuickInsertPresetPanelMode(componentType)),
+      (canUsePreset && Boolean(getComponentQuickInsertPresetPanelMode(componentType))) ||
+      hasComponentQuickInsertPostAction(componentType),
     [canUsePreset],
   );
   const handleInsertPayload = React.useCallback(
@@ -959,7 +961,7 @@ export function ComponentQuickInsertPanel({
             searchInputTestId="component-quick-insert-search"
             onSearchTermChange={setSearchTerm}
             getItemBadge={(item) =>
-              hasSmartPreset(item.type) ? (
+              hasSmartAction(item.type) ? (
                 <BrainCircuit
                   size={10}
                   strokeWidth={2}

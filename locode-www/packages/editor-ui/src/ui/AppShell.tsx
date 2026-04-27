@@ -85,6 +85,7 @@ import { SchemaJsonViewer } from './SchemaJsonViewer';
 import { resolvePublicAssetCssUrl } from './publicAssetUrl';
 import { ComponentQuickInsertPanel } from '../panels/ComponentQuickInsertPanel';
 import { recordComponentUsage } from '../panels/component-usage';
+import { getComponentQuickInsertPostAction } from '../component-presets/quick-insert-smart-actions';
 
 interface AppShellProps {
   children: React.ReactNode;
@@ -524,8 +525,15 @@ export function AppShell({
   const [pagePanelOpenMethodRequest, setPagePanelOpenMethodRequest] = React.useState<
     PagePanelOpenMethodRequest | undefined
   >();
+  const [inspectorActiveTabRequest, setInspectorActiveTabRequest] = React.useState<
+    { tabId: string; requestId: number } | undefined
+  >();
+  const [eventAssistOpenRequest, setEventAssistOpenRequest] = React.useState<
+    { eventName: string; requestId: number } | undefined
+  >();
   const [activeActivityItemId, setActiveActivityItemId] = React.useState('');
   const [activeAuxiliaryPanelId, setActiveAuxiliaryPanelId] = React.useState<string | undefined>();
+  const quickInsertFollowupIdRef = React.useRef(0);
 
   const [isMaximized, setIsMaximized] = React.useState(false);
   const recentCommandIdsRef = React.useRef<string[]>([]);
@@ -1354,14 +1362,38 @@ export function AppShell({
   const handleInsertComponentWithUsage = React.useCallback(
     (componentType: string) => {
       recordComponentUsage(componentType);
-      sidebarProps?.onInsertComponent?.(componentType);
+      return sidebarProps?.onInsertComponent?.(componentType);
     },
     [sidebarProps],
+  );
+  const openQuickInsertPostAction = React.useCallback((componentType: string) => {
+    const action = getComponentQuickInsertPostAction(componentType);
+    if (!action) {
+      return;
+    }
+    const requestId = quickInsertFollowupIdRef.current + 1;
+    quickInsertFollowupIdRef.current = requestId;
+    requestAnimationFrame(() => {
+      setShowInspector(true);
+      setInspectorActiveTabRequest({ tabId: action.inspectorTabId, requestId });
+      setEventAssistOpenRequest({ eventName: action.eventName, requestId });
+    });
+  }, []);
+  const handleQuickInsertComponentWithUsage = React.useCallback(
+    (componentType: string) => {
+      recordComponentUsage(componentType);
+      const insertedTreeId = sidebarProps?.onInsertComponent?.(componentType);
+      if (insertedTreeId) {
+        openQuickInsertPostAction(componentType);
+      }
+      return insertedTreeId;
+    },
+    [openQuickInsertPostAction, sidebarProps],
   );
   const handleInsertComponentPresetWithUsage = React.useCallback(
     (request: Parameters<NonNullable<SidebarProps['onInsertComponentPreset']>>[0]) => {
       recordComponentUsage(request.componentType);
-      sidebarProps?.onInsertComponentPreset?.(request);
+      return sidebarProps?.onInsertComponentPreset?.(request);
     },
     [sidebarProps],
   );
@@ -2700,7 +2732,9 @@ export function AppShell({
                       pageSchema={activePageSchema}
                       pluginContext={resolvedPluginContext}
                       onInsert={
-                        sidebarProps?.onInsertComponent ? handleInsertComponentWithUsage : undefined
+                        sidebarProps?.onInsertComponent
+                          ? handleQuickInsertComponentWithUsage
+                          : undefined
                       }
                       onInsertPreset={
                         sidebarProps?.onInsertComponentPreset
@@ -2787,6 +2821,10 @@ export function AppShell({
                   pluginContext={resolvedPluginContext}
                   {...(selectedNodeTreeId ? { selectedNodeTreeId } : {})}
                   onEventAssistNavigate={handleEventAssistNavigate}
+                  {...(inspectorActiveTabRequest
+                    ? { activeTabRequest: inspectorActiveTabRequest }
+                    : {})}
+                  {...(eventAssistOpenRequest ? { eventAssistOpenRequest } : {})}
                 />
               </div>
             )}

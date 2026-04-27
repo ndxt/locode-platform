@@ -4014,7 +4014,62 @@ describe('SetterPanel/Events watchers', () => {
     fireEvent.click(screen.getByRole('button', { name: '打开 onClick 辅助配置' }));
 
     expect(await screen.findByTestId('event-assist-dialog')).toBeInTheDocument();
-    expect(screen.getByText('点击弹出对话框')).toBeInTheDocument();
+    expect(screen.getByText('点击后做什么？')).toBeInTheDocument();
+    expect(screen.getByText('打开弹窗')).toBeInTheDocument();
+    expect(screen.getByText('什么都不做')).toBeInTheDocument();
+    expect(screen.queryByLabelText('搜索事件辅助')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '弹窗' })).not.toBeInTheDocument();
+    expect(screen.queryByText('绑定已有方法：query')).not.toBeInTheDocument();
+  });
+
+  it('组件事件支持外部请求直接打开指定事件辅助', async () => {
+    render(
+      <SetterPanel
+        activeTab="events"
+        selectedNode={{
+          id: 'button-1',
+          component: 'Button',
+          children: '按钮',
+          events: {},
+        }}
+        contract={buttonContract}
+        schema={createPageSchema()}
+        onPatchSchema={vi.fn()}
+        onPatchEvents={vi.fn()}
+        eventAssistOpenRequest={{ eventName: 'onClick', requestId: 1 }}
+      />,
+    );
+
+    expect(await screen.findByTestId('event-assist-dialog')).toBeInTheDocument();
+    expect(screen.getByText('点击后做什么？')).toBeInTheDocument();
+  });
+
+  it('Button onClick 辅助选择什么都不做时不写入 schema 或事件', async () => {
+    const onPatchSchema = vi.fn();
+    const onPatchEvents = vi.fn();
+
+    render(
+      <SetterPanel
+        activeTab="events"
+        selectedNode={{
+          id: 'button-1',
+          component: 'Button',
+          children: '按钮',
+          events: {},
+        }}
+        contract={buttonContract}
+        schema={createPageSchema()}
+        onPatchSchema={onPatchSchema}
+        onPatchEvents={onPatchEvents}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '打开 onClick 辅助配置' }));
+    fireEvent.click(await screen.findByRole('button', { name: /什么都不做/ }));
+
+    expect(onPatchSchema).not.toHaveBeenCalled();
+    expect(onPatchEvents).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('event-assist-dialog')).not.toBeInTheDocument();
   });
 
   it('Button onClick 辅助可创建 Modal、方法并绑定事件', async () => {
@@ -4040,13 +4095,16 @@ describe('SetterPanel/Events watchers', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: '打开 onClick 辅助配置' }));
-    fireEvent.click(await screen.findByRole('button', { name: /点击弹出对话框/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^打开弹窗 弹出一个空窗口/ }));
+    expect(screen.getByRole('button', { name: /新建/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByLabelText('名称')).toHaveValue('弹窗');
+    fireEvent.click(screen.getByTestId('event-assist-apply'));
 
     const schemaPatch = onPatchSchema.mock.calls[0]?.[0] as Partial<PageSchema>;
     expect(schemaPatch.dialogs?.[0]).toMatchObject({
       id: 'buttonDialog',
       component: 'Modal',
-      props: { title: '对话框' },
+      props: { title: '弹窗' },
       events: {
         onCancel: [{ type: 'callMethod', name: 'closeButtonDialog' }],
       },
@@ -4095,7 +4153,10 @@ describe('SetterPanel/Events watchers', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: '打开 onClick 辅助配置' }));
-    fireEvent.click(await screen.findByRole('button', { name: /打开已有对话框：用户详情/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^打开弹窗 弹出一个空窗口/ }));
+    fireEvent.click(screen.getByRole('button', { name: /使用已有/ }));
+    expect(screen.getByLabelText('选择弹窗')).toHaveValue('userDialog');
+    fireEvent.click(screen.getByTestId('event-assist-apply'));
 
     const schemaPatch = onPatchSchema.mock.calls[0]?.[0] as Partial<PageSchema>;
     expect(schemaPatch.dialogs).toBeUndefined();
@@ -4128,11 +4189,12 @@ describe('SetterPanel/Events watchers', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: '打开 onClick 辅助配置' }));
-    fireEvent.click(await screen.findByRole('button', { name: /点击弹出对话框/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^打开弹窗 弹出一个空窗口/ }));
+    expect(screen.queryByText('嵌入页面模块')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('event-assist-apply'));
 
     const schemaPatch = onPatchSchema.mock.calls[0]?.[0] as Partial<PageSchema>;
     expect(schemaPatch.dialogs?.[0].children).toEqual([]);
-    expect(screen.queryByText('嵌入页面模块')).not.toBeInTheDocument();
     expect(onPatchEvents).toHaveBeenCalledWith({
       onClick: [{ type: 'callMethod', name: 'openButtonDialog' }],
     });
@@ -4179,7 +4241,8 @@ describe('SetterPanel/Events watchers', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: '打开 onClick 辅助配置' }));
-    fireEvent.click(await screen.findByRole('button', { name: /点击弹出对话框/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /^打开弹窗 弹出一个空窗口/ }));
+    fireEvent.click(screen.getByTestId('event-assist-apply'));
 
     const schemaPatch = onPatchSchema.mock.calls[0]?.[0] as Partial<PageSchema>;
     expect(schemaPatch.dialogs?.[1]).toMatchObject({
@@ -4194,6 +4257,80 @@ describe('SetterPanel/Events watchers', () => {
     ]);
     expect(onPatchEvents).toHaveBeenCalledWith({
       onClick: [{ type: 'callMethod', name: 'openButtonDialog2' }],
+    });
+  });
+
+  it('Button onClick 辅助显示提示时只配置提示文字', async () => {
+    const onPatchSchema = vi.fn();
+    const onPatchEvents = vi.fn();
+
+    render(
+      <SetterPanel
+        activeTab="events"
+        selectedNode={{
+          id: 'button-1',
+          component: 'Button',
+          children: '按钮',
+          events: {},
+        }}
+        contract={buttonContract}
+        schema={createPageSchema()}
+        onPatchSchema={onPatchSchema}
+        onPatchEvents={onPatchEvents}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '打开 onClick 辅助配置' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^显示提示/ }));
+    fireEvent.change(screen.getByLabelText('提示文字'), { target: { value: '保存成功' } });
+    fireEvent.click(screen.getByTestId('event-assist-apply'));
+
+    const schemaPatch = onPatchSchema.mock.calls[0]?.[0] as Partial<PageSchema>;
+    expect(schemaPatch.methods?.handleButtonClickMessage?.body).toEqual([
+      { type: 'message', level: 'success', content: '保存成功' },
+    ]);
+    expect(onPatchEvents).toHaveBeenCalledWith({
+      onClick: [{ type: 'callMethod', name: 'handleButtonClickMessage' }],
+    });
+  });
+
+  it('Button onClick 辅助跳转页面时只配置目标页面', async () => {
+    const onPatchSchema = vi.fn();
+    const onPatchEvents = vi.fn();
+    const pluginContext: PluginContext = {
+      filesystem: {
+        queryFileOptions: vi.fn(() => [{ rawValue: 'page.attendance', label: '考勤页面' }]),
+      } as PluginContext['filesystem'],
+    };
+
+    render(
+      <SetterPanel
+        activeTab="events"
+        selectedNode={{
+          id: 'button-1',
+          component: 'Button',
+          children: '按钮',
+          events: {},
+        }}
+        contract={buttonContract}
+        schema={createPageSchema()}
+        pluginContext={pluginContext}
+        onPatchSchema={onPatchSchema}
+        onPatchEvents={onPatchEvents}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '打开 onClick 辅助配置' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^跳转页面/ }));
+    fireEvent.change(screen.getByLabelText('目标页面'), { target: { value: 'attendance' } });
+    fireEvent.click(screen.getByTestId('event-assist-apply'));
+
+    const schemaPatch = onPatchSchema.mock.calls[0]?.[0] as Partial<PageSchema>;
+    expect(schemaPatch.methods?.handleButtonClickNavigate?.body).toEqual([
+      { type: 'navigate', to: 'attendance' },
+    ]);
+    expect(onPatchEvents).toHaveBeenCalledWith({
+      onClick: [{ type: 'callMethod', name: 'handleButtonClickNavigate' }],
     });
   });
 

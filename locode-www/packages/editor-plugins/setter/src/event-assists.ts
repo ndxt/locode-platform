@@ -44,6 +44,8 @@ export interface EventAssistDraft {
   modelFileId?: string | undefined;
   modelParams?: string | undefined;
   openTarget?: EventAssistOpenTarget | undefined;
+  messageText?: string | undefined;
+  navigateTo?: string | undefined;
 }
 
 export interface EventAssistValidationIssue {
@@ -189,15 +191,6 @@ function createMethodPatch(
       [name]: method,
     },
   };
-}
-
-function getOverlayLabel(node: SchemaNode): string {
-  const props = node.props ?? {};
-  const title = props.title;
-  if (typeof title === 'string' && title.trim()) {
-    return title.trim();
-  }
-  return node.id ?? node.component;
 }
 
 function findOverlays(schema: PageSchema, component: 'Modal' | 'Drawer'): SchemaNode[] {
@@ -374,9 +367,9 @@ function createOverlayAssist(
       ? 'eventAssists.createDialogDescription'
       : 'eventAssists.createDrawerDescription',
     keywords: [eventName, selectedNode.component, overlayType, 'create', 'open'],
-    requiresConfirm: false,
+    requiresConfirm: true,
     defaultOpenTarget: 'subview',
-    fields: [],
+    fields: ['overlayMode', 'existingOverlayId', 'title'],
     createDraft: () => {
       const dialogId = ensureUniqueName(
         lowerFirst(`${baseName}${overlayLabel}`),
@@ -391,7 +384,8 @@ function createOverlayAssist(
         assistId: `${overlayType}:configure:${eventName}`,
         overlayComponent: component,
         overlayMode: 'new',
-        title: isModal ? '对话框' : '抽屉',
+        existingOverlayId: findOverlays(schema, component)[0]?.id,
+        title: isModal ? '弹窗' : '抽屉',
         nodeId: dialogId,
         openMethodName,
         closeMethodName,
@@ -443,56 +437,6 @@ function createOverlayAssist(
   };
 }
 
-function createExistingOverlayAssists(
-  context: EventAssistContext,
-  component: 'Modal' | 'Drawer',
-): EventAssist[] {
-  const { schema, selectedNode, eventName } = context;
-  const isModal = component === 'Modal';
-  const overlayType = isModal ? 'modal' : 'drawer';
-  const overlayLabel = isModal ? 'Dialog' : 'Drawer';
-  const baseName = getNodeBaseName(selectedNode);
-  return findOverlays(schema, component).map((overlay) => {
-    const overlayId = overlay.id ?? '';
-    const overlayName = getOverlayLabel(overlay);
-    return {
-      id: `${overlayType}:existing:${overlayId}:${eventName}`,
-      category: isModal ? 'dialog' : 'drawer',
-      titleKey: isModal
-        ? 'eventAssists.openExistingDialogTitle'
-        : 'eventAssists.openExistingDrawerTitle',
-      titleParams: { name: overlayName },
-      descriptionKey: isModal
-        ? 'eventAssists.openExistingDialogDescription'
-        : 'eventAssists.openExistingDrawerDescription',
-      keywords: [eventName, selectedNode.component, overlayType, overlayId, overlayName, 'open'],
-      requiresConfirm: false,
-      defaultOpenTarget: 'subview',
-      fields: [],
-      createDraft: () => ({
-        kind: 'overlay',
-        assistId: `${overlayType}:existing:${overlayId}:${eventName}`,
-        overlayComponent: component,
-        overlayMode: 'existing',
-        existingOverlayId: overlayId,
-        openMethodName: ensureUniqueName(`open${baseName}${overlayLabel}`, getMethodNames(schema)),
-        openTarget: 'subview',
-      }),
-      validateDraft: (draft) => validateOverlayDraft(context, draft),
-      apply: (draft) => {
-        const openMethodName = getDraftText(draft, 'openMethodName');
-        return {
-          schemaPatch: createMethodPatch(schema, openMethodName, {
-            body: [{ type: overlayType, id: overlayId, open: true }] as ActionChain,
-          }),
-          eventsPatch: callMethodEventPatch(eventName, openMethodName),
-          navigateTarget: resolveOverlayNavigateTarget(schema, draft, overlayId),
-        };
-      },
-    };
-  });
-}
-
 function createSimpleMethodAssist(
   context: EventAssistContext,
   options: {
@@ -533,24 +477,72 @@ function createSimpleMethodAssist(
   };
 }
 
-function createBindMethodAssists(context: EventAssistContext): EventAssist[] {
-  return Object.keys(context.schema.methods ?? {}).map((methodName) => ({
-    id: `method:${methodName}:${context.eventName}`,
-    category: 'method',
-    titleKey: 'eventAssists.bindExistingMethodTitle',
-    titleParams: { method: methodName },
-    descriptionKey: 'eventAssists.bindExistingMethodDescription',
-    keywords: [context.eventName, context.selectedNode.component, methodName, 'method'],
-    requiresConfirm: false,
+function createMessageAssist(context: EventAssistContext): EventAssist {
+  const { schema, eventName, selectedNode } = context;
+  const baseName = getNodeBaseName(selectedNode);
+  return {
+    id: `message:success:${eventName}`,
+    category: 'feedback',
+    titleKey: 'eventAssists.createMessageTitle',
+    descriptionKey: 'eventAssists.createMessageDescription',
+    keywords: [eventName, selectedNode.component, 'message', 'success', 'feedback'],
+    requiresConfirm: true,
     defaultOpenTarget: 'openMethod',
-    fields: [],
-    createDraft: () => ({ kind: 'direct', assistId: `method:${methodName}:${context.eventName}` }),
-    validateDraft: () => [],
-    apply: () => ({
-      eventsPatch: callMethodEventPatch(context.eventName, methodName),
-      navigateTarget: { type: 'method', name: methodName },
+    fields: ['messageText'],
+    createDraft: () => ({
+      kind: 'direct',
+      assistId: `message:success:${eventName}`,
+      messageText: '操作成功',
     }),
-  }));
+    validateDraft: () => [],
+    apply: (draft) => {
+      const methodName = ensureUniqueName(`handle${baseName}ClickMessage`, getMethodNames(schema));
+      return {
+        schemaPatch: createMethodPatch(schema, methodName, {
+          body: [
+            {
+              type: 'message',
+              level: 'success',
+              content: getDraftText(draft, 'messageText') || '操作成功',
+            },
+          ],
+        }),
+        eventsPatch: callMethodEventPatch(eventName, methodName),
+        navigateTarget: { type: 'method', name: methodName },
+      };
+    },
+  };
+}
+
+function createNavigateAssist(context: EventAssistContext): EventAssist {
+  const { schema, eventName, selectedNode } = context;
+  const baseName = getNodeBaseName(selectedNode);
+  return {
+    id: `navigate:page:${eventName}`,
+    category: 'navigation',
+    titleKey: 'eventAssists.createNavigateTitle',
+    descriptionKey: 'eventAssists.createNavigateDescription',
+    keywords: [eventName, selectedNode.component, 'navigate', 'route', 'page'],
+    requiresConfirm: true,
+    defaultOpenTarget: 'openMethod',
+    fields: ['navigateTo'],
+    createDraft: () => ({
+      kind: 'direct',
+      assistId: `navigate:page:${eventName}`,
+      navigateTo: '',
+    }),
+    validateDraft: () => [],
+    apply: (draft) => {
+      const methodName = ensureUniqueName(`handle${baseName}ClickNavigate`, getMethodNames(schema));
+      return {
+        schemaPatch: createMethodPatch(schema, methodName, {
+          body: [{ type: 'navigate', to: getDraftText(draft, 'navigateTo') }],
+        }),
+        eventsPatch: callMethodEventPatch(eventName, methodName),
+        navigateTarget: { type: 'method', name: methodName },
+      };
+    },
+  };
 }
 
 function createGenericClickAssists(context: EventAssistContext): EventAssist[] {
@@ -558,30 +550,32 @@ function createGenericClickAssists(context: EventAssistContext): EventAssist[] {
   if (!normalizedEvent.includes('click')) {
     return [];
   }
-  const baseName = getNodeBaseName(context.selectedNode);
   return [
     createOverlayAssist(context, 'Modal'),
-    ...createExistingOverlayAssists(context, 'Modal'),
     createOverlayAssist(context, 'Drawer'),
-    ...createExistingOverlayAssists(context, 'Drawer'),
-    createSimpleMethodAssist(context, {
-      id: 'message:success',
+    createMessageAssist(context),
+    createNavigateAssist(context),
+  ];
+}
+
+function createNoopAssist(context: EventAssistContext): EventAssist[] {
+  if (!context.eventName.toLowerCase().includes('click')) {
+    return [];
+  }
+  return [
+    {
+      id: `noop:${context.eventName}`,
       category: 'feedback',
-      titleKey: 'eventAssists.createMessageTitle',
-      descriptionKey: 'eventAssists.createMessageDescription',
-      methodBaseName: `handle${baseName}ClickMessage`,
-      body: [{ type: 'message', level: 'success', content: '操作成功' }],
-      keywords: ['message', 'success', 'feedback'],
-    }),
-    createSimpleMethodAssist(context, {
-      id: 'navigate:page',
-      category: 'navigation',
-      titleKey: 'eventAssists.createNavigateTitle',
-      descriptionKey: 'eventAssists.createNavigateDescription',
-      methodBaseName: `handle${baseName}ClickNavigate`,
-      body: [{ type: 'navigate', to: '' }],
-      keywords: ['navigate', 'route', 'page'],
-    }),
+      titleKey: 'eventAssists.noopTitle',
+      descriptionKey: 'eventAssists.noopDescription',
+      keywords: [context.eventName, context.selectedNode.component, 'none', 'noop', 'nothing'],
+      requiresConfirm: false,
+      defaultOpenTarget: 'none',
+      fields: [],
+      createDraft: () => ({ kind: 'direct', assistId: `noop:${context.eventName}` }),
+      validateDraft: () => [],
+      apply: () => ({}),
+    },
   ];
 }
 
@@ -816,11 +810,6 @@ function createCurrentOverlayCloseAssist(context: EventAssistContext): EventAssi
 export function createDefaultEventAssistRegistry(): EventAssistRegistry {
   const registry = new EventAssistRegistry();
   registry.register({
-    id: 'method',
-    priority: 100,
-    getAssists: createBindMethodAssists,
-  });
-  registry.register({
     id: 'overlay-close',
     priority: 90,
     getAssists: createCurrentOverlayCloseAssist,
@@ -842,6 +831,11 @@ export function createDefaultEventAssistRegistry(): EventAssistRegistry {
     id: 'click',
     priority: 60,
     getAssists: createGenericClickAssists,
+  });
+  registry.register({
+    id: 'noop',
+    priority: 50,
+    getAssists: createNoopAssist,
   });
   return registry;
 }

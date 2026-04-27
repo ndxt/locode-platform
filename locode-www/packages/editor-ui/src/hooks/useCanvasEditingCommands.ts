@@ -63,8 +63,8 @@ export interface CanvasEditingState {
   handleCanvasDeselectNode: () => void;
   handleBreadcrumbSelect: (treeNodeId: string) => void;
   handleBreadcrumbHover: (treeNodeId: string | null) => void;
-  handleInsertComponent: (componentType: string) => void;
-  handleInsertComponentPreset: (request: ComponentQuickInsertPresetRequest) => void;
+  handleInsertComponent: (componentType: string) => string | undefined;
+  handleInsertComponentPreset: (request: ComponentQuickInsertPresetRequest) => string | undefined;
   handleDeleteSelectedNode: () => void;
   handleDuplicateSelectedNode: () => void;
   moveSelectedNode: (direction: -1 | 1) => void;
@@ -353,6 +353,7 @@ export function useCanvasEditingCommands({
       requestAnimationFrame(() => {
         selectTreeNode(insertedTreeId);
       });
+      return insertedTreeId;
     },
     [activeSchema, executeSchemaCommand, notifyCommandLocked, selectTreeNode],
   );
@@ -374,7 +375,7 @@ export function useCanvasEditingCommands({
 
   const handleInsertComponent = useCallback(
     (componentType: string) => {
-      insertComponentAtTarget(componentType, resolveDefaultInsertTarget());
+      return insertComponentAtTarget(componentType, resolveDefaultInsertTarget());
     },
     [insertComponentAtTarget, resolveDefaultInsertTarget],
   );
@@ -406,6 +407,7 @@ export function useCanvasEditingCommands({
       requestAnimationFrame(() => {
         selectTreeNode(insertedTreeId);
       });
+      return insertedTreeId;
     },
     [
       activeSchema,
