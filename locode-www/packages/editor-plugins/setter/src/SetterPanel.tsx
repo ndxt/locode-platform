@@ -357,7 +357,24 @@ const BUTTON_BUTTON_GROUP_PROP_KEYS = new Set([
   'target',
   'iconPlacement',
 ]);
-const BUTTON_INLINE_BOOLEAN_PROP_KEYS = new Set(['danger', 'ghost', 'block']);
+const BUTTON_INLINE_BOOLEAN_PROP_KEYS = new Set(['danger', 'ghost', 'block', 'autoInsertSpace']);
+const BUTTON_COLOR_SWATCHES: Record<string, string> = {
+  primary: '#1677ff',
+  danger: '#ff4d4f',
+  blue: '#1677ff',
+  purple: '#722ed1',
+  cyan: '#13c2c2',
+  green: '#52c41a',
+  magenta: '#eb2f96',
+  pink: '#eb2f96',
+  red: '#f5222d',
+  orange: '#fa8c16',
+  yellow: '#fadb14',
+  volcano: '#fa541c',
+  geekblue: '#2f54eb',
+  lime: '#a0d911',
+  gold: '#faad14',
+};
 
 function BooleanSwitch({
   ariaLabel,
@@ -1719,6 +1736,26 @@ function PropsGroup({
           const controlType = resolvePropControlType(propMeta, currentValue);
           const rawValue = drafts[propName] ?? formatValue(currentValue, propMeta.default);
           const error = errors[propName] ?? fieldErrors[propName];
+          const isButtonColorField =
+            selectedNode.component === 'Button' &&
+            propName === 'color' &&
+            controlType === 'select' &&
+            !shouldUseExpressionEditor(propMeta, currentValue);
+
+          if (isButtonColorField) {
+            return (
+              <div key={propName} className="flex flex-col gap-1">
+                <ButtonColorField
+                  label={propName}
+                  propMeta={propMeta}
+                  value={currentValue ?? propMeta.default ?? 'default'}
+                  error={error}
+                  readOnly={Boolean(setterConfig?.readOnly)}
+                  onCommit={(next) => onCommit(propName, propMeta, next)}
+                />
+              </div>
+            );
+          }
 
           return (
             <div key={propName} className="flex flex-col gap-1">
@@ -1780,7 +1817,7 @@ function ButtonInlineBooleanFields({
   const { t } = useTranslation('pluginSetter');
 
   return (
-    <div className="grid grid-cols-3 gap-2 rounded border border-border-ide/70 bg-bg-sidebar px-2 py-1.5">
+    <div className="grid grid-cols-2 gap-2 rounded border border-border-ide/70 bg-bg-sidebar px-2 py-1.5">
       {entries.map(([propName, propMeta]) => {
         const currentValue = getNodePropCurrentValue(selectedNode, propName, propMeta.default);
         const error = errors[propName] ?? fieldErrors[propName];
@@ -1816,6 +1853,109 @@ function ButtonInlineBooleanFields({
       })}
     </div>
   );
+}
+
+function ButtonColorField({
+  label,
+  propMeta,
+  value,
+  error,
+  readOnly = false,
+  onCommit,
+}: {
+  label: string;
+  propMeta: ContractProp;
+  value: unknown;
+  error?: string | undefined;
+  readOnly?: boolean;
+  onCommit: (next: unknown) => void;
+}) {
+  const { t } = useTranslation('pluginSetter');
+  const displayLabel = getPropSearchLabel(t, label);
+  const currentValue = isEnumPrimitiveValue(value) ? value : (propMeta.default ?? 'default');
+  const options = getVisualEnumOptions(t, label, propMeta);
+  const displayOptions = options.some((option) => areEnumValuesEqual(option.rawValue, currentValue))
+    ? options
+    : [
+        {
+          domValue: encodeEnumDomValue(currentValue as EnumPrimitiveValue),
+          rawValue: currentValue as EnumPrimitiveValue,
+          label: String(currentValue),
+        },
+        ...options,
+      ];
+
+  return (
+    <div className="flex min-w-0 flex-col gap-1">
+      <div
+        title={label}
+        className={`flex min-w-0 items-center gap-1 text-[10.5px] leading-4 ${
+          error ? 'text-red-500' : 'text-text-secondary'
+        }`}
+      >
+        <span className="truncate">{displayLabel}</span>
+        {propMeta.description ? (
+          <span
+            title={t(`propDescriptions.${label}`, propMeta.description)}
+            className="shrink-0 cursor-help text-text-muted"
+          >
+            <CircleHelp size={10} />
+          </span>
+        ) : null}
+      </div>
+      <div
+        role="radiogroup"
+        aria-label={label}
+        className={`grid grid-cols-4 gap-1 rounded border bg-bg-sidebar p-1.5 ${
+          error ? 'border-red-400' : 'border-border-ide'
+        }`}
+      >
+        {displayOptions.map((option) => {
+          const selected = areEnumValuesEqual(option.rawValue, currentValue);
+          const optionKey = String(option.rawValue);
+          return (
+            <button
+              key={option.domValue}
+              type="button"
+              role="radio"
+              aria-checked={selected}
+              aria-label={option.label}
+              title={option.label}
+              disabled={readOnly || option.disabled === true}
+              className={`flex h-7 min-w-0 items-center justify-center gap-1 rounded border px-1.5 text-[11px] leading-none transition-colors ${
+                selected
+                  ? 'border-primary bg-primary text-white shadow-sm'
+                  : 'border-border-ide bg-bg-canvas text-text-primary hover:border-primary/60 hover:text-primary'
+              } disabled:cursor-not-allowed disabled:opacity-60`}
+              onClick={() => onCommit(option.rawValue)}
+            >
+              <span
+                data-testid={`button-color-swatch-${optionKey}`}
+                className="size-3 shrink-0 rounded-full border"
+                style={getButtonColorSwatchStyle(option.rawValue)}
+              />
+              <span className="truncate">{option.label}</span>
+            </button>
+          );
+        })}
+      </div>
+      {error ? <div className="text-[10px] leading-4 text-red-400">{error}</div> : null}
+    </div>
+  );
+}
+
+function getButtonColorSwatchStyle(value: EnumPrimitiveValue): React.CSSProperties {
+  const color = BUTTON_COLOR_SWATCHES[String(value)];
+  if (color) {
+    return {
+      backgroundColor: color,
+      borderColor: 'rgba(15, 23, 42, 0.18)',
+    };
+  }
+  return {
+    background: 'linear-gradient(135deg, #ffffff 0%, #f3f4f6 100%)',
+    borderColor: 'rgba(15, 23, 42, 0.18)',
+  };
 }
 
 function getVisualEnumOptions(

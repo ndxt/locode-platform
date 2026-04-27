@@ -219,6 +219,24 @@
       "text": "Text",
       "link": "Link"
     },
+    "color": {
+      "default": "Default",
+      "primary": "Primary",
+      "danger": "Danger",
+      "blue": "Blue",
+      "purple": "Purple",
+      "cyan": "Cyan",
+      "green": "Green",
+      "magenta": "Magenta",
+      "pink": "Pink",
+      "red": "Red",
+      "orange": "Orange",
+      "yellow": "Yellow",
+      "volcano": "Volcano",
+      "geekblue": "Geek Blue",
+      "lime": "Lime",
+      "gold": "Gold"
+    },
     "variant": {
       "outlined": "Outlined",
       "dashed": "Dashed",

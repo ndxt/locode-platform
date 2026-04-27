@@ -27,24 +27,6 @@ export const buttonColorOptions = [
 
 export const buttonVariantOptions = ['outlined', 'dashed', 'solid', 'filled', 'text', 'link'];
 
-const buttonLoadingDelayProp: ContractProp = {
-  type: 'number',
-  allowExpression: true,
-  description: '展示 loading 状态前的延迟时间（毫秒）',
-};
-
-const buttonLoadingIconProp: ContractProp = {
-  type: 'any',
-  allowExpression: true,
-  description: '自定义 loading 图标',
-  setter: 'textarea',
-};
-
-export const buttonLoadingShape: Record<string, ContractProp> = {
-  delay: buttonLoadingDelayProp,
-  icon: buttonLoadingIconProp,
-};
-
 const buttonClassNamesRootProp: ContractProp = {
   type: 'string',
   allowExpression: true,
@@ -188,33 +170,12 @@ export const buttonContract: ComponentContract = {
       setterGroup: 'appearance',
     },
     loading: {
-      type: 'any',
+      type: 'boolean',
       default: false,
       allowExpression: true,
-      description: '加载状态，支持布尔值或 { delay, icon }',
+      description: '是否显示加载状态，支持绑定布尔表达式',
       setterGroup: 'state',
-      setter: {
-        type: 'object',
-        layout: 'compactObject',
-        toggleable: true,
-        toggleDefaultValue: true,
-        toggleOffValue: false,
-        columns: [
-          {
-            key: 'delay',
-            label: '延迟',
-            summary: { prefix: 'delay:' },
-            prop: buttonLoadingDelayProp,
-          },
-          {
-            key: 'icon',
-            label: '图标',
-            placement: 'advanced',
-            summary: true,
-            prop: buttonLoadingIconProp,
-          },
-        ],
-      },
+      setter: 'expression',
     },
     disabled: {
       type: 'boolean',
@@ -328,7 +289,7 @@ export const buttonContract: ComponentContract = {
       default: true,
       allowExpression: true,
       description: '两个中文字符之间是否自动插入空格',
-      setterGroup: 'advanced',
+      setterGroup: 'appearance',
     },
     className: {
       type: 'string',

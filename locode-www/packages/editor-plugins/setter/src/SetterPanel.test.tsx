@@ -171,10 +171,18 @@ describe('SetterPanel/Props contract-driven controls', () => {
     expandSetterGroup('外观');
 
     const appearanceGroup = screen.getByTestId('setter-group-appearance');
-    expect(within(appearanceGroup).getByLabelText('color')).toBeInTheDocument();
+    const colorGroup = within(appearanceGroup).getByRole('radiogroup', { name: 'color' });
+    expect(within(colorGroup).getByRole('radio', { name: '默认' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    expect(within(colorGroup).getByTestId('button-color-swatch-primary')).toBeInTheDocument();
     expect(within(appearanceGroup).getByRole('switch', { name: 'danger' })).toBeInTheDocument();
     expect(within(appearanceGroup).getByRole('switch', { name: 'ghost' })).toBeInTheDocument();
     expect(within(appearanceGroup).getByRole('switch', { name: 'block' })).toBeInTheDocument();
+    expect(
+      within(appearanceGroup).getByRole('switch', { name: 'autoInsertSpace' }),
+    ).toHaveAttribute('aria-checked', 'true');
     const variantGroup = within(appearanceGroup).getByRole('radiogroup', { name: 'variant' });
     const sizeGroup = within(appearanceGroup).getByRole('radiogroup', { name: 'size' });
     const shapeGroup = within(appearanceGroup).getByRole('radiogroup', { name: 'shape' });
@@ -196,6 +204,9 @@ describe('SetterPanel/Props contract-driven controls', () => {
     expect(within(advancedGroup).getByRole('radiogroup', { name: 'htmlType' })).toBeInTheDocument();
     expect(within(advancedGroup).getByLabelText('href')).toBeInTheDocument();
     expect(within(advancedGroup).getByRole('radiogroup', { name: 'target' })).toBeInTheDocument();
+    expect(
+      within(advancedGroup).queryByRole('switch', { name: 'autoInsertSpace' }),
+    ).not.toBeInTheDocument();
   });
 
   it('Button 颜色、变体和图标位置使用契约枚举回写', () => {
@@ -223,9 +234,8 @@ describe('SetterPanel/Props contract-driven controls', () => {
 
     expandSetterGroup('外观');
 
-    const colorSelect = screen.getByLabelText('color') as HTMLSelectElement;
-    const dangerColor = Array.from(colorSelect.options).find((option) => option.text === 'danger');
-    fireEvent.change(colorSelect, { target: { value: dangerColor?.value } });
+    const colorGroup = screen.getByRole('radiogroup', { name: 'color' });
+    fireEvent.click(within(colorGroup).getByRole('radio', { name: '危险' }));
     expect(onPatchProps).toHaveBeenLastCalledWith({ color: 'danger' });
 
     clickButtonGroupOption('variant', '实色');
@@ -240,13 +250,13 @@ describe('SetterPanel/Props contract-driven controls', () => {
     expect(onPatchProps).toHaveBeenLastCalledWith({ iconPlacement: 'end' });
   });
 
-  it('Button loading 使用可开关紧凑对象并支持 delay 配置', () => {
+  it('Button loading 使用表达式输入并回写表达式', () => {
     const onPatchProps = vi.fn();
     const selectedNode: SchemaNode = {
-      id: 'btn-loading-object',
+      id: 'btn-loading-expression',
       component: 'Button',
       props: {
-        loading: { delay: 200 },
+        loading: false,
       },
       children: '提交',
     };
@@ -262,22 +272,11 @@ describe('SetterPanel/Props contract-driven controls', () => {
 
     expandSetterGroup('状态');
 
-    expect(screen.getByRole('switch', { name: '启用loading' })).toHaveAttribute(
-      'aria-checked',
-      'true',
-    );
-    expect(screen.getByLabelText('loading 延迟')).toHaveValue(200);
+    expect(screen.queryByRole('switch', { name: '启用loading' })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('loading 延迟')).not.toBeInTheDocument();
 
-    const delayInput = screen.getByLabelText('loading 延迟');
-    fireEvent.change(delayInput, {
-      target: { value: '320' },
-    });
-    expect(onPatchProps).not.toHaveBeenCalled();
-    fireEvent.blur(delayInput);
-    expect(onPatchProps).toHaveBeenLastCalledWith({ loading: { delay: 320 } });
-
-    fireEvent.click(screen.getByRole('switch', { name: '启用loading' }));
-    expect(onPatchProps).toHaveBeenLastCalledWith({ loading: false });
+    editExpressionField('loading', '{{ state.loading }}');
+    expect(onPatchProps).toHaveBeenLastCalledWith({ loading: '{{ state.loading }}' });
   });
 
   it('Button 样式字段移动到样式页并保持 props 回写', () => {

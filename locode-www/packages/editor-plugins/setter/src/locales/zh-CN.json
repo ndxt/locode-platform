@@ -219,6 +219,24 @@
       "text": "文本",
       "link": "链接"
     },
+    "color": {
+      "default": "默认",
+      "primary": "主要",
+      "danger": "危险",
+      "blue": "蓝",
+      "purple": "紫",
+      "cyan": "青",
+      "green": "绿",
+      "magenta": "品红",
+      "pink": "粉",
+      "red": "红",
+      "orange": "橙",
+      "yellow": "黄",
+      "volcano": "火山",
+      "geekblue": "极客蓝",
+      "lime": "青柠",
+      "gold": "金"
+    },
     "variant": {
       "outlined": "描边",
       "dashed": "虚线",
