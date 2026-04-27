@@ -151,10 +151,9 @@ export function mapTableProp(
   description: string,
   keyLabel: string,
   valueLabel: string,
-  options: Partial<ContractProp> = {},
+  options: Omit<Partial<ContractProp>, 'setter'> & { setter?: Partial<ContractPropSetterConfig> } = {},
 ): ContractProp {
-  const { setter, ...propOptions } = options;
-  const setterOptions = typeof setter === 'object' ? setter : undefined;
+  const { setter: setterOptions, ...propOptions } = options;
   return {
     type: 'object',
     default: {},

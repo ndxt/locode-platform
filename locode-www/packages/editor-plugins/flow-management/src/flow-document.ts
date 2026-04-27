@@ -6,6 +6,10 @@ import type {
   FlowDocumentNode,
   FlowDocumentSchema,
   FlowNodeType,
+  FlowOrganize,
+  FlowRole,
+  FlowStage,
+  FlowVariable,
   FlowViewport,
 } from './types';
 import { FLOW_DOCUMENT_TYPE, FLOW_NODE_DEFINITION_BY_TYPE, FLOW_NODE_TYPES } from './types';
@@ -24,6 +28,13 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function cloneRecord(value: unknown): Record<string, unknown> {
   return isRecord(value) ? { ...value } : {};
+}
+
+function cloneRecordList<T extends Record<string, unknown>>(value: unknown): T[] {
+  if (!Array.isArray(value)) {
+    return [];
+  }
+  return value.filter(isRecord).map((item) => ({ ...item }) as T);
 }
 
 function resolveNodeType(value: unknown): FlowNodeType {
@@ -93,6 +104,10 @@ export function createDefaultFlowDocument(id = 'flow', name = '工作流程'): F
       }),
     ],
     edges: [],
+    variables: [],
+    stages: [],
+    roles: [],
+    organizes: [],
   };
 }
 
@@ -216,6 +231,10 @@ export function normalizeFlowDocument(
   const edges = rawEdges
     .map((edge, index) => normalizeDocumentEdge(edge, index))
     .filter((edge): edge is FlowDocumentEdge => Boolean(edge));
+  const variables = cloneRecordList<FlowVariable>(input.variables);
+  const stages = cloneRecordList<FlowStage>(input.stages);
+  const roles = cloneRecordList<FlowRole>(input.roles);
+  const organizes = cloneRecordList<FlowOrganize>(input.organizes);
 
   const document: FlowDocumentSchema = {
     id,
@@ -224,6 +243,10 @@ export function normalizeFlowDocument(
     attrs,
     nodes: nodes.length > 0 ? nodes : createDefaultFlowDocument(id, name).nodes,
     edges,
+    variables,
+    stages,
+    roles,
+    organizes,
   };
   const viewport = normalizeViewport(input.viewport);
   if (viewport) {
@@ -286,6 +309,10 @@ export function flowGraphToDocument({
   nodes,
   edges,
   viewport,
+  variables,
+  stages,
+  roles,
+  organizes,
 }: {
   id: string;
   name: string;
@@ -293,6 +320,10 @@ export function flowGraphToDocument({
   nodes: FlowCanvasNode[];
   edges: FlowCanvasEdge[];
   viewport?: FlowViewport | undefined;
+  variables?: FlowVariable[] | undefined;
+  stages?: FlowStage[] | undefined;
+  roles?: FlowRole[] | undefined;
+  organizes?: FlowOrganize[] | undefined;
 }): FlowDocumentSchema {
   return {
     id,
@@ -324,6 +355,10 @@ export function flowGraphToDocument({
           : {}),
       },
     })),
+    variables: variables ?? [],
+    stages: stages ?? [],
+    roles: roles ?? [],
+    organizes: organizes ?? [],
     ...(viewport ? { viewport } : {}),
   };
 }

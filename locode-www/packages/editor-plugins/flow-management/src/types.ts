@@ -47,7 +47,9 @@ export const FLOW_NODE_DEFINITIONS: FlowNodeDefinition[] = [
     defaultProperties: {
       noticeType: 'N',
       optRunType: 'A',
+      type: 'commonly',
       limitType: 'N',
+      expireOpt: 'O',
     },
   },
   {
@@ -59,6 +61,7 @@ export const FLOW_NODE_DEFINITIONS: FlowNodeDefinition[] = [
     defaultProperties: {
       noticeType: 'N',
       optRunType: 'D',
+      type: 'auto',
       autoRunType: 'N',
     },
   },
@@ -71,7 +74,9 @@ export const FLOW_NODE_DEFINITIONS: FlowNodeDefinition[] = [
     defaultProperties: {
       noticeType: 'N',
       optRunType: 'S',
+      type: 'child',
       limitType: 'N',
+      expireOpt: 'O',
     },
   },
   {
@@ -80,6 +85,9 @@ export const FLOW_NODE_DEFINITIONS: FlowNodeDefinition[] = [
     group: 'base',
     nodeType: 'E',
     color: '#0891b2',
+    defaultProperties: {
+      type: 'synchro',
+    },
   },
   {
     type: 'end',
@@ -95,6 +103,9 @@ export const FLOW_NODE_DEFINITIONS: FlowNodeDefinition[] = [
     nodeType: 'R',
     routerType: 'D',
     color: '#db2777',
+    defaultProperties: {
+      type: 'branch',
+    },
   },
   {
     type: 'parallel',
@@ -103,6 +114,9 @@ export const FLOW_NODE_DEFINITIONS: FlowNodeDefinition[] = [
     nodeType: 'R',
     routerType: 'H',
     color: '#16a34a',
+    defaultProperties: {
+      type: 'parallel',
+    },
   },
   {
     type: 'instance',
@@ -111,6 +125,10 @@ export const FLOW_NODE_DEFINITIONS: FlowNodeDefinition[] = [
     nodeType: 'R',
     routerType: 'G',
     color: '#ca8a04',
+    defaultProperties: {
+      type: 'instance',
+      multiInstType: 'D',
+    },
   },
   {
     type: 'converge',
@@ -119,6 +137,10 @@ export const FLOW_NODE_DEFINITIONS: FlowNodeDefinition[] = [
     nodeType: 'R',
     routerType: 'E',
     color: '#9333ea',
+    defaultProperties: {
+      type: 'converge',
+      convergeType: 'A',
+    },
   },
   {
     type: 'youli',
@@ -127,6 +149,9 @@ export const FLOW_NODE_DEFINITIONS: FlowNodeDefinition[] = [
     nodeType: 'R',
     routerType: 'R',
     color: '#64748b',
+    defaultProperties: {
+      type: 'youli',
+    },
   },
 ];
 
@@ -146,6 +171,36 @@ export interface FlowDocumentAttrs extends Record<string, unknown> {
   expireOpt?: string | undefined;
   warningParam?: string | undefined;
   flowDesc?: string | undefined;
+}
+
+export interface FlowVariable extends Record<string, unknown> {
+  varName?: string | undefined;
+  varType?: string | undefined;
+  varDesc?: string | undefined;
+  defaultValue?: string | undefined;
+}
+
+export interface FlowStage extends Record<string, unknown> {
+  stageName?: string | undefined;
+  stageCode?: string | undefined;
+  timeLimit?: string | undefined;
+  expireOpt?: string | undefined;
+  stageOrder?: number | string | undefined;
+  expireCallApi?: string | undefined;
+  warningParam?: string | undefined;
+}
+
+export interface FlowRole extends Record<string, unknown> {
+  roleName?: string | undefined;
+  roleCode?: string | undefined;
+  formulaCode?: string | undefined;
+  roleOrder?: number | string | undefined;
+}
+
+export interface FlowOrganize extends Record<string, unknown> {
+  roleName?: string | undefined;
+  roleCode?: string | undefined;
+  roleOrder?: number | string | undefined;
 }
 
 export interface FlowDocumentNode {
@@ -177,6 +232,10 @@ export interface FlowDocumentSchema {
   attrs: FlowDocumentAttrs;
   nodes: FlowDocumentNode[];
   edges: FlowDocumentEdge[];
+  variables?: FlowVariable[] | undefined;
+  stages?: FlowStage[] | undefined;
+  roles?: FlowRole[] | undefined;
+  organizes?: FlowOrganize[] | undefined;
   viewport?: FlowViewport | undefined;
 }
 
