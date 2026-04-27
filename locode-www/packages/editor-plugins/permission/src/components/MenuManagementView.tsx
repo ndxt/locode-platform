@@ -1,33 +1,23 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-  Button,
-  Input,
-  InputNumber,
-  Radio,
-  Select,
-  Switch,
-  Tabs,
-  message as antdMessage,
-} from 'antd';
+import { Button, Input, InputNumber, Select, Switch, Tabs, message as antdMessage } from 'antd';
 import { getPluginFeedbackAccess, type PluginContext } from '@shenbi/editor-plugin-api';
 import {
-  CheckCircle2,
+  Check,
   ChevronDown,
   ChevronRight,
-  EyeOff,
   Folder,
+  GripVertical,
   List,
   Menu,
-  MousePointerClick,
   Plus,
-  RefreshCw,
-  Save,
   Search,
   Settings2,
   SquareArrowOutUpRight,
+  Trash2,
   User,
   UserCog,
   Users,
+  X,
 } from 'lucide-react';
 import {
   clonePermissionMenus,
@@ -35,18 +25,12 @@ import {
   flattenPermissionMenus,
   INITIAL_PERMISSION_MENUS,
   INITIAL_SELECTED_MENU_ID,
-  summarizePermissionMenus,
 } from '../mock-data';
-import type {
-  PermissionMenuItem,
-  PermissionMenuOpenMode,
-  PermissionMenuStatus,
-  PermissionMenuType,
-} from '../types';
+import type { PermissionMenuItem, PermissionMenuOpenMode, PermissionMenuStatus } from '../types';
 
 const ROOT_PARENT_ID = '__root__';
 
-type DetailTabKey = 'basic' | 'permission' | 'buttons';
+type DetailTabKey = 'basic' | 'permission';
 
 interface MenuManagementViewProps {
   context: PluginContext;
@@ -54,7 +38,6 @@ interface MenuManagementViewProps {
 
 interface MenuFormValues {
   parentId: string;
-  type: PermissionMenuType;
   name: string;
   route: string;
   component: string;
@@ -67,12 +50,6 @@ interface MenuFormValues {
   externalUrl: string;
   openMode: PermissionMenuOpenMode;
   remark: string;
-}
-
-interface MenuFilterState {
-  keyword: string;
-  type: 'all' | PermissionMenuType;
-  status: 'all' | PermissionMenuStatus;
 }
 
 interface MenuTableRow {
@@ -92,12 +69,6 @@ function getDefaultSelectedMenu(): PermissionMenuItem {
 
 const DEFAULT_SELECTED_MENU = getDefaultSelectedMenu();
 
-const TYPE_LABELS: Record<PermissionMenuType, string> = {
-  directory: '目录',
-  menu: '菜单',
-  button: '按钮',
-};
-
 const STATUS_LABELS: Record<PermissionMenuStatus, string> = {
   enabled: '启用',
   hidden: '隐藏',
@@ -106,7 +77,6 @@ const STATUS_LABELS: Record<PermissionMenuStatus, string> = {
 function menuToForm(item: PermissionMenuItem): MenuFormValues {
   return {
     parentId: item.parentId ?? ROOT_PARENT_ID,
-    type: item.type,
     name: item.name,
     route: item.route,
     component: item.component,
@@ -140,7 +110,7 @@ function buildParentOptions(items: PermissionMenuItem[], currentId: string | und
   return [
     { label: '无上级菜单', value: ROOT_PARENT_ID },
     ...flattenPermissionMenus(items)
-      .filter((item) => item.type !== 'button' && !excludedIds.has(item.id))
+      .filter((item) => !excludedIds.has(item.id))
       .map((item) => ({ label: item.name, value: item.id })),
   ];
 }
@@ -231,6 +201,62 @@ function saveMenuItem(
   return insertMenuItem(result.items, parentId, itemToSave);
 }
 
+function reorderMenuSiblings(
+  siblings: PermissionMenuItem[],
+  draggedId: string,
+  targetId: string,
+): { items: PermissionMenuItem[]; moved: boolean } {
+  const draggedIndex = siblings.findIndex((item) => item.id === draggedId);
+  const targetIndex = siblings.findIndex((item) => item.id === targetId);
+
+  if (draggedIndex < 0 || targetIndex < 0 || draggedIndex === targetIndex) {
+    return { items: siblings, moved: false };
+  }
+
+  const nextItems = [...siblings];
+  const [draggedItem] = nextItems.splice(draggedIndex, 1);
+  if (!draggedItem) {
+    return { items: siblings, moved: false };
+  }
+
+  nextItems.splice(targetIndex, 0, draggedItem);
+  return {
+    items: nextItems.map((item, index) => ({ ...item, order: index + 1 })),
+    moved: true,
+  };
+}
+
+function reorderMenuItems(
+  items: PermissionMenuItem[],
+  draggedId: string,
+  targetId: string,
+): { items: PermissionMenuItem[]; moved: boolean } {
+  const rootResult = reorderMenuSiblings(items, draggedId, targetId);
+  if (rootResult.moved) {
+    return rootResult;
+  }
+
+  let moved = false;
+  const nextItems = items.map((item) => {
+    if (!item.children || moved) {
+      return item;
+    }
+
+    const childResult = reorderMenuItems(item.children, draggedId, targetId);
+    if (!childResult.moved) {
+      return item;
+    }
+
+    moved = true;
+    return {
+      ...item,
+      children: childResult.items,
+    };
+  });
+
+  return moved ? { items: nextItems, moved } : { items, moved: false };
+}
+
 function getSiblingCount(items: PermissionMenuItem[], parentId: string | null): number {
   if (!parentId) {
     return items.length;
@@ -243,34 +269,27 @@ function containsMenuItem(item: PermissionMenuItem, id: string): boolean {
   return item.id === id || Boolean(item.children?.some((child) => containsMenuItem(child, id)));
 }
 
-function createDraftMenuItem(
-  type: PermissionMenuType,
-  parentId: string | null,
-  order: number,
-): PermissionMenuItem {
+function createDraftMenuItem(parentId: string | null, order: number): PermissionMenuItem {
   const suffix = Date.now().toString(36);
-  const baseName = type === 'directory' ? '新建目录' : type === 'menu' ? '新建菜单' : '新建按钮';
-  const route =
-    type === 'directory' ? `/new-${suffix}` : type === 'menu' ? `/new/menu-${suffix}` : '';
+  const baseName = '新建菜单';
+  const route = parentId ? `/new/menu-${suffix}` : `/new-${suffix}`;
 
   return {
-    id: `permission-${type}-${suffix}`,
+    id: `permission-menu-${suffix}`,
     parentId,
     name: baseName,
-    type,
     order,
     status: 'enabled',
     route,
-    component: type === 'menu' ? `views/new/menu-${suffix}/index.vue` : '',
-    permission: type === 'button' ? `system:menu:${suffix}` : '',
-    icon: type === 'directory' ? 'icon-folder' : 'icon-menu',
+    component: `views/new/menu-${suffix}/index.vue`,
+    permission: '',
+    icon: 'icon-menu',
     visible: true,
-    cache: type !== 'button',
+    cache: true,
     external: false,
     externalUrl: '',
     openMode: 'internal',
     remark: '前端 Mock 数据，保存后仅在当前页面生效。',
-    buttonCount: type === 'button' ? 1 : 0,
   };
 }
 
@@ -280,7 +299,6 @@ function itemFromDraft(base: PermissionMenuItem, draft: MenuFormValues): Permiss
   const nextItem: PermissionMenuItem = {
     ...base,
     parentId: draft.parentId === ROOT_PARENT_ID ? null : draft.parentId,
-    type: draft.type,
     name: draft.name.trim(),
     route: draft.route.trim(),
     component: draft.component.trim(),
@@ -299,24 +317,18 @@ function itemFromDraft(base: PermissionMenuItem, draft: MenuFormValues): Permiss
   return nextItem;
 }
 
-function filterMenuTree(
-  items: PermissionMenuItem[],
-  filters: MenuFilterState,
-): PermissionMenuItem[] {
-  const normalizedKeyword = filters.keyword.trim().toLowerCase();
+function filterMenuTree(items: PermissionMenuItem[], keyword: string): PermissionMenuItem[] {
+  const normalizedKeyword = keyword.trim().toLowerCase();
 
   return items.flatMap((item) => {
-    const children = item.children ? filterMenuTree(item.children, filters) : [];
+    const children = item.children ? filterMenuTree(item.children, keyword) : [];
     const matchesKeyword =
       normalizedKeyword.length === 0 ||
       item.name.toLowerCase().includes(normalizedKeyword) ||
       item.route.toLowerCase().includes(normalizedKeyword) ||
       item.permission.toLowerCase().includes(normalizedKeyword);
-    const matchesType = filters.type === 'all' || item.type === filters.type;
-    const matchesStatus = filters.status === 'all' || item.status === filters.status;
-    const matchesSelf = matchesKeyword && matchesType && matchesStatus;
 
-    if (!matchesSelf && children.length === 0) {
+    if (!matchesKeyword && children.length === 0) {
       return [];
     }
 
@@ -343,7 +355,7 @@ function flattenVisibleRows(
 }
 
 function getMenuIcon(item: PermissionMenuItem) {
-  if (item.type === 'directory') {
+  if (item.children?.length) {
     return Folder;
   }
   if (item.permission.includes(':role')) {
@@ -355,9 +367,6 @@ function getMenuIcon(item: PermissionMenuItem) {
   if (item.permission.includes(':user')) {
     return User;
   }
-  if (item.type === 'button') {
-    return MousePointerClick;
-  }
   return Menu;
 }
 
@@ -368,25 +377,23 @@ export function MenuManagementView({ context }: MenuManagementViewProps) {
   const [expandedIds, setExpandedIds] = useState(
     () => new Set(['system', 'log', 'monitor', 'resource']),
   );
-  const [filters, setFilters] = useState<MenuFilterState>({
-    keyword: '',
-    type: 'all',
-    status: 'all',
-  });
+  const [menuKeyword, setMenuKeyword] = useState('');
   const [activeDetailTab, setActiveDetailTab] = useState<DetailTabKey>('basic');
   const [draft, setDraft] = useState<MenuFormValues>(() => menuToForm(DEFAULT_SELECTED_MENU));
+  const [draggedMenuId, setDraggedMenuId] = useState<string | null>(null);
+  const [dragOverMenuId, setDragOverMenuId] = useState<string | null>(null);
+  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
 
   const flattenedMenus = useMemo(() => flattenPermissionMenus(menus), [menus]);
   const selectedMenu = useMemo(
     () => findPermissionMenu(menus, selectedId) ?? flattenedMenus[0],
     [flattenedMenus, menus, selectedId],
   );
-  const summary = useMemo(() => summarizePermissionMenus(menus), [menus]);
   const parentOptions = useMemo(
     () => buildParentOptions(menus, selectedMenu?.id),
     [menus, selectedMenu?.id],
   );
-  const filteredTree = useMemo(() => filterMenuTree(menus, filters), [filters, menus]);
+  const filteredTree = useMemo(() => filterMenuTree(menus, menuKeyword), [menuKeyword, menus]);
   const visibleRows = useMemo(
     () => flattenVisibleRows(filteredTree, expandedIds),
     [expandedIds, filteredTree],
@@ -398,6 +405,12 @@ export function MenuManagementView({ context }: MenuManagementViewProps) {
     }
     setDraft(menuToForm(selectedMenu));
   }, [selectedMenu]);
+
+  useEffect(() => {
+    if (pendingDeleteId && !findPermissionMenu(menus, pendingDeleteId)) {
+      setPendingDeleteId(null);
+    }
+  }, [menus, pendingDeleteId]);
 
   const notifySuccess = useCallback(
     (message: string) => {
@@ -437,23 +450,24 @@ export function MenuManagementView({ context }: MenuManagementViewProps) {
     });
   }, []);
 
-  const handleExpandAll = useCallback(() => {
-    setExpandedIds(new Set(flattenedMenus.map((item) => item.id)));
-  }, [flattenedMenus]);
+  const handleCreateChild = useCallback(
+    (item: PermissionMenuItem) => {
+      const parentId = item.id;
+      const nextItem = createDraftMenuItem(parentId, getSiblingCount(menus, parentId) + 1);
 
-  const handleCollapseAll = useCallback(() => {
-    setExpandedIds(new Set());
-  }, []);
+      setMenus((previous) => insertMenuItem(previous, parentId, nextItem));
+      setExpandedIds((previous) => new Set(previous).add(parentId));
+      setSelectedId(nextItem.id);
+      setDraft(menuToForm(nextItem));
+      notifySuccess(`已在「${item.name}」下新增菜单。`);
+    },
+    [menus, notifySuccess],
+  );
 
-  const handleCreate = useCallback(
-    (type: PermissionMenuType) => {
-      const parentId =
-        type === 'directory'
-          ? null
-          : selectedMenu?.type === 'directory'
-            ? selectedMenu.id
-            : (selectedMenu?.parentId ?? null);
-      const nextItem = createDraftMenuItem(type, parentId, getSiblingCount(menus, parentId) + 1);
+  const handleCreateSibling = useCallback(
+    (item: PermissionMenuItem) => {
+      const parentId = item.parentId ?? null;
+      const nextItem = createDraftMenuItem(parentId, getSiblingCount(menus, parentId) + 1);
 
       setMenus((previous) => insertMenuItem(previous, parentId, nextItem));
       if (parentId) {
@@ -461,17 +475,13 @@ export function MenuManagementView({ context }: MenuManagementViewProps) {
       }
       setSelectedId(nextItem.id);
       setDraft(menuToForm(nextItem));
-      notifySuccess(`已新增${TYPE_LABELS[type]}「${nextItem.name}」。`);
+      notifySuccess('已新增同级菜单。');
     },
-    [menus, notifySuccess, selectedMenu],
+    [menus, notifySuccess],
   );
 
   const handleDelete = useCallback(
     (item: PermissionMenuItem) => {
-      if (!window.confirm(`确认删除「${item.name}」及其下级配置吗？`)) {
-        return;
-      }
-
       setMenus((previous) => {
         const result = removeMenuItem(previous, item.id);
         const nextFirstItem = flattenPermissionMenus(result.items)[0];
@@ -483,9 +493,41 @@ export function MenuManagementView({ context }: MenuManagementViewProps) {
         }
         return result.items;
       });
+      setPendingDeleteId(null);
       notifySuccess(`已删除「${item.name}」。`);
     },
     [notifySuccess, selectedId],
+  );
+
+  const handleDropSort = useCallback(
+    (targetId: string) => {
+      if (!draggedMenuId || draggedMenuId === targetId) {
+        setDraggedMenuId(null);
+        setDragOverMenuId(null);
+        return;
+      }
+
+      const draggedItem = findPermissionMenu(menus, draggedMenuId);
+      const targetItem = findPermissionMenu(menus, targetId);
+      if (!draggedItem || !targetItem) {
+        setDraggedMenuId(null);
+        setDragOverMenuId(null);
+        return;
+      }
+
+      if (draggedItem.parentId !== targetItem.parentId) {
+        notifyWarning('当前仅支持同级菜单拖拽排序。');
+        setDraggedMenuId(null);
+        setDragOverMenuId(null);
+        return;
+      }
+
+      setMenus((previous) => reorderMenuItems(previous, draggedMenuId, targetId).items);
+      setDraggedMenuId(null);
+      setDragOverMenuId(null);
+      notifySuccess('已更新同级菜单排序。');
+    },
+    [draggedMenuId, menus, notifySuccess, notifyWarning],
   );
 
   const handleSaveDraft = useCallback(() => {
@@ -496,11 +538,11 @@ export function MenuManagementView({ context }: MenuManagementViewProps) {
       notifyWarning('请输入菜单名称。');
       return;
     }
-    if (draft.type !== 'button' && !draft.route.trim()) {
+    if (!draft.route.trim()) {
       notifyWarning('请输入路由地址。');
       return;
     }
-    if (draft.type === 'menu' && !draft.component.trim()) {
+    if (!draft.component.trim()) {
       notifyWarning('请输入组件路径。');
       return;
     }
@@ -521,159 +563,29 @@ export function MenuManagementView({ context }: MenuManagementViewProps) {
     setDraft(menuToForm(selectedMenu));
   }, [selectedMenu]);
 
-  const handleApplyFilters = useCallback(() => {
-    notifySuccess('已应用菜单筛选条件。');
-  }, [notifySuccess]);
-
-  const statCards = [
-    {
-      id: 'total',
-      label: '全部菜单',
-      value: summary.total,
-      suffix: '项',
-      icon: List,
-      tone: 'blue',
-    },
-    {
-      id: 'enabled',
-      label: '启用菜单',
-      value: summary.enabled,
-      suffix: '项',
-      icon: CheckCircle2,
-      tone: 'green',
-    },
-    {
-      id: 'hidden',
-      label: '隐藏菜单',
-      value: summary.hidden,
-      suffix: '项',
-      icon: EyeOff,
-      tone: 'orange',
-    },
-    {
-      id: 'buttons',
-      label: '按钮数量',
-      value: summary.buttons,
-      suffix: '个',
-      icon: MousePointerClick,
-      tone: 'violet',
-    },
-  ];
-
   return (
     <section className="permission-page permission-menu-page">
-      <div className="permission-menu-page__header">
-        <div>
-          <div className="permission-page__breadcrumb">系统设置 / 权限中心 / 菜单配置</div>
-          <h1 className="permission-page__title">菜单配置</h1>
-          <p className="permission-page__subtitle">
-            管理系统菜单结构、路由、图标、排序及显示状态等配置信息。
-          </p>
-        </div>
-        <div className="permission-menu-page__actions">
-          <Button icon={<Plus size={14} />} onClick={() => handleCreate('directory')}>
-            新增目录
-          </Button>
-          <Button icon={<Plus size={14} />} onClick={() => handleCreate('menu')}>
-            新增菜单
-          </Button>
-          <Button icon={<Plus size={14} />} onClick={() => handleCreate('button')}>
-            新增按钮
-          </Button>
-          <Button type="primary" icon={<Save size={14} />} onClick={handleSaveDraft}>
-            保存配置
-          </Button>
-        </div>
-      </div>
-
-      <div className="permission-stat-grid">
-        {statCards.map((card) => {
-          const Icon = card.icon;
-          return (
-            <div key={card.id} className="permission-stat-card">
-              <div
-                className={`permission-stat-card__icon permission-stat-card__icon--${card.tone}`}
-              >
-                <Icon size={28} />
-              </div>
-              <div>
-                <div className="permission-stat-card__label">{card.label}</div>
-                <div className="permission-stat-card__value">
-                  {card.value}
-                  <span>{card.suffix}</span>
-                </div>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-
-      <div className="permission-filter-bar">
-        <label className="permission-filter-bar__field permission-filter-bar__field--name">
-          <span>菜单名称</span>
-          <Input
-            placeholder="请输入菜单名称"
-            value={filters.keyword}
-            onChange={(event) =>
-              setFilters((previous) => ({ ...previous, keyword: event.target.value }))
-            }
-          />
-        </label>
-        <label className="permission-filter-bar__field">
-          <span>菜单类型</span>
-          <Select
-            value={filters.type}
-            options={[
-              { label: '全部类型', value: 'all' },
-              { label: '目录', value: 'directory' },
-              { label: '菜单', value: 'menu' },
-              { label: '按钮', value: 'button' },
-            ]}
-            onChange={(type) => setFilters((previous) => ({ ...previous, type }))}
-          />
-        </label>
-        <label className="permission-filter-bar__field">
-          <span>状态</span>
-          <Select
-            value={filters.status}
-            options={[
-              { label: '全部状态', value: 'all' },
-              { label: '启用', value: 'enabled' },
-              { label: '隐藏', value: 'hidden' },
-            ]}
-            onChange={(status) => setFilters((previous) => ({ ...previous, status }))}
-          />
-        </label>
-        <div className="permission-filter-bar__actions">
-          <Button type="primary" icon={<Search size={14} />} onClick={handleApplyFilters}>
-            搜索
-          </Button>
-          <Button
-            icon={<RefreshCw size={14} />}
-            onClick={() => setFilters({ keyword: '', type: 'all', status: 'all' })}
-          >
-            重置
-          </Button>
-          <Button type="link" onClick={expandedIds.size > 0 ? handleCollapseAll : handleExpandAll}>
-            {expandedIds.size > 0 ? '收起' : '展开'}
-          </Button>
-        </div>
-      </div>
-
       <div className="permission-menu-workspace">
         <div className="permission-menu-list">
           <div className="permission-section-title">
             <span>菜单列表</span>
-            <Settings2 size={14} />
+            <div className="permission-menu-list__tools">
+              <Input
+                size="small"
+                allowClear
+                className="permission-menu-list__search"
+                placeholder="搜索菜单名称"
+                prefix={<Search size={13} />}
+                value={menuKeyword}
+                onChange={(event) => setMenuKeyword(event.target.value)}
+              />
+            </div>
           </div>
           <div className="permission-menu-table">
             <div className="permission-menu-table__head">
               <span>菜单名称</span>
-              <span>类型</span>
-              <span>排序</span>
               <span>状态</span>
               <span>路由</span>
-              <span>操作</span>
             </div>
             <div className="permission-menu-table__body">
               {visibleRows.map(({ item, depth }) => {
@@ -687,11 +599,41 @@ export function MenuManagementView({ context }: MenuManagementViewProps) {
                     key={item.id}
                     className={`permission-menu-table__row ${
                       isSelected ? 'permission-menu-table__row--selected' : ''
+                    } ${dragOverMenuId === item.id ? 'permission-menu-table__row--drop-target' : ''} ${
+                      draggedMenuId === item.id ? 'permission-menu-table__row--dragging' : ''
                     }`}
+                    draggable
+                    onDragStart={(event) => {
+                      event.dataTransfer.effectAllowed = 'move';
+                      event.dataTransfer.setData('text/plain', item.id);
+                      setDraggedMenuId(item.id);
+                    }}
+                    onDragOver={(event) => {
+                      if (!draggedMenuId || draggedMenuId === item.id) {
+                        return;
+                      }
+                      event.preventDefault();
+                      event.dataTransfer.dropEffect = 'move';
+                      setDragOverMenuId(item.id);
+                    }}
+                    onDragLeave={() => {
+                      setDragOverMenuId((previous) => (previous === item.id ? null : previous));
+                    }}
+                    onDrop={(event) => {
+                      event.preventDefault();
+                      handleDropSort(item.id);
+                    }}
+                    onDragEnd={() => {
+                      setDraggedMenuId(null);
+                      setDragOverMenuId(null);
+                    }}
                     onClick={() => setSelectedId(item.id)}
                   >
                     <div className="permission-menu-table__name">
                       <span style={{ width: depth * 18 }} />
+                      <span className="permission-menu-table__drag-handle" title="拖拽排序">
+                        <GripVertical size={13} />
+                      </span>
                       <button
                         type="button"
                         className="permission-menu-table__expand"
@@ -712,35 +654,79 @@ export function MenuManagementView({ context }: MenuManagementViewProps) {
                       <Icon
                         size={15}
                         className={
-                          item.type === 'directory'
+                          item.children?.length
                             ? 'permission-menu-table__folder-icon'
                             : 'permission-menu-table__item-icon'
                         }
                       />
                       <span className="permission-menu-table__text">{item.name}</span>
+                      <span className="permission-menu-table__row-actions">
+                        {pendingDeleteId === item.id ? (
+                          <>
+                            <button
+                              type="button"
+                              className="permission-menu-table__action-confirm"
+                              title="确认删除"
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                handleDelete(item);
+                              }}
+                            >
+                              <Check size={13} />
+                            </button>
+                            <button
+                              type="button"
+                              title="取消删除"
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                setPendingDeleteId(null);
+                              }}
+                            >
+                              <X size={13} />
+                            </button>
+                          </>
+                        ) : (
+                          <>
+                            <button
+                              type="button"
+                              title="新增同级菜单"
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                handleCreateSibling(item);
+                              }}
+                            >
+                              <Plus size={13} />
+                            </button>
+                            <button
+                              type="button"
+                              title="新增子菜单"
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                handleCreateChild(item);
+                              }}
+                            >
+                              <Menu size={13} />
+                            </button>
+                            <button
+                              type="button"
+                              title="删除"
+                              onClick={(event) => {
+                                event.stopPropagation();
+                                setPendingDeleteId(item.id);
+                              }}
+                            >
+                              <Trash2 size={13} />
+                            </button>
+                          </>
+                        )}
+                      </span>
                     </div>
-                    <span>{TYPE_LABELS[item.type]}</span>
-                    <span>{item.order}</span>
                     <span>
                       <span className={`permission-status permission-status--${item.status}`}>
                         {STATUS_LABELS[item.status]}
                       </span>
                     </span>
                     <span className="permission-menu-table__route">{item.route || '-'}</span>
-                    <span className="permission-menu-table__ops">
-                      <button type="button" onClick={() => setSelectedId(item.id)}>
-                        编辑
-                      </button>
-                      <button
-                        type="button"
-                        onClick={(event) => {
-                          event.stopPropagation();
-                          handleDelete(item);
-                        }}
-                      >
-                        删除
-                      </button>
-                    </span>
                   </div>
                 );
               })}
@@ -775,17 +761,6 @@ export function MenuManagementView({ context }: MenuManagementViewProps) {
                         checked={draft.visible}
                         onChange={(visible) => updateDraft({ visible })}
                       />
-                    </label>
-                    <label className="permission-menu-form__field permission-menu-form__field--wide">
-                      <span>菜单类型</span>
-                      <Radio.Group
-                        value={draft.type}
-                        onChange={(event) => updateDraft({ type: event.target.value })}
-                      >
-                        <Radio value="directory">目录</Radio>
-                        <Radio value="menu">菜单</Radio>
-                        <Radio value="button">按钮</Radio>
-                      </Radio.Group>
                     </label>
                     <label className="permission-menu-form__switch">
                       <span>缓存</span>
@@ -862,9 +837,7 @@ export function MenuManagementView({ context }: MenuManagementViewProps) {
                       />
                     </label>
                     <label className="permission-menu-form__field">
-                      <span>
-                        排序 <b>*</b>
-                      </span>
+                      <span>排序</span>
                       <InputNumber
                         min={1}
                         value={draft.order}
@@ -874,7 +847,7 @@ export function MenuManagementView({ context }: MenuManagementViewProps) {
                     <label className="permission-menu-form__field permission-menu-form__field--wide">
                       <span>备注</span>
                       <Input.TextArea
-                        rows={4}
+                        rows={3}
                         value={draft.remark}
                         onChange={(event) => updateDraft({ remark: event.target.value })}
                       />
@@ -899,19 +872,6 @@ export function MenuManagementView({ context }: MenuManagementViewProps) {
                     <div>
                       <strong>权限设置将在后续版本接入</strong>
                       <span>当前菜单的接口授权、数据范围和角色关联会在这里集中配置。</span>
-                    </div>
-                  </div>
-                ),
-              },
-              {
-                key: 'buttons',
-                label: '关联按钮',
-                children: (
-                  <div className="permission-menu-detail__placeholder">
-                    <MousePointerClick size={22} />
-                    <div>
-                      <strong>关联按钮将在后续版本接入</strong>
-                      <span>按钮权限会按菜单聚合展示，并支持新增、编辑、删除等操作码维护。</span>
                     </div>
                   </div>
                 ),

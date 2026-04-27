@@ -18,7 +18,7 @@ const NAVIGATION_ITEMS: PermissionNavigationItem[] = [
   {
     id: 'permission.menu',
     label: '菜单配置',
-    description: '系统菜单、路由和按钮权限',
+    description: '系统菜单、路由和权限配置',
     icon: Menu,
   },
   {
