@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import type { DragEvent } from 'react';
 import { Button, Input, InputNumber, Select, Switch, Tabs, message as antdMessage } from 'antd';
 import { getPluginFeedbackAccess, type PluginContext } from '@shenbi/editor-plugin-api';
 import {
@@ -31,6 +32,7 @@ import type { PermissionMenuItem, PermissionMenuOpenMode, PermissionMenuStatus }
 const ROOT_PARENT_ID = '__root__';
 
 type DetailTabKey = 'basic' | 'permission';
+type MenuDropPosition = 'before' | 'inside' | 'after';
 
 interface MenuManagementViewProps {
   context: PluginContext;
@@ -55,6 +57,11 @@ interface MenuFormValues {
 interface MenuTableRow {
   item: PermissionMenuItem;
   depth: number;
+}
+
+interface MenuDropTarget {
+  id: string;
+  position: MenuDropPosition;
 }
 
 function getDefaultSelectedMenu(): PermissionMenuItem {
@@ -192,6 +199,67 @@ function insertMenuItem(
   return result.inserted ? result.items : [...items, itemToInsert];
 }
 
+function insertMenuItemAtInternal(
+  items: PermissionMenuItem[],
+  parentId: string | null,
+  itemToInsert: PermissionMenuItem,
+  targetIndex: number,
+): { items: PermissionMenuItem[]; inserted: boolean } {
+  if (!parentId) {
+    const nextItems = [...items];
+    nextItems.splice(Math.max(0, Math.min(targetIndex, nextItems.length)), 0, itemToInsert);
+    return { items: nextItems, inserted: true };
+  }
+
+  let inserted = false;
+  const nextItems = items.map((item) => {
+    if (item.id === parentId) {
+      const children = [...(item.children ?? [])];
+      children.splice(Math.max(0, Math.min(targetIndex, children.length)), 0, itemToInsert);
+      inserted = true;
+      return {
+        ...item,
+        children,
+      };
+    }
+
+    if (!item.children || inserted) {
+      return item;
+    }
+
+    const result = insertMenuItemAtInternal(item.children, parentId, itemToInsert, targetIndex);
+    if (!result.inserted) {
+      return item;
+    }
+
+    inserted = true;
+    return {
+      ...item,
+      children: result.items,
+    };
+  });
+
+  return { items: nextItems, inserted };
+}
+
+function insertMenuItemAt(
+  items: PermissionMenuItem[],
+  parentId: string | null,
+  itemToInsert: PermissionMenuItem,
+  targetIndex: number,
+): PermissionMenuItem[] {
+  const result = insertMenuItemAtInternal(items, parentId, itemToInsert, targetIndex);
+  return result.inserted ? result.items : [...items, itemToInsert];
+}
+
+function normalizeMenuOrders(items: PermissionMenuItem[]): PermissionMenuItem[] {
+  return items.map((item, index) => ({
+    ...item,
+    order: index + 1,
+    ...(item.children ? { children: normalizeMenuOrders(item.children) } : {}),
+  }));
+}
+
 function saveMenuItem(
   items: PermissionMenuItem[],
   itemToSave: PermissionMenuItem,
@@ -201,60 +269,61 @@ function saveMenuItem(
   return insertMenuItem(result.items, parentId, itemToSave);
 }
 
-function reorderMenuSiblings(
-  siblings: PermissionMenuItem[],
-  draggedId: string,
-  targetId: string,
-): { items: PermissionMenuItem[]; moved: boolean } {
-  const draggedIndex = siblings.findIndex((item) => item.id === draggedId);
-  const targetIndex = siblings.findIndex((item) => item.id === targetId);
-
-  if (draggedIndex < 0 || targetIndex < 0 || draggedIndex === targetIndex) {
-    return { items: siblings, moved: false };
-  }
-
-  const nextItems = [...siblings];
-  const [draggedItem] = nextItems.splice(draggedIndex, 1);
-  if (!draggedItem) {
-    return { items: siblings, moved: false };
-  }
-
-  nextItems.splice(targetIndex, 0, draggedItem);
-  return {
-    items: nextItems.map((item, index) => ({ ...item, order: index + 1 })),
-    moved: true,
-  };
-}
-
-function reorderMenuItems(
+function moveMenuItem(
   items: PermissionMenuItem[],
   draggedId: string,
   targetId: string,
+  position: MenuDropPosition,
 ): { items: PermissionMenuItem[]; moved: boolean } {
-  const rootResult = reorderMenuSiblings(items, draggedId, targetId);
-  if (rootResult.moved) {
-    return rootResult;
+  if (draggedId === targetId) {
+    return { items, moved: false };
   }
 
-  let moved = false;
-  const nextItems = items.map((item) => {
-    if (!item.children || moved) {
-      return item;
-    }
+  const draggedItem = findPermissionMenu(items, draggedId);
+  if (!draggedItem || containsMenuItem(draggedItem, targetId)) {
+    return { items, moved: false };
+  }
 
-    const childResult = reorderMenuItems(item.children, draggedId, targetId);
-    if (!childResult.moved) {
-      return item;
-    }
+  const removedResult = removeMenuItem(items, draggedId);
+  if (!removedResult.removed) {
+    return { items, moved: false };
+  }
 
-    moved = true;
-    return {
-      ...item,
-      children: childResult.items,
+  const targetItem = findPermissionMenu(removedResult.items, targetId);
+  if (!targetItem) {
+    return { items, moved: false };
+  }
+
+  if (position === 'inside') {
+    const movedItem = {
+      ...removedResult.removed,
+      parentId: targetItem.id,
     };
-  });
+    return {
+      items: normalizeMenuOrders(insertMenuItem(removedResult.items, targetItem.id, movedItem)),
+      moved: true,
+    };
+  }
 
-  return moved ? { items: nextItems, moved } : { items, moved: false };
+  const targetSiblings = targetItem.parentId
+    ? (findPermissionMenu(removedResult.items, targetItem.parentId)?.children ?? [])
+    : removedResult.items;
+  const targetIndex = targetSiblings.findIndex((item) => item.id === targetId);
+  if (targetIndex < 0) {
+    return { items, moved: false };
+  }
+
+  const movedItem = {
+    ...removedResult.removed,
+    parentId: targetItem.parentId,
+  };
+  const insertIndex = position === 'after' ? targetIndex + 1 : targetIndex;
+  return {
+    items: normalizeMenuOrders(
+      insertMenuItemAt(removedResult.items, targetItem.parentId, movedItem, insertIndex),
+    ),
+    moved: true,
+  };
 }
 
 function getSiblingCount(items: PermissionMenuItem[], parentId: string | null): number {
@@ -354,6 +423,18 @@ function flattenVisibleRows(
   ]);
 }
 
+function resolveMenuDropPosition(event: DragEvent<HTMLElement>): MenuDropPosition {
+  const rect = event.currentTarget.getBoundingClientRect();
+  const ratio = (event.clientY - rect.top) / rect.height;
+  if (ratio < 0.28) {
+    return 'before';
+  }
+  if (ratio > 0.72) {
+    return 'after';
+  }
+  return 'inside';
+}
+
 function getMenuIcon(item: PermissionMenuItem) {
   if (item.children?.length) {
     return Folder;
@@ -381,7 +462,7 @@ export function MenuManagementView({ context }: MenuManagementViewProps) {
   const [activeDetailTab, setActiveDetailTab] = useState<DetailTabKey>('basic');
   const [draft, setDraft] = useState<MenuFormValues>(() => menuToForm(DEFAULT_SELECTED_MENU));
   const [draggedMenuId, setDraggedMenuId] = useState<string | null>(null);
-  const [dragOverMenuId, setDragOverMenuId] = useState<string | null>(null);
+  const [dropTarget, setDropTarget] = useState<MenuDropTarget | null>(null);
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
 
   const flattenedMenus = useMemo(() => flattenPermissionMenus(menus), [menus]);
@@ -499,33 +580,45 @@ export function MenuManagementView({ context }: MenuManagementViewProps) {
     [notifySuccess, selectedId],
   );
 
-  const handleDropSort = useCallback(
-    (targetId: string) => {
-      if (!draggedMenuId || draggedMenuId === targetId) {
+  const handleDropMove = useCallback(
+    (target: MenuDropTarget) => {
+      if (!draggedMenuId || draggedMenuId === target.id) {
         setDraggedMenuId(null);
-        setDragOverMenuId(null);
+        setDropTarget(null);
         return;
       }
 
       const draggedItem = findPermissionMenu(menus, draggedMenuId);
-      const targetItem = findPermissionMenu(menus, targetId);
+      const targetItem = findPermissionMenu(menus, target.id);
       if (!draggedItem || !targetItem) {
         setDraggedMenuId(null);
-        setDragOverMenuId(null);
+        setDropTarget(null);
         return;
       }
 
-      if (draggedItem.parentId !== targetItem.parentId) {
-        notifyWarning('当前仅支持同级菜单拖拽排序。');
+      if (containsMenuItem(draggedItem, targetItem.id)) {
+        notifyWarning('不能将菜单拖到自身或自己的下级菜单上。');
         setDraggedMenuId(null);
-        setDragOverMenuId(null);
+        setDropTarget(null);
         return;
       }
 
-      setMenus((previous) => reorderMenuItems(previous, draggedMenuId, targetId).items);
+      const result = moveMenuItem(menus, draggedMenuId, target.id, target.position);
+      if (!result.moved) {
+        setDraggedMenuId(null);
+        setDropTarget(null);
+        return;
+      }
+
+      setMenus(result.items);
+      if (target.position === 'inside') {
+        setExpandedIds((previous) => new Set(previous).add(target.id));
+      }
       setDraggedMenuId(null);
-      setDragOverMenuId(null);
-      notifySuccess('已更新同级菜单排序。');
+      setDropTarget(null);
+      notifySuccess(
+        target.position === 'inside' ? '已移动为目标菜单的子菜单。' : '已更新菜单排序。',
+      );
     },
     [draggedMenuId, menus, notifySuccess, notifyWarning],
   );
@@ -593,15 +686,18 @@ export function MenuManagementView({ context }: MenuManagementViewProps) {
                 const isExpanded = expandedIds.has(item.id);
                 const hasChildren = Boolean(item.children?.length);
                 const isSelected = selectedMenu?.id === item.id;
+                const activeDropPosition = dropTarget?.id === item.id ? dropTarget.position : null;
 
                 return (
                   <div
                     key={item.id}
                     className={`permission-menu-table__row ${
                       isSelected ? 'permission-menu-table__row--selected' : ''
-                    } ${dragOverMenuId === item.id ? 'permission-menu-table__row--drop-target' : ''} ${
-                      draggedMenuId === item.id ? 'permission-menu-table__row--dragging' : ''
-                    }`}
+                    } ${
+                      activeDropPosition
+                        ? `permission-menu-table__row--drop-${activeDropPosition}`
+                        : ''
+                    } ${draggedMenuId === item.id ? 'permission-menu-table__row--dragging' : ''}`}
                     draggable
                     onDragStart={(event) => {
                       event.dataTransfer.effectAllowed = 'move';
@@ -614,18 +710,24 @@ export function MenuManagementView({ context }: MenuManagementViewProps) {
                       }
                       event.preventDefault();
                       event.dataTransfer.dropEffect = 'move';
-                      setDragOverMenuId(item.id);
+                      setDropTarget({
+                        id: item.id,
+                        position: resolveMenuDropPosition(event),
+                      });
                     }}
                     onDragLeave={() => {
-                      setDragOverMenuId((previous) => (previous === item.id ? null : previous));
+                      setDropTarget((previous) => (previous?.id === item.id ? null : previous));
                     }}
                     onDrop={(event) => {
                       event.preventDefault();
-                      handleDropSort(item.id);
+                      handleDropMove({
+                        id: item.id,
+                        position: resolveMenuDropPosition(event),
+                      });
                     }}
                     onDragEnd={() => {
                       setDraggedMenuId(null);
-                      setDragOverMenuId(null);
+                      setDropTarget(null);
                     }}
                     onClick={() => setSelectedId(item.id)}
                   >
@@ -762,10 +864,6 @@ export function MenuManagementView({ context }: MenuManagementViewProps) {
                         onChange={(visible) => updateDraft({ visible })}
                       />
                     </label>
-                    <label className="permission-menu-form__switch">
-                      <span>缓存</span>
-                      <Switch checked={draft.cache} onChange={(cache) => updateDraft({ cache })} />
-                    </label>
                     <label className="permission-menu-form__field">
                       <span>
                         菜单名称 <b>*</b>
@@ -775,13 +873,6 @@ export function MenuManagementView({ context }: MenuManagementViewProps) {
                         onChange={(event) => updateDraft({ name: event.target.value })}
                       />
                     </label>
-                    <label className="permission-menu-form__switch">
-                      <span>外链</span>
-                      <Switch
-                        checked={draft.external}
-                        onChange={(external) => updateDraft({ external })}
-                      />
-                    </label>
                     <label className="permission-menu-form__field">
                       <span>
                         路由地址 <b>*</b>
@@ -789,15 +880,6 @@ export function MenuManagementView({ context }: MenuManagementViewProps) {
                       <Input
                         value={draft.route}
                         onChange={(event) => updateDraft({ route: event.target.value })}
-                      />
-                    </label>
-                    <label className="permission-menu-form__field">
-                      <span>外链地址</span>
-                      <Input
-                        disabled={!draft.external}
-                        placeholder="请输入外链地址"
-                        value={draft.externalUrl}
-                        onChange={(event) => updateDraft({ externalUrl: event.target.value })}
                       />
                     </label>
                     <label className="permission-menu-form__field">
