@@ -3,6 +3,7 @@ import { defineEditorPlugin, type EditorPluginManifest } from '@shenbi/editor-pl
 import type { CanvasToolMode } from '@shenbi/editor-ui';
 import { Network } from 'lucide-react';
 import { FlowEditor } from './components/FlowEditor';
+import { createFlowInspectorPropsTab } from './components/FlowInspectorPropsTab';
 import { FlowManagementPanel } from './components/FlowManagementPanel';
 import { FlowNodePanel } from './components/FlowNodePanel';
 import { FlowOutlinePanel } from './components/FlowOutlinePanel';
@@ -36,7 +37,7 @@ export function createFlowManagementPlugin(): EditorPluginManifest {
       fileContextPanels: [
         {
           id: 'flow.components',
-          label: '工具',
+          label: '组件',
           fileTypes: ['flow'],
           defaultActive: true,
           order: 10,
@@ -44,12 +45,13 @@ export function createFlowManagementPlugin(): EditorPluginManifest {
         },
         {
           id: 'flow.outline',
-          label: '流程节点',
+          label: '大纲',
           fileTypes: ['flow'],
           order: 20,
           render: (context) => <FlowOutlinePanel context={context} />,
         },
       ],
+      inspectorTabs: [createFlowInspectorPropsTab()],
       canvasRenderers: [
         {
           id: 'workflow-flow-canvas',

@@ -1,8 +1,39 @@
 import React, { useMemo } from 'react';
 import type { SidebarTabRenderContext } from '@shenbi/editor-plugin-api';
-import { CircleAlert, GitCommitHorizontal } from 'lucide-react';
-import { usePublishedFlowDocument, usePublishedFlowSelection } from '../flow-store';
-import { FLOW_NODE_DEFINITION_BY_TYPE } from '../types';
+import {
+  Bot,
+  Circle,
+  CircleAlert,
+  GitBranch,
+  GitMerge,
+  Milestone,
+  Play,
+  Repeat2,
+  Route,
+  Split,
+  TimerReset,
+  UserRoundCheck,
+} from 'lucide-react';
+import {
+  requestFlowNodeFocus,
+  usePublishedFlowDocument,
+  usePublishedFlowSelection,
+} from '../flow-store';
+import { FLOW_NODE_DEFINITION_BY_TYPE, type FlowNodeType } from '../types';
+
+const NODE_ICONS: Record<FlowNodeType, React.ComponentType<{ size?: number }>> = {
+  start: Play,
+  commonly: UserRoundCheck,
+  auto: Bot,
+  child: Milestone,
+  synchro: TimerReset,
+  end: Circle,
+  branch: GitBranch,
+  parallel: Split,
+  instance: Repeat2,
+  converge: GitMerge,
+  youli: Route,
+};
 
 export function FlowOutlinePanel({ context }: { context: SidebarTabRenderContext }) {
   const fileId = context.file?.id;
@@ -18,18 +49,20 @@ export function FlowOutlinePanel({ context }: { context: SidebarTabRenderContext
   }, [document?.edges]);
 
   if (!document) {
-    return <div className="flow-outline flow-outline--empty">打开流程文件后显示节点大纲</div>;
+    return (
+      <div className="flow-outline">
+        <div className="flow-outline__empty">打开流程文件后显示节点大纲</div>
+      </div>
+    );
   }
 
   return (
     <div className="flow-outline">
-      <div className="flow-outline__header">
-        <GitCommitHorizontal size={14} />
-        <span>{document.attrs.flowName || document.name}</span>
-      </div>
+      <div className="flow-outline__section-title">执行大纲</div>
       <div className="flow-outline__list">
         {document.nodes.map((node) => {
           const definition = FLOW_NODE_DEFINITION_BY_TYPE[node.type];
+          const Icon = NODE_ICONS[node.type];
           const label =
             typeof node.properties.nodeName === 'string' && node.properties.nodeName.trim()
               ? node.properties.nodeName
@@ -38,15 +71,23 @@ export function FlowOutlinePanel({ context }: { context: SidebarTabRenderContext
           const isOrphan =
             node.type !== 'start' && node.type !== 'end' && !connectedNodeIds.has(node.id);
           return (
-            <div
+            <button
               key={node.id}
-              className={`flow-outline__item${isSelected ? ' flow-outline__item--selected' : ''}`}
+              type="button"
+              className={`flow-outline__row${isSelected ? ' flow-outline__row--selected' : ''}${isOrphan ? ' flow-outline__row--warning' : ''}`}
+              title={isOrphan ? '节点尚未连接到流程' : label}
+              aria-pressed={isSelected}
+              onClick={() => requestFlowNodeFocus(fileId, node.id)}
             >
-              <span className="flow-outline__dot" style={{ backgroundColor: definition.color }} />
-              <span className="flow-outline__label">{label}</span>
-              <span className="flow-outline__type">{definition.label}</span>
+              <span className="flow-outline__icon">
+                <Icon size={14} />
+              </span>
+              <span className="flow-outline__content">
+                <span className="flow-outline__label">{label}</span>
+                <span className="flow-outline__type">{definition.label}</span>
+              </span>
               {isOrphan ? <CircleAlert className="flow-outline__warning" size={13} /> : null}
-            </div>
+            </button>
           );
         })}
       </div>

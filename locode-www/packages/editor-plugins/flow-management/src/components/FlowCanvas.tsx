@@ -92,6 +92,7 @@ export interface FlowCanvasProps {
   nodes: FlowCanvasNode[];
   edges: FlowCanvasEdge[];
   readOnly?: boolean | undefined;
+  focusNodeRequest?: { nodeId: string; token: number } | undefined;
   selectedElement:
     | { kind: 'node'; id: string }
     | { kind: 'edge'; id: string }
@@ -112,6 +113,7 @@ function FlowCanvasInner({
   nodes,
   edges,
   readOnly,
+  focusNodeRequest,
   selectedElement,
   initialViewport,
   activeCanvasTool: externalActiveTool,
@@ -332,16 +334,30 @@ function FlowCanvasInner({
     setShowZoomMenu(false);
   }, []);
 
+  const focusNodeById = useCallback((nodeId: string) => {
+    if (!nodesRef.current.some((node) => node.id === nodeId)) {
+      return;
+    }
+    void instanceRef.current?.fitView({
+      nodes: [{ id: nodeId }],
+      padding: 0.35,
+      duration: 180,
+    });
+  }, []);
+
   const handleFocusSelection = useCallback(() => {
     if (selectedElement.kind !== 'node') {
       return;
     }
-    void instanceRef.current?.fitView({
-      nodes: [{ id: selectedElement.id }],
-      padding: 0.35,
-      duration: 180,
-    });
-  }, [selectedElement]);
+    focusNodeById(selectedElement.id);
+  }, [focusNodeById, selectedElement]);
+
+  useEffect(() => {
+    if (!focusNodeRequest) {
+      return;
+    }
+    focusNodeById(focusNodeRequest.nodeId);
+  }, [focusNodeById, focusNodeRequest?.nodeId, focusNodeRequest?.token]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {

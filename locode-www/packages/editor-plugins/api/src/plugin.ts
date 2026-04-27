@@ -38,7 +38,10 @@ export interface PluginShortcutContribution {
 }
 
 export type EditorPluginCleanup = () => void;
-export type EditorPluginActivateResult = void | EditorPluginCleanup | Promise<void | EditorPluginCleanup>;
+export type EditorPluginActivateResult =
+  | void
+  | EditorPluginCleanup
+  | Promise<void | EditorPluginCleanup>;
 
 export interface PluginContributes {
   activityBarItems?: ActivityBarItemContribution[];
@@ -130,7 +133,7 @@ export function collectPluginContributes(
     primaryPanels: mergeContributions([], primaryPanels),
     fileContextPanels: mergeContributions([], fileContextPanels),
     sidebarTabs: mergeContributions([], sidebarTabs),
-    inspectorTabs: mergeContributions([], inspectorTabs),
+    inspectorTabs: [...inspectorTabs].sort((left, right) => (left.order ?? 0) - (right.order ?? 0)),
     auxiliaryPanels: mergeContributions([], auxiliaryPanels),
     workbenchViews: mergeContributions([], workbenchViews),
     canvasRenderers: mergeContributions([], canvasRenderers),

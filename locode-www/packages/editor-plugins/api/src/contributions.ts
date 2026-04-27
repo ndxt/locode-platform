@@ -177,13 +177,17 @@ interface InspectorTabEditingContext {
 }
 
 export interface InspectorTabRenderContext {
+  file?: FileContributionContext;
   document?: SidebarTabDocumentContext;
   selection: InspectorTabSelectionContext;
   editing: InspectorTabEditingContext;
   environment?: PluginEnvironmentContext | undefined;
 }
 
-export type InspectorTabContribution = LabeledRenderContribution<InspectorTabRenderContext>;
+export interface InspectorTabContribution extends LabeledRenderContribution<InspectorTabRenderContext> {
+  shouldRender?: ((context: InspectorTabRenderContext) => boolean) | undefined;
+  subscribe?: ((listener: () => void) => () => void) | undefined;
+}
 
 export interface AuxiliaryPanelContribution extends OrderedContribution {
   label: string;
