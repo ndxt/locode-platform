@@ -37,18 +37,27 @@ import {
   Code,
   Columns3,
   Link2,
+  MessageSquare,
   MousePointer2,
   Palette,
+  Plus,
   Search,
   Shield,
   SlidersHorizontal,
   Trash2,
+  X,
 } from 'lucide-react';
 import {
   CompactObjectListField,
   type CompactObjectListFieldAdapter,
   type CompactObjectListRow,
 } from './CompactObjectListField';
+import {
+  getEventAssists,
+  type EventAssist,
+  type EventAssistApplyResult,
+  type EventAssistCategory,
+} from './event-assists';
 import './SetterPanel.css';
 
 export interface SetterPanelProps {
@@ -124,6 +133,7 @@ export function SetterPanel({
         {...(contract ? { contract } : {})}
         {...(schema ? { schema } : {})}
         {...(onPatchSchema ? { onPatchSchema } : {})}
+        {...(onPatchProps ? { onPatchProps } : {})}
         {...(onPatchEvents ? { onPatchEvents } : {})}
         {...(onPatchEventMeta ? { onPatchEventMeta } : {})}
       />
@@ -5110,6 +5120,7 @@ interface EventSetterProps {
   contract?: ComponentContract;
   schema?: PageSchema;
   onPatchSchema?: (patch: Partial<PageSchema>) => void;
+  onPatchProps?: (patch: Record<string, unknown>) => void;
   onPatchEvents?: (patch: Record<string, unknown>) => void;
   onPatchEventMeta?: (patch: Record<string, unknown>) => void;
 }
@@ -5373,6 +5384,196 @@ function formatEventCount(count: number): string {
   return i18n.t('pageEvents.itemsCount', { ns: 'pluginSetter', count });
 }
 
+const EVENT_ASSIST_CATEGORY_OPTIONS: Array<{
+  key: EventAssistCategory;
+  labelKey: string;
+  icon: EventIcon;
+}> = [
+  { key: 'method', labelKey: 'eventAssists.categories.method', icon: Code },
+  { key: 'dialog', labelKey: 'eventAssists.categories.dialog', icon: Box },
+  { key: 'drawer', labelKey: 'eventAssists.categories.drawer', icon: Columns3 },
+  { key: 'data', labelKey: 'eventAssists.categories.data', icon: ArrowUpDown },
+  { key: 'form', labelKey: 'eventAssists.categories.form', icon: Shield },
+  { key: 'navigation', labelKey: 'eventAssists.categories.navigation', icon: ArrowRight },
+  { key: 'feedback', labelKey: 'eventAssists.categories.feedback', icon: MessageSquare },
+];
+
+function EventAssistDialog({
+  eventName,
+  assists,
+  onApply,
+  onClose,
+}: {
+  eventName: string | null;
+  assists: EventAssist[];
+  onApply: (assist: EventAssist) => void;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation('pluginSetter');
+  const [searchValue, setSearchValue] = useState('');
+  const [activeCategory, setActiveCategory] = useState<EventAssistCategory | 'all'>('all');
+  const formatAssistText = (
+    key: string,
+    params?: Record<string, string | number> | undefined,
+  ): string => (params ? t(key, params) : t(key));
+
+  useEffect(() => {
+    setSearchValue('');
+    setActiveCategory('all');
+  }, [eventName]);
+
+  if (!eventName) {
+    return null;
+  }
+
+  const searchQuery = normalizeSearchText(searchValue);
+  const categoryCounts = assists.reduce<Record<string, number>>((counts, assist) => {
+    counts[assist.category] = (counts[assist.category] ?? 0) + 1;
+    return counts;
+  }, {});
+  const filteredAssists = assists.filter((assist) => {
+    if (activeCategory !== 'all' && assist.category !== activeCategory) {
+      return false;
+    }
+    if (!searchQuery) {
+      return true;
+    }
+    const title = formatAssistText(assist.titleKey, assist.titleParams);
+    const description = formatAssistText(assist.descriptionKey, assist.descriptionParams);
+    return matchesSearch([title, description, ...assist.keywords], searchQuery);
+  });
+
+  return (
+    <div
+      className="event-assist-overlay fixed inset-0 z-[80] flex items-center justify-center bg-black/20 p-4"
+      role="presentation"
+      onMouseDown={(event) => {
+        if (event.target === event.currentTarget) {
+          onClose();
+        }
+      }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label={t('eventAssists.dialogTitle', { event: eventName })}
+        data-testid="event-assist-dialog"
+        className="event-assist-dialog flex max-h-[min(620px,calc(100vh-48px))] w-[min(560px,calc(100vw-32px))] flex-col overflow-hidden rounded-lg border border-border-ide bg-bg-canvas shadow-2xl"
+      >
+        <div className="flex h-11 items-center gap-2 border-b border-border-ide/70 px-3">
+          <Plus size={15} className="shrink-0 text-primary" />
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-[13px] font-semibold text-text-primary">
+              {t('eventAssists.dialogTitle', { event: eventName })}
+            </div>
+            <div className="truncate text-[11px] text-text-secondary">
+              {t('eventAssists.dialogDescription')}
+            </div>
+          </div>
+          <button
+            type="button"
+            aria-label={t('common.close')}
+            className="flex size-7 shrink-0 items-center justify-center rounded text-text-secondary hover:bg-text-primary/[0.06] hover:text-text-primary"
+            onClick={onClose}
+          >
+            <X size={15} />
+          </button>
+        </div>
+        <div className="flex flex-col gap-2 border-b border-border-ide/70 bg-bg-sidebar/70 p-2">
+          <label className="relative min-w-0">
+            <Search
+              size={13}
+              className="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2 text-text-muted"
+            />
+            <input
+              aria-label={t('eventAssists.searchAriaLabel')}
+              value={searchValue}
+              placeholder={t('eventAssists.searchPlaceholder')}
+              onChange={(event) => setSearchValue(event.target.value)}
+              className="h-8 w-full min-w-0 rounded border border-border-ide bg-bg-canvas pl-7 pr-2 text-[12px] text-text-primary outline-none focus:border-primary/50 focus:ring-1 focus:ring-primary/20"
+            />
+          </label>
+          <div className="flex min-w-0 flex-wrap items-center gap-1">
+            <button
+              type="button"
+              aria-pressed={activeCategory === 'all'}
+              className={`inline-flex h-6 items-center gap-1 rounded-full border px-2.5 text-[11px] transition-colors ${
+                activeCategory === 'all'
+                  ? 'border-primary/40 bg-primary/10 text-primary'
+                  : 'border-border-ide bg-bg-canvas text-text-secondary hover:border-primary/30 hover:text-text-primary'
+              }`}
+              onClick={() => setActiveCategory('all')}
+            >
+              <SlidersHorizontal size={12} />
+              <span>{t('eventAssists.categories.all')}</span>
+            </button>
+            {EVENT_ASSIST_CATEGORY_OPTIONS.filter(
+              (category) => (categoryCounts[category.key] ?? 0) > 0,
+            ).map((category) => {
+              const Icon = category.icon;
+              return (
+                <button
+                  key={category.key}
+                  type="button"
+                  aria-pressed={activeCategory === category.key}
+                  className={`inline-flex h-6 items-center gap-1 rounded-full border px-2.5 text-[11px] transition-colors ${
+                    activeCategory === category.key
+                      ? 'border-primary/40 bg-primary/10 text-primary'
+                      : 'border-border-ide bg-bg-canvas text-text-secondary hover:border-primary/30 hover:text-text-primary'
+                  }`}
+                  onClick={() => setActiveCategory(category.key)}
+                >
+                  <Icon size={12} />
+                  <span>{t(category.labelKey)}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+        <div className="min-h-0 flex-1 overflow-y-auto p-2">
+          {filteredAssists.length === 0 ? (
+            <EventEmptyState>{t('eventAssists.noSuggestions')}</EventEmptyState>
+          ) : (
+            <div className="grid grid-cols-1 gap-1.5">
+              {filteredAssists.map((assist) => {
+                const category = EVENT_ASSIST_CATEGORY_OPTIONS.find(
+                  (item) => item.key === assist.category,
+                );
+                const Icon = category?.icon ?? Plus;
+                const title = formatAssistText(assist.titleKey, assist.titleParams);
+                const description = formatAssistText(
+                  assist.descriptionKey,
+                  assist.descriptionParams,
+                );
+                return (
+                  <button
+                    key={assist.id}
+                    type="button"
+                    className="group flex min-w-0 items-start gap-2 rounded border border-border-ide/80 bg-bg-sidebar px-2 py-2 text-left transition-colors hover:border-primary/40 hover:bg-primary/[0.035]"
+                    onClick={() => onApply(assist)}
+                  >
+                    <span className="mt-0.5 flex size-7 shrink-0 items-center justify-center rounded border border-primary/25 bg-primary/10 text-primary">
+                      <Icon size={14} />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[12px] font-semibold text-text-primary">
+                        {title}
+                      </span>
+                      <span className="mt-0.5 block text-[11px] leading-[15px] text-text-secondary">
+                        {description}
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
 function EventInspectorToolbar({
   currentLabel,
   currentName,
@@ -5562,7 +5763,10 @@ function EventSettingRow({
   methodValue,
   methods,
   methodAriaLabel,
+  assistCount = 0,
+  assistAriaLabel,
   children,
+  onOpenAssist,
   onEnabledChange,
   onMethodChange,
 }: {
@@ -5576,10 +5780,14 @@ function EventSettingRow({
   methodValue: string;
   methods: string[];
   methodAriaLabel: string;
+  assistCount?: number | undefined;
+  assistAriaLabel?: string | undefined;
   children?: React.ReactNode;
+  onOpenAssist?: (() => void) | undefined;
   onEnabledChange?: ((checked: boolean) => void) | undefined;
   onMethodChange: (method: string) => void;
 }) {
+  const { t } = useTranslation('pluginSetter');
   const sideControl =
     onEnabledChange && typeof enabled === 'boolean' && enabledAriaLabel ? (
       <EventEnabledBadge
@@ -5613,15 +5821,38 @@ function EventSettingRow({
             ) : null}
           </div>
           {children ? <div className="mt-1 min-w-0">{children}</div> : null}
-          <div className="mt-1 min-w-0">
+          <div className="mt-1 flex min-w-0 items-center gap-1">
+            {onOpenAssist && assistCount > 0 && !methodValue ? (
+              <button
+                type="button"
+                aria-label={assistAriaLabel}
+                title={assistAriaLabel}
+                className="inline-flex h-7 shrink-0 items-center gap-1 rounded border border-primary/35 bg-primary/10 px-2 text-[11px] font-medium text-primary transition-colors hover:border-primary/55 hover:bg-primary/15"
+                onClick={onOpenAssist}
+              >
+                <Plus size={13} />
+                <span>{t('eventAssists.quickAdd')}</span>
+              </button>
+            ) : null}
             <MethodBindInput
               value={methodValue}
               methods={methods}
               placeholder="bind method..."
               ariaLabel={methodAriaLabel}
-              className="w-full"
+              className="min-w-0 flex-1"
               onChange={onMethodChange}
             />
+            {onOpenAssist && assistCount > 0 && methodValue ? (
+              <button
+                type="button"
+                aria-label={assistAriaLabel}
+                title={assistAriaLabel}
+                className="flex size-7 shrink-0 items-center justify-center rounded border border-border-ide bg-bg-canvas text-text-secondary transition-colors hover:border-primary/35 hover:text-primary"
+                onClick={onOpenAssist}
+              >
+                <Plus size={13} />
+              </button>
+            ) : null}
           </div>
         </div>
       </div>
@@ -5762,6 +5993,7 @@ function EventSetter({
   contract,
   schema,
   onPatchSchema,
+  onPatchProps,
   onPatchEvents,
   onPatchEventMeta,
 }: EventSetterProps) {
@@ -5774,6 +6006,7 @@ function EventSetter({
   const [confirmingWatcherDeleteIndex, setConfirmingWatcherDeleteIndex] = useState<number | null>(
     null,
   );
+  const [activeAssistEventName, setActiveAssistEventName] = useState<string | null>(null);
 
   const availableMethods = Object.keys(schema?.methods ?? {});
   const rootSelected = isRootSelection(selectedNode, schema);
@@ -5785,6 +6018,7 @@ function EventSetter({
     setActiveEventFilter('all');
     setCollapsedSections(new Set());
     setConfirmingWatcherDeleteIndex(null);
+    setActiveAssistEventName(null);
   }, [showPageEvents, selectedNode?.id]);
 
   useEffect(() => {
@@ -6156,6 +6390,35 @@ function EventSetter({
       return matchesSearch([eventName, methodValue], searchQuery);
     },
   );
+  const canUseEventAssists = Boolean(schema && selectedNode && onPatchEvents && onPatchSchema);
+  const getComponentEventAssists = (eventName: string): EventAssist[] => {
+    if (!canUseEventAssists || !schema || !selectedNode) {
+      return [];
+    }
+    return getEventAssists({
+      schema,
+      selectedNode,
+      ...(contract ? { contract } : {}),
+      eventName,
+    });
+  };
+  const activeEventAssists =
+    activeAssistEventName && canUseEventAssists
+      ? getComponentEventAssists(activeAssistEventName)
+      : [];
+  const applyComponentEventAssist = (assist: EventAssist) => {
+    const result: EventAssistApplyResult = assist.apply();
+    if (result.schemaPatch && Object.keys(result.schemaPatch).length > 0) {
+      onPatchSchema?.(result.schemaPatch);
+    }
+    if (result.propsPatch && Object.keys(result.propsPatch).length > 0) {
+      onPatchProps?.(result.propsPatch);
+    }
+    if (result.eventsPatch && Object.keys(result.eventsPatch).length > 0) {
+      onPatchEvents?.(result.eventsPatch);
+    }
+    setActiveAssistEventName(null);
+  };
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-3 overflow-y-auto p-2 text-text-primary">
@@ -6185,9 +6448,11 @@ function EventSetter({
               className="inline-flex h-6 shrink-0 items-center gap-1 rounded border border-border-ide bg-bg-sidebar px-2 text-[11px] text-text-secondary transition-colors hover:border-primary/30 hover:text-text-primary"
               onClick={() => {
                 if (eventRecord.onClick) {
+                  setActiveAssistEventName('onClick');
                   return;
                 }
                 onPatchEvents?.({ onClick: [] });
+                setActiveAssistEventName('onClick');
               }}
             >
               {t('pageEvents.addOnClick')}
@@ -6203,34 +6468,50 @@ function EventSetter({
             <EventEmptyState>{t('pageEvents.noSearchResults')}</EventEmptyState>
           ) : null}
           {filteredComponentEventRows.map(
-            ({ eventName, Icon, description, methodValue, enabled }) => (
-              <EventSettingRow
-                key={eventName}
-                Icon={Icon}
-                title={eventName}
-                description={description}
-                enabled={enabled}
-                enabledAriaLabel={`${eventName} event handler ${t('pageEvents.enabled')}`}
-                methodValue={methodValue}
-                methods={availableMethods}
-                methodAriaLabel={`${eventName} method bind`}
-                {...(onPatchEventMeta
-                  ? {
-                      onEnabledChange: (checked: boolean) => {
-                        onPatchEventMeta({ [eventName]: { enabled: checked } });
-                      },
-                    }
-                  : {})}
-                onMethodChange={(method) => {
-                  const methodName = method.trim();
-                  const nextChain = methodName ? [{ type: 'callMethod', name: methodName }] : [];
-                  onPatchEvents?.({ [eventName]: nextChain });
-                }}
-              />
-            ),
+            ({ eventName, Icon, description, methodValue, enabled }) => {
+              const assistCount = getComponentEventAssists(eventName).length;
+              return (
+                <EventSettingRow
+                  key={eventName}
+                  Icon={Icon}
+                  title={eventName}
+                  description={description}
+                  enabled={enabled}
+                  enabledAriaLabel={`${eventName} event handler ${t('pageEvents.enabled')}`}
+                  methodValue={methodValue}
+                  methods={availableMethods}
+                  methodAriaLabel={`${eventName} method bind`}
+                  assistCount={assistCount}
+                  assistAriaLabel={t('eventAssists.openForEvent', { event: eventName })}
+                  {...(assistCount > 0
+                    ? {
+                        onOpenAssist: () => setActiveAssistEventName(eventName),
+                      }
+                    : {})}
+                  {...(onPatchEventMeta
+                    ? {
+                        onEnabledChange: (checked: boolean) => {
+                          onPatchEventMeta({ [eventName]: { enabled: checked } });
+                        },
+                      }
+                    : {})}
+                  onMethodChange={(method) => {
+                    const methodName = method.trim();
+                    const nextChain = methodName ? [{ type: 'callMethod', name: methodName }] : [];
+                    onPatchEvents?.({ [eventName]: nextChain });
+                  }}
+                />
+              );
+            },
           )}
         </EventGroupBody>
       </EventSettingGroup>
+      <EventAssistDialog
+        eventName={activeAssistEventName}
+        assists={activeEventAssists}
+        onApply={applyComponentEventAssist}
+        onClose={() => setActiveAssistEventName(null)}
+      />
     </div>
   );
 }

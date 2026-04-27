@@ -3994,6 +3994,266 @@ describe('SetterPanel/Events watchers', () => {
     });
   });
 
+  it('空组件事件显示辅助入口并打开辅助弹框', async () => {
+    render(
+      <SetterPanel
+        activeTab="events"
+        selectedNode={{
+          id: 'button-1',
+          component: 'Button',
+          children: '按钮',
+          events: {},
+        }}
+        contract={buttonContract}
+        schema={createPageSchema()}
+        onPatchSchema={vi.fn()}
+        onPatchEvents={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '打开 onClick 辅助配置' }));
+
+    expect(await screen.findByTestId('event-assist-dialog')).toBeInTheDocument();
+    expect(screen.getByText('点击弹出对话框')).toBeInTheDocument();
+  });
+
+  it('Button onClick 辅助可创建 Modal、方法并绑定事件', async () => {
+    const onPatchSchema = vi.fn();
+    const onPatchEvents = vi.fn();
+
+    render(
+      <SetterPanel
+        activeTab="events"
+        selectedNode={{
+          id: 'button-1',
+          component: 'Button',
+          children: '按钮',
+          events: {},
+        }}
+        contract={buttonContract}
+        schema={createPageSchema()}
+        onPatchSchema={onPatchSchema}
+        onPatchEvents={onPatchEvents}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '打开 onClick 辅助配置' }));
+    fireEvent.click(await screen.findByRole('button', { name: /点击弹出对话框/ }));
+
+    const schemaPatch = onPatchSchema.mock.calls[0]?.[0] as Partial<PageSchema>;
+    expect(schemaPatch.dialogs?.[0]).toMatchObject({
+      id: 'buttonDialog',
+      component: 'Modal',
+      props: { title: '对话框' },
+      events: {
+        onCancel: [{ type: 'callMethod', name: 'closeButtonDialog' }],
+      },
+    });
+    expect(schemaPatch.methods?.openButtonDialog?.body).toEqual([
+      { type: 'modal', id: 'buttonDialog', open: true },
+    ]);
+    expect(schemaPatch.methods?.closeButtonDialog?.body).toEqual([
+      { type: 'modal', id: 'buttonDialog', open: false },
+    ]);
+    expect(onPatchEvents).toHaveBeenCalledWith({
+      onClick: [{ type: 'callMethod', name: 'openButtonDialog' }],
+    });
+  });
+
+  it('Button onClick 辅助可选择已有 Modal，不重复创建弹窗', async () => {
+    const onPatchSchema = vi.fn();
+    const onPatchEvents = vi.fn();
+    const schema: PageSchema = {
+      ...createPageSchema(),
+      dialogs: [
+        {
+          id: 'userDialog',
+          component: 'Modal',
+          props: { title: '用户详情' },
+        },
+      ],
+    };
+
+    render(
+      <SetterPanel
+        activeTab="events"
+        selectedNode={{
+          id: 'button-1',
+          component: 'Button',
+          children: '按钮',
+          events: {},
+        }}
+        contract={buttonContract}
+        schema={schema}
+        onPatchSchema={onPatchSchema}
+        onPatchEvents={onPatchEvents}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '打开 onClick 辅助配置' }));
+    fireEvent.click(await screen.findByRole('button', { name: /打开已有对话框：用户详情/ }));
+
+    const schemaPatch = onPatchSchema.mock.calls[0]?.[0] as Partial<PageSchema>;
+    expect(schemaPatch.dialogs).toBeUndefined();
+    expect(schemaPatch.methods?.openButtonDialog?.body).toEqual([
+      { type: 'modal', id: 'userDialog', open: true },
+    ]);
+    expect(onPatchEvents).toHaveBeenCalledWith({
+      onClick: [{ type: 'callMethod', name: 'openButtonDialog' }],
+    });
+  });
+
+  it('Table onChange 辅助生成分页筛选排序状态与事件参数映射', async () => {
+    const onPatchSchema = vi.fn();
+    const onPatchEvents = vi.fn();
+
+    render(
+      <SetterPanel
+        activeTab="events"
+        selectedNode={{
+          id: 'data-table',
+          component: 'Table',
+          events: {},
+        }}
+        contract={tableContract}
+        schema={createPageSchema()}
+        onPatchSchema={onPatchSchema}
+        onPatchEvents={onPatchEvents}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '打开 onChange 辅助配置' }));
+    fireEvent.click(await screen.findByRole('button', { name: /同步分页\/筛选\/排序/ }));
+
+    const schemaPatch = onPatchSchema.mock.calls[0]?.[0] as Partial<PageSchema>;
+    expect(schemaPatch.state?.dataTableData?.default).toMatchObject({
+      pageDesc: { pageNo: 1, pageSize: 10, totalRows: 0 },
+      filters: {},
+      sorter: {},
+    });
+    expect(schemaPatch.methods?.handleDataTableChange?.params).toEqual([
+      'pagination',
+      'filters',
+      'sorter',
+    ]);
+    expect(onPatchEvents).toHaveBeenCalledWith({
+      onChange: [
+        {
+          type: 'callMethod',
+          name: 'handleDataTableChange',
+          params: {
+            pagination: '{{ event[0] }}',
+            filters: '{{ event[1] }}',
+            sorter: '{{ event[2] }}',
+          },
+        },
+      ],
+    });
+  });
+
+  it('Table rowSelection.onChange 辅助生成选中行状态并合并 rowSelection', async () => {
+    const onPatchSchema = vi.fn();
+    const onPatchProps = vi.fn();
+    const onPatchEvents = vi.fn();
+
+    render(
+      <SetterPanel
+        activeTab="events"
+        selectedNode={{
+          id: 'data-table',
+          component: 'Table',
+          props: {
+            rowSelection: {
+              preserveSelectedRowKeys: true,
+            },
+          },
+          events: {},
+        }}
+        contract={tableContract}
+        schema={createPageSchema()}
+        onPatchSchema={onPatchSchema}
+        onPatchProps={onPatchProps}
+        onPatchEvents={onPatchEvents}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '打开 rowSelection.onChange 辅助配置' }));
+    fireEvent.click(await screen.findByRole('button', { name: /保存选中行/ }));
+
+    const schemaPatch = onPatchSchema.mock.calls[0]?.[0] as Partial<PageSchema>;
+    expect(schemaPatch.state?.dataTableSelection?.default).toEqual({
+      selectedRowKeys: [],
+      selectedRows: [],
+    });
+    expect(schemaPatch.methods?.handleDataTableSelectionChange?.params).toEqual([
+      'selectedRowKeys',
+      'selectedRows',
+      'info',
+    ]);
+    expect(onPatchProps).toHaveBeenCalledWith({
+      rowSelection: {
+        preserveSelectedRowKeys: true,
+        type: 'checkbox',
+        selectedRowKeys: '{{ state.dataTableSelection.selectedRowKeys }}',
+      },
+    });
+    expect(onPatchEvents).toHaveBeenCalledWith({
+      'rowSelection.onChange': [
+        {
+          type: 'callMethod',
+          name: 'handleDataTableSelectionChange',
+          params: {
+            selectedRowKeys: '{{ event[0] }}',
+            selectedRows: '{{ event[1] }}',
+            info: '{{ event[2] }}',
+          },
+        },
+      ],
+    });
+  });
+
+  it('Modal 关闭事件辅助生成关闭当前弹窗的方法', async () => {
+    const onPatchSchema = vi.fn();
+    const onPatchEvents = vi.fn();
+    const contract: ComponentContract = {
+      componentType: 'Modal',
+      version: '1.0.0',
+      props: {},
+      events: {
+        onCancel: { params: [] },
+      },
+    };
+
+    render(
+      <SetterPanel
+        activeTab="events"
+        selectedNode={{
+          id: 'userDialog',
+          component: 'Modal',
+          props: { title: '用户详情' },
+          events: {},
+        }}
+        contract={contract}
+        schema={createPageSchema()}
+        onPatchSchema={onPatchSchema}
+        onPatchEvents={onPatchEvents}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '打开 onCancel 辅助配置' }));
+    fireEvent.click(await screen.findByRole('button', { name: /关闭当前对话框/ }));
+
+    const schemaPatch = onPatchSchema.mock.calls[0]?.[0] as Partial<PageSchema>;
+    const methodName = Object.keys(schemaPatch.methods ?? {}).find((name) => name !== 'query');
+    expect(methodName).toBeTruthy();
+    expect(schemaPatch.methods?.[methodName!]?.body).toEqual([
+      { type: 'modal', id: 'userDialog', open: false },
+    ]);
+    expect(onPatchEvents).toHaveBeenCalledWith({
+      onCancel: [{ type: 'callMethod', name: methodName }],
+    });
+  });
+
   it('组件事件启用开关写入 eventMeta 且不清空事件方法', async () => {
     const onPatchEvents = vi.fn();
     const onPatchEventMeta = vi.fn();
