@@ -140,7 +140,8 @@ export function objectListProp(
 
 /**
  * 键值对属性 设置，可以用一个表格设置键值对
- * 通过 keyLabel 和 valueLabel 配置表格 key / value 列头名称，value 默认支持常量、变量、模板。
+ * 通过 keyLabel 和 valueLabel 配置 key / value 标题，value 默认支持常量、变量、模板。
+ * mapTableLayout 默认为 horizontal，传 table 时使用表头布局。
  * @param description 描述
  * @param keyLabel key列的标签
  * @param valueLabel value列的标签
@@ -164,6 +165,7 @@ export function mapTableProp(
       keyLabel: setterOptions?.keyLabel ?? keyLabel,
       valueLabel: setterOptions?.valueLabel ?? valueLabel,
       valueKinds: setterOptions?.valueKinds ?? ['constant', 'variable', 'template'],
+      mapTableLayout: setterOptions?.mapTableLayout ?? 'horizontal',
     },
     ...propOptions,
   };

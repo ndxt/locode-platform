@@ -320,15 +320,26 @@ describe('gateway contracts align with backend templates', () => {
     expect(queryProps.isReturnPageInfo?.dependsOn).toEqual({ field: 'queryType', value: 'list' });
     expect(queryProps.isReturnPageInfo?.default).toBe(true);
     expect(queryProps.isReturnPageInfo?.resetOnHidden).toBe('default');
-    expect(queryProps.mapTableExample?.setter).toEqual(
+    expect(queryProps.mapTableHorizontalExample?.setter).toEqual(
       expect.objectContaining({
         type: 'mapTable',
         keyLabel: '参数名',
         valueLabel: '参数值',
         valueKinds: ['constant', 'variable', 'template'],
+        mapTableLayout: 'horizontal',
       }),
     );
-    expect(queryProps.mapTableExample?.default).toEqual({});
+    expect(queryProps.mapTableHorizontalExample?.default).toEqual({});
+    expect(queryProps.mapTableTableExample?.setter).toEqual(
+      expect.objectContaining({
+        type: 'mapTable',
+        keyLabel: '参数名',
+        valueLabel: '参数值',
+        valueKinds: ['constant', 'variable', 'template'],
+        mapTableLayout: 'table',
+      }),
+    );
+    expect(queryProps.mapTableTableExample?.default).toEqual({});
 
     const sqlQueryProps = contractPropsToRecord(getGatewayContractByKind('sql-query')?.props);
     expect(sqlQueryProps.offlineFile?.dependsOn).toEqual({

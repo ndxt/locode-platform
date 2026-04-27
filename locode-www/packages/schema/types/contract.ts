@@ -98,6 +98,7 @@ export interface ContractPropSetterConfig {
   separator?: string;
   keyLabel?: string;
   valueLabel?: string;
+  mapTableLayout?: 'horizontal' | 'table';
 }
 
 export type ContractPropConditionOperator =

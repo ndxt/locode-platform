@@ -1815,6 +1815,74 @@ describe('SetterPanel/Props contract-driven controls', () => {
     });
   });
 
+  it('mapTable setter 支持表格布局', () => {
+    const onPatchProps = vi.fn();
+    const contract: ComponentContract = {
+      componentType: 'Gateway.Append',
+      version: '1.0.0',
+      props: defineContractProps({
+        fieldMap: {
+          type: 'object',
+          default: {},
+          setter: {
+            type: 'mapTable',
+            keyLabel: '字段名',
+            valueLabel: '字段值',
+            mapTableLayout: 'table',
+          },
+        },
+      }),
+    };
+    function Host() {
+      const [selectedNode, setSelectedNode] = useState<SchemaNode>({
+        id: 'gateway-append-3',
+        component: 'Gateway.Append',
+        props: { fieldMap: {} },
+      });
+      return (
+        <SetterPanel
+          selectedNode={selectedNode}
+          contract={contract}
+          onPatchProps={(patch) => {
+            onPatchProps(patch);
+            setSelectedNode((prev) => ({
+              ...prev,
+              props: {
+                ...(prev.props ?? {}),
+                ...patch,
+              },
+            }));
+          }}
+          activeTab="props"
+        />
+      );
+    }
+
+    render(<Host />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'fieldMap-add' }));
+    expect(screen.getByText('字段名')).toBeInTheDocument();
+    expect(screen.getByText('字段值')).toBeInTheDocument();
+    fireEvent.change(screen.getByRole('textbox', { name: 'fieldMap-0-key' }), { target: { value: 'name' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'fieldMap-0-value' }), { target: { value: '张三' } });
+
+    expect(onPatchProps).toHaveBeenLastCalledWith({
+      fieldMap: { name: '张三' },
+    });
+
+    fireEvent.mouseEnter(screen.getByRole('textbox', { name: 'fieldMap-0-key' }).closest('.group')!);
+    fireEvent.change(screen.getByRole('combobox', { name: 'fieldMap-0-value-kind' }), { target: { value: 'template' } });
+
+    expect(onPatchProps).toHaveBeenLastCalledWith({
+      fieldMap: {
+        name: {
+          __type__: 'template',
+          value: '张三',
+        },
+      },
+    });
+  });
+
   it('stringList setter 可编辑字符串数组', () => {
     const onPatchProps = vi.fn();
     const contract: ComponentContract = {

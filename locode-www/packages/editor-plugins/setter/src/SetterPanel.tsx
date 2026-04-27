@@ -1185,6 +1185,7 @@ function normalizeStringArray(value: unknown): string[] {
 }
 
 type MapTableValueKind = 'constant' | 'template' | 'variable';
+type MapTableLayout = 'horizontal' | 'table';
 
 interface MapTableEntry {
   key: string;
@@ -1267,6 +1268,10 @@ function resolveMapTableValueKinds(
     || kind === 'template'
   ));
   return supportedKinds.length > 0 ? Array.from(new Set(supportedKinds)) : ['constant'];
+}
+
+function resolveMapTableLayout(setter: ContractPropSetterConfig | undefined): MapTableLayout {
+  return setter?.mapTableLayout === 'table' ? 'table' : 'horizontal';
 }
 
 function resolveStructuredDraftValue(value: unknown, fallback: unknown): string {
@@ -2017,6 +2022,7 @@ function MapTableField({
   const setter = normalizeSetterConfig(propMeta);
   const entries = normalizeMapEntries(value ?? propMeta.default);
   const supportedValueKinds = useMemo(() => resolveMapTableValueKinds(setter), [setter]);
+  const layout = resolveMapTableLayout(setter);
   const showValueKindSelector = supportedValueKinds.length > 1;
   const keyTitle = setter?.keyLabel?.trim() || 'key';
   const valueTitle = setter?.valueLabel?.trim() || 'value';
@@ -2084,11 +2090,26 @@ function MapTableField({
             No mappings
           </div>
         ) : null}
-        <div className="flex flex-col gap-2">
+        <div className={layout === 'table' ? 'overflow-hidden rounded border border-border-ide bg-bg-sidebar' : 'flex flex-col gap-2'}>
+          {layout === 'table' && entries.length > 0 ? (
+            <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1fr)] border-b border-border-ide bg-bg-activity-bar text-text-secondary">
+              <div className="border-r border-border-ide px-2 py-1 !text-[12px]" title={keyTitle}>
+                {keyTitle}
+              </div>
+              <div className="px-2 py-1 !text-[12px]" title={valueTitle}>
+                {valueTitle}
+              </div>
+            </div>
+          ) : null}
           {entries.map((entry, index) => (
             <div
               key={buildStructuredFieldId(propKey, index)}
-              className="group relative rounded border border-border-ide bg-bg-sidebar p-2"
+              className={[
+                'group relative bg-bg-sidebar',
+                layout === 'table'
+                  ? 'border-b border-border-ide last:border-b-0'
+                  : 'rounded border border-border-ide p-2',
+              ].join(' ')}
               onMouseEnter={() => setHoveredEntryIndex(index)}
               onMouseLeave={() => setHoveredEntryIndex((current) => (current === index ? undefined : current))}
               onFocus={() => setFocusedEntryIndex(index)}
@@ -2099,32 +2120,117 @@ function MapTableField({
               }}
             >
               <div className="flex min-w-0 flex-col gap-2">
-                <div className="flex min-w-0 overflow-hidden rounded border border-border-ide bg-bg-canvas focus-within:border-primary/70 focus-within:ring-1 focus-within:ring-primary/20">
-                  <span className="flex w-[72px] shrink-0 items-center border-r border-border-ide bg-bg-activity-bar px-2 !text-[12px] text-text-secondary">
-                    {keyTitle}
-                  </span>
-                  <input
-                    aria-label={buildStructuredFieldId(propKey, index, 'key')}
-                    className="h-[30px] min-w-0 flex-1 bg-transparent px-2 py-1 !text-[12px] text-text-primary outline-none placeholder:!text-[12px]"
-                    style={{ fontSize: 12, lineHeight: '18px' }}
-                    value={entry.key}
-                    disabled={readOnly}
-                    placeholder={keyTitle}
-                    onChange={(event) => {
-                      const nextEntries = entries.map((current, itemIndex) => itemIndex === index ? {
-                        ...current,
-                        key: event.target.value,
-                      } : current);
-                      setPendingDeleteIndex(undefined);
-                      commitEntries(nextEntries);
-                    }}
-                  />
-                </div>
-                <div className="flex min-w-0 overflow-hidden rounded border border-border-ide bg-bg-canvas focus-within:border-primary/70 focus-within:ring-1 focus-within:ring-primary/20">
-                  <span className="flex w-[72px] shrink-0 items-center border-r border-border-ide bg-bg-activity-bar px-2 !text-[12px] text-text-secondary">
-                    {valueTitle}
-                  </span>
-                  <div className="min-w-0 flex-1">
+                {layout === 'table' ? (
+                  <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_minmax(0,1fr)]">
+                    <input
+                      aria-label={buildStructuredFieldId(propKey, index, 'key')}
+                      className="h-[32px] min-w-0 border-0 border-r border-border-ide bg-transparent px-2 py-1 !text-[12px] text-text-primary outline-none placeholder:!text-[12px] focus:bg-bg-canvas"
+                      style={{ fontSize: 12, lineHeight: '18px' }}
+                      value={entry.key}
+                      disabled={readOnly}
+                      placeholder={keyTitle}
+                      onChange={(event) => {
+                        const nextEntries = entries.map((current, itemIndex) => itemIndex === index ? {
+                          ...current,
+                          key: event.target.value,
+                        } : current);
+                        setPendingDeleteIndex(undefined);
+                        commitEntries(nextEntries);
+                      }}
+                    />
+                    <div className="min-w-0">
+                      {entry.kind === 'constant' ? (
+                        <input
+                          aria-label={buildStructuredFieldId(propKey, index, 'value')}
+                          className="h-[32px] w-full min-w-0 bg-transparent px-2 py-1 !text-[12px] text-text-primary outline-none placeholder:!text-[12px] focus:bg-bg-canvas"
+                          style={{ fontSize: 12, lineHeight: '18px' }}
+                          value={entry.rawValue}
+                          disabled={readOnly}
+                          placeholder={valueTitle}
+                          onChange={(event) => {
+                            const nextEntries = entries.map((current, itemIndex) => itemIndex === index ? {
+                              ...current,
+                              rawValue: event.target.value,
+                            } : current);
+                            setPendingDeleteIndex(undefined);
+                            commitEntries(nextEntries);
+                          }}
+                        />
+                      ) : null}
+                      {entry.kind === 'template' ? (
+                        <ExpressionInput
+                          value={entry.rawValue}
+                          ariaLabel={buildStructuredFieldId(propKey, index, 'value')}
+                          schema={schema}
+                          singleLine={true}
+                          disabled={readOnly}
+                          onChange={(text) => {
+                            const nextEntries = entries.map((current, itemIndex) => itemIndex === index ? {
+                              ...current,
+                              rawValue: text,
+                            } : current);
+                            setPendingDeleteIndex(undefined);
+                            commitEntries(nextEntries);
+                          }}
+                          className="w-full min-w-0 !border-0 !bg-transparent !text-[12px] !shadow-none [&_.expression-editor__editable]:min-h-[32px] [&_.expression-editor__editable]:max-h-[32px] [&_.expression-editor__editable]:px-2 [&_.expression-editor__editable]:py-1 [&_.expression-editor__editable]:!text-[12px] [&_.expression-editor__editable_*]:!text-[12px] [&_.expression-editor__placeholder]:px-2 [&_.expression-editor__placeholder]:py-1 [&_.expression-editor__placeholder]:!text-[12px]"
+                        />
+                      ) : null}
+                      {entry.kind === 'variable' ? (
+                        <VariableSelectInput
+                          mode="single"
+                          schema={undefined}
+                          externalOptions={normalizeTypedValueVariableOptions(variableOptions, entry.rawValue)}
+                          value={entry.rawValue}
+                          placeholder={setter?.placeholder ?? t('typedValue.variablePlaceholder')}
+                          ariaLabel={buildStructuredFieldId(propKey, index, 'value')}
+                          allowedCategories={['gateway']}
+                          allowMissingSelections={Boolean(setter?.allowCustomVariable)}
+                          showTypeHint={false}
+                          mapOptionToValue={(option) => option.rawValue ?? option.path}
+                          mapOptionToLabel={(option) => option.label ?? option.rawValue ?? option.path}
+                          disabled={readOnly}
+                          className="[&_.var-select__shell]:!min-h-[32px] [&_.var-select__shell]:!border-0 [&_.var-select__shell]:!bg-transparent [&_.var-select__shell]:!text-[12px] [&_.var-select__shell]:!shadow-none [&_.var-select__shell]:!rounded-none [&_.var-select__input]:!text-[12px] [&_.var-select__tag]:!text-[12px] [&_.var-select__tag-text]:!text-[12px]"
+                          inputClassName="!text-[12px] placeholder:!text-[12px]"
+                          onChange={(nextValue) => {
+                            const nextEntries = entries.map((current, itemIndex) => itemIndex === index ? {
+                              ...current,
+                              rawValue: nextValue,
+                            } : current);
+                            setPendingDeleteIndex(undefined);
+                            commitEntries(nextEntries);
+                          }}
+                        />
+                      ) : null}
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <div className="flex min-w-0 overflow-hidden rounded border border-border-ide bg-bg-canvas focus-within:border-primary/70 focus-within:ring-1 focus-within:ring-primary/20">
+                      <span className="flex w-[72px] shrink-0 items-center border-r border-border-ide bg-bg-activity-bar px-2 !text-[12px] text-text-secondary">
+                        {keyTitle}
+                      </span>
+                      <input
+                        aria-label={buildStructuredFieldId(propKey, index, 'key')}
+                        className="h-[30px] min-w-0 flex-1 bg-transparent px-2 py-1 !text-[12px] text-text-primary outline-none placeholder:!text-[12px]"
+                        style={{ fontSize: 12, lineHeight: '18px' }}
+                        value={entry.key}
+                        disabled={readOnly}
+                        placeholder={keyTitle}
+                        onChange={(event) => {
+                          const nextEntries = entries.map((current, itemIndex) => itemIndex === index ? {
+                            ...current,
+                            key: event.target.value,
+                          } : current);
+                          setPendingDeleteIndex(undefined);
+                          commitEntries(nextEntries);
+                        }}
+                      />
+                    </div>
+                    <div className="flex min-w-0 overflow-hidden rounded border border-border-ide bg-bg-canvas focus-within:border-primary/70 focus-within:ring-1 focus-within:ring-primary/20">
+                      <span className="flex w-[72px] shrink-0 items-center border-r border-border-ide bg-bg-activity-bar px-2 !text-[12px] text-text-secondary">
+                        {valueTitle}
+                      </span>
+                      <div className="min-w-0 flex-1">
                     {entry.kind === 'constant' ? (
                       <input
                         aria-label={buildStructuredFieldId(propKey, index, 'value')}
@@ -2187,8 +2293,10 @@ function MapTableField({
                         }}
                       />
                     ) : null}
-                  </div>
-                </div>
+                      </div>
+                    </div>
+                  </>
+                )}
               </div>
               {(hoveredEntryIndex === index || focusedEntryIndex === index || pendingDeleteIndex === index) ? (
                 <div
