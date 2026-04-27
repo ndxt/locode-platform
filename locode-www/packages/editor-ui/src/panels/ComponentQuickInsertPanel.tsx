@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowLeft, Check, ChevronDown, Database, Search, Table2 } from 'lucide-react';
+import { ArrowLeft, BrainCircuit, Check, ChevronDown, Search, Table2 } from 'lucide-react';
 import type {
   ComponentContract,
   ContextValueSchema,
@@ -11,6 +11,16 @@ import { useTranslation } from '@shenbi/i18n';
 import { getHostCommandExecute, isContextValueSchema } from './ContextMetadataSchemaPicker';
 import { PalettePanel } from './PalettePanel';
 import { buildPagePaletteAssets } from './page-palette-assets';
+import {
+  buildPaletteGroupsFromAssetGroups,
+  type PaletteGroup,
+  type PaletteItem,
+} from './palette-model';
+import {
+  COMPONENT_USAGE_CHANGED_EVENT,
+  readComponentUsageStats,
+  type ComponentUsageStats,
+} from './component-usage';
 import {
   createTableQuickInsertPreview,
   type TableQuickInsertPreview,
@@ -32,6 +42,9 @@ export interface ComponentQuickInsertPanelProps {
 }
 
 type PanelMode = 'search' | ComponentQuickInsertPresetPanelMode;
+
+const FREQUENT_GROUP_ID = 'quick-insert-frequent';
+const FREQUENT_COMPONENT_LIMIT = 10;
 
 interface QuickInsertSelectOption {
   value: string;
@@ -705,6 +718,74 @@ function PreviewRow({ label, value }: { label: string; value: string }) {
   );
 }
 
+function flattenPaletteItems(groups: PaletteGroup[]): PaletteItem[] {
+  const itemMap = new Map<string, PaletteItem>();
+  const visitItem = (item: PaletteItem) => {
+    if (!itemMap.has(item.type)) {
+      itemMap.set(item.type, item);
+    }
+    item.children?.forEach(visitItem);
+  };
+  groups.forEach((group) => group.items.forEach(visitItem));
+  return Array.from(itemMap.values());
+}
+
+function getFrequentItems(items: PaletteItem[], stats: ComponentUsageStats): PaletteItem[] {
+  const itemByType = new Map(items.map((item) => [item.type, item]));
+  return Object.entries(stats)
+    .map(([componentType, usage]) => {
+      const item = itemByType.get(componentType);
+      return item ? { item, usage } : undefined;
+    })
+    .filter((entry): entry is { item: PaletteItem; usage: { count: number; lastUsedAt: number } } =>
+      Boolean(entry),
+    )
+    .sort((left, right) => {
+      if (right.usage.count !== left.usage.count) {
+        return right.usage.count - left.usage.count;
+      }
+      return right.usage.lastUsedAt - left.usage.lastUsedAt;
+    })
+    .slice(0, FREQUENT_COMPONENT_LIMIT)
+    .map(({ item }) => item);
+}
+
+function getAltDigitIndex(event: KeyboardEvent): number | undefined {
+  if (/^[1-9]$/.test(event.key)) {
+    return Number(event.key) - 1;
+  }
+  if (event.key === '0') {
+    return 9;
+  }
+  const digitMatch = /^Digit([0-9])$/.exec(event.code);
+  const numpadMatch = /^Numpad([0-9])$/.exec(event.code);
+  const digit = digitMatch?.[1] ?? numpadMatch?.[1];
+  if (!digit) {
+    return undefined;
+  }
+  return digit === '0' ? 9 : Number(digit) - 1;
+}
+
+function isAltKeyEvent(event: KeyboardEvent): boolean {
+  return event.key === 'Alt' || event.code === 'AltLeft' || event.code === 'AltRight';
+}
+
+function useComponentUsageStats(): ComponentUsageStats {
+  const [stats, setStats] = React.useState<ComponentUsageStats>(() => readComponentUsageStats());
+
+  React.useEffect(() => {
+    const syncStats = () => setStats(readComponentUsageStats());
+    window.addEventListener(COMPONENT_USAGE_CHANGED_EVENT, syncStats);
+    window.addEventListener('storage', syncStats);
+    return () => {
+      window.removeEventListener(COMPONENT_USAGE_CHANGED_EVENT, syncStats);
+      window.removeEventListener('storage', syncStats);
+    };
+  }, []);
+
+  return stats;
+}
+
 export function ComponentQuickInsertPanel({
   contracts = [],
   pageSchema,
@@ -716,6 +797,8 @@ export function ComponentQuickInsertPanel({
   const { t } = useTranslation('editorUi');
   const [mode, setMode] = React.useState<PanelMode>('search');
   const [searchTerm, setSearchTerm] = React.useState('');
+  const [altPressed, setAltPressed] = React.useState(false);
+  const usageStats = useComponentUsageStats();
   const assetGroups = React.useMemo(
     () =>
       buildPagePaletteAssets(
@@ -724,10 +807,48 @@ export function ComponentQuickInsertPanel({
       ),
     [contracts, t],
   );
-  const hasPresetContract = React.useMemo(
-    () =>
-      contracts.some((contract) => getComponentQuickInsertPresetPanelMode(contract.componentType)),
-    [contracts],
+  const quickInsertGroups = React.useMemo(
+    () => buildPaletteGroupsFromAssetGroups(assetGroups, 'quick-insert'),
+    [assetGroups],
+  );
+  const allPaletteItems = React.useMemo(
+    () => flattenPaletteItems(quickInsertGroups),
+    [quickInsertGroups],
+  );
+  const frequentItems = React.useMemo(
+    () => getFrequentItems(allPaletteItems, usageStats),
+    [allPaletteItems, usageStats],
+  );
+  const paletteGroups = React.useMemo<PaletteGroup[]>(() => {
+    if (frequentItems.length === 0) {
+      return quickInsertGroups;
+    }
+    return [
+      {
+        id: FREQUENT_GROUP_ID,
+        name: String(t('quickInsert.frequent')),
+        items: frequentItems,
+      },
+      ...quickInsertGroups,
+    ];
+  }, [frequentItems, quickInsertGroups, t]);
+  const canUsePreset = Boolean(pageSchema && onInsertPreset);
+  const hasSmartPreset = React.useCallback(
+    (componentType: string) =>
+      canUsePreset && Boolean(getComponentQuickInsertPresetPanelMode(componentType)),
+    [canUsePreset],
+  );
+  const handleInsertPayload = React.useCallback(
+    (payload: { type: string }) => {
+      const presetMode = getComponentQuickInsertPresetPanelMode(payload.type);
+      if (presetMode && pageSchema && onInsertPreset) {
+        setMode(presetMode);
+        return;
+      }
+      onInsert?.(payload.type);
+      onClose();
+    },
+    [onClose, onInsert, onInsertPreset, pageSchema],
   );
 
   React.useEffect(() => {
@@ -743,6 +864,71 @@ export function ComponentQuickInsertPanel({
       document.removeEventListener('keydown', handleKeyDown, true);
     };
   }, [onClose]);
+
+  React.useEffect(() => {
+    const isAltActive = (
+      event: KeyboardEvent | MouseEvent | PointerEvent,
+      includeAltKeyName = false,
+    ) =>
+      (typeof event.getModifierState === 'function' && event.getModifierState('Alt')) ||
+      event.altKey ||
+      (includeAltKeyName && 'key' in event && event.key === 'Alt');
+    const syncAltPressed = (
+      event: KeyboardEvent | MouseEvent | PointerEvent,
+      includeAltKeyName = false,
+    ) => {
+      setAltPressed(isAltActive(event, includeAltKeyName));
+    };
+    const handleKeyDown = (event: KeyboardEvent) => {
+      syncAltPressed(event, true);
+      if (mode !== 'search' || !isAltActive(event, true)) {
+        return;
+      }
+      const index = getAltDigitIndex(event);
+      if (index === undefined) {
+        return;
+      }
+      const item = frequentItems[index];
+      if (!item) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      if (event.repeat) {
+        return;
+      }
+      handleInsertPayload(item.dragPayload);
+    };
+    const handleKeyUp = (event: KeyboardEvent) => {
+      if (isAltKeyEvent(event)) {
+        setAltPressed(false);
+        return;
+      }
+      syncAltPressed(event);
+    };
+    const handleBlur = () => setAltPressed(false);
+    const handleVisibilityChange = () => {
+      if (document.visibilityState !== 'visible') {
+        setAltPressed(false);
+      }
+    };
+    document.addEventListener('keydown', handleKeyDown, true);
+    document.addEventListener('keyup', handleKeyUp, true);
+    document.addEventListener('pointermove', syncAltPressed, true);
+    document.addEventListener('mousemove', syncAltPressed, true);
+    window.addEventListener('keyup', handleKeyUp, true);
+    window.addEventListener('blur', handleBlur);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown, true);
+      document.removeEventListener('keyup', handleKeyUp, true);
+      document.removeEventListener('pointermove', syncAltPressed, true);
+      document.removeEventListener('mousemove', syncAltPressed, true);
+      window.removeEventListener('keyup', handleKeyUp, true);
+      window.removeEventListener('blur', handleBlur);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [frequentItems, handleInsertPayload, mode]);
 
   return (
     <div
@@ -763,7 +949,7 @@ export function ComponentQuickInsertPanel({
       ) : (
         <div className="relative h-full">
           <PalettePanel
-            assetGroups={assetGroups}
+            groups={paletteGroups}
             layout="grid"
             insertKind="quick-insert"
             variant="overlay"
@@ -772,23 +958,24 @@ export function ComponentQuickInsertPanel({
             searchTerm={searchTerm}
             searchInputTestId="component-quick-insert-search"
             onSearchTermChange={setSearchTerm}
-            onInsert={(payload) => {
-              const presetMode = getComponentQuickInsertPresetPanelMode(payload.type);
-              if (presetMode && pageSchema && onInsertPreset) {
-                setMode(presetMode);
-                return;
-              }
-              onInsert?.(payload.type);
-              onClose();
-            }}
+            getItemBadge={(item) =>
+              hasSmartPreset(item.type) ? (
+                <BrainCircuit
+                  size={10}
+                  strokeWidth={2}
+                  aria-label={String(t('quickInsert.smartPreset'))}
+                />
+              ) : null
+            }
+            getItemShortcutLabel={(_item, group, index) =>
+              altPressed && group.id === FREQUENT_GROUP_ID && index < FREQUENT_COMPONENT_LIMIT
+                ? index === 9
+                  ? '0'
+                  : String(index + 1)
+                : undefined
+            }
+            onInsert={handleInsertPayload}
           />
-          {pageSchema && onInsertPreset && hasPresetContract ? (
-            <div className="pointer-events-none absolute right-3 top-3 flex items-center gap-1 rounded border border-border-ide bg-bg-sidebar/90 px-2 py-1 text-[10px] text-text-secondary shadow-sm">
-              <Database size={11} />
-              <Check size={11} />
-              <span>{t('quickInsert.tableConfig.presetHint')}</span>
-            </div>
-          ) : null}
         </div>
       )}
     </div>

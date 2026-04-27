@@ -6,6 +6,8 @@
     "placeholder": "Search components..."
   },
   "quickInsert": {
+    "frequent": "Frequent",
+    "smartPreset": "Smart setup",
     "tableConfig": {
       "title": "Configure Table",
       "subtitle": "Choose metadata and generate table bindings",

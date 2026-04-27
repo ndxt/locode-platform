@@ -6,6 +6,8 @@
     "placeholder": "搜索组件..."
   },
   "quickInsert": {
+    "frequent": "常用",
+    "smartPreset": "智能配置",
     "tableConfig": {
       "title": "配置表格",
       "subtitle": "选择元数据并生成表格绑定",

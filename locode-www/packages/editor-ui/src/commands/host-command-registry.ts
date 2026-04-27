@@ -99,7 +99,7 @@ export function createHostCommandRegistry(options: HostCommandRegistryOptions): 
           aliases: ['quick insert component', 'insert component'],
           keywords: ['component', 'insert', 'quick', 'palette'],
           description: 'Open the component quick insert panel.',
-          shortcut: 'Shift+N',
+          shortcut: 'Alt+N',
           when: 'editorFocused && !inputFocused',
           priority: 90,
           execute: () => {

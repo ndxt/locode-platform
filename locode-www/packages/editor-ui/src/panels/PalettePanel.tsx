@@ -41,6 +41,10 @@ export interface PalettePanelProps {
   onInsert?: ((payload: PaletteDragPayload, item: PaletteItem) => void) | undefined;
   onStartDrag?: ((payload: PaletteDragPayload, item: PaletteItem) => void) | undefined;
   onEndDrag?: (() => void) | undefined;
+  getItemBadge?: ((item: PaletteItem) => React.ReactNode) | undefined;
+  getItemShortcutLabel?:
+    | ((item: PaletteItem, group: PaletteGroup, index: number) => string | undefined)
+    | undefined;
 }
 
 export function beginPaletteDrag(
@@ -260,6 +264,8 @@ function PaletteDocTooltip({
 const GridPaletteItem = React.memo(function GridPaletteItem({
   item,
   active,
+  badge,
+  shortcutLabel,
   onInsert,
   onStartDrag,
   onEndDrag,
@@ -269,6 +275,8 @@ const GridPaletteItem = React.memo(function GridPaletteItem({
 }: {
   item: PaletteItem;
   active: boolean;
+  badge?: React.ReactNode;
+  shortcutLabel?: string | undefined;
   onInsert?: ((payload: PaletteDragPayload, item: PaletteItem) => void) | undefined;
   onStartDrag?: ((payload: PaletteDragPayload, item: PaletteItem) => void) | undefined;
   onEndDrag?: (() => void) | undefined;
@@ -282,6 +290,11 @@ const GridPaletteItem = React.memo(function GridPaletteItem({
       onMouseEnter={(event) => onMouseEnter(event, item)}
       onMouseLeave={onMouseLeave}
     >
+      {shortcutLabel ? (
+        <span className="pointer-events-none absolute left-1.5 top-1.5 z-10 flex size-5 items-center justify-center rounded border border-primary/35 bg-primary text-[11px] font-semibold leading-none text-white shadow-sm">
+          {shortcutLabel}
+        </span>
+      ) : null}
       <div
         draggable={dragEnabled && item.draggable !== false}
         onDragStart={(event) => {
@@ -305,11 +318,16 @@ const GridPaletteItem = React.memo(function GridPaletteItem({
         } ${canInsertItem(item) ? 'cursor-pointer active:scale-95' : 'cursor-default'}`}
       >
         <div
-          className={`transition-colors mb-2 ${
+          className={`relative transition-colors mb-2 ${
             active ? 'text-primary' : 'text-text-secondary group-hover/card:text-text-primary'
           }`}
         >
           {renderPaletteIcon(item.icon)}
+          {badge ? (
+            <span className="pointer-events-none absolute -right-2 -top-2 flex size-4 items-center justify-center rounded-full border border-primary/25 bg-bg-sidebar text-primary shadow-sm">
+              {badge}
+            </span>
+          ) : null}
         </div>
         <span
           className={`text-[11px] text-center leading-tight line-clamp-2 break-words w-full px-0.5 transition-colors ${
@@ -337,12 +355,14 @@ const GridPaletteItem = React.memo(function GridPaletteItem({
 
 const ListPaletteItem = React.memo(function ListPaletteItem({
   item,
+  badge,
   onInsert,
   onStartDrag,
   onEndDrag,
   dragEnabled,
 }: {
   item: PaletteItem;
+  badge?: React.ReactNode;
   onInsert?: ((payload: PaletteDragPayload, item: PaletteItem) => void) | undefined;
   onStartDrag?: ((payload: PaletteDragPayload, item: PaletteItem) => void) | undefined;
   onEndDrag?: (() => void) | undefined;
@@ -374,10 +394,15 @@ const ListPaletteItem = React.memo(function ListPaletteItem({
       }`}
     >
       <div
-        className="flex items-center justify-center w-9 h-9 rounded-lg shrink-0 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]"
+        className="relative flex items-center justify-center w-9 h-9 rounded-lg shrink-0 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]"
         style={{ backgroundColor: iconBg }}
       >
         {renderPaletteIcon(item.icon, 16)}
+        {badge ? (
+          <span className="pointer-events-none absolute -right-1 -top-1 flex size-4 items-center justify-center rounded-full border border-primary/25 bg-bg-sidebar text-primary shadow-sm">
+            {badge}
+          </span>
+        ) : null}
       </div>
       <div className="min-w-0 flex-1 flex flex-col gap-0.5">
         <span className="text-[13px] font-medium text-text-primary truncate">{item.name}</span>
@@ -404,6 +429,8 @@ function PalettePanelBase({
   onInsert,
   onStartDrag,
   onEndDrag,
+  getItemBadge,
+  getItemShortcutLabel,
 }: PalettePanelProps) {
   const { t } = useTranslation('editorUi');
   const [uncontrolledSearchTerm, setUncontrolledSearchTerm] = useState('');
@@ -564,12 +591,14 @@ function PalettePanelBase({
                   : 'flex flex-col gap-1.5'
               }
             >
-              {group.items.map((item) =>
+              {group.items.map((item, index) =>
                 layout === 'grid' ? (
                   <GridPaletteItem
                     key={item.id}
                     item={item}
                     active={activeParent?.id === item.id}
+                    badge={getItemBadge?.(item)}
+                    shortcutLabel={getItemShortcutLabel?.(item, group, index)}
                     onInsert={onInsert}
                     onStartDrag={onStartDrag}
                     onEndDrag={onEndDrag}
@@ -581,6 +610,7 @@ function PalettePanelBase({
                   <ListPaletteItem
                     key={item.id}
                     item={item}
+                    badge={getItemBadge?.(item)}
                     onInsert={onInsert}
                     onStartDrag={onStartDrag}
                     onEndDrag={onEndDrag}

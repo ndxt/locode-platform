@@ -84,6 +84,7 @@ import { NewProjectWizard, type ProjectCategory } from './NewProjectWizard';
 import { SchemaJsonViewer } from './SchemaJsonViewer';
 import { resolvePublicAssetCssUrl } from './publicAssetUrl';
 import { ComponentQuickInsertPanel } from '../panels/ComponentQuickInsertPanel';
+import { recordComponentUsage } from '../panels/component-usage';
 
 interface AppShellProps {
   children: React.ReactNode;
@@ -1149,9 +1150,9 @@ export function AppShell({
       const isQuickInsertShortcut =
         !event.ctrlKey &&
         !event.metaKey &&
-        !event.altKey &&
-        event.shiftKey &&
-        event.key.toLowerCase() === 'n';
+        event.altKey &&
+        !event.shiftKey &&
+        (event.key.toLowerCase() === 'n' || event.code === 'KeyN');
       if (!isQuickInsertShortcut) {
         return;
       }
@@ -1350,6 +1351,27 @@ export function AppShell({
     }
     return undefined;
   }, [activeFileTab, resolvedPluginContext.document]);
+  const handleInsertComponentWithUsage = React.useCallback(
+    (componentType: string) => {
+      recordComponentUsage(componentType);
+      sidebarProps?.onInsertComponent?.(componentType);
+    },
+    [sidebarProps],
+  );
+  const handleInsertComponentPresetWithUsage = React.useCallback(
+    (request: Parameters<NonNullable<SidebarProps['onInsertComponentPreset']>>[0]) => {
+      recordComponentUsage(request.componentType);
+      sidebarProps?.onInsertComponentPreset?.(request);
+    },
+    [sidebarProps],
+  );
+  const handleSidebarStartDragComponentWithUsage = React.useCallback(
+    (componentType: string) => {
+      recordComponentUsage(componentType);
+      handleSidebarStartDragComponent(componentType);
+    },
+    [handleSidebarStartDragComponent],
+  );
 
   const panelRenderContext = React.useMemo(
     () => ({
@@ -1362,10 +1384,10 @@ export function AppShell({
       },
       commands: {
         ...(sidebarProps?.onInsertComponent
-          ? { onInsertComponent: sidebarProps.onInsertComponent }
+          ? { onInsertComponent: handleInsertComponentWithUsage }
           : {}),
         ...(sidebarProps?.onStartDragComponent
-          ? { onStartDragComponent: sidebarProps.onStartDragComponent }
+          ? { onStartDragComponent: handleSidebarStartDragComponentWithUsage }
           : {}),
         ...(sidebarProps?.onEndDragComponent
           ? { onEndDragComponent: sidebarProps.onEndDragComponent }
@@ -1381,11 +1403,11 @@ export function AppShell({
       resolvedPluginContext,
       sidebarProps?.contracts,
       sidebarProps?.fullTreeNodes,
+      handleInsertComponentWithUsage,
+      handleSidebarStartDragComponentWithUsage,
       sidebarProps?.onEndDragComponent,
       sidebarProps?.onEnterSubview,
-      sidebarProps?.onInsertComponent,
       sidebarProps?.onSelectNode,
-      sidebarProps?.onStartDragComponent,
       sidebarProps?.selectedNodeId,
       sidebarProps?.treeNodes,
       pagePanelOpenMethodRequest,
@@ -1421,7 +1443,6 @@ export function AppShell({
     },
     [sidebarProps],
   );
-
   const toggleTheme = (newTheme: ThemeMode) => {
     setTheme(newTheme);
   };
@@ -2593,6 +2614,12 @@ export function AppShell({
               >
                 <Sidebar
                   {...sidebarProps}
+                  {...(sidebarProps?.onInsertComponent
+                    ? { onInsertComponent: handleInsertComponentWithUsage }
+                    : {})}
+                  {...(sidebarProps?.onInsertComponentPreset
+                    ? { onInsertComponentPreset: handleInsertComponentPresetWithUsage }
+                    : {})}
                   tabs={fileContextTabs}
                   activeTabId={activeFileContextTabId}
                   onChangeActiveTab={setActiveFileContextTabId}
@@ -2607,7 +2634,7 @@ export function AppShell({
                     : {})}
                   {...(pageDebugLockActive
                     ? {}
-                    : { onStartDragComponent: handleSidebarStartDragComponent })}
+                    : { onStartDragComponent: handleSidebarStartDragComponentWithUsage })}
                   {...(pageDebugLockActive
                     ? {}
                     : { onEndDragComponent: handleSidebarEndDragComponent })}
@@ -2672,8 +2699,14 @@ export function AppShell({
                       contracts={sidebarProps?.contracts}
                       pageSchema={activePageSchema}
                       pluginContext={resolvedPluginContext}
-                      onInsert={sidebarProps?.onInsertComponent}
-                      onInsertPreset={sidebarProps?.onInsertComponentPreset}
+                      onInsert={
+                        sidebarProps?.onInsertComponent ? handleInsertComponentWithUsage : undefined
+                      }
+                      onInsertPreset={
+                        sidebarProps?.onInsertComponentPreset
+                          ? handleInsertComponentPresetWithUsage
+                          : undefined
+                      }
                       onClose={() => setShowComponentQuickInsert(false)}
                     />
                   </div>
