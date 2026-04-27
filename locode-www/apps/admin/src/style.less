@@ -96,6 +96,39 @@ p {
     }
   }
 }
+.ant-tree {
+  .ant-tree-title {
+    .tree_operation {
+      > .open_span,
+      > .anticon {
+        display: inline-flex !important;
+        align-items: center;
+        justify-content: center;
+        margin-left: 6px;
+        line-height: 1;
+        vertical-align: middle;
+      }
+
+      .anticon {
+        font-size: 18px;
+        cursor: pointer;
+      }
+    }
+
+    .help_tree_title {
+      .open_span,
+      .anticon {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 18px;
+        line-height: 1;
+        vertical-align: middle;
+        cursor: pointer;
+      }
+    }
+  }
+}
 .blue,
 .get {
   color: #1668dc;
@@ -138,6 +171,34 @@ p {
 }
 .ant-select {
   min-width: 130px;
+}
+.ant-menu-inline {
+  flex: none;
+  width: fit-content;
+  min-width: 150px;
+  max-width: 360px;
+
+  .ant-menu-item-icon,
+  .anticon {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 18px !important;
+    line-height: 1;
+    vertical-align: middle;
+  }
+
+  .ant-menu-title-content {
+    min-width: 0;
+
+    .open_span,
+    .anticon {
+      align-items: center;
+      justify-content: center;
+      line-height: 1;
+      vertical-align: middle;
+    }
+  }
 }
 .ant-form-item .ant-form-item-label > label {
   color: #878787;

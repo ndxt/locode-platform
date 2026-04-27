@@ -11,9 +11,7 @@
     .ant-menu {
       margin-top: 10px;
       flex: auto;
-      width: max-content;
-      min-width: 100%;
-      max-width: 360px;
+      width: 100%;
 
       .ant-menu-title-content {
         min-width: 0;
@@ -24,13 +22,20 @@
         padding-right: 5px;
 
         &:hover {
+          .role_menu_label .ant-space {
+            display: inline-flex;
+          }
+
           .anticon {
             display: inline-flex;
           }
         }
 
         .anticon {
+          flex: none;
           display: none;
+          margin-left: 0;
+          cursor: pointer;
         }
       }
 

@@ -1,5 +1,16 @@
 import { DeleteOutlined } from '@ant-design/icons';
-import { Checkbox, Descriptions, Menu, Popconfirm, Space, Spin, Tabs, Tree, message } from 'antd';
+import {
+  Checkbox,
+  Descriptions,
+  Menu,
+  Popconfirm,
+  Space,
+  Spin,
+  Tabs,
+  Tree,
+  message,
+  type TreeProps,
+} from 'antd';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ddeApi, powerApi } from '@/api';
 import { Empty, Form, Table, type TableRef } from '@/components';
@@ -24,6 +35,9 @@ const roleTypes: Record<string, string> = {
   S: '业务系统角色',
   A: '虚拟的，代表全部，用于查询',
 };
+
+type RolePowerTreeProps = TreeProps;
+type RolePowerCheckInfo = Parameters<NonNullable<TreeProps['onCheck']>>[1];
 
 function readTreeKey(value: unknown, fallback: string): string {
   const key = String(value ?? '').trim();
@@ -172,8 +186,9 @@ export default function RolePage() {
     }
   };
 
-  const checkPower = async (_keys: unknown, info: any): Promise<void> => {
-    const optApiId = info?.node?.optApiId;
+  const checkPower = async (_keys: unknown, info: RolePowerCheckInfo): Promise<void> => {
+    const node = info?.node as unknown as RolePowerNode;
+    const optApiId = node.optApiId;
     if (!optApiId || !selected.roleCode) return;
     const response = info.checked
       ? await powerApi.addRolePower({ topUnit, roleCode: selected.roleCode, optApiId })
@@ -303,12 +318,15 @@ export default function RolePage() {
                 autoExpandParent
                 selectable={false}
                 checkedKeys={checkedKeys}
-                treeData={power as any[]}
-                titleRender={(node: any) => (
-                  <span className={node.optApiId ? 'orange' : node.isBlue ? 'blue' : ''}>
-                    {node.title}
-                  </span>
-                )}
+                treeData={(power as unknown as RolePowerTreeProps['treeData']) ?? []}
+                titleRender={(node) => {
+                  const item = node as unknown as RolePowerNode;
+                  return (
+                    <span className={item.optApiId ? 'orange' : item.isBlue ? 'blue' : ''}>
+                      {item.title}
+                    </span>
+                  );
+                }}
                 onCheck={(keys, info) => void checkPower(keys, info)}
               />
             ) : (
