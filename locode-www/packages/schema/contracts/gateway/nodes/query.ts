@@ -42,21 +42,8 @@ export const queryProps: ContractProps = [
   ),
   propEntry(
     'queryParams',
-    typedValueProp('查询参数 MAP，支持 pageNo 和 pageSize 分页参数', {
-      valueKinds: [
-        'constant',
-        'template',
-        'variable',
-        'json-string',
-        'json-string-template',
-        'list-as-map',
-      ],
-      defaultValue: {
-        __type__: 'variable',
-        value: '',
-      },
-      columns: [{ key: 'key', label: '请求参数名2', prop: textProp('请求参数名', { default: '' }) }],
-    }),
+    mapTableProp('这个是过滤条件； key为带查询语义后缀的字段名，value或者template为对应的过滤参数',
+      '字段名(语义后缀)', '过滤参数')
   ),
   propEntry(
     'isAppendRequestParams',
