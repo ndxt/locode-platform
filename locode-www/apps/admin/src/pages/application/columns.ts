@@ -19,12 +19,12 @@ export const dispenseDatabaseColumns = [
   { title: '类型', dataIndex: 'serviceType' },
   { title: '关联时间', dataIndex: 'allotTime', align: 'center', width: 160 },
   { title: '分配人', dataIndex: 'allotUser', width: 90, align: 'center' },
-  { title: '操作', dataIndex: 'operation', width: 70 },
+  { title: '操作', dataIndex: 'operation', width: 50 },
 ];
 
 export const dispenseDictColumns = [
   { title: '编码', dataIndex: 'catalogCode' },
   { title: '名称', dataIndex: 'catalogName' },
   { title: '描述', dataIndex: 'catalogDesc' },
-  { title: '操作', dataIndex: 'operation', width: 70 },
+  { title: '操作', dataIndex: 'operation', width: 50 },
 ];

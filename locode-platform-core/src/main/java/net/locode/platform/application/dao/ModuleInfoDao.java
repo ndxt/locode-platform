@@ -112,4 +112,14 @@ public class ModuleInfoDao extends BaseDaoImpl<ModuleInfo, String> {
                 null, false, "APPLICATION_ID = ? ", false, null);
         return this.listObjectsBySql(querySql.getLeft(), new Object[] {applicationId});
     }
+
+    public List<ModuleInfo> listUserOptModules(String applicationId, String userCode){
+        return this.listObjectsByFilter(" where MODULE_ID in " +
+                        "(select distinct m.MODULE_ID from F_MODULE_INFO m join f_opt_api_info a on (m.MODULE_ID = a.MODULE_ID) " +
+                            "join f_role_power r on( a.OPT_API_ID = r.OPT_API_ID) " +
+                            "left join f_user_role u on( r.ROLE_CODE = u.ROLE_CODE) " +
+                            "where m.APPLICATION_ID = ? and ( r.ROLE_CODE = 'public' or u.USER_CODE = ? ) ) " +
+                            "order by ORDER_IND" ,
+                new Object[]{applicationId, userCode} );
+    }
 }

@@ -61,11 +61,11 @@ function getBackendTemplateFileName(kind: string): string | null {
 }
 
 describe('gateway contracts align with backend templates', () => {
-  it('uses nodeType as the single gateway kind source', () => {
-    const nodeTypes = gatewayContracts.map((contract) => contract.nodeType);
+  it('uses kind as the unique frontend identifier and nodeType as the backend type', () => {
+    const kinds = gatewayContracts.map((contract) => contract.kind);
     const componentTypes = gatewayContracts.map((contract) => contract.componentType);
 
-    expect(new Set(nodeTypes).size).toBe(nodeTypes.length);
+    expect(new Set(kinds).size).toBe(kinds.length);
     expect(new Set(componentTypes).size).toBe(componentTypes.length);
     expect(gatewayContractByKind.query?.componentType).toBe('Gateway.Query');
     expect(gatewayContractByKind.query?.nodeType).toBe('query');
@@ -117,13 +117,13 @@ describe('gateway contracts align with backend templates', () => {
     const nodesWithoutTemplates: string[] = [];
 
     for (const contract of gatewayContracts) {
-      const fileName = getBackendTemplateFileName(contract.nodeType);
+      const fileName = getBackendTemplateFileName(contract.kind);
       if (!fileName || !existsSync(resolveBackendTemplatePath(fileName))) {
-        nodesWithoutTemplates.push(contract.nodeType);
+        nodesWithoutTemplates.push(contract.kind);
         continue;
       }
 
-      const omitKeys = backendFieldOmitKeys[contract.nodeType] ?? [];
+      const omitKeys = backendFieldOmitKeys[contract.kind] ?? [];
       const expectedKeys = readBackendCallParamKeys(fileName).filter(
         (key) => !omitKeys.includes(key),
       );
@@ -131,7 +131,7 @@ describe('gateway contracts align with backend templates', () => {
       for (const expectedKey of expectedKeys) {
         expect(
           actualKeys,
-          `${contract.nodeType} is missing backend field ${expectedKey}`,
+          `${contract.kind} is missing backend field ${expectedKey}`,
         ).toContain(expectedKey);
       }
     }
@@ -143,18 +143,18 @@ describe('gateway contracts align with backend templates', () => {
     for (const contract of gatewayContracts) {
       const focusedKeys = getFocusedProps(contract.componentType).map((entry) => entry.key);
 
-      if (contract.nodeType === 'metadata') {
+      if (contract.kind === 'metadata') {
         expect(focusedKeys).toEqual([]);
         continue;
       }
 
-      const fileName = getBackendTemplateFileName(contract.nodeType);
-      expect(fileName, `${contract.nodeType} should resolve backend template`).toBeTruthy();
+      const fileName = getBackendTemplateFileName(contract.kind);
+      expect(fileName, `${contract.kind} should resolve backend template`).toBeTruthy();
       if (!fileName) {
         continue;
       }
 
-      const omitKeys = backendFieldOmitKeys[contract.nodeType] ?? [];
+      const omitKeys = backendFieldOmitKeys[contract.kind] ?? [];
       const expectedKeys = readBackendCallParamKeys(fileName).filter(
         (key) => !omitKeys.includes(key),
       );
@@ -162,7 +162,7 @@ describe('gateway contracts align with backend templates', () => {
       for (const expectedKey of expectedKeys) {
         expect(
           focusedKeys,
-          `${contract.nodeType} focused props are missing backend field ${expectedKey}`,
+          `${contract.kind} focused props are missing backend field ${expectedKey}`,
         ).toContain(expectedKey);
       }
     }
@@ -320,6 +320,14 @@ describe('gateway contracts align with backend templates', () => {
     expect(queryProps.isReturnPageInfo?.dependsOn).toEqual({ field: 'queryType', value: 'list' });
     expect(queryProps.isReturnPageInfo?.default).toBe(true);
     expect(queryProps.isReturnPageInfo?.resetOnHidden).toBe('default');
+    expect(queryProps.mapTableExample?.setter).toEqual(
+      expect.objectContaining({
+        type: 'mapTable',
+        keyLabel: '参数名',
+        valueLabel: '参数值',
+      }),
+    );
+    expect(queryProps.mapTableExample?.default).toEqual({});
 
     const sqlQueryProps = contractPropsToRecord(getGatewayContractByKind('sql-query')?.props);
     expect(sqlQueryProps.offlineFile?.dependsOn).toEqual({

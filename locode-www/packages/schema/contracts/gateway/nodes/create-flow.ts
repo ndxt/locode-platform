@@ -1,6 +1,6 @@
 import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
 import type { GatewayNodeContract } from '../shared';
-import {propEntry, textProp, expressionStringProp, typedValueProp, typedValueSetter, templateProp} from '../props';
+import {propEntry, textProp, typedValueProp, typedValueSetter, expressionStringProp} from '../props';
 
 export const createFlowProps: ContractProps = [
   propEntry('flowCode', textProp('要创建的流程代码，必填', {
@@ -9,9 +9,9 @@ export const createFlowProps: ContractProps = [
         valueKinds: ['constant', 'template'],
       }),
     })),
-  propEntry('flowOptName', templateProp('业务名称，用于显示在待办列表中，非必填', { default: '=' })),
-  propEntry('flowOptId', templateProp('业务主键，必填', { default: '=', required: true })),
-  propEntry('flowOptTag', templateProp('业务标签，用于查询，非必填', { default: '=' })),
+  propEntry('flowOptName', expressionStringProp('业务名称，用于显示在待办列表中，非必填', { default: '=' })),
+  propEntry('flowOptId', expressionStringProp('业务主键，必填', { default: '=', required: true })),
+  propEntry('flowOptTag', expressionStringProp('业务标签，用于查询，非必填', { default: '=' })),
   propEntry('unitCode', textProp('业务所属机构、单位，非必填',  {
     setter: typedValueSetter({
       valueKinds: ['constant', 'template'],
@@ -44,7 +44,6 @@ export const createFlowProps: ContractProps = [
             label: 'template',
             prop: expressionStringProp(
               '字符串模版，或者表达式（=开头），优先级高于下面的value',
-              '',
             ),
           },
           { key: 'value', label: 'value', prop: textProp('数值常量', { default: '' }) },
@@ -73,7 +72,6 @@ export const createFlowProps: ContractProps = [
             label: 'template',
             prop: expressionStringProp(
               '字符串模版，或者表达式（=开头），优先级高于下面的value',
-              '',
             ),
           },
           { key: 'value', label: 'value', prop: textProp('数值常量', { default: '' }) },
@@ -102,7 +100,6 @@ export const createFlowProps: ContractProps = [
             label: 'template',
             prop: expressionStringProp(
               '字符串模版，或者表达式（=开头），优先级高于下面的value',
-              '',
             ),
           },
           {
@@ -139,7 +136,6 @@ export const createFlowProps: ContractProps = [
             label: 'template',
             prop: expressionStringProp(
               '字符串模版，或者表达式（=开头），优先级高于下面的value',
-              '',
             ),
           },
           {
@@ -172,7 +168,6 @@ export const createFlowProps: ContractProps = [
             label: 'template',
             prop: expressionStringProp(
               '字符串模版，或者表达式（=开头），优先级高于下面的value',
-              '',
             ),
           },
           { key: 'value', label: 'value', prop: textProp('数值常量', { default: '' }) },

@@ -45,7 +45,7 @@ export const taskListProps: ContractProps = [
         {
           key: 'template',
           label: 'template',
-          prop: expressionStringProp('#{session.userCode}', ''),
+          prop: expressionStringProp('#{session.userCode}'),
         },
         { key: 'value', label: 'value', prop: textProp('常量值', { default: '' }) },
       ],
@@ -60,7 +60,7 @@ export const taskListProps: ContractProps = [
         {
           key: 'fieldValue',
           label: 'fieldValue',
-          prop: expressionStringProp('#{flowInstId}', ''),
+          prop: expressionStringProp('#{flowInstId}'),
         },
       ],
       { fieldName: '', fieldValue: '' },

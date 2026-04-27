@@ -88,7 +88,7 @@ export const loopStartProps: ContractProps = [
 
 export const loopStartContract: GatewayNodeContract = {
   componentType: 'Gateway.LoopStart',
-  nodeType: 'cycle',
+  nodeType: 'loop-start',
   displayNameKey: '开始循环',
   category: 'gateway-flow',
   icon: 'Play',

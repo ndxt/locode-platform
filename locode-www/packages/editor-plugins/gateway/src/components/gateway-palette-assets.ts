@@ -22,7 +22,7 @@ function buildGatewayNodeAsset(
   groupName: string,
   overrides: Partial<PaletteAsset> = {},
 ): PaletteAsset {
-  const kind = contract.nodeType;
+  const kind = contract.kind ?? contract.nodeType;
   const inputs = getContractInputs(contract);
   const outputs = getContractOutputs(contract);
   const canBridge = inputs.length > 0 && outputs.length > 0;

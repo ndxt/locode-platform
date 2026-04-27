@@ -19,7 +19,7 @@ export const interLineProps: ContractProps = [
       'calcFields 列表',
       [
         { key: 'targetField', label: 'targetField', prop: textProp('fieldName', { default: '' }) },
-        { key: 'expression', label: 'expression', prop: expressionStringProp('计算表达式', '') },
+        { key: 'expression', label: 'expression', prop: expressionStringProp('计算表达式') },
       ],
       { targetField: '', expression: '' },
     ),

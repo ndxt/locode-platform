@@ -13,6 +13,7 @@ export const loopContinueProps: ContractProps = [
 
 export const loopContinueContract: GatewayNodeContract = {
   componentType: 'Gateway.LoopContinue',
+  kind: 'loop-continue',
   nodeType: 'jump-cycle',
   displayNameKey: '继续循环',
   category: 'gateway-flow',

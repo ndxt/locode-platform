@@ -19,11 +19,19 @@ import type {
   TaskTypeProps,
 } from '../types';
 
+const RECYCLE_MODES: RecycleMode[] = ['page', 'dde', 'flow'];
+
+function getInitialRecycleMode(): RecycleMode {
+  const cache = getCache<{ modeTab?: string }>('appState') ?? {};
+  const mode = String(cache.modeTab ?? '');
+  return RECYCLE_MODES.includes(mode as RecycleMode) ? (mode as RecycleMode) : 'page';
+}
+
 export default function AppRecyclePage() {
   const tableRef = useRef<TableRef>(null);
   const { applicationId = '' } = useParams();
   const dict = useStore((state) => state.dict);
-  const [active, setActive] = useState<RecycleMode>('page');
+  const [active, setActive] = useState<RecycleMode>(getInitialRecycleMode);
   const [params, setParams] = useState<Record<string, unknown>>({});
   const [selected, setSelected] = useState<RecycleRow[]>([]);
 
@@ -123,15 +131,6 @@ export default function AppRecyclePage() {
       await reload();
     }
   };
-
-  useEffect(() => {
-    const cache = getCache<{ modeTab?: string }>('appState') ?? {};
-    setActive(
-      ['page', 'dde', 'flow'].includes(String(cache.modeTab))
-        ? (cache.modeTab as RecycleMode)
-        : 'page',
-    );
-  }, []);
 
   useEffect(() => {
     void reload();
