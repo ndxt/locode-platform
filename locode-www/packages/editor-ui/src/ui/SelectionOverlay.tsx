@@ -1,5 +1,6 @@
 import React from 'react';
 import ReactDOM from 'react-dom';
+import { GripVertical } from 'lucide-react';
 import type { CanvasSurfaceHandle } from '../canvas/types';
 
 export interface SelectionOverlayAction {
@@ -31,6 +32,7 @@ export interface SelectionOverlayProps {
   actions?: SelectionOverlayAction[] | undefined;
   dragSelectedEnabled?: boolean;
   onStartDragSelected?: (event: React.DragEvent<HTMLDivElement>) => void;
+  onPointerDownSelected?: (event: React.PointerEvent<HTMLDivElement>) => void;
   onEndDragSelected?: () => void;
   /** 当前画布缩放比例，用于反向缩放使选框始终100%显示 */
   canvasScale?: number;
@@ -72,6 +74,10 @@ function isElementTarget(target: EventTarget | null): target is Element {
     (target as Node).nodeType === 1 &&
     typeof (target as Element).closest === 'function'
   );
+}
+
+function isDragHandleTarget(target: EventTarget | null): boolean {
+  return isElementTarget(target) && Boolean(target.closest('.selection-overlay__drag-handle'));
 }
 
 function isRectEmpty(rect: OverlayRect): boolean {
@@ -166,6 +172,7 @@ export function SelectionOverlay({
   actions,
   dragSelectedEnabled = false,
   onStartDragSelected,
+  onPointerDownSelected,
   onEndDragSelected,
   canvasScale = 1,
 }: SelectionOverlayProps) {
@@ -469,19 +476,29 @@ export function SelectionOverlay({
             <div
               className="selection-overlay__label-group"
               ref={dropdownRef}
-              draggable={canDragSelected}
-              onDragStart={(event) => {
+              data-draggable={canDragSelected ? 'true' : undefined}
+              draggable={false}
+              onPointerDown={(event) => {
                 if (canDragSelected) {
-                  onStartDragSelected?.(event);
+                  onPointerDownSelected?.(event);
                 }
+              }}
+              onDragStart={(event) => {
+                event.preventDefault();
+                onStartDragSelected?.(event);
               }}
               onDragEnd={() => {
                 onEndDragSelected?.();
               }}
-              onMouseEnter={() => {
+              onMouseEnter={(event) => {
                 if (hoverCloseTimerRef.current) {
                   clearTimeout(hoverCloseTimerRef.current);
                   hoverCloseTimerRef.current = null;
+                }
+                if (isDragHandleTarget(event.target)) {
+                  setShowAncestorDropdown(false);
+                  onHoverAncestor?.(null);
+                  return;
                 }
                 if (canShowAncestorDropdown) {
                   setShowAncestorDropdown(true);
@@ -493,6 +510,27 @@ export function SelectionOverlay({
                 }, 150);
               }}
             >
+              {canDragSelected ? (
+                <span
+                  className="selection-overlay__drag-handle"
+                  title="拖拽移动"
+                  aria-label="拖拽移动"
+                  onMouseEnter={() => {
+                    if (hoverCloseTimerRef.current) {
+                      clearTimeout(hoverCloseTimerRef.current);
+                      hoverCloseTimerRef.current = null;
+                    }
+                    setShowAncestorDropdown(false);
+                    onHoverAncestor?.(null);
+                  }}
+                  onPointerDown={() => {
+                    setShowAncestorDropdown(false);
+                    onHoverAncestor?.(null);
+                  }}
+                >
+                  <GripVertical size={13} strokeWidth={2.2} />
+                </span>
+              ) : null}
               {selectedComponentType ? (
                 <span className="selection-overlay__label-btn">
                   <span>{selectedComponentType}</span>

@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import type { PageSchema } from '@shenbi/schema';
+import type { PageSchema, SchemaNode } from '@shenbi/schema';
 import {
   appendSchemaNode,
   buildEditorTree,
   getSchemaNodeByTreeId,
   getTreeIdBySchemaNodeId,
   insertSchemaNodeAt,
+  moveSchemaNode,
   patchSchemaNodeColumns,
   patchSchemaNodeChildren,
   patchSchemaNodeEventMeta,
@@ -217,7 +218,7 @@ describe('schema-editor/patchSchemaNodeEvents', () => {
             },
           },
         ],
-      } as any,
+      } as unknown as SchemaNode,
     };
 
     const tree = buildEditorTree(schema);
@@ -260,5 +261,73 @@ describe('schema-editor/patchSchemaNodeEvents', () => {
 
     expect(getSchemaNodeByTreeId(next, 'body.children.0')).toBeUndefined();
     expect(Array.isArray(getSchemaNodeByTreeId(next, 'body')?.children)).toBe(true);
+  });
+
+  it('能在同一父节点内前后移动节点', () => {
+    const schema: PageSchema = {
+      id: 'move-page',
+      name: 'move-page',
+      body: [
+        { id: 'first', component: 'Input' },
+        { id: 'second', component: 'Button' },
+        { id: 'third', component: 'Table' },
+      ],
+    };
+
+    const movedForward = moveSchemaNode(schema, 'body.0', undefined, 3);
+    expect((movedForward.body as SchemaNode[]).map((node) => node.id)).toEqual([
+      'second',
+      'third',
+      'first',
+    ]);
+
+    const movedBackward = moveSchemaNode(movedForward, 'body.2', undefined, 0);
+    expect((movedBackward.body as SchemaNode[]).map((node) => node.id)).toEqual([
+      'first',
+      'second',
+      'third',
+    ]);
+  });
+
+  it('能跨容器移动节点', () => {
+    const schema: PageSchema = {
+      id: 'move-page',
+      name: 'move-page',
+      body: [
+        {
+          id: 'left',
+          component: 'Container',
+          children: [{ id: 'button-1', component: 'Button' }],
+        },
+        {
+          id: 'right',
+          component: 'Container',
+          children: [{ id: 'input-1', component: 'Input' }],
+        },
+      ],
+    };
+
+    const next = moveSchemaNode(schema, 'body.0.children.0', 'body.1', 1);
+
+    expect(
+      (getSchemaNodeByTreeId(next, 'body.0')?.children as SchemaNode[]).map((node) => node.id),
+    ).toEqual([]);
+    expect(
+      (getSchemaNodeByTreeId(next, 'body.1')?.children as SchemaNode[]).map((node) => node.id),
+    ).toEqual(['input-1', 'button-1']);
+  });
+
+  it('能移动节点到根 body', () => {
+    const schema = createSchema();
+    const next = moveSchemaNode(schema, 'body.children.0', undefined, 1);
+
+    expect(Array.isArray(next.body)).toBe(true);
+    expect((next.body as SchemaNode[]).map((node) => node.id)).toEqual(['root', 'submit-btn']);
+    expect(getSchemaNodeByTreeId(next, 'body.0.children.0')).toBeUndefined();
+  });
+
+  it('移动非法 treeId 时返回原 schema', () => {
+    const schema = createSchema();
+    expect(moveSchemaNode(schema, 'body.children.99', undefined, 0)).toBe(schema);
   });
 });

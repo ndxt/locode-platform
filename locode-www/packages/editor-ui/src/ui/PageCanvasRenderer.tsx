@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowDown, ArrowUp, Copy, Trash2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Copy, GripVertical, Trash2 } from 'lucide-react';
 import type {
   CanvasRendererHostRuntime,
   CanvasRendererRenderContext,
@@ -18,7 +18,7 @@ import { DevicePreviewBar } from './DevicePreviewBar';
 import { PageDebugRuntimeProvider } from '../context/pageDebugRuntimeContext';
 import { usePageDebugStore } from '../store/pageDebugStore';
 
-export interface PageCanvasRendererProps extends CanvasRendererRenderContext {}
+export type PageCanvasRendererProps = CanvasRendererRenderContext;
 
 const BACKGROUND_CLICK_MOVE_TOLERANCE = 4;
 const CANVAS_CONTROL_SELECTOR = [
@@ -246,11 +246,13 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
   const {
     canvasDragSession,
     canvasDropIndicator,
+    canvasDragPreview,
     clearCanvasDragState,
     handleCanvasDragOver,
     handleCanvasDragLeave,
     handleCanvasDrop,
     handleSelectedDragStart,
+    handleSelectedPointerDown,
   } = dragDrop;
 
   React.useEffect(() => {
@@ -421,7 +423,6 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
       isSpacePanActive: () => isSpacePressedRef.current,
       isCanvasPanning: () => isCanvasPanningRef.current,
       hasCanvasDragSession: () => Boolean(canvasDragSessionRef.current),
-      // eslint-disable-next-line react-hooks/exhaustive-deps
     }),
     [],
   );
@@ -684,11 +685,25 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
                   !canvasReadOnly && activeCanvasTool !== 'pan' && Boolean(selectedNodeTreeId)
                 }
                 onStartDragSelected={handleSelectedDragStart}
+                onPointerDownSelected={handleSelectedPointerDown}
                 onEndDragSelected={clearCanvasDragState}
                 canvasScale={canvasScale}
               />
             )}
           </div>
+
+          {canvasDragPreview ? (
+            <div
+              className="canvas-drag-preview"
+              style={{
+                left: canvasDragPreview.clientX + 14,
+                top: canvasDragPreview.clientY + 14,
+              }}
+            >
+              <GripVertical size={14} strokeWidth={2.2} />
+              <span>{canvasDragPreview.label}</span>
+            </div>
+          ) : null}
 
           <div
             className="absolute flex items-center justify-center"

@@ -1,7 +1,7 @@
 import React from 'react';
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
-import { insertSchemaNodeAt, removeSchemaNode } from '@shenbi/editor-core';
+import { insertSchemaNodeAt, moveSchemaNode, removeSchemaNode } from '@shenbi/editor-core';
 import type { PageSchema, SchemaNode } from '@shenbi/schema';
 import { useCanvasEditingCommands } from './useCanvasEditingCommands';
 
@@ -25,6 +25,16 @@ function useCanvasEditingHarness(initialSchema: PageSchema) {
       }
       if (commandId === 'node.remove') {
         setSchema((current) => removeSchemaNode(current, payload.treeId as string));
+      }
+      if (commandId === 'node.move') {
+        setSchema((current) =>
+          moveSchemaNode(
+            current,
+            payload.sourceTreeId as string,
+            payload.targetParentTreeId as string | undefined,
+            payload.index as number,
+          ),
+        );
       }
     },
     shellCommands: {
@@ -89,6 +99,60 @@ describe('useCanvasEditingCommands', () => {
 
     await waitFor(() => {
       expect((result.current.schema.body as SchemaNode[])[0]?.children).toHaveLength(1);
+    });
+  });
+
+  it('画布拖拽移动会按 drop target 执行 node.move', async () => {
+    const { result } = renderHook(() =>
+      useCanvasEditingHarness({
+        body: [
+          {
+            id: 'container-1',
+            component: 'Container',
+            children: [
+              { id: 'first', component: 'Input' },
+              { id: 'second', component: 'Button' },
+            ],
+          },
+          {
+            id: 'container-2',
+            component: 'Container',
+            children: [],
+          },
+        ],
+      }),
+    );
+
+    await waitFor(() => {
+      expect(result.current.state.selectedNodeId).toBe('body.0');
+    });
+
+    act(() => {
+      result.current.state.selectTreeNode('body.0.children.0');
+    });
+
+    await waitFor(() => {
+      expect(result.current.state.selectedNodeId).toBe('body.0.children.0');
+    });
+
+    act(() => {
+      result.current.state.handleCanvasMoveSelectedNode({
+        placement: 'inside',
+        targetNodeSchemaId: 'container-2',
+      });
+    });
+
+    await waitFor(() => {
+      expect(
+        ((result.current.schema.body as SchemaNode[])[0]?.children as SchemaNode[]).map(
+          (node) => node.id,
+        ),
+      ).toEqual(['second']);
+      expect(
+        ((result.current.schema.body as SchemaNode[])[1]?.children as SchemaNode[]).map(
+          (node) => node.id,
+        ),
+      ).toEqual(['first']);
     });
   });
 });
