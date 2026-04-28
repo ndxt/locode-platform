@@ -1293,7 +1293,7 @@ body {
   align-items: center;
   gap: 5px;
   height: 28px;
-  max-width: 180px;
+  max-width: 320px;
   padding: 0 10px 0 7px;
   border: 1px solid rgba(37, 99, 235, 0.48);
   border-radius: 6px;
@@ -1313,6 +1313,84 @@ body {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.canvas-drag-preview__target {
+  max-width: 190px;
+  margin-left: 2px;
+  padding-left: 8px;
+  border-left: 1px solid rgba(255, 255, 255, 0.3);
+  color: rgba(255, 255, 255, 0.88);
+  font-weight: 500;
+}
+
+.canvas-drop-indicator {
+  position: absolute;
+  z-index: 55;
+  pointer-events: none;
+}
+
+.canvas-drop-indicator--line {
+  background: var(--color-primary);
+  box-shadow:
+    0 0 0 1px var(--color-primary-bg),
+    0 0 12px rgba(37, 99, 235, 0.35);
+}
+
+.canvas-drop-indicator--frame {
+  min-height: 24px;
+  border: 2px dashed var(--color-primary);
+  background: var(--color-primary-bg);
+  box-shadow: inset 0 0 0 1px rgba(37, 99, 235, 0.14);
+}
+
+.canvas-drag-target-options {
+  position: fixed;
+  z-index: 9998;
+  display: inline-flex;
+  align-items: center;
+  max-width: 360px;
+  height: 24px;
+  padding: 2px 4px;
+  gap: 4px;
+  border: 1px solid var(--color-border-ide);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.94);
+  pointer-events: auto;
+  box-shadow: 0 6px 16px rgba(15, 23, 42, 0.16);
+}
+
+.theme-dark .canvas-drag-target-options {
+  background: rgba(31, 41, 55, 0.94);
+}
+
+.canvas-drag-target-options__label {
+  flex: 0 0 auto;
+  padding: 0 4px 0 6px;
+  color: var(--color-text-secondary);
+  font-size: 10px;
+  line-height: 18px;
+}
+
+.canvas-drag-target-options__item {
+  height: 18px;
+  max-width: 116px;
+  padding: 0 7px;
+  overflow: hidden;
+  border: none;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--color-text-primary);
+  font-size: 10px;
+  line-height: 18px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.canvas-drag-target-options__item:hover {
+  background: var(--color-primary);
+  color: var(--color-text-inverse);
 }
 
 .selection-overlay__chevron {

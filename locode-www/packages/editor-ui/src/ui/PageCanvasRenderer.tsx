@@ -6,6 +6,7 @@ import type {
 } from '@shenbi/editor-plugin-api';
 import { CanvasSurface } from '../canvas/CanvasSurface';
 import { DEVICE_FRAME_PADDING, DEVICE_PRESETS, STAGE_MIN_HEIGHT } from '../canvas/constants';
+import type { CanvasDropIndicator } from '../canvas/drop-indicator';
 import type { CanvasDropTarget, CanvasSurfaceHandle, CanvasToolMode } from '../canvas/types';
 import { buildPageMinimapModel } from '../canvas/page-minimap-model';
 import { useCanvasDragDrop } from '../hooks/useCanvasDragDrop';
@@ -27,6 +28,30 @@ const CANVAS_CONTROL_SELECTOR = [
   '.device-preview-bar',
   '.selection-overlay',
 ].join(',');
+
+interface DropIndicatorOverlayProps {
+  indicator: CanvasDropIndicator | null;
+}
+
+function DropIndicatorOverlay({ indicator }: DropIndicatorOverlayProps) {
+  if (!indicator) {
+    return null;
+  }
+
+  const indicatorHeight = indicator.variant === 'line' ? 2 : Math.max(indicator.height, 24);
+
+  return (
+    <div
+      className={`canvas-drop-indicator canvas-drop-indicator--${indicator.variant}`}
+      style={{
+        top: indicator.top,
+        left: indicator.left,
+        width: indicator.width,
+        height: indicatorHeight,
+      }}
+    />
+  );
+}
 
 function isNodeTarget(target: EventTarget | null): target is Node {
   return Boolean(target) && typeof (target as Node).nodeType === 'number';
@@ -246,13 +271,17 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
   const {
     canvasDragSession,
     canvasDropIndicator,
+    canvasDropCandidates,
+    activeDropCandidateId,
     canvasDragPreview,
+    isSelectedNodeDragging,
     clearCanvasDragState,
     handleCanvasDragOver,
     handleCanvasDragLeave,
     handleCanvasDrop,
     handleSelectedDragStart,
     handleSelectedPointerDown,
+    handleCanvasDropCandidateHover,
   } = dragDrop;
 
   React.useEffect(() => {
@@ -521,6 +550,10 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
       canvasWorkspaceStageTop,
     ],
   );
+  const alternateDropCandidates = React.useMemo(
+    () => canvasDropCandidates.filter((candidate) => candidate.id !== activeDropCandidateId),
+    [activeDropCandidateId, canvasDropCandidates],
+  );
 
   return (
     <div className="relative flex flex-1 min-h-0 flex-col">
@@ -606,21 +639,7 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
                   >
                     {surfaceRuntimeChildren}
                   </CanvasSurface>
-                  {canvasDropIndicator ? (
-                    <div
-                      className={`absolute z-[55] ${canvasDropIndicator.variant === 'line' ? 'bg-primary ring-1 ring-primary-bg' : 'border-2 border-dashed border-primary bg-primary-bg'}`}
-                      style={{
-                        top: canvasDropIndicator.top,
-                        left: canvasDropIndicator.left,
-                        width: canvasDropIndicator.width,
-                        height:
-                          canvasDropIndicator.variant === 'line'
-                            ? 2
-                            : Math.max(canvasDropIndicator.height, 24),
-                        pointerEvents: 'none',
-                      }}
-                    />
-                  ) : null}
+                  <DropIndicatorOverlay indicator={canvasDropIndicator} />
                 </div>
               </div>
             ) : (
@@ -638,21 +657,7 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
                 >
                   {surfaceRuntimeChildren}
                 </CanvasSurface>
-                {canvasDropIndicator ? (
-                  <div
-                    className={`absolute z-[55] ${canvasDropIndicator.variant === 'line' ? 'bg-primary ring-1 ring-primary-bg' : 'border-2 border-dashed border-primary bg-primary-bg'}`}
-                    style={{
-                      top: canvasDropIndicator.top,
-                      left: canvasDropIndicator.left,
-                      width: canvasDropIndicator.width,
-                      height:
-                        canvasDropIndicator.variant === 'line'
-                          ? 2
-                          : Math.max(canvasDropIndicator.height, 24),
-                      pointerEvents: 'none',
-                    }}
-                  />
-                ) : null}
+                <DropIndicatorOverlay indicator={canvasDropIndicator} />
               </div>
             )}
           </div>
@@ -687,6 +692,7 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
                 onStartDragSelected={handleSelectedDragStart}
                 onPointerDownSelected={handleSelectedPointerDown}
                 onEndDragSelected={clearCanvasDragState}
+                suppressSelected={isSelectedNodeDragging}
                 canvasScale={canvasScale}
               />
             )}
@@ -702,6 +708,31 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
             >
               <GripVertical size={14} strokeWidth={2.2} />
               <span>{canvasDragPreview.label}</span>
+              {canvasDropIndicator?.label ? (
+                <span className="canvas-drag-preview__target">{canvasDropIndicator.label}</span>
+              ) : null}
+            </div>
+          ) : null}
+          {canvasDragPreview && alternateDropCandidates.length > 0 ? (
+            <div
+              className="canvas-drag-target-options"
+              style={{
+                left: canvasDragPreview.clientX + 14,
+                top: canvasDragPreview.clientY + 48,
+              }}
+            >
+              <span className="canvas-drag-target-options__label">切换到</span>
+              {alternateDropCandidates.map((candidate) => (
+                <button
+                  key={candidate.id}
+                  type="button"
+                  className="canvas-drag-target-options__item"
+                  onPointerEnter={() => handleCanvasDropCandidateHover(candidate.id)}
+                  onMouseEnter={() => handleCanvasDropCandidateHover(candidate.id)}
+                >
+                  {candidate.label}
+                </button>
+              ))}
             </div>
           ) : null}
 

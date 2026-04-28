@@ -34,6 +34,7 @@ export interface SelectionOverlayProps {
   onStartDragSelected?: (event: React.DragEvent<HTMLDivElement>) => void;
   onPointerDownSelected?: (event: React.PointerEvent<HTMLDivElement>) => void;
   onEndDragSelected?: () => void;
+  suppressSelected?: boolean;
   /** 当前画布缩放比例，用于反向缩放使选框始终100%显示 */
   canvasScale?: number;
 }
@@ -174,6 +175,7 @@ export function SelectionOverlay({
   onStartDragSelected,
   onPointerDownSelected,
   onEndDragSelected,
+  suppressSelected = false,
   canvasScale = 1,
 }: SelectionOverlayProps) {
   const [hoverRect, setHoverRect] = React.useState<OverlayRect>(EMPTY_RECT);
@@ -404,7 +406,7 @@ export function SelectionOverlay({
   // hover 和 selected 相同节点时隐藏 hover 框
   const showHover =
     !isRectEmpty(effectiveHoverRect) && effectiveHoveredNodeId !== selectedOverlayTargetId;
-  const showSelected = !isRectEmpty(selectedRect);
+  const showSelected = !suppressSelected && !isRectEmpty(selectedRect);
   const isVirtualOverlaySelection = Boolean(selectedOverlayNodeSchemaId);
   const visibleActions = isVirtualOverlaySelection
     ? []
