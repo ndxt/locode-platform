@@ -1,0 +1,32 @@
+import { defineConfig } from 'vite';
+import react from '@vitejs/plugin-react';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+
+export default defineConfig(({ command }) => ({
+  base: command === 'build' ? '/locode/applications/' : '/',
+  plugins: [react()],
+  server: {
+    proxy: {
+      // '/apis/locode': {
+      //   target: 'http://192.168.133.23:8080',
+      //   changeOrigin: true,
+      //   rewrite: (proxyPath) => proxyPath.replace(/^\/apis\/locode/, '/apis'),
+      // },
+      '/apis/locode': {
+        target: 'https://cloud.centit.com/locode/v2',
+        changeOrigin: true,
+        rewrite: (path) => path.replace(/^\/apis\/locode/, '/api'),
+      },
+    },
+  },
+  appType: 'spa',
+  resolve: {
+    alias: {
+      '@shenbi/engine': path.resolve(__dirname, '../../packages/engine/src/index.ts'),
+      '@shenbi/schema': path.resolve(__dirname, '../../packages/schema/types/index.ts'),
+    },
+  },
+}));

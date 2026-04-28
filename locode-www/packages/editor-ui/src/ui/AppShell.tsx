@@ -21,7 +21,12 @@ import {
   type PluginContext,
   mergeContributions,
 } from '@shenbi/editor-plugin-api';
-import { isFileTabState, isWorkbenchTabState, type TabState } from '@shenbi/editor-core';
+import {
+  isFileTabState,
+  isWorkbenchTabState,
+  type FileTabState,
+  type TabState,
+} from '@shenbi/editor-core';
 import { ActivityBar } from './ActivityBar';
 import { SelectionOverlay, type SelectionOverlayAction } from './SelectionOverlay';
 import { Sidebar } from './Sidebar';
@@ -195,6 +200,8 @@ interface AppShellProps {
   onCreateProject?: ((categoryId: string, templateId: string) => void) | undefined;
   /** Custom project categories for the new project wizard */
   projectCategories?: ProjectCategory[] | undefined;
+  /** Opens the active page file in the standalone applications runtime. */
+  onOpenRuntimePage?: ((file: FileTabState) => void) | undefined;
 }
 
 export type ThemeMode = 'light' | 'dark' | 'cursor' | 'webstorm-dark';
@@ -460,6 +467,7 @@ export function AppShell({
   onClearLocalDatabases,
   onCreateProject,
   projectCategories,
+  onOpenRuntimePage,
 }: AppShellProps) {
   const rootRef = React.useRef<HTMLDivElement | null>(null);
   const {
@@ -2768,6 +2776,12 @@ export function AppShell({
               }}
               onRun={handleGlobalRun}
               onShowCode={() => setShowJsonViewer(true)}
+              canOpenRuntimePage={Boolean(activeFileTab?.fileType === 'page' && onOpenRuntimePage)}
+              onOpenRuntimePage={() => {
+                if (activeFileTab?.fileType === 'page') {
+                  onOpenRuntimePage?.(activeFileTab);
+                }
+              }}
             />
           ) : null}
 

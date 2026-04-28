@@ -12,7 +12,9 @@ interface WorkbenchToolbarProps {
   onBreadcrumbHover?: ((nodeId: string | null) => void) | undefined;
   onRun?: () => void;
   onShowCode?: () => void;
+  onOpenRuntimePage?: () => void;
   runActive?: boolean;
+  canOpenRuntimePage?: boolean;
 }
 
 export function WorkbenchToolbar({
@@ -24,7 +26,9 @@ export function WorkbenchToolbar({
   onBreadcrumbHover,
   onRun,
   onShowCode,
+  onOpenRuntimePage,
   runActive = false,
+  canOpenRuntimePage = false,
 }: WorkbenchToolbarProps) {
   const startMenus = React.useMemo(
     () => menus?.filter((menu) => menu.target === 'toolbar-start') ?? [],
@@ -88,7 +92,12 @@ export function WorkbenchToolbar({
           )}
         </button>
         <ToolbarButton icon={Code2} onClick={onShowCode} title="View JSON" />
-        <ToolbarButton icon={Share2} />
+        <ToolbarButton
+          icon={Share2}
+          onClick={canOpenRuntimePage ? onOpenRuntimePage : undefined}
+          disabled={!canOpenRuntimePage}
+          title={canOpenRuntimePage ? 'Open runtime page' : 'Only page files can open runtime'}
+        />
       </div>
     </div>
   );
@@ -99,22 +108,28 @@ function ToolbarButton({
   active = false,
   onClick,
   title,
+  disabled = false,
 }: {
   icon: any;
   active?: boolean;
   onClick?: (() => void) | undefined;
   title?: string | undefined;
+  disabled?: boolean | undefined;
 }) {
   return (
-    <div
+    <button
+      type="button"
       className={`
-      p-1.5 rounded cursor-pointer transition-colors
+      p-1.5 rounded transition-colors border-0 bg-transparent
+      ${disabled ? 'cursor-not-allowed text-text-muted opacity-50' : 'cursor-pointer'}
       ${active ? 'bg-bg-activity-bar text-primary' : 'text-text-secondary hover:bg-bg-activity-bar hover:text-text-primary'}
     `}
-      onClick={onClick}
+      onClick={disabled ? undefined : onClick}
       title={title}
+      aria-label={title}
+      disabled={disabled}
     >
       <Icon size={16} />
-    </div>
+    </button>
   );
 }
