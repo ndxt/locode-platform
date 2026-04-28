@@ -674,7 +674,7 @@
     "requiredDefaultMessage": "该字段为必填项"
   },
   "style": {
-    "buttonStyleProps": "Button 样式属性",
+    "semanticStyleProps": "组件样式属性",
     "supportHint": "支持对象 JSON（如 <code>{ \"display\": \"none\" }</code>）或表达式字符串（如 <code>{{state.dynamicStyle}}</code>）。"
   },
   "events": {

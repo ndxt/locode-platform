@@ -372,6 +372,80 @@ describe('SetterPanel/Props contract-driven controls', () => {
     );
   });
 
+  it('Form 样式字段移动到样式页并保持 props 回写', () => {
+    const onPatchProps = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'form-semantic-props',
+      component: 'Form',
+      props: {
+        className: 'user-form',
+        rootClassName: 'user-form-root',
+        classNames: { label: 'user-form__label' },
+        styles: { content: { paddingInline: 12 } },
+        style: { width: 720 },
+      },
+      children: [],
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={formContract}
+        onPatchProps={onPatchProps}
+        activeTab="style"
+      />,
+    );
+
+    const classNameInput = screen.getByLabelText('className');
+    fireEvent.change(classNameInput, { target: { value: 'user-form compact' } });
+    fireEvent.blur(classNameInput);
+    expect(onPatchProps).toHaveBeenLastCalledWith({ className: 'user-form compact' });
+
+    expect(screen.getByLabelText('rootClassName')).toHaveValue('user-form-root');
+    expect(screen.getByLabelText('classNames 标签')).toHaveValue('user-form__label');
+
+    const stylesContentInput = screen.getByLabelText('styles 内容');
+    fireEvent.change(stylesContentInput, { target: { value: '{"paddingInline":16}' } });
+    fireEvent.blur(stylesContentInput);
+    expect(onPatchProps).toHaveBeenLastCalledWith({
+      styles: {
+        content: { paddingInline: 16 },
+      },
+    });
+
+    const styleInput = screen.getByLabelText('style');
+    fireEvent.change(styleInput, { target: { value: '{"width":840}' } });
+    fireEvent.blur(styleInput);
+    expect(onPatchProps).toHaveBeenLastCalledWith({
+      style: { width: 840 },
+    });
+  });
+
+  it('Form 属性页不再展示样式专用字段', () => {
+    const selectedNode: SchemaNode = {
+      id: 'form-style-props-hidden',
+      component: 'Form',
+      props: {
+        className: 'user-form',
+        rootClassName: 'user-form-root',
+        classNames: { label: 'user-form__label' },
+        styles: { content: { paddingInline: 12 } },
+        style: { width: 720 },
+        disabled: false,
+      },
+      children: [],
+    };
+
+    render(<SetterPanel selectedNode={selectedNode} contract={formContract} activeTab="props" />);
+
+    expect(screen.queryByLabelText('className')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('rootClassName')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('classNames 标签')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('styles 内容')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('style')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('disabled')).toBeInTheDocument();
+  });
+
   it('Button icon 配置仍保留在属性页', () => {
     const onPatchProps = vi.fn();
     const selectedNode: SchemaNode = {
@@ -1353,11 +1427,9 @@ describe('SetterPanel/Props contract-driven controls', () => {
         selectedNode={selectedNode}
         contract={tableContract}
         onPatchProps={onPatchProps}
-        activeTab="props"
+        activeTab="style"
       />,
     );
-
-    expandSetterGroup('高级能力');
 
     const editor = screen.getByLabelText('classNames');
     fireEvent.change(editor, { target: { value: '{' } });
@@ -3214,7 +3286,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
     expect(onPatchProps).toHaveBeenCalledWith({ bordered: false });
   });
 
-  it('Form 布局、校验触发和语义样式使用契约 Setter 回写', () => {
+  it('Form 布局和校验触发使用契约 Setter 回写', () => {
     const onPatchProps = vi.fn();
     const selectedNode: SchemaNode = {
       id: 'form-1',
@@ -3224,7 +3296,6 @@ describe('SetterPanel/Props contract-driven controls', () => {
         wrapperCol: { span: 18 },
         validateTrigger: ['onChange'],
         scrollToFirstError: { focus: true },
-        classNames: { root: 'search-form' },
       },
     };
 
@@ -3243,7 +3314,6 @@ describe('SetterPanel/Props contract-driven controls', () => {
       'aria-checked',
       'true',
     );
-    expect(screen.getByLabelText('classNames 根节点')).toHaveValue('search-form');
 
     const wrapperOffsetInput = screen.getByLabelText('wrapperCol 偏移');
     fireEvent.change(wrapperOffsetInput, {
