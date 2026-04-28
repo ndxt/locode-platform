@@ -1,7 +1,0 @@
-import './style.less'
-export { default as Login } from './login'
-export { default as Retrieve } from './retrieve'
-export { default as Register } from './register'
-export { default as Personal } from './personal'
-export { default as Unit } from './unit'
-export { default as Application } from './application'
