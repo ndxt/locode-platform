@@ -27,6 +27,7 @@ import {
   patchSchemaNodeStyle,
   removeSchemaNode,
   resolveCanvasDropPosition,
+  isCanvasRootLevelTreeId,
 } from '@shenbi/editor-core';
 import { createSchemaNodeFromContract, getBuiltinContract, type PageSchema } from '@shenbi/schema';
 import type { SchemaNode } from '@shenbi/schema';
@@ -510,6 +511,9 @@ export function useCanvasEditingCommands({
   const handleCanvasMoveSelectedNode = useCallback(
     (target: CanvasDropTarget) => {
       if (!selectedNodeId || !selectedNode || notifyCommandLocked()) {
+        return;
+      }
+      if (target.placement === 'root' && isCanvasRootLevelTreeId(activeSchema, selectedNodeId)) {
         return;
       }
       if (target.targetNodeSchemaId) {

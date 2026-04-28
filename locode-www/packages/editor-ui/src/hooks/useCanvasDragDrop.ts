@@ -1,11 +1,14 @@
 import React from 'react';
+import { DEFAULT_PAGE_ROOT_CONTAINER_ID } from '@shenbi/schema';
 import type { CanvasSurfaceHandle, CanvasToolMode, CanvasDropTarget } from '../canvas/types';
 import { resolveNodeDropIndicator, type CanvasDropIndicator } from '../canvas/drop-indicator';
 import { STAGE_MIN_HEIGHT } from '../canvas/constants';
 import { readPaletteDragPayload } from '../panels/PalettePanel';
 
+export type CanvasDragSource = 'component' | 'selected-node';
+
 interface CanvasDragSession {
-  source: 'component' | 'selected-node';
+  source: CanvasDragSource;
   componentType?: string;
 }
 
@@ -47,6 +50,7 @@ interface SelectedPointerStartEvent {
 }
 
 const SELECTED_NODE_DRAG_MOVE_TOLERANCE = 5;
+const ROOT_DROP_DEBUG_LOG_PREFIX = '[shenbi canvas root-drop]';
 const SELECTED_NODE_DRAG_INTERACTIVE_SELECTOR = [
   'input',
   'textarea',
@@ -64,6 +68,55 @@ const SELECTED_NODE_DRAG_INTERACTIVE_SELECTOR = [
   '.ant-mentions',
 ].join(',');
 const CANVAS_DROP_CANDIDATE_SELECTOR = '.canvas-drag-target-options';
+const ROOT_LEVEL_PASSTHROUGH_COMPONENT_TYPES = new Set(['Space', 'Flex']);
+
+interface RootDropDebugElementInfo {
+  tagName: string;
+  nodeId?: string | undefined;
+  selectNodeId?: string | undefined;
+  componentType?: string | undefined;
+  draggable?: string | undefined;
+  nodeAncestorChain: string[];
+  nodeAncestorPath: string;
+}
+
+function getRootDropDebugElementInfo(
+  element: Element | null,
+  rootElement: Element | null | undefined,
+): RootDropDebugElementInfo | null {
+  if (!element) {
+    return null;
+  }
+
+  const nodeAncestorChain: string[] = [];
+  let current: Element | null = element;
+  while (current && current !== rootElement) {
+    const nodeId = current.getAttribute('data-shenbi-node-id');
+    if (nodeId) {
+      const componentType = current.getAttribute('data-shenbi-component-type');
+      nodeAncestorChain.push(componentType ? `${componentType}#${nodeId}` : nodeId);
+    }
+    current = current.parentElement;
+  }
+
+  return {
+    tagName: element.tagName.toLowerCase(),
+    ...(element.getAttribute('data-shenbi-node-id')
+      ? { nodeId: element.getAttribute('data-shenbi-node-id') ?? undefined }
+      : {}),
+    ...(element.getAttribute('data-shenbi-select-node-id')
+      ? { selectNodeId: element.getAttribute('data-shenbi-select-node-id') ?? undefined }
+      : {}),
+    ...(element.getAttribute('data-shenbi-component-type')
+      ? { componentType: element.getAttribute('data-shenbi-component-type') ?? undefined }
+      : {}),
+    ...(element.getAttribute('data-shenbi-selected-node-draggable')
+      ? { draggable: element.getAttribute('data-shenbi-selected-node-draggable') ?? undefined }
+      : {}),
+    nodeAncestorChain,
+    nodeAncestorPath: nodeAncestorChain.join(' > '),
+  };
+}
 
 function isElementTarget(target: EventTarget | null): target is Element {
   return (
@@ -105,8 +158,59 @@ function isDropCandidateControlTarget(target: EventTarget | null): boolean {
   return isElementTarget(target) && Boolean(target.closest(CANVAS_DROP_CANDIDATE_SELECTOR));
 }
 
-function isRootLevelTreeId(treeId: string | undefined): boolean {
+export function isRootLevelTreeId(treeId: string | undefined): boolean {
   return Boolean(treeId && (treeId === 'body' || /^body\.\d+$/.test(treeId)));
+}
+
+export function canUseRootDropTarget(
+  dragSource: CanvasDragSource | undefined,
+  selectedNodeTreeId: string | undefined,
+  selectedNodeRootLevel = false,
+): boolean {
+  if (dragSource !== 'selected-node') {
+    return true;
+  }
+  return Boolean(
+    selectedNodeTreeId &&
+      !isRootLevelTreeId(selectedNodeTreeId) &&
+      !selectedNodeRootLevel,
+  );
+}
+
+function isBlockedRootDropTarget(
+  dragSource: CanvasDragSource | undefined,
+  selectedNodeTreeId: string | undefined,
+  target: CanvasDropTarget | undefined,
+  selectedNodeRootLevel = false,
+): boolean {
+  return (
+    target?.placement === 'root' &&
+    !canUseRootDropTarget(dragSource, selectedNodeTreeId, selectedNodeRootLevel)
+  );
+}
+
+export function isCanvasRootLevelElement(
+  element: Element | null,
+  rootElement: Element | null | undefined,
+): boolean {
+  if (!element || !rootElement || element === rootElement || !rootElement.contains(element)) {
+    return false;
+  }
+
+  let current = element.parentElement;
+  while (current && current !== rootElement) {
+    if (
+      current.hasAttribute('data-shenbi-node-id') &&
+      current.getAttribute('data-shenbi-node-id') !== DEFAULT_PAGE_ROOT_CONTAINER_ID &&
+      !ROOT_LEVEL_PASSTHROUGH_COMPONENT_TYPES.has(
+        current.getAttribute('data-shenbi-component-type') ?? '',
+      )
+    ) {
+      return false;
+    }
+    current = current.parentElement;
+  }
+  return current === rootElement;
 }
 
 export interface UseCanvasDragDropOptions {
@@ -180,9 +284,19 @@ export function useCanvasDragDrop({
   const canvasDropCandidatesRef = React.useRef<CanvasDropCandidate[]>([]);
   const activeDropCandidateIdRef = React.useRef<string | null>(null);
   const activeCanvasDragSessionRef = React.useRef<CanvasDragSession | null>(null);
+  const rootDropDebugSignatureRef = React.useRef<Record<string, string>>({});
 
   const isSelectedNodeDragging =
     canvasDragSession?.source === 'selected-node' && Boolean(canvasDragPreview);
+
+  const logRootDropDebug = React.useCallback((phase: string, details: Record<string, unknown>) => {
+    const signature = JSON.stringify({ phase, ...details });
+    if (rootDropDebugSignatureRef.current[phase] === signature) {
+      return;
+    }
+    rootDropDebugSignatureRef.current[phase] = signature;
+    console.info(ROOT_DROP_DEBUG_LOG_PREFIX, phase, details);
+  }, []);
 
   const getHostClientPoint = React.useCallback(
     (clientX: number, clientY: number, coordinateSpace: PointerCoordinateSpace) => {
@@ -295,6 +409,11 @@ export function useCanvasDragDrop({
       const isMovingSelectedNode =
         pointerDragSessionRef.current?.active ||
         activeCanvasDragSessionRef.current?.source === 'selected-node';
+      const rootLevelByTreeId = isRootLevelTreeId(selectedNodeTreeId);
+      const rootLevelByDom = isCanvasRootLevelElement(selectedElement, surface.rootElement);
+      const selectedNodeRootLevel =
+        rootLevelByTreeId ||
+        rootLevelByDom;
 
       const candidates = nodeElements
         .filter((element) => {
@@ -344,7 +463,29 @@ export function useCanvasDragDrop({
       }
 
       const rootCandidate = resolveRootDropCandidate();
-      const canUseRootCandidate = !isMovingSelectedNode || !isRootLevelTreeId(selectedNodeTreeId);
+      const dragSource = isMovingSelectedNode
+        ? 'selected-node'
+        : activeCanvasDragSessionRef.current?.source;
+      const canUseRootCandidate = canUseRootDropTarget(
+        dragSource,
+        selectedNodeTreeId,
+        selectedNodeRootLevel,
+      );
+      const rootCandidateWillDisplay = canUseRootCandidate && !seenCandidateIds.has(rootCandidate.id);
+      if (dragSource === 'selected-node') {
+        logRootDropDebug('candidate', {
+          selectedNodeTreeId,
+          selectedNodeSchemaId,
+          rootLevelByTreeId,
+          rootLevelByDom,
+          selectedNodeRootLevel,
+          canUseRootCandidate,
+          rootCandidateWillDisplay,
+          selectedElement: getRootDropDebugElementInfo(selectedElement, surface.rootElement),
+          rootElement: getRootDropDebugElementInfo(surface.rootElement, surface.rootElement),
+          candidateIdsBeforeRoot: resolvedCandidates.map((candidate) => candidate.id),
+        });
+      }
       if (canUseRootCandidate && !seenCandidateIds.has(rootCandidate.id)) {
         resolvedCandidates.push(rootCandidate);
       }
@@ -359,6 +500,7 @@ export function useCanvasDragDrop({
       canCanvasDropInsideNode,
       canvasScale,
       canvasSurface,
+      logRootDropDebug,
       resolveRootDropCandidate,
       selectedNodeSchemaId,
       selectedNodeTreeId,
@@ -384,6 +526,14 @@ export function useCanvasDragDrop({
     (clientX: number, clientY: number) => {
       const candidates = resolveCanvasDropCandidates(clientX, clientY);
       const activeCandidate = chooseActiveDropCandidate(candidates);
+      if (activeCanvasDragSessionRef.current?.source === 'selected-node') {
+        logRootDropDebug('active-candidate', {
+          activeCandidateId: activeCandidate?.id ?? null,
+          activeTarget: activeCandidate?.indicator.target ?? null,
+          activeLabel: activeCandidate?.indicator.label ?? null,
+          candidateIds: candidates.map((candidate) => candidate.id),
+        });
+      }
       canvasDropCandidatesRef.current = candidates;
       setCanvasDropCandidates(candidates);
       activeDropCandidateIdRef.current = activeCandidate?.id ?? null;
@@ -391,7 +541,7 @@ export function useCanvasDragDrop({
       setCanvasDropIndicator(activeCandidate?.indicator ?? null);
       canvasDropIndicatorRef.current = activeCandidate?.indicator ?? null;
     },
-    [chooseActiveDropCandidate, resolveCanvasDropCandidates],
+    [chooseActiveDropCandidate, logRootDropDebug, resolveCanvasDropCandidates],
   );
 
   const handleCanvasDropCandidateHover = React.useCallback((candidateId: string | null) => {
@@ -558,7 +708,30 @@ export function useCanvasDragDrop({
           const indicator =
             canvasDropIndicatorRef.current ??
             resolveActiveCanvasDropIndicator(point.clientX, point.clientY);
-          if (indicator) {
+          const selectedNodeRootLevelOnDrop = isCanvasRootLevelElement(
+            dragRoot,
+            canvasSurface.rootElement,
+          );
+          const rootDropBlocked = isBlockedRootDropTarget(
+            'selected-node',
+            selectedNodeTreeId,
+            indicator?.target,
+            selectedNodeRootLevelOnDrop,
+          );
+          if (indicator?.target.placement === 'root' || rootDropBlocked) {
+            logRootDropDebug('pointer-drop', {
+              selectedNodeTreeId,
+              selectedNodeSchemaId,
+              selectedNodeRootLevelOnDrop,
+              indicatorTarget: indicator?.target ?? null,
+              rootDropBlocked,
+              selectedElement: getRootDropDebugElementInfo(dragRoot, canvasSurface.rootElement),
+            });
+          }
+          if (
+            indicator &&
+            !rootDropBlocked
+          ) {
             onCanvasMoveSelectedNode?.(indicator.target);
           }
         }
@@ -626,6 +799,7 @@ export function useCanvasDragDrop({
       clearCanvasDragState,
       getCoordinateSpace,
       getHostClientPoint,
+      logRootDropDebug,
       onCanvasMoveSelectedNode,
       resolveActiveCanvasDropIndicator,
       selectedNodeSchemaId,
@@ -781,6 +955,40 @@ export function useCanvasDragDrop({
         clearCanvasDragState();
         return;
       }
+      const selectedElement =
+        selectedNodeSchemaId && canvasSurface
+          ? canvasSurface.findNodeElement(selectedNodeSchemaId)
+          : null;
+      const selectedNodeRootLevelOnDrop = isCanvasRootLevelElement(
+        selectedElement,
+        canvasSurface?.rootElement,
+      );
+      const rootDropBlocked = isBlockedRootDropTarget(
+        resolvedSession.source,
+        selectedNodeTreeId,
+        indicator.target,
+        selectedNodeRootLevelOnDrop,
+      );
+      if (indicator.target.placement === 'root' || rootDropBlocked) {
+        logRootDropDebug('html-drop', {
+          dragSource: resolvedSession.source,
+          selectedNodeTreeId,
+          selectedNodeSchemaId,
+          selectedNodeRootLevelOnDrop,
+          indicatorTarget: indicator.target,
+          rootDropBlocked,
+          selectedElement: getRootDropDebugElementInfo(
+            selectedElement,
+            canvasSurface?.rootElement,
+          ),
+        });
+      }
+      if (
+        rootDropBlocked
+      ) {
+        clearCanvasDragState();
+        return;
+      }
       if (resolvedSession.source === 'component' && resolvedSession.componentType) {
         onCanvasInsertComponent?.(resolvedSession.componentType, indicator.target);
       } else if (resolvedSession.source === 'selected-node') {
@@ -792,11 +1000,15 @@ export function useCanvasDragDrop({
       activeCanvasTool,
       canvasDragSession,
       canvasReadOnly,
+      canvasSurface,
       clearCanvasDragState,
       onCanvasInsertComponent,
       onCanvasMoveSelectedNode,
+      logRootDropDebug,
       resolvePaletteComponentType,
       resolveActiveCanvasDropIndicator,
+      selectedNodeSchemaId,
+      selectedNodeTreeId,
     ],
   );
 

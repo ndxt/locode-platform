@@ -159,4 +159,130 @@ describe('useCanvasEditingCommands', () => {
       expect(result.current.state.selectedNodeId).toBe('body.1.children.0');
     });
   });
+
+  it('根层级节点拖到 root 落点时不会执行移动', async () => {
+    const { result } = renderHook(() =>
+      useCanvasEditingHarness({
+        body: [
+          {
+            id: 'container-1',
+            component: 'Container',
+            children: [],
+          },
+          {
+            id: 'root-button',
+            component: 'Button',
+            children: '批量通过',
+          },
+        ],
+      }),
+    );
+
+    await waitFor(() => {
+      expect(result.current.state.selectedNodeId).toBe('body.0');
+    });
+
+    act(() => {
+      result.current.state.selectTreeNode('body.1');
+    });
+
+    await waitFor(() => {
+      expect(result.current.state.selectedNodeId).toBe('body.1');
+    });
+
+    act(() => {
+      result.current.state.handleCanvasMoveSelectedNode({
+        placement: 'root',
+      });
+    });
+
+    await waitFor(() => {
+      expect((result.current.schema.body as SchemaNode[]).map((node) => node.id)).toEqual([
+        'container-1',
+        'root-button',
+      ]);
+      expect(result.current.state.selectedNodeId).toBe('body.1');
+    });
+  });
+
+  it('唯一根 Container 下的根层级节点拖到 root 落点时不会执行移动', async () => {
+    const { result } = renderHook(() =>
+      useCanvasEditingHarness({
+        body: [
+          {
+            id: 'root-container',
+            component: 'Container',
+            children: [
+              {
+                id: 'toolbar',
+                component: 'Space',
+                children: [
+                  {
+                    id: 'root-button',
+                    component: 'Button',
+                    children: '批量通过',
+                  },
+                ],
+              },
+              {
+                id: 'card-1',
+                component: 'Card',
+                children: [
+                  {
+                    id: 'nested-button',
+                    component: 'Button',
+                    children: '详情',
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+    );
+
+    await waitFor(() => {
+      expect(result.current.state.selectedNodeId).toBe('body.0');
+    });
+
+    act(() => {
+      result.current.state.selectTreeNode('body.0.children.0.children.0');
+    });
+
+    await waitFor(() => {
+      expect(result.current.state.selectedNodeId).toBe('body.0.children.0.children.0');
+    });
+
+    act(() => {
+      result.current.state.handleCanvasMoveSelectedNode({
+        placement: 'root',
+      });
+    });
+
+    await waitFor(() => {
+      const rootChildren = ((result.current.schema.body as SchemaNode[])[0]
+        ?.children ?? []) as SchemaNode[];
+      expect(rootChildren.map((node) => node.id)).toEqual(['toolbar', 'card-1']);
+      expect(((rootChildren[0]?.children as SchemaNode[]) ?? []).map((node) => node.id)).toEqual([
+        'root-button',
+      ]);
+      expect(result.current.state.selectedNodeId).toBe('body.0.children.0.children.0');
+    });
+
+    act(() => {
+      result.current.state.selectTreeNode('body.0.children.1.children.0');
+    });
+
+    act(() => {
+      result.current.state.handleCanvasMoveSelectedNode({
+        placement: 'root',
+      });
+    });
+
+    await waitFor(() => {
+      const rootChildren = ((result.current.schema.body as SchemaNode[])[0]
+        ?.children ?? []) as SchemaNode[];
+      expect(rootChildren.map((node) => node.id)).toEqual(['toolbar', 'card-1', 'nested-button']);
+    });
+  });
 });

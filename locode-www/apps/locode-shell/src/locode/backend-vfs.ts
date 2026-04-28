@@ -13,7 +13,7 @@ import type {
   FSNodeMetadata,
   VirtualFileSystemAdapter,
 } from '@shenbi/editor-core';
-import type { PageSchema } from '@shenbi/schema';
+import { createRootContainerPageSchema, type PageSchema } from '@shenbi/schema';
 import type { LocodeShellContext } from './context';
 import { LocodeApiClient } from './client';
 import {
@@ -146,11 +146,7 @@ function parseJsonObject<T>(value: unknown, fallback: T): T {
 }
 
 function createDefaultPageDocument(fileId: string, name: string): PageSchema {
-  return {
-    id: fileId || 'page',
-    name,
-    body: [],
-  };
+  return createRootContainerPageSchema({ id: fileId || 'page', name });
 }
 
 export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {

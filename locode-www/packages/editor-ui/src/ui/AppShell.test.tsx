@@ -3336,6 +3336,19 @@ describe('AppShell', () => {
     const originalGetBoundingClientRect = Element.prototype.getBoundingClientRect;
     Element.prototype.getBoundingClientRect = function getBoundingClientRect() {
       const element = this as Element;
+      if (element.getAttribute('data-shenbi-node-id') === 'container-1') {
+        return {
+          top: 80,
+          left: 80,
+          right: 260,
+          bottom: 170,
+          width: 180,
+          height: 90,
+          x: 80,
+          y: 80,
+          toJSON: () => undefined,
+        };
+      }
       if (element.getAttribute('data-shenbi-node-id') === 'child-1') {
         return {
           top: 100,
@@ -3366,12 +3379,14 @@ describe('AppShell', () => {
       render(
         <AppShell
           selectedNodeSchemaId="child-1"
-          selectedNodeTreeId="body.0.children.0"
+          selectedNodeTreeId="body.0.children.0.children.0"
           onCanvasMoveSelectedNode={onCanvasMoveSelectedNode}
         >
-          <button type="button" data-shenbi-node-id="child-1" data-shenbi-component-type="Button">
-            Child Button
-          </button>
+          <div data-shenbi-node-id="container-1" data-shenbi-component-type="Container">
+            <button type="button" data-shenbi-node-id="child-1" data-shenbi-component-type="Button">
+              Child Button
+            </button>
+          </div>
         </AppShell>,
       );
 
@@ -3415,6 +3430,131 @@ describe('AppShell', () => {
       );
 
       expect(onCanvasMoveSelectedNode).toHaveBeenCalledWith({ placement: 'root' });
+    } finally {
+      Element.prototype.getBoundingClientRect = originalGetBoundingClientRect;
+    }
+  });
+
+  it('选中仅经过 Space 包裹的根区域节点拖到页面空白区域时不显示根节点落点且不执行移动', async () => {
+    const onCanvasMoveSelectedNode = vi.fn();
+    const originalGetBoundingClientRect = Element.prototype.getBoundingClientRect;
+    Element.prototype.getBoundingClientRect = function getBoundingClientRect() {
+      const element = this as Element;
+      if (element.getAttribute('data-shenbi-node-id') === 'root-container') {
+        return {
+          top: 70,
+          left: 70,
+          right: 360,
+          bottom: 180,
+          width: 290,
+          height: 110,
+          x: 70,
+          y: 70,
+          toJSON: () => undefined,
+        };
+      }
+      if (element.getAttribute('data-shenbi-node-id') === 'toolbar') {
+        return {
+          top: 90,
+          left: 90,
+          right: 320,
+          bottom: 150,
+          width: 230,
+          height: 60,
+          x: 90,
+          y: 90,
+          toJSON: () => undefined,
+        };
+      }
+      if (element.getAttribute('data-shenbi-node-id') === 'button-1') {
+        return {
+          top: 100,
+          left: 100,
+          right: 220,
+          bottom: 140,
+          width: 120,
+          height: 40,
+          x: 100,
+          y: 100,
+          toJSON: () => undefined,
+        };
+      }
+      return {
+        top: 0,
+        left: 0,
+        right: 1200,
+        bottom: 1000,
+        width: 1200,
+        height: 1000,
+        x: 0,
+        y: 0,
+        toJSON: () => undefined,
+      };
+    };
+
+    try {
+      render(
+        <AppShell
+          selectedNodeSchemaId="button-1"
+          selectedNodeTreeId="body.0.children.2.children.2"
+          onCanvasMoveSelectedNode={onCanvasMoveSelectedNode}
+        >
+          <div data-shenbi-node-id="root-container" data-shenbi-component-type="Container">
+            <div data-shenbi-node-id="toolbar" data-shenbi-component-type="Space">
+              <button
+                type="button"
+                data-shenbi-node-id="button-1"
+                data-shenbi-component-type="Button"
+              >
+                Toolbar Button
+              </button>
+            </div>
+          </div>
+        </AppShell>,
+      );
+
+      const selectedNode = screen.getByText('Toolbar Button');
+      await waitFor(() => {
+        expect(selectedNode).toHaveAttribute('data-shenbi-selected-node-draggable', 'true');
+      });
+
+      selectedNode.onpointerdown?.(
+        createTestPointerEvent('pointerdown', {
+          pointerId: 8,
+          button: 0,
+          clientX: 110,
+          clientY: 110,
+          target: selectedNode,
+          currentTarget: selectedNode,
+        }) as unknown as PointerEvent,
+      );
+      fireEvent(
+        window,
+        createTestPointerEvent('pointermove', {
+          pointerId: 8,
+          clientX: 500,
+          clientY: 500,
+        }),
+      );
+
+      await waitFor(() => {
+        expect(document.querySelector('.canvas-drag-preview')).toHaveTextContent('Button');
+      });
+      expect(document.querySelector('.canvas-drag-preview')).not.toHaveTextContent(
+        '放到页面根节点',
+      );
+      expect(document.querySelector('.canvas-drop-indicator')).toBeNull();
+
+      fireEvent(
+        window,
+        createTestPointerEvent('pointerup', {
+          pointerId: 8,
+          clientX: 500,
+          clientY: 500,
+        }),
+      );
+
+      expect(onCanvasMoveSelectedNode).not.toHaveBeenCalled();
     } finally {
       Element.prototype.getBoundingClientRect = originalGetBoundingClientRect;
     }
