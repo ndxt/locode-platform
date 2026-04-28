@@ -255,10 +255,6 @@
 }
 
 .flow-config {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  bottom: 8px;
   display: flex;
   width: 320px;
   min-height: 0;
@@ -271,6 +267,23 @@
   color: var(--color-text-primary, var(--text-primary, #142033));
   z-index: 260;
   animation: flow-config-in 0.18s ease-out;
+}
+
+.flow-config--floating {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  bottom: 8px;
+}
+
+.flow-config--inspector {
+  position: static;
+  width: 100%;
+  height: auto;
+  min-height: 100%;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
 }
 
 @keyframes flow-config-in {

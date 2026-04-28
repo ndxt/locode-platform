@@ -22,7 +22,6 @@ import {
 import { useFlowHistory } from '../hooks/useFlowHistory';
 import type { FlowCanvasEdge, FlowCanvasNode, FlowDocumentSchema } from '../types';
 import { FlowCanvas } from './FlowCanvas';
-import { FlowConfigPanel } from './FlowConfigPanel';
 import '../styles/flow.css';
 
 function getDocumentSignature(document: FlowDocumentSchema): string {
@@ -228,18 +227,6 @@ export function FlowEditor({
     [buildDocument, history.document, persistDocument],
   );
 
-  useEffect(() => {
-    const flowStoreKey = fileId ?? history.document.id;
-    setFlowInspectorState({
-      fileId: flowStoreKey,
-      document: history.document,
-      readOnly,
-      onAttrsChange: handleAttrsChange,
-      onContextChange: handleContextChange,
-    });
-    return () => clearFlowInspectorState(flowStoreKey);
-  }, [fileId, handleAttrsChange, handleContextChange, history.document, readOnly]);
-
   const handleNodePropertiesChange = useCallback(
     (nodeId: string, patch: Record<string, unknown>) => {
       const nextNodes = nodesRef.current.map((node) => {
@@ -368,6 +355,32 @@ export function FlowEditor({
       ? edges.find((edge) => edge.id === selectedElement.id)
       : undefined;
   const flowStoreKey = fileId ?? history.document.id;
+
+  useEffect(() => {
+    setFlowInspectorState({
+      fileId: flowStoreKey,
+      document: history.document,
+      selectedNode,
+      selectedEdge,
+      readOnly,
+      onAttrsChange: handleAttrsChange,
+      onNodePropertiesChange: handleNodePropertiesChange,
+      onEdgePropertiesChange: handleEdgePropertiesChange,
+      onContextChange: handleContextChange,
+    });
+    return () => clearFlowInspectorState(flowStoreKey);
+  }, [
+    flowStoreKey,
+    handleAttrsChange,
+    handleContextChange,
+    handleEdgePropertiesChange,
+    handleNodePropertiesChange,
+    history.document,
+    readOnly,
+    selectedEdge,
+    selectedNode,
+  ]);
+
   const focusRequest = useFlowFocusRequest(flowStoreKey);
   const lastFocusRequestTokenRef = useRef<number | undefined>(undefined);
 
@@ -397,14 +410,6 @@ export function FlowEditor({
         onEdgesChange={setEdges}
         onGraphChange={handleGraphChange}
         onSelectElement={setSelectedElement}
-      />
-      <FlowConfigPanel
-        selectedNode={selectedNode}
-        selectedEdge={selectedEdge}
-        readOnly={readOnly}
-        onNodePropertiesChange={handleNodePropertiesChange}
-        onEdgePropertiesChange={handleEdgePropertiesChange}
-        onClose={() => setSelectedElement({ kind: 'document' })}
       />
     </div>
   );
