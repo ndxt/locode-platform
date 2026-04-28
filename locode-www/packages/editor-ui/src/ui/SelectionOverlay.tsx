@@ -149,6 +149,10 @@ function getComponentType(element: Element): string {
   return element.getAttribute('data-shenbi-component-type') ?? '';
 }
 
+function getBindingName(element: Element): string {
+  return element.getAttribute('data-shenbi-binding-name') ?? '';
+}
+
 export function SelectionOverlay({
   surface,
   selectedNodeSchemaId,
@@ -167,14 +171,17 @@ export function SelectionOverlay({
 }: SelectionOverlayProps) {
   const [hoverRect, setHoverRect] = React.useState<OverlayRect>(EMPTY_RECT);
   const [hoverComponentType, setHoverComponentType] = React.useState('');
+  const [hoverBindingName, setHoverBindingName] = React.useState('');
   const [selectedRect, setSelectedRect] = React.useState<OverlayRect>(EMPTY_RECT);
   const [selectedComponentType, setSelectedComponentType] = React.useState('');
+  const [selectedBindingName, setSelectedBindingName] = React.useState('');
   // 当 hover 和 selected 是同一节点时隐藏 hover 框
   const [mouseHoveredNodeId, setMouseHoveredNodeId] = React.useState<string | null>(null);
 
   // 外部 hover（面包屑等）的位置
   const [externalHoverRect, setExternalHoverRect] = React.useState<OverlayRect>(EMPTY_RECT);
   const [externalHoverComponentType, setExternalHoverComponentType] = React.useState('');
+  const [externalHoverBindingName, setExternalHoverBindingName] = React.useState('');
 
   // 祖先下拉菜单状态
   const [showAncestorDropdown, setShowAncestorDropdown] = React.useState(false);
@@ -190,6 +197,7 @@ export function SelectionOverlay({
     if (!surface || !selectedNodeSchemaId) {
       setSelectedRect(EMPTY_RECT);
       setSelectedComponentType('');
+      setSelectedBindingName('');
       return;
     }
 
@@ -199,11 +207,13 @@ export function SelectionOverlay({
     if (!element) {
       setSelectedRect(EMPTY_RECT);
       setSelectedComponentType('');
+      setSelectedBindingName('');
       return;
     }
 
     setSelectedRect(computeRelativeRect(element, surface));
     setSelectedComponentType(getComponentType(element));
+    setSelectedBindingName(getBindingName(element));
   }, [selectedNodeSchemaId, selectedOverlayTargetId, surface]);
 
   // 监听选中节点变化
@@ -268,6 +278,7 @@ export function SelectionOverlay({
     if (!hoverEnabled) {
       setHoverRect(EMPTY_RECT);
       setHoverComponentType('');
+      setHoverBindingName('');
       setMouseHoveredNodeId(null);
       onHoverNode?.(null);
       return;
@@ -286,6 +297,7 @@ export function SelectionOverlay({
         if (!isElementTarget(target)) {
           setHoverRect(EMPTY_RECT);
           setMouseHoveredNodeId(null);
+          setHoverBindingName('');
           onHoverNode?.(null);
           return;
         }
@@ -294,6 +306,7 @@ export function SelectionOverlay({
         if (!hit) {
           setHoverRect(EMPTY_RECT);
           setMouseHoveredNodeId(null);
+          setHoverBindingName('');
           onHoverNode?.(null);
           return;
         }
@@ -302,6 +315,7 @@ export function SelectionOverlay({
         if (!nodeId) {
           setHoverRect(EMPTY_RECT);
           setMouseHoveredNodeId(null);
+          setHoverBindingName('');
           onHoverNode?.(null);
           return;
         }
@@ -309,6 +323,7 @@ export function SelectionOverlay({
         setMouseHoveredNodeId(nodeId);
         setHoverRect(computeRelativeRect(hit, surface));
         setHoverComponentType(getComponentType(hit));
+        setHoverBindingName(getBindingName(hit));
         onHoverNode?.(nodeId);
       });
     };
@@ -319,6 +334,7 @@ export function SelectionOverlay({
       }
       setHoverRect(EMPTY_RECT);
       setMouseHoveredNodeId(null);
+      setHoverBindingName('');
       onHoverNode?.(null);
     };
 
@@ -339,6 +355,7 @@ export function SelectionOverlay({
     if (!surface || !externalHoverNodeSchemaId) {
       setExternalHoverRect(EMPTY_RECT);
       setExternalHoverComponentType('');
+      setExternalHoverBindingName('');
       return;
     }
 
@@ -346,11 +363,13 @@ export function SelectionOverlay({
     if (!element) {
       setExternalHoverRect(EMPTY_RECT);
       setExternalHoverComponentType('');
+      setExternalHoverBindingName('');
       return;
     }
 
     setExternalHoverRect(computeRelativeRect(element, surface));
     setExternalHoverComponentType(getComponentType(element));
+    setExternalHoverBindingName(getBindingName(element));
   }, [externalHoverNodeSchemaId, surface]);
 
   // 选中节点变化时关闭下拉
@@ -372,13 +391,20 @@ export function SelectionOverlay({
   const effectiveHoverComponentType = hasExternalHover
     ? externalHoverComponentType
     : hoverComponentType;
+  const effectiveHoverBindingName = hasExternalHover ? externalHoverBindingName : hoverBindingName;
   const effectiveHoveredNodeId = hasExternalHover ? externalHoverNodeSchemaId : mouseHoveredNodeId;
 
   // hover 和 selected 相同节点时隐藏 hover 框
   const showHover =
     !isRectEmpty(effectiveHoverRect) && effectiveHoveredNodeId !== selectedOverlayTargetId;
   const showSelected = !isRectEmpty(selectedRect);
-  const visibleActions = actions?.filter((action) => action) ?? [];
+  const isVirtualOverlaySelection = Boolean(selectedOverlayNodeSchemaId);
+  const visibleActions = isVirtualOverlaySelection
+    ? []
+    : (actions?.filter((action) => action) ?? []);
+  const canShowAncestorDropdown =
+    !isVirtualOverlaySelection && ancestorItems && ancestorItems.length > 1 && onSelectAncestor;
+  const canDragSelected = !isVirtualOverlaySelection && dragSelectedEnabled;
 
   // Scale rect positions from content-space to canvas-space.
   // The overlay is rendered outside the scaled stage at native 1x,
@@ -408,10 +434,22 @@ export function SelectionOverlay({
             height: scaledHoverRect.height,
           }}
         >
-          {effectiveHoverComponentType && (
-            <span className="selection-overlay__label selection-overlay__label--hover">
-              {effectiveHoverComponentType}
-            </span>
+          {(effectiveHoverComponentType || effectiveHoverBindingName) && (
+            <div className="selection-overlay__hover-label-group">
+              {effectiveHoverComponentType ? (
+                <span className="selection-overlay__label selection-overlay__label--hover">
+                  {effectiveHoverComponentType}
+                </span>
+              ) : null}
+              {effectiveHoverBindingName ? (
+                <span
+                  className="selection-overlay__binding-label"
+                  title={effectiveHoverBindingName}
+                >
+                  {effectiveHoverBindingName}
+                </span>
+              ) : null}
+            </div>
           )}
         </div>
       )}
@@ -427,13 +465,15 @@ export function SelectionOverlay({
             height: scaledSelectedRect.height,
           }}
         >
-          {(selectedComponentType || visibleActions.length > 0) && (
+          {(selectedComponentType || selectedBindingName || visibleActions.length > 0) && (
             <div
               className="selection-overlay__label-group"
               ref={dropdownRef}
-              draggable={dragSelectedEnabled}
+              draggable={canDragSelected}
               onDragStart={(event) => {
-                onStartDragSelected?.(event);
+                if (canDragSelected) {
+                  onStartDragSelected?.(event);
+                }
               }}
               onDragEnd={() => {
                 onEndDragSelected?.();
@@ -443,7 +483,7 @@ export function SelectionOverlay({
                   clearTimeout(hoverCloseTimerRef.current);
                   hoverCloseTimerRef.current = null;
                 }
-                if (ancestorItems && ancestorItems.length > 1 && onSelectAncestor) {
+                if (canShowAncestorDropdown) {
                   setShowAncestorDropdown(true);
                 }
               }}
@@ -456,7 +496,7 @@ export function SelectionOverlay({
               {selectedComponentType ? (
                 <span className="selection-overlay__label-btn">
                   <span>{selectedComponentType}</span>
-                  {ancestorItems && ancestorItems.length > 1 && onSelectAncestor && (
+                  {canShowAncestorDropdown && (
                     <svg
                       width="8"
                       height="8"
@@ -473,6 +513,11 @@ export function SelectionOverlay({
                       />
                     </svg>
                   )}
+                </span>
+              ) : null}
+              {selectedBindingName ? (
+                <span className="selection-overlay__binding-label" title={selectedBindingName}>
+                  {selectedBindingName}
                 </span>
               ) : null}
               {visibleActions.length > 0 ? (

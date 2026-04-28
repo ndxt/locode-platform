@@ -493,6 +493,12 @@ export function NodeRenderer({
     resolvedProps['data-shenbi-node-id'] = node.id;
     resolvedProps['data-shenbi-component-type'] = node.componentType;
   }
+  if (isDesign && node.componentType === 'Form.Item') {
+    const bindingName = formatFormItemNamePath(resolvedProps.name);
+    if (bindingName) {
+      resolvedProps['data-shenbi-binding-name'] = bindingName;
+    }
+  }
 
   if (OVERLAY_COMPONENTS.has(node.componentType)) {
     if (resolvedProps.getContainer === undefined || resolvedProps.getContainer === false) {
@@ -675,6 +681,7 @@ export function NodeRenderer({
             'data-shenbi-select-node-id': node.id,
             'data-shenbi-component-type': 'Table.Column',
             'data-shenbi-overlay-group': columnOverlayId,
+            ...(dataIndexPath ? { 'data-shenbi-binding-name': dataIndexPath } : {}),
           });
           colConfig.onCell = (...args: any[]) => ({
             ...(typeof originalOnCell === 'function' ? originalOnCell(...args) : {}),
@@ -682,6 +689,7 @@ export function NodeRenderer({
             'data-shenbi-select-node-id': node.id,
             'data-shenbi-component-type': 'Table.Column',
             'data-shenbi-overlay-group': columnOverlayId,
+            ...(dataIndexPath ? { 'data-shenbi-binding-name': dataIndexPath } : {}),
           });
         }
 

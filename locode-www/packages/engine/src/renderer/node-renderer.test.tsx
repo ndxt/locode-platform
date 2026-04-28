@@ -88,8 +88,8 @@ describe('NodeRenderer', () => {
   });
 
   it('设计态 Form.Item 不改写 label 展示 name 标识', () => {
-    const FormItemComp = (props: any) =>
-      createElement('div', { 'data-testid': 'form-item' }, props.label, props.children);
+    const FormItemComp = ({ label, children, ...rest }: any) =>
+      createElement('div', { ...rest, 'data-testid': 'form-item' }, label, children);
     const node: CompiledNode = {
       id: 'field-user-name',
       Component: FormItemComp,
@@ -111,12 +111,15 @@ describe('NodeRenderer', () => {
     );
 
     expect(screen.getByTestId('form-item').textContent).toContain('用户名');
+    expect(screen.getByTestId('form-item').getAttribute('data-shenbi-binding-name')).toBe(
+      'userName',
+    );
     expect(screen.queryByTestId('form-item-name-badge')).toBeNull();
   });
 
   it('运行态 Form.Item 不显示设计态字段绑定标识', () => {
-    const FormItemComp = (props: any) =>
-      createElement('div', { 'data-testid': 'form-item' }, props.label, props.children);
+    const FormItemComp = ({ label, children, ...rest }: any) =>
+      createElement('div', { ...rest, 'data-testid': 'form-item' }, label, children);
     const node: CompiledNode = {
       id: 'field-user-name',
       Component: FormItemComp,
@@ -130,6 +133,7 @@ describe('NodeRenderer', () => {
     renderWithContext(node);
 
     expect(screen.getByTestId('form-item').textContent).toContain('用户名');
+    expect(screen.getByTestId('form-item').getAttribute('data-shenbi-binding-name')).toBeNull();
     expect(screen.queryByTestId('form-item-name-badge')).toBeNull();
   });
 
@@ -975,6 +979,12 @@ describe('NodeRenderer', () => {
     );
     expect(screen.getByTestId('table-cell').getAttribute('data-shenbi-select-node-id')).toBe(
       'user-table',
+    );
+    expect(screen.getByTestId('table-head').getAttribute('data-shenbi-binding-name')).toBe(
+      'userName',
+    );
+    expect(screen.getByTestId('table-cell').getAttribute('data-shenbi-binding-name')).toBe(
+      'userName',
     );
   });
 

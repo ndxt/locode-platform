@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { AppShell as RawAppShell } from './AppShell';
+import { SelectionOverlay } from './SelectionOverlay';
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import React from 'react';
 import { defineEditorPlugin, type ActivityBarItemIconProps } from '@shenbi/editor-plugin-api';
@@ -2856,6 +2857,97 @@ describe('AppShell', () => {
 
     fireEvent.click(screen.getByTitle('Duplicate'));
     expect(duplicateExecute).toHaveBeenCalled();
+  });
+
+  it('会在选中框标签中展示字段绑定名称', async () => {
+    render(
+      <AppShell selectedNodeSchemaId="field-user-name">
+        <div
+          data-shenbi-node-id="field-user-name"
+          data-shenbi-component-type="Form.Item"
+          data-shenbi-binding-name="userName"
+        >
+          Field Content
+        </div>
+      </AppShell>,
+    );
+
+    const selectedNode = screen.getByText('Field Content');
+    Object.defineProperty(selectedNode, 'getBoundingClientRect', {
+      configurable: true,
+      value: () => ({
+        top: 80,
+        left: 120,
+        right: 300,
+        bottom: 132,
+        width: 180,
+        height: 52,
+        x: 120,
+        y: 80,
+        toJSON: () => undefined,
+      }),
+    });
+
+    fireEvent(window, new Event('resize'));
+
+    await waitFor(() => {
+      expect(screen.getByText('Form.Item')).toBeInTheDocument();
+      expect(screen.getByText('userName')).toBeInTheDocument();
+    });
+  });
+
+  it('虚拟覆盖层选中时会隐藏节点级 Action 条', async () => {
+    const rootElement = document.createElement('div');
+    const columnElement = document.createElement('div');
+    columnElement.setAttribute('data-shenbi-node-id', '__TABLE_COLUMN_table-1_0');
+    columnElement.setAttribute('data-shenbi-component-type', 'Table.Column');
+    columnElement.setAttribute('data-shenbi-binding-name', 'attendanceType');
+    rootElement.appendChild(columnElement);
+    document.body.appendChild(rootElement);
+
+    try {
+      render(
+        <SelectionOverlay
+          surface={
+            {
+              mode: 'direct',
+              hostElement: rootElement,
+              rootElement,
+              ownerWindow: window,
+              ownerDocument: document,
+              findNodeElement: (nodeId: string) =>
+                nodeId === '__TABLE_COLUMN_table-1_0' ? columnElement : null,
+              getRelativeRect: () => ({
+                top: 80,
+                left: 120,
+                width: 180,
+                height: 52,
+              }),
+              elementFromPoint: () => columnElement,
+            } as any
+          }
+          selectedNodeSchemaId="table-1"
+          selectedOverlayNodeSchemaId="__TABLE_COLUMN_table-1_0"
+          actions={[
+            {
+              id: 'copy',
+              title: 'Copy',
+              icon: null,
+              onRun: vi.fn(),
+            },
+          ]}
+        />,
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText('Table.Column')).toBeInTheDocument();
+        expect(screen.getByText('attendanceType')).toBeInTheDocument();
+      });
+      expect(screen.queryByRole('toolbar', { name: 'Selected Node Actions' })).toBeNull();
+      expect(screen.queryByTitle('Copy')).toBeNull();
+    } finally {
+      document.body.removeChild(rootElement);
+    }
   });
 
   it('会渲染画布浮动工具栏和缩放 HUD', () => {
