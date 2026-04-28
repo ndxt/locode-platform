@@ -1,4 +1,5 @@
 import React from 'react';
+import { createPortal } from 'react-dom';
 export interface ContextMenuItem {
   id: string;
   label: string;
@@ -43,20 +44,23 @@ export function ContextMenuOverlay({
     return null;
   }
 
-  const groupedItems = items.reduce<Array<{ group: string; items: ContextMenuItem[] }>>((groups, item) => {
-    const group = item.group ?? '__default__';
-    const current = groups.find((entry) => entry.group === group);
-    if (current) {
-      current.items.push(item);
+  const groupedItems = items.reduce<Array<{ group: string; items: ContextMenuItem[] }>>(
+    (groups, item) => {
+      const group = item.group ?? '__default__';
+      const current = groups.find((entry) => entry.group === group);
+      if (current) {
+        current.items.push(item);
+        return groups;
+      }
+      groups.push({ group, items: [item] });
       return groups;
-    }
-    groups.push({ group, items: [item] });
-    return groups;
-  }, []);
+    },
+    [],
+  );
 
-  return (
+  const overlay = (
     <div
-      className="absolute inset-0 z-50"
+      className="fixed inset-0 z-[1000]"
       onClick={onClose}
       onContextMenu={(event) => {
         event.preventDefault();
@@ -66,22 +70,29 @@ export function ContextMenuOverlay({
       <div
         role="menu"
         aria-label="Canvas Context Menu"
-        className="absolute min-w-[180px] overflow-hidden rounded border border-border-ide bg-bg-panel py-1 shadow-2xl"
+        className="fixed min-w-[180px] overflow-hidden rounded border border-border-ide bg-bg-panel py-1 text-[13px] shadow-2xl"
         style={{ left: position.x, top: position.y }}
-        onClick={(event) => event.stopPropagation()}
+        onClick={(event) => {
+          event.stopPropagation();
+          if (event.target === event.currentTarget) {
+            onClose();
+          }
+        }}
       >
         {groupedItems.map((group, index) => (
           <React.Fragment key={group.group}>
-            {index > 0 ? <div role="separator" className="my-1 border-t border-border-ide" /> : null}
+            {index > 0 ? (
+              <div role="separator" className="my-1 border-t border-border-ide" />
+            ) : null}
             {group.items.map((item) => (
               <button
                 key={item.id}
                 role="menuitem"
                 type="button"
                 disabled={item.disabled}
-                className={`flex w-full items-center px-3 py-1.5 text-left text-xs ${
+                className={`flex w-full items-center px-3 py-1.5 text-left text-[13px] ${
                   item.disabled
-                    ? 'cursor-not-allowed text-text-secondary/50'
+                    ? 'cursor-not-allowed text-text-muted opacity-30'
                     : 'text-text-primary hover:bg-hover-bg transition-colors'
                 }`}
                 onClick={() => {
@@ -100,4 +111,6 @@ export function ContextMenuOverlay({
       </div>
     </div>
   );
+
+  return createPortal(overlay, document.body);
 }

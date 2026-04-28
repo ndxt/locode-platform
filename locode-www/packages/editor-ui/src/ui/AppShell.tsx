@@ -674,6 +674,15 @@ export function AppShell({
     () => (isFileTabState(activeEditorTab) ? activeEditorTab : undefined),
     [activeEditorTab],
   );
+  const panelDirtyFileIds = React.useMemo(
+    () =>
+      new Set(
+        (tabs ?? [])
+          .filter((tab) => isFileTabState(tab) && tab.isDirty)
+          .map((tab) => tab.fileId),
+      ),
+    [tabs],
+  );
   const resolvedPageDebugActive = pageDebugActive ?? internalPageDebugActive;
   const resolvedPageDebugRunEpoch = pageDebugRunEpoch ?? internalPageDebugRunEpoch;
   const isPageSurfaceActive = activeFileTab?.fileType === 'page';
@@ -1430,9 +1439,15 @@ export function AppShell({
         ...(sidebarProps?.contracts ? { contracts: sidebarProps.contracts } : {}),
         pluginContext: resolvedPluginContext,
       },
+      workspace: {
+        dirtyFileIds: panelDirtyFileIds,
+        savingFileIds,
+      },
     }),
     [
+      panelDirtyFileIds,
       resolvedPluginContext,
+      savingFileIds,
       sidebarProps?.contracts,
       sidebarProps?.fullTreeNodes,
       handleInsertComponentWithUsage,
@@ -2587,7 +2602,9 @@ export function AppShell({
               <div
                 className={`flex-1 min-h-0 bg-bg-sidebar border-r border-border-ide flex flex-col ${activePrimaryPanel?.allowOverflow ? 'overflow-visible' : 'overflow-hidden'}`}
               >
-                {activePrimaryPanel && activePrimaryPanel.id !== 'files' ? (
+                {activePrimaryPanel &&
+                activePrimaryPanel.id !== 'files' &&
+                activePrimaryPanel.id !== 'workflow' ? (
                   <div className="h-8 shrink-0 flex items-center px-3 border-b border-border-ide bg-bg-panel text-[11px] font-semibold uppercase tracking-wide text-text-secondary">
                     {activePrimaryPanel.label}
                   </div>

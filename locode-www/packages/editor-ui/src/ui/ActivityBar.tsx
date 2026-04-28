@@ -1,8 +1,6 @@
 import React from 'react';
-import {
-  resolveActivityBarItems,
-  type ActivityBarItemContribution,
-} from './activitybar-items';
+import { createPortal } from 'react-dom';
+import { resolveActivityBarItems, type ActivityBarItemContribution } from './activitybar-items';
 export type {
   ActivityBarItemContribution,
   ActivityBarItemIconProps,
@@ -16,27 +14,66 @@ interface ActivityItemProps {
   onClick?: () => void;
 }
 
-const ActivityItem = ({ icon: Icon, active = false, label, onClick }: ActivityItemProps) => (
-  <button
-    type="button"
-    aria-label={label}
-    aria-pressed={active}
-    data-active={active ? 'true' : 'false'}
-    onClick={onClick}
-    className={`
-    w-full h-12 flex items-center justify-center cursor-pointer relative group
-    ${active ? 'text-text-primary' : 'text-text-secondary hover:text-text-primary'}
-  `}>
-    {active && <div className="absolute left-0 top-0 bottom-0 w-[2px] bg-primary" />}
-    <Icon size={24} strokeWidth={1.5} />
-    <div
-      className="pointer-events-none absolute left-full ml-2 rounded border border-border-ide bg-bg-panel px-2 py-1 text-[11px] text-text-primary whitespace-nowrap opacity-0 shadow-md transition-opacity group-hover:opacity-100 z-30"
-      role="tooltip"
-    >
-      {label}
-    </div>
-  </button>
-);
+const ActivityItem = ({ icon: Icon, active = false, label, onClick }: ActivityItemProps) => {
+  const tooltipId = React.useId();
+  const [tooltipPosition, setTooltipPosition] = React.useState<{
+    left: number;
+    top: number;
+  } | null>(null);
+
+  const showTooltip = React.useCallback((target: HTMLElement) => {
+    const rect = target.getBoundingClientRect();
+    setTooltipPosition({
+      left: rect.right + 8,
+      top: rect.top + rect.height / 2,
+    });
+  }, []);
+
+  const hideTooltip = React.useCallback(() => {
+    setTooltipPosition(null);
+  }, []);
+
+  return (
+    <>
+      <button
+        type="button"
+        aria-label={label}
+        aria-describedby={tooltipPosition ? tooltipId : undefined}
+        aria-pressed={active}
+        data-active={active ? 'true' : 'false'}
+        onClick={onClick}
+        onFocus={(event) => showTooltip(event.currentTarget)}
+        onBlur={hideTooltip}
+        onMouseEnter={(event) => showTooltip(event.currentTarget)}
+        onMouseLeave={hideTooltip}
+        className={`
+        w-full h-12 flex items-center justify-center cursor-pointer relative
+        ${active ? 'text-text-primary' : 'text-text-secondary hover:text-text-primary'}
+      `}
+      >
+        {active && <div className="absolute left-0 top-0 bottom-0 w-[2px] bg-primary" />}
+        <Icon size={24} strokeWidth={1.5} />
+      </button>
+      {tooltipPosition
+        ? createPortal(
+            <div
+              id={tooltipId}
+              className="pointer-events-none fixed z-[1200] rounded border border-border-ide bg-bg-panel px-2 py-1 text-[13px] text-text-primary whitespace-nowrap shadow-md"
+              role="tooltip"
+              style={{
+                left: tooltipPosition.left,
+                top: tooltipPosition.top,
+                transform: 'translateY(-50%)',
+              }}
+            >
+              {label}
+            </div>,
+            document.body,
+          )
+        : null}
+    </>
+  );
+};
 
 export interface ActivityBarProps {
   items?: ActivityBarItemContribution[];
@@ -57,11 +94,14 @@ export function ActivityBar({ items, activeItemId, onSelectItem }: ActivityBarPr
   const [innerActiveId, setInnerActiveId] = React.useState(defaultActiveId);
   const activeId = activeItemId ?? innerActiveId;
 
-  const setActiveId = React.useCallback((nextId: string) => {
-    if (activeItemId === undefined) {
-      setInnerActiveId(nextId);
-    }
-  }, [activeItemId]);
+  const setActiveId = React.useCallback(
+    (nextId: string) => {
+      if (activeItemId === undefined) {
+        setInnerActiveId(nextId);
+      }
+    },
+    [activeItemId],
+  );
 
   React.useEffect(() => {
     if (!activeId) {

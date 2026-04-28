@@ -139,9 +139,15 @@ export interface SidebarTabDocumentContext {
   onPatchSchema?: ((patch: Partial<PageSchema>) => void) | undefined;
 }
 
+export interface SidebarTabWorkspaceContext {
+  dirtyFileIds?: Set<string> | undefined;
+  savingFileIds?: Set<string> | undefined;
+}
+
 export interface SidebarTabRenderContext {
   file?: FileContributionContext;
   document?: SidebarTabDocumentContext;
+  workspace?: SidebarTabWorkspaceContext | undefined;
   selection: SidebarTabSelectionContext;
   commands: SidebarTabCommandsContext;
   environment: SidebarTabEnvironmentContext;
