@@ -43,6 +43,7 @@ import {
   Container,
   PageEmbed,
   ShenbiPage,
+  type GatewayExecutor,
   type NestedModuleInvoker,
   usePageRuntime,
 } from '@shenbi/engine';
@@ -114,9 +115,10 @@ resolver.register('Select', SafeSelect as any);
 export interface RuntimePageViewProps {
   schema: PageSchema;
   fetcher: typeof fetch;
+  gatewayExecutor: GatewayExecutor;
 }
 
-export function RuntimePageView({ schema, fetcher }: RuntimePageViewProps) {
+export function RuntimePageView({ schema, fetcher, gatewayExecutor }: RuntimePageViewProps) {
   const [pageRoot, setPageRoot] = useState<HTMLElement | null>(null);
   const nestedModuleRegistryRef = useRef(new Map<string, NestedModuleInvoker>());
   const supportsScopedMessage = typeof message.useMessage === 'function';
@@ -137,6 +139,7 @@ export function RuntimePageView({ schema, fetcher }: RuntimePageViewProps) {
 
   const runtime = usePageRuntime(schema, {
     fetcher,
+    gatewayExecutor,
     message: messageApi,
     notification: notificationApi,
     getPopupContainer,
@@ -160,6 +163,7 @@ export function RuntimePageView({ schema, fetcher }: RuntimePageViewProps) {
           runtime={runtime}
           compiledBody={compiledBody}
           compiledDialogs={compiledDialogs as any}
+          gatewayExecutor={gatewayExecutor}
           onRootReady={setPageRoot}
           mode="runtime"
           nestedModuleRegistry={nestedModuleRegistryRef.current}

@@ -7,7 +7,9 @@ const mocks = vi.hoisted(() => ({
   loadLocodeRuntimePage: vi.fn(),
   loadLocodeRuntimeApplication: vi.fn(),
   createLocodeAuthorizedFetch: vi.fn(),
+  createLocodeGatewayExecutor: vi.fn(),
   runtimeFetch: vi.fn(),
+  gatewayExecutor: vi.fn(),
 }));
 
 vi.mock('../../locode-shell/src/locode/auth', () => ({
@@ -24,15 +26,21 @@ vi.mock('../../locode-shell/src/locode/runtime-api', () => ({
   loadLocodeRuntimePage: mocks.loadLocodeRuntimePage,
   loadLocodeRuntimeApplication: mocks.loadLocodeRuntimeApplication,
   createLocodeAuthorizedFetch: mocks.createLocodeAuthorizedFetch,
+  createLocodeGatewayExecutor: mocks.createLocodeGatewayExecutor,
 }));
 
 vi.mock('./runtime/RuntimePageView', async () => {
   const React = await import('react');
   return {
-    RuntimePageView: (props: { schema: { name?: string }; fetcher: typeof fetch }) => {
+    RuntimePageView: (props: {
+      schema: { name?: string };
+      fetcher: typeof fetch;
+      gatewayExecutor: () => Promise<unknown>;
+    }) => {
       React.useEffect(() => {
         void props.fetcher('/api/runtime-check');
-      }, [props.fetcher]);
+        void props.gatewayExecutor();
+      }, [props.fetcher, props.gatewayExecutor]);
       return <div data-testid="runtime-page">{props.schema.name}</div>;
     },
   };
@@ -43,6 +51,8 @@ describe('applications App', () => {
     window.history.replaceState(null, '', '/applications/?pageId=page-1&applicationId=app-1');
     mocks.runtimeFetch.mockResolvedValue(new Response('{}', { status: 200 }));
     mocks.createLocodeAuthorizedFetch.mockReturnValue(mocks.runtimeFetch);
+    mocks.gatewayExecutor.mockResolvedValue({ status: 200, data: {}, logs: [] });
+    mocks.createLocodeGatewayExecutor.mockReturnValue(mocks.gatewayExecutor);
     mocks.loadLocodeRuntimePage.mockResolvedValue({
       id: 'page-1',
       name: '运行页面',
@@ -62,5 +72,7 @@ describe('applications App', () => {
     await waitFor(() => {
       expect(mocks.runtimeFetch).toHaveBeenCalledWith('/api/runtime-check');
     });
+    expect(mocks.createLocodeGatewayExecutor).toHaveBeenCalled();
+    expect(mocks.gatewayExecutor).toHaveBeenCalled();
   });
 });

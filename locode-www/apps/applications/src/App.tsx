@@ -5,6 +5,7 @@ import type { LocodeShellContext } from '../../locode-shell/src/locode/context';
 import { useLocodeAuth } from '../../locode-shell/src/locode/auth';
 import {
   createLocodeAuthorizedFetch,
+  createLocodeGatewayExecutor,
   loadLocodeRuntimeApplication,
   loadLocodeRuntimePage,
 } from '../../locode-shell/src/locode/runtime-api';
@@ -102,6 +103,7 @@ export function App() {
   const locodeContext = useMemo(() => toLocodeShellContext(routeContext), [routeContext]);
   const auth = useLocodeAuth(locodeContext);
   const runtimeFetch = useMemo(() => createLocodeAuthorizedFetch(), []);
+  const gatewayExecutor = useMemo(() => createLocodeGatewayExecutor(), []);
   const [loadState, setLoadState] = useState<PageLoadState>({ loading: false });
 
   useEffect(() => {
@@ -197,7 +199,11 @@ export function App() {
       <Typography.Title level={5} className="runtime-page-title">
         {loadState.page.name ?? loadState.application?.appName ?? '应用页面'}
       </Typography.Title>
-      <RuntimePageView schema={loadState.page} fetcher={runtimeFetch} />
+      <RuntimePageView
+        schema={loadState.page}
+        fetcher={runtimeFetch}
+        gatewayExecutor={gatewayExecutor}
+      />
     </main>
   );
 }

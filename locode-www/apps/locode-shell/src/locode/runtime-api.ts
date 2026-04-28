@@ -1,5 +1,6 @@
 import type { PageSchema } from '@shenbi/schema';
 import { createRootContainerPageSchema } from '@shenbi/schema';
+import type { GatewayExecutor, GatewayExecuteResult, GatewayExecuteRequest } from '@shenbi/engine';
 import { getLocodeApplicationDetail } from './application';
 import {
   clearLocodeAuthCache,
@@ -17,28 +18,12 @@ interface LocodePageDraft {
   pageDefinition?: unknown;
   appPageDefinition?: unknown;
   dataStructure?: unknown;
+  page?: unknown;
+  structure?: unknown;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
-}
-
-function parseJsonObject<T extends Record<string, unknown>>(
-  value: unknown,
-  fallback: T,
-): T {
-  if (isRecord(value)) {
-    return value as T;
-  }
-  if (typeof value !== 'string' || !value.trim()) {
-    return fallback;
-  }
-  try {
-    const parsed = JSON.parse(value) as unknown;
-    return isRecord(parsed) ? (parsed as T) : fallback;
-  } catch {
-    return fallback;
-  }
 }
 
 function parseOptionalJsonObject(value: unknown): Record<string, unknown> | undefined {
@@ -91,11 +76,24 @@ export function mergeLocodePageDraftToSchema(draft: LocodePageDraft): PageSchema
     ...(draft.pageId ? { id: draft.pageId } : {}),
     ...(draft.pageName ? { name: draft.pageName } : {}),
   });
-  const pageDefinition =
+  const rawPageDefinition =
     parseOptionalJsonObject(draft.pageDefinition)
     ?? parseOptionalJsonObject(draft.appPageDefinition)
+    ?? parseOptionalJsonObject(draft.page)
     ?? (fallback as unknown as Record<string, unknown>);
-  const dataStructure = parseJsonObject<Record<string, unknown>>(draft.dataStructure, {});
+  const pageDefinition =
+    isRecord(rawPageDefinition.page)
+      ? rawPageDefinition.page
+      : rawPageDefinition;
+  const rawDataStructure =
+    parseOptionalJsonObject(draft.dataStructure)
+    ?? parseOptionalJsonObject(draft.structure)
+    ?? parseOptionalJsonObject(rawPageDefinition.structure)
+    ?? {};
+  const dataStructure =
+    isRecord(rawDataStructure.structure)
+      ? rawDataStructure.structure
+      : rawDataStructure;
   const merged: Record<string, unknown> = {
     ...pageDefinition,
     ...dataStructure,
@@ -161,5 +159,72 @@ export function createLocodeAuthorizedFetch(baseFetch: typeof fetch = fetch): ty
     }
 
     return response;
+  };
+}
+
+function getErrorStatus(error: unknown): number {
+  return isRecord(error) && typeof error.status === 'number' ? error.status : 500;
+}
+
+function getErrorMessage(error: unknown): string {
+  return error instanceof Error && error.message ? error.message : String(error);
+}
+
+function buildGatewayRequestOptions(request: GatewayExecuteRequest): {
+  method: string;
+  query: Record<string, string>;
+  body?: unknown;
+} {
+  const method = (request.method || 'GET').toUpperCase();
+  return {
+    method,
+    query: request.query ?? {},
+    ...(method !== 'GET' && method !== 'DELETE' && request.body !== undefined
+      ? { body: request.body }
+      : {}),
+  };
+}
+
+export function createLocodeGatewayExecutor(client = new LocodeApiClient()): GatewayExecutor {
+  return async (gatewayFileId, request): Promise<GatewayExecuteResult> => {
+    const startedAt = Date.now();
+    const options = buildGatewayRequestOptions(request);
+    try {
+      const data = await client.request(`/dde/run/${gatewayFileId}`, options);
+      return {
+        status: 200,
+        data,
+        logs: [],
+        duration: Date.now() - startedAt,
+      };
+    } catch (error) {
+      const status = getErrorStatus(error);
+      if (status === 404 || status === 405) {
+        try {
+          const data = await client.request(`/dde/debug/${gatewayFileId}`, options);
+          return {
+            status: 200,
+            data,
+            logs: [],
+            duration: Date.now() - startedAt,
+          };
+        } catch (fallbackError) {
+          return {
+            status: getErrorStatus(fallbackError),
+            data: { error: getErrorMessage(fallbackError) },
+            logs: [],
+            duration: Date.now() - startedAt,
+            error: fallbackError,
+          };
+        }
+      }
+      return {
+        status,
+        data: { error: getErrorMessage(error) },
+        logs: [],
+        duration: Date.now() - startedAt,
+        error,
+      };
+    }
   };
 }
