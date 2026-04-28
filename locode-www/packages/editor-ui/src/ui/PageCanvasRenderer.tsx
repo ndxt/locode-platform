@@ -448,6 +448,8 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
       startSidebarDragComponent: (componentType: string) => {
         dragDropRef.current.handleSidebarStartDragComponent?.(componentType);
       },
+      startSidebarPointerDragComponent: (request) =>
+        dragDropRef.current.handleSidebarStartPointerDragComponent?.(request) ?? false,
       endSidebarDragComponent: () => dragDropRef.current.handleSidebarEndDragComponent(),
       isSpacePanActive: () => isSpacePressedRef.current,
       isCanvasPanning: () => isCanvasPanningRef.current,

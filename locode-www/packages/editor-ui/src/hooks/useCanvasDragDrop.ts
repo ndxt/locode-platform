@@ -1,5 +1,6 @@
 import React from 'react';
 import { DEFAULT_PAGE_ROOT_CONTAINER_ID } from '@shenbi/schema';
+import type { CanvasRendererSidebarPointerDragRequest } from '@shenbi/editor-plugin-api';
 import type { CanvasSurfaceHandle, CanvasToolMode, CanvasDropTarget } from '../canvas/types';
 import { resolveNodeDropIndicator, type CanvasDropIndicator } from '../canvas/drop-indicator';
 import { STAGE_MIN_HEIGHT } from '../canvas/constants';
@@ -171,9 +172,7 @@ export function canUseRootDropTarget(
     return true;
   }
   return Boolean(
-    selectedNodeTreeId &&
-      !isRootLevelTreeId(selectedNodeTreeId) &&
-      !selectedNodeRootLevel,
+    selectedNodeTreeId && !isRootLevelTreeId(selectedNodeTreeId) && !selectedNodeRootLevel,
   );
 }
 
@@ -252,6 +251,9 @@ export interface UseCanvasDragDropReturn {
   handleCanvasDragLeave: (event: React.DragEvent<HTMLElement>) => void;
   handleCanvasDrop: (event: React.DragEvent<HTMLElement>) => void;
   handleSidebarStartDragComponent: (componentType: string) => void;
+  handleSidebarStartPointerDragComponent: (
+    request: CanvasRendererSidebarPointerDragRequest,
+  ) => boolean;
   handleSidebarEndDragComponent: () => void;
   handleSelectedDragStart: (event: React.DragEvent<HTMLDivElement>) => void;
   handleSelectedPointerDown: (event: React.PointerEvent<HTMLElement>) => void;
@@ -411,9 +413,7 @@ export function useCanvasDragDrop({
         activeCanvasDragSessionRef.current?.source === 'selected-node';
       const rootLevelByTreeId = isRootLevelTreeId(selectedNodeTreeId);
       const rootLevelByDom = isCanvasRootLevelElement(selectedElement, surface.rootElement);
-      const selectedNodeRootLevel =
-        rootLevelByTreeId ||
-        rootLevelByDom;
+      const selectedNodeRootLevel = rootLevelByTreeId || rootLevelByDom;
 
       const candidates = nodeElements
         .filter((element) => {
@@ -471,7 +471,8 @@ export function useCanvasDragDrop({
         selectedNodeTreeId,
         selectedNodeRootLevel,
       );
-      const rootCandidateWillDisplay = canUseRootCandidate && !seenCandidateIds.has(rootCandidate.id);
+      const rootCandidateWillDisplay =
+        canUseRootCandidate && !seenCandidateIds.has(rootCandidate.id);
       if (dragSource === 'selected-node') {
         logRootDropDebug('candidate', {
           selectedNodeTreeId,
@@ -586,6 +587,139 @@ export function useCanvasDragDrop({
   const handleSidebarEndDragComponent = React.useCallback(() => {
     clearCanvasDragState();
   }, [clearCanvasDragState]);
+
+  const handleSidebarStartPointerDragComponent = React.useCallback(
+    (request: CanvasRendererSidebarPointerDragRequest): boolean => {
+      if (
+        canvasReadOnly ||
+        activeCanvasTool === 'pan' ||
+        !canvasSurface ||
+        !request.componentType ||
+        !request.sourceElement
+      ) {
+        return false;
+      }
+
+      pointerDragSessionRef.current?.cleanup();
+
+      const dragLabel = request.label ?? request.componentType;
+      const coordinateSpace = getCoordinateSpace(request.sourceElement);
+      const sourceWindow =
+        request.sourceElement.ownerDocument?.defaultView ?? canvasSurface.ownerWindow ?? window;
+      const startPoint = getHostClientPoint(request.clientX, request.clientY, coordinateSpace);
+
+      activeCanvasDragSessionRef.current = {
+        source: 'component',
+        componentType: request.componentType,
+      };
+      setCanvasDragSession({
+        source: 'component',
+        componentType: request.componentType,
+      });
+      setCanvasDragPreview({
+        label: dragLabel,
+        clientX: startPoint.clientX,
+        clientY: startPoint.clientY,
+      });
+      updateCanvasDropCandidates(startPoint.clientX, startPoint.clientY);
+
+      const handlePointerMove = (moveEvent: PointerEvent) => {
+        const session = pointerDragSessionRef.current;
+        if (!session || session.pointerId !== moveEvent.pointerId) {
+          return;
+        }
+
+        const point = getHostClientPoint(
+          moveEvent.clientX,
+          moveEvent.clientY,
+          session.coordinateSpace,
+        );
+        session.lastClientX = point.clientX;
+        session.lastClientY = point.clientY;
+        moveEvent.preventDefault();
+        setCanvasDragPreview({
+          label: dragLabel,
+          clientX: point.clientX,
+          clientY: point.clientY,
+        });
+        if (isDropCandidateControlTarget(moveEvent.target)) {
+          return;
+        }
+        updateCanvasDropCandidates(point.clientX, point.clientY);
+      };
+
+      const finishPointerDrag = (endEvent: PointerEvent) => {
+        const session = pointerDragSessionRef.current;
+        if (!session || session.pointerId !== endEvent.pointerId) {
+          return;
+        }
+
+        endEvent.preventDefault();
+        const point = getHostClientPoint(
+          endEvent.clientX,
+          endEvent.clientY,
+          session.coordinateSpace,
+        );
+        const indicator =
+          canvasDropIndicatorRef.current ??
+          resolveActiveCanvasDropIndicator(point.clientX, point.clientY);
+        if (indicator) {
+          onCanvasInsertComponent?.(request.componentType, indicator.target);
+        }
+
+        clearCanvasDragState();
+      };
+
+      const cancelPointerDrag = (cancelEvent: PointerEvent) => {
+        const session = pointerDragSessionRef.current;
+        if (!session || session.pointerId !== cancelEvent.pointerId) {
+          return;
+        }
+        clearCanvasDragState();
+      };
+
+      const cleanup = () => {
+        sourceWindow.removeEventListener('pointermove', handlePointerMove, true);
+        sourceWindow.removeEventListener('pointerup', finishPointerDrag, true);
+        sourceWindow.removeEventListener('pointercancel', cancelPointerDrag, true);
+      };
+
+      pointerDragSessionRef.current = {
+        pointerId: request.pointerId,
+        sourceWindow,
+        coordinateSpace,
+        startClientX: startPoint.clientX,
+        startClientY: startPoint.clientY,
+        lastClientX: startPoint.clientX,
+        lastClientY: startPoint.clientY,
+        active: true,
+        cleanup,
+      };
+
+      sourceWindow.addEventListener('pointermove', handlePointerMove, true);
+      sourceWindow.addEventListener('pointerup', finishPointerDrag, true);
+      sourceWindow.addEventListener('pointercancel', cancelPointerDrag, true);
+
+      try {
+        request.sourceElement.setPointerCapture?.(request.pointerId);
+      } catch {
+        // Browsers may reject capture if the pointer is no longer active.
+      }
+
+      return true;
+    },
+    [
+      activeCanvasTool,
+      canvasReadOnly,
+      canvasSurface,
+      clearCanvasDragState,
+      getCoordinateSpace,
+      getHostClientPoint,
+      onCanvasInsertComponent,
+      resolveActiveCanvasDropIndicator,
+      updateCanvasDropCandidates,
+    ],
+  );
 
   const startSelectedNodeDrag = React.useCallback(
     (dataTransfer: DataTransfer | null): boolean => {
@@ -728,10 +862,7 @@ export function useCanvasDragDrop({
               selectedElement: getRootDropDebugElementInfo(dragRoot, canvasSurface.rootElement),
             });
           }
-          if (
-            indicator &&
-            !rootDropBlocked
-          ) {
+          if (indicator && !rootDropBlocked) {
             onCanvasMoveSelectedNode?.(indicator.target);
           }
         }
@@ -977,15 +1108,10 @@ export function useCanvasDragDrop({
           selectedNodeRootLevelOnDrop,
           indicatorTarget: indicator.target,
           rootDropBlocked,
-          selectedElement: getRootDropDebugElementInfo(
-            selectedElement,
-            canvasSurface?.rootElement,
-          ),
+          selectedElement: getRootDropDebugElementInfo(selectedElement, canvasSurface?.rootElement),
         });
       }
-      if (
-        rootDropBlocked
-      ) {
+      if (rootDropBlocked) {
         clearCanvasDragState();
         return;
       }
@@ -1024,6 +1150,7 @@ export function useCanvasDragDrop({
     handleCanvasDragLeave,
     handleCanvasDrop,
     handleSidebarStartDragComponent,
+    handleSidebarStartPointerDragComponent,
     handleSidebarEndDragComponent,
     handleSelectedDragStart,
     handleSelectedPointerDown,

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import type { ComponentContract } from '@shenbi/schema';
 import type {
+  CanvasRendererSidebarPointerDragRequest,
   PagePanelOpenMethodRequest,
   PluginContext,
   SchemaTreeNode,
@@ -30,7 +31,10 @@ export interface SidebarProps {
   onEnterSubview?: (treeId: string) => void;
   onInsertComponent?: (componentType: string) => string | undefined;
   onInsertComponentPreset?: (request: ComponentQuickInsertPresetRequest) => string | undefined;
-  onStartDragComponent?: (componentType: string) => void;
+  onStartDragComponent?: (
+    componentType: string,
+    request?: CanvasRendererSidebarPointerDragRequest,
+  ) => void;
   onEndDragComponent?: () => void;
   pagePanelOpenMethodRequest?: PagePanelOpenMethodRequest | undefined;
   activeTabId?: string;

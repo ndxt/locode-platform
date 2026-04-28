@@ -1533,7 +1533,7 @@ describe('AppShell', () => {
     });
   });
 
-  it('侧栏拖拽组件会记录常用组件次数', async () => {
+  it('侧栏 pointer 拖拽组件会记录常用组件次数', async () => {
     render(
       <AppShell
         tabs={[createPageTab()]}
@@ -1548,10 +1548,23 @@ describe('AppShell', () => {
     );
 
     const componentLabel = await screen.findByText('Button');
-    const draggable = componentLabel.closest('[draggable="true"]');
-    expect(draggable).not.toBeNull();
-
-    fireEvent.dragStart(draggable as Element, { dataTransfer: createDataTransferMock() });
+    fireEvent(
+      componentLabel,
+      createTestPointerEvent('pointerdown', {
+        pointerId: 21,
+        clientX: 10,
+        clientY: 10,
+        target: componentLabel,
+      }),
+    );
+    fireEvent(
+      window,
+      createTestPointerEvent('pointermove', {
+        pointerId: 21,
+        clientX: 30,
+        clientY: 10,
+      }),
+    );
 
     expect(readComponentUsageCount('Button')).toBe(1);
   });
@@ -3606,6 +3619,83 @@ describe('AppShell', () => {
       });
 
       expect(onCanvasInsertComponent).toHaveBeenCalledWith('Button', { placement: 'root' });
+    } finally {
+      Element.prototype.getBoundingClientRect = originalGetBoundingClientRect;
+    }
+  });
+
+  it('从组件栏 pointer 拖入新组件到页面空白区域时复用画布 root 落点', async () => {
+    const onCanvasInsertComponent = vi.fn();
+    const originalGetBoundingClientRect = Element.prototype.getBoundingClientRect;
+    Element.prototype.getBoundingClientRect = function getBoundingClientRect() {
+      return {
+        top: 0,
+        left: 0,
+        right: 1200,
+        bottom: 1000,
+        width: 1200,
+        height: 1000,
+        x: 0,
+        y: 0,
+        toJSON: () => undefined,
+      };
+    };
+
+    try {
+      render(
+        <AppShell
+          tabs={[createPageTab()]}
+          activeTabId="page-1"
+          sidebarProps={{
+            contracts: [createComponentContract()],
+            onInsertComponent: vi.fn(),
+          }}
+          onCanvasInsertComponent={onCanvasInsertComponent}
+        >
+          <div>Canvas Content</div>
+        </AppShell>,
+      );
+
+      const canvas = document.querySelector('[data-shenbi-shortcut-area="canvas"]') as HTMLElement;
+      expect(canvas).not.toBeNull();
+      const componentLabel = await screen.findByText('Button');
+
+      fireEvent(
+        componentLabel,
+        createTestPointerEvent('pointerdown', {
+          pointerId: 22,
+          clientX: 10,
+          clientY: 10,
+          target: componentLabel,
+        }),
+      );
+      fireEvent(
+        window,
+        createTestPointerEvent('pointermove', {
+          pointerId: 22,
+          clientX: 500,
+          clientY: 500,
+        }),
+      );
+
+      await waitFor(() => {
+        expect(document.querySelector('.canvas-drag-preview')).toHaveTextContent('Button');
+        expect(document.querySelector('.canvas-drag-preview')).toHaveTextContent(
+          '放到页面根节点',
+        );
+      });
+
+      fireEvent(
+        window,
+        createTestPointerEvent('pointerup', {
+          pointerId: 22,
+          clientX: 500,
+          clientY: 500,
+        }),
+      );
+
+      expect(onCanvasInsertComponent).toHaveBeenCalledWith('Button', { placement: 'root' });
+      expect(document.querySelector('.canvas-drag-preview')).toBeNull();
     } finally {
       Element.prototype.getBoundingClientRect = originalGetBoundingClientRect;
     }

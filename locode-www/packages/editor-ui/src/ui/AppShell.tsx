@@ -6,6 +6,7 @@ import { ArrowDown, ArrowUp, Copy, Trash2, Sparkles } from 'lucide-react';
 import {
   type CanvasRendererContribution,
   type CanvasRendererMatchContext,
+  type CanvasRendererSidebarPointerDragRequest,
   type EditorDiagnostic,
   type EditorDiagnosticFileContext,
   type CanvasRendererHostRuntime,
@@ -479,6 +480,7 @@ export function AppShell({
     centerCanvasStage,
     focusCanvasSelection,
     handleSidebarStartDragComponent,
+    handleSidebarStartPointerDragComponent,
     handleSidebarEndDragComponent,
   } = useCanvasRuntime();
   const resolvedPersistenceAdapter = React.useMemo(
@@ -1446,11 +1448,17 @@ export function AppShell({
     [sidebarProps],
   );
   const handleSidebarStartDragComponentWithUsage = React.useCallback(
-    (componentType: string) => {
+    (componentType: string, request?: CanvasRendererSidebarPointerDragRequest) => {
+      if (request) {
+        if (handleSidebarStartPointerDragComponent(request)) {
+          recordComponentUsage(componentType);
+        }
+        return;
+      }
       recordComponentUsage(componentType);
       handleSidebarStartDragComponent(componentType);
     },
-    [handleSidebarStartDragComponent],
+    [handleSidebarStartDragComponent, handleSidebarStartPointerDragComponent],
   );
 
   const panelRenderContext = React.useMemo(
