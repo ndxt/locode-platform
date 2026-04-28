@@ -146,6 +146,7 @@ export function usePageRuntime(
     executeWithExtra,
     getDataSourceRuntimeContext,
     {
+      ...(adaptersRef.current.fetcher ? { fetcher: adaptersRef.current.fetcher } : {}),
       onDebugEvent: handleRuntimeDebugEvent,
     },
   );

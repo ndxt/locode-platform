@@ -25,6 +25,7 @@ type DataSourceRuntimeContext = Pick<ExpressionContext, 'params' | 'computed' | 
 
 interface DataSourceRuntimeOptions {
   onDebugEvent?: RuntimeDebugEventHandler;
+  fetcher?: typeof fetch;
 }
 
 const EMPTY_DS_ENTRY: DataSourceRuntimeState = {
@@ -153,7 +154,7 @@ export function useDataSources(
       let responseStatus: number | undefined;
 
       try {
-        const response = await fetch(requestUrl, requestInit);
+        const response = await (options?.fetcher ?? fetch)(requestUrl, requestInit);
         responseStatus = response.status;
         const contentType = response.headers.get('content-type') ?? '';
         responseData = contentType.includes('application/json')

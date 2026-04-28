@@ -1,0 +1,237 @@
+import type { PageSchema } from '@shenbi/schema';
+import type { GatewayExecutor, GatewayExecuteResult, GatewayExecuteRequest } from '@shenbi/engine';
+import { getLocodeApplicationDetail } from './application';
+import {
+  clearLocodeAuthCache,
+  getAccessToken,
+  LocodeApiClient,
+  resolveLocodeApiPrefix,
+  setAccessToken,
+} from './client';
+
+const LOCODE_AUTH_REQUIRED_EVENT = 'locode-auth-required';
+
+interface LocodePageDraft {
+  pageId?: string;
+  pageName?: string;
+  pageDefinition?: unknown;
+  appPageDefinition?: unknown;
+  dataStructure?: unknown;
+  page?: unknown;
+  structure?: unknown;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function parseOptionalJsonObject(value: unknown): Record<string, unknown> | undefined {
+  if (isRecord(value)) {
+    return value;
+  }
+  if (typeof value !== 'string' || !value.trim()) {
+    return undefined;
+  }
+  try {
+    const parsed = JSON.parse(value) as unknown;
+    return isRecord(parsed) ? parsed : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function readHeaders(input?: RequestInfo | URL, init?: RequestInit): Headers {
+  const headers = new Headers(input instanceof Request ? input.headers : undefined);
+  if (init?.headers) {
+    new Headers(init.headers).forEach((value, key) => {
+      headers.set(key, value);
+    });
+  }
+  return headers;
+}
+
+function resolveLocodeRuntimePath(path: string, apiPrefix = resolveLocodeApiPrefix()): string {
+  if (/^https?:\/\//.test(path)) {
+    return path;
+  }
+  if (path.startsWith('/apis/') || path.startsWith('/locode/')) {
+    return path;
+  }
+  return `${apiPrefix}${path.startsWith('/') ? path : `/${path}`}`;
+}
+
+function resolveFetchUrl(input: RequestInfo | URL): string | URL {
+  if (typeof input === 'string') {
+    return resolveLocodeRuntimePath(input);
+  }
+  if (input instanceof URL) {
+    return new URL(resolveLocodeRuntimePath(input.toString()), window.location.origin);
+  }
+  return resolveLocodeRuntimePath(input.url);
+}
+
+export function mergeLocodePageDraftToSchema(draft: LocodePageDraft): PageSchema {
+  const fallback: PageSchema = {
+    ...(draft.pageId ? { id: draft.pageId } : {}),
+    ...(draft.pageName ? { name: draft.pageName } : {}),
+    body: {
+      id: 'root',
+      component: 'Container',
+      props: {
+        style: { minHeight: '100%' },
+      },
+      children: [],
+    },
+  };
+  const rawPageDefinition =
+    parseOptionalJsonObject(draft.pageDefinition)
+    ?? parseOptionalJsonObject(draft.appPageDefinition)
+    ?? parseOptionalJsonObject(draft.page)
+    ?? (fallback as unknown as Record<string, unknown>);
+  const pageDefinition =
+    isRecord(rawPageDefinition.page)
+      ? rawPageDefinition.page
+      : rawPageDefinition;
+  const rawDataStructure =
+    parseOptionalJsonObject(draft.dataStructure)
+    ?? parseOptionalJsonObject(draft.structure)
+    ?? parseOptionalJsonObject(rawPageDefinition.structure)
+    ?? {};
+  const dataStructure =
+    isRecord(rawDataStructure.structure)
+      ? rawDataStructure.structure
+      : rawDataStructure;
+  const merged: Record<string, unknown> = {
+    ...pageDefinition,
+    ...dataStructure,
+    ...(draft.pageId ? { id: draft.pageId } : {}),
+    ...(draft.pageName ? { name: draft.pageName } : {}),
+  };
+
+  if (!('body' in merged)) {
+    merged.body = fallback.body;
+  }
+
+  return merged as unknown as PageSchema;
+}
+
+export async function loadLocodeRuntimePage(
+  pageId: string,
+  client = new LocodeApiClient(),
+): Promise<PageSchema> {
+  const page = await client.request<LocodePageDraft>(`/page/info/draft/${pageId}`);
+  return mergeLocodePageDraftToSchema(page);
+}
+
+export async function loadLocodeRuntimeApplication(
+  applicationId: string,
+  client = new LocodeApiClient(),
+) {
+  return await getLocodeApplicationDetail(client, applicationId);
+}
+
+export function createLocodeAuthorizedFetch(baseFetch: typeof fetch = fetch): typeof fetch {
+  return async (input, init) => {
+    const method =
+      init?.method ?? (input instanceof Request ? input.method : undefined) ?? 'GET';
+    const headers = readHeaders(input, init);
+    const token = getAccessToken();
+    if (token) {
+      headers.set('x-auth-token', token);
+    }
+    if (
+      init?.body !== undefined
+      && method.toUpperCase() !== 'GET'
+      && method.toUpperCase() !== 'DELETE'
+      && !headers.has('Content-Type')
+    ) {
+      headers.set('Content-Type', 'application/json');
+    }
+
+    const response = await baseFetch(resolveFetchUrl(input), {
+      ...(input instanceof Request ? input : {}),
+      ...init,
+      method,
+      credentials: init?.credentials ?? (input instanceof Request ? input.credentials : 'include'),
+      headers,
+    });
+
+    const nextToken = response.headers.get('x-auth-token');
+    if (nextToken) {
+      setAccessToken(nextToken);
+    }
+    if (response.status === 401) {
+      clearLocodeAuthCache();
+      window.dispatchEvent(new CustomEvent(LOCODE_AUTH_REQUIRED_EVENT));
+    }
+
+    return response;
+  };
+}
+
+function getErrorStatus(error: unknown): number {
+  return isRecord(error) && typeof error.status === 'number' ? error.status : 500;
+}
+
+function getErrorMessage(error: unknown): string {
+  return error instanceof Error && error.message ? error.message : String(error);
+}
+
+function buildGatewayRequestOptions(request: GatewayExecuteRequest): {
+  method: string;
+  query: Record<string, string>;
+  body?: unknown;
+} {
+  const method = (request.method || 'GET').toUpperCase();
+  return {
+    method,
+    query: request.query ?? {},
+    ...(method !== 'GET' && method !== 'DELETE' && request.body !== undefined
+      ? { body: request.body }
+      : {}),
+  };
+}
+
+export function createLocodeGatewayExecutor(client = new LocodeApiClient()): GatewayExecutor {
+  return async (gatewayFileId, request): Promise<GatewayExecuteResult> => {
+    const startedAt = Date.now();
+    const options = buildGatewayRequestOptions(request);
+    try {
+      const data = await client.request(`/dde/run/${gatewayFileId}`, options);
+      return {
+        status: 200,
+        data,
+        logs: [],
+        duration: Date.now() - startedAt,
+      };
+    } catch (error) {
+      const status = getErrorStatus(error);
+      if (status === 404 || status === 405) {
+        try {
+          const data = await client.request(`/dde/debug/${gatewayFileId}`, options);
+          return {
+            status: 200,
+            data,
+            logs: [],
+            duration: Date.now() - startedAt,
+          };
+        } catch (fallbackError) {
+          return {
+            status: getErrorStatus(fallbackError),
+            data: { error: getErrorMessage(fallbackError) },
+            logs: [],
+            duration: Date.now() - startedAt,
+            error: fallbackError,
+          };
+        }
+      }
+      return {
+        status,
+        data: { error: getErrorMessage(error) },
+        logs: [],
+        duration: Date.now() - startedAt,
+        error,
+      };
+    }
+  };
+}
