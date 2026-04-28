@@ -12,6 +12,7 @@ import {
   Loader2,
 } from 'lucide-react';
 import type { FileType, TabState } from '@shenbi/editor-core';
+import type { ActivityBarItemIconProps } from '@shenbi/editor-plugin-api';
 import { useTranslation } from '@shenbi/i18n';
 
 function getFileTabIcon(fileType?: FileType) {
@@ -25,9 +26,14 @@ function getFileTabIcon(fileType?: FileType) {
   }
 }
 
-function getTabIcon(tab: TabState) {
+type TabIconComponent = React.ComponentType<{ size: number; className?: string }>;
+
+function getTabIcon(
+  tab: TabState,
+  workbenchIconByViewId?: Record<string, React.ComponentType<ActivityBarItemIconProps>>,
+): TabIconComponent {
   if (tab.kind === 'workbench') {
-    return Activity;
+    return workbenchIconByViewId?.[tab.viewId] ?? Activity;
   }
   return getFileTabIcon(tab.fileType);
 }
@@ -46,6 +52,7 @@ export interface EditorTabsProps {
   onCloseSavedTabs?: (() => void) | undefined;
   onMoveTab?: ((fromIndex: number, toIndex: number) => void) | undefined;
   problemCountByFileId?: Record<string, number> | undefined;
+  workbenchIconByViewId?: Record<string, React.ComponentType<ActivityBarItemIconProps>> | undefined;
 }
 
 /* ─── Context menu state ─── */
@@ -194,6 +201,7 @@ export function EditorTabs({
   onCloseSavedTabs,
   onMoveTab,
   problemCountByFileId,
+  workbenchIconByViewId,
 }: EditorTabsProps) {
   const { t } = useTranslation('editorUi');
   /* ── Context menu ── */
@@ -306,7 +314,7 @@ export function EditorTabs({
           className="h-full flex items-center overflow-x-auto scrollbar-hide"
         >
           {tabs.map((tab, index) => {
-            const Icon = getTabIcon(tab);
+            const Icon = getTabIcon(tab, workbenchIconByViewId);
             const ds = dropTarget?.index === index ? dropTarget.side : null;
             return (
               <TabItem

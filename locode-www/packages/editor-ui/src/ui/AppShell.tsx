@@ -638,6 +638,15 @@ export function AppShell({
     () => workbenchViews.find((view) => view.id === activeWorkbenchTab?.viewId),
     [activeWorkbenchTab?.viewId, workbenchViews],
   );
+  const workbenchIconByViewId = React.useMemo(
+    () =>
+      Object.fromEntries(
+        workbenchViews
+          .filter((view) => Boolean(view.icon))
+          .map((view) => [view.id, view.icon!]),
+      ),
+    [workbenchViews],
+  );
   const effectiveShowSidebar = showSidebar;
   const setCurrentSidebarVisible = React.useCallback((value: boolean) => {
     setShowSidebar(value);
@@ -2423,6 +2432,7 @@ export function AppShell({
             onCloseAllTabs={onCloseAllTabs}
             onCloseSavedTabs={onCloseSavedTabs}
             onMoveTab={onMoveTab}
+            workbenchIconByViewId={workbenchIconByViewId}
           />
           {!isTabWorkspace || hasOpenEditorTab ? (
             <WorkbenchToolbar
