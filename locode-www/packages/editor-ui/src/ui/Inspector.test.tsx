@@ -65,6 +65,31 @@ describe('Inspector', () => {
     expect(screen.getByText('属性面板')).toBeInTheDocument();
   });
 
+  it('按 activeFile.type 过滤带 fileTypes 的 tab', () => {
+    const tabs: InspectorTabContribution[] = [
+      {
+        id: 'page-only',
+        label: '页面专属',
+        fileTypes: ['page'],
+        order: 10,
+        render: () => <div>页面面板</div>,
+      },
+      {
+        id: 'api-only',
+        label: '接口专属',
+        fileTypes: ['api'],
+        order: 20,
+        render: () => <div>接口面板</div>,
+      },
+    ];
+
+    render(<Inspector activeFile={{ id: 'api-1', type: 'api' }} tabs={tabs} />);
+
+    expect(screen.queryByText('页面专属')).toBeNull();
+    expect(screen.getByText('接口专属')).toBeInTheDocument();
+    expect(screen.getByText('接口面板')).toBeInTheDocument();
+  });
+
   it('向插件 tab 透传选中节点 treeId 和事件辅助导航回调', () => {
     const onEventAssistNavigate = vi.fn();
     const tabs: InspectorTabContribution[] = [

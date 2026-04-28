@@ -1,6 +1,5 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Background,
   MarkerType,
   ReactFlow,
   ReactFlowProvider,
@@ -904,7 +903,6 @@ function FlowCanvasInner({
           maxZoom={2}
           proOptions={{ hideAttribution: true }}
         >
-          <Background gap={20} size={1} />
         </ReactFlow>
       </FlowCanvasProvider>
       {contextMenu ? (

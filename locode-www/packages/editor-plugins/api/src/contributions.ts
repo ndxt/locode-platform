@@ -139,9 +139,15 @@ export interface SidebarTabDocumentContext {
   onPatchSchema?: ((patch: Partial<PageSchema>) => void) | undefined;
 }
 
+export interface SidebarTabWorkspaceContext {
+  dirtyFileIds?: Set<string> | undefined;
+  savingFileIds?: Set<string> | undefined;
+}
+
 export interface SidebarTabRenderContext {
   file?: FileContributionContext;
   document?: SidebarTabDocumentContext;
+  workspace?: SidebarTabWorkspaceContext | undefined;
   selection: SidebarTabSelectionContext;
   commands: SidebarTabCommandsContext;
   environment: SidebarTabEnvironmentContext;
@@ -209,6 +215,7 @@ export interface InspectorTabRenderContext {
 }
 
 export interface InspectorTabContribution extends LabeledRenderContribution<InspectorTabRenderContext> {
+  fileTypes?: string[];
   shouldRender?: ((context: InspectorTabRenderContext) => boolean) | undefined;
   subscribe?: ((listener: () => void) => () => void) | undefined;
 }

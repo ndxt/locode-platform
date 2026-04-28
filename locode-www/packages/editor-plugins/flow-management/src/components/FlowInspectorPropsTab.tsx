@@ -1,7 +1,10 @@
 import React from 'react';
 import { type InspectorTabContribution } from '@shenbi/editor-plugin-api';
-import { FileSliders } from 'lucide-react';
-import { getFlowInspectorState, subscribeFlowStore, useFlowInspectorState } from '../flow-store';
+import { SetterPanel } from '@shenbi/editor-plugin-setter';
+import type { SchemaNode } from '@shenbi/schema';
+import { FileSliders, Shield } from 'lucide-react';
+import { useFlowInspectorState } from '../flow-store';
+import { FlowConfigPanel } from './FlowConfigPanel';
 
 const EXPIRE_OPTIONS = [
   { value: 'O', label: '不处理' },
@@ -73,11 +76,39 @@ function SelectField({
   );
 }
 
+function toComponentName(type: string) {
+  return `Workflow.${type.slice(0, 1).toUpperCase()}${type.slice(1)}`;
+}
+
 function FlowInspectorPropsContent() {
   const inspectorState = useFlowInspectorState();
   const document = inspectorState.document;
   const attrs = document?.attrs ?? {};
   const patchAttrs = inspectorState.onAttrsChange;
+
+  if (inspectorState.selectedNode && inspectorState.onNodePropertiesChange) {
+    return (
+      <FlowConfigPanel
+        selectedNode={inspectorState.selectedNode}
+        readOnly={inspectorState.readOnly}
+        onNodePropertiesChange={inspectorState.onNodePropertiesChange}
+        onEdgePropertiesChange={inspectorState.onEdgePropertiesChange ?? (() => undefined)}
+        variant="inspector"
+      />
+    );
+  }
+
+  if (inspectorState.selectedEdge && inspectorState.onEdgePropertiesChange) {
+    return (
+      <FlowConfigPanel
+        selectedEdge={inspectorState.selectedEdge}
+        readOnly={inspectorState.readOnly}
+        onNodePropertiesChange={inspectorState.onNodePropertiesChange ?? (() => undefined)}
+        onEdgePropertiesChange={inspectorState.onEdgePropertiesChange}
+        variant="inspector"
+      />
+    );
+  }
 
   if (!document || !patchAttrs) {
     return (
@@ -143,14 +174,58 @@ function FlowInspectorPropsContent() {
   );
 }
 
+function FlowInspectorLogicContent() {
+  const inspectorState = useFlowInspectorState();
+  const selectedNode = inspectorState.selectedNode;
+  const setterNode = React.useMemo<SchemaNode | undefined>(() => {
+    if (!selectedNode) {
+      return undefined;
+    }
+    return {
+      id: selectedNode.id,
+      component: toComponentName(selectedNode.data.nodeType),
+      props: {
+        ...selectedNode.data.properties,
+      } as SchemaNode['props'] & Record<string, unknown>,
+    };
+  }, [selectedNode]);
+  const handlePatchProps = React.useCallback(
+    (patch: Record<string, unknown>) => {
+      if (!selectedNode || !inspectorState.onNodePropertiesChange) {
+        return;
+      }
+      inspectorState.onNodePropertiesChange(selectedNode.id, patch);
+    },
+    [inspectorState, selectedNode],
+  );
+
+  return (
+    <SetterPanel
+      activeTab="logic"
+      logicPanelMode="props-json-only"
+      {...(setterNode ? { selectedNode: setterNode } : {})}
+      {...(inspectorState.onNodePropertiesChange ? { onPatchProps: handlePatchProps } : {})}
+    />
+  );
+}
+
 export function createFlowInspectorPropsTab(): InspectorTabContribution {
   return {
-    id: 'props',
+    id: 'flow-props',
     label: '属性',
+    fileTypes: ['flow'],
     order: 10,
-    shouldRender: (context) =>
-      context.file?.type === 'flow' || Boolean(getFlowInspectorState().onAttrsChange),
-    subscribe: subscribeFlowStore,
     render: () => <FlowInspectorPropsContent />,
+  };
+}
+
+export function createFlowInspectorLogicTab(): InspectorTabContribution {
+  return {
+    id: 'flow-logic',
+    label: '高级',
+    icon: Shield,
+    fileTypes: ['flow'],
+    order: 30,
+    render: () => <FlowInspectorLogicContent />,
   };
 }
