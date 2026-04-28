@@ -1,24 +1,28 @@
 import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
 import type {GatewayNodeContract} from '../shared';
-import {booleanProp, enumOption, enumProp, propEntry, textProp, variableProp} from '../props';
+import {booleanProp, enumOption, enumProp, propEntry, textProp, typedValueSetter, variableProp} from '../props';
 
 export const objWriteProps: ContractProps = [
-  propEntry('data', variableProp('数据源，可以是任何对象')),
+  propEntry('data', variableProp('数据源，可以是任何对象', {
+    setter: typedValueSetter({valueKinds: ['variable', 'template'],  }),
+  })),
   propEntry(
     'fileType',
     enumProp(
       '文件类型，如 json、xml，默认为 json； String',
-      [enumOption('json', 'JSON'), enumOption('xml', 'XML')],
+      [ enumOption('json', 'JSON'),
+        enumOption('xml', 'XML')],
       { default: 'json', setter: 'enum' },
     ),
   ),
-  propEntry('fileName', textProp('动态的文件名模版； String', { default: '' })),
+  propEntry('fileName', textProp('动态的文件名模版； String', {
+    setter: typedValueSetter({valueKinds: ['constant', 'template']}),
+  })),
   propEntry(
     'rootName',
     textProp('XML 根节点名称，仅 fileType=xml 时有效, 默认值为object； String', {
       default: 'object',
       dependsOn: { field: 'fileType', value: 'xml' },
-      resetOnHidden: 'default',
     }),
   ),
   propEntry(
@@ -26,7 +30,6 @@ export const objWriteProps: ContractProps = [
     booleanProp('XML 是否添加类型属性，默认 false； Boolean', {
       default: false,
       dependsOn: { field: 'fileType', value: 'xml' },
-      resetOnHidden: 'default',
     }),
   ),
   propEntry(
@@ -34,7 +37,6 @@ export const objWriteProps: ContractProps = [
     booleanProp('XML 字段是否作为key属性，默认 false； Boolean', {
       default: false,
       dependsOn: { field: 'fileType', value: 'xml' },
-      resetOnHidden: 'default',
     }),
   ),
 ];

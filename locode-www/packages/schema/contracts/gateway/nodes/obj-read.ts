@@ -11,7 +11,8 @@ export const objReadProps: ContractProps = [
     'fileType',
     enumProp(
       '文件类型，json 或 xml，默认为 json',
-      [enumOption('json', 'JSON'), enumOption('xml', 'XML')],
+      [ enumOption('json', 'JSON'),
+        enumOption('xml', 'XML')],
       { default: 'json', setter: 'enum' },
     ),
   ),

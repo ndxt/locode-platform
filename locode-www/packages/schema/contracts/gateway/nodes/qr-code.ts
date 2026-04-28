@@ -5,7 +5,7 @@ import {
   enumOption,
   enumProp,
   expressionStringProp,
-  fileProp,
+  fileProp, fontProp,
   numberProp,
   propEntry,
   textProp,
@@ -14,15 +14,16 @@ import {
 } from '../props';
 
 export const qrCodeProps: ContractProps = [
-  propEntry('data', variableProp('数据集')),
+  propEntry('data', variableProp('数据集', {
+    setter: typedValueSetter({valueKinds: ['variable', 'template'],  }),
+  })),
   propEntry(
     'fileType',
     enumProp(
       'single | allInOne | pdf',
-      [
-        enumOption('single', 'single'),
-        enumOption('allInOne', 'allInOne'),
-        enumOption('pdf', 'pdf'),
+      [ enumOption('single', '单个二维码'),
+        enumOption('allInOne', '多个二维码一个文件'),
+        enumOption('pdf', '转pdf文件'),
       ],
       { setter: 'enum' },
     ),
@@ -34,7 +35,9 @@ export const qrCodeProps: ContractProps = [
       dependsOn: { field: 'fileType', value: 'allInOne' },
     }),
   ),
-  propEntry('fileName', expressionStringProp('二维码文件名模版')),
+  propEntry('fileName', textProp('二维码文件名模版', {
+    setter: typedValueSetter({valueKinds: ['constant', 'template']}),
+  })),
   propEntry('content', expressionStringProp('二维码的内容模版')),
   propEntry('height', numberProp('二维码的边长（正方形）', { default: 200 })),
   propEntry('padding', numberProp('二维码边框的空白边距，单位像素', { default: 10 })),
@@ -44,7 +47,7 @@ export const qrCodeProps: ContractProps = [
   propEntry('topTextColor', colorProp('二维码上方文字的颜色')),
   propEntry('downText', expressionStringProp('二维码下方的文字模版')),
   propEntry('downTextFontSize', numberProp('二维码下方文字的字体大小', { default: 12 })),
-  propEntry('downTextFontType', textProp('二维码下方文字的字体类型', { default: '' })),
+  propEntry('downTextFontType', fontProp('二维码下方文字的字体类型')),
   propEntry('downTextColor', colorProp('二维码下方文字颜色')),
   propEntry('offColor', colorProp('二维码的背景色', { default: '#FFFFFF' })),
   propEntry('onColor', colorProp('二维码的色块颜色')),

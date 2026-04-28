@@ -1,6 +1,6 @@
 import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
 import type {GatewayNodeContract} from '../shared';
-import {enumOption, enumProp, propEntry, textProp, typedValueProp} from '../props';
+import {enumOption, enumProp, propEntry, textProp, typedValueSetter, variableProp} from '../props';
 
 const gatewayResultTypeOptions = [
   enumOption('state', '返回状态'),
@@ -23,10 +23,8 @@ export const endProps: ContractProps = [
   ),
   propEntry(
     'returnData',
-    typedValueProp('返回数据或数据集引用，resultType 为 data/raw/file/error 时常用', {
-      valueKinds: ['constant', 'template', 'variable'],
-      allowCustomVariable: false,
-      defaultValue: '',
+    variableProp('返回数据或数据集引用，resultType 为 data/raw/file/error 时常用', {
+      setter: typedValueSetter({valueKinds: ['constant', 'template', 'variable'],}),
     }),
   ),
   propEntry('resultOptions', textProp('兼容旧字段，等同 resultType', { default: '' })),

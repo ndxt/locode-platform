@@ -42,7 +42,6 @@ export const markShadeProps: ContractProps = [
     numberProp('float 水印图片的X坐标，比例值-1 ～ 1 之间，0.5为pdf页面中心', {
       default: -1,
       dependsOn: { field: 'optType', value: 'pdfImage' },
-      resetOnHidden: 'default',
     }),
   ),
   propEntry(
@@ -50,7 +49,6 @@ export const markShadeProps: ContractProps = [
     numberProp('y坐标', {
       default: 0,
       dependsOn: { field: 'optType', value: 'pdfImage' },
-      resetOnHidden: 'default',
     }),
   ),
   propEntry(
@@ -58,7 +56,6 @@ export const markShadeProps: ContractProps = [
     numberProp('float 水印图片的宽度，<0 为原始图片宽度 , 0~1之间为缩放比例， &bg;1 为实际值', {
       default: 0,
       dependsOn: { field: 'optType', value: 'pdfImage' },
-      resetOnHidden: 'default',
     }),
   ),
   propEntry(
@@ -66,7 +63,6 @@ export const markShadeProps: ContractProps = [
     numberProp('float 水印图片的高度，<0 为原始图片高度 , 0~1之间为缩放比例， &bg;1 为实际值', {
       default: 0,
       dependsOn: { field: 'optType', value: 'pdfImage' },
-      resetOnHidden: 'default',
     }),
   ),
   propEntry(
@@ -74,7 +70,6 @@ export const markShadeProps: ContractProps = [
     numberProp('string 水印透明度', {
       default: 0,
       dependsOn: { field: 'optType', value: 'pdfImage' },
-      resetOnHidden: 'default',
     }),
   ),
   propEntry(
@@ -84,7 +79,6 @@ export const markShadeProps: ContractProps = [
       {
         default: -1,
         dependsOn: { field: 'optType', value: 'pdfImage' },
-        resetOnHidden: 'default',
       },
     ),
   ),
@@ -92,7 +86,6 @@ export const markShadeProps: ContractProps = [
     'fontType',
     fontProp('string 水印字体', {
       dependsOn: { field: 'optType', op: 'in', values: ['imageText', 'pdfText'] },
-      resetOnHidden: 'default',
     }),
   ),
   propEntry(
@@ -100,14 +93,12 @@ export const markShadeProps: ContractProps = [
     numberProp('string 水印字体大小', {
       default: 0,
       dependsOn: { field: 'optType', op: 'in', values: ['imageText', 'pdfText'] },
-      resetOnHidden: 'default',
     }),
   ),
   propEntry(
     'color',
     colorProp('水印颜色', {
       dependsOn: { field: 'optType', op: 'in', values: ['imageText', 'pdfText'] },
-      resetOnHidden: 'default',
     }),
   ),
   propEntry('textList',
@@ -120,7 +111,6 @@ export const markShadeProps: ContractProps = [
       ],
       { x: 0, y: 0, text: '' },
       { dependsOn: { field: 'optType', op: 'in', value: 'imageText'},
-        resetOnHidden: 'default',
       }
   )),
   propEntry(
