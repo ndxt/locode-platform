@@ -1,13 +1,9 @@
 package net.locode.platform.dde.engine.bizopt.workflow;
 
-
 import com.alibaba.fastjson2.JSONArray;
-import com.centit.support.algorithm.CollectionsOpt;
-import com.centit.support.algorithm.NumberBaseOpt;
 import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.database.jsonmaptable.GeneralJsonObjectDao;
 import com.centit.support.database.utils.PageDesc;
-import com.centit.support.json.JSONTransformer;
 import net.locode.platform.dde.engine.BizOperation;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
@@ -24,7 +20,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.MessageSource;
 import org.springframework.stereotype.Service;
 
-import java.util.*;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
 
 @Service("taskListOperation")
 public class TaskListOperation implements BizOperation {
@@ -39,17 +37,13 @@ public class TaskListOperation implements BizOperation {
      *   "value": [
      *     { "key": "userCode", "value": "#{session.userCode}" },
      *     { "key": "flowInstId", "value": "#{flowInstId}" },
-     *     { "key": "pageNo", "value": 1 },
-     *     { "key": "pageSize", "value": 20 }
      *   ]
      * },
-     * paramList: [ // 兼容旧格式
-     *   { "fieldName": "userCode", "fieldValue": "#{session.userCode}" }
-     * ],
      * sortField: "createTime",
      * sortOrder: "desc",
+     * pageNo: 1,
+     * pageSize: 10
      * isReturnPageInfo: "true|false"
-     *
      * taskType 与列表映射：
      * static -> 用户静态待办
      * grantor -> 用户委托待办
@@ -58,7 +52,6 @@ public class TaskListOperation implements BizOperation {
      * all -> 用户所有待办
      * nodeOperators -> 节点任务列表（nodeInstId 或 flowInstId）
      * unit -> 机构待办列表
-     *
      * 必填参数：
      * dynamic/all 需要 userCode
      * nodeOperators 需要 flowInstId 或 nodeInstId
@@ -79,9 +72,9 @@ public class TaskListOperation implements BizOperation {
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
-        Map<String, Object> queryParams = buildQueryParams(bizOptNode, varTrans);
+        Map<String, Object> queryParams = bizOptNode.getMapParam(varTrans, "queryParams");
         applySortParams(bizOptNode, varTrans, queryParams);
-        PageDesc pageDesc = buildPageDesc(queryParams);
+        PageDesc pageDesc = buildPageDesc(varTrans, bizOptNode);
 
         String topUnit = dataOptContext.fetchTopUnit();
         if (StringUtils.isBlank(topUnit)) {
@@ -161,89 +154,6 @@ public class TaskListOperation implements BizOperation {
         return BizOptUtil.createResponseSuccessData(taskList.size());
     }
 
-    private Map<String, Object> buildQueryParams(OptNode bizOptNode, BizModelJSONTransform varTrans) {
-        Map<String, Object> queryParams = new HashMap<>();
-        Object paramList = bizOptNode.getParam(varTrans, "paramList");
-        mergeParamList(queryParams, paramList, varTrans);
-
-        Map<String, Object> mappedParams = bizOptNode.getMapParam(varTrans, "queryParams");
-        if (mappedParams != null) {
-            for (Map.Entry<String, Object> entry : mappedParams.entrySet()) {
-                String key = StringBaseOpt.castObjectToString(entry.getKey());
-                if (StringUtils.isBlank(key)) {
-                    continue;
-                }
-                Object value = JSONTransformer.transformer(entry.getValue(), varTrans);
-                if (value instanceof String && StringUtils.isBlank((String) value)) {
-                    continue;
-                }
-                queryParams.put(key, value);
-            }
-        }
-        return queryParams;
-    }
-
-    private void mergeParamList(Map<String, Object> queryParams, Object paramList, BizModelJSONTransform varTrans) {
-        if (paramList == null) {
-            return;
-        }
-        if (paramList instanceof Map<?, ?> mapParams) {
-            if (mapParams.containsKey("fieldName") || mapParams.containsKey("fieldValue")) {
-                String fieldName = StringBaseOpt.castObjectToString(mapParams.get("fieldName"));
-                if (StringUtils.isBlank(fieldName)) {
-                    return;
-                }
-                Object fieldValue = mapParams.get("fieldValue");
-                if (fieldValue == null) {
-                    return;
-                }
-                Object formulaValue = JSONTransformer.transformer(fieldValue, varTrans);
-                if (formulaValue instanceof String && StringUtils.isBlank((String) formulaValue)) {
-                    return;
-                }
-                queryParams.put(fieldName, formulaValue);
-                return;
-            }
-            for (Map.Entry<?, ?> entry : mapParams.entrySet()) {
-                String key = StringBaseOpt.castObjectToString(entry.getKey());
-                if (StringUtils.isBlank(key)) {
-                    continue;
-                }
-                Object value = JSONTransformer.transformer(entry.getValue(), varTrans);
-                if (value instanceof String && StringUtils.isBlank((String) value)) {
-                    continue;
-                }
-                queryParams.put(key, value);
-            }
-            return;
-        }
-        Collection<?> items = null;
-        if (paramList instanceof JSONArray jsonArray) {
-            items = jsonArray;
-        } else if (paramList instanceof Collection<?> list) {
-            items = list;
-        }
-        if (items == null) {
-            return;
-        }
-        for (Object fieldInfo : items) {
-            Map<String, Object> fieldMap = CollectionsOpt.objectToMap(fieldInfo);
-            String fieldName = StringBaseOpt.castObjectToString(fieldMap.get("fieldName"));
-            if (StringUtils.isBlank(fieldName)) {
-                continue;
-            }
-            Object fieldValue = fieldMap.get("fieldValue");
-            if (fieldValue == null) {
-                continue;
-            }
-            Object formulaValue = JSONTransformer.transformer(fieldValue, varTrans);
-            if (formulaValue instanceof String && StringUtils.isBlank((String) formulaValue)) {
-                continue;
-            }
-            queryParams.put(fieldName, formulaValue);
-        }
-    }
-
     private void applySortParams(OptNode bizOptNode, BizModelJSONTransform varTrans, Map<String, Object> queryParams) {
         String sortField = bizOptNode.getStringParam(varTrans, GeneralJsonObjectDao.TABLE_SORT_FIELD, null);
         if (StringUtils.isBlank(sortField)) {
@@ -262,16 +172,12 @@ public class TaskListOperation implements BizOperation {
         }
     }
 
-    private PageDesc buildPageDesc(Map<String, Object> queryParams) {
+    private PageDesc buildPageDesc(BizModelJSONTransform varTrans, OptNode bizOptNode) {
         PageDesc pageDesc = new PageDesc();
-        Object pageNo = queryParams.get("pageNo");
-        Object pageSize = queryParams.get("pageSize");
-        if (pageNo != null) {
-            pageDesc.setPageNo(NumberBaseOpt.castObjectToInteger(pageNo));
-        }
-        if (pageSize != null) {
-            pageDesc.setPageSize(NumberBaseOpt.castObjectToInteger(pageSize));
-        }
+        Number pageNo = bizOptNode.getNumberParam(varTrans, "pageNo", 1);
+        Number pageSize = bizOptNode.getNumberParam(varTrans, "pageSize", 20);
+        pageDesc.setPageNo(pageNo.intValue());
+        pageDesc.setPageSize(pageSize.intValue());
         return pageDesc;
     }
 

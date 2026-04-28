@@ -5,10 +5,10 @@ import {
   enumOption,
   enumProp,
   expressionStringProp,
-  mapTableProp,
+  mapTableProp, numberProp,
   objectListProp,
   propEntry,
-  textProp,
+  textProp, typedValueSetter,
 } from '../props';
 
 export const taskListProps: ContractProps = [
@@ -16,40 +16,39 @@ export const taskListProps: ContractProps = [
     'taskType',
     enumProp(
       'static | grantor | dynamic | staticGrantor | all | nodeOperators | unit',
-      [
-        enumOption('static', 'static'),
-        enumOption('grantor', 'grantor'),
-        enumOption('dynamic', 'dynamic'),
-        enumOption('staticGrantor', 'staticGrantor'),
-        enumOption('all', 'all'),
-        enumOption('nodeOperators', 'nodeOperators'),
-        enumOption('unit', 'unit'),
+      [ enumOption('static', '静态待办'),
+        enumOption('dynamic', '动态待办'),
+        enumOption('grantor', '委托待办'),
+        enumOption('staticGrantor', '静态+委托待办'),
+        enumOption('all', '用户所有待办'),
+        enumOption('nodeOperators', '节点任务列表'),
+        enumOption('unit', '机构待办列表'),
       ],
       { setter: 'enum' },
     ),
   ),
-  propEntry('queryParams', mapTableProp('查询过滤条件', '参数名', '参数值')),
-  propEntry(
-    'paramList',
-    objectListProp(
-      '额外过滤参数列表',
-      [
-        { key: 'fieldName', label: '字段名', prop: textProp('字段名', { default: '' }) },
-        {
-          key: 'fieldValue',
-          label: '字段值',
-          prop: expressionStringProp('字段值'),
-        },
-      ],
-      { fieldName: '', fieldValue: '' },
-    ),
-  ),
+  propEntry('queryParams', mapTableProp(
+    '查询过滤条件', '参数名', '参数值')),
   propEntry('sortField', textProp('排序字段', { default: 'createTime' })),
   propEntry(
     'sortOrder',
     enumProp('排序方向', [enumOption('asc', 'asc'), enumOption('desc', 'desc')], {
       default: 'desc',
       setter: 'enum',
+    }),
+  ),
+  propEntry(
+    'pageNo',
+    numberProp('页码，默认1', {
+      default: 1,
+      setter: typedValueSetter({valueKinds: ['constant', 'template', 'variable'],}),
+    }),
+  ),
+  propEntry(
+    'pageSize',
+    numberProp('每页数量，默认20', {
+      default: 20,
+      setter: typedValueSetter({valueKinds: ['constant', 'template', 'variable'],}),
     }),
   ),
   propEntry('isReturnPageInfo', booleanProp('是否返回分页信息', { default: false })),

@@ -57,7 +57,6 @@ public class TaskManagerOperation implements BizOperation {
      * roleType: "角色类型（可选）",
      * roleCode: "角色代码（可选）",
      * moduleId: "业务模块ID（可选）",
-     * relegateStatus: "委托状态（可选）",
      * grantDesc: "委托描述（可选）",
      *
      * listGrantee/listGrantor:
@@ -205,7 +204,7 @@ public class TaskManagerOperation implements BizOperation {
         roleRelegate.setRoleType(bizOptNode.getStringParam(varTrans, "roleType", null));
         roleRelegate.setRoleCode(bizOptNode.getStringParam(varTrans, "roleCode", null));
         roleRelegate.setGrantDesc(bizOptNode.getStringParam(varTrans, "grantDesc", null));
-        roleRelegate.setRelegateStatus(bizOptNode.getStringParam(varTrans, "relegateStatus", null));
+        roleRelegate.setRelegateStatus("T");
         String topUnit = dataOptContext.fetchTopUnit();
         if (StringUtils.isBlank(topUnit)) {
             topUnit = dataOptContext.getOptApiInfo().getTopUnit();

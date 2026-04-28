@@ -9,13 +9,13 @@ export const sortAsTreeProps: ContractProps = [
   propEntry(
     'parentExpress',
     textProp(
-      '数据记录中 从父记录中获取的值的 表达式 ， 和下面的值相等表示父子关系成立',
+      '数据记录中 从父记录中获取的值的 表达式，和下面的值相等表示父子关系成立',
     ),
   ),
   propEntry(
     'childExpress',
     textProp(
-      '数据记录中 从子记录中获取的值的 表达式 ， 和上面的值相等表示子父关系成立',
+      '数据记录中 从子记录中获取的值的 表达式，和上面的值相等表示子父关系成立',
     ),
   ),
 ];

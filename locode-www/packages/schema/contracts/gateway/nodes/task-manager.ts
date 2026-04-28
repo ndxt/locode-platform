@@ -1,18 +1,26 @@
 import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
 import type {GatewayNodeContract} from '../shared';
-import {booleanProp, enumOption, enumProp, mapTableProp, propEntry, textProp} from '../props';
+import {
+  booleanProp,
+  datetimeProp,
+  enumOption,
+  enumProp,
+  mapTableProp,
+  propEntry,
+  textProp,
+  typedValueSetter
+} from '../props';
 
 export const taskManagerProps: ContractProps = [
   propEntry(
     'taskType',
     enumProp(
       'moveTask | createRelegate | listGrantee | listGrantor | deleteRelegate',
-      [
-        enumOption('moveTask', 'moveTask'),
-        enumOption('createRelegate', 'createRelegate'),
-        enumOption('listGrantee', 'listGrantee'),
-        enumOption('listGrantor', 'listGrantor'),
-        enumOption('deleteRelegate', 'deleteRelegate'),
+      [ enumOption('createRelegate', '任务委托'),
+        enumOption('listGrantee', '查询被委托人'),
+        enumOption('listGrantor', '查询委托人'),
+        enumOption('deleteRelegate', '删除任务委托'),
+        enumOption('moveTask', '任务转移'),
       ],
       { setter: 'enum' },
     ),
@@ -20,7 +28,7 @@ export const taskManagerProps: ContractProps = [
   propEntry(
     'fromUserCode',
     textProp('原任务处理人代码（moveTask）', {
-      default: '',
+      setter: typedValueSetter({valueKinds: ['template', 'constant'],}),
       dependsOn: { field: 'taskType', value: 'moveTask' },
       resetOnHidden: 'default',
     }),
@@ -28,7 +36,7 @@ export const taskManagerProps: ContractProps = [
   propEntry(
     'toUserCode',
     textProp('新任务处理人代码（moveTask）', {
-      default: '',
+      setter: typedValueSetter({valueKinds: ['template', 'constant'],}),
       dependsOn: { field: 'taskType', value: 'moveTask' },
       resetOnHidden: 'default',
     }),
@@ -41,50 +49,40 @@ export const taskManagerProps: ContractProps = [
       resetOnHidden: 'default',
     }),
   ),
+
+  propEntry(
+    'grantor',
+    textProp('委托人代码（createRelegate/listGrantor/deleteRelegate）', {
+      setter: typedValueSetter({valueKinds: ['template', 'constant'],}),
+      dependsOn: {
+        field: 'taskType',
+        op: 'in',
+        values: ['createRelegate', 'listGrantor', 'deleteRelegate'],
+      },
+    }),
+  ),
+  propEntry(
+    'grantee',
+    textProp('受委托人代码（createRelegate/listGrantee/deleteRelegate）', {
+      setter: typedValueSetter({valueKinds: ['template', 'constant'],}),
+      dependsOn: {
+        field: 'taskType',
+        op: 'in',
+        values: ['createRelegate', 'listGrantee', 'deleteRelegate'],
+      },
+    }),
+  ),
   propEntry(
     'unitCode',
     textProp('机构代码过滤（moveTask/createRelegate）', {
-      default: '',
+      setter: typedValueSetter({valueKinds: ['template', 'constant'],}),
       dependsOn: { field: 'taskType', op: 'in', values: ['moveTask', 'createRelegate'] },
-      resetOnHidden: 'default',
-    }),
-  ),
-  propEntry(
-    'flowCode',
-    textProp('流程代码过滤（moveTask）', {
-      default: '',
-      dependsOn: { field: 'taskType', value: 'moveTask' },
-      resetOnHidden: 'default',
-    }),
-  ),
-  propEntry(
-    'flowOptId',
-    textProp('流程业务主键过滤（moveTask）', {
-      default: '',
-      dependsOn: { field: 'taskType', value: 'moveTask' },
-      resetOnHidden: 'default',
-    }),
-  ),
-  propEntry(
-    'flowOptTag',
-    textProp('流程业务标签过滤（moveTask）', {
-      default: '',
-      dependsOn: { field: 'taskType', value: 'moveTask' },
-      resetOnHidden: 'default',
-    }),
-  ),
-  propEntry(
-    'flowInstId',
-    textProp('流程实例ID过滤（moveTask）', {
-      default: '',
-      dependsOn: { field: 'taskType', value: 'moveTask' },
       resetOnHidden: 'default',
     }),
   ),
   propEntry(
     'applicationId',
     textProp('应用ID过滤（moveTask）（可选，isAllApp=false时默认当前应用）', {
-      default: '',
       dependsOn: {
         all: [
           { field: 'taskType', value: 'moveTask' },
@@ -95,82 +93,76 @@ export const taskManagerProps: ContractProps = [
     }),
   ),
   propEntry(
-    'grantor',
-    textProp('委托人代码（createRelegate/listGrantor/deleteRelegate）', {
-      default: '',
-      dependsOn: {
-        field: 'taskType',
-        op: 'in',
-        values: ['createRelegate', 'listGrantor', 'deleteRelegate'],
-      },
-      resetOnHidden: 'default',
-    }),
-  ),
-  propEntry(
-    'grantee',
-    textProp('受委托人代码（createRelegate/listGrantee/deleteRelegate）', {
-      default: '',
-      dependsOn: {
-        field: 'taskType',
-        op: 'in',
-        values: ['createRelegate', 'listGrantee', 'deleteRelegate'],
-      },
-      resetOnHidden: 'default',
-    }),
-  ),
-  propEntry(
-    'expireTime',
-    textProp('委托过期时间（createRelegate）', {
-      default: '',
+    'moduleId',
+    textProp('业务模块ID（createRelegate）', {
+      setter: typedValueSetter({valueKinds: ['constant','template']}),
       dependsOn: { field: 'taskType', value: 'createRelegate' },
-      resetOnHidden: 'default',
     }),
   ),
   propEntry(
     'roleType',
     textProp('角色类型（createRelegate）', {
-      default: '',
+      setter: typedValueSetter({valueKinds: ['constant','template']}),
       dependsOn: { field: 'taskType', value: 'createRelegate' },
-      resetOnHidden: 'default',
     }),
   ),
   propEntry(
     'roleCode',
     textProp('角色代码（createRelegate）', {
-      default: '',
+      setter: typedValueSetter({valueKinds: ['constant','template']}),
       dependsOn: { field: 'taskType', value: 'createRelegate' },
-      resetOnHidden: 'default',
     }),
   ),
   propEntry(
-    'moduleId',
-    textProp('业务模块ID（createRelegate）', {
-      default: '',
+    'expireTime',
+    datetimeProp('委托过期时间（createRelegate）', {
+      setter: typedValueSetter({valueKinds: ['template', 'constant',],}),
       dependsOn: { field: 'taskType', value: 'createRelegate' },
-      resetOnHidden: 'default',
     }),
   ),
-  propEntry(
-    'relegateStatus',
-    textProp('委托状态（createRelegate）', {
-      default: '',
-      dependsOn: { field: 'taskType', value: 'createRelegate' },
-      resetOnHidden: 'default',
-    }),
-  ),
+
   propEntry(
     'grantDesc',
     textProp('委托描述（createRelegate）', {
-      default: '',
       dependsOn: { field: 'taskType', value: 'createRelegate' },
-      resetOnHidden: 'default',
     }),
   ),
   propEntry(
     'relegateId',
     textProp('委托ID（deleteRelegate）', {
-      default: '',
+      setter: typedValueSetter({valueKinds: ['template','constant']}),
       dependsOn: { field: 'taskType', value: 'deleteRelegate' },
+    }),
+  ),
+  propEntry(
+    'flowCode',
+    textProp('流程代码过滤（moveTask）', {
+      setter: typedValueSetter({valueKinds: ['constant','template']}),
+      dependsOn: { field: 'taskType', value: 'moveTask' },
+      resetOnHidden: 'default',
+    }),
+  ),
+  propEntry(
+    'flowOptId',
+    textProp('流程业务主键过滤（moveTask）', {
+      setter: typedValueSetter({valueKinds: ['constant','template']}),
+      dependsOn: { field: 'taskType', value: 'moveTask' },
+      resetOnHidden: 'default',
+    }),
+  ),
+  propEntry(
+    'flowInstId',
+    textProp('流程实例ID过滤（moveTask）', {
+      setter: typedValueSetter({valueKinds: ['template', 'constant'],}),
+      dependsOn: { field: 'taskType', value: 'moveTask' },
+      resetOnHidden: 'default',
+    }),
+  ),
+  propEntry(
+    'flowOptTag',
+    textProp('流程业务标签过滤（moveTask）', {
+      setter: typedValueSetter({valueKinds: ['template', 'constant'],}),
+      dependsOn: { field: 'taskType', value: 'moveTask' },
       resetOnHidden: 'default',
     }),
   ),

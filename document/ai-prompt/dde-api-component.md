@@ -17,6 +17,8 @@ colorProp
 rightValueProp
 variableProp (作为 objectProp 使用)
 expressionStringProp （代替templateProp）
+datetimeProp
+fontProp
 typedValueProp 
 
 2. 其他
