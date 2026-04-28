@@ -974,8 +974,18 @@ describe('NodeRenderer', () => {
     expect(screen.getByTestId('table-head').getAttribute('data-shenbi-node-id')).toBe(
       '__TABLE_COLUMN_user-table_0',
     );
+    expect(screen.getByTestId('table-head').getAttribute('data-shenbi-component-type')).toBe(
+      'Table.Column',
+    );
+    expect(screen.getByTestId('table-cell').getAttribute('data-shenbi-node-id')).toBe(
+      '__TABLE_BODY_user-table_0',
+    );
+    expect(screen.getByTestId('table-cell').getAttribute('data-shenbi-component-type')).toBe(
+      'Table.Body',
+    );
+    expect(screen.getByTestId('table-cell').style.position).toBe('relative');
     expect(screen.getByTestId('table-cell').getAttribute('data-shenbi-overlay-group')).toBe(
-      '__TABLE_COLUMN_user-table_0',
+      '__TABLE_BODY_user-table_0',
     );
     expect(screen.getByTestId('table-cell').getAttribute('data-shenbi-select-node-id')).toBe(
       'user-table',
@@ -986,6 +996,9 @@ describe('NodeRenderer', () => {
     expect(screen.getByTestId('table-cell').getAttribute('data-shenbi-binding-name')).toBe(
       'userName',
     );
+    const placeholder = screen.getByTestId('table-cell').firstElementChild as HTMLElement | null;
+    expect(placeholder?.style.position).toBe('absolute');
+    expect(placeholder?.style.inset).toBe('0');
   });
 
   it('columns: dynamicConfig 会在渲染时求值', () => {

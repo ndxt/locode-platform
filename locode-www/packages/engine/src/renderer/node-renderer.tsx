@@ -667,12 +667,13 @@ export function NodeRenderer({
       const designColumns = node.compiledColumns.map((col: CompiledColumn, colIndex: number) => {
         const colConfig: Record<string, any> = { ...col.config };
         const columnOverlayId = node.id ? `__TABLE_COLUMN_${node.id}_${colIndex}` : undefined;
+        const bodyOverlayId = node.id ? `__TABLE_BODY_${node.id}_${colIndex}` : undefined;
         const dataIndexPath =
           formatFormItemNamePath(colConfig.dataIndex) ?? formatFormItemNamePath(colConfig.key);
         if (dataIndexPath) {
           skeletonRow[dataIndexPath] = dataIndexPath;
         }
-        if (columnOverlayId) {
+        if (columnOverlayId && bodyOverlayId) {
           const originalOnHeaderCell = colConfig.onHeaderCell;
           const originalOnCell = colConfig.onCell;
           colConfig.onHeaderCell = (...args: any[]) => ({
@@ -683,14 +684,22 @@ export function NodeRenderer({
             'data-shenbi-overlay-group': columnOverlayId,
             ...(dataIndexPath ? { 'data-shenbi-binding-name': dataIndexPath } : {}),
           });
-          colConfig.onCell = (...args: any[]) => ({
-            ...(typeof originalOnCell === 'function' ? originalOnCell(...args) : {}),
-            'data-shenbi-node-id': columnOverlayId,
-            'data-shenbi-select-node-id': node.id,
-            'data-shenbi-component-type': 'Table.Column',
-            'data-shenbi-overlay-group': columnOverlayId,
-            ...(dataIndexPath ? { 'data-shenbi-binding-name': dataIndexPath } : {}),
-          });
+          colConfig.onCell = (...args: any[]) => {
+            const originalCellProps =
+              typeof originalOnCell === 'function' ? originalOnCell(...args) : {};
+            return {
+              ...originalCellProps,
+              style: {
+                ...originalCellProps?.style,
+                position: 'relative',
+              },
+              'data-shenbi-node-id': bodyOverlayId,
+              'data-shenbi-select-node-id': node.id,
+              'data-shenbi-component-type': 'Table.Body',
+              'data-shenbi-overlay-group': bodyOverlayId,
+              ...(dataIndexPath ? { 'data-shenbi-binding-name': dataIndexPath } : {}),
+            };
+          };
         }
 
         if (col.compiledRender) {
@@ -716,8 +725,8 @@ export function NodeRenderer({
               'div',
               {
                 style: {
-                  minHeight: '28px',
-                  padding: 0,
+                  position: 'absolute',
+                  inset: 0,
                   border: '1px dashed rgba(22,119,255,0.3)',
                   background: 'rgba(22,119,255,0.02)',
                   borderRadius: 2,

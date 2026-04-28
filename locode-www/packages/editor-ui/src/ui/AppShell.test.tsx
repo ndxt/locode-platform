@@ -969,15 +969,15 @@ describe('AppShell', () => {
     const onCanvasSelectNode = vi.fn();
     render(
       <AppShell onCanvasSelectNode={onCanvasSelectNode}>
-        <div data-shenbi-node-id="__TABLE_COLUMN_table-1_0" data-shenbi-select-node-id="table-1">
-          Column Cell
+        <div data-shenbi-node-id="__TABLE_BODY_table-1_0" data-shenbi-select-node-id="table-1">
+          Body Cell
         </div>
       </AppShell>,
     );
 
-    fireEvent.click(screen.getByText('Column Cell'));
+    fireEvent.click(screen.getByText('Body Cell'));
     expect(onCanvasSelectNode).toHaveBeenCalledWith('table-1');
-    expect(onCanvasSelectNode).not.toHaveBeenCalledWith('__TABLE_COLUMN_table-1_0');
+    expect(onCanvasSelectNode).not.toHaveBeenCalledWith('__TABLE_BODY_table-1_0');
   });
 
   it('点击画布内交互控件时会选中节点但不会触发控件业务', () => {
@@ -2945,6 +2945,50 @@ describe('AppShell', () => {
       });
       expect(screen.queryByRole('toolbar', { name: 'Selected Node Actions' })).toBeNull();
       expect(screen.queryByTitle('Copy')).toBeNull();
+    } finally {
+      document.body.removeChild(rootElement);
+    }
+  });
+
+  it('Table.Body 虚拟覆盖层会显示独立标签', async () => {
+    const rootElement = document.createElement('div');
+    const bodyElement = document.createElement('div');
+    bodyElement.setAttribute('data-shenbi-node-id', '__TABLE_BODY_table-1_0');
+    bodyElement.setAttribute('data-shenbi-component-type', 'Table.Body');
+    bodyElement.setAttribute('data-shenbi-binding-name', 'attendanceType');
+    rootElement.appendChild(bodyElement);
+    document.body.appendChild(rootElement);
+
+    try {
+      render(
+        <SelectionOverlay
+          surface={
+            {
+              mode: 'direct',
+              hostElement: rootElement,
+              rootElement,
+              ownerWindow: window,
+              ownerDocument: document,
+              findNodeElement: (nodeId: string) =>
+                nodeId === '__TABLE_BODY_table-1_0' ? bodyElement : null,
+              getRelativeRect: () => ({
+                top: 80,
+                left: 120,
+                width: 180,
+                height: 52,
+              }),
+              elementFromPoint: () => bodyElement,
+            } as any
+          }
+          selectedNodeSchemaId="table-1"
+          selectedOverlayNodeSchemaId="__TABLE_BODY_table-1_0"
+        />,
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText('Table.Body')).toBeInTheDocument();
+        expect(screen.getByText('attendanceType')).toBeInTheDocument();
+      });
     } finally {
       document.body.removeChild(rootElement);
     }
