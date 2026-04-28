@@ -1,6 +1,15 @@
 import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
 import type {GatewayNodeContract} from '../shared';
-import {booleanProp, colorProp, enumOption, enumProp, numberProp, propEntry, textProp, variableProp,} from '../props';
+import {
+  booleanProp,
+  colorProp,
+  enumOption,
+  enumProp, expressionStringProp,
+  fileProp, fontProp,
+  numberProp, objectListProp,
+  propEntry,
+  textProp, typedValueSetter,
+} from '../props';
 
 export const markShadeProps: ContractProps = [
   propEntry(
@@ -8,21 +17,24 @@ export const markShadeProps: ContractProps = [
     enumProp(
       'imageText | pdfText | pdfImage | textShade',
       [
-        enumOption('imageText', 'imageText'),
-        enumOption('pdfText', 'pdfText'),
-        enumOption('pdfImage', 'pdfImage'),
-        enumOption('textShade', 'textShade'),
+        enumOption('imageText', '图片添加文字'),
+        enumOption('pdfText', 'pdf添加文字底纹'),
+        enumOption('pdfImage', 'pdf添加图片水印'),
+        enumOption('textShade', 'pdf高亮文字'),
       ],
       { setter: 'enum' },
     ),
   ),
-  propEntry('fileData', variableProp('需要添加水印的文件(S)，目前仅支持图片和pdf')),
+  propEntry('fileData', fileProp('需要添加水印的文件(S)，目前仅支持图片和pdf',{
+      required: true,
+      setter: typedValueSetter({  valueKinds: ['fileId', 'variable'], }),
+  })),
   propEntry(
     'imageFile',
-    textProp('图片水印文件，仅optType=pdfImage时有效', {
-      default: '',
+    fileProp('图片水印文件，仅optType=pdfImage时有效', {
+      required: true,
+      setter: typedValueSetter({  valueKinds: ['fileId', 'variable'], }),
       dependsOn: { field: 'optType', value: 'pdfImage' },
-      resetOnHidden: 'default',
     }),
   ),
   propEntry(
@@ -78,8 +90,7 @@ export const markShadeProps: ContractProps = [
   ),
   propEntry(
     'fontType',
-    textProp('string 水印字体 这个暂时无效', {
-      default: '',
+    fontProp('string 水印字体', {
       dependsOn: { field: 'optType', op: 'in', values: ['imageText', 'pdfText'] },
       resetOnHidden: 'default',
     }),
@@ -99,26 +110,31 @@ export const markShadeProps: ContractProps = [
       resetOnHidden: 'default',
     }),
   ),
-  propEntry('textList', {
-    type: 'array',
-    default: [],
-    description: '文字水印列表，每项包含 x, y, text 等属性',
-    setter: 'json',
-    dependsOn: { field: 'optType', op: 'in', values: ['imageText', 'pdfText'] },
-    resetOnHidden: 'default',
-  }),
+  propEntry('textList',
+    objectListProp(
+      '文字与位置信息',
+      [
+        { key: 'x', label: 'X坐标', prop: numberProp('X坐标') },
+        { key: 'y', label: 'Y做表', prop: numberProp('Y做表') },
+        { key: 'text', label: '文字', prop: expressionStringProp('水印文字') },
+      ],
+      { x: 0, y: 0, text: '' },
+      { dependsOn: { field: 'optType', op: 'in', value: 'imageText'},
+        resetOnHidden: 'default',
+      }
+  )),
   propEntry(
     'text',
     textProp('水印文字内容', {
       default: '',
-      dependsOn: { field: 'optType', op: 'in', values: ['imageText', 'pdfText'] },
+      dependsOn: { field: 'optType', op: 'in', values: ['pdfText', 'textShade'] },
       resetOnHidden: 'default',
     }),
   ),
   propEntry(
     'rotation',
-    textProp('string 水印旋转角度', {
-      default: '',
+    numberProp('string 水印旋转角度', {
+      default: 45,
       dependsOn: { field: 'optType', op: 'in', values: ['imageText', 'pdfText'] },
       resetOnHidden: 'default',
     }),
@@ -126,10 +142,10 @@ export const markShadeProps: ContractProps = [
   propEntry(
     'isRepeat',
     booleanProp(
-      'true | false 水印是否重复, //-- 以下是 optType = textShade 给pdf中的文字添加底色',
+      'true | false 水印是否重复',
       {
         default: false,
-        dependsOn: { field: 'optType', value: 'textShade' },
+        dependsOn: { field: 'optType', value: 'pdfText' },
         resetOnHidden: 'default',
       },
     ),

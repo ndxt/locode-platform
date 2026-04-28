@@ -146,11 +146,11 @@ public class AuthController extends BaseController {
         }
         throw new ObjectException(611, getI18nMessage("error.611.bad_slide_time", request));
     }
+
     /**
      * 这个方法是个内部通讯的客户端程序使用的，客户端程序通过用户代码（注意不是用户名）和密码登录，这个密码建议随机生成
-     *
      * @param request request
-     * @return ResponseData
+     * @return ResponseData 登录结果
      */
     @Operation(summary = "用户登录", description = "输入登录名、手机号或者邮箱 和 密码登录")
     @RequestMapping(value = "/login", method = RequestMethod.POST)
@@ -175,7 +175,7 @@ public class AuthController extends BaseController {
         return UserInfoUtil.toJsonWithoutSensitive(userInfo);
     }
 
-    @Operation(summary = "移动设备自动登录", description = "根据token自动登录")
+    @Operation(summary = "根据token自动登录", description = "token只能用一次")
     @RequestMapping(value = "/autoLogin", method = RequestMethod.POST)
     @WrapUpResponseBody
     public JSONObject autoLogin(@RequestBody LoginDto loginInfo, HttpServletRequest request) {
@@ -231,25 +231,6 @@ public class AuthController extends BaseController {
         return SecurityMetadata.getUserPowerInfo(topUnit, userInfo.getUserCode());
     }
 
-    //------------验证码------------------------------------------------------------------------------------------------
-
-    @Operation(summary = "发送验证码 - 在用户注册 和修改 手机号、email账号时使用")
-    @PostMapping(value = "/sendVerifyCode")
-    @WrapUpResponseBody
-    public ResponseData sendVerifyCode(@RequestBody VerifyCodeDto verifyCode, HttpServletRequest request) {
-        String sessionCode = StringBaseOpt.objectToString(
-                request.getSession().getAttribute(
-                        CaptchaImageUtil.SESSIONCHECKCODE));
-        request.getSession().setAttribute(
-                CaptchaImageUtil.SESSIONCHECKCODE, CaptchaImageUtil.getRandomString(6));
-        boolean checkResult = CaptchaImageUtil.checkcodeMatch(sessionCode, verifyCode.getCaptchaCode());
-        if(!checkResult){
-            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
-                    getI18nMessage("error.701.invalid_check_code", request));
-        }
-        return codeVerifyManager.sendVerifyCode(verifyCode, SessionDataUtils.getSessionUser(request));
-    }
-
     @Operation(
             summary = "获取当前用户应用接口权限",
             description = "根据用户角色获取在指定应用下有权限访问的API接口ID集合，用于前端权限控制"
@@ -281,6 +262,24 @@ public class AuthController extends BaseController {
         UserInfo userInfo = SessionDataUtils.assertGetSessionUser(request);
         List<TreeNode<ModuleInfo>> modules = userAuthManager.listUserOptModules(userInfo.getUserCode(), applicationId);
         return TreeNode.toJSONArray(modules);
+    }
+    //------------验证码------------------------------------------------------------------------------------------------
+
+    @Operation(summary = "发送验证码 - 在用户注册 和修改 手机号、email账号时使用")
+    @PostMapping(value = "/sendVerifyCode")
+    @WrapUpResponseBody
+    public ResponseData sendVerifyCode(@RequestBody VerifyCodeDto verifyCode, HttpServletRequest request) {
+        String sessionCode = StringBaseOpt.objectToString(
+                request.getSession().getAttribute(
+                        CaptchaImageUtil.SESSIONCHECKCODE));
+        request.getSession().setAttribute(
+                CaptchaImageUtil.SESSIONCHECKCODE, CaptchaImageUtil.getRandomString(6));
+        boolean checkResult = CaptchaImageUtil.checkcodeMatch(sessionCode, verifyCode.getCaptchaCode());
+        if(!checkResult){
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    getI18nMessage("error.701.invalid_check_code", request));
+        }
+        return codeVerifyManager.sendVerifyCode(verifyCode, SessionDataUtils.getSessionUser(request));
     }
 
     //-----------------------------以下为登录用户session中信息----------------------------------------------------------

@@ -12,7 +12,7 @@ import {
 
 export const interLineProps: ContractProps = [
   propEntry('data', variableProp('数据集名.变量名', {
-    setter: typedValueSetter({  valueKinds: ['variable', 'template'],  }),
+    setter: typedValueSetter({valueKinds: ['variable', 'template'],  }),
   }),),
   propEntry('groupBy', stringListProp('fieldName，fieldName2，fieldName3')),
   propEntry('sortBy', stringListProp('fieldName，fieldName2，fieldName3')),

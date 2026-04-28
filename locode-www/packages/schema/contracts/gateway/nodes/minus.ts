@@ -1,11 +1,16 @@
 import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
 import type {GatewayNodeContract} from '../shared';
-import {mapTableProp, propEntry, variableProp} from '../props';
+import {mapTableProp, propEntry, typedValueSetter, variableProp} from '../props';
 
 export const minusProps: ContractProps = [
-  propEntry('data', variableProp('数据集名.变量名')),
-  propEntry('data2', variableProp('数据集名.变量名')),
-  propEntry('primaryKeyMap', mapTableProp('主键映射，必填，用于比较两个数据集的主键', 'data的主键属性名', 'data2的主键属性名')),
+  propEntry('data', variableProp("数据集名.变量1", {
+    setter: typedValueSetter({valueKinds: ['variable', 'template'],  }),
+  })),
+  propEntry('data2', variableProp('数据集名.变量2', {
+    setter: typedValueSetter({valueKinds: ['variable', 'template'],  }),
+  })),
+  propEntry('primaryKeyMap', mapTableProp(
+    '主键映射，必填，用于比较两个数据集的主键', 'data的主键属性名', 'data2的主键属性名')),
 ];
 
 export const minusContract: GatewayNodeContract = {
