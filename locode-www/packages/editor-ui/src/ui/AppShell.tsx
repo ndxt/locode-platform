@@ -18,7 +18,12 @@ import {
   type PluginContext,
   mergeContributions,
 } from '@shenbi/editor-plugin-api';
-import { isFileTabState, isWorkbenchTabState, type TabState } from '@shenbi/editor-core';
+import {
+  isFileTabState,
+  isWorkbenchTabState,
+  type FileType,
+  type TabState,
+} from '@shenbi/editor-core';
 import { ActivityBar } from './ActivityBar';
 import { SelectionOverlay, type SelectionOverlayAction } from './SelectionOverlay';
 import { Sidebar } from './Sidebar';
@@ -80,6 +85,8 @@ import type { ProjectDropdownItem } from './TitleBar';
 import { NewProjectWizard, type ProjectCategory } from './NewProjectWizard';
 import { SchemaJsonViewer } from './SchemaJsonViewer';
 import { resolvePublicAssetCssUrl } from './publicAssetUrl';
+
+const TOOLBAR_FILE_TYPES = new Set<FileType>(['page', 'api', 'flow', 'db']);
 
 interface AppShellProps {
   children: React.ReactNode;
@@ -622,6 +629,7 @@ export function AppShell({
     () => [...pluginContributes.inspectorTabs, ...(inspectorProps?.tabs ?? [])],
     [inspectorProps?.tabs, pluginContributes.inspectorTabs],
   );
+  const isTabWorkspace = tabs !== undefined;
   const activeEditorTab = React.useMemo(
     () => tabs?.find((tab) => tab.fileId === activeTabId) ?? tabs?.[0],
     [activeTabId, tabs],
@@ -638,6 +646,15 @@ export function AppShell({
     () => workbenchViews.find((view) => view.id === activeWorkbenchTab?.viewId),
     [activeWorkbenchTab?.viewId, workbenchViews],
   );
+  const shouldShowWorkbenchToolbar = React.useMemo(() => {
+    if (!isTabWorkspace) {
+      return true;
+    }
+    if (activeFileTab) {
+      return TOOLBAR_FILE_TYPES.has(activeFileTab.fileType);
+    }
+    return activeWorkbenchView?.showWorkbenchToolbar === true;
+  }, [activeFileTab, activeWorkbenchView?.showWorkbenchToolbar, isTabWorkspace]);
   const workbenchIconByViewId = React.useMemo(
     () =>
       Object.fromEntries(
@@ -685,7 +702,6 @@ export function AppShell({
     showConsole,
     showInspector,
   ]);
-  const isTabWorkspace = tabs !== undefined;
   const activeDiagnosticFile = React.useMemo<EditorDiagnosticFileContext | undefined>(() => {
     if (!activeFileTab?.fileId) {
       return undefined;
@@ -2434,7 +2450,7 @@ export function AppShell({
             onMoveTab={onMoveTab}
             workbenchIconByViewId={workbenchIconByViewId}
           />
-          {!isTabWorkspace || hasOpenEditorTab ? (
+          {shouldShowWorkbenchToolbar ? (
             <WorkbenchToolbar
               extra={toolbarExtra}
               menus={allMenus}

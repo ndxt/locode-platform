@@ -26,7 +26,7 @@ function getFileTabIcon(fileType?: FileType) {
   }
 }
 
-type TabIconComponent = React.ComponentType<{ size: number; className?: string }>;
+type TabIconComponent = React.ComponentType<ActivityBarItemIconProps>;
 
 function getTabIcon(
   tab: TabState,
@@ -85,7 +85,7 @@ function TabItem({
   t,
 }: {
   label: string;
-  icon: React.ComponentType<{ size: number; className?: string }>;
+  icon: TabIconComponent;
   active?: boolean;
   isDirty?: boolean;
   isSaving?: boolean;

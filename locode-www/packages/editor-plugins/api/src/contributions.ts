@@ -211,6 +211,11 @@ export interface WorkbenchViewRenderContext {
 export interface WorkbenchViewContribution extends OrderedContribution {
   label: string;
   icon?: React.ComponentType<ActivityBarItemIconProps>;
+  /**
+   * Workbench views are management-style pages by default and do not show the global toolbar.
+   * Opt in only for views that need the same save/run/import/export controls as editor files.
+   */
+  showWorkbenchToolbar?: boolean;
   render: (context: PluginContext, tab: WorkbenchViewRenderContext) => React.ReactNode;
 }
 

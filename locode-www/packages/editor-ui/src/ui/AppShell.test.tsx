@@ -44,6 +44,18 @@ function createPageTab() {
   };
 }
 
+function createDictTab() {
+  return {
+    kind: 'file' as const,
+    fileId: 'dict-1',
+    filePath: '/dict-1.dict.json',
+    fileType: 'dict' as const,
+    fileName: 'Dictionary 1',
+    schema: { id: 'dict-1', name: 'Dictionary 1' },
+    isDirty: false,
+  };
+}
+
 function createWorkbenchTab() {
   return {
     kind: 'workbench' as const,
@@ -291,6 +303,45 @@ describe('AppShell', () => {
 
     expect(screen.getByText('Trace Workspace Content')).toBeInTheDocument();
     expect(screen.queryByText('No editor available for this file type')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Run' })).not.toBeInTheDocument();
+  });
+
+  it('shows the workbench toolbar only for workbench views that opt in', () => {
+    const plugins = [
+      defineEditorPlugin({
+        id: 'plugin.agent-trace-toolbar',
+        name: 'Agent Trace Toolbar Plugin',
+        contributes: {
+          workbenchViews: [
+            {
+              id: 'agent-trace',
+              label: 'Agent Trace',
+              showWorkbenchToolbar: true,
+              render: () => <div>Trace Workspace Content</div>,
+            },
+          ],
+        },
+      }),
+    ];
+
+    render(
+      <AppShell tabs={[createWorkbenchTab()]} activeTabId="workbench:agent-trace" plugins={plugins}>
+        <div>Content</div>
+      </AppShell>,
+    );
+
+    expect(screen.getByText('Trace Workspace Content')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Run' })).toBeInTheDocument();
+  });
+
+  it('hides the workbench toolbar for dictionary file tabs', () => {
+    render(
+      <AppShell tabs={[createDictTab()]} activeTabId="dict-1">
+        <div data-testid="test-content">Content</div>
+      </AppShell>,
+    );
+
+    expect(screen.queryByRole('button', { name: 'Run' })).not.toBeInTheDocument();
   });
 
   it('passes the active workbench tab instance metadata into the workbench view renderer', () => {
