@@ -53,7 +53,6 @@ import { clearGatewaySidebarState, setGatewaySidebarState } from './gateway-side
 import { gatewayGraphToDocument } from '../gateway-document';
 import { buildGatewayVariableSourceOptions } from '../gateway-context';
 import type { GatewayDocumentContextSchema, GatewayDocumentMeta } from '../types';
-import { GatewayConfigPanel } from './GatewayConfigPanel';
 import '../styles/gateway.css';
 
 type SelectorPanelState = {
@@ -1007,10 +1006,6 @@ export function GatewayCanvas({
     [emitDocumentChange, onNodesChangeProp, onDirty],
   );
 
-  const handleCloseNodeConfigPanel = useCallback(() => {
-    setConfigPanelNodeId(null);
-  }, []);
-
   const handleUpdateNodeConfigRef = useRef(handleUpdateNodeConfig);
   handleUpdateNodeConfigRef.current = handleUpdateNodeConfig;
 
@@ -1405,17 +1400,6 @@ export function GatewayCanvas({
           onClose={() => setSelectorPanel(null)}
         />
       )}
-
-      {selectedConfigNode ? (
-        <GatewayConfigPanel
-          fileId={documentId}
-          selectedNode={selectedConfigNode}
-          onUpdateConfig={handleUpdateNodeConfig}
-          onClose={handleCloseNodeConfigPanel}
-          {...(configPanelVariableOptions ? { variableOptions: configPanelVariableOptions } : {})}
-          {...(pluginContext ? { pluginContext } : {})}
-        />
-      ) : null}
     </div>
   );
 }
