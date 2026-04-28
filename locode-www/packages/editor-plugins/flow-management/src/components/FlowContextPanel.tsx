@@ -1,5 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import type { SidebarTabRenderContext } from '@shenbi/editor-plugin-api';
+import { Popconfirm } from 'antd';
 import { ChevronDown, ChevronRight, Edit3, Inbox, Plus, RefreshCw, Trash2, X } from 'lucide-react';
 import { useFlowInspectorState, usePublishedFlowDocument } from '../flow-store';
 import type { FlowDocumentSchema, FlowOrganize, FlowRole, FlowStage, FlowVariable } from '../types';
@@ -282,7 +283,8 @@ export function FlowContextPanel({ context }: { context: SidebarTabRenderContext
     if (!canEdit) {
       return;
     }
-    const rows = sectionRows[section.key].filter((_, rowIndex) => rowIndex !== index);
+    const currentRows = sectionRows[section.key];
+    const rows = currentRows.filter((_, rowIndex) => rowIndex !== index);
     commitRows(section.key, rows);
   };
 
@@ -321,12 +323,11 @@ export function FlowContextPanel({ context }: { context: SidebarTabRenderContext
         const expanded = expandedKeys.has(section.key);
         return (
           <section key={section.key} className="flow-context__section">
-            <div className="flow-context__section-header">
+            <div className="flow-context__section-header" onClick={() => toggleSection(section.key)}>
               <button
                 type="button"
                 className="flow-context__section-toggle"
                 aria-expanded={expanded}
-                onClick={() => toggleSection(section.key)}
               >
                 {expanded ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
                 <span>{section.title}</span>
@@ -338,7 +339,10 @@ export function FlowContextPanel({ context }: { context: SidebarTabRenderContext
                   title="新增"
                   aria-label={`新增${section.title}`}
                   disabled={!canEdit}
-                  onClick={() => startAdd(section)}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    startAdd(section);
+                  }}
                 >
                   <Plus size={13} />
                 </button>
@@ -347,7 +351,10 @@ export function FlowContextPanel({ context }: { context: SidebarTabRenderContext
                   className="flow-context__text-button"
                   title="刷新"
                   aria-label={`刷新${section.title}`}
-                  onClick={() => setRefreshVersion((version) => version + 1)}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    setRefreshVersion((version) => version + 1);
+                  }}
                 >
                   <RefreshCw size={13} />
                 </button>
@@ -389,15 +396,29 @@ export function FlowContextPanel({ context }: { context: SidebarTabRenderContext
                                 >
                                   <Edit3 size={13} />
                                 </button>
-                                <button
-                                  type="button"
-                                  className="flow-context__icon-button flow-context__icon-button--danger"
-                                  title="删除"
+                                <Popconfirm
+                                  title={`确定删除${section.title}「${
+                                    getCellText(row[section.rowKey]) ||
+                                    getCellText(row[section.columns[0]?.key ?? '']) ||
+                                    section.title
+                                  }」吗？`}
+                                  okText="删除"
+                                  cancelText="取消"
+                                  okButtonProps={{ danger: true, size: 'small' }}
+                                  cancelButtonProps={{ size: 'small' }}
+                                  placement="left"
                                   disabled={!canEdit}
-                                  onClick={() => removeRow(section, rowIndex)}
+                                  onConfirm={() => removeRow(section, rowIndex)}
                                 >
-                                  <Trash2 size={13} />
-                                </button>
+                                  <button
+                                    type="button"
+                                    className="flow-context__icon-button flow-context__icon-button--danger"
+                                    title="删除"
+                                    disabled={!canEdit}
+                                  >
+                                    <Trash2 size={13} />
+                                  </button>
+                                </Popconfirm>
                               </div>
                             </td>
                           </tr>

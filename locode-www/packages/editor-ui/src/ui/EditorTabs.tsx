@@ -348,27 +348,27 @@ export function EditorTabs({
         {/* Context menu */}
         {ctxMenu && (
           <div
-            className="fixed bg-bg-panel border border-border-ide rounded shadow-lg py-1 min-w-[160px] z-50"
+            className="fixed bg-bg-panel border border-border-ide rounded shadow-lg py-1 min-w-[160px] z-50 !text-[14px]"
             style={{ left: ctxMenu.x, top: ctxMenu.y }}
             onMouseDown={(e) => e.stopPropagation()}
           >
             <button
               type="button"
-              className="w-full px-3 py-1 text-left text-xs text-text-primary hover:bg-hover-bg transition-colors leading-relaxed"
+              className="w-full px-3 py-1 text-left !text-[14px] text-text-primary hover:bg-hover-bg transition-colors leading-relaxed"
               onClick={() => { onCloseTab?.(ctxMenu.fileId); setCtxMenu(null); }}
             >
               {t('editorTabs.close')}
             </button>
             <button
               type="button"
-              className="w-full px-3 py-1 text-left text-xs text-text-primary hover:bg-hover-bg transition-colors leading-relaxed"
+              className="w-full px-3 py-1 text-left !text-[14px] text-text-primary hover:bg-hover-bg transition-colors leading-relaxed"
               onClick={() => { onCloseOtherTabs?.(ctxMenu.fileId); setCtxMenu(null); }}
             >
               {t('editorTabs.closeOthers')}
             </button>
             <button
               type="button"
-              className="w-full px-3 py-1 text-left text-xs text-text-primary hover:bg-hover-bg transition-colors leading-relaxed"
+              className="w-full px-3 py-1 text-left !text-[14px] text-text-primary hover:bg-hover-bg transition-colors leading-relaxed"
               onClick={() => { onCloseSavedTabs?.(); setCtxMenu(null); }}
             >
               {t('editorTabs.closeSaved')}
@@ -376,7 +376,7 @@ export function EditorTabs({
             <div className="border-t border-border-ide my-1" />
             <button
               type="button"
-              className="w-full px-3 py-1 text-left text-xs text-text-primary hover:bg-hover-bg transition-colors leading-relaxed"
+              className="w-full px-3 py-1 text-left !text-[14px] text-text-primary hover:bg-hover-bg transition-colors leading-relaxed"
               onClick={() => { onCloseAllTabs?.(); setCtxMenu(null); }}
             >
               {t('editorTabs.closeAll')}
