@@ -176,7 +176,7 @@ export function mapTableProp(
       type: 'mapTable',
       keyLabel: setterOverrides?.keyLabel ?? keyLabel,
       valueLabel: setterOverrides?.valueLabel ?? valueLabel,
-      valueKinds: setterOverrides?.valueKinds ?? ['constant', 'variable', 'template'],
+      valueKinds: setterOverrides?.valueKinds ?? ['constant', 'template'],
       mapTableLayout: setterOverrides?.mapTableLayout ?? 'horizontal',
     },
     ...propOptions,

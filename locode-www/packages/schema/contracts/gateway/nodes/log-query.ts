@@ -3,7 +3,8 @@ import type {GatewayNodeContract} from '../shared';
 import {mapTableProp, propEntry} from '../props';
 
 export const logQueryProps: ContractProps = [
-  propEntry('queryParams', mapTableProp('日志查询过滤条件', '属性名(支持_lk,_in等后缀)', '过滤值')),
+  propEntry('queryParams', mapTableProp(
+    '日志查询过滤条件', '属性名(支持_lk,_in等后缀)', '过滤值')),
 ];
 
 export const logQueryContract: GatewayNodeContract = {

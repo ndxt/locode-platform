@@ -1,10 +1,14 @@
 import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
 import type {GatewayNodeContract} from '../shared';
-import {enumOption, enumProp, mapTableProp, propEntry, variableProp} from '../props';
+import {enumOption, enumProp, mapTableProp, propEntry, typedValueSetter, variableProp} from '../props';
 
 export const joinProps: ContractProps = [
-  propEntry('data', variableProp('数据集名.变量名')),
-  propEntry('data2', variableProp('数据集名.变量名')),
+  propEntry('data', variableProp("数据集名.变量1", {
+    setter: typedValueSetter({  valueKinds: ['variable', 'template'],  }),
+  })),
+  propEntry('data2', variableProp('数据集名.变量2', {
+    setter: typedValueSetter({  valueKinds: ['variable', 'template'],  }),
+  })),
   propEntry(
     'joinType',
     enumProp(
@@ -19,7 +23,8 @@ export const joinProps: ContractProps = [
       { default: 'inner', setter: 'enum' },
     ),
   ),
-  propEntry('primaryKeyMap', mapTableProp('主键映射', 'data1的属性名', 'data2的属性名')),
+  propEntry('primaryKeyMap', mapTableProp(
+    '主键映射', 'data1的属性名', 'data2的属性名')),
 ];
 
 export const joinContract: GatewayNodeContract = {

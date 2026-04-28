@@ -35,9 +35,7 @@ export const excelOutProps: ContractProps = [
   propEntry(
     'fileName', textProp('excel文件名', {
       required: true,
-      setter: typedValueSetter({
-        valueKinds: ['constant', 'template'],
-      }),
+      setter: typedValueSetter({valueKinds: ['constant', 'template']}),
       dependsOn: { field: 'optType', op: 'ne', value: 'append' },
     })),
   propEntry(
