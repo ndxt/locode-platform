@@ -87,7 +87,7 @@ describe('NodeRenderer', () => {
     expect(el.style.display).toBe('none');
   });
 
-  it('设计态 Form.Item label 后显示字段绑定 name 标识', () => {
+  it('设计态 Form.Item 不改写 label 展示 name 标识', () => {
     const FormItemComp = (props: any) =>
       createElement('div', { 'data-testid': 'form-item' }, props.label, props.children);
     const node: CompiledNode = {
@@ -110,10 +110,8 @@ describe('NodeRenderer', () => {
       ),
     );
 
-    expect(screen.getByText('用户名')).toBeTruthy();
-    const badge = screen.getByTestId('form-item-name-badge');
-    expect(badge.textContent).toBe('userName');
-    expect(badge.getAttribute('data-shenbi-form-item-name')).toBe('userName');
+    expect(screen.getByTestId('form-item').textContent).toContain('用户名');
+    expect(screen.queryByTestId('form-item-name-badge')).toBeNull();
   });
 
   it('运行态 Form.Item 不显示设计态字段绑定标识', () => {
@@ -914,7 +912,7 @@ describe('NodeRenderer', () => {
     expect(props.pagination).toBe(false);
   });
 
-  it('设计态 Table 在表头显示 dataIndex 标识且单元格占位不重复显示字段名', () => {
+  it('设计态 Table 不在表头显示 dataIndex 标识且单元格占位不重复显示字段名', () => {
     const TableComp = (props: any) => {
       const col = props.columns?.[0];
       return createElement(
@@ -964,9 +962,7 @@ describe('NodeRenderer', () => {
       ),
     );
 
-    const badge = screen.getByTestId('table-column-data-index-badge');
-    expect(badge.textContent).toBe('userName');
-    expect(badge.getAttribute('data-shenbi-table-column-data-index')).toBe('userName');
+    expect(screen.queryByTestId('table-column-data-index-badge')).toBeNull();
     expect(screen.getByTestId('table-head').textContent).toContain('用户名');
     expect(screen.getByTestId('table-cell').textContent).toBe('拖入内容');
   });

@@ -100,109 +100,6 @@ function formatFormItemNamePath(value: unknown): string | undefined {
   return undefined;
 }
 
-function createDesignBindingTag(
-  fieldName: string,
-  options: {
-    testId: string;
-    dataAttribute: string;
-    title: string;
-    maxWidth?: number | string;
-    style?: Record<string, unknown>;
-  },
-): ReactNode {
-  return createElement(
-    'span',
-    {
-      'data-testid': options.testId,
-      'data-shenbi-design-binding-tag': 'true',
-      [options.dataAttribute]: fieldName,
-      title: options.title,
-      style: {
-        display: 'inline-block',
-        maxWidth: options.maxWidth ?? 120,
-        minWidth: 0,
-        height: 18,
-        padding: '0 6px',
-        borderRadius: 4,
-        border: '1px solid rgba(22, 119, 255, 0.35)',
-        background: 'rgba(22, 119, 255, 0.08)',
-        color: '#1677ff',
-        fontSize: 11,
-        fontWeight: 500,
-        lineHeight: '16px',
-        fontFamily:
-          'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace',
-        overflow: 'hidden',
-        textOverflow: 'ellipsis',
-        whiteSpace: 'nowrap',
-        pointerEvents: 'none',
-        ...(options.style ?? {}),
-      },
-    },
-    fieldName,
-  );
-}
-
-function createDesignBindingLabel(
-  label: ReactNode,
-  fieldName: string,
-  options: {
-    testId: string;
-    dataAttribute: string;
-    titlePrefix: string;
-    maxWidth?: number | string;
-    layout?: 'inline' | 'corner' | 'corner-block';
-  },
-): ReactNode {
-  const corner = options.layout === 'corner' || options.layout === 'corner-block';
-  const block = options.layout === 'corner-block';
-  return createElement(
-    'span',
-    {
-      style: {
-        display: block ? 'block' : corner ? 'inline-block' : 'inline-flex',
-        position: corner ? 'relative' : undefined,
-        verticalAlign: corner ? 'middle' : undefined,
-        width: block ? '100%' : undefined,
-        alignItems: corner ? undefined : 'center',
-        gap: corner ? undefined : 6,
-        minWidth: 0,
-        maxWidth: '100%',
-      },
-    },
-    createElement(
-      'span',
-      {
-        style: {
-          minWidth: 0,
-          maxWidth: '100%',
-        },
-      },
-      label,
-    ),
-    createDesignBindingTag(fieldName, {
-      testId: options.testId,
-      dataAttribute: options.dataAttribute,
-      title: `${options.titlePrefix}: ${fieldName}`,
-      ...(options.maxWidth !== undefined ? { maxWidth: options.maxWidth } : {}),
-      ...(corner
-        ? {
-            style: {
-              position: 'absolute',
-              left: -2,
-              top: -18,
-              zIndex: 3,
-              height: 16,
-              padding: '0 5px',
-              fontSize: 10,
-              lineHeight: '14px',
-            },
-          }
-        : {}),
-    }),
-  );
-}
-
 // ===== ErrorBoundary =====
 
 interface ErrorBoundaryProps {
@@ -591,25 +488,6 @@ export function NodeRenderer({
         : node.className;
   }
 
-  if (
-    isDesign &&
-    node.componentType === 'Form.Item' &&
-    resolvedProps.label !== undefined &&
-    resolvedProps.label !== null &&
-    resolvedProps.label !== false
-  ) {
-    const fieldName = formatFormItemNamePath(resolvedProps.name);
-    if (fieldName) {
-      resolvedProps.label = createDesignBindingLabel(resolvedProps.label, fieldName, {
-        testId: 'form-item-name-badge',
-        dataAttribute: 'data-shenbi-form-item-name',
-        titlePrefix: '字段绑定',
-        maxWidth: 96,
-        layout: 'corner',
-      });
-    }
-  }
-
   // 为编辑器画布提供可点击选中能力
   if (node.id && Comp !== Fragment) {
     resolvedProps['data-shenbi-node-id'] = node.id;
@@ -786,17 +664,6 @@ export function NodeRenderer({
           formatFormItemNamePath(colConfig.dataIndex) ?? formatFormItemNamePath(colConfig.key);
         if (dataIndexPath) {
           skeletonRow[dataIndexPath] = dataIndexPath;
-          colConfig.title = createDesignBindingLabel(
-            colConfig.title ?? dataIndexPath,
-            dataIndexPath,
-            {
-              testId: 'table-column-data-index-badge',
-              dataAttribute: 'data-shenbi-table-column-data-index',
-              titlePrefix: '列绑定',
-              maxWidth: 'calc(100% - 4px)',
-              layout: 'corner-block',
-            },
-          );
         }
 
         if (col.compiledRender) {
