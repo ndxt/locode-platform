@@ -154,5 +154,9 @@ describe('useCanvasEditingCommands', () => {
         ),
       ).toEqual(['first']);
     });
+
+    await waitFor(() => {
+      expect(result.current.state.selectedNodeId).toBe('body.1.children.0');
+    });
   });
 });
