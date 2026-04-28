@@ -7,6 +7,7 @@ import type {
   PluginContext,
 } from '@shenbi/editor-plugin-api';
 import {
+  getAvailableInspectorTabs,
   resolveInspectorTabs,
   type InspectorTabContribution,
   type InspectorTabRenderContext,
@@ -151,14 +152,7 @@ export function Inspector({
   }, [resolvedTabs]);
 
   const availableTabs = useMemo(() => {
-    const tabById = new Map<string, InspectorTabContribution>();
-    for (const tab of resolvedTabs) {
-      if (tab.shouldRender && !tab.shouldRender(renderContext)) {
-        continue;
-      }
-      tabById.set(tab.id, tab);
-    }
-    return [...tabById.values()].sort((left, right) => (left.order ?? 0) - (right.order ?? 0));
+    return getAvailableInspectorTabs(resolvedTabs, renderContext);
   }, [renderContext, resolvedTabs, tabAvailabilityVersion]);
 
   useEffect(() => {

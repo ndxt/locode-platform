@@ -34,8 +34,11 @@ describe('createGatewayPlugin', () => {
   it('registers inspectorTabs for api property panel overrides', () => {
     const plugin = createGatewayPlugin();
     const tabs = plugin.contributes?.inspectorTabs;
-    expect(tabs).toHaveLength(1);
+    expect(tabs).toHaveLength(2);
     expect(tabs?.[0].id).toBe('props');
+    expect(tabs?.[0].fileTypes).toEqual(['api']);
+    expect(tabs?.[1].id).toBe('logic');
+    expect(tabs?.[1].fileTypes).toEqual(['api']);
   });
 
   it('registers gateway diagnostic provider', () => {

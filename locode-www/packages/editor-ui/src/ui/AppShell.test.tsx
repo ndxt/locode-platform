@@ -46,6 +46,30 @@ function createPageTab() {
   };
 }
 
+function createApiTab() {
+  return {
+    kind: 'file' as const,
+    fileId: 'api-1',
+    filePath: '/api-1.api.json',
+    fileType: 'api' as const,
+    fileName: 'API 1',
+    schema: { id: 'api-1', name: 'API 1', type: 'api-gateway', nodes: [], edges: [] },
+    isDirty: false,
+  };
+}
+
+function createDbTab() {
+  return {
+    kind: 'file' as const,
+    fileId: 'db-1',
+    filePath: '/db-1.db.json',
+    fileType: 'db' as const,
+    fileName: 'DB 1',
+    schema: { id: 'db-1', name: 'DB 1' },
+    isDirty: false,
+  };
+}
+
 function createWorkbenchTab() {
   return {
     kind: 'workbench' as const,
@@ -261,6 +285,99 @@ describe('AppShell', () => {
     expect(screen.getByRole('button', { name: 'Run' })).toBeInTheDocument();
     expect(screen.getByText('Locode IDE')).toBeInTheDocument();
     expect(screen.getByTestId('test-content')).toBeInTheDocument();
+  });
+
+  it('页面文件显示默认检查器 tabs', () => {
+    render(
+      <AppShell tabs={[createPageTab()]} activeTabId="page-1">
+        <div data-testid="test-content">Content</div>
+      </AppShell>,
+    );
+
+    const inspector = document.querySelector('[data-shenbi-shortcut-area="inspector"]');
+    expect(inspector).not.toBeNull();
+    const inspectorQueries = within(inspector as HTMLElement);
+    expect(inspectorQueries.getByText(/^(Props|属性)$/)).toBeInTheDocument();
+    expect(inspectorQueries.getByText(/^(Events|事件)$/)).toBeInTheDocument();
+    expect(inspectorQueries.getByText(/^(Advanced|高级)$/)).toBeInTheDocument();
+    expect(inspectorQueries.getByText(/^(Style|样式)$/)).toBeInTheDocument();
+  });
+
+  it('api 文件只显示注册的属性和高级检查器 tabs', () => {
+    const apiInspectorPlugin = defineEditorPlugin({
+      id: 'plugin.api-inspector',
+      name: 'API Inspector',
+      contributes: {
+        inspectorTabs: [
+          {
+            id: 'props',
+            label: '属性',
+            fileTypes: ['api'],
+            order: 10,
+            render: () => <div>API 属性面板</div>,
+          },
+          {
+            id: 'logic',
+            label: '高级',
+            fileTypes: ['api'],
+            order: 30,
+            render: () => <div>API 高级面板</div>,
+          },
+        ],
+      },
+    });
+
+    render(
+      <AppShell tabs={[createApiTab()]} activeTabId="api-1" plugins={[apiInspectorPlugin]}>
+        <div data-testid="test-content">Content</div>
+      </AppShell>,
+    );
+
+    const inspector = document.querySelector('[data-shenbi-shortcut-area="inspector"]');
+    expect(inspector).not.toBeNull();
+    const inspectorQueries = within(inspector as HTMLElement);
+    expect(inspectorQueries.getByText('属性')).toBeInTheDocument();
+    expect(inspectorQueries.getByText('高级')).toBeInTheDocument();
+    expect(inspectorQueries.queryByText(/^(Events|事件)$/)).toBeNull();
+    expect(inspectorQueries.queryByText(/^(Style|样式)$/)).toBeNull();
+  });
+
+  it('无匹配检查器 tab 的其他文件类型不渲染右侧检查器', () => {
+    render(
+      <AppShell tabs={[createDbTab()]} activeTabId="db-1">
+        <div data-testid="test-content">Content</div>
+      </AppShell>,
+    );
+
+    expect(document.querySelector('[data-shenbi-shortcut-area="inspector"]')).toBeNull();
+  });
+
+  it('其他文件类型注册匹配检查器 tab 后显示右侧检查器', () => {
+    const dbInspectorPlugin = defineEditorPlugin({
+      id: 'plugin.db-inspector',
+      name: 'DB Inspector',
+      contributes: {
+        inspectorTabs: [
+          {
+            id: 'db-props',
+            label: 'DB属性',
+            fileTypes: ['db'],
+            order: 10,
+            render: () => <div>DB 属性面板</div>,
+          },
+        ],
+      },
+    });
+
+    render(
+      <AppShell tabs={[createDbTab()]} activeTabId="db-1" plugins={[dbInspectorPlugin]}>
+        <div data-testid="test-content">Content</div>
+      </AppShell>,
+    );
+
+    const inspector = document.querySelector('[data-shenbi-shortcut-area="inspector"]');
+    expect(inspector).not.toBeNull();
+    expect(within(inspector as HTMLElement).getByText('DB 属性面板')).toBeInTheDocument();
   });
 
   it('当前页面文件命中 Debug 事件时会自动展开底栏并切换到 Debug 页', async () => {
@@ -1827,7 +1944,9 @@ describe('AppShell', () => {
     expect(screen.queryByRole('menuitem', { name: 'Save File' })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('menu'));
-    fireEvent.contextMenu(screen.getByText('Advanced'));
+    const inspectorArea = document.querySelector('[data-shenbi-shortcut-area="inspector"]');
+    expect(inspectorArea).not.toBeNull();
+    fireEvent.contextMenu(inspectorArea as Element);
     expect(screen.getByRole('menuitem', { name: 'Hide Inspector' })).toBeInTheDocument();
     expect(screen.queryByRole('menuitem', { name: 'Hide Sidebar' })).not.toBeInTheDocument();
 
