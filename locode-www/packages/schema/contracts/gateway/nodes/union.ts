@@ -1,10 +1,14 @@
 import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
 import type {GatewayNodeContract} from '../shared';
-import {propEntry, variableProp} from '../props';
+import {propEntry, typedValueSetter, variableProp} from '../props';
 
 export const unionProps: ContractProps = [
-  propEntry('data', variableProp('数据集名.变量名')),
-  propEntry('data2', variableProp('数据集名.变量名')),
+  propEntry('data', variableProp('数据集名.变量名', {
+    setter: typedValueSetter({valueKinds: ['variable', 'template'],}),
+  })),
+  propEntry('data2', variableProp('数据集名.变量名', {
+    setter: typedValueSetter({valueKinds: ['variable', 'template'],}),
+  })),
 ];
 
 export const unionContract: GatewayNodeContract = {

@@ -1,6 +1,6 @@
 import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
 import type {GatewayNodeContract} from '../shared';
-import {enumOption, enumProp, propEntry, variableProp} from '../props';
+import {enumOption, enumProp, propEntry, typedValueSetter, variableProp} from '../props';
 
 export const userUnitMProps: ContractProps = [
   propEntry(
@@ -18,9 +18,11 @@ export const userUnitMProps: ContractProps = [
   propEntry(
     'userUnit',
     variableProp(
-      '-------------------------------------------------------------------------------------------------------------- 创建用户机构关系时必须包含： - userUnit: 用户机构关系信息（userCode, unitCode, userStation, userRank等） - topUnit 从上下文自动获取 更新用户机构关系时必须包含： - userUnit.userUnitId: 用户机构关系ID - userUnit中其他要更新的字段 删除用户机构关系时必须包含： - userUnit.userUnitId: 用户机构关系ID',
-    ),
-  ),
+      ' 创建用户机构关系时必须包含： - userUnit: 用户机构关系信息（userCode, unitCode, userStation, userRank等） ' +
+      ' 更新用户机构关系时必须包含： - userUnit.userUnitId: 用户机构关系ID - userUnit中其他要更新的字段' +
+      ' 删除用户机构关系时必须包含： - userUnit.userUnitId: 用户机构关系ID', {
+        setter: typedValueSetter({valueKinds: ['variable', 'template'],}),
+  })),
 ];
 
 export const userUnitMContract: GatewayNodeContract = {

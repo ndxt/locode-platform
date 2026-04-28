@@ -1,6 +1,6 @@
 import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
 import type {GatewayNodeContract} from '../shared';
-import {booleanProp, enumOption, enumProp, propEntry, variableProp} from '../props';
+import {booleanProp, enumOption, enumProp, propEntry, typedValueSetter, variableProp} from '../props';
 
 export const userManagerProps: ContractProps = [
   propEntry(
@@ -15,6 +15,15 @@ export const userManagerProps: ContractProps = [
       { setter: 'enum' },
     ),
   ),
+  propEntry('userInfo', variableProp('数据集名.变量名', {
+    setter: typedValueSetter({valueKinds: ['variable', 'template'],}),
+  })),
+  propEntry(
+    'userUnit',
+    variableProp( '用户机构关系（unitCode, topUnit等）', {
+      setter: typedValueSetter({valueKinds: ['variable', 'template'],}),
+      dependsOn: { field: 'optType', value: 'create' },
+  })),
   propEntry(
     'force',
     booleanProp(
@@ -22,15 +31,7 @@ export const userManagerProps: ContractProps = [
       {
         default: false,
         dependsOn: { field: 'optType', value: 'delete' },
-        resetOnHidden: 'default',
       },
-    ),
-  ),
-  propEntry('userInfo', variableProp('数据集名.变量名')),
-  propEntry(
-    'userUnit',
-    variableProp(
-      '创建用户时必须包含： - userInfo: 用户基本信息（userName, loginName, phoneNumber/emailId等） - userUnit: 用户机构关系（unitCode, topUnit等） 更新用户时必须包含： - userInfo.userCode: 用户代码 - userInfo中其他要更新的字段 删除用户时必须包含： - userInfo.userCode: 用户代码 - force: 是否物理删除',
     ),
   ),
 ];
