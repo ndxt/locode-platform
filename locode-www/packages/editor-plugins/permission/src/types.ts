@@ -1,6 +1,7 @@
 export type PermissionViewId =
   | 'permission.menu'
   | 'permission.role'
+  | 'permission.grant'
   | 'permission.org'
   | 'permission.user';
 

@@ -1,32 +1,19 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Input, InputNumber, Modal, Select, Tabs, message as antdMessage } from 'antd';
-import {
-  getPluginFeedbackAccess,
-  getPluginStorageAccess,
-  type PluginContext,
-} from '@shenbi/editor-plugin-api';
-import {
-  cloneEditablePermissionRoles,
-  clonePermissionMenuRoleGrants,
-  clonePermissionMenus,
-  clonePermissionOrgOptions,
-  clonePermissionRoleApiGrants,
-  clonePermissionRoleDataScopes,
-  INITIAL_PERMISSION_USERS,
-} from '../../mock-data';
+import { getPluginFeedbackAccess, type PluginContext } from '@shenbi/editor-plugin-api';
+import { INITIAL_PERMISSION_USERS } from '../../mock-data';
 import type {
-  PermissionApiResource,
   PermissionMenuRoleGrant,
   PermissionRole,
   PermissionRoleApiGrant,
   PermissionRoleDataScope,
 } from '../../types';
+import { usePermissionState } from '../permission-state';
 import { PermissionSplitPane } from '../shared/PermissionSplitPane';
 import { RoleApiDataPermissionTab } from './RoleApiDataPermissionTab';
 import { RoleBasicInfoTab, roleToForm, type RoleFormValues } from './RoleBasicInfoTab';
 import { RoleListPanel } from './RoleListPanel';
 import { RoleMenuPermissionTab } from './RoleMenuPermissionTab';
-import { loadApiResourcesFromFilesystem } from './api-resource-files';
 import { ROLE_STATUS_LABELS, collectMenuIds } from './role-utils';
 
 interface RoleManagementViewProps {
@@ -144,24 +131,26 @@ function removeRoleFromMenuGrants(
 
 export function RoleManagementView({ context }: RoleManagementViewProps) {
   const feedbackAccess = useMemo(() => getPluginFeedbackAccess(context), [context]);
-  const storageAccess = useMemo(() => getPluginStorageAccess(context), [context]);
-  const [roles, setRoles] = useState<PermissionRole[]>(() => cloneEditablePermissionRoles());
-  const [selectedRoleId, setSelectedRoleId] = useState(
-    () => cloneEditablePermissionRoles()[0]?.id ?? '',
-  );
+  const {
+    roles,
+    menus,
+    apiResources,
+    orgOptions,
+    menuRoleGrants,
+    apiGrants,
+    dataScopes,
+    setRoles,
+    setMenuRoleGrants,
+    setApiGrants,
+    setDataScopes,
+  } = usePermissionState(context);
+  const [selectedRoleId, setSelectedRoleId] = useState(() => roles[0]?.id ?? '');
   const [createRoleOpen, setCreateRoleOpen] = useState(false);
   const [createRoleDraft, setCreateRoleDraft] = useState<CreateRoleFormValues>(() =>
     createEmptyRoleForm(1),
   );
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<RoleTabKey>('basic');
-  const [menus] = useState(() => clonePermissionMenus());
-  const [apiResources, setApiResources] = useState<PermissionApiResource[]>([]);
-  const [apiResourcesLoaded, setApiResourcesLoaded] = useState(false);
-  const [orgOptions] = useState(() => clonePermissionOrgOptions());
-  const [menuRoleGrants, setMenuRoleGrants] = useState(() => clonePermissionMenuRoleGrants());
-  const [apiGrants, setApiGrants] = useState(() => clonePermissionRoleApiGrants());
-  const [dataScopes, setDataScopes] = useState(() => clonePermissionRoleDataScopes());
   const selectedRole = useMemo(
     () => roles.find((role) => role.id === selectedRoleId) ?? roles[0],
     [roles, selectedRoleId],
@@ -195,42 +184,11 @@ export function RoleManagementView({ context }: RoleManagementViewProps) {
   }, [selectedRole]);
 
   useEffect(() => {
-    let canceled = false;
-    setApiResourcesLoaded(false);
-    void loadApiResourcesFromFilesystem(storageAccess.filesystem)
-      .then((resources) => {
-        if (canceled) {
-          return;
-        }
-        setApiResources(resources);
-        setApiResourcesLoaded(true);
-      })
-      .catch(() => {
-        if (!canceled) {
-          setApiResources([]);
-          setApiResourcesLoaded(true);
-        }
-      });
-    return () => {
-      canceled = true;
-    };
-  }, [storageAccess.filesystem]);
-
-  useEffect(() => {
-    if (!apiResourcesLoaded) {
+    if (selectedRoleId && roles.some((role) => role.id === selectedRoleId)) {
       return;
     }
-    const validApiIds = new Set(apiResources.map((resource) => resource.id));
-    setApiGrants((previous) =>
-      previous
-        .map((grant) => ({
-          ...grant,
-          apiIds: grant.apiIds.filter((apiId) => validApiIds.has(apiId)),
-        }))
-        .filter((grant) => grant.apiIds.length > 0),
-    );
-    setDataScopes((previous) => previous.filter((scope) => validApiIds.has(scope.apiId)));
-  }, [apiResources, apiResourcesLoaded]);
+    setSelectedRoleId(roles[0]?.id ?? '');
+  }, [roles, selectedRoleId]);
 
   const notifySuccess = useCallback(
     (message: string) => {

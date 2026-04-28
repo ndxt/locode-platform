@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getPluginCommandAccess, type SidebarTabRenderContext } from '@shenbi/editor-plugin-api';
-import { Building2, Menu, ShieldCheck, UserCog, Users } from 'lucide-react';
+import { Building2, KeyRound, Menu, ShieldCheck, UserCog, Users } from 'lucide-react';
 import type { PermissionViewId as PermissionCenterViewId } from '../types';
 
 interface PermissionSidebarPanelProps {
@@ -28,6 +28,12 @@ const NAVIGATION_ITEMS: PermissionNavigationItem[] = [
     icon: UserCog,
   },
   {
+    id: 'permission.grant',
+    label: '权限管理',
+    description: '角色与资源授权矩阵',
+    icon: KeyRound,
+  },
+  {
     id: 'permission.org',
     label: '机构管理',
     description: '组织架构与层级关系',
@@ -44,6 +50,7 @@ const NAVIGATION_ITEMS: PermissionNavigationItem[] = [
 const VIEW_LABELS: Record<PermissionCenterViewId, string> = {
   'permission.menu': '菜单配置',
   'permission.role': '角色管理',
+  'permission.grant': '权限管理',
   'permission.org': '机构管理',
   'permission.user': '人员管理',
 };

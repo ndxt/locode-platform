@@ -14,6 +14,7 @@ describe('createPermissionPlugin', () => {
     expect(plugin.contributes?.workbenchViews?.map((view) => view.id)).toEqual([
       'permission.menu',
       'permission.role',
+      'permission.grant',
       'permission.org',
       'permission.user',
     ]);
