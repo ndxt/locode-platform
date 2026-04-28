@@ -1,4 +1,10 @@
-import type { Action, ActionChain, ContextValueSchema, PageSchema, SchemaNode } from '@shenbi/schema';
+import type {
+  Action,
+  ActionChain,
+  ContextValueSchema,
+  PageSchema,
+  SchemaNode,
+} from '@shenbi/schema';
 import type { DiagnosticProviderContext } from '@shenbi/editor-plugin-api';
 import { isExpressionString } from '@shenbi/schema';
 
@@ -17,30 +23,37 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function isContextValueSchema(value: unknown): value is ContextValueSchema {
-  return Boolean(value && typeof value === 'object' && typeof (value as { kind?: unknown }).kind === 'string');
+  return Boolean(
+    value && typeof value === 'object' && typeof (value as { kind?: unknown }).kind === 'string',
+  );
 }
 
 function toSchemaNodeInput(value: unknown): SchemaNode | SchemaNode[] | undefined {
   if (Array.isArray(value)) {
-    return value.filter((item): item is SchemaNode => (
-      isRecord(item) && typeof item.component === 'string'
-    ));
+    return value.filter(
+      (item): item is SchemaNode => isRecord(item) && typeof item.component === 'string',
+    );
   }
-  return isRecord(value) && typeof value.component === 'string' ? value as SchemaNode : undefined;
+  return isRecord(value) && typeof value.component === 'string' ? (value as SchemaNode) : undefined;
 }
 
-function normalizeGatewaySchemaInfo(value: unknown, fallbackFileId: string): GatewaySchemaInfo | undefined {
+function normalizeGatewaySchemaInfo(
+  value: unknown,
+  fallbackFileId: string,
+): GatewaySchemaInfo | undefined {
   if (!isRecord(value) || !isRecord(value.inputSchema)) {
     return undefined;
   }
   const inputSchema = Object.fromEntries(
-    Object.entries(value.inputSchema).filter((entry): entry is [string, ContextValueSchema] => (
-      typeof entry[0] === 'string' && isContextValueSchema(entry[1])
-    )),
+    Object.entries(value.inputSchema).filter(
+      (entry): entry is [string, ContextValueSchema] =>
+        typeof entry[0] === 'string' && isContextValueSchema(entry[1]),
+    ),
   );
   return {
     fileId: typeof value.fileId === 'string' && value.fileId.trim() ? value.fileId : fallbackFileId,
-    fileName: typeof value.fileName === 'string' && value.fileName.trim() ? value.fileName : fallbackFileId,
+    fileName:
+      typeof value.fileName === 'string' && value.fileName.trim() ? value.fileName : fallbackFileId,
     inputSchema,
     ...(isContextValueSchema(value.outputSchema) ? { outputSchema: value.outputSchema } : {}),
   };
@@ -128,7 +141,10 @@ function visitActions(chain: ActionChain | undefined, visitor: (action: Action) 
   }
 }
 
-function visitNodes(input: SchemaNode | SchemaNode[] | undefined, visitor: (node: SchemaNode) => void): void {
+function visitNodes(
+  input: SchemaNode | SchemaNode[] | undefined,
+  visitor: (node: SchemaNode) => void,
+): void {
   if (!input) {
     return;
   }
@@ -166,19 +182,28 @@ export function extractPageGatewayDependencies(schema: PageSchema): string[] {
   for (const method of Object.values(schema.methods ?? {})) {
     collect(method.body);
   }
-  for (const lifecycle of Object.values(schema.lifecycle ?? {})) {
-    collect(lifecycle);
+  for (const lifecycleName of ['onLoad', 'onMount', 'onUnmount'] as const) {
+    if (schema.lifecycleMeta?.[lifecycleName]?.enabled === false) {
+      continue;
+    }
+    collect(schema.lifecycle?.[lifecycleName]);
   }
   for (const watcher of schema.watchers ?? []) {
     collect(watcher.handler);
   }
   visitNodes(schema.body, (node) => {
-    for (const chain of Object.values(node.events ?? {})) {
+    for (const [eventName, chain] of Object.entries(node.events ?? {})) {
+      if (node.eventMeta?.[eventName]?.enabled === false) {
+        continue;
+      }
       collect(chain as ActionChain);
     }
   });
   visitNodes(schema.dialogs, (node) => {
-    for (const chain of Object.values(node.events ?? {})) {
+    for (const [eventName, chain] of Object.entries(node.events ?? {})) {
+      if (node.eventMeta?.[eventName]?.enabled === false) {
+        continue;
+      }
       collect(chain as ActionChain);
     }
   });

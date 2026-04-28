@@ -1,23 +1,85 @@
 import React, { useState } from 'react';
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
 import type { ComponentContract, PageSchema, SchemaNode } from '@shenbi/schema';
 import {
   buttonContract,
   defineContractProps,
+  formContract,
   formItemContract,
+  iconContract,
+  selectContract,
   tableContract,
   tagContract,
+  tabsContract,
+  timelineContract,
 } from '@shenbi/schema';
 import { VariableSelectInput } from '@shenbi/expression-input';
 import { SetterPanel } from './SetterPanel';
 
+function dispatchGlobalPointerEvent(
+  type: 'pointermove' | 'pointerup' | 'pointercancel',
+  init: MouseEventInit = {},
+) {
+  act(() => {
+    window.dispatchEvent(new MouseEvent(type, { bubbles: true, cancelable: true, ...init }));
+  });
+}
+
+function expandSetterGroup(label: string) {
+  const expandButton = screen.queryByRole('button', { name: `展开${label}` });
+  if (expandButton) {
+    fireEvent.click(expandButton);
+  }
+}
+
+function clickButtonGroupOption(label: string, option: string) {
+  const group = screen.getByRole('radiogroup', { name: label });
+  fireEvent.click(within(group).getByRole('radio', { name: option }));
+}
+
+function editExpressionField(label: string, value: string) {
+  const editor = screen.getByLabelText(label);
+  act(() => {
+    editor.textContent = value;
+    fireEvent.input(editor);
+  });
+  fireEvent.blur(editor);
+}
+
 describe('SetterPanel/Props contract-driven controls', () => {
-  it('boolean 属性使用 checkbox 并回写布尔值', () => {
+  it('boolean 属性使用开关并回写布尔值', () => {
     const onPatchProps = vi.fn();
     const selectedNode: SchemaNode = {
       id: 'btn-1',
+      component: 'Button',
+      props: { block: false },
+      children: '提交',
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={buttonContract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+      />,
+    );
+
+    expandSetterGroup('外观');
+
+    const switchControl = screen.getByRole('switch', { name: 'block' });
+    expect(switchControl).toHaveAttribute('aria-checked', 'false');
+
+    fireEvent.click(switchControl);
+    expect(onPatchProps).toHaveBeenCalledWith({ block: true });
+  });
+
+  it('Button disabled 使用表达式输入并回写表达式', () => {
+    const onPatchProps = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'btn-disabled-expression',
       component: 'Button',
       props: { disabled: false },
       children: '提交',
@@ -32,15 +94,15 @@ describe('SetterPanel/Props contract-driven controls', () => {
       />,
     );
 
-    const checkbox = screen.getByLabelText('disabled') as HTMLInputElement;
-    expect(checkbox.type).toBe('checkbox');
-    expect(checkbox.checked).toBe(false);
+    expandSetterGroup('状态');
 
-    fireEvent.click(checkbox);
-    expect(onPatchProps).toHaveBeenCalledWith({ disabled: true });
+    expect(screen.queryByRole('switch', { name: 'disabled' })).not.toBeInTheDocument();
+
+    editExpressionField('disabled', '{{ state.locked }}');
+    expect(onPatchProps).toHaveBeenLastCalledWith({ disabled: '{{ state.locked }}' });
   });
 
-  it('enum 属性使用 select 并回写枚举值', () => {
+  it('Button 小枚举属性使用按钮组并回写枚举值', () => {
     const onPatchProps = vi.fn();
     const selectedNode: SchemaNode = {
       id: 'btn-2',
@@ -58,12 +120,477 @@ describe('SetterPanel/Props contract-driven controls', () => {
       />,
     );
 
-    const typeSelect = screen.getByLabelText('type') as HTMLSelectElement;
-    const linkOptionValue = Array.from(typeSelect.options).find((option) => option.text === 'link')?.value;
-    expect(linkOptionValue).toBeTruthy();
-    fireEvent.change(typeSelect, { target: { value: linkOptionValue } });
+    clickButtonGroupOption('type', '链接');
 
     expect(onPatchProps).toHaveBeenCalledWith({ type: 'link' });
+  });
+
+  it('Button 属性页按契约分组渲染配置项', () => {
+    const selectedNode: SchemaNode = {
+      id: 'btn-grouped-props',
+      component: 'Button',
+      props: {
+        type: 'default',
+        color: 'default',
+        loading: false,
+        href: '',
+        iconPlacement: 'start',
+      },
+      children: '提交',
+    };
+
+    render(<SetterPanel selectedNode={selectedNode} contract={buttonContract} activeTab="props" />);
+
+    expect(screen.getByTestId('setter-group-basic')).toBeInTheDocument();
+    expect(screen.getByTestId('setter-group-state')).toBeInTheDocument();
+    expect(screen.getByTestId('setter-group-icon')).toBeInTheDocument();
+    expect(screen.getByTestId('setter-group-appearance')).toBeInTheDocument();
+    expect(screen.getByTestId('setter-group-advanced')).toBeInTheDocument();
+    expect(screen.queryByTestId('setter-group-link')).not.toBeInTheDocument();
+    expect(
+      Array.from(document.querySelectorAll('[data-testid^="setter-group-"]')).map((node) =>
+        node.getAttribute('data-testid'),
+      ),
+    ).toEqual([
+      'setter-group-basic',
+      'setter-group-state',
+      'setter-group-icon',
+      'setter-group-appearance',
+      'setter-group-advanced',
+    ]);
+    const basicGroup = screen.getByTestId('setter-group-basic');
+    const typeGroup = screen.getByRole('radiogroup', { name: 'type' });
+    expect(typeGroup).toBeInTheDocument();
+    expect(within(typeGroup).getByRole('radio', { name: '主要' })).toBeInTheDocument();
+    expect(within(basicGroup).getByLabelText('children')).toHaveValue('提交');
+    expect(
+      within(basicGroup).queryByRole('radiogroup', { name: 'htmlType' }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('color')).not.toBeInTheDocument();
+
+    expandSetterGroup('外观');
+
+    const appearanceGroup = screen.getByTestId('setter-group-appearance');
+    const colorGroup = within(appearanceGroup).getByRole('radiogroup', { name: 'color' });
+    expect(within(colorGroup).getByRole('radio', { name: '默认' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    expect(within(colorGroup).getByTestId('button-color-swatch-primary')).toBeInTheDocument();
+    expect(within(appearanceGroup).getByRole('switch', { name: 'danger' })).toBeInTheDocument();
+    expect(within(appearanceGroup).getByRole('switch', { name: 'ghost' })).toBeInTheDocument();
+    expect(within(appearanceGroup).getByRole('switch', { name: 'block' })).toBeInTheDocument();
+    expect(
+      within(appearanceGroup).getByRole('switch', { name: 'autoInsertSpace' }),
+    ).toHaveAttribute('aria-checked', 'true');
+    const variantGroup = within(appearanceGroup).getByRole('radiogroup', { name: 'variant' });
+    const sizeGroup = within(appearanceGroup).getByRole('radiogroup', { name: 'size' });
+    const shapeGroup = within(appearanceGroup).getByRole('radiogroup', { name: 'shape' });
+    expect(within(variantGroup).getByRole('radio', { name: '描边' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    expect(within(sizeGroup).getByRole('radio', { name: '中' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    expect(within(shapeGroup).getByRole('radio', { name: '默认' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+
+    expandSetterGroup('高级能力');
+    const advancedGroup = screen.getByTestId('setter-group-advanced');
+    expect(within(advancedGroup).getByRole('radiogroup', { name: 'htmlType' })).toBeInTheDocument();
+    expect(within(advancedGroup).getByLabelText('href')).toBeInTheDocument();
+    expect(within(advancedGroup).getByRole('radiogroup', { name: 'target' })).toBeInTheDocument();
+    expect(
+      within(advancedGroup).queryByRole('switch', { name: 'autoInsertSpace' }),
+    ).not.toBeInTheDocument();
+  });
+
+  it('Button 颜色、变体和图标位置使用契约枚举回写', () => {
+    const onPatchProps = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'btn-design-props',
+      component: 'Button',
+      props: {
+        color: 'default',
+        variant: 'outlined',
+        shape: 'default',
+        iconPlacement: 'start',
+      },
+      children: '提交',
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={buttonContract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+      />,
+    );
+
+    expandSetterGroup('外观');
+
+    const colorGroup = screen.getByRole('radiogroup', { name: 'color' });
+    fireEvent.click(within(colorGroup).getByRole('radio', { name: '危险' }));
+    expect(onPatchProps).toHaveBeenLastCalledWith({ color: 'danger' });
+
+    clickButtonGroupOption('variant', '实色');
+    expect(onPatchProps).toHaveBeenLastCalledWith({ variant: 'solid' });
+
+    clickButtonGroupOption('shape', '方形');
+    expect(onPatchProps).toHaveBeenLastCalledWith({ shape: 'square' });
+
+    expandSetterGroup('图标');
+
+    clickButtonGroupOption('iconPlacement', '结束');
+    expect(onPatchProps).toHaveBeenLastCalledWith({ iconPlacement: 'end' });
+  });
+
+  it('Button loading 使用表达式输入并回写表达式', () => {
+    const onPatchProps = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'btn-loading-expression',
+      component: 'Button',
+      props: {
+        loading: false,
+      },
+      children: '提交',
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={buttonContract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+      />,
+    );
+
+    expandSetterGroup('状态');
+
+    expect(screen.queryByRole('switch', { name: '启用loading' })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('loading 延迟')).not.toBeInTheDocument();
+
+    editExpressionField('loading', '{{ state.loading }}');
+    expect(onPatchProps).toHaveBeenLastCalledWith({ loading: '{{ state.loading }}' });
+  });
+
+  it('Button 样式字段移动到样式页并保持 props 回写', () => {
+    const onPatchProps = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'btn-semantic-props',
+      component: 'Button',
+      props: {
+        className: 'primary-button',
+        rootClassName: 'primary-button-root',
+        classNames: { root: 'primary-action' },
+        styles: { icon: { marginInlineEnd: 4 } },
+        style: { minWidth: 96 },
+      },
+      children: '提交',
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={buttonContract}
+        onPatchProps={onPatchProps}
+        activeTab="style"
+      />,
+    );
+
+    const classNameInput = screen.getByLabelText('className');
+    fireEvent.change(classNameInput, { target: { value: 'primary-button-lg' } });
+    fireEvent.blur(classNameInput);
+    expect(onPatchProps).toHaveBeenLastCalledWith({ className: 'primary-button-lg' });
+
+    expect(screen.getByLabelText('rootClassName')).toHaveValue('primary-button-root');
+    expect(screen.getByLabelText('classNames 根节点')).toHaveValue('primary-action');
+    const classNamesIconInput = screen.getByLabelText('classNames 图标');
+    const callCountBeforeClassNamesTyping = onPatchProps.mock.calls.length;
+    fireEvent.change(classNamesIconInput, {
+      target: { value: 'primary-action__icon' },
+    });
+    expect(onPatchProps).toHaveBeenCalledTimes(callCountBeforeClassNamesTyping);
+    fireEvent.blur(classNamesIconInput);
+    expect(onPatchProps).toHaveBeenLastCalledWith({
+      classNames: {
+        root: 'primary-action',
+        icon: 'primary-action__icon',
+      },
+    });
+
+    const stylesIcon = screen.getByLabelText('styles 图标');
+    fireEvent.change(stylesIcon, { target: { value: '{"marginInlineEnd":8}' } });
+    fireEvent.blur(stylesIcon);
+    expect(onPatchProps).toHaveBeenLastCalledWith({
+      styles: {
+        icon: { marginInlineEnd: 8 },
+      },
+    });
+
+    const styleInput = screen.getByLabelText('style');
+    fireEvent.change(styleInput, { target: { value: '{"minWidth":120}' } });
+    fireEvent.blur(styleInput);
+    expect(onPatchProps).toHaveBeenLastCalledWith({
+      style: { minWidth: 120 },
+    });
+  });
+
+  it('Button 属性页不再展示样式专用字段', () => {
+    const selectedNode: SchemaNode = {
+      id: 'btn-style-props-hidden',
+      component: 'Button',
+      props: {
+        className: 'primary-button',
+        rootClassName: 'primary-button-root',
+        classNames: { root: 'primary-action' },
+        styles: { icon: { marginInlineEnd: 4 } },
+        style: { minWidth: 96 },
+        icon: { id: 'icon-1', component: 'Icon', props: { name: 'SearchOutlined' } },
+      },
+      children: '提交',
+    };
+
+    render(<SetterPanel selectedNode={selectedNode} contract={buttonContract} activeTab="props" />);
+
+    expandSetterGroup('图标');
+
+    expect(screen.queryByLabelText('className')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('rootClassName')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('classNames 根节点')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('styles 图标')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('style')).not.toBeInTheDocument();
+    const iconGroup = screen.getByRole('radiogroup', { name: 'icon 图标名称' });
+    expect(within(iconGroup).getByRole('radio', { name: 'SearchOutlined' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+  });
+
+  it('Button icon 配置仍保留在属性页', () => {
+    const onPatchProps = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'btn-icon-props',
+      component: 'Button',
+      props: {
+        icon: { id: 'icon-1', component: 'Icon', props: { name: 'SearchOutlined' } },
+      },
+      children: '提交',
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={buttonContract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+      />,
+    );
+
+    expandSetterGroup('图标');
+
+    const iconGroup = screen.getByRole('radiogroup', { name: 'icon 图标名称' });
+    expect(within(iconGroup).getByRole('radio', { name: 'SearchOutlined' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    const callCountBeforeIconSearch = onPatchProps.mock.calls.length;
+    fireEvent.change(screen.getByLabelText('icon 搜索图标'), {
+      target: { value: 'Download' },
+    });
+    expect(onPatchProps).toHaveBeenCalledTimes(callCountBeforeIconSearch);
+    fireEvent.click(within(iconGroup).getByRole('radio', { name: 'DownloadOutlined' }));
+    expect(onPatchProps).toHaveBeenLastCalledWith({
+      icon: {
+        id: 'icon-1',
+        component: 'Icon',
+        props: { name: 'DownloadOutlined' },
+      },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: '展开icon高级配置' }));
+    const twoToneColorInput = screen.getByLabelText('icon 双色颜色');
+    expect(screen.getByLabelText('icon 双色颜色选择器')).toHaveValue('#1677ff');
+    fireEvent.change(twoToneColorInput, { target: { value: '#ff4d4f' } });
+    fireEvent.blur(twoToneColorInput);
+    expect(onPatchProps).toHaveBeenLastCalledWith({
+      icon: {
+        id: 'icon-1',
+        component: 'Icon',
+        props: { name: 'DownloadOutlined', twoToneColor: '#ff4d4f' },
+      },
+    });
+
+    fireEvent.click(screen.getByLabelText('icon 清除双色颜色'));
+    expect(onPatchProps).toHaveBeenLastCalledWith({
+      icon: {
+        id: 'icon-1',
+        component: 'Icon',
+        props: { name: 'DownloadOutlined' },
+      },
+    });
+
+    fireEvent.click(screen.getByLabelText('icon 旋转动画'));
+    expect(onPatchProps).toHaveBeenLastCalledWith({
+      icon: {
+        id: 'icon-1',
+        component: 'Icon',
+        props: { name: 'DownloadOutlined', spin: true },
+      },
+    });
+
+    fireEvent.click(screen.getByRole('switch', { name: '启用icon' }));
+    expect(onPatchProps).toHaveBeenLastCalledWith({ icon: undefined });
+  });
+
+  it('Button icon 选择支持按图标风格分类', () => {
+    const onPatchProps = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'btn-icon-style',
+      component: 'Button',
+      props: {
+        icon: { id: 'icon-style-1', component: 'Icon', props: { name: 'SearchOutlined' } },
+      },
+      children: '提交',
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={buttonContract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+      />,
+    );
+
+    expandSetterGroup('图标');
+
+    const styleGroup = screen.getByRole('radiogroup', { name: 'icon 图标风格' });
+    fireEvent.click(within(styleGroup).getByRole('radio', { name: '双色风格' }));
+
+    const iconGroup = screen.getByRole('radiogroup', { name: 'icon 图标名称' });
+    fireEvent.click(within(iconGroup).getByRole('radio', { name: 'EditTwoTone' }));
+
+    expect(onPatchProps).toHaveBeenLastCalledWith({
+      icon: {
+        id: 'icon-style-1',
+        component: 'Icon',
+        props: { name: 'EditTwoTone' },
+      },
+    });
+  });
+
+  it('Icon 组件契约支持图标名称和旋转配置', () => {
+    const onPatchProps = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'icon-node-1',
+      component: 'Icon',
+      props: { name: 'SearchOutlined', spin: false },
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={iconContract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+      />,
+    );
+
+    const nameInput = screen.getByLabelText('name');
+    expect(nameInput).toHaveValue('SearchOutlined');
+    fireEvent.change(nameInput, { target: { value: 'PlusOutlined' } });
+    fireEvent.blur(nameInput);
+    expect(onPatchProps).toHaveBeenLastCalledWith({ name: 'PlusOutlined' });
+
+    fireEvent.click(screen.getByLabelText('spin'));
+    expect(onPatchProps).toHaveBeenLastCalledWith({ spin: true });
+    fireEvent.change(screen.getByLabelText('rotate'), { target: { value: '90' } });
+    fireEvent.blur(screen.getByLabelText('rotate'));
+    expect(onPatchProps).toHaveBeenLastCalledWith({ rotate: 90 });
+  });
+
+  it('Button icon 未配置时可以一键启用默认 Icon 节点', () => {
+    const onPatchProps = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'btn-icon-empty',
+      component: 'Button',
+      props: {},
+      children: '查询',
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={buttonContract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+      />,
+    );
+
+    expandSetterGroup('图标');
+
+    const toggle = screen.getByRole('switch', { name: '启用icon' });
+    expect(toggle).toHaveAttribute('aria-checked', 'false');
+    fireEvent.click(toggle);
+    expect(onPatchProps).toHaveBeenLastCalledWith({
+      icon: {
+        component: 'Icon',
+        props: { name: 'SearchOutlined' },
+      },
+    });
+  });
+
+  it('enumList 属性使用多选枚举并按顺序回写数组', () => {
+    const onPatchProps = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'table-enum-list',
+      component: 'Table',
+      props: { sortDirections: ['ascend'] },
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={tableContract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+      />,
+    );
+
+    expandSetterGroup('排序与滚动');
+
+    const ascend = screen.getByLabelText('sortDirections ascend') as HTMLInputElement;
+    const descend = screen.getByLabelText('sortDirections descend') as HTMLInputElement;
+    expect(ascend.checked).toBe(true);
+    expect(descend.checked).toBe(false);
+
+    fireEvent.click(descend);
+    expect(onPatchProps).toHaveBeenLastCalledWith({
+      sortDirections: ['ascend', 'descend'],
+    });
+  });
+
+  it('Table loading 只使用表达式输入，不渲染布尔开关', () => {
+    const selectedNode: SchemaNode = {
+      id: 'table-loading-expression',
+      component: 'Table',
+      props: {
+        dataSource: '{{ state.tableData }}',
+        loading: '{{ state.loading }}',
+      },
+    };
+
+    render(<SetterPanel selectedNode={selectedNode} contract={tableContract} activeTab="props" />);
+
+    expect(screen.getByLabelText('loading')).toHaveTextContent('state.loading');
+    expect(screen.queryByRole('switch', { name: 'loading' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '加载中-reset' })).not.toBeInTheDocument();
   });
 
   it('按 contract.props 数组顺序渲染，条件隐藏后不重排剩余字段', () => {
@@ -105,8 +632,12 @@ describe('SetterPanel/Props contract-driven controls', () => {
     const gate = screen.getByLabelText('gate');
 
     expect(screen.queryByLabelText('hiddenField')).not.toBeInTheDocument();
-    expect(zField.compareDocumentPosition(requiredField) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(requiredField.compareDocumentPosition(aField) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(
+      zField.compareDocumentPosition(requiredField) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
+    expect(
+      requiredField.compareDocumentPosition(aField) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
     expect(aField.compareDocumentPosition(gate) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
 
@@ -137,7 +668,12 @@ describe('SetterPanel/Props contract-driven controls', () => {
         anyField: {
           type: 'string',
           default: '',
-          dependsOn: { any: [{ field: 'mode', value: 'advanced' }, { field: 'fallback', value: true }] },
+          dependsOn: {
+            any: [
+              { field: 'mode', value: 'advanced' },
+              { field: 'fallback', value: true },
+            ],
+          },
         },
         notField: {
           type: 'string',
@@ -330,7 +866,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
     expect(input.value).toBe('驳回');
 
     fireEvent.change(input, { target: { value: '退回' } });
-    expect(onPatchChildren).toHaveBeenLastCalledWith('退回');
+    expect(onPatchChildren).not.toHaveBeenCalled();
     fireEvent.blur(input);
 
     expect(onPatchChildren).toHaveBeenCalledWith('退回');
@@ -364,6 +900,8 @@ describe('SetterPanel/Props contract-driven controls', () => {
     expect(input.readOnly).toBe(false);
 
     fireEvent.change(input, { target: { value: '批准' } });
+    expect(onPatchChildren).not.toHaveBeenCalled();
+    fireEvent.blur(input);
 
     expect(onPatchChildren).toHaveBeenLastCalledWith('批准');
   });
@@ -464,11 +1002,11 @@ describe('SetterPanel/Props contract-driven controls', () => {
       commands: {
         execute: vi.fn(
           async () =>
-            await new Promise<{ options: Array<{ value: string; label: string; groupLabel?: string }> }>(
-              (resolve) => {
-                resolveCommand = resolve;
-              },
-            ),
+            await new Promise<{
+              options: Array<{ value: string; label: string; groupLabel?: string }>;
+            }>((resolve) => {
+              resolveCommand = resolve;
+            }),
         ),
       },
     };
@@ -661,7 +1199,9 @@ describe('SetterPanel/Props contract-driven controls', () => {
     );
 
     await waitFor(() => {
-      expect(screen.getByText('当前没有可用的元数据表，请先确认后台是否已同步数据')).toBeInTheDocument();
+      expect(
+        screen.getByText('当前没有可用的元数据表，请先确认后台是否已同步数据'),
+      ).toBeInTheDocument();
     });
     expect(screen.getByRole('combobox', { name: 'tableId' })).toHaveClass('border-red-400/70');
   });
@@ -778,7 +1318,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
     const selectedNode: SchemaNode = {
       id: 'table-1',
       component: 'Table',
-      props: { rowSelection: { type: 'checkbox' } },
+      props: { editable: { editingKey: '1' } },
     };
 
     render(
@@ -790,12 +1330,518 @@ describe('SetterPanel/Props contract-driven controls', () => {
       />,
     );
 
-    const editor = screen.getByLabelText('rowSelection');
+    expandSetterGroup('高级能力');
+
+    const editor = screen.getByLabelText('editable');
     fireEvent.change(editor, { target: { value: '{' } });
     fireEvent.blur(editor);
 
     expect(onPatchProps).not.toHaveBeenCalled();
     expect(screen.getAllByText('属性值必须是object JSON')).toHaveLength(1);
+  });
+
+  it('Table.classNames 等 JSON 对象配置非法时不回写', () => {
+    const onPatchProps = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'table-json-props',
+      component: 'Table',
+      props: { classNames: { table: 'dense-table' } },
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={tableContract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+      />,
+    );
+
+    expandSetterGroup('高级能力');
+
+    const editor = screen.getByLabelText('classNames');
+    fireEvent.change(editor, { target: { value: '{' } });
+    fireEvent.blur(editor);
+
+    expect(onPatchProps).not.toHaveBeenCalled();
+    expect(screen.getAllByText('属性值必须是object JSON')).toHaveLength(1);
+  });
+
+  it('Table.rowSelection 使用紧凑对象配置并隐藏低频高级项', () => {
+    const onPatchProps = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'table-1',
+      component: 'Table',
+      props: {
+        rowSelection: {
+          type: 'checkbox',
+          selectedRowKeys: '{{ state.selectedRowKeys }}',
+          columnTitle: 'aaaa',
+          getCheckboxProps: {
+            type: 'JSFunction',
+            params: ['record'],
+            body: 'return { disabled: record.disabled };',
+          },
+        },
+      },
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={tableContract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+      />,
+    );
+
+    expandSetterGroup('行选择');
+
+    expect(screen.queryByLabelText('rowSelection')).not.toBeInTheDocument();
+    expect(screen.queryByText('ROWSELECTION')).not.toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: '启用rowSelection' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    const typeGroup = screen.getByRole('radiogroup', { name: 'rowSelection 类型' });
+    expect(typeGroup).toBeInTheDocument();
+    expect(within(typeGroup).queryByRole('radio', { name: '默认' })).not.toBeInTheDocument();
+    expect(within(typeGroup).getByText('多选').closest('button')).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    const titleInput = screen.getByLabelText('rowSelection 标题');
+    expect(titleInput.tagName).toBe('INPUT');
+    expect(titleInput).toHaveValue('aaaa');
+    expect(screen.getByLabelText('rowSelection 选中键')).toHaveTextContent('state.selectedRowKeys');
+    expect(screen.getByLabelText('rowSelection 列宽')).toHaveValue(32);
+    const alignGroup = screen.getByRole('radiogroup', { name: 'rowSelection 对齐' });
+    expect(within(alignGroup).queryByRole('radio', { name: '默认' })).not.toBeInTheDocument();
+    expect(within(alignGroup).getByText('左').closest('button')).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    expect(screen.queryByLabelText('rowSelection 默认选中键')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('rowSelection 选择菜单')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('rowSelection 选择属性')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('rowSelection 表头选择属性')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('rowSelection 渲染选择框')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('rowSelection 单元格属性')).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: '展开rowSelection高级配置' }),
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(within(typeGroup).getByRole('radio', { name: '单选' }));
+    let lastPatch = onPatchProps.mock.calls.at(-1)?.[0] as Record<string, unknown>;
+    expect(lastPatch.rowSelection).toEqual(
+      expect.objectContaining({
+        type: 'radio',
+        selectedRowKeys: '{{ state.selectedRowKeys }}',
+        columnTitle: 'aaaa',
+        getCheckboxProps: {
+          type: 'JSFunction',
+          params: ['record'],
+          body: 'return { disabled: record.disabled };',
+        },
+      }),
+    );
+  });
+
+  it('Table.rowSelection 未开启时只显示启用开关', () => {
+    const onPatchProps = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'table-1',
+      component: 'Table',
+      props: {},
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={tableContract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+      />,
+    );
+
+    expandSetterGroup('行选择');
+
+    const toggle = screen.getByRole('switch', { name: '启用rowSelection' });
+    expect(toggle).toHaveAttribute('aria-checked', 'false');
+    const rowSelectionGroup = screen.getByTestId('setter-group-rowSelection');
+    expect(within(rowSelectionGroup).queryByText(/1\s*项/)).not.toBeInTheDocument();
+    expect(
+      within(rowSelectionGroup).queryByRole('button', { name: '展开行选择' }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('rowSelection 类型')).not.toBeInTheDocument();
+
+    fireEvent.click(toggle);
+    expect(onPatchProps).toHaveBeenLastCalledWith({ rowSelection: { type: 'checkbox' } });
+  });
+
+  it('Table.rowSelection 开关关闭后移除行选择配置', () => {
+    const onPatchProps = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'table-1',
+      component: 'Table',
+      props: {
+        rowSelection: { type: 'checkbox' },
+      },
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={tableContract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+      />,
+    );
+
+    expandSetterGroup('行选择');
+
+    const toggle = screen.getByRole('switch', { name: '启用rowSelection' });
+    expect(toggle).toHaveAttribute('aria-checked', 'true');
+
+    fireEvent.click(toggle);
+    expect(onPatchProps).toHaveBeenLastCalledWith({ rowSelection: null });
+  });
+
+  it('Table.pagination 使用紧凑对象配置并内联展示高级项', () => {
+    const onPatchProps = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'table-1',
+      component: 'Table',
+      props: {
+        pagination: {
+          current: '{{ state.pagination.current }}',
+          pageSize: '{{ state.pagination.pageSize }}',
+          total: 80,
+          align: 'center',
+          showSizeChanger: true,
+        },
+      },
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={tableContract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+      />,
+    );
+
+    expandSetterGroup('分页');
+
+    expect(screen.queryByLabelText('pagination')).not.toBeInTheDocument();
+    expect(screen.queryByText('PAGINATION')).not.toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: '启用pagination' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    expect(screen.getByTitle('current')).toHaveTextContent('当前页');
+    expect(screen.getByTitle('当前页码，受控分页时通常绑定状态变量。')).toBeInTheDocument();
+    expect(screen.getByLabelText('pagination 当前页')).toHaveTextContent(
+      'state.pagination.current',
+    );
+    expect(screen.getByLabelText('pagination 每页条数')).toHaveTextContent(
+      'state.pagination.pageSize',
+    );
+    const alignGroup = screen.getByRole('radiogroup', { name: 'pagination 对齐' });
+    expect(within(alignGroup).getByRole('radio', { name: '中' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    expect(screen.queryByLabelText('pagination 默认页')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('pagination 默认条数')).not.toBeInTheDocument();
+    expect(screen.getByText('上方')).toBeInTheDocument();
+    expect(screen.getByText('下方')).toBeInTheDocument();
+    expect(screen.getByText('不显示')).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: 'pagination 切换条数' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    expect(screen.getByLabelText('pagination 条数选项')).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: 'pagination 快速跳转' })).toHaveAttribute(
+      'aria-checked',
+      'false',
+    );
+    expect(screen.getByRole('switch', { name: 'pagination 单页隐藏' })).toHaveAttribute(
+      'aria-checked',
+      'false',
+    );
+    expect(screen.getByRole('switch', { name: 'pagination 页码提示' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    expect(screen.getByRole('switch', { name: 'pagination 简洁模式' })).toHaveAttribute(
+      'aria-checked',
+      'false',
+    );
+    expect(
+      screen.queryByRole('button', { name: '展开pagination高级配置' }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('pagination 禁用')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('pagination 响应式')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('pagination 条数切换阈值')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('pagination 总数渲染')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('pagination 页码渲染')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('pagination 语义类名')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('pagination 语义样式')).not.toBeInTheDocument();
+
+    const totalInput = screen.getByLabelText('pagination 总数');
+    fireEvent.change(totalInput, {
+      target: { value: '120' },
+    });
+    expect(onPatchProps).not.toHaveBeenCalled();
+    fireEvent.blur(totalInput);
+    const lastPatch = onPatchProps.mock.calls.at(-1)?.[0] as Record<string, unknown>;
+    expect(lastPatch.pagination).toEqual(
+      expect.objectContaining({
+        current: '{{ state.pagination.current }}',
+        pageSize: '{{ state.pagination.pageSize }}',
+        total: 120,
+      }),
+    );
+  });
+
+  it('Table.pagination 关联字段按契约 dependsOn 隐藏并清理', async () => {
+    const onPatchProps = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'table-1',
+      component: 'Table',
+      props: {
+        pagination: {
+          current: 1,
+          pageSize: 10,
+          showSizeChanger: false,
+          pageSizeOptions: [10, 20, 50],
+        },
+      },
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={tableContract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+      />,
+    );
+
+    expandSetterGroup('分页');
+
+    expect(screen.getByRole('switch', { name: 'pagination 切换条数' })).toHaveAttribute(
+      'aria-checked',
+      'false',
+    );
+    expect(screen.queryByLabelText('pagination 条数选项')).not.toBeInTheDocument();
+
+    await waitFor(() => {
+      expect(onPatchProps).toHaveBeenCalledWith({
+        pagination: {
+          current: 1,
+          pageSize: 10,
+          showSizeChanger: false,
+        },
+      });
+    });
+  });
+
+  it('Table.pagination 可编辑高级配置并关闭为 false', () => {
+    const onPatchProps = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'table-1',
+      component: 'Table',
+      props: {
+        pagination: {
+          current: 1,
+          pageSize: 10,
+        },
+      },
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={tableContract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+      />,
+    );
+
+    expandSetterGroup('分页');
+
+    fireEvent.click(screen.getByLabelText('pagination 位置 上方 左'));
+
+    let lastPatch = onPatchProps.mock.calls.at(-1)?.[0] as Record<string, unknown>;
+    expect(lastPatch.pagination).toEqual(
+      expect.objectContaining({
+        placement: ['bottomEnd', 'topStart'],
+      }),
+    );
+
+    fireEvent.click(screen.getByRole('switch', { name: '启用pagination' }));
+    lastPatch = onPatchProps.mock.calls.at(-1)?.[0] as Record<string, unknown>;
+    expect(lastPatch).toEqual({ pagination: false });
+  });
+
+  it('Table.pagination 位置按分组单选回写', () => {
+    const onPatchProps = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'table-1',
+      component: 'Table',
+      props: {
+        pagination: {
+          current: 1,
+          pageSize: 10,
+          placement: ['topStart', 'bottomEnd'],
+        },
+      },
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={tableContract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+      />,
+    );
+
+    expandSetterGroup('分页');
+
+    fireEvent.click(screen.getByLabelText('pagination 位置 上方 中'));
+    let lastPatch = onPatchProps.mock.calls.at(-1)?.[0] as Record<string, unknown>;
+    expect(lastPatch.pagination).toEqual(
+      expect.objectContaining({
+        placement: ['bottomEnd', 'topCenter'],
+      }),
+    );
+
+    fireEvent.click(screen.getByLabelText('pagination 位置 下方 中'));
+    lastPatch = onPatchProps.mock.calls.at(-1)?.[0] as Record<string, unknown>;
+    expect(lastPatch.pagination).toEqual(
+      expect.objectContaining({
+        placement: ['topStart', 'bottomCenter'],
+      }),
+    );
+  });
+
+  it('Table.pagination 关闭时只显示启用开关并可恢复默认配置', () => {
+    const onPatchProps = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'table-1',
+      component: 'Table',
+      props: {
+        pagination: false,
+      },
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={tableContract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+      />,
+    );
+
+    expandSetterGroup('分页');
+
+    const toggle = screen.getByRole('switch', { name: '启用pagination' });
+    expect(toggle).toHaveAttribute('aria-checked', 'false');
+    const paginationGroup = screen.getByTestId('setter-group-pagination');
+    expect(within(paginationGroup).queryByText(/1\s*项/)).not.toBeInTheDocument();
+    expect(
+      within(paginationGroup).queryByRole('button', { name: '展开分页' }),
+    ).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('pagination 当前页')).not.toBeInTheDocument();
+
+    fireEvent.click(toggle);
+    expect(onPatchProps).toHaveBeenLastCalledWith({
+      pagination: { current: 1, pageSize: 10 },
+    });
+  });
+
+  it('Table.scroll/sticky/expandable 使用紧凑对象配置并正确回写', () => {
+    const onPatchProps = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'table-complex-props',
+      component: 'Table',
+      props: {
+        scroll: { x: 1200, y: 400, scrollToFirstRowOnChange: true },
+        sticky: { offsetHeader: 64 },
+        expandable: {
+          childrenColumnName: 'children',
+          columnWidth: 48,
+          expandedRowKeys: ['1'],
+          expandRowByClick: true,
+        },
+      },
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={tableContract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+      />,
+    );
+
+    expandSetterGroup('排序与滚动');
+    expandSetterGroup('高级能力');
+
+    expect(screen.getByLabelText('scroll 横向滚动')).toHaveValue('1200');
+    expect(screen.getByRole('switch', { name: '启用sticky' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    expect(screen.getByRole('switch', { name: '启用expandable' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    expect(screen.getByRole('switch', { name: 'scroll 变化回首行' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    expect(screen.queryByRole('button', { name: '展开scroll高级配置' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '展开sticky高级配置' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: '展开expandable高级配置' }),
+    ).not.toBeInTheDocument();
+
+    const scrollYInput = screen.getByLabelText('scroll 纵向滚动');
+    fireEvent.change(scrollYInput, {
+      target: { value: '480' },
+    });
+    expect(onPatchProps).not.toHaveBeenCalled();
+    fireEvent.blur(scrollYInput);
+    let lastPatch = onPatchProps.mock.calls.at(-1)?.[0] as Record<string, unknown>;
+    expect(lastPatch.scroll).toEqual(
+      expect.objectContaining({
+        x: 1200,
+        y: 480,
+        scrollToFirstRowOnChange: true,
+      }),
+    );
+
+    const indentInput = screen.getByLabelText('expandable 缩进宽度');
+    fireEvent.change(indentInput, {
+      target: { value: '20' },
+    });
+    fireEvent.blur(indentInput);
+    lastPatch = onPatchProps.mock.calls.at(-1)?.[0] as Record<string, unknown>;
+    expect(lastPatch.expandable).toEqual(
+      expect.objectContaining({
+        indentSize: 20,
+      }),
+    );
+
+    fireEvent.click(screen.getByRole('switch', { name: '启用sticky' }));
+    expect(onPatchProps).toHaveBeenLastCalledWith({ sticky: undefined });
   });
 
   it('allowExpression 的 boolean 遇到表达式时降级为文本输入', () => {
@@ -806,13 +1852,9 @@ describe('SetterPanel/Props contract-driven controls', () => {
       children: '提交',
     };
 
-    render(
-      <SetterPanel
-        selectedNode={selectedNode}
-        contract={buttonContract}
-        activeTab="props"
-      />,
-    );
+    render(<SetterPanel selectedNode={selectedNode} contract={buttonContract} activeTab="props" />);
+
+    expandSetterGroup('状态');
 
     const input = screen.getByLabelText('disabled');
     expect(input.getAttribute('type')).not.toBe('checkbox');
@@ -976,8 +2018,12 @@ describe('SetterPanel/Props contract-driven controls', () => {
     });
 
     fireEvent.focus(screen.getByLabelText('pageNo'));
-    const optionButtons = await screen.findAllByRole('button', { name: /请求页码 \(params\.pageNo\)/ });
-    const pageNoOption = optionButtons.find((button) => button.className.includes('var-select__menu-item'));
+    const optionButtons = await screen.findAllByRole('button', {
+      name: /请求页码 \(params\.pageNo\)/,
+    });
+    const pageNoOption = optionButtons.find((button) =>
+      button.className.includes('var-select__menu-item'),
+    );
     fireEvent.mouseDown(pageNoOption!);
 
     expect(onPatchProps).toHaveBeenLastCalledWith({
@@ -1137,7 +2183,9 @@ describe('SetterPanel/Props contract-driven controls', () => {
 
     fireEvent.focus(screen.getByLabelText('returnData'));
     const queryButtons = await screen.findAllByRole('button', { name: /查询结果 \(query\)/ });
-    const queryOption = queryButtons.find((button) => button.className.includes('var-select__menu-item'));
+    const queryOption = queryButtons.find((button) =>
+      button.className.includes('var-select__menu-item'),
+    );
     fireEvent.mouseDown(queryOption!);
 
     expect(onPatchProps).toHaveBeenLastCalledWith({
@@ -1220,7 +2268,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
     expect(onPatchProps).not.toHaveBeenCalled();
   });
 
-  it('Props 按 contract 顺序展示结构化字段', () => {
+  it('Table props 使用分组折叠布局并默认只展开基础', () => {
     const selectedNode: SchemaNode = {
       id: 'table-2',
       component: 'Table',
@@ -1230,29 +2278,150 @@ describe('SetterPanel/Props contract-driven controls', () => {
       },
     };
 
+    render(<SetterPanel selectedNode={selectedNode} contract={tableContract} activeTab="props" />);
+
+    expect(screen.queryByText('基础属性')).not.toBeInTheDocument();
+    expect(screen.queryByText('结构属性')).not.toBeInTheDocument();
+
+    const basicGroup = screen.getByTestId('setter-group-basic');
+    const columnsGroup = screen.getByTestId('setter-group-columns');
+    expect(within(basicGroup).getByText('基础')).toBeInTheDocument();
+    expect(within(columnsGroup).getByText('列设置')).toBeInTheDocument();
+    expect(within(columnsGroup).getByText('0 列')).toBeInTheDocument();
+    expect(screen.getByTestId('setter-group-pagination')).toBeInTheDocument();
+    expect(screen.getByTestId('setter-group-rowSelection')).toBeInTheDocument();
+    expect(screen.getByTestId('setter-group-visual')).toBeInTheDocument();
+    expect(screen.getByTestId('setter-group-sortingScroll')).toBeInTheDocument();
+    expect(screen.getByTestId('setter-group-advanced')).toBeInTheDocument();
+
+    expect(screen.getByTitle('rowKey')).toBeInTheDocument();
+    expect(screen.getByTitle('dataSource')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '展开列设置' })).toBeInTheDocument();
+    expect(screen.queryByText('columns')).not.toBeInTheDocument();
+    expect(screen.queryByTitle('bordered')).not.toBeInTheDocument();
+    expect(screen.queryByTitle('pagination')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('scroll 横向滚动')).not.toBeInTheDocument();
+  });
+
+  it('Table.visual 使用紧凑开关和分段按钮布局', () => {
+    const onPatchProps = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'table-visual',
+      component: 'Table',
+      props: {
+        bordered: true,
+        size: 'middle',
+        showHeader: true,
+        rowHoverable: false,
+        tableLayout: 'fixed',
+      },
+    };
+
     render(
       <SetterPanel
         selectedNode={selectedNode}
         contract={tableContract}
+        onPatchProps={onPatchProps}
         activeTab="props"
       />,
     );
 
-    expect(screen.getByText('基础属性')).toBeInTheDocument();
-    expect(screen.queryByText('结构属性')).not.toBeInTheDocument();
+    expandSetterGroup('视觉样式');
 
-    const rowKey = screen.getByTitle('rowKey');
-    const dataSource = screen.getByTitle('dataSource');
-    const columns = screen.getByText('columns');
-    const loading = screen.getByTitle('loading');
-    const bordered = screen.getByTitle('bordered');
-    const pagination = screen.getByTitle('pagination');
+    expect(screen.getByTestId('table-visual-style-field')).toBeInTheDocument();
+    expect(screen.getByTitle('bordered')).toBeInTheDocument();
+    expect(screen.getByTitle('size')).toBeInTheDocument();
+    expect(screen.getByTitle('tableLayout')).toBeInTheDocument();
 
-    expect(rowKey.compareDocumentPosition(dataSource) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(dataSource.compareDocumentPosition(columns) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(columns.compareDocumentPosition(loading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(loading.compareDocumentPosition(bordered) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(bordered.compareDocumentPosition(pagination) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.getByRole('switch', { name: '边框' })).toHaveAttribute('aria-checked', 'true');
+    expect(screen.getByRole('switch', { name: '行悬停' })).toHaveAttribute('aria-checked', 'false');
+
+    const sizeGroup = screen.getByRole('radiogroup', { name: '尺寸' });
+    expect(within(sizeGroup).getByRole('radio', { name: '中' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    const layoutGroup = screen.getByRole('radiogroup', { name: '表格布局' });
+    expect(within(layoutGroup).getByRole('radio', { name: '固定' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+
+    fireEvent.click(within(sizeGroup).getByRole('radio', { name: '小' }));
+    expect(onPatchProps).toHaveBeenLastCalledWith({ size: 'small' });
+
+    fireEvent.click(screen.getByRole('switch', { name: '行悬停' }));
+    expect(onPatchProps).toHaveBeenLastCalledWith({ rowHoverable: true });
+  });
+
+  it('Table 分组支持搜索匹配字段和分组名', () => {
+    const selectedNode: SchemaNode = {
+      id: 'table-search',
+      component: 'Table',
+      props: {},
+    };
+
+    render(<SetterPanel selectedNode={selectedNode} contract={tableContract} activeTab="props" />);
+
+    const search = screen.getByRole('textbox', { name: '搜索属性' });
+    fireEvent.change(search, { target: { value: 'bordered' } });
+
+    expect(screen.getByTestId('setter-group-visual')).toBeInTheDocument();
+    expect(screen.getByTitle('bordered')).toBeInTheDocument();
+    expect(screen.queryByTestId('setter-group-basic')).not.toBeInTheDocument();
+
+    fireEvent.change(search, { target: { value: '列设置' } });
+
+    expect(screen.getByTestId('setter-group-columns')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: '新增列' })).toBeInTheDocument();
+    expect(screen.queryByText('columns')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('setter-group-visual')).not.toBeInTheDocument();
+  });
+
+  it('Table 分组支持按分类筛选', () => {
+    const selectedNode: SchemaNode = {
+      id: 'table-filter',
+      component: 'Table',
+      props: {},
+    };
+
+    render(<SetterPanel selectedNode={selectedNode} contract={tableContract} activeTab="props" />);
+
+    fireEvent.click(screen.getByRole('button', { name: '样式' }));
+    expect(screen.getByTestId('setter-group-visual')).toBeInTheDocument();
+    expect(screen.queryByTestId('setter-group-basic')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('setter-group-pagination')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('setter-group-rowSelection')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '交互' }));
+    expect(screen.getByTestId('setter-group-pagination')).toBeInTheDocument();
+    expect(screen.getByTestId('setter-group-rowSelection')).toBeInTheDocument();
+    expect(screen.getByTestId('setter-group-sortingScroll')).toBeInTheDocument();
+    expect(screen.queryByTestId('setter-group-visual')).not.toBeInTheDocument();
+  });
+
+  it('Table 分组只看已配置时仅保留已有值字段所在分组', () => {
+    const selectedNode: SchemaNode = {
+      id: 'table-configured',
+      component: 'Table',
+      props: {
+        columns: [{ title: '姓名', dataIndex: 'name' }],
+        bordered: true,
+        pagination: { current: 1, pageSize: 10 },
+      },
+    };
+
+    render(<SetterPanel selectedNode={selectedNode} contract={tableContract} activeTab="props" />);
+
+    fireEvent.click(screen.getByRole('button', { name: '只看已配置' }));
+
+    expect(screen.queryByTestId('setter-group-basic')).not.toBeInTheDocument();
+    expect(screen.getByTestId('setter-group-columns')).toBeInTheDocument();
+    expect(screen.getByTestId('setter-group-pagination')).toBeInTheDocument();
+    expect(screen.queryByTestId('setter-group-rowSelection')).not.toBeInTheDocument();
+    expect(screen.getByTestId('setter-group-visual')).toBeInTheDocument();
+    expect(screen.queryByTestId('setter-group-sortingScroll')).not.toBeInTheDocument();
+    expect(screen.queryByTestId('setter-group-advanced')).not.toBeInTheDocument();
   });
 
   it('高级属性 JSON 视图可回写 props patch', () => {
@@ -1269,11 +2438,10 @@ describe('SetterPanel/Props contract-driven controls', () => {
         selectedNode={selectedNode}
         contract={buttonContract}
         onPatchProps={onPatchProps}
-        activeTab="props"
+        activeTab="logic"
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: '打开 JSON 视图' }));
     const editor = screen.getByLabelText('props json');
     fireEvent.change(editor, {
       target: {
@@ -1299,11 +2467,10 @@ describe('SetterPanel/Props contract-driven controls', () => {
         selectedNode={selectedNode}
         contract={buttonContract}
         onPatchProps={onPatchProps}
-        activeTab="props"
+        activeTab="logic"
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: '打开 JSON 视图' }));
     const editor = screen.getByLabelText('props json');
     fireEvent.change(editor, { target: { value: '[]' } });
     fireEvent.blur(editor);
@@ -1312,13 +2479,301 @@ describe('SetterPanel/Props contract-driven controls', () => {
     expect(screen.getByText('props 必须是对象 JSON')).toBeInTheDocument();
   });
 
+  it('属性页不再展示 Logic JSON 和高级 JSON 入口', () => {
+    const selectedNode: SchemaNode = {
+      id: 'btn-logic-props',
+      component: 'Button',
+      props: { type: 'default' },
+      if: '{{ state.visible }}',
+      children: '提交',
+    };
+
+    render(<SetterPanel selectedNode={selectedNode} contract={buttonContract} activeTab="props" />);
+
+    expect(screen.queryByLabelText('logic json')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '打开 JSON 视图' })).not.toBeInTheDocument();
+  });
+
+  it('高级页直接展示逻辑字段和 props JSON', () => {
+    const selectedNode: SchemaNode = {
+      id: 'btn-logic-tab',
+      component: 'Button',
+      props: { type: 'default' },
+      if: '{{ state.visible }}',
+      show: '{{ state.enabled }}',
+      loop: {
+        data: '{{ state.rows }}',
+        itemKey: 'row',
+        indexKey: 'rowIndex',
+        key: '{{ row.id }}',
+      },
+      children: '提交',
+    };
+
+    render(<SetterPanel selectedNode={selectedNode} contract={buttonContract} activeTab="logic" />);
+
+    expect(screen.getByText('当前节点')).toBeInTheDocument();
+    expect(screen.getByText('Button')).toBeInTheDocument();
+    expect(screen.getByText('ID: btn-logic-tab')).toBeInTheDocument();
+    expect(screen.getByText('逻辑条件')).toBeInTheDocument();
+    expect(screen.queryByLabelText('logic json')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '打开 JSON 视图' })).not.toBeInTheDocument();
+    expect(screen.getByLabelText('props json')).toHaveValue(
+      JSON.stringify({ type: 'default' }, null, 2),
+    );
+    expect(screen.getByLabelText('if').textContent ?? '').toContain('state.visible');
+    expect(screen.getByLabelText('show').textContent ?? '').toContain('state.enabled');
+    expect(screen.getByLabelText('loop.data').textContent ?? '').toContain('state.rows');
+    expect(screen.getByLabelText('itemKey')).toHaveValue('row');
+    expect(screen.getByLabelText('indexKey')).toHaveValue('rowIndex');
+    expect(screen.getByLabelText('key')).toHaveValue('{{ row.id }}');
+  });
+
+  it('高级页 if/show 使用表达式输入并按字段回写或清空', () => {
+    const onPatchLogic = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'btn-logic-tab',
+      component: 'Button',
+      props: { type: 'default' },
+      if: '{{ state.visible }}',
+      children: '提交',
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={buttonContract}
+        onPatchLogic={onPatchLogic}
+        activeTab="logic"
+      />,
+    );
+
+    editExpressionField('if', '{{ state.canSubmit }}');
+    expect(onPatchLogic).toHaveBeenLastCalledWith({ if: '{{ state.canSubmit }}' });
+
+    editExpressionField('show', '{{ state.show }}');
+    expect(onPatchLogic).toHaveBeenLastCalledWith({ show: '{{ state.show }}' });
+
+    editExpressionField('if', '');
+    expect(onPatchLogic).toHaveBeenLastCalledWith({ if: null });
+  });
+
+  it('高级页 loop.data 保留其他 loop 字段并支持清空 loop', () => {
+    const onPatchLogic = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'list-logic-tab',
+      component: 'List',
+      props: {},
+      loop: {
+        data: '{{ state.rows }}',
+        itemKey: 'row',
+        indexKey: 'rowIndex',
+        key: '{{ row.id }}',
+      },
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={buttonContract}
+        onPatchLogic={onPatchLogic}
+        activeTab="logic"
+      />,
+    );
+
+    editExpressionField('loop.data', '{{ state.filteredRows }}');
+
+    expect(onPatchLogic).toHaveBeenLastCalledWith({
+      loop: {
+        data: '{{ state.filteredRows }}',
+        itemKey: 'row',
+        indexKey: 'rowIndex',
+        key: '{{ row.id }}',
+      },
+    });
+
+    editExpressionField('loop.data', '');
+
+    expect(onPatchLogic).toHaveBeenLastCalledWith({ loop: null });
+  });
+
+  it('高级页 loop 元字段会合并回写并可清空单个字段', () => {
+    const onPatchLogic = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'list-logic-meta',
+      component: 'List',
+      props: {},
+      loop: {
+        data: '{{ state.rows }}',
+        itemKey: 'item',
+        indexKey: 'index',
+        key: '{{ item.id }}',
+      },
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={buttonContract}
+        onPatchLogic={onPatchLogic}
+        activeTab="logic"
+      />,
+    );
+
+    const itemKeyInput = screen.getByLabelText('itemKey');
+    fireEvent.change(itemKeyInput, { target: { value: 'row' } });
+    fireEvent.blur(itemKeyInput);
+
+    expect(onPatchLogic).toHaveBeenLastCalledWith({
+      loop: {
+        data: '{{ state.rows }}',
+        itemKey: 'row',
+        indexKey: 'index',
+        key: '{{ item.id }}',
+      },
+    });
+
+    const keyInput = screen.getByLabelText('key');
+    fireEvent.change(keyInput, { target: { value: '' } });
+    fireEvent.blur(keyInput);
+
+    expect(onPatchLogic).toHaveBeenLastCalledWith({
+      loop: {
+        data: '{{ state.rows }}',
+        itemKey: 'item',
+        indexKey: 'index',
+      },
+    });
+  });
+
   it('Table.columns 可视化编辑会回写 onPatchColumns', () => {
     const onPatchColumns = vi.fn();
     const selectedNode: SchemaNode = {
       id: 'table-3',
       component: 'Table',
+      columns: [{ title: '姓名', dataIndex: 'name' }],
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={tableContract}
+        onPatchColumns={onPatchColumns}
+        activeTab="props"
+      />,
+    );
+
+    expandSetterGroup('列设置');
+
+    const titleInput = screen.getByLabelText('列1 标题');
+    const callCountBeforeTyping = onPatchColumns.mock.calls.length;
+    fireEvent.change(titleInput, { target: { value: '用户名' } });
+    expect(onPatchColumns).toHaveBeenCalledTimes(callCountBeforeTyping);
+    fireEvent.blur(titleInput);
+
+    expect(onPatchColumns).toHaveBeenCalled();
+    const lastCall = onPatchColumns.mock.calls.at(-1)?.[0] as Array<Record<string, unknown>>;
+    expect(lastCall[0]?.title).toBe('用户名');
+  });
+
+  it('Table.columns 字段编辑会合并 dataIndex 与 key', () => {
+    const onPatchColumns = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'table-3',
+      component: 'Table',
+      columns: [{ title: '姓名', dataIndex: 'name', key: 'name' }],
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={tableContract}
+        onPatchColumns={onPatchColumns}
+        activeTab="props"
+      />,
+    );
+
+    expandSetterGroup('列设置');
+
+    const fieldInput = screen.getByLabelText('列1 字段');
+    fireEvent.change(fieldInput, { target: { value: 'userName' } });
+    expect(onPatchColumns).not.toHaveBeenCalled();
+    fireEvent.blur(fieldInput);
+
+    const lastCall = onPatchColumns.mock.calls.at(-1)?.[0] as Array<Record<string, unknown>>;
+    expect(lastCall[0]).toEqual(expect.objectContaining({ dataIndex: 'userName' }));
+    expect(lastCall[0]).not.toHaveProperty('key');
+  });
+
+  it('Table.columns 默认折叠高级配置并隐藏摘要', () => {
+    const selectedNode: SchemaNode = {
+      id: 'table-3',
+      component: 'Table',
+      columns: [{ title: '姓名', dataIndex: 'name', width: 120, align: 'center' }],
+    };
+
+    render(<SetterPanel selectedNode={selectedNode} contract={tableContract} activeTab="props" />);
+
+    expandSetterGroup('列设置');
+
+    expect(screen.getByLabelText('列1 标题')).toBeInTheDocument();
+    expect(screen.getByLabelText('列1 字段')).toBeInTheDocument();
+    expect(screen.queryByLabelText('列1 宽度')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('列1 对齐')).not.toBeInTheDocument();
+    expect(screen.queryByText('w:120')).not.toBeInTheDocument();
+    expect(screen.queryByText('center')).not.toBeInTheDocument();
+  });
+
+  it('Table.columns 展开高级配置后可编辑宽度和对齐', () => {
+    const onPatchColumns = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'table-3',
+      component: 'Table',
+      columns: [{ title: '姓名', dataIndex: 'name', width: 120, align: 'center' }],
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={tableContract}
+        onPatchColumns={onPatchColumns}
+        activeTab="props"
+      />,
+    );
+
+    expandSetterGroup('列设置');
+
+    fireEvent.click(screen.getByRole('button', { name: '展开列1高级配置' }));
+    const widthInput = screen.getByLabelText('列1 宽度');
+    const minWidthInput = screen.getByLabelText('列1 最小宽度');
+    expect(
+      widthInput.compareDocumentPosition(minWidthInput) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+    fireEvent.change(widthInput, { target: { value: '140' } });
+    expect(onPatchColumns).not.toHaveBeenCalled();
+    fireEvent.blur(widthInput);
+
+    let lastCall = onPatchColumns.mock.calls.at(-1)?.[0] as Array<Record<string, unknown>>;
+    expect(lastCall[0]?.width).toBe(140);
+
+    fireEvent.click(within(screen.getByLabelText('列1 对齐')).getByRole('radio', { name: '左' }));
+
+    lastCall = onPatchColumns.mock.calls.at(-1)?.[0] as Array<Record<string, unknown>>;
+    expect(lastCall[0]?.align).toBe('left');
+  });
+
+  it('Table.columns 高级字段只保留常用列配置', () => {
+    const onPatchColumns = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'table-3',
+      component: 'Table',
       columns: [
-        { title: '姓名', dataIndex: 'name' },
+        {
+          title: '姓名',
+          dataIndex: 'name',
+          fixed: 'left',
+          hidden: true,
+        },
       ],
     };
 
@@ -1331,12 +2786,372 @@ describe('SetterPanel/Props contract-driven controls', () => {
       />,
     );
 
-    const titleInput = screen.getByLabelText('列1 标题');
-    fireEvent.change(titleInput, { target: { value: '用户名' } });
+    expandSetterGroup('列设置');
 
-    expect(onPatchColumns).toHaveBeenCalled();
+    expect(screen.queryByText('fixed:left')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '展开列1高级配置' }));
+    expect(screen.getByTitle('width')).toBeInTheDocument();
+    expect(screen.getByTitle('列宽，支持数字或字符串宽度。')).toBeInTheDocument();
+    expect(screen.getByLabelText('列1 固定')).toBeInTheDocument();
+    expect(screen.getByLabelText('列1 隐藏')).toBeInTheDocument();
+    expect(screen.getByLabelText('列1 省略')).toHaveAttribute('role', 'switch');
+    expect(
+      within(screen.getByLabelText('列1 固定')).getByRole('radio', { name: '左' }),
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText('列1 类名')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('列1 响应式 lg')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('列1 排序')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('列1 筛选项')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('列1 渲染')).not.toBeInTheDocument();
+
+    const minWidthInput = screen.getByLabelText('列1 最小宽度');
+    fireEvent.change(minWidthInput, {
+      target: { value: '120' },
+    });
+    fireEvent.blur(minWidthInput);
     const lastCall = onPatchColumns.mock.calls.at(-1)?.[0] as Array<Record<string, unknown>>;
-    expect(lastCall[0]?.title).toBe('用户名');
+    expect(lastCall[0]?.minWidth).toBe(120);
+  });
+
+  it('Table.columns 同一时间只展开一列高级配置', () => {
+    const selectedNode: SchemaNode = {
+      id: 'table-3',
+      component: 'Table',
+      columns: [
+        { title: '姓名', dataIndex: 'name', width: 120 },
+        { title: '邮箱', dataIndex: 'email', width: 160 },
+      ],
+    };
+
+    render(<SetterPanel selectedNode={selectedNode} contract={tableContract} activeTab="props" />);
+
+    expandSetterGroup('列设置');
+
+    fireEvent.click(screen.getByRole('button', { name: '展开列1高级配置' }));
+    expect(screen.getByLabelText('列1 宽度')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '展开列2高级配置' }));
+    expect(screen.queryByLabelText('列1 宽度')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('列2 宽度')).toBeInTheDocument();
+  });
+
+  it('Table.columns 删除列前需要确认', () => {
+    const onPatchColumns = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'table-3',
+      component: 'Table',
+      columns: [{ title: '姓名', dataIndex: 'name' }],
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={tableContract}
+        onPatchColumns={onPatchColumns}
+        activeTab="props"
+      />,
+    );
+
+    expandSetterGroup('列设置');
+
+    fireEvent.click(screen.getByRole('button', { name: '删除列1' }));
+
+    expect(screen.getByText('确定删除列1吗？')).toBeInTheDocument();
+    expect(onPatchColumns).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId('cancel-delete-column-0'));
+    expect(screen.queryByText('确定删除列1吗？')).not.toBeInTheDocument();
+    expect(onPatchColumns).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByRole('button', { name: '删除列1' }));
+    fireEvent.click(screen.getByTestId('confirm-delete-column-0'));
+
+    expect(onPatchColumns).toHaveBeenCalledWith([]);
+  });
+
+  it('Table.columns 支持拖动列顺序', () => {
+    const onPatchColumns = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'table-4',
+      component: 'Table',
+      columns: [
+        { title: '姓名', dataIndex: 'name' },
+        { title: '邮箱', dataIndex: 'email' },
+      ],
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={tableContract}
+        onPatchColumns={onPatchColumns}
+        activeTab="props"
+      />,
+    );
+
+    expandSetterGroup('列设置');
+
+    vi.spyOn(screen.getByTestId('table-column-row-0'), 'getBoundingClientRect').mockReturnValue({
+      top: 0,
+      bottom: 20,
+      left: 0,
+      right: 100,
+      width: 100,
+      height: 20,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    } as DOMRect);
+    vi.spyOn(screen.getByTestId('table-column-row-1'), 'getBoundingClientRect').mockReturnValue({
+      top: 20,
+      bottom: 40,
+      left: 0,
+      right: 100,
+      width: 100,
+      height: 20,
+      x: 0,
+      y: 20,
+      toJSON: () => ({}),
+    } as DOMRect);
+
+    fireEvent.pointerDown(screen.getByTestId('table-column-drag-0'), {
+      button: 0,
+      pointerId: 1,
+    });
+    dispatchGlobalPointerEvent('pointermove', { clientY: 35 });
+    dispatchGlobalPointerEvent('pointerup', { clientY: 35 });
+
+    const lastCall = onPatchColumns.mock.calls.at(-1)?.[0] as Array<Record<string, unknown>>;
+    expect(lastCall.map((column) => column.dataIndex)).toEqual(['email', 'name']);
+  });
+
+  it('Table.columns 拖拽悬停显示前后插入标记并按位置排序', () => {
+    const onPatchColumns = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'table-4',
+      component: 'Table',
+      columns: [
+        { title: '姓名', dataIndex: 'name' },
+        { title: '邮箱', dataIndex: 'email' },
+        { title: '电话', dataIndex: 'phone' },
+      ],
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={tableContract}
+        onPatchColumns={onPatchColumns}
+        activeTab="props"
+      />,
+    );
+
+    expandSetterGroup('列设置');
+
+    const firstRow = screen.getByTestId('table-column-row-0');
+    vi.spyOn(firstRow, 'getBoundingClientRect').mockReturnValue({
+      top: 0,
+      bottom: 20,
+      left: 0,
+      right: 100,
+      width: 100,
+      height: 20,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    } as DOMRect);
+    vi.spyOn(screen.getByTestId('table-column-row-1'), 'getBoundingClientRect').mockReturnValue({
+      top: 20,
+      bottom: 40,
+      left: 0,
+      right: 100,
+      width: 100,
+      height: 20,
+      x: 0,
+      y: 20,
+      toJSON: () => ({}),
+    } as DOMRect);
+    vi.spyOn(screen.getByTestId('table-column-row-2'), 'getBoundingClientRect').mockReturnValue({
+      top: 40,
+      bottom: 60,
+      left: 0,
+      right: 100,
+      width: 100,
+      height: 20,
+      x: 0,
+      y: 40,
+      toJSON: () => ({}),
+    } as DOMRect);
+
+    fireEvent.pointerDown(screen.getByTestId('table-column-drag-2'), {
+      button: 0,
+      pointerId: 2,
+    });
+    dispatchGlobalPointerEvent('pointermove', { clientY: 2 });
+    expect(screen.getByTestId('table-column-drop-indicator')).toHaveAttribute(
+      'data-drop-position',
+      'before',
+    );
+    expect(screen.getByTestId('table-column-drop-indicator')).toHaveStyle({ top: '0px' });
+
+    dispatchGlobalPointerEvent('pointermove', { clientY: 18 });
+    expect(screen.getByTestId('table-column-drop-indicator')).toHaveAttribute(
+      'data-drop-position',
+      'after',
+    );
+    expect(screen.getByTestId('table-column-drop-indicator')).toHaveStyle({ top: '20px' });
+    expect(document.body.style.cursor).toBe('grabbing');
+
+    dispatchGlobalPointerEvent('pointerup', { clientY: 18 });
+
+    const lastCall = onPatchColumns.mock.calls.at(-1)?.[0] as Array<Record<string, unknown>>;
+    expect(lastCall.map((column) => column.dataIndex)).toEqual(['name', 'phone', 'email']);
+  });
+
+  it('Table.columns 使用 pointer 拖拽而不是浏览器原生拖拽', () => {
+    const selectedNode: SchemaNode = {
+      id: 'table-4',
+      component: 'Table',
+      columns: [
+        { title: '姓名', dataIndex: 'name' },
+        { title: '邮箱', dataIndex: 'email' },
+      ],
+    };
+
+    render(<SetterPanel selectedNode={selectedNode} contract={tableContract} activeTab="props" />);
+
+    expandSetterGroup('列设置');
+
+    const dragHandle = screen.getByTestId('table-column-drag-0');
+    expect(dragHandle).not.toHaveAttribute('draggable');
+
+    fireEvent.pointerDown(dragHandle, { button: 0, pointerId: 3 });
+    expect(document.body.style.cursor).toBe('grabbing');
+
+    dispatchGlobalPointerEvent('pointerup');
+    expect(document.body.style.cursor).toBe('');
+  });
+
+  it('Select.options 使用契约紧凑列表并回写 props', () => {
+    const onPatchProps = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'select-1',
+      component: 'Select',
+      props: {
+        options: [{ label: '选项A', value: 'a', disabled: true }],
+      },
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={selectContract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+      />,
+    );
+
+    expect(screen.getAllByText('禁用').length).toBeGreaterThan(0);
+    const labelInput = screen.getByLabelText('选项A 标签');
+    fireEvent.change(labelInput, { target: { value: '选项B' } });
+    expect(onPatchProps).not.toHaveBeenCalled();
+    fireEvent.blur(labelInput);
+
+    let lastPatch = onPatchProps.mock.calls.at(-1)?.[0] as Record<string, unknown>;
+    expect(lastPatch.options).toEqual([
+      expect.objectContaining({ label: '选项B', value: 'a', disabled: true }),
+    ]);
+
+    fireEvent.click(screen.getByRole('button', { name: '展开选项A高级配置' }));
+    fireEvent.click(screen.getByLabelText('选项A 禁用'));
+
+    lastPatch = onPatchProps.mock.calls.at(-1)?.[0] as Record<string, unknown>;
+    expect(lastPatch.options).toEqual([
+      expect.objectContaining({ label: '选项A', value: 'a', disabled: false }),
+    ]);
+  });
+
+  it('Tabs.items 使用契约紧凑列表并支持复杂字段 JSON 回写', () => {
+    const onPatchProps = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'tabs-1',
+      component: 'Tabs',
+      props: {
+        items: [{ label: 'Tab A', key: 'tab-a', children: '内容A' }],
+      },
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={tabsContract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+      />,
+    );
+
+    const keyInput = screen.getByLabelText('Tab A Key');
+    fireEvent.change(keyInput, { target: { value: 'tab-b' } });
+    expect(onPatchProps).not.toHaveBeenCalled();
+    fireEvent.blur(keyInput);
+    let lastPatch = onPatchProps.mock.calls.at(-1)?.[0] as Record<string, unknown>;
+    expect(lastPatch.items).toEqual([
+      expect.objectContaining({ label: 'Tab A', key: 'tab-b', children: '内容A' }),
+    ]);
+
+    fireEvent.click(screen.getByRole('button', { name: '展开Tab A高级配置' }));
+    const childrenEditor = screen.getByLabelText('Tab A 内容');
+    fireEvent.change(childrenEditor, {
+      target: { value: '{"component":"Text","children":"详情"}' },
+    });
+    fireEvent.blur(childrenEditor);
+
+    lastPatch = onPatchProps.mock.calls.at(-1)?.[0] as Record<string, unknown>;
+    expect(lastPatch.items).toEqual([
+      expect.objectContaining({
+        children: { component: 'Text', children: '详情' },
+      }),
+    ]);
+  });
+
+  it('Timeline.items 使用 AntD v6 字段配置紧凑列表', () => {
+    const onPatchProps = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'timeline-1',
+      component: 'Timeline',
+      props: {
+        items: [{ content: '提交申请', title: '开始', color: 'blue' }],
+      },
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={timelineContract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+      />,
+    );
+
+    const contentInput = screen.getByLabelText('提交申请 内容');
+    fireEvent.change(contentInput, { target: { value: '审批通过' } });
+    expect(onPatchProps).not.toHaveBeenCalled();
+    fireEvent.blur(contentInput);
+    let lastPatch = onPatchProps.mock.calls.at(-1)?.[0] as Record<string, unknown>;
+    expect(lastPatch.items).toEqual([
+      expect.objectContaining({ content: '审批通过', title: '开始', color: 'blue' }),
+    ]);
+
+    fireEvent.click(screen.getByRole('button', { name: '展开提交申请高级配置' }));
+    const colorInput = screen.getByLabelText('提交申请 颜色');
+    fireEvent.change(colorInput, { target: { value: 'green' } });
+    fireEvent.blur(colorInput);
+
+    lastPatch = onPatchProps.mock.calls.at(-1)?.[0] as Record<string, unknown>;
+    expect(lastPatch.items).toEqual([
+      expect.objectContaining({ content: '提交申请', title: '开始', color: 'green' }),
+    ]);
   });
 
   it('Table props JSON 中的 columns 会拆分为 onPatchColumns 回写', () => {
@@ -1355,11 +3170,10 @@ describe('SetterPanel/Props contract-driven controls', () => {
         contract={tableContract}
         onPatchProps={onPatchProps}
         onPatchColumns={onPatchColumns}
-        activeTab="props"
+        activeTab="logic"
       />,
     );
 
-    fireEvent.click(screen.getByRole('button', { name: '打开 JSON 视图' }));
     const editor = screen.getByLabelText('props json');
     fireEvent.change(editor, {
       target: {
@@ -1373,6 +3187,108 @@ describe('SetterPanel/Props contract-driven controls', () => {
 
     expect(onPatchColumns).toHaveBeenCalledWith([{ title: '邮箱', dataIndex: 'email' }]);
     expect(onPatchProps).toHaveBeenCalledWith({ bordered: false });
+  });
+
+  it('Form 布局、校验触发和语义样式使用契约 Setter 回写', () => {
+    const onPatchProps = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'form-1',
+      component: 'Form',
+      props: {
+        labelCol: { span: 6 },
+        wrapperCol: { span: 18 },
+        validateTrigger: ['onChange'],
+        scrollToFirstError: { focus: true },
+        classNames: { root: 'search-form' },
+      },
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={formContract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+      />,
+    );
+
+    expect(screen.getByLabelText('labelCol 跨度')).toHaveValue(6);
+    expect(screen.getByLabelText('wrapperCol 跨度')).toHaveValue(18);
+    expect(screen.getByRole('switch', { name: '启用scrollToFirstError' })).toHaveAttribute(
+      'aria-checked',
+      'true',
+    );
+    expect(screen.getByLabelText('classNames 根节点')).toHaveValue('search-form');
+
+    const wrapperOffsetInput = screen.getByLabelText('wrapperCol 偏移');
+    fireEvent.change(wrapperOffsetInput, {
+      target: { value: '2' },
+    });
+    expect(onPatchProps).not.toHaveBeenCalled();
+    fireEvent.blur(wrapperOffsetInput);
+    expect(onPatchProps).toHaveBeenLastCalledWith({
+      wrapperCol: { span: 18, offset: 2 },
+    });
+
+    fireEvent.click(screen.getByLabelText('validateTrigger onBlur'));
+    expect(onPatchProps).toHaveBeenLastCalledWith({
+      validateTrigger: ['onChange', 'onBlur'],
+    });
+  });
+
+  it('Form.Item 新增字段绑定与校验配置能正确回写', () => {
+    const onPatchProps = vi.fn();
+    const selectedNode: SchemaNode = {
+      id: 'form-item-extra',
+      component: 'Form.Item',
+      props: {
+        name: 'enabled',
+        label: '启用',
+        valuePropName: 'checked',
+        labelCol: { span: 8 },
+        validateTrigger: ['onBlur'],
+        validateDebounce: 300,
+        messageVariables: { label: '启用状态' },
+        hidden: false,
+      },
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={formItemContract}
+        onPatchProps={onPatchProps}
+        activeTab="props"
+      />,
+    );
+
+    expect(screen.getByLabelText('valuePropName')).toHaveValue('checked');
+    expect(screen.getByLabelText('labelCol 跨度')).toHaveValue(8);
+    expect(screen.getByLabelText('validateDebounce')).toHaveValue(300);
+
+    const labelOffsetInput = screen.getByLabelText('labelCol 偏移');
+    fireEvent.change(labelOffsetInput, {
+      target: { value: '1' },
+    });
+    expect(onPatchProps).not.toHaveBeenCalled();
+    fireEvent.blur(labelOffsetInput);
+    expect(onPatchProps).toHaveBeenLastCalledWith({
+      labelCol: { span: 8, offset: 1 },
+    });
+
+    fireEvent.click(screen.getByLabelText('validateTrigger onChange'));
+    expect(onPatchProps).toHaveBeenLastCalledWith({
+      validateTrigger: ['onBlur', 'onChange'],
+    });
+
+    const messageVariablesEditor = screen.getByLabelText('messageVariables');
+    fireEvent.change(messageVariablesEditor, {
+      target: { value: '{"label":"开关"}' },
+    });
+    fireEvent.blur(messageVariablesEditor);
+    expect(onPatchProps).toHaveBeenLastCalledWith({
+      messageVariables: { label: '开关' },
+    });
   });
 
   it('Form.Item 的 rules.required 可开启必填规则', () => {
@@ -1396,10 +3312,10 @@ describe('SetterPanel/Props contract-driven controls', () => {
       />,
     );
 
-    const requiredCheckbox = screen.getByLabelText('rules.required') as HTMLInputElement;
-    expect(requiredCheckbox.checked).toBe(false);
+    const requiredSwitch = screen.getByRole('switch', { name: 'rules.required' });
+    expect(requiredSwitch).toHaveAttribute('aria-checked', 'false');
 
-    fireEvent.click(requiredCheckbox);
+    fireEvent.click(requiredSwitch);
 
     expect(onPatchProps).toHaveBeenCalled();
     const lastPatch = onPatchProps.mock.calls.at(-1)?.[0] as Record<string, unknown>;
@@ -1432,10 +3348,10 @@ describe('SetterPanel/Props contract-driven controls', () => {
       />,
     );
 
-    const requiredCheckbox = screen.getByLabelText('rules.required') as HTMLInputElement;
-    expect(requiredCheckbox.checked).toBe(true);
+    const requiredSwitch = screen.getByRole('switch', { name: 'rules.required' });
+    expect(requiredSwitch).toHaveAttribute('aria-checked', 'true');
 
-    fireEvent.click(requiredCheckbox);
+    fireEvent.click(requiredSwitch);
 
     expect(onPatchProps).toHaveBeenCalled();
     const lastPatch = onPatchProps.mock.calls.at(-1)?.[0] as Record<string, unknown>;
@@ -1584,8 +3500,12 @@ describe('SetterPanel/Props contract-driven controls', () => {
     });
 
     fireEvent.focus(screen.getByLabelText('fileData'));
-    const optionButtons = await screen.findAllByRole('button', { name: /上传文件 \(uploadedFile\)/ });
-    const fileOption = optionButtons.find((button) => button.className.includes('var-select__menu-item'));
+    const optionButtons = await screen.findAllByRole('button', {
+      name: /上传文件 \(uploadedFile\)/,
+    });
+    const fileOption = optionButtons.find((button) =>
+      button.className.includes('var-select__menu-item'),
+    );
     fireEvent.mouseDown(fileOption!);
 
     expect(onPatchProps).toHaveBeenLastCalledWith({
@@ -1607,10 +3527,15 @@ describe('SetterPanel/Props contract-driven controls', () => {
           },
           setter: {
             type: 'typedValue',
-            valueKinds: ['constant', 'template', 'variable', 'json-string', 'json-string-template', 'list-as-map'],
-            columns: [
-              { key: 'key', label: '请求参数名', prop: { type: 'string', default: '' } },
+            valueKinds: [
+              'constant',
+              'template',
+              'variable',
+              'json-string',
+              'json-string-template',
+              'list-as-map',
             ],
+            columns: [{ key: 'key', label: '请求参数名', prop: { type: 'string', default: '' } }],
           },
         },
       }),
@@ -1619,9 +3544,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
       id: 'gateway-query-1',
       component: 'Gateway.Query',
       props: {
-        queryParams: [
-          { key: 'orderId', template: '=params.orderId' },
-        ],
+        queryParams: [{ key: 'orderId', template: '=params.orderId' }],
       },
     };
 
@@ -1655,11 +3578,16 @@ describe('SetterPanel/Props contract-driven controls', () => {
           },
           setter: {
             type: 'typedValue',
-            valueKinds: ['constant', 'template', 'variable', 'json-string', 'json-string-template', 'list-as-map'],
-            allowCustomVariable: false,
-            columns: [
-              { key: 'key', label: '请求参数名', prop: { type: 'string', default: '' } },
+            valueKinds: [
+              'constant',
+              'template',
+              'variable',
+              'json-string',
+              'json-string-template',
+              'list-as-map',
             ],
+            allowCustomVariable: false,
+            columns: [{ key: 'key', label: '请求参数名', prop: { type: 'string', default: '' } }],
           },
         },
       }),
@@ -1717,7 +3645,9 @@ describe('SetterPanel/Props contract-driven controls', () => {
 
     fireEvent.focus(screen.getByLabelText('queryParams'));
     const optionButtons = await screen.findAllByRole('button', { name: /查询结果 \(query\)/ });
-    const queryOption = optionButtons.find((button) => button.className.includes('var-select__menu-item'));
+    const queryOption = optionButtons.find((button) =>
+      button.className.includes('var-select__menu-item'),
+    );
     fireEvent.mouseDown(queryOption!);
 
     expect(onPatchProps).toHaveBeenLastCalledWith({
@@ -1771,16 +3701,24 @@ describe('SetterPanel/Props contract-driven controls', () => {
     fireEvent.click(screen.getByRole('button', { name: 'fieldMap-add' }));
     expect(screen.getByText('字段名')).toBeInTheDocument();
     expect(screen.getByText('计算表达式')).toBeInTheDocument();
-    fireEvent.mouseEnter(screen.getByRole('textbox', { name: 'fieldMap-0-key' }).closest('.group')!);
+    fireEvent.mouseEnter(
+      screen.getByRole('textbox', { name: 'fieldMap-0-key' }).closest('.group')!,
+    );
     expect(screen.getByRole('combobox', { name: 'fieldMap-0-value-kind' })).toHaveValue('constant');
-    fireEvent.change(screen.getByRole('textbox', { name: 'fieldMap-0-key' }), { target: { value: 'statusText' } });
-    fireEvent.change(screen.getByRole('textbox', { name: 'fieldMap-0-value' }), { target: { value: '=state.label' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'fieldMap-0-key' }), {
+      target: { value: 'statusText' },
+    });
+    fireEvent.change(screen.getByRole('textbox', { name: 'fieldMap-0-value' }), {
+      target: { value: '=state.label' },
+    });
 
     expect(onPatchProps).toHaveBeenLastCalledWith({
       fieldMap: { statusText: '=state.label' },
     });
 
-    fireEvent.change(screen.getByRole('combobox', { name: 'fieldMap-0-value-kind' }), { target: { value: 'variable' } });
+    fireEvent.change(screen.getByRole('combobox', { name: 'fieldMap-0-value-kind' }), {
+      target: { value: 'variable' },
+    });
 
     expect(onPatchProps).toHaveBeenLastCalledWith({
       fieldMap: {
@@ -1805,7 +3743,9 @@ describe('SetterPanel/Props contract-driven controls', () => {
     });
 
     fireEvent.click(screen.getByRole('button', { name: 'fieldMap-cancel-remove-0' }));
-    expect(screen.queryByRole('button', { name: 'fieldMap-confirm-remove-0' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: 'fieldMap-confirm-remove-0' }),
+    ).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'fieldMap-remove-0' }));
     fireEvent.click(screen.getByRole('button', { name: 'fieldMap-confirm-remove-0' }));
@@ -1863,15 +3803,23 @@ describe('SetterPanel/Props contract-driven controls', () => {
     fireEvent.click(screen.getByRole('button', { name: 'fieldMap-add' }));
     expect(screen.getByText('字段名')).toBeInTheDocument();
     expect(screen.getByText('字段值')).toBeInTheDocument();
-    fireEvent.change(screen.getByRole('textbox', { name: 'fieldMap-0-key' }), { target: { value: 'name' } });
-    fireEvent.change(screen.getByRole('textbox', { name: 'fieldMap-0-value' }), { target: { value: '张三' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'fieldMap-0-key' }), {
+      target: { value: 'name' },
+    });
+    fireEvent.change(screen.getByRole('textbox', { name: 'fieldMap-0-value' }), {
+      target: { value: '张三' },
+    });
 
     expect(onPatchProps).toHaveBeenLastCalledWith({
       fieldMap: { name: '张三' },
     });
 
-    fireEvent.mouseEnter(screen.getByRole('textbox', { name: 'fieldMap-0-key' }).closest('.group')!);
-    fireEvent.change(screen.getByRole('combobox', { name: 'fieldMap-0-value-kind' }), { target: { value: 'template' } });
+    fireEvent.mouseEnter(
+      screen.getByRole('textbox', { name: 'fieldMap-0-key' }).closest('.group')!,
+    );
+    fireEvent.change(screen.getByRole('combobox', { name: 'fieldMap-0-value-kind' }), {
+      target: { value: 'template' },
+    });
 
     expect(onPatchProps).toHaveBeenLastCalledWith({
       fieldMap: {
@@ -1924,7 +3872,9 @@ describe('SetterPanel/Props contract-driven controls', () => {
     render(<Host />);
 
     fireEvent.click(screen.getByRole('button', { name: 'Add' }));
-    fireEvent.change(screen.getByRole('textbox', { name: 'ruleRefTableMate-0' }), { target: { value: 'T_DEMO' } });
+    fireEvent.change(screen.getByRole('textbox', { name: 'ruleRefTableMate-0' }), {
+      target: { value: 'T_DEMO' },
+    });
 
     expect(onPatchProps).toHaveBeenLastCalledWith({
       ruleRefTableMate: ['T_DEMO'],
@@ -1953,9 +3903,9 @@ describe('SetterPanel/Events watchers', () => {
 
   function findWatcherOption(path: string): HTMLButtonElement {
     const candidates = Array.from(document.querySelectorAll('button'));
-    const button = candidates.find(
-      (node) => node.textContent?.trim().startsWith(path),
-    ) as HTMLButtonElement | undefined;
+    const button = candidates.find((node) => node.textContent?.trim().startsWith(path)) as
+      | HTMLButtonElement
+      | undefined;
     if (!button) {
       throw new Error(`watcher option not found: ${path}`);
     }
@@ -1979,12 +3929,12 @@ describe('SetterPanel/Events watchers', () => {
         allowedCategories={['state']}
         allowMissingSelections={true}
         showTypeHint={false}
-        mapOptionToValue={(option) => (
+        mapOptionToValue={(option) =>
           option.path.startsWith('state.') ? option.path.slice('state.'.length) : option.path
-        )}
-        mapOptionToLabel={(option) => (
+        }
+        mapOptionToLabel={(option) =>
           option.path.startsWith('state.') ? option.path.slice('state.'.length) : option.path
-        )}
+        }
       />,
     );
 
@@ -2114,6 +4064,798 @@ describe('SetterPanel/Events watchers', () => {
     });
   });
 
+  it('页面事件页渲染工具栏分组，并支持搜索和折叠', async () => {
+    render(
+      <SetterPanel
+        activeTab="events"
+        schema={{
+          ...createPageSchema(),
+          name: 'HomePage',
+          lifecycle: {
+            onLoad: [{ type: 'callMethod', name: 'query' }],
+          },
+          watchers: [
+            {
+              watch: ['state.loading'],
+              methodName: 'query',
+              handler: [{ type: 'callMethod', name: 'query' }],
+              enabled: true,
+            },
+          ],
+        }}
+        onPatchSchema={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('当前页面')).toBeInTheDocument();
+    expect(screen.getByText('HomePage')).toBeInTheDocument();
+    expect(screen.getByText('页面生命周期')).toBeInTheDocument();
+    expect(screen.getByText('页面监听器')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('搜索事件'), { target: { value: 'state.loading' } });
+
+    await waitFor(() => {
+      expect(screen.getAllByText('state.loading').length).toBeGreaterThan(0);
+      expect(screen.getByText('没有匹配的事件设置。')).toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: '收起页面监听器' }));
+
+    await waitFor(() => {
+      expect(screen.queryAllByText('state.loading')).toHaveLength(0);
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: '展开页面监听器' }));
+
+    await waitFor(() => {
+      expect(screen.getAllByText('state.loading').length).toBeGreaterThan(0);
+    });
+  });
+
+  it('组件事件页复用事件工具栏和分组，并支持搜索和只看已配置', () => {
+    const contract: ComponentContract = {
+      componentType: 'Table',
+      version: '1.0.0',
+      props: {},
+      events: {
+        onChange: { params: [] },
+        onSelect: { params: [] },
+      },
+    };
+    const selectedNode: SchemaNode = {
+      id: 'data-table',
+      component: 'Table',
+      events: {
+        onChange: [{ type: 'callMethod', name: 'query' }],
+      },
+    };
+
+    render(
+      <SetterPanel
+        activeTab="events"
+        selectedNode={selectedNode}
+        contract={contract}
+        schema={createPageSchema()}
+        onPatchEvents={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('当前节点')).toBeInTheDocument();
+    expect(screen.getByText('Table')).toBeInTheDocument();
+    expect(screen.getByText('ID: data-table')).toBeInTheDocument();
+    expect(screen.getByText('组件事件')).toBeInTheDocument();
+    expect(screen.getByText('onChange')).toBeInTheDocument();
+    expect(screen.getByText('值、分页、筛选或排序变化时触发')).toBeInTheDocument();
+    expect(screen.getByText('onSelect')).toBeInTheDocument();
+    expect(screen.getByText('选择项变化时触发')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('搜索事件'), { target: { value: 'onSelect' } });
+
+    expect(screen.queryByText('onChange')).not.toBeInTheDocument();
+    expect(screen.getByText('onSelect')).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('搜索事件'), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: '只看已配置' }));
+
+    expect(screen.getByText('onChange')).toBeInTheDocument();
+    expect(screen.queryByText('onSelect')).not.toBeInTheDocument();
+  });
+
+  it('组件事件方法绑定仍写入 node.events[eventName]', async () => {
+    const onPatchEvents = vi.fn();
+    const contract: ComponentContract = {
+      componentType: 'Table',
+      version: '1.0.0',
+      props: {},
+      events: {
+        onSelect: { params: [] },
+      },
+    };
+    const selectedNode: SchemaNode = {
+      id: 'data-table',
+      component: 'Table',
+      events: {},
+    };
+
+    render(
+      <SetterPanel
+        activeTab="events"
+        selectedNode={selectedNode}
+        contract={contract}
+        schema={createPageSchema()}
+        onPatchEvents={onPatchEvents}
+      />,
+    );
+
+    const input = screen.getByLabelText('onSelect method bind');
+    fireEvent.focus(input);
+
+    await waitFor(() => {
+      expect(screen.getByText('query()')).toBeInTheDocument();
+    });
+
+    fireEvent.mouseDown(screen.getByText('query()'));
+
+    expect(onPatchEvents).toHaveBeenCalledWith({
+      onSelect: [{ type: 'callMethod', name: 'query' }],
+    });
+  });
+
+  it('空组件事件显示辅助入口并打开辅助弹框', async () => {
+    render(
+      <SetterPanel
+        activeTab="events"
+        selectedNode={{
+          id: 'button-1',
+          component: 'Button',
+          children: '按钮',
+          events: {},
+        }}
+        contract={buttonContract}
+        schema={createPageSchema()}
+        onPatchSchema={vi.fn()}
+        onPatchEvents={vi.fn()}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '打开 onClick 辅助配置' }));
+
+    expect(await screen.findByTestId('event-assist-dialog')).toBeInTheDocument();
+    expect(screen.getByText('点击后做什么？')).toBeInTheDocument();
+    expect(screen.getByText('打开弹窗')).toBeInTheDocument();
+    expect(screen.getByText('什么都不做')).toBeInTheDocument();
+    expect(screen.queryByLabelText('搜索事件辅助')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '弹窗' })).not.toBeInTheDocument();
+    expect(screen.queryByText('绑定已有方法：query')).not.toBeInTheDocument();
+  });
+
+  it('组件事件支持外部请求直接打开指定事件辅助', async () => {
+    render(
+      <SetterPanel
+        activeTab="events"
+        selectedNode={{
+          id: 'button-1',
+          component: 'Button',
+          children: '按钮',
+          events: {},
+        }}
+        contract={buttonContract}
+        schema={createPageSchema()}
+        onPatchSchema={vi.fn()}
+        onPatchEvents={vi.fn()}
+        eventAssistOpenRequest={{ eventName: 'onClick', requestId: 1 }}
+      />,
+    );
+
+    expect(await screen.findByTestId('event-assist-dialog')).toBeInTheDocument();
+    expect(screen.getByText('点击后做什么？')).toBeInTheDocument();
+  });
+
+  it('Button onClick 辅助选择什么都不做时不写入 schema 或事件', async () => {
+    const onPatchSchema = vi.fn();
+    const onPatchEvents = vi.fn();
+
+    render(
+      <SetterPanel
+        activeTab="events"
+        selectedNode={{
+          id: 'button-1',
+          component: 'Button',
+          children: '按钮',
+          events: {},
+        }}
+        contract={buttonContract}
+        schema={createPageSchema()}
+        onPatchSchema={onPatchSchema}
+        onPatchEvents={onPatchEvents}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '打开 onClick 辅助配置' }));
+    fireEvent.click(await screen.findByRole('button', { name: /什么都不做/ }));
+
+    expect(onPatchSchema).not.toHaveBeenCalled();
+    expect(onPatchEvents).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('event-assist-dialog')).not.toBeInTheDocument();
+  });
+
+  it('Button onClick 辅助可创建 Modal、方法并绑定事件', async () => {
+    const onPatchSchema = vi.fn();
+    const onPatchEvents = vi.fn();
+    const onEventAssistNavigate = vi.fn();
+
+    render(
+      <SetterPanel
+        activeTab="events"
+        selectedNode={{
+          id: 'button-1',
+          component: 'Button',
+          children: '按钮',
+          events: {},
+        }}
+        contract={buttonContract}
+        schema={createPageSchema()}
+        onPatchSchema={onPatchSchema}
+        onPatchEvents={onPatchEvents}
+        onEventAssistNavigate={onEventAssistNavigate}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '打开 onClick 辅助配置' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^打开弹窗 弹出一个空窗口/ }));
+    expect(screen.getByRole('button', { name: /新建/ })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByLabelText('名称')).toHaveValue('弹窗');
+    fireEvent.click(screen.getByTestId('event-assist-apply'));
+
+    const schemaPatch = onPatchSchema.mock.calls[0]?.[0] as Partial<PageSchema>;
+    expect(schemaPatch.dialogs?.[0]).toMatchObject({
+      id: 'buttonDialog',
+      component: 'Modal',
+      props: { title: '弹窗' },
+      events: {
+        onCancel: [{ type: 'callMethod', name: 'closeButtonDialog' }],
+      },
+      children: [],
+    });
+    expect(schemaPatch.methods?.openButtonDialog?.body).toEqual([
+      { type: 'modal', id: 'buttonDialog', open: true },
+    ]);
+    expect(schemaPatch.methods?.closeButtonDialog?.body).toEqual([
+      { type: 'modal', id: 'buttonDialog', open: false },
+    ]);
+    expect(onPatchEvents).toHaveBeenCalledWith({
+      onClick: [{ type: 'callMethod', name: 'openButtonDialog' }],
+    });
+    expect(onEventAssistNavigate).toHaveBeenCalledWith({ type: 'subview', treeId: 'dialogs.0' });
+  });
+
+  it('Button onClick 辅助可选择已有 Modal，不重复创建弹窗', async () => {
+    const onPatchSchema = vi.fn();
+    const onPatchEvents = vi.fn();
+    const schema: PageSchema = {
+      ...createPageSchema(),
+      dialogs: [
+        {
+          id: 'userDialog',
+          component: 'Modal',
+          props: { title: '用户详情' },
+        },
+      ],
+    };
+
+    render(
+      <SetterPanel
+        activeTab="events"
+        selectedNode={{
+          id: 'button-1',
+          component: 'Button',
+          children: '按钮',
+          events: {},
+        }}
+        contract={buttonContract}
+        schema={schema}
+        onPatchSchema={onPatchSchema}
+        onPatchEvents={onPatchEvents}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '打开 onClick 辅助配置' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^打开弹窗 弹出一个空窗口/ }));
+    fireEvent.click(screen.getByRole('button', { name: /使用已有/ }));
+    expect(screen.getByLabelText('选择弹窗')).toHaveValue('userDialog');
+    fireEvent.click(screen.getByTestId('event-assist-apply'));
+
+    const schemaPatch = onPatchSchema.mock.calls[0]?.[0] as Partial<PageSchema>;
+    expect(schemaPatch.dialogs).toBeUndefined();
+    expect(schemaPatch.methods?.openButtonDialog?.body).toEqual([
+      { type: 'modal', id: 'userDialog', open: true },
+    ]);
+    expect(onPatchEvents).toHaveBeenCalledWith({
+      onClick: [{ type: 'callMethod', name: 'openButtonDialog' }],
+    });
+  });
+
+  it('Button onClick 辅助创建弹窗时不再展示内容模式配置', async () => {
+    const onPatchSchema = vi.fn();
+    const onPatchEvents = vi.fn();
+
+    render(
+      <SetterPanel
+        activeTab="events"
+        selectedNode={{
+          id: 'button-1',
+          component: 'Button',
+          children: '按钮',
+          events: {},
+        }}
+        contract={buttonContract}
+        schema={createPageSchema()}
+        onPatchSchema={onPatchSchema}
+        onPatchEvents={onPatchEvents}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '打开 onClick 辅助配置' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^打开弹窗 弹出一个空窗口/ }));
+    expect(screen.queryByText('嵌入页面模块')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByTestId('event-assist-apply'));
+
+    const schemaPatch = onPatchSchema.mock.calls[0]?.[0] as Partial<PageSchema>;
+    expect(schemaPatch.dialogs?.[0].children).toEqual([]);
+    expect(onPatchEvents).toHaveBeenCalledWith({
+      onClick: [{ type: 'callMethod', name: 'openButtonDialog' }],
+    });
+  });
+
+  it('Button onClick 辅助在名称冲突时自动追加后缀', async () => {
+    const onPatchSchema = vi.fn();
+    const onPatchEvents = vi.fn();
+    const baseSchema = createPageSchema();
+    const schema: PageSchema = {
+      ...baseSchema,
+      dialogs: [
+        {
+          id: 'buttonDialog',
+          component: 'Modal',
+          props: { title: '已有弹窗' },
+        },
+      ],
+      methods: {
+        ...(baseSchema.methods ?? {}),
+        openButtonDialog: {
+          body: [{ type: 'modal', id: 'buttonDialog', open: true }],
+        },
+        closeButtonDialog: {
+          body: [{ type: 'modal', id: 'buttonDialog', open: false }],
+        },
+      },
+    };
+
+    render(
+      <SetterPanel
+        activeTab="events"
+        selectedNode={{
+          id: 'button-1',
+          component: 'Button',
+          children: '按钮',
+          events: {},
+        }}
+        contract={buttonContract}
+        schema={schema}
+        onPatchSchema={onPatchSchema}
+        onPatchEvents={onPatchEvents}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '打开 onClick 辅助配置' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^打开弹窗 弹出一个空窗口/ }));
+    fireEvent.click(screen.getByTestId('event-assist-apply'));
+
+    const schemaPatch = onPatchSchema.mock.calls[0]?.[0] as Partial<PageSchema>;
+    expect(schemaPatch.dialogs?.[1]).toMatchObject({
+      id: 'buttonDialog2',
+      component: 'Modal',
+    });
+    expect(schemaPatch.methods?.openButtonDialog2?.body).toEqual([
+      { type: 'modal', id: 'buttonDialog2', open: true },
+    ]);
+    expect(schemaPatch.methods?.closeButtonDialog2?.body).toEqual([
+      { type: 'modal', id: 'buttonDialog2', open: false },
+    ]);
+    expect(onPatchEvents).toHaveBeenCalledWith({
+      onClick: [{ type: 'callMethod', name: 'openButtonDialog2' }],
+    });
+  });
+
+  it('Button onClick 辅助显示提示时只配置提示文字', async () => {
+    const onPatchSchema = vi.fn();
+    const onPatchEvents = vi.fn();
+
+    render(
+      <SetterPanel
+        activeTab="events"
+        selectedNode={{
+          id: 'button-1',
+          component: 'Button',
+          children: '按钮',
+          events: {},
+        }}
+        contract={buttonContract}
+        schema={createPageSchema()}
+        onPatchSchema={onPatchSchema}
+        onPatchEvents={onPatchEvents}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '打开 onClick 辅助配置' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^显示提示/ }));
+    fireEvent.change(screen.getByLabelText('提示文字'), { target: { value: '保存成功' } });
+    fireEvent.click(screen.getByTestId('event-assist-apply'));
+
+    const schemaPatch = onPatchSchema.mock.calls[0]?.[0] as Partial<PageSchema>;
+    expect(schemaPatch.methods?.handleButtonClickMessage?.body).toEqual([
+      { type: 'message', level: 'success', content: '保存成功' },
+    ]);
+    expect(onPatchEvents).toHaveBeenCalledWith({
+      onClick: [{ type: 'callMethod', name: 'handleButtonClickMessage' }],
+    });
+  });
+
+  it('Button onClick 辅助跳转页面时只配置目标页面', async () => {
+    const onPatchSchema = vi.fn();
+    const onPatchEvents = vi.fn();
+    const pluginContext: PluginContext = {
+      filesystem: {
+        queryFileOptions: vi.fn(() => [{ rawValue: 'page.attendance', label: '考勤页面' }]),
+      } as PluginContext['filesystem'],
+    };
+
+    render(
+      <SetterPanel
+        activeTab="events"
+        selectedNode={{
+          id: 'button-1',
+          component: 'Button',
+          children: '按钮',
+          events: {},
+        }}
+        contract={buttonContract}
+        schema={createPageSchema()}
+        pluginContext={pluginContext}
+        onPatchSchema={onPatchSchema}
+        onPatchEvents={onPatchEvents}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '打开 onClick 辅助配置' }));
+    fireEvent.click(await screen.findByRole('button', { name: /^跳转页面/ }));
+    fireEvent.change(screen.getByLabelText('目标页面'), { target: { value: 'attendance' } });
+    fireEvent.click(screen.getByTestId('event-assist-apply'));
+
+    const schemaPatch = onPatchSchema.mock.calls[0]?.[0] as Partial<PageSchema>;
+    expect(schemaPatch.methods?.handleButtonClickNavigate?.body).toEqual([
+      { type: 'navigate', to: 'attendance' },
+    ]);
+    expect(onPatchEvents).toHaveBeenCalledWith({
+      onClick: [{ type: 'callMethod', name: 'handleButtonClickNavigate' }],
+    });
+  });
+
+  it('Table onChange 辅助生成分页筛选排序状态与事件参数映射', async () => {
+    const onPatchSchema = vi.fn();
+    const onPatchEvents = vi.fn();
+
+    render(
+      <SetterPanel
+        activeTab="events"
+        selectedNode={{
+          id: 'data-table',
+          component: 'Table',
+          events: {},
+        }}
+        contract={tableContract}
+        schema={createPageSchema()}
+        onPatchSchema={onPatchSchema}
+        onPatchEvents={onPatchEvents}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '打开 onChange 辅助配置' }));
+    fireEvent.click(await screen.findByRole('button', { name: /同步分页\/筛选\/排序/ }));
+
+    const schemaPatch = onPatchSchema.mock.calls[0]?.[0] as Partial<PageSchema>;
+    expect(schemaPatch.state?.dataTableData?.default).toMatchObject({
+      pageDesc: { pageNo: 1, pageSize: 10, totalRows: 0 },
+      filters: {},
+      sorter: {},
+    });
+    expect(schemaPatch.methods?.handleDataTableChange?.params).toEqual([
+      'pagination',
+      'filters',
+      'sorter',
+    ]);
+    expect(onPatchEvents).toHaveBeenCalledWith({
+      onChange: [
+        {
+          type: 'callMethod',
+          name: 'handleDataTableChange',
+          params: {
+            pagination: '{{ event[0] }}',
+            filters: '{{ event[1] }}',
+            sorter: '{{ event[2] }}',
+          },
+        },
+      ],
+    });
+  });
+
+  it('Table rowSelection.onChange 辅助生成选中行状态并合并 rowSelection', async () => {
+    const onPatchSchema = vi.fn();
+    const onPatchProps = vi.fn();
+    const onPatchEvents = vi.fn();
+
+    render(
+      <SetterPanel
+        activeTab="events"
+        selectedNode={{
+          id: 'data-table',
+          component: 'Table',
+          props: {
+            rowSelection: {
+              preserveSelectedRowKeys: true,
+            },
+          },
+          events: {},
+        }}
+        contract={tableContract}
+        schema={createPageSchema()}
+        onPatchSchema={onPatchSchema}
+        onPatchProps={onPatchProps}
+        onPatchEvents={onPatchEvents}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '打开 rowSelection.onChange 辅助配置' }));
+    fireEvent.click(await screen.findByRole('button', { name: /保存选中行/ }));
+
+    const schemaPatch = onPatchSchema.mock.calls[0]?.[0] as Partial<PageSchema>;
+    expect(schemaPatch.state?.dataTableSelection?.default).toEqual({
+      selectedRowKeys: [],
+      selectedRows: [],
+    });
+    expect(schemaPatch.methods?.handleDataTableSelectionChange?.params).toEqual([
+      'selectedRowKeys',
+      'selectedRows',
+      'info',
+    ]);
+    expect(onPatchProps).toHaveBeenCalledWith({
+      rowSelection: {
+        preserveSelectedRowKeys: true,
+        type: 'checkbox',
+        selectedRowKeys: '{{ state.dataTableSelection.selectedRowKeys }}',
+      },
+    });
+    expect(onPatchEvents).toHaveBeenCalledWith({
+      'rowSelection.onChange': [
+        {
+          type: 'callMethod',
+          name: 'handleDataTableSelectionChange',
+          params: {
+            selectedRowKeys: '{{ event[0] }}',
+            selectedRows: '{{ event[1] }}',
+            info: '{{ event[2] }}',
+          },
+        },
+      ],
+    });
+  });
+
+  it('Modal 关闭事件辅助生成关闭当前弹窗的方法', async () => {
+    const onPatchSchema = vi.fn();
+    const onPatchEvents = vi.fn();
+    const contract: ComponentContract = {
+      componentType: 'Modal',
+      version: '1.0.0',
+      props: {},
+      events: {
+        onCancel: { params: [] },
+      },
+    };
+
+    render(
+      <SetterPanel
+        activeTab="events"
+        selectedNode={{
+          id: 'userDialog',
+          component: 'Modal',
+          props: { title: '用户详情' },
+          events: {},
+        }}
+        contract={contract}
+        schema={createPageSchema()}
+        onPatchSchema={onPatchSchema}
+        onPatchEvents={onPatchEvents}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '打开 onCancel 辅助配置' }));
+    fireEvent.click(await screen.findByRole('button', { name: /关闭当前对话框/ }));
+
+    const schemaPatch = onPatchSchema.mock.calls[0]?.[0] as Partial<PageSchema>;
+    const methodName = Object.keys(schemaPatch.methods ?? {}).find((name) => name !== 'query');
+    expect(methodName).toBeTruthy();
+    expect(schemaPatch.methods?.[methodName!]?.body).toEqual([
+      { type: 'modal', id: 'userDialog', open: false },
+    ]);
+    expect(onPatchEvents).toHaveBeenCalledWith({
+      onCancel: [{ type: 'callMethod', name: methodName }],
+    });
+  });
+
+  it('组件事件启用开关写入 eventMeta 且不清空事件方法', async () => {
+    const onPatchEvents = vi.fn();
+    const onPatchEventMeta = vi.fn();
+    const contract: ComponentContract = {
+      componentType: 'Table',
+      version: '1.0.0',
+      props: {},
+      events: {
+        onChange: { params: [] },
+      },
+    };
+    const selectedNode: SchemaNode = {
+      id: 'data-table',
+      component: 'Table',
+      events: {
+        onChange: [{ type: 'callMethod', name: 'query' }],
+      },
+    };
+
+    render(
+      <SetterPanel
+        activeTab="events"
+        selectedNode={selectedNode}
+        contract={contract}
+        schema={createPageSchema()}
+        onPatchEvents={onPatchEvents}
+        onPatchEventMeta={onPatchEventMeta}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('switch', { name: 'onChange event handler 启用监听' }));
+
+    expect(onPatchEventMeta).toHaveBeenCalledWith({
+      onChange: {
+        enabled: false,
+      },
+    });
+    expect(onPatchEvents).not.toHaveBeenCalled();
+    expect(screen.getByText('query()')).toBeInTheDocument();
+  });
+
+  it('生命周期启用开关写入 lifecycleMeta 且保留 lifecycle 方法', async () => {
+    const onPatchSchema = vi.fn();
+
+    function Host() {
+      const [schema, setSchema] = useState<PageSchema>({
+        ...createPageSchema(),
+        lifecycle: {
+          onLoad: [{ type: 'callMethod', name: 'query' }],
+        },
+      });
+      return (
+        <SetterPanel
+          activeTab="events"
+          schema={schema}
+          onPatchSchema={(patch) => {
+            onPatchSchema(patch);
+            setSchema((prev) => ({ ...prev, ...patch }));
+          }}
+        />
+      );
+    }
+
+    render(<Host />);
+
+    fireEvent.click(screen.getByRole('switch', { name: 'onLoad lifecycle handler 启用监听' }));
+
+    await waitFor(() => {
+      expect(onPatchSchema).toHaveBeenLastCalledWith({
+        lifecycleMeta: {
+          onLoad: {
+            enabled: false,
+          },
+        },
+      });
+      expect(screen.getByText('query()')).toBeInTheDocument();
+    });
+  });
+
+  it('watcher 启用开关写入 watchers enabled', async () => {
+    const onPatchSchema = vi.fn();
+
+    function Host() {
+      const [schema, setSchema] = useState<PageSchema>({
+        ...createPageSchema(),
+        watchers: [
+          {
+            watch: ['state.loading'],
+            methodName: 'query',
+            handler: [{ type: 'callMethod', name: 'query' }],
+            enabled: true,
+          },
+        ],
+      });
+      return (
+        <SetterPanel
+          activeTab="events"
+          schema={schema}
+          onPatchSchema={(patch) => {
+            onPatchSchema(patch);
+            setSchema((prev) => ({ ...prev, ...patch }));
+          }}
+        />
+      );
+    }
+
+    render(<Host />);
+
+    fireEvent.click(screen.getByRole('switch', { name: 'watcher-1-handler 启用监听' }));
+
+    await waitFor(() => {
+      const watcherPatchCall = onPatchSchema.mock.calls
+        .map((call) => call[0] as Partial<PageSchema>)
+        .reverse()
+        .find((patch) => Array.isArray(patch.watchers));
+      expect(watcherPatchCall?.watchers?.[0]?.enabled).toBe(false);
+    });
+  });
+
+  it('watcher 删除前使用行内二次确认', async () => {
+    const onPatchSchema = vi.fn();
+
+    function Host() {
+      const [schema, setSchema] = useState<PageSchema>({
+        ...createPageSchema(),
+        watchers: [
+          {
+            watch: ['state.loading'],
+            methodName: 'query',
+            handler: [{ type: 'callMethod', name: 'query' }],
+            enabled: true,
+          },
+        ],
+      });
+      return (
+        <SetterPanel
+          activeTab="events"
+          schema={schema}
+          onPatchSchema={(patch) => {
+            onPatchSchema(patch);
+            setSchema((prev) => ({ ...prev, ...patch }));
+          }}
+        />
+      );
+    }
+
+    render(<Host />);
+
+    fireEvent.click(screen.getByRole('button', { name: '删除监听器 #1' }));
+
+    expect(screen.getByText('确定删除该监听器吗？')).toBeInTheDocument();
+    expect(onPatchSchema).not.toHaveBeenCalled();
+
+    fireEvent.click(screen.getByTestId('cancel-delete-watcher'));
+    expect(screen.queryByText('确定删除该监听器吗？')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '删除监听器 #1' }));
+    fireEvent.click(screen.getByTestId('confirm-delete-watcher'));
+
+    await waitFor(() => {
+      expect(onPatchSchema).toHaveBeenLastCalledWith({ watchers: [] });
+    });
+  });
+
   it('watch 输入框聚焦时会弹出 state/params 下拉', async () => {
     function Host() {
       const [schema, setSchema] = useState<PageSchema>(createPageSchema());
@@ -2127,7 +4869,7 @@ describe('SetterPanel/Events watchers', () => {
     }
 
     render(<Host />);
-    fireEvent.click(screen.getByRole('button', { name: /\+\s*新增/ }));
+    fireEvent.click(screen.getByRole('button', { name: /新增监听器|Add watcher/ }));
 
     const input = getWatcherInput();
     fireEvent.focus(input);
@@ -2156,7 +4898,7 @@ describe('SetterPanel/Events watchers', () => {
     }
 
     render(<Host />);
-    fireEvent.click(screen.getByRole('button', { name: /\+\s*新增/ }));
+    fireEvent.click(screen.getByRole('button', { name: /新增监听器|Add watcher/ }));
 
     const input = getWatcherInput();
     fireEvent.focus(input);
@@ -2176,7 +4918,12 @@ describe('SetterPanel/Events watchers', () => {
       const watcherPatchCall = onPatchSchema.mock.calls
         .map((call) => call[0] as Partial<PageSchema>)
         .reverse()
-        .find((patch) => Array.isArray(patch.watchers) && patch.watchers.length > 0 && Array.isArray(patch.watchers[0]?.watch));
+        .find(
+          (patch) =>
+            Array.isArray(patch.watchers) &&
+            patch.watchers.length > 0 &&
+            Array.isArray(patch.watchers[0]?.watch),
+        );
       expect(watcherPatchCall).toBeTruthy();
       expect(watcherPatchCall?.watchers?.[0]?.watch).toEqual(['state.loading', 'params.values']);
     });
@@ -2200,7 +4947,7 @@ describe('SetterPanel/Events watchers', () => {
     }
 
     render(<Host />);
-    fireEvent.click(screen.getByRole('button', { name: /\+\s*新增/ }));
+    fireEvent.click(screen.getByRole('button', { name: /新增监听器|Add watcher/ }));
 
     const input = getWatcherInput();
     fireEvent.focus(input);
@@ -2220,7 +4967,12 @@ describe('SetterPanel/Events watchers', () => {
       const watcherPatchCall = onPatchSchema.mock.calls
         .map((call) => call[0] as Partial<PageSchema>)
         .reverse()
-        .find((patch) => Array.isArray(patch.watchers) && patch.watchers.length > 0 && Array.isArray(patch.watchers[0]?.watch));
+        .find(
+          (patch) =>
+            Array.isArray(patch.watchers) &&
+            patch.watchers.length > 0 &&
+            Array.isArray(patch.watchers[0]?.watch),
+        );
       expect(watcherPatchCall?.watchers?.[0]?.watch).toEqual(['state.loading']);
     });
   });

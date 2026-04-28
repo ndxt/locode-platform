@@ -263,6 +263,8 @@ function FlowCanvasInner({
           data: {
             properties: {
               label: '',
+              limitType: 'I',
+              canIgnore: 'F',
             },
           },
         },

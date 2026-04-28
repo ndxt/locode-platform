@@ -8,14 +8,13 @@ import {
   type StatePresetTemplate,
   type StatePresetBuildResult,
 } from '@shenbi/schema';
-import {
-  ContextMetadataSchemaPicker,
-  type HostCommandExecute,
-} from './ContextMetadataSchemaPicker';
+import { ContextTypePicker, type HostCommandExecute } from './ContextMetadataSchemaPicker';
 
 export interface StatePresetTemplatePickerProps {
   /** Host command executor for metadata import. */
   executeCommand?: HostCommandExecute | undefined;
+  /** Full plugin context for gateway file type options. */
+  pluginContext?: unknown;
   /**
    * Called whenever the user's selection produces a valid preset result,
    * or `null` when nothing valid is selected.
@@ -27,6 +26,7 @@ export interface StatePresetTemplatePickerProps {
 
 export function StatePresetTemplatePicker({
   executeCommand,
+  pluginContext,
   onResultChange,
   testIdPrefix = 'state-preset',
 }: StatePresetTemplatePickerProps) {
@@ -49,11 +49,7 @@ export function StatePresetTemplatePicker({
     if (!activeTemplate || selectedFieldKeys.size === 0) {
       return null;
     }
-    return buildPresetFromTemplate(
-      activeTemplate,
-      selectedFieldKeys,
-      rowSchema ?? undefined,
-    );
+    return buildPresetFromTemplate(activeTemplate, selectedFieldKeys, rowSchema ?? undefined);
   }, [activeTemplate, selectedFieldKeys, rowSchema]);
 
   useEffect(() => {
@@ -177,11 +173,7 @@ export function StatePresetTemplatePicker({
                   <button
                     type="button"
                     data-testid={`${testIdPrefix}-select-all`}
-                    onClick={() =>
-                      setSelectedFieldKeys(
-                        new Set(template.fields.map((f) => f.key)),
-                      )
-                    }
+                    onClick={() => setSelectedFieldKeys(new Set(template.fields.map((f) => f.key)))}
                     className="h-[22px] rounded px-1.5 text-[10px] text-primary hover:bg-primary/10"
                   >
                     全选
@@ -223,8 +215,9 @@ export function StatePresetTemplatePicker({
                 {/* Inline metadata picker */}
                 {showMetadataPicker && needsRowSchema ? (
                   <div className="rounded border border-primary/20 bg-bg-sidebar/40 p-2">
-                    <ContextMetadataSchemaPicker
+                    <ContextTypePicker
                       executeCommand={executeCommand}
+                      pluginContext={pluginContext}
                       onSchemaChange={setRowSchema}
                       testIdPrefix={`${testIdPrefix}-metadata`}
                       fieldListClassName="max-h-[180px] min-h-[96px]"

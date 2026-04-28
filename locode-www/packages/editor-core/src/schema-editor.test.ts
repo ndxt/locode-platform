@@ -8,6 +8,7 @@ import {
   insertSchemaNodeAt,
   patchSchemaNodeColumns,
   patchSchemaNodeChildren,
+  patchSchemaNodeEventMeta,
   patchSchemaNodeEvents,
   patchSchemaNodeLogic,
   patchSchemaNodeStyle,
@@ -60,6 +61,18 @@ describe('schema-editor/patchSchemaNodeEvents', () => {
       onClick: [],
     });
     expect(next).toBe(schema);
+  });
+
+  it('能按 treeId 回写事件启用元数据且不清空事件链', () => {
+    const schema = createSchema();
+    const next = patchSchemaNodeEventMeta(schema, 'body.children.0', {
+      onClick: { enabled: false },
+    });
+
+    expect(next).not.toBe(schema);
+    const node = getSchemaNodeByTreeId(next, 'body.children.0');
+    expect(node?.eventMeta?.onClick?.enabled).toBe(false);
+    expect(node?.events?.onClick).toEqual([{ type: 'callMethod', name: 'fetchUsers' }]);
   });
 
   it('能通过 schema node id 反查 treeId', () => {
@@ -177,7 +190,9 @@ describe('schema-editor/patchSchemaNodeEvents', () => {
     };
 
     const updated = patchSchemaNodeChildren(schema, 'body.columns.1.render', '{{record.status}}');
-    expect(getSchemaNodeByTreeId(updated, 'body.columns.1.render')?.children).toBe('{{record.status}}');
+    expect(getSchemaNodeByTreeId(updated, 'body.columns.1.render')?.children).toBe(
+      '{{record.status}}',
+    );
   });
 
   it('列树能兼容从 Table.children 里误写的列定义读取旧脏数据', () => {

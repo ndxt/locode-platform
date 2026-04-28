@@ -1,10 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
-import {
-  Box,
-  ChevronRight,
-  Info,
-  Search,
-} from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Box, ChevronRight, Info, Search } from 'lucide-react';
 import * as LucideIcons from 'lucide-react';
 import { useTranslation } from '@shenbi/i18n';
 import {
@@ -39,9 +34,17 @@ export interface PalettePanelProps {
   showGroupHeaders?: boolean | undefined;
   variant?: 'sidebar' | 'overlay' | undefined;
   dragEnabled?: boolean | undefined;
+  autoFocusSearch?: boolean | undefined;
+  searchTerm?: string | undefined;
+  searchInputTestId?: string | undefined;
+  onSearchTermChange?: ((value: string) => void) | undefined;
   onInsert?: ((payload: PaletteDragPayload, item: PaletteItem) => void) | undefined;
   onStartDrag?: ((payload: PaletteDragPayload, item: PaletteItem) => void) | undefined;
   onEndDrag?: (() => void) | undefined;
+  getItemBadge?: ((item: PaletteItem) => React.ReactNode) | undefined;
+  getItemShortcutLabel?:
+    | ((item: PaletteItem, group: PaletteGroup, index: number) => string | undefined)
+    | undefined;
 }
 
 export function beginPaletteDrag(
@@ -53,7 +56,9 @@ export function beginPaletteDrag(
   event.dataTransfer.setData(PALETTE_DRAG_MIME, JSON.stringify(payload));
 }
 
-export function readPaletteDragPayload(dataTransfer: DataTransfer | null): PaletteDragPayload | null {
+export function readPaletteDragPayload(
+  dataTransfer: DataTransfer | null,
+): PaletteDragPayload | null {
   if (!dataTransfer) {
     return null;
   }
@@ -82,7 +87,12 @@ function renderPaletteIcon(iconName?: string, size = 18): React.ReactNode {
   if (!iconName) {
     return <Box size={size} strokeWidth={1.5} />;
   }
-  const IconComponent = (LucideIcons as unknown as Record<string, React.ComponentType<{ size?: number; strokeWidth?: number }>>)[iconName as LucideIconName];
+  const IconComponent = (
+    LucideIcons as unknown as Record<
+      string,
+      React.ComponentType<{ size?: number; strokeWidth?: number }>
+    >
+  )[iconName as LucideIconName];
   if (!IconComponent) {
     return <Box size={size} strokeWidth={1.5} />;
   }
@@ -175,7 +185,9 @@ function PalettePopover({
                     {renderPaletteIcon(child.icon)}
                   </div>
                   <span className="truncate flex-1">{child.name}</span>
-                  {hoveredItem?.id === child.id ? <ChevronRight size={12} className="opacity-50" /> : null}
+                  {hoveredItem?.id === child.id ? (
+                    <ChevronRight size={12} className="opacity-50" />
+                  ) : null}
                 </div>
               ))}
             </div>
@@ -188,7 +200,9 @@ function PalettePopover({
               {renderPaletteIcon(currentItem.icon)}
             </div>
             <div className="flex flex-col">
-              <span className="font-bold text-text-primary text-[14px] leading-none mb-1">{currentItem.id}</span>
+              <span className="font-bold text-text-primary text-[14px] leading-none mb-1">
+                {currentItem.id}
+              </span>
               <span className="text-[11px] font-semibold text-text-secondary uppercase opacity-70">
                 {t('popover.documentation')}
               </span>
@@ -231,7 +245,9 @@ function PaletteDocTooltip({
             {renderPaletteIcon(item.icon)}
           </div>
           <div className="flex flex-col">
-            <span className="font-bold text-text-primary text-[14px] leading-none mb-1">{item.id}</span>
+            <span className="font-bold text-text-primary text-[14px] leading-none mb-1">
+              {item.id}
+            </span>
             <span className="text-[11px] font-semibold text-text-secondary uppercase opacity-70">
               {t('popover.componentDocs')}
             </span>
@@ -245,9 +261,11 @@ function PaletteDocTooltip({
   );
 }
 
-function GridPaletteItem({
+const GridPaletteItem = React.memo(function GridPaletteItem({
   item,
   active,
+  badge,
+  shortcutLabel,
   onInsert,
   onStartDrag,
   onEndDrag,
@@ -257,6 +275,8 @@ function GridPaletteItem({
 }: {
   item: PaletteItem;
   active: boolean;
+  badge?: React.ReactNode;
+  shortcutLabel?: string | undefined;
   onInsert?: ((payload: PaletteDragPayload, item: PaletteItem) => void) | undefined;
   onStartDrag?: ((payload: PaletteDragPayload, item: PaletteItem) => void) | undefined;
   onEndDrag?: (() => void) | undefined;
@@ -270,6 +290,11 @@ function GridPaletteItem({
       onMouseEnter={(event) => onMouseEnter(event, item)}
       onMouseLeave={onMouseLeave}
     >
+      {shortcutLabel ? (
+        <span className="pointer-events-none absolute left-1.5 top-1.5 z-10 flex size-5 items-center justify-center rounded border border-primary/35 bg-primary text-[11px] font-semibold leading-none text-white shadow-sm">
+          {shortcutLabel}
+        </span>
+      ) : null}
       <div
         draggable={dragEnabled && item.draggable !== false}
         onDragStart={(event) => {
@@ -289,19 +314,20 @@ function GridPaletteItem({
           }
         }}
         className={`flex flex-col items-center justify-center h-full min-h-[72px] w-full p-2 rounded-md transition-colors group/card ${
-          active
-            ? 'bg-primary/10 text-primary'
-            : 'bg-transparent hover:bg-text-primary/5'
+          active ? 'bg-primary/10 text-primary' : 'bg-transparent hover:bg-text-primary/5'
         } ${canInsertItem(item) ? 'cursor-pointer active:scale-95' : 'cursor-default'}`}
       >
         <div
-          className={`transition-colors mb-2 ${
-            active
-              ? 'text-primary'
-              : 'text-text-secondary group-hover/card:text-text-primary'
+          className={`relative transition-colors mb-2 ${
+            active ? 'text-primary' : 'text-text-secondary group-hover/card:text-text-primary'
           }`}
         >
           {renderPaletteIcon(item.icon)}
+          {badge ? (
+            <span className="pointer-events-none absolute -right-2 -top-2 flex size-4 items-center justify-center rounded-full border border-primary/25 bg-bg-sidebar text-primary shadow-sm">
+              {badge}
+            </span>
+          ) : null}
         </div>
         <span
           className={`text-[11px] text-center leading-tight line-clamp-2 break-words w-full px-0.5 transition-colors ${
@@ -325,16 +351,18 @@ function GridPaletteItem({
       </div>
     </div>
   );
-}
+});
 
-function ListPaletteItem({
+const ListPaletteItem = React.memo(function ListPaletteItem({
   item,
+  badge,
   onInsert,
   onStartDrag,
   onEndDrag,
   dragEnabled,
 }: {
   item: PaletteItem;
+  badge?: React.ReactNode;
   onInsert?: ((payload: PaletteDragPayload, item: PaletteItem) => void) | undefined;
   onStartDrag?: ((payload: PaletteDragPayload, item: PaletteItem) => void) | undefined;
   onEndDrag?: (() => void) | undefined;
@@ -366,22 +394,25 @@ function ListPaletteItem({
       }`}
     >
       <div
-        className="flex items-center justify-center w-9 h-9 rounded-lg shrink-0 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]"
+        className="relative flex items-center justify-center w-9 h-9 rounded-lg shrink-0 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]"
         style={{ backgroundColor: iconBg }}
       >
         {renderPaletteIcon(item.icon, 16)}
+        {badge ? (
+          <span className="pointer-events-none absolute -right-1 -top-1 flex size-4 items-center justify-center rounded-full border border-primary/25 bg-bg-sidebar text-primary shadow-sm">
+            {badge}
+          </span>
+        ) : null}
       </div>
       <div className="min-w-0 flex-1 flex flex-col gap-0.5">
         <span className="text-[13px] font-medium text-text-primary truncate">{item.name}</span>
-        <span className="text-[11px] text-text-secondary truncate">
-          {item.description}
-        </span>
+        <span className="text-[11px] text-text-secondary truncate">{item.description}</span>
       </div>
     </div>
   );
-}
+});
 
-export function PalettePanel({
+function PalettePanelBase({
   groups,
   assetGroups,
   layout = 'grid',
@@ -391,60 +422,89 @@ export function PalettePanel({
   showGroupHeaders = true,
   variant = 'sidebar',
   dragEnabled = true,
+  autoFocusSearch = false,
+  searchTerm: controlledSearchTerm,
+  searchInputTestId,
+  onSearchTermChange,
   onInsert,
   onStartDrag,
   onEndDrag,
+  getItemBadge,
+  getItemShortcutLabel,
 }: PalettePanelProps) {
   const { t } = useTranslation('editorUi');
-  const [searchTerm, setSearchTerm] = useState('');
+  const [uncontrolledSearchTerm, setUncontrolledSearchTerm] = useState('');
   const [activeParent, setActiveParent] = useState<PaletteItem | null>(null);
   const [hoveredItem, setHoveredItem] = useState<PaletteItem | null>(null);
   const [tooltipPos, setTooltipPos] = useState({ top: 0, left: 0 });
   const containerRef = useRef<HTMLDivElement>(null);
+  const searchInputRef = useRef<HTMLInputElement>(null);
   const closeTimeoutRef = useRef<number | null>(null);
-  const resolvedGroups = assetGroups
-    ? buildPaletteGroupsFromAssetGroups(assetGroups, insertKind)
-    : (groups ?? []);
+  const resolvedGroups = useMemo(
+    () =>
+      assetGroups ? buildPaletteGroupsFromAssetGroups(assetGroups, insertKind) : (groups ?? []),
+    [assetGroups, groups, insertKind],
+  );
+  const searchTerm = controlledSearchTerm ?? uncontrolledSearchTerm;
+  const setSearchTerm = useCallback(
+    (nextValue: string) => {
+      if (controlledSearchTerm === undefined) {
+        setUncontrolledSearchTerm(nextValue);
+      }
+      onSearchTermChange?.(nextValue);
+    },
+    [controlledSearchTerm, onSearchTermChange],
+  );
 
-  const filteredGroups = resolvedGroups
-    .map((group) => {
-      const matchedItems = group.items.filter((item) => {
-        const lowerSearch = searchTerm.toLowerCase();
-        if (!lowerSearch) {
-          return true;
-        }
-        const selfMatch = item.id.toLowerCase().includes(lowerSearch)
-          || item.name.toLowerCase().includes(lowerSearch)
-          || (item.description?.toLowerCase().includes(lowerSearch) ?? false);
-        const childMatch = item.children?.some((child) => (
-          child.id.toLowerCase().includes(lowerSearch)
-          || child.name.toLowerCase().includes(lowerSearch)
-          || (child.description?.toLowerCase().includes(lowerSearch) ?? false)
-        )) ?? false;
-        return selfMatch || childMatch;
+  const filteredGroups = useMemo(
+    () =>
+      resolvedGroups
+        .map((group) => {
+          const lowerSearch = searchTerm.toLowerCase();
+          const matchedItems = group.items.filter((item) => {
+            if (!lowerSearch) {
+              return true;
+            }
+            const selfMatch =
+              item.id.toLowerCase().includes(lowerSearch) ||
+              item.name.toLowerCase().includes(lowerSearch) ||
+              (item.description?.toLowerCase().includes(lowerSearch) ?? false);
+            const childMatch =
+              item.children?.some(
+                (child) =>
+                  child.id.toLowerCase().includes(lowerSearch) ||
+                  child.name.toLowerCase().includes(lowerSearch) ||
+                  (child.description?.toLowerCase().includes(lowerSearch) ?? false),
+              ) ?? false;
+            return selfMatch || childMatch;
+          });
+          return { ...group, items: matchedItems };
+        })
+        .filter((group) => group.items.length > 0),
+    [resolvedGroups, searchTerm],
+  );
+
+  const handleMouseEnter = useCallback(
+    (event: React.MouseEvent, item: PaletteItem) => {
+      if (layout !== 'grid') {
+        return;
+      }
+      if (closeTimeoutRef.current) {
+        window.clearTimeout(closeTimeoutRef.current);
+        closeTimeoutRef.current = null;
+      }
+      setHoveredItem(item);
+      setActiveParent(item);
+      const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
+      setTooltipPos({
+        top: Math.max(20, Math.min(rect.top - 10, window.innerHeight - 250)),
+        left: rect.right + 8,
       });
-      return { ...group, items: matchedItems };
-    })
-    .filter((group) => group.items.length > 0);
+    },
+    [layout],
+  );
 
-  const handleMouseEnter = (event: React.MouseEvent, item: PaletteItem) => {
-    if (layout !== 'grid') {
-      return;
-    }
-    if (closeTimeoutRef.current) {
-      window.clearTimeout(closeTimeoutRef.current);
-      closeTimeoutRef.current = null;
-    }
-    setHoveredItem(item);
-    setActiveParent(item);
-    const rect = (event.currentTarget as HTMLElement).getBoundingClientRect();
-    setTooltipPos({
-      top: Math.max(20, Math.min(rect.top - 10, window.innerHeight - 250)),
-      left: rect.right + 8,
-    });
-  };
-
-  const handleMouseLeave = () => {
+  const handleMouseLeave = useCallback(() => {
     if (layout !== 'grid') {
       return;
     }
@@ -452,14 +512,14 @@ export function PalettePanel({
       setHoveredItem(null);
       setActiveParent(null);
     }, 150);
-  };
+  }, [layout]);
 
-  const handlePopoverMouseEnter = () => {
+  const handlePopoverMouseEnter = useCallback(() => {
     if (closeTimeoutRef.current) {
       window.clearTimeout(closeTimeoutRef.current);
       closeTimeoutRef.current = null;
     }
-  };
+  }, []);
 
   useEffect(() => {
     return () => {
@@ -468,6 +528,19 @@ export function PalettePanel({
       }
     };
   }, []);
+
+  useEffect(() => {
+    if (!autoFocusSearch) {
+      return;
+    }
+    const frameId = window.requestAnimationFrame(() => {
+      searchInputRef.current?.focus({ preventScroll: true });
+      searchInputRef.current?.select();
+    });
+    return () => {
+      window.cancelAnimationFrame(frameId);
+    };
+  }, [autoFocusSearch]);
 
   return (
     <div
@@ -478,20 +551,30 @@ export function PalettePanel({
       }`}
       ref={containerRef}
     >
-      <div className="p-1.5 px-2 border-b border-border-ide/50">
+      <div
+        className={`border-b border-border-ide/50 ${variant === 'overlay' ? 'p-3' : 'p-1.5 px-2'}`}
+      >
         <div className="relative flex items-center">
-          <Search size={12} className="absolute left-2 text-text-secondary opacity-70" />
+          <Search size={12} className="absolute left-2.5 text-text-secondary opacity-70" />
           <input
+            ref={searchInputRef}
             type="text"
             placeholder={searchPlaceholder ?? t('search.placeholder')}
             value={searchTerm}
             onChange={(event) => setSearchTerm(event.target.value)}
-            className="w-full bg-text-primary/[0.03] dark:bg-text-primary/[0.05] border border-transparent rounded-[4px] h-6 pl-7 pr-2 text-xs text-text-primary focus:outline-none focus:bg-transparent focus:border-primary/50 focus:ring-1 focus:ring-primary/20 placeholder:text-text-secondary/60 transition-colors"
+            {...(searchInputTestId ? { 'data-testid': searchInputTestId } : {})}
+            className={`w-full bg-text-primary/[0.03] dark:bg-text-primary/[0.05] border border-transparent rounded-[4px] pl-8 pr-2 text-xs text-text-primary focus:outline-none focus:bg-transparent focus:border-primary/50 focus:ring-1 focus:ring-primary/20 placeholder:text-text-secondary/60 transition-colors ${
+              variant === 'overlay' ? 'h-8' : 'h-6'
+            }`}
           />
         </div>
       </div>
 
-      <div className="flex-1 overflow-y-auto p-3 custom-scrollbar">
+      <div
+        className={`flex-1 overflow-y-auto custom-scrollbar ${
+          variant === 'overlay' ? 'p-5 pt-4' : 'p-3'
+        }`}
+      >
         {filteredGroups.map((group) => (
           <div key={group.id} className="mb-6 last:mb-0">
             {showGroupHeaders ? (
@@ -501,13 +584,21 @@ export function PalettePanel({
               </h3>
             ) : null}
 
-            <div className={layout === 'grid' ? 'grid grid-cols-[repeat(auto-fill,minmax(70px,1fr))] gap-1' : 'flex flex-col gap-1.5'}>
-              {group.items.map((item) => (
+            <div
+              className={
+                layout === 'grid'
+                  ? 'grid grid-cols-[repeat(auto-fill,minmax(70px,1fr))] gap-1'
+                  : 'flex flex-col gap-1.5'
+              }
+            >
+              {group.items.map((item, index) =>
                 layout === 'grid' ? (
                   <GridPaletteItem
                     key={item.id}
                     item={item}
                     active={activeParent?.id === item.id}
+                    badge={getItemBadge?.(item)}
+                    shortcutLabel={getItemShortcutLabel?.(item, group, index)}
                     onInsert={onInsert}
                     onStartDrag={onStartDrag}
                     onEndDrag={onEndDrag}
@@ -519,13 +610,14 @@ export function PalettePanel({
                   <ListPaletteItem
                     key={item.id}
                     item={item}
+                    badge={getItemBadge?.(item)}
                     onInsert={onInsert}
                     onStartDrag={onStartDrag}
                     onEndDrag={onEndDrag}
                     dragEnabled={dragEnabled}
                   />
-                )
-              ))}
+                ),
+              )}
             </div>
           </div>
         ))}
@@ -538,7 +630,10 @@ export function PalettePanel({
         ) : null}
       </div>
 
-      {layout === 'grid' && activeParent && activeParent.children && activeParent.children.length > 0 ? (
+      {layout === 'grid' &&
+      activeParent &&
+      activeParent.children &&
+      activeParent.children.length > 0 ? (
         <div onMouseEnter={handlePopoverMouseEnter} onMouseLeave={handleMouseLeave}>
           <PalettePopover
             parent={activeParent}
@@ -554,7 +649,9 @@ export function PalettePanel({
         </div>
       ) : null}
 
-      {layout === 'grid' && activeParent && (!activeParent.children || activeParent.children.length === 0) ? (
+      {layout === 'grid' &&
+      activeParent &&
+      (!activeParent.children || activeParent.children.length === 0) ? (
         <div onMouseEnter={handlePopoverMouseEnter} onMouseLeave={handleMouseLeave}>
           <PaletteDocTooltip
             item={activeParent}
@@ -574,3 +671,5 @@ export function PalettePanel({
     </div>
   );
 }
+
+export const PalettePanel = React.memo(PalettePanelBase);

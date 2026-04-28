@@ -37,6 +37,10 @@ function stripVolatileFlowFields(document: FlowDocumentSchema): FlowDocumentSche
     attrs: document.attrs,
     nodes: document.nodes,
     edges: document.edges,
+    variables: document.variables ?? [],
+    stages: document.stages ?? [],
+    roles: document.roles ?? [],
+    organizes: document.organizes ?? [],
     ...(document.viewport ? { viewport: document.viewport } : {}),
   };
 }
@@ -164,6 +168,7 @@ export function FlowEditor({
       nextNodes: FlowCanvasNode[],
       nextEdges: FlowCanvasEdge[],
       nextAttrs: Record<string, unknown>,
+      nextContext: FlowDocumentSchema = history.document,
     ) =>
       stripVolatileFlowFields(
         flowGraphToDocument({
@@ -172,6 +177,10 @@ export function FlowEditor({
           attrs: nextAttrs,
           nodes: nextNodes,
           edges: nextEdges,
+          variables: nextContext.variables,
+          stages: nextContext.stages,
+          roles: nextContext.roles,
+          organizes: nextContext.organizes,
           ...(history.document.viewport ? { viewport: history.document.viewport } : {}),
         }),
       ),
@@ -206,15 +215,30 @@ export function FlowEditor({
     [buildDocument, history.document.attrs, persistDocument],
   );
 
+  const handleContextChange = useCallback(
+    (patch: Pick<Partial<FlowDocumentSchema>, 'variables' | 'stages' | 'roles' | 'organizes'>) => {
+      const nextContext = {
+        ...history.document,
+        ...patch,
+      };
+      persistDocument(
+        buildDocument(nodesRef.current, edgesRef.current, history.document.attrs, nextContext),
+      );
+    },
+    [buildDocument, history.document, persistDocument],
+  );
+
   useEffect(() => {
     const flowStoreKey = fileId ?? history.document.id;
     setFlowInspectorState({
       fileId: flowStoreKey,
       document: history.document,
+      readOnly,
       onAttrsChange: handleAttrsChange,
+      onContextChange: handleContextChange,
     });
     return () => clearFlowInspectorState(flowStoreKey);
-  }, [fileId, handleAttrsChange, history.document]);
+  }, [fileId, handleAttrsChange, handleContextChange, history.document, readOnly]);
 
   const handleNodePropertiesChange = useCallback(
     (nodeId: string, patch: Record<string, unknown>) => {

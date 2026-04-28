@@ -2,6 +2,7 @@ import type { ComponentType } from 'react';
 import type {
   ActionChain,
   ColumnSchema,
+  EventMetaDef,
   ExpressionContext,
   FormRule,
   PageSchema,
@@ -49,6 +50,7 @@ export interface CompiledNode {
   compiledColumns?: CompiledColumn[];
   loop?: CompiledLoop;
   events?: Record<string, ActionChain>;
+  eventMeta?: EventMetaDef;
   style?: Record<string, any> | CompiledExpression;
   className?: string | CompiledExpression;
   permission?: string;

@@ -35,6 +35,29 @@ export interface ModelProps {
 const SHENBI_NODE_ID = 'data-shenbi-node-id';
 const SHENBI_COMPONENT_TYPE = 'data-shenbi-component-type';
 
+function createDesignPlaceholder(text = '请选择页面模块'): ReactElement {
+  return createElement(
+    'div',
+    {
+      'data-testid': 'shenbi-model-placeholder',
+      style: {
+        display: 'flex',
+        minHeight: 44,
+        alignItems: 'center',
+        justifyContent: 'center',
+        border: '1px dashed #93c5fd',
+        borderRadius: 6,
+        background: 'rgba(59, 130, 246, 0.06)',
+        color: '#64748b',
+        fontSize: 12,
+        lineHeight: '18px',
+        padding: '8px 12px',
+      },
+    },
+    text,
+  );
+}
+
 function stripShenbiDomMarkers(rest: Record<string, any>): Record<string, any> {
   const next = { ...rest };
   delete next[SHENBI_NODE_ID];
@@ -63,6 +86,7 @@ export function Model(props: ModelProps): ReactElement | null {
   const parentCtx = useShenbi();
   const eventHandlers = stripShenbiDomMarkers(restProps);
   const { fileLoader, resolver } = parentCtx;
+  const designMode = parentCtx.mode === 'design';
   const [schema, setSchema] = useState<PageSchema | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<Error | null>(null);
@@ -126,7 +150,9 @@ export function Model(props: ModelProps): ReactElement | null {
     };
   }, [fileId, fileLoader]);
 
-  if (!fileId) return null;
+  if (!fileId) {
+    return designMode ? wrapInShell(createDesignPlaceholder()) : null;
+  }
 
   if (loading) {
     return wrapInShell(createElement('div', { style: { padding: 8, color: '#999' } }, '加载中...'));
@@ -138,7 +164,9 @@ export function Model(props: ModelProps): ReactElement | null {
     );
   }
 
-  if (!schema) return null;
+  if (!schema) {
+    return designMode ? wrapInShell(createDesignPlaceholder('页面模块暂无预览')) : null;
+  }
 
   const modelNodeId =
     shenbiNodeId !== undefined && shenbiNodeId !== null && String(shenbiNodeId).trim() !== ''
@@ -153,7 +181,7 @@ export function Model(props: ModelProps): ReactElement | null {
       resolver,
       nestedModuleRegistry: parentCtx.nestedModuleRegistry,
       modelNodeId,
-      designMode: parentCtx.mode === 'design',
+      designMode,
     }),
   );
 }
@@ -235,6 +263,7 @@ function ModelContent({
   const compiledBody = useMemo(() => {
     return compileSchema(schema.body, resolver) as CompiledNode | CompiledNode[];
   }, [schema.body, resolver]);
+  const isEmptyBody = Array.isArray(schema.body) ? schema.body.length === 0 : !schema.body;
 
   const contextValue = useMemo(
     () => ({
@@ -259,9 +288,12 @@ function ModelContent({
     ],
   );
 
-  const elements = Array.isArray(compiledBody)
-    ? compiledBody.map((node, i) => createElement(NodeRenderer, { key: node.id ?? i, node }))
-    : createElement(NodeRenderer, { node: compiledBody });
+  const elements =
+    designMode && isEmptyBody
+      ? createDesignPlaceholder('页面模块暂无内容')
+      : Array.isArray(compiledBody)
+        ? compiledBody.map((node, i) => createElement(NodeRenderer, { key: node.id ?? i, node }))
+        : createElement(NodeRenderer, { node: compiledBody });
 
   // 使用嵌套的 ShenbiContext 实现运行时隔离
   return createElement(ShenbiContext, { value: contextValue as any }, elements);

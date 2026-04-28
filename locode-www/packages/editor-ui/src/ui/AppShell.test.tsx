@@ -4,9 +4,11 @@ import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import React from 'react';
 import { defineEditorPlugin, type ActivityBarItemIconProps } from '@shenbi/editor-plugin-api';
 import type { WorkspacePersistenceAdapter } from '../persistence/workspace-persistence';
+import type { ComponentContract } from '@shenbi/schema';
 import { createPageCanvasPlugin } from '@shenbi/editor-plugin-page-canvas';
 import { usePageDebugStore } from '../store/pageDebugStore';
 import { i18n } from '@shenbi/i18n';
+import { COMPONENT_USAGE_STORAGE_KEY } from '../panels/component-usage';
 
 const pageCanvasPlugin = createPageCanvasPlugin();
 
@@ -68,6 +70,45 @@ function createWorkbenchSessionTab(sessionId = 'session-a') {
   };
 }
 
+function createComponentContract(componentType = 'Button'): ComponentContract {
+  return {
+    componentType,
+    category: 'general',
+    icon: 'MousePointer2',
+  } as ComponentContract;
+}
+
+function readComponentUsageCount(componentType: string): number {
+  const raw = localStorage.getItem(COMPONENT_USAGE_STORAGE_KEY);
+  const parsed = raw ? JSON.parse(raw) : {};
+  return parsed[componentType]?.count ?? 0;
+}
+
+function createDataTransferMock(): DataTransfer {
+  const store = new Map<string, string>();
+  return {
+    dropEffect: 'none',
+    effectAllowed: 'all',
+    files: [] as unknown as FileList,
+    items: [] as unknown as DataTransferItemList,
+    types: [],
+    clearData(format?: string) {
+      if (format) {
+        store.delete(format);
+        return;
+      }
+      store.clear();
+    },
+    getData(format: string) {
+      return store.get(format) ?? '';
+    },
+    setData(format: string, data: string) {
+      store.set(format, data);
+    },
+    setDragImage() {},
+  } as unknown as DataTransfer;
+}
+
 function fireCanvasPointerEvent(
   target: Element,
   type: 'pointerdown' | 'pointermove' | 'pointerup',
@@ -86,6 +127,7 @@ function fireCanvasPointerEvent(
 describe('AppShell', () => {
   beforeEach(async () => {
     await i18n.changeLanguage('en-US');
+    localStorage.removeItem(COMPONENT_USAGE_STORAGE_KEY);
     usePageDebugStore.setState({
       files: {},
       nextFocusToken: 1,
@@ -1240,6 +1282,118 @@ describe('AppShell', () => {
     fireEvent.keyDown(screen.getByText('Content'), { key: 's', ctrlKey: true });
 
     expect(pluginExecute).toHaveBeenCalledTimes(1);
+  });
+
+  it('页面画布支持 Alt+N 打开组件快速插入面板并聚焦搜索', async () => {
+    const onInsertComponent = vi.fn();
+
+    render(
+      <AppShell
+        tabs={[createPageTab()]}
+        activeTabId="page-1"
+        sidebarProps={{
+          contracts: [createComponentContract()],
+          onInsertComponent,
+        }}
+      >
+        <div>Content</div>
+      </AppShell>,
+    );
+
+    const shortcutEvent = new KeyboardEvent('keydown', {
+      key: 'n',
+      altKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    const dispatchResult = fireEvent(screen.getByText('Content'), shortcutEvent);
+
+    expect(dispatchResult).toBe(false);
+    expect(shortcutEvent.defaultPrevented).toBe(true);
+
+    const panel = await screen.findByTestId('component-quick-insert-panel');
+    const searchInput = within(panel).getByTestId('component-quick-insert-search');
+    await waitFor(() => expect(searchInput).toHaveFocus());
+
+    fireEvent.click(within(panel).getByText('Button'));
+
+    expect(onInsertComponent).toHaveBeenCalledWith('Button');
+    expect(readComponentUsageCount('Button')).toBe(1);
+    expect(screen.queryByTestId('component-quick-insert-panel')).toBeNull();
+  });
+
+  it('Alt+N 插入 Button 后会打开点击事件辅助请求', async () => {
+    const onInsertComponent = vi.fn(() => 'body.0');
+
+    render(
+      <AppShell
+        tabs={[createPageTab()]}
+        activeTabId="page-1"
+        sidebarProps={{
+          contracts: [createComponentContract()],
+          onInsertComponent,
+        }}
+        inspectorProps={{
+          tabs: [
+            {
+              id: 'props',
+              label: 'Props',
+              render: () => <div>Props Tab</div>,
+            },
+            {
+              id: 'events',
+              label: 'Events',
+              render: (context) => (
+                <div>Event Assist: {context.commands?.eventAssistOpenRequest?.eventName}</div>
+              ),
+            },
+          ],
+        }}
+      >
+        <div>Content</div>
+      </AppShell>,
+    );
+
+    fireEvent(
+      screen.getByText('Content'),
+      new KeyboardEvent('keydown', {
+        key: 'n',
+        altKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    );
+
+    const panel = await screen.findByTestId('component-quick-insert-panel');
+    fireEvent.click(within(panel).getByText('Button'));
+
+    expect(onInsertComponent).toHaveBeenCalledWith('Button');
+    await waitFor(() => {
+      expect(screen.getByText('Event Assist: onClick')).toBeInTheDocument();
+    });
+  });
+
+  it('侧栏拖拽组件会记录常用组件次数', async () => {
+    render(
+      <AppShell
+        tabs={[createPageTab()]}
+        activeTabId="page-1"
+        sidebarProps={{
+          contracts: [createComponentContract()],
+          onInsertComponent: vi.fn(),
+        }}
+      >
+        <div>Content</div>
+      </AppShell>,
+    );
+
+    const componentLabel = await screen.findByText('Button');
+    const draggable = componentLabel.closest('[draggable="true"]');
+    expect(draggable).not.toBeNull();
+
+    fireEvent.dragStart(draggable as Element, { dataTransfer: createDataTransferMock() });
+
+    expect(readComponentUsageCount('Button')).toBe(1);
   });
 
   it('输入框聚焦时默认屏蔽快捷键', () => {

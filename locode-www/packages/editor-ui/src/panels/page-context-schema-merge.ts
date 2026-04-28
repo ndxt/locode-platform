@@ -10,6 +10,10 @@ export function mergePageContextValueSchemaWithDefaultValue(
   defaultValue: unknown,
   id: string,
 ): ContextValueSchema {
+  if (explicitSchema.typeRef) {
+    return cloneContextValueSchema(explicitSchema);
+  }
+
   if (explicitSchema.kind !== 'object' || explicitSchema.source?.type !== 'metadata-table') {
     return mergeContextValueSchema(
       explicitSchema,
@@ -20,10 +24,10 @@ export function mergePageContextValueSchemaWithDefaultValue(
   // metadata-table objects: protect existing declared fields but allow new
   // non-metadata fields from the default value to be added.
   const next = cloneContextValueSchema(explicitSchema);
-  const inferredSchema = inferContextValueSchemaFromValue(
-    defaultValue,
-    { type: 'default-value', id },
-  );
+  const inferredSchema = inferContextValueSchemaFromValue(defaultValue, {
+    type: 'default-value',
+    id,
+  });
   if (inferredSchema.kind !== 'object') {
     return next;
   }

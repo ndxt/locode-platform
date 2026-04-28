@@ -2,6 +2,7 @@ import React from 'react';
 import {
   Bot,
   Circle,
+  CircleAlert,
   GitBranch,
   GitMerge,
   Link2,
@@ -14,6 +15,7 @@ import {
   UserRoundCheck,
   X,
 } from 'lucide-react';
+import { validateFlowNodeProperties, type FlowValidationIssue } from '../flow-validation';
 import type { FlowCanvasEdge, FlowCanvasNode, FlowNodeType } from '../types';
 import { FLOW_NODE_DEFINITION_BY_TYPE } from '../types';
 
@@ -32,6 +34,7 @@ interface FieldProps {
   disabled?: boolean | undefined;
   placeholder?: string | undefined;
   textarea?: boolean | undefined;
+  error?: string | undefined;
   onChange: (value: string) => void;
 }
 
@@ -48,6 +51,14 @@ const NODE_ICONS: Record<FlowNodeType, React.ComponentType<{ size?: number; colo
   converge: GitMerge,
   youli: Route,
 };
+
+const ROUTE_NODE_TYPES = new Set<FlowNodeType>([
+  'branch',
+  'parallel',
+  'instance',
+  'converge',
+  'youli',
+]);
 
 const EXPIRE_OPTIONS = [
   { value: 'O', label: '不处理' },
@@ -77,6 +88,7 @@ const AUTO_RUN_TYPE_OPTIONS = [
   { value: 'S', label: '脚本 Script' },
   { value: 'M', label: '广播消息' },
   { value: 'C', label: '接口调用' },
+  { value: 'B', label: '业务 Bean' },
 ];
 
 const SYNC_TYPE_OPTIONS = [
@@ -91,8 +103,55 @@ const LIMIT_TYPE_OPTIONS = [
   { value: 'C', label: '节点固定期限' },
 ];
 
-function Field({ label, value, disabled, placeholder, textarea, onChange }: FieldProps) {
+const LINK_LIMIT_TYPE_OPTIONS = [
+  { value: 'I', label: '忽略' },
+  { value: 'N', label: '无期限' },
+  { value: 'F', label: '实例固定期限' },
+  { value: 'C', label: '节点固定期限' },
+];
+
+const INHERIT_TYPE_OPTIONS = [
+  { value: '0', label: '不继承' },
+  { value: '1', label: '继承前一节点' },
+  { value: '2', label: '继承指定节点' },
+];
+
+const NOTICE_TYPE_OPTIONS = [
+  { value: 'N', label: '无' },
+  { value: 'D', label: '默认通知方式' },
+];
+
+const CAN_IGNORE_OPTIONS = [
+  { value: 'T', label: '可以' },
+  { value: 'F', label: '不可以' },
+];
+
+const ROUTER_TYPE_OPTIONS = [
+  { value: 'D', label: '条件分支' },
+  { value: 'H', label: '并行分支' },
+  { value: 'G', label: '多实例' },
+  { value: 'E', label: '汇聚' },
+  { value: 'R', label: '游离' },
+];
+
+const CONVERGE_TYPE_OPTIONS = [
+  { value: 'A', label: '全部完成' },
+  { value: 'R', label: '至少完成 X 条路径' },
+  { value: 'L', label: '最多有 X 条路径没有完成' },
+  { value: 'V', label: '完成比率达到 X' },
+];
+
+const MULTI_INST_TYPE_OPTIONS = [
+  { value: 'D', label: '按照机构' },
+  { value: 'U', label: '按照人员' },
+  { value: 'V', label: '按照变量' },
+];
+
+function Field({ label, value, disabled, placeholder, textarea, error, onChange }: FieldProps) {
   const stringValue = typeof value === 'string' || typeof value === 'number' ? String(value) : '';
+  const controlClassName = `${textarea ? 'flow-config__textarea' : 'flow-config__input'}${
+    error ? ' flow-config__control--invalid' : ''
+  }`;
   return (
     <label className="flow-config__field">
       <span className="flow-config__field-label">{label}</span>
@@ -101,7 +160,8 @@ function Field({ label, value, disabled, placeholder, textarea, onChange }: Fiel
           value={stringValue}
           disabled={disabled}
           placeholder={placeholder}
-          className="flow-config__textarea"
+          className={controlClassName}
+          aria-invalid={Boolean(error)}
           onChange={(event) => onChange(event.target.value)}
         />
       ) : (
@@ -109,10 +169,12 @@ function Field({ label, value, disabled, placeholder, textarea, onChange }: Fiel
           value={stringValue}
           disabled={disabled}
           placeholder={placeholder}
-          className="flow-config__input"
+          className={controlClassName}
+          aria-invalid={Boolean(error)}
           onChange={(event) => onChange(event.target.value)}
         />
       )}
+      {error ? <span className="flow-config__field-error">{error}</span> : null}
     </label>
   );
 }
@@ -122,12 +184,14 @@ function SelectField({
   value,
   disabled,
   options,
+  error,
   onChange,
 }: {
   label: string;
   value: unknown;
   disabled?: boolean | undefined;
   options: Array<{ value: string; label: string }>;
+  error?: string | undefined;
   onChange: (value: string) => void;
 }) {
   return (
@@ -136,7 +200,8 @@ function SelectField({
       <select
         value={typeof value === 'string' ? value : ''}
         disabled={disabled}
-        className="flow-config__select"
+        className={`flow-config__select${error ? ' flow-config__control--invalid' : ''}`}
+        aria-invalid={Boolean(error)}
         onChange={(event) => onChange(event.target.value)}
       >
         <option value="">未设置</option>
@@ -146,6 +211,7 @@ function SelectField({
           </option>
         ))}
       </select>
+      {error ? <span className="flow-config__field-error">{error}</span> : null}
     </label>
   );
 }
@@ -159,6 +225,31 @@ function Section({ title, children }: { title: string; children: React.ReactNode
   );
 }
 
+function IssueList({ issues }: { issues: FlowValidationIssue[] }) {
+  if (issues.length === 0) {
+    return null;
+  }
+  return (
+    <div className="flow-config__issues" role="status">
+      {issues.map((issue) => (
+        <div key={`${issue.field}-${issue.message}`} className="flow-config__issue">
+          <CircleAlert size={13} />
+          <span>{issue.message}</span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function buildIssueMap(issues: FlowValidationIssue[]): Record<string, string> {
+  return issues.reduce<Record<string, string>>((record, issue) => {
+    if (!record[issue.field]) {
+      record[issue.field] = issue.message;
+    }
+    return record;
+  }, {});
+}
+
 function toComponentName(type: FlowNodeType) {
   return `Workflow.${type.slice(0, 1).toUpperCase()}${type.slice(1)}`;
 }
@@ -170,6 +261,7 @@ function ConfigShell({
   iconColor,
   ariaLabel,
   meta,
+  issues = [],
   children,
   onClose,
 }: {
@@ -179,6 +271,7 @@ function ConfigShell({
   iconColor: string;
   ariaLabel: string;
   meta: string[];
+  issues?: FlowValidationIssue[] | undefined;
   children: React.ReactNode;
   onClose: () => void;
 }) {
@@ -204,6 +297,7 @@ function ConfigShell({
             <div key={line}>{line}</div>
           ))}
         </div>
+        <IssueList issues={issues} />
         <div className="flow-config__group-title">契约属性</div>
         {children}
       </div>
@@ -222,9 +316,13 @@ export function FlowConfigPanel({
   const disabled = Boolean(readOnly);
 
   if (selectedNode) {
-    const definition = FLOW_NODE_DEFINITION_BY_TYPE[selectedNode.data.nodeType];
-    const Icon = NODE_ICONS[selectedNode.data.nodeType];
+    const nodeType = selectedNode.data.nodeType;
+    const definition = FLOW_NODE_DEFINITION_BY_TYPE[nodeType];
+    const Icon = NODE_ICONS[nodeType];
     const properties = selectedNode.data.properties;
+    const issues = validateFlowNodeProperties(nodeType, properties);
+    const issueMap = buildIssueMap(issues);
+    const fieldError = (field: string) => issueMap[field];
     const title =
       typeof properties.nodeName === 'string' && properties.nodeName.trim()
         ? properties.nodeName.trim()
@@ -232,6 +330,19 @@ export function FlowConfigPanel({
     const patchNode = (patch: Record<string, unknown>) => {
       onNodePropertiesChange(selectedNode.id, patch);
     };
+    const roleType = typeof properties.roleType === 'string' ? properties.roleType : '';
+    const autoRunType = typeof properties.autoRunType === 'string' ? properties.autoRunType : '';
+    const expireOpt = typeof properties.expireOpt === 'string' ? properties.expireOpt : '';
+    const inheritType = typeof properties.inheritType === 'string' ? properties.inheritType : '';
+    const convergeType = typeof properties.convergeType === 'string' ? properties.convergeType : '';
+    const multiInstType =
+      typeof properties.multiInstType === 'string' ? properties.multiInstType : '';
+    const isRouteNode = ROUTE_NODE_TYPES.has(nodeType);
+    const hasNodeRuntimeConfig = nodeType !== 'start' && nodeType !== 'end';
+    const shouldShowRoleCode = roleType !== 'EN' && roleType !== 'NO';
+    const shouldShowPowerExp = roleType === 'EN';
+    const shouldShowMessageNotice =
+      nodeType === 'commonly' || nodeType === 'auto' || nodeType === 'child';
 
     return (
       <ConfigShell
@@ -240,11 +351,8 @@ export function FlowConfigPanel({
         icon={<Icon size={14} color="#fff" />}
         iconColor={definition.color}
         ariaLabel="节点属性配置"
-        meta={[
-          '当前节点',
-          `组件：${toComponentName(selectedNode.data.nodeType)}`,
-          `ID：${selectedNode.id}`,
-        ]}
+        meta={['当前节点', `组件：${toComponentName(nodeType)}`, `ID：${selectedNode.id}`]}
+        issues={issues}
         onClose={onClose}
       >
         <Section title="基础属性">
@@ -276,10 +384,30 @@ export function FlowConfigPanel({
           />
         </Section>
 
-        {selectedNode.data.nodeType === 'commonly' ? (
+        {nodeType === 'commonly' ? (
           <Section title="交互操作">
+            <Field
+              label="业务操作"
+              value={properties.optCode}
+              disabled={disabled}
+              error={fieldError('optCode')}
+              onChange={(value) => patchNode({ optCode: value })}
+            />
+            <Field
+              label="操作参数"
+              value={properties.optParam}
+              disabled={disabled}
+              textarea
+              onChange={(value) => patchNode({ optParam: value })}
+            />
+            <Field
+              label="所属机构"
+              value={properties.unitExp}
+              disabled={disabled}
+              onChange={(value) => patchNode({ unitExp: value })}
+            />
             <SelectField
-              label="执行方式"
+              label="分配方式"
               value={properties.optRunType}
               disabled={disabled}
               options={OPT_RUN_TYPE_OPTIONS}
@@ -290,61 +418,98 @@ export function FlowConfigPanel({
               value={properties.roleType}
               disabled={disabled}
               options={ROLE_TYPE_OPTIONS}
+              error={fieldError('roleType')}
               onChange={(value) => patchNode({ roleType: value })}
             />
-            <Field
-              label="角色代码"
-              value={properties.roleCode}
-              disabled={disabled}
-              onChange={(value) => patchNode({ roleCode: value })}
-            />
-            <Field
-              label="机构表达式"
-              value={properties.unitExp}
-              disabled={disabled}
-              onChange={(value) => patchNode({ unitExp: value })}
-            />
-            <Field
-              label="权限表达式"
-              value={properties.powerExp}
-              disabled={disabled}
-              onChange={(value) => patchNode({ powerExp: value })}
-            />
+            {shouldShowRoleCode ? (
+              <Field
+                label="角色代码"
+                value={properties.roleCode}
+                disabled={disabled}
+                error={fieldError('roleCode')}
+                onChange={(value) => patchNode({ roleCode: value })}
+              />
+            ) : null}
+            {shouldShowPowerExp ? (
+              <Field
+                label="权限表达式"
+                value={properties.powerExp}
+                disabled={disabled}
+                textarea
+                error={fieldError('powerExp')}
+                onChange={(value) => patchNode({ powerExp: value })}
+              />
+            ) : null}
           </Section>
         ) : null}
 
-        {selectedNode.data.nodeType === 'auto' ? (
+        {nodeType === 'auto' ? (
           <Section title="自动执行">
             <SelectField
-              label="执行类型"
+              label="运行方式"
               value={properties.autoRunType}
               disabled={disabled}
               options={AUTO_RUN_TYPE_OPTIONS}
+              error={fieldError('autoRunType')}
               onChange={(value) => patchNode({ autoRunType: value })}
             />
-            <Field
-              label="操作代码"
-              value={properties.optCode}
-              disabled={disabled}
-              onChange={(value) => patchNode({ optCode: value })}
-            />
-            <Field
-              label="操作参数"
-              value={properties.optParam}
-              disabled={disabled}
-              textarea
-              onChange={(value) => patchNode({ optParam: value })}
-            />
+            {autoRunType === 'S' ? (
+              <Field
+                label="脚本"
+                value={properties.optParam}
+                disabled={disabled}
+                textarea
+                error={fieldError('optParam')}
+                onChange={(value) => patchNode({ optParam: value })}
+              />
+            ) : null}
+            {autoRunType === 'M' ? (
+              <Field
+                label="消息代码"
+                value={properties.messageCode}
+                disabled={disabled}
+                error={fieldError('messageCode')}
+                onChange={(value) => patchNode({ messageCode: value })}
+              />
+            ) : null}
+            {autoRunType === 'C' ? (
+              <Field
+                label="业务操作"
+                value={properties.optCode}
+                disabled={disabled}
+                error={fieldError('optCode')}
+                onChange={(value) => patchNode({ optCode: value })}
+              />
+            ) : null}
+            {autoRunType === 'B' ? (
+              <Field
+                label="业务 Bean"
+                value={properties.optBean}
+                disabled={disabled}
+                error={fieldError('optBean')}
+                onChange={(value) => patchNode({ optBean: value })}
+              />
+            ) : null}
+            {autoRunType !== 'N' && autoRunType !== 'S' ? (
+              <Field
+                label="操作参数"
+                value={properties.optParam}
+                disabled={disabled}
+                textarea
+                onChange={(value) => patchNode({ optParam: value })}
+              />
+            ) : null}
           </Section>
         ) : null}
 
-        {selectedNode.data.nodeType === 'synchro' ? (
+        {nodeType === 'synchro' ? (
           <Section title="同步">
             <SelectField
-              label="同步类型"
+              label="同步方式"
               value={properties.nodeSyncType}
               disabled={disabled}
               options={SYNC_TYPE_OPTIONS}
+              error={fieldError('nodeSyncType')}
               onChange={(value) => patchNode({ nodeSyncType: value })}
             />
             <Field
@@ -357,40 +522,189 @@ export function FlowConfigPanel({
           </Section>
         ) : null}
 
-        {selectedNode.data.nodeType === 'child' ? (
+        {nodeType === 'child' ? (
           <Section title="子流程">
             <Field
               label="子流程代码"
               value={properties.subFlowCode}
               disabled={disabled}
+              error={fieldError('subFlowCode')}
               onChange={(value) => patchNode({ subFlowCode: value })}
             />
           </Section>
         ) : null}
 
-        <Section title="期限">
-          <SelectField
-            label="期限类别"
-            value={properties.limitType}
-            disabled={disabled}
-            options={LIMIT_TYPE_OPTIONS}
-            onChange={(value) => patchNode({ limitType: value })}
-          />
-          <Field
-            label="期限设置"
-            value={properties.timeLimit}
-            disabled={disabled}
-            placeholder="如 3D4H30M"
-            onChange={(value) => patchNode({ timeLimit: value })}
-          />
-          <SelectField
-            label="逾期处理"
-            value={properties.expireOpt}
-            disabled={disabled}
-            options={EXPIRE_OPTIONS}
-            onChange={(value) => patchNode({ expireOpt: value })}
-          />
-        </Section>
+        {isRouteNode ? (
+          <Section title="路由属性">
+            <SelectField
+              label="路由类型"
+              value={properties.routerType}
+              disabled={disabled}
+              options={ROUTER_TYPE_OPTIONS}
+              error={fieldError('routerType')}
+              onChange={(value) => patchNode({ routerType: value })}
+            />
+            {nodeType === 'converge' ? (
+              <>
+                <SelectField
+                  label="汇聚条件"
+                  value={properties.convergeType}
+                  disabled={disabled}
+                  options={CONVERGE_TYPE_OPTIONS}
+                  onChange={(value) => patchNode({ convergeType: value })}
+                />
+                {convergeType && convergeType !== 'A' ? (
+                  <Field
+                    label="汇聚参数 X"
+                    value={properties.convergeParam}
+                    disabled={disabled}
+                    error={fieldError('convergeParam')}
+                    onChange={(value) => patchNode({ convergeParam: value })}
+                  />
+                ) : null}
+              </>
+            ) : null}
+            {nodeType === 'instance' ? (
+              <>
+                <SelectField
+                  label="多实例类别"
+                  value={properties.multiInstType}
+                  disabled={disabled}
+                  options={MULTI_INST_TYPE_OPTIONS}
+                  error={fieldError('multiInstType')}
+                  onChange={(value) => patchNode({ multiInstType: value })}
+                />
+                {multiInstType === 'D' || multiInstType === 'U' ? (
+                  <Field
+                    label="所属机构"
+                    value={properties.unitExp}
+                    disabled={disabled}
+                    onChange={(value) => patchNode({ unitExp: value })}
+                  />
+                ) : null}
+                {multiInstType === 'U' ? (
+                  <>
+                    <SelectField
+                      label="角色类别"
+                      value={properties.roleType}
+                      disabled={disabled}
+                      options={ROLE_TYPE_OPTIONS}
+                      onChange={(value) => patchNode({ roleType: value })}
+                    />
+                    {shouldShowRoleCode ? (
+                      <Field
+                        label="角色代码"
+                        value={properties.roleCode}
+                        disabled={disabled}
+                        onChange={(value) => patchNode({ roleCode: value })}
+                      />
+                    ) : null}
+                    {shouldShowPowerExp ? (
+                      <Field
+                        label="权限表达式"
+                        value={properties.powerExp}
+                        disabled={disabled}
+                        textarea
+                        onChange={(value) => patchNode({ powerExp: value })}
+                      />
+                    ) : null}
+                  </>
+                ) : null}
+                {multiInstType === 'V' ? (
+                  <Field
+                    label="变量输入"
+                    value={properties.optParam}
+                    disabled={disabled}
+                    textarea
+                    onChange={(value) => patchNode({ optParam: value })}
+                  />
+                ) : null}
+              </>
+            ) : null}
+          </Section>
+        ) : null}
+
+        {hasNodeRuntimeConfig ? (
+          <Section title="期限">
+            <SelectField
+              label="期限类别"
+              value={properties.limitType}
+              disabled={disabled}
+              options={LIMIT_TYPE_OPTIONS}
+              onChange={(value) => patchNode({ limitType: value })}
+            />
+            <Field
+              label="期限设置"
+              value={properties.timeLimit}
+              disabled={disabled}
+              placeholder="如 3D4H30M"
+              onChange={(value) => patchNode({ timeLimit: value })}
+            />
+            <SelectField
+              label="时间继承"
+              value={properties.inheritType}
+              disabled={disabled}
+              options={INHERIT_TYPE_OPTIONS}
+              onChange={(value) => patchNode({ inheritType: value })}
+            />
+            {inheritType === '2' ? (
+              <Field
+                label="继承节点"
+                value={properties.inheritNodeCode}
+                disabled={disabled}
+                onChange={(value) => patchNode({ inheritNodeCode: value })}
+              />
+            ) : null}
+            <SelectField
+              label="逾期处理"
+              value={properties.expireOpt}
+              disabled={disabled}
+              options={EXPIRE_OPTIONS}
+              onChange={(value) => patchNode({ expireOpt: value })}
+            />
+            {expireOpt && expireOpt !== 'O' ? (
+              <Field
+                label="提前预警时间"
+                value={properties.warningParam}
+                disabled={disabled}
+                onChange={(value) => patchNode({ warningParam: value })}
+              />
+            ) : null}
+            {expireOpt === 'A' ? (
+              <Field
+                label="接口 API"
+                value={properties.expireCallApi}
+                disabled={disabled}
+                onChange={(value) => patchNode({ expireCallApi: value })}
+              />
+            ) : null}
+          </Section>
+        ) : null}
+
+        {shouldShowMessageNotice ? (
+          <Section title="消息通知">
+            <SelectField
+              label="消息通知"
+              value={properties.noticeType}
+              disabled={disabled}
+              options={NOTICE_TYPE_OPTIONS}
+              onChange={(value) => patchNode({ noticeType: value })}
+            />
+            <Field
+              label="接收人"
+              value={properties.noticeUserExp}
+              disabled={disabled}
+              onChange={(value) => patchNode({ noticeUserExp: value })}
+            />
+            <Field
+              label="消息模板"
+              value={properties.noticeMessage}
+              disabled={disabled}
+              textarea
+              onChange={(value) => patchNode({ noticeMessage: value })}
+            />
+          </Section>
+        ) : null}
       </ConfigShell>
     );
   }
@@ -428,17 +742,27 @@ export function FlowConfigPanel({
             onChange={(value) => patchEdge({ label: value })}
           />
           <Field
+            label="描述"
+            value={properties.nodeDesc}
+            disabled={disabled}
+            textarea
+            onChange={(value) => patchEdge({ nodeDesc: value })}
+          />
+          <Field
             label="流转条件"
             value={properties.transCondition}
             disabled={disabled}
             textarea
             onChange={(value) => patchEdge({ transCondition: value })}
           />
+        </Section>
+
+        <Section title="运行限制">
           <SelectField
             label="期限类别"
             value={properties.limitType}
             disabled={disabled}
-            options={LIMIT_TYPE_OPTIONS}
+            options={LINK_LIMIT_TYPE_OPTIONS}
             onChange={(value) => patchEdge({ limitType: value })}
           />
           <Field
@@ -446,6 +770,13 @@ export function FlowConfigPanel({
             value={properties.timeLimit}
             disabled={disabled}
             onChange={(value) => patchEdge({ timeLimit: value })}
+          />
+          <SelectField
+            label="可以忽略运行"
+            value={properties.canIgnore}
+            disabled={disabled}
+            options={CAN_IGNORE_OPTIONS}
+            onChange={(value) => patchEdge({ canIgnore: value })}
           />
         </Section>
       </ConfigShell>

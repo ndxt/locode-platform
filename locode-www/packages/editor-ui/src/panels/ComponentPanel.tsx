@@ -11,7 +11,7 @@ export interface ComponentPanelProps {
   onEndDrag?: () => void;
 }
 
-export function ComponentPanel({
+function ComponentPanelBase({
   contracts = [],
   onInsert,
   onStartDrag,
@@ -19,17 +19,31 @@ export function ComponentPanel({
 }: ComponentPanelProps) {
   const { t } = useTranslation('editorUi');
   const assetGroups = React.useMemo(
-    () => buildPagePaletteAssets(contracts, t as unknown as (key: string, ...args: any[]) => string),
+    () =>
+      buildPagePaletteAssets(
+        contracts,
+        t as unknown as (key: string, ...args: unknown[]) => string,
+      ),
     [contracts, t],
+  );
+  const handleInsert = React.useCallback(
+    (payload: { type: string }) => onInsert?.(payload.type),
+    [onInsert],
+  );
+  const handleStartDrag = React.useCallback(
+    (payload: { type: string }) => onStartDrag?.(payload.type),
+    [onStartDrag],
   );
 
   return (
     <PalettePanel
       assetGroups={assetGroups}
       layout="grid"
-      onInsert={(payload) => onInsert?.(payload.type)}
-      onStartDrag={(payload) => onStartDrag?.(payload.type)}
+      onInsert={handleInsert}
+      onStartDrag={handleStartDrag}
       onEndDrag={onEndDrag}
     />
   );
 }
+
+export const ComponentPanel = React.memo(ComponentPanelBase);

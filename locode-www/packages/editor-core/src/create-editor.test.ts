@@ -204,6 +204,7 @@ describe('createEditor', () => {
     expect(editor.commands.has('node.patchProps')).toBe(true);
     expect(editor.commands.has('node.patchChildren')).toBe(true);
     expect(editor.commands.has('node.patchEvents')).toBe(true);
+    expect(editor.commands.has('node.patchEventMeta')).toBe(true);
     expect(editor.commands.has('node.patchStyle')).toBe(true);
     expect(editor.commands.has('node.patchLogic')).toBe(true);
     expect(editor.commands.has('node.patchColumns')).toBe(true);

@@ -1,43 +1,30 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { Search } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Database, FileInput, FileOutput, FileText, Search } from 'lucide-react';
 import type {
   ContextValueSchema,
-  ContextValueSchemaKind,
+  ContextTypeRefKind,
   ContractCommandEnumOption,
   ContractCommandEnumResult,
+  PageSchema,
+  StateFieldDef,
+} from '@shenbi/schema';
+import {
+  cloneContextValueSchema,
+  inferContextSchemaFromType,
+  inferContextValueSchemaFromValue,
 } from '@shenbi/schema';
 import {
   createMetadataObjectContextSchema,
   getMetadataSchemaFields,
 } from './page-context-schema-presets';
-
-export const METADATA_OBJECT_TYPE_VALUE = 'metadata-object';
-
-export type ContextSchemaTypeValue =
-  | ContextValueSchemaKind
-  | typeof METADATA_OBJECT_TYPE_VALUE;
+import {
+  CONTEXT_SCHEMA_TYPE_OPTIONS,
+  METADATA_OBJECT_TYPE_VALUE,
+  type ContextSchemaTypeValue,
+  getSchemaTypePickerValue,
+} from './schema-type-picker-utils';
 
 export type HostCommandExecute = (commandId: string, payload?: unknown) => Promise<unknown>;
-
-export const BASIC_CONTEXT_SCHEMA_TYPE_OPTIONS: Array<{
-  value: ContextValueSchemaKind;
-  label: string;
-}> = [
-  { value: 'string', label: 'String' },
-  { value: 'number', label: 'Number' },
-  { value: 'boolean', label: 'Boolean' },
-  { value: 'object', label: 'Object (JSON)' },
-  { value: 'array', label: 'Array (JSON)' },
-  { value: 'any', label: 'Any' },
-];
-
-export const CONTEXT_SCHEMA_TYPE_OPTIONS: Array<{
-  value: ContextSchemaTypeValue;
-  label: string;
-}> = [
-  ...BASIC_CONTEXT_SCHEMA_TYPE_OPTIONS,
-  { value: METADATA_OBJECT_TYPE_VALUE, label: '元数据对象' },
-];
 
 export function getHostCommandExecute(pluginContext: unknown): HostCommandExecute | undefined {
   const execute = (pluginContext as { commands?: { execute?: unknown } } | undefined)?.commands
@@ -45,39 +32,25 @@ export function getHostCommandExecute(pluginContext: unknown): HostCommandExecut
   return typeof execute === 'function' ? (execute as HostCommandExecute) : undefined;
 }
 
-export function getSchemaTypePickerValue(schema: ContextValueSchema): ContextSchemaTypeValue {
-  if (schema.kind === 'object' && schema.source?.type === 'metadata-table') {
-    return METADATA_OBJECT_TYPE_VALUE;
-  }
-  if (schema.kind === 'void') {
-    return 'any';
-  }
-  return schema.kind;
-}
-
 function isEnumPrimitiveValue(value: unknown): value is string | number | boolean {
-  return (
-    typeof value === 'string'
-    || typeof value === 'number'
-    || typeof value === 'boolean'
-  );
+  return typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean';
 }
 
 function isCommandEnumOption(value: unknown): value is ContractCommandEnumOption {
   return Boolean(
-    value
-      && typeof value === 'object'
-      && 'value' in value
-      && isEnumPrimitiveValue((value as { value?: unknown }).value)
-      && typeof (value as { label?: unknown }).label === 'string',
+    value &&
+    typeof value === 'object' &&
+    'value' in value &&
+    isEnumPrimitiveValue((value as { value?: unknown }).value) &&
+    typeof (value as { label?: unknown }).label === 'string',
   );
 }
 
 function normalizeCommandEnumResult(value: unknown): ContractCommandEnumResult {
   if (
-    !value
-    || typeof value !== 'object'
-    || !Array.isArray((value as { options?: unknown[] }).options)
+    !value ||
+    typeof value !== 'object' ||
+    !Array.isArray((value as { options?: unknown[] }).options)
   ) {
     return { options: [] };
   }
@@ -97,10 +70,94 @@ function normalizeCommandEnumResult(value: unknown): ContractCommandEnumResult {
 
 export function isContextValueSchema(value: unknown): value is ContextValueSchema {
   return Boolean(
-    value
-      && typeof value === 'object'
-      && typeof (value as { kind?: unknown }).kind === 'string',
+    value && typeof value === 'object' && typeof (value as { kind?: unknown }).kind === 'string',
   );
+}
+
+interface PluginFilesystemOption {
+  rawValue?: unknown;
+  value?: unknown;
+  id?: unknown;
+  path?: unknown;
+  label?: unknown;
+  name?: unknown;
+  groupLabel?: unknown;
+}
+
+function getPluginFilesystem(
+  pluginContext: unknown,
+): { queryFileOptions?: ((type: 'api') => PluginFilesystemOption[]) | undefined } | undefined {
+  return (
+    pluginContext as
+      | {
+          filesystem?: {
+            queryFileOptions?: ((type: 'api') => PluginFilesystemOption[]) | undefined;
+          };
+        }
+      | undefined
+  )?.filesystem;
+}
+
+function normalizeGatewayOptions(pluginContext: unknown): ContractCommandEnumOption[] {
+  const options = getPluginFilesystem(pluginContext)?.queryFileOptions?.('api') ?? [];
+  return options
+    .map((option): ContractCommandEnumOption | null => {
+      const value = option?.rawValue ?? option?.value ?? option?.id ?? option?.path;
+      const label = option?.label ?? option?.name ?? option?.path ?? value;
+      if (typeof value !== 'string' || !value.trim()) {
+        return null;
+      }
+      return {
+        value,
+        label: String(label ?? value),
+        ...(typeof option?.groupLabel === 'string' ? { groupLabel: option.groupLabel } : {}),
+      };
+    })
+    .filter((option): option is ContractCommandEnumOption => Boolean(option));
+}
+
+function isGatewaySchemaResult(value: unknown): value is {
+  fileId?: string | undefined;
+  fileName?: string | undefined;
+  inputSchema?: Record<string, ContextValueSchema> | undefined;
+  outputSchema?: ContextValueSchema | undefined;
+} {
+  return Boolean(value && typeof value === 'object');
+}
+
+function createGatewayTypeSchema(
+  gatewayResult: {
+    fileId?: string | undefined;
+    fileName?: string | undefined;
+    inputSchema?: Record<string, ContextValueSchema> | undefined;
+    outputSchema?: ContextValueSchema | undefined;
+  },
+  gatewayFileId: string,
+  refKind: Extract<ContextTypeRefKind, 'gateway-input' | 'gateway-output'>,
+): ContextValueSchema | null {
+  const id = gatewayResult.fileId || gatewayFileId;
+  const label = gatewayResult.fileName || gatewayFileId;
+  if (refKind === 'gateway-input') {
+    return {
+      kind: 'object',
+      properties: Object.fromEntries(
+        Object.entries(gatewayResult.inputSchema ?? {}).map(([key, value]) => [
+          key,
+          cloneContextValueSchema(value),
+        ]),
+      ),
+      source: { type: 'request', id, label },
+      typeRef: { kind: 'gateway-input', id, label },
+    };
+  }
+  if (!gatewayResult.outputSchema) {
+    return null;
+  }
+  return {
+    ...cloneContextValueSchema(gatewayResult.outputSchema),
+    source: { type: 'api-return', id, label },
+    typeRef: { kind: 'gateway-output', id, label },
+  };
 }
 
 export function ContextSchemaTypeSelect({
@@ -133,16 +190,596 @@ export function ContextSchemaTypeSelect({
   );
 }
 
+function ContextGatewaySchemaPicker({
+  executeCommand,
+  pluginContext,
+  mode,
+  onSchemaChange,
+  testIdPrefix,
+}: {
+  executeCommand?: HostCommandExecute | undefined;
+  pluginContext?: unknown;
+  mode: 'gateway-input' | 'gateway-output';
+  onSchemaChange: (schema: ContextValueSchema | null) => void;
+  testIdPrefix: string;
+}) {
+  const [selectedGatewayId, setSelectedGatewayId] = useState('');
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const gatewayOptions = useMemo(() => normalizeGatewayOptions(pluginContext), [pluginContext]);
+
+  useEffect(() => {
+    if (!selectedGatewayId) {
+      setError(null);
+      onSchemaChange(null);
+      return undefined;
+    }
+    if (!executeCommand) {
+      setError('当前宿主命令服务不可用');
+      onSchemaChange(null);
+      return undefined;
+    }
+
+    let cancelled = false;
+    setLoading(true);
+    setError(null);
+    void Promise.resolve(
+      executeCommand('locode.schema.resolveGatewaySchema', { fileId: selectedGatewayId }),
+    )
+      .then((result) => {
+        if (cancelled) return;
+        if (!isGatewaySchemaResult(result)) {
+          setError('接口 Schema 无效');
+          onSchemaChange(null);
+          return;
+        }
+        const nextSchema = createGatewayTypeSchema(result, selectedGatewayId, mode);
+        if (!nextSchema) {
+          setError('接口 Schema 无有效返回类型');
+          onSchemaChange(null);
+          return;
+        }
+        onSchemaChange(nextSchema);
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setError('接口 Schema 加载失败');
+        onSchemaChange(null);
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [executeCommand, mode, onSchemaChange, selectedGatewayId]);
+
+  return (
+    <div className="flex min-h-0 flex-col gap-2">
+      <select
+        data-testid={`${testIdPrefix}-gateway`}
+        value={selectedGatewayId}
+        onChange={(event) => setSelectedGatewayId(event.target.value)}
+        className="h-[28px] w-full rounded border border-border-ide bg-bg-sidebar px-2 py-1 text-[11px] leading-4 outline-none focus:border-primary"
+      >
+        <option value="">{loading ? '加载接口 Schema 中...' : '选择 Gateway 接口'}</option>
+        {gatewayOptions.map((option) => (
+          <option
+            key={String(option.value)}
+            value={String(option.value)}
+            disabled={option.disabled}
+          >
+            {option.groupLabel ? `${option.groupLabel} / ${option.label}` : option.label}
+          </option>
+        ))}
+      </select>
+      {!loading && gatewayOptions.length === 0 ? (
+        <div className="rounded border border-border-ide/60 bg-bg-sidebar/40 px-2 py-4 text-center text-[11px] text-text-secondary/70">
+          暂无可用 Gateway 接口
+        </div>
+      ) : null}
+      {error ? <div className="text-[10px] text-danger">{error}</div> : null}
+    </div>
+  );
+}
+
+interface PageTypeOption {
+  id: string;
+  label: string;
+  group: '页面参数' | '页面状态' | '方法入参' | '方法返回';
+  summary: string;
+  schema: ContextValueSchema;
+}
+
+function cloneSchemaWithPageTypeRef(
+  schema: ContextValueSchema,
+  kind: Exclude<
+    ContextTypeRefKind,
+    'metadata-table' | 'gateway-input' | 'gateway-output' | 'component-state' | 'custom'
+  >,
+  id: string,
+  label: string,
+): ContextValueSchema {
+  return {
+    ...cloneContextValueSchema(schema),
+    typeRef: { kind, id, label },
+  };
+}
+
+function buildPageTypeOptions(pageSchema: PageSchema | undefined): PageTypeOption[] {
+  if (!pageSchema) {
+    return [];
+  }
+  const options: PageTypeOption[] = [];
+
+  for (const [name, value] of Object.entries(pageSchema.params ?? {})) {
+    const declared = pageSchema.paramsSchema?.[name];
+    const inferred = inferContextValueSchemaFromValue(value, { type: 'default-value', id: name });
+    const schema = cloneSchemaWithPageTypeRef(declared ?? inferred, 'page-param', name, name);
+    options.push({
+      id: `page-param:${name}`,
+      label: name,
+      group: '页面参数',
+      summary: schema.kind,
+      schema,
+    });
+  }
+
+  for (const [name, def] of Object.entries(pageSchema.state ?? {})) {
+    const stateDef = def as StateFieldDef;
+    const sourceSchema =
+      stateDef.schema ?? inferContextSchemaFromType(stateDef.type, stateDef.default);
+    const schema = cloneSchemaWithPageTypeRef(sourceSchema, 'page-state', name, name);
+    options.push({
+      id: `page-state:${name}`,
+      label: name,
+      group: '页面状态',
+      summary: schema.kind,
+      schema,
+    });
+  }
+
+  for (const [methodName, method] of Object.entries(pageSchema.methods ?? {})) {
+    for (const [paramName, paramSchema] of Object.entries(method.paramSchema ?? {})) {
+      const label = `${methodName}.${paramName}`;
+      const schema = cloneSchemaWithPageTypeRef(paramSchema, 'method-param', label, label);
+      options.push({
+        id: `method-param:${label}`,
+        label,
+        group: '方法入参',
+        summary: schema.kind,
+        schema,
+      });
+    }
+    if (method.returnSchema) {
+      const label = `${methodName}.return`;
+      const schema = cloneSchemaWithPageTypeRef(method.returnSchema, 'method-return', label, label);
+      options.push({
+        id: `method-return:${label}`,
+        label,
+        group: '方法返回',
+        summary: schema.kind,
+        schema,
+      });
+    }
+  }
+
+  return options.sort((a, b) => `${a.group}:${a.label}`.localeCompare(`${b.group}:${b.label}`));
+}
+
+function ContextPageSchemaPicker({
+  pageSchema,
+  onSchemaChange,
+  testIdPrefix,
+  fieldListClassName,
+  compact = false,
+}: {
+  pageSchema?: PageSchema | undefined;
+  onSchemaChange: (schema: ContextValueSchema | null) => void;
+  testIdPrefix: string;
+  fieldListClassName: string;
+  compact?: boolean | undefined;
+}) {
+  const [query, setQuery] = useState('');
+  const [selectedId, setSelectedId] = useState('');
+  const pageTypeOptions = useMemo(() => buildPageTypeOptions(pageSchema), [pageSchema]);
+  const visibleOptions = useMemo(() => {
+    const lowered = query.trim().toLowerCase();
+    if (!lowered) {
+      return pageTypeOptions;
+    }
+    return pageTypeOptions.filter(
+      (option) =>
+        option.label.toLowerCase().includes(lowered) ||
+        option.group.toLowerCase().includes(lowered),
+    );
+  }, [pageTypeOptions, query]);
+
+  useEffect(() => {
+    const option = pageTypeOptions.find((item) => item.id === selectedId);
+    onSchemaChange(option ? cloneContextValueSchema(option.schema) : null);
+  }, [onSchemaChange, pageTypeOptions, selectedId]);
+
+  return (
+    <div className="flex min-h-0 flex-col gap-2">
+      <div className="flex items-center gap-1.5 rounded border border-border-ide bg-bg-panel px-2 py-1">
+        <Search size={12} className="shrink-0 text-text-secondary" />
+        <input
+          data-testid={`${testIdPrefix}-page-type-search`}
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder="搜索页面类型"
+          className="h-[24px] min-w-0 flex-1 bg-transparent text-[11px] outline-none placeholder:text-text-muted"
+        />
+      </div>
+      <div
+        className={[
+          fieldListClassName,
+          compact
+            ? 'scrollbar-hide overflow-y-auto rounded bg-bg-panel p-1'
+            : 'scrollbar-hide overflow-y-auto rounded border border-border-ide/60 bg-bg-panel p-1',
+        ].join(' ')}
+      >
+        {visibleOptions.length > 0 ? (
+          visibleOptions.map((option) => (
+            <button
+              key={option.id}
+              type="button"
+              data-testid={`${testIdPrefix}-page-type-${option.id.replace(/[^a-zA-Z0-9_-]/g, '_')}`}
+              onClick={() => setSelectedId(option.id)}
+              className={[
+                'mb-1 flex w-full items-center gap-2 rounded border px-2 py-1.5 text-left last:mb-0',
+                selectedId === option.id
+                  ? 'border-primary/40 bg-primary/10'
+                  : 'border-border-ide/60 bg-bg-sidebar/30 hover:bg-bg-sidebar',
+              ].join(' ')}
+            >
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-mono text-[11px] text-primary">
+                  {option.label}
+                </span>
+                <span className="block truncate text-[10px] text-text-secondary">
+                  {option.group}
+                </span>
+              </span>
+              <span className="shrink-0 rounded bg-text-primary/5 px-1.5 py-0.5 text-[10px] text-text-secondary">
+                {option.summary}
+              </span>
+            </button>
+          ))
+        ) : (
+          <div className="px-2 py-4 text-center text-[11px] text-text-secondary/70">
+            暂无可用页面类型
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export type ContextTypePickerCategory =
+  | 'metadata-table'
+  | 'gateway-input'
+  | 'gateway-output'
+  | 'page-type';
+
+export const CONTEXT_TYPE_PICKER_CATEGORIES: Array<{
+  value: ContextTypePickerCategory;
+  label: string;
+  description: string;
+  icon: React.ReactNode;
+}> = [
+  {
+    value: 'metadata-table',
+    label: '元数据',
+    description: '数据库表结构',
+    icon: <Database size={12} />,
+  },
+  {
+    value: 'gateway-input',
+    label: '接口入参',
+    description: 'Gateway 请求',
+    icon: <FileInput size={12} />,
+  },
+  {
+    value: 'gateway-output',
+    label: '接口返回',
+    description: 'Gateway 响应',
+    icon: <FileOutput size={12} />,
+  },
+  {
+    value: 'page-type',
+    label: '页面类型',
+    description: '当前页面 Schema',
+    icon: <FileText size={12} />,
+  },
+];
+
+export function ContextTypePicker({
+  executeCommand,
+  pluginContext,
+  pageSchema,
+  onSchemaChange,
+  testIdPrefix = 'context-type',
+  fieldListClassName = 'max-h-[260px] min-h-[120px]',
+  layout = 'tabs',
+  category: controlledCategory,
+  onCategoryChange,
+  hideCategoryNav = false,
+  compact = false,
+}: {
+  executeCommand?: HostCommandExecute | undefined;
+  pluginContext?: unknown;
+  pageSchema?: PageSchema | undefined;
+  onSchemaChange: (schema: ContextValueSchema | null) => void;
+  testIdPrefix?: string | undefined;
+  fieldListClassName?: string | undefined;
+  layout?: 'tabs' | 'rail' | undefined;
+  category?: ContextTypePickerCategory | undefined;
+  onCategoryChange?: ((category: ContextTypePickerCategory) => void) | undefined;
+  hideCategoryNav?: boolean | undefined;
+  compact?: boolean | undefined;
+}) {
+  const [category, setCategory] = useState<ContextTypePickerCategory>('metadata-table');
+  const selectedCategory = controlledCategory ?? category;
+  const hasMountedRef = useRef(false);
+
+  useEffect(() => {
+    if (hasMountedRef.current) {
+      onSchemaChange(null);
+      return;
+    }
+    hasMountedRef.current = true;
+  }, [onSchemaChange, selectedCategory]);
+
+  const setCategoryValue = (nextCategory: ContextTypePickerCategory) => {
+    setCategory(nextCategory);
+    onCategoryChange?.(nextCategory);
+  };
+
+  const categorySelect = (
+    <select
+      data-testid={`${testIdPrefix}-category`}
+      value={selectedCategory}
+      onChange={(event) => setCategoryValue(event.target.value as ContextTypePickerCategory)}
+      className="sr-only"
+      aria-hidden="true"
+      tabIndex={-1}
+    >
+      {CONTEXT_TYPE_PICKER_CATEGORIES.map((item) => (
+        <option key={item.value} value={item.value}>
+          {item.label}
+        </option>
+      ))}
+    </select>
+  );
+
+  const categoryButtons = (
+    <div
+      className={
+        layout === 'rail'
+          ? 'scrollbar-hide flex w-[116px] shrink-0 flex-col gap-1 overflow-y-auto border-r border-border-ide/60 bg-bg-sidebar/40 p-1.5'
+          : 'flex flex-wrap gap-1'
+      }
+    >
+      {CONTEXT_TYPE_PICKER_CATEGORIES.map((item) => {
+        const selected = selectedCategory === item.value;
+        return (
+          <button
+            key={item.value}
+            type="button"
+            data-testid={`${testIdPrefix}-category-${item.value}`}
+            onClick={() => setCategoryValue(item.value)}
+            className={[
+              'flex items-center gap-1.5 rounded border px-2 py-1.5 text-left transition-colors',
+              layout === 'rail' ? 'w-full' : '',
+              selected
+                ? 'border-primary/35 bg-primary/10 text-primary'
+                : 'border-transparent text-text-secondary hover:border-border-ide/70 hover:bg-bg-panel hover:text-text-primary',
+            ].join(' ')}
+          >
+            <span className="shrink-0">{item.icon}</span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[11px] font-medium">{item.label}</span>
+              {layout === 'rail' ? (
+                <span className="block truncate text-[9px] text-text-secondary">
+                  {item.description}
+                </span>
+              ) : null}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+
+  const pickerContent =
+    selectedCategory === 'metadata-table' ? (
+      <ContextMetadataSchemaPicker
+        executeCommand={executeCommand}
+        onSchemaChange={onSchemaChange}
+        testIdPrefix={testIdPrefix}
+        fieldListClassName={fieldListClassName}
+        compact={compact}
+      />
+    ) : selectedCategory === 'page-type' ? (
+      <ContextPageSchemaPicker
+        pageSchema={pageSchema}
+        onSchemaChange={onSchemaChange}
+        testIdPrefix={testIdPrefix}
+        fieldListClassName={fieldListClassName}
+        compact={compact}
+      />
+    ) : (
+      <ContextGatewaySchemaPicker
+        executeCommand={executeCommand}
+        pluginContext={pluginContext}
+        mode={selectedCategory}
+        onSchemaChange={onSchemaChange}
+        testIdPrefix={testIdPrefix}
+      />
+    );
+
+  if (layout === 'rail') {
+    return (
+      <div
+        className={
+          compact
+            ? 'flex min-h-0 overflow-hidden'
+            : 'flex min-h-0 overflow-hidden rounded border border-border-ide/60 bg-bg-panel'
+        }
+      >
+        {categorySelect}
+        {hideCategoryNav ? null : categoryButtons}
+        <div className={compact ? 'min-w-0 flex-1' : 'min-w-0 flex-1 p-2'}>{pickerContent}</div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex min-h-0 flex-col gap-2">
+      {categorySelect}
+      {hideCategoryNav ? null : categoryButtons}
+      {pickerContent}
+    </div>
+  );
+}
+
+export function ContextSchemaTypeDialog({
+  title,
+  typeValue,
+  onTypeValueChange,
+  executeCommand,
+  pluginContext,
+  pendingMetadataSchema,
+  onMetadataSchemaChange,
+  onClose,
+  onApply,
+  testIdPrefix = 'context-type-dialog',
+  applyLabel = '应用',
+  variant = 'overlay',
+}: {
+  title: string;
+  typeValue: ContextSchemaTypeValue;
+  onTypeValueChange: (value: ContextSchemaTypeValue) => void;
+  executeCommand?: HostCommandExecute | undefined;
+  pluginContext?: unknown;
+  pendingMetadataSchema?: ContextValueSchema | null | undefined;
+  onMetadataSchemaChange: (schema: ContextValueSchema | null) => void;
+  onClose: () => void;
+  onApply: () => void;
+  testIdPrefix?: string | undefined;
+  applyLabel?: string | undefined;
+  variant?: 'overlay' | 'inline' | undefined;
+}) {
+  const applyDisabled = typeValue === METADATA_OBJECT_TYPE_VALUE && !pendingMetadataSchema;
+  const overlay = variant === 'overlay';
+
+  return (
+    <div
+      data-testid={`${testIdPrefix}-dialog`}
+      className={
+        overlay
+          ? 'absolute inset-0 z-20 flex items-start justify-center bg-bg-panel/70 p-3 backdrop-blur-[1px]'
+          : 'flex min-h-0 w-full flex-col'
+      }
+    >
+      <div
+        className={
+          overlay
+            ? 'flex w-full max-w-[440px] min-h-0 flex-col gap-3 rounded border border-border-ide bg-bg-panel p-3 shadow-lg'
+            : 'flex min-h-0 w-full flex-col gap-3 px-1 py-1'
+        }
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <div className="truncate text-[12px] font-medium text-text-primary">{title}</div>
+            <div className="mt-0.5 text-[10px] text-text-secondary">选择类型后再应用到当前节点</div>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded px-1.5 py-0.5 text-[10px] text-text-secondary hover:bg-text-primary/5"
+          >
+            取消
+          </button>
+        </div>
+        <div className="flex min-h-0 flex-col gap-1.5">
+          <label className="text-[10px] font-medium text-text-secondary">类型类别</label>
+          <ContextSchemaTypeSelect
+            testId={`${testIdPrefix}-type`}
+            value={typeValue}
+            onChange={onTypeValueChange}
+            className="h-[28px] w-full rounded border border-border-ide bg-bg-sidebar px-2 py-1 text-[11px] leading-4 outline-none focus:border-primary"
+          />
+        </div>
+        {typeValue === METADATA_OBJECT_TYPE_VALUE ? (
+          <ContextTypePicker
+            executeCommand={executeCommand}
+            pluginContext={pluginContext}
+            onSchemaChange={onMetadataSchemaChange}
+            testIdPrefix={testIdPrefix}
+            fieldListClassName="max-h-[220px] min-h-[120px]"
+          />
+        ) : (
+          <div
+            className={
+              overlay
+                ? 'rounded border border-border-ide/60 bg-bg-sidebar/30 px-2 py-3 text-[11px] text-text-secondary'
+                : 'rounded bg-bg-sidebar/30 px-2 py-3 text-[11px] text-text-secondary'
+            }
+          >
+            将当前节点设置为{' '}
+            {CONTEXT_SCHEMA_TYPE_OPTIONS.find((option) => option.value === typeValue)?.label}
+          </div>
+        )}
+        <div
+          className={
+            overlay
+              ? 'flex items-center justify-end gap-1 border-t border-border-ide pt-2'
+              : 'flex items-center justify-end gap-1 pt-1'
+          }
+        >
+          <button
+            type="button"
+            onClick={onClose}
+            className="rounded px-2 py-1 text-[11px] text-text-secondary hover:bg-text-primary/5"
+          >
+            取消
+          </button>
+          <button
+            type="button"
+            data-testid={`${testIdPrefix}-apply`}
+            onClick={onApply}
+            disabled={applyDisabled}
+            className="rounded bg-primary/10 px-2 py-1 text-[11px] text-primary disabled:opacity-50"
+          >
+            {applyLabel}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export { CONTEXT_SCHEMA_TYPE_OPTIONS, METADATA_OBJECT_TYPE_VALUE, getSchemaTypePickerValue };
+export type { ContextSchemaTypeValue };
+
 export function ContextMetadataSchemaPicker({
   executeCommand,
   onSchemaChange,
   testIdPrefix = 'page-context-metadata',
   fieldListClassName = 'max-h-[260px] min-h-[120px]',
+  compact = false,
 }: {
   executeCommand?: HostCommandExecute | undefined;
   onSchemaChange: (schema: ContextValueSchema | null) => void;
   testIdPrefix?: string | undefined;
   fieldListClassName?: string | undefined;
+  compact?: boolean | undefined;
 }) {
   const [tableOptions, setTableOptions] = useState<ContractCommandEnumOption[]>([]);
   const [tableOptionsLoading, setTableOptionsLoading] = useState(false);
@@ -165,9 +802,9 @@ export function ContextMetadataSchemaPicker({
     }
     return metadataFields.filter((field) => {
       return (
-        field.key.toLowerCase().includes(query)
-        || (field.label ?? '').toLowerCase().includes(query)
-        || (field.description ?? '').toLowerCase().includes(query)
+        field.key.toLowerCase().includes(query) ||
+        (field.label ?? '').toLowerCase().includes(query) ||
+        (field.description ?? '').toLowerCase().includes(query)
       );
     });
   }, [fieldSearch, metadataFields]);
@@ -219,18 +856,23 @@ export function ContextMetadataSchemaPicker({
       setMetadataSchema(null);
       setMetadataSchemaError(null);
       setSelectedFieldKeys(new Set());
+      onSchemaChange(null);
       return undefined;
     }
     if (!executeCommand) {
       setMetadataSchema(null);
       setMetadataSchemaError('当前宿主命令服务不可用');
       setSelectedFieldKeys(new Set());
+      onSchemaChange(null);
       return undefined;
     }
 
     let cancelled = false;
     setMetadataSchemaLoading(true);
     setMetadataSchemaError(null);
+    setMetadataSchema(null);
+    setSelectedFieldKeys(new Set());
+    onSchemaChange(null);
     void Promise.resolve(
       executeCommand('locode.database.getMetadataTableSchema', { tableId: selectedTableId }),
     )
@@ -238,12 +880,19 @@ export function ContextMetadataSchemaPicker({
         if (cancelled) return;
         if (isContextValueSchema(result)) {
           const fields = getMetadataSchemaFields(result);
+          const nextSelectedFieldKeys = new Set(fields.map((field) => field.key));
+          const nextSelectedSchema = createMetadataObjectContextSchema(
+            result,
+            nextSelectedFieldKeys,
+          );
           setMetadataSchema(result);
-          setSelectedFieldKeys(new Set(fields.map((field) => field.key)));
+          setSelectedFieldKeys(nextSelectedFieldKeys);
+          onSchemaChange(nextSelectedSchema);
         } else {
           setMetadataSchema(null);
           setSelectedFieldKeys(new Set());
           setMetadataSchemaError('元数据表 Schema 无效');
+          onSchemaChange(null);
         }
       })
       .catch(() => {
@@ -251,6 +900,7 @@ export function ContextMetadataSchemaPicker({
         setMetadataSchema(null);
         setSelectedFieldKeys(new Set());
         setMetadataSchemaError('元数据字段加载失败');
+        onSchemaChange(null);
       })
       .finally(() => {
         if (!cancelled) {
@@ -261,7 +911,7 @@ export function ContextMetadataSchemaPicker({
     return () => {
       cancelled = true;
     };
-  }, [executeCommand, selectedTableId]);
+  }, [executeCommand, onSchemaChange, selectedTableId]);
 
   return (
     <div className="flex min-h-0 flex-col gap-2">
@@ -271,11 +921,13 @@ export function ContextMetadataSchemaPicker({
         onChange={(event) => setSelectedTableId(event.target.value)}
         className="h-[28px] w-full rounded border border-border-ide bg-bg-sidebar px-2 py-1 text-[11px] leading-4 outline-none focus:border-primary"
       >
-        <option value="">
-          {tableOptionsLoading ? '加载元数据表中...' : '选择元数据表'}
-        </option>
+        <option value="">{tableOptionsLoading ? '加载元数据表中...' : '选择元数据表'}</option>
         {tableOptions.map((option) => (
-          <option key={String(option.value)} value={String(option.value)} disabled={option.disabled}>
+          <option
+            key={String(option.value)}
+            value={String(option.value)}
+            disabled={option.disabled}
+          >
             {option.groupLabel ? `${option.groupLabel} / ${option.label}` : option.label}
           </option>
         ))}
@@ -293,7 +945,13 @@ export function ContextMetadataSchemaPicker({
       ) : null}
 
       {selectedTableId ? (
-        <div className="flex min-h-0 flex-col gap-2 rounded border border-border-ide/60 bg-bg-sidebar/30 p-2">
+        <div
+          className={
+            compact
+              ? 'flex min-h-0 flex-col gap-2'
+              : 'flex min-h-0 flex-col gap-2 rounded border border-border-ide/60 bg-bg-sidebar/30 p-2'
+          }
+        >
           <div className="flex items-center gap-1.5">
             <Search size={12} className="shrink-0 text-text-secondary" />
             <input
@@ -306,7 +964,9 @@ export function ContextMetadataSchemaPicker({
             <button
               type="button"
               data-testid={`${testIdPrefix}-select-all`}
-              onClick={() => setSelectedFieldKeys(new Set(metadataFields.map((field) => field.key)))}
+              onClick={() =>
+                setSelectedFieldKeys(new Set(metadataFields.map((field) => field.key)))
+              }
               className="h-[24px] rounded px-1.5 text-[10px] text-primary hover:bg-primary/10"
             >
               全选
@@ -326,7 +986,9 @@ export function ContextMetadataSchemaPicker({
           <div
             className={[
               fieldListClassName,
-              'overflow-y-auto rounded border border-border-ide/50 bg-bg-panel',
+              compact
+                ? 'scrollbar-hide overflow-y-auto rounded bg-bg-panel'
+                : 'scrollbar-hide overflow-y-auto rounded border border-border-ide/50 bg-bg-panel',
             ].join(' ')}
           >
             {metadataSchemaLoading ? (
@@ -358,7 +1020,9 @@ export function ContextMetadataSchemaPicker({
                   />
                   <span className="min-w-0 flex-1">
                     <span className="flex min-w-0 items-center gap-1.5">
-                      <span className="truncate font-mono text-[11px] text-primary">{field.key}</span>
+                      <span className="truncate font-mono text-[11px] text-primary">
+                        {field.key}
+                      </span>
                       <span className="shrink-0 rounded bg-text-primary/5 px-1 text-[10px] text-text-secondary">
                         {field.schema.kind}
                       </span>

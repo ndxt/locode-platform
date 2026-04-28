@@ -161,6 +161,55 @@ describe('runtime/page-runtime', () => {
     expect(info).not.toHaveBeenCalledWith('unmount-b');
   });
 
+  it('lifecycleMeta disabled 会跳过生命周期但旧 schema 默认启用', async () => {
+    const info = vi.fn();
+    const page: PageSchema = {
+      id: 'lifecycle-meta',
+      body: { component: 'Container' },
+      lifecycle: {
+        onLoad: [{ type: 'message', level: 'info', content: 'load' }],
+        onMount: [{ type: 'message', level: 'info', content: 'mount' }],
+        onUnmount: [{ type: 'message', level: 'info', content: 'unmount' }],
+      },
+      lifecycleMeta: {
+        onLoad: { enabled: false },
+        onUnmount: { enabled: false },
+      },
+    };
+
+    const harness = renderPageRuntimeHook(page, {
+      message: { info },
+    });
+    await harness.mount();
+    await harness.flush();
+
+    expect(info).not.toHaveBeenCalledWith('load');
+    expect(info).toHaveBeenCalledWith('mount');
+
+    await harness.unmount();
+    await harness.flush();
+
+    expect(info).not.toHaveBeenCalledWith('unmount');
+
+    const legacyHarness = renderPageRuntimeHook(
+      {
+        id: 'legacy-lifecycle',
+        body: { component: 'Container' },
+        lifecycle: {
+          onLoad: [{ type: 'message', level: 'info', content: 'legacy-load' }],
+        },
+      },
+      {
+        message: { info },
+      },
+    );
+    await legacyHarness.mount();
+    await legacyHarness.flush();
+
+    expect(info).toHaveBeenCalledWith('legacy-load');
+    await legacyHarness.unmount();
+  });
+
   it('onUnmount 中 callMethod 会使用首次挂载页面的方法定义', async () => {
     const info = vi.fn();
     const pageA: PageSchema = {

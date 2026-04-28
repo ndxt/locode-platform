@@ -1,13 +1,18 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import type { ComponentContract } from '@shenbi/schema';
-import type { PluginContext, SchemaTreeNode } from '@shenbi/editor-plugin-api';
+import type {
+  PagePanelOpenMethodRequest,
+  PluginContext,
+  SchemaTreeNode,
+} from '@shenbi/editor-plugin-api';
 import {
   resolveSidebarTabs,
   type SidebarTabContribution,
   type SidebarTabRenderContext,
 } from './sidebar-tabs';
 import { useDiagnosticStore } from '../store/diagnosticStore';
-import { PanelSidecarProvider } from './PanelSidecar';
+import { PanelSidecarProvider, type PanelSidecarResizeState } from './PanelSidecar';
+import type { ComponentQuickInsertPresetRequest } from '../component-presets/quick-insert-presets';
 export type {
   CreateFilesSidebarTabOptions,
   SidebarTabContribution,
@@ -23,14 +28,17 @@ export interface SidebarProps {
   selectedNodeId?: string;
   onSelectNode?: (nodeId: string) => void;
   onEnterSubview?: (treeId: string) => void;
-  onInsertComponent?: (componentType: string) => void;
+  onInsertComponent?: (componentType: string) => string | undefined;
+  onInsertComponentPreset?: (request: ComponentQuickInsertPresetRequest) => string | undefined;
   onStartDragComponent?: (componentType: string) => void;
   onEndDragComponent?: () => void;
+  pagePanelOpenMethodRequest?: PagePanelOpenMethodRequest | undefined;
   activeTabId?: string;
   onChangeActiveTab?: (tabId: string) => void;
   tabs?: SidebarTabContribution[];
   pluginContext?: PluginContext;
   activeFile?: { id: string; name: string; type: string } | undefined;
+  sidecarResize?: PanelSidecarResizeState | undefined;
 }
 
 export function Sidebar({
@@ -43,11 +51,13 @@ export function Sidebar({
   onInsertComponent,
   onStartDragComponent,
   onEndDragComponent,
+  pagePanelOpenMethodRequest,
   activeTabId,
   onChangeActiveTab,
   tabs,
   pluginContext,
   activeFile,
+  sidecarResize,
 }: SidebarProps) {
   const [innerActiveTab, setInnerActiveTab] = useState<string>('components');
 
@@ -76,48 +86,55 @@ export function Sidebar({
 
   // Force rerender when diagnostics change so badge counts update across tabs
   useDiagnosticStore((state) =>
-    diagnosticFileId ? state.files[diagnosticFileId]?.updatedAt : undefined
+    diagnosticFileId ? state.files[diagnosticFileId]?.updatedAt : undefined,
   );
 
-  const renderContext = useMemo<SidebarTabRenderContext>(() => ({
-    ...(activeFile ? { file: { id: activeFile.id, name: activeFile.name, type: activeFile.type } } : {}),
-    document: {
-      ...(liveSchema ? { schema: liveSchema } : {}),
-      onPatchSchema: (patch) => {
-        if (!liveSchema || !pluginContext?.document?.replaceSchema) return;
-        pluginContext.document.replaceSchema({ ...liveSchema, ...patch });
+  const renderContext = useMemo<SidebarTabRenderContext>(
+    () => ({
+      ...(activeFile
+        ? { file: { id: activeFile.id, name: activeFile.name, type: activeFile.type } }
+        : {}),
+      document: {
+        ...(liveSchema ? { schema: liveSchema } : {}),
+        onPatchSchema: (patch) => {
+          if (!liveSchema || !pluginContext?.document?.replaceSchema) return;
+          pluginContext.document.replaceSchema({ ...liveSchema, ...patch });
+        },
       },
-    },
-    selection: {
-      ...(treeNodes ? { treeNodes } : {}),
-      ...(fullTreeNodes ? { fullTreeNodes } : {}),
-      ...(selectedNodeId ? { selectedNodeId } : {}),
-      ...(onSelectNode ? { onSelectNode } : {}),
-      ...(onEnterSubview ? { onEnterSubview } : {}),
-    },
-    commands: {
-      ...(onInsertComponent ? { onInsertComponent } : {}),
-      ...(onStartDragComponent ? { onStartDragComponent } : {}),
-      ...(onEndDragComponent ? { onEndDragComponent } : {}),
-    },
-    environment: {
-      ...(contracts ? { contracts } : {}),
-      ...(pluginContext ? { pluginContext } : {}),
-    },
-  }), [
-    activeFile,
-    contracts,
-    fullTreeNodes,
-    liveSchema,
-    onEndDragComponent,
-    onEnterSubview,
-    onInsertComponent,
-    onSelectNode,
-    onStartDragComponent,
-    pluginContext,
-    selectedNodeId,
-    treeNodes,
-  ]);
+      selection: {
+        ...(treeNodes ? { treeNodes } : {}),
+        ...(fullTreeNodes ? { fullTreeNodes } : {}),
+        ...(selectedNodeId ? { selectedNodeId } : {}),
+        ...(onSelectNode ? { onSelectNode } : {}),
+        ...(onEnterSubview ? { onEnterSubview } : {}),
+      },
+      commands: {
+        ...(onInsertComponent ? { onInsertComponent } : {}),
+        ...(onStartDragComponent ? { onStartDragComponent } : {}),
+        ...(onEndDragComponent ? { onEndDragComponent } : {}),
+        ...(pagePanelOpenMethodRequest ? { pagePanelOpenMethodRequest } : {}),
+      },
+      environment: {
+        ...(contracts ? { contracts } : {}),
+        ...(pluginContext ? { pluginContext } : {}),
+      },
+    }),
+    [
+      activeFile,
+      contracts,
+      fullTreeNodes,
+      liveSchema,
+      onEndDragComponent,
+      onEnterSubview,
+      onInsertComponent,
+      onSelectNode,
+      onStartDragComponent,
+      pagePanelOpenMethodRequest,
+      pluginContext,
+      selectedNodeId,
+      treeNodes,
+    ],
+  );
   const resolvedTabs = useMemo(() => resolveSidebarTabs(tabs), [tabs]);
   const activeTab = activeTabId ?? innerActiveTab;
   const setActiveTab = (nextTabId: string) => {
@@ -138,14 +155,15 @@ export function Sidebar({
     }
   }, [activeTab, resolvedTabs, activeTabId]);
 
-  const activeTabDefinition = resolvedTabs.find((tab) => tab.id === activeTab) ?? resolvedTabs[0] ?? undefined;
+  const activeTabDefinition =
+    resolvedTabs.find((tab) => tab.id === activeTab) ?? resolvedTabs[0] ?? undefined;
   const allowActiveTabOverflow = Boolean(activeTabDefinition?.allowOverflow);
 
   return (
     <div
       className={`relative w-full h-full min-h-0 bg-bg-sidebar border-r border-border-ide flex flex-col shrink-0 ${allowActiveTabOverflow ? 'overflow-visible' : 'overflow-hidden'}`}
     >
-      <PanelSidecarProvider>
+      <PanelSidecarProvider resize={sidecarResize}>
         <div className="h-9 flex items-center border-b border-border-ide shrink-0 bg-bg-panel px-1">
           {resolvedTabs.map((tab) => (
             <TabItem
@@ -158,7 +176,9 @@ export function Sidebar({
           ))}
         </div>
 
-        <div className={`flex-1 min-h-0 ${allowActiveTabOverflow ? 'overflow-visible' : 'overflow-hidden'}`}>
+        <div
+          className={`flex-1 min-h-0 ${allowActiveTabOverflow ? 'overflow-visible' : 'overflow-hidden'}`}
+        >
           {activeTabDefinition ? (
             <div
               style={{ height: '100%' }}
@@ -173,9 +193,19 @@ export function Sidebar({
   );
 }
 
-function TabItem({ label, active, badgeCount, onClick }: { label: string, active: boolean, badgeCount?: number | undefined, onClick: () => void }) {
+function TabItem({
+  label,
+  active,
+  badgeCount,
+  onClick,
+}: {
+  label: string;
+  active: boolean;
+  badgeCount?: number | undefined;
+  onClick: () => void;
+}) {
   return (
-    <div 
+    <div
       onClick={onClick}
       className={`
         flex-1 h-full flex items-center justify-center text-[10px] font-bold uppercase tracking-wider cursor-pointer border-b-2 transition-colors mx-0.5

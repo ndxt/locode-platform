@@ -5,12 +5,14 @@ import {
   cloneSchemaNodeWithFreshIds,
   getAncestorChain,
   getContainerNodeCount,
+  getInsertedNodeTreeId,
   getDefaultSelectedNodeId,
   getSchemaNodeByTreeId,
   getTreeArrayPosition,
   getTreeIdBySchemaNodeId,
   patchSchemaNodeColumns,
   patchSchemaNodeChildren,
+  patchSchemaNodeEventMeta,
   patchSchemaNodeEvents,
   patchSchemaNodeLogic,
   patchSchemaNodeProps,
@@ -21,6 +23,10 @@ import {
 import { createSchemaNodeFromContract, getBuiltinContract, type PageSchema } from '@shenbi/schema';
 import type { SchemaNode } from '@shenbi/schema';
 import type { CanvasDropTarget } from '../canvas/types';
+import {
+  applyComponentQuickInsertPreset,
+  type ComponentQuickInsertPresetRequest,
+} from '../component-presets/quick-insert-presets';
 import { useNodePatchDispatch } from './useNodePatchDispatch';
 import { useSelectionSync } from './useSelectionSync';
 import { useSubviewScope, findTreeNodeById, type SubviewScope } from './useSubviewScope';
@@ -49,6 +55,7 @@ export interface CanvasEditingState {
     columns: (columns: unknown[]) => void;
     style: (patch: Record<string, unknown>) => void;
     events: (patch: Record<string, unknown>) => void;
+    eventMeta: (patch: Record<string, unknown>) => void;
     logic: (patch: Record<string, unknown>) => void;
   };
   selectTreeNode: (treeNodeId: string) => void;
@@ -56,7 +63,8 @@ export interface CanvasEditingState {
   handleCanvasDeselectNode: () => void;
   handleBreadcrumbSelect: (treeNodeId: string) => void;
   handleBreadcrumbHover: (treeNodeId: string | null) => void;
-  handleInsertComponent: (componentType: string) => void;
+  handleInsertComponent: (componentType: string) => string | undefined;
+  handleInsertComponentPreset: (request: ComponentQuickInsertPresetRequest) => string | undefined;
   handleDeleteSelectedNode: () => void;
   handleDuplicateSelectedNode: () => void;
   moveSelectedNode: (direction: -1 | 1) => void;
@@ -191,6 +199,7 @@ export function useCanvasEditingCommands({
     handlePatchProps,
     handlePatchChildren,
     handlePatchEvents,
+    handlePatchEventMeta,
     handlePatchColumns,
     handlePatchStyle,
     handlePatchLogic,
@@ -202,6 +211,7 @@ export function useCanvasEditingCommands({
     patchSchemaNodeProps,
     patchSchemaNodeChildren,
     patchSchemaNodeEvents,
+    patchSchemaNodeEventMeta,
     patchSchemaNodeStyle,
     patchSchemaNodeLogic,
     patchSchemaNodeColumns,
@@ -234,6 +244,11 @@ export function useCanvasEditingCommands({
           handlePatchEvents?.(patch);
         }
       },
+      eventMeta: (patch: Record<string, unknown>) => {
+        if (!notifyCommandLocked()) {
+          handlePatchEventMeta?.(patch);
+        }
+      },
       logic: (patch: Record<string, unknown>) => {
         if (!notifyCommandLocked()) {
           handlePatchLogic?.(patch);
@@ -244,6 +259,7 @@ export function useCanvasEditingCommands({
       handlePatchColumns,
       handlePatchChildren,
       handlePatchEvents,
+      handlePatchEventMeta,
       handlePatchLogic,
       handlePatchProps,
       handlePatchStyle,
@@ -326,6 +342,7 @@ export function useCanvasEditingCommands({
         return;
       }
 
+      const insertedTreeId = getInsertedNodeTreeId(position);
       const node = createSchemaNodeFromContract(contract);
       executeSchemaCommand('node.insertAt', {
         node,
@@ -333,34 +350,72 @@ export function useCanvasEditingCommands({
         index: position.index,
       });
 
-      if (node.id) {
-        requestAnimationFrame(() => {
-          selectSchemaNode(node.id!);
-        });
-      }
+      requestAnimationFrame(() => {
+        selectTreeNode(insertedTreeId);
+      });
+      return insertedTreeId;
     },
-    [activeSchema, executeSchemaCommand, notifyCommandLocked, selectSchemaNode],
+    [activeSchema, executeSchemaCommand, notifyCommandLocked, selectTreeNode],
   );
+
+  const resolveDefaultInsertTarget = useCallback((): CanvasDropTarget => {
+    const canAppendInside = selectedNode?.id
+      ? canSchemaNodeAcceptCanvasChildren(activeSchema, selectedNode.id, getBuiltinContract)
+      : false;
+    return selectedNodeId && canAppendInside && selectedNode?.id
+      ? {
+          placement: 'inside',
+          targetNodeSchemaId: selectedNode.id,
+        }
+      : {
+          placement: selectedNode?.id ? 'after' : 'root',
+          ...(selectedNode?.id ? { targetNodeSchemaId: selectedNode.id } : {}),
+        };
+  }, [activeSchema, selectedNode, selectedNodeId]);
 
   const handleInsertComponent = useCallback(
     (componentType: string) => {
-      const canAppendInside = selectedNode?.id
-        ? canSchemaNodeAcceptCanvasChildren(activeSchema, selectedNode.id, getBuiltinContract)
-        : false;
-      insertComponentAtTarget(
-        componentType,
-        selectedNodeId && canAppendInside && selectedNode?.id
-          ? {
-              placement: 'inside',
-              targetNodeSchemaId: selectedNode.id,
-            }
-          : {
-              placement: selectedNode?.id ? 'after' : 'root',
-              ...(selectedNode?.id ? { targetNodeSchemaId: selectedNode.id } : {}),
-            },
-      );
+      return insertComponentAtTarget(componentType, resolveDefaultInsertTarget());
     },
-    [activeSchema, insertComponentAtTarget, selectedNode, selectedNodeId],
+    [insertComponentAtTarget, resolveDefaultInsertTarget],
+  );
+
+  const handleInsertComponentPreset = useCallback(
+    (request: ComponentQuickInsertPresetRequest) => {
+      const contract = getBuiltinContract(request.componentType);
+      if (!contract || notifyCommandLocked()) {
+        return;
+      }
+      const position = resolveCanvasDropPosition(
+        activeSchema,
+        resolveDefaultInsertTarget(),
+        getBuiltinContract,
+      );
+      if (!position) {
+        return;
+      }
+
+      const result = applyComponentQuickInsertPreset(activeSchema, request, {
+        contract,
+        insertPosition: position,
+      });
+      if (!result) {
+        return;
+      }
+      const insertedTreeId = getInsertedNodeTreeId(position);
+      executeSchemaCommand('schema.replace', { schema: result.schema });
+      requestAnimationFrame(() => {
+        selectTreeNode(insertedTreeId);
+      });
+      return insertedTreeId;
+    },
+    [
+      activeSchema,
+      executeSchemaCommand,
+      notifyCommandLocked,
+      resolveDefaultInsertTarget,
+      selectTreeNode,
+    ],
   );
 
   const handleDeleteSelectedNode = useCallback(() => {
@@ -383,18 +438,20 @@ export function useCanvasEditingCommands({
     if (!position) {
       return;
     }
+    const insertedTreeId = getInsertedNodeTreeId({
+      parentTreeId: position.targetParentTreeId,
+      index: position.index + 1,
+    });
     const duplicatedNode = cloneSchemaNodeWithFreshIds(selectedNode);
     executeSchemaCommand('node.insertAt', {
       node: duplicatedNode,
       ...(position.targetParentTreeId ? { parentTreeId: position.targetParentTreeId } : {}),
       index: position.index + 1,
     });
-    if (duplicatedNode.id) {
-      requestAnimationFrame(() => {
-        selectSchemaNode(duplicatedNode.id!);
-      });
-    }
-  }, [executeSchemaCommand, notifyCommandLocked, selectSchemaNode, selectedNode, selectedNodeId]);
+    requestAnimationFrame(() => {
+      selectTreeNode(insertedTreeId);
+    });
+  }, [executeSchemaCommand, notifyCommandLocked, selectTreeNode, selectedNode, selectedNodeId]);
 
   const moveSelectedNode = useCallback(
     (direction: -1 | 1) => {
@@ -505,6 +562,7 @@ export function useCanvasEditingCommands({
     handleBreadcrumbSelect,
     handleBreadcrumbHover,
     handleInsertComponent,
+    handleInsertComponentPreset,
     handleDeleteSelectedNode,
     handleDuplicateSelectedNode,
     moveSelectedNode,

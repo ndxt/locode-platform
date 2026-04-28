@@ -52,6 +52,7 @@ import {
 
 // ================== General ==================
 import { buttonContract } from './page/general';
+import { iconContract } from './page/general';
 
 import {
   floatButtonContract,
@@ -166,12 +167,7 @@ import {
 } from './page/feedback';
 
 // ================== Other ==================
-import {
-  affixContract,
-  appContract,
-  configProviderContract,
-  backTopContract,
-} from './page/other';
+import { affixContract, appContract, configProviderContract, backTopContract } from './page/other';
 
 // ================== Charts ==================
 import {
@@ -215,6 +211,7 @@ export const builtinContracts: ComponentContract[] = [
 
   // General
   buttonContract,
+  iconContract,
   floatButtonContract,
   floatButtonGroupContract,
   floatButtonBackTopContract,

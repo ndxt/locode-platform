@@ -31,7 +31,13 @@ export interface FlowFocusRequest {
 export interface FlowInspectorState {
   fileId?: string | undefined;
   document?: FlowDocumentSchema | undefined;
+  readOnly?: boolean | undefined;
   onAttrsChange?: ((patch: Record<string, unknown>) => void) | undefined;
+  onContextChange?:
+    | ((
+        patch: Pick<Partial<FlowDocumentSchema>, 'variables' | 'stages' | 'roles' | 'organizes'>,
+      ) => void)
+    | undefined;
 }
 
 function emitChange() {

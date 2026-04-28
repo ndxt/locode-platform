@@ -1,8 +1,12 @@
 import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { Inspector } from './Inspector';
 import type { InspectorTabContribution } from './inspector-tabs';
+
+const TestIcon = ({ size, className }: { size?: number; className?: string }) => (
+  <svg aria-label="测试图标" width={size} height={size} className={className} />
+);
 
 describe('Inspector', () => {
   it('默认不内置业务 tabs', () => {
@@ -42,5 +46,55 @@ describe('Inspector', () => {
 
     fireEvent.click(screen.getByText('Advanced'));
     expect(screen.getByText('Advanced Panel')).toBeInTheDocument();
+  });
+
+  it('支持渲染 tab 图标', () => {
+    const tabs: InspectorTabContribution[] = [
+      {
+        id: 'props',
+        label: '属性',
+        icon: TestIcon,
+        order: 10,
+        render: () => <div>属性面板</div>,
+      },
+    ];
+
+    render(<Inspector tabs={tabs} />);
+
+    expect(screen.getByLabelText('测试图标')).toBeInTheDocument();
+    expect(screen.getByText('属性面板')).toBeInTheDocument();
+  });
+
+  it('向插件 tab 透传选中节点 treeId 和事件辅助导航回调', () => {
+    const onEventAssistNavigate = vi.fn();
+    const tabs: InspectorTabContribution[] = [
+      {
+        id: 'events',
+        label: '事件配置',
+        order: 30,
+        render: (context) => (
+          <button
+            type="button"
+            onClick={() =>
+              context.commands?.onEventAssistNavigate?.({ type: 'method', name: 'openDialog' })
+            }
+          >
+            {context.selection.selectedNodeTreeId}
+          </button>
+        ),
+      },
+    ];
+
+    render(
+      <Inspector
+        tabs={tabs}
+        selectedNodeTreeId="body.0"
+        onEventAssistNavigate={onEventAssistNavigate}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'body.0' }));
+
+    expect(onEventAssistNavigate).toHaveBeenCalledWith({ type: 'method', name: 'openDialog' });
   });
 });

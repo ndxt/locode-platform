@@ -1,5 +1,9 @@
-import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
+import React, { useState, useCallback, useMemo } from 'react';
+import type { PagePanelOpenMethodRequest, PluginContext } from '@shenbi/editor-plugin-api';
 import {
+  Ban,
+  Braces,
+  Brackets,
   Database,
   Plus,
   ChevronDown,
@@ -7,17 +11,21 @@ import {
   Activity,
   Zap,
   Globe,
+  Hash,
+  Infinity as InfinityIcon,
   Link,
+  Lock,
   Trash2,
   Check,
   X,
   Code,
   Search,
-  Pencil,
-  Component,
-  Braces,
+  ToggleLeft,
+  Type,
 } from 'lucide-react';
-const LogicOverlay = React.lazy(() => import('@shenbi/editor-plugin-logic-flow').then(m => ({ default: m.LogicOverlay })));
+const LogicOverlay = React.lazy(() =>
+  import('@shenbi/editor-plugin-logic-flow').then((m) => ({ default: m.LogicOverlay })),
+);
 import { useTranslation } from '@shenbi/i18n';
 import {
   cloneContextValueSchema,
@@ -35,28 +43,20 @@ import {
 } from '@shenbi/schema';
 import { usePageDebugStore } from '../store/pageDebugStore';
 import { useDiagnosticStore } from '../store/diagnosticStore';
-import { ExpressionInput } from '@shenbi/expression-input';
-import {
-  createContextSchemaForKind,
-  getContextSchemaSummary,
-} from '../context-schema-editor';
+import { createContextSchemaForKind, getContextSchemaSummary } from '../context-schema-editor';
 import { mergePageContextValueSchemaWithDefaultValue } from './page-context-schema-merge';
-import {
-  createTableStateContextPreset,
-} from './page-context-schema-presets';
-import { countContextReferences } from './context-reference-count';
+import { analyzePageContextReferences } from './context-reference-count';
 import { PageContextSchemaTreeEditor } from './PageContextSchemaTreeEditor';
+import { getHostCommandExecute } from './ContextMetadataSchemaPicker';
+import { SchemaTypePickerPopover, SchemaTypePickerTrigger } from './SchemaTypePicker';
 import {
-  ContextMetadataSchemaPicker,
-  ContextSchemaTypeSelect,
+  COMPONENT_TABLE_DATA_TYPE_VALUE,
   METADATA_OBJECT_TYPE_VALUE,
-  getHostCommandExecute,
+  createComponentTableDataDefaultValue,
+  createComponentTableDataSchema,
   getSchemaTypePickerValue,
   type ContextSchemaTypeValue,
-} from './ContextMetadataSchemaPicker';
-import { StatePresetTemplatePicker } from './StatePresetTemplatePicker';
-import type { StatePresetBuildResult } from '@shenbi/schema';
-import { BUILTIN_STATE_PRESETS } from '@shenbi/schema';
+} from './schema-type-picker-utils';
 import { PanelSidecarPortal } from '../ui/PanelSidecar';
 
 // ---------------------------------------------------------------------------
@@ -67,7 +67,8 @@ export interface PagePanelProps {
   schema?: PageSchema | undefined;
   onPatchSchema?: ((patch: Partial<PageSchema>) => void) | undefined;
   fileId?: string | undefined;
-  pluginContext?: any | undefined;
+  pluginContext?: PluginContext | undefined;
+  openMethodRequest?: PagePanelOpenMethodRequest | undefined;
 }
 
 const EMPTY_BREAKPOINTS: Record<string, true> = {};
@@ -76,11 +77,6 @@ const EMPTY_BREAKPOINTS: Record<string, true> = {};
 function sortEntriesByKey<T>(entries: readonly [string, T][]): [string, T][] {
   return [...entries].sort((a, b) => a[0].localeCompare(b[0]));
 }
-
-const compactAddFieldInputClass =
-  'w-full h-[28px] bg-bg-panel border border-border-ide rounded-sm px-2 py-1 text-[11px] leading-4 outline-none focus:border-primary/50 placeholder:text-[11px] placeholder:leading-4';
-const compactAddExpressionClass =
-  'w-full text-[11px] [&_.expression-editor]:text-[11px] [&_.expression-editor--single-line_.expression-editor__editable]:min-h-[28px] [&_.expression-editor--single-line_.expression-editor__editable]:max-h-[28px] [&_.expression-editor__editable]:text-[11px] [&_.expression-editor__editable]:leading-4 [&_.expression-editor__placeholder]:text-[11px] [&_.expression-editor__placeholder]:leading-4';
 
 function defaultInputTextForKind(kind: ContextValueSchemaKind): string {
   switch (kind) {
@@ -92,6 +88,8 @@ function defaultInputTextForKind(kind: ContextValueSchemaKind): string {
       return '{}';
     case 'array':
       return '[]';
+    case 'void':
+      return 'null';
     default:
       return '';
   }
@@ -107,6 +105,8 @@ function defaultValueForKind(kind: ContextValueSchemaKind): unknown {
       return {};
     case 'array':
       return [];
+    case 'void':
+      return null;
     default:
       return '';
   }
@@ -122,9 +122,7 @@ function parseTypedDefaultInput(
   }
   if (kind === 'number') {
     const value = Number(trimmed);
-    return Number.isFinite(value)
-      ? { value }
-      : { value: 0, error: '请输入有效数字' };
+    return Number.isFinite(value) ? { value } : { value: 0, error: '请输入有效数字' };
   }
   if (kind === 'boolean') {
     if (trimmed === 'true') {
@@ -139,10 +137,10 @@ function parseTypedDefaultInput(
     try {
       const parsed = JSON.parse(raw);
       if (kind === 'object' && (!parsed || typeof parsed !== 'object' || Array.isArray(parsed))) {
-        return { value: {}, error: 'Object 默认值必须是 JSON 对象' };
+        return { value: {}, error: '对象默认值必须是 JSON 对象' };
       }
       if (kind === 'array' && !Array.isArray(parsed)) {
-        return { value: [], error: 'Array 默认值必须是 JSON 数组' };
+        return { value: [], error: '数组默认值必须是 JSON 数组' };
       }
       return { value: parsed };
     } catch {
@@ -151,6 +149,12 @@ function parseTypedDefaultInput(
         error: '默认值不是合法 JSON',
       };
     }
+  }
+  if (kind === 'void') {
+    if (!trimmed || trimmed === 'null') {
+      return { value: null };
+    }
+    return { value: null, error: '空值类型只能使用 null' };
   }
   if (kind === 'any') {
     return { value: parseDefaultInput(raw, 'param') };
@@ -192,39 +196,37 @@ function getParamContextSchema(
 }
 
 function getStateContextSchema(def: StateFieldDef | undefined): ContextValueSchema {
-  return mergeContextValueSchema(
-    def?.schema,
-    inferContextSchemaFromType(def?.type, def?.default),
-  );
-}
-
-function createSchemaForTypedDefault(
-  kind: ContextValueSchemaKind,
-  id: string,
-  defaultValue: unknown,
-): ContextValueSchema {
-  return mergeContextValueSchema(
-    createContextSchemaForKind(kind, { type: 'manual', id }),
-    inferContextValueSchemaFromValue(defaultValue, { type: 'default-value', id }),
-  );
+  return mergeContextValueSchema(def?.schema, inferContextSchemaFromType(def?.type, def?.default));
 }
 
 type ContextCreateTarget = 'state' | 'param';
 
-function formatMethodIo(method: MethodDef): string {
-  const paramsCount = new Set([
-    ...(method.params ?? []),
-    ...Object.keys(method.paramSchema ?? {}),
-  ]).size;
-  const returnKind = method.returnSchema?.kind ?? 'void';
-  return `${paramsCount} params -> ${returnKind}`;
+function getKnownContextSchemaKind(kind: string | undefined): ContextValueSchemaKind | null {
+  switch (kind) {
+    case 'string':
+    case 'number':
+    case 'boolean':
+    case 'object':
+    case 'array':
+    case 'void':
+    case 'any':
+      return kind;
+    default:
+      return null;
+  }
 }
 
 // ---------------------------------------------------------------------------
 // Component
 // ---------------------------------------------------------------------------
 
-export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: PagePanelProps) {
+export function PagePanel({
+  schema,
+  onPatchSchema,
+  fileId,
+  pluginContext,
+  openMethodRequest,
+}: PagePanelProps) {
   const { t } = useTranslation('editorUi');
   const debugFileId = fileId ?? schema?.id ?? '__page-debug__';
   const diagnosticFileId = fileId ?? schema?.id ?? '';
@@ -236,6 +238,10 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
     return useDiagnosticStore.getState().getFileProjection(diagnosticFileId);
   }, [diagnosticFileId, diagnosticFiles]);
   const methodErrorCount = diagnosticProjection?.methodErrorCount ?? {};
+  const contextReferenceReport = useMemo(
+    () => (schema ? analyzePageContextReferences(schema) : undefined),
+    [schema],
+  );
   const breakpointMap = usePageDebugStore(
     (state) => state.files[debugFileId]?.breakpoints ?? EMPTY_BREAKPOINTS,
   );
@@ -252,6 +258,16 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
   const [activeStateKey, setActiveStateKey] = useState<string | null>(null);
   const [activeParamKey, setActiveParamKey] = useState<string | null>(null);
   const [createTarget, setCreateTarget] = useState<ContextCreateTarget | null>(null);
+
+  React.useEffect(() => {
+    if (!openMethodRequest?.name) {
+      return;
+    }
+    setCreateTarget(null);
+    setActiveStateKey(null);
+    setActiveParamKey(null);
+    setActiveMethodId(`method:${openMethodRequest.name}`);
+  }, [openMethodRequest?.name, openMethodRequest?.requestId]);
 
   const handleOpenOverlay = (type: 'method' | 'state' | 'param', id: string) => {
     setCreateTarget(null);
@@ -274,13 +290,19 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
     setActiveParamKey(null);
   };
 
-  const handleQueryBreakpoint = useCallback((actionKey: string) => {
-    return Boolean(breakpointMap[actionKey]);
-  }, [breakpointMap]);
+  const handleQueryBreakpoint = useCallback(
+    (actionKey: string) => {
+      return Boolean(breakpointMap[actionKey]);
+    },
+    [breakpointMap],
+  );
 
-  const handleToggleBreakpoint = useCallback((actionKey: string) => {
-    toggleBreakpoint(debugFileId, actionKey);
-  }, [debugFileId, toggleBreakpoint]);
+  const handleToggleBreakpoint = useCallback(
+    (actionKey: string) => {
+      toggleBreakpoint(debugFileId, actionKey);
+    },
+    [debugFileId, toggleBreakpoint],
+  );
 
   if (!schema) {
     return (
@@ -298,14 +320,54 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
 
   const paramsEntries = sortEntriesByKey(Object.entries(schema.params ?? {})).filter(filterEntry);
   const stateEntries = sortEntriesByKey(Object.entries(schema.state ?? {})).filter(filterEntry);
-  const computedEntries = sortEntriesByKey(Object.entries(schema.computed ?? {})).filter(filterEntry);
-  const dataSourceEntries = sortEntriesByKey(Object.entries(schema.dataSources ?? {})).filter(filterEntry);
-  const syncToUrlEntries = [...(schema.syncToUrl ?? [])].sort((a, b) => {
-    const ak = String((a as SyncToUrlDef).stateKey ?? '');
-    const bk = String((b as SyncToUrlDef).stateKey ?? '');
-    return ak.localeCompare(bk);
-  }).filter((def) => !searchLower || String((def as SyncToUrlDef).stateKey ?? '').toLowerCase().includes(searchLower));
+  const computedEntries = sortEntriesByKey(Object.entries(schema.computed ?? {})).filter(
+    filterEntry,
+  );
+  const dataSourceEntries = sortEntriesByKey(Object.entries(schema.dataSources ?? {})).filter(
+    filterEntry,
+  );
+  const syncToUrlEntries = [...(schema.syncToUrl ?? [])]
+    .sort((a, b) => {
+      const ak = String((a as SyncToUrlDef).stateKey ?? '');
+      const bk = String((b as SyncToUrlDef).stateKey ?? '');
+      return ak.localeCompare(bk);
+    })
+    .filter(
+      (def) =>
+        !searchLower ||
+        String((def as SyncToUrlDef).stateKey ?? '')
+          .toLowerCase()
+          .includes(searchLower),
+    );
   const methodEntries = sortEntriesByKey(Object.entries(schema.methods ?? {})).filter(filterEntry);
+  const formatSchemaKindLabel = useCallback(
+    (kind: string | undefined) => {
+      const knownKind = getKnownContextSchemaKind(kind);
+      if (!knownKind) {
+        return kind ?? '';
+      }
+      return t(`pagePanel.schemaKind.${knownKind}`, { defaultValue: knownKind });
+    },
+    [t],
+  );
+  const formatActionCount = useCallback(
+    (count: number) => t('pagePanel.actionCount', { count, defaultValue: `${count} actions` }),
+    [t],
+  );
+  const formatMethodIo = useCallback(
+    (method: MethodDef) => {
+      const paramsCount = new Set([
+        ...(method.params ?? []),
+        ...Object.keys(method.paramSchema ?? {}),
+      ]).size;
+      return t('pagePanel.methodIo', {
+        paramsCount,
+        returnType: formatSchemaKindLabel(method.returnSchema?.kind ?? 'void'),
+        defaultValue: `${paramsCount} params -> ${method.returnSchema?.kind ?? 'void'}`,
+      });
+    },
+    [formatSchemaKindLabel, t],
+  );
 
   const handleDeleteState = (key: string) => {
     if (!onPatchSchema) return;
@@ -359,11 +421,14 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
       {/* Search bar */}
       <div className="shrink-0 px-3 pt-3 pb-1">
         <div className="relative">
-          <Search size={12} className="absolute left-2 top-1/2 -translate-y-1/2 text-text-secondary/50" />
+          <Search
+            size={12}
+            className="absolute left-2 top-1/2 -translate-y-1/2 text-text-secondary/50"
+          />
           <input
             type="text"
             data-testid="page-context-search"
-            placeholder="搜索变量..."
+            placeholder={t('pagePanel.searchPlaceholder', { defaultValue: '搜索变量...' })}
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             className="w-full rounded border border-border-ide/50 bg-bg-panel pl-7 pr-2 py-1.5 text-[11px] outline-none placeholder:text-text-secondary/40 focus:border-primary/40"
@@ -386,24 +451,29 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
       >
         {/* Params */}
         <DataGroup
-          title={t('pagePanel.params', { defaultValue: '页面参数 (Params)' })}
+          title={t('pagePanel.params', { defaultValue: '页面参数' })}
           icon={<Database size={14} strokeWidth={1.5} className="text-primary" />}
           count={paramsEntries.length}
           onAdd={onPatchSchema ? () => handleOpenCreateOverlay('param') : undefined}
         >
           {paramsEntries.length === 0 ? (
-            <EmptyHint text={t('pagePanel.empty', { category: t('pagePanel.params'), defaultValue: '暂无页面参数' })} />
+            <EmptyHint
+              text={t('pagePanel.empty', {
+                category: t('pagePanel.params'),
+                defaultValue: '暂无页面参数',
+              })}
+            />
           ) : (
             <>
               {paramsEntries.map(([name, value]) => (
                 <DataItem
                   key={name}
                   name={name}
-                  type={getParamContextSchema(schema, name, value).kind}
+                  type={formatSchemaKindLabel(getParamContextSchema(schema, name, value).kind)}
                   value={formatValue(value)}
                   onClick={() => handleOpenOverlay('param', name)}
                   onDelete={onPatchSchema ? () => handleDeleteParam(name) : undefined}
-                  refCount={countContextReferences(schema, name, 'param')}
+                  refCount={contextReferenceReport?.counts.param[name] ?? 0}
                 />
               ))}
             </>
@@ -418,18 +488,23 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
           onAdd={onPatchSchema ? () => handleOpenCreateOverlay('state') : undefined}
         >
           {stateEntries.length === 0 ? (
-            <EmptyHint text={t('pagePanel.empty', { category: t('pagePanel.stateData'), defaultValue: '暂无状态数据' })} />
+            <EmptyHint
+              text={t('pagePanel.empty', {
+                category: t('pagePanel.stateData'),
+                defaultValue: '暂无状态数据',
+              })}
+            />
           ) : (
             <>
               {stateEntries.map(([name, def]) => (
                 <DataItem
                   key={name}
                   name={name}
-                  type={getStateContextSchema(def as StateFieldDef).kind}
+                  type={formatSchemaKindLabel(getStateContextSchema(def as StateFieldDef).kind)}
                   value={formatValue((def as StateFieldDef).default)}
                   onClick={() => handleOpenOverlay('state', name)}
                   onDelete={onPatchSchema ? () => handleDeleteState(name) : undefined}
-                  refCount={countContextReferences(schema, name, 'state')}
+                  refCount={contextReferenceReport?.counts.state[name] ?? 0}
                 />
               ))}
             </>
@@ -438,8 +513,10 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
 
         {/* Methods / Actions */}
         <DataGroup
-          title={t('pagePanel.methods', { defaultValue: '页面动作 (Methods)' })}
-          icon={<Code size={14} strokeWidth={1.5} className="text-yellow-600 dark:text-yellow-400" />}
+          title={t('pagePanel.methods', { defaultValue: '方法' })}
+          icon={
+            <Code size={14} strokeWidth={1.5} className="text-yellow-600 dark:text-yellow-400" />
+          }
           count={methodEntries.length}
           onAdd={onPatchSchema ? () => setAddingMethod(true) : undefined}
         >
@@ -452,12 +529,12 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
                   <DataItem
                     name={name}
                     isFunction={true}
-                    type={`${def.body?.length ?? 0} actions`}
+                    type={formatActionCount(def.body?.length ?? 0)}
                     value={formatMethodIo(def)}
                     errorCount={methodErrorCount[name] ?? 0}
                     onClick={() => handleOpenOverlay('method', name)}
                     onDelete={onPatchSchema ? () => handleDeleteMethod(name) : undefined}
-                    refCount={countContextReferences(schema, name, 'method')}
+                    refCount={contextReferenceReport?.counts.method[name] ?? 0}
                   />
                 </div>
               ))}
@@ -466,7 +543,9 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
                   <input
                     autoFocus
                     type="text"
-                    placeholder={t('pagePanel.methodPlaceholder', { defaultValue: '方法名 (如 onSubmit)' })}
+                    placeholder={t('pagePanel.methodPlaceholder', {
+                      defaultValue: '方法名 (如 onSubmit)',
+                    })}
                     value={newMethodName}
                     onChange={(e) => setNewMethodName(e.target.value)}
                     onKeyDown={(e) => {
@@ -476,10 +555,17 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
                     className="w-full bg-bg-panel border border-border-ide rounded-sm px-2 py-1 text-[11px] outline-none focus:border-primary/50"
                   />
                   <div className="flex gap-1 justify-end mt-1">
-                    <button onClick={() => setAddingMethod(false)} className="p-1 hover:bg-bg-panel rounded text-text-secondary hover:text-text-primary transition-colors">
+                    <button
+                      onClick={() => setAddingMethod(false)}
+                      className="p-1 hover:bg-bg-panel rounded text-text-secondary hover:text-text-primary transition-colors"
+                    >
                       <X size={12} strokeWidth={2} />
                     </button>
-                    <button onClick={handleAddMethod} disabled={!newMethodName.trim()} className="p-1 hover:bg-primary/20 bg-primary/10 rounded text-primary transition-colors disabled:opacity-50 disabled:pointer-events-none">
+                    <button
+                      onClick={handleAddMethod}
+                      disabled={!newMethodName.trim()}
+                      className="p-1 hover:bg-primary/20 bg-primary/10 rounded text-primary transition-colors disabled:opacity-50 disabled:pointer-events-none"
+                    >
                       <Check size={12} strokeWidth={2} />
                     </button>
                   </div>
@@ -492,7 +578,7 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
         {/* Computed */}
         {computedEntries.length > 0 && (
           <DataGroup
-            title={t('pagePanel.computed', { defaultValue: '计算属性 (Computed)' })}
+            title={t('pagePanel.computed', { defaultValue: '计算属性' })}
             icon={<Zap size={14} strokeWidth={1.5} className="text-orange-500" />}
             count={computedEntries.length}
           >
@@ -500,7 +586,7 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
               <DataItem
                 key={name}
                 name={name}
-                type="computed"
+                type={t('pagePanel.itemType.computed', { defaultValue: '计算属性' })}
                 value={`deps: [${(def as ComputedFieldDef).deps?.join(', ') ?? ''}]`}
               />
             ))}
@@ -510,7 +596,7 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
         {/* DataSources */}
         {dataSourceEntries.length > 0 && (
           <DataGroup
-            title={t('pagePanel.dataSources', { defaultValue: '数据源 (DataSources)' })}
+            title={t('pagePanel.dataSources', { defaultValue: '数据源' })}
             icon={<Globe size={14} strokeWidth={1.5} className="text-blue-500" />}
             count={dataSourceEntries.length}
           >
@@ -520,7 +606,12 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
                 <DataItem
                   key={name}
                   name={name}
-                  type={`${ds.api?.method ?? 'GET'} ${ds.auto ? '(auto)' : ''}`}
+                  type={[
+                    ds.api?.method ?? 'GET',
+                    ds.auto ? `(${t('pagePanel.itemType.auto', { defaultValue: '自动' })})` : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' ')}
                   value={formatValue(ds.api?.url)}
                 />
               );
@@ -531,7 +622,7 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
         {/* SyncToUrl */}
         {syncToUrlEntries.length > 0 && (
           <DataGroup
-            title={t('pagePanel.syncToUrl', { defaultValue: 'URL 同步 (SyncToUrl)' })}
+            title={t('pagePanel.syncToUrl', { defaultValue: '地址同步' })}
             icon={<Link size={14} strokeWidth={1.5} className="text-purple-500" />}
             count={syncToUrlEntries.length}
           >
@@ -541,7 +632,7 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
                 <DataItem
                   key={i}
                   name={sym.stateKey}
-                  type="syncToUrl"
+                  type={t('pagePanel.itemType.syncToUrl', { defaultValue: '地址同步' })}
                   value={`?${sym.queryKey || sym.stateKey}=...`}
                 />
               );
@@ -550,15 +641,29 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
         )}
       </div>
 
-      {/* Logic Overlay / Variable Editor Panel */}
+      {/* Logic Overlay / Variable Draft Panel */}
       {(createTarget || activeMethodId || activeStateKey || activeParamKey) && (
         <PanelSidecarPortal
           testId="page-context-detail-panel"
-          width={activeMethodId ? 'min(760px, calc(100vw - 360px))' : createTarget ? '420px' : '360px'}
+          resizeKey={
+            activeMethodId
+              ? 'page-context-method'
+              : createTarget
+                ? 'page-context-create'
+                : 'page-context-variable'
+          }
+          defaultResizeWidth={activeMethodId ? 760 : 720}
+          minResizeWidth={activeMethodId ? 560 : 520}
+          maxResizeWidth={1100}
+          width={
+            activeMethodId ? 'min(760px, calc(100vw - 360px))' : 'min(760px, calc(100vw - 320px))'
+          }
           maxWidth="calc(100vw - 280px)"
         >
           {createTarget ? (
-            <ContextValueCreatePanel
+            <VariableDraftPanel
+              key={`create:${createTarget}`}
+              mode="create"
               target={createTarget}
               schema={schema}
               onPatchSchema={onPatchSchema}
@@ -566,7 +671,13 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
               onClose={handleCloseOverlay}
             />
           ) : activeMethodId ? (
-            <React.Suspense fallback={<div className="flex h-full items-center justify-center text-[12px] text-text-secondary/50">加载逻辑流面板中...</div>}>
+            <React.Suspense
+              fallback={
+                <div className="flex h-full items-center justify-center text-[12px] text-text-secondary/50">
+                  加载逻辑流面板中...
+                </div>
+              }
+            >
               <LogicOverlay
                 schema={schema}
                 onPatchSchema={onPatchSchema}
@@ -587,9 +698,10 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
               />
             </React.Suspense>
           ) : (
-            <VariableEditorPanel
-              key={`${activeStateKey ? 'state' : 'param'}:${(activeStateKey || activeParamKey) ?? ''}`}
-              type={activeStateKey ? 'state' : 'param'}
+            <VariableDraftPanel
+              key={`edit:${activeStateKey ? 'state' : 'param'}:${(activeStateKey || activeParamKey) ?? ''}`}
+              mode="edit"
+              target={activeStateKey ? 'state' : 'param'}
               name={(activeStateKey || activeParamKey) ?? ''}
               schema={schema}
               onPatchSchema={onPatchSchema}
@@ -599,676 +711,496 @@ export function PagePanel({ schema, onPatchSchema, fileId, pluginContext }: Page
           )}
         </PanelSidecarPortal>
       )}
-
     </div>
   );
 }
 
 // ---------------------------------------------------------------------------
-// Context Value Create Panel
+// Unified Variable Draft Panel
 // ---------------------------------------------------------------------------
 
-type CreateMode = 'custom' | 'template';
+type VariableDraftMode = 'create' | 'edit';
 
-function ContextValueCreatePanel({
+function stringifyDefaultValue(value: unknown): string {
+  if (value === undefined) {
+    return '';
+  }
+  if (typeof value === 'string') {
+    return value;
+  }
+  try {
+    return JSON.stringify(value, null, 2);
+  } catch {
+    return String(value ?? '');
+  }
+}
+
+function getSchemaDefaultInputKind(schema: ContextValueSchema): ContextValueSchemaKind {
+  return schema.typeRef ? 'object' : schema.kind;
+}
+
+function getDraftRootLabel(
+  draftSchema: ContextValueSchema,
+  draftNameKey: string,
+  existingName: string | undefined,
+): string {
+  const explicitName = draftNameKey || existingName;
+  if (explicitName) {
+    return explicitName;
+  }
+  if (draftSchema.kind === 'object' || draftSchema.typeRef) {
+    return '根对象';
+  }
+  if (draftSchema.kind === 'array') {
+    return '根数组';
+  }
+  return '当前值';
+}
+
+function SchemaTypeLegend() {
+  const { t } = useTranslation('editorUi');
+  const iconClass = 'h-3 w-3 shrink-0';
+  const items: Array<{
+    key: string;
+    label: string;
+    icon: React.ReactNode;
+  }> = [
+    {
+      key: 'string',
+      label: t('pagePanel.schemaLegend.string', { defaultValue: '字符串' }),
+      icon: <Type className={`${iconClass} text-slate-500 dark:text-slate-300`} />,
+    },
+    {
+      key: 'number',
+      label: t('pagePanel.schemaLegend.number', { defaultValue: '数值' }),
+      icon: <Hash className={`${iconClass} text-blue-500`} />,
+    },
+    {
+      key: 'boolean',
+      label: t('pagePanel.schemaLegend.boolean', { defaultValue: '布尔值' }),
+      icon: <ToggleLeft className={`${iconClass} text-blue-500`} />,
+    },
+    {
+      key: 'object-local',
+      label: t('pagePanel.schemaLegend.objectLocal', { defaultValue: 'Object（本地）' }),
+      icon: <Braces className={`${iconClass} text-emerald-600 dark:text-emerald-400`} />,
+    },
+    {
+      key: 'object-extension',
+      label: t('pagePanel.schemaLegend.objectExtension', {
+        defaultValue: 'Object（本地扩展）',
+      }),
+      icon: <Braces className={`${iconClass} text-emerald-600 dark:text-emerald-400`} />,
+    },
+    {
+      key: 'array',
+      label: t('pagePanel.schemaLegend.array', { defaultValue: '数组' }),
+      icon: <Brackets className={`${iconClass} text-violet-500`} />,
+    },
+    {
+      key: 'ref',
+      label: t('pagePanel.schemaLegend.ref', { defaultValue: '引用类型' }),
+      icon: <Link className={`${iconClass} text-primary`} />,
+    },
+    {
+      key: 'any',
+      label: t('pagePanel.schemaLegend.any', { defaultValue: '任意类型' }),
+      icon: <InfinityIcon className={`${iconClass} text-orange-500`} />,
+    },
+    {
+      key: 'null',
+      label: t('pagePanel.schemaLegend.null', { defaultValue: '空值' }),
+      icon: <Ban className={`${iconClass} text-text-secondary`} />,
+    },
+    {
+      key: 'readonly',
+      label: t('pagePanel.schemaLegend.readonly', { defaultValue: '只读' }),
+      icon: <Lock className={`${iconClass} text-text-secondary`} />,
+    },
+  ];
+
+  return (
+    <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-2 rounded border border-border-ide/60 bg-bg-sidebar/30 px-3 py-2 text-[10px] text-text-secondary">
+      <span className="font-medium text-text-secondary">
+        {t('pagePanel.schemaLegend.label', { defaultValue: '图例：' })}
+      </span>
+      {items.map((item) => (
+        <span key={item.key} className="inline-flex items-center gap-1 whitespace-nowrap">
+          {item.icon}
+          <span>{item.label}</span>
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function createDraftSchemaForType(
+  typeValue: ContextSchemaTypeValue,
+  id: string,
+  currentSchema: ContextValueSchema,
+  referenceSchema: ContextValueSchema | null,
+  arrayItemSchema: ContextValueSchema | null,
+): ContextValueSchema {
+  if (typeValue === METADATA_OBJECT_TYPE_VALUE && referenceSchema) {
+    return cloneContextValueSchema(referenceSchema);
+  }
+
+  if (typeValue === COMPONENT_TABLE_DATA_TYPE_VALUE) {
+    return createComponentTableDataSchema(id);
+  }
+
+  if (typeValue === 'array') {
+    return {
+      ...createContextSchemaForKind('array', { type: 'manual', id }),
+      items:
+        arrayItemSchema ??
+        (currentSchema.kind === 'array' && currentSchema.items
+          ? cloneContextValueSchema(currentSchema.items)
+          : { kind: 'any', source: { type: 'manual', id: `${id}.item` } }),
+    };
+  }
+
+  return createContextSchemaForKind(typeValue as ContextValueSchemaKind, {
+    type: 'manual',
+    id,
+  });
+}
+
+function normalizeDraftSchemaForSave(
+  draftSchema: ContextValueSchema,
+  id: string,
+  description: string,
+  defaultValue: unknown,
+): ContextValueSchema {
+  const schemaWithDescription = cloneContextValueSchema(draftSchema);
+  const trimmedDescription = description.trim();
+  if (trimmedDescription) {
+    schemaWithDescription.description = trimmedDescription;
+  } else {
+    delete schemaWithDescription.description;
+  }
+  if (!schemaWithDescription.typeRef) {
+    schemaWithDescription.source = { type: 'manual', id, label: id };
+  }
+  return mergePageContextValueSchemaWithDefaultValue(schemaWithDescription, defaultValue, id);
+}
+
+function VariableDraftPanel({
+  mode,
   target,
+  name,
   schema,
   onPatchSchema,
   pluginContext,
   onClose,
 }: {
+  mode: VariableDraftMode;
   target: ContextCreateTarget;
+  name?: string | undefined;
   schema: PageSchema;
   onPatchSchema?: ((patch: Partial<PageSchema>) => void) | undefined;
-  pluginContext?: any | undefined;
+  pluginContext?: unknown;
   onClose: () => void;
 }) {
-  const [name, setName] = useState('');
-  // Mode: custom variable vs component state template
-  const [createMode, setCreateMode] = useState<CreateMode>('custom');
+  const { t } = useTranslation('editorUi');
+  const isState = target === 'state';
+  const existingDef =
+    mode === 'edit' && name ? (isState ? schema.state?.[name] : schema.params?.[name]) : undefined;
+  const initialSchema = useMemo(() => {
+    if (mode === 'edit' && name) {
+      return isState
+        ? getStateContextSchema(existingDef as StateFieldDef | undefined)
+        : getParamContextSchema(schema, name, existingDef);
+    }
+    return createContextSchemaForKind('string', { type: 'manual', id: 'new-field' });
+  }, [existingDef, isState, mode, name, schema]);
+  const initialDefaultValue =
+    mode === 'edit'
+      ? isState
+        ? (existingDef as StateFieldDef | undefined)?.default
+        : existingDef
+      : defaultValueForKind(initialSchema.kind);
 
-  // --- Custom mode state ---
-  const [selectedType, setSelectedType] = useState<ContextSchemaTypeValue>('string');
-  const [manualDefault, setManualDefault] = useState('');
-  const [metadataSchema, setMetadataSchema] = useState<ContextValueSchema | null>(null);
-
-  // --- Template mode state ---
-  const [templateResult, setTemplateResult] = useState<StatePresetBuildResult | null>(null);
+  const [draftName, setDraftName] = useState(name ?? '');
+  const [draftDescription, setDraftDescription] = useState(initialSchema.description ?? '');
+  const [draftDefault, setDraftDefault] = useState(() =>
+    stringifyDefaultValue(initialDefaultValue),
+  );
+  const [draftSchema, setDraftSchema] = useState<ContextValueSchema>(() =>
+    cloneContextValueSchema(initialSchema),
+  );
+  const [typePickerOpen, setTypePickerOpen] = useState(false);
+  const [pendingTypeValue, setPendingTypeValue] = useState<ContextSchemaTypeValue>(() =>
+    getSchemaTypePickerValue(initialSchema),
+  );
+  const [pendingReferenceSchema, setPendingReferenceSchema] = useState<ContextValueSchema | null>(
+    () => (initialSchema.typeRef ? cloneContextValueSchema(initialSchema) : null),
+  );
+  const [pendingArrayItemSchema, setPendingArrayItemSchema] = useState<ContextValueSchema | null>(
+    () =>
+      initialSchema.kind === 'array' && initialSchema.items
+        ? cloneContextValueSchema(initialSchema.items)
+        : null,
+  );
 
   const executeCommand = getHostCommandExecute(pluginContext);
-  const metadataTypeSelected = createMode === 'custom' && selectedType === METADATA_OBJECT_TYPE_VALUE;
-  const manualType: ContextValueSchemaKind = metadataTypeSelected
-    ? 'object'
-    : (selectedType as ContextValueSchemaKind);
-  const manualDefaultResult = parseTypedDefaultInput(manualDefault, manualType);
-  const nameKey = name.trim();
-  const existingNames = target === 'state' ? schema.state ?? {} : schema.params ?? {};
-  const duplicateName = Boolean(nameKey && Object.prototype.hasOwnProperty.call(existingNames, nameKey));
+  const draftNameKey = draftName.trim();
+  const existingNames = isState ? (schema.state ?? {}) : (schema.params ?? {});
+  const duplicateName = Boolean(
+    draftNameKey &&
+    draftNameKey !== name &&
+    Object.prototype.hasOwnProperty.call(existingNames, draftNameKey),
+  );
+  const defaultKind = getSchemaDefaultInputKind(draftSchema);
+  const draftDefaultResult = useMemo(
+    () => parseTypedDefaultInput(draftDefault, defaultKind),
+    [defaultKind, draftDefault],
+  );
+  const activeTypeValue = typePickerOpen ? pendingTypeValue : getSchemaTypePickerValue(draftSchema);
 
-  useEffect(() => {
-    if (!metadataTypeSelected) {
-      setMetadataSchema(null);
+  const handleOpenTypePicker = () => {
+    setPendingTypeValue(getSchemaTypePickerValue(draftSchema));
+    setPendingReferenceSchema(draftSchema.typeRef ? cloneContextValueSchema(draftSchema) : null);
+    setPendingArrayItemSchema(
+      draftSchema.kind === 'array' && draftSchema.items
+        ? cloneContextValueSchema(draftSchema.items)
+        : { kind: 'any' },
+    );
+    setTypePickerOpen(true);
+  };
+
+  const handleApplyTypePicker = () => {
+    const nextSchema = createDraftSchemaForType(
+      pendingTypeValue,
+      draftNameKey || name || 'schema',
+      draftSchema,
+      pendingReferenceSchema,
+      pendingArrayItemSchema,
+    );
+    const normalizedSchema = {
+      ...nextSchema,
+      ...(draftDescription.trim() ? { description: draftDescription.trim() } : {}),
+    };
+    setDraftSchema(normalizedSchema);
+    const normalizedDefault = parseTypedDefaultInput(
+      draftDefault,
+      getSchemaDefaultInputKind(normalizedSchema),
+    );
+    if (pendingTypeValue === COMPONENT_TABLE_DATA_TYPE_VALUE) {
+      setDraftDefault(JSON.stringify(createComponentTableDataDefaultValue(), null, 2));
+    } else if (normalizedDefault.error) {
+      setDraftDefault(defaultInputTextForKind(getSchemaDefaultInputKind(normalizedSchema)));
     }
-  }, [metadataTypeSelected]);
+    setTypePickerOpen(false);
+  };
 
-  const handleSubmit = () => {
-    if (!onPatchSchema || !nameKey || duplicateName) return;
+  const handleSave = () => {
+    if (!onPatchSchema || !draftNameKey || duplicateName || draftDefaultResult.error) {
+      return;
+    }
+    const nextContextSchema = normalizeDraftSchemaForSave(
+      draftSchema,
+      draftNameKey,
+      draftDescription,
+      draftDefaultResult.value,
+    );
 
-    // --- Template mode submit ---
-    if (createMode === 'template') {
-      if (!templateResult) return;
-      if (target === 'state') {
-        onPatchSchema({
-          state: {
-            ...(schema.state ?? {}),
-            [nameKey]: {
-              type: 'object',
-              default: templateResult.defaultValue,
-              schema: templateResult.schema,
-            },
-          },
-        });
-      } else {
-        onPatchSchema({
-          params: {
-            ...(schema.params ?? {}),
-            [nameKey]: templateResult.defaultValue,
-          },
-          paramsSchema: {
-            ...(schema.paramsSchema ?? {}),
-            [nameKey]: templateResult.schema,
-          },
-        });
+    if (isState) {
+      const nextState = { ...(schema.state ?? {}) };
+      if (mode === 'edit' && name && name !== draftNameKey) {
+        delete nextState[name];
       }
-      onClose();
-      return;
-    }
-
-    // --- Custom mode submit ---
-    if (!metadataTypeSelected) {
-      if (manualDefaultResult.error) return;
-      const parsedDefault = manualDefaultResult.value;
-      const inferredSchema = createSchemaForTypedDefault(manualType, nameKey, parsedDefault);
-      if (target === 'state') {
-        onPatchSchema({
-          state: {
-            ...(schema.state ?? {}),
-            [nameKey]: {
-              type: selectedType,
-              default: parsedDefault,
-              schema: inferredSchema,
-            },
-          },
-        });
-      } else {
-        onPatchSchema({
-          params: {
-            ...(schema.params ?? {}),
-            [nameKey]: parsedDefault,
-          },
-          paramsSchema: {
-            ...(schema.paramsSchema ?? {}),
-            [nameKey]: inferredSchema,
-          },
-        });
-      }
-      onClose();
-      return;
-    }
-
-    // Custom mode with metadata object type
-    if (!metadataSchema) {
-      return;
-    }
-    if (target === 'state') {
-      onPatchSchema({
-        state: {
-          ...(schema.state ?? {}),
-          [nameKey]: {
-            type: 'object',
-            default: {},
-            schema: metadataSchema,
-          },
-        },
-      });
+      nextState[draftNameKey] = {
+        ...((mode === 'edit' && name ? (schema.state?.[name] as StateFieldDef) : undefined) ?? {}),
+        type: nextContextSchema.kind,
+        default: draftDefaultResult.value,
+        schema: nextContextSchema,
+      };
+      onPatchSchema({ state: nextState });
     } else {
-      onPatchSchema({
-        params: {
-          ...(schema.params ?? {}),
-          [nameKey]: {},
-        },
-        paramsSchema: {
-          ...(schema.paramsSchema ?? {}),
-          [nameKey]: metadataSchema,
-        },
-      });
+      const nextParams = { ...(schema.params ?? {}) };
+      const nextParamsSchema = { ...(schema.paramsSchema ?? {}) };
+      if (mode === 'edit' && name && name !== draftNameKey) {
+        delete nextParams[name];
+        delete nextParamsSchema[name];
+      }
+      nextParams[draftNameKey] = draftDefaultResult.value;
+      nextParamsSchema[draftNameKey] = nextContextSchema;
+      onPatchSchema({ params: nextParams, paramsSchema: nextParamsSchema });
     }
     onClose();
   };
 
-  const submitDisabled =
-    !nameKey
-    || duplicateName
-    || (createMode === 'template'
-      ? !templateResult
-      : metadataTypeSelected ? !metadataSchema : Boolean(manualDefaultResult.error));
+  const saveDisabled =
+    !onPatchSchema ||
+    !draftNameKey ||
+    duplicateName ||
+    Boolean(draftDefaultResult.error) ||
+    (typePickerOpen && pendingTypeValue === METADATA_OBJECT_TYPE_VALUE && !pendingReferenceSchema);
 
   return (
-    <div className="flex h-full flex-col bg-bg-panel border-l border-border-ide">
-      <div className="h-10 flex shrink-0 items-center justify-between border-b border-border-ide bg-bg-sidebar px-3">
-        <div className="flex items-center gap-2">
-          {target === 'state' ? (
-            <Activity size={14} className="text-green-500" />
-          ) : (
-            <Database size={14} className="text-primary" />
-          )}
-          <span className="text-[13px] font-medium">
-            {target === 'state' ? '新增状态数据' : '新增页面参数'}
-          </span>
-        </div>
-        <button type="button" onClick={onClose} className="rounded p-1 hover:bg-text-primary/5">
-          <X size={14} />
-        </button>
-      </div>
-
-      <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-3 text-[11px]">
-        {/* Name input */}
-        <div className="flex flex-col gap-1.5">
-          <label className="text-[11px] font-medium text-text-secondary">名称</label>
-          <input
-            autoFocus
-            type="text"
-            placeholder={target === 'state' ? '变量名 (如 modalVisible)' : '参数名 (如 projectId)'}
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            className={compactAddFieldInputClass}
-          />
-          {duplicateName ? (
-            <div className="text-[10px] text-danger">已存在同名 {target === 'state' ? 'State' : 'Param'}</div>
-          ) : null}
-        </div>
-
-        {/* Create mode selector */}
-        <div className="flex flex-col gap-1.5">
-          <label className="text-[11px] font-medium text-text-secondary">创建模式</label>
-          <div className="flex gap-1.5">
-            <button
-              type="button"
-              data-testid="create-mode-custom"
-              onClick={() => setCreateMode('custom')}
-              className={[
-                'flex-1 rounded border px-2 py-1.5 text-[11px] font-medium transition-colors',
-                createMode === 'custom'
-                  ? 'border-primary/40 bg-primary/10 text-primary'
-                  : 'border-border-ide/60 bg-bg-sidebar/30 text-text-secondary hover:border-primary/20',
-              ].join(' ')}
-              style={{ fontSize: 11 }}
-            >
-              <div className="flex items-center justify-center gap-1.5">
-                <Code size={13} />
-                <span>自定义变量</span>
-              </div>
-            </button>
-            {target === 'state' ? (
-              <button
-                type="button"
-                data-testid="create-mode-template"
-                onClick={() => setCreateMode('template')}
-                className={[
-                  'flex-1 rounded border px-2 py-1.5 text-[11px] font-medium transition-colors',
-                  createMode === 'template'
-                    ? 'border-primary/40 bg-primary/10 text-primary'
-                    : 'border-border-ide/60 bg-bg-sidebar/30 text-text-secondary hover:border-primary/20',
-                ].join(' ')}
-                style={{ fontSize: 11 }}
-              >
-                <div className="flex items-center justify-center gap-1.5">
-                  <Component size={13} />
-                  <span>组件状态模板</span>
-                </div>
-              </button>
-            ) : null}
+    <div className="flex h-full min-h-0 flex-col border-l border-border-ide bg-bg-panel text-text-primary">
+      <div className="flex h-12 shrink-0 items-center justify-between border-b border-border-ide bg-bg-sidebar px-4">
+        <div className="min-w-0">
+          <div className="text-[14px] font-semibold">
+            {mode === 'create' ? (isState ? '新增状态数据' : '新增页面参数') : '编辑变量'}
+          </div>
+          <div className="mt-0.5 text-[10px] text-text-secondary">
+            {isState ? 'State' : 'Params'} Schema
           </div>
         </div>
-
-        {/* Custom mode content */}
-        {createMode === 'custom' ? (
-          <>
-            <div className="flex flex-col gap-1.5">
-              <label className="text-[11px] font-medium text-text-secondary">Data Type</label>
-              <ContextSchemaTypeSelect
-                testId="page-context-create-type"
-                value={selectedType}
-                onChange={(nextType) => {
-                  setSelectedType(nextType);
-                  if (nextType !== METADATA_OBJECT_TYPE_VALUE && !manualDefault.trim()) {
-                    setManualDefault(defaultInputTextForKind(nextType));
-                  }
-                }}
-                className={compactAddFieldInputClass}
-              />
-            </div>
-
-            {!metadataTypeSelected ? (
-              <div className="flex flex-col gap-2">
-                <ExpressionInput
-                  value={manualDefault}
-                  onChange={(text) => setManualDefault(text)}
-                  schema={schema}
-                  singleLine={true}
-                  placeholder="默认值 (可选，支持JSON)"
-                  className={compactAddExpressionClass}
-                />
-                {manualDefaultResult.error ? (
-                  <div className="text-[10px] text-danger">{manualDefaultResult.error}</div>
-                ) : null}
-              </div>
-            ) : (
-              <div className="flex min-h-0 flex-col gap-2">
-                <ContextMetadataSchemaPicker
-                  executeCommand={executeCommand}
-                  onSchemaChange={setMetadataSchema}
-                  testIdPrefix="page-context-create-metadata"
-                />
-              </div>
-            )}
-          </>
-        ) : null}
-
-        {/* Template mode content */}
-        {createMode === 'template' ? (
-          <StatePresetTemplatePicker
-            executeCommand={executeCommand}
-            onResultChange={setTemplateResult}
-            testIdPrefix="page-context-create-preset"
-          />
-        ) : null}
-      </div>
-
-      <div className="flex h-10 shrink-0 items-center justify-end gap-1 border-t border-border-ide bg-bg-sidebar px-3">
         <button
           type="button"
           onClick={onClose}
-          className="rounded px-2 py-1 text-[11px] text-text-secondary hover:bg-text-primary/5"
+          className="rounded p-1.5 text-text-secondary hover:bg-text-primary/5 hover:text-text-primary"
+        >
+          <X size={16} />
+        </button>
+      </div>
+
+      <div className="scrollbar-hide min-h-0 flex-1 overflow-y-auto px-4 py-3 text-[12px]">
+        <div className="relative">
+          <div className="grid grid-cols-[120px_minmax(0,1fr)] items-center gap-x-3 gap-y-2">
+            <label className="text-[11px] font-medium text-text-secondary">
+              变量名称 <span className="text-danger">*</span>
+            </label>
+            <div>
+              <input
+                autoFocus={mode === 'create'}
+                data-testid="page-context-variable-name"
+                value={draftName}
+                onChange={(event) => setDraftName(event.target.value)}
+                placeholder={isState ? '变量名 (如 modalVisible)' : '参数名 (如 projectId)'}
+                className="h-[34px] w-full rounded border border-border-ide bg-bg-panel px-3 text-[12px] outline-none placeholder:text-text-muted focus:border-primary"
+              />
+              {duplicateName ? (
+                <div className="mt-1 text-[10px] text-danger">
+                  已存在同名 {isState ? 'State' : 'Param'}
+                </div>
+              ) : null}
+            </div>
+
+            <label className="text-[11px] font-medium text-text-secondary">变量描述</label>
+            <input
+              value={draftDescription}
+              onChange={(event) => setDraftDescription(event.target.value)}
+              placeholder="请输入变量描述（选填）"
+              className="h-[34px] w-full rounded border border-border-ide bg-bg-panel px-3 text-[12px] outline-none placeholder:text-text-muted focus:border-primary"
+            />
+
+            <label className="text-[11px] font-medium text-text-secondary">
+              {t('pagePanel.rootType', { defaultValue: '根类型' })}{' '}
+              <span className="text-danger">*</span>
+            </label>
+            <div>
+              <SchemaTypePickerTrigger
+                testId="page-context-create-type"
+                value={activeTypeValue}
+                schema={draftSchema.typeRef ? draftSchema : null}
+                open={typePickerOpen}
+                onClick={handleOpenTypePicker}
+                className="min-h-[34px] rounded"
+              />
+            </div>
+          </div>
+
+          {typePickerOpen ? (
+            <div className="absolute left-0 right-0 top-full z-40 mt-3">
+              <SchemaTypePickerPopover
+                title="选择变量类型"
+                typeValue={pendingTypeValue}
+                onTypeValueChange={setPendingTypeValue}
+                executeCommand={executeCommand}
+                pluginContext={pluginContext}
+                pageSchema={schema}
+                pendingReferenceSchema={pendingReferenceSchema}
+                onReferenceSchemaChange={setPendingReferenceSchema}
+                pendingArrayItemSchema={pendingArrayItemSchema}
+                onArrayItemSchemaChange={setPendingArrayItemSchema}
+                onClose={() => setTypePickerOpen(false)}
+                onApply={handleApplyTypePicker}
+                testIdPrefix="page-context-create-type"
+                className="max-h-[520px]"
+              />
+            </div>
+          ) : null}
+        </div>
+
+        <SchemaTypeLegend />
+
+        <div className="mt-4">
+          <div className="mb-2 flex items-center justify-between">
+            <div className="text-[12px] font-semibold text-text-primary">类型结构</div>
+            <div className="text-[10px] text-text-secondary">
+              {getContextSchemaSummary(draftSchema)}
+            </div>
+          </div>
+          <div data-testid="page-context-schema-section">
+            <PageContextSchemaTreeEditor
+              value={draftSchema}
+              onChange={(nextSchema) => setDraftSchema(cloneContextValueSchema(nextSchema))}
+              source={{ type: 'manual', id: draftNameKey || name || 'schema' }}
+              pluginContext={pluginContext}
+              pageSchema={schema}
+              rootLabel={getDraftRootLabel(draftSchema, draftNameKey, name)}
+            />
+          </div>
+        </div>
+
+        <div className="mt-4" data-testid="page-context-default-section">
+          <div className="mb-2 flex items-center justify-between">
+            <div className="text-[12px] font-semibold text-text-primary">数据初始值</div>
+            <button
+              type="button"
+              onClick={() => {
+                try {
+                  setDraftDefault(JSON.stringify(JSON.parse(draftDefault || 'null'), null, 2));
+                } catch {
+                  // Keep the invalid draft visible so the user can fix it.
+                }
+              }}
+              className="rounded px-2 py-1 text-[11px] text-text-secondary hover:bg-text-primary/5 hover:text-text-primary"
+            >
+              格式化
+            </button>
+          </div>
+          <textarea
+            value={draftDefault}
+            onChange={(event) => setDraftDefault(event.target.value)}
+            placeholder="默认值（可选，支持 JSON）"
+            className="min-h-[132px] w-full resize-y rounded border border-border-ide bg-bg-sidebar/50 px-3 py-2 font-mono text-[12px] leading-5 text-text-primary outline-none placeholder:text-text-muted focus:border-primary"
+          />
+          {draftDefaultResult.error ? (
+            <div className="mt-1 text-[10px] text-danger">{draftDefaultResult.error}</div>
+          ) : null}
+        </div>
+      </div>
+
+      <div className="flex h-12 shrink-0 items-center justify-end gap-2 border-t border-border-ide bg-bg-sidebar px-4">
+        <button
+          type="button"
+          onClick={onClose}
+          className="min-w-[120px] rounded border border-border-ide bg-bg-panel px-4 py-2 text-[12px] text-text-secondary hover:bg-bg-sidebar hover:text-text-primary"
         >
           取消
         </button>
         <button
           type="button"
-          data-testid={target === 'state' ? 'confirm-add-state' : 'confirm-add-param'}
-          onClick={handleSubmit}
-          disabled={submitDisabled}
-          className="rounded bg-primary/10 px-2 py-1 text-[11px] text-primary disabled:opacity-50"
-        >
-          创建
-        </button>
-      </div>
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Variable Editor Panel
-// ---------------------------------------------------------------------------
-
-function VariableEditorPanel({
-  type,
-  name,
-  schema,
-  onPatchSchema,
-  pluginContext,
-  onClose
-}: {
-  type: 'state' | 'param';
-  name: string;
-  schema: PageSchema;
-  onPatchSchema?: ((patch: Partial<PageSchema>) => void) | undefined;
-  pluginContext?: any | undefined;
-  onClose: () => void;
-}) {
-  const { t } = useTranslation('editorUi');
-  const def = type === 'state' ? schema.state?.[name] : schema.params?.[name];
-  const [localDefault, setLocalDefault] = useState(() => {
-    const val = type === 'state' ? (def as StateFieldDef)?.default : def;
-    return typeof val === 'object' ? JSON.stringify(val, null, 2) : String(val ?? '');
-  });
-  const [localSchema, setLocalSchema] = useState<ContextValueSchema>(() => {
-    if (type === 'state') {
-      return getStateContextSchema(def as StateFieldDef | undefined);
-    }
-    return getParamContextSchema(schema, name, def);
-  });
-  const localType = localSchema.kind;
-  const localDefaultResult = useMemo(
-    () => parseTypedDefaultInput(localDefault, localType),
-    [localDefault, localType],
-  );
-  const [schemaDraft, setSchemaDraft] = useState<ContextValueSchema>(() =>
-    cloneContextValueSchema(localSchema),
-  );
-  const [defaultValueOpen, setDefaultValueOpen] = useState(true);
-  const [schemaOpen, setSchemaOpen] = useState(false);
-  const [schemaEditing, setSchemaEditing] = useState(false);
-  const [metadataTypePicking, setMetadataTypePicking] = useState(false);
-  const [pendingMetadataSchema, setPendingMetadataSchema] = useState<ContextValueSchema | null>(null);
-  const executeCommand = getHostCommandExecute(pluginContext);
-
-  // Track whether user has made any changes (skip auto-save on mount)
-  const dirtyRef = useRef(false);
-  // Stable refs to break dependency cascades and prevent infinite render loops.
-  // onPatchSchema changes identity on every parent render; putting it in deps
-  // would cause: effect fires → schema updates → parent re-renders → new
-  // onPatchSchema ref → effect fires again → infinite loop.
-  const schemaRef = useRef(schema);
-  schemaRef.current = schema;
-  const onPatchSchemaRef = useRef(onPatchSchema);
-  onPatchSchemaRef.current = onPatchSchema;
-
-  const commitContextValue = useCallback(
-    (explicitSchema: ContextValueSchema, finalValue: unknown) => {
-      const currentSchema = schemaRef.current;
-      const patch = onPatchSchemaRef.current;
-      const nextContextSchema = mergePageContextValueSchemaWithDefaultValue(
-        explicitSchema,
-        finalValue,
-        name,
-      );
-
-      if (patch) {
-        if (type === 'state') {
-          patch({
-            state: {
-              ...currentSchema.state,
-              [name]: {
-                ...((currentSchema.state?.[name] as StateFieldDef) || {}),
-                type: nextContextSchema.kind,
-                default: finalValue,
-                schema: nextContextSchema,
-              }
-            }
-          });
-        } else {
-          patch({
-            params: {
-              ...currentSchema.params,
-              [name]: finalValue
-            },
-            paramsSchema: {
-              ...currentSchema.paramsSchema,
-              [name]: nextContextSchema,
-            }
-          });
-        }
-      }
-
-      return nextContextSchema;
-    },
-    [name, type],
-  );
-
-  const handleApplyMetadataType = () => {
-    if (!pendingMetadataSchema) {
-      return;
-    }
-    const objectDefaultResult = parseTypedDefaultInput(localDefault, 'object');
-    const finalValue = objectDefaultResult.error ? {} : objectDefaultResult.value;
-    if (objectDefaultResult.error) {
-      setLocalDefault('{}');
-    }
-    const nextContextSchema = commitContextValue(pendingMetadataSchema, finalValue);
-    dirtyRef.current = false;
-    setMetadataTypePicking(false);
-    setPendingMetadataSchema(null);
-    setSchemaEditing(false);
-    setLocalSchema(cloneContextValueSchema(nextContextSchema));
-    setSchemaDraft(cloneContextValueSchema(nextContextSchema));
-  };
-
-  useEffect(() => {
-    if (!schemaEditing) {
-      setSchemaDraft(cloneContextValueSchema(localSchema));
-    }
-  }, [localSchema, schemaEditing]);
-
-  // Auto-save only when user actually modifies values (not on initial mount)
-  useEffect(() => {
-    if (!dirtyRef.current) return;
-    if (localDefaultResult.error) return;
-    const finalValue = localDefaultResult.value;
-
-    const timer = setTimeout(() => {
-      if (!dirtyRef.current) return;
-      dirtyRef.current = false;
-      const nextContextSchema = commitContextValue(localSchema, finalValue);
-      setLocalSchema(cloneContextValueSchema(nextContextSchema));
-    }, 400);
-    return () => clearTimeout(timer);
-  }, [commitContextValue, localDefault, localDefaultResult.error, localDefaultResult.value, localSchema]);
-
-  return (
-    <div className="flex flex-col h-full bg-bg-panel border-l border-border-ide">
-      <VariableEditorHeader
-        name={name}
-        type={type}
-        schema={schema}
-        onPatchSchema={onPatchSchema}
-        onClose={onClose}
-      />
-
-      <div className="flex-1 overflow-y-auto p-3 flex flex-col gap-3 text-[11px]">
-        <div className="flex flex-col gap-1.5">
-          <label className="text-[11px] font-medium text-text-secondary">Data Type</label>
-          <ContextSchemaTypeSelect
-            testId="page-context-data-type-select"
-            value={
-              metadataTypePicking
-                ? METADATA_OBJECT_TYPE_VALUE
-                : getSchemaTypePickerValue(localSchema)
-            }
-            onChange={(nextType) => {
-              if (nextType === METADATA_OBJECT_TYPE_VALUE) {
-                setMetadataTypePicking(true);
-                setPendingMetadataSchema(null);
-                return;
-              }
-              const nextSchema = createContextSchemaForKind(nextType, { type: 'manual', id: name });
-              setMetadataTypePicking(false);
-              setPendingMetadataSchema(null);
-              dirtyRef.current = true;
-              setSchemaEditing(false);
-              setSchemaDraft(cloneContextValueSchema(nextSchema));
-              setLocalSchema(nextSchema);
-            }}
-            className="h-[30px] bg-bg-sidebar border border-border-ide rounded px-2 py-1 text-[11px] leading-4 outline-none focus:border-primary"
-          />
-          <SchemaSourceBadge schema={localSchema} />
-          {metadataTypePicking ? (
-            <div className="flex min-h-0 flex-col gap-2 rounded border border-border-ide/60 bg-bg-sidebar/30 p-2">
-              <ContextMetadataSchemaPicker
-                executeCommand={executeCommand}
-                onSchemaChange={setPendingMetadataSchema}
-                testIdPrefix="page-context-editor-metadata"
-                fieldListClassName="max-h-[220px] min-h-[120px]"
-              />
-              <div className="flex justify-end gap-1">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setMetadataTypePicking(false);
-                    setPendingMetadataSchema(null);
-                  }}
-                  className="rounded px-2 py-1 text-[11px] text-text-secondary hover:bg-text-primary/5"
-                  style={{ fontSize: 11 }}
-                >
-                  取消
-                </button>
-                <button
-                  type="button"
-                  data-testid="page-context-editor-metadata-apply"
-                  onClick={handleApplyMetadataType}
-                  disabled={!pendingMetadataSchema}
-                  className="rounded bg-primary/10 px-2 py-1 text-[11px] text-primary disabled:opacity-50"
-                  style={{ fontSize: 11 }}
-                >
-                  应用元数据类型
-                </button>
-              </div>
-            </div>
-          ) : null}
-        </div>
-
-        <CodePanelSection
-          title="Default Value"
-          open={defaultValueOpen}
-          onToggle={() => setDefaultValueOpen((current) => !current)}
-          testId="page-context-default-section"
-        >
-          <div className="flex flex-col gap-1.5 min-h-[150px]">
-            <ExpressionInput
-              value={localDefault}
-              onChange={(text) => { dirtyRef.current = true; setLocalDefault(text); }}
-              schema={schema}
-              singleLine={false}
-              placeholder="Enter default value..."
-              debounceMs={300}
-              className="flex-1 text-[11px] [&_.expression-editor__editable]:text-[11px] [&_.expression-editor__placeholder]:text-[11px]"
-            />
-            {localDefaultResult.error ? (
-              <div className="text-[10px] text-danger">{localDefaultResult.error}</div>
-            ) : null}
-          </div>
-        </CodePanelSection>
-
-        <CodePanelSection
-          title="Schema"
-          summary={getContextSchemaSummary(schemaEditing ? schemaDraft : localSchema)}
-          open={schemaOpen}
-          onToggle={() => {
-            setSchemaOpen((current) => {
-              const next = !current;
-              // Auto-enter edit mode when opening (if editable)
-              if (next && onPatchSchema && !schemaEditing) {
-                setSchemaDraft(cloneContextValueSchema(localSchema));
-                setSchemaEditing(true);
-              }
-              return next;
-            });
-          }}
-          testId="page-context-schema-section"
-          action={
-            schemaEditing ? (
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  data-testid="page-context-schema-cancel"
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    setSchemaDraft(cloneContextValueSchema(localSchema));
-                    setSchemaEditing(false);
-                  }}
-                  className="rounded px-1.5 py-0.5 text-[11px] text-text-secondary hover:bg-text-primary/5"
-                >
-                  取消
-                </button>
-                <button
-                  type="button"
-                  data-testid="page-context-schema-done"
-                  onClick={(event) => {
-                    event.stopPropagation();
-                    if (localDefaultResult.error) {
-                      setDefaultValueOpen(true);
-                      return;
-                    }
-                    const nextContextSchema = commitContextValue(
-                      schemaDraft,
-                      localDefaultResult.value,
-                    );
-                    dirtyRef.current = false;
-                    setLocalSchema(cloneContextValueSchema(nextContextSchema));
-                    setSchemaDraft(cloneContextValueSchema(nextContextSchema));
-                    setSchemaEditing(false);
-                  }}
-                  className="rounded bg-primary/10 px-1.5 py-0.5 text-[11px] text-primary"
-                >
-                  完成
-                </button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                data-testid="page-context-schema-edit"
-                onClick={(event) => {
-                  event.stopPropagation();
-                  setSchemaDraft(cloneContextValueSchema(localSchema));
-                  setSchemaEditing(true);
-                  setSchemaOpen(true);
-                }}
-                className="rounded px-1.5 py-0.5 text-[11px] text-primary hover:bg-primary/10"
-              >
-                编辑
-              </button>
-            )
+          data-testid={
+            mode === 'create'
+              ? isState
+                ? 'confirm-add-state'
+                : 'confirm-add-param'
+              : 'page-context-save-variable'
           }
+          onClick={handleSave}
+          disabled={saveDisabled}
+          className="min-w-[140px] rounded bg-primary px-4 py-2 text-[12px] font-medium text-white disabled:cursor-not-allowed disabled:opacity-50"
         >
-          <PageContextSchemaTreeEditor
-            value={schemaEditing ? schemaDraft : localSchema}
-            onChange={(nextSchema) => {
-              setSchemaDraft(nextSchema);
-            }}
-            source={{ type: 'manual', id: name }}
-            mode={schemaEditing ? 'edit' : 'readonly'}
-            pluginContext={pluginContext}
-          />
-        </CodePanelSection>
+          保存
+        </button>
       </div>
     </div>
-  );
-}
-
-function CodePanelSection({
-  title,
-  summary,
-  open,
-  onToggle,
-  action,
-  testId,
-  children,
-}: {
-  title: string;
-  summary?: string | undefined;
-  open: boolean;
-  onToggle: () => void;
-  action?: React.ReactNode;
-  testId?: string | undefined;
-  children: React.ReactNode;
-}) {
-  return (
-    <section
-      data-testid={testId}
-      className="overflow-hidden rounded border border-border-ide/60 bg-bg-sidebar/30"
-    >
-      <div className="flex items-center gap-2 border-b border-border-ide/50 px-2 py-1.5">
-        <button
-          type="button"
-          onClick={onToggle}
-          className="flex min-w-0 flex-1 items-center gap-2 text-left"
-        >
-          {open ? (
-            <ChevronDown size={13} className="shrink-0 text-text-secondary" />
-          ) : (
-            <ChevronRight size={13} className="shrink-0 text-text-secondary" />
-          )}
-          <span className="min-w-0 flex-1 text-[11px] font-medium text-text-secondary">{title}</span>
-          {summary ? (
-            <span className="max-w-[160px] truncate text-[10px] text-text-secondary/70" title={summary}>
-              {summary}
-            </span>
-          ) : null}
-        </button>
-        {action}
-      </div>
-      {open ? <div className="p-2">{children}</div> : null}
-    </section>
   );
 }
 
@@ -1295,56 +1227,7 @@ function formatValue(value: unknown): string {
 // ---------------------------------------------------------------------------
 
 function EmptyHint({ text }: { text: string }) {
-  return (
-    <div className="text-[11px] text-text-secondary/60 italic px-2 py-2">
-      {text}
-    </div>
-  );
-}
-
-/**
- * Shows a small badge indicating the origin of the schema —
- * e.g. "组件模板: 表格状态 (Table)" or "元数据表: employee".
- */
-function SchemaSourceBadge({ schema }: { schema: ContextValueSchema }) {
-  const source = schema.source;
-  if (!source) return null;
-
-  if (source.type === 'component') {
-    // Try to match a built-in template by id
-    const template = BUILTIN_STATE_PRESETS.find((t) => t.id === source.id);
-    const label = template?.label ?? source.label ?? source.id;
-    return (
-      <div
-        data-testid="schema-source-badge"
-        className="flex items-center gap-1.5 rounded bg-blue-500/10 px-2 py-1 text-[10px] text-blue-600 dark:text-blue-400"
-      >
-        <span className="flex items-center gap-1 shrink-0 font-medium">
-          <Component size={12} />
-          <span>组件模板</span>
-        </span>
-        <span className="truncate text-blue-500/80">{label}</span>
-      </div>
-    );
-  }
-
-  if (source.type === 'metadata-table') {
-    const label = source.label ?? source.id;
-    return (
-      <div
-        data-testid="schema-source-badge"
-        className="flex items-center gap-1.5 rounded bg-green-500/10 px-2 py-1 text-[10px] text-green-600 dark:text-green-400"
-      >
-        <span className="flex items-center gap-1 shrink-0 font-medium">
-          <Database size={12} />
-          <span>元数据表</span>
-        </span>
-        <span className="truncate text-green-500/80">{label}</span>
-      </div>
-    );
-  }
-
-  return null;
+  return <div className="text-[11px] text-text-secondary/60 italic px-2 py-2">{text}</div>;
 }
 
 function DataGroup({
@@ -1398,11 +1281,7 @@ function DataGroup({
         )}
       </div>
 
-      {isOpen && (
-        <div className="p-2 flex flex-col gap-1.5">
-          {children}
-        </div>
-      )}
+      {isOpen && <div className="p-2 flex flex-col gap-1.5">{children}</div>}
     </div>
   );
 }
@@ -1413,7 +1292,7 @@ function DataItem({
   value,
   errorCount = 0,
   isFunction = false,
-  refCount = 0,
+  refCount,
   onClick,
   onDelete,
 }: {
@@ -1429,12 +1308,18 @@ function DataItem({
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const showValue = value && value !== '—';
   const hasError = errorCount > 0;
+  const refCountValue = refCount ?? 0;
+  const showRefCount = typeof refCount === 'number';
+  const refCountLabel = refCountValue > 99 ? '99+' : String(refCountValue);
+  const refCountTitle = refCountValue === 0 ? '未被引用' : `当前文件中有 ${refCountValue} 处引用`;
   return (
     <div
       className={`flex flex-col group py-1.5 px-2 rounded-md transition-colors border ${onClick ? 'cursor-pointer hover:border-primary/30 border-transparent hover:bg-primary/5' : 'hover:bg-text-primary/5 border-transparent hover:border-border-ide/30'} ${hasError ? 'border-red-500/50 bg-red-500/5' : ''} relative`}
       onClick={confirmingDelete ? undefined : onClick}
     >
-      <div className={`flex justify-between items-center pr-1 ${showValue && !confirmingDelete ? 'mb-1.5' : ''}`}>
+      <div
+        className={`flex justify-between items-center pr-1 ${showValue && !confirmingDelete ? 'mb-1.5' : ''}`}
+      >
         <div className="flex items-center gap-2 overflow-hidden flex-1">
           <span
             className={`text-[12px] font-mono font-medium ${hasError ? 'text-red-500' : isFunction ? 'text-yellow-600 dark:text-yellow-400' : 'text-primary'} truncate`}
@@ -1448,10 +1333,25 @@ function DataItem({
               {errorCount > 99 ? '99+' : errorCount}
             </span>
           ) : null}
+          {showRefCount ? (
+            <span
+              data-testid={`context-ref-count-${name}`}
+              title={refCountTitle}
+              className={`inline-flex h-[14px] min-w-[14px] items-center justify-center rounded-full border px-1 text-[10px] leading-none ${
+                refCountValue === 0
+                  ? 'border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-300'
+                  : 'border-primary/25 bg-primary/10 text-primary'
+              }`}
+            >
+              {refCountLabel}
+            </span>
+          ) : null}
         </div>
 
         {onDelete && !confirmingDelete && (
           <button
+            type="button"
+            data-testid={`delete-${name}`}
             onClick={(e) => {
               e.stopPropagation();
               setConfirmingDelete(true);
@@ -1469,8 +1369,8 @@ function DataItem({
         <div className="mt-1 flex flex-col gap-1.5 rounded border border-red-500/30 bg-red-500/5 px-2 py-1.5">
           <div className="text-[11px] font-sans leading-relaxed text-red-600 dark:text-red-400">
             确认删除 <span className="font-mono font-semibold">{name}</span>？
-            {refCount > 0 ? (
-              <span className="ml-1 font-semibold">当前文件中有 {refCount} 处引用。</span>
+            {refCountValue > 0 ? (
+              <span className="ml-1 font-semibold">当前文件中有 {refCountValue} 处引用。</span>
             ) : (
               <span className="ml-1 text-text-secondary/70">（无引用）</span>
             )}
@@ -1479,7 +1379,10 @@ function DataItem({
             <button
               type="button"
               data-testid={`cancel-delete-${name}`}
-              onClick={(e) => { e.stopPropagation(); setConfirmingDelete(false); }}
+              onClick={(e) => {
+                e.stopPropagation();
+                setConfirmingDelete(false);
+              }}
               className="rounded px-2 py-1 font-sans text-text-secondary hover:bg-text-primary/5 transition-colors leading-none"
               style={{ fontSize: 11 }}
             >
@@ -1488,132 +1391,27 @@ function DataItem({
             <button
               type="button"
               data-testid={`confirm-delete-${name}`}
-              onClick={(e) => { e.stopPropagation(); onDelete!(); }}
+              onClick={(e) => {
+                e.stopPropagation();
+                onDelete!();
+              }}
               className="rounded bg-red-500/10 px-2 py-1 font-sans font-medium text-red-600 dark:text-red-400 hover:bg-red-500/20 transition-colors leading-none"
               style={{ fontSize: 11 }}
             >
-              {refCount > 0 ? `删除 (${refCount} 引用)` : '删除'}
+              {refCountValue > 0 ? `删除 (${refCountValue} 引用)` : '删除'}
             </button>
           </div>
         </div>
       ) : null}
 
       {showValue && !confirmingDelete && (
-        <div className="text-[11px] font-mono text-text-secondary/90 bg-text-primary/[0.02] px-2 py-1 rounded-sm border border-border-ide/30 truncate" title={value}>
+        <div
+          className="text-[11px] font-mono text-text-secondary/90 bg-text-primary/[0.02] px-2 py-1 rounded-sm border border-border-ide/30 truncate"
+          title={value}
+        >
           {value}
         </div>
       )}
-    </div>
-  );
-}
-
-// ---------------------------------------------------------------------------
-// Variable Editor Header with Inline Rename
-// ---------------------------------------------------------------------------
-
-function VariableEditorHeader({
-  name,
-  type,
-  schema,
-  onPatchSchema,
-  onClose,
-}: {
-  name: string;
-  type: 'state' | 'param';
-  schema: PageSchema;
-  onPatchSchema?: ((patch: Partial<PageSchema>) => void) | undefined;
-  onClose: () => void;
-}) {
-  const [editing, setEditing] = useState(false);
-  const [draft, setDraft] = useState(name);
-  const inputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    if (editing && inputRef.current) {
-      inputRef.current.focus();
-      inputRef.current.select();
-    }
-  }, [editing]);
-
-  const handleRename = () => {
-    const newName = draft.trim();
-    if (!newName || newName === name || !onPatchSchema) {
-      setDraft(name);
-      setEditing(false);
-      return;
-    }
-    // Check for duplicates
-    const existingNames = type === 'state' ? schema.state ?? {} : schema.params ?? {};
-    if (Object.prototype.hasOwnProperty.call(existingNames, newName)) {
-      setDraft(name);
-      setEditing(false);
-      return;
-    }
-
-    if (type === 'state') {
-      const newState = { ...(schema.state ?? {}) };
-      const value = newState[name];
-      delete newState[name];
-      if (value !== undefined) {
-        newState[newName] = value;
-      }
-      onPatchSchema({ state: newState });
-    } else {
-      const newParams = { ...(schema.params ?? {}) };
-      const newParamsSchema = { ...(schema.paramsSchema ?? {}) };
-      const value = newParams[name];
-      const schemaVal = newParamsSchema[name];
-      delete newParams[name];
-      delete newParamsSchema[name];
-      newParams[newName] = value;
-      if (schemaVal) {
-        newParamsSchema[newName] = schemaVal;
-      }
-      onPatchSchema({ params: newParams, paramsSchema: newParamsSchema });
-    }
-    setEditing(false);
-    onClose();
-  };
-
-  return (
-    <div className="h-10 flex items-center justify-between px-3 border-b border-border-ide bg-bg-sidebar shrink-0">
-      <div className="flex items-center gap-2 min-w-0 flex-1">
-        <Database size={14} className="text-secondary shrink-0" />
-        {editing ? (
-          <input
-            ref={inputRef}
-            type="text"
-            data-testid="variable-rename-input"
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter') handleRename();
-              if (e.key === 'Escape') { setDraft(name); setEditing(false); }
-            }}
-            onBlur={handleRename}
-            className="min-w-0 flex-1 rounded border border-primary/40 bg-bg-panel px-1.5 py-0.5 text-[13px] font-medium outline-none"
-          />
-        ) : (
-          <>
-            <span className="text-[13px] font-medium truncate">{name}</span>
-            {onPatchSchema ? (
-              <button
-                type="button"
-                data-testid="variable-rename-btn"
-                onClick={() => { setDraft(name); setEditing(true); }}
-                className="shrink-0 rounded p-0.5 text-text-secondary/40 hover:text-primary hover:bg-primary/10 transition-colors"
-                title="重命名"
-              >
-                <Pencil size={11} />
-              </button>
-            ) : null}
-          </>
-        )}
-        <span className="text-[10px] bg-text-primary/5 px-1.5 py-0.5 rounded text-text-secondary uppercase shrink-0">{type}</span>
-      </div>
-      <button onClick={onClose} className="p-1 hover:bg-text-primary/5 rounded shrink-0">
-        <X size={14} />
-      </button>
     </div>
   );
 }

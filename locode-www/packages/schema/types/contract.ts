@@ -47,7 +47,9 @@ export type ContractPropSetterType =
   | 'variable'
   | 'rightValue'
   | 'enum'
+  | 'enumList'
   | 'commandEnum'
+  | 'object'
   | 'keyValueList'
   | 'objectList'
   | 'mapTable'
@@ -63,10 +65,23 @@ export type ContractTypedValueKind =
   | 'json-string-template'
   | 'list-as-map';
 
+export type ContractSetterGroupCategory = 'data' | 'style' | 'interaction' | 'advanced';
+
+export interface ContractSetterGroup {
+  key: string;
+  label: string;
+  category: ContractSetterGroupCategory;
+  icon?: string;
+  defaultOpen?: boolean;
+  order?: number;
+}
+
 export interface ContractPropSetterColumn {
   key: string;
   label?: string;
   prop: ContractProp;
+  placement?: 'primary' | 'advanced';
+  summary?: boolean | { prefix?: string; hideDefault?: boolean };
 }
 
 export interface ContractCommandEnumOption {
@@ -82,6 +97,7 @@ export interface ContractCommandEnumResult {
 
 export interface ContractPropSetterConfig {
   type: ContractPropSetterType;
+  layout?: 'stacked' | 'compactList' | 'compactObject';
   placeholder?: string;
   readOnly?: boolean;
   commandId?: string;
@@ -90,7 +106,20 @@ export interface ContractPropSetterConfig {
   allowCustomVariable?: boolean;
   columns?: ContractPropSetterColumn[];
   rowTemplate?: Record<string, unknown>;
+  rowTitleKey?: string;
+  rowKeyField?: string;
+  sortable?: boolean;
+  confirmDelete?: boolean;
+  addLabel?: string;
+  emptyLabel?: string;
+  toggleable?: boolean;
+  toggleDefaultValue?: unknown;
+  toggleOffValue?: unknown;
+  inlineAdvanced?: boolean;
+  unwrapInSingleGroup?: boolean;
+  hideDefaultOption?: boolean;
   dependsOn?: string;
+  enumListSelectionMode?: 'multiple' | 'singlePerGroup';
   objectModeValue?: unknown;
   arrayModeValue?: unknown;
   options?: ContractEnumOption[];
@@ -134,6 +163,8 @@ export type ContractPropResetOnHidden = boolean | 'default' | 'remove';
 export interface ContractEnumOption {
   value: string | number | boolean;
   label?: string;
+  groupLabel?: string;
+  disabled?: boolean;
 }
 
 export type ContractEnumValue = string | number | boolean | ContractEnumOption;
@@ -160,6 +191,7 @@ export interface ContractProp {
   deprecated?: boolean;
   deprecatedMessage?: string;
   setter?: ContractPropSetterType | ContractPropSetterConfig;
+  setterGroup?: string;
   dependsOn?: ContractPropDependsOn;
   resetOnHidden?: ContractPropResetOnHidden;
 }
@@ -188,6 +220,7 @@ export interface ComponentContractV1 {
   icon?: string;
   usageScenario?: string;
   props?: ContractProps;
+  setterGroups?: ContractSetterGroup[];
   events?: Record<string, ContractEvent>;
   slots?: Record<string, ContractSlot>;
   children?: ContractChildren;

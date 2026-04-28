@@ -181,15 +181,18 @@ export function usePageRuntime(
         },
       });
 
+    const isLifecycleEnabled = (id: 'onLoad' | 'onMount' | 'onUnmount') =>
+      mountedPage.lifecycleMeta?.[id]?.enabled !== false;
+
     // 业务约束：生命周期 onLoad/onMount 只在首次挂载触发一次。
-    if (mountedPage.lifecycle?.onLoad) {
+    if (isLifecycleEnabled('onLoad') && mountedPage.lifecycle?.onLoad) {
       void executeLifecycle(mountedPage.lifecycle.onLoad, 'onLoad');
     }
-    if (mountedPage.lifecycle?.onMount) {
+    if (isLifecycleEnabled('onMount') && mountedPage.lifecycle?.onMount) {
       void executeLifecycle(mountedPage.lifecycle.onMount, 'onMount');
     }
     return () => {
-      if (mountedPage.lifecycle?.onUnmount) {
+      if (isLifecycleEnabled('onUnmount') && mountedPage.lifecycle?.onUnmount) {
         void executeLifecycle(mountedPage.lifecycle.onUnmount, 'onUnmount');
       }
     };

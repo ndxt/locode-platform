@@ -11,6 +11,7 @@ function createPatchFns() {
     patchSchemaNodeProps: vi.fn((schema: MockSchema) => ({ ...schema, marker: 'props' })),
     patchSchemaNodeChildren: vi.fn((schema: MockSchema) => ({ ...schema, marker: 'children' })),
     patchSchemaNodeEvents: vi.fn((schema: MockSchema) => ({ ...schema, marker: 'events' })),
+    patchSchemaNodeEventMeta: vi.fn((schema: MockSchema) => ({ ...schema, marker: 'eventMeta' })),
     patchSchemaNodeStyle: vi.fn((schema: MockSchema) => ({ ...schema, marker: 'style' })),
     patchSchemaNodeLogic: vi.fn((schema: MockSchema) => ({ ...schema, marker: 'logic' })),
     patchSchemaNodeColumns: vi.fn((schema: MockSchema) => ({ ...schema, marker: 'columns' })),
@@ -23,18 +24,21 @@ describe('useNodePatchDispatch', () => {
     const updateScenarioSchema = vi.fn();
     const patchFns = createPatchFns();
 
-    const { result } = renderHook(() => useNodePatchDispatch<MockSchema>({
-      mode: 'shell',
-      selectedNodeId: 'tree-card',
-      executeShellCommand,
-      updateScenarioSchema,
-      ...patchFns,
-    }));
+    const { result } = renderHook(() =>
+      useNodePatchDispatch<MockSchema>({
+        mode: 'shell',
+        selectedNodeId: 'tree-card',
+        executeShellCommand,
+        updateScenarioSchema,
+        ...patchFns,
+      }),
+    );
 
     act(() => {
       result.current.handlePatchProps({ title: 'A' });
       result.current.handlePatchChildren('按钮');
       result.current.handlePatchEvents({ onClick: [] });
+      result.current.handlePatchEventMeta({ onClick: { enabled: false } });
       result.current.handlePatchStyle({ color: 'red' });
       result.current.handlePatchLogic({ if: '{{true}}' });
       result.current.handlePatchColumns([{ key: 'id' }]);
@@ -51,6 +55,10 @@ describe('useNodePatchDispatch', () => {
     expect(executeShellCommand).toHaveBeenCalledWith('node.patchEvents', {
       treeId: 'tree-card',
       patch: { onClick: [] },
+    });
+    expect(executeShellCommand).toHaveBeenCalledWith('node.patchEventMeta', {
+      treeId: 'tree-card',
+      patch: { onClick: { enabled: false } },
     });
     expect(executeShellCommand).toHaveBeenCalledWith('node.patchStyle', {
       treeId: 'tree-card',
@@ -70,13 +78,15 @@ describe('useNodePatchDispatch', () => {
   it('shell 模式下无选中节点时不分发命令', () => {
     const executeShellCommand = vi.fn();
     const patchFns = createPatchFns();
-    const { result } = renderHook(() => useNodePatchDispatch<MockSchema>({
-      mode: 'shell',
-      selectedNodeId: undefined,
-      executeShellCommand,
-      updateScenarioSchema: vi.fn(),
-      ...patchFns,
-    }));
+    const { result } = renderHook(() =>
+      useNodePatchDispatch<MockSchema>({
+        mode: 'shell',
+        selectedNodeId: undefined,
+        executeShellCommand,
+        updateScenarioSchema: vi.fn(),
+        ...patchFns,
+      }),
+    );
 
     act(() => {
       result.current.handlePatchProps({ title: 'A' });
@@ -93,24 +103,24 @@ describe('useNodePatchDispatch', () => {
     });
     const patchFns = createPatchFns();
 
-    const { result } = renderHook(() => useNodePatchDispatch<MockSchema>({
-      mode: 'scenarios',
-      selectedNodeId: 'tree-card',
-      executeShellCommand,
-      updateScenarioSchema,
-      ...patchFns,
-    }));
+    const { result } = renderHook(() =>
+      useNodePatchDispatch<MockSchema>({
+        mode: 'scenarios',
+        selectedNodeId: 'tree-card',
+        executeShellCommand,
+        updateScenarioSchema,
+        ...patchFns,
+      }),
+    );
 
     act(() => {
       result.current.handlePatchProps({ title: 'B' });
     });
 
     expect(updateScenarioSchema).toHaveBeenCalledTimes(1);
-    expect(patchFns.patchSchemaNodeProps).toHaveBeenCalledWith(
-      { marker: 'init' },
-      'tree-card',
-      { title: 'B' },
-    );
+    expect(patchFns.patchSchemaNodeProps).toHaveBeenCalledWith({ marker: 'init' }, 'tree-card', {
+      title: 'B',
+    });
     expect(executeShellCommand).not.toHaveBeenCalled();
   });
 
@@ -122,13 +132,15 @@ describe('useNodePatchDispatch', () => {
     });
     const patchFns = createPatchFns();
 
-    const { result } = renderHook(() => useNodePatchDispatch<MockSchema>({
-      mode: 'scenarios',
-      selectedNodeId: 'tree-button',
-      executeShellCommand,
-      updateScenarioSchema,
-      ...patchFns,
-    }));
+    const { result } = renderHook(() =>
+      useNodePatchDispatch<MockSchema>({
+        mode: 'scenarios',
+        selectedNodeId: 'tree-button',
+        executeShellCommand,
+        updateScenarioSchema,
+        ...patchFns,
+      }),
+    );
 
     act(() => {
       result.current.handlePatchChildren('新按钮');

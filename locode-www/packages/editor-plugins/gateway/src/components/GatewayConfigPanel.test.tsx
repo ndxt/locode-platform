@@ -76,7 +76,7 @@ describe('GatewayConfigPanel', () => {
 
     expect(screen.getByRole('textbox', { name: 'name' })).toHaveValue('query');
     expect(screen.getByRole('textbox', { name: 'description' })).toHaveValue('原说明');
-    expect(screen.getByRole('checkbox', { name: 'exceptionAsError' })).toBeChecked();
+    expect(screen.getByRole('switch', { name: 'exceptionAsError' })).toBeChecked();
     expect(screen.getByRole('option', { name: '调试日志' })).toBeInTheDocument();
 
     fireEvent.change(screen.getByRole('textbox', { name: 'name' }), {
@@ -437,8 +437,8 @@ describe('GatewayConfigPanel', () => {
 
     render(<Host />);
 
-    expect(screen.queryByRole('checkbox', { name: 'isReturnPageInfo' })).not.toBeInTheDocument();
-    expect(screen.getByRole('checkbox', { name: 'isAppendRequestParams' })).toBeInTheDocument();
+    expect(screen.queryByRole('switch', { name: 'isReturnPageInfo' })).not.toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: 'isAppendRequestParams' })).toBeInTheDocument();
 
     const queryTypeSelect = screen.getByRole('combobox', {
       name: 'queryType',
@@ -452,8 +452,8 @@ describe('GatewayConfigPanel', () => {
 
     fireEvent.change(queryTypeSelect, { target: { value: listValue } });
 
-    expect(screen.getByRole('checkbox', { name: 'isReturnPageInfo' })).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('checkbox', { name: 'isReturnPageInfo' }));
+    expect(screen.getByRole('switch', { name: 'isReturnPageInfo' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('switch', { name: 'isReturnPageInfo' }));
     expect(onUpdateConfig).toHaveBeenLastCalledWith(
       'node-query',
       expect.objectContaining({
@@ -617,28 +617,28 @@ describe('GatewayConfigPanel', () => {
 
     render(<Host />);
 
-    expect(screen.getByRole('checkbox', { name: 'offlineFile' })).toBeInTheDocument();
-    expect(screen.getByRole('checkbox', { name: 'isPaging' })).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: 'offlineFile' })).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: 'isPaging' })).toBeInTheDocument();
     expect(screen.queryByRole('combobox', { name: 'offlineFileFormat' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('checkbox', { name: 'isReturnPageInfo' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('switch', { name: 'isReturnPageInfo' })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('checkbox', { name: 'offlineFile' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'offlineFile' }));
     expect(screen.getByRole('combobox', { name: 'offlineFileFormat' })).toBeInTheDocument();
-    expect(screen.queryByRole('checkbox', { name: 'isPaging' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('switch', { name: 'isPaging' })).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('checkbox', { name: 'offlineFile' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'offlineFile' }));
     expect(screen.queryByRole('combobox', { name: 'offlineFileFormat' })).not.toBeInTheDocument();
-    expect(screen.getByRole('checkbox', { name: 'isPaging' })).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: 'isPaging' })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('checkbox', { name: 'isPaging' }));
-    expect(screen.getByRole('checkbox', { name: 'isReturnPageInfo' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('switch', { name: 'isPaging' }));
+    expect(screen.getByRole('switch', { name: 'isReturnPageInfo' })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('checkbox', { name: 'firstRowAsObject' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'firstRowAsObject' }));
 
     await waitFor(() => {
-      expect(screen.queryByRole('checkbox', { name: 'offlineFile' })).not.toBeInTheDocument();
-      expect(screen.queryByRole('checkbox', { name: 'isPaging' })).not.toBeInTheDocument();
-      expect(screen.queryByRole('checkbox', { name: 'isReturnPageInfo' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('switch', { name: 'offlineFile' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('switch', { name: 'isPaging' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('switch', { name: 'isReturnPageInfo' })).not.toBeInTheDocument();
       expect(onUpdateConfig).toHaveBeenLastCalledWith(
         'node-sql-query',
         expect.objectContaining({
@@ -692,11 +692,11 @@ describe('GatewayConfigPanel', () => {
     render(<Host />);
 
     expect(screen.queryByRole('combobox', { name: 'bodyType' })).not.toBeInTheDocument();
-    expect(screen.queryByLabelText('body-typed-kind')).not.toBeInTheDocument();
+    expect(screen.queryByRole('textbox', { name: 'body' })).not.toBeInTheDocument();
 
     const methodSelect = screen.getByRole('combobox', { name: 'method' }) as HTMLSelectElement;
     const postValue = Array.from(methodSelect.options).find(
-      (option) => option.text === 'post',
+      (option) => option.text.toLowerCase() === 'post' || option.value.endsWith(':post'),
     )?.value;
 
     fireEvent.change(methodSelect, {
@@ -705,12 +705,12 @@ describe('GatewayConfigPanel', () => {
 
     await waitFor(() => {
       expect(screen.getByRole('combobox', { name: 'bodyType' })).toBeInTheDocument();
-      expect(screen.getByLabelText('body-typed-kind')).toBeInTheDocument();
+      expect(screen.getByRole('textbox', { name: 'body' })).toBeInTheDocument();
     });
 
     const bodyTypeSelect = screen.getByRole('combobox', { name: 'bodyType' }) as HTMLSelectElement;
     const fileValue = Array.from(bodyTypeSelect.options).find(
-      (option) => option.text === 'file',
+      (option) => option.text.toLowerCase() === 'file' || option.value.endsWith(':file'),
     )?.value;
     const jsonValue = Array.from(bodyTypeSelect.options).find(
       (option) => option.text === 'json',

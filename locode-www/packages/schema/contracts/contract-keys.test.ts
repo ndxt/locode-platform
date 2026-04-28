@@ -47,4 +47,80 @@ describe('contract-keys snapshot', () => {
     expect(props.type).toBe(entries.find((entry) => entry.key === 'type')?.prop);
     expect(props.loading).toBe(entries.find((entry) => entry.key === 'loading')?.prop);
   });
+
+  it('Table contract exposes setter groups for the grouped setter panel', () => {
+    const table = builtinContractMap.Table;
+    const props = contractPropsToRecord(table.props);
+
+    expect(table.setterGroups?.map((group) => group.key)).toEqual([
+      'basic',
+      'columns',
+      'pagination',
+      'rowSelection',
+      'visual',
+      'sortingScroll',
+      'advanced',
+    ]);
+    expect(table.setterGroups?.find((group) => group.key === 'basic')?.defaultOpen).toBe(true);
+    expect(table.setterGroups?.find((group) => group.key === 'columns')?.defaultOpen).not.toBe(
+      true,
+    );
+    expect(props.dataSource?.setterGroup).toBe('basic');
+    expect(props.loading?.setterGroup).toBe('basic');
+    expect(props.columns?.setterGroup).toBe('columns');
+    expect(props.pagination?.setterGroup).toBe('pagination');
+    expect(props.rowSelection?.setterGroup).toBe('rowSelection');
+    expect(props.bordered?.setterGroup).toBe('visual');
+    expect(props.scroll?.setterGroup).toBe('sortingScroll');
+    expect(props.sticky?.setterGroup).toBe('advanced');
+    expect(props.expandable?.setterGroup).toBe('advanced');
+
+    for (const propName of ['scroll', 'sticky', 'expandable', 'pagination', 'rowSelection']) {
+      const setter = props[propName]?.setter;
+      expect(typeof setter, `Table.${propName} should use object setter config`).toBe('object');
+      expect((setter as { inlineAdvanced?: boolean }).inlineAdvanced).toBe(true);
+    }
+    expect((props.pagination?.setter as { toggleOffValue?: unknown }).toggleOffValue).toBe(false);
+    expect((props.rowSelection?.setter as { toggleOffValue?: unknown }).toggleOffValue).toBeNull();
+  });
+
+  it('Table visible setter props include descriptions for help tooltips', () => {
+    const tableProps = contractPropsToRecord(builtinContractMap.Table.props);
+    const setterProps = [
+      'rowKey',
+      'dataSource',
+      'columns',
+      'loading',
+      'bordered',
+      'size',
+      'showHeader',
+      'rowHoverable',
+      'tableLayout',
+      'virtual',
+      'sortDirections',
+      'showSorterTooltip',
+      'scroll',
+      'sticky',
+      'expandable',
+      'pagination',
+      'rowSelection',
+      'classNames',
+      'styles',
+      'locale',
+      'components',
+      'title',
+      'footer',
+      'summary',
+      'rowClassName',
+      'getPopupContainer',
+      'editable',
+    ];
+
+    for (const propName of setterProps) {
+      expect(
+        tableProps[propName]?.description,
+        `Table.${propName} should have a help description`,
+      ).toBeTruthy();
+    }
+  });
 });

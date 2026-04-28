@@ -20,6 +20,7 @@ import {
   usePublishedFlowSelection,
 } from '../flow-store';
 import { FLOW_NODE_DEFINITION_BY_TYPE, type FlowNodeType } from '../types';
+import { validateFlowDocumentNode } from '../flow-validation';
 
 const NODE_ICONS: Record<FlowNodeType, React.ComponentType<{ size?: number }>> = {
   start: Play,
@@ -68,14 +69,17 @@ export function FlowOutlinePanel({ context }: { context: SidebarTabRenderContext
               ? node.properties.nodeName
               : definition.label;
           const isSelected = selection.kind === 'node' && selection.id === node.id;
+          const validationIssues = validateFlowDocumentNode(node);
           const isOrphan =
             node.type !== 'start' && node.type !== 'end' && !connectedNodeIds.has(node.id);
+          const warningText =
+            validationIssues[0]?.message ?? (isOrphan ? '节点尚未连接到流程' : undefined);
           return (
             <button
               key={node.id}
               type="button"
-              className={`flow-outline__row${isSelected ? ' flow-outline__row--selected' : ''}${isOrphan ? ' flow-outline__row--warning' : ''}`}
-              title={isOrphan ? '节点尚未连接到流程' : label}
+              className={`flow-outline__row${isSelected ? ' flow-outline__row--selected' : ''}${warningText ? ' flow-outline__row--warning' : ''}`}
+              title={warningText ?? label}
               aria-pressed={isSelected}
               onClick={() => requestFlowNodeFocus(fileId, node.id)}
             >
@@ -86,7 +90,7 @@ export function FlowOutlinePanel({ context }: { context: SidebarTabRenderContext
                 <span className="flow-outline__label">{label}</span>
                 <span className="flow-outline__type">{definition.label}</span>
               </span>
-              {isOrphan ? <CircleAlert className="flow-outline__warning" size={13} /> : null}
+              {warningText ? <CircleAlert className="flow-outline__warning" size={13} /> : null}
             </button>
           );
         })}

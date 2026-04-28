@@ -1,35 +1,69 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
-  JsonEditor,
-  type JsonData,
-  type NodeData,
-  type ThemeInput,
-  type UpdateFunction,
-} from 'json-edit-react';
+  Ban,
+  Braces,
+  Brackets,
+  ChevronDown,
+  ChevronRight,
+  Hash,
+  Infinity as InfinityIcon,
+  Link2,
+  Lock,
+  Plus,
+  Table2,
+  ToggleLeft,
+  Trash2,
+  Type,
+} from 'lucide-react';
 import type {
   ContextSchemaSource,
   ContextValueSchema,
   ContextValueSchemaKind,
+  PageSchema,
 } from '@shenbi/schema';
-import { cloneContextValueSchema } from '@shenbi/schema';
+import { cloneContextValueSchema, getContextTypeRefKey } from '@shenbi/schema';
 import { createContextSchemaForKind, normalizeContextFieldName } from '../context-schema-editor';
 import {
-  CONTEXT_SCHEMA_TYPE_OPTIONS,
-  METADATA_OBJECT_TYPE_VALUE,
-  ContextMetadataSchemaPicker,
+  getContextTypeRefDisplayLabel,
+  getContextTypeRefFieldCount,
+  getContextTypeRefKindLabel,
+  splitContextSchemaRefProperties,
+} from '../context-schema-ref-utils';
+import {
   getHostCommandExecute,
-  getSchemaTypePickerValue,
-  type ContextSchemaTypeValue,
+  isContextValueSchema,
+  type HostCommandExecute,
 } from './ContextMetadataSchemaPicker';
+import { createMetadataObjectContextSchema } from './page-context-schema-presets';
+import { SchemaTypePickerPopover } from './SchemaTypePicker';
+import {
+  COMPONENT_TABLE_DATA_TYPE_VALUE,
+  METADATA_OBJECT_TYPE_VALUE,
+  createComponentTableDataSchema,
+  type ContextSchemaTypeValue,
+  getSchemaTypePickerValue,
+} from './schema-type-picker-utils';
 
 type CompactSchemaValue = string | CompactSchemaObject | CompactSchemaValue[];
 interface CompactSchemaObject {
   [key: string]: CompactSchemaValue;
 }
 type CompactPathSegment = string | number;
-interface JsonEditorCustomButton {
-  Element: React.FC<{ nodeData: NodeData }>;
-  onClick: (nodeData: NodeData, event: React.MouseEvent) => void;
+type TreePathSegment = string | typeof ARRAY_ITEM_SEGMENT;
+type TreePath = TreePathSegment[];
+
+interface ValidationResult {
+  valid: boolean;
+  message?: string | undefined;
+}
+
+interface PickerState {
+  path: TreePath | null;
+  title: string;
+  typeValue: ContextSchemaTypeValue;
+  pendingReferenceSchema: ContextValueSchema | null;
+  pendingArrayItemSchema: ContextValueSchema | null;
+  fallbackSource?: ContextSchemaSource | undefined;
 }
 
 const COMPACT_PRIMITIVE_KINDS = new Set<ContextValueSchemaKind>([
@@ -39,49 +73,12 @@ const COMPACT_PRIMITIVE_KINDS = new Set<ContextValueSchemaKind>([
   'any',
   'void',
 ]);
-
-const compactTreeTheme: ThemeInput = {
-  styles: {
-    container: {
-      backgroundColor: 'transparent',
-      color: 'inherit',
-      fontFamily:
-        'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace',
-      fontSize: '11px',
-      lineHeight: 1.45,
-      padding: '4px 4px 4px 18px',
-      minWidth: '0',
-      width: '100%',
-    },
-    collection: {},
-    collectionInner: {},
-    collectionElement: {},
-    dropZone: { borderColor: 'transparent' },
-    property: { color: '#0f62fe', fontWeight: 500 },
-    bracket: { color: '#64748b', fontWeight: 600 },
-    itemCount: { color: '#94a3b8', fontSize: '10px' },
-    string: { color: '#2563eb' },
-    number: { color: '#7c3aed' },
-    boolean: { color: '#047857' },
-    null: { color: '#dc2626' },
-    input: {
-      backgroundColor: 'var(--color-bg-sidebar, #fff)',
-      border: '1px solid var(--color-border-ide, #d8dee9)',
-      borderRadius: 4,
-      color: 'inherit',
-      fontSize: '11px',
-    },
-    inputHighlight: { backgroundColor: 'rgba(15, 98, 254, 0.12)' },
-    error: { color: '#dc2626', fontSize: '10px', fontWeight: 500 },
-    iconCollection: { color: '#64748b' },
-    iconEdit: { color: '#64748b' },
-    iconDelete: { color: '#dc2626' },
-    iconAdd: { color: '#0f62fe' },
-    iconCopy: { color: '#64748b' },
-    iconOk: { color: '#047857' },
-    iconCancel: { color: '#dc2626' },
-  },
-};
+const ARRAY_ITEM_SEGMENT = '__array_item__';
+const emptySchema: ContextValueSchema = { kind: 'any' };
+const fieldInputClass =
+  'h-[24px] min-w-0 rounded border border-border-ide bg-bg-sidebar px-2 text-[11px] leading-4 outline-none focus:border-primary';
+const fieldNameInputClass =
+  'h-[24px] min-w-0 rounded border border-transparent bg-transparent px-2 text-[11px] leading-4 outline-none transition-colors hover:border-border-ide hover:bg-bg-panel focus:border-primary focus:bg-bg-panel group-hover/schema-row:border-border-ide/80 group-hover/schema-row:bg-bg-panel';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -91,31 +88,20 @@ function isCompactPrimitiveKind(value: unknown): value is ContextValueSchemaKind
   return typeof value === 'string' && COMPACT_PRIMITIVE_KINDS.has(value as ContextValueSchemaKind);
 }
 
-function pathToId(path: readonly CompactPathSegment[]): string {
-  if (path.length === 0) {
-    return 'root';
-  }
-  return path.map((segment) => String(segment).replace(/[^a-zA-Z0-9_]/g, '_')).join('__');
-}
-
-function formatCompactPath(path: readonly CompactPathSegment[]): string {
-  if (path.length === 0) {
-    return 'root';
-  }
-  return path.map((segment) => (typeof segment === 'number' ? 'item' : segment)).join('.');
-}
-
-function createManualSource(id: string, fallback?: ContextSchemaSource): ContextSchemaSource {
-  return fallback ?? { type: 'manual', id };
-}
-
-function cloneMetadata(schema: ContextValueSchema | undefined): Partial<ContextValueSchema> {
+function cloneMetadata(
+  schema: ContextValueSchema | undefined,
+  options: { preserveTypeRef?: boolean } = {},
+): Partial<ContextValueSchema> {
   if (!schema) {
     return {};
   }
+  const preserveTypeRef = options.preserveTypeRef !== false;
   return {
     ...(schema.description ? { description: schema.description } : {}),
     ...(schema.source ? { source: { ...schema.source } } : {}),
+    ...(preserveTypeRef && schema.typeRef
+      ? { typeRef: cloneContextValueSchema(schema).typeRef }
+      : {}),
     ...(schema.required !== undefined ? { required: schema.required } : {}),
     ...(schema.allowUnknownChildren !== undefined
       ? { allowUnknownChildren: schema.allowUnknownChildren }
@@ -127,12 +113,16 @@ function cloneMetadata(schema: ContextValueSchema | undefined): Partial<ContextV
   };
 }
 
+function createManualSource(id: string, fallback?: ContextSchemaSource): ContextSchemaSource {
+  return fallback ?? { type: 'manual', id };
+}
+
 function createSchemaForCompactKind(
   kind: ContextValueSchemaKind,
   previous: ContextValueSchema | undefined,
   source: ContextSchemaSource | undefined,
 ): ContextValueSchema {
-  const metadata = cloneMetadata(previous);
+  const metadata = cloneMetadata(previous, { preserveTypeRef: false });
   const schemaSource = metadata.source ?? source;
   if (kind === 'object') {
     return {
@@ -225,514 +215,1110 @@ export function compactTreeToContextSchema(
   return createSchemaForCompactKind('any', previous, previous?.source ?? source);
 }
 
-interface ValidationResult {
-  valid: boolean;
-  message?: string | undefined;
-}
-
-export function validateCompactSchemaTree(value: JsonData): ValidationResult {
+export function validateCompactSchemaTree(value: unknown): ValidationResult {
   return validateCompactSchemaValue(value, []);
 }
 
 function validateCompactSchemaValue(value: unknown, path: CompactPathSegment[]): ValidationResult {
   if (Array.isArray(value)) {
     if (value.length !== 1) {
-      return { valid: false, message: 'Array schema must keep exactly one item descriptor.' };
+      return { valid: false, message: '数组 Schema 只能保留一个元素描述。' };
     }
     return validateCompactSchemaValue(value[0], [...path, 0]);
   }
 
   if (isRecord(value)) {
-    const seen = new Set<string>();
     for (const [key, child] of Object.entries(value)) {
-      const normalized = normalizeContextFieldName(key);
-      if (!normalized || normalized !== key) {
-        return { valid: false, message: 'Field names may only use letters, numbers, and _.' };
+      if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(key)) {
+        return { valid: false, message: `字段名 ${key} 非法。` };
       }
-      if (seen.has(normalized)) {
-        return { valid: false, message: `Duplicate field name: ${normalized}` };
-      }
-      seen.add(normalized);
-      const childResult = validateCompactSchemaValue(child, [...path, key]);
-      if (!childResult.valid) {
-        return childResult;
+      const result = validateCompactSchemaValue(child, [...path, key]);
+      if (!result.valid) {
+        return result;
       }
     }
     return { valid: true };
   }
 
-  if (!isCompactPrimitiveKind(value)) {
-    return {
-      valid: false,
-      message: 'Primitive schema values must be string, number, boolean, any, or void.',
-    };
+  if (isCompactPrimitiveKind(value)) {
+    return { valid: true };
   }
 
-  return { valid: true };
+  return { valid: false, message: '字段类型无效。' };
 }
 
-function isArrayDescriptorPath(path: readonly CompactPathSegment[]): boolean {
-  return typeof path[path.length - 1] === 'number';
+function pathToDomId(path: readonly TreePathSegment[]): string {
+  if (path.length === 0) {
+    return 'root';
+  }
+  return path
+    .map((segment) => (segment === ARRAY_ITEM_SEGMENT ? 'item' : segment))
+    .map((segment) => segment.replace(/[^a-zA-Z0-9_]/g, '_'))
+    .join('__');
 }
 
-function isFieldPath(path: readonly CompactPathSegment[]): boolean {
-  const last = path[path.length - 1];
-  return path.length > 0 && typeof last === 'string';
+function getSchemaKindLabel(schema: ContextValueSchema): string {
+  if (schema.typeRef) {
+    return `Ref:${schema.typeRef.label ?? schema.typeRef.id}`;
+  }
+  if (schema.customType === COMPONENT_TABLE_DATA_TYPE_VALUE) {
+    return '表格数据';
+  }
+  switch (schema.kind) {
+    case 'string':
+      return 'string';
+    case 'number':
+      return 'number';
+    case 'boolean':
+      return 'boolean';
+    case 'object':
+      return schema.typeRef ? 'Object (本地扩展)' : 'Object (本地)';
+    case 'array':
+      return `Array<${schema.items ? getSchemaKindLabel(schema.items) : 'any'}>`;
+    case 'void':
+      return 'null';
+    default:
+      return 'any';
+  }
 }
 
-function getSchemaAtCompactPath(
-  schema: ContextValueSchema | undefined,
-  path: readonly CompactPathSegment[],
+function getSchemaIconTone(schema: ContextValueSchema): string {
+  if (schema.typeRef) {
+    return 'text-primary';
+  }
+  if (schema.customType === COMPONENT_TABLE_DATA_TYPE_VALUE) {
+    return 'text-cyan-600 dark:text-cyan-400';
+  }
+  switch (schema.kind) {
+    case 'string':
+      return 'text-slate-500 dark:text-slate-300';
+    case 'number':
+      return 'text-blue-500';
+    case 'boolean':
+      return 'text-blue-500';
+    case 'object':
+      return 'text-emerald-600 dark:text-emerald-400';
+    case 'array':
+      return 'text-violet-500';
+    case 'void':
+      return 'text-text-secondary';
+    default:
+      return 'text-orange-500';
+  }
+}
+
+function SchemaKindIcon({
+  schema,
+  className = '',
+}: {
+  schema: ContextValueSchema;
+  className?: string | undefined;
+}) {
+  const iconClassName = `h-3 w-3 shrink-0 ${getSchemaIconTone(schema)} ${className}`;
+  if (schema.typeRef) {
+    return <Link2 className={iconClassName} strokeWidth={1.9} />;
+  }
+  if (schema.customType === COMPONENT_TABLE_DATA_TYPE_VALUE) {
+    return <Table2 className={iconClassName} strokeWidth={1.9} />;
+  }
+  switch (schema.kind) {
+    case 'string':
+      return <Type className={iconClassName} strokeWidth={1.9} />;
+    case 'number':
+      return <Hash className={iconClassName} strokeWidth={1.9} />;
+    case 'boolean':
+      return <ToggleLeft className={iconClassName} strokeWidth={1.9} />;
+    case 'object':
+      return <Braces className={iconClassName} strokeWidth={1.9} />;
+    case 'array':
+      return <Brackets className={iconClassName} strokeWidth={1.9} />;
+    case 'void':
+      return <Ban className={iconClassName} strokeWidth={1.9} />;
+    default:
+      return <InfinityIcon className={iconClassName} strokeWidth={1.9} />;
+  }
+}
+
+function isExpandableSchema(
+  schema: ContextValueSchema,
+  resolvedSchema?: ContextValueSchema,
+): boolean {
+  const effectiveSchema = schema.typeRef && resolvedSchema ? resolvedSchema : schema;
+  if (schema.typeRef && schema.kind === 'object') {
+    return true;
+  }
+  return effectiveSchema.kind === 'object' || effectiveSchema.kind === 'array';
+}
+
+function getSchemaAtPath(
+  schema: ContextValueSchema,
+  path: readonly TreePathSegment[],
 ): ContextValueSchema | undefined {
-  let current = schema;
+  let current: ContextValueSchema | undefined = schema;
   for (const segment of path) {
     if (!current) {
       return undefined;
     }
-    if (typeof segment === 'number') {
+    if (segment === ARRAY_ITEM_SEGMENT) {
       current = current.kind === 'array' ? current.items : undefined;
-    } else {
-      current = current.kind === 'object' ? current.properties?.[segment] : undefined;
+      continue;
     }
+    current = current.kind === 'object' ? current.properties?.[segment] : undefined;
   }
   return current;
 }
 
-function updateSchemaAtCompactPath(
-  schema: ContextValueSchema,
-  path: readonly CompactPathSegment[],
+function updateSchemaAtPath(
+  schema: ContextValueSchema | undefined,
+  path: readonly TreePathSegment[],
   updater: (current: ContextValueSchema | undefined) => ContextValueSchema,
 ): ContextValueSchema {
   if (path.length === 0) {
     return updater(schema);
   }
-
-  const head = path[0]!;
-  const tail = path.slice(1);
-  if (typeof head === 'number') {
-    const arraySchema =
-      schema.kind === 'array'
-        ? cloneContextValueSchema(schema)
-        : createContextSchemaForKind('array');
+  const [head, ...tail] = path;
+  if (head === undefined) {
+    return schema ?? updater(undefined);
+  }
+  if (!schema) {
+    if (head === ARRAY_ITEM_SEGMENT) {
+      return {
+        kind: 'array',
+        items: updateSchemaAtPath(undefined, tail, updater),
+      };
+    }
     return {
-      ...arraySchema,
-      kind: 'array',
-      items: updateSchemaAtCompactPath(arraySchema.items ?? { kind: 'any' }, tail, updater),
+      kind: 'object',
+      properties: {
+        [head]: updateSchemaAtPath(undefined, tail, updater),
+      },
+    };
+  }
+  if (head === ARRAY_ITEM_SEGMENT) {
+    if (schema.kind !== 'array') {
+      return schema;
+    }
+    return {
+      ...schema,
+      items: updateSchemaAtPath(schema.items ?? { kind: 'any' }, tail, updater),
+    };
+  }
+  if (schema.kind !== 'object') {
+    return schema;
+  }
+  return {
+    ...schema,
+    properties: {
+      ...(schema.properties ?? {}),
+      [head]: updateSchemaAtPath(schema.properties?.[head], tail, updater),
+    },
+  };
+}
+
+function deleteSchemaAtPath(
+  schema: ContextValueSchema,
+  path: readonly TreePathSegment[],
+): ContextValueSchema {
+  if (path.length === 0) {
+    return schema;
+  }
+  const [head, ...tail] = path;
+  if (head === undefined) {
+    return schema;
+  }
+  if (head === ARRAY_ITEM_SEGMENT) {
+    if (schema.kind !== 'array') {
+      return schema;
+    }
+    if (tail.length === 0) {
+      return {
+        ...schema,
+        items: { kind: 'any', ...(schema.source ? { source: { ...schema.source } } : {}) },
+      };
+    }
+    return {
+      ...schema,
+      items: deleteSchemaAtPath(schema.items ?? { kind: 'any' }, tail),
+    };
+  }
+  if (schema.kind !== 'object') {
+    return schema;
+  }
+  if (tail.length === 0) {
+    const properties = { ...(schema.properties ?? {}) };
+    delete properties[head];
+    return {
+      ...schema,
+      properties,
+    };
+  }
+  return {
+    ...schema,
+    properties: {
+      ...(schema.properties ?? {}),
+      [head]: deleteSchemaAtPath(schema.properties?.[head] ?? emptySchema, tail),
+    },
+  };
+}
+
+function renameObjectPropertyAtPath(
+  schema: ContextValueSchema,
+  path: readonly TreePathSegment[],
+  nextName: string,
+): ContextValueSchema {
+  if (path.length === 0) {
+    return schema;
+  }
+  const parentPath = path.slice(0, -1);
+  const currentKey = path[path.length - 1];
+  if (currentKey === undefined) {
+    return schema;
+  }
+  if (currentKey === ARRAY_ITEM_SEGMENT) {
+    return schema;
+  }
+  const parentSchema = getSchemaAtPath(schema, parentPath);
+  if (parentSchema?.kind !== 'object') {
+    return schema;
+  }
+  const normalized = normalizeContextFieldName(nextName);
+  if (!normalized || normalized === currentKey || parentSchema.properties?.[normalized]) {
+    return schema;
+  }
+  const properties = { ...(parentSchema.properties ?? {}) };
+  const currentValue = properties[currentKey];
+  delete properties[currentKey];
+  if (currentValue) {
+    properties[normalized] = currentValue;
+  }
+  return updateSchemaAtPath(schema, parentPath, () => ({
+    ...parentSchema,
+    properties,
+  }));
+}
+
+function addObjectPropertyAtPath(
+  schema: ContextValueSchema,
+  path: readonly TreePathSegment[],
+  key: string,
+  value: ContextValueSchema,
+): ContextValueSchema {
+  const parentSchema = getSchemaAtPath(schema, path);
+  if (parentSchema?.kind !== 'object') {
+    return schema;
+  }
+  return updateSchemaAtPath(schema, path, () => ({
+    ...parentSchema,
+    properties: {
+      ...(parentSchema.properties ?? {}),
+      [key]: value,
+    },
+  }));
+}
+
+function getEditableSource(
+  currentSchema: ContextValueSchema | undefined,
+  fallbackSource?: ContextSchemaSource,
+): ContextSchemaSource | undefined {
+  if (currentSchema?.source?.type === 'manual') {
+    return { ...currentSchema.source };
+  }
+  if (fallbackSource) {
+    return { ...fallbackSource };
+  }
+  return undefined;
+}
+
+function coerceSchemaKind(
+  currentSchema: ContextValueSchema | undefined,
+  kind: ContextValueSchemaKind,
+  fallbackSource?: ContextSchemaSource,
+): ContextValueSchema {
+  const nextSchema = createContextSchemaForKind(
+    kind,
+    getEditableSource(currentSchema, fallbackSource),
+  );
+  return {
+    ...nextSchema,
+    ...(currentSchema?.required !== undefined ? { required: currentSchema.required } : {}),
+    ...(currentSchema?.description ? { description: currentSchema.description } : {}),
+    ...(currentSchema?.nullable !== undefined ? { nullable: currentSchema.nullable } : {}),
+  };
+}
+
+function mergeLocalObjectExtensions(
+  currentSchema: ContextValueSchema | undefined,
+  nextSchema: ContextValueSchema,
+): ContextValueSchema {
+  if (currentSchema?.kind !== 'object' || nextSchema.kind !== 'object') {
+    return nextSchema;
+  }
+  const nextProperties = { ...(nextSchema.properties ?? {}) };
+  for (const [key, child] of Object.entries(currentSchema.properties ?? {})) {
+    if (!(key in nextProperties)) {
+      nextProperties[key] = cloneContextValueSchema(child);
+    }
+  }
+  return {
+    ...nextSchema,
+    properties: nextProperties,
+  };
+}
+
+function applyPickedSchema(
+  currentSchema: ContextValueSchema | undefined,
+  pickerState: PickerState,
+): ContextValueSchema {
+  if (pickerState.typeValue === COMPONENT_TABLE_DATA_TYPE_VALUE) {
+    return {
+      ...createComponentTableDataSchema(pickerState.fallbackSource?.id ?? 'tableData'),
+      ...(pickerState.fallbackSource ? { source: { ...pickerState.fallbackSource } } : {}),
+      ...(currentSchema?.required !== undefined ? { required: currentSchema.required } : {}),
+      ...(currentSchema?.description ? { description: currentSchema.description } : {}),
     };
   }
 
-  const objectSchema =
-    schema.kind === 'object'
-      ? cloneContextValueSchema(schema)
-      : createContextSchemaForKind('object');
+  if (pickerState.typeValue !== METADATA_OBJECT_TYPE_VALUE) {
+    const nextSchema = coerceSchemaKind(
+      currentSchema,
+      pickerState.typeValue as ContextValueSchemaKind,
+      pickerState.fallbackSource,
+    );
+    if (pickerState.typeValue === 'array') {
+      return {
+        ...nextSchema,
+        kind: 'array',
+        items:
+          pickerState.pendingArrayItemSchema ??
+          (currentSchema?.kind === 'array' && currentSchema.items
+            ? cloneContextValueSchema(currentSchema.items)
+            : { kind: 'any', source: pickerState.fallbackSource }),
+      };
+    }
+    return nextSchema;
+  }
+  if (!pickerState.pendingReferenceSchema) {
+    return currentSchema ? cloneContextValueSchema(currentSchema) : { kind: 'any' };
+  }
+  const nextSchema = mergeLocalObjectExtensions(
+    currentSchema,
+    cloneContextValueSchema(pickerState.pendingReferenceSchema),
+  );
+  const editableSource = getEditableSource(currentSchema, pickerState.fallbackSource);
   return {
-    ...objectSchema,
-    kind: 'object',
-    properties: {
-      ...(objectSchema.properties ?? {}),
-      [head]: updateSchemaAtCompactPath(
-        objectSchema.properties?.[head] ?? { kind: 'any' },
-        tail,
-        updater,
-      ),
-    },
+    ...nextSchema,
+    ...(editableSource ? { source: editableSource } : {}),
+    ...(currentSchema?.required !== undefined ? { required: currentSchema.required } : {}),
   };
+}
+
+async function resolveLatestTypeRefSchema(
+  schema: ContextValueSchema,
+  executeCommand: HostCommandExecute | undefined,
+): Promise<ContextValueSchema | null> {
+  if (!schema.typeRef || !executeCommand) {
+    return null;
+  }
+  if (schema.typeRef.kind === 'metadata-table') {
+    const result = await executeCommand('locode.database.getMetadataTableSchema', {
+      tableId: schema.typeRef.id,
+    });
+    if (!isContextValueSchema(result)) {
+      return null;
+    }
+    if (schema.typeRef.fields?.length) {
+      return createMetadataObjectContextSchema(result, schema.typeRef.fields);
+    }
+    return {
+      ...cloneContextValueSchema(result),
+      ...(schema.source ? { source: { ...schema.source } } : {}),
+      typeRef: { ...schema.typeRef },
+    };
+  }
+  if (schema.typeRef.kind === 'gateway-input' || schema.typeRef.kind === 'gateway-output') {
+    const result = await executeCommand('locode.schema.resolveGatewaySchema', {
+      fileId: schema.typeRef.id,
+    });
+    if (!result || typeof result !== 'object') {
+      return null;
+    }
+    const gatewayResult = result as {
+      fileId?: string | undefined;
+      fileName?: string | undefined;
+      inputSchema?: Record<string, ContextValueSchema> | undefined;
+      outputSchema?: ContextValueSchema | undefined;
+    };
+    if (schema.typeRef.kind === 'gateway-input') {
+      return {
+        kind: 'object',
+        properties: Object.fromEntries(
+          Object.entries(gatewayResult.inputSchema ?? {}).map(([key, value]) => [
+            key,
+            cloneContextValueSchema(value),
+          ]),
+        ),
+        ...(schema.source ? { source: { ...schema.source } } : {}),
+        typeRef: { ...schema.typeRef },
+      };
+    }
+    if (gatewayResult.outputSchema) {
+      return {
+        ...cloneContextValueSchema(gatewayResult.outputSchema),
+        ...(schema.source ? { source: { ...schema.source } } : {}),
+        typeRef: { ...schema.typeRef },
+      };
+    }
+  }
+  return null;
+}
+
+function useResolvedTypeRefSchema(
+  schema: ContextValueSchema,
+  executeCommand: HostCommandExecute | undefined,
+): {
+  resolvedSchema?: ContextValueSchema | undefined;
+  previewStatus: 'live' | 'snapshot';
+} {
+  const [resolvedSchema, setResolvedSchema] = useState<ContextValueSchema | undefined>(undefined);
+  const [previewStatus, setPreviewStatus] = useState<'live' | 'snapshot'>('snapshot');
+  const typeRefKey = schema.typeRef ? getContextTypeRefKey(schema.typeRef) : '';
+
+  useEffect(() => {
+    if (!schema.typeRef) {
+      setResolvedSchema(undefined);
+      setPreviewStatus('live');
+      return undefined;
+    }
+
+    let cancelled = false;
+    setPreviewStatus('snapshot');
+    setResolvedSchema(undefined);
+    void resolveLatestTypeRefSchema(schema, executeCommand)
+      .then((resolved) => {
+        if (cancelled) {
+          return;
+        }
+        if (resolved) {
+          setResolvedSchema(resolved);
+          setPreviewStatus('live');
+        } else {
+          setPreviewStatus('snapshot');
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setPreviewStatus('snapshot');
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [executeCommand, schema.kind, typeRefKey]);
+
+  return { resolvedSchema, previewStatus };
+}
+
+function buildPickerTitle(options: {
+  isRoot: boolean;
+  label: string;
+  isArrayItem?: boolean | undefined;
+}): string {
+  if (options.isRoot) {
+    return '设置对象类型';
+  }
+  if (options.isArrayItem) {
+    return `设置字段「${options.label}」的数组元素类型`;
+  }
+  return `设置字段「${options.label}」的类型`;
+}
+
+function TreeTypeButton({
+  schema,
+  disabled,
+  onClick,
+  testId,
+  previewStatus,
+}: {
+  schema: ContextValueSchema;
+  disabled?: boolean | undefined;
+  onClick?: (() => void) | undefined;
+  testId?: string | undefined;
+  previewStatus?: 'live' | 'snapshot' | undefined;
+}) {
+  if (schema.typeRef) {
+    return (
+      <button
+        type="button"
+        data-testid={testId}
+        disabled={disabled}
+        onClick={onClick}
+        className={[
+          'inline-flex max-w-full items-center gap-1 rounded border px-2 py-0.5 text-[10px] leading-4',
+          disabled
+            ? 'cursor-default border-border-ide/60 bg-bg-sidebar/30 text-text-secondary'
+            : 'border-primary/20 bg-primary/8 text-primary hover:bg-primary/12',
+        ].join(' ')}
+      >
+        <SchemaKindIcon schema={schema} />
+        <span className="shrink-0 rounded bg-primary/12 px-1 text-[10px]">全局类型</span>
+        <span className="truncate">{getContextTypeRefDisplayLabel(schema)}</span>
+        {previewStatus === 'snapshot' ? (
+          <span className="shrink-0 text-text-secondary">快照</span>
+        ) : null}
+      </button>
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      data-testid={testId}
+      disabled={disabled}
+      onClick={onClick}
+      className={[
+        'inline-flex items-center gap-1 rounded px-2 py-0.5 text-[10px] leading-4',
+        disabled
+          ? 'cursor-default bg-text-primary/5 text-text-secondary'
+          : 'bg-primary/8 text-primary hover:bg-primary/12 hover:text-primary',
+      ].join(' ')}
+    >
+      <SchemaKindIcon schema={schema} />
+      {getSchemaKindLabel(schema)}
+    </button>
+  );
+}
+
+function TreeNodeRow({
+  depth,
+  label,
+  schema,
+  schemaId,
+  expanded,
+  expandable,
+  onToggle,
+  editableName,
+  onNameChange,
+  readOnlySource,
+  isRoot,
+  previewStatus,
+  onTypeClick,
+  onRequiredToggle,
+  onDelete,
+  onAddField,
+}: {
+  depth: number;
+  label: string;
+  schema: ContextValueSchema;
+  schemaId: string;
+  expanded: boolean;
+  expandable: boolean;
+  onToggle: (() => void) | undefined;
+  editableName: boolean;
+  onNameChange: ((value: string) => void) | undefined;
+  readOnlySource: boolean;
+  isRoot: boolean;
+  previewStatus?: 'live' | 'snapshot' | undefined;
+  onTypeClick: (() => void) | undefined;
+  onRequiredToggle: (() => void) | undefined;
+  onDelete: (() => void) | undefined;
+  onAddField: (() => void) | undefined;
+}) {
+  return (
+    <div
+      className="group/schema-row relative flex min-h-[30px] items-center gap-1.5 rounded-sm px-2 py-1 transition-colors hover:bg-primary/8"
+      style={{ paddingLeft: `${depth * 16 + 6}px` }}
+    >
+      {depth > 0 ? (
+        <span
+          className="pointer-events-none absolute bottom-0 top-0 border-l border-border-ide/60"
+          style={{ left: `${depth * 16 + 14}px` }}
+        />
+      ) : null}
+      {expandable ? (
+        <button
+          type="button"
+          onClick={onToggle}
+          className="relative z-10 shrink-0 rounded bg-bg-panel p-0.5 text-text-secondary hover:bg-text-primary/5"
+          aria-label={expanded ? '折叠' : '展开'}
+        >
+          {expanded ? <ChevronDown size={12} /> : <ChevronRight size={12} />}
+        </button>
+      ) : (
+        <span className="relative z-10 w-[17px] shrink-0" />
+      )}
+
+      <SchemaKindIcon schema={schema} className="relative z-10" />
+
+      {editableName ? (
+        <input
+          data-testid={`page-schema-field-name-${schemaId}`}
+          value={label}
+          onChange={(event) => onNameChange?.(event.target.value)}
+          className={`${fieldNameInputClass} relative z-10 flex-1 font-mono`}
+        />
+      ) : (
+        <span
+          className={`min-w-0 flex-1 truncate font-mono text-[11px] ${
+            isRoot ? 'font-medium text-text-primary' : 'text-text-primary'
+          }`}
+          title={label}
+        >
+          {label}
+        </span>
+      )}
+
+      {readOnlySource ? (
+        <span className="shrink-0 rounded bg-text-primary/5 px-1.5 py-0.5 text-[10px] text-text-secondary">
+          <span className="inline-flex items-center gap-1">
+            <Lock size={10} />
+            来源只读
+          </span>
+        </span>
+      ) : null}
+
+      <TreeTypeButton
+        schema={schema}
+        disabled={!onTypeClick}
+        onClick={onTypeClick}
+        testId={`page-schema-type-${schemaId}`}
+        previewStatus={previewStatus}
+      />
+
+      {!isRoot && onRequiredToggle ? (
+        <button
+          type="button"
+          data-testid={`page-schema-required-${schemaId}`}
+          onClick={onRequiredToggle}
+          className={[
+            'shrink-0 rounded border px-1.5 py-0.5 text-[10px] leading-4',
+            schema.required
+              ? 'border-danger/20 bg-danger/8 text-danger'
+              : 'border-border-ide/70 bg-bg-sidebar/40 text-text-secondary',
+          ].join(' ')}
+        >
+          必填
+        </button>
+      ) : schema.required ? (
+        <span className="shrink-0 rounded border border-danger/20 bg-danger/8 px-1.5 py-0.5 text-[10px] text-danger">
+          必填
+        </span>
+      ) : null}
+
+      {onAddField ? (
+        <button
+          type="button"
+          title="添加字段"
+          data-testid={`page-schema-add-field-${schemaId}`}
+          onClick={onAddField}
+          className="shrink-0 rounded p-1 text-text-secondary opacity-0 transition-opacity hover:bg-text-primary/5 hover:text-text-primary group-hover/schema-row:opacity-100"
+        >
+          <Plus size={12} />
+        </button>
+      ) : null}
+
+      {onDelete ? (
+        <button
+          type="button"
+          data-testid={`page-schema-delete-${schemaId}`}
+          onClick={onDelete}
+          className="shrink-0 rounded p-1 text-text-secondary opacity-0 transition-opacity hover:bg-danger/8 hover:text-danger group-hover/schema-row:opacity-100"
+        >
+          <Trash2 size={12} />
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+function SchemaTreeNode({
+  rootSchema,
+  schema,
+  label,
+  depth,
+  path,
+  fallbackSource,
+  executeCommand,
+  pluginContext,
+  pageSchema,
+  onChange,
+  onOpenPicker,
+  readOnlySource = false,
+  parentLabelForArrayItem,
+}: {
+  rootSchema: ContextValueSchema;
+  schema: ContextValueSchema;
+  label: string;
+  depth: number;
+  path: TreePath;
+  fallbackSource?: ContextSchemaSource | undefined;
+  executeCommand?: HostCommandExecute | undefined;
+  pluginContext?: unknown;
+  pageSchema?: PageSchema | undefined;
+  onChange: (nextSchema: ContextValueSchema) => void;
+  onOpenPicker: (
+    path: TreePath,
+    currentSchema: ContextValueSchema,
+    title: string,
+    fallbackSource?: ContextSchemaSource | undefined,
+  ) => void;
+  readOnlySource?: boolean | undefined;
+  parentLabelForArrayItem?: string | undefined;
+}) {
+  const { resolvedSchema, previewStatus } = useResolvedTypeRefSchema(schema, executeCommand);
+  const schemaId = pathToDomId(path);
+  const isRoot = path.length === 0;
+  const [expanded, setExpanded] = useState(
+    () => isRoot || (schema.kind === 'object' && !schema.typeRef),
+  );
+  const [newFieldName, setNewFieldName] = useState('');
+
+  useEffect(() => {
+    if (!isExpandableSchema(schema, resolvedSchema)) {
+      return;
+    }
+    if (schema.typeRef && !isRoot) {
+      return;
+    }
+    setExpanded(true);
+  }, [isRoot, resolvedSchema, schema.kind, schema.typeRef]);
+
+  const childRows = useMemo(() => {
+    if (schema.typeRef && schema.kind === 'object') {
+      const { refEntries, extensionEntries } = splitContextSchemaRefProperties(
+        schema,
+        resolvedSchema,
+      );
+      return [
+        ...refEntries.map(([key, child]) => ({
+          key,
+          schema: child,
+          path: [...path, key] as TreePath,
+          readOnlySource: true,
+        })),
+        ...extensionEntries.map(([key, child]) => ({
+          key,
+          schema: child,
+          path: [...path, key] as TreePath,
+          readOnlySource: false,
+        })),
+      ];
+    }
+    if (schema.kind === 'object') {
+      return Object.entries(schema.properties ?? {}).map(([key, child]) => ({
+        key,
+        schema: child,
+        path: [...path, key] as TreePath,
+        readOnlySource: false,
+      }));
+    }
+    if (schema.kind === 'array') {
+      return [
+        {
+          key: '数组元素',
+          schema: schema.items ?? { kind: 'any' as const },
+          path: [...path, ARRAY_ITEM_SEGMENT] as TreePath,
+          readOnlySource: false,
+        },
+      ];
+    }
+    return [];
+  }, [path, resolvedSchema, schema]);
+
+  const expandable = isExpandableSchema(schema, resolvedSchema) && childRows.length > 0;
+  const canAddField = !readOnlySource && schema.kind === 'object';
+  const addFieldDisabled =
+    !newFieldName.trim() ||
+    Boolean(schema.properties?.[normalizeContextFieldName(newFieldName.trim())]);
+
+  const handleTypeClick = readOnlySource
+    ? undefined
+    : () =>
+        onOpenPicker(
+          path,
+          schema,
+          buildPickerTitle({
+            isRoot,
+            label: parentLabelForArrayItem ?? label,
+            isArrayItem: path[path.length - 1] === ARRAY_ITEM_SEGMENT,
+          }),
+          fallbackSource,
+        );
+
+  const handleRename = readOnlySource
+    ? undefined
+    : (nextName: string) => {
+        const normalized = normalizeContextFieldName(nextName);
+        if (!normalized || normalized === label) {
+          return;
+        }
+        onChange(renameObjectPropertyAtPath(rootSchema, path, normalized));
+      };
+
+  const handleRequiredToggle =
+    readOnlySource || isRoot
+      ? undefined
+      : () => {
+          onChange(
+            updateSchemaAtPath(rootSchema, path, (current) => ({
+              ...(current ? cloneContextValueSchema(current) : { kind: 'any' as const }),
+              required: !current?.required,
+            })),
+          );
+        };
+
+  const handleDelete =
+    readOnlySource || isRoot ? undefined : () => onChange(deleteSchemaAtPath(rootSchema, path));
+  const handleAddFieldButton = canAddField ? () => setExpanded(true) : undefined;
+  const handleAddField = () => {
+    const key = normalizeContextFieldName(newFieldName.trim());
+    if (!key || schema.properties?.[key]) {
+      return;
+    }
+    onChange(
+      addObjectPropertyAtPath(
+        rootSchema,
+        path,
+        key,
+        createContextSchemaForKind('any', createManualSource(key)),
+      ),
+    );
+    setNewFieldName('');
+    setExpanded(true);
+  };
+
+  return (
+    <div className="flex flex-col">
+      <TreeNodeRow
+        depth={depth}
+        label={label}
+        schema={schema}
+        schemaId={schemaId}
+        expanded={expanded}
+        expandable={expandable}
+        onToggle={expandable ? () => setExpanded((current) => !current) : undefined}
+        editableName={!isRoot && !readOnlySource && path[path.length - 1] !== ARRAY_ITEM_SEGMENT}
+        onNameChange={handleRename}
+        readOnlySource={readOnlySource}
+        isRoot={isRoot}
+        previewStatus={schema.typeRef ? previewStatus : undefined}
+        onTypeClick={handleTypeClick}
+        onRequiredToggle={handleRequiredToggle}
+        onDelete={handleDelete}
+        onAddField={handleAddFieldButton}
+      />
+
+      {schema.typeRef ? (
+        <div
+          className="pb-1 text-[10px] text-text-secondary"
+          style={{ paddingLeft: `${depth * 16 + 31}px` }}
+        >
+          <span className="inline-flex items-center gap-1">
+            <Link2 size={10} />
+            <span>{getContextTypeRefKindLabel(schema.typeRef)}</span>
+            <span>·</span>
+            <span>{getContextTypeRefDisplayLabel(schema)}</span>
+            <span>·</span>
+            <span>{getContextTypeRefFieldCount(schema, resolvedSchema)} 个字段</span>
+            {previewStatus === 'snapshot' ? <span>· 快照</span> : null}
+          </span>
+        </div>
+      ) : null}
+
+      {expanded ? (
+        <div className="flex flex-col">
+          {childRows.map((child) => (
+            <SchemaTreeNode
+              key={`${schemaId}-${child.key}-${child.readOnlySource ? 'source' : 'local'}`}
+              rootSchema={rootSchema}
+              schema={child.schema}
+              label={child.key}
+              depth={depth + 1}
+              path={child.path}
+              fallbackSource={createManualSource(
+                child.path[child.path.length - 1] === ARRAY_ITEM_SEGMENT ? label : child.key,
+                child.schema.source,
+              )}
+              executeCommand={executeCommand}
+              pluginContext={pluginContext}
+              pageSchema={pageSchema}
+              onChange={onChange}
+              onOpenPicker={onOpenPicker}
+              readOnlySource={child.readOnlySource}
+              parentLabelForArrayItem={child.key === '数组元素' ? label : undefined}
+            />
+          ))}
+
+          {canAddField && !readOnlySource ? (
+            <div
+              className="flex items-center gap-1.5 py-1 pr-2"
+              style={{ paddingLeft: `${(depth + 1) * 16 + 23}px` }}
+            >
+              <input
+                data-testid={`page-schema-new-field-${schemaId}`}
+                value={newFieldName}
+                onChange={(event) => setNewFieldName(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === 'Enter') {
+                    handleAddField();
+                  }
+                }}
+                placeholder="字段名"
+                className={`${fieldInputClass} flex-1`}
+              />
+              <button
+                type="button"
+                data-testid={`page-schema-confirm-add-field-${schemaId}`}
+                onClick={handleAddField}
+                disabled={addFieldDisabled}
+                className="rounded bg-primary/10 px-2 py-1 text-[11px] text-primary disabled:opacity-50"
+              >
+                添加字段
+              </button>
+            </div>
+          ) : null}
+
+          {expandable && childRows.length === 0 ? (
+            <div
+              className="py-1 text-[10px] text-text-secondary"
+              style={{ paddingLeft: `${(depth + 1) * 16 + 23}px` }}
+            >
+              当前类型没有子字段。
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+    </div>
+  );
 }
 
 export interface PageContextSchemaTreeEditorProps {
   value?: ContextValueSchema | undefined;
   onChange: (schema: ContextValueSchema) => void;
   source?: ContextSchemaSource | undefined;
-  mode?: 'readonly' | 'edit';
-  pluginContext?: any | undefined;
+  pluginContext?: unknown;
+  pageSchema?: PageSchema | undefined;
+  rootLabel?: string | undefined;
 }
 
 export function PageContextSchemaTreeEditor({
   value,
   onChange,
   source,
-  mode = 'edit',
   pluginContext,
+  pageSchema,
+  rootLabel = 'schema',
 }: PageContextSchemaTreeEditorProps) {
-  const safeSchema = value ?? { kind: 'any' };
-  const editable = mode === 'edit';
-  const [error, setError] = useState<string | null>(null);
-  const [arrayItemFieldName, setArrayItemFieldName] = useState('');
-  const [metadataTargetPath, setMetadataTargetPath] = useState<CompactPathSegment[] | null>(null);
-  const [pendingMetadataSchema, setPendingMetadataSchema] = useState<ContextValueSchema | null>(null);
+  const safeSchema = value ? cloneContextValueSchema(value) : { kind: 'any' as const };
   const executeCommand = getHostCommandExecute(pluginContext);
-  const compactTree = useMemo(() => contextSchemaToCompactTree(safeSchema), [safeSchema]);
+  const [pickerState, setPickerState] = useState<PickerState | null>(null);
 
-  const applyCompactTree = (nextData: JsonData): boolean | string => {
-    const validation = validateCompactSchemaTree(nextData);
-    if (!validation.valid) {
-      const message = validation.message ?? 'Invalid schema tree.';
-      setError(message);
-      return message;
-    }
-    setError(null);
-    onChange(compactTreeToContextSchema(nextData as CompactSchemaValue, safeSchema, source));
-    return true;
-  };
-
-  const handleUpdate: UpdateFunction = ({ newData }) => applyCompactTree(newData);
-
-  const handleSetData = (nextData: JsonData) => {
-    applyCompactTree(nextData);
-  };
-
-  const handleOpenMetadataPicker = (path: readonly CompactPathSegment[]) => {
-    setError(null);
-    setPendingMetadataSchema(null);
-    setMetadataTargetPath([...path]);
-  };
-
-  const handleKindChange = (path: readonly CompactPathSegment[], kind: ContextSchemaTypeValue) => {
-    if (kind === METADATA_OBJECT_TYPE_VALUE) {
-      handleOpenMetadataPicker(path);
-      return;
-    }
-    setError(null);
-    setMetadataTargetPath(null);
-    setPendingMetadataSchema(null);
-    onChange(
-      updateSchemaAtCompactPath(safeSchema, path, (current) =>
-        createSchemaForCompactKind(kind, current, current?.source ?? source),
-      ),
-    );
-  };
-
-  const handleApplyMetadataSchema = () => {
-    if (!metadataTargetPath || !pendingMetadataSchema) {
-      return;
-    }
-    setError(null);
-    onChange(
-      updateSchemaAtCompactPath(safeSchema, metadataTargetPath, () =>
-        cloneContextValueSchema(pendingMetadataSchema),
-      ),
-    );
-    setMetadataTargetPath(null);
-    setPendingMetadataSchema(null);
-  };
-
-  const handleRequiredToggle = (path: readonly CompactPathSegment[]) => {
-    setError(null);
-    onChange(
-      updateSchemaAtCompactPath(safeSchema, path, (current) => ({
-        ...(current ? cloneContextValueSchema(current) : { kind: 'any' as const }),
-        required: !current?.required,
-      })),
-    );
-  };
-
-  const handleAddObjectField = (path: readonly CompactPathSegment[], rawName: string) => {
-    const fieldName = normalizeContextFieldName(rawName.trim());
-    if (!fieldName || fieldName !== rawName.trim()) {
-      setError('Field names may only use letters, numbers, and _.');
-      return false;
-    }
-    let added = false;
-    const nextSchema = updateSchemaAtCompactPath(safeSchema, path, (current) => {
-      const objectSchema =
-        current?.kind === 'object'
-          ? cloneContextValueSchema(current)
-          : createContextSchemaForKind('object', current?.source ?? source);
-      if (objectSchema.properties?.[fieldName]) {
-        return objectSchema;
-      }
-      added = true;
-      return {
-        ...objectSchema,
-        kind: 'object',
-        properties: {
-          ...(objectSchema.properties ?? {}),
-          [fieldName]: {
-            kind: 'any',
-            source: { type: 'manual', id: fieldName },
-          },
-        },
-      };
+  const handleOpenPicker = (
+    path: TreePath,
+    currentSchema: ContextValueSchema,
+    title: string,
+    fallbackSource?: ContextSchemaSource,
+  ) => {
+    setPickerState({
+      path: [...path],
+      title,
+      typeValue: getSchemaTypePickerValue(currentSchema),
+      pendingReferenceSchema: currentSchema.typeRef ? cloneContextValueSchema(currentSchema) : null,
+      pendingArrayItemSchema:
+        currentSchema.kind === 'array' && currentSchema.items
+          ? cloneContextValueSchema(currentSchema.items)
+          : { kind: 'any' },
+      fallbackSource,
     });
-    if (!added) {
-      setError(`Duplicate field name: ${fieldName}`);
-      return false;
-    }
-    setError(null);
-    onChange(nextSchema);
-    return true;
   };
 
-  const customButtons = useMemo<JsonEditorCustomButton[]>(() => {
-    if (!editable) {
-      return [];
+  const handleApplyPicker = () => {
+    if (!pickerState?.path) {
+      return;
     }
+    const currentSchema = getSchemaAtPath(safeSchema, pickerState.path);
+    const nextSchema = applyPickedSchema(currentSchema, pickerState);
+    onChange(updateSchemaAtPath(safeSchema, pickerState.path, () => nextSchema));
+    setPickerState(null);
+  };
 
-    const TypeButton: React.FC<{ nodeData: NodeData }> = ({ nodeData }) => {
-      if (nodeData.path.length === 0) {
-        return null;
-      }
-      const path = nodeData.path as CompactPathSegment[];
-      if (safeSchema.kind === 'array' && isArrayDescriptorPath(path)) {
-        return null;
-      }
-      const schemaAtPath = getSchemaAtCompactPath(safeSchema, path);
-      const kind =
-        schemaAtPath?.kind ??
-        (Array.isArray(nodeData.value)
-          ? 'array'
-          : isRecord(nodeData.value)
-            ? 'object'
-            : isCompactPrimitiveKind(nodeData.value)
-              ? nodeData.value
-              : 'any');
-      const pickerValue = schemaAtPath
-        ? getSchemaTypePickerValue(schemaAtPath)
-        : kind === 'void'
-          ? 'any'
-          : kind;
-      return (
-        <select
-          aria-label="Schema type"
-          data-testid={`page-schema-type-${pathToId(path)}`}
-          value={pickerValue}
-          onClick={(event) => event.stopPropagation()}
-          onChange={(event) => {
-            event.stopPropagation();
-            handleKindChange(path, event.target.value as ContextSchemaTypeValue);
-          }}
-          className="h-[22px] rounded border border-border-ide bg-bg-sidebar px-1 text-[10px] leading-4 text-text-secondary outline-none focus:border-primary"
-        >
-          {CONTEXT_SCHEMA_TYPE_OPTIONS.map((option) => (
-            <option key={option.value} value={option.value}>
-              {option.label}
-            </option>
-          ))}
-        </select>
+  const handlePickerTypeValueChange = React.useCallback((nextTypeValue: ContextSchemaTypeValue) => {
+    setPickerState((current) =>
+      current
+        ? {
+            ...current,
+            typeValue: nextTypeValue,
+            pendingReferenceSchema:
+              nextTypeValue === METADATA_OBJECT_TYPE_VALUE ? current.pendingReferenceSchema : null,
+            pendingArrayItemSchema:
+              nextTypeValue === 'array'
+                ? (current.pendingArrayItemSchema ?? { kind: 'any' })
+                : current.pendingArrayItemSchema,
+          }
+        : current,
+    );
+  }, []);
+
+  const handlePickerReferenceSchemaChange = React.useCallback(
+    (nextSchema: ContextValueSchema | null) => {
+      setPickerState((current) =>
+        current ? { ...current, pendingReferenceSchema: nextSchema } : current,
       );
-    };
+    },
+    [],
+  );
 
-    const RequiredButton: React.FC<{ nodeData: NodeData }> = ({ nodeData }) => {
-      const path = nodeData.path as CompactPathSegment[];
-      if (!isFieldPath(path)) {
-        return null;
-      }
-      const required = Boolean(getSchemaAtCompactPath(safeSchema, path)?.required);
-      return (
-        <button
-          type="button"
-          data-testid={`page-schema-required-${pathToId(path)}`}
-          title={required ? '取消必填' : '设为必填'}
-          onClick={(event) => {
-            event.stopPropagation();
-            handleRequiredToggle(path);
-          }}
-          className={[
-            'h-[22px] rounded border px-1 text-[10px] leading-4',
-            required
-              ? 'border-primary/40 bg-primary/10 text-primary'
-              : 'border-border-ide bg-bg-sidebar text-text-secondary',
-          ].join(' ')}
-        >
-          req
-        </button>
+  const handlePickerArrayItemSchemaChange = React.useCallback(
+    (nextSchema: ContextValueSchema | null) => {
+      setPickerState((current) =>
+        current ? { ...current, pendingArrayItemSchema: nextSchema } : current,
       );
-    };
-
-    return [
-      {
-        Element: TypeButton,
-        onClick: (_nodeData, event) => event.stopPropagation(),
-      },
-      {
-        Element: RequiredButton,
-        onClick: (_nodeData, event) => event.stopPropagation(),
-      },
-    ];
-  }, [editable, safeSchema, source, onChange]);
+    },
+    [],
+  );
+  const pickerSchemaId = pickerState?.path ? pathToDomId(pickerState.path) : 'root';
 
   return (
-    <div data-testid="page-context-schema-tree-editor" className="min-w-0 text-[11px]">
-      <style>
-        {`
-          .page-context-schema-json-tree,
-          .page-context-schema-json-tree .jer-editor-container {
-            overflow: hidden;
-          }
-          .page-context-schema-json-tree .jer-collection-header-row,
-          .page-context-schema-json-tree .jer-value-main-row {
-            max-width: 100%;
-            min-width: 0;
-          }
-          .page-context-schema-json-tree .jer-value-and-buttons {
-            min-width: 0;
-            padding-left: 4px;
-          }
-          .page-context-schema-json-tree .jer-edit-buttons,
-          .page-context-schema-json-tree .jer-confirm-buttons {
-            flex: 0 0 auto;
-            gap: 2px;
-            height: 18px;
-            margin-left: 4px;
-            font-size: 11px;
-          }
-          .page-context-schema-json-tree .jer-collection-input-button-row {
-            width: auto;
-            max-width: 100%;
-            justify-content: flex-start;
-            font-size: 11px;
-          }
-          .page-context-schema-json-tree .jer-icon {
-            width: 14px !important;
-            height: 14px !important;
-          }
-          .page-context-schema-json-tree .jer-input-new-key {
-            width: min(150px, calc(100% - 72px));
-            min-width: 0;
-            height: 22px;
-            font-size: 10px;
-          }
-          .page-context-schema-json-tree select[data-testid^="page-schema-type-"] {
-            max-width: 86px;
-          }
-        `}
-      </style>
-      {editable && safeSchema.kind === 'array' ? (
-        <div className="mb-1.5 flex min-w-0 flex-wrap items-center gap-1.5 rounded border border-border-ide/60 bg-bg-sidebar/40 px-2 py-1">
-          <span className="text-[10px] text-text-secondary">Item Type</span>
-          <select
-            data-testid="page-schema-array-item-type"
-            value={
-              safeSchema.items
-                ? getSchemaTypePickerValue(safeSchema.items)
-                : 'any'
-            }
-            onChange={(event) => {
-              handleKindChange([0], event.target.value as ContextSchemaTypeValue);
-            }}
-            className="h-[24px] rounded border border-border-ide bg-bg-sidebar px-1.5 text-[10px] leading-4 text-text-secondary outline-none focus:border-primary"
-          >
-            {CONTEXT_SCHEMA_TYPE_OPTIONS.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
-          {safeSchema.items?.kind === 'object' ? (
-            <form
-              className="ml-auto flex min-w-0 flex-1 items-center gap-1"
-              onSubmit={(event) => {
-                event.preventDefault();
-                if (handleAddObjectField([0], arrayItemFieldName)) {
-                  setArrayItemFieldName('');
-                }
-              }}
-            >
-              <input
-                value={arrayItemFieldName}
-                onChange={(event) => setArrayItemFieldName(event.target.value)}
-                placeholder="字段名"
-                className="h-[24px] min-w-0 flex-1 rounded border border-border-ide bg-bg-sidebar px-1.5 text-[10px] leading-4 outline-none placeholder:text-text-secondary/50 focus:border-primary"
-              />
-              <button
-                type="submit"
-                data-testid="page-schema-array-item-add-field"
-                disabled={!arrayItemFieldName.trim()}
-                className="h-[24px] rounded bg-primary/10 px-1.5 text-[10px] text-primary disabled:opacity-40"
-              >
-                添加字段
-              </button>
-            </form>
-          ) : null}
-        </div>
-      ) : null}
-      {editable && metadataTargetPath ? (
-        <div
-          data-testid="page-schema-metadata-panel"
-          className="mb-2 flex min-h-0 flex-col gap-2 rounded border border-primary/20 bg-primary/[0.03] p-2"
-        >
-          <div className="flex items-center justify-between gap-2">
-            <span className="min-w-0 truncate text-[11px] font-medium text-text-secondary">
-              元数据对象 · {formatCompactPath(metadataTargetPath)}
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                setMetadataTargetPath(null);
-                setPendingMetadataSchema(null);
-              }}
-              className="rounded px-1.5 py-0.5 text-[10px] text-text-secondary hover:bg-text-primary/5"
-            >
-              取消
-            </button>
-          </div>
-          <ContextMetadataSchemaPicker
-            executeCommand={executeCommand}
-            onSchemaChange={setPendingMetadataSchema}
-            testIdPrefix="page-schema-metadata"
-            fieldListClassName="max-h-[180px] min-h-[96px]"
-          />
-          <div className="flex justify-end">
-            <button
-              type="button"
-              data-testid="page-schema-metadata-apply"
-              onClick={handleApplyMetadataSchema}
-              disabled={!pendingMetadataSchema}
-              className="rounded bg-primary/10 px-2 py-1 text-[11px] text-primary disabled:opacity-50"
-            >
-              应用到节点
-            </button>
-          </div>
-        </div>
-      ) : null}
-      <JsonEditor
-        data={compactTree}
-        {...(editable ? { setData: handleSetData } : {})}
-        rootName=""
-        viewOnly={!editable}
-        onUpdate={handleUpdate}
-        onEdit={handleUpdate}
-        onAdd={handleUpdate}
-        onDelete={handleUpdate}
-        showErrorMessages
-        enableClipboard={false}
-        theme={compactTreeTheme}
-        indent={2}
-        collapse={false}
-        collapseAnimationTime={120}
-        showCollectionCount={false}
-        showArrayIndices={false}
-        showStringQuotes
-        showIconTooltips
-        restrictTypeSelection
-        restrictDrag
-        restrictEdit={(nodeData) =>
-          !editable || Array.isArray(nodeData.value) || isRecord(nodeData.value)
-        }
-        restrictAdd={(nodeData) => !editable || Array.isArray(nodeData.value)}
-        restrictDelete={(nodeData) => !editable || isArrayDescriptorPath(nodeData.path)}
-        defaultValue="any"
-        minWidth="0"
-        maxWidth="100%"
-        rootFontSize="11px"
-        customButtons={customButtons}
-        translations={{
-          KEY_NEW: '字段名',
-          TOOLTIP_ADD: '添加字段',
-          TOOLTIP_EDIT: '编辑',
-          TOOLTIP_DELETE: '删除',
-          TOOLTIP_COPY: '复制',
-          ERROR_UPDATE: 'Schema 更新失败',
-          ERROR_DELETE: 'Schema 删除失败',
-          ERROR_ADD: 'Schema 添加失败',
-        }}
-        className="page-context-schema-json-tree"
+    <div
+      data-testid="page-context-schema-tree-editor"
+      className="relative flex min-h-0 flex-col rounded border border-border-ide/60 bg-bg-sidebar/30 py-1"
+    >
+      <SchemaTreeNode
+        rootSchema={safeSchema}
+        schema={safeSchema}
+        label={rootLabel}
+        depth={0}
+        path={[]}
+        fallbackSource={source}
+        executeCommand={executeCommand}
+        pluginContext={pluginContext}
+        pageSchema={pageSchema}
+        onChange={onChange}
+        onOpenPicker={handleOpenPicker}
       />
-      {error ? (
-        <div className="mt-1 rounded border border-danger/20 bg-danger/5 px-2 py-1 text-[10px] text-danger">
-          {error}
+      {pickerState ? (
+        <div className="absolute left-2 right-2 top-8 z-50">
+          <SchemaTypePickerPopover
+            title={pickerState.title}
+            typeValue={pickerState.typeValue}
+            onTypeValueChange={handlePickerTypeValueChange}
+            executeCommand={executeCommand}
+            pluginContext={pluginContext}
+            pageSchema={pageSchema}
+            pendingReferenceSchema={pickerState.pendingReferenceSchema}
+            onReferenceSchemaChange={handlePickerReferenceSchemaChange}
+            pendingArrayItemSchema={pickerState.pendingArrayItemSchema}
+            onArrayItemSchemaChange={(nextSchema) => handlePickerArrayItemSchemaChange(nextSchema)}
+            onClose={() => setPickerState(null)}
+            onApply={handleApplyPicker}
+            testIdPrefix={`page-schema-picker-${pickerSchemaId}`}
+            className="h-[520px] max-h-[calc(100vh-260px)]"
+          />
         </div>
       ) : null}
+      <div className="border-t border-border-ide/50 px-3 py-2 text-[10px] text-text-secondary">
+        点击字段类型即可切换类型；来源字段只读，本地字段可直接编辑。
+      </div>
     </div>
   );
 }

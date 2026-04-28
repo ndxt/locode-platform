@@ -58,18 +58,30 @@ function readCachedApplication(): LocodeApplicationDetail | undefined {
   return normalizeApplicationDetail(getLocodeCache().currentApplication);
 }
 
+function toCachedApplicationDetail(application: LocodeApplicationDetail): Record<string, unknown> {
+  return {
+    ...(application.applicationId ? { applicationId: application.applicationId } : {}),
+    ...(application.appName ? { appName: application.appName } : {}),
+    ...(application.topUnit ? { topUnit: application.topUnit } : {}),
+    ...(application.appType ? { appType: application.appType } : {}),
+    ...(application.appStatus ? { appStatus: application.appStatus } : {}),
+  };
+}
+
 function emitChange() {
   listeners.forEach((listener) => listener());
 }
 
-export function setLocodeCurrentApplication(application: unknown): LocodeApplicationDetail | undefined {
+export function setLocodeCurrentApplication(
+  application: unknown,
+): LocodeApplicationDetail | undefined {
   const normalized = normalizeApplicationDetail(application);
   runtimeState = {
     ...runtimeState,
     ...(normalized ? { currentApplication: normalized } : {}),
   };
   if (normalized) {
-    setLocodeCache({ currentApplication: normalized.raw });
+    setLocodeCache({ currentApplication: toCachedApplicationDetail(normalized) });
   }
   emitChange();
   return normalized;
@@ -80,9 +92,7 @@ export function clearLocodeCurrentApplication(): void {
     ...runtimeState,
     currentApplication: undefined,
   };
-  const cache = getLocodeCache();
-  delete cache.currentApplication;
-  localStorage.setItem('locode2_store', JSON.stringify(cache));
+  setLocodeCache({ currentApplication: undefined });
   emitChange();
 }
 
@@ -98,6 +108,9 @@ export function subscribeLocodeRuntimeStore(listener: Listener): () => void {
 }
 
 export function useLocodeRuntimeStore(): LocodeRuntimeStoreState {
-  return useSyncExternalStore(subscribeLocodeRuntimeStore, getLocodeRuntimeStore, getLocodeRuntimeStore);
+  return useSyncExternalStore(
+    subscribeLocodeRuntimeStore,
+    getLocodeRuntimeStore,
+    getLocodeRuntimeStore,
+  );
 }
-

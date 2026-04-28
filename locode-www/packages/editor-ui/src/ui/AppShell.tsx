@@ -15,6 +15,8 @@ import {
   type EditorPluginActivateResult,
   type EditorPluginCleanup,
   type EditorPluginManifest,
+  type EventAssistNavigateTarget,
+  type PagePanelOpenMethodRequest,
   type PluginContext,
   mergeContributions,
 } from '@shenbi/editor-plugin-api';
@@ -66,6 +68,7 @@ import {
   useTranslation,
   type SupportedLocale,
 } from '@shenbi/i18n';
+import type { PageSchema } from '@shenbi/schema';
 
 import { TitleBar } from './TitleBar';
 import type { ActivityBarItemContribution, ActivityBarProps } from './ActivityBar';
@@ -75,11 +78,14 @@ import type { ToolbarMenuItem } from './ToolbarMenus';
 import { resolveActivityBarItems } from './activitybar-items';
 import type { CanvasDropTarget, CanvasSurfaceHandle, CanvasToolMode } from '../canvas/types';
 import { createBuiltinSidebarTabs } from './sidebar-tabs';
-import { PanelSidecarProvider } from './PanelSidecar';
+import { PanelSidecarProvider, type PanelSidecarResizeState } from './PanelSidecar';
 import type { ProjectDropdownItem } from './TitleBar';
 import { NewProjectWizard, type ProjectCategory } from './NewProjectWizard';
 import { SchemaJsonViewer } from './SchemaJsonViewer';
 import { resolvePublicAssetCssUrl } from './publicAssetUrl';
+import { ComponentQuickInsertPanel } from '../panels/ComponentQuickInsertPanel';
+import { recordComponentUsage } from '../panels/component-usage';
+import { getComponentQuickInsertPostAction } from '../component-presets/quick-insert-smart-actions';
 
 interface AppShellProps {
   children: React.ReactNode;
@@ -339,6 +345,10 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
+function isPageSchema(value: unknown): value is PageSchema {
+  return isRecord(value) && 'body' in value;
+}
+
 function resolveCanvasRenderer(
   renderers: CanvasRendererContribution[],
   context: CanvasRendererMatchContext | null,
@@ -373,6 +383,7 @@ interface StoredLayoutState {
   inspectorSize?: number;
   assistantPanelSize?: number;
   consoleSize?: number;
+  panelSidecarSizes?: Record<string, number>;
 }
 
 interface StoredWorkbenchPreferences {
@@ -494,7 +505,10 @@ export function AppShell({
   const [showConsole, setShowConsole] = React.useState(true);
   const [showAssistantPanel, setShowAssistantPanel] = React.useState(false);
   const [showCommandPalette, setShowCommandPalette] = React.useState(false);
+  const [showComponentQuickInsert, setShowComponentQuickInsert] = React.useState(false);
   const [showNewProjectWizard, setShowNewProjectWizard] = React.useState(false);
+  const [internalPageDebugActive, setInternalPageDebugActive] = React.useState(false);
+  const [internalPageDebugRunEpoch, setInternalPageDebugRunEpoch] = React.useState(0);
   const [problemFocusTick, setProblemFocusTick] = React.useState(0);
   const [contextMenuState, setContextMenuState] = React.useState<{
     open: boolean;
@@ -508,8 +522,18 @@ export function AppShell({
   const [activePrimaryPanelId, setActivePrimaryPanelId] = React.useState('');
   const [showFileContextPanel, setShowFileContextPanel] = React.useState(true);
   const [activeFileContextTabId, setActiveFileContextTabId] = React.useState('components');
+  const [pagePanelOpenMethodRequest, setPagePanelOpenMethodRequest] = React.useState<
+    PagePanelOpenMethodRequest | undefined
+  >();
+  const [inspectorActiveTabRequest, setInspectorActiveTabRequest] = React.useState<
+    { tabId: string; requestId: number } | undefined
+  >();
+  const [eventAssistOpenRequest, setEventAssistOpenRequest] = React.useState<
+    { eventName: string; requestId: number } | undefined
+  >();
   const [activeActivityItemId, setActiveActivityItemId] = React.useState('');
   const [activeAuxiliaryPanelId, setActiveAuxiliaryPanelId] = React.useState<string | undefined>();
+  const quickInsertFollowupIdRef = React.useRef(0);
 
   const [isMaximized, setIsMaximized] = React.useState(false);
   const recentCommandIdsRef = React.useRef<string[]>([]);
@@ -546,6 +570,26 @@ export function AppShell({
     startResize: startConsoleResize,
     setSize: setConsoleSize,
   } = useResize(192, 100, 800);
+  const [panelSidecarSizes, setPanelSidecarSizes] = React.useState<Record<string, number>>({});
+  const handlePanelSidecarSizeChange = React.useCallback((key: string, size: number) => {
+    setPanelSidecarSizes((current) =>
+      current[key] === size
+        ? current
+        : {
+            ...current,
+            [key]: size,
+          },
+    );
+  }, []);
+  const panelSidecarResize = React.useMemo<PanelSidecarResizeState>(
+    () => ({
+      sizes: panelSidecarSizes,
+      onSizeChange: handlePanelSidecarSizeChange,
+      minSize: 280,
+      maxSize: 1100,
+    }),
+    [handlePanelSidecarSizeChange, panelSidecarSizes],
+  );
   // ---------- Infinite canvas: large static workspace ----------
   // Use a generously-sized workspace so the user can pan far in every direction.
   // Height grows dynamically only when content is very tall.
@@ -630,6 +674,23 @@ export function AppShell({
     () => (isFileTabState(activeEditorTab) ? activeEditorTab : undefined),
     [activeEditorTab],
   );
+  const resolvedPageDebugActive = pageDebugActive ?? internalPageDebugActive;
+  const resolvedPageDebugRunEpoch = pageDebugRunEpoch ?? internalPageDebugRunEpoch;
+  const isPageSurfaceActive = activeFileTab?.fileType === 'page';
+  const pageDebugLockActive = isPageSurfaceActive && resolvedPageDebugActive;
+  const effectiveCanvasReadOnly = canvasReadOnly || pageDebugLockActive;
+  const canOpenComponentQuickInsert = Boolean(
+    isPageSurfaceActive &&
+    !effectiveCanvasReadOnly &&
+    sidebarProps?.contracts?.length &&
+    sidebarProps?.onInsertComponent,
+  );
+
+  React.useEffect(() => {
+    if (!canOpenComponentQuickInsert) {
+      setShowComponentQuickInsert(false);
+    }
+  }, [canOpenComponentQuickInsert]);
   const activeWorkbenchTab = React.useMemo(
     () => (isWorkbenchTabState(activeEditorTab) ? activeEditorTab : undefined),
     [activeEditorTab],
@@ -944,6 +1005,8 @@ export function AppShell({
         setShowConsole,
         setShowAssistantPanel,
         setShowCommandPalette,
+        canOpenComponentQuickInsert,
+        openComponentQuickInsert: () => setShowComponentQuickInsert(true),
         toggleMaximize,
         zoomCanvasIn,
         zoomCanvasOut,
@@ -959,6 +1022,7 @@ export function AppShell({
       }),
     [
       activeCanvasTool,
+      canOpenComponentQuickInsert,
       canvasScale,
       auxiliaryPanels.length,
       centerCanvasStage,
@@ -1021,12 +1085,16 @@ export function AppShell({
       const baseContext = getShortcutEventContext(contextTarget, shortcutRoot, {
         sidebarVisible: showSidebar,
         inspectorVisible: showInspector,
-        hasSelection: Boolean(pluginContext?.selection?.getSelectedNodeId?.()),
+        hasSelection: Boolean(
+          pluginContext?.selection?.getSelectedNodeId?.() ??
+          selectedNodeTreeId ??
+          selectedNodeSchemaId,
+        ),
         hasCanvasSelection: Boolean(selectedNodeSchemaId),
         canCanvasDeleteSelection:
-          canDeleteSelectedNode ?? (Boolean(selectedNodeSchemaId) && !canvasReadOnly),
+          canDeleteSelectedNode ?? (Boolean(selectedNodeSchemaId) && !effectiveCanvasReadOnly),
         canCanvasDuplicateSelection:
-          canDuplicateSelectedNode ?? (Boolean(selectedNodeSchemaId) && !canvasReadOnly),
+          canDuplicateSelectedNode ?? (Boolean(selectedNodeSchemaId) && !effectiveCanvasReadOnly),
         canCanvasMoveSelectionUp: canMoveSelectedNodeUp ?? false,
         canCanvasMoveSelectionDown: canMoveSelectedNodeDown ?? false,
         canvasSelectToolActive: activeCanvasTool === 'select',
@@ -1050,7 +1118,7 @@ export function AppShell({
           ...baseContext,
           editorFocused: isEditorActive,
           inputFocused: paletteInputFocused ? false : baseContext.inputFocused,
-          canvasReadOnly,
+          canvasReadOnly: effectiveCanvasReadOnly,
         };
       }
 
@@ -1058,7 +1126,7 @@ export function AppShell({
         ...baseContext,
         editorFocused: isEditorActive,
         inputFocused: paletteInputFocused ? false : baseContext.inputFocused,
-        canvasReadOnly,
+        canvasReadOnly: effectiveCanvasReadOnly,
         canvasFocused: area === 'canvas',
         sidebarFocused: area === 'sidebar',
         inspectorFocused: area === 'inspector',
@@ -1072,13 +1140,56 @@ export function AppShell({
       canDuplicateSelectedNode,
       canMoveSelectedNodeDown,
       canMoveSelectedNodeUp,
-      canvasReadOnly,
+      effectiveCanvasReadOnly,
       pluginContext?.selection,
       selectedNodeSchemaId,
+      selectedNodeTreeId,
       showInspector,
       showSidebar,
     ],
   );
+
+  React.useEffect(() => {
+    if (!canOpenComponentQuickInsert) {
+      return;
+    }
+
+    const handleComponentQuickInsertKeyDown = (event: KeyboardEvent) => {
+      const isQuickInsertShortcut =
+        !event.ctrlKey &&
+        !event.metaKey &&
+        event.altKey &&
+        !event.shiftKey &&
+        (event.key.toLowerCase() === 'n' || event.code === 'KeyN');
+      if (!isQuickInsertShortcut) {
+        return;
+      }
+
+      const context = getRuntimeContext(undefined, event.target);
+      if (!context.editorFocused) {
+        return;
+      }
+
+      event.preventDefault();
+      event.stopPropagation();
+      if (!context.inputFocused) {
+        setShowComponentQuickInsert(true);
+      }
+    };
+
+    const hostDocument = document;
+    const frameDocument =
+      canvasSurface?.ownerDocument && canvasSurface.ownerDocument !== hostDocument
+        ? canvasSurface.ownerDocument
+        : null;
+    hostDocument.addEventListener('keydown', handleComponentQuickInsertKeyDown, true);
+    frameDocument?.addEventListener('keydown', handleComponentQuickInsertKeyDown, true);
+    return () => {
+      hostDocument.removeEventListener('keydown', handleComponentQuickInsertKeyDown, true);
+      frameDocument?.removeEventListener('keydown', handleComponentQuickInsertKeyDown, true);
+    };
+  }, [canOpenComponentQuickInsert, canvasSurface, getRuntimeContext]);
+
   const resolveCommandState = React.useCallback(
     (commandId: string, area?: ContextMenuArea, eventTarget?: EventTarget | null) => {
       const context = getRuntimeContext(area, eventTarget);
@@ -1234,24 +1345,86 @@ export function AppShell({
     }
     return undefined;
   }, [activeDiagnosticFile?.type, activeFileTab, resolvedPluginContext.document]);
+  const activePageSchema = React.useMemo<PageSchema | undefined>(() => {
+    if (activeFileTab?.fileType !== 'page') {
+      return undefined;
+    }
+    const documentSchema = resolvedPluginContext.document?.getSchema?.();
+    if (isPageSchema(documentSchema)) {
+      return documentSchema;
+    }
+    const tabSchema = (activeFileTab as (TabState & { schema?: unknown }) | undefined)?.schema;
+    if (isPageSchema(tabSchema)) {
+      return tabSchema;
+    }
+    return undefined;
+  }, [activeFileTab, resolvedPluginContext.document]);
+  const handleInsertComponentWithUsage = React.useCallback(
+    (componentType: string) => {
+      recordComponentUsage(componentType);
+      return sidebarProps?.onInsertComponent?.(componentType);
+    },
+    [sidebarProps],
+  );
+  const openQuickInsertPostAction = React.useCallback((componentType: string) => {
+    const action = getComponentQuickInsertPostAction(componentType);
+    if (!action) {
+      return;
+    }
+    const requestId = quickInsertFollowupIdRef.current + 1;
+    quickInsertFollowupIdRef.current = requestId;
+    requestAnimationFrame(() => {
+      setShowInspector(true);
+      setInspectorActiveTabRequest({ tabId: action.inspectorTabId, requestId });
+      setEventAssistOpenRequest({ eventName: action.eventName, requestId });
+    });
+  }, []);
+  const handleQuickInsertComponentWithUsage = React.useCallback(
+    (componentType: string) => {
+      recordComponentUsage(componentType);
+      const insertedTreeId = sidebarProps?.onInsertComponent?.(componentType);
+      if (insertedTreeId) {
+        openQuickInsertPostAction(componentType);
+      }
+      return insertedTreeId;
+    },
+    [openQuickInsertPostAction, sidebarProps],
+  );
+  const handleInsertComponentPresetWithUsage = React.useCallback(
+    (request: Parameters<NonNullable<SidebarProps['onInsertComponentPreset']>>[0]) => {
+      recordComponentUsage(request.componentType);
+      return sidebarProps?.onInsertComponentPreset?.(request);
+    },
+    [sidebarProps],
+  );
+  const handleSidebarStartDragComponentWithUsage = React.useCallback(
+    (componentType: string) => {
+      recordComponentUsage(componentType);
+      handleSidebarStartDragComponent(componentType);
+    },
+    [handleSidebarStartDragComponent],
+  );
 
   const panelRenderContext = React.useMemo(
     () => ({
       selection: {
         ...(sidebarProps?.treeNodes ? { treeNodes: sidebarProps.treeNodes } : {}),
+        ...(sidebarProps?.fullTreeNodes ? { fullTreeNodes: sidebarProps.fullTreeNodes } : {}),
         ...(sidebarProps?.selectedNodeId ? { selectedNodeId: sidebarProps.selectedNodeId } : {}),
         ...(sidebarProps?.onSelectNode ? { onSelectNode: sidebarProps.onSelectNode } : {}),
+        ...(sidebarProps?.onEnterSubview ? { onEnterSubview: sidebarProps.onEnterSubview } : {}),
       },
       commands: {
         ...(sidebarProps?.onInsertComponent
-          ? { onInsertComponent: sidebarProps.onInsertComponent }
+          ? { onInsertComponent: handleInsertComponentWithUsage }
           : {}),
         ...(sidebarProps?.onStartDragComponent
-          ? { onStartDragComponent: sidebarProps.onStartDragComponent }
+          ? { onStartDragComponent: handleSidebarStartDragComponentWithUsage }
           : {}),
         ...(sidebarProps?.onEndDragComponent
           ? { onEndDragComponent: sidebarProps.onEndDragComponent }
           : {}),
+        ...(pagePanelOpenMethodRequest ? { pagePanelOpenMethodRequest } : {}),
       },
       environment: {
         ...(sidebarProps?.contracts ? { contracts: sidebarProps.contracts } : {}),
@@ -1261,12 +1434,15 @@ export function AppShell({
     [
       resolvedPluginContext,
       sidebarProps?.contracts,
+      sidebarProps?.fullTreeNodes,
+      handleInsertComponentWithUsage,
+      handleSidebarStartDragComponentWithUsage,
       sidebarProps?.onEndDragComponent,
-      sidebarProps?.onInsertComponent,
+      sidebarProps?.onEnterSubview,
       sidebarProps?.onSelectNode,
-      sidebarProps?.onStartDragComponent,
       sidebarProps?.selectedNodeId,
       sidebarProps?.treeNodes,
+      pagePanelOpenMethodRequest,
     ],
   );
   const resolvedPluginContextRef = React.useRef(resolvedPluginContext);
@@ -1278,7 +1454,27 @@ export function AppShell({
     },
     [recordRecentCommand, resolvedPluginContext.commands],
   );
+  const handleEventAssistNavigate = React.useCallback(
+    (target: EventAssistNavigateTarget) => {
+      if (target.type === 'subview') {
+        setShowSidebar(true);
+        setShowFileContextPanel(true);
+        setActiveFileContextTabId('subviews');
+        sidebarProps?.onSelectNode?.(target.treeId);
+        sidebarProps?.onEnterSubview?.(target.treeId);
+        return;
+      }
 
+      setShowSidebar(true);
+      setShowFileContextPanel(true);
+      setActiveFileContextTabId('sidebar-data');
+      setPagePanelOpenMethodRequest({
+        name: target.name,
+        requestId: Date.now(),
+      });
+    },
+    [sidebarProps],
+  );
   const toggleTheme = (newTheme: ThemeMode) => {
     setTheme(newTheme);
   };
@@ -1333,6 +1529,9 @@ export function AppShell({
         if (nextState.consoleSize !== undefined) {
           setConsoleSize(nextState.consoleSize);
         }
+        if (nextState.panelSidecarSizes !== undefined) {
+          setPanelSidecarSizes(nextState.panelSidecarSizes);
+        }
 
         setTheme(storedPreferences?.theme ?? 'dark');
 
@@ -1384,6 +1583,7 @@ export function AppShell({
         inspectorSize,
         assistantPanelSize: aiPanelSize,
         consoleSize,
+        panelSidecarSizes,
         ...(activeAuxiliaryPanelId ? { activeAuxiliaryPanelId } : {}),
       })
       .catch(() => undefined);
@@ -1396,6 +1596,7 @@ export function AppShell({
     fileContextPanelSize,
     layoutHydrated,
     persistence,
+    panelSidecarSizes,
     showAssistantPanel,
     showConsole,
     showFileContextPanel,
@@ -1812,13 +2013,6 @@ export function AppShell({
       ...extraActions,
     ];
   }, [hostCommandMap, pluginCommandMap, resolveCommandState, runCommand]);
-  const [internalPageDebugActive, setInternalPageDebugActive] = React.useState(false);
-  const [internalPageDebugRunEpoch, setInternalPageDebugRunEpoch] = React.useState(0);
-  const resolvedPageDebugActive = pageDebugActive ?? internalPageDebugActive;
-  const resolvedPageDebugRunEpoch = pageDebugRunEpoch ?? internalPageDebugRunEpoch;
-  const isPageSurfaceActive = activeFileTab?.fileType === 'page';
-  const pageDebugLockActive = isPageSurfaceActive && resolvedPageDebugActive;
-  const effectiveCanvasReadOnly = canvasReadOnly || pageDebugLockActive;
   const canvasHost = React.useMemo<CanvasRendererHostContext>(
     () => ({
       selection: {
@@ -2133,11 +2327,12 @@ export function AppShell({
           ...(tab.fileName ? { name: tab.fileName } : {}),
           ...(tab.filePath ? { path: tab.filePath } : {}),
         };
-        const content = tab.fileType === 'page'
-          ? (isRecord((tab as TabState & { schema?: unknown }).schema)
+        const content =
+          tab.fileType === 'page'
+            ? isRecord((tab as TabState & { schema?: unknown }).schema)
               ? (tab as TabState & { schema?: Record<string, unknown> }).schema
-              : undefined)
-          : (getRendererContent?.(tab.fileId) ?? getRendererTabSchema(tab));
+              : undefined
+            : (getRendererContent?.(tab.fileId) ?? getRendererTabSchema(tab));
         const availableProviders = diagnosticProviders.filter((provider) => {
           if (!provider.fileTypes || provider.fileTypes.length === 0) {
             return true;
@@ -2250,9 +2445,10 @@ export function AppShell({
     }
   }, [activeFileTab?.fileId, activeFileProblemCount, setShowConsole, showConsole]);
 
-  // Exit page debug runtime mode when switching tabs.
+  // Reset page-only transient UI when switching tabs.
   React.useEffect(() => {
     setInternalPageDebugActive(false);
+    setShowComponentQuickInsert(false);
   }, [activeTabId]);
 
   const handleGlobalRun = useCallback(() => {
@@ -2387,7 +2583,7 @@ export function AppShell({
             data-shenbi-shortcut-area="sidebar"
             onContextMenu={(event) => openContextMenu('sidebar', event)}
           >
-            <PanelSidecarProvider>
+            <PanelSidecarProvider resize={panelSidecarResize}>
               <div
                 className={`flex-1 min-h-0 bg-bg-sidebar border-r border-border-ide flex flex-col ${activePrimaryPanel?.allowOverflow ? 'overflow-visible' : 'overflow-hidden'}`}
               >
@@ -2450,6 +2646,12 @@ export function AppShell({
               >
                 <Sidebar
                   {...sidebarProps}
+                  {...(sidebarProps?.onInsertComponent
+                    ? { onInsertComponent: handleInsertComponentWithUsage }
+                    : {})}
+                  {...(sidebarProps?.onInsertComponentPreset
+                    ? { onInsertComponentPreset: handleInsertComponentPresetWithUsage }
+                    : {})}
                   tabs={fileContextTabs}
                   activeTabId={activeFileContextTabId}
                   onChangeActiveTab={setActiveFileContextTabId}
@@ -2464,11 +2666,13 @@ export function AppShell({
                     : {})}
                   {...(pageDebugLockActive
                     ? {}
-                    : { onStartDragComponent: handleSidebarStartDragComponent })}
+                    : { onStartDragComponent: handleSidebarStartDragComponentWithUsage })}
                   {...(pageDebugLockActive
                     ? {}
                     : { onEndDragComponent: handleSidebarEndDragComponent })}
                   pluginContext={resolvedPluginContext}
+                  sidecarResize={panelSidecarResize}
+                  {...(pagePanelOpenMethodRequest ? { pagePanelOpenMethodRequest } : {})}
                 />
                 <div
                   className="absolute right-0 top-0 bottom-0 w-1 cursor-col-resize hover:bg-primary z-20 transition-colors"
@@ -2512,6 +2716,36 @@ export function AppShell({
                   <span>No editor available for this file type</span>
                 </div>
               )}
+              {showComponentQuickInsert && canOpenComponentQuickInsert ? (
+                <div className="absolute inset-0 z-[70] flex items-center justify-center pointer-events-none">
+                  <div
+                    aria-hidden="true"
+                    className="absolute inset-0 pointer-events-auto"
+                    onMouseDown={() => setShowComponentQuickInsert(false)}
+                  />
+                  <div
+                    className="relative pointer-events-auto"
+                    onMouseDown={(event) => event.stopPropagation()}
+                  >
+                    <ComponentQuickInsertPanel
+                      contracts={sidebarProps?.contracts}
+                      pageSchema={activePageSchema}
+                      pluginContext={resolvedPluginContext}
+                      onInsert={
+                        sidebarProps?.onInsertComponent
+                          ? handleQuickInsertComponentWithUsage
+                          : undefined
+                      }
+                      onInsertPreset={
+                        sidebarProps?.onInsertComponentPreset
+                          ? handleInsertComponentPresetWithUsage
+                          : undefined
+                      }
+                      onClose={() => setShowComponentQuickInsert(false)}
+                    />
+                  </div>
+                </div>
+              ) : null}
               <CommandPalette
                 commands={commandPaletteCommands}
                 recentCommandIds={recentCommandIdsRef.current}
@@ -2586,6 +2820,12 @@ export function AppShell({
                   {...(activeDiagnosticFile ? { activeFile: activeDiagnosticFile } : {})}
                   tabs={inspectorTabs}
                   pluginContext={resolvedPluginContext}
+                  {...(selectedNodeTreeId ? { selectedNodeTreeId } : {})}
+                  onEventAssistNavigate={handleEventAssistNavigate}
+                  {...(inspectorActiveTabRequest
+                    ? { activeTabRequest: inspectorActiveTabRequest }
+                    : {})}
+                  {...(eventAssistOpenRequest ? { eventAssistOpenRequest } : {})}
                 />
               </div>
             )}

@@ -10,10 +10,7 @@ import type {
   GatewayNodeContract,
   PortDataType,
 } from '@shenbi/schema';
-import {
-  gatewayContractByKind,
-  PORT_TYPE_COLORS,
-} from '@shenbi/schema';
+import { gatewayContractByKind, PORT_TYPE_COLORS } from '@shenbi/schema';
 
 // Re-export shared types and constants so existing consumers keep working
 export type { PortDataType, ContractPort };
@@ -43,6 +40,7 @@ export type GatewayNodeKind =
   | 'call-module'
   // Data Processing
   | 'define-data'
+  | 'data-definition'
   | 'map'
   | 'filter'
   | 'append'
@@ -163,9 +161,7 @@ export const DEFAULT_GATEWAY_DOCUMENT_META: GatewayDocumentMeta = {
 type GatewayNodeHandle = NonNullable<GatewayNode['handles']>[number];
 
 function resolveGatewayHandleOffset(index: number, count: number, nodeHeight: number) {
-  const centerY = count === 1
-    ? nodeHeight / 2
-    : (nodeHeight * (index + 1)) / (count + 1);
+  const centerY = count === 1 ? nodeHeight / 2 : (nodeHeight * (index + 1)) / (count + 1);
 
   return Math.max(0, centerY - DEFAULT_GATEWAY_HANDLE_SIZE / 2);
 }
@@ -273,7 +269,7 @@ export interface GatewayDocumentSchema {
  * This replaces the old `NODE_CONTRACTS[kind]` pattern.
  */
 export function getNodeContract(kind: GatewayNodeKind): GatewayNodeContract {
-  const contract = gatewayContractByKind[kind];
+  const contract = NODE_CONTRACTS[kind];
   if (!contract) {
     throw new Error(`Unknown gateway node kind: ${kind}`);
   }
@@ -301,14 +297,16 @@ function normalizeBranchConditions(config?: Record<string, unknown>): GatewayBra
       if (!isRecord(condition)) {
         return null;
       }
-      const id = typeof condition.id === 'string' && condition.id.trim()
-        ? condition.id.trim()
-        : `condition-${index + 1}`;
+      const id =
+        typeof condition.id === 'string' && condition.id.trim()
+          ? condition.id.trim()
+          : `condition-${index + 1}`;
       return {
         id,
-        name: typeof condition.name === 'string' && condition.name.trim()
-          ? condition.name.trim()
-          : `条件 ${index + 1}`,
+        name:
+          typeof condition.name === 'string' && condition.name.trim()
+            ? condition.name.trim()
+            : `条件 ${index + 1}`,
         expression: typeof condition.expression === 'string' ? condition.expression : '',
         order: typeof condition.order === 'number' ? condition.order : index + 1,
       } satisfies GatewayBranchCondition;
@@ -356,7 +354,9 @@ export function getNodeOutputs(
   return getContractOutputs(contract);
 }
 
-export function getGatewayDefaultMeta(overrides?: Partial<GatewayDocumentMeta>): GatewayDocumentMeta {
+export function getGatewayDefaultMeta(
+  overrides?: Partial<GatewayDocumentMeta>,
+): GatewayDocumentMeta {
   return {
     ...DEFAULT_GATEWAY_DOCUMENT_META,
     ...overrides,
@@ -371,8 +371,32 @@ export function getBranchConditions(config?: Record<string, unknown>): GatewayBr
  * Backward-compatible NODE_CONTRACTS-like lookup object.
  * Uses the unified contracts under the hood.
  */
-export const NODE_CONTRACTS: Record<GatewayNodeKind, GatewayNodeContract> =
-  gatewayContractByKind as Record<GatewayNodeKind, GatewayNodeContract>;
+export const NODE_CONTRACTS: Record<GatewayNodeKind, GatewayNodeContract> = {
+  ...(gatewayContractByKind as Record<
+    Exclude<GatewayNodeKind, 'data-definition'>,
+    GatewayNodeContract
+  >),
+  metadata: {
+    componentType: 'Gateway.Metadata',
+    nodeType: 'metadata',
+    kind: 'metadata',
+    displayNameKey: '元数据',
+    category: 'gateway-endpoints',
+    icon: 'Database',
+    color: '#64748b',
+    description: 'API 元数据节点',
+    version: '1.0.0',
+    props: [],
+    ports: {
+      inputs: [],
+      outputs: [{ id: 'metadata', label: '元数据', dataType: 'object' }],
+    },
+  },
+  'data-definition': {
+    ...(gatewayContractByKind as Record<string, GatewayNodeContract>)['define-data'],
+    kind: 'data-definition',
+  } as GatewayNodeContract,
+};
 
 /** Node kinds that users can drag from the palette (start remains implicit) */
 const HIDDEN_PALETTE_NODE_KINDS = new Set<GatewayNodeKind>([

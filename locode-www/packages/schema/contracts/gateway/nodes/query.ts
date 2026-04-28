@@ -1,5 +1,5 @@
-import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
-import type {GatewayNodeContract} from '../shared';
+import { COMPONENT_CONTRACT_V1_VERSION, type ContractProps } from '../../../types/contract';
+import type { GatewayNodeContract } from '../shared';
 import {
   booleanProp,
   enumOption,
@@ -42,27 +42,30 @@ export const queryProps: ContractProps = [
   ),
   propEntry(
     'queryParams',
-    typedValueProp('这个是过滤条件；key为带查询语义后缀的字段名，value或者template为对应的过滤参数', {
-      valueKinds: [
-        'constant',
-        'template',
-        'variable',
-        'json-string',
-        'json-string-template',
-        'list-as-map',
-      ],
-      defaultValue: {
-        __type__: 'variable',
-        value: '',
-      },
-      columns: [
-        {
-          key: 'key',
-          label: '字段名(语义后缀)',
-          prop: textProp('字段名(语义后缀)', { default: '' }),
+    typedValueProp(
+      '这个是过滤条件；key为带查询语义后缀的字段名，value或者template为对应的过滤参数',
+      {
+        valueKinds: [
+          'constant',
+          'template',
+          'variable',
+          'json-string',
+          'json-string-template',
+          'list-as-map',
+        ],
+        defaultValue: {
+          __type__: 'variable',
+          value: '',
         },
-      ],
-    }),
+        columns: [
+          {
+            key: 'key',
+            label: '字段名(语义后缀)',
+            prop: textProp('字段名(语义后缀)', { default: '' }),
+          },
+        ],
+      },
+    ),
   ),
   propEntry(
     'isAppendRequestParams',
@@ -105,6 +108,7 @@ export const queryProps: ContractProps = [
     'mapTableTableExample',
     mapTableProp('mapTable 表格布局示例，回写为 key/value 对象 MAP', '参数名', '参数值', {
       setter: {
+        type: 'mapTable',
         mapTableLayout: 'table',
       },
     }),

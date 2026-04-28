@@ -63,7 +63,9 @@ function getMetadataSchemaPropertyKey(sourceKey: string, schema: ContextValueSch
   );
 }
 
-export function getMetadataSchemaFields(schema: ContextValueSchema | undefined): MetadataSchemaField[] {
+export function getMetadataSchemaFields(
+  schema: ContextValueSchema | undefined,
+): MetadataSchemaField[] {
   if (schema?.kind !== 'object') {
     return [];
   }
@@ -101,11 +103,23 @@ export function createMetadataObjectContextSchema(
     kind: 'object',
     properties,
     ...(metadataSchema.source ? { source: { ...metadataSchema.source } } : {}),
+    ...(metadataSchema.source?.id
+      ? {
+          typeRef: {
+            kind: 'metadata-table',
+            id: metadataSchema.source.id,
+            label: metadataSchema.source.label,
+            fields: [...selected],
+          },
+        }
+      : {}),
     ...(metadataSchema.description ? { description: metadataSchema.description } : {}),
   };
 }
 
-export function createTableStateContextPreset(rowSchema: ContextValueSchema): TableStateContextPreset {
+export function createTableStateContextPreset(
+  rowSchema: ContextValueSchema,
+): TableStateContextPreset {
   const safeRowSchema = cloneContextValueSchema(rowSchema);
   return {
     defaultValue: {
@@ -123,6 +137,13 @@ export function createTableStateContextPreset(rowSchema: ContextValueSchema): Ta
     schema: {
       kind: 'object',
       source: { type: 'component', id: 'table-state', label: 'Table State' },
+      typeRef: {
+        kind: 'component-state',
+        id: 'table-state',
+        label: 'Table State',
+        fields: ['loading', 'pagination', 'selectedRowKeys', 'selectedRows', 'sorter', 'tableData'],
+        ...(safeRowSchema.typeRef ? { params: { rowTypeRef: safeRowSchema.typeRef } } : {}),
+      },
       properties: {
         loading: {
           kind: 'boolean',
@@ -132,8 +153,14 @@ export function createTableStateContextPreset(rowSchema: ContextValueSchema): Ta
           kind: 'object',
           source: { type: 'component', id: 'table.pagination', label: 'pagination' },
           properties: {
-            current: { kind: 'number', source: { type: 'component', id: 'table.pagination.current' } },
-            pageSize: { kind: 'number', source: { type: 'component', id: 'table.pagination.pageSize' } },
+            current: {
+              kind: 'number',
+              source: { type: 'component', id: 'table.pagination.current' },
+            },
+            pageSize: {
+              kind: 'number',
+              source: { type: 'component', id: 'table.pagination.pageSize' },
+            },
             total: { kind: 'number', source: { type: 'component', id: 'table.pagination.total' } },
           },
         },

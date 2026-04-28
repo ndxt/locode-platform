@@ -20,6 +20,7 @@
     "test": "node ./node_modules/vitest/vitest.mjs run --passWithNoTests"
   },
   "dependencies": {
+    "@ant-design/icons": "^6.1.0",
     "@shenbi/editor-plugin-api": "workspace:*",
     "@shenbi/expression-input": "workspace:*",
     "@shenbi/i18n": "workspace:*",

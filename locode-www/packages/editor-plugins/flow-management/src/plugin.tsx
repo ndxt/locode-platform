@@ -2,6 +2,7 @@ import React from 'react';
 import { defineEditorPlugin, type EditorPluginManifest } from '@shenbi/editor-plugin-api';
 import type { CanvasToolMode } from '@shenbi/editor-ui';
 import { Network } from 'lucide-react';
+import { FlowContextPanel } from './components/FlowContextPanel';
 import { FlowEditor } from './components/FlowEditor';
 import { createFlowInspectorPropsTab } from './components/FlowInspectorPropsTab';
 import { FlowManagementPanel } from './components/FlowManagementPanel';
@@ -49,6 +50,13 @@ export function createFlowManagementPlugin(): EditorPluginManifest {
           fileTypes: ['flow'],
           order: 20,
           render: (context) => <FlowOutlinePanel context={context} />,
+        },
+        {
+          id: 'flow.context',
+          label: '上下文',
+          fileTypes: ['flow'],
+          order: 30,
+          render: (context) => <FlowContextPanel context={context} />,
         },
       ],
       inspectorTabs: [createFlowInspectorPropsTab()],
