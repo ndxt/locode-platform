@@ -443,6 +443,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
     expect(screen.queryByLabelText('classNames 标签')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('styles 内容')).not.toBeInTheDocument();
     expect(screen.queryByLabelText('style')).not.toBeInTheDocument();
+    expandSetterGroup('状态');
     expect(screen.getByLabelText('disabled')).toBeInTheDocument();
   });
 
@@ -3308,6 +3309,9 @@ describe('SetterPanel/Props contract-driven controls', () => {
       />,
     );
 
+    expandSetterGroup('布局');
+    expandSetterGroup('校验');
+
     expect(screen.getByLabelText('labelCol 跨度')).toHaveValue(6);
     expect(screen.getByLabelText('wrapperCol 跨度')).toHaveValue(18);
     expect(screen.getByRole('switch', { name: '启用scrollToFirstError' })).toHaveAttribute(
@@ -3329,6 +3333,138 @@ describe('SetterPanel/Props contract-driven controls', () => {
     expect(onPatchProps).toHaveBeenLastCalledWith({
       validateTrigger: ['onChange', 'onBlur'],
     });
+  });
+
+  it('Form 属性页按契约分组渲染配置项', () => {
+    const selectedNode: SchemaNode = {
+      id: 'form-grouped-props',
+      component: 'Form',
+      props: {
+        name: 'searchForm',
+        layout: 'horizontal',
+        size: 'middle',
+        disabled: false,
+        validateTrigger: ['onChange'],
+        tooltip: '字段提示',
+      },
+    };
+
+    render(<SetterPanel selectedNode={selectedNode} contract={formContract} activeTab="props" />);
+
+    expect(
+      Array.from(document.querySelectorAll('[data-testid^="setter-group-"]')).map((node) =>
+        node.getAttribute('data-testid'),
+      ),
+    ).toEqual([
+      'setter-group-basic',
+      'setter-group-layout',
+      'setter-group-appearance',
+      'setter-group-state',
+      'setter-group-validation',
+      'setter-group-feedback',
+    ]);
+
+    expect(within(screen.getByTestId('setter-group-basic')).getByLabelText('name')).toHaveValue(
+      'searchForm',
+    );
+
+    expandSetterGroup('布局');
+    expect(
+      within(screen.getByTestId('setter-group-layout')).getByLabelText('layout'),
+    ).toBeInTheDocument();
+
+    expandSetterGroup('外观');
+    expect(
+      within(screen.getByTestId('setter-group-appearance')).getByLabelText('size'),
+    ).toBeInTheDocument();
+    expect(screen.queryByLabelText('className')).not.toBeInTheDocument();
+
+    expandSetterGroup('状态');
+    expect(
+      within(screen.getByTestId('setter-group-state')).getByLabelText('disabled'),
+    ).toBeInTheDocument();
+
+    expandSetterGroup('校验');
+    expect(
+      within(screen.getByTestId('setter-group-validation')).getByLabelText(
+        'validateTrigger onChange',
+      ),
+    ).toBeInTheDocument();
+
+    expandSetterGroup('提示反馈');
+    expect(
+      within(screen.getByTestId('setter-group-feedback')).getByLabelText('tooltip'),
+    ).toHaveValue('字段提示');
+  });
+
+  it('Form.Item 属性页按契约分组渲染配置项', () => {
+    const selectedNode: SchemaNode = {
+      id: 'form-item-grouped-props',
+      component: 'Form.Item',
+      props: {
+        name: 'enabled',
+        label: '启用',
+        labelCol: { span: 8 },
+        valuePropName: 'checked',
+        validateTrigger: ['onBlur'],
+        help: '请选择启用状态',
+        hidden: false,
+        className: 'form-item-enabled',
+      },
+    };
+
+    render(
+      <SetterPanel selectedNode={selectedNode} contract={formItemContract} activeTab="props" />,
+    );
+
+    expect(
+      Array.from(document.querySelectorAll('[data-testid^="setter-group-"]')).map((node) =>
+        node.getAttribute('data-testid'),
+      ),
+    ).toEqual([
+      'setter-group-basic',
+      'setter-group-layout',
+      'setter-group-binding',
+      'setter-group-validation',
+      'setter-group-feedback',
+      'setter-group-state',
+    ]);
+    expect(screen.getByRole('button', { name: '收起字段绑定' })).toBeInTheDocument();
+
+    expect(within(screen.getByTestId('setter-group-basic')).getByLabelText('label')).toHaveValue(
+      '启用',
+    );
+
+    expandSetterGroup('布局');
+    expect(
+      within(screen.getByTestId('setter-group-layout')).getByLabelText('labelCol 跨度'),
+    ).toHaveValue(8);
+
+    expect(
+      within(screen.getByTestId('setter-group-binding')).getByLabelText('name'),
+    ).toBeInTheDocument();
+    expect(
+      within(screen.getByTestId('setter-group-binding')).getByLabelText('valuePropName'),
+    ).toHaveValue('checked');
+
+    expandSetterGroup('校验');
+    expect(
+      within(screen.getByTestId('setter-group-validation')).getByLabelText(
+        'validateTrigger onBlur',
+      ),
+    ).toBeInTheDocument();
+
+    expandSetterGroup('提示反馈');
+    expect(within(screen.getByTestId('setter-group-feedback')).getByLabelText('help')).toHaveValue(
+      '请选择启用状态',
+    );
+
+    expandSetterGroup('状态');
+    expect(
+      within(screen.getByTestId('setter-group-state')).getByLabelText('hidden'),
+    ).toBeInTheDocument();
+    expect(screen.queryByTestId('setter-group-appearance')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('className')).not.toBeInTheDocument();
   });
 
   it('Form.Item 新增字段绑定与校验配置能正确回写', () => {
@@ -3356,6 +3492,10 @@ describe('SetterPanel/Props contract-driven controls', () => {
         activeTab="props"
       />,
     );
+
+    expandSetterGroup('布局');
+    expandSetterGroup('字段绑定');
+    expandSetterGroup('校验');
 
     expect(screen.getByLabelText('valuePropName')).toHaveValue('checked');
     expect(screen.getByLabelText('labelCol 跨度')).toHaveValue(8);
@@ -3407,6 +3547,8 @@ describe('SetterPanel/Props contract-driven controls', () => {
       />,
     );
 
+    expandSetterGroup('校验');
+
     const requiredSwitch = screen.getByRole('switch', { name: 'rules.required' });
     expect(requiredSwitch).toHaveAttribute('aria-checked', 'false');
 
@@ -3443,6 +3585,8 @@ describe('SetterPanel/Props contract-driven controls', () => {
       />,
     );
 
+    expandSetterGroup('校验');
+
     const requiredSwitch = screen.getByRole('switch', { name: 'rules.required' });
     expect(requiredSwitch).toHaveAttribute('aria-checked', 'true');
 
@@ -3473,6 +3617,8 @@ describe('SetterPanel/Props contract-driven controls', () => {
         activeTab="props"
       />,
     );
+
+    expandSetterGroup('校验');
 
     const messageInput = screen.getByLabelText('rules.required.message') as HTMLInputElement;
     expect(messageInput.disabled).toBe(false);

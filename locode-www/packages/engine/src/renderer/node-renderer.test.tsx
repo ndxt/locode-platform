@@ -87,6 +87,54 @@ describe('NodeRenderer', () => {
     expect(el.style.display).toBe('none');
   });
 
+  it('设计态 Form.Item label 后显示字段绑定 name 标识', () => {
+    const FormItemComp = (props: any) =>
+      createElement('div', { 'data-testid': 'form-item' }, props.label, props.children);
+    const node: CompiledNode = {
+      id: 'field-user-name',
+      Component: FormItemComp,
+      componentType: 'Form.Item',
+      staticProps: { label: '用户名', name: 'userName' },
+      dynamicProps: {},
+      childrenFn: expr('input', () => 'input'),
+      allDeps: [],
+    };
+    const runtime = createMockRuntime();
+    const resolver = createMockResolver();
+
+    render(
+      createElement(
+        ShenbiContext,
+        { value: { runtime, resolver, mode: 'design' as const } },
+        createElement(NodeRenderer, { node }),
+      ),
+    );
+
+    expect(screen.getByText('用户名')).toBeTruthy();
+    const badge = screen.getByTestId('form-item-name-badge');
+    expect(badge.textContent).toBe('userName');
+    expect(badge.getAttribute('data-shenbi-form-item-name')).toBe('userName');
+  });
+
+  it('运行态 Form.Item 不显示设计态字段绑定标识', () => {
+    const FormItemComp = (props: any) =>
+      createElement('div', { 'data-testid': 'form-item' }, props.label, props.children);
+    const node: CompiledNode = {
+      id: 'field-user-name',
+      Component: FormItemComp,
+      componentType: 'Form.Item',
+      staticProps: { label: '用户名', name: 'userName' },
+      dynamicProps: {},
+      childrenFn: expr('input', () => 'input'),
+      allDeps: [],
+    };
+
+    renderWithContext(node);
+
+    expect(screen.getByTestId('form-item').textContent).toContain('用户名');
+    expect(screen.queryByTestId('form-item-name-badge')).toBeNull();
+  });
+
   it('loop: 3 个数据项 → 3 个节点', () => {
     const node: CompiledNode = {
       Component: 'div',

@@ -85,6 +85,66 @@ function resolveDesignTablePagination(pagination: unknown): unknown {
   };
 }
 
+function formatFormItemNamePath(value: unknown): string | undefined {
+  if (typeof value === 'string' || typeof value === 'number') {
+    const text = String(value).trim();
+    return text || undefined;
+  }
+  if (Array.isArray(value)) {
+    const segments = value
+      .filter((segment) => typeof segment === 'string' || typeof segment === 'number')
+      .map((segment) => String(segment).trim())
+      .filter(Boolean);
+    return segments.length > 0 ? segments.join('.') : undefined;
+  }
+  return undefined;
+}
+
+function createDesignFormItemLabel(label: ReactNode, fieldName: string): ReactNode {
+  return createElement(
+    'span',
+    {
+      style: {
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: 6,
+        minWidth: 0,
+        maxWidth: '100%',
+      },
+    },
+    label,
+    createElement(
+      'span',
+      {
+        'data-testid': 'form-item-name-badge',
+        'data-shenbi-form-item-name': fieldName,
+        title: `字段绑定: ${fieldName}`,
+        style: {
+          display: 'inline-flex',
+          alignItems: 'center',
+          maxWidth: 120,
+          minWidth: 0,
+          height: 18,
+          padding: '0 6px',
+          borderRadius: 4,
+          border: '1px solid rgba(22, 119, 255, 0.35)',
+          background: 'rgba(22, 119, 255, 0.08)',
+          color: '#1677ff',
+          fontSize: 11,
+          lineHeight: '16px',
+          fontFamily:
+            'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace',
+          overflow: 'hidden',
+          textOverflow: 'ellipsis',
+          whiteSpace: 'nowrap',
+          pointerEvents: 'none',
+        },
+      },
+      fieldName,
+    ),
+  );
+}
+
 // ===== ErrorBoundary =====
 
 interface ErrorBoundaryProps {
@@ -471,6 +531,19 @@ export function NodeRenderer({
       typeof (node.className as any).fn === 'function'
         ? evalExpr(node.className as CompiledExpression, ctx)
         : node.className;
+  }
+
+  if (
+    isDesign &&
+    node.componentType === 'Form.Item' &&
+    resolvedProps.label !== undefined &&
+    resolvedProps.label !== null &&
+    resolvedProps.label !== false
+  ) {
+    const fieldName = formatFormItemNamePath(resolvedProps.name);
+    if (fieldName) {
+      resolvedProps.label = createDesignFormItemLabel(resolvedProps.label, fieldName);
+    }
   }
 
   // 为编辑器画布提供可点击选中能力
