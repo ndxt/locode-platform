@@ -1227,7 +1227,11 @@ function formatValue(value: unknown): string {
 // ---------------------------------------------------------------------------
 
 function EmptyHint({ text }: { text: string }) {
-  return <div className="text-[11px] text-text-secondary/60 italic px-2 py-2">{text}</div>;
+  return (
+    <div className="rounded-lg border border-dashed border-border-ide px-3 py-3 text-[12px] leading-relaxed text-text-secondary/70">
+      {text}
+    </div>
+  );
 }
 
 function DataGroup({
@@ -1246,21 +1250,21 @@ function DataGroup({
   const [isOpen, setIsOpen] = useState(true);
 
   return (
-    <div className="shrink-0 border border-border-ide/40 rounded-md bg-text-primary/[0.01] overflow-hidden">
-      <div className="flex items-center justify-between px-2.5 py-2 bg-text-primary/[0.03] border-b border-border-ide/40 select-none group">
-        <div
-          className="flex items-center gap-2 flex-1 cursor-pointer"
-          onClick={() => setIsOpen(!isOpen)}
-        >
+    <div className="shrink-0 overflow-hidden rounded-[10px] border border-border-ide bg-bg-panel">
+      <div
+        className="group flex cursor-pointer items-center justify-between gap-2 px-3 py-2.5 text-left text-text-primary"
+        onClick={() => setIsOpen((current) => !current)}
+      >
+        <div className="flex min-w-0 flex-1 items-center gap-2">
           {isOpen ? (
-            <ChevronDown size={14} strokeWidth={1.5} className="text-text-secondary" />
+            <ChevronDown size={14} strokeWidth={1.5} className="shrink-0 text-text-secondary" />
           ) : (
-            <ChevronRight size={14} strokeWidth={1.5} className="text-text-secondary" />
+            <ChevronRight size={14} strokeWidth={1.5} className="shrink-0 text-text-secondary" />
           )}
           {icon}
-          <span className="text-[11px] font-semibold text-text-primary/90">{title}</span>
+          <span className="truncate text-[12px] font-semibold text-text-primary">{title}</span>
           {count !== undefined && count > 0 && (
-            <span className="text-[10px] text-text-secondary/70 bg-text-primary/[0.05] px-1.5 rounded-full min-w-[18px] text-center">
+            <span className="inline-flex h-[18px] min-w-[18px] shrink-0 items-center justify-center rounded-full bg-text-primary/[0.05] px-1.5 text-center text-[10px] text-text-secondary/70">
               {count}
             </span>
           )}
@@ -1268,12 +1272,13 @@ function DataGroup({
 
         {onAdd && (
           <button
+            type="button"
             onClick={(e) => {
               e.stopPropagation();
               setIsOpen(true);
               onAdd();
             }}
-            className="text-text-secondary hover:text-primary transition-colors opacity-0 group-hover:opacity-100 p-0.5 rounded-sm hover:bg-primary/10"
+            className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md border border-border-ide bg-bg-sidebar text-text-secondary transition-colors hover:border-primary/40 hover:text-primary"
             title="新增"
           >
             <Plus size={14} strokeWidth={2} />
@@ -1281,7 +1286,7 @@ function DataGroup({
         )}
       </div>
 
-      {isOpen && <div className="p-2 flex flex-col gap-1.5">{children}</div>}
+      {isOpen && <div className="flex flex-col gap-1 border-t border-border-ide px-2.5 py-2.5">{children}</div>}
     </div>
   );
 }
@@ -1314,7 +1319,7 @@ function DataItem({
   const refCountTitle = refCountValue === 0 ? '未被引用' : `当前文件中有 ${refCountValue} 处引用`;
   return (
     <div
-      className={`flex flex-col group py-1.5 px-2 rounded-md transition-colors border ${onClick ? 'cursor-pointer hover:border-primary/30 border-transparent hover:bg-primary/5' : 'hover:bg-text-primary/5 border-transparent hover:border-border-ide/30'} ${hasError ? 'border-red-500/50 bg-red-500/5' : ''} relative`}
+      className={`group relative flex min-h-[28px] flex-col rounded-md border border-transparent px-2 py-1.5 text-[11px] text-text-secondary transition-colors ${onClick ? 'cursor-pointer hover:border-primary/30 hover:bg-primary/5' : 'hover:border-border-ide/30 hover:bg-text-primary/5'} ${hasError ? 'border-red-500/50 bg-red-500/5' : ''}`}
       onClick={confirmingDelete ? undefined : onClick}
     >
       <div
@@ -1406,7 +1411,7 @@ function DataItem({
 
       {showValue && !confirmingDelete && (
         <div
-          className="text-[11px] font-mono text-text-secondary/90 bg-text-primary/[0.02] px-2 py-1 rounded-sm border border-border-ide/30 truncate"
+          className="truncate rounded-sm border border-border-ide/40 bg-bg-sidebar px-2 py-1 font-mono text-[10px] text-text-secondary/90"
           title={value}
         >
           {value}

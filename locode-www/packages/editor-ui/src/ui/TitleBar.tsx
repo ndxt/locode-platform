@@ -5,7 +5,6 @@ import {
   PanelLeft,
   PanelBottom,
   PanelRight,
-  Command,
   Search,
   Sparkles,
   Maximize,
@@ -17,7 +16,6 @@ import {
   FolderOpen,
   ChevronDown,
   Plus,
-  FolderGit2,
   Download,
   Monitor,
   Gitlab,
@@ -156,7 +154,6 @@ export function TitleBar({
   onBranchChange,
   onLogout,
   gitlabUrl,
-  onOpenProjectManager,
   projectList,
   activeProjectId,
   onSwitchProject,
@@ -453,8 +450,8 @@ export function TitleBar({
           </button>
 
           {isLanguageDropdownOpen && (
-            <div className="absolute top-full right-0 mt-1 w-40 bg-bg-panel border border-border-ide rounded shadow-lg py-1 z-50">
-              <div className="px-3 py-1.5 text-[10px] font-bold text-text-secondary uppercase tracking-wider border-b border-border-ide mb-1">
+            <div className="absolute top-full right-0 mt-1 w-40 bg-bg-panel border border-border-ide rounded shadow-lg py-1 z-50 !text-[14px]">
+              <div className="px-3 py-1.5 !text-[14px] font-bold text-text-secondary uppercase tracking-wider border-b border-border-ide mb-1">
                 {t('titleBar.selectLanguage')}
               </div>
               {locales.map((option) => (
@@ -464,7 +461,7 @@ export function TitleBar({
                     onChangeLocale(option.id);
                     setIsLanguageDropdownOpen(false);
                   }}
-                  className="w-full flex items-center gap-2 px-3 py-1.5 text-[12px] text-text-primary hover:bg-bg-activity-bar transition-colors text-left"
+                  className="w-full flex items-center gap-2 px-3 py-1.5 !text-[14px] text-text-primary hover:bg-bg-activity-bar transition-colors text-left"
                 >
                   <div className="w-4 flex justify-center">
                     {locale === option.id ? <Check size={14} className="text-primary" /> : null}
@@ -486,8 +483,8 @@ export function TitleBar({
           </button>
 
           {isDropdownOpen && (
-            <div className="absolute top-full right-0 mt-1 w-48 bg-bg-panel border border-border-ide rounded shadow-lg py-1 z-50">
-              <div className="px-3 py-1.5 text-[10px] font-bold text-text-secondary uppercase tracking-wider border-b border-border-ide mb-1">
+            <div className="absolute top-full right-0 mt-1 w-48 bg-bg-panel border border-border-ide rounded shadow-lg py-1 z-50 !text-[14px]">
+              <div className="px-3 py-1.5 !text-[14px] font-bold text-text-secondary uppercase tracking-wider border-b border-border-ide mb-1">
                 {t('titleBar.selectTheme')}
               </div>
               {themes.map(t => (
@@ -497,7 +494,7 @@ export function TitleBar({
                     onToggleTheme(t.id);
                     setIsDropdownOpen(false);
                   }}
-                  className="w-full flex items-center gap-2 px-3 py-1.5 text-[12px] text-text-primary hover:bg-bg-activity-bar transition-colors text-left"
+                  className="w-full flex items-center gap-2 px-3 py-1.5 !text-[14px] text-text-primary hover:bg-bg-activity-bar transition-colors text-left"
                 >
                   <div className="w-4 flex justify-center">
                     {theme === t.id && <Check size={14} className="text-primary" />}
