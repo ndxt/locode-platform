@@ -1,10 +1,12 @@
-import { Button, Input, InputNumber, Modal, Select } from 'antd';
+import { Button, Checkbox, Input, InputNumber, Modal, Select } from 'antd';
 import { Check, Link2, Pencil, Search, Unlink, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { PermissionOrgMember, PermissionOrgUnit, PermissionUser } from '../../types';
 import { getUserInitials } from '../role/role-utils';
 import {
+  collectOrgDescendantIds,
   filterOrgMembers,
+  flattenOrgUnits,
   ORG_DUTY_OPTIONS,
   ORG_POSITION_OPTIONS,
   ORG_RANK_OPTIONS,
@@ -14,6 +16,7 @@ import {
 
 interface OrgMembersTabProps {
   org: PermissionOrgUnit;
+  orgUnits: PermissionOrgUnit[];
   users: PermissionUser[];
   members: PermissionOrgMember[];
   onChange: (members: PermissionOrgMember[]) => void;
@@ -39,20 +42,29 @@ function userLabel(user: PermissionUser): string {
   return `${user.name} [${user.account}]`;
 }
 
-export function OrgMembersTab({ org, users, members, onChange }: OrgMembersTabProps) {
+export function OrgMembersTab({ org, orgUnits, users, members, onChange }: OrgMembersTabProps) {
   const [filters, setFilters] = useState<OrgMemberFilters>({
     keyword: '',
     duty: '',
     position: '',
     relation: '',
+    includeChildren: false,
   });
   const [pendingUnlinkId, setPendingUnlinkId] = useState<string | null>(null);
   const [editingMemberId, setEditingMemberId] = useState<string | null>(null);
   const [memberDraft, setMemberDraft] = useState<MemberDraft>(DEFAULT_MEMBER_DRAFT);
   const [associateOpen, setAssociateOpen] = useState(false);
+  const orgNameMap = useMemo(
+    () => new Map(flattenOrgUnits(orgUnits).map((item) => [item.id, item.name])),
+    [orgUnits],
+  );
+  const filteredOrgIds = useMemo(
+    () => [org.id, ...(filters.includeChildren ? collectOrgDescendantIds(org) : [])],
+    [filters.includeChildren, org],
+  );
   const filteredRows = useMemo(
-    () => filterOrgMembers(members, users, org.id, filters),
-    [filters, members, org.id, users],
+    () => filterOrgMembers(members, users, filteredOrgIds, filters),
+    [filteredOrgIds, filters, members, users],
   );
   const userOptions = useMemo(
     () =>
@@ -207,6 +219,12 @@ export function OrgMembersTab({ org, users, members, onChange }: OrgMembersTabPr
   return (
     <div className="permission-org-members">
       <div className="permission-role-tab-toolbar permission-org-members__toolbar">
+        <Checkbox
+          checked={filters.includeChildren}
+          onChange={(event) => updateFilter({ includeChildren: event.target.checked })}
+        >
+          包含子机构
+        </Checkbox>
         <Input
           allowClear
           prefix={<Search size={14} />}
@@ -245,6 +263,7 @@ export function OrgMembersTab({ org, users, members, onChange }: OrgMembersTabPr
         <div className="permission-org-member-table__head">
           <span>序号</span>
           <span>用户名</span>
+          <span>所属机构</span>
           <span>账号</span>
           <span>职务</span>
           <span>岗位</span>
@@ -253,50 +272,61 @@ export function OrgMembersTab({ org, users, members, onChange }: OrgMembersTabPr
           <span>操作</span>
         </div>
         <div className="permission-org-member-table__body">
-          {filteredRows.map(({ member, user }, index) => (
-            <div key={member.id} className="permission-org-member-table__row">
-              <span>{index + 1}</span>
-              <span className="permission-role-member-list__user">
-                <span className="permission-role-user__avatar">{getUserInitials(user.name)}</span>
-                <span className="permission-role-user__name">{user.name}</span>
-              </span>
-              <span className="permission-role-user__account">{user.account}</span>
-              <span>{member.duty}</span>
-              <span>{member.position}</span>
-              <span>{member.relation}</span>
-              <span>{member.rank}</span>
-              <span className="permission-role-member-list__actions">
-                {pendingUnlinkId === member.id ? (
-                  <>
-                    <button
-                      type="button"
-                      className="permission-role-member-list__confirm"
-                      title="确认取消关联"
-                      onClick={() => unlinkMember(member.id)}
-                    >
-                      <Check size={13} />
-                    </button>
-                    <button type="button" title="取消" onClick={() => setPendingUnlinkId(null)}>
-                      <X size={13} />
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    <button type="button" title="编辑" onClick={() => openEditModal(member)}>
-                      <Pencil size={13} />
-                    </button>
-                    <button
-                      type="button"
-                      title="取消关联"
-                      onClick={() => setPendingUnlinkId(member.id)}
-                    >
-                      <Unlink size={13} />
-                    </button>
-                  </>
-                )}
-              </span>
-            </div>
-          ))}
+          {filteredRows.map(({ member, user }, index) => {
+            const memberOrgName = orgNameMap.get(member.orgId) ?? member.orgId;
+            const isChildOrgMember = member.orgId !== org.id;
+            return (
+              <div key={member.id} className="permission-org-member-table__row">
+                <span>{index + 1}</span>
+                <span className="permission-role-member-list__user">
+                  <span className="permission-role-user__avatar">{getUserInitials(user.name)}</span>
+                  <span className="permission-role-user__name">{user.name}</span>
+                </span>
+                <span
+                  className="permission-org-member-table__org"
+                  title={isChildOrgMember ? `${memberOrgName}，来自子机构` : memberOrgName}
+                >
+                  <span>{memberOrgName}</span>
+                  {isChildOrgMember ? <em>子机构</em> : null}
+                </span>
+                <span className="permission-role-user__account">{user.account}</span>
+                <span>{member.duty}</span>
+                <span>{member.position}</span>
+                <span>{member.relation}</span>
+                <span>{member.rank}</span>
+                <span className="permission-role-member-list__actions">
+                  {pendingUnlinkId === member.id ? (
+                    <>
+                      <button
+                        type="button"
+                        className="permission-role-member-list__confirm"
+                        title="确认取消关联"
+                        onClick={() => unlinkMember(member.id)}
+                      >
+                        <Check size={13} />
+                      </button>
+                      <button type="button" title="取消" onClick={() => setPendingUnlinkId(null)}>
+                        <X size={13} />
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      <button type="button" title="编辑" onClick={() => openEditModal(member)}>
+                        <Pencil size={13} />
+                      </button>
+                      <button
+                        type="button"
+                        title="取消关联"
+                        onClick={() => setPendingUnlinkId(member.id)}
+                      >
+                        <Unlink size={13} />
+                      </button>
+                    </>
+                  )}
+                </span>
+              </div>
+            );
+          })}
           {!filteredRows.length ? (
             <div className="permission-role-member-list__empty">暂无机构人员</div>
           ) : null}

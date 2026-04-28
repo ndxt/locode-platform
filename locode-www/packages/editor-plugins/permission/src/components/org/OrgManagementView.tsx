@@ -10,15 +10,19 @@ import { OrgMembersTab } from './OrgMembersTab';
 import { OrgTreePanel } from './OrgTreePanel';
 import {
   buildOrgParentOptions,
+  containsOrgUnit,
   createDraftOrgUnit,
   findOrgUnit,
   flattenOrgUnits,
   getSiblingCount,
   insertOrgUnit,
+  moveOrgUnit,
   ORG_CATEGORY_LABELS,
   ORG_STATUS_LABELS,
   removeOrgUnit,
   saveOrgUnit,
+  type OrgDropTarget,
+  type OrgTreeRow,
 } from './org-utils';
 
 interface OrgManagementViewProps {
@@ -125,6 +129,34 @@ export function OrgManagementView({ context }: OrgManagementViewProps) {
     [notifySuccess, setOrgMembers, setOrgUnits],
   );
 
+  const handleMoveOrg = useCallback(
+    (draggedId: string, target: OrgDropTarget, rows: OrgTreeRow[]) => {
+      if (!draggedId || draggedId === target.targetId) {
+        return;
+      }
+      const draggedItem = findOrgUnit(orgUnits, draggedId);
+      const targetItem = findOrgUnit(orgUnits, target.targetId);
+      if (!draggedItem || !targetItem) {
+        return;
+      }
+      if (containsOrgUnit(draggedItem, targetItem.id)) {
+        notifyWarning('不能将机构拖到自身或自己的下级机构附近。');
+        return;
+      }
+      const result = moveOrgUnit(orgUnits, draggedId, rows, target);
+      if (!result.moved) {
+        return;
+      }
+      setOrgUnits(result.items);
+      const movedItem = findOrgUnit(result.items, draggedId);
+      if (movedItem?.parentId) {
+        setSelectedOrgId(movedItem.id);
+      }
+      notifySuccess('已移动机构位置。');
+    },
+    [notifySuccess, notifyWarning, orgUnits, setOrgUnits],
+  );
+
   const handleSaveBasic = useCallback(() => {
     if (!selectedOrg) {
       return;
@@ -174,6 +206,7 @@ export function OrgManagementView({ context }: OrgManagementViewProps) {
             onRequestDelete={setPendingDeleteId}
             onCancelDelete={() => setPendingDeleteId(null)}
             onConfirmDelete={handleDeleteOrg}
+            onMove={handleMoveOrg}
           />
         }
         right={
@@ -229,6 +262,7 @@ export function OrgManagementView({ context }: OrgManagementViewProps) {
                   children: selectedOrg ? (
                     <OrgMembersTab
                       org={selectedOrg}
+                      orgUnits={orgUnits}
                       users={INITIAL_PERMISSION_USERS}
                       members={orgMembers}
                       onChange={setOrgMembers}

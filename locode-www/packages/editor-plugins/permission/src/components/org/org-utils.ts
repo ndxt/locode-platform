@@ -5,6 +5,14 @@ export interface OrgTreeRow {
   depth: number;
 }
 
+export type OrgDropPosition = 'before' | 'after';
+
+export interface OrgDropTarget {
+  targetId: string;
+  position: OrgDropPosition;
+  depth: number;
+}
+
 export interface OrgMemberRow {
   member: PermissionOrgMember;
   user: PermissionUser;
@@ -15,6 +23,7 @@ export interface OrgMemberFilters {
   duty: string;
   position: string;
   relation: string;
+  includeChildren: boolean;
 }
 
 export const ORG_STATUS_LABELS: Record<PermissionOrgUnit['status'], string> = {
@@ -66,6 +75,10 @@ export function findOrgUnit(items: PermissionOrgUnit[], id: string): PermissionO
 
 export function collectOrgDescendantIds(item: PermissionOrgUnit): string[] {
   return (item.children ?? []).flatMap((child) => [child.id, ...collectOrgDescendantIds(child)]);
+}
+
+export function containsOrgUnit(item: PermissionOrgUnit, id: string): boolean {
+  return item.id === id || Boolean(item.children?.some((child) => containsOrgUnit(child, id)));
 }
 
 export function filterOrgTree(items: PermissionOrgUnit[], keyword: string): PermissionOrgUnit[] {
@@ -157,21 +170,78 @@ export function insertOrgUnit(
   );
 }
 
+function insertOrgUnitAtInternal(
+  items: PermissionOrgUnit[],
+  parentId: string | null,
+  orgToInsert: PermissionOrgUnit,
+  targetIndex: number,
+): { items: PermissionOrgUnit[]; inserted: boolean } {
+  if (!parentId) {
+    const nextItems = [...items];
+    nextItems.splice(Math.max(0, Math.min(targetIndex, nextItems.length)), 0, orgToInsert);
+    return { items: nextItems, inserted: true };
+  }
+
+  let inserted = false;
+  const nextItems = items.map((item) => {
+    if (item.id === parentId) {
+      const children = [...(item.children ?? [])];
+      children.splice(Math.max(0, Math.min(targetIndex, children.length)), 0, orgToInsert);
+      inserted = true;
+      return {
+        ...item,
+        children,
+      };
+    }
+
+    if (!item.children || inserted) {
+      return item;
+    }
+
+    const result = insertOrgUnitAtInternal(item.children, parentId, orgToInsert, targetIndex);
+    if (!result.inserted) {
+      return item;
+    }
+    inserted = true;
+    return {
+      ...item,
+      children: result.items,
+    };
+  });
+
+  return { items: nextItems, inserted };
+}
+
+export function insertOrgUnitAt(
+  items: PermissionOrgUnit[],
+  parentId: string | null,
+  orgToInsert: PermissionOrgUnit,
+  targetIndex: number,
+): PermissionOrgUnit[] {
+  const result = insertOrgUnitAtInternal(items, parentId, orgToInsert, targetIndex);
+  return result.inserted ? result.items : [...items, orgToInsert];
+}
+
 export function removeOrgUnit(
   items: PermissionOrgUnit[],
   id: string,
-): { items: PermissionOrgUnit[]; removedIds: string[] } {
+): { items: PermissionOrgUnit[]; removedIds: string[]; removed?: PermissionOrgUnit } {
   const nextItems: PermissionOrgUnit[] = [];
   const removedIds: string[] = [];
+  let removed: PermissionOrgUnit | undefined;
 
   for (const item of items) {
     if (item.id === id) {
       removedIds.push(item.id, ...collectOrgDescendantIds(item));
+      removed = item;
       continue;
     }
     if (item.children) {
       const result = removeOrgUnit(item.children, id);
       removedIds.push(...result.removedIds);
+      if (result.removed) {
+        removed = result.removed;
+      }
       const nextItem: PermissionOrgUnit = { ...item };
       if (result.items.length > 0) {
         nextItem.children = result.items;
@@ -184,7 +254,9 @@ export function removeOrgUnit(
     nextItems.push(item);
   }
 
-  return { items: normalizeOrgOrders(nextItems), removedIds };
+  return removed
+    ? { items: normalizeOrgOrders(nextItems), removedIds, removed }
+    : { items: normalizeOrgOrders(nextItems), removedIds };
 }
 
 export function saveOrgUnit(
@@ -214,16 +286,88 @@ export function normalizeOrgOrders(items: PermissionOrgUnit[]): PermissionOrgUni
     }));
 }
 
+export function moveOrgUnit(
+  items: PermissionOrgUnit[],
+  draggedId: string,
+  rows: OrgTreeRow[],
+  target: OrgDropTarget,
+): { items: PermissionOrgUnit[]; moved: boolean } {
+  const draggedItem = findOrgUnit(items, draggedId);
+  if (!draggedItem || containsOrgUnit(draggedItem, target.targetId)) {
+    return { items, moved: false };
+  }
+
+  const rowsWithoutDragged = rows.filter((row) => !containsOrgUnit(draggedItem, row.item.id));
+  const targetIndex = rowsWithoutDragged.findIndex((row) => row.item.id === target.targetId);
+  if (targetIndex < 0) {
+    return { items, moved: false };
+  }
+
+  const removedResult = removeOrgUnit(items, draggedId);
+  if (!removedResult.removed) {
+    return { items, moved: false };
+  }
+
+  const boundaryIndex = target.position === 'before' ? targetIndex : targetIndex + 1;
+  let desiredDepth = Math.max(0, target.depth);
+  const maxDepth =
+    boundaryIndex > 0 ? Math.min(rowsWithoutDragged[boundaryIndex - 1]?.depth ?? 0, 8) + 1 : 0;
+  desiredDepth = Math.min(desiredDepth, maxDepth);
+
+  let parentId: string | null = null;
+  while (desiredDepth > 0) {
+    const parentRow = rowsWithoutDragged
+      .slice(0, boundaryIndex)
+      .reverse()
+      .find((row) => row.depth === desiredDepth - 1);
+    if (parentRow && findOrgUnit(removedResult.items, parentRow.item.id)) {
+      parentId = parentRow.item.id;
+      break;
+    }
+    desiredDepth -= 1;
+  }
+
+  const nextSibling = rowsWithoutDragged
+    .slice(boundaryIndex)
+    .find((row) => row.depth === desiredDepth && row.item.parentId === parentId);
+  const siblings = parentId
+    ? (findOrgUnit(removedResult.items, parentId)?.children ?? [])
+    : removedResult.items;
+  const insertIndex = nextSibling
+    ? Math.max(
+        0,
+        siblings.findIndex((item) => item.id === nextSibling.item.id),
+      )
+    : siblings.length;
+  if (insertIndex < 0) {
+    return { items, moved: false };
+  }
+
+  const movedItem: PermissionOrgUnit = {
+    ...removedResult.removed,
+    parentId,
+  };
+
+  return {
+    items: normalizeOrgOrders(
+      insertOrgUnitAt(removedResult.items, parentId, movedItem, insertIndex),
+    ),
+    moved: true,
+  };
+}
+
 export function filterOrgMembers(
   members: PermissionOrgMember[],
   users: PermissionUser[],
-  orgId: string,
+  orgIds: string[],
   filters: OrgMemberFilters,
 ): OrgMemberRow[] {
   const userMap = new Map(users.map((user) => [user.id, user]));
+  const orgIdSet = new Set(orgIds);
+  const orgOrderMap = new Map(orgIds.map((orgId, index) => [orgId, index]));
   const normalizedKeyword = filters.keyword.trim().toLowerCase();
   return members
-    .filter((member) => member.orgId === orgId)
+    .filter((member) => orgIdSet.has(member.orgId))
     .flatMap((member) => {
       const user = userMap.get(member.userId);
       return user ? [{ member, user }] : [];
@@ -242,5 +386,15 @@ export function filterOrgMembers(
         (!filters.relation || member.relation === filters.relation)
       );
     })
-    .sort((a, b) => a.member.order - b.member.order);
+    .sort((a, b) => {
+      const orgOrderA = orgOrderMap.get(a.member.orgId) ?? Number.MAX_SAFE_INTEGER;
+      const orgOrderB = orgOrderMap.get(b.member.orgId) ?? Number.MAX_SAFE_INTEGER;
+      if (orgOrderA !== orgOrderB) {
+        return orgOrderA - orgOrderB;
+      }
+      if (a.member.order !== b.member.order) {
+        return a.member.order - b.member.order;
+      }
+      return a.member.id.localeCompare(b.member.id);
+    });
 }

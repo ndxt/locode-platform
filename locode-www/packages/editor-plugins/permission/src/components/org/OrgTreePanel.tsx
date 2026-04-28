@@ -4,6 +4,7 @@ import {
   Check,
   ChevronDown,
   ChevronRight,
+  GripVertical,
   Menu,
   Plus,
   Search,
@@ -11,11 +12,13 @@ import {
   X,
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
+import type { CSSProperties, DragEvent } from 'react';
 import type { PermissionOrgUnit } from '../../types';
 import {
   filterOrgTree,
   flattenVisibleOrgRows,
   ORG_STATUS_LABELS,
+  type OrgDropTarget,
   type OrgTreeRow,
 } from './org-utils';
 
@@ -30,6 +33,7 @@ interface OrgTreePanelProps {
   onRequestDelete: (orgId: string) => void;
   onCancelDelete: () => void;
   onConfirmDelete: (org: PermissionOrgUnit) => void;
+  onMove: (draggedId: string, target: OrgDropTarget, rows: OrgTreeRow[]) => void;
 }
 
 function getInitialExpandedIds(items: PermissionOrgUnit[]): Set<string> {
@@ -57,9 +61,12 @@ export function OrgTreePanel({
   onRequestDelete,
   onCancelDelete,
   onConfirmDelete,
+  onMove,
 }: OrgTreePanelProps) {
   const [keyword, setKeyword] = useState('');
   const [expandedIds, setExpandedIds] = useState(() => getInitialExpandedIds(orgUnits));
+  const [draggedOrgId, setDraggedOrgId] = useState<string | null>(null);
+  const [dropTarget, setDropTarget] = useState<OrgDropTarget | null>(null);
   const filteredTree = useMemo(() => filterOrgTree(orgUnits, keyword), [keyword, orgUnits]);
   const visibleRows = useMemo(
     () => flattenVisibleOrgRows(filteredTree, expandedIds),
@@ -78,18 +85,81 @@ export function OrgTreePanel({
     });
   };
 
+  const resolveDropTarget = (event: DragEvent<HTMLElement>, row: OrgTreeRow): OrgDropTarget => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    const ratio = (event.clientY - rect.top) / rect.height;
+    const relativeX = event.clientX - rect.left;
+    let depth = row.depth;
+    if (relativeX < row.depth * 18 + 18) {
+      depth = Math.max(0, row.depth - 1);
+    } else if (relativeX > row.depth * 18 + 96) {
+      depth = row.depth + 1;
+    }
+
+    return {
+      targetId: row.item.id,
+      position: ratio < 0.5 ? 'before' : 'after',
+      depth,
+    };
+  };
+
   const renderRow = ({ item, depth }: OrgTreeRow) => {
     const hasChildren = Boolean(item.children?.length);
     const expanded = expandedIds.has(item.id);
     const selected = item.id === selectedOrgId;
+    const activeDropPosition = dropTarget?.targetId === item.id ? dropTarget.position : null;
+    const rowStyle =
+      activeDropPosition && dropTarget
+        ? ({
+            '--permission-drop-indent': `${dropTarget.depth * 18 + 10}px`,
+          } as CSSProperties)
+        : undefined;
     return (
       <div
         key={item.id}
         role="button"
         tabIndex={0}
-        className={`permission-org-tree__row ${
+        className={`permission-org-tree__row permission-menu-table__row ${
           selected ? 'permission-org-tree__row--selected' : ''
+        } ${activeDropPosition ? `permission-menu-table__row--drop-${activeDropPosition}` : ''} ${
+          draggedOrgId === item.id ? 'permission-menu-table__row--dragging' : ''
         }`}
+        style={rowStyle}
+        draggable
+        onDragStart={(event) => {
+          if (keyword.trim()) {
+            event.preventDefault();
+            return;
+          }
+          event.dataTransfer.effectAllowed = 'move';
+          event.dataTransfer.setData('text/plain', item.id);
+          setDraggedOrgId(item.id);
+        }}
+        onDragOver={(event) => {
+          if (!draggedOrgId || draggedOrgId === item.id) {
+            return;
+          }
+          event.preventDefault();
+          event.dataTransfer.dropEffect = 'move';
+          setDropTarget(resolveDropTarget(event, { item, depth }));
+        }}
+        onDragLeave={() => {
+          setDropTarget((previous) => (previous?.targetId === item.id ? null : previous));
+        }}
+        onDrop={(event) => {
+          event.preventDefault();
+          onMove(
+            draggedOrgId ?? event.dataTransfer.getData('text/plain'),
+            resolveDropTarget(event, { item, depth }),
+            visibleRows,
+          );
+          setDraggedOrgId(null);
+          setDropTarget(null);
+        }}
+        onDragEnd={() => {
+          setDraggedOrgId(null);
+          setDropTarget(null);
+        }}
         onClick={() => onSelect(item.id)}
         onKeyDown={(event) => {
           if (event.key === 'Enter') {
@@ -97,7 +167,13 @@ export function OrgTreePanel({
           }
         }}
       >
-        <span className="permission-org-tree__name" style={{ paddingLeft: depth * 18 + 10 }}>
+        <span
+          className="permission-org-tree__name permission-menu-table__name"
+          style={{ paddingLeft: depth * 18 + 10 }}
+        >
+          <span className="permission-menu-table__drag-handle" title="拖拽排序">
+            <GripVertical size={13} />
+          </span>
           <button
             type="button"
             className="permission-menu-table__expand"

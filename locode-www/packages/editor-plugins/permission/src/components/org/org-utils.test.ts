@@ -7,7 +7,9 @@ import {
   filterOrgTree,
   findOrgUnit,
   flattenOrgUnits,
+  flattenVisibleOrgRows,
   insertOrgUnit,
+  moveOrgUnit,
   removeOrgUnit,
 } from './org-utils';
 
@@ -99,6 +101,25 @@ describe('org-utils', () => {
     expect(result.removedIds).toEqual(['org-root', 'org-child']);
   });
 
+  it('moves org units by visible row target and updates parent id', () => {
+    const sibling = {
+      ...createDraftOrgUnit(null, 2),
+      id: 'org-sibling',
+      name: '运营部',
+      code: 'ops',
+    };
+    const source = insertOrgUnit(orgUnits, null, sibling);
+    const rows = flattenVisibleOrgRows(source, new Set(['org-root']));
+    const result = moveOrgUnit(source, 'org-sibling', rows, {
+      targetId: 'org-child',
+      position: 'after',
+      depth: 1,
+    });
+
+    expect(result.moved).toBe(true);
+    expect(findOrgUnit(result.items, 'org-sibling')?.parentId).toBe('org-root');
+  });
+
   it('excludes current org and descendants from parent options', () => {
     const options = buildOrgParentOptions(orgUnits, 'org-root').map((option) => option.value);
 
@@ -106,11 +127,12 @@ describe('org-utils', () => {
   });
 
   it('allows duplicated users in the same org with different relationships', () => {
-    const rows = filterOrgMembers(members, users, 'org-root', {
+    const rows = filterOrgMembers(members, users, ['org-root'], {
       keyword: '张三',
       duty: '',
       position: '',
       relation: '',
+      includeChildren: false,
     });
 
     expect(rows).toHaveLength(2);
@@ -120,12 +142,25 @@ describe('org-utils', () => {
   it('filters org tree and org members', () => {
     expect(filterOrgTree(orgUnits, '技术')).toHaveLength(1);
     expect(
-      filterOrgMembers(members, users, 'org-root', {
+      filterOrgMembers(members, users, ['org-root'], {
         keyword: '',
         duty: '部门经理',
         position: '',
         relation: '工作部门',
+        includeChildren: false,
       }),
     ).toHaveLength(1);
+  });
+
+  it('includes child org members when child org ids are provided', () => {
+    const rows = filterOrgMembers(members, users, ['org-root', 'org-child'], {
+      keyword: '',
+      duty: '',
+      position: '',
+      relation: '',
+      includeChildren: true,
+    });
+
+    expect(rows.map((row) => row.member.id)).toEqual(['member-a-1', 'member-a-2', 'member-b-1']);
   });
 });
