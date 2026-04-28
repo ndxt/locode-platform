@@ -3,11 +3,10 @@ import type {GatewayNodeContract} from '../shared';
 import {
   booleanProp,
   enumOption,
-  enumProp,
+  enumProp, mapTableProp,
   numberProp,
   propEntry,
   textProp,
-  typedValueProp,
   typedValueSetter,
 } from '../props';
 
@@ -42,41 +41,13 @@ export const sqlQueryProps: ContractProps = [
     booleanProp('是否将 HTTP 请求参数追加到查询条件，默认false', { default: false }),
   ),
   propEntry(
-    'queryParams',
-    typedValueProp('查询参数 MAP，支持 pageNo 和 pageSize 分页参数', {
-      valueKinds: [
-        'constant',
-        'template',
-        'variable',
-        'json-string',
-        'json-string-template',
-        'list-as-map',
-      ],
-      defaultValue: {
-        __type__: 'list-as-map',
-        value: [],
-      },
-      columns: [{ key: 'key', label: '请求参数名', prop: textProp('请求参数名', { default: '' }) }],
-    }),
-  ),
+    'queryParams',  mapTableProp(
+      '查询参数MAP', '参数名', '参数表达式'
+  )),
   propEntry(
-    'extraFilters',
-    typedValueProp('额外过滤条件 MAP', {
-      valueKinds: [
-        'constant',
-        'template',
-        'variable',
-        'json-string',
-        'json-string-template',
-        'list-as-map',
-      ],
-      defaultValue: {
-        __type__: 'list-as-map',
-        value: [],
-      },
-      columns: [{ key: 'key', label: '过滤参数名', prop: textProp('过滤参数名', { default: '' }) }],
-    }),
-  ),
+    'extraFilters', mapTableProp(
+      '额外过滤条件 MAP', '过滤参数与条件','过滤语句'
+  )),
   propEntry(
     'firstRowAsObject',
     booleanProp('是否将第一行作为对象返回，默认false', { default: false }),
@@ -86,7 +57,6 @@ export const sqlQueryProps: ContractProps = [
     booleanProp('是否输出离线文件，默认false', {
       default: false,
       dependsOn: { field: 'firstRowAsObject', op: 'falsy' },
-      resetOnHidden: 'default',
     }),
   ),
   propEntry(
@@ -95,7 +65,6 @@ export const sqlQueryProps: ContractProps = [
       default: 'csv',
       setter: 'enum',
       dependsOn: { field: 'offlineFile', value: true },
-      resetOnHidden: 'default',
     }),
   ),
   propEntry(
@@ -108,7 +77,6 @@ export const sqlQueryProps: ContractProps = [
           { field: 'offlineFile', op: 'falsy' },
         ],
       },
-      resetOnHidden: 'default',
     }),
   ),
   propEntry(
@@ -154,7 +122,6 @@ export const sqlQueryProps: ContractProps = [
           { field: 'isPaging', value: true },
         ],
       },
-      resetOnHidden: 'default',
     }),
   ),
 ];

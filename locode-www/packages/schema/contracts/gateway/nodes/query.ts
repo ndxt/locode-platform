@@ -8,11 +8,12 @@ import {
   numberProp,
   propEntry,
   textProp,
-  typedValueProp,
   typedValueSetter,
 } from '../props';
 
-const gatewayQueryTypeOptions = [enumOption('get', 'Get'), enumOption('list', 'List')];
+const gatewayQueryTypeOptions =
+  [ enumOption('get', 'Get'),
+    enumOption('list', 'List')];
 
 export const queryProps: ContractProps = [
   propEntry(
@@ -41,32 +42,10 @@ export const queryProps: ContractProps = [
     }),
   ),
   propEntry(
-    'queryParams',
-    typedValueProp(
+    'queryParams',  mapTableProp(
       '这个是过滤条件；key为带查询语义后缀的字段名，value或者template为对应的过滤参数',
-      {
-        valueKinds: [
-          'constant',
-          'template',
-          'variable',
-          'json-string',
-          'json-string-template',
-          'list-as-map',
-        ],
-        defaultValue: {
-          __type__: 'variable',
-          value: '',
-        },
-        columns: [
-          {
-            key: 'key',
-            label: '字段名(语义后缀)',
-            prop: textProp('字段名(语义后缀)', { default: '' }),
-          },
-        ],
-      },
-    ),
-  ),
+      '字段名(语义后缀)', '参数表达式',
+  )),
   propEntry(
     'isAppendRequestParams',
     booleanProp('是否将 HTTP 请求参数追加到查询条件，默认false', { default: false }),
@@ -76,9 +55,7 @@ export const queryProps: ContractProps = [
     numberProp('页码，默认1', {
       default: 1,
       dependsOn: { field: 'queryType', value: 'list' },
-      setter: typedValueSetter({
-        valueKinds: ['constant', 'template', 'variable'],
-      }),
+      setter: typedValueSetter({ valueKinds: ['constant', 'template', 'variable'], }),
     }),
   ),
   propEntry(
@@ -96,7 +73,6 @@ export const queryProps: ContractProps = [
     booleanProp('是否返回分页数据，仅 queryType=list 时有效，默认false', {
       default: true,
       dependsOn: { field: 'queryType', value: 'list' },
-      resetOnHidden: 'default',
     }),
   ),
   propEntry('desensitize', booleanProp('结果是否脱敏处理，默认false', { default: false })),
