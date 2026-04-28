@@ -132,9 +132,6 @@ export default function UnitPage() {
     const payload = response?.data as { code?: number; data?: UnitRow } | undefined;
     if (payload?.code === 0 && payload.data) {
       setSelected(payload.data);
-      if (active === '2') {
-        await loadUnitUsers({ userName: unitUserKeyword });
-      }
     }
   };
 
