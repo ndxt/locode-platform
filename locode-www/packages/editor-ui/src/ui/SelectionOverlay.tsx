@@ -676,7 +676,15 @@ function AncestorDropdown({
           className={`selection-overlay__dropdown-item ${
             index === items.length - 1 ? 'selection-overlay__dropdown-item--active' : ''
           }`}
-          onClick={() => onSelect(item.id)}
+          onPointerDown={(event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            onSelect(item.id);
+          }}
+          onClick={(event) => {
+            event.stopPropagation();
+            onSelect(item.id);
+          }}
           onMouseEnter={() => onHoverItem?.(item.id)}
           onMouseLeave={() => onHoverItem?.(null)}
         >

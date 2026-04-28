@@ -2988,6 +2988,7 @@ describe('AppShell', () => {
 
   it('会在选中框外层渲染通用 Action 条，并且点击不会误触发取消选中', async () => {
     const duplicateExecute = vi.fn();
+    const onBreadcrumbSelect = vi.fn();
     render(
       <AppShell
         selectedNodeSchemaId="node-1"
@@ -3000,7 +3001,7 @@ describe('AppShell', () => {
           { id: 'body:0', label: 'Container' },
           { id: 'body:0.children:0', label: 'Button' },
         ]}
-        onBreadcrumbSelect={vi.fn()}
+        onBreadcrumbSelect={onBreadcrumbSelect}
         pluginContext={{
           selection: {
             getSelectedNodeId: () => 'body:0',
@@ -3083,6 +3084,24 @@ describe('AppShell', () => {
     await waitFor(() => {
       expect(document.querySelector('.selection-overlay__dropdown-item')).toBeNull();
     });
+    fireEvent.mouseEnter(selectedLabelButton as HTMLElement);
+    await waitFor(() => {
+      expect(document.querySelector('.selection-overlay__dropdown-item')).toHaveTextContent(
+        'Container',
+      );
+    });
+    const ancestorItem = document.querySelector('.selection-overlay__dropdown-item') as HTMLElement;
+    fireEvent(
+      ancestorItem,
+      createTestPointerEvent('pointerdown', {
+        pointerId: 9,
+        clientX: 130,
+        clientY: 120,
+        target: ancestorItem,
+        currentTarget: ancestorItem,
+      }),
+    );
+    expect(onBreadcrumbSelect).toHaveBeenCalledWith('body:0');
 
     expect(screen.getByTitle('Move Up')).toBeDisabled();
     expect(screen.getByTitle('Move Down')).not.toBeDisabled();
