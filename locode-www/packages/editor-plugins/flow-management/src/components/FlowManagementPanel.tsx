@@ -141,6 +141,7 @@ type FlowManagementContextMenu =
       y: number;
       kind: 'blank';
       parentId: string | null;
+      node?: FSTreeNode;
     }
   | {
       open: true;
@@ -317,7 +318,7 @@ function FlowInlineCreateInput({
   };
 
   return (
-    <div className="flow-management-panel__inline-create" style={{ paddingLeft: 24 + depth * 16 }}>
+    <div className="flow-management-panel__inline-create" style={{ paddingLeft: 22 + depth * 16 }}>
       <Icon size={16} className={iconClassName} />
       <input
         ref={inputRef}
@@ -606,7 +607,11 @@ export function FlowManagementPanel({ context }: { context: SidebarTabRenderCont
         refreshFlowTree();
       } catch (error) {
         feedbackAccess?.notifications?.error?.(
-          error instanceof Error && error.message ? error.message : '重命名流程失败',
+          error instanceof Error && error.message
+            ? error.message
+            : node.type === 'directory'
+              ? '重命名文件夹失败'
+              : '重命名流程失败',
         );
       }
     },
@@ -615,7 +620,11 @@ export function FlowManagementPanel({ context }: { context: SidebarTabRenderCont
 
   const handleDeleteFlow = useCallback(
     async (node: FSTreeNode) => {
-      const ok = await confirmAction(`确定删除流程“${node.name}”吗？`);
+      const ok = await confirmAction(
+        node.type === 'directory'
+          ? `确定删除文件夹“${node.name}”及其中的流程吗？`
+          : `确定删除流程“${node.name}”吗？`,
+      );
       if (!ok) {
         return;
       }
@@ -624,7 +633,11 @@ export function FlowManagementPanel({ context }: { context: SidebarTabRenderCont
         refreshFlowTree();
       } catch (error) {
         feedbackAccess?.notifications?.error?.(
-          error instanceof Error && error.message ? error.message : '删除流程失败',
+          error instanceof Error && error.message
+            ? error.message
+            : node.type === 'directory'
+              ? '删除文件夹失败'
+              : '删除流程失败',
         );
       }
     },
@@ -771,10 +784,17 @@ export function FlowManagementPanel({ context }: { context: SidebarTabRenderCont
   );
 
   const handleBlankContextMenu = useCallback(
-    (event: React.MouseEvent, parentId: string | null = null) => {
+    (event: React.MouseEvent, parentId: string | null = null, node?: FSTreeNode) => {
       event.preventDefault();
       event.stopPropagation();
-      setContextMenu({ open: true, x: event.clientX, y: event.clientY, kind: 'blank', parentId });
+      setContextMenu({
+        open: true,
+        x: event.clientX,
+        y: event.clientY,
+        kind: 'blank',
+        parentId,
+        ...(node ? { node } : {}),
+      });
     },
     [],
   );
@@ -992,35 +1012,46 @@ export function FlowManagementPanel({ context }: { context: SidebarTabRenderCont
       const ChevronIcon = expanded ? ChevronDown : ChevronRight;
       const isDragSource = dragState?.dragNodeId === node.id;
       const dropZone = dragState?.targetNodeId === node.id ? dragState.zone : null;
+      const isRenaming = renamingNodeId === node.id;
       return (
         <React.Fragment key={node.id}>
-          <button
-            type="button"
-            className={`flow-management-panel__item flow-management-panel__item--folder ${
-              isDragSource ? 'flow-management-panel__item--dragging' : ''
-            } ${dropZone === 'inside' ? 'flow-management-panel__item--drop-inside' : ''}`}
-            style={{ paddingLeft: leftPadding }}
-            draggable={canMoveFlowNodes && !creating && !copying && !renamingNodeId}
-            onClick={() => toggleFolder(node.id)}
-            onContextMenu={(event) => handleBlankContextMenu(event, node.id)}
-            onDragStart={(event) => handleDragStart(event, node.id)}
-            onDragOver={(event) => handleDragOver(event, node, expanded)}
-            onDragLeave={handleDragLeave}
-            onDrop={(event) => handleDrop(event, node)}
-            onDragEnd={handleDragEnd}
-          >
-            {dropZone === 'before' ? (
-              <span className="flow-management-panel__drop-line flow-management-panel__drop-line--before" />
-            ) : null}
-            {dropZone === 'after' ? (
-              <span className="flow-management-panel__drop-line flow-management-panel__drop-line--after" />
-            ) : null}
-            <ChevronIcon size={16} className="flow-management-panel__chevron" />
-            <FolderIcon size={16} className="flow-management-panel__folder-icon" />
-            <span className="flow-management-panel__label" title={node.name}>
-              {node.name}
-            </span>
-          </button>
+          {isRenaming ? (
+            <FlowInlineCreateInput
+              depth={depth}
+              kind="folder"
+              initialValue={node.name}
+              onCommit={(name) => handleRenameFlow(node, name)}
+              onCancel={cancelRenaming}
+            />
+          ) : (
+            <button
+              type="button"
+              className={`flow-management-panel__item flow-management-panel__item--folder ${
+                isDragSource ? 'flow-management-panel__item--dragging' : ''
+              } ${dropZone === 'inside' ? 'flow-management-panel__item--drop-inside' : ''}`}
+              style={{ paddingLeft: leftPadding }}
+              draggable={canMoveFlowNodes && !creating && !copying && !renamingNodeId}
+              onClick={() => toggleFolder(node.id)}
+              onContextMenu={(event) => handleBlankContextMenu(event, node.id, node)}
+              onDragStart={(event) => handleDragStart(event, node.id)}
+              onDragOver={(event) => handleDragOver(event, node, expanded)}
+              onDragLeave={handleDragLeave}
+              onDrop={(event) => handleDrop(event, node)}
+              onDragEnd={handleDragEnd}
+            >
+              {dropZone === 'before' ? (
+                <span className="flow-management-panel__drop-line flow-management-panel__drop-line--before" />
+              ) : null}
+              {dropZone === 'after' ? (
+                <span className="flow-management-panel__drop-line flow-management-panel__drop-line--after" />
+              ) : null}
+              <ChevronIcon size={16} className="flow-management-panel__chevron" />
+              <FolderIcon size={16} className="flow-management-panel__folder-icon" />
+              <span className="flow-management-panel__label" title={node.name}>
+                {node.name}
+              </span>
+            </button>
+          )}
           {expanded ? (
             <>
               {children.map((child) => renderNode(child, depth + 1))}
@@ -1227,11 +1258,11 @@ export function FlowManagementPanel({ context }: { context: SidebarTabRenderCont
                 onClick={() => {
                   const { parentId } = contextMenu;
                   closeContextMenu();
-                  startCreating(parentId, 'folder');
+                  startCreating(parentId, 'flow');
                 }}
               >
-                <FolderPlus size={14} />
-                <span>新建文件夹</span>
+                <FilePlus size={14} />
+                <span>新建流程</span>
               </button>
               <button
                 type="button"
@@ -1239,12 +1270,45 @@ export function FlowManagementPanel({ context }: { context: SidebarTabRenderCont
                 onClick={() => {
                   const { parentId } = contextMenu;
                   closeContextMenu();
-                  startCreating(parentId, 'flow');
+                  startCreating(parentId, 'folder');
                 }}
               >
-                <FilePlus size={14} />
-                <span>新建流程</span>
+                <FolderPlus size={14} />
+                <span>新建文件夹</span>
               </button>
+              {contextMenu.node ? (
+                <>
+                  <div className="flow-management-context-menu__separator" />
+                  <button
+                    type="button"
+                    className="flow-management-context-menu__item"
+                    onClick={() => {
+                      const { node } = contextMenu;
+                      closeContextMenu();
+                      if (node) {
+                        startRenaming(node.id);
+                      }
+                    }}
+                  >
+                    <Pencil size={14} />
+                    <span>重命名</span>
+                  </button>
+                  <button
+                    type="button"
+                    className="flow-management-context-menu__item flow-management-context-menu__item--danger"
+                    onClick={() => {
+                      const { node } = contextMenu;
+                      closeContextMenu();
+                      if (node) {
+                        void handleDeleteFlow(node);
+                      }
+                    }}
+                  >
+                    <Trash2 size={14} />
+                    <span>删除</span>
+                  </button>
+                </>
+              ) : null}
             </>
           )}
         </div>

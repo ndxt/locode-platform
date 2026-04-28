@@ -122,7 +122,7 @@ function FlowInspectorPropsContent() {
     <div className="flow-inspector">
       <div className="flow-inspector__header">
         <div className="flow-inspector__icon">
-          <FileSliders size={15} />
+          <FileSliders size={14} color="#fff" />
         </div>
         <div className="flow-inspector__title">
           <span>流程属性</span>

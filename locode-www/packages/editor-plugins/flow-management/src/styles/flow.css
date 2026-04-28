@@ -457,9 +457,8 @@
 }
 
 .flow-config__field-label {
-  color: var(--color-text-secondary, var(--text-secondary, #64748b));
-  font-size: 11px;
-  font-weight: 500;
+  color: var(--color-text-secondary);
+  font-size: 10px;
 }
 
 .flow-config__input,
@@ -468,7 +467,7 @@
   width: 100%;
   border: 1px solid var(--color-border-ide, #dbe3ef);
   border-radius: 6px;
-  background: var(--color-active-bg, #eef3f9);
+  background: var(--color-bg-canvas, #eef3f9);
   color: var(--color-text-primary, var(--text-primary, #142033));
   font: inherit;
   font-size: 13px;
@@ -517,31 +516,30 @@
   display: flex;
   min-height: 100%;
   flex-direction: column;
-  gap: 14px;
   background: var(--color-bg-panel, #fff);
   color: var(--color-text-primary, var(--text-primary, #142033));
-  padding: 14px;
+  overflow-y: auto;
 }
 
 .flow-inspector__header {
   display: flex;
   min-width: 0;
+  flex-shrink: 0;
   align-items: center;
-  gap: 10px;
+  justify-content: flex-start;
   border-bottom: 1px solid var(--color-border-ide, #dbe3ef);
-  padding-bottom: 12px;
+  padding: 14px 14px 12px;
 }
 
 .flow-inspector__icon {
-  display: inline-flex;
-  width: 30px;
-  height: 30px;
+  display: flex;
+  width: 28px;
+  height: 28px;
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;
-  border-radius: 8px;
-  background: var(--color-active-bg, #eef3f9);
-  color: var(--color-text-secondary, var(--text-secondary, #64748b));
+  border-radius: 6px;
+  background: #334155;
 }
 
 .flow-inspector__title {
@@ -549,6 +547,8 @@
   min-width: 0;
   flex-direction: column;
   gap: 2px;
+  margin-left: 10px;
+  margin-right: auto;
 }
 
 .flow-inspector__title span,
@@ -561,19 +561,30 @@
 
 .flow-inspector__title span {
   font-size: 13px;
-  font-weight: 700;
+  font-weight: 600;
 }
 
 .flow-inspector__title small {
   color: var(--color-text-muted, var(--text-muted, #94a3b8));
-  font-size: 11px;
+  font-size: 10px;
+  letter-spacing: 0.5px;
 }
 
 .flow-inspector__section {
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
+  padding: 0 14px;
+}
+
+.flow-inspector__header + .flow-inspector__section {
+  padding-top: 14px;
+}
+
+.flow-inspector__section + .flow-inspector__section {
+  padding-top: 14px;
+  padding-bottom: 14px;
 }
 
 .flow-inspector__section-title {
@@ -587,13 +598,12 @@
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: 4px;
+  gap: 6px;
 }
 
 .flow-inspector__field-label {
-  color: var(--color-text-secondary, var(--text-secondary, #64748b));
-  font-size: 11px;
-  font-weight: 500;
+  color: var(--color-text-secondary);
+  font-size: 10px;
 }
 
 .flow-inspector__input,
@@ -602,19 +612,21 @@
   width: 100%;
   border: 1px solid var(--color-border-ide, #dbe3ef);
   border-radius: 6px;
-  background: var(--color-active-bg, #eef3f9);
+  background: var(--color-bg-canvas);
   color: var(--color-text-primary, var(--text-primary, #142033));
   font: inherit;
-  font-size: 13px;
+  font-size: 12px;
   outline: none;
-  padding: 7px 8px;
+  padding: 7px 10px;
+  box-sizing: border-box;
   transition:
     border-color 0.14s ease,
     box-shadow 0.14s ease;
 }
 
 .flow-inspector__textarea {
-  min-height: 88px;
+  min-height: 120px;
+  line-height: 1.5;
   resize: vertical;
 }
 
