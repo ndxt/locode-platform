@@ -4,12 +4,21 @@ import {
   type ContractPropEntry,
   type ContractProps,
   type ContractPropSetterConfig,
+  type ContractPropSetterType,
   type ContractTypedValueKind,
 } from '../../types/contract';
 
 export function propEntry(key: string, prop: ContractProp): ContractPropEntry {
   return { key, prop };
 }
+
+/**
+ * 预设 setter 的辅助函数使用的选项类型。
+ * setter 字段允许传入部分配置（不要求 type），函数内部会自动补全。
+ */
+export type PropOptions = Omit<Partial<ContractProp>, 'setter'> & {
+  setter?: ContractPropSetterType | Partial<ContractPropSetterConfig>;
+};
 
 // ---------------------------------------------------------------------------
 // Contract definitions
@@ -123,18 +132,21 @@ export function objectListProp(
   description: string,
   columns: Array<{ key: string; label?: string; prop: ContractProp }>,
   rowTemplate: Record<string, unknown>,
-  options: Partial<ContractProp> = {},
+  options: PropOptions = {},
 ): ContractProp {
+  const { setter, ...propOptions } = options;
+  const setterOverrides = typeof setter === 'object' ? setter : undefined;
   return {
     type: 'array',
     default: [],
     description,
     setter: {
+      ...setterOverrides,
       type: 'objectList',
-      columns,
-      rowTemplate,
+      columns: setterOverrides?.columns ?? columns,
+      rowTemplate: setterOverrides?.rowTemplate ?? rowTemplate,
     },
-    ...options,
+    ...propOptions,
   };
 }
 
@@ -151,20 +163,21 @@ export function mapTableProp(
   description: string,
   keyLabel: string,
   valueLabel: string,
-  options: Omit<Partial<ContractProp>, 'setter'> & { setter?: Partial<ContractPropSetterConfig> } = {},
+  options: PropOptions = {},
 ): ContractProp {
-  const { setter: setterOptions, ...propOptions } = options;
+  const { setter, ...propOptions } = options;
+  const setterOverrides = typeof setter === 'object' ? setter : undefined;
   return {
     type: 'object',
     default: {},
     description,
     setter: {
-      ...setterOptions,
+      ...setterOverrides,
       type: 'mapTable',
-      keyLabel: setterOptions?.keyLabel ?? keyLabel,
-      valueLabel: setterOptions?.valueLabel ?? valueLabel,
-      valueKinds: setterOptions?.valueKinds ?? ['constant', 'variable', 'template'],
-      mapTableLayout: setterOptions?.mapTableLayout ?? 'horizontal',
+      keyLabel: setterOverrides?.keyLabel ?? keyLabel,
+      valueLabel: setterOverrides?.valueLabel ?? valueLabel,
+      valueKinds: setterOverrides?.valueKinds ?? ['constant', 'variable', 'template'],
+      mapTableLayout: setterOverrides?.mapTableLayout ?? 'horizontal',
     },
     ...propOptions,
   };
