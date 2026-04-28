@@ -915,6 +915,8 @@ describe('NodeRenderer', () => {
   it('设计态 Table 不在表头显示 dataIndex 标识且单元格占位不重复显示字段名', () => {
     const TableComp = (props: any) => {
       const col = props.columns?.[0];
+      const headerProps = col.onHeaderCell?.(col) ?? {};
+      const cellProps = col.onCell?.({}, 0) ?? {};
       return createElement(
         'table',
         null,
@@ -924,7 +926,7 @@ describe('NodeRenderer', () => {
           createElement(
             'tr',
             null,
-            createElement('th', { 'data-testid': 'table-head' }, col.title),
+            createElement('th', { ...headerProps, 'data-testid': 'table-head' }, col.title),
           ),
         ),
         createElement(
@@ -933,7 +935,7 @@ describe('NodeRenderer', () => {
           createElement(
             'tr',
             null,
-            createElement('td', { 'data-testid': 'table-cell' }, col.render?.()),
+            createElement('td', { ...cellProps, 'data-testid': 'table-cell' }, col.render?.()),
           ),
         ),
       );
@@ -965,6 +967,15 @@ describe('NodeRenderer', () => {
     expect(screen.queryByTestId('table-column-data-index-badge')).toBeNull();
     expect(screen.getByTestId('table-head').textContent).toContain('用户名');
     expect(screen.getByTestId('table-cell').textContent).toBe('拖入内容');
+    expect(screen.getByTestId('table-head').getAttribute('data-shenbi-node-id')).toBe(
+      '__TABLE_COLUMN_user-table_0',
+    );
+    expect(screen.getByTestId('table-cell').getAttribute('data-shenbi-overlay-group')).toBe(
+      '__TABLE_COLUMN_user-table_0',
+    );
+    expect(screen.getByTestId('table-cell').getAttribute('data-shenbi-select-node-id')).toBe(
+      'user-table',
+    );
   });
 
   it('columns: dynamicConfig 会在渲染时求值', () => {

@@ -536,6 +536,10 @@ export function AppShell({
   const [eventAssistOpenRequest, setEventAssistOpenRequest] = React.useState<
     { eventName: string; requestId: number } | undefined
   >();
+  const [selectedOverlayTarget, setSelectedOverlayTarget] = React.useState<{
+    ownerId: string;
+    overlayId: string;
+  } | null>(null);
   const [activeActivityItemId, setActiveActivityItemId] = React.useState('');
   const [activeAuxiliaryPanelId, setActiveAuxiliaryPanelId] = React.useState<string | undefined>();
   const quickInsertFollowupIdRef = React.useRef(0);
@@ -1842,6 +1846,11 @@ export function AppShell({
 
   const isDebugInteractionLocked = pageDebugActive === true;
 
+  const handleCanvasDeselectNode = React.useCallback(() => {
+    setSelectedOverlayTarget(null);
+    onCanvasDeselectNode?.();
+  }, [onCanvasDeselectNode]);
+
   const handleSurfacePointerSelection = React.useCallback(
     (target: EventTarget | null) => {
       if (isDebugInteractionLocked) {
@@ -1858,15 +1867,19 @@ export function AppShell({
       }
       const hit = target.closest('[data-shenbi-node-id]');
       if (!hit) {
-        onCanvasDeselectNode?.();
+        handleCanvasDeselectNode();
         return;
       }
       const nodeId = hit.getAttribute('data-shenbi-node-id');
       if (!nodeId) {
-        onCanvasDeselectNode?.();
+        handleCanvasDeselectNode();
         return;
       }
-      onCanvasSelectNode?.(nodeId);
+      const selectNodeId = hit.getAttribute('data-shenbi-select-node-id') ?? nodeId;
+      setSelectedOverlayTarget(
+        selectNodeId !== nodeId ? { ownerId: selectNodeId, overlayId: nodeId } : null,
+      );
+      onCanvasSelectNode?.(selectNodeId);
       if (!showInspector) {
         setShowInspector(true);
         setIsMaximized(false);
@@ -1878,7 +1891,7 @@ export function AppShell({
       contextMenuState.open,
       isCanvasPanning,
       isSpacePressed,
-      onCanvasDeselectNode,
+      handleCanvasDeselectNode,
       onCanvasSelectNode,
       showInspector,
       isDebugInteractionLocked,
@@ -2068,9 +2081,14 @@ export function AppShell({
       selection: {
         ...(!pageDebugLockActive && onCanvasSelectNode ? { onSelectNode: onCanvasSelectNode } : {}),
         ...(!pageDebugLockActive && onCanvasDeselectNode
-          ? { onDeselectNode: onCanvasDeselectNode }
+          ? { onDeselectNode: handleCanvasDeselectNode }
           : {}),
         ...(!pageDebugLockActive && selectedNodeSchemaId ? { selectedNodeSchemaId } : {}),
+        ...(!pageDebugLockActive &&
+        selectedNodeSchemaId &&
+        selectedOverlayTarget?.ownerId === selectedNodeSchemaId
+          ? { selectedOverlayNodeSchemaId: selectedOverlayTarget.overlayId }
+          : {}),
         ...(!pageDebugLockActive && selectedNodeTreeId ? { selectedNodeTreeId } : {}),
         ...(!pageDebugLockActive && hoveredNodeSchemaId !== undefined
           ? { hoveredNodeSchemaId }
@@ -2133,6 +2151,7 @@ export function AppShell({
       canMoveSelectedNodeDown,
       canMoveSelectedNodeUp,
       canvasCursorClassName,
+      handleCanvasDeselectNode,
       handleSurfacePointerSelection,
       hoveredNodeSchemaId,
       pageDebugLockActive,
@@ -2145,6 +2164,7 @@ export function AppShell({
       handleCanvasRuntimeReady,
       selectedNodeSchemaId,
       selectedNodeTreeId,
+      selectedOverlayTarget,
       selectionOverlayActions,
     ],
   );

@@ -70,6 +70,7 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
   const { selection, editing, overlay, interaction } = canvasHost;
   const {
     selectedNodeSchemaId,
+    selectedOverlayNodeSchemaId,
     selectedNodeTreeId,
     hoveredNodeSchemaId,
     breadcrumbItems,
@@ -670,6 +671,7 @@ export function PageCanvasRenderer(props: PageCanvasRendererProps) {
               <SelectionOverlay
                 surface={canvasSurface}
                 selectedNodeSchemaId={selectedNodeSchemaId}
+                selectedOverlayNodeSchemaId={selectedOverlayNodeSchemaId}
                 externalHoverNodeSchemaId={
                   activeCanvasTool === 'pan' ? undefined : hoveredNodeSchemaId
                 }

@@ -268,6 +268,7 @@ interface CanvasRendererSelectionContext {
   onSelectNode?: ((nodeId: string) => void) | undefined;
   onDeselectNode?: (() => void) | undefined;
   selectedNodeSchemaId?: string | undefined;
+  selectedOverlayNodeSchemaId?: string | undefined;
   selectedNodeTreeId?: string | undefined;
   hoveredNodeSchemaId?: string | null | undefined;
   breadcrumbItems?: Array<{ id: string; label: string }> | undefined;

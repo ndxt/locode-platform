@@ -964,6 +964,21 @@ describe('AppShell', () => {
     expect(onCanvasDeselectNode).not.toHaveBeenCalled();
   });
 
+  it('点击列级覆盖层命中区域时会选中真实表格节点', () => {
+    const onCanvasSelectNode = vi.fn();
+    render(
+      <AppShell onCanvasSelectNode={onCanvasSelectNode}>
+        <div data-shenbi-node-id="__TABLE_COLUMN_table-1_0" data-shenbi-select-node-id="table-1">
+          Column Cell
+        </div>
+      </AppShell>,
+    );
+
+    fireEvent.click(screen.getByText('Column Cell'));
+    expect(onCanvasSelectNode).toHaveBeenCalledWith('table-1');
+    expect(onCanvasSelectNode).not.toHaveBeenCalledWith('__TABLE_COLUMN_table-1_0');
+  });
+
   it('点击画布内交互控件时会选中节点但不会触发控件业务', () => {
     const onCanvasSelectNode = vi.fn();
     const onButtonClick = vi.fn();

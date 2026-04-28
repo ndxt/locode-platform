@@ -660,10 +660,29 @@ export function NodeRenderer({
       const skeletonRow: Record<string, any> = { key: '__design_row_0' };
       const designColumns = node.compiledColumns.map((col: CompiledColumn, colIndex: number) => {
         const colConfig: Record<string, any> = { ...col.config };
+        const columnOverlayId = node.id ? `__TABLE_COLUMN_${node.id}_${colIndex}` : undefined;
         const dataIndexPath =
           formatFormItemNamePath(colConfig.dataIndex) ?? formatFormItemNamePath(colConfig.key);
         if (dataIndexPath) {
           skeletonRow[dataIndexPath] = dataIndexPath;
+        }
+        if (columnOverlayId) {
+          const originalOnHeaderCell = colConfig.onHeaderCell;
+          const originalOnCell = colConfig.onCell;
+          colConfig.onHeaderCell = (...args: any[]) => ({
+            ...(typeof originalOnHeaderCell === 'function' ? originalOnHeaderCell(...args) : {}),
+            'data-shenbi-node-id': columnOverlayId,
+            'data-shenbi-select-node-id': node.id,
+            'data-shenbi-component-type': 'Table.Column',
+            'data-shenbi-overlay-group': columnOverlayId,
+          });
+          colConfig.onCell = (...args: any[]) => ({
+            ...(typeof originalOnCell === 'function' ? originalOnCell(...args) : {}),
+            'data-shenbi-node-id': columnOverlayId,
+            'data-shenbi-select-node-id': node.id,
+            'data-shenbi-component-type': 'Table.Column',
+            'data-shenbi-overlay-group': columnOverlayId,
+          });
         }
 
         if (col.compiledRender) {
@@ -688,7 +707,6 @@ export function NodeRenderer({
             createElement(
               'div',
               {
-                'data-shenbi-node-id': `__COLUMN_RENDER_${node.id}_${colIndex}`,
                 style: {
                   minHeight: '28px',
                   padding: 0,

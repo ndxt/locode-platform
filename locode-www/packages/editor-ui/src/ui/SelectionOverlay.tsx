@@ -15,6 +15,8 @@ export interface SelectionOverlayProps {
   surface: CanvasSurfaceHandle | null;
   /** 当前选中的 schema node id */
   selectedNodeSchemaId?: string | undefined;
+  /** 当前选中节点的覆盖层目标 id，用于 Table.Column 等虚拟命中区域 */
+  selectedOverlayNodeSchemaId?: string | undefined;
   /** 外部控制的 hover 目标（如面包屑 hover），优先于鼠标 hover */
   externalHoverNodeSchemaId?: string | null | undefined;
   /** 祖先链（面包屑数据），用于下拉选择父组件 */
@@ -43,11 +45,33 @@ interface OverlayRect {
 
 const EMPTY_RECT: OverlayRect = { top: 0, left: 0, width: 0, height: 0 };
 
+function escapeAttributeValue(value: string): string {
+  if (typeof CSS !== 'undefined' && typeof CSS.escape === 'function') {
+    return CSS.escape(value);
+  }
+  return value.replace(/["\\]/g, '\\$&');
+}
+
+function getOverlayGroupElements(target: Element, surface: CanvasSurfaceHandle): Element[] {
+  const groupId = target.getAttribute('data-shenbi-overlay-group');
+  if (!groupId || !surface.rootElement) {
+    return [target];
+  }
+  const groupElements = [
+    ...surface.rootElement.querySelectorAll(
+      `[data-shenbi-overlay-group="${escapeAttributeValue(groupId)}"]`,
+    ),
+  ].filter((element): element is Element => element instanceof Element);
+  return groupElements.length > 0 ? groupElements : [target];
+}
+
 function isElementTarget(target: EventTarget | null): target is Element {
-  return Boolean(target)
-    && typeof (target as Node).nodeType === 'number'
-    && (target as Node).nodeType === 1
-    && typeof (target as Element).closest === 'function';
+  return (
+    Boolean(target) &&
+    typeof (target as Node).nodeType === 'number' &&
+    (target as Node).nodeType === 1 &&
+    typeof (target as Element).closest === 'function'
+  );
 }
 
 function isRectEmpty(rect: OverlayRect): boolean {
@@ -57,17 +81,48 @@ function isRectEmpty(rect: OverlayRect): boolean {
 /**
  * 计算目标元素相对于容器的位置（考虑容器滚动）
  */
-function computeRelativeRect(
-  target: Element,
-  surface: CanvasSurfaceHandle,
-): OverlayRect {
+function computeRelativeRect(target: Element, surface: CanvasSurfaceHandle): OverlayRect {
   // Ant Design 的 Modal/Drawer root 容器是全屏定位的，需要找到真正的可见内容元素
   const resolved = resolveOverlayContent(target);
+  const groupElements = getOverlayGroupElements(resolved, surface);
+  if (groupElements.length > 1) {
+    return computeUnionRelativeRect(groupElements, surface);
+  }
   const rect = surface.getRelativeRect(resolved);
   if (rect.width === 0 && rect.height === 0) {
     return EMPTY_RECT;
   }
   return rect;
+}
+
+function computeUnionRelativeRect(elements: Element[], surface: CanvasSurfaceHandle): OverlayRect {
+  let top = Number.POSITIVE_INFINITY;
+  let left = Number.POSITIVE_INFINITY;
+  let right = Number.NEGATIVE_INFINITY;
+  let bottom = Number.NEGATIVE_INFINITY;
+  let hasVisibleRect = false;
+
+  for (const element of elements) {
+    const rect = surface.getRelativeRect(element);
+    if (rect.width === 0 && rect.height === 0) {
+      continue;
+    }
+    hasVisibleRect = true;
+    top = Math.min(top, rect.top);
+    left = Math.min(left, rect.left);
+    right = Math.max(right, rect.left + rect.width);
+    bottom = Math.max(bottom, rect.top + rect.height);
+  }
+
+  if (!hasVisibleRect) {
+    return EMPTY_RECT;
+  }
+  return {
+    top,
+    left,
+    width: right - left,
+    height: bottom - top,
+  };
 }
 
 /**
@@ -97,6 +152,7 @@ function getComponentType(element: Element): string {
 export function SelectionOverlay({
   surface,
   selectedNodeSchemaId,
+  selectedOverlayNodeSchemaId,
   externalHoverNodeSchemaId,
   ancestorItems,
   onSelectAncestor,
@@ -127,6 +183,7 @@ export function SelectionOverlay({
 
   const rafRef = React.useRef<number>(0);
   const resizeObserverRef = React.useRef<ResizeObserver | null>(null);
+  const selectedOverlayTargetId = selectedOverlayNodeSchemaId ?? selectedNodeSchemaId;
 
   // 更新选中框位置
   const updateSelectedRect = React.useCallback(() => {
@@ -136,7 +193,9 @@ export function SelectionOverlay({
       return;
     }
 
-    const element = findNodeElement(surface, selectedNodeSchemaId);
+    const element = selectedOverlayTargetId
+      ? findNodeElement(surface, selectedOverlayTargetId)
+      : null;
     if (!element) {
       setSelectedRect(EMPTY_RECT);
       setSelectedComponentType('');
@@ -145,7 +204,7 @@ export function SelectionOverlay({
 
     setSelectedRect(computeRelativeRect(element, surface));
     setSelectedComponentType(getComponentType(element));
-  }, [selectedNodeSchemaId, surface]);
+  }, [selectedNodeSchemaId, selectedOverlayTargetId, surface]);
 
   // 监听选中节点变化
   React.useEffect(() => {
@@ -155,7 +214,9 @@ export function SelectionOverlay({
       return;
     }
 
-    const element = findNodeElement(surface, selectedNodeSchemaId);
+    const element = selectedOverlayTargetId
+      ? findNodeElement(surface, selectedOverlayTargetId)
+      : null;
     if (!element) {
       return;
     }
@@ -165,7 +226,9 @@ export function SelectionOverlay({
       const observer = new ResizeObserver(() => {
         updateSelectedRect();
       });
-      observer.observe(element);
+      for (const observedElement of getOverlayGroupElements(element, surface)) {
+        observer.observe(observedElement);
+      }
       resizeObserverRef.current = observer;
 
       return () => {
@@ -175,7 +238,7 @@ export function SelectionOverlay({
     }
 
     return undefined;
-  }, [selectedNodeSchemaId, surface, updateSelectedRect]);
+  }, [selectedNodeSchemaId, selectedOverlayTargetId, surface, updateSelectedRect]);
 
   // 监听画布滚动和窗口 resize，更新选中框位置
   React.useEffect(() => {
@@ -303,13 +366,17 @@ export function SelectionOverlay({
   }, [showAncestorDropdown, onHoverAncestor]);
 
   // 确定最终的 hover 显示：外部 hover 优先于鼠标 hover
-  const hasExternalHover = hoverEnabled && externalHoverNodeSchemaId != null && !isRectEmpty(externalHoverRect);
+  const hasExternalHover =
+    hoverEnabled && externalHoverNodeSchemaId != null && !isRectEmpty(externalHoverRect);
   const effectiveHoverRect = hasExternalHover ? externalHoverRect : hoverRect;
-  const effectiveHoverComponentType = hasExternalHover ? externalHoverComponentType : hoverComponentType;
+  const effectiveHoverComponentType = hasExternalHover
+    ? externalHoverComponentType
+    : hoverComponentType;
   const effectiveHoveredNodeId = hasExternalHover ? externalHoverNodeSchemaId : mouseHoveredNodeId;
 
   // hover 和 selected 相同节点时隐藏 hover 框
-  const showHover = !isRectEmpty(effectiveHoverRect) && effectiveHoveredNodeId !== selectedNodeSchemaId;
+  const showHover =
+    !isRectEmpty(effectiveHoverRect) && effectiveHoveredNodeId !== selectedOverlayTargetId;
   const showSelected = !isRectEmpty(selectedRect);
   const visibleActions = actions?.filter((action) => action) ?? [];
 
@@ -397,13 +464,23 @@ export function SelectionOverlay({
                       fill="none"
                       className={`selection-overlay__chevron ${showAncestorDropdown ? 'selection-overlay__chevron--open' : ''}`}
                     >
-                      <path d="M2 3L4 5L6 3" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+                      <path
+                        d="M2 3L4 5L6 3"
+                        stroke="currentColor"
+                        strokeWidth="1.5"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                      />
                     </svg>
                   )}
                 </span>
               ) : null}
               {visibleActions.length > 0 ? (
-                <div className="selection-overlay__actions" role="toolbar" aria-label="Selected Node Actions">
+                <div
+                  className="selection-overlay__actions"
+                  role="toolbar"
+                  aria-label="Selected Node Actions"
+                >
                   {visibleActions.map((action) => (
                     <button
                       key={action.id}
@@ -425,30 +502,32 @@ export function SelectionOverlay({
                   ))}
                 </div>
               ) : null}
-              {showAncestorDropdown && ancestorItems && ReactDOM.createPortal(
-                <AncestorDropdown
-                  items={ancestorItems}
-                  triggerRef={dropdownRef}
-                  onSelect={(id) => {
-                    onSelectAncestor?.(id);
-                    setShowAncestorDropdown(false);
-                  }}
-                  onClose={() => setShowAncestorDropdown(false)}
-                  onHoverItem={(id) => onHoverAncestor?.(id)}
-                  onMouseEnter={() => {
-                    if (hoverCloseTimerRef.current) {
-                      clearTimeout(hoverCloseTimerRef.current);
-                      hoverCloseTimerRef.current = null;
-                    }
-                  }}
-                  onMouseLeave={() => {
-                    hoverCloseTimerRef.current = setTimeout(() => {
+              {showAncestorDropdown &&
+                ancestorItems &&
+                ReactDOM.createPortal(
+                  <AncestorDropdown
+                    items={ancestorItems}
+                    triggerRef={dropdownRef}
+                    onSelect={(id) => {
+                      onSelectAncestor?.(id);
                       setShowAncestorDropdown(false);
-                    }, 150);
-                  }}
-                />,
-                document.body,
-              )}
+                    }}
+                    onClose={() => setShowAncestorDropdown(false)}
+                    onHoverItem={(id) => onHoverAncestor?.(id)}
+                    onMouseEnter={() => {
+                      if (hoverCloseTimerRef.current) {
+                        clearTimeout(hoverCloseTimerRef.current);
+                        hoverCloseTimerRef.current = null;
+                      }
+                    }}
+                    onMouseLeave={() => {
+                      hoverCloseTimerRef.current = setTimeout(() => {
+                        setShowAncestorDropdown(false);
+                      }, 150);
+                    }}
+                  />,
+                  document.body,
+                )}
             </div>
           )}
         </div>
