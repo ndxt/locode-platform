@@ -6,9 +6,11 @@ import {
 import { i18n } from '@shenbi/i18n';
 import { Shield, SlidersHorizontal } from 'lucide-react';
 import { SetterPanel } from '@shenbi/editor-plugin-setter';
+import type { SchemaNode } from '@shenbi/schema';
 import { GatewayConfigPanel } from './GatewayConfigPanel';
 import { GatewayDocumentConfigPanel } from './GatewayDocumentConfigPanel';
 import { useGatewayInspectorState } from './gateway-inspector-state';
+import { NODE_CONTRACTS, type GatewayNodeKind } from '../types';
 
 function getPatchHandlers(context: InspectorTabRenderContext) {
   return {
@@ -76,13 +78,48 @@ export function createGatewayInspectorPropsTab(): InspectorTabContribution {
   };
 }
 
-function GatewayInspectorLogicContent({ context }: { context: InspectorTabRenderContext }) {
-  const handlers = getPatchHandlers(context);
+function GatewayInspectorLogicContent() {
+  const gatewayInspector = useGatewayInspectorState();
+  const selectedNode = gatewayInspector.selectedNode;
+  const kind = selectedNode?.data.kind as GatewayNodeKind | undefined;
+  const contract = kind ? NODE_CONTRACTS[kind] : undefined;
+  const setterNode = React.useMemo<SchemaNode | undefined>(() => {
+    if (!selectedNode || !contract) {
+      return undefined;
+    }
+    return {
+      id: selectedNode.id,
+      component: contract.componentType,
+      props: {
+        ...selectedNode.data.config,
+        name: selectedNode.data.label,
+      } as SchemaNode['props'] & Record<string, unknown>,
+    };
+  }, [contract, selectedNode]);
+  const handlePatchProps = React.useCallback(
+    (patch: Record<string, unknown>) => {
+      if (!selectedNode || !gatewayInspector.onUpdateNodeConfig) {
+        return;
+      }
+      const nextLabel =
+        typeof patch.name === 'string' && patch.name.trim() ? patch.name.trim() : undefined;
+      const nextConfig = { ...patch };
+      delete nextConfig.name;
+      gatewayInspector.onUpdateNodeConfig(
+        selectedNode.id,
+        nextConfig,
+        nextLabel ? { label: nextLabel } : undefined,
+      );
+    },
+    [gatewayInspector, selectedNode],
+  );
+
   return (
     <SetterPanel
       activeTab="logic"
-      {...(context.selection.selectedNode ? { selectedNode: context.selection.selectedNode } : {})}
-      {...(handlers.onPatchLogic ? { onPatchLogic: handlers.onPatchLogic } : {})}
+      logicPanelMode="props-json-only"
+      {...(setterNode ? { selectedNode: setterNode } : {})}
+      {...(gatewayInspector.onUpdateNodeConfig ? { onPatchProps: handlePatchProps } : {})}
     />
   );
 }
@@ -94,6 +131,6 @@ export function createGatewayInspectorLogicTab(): InspectorTabContribution {
     icon: Shield,
     fileTypes: ['api'],
     order: 30,
-    render: (context) => <GatewayInspectorLogicContent context={context} />,
+    render: () => <GatewayInspectorLogicContent />,
   };
 }

@@ -140,6 +140,62 @@ describe('GatewayInspectorPropsTab', () => {
     expect(screen.getByRole('textbox', { name: 'routeUrl' })).toHaveValue('/orders');
   });
 
+  it('Gateway 高级页只显示节点 props JSON 并回写节点配置', () => {
+    const onUpdateNodeConfig = vi.fn();
+    setGatewayInspectorState({
+      fileId: 'api-1',
+      selectedNode: createGatewayNode('script', {
+        scriptType: 'js',
+        scriptText: 'return 1;',
+      }),
+      onUpdateNodeConfig,
+    });
+
+    const tab = createGatewayInspectorLogicTab();
+    render(
+      <>
+        {tab.render({
+          selection: {},
+          editing: {},
+        })}
+      </>,
+    );
+
+    expect(screen.queryByText('逻辑条件')).not.toBeInTheDocument();
+    const editor = screen.getByLabelText('props json');
+    expect(editor).toHaveValue(
+      JSON.stringify(
+        {
+          scriptType: 'js',
+          scriptText: 'return 1;',
+          name: 'script',
+        },
+        null,
+        2,
+      ),
+    );
+
+    fireEvent.change(editor, {
+      target: {
+        value: JSON.stringify({
+          scriptType: 'js',
+          scriptText: 'return 2;',
+          name: '执行脚本',
+        }),
+      },
+    });
+    fireEvent.blur(editor);
+
+    expect(onUpdateNodeConfig).toHaveBeenCalledWith(
+      'node-script',
+      {
+        scriptType: 'js',
+        scriptText: 'return 2;',
+      },
+      { label: '执行脚本' },
+    );
+  });
+
   it('接口配置中的枚举下拉显示国际化标签，但回写原始值', () => {
     const onDocumentMetaChange = vi.fn();
     setGatewayInspectorState({

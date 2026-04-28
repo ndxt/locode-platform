@@ -2529,6 +2529,31 @@ describe('SetterPanel/Props contract-driven controls', () => {
     expect(screen.getByLabelText('key')).toHaveValue('{{ row.id }}');
   });
 
+  it('高级页支持只展示 props JSON', () => {
+    const selectedNode: SchemaNode = {
+      id: 'btn-logic-json-only',
+      component: 'Button',
+      props: { type: 'default' },
+      if: '{{ state.visible }}',
+      children: '提交',
+    };
+
+    render(
+      <SetterPanel
+        selectedNode={selectedNode}
+        contract={buttonContract}
+        activeTab="logic"
+        logicPanelMode="props-json-only"
+      />,
+    );
+
+    expect(screen.queryByText('当前节点')).not.toBeInTheDocument();
+    expect(screen.queryByText('逻辑条件')).not.toBeInTheDocument();
+    expect(screen.getByLabelText('props json')).toHaveValue(
+      JSON.stringify({ type: 'default' }, null, 2),
+    );
+  });
+
   it('高级页 if/show 使用表达式输入并按字段回写或清空', () => {
     const onPatchLogic = vi.fn();
     const selectedNode: SchemaNode = {
