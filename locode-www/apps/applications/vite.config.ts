@@ -1,5 +1,6 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
+import { visualizer } from 'rollup-plugin-visualizer';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -8,6 +9,21 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export default defineConfig(({ command }) => ({
   base: command === 'build' ? '/locode/applications/' : '/',
   plugins: [react()],
+  build: {
+    rollupOptions: {
+      plugins: [
+        command === 'build'
+          ? (visualizer({
+              filename: 'dist/stats.html',
+              template: 'treemap',
+              gzipSize: true,
+              brotliSize: true,
+              open: false,
+            }) as any)
+          : null,
+      ],
+    },
+  },
   server: {
     proxy: {
       // '/apis/locode': {

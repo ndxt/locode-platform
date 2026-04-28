@@ -1,5 +1,4 @@
 import type { PageSchema } from '@shenbi/schema';
-import { createRootContainerPageSchema } from '@shenbi/schema';
 import type { GatewayExecutor, GatewayExecuteResult, GatewayExecuteRequest } from '@shenbi/engine';
 import { getLocodeApplicationDetail } from './application';
 import {
@@ -72,10 +71,18 @@ function resolveFetchUrl(input: RequestInfo | URL): string | URL {
 }
 
 export function mergeLocodePageDraftToSchema(draft: LocodePageDraft): PageSchema {
-  const fallback: PageSchema = createRootContainerPageSchema({
+  const fallback: PageSchema = {
     ...(draft.pageId ? { id: draft.pageId } : {}),
     ...(draft.pageName ? { name: draft.pageName } : {}),
-  });
+    body: {
+      id: 'root',
+      component: 'Container',
+      props: {
+        style: { minHeight: '100%' },
+      },
+      children: [],
+    },
+  };
   const rawPageDefinition =
     parseOptionalJsonObject(draft.pageDefinition)
     ?? parseOptionalJsonObject(draft.appPageDefinition)
