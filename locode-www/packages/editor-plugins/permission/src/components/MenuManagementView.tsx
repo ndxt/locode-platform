@@ -10,7 +10,11 @@ import {
   Tabs,
   message as antdMessage,
 } from 'antd';
-import { getPluginFeedbackAccess, type PluginContext } from '@shenbi/editor-plugin-api';
+import {
+  getPluginFeedbackAccess,
+  getPluginStorageAccess,
+  type PluginContext,
+} from '@shenbi/editor-plugin-api';
 import {
   Check,
   ChevronDown,
@@ -84,6 +88,13 @@ interface MenuDropTarget {
   targetId: string;
   position: MenuDropPosition;
   depth: number;
+}
+
+interface PageFileOption {
+  label: string;
+  value: string;
+  filePath: string;
+  searchText: string;
 }
 
 interface PermissionRoleSettingsProps {
@@ -448,7 +459,7 @@ function createDraftMenuItem(parentId: string | null, order: number): Permission
     order,
     status: 'enabled',
     route,
-    component: `views/new/menu-${suffix}/index.vue`,
+    component: '',
     permission: '',
     icon: 'icon-menu',
     visible: true,
@@ -493,6 +504,7 @@ function filterMenuTree(items: PermissionMenuItem[], keyword: string): Permissio
       normalizedKeyword.length === 0 ||
       item.name.toLowerCase().includes(normalizedKeyword) ||
       item.route.toLowerCase().includes(normalizedKeyword) ||
+      item.component.toLowerCase().includes(normalizedKeyword) ||
       item.permission.toLowerCase().includes(normalizedKeyword);
 
     if (!matchesKeyword && children.length === 0) {
@@ -519,6 +531,44 @@ function flattenVisibleRows(
       ? flattenVisibleRows(item.children, expandedIds, depth + 1)
       : []),
   ]);
+}
+
+function getMenuFileName(component: string): string {
+  const normalizedComponent = component.trim();
+  if (!normalizedComponent) {
+    return '-';
+  }
+  const segments = normalizedComponent.split(/[\\/]/).filter(Boolean);
+  return segments.at(-1) ?? normalizedComponent;
+}
+
+function readStringProperty(value: unknown, key: string): string {
+  if (!value || typeof value !== 'object') {
+    return '';
+  }
+  const record = value as Record<string, unknown>;
+  return typeof record[key] === 'string' ? record[key] : '';
+}
+
+function buildPageFileOptions(rawOptions: unknown[]): PageFileOption[] {
+  return rawOptions
+    .map((option) => {
+      const label = readStringProperty(option, 'label') || readStringProperty(option, 'fileName');
+      const filePath = readStringProperty(option, 'filePath');
+      const rawValue = readStringProperty(option, 'rawValue');
+      const path = readStringProperty(option, 'path');
+      const value = filePath || rawValue || path || label;
+      if (!label || !value) {
+        return null;
+      }
+      return {
+        label,
+        value,
+        filePath: filePath || path || rawValue || value,
+        searchText: [label, filePath, rawValue, path].filter(Boolean).join(' ').toLowerCase(),
+      };
+    })
+    .filter((option): option is PageFileOption => Boolean(option));
 }
 
 function resolveMenuDropTarget(event: DragEvent<HTMLElement>, row: MenuTableRow): MenuDropTarget {
@@ -557,6 +607,7 @@ function getMenuIcon(item: PermissionMenuItem) {
 
 export function MenuManagementView({ context }: MenuManagementViewProps) {
   const feedbackAccess = useMemo(() => getPluginFeedbackAccess(context), [context]);
+  const storageAccess = useMemo(() => getPluginStorageAccess(context), [context]);
   const [menus, setMenus] = useState<PermissionMenuItem[]>(() => clonePermissionMenus());
   const [selectedId, setSelectedId] = useState(INITIAL_SELECTED_MENU_ID);
   const [expandedIds, setExpandedIds] = useState(
@@ -582,6 +633,29 @@ export function MenuManagementView({ context }: MenuManagementViewProps) {
     () => buildParentOptions(menus, selectedMenu?.id),
     [menus, selectedMenu?.id],
   );
+  const pageFileOptions = useMemo(
+    () => buildPageFileOptions(storageAccess.filesystem?.queryFileOptions?.('page') ?? []),
+    [storageAccess],
+  );
+  const pageFileOptionMap = useMemo(
+    () => new Map(pageFileOptions.map((option) => [option.value, option])),
+    [pageFileOptions],
+  );
+  const componentFileOptions = useMemo(() => {
+    if (!draft.component || pageFileOptionMap.has(draft.component)) {
+      return pageFileOptions;
+    }
+    return [
+      {
+        label: getMenuFileName(draft.component),
+        value: draft.component,
+        filePath: draft.component,
+        searchText: draft.component.toLowerCase(),
+        disabled: true,
+      },
+      ...pageFileOptions,
+    ];
+  }, [draft.component, pageFileOptionMap, pageFileOptions]);
   const selectedParentName = useMemo(() => {
     if (!selectedMenu?.parentId) {
       return '根菜单';
@@ -755,7 +829,7 @@ export function MenuManagementView({ context }: MenuManagementViewProps) {
       return;
     }
     if (!draft.component.trim()) {
-      notifyWarning('请输入组件路径。');
+      notifyWarning('请选择文件。');
       return;
     }
 
@@ -843,7 +917,7 @@ export function MenuManagementView({ context }: MenuManagementViewProps) {
                   size="small"
                   allowClear
                   className="permission-menu-list__search"
-                  placeholder="搜索菜单名称"
+                  placeholder="搜索菜单、路由或文件"
                   prefix={<Search size={13} />}
                   value={menuKeyword}
                   onChange={(event) => setMenuKeyword(event.target.value)}
@@ -855,6 +929,7 @@ export function MenuManagementView({ context }: MenuManagementViewProps) {
                 <span>菜单名称</span>
                 <span>状态</span>
                 <span>路由</span>
+                <span>文件名</span>
               </div>
               <div className="permission-menu-table__body">
                 {visibleRows.map(({ item, depth }) => {
@@ -1015,6 +1090,10 @@ export function MenuManagementView({ context }: MenuManagementViewProps) {
                         </span>
                       </span>
                       <span className="permission-menu-table__route">{item.route || '-'}</span>
+                      <span className="permission-menu-table__file" title={item.component || '-'}>
+                        {pageFileOptionMap.get(item.component)?.label ??
+                          getMenuFileName(item.component)}
+                      </span>
                     </div>
                   );
                 })}
@@ -1094,11 +1173,17 @@ export function MenuManagementView({ context }: MenuManagementViewProps) {
                       </label>
                       <label className="permission-menu-form__field">
                         <span>
-                          组件路径 <b>*</b>
+                          文件 <b>*</b>
                         </span>
-                        <Input
+                        <Select
+                          showSearch
+                          allowClear
                           value={draft.component}
-                          onChange={(event) => updateDraft({ component: event.target.value })}
+                          options={componentFileOptions}
+                          optionFilterProp="searchText"
+                          placeholder="请选择页面文件"
+                          notFoundContent="暂无可选页面文件"
+                          onChange={(component) => updateDraft({ component: component ?? '' })}
                         />
                       </label>
                       <label className="permission-menu-form__field">

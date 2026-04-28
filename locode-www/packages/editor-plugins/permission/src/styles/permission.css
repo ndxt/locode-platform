@@ -219,7 +219,7 @@
 .permission-menu-table__head,
 .permission-menu-table__row {
   display: grid;
-  grid-template-columns: minmax(210px, 1.7fr) 64px minmax(170px, 1fr);
+  grid-template-columns: minmax(190px, 1.55fr) 56px minmax(135px, 0.9fr) minmax(84px, 0.75fr);
   align-items: center;
 }
 
@@ -357,7 +357,8 @@
 }
 
 .permission-menu-table__text,
-.permission-menu-table__route {
+.permission-menu-table__route,
+.permission-menu-table__file {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -369,6 +370,10 @@
 
 .permission-menu-table__route {
   padding-right: 0;
+}
+
+.permission-menu-table__file {
+  color: var(--text-muted);
 }
 
 .permission-status {
