@@ -914,6 +914,63 @@ describe('NodeRenderer', () => {
     expect(props.pagination).toBe(false);
   });
 
+  it('设计态 Table 在表头显示 dataIndex 标识且单元格占位不重复显示字段名', () => {
+    const TableComp = (props: any) => {
+      const col = props.columns?.[0];
+      return createElement(
+        'table',
+        null,
+        createElement(
+          'thead',
+          null,
+          createElement(
+            'tr',
+            null,
+            createElement('th', { 'data-testid': 'table-head' }, col.title),
+          ),
+        ),
+        createElement(
+          'tbody',
+          null,
+          createElement(
+            'tr',
+            null,
+            createElement('td', { 'data-testid': 'table-cell' }, col.render?.()),
+          ),
+        ),
+      );
+    };
+    const node: CompiledNode = {
+      id: 'user-table',
+      Component: TableComp,
+      componentType: 'Table',
+      staticProps: {},
+      dynamicProps: {},
+      compiledColumns: [
+        {
+          config: { title: '用户名', dataIndex: 'userName' },
+        },
+      ],
+      allDeps: [],
+    };
+    const runtime = createMockRuntime();
+    const resolver = createMockResolver();
+
+    render(
+      createElement(
+        ShenbiContext,
+        { value: { runtime, resolver, mode: 'design' as const } },
+        createElement(NodeRenderer, { node }),
+      ),
+    );
+
+    const badge = screen.getByTestId('table-column-data-index-badge');
+    expect(badge.textContent).toBe('userName');
+    expect(badge.getAttribute('data-shenbi-table-column-data-index')).toBe('userName');
+    expect(screen.getByTestId('table-head').textContent).toContain('用户名');
+    expect(screen.getByTestId('table-cell').textContent).toBe('拖入内容');
+  });
+
   it('columns: dynamicConfig 会在渲染时求值', () => {
     const TableComp = (props: any) =>
       createElement('div', { 'data-testid': 'sorter-type' }, typeof props.columns?.[0]?.sorter);
