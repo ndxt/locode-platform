@@ -16,7 +16,7 @@ export const objWriteProps: ContractProps = [
     ),
   ),
   propEntry('fileName', textProp('动态的文件名模版； String', {
-    setter: typedValueSetter({valueKinds: ['constant', 'template']}),
+    setter: typedValueSetter({valueKinds: ['template', 'constant']}),
   })),
   propEntry(
     'rootName',

@@ -36,7 +36,7 @@ export const qrCodeProps: ContractProps = [
     }),
   ),
   propEntry('fileName', textProp('二维码文件名模版', {
-    setter: typedValueSetter({valueKinds: ['constant', 'template']}),
+    setter: typedValueSetter({valueKinds: ['template', 'constant']}),
   })),
   propEntry('content', expressionStringProp('二维码的内容模版')),
   propEntry('height', numberProp('二维码的边长（正方形）', { default: 200 })),
