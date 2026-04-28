@@ -16,27 +16,51 @@ interface ActivityItemProps {
   onClick?: () => void;
 }
 
-const ActivityItem = ({ icon: Icon, active = false, label, onClick }: ActivityItemProps) => (
-  <button
-    type="button"
-    aria-label={label}
-    aria-pressed={active}
-    data-active={active ? 'true' : 'false'}
-    onClick={onClick}
-    className={`
+const ActivityItem = ({ icon: Icon, active = false, label, onClick }: ActivityItemProps) => {
+  const [tooltipPosition, setTooltipPosition] = React.useState<{ left: number; top: number }>();
+
+  const showTooltip = React.useCallback((element: HTMLElement) => {
+    const rect = element.getBoundingClientRect();
+    setTooltipPosition({
+      left: rect.right + 8,
+      top: rect.top + rect.height / 2,
+    });
+  }, []);
+
+  return (
+    <button
+      type="button"
+      aria-label={label}
+      aria-pressed={active}
+      data-active={active ? 'true' : 'false'}
+      onClick={onClick}
+      onMouseEnter={(event) => showTooltip(event.currentTarget)}
+      onMouseLeave={() => setTooltipPosition(undefined)}
+      onFocus={(event) => showTooltip(event.currentTarget)}
+      onBlur={() => setTooltipPosition(undefined)}
+      className={`
     w-full h-12 flex items-center justify-center cursor-pointer relative group
     ${active ? 'text-text-primary' : 'text-text-secondary hover:text-text-primary'}
-  `}>
-    {active && <div className="absolute left-0 top-0 bottom-0 w-[2px] bg-primary" />}
-    <Icon size={24} strokeWidth={1.5} />
-    <div
-      className="pointer-events-none absolute left-full ml-2 rounded border border-border-ide bg-bg-panel px-2 py-1 text-[11px] text-text-primary whitespace-nowrap opacity-0 shadow-md transition-opacity group-hover:opacity-100 z-30"
-      role="tooltip"
+  `}
     >
-      {label}
-    </div>
-  </button>
-);
+      {active && <div className="absolute left-0 top-0 bottom-0 w-[2px] bg-primary" />}
+      <Icon size={24} strokeWidth={1.5} />
+      {tooltipPosition ? (
+        <div
+          className="pointer-events-none fixed rounded border border-border-ide bg-bg-panel px-2 py-1 text-[11px] text-text-primary whitespace-nowrap shadow-md z-50"
+          role="tooltip"
+          style={{
+            left: tooltipPosition.left,
+            top: tooltipPosition.top,
+            transform: 'translateY(-50%)',
+          }}
+        >
+          {label}
+        </div>
+      ) : null}
+    </button>
+  );
+};
 
 export interface ActivityBarProps {
   items?: ActivityBarItemContribution[];
