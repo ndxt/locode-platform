@@ -19,6 +19,10 @@ export type PermissionApiMethod = 'GET' | 'POST' | 'PUT' | 'DELETE';
 
 export type PermissionDataScopeMode = 'all' | 'org' | 'org-and-children' | 'self' | 'custom';
 
+export type PermissionOrgStatus = 'enabled' | 'disabled';
+
+export type PermissionOrgCategory = 'company' | 'department' | 'team' | 'virtual';
+
 export interface PermissionMenuItem {
   id: string;
   parentId: string | null;
@@ -96,4 +100,30 @@ export interface PermissionRoleDataScope {
   apiId: string;
   mode: PermissionDataScopeMode;
   orgIds: string[];
+}
+
+export interface PermissionOrgUnit {
+  id: string;
+  parentId: string | null;
+  name: string;
+  code: string;
+  shortName: string;
+  category: PermissionOrgCategory;
+  status: PermissionOrgStatus;
+  order: number;
+  tags: string[];
+  description: string;
+  children?: PermissionOrgUnit[];
+}
+
+export interface PermissionOrgMember {
+  id: string;
+  orgId: string;
+  userId: string;
+  duty: string;
+  position: string;
+  relation: string;
+  rank: string;
+  order: number;
+  description: string;
 }

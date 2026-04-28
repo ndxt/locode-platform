@@ -4,6 +4,7 @@ import { MenuManagementView } from './components/MenuManagementView';
 import { PermissionPlaceholderView } from './components/PermissionPlaceholderView';
 import { PermissionSidebarPanel } from './components/PermissionSidebarPanel';
 import { PermissionGrantMatrixView } from './components/grant/PermissionGrantMatrixView';
+import { OrgManagementView } from './components/org/OrgManagementView';
 import { RoleManagementView } from './components/role/RoleManagementView';
 import './styles/permission.css';
 
@@ -56,13 +57,7 @@ export const permissionPlugin = defineEditorPlugin({
         order: 40,
         label: '机构管理',
         icon: Building2,
-        render: () => (
-          <PermissionPlaceholderView
-            icon={Building2}
-            title="机构管理"
-            description="组织机构树、部门资料和层级授权将在后续版本接入。"
-          />
-        ),
+        render: (context) => <OrgManagementView context={context} />,
       },
       {
         id: 'permission.user',

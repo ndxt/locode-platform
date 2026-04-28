@@ -4,15 +4,18 @@ import {
   cloneEditablePermissionRoles,
   clonePermissionMenuRoleGrants,
   clonePermissionMenus,
-  clonePermissionOrgOptions,
+  clonePermissionOrgMembers,
+  clonePermissionOrgUnits,
   clonePermissionRoleApiGrants,
   clonePermissionRoleDataScopes,
 } from '../mock-data';
 import type {
   PermissionApiResource,
+  PermissionOrgMember,
   PermissionMenuItem,
   PermissionMenuRoleGrant,
   PermissionOrgOption,
+  PermissionOrgUnit,
   PermissionRole,
   PermissionRoleApiGrant,
   PermissionRoleDataScope,
@@ -25,6 +28,8 @@ interface PermissionStateSnapshot {
   apiResources: PermissionApiResource[];
   apiResourcesLoaded: boolean;
   orgOptions: PermissionOrgOption[];
+  orgUnits: PermissionOrgUnit[];
+  orgMembers: PermissionOrgMember[];
   menuRoleGrants: PermissionMenuRoleGrant[];
   apiGrants: PermissionRoleApiGrant[];
   dataScopes: PermissionRoleDataScope[];
@@ -47,6 +52,12 @@ interface PermissionStateActions {
       | PermissionRoleDataScope[]
       | ((scopes: PermissionRoleDataScope[]) => PermissionRoleDataScope[]),
   ) => void;
+  setOrgUnits: (
+    updater: PermissionOrgUnit[] | ((orgUnits: PermissionOrgUnit[]) => PermissionOrgUnit[]),
+  ) => void;
+  setOrgMembers: (
+    updater: PermissionOrgMember[] | ((orgMembers: PermissionOrgMember[]) => PermissionOrgMember[]),
+  ) => void;
 }
 
 type PermissionStateStore = PermissionStateSnapshot & PermissionStateActions;
@@ -67,6 +78,14 @@ const actions: PermissionStateActions = {
     updateSnapshot({
       dataScopes: resolveUpdater(storeSnapshot.dataScopes, updater),
     }),
+  setOrgUnits: (updater) => {
+    const orgUnits = resolveUpdater(storeSnapshot.orgUnits, updater);
+    updateSnapshot({ orgUnits, orgOptions: orgUnitsToOptions(orgUnits) });
+  },
+  setOrgMembers: (updater) =>
+    updateSnapshot({
+      orgMembers: resolveUpdater(storeSnapshot.orgMembers, updater),
+    }),
 };
 
 let storeSnapshot: PermissionStateStore = {
@@ -74,7 +93,9 @@ let storeSnapshot: PermissionStateStore = {
   menus: clonePermissionMenus(),
   apiResources: [],
   apiResourcesLoaded: false,
-  orgOptions: clonePermissionOrgOptions(),
+  orgUnits: clonePermissionOrgUnits(),
+  orgMembers: clonePermissionOrgMembers(),
+  orgOptions: orgUnitsToOptions(clonePermissionOrgUnits()),
   menuRoleGrants: clonePermissionMenuRoleGrants(),
   apiGrants: clonePermissionRoleApiGrants(),
   dataScopes: clonePermissionRoleDataScopes(),
@@ -97,6 +118,13 @@ function updateSnapshot(patch: Partial<PermissionStateSnapshot>) {
 
 function resolveUpdater<T>(value: T, updater: T | ((value: T) => T)): T {
   return typeof updater === 'function' ? (updater as (value: T) => T)(value) : updater;
+}
+
+function orgUnitsToOptions(items: PermissionOrgUnit[]): PermissionOrgOption[] {
+  return items.flatMap((item) => [
+    { id: item.id, name: item.name, parentId: item.parentId },
+    ...(item.children ? orgUnitsToOptions(item.children) : []),
+  ]);
 }
 
 function subscribe(listener: PermissionStateListener): () => void {
