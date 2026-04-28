@@ -1,13 +1,15 @@
 import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
 import type {GatewayNodeContract} from '../shared';
-import {enumOption, enumProp, expressionStringProp, propEntry, textProp} from '../props';
+import {enumOption, enumProp, expressionStringProp, propEntry, textProp, typedValueSetter} from '../props';
 
 export const noticeProps: ContractProps = [
   propEntry(
     'sendType',
     enumProp(
       '发送类型：email(邮件) | inner(内部消息)，默认inner',
-      [enumOption('email', '邮件'), enumOption('inner', '内部消息')],
+      [ enumOption('email', '邮件'),
+        enumOption('im', '即时通讯'),
+        enumOption('inner', '内部消息')],
       { default: 'inner', setter: 'enum' },
     ),
   ),
@@ -33,12 +35,17 @@ export const noticeProps: ContractProps = [
     'msgType',
     enumProp(
       '消息类别: message 消息、 notify 通知、 warning 警告',
-      [enumOption('message', '消息'), enumOption('notify', '通知'), enumOption('warning', '警告')],
+      [ enumOption('message', '消息'),
+        enumOption('notify', '通知'),
+        enumOption('warning', '警告')],
       { default: 'message', setter: 'enum' },
     ),
   ),
   propEntry('optTag', expressionStringProp('关联业务主键')),
-  propEntry('extraParams', textProp('其他参数，转换为字符串长度不超过500', { default: '' })),
+  propEntry('extraParams', textProp('其他参数，userType=extra是必填转换为字符串长度不超过500',
+    { default: '',
+      setter: typedValueSetter({valueKinds: ['constant', 'template']}),
+    })),
 ];
 
 export const noticeContract: GatewayNodeContract = {

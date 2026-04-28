@@ -4,10 +4,10 @@ import {booleanProp, mapTableProp, propEntry, typedValueSetter, variableProp} fr
 
 export const intersectProps: ContractProps = [
   propEntry('data', variableProp("数据集名.变量1", {
-    setter: typedValueSetter({  valueKinds: ['variable', 'template'],  }),
+    setter: typedValueSetter({valueKinds: ['variable', 'template'],  }),
   })),
   propEntry('data2', variableProp('数据集名.变量2', {
-    setter: typedValueSetter({  valueKinds: ['variable', 'template'],  }),
+    setter: typedValueSetter({valueKinds: ['variable', 'template'],  }),
   })),
   propEntry(
     'unionData',

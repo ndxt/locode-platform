@@ -4,10 +4,10 @@ import {enumOption, enumProp, mapTableProp, propEntry, typedValueSetter, variabl
 
 export const joinProps: ContractProps = [
   propEntry('data', variableProp("数据集名.变量1", {
-    setter: typedValueSetter({  valueKinds: ['variable', 'template'],  }),
+    setter: typedValueSetter({valueKinds: ['variable', 'template'],  }),
   })),
   propEntry('data2', variableProp('数据集名.变量2', {
-    setter: typedValueSetter({  valueKinds: ['variable', 'template'],  }),
+    setter: typedValueSetter({valueKinds: ['variable', 'template'],  }),
   })),
   propEntry(
     'joinType',

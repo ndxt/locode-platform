@@ -187,6 +187,10 @@ export function charsetProp(description = '文件编码', options: Partial<Contr
   return enumProp(description, charsetOptions, { setter: 'enum', ...options });
 }
 
+export function fontProp(description: string, options: Partial<ContractProp> = {}): ContractProp {
+  return enumProp(description, fontOptions, { setter: 'enum', ...options });
+}
+
 export function colorProp(description: string, options: Partial<ContractProp> = {}): ContractProp {
   return {
     type: 'string',
@@ -284,6 +288,26 @@ const charsetOptions = [
   enumOption('GB2312', 'GB2312'),
   enumOption('ISO-8859-1', 'ISO-8859-1'),
   enumOption('US-ASCII', 'US-ASCII'),
+];
+
+const fontOptions = [
+  enumOption('SimSun', '宋体'),
+  enumOption('SimHei', '黑体'),
+  enumOption('KaiTi', '楷体'),
+  enumOption('FangSong', '仿宋'),
+  enumOption('Microsoft YaHei', '微软雅黑'),
+  enumOption('Arial', 'Arial'),
+  enumOption('Helvetica', 'Helvetica'),
+  enumOption('Times New Roman', 'Times New Roman'),
+  enumOption('Courier New', 'Courier New'),
+  enumOption('Georgia', 'Georgia'),
+  enumOption('Verdana', 'Verdana'),
+  enumOption('Comic Sans MS', 'Comic Sans MS'),
+  enumOption('Trebuchet MS', 'Trebuchet MS'),
+  enumOption('Impact', 'Impact'),
+  enumOption('Palatino', 'Palatino'),
+  enumOption('Garamond', 'Garamond'),
+  enumOption('Bookman', 'Bookman'),
 ];
 
 // 常用颜色常量
