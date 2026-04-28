@@ -55,9 +55,7 @@ export const queryProps: ContractProps = [
     numberProp('页码，默认1', {
       default: 1,
       dependsOn: { field: 'queryType', value: 'list' },
-      setter: typedValueSetter({
-        valueKinds: ['constant', 'template', 'variable'],
-      }),
+      setter: typedValueSetter({ valueKinds: ['constant', 'template', 'variable'], }),
     }),
   ),
   propEntry(

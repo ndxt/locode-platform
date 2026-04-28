@@ -1,12 +1,11 @@
 import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
 import type {GatewayNodeContract} from '../shared';
-import {propEntry, textProp} from '../props';
+import {propEntry, textProp, typedValueSetter} from '../props';
 
 export const redisReadProps: ContractProps = [
   propEntry(
     'databaseId',
     textProp('REDIS 数据库资源ID', {
-      default: '',
       required: true,
       setter: {
         type: 'commandEnum',
@@ -14,7 +13,10 @@ export const redisReadProps: ContractProps = [
       },
     }),
   ),
-  propEntry('key', textProp('数据的key', { default: '', required: true })),
+  propEntry('key', textProp('数据的key', {
+    required: true,
+    setter: typedValueSetter({ valueKinds: ['template', 'constant'], }),
+  })),
 ];
 
 export const redisReadContract: GatewayNodeContract = {
