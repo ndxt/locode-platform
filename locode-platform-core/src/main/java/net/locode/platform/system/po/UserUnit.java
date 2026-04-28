@@ -36,7 +36,7 @@ public class UserUnit {
 
     @Column(name = "USER_CODE")
     @Schema(title = "用户代码")
-    @DictionaryMap(value = "userCode", fieldName = "userName")
+    @DictionaryMap(value = {"userCode", "userInfo.loginName"}, fieldName = {"userName","loginName"})
     private String userCode;
 
     @Column(name = "TOP_UNIT")
