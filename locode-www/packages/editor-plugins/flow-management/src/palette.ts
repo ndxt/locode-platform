@@ -73,6 +73,9 @@ export function buildFlowPaletteAssets(): PaletteAssetGroup[] {
       dragPayload: buildFlowNodePayload(definition),
       draggable: true,
       insertable: true,
+      visibility: {
+        'edge-insert': definition.type !== 'start' && definition.type !== 'end',
+      },
     })),
   }));
 }

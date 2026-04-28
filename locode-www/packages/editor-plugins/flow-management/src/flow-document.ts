@@ -287,7 +287,7 @@ export function flowDocumentToGraph(documentSchema?: FlowDocumentSchema | null):
     ),
     edges: document.edges.map((edge) => ({
       id: edge.id,
-      type: 'smoothstep',
+      type: 'flowEdge',
       source: edge.sourceNodeId,
       target: edge.targetNodeId,
       label: typeof edge.properties.label === 'string' ? edge.properties.label : undefined,

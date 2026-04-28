@@ -1,0 +1,130 @@
+import React, { useEffect, useRef } from 'react';
+import { ArrowLeftRight, Copy, Trash2 } from 'lucide-react';
+import { FLOW_NODE_DEFINITION_BY_TYPE, type FlowNodeType } from '../types';
+
+export type FlowNodeMenuAction = 'change' | 'duplicate' | 'delete';
+
+export interface FlowNodeContextMenuProps {
+  nodeId: string;
+  nodeType: FlowNodeType;
+  position: { x: number; y: number };
+  readOnly?: boolean | undefined;
+  onAction: (nodeId: string, action: FlowNodeMenuAction) => void;
+  onClose: () => void;
+}
+
+function getNodeDescription(nodeType: FlowNodeType): string {
+  const definition = FLOW_NODE_DEFINITION_BY_TYPE[nodeType];
+  if (nodeType === 'start') {
+    return '流程从该节点开始流转';
+  }
+  if (nodeType === 'end') {
+    return '流程到达该节点后结束';
+  }
+  return `执行 ${definition.label} 节点`;
+}
+
+export function FlowNodeContextMenu({
+  nodeId,
+  nodeType,
+  position,
+  readOnly,
+  onAction,
+  onClose,
+}: FlowNodeContextMenuProps) {
+  const menuRef = useRef<HTMLDivElement>(null);
+  const isStartNode = nodeType === 'start';
+  const changeDisabled = Boolean(readOnly || isStartNode);
+  const duplicateDisabled = Boolean(readOnly);
+  const deleteDisabled = Boolean(readOnly || isStartNode);
+
+  useEffect(() => {
+    const handleClickOutside = (event: MouseEvent) => {
+      if (menuRef.current && !menuRef.current.contains(event.target as Node)) {
+        onClose();
+      }
+    };
+    const handleEscape = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        onClose();
+      }
+    };
+
+    document.addEventListener('mousedown', handleClickOutside, true);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside, true);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [onClose]);
+
+  const dispatch = (action: FlowNodeMenuAction) => {
+    onAction(nodeId, action);
+    onClose();
+  };
+
+  return (
+    <div
+      ref={menuRef}
+      className="flow-node-context-menu nodrag nopan"
+      style={{
+        left: `${position.x}px`,
+        top: `${position.y}px`,
+      }}
+      onClick={(event) => event.stopPropagation()}
+      onMouseDown={(event) => event.stopPropagation()}
+    >
+      <button
+        type="button"
+        className="flow-node-context-menu__item"
+        disabled={changeDisabled}
+        onClick={() => {
+          if (!changeDisabled) {
+            dispatch('change');
+          }
+        }}
+      >
+        <ArrowLeftRight size={14} />
+        <span>替换节点</span>
+      </button>
+      <button
+        type="button"
+        className="flow-node-context-menu__item"
+        disabled={duplicateDisabled}
+        onClick={() => {
+          if (!duplicateDisabled) {
+            dispatch('duplicate');
+          }
+        }}
+      >
+        <Copy size={14} />
+        <span>复制</span>
+        <kbd className="flow-node-context-menu__shortcut">Ctrl D</kbd>
+      </button>
+
+      <div className="flow-node-context-menu__separator" />
+
+      <button
+        type="button"
+        className="flow-node-context-menu__item flow-node-context-menu__item--danger"
+        disabled={deleteDisabled}
+        onClick={() => {
+          if (!deleteDisabled) {
+            dispatch('delete');
+          }
+        }}
+      >
+        <Trash2 size={14} />
+        <span>删除</span>
+        <kbd className="flow-node-context-menu__shortcut">Del</kbd>
+      </button>
+
+      <div className="flow-node-context-menu__separator" />
+
+      <div className="flow-node-context-menu__about">
+        <div className="flow-node-context-menu__about-label">关于</div>
+        <p className="flow-node-context-menu__about-text">{getNodeDescription(nodeType)}</p>
+      </div>
+    </div>
+  );
+}
