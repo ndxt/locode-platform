@@ -69,10 +69,18 @@ const Modal = forwardRef<ModalRef, SmartModalProps>(function Modal(
   };
 
   const cancel = async (): Promise<void> => {
-    await close?.();
     setOpenState(false);
     setReading(false);
     setLoading(false);
+    await new Promise<void>((resolve, reject) => {
+      window.setTimeout(() => {
+        try {
+          Promise.resolve(close?.()).then(resolve, reject);
+        } catch (error) {
+          reject(error);
+        }
+      });
+    });
   };
 
   const ok = async (payload?: unknown): Promise<void> => {

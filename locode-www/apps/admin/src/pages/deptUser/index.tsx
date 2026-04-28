@@ -6,8 +6,6 @@ import { Empty, Table, type TableRef } from '@/components';
 import { resolveUserInfo, useStore } from '@/store';
 import { buildTree, flatTree, searchTree } from '@/utils';
 import { userRoleColumns, userUnitColumns } from '@/pages/user/columns';
-import SetPassword from '@/pages/user/operation/SetPassword';
-import SetUser from '@/pages/user/operation/SetUser';
 import SetUserRole from '@/pages/user/operation/SetUserRole';
 import SetUserUnit from '@/pages/user/operation/SetUserUnit';
 import './style.less';
@@ -16,13 +14,12 @@ import type {
   UnitNameProps,
   UnitOperationProps,
   UserRow,
-  UserTitleProps,
   UserTreeRow,
 } from './types';
 
-function getUserTreeKey(item: UserTreeRow, index: number): string {
+function getUserTreeKey(item: UserTreeRow, unitCode: string, index: number): string {
   return String(
-    item.userCode ?? item.userUnitId ?? item.loginName ?? item.userName ?? `unknown-user-${index}`,
+    `${unitCode}-${item.userUnitId ?? item.userCode ?? item.loginName ?? item.userName ?? 'unknown-user'}-${index}`,
   );
 }
 
@@ -34,6 +31,7 @@ export default function DeptUserPage() {
   const [loading, setLoading] = useState(false);
   const [keyword, setKeyword] = useState('');
   const [treeData, setTreeData] = useState<UserTreeRow[]>([]);
+  const [selectedTreeKey, setSelectedTreeKey] = useState('');
   const [selected, setSelected] = useState<UserRow>({});
   const [userUnits, setUserUnits] = useState<UserRow[]>([]);
 
@@ -63,22 +61,21 @@ export default function DeptUserPage() {
     if (!topUnit) return;
     setLoading(true);
     setTreeData([]);
+    setSelectedTreeKey('');
     setSelected({});
-    const response = await orgApi.listSubUnitUser({
-      topUnit,
-      parentUnitCodes: topUnit,
-    });
+    const response = await orgApi.listManagedUnitUser({ topUnit });
     const payload = response?.data as { code?: number; data?: UserTreeRow[] } | undefined;
     const data = payload?.code === 0 && Array.isArray(payload.data) ? payload.data : [];
     const flattened = flatTree(data as any[], {
       subKey: 'subUnits',
       cb: (node) => {
         const unitUsers = Array.isArray(node.unitUsers) ? node.unitUsers : [];
-        node.key = String(node.unitCode ?? node.unitName ?? 'unknown-unit');
+        const unitCode = String(node.unitCode ?? node.unitName ?? 'unknown-unit');
+        node.key = unitCode;
         node.title = node.unitName;
         node.children = unitUsers.map((item: UserTreeRow, index: number) => ({
           ...item,
-          key: getUserTreeKey(item, index),
+          key: getUserTreeKey(item, unitCode, index),
           title: `${String(item.userName ?? '')}（${String(item.loginName ?? '')}）`,
         }));
         node.disabled = true;
@@ -118,17 +115,6 @@ export default function DeptUserPage() {
       topUnit,
       userCode: selected.userCode,
     });
-  };
-
-  const removeUser = async (row: UserRow): Promise<void> => {
-    const response = await userApi.remove({ topUnit, userCode: row.userCode });
-    const payload = response?.data as { code?: number; message?: string } | undefined;
-    if (payload?.code === 0) {
-      message.success('删除成功');
-      await reload();
-    } else {
-      message.error(payload?.message || '删除失败');
-    }
   };
 
   const removeUnit = async (row: UserRow): Promise<void> => {
@@ -174,7 +160,6 @@ export default function DeptUserPage() {
             placeholder="请输入姓名或代码"
             onChange={(event) => setKeyword(event.target.value)}
           />
-          <SetUser onOk={() => void reload()} />
         </div>
         {loading ? (
           <Spin className="center" />
@@ -183,11 +168,13 @@ export default function DeptUserPage() {
             blockNode
             defaultExpandAll
             treeData={filteredTree as any[]}
-            selectedKeys={[String(selected.userCode ?? '')]}
-            titleRender={(node) => (
-              <UserTitle node={node as UserTreeRow} onReload={reload} onRemove={removeUser} />
-            )}
-            onSelect={(_, info) => void selectUser(String((info.node as any).userCode ?? ''))}
+            selectedKeys={selectedTreeKey ? [selectedTreeKey] : []}
+            titleRender={(node) => <UserTitle node={node as UserTreeRow} />}
+            onSelect={(_, info) => {
+              const node = info.node as any;
+              setSelectedTreeKey(String(node.key ?? ''));
+              void selectUser(String(node.userCode ?? ''));
+            }}
           />
         ) : (
           <Empty className="center" />
@@ -268,23 +255,9 @@ export default function DeptUserPage() {
   );
 }
 
-function UserTitle({ node, onReload, onRemove }: UserTitleProps) {
+function UserTitle({ node }: { node: UserTreeRow }) {
   return (
-    <>
-      <span className="text">{String(node.title ?? '')}</span>
-      {node.userCode ? (
-        <span className="tree_operation" onClick={(event) => event.stopPropagation()}>
-          <SetUser row={node} onOk={() => void onReload()} />
-          <SetPassword row={node} />
-          <Popconfirm
-            title={`删除用户（${String(node.userName ?? '')}）？`}
-            onConfirm={() => void onRemove(node)}
-          >
-            <DeleteOutlined className="red" />
-          </Popconfirm>
-        </span>
-      ) : null}
-    </>
+    <span className="text">{String(node.title ?? '')}</span>
   );
 }
 

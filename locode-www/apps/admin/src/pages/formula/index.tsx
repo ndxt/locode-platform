@@ -1,5 +1,5 @@
 import { DeleteOutlined } from '@ant-design/icons';
-import { message, Popconfirm } from 'antd';
+import { message, Popconfirm, Space } from 'antd';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { formulaApi } from '@/api';
 import { type TableRef, Form, Table } from '@/components';
@@ -68,15 +68,15 @@ function FormulaOperation({ row, topUnit, onReload, onRemove }: FormulaOperation
   if (!row || topUnit !== row.topUnit) return null;
 
   return (
-    <>
+    <Space align="center" size={8}>
       <SetFormula row={row} onOk={() => void onReload()} />
       <Popconfirm
         title={`删除表达式（${String(row.formulaName ?? '')}）？`}
         onConfirm={() => void onRemove(row)}
         placement="topRight"
       >
-        <DeleteOutlined className="red" style={{ marginLeft: 8 }} />
+        <DeleteOutlined className="red" />
       </Popconfirm>
-    </>
+    </Space>
   );
 }

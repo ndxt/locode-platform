@@ -1,5 +1,5 @@
 import { DeleteOutlined } from '@ant-design/icons';
-import { message, Popconfirm } from 'antd';
+import { message, Popconfirm, Space } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { ruleApi } from '@/api';
 import { DictSelect, type TableRef, Form, Table } from '@/components';
@@ -74,17 +74,19 @@ function RuleOperation({ row, topUnit, onReload, onRemove }: RuleOperationProps)
   if (!row) return null;
 
   return topUnit === row.topUnit ? (
-    <>
+    <Space align="center" size={8}>
       <SetRule row={row} onOk={() => void onReload()} />
       <Popconfirm
         title={`删除规则（${String(row.ruleName ?? '')}）？`}
         onConfirm={() => void onRemove(row)}
         placement="topRight"
       >
-        <DeleteOutlined className="red" style={{ marginLeft: 8 }} />
+        <DeleteOutlined className="red" />
       </Popconfirm>
-    </>
+    </Space>
   ) : (
-    <SetRule row={row} readonly onOk={() => void onReload()} />
+    <Space align="center" size={8}>
+      <SetRule row={row} readonly onOk={() => void onReload()} />
+    </Space>
   );
 }

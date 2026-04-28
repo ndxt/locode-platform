@@ -32,12 +32,18 @@ export default function DictListSelect({
   const userInfo = useStore((state) => state.userInfo);
   const resolvedTopUnit = topUnit || String(resolveUserInfo(userInfo).topUnit ?? '');
   const [options, setOptions] = useState<CommonSelectOption[]>([]);
+  const disabledKey = useMemo(
+    () => disabledOption.map((item) => String(item)).join('\u0001'),
+    [disabledOption],
+  );
 
   useEffect(() => {
     if (!resolvedTopUnit) {
       setOptions([]);
       return;
     }
+
+    const disabledValues = disabledKey ? disabledKey.split('\u0001') : [];
 
     dictApi.list({ topUnit: resolvedTopUnit, pageSize: -1 }).then((response) => {
       const payload = response?.data as
@@ -49,11 +55,11 @@ export default function DictListSelect({
           ...item,
           label: String(item.catalogName ?? item.catalogCode ?? ''),
           value: String(item.catalogCode ?? ''),
-          disabled: hasValue(disabledOption, item.catalogCode),
+          disabled: hasValue(disabledValues, item.catalogCode),
         })),
       );
     });
-  }, [disabledOption, resolvedTopUnit]);
+  }, [disabledKey, resolvedTopUnit]);
 
   const text = useMemo(() => optionText(options, value), [options, value]);
 

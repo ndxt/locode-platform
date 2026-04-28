@@ -415,7 +415,7 @@ function UnitUserOperation({
   if (!row) return null;
 
   return (
-    <>
+    <Space align="center" size={8} wrap={false}>
       <SetUnitUser
         topUnit={topUnit}
         unit={unit}
@@ -431,7 +431,7 @@ function UnitUserOperation({
           <DeleteOutlined className="red" />
         </Popconfirm>
       ) : null}
-    </>
+    </Space>
   );
 }
 

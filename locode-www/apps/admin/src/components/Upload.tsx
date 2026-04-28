@@ -43,6 +43,7 @@ export default function Upload({
     () => (listType === 'text' ? undefined : config.uploadImageSuffix),
     [config.uploadImageSuffix, listType],
   );
+  const valueKey = useMemo(() => toValueList(value).join('\u0001'), [value]);
 
   const emitValue = (nextList: UploadFile[]): void => {
     const ids = nextList.map((file) => String(file.uid)).filter(Boolean);
@@ -50,7 +51,7 @@ export default function Upload({
   };
 
   useEffect(() => {
-    const ids = toValueList(value);
+    const ids = valueKey ? valueKey.split('\u0001') : [];
     if (!ids.length) {
       setFileList([]);
       return;
@@ -76,7 +77,7 @@ export default function Upload({
     ).then((items) => {
       setFileList(items.filter(Boolean) as UploadFile[]);
     });
-  }, [value]);
+  }, [valueKey]);
 
   const beforeUpload: NonNullable<SmartUploadProps['beforeUpload']> = (file) => {
     if (!libraryId || !folderPath) {

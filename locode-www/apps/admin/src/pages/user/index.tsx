@@ -1,3 +1,4 @@
+import './style.less';
 import { DeleteOutlined, FrownOutlined, UndoOutlined } from '@ant-design/icons';
 import { Descriptions, Popconfirm, Space, Tabs, Tag, Tooltip, message } from 'antd';
 import { useEffect, useMemo, useRef, useState } from 'react';

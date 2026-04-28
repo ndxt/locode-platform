@@ -5,7 +5,7 @@ export const unitUserColumns = [
   { title: '职务', dataIndex: 'userRankText', align: 'center' },
   { title: '职级', dataIndex: 'userPostText', align: 'center' },
   { title: '关系', dataIndex: 'relTypeText', align: 'center' },
-  { title: '操作', dataIndex: 'operation', width: 80 },
+  { title: '操作', dataIndex: 'operation', align: 'center', width: 100 },
 ];
 
 export const userWaitColumns = [

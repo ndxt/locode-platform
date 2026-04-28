@@ -7,22 +7,28 @@ import type { MobileData, SetMobileProps } from '../types';
 
 export default function SetMobile({ applicationId, onOk }: SetMobileProps) {
   const formRef = useRef<FormRef>(null);
+  const [loading, setLoading] = useState(false);
   const [formData, setFormData] = useState<MobileData>({
     applicationId,
     apkType: 'Android',
   });
 
   const submit = async (): Promise<boolean> => {
-    await formRef.current?.validate();
-    const response = await mobileApi.add({ ...formData, applicationId });
-    const payload = response?.data as { code?: number; message?: string } | undefined;
-    if (payload?.code === 0) {
-      message.success('保存成功');
-      onOk();
-      return true;
+    try {
+      await formRef.current?.validate();
+      setLoading(true);
+      const response = await mobileApi.add({ ...formData, applicationId });
+      const payload = response?.data as { code?: number; message?: string } | undefined;
+      if (payload?.code === 0) {
+        message.success('保存成功');
+        onOk();
+        return true;
+      }
+      message.error(payload?.message || '保存失败');
+      return false;
+    } finally {
+      setLoading(false);
     }
-    message.error(payload?.message || '保存失败');
-    return false;
   };
 
   const uploadOk = (file: Record<string, unknown>): void => {
@@ -47,7 +53,7 @@ export default function SetMobile({ applicationId, onOk }: SetMobileProps) {
         ref={formRef}
         items={setMobileItems(uploadOk)}
         data={formData}
-        disabled={!applicationId}
+        disabled={loading}
         labelCol={{ span: 5 }}
         onChange={setFormData}
       />

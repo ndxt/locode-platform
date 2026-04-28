@@ -246,12 +246,12 @@ export default function PersonalPage() {
         activeTabKey={orgActive}
         tabList={orgTabs}
         tabBarExtraContent={
-          <>
+          <div style={{display: 'flex'}}>
             <Button size="small" style={{ margin: '0 5px' }} onClick={() => void reloadOrg()}>
               刷新
             </Button>
             <JoinTenant onOk={() => void reloadOrg()} />
-          </>
+          </div>
         }
         onTabChange={setOrgActive}
       >

@@ -32,12 +32,18 @@ export default function RuleSelect({
   const userInfo = useStore((state) => state.userInfo);
   const resolvedTopUnit = topUnit || String(resolveUserInfo(userInfo).topUnit ?? '');
   const [options, setOptions] = useState<CommonSelectOption[]>([]);
+  const disabledKey = useMemo(
+    () => disabledOption.map((item) => String(item)).join('\u0001'),
+    [disabledOption],
+  );
 
   useEffect(() => {
     if (!resolvedTopUnit) {
       setOptions([]);
       return;
     }
+
+    const disabledValues = disabledKey ? disabledKey.split('\u0001') : [];
 
     ruleApi.listAll({ topUnit: resolvedTopUnit }).then((response) => {
       const payload = response?.data as
@@ -49,12 +55,12 @@ export default function RuleSelect({
             ...item,
             label: String(item.ruleName ?? item.ruleId ?? ''),
             value: String(item.ruleId ?? ''),
-            disabled: hasValue(disabledOption, item.ruleId),
+            disabled: hasValue(disabledValues, item.ruleId),
           })),
         );
       }
     });
-  }, [disabledOption, resolvedTopUnit]);
+  }, [disabledKey, resolvedTopUnit]);
 
   const text = useMemo(() => optionText(options, value), [options, value]);
 

@@ -104,6 +104,13 @@ export default function DeptUnitPage() {
     setUnitUsers((rows ?? []) as UnitUserRow[]);
   };
 
+  const queryUnitUsers = (params: Record<string, unknown>) =>
+    orgApi.listUnitUser({
+      ...params,
+      topUnit: String(params.topUnit ?? topUnit),
+      unitCode: String(params.unitCode ?? selected.unitCode ?? ''),
+    });
+
   const removeUnit = async (row: UnitRow): Promise<void> => {
     const response = await orgApi.removeUnit(String(row.unitCode ?? ''));
     const payload = response?.data as { code?: number; message?: string } | undefined;
@@ -242,7 +249,7 @@ export default function DeptUnitPage() {
                 onOk={() => void reloadUnitUser()}
               />
             </Form>
-            <Table ref={tableRef} query={orgApi.listManagedUnitUser} columns={unitUserColumns}>
+            <Table ref={tableRef} query={queryUnitUsers} columns={unitUserColumns}>
               <UnitUserOperation
                 key="operation"
                 topUnit={topUnit}

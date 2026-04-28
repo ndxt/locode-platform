@@ -25,11 +25,10 @@ export default function DatabasePage() {
   const [params, setParams] = useState<DatabaseSearch>({});
 
   const reload = async (): Promise<void> => {
-    const { serviceName, serviceType, applicationId } = params;
+    const { serviceName, serviceType } = params;
     await tableRef.current?.reload({
       topUnit,
       serviceType,
-      applicationId,
       '(like)serviceName_lk': serviceName,
     });
   };

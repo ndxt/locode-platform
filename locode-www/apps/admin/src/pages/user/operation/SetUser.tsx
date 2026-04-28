@@ -74,18 +74,20 @@ export default function SetUser({ row, onOk }: SetUserProps) {
         labelCol={{ span: 8 }}
         onChange={setFormData}
       >
-        <Input
-          key="newPassword"
-          suffix={
-            <ReloadOutlined
-              onClick={() => {
-                const password = getRandomString();
-                formRef.current?.form.setFieldValue('newPassword', password);
-                setFormData((prev) => ({ ...prev, newPassword: password }));
-              }}
-            />
-          }
-        />
+        {!row ? (
+          <Input
+            key="newPassword"
+            suffix={
+              <ReloadOutlined
+                onClick={() => {
+                  const password = getRandomString();
+                  formRef.current?.form.setFieldValue('newPassword', password);
+                  setFormData((prev) => ({ ...prev, newPassword: password }));
+                }}
+              />
+            }
+          />
+        ) : null}
       </Form>
     </Modal>
   );

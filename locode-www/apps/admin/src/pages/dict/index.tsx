@@ -24,7 +24,6 @@ export default function DictPage() {
       topUnit,
       '(like)catalogCode_lk': params.catalogCode,
       '(like)catalogName_lk': params.catalogName,
-      applicationId: params.applicationId,
       catalogType: params.catalogType,
     });
   };

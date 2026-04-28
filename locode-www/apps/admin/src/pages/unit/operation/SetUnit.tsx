@@ -1,6 +1,6 @@
 import { EditOutlined } from '@ant-design/icons';
 import { Button, message } from 'antd';
-import { useRef, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { orgApi } from '@/api';
 import { type FormRef, Form, Modal } from '@/components';
 import { addUnitItems, setUnitItems } from '../form_items';
@@ -13,6 +13,11 @@ export default function SetUnit({ topUnit, parent, row, onOk }: SetUnitProps) {
     topUnit,
     unitStatus: 'T',
   });
+  const unitCode = String(row?.unitCode ?? '');
+  const formItems = useMemo(
+    () => (unitCode ? setUnitItems(topUnit, unitCode) : addUnitItems),
+    [topUnit, unitCode],
+  );
 
   const beforeOpen = async (): Promise<boolean> => {
     if (row?.unitCode) {
@@ -78,7 +83,7 @@ export default function SetUnit({ topUnit, parent, row, onOk }: SetUnitProps) {
       <Form
         ref={formRef}
         className="inline_form"
-        items={row ? setUnitItems(topUnit, String(row.unitCode ?? '')) : addUnitItems}
+        items={formItems}
         data={formData}
         onChange={setFormData}
         disabled={loading}

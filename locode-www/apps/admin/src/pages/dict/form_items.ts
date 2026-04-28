@@ -15,12 +15,6 @@ export const reloadDictItems = (reload: () => void) => [
     property: { allowClear: true, style: { width: 180 } },
   },
   {
-    key: 'applicationId',
-    label: '所属应用',
-    type: 'PageSelect',
-    property: { onChange: reload, style: { width: 180 } },
-  },
-  {
     key: 'catalogType',
     label: '类别',
     type: 'Select',

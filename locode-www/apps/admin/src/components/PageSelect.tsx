@@ -1,5 +1,5 @@
 import { Select } from 'antd';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { appApi } from '@/api';
 import { resolveUserInfo, useStore } from '@/store';
 import type { CommonSelectOption, PageSelectProps } from './types';
@@ -8,6 +8,11 @@ const EMPTY_DISABLED: unknown[] = [];
 
 function hasValue(list: unknown[], value: unknown): boolean {
   return list.some((item) => String(item) === String(value));
+}
+
+function hasSelectValue(value: unknown): boolean {
+  if (Array.isArray(value)) return value.length > 0;
+  return value !== undefined && value !== null && value !== '';
 }
 
 function optionText(options: CommonSelectOption[], value: unknown): string {
@@ -27,19 +32,35 @@ export default function PageSelect({
   readonly = false,
   disabledOption = EMPTY_DISABLED,
   value,
+  loading: propsLoading,
+  onOpenChange,
   ...props
 }: PageSelectProps) {
   const userInfo = useStore((state) => state.userInfo);
   const resolvedTopUnit = topUnit || String(resolveUserInfo(userInfo).topUnit ?? '');
   const [options, setOptions] = useState<CommonSelectOption[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [loadedKey, setLoadedKey] = useState('');
+  const disabledKey = useMemo(
+    () => disabledOption.map((item) => String(item)).join('\u0001'),
+    [disabledOption],
+  );
+  const requestKey = `${resolvedTopUnit}::${disabledKey}`;
 
-  useEffect(() => {
+  const loadOptions = useCallback(async () => {
     if (!resolvedTopUnit) {
       setOptions([]);
+      setLoadedKey(requestKey);
       return;
     }
 
-    appApi.list({ topUnit: resolvedTopUnit }).then((response) => {
+    if (loading || loadedKey === requestKey) return;
+
+    const disabledValues = disabledKey ? disabledKey.split('\u0001') : [];
+
+    setLoading(true);
+    try {
+      const response = await appApi.list({ topUnit: resolvedTopUnit });
       const payload = response?.data as
         | { code?: number; data?: { objList?: Array<Record<string, unknown>> } }
         | undefined;
@@ -49,12 +70,26 @@ export default function PageSelect({
             ...item,
             label: String(item.appName ?? item.applicationId ?? ''),
             value: String(item.applicationId ?? ''),
-            disabled: hasValue(disabledOption, item.applicationId),
+            disabled: hasValue(disabledValues, item.applicationId),
           })),
         );
       }
-    });
-  }, [disabledOption, resolvedTopUnit]);
+      setLoadedKey(requestKey);
+    } finally {
+      setLoading(false);
+    }
+  }, [disabledKey, loadedKey, loading, requestKey, resolvedTopUnit]);
+
+  useEffect(() => {
+    setOptions([]);
+    setLoadedKey('');
+  }, [requestKey]);
+
+  useEffect(() => {
+    if (readonly || hasSelectValue(value)) {
+      void loadOptions();
+    }
+  }, [loadOptions, readonly, value]);
 
   const text = useMemo(() => optionText(options, value), [options, value]);
 
@@ -67,7 +102,12 @@ export default function PageSelect({
       optionFilterProp="label"
       popupMatchSelectWidth={false}
       {...props}
+      loading={Boolean(propsLoading) || loading}
       value={value}
+      onOpenChange={(open) => {
+        if (open) void loadOptions();
+        onOpenChange?.(open);
+      }}
       options={options}
     />
   );
