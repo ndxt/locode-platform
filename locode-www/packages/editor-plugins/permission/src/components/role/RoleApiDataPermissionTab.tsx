@@ -114,13 +114,15 @@ export function RoleApiDataPermissionTab({
 
   useEffect(() => {
     const roleApiIds = getRoleApiIds(apiGrants, role.id);
-    setCheckedApiIds(new Set(roleApiIds));
+    const validApiIds = new Set(apiResources.map((resource) => resource.id));
+    const checkedIds = roleApiIds.filter((apiId) => validApiIds.has(apiId));
+    setCheckedApiIds(new Set(checkedIds));
     setDataScopeDrafts(buildRoleDataScopeDrafts(dataScopes, role.id));
     setSelectedApiId((previous) => {
       if (previous && apiResources.some((resource) => resource.id === previous)) {
         return previous;
       }
-      return roleApiIds[0] ?? apiResources[0]?.id ?? '';
+      return checkedIds[0] ?? apiResources[0]?.id ?? '';
     });
   }, [apiGrants, apiResources, dataScopes, role.id]);
 
@@ -183,6 +185,9 @@ export function RoleApiDataPermissionTab({
           <span>已选 {checkedApiIds.size} 个接口</span>
         </div>
         <div className="permission-role-api-list">
+          {groupedResources.length === 0 ? (
+            <div className="permission-role-empty">没有可授权的接口文件。</div>
+          ) : null}
           {groupedResources.map(([group, resources]) => {
             const checkedCount = resources.filter((resource) =>
               checkedApiIds.has(resource.id),
