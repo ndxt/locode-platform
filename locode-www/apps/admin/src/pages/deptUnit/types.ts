@@ -3,6 +3,7 @@ export type UnitRow = Record<string, unknown> & {
   title?: string;
   unitCode?: string;
   unitName?: string;
+  subUnits?: UnitRow[];
   children?: UnitRow[];
 };
 
