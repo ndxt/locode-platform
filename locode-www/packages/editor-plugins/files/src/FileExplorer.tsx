@@ -65,6 +65,8 @@ interface CreatingState {
   fileType?: FileType | undefined;
 }
 
+type FileExplorerFilterType = 'all' | 'page' | 'api' | 'flow';
+
 // ─── File type definitions ───────────────────────────────────────────────────
 
 interface FileTypeOption {
@@ -314,8 +316,8 @@ function FilterSortDropdown({
 }: {
   top: number;
   left: number;
-  filterType: 'all' | 'page' | 'api';
-  setFilterType: (ft: 'all' | 'page' | 'api') => void;
+  filterType: FileExplorerFilterType;
+  setFilterType: (ft: FileExplorerFilterType) => void;
   sortBy: 'name' | 'type' | 'updatedAt';
   setSortBy: (sb: 'name' | 'type' | 'updatedAt') => void;
   sortOrder: 'asc' | 'desc';
@@ -397,6 +399,16 @@ function FilterSortDropdown({
           {filterType === 'api' && <Check size={14} color="var(--color-primary)" />}
         </span>
         <span>{t('filter.api', '接口')}</span>
+      </MenuItemBtn>
+      <MenuItemBtn
+        onClick={() => {
+          setFilterType('flow');
+        }}
+      >
+        <span style={{ width: 14 }}>
+          {filterType === 'flow' && <Check size={14} color="var(--color-primary)" />}
+        </span>
+        <span>{t('filter.flow', '流程')}</span>
       </MenuItemBtn>
 
       <div style={{ margin: '4px 4px', height: 1, background: 'var(--border-ide)' }} />
@@ -1161,7 +1173,7 @@ export function FileExplorer({
     left: number;
   } | null>(null);
 
-  const [filterType, setFilterType] = useState<'all' | 'page' | 'api'>('all');
+  const [filterType, setFilterType] = useState<FileExplorerFilterType>('all');
   const [sortBy, setSortBy] = useState<'name' | 'type' | 'updatedAt'>('type');
   const [sortOrder, setSortOrder] = useState<'asc' | 'desc'>('asc');
   const visibleTree = useMemo(() => filterHiddenExplorerNodes(tree), [tree]);
@@ -1713,6 +1725,17 @@ export function FileExplorer({
                 style={{ display: 'flex', alignItems: 'center' }}
               >
                 <Plug
+                  size={14}
+                  style={{ color: 'var(--color-primary)', marginRight: 6, marginLeft: 2 }}
+                />
+              </span>
+            )}
+            {filterType === 'flow' && (
+              <span
+                title={t('filter.flow', '当前过滤：流程')}
+                style={{ display: 'flex', alignItems: 'center' }}
+              >
+                <Workflow
                   size={14}
                   style={{ color: 'var(--color-primary)', marginRight: 6, marginLeft: 2 }}
                 />
