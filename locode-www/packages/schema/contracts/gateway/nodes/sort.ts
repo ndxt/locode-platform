@@ -1,9 +1,11 @@
 import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
 import type {GatewayNodeContract} from '../shared';
-import {propEntry, stringListProp, textProp, variableProp} from '../props';
+import {propEntry, stringListProp, textProp, typedValueSetter, variableProp} from '../props';
 
 export const sortProps: ContractProps = [
-  propEntry('data', variableProp('数据集名.变量名')),
+  propEntry('data', variableProp('数据集名.变量名', {
+    setter: typedValueSetter({valueKinds: ['variable', 'template'],}),
+  })),
   propEntry('sortBy', stringListProp('fieldName，fieldName2，fieldName3')),
   propEntry('nullAsFist', textProp('true/false', { default: '' })),
 ];

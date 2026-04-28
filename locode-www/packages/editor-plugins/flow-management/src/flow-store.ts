@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react';
-import type { FlowDocumentSchema } from './types';
+import type { FlowCanvasEdge, FlowCanvasNode, FlowDocumentSchema } from './types';
 
 export type FlowSelection =
   | { kind: 'node'; id: string }
@@ -31,8 +31,12 @@ export interface FlowFocusRequest {
 export interface FlowInspectorState {
   fileId?: string | undefined;
   document?: FlowDocumentSchema | undefined;
+  selectedNode?: FlowCanvasNode | undefined;
+  selectedEdge?: FlowCanvasEdge | undefined;
   readOnly?: boolean | undefined;
   onAttrsChange?: ((patch: Record<string, unknown>) => void) | undefined;
+  onNodePropertiesChange?: ((nodeId: string, patch: Record<string, unknown>) => void) | undefined;
+  onEdgePropertiesChange?: ((edgeId: string, patch: Record<string, unknown>) => void) | undefined;
   onContextChange?:
     | ((
         patch: Pick<Partial<FlowDocumentSchema>, 'variables' | 'stages' | 'roles' | 'organizes'>,

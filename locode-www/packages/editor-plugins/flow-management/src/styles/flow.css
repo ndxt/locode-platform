@@ -5,7 +5,7 @@
   min-height: 0;
   width: 100%;
   overflow: hidden;
-  background: var(--color-bg-canvas, #f8fafc);
+  background: var(--bg-canvas, var(--color-bg-canvas, #f1f5f9));
 }
 
 .flow-canvas {
@@ -13,7 +13,7 @@
   flex: 1;
   min-width: 0;
   min-height: 0;
-  background: #f8fafc;
+  background: var(--bg-canvas, var(--color-bg-canvas, #f1f5f9));
 }
 
 .flow-canvas--pan .flow-canvas__surface {
@@ -27,6 +27,12 @@
 .flow-canvas__surface {
   height: 100%;
   width: 100%;
+  background: var(--bg-canvas, var(--color-bg-canvas, #f1f5f9));
+  background-size: 20px 20px;
+  background-image:
+    linear-gradient(to right, var(--grid-line, #cbd5e1) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--grid-line, #cbd5e1) 1px, transparent 1px);
+  background-attachment: local;
 }
 
 .flow-edge__add-button {
@@ -255,10 +261,6 @@
 }
 
 .flow-config {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  bottom: 8px;
   display: flex;
   width: 320px;
   min-height: 0;
@@ -271,6 +273,23 @@
   color: var(--color-text-primary, var(--text-primary, #142033));
   z-index: 260;
   animation: flow-config-in 0.18s ease-out;
+}
+
+.flow-config--floating {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  bottom: 8px;
+}
+
+.flow-config--inspector {
+  position: static;
+  width: 100%;
+  height: auto;
+  min-height: 100%;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
 }
 
 @keyframes flow-config-in {

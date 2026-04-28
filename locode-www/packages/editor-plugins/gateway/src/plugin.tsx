@@ -9,7 +9,10 @@ import {
 } from '@shenbi/editor-plugin-api';
 import { GatewayNodePanel } from './components/GatewayNodePanel';
 import { GatewayEditor } from './components/GatewayEditor';
-import { createGatewayInspectorPropsTab } from './components/GatewayInspectorPropsTab';
+import {
+  createGatewayInspectorLogicTab,
+  createGatewayInspectorPropsTab,
+} from './components/GatewayInspectorPropsTab';
 import { GatewayOutlinePanel } from './components/GatewayOutlinePanel';
 import { GatewayContextPanel } from './components/GatewayContextPanel';
 import { createGatewayHostAdapter } from './gateway-host-adapter';
@@ -89,6 +92,7 @@ export function createGatewayPlugin(): EditorPluginManifest {
       ],
       inspectorTabs: [
         createGatewayInspectorPropsTab(),
+        createGatewayInspectorLogicTab(),
       ],
       canvasRenderers: [
         {

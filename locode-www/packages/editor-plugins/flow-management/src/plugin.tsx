@@ -4,7 +4,10 @@ import type { CanvasToolMode } from '@shenbi/editor-ui';
 import { Network } from 'lucide-react';
 import { FlowContextPanel } from './components/FlowContextPanel';
 import { FlowEditor } from './components/FlowEditor';
-import { createFlowInspectorPropsTab } from './components/FlowInspectorPropsTab';
+import {
+  createFlowInspectorLogicTab,
+  createFlowInspectorPropsTab,
+} from './components/FlowInspectorPropsTab';
 import { FlowManagementPanel } from './components/FlowManagementPanel';
 import { FlowNodePanel } from './components/FlowNodePanel';
 import { FlowOutlinePanel } from './components/FlowOutlinePanel';
@@ -59,7 +62,7 @@ export function createFlowManagementPlugin(): EditorPluginManifest {
           render: (context) => <FlowContextPanel context={context} />,
         },
       ],
-      inspectorTabs: [createFlowInspectorPropsTab()],
+      inspectorTabs: [createFlowInspectorPropsTab(), createFlowInspectorLogicTab()],
       canvasRenderers: [
         {
           id: 'workflow-flow-canvas',

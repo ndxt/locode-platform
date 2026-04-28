@@ -83,6 +83,7 @@ export interface SetterPanelProps {
   onPatchEventMeta?: (patch: Record<string, unknown>) => void;
   onPatchLogic?: (patch: Record<string, unknown>) => void;
   activeTab?: 'props' | 'style' | 'events' | 'logic';
+  logicPanelMode?: 'full' | 'props-json-only';
   pluginContext?: PluginContext;
   variableOptions?: VariableOption[] | undefined;
   currentFileId?: string;
@@ -106,6 +107,7 @@ export function SetterPanel({
   onPatchEventMeta,
   onPatchLogic,
   activeTab = 'props',
+  logicPanelMode = 'full',
   pluginContext,
   variableOptions,
   currentFileId,
@@ -165,6 +167,7 @@ export function SetterPanel({
         {...(onPatchLogic ? { onPatchLogic } : {})}
         {...(onPatchProps ? { onPatchProps } : {})}
         {...(onPatchColumns ? { onPatchColumns } : {})}
+        mode={logicPanelMode}
       />
     );
   }
@@ -7504,6 +7507,7 @@ interface LogicSetterProps {
   onPatchLogic?: (patch: Record<string, unknown>) => void;
   onPatchProps?: (patch: Record<string, unknown>) => void;
   onPatchColumns?: (columns: unknown[]) => void;
+  mode?: 'full' | 'props-json-only';
 }
 
 function PropsJsonSetter({
@@ -7747,6 +7751,7 @@ function LogicSetter({
   onPatchLogic,
   onPatchProps,
   onPatchColumns,
+  mode = 'full',
 }: LogicSetterProps) {
   const { t } = useTranslation('pluginSetter');
   const [logicOpen, setLogicOpen] = useState(true);
@@ -7756,6 +7761,18 @@ function LogicSetter({
   useEffect(() => {
     setLogicOpen(true);
   }, [selectedNode?.id]);
+
+  if (mode === 'props-json-only') {
+    return (
+      <div className="flex h-full min-h-0 flex-col gap-3 overflow-y-auto p-2 text-text-primary">
+        <PropsJsonSetter
+          {...(selectedNode ? { selectedNode } : {})}
+          {...(onPatchProps ? { onPatchProps } : {})}
+          {...(onPatchColumns ? { onPatchColumns } : {})}
+        />
+      </div>
+    );
+  }
 
   return (
     <div className="flex h-full min-h-0 flex-col gap-3 overflow-y-auto p-2 text-text-primary">

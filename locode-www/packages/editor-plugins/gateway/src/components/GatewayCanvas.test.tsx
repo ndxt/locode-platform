@@ -8,12 +8,14 @@ import {
   shouldDeferNodeDocumentEmit,
   shouldEmitNodeDocumentImmediately,
 } from './GatewayCanvas';
+import { clearGatewayInspectorState, useGatewayInspectorState } from './gateway-inspector-state';
 import type { GatewayNode } from '../types';
 import { createDefaultGatewayDocument, gatewayDocumentToGraph } from '../gateway-document';
 
 afterEach(() => {
   vi.restoreAllMocks();
   cleanup();
+  clearGatewayInspectorState();
 });
 
 class ResizeObserverMock {
@@ -56,16 +58,24 @@ function createDataTransferMock(initial: Record<string, string> = {}): DataTrans
   } as unknown as DataTransfer;
 }
 
+function GatewayInspectorStateProbe() {
+  const state = useGatewayInspectorState();
+  return (
+    <div>
+      <span data-testid="gateway-inspector-selected-node">{state.selectedNode?.id ?? ''}</span>
+      <span data-testid="gateway-inspector-has-update">
+        {state.onUpdateNodeConfig ? 'yes' : 'no'}
+      </span>
+    </div>
+  );
+}
+
 describe('GatewayCanvas', () => {
   it('defers document persistence for pure node position changes', () => {
-    expect(shouldDeferNodeDocumentEmit([
-      { type: 'position' },
-      { type: 'select' },
-    ])).toBe(true);
-    expect(shouldEmitNodeDocumentImmediately([
-      { type: 'position' },
-      { type: 'select' },
-    ])).toBe(false);
+    expect(shouldDeferNodeDocumentEmit([{ type: 'position' }, { type: 'select' }])).toBe(true);
+    expect(shouldEmitNodeDocumentImmediately([{ type: 'position' }, { type: 'select' }])).toBe(
+      false,
+    );
   });
 
   it('persists structural node changes immediately', () => {
@@ -103,12 +113,7 @@ describe('GatewayCanvas', () => {
     ];
 
     render(
-      <GatewayCanvas
-        nodes={nodes}
-        edges={[]}
-        onNodesChange={vi.fn()}
-        onEdgesChange={vi.fn()}
-      />,
+      <GatewayCanvas nodes={nodes} edges={[]} onNodesChange={vi.fn()} onEdgesChange={vi.fn()} />,
     );
 
     expect(screen.getByTitle('Selection Tool (V)')).toBeInTheDocument();
@@ -149,12 +154,7 @@ describe('GatewayCanvas', () => {
     ];
 
     render(
-      <GatewayCanvas
-        nodes={nodes}
-        edges={[]}
-        onNodesChange={vi.fn()}
-        onEdgesChange={vi.fn()}
-      />,
+      <GatewayCanvas nodes={nodes} edges={[]} onNodesChange={vi.fn()} onEdgesChange={vi.fn()} />,
     );
 
     await waitFor(() => {
@@ -314,58 +314,46 @@ describe('GatewayCanvas', () => {
     expect(onDocumentChange).not.toHaveBeenCalled();
   });
 
-  it('only opens node config after an explicit node click', async () => {
+  it('updates inspector state after an explicit node click without rendering floating config', async () => {
     vi.stubGlobal('ResizeObserver', ResizeObserverMock);
     vi.stubGlobal('DOMMatrixReadOnly', DOMMatrixReadOnlyMock);
 
-    const onNodesChange = vi.fn();
     const { container } = render(
-      <GatewayCanvas
-        nodes={[
-          {
-            id: 'script-1',
-            type: 'script',
-            position: { x: 240, y: 180 },
-            selected: true,
-            data: {
-              kind: 'script',
-              label: '脚本',
-              config: {
-                scriptType: 'js',
-                scriptText: 'return 1;',
+      <>
+        <GatewayCanvas
+          nodes={[
+            {
+              id: 'script-1',
+              type: 'script',
+              position: { x: 240, y: 180 },
+              selected: true,
+              data: {
+                kind: 'script',
+                label: '脚本',
+                config: {
+                  scriptType: 'js',
+                  scriptText: 'return 1;',
+                },
               },
-            },
-          } as GatewayNode,
-        ]}
-        edges={[]}
-        onNodesChange={onNodesChange}
-        onEdgesChange={vi.fn()}
-      />,
+            } as GatewayNode,
+          ]}
+          edges={[]}
+          onNodesChange={vi.fn()}
+          onEdgesChange={vi.fn()}
+        />
+        <GatewayInspectorStateProbe />
+      </>,
     );
 
     expect(container.querySelector('.gateway-config-panel--floating')).not.toBeInTheDocument();
 
     fireEvent.click(await screen.findByTestId('rf__node-script-1'));
 
-    const scriptText = await screen.findByRole('textbox', { name: 'scriptText' });
-    expect(container.querySelector('.gateway-config-panel--floating')).toBeInTheDocument();
-
-    fireEvent.change(scriptText, {
-      target: { value: 'return 2;' },
-    });
-    fireEvent.blur(scriptText);
-
-    expect(onNodesChange).toHaveBeenCalledWith([
-      expect.objectContaining({
-        id: 'script-1',
-        data: expect.objectContaining({
-          config: expect.objectContaining({
-            scriptType: 'js',
-            scriptText: 'return 2;',
-          }),
-        }),
-      }),
-    ]);
+    expect(container.querySelector('.gateway-config-panel--floating')).not.toBeInTheDocument();
+    expect(await screen.findByTestId('gateway-inspector-selected-node')).toHaveTextContent(
+      'script-1',
+    );
+    expect(screen.getByTestId('gateway-inspector-has-update')).toHaveTextContent('yes');
   });
 
   it('does not render node floating config when no configurable node is selected', () => {
@@ -404,12 +392,7 @@ describe('GatewayCanvas', () => {
     const onNodesChange = vi.fn();
 
     const { container } = render(
-      <GatewayCanvas
-        nodes={[]}
-        edges={[]}
-        onNodesChange={onNodesChange}
-        onEdgesChange={vi.fn()}
-      />,
+      <GatewayCanvas nodes={[]} edges={[]} onNodesChange={onNodesChange} onEdgesChange={vi.fn()} />,
     );
 
     const canvas = container.querySelector('.react-flow');
@@ -462,27 +445,31 @@ describe('GatewayCanvas', () => {
 
     const nextNodes = onNodesChange.mock.calls[0]?.[0] as GatewayNode[];
     expect(nextNodes).toHaveLength(1);
-    expect(nextNodes[0]).toEqual(expect.objectContaining({
-      id: expect.stringMatching(/^[0-9a-z]{6}$/),
-      type: 'sql-query',
-      width: 200,
-      initialHeight: 60,
-      data: expect.objectContaining({
-        kind: 'sql-query',
-        label: 'SQL 查询',
+    expect(nextNodes[0]).toEqual(
+      expect.objectContaining({
+        id: expect.stringMatching(/^[0-9a-z]{6}$/),
+        type: 'sql-query',
+        width: 200,
+        initialHeight: 60,
+        data: expect.objectContaining({
+          kind: 'sql-query',
+          label: 'SQL 查询',
+        }),
       }),
-    }));
+    );
     expect(nextNodes[0]?.height).toBeUndefined();
-    expect(nextNodes[0]?.handles).toEqual(expect.arrayContaining([
-      expect.objectContaining({
-        id: 'params',
-        type: 'target',
-      }),
-      expect.objectContaining({
-        id: 'rows',
-        type: 'source',
-      }),
-    ]));
+    expect(nextNodes[0]?.handles).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: 'params',
+          type: 'target',
+        }),
+        expect.objectContaining({
+          id: 'rows',
+          type: 'source',
+        }),
+      ]),
+    );
   });
 
   it('does not render the document-level config panel inside the canvas layer', async () => {

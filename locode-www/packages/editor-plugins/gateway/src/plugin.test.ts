@@ -34,8 +34,11 @@ describe('createGatewayPlugin', () => {
   it('registers inspectorTabs for api property panel overrides', () => {
     const plugin = createGatewayPlugin();
     const tabs = plugin.contributes?.inspectorTabs;
-    expect(tabs).toHaveLength(1);
-    expect(tabs?.[0].id).toBe('props');
+    expect(tabs).toHaveLength(2);
+    expect(tabs?.[0].id).toBe('gateway-props');
+    expect(tabs?.[0].fileTypes).toEqual(['api']);
+    expect(tabs?.[1].id).toBe('gateway-logic');
+    expect(tabs?.[1].fileTypes).toEqual(['api']);
   });
 
   it('registers gateway diagnostic provider', () => {
@@ -48,23 +51,25 @@ describe('createGatewayPlugin', () => {
 
   it('counts commandEnum node diagnostics in both outline and context badges', () => {
     useDiagnosticStore.getState().replaceFileDiagnostics('api-1', {
-      gateway: [{
-        id: 'diag-command-enum',
-        level: 'error',
-        code: 'GW_COMMAND_ENUM_SELECTED_VALUE_MISSING',
-        message: '当前选择的数据不存在或无可用数据，请重新选择',
-        file: { id: 'api-1', type: 'api', name: 'demo.api.json' } as any,
-        anchors: {
-          fileId: 'api-1',
-          nodeId: 'query',
-          fieldKey: 'tableId',
+      gateway: [
+        {
+          id: 'diag-command-enum',
+          level: 'error',
+          code: 'GW_COMMAND_ENUM_SELECTED_VALUE_MISSING',
+          message: '当前选择的数据不存在或无可用数据，请重新选择',
+          file: { id: 'api-1', type: 'api', name: 'demo.api.json' } as any,
+          anchors: {
+            fileId: 'api-1',
+            nodeId: 'query',
+            fieldKey: 'tableId',
+          },
+          chain: {
+            reference: 'api-1',
+            scope: 'gateway',
+            page: 'demo.api.json',
+          },
         },
-        chain: {
-          reference: 'api-1',
-          scope: 'gateway',
-          page: 'demo.api.json',
-        },
-      }],
+      ],
     });
 
     const plugin = createGatewayPlugin();

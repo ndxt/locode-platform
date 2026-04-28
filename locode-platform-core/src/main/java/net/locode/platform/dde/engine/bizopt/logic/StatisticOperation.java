@@ -121,24 +121,31 @@ public class StatisticOperation implements BizOperation {
                     }
                     break;
                 case "mean":
+                    // 计算平均值（均值）
                     db = StatUtils.mean(listDoubleToArray(tempDataDouble.get(tr.getLeft())));
                     break;
                 case "sum":
+                    // 计算总和
                     db = StatUtils.sum(listDoubleToArray(tempDataDouble.get(tr.getLeft())));
                     break;
                 case "sumSq":
+                    // 计算平方和（每个数值平方后求和）
                     db = StatUtils.sumSq(listDoubleToArray(tempDataDouble.get(tr.getLeft())));
                     break;
                 case "prod":
+                    // 计算乘积（所有数值相乘）
                     db = StatUtils.product(listDoubleToArray(tempDataDouble.get(tr.getLeft())));
                     break;
                 case "sumLog":
+                    // 计算对数和（每个数值取对数后求和）
                     db = StatUtils.sumLog(listDoubleToArray(tempDataDouble.get(tr.getLeft())));
                     break;
                 case "geometricMean":
+                    // 计算几何平均数（n个数值的n次方根）
                     db = StatUtils.geometricMean(listDoubleToArray(tempDataDouble.get(tr.getLeft())));
                     break;
                 case "variance":
+                    // 计算方差（衡量数据离散程度）
                     db = StatUtils.variance(listDoubleToArray(tempDataDouble.get(tr.getLeft())));
                     break;
                 case "gather": // 作为集合提供

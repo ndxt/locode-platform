@@ -86,6 +86,11 @@ import { resolvePublicAssetCssUrl } from './publicAssetUrl';
 import { ComponentQuickInsertPanel } from '../panels/ComponentQuickInsertPanel';
 import { recordComponentUsage } from '../panels/component-usage';
 import { getComponentQuickInsertPostAction } from '../component-presets/quick-insert-smart-actions';
+import {
+  getAvailableInspectorTabs,
+  resolveInspectorTabs,
+  type InspectorTabRenderContext,
+} from './inspector-tabs';
 
 interface AppShellProps {
   children: React.ReactNode;
@@ -666,6 +671,24 @@ export function AppShell({
     () => [...pluginContributes.inspectorTabs, ...(inspectorProps?.tabs ?? [])],
     [inspectorProps?.tabs, pluginContributes.inspectorTabs],
   );
+  const resolvedInspectorTabs = React.useMemo(
+    () => resolveInspectorTabs(inspectorTabs),
+    [inspectorTabs],
+  );
+  const [inspectorTabAvailabilityVersion, setInspectorTabAvailabilityVersion] = React.useState(0);
+  React.useEffect(() => {
+    const unsubscribers = resolvedInspectorTabs
+      .map((tab) => tab.subscribe?.(() => setInspectorTabAvailabilityVersion((value) => value + 1)))
+      .filter((unsubscribe): unsubscribe is () => void => typeof unsubscribe === 'function');
+    if (unsubscribers.length === 0) {
+      return undefined;
+    }
+    return () => {
+      for (const unsubscribe of unsubscribers) {
+        unsubscribe();
+      }
+    };
+  }, [resolvedInspectorTabs]);
   const activeEditorTab = React.useMemo(
     () => tabs?.find((tab) => tab.fileId === activeTabId) ?? tabs?.[0],
     [activeTabId, tabs],
@@ -763,6 +786,18 @@ export function AppShell({
     activeFileTab?.filePath,
     activeFileTab?.fileType,
   ]);
+  const inspectorActiveFile = React.useMemo<InspectorTabRenderContext['file']>(() => {
+    if (activeDiagnosticFile) {
+      return activeDiagnosticFile;
+    }
+    if (!isTabWorkspace) {
+      return {
+        ...(schemaName ? { name: schemaName } : {}),
+        type: 'page',
+      };
+    }
+    return undefined;
+  }, [activeDiagnosticFile, isTabWorkspace, schemaName]);
   const canvasRendererMatchContext = React.useMemo<CanvasRendererMatchContext | null>(() => {
     if (activeFileTab?.fileType) {
       const matchContent =
@@ -2525,6 +2560,61 @@ export function AppShell({
   const shouldRenderFileContextPanel =
     Boolean(activeEditorTab) && fileContextTabs.length > 0 && showFileContextPanel;
 
+  const inspectorAvailabilityContext = React.useMemo<InspectorTabRenderContext>(
+    () => ({
+      ...(inspectorActiveFile ? { file: inspectorActiveFile } : {}),
+      document: {
+        ...(resolvedPluginContext.document?.getSchema?.()
+          ? { schema: resolvedPluginContext.document.getSchema() }
+          : {}),
+        ...(resolvedPluginContext.document?.replaceSchema
+          ? { onPatchSchema: (_patch: Partial<PageSchema>) => undefined }
+          : {}),
+      },
+      selection: {
+        ...(inspectorProps?.selectedNode ? { selectedNode: inspectorProps.selectedNode } : {}),
+        ...(inspectorProps?.contract ? { contract: inspectorProps.contract } : {}),
+        ...(selectedNodeTreeId ? { selectedNodeTreeId } : {}),
+      },
+      editing: {
+        ...(inspectorProps?.onPatchProps ? { onPatchProps: inspectorProps.onPatchProps } : {}),
+        ...(inspectorProps?.onPatchChildren ? { onPatchChildren: inspectorProps.onPatchChildren } : {}),
+        ...(inspectorProps?.onPatchColumns ? { onPatchColumns: inspectorProps.onPatchColumns } : {}),
+        ...(inspectorProps?.onPatchStyle ? { onPatchStyle: inspectorProps.onPatchStyle } : {}),
+        ...(inspectorProps?.onPatchEvents ? { onPatchEvents: inspectorProps.onPatchEvents } : {}),
+        ...(inspectorProps?.onPatchEventMeta
+          ? { onPatchEventMeta: inspectorProps.onPatchEventMeta }
+          : {}),
+        ...(inspectorProps?.onPatchLogic ? { onPatchLogic: inspectorProps.onPatchLogic } : {}),
+      },
+      commands: {
+        onEventAssistNavigate: handleEventAssistNavigate,
+        ...(eventAssistOpenRequest ? { eventAssistOpenRequest } : {}),
+      },
+      environment: { pluginContext: resolvedPluginContext },
+    }),
+    [
+      eventAssistOpenRequest,
+      handleEventAssistNavigate,
+      inspectorActiveFile,
+      inspectorProps?.contract,
+      inspectorProps?.onPatchChildren,
+      inspectorProps?.onPatchColumns,
+      inspectorProps?.onPatchEventMeta,
+      inspectorProps?.onPatchEvents,
+      inspectorProps?.onPatchLogic,
+      inspectorProps?.onPatchProps,
+      inspectorProps?.onPatchStyle,
+      inspectorProps?.selectedNode,
+      resolvedPluginContext,
+      selectedNodeTreeId,
+    ],
+  );
+  const hasVisibleInspectorTabs = React.useMemo(
+    () => getAvailableInspectorTabs(resolvedInspectorTabs, inspectorAvailabilityContext).length > 0,
+    [inspectorAvailabilityContext, inspectorTabAvailabilityVersion, resolvedInspectorTabs],
+  );
+
   return (
     <div
       ref={rootRef}
@@ -2821,7 +2911,7 @@ export function AppShell({
               </div>
             ) : null}
 
-            {showInspector && (
+            {showInspector && hasVisibleInspectorTabs && (
               <div
                 style={{ width: inspectorSize }}
                 className="relative shrink-0 flex flex-col h-full"
@@ -2834,7 +2924,7 @@ export function AppShell({
                 />
                 <Inspector
                   {...inspectorProps}
-                  {...(activeDiagnosticFile ? { activeFile: activeDiagnosticFile } : {})}
+                  {...(inspectorActiveFile ? { activeFile: inspectorActiveFile } : {})}
                   tabs={inspectorTabs}
                   pluginContext={resolvedPluginContext}
                   {...(selectedNodeTreeId ? { selectedNodeTreeId } : {})}

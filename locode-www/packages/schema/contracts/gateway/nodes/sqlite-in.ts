@@ -11,8 +11,7 @@ export const sqliteInProps: ContractProps = [
     'readType',
     enumProp(
       '读取类型: singleTable(单表)、sql(SQL查询)、multiTables(多表)、allTables(所有表,默认)',
-      [
-        enumOption('singleTable', '单表'),
+      [ enumOption('singleTable', '单表'),
         enumOption('sql', 'SQL查询'),
         enumOption('multiTables', '多表'),
         enumOption('allTables', '所有表'),
@@ -23,17 +22,15 @@ export const sqliteInProps: ContractProps = [
   propEntry(
     'tableName',
     textProp('表名，readType=singleTable 时使用', {
-      default: '',
+      setter: typedValueSetter({ valueKinds: ['constant', 'template'] }),
       dependsOn: { field: 'readType', value: 'singleTable' },
-      resetOnHidden: 'default',
     }),
   ),
   propEntry(
     'querySQL',
     textProp('查询SQL，readType=sql 时使用', {
-      default: '',
+      setter: { type: 'textarea', },
       dependsOn: { field: 'readType', value: 'sql' },
-      resetOnHidden: 'default',
     }),
   ),
   propEntry('tableNames', {

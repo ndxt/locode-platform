@@ -1,12 +1,11 @@
 import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
 import type {GatewayNodeContract} from '../shared';
-import {booleanProp, propEntry, textProp, variableProp} from '../props';
+import {booleanProp, propEntry, textProp, typedValueSetter, variableProp} from '../props';
 
 export const sqlRunProps: ContractProps = [
   propEntry(
     'databaseId',
     textProp('数据库ID', {
-      default: '',
       required: true,
       setter: {
         type: 'commandEnum',
@@ -29,7 +28,9 @@ export const sqlRunProps: ContractProps = [
     default: false,
     dependsOn: { field: 'isBatch', op: 'falsy' },
   })),
-  propEntry('runParams', variableProp('SQL 参数，可以是数组(isBatch=true)或对象(isBatch=false)')),
+  propEntry('runParams', variableProp('SQL 参数，可以是数组(isBatch=true)或对象(isBatch=false)', {
+    setter: typedValueSetter({valueKinds: ['variable', 'template'],}),
+  })),
 ];
 
 export const sqlRunContract: GatewayNodeContract = {

@@ -25,7 +25,8 @@ interface FlowConfigPanelProps {
   readOnly?: boolean | undefined;
   onNodePropertiesChange: (nodeId: string, patch: Record<string, unknown>) => void;
   onEdgePropertiesChange: (edgeId: string, patch: Record<string, unknown>) => void;
-  onClose: () => void;
+  onClose?: (() => void) | undefined;
+  variant?: 'floating' | 'inspector' | undefined;
 }
 
 interface FieldProps {
@@ -264,6 +265,7 @@ function ConfigShell({
   issues = [],
   children,
   onClose,
+  variant,
 }: {
   title: string;
   subtitle: string;
@@ -273,10 +275,11 @@ function ConfigShell({
   meta: string[];
   issues?: FlowValidationIssue[] | undefined;
   children: React.ReactNode;
-  onClose: () => void;
+  onClose?: (() => void) | undefined;
+  variant: 'floating' | 'inspector';
 }) {
   return (
-    <aside className="flow-config" role="dialog" aria-label={ariaLabel}>
+    <aside className={`flow-config flow-config--${variant}`} role="dialog" aria-label={ariaLabel}>
       <div className="flow-config__header">
         <div className="flow-config__title-row">
           <div className="flow-config__icon" style={{ backgroundColor: iconColor }}>
@@ -287,9 +290,11 @@ function ConfigShell({
             <div className="flow-config__type">{subtitle}</div>
           </div>
         </div>
-        <button type="button" className="flow-config__close" title="关闭" onClick={onClose}>
-          <X size={14} />
-        </button>
+        {onClose ? (
+          <button type="button" className="flow-config__close" title="关闭" onClick={onClose}>
+            <X size={14} />
+          </button>
+        ) : null}
       </div>
       <div className="flow-config__body">
         <div className="flow-config__meta">
@@ -312,6 +317,7 @@ export function FlowConfigPanel({
   onNodePropertiesChange,
   onEdgePropertiesChange,
   onClose,
+  variant = 'floating',
 }: FlowConfigPanelProps) {
   const disabled = Boolean(readOnly);
 
@@ -353,6 +359,7 @@ export function FlowConfigPanel({
         ariaLabel="节点属性配置"
         meta={['当前节点', `组件：${toComponentName(nodeType)}`, `ID：${selectedNode.id}`]}
         issues={issues}
+        variant={variant}
         onClose={onClose}
       >
         <Section title="基础属性">
@@ -726,6 +733,7 @@ export function FlowConfigPanel({
         icon={<Link2 size={14} color="#fff" />}
         iconColor="#2563eb"
         ariaLabel="流转属性配置"
+        variant={variant}
         meta={[
           '当前连线',
           `ID：${selectedEdge.id}`,

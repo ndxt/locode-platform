@@ -1,10 +1,15 @@
 import { useSyncExternalStore } from 'react';
+import type { GatewayConfigPanelProps } from './GatewayConfigPanel';
 import type { GatewayDocumentMeta } from '../types';
+import type { GatewayNode } from '../types';
 
 type GatewayInspectorState = {
   fileId?: string | undefined;
   documentMeta?: GatewayDocumentMeta | undefined;
   onDocumentMetaChange?: ((meta: GatewayDocumentMeta) => void) | undefined;
+  selectedNode?: GatewayNode | undefined;
+  onUpdateNodeConfig?: GatewayConfigPanelProps['onUpdateConfig'] | undefined;
+  variableOptions?: GatewayConfigPanelProps['variableOptions'] | undefined;
 };
 
 let currentState: GatewayInspectorState = {};
@@ -36,6 +41,8 @@ function subscribe(listener: () => void) {
     listeners.delete(listener);
   };
 }
+
+export { subscribe as subscribeGatewayInspectorState };
 
 function getSnapshot() {
   return currentState;

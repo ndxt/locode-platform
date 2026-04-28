@@ -4,33 +4,43 @@ import {enumOption, enumProp, fileProp, propEntry, textProp, typedValueSetter, v
 
 export const signatureProps: ContractProps = [
   propEntry(
+    'optType',
+    enumProp(
+      'sign | verify，默认sign',
+      [enumOption('sign', '前面'),
+        enumOption('verify', '验证')],
+      { default: 'sign', setter: 'enum' },
+    ),
+  ),
+  propEntry(
     'dataType',
-    enumProp('file | data，默认data', [enumOption('file', 'file'), enumOption('data', 'data')], {
+    enumProp('file | data，默认data',
+      [enumOption('file', '文件'),
+       enumOption('data', '数据')], {
       default: 'data',
       setter: 'enum',
     }),
   ),
   propEntry('data', {
     ...variableProp('待签名或者验证的数据，dataType=data时有效'),
+    setter: typedValueSetter({valueKinds: ['variable', 'template'],}),
     dependsOn: { field: 'dataType', value: 'data' },
-    resetOnHidden: 'default',
   }),
   propEntry('file', {
     ...fileProp('文件数据，dataType=file时有效', {
       setter: typedValueSetter({ valueKinds: ['fileId', 'variable'] }),
     }),
     dependsOn: { field: 'dataType', value: 'file' },
-    resetOnHidden: 'default',
   }),
+  propEntry('password', textProp('签名时是私钥，验证时是公钥', {
+    setter: typedValueSetter({valueKinds: ['constant', 'template'],}),
+  })),
   propEntry(
-    'optType',
-    enumProp(
-      'sign | verify，默认sign',
-      [enumOption('sign', 'sign'), enumOption('verify', 'verify')],
-      { default: 'sign', setter: 'enum' },
-    ),
+    'signatureValue',
+    textProp('签名值，只有验证时有这个值', {
+      dependsOn: { field: 'optType', value: 'verify' },
+    }),
   ),
-  propEntry('password', textProp('签名时是私钥，验证时是公钥', { default: '' })),
   propEntry(
     'encodeType',
     enumProp(
@@ -38,14 +48,6 @@ export const signatureProps: ContractProps = [
       [enumOption('raw', 'raw'), enumOption('base64', 'base64'), enumOption('hex', 'hex')],
       { default: 'hex', setter: 'enum' },
     ),
-  ),
-  propEntry(
-    'signatureValue',
-    textProp('签名值，只有验证时有这个值', {
-      default: '',
-      dependsOn: { field: 'optType', value: 'verify' },
-      resetOnHidden: 'default',
-    }),
   ),
 ];
 

@@ -1,40 +1,51 @@
 import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
 import type {GatewayNodeContract} from '../shared';
-import {enumOption, enumProp, objectListProp, propEntry, stringListProp, textProp, variableProp,} from '../props';
+import {
+  enumOption,
+  enumProp,
+  objectListProp,
+  propEntry,
+  stringListProp,
+  textProp,
+  typedValueSetter,
+  variableProp,
+} from '../props';
 
 export const statProps: ContractProps = [
-  propEntry('data', variableProp('数据集名.变量名')),
+  propEntry('data', variableProp('数据集名.变量名', {
+    setter: typedValueSetter({valueKinds: ['variable', 'template'],}),
+  })),
   propEntry('groupBy', stringListProp('fieldName，fieldName2，fieldName3')),
   propEntry(
     'calcFields',
     objectListProp(
       'calcFields 列表',
       [
-        { key: 'targetField', label: 'targetField', prop: textProp('fieldName', { default: '' }) },
+        { key: 'targetField', label: '目标字段名', prop: textProp('fieldName', { default: '' }) },
         {
           key: 'statField',
-          label: 'statField',
+          label: '统计字段',
           prop: textProp('fieldName 被统计的字段名', { default: '' }),
         },
         {
           key: 'statType',
-          label: 'statType',
+          label: '统计方式',
           prop: enumProp(
             'count | countDistinct | min | max | mean | sum | sumSq | prod | sumLog | geometricMean | variance | gather | concat',
             [
-              enumOption('count', 'count'),
-              enumOption('countDistinct', 'countDistinct'),
-              enumOption('min', 'min'),
-              enumOption('max', 'max'),
-              enumOption('mean', 'mean'),
-              enumOption('sum', 'sum'),
-              enumOption('sumSq', 'sumSq'),
-              enumOption('prod', 'prod'),
-              enumOption('sumLog', 'sumLog'),
-              enumOption('geometricMean', 'geometricMean'),
-              enumOption('variance', 'variance'),
-              enumOption('gather', 'gather'),
-              enumOption('concat', 'concat'),
+              enumOption('count', '计数'),
+              enumOption('countDistinct', '计数不同值'),
+              enumOption('min', '最小值'),
+              enumOption('max', '最大值'),
+              enumOption('mean', '平均值'),
+              enumOption('sum', '求和'),
+              enumOption('sumSq', '平方和'),
+              enumOption('prod', '乘积'),
+              enumOption('sumLog', '对数和'),
+              enumOption('geometricMean', '几何平均数'),
+              enumOption('variance', '方差'),
+              enumOption('gather', '合并为数组'),
+              enumOption('concat', '字符串连接'),
             ],
             { setter: 'enum' },
           ),

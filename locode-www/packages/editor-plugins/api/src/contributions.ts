@@ -215,6 +215,7 @@ export interface InspectorTabRenderContext {
 }
 
 export interface InspectorTabContribution extends LabeledRenderContribution<InspectorTabRenderContext> {
+  fileTypes?: string[];
   shouldRender?: ((context: InspectorTabRenderContext) => boolean) | undefined;
   subscribe?: ((listener: () => void) => () => void) | undefined;
 }

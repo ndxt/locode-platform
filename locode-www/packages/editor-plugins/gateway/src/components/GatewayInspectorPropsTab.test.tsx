@@ -2,9 +2,13 @@ import React from 'react';
 import '@testing-library/jest-dom/vitest';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { useDiagnosticStore } from '@shenbi/editor-ui';
-import { createGatewayInspectorPropsTab } from './GatewayInspectorPropsTab';
+import { Inspector, useDiagnosticStore } from '@shenbi/editor-ui';
+import {
+  createGatewayInspectorLogicTab,
+  createGatewayInspectorPropsTab,
+} from './GatewayInspectorPropsTab';
 import { clearGatewayInspectorState, setGatewayInspectorState } from './gateway-inspector-state';
+import type { GatewayNode } from '../types';
 
 afterEach(() => {
   cleanup();
@@ -13,7 +17,23 @@ afterEach(() => {
 });
 
 describe('GatewayInspectorPropsTab', () => {
-  it('始终在属性栏渲染接口配置，不切到节点配置', () => {
+  function createGatewayNode(
+    kind: GatewayNode['data']['kind'],
+    config: Record<string, unknown>,
+  ): GatewayNode {
+    return {
+      id: `node-${kind}`,
+      type: kind,
+      position: { x: 0, y: 0 },
+      data: {
+        kind,
+        label: kind,
+        config,
+      },
+    } as GatewayNode;
+  }
+
+  it('未选中 Gateway 节点时在属性栏渲染接口配置', () => {
     setGatewayInspectorState({
       fileId: 'api-1',
       documentMeta: {
@@ -28,24 +48,152 @@ describe('GatewayInspectorPropsTab', () => {
 
     const tab = createGatewayInspectorPropsTab();
     render(
-      <>{tab.render({
-        selection: {
-          selectedNode: {
-            id: 'node-script',
-            component: 'Gateway.Script',
-            props: {
-              scriptType: 'js',
-              scriptText: 'return 1;',
+      <>
+        {tab.render({
+          selection: {
+            selectedNode: {
+              id: 'node-script',
+              component: 'Gateway.Script',
+              props: {
+                scriptType: 'js',
+                scriptText: 'return 1;',
+              },
             },
           },
-        },
-        editing: {},
-      })}</>,
+          editing: {},
+        })}
+      </>,
     );
 
     expect(screen.getByText('接口配置')).toBeInTheDocument();
     expect(screen.getByRole('textbox', { name: 'routeUrl' })).toHaveValue('/orders');
     expect(screen.queryByRole('textbox', { name: 'scriptText' })).not.toBeInTheDocument();
+  });
+
+  it('选中 Gateway 节点时在属性栏渲染节点配置并回写节点属性', () => {
+    const onUpdateNodeConfig = vi.fn();
+    setGatewayInspectorState({
+      fileId: 'api-1',
+      selectedNode: createGatewayNode('script', {
+        scriptType: 'js',
+        scriptText: 'return 1;',
+      }),
+      onUpdateNodeConfig,
+      documentMeta: {
+        taskType: 'G',
+        routeUrl: '/orders',
+        requestBodyType: 'obj',
+        logLevel: 3,
+        exitWhenError: false,
+      },
+      onDocumentMetaChange: vi.fn(),
+    });
+
+    const tab = createGatewayInspectorPropsTab();
+    render(
+      <>
+        {tab.render({
+          selection: {},
+          editing: {},
+        })}
+      </>,
+    );
+
+    const scriptText = screen.getByRole('textbox', { name: 'scriptText' });
+    expect(scriptText).toHaveValue('return 1;');
+    expect(screen.queryByRole('textbox', { name: 'routeUrl' })).not.toBeInTheDocument();
+
+    fireEvent.change(scriptText, {
+      target: { value: 'return 2;' },
+    });
+    fireEvent.blur(scriptText);
+
+    expect(onUpdateNodeConfig).toHaveBeenCalledWith('node-script', {
+      scriptType: 'js',
+      scriptText: 'return 2;',
+    });
+  });
+
+  it('API 文件未选中节点时仍显示 Gateway 属性和高级 tabs', () => {
+    setGatewayInspectorState({
+      fileId: 'api-1',
+      documentMeta: {
+        taskType: 'G',
+        routeUrl: '/orders',
+        requestBodyType: 'obj',
+        logLevel: 3,
+        exitWhenError: false,
+      },
+      onDocumentMetaChange: vi.fn(),
+    });
+
+    render(
+      <Inspector
+        activeFile={{ id: 'api-1', type: 'api' }}
+        tabs={[createGatewayInspectorPropsTab(), createGatewayInspectorLogicTab()]}
+      />,
+    );
+
+    expect(screen.getByText('属性')).toBeInTheDocument();
+    expect(screen.getByText('高级')).toBeInTheDocument();
+    expect(screen.getByText('接口配置')).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'routeUrl' })).toHaveValue('/orders');
+  });
+
+  it('Gateway 高级页只显示节点 props JSON 并回写节点配置', () => {
+    const onUpdateNodeConfig = vi.fn();
+    setGatewayInspectorState({
+      fileId: 'api-1',
+      selectedNode: createGatewayNode('script', {
+        scriptType: 'js',
+        scriptText: 'return 1;',
+      }),
+      onUpdateNodeConfig,
+    });
+
+    const tab = createGatewayInspectorLogicTab();
+    render(
+      <>
+        {tab.render({
+          selection: {},
+          editing: {},
+        })}
+      </>,
+    );
+
+    expect(screen.queryByText('逻辑条件')).not.toBeInTheDocument();
+    const editor = screen.getByLabelText('props json');
+    expect(editor).toHaveValue(
+      JSON.stringify(
+        {
+          scriptType: 'js',
+          scriptText: 'return 1;',
+          name: 'script',
+        },
+        null,
+        2,
+      ),
+    );
+
+    fireEvent.change(editor, {
+      target: {
+        value: JSON.stringify({
+          scriptType: 'js',
+          scriptText: 'return 2;',
+          name: '执行脚本',
+        }),
+      },
+    });
+    fireEvent.blur(editor);
+
+    expect(onUpdateNodeConfig).toHaveBeenCalledWith(
+      'node-script',
+      {
+        scriptType: 'js',
+        scriptText: 'return 2;',
+      },
+      { label: '执行脚本' },
+    );
   });
 
   it('接口配置中的枚举下拉显示国际化标签，但回写原始值', () => {
@@ -64,10 +212,12 @@ describe('GatewayInspectorPropsTab', () => {
 
     const tab = createGatewayInspectorPropsTab();
     render(
-      <>{tab.render({
-        selection: {},
-        editing: {},
-      })}</>,
+      <>
+        {tab.render({
+          selection: {},
+          editing: {},
+        })}
+      </>,
     );
 
     expect(screen.getByRole('option', { name: '错误日志' })).toBeInTheDocument();
@@ -76,9 +226,11 @@ describe('GatewayInspectorPropsTab', () => {
 
     fireEvent.change(screen.getByLabelText('logLevel'), { target: { value: 'number:7' } });
 
-    expect(onDocumentMetaChange).toHaveBeenCalledWith(expect.objectContaining({
-      logLevel: 7,
-    }));
+    expect(onDocumentMetaChange).toHaveBeenCalledWith(
+      expect.objectContaining({
+        logLevel: 7,
+      }),
+    );
   });
 
   it('接口配置不显示 Logic JSON 区块', () => {
@@ -96,10 +248,12 @@ describe('GatewayInspectorPropsTab', () => {
 
     const tab = createGatewayInspectorPropsTab();
     render(
-      <>{tab.render({
-        selection: {},
-        editing: {},
-      })}</>,
+      <>
+        {tab.render({
+          selection: {},
+          editing: {},
+        })}
+      </>,
     );
 
     expect(screen.queryByText('LOGIC JSON')).not.toBeInTheDocument();
@@ -107,17 +261,19 @@ describe('GatewayInspectorPropsTab', () => {
 
   it('接口级真实诊断会落到具体字段，并显示必填星号与错误文案', () => {
     useDiagnosticStore.getState().replaceFileDiagnostics('api-1', {
-      gateway: [{
-        id: 'diag-route-url',
-        level: 'error',
-        code: 'GW_META_ROUTE_REQUIRED',
-        message: 'HTTP 接口必须配置路由地址',
-        file: { id: 'api-1', name: 'demo.api.json' },
-        anchors: {
-          fileId: 'api-1',
-          fieldKey: 'routeUrl',
+      gateway: [
+        {
+          id: 'diag-route-url',
+          level: 'error',
+          code: 'GW_META_ROUTE_REQUIRED',
+          message: 'HTTP 接口必须配置路由地址',
+          file: { id: 'api-1', name: 'demo.api.json' },
+          anchors: {
+            fileId: 'api-1',
+            fieldKey: 'routeUrl',
+          },
         },
-      }],
+      ],
     });
 
     setGatewayInspectorState({
@@ -134,10 +290,12 @@ describe('GatewayInspectorPropsTab', () => {
 
     const tab = createGatewayInspectorPropsTab();
     render(
-      <>{tab.render({
-        selection: {},
-        editing: {},
-      })}</>,
+      <>
+        {tab.render({
+          selection: {},
+          editing: {},
+        })}
+      </>,
     );
 
     expect(screen.getByTitle('routeUrl')).toHaveTextContent('路由地址 *');

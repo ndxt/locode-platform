@@ -62,7 +62,7 @@ public class WriteSqlOperation implements BizOperation {
 
     /**
      * 使用sql更改数据库中的数据
-     * databaseId : "数据库资源ID",
+     * databaseId : "数据库资源ID, 不需要显示指定，跟随tableId",
      * tableId : "元数据表ID",
      * writeType : "insert | merge | update",
      * saveAsWhole : "true | false , 整体提交，还是逐条提交",
@@ -89,19 +89,18 @@ public class WriteSqlOperation implements BizOperation {
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
-        String databaseCode = bizOptNode.getStringParam(varTrans,"databaseId",  null);
         String tableId = bizOptNode.getStringParam(varTrans, "tableId", null);
-
-        if (databaseCode == null || tableId == null) {
+        MetaTable tableInfo = metaDataCache.getTableInfoWithRelations(tableId);
+        if (tableInfo == null) {
             return BizOptUtil.createResponseData(0, 1,
                     ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                    messageSource.getMessage("dde.604.metadata_not_found", new String[]{databaseCode, tableId}, dataOptContext.getLocale()));
+                    messageSource.getMessage("dde.604.table_not_found", new String[]{tableId}, dataOptContext.getLocale()));
         }
-        DataService databaseInfo = metaDataCache.getDataService(databaseCode);
+        DataService databaseInfo = metaDataCache.getDataService(tableInfo.getServiceId());
         if (databaseInfo == null) {
             return BizOptUtil.createResponseData(0, 1,
                     ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                    messageSource.getMessage("dde.604.database_not_found", new String[]{databaseCode}, dataOptContext.getLocale()));
+                    messageSource.getMessage("dde.604.database_not_found", new String[]{tableInfo.getServiceId()}, dataOptContext.getLocale()));
         }
         Object writeData = bizOptNode.getParam(varTrans, "data");
         if (writeData == null) {
@@ -109,13 +108,6 @@ public class WriteSqlOperation implements BizOperation {
                     ObjectException.DATA_NOT_FOUND_EXCEPTION,
                     messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"data"}, dataOptContext.getLocale()));
         }
-        MetaTable tableInfo = metaDataCache.getTableInfoWithRelations(tableId);
-        if (tableInfo == null) {
-            return BizOptUtil.createResponseData(0, 1,
-                    ObjectException.DATA_NOT_FOUND_EXCEPTION,
-                    messageSource.getMessage("dde.604.metadata_not_found", new String[]{databaseCode, tableId}, dataOptContext.getLocale()));
-        }
-
         Map<String, String> fieldMap = bizOptNode.getStringMapParam(varTrans, "fieldMap");
         if (fieldMap == null || fieldMap.isEmpty()) {
             return BizOptUtil.createResponseData(0, 1,

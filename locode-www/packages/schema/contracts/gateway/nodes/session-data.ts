@@ -1,6 +1,6 @@
 import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
 import type {GatewayNodeContract} from '../shared';
-import {enumOption, enumProp, propEntry, textProp} from '../props';
+import {enumOption, enumProp, propEntry, textProp, typedValueSetter, variableProp} from '../props';
 
 export const sessionDataProps: ContractProps = [
   propEntry(
@@ -19,11 +19,13 @@ export const sessionDataProps: ContractProps = [
   propEntry(
     'userId',
     textProp(
-      '用户ID（登录名 loginName 、用户代码 userCode、 电话号码 phoneNumber、 emailId），用于login操作',
-      { default: '' },
-    ),
-  ),
-  propEntry('sessionData', textProp('会话数据JSON，用于sessionData操作', { default: '' })),
+      '用户ID（登录名 loginName 、用户代码 userCode、 电话号码 phoneNumber、 emailId），用于login操作',{
+        default: '',
+        setter: typedValueSetter({valueKinds: ['template', 'constant']}),
+    },)),
+  propEntry('sessionData', variableProp('会话数据JSON，用于sessionData操作', {
+    setter: typedValueSetter({valueKinds: ['variable', 'template'],}),
+  })),
 ];
 
 export const sessionDataContract: GatewayNodeContract = {
