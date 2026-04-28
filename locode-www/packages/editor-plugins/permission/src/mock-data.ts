@@ -356,10 +356,21 @@ export const INITIAL_PERMISSION_ORG_OPTIONS: PermissionOrgOption[] = [
 ];
 
 export const INITIAL_PERMISSION_ROLE_DATA_SCOPES: PermissionRoleDataScope[] = [
-  { roleId: 'role-admin', mode: 'all', orgIds: [] },
-  { roleId: 'role-system-config', mode: 'org-and-children', orgIds: [] },
-  { roleId: 'role-auditor', mode: 'custom', orgIds: ['org-security', 'org-data'] },
-  { roleId: 'role-operator', mode: 'custom', orgIds: ['org-ops', 'org-monitor'] },
+  { roleId: 'role-admin', apiId: 'api-menu-list', mode: 'all', orgIds: [] },
+  { roleId: 'role-admin', apiId: 'api-user-list', mode: 'org-and-children', orgIds: [] },
+  { roleId: 'role-system-config', apiId: 'api-menu-list', mode: 'org-and-children', orgIds: [] },
+  {
+    roleId: 'role-auditor',
+    apiId: 'api-log-operate',
+    mode: 'custom',
+    orgIds: ['org-security', 'org-data'],
+  },
+  {
+    roleId: 'role-operator',
+    apiId: 'api-monitor-service',
+    mode: 'custom',
+    orgIds: ['org-ops', 'org-monitor'],
+  },
 ];
 
 export const INITIAL_PERMISSION_MENU_ROLE_GRANTS: PermissionMenuRoleGrant[] = [

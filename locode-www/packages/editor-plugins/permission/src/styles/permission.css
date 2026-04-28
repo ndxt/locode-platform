@@ -1283,7 +1283,9 @@
 .permission-role-menu-tree__head,
 .permission-role-menu-tree__row {
   display: grid;
-  grid-template-columns: minmax(220px, 1.2fr) minmax(150px, 0.8fr) minmax(160px, 0.9fr);
+  grid-template-columns:
+    minmax(220px, 1.15fr) minmax(150px, 0.75fr) minmax(160px, 0.9fr)
+    minmax(110px, 0.65fr);
   align-items: center;
 }
 
@@ -1319,10 +1321,15 @@
 
 .permission-role-menu-tree__name,
 .permission-role-menu-tree__route,
-.permission-role-menu-tree__permission {
+.permission-role-menu-tree__permission,
+.permission-role-menu-tree__file {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.permission-role-menu-tree__file {
+  color: var(--text-muted);
 }
 
 .permission-role-api-layout {
@@ -1373,6 +1380,21 @@
   grid-template-columns: 18px 54px minmax(80px, 0.8fr) minmax(140px, 1.2fr) minmax(130px, 1fr);
   border-top: 1px solid var(--border-ide);
   color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.permission-role-api-row:hover {
+  background: var(--hover-bg);
+}
+
+.permission-role-api-row--selected {
+  color: var(--text-primary);
+  background: var(--primary-bg);
+}
+
+.permission-role-api-row > span:first-child {
+  display: inline-flex;
+  align-items: center;
 }
 
 .permission-role-api-row__name,
@@ -1413,6 +1435,28 @@
   font-size: 14px;
   line-height: 20px;
   font-weight: 720;
+}
+
+.permission-role-data-panel__target {
+  border-radius: 6px;
+  padding: 8px 10px;
+  display: grid;
+  gap: 2px;
+  color: var(--text-secondary);
+  background: var(--bg-canvas);
+  font-size: 12px;
+  line-height: 18px;
+}
+
+.permission-role-data-panel__target strong {
+  color: var(--text-primary);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.permission-role-data-panel__target em {
+  color: #ea580c;
+  font-style: normal;
 }
 
 .permission-role-data-options {

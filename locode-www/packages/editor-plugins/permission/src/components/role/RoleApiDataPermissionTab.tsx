@@ -16,7 +16,7 @@ interface RoleApiDataPermissionTabProps {
   apiGrants: PermissionRoleApiGrant[];
   dataScopes: PermissionRoleDataScope[];
   orgOptions: PermissionOrgOption[];
-  onSave: (apiIds: string[], dataScope: PermissionRoleDataScope) => void;
+  onSave: (apiIds: string[], dataScopes: PermissionRoleDataScope[]) => void;
 }
 
 const DATA_SCOPE_OPTIONS: Array<{
@@ -38,8 +38,27 @@ function getRoleApiIds(grants: PermissionRoleApiGrant[], roleId: string): string
 function getRoleDataScope(
   scopes: PermissionRoleDataScope[],
   roleId: string,
+  apiId: string,
 ): PermissionRoleDataScope {
-  return scopes.find((scope) => scope.roleId === roleId) ?? { roleId, mode: 'self', orgIds: [] };
+  return (
+    scopes.find((scope) => scope.roleId === roleId && scope.apiId === apiId) ?? {
+      roleId,
+      apiId,
+      mode: 'all',
+      orgIds: [],
+    }
+  );
+}
+
+function buildRoleDataScopeDrafts(
+  scopes: PermissionRoleDataScope[],
+  roleId: string,
+): Record<string, PermissionRoleDataScope> {
+  return Object.fromEntries(
+    scopes
+      .filter((scope) => scope.roleId === roleId)
+      .map((scope) => [scope.apiId, { ...scope, orgIds: [...scope.orgIds] }]),
+  );
 }
 
 export function RoleApiDataPermissionTab({
@@ -54,11 +73,11 @@ export function RoleApiDataPermissionTab({
   const [checkedApiIds, setCheckedApiIds] = useState<Set<string>>(
     () => new Set(getRoleApiIds(apiGrants, role.id)),
   );
-  const [scopeMode, setScopeMode] = useState<PermissionDataScopeMode>(
-    () => getRoleDataScope(dataScopes, role.id).mode,
+  const [selectedApiId, setSelectedApiId] = useState(
+    () => getRoleApiIds(apiGrants, role.id)[0] ?? apiResources[0]?.id ?? '',
   );
-  const [scopeOrgIds, setScopeOrgIds] = useState<string[]>(
-    () => getRoleDataScope(dataScopes, role.id).orgIds,
+  const [dataScopeDrafts, setDataScopeDrafts] = useState<Record<string, PermissionRoleDataScope>>(
+    () => buildRoleDataScopeDrafts(dataScopes, role.id),
   );
   const normalizedKeyword = keyword.trim().toLowerCase();
   const filteredResources = useMemo(
@@ -81,14 +100,29 @@ export function RoleApiDataPermissionTab({
     }
     return [...groups.entries()];
   }, [filteredResources]);
+  const selectedResource = useMemo(
+    () => apiResources.find((resource) => resource.id === selectedApiId),
+    [apiResources, selectedApiId],
+  );
+  const selectedScope = selectedApiId
+    ? (dataScopeDrafts[selectedApiId] ?? getRoleDataScope(dataScopes, role.id, selectedApiId))
+    : undefined;
+  const scopeMode = selectedScope?.mode ?? 'all';
+  const scopeOrgIds = selectedScope?.orgIds ?? [];
   const activeScope = DATA_SCOPE_OPTIONS.find((option) => option.value === scopeMode);
+  const selectedApiChecked = selectedApiId ? checkedApiIds.has(selectedApiId) : false;
 
   useEffect(() => {
-    const dataScope = getRoleDataScope(dataScopes, role.id);
-    setCheckedApiIds(new Set(getRoleApiIds(apiGrants, role.id)));
-    setScopeMode(dataScope.mode);
-    setScopeOrgIds(dataScope.orgIds);
-  }, [apiGrants, dataScopes, role.id]);
+    const roleApiIds = getRoleApiIds(apiGrants, role.id);
+    setCheckedApiIds(new Set(roleApiIds));
+    setDataScopeDrafts(buildRoleDataScopeDrafts(dataScopes, role.id));
+    setSelectedApiId((previous) => {
+      if (previous && apiResources.some((resource) => resource.id === previous)) {
+        return previous;
+      }
+      return roleApiIds[0] ?? apiResources[0]?.id ?? '';
+    });
+  }, [apiGrants, apiResources, dataScopes, role.id]);
 
   const toggleApi = (apiId: string) => {
     setCheckedApiIds((previous) => {
@@ -116,6 +150,25 @@ export function RoleApiDataPermissionTab({
     });
   };
 
+  const updateSelectedScope = (patch: Partial<PermissionRoleDataScope>) => {
+    if (!selectedApiId) {
+      return;
+    }
+    setDataScopeDrafts((previous) => {
+      const current =
+        previous[selectedApiId] ?? getRoleDataScope(dataScopes, role.id, selectedApiId);
+      return {
+        ...previous,
+        [selectedApiId]: {
+          ...current,
+          ...patch,
+          roleId: role.id,
+          apiId: selectedApiId,
+        },
+      };
+    });
+  };
+
   return (
     <div className="permission-role-api-layout">
       <div className="permission-role-api-panel">
@@ -138,7 +191,7 @@ export function RoleApiDataPermissionTab({
             const indeterminate = checkedCount > 0 && !checked;
             return (
               <div key={group} className="permission-role-api-group">
-                <label className="permission-role-api-group__head">
+                <div className="permission-role-api-group__head">
                   <Checkbox
                     checked={checked}
                     indeterminate={indeterminate}
@@ -148,25 +201,46 @@ export function RoleApiDataPermissionTab({
                   <span>
                     {checkedCount}/{resources.length}
                   </span>
-                </label>
-                {resources.map((resource) => (
-                  <label key={resource.id} className="permission-role-api-row">
-                    <Checkbox
-                      checked={checkedApiIds.has(resource.id)}
-                      onChange={() => toggleApi(resource.id)}
-                    />
-                    <span
-                      className={`permission-api-method permission-api-method--${resource.method}`}
+                </div>
+                {resources.map((resource) => {
+                  const selected = selectedApiId === resource.id;
+                  return (
+                    <div
+                      key={resource.id}
+                      role="button"
+                      tabIndex={0}
+                      className={`permission-role-api-row ${
+                        selected ? 'permission-role-api-row--selected' : ''
+                      }`}
+                      onClick={() => setSelectedApiId(resource.id)}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter') {
+                          setSelectedApiId(resource.id);
+                        }
+                      }}
                     >
-                      {resource.method}
-                    </span>
-                    <span className="permission-role-api-row__name">{resource.name}</span>
-                    <span className="permission-role-api-row__path">{resource.path}</span>
-                    <span className="permission-role-api-row__permission">
-                      {resource.permission}
-                    </span>
-                  </label>
-                ))}
+                      <span
+                        onClick={(event) => event.stopPropagation()}
+                        onKeyDown={(event) => event.stopPropagation()}
+                      >
+                        <Checkbox
+                          checked={checkedApiIds.has(resource.id)}
+                          onChange={() => toggleApi(resource.id)}
+                        />
+                      </span>
+                      <span
+                        className={`permission-api-method permission-api-method--${resource.method}`}
+                      >
+                        {resource.method}
+                      </span>
+                      <span className="permission-role-api-row__name">{resource.name}</span>
+                      <span className="permission-role-api-row__path">{resource.path}</span>
+                      <span className="permission-role-api-row__permission">
+                        {resource.permission}
+                      </span>
+                    </div>
+                  );
+                })}
               </div>
             );
           })}
@@ -175,6 +249,17 @@ export function RoleApiDataPermissionTab({
 
       <div className="permission-role-data-panel">
         <div className="permission-role-data-panel__title">数据范围</div>
+        <div className="permission-role-data-panel__target">
+          {selectedResource ? (
+            <>
+              <strong>{selectedResource.name}</strong>
+              <span>{selectedResource.path}</span>
+              {!selectedApiChecked ? <em>未授权，勾选接口后数据范围生效</em> : null}
+            </>
+          ) : (
+            <span>请选择接口</span>
+          )}
+        </div>
         <div className="permission-role-data-options">
           {DATA_SCOPE_OPTIONS.map((option) => (
             <label
@@ -186,8 +271,9 @@ export function RoleApiDataPermissionTab({
               <input
                 type="radio"
                 name={`permission-data-scope-${role.id}`}
+                disabled={!selectedResource || !selectedApiChecked}
                 checked={scopeMode === option.value}
-                onChange={() => setScopeMode(option.value)}
+                onChange={() => updateSelectedScope({ mode: option.value, orgIds: [] })}
               />
               <span>
                 <strong>{option.label}</strong>
@@ -200,11 +286,11 @@ export function RoleApiDataPermissionTab({
           <span>自定义机构</span>
           <Select
             mode="multiple"
-            disabled={scopeMode !== 'custom'}
+            disabled={!selectedResource || !selectedApiChecked || scopeMode !== 'custom'}
             value={scopeOrgIds}
             options={orgOptions.map((org) => ({ label: org.name, value: org.id }))}
             placeholder="请选择机构"
-            onChange={setScopeOrgIds}
+            onChange={(orgIds) => updateSelectedScope({ orgIds })}
           />
         </div>
         <div className="permission-role-data-summary">
@@ -215,13 +301,22 @@ export function RoleApiDataPermissionTab({
         </div>
         <Button
           type="primary"
-          onClick={() =>
-            onSave([...checkedApiIds], {
-              roleId: role.id,
-              mode: scopeMode,
-              orgIds: scopeMode === 'custom' ? scopeOrgIds : [],
-            })
-          }
+          onClick={() => {
+            const nextApiIds = [...checkedApiIds];
+            onSave(
+              nextApiIds,
+              nextApiIds.map((apiId) => {
+                const scope =
+                  dataScopeDrafts[apiId] ?? getRoleDataScope(dataScopes, role.id, apiId);
+                return {
+                  roleId: role.id,
+                  apiId,
+                  mode: scope.mode,
+                  orgIds: scope.mode === 'custom' ? scope.orgIds : [],
+                };
+              }),
+            );
+          }}
         >
           保存接口数据权限
         </Button>

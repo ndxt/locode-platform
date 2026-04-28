@@ -96,14 +96,12 @@ function upsertRoleApiGrant(
   return grants.map((grant) => (grant.roleId === roleId ? nextGrant : grant));
 }
 
-function upsertRoleDataScope(
+function replaceRoleDataScopes(
   scopes: PermissionRoleDataScope[],
-  nextScope: PermissionRoleDataScope,
+  roleId: string,
+  nextScopes: PermissionRoleDataScope[],
 ): PermissionRoleDataScope[] {
-  if (!scopes.some((scope) => scope.roleId === nextScope.roleId)) {
-    return [...scopes, nextScope];
-  }
-  return scopes.map((scope) => (scope.roleId === nextScope.roleId ? nextScope : scope));
+  return [...scopes.filter((scope) => scope.roleId !== roleId), ...nextScopes];
 }
 
 function updateRoleMenuGrants(
@@ -294,12 +292,12 @@ export function RoleManagementView({ context }: RoleManagementViewProps) {
   );
 
   const handleSaveApiDataPermission = useCallback(
-    (apiIds: string[], dataScope: PermissionRoleDataScope) => {
+    (apiIds: string[], nextScopes: PermissionRoleDataScope[]) => {
       if (!selectedRole) {
         return;
       }
       setApiGrants((previous) => upsertRoleApiGrant(previous, selectedRole.id, apiIds));
-      setDataScopes((previous) => upsertRoleDataScope(previous, dataScope));
+      setDataScopes((previous) => replaceRoleDataScopes(previous, selectedRole.id, nextScopes));
       notifySuccess(`已保存「${selectedRole.name}」接口数据权限。`);
     },
     [notifySuccess, selectedRole],

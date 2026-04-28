@@ -92,6 +92,7 @@ export interface PermissionOrgOption {
 
 export interface PermissionRoleDataScope {
   roleId: string;
+  apiId: string;
   mode: PermissionDataScopeMode;
   orgIds: string[];
 }

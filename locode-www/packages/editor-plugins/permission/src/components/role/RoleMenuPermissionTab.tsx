@@ -20,6 +20,7 @@ function filterMenuTree(items: PermissionMenuItem[], keyword: string): Permissio
       !normalizedKeyword ||
       item.name.toLowerCase().includes(normalizedKeyword) ||
       item.route.toLowerCase().includes(normalizedKeyword) ||
+      item.component.toLowerCase().includes(normalizedKeyword) ||
       item.permission.toLowerCase().includes(normalizedKeyword);
     if (!matched && children.length === 0) {
       return [];
@@ -30,6 +31,15 @@ function filterMenuTree(items: PermissionMenuItem[], keyword: string): Permissio
 
 function getRoleMenuIds(grants: PermissionMenuRoleGrant[], roleId: string): string[] {
   return grants.filter((grant) => grant.roleIds.includes(roleId)).map((grant) => grant.menuId);
+}
+
+function getMenuFileName(component: string): string {
+  const normalizedComponent = component.trim();
+  if (!normalizedComponent) {
+    return '-';
+  }
+  const segments = normalizedComponent.split(/[\\/]/).filter(Boolean);
+  return segments.at(-1) ?? normalizedComponent;
 }
 
 export function RoleMenuPermissionTab({ role, menus, grants, onSave }: RoleMenuPermissionTabProps) {
@@ -119,6 +129,9 @@ export function RoleMenuPermissionTab({ role, menus, grants, onSave }: RoleMenuP
           </span>
           <span className="permission-role-menu-tree__route">{item.route || '-'}</span>
           <span className="permission-role-menu-tree__permission">{item.permission || '-'}</span>
+          <span className="permission-role-menu-tree__file" title={item.component || '-'}>
+            {getMenuFileName(item.component)}
+          </span>
         </div>
         {hasChildren && expanded
           ? item.children?.map((child) => renderMenuNode(child, depth + 1))
@@ -133,7 +146,7 @@ export function RoleMenuPermissionTab({ role, menus, grants, onSave }: RoleMenuP
         <Input
           allowClear
           prefix={<Search size={14} />}
-          placeholder="搜索菜单、路由或权限标识"
+          placeholder="搜索菜单、路由、文件或权限标识"
           value={keyword}
           onChange={(event) => setKeyword(event.target.value)}
         />
@@ -147,6 +160,7 @@ export function RoleMenuPermissionTab({ role, menus, grants, onSave }: RoleMenuP
           <span>菜单名称</span>
           <span>路由</span>
           <span>权限标识</span>
+          <span>文件名</span>
         </div>
         <div className="permission-role-menu-tree__body">
           {filteredMenus.length > 0 ? (
