@@ -1,14 +1,18 @@
 import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
 import type {GatewayNodeContract} from '../shared';
-import {booleanProp, enumOption, enumProp, propEntry, textProp} from '../props';
+import {booleanProp, enumOption, enumProp, propEntry, textProp, typedValueSetter} from '../props';
 
 export const serialNumberProps: ContractProps = [
-  propEntry('codeCode', textProp('序列号代码（必填）', { default: '', required: true })),
+  propEntry('codeCode', textProp('序列号代码（必填）', {
+    required: true,
+    setter: typedValueSetter({valueKinds: ['constant', 'template'],}),
+  })),
   propEntry(
     'optTye',
     enumProp(
       '序列号类型：new(生成) | view(预览)，默认new',
-      [enumOption('new', '生成'), enumOption('view', '预览')],
+      [enumOption('new', '生成'),
+        enumOption('view', '预览')],
       { default: 'new', setter: 'enum' },
     ),
   ),
@@ -26,18 +30,23 @@ export const serialNumberProps: ContractProps = [
       { default: 'Y', setter: 'enum' },
     ),
   ),
-  propEntry('lshField', textProp('返回结果中序列号字段名，默认lsh', { default: 'lsh' })),
-  propEntry('owner', textProp('序列号拥有者代码，默认空', { default: '' })),
+  propEntry('lshField', textProp('返回结果中序列号字段名，默认lsh', {
+    default: 'lsh' })),
+  propEntry('owner', textProp('序列号拥有者代码，默认空', {
+    default: '',
+    setter: typedValueSetter({valueKinds: ['constant', 'template'],}),
+  })),
   propEntry('isBaseDate', booleanProp('是否使用自定义基准日期，默认false', { default: false })),
   propEntry(
     'codeBaseDate',
     textProp('自定义基准日期，默认当前时间', {
       default: '',
+      setter: typedValueSetter({valueKinds: ['constant', 'template'],}),
       dependsOn: { field: 'isBaseDate', value: true },
-      resetOnHidden: 'default',
     }),
   ),
-  propEntry('template', textProp('序列号模板，支持变量替换', { default: '' })),
+  propEntry('template', textProp('序列号模板，支持变量替换', {
+    default: 'lsh' })),
 ];
 
 export const serialNumberContract: GatewayNodeContract = {
