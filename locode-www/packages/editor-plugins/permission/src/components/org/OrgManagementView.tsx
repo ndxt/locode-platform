@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Tabs, message as antdMessage } from 'antd';
 import { getPluginFeedbackAccess, type PluginContext } from '@shenbi/editor-plugin-api';
-import { INITIAL_PERMISSION_USERS } from '../../mock-data';
 import type { PermissionOrgUnit } from '../../types';
 import { usePermissionState } from '../permission-state';
 import { PermissionSplitPane } from '../shared/PermissionSplitPane';
@@ -37,7 +36,7 @@ function getDefaultOrgId(orgUnits: PermissionOrgUnit[]): string {
 
 export function OrgManagementView({ context }: OrgManagementViewProps) {
   const feedbackAccess = useMemo(() => getPluginFeedbackAccess(context), [context]);
-  const { orgUnits, orgMembers, setOrgUnits, setOrgMembers } = usePermissionState(context);
+  const { users, orgUnits, orgMembers, setOrgUnits, setOrgMembers } = usePermissionState(context);
   const [selectedOrgId, setSelectedOrgId] = useState(() => getDefaultOrgId(orgUnits));
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<OrgTabKey>('basic');
@@ -263,7 +262,7 @@ export function OrgManagementView({ context }: OrgManagementViewProps) {
                     <OrgMembersTab
                       org={selectedOrg}
                       orgUnits={orgUnits}
-                      users={INITIAL_PERMISSION_USERS}
+                      users={users}
                       members={orgMembers}
                       onChange={setOrgMembers}
                     />

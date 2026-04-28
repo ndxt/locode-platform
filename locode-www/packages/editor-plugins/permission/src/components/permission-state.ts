@@ -8,6 +8,7 @@ import {
   clonePermissionOrgUnits,
   clonePermissionRoleApiGrants,
   clonePermissionRoleDataScopes,
+  clonePermissionUsers,
 } from '../mock-data';
 import type {
   PermissionApiResource,
@@ -19,11 +20,13 @@ import type {
   PermissionRole,
   PermissionRoleApiGrant,
   PermissionRoleDataScope,
+  PermissionUser,
 } from '../types';
 import { loadApiResourcesFromFilesystem } from './role/api-resource-files';
 
 interface PermissionStateSnapshot {
   roles: PermissionRole[];
+  users: PermissionUser[];
   menus: PermissionMenuItem[];
   apiResources: PermissionApiResource[];
   apiResourcesLoaded: boolean;
@@ -37,6 +40,7 @@ interface PermissionStateSnapshot {
 
 interface PermissionStateActions {
   setRoles: (updater: PermissionRole[] | ((roles: PermissionRole[]) => PermissionRole[])) => void;
+  setUsers: (updater: PermissionUser[] | ((users: PermissionUser[]) => PermissionUser[])) => void;
   setMenuRoleGrants: (
     updater:
       | PermissionMenuRoleGrant[]
@@ -66,6 +70,7 @@ type PermissionStateListener = () => void;
 
 const actions: PermissionStateActions = {
   setRoles: (updater) => updateSnapshot({ roles: resolveUpdater(storeSnapshot.roles, updater) }),
+  setUsers: (updater) => updateSnapshot({ users: resolveUpdater(storeSnapshot.users, updater) }),
   setMenuRoleGrants: (updater) =>
     updateSnapshot({
       menuRoleGrants: resolveUpdater(storeSnapshot.menuRoleGrants, updater),
@@ -90,6 +95,7 @@ const actions: PermissionStateActions = {
 
 let storeSnapshot: PermissionStateStore = {
   roles: cloneEditablePermissionRoles(),
+  users: clonePermissionUsers(),
   menus: clonePermissionMenus(),
   apiResources: [],
   apiResourcesLoaded: false,

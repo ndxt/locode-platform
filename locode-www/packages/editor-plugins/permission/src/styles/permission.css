@@ -403,6 +403,11 @@
   background: var(--hover-bg);
 }
 
+.permission-status--active {
+  color: #15803d;
+  background: rgba(34, 197, 94, 0.16);
+}
+
 .permission-menu-table__row-actions {
   width: 72px;
   flex: 0 0 72px;
@@ -1706,6 +1711,183 @@
 
 .permission-org-member-modal .ant-input-number {
   width: 100%;
+}
+
+.permission-user-workspace {
+  height: 100%;
+}
+
+.permission-user-list {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border-ide);
+  border-radius: 6px;
+  background: var(--bg-panel);
+  overflow: hidden;
+}
+
+.permission-user-list__filters {
+  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding: 10px;
+  border-bottom: 1px solid var(--border-ide);
+}
+
+.permission-user-list__filters .ant-checkbox-wrapper {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.permission-user-list__head,
+.permission-user-list__row {
+  display: grid;
+  grid-template-columns: minmax(120px, 1.1fr) minmax(90px, 0.8fr) minmax(100px, 0.8fr) 58px 54px;
+  align-items: center;
+  gap: 8px;
+}
+
+.permission-user-list__head {
+  flex: 0 0 auto;
+  height: 32px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--border-ide);
+  background: var(--bg-canvas);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.permission-user-list__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+}
+
+.permission-user-list__row {
+  flex: 0 0 auto;
+  min-height: 36px;
+  border-bottom: 1px solid var(--border-ide);
+  padding: 0 10px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.permission-user-list__row:hover {
+  background: var(--hover-bg);
+}
+
+.permission-user-list__row--selected {
+  color: var(--text-primary);
+  background: var(--primary-bg);
+}
+
+.permission-user-basic,
+.permission-user-relations {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 18px 12px;
+  overflow: hidden;
+}
+
+.permission-user-org-table,
+.permission-user-role-table {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.permission-user-org-table__head,
+.permission-user-org-table__row {
+  display: grid;
+  grid-template-columns:
+    minmax(130px, 1.1fr) minmax(90px, 0.8fr) minmax(90px, 0.8fr)
+    minmax(90px, 0.8fr) minmax(80px, 0.7fr) 52px minmax(140px, 1.2fr) 68px;
+  align-items: center;
+  gap: 8px;
+}
+
+.permission-user-role-table__head,
+.permission-user-role-table__row {
+  display: grid;
+  grid-template-columns:
+    minmax(130px, 1.1fr) minmax(100px, 0.8fr) 72px minmax(110px, 0.8fr)
+    minmax(110px, 0.8fr) 68px;
+  align-items: center;
+  gap: 8px;
+}
+
+.permission-user-org-table__head,
+.permission-user-role-table__head {
+  flex: 0 0 auto;
+  height: 32px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--border-ide);
+  background: var(--bg-canvas);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.permission-user-org-table__body,
+.permission-user-role-table__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: auto;
+}
+
+.permission-user-org-table__row,
+.permission-user-role-table__row {
+  flex: 0 0 auto;
+  min-height: 34px;
+  border-bottom: 1px solid var(--border-ide);
+  padding: 0 10px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.permission-user-org-table__row > span,
+.permission-user-role-table__row > span,
+.permission-user-list__row > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.permission-user-role-associate-list {
+  max-height: 280px;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid var(--border-ide);
+  border-radius: 6px;
+  overflow: auto;
+}
+
+.permission-user-role-associate-list__row {
+  min-height: 34px;
+  display: grid;
+  grid-template-columns: 28px minmax(100px, 0.8fr) minmax(90px, 0.7fr) minmax(180px, 1.3fr);
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--border-ide);
+  color: var(--text-secondary);
+  font-size: 12px;
 }
 
 .permission-grant-page {

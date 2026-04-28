@@ -40,7 +40,6 @@ import {
   flattenPermissionMenus,
   INITIAL_PERMISSION_MENUS,
   INITIAL_PERMISSION_ROLES,
-  INITIAL_PERMISSION_USERS,
   INITIAL_SELECTED_MENU_ID,
   PUBLIC_ROLE_ID,
 } from '../mock-data';
@@ -52,6 +51,7 @@ import type {
   PermissionRole,
   PermissionUser,
 } from '../types';
+import { usePermissionState } from './permission-state';
 import { PermissionSplitPane } from './shared/PermissionSplitPane';
 
 const ROOT_PARENT_ID = '__root__';
@@ -608,6 +608,7 @@ function getMenuIcon(item: PermissionMenuItem) {
 export function MenuManagementView({ context }: MenuManagementViewProps) {
   const feedbackAccess = useMemo(() => getPluginFeedbackAccess(context), [context]);
   const storageAccess = useMemo(() => getPluginStorageAccess(context), [context]);
+  const { roles: editableRoles, users } = usePermissionState(context);
   const [menus, setMenus] = useState<PermissionMenuItem[]>(() => clonePermissionMenus());
   const [selectedId, setSelectedId] = useState(INITIAL_SELECTED_MENU_ID);
   const [expandedIds, setExpandedIds] = useState(
@@ -662,6 +663,10 @@ export function MenuManagementView({ context }: MenuManagementViewProps) {
     }
     return findPermissionMenu(menus, selectedMenu.parentId)?.name ?? '根菜单';
   }, [menus, selectedMenu]);
+  const permissionRoles = useMemo(
+    () => [...INITIAL_PERMISSION_ROLES.filter((role) => role.kind !== 'normal'), ...editableRoles],
+    [editableRoles],
+  );
   const filteredTree = useMemo(() => filterMenuTree(menus, menuKeyword), [menuKeyword, menus]);
   const visibleRows = useMemo(
     () => flattenVisibleRows(filteredTree, expandedIds),
@@ -872,13 +877,13 @@ export function MenuManagementView({ context }: MenuManagementViewProps) {
           roleIdSet.add(role.id);
         }
 
-        const nextRoleIds = INITIAL_PERMISSION_ROLES.filter((item) => roleIdSet.has(item.id)).map(
-          (item) => item.id,
-        );
+        const nextRoleIds = permissionRoles
+          .filter((item) => roleIdSet.has(item.id))
+          .map((item) => item.id);
         return upsertMenuRoleGrant(previous, selectedMenu.id, nextRoleIds);
       });
     },
-    [selectedMenu],
+    [permissionRoles, selectedMenu],
   );
 
   const handleToggleRoleExpanded = useCallback((roleId: string) => {
@@ -1246,8 +1251,8 @@ export function MenuManagementView({ context }: MenuManagementViewProps) {
                   children: (
                     <PermissionRoleSettings
                       selectedMenu={selectedMenu}
-                      roles={INITIAL_PERMISSION_ROLES}
-                      users={INITIAL_PERMISSION_USERS}
+                      roles={permissionRoles}
+                      users={users}
                       selectedRoleIds={selectedMenuRoleIds}
                       expandedRoleIds={expandedRoleIds}
                       onToggleRole={handleToggleRoleGrant}

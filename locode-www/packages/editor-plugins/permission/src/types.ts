@@ -15,6 +15,8 @@ export type PermissionRoleStatus = 'enabled' | 'disabled';
 
 export type PermissionUserStatus = 'active' | 'disabled';
 
+export type PermissionUserType = 'normal' | 'admin' | 'external';
+
 export type PermissionApiMethod = 'GET' | 'POST' | 'PUT' | 'DELETE';
 
 export type PermissionDataScopeMode = 'all' | 'org' | 'org-and-children' | 'self' | 'custom';
@@ -48,6 +50,13 @@ export interface PermissionUser {
   account: string;
   org: string;
   status: PermissionUserStatus;
+  phone?: string;
+  email?: string;
+  userType?: PermissionUserType;
+  employeeNo?: string;
+  order?: number;
+  tags?: string[];
+  primaryOrgId?: string;
 }
 
 export interface PermissionRole {

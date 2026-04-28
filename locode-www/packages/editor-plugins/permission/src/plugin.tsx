@@ -1,11 +1,11 @@
 import { defineEditorPlugin } from '@shenbi/editor-plugin-api';
 import { Building2, KeyRound, Menu, UserCog, Users } from 'lucide-react';
 import { MenuManagementView } from './components/MenuManagementView';
-import { PermissionPlaceholderView } from './components/PermissionPlaceholderView';
 import { PermissionSidebarPanel } from './components/PermissionSidebarPanel';
 import { PermissionGrantMatrixView } from './components/grant/PermissionGrantMatrixView';
 import { OrgManagementView } from './components/org/OrgManagementView';
 import { RoleManagementView } from './components/role/RoleManagementView';
+import { UserManagementView } from './components/user/UserManagementView';
 import './styles/permission.css';
 
 export const permissionPlugin = defineEditorPlugin({
@@ -64,13 +64,7 @@ export const permissionPlugin = defineEditorPlugin({
         order: 50,
         label: '人员管理',
         icon: Users,
-        render: () => (
-          <PermissionPlaceholderView
-            icon={Users}
-            title="人员管理"
-            description="人员档案、账号状态和角色分配将在后续版本接入。"
-          />
-        ),
+        render: (context) => <UserManagementView context={context} />,
       },
     ],
   },

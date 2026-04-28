@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Input, InputNumber, Modal, Select, Tabs, message as antdMessage } from 'antd';
 import { getPluginFeedbackAccess, type PluginContext } from '@shenbi/editor-plugin-api';
-import { INITIAL_PERMISSION_USERS } from '../../mock-data';
 import type {
   PermissionMenuRoleGrant,
   PermissionRole,
@@ -133,6 +132,7 @@ export function RoleManagementView({ context }: RoleManagementViewProps) {
   const feedbackAccess = useMemo(() => getPluginFeedbackAccess(context), [context]);
   const {
     roles,
+    users,
     menus,
     apiResources,
     orgOptions,
@@ -373,7 +373,7 @@ export function RoleManagementView({ context }: RoleManagementViewProps) {
                   children: selectedRole ? (
                     <RoleBasicInfoTab
                       draft={draft}
-                      users={INITIAL_PERMISSION_USERS}
+                      users={users}
                       onChange={updateDraft}
                       onSave={handleSaveBasic}
                       onReset={handleResetBasic}

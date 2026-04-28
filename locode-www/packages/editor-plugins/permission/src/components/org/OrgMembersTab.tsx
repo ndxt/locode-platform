@@ -1,4 +1,4 @@
-import { Button, Checkbox, Input, InputNumber, Modal, Select } from 'antd';
+import { Button, Checkbox, Input, Select } from 'antd';
 import { Check, Link2, Pencil, Search, Unlink, X } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import type { PermissionOrgMember, PermissionOrgUnit, PermissionUser } from '../../types';
@@ -9,10 +9,13 @@ import {
   flattenOrgUnits,
   ORG_DUTY_OPTIONS,
   ORG_POSITION_OPTIONS,
-  ORG_RANK_OPTIONS,
   ORG_RELATION_OPTIONS,
   type OrgMemberFilters,
 } from './org-utils';
+import {
+  OrgMemberRelationModal,
+  type OrgMemberRelationDraft,
+} from '../shared/OrgMemberRelationModal';
 
 interface OrgMembersTabProps {
   org: PermissionOrgUnit;
@@ -22,9 +25,8 @@ interface OrgMembersTabProps {
   onChange: (members: PermissionOrgMember[]) => void;
 }
 
-type MemberDraft = Omit<PermissionOrgMember, 'id' | 'orgId'>;
-
-const DEFAULT_MEMBER_DRAFT: MemberDraft = {
+const DEFAULT_MEMBER_DRAFT: OrgMemberRelationDraft = {
+  orgId: '',
   userId: '',
   duty: '普通员工',
   position: '业务岗位',
@@ -38,10 +40,6 @@ function createMemberId(): string {
   return `org-member-${Date.now().toString(36)}`;
 }
 
-function userLabel(user: PermissionUser): string {
-  return `${user.name} [${user.account}]`;
-}
-
 export function OrgMembersTab({ org, orgUnits, users, members, onChange }: OrgMembersTabProps) {
   const [filters, setFilters] = useState<OrgMemberFilters>({
     keyword: '',
@@ -52,10 +50,19 @@ export function OrgMembersTab({ org, orgUnits, users, members, onChange }: OrgMe
   });
   const [pendingUnlinkId, setPendingUnlinkId] = useState<string | null>(null);
   const [editingMemberId, setEditingMemberId] = useState<string | null>(null);
-  const [memberDraft, setMemberDraft] = useState<MemberDraft>(DEFAULT_MEMBER_DRAFT);
+  const [memberDraft, setMemberDraft] = useState<OrgMemberRelationDraft>(DEFAULT_MEMBER_DRAFT);
   const [associateOpen, setAssociateOpen] = useState(false);
   const orgNameMap = useMemo(
     () => new Map(flattenOrgUnits(orgUnits).map((item) => [item.id, item.name])),
+    [orgUnits],
+  );
+  const orgOptions = useMemo(
+    () =>
+      flattenOrgUnits(orgUnits).map((item) => ({
+        id: item.id,
+        name: item.name,
+        parentId: item.parentId,
+      })),
     [orgUnits],
   );
   const filteredOrgIds = useMemo(
@@ -66,27 +73,18 @@ export function OrgMembersTab({ org, orgUnits, users, members, onChange }: OrgMe
     () => filterOrgMembers(members, users, filteredOrgIds, filters),
     [filteredOrgIds, filters, members, users],
   );
-  const userOptions = useMemo(
-    () =>
-      users.map((user) => ({
-        label: userLabel(user),
-        value: user.id,
-        searchText: [user.name, user.account, user.org].join(' ').toLowerCase(),
-      })),
-    [users],
-  );
-
   const updateFilter = (patch: Partial<OrgMemberFilters>) => {
     setFilters((previous) => ({ ...previous, ...patch }));
   };
 
-  const updateDraft = (patch: Partial<MemberDraft>) => {
+  const updateDraft = (patch: Partial<OrgMemberRelationDraft>) => {
     setMemberDraft((previous) => ({ ...previous, ...patch }));
   };
 
   const openAssociateModal = () => {
     setMemberDraft({
       ...DEFAULT_MEMBER_DRAFT,
+      orgId: org.id,
       order: members.filter((member) => member.orgId === org.id).length + 1,
     });
     setAssociateOpen(true);
@@ -95,6 +93,7 @@ export function OrgMembersTab({ org, orgUnits, users, members, onChange }: OrgMe
   const openEditModal = (member: PermissionOrgMember) => {
     setEditingMemberId(member.id);
     setMemberDraft({
+      orgId: member.orgId,
       userId: member.userId,
       duty: member.duty,
       position: member.position,
@@ -113,8 +112,8 @@ export function OrgMembersTab({ org, orgUnits, users, members, onChange }: OrgMe
       ...members,
       {
         id: createMemberId(),
-        orgId: org.id,
         ...memberDraft,
+        orgId: org.id,
       },
     ]);
     setAssociateOpen(false);
@@ -130,6 +129,8 @@ export function OrgMembersTab({ org, orgUnits, users, members, onChange }: OrgMe
           ? {
               ...member,
               ...memberDraft,
+              orgId: member.orgId,
+              userId: member.userId,
             }
           : member,
       ),
@@ -141,80 +142,6 @@ export function OrgMembersTab({ org, orgUnits, users, members, onChange }: OrgMe
     onChange(members.filter((member) => member.id !== memberId));
     setPendingUnlinkId(null);
   };
-
-  const renderMemberModal = (mode: 'create' | 'edit') => (
-    <div className="permission-org-member-modal">
-      <label className="permission-menu-form__field permission-menu-form__field--wide">
-        <span>
-          用户名 <b>*</b>
-        </span>
-        <Select
-          showSearch
-          disabled={mode === 'edit'}
-          value={memberDraft.userId || undefined}
-          options={userOptions}
-          optionFilterProp="searchText"
-          placeholder="请选择用户"
-          onChange={(userId) => updateDraft({ userId: userId ?? '' })}
-        />
-      </label>
-      <label className="permission-menu-form__field">
-        <span>
-          职务 <b>*</b>
-        </span>
-        <Select
-          value={memberDraft.duty}
-          options={ORG_DUTY_OPTIONS.map((value) => ({ label: value, value }))}
-          onChange={(duty) => updateDraft({ duty })}
-        />
-      </label>
-      <label className="permission-menu-form__field">
-        <span>
-          岗位 <b>*</b>
-        </span>
-        <Select
-          value={memberDraft.position}
-          options={ORG_POSITION_OPTIONS.map((value) => ({ label: value, value }))}
-          onChange={(position) => updateDraft({ position })}
-        />
-      </label>
-      <label className="permission-menu-form__field">
-        <span>
-          关系 <b>*</b>
-        </span>
-        <Select
-          value={memberDraft.relation}
-          options={ORG_RELATION_OPTIONS.map((value) => ({ label: value, value }))}
-          onChange={(relation) => updateDraft({ relation })}
-        />
-      </label>
-      <label className="permission-menu-form__field">
-        <span>职级</span>
-        <Select
-          value={memberDraft.rank}
-          options={ORG_RANK_OPTIONS.map((value) => ({ label: value, value }))}
-          onChange={(rank) => updateDraft({ rank })}
-        />
-      </label>
-      <label className="permission-menu-form__field">
-        <span>排序</span>
-        <InputNumber
-          min={1}
-          value={memberDraft.order}
-          onChange={(order) => updateDraft({ order: Number(order ?? 1) })}
-        />
-      </label>
-      <label className="permission-menu-form__field permission-menu-form__field--wide">
-        <span>描述</span>
-        <Input.TextArea
-          rows={3}
-          value={memberDraft.description}
-          placeholder="请输入描述"
-          onChange={(event) => updateDraft({ description: event.target.value })}
-        />
-      </label>
-    </div>
-  );
 
   return (
     <div className="permission-org-members">
@@ -333,30 +260,32 @@ export function OrgMembersTab({ org, orgUnits, users, members, onChange }: OrgMe
         </div>
       </div>
 
-      <Modal
+      <OrgMemberRelationModal
         title="添加人员关联"
         open={associateOpen}
-        width={680}
+        draft={memberDraft}
+        users={users}
+        orgOptions={orgOptions}
+        lockedOrgId={org.id}
         okText="添加"
-        cancelText="取消"
-        okButtonProps={{ disabled: !memberDraft.userId }}
+        onChange={updateDraft}
         onOk={addMember}
         onCancel={() => setAssociateOpen(false)}
-      >
-        {renderMemberModal('create')}
-      </Modal>
+      />
 
-      <Modal
+      <OrgMemberRelationModal
         title="修改用户"
         open={Boolean(editingMemberId)}
-        width={680}
+        draft={memberDraft}
+        users={users}
+        orgOptions={orgOptions}
+        lockedUserId={memberDraft.userId}
+        lockedOrgId={memberDraft.orgId}
         okText="确定"
-        cancelText="取消"
+        onChange={updateDraft}
         onOk={saveMember}
         onCancel={() => setEditingMemberId(null)}
-      >
-        {renderMemberModal('edit')}
-      </Modal>
+      />
     </div>
   );
 }

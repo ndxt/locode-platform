@@ -1115,6 +1115,40 @@ export function clonePermissionRoles(roles = INITIAL_PERMISSION_ROLES): Permissi
   }));
 }
 
+function flattenPermissionOrgUnits(items: PermissionOrgUnit[]): PermissionOrgUnit[] {
+  return items.flatMap((item) => [
+    item,
+    ...(item.children ? flattenPermissionOrgUnits(item.children) : []),
+  ]);
+}
+
+function resolveUserPrimaryOrgId(user: PermissionUser): string {
+  return (
+    user.primaryOrgId ??
+    flattenPermissionOrgUnits(INITIAL_PERMISSION_ORG_UNITS).find((org) => org.name === user.org)
+      ?.id ??
+    INITIAL_PERMISSION_ORG_UNITS[0]?.id ??
+    ''
+  );
+}
+
+export function clonePermissionUsers(users = INITIAL_PERMISSION_USERS): PermissionUser[] {
+  return users.map((user, index) => {
+    const primaryOrgId = resolveUserPrimaryOrgId(user);
+    const accountAlias = user.account.replaceAll('.', '_');
+    return {
+      ...user,
+      primaryOrgId,
+      phone: user.phone ?? (user.status === 'disabled' ? '' : `1885604${String(5900 + index)}`),
+      email: user.email ?? `${accountAlias}@centit.com`,
+      userType: user.userType ?? 'normal',
+      employeeNo: user.employeeNo ?? `U${String(index + 1).padStart(4, '0')}`,
+      order: user.order ?? index + 1,
+      tags: [...(user.tags ?? [])],
+    };
+  });
+}
+
 export function cloneEditablePermissionRoles(): PermissionRole[] {
   return clonePermissionRoles().filter((role) => role.kind === 'normal');
 }
