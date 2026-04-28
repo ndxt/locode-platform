@@ -40,9 +40,15 @@ export default defineConfig(({ command }) => ({
   },
   appType: 'spa',
   resolve: {
-    alias: {
-      '@shenbi/engine': path.resolve(__dirname, '../../packages/engine/src/index.ts'),
-      '@shenbi/schema': path.resolve(__dirname, '../../packages/schema/types/index.ts'),
-    },
+    alias: [
+      {
+        find: '@shenbi/engine',
+        replacement: path.resolve(__dirname, '../../packages/engine/src/index.ts'),
+      },
+      {
+        find: '@shenbi/schema',
+        replacement: path.resolve(__dirname, '../../packages/schema/types/index.ts'),
+      },
+    ],
   },
 }));

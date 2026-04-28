@@ -1,5 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
-import { Alert, Button, Card, Form, Input, Spin, Typography } from 'antd';
+import { lazy, Suspense, useEffect, useMemo, useState, type FormEvent } from 'react';
 import type { PageSchema } from '@shenbi/schema';
 import type { LocodeShellContext } from '../../locode-shell/src/locode/context';
 import { useLocodeAuth } from '../../locode-shell/src/locode/auth';
@@ -10,7 +9,12 @@ import {
   loadLocodeRuntimePage,
 } from '../../locode-shell/src/locode/runtime-api';
 import type { LocodeApplicationDetail } from '../../locode-shell/src/locode/store';
-import { RuntimePageView } from './runtime/RuntimePageView';
+
+const RuntimePageView = lazy(() =>
+  import('./runtime/RuntimePageView').then((module) => ({
+    default: module.RuntimePageView,
+  })),
+);
 
 interface RuntimeRouteContext {
   pageId?: string;
@@ -66,10 +70,11 @@ function LoginPanel(props: {
   loading: boolean;
   onLogin: (values: LoginFormValues) => Promise<void>;
 }) {
-  const [form] = Form.useForm<LoginFormValues>();
+  const [values, setValues] = useState<LoginFormValues>({ username: '', password: '' });
   const [error, setError] = useState<string | null>(null);
 
-  const handleFinish = async (values: LoginFormValues) => {
+  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
     setError(null);
     try {
       await props.onLogin(values);
@@ -80,20 +85,38 @@ function LoginPanel(props: {
 
   return (
     <div className="runtime-center">
-      <Card className="runtime-login-card" title="乐扣登录">
-        <Form form={form} layout="vertical" onFinish={handleFinish}>
-          {error ? <Alert type="error" message={error} showIcon className="runtime-alert" /> : null}
-          <Form.Item name="username" label="账号" rules={[{ required: true, message: '请输入账号' }]}>
-            <Input autoComplete="username" />
-          </Form.Item>
-          <Form.Item name="password" label="密码" rules={[{ required: true, message: '请输入密码' }]}>
-            <Input.Password autoComplete="current-password" />
-          </Form.Item>
-          <Button type="primary" htmlType="submit" block loading={props.loading}>
-            登录
-          </Button>
-        </Form>
-      </Card>
+      <section className="runtime-login-card">
+        <h1 className="runtime-login-title">乐扣登录</h1>
+        <form className="runtime-login-form" onSubmit={handleSubmit}>
+          {error ? <div className="runtime-alert">{error}</div> : null}
+          <label className="runtime-field">
+            <span>账号</span>
+            <input
+              autoComplete="username"
+              required
+              value={values.username}
+              onChange={(event) =>
+                setValues((prev) => ({ ...prev, username: event.target.value }))
+              }
+            />
+          </label>
+          <label className="runtime-field">
+            <span>密码</span>
+            <input
+              autoComplete="current-password"
+              required
+              type="password"
+              value={values.password}
+              onChange={(event) =>
+                setValues((prev) => ({ ...prev, password: event.target.value }))
+              }
+            />
+          </label>
+          <button className="runtime-login-button" disabled={props.loading} type="submit">
+            {props.loading ? '登录中...' : '登录'}
+          </button>
+        </form>
+      </section>
     </div>
   );
 }
@@ -150,7 +173,7 @@ export function App() {
   if (auth.state.status === 'checking') {
     return (
       <div className="runtime-center">
-        <Spin size="large" tip="正在校验登录状态..." />
+        <div className="runtime-status">正在校验登录状态...</div>
       </div>
     );
   }
@@ -176,7 +199,7 @@ export function App() {
   if (loadState.loading) {
     return (
       <div className="runtime-center">
-        <Spin size="large" tip="正在加载页面..." />
+        <div className="runtime-status">正在加载页面...</div>
       </div>
     );
   }
@@ -184,26 +207,26 @@ export function App() {
   if (loadState.error || !loadState.page) {
     return (
       <div className="runtime-center">
-        <Alert
-          type="error"
-          showIcon
-          message="页面运行时启动失败"
-          description={loadState.error ?? '页面数据为空'}
-        />
+        <div className="runtime-error">
+          <strong>页面运行时启动失败</strong>
+          <span>{loadState.error ?? '页面数据为空'}</span>
+        </div>
       </div>
     );
   }
 
   return (
     <main className="runtime-page-shell">
-      <Typography.Title level={5} className="runtime-page-title">
+      <h1 className="runtime-page-title">
         {loadState.page.name ?? loadState.application?.appName ?? '应用页面'}
-      </Typography.Title>
-      <RuntimePageView
-        schema={loadState.page}
-        fetcher={runtimeFetch}
-        gatewayExecutor={gatewayExecutor}
-      />
+      </h1>
+      <Suspense fallback={<div className="runtime-status">页面运行时加载中...</div>}>
+        <RuntimePageView
+          schema={loadState.page}
+          fetcher={runtimeFetch}
+          gatewayExecutor={gatewayExecutor}
+        />
+      </Suspense>
     </main>
   );
 }
