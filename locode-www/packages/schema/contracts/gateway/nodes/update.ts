@@ -1,21 +1,20 @@
 import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
 import type {GatewayNodeContract} from '../shared';
-import {enumOption, enumProp, numberProp, propEntry, textProp, variableProp} from '../props';
+import {enumOption, enumProp, numberProp, propEntry, textProp, typedValueSetter, variableProp} from '../props';
 
 const gatewayUpdateTypeOptions = [
-  enumOption('new', 'Create'),
-  enumOption('update', 'Update'),
-  enumOption('delete', 'Delete'),
-  enumOption('merge', 'Merge'),
-  enumOption('softDelete', 'Soft Delete'),
-  enumOption('updateWithVersion', 'Update With Version'),
+  enumOption('new', '新建'),
+  enumOption('update', '更新'),
+  enumOption('delete', '删除'),
+  enumOption('merge', '合并'),
+  enumOption('softDelete', '软删除'),
+  enumOption('updateWithVersion', '版本更新'),
 ];
 
 export const updateProps: ContractProps = [
   propEntry(
     'tableId',
     textProp('元数据表ID', {
-      default: '',
       required: true,
       setter: {
         type: 'commandEnum',
@@ -30,11 +29,14 @@ export const updateProps: ContractProps = [
       setter: 'enum',
     }),
   ),
-  propEntry('withChildrenDeep', numberProp('级联查询深度', { default: 0 })),
   propEntry('data', {
     ...variableProp('待更新的数据集'),
+    setter: typedValueSetter({valueKinds: ['variable', 'template'],}),
     required: true,
   }),
+  propEntry('withChildrenDeep', numberProp('级联查询深度', {
+    default: 0,
+  })),
 ];
 
 export const updateContract: GatewayNodeContract = {

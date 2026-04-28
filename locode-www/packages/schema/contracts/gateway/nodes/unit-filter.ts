@@ -1,34 +1,30 @@
 import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
 import type {GatewayNodeContract} from '../shared';
-import {booleanProp, enumOption, enumProp, expressionStringProp, mapTableProp, propEntry, textProp,} from '../props';
+import {booleanProp, enumOption, enumProp, mapTableProp, propEntry, textProp,} from '../props';
 
 export const unitFilterProps: ContractProps = [
   propEntry(
     'filterType',
     enumProp(
       '查询方式：express | properties | roleFormula',
-      [
-        enumOption('express', '表达式过滤'),
+      [ enumOption('express', '表达式过滤'),
         enumOption('properties', '属性过滤'),
-        enumOption('roleFormula', '角色公式'),
+        enumOption('roleFormula', '权限表达式'),
       ],
       { setter: 'enum' },
     ),
   ),
   propEntry('unitFilter', {
-    ...expressionStringProp('机构过滤表达式，支持模板变量'),
+    ...textProp('机构过滤表达式，支持模板变量'),
     dependsOn: { field: 'filterType', value: 'express' },
-    resetOnHidden: 'default',
   }),
   propEntry('propertyFilter', {
     ...mapTableProp('机构属性过滤', '属性名(支持_lk,_in等后缀)', '过滤值'),
     dependsOn: { field: 'filterType', value: 'properties' },
-    resetOnHidden: 'default',
   }),
   propEntry('formulaCode', {
-    ...textProp('角色公式ID', { default: '' }),
+    ...textProp('权限表达式', { default: '' }),
     dependsOn: { field: 'filterType', value: 'roleFormula' },
-    resetOnHidden: 'default',
   }),
   propEntry('calcParams', {
     ...mapTableProp('参数列表，支持模板变量', '参数名', '参数值'),

@@ -44,7 +44,7 @@ export const sqliteOutProps: ContractProps = [
     }),
   ),
   propEntry('fileName', textProp('导出的数据库文件名，支持动态模板', {
-    setter: typedValueSetter({valueKinds: ['constant', 'template']}),
+    setter: typedValueSetter({valueKinds: ['template', 'constant']}),
   })),
 ];
 

@@ -1,6 +1,6 @@
 import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
 import type {GatewayNodeContract} from '../shared';
-import {enumOption, enumProp, propEntry, textProp} from '../props';
+import {datetimeProp, enumOption, enumProp, propEntry, textProp, typedValueSetter} from '../props';
 
 export const workCalendarProps: ContractProps = [
   propEntry(
@@ -8,29 +8,34 @@ export const workCalendarProps: ContractProps = [
     enumProp(
       '计算类型：isWorkDay | calcHolidays | calcWorkDays | calcWorkingDeadline | rangeHolidays | rangeWorkDays',
       [
-        enumOption('isWorkDay', 'isWorkDay'),
-        enumOption('calcHolidays', 'calcHolidays'),
-        enumOption('calcWorkDays', 'calcWorkDays'),
-        enumOption('calcWorkingDeadline', 'calcWorkingDeadline'),
-        enumOption('rangeHolidays', 'rangeHolidays'),
-        enumOption('rangeWorkDays', 'rangeWorkDays'),
+        enumOption('isWorkDay', '判断是否是工作日'),
+        enumOption('calcHolidays', '计算假期天数'),
+        enumOption('calcWorkDays', '计算工作日天数'),
+        enumOption('calcWorkingDeadline', '按工作日计算期限'),
+        enumOption('rangeHolidays', '获取假期列表'),
+        enumOption('rangeWorkDays', '获取工作日列表'),
       ],
       { setter: 'enum' },
     ),
   ),
-  propEntry('startDate', textProp('开始日期（必填）', { default: '', required: true })),
+  propEntry('startDate',
+    datetimeProp('（开始）日期', {
+      required: true,
+      setter: typedValueSetter({valueKinds: ['template', 'constant',],}),
+  })),
   propEntry(
     'endDate',
     textProp('结束日期（calcHolidays、calcWorkDays、rangeHolidays、rangeWorkDays时必填）', {
-      default: '',
-      required: true,
+      setter: typedValueSetter({valueKinds: ['template', 'constant',]}),
+      dependsOn: {field: 'calcType', op: 'in', values:
+          ['calcHolidays','calcWorkDays','rangeHolidays', 'rangeWorkDays'] },
     }),
   ),
   propEntry(
     'timeLimit',
     textProp("时间期限，格式如'5D'表示5天（calcWorkingDeadline时必填）", {
-      default: '',
-      required: true,
+      setter: typedValueSetter({valueKinds: [ 'constant','template',]}),
+      dependsOn: {field: 'calcType', value: 'calcWorkingDeadline'},
     }),
   ),
 ];

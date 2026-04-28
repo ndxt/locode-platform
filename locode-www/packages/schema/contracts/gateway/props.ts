@@ -191,6 +191,18 @@ export function fontProp(description: string, options: Partial<ContractProp> = {
   return enumProp(description, fontOptions, { setter: 'enum', ...options });
 }
 
+export function datetimeProp(description: string, options: Partial<ContractProp> = {}): ContractProp {
+  return {
+    type: 'string',
+    default: '',
+    description,
+    setter: typedValueSetter({
+      valueKinds: ['constant', 'template', 'variable'],
+    }),
+    ...options,
+  };
+}
+
 export function colorProp(description: string, options: Partial<ContractProp> = {}): ContractProp {
   return {
     type: 'string',

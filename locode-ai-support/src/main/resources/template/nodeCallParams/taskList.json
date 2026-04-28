@@ -9,25 +9,13 @@
         {
           "key": "userCode",
           "template": "#{session.userCode}"
-        },
-        {
-          "key": "pageNo",
-          "value": 1
-        },
-        {
-          "key": "pageSize",
-          "value": 20
         }
       ]
     },
-    "paramList": [
-      {
-        "fieldName": "flowInstId",
-        "fieldValue": "#{flowInstId}"
-      }
-    ],
     "sortField": "createTime",
     "sortOrder": "desc",
+    "pageNo": 1,
+    "pageSize": 20,
     "isReturnPageInfo": "true|false"
   }
 }
