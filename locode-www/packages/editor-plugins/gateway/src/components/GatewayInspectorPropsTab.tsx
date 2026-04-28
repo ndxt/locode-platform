@@ -1,8 +1,12 @@
 import React from 'react';
-import { type InspectorTabContribution, type InspectorTabRenderContext } from '@shenbi/editor-plugin-api';
+import {
+  type InspectorTabContribution,
+  type InspectorTabRenderContext,
+} from '@shenbi/editor-plugin-api';
 import { i18n } from '@shenbi/i18n';
-import { Shield } from 'lucide-react';
+import { Shield, SlidersHorizontal } from 'lucide-react';
 import { SetterPanel } from '@shenbi/editor-plugin-setter';
+import { GatewayConfigPanel } from './GatewayConfigPanel';
 import { GatewayDocumentConfigPanel } from './GatewayDocumentConfigPanel';
 import { useGatewayInspectorState } from './gateway-inspector-state';
 
@@ -17,6 +21,23 @@ function getPatchHandlers(context: InspectorTabRenderContext) {
 function GatewayInspectorPropsContent({ context }: { context: InspectorTabRenderContext }) {
   const gatewayInspector = useGatewayInspectorState();
   const handlers = getPatchHandlers(context);
+
+  if (gatewayInspector.selectedNode && gatewayInspector.onUpdateNodeConfig) {
+    return (
+      <GatewayConfigPanel
+        fileId={gatewayInspector.fileId}
+        selectedNode={gatewayInspector.selectedNode}
+        onUpdateConfig={gatewayInspector.onUpdateNodeConfig}
+        variant="inspector"
+        {...(gatewayInspector.variableOptions
+          ? { variableOptions: gatewayInspector.variableOptions }
+          : {})}
+        {...(context.environment?.pluginContext
+          ? { pluginContext: context.environment.pluginContext }
+          : {})}
+      />
+    );
+  }
 
   if (gatewayInspector.onDocumentMetaChange) {
     return (
@@ -37,15 +58,18 @@ function GatewayInspectorPropsContent({ context }: { context: InspectorTabRender
       {...(handlers.onPatchProps ? { onPatchProps: handlers.onPatchProps } : {})}
       {...(handlers.onPatchColumns ? { onPatchColumns: handlers.onPatchColumns } : {})}
       {...(handlers.onPatchLogic ? { onPatchLogic: handlers.onPatchLogic } : {})}
-      {...(context.environment?.pluginContext ? { pluginContext: context.environment.pluginContext } : {})}
+      {...(context.environment?.pluginContext
+        ? { pluginContext: context.environment.pluginContext }
+        : {})}
     />
   );
 }
 
 export function createGatewayInspectorPropsTab(): InspectorTabContribution {
   return {
-    id: 'props',
+    id: 'gateway-props',
     label: i18n.t('pluginSetter:panel.props'),
+    icon: SlidersHorizontal,
     fileTypes: ['api'],
     order: 10,
     render: (context) => <GatewayInspectorPropsContent context={context} />,
@@ -65,7 +89,7 @@ function GatewayInspectorLogicContent({ context }: { context: InspectorTabRender
 
 export function createGatewayInspectorLogicTab(): InspectorTabContribution {
   return {
-    id: 'logic',
+    id: 'gateway-logic',
     label: i18n.t('pluginSetter:panel.logic'),
     icon: Shield,
     fileTypes: ['api'],

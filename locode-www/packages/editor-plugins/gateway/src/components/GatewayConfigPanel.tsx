@@ -10,8 +10,13 @@ import { getBranchConditions, NODE_CONTRACTS } from '../types';
 export interface GatewayConfigPanelProps {
   fileId?: string | undefined;
   selectedNode: GatewayNode | null;
-  onUpdateConfig: (nodeId: string, config: Record<string, unknown>, patch?: { label?: string }) => void;
+  onUpdateConfig: (
+    nodeId: string,
+    config: Record<string, unknown>,
+    patch?: { label?: string },
+  ) => void;
   onClose?: (() => void) | undefined;
+  variant?: 'floating' | 'inspector' | undefined;
   pluginContext?: PluginContext | undefined;
   variableOptions?: React.ComponentProps<typeof SetterPanel>['variableOptions'];
   documentParams?: Record<string, unknown> | undefined;
@@ -59,10 +64,11 @@ function areGatewayConfigsEqual(
   if (leftKeys.length !== rightKeys.length) {
     return false;
   }
-  return leftKeys.every((key) => (
-    Object.prototype.hasOwnProperty.call(right, key)
-    && areGatewayConfigValuesEqual(left[key], right[key])
-  ));
+  return leftKeys.every(
+    (key) =>
+      Object.prototype.hasOwnProperty.call(right, key) &&
+      areGatewayConfigValuesEqual(left[key], right[key]),
+  );
 }
 
 function normalizeQueryParamsValue(value: unknown): unknown {
@@ -88,12 +94,14 @@ function normalizeBranchConditionsPatch(
   return rawConditions
     .filter((condition): condition is Record<string, unknown> => isRecord(condition))
     .map((condition, index) => ({
-      id: typeof condition.id === 'string' && condition.id.trim()
-        ? condition.id.trim()
-        : existingConditions[index]?.id ?? `condition-${index + 1}`,
-      name: typeof condition.name === 'string' && condition.name.trim()
-        ? condition.name.trim()
-        : `条件 ${index + 1}`,
+      id:
+        typeof condition.id === 'string' && condition.id.trim()
+          ? condition.id.trim()
+          : (existingConditions[index]?.id ?? `condition-${index + 1}`),
+      name:
+        typeof condition.name === 'string' && condition.name.trim()
+          ? condition.name.trim()
+          : `条件 ${index + 1}`,
       expression: typeof condition.expression === 'string' ? condition.expression : '',
       order: index + 1,
     }));
@@ -119,11 +127,12 @@ function normalizeGatewayPatch(
   }
 
   if (kind === 'query') {
-    const nextQueryType = typeof nextPatch.queryType === 'string'
-      ? nextPatch.queryType
-      : typeof currentConfig.queryType === 'string'
-        ? currentConfig.queryType
-        : 'get';
+    const nextQueryType =
+      typeof nextPatch.queryType === 'string'
+        ? nextPatch.queryType
+        : typeof currentConfig.queryType === 'string'
+          ? currentConfig.queryType
+          : 'get';
 
     if (Object.prototype.hasOwnProperty.call(nextPatch, 'queryParams')) {
       nextPatch.queryParams = normalizeQueryParamsValue(nextPatch.queryParams);
@@ -132,12 +141,10 @@ function normalizeGatewayPatch(
     }
 
     if (
-      nextQueryType !== 'list'
-      && (
-        Object.prototype.hasOwnProperty.call(nextPatch, 'queryType')
-        || Object.prototype.hasOwnProperty.call(nextPatch, 'isReturnPageInfo')
-        || currentConfig.isReturnPageInfo === true
-      )
+      nextQueryType !== 'list' &&
+      (Object.prototype.hasOwnProperty.call(nextPatch, 'queryType') ||
+        Object.prototype.hasOwnProperty.call(nextPatch, 'isReturnPageInfo') ||
+        currentConfig.isReturnPageInfo === true)
     ) {
       nextPatch.isReturnPageInfo = false;
     }
@@ -189,6 +196,7 @@ export function GatewayConfigPanel({
   selectedNode,
   onUpdateConfig,
   onClose,
+  variant = 'floating',
   pluginContext,
   variableOptions,
   documentParams,
@@ -201,17 +209,14 @@ export function GatewayConfigPanel({
   const nodeId = selectedNode?.id;
   const config = (selectedNode?.data?.config ?? {}) as Record<string, unknown>;
   const contract = kind ? NODE_CONTRACTS[kind] : undefined;
-  const diagnosticsVersion = useDiagnosticStore((state) => (
-    fileId ? (state.files[fileId]?.updatedAt ?? 0) : 0
-  ));
+  const diagnosticsVersion = useDiagnosticStore((state) =>
+    fileId ? (state.files[fileId]?.updatedAt ?? 0) : 0,
+  );
   const diagnostics = useMemo(
     () => (fileId ? useDiagnosticStore.getState().getFileDiagnostics(fileId) : []),
     [diagnosticsVersion, fileId],
   );
-  const fieldErrors = useMemo(
-    () => buildFieldErrors(diagnostics, nodeId),
-    [diagnostics, nodeId],
-  );
+  const fieldErrors = useMemo(() => buildFieldErrors(diagnostics, nodeId), [diagnostics, nodeId]);
 
   const setterNode = useMemo<SchemaNode | undefined>(() => {
     if (!selectedNode || !contract) {
@@ -227,26 +232,28 @@ export function GatewayConfigPanel({
     };
   }, [config, contract, selectedNode]);
 
-  const handlePatchProps = useCallback((patch: Record<string, unknown>) => {
-    if (!nodeId || !kind) {
-      return;
-    }
-    const nextLabel = typeof patch.name === 'string' && patch.name.trim()
-      ? patch.name.trim()
-      : undefined;
-    const configPatch = { ...patch };
-    delete configPatch.name;
-    const normalizedPatch = normalizeGatewayPatch(kind, config, configPatch);
-    const nextConfig = mergeGatewayConfigPatches(config, configPatch, normalizedPatch);
-    if (nextLabel) {
-      onUpdateConfig(nodeId, nextConfig, { label: nextLabel });
-      return;
-    }
-    if (areGatewayConfigsEqual(nextConfig, config)) {
-      return;
-    }
-    onUpdateConfig(nodeId, nextConfig);
-  }, [config, kind, nodeId, onUpdateConfig]);
+  const handlePatchProps = useCallback(
+    (patch: Record<string, unknown>) => {
+      if (!nodeId || !kind) {
+        return;
+      }
+      const nextLabel =
+        typeof patch.name === 'string' && patch.name.trim() ? patch.name.trim() : undefined;
+      const configPatch = { ...patch };
+      delete configPatch.name;
+      const normalizedPatch = normalizeGatewayPatch(kind, config, configPatch);
+      const nextConfig = mergeGatewayConfigPatches(config, configPatch, normalizedPatch);
+      if (nextLabel) {
+        onUpdateConfig(nodeId, nextConfig, { label: nextLabel });
+        return;
+      }
+      if (areGatewayConfigsEqual(nextConfig, config)) {
+        return;
+      }
+      onUpdateConfig(nodeId, nextConfig);
+    },
+    [config, kind, nodeId, onUpdateConfig],
+  );
 
   if (!selectedNode || !contract || !setterNode) {
     return null;
@@ -255,14 +262,11 @@ export function GatewayConfigPanel({
   const Icon = kind ? kindIcons[kind] : undefined;
 
   return (
-    <div className="gateway-config-panel gateway-config-panel--floating">
+    <div className={`gateway-config-panel gateway-config-panel--${variant}`}>
       <div className="gateway-config-panel__header">
         <div className="gateway-config-panel__title-row">
           {Icon ? (
-            <div
-              className="gateway-config-panel__icon"
-              style={{ backgroundColor: contract.color }}
-            >
+            <div className="gateway-config-panel__icon" style={{ backgroundColor: contract.color }}>
               <Icon size={14} color="#fff" />
             </div>
           ) : null}
@@ -273,11 +277,7 @@ export function GatewayConfigPanel({
         </div>
         <div className="gateway-config-panel__header-actions">
           {onClose ? (
-            <button
-              type="button"
-              className="gateway-config-panel__close"
-              onClick={onClose}
-            >
+            <button type="button" className="gateway-config-panel__close" onClick={onClose}>
               <X size={14} />
             </button>
           ) : null}

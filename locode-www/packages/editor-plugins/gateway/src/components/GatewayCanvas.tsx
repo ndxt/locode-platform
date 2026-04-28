@@ -1051,12 +1051,25 @@ export function GatewayCanvas({
       ...(documentId ? { fileId: documentId } : {}),
       documentMeta,
       onDocumentMetaChange,
+      ...(selectedConfigNode ? { selectedNode: selectedConfigNode } : {}),
+      onUpdateNodeConfig: handleUpdateNodeConfig,
+      ...(configPanelVariableOptions ? { variableOptions: configPanelVariableOptions } : {}),
     });
+  }, [
+    configPanelVariableOptions,
+    documentId,
+    documentMeta,
+    handleUpdateNodeConfig,
+    onDocumentMetaChange,
+    selectedConfigNode,
+  ]);
 
-    return () => {
+  React.useEffect(
+    () => () => {
       clearGatewayInspectorState(documentId);
-    };
-  }, [documentId, documentMeta, onDocumentMetaChange]);
+    },
+    [documentId],
+  );
 
   React.useEffect(() => {
     setGatewaySidebarState({
