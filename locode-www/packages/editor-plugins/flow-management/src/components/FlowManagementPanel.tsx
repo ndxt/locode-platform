@@ -397,10 +397,6 @@ export function FlowManagementPanel({ context }: { context: SidebarTabRenderCont
   const canMoveFlowNodes = commandAccess?.canExecute?.() ?? false;
 
   useEffect(() => {
-    if (cachedFlowTreeLoaded && refreshToken === 0) {
-      return;
-    }
-
     let cancelled = false;
     let loadingTimer: number | undefined;
 
@@ -988,7 +984,7 @@ export function FlowManagementPanel({ context }: { context: SidebarTabRenderCont
   );
 
   const renderNode = (node: FSTreeNode, depth: number): React.ReactNode => {
-    const leftPadding = 8 + depth * 16;
+    const leftPadding = 6 + depth * 16;
     if (node.type === 'directory') {
       const expanded = expandedFolderIds.has(node.id);
       const children = node.children ?? [];
@@ -1019,7 +1015,7 @@ export function FlowManagementPanel({ context }: { context: SidebarTabRenderCont
             {dropZone === 'after' ? (
               <span className="flow-management-panel__drop-line flow-management-panel__drop-line--after" />
             ) : null}
-            <ChevronIcon size={14} className="flow-management-panel__chevron" />
+            <ChevronIcon size={16} className="flow-management-panel__chevron" />
             <FolderIcon size={16} className="flow-management-panel__folder-icon" />
             <span className="flow-management-panel__label" title={node.name}>
               {node.name}
