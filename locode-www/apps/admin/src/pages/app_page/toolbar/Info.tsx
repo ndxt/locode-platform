@@ -110,6 +110,35 @@ const Info = forwardRef<ToolbarPanelRef>(function Info(_, ref) {
             {members.map((item, index) => {
               const name = String(item.userName || item.userCode || '');
               const authDesc = String(item.authDesc ?? '').trim();
+              const isManager = String(item.roleCode ?? '').toLowerCase() === 'manager';
+              const memberContent = (
+                <li onContextMenu={(event) => event.stopPropagation()}>
+                  <Tooltip title={authDesc || undefined}>
+                    <div className="member_inner">
+                      <Avatar
+                        className="avatar"
+                        style={{
+                          backgroundColor:
+                            item.userCode === appInfo.creator
+                              ? '#884898'
+                              : colorList[index % colorList.length],
+                        }}
+                      >
+                        {name.slice(0, 1)}
+                      </Avatar>
+                      <div className="member_info">
+                        <span>{name}</span>
+                        <span>{String(item.roleCode ?? '')}</span>
+                      </div>
+                    </div>
+                  </Tooltip>
+                </li>
+              );
+
+              if (isManager) {
+                return <div key={String(item.userCode ?? index)}>{memberContent}</div>;
+              }
+
               return (
                 <Dropdown
                   key={String(item.userCode ?? index)}
@@ -122,27 +151,7 @@ const Info = forwardRef<ToolbarPanelRef>(function Info(_, ref) {
                     },
                   }}
                 >
-                  <li onContextMenu={(event) => event.stopPropagation()}>
-                    <Tooltip title={authDesc || undefined}>
-                      <div className="member_inner">
-                        <Avatar
-                          className="avatar"
-                          style={{
-                            backgroundColor:
-                              item.userCode === appInfo.creator
-                                ? '#884898'
-                                : colorList[index % colorList.length],
-                          }}
-                        >
-                          {name.slice(0, 1)}
-                        </Avatar>
-                        <div className="member_info">
-                          <span>{name}</span>
-                          <span>{String(item.roleCode ?? '')}</span>
-                        </div>
-                      </div>
-                    </Tooltip>
-                  </li>
+                  {memberContent}
                 </Dropdown>
               );
             })}
@@ -156,3 +165,4 @@ const Info = forwardRef<ToolbarPanelRef>(function Info(_, ref) {
 });
 
 export default Info;
+
