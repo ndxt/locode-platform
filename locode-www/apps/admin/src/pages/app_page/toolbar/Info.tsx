@@ -59,7 +59,7 @@ const Info = forwardRef<ToolbarPanelRef>(function Info(_, ref) {
     >
       <div className="info_panel">
         <div className="operate">
-          <div>
+          <div style={{ display: 'flex' }}>
             <SetMember disabledOption={memberCodes} onOk={() => void reload()} />
             <Tooltip title="运行">
               <PlayCircleOutlined

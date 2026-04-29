@@ -24,6 +24,7 @@ export default function AppPage() {
   const { applicationId = '' } = useParams();
   const appInfo = useStore((state) => state.appInfo);
   const [modules, setModules] = useState<AppPageMenuItems>([]);
+  const [menuOpenKeys, setMenuOpenKeys] = useState<string[]>(['develop']);
 
   const selectedKey = useMemo(() => {
     if (location.pathname.endsWith('/design')) return 'design';
@@ -44,8 +45,7 @@ export default function AppPage() {
     navigate(`/app/${applicationId}/develop?moduleId=${key}`);
   };
 
-  const selectParent = (key: string, event?: { stopPropagation?: () => void }): void => {
-    event?.stopPropagation?.();
+  const selectParent = (key: string): void => {
     selectRoute(key);
   };
 
@@ -76,10 +76,7 @@ export default function AppPage() {
         const isLeafNode = !parentNodeIds.has(node.moduleId);
         node.key = String(node.moduleId ?? '');
         if (!isLeafNode) {
-          node.onTitleClick = ({
-            domEvent,
-          }: Parameters<NonNullable<ModuleRow['onTitleClick']>>[0]) =>
-            selectParent(String(node.moduleId ?? ''), domEvent);
+          node.onTitleClick = () => selectParent(String(node.moduleId ?? ''));
         }
         if (node.moduleType === 'A' || node.moduleType === 'C') {
           node.icon =
@@ -100,12 +97,7 @@ export default function AppPage() {
             : null;
           node.icon = Icon ? <Icon /> : null;
           node.label = (
-            <div
-              className="develop_module sub_mod"
-              onClick={(event) => {
-                if (!isLeafNode) selectParent(String(node.moduleId ?? ''), event);
-              }}
-            >
+            <div className="develop_module sub_mod">
               <label>{String(node.moduleName ?? '')}</label>
               <SetModule row={node} onOk={() => void reload()} />
               {isLeafNode ? (
@@ -160,10 +152,10 @@ export default function AppPage() {
     { key: 'design', icon: <ExperimentOutlined />, label: '应用设计' },
     {
       key: 'develop',
-      onTitleClick: ({ domEvent }) => selectParent('develop', domEvent),
+      onTitleClick: () => selectParent('develop'),
       icon: <Image preview={false} src={logoSrc} fallback={getImgUrl('centit_icon.png')} />,
       label: (
-        <div className="develop_module" onClick={(event) => selectParent('develop', event)}>
+        <div className="develop_module">
           <label>{String(appInfo.appName ?? '') || '应用开发'}</label>
           <SetModule row={{ preModuleId: applicationId }} onOk={() => void reload()} />
         </div>
@@ -180,8 +172,9 @@ export default function AppPage() {
         items={items}
         mode="inline"
         inlineIndent={10}
-        openKeys={['develop']}
+        openKeys={menuOpenKeys}
         selectedKeys={[selectedKey]}
+        onOpenChange={setMenuOpenKeys}
         onSelect={({ key }) => selectRoute(String(key))}
       />
       <Outlet />

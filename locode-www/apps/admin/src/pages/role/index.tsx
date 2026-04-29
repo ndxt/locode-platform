@@ -54,6 +54,7 @@ export default function RolePage() {
   const [roles, setRoles] = useState<RoleRow[]>([]);
   const [selected, setSelected] = useState<RoleRow>({});
   const [active, setActive] = useState('1');
+  const [menuOpenKeys, setMenuOpenKeys] = useState<string[]>(['GD']);
   const [roleUserParams, setRoleUserParams] = useState<Record<string, unknown>>({ topUnit });
   const [roleUsers, setRoleUsers] = useState<RoleUserRow[]>([]);
   const [power, setPower] = useState<RolePowerNode[]>([]);
@@ -247,9 +248,10 @@ export default function RolePage() {
         ) : roles.length ? (
           <Menu
             mode="inline"
-            openKeys={['GD']}
+            openKeys={menuOpenKeys}
             selectedKeys={[String(selected.roleCode ?? '')]}
             items={menuItems}
+            onOpenChange={setMenuOpenKeys}
             onSelect={({ key }) => void selectRole(String(key))}
           />
         ) : (
