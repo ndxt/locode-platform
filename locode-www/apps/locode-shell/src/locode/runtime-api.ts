@@ -14,6 +14,8 @@ const LOCODE_AUTH_REQUIRED_EVENT = 'locode-auth-required';
 interface LocodePageDraft {
   pageId?: string;
   pageName?: string;
+  applicationId?: string;
+  topUnit?: string;
   pageDefinition?: unknown;
   appPageDefinition?: unknown;
   dataStructure?: unknown;
@@ -21,8 +23,27 @@ interface LocodePageDraft {
   structure?: unknown;
 }
 
+export interface LocodeRuntimePageDetail {
+  schema: PageSchema;
+  pageId?: string | undefined;
+  pageName?: string | undefined;
+  applicationId?: string | undefined;
+  topUnit?: string | undefined;
+  raw: Record<string, unknown>;
+}
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function firstString(record: Record<string, unknown>, keys: string[]): string | undefined {
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value === 'string' && value.trim()) {
+      return value.trim();
+    }
+  }
+  return undefined;
 }
 
 function parseOptionalJsonObject(value: unknown): Record<string, unknown> | undefined {
@@ -119,8 +140,28 @@ export async function loadLocodeRuntimePage(
   pageId: string,
   client = new LocodeApiClient(),
 ): Promise<PageSchema> {
+  return (await loadLocodeRuntimePageDetail(pageId, client)).schema;
+}
+
+export async function loadLocodeRuntimePageDetail(
+  pageId: string,
+  client = new LocodeApiClient(),
+): Promise<LocodeRuntimePageDetail> {
   const page = await client.request<LocodePageDraft>(`/page/info/draft/${pageId}`);
-  return mergeLocodePageDraftToSchema(page);
+  const raw = isRecord(page) ? page : {};
+  const schema = mergeLocodePageDraftToSchema(page);
+  const resolvedPageId = firstString(raw, ['pageId']) ?? pageId;
+  const pageName = firstString(raw, ['pageName']);
+  const applicationId = firstString(raw, ['applicationId']);
+  const topUnit = firstString(raw, ['topUnit']);
+  return {
+    schema,
+    ...(resolvedPageId ? { pageId: resolvedPageId } : {}),
+    ...(pageName ? { pageName } : {}),
+    ...(applicationId ? { applicationId } : {}),
+    ...(topUnit ? { topUnit } : {}),
+    raw,
+  };
 }
 
 export async function loadLocodeRuntimeApplication(

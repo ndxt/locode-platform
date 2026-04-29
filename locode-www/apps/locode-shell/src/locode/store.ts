@@ -7,6 +7,7 @@ export interface LocodeApplicationDetail {
   topUnit?: string | undefined;
   appType?: string | undefined;
   appStatus?: string | undefined;
+  appSetUp?: Record<string, unknown> | undefined;
   raw: Record<string, unknown>;
 }
 
@@ -35,6 +36,21 @@ function firstString(record: Record<string, unknown>, keys: string[]): string | 
   return undefined;
 }
 
+function parseOptionalJsonObject(value: unknown): Record<string, unknown> | undefined {
+  if (isRecord(value)) {
+    return value;
+  }
+  if (typeof value !== 'string' || !value.trim()) {
+    return undefined;
+  }
+  try {
+    const parsed = JSON.parse(value) as unknown;
+    return isRecord(parsed) ? parsed : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function normalizeApplicationDetail(payload: unknown): LocodeApplicationDetail | undefined {
   if (!isRecord(payload)) {
     return undefined;
@@ -44,12 +60,14 @@ function normalizeApplicationDetail(payload: unknown): LocodeApplicationDetail |
   const topUnit = firstString(payload, ['topUnit']);
   const appType = firstString(payload, ['appType']);
   const appStatus = firstString(payload, ['appStatus']);
+  const appSetUp = parseOptionalJsonObject(payload.appSetUp);
   return {
     ...(applicationId ? { applicationId } : {}),
     ...(appName ? { appName } : {}),
     ...(topUnit ? { topUnit } : {}),
     ...(appType ? { appType } : {}),
     ...(appStatus ? { appStatus } : {}),
+    ...(appSetUp ? { appSetUp } : {}),
     raw: payload,
   };
 }

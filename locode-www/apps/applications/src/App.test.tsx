@@ -1,10 +1,10 @@
 import '@testing-library/jest-dom/vitest';
-import { render, screen, waitFor } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 
 const mocks = vi.hoisted(() => ({
-  loadLocodeRuntimePage: vi.fn(),
+  loadLocodeRuntimePageDetail: vi.fn(),
   loadLocodeRuntimeApplication: vi.fn(),
   createLocodeAuthorizedFetch: vi.fn(),
   createLocodeGatewayExecutor: vi.fn(),
@@ -23,7 +23,7 @@ vi.mock('../../locode-shell/src/locode/auth', () => ({
 }));
 
 vi.mock('../../locode-shell/src/locode/runtime-api', () => ({
-  loadLocodeRuntimePage: mocks.loadLocodeRuntimePage,
+  loadLocodeRuntimePageDetail: mocks.loadLocodeRuntimePageDetail,
   loadLocodeRuntimeApplication: mocks.loadLocodeRuntimeApplication,
   createLocodeAuthorizedFetch: mocks.createLocodeAuthorizedFetch,
   createLocodeGatewayExecutor: mocks.createLocodeGatewayExecutor,
@@ -47,32 +47,130 @@ vi.mock('./runtime/RuntimePageView', async () => {
 });
 
 describe('applications App', () => {
-  it('loads and renders a page by pageId with the authorized runtime fetcher', async () => {
-    window.history.replaceState(null, '', '/applications/?pageId=page-1&applicationId=app-1');
+  afterEach(() => {
+    cleanup();
+    vi.restoreAllMocks();
+  });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
     mocks.runtimeFetch.mockResolvedValue(new Response('{}', { status: 200 }));
     mocks.createLocodeAuthorizedFetch.mockReturnValue(mocks.runtimeFetch);
     mocks.gatewayExecutor.mockResolvedValue({ status: 200, data: {}, logs: [] });
     mocks.createLocodeGatewayExecutor.mockReturnValue(mocks.gatewayExecutor);
-    mocks.loadLocodeRuntimePage.mockResolvedValue({
-      id: 'page-1',
-      name: '运行页面',
-      body: [],
+  });
+
+  it('loads and renders a page by pageId with the authorized runtime fetcher', async () => {
+    window.history.replaceState(null, '', '/applications/?pageId=page-1');
+    mocks.loadLocodeRuntimePageDetail.mockResolvedValue({
+      pageId: 'page-1',
+      pageName: '运行页面',
+      applicationId: 'app-from-page',
+      topUnit: 'page-unit',
+      schema: {
+        id: 'page-1',
+        name: '运行页面',
+        body: [],
+      },
+      raw: {},
     });
     mocks.loadLocodeRuntimeApplication.mockResolvedValue({
-      applicationId: 'app-1',
+      applicationId: 'app-from-page',
       appName: '应用一',
+      topUnit: 'app-unit',
       raw: {},
     });
 
     render(<App />);
 
     expect(await screen.findByTestId('runtime-page')).toHaveTextContent('运行页面');
-    expect(mocks.loadLocodeRuntimePage).toHaveBeenCalledWith('page-1');
-    expect(mocks.loadLocodeRuntimeApplication).toHaveBeenCalledWith('app-1');
+    expect(mocks.loadLocodeRuntimePageDetail).toHaveBeenCalledWith('page-1');
+    expect(mocks.loadLocodeRuntimeApplication).toHaveBeenCalledWith('app-from-page');
     await waitFor(() => {
       expect(mocks.runtimeFetch).toHaveBeenCalledWith('/api/runtime-check');
     });
     expect(mocks.createLocodeGatewayExecutor).toHaveBeenCalled();
     expect(mocks.gatewayExecutor).toHaveBeenCalled();
+  });
+
+  it('uses appSetUp.pageCode as the runtime entry when only applicationId is provided', async () => {
+    window.history.replaceState(null, '', '/applications/?applicationId=app-1');
+    const replaceState = vi.spyOn(window.history, 'replaceState');
+    mocks.loadLocodeRuntimeApplication.mockResolvedValue({
+      applicationId: 'app-1',
+      appName: '应用一',
+      topUnit: 'app-unit',
+      appSetUp: { pageCode: 'entry-page' },
+      raw: {},
+    });
+    mocks.loadLocodeRuntimePageDetail.mockResolvedValue({
+      pageId: 'entry-page',
+      pageName: '入口页面',
+      applicationId: 'app-1',
+      schema: {
+        id: 'entry-page',
+        name: '入口页面',
+        body: [],
+      },
+      raw: {},
+    });
+
+    render(<App />);
+
+    expect(await screen.findByTestId('runtime-page')).toHaveTextContent('入口页面');
+    expect(mocks.loadLocodeRuntimeApplication).toHaveBeenCalledWith('app-1');
+    expect(mocks.loadLocodeRuntimePageDetail).toHaveBeenCalledWith('entry-page');
+    expect(replaceState).toHaveBeenCalledWith(
+      null,
+      '',
+      expect.stringContaining('pageId=entry-page'),
+    );
+  });
+
+  it('keeps URL pageId as the entry when pageId and applicationId are both provided', async () => {
+    window.history.replaceState(
+      null,
+      '',
+      '/applications/?pageId=url-page&applicationId=app-1',
+    );
+    mocks.loadLocodeRuntimeApplication.mockResolvedValue({
+      applicationId: 'app-1',
+      appName: '应用一',
+      appSetUp: { pageCode: 'app-entry-page' },
+      raw: {},
+    });
+    mocks.loadLocodeRuntimePageDetail.mockResolvedValue({
+      pageId: 'url-page',
+      pageName: 'URL页面',
+      applicationId: 'app-1',
+      schema: {
+        id: 'url-page',
+        name: 'URL页面',
+        body: [],
+      },
+      raw: {},
+    });
+
+    render(<App />);
+
+    expect(await screen.findByTestId('runtime-page')).toHaveTextContent('URL页面');
+    expect(mocks.loadLocodeRuntimePageDetail).toHaveBeenCalledWith('url-page');
+    expect(mocks.loadLocodeRuntimePageDetail).not.toHaveBeenCalledWith('app-entry-page');
+  });
+
+  it('shows an error when applicationId entry has no configured pageCode', async () => {
+    window.history.replaceState(null, '', '/applications/?applicationId=app-empty');
+    mocks.loadLocodeRuntimeApplication.mockResolvedValue({
+      applicationId: 'app-empty',
+      appName: '空应用',
+      appSetUp: {},
+      raw: {},
+    });
+
+    render(<App />);
+
+    expect(await screen.findByText('页面运行时启动失败')).toBeInTheDocument();
+    expect(screen.getByText('应用未配置入口页面')).toBeInTheDocument();
+    expect(mocks.loadLocodeRuntimePageDetail).not.toHaveBeenCalled();
   });
 });

@@ -60,6 +60,21 @@ function firstString(record: Record<string, unknown>, keys: string[]): string | 
   return undefined;
 }
 
+function parseOptionalJsonObject(value: unknown): Record<string, unknown> | undefined {
+  if (isRecord(value)) {
+    return value;
+  }
+  if (typeof value !== 'string' || !value.trim()) {
+    return undefined;
+  }
+  try {
+    const parsed = JSON.parse(value) as unknown;
+    return isRecord(parsed) ? parsed : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function normalizeApplicationInfo(payload: unknown): LocodeApplicationDetail {
   const raw = isRecord(payload) ? payload : {};
   const applicationId = firstString(raw, ['applicationId']);
@@ -67,12 +82,14 @@ function normalizeApplicationInfo(payload: unknown): LocodeApplicationDetail {
   const topUnit = firstString(raw, ['topUnit']);
   const appType = firstString(raw, ['appType']);
   const appStatus = firstString(raw, ['appStatus']);
+  const appSetUp = parseOptionalJsonObject(raw.appSetUp);
   return {
     ...(applicationId ? { applicationId } : {}),
     ...(appName ? { appName } : {}),
     ...(topUnit ? { topUnit } : {}),
     ...(appType ? { appType } : {}),
     ...(appStatus ? { appStatus } : {}),
+    ...(appSetUp ? { appSetUp } : {}),
     raw,
   };
 }
