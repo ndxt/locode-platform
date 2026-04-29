@@ -33,7 +33,7 @@ vi.mock('../../locode-shell/src/locode/runtime-api', () => ({
 vi.mock('../../locode-shell/src/locode/client', () => ({
   LocodeApiClient: vi.fn(function LocodeApiClient() {
     return {
-    request: mocks.locodeRequest,
+      request: mocks.locodeRequest,
     };
   }),
 }));
@@ -63,6 +63,7 @@ describe('applications App', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    document.title = 'Locode Applications Runtime';
     Object.defineProperty(window, 'matchMedia', {
       writable: true,
       value: vi.fn().mockImplementation((query: string) => ({
@@ -85,8 +86,16 @@ describe('applications App', () => {
         applicationId: 'app-from-page',
         moduleId: 'module-page-1',
         moduleName: '运行菜单',
+        moduleType: 'O',
         preModuleId: 'app-from-page',
         pageCode: 'page-1',
+      },
+      {
+        applicationId: 'app-from-page',
+        moduleId: 'module-common',
+        moduleName: '通用模块',
+        moduleType: 'C',
+        preModuleId: 'app-from-page',
       },
     ]);
   });
@@ -115,8 +124,10 @@ describe('applications App', () => {
     render(<App />);
 
     expect(await screen.findByTestId('runtime-page')).toHaveTextContent('运行页面');
-    expect(await screen.findByText('乐扣低代码平台')).toBeInTheDocument();
+    expect(await screen.findByText('应用一')).toBeInTheDocument();
+    await waitFor(() => expect(document.title).toBe('应用一'));
     expect(await screen.findByText('运行菜单')).toBeInTheDocument();
+    expect(screen.queryByText('通用模块')).not.toBeInTheDocument();
     expect(mocks.loadLocodeRuntimePageDetail).toHaveBeenCalledWith('page-1');
     expect(mocks.loadLocodeRuntimeApplication).toHaveBeenCalledWith('app-from-page');
     await waitFor(() => {

@@ -26,12 +26,14 @@ interface AdminLayoutProps {
 interface AdminHeaderProps {
   user: LocodeSessionUser;
   onLogout: () => Promise<void>;
+  title?: string | undefined;
 }
 
 interface ApplicationRuntimeLayoutProps {
   user: LocodeSessionUser;
   onLogout: () => Promise<void>;
   applicationId?: string | undefined;
+  applicationName?: string | undefined;
   currentPageId?: string | undefined;
   children: ReactNode;
 }
@@ -44,6 +46,7 @@ interface AppInfo {
 interface ModuleInfo {
   moduleId: string;
   moduleName: string;
+  moduleType: string | undefined;
   preModuleId: string | undefined;
   pageCode: string | undefined;
   moduleUrl: string | undefined;
@@ -76,11 +79,12 @@ async function loadModules(applicationId: string): Promise<ModuleInfo[]> {
     .map((item) => ({
       moduleId: String(item.moduleId ?? item.id ?? ''),
       moduleName: String(item.moduleName ?? item.name ?? '未命名模块'),
+      moduleType: typeof item.moduleType === 'string' && item.moduleType ? item.moduleType : undefined,
       preModuleId: typeof item.preModuleId === 'string' && item.preModuleId ? item.preModuleId : undefined,
       pageCode: typeof item.pageCode === 'string' && item.pageCode ? item.pageCode : undefined,
       moduleUrl: typeof item.moduleUrl === 'string' ? item.moduleUrl : undefined,
     }))
-    .filter((item) => item.moduleId);
+    .filter((item) => item.moduleId && item.moduleType === 'O');
 }
 
 function navigateToRuntimePage(applicationId: string | undefined, pageId: string): void {
@@ -263,7 +267,7 @@ export function AdminLayout({ user, onLogout }: AdminLayoutProps) {
   );
 }
 
-export function AdminHeader({ user, onLogout }: AdminHeaderProps) {
+export function AdminHeader({ user, onLogout, title = '乐扣低代码平台' }: AdminHeaderProps) {
   const [changePwdOpen, setChangePwdOpen] = useState(false);
   const [logoutLoading, setLogoutLoading] = useState(false);
 
@@ -307,7 +311,7 @@ export function AdminHeader({ user, onLogout }: AdminHeaderProps) {
               (e.currentTarget as HTMLImageElement).style.display = 'none';
             }}
           />
-          <span className="admin-header-title">乐扣低代码平台</span>
+          <span className="admin-header-title">{title}</span>
         </div>
 
         <div className="admin-header-right">
@@ -334,6 +338,7 @@ export function ApplicationRuntimeLayout({
   user,
   onLogout,
   applicationId,
+  applicationName,
   currentPageId,
   children,
 }: ApplicationRuntimeLayoutProps) {
@@ -378,7 +383,7 @@ export function ApplicationRuntimeLayout({
   return (
     <ConfigProvider locale={zhCN} theme={{ token: { colorPrimary: '#1677ff' } }}>
       <Layout className="admin-layout">
-        <AdminHeader user={user} onLogout={onLogout} />
+        <AdminHeader user={user} onLogout={onLogout} title={applicationName} />
         <Sider
           className="admin-sider"
           collapsed={collapsed}

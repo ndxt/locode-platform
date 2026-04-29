@@ -39,6 +39,7 @@ interface PageLoadState {
 }
 
 const ENTERPRISE_DIRECTORY_NAME = '企业目录';
+const DEFAULT_DOCUMENT_TITLE = 'Locode Applications Runtime';
 
 function parseRuntimeRouteContext(search = window.location.search): RuntimeRouteContext {
   const params = new URLSearchParams(search);
@@ -118,7 +119,12 @@ export function App() {
   const [loadState, setLoadState] = useState<PageLoadState>({ loading: false });
   const runtimeShellApplicationId =
     loadState.applicationId ?? loadState.pageDetail?.applicationId ?? routeContext.applicationId;
+  const runtimeShellApplicationName = loadState.application?.appName;
   const runtimeShellPageId = loadState.pageId ?? routeContext.pageId;
+
+  useEffect(() => {
+    document.title = runtimeShellApplicationName ?? DEFAULT_DOCUMENT_TITLE;
+  }, [runtimeShellApplicationName]);
 
   useEffect(() => {
     if (auth.state.status !== 'authenticated') {
@@ -246,6 +252,7 @@ export function App() {
     return (
       <ApplicationRuntimeLayout
         applicationId={runtimeShellApplicationId}
+        applicationName={runtimeShellApplicationName}
         currentPageId={runtimeShellPageId}
         user={auth.state.user!}
         onLogout={auth.logout}
@@ -261,6 +268,7 @@ export function App() {
     return (
       <ApplicationRuntimeLayout
         applicationId={runtimeShellApplicationId}
+        applicationName={runtimeShellApplicationName}
         currentPageId={runtimeShellPageId}
         user={auth.state.user!}
         onLogout={auth.logout}
@@ -278,6 +286,7 @@ export function App() {
   return (
     <ApplicationRuntimeLayout
       applicationId={runtimeShellApplicationId}
+      applicationName={runtimeShellApplicationName}
       currentPageId={runtimeShellPageId}
       user={auth.state.user!}
       onLogout={auth.logout}
