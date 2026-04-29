@@ -192,6 +192,12 @@ export const developItems = {
     },
     { key: 'moduleName', label: '模块名称', type: 'Input', validate: true },
     { key: 'iconUri', label: '图标', type: 'IconSelect' },
+    {
+      key: 'pageCode',
+      label: '入口页面',
+      type: 'ModulePageSelect',
+      property: { appInfo },
+    },
     { key: 'requirementDesc', label: '描述', type: 'Textarea', property: { rows: 3 } },
   ],
   copyChunkItem: ({ code, name, title }) => [
