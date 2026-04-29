@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { Result } from 'antd';
+import { useLocation, useNavigate, type Location, type NavigateFunction } from 'react-router-dom';
 import type { PageSchema } from '@shenbi/schema';
 import type { LocodeShellContext } from '../../locode-shell/src/locode/context';
 import { useLocodeAuth, type LocodeLdapDirectory } from '../../locode-shell/src/locode/auth';
@@ -64,7 +65,6 @@ function toLocodeShellContext(routeContext: RuntimeRouteContext): LocodeShellCon
     ...(routeContext.applicationId ? { applicationId: routeContext.applicationId } : {}),
     ...(routeContext.unit ? { bootstrapTopUnit: routeContext.unit } : {}),
     ...(routeContext.token ? { bootstrapToken: routeContext.token } : {}),
-    ...(routeContext.pageId ? { fileId: routeContext.pageId, resourceType: 'page' } : {}),
   };
 }
 
@@ -89,17 +89,26 @@ function getApplicationEntryPageId(application: LocodeApplicationDetail): string
   return firstString(application.appSetUp, ['pageCode']);
 }
 
-function replaceApplicationEntryUrl(pageId: string, applicationId: string): void {
-  const params = new URLSearchParams(window.location.search);
+function replaceApplicationEntryUrl(
+  pageId: string,
+  applicationId: string,
+  location: Location,
+  navigate: NavigateFunction,
+): void {
+  const params = new URLSearchParams(location.search);
   params.set('pageId', pageId);
   params.set('applicationId', applicationId);
   params.delete('fileId');
   params.delete('id');
   const query = params.toString();
-  const nextUrl = `${window.location.pathname}${query ? `?${query}` : ''}${window.location.hash}`;
-  if (nextUrl !== `${window.location.pathname}${window.location.search}${window.location.hash}`) {
-    window.history.replaceState(null, '', nextUrl);
-  }
+  navigate(
+    {
+      pathname: location.pathname,
+      search: query ? `?${query}` : '',
+      hash: location.hash,
+    },
+    { replace: true },
+  );
 }
 
 function pickEnterpriseDirectoryId(directories: LocodeLdapDirectory[]): string | undefined {
@@ -111,8 +120,13 @@ function pickEnterpriseDirectoryId(directories: LocodeLdapDirectory[]): string |
 }
 
 export function App() {
-  const routeContext = useMemo(() => parseRuntimeRouteContext(), []);
-  const locodeContext = useMemo(() => toLocodeShellContext(routeContext), [routeContext]);
+  const location = useLocation();
+  const navigate = useNavigate();
+  const routeContext = useMemo(() => parseRuntimeRouteContext(location.search), [location.search]);
+  const locodeContext = useMemo(
+    () => toLocodeShellContext(routeContext),
+    [routeContext.applicationId, routeContext.token, routeContext.unit],
+  );
   const auth = useLocodeAuth(locodeContext);
   const runtimeFetch = useMemo(() => createLocodeAuthorizedFetch(), []);
   const gatewayExecutor = useMemo(() => createLocodeGatewayExecutor(), []);
@@ -135,7 +149,23 @@ export function App() {
     }
 
     let cancelled = false;
-    setLoadState({ loading: true });
+    setLoadState((previous) => {
+      const previousApplicationId = previous.applicationId ?? previous.pageDetail?.applicationId;
+      const isSameApplication =
+        Boolean(routeContext.applicationId) && previousApplicationId === routeContext.applicationId;
+      if (!isSameApplication) {
+        return { loading: true };
+      }
+      return {
+        loading: true,
+        ...(previous.page ? { page: previous.page } : {}),
+        ...(previous.pageDetail ? { pageDetail: previous.pageDetail } : {}),
+        ...(previous.application ? { application: previous.application } : {}),
+        ...(previous.pageId ? { pageId: previous.pageId } : {}),
+        ...(previous.applicationId ? { applicationId: previous.applicationId } : {}),
+        ...(previous.topUnit ? { topUnit: previous.topUnit } : {}),
+      };
+    });
 
     async function loadRuntimeTarget() {
       try {
@@ -165,8 +195,8 @@ export function App() {
           if (!resolvedPageId) {
             throw new Error('应用未配置入口页面');
           }
-          replaceApplicationEntryUrl(resolvedPageId, resolvedApplicationId!);
-          pageDetail = await loadLocodeRuntimePageDetail(resolvedPageId);
+          replaceApplicationEntryUrl(resolvedPageId, resolvedApplicationId!, location, navigate);
+          return;
         }
 
         const topUnit = pageDetail.topUnit ?? application?.topUnit ?? routeContext.unit;
@@ -193,7 +223,14 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, [auth.state.status, routeContext.applicationId, routeContext.pageId]);
+  }, [
+    auth.state.status,
+    location,
+    navigate,
+    routeContext.applicationId,
+    routeContext.pageId,
+    routeContext.unit,
+  ]);
 
   // Checking auth
   if (auth.state.status === 'checking') {

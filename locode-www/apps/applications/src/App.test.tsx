@@ -1,5 +1,6 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { BrowserRouter } from 'react-router-dom';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { App } from './App';
 
@@ -55,6 +56,14 @@ vi.mock('./runtime/RuntimePageView', async () => {
   };
 });
 
+function renderApp() {
+  return render(
+    <BrowserRouter>
+      <App />
+    </BrowserRouter>,
+  );
+}
+
 describe('applications App', () => {
   afterEach(() => {
     cleanup();
@@ -97,6 +106,14 @@ describe('applications App', () => {
         moduleType: 'C',
         preModuleId: 'app-from-page',
       },
+      {
+        applicationId: 'app-from-page',
+        moduleId: 'module-page-2',
+        moduleName: '第二页',
+        moduleType: 'O',
+        preModuleId: 'app-from-page',
+        pageCode: 'page-2',
+      },
     ]);
   });
 
@@ -121,7 +138,7 @@ describe('applications App', () => {
       raw: {},
     });
 
-    render(<App />);
+    renderApp();
 
     expect(await screen.findByTestId('runtime-page')).toHaveTextContent('运行页面');
     expect(await screen.findByText('应用一')).toBeInTheDocument();
@@ -135,6 +152,40 @@ describe('applications App', () => {
     });
     expect(mocks.createLocodeGatewayExecutor).toHaveBeenCalled();
     expect(mocks.gatewayExecutor).toHaveBeenCalled();
+  });
+
+  it('navigates between menu pages with history state without reloading the whole app', async () => {
+    window.history.replaceState(null, '', '/applications/?applicationId=app-from-page&pageId=page-1');
+    mocks.loadLocodeRuntimePageDetail.mockImplementation(async (pageId: string) => ({
+      pageId,
+      pageName: pageId === 'page-2' ? '第二个运行页面' : '运行页面',
+      applicationId: 'app-from-page',
+      topUnit: 'page-unit',
+      schema: {
+        id: pageId,
+        name: pageId === 'page-2' ? '第二个运行页面' : '运行页面',
+        body: [],
+      },
+      raw: {},
+    }));
+    mocks.loadLocodeRuntimeApplication.mockResolvedValue({
+      applicationId: 'app-from-page',
+      appName: '应用一',
+      topUnit: 'app-unit',
+      raw: {},
+    });
+
+    renderApp();
+
+    expect(await screen.findByTestId('runtime-page')).toHaveTextContent('运行页面');
+    fireEvent.click(await screen.findByText('第二页'));
+
+    await waitFor(() => {
+      expect(window.location.search).toContain('pageId=page-2');
+    });
+    expect(await screen.findByTestId('runtime-page')).toHaveTextContent('第二个运行页面');
+    expect(mocks.loadLocodeRuntimePageDetail).toHaveBeenCalledWith('page-2');
+    expect(await screen.findByText('应用一')).toBeInTheDocument();
   });
 
   it('uses appSetUp.pageCode as the runtime entry when only applicationId is provided', async () => {
@@ -159,16 +210,16 @@ describe('applications App', () => {
       raw: {},
     });
 
-    render(<App />);
+    renderApp();
 
     expect(await screen.findByTestId('runtime-page')).toHaveTextContent('入口页面');
     expect(mocks.loadLocodeRuntimeApplication).toHaveBeenCalledWith('app-1');
     expect(mocks.loadLocodeRuntimePageDetail).toHaveBeenCalledWith('entry-page');
-    expect(replaceState).toHaveBeenCalledWith(
-      null,
-      '',
-      expect.stringContaining('pageId=entry-page'),
-    );
+    await waitFor(() => {
+      expect(
+        replaceState.mock.calls.some((call) => String(call[2]).includes('pageId=entry-page')),
+      ).toBe(true);
+    });
   });
 
   it('keeps URL pageId as the entry when pageId and applicationId are both provided', async () => {
@@ -195,7 +246,7 @@ describe('applications App', () => {
       raw: {},
     });
 
-    render(<App />);
+    renderApp();
 
     expect(await screen.findByTestId('runtime-page')).toHaveTextContent('URL页面');
     expect(mocks.loadLocodeRuntimePageDetail).toHaveBeenCalledWith('url-page');
@@ -211,7 +262,7 @@ describe('applications App', () => {
       raw: {},
     });
 
-    render(<App />);
+    renderApp();
 
     expect(await screen.findByText('页面运行时启动失败')).toBeInTheDocument();
     expect(screen.getByText('应用未配置入口页面')).toBeInTheDocument();
@@ -221,7 +272,7 @@ describe('applications App', () => {
   it('shows a 404 result when neither applicationId nor pageId is provided', () => {
     window.history.replaceState(null, '', '/applications/');
 
-    render(<App />);
+    renderApp();
 
     expect(screen.getByText('404')).toBeInTheDocument();
     expect(screen.getByText('乐扣低代码平台')).toBeInTheDocument();

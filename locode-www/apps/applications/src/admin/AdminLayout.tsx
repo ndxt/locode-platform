@@ -11,6 +11,7 @@ import {
 import { Avatar, ConfigProvider, Dropdown, Layout, Menu, Skeleton, Space, Typography, message } from 'antd';
 import type { ItemType, MenuItemType } from 'antd/es/menu/interface';
 import zhCN from 'antd/locale/zh_CN';
+import { useLocation, useNavigate } from 'react-router-dom';
 import type { LocodeSessionUser } from '../../../locode-shell/src/locode/auth';
 import { LocodeApiClient } from '../../../locode-shell/src/locode/client';
 import { ChangePasswordModal } from './ChangePasswordModal';
@@ -87,15 +88,19 @@ async function loadModules(applicationId: string): Promise<ModuleInfo[]> {
     .filter((item) => item.moduleId && item.moduleType === 'O');
 }
 
-function navigateToRuntimePage(applicationId: string | undefined, pageId: string): void {
-  const params = new URLSearchParams(window.location.search);
+function buildRuntimePageSearch(
+  search: string,
+  applicationId: string | undefined,
+  pageId: string,
+): string {
+  const params = new URLSearchParams(search);
   params.set('pageId', pageId);
   if (applicationId) {
     params.set('applicationId', applicationId);
   }
   params.delete('fileId');
   params.delete('id');
-  window.location.assign(`${window.location.pathname}?${params.toString()}${window.location.hash}`);
+  return `?${params.toString()}`;
 }
 
 function buildModuleMenuItems(
@@ -345,6 +350,8 @@ export function ApplicationRuntimeLayout({
   const [collapsed, setCollapsed] = useState(false);
   const [menuItems, setMenuItems] = useState<ItemType<MenuItemType>[]>([]);
   const [menuLoading, setMenuLoading] = useState(Boolean(applicationId));
+  const location = useLocation();
+  const navigate = useNavigate();
   const siderWidth = collapsed ? 64 : 220;
 
   useEffect(() => {
@@ -409,7 +416,11 @@ export function ApplicationRuntimeLayout({
               onClick={({ key }) => {
                 const pageId = String(key).startsWith('page-') ? String(key).slice(5) : '';
                 if (pageId && pageId !== currentPageId) {
-                  navigateToRuntimePage(applicationId, pageId);
+                  navigate({
+                    pathname: location.pathname,
+                    search: buildRuntimePageSearch(location.search, applicationId, pageId),
+                    hash: location.hash,
+                  });
                 }
               }}
             />
