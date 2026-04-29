@@ -1,5 +1,5 @@
-import { Button, Input, InputNumber, Select, Switch, message as antdMessage } from 'antd';
-import { Check, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
+import { Button, Input, Select, Switch, message as antdMessage } from 'antd';
+import { Check, Copy, Pencil, Plus, RotateCcw, Search, Trash2, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   cloneDictionaries,
@@ -11,7 +11,6 @@ import type {
   DictionaryCatalogType,
   DictionaryDetail,
   DictionaryDetailStatus,
-  DictionaryFieldKey,
 } from '../types';
 import { DictionarySplitPane } from './DictionarySplitPane';
 
@@ -24,16 +23,6 @@ const STATUS_LABELS: Record<DictionaryDetailStatus, string> = {
   enabled: '启用',
   disabled: '停用',
 };
-
-const FIELD_KEYS: DictionaryFieldKey[] = [
-  'dataCode',
-  'dataValue',
-  'dataOrder',
-  'parentCode',
-  'extraCode',
-  'dataDesc',
-  'dataStatus',
-];
 
 interface DictionaryFilters {
   catalogCode: string;
@@ -76,6 +65,14 @@ function createDraftCatalog(order: number): DictionaryCatalog {
     fieldLabels: { ...DEFAULT_DICTIONARY_FIELD_LABELS },
     order,
     status: 'enabled',
+  };
+}
+
+function cloneCatalogForEdit(dictionary: DictionaryCatalog): DictionaryCatalog {
+  return {
+    ...dictionary,
+    applicationNames: [...dictionary.applicationNames],
+    fieldLabels: { ...dictionary.fieldLabels },
   };
 }
 
@@ -151,6 +148,8 @@ export function DictionaryManagementView() {
   const [draftFilters, setDraftFilters] = useState<DictionaryFilters>(EMPTY_FILTERS);
   const [filters, setFilters] = useState<DictionaryFilters>(EMPTY_FILTERS);
   const [detailDrafts, setDetailDrafts] = useState<Record<string, DictionaryDetail>>({});
+  const [catalogDraft, setCatalogDraft] = useState<DictionaryCatalog | null>(null);
+  const [pendingDeleteDictionaryId, setPendingDeleteDictionaryId] = useState<string | null>(null);
 
   const filteredDictionaries = useMemo(
     () =>
@@ -193,6 +192,11 @@ export function DictionaryManagementView() {
     setSelectedId(getDefaultSelectedId(dictionaries));
   }, [dictionaries, selectedId]);
 
+  useEffect(() => {
+    setCatalogDraft(null);
+    setPendingDeleteDictionaryId(null);
+  }, [selectedId]);
+
   const notifySuccess = useCallback((message: string) => {
     void antdMessage.success(message);
   }, []);
@@ -205,6 +209,7 @@ export function DictionaryManagementView() {
     const nextDictionary = createDraftCatalog(dictionaries.length + 1);
     setDictionaries((previous) => [...previous, nextDictionary]);
     setSelectedId(nextDictionary.id);
+    setCatalogDraft(cloneCatalogForEdit(nextDictionary));
     notifySuccess('已新增字典。');
   }, [dictionaries.length, notifySuccess]);
 
@@ -215,6 +220,85 @@ export function DictionaryManagementView() {
       ),
     );
   }, []);
+
+  const updateCatalogDraft = useCallback((patch: Partial<DictionaryCatalog>) => {
+    setCatalogDraft((previous) => (previous ? { ...previous, ...patch } : previous));
+  }, []);
+
+  const startEditDictionary = useCallback(() => {
+    if (!selectedDictionary) {
+      return;
+    }
+    setCatalogDraft(cloneCatalogForEdit(selectedDictionary));
+    setPendingDeleteDictionaryId(null);
+  }, [selectedDictionary]);
+
+  const saveDictionary = useCallback(() => {
+    if (!selectedDictionary || !catalogDraft) {
+      return;
+    }
+    const catalogName = catalogDraft.catalogName.trim();
+    const catalogCode = catalogDraft.catalogCode.trim();
+    if (!catalogName) {
+      notifyWarning('请输入字典名称。');
+      return;
+    }
+    if (!catalogCode) {
+      notifyWarning('请输入字典编码。');
+      return;
+    }
+    if (
+      dictionaries.some(
+        (dictionary) =>
+          dictionary.id !== selectedDictionary.id && dictionary.catalogCode === catalogCode,
+      )
+    ) {
+      notifyWarning('字典编码已存在。');
+      return;
+    }
+    updateDictionary(selectedDictionary.id, {
+      catalogName,
+      catalogCode,
+      catalogType: catalogDraft.catalogType,
+      catalogDesc: catalogDraft.catalogDesc.trim(),
+      status: catalogDraft.status,
+    });
+    setCatalogDraft(null);
+    notifySuccess(`已保存「${catalogName}」。`);
+  }, [
+    catalogDraft,
+    dictionaries,
+    notifySuccess,
+    notifyWarning,
+    selectedDictionary,
+    updateDictionary,
+  ]);
+
+  const copyDictionaryId = useCallback(() => {
+    if (!selectedDictionary) {
+      return;
+    }
+    void navigator.clipboard?.writeText(selectedDictionary.id);
+    notifySuccess('已复制字典ID。');
+  }, [notifySuccess, selectedDictionary]);
+
+  const deleteDictionary = useCallback(
+    (dictionary: DictionaryCatalog) => {
+      setDictionaries((previous) => previous.filter((item) => item.id !== dictionary.id));
+      setDetails((previous) => previous.filter((detail) => detail.dictionaryId !== dictionary.id));
+      setDetailDrafts((previous) => {
+        const rest = { ...previous };
+        for (const detail of selectedDetails) {
+          delete rest[detail.id];
+        }
+        return rest;
+      });
+      setCatalogDraft(null);
+      setPendingDeleteDictionaryId(null);
+      notifySuccess(`已删除「${dictionary.catalogName}」。`);
+    },
+    [notifySuccess, selectedDetails],
+  );
 
   const createDetail = useCallback(() => {
     if (!selectedDictionary) {
@@ -323,21 +407,6 @@ export function DictionaryManagementView() {
       notifySuccess(`已删除「${detail.dataValue}」。`);
     },
     [notifySuccess, notifyWarning, selectedDetails],
-  );
-
-  const updateFieldLabel = useCallback(
-    (field: DictionaryFieldKey, value: string) => {
-      if (!selectedDictionary) {
-        return;
-      }
-      updateDictionary(selectedDictionary.id, {
-        fieldLabels: {
-          ...selectedDictionary.fieldLabels,
-          [field]: value,
-        },
-      });
-    },
-    [selectedDictionary, updateDictionary],
   );
 
   const resetFilters = () => {
@@ -463,27 +532,128 @@ export function DictionaryManagementView() {
         <div className="dictionary-detail-panel">
           <div className="dictionary-detail-summary">
             {selectedDictionary ? (
-              <>
-                <div className="dictionary-detail-summary__main">
-                  <div className="dictionary-detail-summary__title">
-                    <span>{selectedDictionary.catalogName}</span>
-                    <span
-                      className={`dictionary-status dictionary-status--${selectedDictionary.status}`}
+              <div className="dictionary-detail-summary__line">
+                {catalogDraft ? (
+                  <>
+                    <Input
+                      size="small"
+                      className="dictionary-detail-summary__name-input"
+                      value={catalogDraft.catalogName}
+                      onChange={(event) => updateCatalogDraft({ catalogName: event.target.value })}
+                    />
+                    <button
+                      type="button"
+                      title="保存字典"
+                      className="dictionary-icon-button"
+                      onClick={saveDictionary}
                     >
-                      {selectedDictionary.status === 'enabled' ? '启用' : '停用'}
+                      <Check size={13} />
+                    </button>
+                    <button
+                      type="button"
+                      title="取消编辑"
+                      className="dictionary-icon-button"
+                      onClick={() => setCatalogDraft(null)}
+                    >
+                      <X size={13} />
+                    </button>
+                    <Input
+                      size="small"
+                      className="dictionary-detail-summary__id-input"
+                      value={catalogDraft.catalogCode}
+                      onChange={(event) => updateCatalogDraft({ catalogCode: event.target.value })}
+                    />
+                    <button
+                      type="button"
+                      title="复制字典ID"
+                      className="dictionary-icon-button"
+                      onClick={copyDictionaryId}
+                    >
+                      <Copy size={13} />
+                    </button>
+                    <Input
+                      size="small"
+                      className="dictionary-detail-summary__desc-input"
+                      value={catalogDraft.catalogDesc}
+                      onChange={(event) => updateCatalogDraft({ catalogDesc: event.target.value })}
+                    />
+                    <span className="dictionary-detail-summary__category">
+                      类别：
+                      <Select
+                        size="small"
+                        value={catalogDraft.catalogType}
+                        options={getCatalogTypeOptions()}
+                        onChange={(value) =>
+                          updateCatalogDraft({ catalogType: value as DictionaryCatalogType })
+                        }
+                      />
                     </span>
-                  </div>
-                  <div className="dictionary-detail-summary__note">
-                    {selectedDictionary.catalogCode} ·{' '}
-                    {selectedDictionary.catalogDesc || '暂无描述'}
-                  </div>
-                </div>
-                <div className="dictionary-detail-summary__meta">
-                  <span>类别：{CATALOG_TYPE_LABELS[selectedDictionary.catalogType]}</span>
-                  <span>应用：{selectedDictionary.applicationNames.join('，')}</span>
-                  <span>明细：{selectedDetails.length}</span>
-                </div>
-              </>
+                  </>
+                ) : (
+                  <>
+                    <span className="dictionary-detail-summary__name">
+                      {selectedDictionary.catalogName}
+                    </span>
+                    <button
+                      type="button"
+                      title="编辑字典信息"
+                      className="dictionary-icon-button"
+                      onClick={startEditDictionary}
+                    >
+                      <Pencil size={13} />
+                    </button>
+                    {pendingDeleteDictionaryId === selectedDictionary.id ? (
+                      <>
+                        <button
+                          type="button"
+                          title="确认删除字典"
+                          className="dictionary-icon-button dictionary-icon-button--danger"
+                          onClick={() => deleteDictionary(selectedDictionary)}
+                        >
+                          <Check size={13} />
+                        </button>
+                        <button
+                          type="button"
+                          title="取消删除"
+                          className="dictionary-icon-button"
+                          onClick={() => setPendingDeleteDictionaryId(null)}
+                        >
+                          <X size={13} />
+                        </button>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        title="删除字典"
+                        className="dictionary-icon-button dictionary-icon-button--danger"
+                        onClick={() => {
+                          setPendingDeleteDictionaryId(selectedDictionary.id);
+                          setCatalogDraft(null);
+                        }}
+                      >
+                        <Trash2 size={13} />
+                      </button>
+                    )}
+                    <span className="dictionary-detail-summary__id">
+                      {selectedDictionary.catalogCode}
+                    </span>
+                    <button
+                      type="button"
+                      title="复制字典ID"
+                      className="dictionary-icon-button"
+                      onClick={copyDictionaryId}
+                    >
+                      <Copy size={13} />
+                    </button>
+                    <span className="dictionary-detail-summary__desc">
+                      · {selectedDictionary.catalogDesc || '暂无描述'}
+                    </span>
+                    <span className="dictionary-detail-summary__category">
+                      类别：{CATALOG_TYPE_LABELS[selectedDictionary.catalogType]}
+                    </span>
+                  </>
+                )}
+              </div>
             ) : (
               <span className="dictionary-detail-summary__empty">暂无选中字典</span>
             )}
@@ -491,28 +661,7 @@ export function DictionaryManagementView() {
 
           {selectedDictionary ? (
             <>
-              <div className="dictionary-field-labels">
-                <div className="dictionary-field-labels__title">字段表头</div>
-                <div className="dictionary-field-labels__grid">
-                  {FIELD_KEYS.map((field) => (
-                    <label key={field}>
-                      <span>{DEFAULT_DICTIONARY_FIELD_LABELS[field]}</span>
-                      <Input
-                        size="small"
-                        value={selectedDictionary.fieldLabels[field]}
-                        onChange={(event) => updateFieldLabel(field, event.target.value)}
-                      />
-                    </label>
-                  ))}
-                </div>
-              </div>
-
               <div className="dictionary-detail-toolbar">
-                <span>
-                  {selectedDictionary.catalogType === 'tree'
-                    ? '树形明细按父级代码缩进显示'
-                    : '列表明细直接维护字段值'}
-                </span>
                 <Button
                   size="small"
                   type="primary"
@@ -531,16 +680,16 @@ export function DictionaryManagementView() {
               >
                 <div className="dictionary-detail-table__head">
                   <span>
+                    {selectedDictionary.fieldLabels.dataOrder ||
+                      DEFAULT_DICTIONARY_FIELD_LABELS.dataOrder}
+                  </span>
+                  <span>
                     {selectedDictionary.fieldLabels.dataCode ||
                       DEFAULT_DICTIONARY_FIELD_LABELS.dataCode}
                   </span>
                   <span>
                     {selectedDictionary.fieldLabels.dataValue ||
                       DEFAULT_DICTIONARY_FIELD_LABELS.dataValue}
-                  </span>
-                  <span>
-                    {selectedDictionary.fieldLabels.dataOrder ||
-                      DEFAULT_DICTIONARY_FIELD_LABELS.dataOrder}
                   </span>
                   {selectedDictionary.catalogType === 'tree' ? (
                     <span>
@@ -565,99 +714,137 @@ export function DictionaryManagementView() {
                 <div className="dictionary-detail-table__body">
                   {detailRows.map(({ detail, depth }) => {
                     const draft = getDetailDraft(detail);
+                    const isEditing = Boolean(detailDrafts[detail.id]);
                     return (
                       <div key={detail.id} className="dictionary-detail-table__row">
+                        <span>{draft.dataOrder}</span>
                         <span
                           style={{
                             paddingLeft: selectedDictionary.catalogType === 'tree' ? depth * 18 : 0,
                           }}
                         >
-                          <Input
-                            size="small"
-                            value={draft.dataCode}
-                            onChange={(event) =>
-                              updateDetailDraft(detail, { dataCode: event.target.value })
-                            }
-                          />
+                          {isEditing ? (
+                            <Input
+                              size="small"
+                              value={draft.dataCode}
+                              onChange={(event) =>
+                                updateDetailDraft(detail, { dataCode: event.target.value })
+                              }
+                            />
+                          ) : (
+                            draft.dataCode
+                          )}
                         </span>
                         <span>
-                          <Input
-                            size="small"
-                            value={draft.dataValue}
-                            onChange={(event) =>
-                              updateDetailDraft(detail, { dataValue: event.target.value })
-                            }
-                          />
-                        </span>
-                        <span>
-                          <InputNumber
-                            size="small"
-                            min={1}
-                            value={draft.dataOrder}
-                            onChange={(value) =>
-                              updateDetailDraft(detail, { dataOrder: Number(value ?? 1) })
-                            }
-                          />
+                          {isEditing ? (
+                            <Input
+                              size="small"
+                              value={draft.dataValue}
+                              onChange={(event) =>
+                                updateDetailDraft(detail, { dataValue: event.target.value })
+                              }
+                            />
+                          ) : (
+                            draft.dataValue
+                          )}
                         </span>
                         {selectedDictionary.catalogType === 'tree' ? (
                           <span>
-                            <Input
-                              size="small"
-                              value={draft.parentCode}
-                              onChange={(event) =>
-                                updateDetailDraft(detail, { parentCode: event.target.value })
-                              }
-                            />
+                            {isEditing ? (
+                              <Input
+                                size="small"
+                                value={draft.parentCode}
+                                onChange={(event) =>
+                                  updateDetailDraft(detail, { parentCode: event.target.value })
+                                }
+                              />
+                            ) : (
+                              draft.parentCode || '-'
+                            )}
                           </span>
                         ) : null}
                         <span>
-                          <Input
-                            size="small"
-                            value={draft.extraCode}
-                            onChange={(event) =>
-                              updateDetailDraft(detail, { extraCode: event.target.value })
-                            }
-                          />
+                          {isEditing ? (
+                            <Input
+                              size="small"
+                              value={draft.extraCode}
+                              onChange={(event) =>
+                                updateDetailDraft(detail, { extraCode: event.target.value })
+                              }
+                            />
+                          ) : (
+                            draft.extraCode || '-'
+                          )}
                         </span>
                         <span>
-                          <Input
-                            size="small"
-                            value={draft.dataDesc}
-                            onChange={(event) =>
-                              updateDetailDraft(detail, { dataDesc: event.target.value })
-                            }
-                          />
+                          {isEditing ? (
+                            <Input
+                              size="small"
+                              value={draft.dataDesc}
+                              onChange={(event) =>
+                                updateDetailDraft(detail, { dataDesc: event.target.value })
+                              }
+                            />
+                          ) : (
+                            draft.dataDesc || '-'
+                          )}
                         </span>
                         <span className="dictionary-detail-table__switch">
-                          <Switch
-                            size="small"
-                            checked={draft.dataStatus === 'enabled'}
-                            checkedChildren={STATUS_LABELS.enabled}
-                            unCheckedChildren={STATUS_LABELS.disabled}
-                            onChange={(checked) =>
-                              updateDetailDraft(detail, {
-                                dataStatus: checked ? 'enabled' : 'disabled',
-                              })
-                            }
-                          />
+                          {isEditing ? (
+                            <Switch
+                              size="small"
+                              checked={draft.dataStatus === 'enabled'}
+                              checkedChildren={STATUS_LABELS.enabled}
+                              unCheckedChildren={STATUS_LABELS.disabled}
+                              onChange={(checked) =>
+                                updateDetailDraft(detail, {
+                                  dataStatus: checked ? 'enabled' : 'disabled',
+                                })
+                              }
+                            />
+                          ) : (
+                            <span
+                              className={`dictionary-status dictionary-status--${draft.dataStatus}`}
+                            >
+                              {STATUS_LABELS[draft.dataStatus]}
+                            </span>
+                          )}
                         </span>
                         <span className="dictionary-row-actions">
-                          <button
-                            type="button"
-                            title="保存明细"
-                            className="dictionary-icon-button"
-                            onClick={() => saveDetail(detail)}
-                          >
-                            <Check size={13} />
-                          </button>
-                          <button
-                            type="button"
-                            title="重置明细"
-                            className="dictionary-icon-button"
-                            onClick={() => resetDetail(detail)}
-                          >
-                            <RotateCcw size={13} />
-                          </button>
+                          {isEditing ? (
+                            <>
+                              <button
+                                type="button"
+                                title="保存明细"
+                                className="dictionary-icon-button"
+                                onClick={() => saveDetail(detail)}
+                              >
+                                <Check size={13} />
+                              </button>
+                              <button
+                                type="button"
+                                title="取消编辑明细"
+                                className="dictionary-icon-button"
+                                onClick={() => resetDetail(detail)}
+                              >
+                                <RotateCcw size={13} />
+                              </button>
+                            </>
+                          ) : (
+                            <button
+                              type="button"
+                              title="编辑明细"
+                              className="dictionary-icon-button"
+                              onClick={() =>
+                                setDetailDrafts((previous) => ({
+                                  ...previous,
+                                  [detail.id]: { ...detail },
+                                }))
+                              }
+                            >
+                              <Pencil size={13} />
+                            </button>
+                          )}
                           <button
                             type="button"
                             title="删除明细"

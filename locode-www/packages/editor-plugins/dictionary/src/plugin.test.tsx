@@ -93,8 +93,9 @@ describe('DictionaryManagementView', () => {
     expect(within(catalogTable).getByText('人员状态')).toBeTruthy();
 
     const detailTable = screen.getByTestId('dictionary-detail-table');
-    expect(within(detailTable).getByDisplayValue('WORKDAY')).toBeTruthy();
-    expect(within(detailTable).getByDisplayValue('工作日加班')).toBeTruthy();
+    expect(within(detailTable).getByText('WORKDAY')).toBeTruthy();
+    expect(within(detailTable).getByText('工作日加班')).toBeTruthy();
+    expect(within(detailTable).queryByDisplayValue('WORKDAY')).toBeNull();
   });
 
   it('switches the right summary and details when another dictionary is selected', () => {
@@ -103,8 +104,7 @@ describe('DictionaryManagementView', () => {
     clickCatalogRow('南京智慧水务CMS');
 
     expect(screen.getByText('类别：树形')).toBeTruthy();
-    expect(screen.getByText('树形明细按父级代码缩进显示')).toBeTruthy();
-    expect(screen.getByDisplayValue('NEWS_WATER')).toBeTruthy();
+    expect(screen.getByText('NEWS_WATER')).toBeTruthy();
   });
 
   it('filters by dictionary name and reset restores the catalog list', () => {
@@ -136,25 +136,24 @@ describe('DictionaryManagementView', () => {
     fireEvent.change(newNameInput, { target: { value: '调休加班' } });
     fireEvent.click(within(newRow).getByTitle('保存明细'));
 
-    const savedNameInput = within(detailTable).getByDisplayValue('调休加班');
-    const savedRow = savedNameInput.closest('.dictionary-detail-table__row') as HTMLElement;
+    const savedNameText = within(detailTable).getByText('调休加班');
+    const savedRow = savedNameText.closest('.dictionary-detail-table__row') as HTMLElement;
+    fireEvent.click(within(savedRow).getByTitle('编辑明细'));
+    const savedNameInput = within(savedRow).getByDisplayValue('调休加班');
 
     fireEvent.change(savedNameInput, { target: { value: '临时名称' } });
-    fireEvent.click(within(savedRow).getByTitle('重置明细'));
-    expect(within(detailTable).getByDisplayValue('调休加班')).toBeTruthy();
+    fireEvent.click(within(savedRow).getByTitle('取消编辑明细'));
+    expect(within(detailTable).getByText('调休加班')).toBeTruthy();
 
     fireEvent.click(within(savedRow).getByTitle('删除明细'));
-    expect(within(detailTable).queryByDisplayValue('调休加班')).toBeNull();
+    expect(within(detailTable).queryByText('调休加班')).toBeNull();
   });
 
-  it('updates detail table headers from the field label editor', () => {
+  it('does not render a field header editor in the detail panel', () => {
     render(<DictionaryManagementView />);
 
-    fireEvent.change(screen.getByDisplayValue('名称'), { target: { value: '显示文本' } });
-
-    expect(
-      within(screen.getByTestId('dictionary-detail-table')).getByText('显示文本'),
-    ).toBeTruthy();
+    expect(screen.queryByText('字段表头')).toBeNull();
+    expect(within(screen.getByTestId('dictionary-detail-table')).getByText('名称')).toBeTruthy();
   });
 
   it('renders tree details with indentation and blocks deleting a parent detail', () => {
@@ -162,15 +161,15 @@ describe('DictionaryManagementView', () => {
 
     clickCatalogRow('南京智慧水务CMS');
 
-    const childInput = screen.getByDisplayValue('NEWS_WATER');
-    expect((childInput.closest('span') as HTMLElement).style.paddingLeft).toBe('18px');
+    const childText = screen.getByText('NEWS_WATER');
+    expect((childText.closest('span') as HTMLElement).style.paddingLeft).toBe('18px');
 
     const detailTable = screen.getByTestId('dictionary-detail-table');
-    const parentInput = within(detailTable).getAllByDisplayValue('NEWS')[0];
-    const parentRow = parentInput.closest('.dictionary-detail-table__row') as HTMLElement;
+    const parentText = within(detailTable).getAllByText('NEWS')[0];
+    const parentRow = parentText.closest('.dictionary-detail-table__row') as HTMLElement;
     fireEvent.click(within(parentRow).getByTitle('删除明细'));
 
-    expect(within(detailTable).getAllByDisplayValue('NEWS').length).toBeGreaterThan(0);
-    expect(screen.getByDisplayValue('NEWS_WATER')).toBeTruthy();
+    expect(within(detailTable).getAllByText('NEWS').length).toBeGreaterThan(0);
+    expect(screen.getByText('NEWS_WATER')).toBeTruthy();
   });
 });
