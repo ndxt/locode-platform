@@ -36,6 +36,12 @@ function withEllipsis(column: Record<string, unknown>): Record<string, unknown> 
   return { ...column, ellipsis: true };
 }
 
+function normalizeColumn(column: Record<string, unknown>): Record<string, unknown> {
+  const nextColumn = withEllipsis(column);
+  if (String(nextColumn.dataIndex ?? '') !== 'operation') return nextColumn;
+  return { ...nextColumn, align: 'left' };
+}
+
 function readRows(response: unknown): { list: TableRow[]; total: number } {
   const payload = (response as { data?: unknown })?.data ?? response;
   const body = (payload as { code?: number; data?: unknown })?.data;
@@ -119,7 +125,7 @@ const Table = forwardRef<TableRef, SmartTableProps>(function Table(
 
   const computedColumns = useMemo(() => {
     const usedChildKeys = new Set<string>();
-    const nextColumns = columns.map(withEllipsis);
+    const nextColumns = columns.map(normalizeColumn);
 
     if (useOrder && nextColumns.length && !nextColumns.some((item) => item.dataIndex === 'index')) {
       nextColumns.unshift(

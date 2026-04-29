@@ -76,7 +76,7 @@ function DatabaseOperation({ row, isSA, onReload, onRemove }: DatabaseOperationP
   if (!row || !isSA) return null;
 
   return (
-    <Space size="small">
+    <div style={{ display: 'flex', gap: '5px' }}>
       <SetDatabase row={row} onOk={() => void onReload()} />
       {row.serviceType === 'D' ? <GetTable database={row} /> : null}
       <Popconfirm
@@ -86,6 +86,6 @@ function DatabaseOperation({ row, isSA, onReload, onRemove }: DatabaseOperationP
       >
         <DeleteOutlined className="red" />
       </Popconfirm>
-    </Space>
+    </div>
   );
 }
