@@ -11,7 +11,7 @@ import {
   X,
 } from 'lucide-react';
 import type { DragEvent } from 'react';
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   cloneDictionaries,
   cloneDictionaryDetails,
@@ -44,6 +44,13 @@ interface DictionaryFilters {
 interface DetailRow {
   detail: DictionaryDetail;
   depth: number;
+}
+
+type DetailDropPosition = 'before' | 'inside' | 'after';
+
+interface DetailDragTarget {
+  detailId: string;
+  position: DetailDropPosition;
 }
 
 const EMPTY_FILTERS: DictionaryFilters = {
@@ -160,19 +167,53 @@ function getDetailParentKey(
   return siblingDetails.some((item) => item.dataCode === parentCode) ? parentCode : '';
 }
 
-function moveByDragDirection(
-  items: DictionaryDetail[],
-  sourceIndex: number,
-  targetIndex: number,
-): DictionaryDetail[] {
-  const nextItems = [...items];
-  const [sourceItem] = nextItems.splice(sourceIndex, 1);
-  if (!sourceItem) {
-    return nextItems;
+function getDetailDropPosition(
+  event: DragEvent<HTMLDivElement>,
+  catalogType: DictionaryCatalogType,
+): DetailDropPosition {
+  const rect = event.currentTarget.getBoundingClientRect();
+  const height = rect.height || 1;
+  const offsetY = event.clientY - rect.top;
+
+  if (catalogType !== 'tree') {
+    return offsetY < height / 2 ? 'before' : 'after';
   }
-  const nextTargetIndex = targetIndex;
-  nextItems.splice(nextTargetIndex, 0, sourceItem);
-  return nextItems;
+  if (offsetY < height * 0.28) {
+    return 'before';
+  }
+  if (offsetY > height * 0.72) {
+    return 'after';
+  }
+  return 'inside';
+}
+
+function wouldCreateTreeCycle(
+  sourceCode: string,
+  nextParentCode: string,
+  siblingDetails: DictionaryDetail[],
+): boolean {
+  if (!nextParentCode) {
+    return false;
+  }
+  if (nextParentCode === sourceCode) {
+    return true;
+  }
+
+  const detailByCode = new Map(
+    siblingDetails.map((detail) => [detail.dataCode, detail] as const).filter(([code]) => code),
+  );
+  let current = detailByCode.get(nextParentCode);
+  while (current) {
+    const parentCode = current.parentCode.trim();
+    if (!parentCode) {
+      return false;
+    }
+    if (parentCode === sourceCode) {
+      return true;
+    }
+    current = detailByCode.get(parentCode);
+  }
+  return false;
 }
 
 function getCatalogTypeOptions() {
@@ -192,7 +233,8 @@ export function DictionaryManagementView() {
   const [catalogDraft, setCatalogDraft] = useState<DictionaryCatalog | null>(null);
   const [pendingDeleteDictionaryId, setPendingDeleteDictionaryId] = useState<string | null>(null);
   const [draggingDetailId, setDraggingDetailId] = useState<string | null>(null);
-  const [dragOverDetailId, setDragOverDetailId] = useState<string | null>(null);
+  const [dragTarget, setDragTarget] = useState<DetailDragTarget | null>(null);
+  const draggingDetailIdRef = useRef<string | null>(null);
 
   const filteredDictionaries = useMemo(
     () =>
@@ -239,7 +281,8 @@ export function DictionaryManagementView() {
     setCatalogDraft(null);
     setPendingDeleteDictionaryId(null);
     setDraggingDetailId(null);
-    setDragOverDetailId(null);
+    draggingDetailIdRef.current = null;
+    setDragTarget(null);
   }, [selectedId]);
 
   const notifySuccess = useCallback((message: string) => {
@@ -455,62 +498,98 @@ export function DictionaryManagementView() {
   );
 
   const reorderDetail = useCallback(
-    (targetDetail: DictionaryDetail) => {
-      if (!selectedDictionary || !draggingDetailId || draggingDetailId === targetDetail.id) {
+    (targetDetail: DictionaryDetail, position: DetailDropPosition) => {
+      const sourceDetailId = draggingDetailIdRef.current ?? draggingDetailId;
+      if (!selectedDictionary || !sourceDetailId || sourceDetailId === targetDetail.id) {
         setDraggingDetailId(null);
-        setDragOverDetailId(null);
+        draggingDetailIdRef.current = null;
+        setDragTarget(null);
         return;
       }
 
-      const sourceDetail = selectedDetails.find((detail) => detail.id === draggingDetailId);
+      const sourceDetail = selectedDetails.find((detail) => detail.id === sourceDetailId);
       if (!sourceDetail) {
         setDraggingDetailId(null);
-        setDragOverDetailId(null);
+        draggingDetailIdRef.current = null;
+        setDragTarget(null);
         return;
       }
 
-      const sourceParentKey = getDetailParentKey(
-        sourceDetail,
-        selectedDetails,
-        selectedDictionary.catalogType,
-      );
-      const targetParentKey = getDetailParentKey(
-        targetDetail,
-        selectedDetails,
-        selectedDictionary.catalogType,
-      );
+      const isTree = selectedDictionary.catalogType === 'tree';
+      const sourceParentKey = getDetailParentKey(sourceDetail, selectedDetails, 'tree');
+      const nextParentKey =
+        isTree && position === 'inside'
+          ? targetDetail.dataCode
+          : getDetailParentKey(targetDetail, selectedDetails, selectedDictionary.catalogType);
 
-      if (sourceParentKey !== targetParentKey) {
-        notifyWarning('树形明细只能在同级内排序。');
+      if (isTree && wouldCreateTreeCycle(sourceDetail.dataCode, nextParentKey, selectedDetails)) {
+        notifyWarning('不能将父级明细移动到自身或下级明细中。');
         setDraggingDetailId(null);
-        setDragOverDetailId(null);
+        draggingDetailIdRef.current = null;
+        setDragTarget(null);
         return;
       }
 
+      const detailsWithoutSource = selectedDetails.filter(
+        (detail) => detail.id !== sourceDetail.id,
+      );
       const sortedSiblings = sortDetails(
-        selectedDetails.filter(
+        detailsWithoutSource.filter(
           (detail) =>
-            getDetailParentKey(detail, selectedDetails, selectedDictionary.catalogType) ===
-            sourceParentKey,
+            getDetailParentKey(detail, detailsWithoutSource, selectedDictionary.catalogType) ===
+            nextParentKey,
         ),
       );
-      const sourceIndex = sortedSiblings.findIndex((detail) => detail.id === sourceDetail.id);
       const targetIndex = sortedSiblings.findIndex((detail) => detail.id === targetDetail.id);
+      const insertIndex =
+        position === 'inside'
+          ? sortedSiblings.length
+          : Math.max(0, targetIndex + (position === 'after' ? 1 : 0));
 
-      if (sourceIndex < 0 || targetIndex < 0 || sourceIndex === targetIndex) {
+      if (position !== 'inside' && targetIndex < 0) {
         setDraggingDetailId(null);
-        setDragOverDetailId(null);
+        draggingDetailIdRef.current = null;
+        setDragTarget(null);
         return;
       }
 
-      const orderedSiblings = moveByDragDirection(sortedSiblings, sourceIndex, targetIndex);
-      const nextOrders = new Map(
-        orderedSiblings.map((detail, index) => [detail.id, index + 1] as const),
-      );
+      const nextSourceDetail = {
+        ...sourceDetail,
+        parentCode: isTree ? nextParentKey : '',
+      };
+      const orderedSiblings = [...sortedSiblings];
+      orderedSiblings.splice(insertIndex, 0, nextSourceDetail);
+      const nextOrders = new Map<string, number>();
+
+      const orderGroup = (parentKey: string) => {
+        sortDetails(
+          detailsWithoutSource.filter(
+            (detail) =>
+              getDetailParentKey(detail, detailsWithoutSource, selectedDictionary.catalogType) ===
+              parentKey,
+          ),
+        ).forEach((detail, index) => {
+          nextOrders.set(detail.id, index + 1);
+        });
+      };
+
+      if (sourceParentKey !== nextParentKey) {
+        orderGroup(sourceParentKey);
+      }
+      orderedSiblings.forEach((detail, index) => {
+        nextOrders.set(detail.id, index + 1);
+      });
 
       setDetails((previous) =>
         previous.map((detail) => {
           const nextOrder = nextOrders.get(detail.id);
+          if (detail.id === sourceDetail.id) {
+            return {
+              ...detail,
+              parentCode: nextSourceDetail.parentCode,
+              dataOrder: nextOrder ?? 1,
+            };
+          }
           return nextOrder ? { ...detail, dataOrder: nextOrder } : detail;
         }),
       );
@@ -521,10 +600,18 @@ export function DictionaryManagementView() {
             nextDrafts[detailId] = { ...nextDrafts[detailId], dataOrder: nextOrder };
           }
         }
+        const sourceDraft = nextDrafts[sourceDetail.id];
+        if (sourceDraft) {
+          nextDrafts[sourceDetail.id] = {
+            ...sourceDraft,
+            parentCode: nextSourceDetail.parentCode,
+          };
+        }
         return nextDrafts;
       });
       setDraggingDetailId(null);
-      setDragOverDetailId(null);
+      draggingDetailIdRef.current = null;
+      setDragTarget(null);
       notifySuccess('已更新明细排序。');
     },
     [draggingDetailId, notifySuccess, notifyWarning, selectedDetails, selectedDictionary],
@@ -538,6 +625,7 @@ export function DictionaryManagementView() {
       }
       event.dataTransfer.effectAllowed = 'move';
       event.dataTransfer.setData('text/plain', detail.id);
+      draggingDetailIdRef.current = detail.id;
       setDraggingDetailId(detail.id);
     },
     [],
@@ -545,19 +633,24 @@ export function DictionaryManagementView() {
 
   const overDetailDrag = useCallback(
     (event: DragEvent<HTMLDivElement>, detail: DictionaryDetail, isEditing: boolean) => {
-      if (!draggingDetailId || isEditing || draggingDetailId === detail.id) {
+      const sourceDetailId = draggingDetailIdRef.current ?? draggingDetailId;
+      if (!sourceDetailId || !selectedDictionary || isEditing || sourceDetailId === detail.id) {
         return;
       }
       event.preventDefault();
       event.dataTransfer.dropEffect = 'move';
-      setDragOverDetailId(detail.id);
+      setDragTarget({
+        detailId: detail.id,
+        position: getDetailDropPosition(event, selectedDictionary.catalogType),
+      });
     },
-    [draggingDetailId],
+    [draggingDetailId, selectedDictionary],
   );
 
   const endDetailDrag = useCallback(() => {
     setDraggingDetailId(null);
-    setDragOverDetailId(null);
+    draggingDetailIdRef.current = null;
+    setDragTarget(null);
   }, []);
 
   const resetFilters = () => {
@@ -871,8 +964,8 @@ export function DictionaryManagementView() {
                       draggingDetailId === detail.id
                         ? 'dictionary-detail-table__row--dragging'
                         : '',
-                      dragOverDetailId === detail.id
-                        ? 'dictionary-detail-table__row--drag-over'
+                      dragTarget?.detailId === detail.id
+                        ? `dictionary-detail-table__row--drop-${dragTarget.position}`
                         : '',
                     ]
                       .filter(Boolean)
@@ -885,13 +978,17 @@ export function DictionaryManagementView() {
                         onDragStart={(event) => startDetailDrag(event, detail, isEditing)}
                         onDragOver={(event) => overDetailDrag(event, detail, isEditing)}
                         onDragLeave={() => {
-                          if (dragOverDetailId === detail.id) {
-                            setDragOverDetailId(null);
+                          if (dragTarget?.detailId === detail.id) {
+                            setDragTarget(null);
                           }
                         }}
                         onDrop={(event) => {
                           event.preventDefault();
-                          reorderDetail(detail);
+                          const position =
+                            dragTarget?.detailId === detail.id
+                              ? dragTarget.position
+                              : getDetailDropPosition(event, selectedDictionary.catalogType);
+                          reorderDetail(detail, position);
                         }}
                         onDragEnd={endDetailDrag}
                       >

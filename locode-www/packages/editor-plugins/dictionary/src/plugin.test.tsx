@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, createEvent, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { DictionaryManagementView } from './components/DictionaryManagementView';
 import { createDictionaryPlugin } from './plugin';
@@ -53,7 +53,8 @@ function clickCatalogRow(catalogName: string) {
 }
 
 function getDetailRowByText(text: string): HTMLElement {
-  const detailText = screen.getByText(text);
+  const detailTable = screen.getByTestId('dictionary-detail-table');
+  const detailText = within(detailTable).getAllByText(text)[0];
   return detailText.closest('.dictionary-detail-table__row') as HTMLElement;
 }
 
@@ -70,6 +71,38 @@ function createDragDataTransfer() {
     getData: vi.fn(),
     setData: vi.fn(),
   };
+}
+
+function dragDetailRow(sourceRow: HTMLElement, targetRow: HTMLElement, offsetY: number) {
+  const top = 100;
+  const height = 36;
+  Object.defineProperty(targetRow, 'getBoundingClientRect', {
+    configurable: true,
+    value: () => ({
+      bottom: top + height,
+      height,
+      left: 0,
+      right: 800,
+      top,
+      width: 800,
+      x: 0,
+      y: top,
+      toJSON: () => ({}),
+    }),
+  });
+
+  const dataTransfer = createDragDataTransfer();
+  const dragStartEvent = createEvent.dragStart(sourceRow, { dataTransfer });
+  const dragOverEvent = createEvent.dragOver(targetRow, { dataTransfer });
+  const dropEvent = createEvent.drop(targetRow, { dataTransfer });
+
+  Object.defineProperty(dragStartEvent, 'clientY', { value: top + offsetY });
+  Object.defineProperty(dragOverEvent, 'clientY', { value: top + offsetY });
+  Object.defineProperty(dropEvent, 'clientY', { value: top + offsetY });
+
+  fireEvent(sourceRow, dragStartEvent);
+  fireEvent(targetRow, dragOverEvent);
+  fireEvent(targetRow, dropEvent);
 }
 
 describe('createDictionaryPlugin', () => {
@@ -181,11 +214,8 @@ describe('DictionaryManagementView', () => {
 
     const sourceRow = getDetailRowByText('HOLIDAY');
     const targetRow = getDetailRowByText('WORKDAY');
-    const dataTransfer = createDragDataTransfer();
 
-    fireEvent.dragStart(sourceRow, { dataTransfer });
-    fireEvent.dragOver(targetRow, { dataTransfer });
-    fireEvent.drop(targetRow, { dataTransfer });
+    dragDetailRow(sourceRow, targetRow, 4);
 
     const rowTexts = getDetailRowTexts();
     expect(rowTexts[0]).toContain('HOLIDAY');
@@ -198,11 +228,8 @@ describe('DictionaryManagementView', () => {
 
     const sourceRow = getDetailRowByText('WEEKEND');
     const targetRow = getDetailRowByText('HOLIDAY');
-    const dataTransfer = createDragDataTransfer();
 
-    fireEvent.dragStart(sourceRow, { dataTransfer });
-    fireEvent.dragOver(targetRow, { dataTransfer });
-    fireEvent.drop(targetRow, { dataTransfer });
+    dragDetailRow(sourceRow, targetRow, 32);
 
     const rowTexts = getDetailRowTexts();
     expect(rowTexts[0]).toContain('WORKDAY');
@@ -234,11 +261,8 @@ describe('DictionaryManagementView', () => {
 
     const sourceRow = getDetailRowByText('NEWS_POLICY');
     const targetRow = getDetailRowByText('NEWS_WATER');
-    const dataTransfer = createDragDataTransfer();
 
-    fireEvent.dragStart(sourceRow, { dataTransfer });
-    fireEvent.dragOver(targetRow, { dataTransfer });
-    fireEvent.drop(targetRow, { dataTransfer });
+    dragDetailRow(sourceRow, targetRow, 4);
 
     const rowTexts = getDetailRowTexts();
     expect(rowTexts[0]).toContain('NEWS');
@@ -247,19 +271,51 @@ describe('DictionaryManagementView', () => {
     expect(rowTexts[3]).toContain('SERVICE');
   });
 
-  it('keeps tree detail drag sorting within the same parent', () => {
+  it('supports moving a tree detail under a parent through the center drop zone', () => {
+    render(<DictionaryManagementView />);
+
+    clickCatalogRow('南京智慧水务CMS');
+
+    const sourceRow = getDetailRowByText('SERVICE');
+    const targetRow = getDetailRowByText('NEWS');
+
+    dragDetailRow(sourceRow, targetRow, 18);
+
+    const serviceText = screen.getByText('SERVICE');
+    expect((serviceText.closest('span') as HTMLElement).style.paddingLeft).toBe('18px');
+    expect(getDetailRowTexts()[3]).toContain('SERVICE');
+  });
+
+  it('supports moving a tree child back to the root through the lower drop line', () => {
+    render(<DictionaryManagementView />);
+
+    clickCatalogRow('南京智慧水务CMS');
+
+    const sourceRow = getDetailRowByText('NEWS_WATER');
+    const targetRow = getDetailRowByText('SERVICE');
+
+    dragDetailRow(sourceRow, targetRow, 32);
+
+    const waterText = screen.getByText('NEWS_WATER');
+    expect((waterText.closest('span') as HTMLElement).style.paddingLeft).toBe('0px');
+
+    const rowTexts = getDetailRowTexts();
+    expect(rowTexts[0]).toContain('NEWS');
+    expect(rowTexts[1]).toContain('NEWS_POLICY');
+    expect(rowTexts[2]).toContain('SERVICE');
+    expect(rowTexts[3]).toContain('NEWS_WATER');
+  });
+
+  it('blocks moving a tree parent under its descendant', () => {
     render(<DictionaryManagementView />);
 
     clickCatalogRow('南京智慧水务CMS');
 
     const rowTextsBefore = getDetailRowTexts();
-    const sourceRow = getDetailRowByText('NEWS_WATER');
-    const targetRow = getDetailRowByText('SERVICE');
-    const dataTransfer = createDragDataTransfer();
+    const sourceRow = getDetailRowByText('NEWS');
+    const targetRow = getDetailRowByText('NEWS_WATER');
 
-    fireEvent.dragStart(sourceRow, { dataTransfer });
-    fireEvent.dragOver(targetRow, { dataTransfer });
-    fireEvent.drop(targetRow, { dataTransfer });
+    dragDetailRow(sourceRow, targetRow, 18);
 
     expect(getDetailRowTexts()).toEqual(rowTextsBefore);
   });
