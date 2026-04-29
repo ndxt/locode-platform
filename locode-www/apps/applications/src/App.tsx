@@ -1,4 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { Result } from 'antd';
 import type { PageSchema } from '@shenbi/schema';
 import type { LocodeShellContext } from '../../locode-shell/src/locode/context';
 import { useLocodeAuth, type LocodeLdapDirectory } from '../../locode-shell/src/locode/auth';
@@ -10,8 +11,8 @@ import {
   type LocodeRuntimePageDetail,
 } from '../../locode-shell/src/locode/runtime-api';
 import type { LocodeApplicationDetail } from '../../locode-shell/src/locode/store';
+import { AdminHeader } from './admin/AdminLayout';
 import { LoginPage } from './login/LoginPage';
-import { AdminLayout } from './admin/AdminLayout';
 
 const RuntimePageView = lazy(() =>
   import('./runtime/RuntimePageView').then((module) => ({
@@ -221,13 +222,19 @@ export function App() {
     );
   }
 
-  // Authenticated, no runtime target — show admin home layout
+  // Authenticated, no runtime target — show 404 page
   if (!routeContext.pageId && !routeContext.applicationId) {
     return (
-      <AdminLayout
-        user={auth.state.user!}
-        onLogout={auth.logout}
-      />
+      <>
+        <AdminHeader user={auth.state.user!} onLogout={auth.logout} />
+        <div className="runtime-center runtime-center-with-header">
+          <Result
+            status="404"
+            title="404"
+            subTitle="未找到应用入口，请在地址中提供 applicationId 或 pageId"
+          />
+        </div>
+      </>
     );
   }
 

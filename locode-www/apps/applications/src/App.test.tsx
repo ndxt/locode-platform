@@ -54,6 +54,19 @@ describe('applications App', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    Object.defineProperty(window, 'matchMedia', {
+      writable: true,
+      value: vi.fn().mockImplementation((query: string) => ({
+        matches: false,
+        media: query,
+        onchange: null,
+        addEventListener: vi.fn(),
+        removeEventListener: vi.fn(),
+        addListener: vi.fn(),
+        removeListener: vi.fn(),
+        dispatchEvent: vi.fn(),
+      })),
+    });
     mocks.runtimeFetch.mockResolvedValue(new Response('{}', { status: 200 }));
     mocks.createLocodeAuthorizedFetch.mockReturnValue(mocks.runtimeFetch);
     mocks.gatewayExecutor.mockResolvedValue({ status: 200, data: {}, logs: [] });
@@ -171,6 +184,19 @@ describe('applications App', () => {
 
     expect(await screen.findByText('页面运行时启动失败')).toBeInTheDocument();
     expect(screen.getByText('应用未配置入口页面')).toBeInTheDocument();
+    expect(mocks.loadLocodeRuntimePageDetail).not.toHaveBeenCalled();
+  });
+
+  it('shows a 404 result when neither applicationId nor pageId is provided', () => {
+    window.history.replaceState(null, '', '/applications/');
+
+    render(<App />);
+
+    expect(screen.getByText('404')).toBeInTheDocument();
+    expect(screen.getByText('乐扣低代码平台')).toBeInTheDocument();
+    expect(screen.getByText('User')).toBeInTheDocument();
+    expect(screen.getByText('未找到应用入口，请在地址中提供 applicationId 或 pageId')).toBeInTheDocument();
+    expect(mocks.loadLocodeRuntimeApplication).not.toHaveBeenCalled();
     expect(mocks.loadLocodeRuntimePageDetail).not.toHaveBeenCalled();
   });
 });

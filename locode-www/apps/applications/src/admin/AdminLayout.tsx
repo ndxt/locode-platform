@@ -23,6 +23,11 @@ interface AdminLayoutProps {
   onLogout: () => Promise<void>;
 }
 
+interface AdminHeaderProps {
+  user: LocodeSessionUser;
+  onLogout: () => Promise<void>;
+}
+
 interface AppInfo {
   applicationId: string;
   appName: string;
@@ -68,23 +73,10 @@ async function loadModules(applicationId: string): Promise<ModuleInfo[]> {
 
 export function AdminLayout({ user, onLogout }: AdminLayoutProps) {
   const [collapsed, setCollapsed] = useState(false);
-  const [changePwdOpen, setChangePwdOpen] = useState(false);
-  const [logoutLoading, setLogoutLoading] = useState(false);
   const [menuItems, setMenuItems] = useState<ItemType<MenuItemType>[]>([]);
   const [menuLoading, setMenuLoading] = useState(true);
 
   const siderWidth = collapsed ? 64 : 220;
-
-  const handleLogout = useCallback(async () => {
-    setLogoutLoading(true);
-    try {
-      await onLogout();
-    } catch {
-      message.error('退出登录失败');
-    } finally {
-      setLogoutLoading(false);
-    }
-  }, [onLogout]);
 
   useEffect(() => {
     let cancelled = false;
@@ -138,23 +130,6 @@ export function AdminLayout({ user, onLogout }: AdminLayoutProps) {
     };
   }, []);
 
-  const userDropdownItems: ItemType<MenuItemType>[] = [
-    {
-      key: 'change-password',
-      icon: <KeyOutlined />,
-      label: '修改密码',
-      onClick: () => setChangePwdOpen(true),
-    },
-    { type: 'divider' },
-    {
-      key: 'logout',
-      icon: <LogoutOutlined />,
-      label: logoutLoading ? '退出中...' : '退出登录',
-      danger: true,
-      onClick: () => void handleLogout(),
-    },
-  ];
-
   const today = new Date().toLocaleDateString('zh-CN', {
     year: 'numeric',
     month: 'long',
@@ -165,34 +140,7 @@ export function AdminLayout({ user, onLogout }: AdminLayoutProps) {
   return (
     <ConfigProvider locale={zhCN} theme={{ token: { colorPrimary: '#1677ff' } }}>
       <Layout className="admin-layout">
-        {/* Header */}
-        <Header className="admin-header">
-          <div className="admin-header-left">
-            <img
-              alt="logo"
-              className="admin-header-logo"
-              src="/locode/logo.png"
-              onError={(e) => {
-                (e.currentTarget as HTMLImageElement).style.display = 'none';
-              }}
-            />
-            <span className="admin-header-title">乐扣低代码平台</span>
-          </div>
-
-          <div className="admin-header-right">
-            <Dropdown menu={{ items: userDropdownItems }} placement="bottomRight" trigger={['click']}>
-              <div className="admin-user-trigger">
-                {user.avatarUrl ? (
-                  <Avatar size={32} src={user.avatarUrl} />
-                ) : (
-                  <Avatar icon={<UserOutlined />} size={32} style={{ background: '#1677ff' }} />
-                )}
-                <span className="admin-user-name">{user.displayName}</span>
-                <DownOutlined style={{ fontSize: 11, color: '#9ca3af' }} />
-              </div>
-            </Dropdown>
-          </div>
-        </Header>
+        <AdminHeader user={user} onLogout={onLogout} />
 
         {/* Sider */}
         <Sider
@@ -263,7 +211,73 @@ export function AdminLayout({ user, onLogout }: AdminLayoutProps) {
         </Layout>
       </Layout>
 
-      <ChangePasswordModal open={changePwdOpen} onClose={() => setChangePwdOpen(false)} />
     </ConfigProvider>
+  );
+}
+
+export function AdminHeader({ user, onLogout }: AdminHeaderProps) {
+  const [changePwdOpen, setChangePwdOpen] = useState(false);
+  const [logoutLoading, setLogoutLoading] = useState(false);
+
+  const handleLogout = useCallback(async () => {
+    setLogoutLoading(true);
+    try {
+      await onLogout();
+    } catch {
+      message.error('退出登录失败');
+    } finally {
+      setLogoutLoading(false);
+    }
+  }, [onLogout]);
+
+  const userDropdownItems: ItemType<MenuItemType>[] = [
+    {
+      key: 'change-password',
+      icon: <KeyOutlined />,
+      label: '修改密码',
+      onClick: () => setChangePwdOpen(true),
+    },
+    { type: 'divider' },
+    {
+      key: 'logout',
+      icon: <LogoutOutlined />,
+      label: logoutLoading ? '退出中...' : '退出登录',
+      danger: true,
+      onClick: () => void handleLogout(),
+    },
+  ];
+
+  return (
+    <>
+      <Header className="admin-header">
+        <div className="admin-header-left">
+          <img
+            alt="logo"
+            className="admin-header-logo"
+            src="/locode/logo.png"
+            onError={(e) => {
+              (e.currentTarget as HTMLImageElement).style.display = 'none';
+            }}
+          />
+          <span className="admin-header-title">乐扣低代码平台</span>
+        </div>
+
+        <div className="admin-header-right">
+          <Dropdown menu={{ items: userDropdownItems }} placement="bottomRight" trigger={['click']}>
+            <div className="admin-user-trigger">
+              {user.avatarUrl ? (
+                <Avatar size={32} src={user.avatarUrl} />
+              ) : (
+                <Avatar icon={<UserOutlined />} size={32} style={{ background: '#1677ff' }} />
+              )}
+              <span className="admin-user-name">{user.displayName}</span>
+              <DownOutlined style={{ fontSize: 11, color: '#9ca3af' }} />
+            </div>
+          </Dropdown>
+        </div>
+      </Header>
+
+      <ChangePasswordModal open={changePwdOpen} onClose={() => setChangePwdOpen(false)} />
+    </>
   );
 }
