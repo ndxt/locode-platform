@@ -52,6 +52,26 @@ function clickCatalogRow(catalogName: string) {
   fireEvent.click(catalogRow);
 }
 
+function getDetailRowByText(text: string): HTMLElement {
+  const detailText = screen.getByText(text);
+  return detailText.closest('.dictionary-detail-table__row') as HTMLElement;
+}
+
+function getDetailRowTexts(): string[] {
+  return Array.from(document.querySelectorAll('.dictionary-detail-table__row')).map(
+    (row) => row.textContent ?? '',
+  );
+}
+
+function createDragDataTransfer() {
+  return {
+    dropEffect: '',
+    effectAllowed: '',
+    getData: vi.fn(),
+    setData: vi.fn(),
+  };
+}
+
 describe('createDictionaryPlugin', () => {
   it('contributes dictionary activity, sidebar panel, and workbench views', () => {
     const plugin = createDictionaryPlugin();
@@ -156,6 +176,23 @@ describe('DictionaryManagementView', () => {
     expect(within(screen.getByTestId('dictionary-detail-table')).getByText('名称')).toBeTruthy();
   });
 
+  it('supports drag sorting detail rows', () => {
+    render(<DictionaryManagementView />);
+
+    const sourceRow = getDetailRowByText('HOLIDAY');
+    const targetRow = getDetailRowByText('WORKDAY');
+    const dataTransfer = createDragDataTransfer();
+
+    fireEvent.dragStart(sourceRow, { dataTransfer });
+    fireEvent.dragOver(targetRow, { dataTransfer });
+    fireEvent.drop(targetRow, { dataTransfer });
+
+    const rowTexts = getDetailRowTexts();
+    expect(rowTexts[0]).toContain('HOLIDAY');
+    expect(rowTexts[1]).toContain('WORKDAY');
+    expect(rowTexts[2]).toContain('WEEKEND');
+  });
+
   it('renders tree details with indentation and blocks deleting a parent detail', () => {
     render(<DictionaryManagementView />);
 
@@ -171,5 +208,42 @@ describe('DictionaryManagementView', () => {
 
     expect(within(detailTable).getAllByText('NEWS').length).toBeGreaterThan(0);
     expect(screen.getByText('NEWS_WATER')).toBeTruthy();
+  });
+
+  it('supports same-level drag sorting in tree details', () => {
+    render(<DictionaryManagementView />);
+
+    clickCatalogRow('南京智慧水务CMS');
+
+    const sourceRow = getDetailRowByText('NEWS_POLICY');
+    const targetRow = getDetailRowByText('NEWS_WATER');
+    const dataTransfer = createDragDataTransfer();
+
+    fireEvent.dragStart(sourceRow, { dataTransfer });
+    fireEvent.dragOver(targetRow, { dataTransfer });
+    fireEvent.drop(targetRow, { dataTransfer });
+
+    const rowTexts = getDetailRowTexts();
+    expect(rowTexts[0]).toContain('NEWS');
+    expect(rowTexts[1]).toContain('NEWS_POLICY');
+    expect(rowTexts[2]).toContain('NEWS_WATER');
+    expect(rowTexts[3]).toContain('SERVICE');
+  });
+
+  it('keeps tree detail drag sorting within the same parent', () => {
+    render(<DictionaryManagementView />);
+
+    clickCatalogRow('南京智慧水务CMS');
+
+    const rowTextsBefore = getDetailRowTexts();
+    const sourceRow = getDetailRowByText('NEWS_WATER');
+    const targetRow = getDetailRowByText('SERVICE');
+    const dataTransfer = createDragDataTransfer();
+
+    fireEvent.dragStart(sourceRow, { dataTransfer });
+    fireEvent.dragOver(targetRow, { dataTransfer });
+    fireEvent.drop(targetRow, { dataTransfer });
+
+    expect(getDetailRowTexts()).toEqual(rowTextsBefore);
   });
 });
