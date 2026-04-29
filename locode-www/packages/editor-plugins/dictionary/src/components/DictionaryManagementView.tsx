@@ -725,17 +725,19 @@ export function DictionaryManagementView() {
                 }))
               }
             />
-            <Button
-              size="small"
-              type="primary"
-              icon={<Search size={13} />}
-              onClick={() => setFilters(draftFilters)}
-            >
-              搜索
-            </Button>
-            <Button size="small" icon={<RotateCcw size={13} />} onClick={resetFilters}>
-              重置
-            </Button>
+            <div className="dictionary-catalog-list__filter-actions">
+              <Button
+                size="small"
+                type="primary"
+                icon={<Search size={13} />}
+                onClick={() => setFilters(draftFilters)}
+              >
+                搜索
+              </Button>
+              <Button size="small" icon={<RotateCcw size={13} />} onClick={resetFilters}>
+                重置
+              </Button>
+            </div>
           </div>
 
           <div className="dictionary-catalog-table" data-testid="dictionary-catalog-table">

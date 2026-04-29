@@ -237,15 +237,11 @@
   border-bottom: 1px solid var(--border-ide);
   padding: 8px 10px 10px;
   display: grid;
-  grid-template-columns: minmax(70px, 0.85fr) minmax(70px, 0.85fr) minmax(116px, 1fr) 92px 92px;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 8px;
 }
 
 .dictionary-catalog-list__filters .ant-select {
-  min-width: 0;
-}
-
-.dictionary-catalog-list__filters .ant-btn {
   min-width: 0;
 }
 
@@ -255,7 +251,15 @@
   width: 100%;
 }
 
+.dictionary-catalog-list__filter-actions {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+
 .dictionary-catalog-list__filters .ant-btn {
+  min-width: 0;
   display: inline-flex;
   align-items: center;
   gap: 4px;
