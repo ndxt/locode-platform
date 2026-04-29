@@ -47,8 +47,8 @@ const ActivityItem = ({ icon: Icon, active = false, label, onClick }: ActivityIt
         onMouseEnter={(event) => showTooltip(event.currentTarget)}
         onMouseLeave={hideTooltip}
         className={`
-        w-full h-12 flex items-center justify-center cursor-pointer relative
-        ${active ? 'text-text-primary' : 'text-text-secondary hover:text-text-primary'}
+        w-full h-12 flex items-center justify-center cursor-pointer relative transition-colors
+        ${active ? 'bg-primary/10 text-text-primary' : 'text-text-secondary hover:bg-bg-sidebar hover:text-text-primary'}
       `}
       >
         {active && <div className="absolute left-0 top-0 bottom-0 w-[2px] bg-primary" />}

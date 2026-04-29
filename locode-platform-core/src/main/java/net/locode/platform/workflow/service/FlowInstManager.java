@@ -101,7 +101,7 @@ public interface FlowInstManager {
      * @param admindesc   流程期限更改原因说明
      * @return
      */
-    long resetFlowTimelimt(String flowInstId, String timeLimit, UserInfo managerUser, String admindesc);
+    long resetFlowTimeLimit(String flowInstId, String timeLimit, UserInfo managerUser, String admindesc);
 
     //------------流程属性修改----------------------------------
 

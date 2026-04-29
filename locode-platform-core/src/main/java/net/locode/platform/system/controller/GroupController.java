@@ -6,7 +6,6 @@ import com.centit.support.database.utils.PageDesc;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.servlet.http.HttpServletRequest;
-import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.certification.GroupRole;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.I18nSupport;
@@ -39,17 +38,20 @@ public class GroupController extends BaseController {
     @Autowired
     private WorkGroupManager workGroupManager;
 
-
     @GetMapping(value = "/{groupId}")
     @Operation(summary = "查询工作组成员")
     @WrapUpResponseBody
-    @CertificateFilter(topUnit = "topUnit")
-    public PageQueryResult<WorkGroup> listMembers(@PathVariable String groupId, String topUnit, PageDesc pageDesc) {
+    public PageQueryResult<WorkGroup> listMembers(@PathVariable String groupId,
+                                                  HttpServletRequest request, PageDesc pageDesc) {
         List<WorkGroup> members = workGroupManager.listMembers(groupId, pageDesc);
+        if(members!=null && !members.isEmpty()){
+            SecurityMetadata.assertTenantUser(members.get(0).getTopUnit(),
+                    SessionDataUtils.getSessionUserCode(request));
+        }
         return PageQueryResult.createResult(members, pageDesc);
     }
 
-    private void checkUserCanManagerGroup(String userCode,String topUnit, String groupId) {
+    private void checkUserCanManageGroup(String userCode, String topUnit, String groupId) {
         GroupRole roleAndParams = SecurityMetadata.getUserGroupRole(
                 topUnit, userCode, groupId);
         if(roleAndParams==null) {
@@ -68,11 +70,9 @@ public class GroupController extends BaseController {
     @PostMapping
     @Operation(summary = "新增工作组成员")
     @WrapUpResponseBody
-    @CertificateFilter(topUnit = "workGroup.topUnit") //要鉴别用户组范围权限
     public void createGroupMember(@RequestBody WorkGroup workGroup, HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.getSessionUser(request);
-        checkUserCanManagerGroup(currentUser.getUserCode(), workGroup.getTopUnit(), workGroup.getGroupId());
-
+        checkUserCanManageGroup(currentUser.getUserCode(), workGroup.getTopUnit(), workGroup.getGroupId());
         workGroup.setCreator(currentUser.getUserCode());
         workGroup.setCreateTime(DatetimeOpt.currentUtilDate());
         workGroupManager.createGroupMember(workGroup);
@@ -85,17 +85,15 @@ public class GroupController extends BaseController {
     @PutMapping
     @Operation(summary =  "更新单个工作组成员")
     @WrapUpResponseBody
-    @CertificateFilter(topUnit = "workGroup.topUnit")
     public void updateGroupMember(@RequestBody WorkGroup workGroup, HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.getSessionUser(request);
-        checkUserCanManagerGroup(currentUser.getUserCode(), workGroup.getTopUnit(), workGroup.getGroupId());
+        checkUserCanManageGroup(currentUser.getUserCode(), workGroup.getTopUnit(), workGroup.getGroupId());
         workGroupManager.updateGroupMember(workGroup);
     }
 
     @PostMapping("/handover")
     @Operation(summary = "转移项目组组长/项目经理")
     @WrapUpResponseBody
-    @CertificateFilter(topUnit = "workGroup.topUnit")
     public void leaderHandOver(@RequestBody WorkGroup workGroup, HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.getSessionUser(request);
         String roleCode = SecurityMetadata.getUserGroupRoleCode(
@@ -117,11 +115,14 @@ public class GroupController extends BaseController {
     @DeleteMapping(value = "/{groupId}/{userCode}")
     @Operation(summary = "删除单个工作组成员")
     @WrapUpResponseBody
-    @CertificateFilter(topUnit = "workGroup.topUnit") //要鉴别用户组范围权限
     public void deleteGroupMember(@PathVariable String groupId, @PathVariable String userCode,
-                                  String topUnit, HttpServletRequest request) {
+                                  HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.getSessionUser(request);
-        checkUserCanManagerGroup(currentUser.getUserCode(), topUnit, groupId);
+        WorkGroup workGroup = workGroupManager.getMember(groupId, userCode);
+        if(workGroup == null) {
+            throw new ObjectException(ResponseData.ERROR_NOT_FOUND, I18nSupport.getMessage("error.404.not_found"));
+        }
+        checkUserCanManageGroup(currentUser.getUserCode(), workGroup.getTopUnit(), groupId);
         workGroupManager.deleteGroupMember(groupId, userCode);
     }
 

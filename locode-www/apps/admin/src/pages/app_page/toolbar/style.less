@@ -44,11 +44,18 @@
           border-color: #1890ff;
         }
 
-        div {
+        .member_inner {
+          display: flex;
+          align-items: center;
+          width: 100%;
+        }
+
+        .member_info {
           margin-left: 10px;
           display: flex;
           flex-direction: column;
           flex: auto;
+          min-width: 0;
 
           span:last-child {
             opacity: 0.5;

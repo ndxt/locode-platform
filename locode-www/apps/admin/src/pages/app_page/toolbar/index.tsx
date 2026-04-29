@@ -32,22 +32,22 @@ export default function Toolbar() {
         icon={<AppstoreAddOutlined />}
       >
         <FloatButton
-          tooltip="运行"
+          tooltip={{ title: '运行', placement: 'left' }}
           icon={<PlayCircleOutlined className="green" />}
           onClick={() => window.open(appApi.preview(String(appInfo.applicationId ?? '')), '_blank')}
         />
         <FloatButton
-          tooltip="信息"
+          tooltip={{ title: '信息', placement: 'left' }}
           icon={<AlignLeftOutlined className="blue" />}
           onClick={() => infoRef.current?.open()}
         />
         <FloatButton
-          tooltip="文件"
+          tooltip={{ title: '文件', placement: 'left' }}
           icon={<FolderOutlined className="orange" />}
           onClick={() => fileRef.current?.open()}
         />
         <FloatButton
-          tooltip="文档"
+          tooltip={{ title: '文档', placement: 'left' }}
           icon={<QuestionCircleOutlined />}
           onClick={() => helpRef.current?.open()}
         />

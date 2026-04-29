@@ -36,6 +36,7 @@ public class FlowInfo {
     private String flowName;
 
     public static final String FLOW_CLASS_REGULAR = "R"; // regular 基于规则
+    public static final String FLOW_CLASS_APPROVE = "A"; // approve 审批流
     public static final String FLOW_CLASS_FREE = "F"; //free 自由流程
     @Column(name = "FLOW_CLASS")
     @Schema(title = "流程类别", description = "R-基于规则的常规流程 F-自由流程")

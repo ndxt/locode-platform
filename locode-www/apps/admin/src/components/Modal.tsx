@@ -6,6 +6,7 @@ import {
   useImperativeHandle,
   useMemo,
   useState,
+  type MouseEvent,
 } from 'react';
 import type { ModalRef, SmartModalProps } from './types';
 
@@ -20,7 +21,7 @@ function formatError(error: any): string {
 }
 
 const Modal = forwardRef<ModalRef, SmartModalProps>(function Modal(
-  { before, after, submit, close, children, title, footer, ...restProps },
+  { before, after, submit, close, children, title, footer, modalRender, ...restProps },
   ref,
 ) {
   const [openState, setOpenState] = useState(false);
@@ -98,6 +99,19 @@ const Modal = forwardRef<ModalRef, SmartModalProps>(function Modal(
     }
   };
 
+  const stopModalClick = (event: MouseEvent<HTMLDivElement>): void => {
+    event.stopPropagation();
+  };
+
+  const renderModal: NonNullable<SmartModalProps['modalRender']> = (node) => {
+    const modalNode = modalRender ? modalRender(node) : node;
+    return (
+      <div onClick={stopModalClick}>
+        {modalNode}
+      </div>
+    );
+  };
+
   useImperativeHandle(ref, () => ({ cancel, ok, open }), [before, after, submit, close]);
 
   return (
@@ -121,6 +135,7 @@ const Modal = forwardRef<ModalRef, SmartModalProps>(function Modal(
         confirmLoading={loading}
         onOk={() => void ok()}
         onCancel={() => void cancel()}
+        modalRender={renderModal}
         {...restProps}
         {...(modalChildren.titleNode ? { title: modalChildren.titleNode } : { title })}
         {...(modalChildren.footerNode ? { footer: modalChildren.footerNode } : { footer })}

@@ -231,11 +231,11 @@ export function TitleBar({
             </button>
 
             {isProjectDropdownOpen && (
-              <div className="absolute top-full left-0 mt-1 w-64 bg-bg-panel border border-border-ide rounded-lg shadow-xl py-1 z-50" style={{ boxShadow: '0 8px 32px rgba(0,0,0,0.4)' }}>
+              <div className="absolute top-full left-0 mt-1 w-64 bg-bg-panel border border-border-ide rounded-lg shadow-xl py-1 z-50 !text-[14px]" style={{ boxShadow: '0 8px 32px rgba(0,0,0,0.4)' }}>
                 {/* Actions */}
                 {onNewProject && (
                   <button
-                    className="w-full flex items-center gap-2.5 px-3 py-2 text-[12px] text-text-primary hover:bg-[rgba(255,255,255,0.06)] transition-colors text-left"
+                    className="w-full flex items-center gap-2.5 px-3 py-2 !text-[14px] text-text-primary hover:bg-[rgba(255,255,255,0.06)] transition-colors text-left"
                     onClick={() => { onNewProject(); setIsProjectDropdownOpen(false); }}
                   >
                     <Plus size={14} className="text-primary" />
@@ -245,7 +245,7 @@ export function TitleBar({
 
                 {onCloneRepository && (
                   <button
-                    className="w-full flex items-center gap-2.5 px-3 py-2 text-[12px] text-text-primary hover:bg-[rgba(255,255,255,0.06)] transition-colors text-left"
+                    className="w-full flex items-center gap-2.5 px-3 py-2 !text-[14px] text-text-primary hover:bg-[rgba(255,255,255,0.06)] transition-colors text-left"
                     onClick={() => { onCloneRepository(); setIsProjectDropdownOpen(false); }}
                   >
                     <Download size={14} className="text-text-secondary" />
@@ -266,7 +266,7 @@ export function TitleBar({
                       return (
                         <button
                           key={p.id}
-                          className={`w-full flex items-center gap-2.5 px-3 py-2 text-[12px] transition-colors text-left ${
+                          className={`w-full flex items-center gap-2.5 px-3 py-2 !text-[14px] transition-colors text-left ${
                             isActive ? 'bg-[rgba(75,158,250,0.12)] text-primary' : 'text-text-primary hover:bg-[rgba(255,255,255,0.06)]'
                           }`}
                           onClick={() => {
@@ -451,7 +451,7 @@ export function TitleBar({
 
           {isLanguageDropdownOpen && (
             <div className="absolute top-full right-0 mt-1 w-40 bg-bg-panel border border-border-ide rounded shadow-lg py-1 z-50 !text-[14px]">
-              <div className="px-3 py-1.5 !text-[14px] font-bold text-text-secondary uppercase tracking-wider border-b border-border-ide mb-1">
+              <div className="px-3 py-1.5 text-[10px] font-bold text-text-secondary uppercase tracking-wider border-b border-border-ide mb-1">
                 {t('titleBar.selectLanguage')}
               </div>
               {locales.map((option) => (
@@ -484,7 +484,7 @@ export function TitleBar({
 
           {isDropdownOpen && (
             <div className="absolute top-full right-0 mt-1 w-48 bg-bg-panel border border-border-ide rounded shadow-lg py-1 z-50 !text-[14px]">
-              <div className="px-3 py-1.5 !text-[14px] font-bold text-text-secondary uppercase tracking-wider border-b border-border-ide mb-1">
+              <div className="px-3 py-1.5 text-[10px] font-bold text-text-secondary uppercase tracking-wider border-b border-border-ide mb-1">
                 {t('titleBar.selectTheme')}
               </div>
               {themes.map(t => (
