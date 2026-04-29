@@ -1,5 +1,6 @@
 import { defineEditorPlugin } from '@shenbi/editor-plugin-api';
 import { BookText, Braces, KeyRound, ListChecks } from 'lucide-react';
+import { DictionaryManagementView } from './components/DictionaryManagementView';
 import { DictionarySidebarPanel } from './components/DictionarySidebarPanel';
 import { DictionaryPlaceholderView } from './components/DictionaryPlaceholderView';
 import './styles/dictionary.css';
@@ -32,13 +33,7 @@ export const dictionaryPlugin = defineEditorPlugin({
         order: 10,
         label: '数据字典',
         icon: BookText,
-        render: () => (
-          <DictionaryPlaceholderView
-            title="数据字典"
-            description="字典分类、字典项和显示文本将在这里维护。"
-            icon={BookText}
-          />
-        ),
+        render: () => <DictionaryManagementView />,
       },
       {
         id: 'dictionary.validation',
