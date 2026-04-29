@@ -73,6 +73,14 @@ public class ModuleInfo {
     @Schema(title = "表结构设计")
     private JSONObject tableDesignJson;
 
+    @Column(name = "MODULE_CONFIG")
+    @Schema(title = "模块配置信息")
+    private JSONObject moduleConfig;
+
+    @Column(name = "MODULE_DESC")
+    @Schema(title = "模块描述（备注）")
+    private String moduleDesc;
+
     @Column(name = "CREATE_TIME")
     @Schema(title = "创建时间")
     private Date createTime;
