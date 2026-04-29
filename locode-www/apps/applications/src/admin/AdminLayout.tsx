@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import {
   AppstoreOutlined,
   DownOutlined,
@@ -28,6 +28,14 @@ interface AdminHeaderProps {
   onLogout: () => Promise<void>;
 }
 
+interface ApplicationRuntimeLayoutProps {
+  user: LocodeSessionUser;
+  onLogout: () => Promise<void>;
+  applicationId?: string | undefined;
+  currentPageId?: string | undefined;
+  children: ReactNode;
+}
+
 interface AppInfo {
   applicationId: string;
   appName: string;
@@ -36,6 +44,8 @@ interface AppInfo {
 interface ModuleInfo {
   moduleId: string;
   moduleName: string;
+  preModuleId: string | undefined;
+  pageCode: string | undefined;
   moduleUrl: string | undefined;
 }
 
@@ -66,9 +76,47 @@ async function loadModules(applicationId: string): Promise<ModuleInfo[]> {
     .map((item) => ({
       moduleId: String(item.moduleId ?? item.id ?? ''),
       moduleName: String(item.moduleName ?? item.name ?? '未命名模块'),
+      preModuleId: typeof item.preModuleId === 'string' && item.preModuleId ? item.preModuleId : undefined,
+      pageCode: typeof item.pageCode === 'string' && item.pageCode ? item.pageCode : undefined,
       moduleUrl: typeof item.moduleUrl === 'string' ? item.moduleUrl : undefined,
     }))
     .filter((item) => item.moduleId);
+}
+
+function navigateToRuntimePage(applicationId: string | undefined, pageId: string): void {
+  const params = new URLSearchParams(window.location.search);
+  params.set('pageId', pageId);
+  if (applicationId) {
+    params.set('applicationId', applicationId);
+  }
+  params.delete('fileId');
+  params.delete('id');
+  window.location.assign(`${window.location.pathname}?${params.toString()}${window.location.hash}`);
+}
+
+function buildModuleMenuItems(
+  modules: ModuleInfo[],
+  applicationId?: string | undefined,
+): ItemType<MenuItemType>[] {
+  const childrenByParent = new Map<string, ModuleInfo[]>();
+  for (const moduleInfo of modules) {
+    const parentId = moduleInfo.preModuleId || applicationId || '';
+    childrenByParent.set(parentId, [...(childrenByParent.get(parentId) ?? []), moduleInfo]);
+  }
+
+  const toItem = (moduleInfo: ModuleInfo): ItemType<MenuItemType> => {
+    const children = childrenByParent.get(moduleInfo.moduleId) ?? [];
+    const key = moduleInfo.pageCode ? `page-${moduleInfo.pageCode}` : `module-${moduleInfo.moduleId}`;
+    return {
+      key,
+      label: moduleInfo.moduleName,
+      disabled: !moduleInfo.pageCode && children.length === 0,
+      children: children.length > 0 ? children.map(toItem) : undefined,
+    };
+  };
+
+  return (childrenByParent.get(applicationId || '') ?? modules.filter((item) => !item.preModuleId))
+    .map(toItem);
 }
 
 export function AdminLayout({ user, onLogout }: AdminLayoutProps) {
@@ -279,5 +327,123 @@ export function AdminHeader({ user, onLogout }: AdminHeaderProps) {
 
       <ChangePasswordModal open={changePwdOpen} onClose={() => setChangePwdOpen(false)} />
     </>
+  );
+}
+
+export function ApplicationRuntimeLayout({
+  user,
+  onLogout,
+  applicationId,
+  currentPageId,
+  children,
+}: ApplicationRuntimeLayoutProps) {
+  const [collapsed, setCollapsed] = useState(false);
+  const [menuItems, setMenuItems] = useState<ItemType<MenuItemType>[]>([]);
+  const [menuLoading, setMenuLoading] = useState(Boolean(applicationId));
+  const siderWidth = collapsed ? 64 : 220;
+
+  useEffect(() => {
+    if (!applicationId) {
+      setMenuItems([]);
+      setMenuLoading(false);
+      return;
+    }
+    const currentApplicationId = applicationId;
+    let cancelled = false;
+    setMenuLoading(true);
+
+    async function buildMenu() {
+      try {
+        const modules = await loadModules(currentApplicationId);
+        if (!cancelled) {
+          setMenuItems(buildModuleMenuItems(modules, currentApplicationId));
+        }
+      } catch {
+        if (!cancelled) {
+          setMenuItems([]);
+        }
+      } finally {
+        if (!cancelled) {
+          setMenuLoading(false);
+        }
+      }
+    }
+
+    void buildMenu();
+    return () => {
+      cancelled = true;
+    };
+  }, [applicationId]);
+
+  return (
+    <ConfigProvider locale={zhCN} theme={{ token: { colorPrimary: '#1677ff' } }}>
+      <Layout className="admin-layout">
+        <AdminHeader user={user} onLogout={onLogout} />
+        <Sider
+          className="admin-sider"
+          collapsed={collapsed}
+          collapsedWidth={64}
+          style={{ width: siderWidth }}
+          theme="light"
+          width={220}
+        >
+          {menuLoading ? (
+            <div className="admin-menu-skeleton">
+              {Array.from({ length: 5 }).map((_, i) => (
+                <Skeleton.Button active block key={i} size="default" style={{ borderRadius: 6 }} />
+              ))}
+            </div>
+          ) : (
+            <Menu
+              className="admin-sider-menu"
+              inlineIndent={16}
+              items={menuItems}
+              mode="inline"
+              selectedKeys={currentPageId ? [`page-${currentPageId}`] : []}
+              style={{ height: 'calc(100% - 48px)' }}
+              onClick={({ key }) => {
+                const pageId = String(key).startsWith('page-') ? String(key).slice(5) : '';
+                if (pageId && pageId !== currentPageId) {
+                  navigateToRuntimePage(applicationId, pageId);
+                }
+              }}
+            />
+          )}
+
+          <div
+            style={{
+              position: 'absolute',
+              bottom: 0,
+              left: 0,
+              right: 0,
+              height: 48,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: collapsed ? 'center' : 'flex-end',
+              padding: collapsed ? 0 : '0 16px',
+              borderTop: '1px solid #f0f0f0',
+              cursor: 'pointer',
+              color: '#6b7280',
+              fontSize: 16,
+              background: '#fff',
+            }}
+            onClick={() => setCollapsed((c) => !c)}
+          >
+            {collapsed ? <MenuUnfoldOutlined /> : (
+              <Space>
+                <MenuFoldOutlined />
+                {!collapsed && <span style={{ fontSize: 13 }}>收起</span>}
+              </Space>
+            )}
+          </div>
+        </Sider>
+
+        <Layout className="admin-body" style={{ marginLeft: siderWidth }}>
+          <Content className="admin-content application-runtime-content">
+            {children}
+          </Content>
+        </Layout>
+      </Layout>
+    </ConfigProvider>
   );
 }

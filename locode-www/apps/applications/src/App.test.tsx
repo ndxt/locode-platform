@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   loadLocodeRuntimeApplication: vi.fn(),
   createLocodeAuthorizedFetch: vi.fn(),
   createLocodeGatewayExecutor: vi.fn(),
+  locodeRequest: vi.fn(),
   runtimeFetch: vi.fn(),
   gatewayExecutor: vi.fn(),
 }));
@@ -27,6 +28,14 @@ vi.mock('../../locode-shell/src/locode/runtime-api', () => ({
   loadLocodeRuntimeApplication: mocks.loadLocodeRuntimeApplication,
   createLocodeAuthorizedFetch: mocks.createLocodeAuthorizedFetch,
   createLocodeGatewayExecutor: mocks.createLocodeGatewayExecutor,
+}));
+
+vi.mock('../../locode-shell/src/locode/client', () => ({
+  LocodeApiClient: vi.fn(function LocodeApiClient() {
+    return {
+    request: mocks.locodeRequest,
+    };
+  }),
 }));
 
 vi.mock('./runtime/RuntimePageView', async () => {
@@ -71,6 +80,15 @@ describe('applications App', () => {
     mocks.createLocodeAuthorizedFetch.mockReturnValue(mocks.runtimeFetch);
     mocks.gatewayExecutor.mockResolvedValue({ status: 200, data: {}, logs: [] });
     mocks.createLocodeGatewayExecutor.mockReturnValue(mocks.gatewayExecutor);
+    mocks.locodeRequest.mockResolvedValue([
+      {
+        applicationId: 'app-from-page',
+        moduleId: 'module-page-1',
+        moduleName: '运行菜单',
+        preModuleId: 'app-from-page',
+        pageCode: 'page-1',
+      },
+    ]);
   });
 
   it('loads and renders a page by pageId with the authorized runtime fetcher', async () => {
@@ -97,6 +115,8 @@ describe('applications App', () => {
     render(<App />);
 
     expect(await screen.findByTestId('runtime-page')).toHaveTextContent('运行页面');
+    expect(await screen.findByText('乐扣低代码平台')).toBeInTheDocument();
+    expect(await screen.findByText('运行菜单')).toBeInTheDocument();
     expect(mocks.loadLocodeRuntimePageDetail).toHaveBeenCalledWith('page-1');
     expect(mocks.loadLocodeRuntimeApplication).toHaveBeenCalledWith('app-from-page');
     await waitFor(() => {

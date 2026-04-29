@@ -11,7 +11,7 @@ import {
   type LocodeRuntimePageDetail,
 } from '../../locode-shell/src/locode/runtime-api';
 import type { LocodeApplicationDetail } from '../../locode-shell/src/locode/store';
-import { AdminHeader } from './admin/AdminLayout';
+import { AdminHeader, ApplicationRuntimeLayout } from './admin/AdminLayout';
 import { LoginPage } from './login/LoginPage';
 
 const RuntimePageView = lazy(() =>
@@ -116,6 +116,9 @@ export function App() {
   const runtimeFetch = useMemo(() => createLocodeAuthorizedFetch(), []);
   const gatewayExecutor = useMemo(() => createLocodeGatewayExecutor(), []);
   const [loadState, setLoadState] = useState<PageLoadState>({ loading: false });
+  const runtimeShellApplicationId =
+    loadState.applicationId ?? loadState.pageDetail?.applicationId ?? routeContext.applicationId;
+  const runtimeShellPageId = loadState.pageId ?? routeContext.pageId;
 
   useEffect(() => {
     if (auth.state.status !== 'authenticated') {
@@ -241,35 +244,56 @@ export function App() {
   // Authenticated, has runtime target — show runtime page
   if (loadState.loading || (!loadState.page && !loadState.error)) {
     return (
-      <div className="runtime-center">
-        <div className="runtime-status">正在加载页面...</div>
-      </div>
+      <ApplicationRuntimeLayout
+        applicationId={runtimeShellApplicationId}
+        currentPageId={runtimeShellPageId}
+        user={auth.state.user!}
+        onLogout={auth.logout}
+      >
+        <div className="runtime-center runtime-center-in-shell">
+          <div className="runtime-status">正在加载页面...</div>
+        </div>
+      </ApplicationRuntimeLayout>
     );
   }
 
   if (loadState.error || !loadState.page) {
     return (
-      <div className="runtime-center">
-        <div className="runtime-error">
-          <strong>页面运行时启动失败</strong>
-          <span>{loadState.error ?? '页面数据为空'}</span>
+      <ApplicationRuntimeLayout
+        applicationId={runtimeShellApplicationId}
+        currentPageId={runtimeShellPageId}
+        user={auth.state.user!}
+        onLogout={auth.logout}
+      >
+        <div className="runtime-center runtime-center-in-shell">
+          <div className="runtime-error">
+            <strong>页面运行时启动失败</strong>
+            <span>{loadState.error ?? '页面数据为空'}</span>
+          </div>
         </div>
-      </div>
+      </ApplicationRuntimeLayout>
     );
   }
 
   return (
-    <main className="runtime-page-shell">
-      <h1 className="runtime-page-title">
-        {loadState.page.name ?? loadState.application?.appName ?? '应用页面'}
-      </h1>
-      <Suspense fallback={<div className="runtime-status">页面运行时加载中...</div>}>
-        <RuntimePageView
-          schema={loadState.page}
-          fetcher={runtimeFetch}
-          gatewayExecutor={gatewayExecutor}
-        />
-      </Suspense>
-    </main>
+    <ApplicationRuntimeLayout
+      applicationId={runtimeShellApplicationId}
+      currentPageId={runtimeShellPageId}
+      user={auth.state.user!}
+      onLogout={auth.logout}
+    >
+      <main className="runtime-page-shell">
+        <h1 className="runtime-page-title">
+          {loadState.page.name ?? loadState.application?.appName ?? '应用页面'}
+        </h1>
+        <Suspense fallback={<div className="runtime-status">页面运行时加载中...</div>}>
+          <RuntimePageView
+            schema={loadState.page}
+            fetcher={runtimeFetch}
+            gatewayExecutor={gatewayExecutor}
+          />
+        </Suspense>
+      </main>
+    </ApplicationRuntimeLayout>
   );
 }

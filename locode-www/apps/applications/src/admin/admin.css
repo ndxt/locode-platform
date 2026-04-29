@@ -96,6 +96,12 @@
   background: #f5f7fb;
 }
 
+.application-runtime-content {
+  padding: 0;
+  overflow: auto;
+  background: #fff;
+}
+
 .admin-welcome {
   max-width: 680px;
   margin: 40px auto 0;

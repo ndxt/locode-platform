@@ -24,6 +24,10 @@ body {
   margin-top: 56px;
 }
 
+.runtime-center-in-shell {
+  min-height: calc(100vh - 56px);
+}
+
 .runtime-status {
   color: #4b5563;
   font-size: 14px;
@@ -42,7 +46,7 @@ body {
 }
 
 .runtime-page-shell {
-  min-height: 100vh;
+  min-height: calc(100vh - 56px);
   background: #fff;
 }
 
