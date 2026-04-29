@@ -305,14 +305,14 @@ export function ResourcePanel() {
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden bg-bg-panel text-text-primary">
-      <div className="flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border-ide px-4">
-        <div className="flex shrink-0 items-center gap-3">
-          <button className="inline-flex h-9 items-center gap-2 rounded bg-primary px-4 text-[12px] font-medium text-white shadow-sm hover:bg-primary/90">
-            <Upload size={15} />
+      <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-border-ide px-3">
+        <div className="flex shrink-0 items-center gap-2">
+          <button className="inline-flex h-8 items-center gap-1.5 rounded bg-primary px-3 text-[12px] font-medium text-white shadow-sm hover:bg-primary/90">
+            <Upload size={14} />
             上传文件
           </button>
-          <button className="inline-flex h-9 items-center gap-2 rounded border border-border-ide bg-bg-panel px-4 text-[12px] text-text-primary hover:bg-text-primary/5">
-            <FolderPlus size={15} />
+          <button className="inline-flex h-8 items-center gap-1.5 rounded border border-border-ide bg-bg-panel px-3 text-[12px] text-text-primary hover:bg-text-primary/5">
+            <FolderPlus size={14} />
             新建文件夹
           </button>
         </div>
@@ -323,20 +323,20 @@ export function ResourcePanel() {
         </div>
 
         <div className="flex min-w-0 shrink items-center justify-end gap-2">
-          <label className="relative hidden w-[260px] min-w-0 lg:block">
+          <label className="relative hidden w-[240px] min-w-0 lg:block">
             <Search
-              size={15}
+              size={14}
               className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-text-secondary"
             />
             <input
-              className="h-9 w-full rounded border border-border-ide bg-bg-panel pl-9 pr-3 text-[12px] outline-none placeholder:text-text-secondary/70 focus:border-primary"
+              className="h-8 w-full rounded border border-border-ide bg-bg-panel pl-8 pr-3 text-[12px] outline-none placeholder:text-text-secondary/70 focus:border-primary"
               placeholder="搜索文件或文件夹"
             />
           </label>
           <IconTextButton icon={ArrowUpDown} label="排序" />
           <IconTextButton icon={Filter} label="筛选" />
           <IconTextButton icon={RefreshCw} label="刷新" />
-          <div className="flex h-9 overflow-hidden rounded border border-border-ide">
+          <div className="flex h-8 overflow-hidden rounded border border-border-ide">
             <ViewToggleButton
               active={viewMode === 'grid'}
               icon={Grid}
@@ -354,8 +354,8 @@ export function ResourcePanel() {
       </div>
 
       <div className="flex min-h-0 flex-1">
-        <aside className="flex w-[220px] shrink-0 flex-col border-r border-border-ide bg-bg-panel px-3 py-3">
-          <div className="mb-2 flex items-center justify-between px-1 text-[13px] font-semibold">
+        <aside className="flex w-[176px] shrink-0 flex-col border-r border-border-ide bg-bg-panel px-2 py-2">
+          <div className="mb-1.5 flex items-center justify-between px-1 text-[12px] font-semibold">
             <span>资源目录</span>
             <ChevronUp size={15} className="text-text-secondary" />
           </div>
@@ -366,28 +366,28 @@ export function ResourcePanel() {
               return (
                 <button
                   key={category.id}
-                  className={`flex h-9 items-center gap-3 rounded px-3 text-left text-[13px] transition-colors ${
+                  className={`flex h-8 items-center gap-2 rounded px-2 text-left text-[12px] transition-colors ${
                     active
                       ? 'bg-primary/10 font-medium text-primary'
                       : 'text-text-secondary hover:bg-text-primary/5 hover:text-text-primary'
                   }`}
                 >
-                  <Icon size={16} />
+                  <Icon size={15} />
                   <span>{category.label}</span>
                 </button>
               );
             })}
           </nav>
-          <div className="mt-auto px-1 pb-2">
-            <div className="mb-2 text-[12px] font-medium">存储使用</div>
-            <div className="text-[12px] text-text-primary">2.45 GB / 10.00 GB</div>
-            <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-text-primary/10">
+          <div className="mt-auto px-1 pb-1">
+            <div className="mb-1 text-[11px] font-medium">存储使用</div>
+            <div className="text-[11px] text-text-primary">2.45 GB / 10.00 GB</div>
+            <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-text-primary/10">
               <div className="h-full w-[24.5%] rounded-full bg-primary" />
             </div>
           </div>
         </aside>
 
-        <main className="min-w-0 flex-1 overflow-auto bg-bg-canvas px-4 py-3">
+        <main className="min-w-0 flex-1 overflow-auto bg-bg-canvas px-3 py-2">
           {viewMode === 'grid' ? <ResourceGrid /> : <ResourceList />}
         </main>
       </div>
@@ -397,13 +397,13 @@ export function ResourcePanel() {
 
 function ResourceGrid() {
   return (
-    <div className="flex min-h-full flex-col gap-3">
-      <div className="flex h-8 items-center gap-2 text-[12px] text-text-secondary">
+    <div className="flex min-h-full flex-col gap-2">
+      <div className="flex h-6 items-center gap-1.5 text-[11px] text-text-secondary">
         <Home size={15} />
         <ChevronRight size={14} />
         <span>全部资源</span>
       </div>
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-3">
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-2">
         {resources.map((item) => (
           <ResourceCard key={item.id} item={item} />
         ))}
@@ -414,10 +414,10 @@ function ResourceGrid() {
 
 function ResourceList() {
   return (
-    <div className="flex min-h-full flex-col gap-3">
+    <div className="flex min-h-full flex-col gap-2">
       <div className="text-[12px] text-text-secondary">共 28 项，已按最近更新排序</div>
       <div className="min-w-[820px] overflow-hidden rounded border border-border-ide bg-bg-panel">
-        <div className="grid h-10 grid-cols-[minmax(260px,1.6fr)_minmax(120px,0.8fr)_minmax(100px,0.6fr)_minmax(150px,0.9fr)_minmax(160px,1fr)_48px] items-center border-b border-border-ide px-4 text-[12px] font-medium text-text-secondary">
+        <div className="grid h-9 grid-cols-[minmax(260px,1.6fr)_minmax(120px,0.8fr)_minmax(100px,0.6fr)_minmax(150px,0.9fr)_minmax(160px,1fr)_44px] items-center border-b border-border-ide px-3 text-[12px] font-medium text-text-secondary">
           <div className="flex items-center gap-1">
             名称
             <ArrowUpDown size={13} />
@@ -431,7 +431,7 @@ function ResourceList() {
         {resources.slice(0, 16).map((item) => (
           <div
             key={item.id}
-            className="grid h-9 grid-cols-[minmax(260px,1.6fr)_minmax(120px,0.8fr)_minmax(100px,0.6fr)_minmax(150px,0.9fr)_minmax(160px,1fr)_48px] items-center border-b border-border-ide/80 px-4 text-[12px] last:border-b-0 hover:bg-text-primary/[0.03]"
+            className="grid h-8 grid-cols-[minmax(260px,1.6fr)_minmax(120px,0.8fr)_minmax(100px,0.6fr)_minmax(150px,0.9fr)_minmax(160px,1fr)_44px] items-center border-b border-border-ide/80 px-3 text-[12px] last:border-b-0 hover:bg-text-primary/[0.03]"
           >
             <div className="flex min-w-0 items-center gap-3">
               <ResourceIcon item={item} compact />
@@ -453,17 +453,23 @@ function ResourceList() {
 
 function ResourceCard({ item }: { item: ResourceItem }) {
   return (
-    <div className="group flex h-[84px] min-w-0 items-center gap-3 rounded border border-border-ide bg-bg-panel px-3 py-2 shadow-sm transition-colors hover:border-primary/30">
+    <div className="group relative flex h-[64px] min-w-0 items-center gap-2 rounded border border-border-ide bg-bg-panel px-2.5 py-2 shadow-sm transition-colors hover:border-primary/30">
       <ResourceIcon item={item} />
       <div className="min-w-0 flex-1">
-        <div className="truncate text-[12px] font-semibold text-text-primary">{item.name}</div>
-        <div className="mt-1 truncate text-[12px] text-text-secondary">
+        <div className="truncate text-[12px] font-semibold leading-4 text-text-primary">
+          {item.name}
+        </div>
+        <div className="mt-0.5 truncate text-[11px] leading-4 text-text-secondary">
           {item.kind === 'folder' ? `${item.count ?? 0} 项` : item.size}
         </div>
-        <div className="mt-1 truncate text-[12px] text-text-secondary">{item.updatedAt}</div>
+        <div className="truncate text-[11px] leading-4 text-text-secondary">{item.updatedAt}</div>
       </div>
-      <button className="self-start rounded p-1 text-text-secondary hover:bg-text-primary/5 hover:text-text-primary">
-        <MoreHorizontal size={16} />
+      <button
+        className="absolute right-1.5 top-1.5 inline-flex h-5 w-5 items-center justify-center rounded text-text-secondary opacity-0 transition-opacity hover:bg-text-primary/5 hover:text-text-primary group-hover:opacity-100"
+        aria-label={`${item.name} 更多操作`}
+        title="更多操作"
+      >
+        <MoreHorizontal size={14} />
       </button>
     </div>
   );
@@ -481,7 +487,7 @@ function ResourceIcon({ item, compact = false }: { item: ResourceItem; compact?:
           compact ? 'h-6 w-6' : 'h-11 w-11'
         }`}
       >
-        <Folder size={compact ? 22 : 36} fill="currentColor" strokeWidth={1.3} />
+        <Folder size={compact ? 22 : 30} fill="currentColor" strokeWidth={1.3} />
       </div>
     );
   }
@@ -491,7 +497,7 @@ function ResourceIcon({ item, compact = false }: { item: ResourceItem; compact?:
   return (
     <div
       className={`relative flex shrink-0 items-center justify-center rounded border bg-bg-panel ${style.color} ${
-        compact ? 'h-7 w-7' : 'h-11 w-11'
+        compact ? 'h-7 w-7' : 'h-9 w-9'
       }`}
     >
       <Icon size={compact ? 16 : 24} strokeWidth={1.7} />
@@ -599,8 +605,8 @@ function getFileIconStyle(kind: ResourceKind): {
 
 function IconTextButton({ icon: Icon, label }: { icon: React.ElementType; label: string }) {
   return (
-    <button className="inline-flex h-9 shrink-0 items-center gap-2 rounded border border-border-ide bg-bg-panel px-3 text-[12px] text-text-primary hover:bg-text-primary/5">
-      <Icon size={15} />
+    <button className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded border border-border-ide bg-bg-panel px-2.5 text-[12px] text-text-primary hover:bg-text-primary/5">
+      <Icon size={14} />
       <span className="hidden sm:inline">{label}</span>
     </button>
   );
@@ -626,7 +632,7 @@ function ViewToggleButton({
         active ? 'bg-primary text-white' : 'bg-bg-panel text-text-secondary hover:text-text-primary'
       }`}
     >
-      <Icon size={15} />
+      <Icon size={14} />
     </button>
   );
 }
