@@ -237,8 +237,16 @@
   border-bottom: 1px solid var(--border-ide);
   padding: 8px 10px 10px;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr)) 92px 92px;
   gap: 8px;
+}
+
+.dictionary-catalog-list__filters .ant-select {
+  grid-column: 1 / 3;
+}
+
+.dictionary-catalog-list__filters .ant-btn {
+  min-width: 0;
 }
 
 .dictionary-catalog-list__filters .ant-input-affix-wrapper,
@@ -266,7 +274,7 @@
 .dictionary-catalog-table__head,
 .dictionary-catalog-table__row {
   display: grid;
-  grid-template-columns: minmax(120px, 1.05fr) minmax(142px, 1fr) 60px 46px 54px;
+  grid-template-columns: minmax(0, 1fr) 72px;
   align-items: center;
   gap: 8px;
 }
@@ -328,8 +336,7 @@
   gap: 1px;
 }
 
-.dictionary-catalog-table__name > span,
-.dictionary-catalog-table__name > em {
+.dictionary-catalog-table__name > span {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -339,12 +346,6 @@
 .dictionary-catalog-table__name > span {
   color: var(--text-primary);
   font-weight: 650;
-}
-
-.dictionary-catalog-table__name > em {
-  color: var(--text-muted);
-  font-size: 11px;
-  font-style: normal;
 }
 
 .dictionary-row-actions {

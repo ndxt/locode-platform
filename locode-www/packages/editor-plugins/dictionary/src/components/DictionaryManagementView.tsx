@@ -1,5 +1,5 @@
 import { Button, Input, InputNumber, Select, Switch, message as antdMessage } from 'antd';
-import { Check, Pencil, Plus, RotateCcw, Search, Trash2, X } from 'lucide-react';
+import { Check, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   cloneDictionaries,
@@ -39,7 +39,6 @@ interface DictionaryFilters {
   catalogCode: string;
   catalogName: string;
   catalogType: DictionaryCatalogType | '';
-  applicationName: string;
 }
 
 interface DetailRow {
@@ -51,7 +50,6 @@ const EMPTY_FILTERS: DictionaryFilters = {
   catalogCode: '',
   catalogName: '',
   catalogType: '',
-  applicationName: '',
 };
 
 function createCatalogId(): string {
@@ -152,16 +150,7 @@ export function DictionaryManagementView() {
   const [selectedId, setSelectedId] = useState(() => getDefaultSelectedId(dictionaries));
   const [draftFilters, setDraftFilters] = useState<DictionaryFilters>(EMPTY_FILTERS);
   const [filters, setFilters] = useState<DictionaryFilters>(EMPTY_FILTERS);
-  const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null);
   const [detailDrafts, setDetailDrafts] = useState<Record<string, DictionaryDetail>>({});
-
-  const applicationOptions = useMemo(() => {
-    const names = new Set<string>();
-    dictionaries.forEach((dictionary) =>
-      dictionary.applicationNames.forEach((applicationName) => names.add(applicationName)),
-    );
-    return [...names].sort().map((name) => ({ value: name, label: name }));
-  }, [dictionaries]);
 
   const filteredDictionaries = useMemo(
     () =>
@@ -169,9 +158,7 @@ export function DictionaryManagementView() {
         (dictionary) =>
           matchesText(dictionary.catalogCode, filters.catalogCode) &&
           matchesText(dictionary.catalogName, filters.catalogName) &&
-          (!filters.catalogType || dictionary.catalogType === filters.catalogType) &&
-          (!filters.applicationName ||
-            dictionary.applicationNames.includes(filters.applicationName)),
+          (!filters.catalogType || dictionary.catalogType === filters.catalogType),
       ),
     [dictionaries, filters],
   );
@@ -218,7 +205,6 @@ export function DictionaryManagementView() {
     const nextDictionary = createDraftCatalog(dictionaries.length + 1);
     setDictionaries((previous) => [...previous, nextDictionary]);
     setSelectedId(nextDictionary.id);
-    setPendingDeleteId(null);
     notifySuccess('已新增字典。');
   }, [dictionaries.length, notifySuccess]);
 
@@ -229,16 +215,6 @@ export function DictionaryManagementView() {
       ),
     );
   }, []);
-
-  const deleteDictionary = useCallback(
-    (dictionary: DictionaryCatalog) => {
-      setDictionaries((previous) => previous.filter((item) => item.id !== dictionary.id));
-      setDetails((previous) => previous.filter((detail) => detail.dictionaryId !== dictionary.id));
-      setPendingDeleteId(null);
-      notifySuccess(`已删除「${dictionary.catalogName}」。`);
-    },
-    [notifySuccess],
-  );
 
   const createDetail = useCallback(() => {
     if (!selectedDictionary) {
@@ -431,19 +407,6 @@ export function DictionaryManagementView() {
                 }))
               }
             />
-            <Select
-              size="small"
-              allowClear
-              placeholder="请选择所属应用"
-              value={draftFilters.applicationName || undefined}
-              options={applicationOptions}
-              onChange={(value) =>
-                setDraftFilters((previous) => ({
-                  ...previous,
-                  applicationName: value ?? '',
-                }))
-              }
-            />
             <Button
               size="small"
               type="primary"
@@ -460,17 +423,11 @@ export function DictionaryManagementView() {
           <div className="dictionary-catalog-table" data-testid="dictionary-catalog-table">
             <div className="dictionary-catalog-table__head">
               <span>字典名称</span>
-              <span>字典编码</span>
               <span>类别形式</span>
-              <span>明细</span>
-              <span>操作</span>
             </div>
             <div className="dictionary-catalog-table__body">
               {filteredDictionaries.map((dictionary) => {
                 const selected = selectedDictionary?.id === dictionary.id;
-                const detailCount = details.filter(
-                  (detail) => detail.dictionaryId === dictionary.id,
-                ).length;
                 return (
                   <div
                     key={dictionary.id}
@@ -481,78 +438,18 @@ export function DictionaryManagementView() {
                     }`}
                     onClick={() => {
                       setSelectedId(dictionary.id);
-                      setPendingDeleteId(null);
                     }}
                     onKeyDown={(event) => {
                       if (event.key === 'Enter' || event.key === ' ') {
                         event.preventDefault();
                         setSelectedId(dictionary.id);
-                        setPendingDeleteId(null);
                       }
                     }}
                   >
                     <span className="dictionary-catalog-table__name">
                       <span>{dictionary.catalogName}</span>
-                      <em title={dictionary.applicationNames.join('，')}>
-                        {dictionary.applicationNames.join('，')}
-                      </em>
                     </span>
-                    <span title={dictionary.catalogCode}>{dictionary.catalogCode}</span>
                     <span>{CATALOG_TYPE_LABELS[dictionary.catalogType]}</span>
-                    <span>{detailCount}</span>
-                    <span className="dictionary-row-actions">
-                      {pendingDeleteId === dictionary.id ? (
-                        <>
-                          <button
-                            type="button"
-                            title="确认删除"
-                            className="dictionary-icon-button dictionary-icon-button--danger"
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              deleteDictionary(dictionary);
-                            }}
-                          >
-                            <Check size={13} />
-                          </button>
-                          <button
-                            type="button"
-                            title="取消删除"
-                            className="dictionary-icon-button"
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              setPendingDeleteId(null);
-                            }}
-                          >
-                            <X size={13} />
-                          </button>
-                        </>
-                      ) : (
-                        <>
-                          <button
-                            type="button"
-                            title="编辑字典名称"
-                            className="dictionary-icon-button"
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              setSelectedId(dictionary.id);
-                            }}
-                          >
-                            <Pencil size={13} />
-                          </button>
-                          <button
-                            type="button"
-                            title="删除字典"
-                            className="dictionary-icon-button dictionary-icon-button--danger"
-                            onClick={(event) => {
-                              event.stopPropagation();
-                              setPendingDeleteId(dictionary.id);
-                            }}
-                          >
-                            <Trash2 size={13} />
-                          </button>
-                        </>
-                      )}
-                    </span>
                   </div>
                 );
               })}
