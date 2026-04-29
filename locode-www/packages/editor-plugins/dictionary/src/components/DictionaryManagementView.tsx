@@ -44,6 +44,7 @@ interface DictionaryFilters {
 interface DetailRow {
   detail: DictionaryDetail;
   depth: number;
+  displayOrder: number;
 }
 
 type DetailDropPosition = 'before' | 'inside' | 'after';
@@ -143,7 +144,7 @@ function buildTreeRows(details: DictionaryDetail[]): DetailRow[] {
 
   const rows: DetailRow[] = [];
   const visit = (detail: DictionaryDetail, depth: number) => {
-    rows.push({ detail, depth });
+    rows.push({ detail, depth, displayOrder: rows.length + 1 });
     for (const child of childrenByParent.get(detail.dataCode) ?? []) {
       visit(child, depth + 1);
     }
@@ -267,7 +268,11 @@ export function DictionaryManagementView() {
     if (selectedDictionary.catalogType === 'tree') {
       return buildTreeRows(selectedDetails);
     }
-    return sortDetails(selectedDetails).map((detail) => ({ detail, depth: 0 }));
+    return sortDetails(selectedDetails).map((detail, index) => ({
+      detail,
+      depth: 0,
+      displayOrder: index + 1,
+    }));
   }, [selectedDetails, selectedDictionary]);
 
   useEffect(() => {
@@ -956,7 +961,7 @@ export function DictionaryManagementView() {
                   <span>操作</span>
                 </div>
                 <div className="dictionary-detail-table__body">
-                  {detailRows.map(({ detail, depth }) => {
+                  {detailRows.map(({ detail, depth, displayOrder }) => {
                     const draft = getDetailDraft(detail);
                     const isEditing = Boolean(detailDrafts[detail.id]);
                     const rowClassName = [
@@ -994,11 +999,12 @@ export function DictionaryManagementView() {
                       >
                         <span className="dictionary-detail-table__order" title="拖拽排序">
                           {!isEditing ? <GripVertical size={13} /> : null}
-                          <span>{draft.dataOrder}</span>
+                          <span>{displayOrder}</span>
                         </span>
                         <span
                           style={{
-                            paddingLeft: selectedDictionary.catalogType === 'tree' ? depth * 18 : 0,
+                            paddingLeft:
+                              selectedDictionary.catalogType === 'tree' ? 10 + depth * 18 : 0,
                           }}
                         >
                           {isEditing ? (

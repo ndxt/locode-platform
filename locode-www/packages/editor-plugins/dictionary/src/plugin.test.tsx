@@ -64,6 +64,12 @@ function getDetailRowTexts(): string[] {
   );
 }
 
+function getDetailRowOrders(): string[] {
+  return Array.from(document.querySelectorAll('.dictionary-detail-table__order')).map(
+    (order) => order.textContent ?? '',
+  );
+}
+
 function createDragDataTransfer() {
   return {
     dropEffect: '',
@@ -243,7 +249,7 @@ describe('DictionaryManagementView', () => {
     clickCatalogRow('南京智慧水务CMS');
 
     const childText = screen.getByText('NEWS_WATER');
-    expect((childText.closest('span') as HTMLElement).style.paddingLeft).toBe('18px');
+    expect((childText.closest('span') as HTMLElement).style.paddingLeft).toBe('28px');
 
     const detailTable = screen.getByTestId('dictionary-detail-table');
     const parentText = within(detailTable).getAllByText('NEWS')[0];
@@ -269,6 +275,7 @@ describe('DictionaryManagementView', () => {
     expect(rowTexts[1]).toContain('NEWS_POLICY');
     expect(rowTexts[2]).toContain('NEWS_WATER');
     expect(rowTexts[3]).toContain('SERVICE');
+    expect(getDetailRowOrders()).toEqual(['1', '2', '3', '4']);
   });
 
   it('supports moving a tree detail under a parent through the center drop zone', () => {
@@ -282,8 +289,9 @@ describe('DictionaryManagementView', () => {
     dragDetailRow(sourceRow, targetRow, 18);
 
     const serviceText = screen.getByText('SERVICE');
-    expect((serviceText.closest('span') as HTMLElement).style.paddingLeft).toBe('18px');
+    expect((serviceText.closest('span') as HTMLElement).style.paddingLeft).toBe('28px');
     expect(getDetailRowTexts()[3]).toContain('SERVICE');
+    expect(getDetailRowOrders()).toEqual(['1', '2', '3', '4']);
   });
 
   it('supports moving a tree child back to the root through the lower drop line', () => {
@@ -297,13 +305,14 @@ describe('DictionaryManagementView', () => {
     dragDetailRow(sourceRow, targetRow, 32);
 
     const waterText = screen.getByText('NEWS_WATER');
-    expect((waterText.closest('span') as HTMLElement).style.paddingLeft).toBe('0px');
+    expect((waterText.closest('span') as HTMLElement).style.paddingLeft).toBe('10px');
 
     const rowTexts = getDetailRowTexts();
     expect(rowTexts[0]).toContain('NEWS');
     expect(rowTexts[1]).toContain('NEWS_POLICY');
     expect(rowTexts[2]).toContain('SERVICE');
     expect(rowTexts[3]).toContain('NEWS_WATER');
+    expect(getDetailRowOrders()).toEqual(['1', '2', '3', '4']);
   });
 
   it('blocks moving a tree parent under its descendant', () => {
