@@ -1,7 +1,7 @@
-import { lazy, Suspense, useMemo } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import type { PageSchema } from '@shenbi/schema';
 import type { LocodeShellContext } from '../../locode-shell/src/locode/context';
-import { useLocodeAuth } from '../../locode-shell/src/locode/auth';
+import { useLocodeAuth, type LocodeLdapDirectory } from '../../locode-shell/src/locode/auth';
 import {
   createLocodeAuthorizedFetch,
   createLocodeGatewayExecutor,
@@ -11,7 +11,6 @@ import {
 import type { LocodeApplicationDetail } from '../../locode-shell/src/locode/store';
 import { LoginPage } from './login/LoginPage';
 import { AdminLayout } from './admin/AdminLayout';
-import { useEffect, useState } from 'react';
 
 const RuntimePageView = lazy(() =>
   import('./runtime/RuntimePageView').then((module) => ({
@@ -32,6 +31,8 @@ interface PageLoadState {
   application?: LocodeApplicationDetail;
   error?: string;
 }
+
+const ENTERPRISE_DIRECTORY_NAME = '企业目录';
 
 function parseRuntimeRouteContext(search = window.location.search): RuntimeRouteContext {
   const params = new URLSearchParams(search);
@@ -62,6 +63,14 @@ function toLocodeShellContext(routeContext: RuntimeRouteContext): LocodeShellCon
 
 function extractErrorMessage(error: unknown): string {
   return error instanceof Error && error.message ? error.message : '页面加载失败';
+}
+
+function pickEnterpriseDirectoryId(directories: LocodeLdapDirectory[]): string | undefined {
+  return (
+    directories.find((item) => item.directoryName === ENTERPRISE_DIRECTORY_NAME)?.directoryId ??
+    directories.find((item) => item.directoryName.includes('企业'))?.directoryId ??
+    directories[0]?.directoryId
+  );
 }
 
 export function App() {
@@ -127,11 +136,18 @@ export function App() {
       <LoginPage
         loadCaptcha={auth.loadCaptcha}
         onLogin={async (values) => {
+          const directoryId =
+            pickEnterpriseDirectoryId(auth.ldapDirectories) ??
+            pickEnterpriseDirectoryId(await auth.loadLdapDirectories());
+          if (!directoryId) {
+            throw new Error('未找到可登录的企业目录');
+          }
           const loggedIn = await auth.login({
             username: values.username,
             password: values.password,
             checkCode: values.checkCode,
-            mode: 'password',
+            mode: 'ldap',
+            directoryId,
           });
           if (!loggedIn) {
             throw new Error('登录失败，请检查账号或密码');
