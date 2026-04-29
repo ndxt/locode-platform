@@ -56,7 +56,7 @@ public class UserManagerController extends BaseController {
     @Operation(summary = "查询用户", description = "通过自定义参数查询")
     @GetMapping
     @WrapUpResponseBody
-    @CertificateFilter(topUnit = "topUnit", groupRole = ConstValueRepo.GROUP_ROLE_ORGANIZE_ADMIN) //topUnit 必须有供权限判断
+    @CertificateFilter(topUnit = "topUnit") //topUnit 必须有供权限判断
     public PageQueryResult<Object> list(PageDesc pageDesc, String topUnit, HttpServletRequest request) {
         Map<String, Object> filters = BaseController.collectRequestParameters(request);
         filters.put("topUnit", topUnit);

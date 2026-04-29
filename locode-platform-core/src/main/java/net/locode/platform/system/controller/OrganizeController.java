@@ -197,6 +197,13 @@ public class OrganizeController extends BaseController {
     @CertificateFilter(topUnit = "topUnit")
     public JSONArray listUnitUsers(@PathVariable String topUnit, @PathVariable String unitCode) {
         List<UserUnit> userUnits = organizeManager.listUnitUsers(unitCode);
+        if(userUnits.isEmpty()){
+            return new JSONArray();
+        }
+        if(!StringUtils.equals(userUnits.get(0).getTopUnit(), topUnit)){
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    I18nSupport.getMessage("error.611.data_validate_error"));
+        }
         return DictionaryMapUtils.objectsToJSONArray(topUnit, userUnits);
     }
 
