@@ -43,16 +43,12 @@ public class GroupController extends BaseController {
     @GetMapping(value = "/{groupId}")
     @Operation(summary = "查询工作组成员")
     @WrapUpResponseBody
-    @CertificateFilter(topUnit = "topUnit")
-    public PageQueryResult<WorkGroup> listMembers(@PathVariable String groupId, String topUnit,
+    public PageQueryResult<WorkGroup> listMembers(@PathVariable String groupId,
                                                   HttpServletRequest request, PageDesc pageDesc) {
         List<WorkGroup> members = workGroupManager.listMembers(groupId, pageDesc);
         if(members!=null && !members.isEmpty()){
-            if(!StringUtils.equals(members.get(0).getTopUnit(), topUnit)){
-                throw new ObjectException(ResponseData.ERROR_FORBIDDEN,
-                        I18nSupport.getMessage("user_not_in_tenant_detail",
-                                SessionDataUtils.getSessionUserCode(request), topUnit));
-            }
+            SecurityMetadata.assertTenantUser(members.get(0).getTopUnit(),
+                    SessionDataUtils.getSessionUserCode(request));
         }
         return PageQueryResult.createResult(members, pageDesc);
     }
@@ -122,9 +118,13 @@ public class GroupController extends BaseController {
     @Operation(summary = "删除单个工作组成员")
     @WrapUpResponseBody
     public void deleteGroupMember(@PathVariable String groupId, @PathVariable String userCode,
-                                  String topUnit, HttpServletRequest request) {
+                                  HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.getSessionUser(request);
-        checkUserCanManageGroup(currentUser.getUserCode(), topUnit, groupId);
+        WorkGroup workGroup = workGroupManager.getMember(groupId, userCode);
+        if(workGroup == null) {
+            throw new ObjectException(ResponseData.ERROR_NOT_FOUND, I18nSupport.getMessage("error.404.not_found"));
+        }
+        checkUserCanManageGroup(currentUser.getUserCode(), workGroup.getTopUnit(), groupId);
         workGroupManager.deleteGroupMember(groupId, userCode);
     }
 
