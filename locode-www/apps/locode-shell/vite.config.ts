@@ -67,6 +67,14 @@ export default defineConfig(({ command }) => ({
         __dirname,
         '../../packages/editor-plugins/shadow-docs-viewer/src/index.ts',
       ),
+      '@shenbi/editor-plugin-dictionary': path.resolve(
+        __dirname,
+        '../../packages/editor-plugins/dictionary/src/index.ts',
+      ),
+      '@shenbi/editor-plugin-permission': path.resolve(
+        __dirname,
+        '../../packages/editor-plugins/permission/src/index.ts',
+      ),
       '@shenbi/engine': path.resolve(__dirname, '../../packages/engine/src/index.ts'),
       '@shenbi/i18n': path.resolve(__dirname, '../../packages/i18n/src/index.ts'),
       '@shenbi/schema': path.resolve(__dirname, '../../packages/schema/types/index.ts'),
