@@ -56,6 +56,7 @@ type ResourceItem = {
   size: string;
   updatedAt: string;
   location: string;
+  deleted?: boolean;
   count?: number;
   thumbnail?: 'dashboard' | 'avatar' | 'charts' | 'map';
 };
@@ -72,43 +73,58 @@ type ResourceAction = {
   label: string;
   icon: React.ElementType;
   tone?: 'default' | 'danger';
+  disabled?: boolean;
+  title?: string;
 };
 
+type ResourceDialogState =
+  | { type: 'rename'; item: ResourceItem }
+  | { type: 'move'; item: ResourceItem }
+  | { type: 'delete'; item: ResourceItem }
+  | null;
+
 const categories: ResourceCategory[] = [
-  { id: 'all', label: '全部资源', icon: Plus, match: () => true },
+  { id: 'all', label: '全部资源', icon: Plus, match: (item) => !item.deleted },
   {
     id: 'project',
     label: '项目文件',
     icon: Folder,
-    match: (item) => item.location === '/项目文件',
+    match: (item) => !item.deleted && item.location === '/项目文件',
   },
-  { id: 'images', label: '图片', icon: Image, match: (item) => item.kind === 'image' },
+  {
+    id: 'images',
+    label: '图片',
+    icon: Image,
+    match: (item) => !item.deleted && item.kind === 'image',
+  },
   {
     id: 'datasets',
     label: '数据集',
     icon: Database,
-    match: (item) => item.kind === 'csv' || item.kind === 'xlsx',
+    match: (item) => !item.deleted && (item.kind === 'csv' || item.kind === 'xlsx'),
   },
   {
     id: 'documents',
     label: '文档',
     icon: FileText,
-    match: (item) => ['pdf', 'md', 'docx', 'txt'].includes(item.kind),
+    match: (item) => !item.deleted && ['pdf', 'md', 'docx', 'txt'].includes(item.kind),
   },
-  { id: 'trash', label: '回收站', icon: Trash2, match: () => false },
+  { id: 'trash', label: '回收站', icon: Trash2, match: (item) => Boolean(item.deleted) },
 ];
 
 const defaultCategory = categories[0] as ResourceCategory;
 
 const resourceActions: ResourceAction[] = [
-  { id: 'preview', label: '预览', icon: Eye },
+  { id: 'preview', label: '预览', icon: Eye, disabled: true, title: '暂未支持' },
   { id: 'download', label: '下载', icon: Download },
   { id: 'rename', label: '重命名', icon: Pencil },
   { id: 'move', label: '移动到', icon: FolderInput },
   { id: 'delete', label: '删除', icon: Trash2, tone: 'danger' },
 ];
 
-const resources: ResourceItem[] = [
+const moveDestinations = ['/', '/项目文件', '/数据集', '/素材库', '/临时文件', '/分析结果'];
+
+const initialResources: ResourceItem[] = [
   {
     id: 'raw-data',
     name: '原始数据',
@@ -338,15 +354,24 @@ const resources: ResourceItem[] = [
 ];
 
 export function ResourcePanel() {
+  const [resourceItems, setResourceItems] = React.useState<ResourceItem[]>(initialResources);
   const [viewMode, setViewMode] = React.useState<ResourceViewMode>('grid');
   const [activeCategoryId, setActiveCategoryId] = React.useState('all');
+  const [currentFolderPath, setCurrentFolderPath] = React.useState<string | null>(null);
   const [openActionMenuId, setOpenActionMenuId] = React.useState<string | null>(null);
   const [lastActionText, setLastActionText] = React.useState('就绪');
+  const [dialogState, setDialogState] = React.useState<ResourceDialogState>(null);
+  const [renameDraft, setRenameDraft] = React.useState('');
+  const [moveTarget, setMoveTarget] = React.useState(moveDestinations[0] ?? '/');
   const activeCategory =
     categories.find((category) => category.id === activeCategoryId) ?? defaultCategory;
+  const currentFolderName = currentFolderPath?.replace(/^\//, '') ?? null;
   const visibleResources = React.useMemo(
-    () => resources.filter((item) => activeCategory.match(item)),
-    [activeCategory],
+    () =>
+      currentFolderPath
+        ? resourceItems.filter((item) => !item.deleted && item.location === currentFolderPath)
+        : resourceItems.filter((item) => activeCategory.match(item)),
+    [activeCategory, currentFolderPath, resourceItems],
   );
 
   React.useEffect(() => {
@@ -368,13 +393,121 @@ export function ResourcePanel() {
 
   const handleAction = React.useCallback((item: ResourceItem, action: ResourceAction) => {
     setOpenActionMenuId(null);
-    setLastActionText(`${action.label}：${item.name}`);
+    if (action.disabled) {
+      return;
+    }
+
+    if (action.id === 'download') {
+      setLastActionText(`已开始下载：${item.name}`);
+      return;
+    }
+
+    if (action.id === 'rename') {
+      setRenameDraft(item.name);
+      setDialogState({ type: 'rename', item });
+      return;
+    }
+
+    if (action.id === 'move') {
+      setMoveTarget(moveDestinations.find((target) => target !== item.location) ?? '/');
+      setDialogState({ type: 'move', item });
+      return;
+    }
+
+    if (action.id === 'delete') {
+      setDialogState({ type: 'delete', item });
+    }
   }, []);
+
+  const handleCloseDialog = React.useCallback(() => {
+    setDialogState(null);
+    setRenameDraft('');
+  }, []);
+
+  const handleConfirmRename = React.useCallback(() => {
+    if (dialogState?.type !== 'rename') {
+      return;
+    }
+
+    const nextName = renameDraft.trim();
+    if (!nextName) {
+      return;
+    }
+
+    setResourceItems((current) =>
+      current.map((item) =>
+        item.id === dialogState.item.id
+          ? {
+              ...item,
+              name: nextName,
+            }
+          : item,
+      ),
+    );
+    setLastActionText(`已重命名：${nextName}`);
+    handleCloseDialog();
+  }, [dialogState, handleCloseDialog, renameDraft]);
+
+  const handleConfirmMove = React.useCallback(() => {
+    if (dialogState?.type !== 'move') {
+      return;
+    }
+
+    setResourceItems((current) =>
+      current.map((item) =>
+        item.id === dialogState.item.id
+          ? {
+              ...item,
+              location: moveTarget,
+            }
+          : item,
+      ),
+    );
+    setLastActionText(`已移动到${moveTarget}：${dialogState.item.name}`);
+    handleCloseDialog();
+  }, [dialogState, handleCloseDialog, moveTarget]);
+
+  const handleConfirmDelete = React.useCallback(() => {
+    if (dialogState?.type !== 'delete') {
+      return;
+    }
+
+    setResourceItems((current) =>
+      current.map((item) =>
+        item.id === dialogState.item.id
+          ? {
+              ...item,
+              deleted: true,
+            }
+          : item,
+      ),
+    );
+    setLastActionText(`已删除：${dialogState.item.name}`);
+    handleCloseDialog();
+  }, [dialogState, handleCloseDialog]);
 
   const handleCategoryChange = React.useCallback((category: ResourceCategory) => {
     setActiveCategoryId(category.id);
+    setCurrentFolderPath(null);
     setOpenActionMenuId(null);
     setLastActionText(`已切换到${category.label}`);
+  }, []);
+
+  const handleOpenFolder = React.useCallback((item: ResourceItem) => {
+    if (item.kind !== 'folder') {
+      return;
+    }
+
+    setCurrentFolderPath(`/${item.name}`);
+    setActiveCategoryId('all');
+    setOpenActionMenuId(null);
+    setLastActionText(`已进入文件夹：${item.name}`);
+  }, []);
+
+  const handleResetFolder = React.useCallback(() => {
+    setCurrentFolderPath(null);
+    setOpenActionMenuId(null);
+    setLastActionText('已返回全部资源');
   }, []);
 
   return (
@@ -493,23 +626,43 @@ export function ResourcePanel() {
             {viewMode === 'grid' ? (
               <ResourceGrid
                 items={visibleResources}
-                categoryLabel={activeCategory.label}
+                categoryLabel={currentFolderName ?? activeCategory.label}
+                currentFolderPath={currentFolderPath}
                 openActionMenuId={openActionMenuId}
                 onToggleActionMenu={setOpenActionMenuId}
                 onAction={handleAction}
+                onOpenFolder={handleOpenFolder}
+                onResetFolder={handleResetFolder}
               />
             ) : (
               <ResourceList
                 items={visibleResources}
-                categoryLabel={activeCategory.label}
+                categoryLabel={currentFolderName ?? activeCategory.label}
+                currentFolderPath={currentFolderPath}
                 openActionMenuId={openActionMenuId}
                 onToggleActionMenu={setOpenActionMenuId}
                 onAction={handleAction}
+                onOpenFolder={handleOpenFolder}
+                onResetFolder={handleResetFolder}
               />
             )}
           </div>
         </main>
       </div>
+      {dialogState ? (
+        <ResourceOperationDialog
+          state={dialogState}
+          renameDraft={renameDraft}
+          moveTarget={moveTarget}
+          moveOptions={moveDestinations.filter((target) => target !== dialogState.item.location)}
+          onRenameDraftChange={setRenameDraft}
+          onMoveTargetChange={setMoveTarget}
+          onCancel={handleCloseDialog}
+          onConfirmRename={handleConfirmRename}
+          onConfirmMove={handleConfirmMove}
+          onConfirmDelete={handleConfirmDelete}
+        />
+      ) : null}
     </div>
   );
 }
@@ -517,24 +670,30 @@ export function ResourcePanel() {
 function ResourceGrid({
   items,
   categoryLabel,
+  currentFolderPath,
   openActionMenuId,
   onToggleActionMenu,
   onAction,
+  onOpenFolder,
+  onResetFolder,
 }: {
   items: ResourceItem[];
   categoryLabel: string;
+  currentFolderPath: string | null;
   openActionMenuId: string | null;
   onToggleActionMenu: (itemId: string | null) => void;
   onAction: (item: ResourceItem, action: ResourceAction) => void;
+  onOpenFolder: (item: ResourceItem) => void;
+  onResetFolder: () => void;
 }) {
   return (
     <div className="flex min-h-full flex-col gap-2">
-      <div className="flex h-6 items-center gap-1.5 text-[12px] text-text-secondary">
-        <Home size={15} />
-        <ChevronRight size={14} />
-        <span>{categoryLabel}</span>
-        <span className="text-text-secondary/70">{items.length} 项</span>
-      </div>
+      <ResourceBreadcrumb
+        categoryLabel={categoryLabel}
+        currentFolderPath={currentFolderPath}
+        itemCount={items.length}
+        onResetFolder={onResetFolder}
+      />
       <div className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-2">
         {items.map((item) => (
           <ResourceCard
@@ -543,6 +702,7 @@ function ResourceGrid({
             menuOpen={openActionMenuId === item.id}
             onToggleActionMenu={onToggleActionMenu}
             onAction={onAction}
+            onOpenFolder={onOpenFolder}
           />
         ))}
       </div>
@@ -554,18 +714,30 @@ function ResourceGrid({
 function ResourceList({
   items,
   categoryLabel,
+  currentFolderPath,
   openActionMenuId,
   onToggleActionMenu,
   onAction,
+  onOpenFolder,
+  onResetFolder,
 }: {
   items: ResourceItem[];
   categoryLabel: string;
+  currentFolderPath: string | null;
   openActionMenuId: string | null;
   onToggleActionMenu: (itemId: string | null) => void;
   onAction: (item: ResourceItem, action: ResourceAction) => void;
+  onOpenFolder: (item: ResourceItem) => void;
+  onResetFolder: () => void;
 }) {
   return (
     <div className="flex min-h-full flex-col gap-2">
+      <ResourceBreadcrumb
+        categoryLabel={categoryLabel}
+        currentFolderPath={currentFolderPath}
+        itemCount={items.length}
+        onResetFolder={onResetFolder}
+      />
       <div className="text-[12px] text-text-secondary">
         {categoryLabel}，共 {items.length} 项，已按最近更新排序
       </div>
@@ -585,8 +757,9 @@ function ResourceList({
           <div
             key={item.id}
             className={`relative grid h-8 grid-cols-[minmax(260px,1.6fr)_minmax(120px,0.8fr)_minmax(100px,0.6fr)_minmax(150px,0.9fr)_minmax(160px,1fr)_44px] items-center border-b border-border-ide/80 px-3 text-[12px] last:border-b-0 hover:bg-text-primary/[0.03] ${
-              openActionMenuId === item.id ? 'bg-primary/5' : ''
-            }`}
+              item.kind === 'folder' ? 'cursor-pointer' : ''
+            } ${openActionMenuId === item.id ? 'bg-primary/5' : ''}`}
+            onClick={() => onOpenFolder(item)}
           >
             <div className="flex min-w-0 items-center gap-3">
               <ResourceIcon item={item} compact />
@@ -630,22 +803,63 @@ function ResourceEmptyState({ categoryLabel }: { categoryLabel: string }) {
   );
 }
 
+function ResourceBreadcrumb({
+  categoryLabel,
+  currentFolderPath,
+  itemCount,
+  onResetFolder,
+}: {
+  categoryLabel: string;
+  currentFolderPath: string | null;
+  itemCount: number;
+  onResetFolder: () => void;
+}) {
+  return (
+    <div className="flex h-6 items-center gap-1.5 text-[12px] text-text-secondary">
+      <Home size={15} />
+      <ChevronRight size={14} />
+      {currentFolderPath ? (
+        <>
+          <button
+            className="rounded px-1 text-text-secondary hover:bg-text-primary/5 hover:text-text-primary"
+            aria-label="返回全部资源"
+            onClick={(event) => {
+              event.stopPropagation();
+              onResetFolder();
+            }}
+          >
+            全部资源
+          </button>
+          <ChevronRight size={14} />
+          <span>{categoryLabel}</span>
+        </>
+      ) : (
+        <span>{categoryLabel}</span>
+      )}
+      <span className="text-text-secondary/70">{itemCount} 项</span>
+    </div>
+  );
+}
+
 function ResourceCard({
   item,
   menuOpen,
   onToggleActionMenu,
   onAction,
+  onOpenFolder,
 }: {
   item: ResourceItem;
   menuOpen: boolean;
   onToggleActionMenu: (itemId: string | null) => void;
   onAction: (item: ResourceItem, action: ResourceAction) => void;
+  onOpenFolder: (item: ResourceItem) => void;
 }) {
   return (
     <div
       className={`group relative flex h-[64px] min-w-0 items-center gap-2 rounded border bg-bg-panel px-2.5 py-2 shadow-sm transition-colors hover:border-primary/30 ${
-        menuOpen ? 'border-primary/50 ring-1 ring-primary/20' : 'border-border-ide'
-      }`}
+        item.kind === 'folder' ? 'cursor-pointer' : ''
+      } ${menuOpen ? 'border-primary/50 ring-1 ring-primary/20' : 'border-border-ide'}`}
+      onClick={() => onOpenFolder(item)}
     >
       <ResourceIcon item={item} />
       <div className="min-w-0 flex-1">
@@ -699,10 +913,14 @@ function ResourceActionMenu({
         return (
           <button
             key={action.id}
+            disabled={action.disabled}
+            title={action.title}
             className={`flex h-7 w-full items-center gap-2 px-2 text-left transition-colors ${
-              danger
-                ? 'text-red-500 hover:bg-red-500/10'
-                : 'text-text-primary hover:bg-text-primary/5'
+              action.disabled
+                ? 'cursor-not-allowed text-text-secondary/45'
+                : danger
+                  ? 'text-red-500 hover:bg-red-500/10'
+                  : 'text-text-primary hover:bg-text-primary/5'
             }`}
             role="menuitem"
             onClick={() => onAction(item, action)}
@@ -712,6 +930,135 @@ function ResourceActionMenu({
           </button>
         );
       })}
+    </div>
+  );
+}
+
+function ResourceOperationDialog({
+  state,
+  renameDraft,
+  moveTarget,
+  moveOptions,
+  onRenameDraftChange,
+  onMoveTargetChange,
+  onCancel,
+  onConfirmRename,
+  onConfirmMove,
+  onConfirmDelete,
+}: {
+  state: Exclude<ResourceDialogState, null>;
+  renameDraft: string;
+  moveTarget: string;
+  moveOptions: string[];
+  onRenameDraftChange: (value: string) => void;
+  onMoveTargetChange: (value: string) => void;
+  onCancel: () => void;
+  onConfirmRename: () => void;
+  onConfirmMove: () => void;
+  onConfirmDelete: () => void;
+}) {
+  const isRename = state.type === 'rename';
+  const isMove = state.type === 'move';
+  const isDelete = state.type === 'delete';
+  const title = isRename ? '重命名资源' : isMove ? '移动资源' : '删除资源';
+  const confirmText = isDelete ? '删除' : '确认';
+  const confirmDisabled = isRename ? renameDraft.trim().length === 0 : false;
+  const confirmClass = isDelete
+    ? 'bg-red-500 text-white hover:bg-red-600 disabled:bg-red-500/45'
+    : 'bg-primary text-white hover:bg-primary/90 disabled:bg-primary/45';
+
+  const handleConfirm = () => {
+    if (isRename) {
+      onConfirmRename();
+      return;
+    }
+    if (isMove) {
+      onConfirmMove();
+      return;
+    }
+    onConfirmDelete();
+  };
+
+  return (
+    <div
+      className="absolute inset-0 z-[80] flex items-center justify-center bg-black/10"
+      role="presentation"
+      onClick={(event) => {
+        event.stopPropagation();
+        onCancel();
+      }}
+    >
+      <div
+        className="w-[320px] rounded border border-border-ide bg-bg-panel p-3 text-[12px] text-text-primary shadow-xl"
+        role="dialog"
+        aria-modal="true"
+        aria-label={title}
+        onClick={(event) => event.stopPropagation()}
+      >
+        <div className="mb-3 flex items-center justify-between">
+          <div className="font-semibold">{title}</div>
+          <button
+            className="rounded px-1.5 py-0.5 text-text-secondary hover:bg-text-primary/5 hover:text-text-primary"
+            onClick={onCancel}
+          >
+            关闭
+          </button>
+        </div>
+
+        {isRename ? (
+          <label className="block">
+            <span className="mb-1 block text-text-secondary">资源名称</span>
+            <input
+              className="h-8 w-full rounded border border-border-ide bg-bg-panel px-2 text-[12px] outline-none focus:border-primary"
+              value={renameDraft}
+              aria-label="资源名称"
+              onChange={(event) => onRenameDraftChange(event.target.value)}
+              autoFocus
+            />
+          </label>
+        ) : null}
+
+        {isMove ? (
+          <label className="block">
+            <span className="mb-1 block text-text-secondary">目标目录</span>
+            <select
+              className="h-8 w-full rounded border border-border-ide bg-bg-panel px-2 text-[12px] outline-none focus:border-primary"
+              value={moveTarget}
+              aria-label="目标目录"
+              onChange={(event) => onMoveTargetChange(event.target.value)}
+            >
+              {moveOptions.map((option) => (
+                <option key={option} value={option}>
+                  {option === '/' ? '根目录' : option}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
+
+        {isDelete ? (
+          <div className="leading-5 text-text-secondary">
+            确认删除“<span className="text-text-primary">{state.item.name}</span>
+            ”？删除后可在回收站查看。
+          </div>
+        ) : null}
+
+        <div className="mt-4 flex justify-end gap-2">
+          <button
+            className="h-8 rounded border border-border-ide bg-bg-panel px-3 text-[12px] text-text-primary hover:bg-text-primary/5"
+            onClick={onCancel}
+          >
+            取消
+          </button>
+          <button
+            className={`h-8 rounded px-3 text-[12px] font-medium ${confirmClass}`}
+            disabled={confirmDisabled}
+            onClick={handleConfirm}
+          >
+            {confirmText}
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

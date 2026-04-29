@@ -112,16 +112,74 @@ describe('Console', () => {
     expect(screen.getByText('回收站暂无资源')).toBeInTheDocument();
   });
 
+  it('文件资源页支持点击文件夹进入和返回', () => {
+    render(<Console activeFile={{ fileId: 'page-1', fileType: 'page', fileName: 'Page 1' }} />);
+
+    fireEvent.click(screen.getByText('文件资源'));
+    fireEvent.click(screen.getByText('素材库'));
+
+    expect(screen.getByText('dashboard.png')).toBeInTheDocument();
+    expect(screen.getByText('avatar.jpg')).toBeInTheDocument();
+    expect(screen.queryByText('原始数据')).not.toBeInTheDocument();
+    expect(screen.getByText('已进入文件夹：素材库')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '返回全部资源' }));
+    expect(screen.getByText('原始数据')).toBeInTheDocument();
+  });
+
   it('文件资源页支持更多操作菜单', () => {
     render(<Console activeFile={{ fileId: 'page-1', fileType: 'page', fileName: 'Page 1' }} />);
 
     fireEvent.click(screen.getByText('文件资源'));
     fireEvent.click(screen.getByLabelText('原始数据 更多操作'));
 
-    expect(screen.getByRole('menuitem', { name: '预览' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: '预览' })).toBeDisabled();
     expect(screen.getByRole('menuitem', { name: '下载' })).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('menuitem', { name: '预览' }));
-    expect(screen.getByText('预览：原始数据')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('menuitem', { name: '下载' }));
+    expect(screen.getByText('已开始下载：原始数据')).toBeInTheDocument();
+  });
+
+  it('文件资源页支持重命名资源', () => {
+    render(<Console activeFile={{ fileId: 'page-1', fileType: 'page', fileName: 'Page 1' }} />);
+
+    fireEvent.click(screen.getByText('文件资源'));
+    fireEvent.click(screen.getByLabelText('原始数据 更多操作'));
+    fireEvent.click(screen.getByRole('menuitem', { name: '重命名' }));
+    fireEvent.change(screen.getByLabelText('资源名称'), { target: { value: '原始数据归档' } });
+    fireEvent.click(screen.getByRole('button', { name: '确认' }));
+
+    expect(screen.getByText('原始数据归档')).toBeInTheDocument();
+    expect(screen.queryByText('原始数据')).not.toBeInTheDocument();
+  });
+
+  it('文件资源页支持移动资源到其他目录', () => {
+    render(<Console activeFile={{ fileId: 'page-1', fileType: 'page', fileName: 'Page 1' }} />);
+
+    fireEvent.click(screen.getByText('文件资源'));
+    fireEvent.click(screen.getByLabelText('原始数据 更多操作'));
+    fireEvent.click(screen.getByRole('menuitem', { name: '移动到' }));
+    fireEvent.change(screen.getByLabelText('目标目录'), { target: { value: '/项目文件' } });
+    fireEvent.click(screen.getByRole('button', { name: '确认' }));
+    fireEvent.click(screen.getByRole('button', { name: '项目文件' }));
+
+    expect(screen.getByText('原始数据')).toBeInTheDocument();
+    expect(screen.getByText('已切换到项目文件')).toBeInTheDocument();
+  });
+
+  it('文件资源页删除资源后会进入回收站', () => {
+    render(<Console activeFile={{ fileId: 'page-1', fileType: 'page', fileName: 'Page 1' }} />);
+
+    fireEvent.click(screen.getByText('文件资源'));
+    fireEvent.click(screen.getByLabelText('原始数据 更多操作'));
+    fireEvent.click(screen.getByRole('menuitem', { name: '删除' }));
+
+    expect(screen.getByRole('dialog', { name: '删除资源' })).toBeInTheDocument();
+    expect(screen.getByText(/删除后可在回收站查看/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '删除' }));
+
+    expect(screen.queryByText('原始数据')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '回收站' }));
+    expect(screen.getByText('原始数据')).toBeInTheDocument();
   });
 });
