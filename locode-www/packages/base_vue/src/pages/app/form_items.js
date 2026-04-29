@@ -8,14 +8,14 @@ const buttonItem = [
   { key: 'operation' },
 ];
 export const settingItems = {
-  infoItem: ({ uploadOk }) => [
+  infoItem: ({ appInfo, uploadOk }) => [
     {
       key: 'logoFileId',
       label: 'Logo',
       type: 'Upload',
       property: {
         listType: 'picture-card',
-        libraryId: 'locode',
+        libraryId: appInfo?.applicationId,
         folderPath: 'static',
         ok: uploadOk,
       },

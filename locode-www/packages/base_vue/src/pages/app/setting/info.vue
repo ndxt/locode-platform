@@ -3,7 +3,7 @@
         <a-button class="blue" :loading="loading" @click="save">保存</a-button>
     </div>
     <div class="info_form">
-        <Form ref="FormRef" :items="settingItems.infoItem({ uploadOk })" :data="formData" :disabled="loading"
+        <Form ref="FormRef" :items="settingItems.infoItem({ appInfo, uploadOk })" :data="formData" :disabled="loading"
             :labelCol="{ span: 3 }">
             <template #applicationId>
                 <div class="copy">{{ appInfo.applicationId }}
