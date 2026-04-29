@@ -1,5 +1,5 @@
 import { PlayCircleOutlined, QuestionCircleOutlined, SettingOutlined } from '@ant-design/icons';
-import { Avatar, Drawer, Spin, Tooltip } from 'antd';
+import { Avatar, Drawer, Dropdown, Spin, Tooltip, message } from 'antd';
 import { forwardRef, useImperativeHandle, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { appApi, groupApi } from '@/api';
@@ -42,6 +42,26 @@ const Info = forwardRef<ToolbarPanelRef>(function Info(_, ref) {
   const open = (): void => {
     setVisible(true);
     void reload();
+  };
+
+  const removeMember = async (row: MemberRow): Promise<void> => {
+    const groupId = String(appInfo.applicationId || applicationId || '');
+    const userCode = String(row.userCode ?? '');
+    if (!groupId || !userCode) return;
+
+    const response = await groupApi.remove({
+      topUnit: resolveUserInfo(userInfo).topUnit,
+      groupId,
+      userCode,
+    });
+    const payload = response?.data as { code?: number; message?: string } | undefined;
+    if (payload?.code === 0) {
+      message.success('删除成功');
+      await reload();
+      return;
+    }
+
+    message.error(payload?.message || '删除失败');
   };
 
   useImperativeHandle(ref, () => ({ open }));
@@ -88,25 +108,42 @@ const Info = forwardRef<ToolbarPanelRef>(function Info(_, ref) {
         ) : members.length ? (
           <ul className="members">
             {members.map((item, index) => {
-              const name = String(item.userName || item.creator || item.userCode || '');
+              const name = String(item.userName || item.userCode || '');
+              const authDesc = String(item.authDesc ?? '').trim();
               return (
-                <li key={String(item.userCode ?? index)}>
-                  <Avatar
-                    className="avatar"
-                    style={{
-                      backgroundColor:
-                        item.userCode === appInfo.creator
-                          ? '#884898'
-                          : colorList[index % colorList.length],
-                    }}
-                  >
-                    {name.slice(0, 1)}
-                  </Avatar>
-                  <div>
-                    <span>{name}</span>
-                    <span>{String(item.roleCode ?? '')}</span>
-                  </div>
-                </li>
+                <Dropdown
+                  key={String(item.userCode ?? index)}
+                  trigger={['contextMenu']}
+                  menu={{
+                    items: [{ key: 'remove', label: '删除', danger: true }],
+                    onClick: ({ domEvent }) => {
+                      domEvent.stopPropagation();
+                      void removeMember(item);
+                    },
+                  }}
+                >
+                  <li onContextMenu={(event) => event.stopPropagation()}>
+                    <Tooltip title={authDesc || undefined}>
+                      <div className="member_inner">
+                        <Avatar
+                          className="avatar"
+                          style={{
+                            backgroundColor:
+                              item.userCode === appInfo.creator
+                                ? '#884898'
+                                : colorList[index % colorList.length],
+                          }}
+                        >
+                          {name.slice(0, 1)}
+                        </Avatar>
+                        <div className="member_info">
+                          <span>{name}</span>
+                          <span>{String(item.roleCode ?? '')}</span>
+                        </div>
+                      </div>
+                    </Tooltip>
+                  </li>
+                </Dropdown>
               );
             })}
           </ul>
