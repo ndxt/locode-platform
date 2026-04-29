@@ -5,6 +5,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 type ImportMetaWithOptionalEnv = ImportMeta & {
   env?: {
     PROD?: boolean;
+    VITE_LOCODE_API_PREFIX?: string;
   };
 };
 
@@ -18,6 +19,10 @@ export function isLocodeProductionEnvironment(): boolean {
 }
 
 export function resolveLocodeApiPrefix(isProduction = isLocodeProductionEnvironment()): string {
+  const configuredPrefix = (import.meta as ImportMetaWithOptionalEnv).env?.VITE_LOCODE_API_PREFIX;
+  if (configuredPrefix?.trim()) {
+    return configuredPrefix.trim();
+  }
   return isProduction ? '/locode/shenbi/api/locode' : '/apis/locode';
 }
 

@@ -29,7 +29,10 @@ import type { ItemType, MenuItemType } from 'antd/es/menu/interface';
 import zhCN from 'antd/locale/zh_CN';
 import { useLocation, useNavigate } from 'react-router-dom';
 import type { LocodeSessionUser } from '../../../locode-shell/src/locode/auth';
-import { LocodeApiClient } from '../../../locode-shell/src/locode/client';
+import {
+  LocodeApiClient,
+  resolveLocodeApiPrefix,
+} from '../../../locode-shell/src/locode/client';
 import { ChangePasswordModal } from './ChangePasswordModal';
 import './admin.css';
 
@@ -205,7 +208,9 @@ function buildModuleMenuItems(
 }
 
 function resolveLogoPreviewUrl(logoFileId: string | undefined): string {
-  return logoFileId ? `/apis/locode/file/download/preview/${encodeURIComponent(logoFileId)}` : '';
+  return logoFileId
+    ? `${resolveLocodeApiPrefix()}/file/download/preview/${encodeURIComponent(logoFileId)}`
+    : '';
 }
 
 function SiderBrand({

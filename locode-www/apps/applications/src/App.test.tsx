@@ -40,6 +40,7 @@ vi.mock('../../locode-shell/src/locode/runtime-api', () => ({
 }));
 
 vi.mock('../../locode-shell/src/locode/client', () => ({
+  resolveLocodeApiPrefix: () => '/apis/locode',
   LocodeApiClient: vi.fn(function LocodeApiClient() {
     return {
       request: mocks.locodeRequest,
