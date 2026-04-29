@@ -93,10 +93,17 @@ describe('applications App', () => {
     mocks.locodeRequest.mockResolvedValue([
       {
         applicationId: 'app-from-page',
+        moduleId: 'module-parent',
+        moduleName: '父级菜单',
+        moduleType: 'O',
+        preModuleId: 'app-from-page',
+      },
+      {
+        applicationId: 'app-from-page',
         moduleId: 'module-page-1',
         moduleName: '运行菜单',
         moduleType: 'O',
-        preModuleId: 'app-from-page',
+        preModuleId: 'module-parent',
         pageCode: 'page-1',
       },
       {
@@ -111,7 +118,7 @@ describe('applications App', () => {
         moduleId: 'module-page-2',
         moduleName: '第二页',
         moduleType: 'O',
-        preModuleId: 'app-from-page',
+        preModuleId: 'module-parent',
         pageCode: 'page-2',
       },
     ]);
@@ -143,7 +150,10 @@ describe('applications App', () => {
     expect(await screen.findByTestId('runtime-page')).toHaveTextContent('运行页面');
     expect(await screen.findByText('应用一')).toBeInTheDocument();
     await waitFor(() => expect(document.title).toBe('应用一'));
-    expect(await screen.findByText('运行菜单')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getAllByText('父级菜单').length).toBeGreaterThanOrEqual(2));
+    await waitFor(() => expect(screen.getAllByText('运行菜单').length).toBeGreaterThanOrEqual(2));
+    expect(await screen.findByLabelText('breadcrumb')).toHaveTextContent('父级菜单');
+    expect(screen.getByLabelText('breadcrumb')).toHaveTextContent('运行菜单');
     expect(screen.queryByText('通用模块')).not.toBeInTheDocument();
     expect(mocks.loadLocodeRuntimePageDetail).toHaveBeenCalledWith('page-1');
     expect(mocks.loadLocodeRuntimeApplication).toHaveBeenCalledWith('app-from-page');
@@ -155,7 +165,11 @@ describe('applications App', () => {
   });
 
   it('navigates between menu pages with history state without reloading the whole app', async () => {
-    window.history.replaceState(null, '', '/applications/?applicationId=app-from-page&pageId=page-1');
+    window.history.replaceState(
+      null,
+      '',
+      '/applications/?applicationId=app-from-page&pageId=page-1',
+    );
     mocks.loadLocodeRuntimePageDetail.mockImplementation(async (pageId: string) => ({
       pageId,
       pageName: pageId === 'page-2' ? '第二个运行页面' : '运行页面',
@@ -223,11 +237,7 @@ describe('applications App', () => {
   });
 
   it('keeps URL pageId as the entry when pageId and applicationId are both provided', async () => {
-    window.history.replaceState(
-      null,
-      '',
-      '/applications/?pageId=url-page&applicationId=app-1',
-    );
+    window.history.replaceState(null, '', '/applications/?pageId=url-page&applicationId=app-1');
     mocks.loadLocodeRuntimeApplication.mockResolvedValue({
       applicationId: 'app-1',
       appName: '应用一',
@@ -277,7 +287,9 @@ describe('applications App', () => {
     expect(screen.getByText('404')).toBeInTheDocument();
     expect(screen.getByText('乐扣低代码平台')).toBeInTheDocument();
     expect(screen.getByText('User')).toBeInTheDocument();
-    expect(screen.getByText('未找到应用入口，请在地址中提供 applicationId 或 pageId')).toBeInTheDocument();
+    expect(
+      screen.getByText('未找到应用入口，请在地址中提供 applicationId 或 pageId'),
+    ).toBeInTheDocument();
     expect(mocks.loadLocodeRuntimeApplication).not.toHaveBeenCalled();
     expect(mocks.loadLocodeRuntimePageDetail).not.toHaveBeenCalled();
   });

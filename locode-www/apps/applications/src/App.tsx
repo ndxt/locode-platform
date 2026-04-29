@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
-import { Result } from 'antd';
+import { Result, Spin } from 'antd';
 import { useLocation, useNavigate, type Location, type NavigateFunction } from 'react-router-dom';
 import type { PageSchema } from '@shenbi/schema';
 import type { LocodeShellContext } from '../../locode-shell/src/locode/context';
@@ -42,6 +42,14 @@ interface PageLoadState {
 const ENTERPRISE_DIRECTORY_NAME = '企业目录';
 const DEFAULT_DOCUMENT_TITLE = 'Locode Applications Runtime';
 
+function RuntimeSpin({ tip }: { tip: string }) {
+  return (
+    <Spin className="runtime-spin" size="large" spinning tip={tip}>
+      <div className="runtime-spin-container" />
+    </Spin>
+  );
+}
+
 function parseRuntimeRouteContext(search = window.location.search): RuntimeRouteContext {
   const params = new URLSearchParams(search);
   const pageId = params.get('pageId')?.trim() || params.get('fileId')?.trim() || undefined;
@@ -72,7 +80,10 @@ function extractErrorMessage(error: unknown): string {
   return error instanceof Error && error.message ? error.message : '页面加载失败';
 }
 
-function firstString(record: Record<string, unknown> | undefined, keys: string[]): string | undefined {
+function firstString(
+  record: Record<string, unknown> | undefined,
+  keys: string[],
+): string | undefined {
   if (!record) {
     return undefined;
   }
@@ -272,7 +283,7 @@ export function App() {
   if (!routeContext.pageId && !routeContext.applicationId) {
     return (
       <>
-        <AdminHeader user={auth.state.user!} onLogout={auth.logout} />
+        <AdminHeader user={auth.state.user!} onLogout={auth.logout} title="乐扣低代码平台" />
         <div className="runtime-center runtime-center-with-header">
           <Result
             status="404"
@@ -294,9 +305,7 @@ export function App() {
         user={auth.state.user!}
         onLogout={auth.logout}
       >
-        <div className="runtime-center runtime-center-in-shell">
-          <div className="runtime-status">正在加载页面...</div>
-        </div>
+        <RuntimeSpin tip="页面加载中..." />
       </ApplicationRuntimeLayout>
     );
   }
@@ -332,7 +341,11 @@ export function App() {
         <h1 className="runtime-page-title">
           {loadState.page.name ?? loadState.application?.appName ?? '应用页面'}
         </h1>
-        <Suspense fallback={<div className="runtime-status">页面运行时加载中...</div>}>
+        <Suspense
+          fallback={
+            <RuntimeSpin tip="页面运行时加载中..." />
+          }
+        >
           <RuntimePageView
             schema={loadState.page}
             fetcher={runtimeFetch}

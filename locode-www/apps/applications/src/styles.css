@@ -1,8 +1,9 @@
 html,
 body,
 #root {
-  min-height: 100%;
+  height: 100%;
   margin: 0;
+  overflow: hidden;
 }
 
 body {
@@ -20,17 +21,31 @@ body {
 }
 
 .runtime-center-with-header {
-  min-height: calc(100vh - 56px);
-  margin-top: 56px;
+  min-height: calc(100vh - 52px);
+  margin-top: 52px;
 }
 
 .runtime-center-in-shell {
-  min-height: calc(100vh - 56px);
+  min-height: calc(100vh - 52px);
 }
 
 .runtime-status {
   color: #4b5563;
   font-size: 14px;
+}
+
+.runtime-spin {
+  display: block;
+  width: 100%;
+  min-height: 180px;
+}
+
+.runtime-spin-container {
+  min-height: 180px;
+}
+
+.runtime-spin .ant-spin {
+  max-height: none;
 }
 
 .runtime-error {
@@ -46,8 +61,16 @@ body {
 }
 
 .runtime-page-shell {
-  min-height: calc(100vh - 56px);
+  height: 100%;
+  min-height: 100%;
+  overflow: auto;
   background: #fff;
+}
+
+.runtime-page-shell .ant-app,
+.runtime-page-shell [data-shenbi-page-root] {
+  box-sizing: border-box;
+  min-height: 100%;
 }
 
 .runtime-page-title {
