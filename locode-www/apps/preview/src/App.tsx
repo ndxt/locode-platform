@@ -1226,8 +1226,8 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
     backendApplications: previewShellProps.backendApplications,
     locodeDatabaseHost: {
       ...(projectBootstrap.projectId ? { applicationId: projectBootstrap.projectId } : {}),
-      ...(auth.state.loginInfo?.topUnit || context.bootstrapTopUnit
-        ? { topUnit: auth.state.loginInfo?.topUnit ?? context.bootstrapTopUnit }
+      ...(previewShellProps.resolvedTopUnit
+        ? { topUnit: previewShellProps.resolvedTopUnit }
         : {}),
       ...(auth.state.user?.userCode ? { userCode: auth.state.user.userCode } : {}),
     },
