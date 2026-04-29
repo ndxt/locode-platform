@@ -204,6 +204,12 @@ export const developItems = {
       type: 'ModulePageSelect',
       property: { appInfo },
     },
+    {
+      key: 'orderInd',
+      label: '排序',
+      type: 'InputNumber',
+      property: { min: 0, precision: 0, style: { width: '100%' } },
+    },
     { key: 'requirementDesc', label: '描述', type: 'Textarea', property: { rows: 3 } },
   ],
   copyChunkItem: ({ code, name, title }) => [

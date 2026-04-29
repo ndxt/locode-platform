@@ -88,6 +88,7 @@ interface ModuleInfo {
   pageCode: string | undefined;
   moduleUrl: string | undefined;
   iconUri: string | undefined;
+  orderInd: number | undefined;
 }
 
 const client = new LocodeApiClient();
@@ -120,18 +121,34 @@ async function loadModules(applicationId: string): Promise<ModuleInfo[]> {
   const list = Array.isArray(data) ? data : [];
   return list
     .filter(isRecord)
-    .map((item) => ({
-      moduleId: String(item.moduleId ?? item.id ?? ''),
-      moduleName: String(item.moduleName ?? item.name ?? '未命名模块'),
-      moduleType:
-        typeof item.moduleType === 'string' && item.moduleType ? item.moduleType : undefined,
-      preModuleId:
-        typeof item.preModuleId === 'string' && item.preModuleId ? item.preModuleId : undefined,
-      pageCode: typeof item.pageCode === 'string' && item.pageCode ? item.pageCode : undefined,
-      moduleUrl: typeof item.moduleUrl === 'string' ? item.moduleUrl : undefined,
-      iconUri: typeof item.iconUri === 'string' && item.iconUri ? item.iconUri : undefined,
-    }))
-    .filter((item) => item.moduleId && item.moduleType === 'O');
+    .map((item) => {
+      const orderInd =
+        item.orderInd === null || item.orderInd === '' ? NaN : Number(item.orderInd);
+      return {
+        moduleId: String(item.moduleId ?? item.id ?? ''),
+        moduleName: String(item.moduleName ?? item.name ?? '未命名模块'),
+        moduleType:
+          typeof item.moduleType === 'string' && item.moduleType ? item.moduleType : undefined,
+        preModuleId:
+          typeof item.preModuleId === 'string' && item.preModuleId ? item.preModuleId : undefined,
+        pageCode: typeof item.pageCode === 'string' && item.pageCode ? item.pageCode : undefined,
+        moduleUrl: typeof item.moduleUrl === 'string' ? item.moduleUrl : undefined,
+        iconUri: typeof item.iconUri === 'string' && item.iconUri ? item.iconUri : undefined,
+        orderInd: Number.isFinite(orderInd) ? orderInd : undefined,
+      };
+    })
+    .filter((item) => item.moduleId && item.moduleType === 'O')
+    .sort(compareModuleOrder);
+}
+
+function compareModuleOrder(left: ModuleInfo, right: ModuleInfo): number {
+  if (left.orderInd !== undefined && right.orderInd !== undefined) {
+    return left.orderInd - right.orderInd;
+  }
+  if (left.orderInd !== undefined || right.orderInd !== undefined) {
+    return left.orderInd !== undefined ? -1 : 1;
+  }
+  return 0;
 }
 
 function renderMenuIcon(iconUri: string | undefined): ReactNode {

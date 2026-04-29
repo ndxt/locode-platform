@@ -123,7 +123,9 @@ function normalizeModuleInfo(payload: unknown): LocodeModuleInfo | null {
   if (!moduleId || !applicationId || !moduleName) {
     return null;
   }
-  const orderInd = typeof payload.orderInd === 'number' ? payload.orderInd : undefined;
+  const parsedOrderInd =
+    payload.orderInd === null || payload.orderInd === '' ? NaN : Number(payload.orderInd);
+  const orderInd = Number.isFinite(parsedOrderInd) ? parsedOrderInd : undefined;
   return {
     moduleId,
     applicationId,
@@ -134,6 +136,16 @@ function normalizeModuleInfo(payload: unknown): LocodeModuleInfo | null {
     ...(firstString(payload, ['topUnit']) ? { topUnit: firstString(payload, ['topUnit']) } : {}),
     raw: payload,
   };
+}
+
+function compareModuleOrder(left: LocodeModuleInfo, right: LocodeModuleInfo): number {
+  if (left.orderInd !== undefined && right.orderInd !== undefined) {
+    return left.orderInd - right.orderInd;
+  }
+  if (left.orderInd !== undefined || right.orderInd !== undefined) {
+    return left.orderInd !== undefined ? -1 : 1;
+  }
+  return 0;
 }
 
 export function getLocodeFileModuleId(applicationId: string): string {
@@ -193,7 +205,8 @@ export async function listLocodeModules(
   const payload = await client.request<unknown>(`/app/module/list/${input.applicationId}`);
   return extractList<unknown>(payload)
     .map((item) => normalizeModuleInfo(item))
-    .filter((item): item is LocodeModuleInfo => Boolean(item));
+    .filter((item): item is LocodeModuleInfo => Boolean(item))
+    .sort(compareModuleOrder);
 }
 
 export async function ensureLocodeFileModule(
