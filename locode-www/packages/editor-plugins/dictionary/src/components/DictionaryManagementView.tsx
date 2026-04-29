@@ -160,7 +160,7 @@ function getDetailParentKey(
   return siblingDetails.some((item) => item.dataCode === parentCode) ? parentCode : '';
 }
 
-function moveBeforeTarget(
+function moveByDragDirection(
   items: DictionaryDetail[],
   sourceIndex: number,
   targetIndex: number,
@@ -170,7 +170,7 @@ function moveBeforeTarget(
   if (!sourceItem) {
     return nextItems;
   }
-  const nextTargetIndex = sourceIndex < targetIndex ? targetIndex - 1 : targetIndex;
+  const nextTargetIndex = targetIndex;
   nextItems.splice(nextTargetIndex, 0, sourceItem);
   return nextItems;
 }
@@ -503,7 +503,7 @@ export function DictionaryManagementView() {
         return;
       }
 
-      const orderedSiblings = moveBeforeTarget(sortedSiblings, sourceIndex, targetIndex);
+      const orderedSiblings = moveByDragDirection(sortedSiblings, sourceIndex, targetIndex);
       const nextOrders = new Map(
         orderedSiblings.map((detail, index) => [detail.id, index + 1] as const),
       );

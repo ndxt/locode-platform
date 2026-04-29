@@ -193,6 +193,23 @@ describe('DictionaryManagementView', () => {
     expect(rowTexts[2]).toContain('WEEKEND');
   });
 
+  it('supports dragging a detail row to the last position', () => {
+    render(<DictionaryManagementView />);
+
+    const sourceRow = getDetailRowByText('WEEKEND');
+    const targetRow = getDetailRowByText('HOLIDAY');
+    const dataTransfer = createDragDataTransfer();
+
+    fireEvent.dragStart(sourceRow, { dataTransfer });
+    fireEvent.dragOver(targetRow, { dataTransfer });
+    fireEvent.drop(targetRow, { dataTransfer });
+
+    const rowTexts = getDetailRowTexts();
+    expect(rowTexts[0]).toContain('WORKDAY');
+    expect(rowTexts[1]).toContain('HOLIDAY');
+    expect(rowTexts[2]).toContain('WEEKEND');
+  });
+
   it('renders tree details with indentation and blocks deleting a parent detail', () => {
     render(<DictionaryManagementView />);
 
