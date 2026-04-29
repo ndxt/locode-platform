@@ -6,10 +6,13 @@ import {
   ChevronUp,
   Code,
   Database,
+  Download,
+  Eye,
   File,
   FileText,
   Filter,
   Folder,
+  FolderInput,
   FolderPlus,
   Grid,
   Home,
@@ -17,6 +20,7 @@ import {
   Info,
   List,
   MoreHorizontal,
+  Pencil,
   Plus,
   RefreshCw,
   Search,
@@ -60,15 +64,48 @@ type ResourceCategory = {
   id: string;
   label: string;
   icon: React.ElementType;
+  match: (item: ResourceItem) => boolean;
+};
+
+type ResourceAction = {
+  id: string;
+  label: string;
+  icon: React.ElementType;
+  tone?: 'default' | 'danger';
 };
 
 const categories: ResourceCategory[] = [
-  { id: 'all', label: '全部资源', icon: Plus },
-  { id: 'project', label: '项目文件', icon: Folder },
-  { id: 'images', label: '图片', icon: Image },
-  { id: 'datasets', label: '数据集', icon: Database },
-  { id: 'documents', label: '文档', icon: FileText },
-  { id: 'trash', label: '回收站', icon: Trash2 },
+  { id: 'all', label: '全部资源', icon: Plus, match: () => true },
+  {
+    id: 'project',
+    label: '项目文件',
+    icon: Folder,
+    match: (item) => item.location === '/项目文件',
+  },
+  { id: 'images', label: '图片', icon: Image, match: (item) => item.kind === 'image' },
+  {
+    id: 'datasets',
+    label: '数据集',
+    icon: Database,
+    match: (item) => item.kind === 'csv' || item.kind === 'xlsx',
+  },
+  {
+    id: 'documents',
+    label: '文档',
+    icon: FileText,
+    match: (item) => ['pdf', 'md', 'docx', 'txt'].includes(item.kind),
+  },
+  { id: 'trash', label: '回收站', icon: Trash2, match: () => false },
+];
+
+const defaultCategory = categories[0] as ResourceCategory;
+
+const resourceActions: ResourceAction[] = [
+  { id: 'preview', label: '预览', icon: Eye },
+  { id: 'download', label: '下载', icon: Download },
+  { id: 'rename', label: '重命名', icon: Pencil },
+  { id: 'move', label: '移动到', icon: FolderInput },
+  { id: 'delete', label: '删除', icon: Trash2, tone: 'danger' },
 ];
 
 const resources: ResourceItem[] = [
@@ -302,9 +339,63 @@ const resources: ResourceItem[] = [
 
 export function ResourcePanel() {
   const [viewMode, setViewMode] = React.useState<ResourceViewMode>('grid');
+  const [activeCategoryId, setActiveCategoryId] = React.useState('all');
+  const [openActionMenuId, setOpenActionMenuId] = React.useState<string | null>(null);
+  const [lastActionText, setLastActionText] = React.useState('就绪');
+  const activeCategory =
+    categories.find((category) => category.id === activeCategoryId) ?? defaultCategory;
+  const visibleResources = React.useMemo(
+    () => resources.filter((item) => activeCategory.match(item)),
+    [activeCategory],
+  );
+
+  React.useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setOpenActionMenuId(null);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, []);
+
+  const handleViewModeChange = React.useCallback((nextViewMode: ResourceViewMode) => {
+    setViewMode(nextViewMode);
+    setOpenActionMenuId(null);
+    setLastActionText(nextViewMode === 'grid' ? '已切换到网格视图' : '已切换到列表视图');
+  }, []);
+
+  const handleAction = React.useCallback((item: ResourceItem, action: ResourceAction) => {
+    setOpenActionMenuId(null);
+    setLastActionText(`${action.label}：${item.name}`);
+  }, []);
+
+  const handleCategoryChange = React.useCallback((category: ResourceCategory) => {
+    setActiveCategoryId(category.id);
+    setOpenActionMenuId(null);
+    setLastActionText(`已切换到${category.label}`);
+  }, []);
 
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-hidden bg-bg-panel text-text-primary">
+    <div
+      className="flex h-full min-h-0 flex-col overflow-hidden bg-bg-panel text-[12px] text-text-primary"
+      onClick={() => setOpenActionMenuId(null)}
+    >
+      <style>
+        {`
+          @keyframes resource-panel-fade {
+            from {
+              opacity: 0;
+              transform: translateY(2px);
+            }
+            to {
+              opacity: 1;
+              transform: translateY(0);
+            }
+          }
+        `}
+      </style>
       <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-border-ide px-3">
         <div className="flex shrink-0 items-center gap-2">
           <button className="inline-flex h-8 items-center gap-1.5 rounded bg-primary px-3 text-[12px] font-medium text-white shadow-sm hover:bg-primary/90">
@@ -317,7 +408,7 @@ export function ResourcePanel() {
           </button>
         </div>
 
-        <div className="hidden min-w-[220px] flex-1 items-center justify-center gap-2 text-[11px] text-text-secondary xl:flex">
+        <div className="hidden min-w-[220px] flex-1 items-center justify-center gap-2 text-[12px] text-text-secondary xl:flex">
           <Info size={14} />
           <span>支持拖拽上传文件，单个文件最大 2GB</span>
         </div>
@@ -333,6 +424,9 @@ export function ResourcePanel() {
               placeholder="搜索文件或文件夹"
             />
           </label>
+          <span className="hidden max-w-[160px] truncate text-text-secondary 2xl:inline">
+            {lastActionText}
+          </span>
           <IconTextButton icon={ArrowUpDown} label="排序" />
           <IconTextButton icon={Filter} label="筛选" />
           <IconTextButton icon={RefreshCw} label="刷新" />
@@ -341,13 +435,13 @@ export function ResourcePanel() {
               active={viewMode === 'grid'}
               icon={Grid}
               label="网格视图"
-              onClick={() => setViewMode('grid')}
+              onClick={() => handleViewModeChange('grid')}
             />
             <ViewToggleButton
               active={viewMode === 'list'}
               icon={List}
               label="列表视图"
-              onClick={() => setViewMode('list')}
+              onClick={() => handleViewModeChange('list')}
             />
           </div>
         </div>
@@ -362,7 +456,7 @@ export function ResourcePanel() {
           <nav className="flex flex-col gap-1">
             {categories.map((category) => {
               const Icon = category.icon;
-              const active = category.id === 'all';
+              const active = category.id === activeCategoryId;
               return (
                 <button
                   key={category.id}
@@ -371,6 +465,10 @@ export function ResourcePanel() {
                       ? 'bg-primary/10 font-medium text-primary'
                       : 'text-text-secondary hover:bg-text-primary/5 hover:text-text-primary'
                   }`}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    handleCategoryChange(category);
+                  }}
                 >
                   <Icon size={15} />
                   <span>{category.label}</span>
@@ -379,8 +477,8 @@ export function ResourcePanel() {
             })}
           </nav>
           <div className="mt-auto px-1 pb-1">
-            <div className="mb-1 text-[11px] font-medium">存储使用</div>
-            <div className="text-[11px] text-text-primary">2.45 GB / 10.00 GB</div>
+            <div className="mb-1 text-[12px] font-medium">存储使用</div>
+            <div className="text-[12px] text-text-primary">2.45 GB / 10.00 GB</div>
             <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-text-primary/10">
               <div className="h-full w-[24.5%] rounded-full bg-primary" />
             </div>
@@ -388,35 +486,90 @@ export function ResourcePanel() {
         </aside>
 
         <main className="min-w-0 flex-1 overflow-auto bg-bg-canvas px-3 py-2">
-          {viewMode === 'grid' ? <ResourceGrid /> : <ResourceList />}
+          <div
+            key={`${activeCategoryId}-${viewMode}`}
+            className="h-full min-h-0 animate-[resource-panel-fade_120ms_ease-out]"
+          >
+            {viewMode === 'grid' ? (
+              <ResourceGrid
+                items={visibleResources}
+                categoryLabel={activeCategory.label}
+                openActionMenuId={openActionMenuId}
+                onToggleActionMenu={setOpenActionMenuId}
+                onAction={handleAction}
+              />
+            ) : (
+              <ResourceList
+                items={visibleResources}
+                categoryLabel={activeCategory.label}
+                openActionMenuId={openActionMenuId}
+                onToggleActionMenu={setOpenActionMenuId}
+                onAction={handleAction}
+              />
+            )}
+          </div>
         </main>
       </div>
     </div>
   );
 }
 
-function ResourceGrid() {
+function ResourceGrid({
+  items,
+  categoryLabel,
+  openActionMenuId,
+  onToggleActionMenu,
+  onAction,
+}: {
+  items: ResourceItem[];
+  categoryLabel: string;
+  openActionMenuId: string | null;
+  onToggleActionMenu: (itemId: string | null) => void;
+  onAction: (item: ResourceItem, action: ResourceAction) => void;
+}) {
   return (
     <div className="flex min-h-full flex-col gap-2">
-      <div className="flex h-6 items-center gap-1.5 text-[11px] text-text-secondary">
+      <div className="flex h-6 items-center gap-1.5 text-[12px] text-text-secondary">
         <Home size={15} />
         <ChevronRight size={14} />
-        <span>全部资源</span>
+        <span>{categoryLabel}</span>
+        <span className="text-text-secondary/70">{items.length} 项</span>
       </div>
-      <div className="grid grid-cols-[repeat(auto-fill,minmax(150px,1fr))] gap-2">
-        {resources.map((item) => (
-          <ResourceCard key={item.id} item={item} />
+      <div className="grid grid-cols-[repeat(auto-fill,minmax(180px,1fr))] gap-2">
+        {items.map((item) => (
+          <ResourceCard
+            key={item.id}
+            item={item}
+            menuOpen={openActionMenuId === item.id}
+            onToggleActionMenu={onToggleActionMenu}
+            onAction={onAction}
+          />
         ))}
       </div>
+      {items.length === 0 ? <ResourceEmptyState categoryLabel={categoryLabel} /> : null}
     </div>
   );
 }
 
-function ResourceList() {
+function ResourceList({
+  items,
+  categoryLabel,
+  openActionMenuId,
+  onToggleActionMenu,
+  onAction,
+}: {
+  items: ResourceItem[];
+  categoryLabel: string;
+  openActionMenuId: string | null;
+  onToggleActionMenu: (itemId: string | null) => void;
+  onAction: (item: ResourceItem, action: ResourceAction) => void;
+}) {
   return (
     <div className="flex min-h-full flex-col gap-2">
-      <div className="text-[12px] text-text-secondary">共 28 项，已按最近更新排序</div>
-      <div className="min-w-[820px] overflow-hidden rounded border border-border-ide bg-bg-panel">
+      <div className="text-[12px] text-text-secondary">
+        {categoryLabel}，共 {items.length} 项，已按最近更新排序
+      </div>
+      <div className="min-w-[820px] rounded border border-border-ide bg-bg-panel">
         <div className="grid h-9 grid-cols-[minmax(260px,1.6fr)_minmax(120px,0.8fr)_minmax(100px,0.6fr)_minmax(150px,0.9fr)_minmax(160px,1fr)_44px] items-center border-b border-border-ide px-3 text-[12px] font-medium text-text-secondary">
           <div className="flex items-center gap-1">
             名称
@@ -428,10 +581,12 @@ function ResourceList() {
           <div>位置 / 标签</div>
           <div />
         </div>
-        {resources.slice(0, 16).map((item) => (
+        {items.slice(0, 16).map((item) => (
           <div
             key={item.id}
-            className="grid h-8 grid-cols-[minmax(260px,1.6fr)_minmax(120px,0.8fr)_minmax(100px,0.6fr)_minmax(150px,0.9fr)_minmax(160px,1fr)_44px] items-center border-b border-border-ide/80 px-3 text-[12px] last:border-b-0 hover:bg-text-primary/[0.03]"
+            className={`relative grid h-8 grid-cols-[minmax(260px,1.6fr)_minmax(120px,0.8fr)_minmax(100px,0.6fr)_minmax(150px,0.9fr)_minmax(160px,1fr)_44px] items-center border-b border-border-ide/80 px-3 text-[12px] last:border-b-0 hover:bg-text-primary/[0.03] ${
+              openActionMenuId === item.id ? 'bg-primary/5' : ''
+            }`}
           >
             <div className="flex min-w-0 items-center gap-3">
               <ResourceIcon item={item} compact />
@@ -441,36 +596,122 @@ function ResourceList() {
             <div className="truncate text-text-secondary">{item.size}</div>
             <div className="truncate text-text-secondary">{item.updatedAt}</div>
             <div className="truncate text-text-secondary">{item.location}</div>
-            <button className="ml-auto inline-flex h-7 w-7 items-center justify-center rounded text-text-secondary hover:bg-text-primary/5 hover:text-text-primary">
+            <button
+              className={`ml-auto inline-flex h-7 w-7 items-center justify-center rounded text-text-secondary hover:bg-text-primary/5 hover:text-text-primary ${
+                openActionMenuId === item.id ? 'bg-primary/10 text-primary' : ''
+              }`}
+              aria-expanded={openActionMenuId === item.id}
+              aria-label={`${item.name} 更多操作`}
+              title="更多操作"
+              onClick={(event) => {
+                event.stopPropagation();
+                onToggleActionMenu(openActionMenuId === item.id ? null : item.id);
+              }}
+            >
               <MoreHorizontal size={16} />
             </button>
+            {openActionMenuId === item.id ? (
+              <ResourceActionMenu item={item} onAction={onAction} align="right" />
+            ) : null}
           </div>
         ))}
       </div>
+      {items.length === 0 ? <ResourceEmptyState categoryLabel={categoryLabel} /> : null}
     </div>
   );
 }
 
-function ResourceCard({ item }: { item: ResourceItem }) {
+function ResourceEmptyState({ categoryLabel }: { categoryLabel: string }) {
   return (
-    <div className="group relative flex h-[64px] min-w-0 items-center gap-2 rounded border border-border-ide bg-bg-panel px-2.5 py-2 shadow-sm transition-colors hover:border-primary/30">
+    <div className="flex min-h-[120px] flex-col items-center justify-center rounded border border-dashed border-border-ide bg-bg-panel/70 text-[12px] text-text-secondary">
+      <Trash2 size={20} className="mb-2 text-text-secondary/70" />
+      <div>{categoryLabel}暂无资源</div>
+    </div>
+  );
+}
+
+function ResourceCard({
+  item,
+  menuOpen,
+  onToggleActionMenu,
+  onAction,
+}: {
+  item: ResourceItem;
+  menuOpen: boolean;
+  onToggleActionMenu: (itemId: string | null) => void;
+  onAction: (item: ResourceItem, action: ResourceAction) => void;
+}) {
+  return (
+    <div
+      className={`group relative flex h-[64px] min-w-0 items-center gap-2 rounded border bg-bg-panel px-2.5 py-2 shadow-sm transition-colors hover:border-primary/30 ${
+        menuOpen ? 'border-primary/50 ring-1 ring-primary/20' : 'border-border-ide'
+      }`}
+    >
       <ResourceIcon item={item} />
       <div className="min-w-0 flex-1">
         <div className="truncate text-[12px] font-semibold leading-4 text-text-primary">
           {item.name}
         </div>
-        <div className="mt-0.5 truncate text-[11px] leading-4 text-text-secondary">
+        <div className="mt-0.5 truncate text-[12px] leading-4 text-text-secondary">
           {item.kind === 'folder' ? `${item.count ?? 0} 项` : item.size}
         </div>
-        <div className="truncate text-[11px] leading-4 text-text-secondary">{item.updatedAt}</div>
+        <div className="whitespace-nowrap text-[12px] leading-4 text-text-secondary">
+          {item.updatedAt}
+        </div>
       </div>
       <button
-        className="absolute right-1.5 top-1.5 inline-flex h-5 w-5 items-center justify-center rounded text-text-secondary opacity-0 transition-opacity hover:bg-text-primary/5 hover:text-text-primary group-hover:opacity-100"
+        className={`absolute right-1.5 top-1.5 inline-flex h-5 w-5 items-center justify-center rounded transition-opacity hover:bg-text-primary/5 hover:text-text-primary group-hover:opacity-100 ${
+          menuOpen ? 'bg-primary/10 text-primary opacity-100' : 'text-text-secondary opacity-0'
+        }`}
         aria-label={`${item.name} 更多操作`}
+        aria-expanded={menuOpen}
         title="更多操作"
+        onClick={(event) => {
+          event.stopPropagation();
+          onToggleActionMenu(menuOpen ? null : item.id);
+        }}
       >
         <MoreHorizontal size={14} />
       </button>
+      {menuOpen ? <ResourceActionMenu item={item} onAction={onAction} align="right" /> : null}
+    </div>
+  );
+}
+
+function ResourceActionMenu({
+  item,
+  onAction,
+  align,
+}: {
+  item: ResourceItem;
+  onAction: (item: ResourceItem, action: ResourceAction) => void;
+  align: 'right';
+}) {
+  return (
+    <div
+      className={`absolute ${align === 'right' ? 'right-1.5' : 'left-1.5'} top-7 z-50 w-[108px] rounded border border-border-ide bg-bg-panel py-1 text-[12px] shadow-lg`}
+      role="menu"
+      onClick={(event) => event.stopPropagation()}
+    >
+      {resourceActions.map((action) => {
+        const Icon = action.icon;
+        const danger = action.tone === 'danger';
+        return (
+          <button
+            key={action.id}
+            className={`flex h-7 w-full items-center gap-2 px-2 text-left transition-colors ${
+              danger
+                ? 'text-red-500 hover:bg-red-500/10'
+                : 'text-text-primary hover:bg-text-primary/5'
+            }`}
+            role="menuitem"
+            onClick={() => onAction(item, action)}
+          >
+            <Icon size={14} />
+            <span>{action.label}</span>
+          </button>
+        );
+      })}
     </div>
   );
 }

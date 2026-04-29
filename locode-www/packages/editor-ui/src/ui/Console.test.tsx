@@ -95,7 +95,33 @@ describe('Console', () => {
     expect(screen.getByText('原始数据')).toBeInTheDocument();
 
     fireEvent.click(screen.getByLabelText('列表视图'));
-    expect(screen.getByText('共 28 项，已按最近更新排序')).toBeInTheDocument();
+    expect(screen.getByText(/全部资源，共 \d+ 项，已按最近更新排序/)).toBeInTheDocument();
     expect(screen.getByText('类型')).toBeInTheDocument();
+  });
+
+  it('文件资源页支持按资源类型切换', () => {
+    render(<Console activeFile={{ fileId: 'page-1', fileType: 'page', fileName: 'Page 1' }} />);
+
+    fireEvent.click(screen.getByText('文件资源'));
+    fireEvent.click(screen.getByRole('button', { name: '图片' }));
+
+    expect(screen.getByText('avatar.jpg')).toBeInTheDocument();
+    expect(screen.queryByText('原始数据')).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '回收站' }));
+    expect(screen.getByText('回收站暂无资源')).toBeInTheDocument();
+  });
+
+  it('文件资源页支持更多操作菜单', () => {
+    render(<Console activeFile={{ fileId: 'page-1', fileType: 'page', fileName: 'Page 1' }} />);
+
+    fireEvent.click(screen.getByText('文件资源'));
+    fireEvent.click(screen.getByLabelText('原始数据 更多操作'));
+
+    expect(screen.getByRole('menuitem', { name: '预览' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: '下载' })).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('menuitem', { name: '预览' }));
+    expect(screen.getByText('预览：原始数据')).toBeInTheDocument();
   });
 });
