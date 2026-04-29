@@ -108,6 +108,7 @@ export type MemberRow = AppPageRow & {
   userName?: string;
   creator?: string;
   roleCode?: string;
+  authDesc?: string;
 };
 
 export type RoleNode = {

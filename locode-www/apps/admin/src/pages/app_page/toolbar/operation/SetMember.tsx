@@ -24,6 +24,7 @@ export default function SetMember({ disabledOption = [], onOk }: SetMemberProps)
       topUnit: resolveUserInfo(userInfo).topUnit,
       groupId: appInfo.applicationId,
       userCode: formData.userCode,
+      roleCode: 'developer',
     });
     const payload = response?.data as { code?: number; message?: string } | undefined;
     if (payload?.code === 0) {
