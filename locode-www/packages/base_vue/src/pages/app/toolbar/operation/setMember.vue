@@ -46,6 +46,7 @@ const submit = async () => {
     topUnit: topUnit.value,
     groupId: props.appInfo?.applicationId,
     userCode: formData.userCode,
+    roleCode: 'developer',
   })
   loading.value = false
 
