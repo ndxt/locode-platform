@@ -297,6 +297,7 @@
     "output": "输出",
     "debug": "调试",
     "terminal": "终端",
+    "resources": "文件资源",
     "actions": "交互与逻辑配置",
     "gatewayExecution": "网关调试",
     "pageDebug": {

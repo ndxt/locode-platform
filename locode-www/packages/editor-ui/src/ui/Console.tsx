@@ -4,9 +4,10 @@ import { useExecutionStore } from '../store/executionStore';
 import { useDiagnosticStore } from '../store/diagnosticStore';
 import { ExecutionOutput } from './ExecutionOutput';
 import { PageDebugPanel } from './PageDebugPanel';
+import { ResourcePanel } from './ResourcePanel';
 import { i18n } from '@shenbi/i18n';
 
-type ConsoleTabId = 'problems' | 'output' | 'debug' | 'terminal';
+type ConsoleTabId = 'problems' | 'output' | 'debug' | 'terminal' | 'resources';
 
 export function Console({
   activeFile,
@@ -86,11 +87,24 @@ export function Console({
             active={activeTab === 'terminal'}
             onClick={() => setActiveTab('terminal')}
           />
+          <ConsoleTab
+            label={i18n.t('console.resources', {
+              ns: 'editorUi',
+              defaultValue: 'File Resources',
+            })}
+            active={activeTab === 'resources'}
+            onClick={() => setActiveTab('resources')}
+          />
         </div>
       </div>
       <div className="flex-1 overflow-hidden min-h-0 bg-bg-canvas">
         {activeTab === 'problems' ? (
-          <ProblemsPanel diagnostics={currentFileDiagnostics} hasActiveFile={Boolean(activeFile?.fileId)} />
+          <ProblemsPanel
+            diagnostics={currentFileDiagnostics}
+            hasActiveFile={Boolean(activeFile?.fileId)}
+          />
+        ) : activeTab === 'resources' ? (
+          <ResourcePanel />
         ) : activeTab === 'debug' ? (
           activeFile?.fileType === 'api' ? (
             <ExecutionOutput />
@@ -112,12 +126,23 @@ export function Console({
             <div className="flex gap-2">
               <span className="text-text-secondary">[21:05:22]</span>
               <span className="text-primary">INFO</span>
-              <span>{i18n.t('console.logs.engineStarted', { ns: 'editorUi', defaultValue: 'Shenbi Preview Engine started successfully.' })}</span>
+              <span>
+                {i18n.t('console.logs.engineStarted', {
+                  ns: 'editorUi',
+                  defaultValue: 'Shenbi Preview Engine started successfully.',
+                })}
+              </span>
             </div>
             <div className="flex gap-2">
               <span className="text-text-secondary">[21:05:23]</span>
               <span className="text-emerald-400">SUCCESS</span>
-              <span>{i18n.t('console.logs.pageLoaded', { ns: 'editorUi', name: 'demo_page', defaultValue: "Page 'demo_page' loaded." })}</span>
+              <span>
+                {i18n.t('console.logs.pageLoaded', {
+                  ns: 'editorUi',
+                  name: 'demo_page',
+                  defaultValue: "Page 'demo_page' loaded.",
+                })}
+              </span>
             </div>
           </div>
         )}
@@ -163,13 +188,17 @@ function ProblemsPanel({
             key={diagnostic.id}
             className="rounded border border-border-ide bg-bg-canvas p-2 text-[12px]"
           >
-            <div className="font-mono text-[11px] text-red-500">{diagnostic.level.toUpperCase()}</div>
+            <div className="font-mono text-[11px] text-red-500">
+              {diagnostic.level.toUpperCase()}
+            </div>
             <div className="mt-1 text-text-primary">
               {`${diagnostic.chain.reference} -> ${diagnostic.chain.scope} -> ${diagnostic.chain.page}`}
             </div>
             <div className="mt-1 text-text-secondary">{diagnostic.message}</div>
             {diagnostic.schemaPath ? (
-              <div className="mt-1 font-mono text-[11px] text-text-muted">{diagnostic.schemaPath}</div>
+              <div className="mt-1 font-mono text-[11px] text-text-muted">
+                {diagnostic.schemaPath}
+              </div>
             ) : null}
           </div>
         ))}

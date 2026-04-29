@@ -86,4 +86,16 @@ describe('Console', () => {
     expect(screen.getByText('setState key does not exist: loadingX')).toBeInTheDocument();
     expect(screen.getByText('methods.query.body[0].key')).toBeInTheDocument();
   });
+
+  it('文件资源页会展示资源视图并支持切换列表', () => {
+    render(<Console activeFile={{ fileId: 'page-1', fileType: 'page', fileName: 'Page 1' }} />);
+
+    fireEvent.click(screen.getByText('文件资源'));
+    expect(screen.getByText('上传文件')).toBeInTheDocument();
+    expect(screen.getByText('原始数据')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByLabelText('列表视图'));
+    expect(screen.getByText('共 28 项，已按最近更新排序')).toBeInTheDocument();
+    expect(screen.getByText('类型')).toBeInTheDocument();
+  });
 });

@@ -297,6 +297,7 @@
     "output": "Output",
     "debug": "Debug",
     "terminal": "Terminal",
+    "resources": "File Resources",
     "actions": "Actions & Logic",
     "gatewayExecution": "Gateway Debug",
     "pageDebug": {
