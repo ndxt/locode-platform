@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { lazy, Suspense, useMemo } from 'react';
 import type { PageSchema } from '@shenbi/schema';
 import type { LocodeShellContext } from '../../locode-shell/src/locode/context';
 import { useLocodeAuth } from '../../locode-shell/src/locode/auth';
@@ -9,6 +9,9 @@ import {
   loadLocodeRuntimePage,
 } from '../../locode-shell/src/locode/runtime-api';
 import type { LocodeApplicationDetail } from '../../locode-shell/src/locode/store';
+import { LoginPage } from './login/LoginPage';
+import { AdminLayout } from './admin/AdminLayout';
+import { useEffect, useState } from 'react';
 
 const RuntimePageView = lazy(() =>
   import('./runtime/RuntimePageView').then((module) => ({
@@ -21,11 +24,6 @@ interface RuntimeRouteContext {
   applicationId?: string;
   unit?: string;
   token?: string;
-}
-
-interface LoginFormValues {
-  username: string;
-  password: string;
 }
 
 interface PageLoadState {
@@ -66,61 +64,6 @@ function extractErrorMessage(error: unknown): string {
   return error instanceof Error && error.message ? error.message : '页面加载失败';
 }
 
-function LoginPanel(props: {
-  loading: boolean;
-  onLogin: (values: LoginFormValues) => Promise<void>;
-}) {
-  const [values, setValues] = useState<LoginFormValues>({ username: '', password: '' });
-  const [error, setError] = useState<string | null>(null);
-
-  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setError(null);
-    try {
-      await props.onLogin(values);
-    } catch (loginError) {
-      setError(extractErrorMessage(loginError));
-    }
-  };
-
-  return (
-    <div className="runtime-center">
-      <section className="runtime-login-card">
-        <h1 className="runtime-login-title">乐扣登录</h1>
-        <form className="runtime-login-form" onSubmit={handleSubmit}>
-          {error ? <div className="runtime-alert">{error}</div> : null}
-          <label className="runtime-field">
-            <span>账号</span>
-            <input
-              autoComplete="username"
-              required
-              value={values.username}
-              onChange={(event) =>
-                setValues((prev) => ({ ...prev, username: event.target.value }))
-              }
-            />
-          </label>
-          <label className="runtime-field">
-            <span>密码</span>
-            <input
-              autoComplete="current-password"
-              required
-              type="password"
-              value={values.password}
-              onChange={(event) =>
-                setValues((prev) => ({ ...prev, password: event.target.value }))
-              }
-            />
-          </label>
-          <button className="runtime-login-button" disabled={props.loading} type="submit">
-            {props.loading ? '登录中...' : '登录'}
-          </button>
-        </form>
-      </section>
-    </div>
-  );
-}
-
 export function App() {
   const routeContext = useMemo(() => parseRuntimeRouteContext(), []);
   const locodeContext = useMemo(() => toLocodeShellContext(routeContext), [routeContext]);
@@ -134,7 +77,6 @@ export function App() {
       return;
     }
     if (!routeContext.pageId) {
-      setLoadState({ loading: false, error: '缺少页面参数 pageId' });
       return;
     }
 
@@ -170,6 +112,7 @@ export function App() {
     };
   }, [auth.state.status, routeContext.applicationId, routeContext.pageId]);
 
+  // Checking auth
   if (auth.state.status === 'checking') {
     return (
       <div className="runtime-center">
@@ -178,14 +121,16 @@ export function App() {
     );
   }
 
+  // Not logged in — show Ant Design login page
   if (auth.state.status === 'unauthenticated') {
     return (
-      <LoginPanel
-        loading={false}
+      <LoginPage
+        loadCaptcha={auth.loadCaptcha}
         onLogin={async (values) => {
           const loggedIn = await auth.login({
             username: values.username,
             password: values.password,
+            checkCode: values.checkCode,
             mode: 'password',
           });
           if (!loggedIn) {
@@ -196,6 +141,17 @@ export function App() {
     );
   }
 
+  // Authenticated, no pageId — show admin home layout
+  if (!routeContext.pageId) {
+    return (
+      <AdminLayout
+        user={auth.state.user!}
+        onLogout={auth.logout}
+      />
+    );
+  }
+
+  // Authenticated, has pageId — show runtime page
   if (loadState.loading) {
     return (
       <div className="runtime-center">
