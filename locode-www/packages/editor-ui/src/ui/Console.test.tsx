@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from '@testing-library/react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Console } from './Console';
 import { useExecutionStore } from '../store/executionStore';
 import { usePageDebugStore } from '../store/pageDebugStore';
@@ -30,6 +30,10 @@ function resetStores() {
 describe('Console', () => {
   beforeEach(() => {
     resetStores();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
   });
 
   it('Debug 页在 page 文件下渲染页面调试视图', () => {
@@ -125,6 +129,66 @@ describe('Console', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '返回全部资源' }));
     expect(screen.getByText('原始数据')).toBeInTheDocument();
+  });
+
+  it('文件资源页支持新建文件夹', () => {
+    render(<Console activeFile={{ fileId: 'page-1', fileType: 'page', fileName: 'Page 1' }} />);
+
+    fireEvent.click(screen.getByText('文件资源'));
+    fireEvent.click(screen.getByRole('button', { name: '新建文件夹' }));
+    fireEvent.change(screen.getByLabelText('文件夹名称'), { target: { value: '交付材料' } });
+    fireEvent.click(screen.getByRole('button', { name: '确认' }));
+
+    expect(screen.getByText('交付材料')).toBeInTheDocument();
+    expect(screen.getByText('已新建文件夹：交付材料')).toBeInTheDocument();
+  });
+
+  it('文件资源页支持在当前文件夹中新建子文件夹', () => {
+    render(<Console activeFile={{ fileId: 'page-1', fileType: 'page', fileName: 'Page 1' }} />);
+
+    fireEvent.click(screen.getByText('文件资源'));
+    fireEvent.click(screen.getByText('素材库'));
+    fireEvent.click(screen.getByRole('button', { name: '新建文件夹' }));
+    fireEvent.change(screen.getByLabelText('文件夹名称'), { target: { value: '子素材' } });
+    fireEvent.click(screen.getByRole('button', { name: '确认' }));
+
+    expect(screen.getByText('子素材')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: '返回全部资源' }));
+    expect(screen.queryByText('子素材')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByText('素材库'));
+    expect(screen.getByText('子素材')).toBeInTheDocument();
+  });
+
+  it('文件资源页支持模拟上传等待并完成', () => {
+    vi.useFakeTimers();
+    render(<Console activeFile={{ fileId: 'page-1', fileType: 'page', fileName: 'Page 1' }} />);
+
+    fireEvent.click(screen.getByText('文件资源'));
+    fireEvent.change(screen.getByLabelText('上传文件输入'), {
+      target: {
+        files: [new File(['hello'], '资料.unknown', { type: 'text/plain' })],
+      },
+    });
+
+    expect(screen.getByText('资料.unknown')).toBeInTheDocument();
+    expect(screen.getByText('上传中 0%')).toBeInTheDocument();
+
+    act(() => {
+      vi.advanceTimersByTime(1200);
+    });
+
+    expect(screen.getByText('上传完成：资料.unknown')).toBeInTheDocument();
+    expect(screen.queryByText(/上传中/)).not.toBeInTheDocument();
+  });
+
+  it('文件资源页在回收站禁用上传和新建文件夹', () => {
+    render(<Console activeFile={{ fileId: 'page-1', fileType: 'page', fileName: 'Page 1' }} />);
+
+    fireEvent.click(screen.getByText('文件资源'));
+    fireEvent.click(screen.getByRole('button', { name: '回收站' }));
+
+    expect(screen.getByRole('button', { name: '上传文件' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: '新建文件夹' })).toBeDisabled();
   });
 
   it('文件资源页支持更多操作菜单', () => {

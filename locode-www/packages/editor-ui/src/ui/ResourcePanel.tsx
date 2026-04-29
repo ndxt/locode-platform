@@ -57,6 +57,9 @@ type ResourceItem = {
   updatedAt: string;
   location: string;
   deleted?: boolean;
+  uploading?: boolean;
+  uploadProgress?: number;
+  uploadStatus?: 'uploading' | 'done';
   count?: number;
   thumbnail?: 'dashboard' | 'avatar' | 'charts' | 'map';
 };
@@ -78,6 +81,7 @@ type ResourceAction = {
 };
 
 type ResourceDialogState =
+  | { type: 'create-folder' }
   | { type: 'rename'; item: ResourceItem }
   | { type: 'move'; item: ResourceItem }
   | { type: 'delete'; item: ResourceItem }
@@ -123,6 +127,16 @@ const resourceActions: ResourceAction[] = [
 ];
 
 const moveDestinations = ['/', '/项目文件', '/数据集', '/素材库', '/临时文件', '/分析结果'];
+
+const categoryDefaultLocations: Record<string, string> = {
+  all: '/',
+  project: '/项目文件',
+  images: '/素材库',
+  datasets: '/数据集',
+  documents: '/项目文件',
+};
+
+const uploadProgressStep = 15;
 
 const initialResources: ResourceItem[] = [
   {
@@ -361,11 +375,16 @@ export function ResourcePanel() {
   const [openActionMenuId, setOpenActionMenuId] = React.useState<string | null>(null);
   const [lastActionText, setLastActionText] = React.useState('就绪');
   const [dialogState, setDialogState] = React.useState<ResourceDialogState>(null);
+  const [folderNameDraft, setFolderNameDraft] = React.useState('');
   const [renameDraft, setRenameDraft] = React.useState('');
   const [moveTarget, setMoveTarget] = React.useState(moveDestinations[0] ?? '/');
+  const uploadInputRef = React.useRef<HTMLInputElement>(null);
+  const uploadTimersRef = React.useRef<Map<string, number>>(new Map());
+  const resourceSequenceRef = React.useRef(0);
   const activeCategory =
     categories.find((category) => category.id === activeCategoryId) ?? defaultCategory;
-  const currentFolderName = currentFolderPath?.replace(/^\//, '') ?? null;
+  const currentFolderName =
+    currentFolderPath === '/' ? '全部资源' : (currentFolderPath?.replace(/^\//, '') ?? null);
   const visibleResources = React.useMemo(
     () =>
       currentFolderPath
@@ -385,11 +404,48 @@ export function ResourcePanel() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, []);
 
+  React.useEffect(
+    () => () => {
+      uploadTimersRef.current.forEach((timerId) => window.clearInterval(timerId));
+      uploadTimersRef.current.clear();
+    },
+    [],
+  );
+
+  const getCurrentTargetLocation = React.useCallback(
+    () => currentFolderPath ?? categoryDefaultLocations[activeCategoryId] ?? '/',
+    [activeCategoryId, currentFolderPath],
+  );
+
+  const getNextResourceId = React.useCallback((prefix: string) => {
+    resourceSequenceRef.current += 1;
+    return `${prefix}-${resourceSequenceRef.current}`;
+  }, []);
+
   const handleViewModeChange = React.useCallback((nextViewMode: ResourceViewMode) => {
     setViewMode(nextViewMode);
     setOpenActionMenuId(null);
     setLastActionText(nextViewMode === 'grid' ? '已切换到网格视图' : '已切换到列表视图');
   }, []);
+
+  const handleOpenCreateFolderDialog = React.useCallback(() => {
+    if (activeCategoryId === 'trash') {
+      return;
+    }
+
+    const targetLocation = getCurrentTargetLocation();
+    setFolderNameDraft(getUniqueResourceName('新建文件夹', targetLocation, resourceItems));
+    setDialogState({ type: 'create-folder' });
+    setOpenActionMenuId(null);
+  }, [activeCategoryId, getCurrentTargetLocation, resourceItems]);
+
+  const handleUploadButtonClick = React.useCallback(() => {
+    if (activeCategoryId === 'trash') {
+      return;
+    }
+
+    uploadInputRef.current?.click();
+  }, [activeCategoryId]);
 
   const handleAction = React.useCallback((item: ResourceItem, action: ResourceAction) => {
     setOpenActionMenuId(null);
@@ -421,8 +477,43 @@ export function ResourcePanel() {
 
   const handleCloseDialog = React.useCallback(() => {
     setDialogState(null);
+    setFolderNameDraft('');
     setRenameDraft('');
   }, []);
+
+  const handleConfirmCreateFolder = React.useCallback(() => {
+    if (dialogState?.type !== 'create-folder') {
+      return;
+    }
+
+    const targetLocation = getCurrentTargetLocation();
+    const nextName = getUniqueResourceName(
+      folderNameDraft.trim() || '新建文件夹',
+      targetLocation,
+      resourceItems,
+    );
+    const nextFolder: ResourceItem = {
+      id: getNextResourceId('folder'),
+      name: nextName,
+      kind: 'folder',
+      typeLabel: '文件夹',
+      size: '-',
+      updatedAt: '刚刚',
+      location: targetLocation,
+      count: 0,
+    };
+
+    setResourceItems((current) => [nextFolder, ...current]);
+    setLastActionText(`已新建文件夹：${nextName}`);
+    handleCloseDialog();
+  }, [
+    dialogState,
+    folderNameDraft,
+    getCurrentTargetLocation,
+    getNextResourceId,
+    handleCloseDialog,
+    resourceItems,
+  ]);
 
   const handleConfirmRename = React.useCallback(() => {
     if (dialogState?.type !== 'rename') {
@@ -498,17 +589,123 @@ export function ResourcePanel() {
       return;
     }
 
-    setCurrentFolderPath(`/${item.name}`);
+    const nextPath = item.location === '/' ? `/${item.name}` : `${item.location}/${item.name}`;
+    setCurrentFolderPath(nextPath);
     setActiveCategoryId('all');
     setOpenActionMenuId(null);
     setLastActionText(`已进入文件夹：${item.name}`);
   }, []);
 
   const handleResetFolder = React.useCallback(() => {
-    setCurrentFolderPath(null);
+    setCurrentFolderPath('/');
     setOpenActionMenuId(null);
-    setLastActionText('已返回全部资源');
+    setLastActionText('已返回根目录');
   }, []);
+
+  const completeUpload = React.useCallback(
+    (uploadId: string, fileName: string, targetLocation: string, kind: ResourceKind) => {
+      const timerId = uploadTimersRef.current.get(uploadId);
+      if (timerId) {
+        window.clearInterval(timerId);
+        uploadTimersRef.current.delete(uploadId);
+      }
+
+      setResourceItems((current) =>
+        current.map((item) =>
+          item.id === uploadId
+            ? {
+                ...item,
+                uploading: false,
+                uploadProgress: 100,
+                uploadStatus: 'done',
+              }
+            : item,
+        ),
+      );
+
+      const uploadedItem = {
+        id: uploadId,
+        name: fileName,
+        kind,
+        typeLabel: getTypeLabelForKind(kind),
+        size: '',
+        updatedAt: '刚刚',
+        location: targetLocation,
+        uploadStatus: 'done' as const,
+      };
+      const visibleHere = currentFolderPath
+        ? targetLocation === currentFolderPath
+        : activeCategory.match(uploadedItem);
+      setLastActionText(
+        visibleHere ? `上传完成：${fileName}` : `上传完成，可在全部资源查看：${fileName}`,
+      );
+    },
+    [activeCategory, currentFolderPath],
+  );
+
+  const startUploadProgress = React.useCallback(
+    (uploadId: string, fileName: string, targetLocation: string, kind: ResourceKind) => {
+      let progress = 0;
+      const timerId = window.setInterval(() => {
+        progress = Math.min(100, progress + uploadProgressStep);
+        setResourceItems((current) =>
+          current.map((item) =>
+            item.id === uploadId && item.uploading
+              ? {
+                  ...item,
+                  uploadProgress: progress,
+                }
+              : item,
+          ),
+        );
+
+        if (progress >= 100) {
+          completeUpload(uploadId, fileName, targetLocation, kind);
+        }
+      }, 150);
+
+      uploadTimersRef.current.set(uploadId, timerId);
+    },
+    [completeUpload],
+  );
+
+  const handleUploadFiles = React.useCallback(
+    (event: React.ChangeEvent<HTMLInputElement>) => {
+      const files = Array.from(event.target.files ?? []);
+      event.target.value = '';
+      if (files.length === 0) {
+        return;
+      }
+
+      const targetLocation = getCurrentTargetLocation();
+      const uploadItems = files.map((file) => {
+        const kind = getResourceKindFromFileName(file.name);
+        return {
+          item: {
+            id: getNextResourceId('upload'),
+            name: file.name,
+            kind,
+            typeLabel: getTypeLabelForKind(kind),
+            size: formatFileSize(file.size),
+            updatedAt: '刚刚',
+            location: targetLocation,
+            uploading: true,
+            uploadProgress: 0,
+            uploadStatus: 'uploading' as const,
+          } satisfies ResourceItem,
+          kind,
+          fileName: file.name,
+        };
+      });
+
+      setResourceItems((current) => [...uploadItems.map(({ item }) => item), ...current]);
+      setLastActionText(`正在上传：${uploadItems[0]?.fileName ?? '文件'}`);
+      uploadItems.forEach(({ item, fileName, kind }) =>
+        startUploadProgress(item.id, fileName, targetLocation, kind),
+      );
+    },
+    [getCurrentTargetLocation, getNextResourceId, startUploadProgress],
+  );
 
   return (
     <div
@@ -531,11 +728,27 @@ export function ResourcePanel() {
       </style>
       <div className="flex h-11 shrink-0 items-center justify-between gap-2 border-b border-border-ide px-3">
         <div className="flex shrink-0 items-center gap-2">
-          <button className="inline-flex h-8 items-center gap-1.5 rounded bg-primary px-3 text-[12px] font-medium text-white shadow-sm hover:bg-primary/90">
+          <button
+            className="inline-flex h-8 items-center gap-1.5 rounded bg-primary px-3 text-[12px] font-medium text-white shadow-sm hover:bg-primary/90 disabled:cursor-not-allowed disabled:bg-primary/45"
+            disabled={activeCategoryId === 'trash'}
+            onClick={handleUploadButtonClick}
+          >
             <Upload size={14} />
             上传文件
           </button>
-          <button className="inline-flex h-8 items-center gap-1.5 rounded border border-border-ide bg-bg-panel px-3 text-[12px] text-text-primary hover:bg-text-primary/5">
+          <input
+            ref={uploadInputRef}
+            type="file"
+            multiple
+            className="hidden"
+            aria-label="上传文件输入"
+            onChange={handleUploadFiles}
+          />
+          <button
+            className="inline-flex h-8 items-center gap-1.5 rounded border border-border-ide bg-bg-panel px-3 text-[12px] text-text-primary hover:bg-text-primary/5 disabled:cursor-not-allowed disabled:text-text-secondary/45 disabled:hover:bg-bg-panel"
+            disabled={activeCategoryId === 'trash'}
+            onClick={handleOpenCreateFolderDialog}
+          >
             <FolderPlus size={14} />
             新建文件夹
           </button>
@@ -652,12 +865,19 @@ export function ResourcePanel() {
       {dialogState ? (
         <ResourceOperationDialog
           state={dialogState}
+          folderNameDraft={folderNameDraft}
           renameDraft={renameDraft}
           moveTarget={moveTarget}
-          moveOptions={moveDestinations.filter((target) => target !== dialogState.item.location)}
+          moveOptions={
+            dialogState.type === 'move'
+              ? moveDestinations.filter((target) => target !== dialogState.item.location)
+              : moveDestinations
+          }
+          onFolderNameDraftChange={setFolderNameDraft}
           onRenameDraftChange={setRenameDraft}
           onMoveTargetChange={setMoveTarget}
           onCancel={handleCloseDialog}
+          onConfirmCreateFolder={handleConfirmCreateFolder}
           onConfirmRename={handleConfirmRename}
           onConfirmMove={handleConfirmMove}
           onConfirmDelete={handleConfirmDelete}
@@ -766,13 +986,16 @@ function ResourceList({
               <span className="truncate font-medium text-text-primary">{item.name}</span>
             </div>
             <div className="truncate text-text-secondary">{item.typeLabel}</div>
-            <div className="truncate text-text-secondary">{item.size}</div>
+            <div className="truncate text-text-secondary">
+              {item.uploading ? `上传中 ${item.uploadProgress ?? 0}%` : item.size}
+            </div>
             <div className="truncate text-text-secondary">{item.updatedAt}</div>
             <div className="truncate text-text-secondary">{item.location}</div>
             <button
               className={`ml-auto inline-flex h-7 w-7 items-center justify-center rounded text-text-secondary hover:bg-text-primary/5 hover:text-text-primary ${
                 openActionMenuId === item.id ? 'bg-primary/10 text-primary' : ''
-              }`}
+              } disabled:cursor-not-allowed disabled:text-text-secondary/35`}
+              disabled={item.uploading}
               aria-expanded={openActionMenuId === item.id}
               aria-label={`${item.name} 更多操作`}
               title="更多操作"
@@ -785,6 +1008,14 @@ function ResourceList({
             </button>
             {openActionMenuId === item.id ? (
               <ResourceActionMenu item={item} onAction={onAction} align="right" />
+            ) : null}
+            {item.uploading ? (
+              <div className="absolute bottom-0 left-0 right-0 h-0.5 bg-primary/10">
+                <div
+                  className="h-full bg-primary transition-all"
+                  style={{ width: `${item.uploadProgress ?? 0}%` }}
+                />
+              </div>
             ) : null}
           </div>
         ))}
@@ -814,11 +1045,13 @@ function ResourceBreadcrumb({
   itemCount: number;
   onResetFolder: () => void;
 }) {
+  const showFolderTrail = Boolean(currentFolderPath && currentFolderPath !== '/');
+
   return (
     <div className="flex h-6 items-center gap-1.5 text-[12px] text-text-secondary">
       <Home size={15} />
       <ChevronRight size={14} />
-      {currentFolderPath ? (
+      {showFolderTrail ? (
         <>
           <button
             className="rounded px-1 text-text-secondary hover:bg-text-primary/5 hover:text-text-primary"
@@ -867,16 +1100,30 @@ function ResourceCard({
           {item.name}
         </div>
         <div className="mt-0.5 truncate text-[12px] leading-4 text-text-secondary">
-          {item.kind === 'folder' ? `${item.count ?? 0} 项` : item.size}
+          {item.uploading
+            ? `上传中 ${item.uploadProgress ?? 0}%`
+            : item.kind === 'folder'
+              ? `${item.count ?? 0} 项`
+              : item.size}
         </div>
-        <div className="whitespace-nowrap text-[12px] leading-4 text-text-secondary">
-          {item.updatedAt}
-        </div>
+        {item.uploading ? (
+          <div className="mt-1 h-1 overflow-hidden rounded-full bg-primary/10">
+            <div
+              className="h-full rounded-full bg-primary transition-all"
+              style={{ width: `${item.uploadProgress ?? 0}%` }}
+            />
+          </div>
+        ) : (
+          <div className="whitespace-nowrap text-[12px] leading-4 text-text-secondary">
+            {item.updatedAt}
+          </div>
+        )}
       </div>
       <button
         className={`absolute right-1.5 top-1.5 inline-flex h-5 w-5 items-center justify-center rounded transition-opacity hover:bg-text-primary/5 hover:text-text-primary group-hover:opacity-100 ${
           menuOpen ? 'bg-primary/10 text-primary opacity-100' : 'text-text-secondary opacity-0'
-        }`}
+        } disabled:cursor-not-allowed disabled:text-text-secondary/35`}
+        disabled={item.uploading}
         aria-label={`${item.name} 更多操作`}
         aria-expanded={menuOpen}
         title="更多操作"
@@ -936,38 +1183,59 @@ function ResourceActionMenu({
 
 function ResourceOperationDialog({
   state,
+  folderNameDraft,
   renameDraft,
   moveTarget,
   moveOptions,
+  onFolderNameDraftChange,
   onRenameDraftChange,
   onMoveTargetChange,
   onCancel,
+  onConfirmCreateFolder,
   onConfirmRename,
   onConfirmMove,
   onConfirmDelete,
 }: {
   state: Exclude<ResourceDialogState, null>;
+  folderNameDraft: string;
   renameDraft: string;
   moveTarget: string;
   moveOptions: string[];
+  onFolderNameDraftChange: (value: string) => void;
   onRenameDraftChange: (value: string) => void;
   onMoveTargetChange: (value: string) => void;
   onCancel: () => void;
+  onConfirmCreateFolder: () => void;
   onConfirmRename: () => void;
   onConfirmMove: () => void;
   onConfirmDelete: () => void;
 }) {
+  const isCreateFolder = state.type === 'create-folder';
   const isRename = state.type === 'rename';
   const isMove = state.type === 'move';
   const isDelete = state.type === 'delete';
-  const title = isRename ? '重命名资源' : isMove ? '移动资源' : '删除资源';
+  const title = isCreateFolder
+    ? '新建文件夹'
+    : isRename
+      ? '重命名资源'
+      : isMove
+        ? '移动资源'
+        : '删除资源';
   const confirmText = isDelete ? '删除' : '确认';
-  const confirmDisabled = isRename ? renameDraft.trim().length === 0 : false;
+  const confirmDisabled = isCreateFolder
+    ? folderNameDraft.trim().length === 0
+    : isRename
+      ? renameDraft.trim().length === 0
+      : false;
   const confirmClass = isDelete
     ? 'bg-red-500 text-white hover:bg-red-600 disabled:bg-red-500/45'
     : 'bg-primary text-white hover:bg-primary/90 disabled:bg-primary/45';
 
   const handleConfirm = () => {
+    if (isCreateFolder) {
+      onConfirmCreateFolder();
+      return;
+    }
     if (isRename) {
       onConfirmRename();
       return;
@@ -1005,6 +1273,19 @@ function ResourceOperationDialog({
           </button>
         </div>
 
+        {isCreateFolder ? (
+          <label className="block">
+            <span className="mb-1 block text-text-secondary">文件夹名称</span>
+            <input
+              className="h-8 w-full rounded border border-border-ide bg-bg-panel px-2 text-[12px] outline-none focus:border-primary"
+              value={folderNameDraft}
+              aria-label="文件夹名称"
+              onChange={(event) => onFolderNameDraftChange(event.target.value)}
+              autoFocus
+            />
+          </label>
+        ) : null}
+
         {isRename ? (
           <label className="block">
             <span className="mb-1 block text-text-secondary">资源名称</span>
@@ -1038,7 +1319,10 @@ function ResourceOperationDialog({
 
         {isDelete ? (
           <div className="leading-5 text-text-secondary">
-            确认删除“<span className="text-text-primary">{state.item.name}</span>
+            确认删除“
+            <span className="text-text-primary">
+              {state.type === 'delete' ? state.item.name : ''}
+            </span>
             ”？删除后可在回收站查看。
           </div>
         ) : null}
@@ -1189,6 +1473,123 @@ function getFileIconStyle(kind: ResourceKind): {
     default:
       return { icon: File, color: 'border-border-ide text-text-secondary', badge: 'FILE' };
   }
+}
+
+function getResourceKindFromFileName(fileName: string): ResourceKind {
+  const extension = fileName.split('.').pop()?.toLowerCase() ?? '';
+  switch (extension) {
+    case 'pdf':
+      return 'pdf';
+    case 'csv':
+      return 'csv';
+    case 'xls':
+    case 'xlsx':
+      return 'xlsx';
+    case 'png':
+    case 'jpg':
+    case 'jpeg':
+    case 'gif':
+    case 'webp':
+      return 'image';
+    case 'json':
+      return 'json';
+    case 'md':
+      return 'md';
+    case 'drawio':
+      return 'drawio';
+    case 'ts':
+    case 'tsx':
+      return 'ts';
+    case 'doc':
+    case 'docx':
+      return 'docx';
+    case 'log':
+      return 'log';
+    case 'zip':
+      return 'zip';
+    case 'py':
+      return 'py';
+    case 'sql':
+      return 'sql';
+    case 'pbix':
+      return 'pbix';
+    case 'sketch':
+      return 'sketch';
+    case 'txt':
+    default:
+      return 'txt';
+  }
+}
+
+function getTypeLabelForKind(kind: ResourceKind): string {
+  switch (kind) {
+    case 'folder':
+      return '文件夹';
+    case 'pdf':
+      return 'PDF 文档';
+    case 'csv':
+      return 'CSV 文件';
+    case 'image':
+      return '图片';
+    case 'json':
+      return 'JSON 文件';
+    case 'md':
+      return 'MD 文档';
+    case 'xlsx':
+      return 'XLSX 表格';
+    case 'drawio':
+      return 'DRAWIO 图表';
+    case 'ts':
+      return 'TS 文件';
+    case 'docx':
+      return 'DOCX 文档';
+    case 'log':
+      return 'LOG 文件';
+    case 'zip':
+      return 'ZIP 压缩包';
+    case 'py':
+      return 'PY 文件';
+    case 'sql':
+      return 'SQL 文件';
+    case 'pbix':
+      return 'PBIX 报表';
+    case 'sketch':
+      return 'SKETCH 文件';
+    case 'txt':
+    default:
+      return 'TXT 文件';
+  }
+}
+
+function formatFileSize(size: number): string {
+  if (size < 1024) {
+    return `${size} B`;
+  }
+  if (size < 1024 * 1024) {
+    return `${(size / 1024).toFixed(size < 10 * 1024 ? 2 : 0)} KB`;
+  }
+  return `${(size / 1024 / 1024).toFixed(2)} MB`;
+}
+
+function getUniqueResourceName(baseName: string, location: string, resources: ResourceItem[]) {
+  const normalizedBaseName = baseName.trim() || '新建文件夹';
+  const existingNames = new Set(
+    resources
+      .filter((item) => !item.deleted && item.location === location)
+      .map((item) => item.name),
+  );
+
+  if (!existingNames.has(normalizedBaseName)) {
+    return normalizedBaseName;
+  }
+
+  let index = 2;
+  let nextName = `${normalizedBaseName} ${index}`;
+  while (existingNames.has(nextName)) {
+    index += 1;
+    nextName = `${normalizedBaseName} ${index}`;
+  }
+  return nextName;
 }
 
 function IconTextButton({ icon: Icon, label }: { icon: React.ElementType; label: string }) {
