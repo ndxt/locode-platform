@@ -5,6 +5,7 @@ export * from './action';
 export * from './action-contract';
 export * from './node';
 export * from './page';
+export * from './page-root';
 export * from './datasource';
 export * from './contract';
 export * from './create-schema-node';

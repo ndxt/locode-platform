@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { PageSchema } from '@shenbi/schema';
+import { createRootContainerPageSchema, type PageSchema } from '@shenbi/schema';
 import { createEditor } from './create-editor';
 import type { FileContent, FileMetadata, FileStorageAdapter } from './adapters/file-storage';
 import type { VirtualFileSystemAdapter } from './adapters/virtual-fs';
@@ -466,7 +466,9 @@ describe('createEditor', () => {
       kind: 'workbench',
     });
     expect(editor.state.getCurrentFileId()).toBeUndefined();
-    expect(editor.state.getSchema()).toEqual({ id: 'page', name: 'page', body: [] });
+    expect(editor.state.getSchema()).toEqual(
+      createRootContainerPageSchema({ id: 'page', name: 'page' }),
+    );
     await expect(editor.commands.execute('tab.save')).resolves.toEqual({ saved: false });
   });
 
@@ -869,7 +871,9 @@ describe('createEditor', () => {
     });
 
     expect(editor.state.getCurrentFileId()).toBe('demo');
-    expect(editor.state.getSchema()).toEqual(createSchema('page'));
+    expect(editor.state.getSchema()).toEqual(
+      createRootContainerPageSchema({ id: 'page', name: 'page' }),
+    );
     expect(tabManager.getTab('demo')?.isDirty).toBe(true);
   });
 
@@ -893,7 +897,9 @@ describe('createEditor', () => {
     await editor.commands.execute('tab.open', { fileId: apiNode.id });
 
     expect(editor.state.getCurrentFileId()).toBe(apiNode.id);
-    expect(editor.state.getSchema()).toEqual(createSchema('page'));
+    expect(editor.state.getSchema()).toEqual(
+      createRootContainerPageSchema({ id: 'page', name: 'page' }),
+    );
   });
 
   it('restores tab manager snapshots in order', () => {

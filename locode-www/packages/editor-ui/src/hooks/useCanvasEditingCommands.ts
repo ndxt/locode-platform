@@ -1,4 +1,12 @@
-import { useCallback, useMemo, useState, type Dispatch, type SetStateAction } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type Dispatch,
+  type SetStateAction,
+} from 'react';
 import {
   buildEditorTree,
   canSchemaNodeAcceptCanvasChildren,
@@ -19,6 +27,7 @@ import {
   patchSchemaNodeStyle,
   removeSchemaNode,
   resolveCanvasDropPosition,
+  isCanvasRootLevelTreeId,
 } from '@shenbi/editor-core';
 import { createSchemaNodeFromContract, getBuiltinContract, type PageSchema } from '@shenbi/schema';
 import type { SchemaNode } from '@shenbi/schema';
@@ -152,6 +161,20 @@ export function useCanvasEditingCommands({
     getDefaultSelectedNodeId,
     getTreeIdBySchemaNodeId,
   });
+  const pendingMovedSchemaNodeSelectionRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    const schemaNodeId = pendingMovedSchemaNodeSelectionRef.current;
+    if (!schemaNodeId) {
+      return;
+    }
+    const nextTreeId = getTreeIdBySchemaNodeId(activeSchema, schemaNodeId);
+    if (!nextTreeId) {
+      return;
+    }
+    pendingMovedSchemaNodeSelectionRef.current = null;
+    selectTreeNode(nextTreeId);
+  }, [activeSchema, selectTreeNode]);
 
   const selectedNode = useMemo(
     () => getSchemaNodeByTreeId(activeSchema, selectedNodeId),
@@ -455,7 +478,7 @@ export function useCanvasEditingCommands({
 
   const moveSelectedNode = useCallback(
     (direction: -1 | 1) => {
-      if (!selectedNodeId || notifyCommandLocked()) {
+      if (!selectedNodeId || !selectedNode || notifyCommandLocked()) {
         return;
       }
       const position = getTreeArrayPosition(selectedNodeId);
@@ -471,8 +494,11 @@ export function useCanvasEditingCommands({
         ...(position.targetParentTreeId ? { targetParentTreeId: position.targetParentTreeId } : {}),
         index: nextIndex,
       });
+      if (selectedNode.id) {
+        pendingMovedSchemaNodeSelectionRef.current = selectedNode.id;
+      }
     },
-    [executeSchemaCommand, notifyCommandLocked, selectedNodeId],
+    [executeSchemaCommand, notifyCommandLocked, selectedNode, selectedNodeId],
   );
 
   const handleCanvasInsertComponent = useCallback(
@@ -484,7 +510,10 @@ export function useCanvasEditingCommands({
 
   const handleCanvasMoveSelectedNode = useCallback(
     (target: CanvasDropTarget) => {
-      if (!selectedNodeId || notifyCommandLocked()) {
+      if (!selectedNodeId || !selectedNode || notifyCommandLocked()) {
+        return;
+      }
+      if (target.placement === 'root' && isCanvasRootLevelTreeId(activeSchema, selectedNodeId)) {
         return;
       }
       if (target.targetNodeSchemaId) {
@@ -508,8 +537,11 @@ export function useCanvasEditingCommands({
         ...(position.parentTreeId ? { targetParentTreeId: position.parentTreeId } : {}),
         index: position.index,
       });
+      if (selectedNode.id) {
+        pendingMovedSchemaNodeSelectionRef.current = selectedNode.id;
+      }
     },
-    [activeSchema, executeSchemaCommand, notifyCommandLocked, selectedNodeId],
+    [activeSchema, executeSchemaCommand, notifyCommandLocked, selectedNode, selectedNodeId],
   );
 
   const canCanvasDropInsideNode = useCallback(

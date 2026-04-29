@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createEditor } from '@shenbi/editor-core';
 import type { PluginPersistenceService } from '@shenbi/editor-plugin-api';
-import type { PageSchema } from '@shenbi/schema';
+import { createRootContainerPageSchema, type PageSchema } from '@shenbi/schema';
 import type { LoopSessionState, ProjectPlan, ReActStep, RunAttachmentInput, RunRequest } from '../ai/api-types';
 import { aiClient } from '../ai/sse-client';
 import type { EditorAIBridge } from '../ai/editor-ai-bridge';
@@ -623,11 +623,10 @@ export function useAgentLoop(
     const parentSignal = abortControllerRef.current?.signal;
     const timeoutController = createIdleTimeoutSignal(parentSignal);
     let fileId = await ensureUniqueFileId(input.fileId ?? input.pageId);
-    const initialSchema: PageSchema = {
+    const initialSchema: PageSchema = createRootContainerPageSchema({
       id: fileId,
       name: input.pageName,
-      body: [],
-    };
+    });
     updatePage(page.pageId, (current) => ({
       ...(() => {
         const { error: _error, ...rest } = current;

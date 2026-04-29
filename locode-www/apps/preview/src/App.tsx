@@ -3,6 +3,7 @@ import * as antd from 'antd';
 import { builtinContracts, type PageSchema } from '@shenbi/schema';
 import {
   IndexedDBFileSystemAdapter,
+  type FileTabState,
   PageDocumentProvider,
   TabManager,
   createEditor,
@@ -72,7 +73,7 @@ import { createPreviewServiceContainer } from './services';
 import type { LocodeShellContext } from '../../locode-shell/src/locode/context';
 import { parseLocodeShellContext } from '../../locode-shell/src/locode/context';
 import type { LocodeApplicationListItem } from '../../locode-shell/src/locode/application';
-import { LocodeApiClient } from '../../locode-shell/src/locode/client';
+import { getAccessToken, LocodeApiClient } from '../../locode-shell/src/locode/client';
 import {
   createLocodeDatabaseResourceApi,
   type LocodeDatabaseResourceApi,
@@ -99,6 +100,46 @@ import {
 import { useLocodePreviewHost } from '../../locode-shell/src/locode/useLocodePreviewHost';
 
 export { canSchemaNodeAcceptCanvasChildren, resolveCanvasDropPosition };
+
+type ImportMetaWithOptionalEnv = ImportMeta & {
+  env?: {
+    DEV?: boolean;
+  };
+};
+
+function resolveApplicationsRuntimeUrl(): URL {
+  const url = new URL(window.location.href);
+  const isLocalDev =
+    (import.meta as ImportMetaWithOptionalEnv).env?.DEV === true &&
+    (url.hostname === 'localhost' || url.hostname === '127.0.0.1');
+
+  if (isLocalDev) {
+    url.port = '5175';
+    url.pathname = '/applications/';
+  } else {
+    url.pathname = '/locode/applications/';
+  }
+
+  url.search = '';
+  url.hash = '';
+  return url;
+}
+
+function buildApplicationsRuntimePageUrl(input: {
+  pageId: string;
+  token?: string | undefined;
+  unit?: string | undefined;
+}): string {
+  const url = resolveApplicationsRuntimeUrl();
+  url.searchParams.set('pageId', input.pageId);
+  if (input.token) {
+    url.searchParams.set('token', input.token);
+  }
+  if (input.unit) {
+    url.searchParams.set('unit', input.unit);
+  }
+  return url.toString();
+}
 
 export interface PreviewShellAppProps {
   workspaceId?: string;
@@ -520,6 +561,27 @@ export function PreviewShellApp({
     anchor.remove();
     window.URL.revokeObjectURL(downloadUrl);
   }, [activeDocumentTab, activeSchema, fileEditor.sessions, shellSchemaName]);
+
+  const handleOpenRuntimePage = useCallback(
+    (file: FileTabState) => {
+      if (file.fileType !== 'page') {
+        void antd.message.warning('只有页面文件可以打开运行时');
+        return;
+      }
+
+      const token = getAccessToken();
+      const runtimeUrl = buildApplicationsRuntimePageUrl({
+        pageId: file.fileId,
+        ...(token ? { token } : {}),
+        ...(locodeDatabaseHost?.topUnit ? { unit: locodeDatabaseHost.topUnit } : {}),
+      });
+      const opened = window.open(runtimeUrl, '_blank');
+      if (!opened) {
+        void antd.message.warning('浏览器阻止了新窗口，请允许弹出窗口后重试');
+      }
+    },
+    [locodeDatabaseHost?.topUnit],
+  );
 
   const gatewayLoader = useCallback(
     async (gatewayFileId: string) => {
@@ -980,6 +1042,7 @@ export function PreviewShellApp({
         onCloseAllTabs={workspaceState.handleCloseAllTabs}
         onCloseSavedTabs={workspaceState.handleCloseSavedTabs}
         onMoveTab={workspaceState.handleMoveTab}
+        onOpenRuntimePage={handleOpenRuntimePage}
         onCanvasDocumentDirtyChange={useCallback(
           (fileId: string, dirty: boolean) => {
             void fileEditor.commands.execute('tab.syncState', { fileId, isDirty: dirty });
@@ -1163,7 +1226,9 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
     backendApplications: previewShellProps.backendApplications,
     locodeDatabaseHost: {
       ...(projectBootstrap.projectId ? { applicationId: projectBootstrap.projectId } : {}),
-      ...(auth.state.loginInfo?.topUnit ? { topUnit: auth.state.loginInfo.topUnit } : {}),
+      ...(auth.state.loginInfo?.topUnit || context.bootstrapTopUnit
+        ? { topUnit: auth.state.loginInfo?.topUnit ?? context.bootstrapTopUnit }
+        : {}),
       ...(auth.state.user?.userCode ? { userCode: auth.state.user.userCode } : {}),
     },
   } satisfies PreviewShellAppProps;

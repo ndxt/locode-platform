@@ -1,4 +1,9 @@
-import type { ComponentContract, PageSchema, SchemaNode } from '@shenbi/schema';
+import {
+  createRootContainerPageSchema,
+  type ComponentContract,
+  type PageSchema,
+  type SchemaNode,
+} from '@shenbi/schema';
 import {
   getPluginCommandAccess,
   getPluginDocumentAccess,
@@ -129,7 +134,7 @@ export function createEditorAIBridgeFromPluginContext(
     } else if (lastReplacedSchema && hasBody(lastReplacedSchema)) {
       schema = lastReplacedSchema;
     } else {
-      schema = hostSchema ?? { id: 'plugin-empty-page', body: [] };
+      schema = hostSchema ?? createRootContainerPageSchema({ id: 'plugin-empty-page' });
     }
 
     return {
@@ -181,7 +186,9 @@ export function createEditorAIBridgeFromPluginContext(
           const name = typeof commandArgs?.name === 'string' ? commandArgs.name : '';
           const fileType = typeof commandArgs?.fileType === 'string' ? commandArgs.fileType : 'page';
           const parentId = typeof commandArgs?.parentId === 'string' ? commandArgs.parentId : undefined;
-          const content = isRecord(commandArgs?.content) ? commandArgs.content : { id: 'page', name, body: [] };
+          const content = isRecord(commandArgs?.content)
+            ? commandArgs.content
+            : (createRootContainerPageSchema({ id: 'page', name }) as unknown as Record<string, unknown>);
           const fileId = await filesystem.createFile(name, fileType, content, parentId);
           return { success: true, data: { id: fileId } };
         }

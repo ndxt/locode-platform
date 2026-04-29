@@ -1,0 +1,213 @@
+import { forwardRef, lazy, type ComponentType, type LazyExoticComponent } from 'react';
+import AntdApp from 'antd/es/app';
+import ConfigProvider from 'antd/es/config-provider';
+import Form from 'antd/es/form';
+import message from 'antd/es/message';
+import notification from 'antd/es/notification';
+import type { PageSchema, SchemaNode } from '@shenbi/schema';
+import { Container, createResolver, PageEmbed } from '@shenbi/engine';
+
+export { AntdApp, ConfigProvider, Form, message, notification };
+
+type LazyComponent = LazyExoticComponent<ComponentType<any>>;
+type RuntimeComponent = ComponentType<any> | LazyComponent;
+type RuntimeComponentMap = Record<string, RuntimeComponent>;
+
+const noMotionTheme = { token: { motion: false } };
+
+export { noMotionTheme };
+
+function lazyDefault(loader: () => Promise<{ default: ComponentType<any> }>): LazyComponent {
+  return lazy(loader);
+}
+
+const LazySelect = lazyDefault(() => import('antd/es/select'));
+
+const lazyAntdComponents: RuntimeComponentMap = {
+  Alert: lazyDefault(() => import('antd/es/alert')),
+  Anchor: lazyDefault(() => import('antd/es/anchor')),
+  Avatar: lazyDefault(() => import('antd/es/avatar')),
+  Badge: lazyDefault(() => import('antd/es/badge')),
+  Breadcrumb: lazyDefault(() => import('antd/es/breadcrumb')),
+  Button: lazyDefault(() => import('antd/es/button')),
+  Calendar: lazyDefault(() => import('antd/es/calendar')),
+  Card: lazyDefault(() => import('antd/es/card')),
+  Carousel: lazyDefault(() => import('antd/es/carousel')),
+  Cascader: lazyDefault(() => import('antd/es/cascader')),
+  Checkbox: lazyDefault(() => import('antd/es/checkbox')),
+  Col: lazyDefault(() => import('antd/es/col')),
+  Collapse: lazyDefault(() => import('antd/es/collapse')),
+  ColorPicker: lazyDefault(() => import('antd/es/color-picker')),
+  DatePicker: lazyDefault(() => import('antd/es/date-picker')),
+  Descriptions: lazyDefault(() => import('antd/es/descriptions')),
+  Divider: lazyDefault(() => import('antd/es/divider')),
+  Drawer: lazyDefault(() => import('antd/es/drawer')),
+  Dropdown: lazyDefault(() => import('antd/es/dropdown')),
+  Empty: lazyDefault(() => import('antd/es/empty')),
+  Flex: lazyDefault(() => import('antd/es/flex')),
+  FloatButton: lazyDefault(() => import('antd/es/float-button')),
+  Image: lazyDefault(() => import('antd/es/image')),
+  Input: lazyDefault(() => import('antd/es/input')),
+  InputNumber: lazyDefault(() => import('antd/es/input-number')),
+  Layout: lazyDefault(() => import('antd/es/layout')),
+  List: lazyDefault(() => import('antd/es/list')),
+  Mentions: lazyDefault(() => import('antd/es/mentions')),
+  Menu: lazyDefault(() => import('antd/es/menu')),
+  Modal: lazyDefault(() => import('antd/es/modal')),
+  Pagination: lazyDefault(() => import('antd/es/pagination')),
+  Popconfirm: lazyDefault(() => import('antd/es/popconfirm')),
+  Popover: lazyDefault(() => import('antd/es/popover')),
+  Progress: lazyDefault(() => import('antd/es/progress')),
+  QRCode: lazyDefault(() => import('antd/es/qr-code')),
+  Radio: lazyDefault(() => import('antd/es/radio')),
+  Rate: lazyDefault(() => import('antd/es/rate')),
+  Result: lazyDefault(() => import('antd/es/result')),
+  Row: lazyDefault(() => import('antd/es/row')),
+  Segmented: lazyDefault(() => import('antd/es/segmented')),
+  Skeleton: lazyDefault(() => import('antd/es/skeleton')),
+  Slider: lazyDefault(() => import('antd/es/slider')),
+  Space: lazyDefault(() => import('antd/es/space')),
+  Splitter: lazyDefault(() => import('antd/es/splitter')),
+  Spin: lazyDefault(() => import('antd/es/spin')),
+  Statistic: lazyDefault(() => import('antd/es/statistic')),
+  Steps: lazyDefault(() => import('antd/es/steps')),
+  Switch: lazyDefault(() => import('antd/es/switch')),
+  Table: lazyDefault(() => import('antd/es/table')),
+  Tabs: lazyDefault(() => import('antd/es/tabs')),
+  Tag: lazyDefault(() => import('antd/es/tag')),
+  TimePicker: lazyDefault(() => import('antd/es/time-picker')),
+  Timeline: lazyDefault(() => import('antd/es/timeline')),
+  Tooltip: lazyDefault(() => import('antd/es/tooltip')),
+  Transfer: lazyDefault(() => import('antd/es/transfer')),
+  Tree: lazyDefault(() => import('antd/es/tree')),
+  TreeSelect: lazyDefault(() => import('antd/es/tree-select')),
+  Typography: lazyDefault(() => import('antd/es/typography')),
+  Upload: lazyDefault(() => import('antd/es/upload')),
+  Watermark: lazyDefault(() => import('antd/es/watermark')),
+};
+
+const compoundLazyComponents: RuntimeComponentMap = {
+  'Input.Password': lazyDefault(() => import('antd/es/input/Password')),
+  'Input.Search': lazyDefault(() => import('antd/es/input/Search')),
+  'Input.TextArea': lazyDefault(() => import('antd/es/input/TextArea')),
+  'Layout.Content': lazyDefault(() =>
+    import('antd/es/layout/layout').then((module) => ({ default: module.Content })),
+  ),
+  'Layout.Footer': lazyDefault(() =>
+    import('antd/es/layout/layout').then((module) => ({ default: module.Footer })),
+  ),
+  'Layout.Header': lazyDefault(() =>
+    import('antd/es/layout/layout').then((module) => ({ default: module.Header })),
+  ),
+  'Layout.Sider': lazyDefault(() => import('antd/es/layout/Sider')),
+  'Typography.Link': lazyDefault(() => import('antd/es/typography/Link')),
+  'Typography.Paragraph': lazyDefault(() => import('antd/es/typography/Paragraph')),
+  'Typography.Text': lazyDefault(() => import('antd/es/typography/Text')),
+  'Typography.Title': lazyDefault(() => import('antd/es/typography/Title')),
+};
+
+const SafeForm = forwardRef(function SafeForm(props: any, ref: any) {
+  return (
+    <ConfigProvider theme={noMotionTheme}>
+      <Form {...props} ref={ref} />
+    </ConfigProvider>
+  );
+});
+
+const SafeSelect = forwardRef(function SafeSelect(props: any, ref: any) {
+  const nextProps = { ...props };
+  if (
+    (nextProps.mode === 'multiple' || nextProps.mode === 'tags') &&
+    !Array.isArray(nextProps.value)
+  ) {
+    nextProps.value = nextProps.value == null || nextProps.value === '' ? [] : [nextProps.value];
+  }
+  return <LazySelect {...nextProps} ref={ref} />;
+});
+
+Object.assign(SafeForm, Form);
+
+const staticRuntimeComponents: RuntimeComponentMap = {
+  App: AntdApp,
+  ConfigProvider,
+  Container,
+  Form: SafeForm as ComponentType<any>,
+  'Form.Item': Form.Item,
+  'Form.List': Form.List,
+  PageEmbed,
+  Select: SafeSelect as ComponentType<any>,
+};
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function collectComponentsFromValue(
+  value: unknown,
+  output: Set<string>,
+  seen: WeakSet<object>,
+): void {
+  if (Array.isArray(value)) {
+    for (const item of value) {
+      collectComponentsFromValue(item, output, seen);
+    }
+    return;
+  }
+
+  if (!isRecord(value)) {
+    return;
+  }
+
+  if (seen.has(value)) {
+    return;
+  }
+  seen.add(value);
+
+  if (typeof value.component === 'string') {
+    output.add(value.component);
+  }
+
+  for (const [key, child] of Object.entries(value)) {
+    if (key === 'events' || key === 'eventMeta') {
+      continue;
+    }
+    collectComponentsFromValue(child, output, seen);
+  }
+}
+
+export function collectRuntimeComponentNames(schema: PageSchema): Set<string> {
+  const components = new Set<string>();
+  const seen = new WeakSet<object>();
+
+  collectComponentsFromValue(schema.body, components, seen);
+  collectComponentsFromValue(schema.dialogs, components, seen);
+  collectComponentsFromValue(schema.templates, components, seen);
+
+  return components;
+}
+
+function includeRequiredCompounds(componentNames: Set<string>): Set<string> {
+  const names = new Set(componentNames);
+  for (const name of componentNames) {
+    const dotIndex = name.indexOf('.');
+    if (dotIndex > 0) {
+      names.add(name.slice(0, dotIndex));
+    }
+  }
+  return names;
+}
+
+export function createRuntimeResolver(schema: PageSchema) {
+  const componentNames = includeRequiredCompounds(collectRuntimeComponentNames(schema));
+  const components: RuntimeComponentMap = { ...staticRuntimeComponents };
+
+  for (const name of componentNames) {
+    const component =
+      staticRuntimeComponents[name] ?? compoundLazyComponents[name] ?? lazyAntdComponents[name];
+    if (component) {
+      components[name] = component;
+    }
+  }
+
+  return createResolver(components as Record<string, ComponentType<any>>);
+}

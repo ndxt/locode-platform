@@ -6,6 +6,7 @@ import { ArrowDown, ArrowUp, Copy, Trash2, Sparkles } from 'lucide-react';
 import {
   type CanvasRendererContribution,
   type CanvasRendererMatchContext,
+  type CanvasRendererSidebarPointerDragRequest,
   type EditorDiagnostic,
   type EditorDiagnosticFileContext,
   type CanvasRendererHostRuntime,
@@ -20,7 +21,12 @@ import {
   type PluginContext,
   mergeContributions,
 } from '@shenbi/editor-plugin-api';
-import { isFileTabState, isWorkbenchTabState, type TabState } from '@shenbi/editor-core';
+import {
+  isFileTabState,
+  isWorkbenchTabState,
+  type FileTabState,
+  type TabState,
+} from '@shenbi/editor-core';
 import { ActivityBar } from './ActivityBar';
 import { SelectionOverlay, type SelectionOverlayAction } from './SelectionOverlay';
 import { Sidebar } from './Sidebar';
@@ -194,6 +200,8 @@ interface AppShellProps {
   onCreateProject?: ((categoryId: string, templateId: string) => void) | undefined;
   /** Custom project categories for the new project wizard */
   projectCategories?: ProjectCategory[] | undefined;
+  /** Opens the active page file in the standalone applications runtime. */
+  onOpenRuntimePage?: ((file: FileTabState) => void) | undefined;
 }
 
 export type ThemeMode = 'light' | 'dark' | 'cursor' | 'webstorm-dark';
@@ -459,6 +467,7 @@ export function AppShell({
   onClearLocalDatabases,
   onCreateProject,
   projectCategories,
+  onOpenRuntimePage,
 }: AppShellProps) {
   const rootRef = React.useRef<HTMLDivElement | null>(null);
   const {
@@ -479,6 +488,7 @@ export function AppShell({
     centerCanvasStage,
     focusCanvasSelection,
     handleSidebarStartDragComponent,
+    handleSidebarStartPointerDragComponent,
     handleSidebarEndDragComponent,
   } = useCanvasRuntime();
   const resolvedPersistenceAdapter = React.useMemo(
@@ -536,6 +546,10 @@ export function AppShell({
   const [eventAssistOpenRequest, setEventAssistOpenRequest] = React.useState<
     { eventName: string; requestId: number } | undefined
   >();
+  const [selectedOverlayTarget, setSelectedOverlayTarget] = React.useState<{
+    ownerId: string;
+    overlayId: string;
+  } | null>(null);
   const [activeActivityItemId, setActiveActivityItemId] = React.useState('');
   const [activeAuxiliaryPanelId, setActiveAuxiliaryPanelId] = React.useState<string | undefined>();
   const quickInsertFollowupIdRef = React.useRef(0);
@@ -1442,11 +1456,17 @@ export function AppShell({
     [sidebarProps],
   );
   const handleSidebarStartDragComponentWithUsage = React.useCallback(
-    (componentType: string) => {
+    (componentType: string, request?: CanvasRendererSidebarPointerDragRequest) => {
+      if (request) {
+        if (handleSidebarStartPointerDragComponent(request)) {
+          recordComponentUsage(componentType);
+        }
+        return;
+      }
       recordComponentUsage(componentType);
       handleSidebarStartDragComponent(componentType);
     },
-    [handleSidebarStartDragComponent],
+    [handleSidebarStartDragComponent, handleSidebarStartPointerDragComponent],
   );
 
   const panelRenderContext = React.useMemo(
@@ -1842,6 +1862,11 @@ export function AppShell({
 
   const isDebugInteractionLocked = pageDebugActive === true;
 
+  const handleCanvasDeselectNode = React.useCallback(() => {
+    setSelectedOverlayTarget(null);
+    onCanvasDeselectNode?.();
+  }, [onCanvasDeselectNode]);
+
   const handleSurfacePointerSelection = React.useCallback(
     (target: EventTarget | null) => {
       if (isDebugInteractionLocked) {
@@ -1858,15 +1883,19 @@ export function AppShell({
       }
       const hit = target.closest('[data-shenbi-node-id]');
       if (!hit) {
-        onCanvasDeselectNode?.();
+        handleCanvasDeselectNode();
         return;
       }
       const nodeId = hit.getAttribute('data-shenbi-node-id');
       if (!nodeId) {
-        onCanvasDeselectNode?.();
+        handleCanvasDeselectNode();
         return;
       }
-      onCanvasSelectNode?.(nodeId);
+      const selectNodeId = hit.getAttribute('data-shenbi-select-node-id') ?? nodeId;
+      setSelectedOverlayTarget(
+        selectNodeId !== nodeId ? { ownerId: selectNodeId, overlayId: nodeId } : null,
+      );
+      onCanvasSelectNode?.(selectNodeId);
       if (!showInspector) {
         setShowInspector(true);
         setIsMaximized(false);
@@ -1878,7 +1907,7 @@ export function AppShell({
       contextMenuState.open,
       isCanvasPanning,
       isSpacePressed,
-      onCanvasDeselectNode,
+      handleCanvasDeselectNode,
       onCanvasSelectNode,
       showInspector,
       isDebugInteractionLocked,
@@ -2068,9 +2097,14 @@ export function AppShell({
       selection: {
         ...(!pageDebugLockActive && onCanvasSelectNode ? { onSelectNode: onCanvasSelectNode } : {}),
         ...(!pageDebugLockActive && onCanvasDeselectNode
-          ? { onDeselectNode: onCanvasDeselectNode }
+          ? { onDeselectNode: handleCanvasDeselectNode }
           : {}),
         ...(!pageDebugLockActive && selectedNodeSchemaId ? { selectedNodeSchemaId } : {}),
+        ...(!pageDebugLockActive &&
+        selectedNodeSchemaId &&
+        selectedOverlayTarget?.ownerId === selectedNodeSchemaId
+          ? { selectedOverlayNodeSchemaId: selectedOverlayTarget.overlayId }
+          : {}),
         ...(!pageDebugLockActive && selectedNodeTreeId ? { selectedNodeTreeId } : {}),
         ...(!pageDebugLockActive && hoveredNodeSchemaId !== undefined
           ? { hoveredNodeSchemaId }
@@ -2133,6 +2167,7 @@ export function AppShell({
       canMoveSelectedNodeDown,
       canMoveSelectedNodeUp,
       canvasCursorClassName,
+      handleCanvasDeselectNode,
       handleSurfacePointerSelection,
       hoveredNodeSchemaId,
       pageDebugLockActive,
@@ -2145,6 +2180,7 @@ export function AppShell({
       handleCanvasRuntimeReady,
       selectedNodeSchemaId,
       selectedNodeTreeId,
+      selectedOverlayTarget,
       selectionOverlayActions,
     ],
   );
@@ -2740,6 +2776,12 @@ export function AppShell({
               }}
               onRun={handleGlobalRun}
               onShowCode={() => setShowJsonViewer(true)}
+              canOpenRuntimePage={Boolean(activeFileTab?.fileType === 'page' && onOpenRuntimePage)}
+              onOpenRuntimePage={() => {
+                if (activeFileTab?.fileType === 'page') {
+                  onOpenRuntimePage?.(activeFileTab);
+                }
+              }}
             />
           ) : null}
 

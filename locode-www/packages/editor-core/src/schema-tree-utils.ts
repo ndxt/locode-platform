@@ -25,6 +25,8 @@ export type SchemaComponentContractResolver = (
   componentType: string,
 ) => SchemaComponentContractLike | undefined;
 
+const ROOT_LEVEL_PASSTHROUGH_COMPONENT_TYPES = new Set(['Space', 'Flex']);
+
 export function cloneSchema(schema: PageSchema): PageSchema {
   if (typeof structuredClone === 'function') {
     return structuredClone(schema);
@@ -32,8 +34,23 @@ export function cloneSchema(schema: PageSchema): PageSchema {
   return JSON.parse(JSON.stringify(schema)) as PageSchema;
 }
 
+function isEmptyRootContainerNode(node: SchemaNode | undefined): boolean {
+  return Boolean(
+    node &&
+      node.component === 'Container' &&
+      (node.id === 'root-container' || node.id === undefined) &&
+      (!Array.isArray(node.children) || node.children.length === 0),
+  );
+}
+
 export function hasSchemaContent(schema: PageSchema): boolean {
-  const bodyCount = Array.isArray(schema.body) ? schema.body.length : (schema.body ? 1 : 0);
+  const bodyCount = Array.isArray(schema.body)
+    ? schema.body.length === 1 && isEmptyRootContainerNode(schema.body[0])
+      ? 0
+      : schema.body.length
+    : isEmptyRootContainerNode(schema.body)
+      ? 0
+      : (schema.body ? 1 : 0);
   const dialogCount = Array.isArray(schema.dialogs) ? schema.dialogs.length : (schema.dialogs ? 1 : 0);
   return bodyCount + dialogCount > 0;
 }
@@ -82,6 +99,10 @@ export function getInsertedNodeTreeId(position: {
     return `dialogs.${position.index}`;
   }
   return `${position.parentTreeId}.children.${position.index}`;
+}
+
+export function isRootLevelTreeId(treeId: string | undefined): boolean {
+  return Boolean(treeId && (treeId === 'body' || /^body\.\d+$/.test(treeId)));
 }
 
 export function canDropInsideComponent(
@@ -185,6 +206,51 @@ export function getContainerNodeCount(schema: PageSchema, parentTreeId?: string)
   return Array.isArray(parentNode?.children) ? parentNode.children.length : 0;
 }
 
+export function getSingleBodyRootContainerTreeId(schema: PageSchema): string | undefined {
+  if (Array.isArray(schema.body)) {
+    if (schema.body.length !== 1) {
+      return undefined;
+    }
+    const rootNode = schema.body[0];
+    return rootNode?.component === 'Container' ? 'body.0' : undefined;
+  }
+
+  return schema.body.component === 'Container' ? 'body' : undefined;
+}
+
+export function isCanvasRootLevelTreeId(schema: PageSchema, treeId: string | undefined): boolean {
+  if (isRootLevelTreeId(treeId)) {
+    return true;
+  }
+
+  const rootContainerTreeId = getSingleBodyRootContainerTreeId(schema);
+  if (!treeId || !rootContainerTreeId) {
+    return false;
+  }
+  if (treeId === rootContainerTreeId) {
+    return true;
+  }
+  if (!treeId.startsWith(`${rootContainerTreeId}.children.`)) {
+    return false;
+  }
+
+  let currentPosition = getTreeArrayPosition(treeId);
+  while (currentPosition?.targetParentTreeId) {
+    const parentTreeId = currentPosition.targetParentTreeId;
+    if (parentTreeId === rootContainerTreeId) {
+      return true;
+    }
+
+    const parentNode = getSchemaNodeByTreeId(schema, parentTreeId);
+    if (!ROOT_LEVEL_PASSTHROUGH_COMPONENT_TYPES.has(parentNode?.component ?? '')) {
+      return false;
+    }
+    currentPosition = getTreeArrayPosition(parentTreeId);
+  }
+
+  return false;
+}
+
 export function resolveCanvasDropPosition(
   schema: PageSchema,
   target: SchemaNodeDropTarget,
@@ -194,6 +260,13 @@ export function resolveCanvasDropPosition(
   index: number;
 } | undefined {
   if (target.placement === 'root' || !target.targetNodeSchemaId) {
+    const rootContainerTreeId = getSingleBodyRootContainerTreeId(schema);
+    if (rootContainerTreeId) {
+      return {
+        parentTreeId: rootContainerTreeId,
+        index: getContainerNodeCount(schema, rootContainerTreeId),
+      };
+    }
     const bodyLength = Array.isArray(schema.body) ? schema.body.length : (schema.body ? 1 : 0);
     return { index: bodyLength };
   }

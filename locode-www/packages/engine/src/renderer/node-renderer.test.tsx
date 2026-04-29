@@ -87,6 +87,56 @@ describe('NodeRenderer', () => {
     expect(el.style.display).toBe('none');
   });
 
+  it('设计态 Form.Item 不改写 label 展示 name 标识', () => {
+    const FormItemComp = ({ label, children, ...rest }: any) =>
+      createElement('div', { ...rest, 'data-testid': 'form-item' }, label, children);
+    const node: CompiledNode = {
+      id: 'field-user-name',
+      Component: FormItemComp,
+      componentType: 'Form.Item',
+      staticProps: { label: '用户名', name: 'userName' },
+      dynamicProps: {},
+      childrenFn: expr('input', () => 'input'),
+      allDeps: [],
+    };
+    const runtime = createMockRuntime();
+    const resolver = createMockResolver();
+
+    render(
+      createElement(
+        ShenbiContext,
+        { value: { runtime, resolver, mode: 'design' as const } },
+        createElement(NodeRenderer, { node }),
+      ),
+    );
+
+    expect(screen.getByTestId('form-item').textContent).toContain('用户名');
+    expect(screen.getByTestId('form-item').getAttribute('data-shenbi-binding-name')).toBe(
+      'userName',
+    );
+    expect(screen.queryByTestId('form-item-name-badge')).toBeNull();
+  });
+
+  it('运行态 Form.Item 不显示设计态字段绑定标识', () => {
+    const FormItemComp = ({ label, children, ...rest }: any) =>
+      createElement('div', { ...rest, 'data-testid': 'form-item' }, label, children);
+    const node: CompiledNode = {
+      id: 'field-user-name',
+      Component: FormItemComp,
+      componentType: 'Form.Item',
+      staticProps: { label: '用户名', name: 'userName' },
+      dynamicProps: {},
+      childrenFn: expr('input', () => 'input'),
+      allDeps: [],
+    };
+
+    renderWithContext(node);
+
+    expect(screen.getByTestId('form-item').textContent).toContain('用户名');
+    expect(screen.getByTestId('form-item').getAttribute('data-shenbi-binding-name')).toBeNull();
+    expect(screen.queryByTestId('form-item-name-badge')).toBeNull();
+  });
+
   it('loop: 3 个数据项 → 3 个节点', () => {
     const node: CompiledNode = {
       Component: 'div',
@@ -864,6 +914,91 @@ describe('NodeRenderer', () => {
 
     const props = JSON.parse(screen.getByTestId('design-table-props').textContent ?? '{}');
     expect(props.pagination).toBe(false);
+  });
+
+  it('设计态 Table 不在表头显示 dataIndex 标识且单元格占位不重复显示字段名', () => {
+    const TableComp = (props: any) => {
+      const col = props.columns?.[0];
+      const headerProps = col.onHeaderCell?.(col) ?? {};
+      const cellProps = col.onCell?.({}, 0) ?? {};
+      return createElement(
+        'table',
+        null,
+        createElement(
+          'thead',
+          null,
+          createElement(
+            'tr',
+            null,
+            createElement('th', { ...headerProps, 'data-testid': 'table-head' }, col.title),
+          ),
+        ),
+        createElement(
+          'tbody',
+          null,
+          createElement(
+            'tr',
+            null,
+            createElement('td', { ...cellProps, 'data-testid': 'table-cell' }, col.render?.()),
+          ),
+        ),
+      );
+    };
+    const node: CompiledNode = {
+      id: 'user-table',
+      Component: TableComp,
+      componentType: 'Table',
+      staticProps: {},
+      dynamicProps: {},
+      compiledColumns: [
+        {
+          config: { title: '用户名', dataIndex: 'userName' },
+        },
+      ],
+      allDeps: [],
+    };
+    const runtime = createMockRuntime();
+    const resolver = createMockResolver();
+
+    render(
+      createElement(
+        ShenbiContext,
+        { value: { runtime, resolver, mode: 'design' as const } },
+        createElement(NodeRenderer, { node }),
+      ),
+    );
+
+    expect(screen.queryByTestId('table-column-data-index-badge')).toBeNull();
+    expect(screen.getByTestId('table-head').textContent).toContain('用户名');
+    expect(screen.getByTestId('table-cell').textContent).toBe('拖入内容');
+    expect(screen.getByTestId('table-head').getAttribute('data-shenbi-node-id')).toBe(
+      '__TABLE_COLUMN_user-table_0',
+    );
+    expect(screen.getByTestId('table-head').getAttribute('data-shenbi-component-type')).toBe(
+      'Table.Column',
+    );
+    expect(screen.getByTestId('table-cell').getAttribute('data-shenbi-node-id')).toBe(
+      '__TABLE_BODY_user-table_0',
+    );
+    expect(screen.getByTestId('table-cell').getAttribute('data-shenbi-component-type')).toBe(
+      'Table.Body',
+    );
+    expect(screen.getByTestId('table-cell').style.position).toBe('relative');
+    expect(screen.getByTestId('table-cell').getAttribute('data-shenbi-overlay-group')).toBe(
+      '__TABLE_BODY_user-table_0',
+    );
+    expect(screen.getByTestId('table-cell').getAttribute('data-shenbi-select-node-id')).toBe(
+      'user-table',
+    );
+    expect(screen.getByTestId('table-head').getAttribute('data-shenbi-binding-name')).toBe(
+      'userName',
+    );
+    expect(screen.getByTestId('table-cell').getAttribute('data-shenbi-binding-name')).toBe(
+      'userName',
+    );
+    const placeholder = screen.getByTestId('table-cell').firstElementChild as HTMLElement | null;
+    expect(placeholder?.style.position).toBe('absolute');
+    expect(placeholder?.style.inset).toBe('0');
   });
 
   it('columns: dynamicConfig 会在渲染时求值', () => {

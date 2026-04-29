@@ -26,7 +26,7 @@ import {
   type RunRequest,
 } from '@shenbi/ai-agents';
 import type { AgentEvent, ChatRequest, ChatResponse } from '@shenbi/ai-contracts';
-import type { PageSchema, SchemaNode } from '@shenbi/schema';
+import { DEFAULT_PAGE_ROOT_CONTAINER_ID, type PageSchema, type SchemaNode } from '@shenbi/schema';
 import { LLMError } from '../adapters/errors.ts';
 import {
   writeInvalidJsonDump,
@@ -1615,7 +1615,7 @@ function buildSkeletonSchema(plan: PagePlan): PageSchema {
     name: plan.pageTitle,
     body: [
       {
-        id: 'page-root',
+        id: DEFAULT_PAGE_ROOT_CONTAINER_ID,
         component: 'Container',
         props: {
           direction: 'column',
@@ -1672,7 +1672,7 @@ async function assembleSchema(input: AssembleSchemaInput, trace?: RunTraceRecord
     name: input.plan.pageTitle,
     body: [
       {
-        id: 'page-root',
+        id: DEFAULT_PAGE_ROOT_CONTAINER_ID,
         component: 'Container',
         props: {
           direction: 'column',
