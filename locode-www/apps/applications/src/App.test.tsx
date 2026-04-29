@@ -12,16 +12,24 @@ const mocks = vi.hoisted(() => ({
   locodeRequest: vi.fn(),
   runtimeFetch: vi.fn(),
   gatewayExecutor: vi.fn(),
+  authStatus: 'authenticated' as 'checking' | 'authenticated' | 'unauthenticated',
+  useLocodeAuth: vi.fn((_context: unknown, options?: { enabled?: boolean }) => ({
+    state: {
+      status: options?.enabled === false ? 'checking' : mocks.authStatus,
+      ...(mocks.authStatus === 'authenticated'
+        ? { user: { displayName: 'User', loginName: 'user', raw: {} } }
+        : {}),
+    },
+    login: vi.fn(),
+    logout: vi.fn(),
+    loadCaptcha: vi.fn(async () => 'captcha-url'),
+    loadLdapDirectories: vi.fn(),
+    ldapDirectories: [],
+  })),
 }));
 
 vi.mock('../../locode-shell/src/locode/auth', () => ({
-  useLocodeAuth: () => ({
-    state: {
-      status: 'authenticated',
-      user: { displayName: 'User', loginName: 'user', raw: {} },
-    },
-    login: vi.fn(),
-  }),
+  useLocodeAuth: mocks.useLocodeAuth,
 }));
 
 vi.mock('../../locode-shell/src/locode/runtime-api', () => ({
@@ -72,6 +80,7 @@ describe('applications App', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.authStatus = 'authenticated';
     document.title = 'Locode Applications Runtime';
     Object.defineProperty(window, 'matchMedia', {
       writable: true,
@@ -266,6 +275,71 @@ describe('applications App', () => {
     expect(await screen.findByTestId('runtime-page')).toHaveTextContent('URL页面');
     expect(mocks.loadLocodeRuntimePageDetail).toHaveBeenCalledWith('url-page');
     expect(mocks.loadLocodeRuntimePageDetail).not.toHaveBeenCalledWith('app-entry-page');
+    const applicationCallOrder = mocks.loadLocodeRuntimeApplication.mock.invocationCallOrder[0];
+    const pageCallOrder = mocks.loadLocodeRuntimePageDetail.mock.invocationCallOrder[0];
+    expect(applicationCallOrder).toBeDefined();
+    expect(pageCallOrder).toBeDefined();
+    expect(applicationCallOrder!).toBeLessThan(pageCallOrder!);
+  });
+
+  it('keeps auth disabled until public application detail preload finishes', async () => {
+    window.history.replaceState(null, '', '/applications/?pageId=url-page&applicationId=app-1');
+    let resolveApplication: (value: unknown) => void = () => undefined;
+    mocks.loadLocodeRuntimeApplication.mockReturnValueOnce(
+      new Promise((resolve) => {
+        resolveApplication = resolve;
+      }),
+    );
+    mocks.loadLocodeRuntimePageDetail.mockResolvedValue({
+      pageId: 'url-page',
+      pageName: 'URL页面',
+      applicationId: 'app-1',
+      schema: {
+        id: 'url-page',
+        name: 'URL页面',
+        body: [],
+      },
+      raw: {},
+    });
+
+    renderApp();
+
+    expect(await screen.findByText('正在加载应用信息...')).toBeInTheDocument();
+    expect(mocks.useLocodeAuth).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ enabled: false }),
+    );
+    expect(mocks.loadLocodeRuntimePageDetail).not.toHaveBeenCalled();
+
+    resolveApplication({
+      applicationId: 'app-1',
+      appName: '应用一',
+      appSetUp: { pageCode: 'app-entry-page' },
+      raw: {},
+    });
+
+    expect(await screen.findByTestId('runtime-page')).toHaveTextContent('URL页面');
+    expect(mocks.useLocodeAuth).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ enabled: true }),
+    );
+  });
+
+  it('shows application name on login page when user is unauthenticated', async () => {
+    mocks.authStatus = 'unauthenticated';
+    window.history.replaceState(null, '', '/applications/?applicationId=app-login');
+    mocks.loadLocodeRuntimeApplication.mockResolvedValue({
+      applicationId: 'app-login',
+      appName: '考勤管理系统',
+      appSetUp: { pageCode: 'entry-page' },
+      raw: {},
+    });
+
+    renderApp();
+
+    expect(await screen.findByRole('heading', { name: '考勤管理系统' })).toBeInTheDocument();
+    await waitFor(() => expect(document.title).toBe('考勤管理系统'));
+    expect(mocks.loadLocodeRuntimePageDetail).not.toHaveBeenCalled();
   });
 
   it('shows an error when applicationId entry has no configured pageCode', async () => {
