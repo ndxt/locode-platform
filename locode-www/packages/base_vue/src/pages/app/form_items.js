@@ -24,7 +24,7 @@ export const settingItems = {
     { key: 'appName', label: '名称', type: 'Input', validate: true },
     { key: 'topUnit', label: '机构', type: 'UnitSelect', validate: true },
   ],
-  infoSetUpItem: ({ loginPageOption }) => [
+  infoSetUpItem: ({ appInfo, loginPageOption }) => [
     {
       key: 'logLevel',
       label: '日志级别',
@@ -49,6 +49,12 @@ export const settingItems = {
           ...loginPageOption,
         ],
       },
+    },
+    {
+      key: 'pageCode',
+      label: '应用入口',
+      type: 'ModulePageSelect',
+      property: { appInfo },
     },
     {
       key: 'powerLimit',
