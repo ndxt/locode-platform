@@ -48,7 +48,6 @@ export const setPasswordItems: FormItemConfig[] = [
     label: '确认密码',
     type: 'InputPassword',
     validate: (value, { newPassword }) => {
-      if (!value) return Promise.reject(new Error('确认密码不能为空'));
       if (value !== newPassword) return Promise.reject(new Error('密码不一致'));
       return Promise.resolve(true);
     },

@@ -57,7 +57,7 @@ export function delCache(name: string, key = ''): void {
 export function checkRule(type: string, value: unknown, label = '字段'): Promise<true> {
   const text = String(value ?? '').trim();
   if (!text) {
-    return Promise.reject(new Error(`${label}不能为空`));
+    return Promise.resolve(true);
   }
 
   switch (type) {

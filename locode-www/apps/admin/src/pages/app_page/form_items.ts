@@ -413,7 +413,6 @@ export const settingItems = {
       label: '名称',
       type: 'Input',
       validate: (value, { appNameConf }) => {
-        if (!value) return Promise.reject(new Error('名称不能为空'));
         if (appNameConf !== value) return Promise.reject(new Error('当前应用名称不正确'));
         return Promise.resolve(true);
       },

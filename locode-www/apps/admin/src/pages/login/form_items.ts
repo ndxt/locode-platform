@@ -68,7 +68,6 @@ export const setPasswordItems: FormItemConfig[] = [
     label: '确认密码',
     type: 'InputPassword',
     validate: (value: unknown, formData: Record<string, unknown>) => {
-      if (!value) return '确认密码不能为空';
       if (value !== formData.newPassword) return '密码不一致';
       return true;
     },

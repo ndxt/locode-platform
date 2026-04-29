@@ -12,7 +12,6 @@ export const retrieveItems = [
     key: 'password2',
     type: 'InputPassword',
     validate: (value: unknown, data: Record<string, unknown>) => {
-      if (!value) return Promise.reject(new Error('确认密码不能为空'));
       if (value !== data.newPassword) return Promise.reject(new Error('密码不一致'));
       return Promise.resolve(true);
     },

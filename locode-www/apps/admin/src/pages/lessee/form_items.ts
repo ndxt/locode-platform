@@ -46,7 +46,6 @@ export const removeTenantItems: FormItemConfig[] = [
     label: '租户名称',
     type: 'Input',
     validate: (value, { tenantNameConf }) => {
-      if (!value) return Promise.reject(new Error('租户名称不能为空'));
       if (tenantNameConf !== value) return Promise.reject(new Error('当前租户名称不正确'));
       return Promise.resolve(true);
     },
