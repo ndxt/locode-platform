@@ -223,6 +223,7 @@ export const developItems = {
       property: { appInfo, disabledOption: moduleId ? [moduleId] : [] },
     },
     { key: 'moduleName', label: '模块名称', type: 'Input', validate: true },
+    { key: 'orderInd', label: '顺序', type: 'InputNumber' },
     { key: 'iconUri', label: '图标', type: 'IconSelect' },
     { key: 'requirementDesc', label: '描述', type: 'Textarea', property: { rows: 3 } },
   ],
