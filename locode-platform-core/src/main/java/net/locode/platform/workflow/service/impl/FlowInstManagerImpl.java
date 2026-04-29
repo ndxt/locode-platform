@@ -591,8 +591,8 @@ public class FlowInstManagerImpl implements FlowInstManager {
      * @return
      */
     @Override
-    public long resetFlowTimelimt(String flowInstId, String timeLimit,
-                                  UserInfo managerUser, String admindesc) {
+    public long resetFlowTimeLimit(String flowInstId, String timeLimit,
+                                   UserInfo managerUser, String admindesc) {
         FlowInstance flowInst = flowInstanceDao.getObjectById(flowInstId);
         if (flowInst == null) {
             return 0;

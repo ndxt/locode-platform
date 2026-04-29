@@ -915,7 +915,7 @@ public class FlowEngineImpl implements FlowEngine {
             //这段代码是检查令牌的一致性，多实例节点多次运行时会出错的，
             //这个本来的目的是为了检查从分支中返回到 主干上，因为有游离节点的存在所以需要这个检查
             //这个算法不是判断是否相等，而是应该判断层次是否一致，只要层次一致就没有问题，如果不一致就需要截断后面的层次
-            if (!FlowInfo.FLOW_CLASS_FREE.equals(flowInfo.getFlowClass())) {
+            if (FlowInfo.FLOW_CLASS_REGULAR.equals(flowInfo.getFlowClass())) {
                 //自由流程，令牌的冲突有业务程序和流程图自己控制，无需检查
                 //查找在同一条运行路径上的相同节点
                 NodeInstance sameInst = flowInst.findLastSameNodeInst(nodeInst.getNodeId(), nodeInst, nodeInst.getNodeInstId());
