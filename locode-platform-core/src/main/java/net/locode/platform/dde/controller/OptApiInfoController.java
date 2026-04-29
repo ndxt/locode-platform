@@ -72,12 +72,20 @@ public class OptApiInfoController extends ResourceBaseController {
     public PageQueryResult<OptApiDraft> listOptApiDrafts(PageDesc pageDesc, HttpServletRequest request) {
         Map<String, Object> filterMap = BaseController.collectRequestParameters(request);
         String moduleId = StringBaseOpt.castObjectToString(filterMap.get("moduleId"));
-        if(StringUtils.isBlank(moduleId)){
+        String applicationId = StringBaseOpt.castObjectToString(filterMap.get("applicationId"));
+        if (StringUtils.isBlank(moduleId) && StringUtils.isBlank(applicationId)) {
             throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                 I18nSupport.getMessage("error.611.module_id_required"));
         }
+
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        moduleManager.checkModuleDeveloper(moduleId, currentUser.getUserCode());
+        if(StringUtils.isNotBlank(moduleId)) {
+            moduleManager.checkModuleDeveloper(moduleId, currentUser.getUserCode());
+        }
+        if(StringUtils.isNotBlank(applicationId)){
+            applicationManager.checkApplicationDeveloper(applicationId, currentUser.getUserCode());
+        }
+
         List<OptApiDraft> optApiDrafts = optApiInfoManager.listOptApiDrafts(filterMap, pageDesc);
         return PageQueryResult.createResult(optApiDrafts, pageDesc);
     }

@@ -226,19 +226,20 @@ public class ApplicationManagerImpl implements ApplicationManager {
 
     @Override
     public void updateApplicationInfo(ApplicationInfo applicationInfo, UserInfo currentUser) {
-        ApplicationInfo existingApp = applicationInfoDao.getObjectById(applicationInfo.getApplicationId());
-        if (existingApp == null) {
-            throw new ObjectException(ResponseData.ERROR_NOT_FOUND, I18nSupport.getMessage("error.604.application_not_found"));
+        applicationInfo.setLastUpdator(currentUser.getUserCode());
+        applicationInfo.setLastUpdateTime(new Date());
+        List<String> fields = CollectionsOpt.createList("appName", "logoFileId",
+                "lastUpdator", "lastUpdateTime");
+        if(applicationInfo.getGitConfig()!=null && !applicationInfo.getGitConfig().isEmpty()){
+            fields.add("gitConfig");
         }
-        // 更新基本信息
-        existingApp.setAppName(applicationInfo.getAppName());
-        existingApp.setAppType(applicationInfo.getAppType());
-        existingApp.setLogoFileId(applicationInfo.getLogoFileId());
-        existingApp.setLastUpdator(currentUser.getUserCode());
-        existingApp.setLastUpdateTime(new Date());
-
-        applicationInfoDao.updateObject(new String[]{"appName", "appType", "logoFileId",
-                        "lastUpdator", "lastUpdateTime"},  existingApp);
+        if(applicationInfo.getAppSetUp()!=null && !applicationInfo.getAppSetUp().isEmpty()){
+            fields.add("appSetUp");
+        }
+        if(StringUtils.isNotBlank(applicationInfo.getApplicationDesc())){
+            fields.add("applicationDesc");
+        }
+        applicationInfoDao.updateObject(fields,  applicationInfo);
     }
 
     @Override
@@ -315,13 +316,17 @@ public class ApplicationManagerImpl implements ApplicationManager {
     }
 
     @Override
-    public void checkApplicationDeveloper(String applicationId, String userCode) {
-        ApplicationInfo applicationInfo = applicationInfoDao.getObjectExcludeLazyById(applicationId);
+    public void checkApplicationDeveloper(ApplicationInfo applicationInfo, String userCode) {
         if (null == applicationInfo) {
             throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID, I18nSupport.getMessage("error.604.application_not_found"));
         }
-        SecurityMetadata.assertAdminOrDeveloper(applicationInfo.getTopUnit(), applicationId, userCode);
+        SecurityMetadata.assertAdminOrDeveloper(applicationInfo.getTopUnit(), applicationInfo.getApplicationId(), userCode);
         //return applicationInfo;
+    }
+
+    @Override
+    public void checkApplicationDeveloper(String applicationId, String userCode) {
+        checkApplicationDeveloper(applicationInfoDao.getObjectExcludeLazyById(applicationId), userCode);
     }
 
     //"1 数据与服务 2 数据字典 3 规则引擎 4 权限表达式"

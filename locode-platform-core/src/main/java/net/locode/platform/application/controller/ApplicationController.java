@@ -65,11 +65,11 @@ public class ApplicationController  extends BaseController {
     @Operation(summary = "修改应用基本信息", description = "更新应用的基本信息")
     @PutMapping
     @WrapUpResponseBody
-    @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_TENANT_ADMIN, topUnit = "applicationInfo.topUnit")
     public ResponseData updateApplication(
             @Parameter(description = "应用信息") @RequestBody ApplicationInfo applicationInfo,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        applicationManager.checkApplicationDeveloper(applicationInfo, currentUser.getUserCode());
         applicationManager.updateApplicationInfo(applicationInfo, currentUser);
         return ResponseData.makeSuccessResponse();
     }

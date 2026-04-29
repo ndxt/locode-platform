@@ -62,6 +62,10 @@ public class ApplicationInfo {
     @JSONField(deserialize = false, serialize = false)
     private String requirementDesc;
 
+    @Column(name = "APPLICATION_DESC")
+    @Schema(title = "总体需求描述")
+    private String applicationDesc;
+
     @Column(name = "CREATOR")
     @Schema(title = "创建人")
     private String creator;

@@ -64,6 +64,15 @@ public interface ApplicationManager {
     void checkApplicationDeveloper(String applicationId, String userCode);
 
     /**
+     * 检查应用是否存在并验证用户权限
+     * @param application 应用ID
+     * @param userCode 用户代码
+     * //return 应用信息
+     * @throws com.centit.support.common.ObjectException 如果应用不存在或用户无权限
+     */
+    void checkApplicationDeveloper(ApplicationInfo application, String userCode);
+
+    /**
      * 获取应用的数据服务资源列表
      * @param applicationId 应用ID
      * @param pageDesc 分页信息
