@@ -304,6 +304,23 @@
   overflow: auto;
 }
 
+.dictionary-detail-table__body {
+  position: relative;
+  display: block;
+}
+
+.dictionary-detail-table__virtual-spacer {
+  position: relative;
+  min-height: 0;
+}
+
+.dictionary-detail-table__virtual-content {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+}
+
 .dictionary-catalog-table__row {
   flex: 0 0 auto;
   min-height: 36px;
@@ -529,8 +546,8 @@
 
 .dictionary-detail-table__row {
   position: relative;
-  flex: 0 0 auto;
   min-height: 36px;
+  height: 36px;
   border-bottom: 1px solid var(--border-ide);
   padding: 0 10px;
   color: var(--text-secondary);

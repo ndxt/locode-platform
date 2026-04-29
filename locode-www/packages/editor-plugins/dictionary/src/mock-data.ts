@@ -10,6 +10,65 @@ export const DEFAULT_DICTIONARY_FIELD_LABELS: DictionaryFieldLabels = {
   dataStatus: '启用',
 };
 
+function padLargeIndex(index: number): string {
+  return String(index).padStart(4, '0');
+}
+
+function createLargeListDetails(): DictionaryDetail[] {
+  return Array.from({ length: 1000 }, (_, index) => {
+    const order = index + 1;
+    const serial = padLargeIndex(order);
+    return {
+      id: `detail-large-list-${serial}`,
+      dictionaryId: 'dict-large-list',
+      dataCode: `LIST_${serial}`,
+      dataValue: `列表项 ${serial}`,
+      dataOrder: order,
+      parentCode: '',
+      extraCode: `L${serial}`,
+      dataDesc: `列表大数据明细 ${serial}`,
+      dataStatus: order % 7 === 0 ? 'disabled' : 'enabled',
+    };
+  });
+}
+
+function createLargeTreeDetails(): DictionaryDetail[] {
+  const details: DictionaryDetail[] = [];
+
+  for (let rootIndex = 1; rootIndex <= 20; rootIndex += 1) {
+    const rootSerial = String(rootIndex).padStart(2, '0');
+    const rootCode = `TREE_R${rootSerial}`;
+    details.push({
+      id: `detail-large-tree-root-${rootSerial}`,
+      dictionaryId: 'dict-large-tree',
+      dataCode: rootCode,
+      dataValue: `树节点 ${rootSerial}`,
+      dataOrder: rootIndex,
+      parentCode: '',
+      extraCode: `R${rootSerial}`,
+      dataDesc: `树形大数据根节点 ${rootSerial}`,
+      dataStatus: 'enabled',
+    });
+
+    for (let childIndex = 1; childIndex <= 49; childIndex += 1) {
+      const childSerial = String(childIndex).padStart(2, '0');
+      details.push({
+        id: `detail-large-tree-root-${rootSerial}-child-${childSerial}`,
+        dictionaryId: 'dict-large-tree',
+        dataCode: `${rootCode}_C${childSerial}`,
+        dataValue: `树节点 ${rootSerial}-${childSerial}`,
+        dataOrder: childIndex,
+        parentCode: rootCode,
+        extraCode: `C${rootSerial}${childSerial}`,
+        dataDesc: `树形大数据子节点 ${rootSerial}-${childSerial}`,
+        dataStatus: childIndex % 9 === 0 ? 'disabled' : 'enabled',
+      });
+    }
+  }
+
+  return details;
+}
+
 export const INITIAL_DICTIONARIES: DictionaryCatalog[] = [
   {
     id: 'dict-attendance-type',
@@ -76,6 +135,28 @@ export const INITIAL_DICTIONARIES: DictionaryCatalog[] = [
     fieldLabels: { ...DEFAULT_DICTIONARY_FIELD_LABELS },
     order: 6,
     status: 'disabled',
+  },
+  {
+    id: 'dict-large-list',
+    catalogCode: 'LARGE_LIST_1000',
+    catalogName: '大数据列表字典',
+    catalogType: 'list',
+    applicationNames: ['性能测试'],
+    catalogDesc: '用于验证虚拟滚动的 1000 行列表型字典。',
+    fieldLabels: { ...DEFAULT_DICTIONARY_FIELD_LABELS },
+    order: 7,
+    status: 'enabled',
+  },
+  {
+    id: 'dict-large-tree',
+    catalogCode: 'LARGE_TREE_1000',
+    catalogName: '大数据树形字典',
+    catalogType: 'tree',
+    applicationNames: ['性能测试'],
+    catalogDesc: '用于验证虚拟滚动的 1000 行树形字典。',
+    fieldLabels: { ...DEFAULT_DICTIONARY_FIELD_LABELS, dataValue: '节点名称' },
+    order: 8,
+    status: 'enabled',
   },
 ];
 
@@ -223,6 +304,8 @@ export const INITIAL_DICTIONARY_DETAILS: DictionaryDetail[] = [
     dataDesc: '尚未提交填报数据。',
     dataStatus: 'enabled',
   },
+  ...createLargeListDetails(),
+  ...createLargeTreeDetails(),
 ];
 
 export function cloneDictionaries(): DictionaryCatalog[] {

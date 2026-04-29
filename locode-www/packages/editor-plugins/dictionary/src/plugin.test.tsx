@@ -3,6 +3,8 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { DictionaryManagementView } from './components/DictionaryManagementView';
 import { createDictionaryPlugin } from './plugin';
 
+const DETAIL_SCROLL_TO_END = 35964;
+
 vi.mock('antd', async () => {
   const actual = await vi.importActual<typeof import('antd')>('antd');
   return {
@@ -68,6 +70,16 @@ function getDetailRowOrders(): string[] {
   return Array.from(document.querySelectorAll('.dictionary-detail-table__order-number')).map(
     (order) => order.textContent ?? '',
   );
+}
+
+function getDetailVirtualSpacer(): HTMLElement {
+  return document.querySelector('.dictionary-detail-table__virtual-spacer') as HTMLElement;
+}
+
+function scrollDetailTableTo(scrollTop: number) {
+  const detailBody = document.querySelector('.dictionary-detail-table__body') as HTMLElement;
+  detailBody.scrollTop = scrollTop;
+  fireEvent.scroll(detailBody);
 }
 
 function getDetailOrderCellByText(text: string): HTMLElement {
@@ -335,5 +347,52 @@ describe('DictionaryManagementView', () => {
     dragDetailRow(sourceRow, targetRow, 18);
 
     expect(getDetailRowTexts()).toEqual(rowTextsBefore);
+  });
+
+  it('virtualizes 1000 list rows and keeps drag sorting available', () => {
+    render(<DictionaryManagementView />);
+
+    clickCatalogRow('大数据列表字典');
+
+    const detailTable = screen.getByTestId('dictionary-detail-table');
+    expect(within(detailTable).getByText('列表项 0001')).toBeTruthy();
+    expect(within(detailTable).queryByText('列表项 1000')).toBeNull();
+    expect(getDetailVirtualSpacer().style.height).toBe('36000px');
+
+    const sourceRow = getDetailRowByText('列表项 0003');
+    const targetRow = getDetailRowByText('列表项 0001');
+    dragDetailRow(sourceRow, targetRow, 4);
+
+    const rowTexts = getDetailRowTexts();
+    expect(rowTexts[0]).toContain('列表项 0003');
+    expect(rowTexts[1]).toContain('列表项 0001');
+    expect(rowTexts[2]).toContain('列表项 0002');
+
+    scrollDetailTableTo(DETAIL_SCROLL_TO_END);
+    expect(within(detailTable).getByText('列表项 1000')).toBeTruthy();
+  });
+
+  it('virtualizes 1000 tree rows and keeps tree drag sorting available', () => {
+    render(<DictionaryManagementView />);
+
+    clickCatalogRow('大数据树形字典');
+
+    const detailTable = screen.getByTestId('dictionary-detail-table');
+    expect(within(detailTable).getByText('树节点 01')).toBeTruthy();
+    expect(within(detailTable).getByText('树节点 01-01')).toBeTruthy();
+    expect(within(detailTable).queryByText('树节点 20-49')).toBeNull();
+    expect(getDetailVirtualSpacer().style.height).toBe('36000px');
+
+    const sourceRow = getDetailRowByText('树节点 01-02');
+    const targetRow = getDetailRowByText('树节点 01-01');
+    dragDetailRow(sourceRow, targetRow, 4);
+
+    const rowTexts = getDetailRowTexts();
+    expect(rowTexts[0]).toContain('树节点 01');
+    expect(rowTexts[1]).toContain('树节点 01-02');
+    expect(rowTexts[2]).toContain('树节点 01-01');
+
+    scrollDetailTableTo(DETAIL_SCROLL_TO_END);
+    expect(within(detailTable).getByText('树节点 20-49')).toBeTruthy();
   });
 });

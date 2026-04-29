@@ -35,6 +35,10 @@ const STATUS_LABELS: Record<DictionaryDetailStatus, string> = {
   disabled: '停用',
 };
 
+const DETAIL_ROW_HEIGHT = 36;
+const DETAIL_VIRTUAL_OVERSCAN = 8;
+const DETAIL_VIEWPORT_FALLBACK_HEIGHT = 480;
+
 interface DictionaryFilters {
   catalogCode: string;
   catalogName: string;
@@ -45,6 +49,10 @@ interface DetailRow {
   detail: DictionaryDetail;
   depth: number;
   displayOrder: number;
+}
+
+interface VirtualDetailRow extends DetailRow {
+  virtualIndex: number;
 }
 
 type DetailDropPosition = 'before' | 'inside' | 'after';
@@ -235,6 +243,9 @@ export function DictionaryManagementView() {
   const [pendingDeleteDictionaryId, setPendingDeleteDictionaryId] = useState<string | null>(null);
   const [draggingDetailId, setDraggingDetailId] = useState<string | null>(null);
   const [dragTarget, setDragTarget] = useState<DetailDragTarget | null>(null);
+  const [detailScrollTop, setDetailScrollTop] = useState(0);
+  const [detailViewportHeight, setDetailViewportHeight] = useState(DETAIL_VIEWPORT_FALLBACK_HEIGHT);
+  const detailBodyRef = useRef<HTMLDivElement | null>(null);
   const draggingDetailIdRef = useRef<string | null>(null);
 
   const filteredDictionaries = useMemo(
@@ -275,6 +286,28 @@ export function DictionaryManagementView() {
     }));
   }, [selectedDetails, selectedDictionary]);
 
+  const visibleDetailRows = useMemo<VirtualDetailRow[]>(() => {
+    if (detailRows.length === 0) {
+      return [];
+    }
+
+    const startIndex = Math.max(
+      0,
+      Math.floor(detailScrollTop / DETAIL_ROW_HEIGHT) - DETAIL_VIRTUAL_OVERSCAN,
+    );
+    const visibleCount =
+      Math.ceil(detailViewportHeight / DETAIL_ROW_HEIGHT) + DETAIL_VIRTUAL_OVERSCAN * 2;
+    const endIndex = Math.min(detailRows.length, startIndex + visibleCount);
+
+    return detailRows.slice(startIndex, endIndex).map((row, index) => ({
+      ...row,
+      virtualIndex: startIndex + index,
+    }));
+  }, [detailRows, detailScrollTop, detailViewportHeight]);
+
+  const detailVirtualPaddingTop = (visibleDetailRows[0]?.virtualIndex ?? 0) * DETAIL_ROW_HEIGHT;
+  const detailVirtualTotalHeight = detailRows.length * DETAIL_ROW_HEIGHT;
+
   useEffect(() => {
     if (selectedId && dictionaries.some((dictionary) => dictionary.id === selectedId)) {
       return;
@@ -288,6 +321,33 @@ export function DictionaryManagementView() {
     setDraggingDetailId(null);
     draggingDetailIdRef.current = null;
     setDragTarget(null);
+    setDetailScrollTop(0);
+    if (detailBodyRef.current) {
+      detailBodyRef.current.scrollTop = 0;
+    }
+  }, [selectedId]);
+
+  useEffect(() => {
+    const detailBody = detailBodyRef.current;
+    if (!detailBody) {
+      return;
+    }
+
+    const syncViewportHeight = () => {
+      setDetailViewportHeight(detailBody.clientHeight || DETAIL_VIEWPORT_FALLBACK_HEIGHT);
+    };
+    syncViewportHeight();
+
+    if (typeof ResizeObserver === 'undefined') {
+      return;
+    }
+
+    const resizeObserver = new ResizeObserver(syncViewportHeight);
+    resizeObserver.observe(detailBody);
+
+    return () => {
+      resizeObserver.disconnect();
+    };
   }, [selectedId]);
 
   const notifySuccess = useCallback((message: string) => {
@@ -958,190 +1018,205 @@ export function DictionaryManagementView() {
                   </span>
                   <span>操作</span>
                 </div>
-                <div className="dictionary-detail-table__body">
-                  {detailRows.map(({ detail, depth, displayOrder }) => {
-                    const draft = getDetailDraft(detail);
-                    const isEditing = Boolean(detailDrafts[detail.id]);
-                    const rowClassName = [
-                      'dictionary-detail-table__row',
-                      draggingDetailId === detail.id
-                        ? 'dictionary-detail-table__row--dragging'
-                        : '',
-                      dragTarget?.detailId === detail.id
-                        ? `dictionary-detail-table__row--drop-${dragTarget.position}`
-                        : '',
-                    ]
-                      .filter(Boolean)
-                      .join(' ');
-                    return (
-                      <div
-                        key={detail.id}
-                        className={rowClassName}
-                        draggable={!isEditing}
-                        onDragStart={(event) => startDetailDrag(event, detail, isEditing)}
-                        onDragOver={(event) => overDetailDrag(event, detail, isEditing)}
-                        onDragLeave={() => {
-                          if (dragTarget?.detailId === detail.id) {
-                            setDragTarget(null);
-                          }
-                        }}
-                        onDrop={(event) => {
-                          event.preventDefault();
-                          const position =
-                            dragTarget?.detailId === detail.id
-                              ? dragTarget.position
-                              : getDetailDropPosition(event, selectedDictionary.catalogType);
-                          reorderDetail(detail, position);
-                        }}
-                        onDragEnd={endDetailDrag}
-                      >
-                        <span
-                          className="dictionary-detail-table__order"
-                          title="拖拽排序"
-                          style={{
-                            paddingLeft: selectedDictionary.catalogType === 'tree' ? depth * 18 : 0,
-                          }}
-                        >
-                          {!isEditing ? <GripVertical size={13} /> : null}
-                          <span className="dictionary-detail-table__order-number">
-                            {displayOrder}
-                          </span>
-                          {isEditing ? (
-                            <Input
-                              size="small"
-                              value={draft.dataValue}
-                              onChange={(event) =>
-                                updateDetailDraft(detail, { dataValue: event.target.value })
+                <div
+                  ref={detailBodyRef}
+                  className="dictionary-detail-table__body"
+                  onScroll={(event) => setDetailScrollTop(event.currentTarget.scrollTop)}
+                >
+                  <div
+                    className="dictionary-detail-table__virtual-spacer"
+                    style={{ height: detailVirtualTotalHeight }}
+                  >
+                    <div
+                      className="dictionary-detail-table__virtual-content"
+                      style={{ transform: `translateY(${detailVirtualPaddingTop}px)` }}
+                    >
+                      {visibleDetailRows.map(({ detail, depth, displayOrder }) => {
+                        const draft = getDetailDraft(detail);
+                        const isEditing = Boolean(detailDrafts[detail.id]);
+                        const rowClassName = [
+                          'dictionary-detail-table__row',
+                          draggingDetailId === detail.id
+                            ? 'dictionary-detail-table__row--dragging'
+                            : '',
+                          dragTarget?.detailId === detail.id
+                            ? `dictionary-detail-table__row--drop-${dragTarget.position}`
+                            : '',
+                        ]
+                          .filter(Boolean)
+                          .join(' ');
+                        return (
+                          <div
+                            key={detail.id}
+                            className={rowClassName}
+                            draggable={!isEditing}
+                            onDragStart={(event) => startDetailDrag(event, detail, isEditing)}
+                            onDragOver={(event) => overDetailDrag(event, detail, isEditing)}
+                            onDragLeave={() => {
+                              if (dragTarget?.detailId === detail.id) {
+                                setDragTarget(null);
                               }
-                            />
-                          ) : (
-                            <span className="dictionary-detail-table__name-text">
-                              {draft.dataValue}
-                            </span>
-                          )}
-                        </span>
-                        <span>
-                          {isEditing ? (
-                            <Input
-                              size="small"
-                              value={draft.dataCode}
-                              onChange={(event) =>
-                                updateDetailDraft(detail, { dataCode: event.target.value })
-                              }
-                            />
-                          ) : (
-                            draft.dataCode
-                          )}
-                        </span>
-                        {selectedDictionary.catalogType === 'tree' ? (
-                          <span>
-                            {isEditing ? (
-                              <Input
-                                size="small"
-                                value={draft.parentCode}
-                                onChange={(event) =>
-                                  updateDetailDraft(detail, { parentCode: event.target.value })
-                                }
-                              />
-                            ) : (
-                              draft.parentCode || '-'
-                            )}
-                          </span>
-                        ) : null}
-                        <span>
-                          {isEditing ? (
-                            <Input
-                              size="small"
-                              value={draft.extraCode}
-                              onChange={(event) =>
-                                updateDetailDraft(detail, { extraCode: event.target.value })
-                              }
-                            />
-                          ) : (
-                            draft.extraCode || '-'
-                          )}
-                        </span>
-                        <span>
-                          {isEditing ? (
-                            <Input
-                              size="small"
-                              value={draft.dataDesc}
-                              onChange={(event) =>
-                                updateDetailDraft(detail, { dataDesc: event.target.value })
-                              }
-                            />
-                          ) : (
-                            draft.dataDesc || '-'
-                          )}
-                        </span>
-                        <span className="dictionary-detail-table__switch">
-                          {isEditing ? (
-                            <Switch
-                              size="small"
-                              checked={draft.dataStatus === 'enabled'}
-                              checkedChildren={STATUS_LABELS.enabled}
-                              unCheckedChildren={STATUS_LABELS.disabled}
-                              onChange={(checked) =>
-                                updateDetailDraft(detail, {
-                                  dataStatus: checked ? 'enabled' : 'disabled',
-                                })
-                              }
-                            />
-                          ) : (
-                            <span
-                              className={`dictionary-status dictionary-status--${draft.dataStatus}`}
-                            >
-                              {STATUS_LABELS[draft.dataStatus]}
-                            </span>
-                          )}
-                        </span>
-                        <span className="dictionary-row-actions">
-                          {isEditing ? (
-                            <>
-                              <button
-                                type="button"
-                                title="保存明细"
-                                className="dictionary-icon-button"
-                                onClick={() => saveDetail(detail)}
-                              >
-                                <Check size={13} />
-                              </button>
-                              <button
-                                type="button"
-                                title="取消编辑明细"
-                                className="dictionary-icon-button"
-                                onClick={() => resetDetail(detail)}
-                              >
-                                <RotateCcw size={13} />
-                              </button>
-                            </>
-                          ) : (
-                            <button
-                              type="button"
-                              title="编辑明细"
-                              className="dictionary-icon-button"
-                              onClick={() =>
-                                setDetailDrafts((previous) => ({
-                                  ...previous,
-                                  [detail.id]: { ...detail },
-                                }))
-                              }
-                            >
-                              <Pencil size={13} />
-                            </button>
-                          )}
-                          <button
-                            type="button"
-                            title="删除明细"
-                            className="dictionary-icon-button dictionary-icon-button--danger"
-                            onClick={() => deleteDetail(detail)}
+                            }}
+                            onDrop={(event) => {
+                              event.preventDefault();
+                              const position =
+                                dragTarget?.detailId === detail.id
+                                  ? dragTarget.position
+                                  : getDetailDropPosition(event, selectedDictionary.catalogType);
+                              reorderDetail(detail, position);
+                            }}
+                            onDragEnd={endDetailDrag}
                           >
-                            <Trash2 size={13} />
-                          </button>
-                        </span>
-                      </div>
-                    );
-                  })}
+                            <span
+                              className="dictionary-detail-table__order"
+                              title="拖拽排序"
+                              style={{
+                                paddingLeft:
+                                  selectedDictionary.catalogType === 'tree' ? depth * 18 : 0,
+                              }}
+                            >
+                              {!isEditing ? <GripVertical size={13} /> : null}
+                              <span className="dictionary-detail-table__order-number">
+                                {displayOrder}
+                              </span>
+                              {isEditing ? (
+                                <Input
+                                  size="small"
+                                  value={draft.dataValue}
+                                  onChange={(event) =>
+                                    updateDetailDraft(detail, { dataValue: event.target.value })
+                                  }
+                                />
+                              ) : (
+                                <span className="dictionary-detail-table__name-text">
+                                  {draft.dataValue}
+                                </span>
+                              )}
+                            </span>
+                            <span>
+                              {isEditing ? (
+                                <Input
+                                  size="small"
+                                  value={draft.dataCode}
+                                  onChange={(event) =>
+                                    updateDetailDraft(detail, { dataCode: event.target.value })
+                                  }
+                                />
+                              ) : (
+                                draft.dataCode
+                              )}
+                            </span>
+                            {selectedDictionary.catalogType === 'tree' ? (
+                              <span>
+                                {isEditing ? (
+                                  <Input
+                                    size="small"
+                                    value={draft.parentCode}
+                                    onChange={(event) =>
+                                      updateDetailDraft(detail, { parentCode: event.target.value })
+                                    }
+                                  />
+                                ) : (
+                                  draft.parentCode || '-'
+                                )}
+                              </span>
+                            ) : null}
+                            <span>
+                              {isEditing ? (
+                                <Input
+                                  size="small"
+                                  value={draft.extraCode}
+                                  onChange={(event) =>
+                                    updateDetailDraft(detail, { extraCode: event.target.value })
+                                  }
+                                />
+                              ) : (
+                                draft.extraCode || '-'
+                              )}
+                            </span>
+                            <span>
+                              {isEditing ? (
+                                <Input
+                                  size="small"
+                                  value={draft.dataDesc}
+                                  onChange={(event) =>
+                                    updateDetailDraft(detail, { dataDesc: event.target.value })
+                                  }
+                                />
+                              ) : (
+                                draft.dataDesc || '-'
+                              )}
+                            </span>
+                            <span className="dictionary-detail-table__switch">
+                              {isEditing ? (
+                                <Switch
+                                  size="small"
+                                  checked={draft.dataStatus === 'enabled'}
+                                  checkedChildren={STATUS_LABELS.enabled}
+                                  unCheckedChildren={STATUS_LABELS.disabled}
+                                  onChange={(checked) =>
+                                    updateDetailDraft(detail, {
+                                      dataStatus: checked ? 'enabled' : 'disabled',
+                                    })
+                                  }
+                                />
+                              ) : (
+                                <span
+                                  className={`dictionary-status dictionary-status--${draft.dataStatus}`}
+                                >
+                                  {STATUS_LABELS[draft.dataStatus]}
+                                </span>
+                              )}
+                            </span>
+                            <span className="dictionary-row-actions">
+                              {isEditing ? (
+                                <>
+                                  <button
+                                    type="button"
+                                    title="保存明细"
+                                    className="dictionary-icon-button"
+                                    onClick={() => saveDetail(detail)}
+                                  >
+                                    <Check size={13} />
+                                  </button>
+                                  <button
+                                    type="button"
+                                    title="取消编辑明细"
+                                    className="dictionary-icon-button"
+                                    onClick={() => resetDetail(detail)}
+                                  >
+                                    <RotateCcw size={13} />
+                                  </button>
+                                </>
+                              ) : (
+                                <button
+                                  type="button"
+                                  title="编辑明细"
+                                  className="dictionary-icon-button"
+                                  onClick={() =>
+                                    setDetailDrafts((previous) => ({
+                                      ...previous,
+                                      [detail.id]: { ...detail },
+                                    }))
+                                  }
+                                >
+                                  <Pencil size={13} />
+                                </button>
+                              )}
+                              <button
+                                type="button"
+                                title="删除明细"
+                                className="dictionary-icon-button dictionary-icon-button--danger"
+                                onClick={() => deleteDetail(detail)}
+                              >
+                                <Trash2 size={13} />
+                              </button>
+                            </span>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
                   {detailRows.length === 0 ? (
                     <div className="dictionary-empty">当前字典还没有明细。</div>
                   ) : null}
