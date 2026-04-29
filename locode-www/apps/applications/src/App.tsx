@@ -1,7 +1,7 @@
-import { lazy, Suspense, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import type { PageSchema } from '@shenbi/schema';
 import type { LocodeShellContext } from '../../locode-shell/src/locode/context';
-import { useLocodeAuth } from '../../locode-shell/src/locode/auth';
+import { useLocodeAuth, type LocodeLdapDirectory } from '../../locode-shell/src/locode/auth';
 import {
   createLocodeAuthorizedFetch,
   createLocodeGatewayExecutor,
@@ -9,6 +9,8 @@ import {
   loadLocodeRuntimePage,
 } from '../../locode-shell/src/locode/runtime-api';
 import type { LocodeApplicationDetail } from '../../locode-shell/src/locode/store';
+import { LoginPage } from './login/LoginPage';
+import { AdminLayout } from './admin/AdminLayout';
 
 const RuntimePageView = lazy(() =>
   import('./runtime/RuntimePageView').then((module) => ({
@@ -23,17 +25,14 @@ interface RuntimeRouteContext {
   token?: string;
 }
 
-interface LoginFormValues {
-  username: string;
-  password: string;
-}
-
 interface PageLoadState {
   loading: boolean;
   page?: PageSchema;
   application?: LocodeApplicationDetail;
   error?: string;
 }
+
+const ENTERPRISE_DIRECTORY_NAME = '企业目录';
 
 function parseRuntimeRouteContext(search = window.location.search): RuntimeRouteContext {
   const params = new URLSearchParams(search);
@@ -66,58 +65,11 @@ function extractErrorMessage(error: unknown): string {
   return error instanceof Error && error.message ? error.message : '页面加载失败';
 }
 
-function LoginPanel(props: {
-  loading: boolean;
-  onLogin: (values: LoginFormValues) => Promise<void>;
-}) {
-  const [values, setValues] = useState<LoginFormValues>({ username: '', password: '' });
-  const [error, setError] = useState<string | null>(null);
-
-  const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setError(null);
-    try {
-      await props.onLogin(values);
-    } catch (loginError) {
-      setError(extractErrorMessage(loginError));
-    }
-  };
-
+function pickEnterpriseDirectoryId(directories: LocodeLdapDirectory[]): string | undefined {
   return (
-    <div className="runtime-center">
-      <section className="runtime-login-card">
-        <h1 className="runtime-login-title">乐扣登录</h1>
-        <form className="runtime-login-form" onSubmit={handleSubmit}>
-          {error ? <div className="runtime-alert">{error}</div> : null}
-          <label className="runtime-field">
-            <span>账号</span>
-            <input
-              autoComplete="username"
-              required
-              value={values.username}
-              onChange={(event) =>
-                setValues((prev) => ({ ...prev, username: event.target.value }))
-              }
-            />
-          </label>
-          <label className="runtime-field">
-            <span>密码</span>
-            <input
-              autoComplete="current-password"
-              required
-              type="password"
-              value={values.password}
-              onChange={(event) =>
-                setValues((prev) => ({ ...prev, password: event.target.value }))
-              }
-            />
-          </label>
-          <button className="runtime-login-button" disabled={props.loading} type="submit">
-            {props.loading ? '登录中...' : '登录'}
-          </button>
-        </form>
-      </section>
-    </div>
+    directories.find((item) => item.directoryName === ENTERPRISE_DIRECTORY_NAME)?.directoryId ??
+    directories.find((item) => item.directoryName.includes('企业'))?.directoryId ??
+    directories[0]?.directoryId
   );
 }
 
@@ -134,7 +86,6 @@ export function App() {
       return;
     }
     if (!routeContext.pageId) {
-      setLoadState({ loading: false, error: '缺少页面参数 pageId' });
       return;
     }
 
@@ -170,6 +121,7 @@ export function App() {
     };
   }, [auth.state.status, routeContext.applicationId, routeContext.pageId]);
 
+  // Checking auth
   if (auth.state.status === 'checking') {
     return (
       <div className="runtime-center">
@@ -178,15 +130,24 @@ export function App() {
     );
   }
 
+  // Not logged in — show Ant Design login page
   if (auth.state.status === 'unauthenticated') {
     return (
-      <LoginPanel
-        loading={false}
+      <LoginPage
+        loadCaptcha={auth.loadCaptcha}
         onLogin={async (values) => {
+          const directoryId =
+            pickEnterpriseDirectoryId(auth.ldapDirectories) ??
+            pickEnterpriseDirectoryId(await auth.loadLdapDirectories());
+          if (!directoryId) {
+            throw new Error('未找到可登录的企业目录');
+          }
           const loggedIn = await auth.login({
             username: values.username,
             password: values.password,
-            mode: 'password',
+            checkCode: values.checkCode,
+            mode: 'ldap',
+            directoryId,
           });
           if (!loggedIn) {
             throw new Error('登录失败，请检查账号或密码');
@@ -196,6 +157,17 @@ export function App() {
     );
   }
 
+  // Authenticated, no pageId — show admin home layout
+  if (!routeContext.pageId) {
+    return (
+      <AdminLayout
+        user={auth.state.user!}
+        onLogout={auth.logout}
+      />
+    );
+  }
+
+  // Authenticated, has pageId — show runtime page
   if (loadState.loading) {
     return (
       <div className="runtime-center">

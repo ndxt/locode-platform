@@ -59,7 +59,7 @@ public class GroupController extends BaseController {
         }
         if(StringUtils.equalsAny( roleAndParams.getRoleCode(),
                 ConstValueRepo.GROUP_ROLE_PROJECT_MANAGER,
-                // ConstValueRepo.GROUP_ROLE_PROJECT_DEVELOP,
+                ConstValueRepo.GROUP_ROLE_PROJECT_DEVELOP,
                 ConstValueRepo.GROUP_ROLE_TENANT_OWNER,
                 ConstValueRepo.GROUP_ROLE_TENANT_ADMIN) ) {
             return;
