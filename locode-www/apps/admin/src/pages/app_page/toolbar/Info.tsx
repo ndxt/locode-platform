@@ -112,7 +112,7 @@ const Info = forwardRef<ToolbarPanelRef>(function Info(_, ref) {
               const authDesc = String(item.authDesc ?? '').trim();
               const isManager = String(item.roleCode ?? '').toLowerCase() === 'manager';
               const memberContent = (
-                <li onContextMenu={(event) => event.stopPropagation()}>
+                <li key={String(item.userCode ?? index)} onContextMenu={(event) => event.stopPropagation()}>
                   <Tooltip title={authDesc || undefined}>
                     <div className="member_inner">
                       <Avatar
@@ -136,7 +136,7 @@ const Info = forwardRef<ToolbarPanelRef>(function Info(_, ref) {
               );
 
               if (isManager) {
-                return <div key={String(item.userCode ?? index)}>{memberContent}</div>;
+                return memberContent;
               }
 
               return (
@@ -165,4 +165,6 @@ const Info = forwardRef<ToolbarPanelRef>(function Info(_, ref) {
 });
 
 export default Info;
+
+
 

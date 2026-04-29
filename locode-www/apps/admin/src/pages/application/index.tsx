@@ -1,5 +1,5 @@
-import { CodeOutlined, DeleteOutlined, DesktopOutlined } from '@ant-design/icons';
-import { Image, message, Popconfirm, Space, Tooltip } from 'antd';
+import { CodeOutlined, DesktopOutlined } from '@ant-design/icons';
+import { Image, message, Space, Tooltip } from 'antd';
 import { useEffect, useRef, useState } from 'react';
 import { appApi, fileApi } from '@/api';
 import { type TableRef, Form, Table } from '@/components';
@@ -98,7 +98,6 @@ export default function ApplicationPage() {
           onDevelop={develop}
           onToIde={toIde}
           onReload={reload}
-          onRemove={remove}
         />
       </Table>
     </div>
@@ -144,13 +143,11 @@ function ApplicationOperation({
   onDevelop,
   onToIde,
   onReload,
-  onRemove,
 }: {
   row?: ApplicationRow;
   onDevelop: (row: ApplicationRow) => void;
   onToIde: (row: ApplicationRow) => void;
   onReload: () => Promise<void>;
-  onRemove: (row: ApplicationRow) => Promise<void>;
 }) {
   if (!row) return null;
 
@@ -163,12 +160,6 @@ function ApplicationOperation({
         <DesktopOutlined className="green" onClick={() => onToIde(row)} />
       </Tooltip>
       <SetDispense app={row} onOk={() => void onReload()} />
-      <Popconfirm
-        title={`删除应用（${String(row.appName ?? '')}）？`}
-        onConfirm={() => void onRemove(row)}
-      >
-        <DeleteOutlined className="red" />
-      </Popconfirm>
     </Space>
   );
 }

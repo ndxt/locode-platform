@@ -1,4 +1,5 @@
-import { Button, message } from 'antd';
+import { ExclamationCircleOutlined } from '@ant-design/icons';
+import { Alert, Button, message } from 'antd';
 import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { appApi } from '@/api';
@@ -48,6 +49,14 @@ export default function RemoveApp() {
       <Button key="trigger" danger>
         删除应用
       </Button>
+      <Alert
+        showIcon
+        title="删除当前应用"
+        description="一旦删除应用成功，就无法挽回，请确认是否进行删除操作。"
+        type="error"
+        icon={<ExclamationCircleOutlined />}
+        style={{ marginBottom: 20 }}
+      />
       <Form
         ref={formRef}
         items={settingItems.removeAppItems}

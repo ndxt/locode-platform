@@ -144,8 +144,8 @@ export default function InfoPanel() {
         </Form>
       </div>
       <div className="operate">
-        <ExportApp />
-        <ImportApp />
+        {/* <ExportApp />
+        <ImportApp /> */}
         <RemoveApp />
       </div>
     </>
@@ -154,7 +154,7 @@ export default function InfoPanel() {
 
 function CodeSwitch({ checked, title, value, language, onChange, onOk }: CodeSwitchProps) {
   return (
-    <>
+    <div style={{ display: 'flex' }}>
       <Switch checked={!!checked} onChange={(nextChecked) => onChange?.(nextChecked)} />
       <Tooltip title={checked ? '编辑脚本' : '启用后可编辑'}>
         <span style={{ marginLeft: 10 }}>
@@ -167,6 +167,6 @@ function CodeSwitch({ checked, title, value, language, onChange, onOk }: CodeSwi
           />
         </span>
       </Tooltip>
-    </>
+    </div>
   );
 }
