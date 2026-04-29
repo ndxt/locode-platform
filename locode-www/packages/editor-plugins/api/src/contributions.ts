@@ -125,7 +125,9 @@ interface SidebarTabSelectionContext {
 
 interface SidebarTabCommandsContext {
   onInsertComponent?: ((componentType: string) => void) | undefined;
-  onStartDragComponent?: ((componentType: string) => void) | undefined;
+  onStartDragComponent?:
+    | ((componentType: string, request?: CanvasRendererSidebarPointerDragRequest) => void)
+    | undefined;
   onEndDragComponent?: (() => void) | undefined;
   pagePanelOpenMethodRequest?: PagePanelOpenMethodRequest | undefined;
 }
@@ -258,16 +260,29 @@ export interface CanvasRendererHostRuntime {
   focusSelection?: (() => void) | undefined;
   getScale?: (() => number) | undefined;
   startSidebarDragComponent?: ((componentType: string) => void) | undefined;
+  startSidebarPointerDragComponent?:
+    | ((request: CanvasRendererSidebarPointerDragRequest) => boolean | void)
+    | undefined;
   endSidebarDragComponent?: (() => void) | undefined;
   isSpacePanActive?: (() => boolean) | undefined;
   isCanvasPanning?: (() => boolean) | undefined;
   hasCanvasDragSession?: (() => boolean) | undefined;
 }
 
+export interface CanvasRendererSidebarPointerDragRequest {
+  componentType: string;
+  label?: string | undefined;
+  pointerId: number;
+  clientX: number;
+  clientY: number;
+  sourceElement: HTMLElement;
+}
+
 interface CanvasRendererSelectionContext {
   onSelectNode?: ((nodeId: string) => void) | undefined;
   onDeselectNode?: (() => void) | undefined;
   selectedNodeSchemaId?: string | undefined;
+  selectedOverlayNodeSchemaId?: string | undefined;
   selectedNodeTreeId?: string | undefined;
   hoveredNodeSchemaId?: string | null | undefined;
   breadcrumbItems?: Array<{ id: string; label: string }> | undefined;

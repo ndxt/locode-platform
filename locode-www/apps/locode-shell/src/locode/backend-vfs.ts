@@ -21,6 +21,7 @@ import {
   getLocodeFileModuleId,
 } from './application';
 import { splitPageSchemaForDraft } from './page-draft-payload';
+import { mergeLocodePageDraftToSchema } from './runtime-api';
 
 type LocodeResourceContext = LocodeShellContext & { applicationId: string; projectId: string };
 
@@ -143,14 +144,6 @@ function parseJsonObject<T>(value: unknown, fallback: T): T {
     return value as T;
   }
   return fallback;
-}
-
-function createDefaultPageDocument(fileId: string, name: string): PageSchema {
-  return {
-    id: fileId || 'page',
-    name,
-    body: [],
-  };
 }
 
 export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
@@ -719,8 +712,7 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
   }
 
   private readPageContent(page: PageDraft): PageSchema {
-    const fallback = createDefaultPageDocument(page.pageId, page.pageName);
-    return parseJsonObject<PageSchema>(page.pageDefinition ?? page.appPageDefinition, fallback);
+    return mergeLocodePageDraftToSchema(page);
   }
 
   private readApiContent(api: OptApiDraft): GatewayDocumentSchema {

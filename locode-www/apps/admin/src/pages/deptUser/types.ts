@@ -14,12 +14,6 @@ export type UserRow = Record<string, unknown> & {
   loginName?: string;
 };
 
-export type UserTitleProps = {
-  node: UserTreeRow;
-  onReload: () => Promise<void>;
-  onRemove: (row: UserRow) => Promise<void>;
-};
-
 export type UnitNameProps = {
   value?: unknown;
   row?: UserRow;

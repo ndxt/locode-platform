@@ -4,7 +4,10 @@
 // ---------------------------------------------------------------------------
 
 import { useCallback, useRef, useState } from 'react';
-import type { CanvasRendererHostRuntime } from '@shenbi/editor-plugin-api';
+import type {
+  CanvasRendererHostRuntime,
+  CanvasRendererSidebarPointerDragRequest,
+} from '@shenbi/editor-plugin-api';
 import type { CanvasSurfaceHandle, CanvasToolMode } from '../canvas/types';
 
 export interface CanvasRuntimeState {
@@ -26,6 +29,9 @@ export interface CanvasRuntimeState {
   centerCanvasStage: () => void;
   focusCanvasSelection: () => void;
   handleSidebarStartDragComponent: (componentType: string) => void;
+  handleSidebarStartPointerDragComponent: (
+    request: CanvasRendererSidebarPointerDragRequest,
+  ) => boolean;
   handleSidebarEndDragComponent: () => void;
 }
 
@@ -62,6 +68,11 @@ export function useCanvasRuntime(): CanvasRuntimeState {
   const handleSidebarStartDragComponent = useCallback((componentType: string) => {
     canvasRuntimeRef.current?.startSidebarDragComponent?.(componentType);
   }, []);
+  const handleSidebarStartPointerDragComponent = useCallback(
+    (request: CanvasRendererSidebarPointerDragRequest) =>
+      Boolean(canvasRuntimeRef.current?.startSidebarPointerDragComponent?.(request)),
+    [],
+  );
   const handleSidebarEndDragComponent = useCallback(() => {
     canvasRuntimeRef.current?.endSidebarDragComponent?.();
   }, []);
@@ -90,6 +101,7 @@ export function useCanvasRuntime(): CanvasRuntimeState {
     centerCanvasStage,
     focusCanvasSelection,
     handleSidebarStartDragComponent,
+    handleSidebarStartPointerDragComponent,
     handleSidebarEndDragComponent,
   };
 }

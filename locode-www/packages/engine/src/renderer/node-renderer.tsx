@@ -85,6 +85,21 @@ function resolveDesignTablePagination(pagination: unknown): unknown {
   };
 }
 
+function formatFormItemNamePath(value: unknown): string | undefined {
+  if (typeof value === 'string' || typeof value === 'number') {
+    const text = String(value).trim();
+    return text || undefined;
+  }
+  if (Array.isArray(value)) {
+    const segments = value
+      .filter((segment) => typeof segment === 'string' || typeof segment === 'number')
+      .map((segment) => String(segment).trim())
+      .filter(Boolean);
+    return segments.length > 0 ? segments.join('.') : undefined;
+  }
+  return undefined;
+}
+
 // ===== ErrorBoundary =====
 
 interface ErrorBoundaryProps {
@@ -478,6 +493,12 @@ export function NodeRenderer({
     resolvedProps['data-shenbi-node-id'] = node.id;
     resolvedProps['data-shenbi-component-type'] = node.componentType;
   }
+  if (isDesign && node.componentType === 'Form.Item') {
+    const bindingName = formatFormItemNamePath(resolvedProps.name);
+    if (bindingName) {
+      resolvedProps['data-shenbi-binding-name'] = bindingName;
+    }
+  }
 
   if (OVERLAY_COMPONENTS.has(node.componentType)) {
     if (resolvedProps.getContainer === undefined || resolvedProps.getContainer === false) {
@@ -645,9 +666,40 @@ export function NodeRenderer({
       const skeletonRow: Record<string, any> = { key: '__design_row_0' };
       const designColumns = node.compiledColumns.map((col: CompiledColumn, colIndex: number) => {
         const colConfig: Record<string, any> = { ...col.config };
-        const dataIdx = colConfig.dataIndex ?? colConfig.key ?? '';
-        if (dataIdx) {
-          skeletonRow[dataIdx] = dataIdx;
+        const columnOverlayId = node.id ? `__TABLE_COLUMN_${node.id}_${colIndex}` : undefined;
+        const bodyOverlayId = node.id ? `__TABLE_BODY_${node.id}_${colIndex}` : undefined;
+        const dataIndexPath =
+          formatFormItemNamePath(colConfig.dataIndex) ?? formatFormItemNamePath(colConfig.key);
+        if (dataIndexPath) {
+          skeletonRow[dataIndexPath] = dataIndexPath;
+        }
+        if (columnOverlayId && bodyOverlayId) {
+          const originalOnHeaderCell = colConfig.onHeaderCell;
+          const originalOnCell = colConfig.onCell;
+          colConfig.onHeaderCell = (...args: any[]) => ({
+            ...(typeof originalOnHeaderCell === 'function' ? originalOnHeaderCell(...args) : {}),
+            'data-shenbi-node-id': columnOverlayId,
+            'data-shenbi-select-node-id': node.id,
+            'data-shenbi-component-type': 'Table.Column',
+            'data-shenbi-overlay-group': columnOverlayId,
+            ...(dataIndexPath ? { 'data-shenbi-binding-name': dataIndexPath } : {}),
+          });
+          colConfig.onCell = (...args: any[]) => {
+            const originalCellProps =
+              typeof originalOnCell === 'function' ? originalOnCell(...args) : {};
+            return {
+              ...originalCellProps,
+              style: {
+                ...originalCellProps?.style,
+                position: 'relative',
+              },
+              'data-shenbi-node-id': bodyOverlayId,
+              'data-shenbi-select-node-id': node.id,
+              'data-shenbi-component-type': 'Table.Body',
+              'data-shenbi-overlay-group': bodyOverlayId,
+              ...(dataIndexPath ? { 'data-shenbi-binding-name': dataIndexPath } : {}),
+            };
+          };
         }
 
         if (col.compiledRender) {
@@ -658,69 +710,33 @@ export function NodeRenderer({
               {
                 style: { position: 'relative' },
               },
-              renderChild(rNode, `${dataIdx}_render_${colIndex}`, {
+              renderChild(rNode, `${dataIndexPath ?? 'column'}_render_${colIndex}`, {
                 ...extraContext,
                 text,
                 record,
                 item: record,
                 index,
               }),
-              // 绑定字段徽章
-              dataIdx
-                ? createElement(
-                    'div',
-                    {
-                      style: {
-                        fontSize: 10,
-                        lineHeight: '14px',
-                        color: 'rgba(22,119,255,0.5)',
-                        marginTop: 2,
-                        whiteSpace: 'nowrap',
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                        pointerEvents: 'none',
-                      },
-                    },
-                    `· ${dataIdx}`,
-                  )
-                : null,
             );
         } else if (node.id) {
-          // 空列占位符：同时显示绑定字段名 + 拖入提示
+          // 空列占位符：字段绑定显示在表头，单元格只保留可投放区域。
           colConfig.render = () =>
             createElement(
               'div',
               {
-                'data-shenbi-node-id': `__COLUMN_RENDER_${node.id}_${colIndex}`,
                 style: {
-                  minHeight: '28px',
-                  padding: '4px 6px',
+                  position: 'absolute',
+                  inset: 0,
                   border: '1px dashed rgba(22,119,255,0.3)',
                   background: 'rgba(22,119,255,0.02)',
                   borderRadius: 2,
                   textAlign: 'center',
                   cursor: 'pointer',
                   display: 'flex',
-                  flexDirection: 'column',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  gap: 1,
                 },
               },
-              dataIdx
-                ? createElement(
-                    'span',
-                    {
-                      style: {
-                        fontSize: 11,
-                        color: 'rgba(22,119,255,0.6)',
-                        fontFamily: 'monospace',
-                        lineHeight: '14px',
-                      },
-                    },
-                    dataIdx,
-                  )
-                : null,
               createElement(
                 'span',
                 {

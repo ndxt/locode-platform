@@ -36,6 +36,10 @@ export default function ModuleSelect({
   const appId = applicationId || String(appInfo.applicationId ?? '');
   const appName = String(appInfo.appName ?? '全部');
   const [treeData, setTreeData] = useState<Array<Record<string, unknown>>>([]);
+  const disabledKey = useMemo(
+    () => disabledOption.map((item) => String(item)).join('\u0001'),
+    [disabledOption],
+  );
 
   useEffect(() => {
     if (!appId) {
@@ -43,19 +47,21 @@ export default function ModuleSelect({
       return;
     }
 
+    const disabledValues = disabledKey ? disabledKey.split('\u0001') : [];
+
     moduleApi.list(appId).then((response) => {
       const payload = response?.data as
         | { code?: number; data?: Array<Record<string, unknown>> }
         | undefined;
       const rows = payload?.code === 0 ? [...(payload.data ?? [])] : [];
-      if (disabledOption.length) {
+      if (disabledValues.length) {
         disabledSubs(rows, {
-          pid: disabledOption,
+          pid: disabledValues,
           key: 'moduleId',
           parentKey: 'preModuleId',
           cb: (item) => {
             if (!item.disabled) {
-              item.disabled = hasValue(disabledOption, item.moduleId);
+              item.disabled = hasValue(disabledValues, item.moduleId);
             }
           },
         });
@@ -76,12 +82,12 @@ export default function ModuleSelect({
         {
           moduleId: appId,
           moduleName: appName,
-          disabled: hasValue(disabledOption, appId),
+          disabled: hasValue(disabledValues, appId),
           children: buildTree(filteredRows, { key: 'moduleId', parentKey: 'preModuleId' }),
         },
       ]);
     });
-  }, [appId, appName, disabledOption, useAll]);
+  }, [appId, appName, disabledKey, useAll]);
 
   const text = useMemo(() => findLabel(treeData, value), [treeData, value]);
 

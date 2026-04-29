@@ -12,6 +12,35 @@ import { reloadUnitUserItems } from './form_items';
 import './style.less';
 import type { UnitRow, UnitTitleProps, UnitUserOperationProps, UnitUserRow } from './types';
 
+function hasSubUnits(list: UnitRow[]): boolean {
+  return list.some(
+    (item) =>
+      (Array.isArray(item.subUnits) && item.subUnits.length > 0) ||
+      (Array.isArray(item.children) && item.children.length > 0),
+  );
+}
+
+function normalizeUnitTree(list: UnitRow[]): UnitRow[] {
+  return list
+    .filter((item) => item.unitCode)
+    .map((item) => {
+      const childSource = Array.isArray(item.subUnits)
+        ? item.subUnits
+        : Array.isArray(item.children)
+          ? item.children
+          : [];
+      const children = normalizeUnitTree(childSource);
+
+      const node = {
+        ...item,
+        key: String(item.unitCode),
+        title: String(item.unitName ?? ''),
+      };
+
+      return children.length ? { ...node, children } : node;
+    });
+}
+
 export default function DeptUnitPage() {
   const tableRef = useRef<TableRef>(null);
   const userInfo = useStore((state) => state.userInfo);
@@ -73,17 +102,12 @@ export default function DeptUnitPage() {
           ? payload.data
           : (payload.data?.objList ?? [])
         : [];
-    const source = list
-      .filter((item) => item.unitCode)
-      .map((item) => ({
-        ...item,
-        key: String(item.unitCode),
-        title: String(item.unitName ?? ''),
-      }));
-    const tree = buildTree(source as any[], {
-      key: 'unitCode',
-      parentKey: 'parentUnit',
-    }) as UnitRow[];
+    const tree = hasSubUnits(list)
+      ? normalizeUnitTree(list)
+      : (buildTree(normalizeUnitTree(list) as any[], {
+          key: 'unitCode',
+          parentKey: 'parentUnit',
+        }) as UnitRow[]);
     setTreeData(tree);
     if (tree[0]?.unitCode) {
       await selectUnit(String(tree[0].unitCode));
@@ -103,6 +127,13 @@ export default function DeptUnitPage() {
     });
     setUnitUsers((rows ?? []) as UnitUserRow[]);
   };
+
+  const queryUnitUsers = (params: Record<string, unknown>) =>
+    orgApi.listUnitUser({
+      ...params,
+      topUnit: String(params.topUnit ?? topUnit),
+      unitCode: String(params.unitCode ?? selected.unitCode ?? ''),
+    });
 
   const removeUnit = async (row: UnitRow): Promise<void> => {
     const response = await orgApi.removeUnit(String(row.unitCode ?? ''));
@@ -242,7 +273,7 @@ export default function DeptUnitPage() {
                 onOk={() => void reloadUnitUser()}
               />
             </Form>
-            <Table ref={tableRef} query={orgApi.listManagedUnitUser} columns={unitUserColumns}>
+            <Table ref={tableRef} query={queryUnitUsers} columns={unitUserColumns}>
               <UnitUserOperation
                 key="operation"
                 topUnit={topUnit}

@@ -1,8 +1,10 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { AppShell as RawAppShell } from './AppShell';
+import { SelectionOverlay } from './SelectionOverlay';
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
 import React from 'react';
-import { defineEditorPlugin, type ActivityBarItemIconProps } from '@shenbi/editor-plugin-api';
+import { defineEditorPlugin, type CanvasRendererRenderContext } from '@shenbi/editor-plugin-api';
+import type { CanvasSurfaceHandle } from '../canvas/types';
 import type { WorkspacePersistenceAdapter } from '../persistence/workspace-persistence';
 import type { ComponentContract } from '@shenbi/schema';
 import { createPageCanvasPlugin } from '@shenbi/editor-plugin-page-canvas';
@@ -12,7 +14,7 @@ import { COMPONENT_USAGE_STORAGE_KEY } from '../panels/component-usage';
 
 const pageCanvasPlugin = createPageCanvasPlugin();
 
-function MockIcon(_props: ActivityBarItemIconProps) {
+function MockIcon() {
   return <span aria-hidden>Icon</span>;
 }
 
@@ -78,6 +80,39 @@ function createWorkbenchTab() {
     fileName: 'Agent Trace',
     isDirty: false,
   };
+}
+
+function createTestPointerEvent(
+  type: string,
+  init: {
+    pointerId: number;
+    clientX: number;
+    clientY: number;
+    button?: number;
+    target?: EventTarget | null;
+    currentTarget?: EventTarget | null;
+  },
+) {
+  const event = new Event(type, { bubbles: true, cancelable: true }) as Event & {
+    pointerId: number;
+    clientX: number;
+    clientY: number;
+    button: number;
+  };
+  const properties: PropertyDescriptorMap = {
+    pointerId: { value: init.pointerId },
+    clientX: { value: init.clientX },
+    clientY: { value: init.clientY },
+    button: { value: init.button ?? 0 },
+  };
+  if (init.target !== undefined) {
+    properties.target = { value: init.target };
+  }
+  if (init.currentTarget !== undefined) {
+    properties.currentTarget = { value: init.currentTarget };
+  }
+  Object.defineProperties(event, properties);
+  return event;
 }
 
 function createWorkbenchSessionTab(sessionId = 'session-a') {
@@ -695,14 +730,7 @@ describe('AppShell', () => {
   });
 
   it('renderer 通过 documentContext.replaceDocument 更新同文件内容后会刷新宿主可见内容', async () => {
-    function RendererProbe({
-      context,
-    }: {
-      context: {
-        content?: Record<string, unknown>;
-        document?: { replaceDocument?: (content: Record<string, unknown>) => void };
-      };
-    }) {
+    function RendererProbe({ context }: { context: CanvasRendererRenderContext }) {
       React.useEffect(() => {
         if (context.content?.id === 'doc-api-1') {
           context.document?.replaceDocument?.({
@@ -724,7 +752,7 @@ describe('AppShell', () => {
             {
               id: 'api-renderer-live-sync',
               fileTypes: ['api'],
-              render: (context) => <RendererProbe context={context as any} />,
+              render: (context) => <RendererProbe context={context} />,
             },
           ],
         },
@@ -962,6 +990,21 @@ describe('AppShell', () => {
     fireEvent.click(screen.getByText('Canvas Node'));
     expect(onCanvasSelectNode).toHaveBeenCalledWith('node-1');
     expect(onCanvasDeselectNode).not.toHaveBeenCalled();
+  });
+
+  it('点击列级覆盖层命中区域时会选中真实表格节点', () => {
+    const onCanvasSelectNode = vi.fn();
+    render(
+      <AppShell onCanvasSelectNode={onCanvasSelectNode}>
+        <div data-shenbi-node-id="__TABLE_BODY_table-1_0" data-shenbi-select-node-id="table-1">
+          Body Cell
+        </div>
+      </AppShell>,
+    );
+
+    fireEvent.click(screen.getByText('Body Cell'));
+    expect(onCanvasSelectNode).toHaveBeenCalledWith('table-1');
+    expect(onCanvasSelectNode).not.toHaveBeenCalledWith('__TABLE_BODY_table-1_0');
   });
 
   it('点击画布内交互控件时会选中节点但不会触发控件业务', () => {
@@ -1490,7 +1533,7 @@ describe('AppShell', () => {
     });
   });
 
-  it('侧栏拖拽组件会记录常用组件次数', async () => {
+  it('侧栏 pointer 拖拽组件会记录常用组件次数', async () => {
     render(
       <AppShell
         tabs={[createPageTab()]}
@@ -1505,10 +1548,23 @@ describe('AppShell', () => {
     );
 
     const componentLabel = await screen.findByText('Button');
-    const draggable = componentLabel.closest('[draggable="true"]');
-    expect(draggable).not.toBeNull();
-
-    fireEvent.dragStart(draggable as Element, { dataTransfer: createDataTransferMock() });
+    fireEvent(
+      componentLabel,
+      createTestPointerEvent('pointerdown', {
+        pointerId: 21,
+        clientX: 10,
+        clientY: 10,
+        target: componentLabel,
+      }),
+    );
+    fireEvent(
+      window,
+      createTestPointerEvent('pointermove', {
+        pointerId: 21,
+        clientX: 30,
+        clientY: 10,
+      }),
+    );
 
     expect(readComponentUsageCount('Button')).toBe(1);
   });
@@ -2732,7 +2788,7 @@ describe('AppShell', () => {
     }
   });
 
-  it('会让当前选中的画布节点支持直接拖拽移动', async () => {
+  it('会让当前选中的画布节点启用 pointer 拖拽移动标记', async () => {
     const view = render(
       <AppShell selectedNodeSchemaId="node-1" selectedNodeTreeId="body:0">
         <div data-shenbi-node-id="node-1" data-shenbi-component-type="Button">
@@ -2743,7 +2799,8 @@ describe('AppShell', () => {
 
     const selectedNode = screen.getByText('Node Content');
     await waitFor(() => {
-      expect(selectedNode).toHaveAttribute('draggable', 'true');
+      expect(selectedNode).toHaveAttribute('data-shenbi-selected-node-draggable', 'true');
+      expect(selectedNode).not.toHaveAttribute('draggable');
     });
 
     view.rerender(
@@ -2755,12 +2812,975 @@ describe('AppShell', () => {
     );
 
     await waitFor(() => {
-      expect(selectedNode).not.toHaveAttribute('draggable');
+      expect(selectedNode).not.toHaveAttribute('data-shenbi-selected-node-draggable');
     });
+  });
+
+  it('选中节点拖到兄弟节点后会触发画布移动回调', async () => {
+    const onCanvasMoveSelectedNode = vi.fn();
+    const originalGetBoundingClientRect = Element.prototype.getBoundingClientRect;
+    Element.prototype.getBoundingClientRect = function getBoundingClientRect() {
+      const element = this as Element;
+      if (element.getAttribute('data-shenbi-node-id') === 'node-1') {
+        return {
+          top: 100,
+          left: 100,
+          right: 220,
+          bottom: 140,
+          width: 120,
+          height: 40,
+          x: 100,
+          y: 100,
+          toJSON: () => undefined,
+        };
+      }
+      if (element.getAttribute('data-shenbi-node-id') === 'node-2') {
+        return {
+          top: 160,
+          left: 100,
+          right: 220,
+          bottom: 200,
+          width: 120,
+          height: 40,
+          x: 100,
+          y: 160,
+          toJSON: () => undefined,
+        };
+      }
+      return {
+        top: 0,
+        left: 0,
+        right: 1200,
+        bottom: 1000,
+        width: 1200,
+        height: 1000,
+        x: 0,
+        y: 0,
+        toJSON: () => undefined,
+      };
+    };
+
+    try {
+      render(
+        <AppShell
+          selectedNodeSchemaId="node-1"
+          selectedNodeTreeId="body.0"
+          canCanvasDropInsideNode={() => false}
+          onCanvasMoveSelectedNode={onCanvasMoveSelectedNode}
+        >
+          <button type="button" data-shenbi-node-id="node-1" data-shenbi-component-type="Button">
+            Node Content
+          </button>
+          <div data-shenbi-node-id="node-2" data-shenbi-component-type="Button">
+            Target Content
+          </div>
+        </AppShell>,
+      );
+
+      const selectedNode = screen.getByText('Node Content');
+      await waitFor(() => {
+        expect(selectedNode).toHaveAttribute('data-shenbi-selected-node-draggable', 'true');
+        expect(document.querySelector('.selection-overlay__selected')).not.toBeNull();
+      });
+
+      selectedNode.onpointerdown?.(
+        createTestPointerEvent('pointerdown', {
+          pointerId: 1,
+          button: 0,
+          clientX: 110,
+          clientY: 110,
+          target: selectedNode,
+          currentTarget: selectedNode,
+        }) as unknown as PointerEvent,
+      );
+      fireEvent(
+        window,
+        createTestPointerEvent('pointermove', {
+          pointerId: 1,
+          clientX: 110,
+          clientY: 181,
+        }),
+      );
+      await waitFor(() => {
+        expect(document.querySelector('.canvas-drag-preview')).toHaveTextContent('Button');
+        expect(document.querySelector('.selection-overlay__selected')).toBeNull();
+        expect(document.querySelector('.canvas-drag-preview')).toHaveTextContent('放到 Button 后');
+      });
+      fireEvent(
+        window,
+        createTestPointerEvent('pointerup', {
+          pointerId: 1,
+          clientX: 110,
+          clientY: 181,
+        }),
+      );
+
+      expect(onCanvasMoveSelectedNode).toHaveBeenCalledWith({
+        placement: 'after',
+        targetNodeSchemaId: 'node-2',
+      });
+      expect(document.querySelector('.canvas-drag-preview')).toBeNull();
+      await waitFor(() => {
+        expect(document.querySelector('.selection-overlay__selected')).not.toBeNull();
+      });
+    } finally {
+      Element.prototype.getBoundingClientRect = originalGetBoundingClientRect;
+    }
+  });
+
+  it('拖拽到父子重叠区域时可通过候选项切换到父级落点', async () => {
+    const onCanvasMoveSelectedNode = vi.fn();
+    const originalGetBoundingClientRect = Element.prototype.getBoundingClientRect;
+    Element.prototype.getBoundingClientRect = function getBoundingClientRect() {
+      const element = this as Element;
+      if (element.getAttribute('data-shenbi-node-id') === 'node-1') {
+        return {
+          top: 40,
+          left: 100,
+          right: 220,
+          bottom: 80,
+          width: 120,
+          height: 40,
+          x: 100,
+          y: 40,
+          toJSON: () => undefined,
+        };
+      }
+      if (element.getAttribute('data-shenbi-node-id') === 'container-1') {
+        return {
+          top: 120,
+          left: 100,
+          right: 360,
+          bottom: 240,
+          width: 260,
+          height: 120,
+          x: 100,
+          y: 120,
+          toJSON: () => undefined,
+        };
+      }
+      if (element.getAttribute('data-shenbi-node-id') === 'child-1') {
+        return {
+          top: 145,
+          left: 130,
+          right: 240,
+          bottom: 185,
+          width: 110,
+          height: 40,
+          x: 130,
+          y: 145,
+          toJSON: () => undefined,
+        };
+      }
+      return {
+        top: 0,
+        left: 0,
+        right: 1200,
+        bottom: 1000,
+        width: 1200,
+        height: 1000,
+        x: 0,
+        y: 0,
+        toJSON: () => undefined,
+      };
+    };
+
+    try {
+      render(
+        <AppShell
+          selectedNodeSchemaId="node-1"
+          selectedNodeTreeId="body.0"
+          canCanvasDropInsideNode={() => true}
+          onCanvasMoveSelectedNode={onCanvasMoveSelectedNode}
+        >
+          <div data-shenbi-node-id="node-1" data-shenbi-component-type="Space">
+            Drag Source
+          </div>
+          <div data-shenbi-node-id="container-1" data-shenbi-component-type="Container">
+            <button type="button" data-shenbi-node-id="child-1" data-shenbi-component-type="Button">
+              Nested Button
+            </button>
+          </div>
+        </AppShell>,
+      );
+
+      const selectedNode = screen.getByText('Drag Source');
+      await waitFor(() => {
+        expect(selectedNode).toHaveAttribute('data-shenbi-selected-node-draggable', 'true');
+      });
+
+      selectedNode.onpointerdown?.(
+        createTestPointerEvent('pointerdown', {
+          pointerId: 3,
+          button: 0,
+          clientX: 110,
+          clientY: 50,
+          target: selectedNode,
+          currentTarget: selectedNode,
+        }) as unknown as PointerEvent,
+      );
+      fireEvent(
+        window,
+        createTestPointerEvent('pointermove', {
+          pointerId: 3,
+          clientX: 150,
+          clientY: 165,
+        }),
+      );
+
+      const parentCandidate = await screen.findByRole('button', { name: 'Container 内' });
+      expect(document.querySelector('.canvas-drag-preview')).toHaveTextContent('放入 Button');
+      expect(screen.queryByRole('button', { name: 'Button 内' })).toBeNull();
+      fireEvent.pointerEnter(parentCandidate);
+      await waitFor(() => {
+        expect(document.querySelector('.canvas-drag-preview')).toHaveTextContent('放入 Container');
+      });
+
+      fireEvent(
+        window,
+        createTestPointerEvent('pointerup', {
+          pointerId: 3,
+          clientX: 150,
+          clientY: 165,
+        }),
+      );
+
+      expect(onCanvasMoveSelectedNode).toHaveBeenCalledWith({
+        placement: 'inside',
+        targetNodeSchemaId: 'container-1',
+      });
+    } finally {
+      Element.prototype.getBoundingClientRect = originalGetBoundingClientRect;
+    }
+  });
+
+  it('拖拽父节点经过自身子节点时不会出现自身或后代候选', async () => {
+    const onCanvasMoveSelectedNode = vi.fn();
+    const originalGetBoundingClientRect = Element.prototype.getBoundingClientRect;
+    Element.prototype.getBoundingClientRect = function getBoundingClientRect() {
+      const element = this as Element;
+      if (element.getAttribute('data-shenbi-node-id') === 'container-1') {
+        return {
+          top: 100,
+          left: 100,
+          right: 360,
+          bottom: 220,
+          width: 260,
+          height: 120,
+          x: 100,
+          y: 100,
+          toJSON: () => undefined,
+        };
+      }
+      if (element.getAttribute('data-shenbi-node-id') === 'child-1') {
+        return {
+          top: 125,
+          left: 130,
+          right: 240,
+          bottom: 165,
+          width: 110,
+          height: 40,
+          x: 130,
+          y: 125,
+          toJSON: () => undefined,
+        };
+      }
+      return {
+        top: 0,
+        left: 0,
+        right: 1200,
+        bottom: 1000,
+        width: 1200,
+        height: 1000,
+        x: 0,
+        y: 0,
+        toJSON: () => undefined,
+      };
+    };
+
+    try {
+      render(
+        <AppShell
+          selectedNodeSchemaId="container-1"
+          selectedNodeTreeId="body.0"
+          canCanvasDropInsideNode={() => true}
+          onCanvasMoveSelectedNode={onCanvasMoveSelectedNode}
+        >
+          <div data-shenbi-node-id="container-1" data-shenbi-component-type="Container">
+            <button type="button" data-shenbi-node-id="child-1" data-shenbi-component-type="Button">
+              Child Button
+            </button>
+          </div>
+        </AppShell>,
+      );
+
+      const selectedNode = screen.getByText('Child Button').parentElement as HTMLElement;
+      await waitFor(() => {
+        expect(selectedNode).toHaveAttribute('data-shenbi-selected-node-draggable', 'true');
+      });
+
+      selectedNode.onpointerdown?.(
+        createTestPointerEvent('pointerdown', {
+          pointerId: 4,
+          button: 0,
+          clientX: 110,
+          clientY: 110,
+          target: selectedNode,
+          currentTarget: selectedNode,
+        }) as unknown as PointerEvent,
+      );
+      fireEvent(
+        window,
+        createTestPointerEvent('pointermove', {
+          pointerId: 4,
+          clientX: 150,
+          clientY: 145,
+        }),
+      );
+
+      await waitFor(() => {
+        expect(document.querySelector('.canvas-drag-preview')).toHaveTextContent('Container');
+      });
+      expect(document.querySelector('.canvas-drag-preview')).not.toHaveTextContent(
+        '放到页面根节点',
+      );
+      expect(screen.queryByRole('button', { name: 'Button 内' })).toBeNull();
+      expect(screen.queryByRole('button', { name: 'Container 内' })).toBeNull();
+
+      fireEvent(
+        window,
+        createTestPointerEvent('pointerup', {
+          pointerId: 4,
+          clientX: 150,
+          clientY: 145,
+        }),
+      );
+
+      expect(onCanvasMoveSelectedNode).not.toHaveBeenCalled();
+    } finally {
+      Element.prototype.getBoundingClientRect = originalGetBoundingClientRect;
+    }
+  });
+
+  it('选中根层级节点拖到页面空白区域时不显示根节点落点且不执行移动', async () => {
+    const onCanvasMoveSelectedNode = vi.fn();
+    const originalGetBoundingClientRect = Element.prototype.getBoundingClientRect;
+    Element.prototype.getBoundingClientRect = function getBoundingClientRect() {
+      const element = this as Element;
+      if (element.getAttribute('data-shenbi-node-id') === 'node-1') {
+        return {
+          top: 100,
+          left: 100,
+          right: 220,
+          bottom: 140,
+          width: 120,
+          height: 40,
+          x: 100,
+          y: 100,
+          toJSON: () => undefined,
+        };
+      }
+      return {
+        top: 0,
+        left: 0,
+        right: 1200,
+        bottom: 1000,
+        width: 1200,
+        height: 1000,
+        x: 0,
+        y: 0,
+        toJSON: () => undefined,
+      };
+    };
+
+    try {
+      render(
+        <AppShell
+          selectedNodeSchemaId="node-1"
+          selectedNodeTreeId="body.0"
+          onCanvasMoveSelectedNode={onCanvasMoveSelectedNode}
+        >
+          <button type="button" data-shenbi-node-id="node-1" data-shenbi-component-type="Button">
+            Root Button
+          </button>
+        </AppShell>,
+      );
+
+      const selectedNode = screen.getByText('Root Button');
+      await waitFor(() => {
+        expect(selectedNode).toHaveAttribute('data-shenbi-selected-node-draggable', 'true');
+      });
+
+      selectedNode.onpointerdown?.(
+        createTestPointerEvent('pointerdown', {
+          pointerId: 5,
+          button: 0,
+          clientX: 110,
+          clientY: 110,
+          target: selectedNode,
+          currentTarget: selectedNode,
+        }) as unknown as PointerEvent,
+      );
+      fireEvent(
+        window,
+        createTestPointerEvent('pointermove', {
+          pointerId: 5,
+          clientX: 500,
+          clientY: 500,
+        }),
+      );
+
+      await waitFor(() => {
+        expect(document.querySelector('.canvas-drag-preview')).toHaveTextContent('Button');
+      });
+      expect(document.querySelector('.canvas-drag-preview')).not.toHaveTextContent(
+        '放到页面根节点',
+      );
+      expect(document.querySelector('.canvas-drop-indicator')).toBeNull();
+
+      fireEvent(
+        window,
+        createTestPointerEvent('pointerup', {
+          pointerId: 5,
+          clientX: 500,
+          clientY: 500,
+        }),
+      );
+
+      expect(onCanvasMoveSelectedNode).not.toHaveBeenCalled();
+    } finally {
+      Element.prototype.getBoundingClientRect = originalGetBoundingClientRect;
+    }
+  });
+
+  it('选中单节点 body 根组件拖到页面空白区域时不显示根节点落点且不执行移动', async () => {
+    const onCanvasMoveSelectedNode = vi.fn();
+    const originalGetBoundingClientRect = Element.prototype.getBoundingClientRect;
+    Element.prototype.getBoundingClientRect = function getBoundingClientRect() {
+      const element = this as Element;
+      if (element.getAttribute('data-shenbi-node-id') === 'node-1') {
+        return {
+          top: 100,
+          left: 100,
+          right: 220,
+          bottom: 140,
+          width: 120,
+          height: 40,
+          x: 100,
+          y: 100,
+          toJSON: () => undefined,
+        };
+      }
+      return {
+        top: 0,
+        left: 0,
+        right: 1200,
+        bottom: 1000,
+        width: 1200,
+        height: 1000,
+        x: 0,
+        y: 0,
+        toJSON: () => undefined,
+      };
+    };
+
+    try {
+      render(
+        <AppShell
+          selectedNodeSchemaId="node-1"
+          selectedNodeTreeId="body"
+          onCanvasMoveSelectedNode={onCanvasMoveSelectedNode}
+        >
+          <div data-shenbi-node-id="node-1" data-shenbi-component-type="Container">
+            Root Container
+          </div>
+        </AppShell>,
+      );
+
+      const selectedNode = screen.getByText('Root Container');
+      await waitFor(() => {
+        expect(selectedNode).toHaveAttribute('data-shenbi-selected-node-draggable', 'true');
+      });
+
+      selectedNode.onpointerdown?.(
+        createTestPointerEvent('pointerdown', {
+          pointerId: 6,
+          button: 0,
+          clientX: 110,
+          clientY: 110,
+          target: selectedNode,
+          currentTarget: selectedNode,
+        }) as unknown as PointerEvent,
+      );
+      fireEvent(
+        window,
+        createTestPointerEvent('pointermove', {
+          pointerId: 6,
+          clientX: 500,
+          clientY: 500,
+        }),
+      );
+
+      await waitFor(() => {
+        expect(document.querySelector('.canvas-drag-preview')).toHaveTextContent('Container');
+      });
+      expect(document.querySelector('.canvas-drag-preview')).not.toHaveTextContent(
+        '放到页面根节点',
+      );
+      expect(document.querySelector('.canvas-drop-indicator')).toBeNull();
+
+      fireEvent(
+        window,
+        createTestPointerEvent('pointerup', {
+          pointerId: 6,
+          clientX: 500,
+          clientY: 500,
+        }),
+      );
+
+      expect(onCanvasMoveSelectedNode).not.toHaveBeenCalled();
+    } finally {
+      Element.prototype.getBoundingClientRect = originalGetBoundingClientRect;
+    }
+  });
+
+  it('选中非根层级节点拖到页面空白区域时仍可移动到根节点', async () => {
+    const onCanvasMoveSelectedNode = vi.fn();
+    const originalGetBoundingClientRect = Element.prototype.getBoundingClientRect;
+    Element.prototype.getBoundingClientRect = function getBoundingClientRect() {
+      const element = this as Element;
+      if (element.getAttribute('data-shenbi-node-id') === 'container-1') {
+        return {
+          top: 80,
+          left: 80,
+          right: 260,
+          bottom: 170,
+          width: 180,
+          height: 90,
+          x: 80,
+          y: 80,
+          toJSON: () => undefined,
+        };
+      }
+      if (element.getAttribute('data-shenbi-node-id') === 'child-1') {
+        return {
+          top: 100,
+          left: 100,
+          right: 220,
+          bottom: 140,
+          width: 120,
+          height: 40,
+          x: 100,
+          y: 100,
+          toJSON: () => undefined,
+        };
+      }
+      return {
+        top: 0,
+        left: 0,
+        right: 1200,
+        bottom: 1000,
+        width: 1200,
+        height: 1000,
+        x: 0,
+        y: 0,
+        toJSON: () => undefined,
+      };
+    };
+
+    try {
+      render(
+        <AppShell
+          selectedNodeSchemaId="child-1"
+          selectedNodeTreeId="body.0.children.0.children.0"
+          onCanvasMoveSelectedNode={onCanvasMoveSelectedNode}
+        >
+          <div data-shenbi-node-id="container-1" data-shenbi-component-type="Container">
+            <button type="button" data-shenbi-node-id="child-1" data-shenbi-component-type="Button">
+              Child Button
+            </button>
+          </div>
+        </AppShell>,
+      );
+
+      const selectedNode = screen.getByText('Child Button');
+      await waitFor(() => {
+        expect(selectedNode).toHaveAttribute('data-shenbi-selected-node-draggable', 'true');
+      });
+
+      selectedNode.onpointerdown?.(
+        createTestPointerEvent('pointerdown', {
+          pointerId: 7,
+          button: 0,
+          clientX: 110,
+          clientY: 110,
+          target: selectedNode,
+          currentTarget: selectedNode,
+        }) as unknown as PointerEvent,
+      );
+      fireEvent(
+        window,
+        createTestPointerEvent('pointermove', {
+          pointerId: 7,
+          clientX: 500,
+          clientY: 500,
+        }),
+      );
+
+      await waitFor(() => {
+        expect(document.querySelector('.canvas-drag-preview')).toHaveTextContent(
+          '放到页面根节点',
+        );
+      });
+
+      fireEvent(
+        window,
+        createTestPointerEvent('pointerup', {
+          pointerId: 7,
+          clientX: 500,
+          clientY: 500,
+        }),
+      );
+
+      expect(onCanvasMoveSelectedNode).toHaveBeenCalledWith({ placement: 'root' });
+    } finally {
+      Element.prototype.getBoundingClientRect = originalGetBoundingClientRect;
+    }
+  });
+
+  it('选中仅经过 Space 包裹的根区域节点拖到页面空白区域时不显示根节点落点且不执行移动', async () => {
+    const onCanvasMoveSelectedNode = vi.fn();
+    const originalGetBoundingClientRect = Element.prototype.getBoundingClientRect;
+    Element.prototype.getBoundingClientRect = function getBoundingClientRect() {
+      const element = this as Element;
+      if (element.getAttribute('data-shenbi-node-id') === 'root-container') {
+        return {
+          top: 70,
+          left: 70,
+          right: 360,
+          bottom: 180,
+          width: 290,
+          height: 110,
+          x: 70,
+          y: 70,
+          toJSON: () => undefined,
+        };
+      }
+      if (element.getAttribute('data-shenbi-node-id') === 'toolbar') {
+        return {
+          top: 90,
+          left: 90,
+          right: 320,
+          bottom: 150,
+          width: 230,
+          height: 60,
+          x: 90,
+          y: 90,
+          toJSON: () => undefined,
+        };
+      }
+      if (element.getAttribute('data-shenbi-node-id') === 'button-1') {
+        return {
+          top: 100,
+          left: 100,
+          right: 220,
+          bottom: 140,
+          width: 120,
+          height: 40,
+          x: 100,
+          y: 100,
+          toJSON: () => undefined,
+        };
+      }
+      return {
+        top: 0,
+        left: 0,
+        right: 1200,
+        bottom: 1000,
+        width: 1200,
+        height: 1000,
+        x: 0,
+        y: 0,
+        toJSON: () => undefined,
+      };
+    };
+
+    try {
+      render(
+        <AppShell
+          selectedNodeSchemaId="button-1"
+          selectedNodeTreeId="body.0.children.2.children.2"
+          onCanvasMoveSelectedNode={onCanvasMoveSelectedNode}
+        >
+          <div data-shenbi-node-id="root-container" data-shenbi-component-type="Container">
+            <div data-shenbi-node-id="toolbar" data-shenbi-component-type="Space">
+              <button
+                type="button"
+                data-shenbi-node-id="button-1"
+                data-shenbi-component-type="Button"
+              >
+                Toolbar Button
+              </button>
+            </div>
+          </div>
+        </AppShell>,
+      );
+
+      const selectedNode = screen.getByText('Toolbar Button');
+      await waitFor(() => {
+        expect(selectedNode).toHaveAttribute('data-shenbi-selected-node-draggable', 'true');
+      });
+
+      selectedNode.onpointerdown?.(
+        createTestPointerEvent('pointerdown', {
+          pointerId: 8,
+          button: 0,
+          clientX: 110,
+          clientY: 110,
+          target: selectedNode,
+          currentTarget: selectedNode,
+        }) as unknown as PointerEvent,
+      );
+      fireEvent(
+        window,
+        createTestPointerEvent('pointermove', {
+          pointerId: 8,
+          clientX: 500,
+          clientY: 500,
+        }),
+      );
+
+      await waitFor(() => {
+        expect(document.querySelector('.canvas-drag-preview')).toHaveTextContent('Button');
+      });
+      expect(document.querySelector('.canvas-drag-preview')).not.toHaveTextContent(
+        '放到页面根节点',
+      );
+      expect(document.querySelector('.canvas-drop-indicator')).toBeNull();
+
+      fireEvent(
+        window,
+        createTestPointerEvent('pointerup', {
+          pointerId: 8,
+          clientX: 500,
+          clientY: 500,
+        }),
+      );
+
+      expect(onCanvasMoveSelectedNode).not.toHaveBeenCalled();
+    } finally {
+      Element.prototype.getBoundingClientRect = originalGetBoundingClientRect;
+    }
+  });
+
+  it('从组件面板拖入新组件到页面空白区域时仍可插入根节点', async () => {
+    const onCanvasInsertComponent = vi.fn();
+    const originalGetBoundingClientRect = Element.prototype.getBoundingClientRect;
+    Element.prototype.getBoundingClientRect = function getBoundingClientRect() {
+      return {
+        top: 0,
+        left: 0,
+        right: 1200,
+        bottom: 1000,
+        width: 1200,
+        height: 1000,
+        x: 0,
+        y: 0,
+        toJSON: () => undefined,
+      };
+    };
+
+    try {
+      render(
+        <AppShell onCanvasInsertComponent={onCanvasInsertComponent}>
+          <div>Canvas Content</div>
+        </AppShell>,
+      );
+
+      const canvas = document.querySelector('[data-shenbi-shortcut-area="canvas"]') as HTMLElement;
+      const dataTransfer = createDataTransferMock();
+      dataTransfer.setData(
+        'application/x-shenbi-palette-item',
+        JSON.stringify({ kind: 'component', type: 'Button', label: 'Button' }),
+      );
+
+      fireEvent.dragOver(canvas, {
+        clientX: 500,
+        clientY: 500,
+        dataTransfer,
+      });
+      await waitFor(() => {
+        expect(document.querySelector('.canvas-drop-indicator')).not.toBeNull();
+      });
+      fireEvent.drop(canvas, {
+        clientX: 500,
+        clientY: 500,
+        dataTransfer,
+      });
+
+      expect(onCanvasInsertComponent).toHaveBeenCalledWith('Button', { placement: 'root' });
+    } finally {
+      Element.prototype.getBoundingClientRect = originalGetBoundingClientRect;
+    }
+  });
+
+  it('从组件栏 pointer 拖入新组件到页面空白区域时复用画布 root 落点', async () => {
+    const onCanvasInsertComponent = vi.fn();
+    const originalGetBoundingClientRect = Element.prototype.getBoundingClientRect;
+    Element.prototype.getBoundingClientRect = function getBoundingClientRect() {
+      return {
+        top: 0,
+        left: 0,
+        right: 1200,
+        bottom: 1000,
+        width: 1200,
+        height: 1000,
+        x: 0,
+        y: 0,
+        toJSON: () => undefined,
+      };
+    };
+
+    try {
+      render(
+        <AppShell
+          tabs={[createPageTab()]}
+          activeTabId="page-1"
+          sidebarProps={{
+            contracts: [createComponentContract()],
+            onInsertComponent: vi.fn(),
+          }}
+          onCanvasInsertComponent={onCanvasInsertComponent}
+        >
+          <div>Canvas Content</div>
+        </AppShell>,
+      );
+
+      const canvas = document.querySelector('[data-shenbi-shortcut-area="canvas"]') as HTMLElement;
+      expect(canvas).not.toBeNull();
+      const componentLabel = await screen.findByText('Button');
+
+      fireEvent(
+        componentLabel,
+        createTestPointerEvent('pointerdown', {
+          pointerId: 22,
+          clientX: 10,
+          clientY: 10,
+          target: componentLabel,
+        }),
+      );
+      fireEvent(
+        window,
+        createTestPointerEvent('pointermove', {
+          pointerId: 22,
+          clientX: 500,
+          clientY: 500,
+        }),
+      );
+
+      await waitFor(() => {
+        expect(document.querySelector('.canvas-drag-preview')).toHaveTextContent('Button');
+        expect(document.querySelector('.canvas-drag-preview')).toHaveTextContent(
+          '放到页面根节点',
+        );
+      });
+
+      fireEvent(
+        window,
+        createTestPointerEvent('pointerup', {
+          pointerId: 22,
+          clientX: 500,
+          clientY: 500,
+        }),
+      );
+
+      expect(onCanvasInsertComponent).toHaveBeenCalledWith('Button', { placement: 'root' });
+      expect(document.querySelector('.canvas-drag-preview')).toBeNull();
+    } finally {
+      Element.prototype.getBoundingClientRect = originalGetBoundingClientRect;
+    }
+  });
+
+  it('选中节点内部交互控件不会启动组件拖拽', async () => {
+    const onCanvasMoveSelectedNode = vi.fn();
+    const originalGetBoundingClientRect = Element.prototype.getBoundingClientRect;
+    Element.prototype.getBoundingClientRect = function getBoundingClientRect() {
+      const element = this as Element;
+      if (element.getAttribute('data-shenbi-node-id') === 'node-1') {
+        return {
+          top: 100,
+          left: 100,
+          right: 260,
+          bottom: 160,
+          width: 160,
+          height: 60,
+          x: 100,
+          y: 100,
+          toJSON: () => undefined,
+        };
+      }
+      return {
+        top: 0,
+        left: 0,
+        right: 1200,
+        bottom: 1000,
+        width: 1200,
+        height: 1000,
+        x: 0,
+        y: 0,
+        toJSON: () => undefined,
+      };
+    };
+
+    try {
+      render(
+        <AppShell
+          selectedNodeSchemaId="node-1"
+          selectedNodeTreeId="body.0"
+          onCanvasMoveSelectedNode={onCanvasMoveSelectedNode}
+        >
+          <div data-shenbi-node-id="node-1" data-shenbi-component-type="Container">
+            <input aria-label="editable field" />
+          </div>
+        </AppShell>,
+      );
+
+      const input = screen.getByLabelText('editable field');
+      fireEvent(
+        input,
+        createTestPointerEvent('pointerdown', {
+          pointerId: 2,
+          button: 0,
+          clientX: 120,
+          clientY: 120,
+        }),
+      );
+      fireEvent(
+        window,
+        createTestPointerEvent('pointermove', {
+          pointerId: 2,
+          clientX: 120,
+          clientY: 190,
+        }),
+      );
+      fireEvent(
+        window,
+        createTestPointerEvent('pointerup', {
+          pointerId: 2,
+          clientX: 120,
+          clientY: 190,
+        }),
+      );
+
+      expect(onCanvasMoveSelectedNode).not.toHaveBeenCalled();
+    } finally {
+      Element.prototype.getBoundingClientRect = originalGetBoundingClientRect;
+    }
   });
 
   it('会在选中框外层渲染通用 Action 条，并且点击不会误触发取消选中', async () => {
     const duplicateExecute = vi.fn();
+    const onBreadcrumbSelect = vi.fn();
     render(
       <AppShell
         selectedNodeSchemaId="node-1"
@@ -2769,6 +3789,11 @@ describe('AppShell', () => {
         canMoveSelectedNodeDown
         canDeleteSelectedNode
         onCanvasDeselectNode={vi.fn()}
+        breadcrumbItems={[
+          { id: 'body:0', label: 'Container' },
+          { id: 'body:0.children:0', label: 'Button' },
+        ]}
+        onBreadcrumbSelect={onBreadcrumbSelect}
         pluginContext={{
           selection: {
             getSelectedNodeId: () => 'body:0',
@@ -2834,13 +3859,182 @@ describe('AppShell', () => {
 
     await waitFor(() => {
       expect(screen.getByRole('toolbar', { name: 'Selected Node Actions' })).toBeInTheDocument();
+      expect(screen.getByLabelText('拖拽移动')).toBeInTheDocument();
     });
+
+    const selectedLabelButton = document.querySelector(
+      '.selection-overlay__label-btn',
+    ) as HTMLElement | null;
+    expect(selectedLabelButton).not.toBeNull();
+    fireEvent.mouseEnter(selectedLabelButton as HTMLElement);
+    await waitFor(() => {
+      expect(document.querySelector('.selection-overlay__dropdown-item')).toHaveTextContent(
+        'Container',
+      );
+    });
+    fireEvent.mouseEnter(screen.getByLabelText('拖拽移动'));
+    await waitFor(() => {
+      expect(document.querySelector('.selection-overlay__dropdown-item')).toBeNull();
+    });
+    fireEvent.mouseEnter(selectedLabelButton as HTMLElement);
+    await waitFor(() => {
+      expect(document.querySelector('.selection-overlay__dropdown-item')).toHaveTextContent(
+        'Container',
+      );
+    });
+    const ancestorItem = document.querySelector('.selection-overlay__dropdown-item') as HTMLElement;
+    fireEvent(
+      ancestorItem,
+      createTestPointerEvent('pointerdown', {
+        pointerId: 9,
+        clientX: 130,
+        clientY: 120,
+        target: ancestorItem,
+        currentTarget: ancestorItem,
+      }),
+    );
+    expect(onBreadcrumbSelect).toHaveBeenCalledWith('body:0');
 
     expect(screen.getByTitle('Move Up')).toBeDisabled();
     expect(screen.getByTitle('Move Down')).not.toBeDisabled();
 
     fireEvent.click(screen.getByTitle('Duplicate'));
     expect(duplicateExecute).toHaveBeenCalled();
+  });
+
+  it('会在选中框标签中展示字段绑定名称', async () => {
+    render(
+      <AppShell selectedNodeSchemaId="field-user-name">
+        <div
+          data-shenbi-node-id="field-user-name"
+          data-shenbi-component-type="Form.Item"
+          data-shenbi-binding-name="userName"
+        >
+          Field Content
+        </div>
+      </AppShell>,
+    );
+
+    const selectedNode = screen.getByText('Field Content');
+    Object.defineProperty(selectedNode, 'getBoundingClientRect', {
+      configurable: true,
+      value: () => ({
+        top: 80,
+        left: 120,
+        right: 300,
+        bottom: 132,
+        width: 180,
+        height: 52,
+        x: 120,
+        y: 80,
+        toJSON: () => undefined,
+      }),
+    });
+
+    fireEvent(window, new Event('resize'));
+
+    await waitFor(() => {
+      expect(screen.getByText('Form.Item')).toBeInTheDocument();
+      expect(screen.getByText('userName')).toBeInTheDocument();
+    });
+  });
+
+  it('虚拟覆盖层选中时会隐藏节点级 Action 条', async () => {
+    const rootElement = document.createElement('div');
+    const columnElement = document.createElement('div');
+    columnElement.setAttribute('data-shenbi-node-id', '__TABLE_COLUMN_table-1_0');
+    columnElement.setAttribute('data-shenbi-component-type', 'Table.Column');
+    columnElement.setAttribute('data-shenbi-binding-name', 'attendanceType');
+    rootElement.appendChild(columnElement);
+    document.body.appendChild(rootElement);
+
+    try {
+      render(
+        <SelectionOverlay
+          surface={
+            {
+              mode: 'direct',
+              hostElement: rootElement,
+              rootElement,
+              ownerWindow: window,
+              ownerDocument: document,
+              findNodeElement: (nodeId: string) =>
+                nodeId === '__TABLE_COLUMN_table-1_0' ? columnElement : null,
+              getRelativeRect: () => ({
+                top: 80,
+                left: 120,
+                width: 180,
+                height: 52,
+              }),
+              elementFromPoint: () => columnElement,
+            } as CanvasSurfaceHandle
+          }
+          selectedNodeSchemaId="table-1"
+          selectedOverlayNodeSchemaId="__TABLE_COLUMN_table-1_0"
+          actions={[
+            {
+              id: 'copy',
+              title: 'Copy',
+              icon: null,
+              onRun: vi.fn(),
+            },
+          ]}
+        />,
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText('Table.Column')).toBeInTheDocument();
+        expect(screen.getByText('attendanceType')).toBeInTheDocument();
+      });
+      expect(screen.queryByRole('toolbar', { name: 'Selected Node Actions' })).toBeNull();
+      expect(screen.queryByTitle('Copy')).toBeNull();
+    } finally {
+      document.body.removeChild(rootElement);
+    }
+  });
+
+  it('Table.Body 虚拟覆盖层会显示独立标签', async () => {
+    const rootElement = document.createElement('div');
+    const bodyElement = document.createElement('div');
+    bodyElement.setAttribute('data-shenbi-node-id', '__TABLE_BODY_table-1_0');
+    bodyElement.setAttribute('data-shenbi-component-type', 'Table.Body');
+    bodyElement.setAttribute('data-shenbi-binding-name', 'attendanceType');
+    rootElement.appendChild(bodyElement);
+    document.body.appendChild(rootElement);
+
+    try {
+      render(
+        <SelectionOverlay
+          surface={
+            {
+              mode: 'direct',
+              hostElement: rootElement,
+              rootElement,
+              ownerWindow: window,
+              ownerDocument: document,
+              findNodeElement: (nodeId: string) =>
+                nodeId === '__TABLE_BODY_table-1_0' ? bodyElement : null,
+              getRelativeRect: () => ({
+                top: 80,
+                left: 120,
+                width: 180,
+                height: 52,
+              }),
+              elementFromPoint: () => bodyElement,
+            } as CanvasSurfaceHandle
+          }
+          selectedNodeSchemaId="table-1"
+          selectedOverlayNodeSchemaId="__TABLE_BODY_table-1_0"
+        />,
+      );
+
+      await waitFor(() => {
+        expect(screen.getByText('Table.Body')).toBeInTheDocument();
+        expect(screen.getByText('attendanceType')).toBeInTheDocument();
+      });
+    } finally {
+      document.body.removeChild(rootElement);
+    }
   });
 
   it('会渲染画布浮动工具栏和缩放 HUD', () => {

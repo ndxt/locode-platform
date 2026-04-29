@@ -1,5 +1,5 @@
 import { TreeSelect } from 'antd';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { orgApi } from '@/api';
 import { resolveUserInfo, useStore } from '@/store';
 import { buildTree, disabledSubs } from '@/utils';
@@ -9,6 +9,11 @@ const EMPTY_DISABLED: unknown[] = [];
 
 function hasValue(list: unknown[], value: unknown): boolean {
   return list.some((item) => String(item) === String(value));
+}
+
+function hasSelectValue(value: unknown): boolean {
+  if (Array.isArray(value)) return value.length > 0;
+  return value !== undefined && value !== null && value !== '';
 }
 
 function findLabel(treeData: Array<Record<string, any>>, value: unknown): string {
@@ -37,38 +42,79 @@ export default function UnitSelect({
   readonly = false,
   disabledOption = EMPTY_DISABLED,
   value,
+  loading: propsLoading,
+  onOpenChange,
   ...props
 }: UnitSelectProps) {
   const userInfo = useStore((state) => state.userInfo);
   const resolvedTopUnit = topUnit || String(resolveUserInfo(userInfo).topUnit ?? '');
   const [treeData, setTreeData] = useState<Array<Record<string, unknown>>>([]);
+  const [loading, setLoading] = useState(false);
+  const [loadedKey, setLoadedKey] = useState('');
+  const aliveRef = useRef(true);
+  const disabledKey = useMemo(
+    () => disabledOption.map((item) => String(item)).join('\u0001'),
+    [disabledOption],
+  );
+  const requestKey = `${resolvedTopUnit}::${disabledKey}`;
 
   useEffect(() => {
+    return () => {
+      aliveRef.current = false;
+    };
+  }, []);
+
+  const loadOptions = useCallback(async () => {
     if (!resolvedTopUnit) {
       setTreeData([]);
+      setLoadedKey(requestKey);
       return;
     }
 
-    orgApi.listUnit({ topUnit: resolvedTopUnit, pageSize: -1 }).then((response) => {
+    if (loading || loadedKey === requestKey) return;
+
+    const disabledValues = disabledKey ? disabledKey.split('\u0001') : [];
+
+    setLoading(true);
+    try {
+      const response = await orgApi.listUnit({ topUnit: resolvedTopUnit, pageSize: -1 });
+      if (!aliveRef.current) return;
+
       const payload = response?.data as
         | { code?: number; data?: { objList?: Array<Record<string, unknown>> } }
         | undefined;
       const rows = payload?.code === 0 ? [...(payload.data?.objList ?? [])] : [];
-      if (disabledOption.length) {
+      if (disabledValues.length) {
         disabledSubs(rows, {
-          pid: disabledOption,
+          pid: disabledValues,
           key: 'unitCode',
           parentKey: 'parentUnit',
           cb: (item) => {
             if (!item.disabled) {
-              item.disabled = hasValue(disabledOption, item.unitCode);
+              item.disabled = hasValue(disabledValues, item.unitCode);
             }
           },
         });
       }
       setTreeData(buildTree(rows, { key: 'unitCode', parentKey: 'parentUnit' }));
-    });
-  }, [disabledOption, resolvedTopUnit]);
+      setLoadedKey(requestKey);
+    } finally {
+      if (aliveRef.current) {
+        setLoading(false);
+      }
+    }
+  }, [disabledKey, loadedKey, loading, requestKey, resolvedTopUnit]);
+
+  useEffect(() => {
+    setTreeData([]);
+    setLoadedKey('');
+  }, [requestKey]);
+
+  useEffect(() => {
+    if (readonly || hasSelectValue(value)) {
+      void loadOptions();
+    }
+  }, [loadOptions, readonly, value]);
 
   const text = useMemo(() => findLabel(treeData, value), [treeData, value]);
 
@@ -83,7 +129,12 @@ export default function UnitSelect({
       fieldNames={{ value: 'unitCode', label: 'unitName' }}
       styles={{ popup: { root: { minWidth: 300, maxHeight: 300, overflow: 'auto' } } }}
       {...props}
+      loading={Boolean(propsLoading) || loading}
       value={value}
+      onOpenChange={(open) => {
+        if (open) void loadOptions();
+        onOpenChange?.(open);
+      }}
       treeData={treeData}
     />
   );

@@ -1,4 +1,4 @@
-import type { PageSchema, SchemaNode } from '@shenbi/schema';
+import { createRootContainerPageSchema, type PageSchema, type SchemaNode } from '@shenbi/schema';
 import { CommandManager } from './command';
 import { DocumentSessionManager } from './document-session';
 import { EditorState } from './editor-state';
@@ -54,11 +54,7 @@ export interface EditorInstance {
 }
 
 function createEmptySchema(): PageSchema {
-  return {
-    id: 'page',
-    name: 'page',
-    body: [],
-  };
+  return createRootContainerPageSchema({ id: 'page', name: 'page' });
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -976,7 +972,7 @@ function registerVFSCommands(
           ? createDefaultApiContent(args.name)
           : fileType === 'flow'
             ? createDefaultFlowContent(args.name)
-            : { id: 'page', name: args.name, body: [] };
+            : createRootContainerPageSchema({ id: 'page', name: args.name });
       const node = await vfs.createFile(projectId, parentId, args.name, fileType, content);
       eventBus.emit('fs:nodeCreated', { node });
       eventBus.emit('fs:treeChanged', undefined);

@@ -9,7 +9,7 @@ import {
   resolveCanvasDropPosition as resolveCanvasDropPositionBase,
 } from '@shenbi/editor-core';
 import { isCommandBlockedDuringGeneration } from '@shenbi/editor-ui';
-import { getBuiltinContract } from '@shenbi/schema';
+import { createRootContainerPageSchema, getBuiltinContract } from '@shenbi/schema';
 import type { PageSchema } from '@shenbi/schema';
 import {
   descriptionsSkeletonSchema,
@@ -76,10 +76,7 @@ export function createInitialScenarioSnapshots(): Record<ScenarioKey, EditorStat
 }
 
 export function createEmptyShellSchema(): PageSchema {
-  return {
-    id: 'shell-page',
-    body: [],
-  };
+  return createRootContainerPageSchema({ id: 'shell-page' });
 }
 
 export function isBlockedDuringGeneration(commandId: string): boolean {

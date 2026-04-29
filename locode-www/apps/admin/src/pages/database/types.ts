@@ -10,7 +10,6 @@ export type DatabaseRow = Record<string, unknown> & {
 export type DatabaseSearch = {
   serviceName?: string;
   serviceType?: string;
-  applicationId?: string;
 };
 
 export type TableRow = Record<string, unknown> & {

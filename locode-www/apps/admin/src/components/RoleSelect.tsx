@@ -43,6 +43,10 @@ export default function RoleSelect({
   const userInfo = useStore((state) => state.userInfo);
   const resolvedTopUnit = topUnit || String(resolveUserInfo(userInfo).topUnit ?? '');
   const [treeData, setTreeData] = useState<Array<Record<string, unknown>>>([]);
+  const disabledKey = useMemo(
+    () => disabledOption.map((item) => String(item)).join('\u0001'),
+    [disabledOption],
+  );
 
   useEffect(() => {
     if (!resolvedTopUnit && !applicationId) {
@@ -50,6 +54,7 @@ export default function RoleSelect({
       return;
     }
 
+    const disabledValues = disabledKey ? disabledKey.split('\u0001') : [];
     const request = applicationId
       ? powerApi.listAppRole({ topUnit: resolvedTopUnit, applicationId })
       : powerApi.listRole({ topUnit: resolvedTopUnit }, banDefault);
@@ -62,7 +67,7 @@ export default function RoleSelect({
         payload?.code === 0
           ? (payload.data ?? []).map((item) => ({
               ...item,
-              disabled: hasValue(disabledOption, item.roleCode),
+              disabled: hasValue(disabledValues, item.roleCode),
             }))
           : [];
       setTreeData([
@@ -74,7 +79,7 @@ export default function RoleSelect({
         },
       ]);
     });
-  }, [applicationId, banDefault, disabledOption, resolvedTopUnit]);
+  }, [applicationId, banDefault, disabledKey, resolvedTopUnit]);
 
   const text = useMemo(() => findLabel(treeData, value), [treeData, value]);
 

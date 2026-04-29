@@ -1,7 +1,6 @@
 export type DictSearchParams = {
   catalogCode?: string;
   catalogName?: string;
-  applicationId?: string;
   catalogType?: 'L' | 'T' | '';
 };
 
@@ -15,8 +14,6 @@ export type DictRow = {
   catalogType?: 'L' | 'T' | string;
   catalogStyle?: string;
   catalogDesc?: string;
-  applicationId?: string;
-  relativeOs?: string;
   lastUpdateTime?: string;
   dataDictionaries?: DictDetailRow[];
   fieldDesc?: Record<string, { isUse?: string; value?: string } | string>;

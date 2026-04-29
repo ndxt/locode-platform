@@ -296,6 +296,36 @@ describe('runtime/page-runtime', () => {
     await harness.unmount();
   });
 
+  it('datasource 会使用 runtime 注入的 fetcher', async () => {
+    const globalFetch = vi.fn().mockRejectedValue(new Error('global fetch should not be used'));
+    const runtimeFetcher = vi.fn().mockResolvedValue(createResponse({ ok: true }));
+    vi.stubGlobal('fetch', globalFetch);
+
+    const page: PageSchema = {
+      body: { component: 'Container' },
+      dataSources: {
+        users: {
+          auto: true,
+          api: {
+            method: 'GET',
+            url: '/api/users',
+          },
+        },
+      },
+    };
+
+    const harness = renderPageRuntimeHook(page, {
+      fetcher: runtimeFetcher,
+    });
+    await harness.mount();
+    await harness.flush();
+
+    expect(runtimeFetcher).toHaveBeenCalledTimes(1);
+    expect(globalFetch).not.toHaveBeenCalled();
+
+    await harness.unmount();
+  });
+
   it('datasource 在运行时可读取 registerRef 注入的 refs', async () => {
     const fetchMock = vi.fn().mockResolvedValue(createResponse({ ok: true }));
     vi.stubGlobal('fetch', fetchMock);

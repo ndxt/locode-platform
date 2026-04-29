@@ -56,6 +56,10 @@ export default function DictSelect({
   const catalogKey = needTopUnit ? (topUnit ? `${topUnit}-${catalogCode}` : '') : catalogCode;
   const cachedOptions = dict[catalogKey];
   const [remoteOptions, setRemoteOptions] = useState<DictOption[]>([]);
+  const disabledKey = useMemo(
+    () => disabledOption.map((item) => String(item)).join('\u0001'),
+    [disabledOption],
+  );
 
   useEffect(() => {
     if (options) return;
@@ -79,17 +83,20 @@ export default function DictSelect({
   }, [cachedOptions, catalogKey, options, setDict, topUnit]);
 
   const computedOptions = useMemo<CommonSelectOption[]>(
-    () =>
-      (options ?? remoteOptions)
+    () => {
+      const disabledValues = disabledKey ? disabledKey.split('\u0001') : [];
+
+      return (options ?? remoteOptions)
         .map((item) => {
           const option = normalizeOption(item);
           return {
             ...option,
-            disabled: option.disabled || hasValue(disabledOption, option.value),
+            disabled: option.disabled || hasValue(disabledValues, option.value),
           };
         })
-        .sort((prev, next) => optionOrder(prev) - optionOrder(next)),
-    [disabledOption, options, remoteOptions],
+        .sort((prev, next) => optionOrder(prev) - optionOrder(next));
+    },
+    [disabledKey, options, remoteOptions],
   );
 
   if (readonly) return <span>{optionText(computedOptions, value)}</span>;

@@ -373,7 +373,7 @@ const TABLE_VISUAL_STYLE_KEYS = new Set([
 ]);
 const TABLE_VISUAL_SWITCH_KEYS = new Set(['bordered', 'showHeader', 'rowHoverable']);
 const TABLE_VISUAL_SEGMENTED_KEYS = new Set(['size', 'tableLayout']);
-const BUTTON_STYLE_PROP_KEYS = new Set([
+const COMPONENT_STYLE_PROP_KEYS = new Set([
   'className',
   'rootClassName',
   'classNames',
@@ -389,6 +389,26 @@ const BUTTON_BUTTON_GROUP_PROP_KEYS = new Set([
   'target',
   'iconPlacement',
 ]);
+
+function getContractStylePropEntries(contract: ComponentContract | undefined): PropEntry[] {
+  const entries = getContractPropEntries(contract);
+  if (!contract) {
+    return [];
+  }
+  const hasSemanticStyleProp = entries.some(
+    ({ key }) =>
+      key === 'className' || key === 'rootClassName' || key === 'classNames' || key === 'styles',
+  );
+  const isVisualRuntimeComponent = Boolean(contract.runtimeType?.startsWith('antd.'));
+
+  if (!hasSemanticStyleProp && !isVisualRuntimeComponent) {
+    return [];
+  }
+
+  return entries
+    .filter(({ key }) => COMPONENT_STYLE_PROP_KEYS.has(key))
+    .map(({ key, prop }) => [key, prop] as PropEntry);
+}
 const BUTTON_INLINE_BOOLEAN_PROP_KEYS = new Set(['danger', 'ghost', 'block', 'autoInsertSpace']);
 const BUTTON_COLOR_SWATCHES: Record<string, string> = {
   primary: '#1677ff',
@@ -1073,18 +1093,19 @@ function PropsSetter({
 
   const propEntriesForRender = useMemo(() => {
     const entries: PropEntry[] = [];
+    const stylePropNames = new Set(getContractStylePropEntries(contract).map(([key]) => key));
     for (const entry of visiblePropEntries) {
       const [propName] = entry;
       if (selectedNode?.component === 'Form.Item' && propName === 'required') {
         continue;
       }
-      if (selectedNode?.component === 'Button' && BUTTON_STYLE_PROP_KEYS.has(propName)) {
+      if (stylePropNames.has(propName)) {
         continue;
       }
       entries.push(entry);
     }
     return entries;
-  }, [selectedNode?.component, visiblePropEntries]);
+  }, [contract, selectedNode?.component, visiblePropEntries]);
 
   const hasSetterGroups = Boolean(contract?.setterGroups?.length);
   const groupedPropEntries = useMemo(
@@ -5683,14 +5704,10 @@ function StyleSetter({
   const [error, setError] = useState<string | undefined>(undefined);
   const [propDrafts, setPropDrafts] = useState<Record<string, string>>({});
   const [propErrors, setPropErrors] = useState<Record<string, string | undefined>>({});
-  const buttonStyleEntries = useMemo<PropEntry[]>(() => {
-    if (selectedNode?.component !== 'Button') {
-      return [];
-    }
-    return getContractPropEntries(contract)
-      .filter(({ key }) => BUTTON_STYLE_PROP_KEYS.has(key))
-      .map(({ key, prop }) => [key, prop] as PropEntry);
-  }, [contract, selectedNode?.component]);
+  const contractStyleEntries = useMemo<PropEntry[]>(
+    () => getContractStylePropEntries(contract),
+    [contract],
+  );
   const propsRecord = useMemo(
     () => contractPropsToRecord(contract?.props) ?? EMPTY_CONTRACT_PROPS,
     [contract?.props],
@@ -5706,7 +5723,11 @@ function StyleSetter({
     setPropErrors({});
   }, [selectedNode?.id, contract?.componentType]);
 
-  const commitButtonStylePropChange = (propName: string, propMeta: ContractProp, next: unknown) => {
+  const commitContractStylePropChange = (
+    propName: string,
+    propMeta: ContractProp,
+    next: unknown,
+  ) => {
     try {
       const parsed = parseValueByContractType(next, propMeta);
       onPatchProps?.({ [propName]: parsed });
@@ -5725,10 +5746,10 @@ function StyleSetter({
 
   return (
     <div className="flex flex-col gap-4 p-3 text-text-primary">
-      {buttonStyleEntries.length > 0 ? (
-        <SetterGroup title={t('style.buttonStyleProps')}>
+      {contractStyleEntries.length > 0 ? (
+        <SetterGroup title={t('style.semanticStyleProps')}>
           <PropsGroup
-            entries={buttonStyleEntries}
+            entries={contractStyleEntries}
             selectedNode={selectedNode}
             propsRecord={propsRecord}
             schema={schema}
@@ -5738,7 +5759,7 @@ function StyleSetter({
             onChangeDraft={(propName, next) => {
               setPropDrafts((prev) => ({ ...prev, [propName]: next }));
             }}
-            onCommit={commitButtonStylePropChange}
+            onCommit={commitContractStylePropChange}
           />
         </SetterGroup>
       ) : null}

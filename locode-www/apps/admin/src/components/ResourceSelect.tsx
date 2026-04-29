@@ -34,6 +34,10 @@ export default function ResourceSelect({
   const userInfo = useStore((state) => state.userInfo);
   const resolvedTopUnit = topUnit || String(resolveUserInfo(userInfo).topUnit ?? '');
   const [options, setOptions] = useState<CommonSelectOption[]>([]);
+  const disabledKey = useMemo(
+    () => disabledOption.map((item) => String(item)).join('\u0001'),
+    [disabledOption],
+  );
 
   useEffect(() => {
     if (!resolvedTopUnit) {
@@ -41,6 +45,7 @@ export default function ResourceSelect({
       return;
     }
 
+    const disabledValues = disabledKey ? disabledKey.split('\u0001') : [];
     const request = applicationId
       ? appApi.listServices({
           topUnit: resolvedTopUnit,
@@ -64,11 +69,11 @@ export default function ResourceSelect({
           ...item,
           label: String(item.serviceName ?? item.serviceId ?? ''),
           value: String(item.serviceId ?? ''),
-          disabled: hasValue(disabledOption, item.serviceId),
+          disabled: hasValue(disabledValues, item.serviceId),
         })),
       );
     });
-  }, [applicationId, disabledOption, resolvedTopUnit, sourceType]);
+  }, [applicationId, disabledKey, resolvedTopUnit, sourceType]);
 
   const text = useMemo(() => optionText(options, value), [options, value]);
 

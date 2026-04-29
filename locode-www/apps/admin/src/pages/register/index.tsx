@@ -1,4 +1,4 @@
-import { Button, Form as AntForm, Input, message } from 'antd';
+import { Button, Checkbox, Form as AntForm, Input, message } from 'antd';
 import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { personalApi } from '@/api';
@@ -76,24 +76,24 @@ export default function RegisterPage() {
           />
         </AntForm.Item>
         <AntForm.Item>
-          <label className="auth_agreement">
-            <input
-              type="checkbox"
-              checked={Boolean(formData.agree)}
-              onChange={(event) =>
-                setFormData((prev) => ({ ...prev, agree: event.target.checked }))
-              }
-            />
+          <Checkbox
+            className="auth_agreement"
+            checked={Boolean(formData.agree)}
+            onChange={(event) =>
+              setFormData((prev) => ({ ...prev, agree: event.target.checked }))
+            }
+          >
             <a
               onClick={() =>
                 window.open(
                   'https://cloud.centit.com/locode/api/fileserver/fileserver/download/preview/dd16b35cfc7a406dbae1b842b27fa865?closeAuth=true',
                 )
               }
+              style={{ textDecoration: 'underline' }}
             >
               同意用户使用协议
             </a>
-          </label>
+          </Checkbox>
         </AntForm.Item>
         <div className="auth_actions">
           <Button type="primary" onClick={() => void submit()} loading={loading} block>

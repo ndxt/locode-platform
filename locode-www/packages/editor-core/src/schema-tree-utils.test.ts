@@ -4,10 +4,44 @@ import {
   cloneSchemaNodeWithFreshIds,
   getInsertedNodeTreeId,
   getTreeArrayPosition,
+  hasSchemaContent,
+  isCanvasRootLevelTreeId,
   resolveCanvasDropPosition,
 } from './schema-tree-utils';
 
 describe('schema-tree-utils', () => {
+  it('空 root-container 不会被视为页面内容', () => {
+    expect(
+      hasSchemaContent({
+        id: 'page-1',
+        body: [
+          {
+            id: 'root-container',
+            component: 'Container',
+            children: [],
+          },
+        ],
+      } as any),
+    ).toBe(false);
+    expect(
+      hasSchemaContent({
+        id: 'page-1',
+        body: [
+          {
+            id: 'root-container',
+            component: 'Container',
+            children: [
+              {
+                id: 'title-1',
+                component: 'Typography.Title',
+              },
+            ],
+          },
+        ],
+      } as any),
+    ).toBe(true);
+  });
+
   it('只允许容器节点接受 inside 落点', () => {
     const schema = {
       id: 'page-1',
@@ -120,5 +154,91 @@ describe('schema-tree-utils', () => {
     expect(getInsertedNodeTreeId({ index: 1 })).toBe('body.1');
     expect(getInsertedNodeTreeId({ parentTreeId: 'dialogs', index: 0 })).toBe('dialogs.0');
     expect(getInsertedNodeTreeId({ parentTreeId: 'body.0', index: 2 })).toBe('body.0.children.2');
+  });
+
+  it('唯一根 Container 存在时会把 root 落点解析到根容器 children', () => {
+    const schema = {
+      id: 'page-1',
+      body: [
+        {
+          id: 'root-container',
+          component: 'Container',
+          children: [
+            {
+              id: 'title-1',
+              component: 'Typography.Title',
+            },
+          ],
+        },
+      ],
+    };
+
+    expect(resolveCanvasDropPosition(schema as any, { placement: 'root' }, () => undefined))
+      .toEqual({
+        parentTreeId: 'body.0',
+        index: 1,
+      });
+  });
+
+  it('唯一根 Container 页面会识别根容器 children 和透明布局内节点为画布根层级', () => {
+    const schema = {
+      id: 'page-1',
+      body: [
+        {
+          id: 'root-container',
+          component: 'Container',
+          children: [
+            {
+              id: 'title-1',
+              component: 'Typography.Title',
+            },
+            {
+              id: 'toolbar',
+              component: 'Space',
+              children: [
+                {
+                  id: 'button-1',
+                  component: 'Button',
+                },
+              ],
+            },
+            {
+              id: 'card-1',
+              component: 'Card',
+              children: [
+                {
+                  id: 'button-2',
+                  component: 'Button',
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    };
+
+    expect(isCanvasRootLevelTreeId(schema as any, 'body.0')).toBe(true);
+    expect(isCanvasRootLevelTreeId(schema as any, 'body.0.children.0')).toBe(true);
+    expect(isCanvasRootLevelTreeId(schema as any, 'body.0.children.1.children.0')).toBe(true);
+    expect(isCanvasRootLevelTreeId(schema as any, 'body.0.children.2.children.0')).toBe(false);
+  });
+
+  it('多根 body 页面仍会把 root 落点解析到 body 末尾', () => {
+    const schema = {
+      id: 'page-1',
+      body: [
+        {
+          id: 'title-1',
+          component: 'Typography.Title',
+        },
+        {
+          id: 'button-1',
+          component: 'Button',
+        },
+      ],
+    };
+
+    expect(resolveCanvasDropPosition(schema as any, { placement: 'root' }, () => undefined))
+      .toEqual({ index: 2 });
   });
 });

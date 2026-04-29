@@ -26,12 +26,6 @@ export const reloadDatabaseItems = (reload: () => void): FormItemConfig[] => [
       style: { width: 180 },
     },
   },
-  {
-    key: 'applicationId',
-    label: '所属应用',
-    type: 'PageSelect',
-    property: { onChange: reload, style: { width: 180 } },
-  },
   { key: 'button', type: 'Button', property: { className: 'blue', htmlType: 'submit' } },
 ];
 

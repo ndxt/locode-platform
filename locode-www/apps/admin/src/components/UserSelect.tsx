@@ -1,5 +1,5 @@
 import { Select } from 'antd';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { groupApi, userApi } from '@/api';
 import { resolveUserInfo, useStore } from '@/store';
 import type { CommonSelectOption, UserSelectProps } from './types';
@@ -8,6 +8,11 @@ const EMPTY_DISABLED: unknown[] = [];
 
 function hasValue(list: unknown[], value: unknown): boolean {
   return list.some((item) => String(item) === String(value));
+}
+
+function hasSelectValue(value: unknown): boolean {
+  if (Array.isArray(value)) return value.length > 0;
+  return value !== undefined && value !== null && value !== '';
 }
 
 function optionText(options: CommonSelectOption[], value: unknown): string {
@@ -29,23 +34,52 @@ export default function UserSelect({
   disabledOption = EMPTY_DISABLED,
   onResult,
   value,
+  loading: propsLoading,
+  onOpenChange,
   ...props
 }: UserSelectProps) {
   const userInfo = useStore((state) => state.userInfo);
   const resolvedTopUnit = topUnit || String(resolveUserInfo(userInfo).topUnit ?? '');
   const [options, setOptions] = useState<CommonSelectOption[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [loadedKey, setLoadedKey] = useState('');
+  const aliveRef = useRef(true);
+  const onResultRef = useRef(onResult);
+  const disabledKey = useMemo(
+    () => disabledOption.map((item) => String(item)).join('\u0001'),
+    [disabledOption],
+  );
+  const requestKey = `${resolvedTopUnit}::${groupId}::${disabledKey}`;
 
   useEffect(() => {
+    onResultRef.current = onResult;
+  }, [onResult]);
+
+  useEffect(() => {
+    return () => {
+      aliveRef.current = false;
+    };
+  }, []);
+
+  const loadOptions = useCallback(async () => {
     if (!resolvedTopUnit) {
       setOptions([]);
-      onResult?.([]);
+      setLoadedKey(requestKey);
+      onResultRef.current?.([]);
       return;
     }
 
+    if (loading || loadedKey === requestKey) return;
+
+    const disabledValues = disabledKey ? disabledKey.split('\u0001') : [];
     const params = { topUnit: resolvedTopUnit, pageSize: -1 };
     const request = groupId ? groupApi.list({ ...params, groupId }) : userApi.list(params);
 
-    request.then((response) => {
+    setLoading(true);
+    try {
+      const response = await request;
+      if (!aliveRef.current) return;
+
       const payload = response?.data as
         | { code?: number; data?: { objList?: Array<Record<string, unknown>> } }
         | undefined;
@@ -53,9 +87,9 @@ export default function UserSelect({
       const nextRows: Array<Record<string, unknown>> = rows.map((item) => ({
         ...item,
         label: `${String(item.userName ?? '')}（${String(item.loginName ?? '')}）`,
-        disabled: hasValue(disabledOption, item.userCode),
+        disabled: hasValue(disabledValues, item.userCode),
       }));
-      onResult?.(nextRows);
+      onResultRef.current?.(nextRows);
       setOptions(
         nextRows.map((item) => ({
           ...item,
@@ -64,8 +98,24 @@ export default function UserSelect({
           disabled: Boolean(item.disabled),
         })),
       );
-    });
-  }, [disabledOption, groupId, onResult, resolvedTopUnit]);
+      setLoadedKey(requestKey);
+    } finally {
+      if (aliveRef.current) {
+        setLoading(false);
+      }
+    }
+  }, [disabledKey, groupId, loadedKey, loading, requestKey, resolvedTopUnit]);
+
+  useEffect(() => {
+    setOptions([]);
+    setLoadedKey('');
+  }, [requestKey]);
+
+  useEffect(() => {
+    if (onResult || readonly || hasSelectValue(value)) {
+      void loadOptions();
+    }
+  }, [loadOptions, onResult, readonly, value]);
 
   const text = useMemo(() => optionText(options, value), [options, value]);
 
@@ -78,7 +128,12 @@ export default function UserSelect({
       optionFilterProp="label"
       popupMatchSelectWidth={false}
       {...props}
+      loading={Boolean(propsLoading) || loading}
       value={value}
+      onOpenChange={(open) => {
+        if (open) void loadOptions();
+        onOpenChange?.(open);
+      }}
       options={options}
     />
   );

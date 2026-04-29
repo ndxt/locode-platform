@@ -21,6 +21,7 @@ export type {
 } from './palette-model';
 
 const PALETTE_DRAG_MIME = 'application/x-shenbi-palette-item';
+const PALETTE_POINTER_DRAG_MOVE_TOLERANCE = 5;
 
 type LucideIconName = keyof typeof LucideIcons;
 
@@ -40,11 +41,25 @@ export interface PalettePanelProps {
   onSearchTermChange?: ((value: string) => void) | undefined;
   onInsert?: ((payload: PaletteDragPayload, item: PaletteItem) => void) | undefined;
   onStartDrag?: ((payload: PaletteDragPayload, item: PaletteItem) => void) | undefined;
+  onStartPointerDrag?:
+    | ((
+        payload: PaletteDragPayload,
+        item: PaletteItem,
+        request: PalettePointerDragStartRequest,
+      ) => void)
+    | undefined;
   onEndDrag?: (() => void) | undefined;
   getItemBadge?: ((item: PaletteItem) => React.ReactNode) | undefined;
   getItemShortcutLabel?:
     | ((item: PaletteItem, group: PaletteGroup, index: number) => string | undefined)
     | undefined;
+}
+
+export interface PalettePointerDragStartRequest {
+  pointerId: number;
+  clientX: number;
+  clientY: number;
+  sourceElement: HTMLElement;
 }
 
 export function beginPaletteDrag(
@@ -83,6 +98,102 @@ export function readPaletteDragPayload(
   }
 }
 
+function hasPointerMovedBeyondThreshold(
+  clientX: number,
+  clientY: number,
+  startClientX: number,
+  startClientY: number,
+): boolean {
+  return (
+    Math.abs(clientX - startClientX) > PALETTE_POINTER_DRAG_MOVE_TOLERANCE ||
+    Math.abs(clientY - startClientY) > PALETTE_POINTER_DRAG_MOVE_TOLERANCE
+  );
+}
+
+function isPrimaryPointerButton(event: React.PointerEvent<HTMLElement>): boolean {
+  return event.button === undefined || event.button === 0;
+}
+
+function shouldUseNativePaletteDrag(
+  onStartPointerDrag: PalettePanelProps['onStartPointerDrag'],
+): boolean {
+  return (
+    !onStartPointerDrag ||
+    typeof window === 'undefined' ||
+    typeof window.PointerEvent !== 'function'
+  );
+}
+
+function beginPalettePointerDrag(
+  event: React.PointerEvent<HTMLElement>,
+  payload: PaletteDragPayload,
+  item: PaletteItem,
+  onStartPointerDrag:
+    | ((
+        payload: PaletteDragPayload,
+        item: PaletteItem,
+        request: PalettePointerDragStartRequest,
+      ) => void)
+    | undefined,
+  markSuppressClick: () => void,
+): boolean {
+  if (!onStartPointerDrag || payload.kind !== 'component' || !isPrimaryPointerButton(event)) {
+    return false;
+  }
+
+  const startPointerDrag = onStartPointerDrag;
+  const sourceElement = event.currentTarget;
+  const ownerWindow = sourceElement.ownerDocument?.defaultView ?? window;
+  const pointerId = event.pointerId;
+  const startClientX = event.clientX;
+  const startClientY = event.clientY;
+  let active = false;
+
+  function cleanup() {
+    ownerWindow.removeEventListener('pointermove', handlePointerMove, true);
+    ownerWindow.removeEventListener('pointerup', handlePointerEnd, true);
+    ownerWindow.removeEventListener('pointercancel', handlePointerEnd, true);
+  }
+
+  function handlePointerMove(moveEvent: PointerEvent) {
+    if (moveEvent.pointerId !== pointerId || active) {
+      return;
+    }
+    if (
+      !hasPointerMovedBeyondThreshold(
+        moveEvent.clientX,
+        moveEvent.clientY,
+        startClientX,
+        startClientY,
+      )
+    ) {
+      return;
+    }
+    active = true;
+    moveEvent.preventDefault();
+    markSuppressClick();
+    cleanup();
+    startPointerDrag(payload, item, {
+      pointerId,
+      clientX: moveEvent.clientX,
+      clientY: moveEvent.clientY,
+      sourceElement,
+    });
+  }
+
+  function handlePointerEnd(endEvent: PointerEvent) {
+    if (endEvent.pointerId !== pointerId) {
+      return;
+    }
+    cleanup();
+  }
+
+  ownerWindow.addEventListener('pointermove', handlePointerMove, true);
+  ownerWindow.addEventListener('pointerup', handlePointerEnd, true);
+  ownerWindow.addEventListener('pointercancel', handlePointerEnd, true);
+  return true;
+}
+
 function renderPaletteIcon(iconName?: string, size = 18): React.ReactNode {
   if (!iconName) {
     return <Box size={size} strokeWidth={1.5} />;
@@ -115,6 +226,7 @@ function PalettePopover({
   left,
   onInsert,
   onStartDrag,
+  onStartPointerDrag,
   onEndDrag,
   dragEnabled,
   onHoverItem,
@@ -125,12 +237,21 @@ function PalettePopover({
   left: number;
   onInsert?: ((payload: PaletteDragPayload, item: PaletteItem) => void) | undefined;
   onStartDrag?: ((payload: PaletteDragPayload, item: PaletteItem) => void) | undefined;
+  onStartPointerDrag?:
+    | ((
+        payload: PaletteDragPayload,
+        item: PaletteItem,
+        request: PalettePointerDragStartRequest,
+      ) => void)
+    | undefined;
   onEndDrag?: (() => void) | undefined;
   dragEnabled: boolean;
   onHoverItem: (item: PaletteItem | null) => void;
 }) {
   const { t } = useTranslation('editorUi');
   const currentItem = hoveredItem ?? parent;
+  const suppressNextClickRef = useRef(false);
+  const useNativeDrag = shouldUseNativePaletteDrag(onStartPointerDrag);
 
   return (
     <div
@@ -147,9 +268,9 @@ function PalettePopover({
               {parent.children.map((child) => (
                 <div
                   key={child.id}
-                  draggable={dragEnabled && child.draggable !== false}
+                  draggable={dragEnabled && child.draggable !== false && useNativeDrag}
                   onDragStart={(event) => {
-                    if (!dragEnabled || child.draggable === false) {
+                    if (!dragEnabled || child.draggable === false || !useNativeDrag) {
                       event.preventDefault();
                       return;
                     }
@@ -159,8 +280,27 @@ function PalettePopover({
                   onDragEnd={() => {
                     onEndDrag?.();
                   }}
+                  onPointerDown={(event) => {
+                    if (!dragEnabled || child.draggable === false) {
+                      return;
+                    }
+                    beginPalettePointerDrag(
+                      event,
+                      child.dragPayload,
+                      child,
+                      onStartPointerDrag,
+                      () => {
+                        suppressNextClickRef.current = true;
+                      },
+                    );
+                  }}
                   onClick={(event) => {
                     event.stopPropagation();
+                    if (suppressNextClickRef.current) {
+                      suppressNextClickRef.current = false;
+                      event.preventDefault();
+                      return;
+                    }
                     if (canInsertItem(child)) {
                       onInsert?.(child.dragPayload, child);
                     }
@@ -268,6 +408,7 @@ const GridPaletteItem = React.memo(function GridPaletteItem({
   shortcutLabel,
   onInsert,
   onStartDrag,
+  onStartPointerDrag,
   onEndDrag,
   dragEnabled,
   onMouseEnter,
@@ -279,11 +420,21 @@ const GridPaletteItem = React.memo(function GridPaletteItem({
   shortcutLabel?: string | undefined;
   onInsert?: ((payload: PaletteDragPayload, item: PaletteItem) => void) | undefined;
   onStartDrag?: ((payload: PaletteDragPayload, item: PaletteItem) => void) | undefined;
+  onStartPointerDrag?:
+    | ((
+        payload: PaletteDragPayload,
+        item: PaletteItem,
+        request: PalettePointerDragStartRequest,
+      ) => void)
+    | undefined;
   onEndDrag?: (() => void) | undefined;
   dragEnabled: boolean;
   onMouseEnter: (event: React.MouseEvent, item: PaletteItem) => void;
   onMouseLeave: () => void;
 }) {
+  const suppressNextClickRef = useRef(false);
+  const useNativeDrag = shouldUseNativePaletteDrag(onStartPointerDrag);
+
   return (
     <div
       className="relative"
@@ -296,9 +447,9 @@ const GridPaletteItem = React.memo(function GridPaletteItem({
         </span>
       ) : null}
       <div
-        draggable={dragEnabled && item.draggable !== false}
+        draggable={dragEnabled && item.draggable !== false && useNativeDrag}
         onDragStart={(event) => {
-          if (!dragEnabled || item.draggable === false) {
+          if (!dragEnabled || item.draggable === false || !useNativeDrag) {
             event.preventDefault();
             return;
           }
@@ -308,7 +459,21 @@ const GridPaletteItem = React.memo(function GridPaletteItem({
         onDragEnd={() => {
           onEndDrag?.();
         }}
-        onClick={() => {
+        onPointerDown={(event) => {
+          if (!dragEnabled || item.draggable === false) {
+            return;
+          }
+          beginPalettePointerDrag(event, item.dragPayload, item, onStartPointerDrag, () => {
+            suppressNextClickRef.current = true;
+          });
+        }}
+        onClick={(event) => {
+          if (suppressNextClickRef.current) {
+            suppressNextClickRef.current = false;
+            event.preventDefault();
+            event.stopPropagation();
+            return;
+          }
           if (canInsertItem(item)) {
             onInsert?.(item.dragPayload, item);
           }
@@ -358,6 +523,7 @@ const ListPaletteItem = React.memo(function ListPaletteItem({
   badge,
   onInsert,
   onStartDrag,
+  onStartPointerDrag,
   onEndDrag,
   dragEnabled,
 }: {
@@ -365,16 +531,25 @@ const ListPaletteItem = React.memo(function ListPaletteItem({
   badge?: React.ReactNode;
   onInsert?: ((payload: PaletteDragPayload, item: PaletteItem) => void) | undefined;
   onStartDrag?: ((payload: PaletteDragPayload, item: PaletteItem) => void) | undefined;
+  onStartPointerDrag?:
+    | ((
+        payload: PaletteDragPayload,
+        item: PaletteItem,
+        request: PalettePointerDragStartRequest,
+      ) => void)
+    | undefined;
   onEndDrag?: (() => void) | undefined;
   dragEnabled: boolean;
 }) {
   const iconBg = getItemColor(item) ?? 'var(--color-primary-bg)';
+  const suppressNextClickRef = useRef(false);
+  const useNativeDrag = shouldUseNativePaletteDrag(onStartPointerDrag);
 
   return (
     <div
-      draggable={dragEnabled && item.draggable !== false}
+      draggable={dragEnabled && item.draggable !== false && useNativeDrag}
       onDragStart={(event) => {
-        if (!dragEnabled || item.draggable === false) {
+        if (!dragEnabled || item.draggable === false || !useNativeDrag) {
           event.preventDefault();
           return;
         }
@@ -384,7 +559,21 @@ const ListPaletteItem = React.memo(function ListPaletteItem({
       onDragEnd={() => {
         onEndDrag?.();
       }}
-      onClick={() => {
+      onPointerDown={(event) => {
+        if (!dragEnabled || item.draggable === false) {
+          return;
+        }
+        beginPalettePointerDrag(event, item.dragPayload, item, onStartPointerDrag, () => {
+          suppressNextClickRef.current = true;
+        });
+      }}
+      onClick={(event) => {
+        if (suppressNextClickRef.current) {
+          suppressNextClickRef.current = false;
+          event.preventDefault();
+          event.stopPropagation();
+          return;
+        }
         if (canInsertItem(item)) {
           onInsert?.(item.dragPayload, item);
         }
@@ -428,6 +617,7 @@ function PalettePanelBase({
   onSearchTermChange,
   onInsert,
   onStartDrag,
+  onStartPointerDrag,
   onEndDrag,
   getItemBadge,
   getItemShortcutLabel,
@@ -601,6 +791,7 @@ function PalettePanelBase({
                     shortcutLabel={getItemShortcutLabel?.(item, group, index)}
                     onInsert={onInsert}
                     onStartDrag={onStartDrag}
+                    onStartPointerDrag={onStartPointerDrag}
                     onEndDrag={onEndDrag}
                     dragEnabled={dragEnabled}
                     onMouseEnter={handleMouseEnter}
@@ -613,6 +804,7 @@ function PalettePanelBase({
                     badge={getItemBadge?.(item)}
                     onInsert={onInsert}
                     onStartDrag={onStartDrag}
+                    onStartPointerDrag={onStartPointerDrag}
                     onEndDrag={onEndDrag}
                     dragEnabled={dragEnabled}
                   />
@@ -642,6 +834,7 @@ function PalettePanelBase({
             left={tooltipPos.left}
             onInsert={onInsert}
             onStartDrag={onStartDrag}
+            onStartPointerDrag={onStartPointerDrag}
             onEndDrag={onEndDrag}
             dragEnabled={dragEnabled}
             onHoverItem={setHoveredItem}
