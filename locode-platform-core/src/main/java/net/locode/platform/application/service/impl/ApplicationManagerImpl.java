@@ -260,6 +260,7 @@ public class ApplicationManagerImpl implements ApplicationManager {
                 roleInfoDao.deleteObjectById(role.getRoleCode());
             }
         }
+        //暂未删除 页面、api、工作流、模块 和 应用
         rolePowerDao.deleteRolePowersByApp(applicationId);
         applicationInfoDao.updateObject(existingApp);
     }

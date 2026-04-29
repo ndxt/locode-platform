@@ -49,7 +49,8 @@ public class ApplicationInfoDao extends BaseDaoImpl<ApplicationInfo, String> {
 
     public int countApplicationByTopUnit(String topUnit) {
         if(StringUtils.isBlank(topUnit)) return 0;
-        return this.countObjectByProperties(CollectionsOpt.createHashMap("topUnit", topUnit));
+        return this.countObjectByProperties(CollectionsOpt.createHashMap(
+                "topUnit", topUnit, "appStatus", "T"));
     }
 
     public Map<String, Object> statApplicationInfo(String applicationId) {
