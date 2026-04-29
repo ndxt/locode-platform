@@ -214,6 +214,7 @@ describe('locode runtime page loader', () => {
     const objectRequest = vi.fn().mockResolvedValue({
       applicationId: 'app-object',
       appName: '对象应用',
+      logoFileId: 'logo-object',
       appSetUp: { pageCode: 'page-object' },
     });
     const stringRequest = vi.fn().mockResolvedValue({
@@ -226,6 +227,7 @@ describe('locode runtime page loader', () => {
       loadLocodeRuntimeApplication('app-object', { request: objectRequest } as any),
     ).resolves.toMatchObject({
       applicationId: 'app-object',
+      logoFileId: 'logo-object',
       appSetUp: { pageCode: 'page-object' },
     });
     await expect(

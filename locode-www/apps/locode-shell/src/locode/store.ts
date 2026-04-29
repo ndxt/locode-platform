@@ -4,6 +4,7 @@ import { getLocodeCache, setLocodeCache } from './client';
 export interface LocodeApplicationDetail {
   applicationId?: string | undefined;
   appName?: string | undefined;
+  logoFileId?: string | undefined;
   topUnit?: string | undefined;
   appType?: string | undefined;
   appStatus?: string | undefined;
@@ -57,6 +58,7 @@ function normalizeApplicationDetail(payload: unknown): LocodeApplicationDetail |
   }
   const applicationId = firstString(payload, ['applicationId']);
   const appName = firstString(payload, ['appName']);
+  const logoFileId = firstString(payload, ['logoFileId']);
   const topUnit = firstString(payload, ['topUnit']);
   const appType = firstString(payload, ['appType']);
   const appStatus = firstString(payload, ['appStatus']);
@@ -64,6 +66,7 @@ function normalizeApplicationDetail(payload: unknown): LocodeApplicationDetail |
   return {
     ...(applicationId ? { applicationId } : {}),
     ...(appName ? { appName } : {}),
+    ...(logoFileId ? { logoFileId } : {}),
     ...(topUnit ? { topUnit } : {}),
     ...(appType ? { appType } : {}),
     ...(appStatus ? { appStatus } : {}),
@@ -80,6 +83,7 @@ function toCachedApplicationDetail(application: LocodeApplicationDetail): Record
   return {
     ...(application.applicationId ? { applicationId: application.applicationId } : {}),
     ...(application.appName ? { appName: application.appName } : {}),
+    ...(application.logoFileId ? { logoFileId: application.logoFileId } : {}),
     ...(application.topUnit ? { topUnit: application.topUnit } : {}),
     ...(application.appType ? { appType: application.appType } : {}),
     ...(application.appStatus ? { appStatus: application.appStatus } : {}),

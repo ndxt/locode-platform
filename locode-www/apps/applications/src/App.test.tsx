@@ -141,6 +141,7 @@ describe('applications App', () => {
     mocks.loadLocodeRuntimeApplication.mockResolvedValue({
       applicationId: 'app-from-page',
       appName: '应用一',
+      logoFileId: 'logo-file-1',
       topUnit: 'app-unit',
       raw: {},
     });
@@ -149,6 +150,10 @@ describe('applications App', () => {
 
     expect(await screen.findByTestId('runtime-page')).toHaveTextContent('运行页面');
     expect(await screen.findByText('应用一')).toBeInTheDocument();
+    expect(screen.getByAltText('logo')).toHaveAttribute(
+      'src',
+      '/apis/locode/file/download/preview/logo-file-1',
+    );
     await waitFor(() => expect(document.title).toBe('应用一'));
     await waitFor(() => expect(screen.getAllByText('父级菜单').length).toBeGreaterThanOrEqual(2));
     await waitFor(() => expect(screen.getAllByText('运行菜单').length).toBeGreaterThanOrEqual(2));

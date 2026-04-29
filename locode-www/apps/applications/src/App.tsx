@@ -145,6 +145,7 @@ export function App() {
   const runtimeShellApplicationId =
     loadState.applicationId ?? loadState.pageDetail?.applicationId ?? routeContext.applicationId;
   const runtimeShellApplicationName = loadState.application?.appName;
+  const runtimeShellLogoFileId = loadState.application?.logoFileId;
   const runtimeShellPageId = loadState.pageId ?? routeContext.pageId;
 
   useEffect(() => {
@@ -301,6 +302,7 @@ export function App() {
       <ApplicationRuntimeLayout
         applicationId={runtimeShellApplicationId}
         applicationName={runtimeShellApplicationName}
+        logoFileId={runtimeShellLogoFileId}
         currentPageId={runtimeShellPageId}
         user={auth.state.user!}
         onLogout={auth.logout}
@@ -315,6 +317,7 @@ export function App() {
       <ApplicationRuntimeLayout
         applicationId={runtimeShellApplicationId}
         applicationName={runtimeShellApplicationName}
+        logoFileId={runtimeShellLogoFileId}
         currentPageId={runtimeShellPageId}
         user={auth.state.user!}
         onLogout={auth.logout}
@@ -333,6 +336,7 @@ export function App() {
     <ApplicationRuntimeLayout
       applicationId={runtimeShellApplicationId}
       applicationName={runtimeShellApplicationName}
+      logoFileId={runtimeShellLogoFileId}
       currentPageId={runtimeShellPageId}
       user={auth.state.user!}
       onLogout={auth.logout}

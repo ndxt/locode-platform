@@ -4,7 +4,7 @@
 }
 
 .admin-header {
-  height: 52px;
+  height: 64px;
   padding: 0 20px;
   display: flex;
   align-items: center;
@@ -70,7 +70,7 @@
 }
 
 .admin-sider-brand {
-  height: 52px;
+  height: 64px;
   padding: 0 18px;
   display: flex;
   align-items: center;
@@ -113,7 +113,7 @@
 
 .admin-content {
   padding: 24px;
-  height: calc(100vh - 52px);
+  height: calc(100vh - 64px);
   min-height: 0;
   overflow: auto;
   background: #f5f7fb;

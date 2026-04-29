@@ -71,6 +71,7 @@ interface ApplicationRuntimeLayoutProps {
   onLogout: () => Promise<void>;
   applicationId?: string | undefined;
   applicationName?: string | undefined;
+  logoFileId?: string | undefined;
   currentPageId?: string | undefined;
   children: ReactNode;
 }
@@ -203,13 +204,26 @@ function buildModuleMenuItems(
   ).map(toItem);
 }
 
-function SiderBrand({ title, collapsed }: { title: string; collapsed: boolean }) {
+function resolveLogoPreviewUrl(logoFileId: string | undefined): string {
+  return logoFileId ? `/apis/locode/file/download/preview/${encodeURIComponent(logoFileId)}` : '';
+}
+
+function SiderBrand({
+  title,
+  collapsed,
+  logoFileId,
+}: {
+  title: string;
+  collapsed: boolean;
+  logoFileId?: string | undefined;
+}) {
+  const logoSrc = resolveLogoPreviewUrl(logoFileId) || '/locode/logo.png';
   return (
     <div className="admin-sider-brand">
       <img
         alt="logo"
         className="admin-sider-logo"
-        src="/locode/logo.png"
+        src={logoSrc}
         onError={(event) => {
           (event.currentTarget as HTMLImageElement).style.display = 'none';
         }}
@@ -453,6 +467,7 @@ export function ApplicationRuntimeLayout({
   onLogout,
   applicationId,
   applicationName,
+  logoFileId,
   currentPageId,
   children,
 }: ApplicationRuntimeLayoutProps) {
@@ -518,7 +533,11 @@ export function ApplicationRuntimeLayout({
           theme="dark"
           width={220}
         >
-          <SiderBrand title={applicationName ?? '乐扣低代码平台'} collapsed={collapsed} />
+          <SiderBrand
+            title={applicationName ?? '乐扣低代码平台'}
+            collapsed={collapsed}
+            logoFileId={logoFileId}
+          />
           {menuLoading ? (
             <div className="admin-menu-skeleton">
               {Array.from({ length: 5 }).map((_, i) => (

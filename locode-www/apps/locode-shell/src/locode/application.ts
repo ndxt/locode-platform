@@ -79,6 +79,7 @@ function normalizeApplicationInfo(payload: unknown): LocodeApplicationDetail {
   const raw = isRecord(payload) ? payload : {};
   const applicationId = firstString(raw, ['applicationId']);
   const appName = firstString(raw, ['appName']);
+  const logoFileId = firstString(raw, ['logoFileId']);
   const topUnit = firstString(raw, ['topUnit']);
   const appType = firstString(raw, ['appType']);
   const appStatus = firstString(raw, ['appStatus']);
@@ -86,6 +87,7 @@ function normalizeApplicationInfo(payload: unknown): LocodeApplicationDetail {
   return {
     ...(applicationId ? { applicationId } : {}),
     ...(appName ? { appName } : {}),
+    ...(logoFileId ? { logoFileId } : {}),
     ...(topUnit ? { topUnit } : {}),
     ...(appType ? { appType } : {}),
     ...(appStatus ? { appStatus } : {}),
