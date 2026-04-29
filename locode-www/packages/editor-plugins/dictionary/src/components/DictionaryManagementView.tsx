@@ -669,8 +669,8 @@ export function DictionaryManagementView() {
       data-testid="dictionary-management"
     >
       <DictionarySplitPane
-        defaultLeftWidth={520}
-        minLeftWidth={380}
+        defaultLeftWidth={420}
+        minLeftWidth={340}
         minRightWidth={620}
         resizerLabel="调整字典列表宽度"
       >
@@ -997,16 +997,17 @@ export function DictionaryManagementView() {
                         }}
                         onDragEnd={endDetailDrag}
                       >
-                        <span className="dictionary-detail-table__order" title="拖拽排序">
+                        <span
+                          className="dictionary-detail-table__order"
+                          title="拖拽排序"
+                          style={{
+                            paddingLeft: selectedDictionary.catalogType === 'tree' ? depth * 18 : 0,
+                          }}
+                        >
                           {!isEditing ? <GripVertical size={13} /> : null}
                           <span>{displayOrder}</span>
                         </span>
-                        <span
-                          style={{
-                            paddingLeft:
-                              selectedDictionary.catalogType === 'tree' ? 10 + depth * 18 : 0,
-                          }}
-                        >
+                        <span>
                           {isEditing ? (
                             <Input
                               size="small"

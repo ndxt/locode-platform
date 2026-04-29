@@ -237,12 +237,12 @@
   border-bottom: 1px solid var(--border-ide);
   padding: 8px 10px 10px;
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr)) 92px 92px;
+  grid-template-columns: minmax(70px, 0.85fr) minmax(70px, 0.85fr) minmax(116px, 1fr) 92px 92px;
   gap: 8px;
 }
 
 .dictionary-catalog-list__filters .ant-select {
-  grid-column: 1 / 3;
+  min-width: 0;
 }
 
 .dictionary-catalog-list__filters .ant-btn {
@@ -510,7 +510,7 @@
 .dictionary-detail-table__row {
   display: grid;
   grid-template-columns:
-    42px minmax(128px, 0.95fr) minmax(128px, 1fr) minmax(110px, 0.85fr)
+    58px minmax(128px, 0.95fr) minmax(128px, 1fr) minmax(110px, 0.85fr)
     minmax(180px, 1.2fr) 88px 82px;
   align-items: center;
   gap: 8px;
@@ -519,7 +519,7 @@
 .dictionary-detail-table--tree .dictionary-detail-table__head,
 .dictionary-detail-table--tree .dictionary-detail-table__row {
   grid-template-columns:
-    42px minmax(148px, 1fr) minmax(128px, 0.9fr) minmax(118px, 0.8fr)
+    82px minmax(148px, 1fr) minmax(128px, 0.9fr) minmax(118px, 0.8fr)
     minmax(108px, 0.75fr) minmax(160px, 1.1fr) 88px 82px;
 }
 

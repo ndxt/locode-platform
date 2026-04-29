@@ -249,7 +249,8 @@ describe('DictionaryManagementView', () => {
     clickCatalogRow('南京智慧水务CMS');
 
     const childText = screen.getByText('NEWS_WATER');
-    expect((childText.closest('span') as HTMLElement).style.paddingLeft).toBe('28px');
+    expect((childText.closest('span') as HTMLElement).style.paddingLeft).toBe('');
+    expect(getDetailRowOrders()[1]).toBe('2');
 
     const detailTable = screen.getByTestId('dictionary-detail-table');
     const parentText = within(detailTable).getAllByText('NEWS')[0];
@@ -289,7 +290,7 @@ describe('DictionaryManagementView', () => {
     dragDetailRow(sourceRow, targetRow, 18);
 
     const serviceText = screen.getByText('SERVICE');
-    expect((serviceText.closest('span') as HTMLElement).style.paddingLeft).toBe('28px');
+    expect((serviceText.closest('span') as HTMLElement).style.paddingLeft).toBe('');
     expect(getDetailRowTexts()[3]).toContain('SERVICE');
     expect(getDetailRowOrders()).toEqual(['1', '2', '3', '4']);
   });
@@ -305,7 +306,7 @@ describe('DictionaryManagementView', () => {
     dragDetailRow(sourceRow, targetRow, 32);
 
     const waterText = screen.getByText('NEWS_WATER');
-    expect((waterText.closest('span') as HTMLElement).style.paddingLeft).toBe('10px');
+    expect((waterText.closest('span') as HTMLElement).style.paddingLeft).toBe('');
 
     const rowTexts = getDetailRowTexts();
     expect(rowTexts[0]).toContain('NEWS');
