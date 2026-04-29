@@ -514,7 +514,7 @@
 .dictionary-detail-table__row {
   display: grid;
   grid-template-columns:
-    58px minmax(128px, 0.95fr) minmax(128px, 1fr) minmax(110px, 0.85fr)
+    minmax(168px, 1.1fr) minmax(128px, 0.9fr) minmax(110px, 0.85fr)
     minmax(180px, 1.2fr) 88px 82px;
   align-items: center;
   gap: 8px;
@@ -523,7 +523,7 @@
 .dictionary-detail-table--tree .dictionary-detail-table__head,
 .dictionary-detail-table--tree .dictionary-detail-table__row {
   grid-template-columns:
-    82px minmax(148px, 1fr) minmax(128px, 0.9fr) minmax(118px, 0.8fr)
+    minmax(190px, 1.1fr) minmax(128px, 0.85fr) minmax(118px, 0.8fr)
     minmax(108px, 0.75fr) minmax(160px, 1.1fr) 88px 82px;
 }
 
@@ -577,7 +577,7 @@
 .dictionary-detail-table__order {
   display: inline-flex;
   align-items: center;
-  gap: 3px;
+  gap: 6px;
   color: var(--text-muted);
   cursor: grab;
 }
@@ -589,6 +589,19 @@
 
 .dictionary-detail-table__row--dragging .dictionary-detail-table__order {
   cursor: grabbing;
+}
+
+.dictionary-detail-table__order-number {
+  min-width: 14px;
+  color: var(--text-muted);
+}
+
+.dictionary-detail-table__name-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-secondary);
 }
 
 .dictionary-detail-table__row .ant-input {

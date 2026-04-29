@@ -65,9 +65,13 @@ function getDetailRowTexts(): string[] {
 }
 
 function getDetailRowOrders(): string[] {
-  return Array.from(document.querySelectorAll('.dictionary-detail-table__order')).map(
+  return Array.from(document.querySelectorAll('.dictionary-detail-table__order-number')).map(
     (order) => order.textContent ?? '',
   );
+}
+
+function getDetailOrderCellByText(text: string): HTMLElement {
+  return getDetailRowByText(text).querySelector('.dictionary-detail-table__order') as HTMLElement;
 }
 
 function createDragDataTransfer() {
@@ -250,6 +254,7 @@ describe('DictionaryManagementView', () => {
 
     const childText = screen.getByText('NEWS_WATER');
     expect((childText.closest('span') as HTMLElement).style.paddingLeft).toBe('');
+    expect(getDetailOrderCellByText('NEWS_WATER').style.paddingLeft).toBe('18px');
     expect(getDetailRowOrders()[1]).toBe('2');
 
     const detailTable = screen.getByTestId('dictionary-detail-table');
@@ -291,6 +296,7 @@ describe('DictionaryManagementView', () => {
 
     const serviceText = screen.getByText('SERVICE');
     expect((serviceText.closest('span') as HTMLElement).style.paddingLeft).toBe('');
+    expect(getDetailOrderCellByText('SERVICE').style.paddingLeft).toBe('18px');
     expect(getDetailRowTexts()[3]).toContain('SERVICE');
     expect(getDetailRowOrders()).toEqual(['1', '2', '3', '4']);
   });
@@ -307,6 +313,7 @@ describe('DictionaryManagementView', () => {
 
     const waterText = screen.getByText('NEWS_WATER');
     expect((waterText.closest('span') as HTMLElement).style.paddingLeft).toBe('');
+    expect(getDetailOrderCellByText('NEWS_WATER').style.paddingLeft).toBe('0px');
 
     const rowTexts = getDetailRowTexts();
     expect(rowTexts[0]).toContain('NEWS');

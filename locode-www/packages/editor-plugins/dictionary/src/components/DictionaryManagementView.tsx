@@ -931,16 +931,12 @@ export function DictionaryManagementView() {
               >
                 <div className="dictionary-detail-table__head">
                   <span>
-                    {selectedDictionary.fieldLabels.dataOrder ||
-                      DEFAULT_DICTIONARY_FIELD_LABELS.dataOrder}
+                    {selectedDictionary.fieldLabels.dataValue ||
+                      DEFAULT_DICTIONARY_FIELD_LABELS.dataValue}
                   </span>
                   <span>
                     {selectedDictionary.fieldLabels.dataCode ||
                       DEFAULT_DICTIONARY_FIELD_LABELS.dataCode}
-                  </span>
-                  <span>
-                    {selectedDictionary.fieldLabels.dataValue ||
-                      DEFAULT_DICTIONARY_FIELD_LABELS.dataValue}
                   </span>
                   {selectedDictionary.catalogType === 'tree' ? (
                     <span>
@@ -1007,7 +1003,22 @@ export function DictionaryManagementView() {
                           }}
                         >
                           {!isEditing ? <GripVertical size={13} /> : null}
-                          <span>{displayOrder}</span>
+                          <span className="dictionary-detail-table__order-number">
+                            {displayOrder}
+                          </span>
+                          {isEditing ? (
+                            <Input
+                              size="small"
+                              value={draft.dataValue}
+                              onChange={(event) =>
+                                updateDetailDraft(detail, { dataValue: event.target.value })
+                              }
+                            />
+                          ) : (
+                            <span className="dictionary-detail-table__name-text">
+                              {draft.dataValue}
+                            </span>
+                          )}
                         </span>
                         <span>
                           {isEditing ? (
@@ -1020,19 +1031,6 @@ export function DictionaryManagementView() {
                             />
                           ) : (
                             draft.dataCode
-                          )}
-                        </span>
-                        <span>
-                          {isEditing ? (
-                            <Input
-                              size="small"
-                              value={draft.dataValue}
-                              onChange={(event) =>
-                                updateDetailDraft(detail, { dataValue: event.target.value })
-                              }
-                            />
-                          ) : (
-                            draft.dataValue
                           )}
                         </span>
                         {selectedDictionary.catalogType === 'tree' ? (
