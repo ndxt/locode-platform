@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import type { EditorDiagnostic } from '@shenbi/editor-plugin-api';
 import { useExecutionStore } from '../store/executionStore';
 import { useDiagnosticStore } from '../store/diagnosticStore';
+import { ApiLogsPanel } from './ApiLogsPanel';
 import { ExecutionOutput } from './ExecutionOutput';
 import { PageDebugPanel } from './PageDebugPanel';
 import { ResourcePanel } from './ResourcePanel';
@@ -73,7 +74,7 @@ export function Console({
             onClick={() => setActiveTab('problems')}
           />
           <ConsoleTab
-            label={i18n.t('console.output', { ns: 'editorUi', defaultValue: 'Output' })}
+            label={i18n.t('console.output', { ns: 'editorUi', defaultValue: 'API Logs' })}
             active={activeTab === 'output'}
             onClick={() => setActiveTab('output')}
           />
@@ -105,6 +106,8 @@ export function Console({
           />
         ) : activeTab === 'resources' ? (
           <ResourcePanel />
+        ) : activeTab === 'output' ? (
+          <ApiLogsPanel />
         ) : activeTab === 'debug' ? (
           activeFile?.fileType === 'api' ? (
             <ExecutionOutput />

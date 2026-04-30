@@ -91,6 +91,63 @@ describe('Console', () => {
     expect(screen.getByText('methods.query.body[0].key')).toBeInTheDocument();
   });
 
+  it('接口日志页会展示默认错误记录详情', () => {
+    render(<Console activeFile={{ fileId: 'page-1', fileType: 'page', fileName: 'Page 1' }} />);
+
+    fireEvent.click(screen.getByText('接口日志'));
+
+    expect(screen.getByText('历史执行记录')).toBeInTheDocument();
+    expect(screen.getByText('基础信息')).toBeInTheDocument();
+    expect(screen.getByText(/获取用户信息/)).toBeInTheDocument();
+    expect(screen.getByText('调用下游服务 - user-service')).toBeInTheDocument();
+    expect(screen.getAllByText('USER-SERVICE-500').length).toBeGreaterThan(0);
+  });
+
+  it('接口日志页支持选择历史记录切换详情', () => {
+    render(<Console activeFile={{ fileId: 'page-1', fileType: 'page', fileName: 'Page 1' }} />);
+
+    fireEvent.click(screen.getByText('接口日志'));
+    fireEvent.click(screen.getByText('req-8f7a3e1c'));
+
+    expect(screen.getByText(/查询订单列表/)).toBeInTheDocument();
+    expect(screen.getByText('/api/order/list')).toBeInTheDocument();
+    expect(screen.getByText(/返回成功响应/)).toBeInTheDocument();
+  });
+
+  it('接口日志页支持状态筛选', () => {
+    render(<Console activeFile={{ fileId: 'page-1', fileType: 'page', fileName: 'Page 1' }} />);
+
+    fireEvent.click(screen.getByText('接口日志'));
+    fireEvent.change(screen.getByLabelText('状态筛选'), { target: { value: 'timeout' } });
+
+    expect(screen.getByText(/生成统计报表/)).toBeInTheDocument();
+    expect(screen.getByText('/api/report/monthly')).toBeInTheDocument();
+    expect(screen.getByText('GATEWAY-TIMEOUT')).toBeInTheDocument();
+  });
+
+  it('接口日志页支持搜索请求 ID 或接口名', () => {
+    render(<Console activeFile={{ fileId: 'page-1', fileType: 'page', fileName: 'Page 1' }} />);
+
+    fireEvent.click(screen.getByText('接口日志'));
+    fireEvent.change(screen.getByLabelText('搜索请求ID或接口名'), {
+      target: { value: '查询订单' },
+    });
+
+    expect(screen.getByText(/查询订单列表/)).toBeInTheDocument();
+    expect(screen.getAllByText('req-8f7a3e1c').length).toBeGreaterThan(0);
+    expect(screen.queryByText(/获取用户信息/)).not.toBeInTheDocument();
+  });
+
+  it('接口日志页支持清空本地模拟日志', () => {
+    render(<Console activeFile={{ fileId: 'page-1', fileType: 'page', fileName: 'Page 1' }} />);
+
+    fireEvent.click(screen.getByText('接口日志'));
+    fireEvent.click(screen.getByRole('button', { name: '清空' }));
+
+    expect(screen.getAllByText('暂无接口日志').length).toBeGreaterThan(0);
+    expect(screen.queryByText(/获取用户信息/)).not.toBeInTheDocument();
+  });
+
   it('文件资源页会展示资源视图并支持切换列表', () => {
     render(<Console activeFile={{ fileId: 'page-1', fileType: 'page', fileName: 'Page 1' }} />);
 

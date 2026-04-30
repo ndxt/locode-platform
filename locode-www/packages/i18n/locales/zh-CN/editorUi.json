@@ -294,7 +294,7 @@
   },
   "console": {
     "problems": "问题",
-    "output": "输出",
+    "output": "接口日志",
     "debug": "调试",
     "terminal": "终端",
     "resources": "文件资源",

@@ -294,7 +294,7 @@
   },
   "console": {
     "problems": "Problems",
-    "output": "Output",
+    "output": "API Logs",
     "debug": "Debug",
     "terminal": "Terminal",
     "resources": "File Resources",
