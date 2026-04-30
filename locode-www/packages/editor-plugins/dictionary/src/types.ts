@@ -44,3 +44,37 @@ export interface DictionaryDetail {
   dataDesc: string;
   dataStatus: DictionaryDetailStatus;
 }
+
+export type ValidationRuleCategory =
+  | '业务类型'
+  | '数值校验'
+  | '字符串校验'
+  | '字段属性关系'
+  | '其他类别';
+
+export type ValidationParamType =
+  | '日期型'
+  | '字符串'
+  | '双精度浮点型'
+  | '整型'
+  | '浮点型'
+  | '长整型'
+  | '日期时间型'
+  | '布尔型';
+
+export interface ValidationRuleParameter {
+  id: string;
+  name: string;
+  type: ValidationParamType;
+}
+
+export interface ValidationRule {
+  id: string;
+  ruleId: string;
+  ruleName: string;
+  category: ValidationRuleCategory;
+  expression: string;
+  description: string;
+  invalidMessage: string;
+  params: ValidationRuleParameter[];
+}

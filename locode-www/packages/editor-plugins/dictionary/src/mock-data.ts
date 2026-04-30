@@ -1,4 +1,9 @@
-import type { DictionaryCatalog, DictionaryDetail, DictionaryFieldLabels } from './types';
+import type {
+  DictionaryCatalog,
+  DictionaryDetail,
+  DictionaryFieldLabels,
+  ValidationRule,
+} from './types';
 
 export const DEFAULT_DICTIONARY_FIELD_LABELS: DictionaryFieldLabels = {
   dataCode: '编码',
@@ -318,4 +323,164 @@ export function cloneDictionaries(): DictionaryCatalog[] {
 
 export function cloneDictionaryDetails(): DictionaryDetail[] {
   return INITIAL_DICTIONARY_DETAILS.map((detail) => ({ ...detail }));
+}
+
+export const INITIAL_VALIDATION_RULES: ValidationRule[] = [
+  {
+    id: 'validation-not-empty',
+    ruleId: 'C59wRaGzSTKG6P8vH3kJ2A',
+    ruleName: '值不能为空',
+    category: '字符串校验',
+    expression: '!isEmpty(checkValue)',
+    description: '',
+    invalidMessage: '值不能为空',
+    params: [],
+  },
+  {
+    id: 'validation-time-range',
+    ruleId: '56OXSdzqQu2yf8H4JzV2Yw',
+    ruleName: '时间范围',
+    category: '其他类别',
+    expression: 'checkValue > param1 and checkValue < param2',
+    description: '',
+    invalidMessage: '时间不在允许范围内',
+    params: [
+      { id: 'validation-time-range-param1', name: 'param1', type: '日期时间型' },
+      { id: 'validation-time-range-param2', name: 'param2', type: '日期时间型' },
+    ],
+  },
+  {
+    id: 'validation-between',
+    ruleId: 'between',
+    ruleName: '数值范围',
+    category: '数值校验',
+    expression: 'checkValue >= param1 and checkValue<=param2',
+    description: '数值范围校验',
+    invalidMessage: '数值不在允许范围内',
+    params: [
+      { id: 'validation-between-param1', name: 'param1', type: '双精度浮点型' },
+      { id: 'validation-between-param2', name: 'param2', type: '双精度浮点型' },
+    ],
+  },
+  {
+    id: 'validation-email',
+    ruleId: 'email',
+    ruleName: 'email',
+    category: '业务类型',
+    expression: "regexMatch('^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+$', checkValue)",
+    description: '',
+    invalidMessage: '邮箱格式不正确',
+    params: [],
+  },
+  {
+    id: 'validation-id-card',
+    ruleId: 'idCard',
+    ruleName: '身份证号码',
+    category: '业务类型',
+    expression: 'checkIdCardNo(checkValue)',
+    description: '',
+    invalidMessage: '身份证号码格式不正确',
+    params: [],
+  },
+  {
+    id: 'validation-in-dictionary',
+    ruleId: 'isInDictionary',
+    ruleName: '是否在数据字典中',
+    category: '数值校验',
+    expression: 'inDictionary(checkValue, param1)',
+    description: '',
+    invalidMessage: '值不在数据字典范围内',
+    params: [{ id: 'validation-in-dictionary-param1', name: 'param1', type: '字符串' }],
+  },
+  {
+    id: 'validation-length',
+    ruleId: 'length',
+    ruleName: '字符串长度范围',
+    category: '字符串校验',
+    expression: 'strlen(checkValue) > param1 and strlen( checkValue) < param2',
+    description: '',
+    invalidMessage: '字符串长度不在允许范围内',
+    params: [
+      { id: 'validation-length-param1', name: 'param1', type: '整型' },
+      { id: 'validation-length-param2', name: 'param2', type: '整型' },
+    ],
+  },
+  {
+    id: 'validation-match',
+    ruleId: 'match',
+    ruleName: '通配符匹配',
+    category: '字符串校验',
+    expression: 'match(param1, checkValue)',
+    description: '匹配模式中*/% ?/_ 为通配符',
+    invalidMessage: '值不符合通配符匹配规则',
+    params: [{ id: 'validation-match-param1', name: 'param1', type: '字符串' }],
+  },
+  {
+    id: 'validation-max',
+    ruleId: 'max',
+    ruleName: '最大值',
+    category: '数值校验',
+    expression: 'checkValue <= param1',
+    description: '',
+    invalidMessage: '值不能大于最大值',
+    params: [{ id: 'validation-max-param1', name: 'param1', type: '双精度浮点型' }],
+  },
+  {
+    id: 'validation-min',
+    ruleId: 'min',
+    ruleName: '最小值',
+    category: '数值校验',
+    expression: 'checkValue >= param1',
+    description: '',
+    invalidMessage: '值不能小于最小值',
+    params: [{ id: 'validation-min-param1', name: 'param1', type: '双精度浮点型' }],
+  },
+  {
+    id: 'validation-mobile',
+    ruleId: 'mobile',
+    ruleName: '电话号码',
+    category: '业务类型',
+    expression:
+      "regexMatch('0\\d{2,3}[-]?\\d{7,8}|0\\d{2,3}\\s?\\d{7,8}|1[3-9]\\d{9}', checkValue)",
+    description: '固定电话，手机号码都可以',
+    invalidMessage: '电话号码格式不正确',
+    params: [],
+  },
+  {
+    id: 'validation-not-blank',
+    ruleId: 'notBlank',
+    ruleName: '不能为空',
+    category: '数值校验',
+    expression: 'isNotEmpty(checkValue)',
+    description: '',
+    invalidMessage: '值不能为空',
+    params: [],
+  },
+  {
+    id: 'validation-regex-match',
+    ruleId: 'regexMatch',
+    ruleName: '自定义正则表达式',
+    category: '字符串校验',
+    expression: 'regexMatch(param1,checkValue)',
+    description: '',
+    invalidMessage: '值不符合正则表达式',
+    params: [{ id: 'validation-regex-match-param1', name: 'param1', type: '字符串' }],
+  },
+  {
+    id: 'validation-telephone',
+    ruleId: 'telephone',
+    ruleName: '手机号码',
+    category: '业务类型',
+    expression: "regexMatch('^1[3-9]\\d{9}$', checkValue)",
+    description: '',
+    invalidMessage: '手机号码格式不正确',
+    params: [],
+  },
+];
+
+export function cloneValidationRules(): ValidationRule[] {
+  return INITIAL_VALIDATION_RULES.map((rule) => ({
+    ...rule,
+    params: rule.params.map((param) => ({ ...param })),
+  }));
 }

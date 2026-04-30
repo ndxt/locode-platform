@@ -3,6 +3,7 @@ import { BookText, Braces, KeyRound, ListChecks } from 'lucide-react';
 import { DictionaryManagementView } from './components/DictionaryManagementView';
 import { DictionarySidebarPanel } from './components/DictionarySidebarPanel';
 import { DictionaryPlaceholderView } from './components/DictionaryPlaceholderView';
+import { ValidationRulesView } from './components/ValidationRulesView';
 import './styles/dictionary.css';
 
 export const dictionaryPlugin = defineEditorPlugin({
@@ -40,13 +41,7 @@ export const dictionaryPlugin = defineEditorPlugin({
         order: 20,
         label: '校验规则',
         icon: ListChecks,
-        render: () => (
-          <DictionaryPlaceholderView
-            title="校验规则"
-            description="字段格式、必填规则和业务校验将在这里维护。"
-            icon={ListChecks}
-          />
-        ),
+        render: () => <ValidationRulesView />,
       },
       {
         id: 'dictionary.permissionExpression',
