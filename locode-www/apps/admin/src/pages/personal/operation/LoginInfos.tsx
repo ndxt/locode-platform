@@ -82,13 +82,13 @@ function LoginOperation({ row, onCancelAutoLogin, onDelete }: LoginOperationProp
   return (
     <Space className="login_info__operation" size="small">
       {row.autoLogin ? (
-        <Popconfirm title="关闭自动登录？" onConfirm={() => void onCancelAutoLogin(row)}>
+        <Popconfirm title="关闭自动登录？" placement="right"  onConfirm={() => void onCancelAutoLogin(row)}>
           <Tooltip title="关闭自动登录">
             <CloseCircleOutlined className="blue" />
           </Tooltip>
         </Popconfirm>
       ) : null}
-      <Popconfirm title="删除该登录信息？" onConfirm={() => void onDelete(row)}>
+      <Popconfirm title="删除该登录信息？" placement="right" onConfirm={() => void onDelete(row)}>
         <Tooltip title="删除登录记录">
           <DeleteOutlined className="red" />
         </Tooltip>

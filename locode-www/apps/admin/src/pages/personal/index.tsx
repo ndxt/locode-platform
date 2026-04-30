@@ -202,30 +202,30 @@ export default function PersonalPage() {
                 key: 'phoneNumber',
                 label: '手机',
                 children: (
-                  <>
+                  <div style={{ display: 'flex', alignItems: 'center' }}>
                     {String(info.phoneNumber ?? '暂无')}
                     <SetPhone userInfo={info} onOk={() => void refreshUser()} />
-                  </>
+                  </div>
                 ),
               },
               {
                 key: 'emailId',
                 label: '邮箱',
                 children: (
-                  <>
+                  <div style={{ display: 'flex', alignItems: 'center' }}>
                     {String(info.emailId ?? '暂无')}
                     <SetEmail userInfo={info} onOk={() => void refreshUser()} />
-                  </>
+                  </div>
                 ),
               },
               {
                 key: 'password',
                 label: '密码',
                 children: (
-                  <>
+                  <div style={{ display: 'flex', alignItems: 'center' }}>
                     ******
                     <SetPassword userInfo={info} />
-                  </>
+                  </div>
                 ),
               },
               {
@@ -246,7 +246,7 @@ export default function PersonalPage() {
         activeTabKey={orgActive}
         tabList={orgTabs}
         tabBarExtraContent={
-          <div style={{display: 'flex'}}>
+          <div style={{ display: 'flex' }}>
             <Button size="small" style={{ margin: '0 5px' }} onClick={() => void reloadOrg()}>
               刷新
             </Button>
@@ -304,7 +304,7 @@ function OrgOperate({ item, active, onQuit, onRevoke, onReply }: OrgOperateProps
     return (
       <Popconfirm title={`退出租户（${tenantName}）?`} onConfirm={() => void onQuit(topUnit)}>
         <Tooltip title="退出" placement="bottom">
-          <LogoutOutlined className="red" />
+          <LogoutOutlined className="red" style={{ fontSize: 18 }} />
         </Tooltip>
       </Popconfirm>
     );
@@ -314,7 +314,7 @@ function OrgOperate({ item, active, onQuit, onRevoke, onReply }: OrgOperateProps
     return (
       <Popconfirm title={`撤销申请加入（${tenantName}）?`} onConfirm={() => void onRevoke(topUnit)}>
         <Tooltip title="撤销" placement="bottom">
-          <UndoOutlined className="orange" />
+          <UndoOutlined className="orange" style={{ fontSize: 18 }} />
         </Tooltip>
       </Popconfirm>
     );
@@ -327,7 +327,7 @@ function OrgOperate({ item, active, onQuit, onRevoke, onReply }: OrgOperateProps
         onConfirm={() => void onReply(topUnit, true)}
       >
         <Tooltip title="同意" placement="bottom">
-          <CheckOutlined className="green" />
+          <CheckOutlined className="green" style={{ fontSize: 18 }} />
         </Tooltip>
       </Popconfirm>
       <Popconfirm
@@ -335,7 +335,7 @@ function OrgOperate({ item, active, onQuit, onRevoke, onReply }: OrgOperateProps
         onConfirm={() => void onReply(topUnit, false)}
       >
         <Tooltip title="拒绝" placement="bottom">
-          <CloseOutlined className="red" />
+          <CloseOutlined className="red" style={{ fontSize: 18 }} />
         </Tooltip>
       </Popconfirm>
     </>

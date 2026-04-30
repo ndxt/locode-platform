@@ -29,7 +29,7 @@ export default function SetCode({
       <Button key="trigger" type="primary" size="small" shape="circle" disabled={!use}>
         <FunctionOutlined style={{ fontSize: 16 }} />
       </Button>
-      <MonacoEditor value={code} language={language} onChange={setCode} />
+      <MonacoEditor value={code} language={language} height={600} onChange={setCode} />
     </Modal>
   );
 }

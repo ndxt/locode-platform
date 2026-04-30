@@ -54,7 +54,7 @@ export default function SetEmail({ userInfo, onOk }: PersonalUserProps) {
       }}
       submit={submit}
     >
-      <EditOutlined key="icon" className="blue" />
+      <EditOutlined key="icon" className="blue" style={{ fontSize: 18, marginLeft: 10 }} />
       <Form
         ref={formRef}
         items={setEmailItems}
