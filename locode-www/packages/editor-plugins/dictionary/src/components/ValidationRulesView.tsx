@@ -25,6 +25,7 @@ import type {
   ValidationRuleParameter,
 } from '../types';
 import { DictionarySplitPane } from './DictionarySplitPane';
+import { ValidationExpressionDialog } from './ValidationExpressionDialog';
 
 const VALIDATION_RULE_CATEGORIES: ValidationRuleCategory[] = [
   '业务类型',
@@ -158,6 +159,7 @@ export function ValidationRulesView() {
   const [filters, setFilters] = useState<ValidationFilters>(EMPTY_VALIDATION_FILTERS);
   const [ruleDraft, setRuleDraft] = useState<ValidationRuleDraft | null>(null);
   const [editingRuleId, setEditingRuleId] = useState<string | null>(null);
+  const [expressionDialogOpen, setExpressionDialogOpen] = useState(false);
 
   const filteredRules = useMemo(
     () =>
@@ -220,12 +222,14 @@ export function ValidationRulesView() {
     setSelectedId(nextDraft.id);
     setEditingRuleId(null);
     setRuleDraft(nextDraft);
+    setExpressionDialogOpen(false);
   }, []);
 
   const openEditRule = useCallback((rule: ValidationRule) => {
     setSelectedId(rule.id);
     setEditingRuleId(rule.id);
     setRuleDraft(cloneRuleForEdit(rule));
+    setExpressionDialogOpen(false);
   }, []);
 
   const cancelRuleDraft = useCallback(() => {
@@ -234,6 +238,7 @@ export function ValidationRulesView() {
     }
     setEditingRuleId(null);
     setRuleDraft(null);
+    setExpressionDialogOpen(false);
   }, [editingRuleId, rules]);
 
   const updateRuleDraft = useCallback((patch: Partial<ValidationRuleDraft>) => {
@@ -345,6 +350,7 @@ export function ValidationRulesView() {
     setSelectedId(nextRule.id);
     setEditingRuleId(null);
     setRuleDraft(null);
+    setExpressionDialogOpen(false);
     notifySuccess(editingRuleId ? '已更新校验规则。' : '已新增校验规则。');
   }, [editingRuleId, notifySuccess, notifyWarning, ruleDraft]);
 
@@ -354,6 +360,7 @@ export function ValidationRulesView() {
       setRules(nextRules);
       setEditingRuleId(null);
       setRuleDraft(null);
+      setExpressionDialogOpen(false);
       setSelectedId(getDefaultSelectedId(nextRules));
       notifySuccess('已删除校验规则。');
     },
@@ -453,6 +460,7 @@ export function ValidationRulesView() {
                       setSelectedId(rule.id);
                       setEditingRuleId(null);
                       setRuleDraft(null);
+                      setExpressionDialogOpen(false);
                     }}
                     onKeyDown={(event) => {
                       if (event.key === 'Enter' || event.key === ' ') {
@@ -460,6 +468,7 @@ export function ValidationRulesView() {
                         setSelectedId(rule.id);
                         setEditingRuleId(null);
                         setRuleDraft(null);
+                        setExpressionDialogOpen(false);
                       }
                     }}
                   >
@@ -590,12 +599,29 @@ export function ValidationRulesView() {
                   <em>*</em> 脚本
                 </span>
                 {isEditing ? (
-                  <Input.TextArea
-                    value={ruleDraft!.expression}
-                    placeholder="请输入脚本"
-                    rows={3}
-                    onChange={(event) => updateRuleDraft({ expression: event.target.value })}
-                  />
+                  <div className="dictionary-validation-detail__script-editor">
+                    <button
+                      type="button"
+                      className={`dictionary-validation-detail__script-preview ${
+                        ruleDraft!.expression
+                          ? ''
+                          : 'dictionary-validation-detail__script-preview--empty'
+                      }`}
+                      title="编辑脚本"
+                      onClick={() => setExpressionDialogOpen(true)}
+                    >
+                      {ruleDraft!.expression || '请输入脚本'}
+                    </button>
+                    <Button
+                      size="small"
+                      type="primary"
+                      ghost
+                      icon={<Pencil size={13} />}
+                      onClick={() => setExpressionDialogOpen(true)}
+                    >
+                      编辑脚本
+                    </Button>
+                  </div>
                 ) : (
                   <pre>{activeRule.expression}</pre>
                 )}
@@ -684,6 +710,16 @@ export function ValidationRulesView() {
           )}
         </div>
       </DictionarySplitPane>
+      <ValidationExpressionDialog
+        open={expressionDialogOpen && isEditing && Boolean(ruleDraft)}
+        value={ruleDraft?.expression ?? ''}
+        variables={ruleDraft?.params ?? []}
+        onCancel={() => setExpressionDialogOpen(false)}
+        onConfirm={(expression) => {
+          updateRuleDraft({ expression });
+          setExpressionDialogOpen(false);
+        }}
+      />
     </section>
   );
 }

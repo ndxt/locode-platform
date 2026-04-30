@@ -18,6 +18,32 @@ vi.mock('antd', async () => {
   };
 });
 
+vi.mock('./components/ValidationExpressionMonacoEditor', async () => {
+  const React = await vi.importActual<typeof import('react')>('react');
+  return {
+    ValidationExpressionMonacoEditor: React.forwardRef<
+      { focus: () => void; insertText: (text: string) => void },
+      { value: string; onChange: (value: string) => void }
+    >(function MockValidationExpressionMonacoEditor({ value, onChange }, ref) {
+      React.useImperativeHandle(
+        ref,
+        () => ({
+          focus: vi.fn(),
+          insertText: (text: string) => onChange(`${value}${text}`),
+        }),
+        [onChange, value],
+      );
+      return (
+        <textarea
+          aria-label="规则表达式编辑器"
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+        />
+      );
+    }),
+  };
+});
+
 beforeAll(() => {
   const originalGetComputedStyle = window.getComputedStyle;
   Object.defineProperty(window, 'getComputedStyle', {
@@ -153,6 +179,10 @@ function getValidationListCategoryTitles(): string[] {
   );
 }
 
+function openExpressionDialog() {
+  fireEvent.click(screen.getAllByRole('button', { name: /编辑脚本/ }).at(-1) as HTMLElement);
+}
+
 describe('createDictionaryPlugin', () => {
   it('contributes dictionary activity, sidebar panel, and workbench views', () => {
     const plugin = createDictionaryPlugin();
@@ -255,9 +285,11 @@ describe('ValidationRulesView', () => {
     fireEvent.click(screen.getAllByText('字符串校验').at(-1) as HTMLElement);
     openSelectByPlaceholder('请选择字段类型');
     fireEvent.click(screen.getAllByText('字符串').at(-1) as HTMLElement);
-    fireEvent.change(screen.getByPlaceholderText('请输入脚本'), {
+    openExpressionDialog();
+    fireEvent.change(screen.getByLabelText('规则表达式编辑器'), {
       target: { value: 'regexMatch(param1, checkValue)' },
     });
+    fireEvent.click(screen.getByRole('button', { name: /确\s*定/ }));
     fireEvent.change(screen.getByPlaceholderText('请输入不符合提示信息'), {
       target: { value: '格式不正确' },
     });
@@ -269,6 +301,51 @@ describe('ValidationRulesView', () => {
     const ruleTable = screen.getByTestId('validation-rule-table');
     expect(within(ruleTable).getByText('自定义校验')).toBeTruthy();
     expect(screen.getByText('新增测试规则')).toBeTruthy();
+  });
+
+  it('edits a script in the expression dialog with helpers', () => {
+    render(<ValidationRulesView />);
+
+    fireEvent.click(screen.getByText('数值范围').closest('[role="button"]') as HTMLElement);
+    fireEvent.click(screen.getByTitle('编辑规则信息'));
+    openExpressionDialog();
+
+    expect(screen.getAllByText('规则表达式').length).toBeGreaterThan(0);
+    expect(screen.getByText('数值计算')).toBeTruthy();
+    expect(screen.getByText('变量')).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText('规则表达式编辑器'), {
+      target: { value: 'checkValue > param1' },
+    });
+    fireEvent.click(screen.getByTitle('插入 and'));
+    fireEvent.click(screen.getByText('字符串计算'));
+    fireEvent.click(screen.getByText('strlen'));
+    fireEvent.click(screen.getByText('变量'));
+    fireEvent.click(screen.getAllByText('param2').at(-1) as HTMLElement);
+    fireEvent.click(screen.getAllByRole('button', { name: /取\s*消/ }).at(-1) as HTMLElement);
+
+    expect(
+      screen.getAllByText('checkValue >= param1 and checkValue<=param2').length,
+    ).toBeGreaterThan(0);
+
+    openExpressionDialog();
+    fireEvent.change(screen.getByLabelText('规则表达式编辑器'), {
+      target: { value: 'checkValue > param1' },
+    });
+    fireEvent.click(screen.getByTitle('插入 and'));
+    fireEvent.click(screen.getByText('字符串计算'));
+    fireEvent.click(screen.getByText('strlen'));
+    fireEvent.click(screen.getByText('变量'));
+    fireEvent.click(screen.getAllByText('param2').at(-1) as HTMLElement);
+    fireEvent.click(screen.getByRole('button', { name: /确\s*定/ }));
+
+    expect(screen.getAllByText('checkValue > param1 and strlen()param2').length).toBeGreaterThan(0);
+    fireEvent.click(screen.getByTitle('保存规则'));
+    expect(
+      within(screen.getByTestId('validation-rule-table')).getByText(
+        'checkValue > param1 and strlen()param2',
+      ),
+    ).toBeTruthy();
   });
 
   it('edits and deletes a validation rule from the right detail panel', () => {
