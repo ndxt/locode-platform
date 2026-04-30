@@ -41,6 +41,7 @@ import { ContextMenuOverlay, type ContextMenuItem } from './ContextMenuOverlay';
 import { Console } from './Console';
 import { StatusBar } from './StatusBar';
 import { resolvePrimaryPanels, type PrimaryPanelContribution } from './primary-panels';
+import { SettingsWorkbenchView } from './SettingsWorkbenchView';
 import '../styles/editor-ui.css';
 import { useResize } from '../hooks/useResize';
 import { useCanvasDocumentContext } from '../hooks/useCanvasDocumentContext';
@@ -624,7 +625,7 @@ export function AppShell({
         label: t('workbench.settings'),
         icon: Settings,
         order: 10,
-        render: () => <div className="h-full w-full bg-bg-canvas" />,
+        render: () => <SettingsWorkbenchView />,
       },
     ],
     [t],
@@ -725,9 +726,7 @@ export function AppShell({
   const panelDirtyFileIds = React.useMemo(
     () =>
       new Set(
-        (tabs ?? [])
-          .filter((tab) => isFileTabState(tab) && tab.isDirty)
-          .map((tab) => tab.fileId),
+        (tabs ?? []).filter((tab) => isFileTabState(tab) && tab.isDirty).map((tab) => tab.fileId),
       ),
     [tabs],
   );
@@ -768,9 +767,7 @@ export function AppShell({
   const workbenchIconByViewId = React.useMemo(
     () =>
       Object.fromEntries(
-        workbenchViews
-          .filter((view) => Boolean(view.icon))
-          .map((view) => [view.id, view.icon!]),
+        workbenchViews.filter((view) => Boolean(view.icon)).map((view) => [view.id, view.icon!]),
       ),
     [workbenchViews],
   );
@@ -2649,8 +2646,12 @@ export function AppShell({
       },
       editing: {
         ...(inspectorProps?.onPatchProps ? { onPatchProps: inspectorProps.onPatchProps } : {}),
-        ...(inspectorProps?.onPatchChildren ? { onPatchChildren: inspectorProps.onPatchChildren } : {}),
-        ...(inspectorProps?.onPatchColumns ? { onPatchColumns: inspectorProps.onPatchColumns } : {}),
+        ...(inspectorProps?.onPatchChildren
+          ? { onPatchChildren: inspectorProps.onPatchChildren }
+          : {}),
+        ...(inspectorProps?.onPatchColumns
+          ? { onPatchColumns: inspectorProps.onPatchColumns }
+          : {}),
         ...(inspectorProps?.onPatchStyle ? { onPatchStyle: inspectorProps.onPatchStyle } : {}),
         ...(inspectorProps?.onPatchEvents ? { onPatchEvents: inspectorProps.onPatchEvents } : {}),
         ...(inspectorProps?.onPatchEventMeta

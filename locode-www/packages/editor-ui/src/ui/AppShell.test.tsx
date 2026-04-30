@@ -94,6 +94,16 @@ function createWorkbenchTab() {
   };
 }
 
+function createSettingsWorkbenchTab() {
+  return {
+    kind: 'workbench' as const,
+    fileId: 'workbench:settings',
+    viewId: 'settings',
+    fileName: 'Settings',
+    isDirty: false,
+  };
+}
+
 function createTestPointerEvent(
   type: string,
   init: {
@@ -498,6 +508,19 @@ describe('AppShell', () => {
     expect(screen.getByText('Trace Workspace Content')).toBeInTheDocument();
     expect(screen.queryByText('No editor available for this file type')).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Run' })).not.toBeInTheDocument();
+  });
+
+  it('renders the builtin settings workbench view inside the main workspace area', () => {
+    render(
+      <AppShell tabs={[createSettingsWorkbenchTab()]} activeTabId="workbench:settings">
+        <div>Content</div>
+      </AppShell>,
+    );
+
+    expect(screen.getByRole('heading', { name: '应用设置' })).toBeInTheDocument();
+    expect(screen.getByText('应用基础信息')).toBeInTheDocument();
+    expect(screen.getByText('品牌与外观')).toBeInTheDocument();
+    expect(screen.queryByText('No editor available for this file type')).not.toBeInTheDocument();
   });
 
   it('shows the workbench toolbar only for workbench views that opt in', () => {
@@ -3527,9 +3550,7 @@ describe('AppShell', () => {
       );
 
       await waitFor(() => {
-        expect(document.querySelector('.canvas-drag-preview')).toHaveTextContent(
-          '放到页面根节点',
-        );
+        expect(document.querySelector('.canvas-drag-preview')).toHaveTextContent('放到页面根节点');
       });
 
       fireEvent(
@@ -3779,9 +3800,7 @@ describe('AppShell', () => {
 
       await waitFor(() => {
         expect(document.querySelector('.canvas-drag-preview')).toHaveTextContent('Button');
-        expect(document.querySelector('.canvas-drag-preview')).toHaveTextContent(
-          '放到页面根节点',
-        );
+        expect(document.querySelector('.canvas-drag-preview')).toHaveTextContent('放到页面根节点');
       });
 
       fireEvent(
