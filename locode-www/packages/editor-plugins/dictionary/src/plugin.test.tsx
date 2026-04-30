@@ -1,6 +1,7 @@
 import { cleanup, createEvent, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { DictionaryManagementView } from './components/DictionaryManagementView';
+import { PermissionExpressionsView } from './components/PermissionExpressionsView';
 import { ValidationRulesView } from './components/ValidationRulesView';
 import { createDictionaryPlugin } from './plugin';
 
@@ -183,6 +184,10 @@ function openExpressionDialog() {
   fireEvent.click(screen.getAllByRole('button', { name: /编辑脚本/ }).at(-1) as HTMLElement);
 }
 
+function openPermissionExpressionDialog() {
+  fireEvent.click(screen.getAllByRole('button', { name: /编辑表达式/ }).at(-1) as HTMLElement);
+}
+
 describe('createDictionaryPlugin', () => {
   it('contributes dictionary activity, sidebar panel, and workbench views', () => {
     const plugin = createDictionaryPlugin();
@@ -219,6 +224,17 @@ describe('createDictionaryPlugin', () => {
 
     expect(view?.label).toBe('校验规则');
     expect((rendered as { type?: unknown }).type).toBe(ValidationRulesView);
+  });
+
+  it('registers dictionary.permissionExpression as the permission expressions view', () => {
+    const plugin = createDictionaryPlugin();
+    const view = plugin.contributes?.workbenchViews?.find(
+      (workbenchView) => workbenchView.id === 'dictionary.permissionExpression',
+    );
+    const rendered = view?.render?.({} as never);
+
+    expect(view?.label).toBe('权限表达式');
+    expect((rendered as { type?: unknown }).type).toBe(PermissionExpressionsView);
   });
 });
 
@@ -382,6 +398,119 @@ describe('ValidationRulesView', () => {
     expect(nameInput.value).toBe('');
     expect(
       within(screen.getByTestId('validation-rule-table')).queryByText('新建校验规则'),
+    ).toBeNull();
+  });
+});
+
+describe('PermissionExpressionsView', () => {
+  it('renders the split expression list and default detail', () => {
+    render(<PermissionExpressionsView />);
+
+    expect(screen.getByTestId('permission-expressions')).toBeTruthy();
+    expect(screen.getByPlaceholderText('请输入表达式名称')).toBeTruthy();
+    expect(screen.getByText('权限表达式列表')).toBeTruthy();
+
+    const expressionTable = screen.getByTestId('permission-expression-table');
+    expect(within(expressionTable).getByText('测试DW')).toBeTruthy();
+    expect(within(expressionTable).getByText('上级一般部门')).toBeTruthy();
+    expect(within(expressionTable).getByText("DW('ctm')")).toBeTruthy();
+    expect(screen.getByText('ctm')).toBeTruthy();
+  });
+
+  it('filters permission expressions by name, then resets', () => {
+    render(<PermissionExpressionsView />);
+
+    fireEvent.change(screen.getByPlaceholderText('请输入表达式名称'), {
+      target: { value: '当前' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /搜索/ }));
+
+    const expressionTable = screen.getByTestId('permission-expression-table');
+    expect(within(expressionTable).getByText('当前部门')).toBeTruthy();
+    expect(within(expressionTable).queryByText('测试DW')).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: /重置/ }));
+    expect(within(expressionTable).getByText('测试DW')).toBeTruthy();
+  });
+
+  it('adds a permission expression from the right detail panel', () => {
+    render(<PermissionExpressionsView />);
+
+    fireEvent.click(screen.getByTitle('新增权限表达式'));
+    fireEvent.change(screen.getByDisplayValue('新建权限表达式'), {
+      target: { value: '自定义权限' },
+    });
+    openPermissionExpressionDialog();
+    fireEvent.change(screen.getByLabelText('规则表达式编辑器'), {
+      target: { value: "D('CUSTOM')" },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /确\s*定/ }));
+    fireEvent.change(screen.getByPlaceholderText('请输入描述'), {
+      target: { value: '新增权限描述' },
+    });
+    fireEvent.click(screen.getByTitle('保存权限表达式'));
+
+    const expressionTable = screen.getByTestId('permission-expression-table');
+    expect(within(expressionTable).getByText('自定义权限')).toBeTruthy();
+    expect(within(expressionTable).getByText("D('CUSTOM')")).toBeTruthy();
+    expect(screen.getByText('新增权限描述')).toBeTruthy();
+  });
+
+  it('edits a permission expression through the expression dialog', () => {
+    render(<PermissionExpressionsView />);
+
+    fireEvent.click(screen.getByText('当前部门').closest('[role="button"]') as HTMLElement);
+    fireEvent.click(screen.getByTitle('编辑权限表达式信息'));
+    openPermissionExpressionDialog();
+    fireEvent.change(screen.getByLabelText('规则表达式编辑器'), {
+      target: { value: "D('CANCEL')" },
+    });
+    fireEvent.click(screen.getAllByRole('button', { name: /取\s*消/ }).at(-1) as HTMLElement);
+
+    expect(screen.getAllByText("D('D4BtpSxJ')").length).toBeGreaterThan(0);
+
+    openPermissionExpressionDialog();
+    fireEvent.change(screen.getByLabelText('规则表达式编辑器'), {
+      target: { value: "D('UPDATED')" },
+    });
+    fireEvent.click(screen.getByRole('button', { name: /确\s*定/ }));
+    fireEvent.change(screen.getByDisplayValue('当前部门'), {
+      target: { value: '当前组织' },
+    });
+    fireEvent.click(screen.getByTitle('保存权限表达式'));
+
+    const expressionTable = screen.getByTestId('permission-expression-table');
+    expect(within(expressionTable).getByText('当前组织')).toBeTruthy();
+    expect(within(expressionTable).getByText("D('UPDATED')")).toBeTruthy();
+  });
+
+  it('deletes the selected permission expression', () => {
+    render(<PermissionExpressionsView />);
+
+    fireEvent.click(screen.getByText('同行评审').closest('[role="button"]') as HTMLElement);
+    fireEvent.click(screen.getByTitle('删除权限表达式'));
+
+    expect(screen.queryByText('同行评审')).toBeNull();
+    expect(
+      within(screen.getByTestId('permission-expression-table')).getByText('测试DW'),
+    ).toBeTruthy();
+  });
+
+  it('blocks saving a permission expression when required fields are missing', () => {
+    render(<PermissionExpressionsView />);
+
+    fireEvent.click(screen.getByTitle('新增权限表达式'));
+    fireEvent.change(screen.getByDisplayValue('新建权限表达式'), {
+      target: { value: '' },
+    });
+    fireEvent.click(screen.getByTitle('保存权限表达式'));
+
+    const nameInput = document.querySelector(
+      '.dictionary-permission-detail__name-input',
+    ) as HTMLInputElement;
+    expect(nameInput.value).toBe('');
+    expect(
+      within(screen.getByTestId('permission-expression-table')).queryByText('新建权限表达式'),
     ).toBeNull();
   });
 });

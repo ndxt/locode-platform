@@ -78,3 +78,10 @@ export interface ValidationRule {
   invalidMessage: string;
   params: ValidationRuleParameter[];
 }
+
+export interface PermissionExpression {
+  id: string;
+  name: string;
+  expression: string;
+  description: string;
+}

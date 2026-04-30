@@ -904,6 +904,185 @@
   font-size: 13px;
 }
 
+.dictionary-permission-page {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  padding: 8px 12px 12px;
+}
+
+.dictionary-permission-list .dictionary-catalog-list__filters {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.dictionary-permission-list-table {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.dictionary-permission-list-table__head,
+.dictionary-permission-list-table__row {
+  display: grid;
+  grid-template-columns: minmax(128px, 0.85fr) minmax(170px, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+
+.dictionary-permission-list-table__head {
+  flex: 0 0 auto;
+  min-height: 32px;
+  padding: 0 10px;
+  border-bottom: 1px solid var(--border-ide);
+  background: var(--bg-canvas);
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.dictionary-permission-list-table__body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+}
+
+.dictionary-permission-list-table__row {
+  flex: 0 0 auto;
+  min-height: 41px;
+  border-bottom: 1px solid var(--border-ide);
+  padding: 0 10px;
+  color: var(--text-secondary);
+  background: transparent;
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.dictionary-permission-list-table__row:hover {
+  background: var(--hover-bg);
+}
+
+.dictionary-permission-list-table__row--selected {
+  color: var(--text-primary);
+  background: var(--primary-bg);
+}
+
+.dictionary-permission-list-table__head > span,
+.dictionary-permission-list-table__row > span {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.dictionary-permission-list-table__name {
+  color: var(--text-primary);
+  font-weight: 650;
+}
+
+.dictionary-permission-list-table__expression {
+  font-family:
+    ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New',
+    monospace;
+}
+
+.dictionary-permission-detail__content {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 14px;
+}
+
+.dictionary-permission-detail__name-input {
+  width: 180px;
+  font-weight: 650;
+}
+
+.dictionary-permission-detail__block {
+  min-width: 0;
+  margin-top: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.dictionary-permission-detail__block:first-child {
+  margin-top: 0;
+}
+
+.dictionary-permission-detail__block > span {
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 650;
+}
+
+.dictionary-permission-detail em {
+  color: #dc2626;
+  font-style: normal;
+}
+
+.dictionary-permission-detail__block pre,
+.dictionary-permission-detail__block p {
+  min-height: 42px;
+  margin: 0;
+  border: 1px solid var(--border-ide);
+  border-radius: 6px;
+  padding: 9px 10px;
+  color: var(--text-primary);
+  background: var(--bg-canvas);
+  font-size: 12px;
+  line-height: 18px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.dictionary-permission-detail__expression-editor {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.dictionary-permission-detail__expression-preview {
+  flex: 1 1 auto;
+  min-height: 72px;
+  border: 1px solid var(--border-ide);
+  border-radius: 6px;
+  padding: 9px 10px;
+  color: var(--text-primary);
+  background: var(--bg-canvas);
+  text-align: left;
+  font-family:
+    ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, 'Liberation Mono', 'Courier New',
+    monospace;
+  font-size: 12px;
+  line-height: 18px;
+  white-space: pre-wrap;
+  word-break: break-word;
+  cursor: text;
+}
+
+.dictionary-permission-detail__expression-preview:hover,
+.dictionary-permission-detail__expression-preview:focus-visible {
+  border-color: var(--primary);
+  outline: none;
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.1);
+}
+
+.dictionary-permission-detail__expression-preview--empty {
+  color: var(--text-muted);
+}
+
+.dictionary-permission-detail__expression-editor .ant-btn {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .dictionary-expression-modal .ant-modal-content {
   max-height: calc(100vh - 64px);
   border-radius: 10px;
