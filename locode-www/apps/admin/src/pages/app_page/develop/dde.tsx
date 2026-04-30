@@ -57,9 +57,10 @@ export default function DdeList() {
     [dict.DDE_LOG_LEVEL],
   );
 
-  const reload = async (): Promise<void> => {
+  const reload = async (overrideParams?: Record<string, unknown>): Promise<void> => {
     if (!moduleId) return;
-    await tableRef.current?.reload({ moduleId, ...params });
+    const currentParams = overrideParams ?? params;
+    await tableRef.current?.reload({ moduleId, ...currentParams });
   };
 
   const publish = async (row: DdeRow): Promise<void> => {
@@ -88,7 +89,7 @@ export default function DdeList() {
     <>
       <Form
         layout="inline"
-        items={developDdeItems.reloadDdeItems(() => void reload())}
+        items={developDdeItems.reloadDdeItems((nextData) => void reload(nextData))}
         data={params}
         style={{ marginBottom: 10 }}
         onChange={setParams}

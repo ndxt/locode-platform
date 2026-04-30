@@ -57,9 +57,10 @@ export default function FlowList() {
     [dict.FLOW_STATE],
   );
 
-  const reload = async (): Promise<void> => {
+  const reload = async (overrideParams?: Record<string, unknown>): Promise<void> => {
     if (!moduleId) return;
-    await tableRef.current?.reload({ moduleId, ...params });
+    const currentParams = overrideParams ?? params;
+    await tableRef.current?.reload({ moduleId, ...currentParams });
   };
 
   const reloadParams = async (type: FlowParamType): Promise<void> => {

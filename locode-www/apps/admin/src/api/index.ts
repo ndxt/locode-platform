@@ -367,6 +367,7 @@ export const formulaApi = {
 export const appApi = {
   list: (params: ApiParams = {}) => http.get(app, { params }),
   get: (applicationId = '') => http.get(`${app}/${applicationId}`),
+  getDetail: (applicationId = '') => http.get(`${app}/detail/${applicationId}`),
   add: (data: ApiParams = {}) => http.post(app, data),
   set: (data: ApiParams = {}) => http.put(app, data),
   chgPM: (data: ApiParams = {}) => http.put(`${app}/chgPM/${value(data, 'applicationId')}`, data),

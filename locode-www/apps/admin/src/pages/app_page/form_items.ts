@@ -38,7 +38,7 @@ export const developPageItems = {
 };
 
 export const developDdeItems = {
-  reloadDdeItems: (reload: () => void): FormItemConfig[] => [
+  reloadDdeItems: (reload: (nextData?: Record<string, unknown>) => void): FormItemConfig[] => [
     { key: 'optName', ...inputItem() },
     {
       key: 'taskType',
@@ -180,7 +180,7 @@ export const developFlowItems = {
     reload,
     userResult,
   }: {
-    reload: () => void;
+    reload: (nextData?: Record<string, unknown>) => void;
     userResult: (rows: AppPageRow[]) => void;
   }): FormItemConfig[] => [
       { key: 'flowInstId', ...inputItem('实例号') },
@@ -307,7 +307,7 @@ export const settingInfoItems = (
     { key: 'useRoute', label: '路由脚本', type: 'Switch' },
   ];
 export const settingItems = {
-  reloadDatabaseItems: (reload: () => void): FormItemConfig[] => [
+  reloadDatabaseItems: (reload: (nextData?: Record<string, unknown>) => void): FormItemConfig[] => [
     { key: 'serviceName', ...inputItem() },
     {
       key: 'serviceType',
@@ -321,7 +321,7 @@ export const settingItems = {
     },
     buttonItem,
   ],
-  reloadDictItems: (reload: () => void): FormItemConfig[] => [
+  reloadDictItems: (reload: (nextData?: Record<string, unknown>) => void): FormItemConfig[] => [
     { key: 'catalogCode', ...inputItem('编码') },
     { key: 'catalogName', ...inputItem() },
     {
@@ -340,7 +340,7 @@ export const settingItems = {
     },
     buttonItem,
   ],
-  reloadRuleItems: (reload: () => void): FormItemConfig[] => [
+  reloadRuleItems: (reload: (nextData?: Record<string, unknown>) => void): FormItemConfig[] => [
     { key: 'ruleName', ...inputItem() },
     {
       key: 'ruleType',
@@ -351,7 +351,7 @@ export const settingItems = {
     buttonItem,
   ],
   reloadRoleItems: [{ key: 'roleName', ...inputItem() }, buttonItem] as FormItemConfig[],
-  reloadVersionItems: (reload: () => void): FormItemConfig[] => [
+  reloadVersionItems: (reload: (nextData?: Record<string, unknown>) => void): FormItemConfig[] => [
     { key: 'versionLabel', ...inputItem('标签') },
     {
       key: 'creator',

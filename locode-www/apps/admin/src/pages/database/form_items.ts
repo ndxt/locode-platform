@@ -9,7 +9,7 @@ const dataService = (readonly = true) => ({
   property: { readonly },
 });
 
-export const reloadDatabaseItems = (reload: () => void): FormItemConfig[] => [
+export const reloadDatabaseItems = (reload: (nextData?: Record<string, unknown>) => void): FormItemConfig[] => [
   {
     key: 'serviceName',
     label: '名称',
@@ -72,7 +72,7 @@ export const setUrlItems = (changeType: (value: unknown) => void): FormItemConfi
   { key: 'port', label: '端口', type: 'Input', validate: true },
 ];
 
-export const reloadTableItems = (reload: () => void): FormItemConfig[] => [
+export const reloadTableItems = (reload: (nextData?: Record<string, unknown>) => void): FormItemConfig[] => [
   {
     key: 'likeTableNameOrLabel',
     label: '名称',

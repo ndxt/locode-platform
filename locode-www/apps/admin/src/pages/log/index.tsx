@@ -29,8 +29,9 @@ export default function LogPage() {
     logLevel: '0',
   });
 
-  const reload = async (): Promise<void> => {
-    const nextParams: LogSearchParams = { ...params, topUnit };
+  const reload = async (overrideParams?: LogSearchParams): Promise<void> => {
+    const currentParams = overrideParams ?? params;
+    const nextParams: LogSearchParams = { ...currentParams, topUnit };
     const range = nextParams.date ?? [];
     if (Array.isArray(range) && range.length) {
       nextParams.optTime_ge = formatDay(range[0]);
@@ -90,7 +91,7 @@ export default function LogPage() {
     <div className="log_page panel_div">
       <Form
         layout="inline"
-        items={reloadLogItems(() => void reload())}
+        items={reloadLogItems((nextData) => void reload(nextData as LogSearchParams))}
         data={params}
         onChange={setParams}
         onFinish={() => void reload()}

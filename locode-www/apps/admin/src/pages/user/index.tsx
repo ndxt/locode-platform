@@ -91,31 +91,33 @@ export default function UserPage() {
     return items;
   }, [selected, userStatus.color, userStatus.text, userType.color, userType.text]);
 
-  const reloadUser = async (): Promise<void> => {
+  const reloadUser = async (overrideParams?: UserListParams): Promise<void> => {
     setSelected({});
+    const currentParams = overrideParams ?? params;
     await userTableRef.current?.reload({
-      ...params,
+      ...currentParams,
       topUnit,
-      ...(params.subUnit ? { unitCode: '', unitPath: params.unitCode } : {}),
+      ...(currentParams.subUnit ? { unitCode: '', unitPath: currentParams.unitCode } : {}),
     });
   };
 
-  const reloadWaitUser = async (): Promise<void> => {
+  const reloadWaitUser = async (overrideParams?: UserListParams): Promise<void> => {
     setSelected({});
+    const currentParams = overrideParams ?? params;
     await checkTableRef.current?.reload({
-      ...params,
+      ...currentParams,
       topUnit,
       applyType: activeLeft,
       applyStates: activeLeft === 'U' ? ['A'] : ['A', 'R'],
     });
   };
 
-  const reloadLeft = async (): Promise<void> => {
+  const reloadLeft = async (overrideParams?: UserListParams): Promise<void> => {
     if (activeLeft === 'O') {
-      await reloadUser();
+      await reloadUser(overrideParams);
       return;
     }
-    await reloadWaitUser();
+    await reloadWaitUser(overrideParams);
   };
 
   const reloadUnit = async (): Promise<void> => {
@@ -236,7 +238,7 @@ export default function UserPage() {
         <Form
           layout="inline"
           items={reloadUserItems({
-            reloadLeft: () => void reloadLeft(),
+            reloadLeft: (nextData) => void reloadLeft(nextData as UserListParams),
             banCheckbox: activeLeft !== 'O' || !params.unitCode,
           })}
           data={params}

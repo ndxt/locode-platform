@@ -2,7 +2,7 @@ import { checkRule } from '@/utils';
 import type { FormItemConfig } from '@/components/types';
 import type { RuleFormOptions } from './types';
 
-export function reloadRuleItems(reload?: () => void): FormItemConfig[] {
+export function reloadRuleItems(reload?: (nextData?: Record<string, unknown>) => void): FormItemConfig[] {
   return [
     {
       key: 'ruleName',

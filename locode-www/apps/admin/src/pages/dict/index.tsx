@@ -18,13 +18,14 @@ export default function DictPage() {
   const isSA = useMemo(() => isSystemUser(info) || isAdminUser(info), [info.tenantRole, topUnit]);
   const [params, setParams] = useState<DictSearchParams>({});
 
-  const reload = async (): Promise<void> => {
+  const reload = async (overrideParams?: DictSearchParams): Promise<void> => {
     if (!topUnit) return;
+    const currentParams = overrideParams ?? params;
     await tableRef.current?.reload({
       topUnit,
-      '(like)catalogCode_lk': params.catalogCode,
-      '(like)catalogName_lk': params.catalogName,
-      catalogType: params.catalogType,
+      '(like)catalogCode_lk': currentParams.catalogCode,
+      '(like)catalogName_lk': currentParams.catalogName,
+      catalogType: currentParams.catalogType,
     });
   };
 
@@ -51,7 +52,7 @@ export default function DictPage() {
       <div className="dict_page__toolbar">
         <Form
           layout="inline"
-          items={reloadDictItems(() => void reload())}
+          items={reloadDictItems((nextData) => void reload(nextData as DictSearchParams))}
           data={params}
           onChange={setParams}
           onFinish={() => void reload()}

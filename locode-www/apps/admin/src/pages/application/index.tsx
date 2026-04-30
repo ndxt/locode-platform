@@ -59,20 +59,6 @@ export default function ApplicationPage() {
     window.open(url.toString(), '_blank');
   };
 
-  const remove = async (row: ApplicationRow): Promise<void> => {
-    const applicationId = String(row.applicationId ?? '');
-    if (!applicationId) return;
-
-    const response = await appApi.remove(applicationId);
-    const payload = response?.data as { code?: number; message?: string } | undefined;
-    if (payload?.code === 0) {
-      message.success('删除成功');
-      await reload();
-    } else {
-      message.error(payload?.message || '删除失败');
-    }
-  };
-
   useEffect(() => {
     void reload();
   }, [topUnit]);

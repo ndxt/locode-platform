@@ -16,9 +16,10 @@ export default function PageList() {
   const moduleId = searchParams.get('moduleId') || '';
   const [params, setParams] = useState<Record<string, unknown>>({});
 
-  const reload = async (): Promise<void> => {
+  const reload = async (overrideParams?: Record<string, unknown>): Promise<void> => {
     if (!moduleId) return;
-    await tableRef.current?.reload({ moduleId, ...params });
+    const currentParams = overrideParams ?? params;
+    await tableRef.current?.reload({ moduleId, ...currentParams });
   };
 
   const publish = async (row: PageRow): Promise<void> => {

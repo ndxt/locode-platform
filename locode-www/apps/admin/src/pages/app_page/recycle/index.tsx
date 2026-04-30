@@ -94,8 +94,9 @@ export default function AppRecyclePage() {
             clear: () => ddeApi.clear(),
           };
 
-  const reload = async (): Promise<void> => {
-    await tableRef.current?.reload({ applicationId, ...params });
+  const reload = async (overrideParams?: Record<string, unknown>): Promise<void> => {
+    const currentParams = overrideParams ?? params;
+    await tableRef.current?.reload({ applicationId, ...currentParams });
     setSelected([]);
   };
 
