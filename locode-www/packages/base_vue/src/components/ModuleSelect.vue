@@ -7,7 +7,7 @@
 <script setup>
 import { ref, computed, onMounted, watch } from 'vue'
 import { moduleApi } from '@/api'
-import { buildTree, disabledSubs } from '@/utils'
+import { buildTree, disabledSubs, sortByOrderInd } from '@/utils'
 
 const props = defineProps({
   value: { type: String, default: '', required: true },
@@ -38,16 +38,9 @@ const reload = async () => {
     }
     let temp = []
     if (useAll) {
-      temp = data.reduce((array, item) => {
-        if (['A', 'C'].includes(item.moduleType)) {
-          array.unshift(item)
-        } else {
-          array.push(item)
-        }
-        return array
-      }, [])
+      temp = sortByOrderInd(data)
     } else {
-      temp = data.filter(f => !['A', 'C'].includes(f.moduleType))
+      temp = sortByOrderInd(data.filter(f => !['A', 'C'].includes(f.moduleType)))
     }
     options.value = [{
       moduleId: applicationId,

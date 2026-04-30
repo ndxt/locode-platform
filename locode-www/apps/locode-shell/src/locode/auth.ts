@@ -53,6 +53,10 @@ export interface LocodeLoginPayload {
   directoryId?: string;
 }
 
+export interface UseLocodeAuthOptions {
+  enabled?: boolean;
+}
+
 function getDeviceFingerprint(): string {
   if (typeof window === 'undefined' || typeof navigator === 'undefined') {
     return 'Unknown_server';
@@ -270,7 +274,8 @@ function normalizeLdapDirectories(payload: unknown): LocodeLdapDirectory[] {
     .filter((item): item is LocodeLdapDirectory => Boolean(item));
 }
 
-export function useLocodeAuth(context: LocodeShellContext | null) {
+export function useLocodeAuth(context: LocodeShellContext | null, options: UseLocodeAuthOptions = {}) {
+  const enabled = options.enabled ?? true;
   const client = useMemo(() => new LocodeApiClient(), []);
   const [state, setState] = useState<LocodeAuthState>({ status: 'checking' });
   const [ldapDirectories, setLdapDirectories] = useState<LocodeLdapDirectory[]>([]);
@@ -349,8 +354,11 @@ export function useLocodeAuth(context: LocodeShellContext | null) {
   }, [applyBootstrapAuth, client, context, markUnauthenticated]);
 
   useEffect(() => {
+    if (!enabled) {
+      return;
+    }
     void refreshSession();
-  }, [refreshSession]);
+  }, [enabled, refreshSession]);
 
   const loadLdapDirectories = useCallback(async () => {
     setLdapDirectoriesLoading(true);

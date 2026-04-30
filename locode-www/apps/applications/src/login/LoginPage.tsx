@@ -11,11 +11,12 @@ interface LoginFormValues {
 }
 
 interface LoginPageProps {
+  appName?: string | undefined;
   loadCaptcha: () => Promise<string>;
   onLogin: (values: LoginFormValues) => Promise<void>;
 }
 
-export function LoginPage({ loadCaptcha, onLogin }: LoginPageProps) {
+export function LoginPage({ appName, loadCaptcha, onLogin }: LoginPageProps) {
   const [form] = Form.useForm<LoginFormValues>();
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -73,7 +74,7 @@ export function LoginPage({ loadCaptcha, onLogin }: LoginPageProps) {
                 (e.currentTarget as HTMLImageElement).style.display = 'none';
               }}
             />
-            <h1 className="login-title">乐扣低代码平台</h1>
+            <h1 className="login-title">{appName ?? '乐扣低代码平台'}</h1>
             <p className="login-subtitle">请登录您的账号</p>
           </div>
 

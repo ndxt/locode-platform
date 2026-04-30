@@ -78,7 +78,7 @@ const reload = async () => {
   }
   loading.value = false
 }
-const preview = () => window.open(appApi.preview(appInfo.value.applicationId))
+const preview = () => window.open(appApi.preview(appInfo.value))
 const toSetting = () => {
   const { applicationId } = appInfo.value
   if (!applicationId) return

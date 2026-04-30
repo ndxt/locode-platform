@@ -46,6 +46,7 @@ export interface LocodePreviewHostBindings {
     userName?: string | undefined;
     userAvatarUrl?: string | undefined;
     vfsAdapter?: VirtualFileSystemAdapter | undefined;
+    resolvedTopUnit?: string | undefined;
     onLogout: () => void;
     onCreateProject: (config: ActiveProjectConfig) => Promise<ActiveProjectConfig>;
     backendApplications: LocodeApplicationListItem[];
@@ -69,7 +70,6 @@ export function useLocodePreviewHost({
   });
   const locodeClient = useMemo(() => new LocodeApiClient(), []);
   const latestTopUnitRef = useRef<string | undefined>(undefined);
-  latestTopUnitRef.current = auth.state.loginInfo?.topUnit;
   const latestUserCodeRef = useRef<string | undefined>(undefined);
   latestUserCodeRef.current = auth.state.user?.userCode;
   const resolvedApplicationId = useMemo(() => {
@@ -87,6 +87,22 @@ export function useLocodePreviewHost({
     return undefined;
   }, [context.applicationId, context.projectId]);
   const activeLocodeProjectId = projectBootstrap.projectId;
+  const matchedApplicationId = activeLocodeProjectId ?? resolvedApplicationId;
+  const matchedBackendApplication = useMemo(
+    () =>
+      backendApplications.find(
+        (application) => application.applicationId === matchedApplicationId,
+      ),
+    [matchedApplicationId, backendApplications],
+  );
+  const bootstrapFallbackTopUnit =
+    matchedBackendApplication?.topUnit ?? auth.state.loginInfo?.topUnit ?? context.bootstrapTopUnit;
+  const resolvedTopUnit =
+    bootstrappedApplication?.topUnit ??
+    matchedBackendApplication?.topUnit ??
+    auth.state.loginInfo?.topUnit ??
+    context.bootstrapTopUnit;
+  latestTopUnitRef.current = resolvedTopUnit;
   const locodeVfsAdapter = useMemo(() => {
     if (!activeLocodeProjectId) {
       return undefined;
@@ -145,8 +161,8 @@ export function useLocodePreviewHost({
     setProjectBootstrap({ status: 'loading' });
     void ensureLocodeProjectBootstrap(locodeClient, {
       applicationId: resolvedApplicationId,
-      ...((auth.state.loginInfo?.topUnit ?? context.bootstrapTopUnit)
-        ? { fallbackTopUnit: auth.state.loginInfo?.topUnit ?? context.bootstrapTopUnit }
+      ...(bootstrapFallbackTopUnit
+        ? { fallbackTopUnit: bootstrapFallbackTopUnit }
         : {}),
     })
       .then((result) => {
@@ -181,9 +197,8 @@ export function useLocodePreviewHost({
       cancelled = true;
     };
   }, [
-    auth.state.loginInfo?.topUnit,
+    bootstrapFallbackTopUnit,
     auth.state.status,
-    context.bootstrapTopUnit,
     locodeClient,
     notifyWarning,
     resolvedApplicationId,
@@ -196,7 +211,7 @@ export function useLocodePreviewHost({
     let cancelled = false;
     void ensureLocodeFileModule(locodeClient, {
       applicationId: activeLocodeProjectId,
-      ...(auth.state.loginInfo?.topUnit ? { topUnit: auth.state.loginInfo.topUnit } : {}),
+      ...(resolvedTopUnit ? { topUnit: resolvedTopUnit } : {}),
       ...(auth.state.user?.userCode ? { creator: auth.state.user.userCode } : {}),
       createTime: new Date().toISOString(),
     }).catch((error) => {
@@ -212,7 +227,7 @@ export function useLocodePreviewHost({
       cancelled = true;
     };
   }, [
-    auth.state.loginInfo?.topUnit,
+    resolvedTopUnit,
     auth.state.status,
     auth.state.user?.userCode,
     activeLocodeProjectId,
@@ -246,14 +261,6 @@ export function useLocodePreviewHost({
       cancelled = true;
     };
   }, [auth.state.loginInfo?.topUnit, auth.state.status, locodeClient, notifyWarning]);
-
-  const matchedBackendApplication = useMemo(
-    () =>
-      backendApplications.find(
-        (application) => application.applicationId === activeLocodeProjectId,
-      ),
-    [activeLocodeProjectId, backendApplications],
-  );
 
   useEffect(() => {
     if (auth.state.status === 'unauthenticated') {
@@ -322,6 +329,7 @@ export function useLocodePreviewHost({
       ...(auth.state.user?.displayName ? { userName: auth.state.user.displayName } : {}),
       ...(auth.state.user?.avatarUrl ? { userAvatarUrl: auth.state.user.avatarUrl } : {}),
       ...(locodeVfsAdapter ? { vfsAdapter: locodeVfsAdapter } : {}),
+      ...(resolvedTopUnit ? { resolvedTopUnit } : {}),
       onLogout: () => {
         void auth.logout();
       },

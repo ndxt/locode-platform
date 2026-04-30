@@ -255,6 +255,31 @@ export function flatTree(data, options = {}) {
     return result;
   }, []);
 }
+export function sortByOrderInd(data) {
+  if (!Array.isArray(data)) return [];
+  return data
+    .map((item, index) => ({ item, index }))
+    .sort((left, right) => {
+      const leftOrder =
+        left.item?.orderInd === null || left.item?.orderInd === ''
+          ? NaN
+          : Number(left.item?.orderInd);
+      const rightOrder =
+        right.item?.orderInd === null || right.item?.orderInd === ''
+          ? NaN
+          : Number(right.item?.orderInd);
+      const leftHasOrder = Number.isFinite(leftOrder);
+      const rightHasOrder = Number.isFinite(rightOrder);
+      if (leftHasOrder && rightHasOrder && leftOrder !== rightOrder) {
+        return leftOrder - rightOrder;
+      }
+      if (leftHasOrder !== rightHasOrder) {
+        return leftHasOrder ? -1 : 1;
+      }
+      return left.index - right.index;
+    })
+    .map(({ item }) => item);
+}
 export function buildTree(data, options = {}) {
   if (!Array.isArray(data)) return [];
   const { key = 'key', parentKey = 'pid', subKey = 'children', cb = () => null } = options;

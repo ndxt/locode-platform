@@ -561,6 +561,9 @@ export function useWorkspaceHost({
               options.push({
                 label: node.name,
                 path: `${type === 'api' ? 'gateway' : type}.${node.id}`,
+                filePath: node.path,
+                fileName: node.name,
+                fileType: node.fileType,
                 rawValue: node.id,
                 category: type === 'api' ? 'gateway' : type,
                 status: 'available',

@@ -7,7 +7,12 @@ import { fileURLToPath } from 'node:url';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 export default defineConfig(({ command }) => ({
-  base: command === 'build' ? '/locode/applications/' : '/',
+  base: command === 'build' ? '/locode/v2/applications/' : '/',
+  define: {
+    'import.meta.env.VITE_LOCODE_API_PREFIX': JSON.stringify(
+      command === 'build' ? '/locode/v2/api' : '',
+    ),
+  },
   plugins: [react()],
   build: {
     rollupOptions: {

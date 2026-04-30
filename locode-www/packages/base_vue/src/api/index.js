@@ -332,6 +332,35 @@ export const formulaApi = {
 };
 
 const app = '/apis/app/info';
+const applicationRuntimePath = '/locode/v2/applications';
+
+function readLocodeCache() {
+  try {
+    return JSON.parse(localStorage.getItem('locode2_store') || '{}');
+  } catch {
+    return {};
+  }
+}
+
+function buildApplicationRuntimeUrl(input = '', options = {}) {
+  const appInfo = typeof input === 'object' && input ? input : { applicationId: input };
+  const applicationId = appInfo.applicationId || appInfo.id;
+  if (!applicationId) return '';
+
+  const cache = readLocodeCache();
+  const token = options.token || cache.accessToken;
+  const topUnit =
+    options.topUnit ||
+    options.unit ||
+    appInfo.topUnit ||
+    cache.loginInfo?.topUnit ||
+    cache.user?.topUnit;
+  const params = new URLSearchParams({ applicationId });
+  if (token) params.set('token', token);
+  if (topUnit) params.set('unit', topUnit);
+  return `${applicationRuntimePath}?${params.toString()}`;
+}
+
 export const appApi = {
   list: (params = {}) => axios.get(app, { params }),
   get: (applicationId = '') => axios.get(`${app}/${applicationId}`),
@@ -351,7 +380,7 @@ export const appApi = {
   addDispense: (data = {}) => axios.post(`${app}/resources`, data),
   removeDispense: (applicationId = '', resourceId = '') =>
     axios.delete(`${app}/resources/${applicationId}/${resourceId}`),
-  preview: (applicationId = '') => (applicationId ? `/page/#/apps/${applicationId}` : ''),
+  preview: buildApplicationRuntimeUrl,
 };
 
 const module = '/apis/app/module';

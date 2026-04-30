@@ -1,26 +1,82 @@
-import { useCallback, useEffect, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useState,
+  type ComponentType,
+  type CSSProperties,
+  type ReactNode,
+} from 'react';
+import * as AntdIcons from '@ant-design/icons';
 import {
   AppstoreOutlined,
   DownOutlined,
   KeyOutlined,
   LogoutOutlined,
-  MenuFoldOutlined,
-  MenuUnfoldOutlined,
   UserOutlined,
 } from '@ant-design/icons';
-import { Avatar, ConfigProvider, Dropdown, Layout, Menu, Skeleton, Space, Typography, message } from 'antd';
+import {
+  Avatar,
+  Breadcrumb,
+  ConfigProvider,
+  Dropdown,
+  Layout,
+  Menu,
+  Skeleton,
+  Typography,
+  message,
+} from 'antd';
 import type { ItemType, MenuItemType } from 'antd/es/menu/interface';
 import zhCN from 'antd/locale/zh_CN';
+import { useLocation, useNavigate } from 'react-router-dom';
 import type { LocodeSessionUser } from '../../../locode-shell/src/locode/auth';
-import { LocodeApiClient } from '../../../locode-shell/src/locode/client';
+import {
+  LocodeApiClient,
+  resolveLocodeApiPrefix,
+} from '../../../locode-shell/src/locode/client';
 import { ChangePasswordModal } from './ChangePasswordModal';
 import './admin.css';
 
 const { Header, Sider, Content } = Layout;
+const adminTheme = {
+  token: {
+    colorPrimary: '#2563eb',
+  },
+  components: {
+    Menu: {
+      itemHeight: 36,
+      itemBorderRadius: 6,
+      itemMarginBlock: 3,
+      itemMarginInline: 4,
+      darkItemBg: '#0f172a',
+      darkSubMenuItemBg: '#0b1220',
+      darkItemHoverBg: '#1e293b',
+      darkItemSelectedBg: '#2563eb',
+      darkItemColor: 'rgba(226, 232, 240, 0.78)',
+      darkItemHoverColor: '#fff',
+      darkItemSelectedColor: '#fff',
+    },
+  },
+};
 
 interface AdminLayoutProps {
   user: LocodeSessionUser;
   onLogout: () => Promise<void>;
+}
+
+interface AdminHeaderProps {
+  user: LocodeSessionUser;
+  onLogout: () => Promise<void>;
+  title?: string | undefined;
+}
+
+interface ApplicationRuntimeLayoutProps {
+  user: LocodeSessionUser;
+  onLogout: () => Promise<void>;
+  applicationId?: string | undefined;
+  applicationName?: string | undefined;
+  logoFileId?: string | undefined;
+  currentPageId?: string | undefined;
+  children: ReactNode;
 }
 
 interface AppInfo {
@@ -31,10 +87,17 @@ interface AppInfo {
 interface ModuleInfo {
   moduleId: string;
   moduleName: string;
+  moduleType: string | undefined;
+  preModuleId: string | undefined;
+  pageCode: string | undefined;
   moduleUrl: string | undefined;
+  iconUri: string | undefined;
+  orderInd: number | undefined;
 }
 
 const client = new LocodeApiClient();
+type AntdIconComponent = ComponentType<{ className?: string; style?: CSSProperties }>;
+const iconRegistry = AntdIcons as unknown as Record<string, AntdIconComponent | undefined>;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
@@ -43,7 +106,11 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 async function loadApplications(): Promise<AppInfo[]> {
   const data = await client.request<unknown>('/app/info');
   const dataRecord = isRecord(data) ? data : undefined;
-  const list = Array.isArray(data) ? data : (dataRecord && Array.isArray(dataRecord.list) ? dataRecord.list : []);
+  const list = Array.isArray(data)
+    ? data
+    : dataRecord && Array.isArray(dataRecord.list)
+      ? dataRecord.list
+      : [];
   return (list as unknown[])
     .filter(isRecord)
     .map((item) => ({
@@ -58,33 +125,180 @@ async function loadModules(applicationId: string): Promise<ModuleInfo[]> {
   const list = Array.isArray(data) ? data : [];
   return list
     .filter(isRecord)
-    .map((item) => ({
-      moduleId: String(item.moduleId ?? item.id ?? ''),
-      moduleName: String(item.moduleName ?? item.name ?? '未命名模块'),
-      moduleUrl: typeof item.moduleUrl === 'string' ? item.moduleUrl : undefined,
-    }))
-    .filter((item) => item.moduleId);
+    .map((item) => {
+      const orderInd =
+        item.orderInd === null || item.orderInd === '' ? NaN : Number(item.orderInd);
+      return {
+        moduleId: String(item.moduleId ?? item.id ?? ''),
+        moduleName: String(item.moduleName ?? item.name ?? '未命名模块'),
+        moduleType:
+          typeof item.moduleType === 'string' && item.moduleType ? item.moduleType : undefined,
+        preModuleId:
+          typeof item.preModuleId === 'string' && item.preModuleId ? item.preModuleId : undefined,
+        pageCode: typeof item.pageCode === 'string' && item.pageCode ? item.pageCode : undefined,
+        moduleUrl: typeof item.moduleUrl === 'string' ? item.moduleUrl : undefined,
+        iconUri: typeof item.iconUri === 'string' && item.iconUri ? item.iconUri : undefined,
+        orderInd: Number.isFinite(orderInd) ? orderInd : undefined,
+      };
+    })
+    .filter((item) => item.moduleId && item.moduleType === 'O')
+    .sort(compareModuleOrder);
+}
+
+function compareModuleOrder(left: ModuleInfo, right: ModuleInfo): number {
+  if (left.orderInd !== undefined && right.orderInd !== undefined) {
+    return left.orderInd - right.orderInd;
+  }
+  if (left.orderInd !== undefined || right.orderInd !== undefined) {
+    return left.orderInd !== undefined ? -1 : 1;
+  }
+  return 0;
+}
+
+function renderMenuIcon(iconUri: string | undefined): ReactNode {
+  if (!iconUri) {
+    return undefined;
+  }
+  const Icon = iconRegistry[iconUri];
+  return Icon ? <Icon /> : undefined;
+}
+
+function buildRuntimePageSearch(
+  search: string,
+  applicationId: string | undefined,
+  pageId: string,
+): string {
+  const params = new URLSearchParams(search);
+  params.set('pageId', pageId);
+  if (applicationId) {
+    params.set('applicationId', applicationId);
+  }
+  params.delete('fileId');
+  params.delete('id');
+  return `?${params.toString()}`;
+}
+
+function buildModuleMenuItems(
+  modules: ModuleInfo[],
+  applicationId?: string | undefined,
+): ItemType<MenuItemType>[] {
+  const childrenByParent = new Map<string, ModuleInfo[]>();
+  for (const moduleInfo of modules) {
+    const parentId = moduleInfo.preModuleId || applicationId || '';
+    childrenByParent.set(parentId, [...(childrenByParent.get(parentId) ?? []), moduleInfo]);
+  }
+
+  const toItem = (moduleInfo: ModuleInfo): ItemType<MenuItemType> => {
+    const children = childrenByParent.get(moduleInfo.moduleId) ?? [];
+    const key = moduleInfo.pageCode
+      ? `page-${moduleInfo.pageCode}`
+      : `module-${moduleInfo.moduleId}`;
+    return {
+      key,
+      icon: renderMenuIcon(moduleInfo.iconUri),
+      label: moduleInfo.moduleName,
+      disabled: !moduleInfo.pageCode && children.length === 0,
+      children: children.length > 0 ? children.map(toItem) : undefined,
+    };
+  };
+
+  return (
+    childrenByParent.get(applicationId || '') ?? modules.filter((item) => !item.preModuleId)
+  ).map(toItem);
+}
+
+function resolveLogoPreviewUrl(logoFileId: string | undefined): string {
+  return logoFileId
+    ? `${resolveLocodeApiPrefix()}/file/download/preview/${encodeURIComponent(logoFileId)}`
+    : '';
+}
+
+function SiderBrand({
+  title,
+  collapsed,
+  logoFileId,
+}: {
+  title: string;
+  collapsed: boolean;
+  logoFileId?: string | undefined;
+}) {
+  const logoSrc = resolveLogoPreviewUrl(logoFileId) || '/locode/logo.png';
+  return (
+    <div className="admin-sider-brand">
+      <img
+        alt="logo"
+        className="admin-sider-logo"
+        src={logoSrc}
+        onError={(event) => {
+          (event.currentTarget as HTMLImageElement).style.display = 'none';
+        }}
+      />
+      {!collapsed && <span className="admin-sider-title">{title}</span>}
+    </div>
+  );
+}
+
+function getModuleMenuKey(moduleInfo: ModuleInfo): string {
+  return moduleInfo.pageCode ? `page-${moduleInfo.pageCode}` : `module-${moduleInfo.moduleId}`;
+}
+
+function findOpenKeysByPageId(modules: ModuleInfo[], pageId: string | undefined): string[] {
+  if (!pageId) {
+    return [];
+  }
+  const currentModule = modules.find((moduleInfo) => moduleInfo.pageCode === pageId);
+  if (!currentModule) {
+    return [];
+  }
+
+  const moduleById = new Map(modules.map((moduleInfo) => [moduleInfo.moduleId, moduleInfo]));
+  const openKeys: string[] = [];
+  let parentId = currentModule.preModuleId;
+
+  while (parentId) {
+    const parentModule = moduleById.get(parentId);
+    if (!parentModule) {
+      break;
+    }
+    openKeys.unshift(getModuleMenuKey(parentModule));
+    parentId = parentModule.preModuleId;
+  }
+
+  return openKeys;
+}
+
+function findBreadcrumbItemsByPageId(
+  modules: ModuleInfo[],
+  pageId: string | undefined,
+): { title: string }[] {
+  if (!pageId) {
+    return [];
+  }
+  const currentModule = modules.find((moduleInfo) => moduleInfo.pageCode === pageId);
+  if (!currentModule) {
+    return [];
+  }
+
+  const moduleById = new Map(modules.map((moduleInfo) => [moduleInfo.moduleId, moduleInfo]));
+  const path: ModuleInfo[] = [currentModule];
+  let parentId = currentModule.preModuleId;
+
+  while (parentId) {
+    const parentModule = moduleById.get(parentId);
+    if (!parentModule) {
+      break;
+    }
+    path.unshift(parentModule);
+    parentId = parentModule.preModuleId;
+  }
+
+  return path.map((moduleInfo) => ({ title: moduleInfo.moduleName }));
 }
 
 export function AdminLayout({ user, onLogout }: AdminLayoutProps) {
   const [collapsed, setCollapsed] = useState(false);
-  const [changePwdOpen, setChangePwdOpen] = useState(false);
-  const [logoutLoading, setLogoutLoading] = useState(false);
   const [menuItems, setMenuItems] = useState<ItemType<MenuItemType>[]>([]);
   const [menuLoading, setMenuLoading] = useState(true);
-
-  const siderWidth = collapsed ? 64 : 220;
-
-  const handleLogout = useCallback(async () => {
-    setLogoutLoading(true);
-    try {
-      await onLogout();
-    } catch {
-      message.error('退出登录失败');
-    } finally {
-      setLogoutLoading(false);
-    }
-  }, [onLogout]);
 
   useEffect(() => {
     let cancelled = false;
@@ -103,6 +317,7 @@ export function AdminLayout({ user, onLogout }: AdminLayoutProps) {
               if (!cancelled) {
                 children = modules.map((mod) => ({
                   key: `module-${mod.moduleId}`,
+                  icon: renderMenuIcon(mod.iconUri),
                   label: mod.moduleName,
                 }));
               }
@@ -138,6 +353,76 @@ export function AdminLayout({ user, onLogout }: AdminLayoutProps) {
     };
   }, []);
 
+  const today = new Date().toLocaleDateString('zh-CN', {
+    year: 'numeric',
+    month: 'long',
+    day: 'numeric',
+    weekday: 'long',
+  });
+
+  return (
+    <ConfigProvider locale={zhCN} theme={adminTheme}>
+      <Layout className="admin-layout">
+        <Sider
+          className="admin-sider"
+          collapsible
+          collapsed={collapsed}
+          collapsedWidth={64}
+          onCollapse={setCollapsed}
+          theme="dark"
+          width={220}
+        >
+          <SiderBrand title="乐扣低代码平台" collapsed={collapsed} />
+          {menuLoading ? (
+            <div className="admin-menu-skeleton">
+              {Array.from({ length: 5 }).map((_, i) => (
+                <Skeleton.Button active block key={i} size="default" style={{ borderRadius: 6 }} />
+              ))}
+            </div>
+          ) : (
+            <Menu
+              className="admin-sider-menu"
+              inlineIndent={16}
+              items={menuItems}
+              mode="inline"
+              theme="dark"
+            />
+          )}
+        </Sider>
+
+        <Layout className="admin-body">
+          <AdminHeader user={user} onLogout={onLogout} />
+          <Content className="admin-content">
+            <div className="admin-welcome">
+              <Typography.Title className="admin-welcome-title" level={2}>
+                欢迎回来，{user.displayName}
+              </Typography.Title>
+              <Typography.Text className="admin-welcome-sub" type="secondary">
+                {today}
+              </Typography.Text>
+            </div>
+          </Content>
+        </Layout>
+      </Layout>
+    </ConfigProvider>
+  );
+}
+
+export function AdminHeader({ user, onLogout, title }: AdminHeaderProps) {
+  const [changePwdOpen, setChangePwdOpen] = useState(false);
+  const [logoutLoading, setLogoutLoading] = useState(false);
+
+  const handleLogout = useCallback(async () => {
+    setLogoutLoading(true);
+    try {
+      await onLogout();
+    } catch {
+      message.error('退出登录失败');
+    } finally {
+      setLogoutLoading(false);
+    }
+  }, [onLogout]);
+
   const userDropdownItems: ItemType<MenuItemType>[] = [
     {
       key: 'change-password',
@@ -155,54 +440,109 @@ export function AdminLayout({ user, onLogout }: AdminLayoutProps) {
     },
   ];
 
-  const today = new Date().toLocaleDateString('zh-CN', {
-    year: 'numeric',
-    month: 'long',
-    day: 'numeric',
-    weekday: 'long',
-  });
+  return (
+    <>
+      <Header className="admin-header">
+        <div className="admin-header-left">
+          {title ? <span className="admin-header-title">{title}</span> : null}
+        </div>
+
+        <div className="admin-header-right">
+          <Dropdown menu={{ items: userDropdownItems }} placement="bottomRight" trigger={['click']}>
+            <div className="admin-user-trigger">
+              {user.avatarUrl ? (
+                <Avatar size={30} src={user.avatarUrl} />
+              ) : (
+                <Avatar icon={<UserOutlined />} size={30} style={{ background: '#2563eb' }} />
+              )}
+              <span className="admin-user-name">{user.displayName}</span>
+              <DownOutlined style={{ fontSize: 11, color: '#9ca3af' }} />
+            </div>
+          </Dropdown>
+        </div>
+      </Header>
+
+      <ChangePasswordModal open={changePwdOpen} onClose={() => setChangePwdOpen(false)} />
+    </>
+  );
+}
+
+export function ApplicationRuntimeLayout({
+  user,
+  onLogout,
+  applicationId,
+  applicationName,
+  logoFileId,
+  currentPageId,
+  children,
+}: ApplicationRuntimeLayoutProps) {
+  const [collapsed, setCollapsed] = useState(false);
+  const [menuItems, setMenuItems] = useState<ItemType<MenuItemType>[]>([]);
+  const [modules, setModules] = useState<ModuleInfo[]>([]);
+  const [menuLoading, setMenuLoading] = useState(Boolean(applicationId));
+  const [openKeys, setOpenKeys] = useState<string[]>([]);
+  const [breadcrumbItems, setBreadcrumbItems] = useState<{ title: string }[]>([]);
+  const location = useLocation();
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    if (!applicationId) {
+      setMenuItems([]);
+      setModules([]);
+      setMenuLoading(false);
+      return;
+    }
+    const currentApplicationId = applicationId;
+    let cancelled = false;
+    setMenuLoading(true);
+
+    async function buildMenu() {
+      try {
+        const modules = await loadModules(currentApplicationId);
+        if (!cancelled) {
+          setModules(modules);
+          setMenuItems(buildModuleMenuItems(modules, currentApplicationId));
+        }
+      } catch {
+        if (!cancelled) {
+          setModules([]);
+          setMenuItems([]);
+        }
+      } finally {
+        if (!cancelled) {
+          setMenuLoading(false);
+        }
+      }
+    }
+
+    void buildMenu();
+    return () => {
+      cancelled = true;
+    };
+  }, [applicationId]);
+
+  useEffect(() => {
+    setOpenKeys(findOpenKeysByPageId(modules, currentPageId));
+    setBreadcrumbItems(findBreadcrumbItemsByPageId(modules, currentPageId));
+  }, [currentPageId, modules]);
 
   return (
-    <ConfigProvider locale={zhCN} theme={{ token: { colorPrimary: '#1677ff' } }}>
+    <ConfigProvider locale={zhCN} theme={adminTheme}>
       <Layout className="admin-layout">
-        {/* Header */}
-        <Header className="admin-header">
-          <div className="admin-header-left">
-            <img
-              alt="logo"
-              className="admin-header-logo"
-              src="/locode/logo.png"
-              onError={(e) => {
-                (e.currentTarget as HTMLImageElement).style.display = 'none';
-              }}
-            />
-            <span className="admin-header-title">乐扣低代码平台</span>
-          </div>
-
-          <div className="admin-header-right">
-            <Dropdown menu={{ items: userDropdownItems }} placement="bottomRight" trigger={['click']}>
-              <div className="admin-user-trigger">
-                {user.avatarUrl ? (
-                  <Avatar size={32} src={user.avatarUrl} />
-                ) : (
-                  <Avatar icon={<UserOutlined />} size={32} style={{ background: '#1677ff' }} />
-                )}
-                <span className="admin-user-name">{user.displayName}</span>
-                <DownOutlined style={{ fontSize: 11, color: '#9ca3af' }} />
-              </div>
-            </Dropdown>
-          </div>
-        </Header>
-
-        {/* Sider */}
         <Sider
           className="admin-sider"
+          collapsible
           collapsed={collapsed}
           collapsedWidth={64}
-          style={{ width: siderWidth }}
-          theme="light"
+          onCollapse={setCollapsed}
+          theme="dark"
           width={220}
         >
+          <SiderBrand
+            title={applicationName ?? '乐扣低代码平台'}
+            collapsed={collapsed}
+            logoFileId={logoFileId}
+          />
           {menuLoading ? (
             <div className="admin-menu-skeleton">
               {Array.from({ length: 5 }).map((_, i) => (
@@ -215,55 +555,38 @@ export function AdminLayout({ user, onLogout }: AdminLayoutProps) {
               inlineIndent={16}
               items={menuItems}
               mode="inline"
-              style={{ height: 'calc(100% - 48px)' }}
+              openKeys={collapsed ? [] : openKeys}
+              selectedKeys={currentPageId ? [`page-${currentPageId}`] : []}
+              theme="dark"
+              onClick={({ key }) => {
+                const pageId = String(key).startsWith('page-') ? String(key).slice(5) : '';
+                if (pageId && pageId !== currentPageId) {
+                  navigate({
+                    pathname: location.pathname,
+                    search: buildRuntimePageSearch(location.search, applicationId, pageId),
+                    hash: location.hash,
+                  });
+                }
+              }}
+              onOpenChange={(keys) => setOpenKeys(keys.map(String))}
             />
           )}
-
-          {/* Collapse toggle */}
-          <div
-            style={{
-              position: 'absolute',
-              bottom: 0,
-              left: 0,
-              right: 0,
-              height: 48,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: collapsed ? 'center' : 'flex-end',
-              padding: collapsed ? 0 : '0 16px',
-              borderTop: '1px solid #f0f0f0',
-              cursor: 'pointer',
-              color: '#6b7280',
-              fontSize: 16,
-              background: '#fff',
-            }}
-            onClick={() => setCollapsed((c) => !c)}
-          >
-            {collapsed ? <MenuUnfoldOutlined /> : (
-              <Space>
-                <MenuFoldOutlined />
-                {!collapsed && <span style={{ fontSize: 13 }}>收起</span>}
-              </Space>
-            )}
-          </div>
         </Sider>
 
-        {/* Body */}
-        <Layout className="admin-body" style={{ marginLeft: siderWidth }}>
-          <Content className="admin-content">
-            <div className="admin-welcome">
-              <Typography.Title className="admin-welcome-title" level={2}>
-                欢迎回来，{user.displayName}
-              </Typography.Title>
-              <Typography.Text className="admin-welcome-sub" type="secondary">
-                {today}
-              </Typography.Text>
-            </div>
+        <Layout className="admin-body">
+          <AdminHeader user={user} onLogout={onLogout} />
+          <Content className="admin-content application-runtime-content">
+            {breadcrumbItems.length > 0 ? (
+              <Breadcrumb
+                aria-label="breadcrumb"
+                className="application-runtime-breadcrumb"
+                items={breadcrumbItems}
+              />
+            ) : null}
+            <div className="application-runtime-card">{children}</div>
           </Content>
         </Layout>
       </Layout>
-
-      <ChangePasswordModal open={changePwdOpen} onClose={() => setChangePwdOpen(false)} />
     </ConfigProvider>
   );
 }

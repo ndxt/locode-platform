@@ -14,7 +14,7 @@ import { useStore } from 'vuex'
 import { message, Image, Popconfirm } from 'ant-design-vue'
 import * as Icons from '@ant-design/icons-vue'
 import { moduleApi, fileApi } from '@/api'
-import { getImgUrl, buildTree } from '@/utils'
+import { getImgUrl, buildTree, sortByOrderInd } from '@/utils'
 import Toolbar from './toolbar/index.vue'
 import SetModule from './develop/operation/setModule.vue'
 
@@ -76,14 +76,7 @@ const reload = async () => {
     }
 }
 const renderNode = (nodes = []) => {
-    nodes = nodes.reduce((array, item) => {
-        if (['A', 'C'].includes(item.moduleType)) {
-            array.unshift(item)
-        } else {
-            array.push(item)
-        }
-        return array
-    }, [])
+    nodes = sortByOrderInd(nodes)
     const parentNodeIds = new Set(nodes.map(item => item.preModuleId).filter(Boolean))
     return buildTree(nodes, {
         key: 'moduleId',

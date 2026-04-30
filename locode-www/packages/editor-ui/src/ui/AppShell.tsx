@@ -25,6 +25,7 @@ import {
   isFileTabState,
   isWorkbenchTabState,
   type FileTabState,
+  type FileType,
   type TabState,
 } from '@shenbi/editor-core';
 import { ActivityBar } from './ActivityBar';
@@ -97,6 +98,8 @@ import {
   resolveInspectorTabs,
   type InspectorTabRenderContext,
 } from './inspector-tabs';
+
+const TOOLBAR_FILE_TYPES = new Set<FileType>(['page', 'api', 'flow', 'db']);
 
 interface AppShellProps {
   children: React.ReactNode;
@@ -703,6 +706,7 @@ export function AppShell({
       }
     };
   }, [resolvedInspectorTabs]);
+  const isTabWorkspace = tabs !== undefined;
   const activeEditorTab = React.useMemo(
     () => tabs?.find((tab) => tab.fileId === activeTabId) ?? tabs?.[0],
     [activeTabId, tabs],
@@ -745,6 +749,24 @@ export function AppShell({
     () => workbenchViews.find((view) => view.id === activeWorkbenchTab?.viewId),
     [activeWorkbenchTab?.viewId, workbenchViews],
   );
+  const shouldShowWorkbenchToolbar = React.useMemo(() => {
+    if (!isTabWorkspace) {
+      return true;
+    }
+    if (activeFileTab) {
+      return TOOLBAR_FILE_TYPES.has(activeFileTab.fileType);
+    }
+    return activeWorkbenchView?.showWorkbenchToolbar === true;
+  }, [activeFileTab, activeWorkbenchView?.showWorkbenchToolbar, isTabWorkspace]);
+  const workbenchIconByViewId = React.useMemo(
+    () =>
+      Object.fromEntries(
+        workbenchViews
+          .filter((view) => Boolean(view.icon))
+          .map((view) => [view.id, view.icon!]),
+      ),
+    [workbenchViews],
+  );
   const effectiveShowSidebar = showSidebar;
   const setCurrentSidebarVisible = React.useCallback((value: boolean) => {
     setShowSidebar(value);
@@ -783,7 +805,6 @@ export function AppShell({
     showConsole,
     showInspector,
   ]);
-  const isTabWorkspace = tabs !== undefined;
   const activeDiagnosticFile = React.useMemo<EditorDiagnosticFileContext | undefined>(() => {
     if (!activeFileTab?.fileId) {
       return undefined;
@@ -2762,8 +2783,9 @@ export function AppShell({
             onCloseAllTabs={onCloseAllTabs}
             onCloseSavedTabs={onCloseSavedTabs}
             onMoveTab={onMoveTab}
+            workbenchIconByViewId={workbenchIconByViewId}
           />
-          {!isTabWorkspace || hasOpenEditorTab ? (
+          {shouldShowWorkbenchToolbar ? (
             <WorkbenchToolbar
               extra={toolbarExtra}
               menus={allMenus}
