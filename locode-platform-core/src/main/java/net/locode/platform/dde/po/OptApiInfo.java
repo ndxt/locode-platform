@@ -122,6 +122,11 @@ public class OptApiInfo implements IOptApiInfo {
     @Getter(AccessLevel.NONE)
     private Boolean deleted;
 
+    @Column(name = "async_run")
+    @Schema(title = "是否异步运行）")
+    @Getter(AccessLevel.NONE)
+    private Boolean asyncRun;
+
     @Column(name = "request_body_type")
     @Schema(title = "api请求体数据类型  obj:对象，file:文件", description = "api请求体数据类型  obj:对象，file:文件")
     private String requestBodyType;
@@ -167,8 +172,14 @@ public class OptApiInfo implements IOptApiInfo {
         deleted = false;
     }
 
+    @Override
     public Boolean isDeleted() {
-        return deleted;
+        return deleted != null && deleted;
+    }
+
+    @Override
+    public Boolean isAsyncRun() {
+        return asyncRun != null && asyncRun;
     }
 
     @Override

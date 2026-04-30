@@ -252,11 +252,11 @@ public abstract class DoApiController extends BaseController {
                                 HttpServletRequest request, HttpServletResponse response) throws IOException {
         // 获取接口信息
         IOptApiInfo optApiInfo;
-        if(ConstantValue.RUN_TYPE_DEBUG.equals(runType)){
+        if (ConstantValue.RUN_TYPE_DEBUG.equals(runType)) {
             optApiInfo = optApiInfoManager.getOptApiDraft(optApiId);
         } else {
             Date apiPublishTime = optApiInfoManager.getApiPublishTime(optApiId);
-            if(apiPublishTime==null){
+            if (apiPublishTime == null) {
                 optApiCachedMap.remove(optApiId);
                 optApiInfo = null;
             } else {
@@ -271,32 +271,41 @@ public abstract class DoApiController extends BaseController {
 
         if (optApiInfo == null) {
             throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION,
-               getI18nMessage("dde.604.api_not_found", request, optApiId));
+                    getI18nMessage("dde.604.api_not_found", request, optApiId));
         }
         if (ConstantValue.TASK_TYPE_MSG.equals(optApiInfo.getTaskType())) {
             throw new ObjectException(ResponseData.HTTP_METHOD_NOT_ALLOWED,
-                getI18nMessage("dde.405.method_not_support", request, optApiId));
+                    getI18nMessage("dde.405.method_not_support", request, optApiId));
         }
         if (!taskType.equals(optApiInfo.getTaskType()) &&
-            !ConstantValue.TASK_TYPE_TIMER.equals(optApiInfo.getTaskType())) {
+                !ConstantValue.TASK_TYPE_TIMER.equals(optApiInfo.getTaskType())) {
             throw new ObjectException(ResponseData.HTTP_METHOD_NOT_ALLOWED,
-                getI18nMessage("dde.405.request_type_not_match", request, optApiId));
+                    getI18nMessage("dde.405.request_type_not_match", request, optApiId));
         }
 
-        if (ConstantValue.RUN_TYPE_NORMAL.equals(runType)  && ! optApiInfo.canRunAsNormal()) {
-            String errorApi=optApiId;
-            if(optApiInfo.isDeleted()){
-                errorApi="在回收站：("+optApiId+")"+optApiInfo.getOptName();
+        if (ConstantValue.RUN_TYPE_NORMAL.equals(runType) && !optApiInfo.canRunAsNormal()) {
+            String errorApi = optApiId;
+            if (optApiInfo.isDeleted()) {
+                errorApi = "在回收站：(" + optApiId + ")" + optApiInfo.getOptName();
             }
 
             throw new ObjectException(ResponseData.HTTP_METHOD_NOT_ALLOWED,
-                getI18nMessage("dde.405.api_is_disable", request, errorApi));
+                    getI18nMessage("dde.405.api_is_disable", request, errorApi));
         }
         UserInfo userDetails = SessionDataUtils.getSessionUser(request);
         //权限判断
         judgePower(optApiInfo.getTopUnit(), optApiId, userDetails, request);
         DataOptContext dataOptContext = makeDataOptContext(userDetails,
                 optApiInfo, runType, taskType, urlParams, request);
+        if(optApiInfo.isAsyncRun()){
+
+        } else {
+            realRunApi(optApiInfo, dataOptContext, request, response);
+        }
+    }
+
+    protected void realRunApi(IOptApiInfo optApiInfo, DataOptContext dataOptContext,
+                                HttpServletRequest request, HttpServletResponse response) throws IOException {
         // 调用DDE数据执行引擎
         DataOptResult result = runOptApi.callOptApi(optApiInfo, dataOptContext);
         // 返回
