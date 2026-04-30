@@ -27,10 +27,11 @@ import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.core.task.TaskExecutor;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.multipart.MultipartHttpServletRequest;
 import org.springframework.web.multipart.MultipartResolver;
-import org.springframework.web.multipart.support.StandardServletMultipartResolver;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -48,6 +49,13 @@ public abstract class DoApiController extends BaseController {
 
     @Autowired
     protected RunOptApi runOptApi;
+
+    @Qualifier("applicationTaskExecutor")
+    @Autowired(required = false)
+    protected TaskExecutor applicationTaskExecutor;
+
+    @Autowired
+    protected MultipartResolver multipartResolver;
 
     protected Map<String, OptApiInfo> optApiCachedMap = new ConcurrentHashMap<>(10000);
 
@@ -67,7 +75,7 @@ public abstract class DoApiController extends BaseController {
             return;
         }
         List<String> userRoles = SecurityMetadata.getUserRolesByTopUnit(topUnit, ud.getUserCode());
-        if(userRoles!=null){
+        if(userRoles != null && !userRoles.isEmpty() && !needRoles.isEmpty()){
             Iterator<String> userRolesItr = userRoles.iterator();
             Iterator<String> needRolesItr = needRoles.iterator();
             String needRole = needRolesItr.next();
@@ -173,9 +181,7 @@ public abstract class DoApiController extends BaseController {
                         String.valueOf(StandardCharsets.UTF_8));
                 dataOptContext.setStackData(ConstantValue.REQUEST_BODY_TAG, bodyString);
             } else if(StringUtils.contains(contentType, "multipart/form-data")){
-                //spring boot 项目支持 StandardServletMultipartResolver //request.getSession().getServletContext()
-                MultipartResolver resolver = new StandardServletMultipartResolver();
-                MultipartHttpServletRequest multiRequest = resolver.resolveMultipart(request);
+                MultipartHttpServletRequest multiRequest = multipartResolver.resolveMultipart(request);
                 Map<String, Object> bodyMap = new HashMap<>(32);
                 Map<String, String[]> mParams =  multiRequest.getParameterMap();
                 if(mParams!=null) {
@@ -252,11 +258,11 @@ public abstract class DoApiController extends BaseController {
                                 HttpServletRequest request, HttpServletResponse response) throws IOException {
         // 获取接口信息
         IOptApiInfo optApiInfo;
-        if(ConstantValue.RUN_TYPE_DEBUG.equals(runType)){
+        if (ConstantValue.RUN_TYPE_DEBUG.equals(runType)) {
             optApiInfo = optApiInfoManager.getOptApiDraft(optApiId);
         } else {
             Date apiPublishTime = optApiInfoManager.getApiPublishTime(optApiId);
-            if(apiPublishTime==null){
+            if (apiPublishTime == null) {
                 optApiCachedMap.remove(optApiId);
                 optApiInfo = null;
             } else {
@@ -271,38 +277,54 @@ public abstract class DoApiController extends BaseController {
 
         if (optApiInfo == null) {
             throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION,
-               getI18nMessage("dde.604.api_not_found", request, optApiId));
+                    getI18nMessage("dde.604.api_not_found", request, optApiId));
         }
         if (ConstantValue.TASK_TYPE_MSG.equals(optApiInfo.getTaskType())) {
             throw new ObjectException(ResponseData.HTTP_METHOD_NOT_ALLOWED,
-                getI18nMessage("dde.405.method_not_support", request, optApiId));
+                    getI18nMessage("dde.405.method_not_support", request, optApiId));
         }
         if (!taskType.equals(optApiInfo.getTaskType()) &&
-            !ConstantValue.TASK_TYPE_TIMER.equals(optApiInfo.getTaskType())) {
+                !ConstantValue.TASK_TYPE_TIMER.equals(optApiInfo.getTaskType())) {
             throw new ObjectException(ResponseData.HTTP_METHOD_NOT_ALLOWED,
-                getI18nMessage("dde.405.request_type_not_match", request, optApiId));
+                    getI18nMessage("dde.405.request_type_not_match", request, optApiId));
         }
 
-        if (ConstantValue.RUN_TYPE_NORMAL.equals(runType)  && ! optApiInfo.canRunAsNormal()) {
-            String errorApi=optApiId;
-            if(optApiInfo.isDeleted()){
-                errorApi="在回收站：("+optApiId+")"+optApiInfo.getOptName();
+        if (ConstantValue.RUN_TYPE_NORMAL.equals(runType) && !optApiInfo.canRunAsNormal()) {
+            String errorApi = optApiId;
+            if (optApiInfo.isDeleted()) {
+                errorApi = "在回收站：(" + optApiId + ")" + optApiInfo.getOptName();
             }
 
             throw new ObjectException(ResponseData.HTTP_METHOD_NOT_ALLOWED,
-                getI18nMessage("dde.405.api_is_disable", request, errorApi));
+                    getI18nMessage("dde.405.api_is_disable", request, errorApi));
         }
         UserInfo userDetails = SessionDataUtils.getSessionUser(request);
         //权限判断
         judgePower(optApiInfo.getTopUnit(), optApiId, userDetails, request);
         DataOptContext dataOptContext = makeDataOptContext(userDetails,
                 optApiInfo, runType, taskType, urlParams, request);
+        if(optApiInfo.isAsyncRun() && applicationTaskExecutor != null){
+            // 异步执行，立即返回响应
+            applicationTaskExecutor.execute(() -> {
+                try {
+                    runOptApi.callOptApi(optApiInfo, dataOptContext);
+                    logger.info("异步执行API完成{}({})", optApiInfo.getOptName(), optApiInfo.getOptApiId());
+                } catch (Exception e) {
+                    logger.error("异步执行API失败{}({}):{}", optApiInfo.getOptName(), optApiInfo.getOptApiId(),
+                            e.getMessage(), e);
+                }
+            });
+            // 立即返回成功响应
+            JsonResultUtils.writeOriginalObject(
+                ResponseData.makeErrorMessage(ResponseData.RESULT_OK, "任务已提交，后台执行中"), response);
+            return;
+        }
         // 调用DDE数据执行引擎
         DataOptResult result = runOptApi.callOptApi(optApiInfo, dataOptContext);
         // 返回
         if (result.getResultType() == DataOptResult.RETURN_FILE_STREAM) {
             InputStream in = result.getReturnFileStream();
-            if (in != null /*&& fileName != null*/) {
+            if (in != null) {
                 UploadDownloadUtils.downFileRange(request, response, in,
                     in.available(), result.getReturnFilename(), request.getParameter("downloadType"), null);
             } else {

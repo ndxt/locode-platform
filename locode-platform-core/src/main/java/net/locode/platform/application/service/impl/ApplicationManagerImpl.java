@@ -40,6 +40,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.util.ArrayList;
 import java.util.Date;
 import java.util.List;
 import java.util.Map;
@@ -228,8 +229,14 @@ public class ApplicationManagerImpl implements ApplicationManager {
     public void updateApplicationInfo(ApplicationInfo applicationInfo, UserInfo currentUser) {
         applicationInfo.setLastUpdator(currentUser.getUserCode());
         applicationInfo.setLastUpdateTime(new Date());
-        List<String> fields = CollectionsOpt.createList("appName", "logoFileId",
-                "lastUpdator", "lastUpdateTime");
+        List<String> fields = new ArrayList<>(10);
+        fields.add("lastUpdator"); fields.add( "lastUpdateTime");
+        if(StringUtils.isNotBlank(applicationInfo.getAppName())){
+            fields.add("appName");
+        }
+        if(StringUtils.isNotBlank(applicationInfo.getLogoFileId())){
+            fields.add("logoFileId");
+        }
         if(applicationInfo.getGitConfig()!=null && !applicationInfo.getGitConfig().isEmpty()){
             fields.add("gitConfig");
         }

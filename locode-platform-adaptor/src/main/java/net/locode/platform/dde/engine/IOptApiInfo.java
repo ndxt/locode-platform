@@ -55,6 +55,8 @@ public interface IOptApiInfo {
 
     int getLogLevel();
 
+    Boolean isAsyncRun();
+
     Boolean isDeleted();
 
     DataOptStep attainDataOptStep();
