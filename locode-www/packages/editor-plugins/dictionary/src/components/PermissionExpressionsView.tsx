@@ -57,6 +57,7 @@ export function PermissionExpressionsView() {
   const [expressionDraft, setExpressionDraft] = useState<PermissionExpressionDraft | null>(null);
   const [editingExpressionId, setEditingExpressionId] = useState<string | null>(null);
   const [expressionDialogOpen, setExpressionDialogOpen] = useState(false);
+  const [viewExpressionDialogOpen, setViewExpressionDialogOpen] = useState(false);
 
   const filteredExpressions = useMemo(
     () => expressions.filter((expression) => matchesText(expression.name, filters.name)),
@@ -105,6 +106,7 @@ export function PermissionExpressionsView() {
     setEditingExpressionId(null);
     setExpressionDraft(nextDraft);
     setExpressionDialogOpen(false);
+    setViewExpressionDialogOpen(false);
   }, []);
 
   const openEditExpression = useCallback((expression: PermissionExpression) => {
@@ -112,6 +114,7 @@ export function PermissionExpressionsView() {
     setEditingExpressionId(expression.id);
     setExpressionDraft(clonePermissionExpressionForEdit(expression));
     setExpressionDialogOpen(false);
+    setViewExpressionDialogOpen(false);
   }, []);
 
   const cancelExpressionDraft = useCallback(() => {
@@ -121,6 +124,7 @@ export function PermissionExpressionsView() {
     setEditingExpressionId(null);
     setExpressionDraft(null);
     setExpressionDialogOpen(false);
+    setViewExpressionDialogOpen(false);
   }, [editingExpressionId, expressions]);
 
   const updateExpressionDraft = useCallback((patch: Partial<PermissionExpressionDraft>) => {
@@ -161,6 +165,7 @@ export function PermissionExpressionsView() {
     setEditingExpressionId(null);
     setExpressionDraft(null);
     setExpressionDialogOpen(false);
+    setViewExpressionDialogOpen(false);
     notifySuccess(editingExpressionId ? '已更新权限表达式。' : '已新增权限表达式。');
   }, [editingExpressionId, expressionDraft, notifySuccess, notifyWarning]);
 
@@ -171,6 +176,7 @@ export function PermissionExpressionsView() {
       setEditingExpressionId(null);
       setExpressionDraft(null);
       setExpressionDialogOpen(false);
+      setViewExpressionDialogOpen(false);
       setSelectedId(getDefaultSelectedId(nextExpressions));
       notifySuccess('已删除权限表达式。');
     },
@@ -250,6 +256,7 @@ export function PermissionExpressionsView() {
                       setEditingExpressionId(null);
                       setExpressionDraft(null);
                       setExpressionDialogOpen(false);
+                      setViewExpressionDialogOpen(false);
                     }}
                     onKeyDown={(event) => {
                       if (event.key === 'Enter' || event.key === ' ') {
@@ -258,6 +265,7 @@ export function PermissionExpressionsView() {
                         setEditingExpressionId(null);
                         setExpressionDraft(null);
                         setExpressionDialogOpen(false);
+                        setViewExpressionDialogOpen(false);
                       }
                     }}
                   >
@@ -336,6 +344,14 @@ export function PermissionExpressionsView() {
                     </span>
                     <button
                       type="button"
+                      title="打开表达式编辑器"
+                      className="dictionary-icon-button"
+                      onClick={() => setViewExpressionDialogOpen(true)}
+                    >
+                      <Pencil size={13} />
+                    </button>
+                    <button
+                      type="button"
                       title="复制表达式"
                       className="dictionary-icon-button"
                       onClick={() =>
@@ -383,7 +399,24 @@ export function PermissionExpressionsView() {
                     </Button>
                   </div>
                 ) : (
-                  <pre>{activeExpression.expression}</pre>
+                  <div className="dictionary-permission-detail__readonly-expression">
+                    <button
+                      type="button"
+                      title="打开表达式编辑器"
+                      onClick={() => setViewExpressionDialogOpen(true)}
+                    >
+                      <pre>{activeExpression.expression}</pre>
+                    </button>
+                    <Button
+                      size="small"
+                      type="primary"
+                      ghost
+                      icon={<Pencil size={13} />}
+                      onClick={() => setViewExpressionDialogOpen(true)}
+                    >
+                      编辑表达式
+                    </Button>
+                  </div>
                 )}
               </label>
 
@@ -417,6 +450,37 @@ export function PermissionExpressionsView() {
             description: nextDraft.description,
           });
           setExpressionDialogOpen(false);
+        }}
+      />
+      <PermissionExpressionDialog
+        open={viewExpressionDialogOpen && !isEditing && Boolean(selectedExpression)}
+        value={selectedExpression}
+        onCancel={() => setViewExpressionDialogOpen(false)}
+        onConfirm={(nextExpression) => {
+          const name = nextExpression.name.trim();
+          const expressionText = nextExpression.expression.trim();
+          if (!name) {
+            notifyWarning('请输入表达式名称。');
+            return;
+          }
+          if (!expressionText) {
+            notifyWarning('请输入表达式。');
+            return;
+          }
+          const updatedExpression: PermissionExpression = {
+            id: nextExpression.id,
+            name,
+            expression: expressionText,
+            description: nextExpression.description.trim(),
+          };
+          setExpressions((previous) =>
+            previous.map((expression) =>
+              expression.id === updatedExpression.id ? updatedExpression : expression,
+            ),
+          );
+          setSelectedId(updatedExpression.id);
+          setViewExpressionDialogOpen(false);
+          notifySuccess('已更新权限表达式。');
         }}
       />
     </section>

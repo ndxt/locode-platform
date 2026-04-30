@@ -1083,6 +1083,36 @@
   gap: 4px;
 }
 
+.dictionary-permission-detail__readonly-expression {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.dictionary-permission-detail__readonly-expression > button:first-child {
+  flex: 1 1 auto;
+  min-width: 0;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  text-align: left;
+  cursor: text;
+}
+
+.dictionary-permission-detail__readonly-expression > button:first-child:hover pre,
+.dictionary-permission-detail__readonly-expression > button:first-child:focus-visible pre {
+  border-color: var(--primary);
+  outline: none;
+  box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.1);
+}
+
+.dictionary-permission-detail__readonly-expression .ant-btn {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .dictionary-permission-expression-modal {
   max-width: calc(100vw - 48px);
 }

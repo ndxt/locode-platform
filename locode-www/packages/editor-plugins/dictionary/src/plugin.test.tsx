@@ -526,6 +526,23 @@ describe('PermissionExpressionsView', () => {
     expect(screen.getAllByText('限制在财务部门').length).toBeGreaterThan(0);
   });
 
+  it('opens and saves the dedicated dialog from the readonly expression area', () => {
+    render(<PermissionExpressionsView />);
+
+    fireEvent.click(screen.getAllByRole('button', { name: /编辑表达式/ }).at(-1) as HTMLElement);
+    expect(screen.getByText('修改权限表达式')).toBeTruthy();
+    fireEvent.change(screen.getByLabelText('规则表达式编辑器'), {
+      target: { value: "DW('ctm') and RO('财务角色')" },
+    });
+    fireEvent.click(
+      within(getPermissionExpressionModal()).getByRole('button', { name: /确\s*定/ }),
+    );
+
+    const expressionTable = screen.getByTestId('permission-expression-table');
+    expect(within(expressionTable).getByText("DW('ctm') and RO('财务角色')")).toBeTruthy();
+    expect(screen.getAllByText("DW('ctm') and RO('财务角色')").length).toBeGreaterThan(0);
+  });
+
   it('inserts quick variables and permission references in the dedicated dialog', () => {
     render(<PermissionExpressionsView />);
 
