@@ -2,6 +2,7 @@ import React from 'react';
 import {
   CheckCircle2,
   ChevronDown,
+  ChevronRight,
   Filter,
   RefreshCw,
   Search,
@@ -12,6 +13,7 @@ import {
 
 type ApiLogStatus = 'all' | 'success' | 'error' | 'timeout';
 type ApiLogStepStatus = 'success' | 'error';
+type ApiLogDataTab = 'input' | 'output' | 'context' | 'error';
 
 type ApiLogStep = {
   id: string;
@@ -21,6 +23,14 @@ type ApiLogStep = {
   status: ApiLogStepStatus;
   summary: string;
   detail?: string;
+  inputData?: unknown;
+  outputData?: unknown;
+  contextData?: unknown;
+  errorData?: {
+    code: string;
+    message: string;
+    stack: string[];
+  };
 };
 
 type ApiLogRecord = {
@@ -78,6 +88,8 @@ const initialApiLogRecords: ApiLogRecord[] = [
         duration: '12ms',
         status: 'success',
         summary: '{ "userId": 10086, "detail": true }',
+        inputData: { query: { userId: 10086, detail: true }, body: null },
+        contextData: { traceId: 'req-54b9d2f8-1e7a-4d9b-8c3e-8f0a2b1c9d77', source: 'console.mock' },
       },
       {
         id: 'validate',
@@ -86,6 +98,8 @@ const initialApiLogRecords: ApiLogRecord[] = [
         duration: '5ms',
         status: 'success',
         summary: '校验通过',
+        inputData: { rules: ['userId.required', 'userId.number', 'detail.boolean'] },
+        outputData: { passed: true, normalized: { userId: 10086, detail: true } },
       },
       {
         id: 'preprocess',
@@ -94,6 +108,8 @@ const initialApiLogRecords: ApiLogRecord[] = [
         duration: '8ms',
         status: 'success',
         summary: '已注入 traceId、用户上下文等',
+        inputData: { headers: { 'x-request-id': 'req-54b9d2f8-1e7a-4d9b-8c3e-8f0a2b1c9d77' } },
+        contextData: { currentUser: { id: 'u-admin', roles: ['admin'] }, locale: 'zh-CN' },
       },
       {
         id: 'call-user',
@@ -103,6 +119,18 @@ const initialApiLogRecords: ApiLogRecord[] = [
         status: 'error',
         summary: '远程服务异常',
         detail: 'USER-SERVICE-500',
+        inputData: { service: 'user-service', endpoint: '/internal/users/10086', timeout: 500 },
+        contextData: { retry: 0, circuitBreaker: 'closed' },
+        errorData: {
+          code: 'USER-SERVICE-500',
+          message: '远程服务异常（Connection refused）',
+          stack: [
+            'java.net.ConnectException: Connection refused (Connection refused)',
+            'at java.net.PlainSocketImpl.socketConnect(Native Method) ~[?:1.8.0_202]',
+            'at java.net.AbstractPlainSocketImpl.doConnect(AbstractPlainSocketImpl.java:350) ~[?:1.8.0_202]',
+            'at java.net.AbstractPlainSocketImpl.connectToAddress(AbstractPlainSocketImpl.java:206) ~[?:1.8.0_202]',
+          ],
+        },
       },
       {
         id: 'response-wrap',
@@ -111,6 +139,14 @@ const initialApiLogRecords: ApiLogRecord[] = [
         duration: '6ms',
         status: 'success',
         summary: '组装失败响应体',
+        inputData: { errorCode: 'USER-SERVICE-500', fallbackMessage: '远程服务调用异常，请稍后重试或联系运维' },
+        outputData: {
+          requestId: 'req-54b9d2f8-1e7a-4d9b-8c3e-8f0a2b1c9d77',
+          status: 'error',
+          code: 'USER-SERVICE-500',
+          message: '远程服务调用异常，请稍后重试或联系运维',
+          data: null,
+        },
       },
       {
         id: 'final',
@@ -119,6 +155,13 @@ const initialApiLogRecords: ApiLogRecord[] = [
         duration: '4ms',
         status: 'error',
         summary: '返回异常结果',
+        outputData: {
+          requestId: 'req-54b9d2f8-1e7a-4d9b-8c3e-8f0a2b1c9d77',
+          status: 'error',
+          code: 'USER-SERVICE-500',
+          message: '远程服务调用异常，请稍后重试或联系运维',
+          data: null,
+        },
       },
     ],
   },
@@ -146,6 +189,8 @@ const initialApiLogRecords: ApiLogRecord[] = [
         duration: '9ms',
         status: 'success',
         summary: '{ "pageNo": 1, "pageSize": 20, "status": "paid" }',
+        inputData: { body: { pageNo: 1, pageSize: 20, status: 'paid' } },
+        contextData: { traceId: 'req-8f7a3e1c', operator: 'demo-user' },
       },
       {
         id: 'query',
@@ -154,6 +199,8 @@ const initialApiLogRecords: ApiLogRecord[] = [
         duration: '98ms',
         status: 'success',
         summary: '命中订单索引，返回 20 条记录',
+        inputData: { index: 'order_paid_idx', pageNo: 1, pageSize: 20 },
+        outputData: { total: 128, currentPageSize: 20, firstOrderId: 'SO20250526001' },
       },
       {
         id: 'final',
@@ -162,6 +209,12 @@ const initialApiLogRecords: ApiLogRecord[] = [
         duration: '6ms',
         status: 'success',
         summary: '返回成功响应',
+        outputData: {
+          requestId: 'req-8f7a3e1c',
+          status: 'success',
+          code: 'OK',
+          data: { total: 128, records: [{ orderId: 'SO20250526001', amount: 568.5 }] },
+        },
       },
     ],
   },
@@ -195,6 +248,8 @@ const initialApiLogRecords: ApiLogRecord[] = [
         duration: '7ms',
         status: 'success',
         summary: '{ "month": "2025-05", "unitCode": "HQ" }',
+        inputData: { body: { month: '2025-05', unitCode: 'HQ' } },
+        contextData: { traceId: 'req-2c7e1a9b', timeoutMs: 3000 },
       },
       {
         id: 'aggregate',
@@ -204,6 +259,12 @@ const initialApiLogRecords: ApiLogRecord[] = [
         status: 'error',
         summary: '等待数据仓库响应超时',
         detail: 'GATEWAY-TIMEOUT',
+        inputData: { warehouse: 'dw-monthly-report', month: '2025-05', unitCode: 'HQ' },
+        errorData: {
+          code: 'GATEWAY-TIMEOUT',
+          message: '接口执行超过 3 秒',
+          stack: ['TimeoutError: request aborted after 3000ms'],
+        },
       },
     ],
   },
@@ -231,6 +292,8 @@ const initialApiLogRecords: ApiLogRecord[] = [
         duration: '18ms',
         status: 'success',
         summary: '缓存未命中',
+        inputData: { cacheKey: 'product:P10029' },
+        outputData: { hit: false },
       },
       {
         id: 'query',
@@ -239,6 +302,8 @@ const initialApiLogRecords: ApiLogRecord[] = [
         duration: '104ms',
         status: 'success',
         summary: '商品服务返回成功',
+        inputData: { productId: 'P10029', fields: ['name', 'price', 'status'] },
+        outputData: { productId: 'P10029', name: '智能表单套件', status: 'enabled' },
       },
     ],
   },
@@ -273,6 +338,13 @@ const initialApiLogRecords: ApiLogRecord[] = [
         status: 'error',
         summary: '缺少 permission:write 权限',
         detail: 'PERMISSION-DENIED',
+        inputData: { roleCode: 'manager', action: 'permission:write' },
+        contextData: { currentUser: { id: 'u-demo', roles: ['developer'] } },
+        errorData: {
+          code: 'PERMISSION-DENIED',
+          message: '当前用户无权限保存该配置',
+          stack: ['PermissionDeniedException: missing permission permission:write'],
+        },
       },
     ],
   },
@@ -300,6 +372,8 @@ const initialApiLogRecords: ApiLogRecord[] = [
         duration: '82ms',
         status: 'success',
         summary: '短信服务提交成功',
+        inputData: { mobile: '138****1024', template: 'LOGIN_VERIFY_CODE' },
+        outputData: { accepted: true, providerRequestId: 'sms-20250526-001' },
       },
     ],
   },
@@ -327,6 +401,8 @@ const initialApiLogRecords: ApiLogRecord[] = [
         duration: '31ms',
         status: 'success',
         summary: '缓存命中',
+        inputData: { catalog: 'order_status' },
+        outputData: { items: ['待支付', '已支付', '已取消'] },
       },
     ],
   },
@@ -530,6 +606,33 @@ export function ApiLogsPanel() {
 }
 
 function ApiLogDetail({ record }: { record: ApiLogRecord }) {
+  const defaultExpandedStepId = React.useMemo(() => getDefaultExpandedStepId(record), [record]);
+  const [expandedStepIds, setExpandedStepIds] = React.useState<Set<string>>(
+    () => new Set(defaultExpandedStepId ? [defaultExpandedStepId] : []),
+  );
+  const [activeDataTabs, setActiveDataTabs] = React.useState<Record<string, ApiLogDataTab>>({});
+
+  React.useEffect(() => {
+    setExpandedStepIds(new Set(defaultExpandedStepId ? [defaultExpandedStepId] : []));
+    setActiveDataTabs({});
+  }, [defaultExpandedStepId, record.id]);
+
+  const handleToggleStep = React.useCallback((step: ApiLogStep) => {
+    setExpandedStepIds((current) => {
+      const next = new Set(current);
+      if (next.has(step.id)) {
+        next.delete(step.id);
+      } else {
+        next.add(step.id);
+      }
+      return next;
+    });
+  }, []);
+
+  const handleDataTabChange = React.useCallback((stepId: string, tab: ApiLogDataTab) => {
+    setActiveDataTabs((current) => ({ ...current, [stepId]: tab }));
+  }, []);
+
   return (
     <div className="flex min-h-full flex-col gap-3">
       <section className="rounded border border-border-ide bg-bg-panel p-3">
@@ -550,23 +653,49 @@ function ApiLogDetail({ record }: { record: ApiLogRecord }) {
 
       <section className="flex flex-col gap-2">
         {record.steps.map((step) => (
-          <ApiStepRow key={step.id} step={step} record={record} />
+          <ApiStepRow
+            key={step.id}
+            step={step}
+            expanded={expandedStepIds.has(step.id)}
+            {...(activeDataTabs[step.id] ? { activeTab: activeDataTabs[step.id] } : {})}
+            onToggle={() => handleToggleStep(step)}
+            onTabChange={(tab) => handleDataTabChange(step.id, tab)}
+          />
         ))}
-      </section>
-
-      <section className="rounded border border-border-ide bg-bg-panel p-3">
-        <div className="mb-2 font-semibold">最终返回</div>
-        <JsonBlock value={record.responseBody} />
       </section>
     </div>
   );
 }
 
-function ApiStepRow({ step, record }: { step: ApiLogStep; record: ApiLogRecord }) {
+function ApiStepRow({
+  step,
+  expanded,
+  activeTab,
+  onToggle,
+  onTabChange,
+}: {
+  step: ApiLogStep;
+  expanded: boolean;
+  activeTab?: ApiLogDataTab;
+  onToggle: () => void;
+  onTabChange: (tab: ApiLogDataTab) => void;
+}) {
   const Icon = step.status === 'success' ? CheckCircle2 : XCircle;
+  const availableTabs = getStepDataTabs(step);
+  const defaultDataTab = getDefaultDataTab(step, availableTabs);
+  const resolvedActiveTab =
+    activeTab && availableTabs.some((tab) => tab.id === activeTab)
+      ? activeTab
+      : defaultDataTab;
+  const activeTabConfig = availableTabs.find((tab) => tab.id === resolvedActiveTab);
   return (
     <div className="rounded border border-border-ide bg-bg-panel">
-      <div className="grid min-h-9 grid-cols-[minmax(150px,1fr)_112px_80px_1.8fr] items-center gap-2 px-3 text-[12px]">
+      <button
+        type="button"
+        className="grid min-h-9 w-full grid-cols-[minmax(150px,1fr)_112px_80px_1.8fr_28px] items-center gap-2 px-3 text-left text-[12px] hover:bg-text-primary/[0.03]"
+        aria-expanded={expanded}
+        onClick={onToggle}
+      >
         <div className="flex min-w-0 items-center gap-2 font-semibold">
           <Icon size={15} className={step.status === 'success' ? 'text-emerald-500' : 'text-red-500'} />
           <span className="truncate">{step.name}</span>
@@ -574,21 +703,35 @@ function ApiStepRow({ step, record }: { step: ApiLogStep; record: ApiLogRecord }
         <span className="font-mono text-[11px] text-text-secondary">{step.time}</span>
         <span className="text-text-secondary">{step.duration}</span>
         <span className="truncate text-text-secondary">{step.summary}</span>
-      </div>
-      {step.status === 'error' && record.error ? (
-        <div className="mx-3 mb-3 rounded border border-red-200 bg-red-50 p-3 text-[12px] text-red-700">
-          <div className="mb-1">
-            <span className="font-semibold">错误码：</span>
-            <span className="font-mono font-semibold">{record.error.code}</span>
+        {expanded ? (
+          <ChevronDown size={15} className="justify-self-end text-text-secondary" />
+        ) : (
+          <ChevronRight size={15} className="justify-self-end text-text-secondary" />
+        )}
+      </button>
+      {expanded && activeTabConfig ? (
+        <div className="border-t border-border-ide px-3 pb-3 pt-2">
+          <div className="mb-2 flex flex-wrap gap-1.5">
+            {availableTabs.map((tab) => (
+              <button
+                key={tab.id}
+                type="button"
+                className={`h-7 rounded border px-2 text-[12px] font-medium ${
+                  tab.id === activeTabConfig.id
+                    ? 'border-primary/30 bg-primary/10 text-primary'
+                    : 'border-border-ide text-text-secondary hover:bg-text-primary/5 hover:text-text-primary'
+                }`}
+                onClick={() => onTabChange(tab.id)}
+              >
+                {tab.label}
+              </button>
+            ))}
           </div>
-          <div className="mb-1">
-            <span className="font-semibold">错误信息：</span>
-            <span>{record.error.message}</span>
-          </div>
-          <div className="font-semibold">异常类型：</div>
-          <pre className="mt-1 whitespace-pre-wrap font-mono text-[11px] leading-5 text-red-800">
-            {record.error.stack.join('\n')}
-          </pre>
+          {activeTabConfig.id === 'error' && isStepErrorData(activeTabConfig.value) ? (
+            <ErrorDataBlock value={activeTabConfig.value} />
+          ) : (
+            <JsonDataBlock value={activeTabConfig.value} />
+          )}
         </div>
       ) : null}
     </div>
@@ -635,13 +778,88 @@ function StatusBadge({ status }: { status: Exclude<ApiLogStatus, 'all'> }) {
   );
 }
 
-function JsonBlock({ value }: { value: unknown }) {
+function getDefaultExpandedStepId(record: ApiLogRecord) {
+  if (record.status === 'error' || record.status === 'timeout') {
+    return record.steps.find((step) => step.status === 'error')?.id ?? record.steps[0]?.id ?? null;
+  }
   return (
-    <pre className="max-h-[220px] overflow-auto rounded border border-border-ide bg-bg-canvas p-3 font-mono text-[12px] leading-5 text-blue-600">
-      {JSON.stringify(value, null, 2)}
-    </pre>
+    record.steps.find((step) => step.name === '最终返回')?.id ??
+    record.steps[record.steps.length - 1]?.id ??
+    null
   );
 }
+
+function getStepDataTabs(step: ApiLogStep): Array<{
+  id: ApiLogDataTab;
+  label: string;
+  value: unknown;
+}> {
+  const tabs: Array<{ id: ApiLogDataTab; label: string; value: unknown }> = [];
+  if (step.inputData !== undefined) {
+    tabs.push({ id: 'input', label: '入参', value: step.inputData });
+  }
+  if (step.outputData !== undefined) {
+    tabs.push({ id: 'output', label: '出参', value: step.outputData });
+  }
+  if (step.contextData !== undefined) {
+    tabs.push({ id: 'context', label: '上下文', value: step.contextData });
+  }
+  if (step.errorData !== undefined) {
+    tabs.push({ id: 'error', label: '错误', value: step.errorData });
+  }
+  return tabs;
+}
+
+function getDefaultDataTab(
+  step: ApiLogStep,
+  tabs: Array<{ id: ApiLogDataTab; label: string; value: unknown }>,
+) {
+  if (step.status === 'error' && tabs.some((tab) => tab.id === 'error')) {
+    return 'error';
+  }
+  if (step.name === '最终返回' && tabs.some((tab) => tab.id === 'output')) {
+    return 'output';
+  }
+  return tabs[0]?.id;
+}
+
+function isStepErrorData(value: unknown): value is NonNullable<ApiLogStep['errorData']> {
+  return Boolean(
+    value &&
+      typeof value === 'object' &&
+      'code' in value &&
+      'message' in value &&
+      'stack' in value,
+  );
+}
+
+function ErrorDataBlock({ value }: { value: NonNullable<ApiLogStep['errorData']> }) {
+  return (
+    <div className="max-h-[260px] overflow-auto rounded border border-red-200 bg-red-50 p-3 text-[12px] text-red-700">
+      <div className="mb-1">
+        <span className="font-semibold">错误码：</span>
+        <span className="font-mono font-semibold">{value.code}</span>
+      </div>
+      <div className="mb-1">
+        <span className="font-semibold">错误信息：</span>
+        <span>{value.message}</span>
+      </div>
+      <div className="font-semibold">异常类型：</div>
+      <pre className="mt-1 whitespace-pre-wrap font-mono text-[11px] leading-5 text-red-800">
+        {value.stack.join('\n')}
+      </pre>
+    </div>
+  );
+}
+
+const JsonDataBlock = React.memo(function JsonDataBlock({ value }: { value: unknown }) {
+  const formattedValue = React.useMemo(() => JSON.stringify(value, null, 2), [value]);
+  return (
+    <pre className="max-h-[260px] overflow-auto rounded border border-border-ide bg-bg-canvas p-3 font-mono text-[12px] leading-5 text-blue-600">
+      {formattedValue}
+    </pre>
+  );
+});
 
 function PanelToolButton({
   icon: Icon,

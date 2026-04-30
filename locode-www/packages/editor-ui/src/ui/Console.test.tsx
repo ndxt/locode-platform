@@ -103,6 +103,37 @@ describe('Console', () => {
     expect(screen.getAllByText('USER-SERVICE-500').length).toBeGreaterThan(0);
   });
 
+  it('接口日志页支持展开节点查看入参并折叠卸载数据', () => {
+    render(<Console activeFile={{ fileId: 'page-1', fileType: 'page', fileName: 'Page 1' }} />);
+
+    fireEvent.click(screen.getByText('接口日志'));
+    fireEvent.click(screen.getByRole('button', { name: /请求参数/ }));
+
+    expect(screen.getByText(/"query": \{/)).toBeInTheDocument();
+    expect(screen.getAllByText(/"userId": 10086/).length).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getByRole('button', { name: /请求参数/ }));
+
+    expect(screen.queryByText(/"query": \{/)).not.toBeInTheDocument();
+  });
+
+  it('接口日志页支持在节点数据 tab 间切换', () => {
+    render(<Console activeFile={{ fileId: 'page-1', fileType: 'page', fileName: 'Page 1' }} />);
+
+    fireEvent.click(screen.getByText('接口日志'));
+
+    expect(screen.getAllByText(/Connection refused/).length).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getByRole('button', { name: '入参' }));
+    expect(screen.getByText(/"service": "user-service"/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '上下文' }));
+    expect(screen.getByText(/"circuitBreaker": "closed"/)).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: '错误' }));
+    expect(screen.getAllByText('USER-SERVICE-500').length).toBeGreaterThan(0);
+  });
+
   it('接口日志页支持选择历史记录切换详情', () => {
     render(<Console activeFile={{ fileId: 'page-1', fileType: 'page', fileName: 'Page 1' }} />);
 
@@ -112,6 +143,7 @@ describe('Console', () => {
     expect(screen.getByText(/查询订单列表/)).toBeInTheDocument();
     expect(screen.getByText('/api/order/list')).toBeInTheDocument();
     expect(screen.getByText(/返回成功响应/)).toBeInTheDocument();
+    expect(screen.getByText(/"total": 128/)).toBeInTheDocument();
   });
 
   it('接口日志页支持状态筛选', () => {
