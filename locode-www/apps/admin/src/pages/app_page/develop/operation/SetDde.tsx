@@ -40,7 +40,7 @@ export default function SetDde({ row, onOk }: SetDdeProps) {
   return (
     <Modal
       title={`${row?.optApiId ? '修改' : '新建'}接口`}
-      width={450}
+      width={600}
       after={async (read) => {
         const base = {
           topUnit,
@@ -49,6 +49,7 @@ export default function SetDde({ row, onOk }: SetDdeProps) {
           moduleId,
           taskType: 'G',
           logLevel: 3,
+          asyncRun: false,
         };
         if (row?.optApiId) {
           const response = await ddeApi.get(String(row.optApiId));
@@ -80,10 +81,11 @@ export default function SetDde({ row, onOk }: SetDdeProps) {
       )}
       <Form
         ref={formRef}
+        className="inline_form"
         items={developDdeItems.setDdeItems(appInfo)}
         data={formData}
         disabled={loading}
-        labelCol={{ span: 5 }}
+        labelCol={{ span: 8 }}
         onChange={setFormData}
       />
     </Modal>

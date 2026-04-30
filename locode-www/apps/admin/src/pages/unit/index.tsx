@@ -1,4 +1,4 @@
-﻿import { DeleteOutlined, FrownOutlined, UndoOutlined } from '@ant-design/icons';
+import { DeleteOutlined, FrownOutlined, UndoOutlined } from '@ant-design/icons';
 import {
   Button,
   Descriptions,
@@ -14,10 +14,11 @@ import {
 } from 'antd';
 import { useEffect, useMemo, useState, type Key } from 'react';
 import { orgApi } from '@/api';
-import { DictSelect, Empty, Table } from '@/components';
+import { DictSelect, Empty, Form, Table } from '@/components';
 import { resolveUserInfo, useStore, isSystemUser, isAdminUser } from '@/store';
 import { buildTree, searchTree } from '@/utils';
 import { unitUserColumns, userWaitColumns } from './columns';
+import { reloadUnitUserItems, reloadUserWaitItems } from './form_items';
 import QueryUser from './operation/QueryUser';
 import SetUnit from './operation/SetUnit';
 import SetUnitUser from './operation/SetUnitUser';
@@ -46,10 +47,10 @@ export default function UnitPage() {
   const [active, setActive] = useState('1');
 
   const [unitUserLoading, setUnitUserLoading] = useState(false);
-  const [unitUserKeyword, setUnitUserKeyword] = useState('');
+  const [unitUserParams, setUnitUserParams] = useState<Record<string, unknown>>({ userName: '' });
   const [unitUserList, setUnitUserList] = useState<UnitUserRow[]>([]);
   const [userWaitLoading, setUserWaitLoading] = useState(false);
-  const [userWaitKeyword, setUserWaitKeyword] = useState('');
+  const [userWaitParams, setUserWaitParams] = useState<Record<string, unknown>>({ userName: '' });
   const [userWaitList, setUserWaitList] = useState<UserWaitRow[]>([]);
 
   const filteredTree = useMemo(
@@ -103,9 +104,9 @@ export default function UnitPage() {
     });
     const payload = response?.data as
       | {
-          code?: number;
-          data?: { objList?: UnitUserRow[] } | UnitUserRow[];
-        }
+        code?: number;
+        data?: { objList?: UnitUserRow[] } | UnitUserRow[];
+      }
       | undefined;
 
     if (payload?.code === 0) {
@@ -149,9 +150,9 @@ export default function UnitPage() {
     });
     const payload = response?.data as
       | {
-          code?: number;
-          data?: { objList?: UserWaitRow[] } | UserWaitRow[];
-        }
+        code?: number;
+        data?: { objList?: UserWaitRow[] } | UserWaitRow[];
+      }
       | undefined;
 
     if (payload?.code === 0) {
@@ -188,7 +189,7 @@ export default function UnitPage() {
     const payload = response?.data as { code?: number; message?: string } | undefined;
     if (payload?.code === 0) {
       message.success('删除成功');
-      await loadUnitUsers({ userName: unitUserKeyword });
+      await loadUnitUsers(unitUserParams as { userName?: string });
     } else {
       message.error(payload?.message || '删除失败');
     }
@@ -199,7 +200,7 @@ export default function UnitPage() {
     const payload = response?.data as { code?: number; message?: string } | undefined;
     if (payload?.code === 0) {
       message.success(payload.message || '撤销成功');
-      await loadUserWait({ userName: userWaitKeyword });
+      await loadUserWait(userWaitParams as { userName?: string });
     } else {
       message.error(payload?.message || '撤销失败');
     }
@@ -211,10 +212,10 @@ export default function UnitPage() {
 
   useEffect(() => {
     if (active === '2') {
-      void loadUnitUsers({ userName: unitUserKeyword });
+      void loadUnitUsers(unitUserParams as { userName?: string });
     }
     if (active === '3') {
-      void loadUserWait({ userName: userWaitKeyword });
+      void loadUserWait(userWaitParams as { userName?: string });
     }
   }, [active, selected.unitCode]);
 
@@ -322,34 +323,30 @@ export default function UnitPage() {
         ) : null}
 
         {active === '2' ? (
-          <div className="unit_page__table_panel">
-            <Space style={{ marginBottom: 12 }}>
-              <Input
-                allowClear
-                value={unitUserKeyword}
-                onChange={(event) => setUnitUserKeyword(event.target.value)}
-                placeholder="按姓名搜索"
-                style={{ width: 220 }}
-              />
-              <Button onClick={() => void loadUnitUsers({ userName: unitUserKeyword })}>
-                查询
-              </Button>
+          <>
+            <Form
+              layout="inline"
+              items={reloadUnitUserItems}
+              data={unitUserParams}
+              onChange={setUnitUserParams}
+              onFinish={() => void loadUnitUsers(unitUserParams as { userName?: string })}
+            >
               {isSA && selected.unitCode ? (
-                <>
+                <Space key="operation" size="small">
                   <SetUnitUser
                     topUnit={topUnit}
                     unit={selected}
                     disabledUserCodes={disabledUserCodes}
-                    onOk={() => void loadUnitUsers({ userName: unitUserKeyword })}
+                    onOk={() => void loadUnitUsers(unitUserParams as { userName?: string })}
                   />
                   <QueryUser
                     topUnit={topUnit}
                     unitCode={String(selected.unitCode ?? '')}
                     unitName={String(selected.unitName ?? '')}
                   />
-                </>
+                </Space>
               ) : null}
-            </Space>
+            </Form>
 
             <Table
               useOrder={false}
@@ -364,25 +361,23 @@ export default function UnitPage() {
                 unit={selected}
                 disabledUserCodes={disabledUserCodes}
                 isSA={isSA}
-                onReload={() => loadUnitUsers({ userName: unitUserKeyword })}
+                onReload={() => loadUnitUsers(unitUserParams as { userName?: string })}
                 onRemove={removeUnitUser}
               />
             </Table>
-          </div>
+          </>
         ) : null}
 
         {active === '3' ? (
-          <div className="unit_page__table_panel">
-            <Space style={{ marginBottom: 12 }}>
-              <Input
-                allowClear
-                value={userWaitKeyword}
-                onChange={(event) => setUserWaitKeyword(event.target.value)}
-                placeholder="按姓名搜索"
-                style={{ width: 220 }}
-              />
-              <Button onClick={() => void loadUserWait({ userName: userWaitKeyword })}>查询</Button>
-            </Space>
+          <>
+            <Form
+              layout="inline"
+              items={reloadUserWaitItems}
+              data={userWaitParams}
+              style={{ marginBottom: 12 }}
+              onChange={setUserWaitParams}
+              onFinish={() => void loadUserWait(userWaitParams as { userName?: string })}
+            />
 
             <Table
               useOrder={false}
@@ -393,7 +388,7 @@ export default function UnitPage() {
             >
               <UserWaitOperation key="operation" onRevoke={revokeInvite} />
             </Table>
-          </div>
+          </>
         ) : null}
       </div>
     </div>

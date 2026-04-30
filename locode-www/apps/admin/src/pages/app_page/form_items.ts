@@ -53,7 +53,14 @@ export const developDdeItems = {
     buttonItem,
   ],
   setDdeItems: (appInfo: AppPageRow): FormItemConfig[] => [
-    { key: 'appName', label: '应用名称', readonly: true },
+    {
+      key: 'appName', label: '应用名称', readonly: true,
+      attrs: { className: 'full-width', labelCol: { span: 4 } },
+    },
+    {
+      key: 'optName', label: '接口名称', type: 'Input', validate: true,
+      attrs: { className: 'full-width', labelCol: { span: 4 } },
+    },
     {
       key: 'moduleId',
       label: '模块名称',
@@ -61,7 +68,6 @@ export const developDdeItems = {
       validate: true,
       property: { appInfo, useAll: true },
     },
-    { key: 'optName', label: '接口名称', type: 'Input', validate: true },
     {
       key: 'taskType',
       label: '接口类型',
@@ -83,7 +89,12 @@ export const developDdeItems = {
       property: { catalogCode: 'DDE_BUFFER_PERIOD' },
     },
     { key: 'exitWhenError', label: '报错时退出', type: 'Switch' },
-    { key: 'optDesc', label: '描述', type: 'Textarea', property: { rows: 3 } },
+    { key: 'asyncRun', label: '异步运行', type: 'Switch' },
+    {
+      key: 'optDesc', label: '描述', type: 'Textarea',
+      attrs: { className: 'full-width', labelCol: { span: 4 } },
+      property: { rows: 3 },
+    },
   ],
   setDdeScopeItems: (appInfo: AppPageRow): FormItemConfig[] => [
     {
@@ -109,6 +120,7 @@ export const developFlowItems = {
       validate: true,
       property: { appInfo, useAll: true },
     },
+    { key: 'flowName', label: '流程名称', type: 'Input', validate: true },
     {
       key: 'flowClass',
       label: '类型',
@@ -121,7 +133,6 @@ export const developFlowItems = {
         ],
       },
     },
-    { key: 'flowName', label: '流程名称', type: 'Input', validate: true },
     { key: 'flowDesc', label: '描述', type: 'Textarea', property: { rows: 3 } },
   ],
   setFlowVariableItems: [

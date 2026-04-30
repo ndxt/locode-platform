@@ -124,6 +124,26 @@ export const queryUserItems: FormItemConfig[] = [
   { key: 'button', type: 'Button', property: { className: 'blue', htmlType: 'submit' } },
 ];
 
+export const reloadUnitUserItems: FormItemConfig[] = [
+  {
+    key: 'userName',
+    label: '姓名',
+    type: 'Input',
+    property: { allowClear: true, placeholder: '按姓名搜索', style: { width: 220 } },
+  },
+  { key: 'button', type: 'Button', property: { className: 'blue', htmlType: 'submit' } },
+];
+
+export const reloadUserWaitItems: FormItemConfig[] = [
+  {
+    key: 'userName',
+    label: '姓名',
+    type: 'Input',
+    property: { allowClear: true, placeholder: '按姓名搜索', style: { width: 220 } },
+  },
+  { key: 'button', type: 'Button', property: { className: 'blue', htmlType: 'submit' } },
+];
+
 export const inviteUserItems: FormItemConfig[] = [
   { key: 'userName', label: '姓名', readonly: true },
   { key: 'unitName', label: '租户', readonly: true },
