@@ -27,10 +27,11 @@ import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.core.task.TaskExecutor;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.multipart.MultipartHttpServletRequest;
 import org.springframework.web.multipart.MultipartResolver;
-import org.springframework.web.multipart.support.StandardServletMultipartResolver;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -48,6 +49,13 @@ public abstract class DoApiController extends BaseController {
 
     @Autowired
     protected RunOptApi runOptApi;
+
+    @Qualifier("applicationTaskExecutor")
+    @Autowired(required = false)
+    protected TaskExecutor applicationTaskExecutor;
+
+    @Autowired
+    protected MultipartResolver multipartResolver;
 
     protected Map<String, OptApiInfo> optApiCachedMap = new ConcurrentHashMap<>(10000);
 
@@ -67,7 +75,7 @@ public abstract class DoApiController extends BaseController {
             return;
         }
         List<String> userRoles = SecurityMetadata.getUserRolesByTopUnit(topUnit, ud.getUserCode());
-        if(userRoles!=null){
+        if(userRoles != null && !userRoles.isEmpty() && !needRoles.isEmpty()){
             Iterator<String> userRolesItr = userRoles.iterator();
             Iterator<String> needRolesItr = needRoles.iterator();
             String needRole = needRolesItr.next();
@@ -173,9 +181,7 @@ public abstract class DoApiController extends BaseController {
                         String.valueOf(StandardCharsets.UTF_8));
                 dataOptContext.setStackData(ConstantValue.REQUEST_BODY_TAG, bodyString);
             } else if(StringUtils.contains(contentType, "multipart/form-data")){
-                //spring boot 项目支持 StandardServletMultipartResolver //request.getSession().getServletContext()
-                MultipartResolver resolver = new StandardServletMultipartResolver();
-                MultipartHttpServletRequest multiRequest = resolver.resolveMultipart(request);
+                MultipartHttpServletRequest multiRequest = multipartResolver.resolveMultipart(request);
                 Map<String, Object> bodyMap = new HashMap<>(32);
                 Map<String, String[]> mParams =  multiRequest.getParameterMap();
                 if(mParams!=null) {
@@ -297,21 +303,28 @@ public abstract class DoApiController extends BaseController {
         judgePower(optApiInfo.getTopUnit(), optApiId, userDetails, request);
         DataOptContext dataOptContext = makeDataOptContext(userDetails,
                 optApiInfo, runType, taskType, urlParams, request);
-        if(optApiInfo.isAsyncRun()){
-
-        } else {
-            realRunApi(optApiInfo, dataOptContext, request, response);
+        if(optApiInfo.isAsyncRun() && applicationTaskExecutor != null){
+            // 异步执行，立即返回响应
+            applicationTaskExecutor.execute(() -> {
+                try {
+                    runOptApi.callOptApi(optApiInfo, dataOptContext);
+                    logger.info("异步执行API完成{}({})", optApiInfo.getOptName(), optApiInfo.getOptApiId());
+                } catch (Exception e) {
+                    logger.error("异步执行API失败{}({}):{}", optApiInfo.getOptName(), optApiInfo.getOptApiId(),
+                            e.getMessage(), e);
+                }
+            });
+            // 立即返回成功响应
+            JsonResultUtils.writeOriginalObject(
+                ResponseData.makeErrorMessage(ResponseData.RESULT_OK, "任务已提交，后台执行中"), response);
+            return;
         }
-    }
-
-    protected void realRunApi(IOptApiInfo optApiInfo, DataOptContext dataOptContext,
-                                HttpServletRequest request, HttpServletResponse response) throws IOException {
         // 调用DDE数据执行引擎
         DataOptResult result = runOptApi.callOptApi(optApiInfo, dataOptContext);
         // 返回
         if (result.getResultType() == DataOptResult.RETURN_FILE_STREAM) {
             InputStream in = result.getReturnFileStream();
-            if (in != null /*&& fileName != null*/) {
+            if (in != null) {
                 UploadDownloadUtils.downFileRange(request, response, in,
                     in.available(), result.getReturnFilename(), request.getParameter("downloadType"), null);
             } else {
