@@ -188,6 +188,14 @@ function openPermissionExpressionDialog() {
   fireEvent.click(screen.getAllByRole('button', { name: /编辑表达式/ }).at(-1) as HTMLElement);
 }
 
+function getPermissionExpressionModal(): HTMLElement {
+  return document.querySelector('.dictionary-permission-expression-modal') as HTMLElement;
+}
+
+function getPermissionPickerModal(): HTMLElement {
+  return document.querySelector('.dictionary-permission-picker-modal') as HTMLElement;
+}
+
 describe('createDictionaryPlugin', () => {
   it('contributes dictionary activity, sidebar panel, and workbench views', () => {
     const plugin = createDictionaryPlugin();
@@ -462,6 +470,11 @@ describe('PermissionExpressionsView', () => {
     fireEvent.click(screen.getByText('当前部门').closest('[role="button"]') as HTMLElement);
     fireEvent.click(screen.getByTitle('编辑权限表达式信息'));
     openPermissionExpressionDialog();
+    expect(screen.getByText('修改权限表达式')).toBeTruthy();
+    expect(screen.getByText('语法说明')).toBeTruthy();
+    expect(screen.getByText('快速插入变量')).toBeTruthy();
+    expect(screen.getByText('快速引用对象')).toBeTruthy();
+    expect(screen.getByText('命中结果预览')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('规则表达式编辑器'), {
       target: { value: "D('CANCEL')" },
     });
@@ -474,14 +487,104 @@ describe('PermissionExpressionsView', () => {
       target: { value: "D('UPDATED')" },
     });
     fireEvent.click(screen.getByRole('button', { name: /确\s*定/ }));
-    fireEvent.change(screen.getByDisplayValue('当前部门'), {
-      target: { value: '当前组织' },
-    });
+    fireEvent.change(
+      document.querySelector('.dictionary-permission-detail__name-input') as HTMLInputElement,
+      {
+        target: { value: '当前组织' },
+      },
+    );
     fireEvent.click(screen.getByTitle('保存权限表达式'));
 
     const expressionTable = screen.getByTestId('permission-expression-table');
     expect(within(expressionTable).getByText('当前组织')).toBeTruthy();
     expect(within(expressionTable).getByText("D('UPDATED')")).toBeTruthy();
+  });
+
+  it('edits permission name, expression, and description inside the dedicated dialog', () => {
+    render(<PermissionExpressionsView />);
+
+    fireEvent.click(screen.getByText('上级一般部门').closest('[role="button"]') as HTMLElement);
+    fireEvent.click(screen.getByTitle('编辑权限表达式信息'));
+    openPermissionExpressionDialog();
+
+    const modal = getPermissionExpressionModal();
+    fireEvent.change(within(modal).getByDisplayValue('上级一般部门'), {
+      target: { value: '上级财务部门' },
+    });
+    fireEvent.change(screen.getByLabelText('规则表达式编辑器'), {
+      target: { value: "D('FINANCE')" },
+    });
+    fireEvent.change(within(modal).getByPlaceholderText('请输入描述（选填）'), {
+      target: { value: '限制在财务部门' },
+    });
+    fireEvent.click(within(modal).getByRole('button', { name: /确\s*定/ }));
+    fireEvent.click(screen.getByTitle('保存权限表达式'));
+
+    const expressionTable = screen.getByTestId('permission-expression-table');
+    expect(within(expressionTable).getByText('上级财务部门')).toBeTruthy();
+    expect(within(expressionTable).getByText("D('FINANCE')")).toBeTruthy();
+    expect(screen.getAllByText('限制在财务部门').length).toBeGreaterThan(0);
+  });
+
+  it('inserts quick variables and permission references in the dedicated dialog', () => {
+    render(<PermissionExpressionsView />);
+
+    fireEvent.click(screen.getByTitle('新增权限表达式'));
+    openPermissionExpressionDialog();
+
+    const expressionEditor = screen.getByLabelText('规则表达式编辑器');
+    fireEvent.change(expressionEditor, { target: { value: '' } });
+    fireEvent.click(screen.getByTitle('插入 发起人'));
+    expect((expressionEditor as HTMLTextAreaElement).value).toBe('C');
+
+    fireEvent.click(screen.getByRole('button', { name: /选择角色/ }));
+    let picker = getPermissionPickerModal();
+    expect(within(picker).getByText('选择角色')).toBeTruthy();
+    fireEvent.click(within(picker).getByText('财务角色'));
+    fireEvent.click(within(picker).getByRole('button', { name: /确定并插入表达式/ }));
+    expect((expressionEditor as HTMLTextAreaElement).value).toBe("CRO('财务角色')");
+    expect(screen.getAllByText('角色：财务角色').length).toBeGreaterThan(0);
+
+    fireEvent.click(screen.getByRole('button', { name: /选择用户/ }));
+    picker = getPermissionPickerModal();
+    expect(within(picker).getByText('选择用户')).toBeTruthy();
+    fireEvent.click(within(picker).getByText('孟波波'));
+    fireEvent.click(within(picker).getByRole('button', { name: /确定并插入表达式/ }));
+    expect((expressionEditor as HTMLTextAreaElement).value).toBe("CRO('财务角色')U('UyMvOXn7')");
+    expect(screen.getByText('用户：孟波波')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /选择机构/ }));
+    picker = getPermissionPickerModal();
+    expect(within(picker).getByText('选择机构')).toBeTruthy();
+    fireEvent.click(within(picker).getAllByText('财务部').at(-1) as HTMLElement);
+    fireEvent.click(within(picker).getByRole('button', { name: /确定并插入表达式/ }));
+    expect((expressionEditor as HTMLTextAreaElement).value).toBe(
+      "CRO('财务角色')U('UyMvOXn7')D('FINANCE')",
+    );
+    expect(screen.getByText('机构：财务部')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /选择职务/ }));
+    picker = getPermissionPickerModal();
+    expect(within(picker).getByText('选择职务')).toBeTruthy();
+    fireEvent.click(within(picker).getAllByText('部门经理')[0]);
+    fireEvent.click(within(picker).getByRole('button', { name: /确定并插入表达式/ }));
+    expect((expressionEditor as HTMLTextAreaElement).value).toBe(
+      "CRO('财务角色')U('UyMvOXn7')D('FINANCE')GW('JOB-MGR-001')",
+    );
+    expect(screen.getByText('职务：部门经理')).toBeTruthy();
+  });
+
+  it('renders mock preview results in the dedicated permission dialog', () => {
+    render(<PermissionExpressionsView />);
+
+    fireEvent.click(screen.getByTitle('编辑权限表达式信息'));
+    openPermissionExpressionDialog();
+
+    const modal = getPermissionExpressionModal();
+    fireEvent.click(within(modal).getByRole('button', { name: /预览计算/ }));
+    expect(within(modal).getByText('UyMvOXn7')).toBeTruthy();
+    expect(within(modal).getByText('孟波波')).toBeTruthy();
+    expect(within(modal).getByText('角色：财务角色')).toBeTruthy();
   });
 
   it('deletes the selected permission expression', () => {

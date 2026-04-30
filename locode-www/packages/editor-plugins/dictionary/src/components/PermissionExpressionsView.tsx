@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { clonePermissionExpressions } from '../mock-data';
 import type { PermissionExpression } from '../types';
 import { DictionarySplitPane } from './DictionarySplitPane';
-import { ValidationExpressionDialog } from './ValidationExpressionDialog';
+import { PermissionExpressionDialog } from './PermissionExpressionDialog';
 
 interface PermissionExpressionFilters {
   name: string;
@@ -406,13 +406,16 @@ export function PermissionExpressionsView() {
           )}
         </div>
       </DictionarySplitPane>
-      <ValidationExpressionDialog
+      <PermissionExpressionDialog
         open={expressionDialogOpen && isEditing && Boolean(expressionDraft)}
-        value={expressionDraft?.expression ?? ''}
-        variables={[]}
+        value={expressionDraft}
         onCancel={() => setExpressionDialogOpen(false)}
-        onConfirm={(expression) => {
-          updateExpressionDraft({ expression });
+        onConfirm={(nextDraft) => {
+          updateExpressionDraft({
+            name: nextDraft.name,
+            expression: nextDraft.expression,
+            description: nextDraft.description,
+          });
           setExpressionDialogOpen(false);
         }}
       />

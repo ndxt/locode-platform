@@ -85,3 +85,23 @@ export interface PermissionExpression {
   expression: string;
   description: string;
 }
+
+export type PermissionReferenceKind = 'user' | 'organization' | 'role' | 'job';
+
+export interface PermissionReferenceItem {
+  id: string;
+  code: string;
+  name: string;
+  kind: PermissionReferenceKind;
+  description?: string;
+  meta?: Record<string, string | number>;
+}
+
+export interface PermissionPreviewHit {
+  id: string;
+  userCode: string;
+  userName: string;
+  loginName: string;
+  organization: string;
+  source: string;
+}
