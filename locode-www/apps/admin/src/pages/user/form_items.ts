@@ -5,7 +5,7 @@ export const reloadUserItems = ({
   reloadLeft,
   banCheckbox,
 }: {
-  reloadLeft: () => void;
+  reloadLeft: (nextData?: Record<string, unknown>) => void;
   banCheckbox?: boolean;
 }): FormItemConfig[] => [
   {

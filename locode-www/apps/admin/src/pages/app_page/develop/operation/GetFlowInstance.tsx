@@ -40,8 +40,9 @@ export default function GetFlowInstance({ row }: GetFlowInstanceProps) {
     [dict.FLOW_INSTANCE_STATE],
   );
 
-  const reload = async (nextParams = params): Promise<void> => {
-    await tableRef.current?.reload(nextParams);
+  const reload = async (nextParams?: Record<string, unknown>): Promise<void> => {
+    const paramsToUse = nextParams ?? params;
+    await tableRef.current?.reload(paramsToUse);
     setSelected([]);
   };
 
@@ -104,7 +105,7 @@ export default function GetFlowInstance({ row }: GetFlowInstanceProps) {
       <Form
         layout="inline"
         items={developFlowItems.reloadFlowInstanceItems({
-          reload: () => void reload(),
+          reload: (nextData) => void reload(nextData),
           userResult: setUserOptions,
         })}
         data={params}

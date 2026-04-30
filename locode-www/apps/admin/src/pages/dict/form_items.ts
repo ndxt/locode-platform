@@ -1,7 +1,7 @@
 import { checkRule } from '@/utils';
 import type { SyncDictFormOptions, SyncDictOption } from './types';
 
-export const reloadDictItems = (reload: () => void) => [
+export const reloadDictItems = (reload: (nextData?: Record<string, unknown>) => void) => [
   {
     key: 'catalogCode',
     label: '编码',

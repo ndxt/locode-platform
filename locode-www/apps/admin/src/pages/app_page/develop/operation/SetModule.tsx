@@ -7,6 +7,22 @@ import { useStore } from '@/store';
 import { developItems } from '../../form_items';
 import type { SetModuleProps } from '../../types';
 
+function buildModuleFormData(
+  row: Record<string, unknown>,
+  applicationId: unknown,
+): Record<string, unknown> {
+  return {
+    applicationId,
+    moduleId: row.moduleId,
+    preModuleId: row.preModuleId || row.moduleId || applicationId,
+    moduleName: row.moduleName,
+    orderInd: row.orderInd,
+    iconUri: row.iconUri,
+    requirementDesc: row.requirementDesc,
+    moduleType: row.moduleType,
+  };
+}
+
 export default function SetModule({ row = {}, onOk }: SetModuleProps) {
   const formRef = useRef<FormRef>(null);
   const appInfo = useStore((state) => state.appInfo);
@@ -30,11 +46,7 @@ export default function SetModule({ row = {}, onOk }: SetModuleProps) {
       title={`${row.moduleId ? '修改' : '新增'}模块`}
       width={450}
       after={(read) => {
-        setFormData({
-          applicationId: appInfo.applicationId,
-          ...row,
-          preModuleId: row.preModuleId || row.moduleId || appInfo.applicationId,
-        });
+        setFormData(buildModuleFormData(row, appInfo.applicationId));
         read();
       }}
       submit={submit}

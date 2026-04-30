@@ -86,7 +86,7 @@ export default function Guard() {
     }
 
     appApi
-      .get(applicationId)
+      .getDetail(applicationId)
       .then((response) => {
         const payload = response?.data as
           | { code?: number; data?: Record<string, unknown> }

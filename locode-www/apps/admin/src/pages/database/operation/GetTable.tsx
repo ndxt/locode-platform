@@ -40,8 +40,9 @@ export default function GetTable({ database }: GetTableProps) {
   });
   const [tables, setTables] = useState<TableRow[]>([]);
 
-  const reload = async (): Promise<void> => {
-    await tableRef.current?.reload({ ...params, databaseId: database.serviceId });
+  const reload = async (overrideParams?: Record<string, unknown>): Promise<void> => {
+    const currentParams = overrideParams ?? params;
+    await tableRef.current?.reload({ ...currentParams, databaseId: database.serviceId });
   };
 
   const publishDatabase = async (): Promise<void> => {
@@ -78,7 +79,7 @@ export default function GetTable({ database }: GetTableProps) {
       </Tooltip>
       <Form
         layout="inline"
-        items={reloadTableItems(() => void reload())}
+        items={reloadTableItems((nextData) => void reload(nextData))}
         data={params}
         style={{ marginBottom: 10 }}
         onChange={setParams}

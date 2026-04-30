@@ -172,8 +172,24 @@ function getValueBindingProps(item: FormItemConfig) {
   };
 }
 
+function readChangeValue(item: FormItemConfig, args: unknown[]): unknown {
+  const value = args[0] as { target?: { checked?: boolean; value?: unknown } } | undefined;
+  if (value?.target) {
+    return item.type === 'Checkbox' || item.type === 'Switch'
+      ? value.target.checked
+      : value.target.value;
+  }
+
+  const switchValueConfig = getSwitchValueConfig(item);
+  if (switchValueConfig && typeof args[0] === 'boolean') {
+    return args[0] ? switchValueConfig.checkedValue : switchValueConfig.unCheckedValue;
+  }
+
+  return args[0];
+}
+
 const Form = forwardRef<FormRef, SmartFormProps>(function Form(
-  { items = [], data = {}, onChange, widgets = {}, children, ...restProps },
+  { items = [], data = {}, onChange, widgets = {}, children, onFinish, ...restProps },
   ref,
 ) {
   const [form] = AntForm.useForm();
@@ -206,6 +222,12 @@ const Form = forwardRef<FormRef, SmartFormProps>(function Form(
     [form, formData],
   );
 
+  const getFormData = (values: Record<string, unknown> = {}) => ({
+    ...formData,
+    ...form.getFieldsValue(),
+    ...values,
+  });
+
   const renderContent = (item: FormItemConfig): ReactNode => {
     const key = String(item.key ?? '');
     const matchedChild = key ? childMap.keyed.get(key) : undefined;
@@ -222,6 +244,15 @@ const Form = forwardRef<FormRef, SmartFormProps>(function Form(
     if (!Widget) return null;
 
     const { text, children: propertyChildren, ...property } = getWidgetProperty(item);
+    const propertyOnChange = property.onChange;
+    if (item.key && typeof propertyOnChange === 'function') {
+      property.onChange = (...args: unknown[]) => {
+        const key = String(item.key ?? '');
+        const nextData = getFormData({ [key]: readChangeValue(item, args) });
+        (propertyOnChange as (...payload: unknown[]) => void)(nextData, ...args);
+      };
+    }
+
     return <Widget {...property}>{(text ?? propertyChildren ?? null) as ReactNode}</Widget>;
   };
 
@@ -257,6 +288,11 @@ const Form = forwardRef<FormRef, SmartFormProps>(function Form(
       form={form}
       initialValues={formData}
       onValuesChange={(_, values) => onChange?.({ ...formData, ...values })}
+      onFinish={(values) => {
+        const nextData = getFormData(values);
+        onChange?.(nextData);
+        onFinish?.(nextData);
+      }}
     >
       {formItems.map(renderItem)}
       {childMap.ordered.map(({ key, node }, index) => {

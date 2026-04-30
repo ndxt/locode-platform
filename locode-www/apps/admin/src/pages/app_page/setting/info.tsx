@@ -25,7 +25,7 @@ const defaultSetup = {
 type SetupState = typeof defaultSetup;
 type BaseDataState = Record<string, unknown>;
 
-const baseFieldKeys = ['applicationId', 'logoFileId', 'appName', 'applicationDesc'] as const;
+const baseFieldKeys = ['applicationId', 'logoFileId', 'appName', 'applicationDesc', 'topUnit'] as const;
 const setupFieldKeys = Object.keys(defaultSetup) as Array<keyof SetupState>;
 
 function parseObjectField(value: unknown): Record<string, unknown> {
@@ -49,6 +49,7 @@ function normalizeBaseData(source: Record<string, unknown>): BaseDataState {
     logoFileId: source.logoFileId ?? rawBaseData.logoFileId ?? '',
     appName: source.appName ?? rawBaseData.appName ?? '',
     applicationDesc: source.applicationDesc ?? rawBaseData.applicationDesc ?? '',
+    topUnit: source.topUnit ?? rawBaseData.topUnit ?? '',
   };
 }
 
@@ -203,5 +204,6 @@ function CodeSwitch({ checked, title, value, language, onChange, onOk }: CodeSwi
     </div>
   );
 }
+
 
 

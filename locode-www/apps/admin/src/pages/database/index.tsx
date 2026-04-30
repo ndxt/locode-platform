@@ -24,8 +24,9 @@ export default function DatabasePage() {
   const isSA = isSystemUser(info) || isAdminUser(info);
   const [params, setParams] = useState<DatabaseSearch>({});
 
-  const reload = async (): Promise<void> => {
-    const { serviceName, serviceType } = params;
+  const reload = async (overrideParams?: DatabaseSearch): Promise<void> => {
+    const currentParams = overrideParams ?? params;
+    const { serviceName, serviceType } = currentParams;
     await tableRef.current?.reload({
       topUnit,
       serviceType,
@@ -52,7 +53,7 @@ export default function DatabasePage() {
     <div className="database_page panel_div">
       <Form
         layout="inline"
-        items={reloadDatabaseItems(() => void reload())}
+        items={reloadDatabaseItems((nextData) => void reload(nextData as DatabaseSearch))}
         data={params}
         style={{ marginBottom: 10 }}
         onChange={setParams}

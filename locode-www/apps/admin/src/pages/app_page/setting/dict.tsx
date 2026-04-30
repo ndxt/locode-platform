@@ -15,13 +15,14 @@ export default function DictSetting({ onDispense }: ResourceSettingProps) {
   const applicationId = String(appInfo.applicationId ?? '');
   const [params, setParams] = useState<Record<string, unknown>>({});
 
-  const reload = async (): Promise<void> => {
+  const reload = async (overrideParams?: Record<string, unknown>): Promise<void> => {
+    const currentParams = overrideParams ?? params;
     await tableRef.current?.reload({
       topUnit,
       applicationId,
-      '(like)catalogCode_lk': params.catalogCode,
-      '(like)catalogName_lk': params.catalogName,
-      catalogType: params.catalogType,
+      '(like)catalogCode_lk': currentParams.catalogCode,
+      '(like)catalogName_lk': currentParams.catalogName,
+      catalogType: currentParams.catalogType,
     });
   };
 
@@ -33,7 +34,7 @@ export default function DictSetting({ onDispense }: ResourceSettingProps) {
     <>
       <Form
         layout="inline"
-        items={settingItems.reloadDictItems(() => void reload())}
+        items={settingItems.reloadDictItems((nextData) => void reload(nextData))}
         data={params}
         style={{ marginBottom: 10 }}
         onChange={setParams}

@@ -24,12 +24,13 @@ export default function RuleSetting({ onDispense }: ResourceSettingProps) {
     [dict.RULE_TYPE],
   );
 
-  const reload = async (): Promise<void> => {
+  const reload = async (overrideParams?: Record<string, unknown>): Promise<void> => {
+    const currentParams = overrideParams ?? params;
     await tableRef.current?.reload({
       topUnit,
       applicationId,
-      '(like)ruleName_lk': params.ruleName,
-      ruleType: params.ruleType,
+      '(like)ruleName_lk': currentParams.ruleName,
+      ruleType: currentParams.ruleType,
     });
   };
 
@@ -41,7 +42,7 @@ export default function RuleSetting({ onDispense }: ResourceSettingProps) {
     <>
       <Form
         layout="inline"
-        items={settingItems.reloadRuleItems(() => void reload())}
+        items={settingItems.reloadRuleItems((nextData) => void reload(nextData))}
         data={params}
         style={{ marginBottom: 10 }}
         onChange={setParams}

@@ -1,6 +1,6 @@
 import type { FormItemConfig } from '@/components/types';
 
-export const reloadLogItems = (reload: () => void): FormItemConfig[] => [
+export const reloadLogItems = (reload: (nextData?: Record<string, unknown>) => void): FormItemConfig[] => [
   {
     key: 'userCode',
     label: '操作用户',

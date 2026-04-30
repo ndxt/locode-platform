@@ -18,12 +18,13 @@ export default function RulePage() {
   const isSA = isSystemUser(info) || isAdminUser(info);
   const [params, setParams] = useState<RuleSearchParams>({});
 
-  const reload = async (): Promise<void> => {
+  const reload = async (overrideParams?: RuleSearchParams): Promise<void> => {
     if (!topUnit) return;
+    const currentParams = overrideParams ?? params;
     await tableRef.current?.reload({
       topUnit,
-      ruleType: params.ruleType,
-      '(like)ruleName_lk': params.ruleName,
+      ruleType: currentParams.ruleType,
+      '(like)ruleName_lk': currentParams.ruleName,
     });
   };
 
@@ -50,7 +51,7 @@ export default function RulePage() {
       <div className="rule_page__toolbar">
         <Form
           layout="inline"
-          items={reloadRuleItems(() => void reload())}
+          items={reloadRuleItems((nextData) => void reload(nextData as RuleSearchParams))}
           data={params}
           onChange={setParams}
           onFinish={() => void reload()}

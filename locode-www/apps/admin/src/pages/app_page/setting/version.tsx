@@ -22,12 +22,13 @@ export default function VersionSetting() {
   const applicationId = String(appInfo.applicationId ?? '');
   const [params, setParams] = useState<Record<string, unknown>>({});
 
-  const reload = async (): Promise<void> => {
-    const createTime = Array.isArray(params.createTime) ? params.createTime : [];
+  const reload = async (overrideParams?: Record<string, unknown>): Promise<void> => {
+    const currentParams = overrideParams ?? params;
+    const createTime = Array.isArray(currentParams.createTime) ? currentParams.createTime : [];
     await tableRef.current?.reload({
       applicationId,
-      creator: params.creator,
-      '(like)versionLabel_lk': params.versionLabel,
+      creator: currentParams.creator,
+      '(like)versionLabel_lk': currentParams.versionLabel,
       '(datetime)createTime_gt': createTime[0]
         ? dayjs(createTime[0] as dayjs.ConfigType).format('YYYY-MM-DD')
         : '',
@@ -54,7 +55,7 @@ export default function VersionSetting() {
     <>
       <Form
         layout="inline"
-        items={settingItems.reloadVersionItems(() => void reload())}
+        items={settingItems.reloadVersionItems((nextData) => void reload(nextData))}
         data={params}
         style={{ marginBottom: 10 }}
         onChange={setParams}

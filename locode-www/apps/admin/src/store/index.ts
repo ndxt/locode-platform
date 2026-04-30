@@ -196,7 +196,7 @@ export const useStore = create<AppState>((set, get) => ({
   },
   reloadApp: async (applicationId) => {
     if (!applicationId) return {};
-    const response = await appApi.get(applicationId);
+    const response = await appApi.getDetail(applicationId);
     const payload = parsePayload<Record<string, unknown>>(response);
     if (payload.code === 0 && payload.data) {
       set({ appInfo: payload.data, loadedAppId: applicationId });

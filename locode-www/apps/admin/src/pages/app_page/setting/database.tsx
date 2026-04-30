@@ -22,13 +22,14 @@ export default function DatabaseSetting({ onDispense }: DatabaseSettingProps) {
     [],
   );
 
-  const reload = async (): Promise<void> => {
+  const reload = async (overrideParams?: Record<string, unknown>): Promise<void> => {
+    const currentParams = overrideParams ?? params;
     await tableRef.current?.reload({
       topUnit,
       applicationId,
       pageSize: -1,
-      '(like)serviceName_lk': params.serviceName,
-      serviceType: params.serviceType,
+      '(like)serviceName_lk': currentParams.serviceName,
+      serviceType: currentParams.serviceType,
     });
   };
 
@@ -56,7 +57,7 @@ export default function DatabaseSetting({ onDispense }: DatabaseSettingProps) {
     <>
       <Form
         layout="inline"
-        items={settingItems.reloadDatabaseItems(() => void reload())}
+        items={settingItems.reloadDatabaseItems((nextData) => void reload(nextData))}
         data={params}
         style={{ marginBottom: 10 }}
         onChange={setParams}
