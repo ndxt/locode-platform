@@ -38,6 +38,7 @@ public class OptNode {
     private final String type;
     private final String name;
     private final boolean exceptionAsError;
+    //目前只有在api的logLevel为info，节点的logLevel为debug，才有意义
     private final int logLevel;
 
     /**

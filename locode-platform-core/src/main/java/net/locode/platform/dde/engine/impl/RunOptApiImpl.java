@@ -253,7 +253,7 @@ public class RunOptApiImpl implements RunOptApi {
             // 运行的是草稿
             callApiLog.setApiType(0);
             // debug 状态将日志模式强制设置为 debug
-            optApiInfo.setLogLevel(ConstantValue.LOGLEVEL_CHECK_DEBUG);
+            optApiInfo.setLogLevel(ConstantValue.LOGLEVEL_TYPE_DEBUG);
         } else {
             callApiLog.setApiType(1);
         }

@@ -221,8 +221,10 @@ public class QuerySqlOperation implements BizOperation {
         if (qap == null) {
             qap = QueryUtils.translateQuery(sqlSen, params);
         }
-        if (ConstantValue.RUN_TYPE_DEBUG.equals(dataOptContext.getRunType()) ||
-                (ConstantValue.LOGLEVEL_CHECK_DEBUG & dataOptContext.getLogLevel()) != 0) {
+        if ( ConstantValue.RUN_TYPE_DEBUG.equals(dataOptContext.getRunType()) ||
+                ConstantValue.LOGLEVEL_TYPE_DEBUG == dataOptContext.getLogLevel() ||
+                (ConstantValue.LOGLEVEL_TYPE_INFO == dataOptContext.getLogLevel()
+                        && ConstantValue.LOGLEVEL_TYPE_DEBUG == bizOptNode.getLogLevel()) ) {
             CallApiLogDetail detailLog = BizOptUtil.createLogDetail(bizOptNode, dataOptContext);
             detailLog.setLogInfo(qap.toString());
         }

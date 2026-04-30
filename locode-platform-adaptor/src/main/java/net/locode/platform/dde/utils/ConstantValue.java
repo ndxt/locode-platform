@@ -52,10 +52,6 @@ public class ConstantValue {
     public static final int LOGLEVEL_TYPE_ERROR= 1; //ERROR
     public static final int LOGLEVEL_TYPE_INFO = 3; //INFO
     public static final int LOGLEVEL_TYPE_DEBUG= 7; //DEBUG
-    // 1 1 1
-    public static final int LOGLEVEL_CHECK_ERROR= 1; //ERROR
-    public static final int LOGLEVEL_CHECK_INFO = 2; //INFO
-    public static final int LOGLEVEL_CHECK_DEBUG= 4; //DEBUG
 
     //API任务类型
     public static final String TASK_TYPE_GET="G";

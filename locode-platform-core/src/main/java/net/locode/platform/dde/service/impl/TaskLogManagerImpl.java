@@ -131,7 +131,7 @@ public class TaskLogManagerImpl implements TaskLogManager {
     @Override
     public void saveTaskLog(CallApiLog callApiLog, int logLevel){
         int detailLogsCount = callApiLog.getDetailLogs() == null ? 0 : callApiLog.getDetailLogs().size();
-        if(logLevel == ConstantValue.LOGLEVEL_CHECK_ERROR && detailLogsCount == 0){
+        if(logLevel == ConstantValue.LOGLEVEL_TYPE_ERROR && detailLogsCount == 0){
             return;
         }
         if(StringUtils.isBlank(callApiLog.getLogId())){
