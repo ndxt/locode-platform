@@ -3,7 +3,7 @@
         <a-button class="blue" :loading="loading" @click="save">保存</a-button>
     </div>
     <div class="info_form">
-        <Form ref="FormRef" :items="settingItems.infoItem({ uploadOk })" :data="formData" :disabled="loading"
+        <Form ref="FormRef" :items="settingItems.infoItem({ appInfo, uploadOk })" :data="formData" :disabled="loading"
             :labelCol="{ span: 3 }">
             <template #applicationId>
                 <div class="copy">{{ appInfo.applicationId }}
@@ -13,7 +13,7 @@
                 </div>
             </template>
         </Form>
-        <Form :items="settingItems.infoSetUpItem({ loginPageOption })" :data="appSetUp" :disabled="loading"
+        <Form :items="settingItems.infoSetUpItem({ appInfo, loginPageOption })" :data="appSetUp" :disabled="loading"
             :labelCol="{ span: 6 }">
             <template #useCssCode>
                 <a-switch v-model:checked="appSetUp.useCss" />
@@ -66,9 +66,10 @@ const exporting = ref(false)
 // const leader = ref(false)
 const loginPageOption = ref([])
 const formData = reactive({})
-const appSetUp = reactive({
+const defaultAppSetUp = {
     logLevel: '0',
     loginPage: '',
+    pageCode: '',
     i18n: 'zh_CN',
     useCss: false,
     cssCode: '',
@@ -76,10 +77,25 @@ const appSetUp = reactive({
     jsCode: '',
     useRoute: false,
     routeCode: '',
-})
+}
+const appSetUp = reactive({ ...defaultAppSetUp })
+const normalizeAppSetUp = rawSetUp => {
+    if (!rawSetUp) return {}
+    if (typeof rawSetUp === 'string') {
+        try {
+            return JSON.parse(rawSetUp)
+        } catch {
+            return {}
+        }
+    }
+    if (typeof rawSetUp === 'object') return rawSetUp
+    return {}
+}
 const reload = async () => {
     Object.assign(formData, appInfo.value)
-    appSetUp.applicationId = appInfo.value?.applicationId
+    Object.assign(appSetUp, defaultAppSetUp, normalizeAppSetUp(appInfo.value?.appSetUp), {
+        applicationId: appInfo.value?.applicationId,
+    })
     // const res = await groupAsk.query({
     //     params: { groupId: route.params.appId },
     //     page: { pageSize: -1 },

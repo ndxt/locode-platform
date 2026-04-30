@@ -8,14 +8,14 @@ const buttonItem = [
   { key: 'operation' },
 ];
 export const settingItems = {
-  infoItem: ({ uploadOk }) => [
+  infoItem: ({ appInfo, uploadOk }) => [
     {
       key: 'logoFileId',
       label: 'Logo',
       type: 'Upload',
       property: {
         listType: 'picture-card',
-        libraryId: 'locode',
+        libraryId: appInfo?.applicationId,
         folderPath: 'static',
         ok: uploadOk,
       },
@@ -24,7 +24,7 @@ export const settingItems = {
     { key: 'appName', label: '名称', type: 'Input', validate: true },
     { key: 'topUnit', label: '机构', type: 'UnitSelect', validate: true },
   ],
-  infoSetUpItem: ({ loginPageOption }) => [
+  infoSetUpItem: ({ appInfo, loginPageOption }) => [
     {
       key: 'logLevel',
       label: '日志级别',
@@ -49,6 +49,12 @@ export const settingItems = {
           ...loginPageOption,
         ],
       },
+    },
+    {
+      key: 'pageCode',
+      label: '应用入口',
+      type: 'ModulePageSelect',
+      property: { appInfo },
     },
     {
       key: 'powerLimit',
@@ -192,6 +198,18 @@ export const developItems = {
     },
     { key: 'moduleName', label: '模块名称', type: 'Input', validate: true },
     { key: 'iconUri', label: '图标', type: 'IconSelect' },
+    {
+      key: 'pageCode',
+      label: '入口页面',
+      type: 'ModulePageSelect',
+      property: { appInfo },
+    },
+    {
+      key: 'orderInd',
+      label: '排序',
+      type: 'InputNumber',
+      property: { min: 0, precision: 0, style: { width: '100%' } },
+    },
     { key: 'requirementDesc', label: '描述', type: 'Textarea', property: { rows: 3 } },
   ],
   copyChunkItem: ({ code, name, title }) => [

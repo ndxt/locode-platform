@@ -1,4 +1,4 @@
-import { Button, Checkbox, Form as AntForm, Input, message } from 'antd';
+import { Button, Checkbox, Input, message } from 'antd';
 import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { personalApi } from '@/api';
@@ -23,22 +23,18 @@ export default function RegisterPage() {
   const submit = async (): Promise<void> => {
     try {
       setLoading(true);
-      await formRef.current?.validate();
-      if (!formData.verifyCode) {
-        message.error('请输入验证码');
-        return;
-      }
-      if (!formData.agree) {
+      const values = await formRef.current?.validate();
+      if (!values?.agree) {
         message.error('请先同意用户使用协议');
         return;
       }
 
       const response = await personalApi.register({
-        userName: formData.userName,
-        loginName: formData.loginName,
-        verifyCode: formData.verifyCode,
-        password: formData.password,
-        ...toVerifyPayload(String(formData.loginCode ?? '')),
+        userName: values?.userName,
+        loginName: values?.loginName,
+        verifyCode: values?.verifyCode,
+        password: values?.password,
+        ...toVerifyPayload(String(values?.loginCode ?? '')),
       });
       const payload = response?.data as { code?: number; message?: string } | undefined;
       if (payload?.code === 0) {
@@ -58,14 +54,10 @@ export default function RegisterPage() {
     <div className="login_bg">
       <div className="login_form_panel">
         <div className="auth_panel_title">注册账号</div>
-        <Form ref={formRef} items={registerItems} data={formData} onChange={setFormData} />
-        <AntForm.Item>
+        <Form ref={formRef} items={registerItems} data={formData} onChange={setFormData}>
           <Input
+            key="verifyCode"
             placeholder="验证码"
-            value={String(formData.verifyCode ?? '')}
-            onChange={(event) =>
-              setFormData((prev) => ({ ...prev, verifyCode: event.target.value }))
-            }
             suffix={
               <SendVerify
                 verifyType="R"
@@ -74,15 +66,7 @@ export default function RegisterPage() {
               />
             }
           />
-        </AntForm.Item>
-        <AntForm.Item>
-          <Checkbox
-            className="auth_agreement"
-            checked={Boolean(formData.agree)}
-            onChange={(event) =>
-              setFormData((prev) => ({ ...prev, agree: event.target.checked }))
-            }
-          >
+          <Checkbox key="agree" className="auth_agreement">
             <a
               onClick={() =>
                 window.open(
@@ -94,7 +78,7 @@ export default function RegisterPage() {
               同意用户使用协议
             </a>
           </Checkbox>
-        </AntForm.Item>
+        </Form>
         <div className="auth_actions">
           <Button type="primary" onClick={() => void submit()} loading={loading} block>
             确定

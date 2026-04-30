@@ -90,6 +90,11 @@ const compoundLazyComponents: RuntimeComponentMap = {
   'Input.Password': lazyDefault(() => import('antd/es/input/Password')),
   'Input.Search': lazyDefault(() => import('antd/es/input/Search')),
   'Input.TextArea': lazyDefault(() => import('antd/es/input/TextArea')),
+  'DatePicker.RangePicker': lazyDefault(() =>
+    import('antd/es/date-picker').then((module) => ({
+      default: module.default.RangePicker as ComponentType<any>,
+    })),
+  ),
   'Layout.Content': lazyDefault(() =>
     import('antd/es/layout/layout').then((module) => ({ default: module.Content })),
   ),
@@ -104,6 +109,28 @@ const compoundLazyComponents: RuntimeComponentMap = {
   'Typography.Paragraph': lazyDefault(() => import('antd/es/typography/Paragraph')),
   'Typography.Text': lazyDefault(() => import('antd/es/typography/Text')),
   'Typography.Title': lazyDefault(() => import('antd/es/typography/Title')),
+  'Chart.Line': lazyDefault(() =>
+    import('@ant-design/charts').then((module) => ({ default: module.Line as ComponentType<any> })),
+  ),
+  'Chart.Column': lazyDefault(() =>
+    import('@ant-design/charts').then((module) => ({
+      default: module.Column as ComponentType<any>,
+    })),
+  ),
+  'Chart.Bar': lazyDefault(() =>
+    import('@ant-design/charts').then((module) => ({ default: module.Bar as ComponentType<any> })),
+  ),
+  'Chart.Area': lazyDefault(() =>
+    import('@ant-design/charts').then((module) => ({ default: module.Area as ComponentType<any> })),
+  ),
+  'Chart.Pie': lazyDefault(() =>
+    import('@ant-design/charts').then((module) => ({ default: module.Pie as ComponentType<any> })),
+  ),
+  'Chart.Gauge': lazyDefault(() =>
+    import('@ant-design/charts').then((module) => ({
+      default: module.Gauge as ComponentType<any>,
+    })),
+  ),
 };
 
 const SafeForm = forwardRef(function SafeForm(props: any, ref: any) {

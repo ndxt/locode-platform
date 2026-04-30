@@ -1,4 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { Result, Spin } from 'antd';
+import { useLocation, useNavigate, type Location, type NavigateFunction } from 'react-router-dom';
 import type { PageSchema } from '@shenbi/schema';
 import type { LocodeShellContext } from '../../locode-shell/src/locode/context';
 import { useLocodeAuth, type LocodeLdapDirectory } from '../../locode-shell/src/locode/auth';
@@ -6,11 +8,12 @@ import {
   createLocodeAuthorizedFetch,
   createLocodeGatewayExecutor,
   loadLocodeRuntimeApplication,
-  loadLocodeRuntimePage,
+  loadLocodeRuntimePageDetail,
+  type LocodeRuntimePageDetail,
 } from '../../locode-shell/src/locode/runtime-api';
 import type { LocodeApplicationDetail } from '../../locode-shell/src/locode/store';
+import { AdminHeader, ApplicationRuntimeLayout } from './admin/AdminLayout';
 import { LoginPage } from './login/LoginPage';
-import { AdminLayout } from './admin/AdminLayout';
 
 const RuntimePageView = lazy(() =>
   import('./runtime/RuntimePageView').then((module) => ({
@@ -28,11 +31,31 @@ interface RuntimeRouteContext {
 interface PageLoadState {
   loading: boolean;
   page?: PageSchema;
+  pageDetail?: LocodeRuntimePageDetail;
+  application?: LocodeApplicationDetail;
+  pageId?: string;
+  applicationId?: string;
+  topUnit?: string;
+  error?: string;
+}
+
+interface ApplicationPreloadState {
+  loading: boolean;
+  applicationId?: string;
   application?: LocodeApplicationDetail;
   error?: string;
 }
 
 const ENTERPRISE_DIRECTORY_NAME = '企业目录';
+const DEFAULT_DOCUMENT_TITLE = 'Locode Applications Runtime';
+
+function RuntimeSpin({ tip }: { tip: string }) {
+  return (
+    <Spin className="runtime-spin" size="large" spinning tip={tip}>
+      <div className="runtime-spin-container" />
+    </Spin>
+  );
+}
 
 function parseRuntimeRouteContext(search = window.location.search): RuntimeRouteContext {
   const params = new URLSearchParams(search);
@@ -57,12 +80,53 @@ function toLocodeShellContext(routeContext: RuntimeRouteContext): LocodeShellCon
     ...(routeContext.applicationId ? { applicationId: routeContext.applicationId } : {}),
     ...(routeContext.unit ? { bootstrapTopUnit: routeContext.unit } : {}),
     ...(routeContext.token ? { bootstrapToken: routeContext.token } : {}),
-    ...(routeContext.pageId ? { fileId: routeContext.pageId, resourceType: 'page' } : {}),
   };
 }
 
 function extractErrorMessage(error: unknown): string {
   return error instanceof Error && error.message ? error.message : '页面加载失败';
+}
+
+function firstString(
+  record: Record<string, unknown> | undefined,
+  keys: string[],
+): string | undefined {
+  if (!record) {
+    return undefined;
+  }
+  for (const key of keys) {
+    const value = record[key];
+    if (typeof value === 'string' && value.trim()) {
+      return value.trim();
+    }
+  }
+  return undefined;
+}
+
+function getApplicationEntryPageId(application: LocodeApplicationDetail): string | undefined {
+  return firstString(application.appSetUp, ['pageCode']);
+}
+
+function replaceApplicationEntryUrl(
+  pageId: string,
+  applicationId: string,
+  location: Location,
+  navigate: NavigateFunction,
+): void {
+  const params = new URLSearchParams(location.search);
+  params.set('pageId', pageId);
+  params.set('applicationId', applicationId);
+  params.delete('fileId');
+  params.delete('id');
+  const query = params.toString();
+  navigate(
+    {
+      pathname: location.pathname,
+      search: query ? `?${query}` : '',
+      hash: location.hash,
+    },
+    { replace: true },
+  );
 }
 
 function pickEnterpriseDirectoryId(directories: LocodeLdapDirectory[]): string | undefined {
@@ -74,36 +138,148 @@ function pickEnterpriseDirectoryId(directories: LocodeLdapDirectory[]): string |
 }
 
 export function App() {
-  const routeContext = useMemo(() => parseRuntimeRouteContext(), []);
-  const locodeContext = useMemo(() => toLocodeShellContext(routeContext), [routeContext]);
-  const auth = useLocodeAuth(locodeContext);
+  const location = useLocation();
+  const navigate = useNavigate();
+  const routeContext = useMemo(() => parseRuntimeRouteContext(location.search), [location.search]);
+  const locodeContext = useMemo(
+    () => toLocodeShellContext(routeContext),
+    [routeContext.applicationId, routeContext.token, routeContext.unit],
+  );
+  const [applicationPreload, setApplicationPreload] = useState<ApplicationPreloadState>({
+    loading: Boolean(routeContext.applicationId),
+  });
+  const auth = useLocodeAuth(locodeContext, {
+    enabled:
+      !routeContext.applicationId ||
+      (applicationPreload.applicationId === routeContext.applicationId &&
+        !applicationPreload.loading),
+  });
   const runtimeFetch = useMemo(() => createLocodeAuthorizedFetch(), []);
   const gatewayExecutor = useMemo(() => createLocodeGatewayExecutor(), []);
   const [loadState, setLoadState] = useState<PageLoadState>({ loading: false });
+  const runtimeShellApplicationId =
+    loadState.applicationId
+    ?? loadState.pageDetail?.applicationId
+    ?? applicationPreload.applicationId
+    ?? routeContext.applicationId;
+  const runtimeShellApplicationName =
+    loadState.application?.appName ?? applicationPreload.application?.appName;
+  const runtimeShellLogoFileId =
+    loadState.application?.logoFileId ?? applicationPreload.application?.logoFileId;
+  const runtimeShellPageId = loadState.pageId ?? routeContext.pageId;
+
+  useEffect(() => {
+    if (!routeContext.applicationId) {
+      setApplicationPreload({ loading: false });
+      return;
+    }
+
+    let cancelled = false;
+    const applicationId = routeContext.applicationId;
+    setApplicationPreload((previous) => ({
+      loading: true,
+      ...(previous.applicationId === applicationId && previous.application
+        ? { application: previous.application }
+        : {}),
+      applicationId,
+    }));
+
+    void loadLocodeRuntimeApplication(applicationId)
+      .then((application) => {
+        if (!cancelled) {
+          setApplicationPreload({
+            loading: false,
+            applicationId,
+            application,
+          });
+        }
+      })
+      .catch((error) => {
+        if (!cancelled) {
+          setApplicationPreload({
+            loading: false,
+            applicationId,
+            error: extractErrorMessage(error),
+          });
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [routeContext.applicationId]);
+
+  useEffect(() => {
+    document.title = runtimeShellApplicationName ?? DEFAULT_DOCUMENT_TITLE;
+  }, [runtimeShellApplicationName]);
 
   useEffect(() => {
     if (auth.state.status !== 'authenticated') {
       return;
     }
-    if (!routeContext.pageId) {
+    if (!routeContext.pageId && !routeContext.applicationId) {
       return;
     }
 
     let cancelled = false;
-    setLoadState({ loading: true });
+    setLoadState((previous) => {
+      const previousApplicationId = previous.applicationId ?? previous.pageDetail?.applicationId;
+      const isSameApplication =
+        Boolean(routeContext.applicationId) && previousApplicationId === routeContext.applicationId;
+      if (!isSameApplication) {
+        return { loading: true };
+      }
+      return {
+        loading: true,
+        ...(previous.page ? { page: previous.page } : {}),
+        ...(previous.pageDetail ? { pageDetail: previous.pageDetail } : {}),
+        ...(previous.application ? { application: previous.application } : {}),
+        ...(previous.pageId ? { pageId: previous.pageId } : {}),
+        ...(previous.applicationId ? { applicationId: previous.applicationId } : {}),
+        ...(previous.topUnit ? { topUnit: previous.topUnit } : {}),
+      };
+    });
 
-    async function loadRuntimePage() {
+    async function loadRuntimeTarget() {
       try {
-        const [page, application] = await Promise.all([
-          loadLocodeRuntimePage(routeContext.pageId!),
-          routeContext.applicationId
-            ? loadLocodeRuntimeApplication(routeContext.applicationId).catch(() => undefined)
-            : Promise.resolve(undefined),
-        ]);
+        let pageDetail: LocodeRuntimePageDetail;
+        let application = applicationPreload.application;
+        let resolvedApplicationId = routeContext.applicationId;
+        let resolvedPageId = routeContext.pageId;
+
+        if (applicationPreload.error) {
+          throw new Error(applicationPreload.error);
+        }
+
+        if (resolvedPageId) {
+          pageDetail = await loadLocodeRuntimePageDetail(resolvedPageId);
+          resolvedApplicationId = resolvedApplicationId ?? pageDetail.applicationId;
+          if (!application && resolvedApplicationId) {
+            application = await loadLocodeRuntimeApplication(resolvedApplicationId).catch(
+              () => undefined,
+            );
+          }
+        } else {
+          if (!application) {
+            throw new Error('应用信息加载失败');
+          }
+          resolvedPageId = getApplicationEntryPageId(application);
+          if (!resolvedPageId) {
+            throw new Error('应用未配置入口页面');
+          }
+          replaceApplicationEntryUrl(resolvedPageId, resolvedApplicationId!, location, navigate);
+          return;
+        }
+
+        const topUnit = pageDetail.topUnit ?? application?.topUnit ?? routeContext.unit;
         if (!cancelled) {
           setLoadState({
             loading: false,
-            page,
+            page: pageDetail.schema,
+            pageDetail,
+            ...(resolvedPageId ? { pageId: resolvedPageId } : {}),
+            ...(resolvedApplicationId ? { applicationId: resolvedApplicationId } : {}),
+            ...(topUnit ? { topUnit } : {}),
             ...(application ? { application } : {}),
           });
         }
@@ -114,18 +290,33 @@ export function App() {
       }
     }
 
-    void loadRuntimePage();
+    void loadRuntimeTarget();
 
     return () => {
       cancelled = true;
     };
-  }, [auth.state.status, routeContext.applicationId, routeContext.pageId]);
+  }, [
+    auth.state.status,
+    applicationPreload.application,
+    applicationPreload.error,
+    location,
+    navigate,
+    routeContext.applicationId,
+    routeContext.pageId,
+    routeContext.unit,
+  ]);
 
   // Checking auth
-  if (auth.state.status === 'checking') {
+  const isApplicationPreloadPending =
+    Boolean(routeContext.applicationId) &&
+    (applicationPreload.applicationId !== routeContext.applicationId || applicationPreload.loading);
+
+  if (isApplicationPreloadPending || auth.state.status === 'checking') {
     return (
       <div className="runtime-center">
-        <div className="runtime-status">正在校验登录状态...</div>
+        <div className="runtime-status">
+          {isApplicationPreloadPending ? '正在加载应用信息...' : '正在校验登录状态...'}
+        </div>
       </div>
     );
   }
@@ -134,6 +325,7 @@ export function App() {
   if (auth.state.status === 'unauthenticated') {
     return (
       <LoginPage
+        appName={runtimeShellApplicationName}
         loadCaptcha={auth.loadCaptcha}
         onLogin={async (values) => {
           const directoryId =
@@ -157,48 +349,83 @@ export function App() {
     );
   }
 
-  // Authenticated, no pageId — show admin home layout
-  if (!routeContext.pageId) {
+  // Authenticated, no runtime target — show 404 page
+  if (!routeContext.pageId && !routeContext.applicationId) {
     return (
-      <AdminLayout
-        user={auth.state.user!}
-        onLogout={auth.logout}
-      />
+      <>
+        <AdminHeader user={auth.state.user!} onLogout={auth.logout} title="乐扣低代码平台" />
+        <div className="runtime-center runtime-center-with-header">
+          <Result
+            status="404"
+            title="404"
+            subTitle="未找到应用入口，请在地址中提供 applicationId 或 pageId"
+          />
+        </div>
+      </>
     );
   }
 
-  // Authenticated, has pageId — show runtime page
-  if (loadState.loading) {
+  // Authenticated, has runtime target — show runtime page
+  if (loadState.loading || (!loadState.page && !loadState.error)) {
     return (
-      <div className="runtime-center">
-        <div className="runtime-status">正在加载页面...</div>
-      </div>
+      <ApplicationRuntimeLayout
+        applicationId={runtimeShellApplicationId}
+        applicationName={runtimeShellApplicationName}
+        logoFileId={runtimeShellLogoFileId}
+        currentPageId={runtimeShellPageId}
+        user={auth.state.user!}
+        onLogout={auth.logout}
+      >
+        <RuntimeSpin tip="页面加载中..." />
+      </ApplicationRuntimeLayout>
     );
   }
 
   if (loadState.error || !loadState.page) {
     return (
-      <div className="runtime-center">
-        <div className="runtime-error">
-          <strong>页面运行时启动失败</strong>
-          <span>{loadState.error ?? '页面数据为空'}</span>
+      <ApplicationRuntimeLayout
+        applicationId={runtimeShellApplicationId}
+        applicationName={runtimeShellApplicationName}
+        logoFileId={runtimeShellLogoFileId}
+        currentPageId={runtimeShellPageId}
+        user={auth.state.user!}
+        onLogout={auth.logout}
+      >
+        <div className="runtime-center runtime-center-in-shell">
+          <div className="runtime-error">
+            <strong>页面运行时启动失败</strong>
+            <span>{loadState.error ?? '页面数据为空'}</span>
+          </div>
         </div>
-      </div>
+      </ApplicationRuntimeLayout>
     );
   }
 
   return (
-    <main className="runtime-page-shell">
-      <h1 className="runtime-page-title">
-        {loadState.page.name ?? loadState.application?.appName ?? '应用页面'}
-      </h1>
-      <Suspense fallback={<div className="runtime-status">页面运行时加载中...</div>}>
-        <RuntimePageView
-          schema={loadState.page}
-          fetcher={runtimeFetch}
-          gatewayExecutor={gatewayExecutor}
-        />
-      </Suspense>
-    </main>
+    <ApplicationRuntimeLayout
+      applicationId={runtimeShellApplicationId}
+      applicationName={runtimeShellApplicationName}
+      logoFileId={runtimeShellLogoFileId}
+      currentPageId={runtimeShellPageId}
+      user={auth.state.user!}
+      onLogout={auth.logout}
+    >
+      <main className="runtime-page-shell">
+        <h1 className="runtime-page-title">
+          {loadState.page.name ?? loadState.application?.appName ?? '应用页面'}
+        </h1>
+        <Suspense
+          fallback={
+            <RuntimeSpin tip="页面运行时加载中..." />
+          }
+        >
+          <RuntimePageView
+            schema={loadState.page}
+            fetcher={runtimeFetch}
+            gatewayExecutor={gatewayExecutor}
+          />
+        </Suspense>
+      </main>
+    </ApplicationRuntimeLayout>
   );
 }

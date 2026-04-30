@@ -39,7 +39,7 @@ const tools = [
     // { title: 'AI', icon: RobotOutlined, color: 'red', open: () => AIRef.value.open() },
 ]
 const running = () => {
-    window.open(appApi.preview(appInfo.value.applicationId))
+    window.open(appApi.preview(appInfo.value))
 }
 </script>
 

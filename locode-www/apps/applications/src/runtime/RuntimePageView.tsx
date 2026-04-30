@@ -64,7 +64,7 @@ export function RuntimePageView({ schema, fetcher, gatewayExecutor }: RuntimePag
       locale={zhCNRuntimeLocale}
       theme={noMotionTheme}
     >
-      <AntdApp style={{ minHeight: '100vh', width: '100%' }}>
+      <AntdApp style={{ height: '100%', minHeight: '100%', width: '100%' }}>
         {messageContextHolder}
         {notificationContextHolder}
         <Suspense fallback={<div className="applications-runtime-loading">页面组件加载中...</div>}>

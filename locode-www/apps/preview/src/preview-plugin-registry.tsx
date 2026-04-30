@@ -14,6 +14,8 @@ import { createSetterPlugin } from '@shenbi/editor-plugin-setter';
 import { createGatewayPlugin } from '@shenbi/editor-plugin-gateway';
 import { createFlowManagementPlugin } from '@shenbi/editor-plugin-flow-management';
 import { databaseErPlugin } from '@shenbi/editor-plugin-database-er';
+import { createDictionaryPlugin } from '@shenbi/editor-plugin-dictionary';
+import { createPermissionPlugin } from '@shenbi/editor-plugin-permission';
 import { createPageCanvasPlugin } from '@shenbi/editor-plugin-page-canvas';
 import { createGitLabSyncPlugin } from '../../../packages/editor-plugins/gitlab-sync/src';
 import type { PreviewPluginFactoryContext, PreviewPluginRegistration } from './preview-types';
@@ -256,6 +258,18 @@ export const PREVIEW_PLUGIN_REGISTRATIONS: PreviewPluginRegistration[] = [
     order: 56,
     when: () => true,
     create: () => databaseErPlugin,
+  },
+  {
+    id: 'shenbi.plugin.dictionary',
+    order: 56.5,
+    when: (context) => context.featureFlags.shellMode,
+    create: () => createDictionaryPlugin(),
+  },
+  {
+    id: 'shenbi.plugin.permission',
+    order: 57,
+    when: (context) => context.featureFlags.shellMode,
+    create: () => createPermissionPlugin(),
   },
   {
     id: 'shenbi.plugin.page-canvas',

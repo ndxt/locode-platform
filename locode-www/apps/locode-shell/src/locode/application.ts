@@ -60,19 +60,38 @@ function firstString(record: Record<string, unknown>, keys: string[]): string | 
   return undefined;
 }
 
+function parseOptionalJsonObject(value: unknown): Record<string, unknown> | undefined {
+  if (isRecord(value)) {
+    return value;
+  }
+  if (typeof value !== 'string' || !value.trim()) {
+    return undefined;
+  }
+  try {
+    const parsed = JSON.parse(value) as unknown;
+    return isRecord(parsed) ? parsed : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function normalizeApplicationInfo(payload: unknown): LocodeApplicationDetail {
   const raw = isRecord(payload) ? payload : {};
   const applicationId = firstString(raw, ['applicationId']);
   const appName = firstString(raw, ['appName']);
+  const logoFileId = firstString(raw, ['logoFileId']);
   const topUnit = firstString(raw, ['topUnit']);
   const appType = firstString(raw, ['appType']);
   const appStatus = firstString(raw, ['appStatus']);
+  const appSetUp = parseOptionalJsonObject(raw.appSetUp);
   return {
     ...(applicationId ? { applicationId } : {}),
     ...(appName ? { appName } : {}),
+    ...(logoFileId ? { logoFileId } : {}),
     ...(topUnit ? { topUnit } : {}),
     ...(appType ? { appType } : {}),
     ...(appStatus ? { appStatus } : {}),
+    ...(appSetUp ? { appSetUp } : {}),
     raw,
   };
 }
@@ -106,7 +125,9 @@ function normalizeModuleInfo(payload: unknown): LocodeModuleInfo | null {
   if (!moduleId || !applicationId || !moduleName) {
     return null;
   }
-  const orderInd = typeof payload.orderInd === 'number' ? payload.orderInd : undefined;
+  const parsedOrderInd =
+    payload.orderInd === null || payload.orderInd === '' ? NaN : Number(payload.orderInd);
+  const orderInd = Number.isFinite(parsedOrderInd) ? parsedOrderInd : undefined;
   return {
     moduleId,
     applicationId,
@@ -117,6 +138,16 @@ function normalizeModuleInfo(payload: unknown): LocodeModuleInfo | null {
     ...(firstString(payload, ['topUnit']) ? { topUnit: firstString(payload, ['topUnit']) } : {}),
     raw: payload,
   };
+}
+
+function compareModuleOrder(left: LocodeModuleInfo, right: LocodeModuleInfo): number {
+  if (left.orderInd !== undefined && right.orderInd !== undefined) {
+    return left.orderInd - right.orderInd;
+  }
+  if (left.orderInd !== undefined || right.orderInd !== undefined) {
+    return left.orderInd !== undefined ? -1 : 1;
+  }
+  return 0;
 }
 
 export function getLocodeFileModuleId(applicationId: string): string {
@@ -176,7 +207,8 @@ export async function listLocodeModules(
   const payload = await client.request<unknown>(`/app/module/list/${input.applicationId}`);
   return extractList<unknown>(payload)
     .map((item) => normalizeModuleInfo(item))
-    .filter((item): item is LocodeModuleInfo => Boolean(item));
+    .filter((item): item is LocodeModuleInfo => Boolean(item))
+    .sort(compareModuleOrder);
 }
 
 export async function ensureLocodeFileModule(

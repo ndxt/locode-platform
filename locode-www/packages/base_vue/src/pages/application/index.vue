@@ -58,7 +58,7 @@ const reload = async () => {
     params.topUnit = userInfo.value.topUnit
     await TableRef.value.reload(params)
 }
-const preview = ({ applicationId }) => window.open(appApi.preview(applicationId))
+const preview = row => window.open(appApi.preview(row, { topUnit: row.topUnit || userInfo.value?.topUnit }))
 const dev = async row => {
     const { applicationId } = row
     const resolve = router.resolve({

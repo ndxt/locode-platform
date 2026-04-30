@@ -9,6 +9,7 @@ export const registerItems = [
     property: { placeholder: '登录名' },
   },
   { key: 'loginCode', type: 'Input', validate: true, property: { placeholder: '手机号/邮箱' } },
+  { key: 'verifyCode', type: 'Input', validate: true, property: { placeholder: '验证码' } },
   {
     key: 'password',
     type: 'InputPassword',
@@ -24,4 +25,5 @@ export const registerItems = [
     },
     property: { placeholder: '确认密码' },
   },
+  { key: 'agree', type: 'Checkbox', attrs: { valuePropName: 'checked', colon: false } },
 ];

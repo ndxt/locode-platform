@@ -2,7 +2,9 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   createLocodeGatewayExecutor,
   mergeLocodePageDraftToSchema,
+  loadLocodeRuntimeApplication,
   loadLocodeRuntimePage,
+  loadLocodeRuntimePageDetail,
 } from './runtime-api';
 
 describe('locode runtime page loader', () => {
@@ -158,6 +160,81 @@ describe('locode runtime page loader', () => {
       id: 'page-3',
       name: '页面三',
       body: [],
+    });
+  });
+
+  it('loads page detail with applicationId and topUnit metadata', async () => {
+    const request = vi.fn().mockResolvedValue({
+      pageId: 'page-detail',
+      pageName: '详情页面',
+      applicationId: 'app-1',
+      topUnit: 'unit-1',
+      pageDefinition: {
+        body: [],
+      },
+    });
+
+    const detail = await loadLocodeRuntimePageDetail('page-detail', { request } as any);
+
+    expect(request).toHaveBeenCalledWith('/page/info/draft/page-detail');
+    expect(detail).toMatchObject({
+      pageId: 'page-detail',
+      pageName: '详情页面',
+      applicationId: 'app-1',
+      topUnit: 'unit-1',
+      schema: {
+        id: 'page-detail',
+        name: '详情页面',
+        body: [],
+      },
+    });
+  });
+
+  it('keeps loadLocodeRuntimePage as a schema-only compatibility wrapper', async () => {
+    const request = vi.fn().mockResolvedValue({
+      pageId: 'page-compat',
+      pageName: '兼容页面',
+      applicationId: 'app-1',
+      topUnit: 'unit-1',
+      pageDefinition: {
+        body: [],
+      },
+    });
+
+    const schema = await loadLocodeRuntimePage('page-compat', { request } as any);
+
+    expect(schema).toEqual({
+      id: 'page-compat',
+      name: '兼容页面',
+      body: [],
+    });
+  });
+
+  it('parses object and string appSetUp from runtime application detail', async () => {
+    const objectRequest = vi.fn().mockResolvedValue({
+      applicationId: 'app-object',
+      appName: '对象应用',
+      logoFileId: 'logo-object',
+      appSetUp: { pageCode: 'page-object' },
+    });
+    const stringRequest = vi.fn().mockResolvedValue({
+      applicationId: 'app-string',
+      appName: '字符串应用',
+      appSetUp: JSON.stringify({ pageCode: 'page-string' }),
+    });
+
+    await expect(
+      loadLocodeRuntimeApplication('app-object', { request: objectRequest } as any),
+    ).resolves.toMatchObject({
+      applicationId: 'app-object',
+      logoFileId: 'logo-object',
+      appSetUp: { pageCode: 'page-object' },
+    });
+    await expect(
+      loadLocodeRuntimeApplication('app-string', { request: stringRequest } as any),
+    ).resolves.toMatchObject({
+      applicationId: 'app-string',
+      appSetUp: { pageCode: 'page-string' },
     });
   });
 

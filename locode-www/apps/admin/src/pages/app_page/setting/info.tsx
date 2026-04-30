@@ -5,9 +5,7 @@ import { useParams } from 'react-router-dom';
 import { appApi } from '@/api';
 import { Form, type FormRef } from '@/components';
 import { useStore } from '@/store';
-import { settingInfoItems, settingSetupItems } from '../form_items';
-import ExportApp from './operation/ExportApp';
-import ImportApp from './operation/ImportApp';
+import { settingInfoItems } from '../form_items';
 import RemoveApp from './operation/RemoveApp';
 import SetCode from './operation/SetCode';
 import type { CodeSwitchProps } from '../types';
@@ -24,32 +22,49 @@ const defaultSetup = {
   routeCode: '',
 };
 
-function normalizeSetup(source: Record<string, unknown>) {
-  const rawSetup = source.appSetUp ?? source.appSetup ?? source.setup ?? {};
-  let parsedSetup: Record<string, unknown> = {};
-  if (typeof rawSetup === 'string' && rawSetup) {
-    try {
-      parsedSetup = JSON.parse(rawSetup) as Record<string, unknown>;
-    } catch {
-      parsedSetup = {};
-    }
-  } else if (rawSetup && typeof rawSetup === 'object') {
-    parsedSetup = rawSetup as Record<string, unknown>;
-  }
+type SetupState = typeof defaultSetup;
+type BaseDataState = Record<string, unknown>;
 
+const baseFieldKeys = ['applicationId', 'logoFileId', 'appName', 'applicationDesc'] as const;
+const setupFieldKeys = Object.keys(defaultSetup) as Array<keyof SetupState>;
+
+function parseObjectField(value: unknown): Record<string, unknown> {
+  if (typeof value === 'string' && value) {
+    try {
+      return JSON.parse(value) as Record<string, unknown>;
+    } catch {
+      return {};
+    }
+  }
+  if (value && typeof value === 'object') {
+    return value as Record<string, unknown>;
+  }
+  return {};
+}
+
+function normalizeBaseData(source: Record<string, unknown>): BaseDataState {
+  const rawBaseData = parseObjectField(source.appSetUp ?? source.appSetup);
+  return {
+    applicationId: source.applicationId ?? rawBaseData.applicationId ?? '',
+    logoFileId: source.logoFileId ?? rawBaseData.logoFileId ?? '',
+    appName: source.appName ?? rawBaseData.appName ?? '',
+    applicationDesc: source.applicationDesc ?? rawBaseData.applicationDesc ?? '',
+  };
+}
+
+function normalizeSetup(source: Record<string, unknown>): SetupState {
+  const parsedSetup = parseObjectField(source.gitConfig ?? source.appSetUp ?? source.appSetup ?? source.setup);
   return {
     ...defaultSetup,
-    ...parsedSetup,
-    applicationId: source.applicationId,
-    logLevel: source.logLevel ?? parsedSetup.logLevel ?? defaultSetup.logLevel,
-    loginPage: source.loginPage ?? parsedSetup.loginPage ?? defaultSetup.loginPage,
-    i18n: source.i18n ?? parsedSetup.i18n ?? defaultSetup.i18n,
-    useCss: source.useCss ?? parsedSetup.useCss ?? defaultSetup.useCss,
-    cssCode: source.cssCode ?? parsedSetup.cssCode ?? defaultSetup.cssCode,
-    useJs: source.useJs ?? parsedSetup.useJs ?? defaultSetup.useJs,
-    jsCode: source.jsCode ?? parsedSetup.jsCode ?? defaultSetup.jsCode,
-    useRoute: source.useRoute ?? parsedSetup.useRoute ?? defaultSetup.useRoute,
-    routeCode: source.routeCode ?? parsedSetup.routeCode ?? defaultSetup.routeCode,
+    logLevel: String(parsedSetup.logLevel ?? defaultSetup.logLevel),
+    loginPage: String(parsedSetup.loginPage ?? defaultSetup.loginPage),
+    i18n: String(parsedSetup.i18n ?? defaultSetup.i18n),
+    useCss: Boolean(parsedSetup.useCss ?? defaultSetup.useCss),
+    cssCode: String(parsedSetup.cssCode ?? defaultSetup.cssCode),
+    useJs: Boolean(parsedSetup.useJs ?? defaultSetup.useJs),
+    jsCode: String(parsedSetup.jsCode ?? defaultSetup.jsCode),
+    useRoute: Boolean(parsedSetup.useRoute ?? defaultSetup.useRoute),
+    routeCode: String(parsedSetup.routeCode ?? defaultSetup.routeCode),
   };
 }
 
@@ -58,20 +73,24 @@ export default function InfoPanel() {
   const { applicationId = '' } = useParams();
   const appInfo = useStore((state) => state.appInfo);
   const reloadApp = useStore((state) => state.reloadApp);
-  const [baseData, setBaseData] = useState<Record<string, unknown>>({});
-  const [setup, setSetup] = useState<Record<string, unknown>>(defaultSetup);
+  const [baseData, setBaseData] = useState<BaseDataState>({});
+  const [setup, setSetup] = useState<SetupState>(defaultSetup);
   const [loading, setLoading] = useState(false);
+
+  const formData: Record<string, unknown> = { ...baseData, ...setup };
 
   const save = async (): Promise<void> => {
     await formRef.current?.validate();
     setLoading(true);
-    const [baseResponse, setupResponse] = await Promise.all([
-      appApi.set(baseData),
-      appApi.config({ ...setup, applicationId: baseData.applicationId ?? applicationId }),
-    ]);
-    const basePayload = baseResponse?.data as { code?: number; message?: string } | undefined;
-    const setupPayload = setupResponse?.data as { code?: number; message?: string } | undefined;
-    if (basePayload?.code === 0 && setupPayload?.code === 0) {
+    const payload = {
+      ...baseData,
+      applicationId: baseData.applicationId ?? applicationId,
+      appSetUp: baseData,
+      gitConfig: setup,
+    };
+    const response = await appApi.set(payload);
+    const result = response?.data as { code?: number; message?: string } | undefined;
+    if (result?.code === 0) {
       message.success('保存成功');
       await reloadApp(applicationId);
     }
@@ -84,12 +103,29 @@ export default function InfoPanel() {
   };
 
   useEffect(() => {
-    setBaseData({ ...appInfo });
+    setBaseData(normalizeBaseData(appInfo));
     setSetup(normalizeSetup(appInfo));
   }, [appInfo]);
 
   const uploadOk = (file: Record<string, unknown>): void => {
     setBaseData((prev) => ({ ...prev, logoFileId: String(file.fileId ?? '') }));
+  };
+
+  const handleFormChange = (nextData: Record<string, unknown>): void => {
+    const nextBaseData = baseFieldKeys.reduce<BaseDataState>((accumulator, key) => {
+      if (key in nextData) {
+        accumulator[key] = nextData[key];
+      }
+      return accumulator;
+    }, {});
+    const nextSetup = setupFieldKeys.reduce<Partial<SetupState>>((accumulator, key) => {
+      if (key in nextData) {
+        accumulator[key] = nextData[key] as never;
+      }
+      return accumulator;
+    }, {});
+    setBaseData(nextBaseData);
+    setSetup((prev) => ({ ...prev, ...nextSetup }));
   };
 
   return (
@@ -102,50 +138,47 @@ export default function InfoPanel() {
       <div className="info_form">
         <Form
           ref={formRef}
-          items={settingInfoItems(uploadOk)}
-          data={baseData}
+          className="inline_form"
+          items={settingInfoItems(uploadOk, String(baseData.applicationId ?? applicationId))}
+          data={formData}
           disabled={loading}
-          labelCol={{ span: 3 }}
-          onChange={setBaseData}
+          labelCol={{ span: 6 }}
+          onChange={handleFormChange}
         >
           <div key="applicationId" className="copy">
             {String(baseData.applicationId ?? applicationId)}
             <CopyOutlined className="blue" style={{ marginLeft: 10 }} onClick={copyId} />
           </div>
-        </Form>
-        <Form
-          items={settingSetupItems()}
-          data={setup}
-          disabled={loading}
-          labelCol={{ span: 6 }}
-          onChange={setSetup}
-        >
           <CodeSwitch
             key="useCss"
             title="全局样式"
             language="css"
-            value={String(setup.cssCode ?? '')}
+            checked={setup.useCss}
+            value={setup.cssCode}
+            onChange={(value) => setSetup((prev) => ({ ...prev, useCss: value }))}
             onOk={(value) => setSetup((prev) => ({ ...prev, cssCode: value }))}
           />
           <CodeSwitch
             key="useJs"
             title="JS脚本"
             language="typescript"
-            value={String(setup.jsCode ?? '')}
+            checked={setup.useJs}
+            value={setup.jsCode}
+            onChange={(value) => setSetup((prev) => ({ ...prev, useJs: value }))}
             onOk={(value) => setSetup((prev) => ({ ...prev, jsCode: value }))}
           />
           <CodeSwitch
             key="useRoute"
             title="路由脚本"
             language="typescript"
-            value={String(setup.routeCode ?? '')}
+            checked={setup.useRoute}
+            value={setup.routeCode}
+            onChange={(value) => setSetup((prev) => ({ ...prev, useRoute: value }))}
             onOk={(value) => setSetup((prev) => ({ ...prev, routeCode: value }))}
           />
         </Form>
       </div>
       <div className="operate">
-        {/* <ExportApp />
-        <ImportApp /> */}
         <RemoveApp />
       </div>
     </>
@@ -170,3 +203,5 @@ function CodeSwitch({ checked, title, value, language, onChange, onOk }: CodeSwi
     </div>
   );
 }
+
+

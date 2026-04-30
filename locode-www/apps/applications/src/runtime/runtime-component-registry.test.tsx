@@ -54,4 +54,32 @@ describe('runtime component registry', () => {
     expect(resolver.has('Tag')).toBe(true);
     expect(resolver.has('DatePicker')).toBe(false);
   });
+
+  it('registers compound date picker and chart components used by schema', () => {
+    const schema: PageSchema = {
+      id: 'page-compound',
+      body: [
+        {
+          component: 'Container',
+          children: [
+            { component: 'DatePicker.RangePicker', props: {} },
+            {
+              component: 'Chart.Line',
+              props: {
+                data: [],
+                xField: 'date',
+                yField: 'value',
+              },
+            },
+          ],
+        },
+      ],
+    };
+
+    const resolver = createRuntimeResolver(schema);
+
+    expect(resolver.has('DatePicker.RangePicker')).toBe(true);
+    expect(resolver.has('DatePicker')).toBe(true);
+    expect(resolver.has('Chart.Line')).toBe(true);
+  });
 });
