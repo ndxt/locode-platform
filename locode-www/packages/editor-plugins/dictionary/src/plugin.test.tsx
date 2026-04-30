@@ -134,17 +134,23 @@ function dragDetailRow(sourceRow: HTMLElement, targetRow: HTMLElement, offsetY: 
   fireEvent(targetRow, dropEvent);
 }
 
-function openSelectByPlaceholder(placeholder: string) {
-  const placeholderText = screen.getByText(placeholder);
+function openSelectByPlaceholder(placeholder: string, index = 0) {
+  const placeholderText =
+    index < 0
+      ? screen.getAllByText(placeholder).at(index)
+      : screen.getAllByText(placeholder)[index];
   const selector = placeholderText.closest('.ant-select') as HTMLElement;
   fireEvent.mouseDown(selector.querySelector('input') ?? selector);
 }
 
-function clickValidationRowAction(rowText: string, actionTitle: string) {
-  const row = screen
-    .getAllByText(rowText)[0]
-    .closest('.dictionary-validation-table__row') as HTMLElement;
-  fireEvent.click(within(row).getByTitle(actionTitle));
+function getValidationListRows(): HTMLElement[] {
+  return Array.from(document.querySelectorAll('.dictionary-validation-list-table__row'));
+}
+
+function getValidationListCategoryTitles(): string[] {
+  return Array.from(document.querySelectorAll('.dictionary-validation-list-table__category')).map(
+    (category) => category.getAttribute('title') ?? '',
+  );
 }
 
 describe('createDictionaryPlugin', () => {
@@ -187,15 +193,28 @@ describe('createDictionaryPlugin', () => {
 });
 
 describe('ValidationRulesView', () => {
-  it('renders filters and the initial validation rules', () => {
+  it('renders the split rule list and default rule detail', () => {
     render(<ValidationRulesView />);
 
     expect(screen.getByTestId('validation-rules')).toBeTruthy();
     expect(screen.getByPlaceholderText('请输入规则名称')).toBeTruthy();
-    expect(screen.getByText('值不能为空')).toBeTruthy();
-    expect(screen.getByText('数值范围')).toBeTruthy();
-    expect(screen.getByText('手机号码')).toBeTruthy();
-    expect(screen.getByText('总共 14 条')).toBeTruthy();
+    expect(screen.getByText('校验规则列表')).toBeTruthy();
+
+    const ruleTable = screen.getByTestId('validation-rule-table');
+    expect(within(ruleTable).getByText('值不能为空')).toBeTruthy();
+    expect(within(ruleTable).getByText('数值范围')).toBeTruthy();
+    expect(within(ruleTable).getByText('手机号码')).toBeTruthy();
+    expect(within(ruleTable).queryByText('字符串校验')).toBeNull();
+    expect(within(ruleTable).getAllByTitle('字符串校验').length).toBeGreaterThan(0);
+    expect(screen.queryByPlaceholderText('请输入规则ID')).toBeNull();
+    expect(getValidationListCategoryTitles().slice(0, 4)).toEqual([
+      '字符串校验',
+      '字符串校验',
+      '字符串校验',
+      '字符串校验',
+    ]);
+    expect(screen.getAllByText('C59wRaGzSTKG6P8vH3kJ2A').length).toBeGreaterThan(0);
+    expect(screen.getAllByText('!isEmpty(checkValue)').length).toBeGreaterThan(0);
   });
 
   it('filters validation rules by name and category, then resets', () => {
@@ -206,30 +225,33 @@ describe('ValidationRulesView', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: /搜索/ }));
 
-    expect(screen.getByText('身份证号码')).toBeTruthy();
-    expect(screen.queryByText('email')).toBeNull();
+    const ruleTable = screen.getByTestId('validation-rule-table');
+    expect(within(ruleTable).getByText('身份证号码')).toBeTruthy();
+    expect(within(ruleTable).queryByText('email')).toBeNull();
 
     fireEvent.click(screen.getByRole('button', { name: /重置/ }));
     openSelectByPlaceholder('请选择规则类别');
     fireEvent.click(screen.getAllByText('业务类型').at(-1) as HTMLElement);
     fireEvent.click(screen.getByRole('button', { name: /搜索/ }));
 
-    expect(screen.getAllByText('email').length).toBeGreaterThan(0);
-    expect(screen.queryByText('数值范围')).toBeNull();
-    expect(screen.getByText('总共 4 条')).toBeTruthy();
+    expect(within(ruleTable).getAllByText('email').length).toBeGreaterThan(0);
+    expect(within(ruleTable).queryByText('数值范围')).toBeNull();
+    expect(getValidationListCategoryTitles().every((title) => title === '业务类型')).toBe(true);
 
     fireEvent.click(screen.getByRole('button', { name: /重置/ }));
-    expect(screen.getByText('数值范围')).toBeTruthy();
+    expect(within(ruleTable).getByText('数值范围')).toBeTruthy();
+    expect(getValidationListRows()[0].textContent).toContain('值不能为空');
   });
 
-  it('adds a validation rule with parameter metadata', () => {
+  it('adds a validation rule from the right detail panel', () => {
     render(<ValidationRulesView />);
 
-    fireEvent.click(screen.getByRole('button', { name: /新增/ }));
-    fireEvent.change(screen.getByPlaceholderText('请输入名称'), {
+    fireEvent.click(screen.getByTitle('新增规则'));
+    expect(screen.queryByPlaceholderText('请输入规则ID')).toBeNull();
+    fireEvent.change(screen.getByDisplayValue('新建校验规则'), {
       target: { value: '自定义校验' },
     });
-    openSelectByPlaceholder('请选择类别');
+    openSelectByPlaceholder('请选择规则类别', -1);
     fireEvent.click(screen.getAllByText('字符串校验').at(-1) as HTMLElement);
     openSelectByPlaceholder('请选择字段类型');
     fireEvent.click(screen.getAllByText('字符串').at(-1) as HTMLElement);
@@ -242,38 +264,48 @@ describe('ValidationRulesView', () => {
     fireEvent.change(screen.getByPlaceholderText('请输入说明'), {
       target: { value: '新增测试规则' },
     });
-    fireEvent.click(screen.getByRole('button', { name: /确\s*定/ }));
+    fireEvent.click(screen.getByTitle('保存规则'));
 
     const ruleTable = screen.getByTestId('validation-rule-table');
     expect(within(ruleTable).getByText('自定义校验')).toBeTruthy();
-    expect(within(ruleTable).getByText('新增测试规则')).toBeTruthy();
-    expect(screen.getByText('总共 15 条')).toBeTruthy();
+    expect(screen.getByText('新增测试规则')).toBeTruthy();
   });
 
-  it('edits and deletes a validation rule', () => {
+  it('edits and deletes a validation rule from the right detail panel', () => {
     render(<ValidationRulesView />);
 
-    clickValidationRowAction('email', '编辑规则');
-    fireEvent.change(screen.getByDisplayValue('email'), {
+    fireEvent.click(screen.getAllByText('email')[0].closest('[role="button"]') as HTMLElement);
+    fireEvent.click(screen.getByTitle('编辑规则信息'));
+    fireEvent.change(screen.getAllByDisplayValue('email')[0], {
       target: { value: '邮箱地址' },
     });
-    fireEvent.click(screen.getByRole('button', { name: /确\s*定/ }));
+    fireEvent.click(screen.getByTitle('保存规则'));
 
-    expect(screen.getByText('邮箱地址')).toBeTruthy();
+    expect(screen.getAllByText('邮箱地址').length).toBeGreaterThan(0);
 
-    clickValidationRowAction('邮箱地址', '删除规则');
+    fireEvent.click(screen.getByTitle('删除规则'));
     expect(screen.queryByText('邮箱地址')).toBeNull();
-    expect(screen.getByText('总共 13 条')).toBeTruthy();
+    expect(
+      within(screen.getByTestId('validation-rule-table')).getByText('值不能为空'),
+    ).toBeTruthy();
   });
 
   it('blocks saving a validation rule when required fields are missing', () => {
     render(<ValidationRulesView />);
 
-    fireEvent.click(screen.getByRole('button', { name: /新增/ }));
-    fireEvent.click(screen.getByRole('button', { name: /确\s*定/ }));
+    fireEvent.click(screen.getByTitle('新增规则'));
+    fireEvent.change(screen.getByDisplayValue('新建校验规则'), {
+      target: { value: '' },
+    });
+    fireEvent.click(screen.getByTitle('保存规则'));
 
-    expect(screen.getByText('新增校验规则')).toBeTruthy();
-    expect(screen.queryByText('总共 15 条')).toBeNull();
+    const nameInput = document.querySelector(
+      '.dictionary-validation-detail__name-input',
+    ) as HTMLInputElement;
+    expect(nameInput.value).toBe('');
+    expect(
+      within(screen.getByTestId('validation-rule-table')).queryByText('新建校验规则'),
+    ).toBeNull();
   });
 });
 

@@ -654,268 +654,209 @@
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  padding: 18px 16px 12px;
+  padding: 8px 12px 12px;
 }
 
-.dictionary-validation-toolbar {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  margin-bottom: 20px;
+.dictionary-validation-list .dictionary-catalog-list__filters {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
 }
 
-.dictionary-validation-filter {
-  min-width: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--text-primary);
-  font-size: 13px;
-  white-space: nowrap;
+.dictionary-validation-list__filter-actions {
+  grid-column: 1 / -1;
 }
 
-.dictionary-validation-filter .ant-input,
-.dictionary-validation-filter .ant-select {
-  width: 200px;
-}
-
-.dictionary-validation-toolbar .ant-btn,
-.dictionary-validation-modal .ant-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  border-radius: 6px;
-}
-
-.dictionary-validation-toolbar__create {
-  background: #10b981;
-  border-color: #10b981;
-}
-
-.dictionary-validation-toolbar__create:hover {
-  background: #059669 !important;
-  border-color: #059669 !important;
-}
-
-.dictionary-validation-table {
+.dictionary-validation-list-table {
   flex: 1 1 auto;
   min-height: 0;
-  border: 1px solid var(--border-ide);
-  border-radius: 8px;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  background: var(--bg-panel);
 }
 
-.dictionary-validation-table__head,
-.dictionary-validation-table__row {
+.dictionary-validation-list-table__head,
+.dictionary-validation-list-table__row {
   display: grid;
-  grid-template-columns:
-    52px minmax(130px, 0.75fr) minmax(140px, 0.75fr) 100px minmax(360px, 2fr)
-    minmax(240px, 1.25fr) 74px;
+  grid-template-columns: minmax(120px, 0.85fr) minmax(88px, 0.65fr) minmax(150px, 1fr);
   align-items: center;
+  gap: 8px;
 }
 
-.dictionary-validation-table__head {
+.dictionary-validation-list-table__head {
   flex: 0 0 auto;
-  min-height: 38px;
+  min-height: 32px;
+  padding: 0 10px;
   border-bottom: 1px solid var(--border-ide);
   background: var(--bg-canvas);
-  color: var(--text-primary);
-  font-size: 13px;
-  font-weight: 700;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 650;
 }
 
-.dictionary-validation-table__body {
+.dictionary-validation-list-table__body {
   flex: 1 1 auto;
   min-height: 0;
   overflow: auto;
 }
 
-.dictionary-validation-table__row {
+.dictionary-validation-list-table__row {
+  flex: 0 0 auto;
   min-height: 41px;
   border-bottom: 1px solid var(--border-ide);
-  color: var(--text-primary);
-  font-size: 13px;
+  padding: 0 10px;
+  color: var(--text-secondary);
+  background: transparent;
+  font-size: 12px;
+  cursor: pointer;
 }
 
-.dictionary-validation-table__row:hover {
+.dictionary-validation-list-table__row:hover {
   background: var(--hover-bg);
 }
 
-.dictionary-validation-table__head > span,
-.dictionary-validation-table__row > span {
+.dictionary-validation-list-table__row--selected {
+  color: var(--text-primary);
+  background: var(--primary-bg);
+}
+
+.dictionary-validation-list-table__head > span,
+.dictionary-validation-list-table__row > span {
   min-width: 0;
-  height: 100%;
-  border-right: 1px solid var(--border-ide);
-  padding: 0 8px;
-  display: flex;
-  align-items: center;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.dictionary-validation-table__head > span:last-child,
-.dictionary-validation-table__row > span:last-child {
-  border-right: 0;
-}
-
-.dictionary-validation-pagination {
-  flex: 0 0 auto;
-  min-height: 48px;
-  display: flex;
-  align-items: center;
-  justify-content: flex-end;
-  gap: 10px;
+.dictionary-validation-list-table__name {
   color: var(--text-primary);
-  font-size: 13px;
-}
-
-.dictionary-validation-pagination__button {
-  width: 26px;
-  height: 26px;
-  border: 0;
-  border-radius: 5px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--text-secondary);
-  background: transparent;
-  cursor: pointer;
-}
-
-.dictionary-validation-pagination__button:hover:not(:disabled) {
-  color: var(--primary);
-  background: var(--primary-bg);
-}
-
-.dictionary-validation-pagination__button:disabled {
-  opacity: 0.38;
-  cursor: not-allowed;
-}
-
-.dictionary-validation-pagination__page {
-  min-width: 32px;
-  height: 32px;
-  border: 1px solid var(--primary);
-  border-radius: 6px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--primary);
   font-weight: 650;
 }
 
-.dictionary-validation-modal {
+.dictionary-validation-list-table__category {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dictionary-validation-list-table__category svg {
+  flex: 0 0 auto;
+  color: var(--primary);
+}
+
+.dictionary-validation-detail__content {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 14px;
+}
+
+.dictionary-validation-detail__name-input {
+  width: 180px;
+  font-weight: 650;
+}
+
+.dictionary-validation-detail__block {
+  min-width: 0;
   display: flex;
   flex-direction: column;
-  gap: 16px;
-  padding-top: 4px;
+  gap: 6px;
+  color: var(--text-secondary);
+  font-size: 12px;
 }
 
-.dictionary-validation-modal__grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 24px;
+.dictionary-validation-detail__block > span,
+.dictionary-validation-detail__params-title {
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 18px;
+  font-weight: 650;
 }
 
-.dictionary-validation-modal__field,
-.dictionary-validation-modal__textarea {
-  min-width: 0;
-  display: grid;
-  grid-template-columns: 82px minmax(0, 1fr);
-  align-items: start;
-  gap: 8px;
-  color: var(--text-primary);
-  font-size: 13px;
-}
-
-.dictionary-validation-modal__field {
-  align-items: center;
-}
-
-.dictionary-validation-modal__field > span,
-.dictionary-validation-modal__textarea > span,
-.dictionary-validation-param-section__title > span {
-  text-align: right;
-  line-height: 32px;
-}
-
-.dictionary-validation-modal em,
-.dictionary-validation-param-table em {
+.dictionary-validation-detail em {
   color: #dc2626;
   font-style: normal;
 }
 
-.dictionary-validation-modal .ant-select,
-.dictionary-validation-modal .ant-input,
-.dictionary-validation-modal .ant-input-affix-wrapper {
-  width: 100%;
-}
-
-.dictionary-validation-param-section {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-}
-
-.dictionary-validation-param-section__title {
-  display: grid;
-  grid-template-columns: 82px minmax(0, 1fr);
-  gap: 8px;
-  align-items: center;
-  font-size: 13px;
-}
-
-.dictionary-validation-param-section__title button {
-  width: 24px;
-  height: 24px;
-  border: 0;
-  padding: 0;
+.dictionary-validation-param-table strong {
+  min-height: 24px;
   display: inline-flex;
   align-items: center;
-  justify-content: center;
-  color: #10b981;
-  background: transparent;
-  cursor: pointer;
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 650;
+}
+
+.dictionary-validation-detail__block {
+  margin-top: 14px;
+}
+
+.dictionary-validation-detail__block pre,
+.dictionary-validation-detail__block p {
+  min-height: 42px;
+  margin: 0;
+  border: 1px solid var(--border-ide);
+  border-radius: 6px;
+  padding: 9px 10px;
+  color: var(--text-primary);
+  background: var(--bg-canvas);
+  font-size: 12px;
+  line-height: 18px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.dictionary-validation-detail__params {
+  margin-top: 14px;
+}
+
+.dictionary-validation-detail__params-title {
+  margin-bottom: 6px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .dictionary-validation-param-table {
+  border: 1px solid var(--border-ide);
+  border-radius: 8px;
   display: flex;
   flex-direction: column;
+  overflow: hidden;
 }
 
 .dictionary-validation-param-table__head,
 .dictionary-validation-param-table__row {
   display: grid;
-  grid-template-columns: 82px minmax(180px, 0.8fr) minmax(240px, 1fr) 32px;
+  grid-template-columns: 48px minmax(180px, 1fr) minmax(200px, 1fr) 58px;
   align-items: center;
   gap: 8px;
+  padding: 0 10px;
 }
 
 .dictionary-validation-param-table__head {
-  min-height: 26px;
-  color: var(--text-muted);
+  min-height: 32px;
+  border-bottom: 1px solid var(--border-ide);
+  background: var(--bg-canvas);
+  color: var(--text-secondary);
   font-size: 12px;
+  font-weight: 650;
 }
 
 .dictionary-validation-param-table__row {
-  min-height: 42px;
+  min-height: 40px;
+  border-bottom: 1px solid var(--border-ide);
+  color: var(--text-secondary);
+  font-size: 12px;
 }
 
-.dictionary-validation-param-table__head > span:first-child,
-.dictionary-validation-param-table__row > span:first-child {
-  text-align: right;
+.dictionary-validation-param-table__row:last-child {
+  border-bottom: 0;
 }
 
 .dictionary-validation-param-table__empty {
-  margin-left: 90px;
-  min-height: 34px;
+  min-height: 46px;
   display: flex;
   align-items: center;
+  justify-content: center;
   color: var(--text-muted);
   font-size: 13px;
 }
@@ -928,16 +869,5 @@
 
   .dictionary-split-pane__resizer {
     display: none;
-  }
-
-  .dictionary-validation-toolbar {
-    flex-wrap: wrap;
-  }
-
-  .dictionary-validation-table__head,
-  .dictionary-validation-table__row {
-    grid-template-columns:
-      52px minmax(120px, 0.75fr) minmax(120px, 0.75fr) 96px minmax(260px, 1.5fr)
-      minmax(180px, 1fr) 74px;
   }
 }
