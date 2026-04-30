@@ -96,7 +96,7 @@ function SettingsCard({
     <section className="rounded-lg border border-border-ide/80 bg-bg-panel p-6 shadow-[0_8px_28px_rgba(15,23,42,0.06)]">
       <div className="mb-7 flex items-center gap-3">
         <Icon className="h-6 w-6 text-primary" strokeWidth={2.2} />
-        <h2 className="text-[18px] font-semibold text-text-primary">{title}</h2>
+        <h2 className="text-[12px] font-semibold text-text-primary">{title}</h2>
       </div>
       {children}
     </section>
@@ -121,7 +121,7 @@ function FormRow({
         align === 'center' ? 'items-center' : 'items-start',
       )}
     >
-      <label className="pt-2 text-[15px] font-medium text-text-primary">
+      <label className="pt-2 text-[12px] font-medium text-text-primary">
         {label}
         {required ? <span className="ml-1 text-red-500">*</span> : null}
       </label>
@@ -153,7 +153,7 @@ function TextInput({
         value={value}
         placeholder={placeholder}
         onChange={(event) => onChange?.(event.target.value)}
-        className="h-full min-w-0 flex-1 bg-transparent text-[15px] text-text-primary outline-none placeholder:text-text-muted"
+        className="h-full min-w-0 flex-1 bg-transparent text-[12px] text-text-primary outline-none placeholder:text-text-muted"
       />
       {suffix}
     </div>
@@ -167,8 +167,8 @@ function UploadDropzone({ title, hint }: { title: string; hint: string }) {
       className="flex h-[136px] w-full flex-col items-center justify-center rounded-md border border-dashed border-border-ide bg-bg-panel text-primary transition-colors hover:border-primary/70 hover:bg-primary/5"
     >
       <CloudUpload className="mb-2 h-8 w-8" strokeWidth={2} />
-      <span className="text-[16px] font-semibold">{title}</span>
-      <span className="mt-2 text-[14px] font-normal text-text-muted">{hint}</span>
+      <span className="text-[12px] font-semibold">{title}</span>
+      <span className="mt-2 text-[12px] font-normal text-text-muted">{hint}</span>
     </button>
   );
 }
@@ -180,7 +180,7 @@ function FxButton({ enabled }: { enabled: boolean }) {
       aria-label="编辑脚本表达式"
       disabled={!enabled}
       className={cx(
-        'h-8 w-8 rounded-full border text-[14px] italic transition-colors',
+        'h-8 w-8 rounded-full border text-[12px] italic transition-colors',
         enabled
           ? 'border-primary/40 bg-primary/10 text-primary'
           : 'cursor-not-allowed border-border-ide bg-bg-canvas text-text-muted',
@@ -204,7 +204,7 @@ function ActionButton({
     <button
       type="button"
       className={cx(
-        'flex h-[58px] min-w-[190px] items-center justify-center gap-3 rounded-md border text-[17px] font-semibold transition-colors',
+        'flex h-[58px] min-w-[190px] items-center justify-center gap-3 rounded-md border text-[12px] font-semibold transition-colors',
         ACTION_TONE_CLASS[tone],
       )}
     >
@@ -238,12 +238,12 @@ export function SettingsWorkbenchView() {
   }, [applicationId]);
 
   return (
-    <div className="h-full min-h-0 overflow-auto bg-bg-canvas text-text-primary">
+    <div className="h-full min-h-0 overflow-auto bg-bg-canvas text-[12px] text-text-primary">
       <header className="sticky top-0 z-10 border-b border-border-ide bg-bg-panel/95 backdrop-blur">
         <div className="flex h-[76px] items-center gap-8 px-8">
           <div className="flex items-center gap-4 pr-8">
             <LayoutGrid className="h-9 w-9 text-primary" fill="currentColor" strokeWidth={1.8} />
-            <h1 className="text-[26px] font-semibold tracking-normal text-text-primary">
+            <h1 className="text-[12px] font-semibold tracking-normal text-text-primary">
               应用设置
             </h1>
           </div>
@@ -258,7 +258,7 @@ export function SettingsWorkbenchView() {
                   aria-current={selected ? 'page' : undefined}
                   onClick={() => setActiveTab(tab.id)}
                   className={cx(
-                    'relative h-full min-w-[72px] px-1 text-[16px] font-semibold transition-colors',
+                    'relative h-full min-w-[72px] px-1 text-[12px] font-semibold transition-colors',
                     selected ? 'text-primary' : 'text-text-primary hover:text-primary',
                   )}
                 >
@@ -275,7 +275,7 @@ export function SettingsWorkbenchView() {
 
       <main className="px-10 py-7">
         <div className="mb-7 flex items-center justify-between gap-5">
-          <div className="flex items-center gap-2 text-[14px] font-medium text-text-muted">
+          <div className="flex items-center gap-2 text-[12px] font-medium text-text-muted">
             <Home className="h-5 w-5" />
             <ChevronRight className="h-4 w-4" />
             <span>应用管理</span>
@@ -286,7 +286,7 @@ export function SettingsWorkbenchView() {
           </div>
           <button
             type="button"
-            className="flex h-12 min-w-[128px] items-center justify-center gap-3 rounded-md bg-primary px-6 text-[17px] font-semibold text-white shadow-[0_10px_24px_rgba(37,99,235,0.24)] transition-colors hover:bg-primary/90"
+            className="flex h-12 min-w-[128px] items-center justify-center gap-3 rounded-md bg-primary px-6 text-[12px] font-semibold text-white shadow-[0_10px_24px_rgba(37,99,235,0.24)] transition-colors hover:bg-primary/90"
           >
             <Save className="h-5 w-5" strokeWidth={2.1} />
             保存
@@ -326,7 +326,7 @@ export function SettingsWorkbenchView() {
                         checked={i18nEnabled}
                         onChange={setI18nEnabled}
                       />
-                      <span className="text-[15px] font-medium text-text-muted">
+                      <span className="text-[12px] font-medium text-text-muted">
                         {i18nEnabled ? '已开启' : '已关闭'}
                       </span>
                     </div>
@@ -344,7 +344,7 @@ export function SettingsWorkbenchView() {
                       aria-label="应用描述"
                       value={description}
                       onChange={(event) => setDescription(event.target.value)}
-                      className="h-[136px] w-full resize-none rounded-md border border-border-ide bg-bg-panel px-3 py-3 text-[15px] leading-7 text-text-primary outline-none placeholder:text-text-muted focus:border-primary/70 focus:ring-2 focus:ring-primary/15"
+                      className="h-[136px] w-full resize-none rounded-md border border-border-ide bg-bg-panel px-3 py-3 text-[12px] leading-5 text-text-primary outline-none placeholder:text-text-muted focus:border-primary/70 focus:ring-2 focus:ring-primary/15"
                     />
                   </FormRow>
                 </div>
@@ -375,7 +375,7 @@ export function SettingsWorkbenchView() {
                         checked={limitLogin}
                         onChange={setLimitLogin}
                       />
-                      <span className="text-[14px] text-text-muted">
+                      <span className="text-[12px] text-text-muted">
                         需要显式配置权限的用户才能访问
                       </span>
                     </div>
@@ -387,7 +387,7 @@ export function SettingsWorkbenchView() {
                         checked={disableHeartbeat}
                         onChange={setDisableHeartbeat}
                       />
-                      <span className="text-[14px] text-text-muted">需要刷新页面生效</span>
+                      <span className="text-[12px] text-text-muted">需要刷新页面生效</span>
                     </div>
                   </FormRow>
                   <FormRow label="日志级别" align="center">
@@ -396,7 +396,7 @@ export function SettingsWorkbenchView() {
                         <label
                           key={level.value}
                           className={cx(
-                            'flex cursor-pointer items-center gap-2 text-[15px] font-medium',
+                            'flex cursor-pointer items-center gap-2 text-[12px] font-medium',
                             level.colorClass,
                           )}
                         >
@@ -460,10 +460,10 @@ export function SettingsWorkbenchView() {
               <div className="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-lg bg-primary/10 text-primary">
                 <LayoutGrid className="h-7 w-7" />
               </div>
-              <h2 className="text-[18px] font-semibold text-text-primary">
+              <h2 className="text-[12px] font-semibold text-text-primary">
                 {activeTabLabel}暂未接入
               </h2>
-              <p className="mt-2 text-[14px] text-text-muted">当前版本先完成应用设置基础页还原。</p>
+              <p className="mt-2 text-[12px] text-text-muted">当前版本先完成应用设置基础页还原。</p>
             </div>
           </section>
         )}
