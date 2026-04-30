@@ -241,6 +241,7 @@ public class OptApiInfo implements IOptApiInfo {
         this.setSchemaProps(apiDraft.getSchemaProps());
         this.setTaskType(apiDraft.getTaskType());
         this.setTaskCron(apiDraft.getTaskCron());
+        this.setAsyncRun(apiDraft.isAsyncRun());
         this.setOptStatus(apiDraft.getOptStatus());
         this.setExitWhenError(apiDraft.getExitWhenError());
         this.setBufferFreshPeriod(apiDraft.getBufferFreshPeriod());
