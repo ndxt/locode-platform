@@ -339,7 +339,9 @@ public class HttpServiceOperation implements BizOperation {
                               String url, Map<String, Object> requestParams, Object requestBody){
         //debug模式下，添加put 和 post 的日志
         if(ConstantValue.RUN_TYPE_DEBUG.equals(dataOptContext.getRunType()) ||
-                (ConstantValue.LOGLEVEL_CHECK_DEBUG & dataOptContext.getLogLevel()) != 0){
+                ConstantValue.LOGLEVEL_TYPE_DEBUG == dataOptContext.getLogLevel() ||
+                (ConstantValue.LOGLEVEL_TYPE_INFO == dataOptContext.getLogLevel()
+                        && ConstantValue.LOGLEVEL_TYPE_DEBUG == bizOptNode.getLogLevel()) ) {
             CallApiLogDetail detailLog = BizOptUtil.createLogDetail(bizOptNode, dataOptContext);
             Map<String, Object> paramsMap = CollectionsOpt.createHashMap(
                     "url", UrlOptUtils.appendParamsToUrl(url, requestParams));

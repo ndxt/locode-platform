@@ -138,7 +138,9 @@ public class BizOptFlowImpl implements BizOptFlow {
             //bizModel.getOptResult().setResultObject(returnResult(bizModel, dataOptStep));
             returnResult(bizModel, dataOptStep, dataOptContext);
             //debug 时把返回结果也记录到日志中
-            if ((ConstantValue.LOGLEVEL_CHECK_DEBUG & dataOptContext.getLogLevel()) != 0) {
+            if (ConstantValue.LOGLEVEL_TYPE_DEBUG == dataOptContext.getLogLevel() ||
+                    (ConstantValue.LOGLEVEL_TYPE_INFO == dataOptContext.getLogLevel()
+                            && ConstantValue.LOGLEVEL_TYPE_DEBUG == stepNode.getLogLevel()) ) {
                 CallApiLogDetail detailLog = BizOptUtil.createLogDetail(stepNode, dataOptContext);
                 detailLog.setLogInfo(bizModel.getOptResult().toResponseData().toJSONString());
             }
@@ -263,7 +265,9 @@ public class BizOptFlowImpl implements BizOptFlow {
             Object returnData = stepNode.getParam(varTrains, "returnData");
             HttpReceiveJSON json = HttpReceiveJSON.valueOf(returnData);
             ResponseData response = json.toResponseData();
-            if (response.getCode() >= 400 && (ConstantValue.LOGLEVEL_CHECK_DEBUG & dataOptContext.getLogLevel()) != 0) {
+            if (response.getCode() >= 400 && (ConstantValue.LOGLEVEL_TYPE_DEBUG == dataOptContext.getLogLevel() ||
+                    (ConstantValue.LOGLEVEL_TYPE_INFO == dataOptContext.getLogLevel()
+                            && ConstantValue.LOGLEVEL_TYPE_DEBUG == stepNode.getLogLevel()) ) ) {
                 CallApiLogDetail detailLog = BizOptUtil.createLogDetail(stepNode, dataOptContext);
                 detailLog.setLogInfo(response.toJSONString());
             }
@@ -490,7 +494,9 @@ public class BizOptFlowImpl implements BizOptFlow {
             }
         }
         // 记录日志 debug 模式下的 日志 需要特殊处理的 分散到各个 业务节点中
-        if ( (ConstantValue.LOGLEVEL_CHECK_DEBUG & dataOptContext.getLogLevel()) != 0) {
+        if (ConstantValue.LOGLEVEL_TYPE_DEBUG == dataOptContext.getLogLevel() ||
+                (ConstantValue.LOGLEVEL_TYPE_INFO == dataOptContext.getLogLevel()
+                        && ConstantValue.LOGLEVEL_TYPE_DEBUG == bizOptNode.getLogLevel()) ) {
             CallApiLogDetail detailLog = BizOptUtil.createLogDetail(bizOptNode, dataOptContext);
             Map<String, Object> jsonObject = CollectionsOpt.objectToMap(responseData.getData());
             if (jsonObject != null) {
