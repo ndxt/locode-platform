@@ -2,7 +2,7 @@ import React, { useCallback } from 'react';
 import { useExecutionStore } from '../store/executionStore';
 import { usePageDebugStore } from '../store/pageDebugStore';
 
-import { ArrowDown, ArrowUp, Copy, Trash2, Sparkles } from 'lucide-react';
+import { ArrowDown, ArrowUp, Copy, Trash2, Sparkles, Settings } from 'lucide-react';
 import {
   type CanvasRendererContribution,
   type CanvasRendererMatchContext,
@@ -19,6 +19,7 @@ import {
   type EventAssistNavigateTarget,
   type PagePanelOpenMethodRequest,
   type PluginContext,
+  type WorkbenchViewContribution,
   mergeContributions,
 } from '@shenbi/editor-plugin-api';
 import {
@@ -616,15 +617,21 @@ export function AppShell({
   // Use a generously-sized workspace so the user can pan far in every direction.
   // Height grows dynamically only when content is very tall.
   const pluginContributes = React.useMemo(() => collectPluginContributes(plugins), [plugins]);
+  const builtinWorkbenchViews = React.useMemo<WorkbenchViewContribution[]>(
+    () => [
+      {
+        id: 'settings',
+        label: t('workbench.settings'),
+        icon: Settings,
+        order: 10,
+        render: () => <div className="h-full w-full bg-bg-canvas" />,
+      },
+    ],
+    [t],
+  );
   const workbenchViews = React.useMemo(() => {
-    if (pluginContributes.workbenchViews && pluginContributes.workbenchViews.length > 0) {
-      return pluginContributes.workbenchViews;
-    }
-    const fallbackViews = (plugins ?? []).flatMap(
-      (plugin) => plugin.contributes?.workbenchViews ?? [],
-    );
-    return mergeContributions([], fallbackViews);
-  }, [pluginContributes.workbenchViews, plugins]);
+    return mergeContributions(builtinWorkbenchViews, pluginContributes.workbenchViews);
+  }, [builtinWorkbenchViews, pluginContributes.workbenchViews]);
   const diagnosticProviders = React.useMemo(
     () =>
       mergeContributions(
@@ -1847,6 +1854,13 @@ export function AppShell({
     if (item.target?.type === 'workbenchView') {
       const viewId = item.target.viewId;
       const view = workbenchViews.find((entry) => entry.id === viewId);
+      setActivePrimaryPanelId('');
+      if (showSidebar) {
+        setShowSidebar(false);
+      }
+      if (showFileContextPanel) {
+        setShowFileContextPanel(false);
+      }
       void resolvedPluginContext.commands?.execute('workbench.openView', {
         viewId,
         ...(view?.label ? { label: view.label } : {}),

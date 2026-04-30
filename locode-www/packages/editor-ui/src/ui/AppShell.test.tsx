@@ -628,6 +628,54 @@ describe('AppShell', () => {
     expect(screen.getByText('Page 1')).toBeInTheDocument();
   });
 
+  it('clicking the builtin settings activity item opens a workbench tab and hides the sidebar', async () => {
+    const execute = vi.fn();
+    const adapter: WorkspacePersistenceAdapter = {
+      getJSON: vi.fn().mockResolvedValue(undefined),
+      setJSON: vi.fn().mockResolvedValue(undefined),
+      remove: vi.fn().mockResolvedValue(undefined),
+    };
+
+    render(
+      <AppShell
+        workspaceId="settings-activity-test"
+        persistenceAdapter={adapter}
+        tabs={[createPageTab()]}
+        activeTabId="page-1"
+        pluginContext={{
+          commands: {
+            execute,
+          },
+        }}
+      >
+        <div>Content</div>
+      </AppShell>,
+    );
+
+    expect(document.querySelector('[data-shenbi-shortcut-area="sidebar"]')).not.toBeNull();
+
+    await waitFor(() => {
+      expect(adapter.setJSON).toHaveBeenCalledWith(
+        'settings-activity-test',
+        'layout',
+        'workbench',
+        expect.objectContaining({ showSidebar: true }),
+      );
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+
+    expect(execute).toHaveBeenCalledWith(
+      'workbench.openView',
+      expect.objectContaining({
+        viewId: 'settings',
+      }),
+    );
+    await waitFor(() => {
+      expect(document.querySelector('[data-shenbi-shortcut-area="sidebar"]')).toBeNull();
+    });
+  });
+
   it('卸载时会清理挂载的主题 class', () => {
     const { unmount } = render(
       <AppShell>
