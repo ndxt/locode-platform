@@ -183,26 +183,26 @@ export const developFlowItems = {
     reload: () => void;
     userResult: (rows: AppPageRow[]) => void;
   }): FormItemConfig[] => [
-    { key: 'flowInstId', ...inputItem('实例号') },
-    { key: 'flowOptName', ...inputItem('实例名称') },
-    {
-      key: 'instState',
-      label: '状态',
-      type: 'DictSelect',
-      property: {
-        catalogCode: 'FLOW_INSTANCE_STATE',
-        onChange: reload,
-        style: { width: 180 },
+      { key: 'flowInstId', ...inputItem('实例号') },
+      { key: 'flowOptName', ...inputItem('实例名称') },
+      {
+        key: 'instState',
+        label: '状态',
+        type: 'DictSelect',
+        property: {
+          catalogCode: 'FLOW_INSTANCE_STATE',
+          onChange: reload,
+          style: { width: 180 },
+        },
       },
-    },
-    {
-      key: 'userCode',
-      label: '发起人',
-      type: 'UserSelect',
-      property: { onResult: userResult, onChange: reload, style: { width: 180 } },
-    },
-    buttonItem,
-  ],
+      {
+        key: 'userCode',
+        label: '发起人',
+        type: 'UserSelect',
+        property: { onResult: userResult, onChange: reload, style: { width: 180 } },
+      },
+      buttonItem,
+    ],
   setFlowInstanceItems: [
     { key: 'flowCode', label: '流程代码', readonly: true },
     { key: 'flowName', label: '流程名称', readonly: true },
@@ -234,78 +234,78 @@ export const copyChunkItems = ({ code, name, title }: CopyChunkItemParams): Form
   { key: name, label: `${title}名称`, type: 'Input', validate: true },
 ];
 
-export const settingInfoItems = (uploadOk: UploadOk): FormItemConfig[] => [
-  {
-    key: 'logoFileId',
-    label: 'Logo',
-    type: 'Upload',
-    property: {
-      listType: 'picture-card',
-      libraryId: 'locode',
-      folderPath: 'static',
-      ok: uploadOk,
+export const settingInfoItems = (
+  uploadOk: UploadOk,
+  applicationId = '',
+  loginPageOption: SelectOption[] = [],
+): FormItemConfig[] => [
+    {
+      key: 'logoFileId',
+      label: 'Logo',
+      type: 'Upload',
+      property: {
+        listType: 'picture-card',
+        libraryId: applicationId,
+        folderPath: 'static',
+        ok: uploadOk,
+      },
     },
-  },
-  { key: 'applicationId', label: '应用ID', readonly: true },
-  { key: 'appName', label: '名称', type: 'Input', validate: true },
-  { key: 'topUnit', label: '机构', type: 'UnitSelect', validate: true },
-];
-
-export const settingSetupItems = (loginPageOption: SelectOption[] = []): FormItemConfig[] => [
-  {
-    key: 'logLevel',
-    label: '日志级别',
-    type: 'RadioGroup',
-    property: {
-      options: [
-        { value: '0', label: '默认' },
-        { value: '1', label: 'ERROR' },
-        { value: '3', label: 'INFO' },
-        { value: '7', label: 'DEBUG' },
-      ],
+    { key: 'applicationId', label: '应用ID', readonly: true },
+    { key: 'appName', label: '名称', type: 'Input', validate: true },
+    { key: 'applicationDesc', label: '描述', type: 'Textarea', property: { rows: 3 } },
+    {
+      key: 'logLevel',
+      label: '日志级别',
+      type: 'RadioGroup',
+      property: {
+        options: [
+          { value: '0', label: '默认' },
+          { value: '1', label: 'ERROR' },
+          { value: '3', label: 'INFO' },
+          { value: '7', label: 'DEBUG' },
+        ],
+      },
     },
-  },
-  {
-    key: 'loginPage',
-    label: '登录页',
-    type: 'Select',
-    property: {
-      options: [
-        { value: '', label: '无需登录' },
-        { value: 'default', label: '通用登录页' },
-        ...loginPageOption,
-      ],
+    {
+      key: 'loginPage',
+      label: '登录页',
+      type: 'Select',
+      property: {
+        options: [
+          { value: '', label: '无需登录' },
+          { value: 'default', label: '通用登录页' },
+          ...loginPageOption,
+        ],
+      },
     },
-  },
-  {
-    key: 'powerLimit',
-    label: '限制登录权限',
-    type: 'Switch',
-    attrs: { help: '需要显式配置权限的用户才能访问' },
-  },
-  {
-    key: 'heartbeat',
-    label: '禁用心跳',
-    type: 'Switch',
-    attrs: { help: '需要刷新页面生效' },
-  },
-  {
-    key: 'i18n',
-    label: '国际化',
-    type: 'Select',
-    property: {
-      options: [
-        { value: 'zh_CN', label: '简体中文' },
-        { value: 'zh_TW', label: '繁體中文' },
-        { value: 'en_US', label: 'English' },
-      ],
+    {
+      key: 'powerLimit',
+      label: '限制登录权限',
+      type: 'Switch',
+      attrs: { className: 'ant-form-item-switch', help: '需要显式配置权限的用户才能访问' },
     },
-  },
-  { key: 'useCss', label: '样式脚本', type: 'Switch' },
-  { key: 'useJs', label: 'JS脚本', type: 'Switch' },
-  { key: 'useRoute', label: '路由脚本', type: 'Switch' },
-];
-
+    {
+      key: 'heartbeat',
+      label: '禁用心跳',
+      type: 'Switch',
+      attrs: { className: 'ant-form-item-switch', help: '需要刷新页面生效' },
+    },
+    {
+      key: 'i18n',
+      label: '国际化',
+      type: 'Select',
+      property: {
+        options: [
+          { value: 'zh_CN', label: '简体中文' },
+          { value: 'zh_TW', label: '繁體中文' },
+          { value: 'en_US', label: 'English' },
+        ],
+      },
+    },
+    { key: 'useCss', label: '样式脚本', type: 'Switch' },
+    { key: 'useJs', label: 'JS脚本', type: 'Switch' },
+    { key: 'useRoute', label: '路由脚本', type: 'Switch' },
+  ];
 export const settingItems = {
   reloadDatabaseItems: (reload: () => void): FormItemConfig[] => [
     { key: 'serviceName', ...inputItem() },
@@ -436,16 +436,16 @@ export const toolbarItems = {
     parentFolder,
     uploadOk,
   }: UploadFileItemParams): FormItemConfig[] => [
-    { key: 'appName', label: '应用名称', readonly: true },
-    { key: 'path', label: '当前路径', readonly: true },
-    {
-      key: 'fileId',
-      label: ' ',
-      type: 'Upload',
-      attrs: { colon: false },
-      property: { libraryId: String(libraryId ?? ''), folderPath: parentFolder, ok: uploadOk },
-    },
-  ],
+      { key: 'appName', label: '应用名称', readonly: true },
+      { key: 'path', label: '当前路径', readonly: true },
+      {
+        key: 'fileId',
+        label: ' ',
+        type: 'Upload',
+        attrs: { colon: false },
+        property: { libraryId: String(libraryId ?? ''), folderPath: parentFolder, ok: uploadOk },
+      },
+    ],
   setFolderItems: [
     { key: 'appName', label: '应用名称', readonly: true },
     { key: 'path', label: '当前路径', readonly: true },
@@ -489,3 +489,5 @@ export const recycleItems = {
   reloadDdeItems: [{ key: 'optName', ...inputItem() } as FormItemConfig, buttonItem],
   reloadFlowItems: [{ key: 'flowName', ...inputItem() } as FormItemConfig, buttonItem],
 };
+
+

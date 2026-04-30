@@ -2,6 +2,7 @@ import { checkRule } from '@/utils';
 
 export const retrieveItems = [
   { key: 'loginCode', type: 'Input', validate: true, property: { placeholder: '手机号/邮箱' } },
+  { key: 'verifyCode', type: 'Input', validate: true, property: { placeholder: '验证码' } },
   {
     key: 'newPassword',
     type: 'InputPassword',

@@ -370,7 +370,6 @@ export const appApi = {
   add: (data: ApiParams = {}) => http.post(app, data),
   set: (data: ApiParams = {}) => http.put(app, data),
   chgPM: (data: ApiParams = {}) => http.put(`${app}/chgPM/${value(data, 'applicationId')}`, data),
-  config: (data: ApiParams = {}) => http.put(`${app}/config/${value(data, 'applicationId')}`, data),
   remove: (applicationId = '') => http.delete(`${app}/${applicationId}`),
   listServices: (params: ApiParams = {}) =>
     http.get(`${app}/resources/services/${value(params, 'applicationId')}`, { params }),
@@ -650,3 +649,4 @@ export const flowEngineApi = {
   deleteOrganizeByUnit: (flowInstId = '', roleCode = '', unitCode = '') =>
     http.delete(`${flowEngine}/organize/${flowInstId}/${roleCode}/${unitCode}`),
 };
+

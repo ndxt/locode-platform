@@ -1,4 +1,4 @@
-import { Button, Form as AntForm, Input, message } from 'antd';
+import { Button, Input, message } from 'antd';
 import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { personalApi } from '@/api';
@@ -20,16 +20,12 @@ export default function RetrievePage() {
   const submit = async (): Promise<void> => {
     try {
       setLoading(true);
-      await formRef.current?.validate();
-      if (!formData.verifyCode) {
-        message.error('请输入验证码');
-        return;
-      }
+      const values = await formRef.current?.validate();
       const response = await personalApi.resetPassword({
-        userCode: formData.loginCode,
-        verifyCode: formData.verifyCode,
-        newPassword: formData.newPassword,
-        ...toVerifyPayload(String(formData.loginCode ?? '')),
+        userCode: values?.loginCode,
+        verifyCode: values?.verifyCode,
+        newPassword: values?.newPassword,
+        ...toVerifyPayload(String(values?.loginCode ?? '')),
       });
       const payload = response?.data as { code?: number; message?: string } | undefined;
       if (payload?.code === 0) {
@@ -49,14 +45,10 @@ export default function RetrievePage() {
     <div className="login_bg">
       <div className="login_form_panel">
         <div className="auth_panel_title">找回密码</div>
-        <Form ref={formRef} items={retrieveItems} data={formData} onChange={setFormData} />
-        <AntForm.Item>
+        <Form ref={formRef} items={retrieveItems} data={formData} onChange={setFormData}>
           <Input
+            key="verifyCode"
             placeholder="验证码"
-            value={String(formData.verifyCode ?? '')}
-            onChange={(event) =>
-              setFormData((prev) => ({ ...prev, verifyCode: event.target.value }))
-            }
             suffix={
               <SendVerify
                 verifyType="F"
@@ -65,7 +57,7 @@ export default function RetrievePage() {
               />
             }
           />
-        </AntForm.Item>
+        </Form>
         <div className="auth_actions">
           <Button type="primary" onClick={() => void submit()} loading={loading} block>
             确定
