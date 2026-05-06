@@ -1,11 +1,13 @@
-import type { ColumnSchema, PropValue, SchemaNode } from '@shenbi/schema';
-import {
-  contractPropsToRecord,
-  type ComponentContract,
-  type ContractProp,
-} from '../../../../packages/schema/types/contract.ts';
+import type {
+  ColumnSchema,
+  ComponentContract,
+  ContractProp,
+  PropValue,
+  SchemaNode,
+} from '@shenbi/schema';
 import * as schemaContractsModule from '../../../../packages/schema/contracts/index.ts';
 import { supportedComponents, supportedComponentList, supportedComponentSet } from './component-catalog.ts';
+import { contractPropsToRecord } from './schema-contract-helpers.ts';
 
 export { supportedComponents, supportedComponentList, supportedComponentSet } from './component-catalog.ts';
 

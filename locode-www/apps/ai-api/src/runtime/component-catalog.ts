@@ -1,6 +1,7 @@
 import type { PageType } from '@shenbi/ai-agents';
-import { getContractPropEntries, type ComponentContract } from '@shenbi/schema';
+import type { ComponentContract } from '@shenbi/schema';
 import * as schemaContractsModule from '../../../../packages/schema/contracts/index.ts';
+import { getContractPropEntries } from './schema-contract-helpers.ts';
 
 type ComponentGroupName =
   | 'layout-shell'
