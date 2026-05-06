@@ -94,6 +94,16 @@ function createWorkbenchTab() {
   };
 }
 
+function createSettingsWorkbenchTab() {
+  return {
+    kind: 'workbench' as const,
+    fileId: 'workbench:settings',
+    viewId: 'settings',
+    fileName: 'Settings',
+    isDirty: false,
+  };
+}
+
 function createTestPointerEvent(
   type: string,
   init: {
@@ -500,6 +510,19 @@ describe('AppShell', () => {
     expect(screen.queryByRole('button', { name: 'Run' })).not.toBeInTheDocument();
   });
 
+  it('renders the builtin settings workbench view inside the main workspace area', () => {
+    render(
+      <AppShell tabs={[createSettingsWorkbenchTab()]} activeTabId="workbench:settings">
+        <div>Content</div>
+      </AppShell>,
+    );
+
+    expect(screen.getByRole('heading', { name: '应用设置' })).toBeInTheDocument();
+    expect(screen.getByText('应用基础信息')).toBeInTheDocument();
+    expect(screen.getByText('品牌与外观')).toBeInTheDocument();
+    expect(screen.queryByText('No editor available for this file type')).not.toBeInTheDocument();
+  });
+
   it('shows the workbench toolbar only for workbench views that opt in', () => {
     const plugins = [
       defineEditorPlugin({
@@ -626,6 +649,54 @@ describe('AppShell', () => {
     expect(screen.getByText('Trace Sessions')).toBeInTheDocument();
     expect(execute).not.toHaveBeenCalledWith('workbench.openView', expect.anything());
     expect(screen.getByText('Page 1')).toBeInTheDocument();
+  });
+
+  it('clicking the builtin settings activity item opens a workbench tab and hides the sidebar', async () => {
+    const execute = vi.fn();
+    const adapter: WorkspacePersistenceAdapter = {
+      getJSON: vi.fn().mockResolvedValue(undefined),
+      setJSON: vi.fn().mockResolvedValue(undefined),
+      remove: vi.fn().mockResolvedValue(undefined),
+    };
+
+    render(
+      <AppShell
+        workspaceId="settings-activity-test"
+        persistenceAdapter={adapter}
+        tabs={[createPageTab()]}
+        activeTabId="page-1"
+        pluginContext={{
+          commands: {
+            execute,
+          },
+        }}
+      >
+        <div>Content</div>
+      </AppShell>,
+    );
+
+    expect(document.querySelector('[data-shenbi-shortcut-area="sidebar"]')).not.toBeNull();
+
+    await waitFor(() => {
+      expect(adapter.setJSON).toHaveBeenCalledWith(
+        'settings-activity-test',
+        'layout',
+        'workbench',
+        expect.objectContaining({ showSidebar: true }),
+      );
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+
+    expect(execute).toHaveBeenCalledWith(
+      'workbench.openView',
+      expect.objectContaining({
+        viewId: 'settings',
+      }),
+    );
+    await waitFor(() => {
+      expect(document.querySelector('[data-shenbi-shortcut-area="sidebar"]')).toBeNull();
+    });
   });
 
   it('卸载时会清理挂载的主题 class', () => {
@@ -3479,9 +3550,7 @@ describe('AppShell', () => {
       );
 
       await waitFor(() => {
-        expect(document.querySelector('.canvas-drag-preview')).toHaveTextContent(
-          '放到页面根节点',
-        );
+        expect(document.querySelector('.canvas-drag-preview')).toHaveTextContent('放到页面根节点');
       });
 
       fireEvent(
@@ -3731,9 +3800,7 @@ describe('AppShell', () => {
 
       await waitFor(() => {
         expect(document.querySelector('.canvas-drag-preview')).toHaveTextContent('Button');
-        expect(document.querySelector('.canvas-drag-preview')).toHaveTextContent(
-          '放到页面根节点',
-        );
+        expect(document.querySelector('.canvas-drag-preview')).toHaveTextContent('放到页面根节点');
       });
 
       fireEvent(

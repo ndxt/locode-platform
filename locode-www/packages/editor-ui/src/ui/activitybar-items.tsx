@@ -33,7 +33,7 @@ function createBuiltinActivityItems(): ActivityBarItemContribution[] {
     { id: 'debug', label: i18n.t('workbench.debug', { ns: 'editorUi', defaultValue: '调试' }), icon: BugPlay, order: 40, section: 'main', target: { type: 'action' } },
     { id: 'release', label: i18n.t('workbench.release', { ns: 'editorUi', defaultValue: '发布管理' }), icon: Rocket, order: 45, section: 'main', target: { type: 'action' } },
     { id: 'extensions', label: i18n.t('workbench.extensions', { ns: 'editorUi', defaultValue: '插件' }), icon: Package, order: 50, section: 'main', target: { type: 'action' } },
-    { id: 'settings', label: i18n.t('workbench.settings', { ns: 'editorUi', defaultValue: '设置' }), icon: Settings, order: 10, section: 'bottom', target: { type: 'action' } },
+    { id: 'settings', label: i18n.t('workbench.settings', { ns: 'editorUi', defaultValue: '设置' }), icon: Settings, order: 10, section: 'bottom', target: { type: 'workbenchView', viewId: 'settings' } },
   ];
 }
 

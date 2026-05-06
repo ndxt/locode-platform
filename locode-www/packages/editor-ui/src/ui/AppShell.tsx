@@ -2,7 +2,7 @@ import React, { useCallback } from 'react';
 import { useExecutionStore } from '../store/executionStore';
 import { usePageDebugStore } from '../store/pageDebugStore';
 
-import { ArrowDown, ArrowUp, Copy, Trash2, Sparkles } from 'lucide-react';
+import { ArrowDown, ArrowUp, Copy, Trash2, Sparkles, Settings } from 'lucide-react';
 import {
   type CanvasRendererContribution,
   type CanvasRendererMatchContext,
@@ -19,6 +19,7 @@ import {
   type EventAssistNavigateTarget,
   type PagePanelOpenMethodRequest,
   type PluginContext,
+  type WorkbenchViewContribution,
   mergeContributions,
 } from '@shenbi/editor-plugin-api';
 import {
@@ -40,6 +41,7 @@ import { ContextMenuOverlay, type ContextMenuItem } from './ContextMenuOverlay';
 import { Console } from './Console';
 import { StatusBar } from './StatusBar';
 import { resolvePrimaryPanels, type PrimaryPanelContribution } from './primary-panels';
+import { SettingsWorkbenchView } from './SettingsWorkbenchView';
 import '../styles/editor-ui.css';
 import { useResize } from '../hooks/useResize';
 import { useCanvasDocumentContext } from '../hooks/useCanvasDocumentContext';
@@ -616,15 +618,21 @@ export function AppShell({
   // Use a generously-sized workspace so the user can pan far in every direction.
   // Height grows dynamically only when content is very tall.
   const pluginContributes = React.useMemo(() => collectPluginContributes(plugins), [plugins]);
+  const builtinWorkbenchViews = React.useMemo<WorkbenchViewContribution[]>(
+    () => [
+      {
+        id: 'settings',
+        label: t('workbench.settings'),
+        icon: Settings,
+        order: 10,
+        render: () => <SettingsWorkbenchView />,
+      },
+    ],
+    [t],
+  );
   const workbenchViews = React.useMemo(() => {
-    if (pluginContributes.workbenchViews && pluginContributes.workbenchViews.length > 0) {
-      return pluginContributes.workbenchViews;
-    }
-    const fallbackViews = (plugins ?? []).flatMap(
-      (plugin) => plugin.contributes?.workbenchViews ?? [],
-    );
-    return mergeContributions([], fallbackViews);
-  }, [pluginContributes.workbenchViews, plugins]);
+    return mergeContributions(builtinWorkbenchViews, pluginContributes.workbenchViews);
+  }, [builtinWorkbenchViews, pluginContributes.workbenchViews]);
   const diagnosticProviders = React.useMemo(
     () =>
       mergeContributions(
@@ -718,9 +726,7 @@ export function AppShell({
   const panelDirtyFileIds = React.useMemo(
     () =>
       new Set(
-        (tabs ?? [])
-          .filter((tab) => isFileTabState(tab) && tab.isDirty)
-          .map((tab) => tab.fileId),
+        (tabs ?? []).filter((tab) => isFileTabState(tab) && tab.isDirty).map((tab) => tab.fileId),
       ),
     [tabs],
   );
@@ -761,9 +767,7 @@ export function AppShell({
   const workbenchIconByViewId = React.useMemo(
     () =>
       Object.fromEntries(
-        workbenchViews
-          .filter((view) => Boolean(view.icon))
-          .map((view) => [view.id, view.icon!]),
+        workbenchViews.filter((view) => Boolean(view.icon)).map((view) => [view.id, view.icon!]),
       ),
     [workbenchViews],
   );
@@ -1847,6 +1851,13 @@ export function AppShell({
     if (item.target?.type === 'workbenchView') {
       const viewId = item.target.viewId;
       const view = workbenchViews.find((entry) => entry.id === viewId);
+      setActivePrimaryPanelId('');
+      if (showSidebar) {
+        setShowSidebar(false);
+      }
+      if (showFileContextPanel) {
+        setShowFileContextPanel(false);
+      }
       void resolvedPluginContext.commands?.execute('workbench.openView', {
         viewId,
         ...(view?.label ? { label: view.label } : {}),
@@ -2635,8 +2646,12 @@ export function AppShell({
       },
       editing: {
         ...(inspectorProps?.onPatchProps ? { onPatchProps: inspectorProps.onPatchProps } : {}),
-        ...(inspectorProps?.onPatchChildren ? { onPatchChildren: inspectorProps.onPatchChildren } : {}),
-        ...(inspectorProps?.onPatchColumns ? { onPatchColumns: inspectorProps.onPatchColumns } : {}),
+        ...(inspectorProps?.onPatchChildren
+          ? { onPatchChildren: inspectorProps.onPatchChildren }
+          : {}),
+        ...(inspectorProps?.onPatchColumns
+          ? { onPatchColumns: inspectorProps.onPatchColumns }
+          : {}),
         ...(inspectorProps?.onPatchStyle ? { onPatchStyle: inspectorProps.onPatchStyle } : {}),
         ...(inspectorProps?.onPatchEvents ? { onPatchEvents: inspectorProps.onPatchEvents } : {}),
         ...(inspectorProps?.onPatchEventMeta
