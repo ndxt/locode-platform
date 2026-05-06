@@ -52,7 +52,7 @@ export type LdapDirectoryListPayload = {
 
 export type LoginItemsArgs = {
   loading: boolean;
-  onChangeName: (event: { target?: { value?: string } }) => void;
+  onChangeName: (event: { username?: string }) => void;
   captchaNode: ReactNode;
 };
 
@@ -65,3 +65,4 @@ export type FormItemConfig = Record<string, unknown>;
 export type LoginSetPasswordProps = {
   username?: string;
 };
+

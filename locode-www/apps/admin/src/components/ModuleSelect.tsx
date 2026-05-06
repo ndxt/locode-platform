@@ -1,27 +1,50 @@
+import * as Icons from '@ant-design/icons';
 import { TreeSelect } from 'antd';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ComponentType, type ReactNode } from 'react';
 import { moduleApi } from '@/api';
 import { buildTree, disabledSubs } from '@/utils';
 import type { ModuleSelectProps } from './types';
 
 const EMPTY_DISABLED: unknown[] = [];
 
+type ModuleTreeNode = Record<string, unknown> & {
+  moduleId?: unknown;
+  moduleName?: unknown;
+  iconUri?: unknown;
+  children?: ModuleTreeNode[];
+};
+
 function hasValue(list: unknown[], value: unknown): boolean {
   return list.some((item) => String(item) === String(value));
 }
 
-function findLabel(treeData: Array<Record<string, any>>, value: unknown): string {
+function findNode(treeData: ModuleTreeNode[], value: unknown): ModuleTreeNode | null {
   const stack = [...treeData];
   while (stack.length) {
     const item = stack.shift();
     if (String(item?.moduleId) === String(value)) {
-      return String(item?.moduleName ?? value ?? '');
+      return item ?? null;
     }
     if (Array.isArray(item?.children)) {
       stack.push(...item.children);
     }
   }
-  return String(value ?? '');
+  return null;
+}
+
+function renderModuleLabel(item: ModuleTreeNode | null | undefined): ReactNode {
+  const iconUri = String(item?.iconUri ?? '');
+  const Icon = iconUri
+    ? (Icons as unknown as Record<string, ComponentType<Record<string, unknown>>>)[iconUri]
+    : null;
+  const text = String(item?.moduleName ?? '');
+  if (!Icon) return text;
+  return (
+    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+      <Icon />
+      <span>{text}</span>
+    </span>
+  );
 }
 
 export default function ModuleSelect({
@@ -35,7 +58,7 @@ export default function ModuleSelect({
 }: ModuleSelectProps) {
   const appId = applicationId || String(appInfo.applicationId ?? '');
   const appName = String(appInfo.appName ?? '全部');
-  const [treeData, setTreeData] = useState<Array<Record<string, unknown>>>([]);
+  const [treeData, setTreeData] = useState<ModuleTreeNode[]>([]);
   const disabledKey = useMemo(
     () => disabledOption.map((item) => String(item)).join('\u0001'),
     [disabledOption],
@@ -78,20 +101,21 @@ export default function ModuleSelect({
           }, [])
         : rows.filter((item) => !['A', 'C'].includes(String(item.moduleType)));
 
+      const children = buildTree(filteredRows, { key: 'moduleId', parentKey: 'preModuleId' }) as ModuleTreeNode[];
       setTreeData([
         {
           moduleId: appId,
           moduleName: appName,
           disabled: hasValue(disabledValues, appId),
-          children: buildTree(filteredRows, { key: 'moduleId', parentKey: 'preModuleId' }),
+          children,
         },
       ]);
     });
   }, [appId, appName, disabledKey, useAll]);
 
-  const text = useMemo(() => findLabel(treeData, value), [treeData, value]);
+  const selectedNode = useMemo(() => findNode(treeData, value), [treeData, value]);
 
-  if (readonly) return <span>{text}</span>;
+  if (readonly) return <span>{renderModuleLabel(selectedNode) || String(value ?? '')}</span>;
 
   return (
     <TreeSelect
@@ -99,6 +123,7 @@ export default function ModuleSelect({
       treeDefaultExpandAll
       treeNodeFilterProp="moduleName"
       fieldNames={{ value: 'moduleId', label: 'moduleName' }}
+      treeTitleRender={(nodeData) => renderModuleLabel(nodeData as ModuleTreeNode)}
       styles={{ popup: { root: { minWidth: 300, maxHeight: 300, overflow: 'auto' } } }}
       {...props}
       value={value}

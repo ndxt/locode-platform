@@ -91,8 +91,8 @@ export default function LoginPage() {
       .catch(() => null);
   }, []);
 
-  const onChangeName = (event: { target?: { value?: string } }): void => {
-    const username = String(event?.target?.value ?? '');
+  const onChangeName = (event: { username?: string }): void => {
+    const username = String(event?.username ?? '');
     const saveMe = getCache<SaveMeMap>('saveMe') || {};
     const row = saveMe[username];
     if (row?.pwd) {
@@ -116,11 +116,11 @@ export default function LoginPage() {
     () =>
       mode === 'enterprise'
         ? enterpriseLoginItems({
-            loading,
-            onChangeName,
-            captchaNode: <Captcha ref={captchaRef} />,
-            directoryOptions,
-          })
+          loading,
+          onChangeName,
+          captchaNode: <Captcha ref={captchaRef} />,
+          directoryOptions,
+        })
         : loginItems({ loading, onChangeName, captchaNode: <Captcha ref={captchaRef} /> }),
     [directoryOptions, loading, mode],
   );
@@ -203,3 +203,4 @@ export default function LoginPage() {
     </div>
   );
 }
+

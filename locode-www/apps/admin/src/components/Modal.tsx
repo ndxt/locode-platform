@@ -70,11 +70,11 @@ const Modal = forwardRef<ModalRef, SmartModalProps>(function Modal(
   };
 
   const cancel = async (): Promise<void> => {
-    setOpenState(false);
-    setReading(false);
-    setLoading(false);
     await new Promise<void>((resolve, reject) => {
       window.setTimeout(() => {
+        setOpenState(false);
+        setReading(false);
+        setLoading(false);
         try {
           Promise.resolve(close?.()).then(resolve, reject);
         } catch (error) {
@@ -103,6 +103,13 @@ const Modal = forwardRef<ModalRef, SmartModalProps>(function Modal(
     event.stopPropagation();
   };
 
+
+  const handleCancel = (event?: unknown): void => {
+    const maybeEvent = event as { preventDefault?: () => void; stopPropagation?: () => void } | undefined;
+    maybeEvent?.preventDefault?.();
+    maybeEvent?.stopPropagation?.();
+    void cancel();
+  };
   const renderModal: NonNullable<SmartModalProps['modalRender']> = (node) => {
     const modalNode = modalRender ? modalRender(node) : node;
     return (
@@ -134,7 +141,7 @@ const Modal = forwardRef<ModalRef, SmartModalProps>(function Modal(
         open={openState}
         confirmLoading={loading}
         onOk={() => void ok()}
-        onCancel={() => void cancel()}
+        onCancel={handleCancel}
         modalRender={renderModal}
         {...restProps}
         {...(modalChildren.titleNode ? { title: modalChildren.titleNode } : { title })}
@@ -147,3 +154,5 @@ const Modal = forwardRef<ModalRef, SmartModalProps>(function Modal(
 });
 
 export default Modal;
+
+
