@@ -28,6 +28,7 @@ import {
   type FlowEdgeAddNodePayload,
 } from './FlowCanvasContext';
 import { FlowEdge } from './FlowEdge';
+import { FlowEdgeContextMenu, type FlowEdgeMenuAction } from './FlowEdgeContextMenu';
 import { FlowNodeContextMenu, type FlowNodeMenuAction } from './FlowNodeContextMenu';
 import { FlowNodeView } from './FlowNode';
 import { FlowNodeSelectorPanel } from './FlowNodeSelectorPanel';
@@ -213,6 +214,12 @@ interface FlowNodeContextMenuState {
   position: { x: number; y: number };
 }
 
+interface FlowEdgeContextMenuState {
+  edgeId: string;
+  about: string;
+  position: { x: number; y: number };
+}
+
 export interface FlowCanvasProps {
   nodes: FlowCanvasNode[];
   edges: FlowCanvasEdge[];
@@ -268,6 +275,7 @@ function FlowCanvasInner({
   const [showZoomMenu, setShowZoomMenu] = useState(false);
   const [selectorPanel, setSelectorPanel] = useState<FlowNodeSelectorState | null>(null);
   const [contextMenu, setContextMenu] = useState<FlowNodeContextMenuState | null>(null);
+  const [edgeContextMenu, setEdgeContextMenu] = useState<FlowEdgeContextMenuState | null>(null);
   const zoomMenuRef = useRef<HTMLDivElement>(null);
   const activeTool = externalActiveTool ?? localActiveTool;
   const setActiveTool = onActiveCanvasToolChange ?? setLocalActiveTool;
@@ -665,6 +673,29 @@ function FlowCanvasInner({
     [handleDeleteNode, handleDuplicateNode, onSelectElement],
   );
 
+  const handleDeleteEdge = useCallback(
+    (edgeId: string) => {
+      if (readOnly) {
+        return;
+      }
+      const nextEdges = edgesRef.current.filter((edge) => edge.id !== edgeId);
+      edgesRef.current = nextEdges;
+      onEdgesChange(nextEdges);
+      onSelectElement({ kind: 'document' });
+      emitGraphChange(nodesRef.current, nextEdges);
+    },
+    [emitGraphChange, onEdgesChange, onSelectElement, readOnly],
+  );
+
+  const handleEdgeMenuAction = useCallback(
+    (edgeId: string, action: FlowEdgeMenuAction) => {
+      if (action === 'delete') {
+        handleDeleteEdge(edgeId);
+      }
+    },
+    [handleDeleteEdge],
+  );
+
   const canvasCallbacks = useMemo<FlowCanvasCallbacks>(
     () => ({
       onAddNodeFromEdge: readOnly ? undefined : handleAddNodeFromEdge,
@@ -860,6 +891,7 @@ function FlowCanvasInner({
           onNodeContextMenu={(event, node) => {
             event.preventDefault();
             event.stopPropagation();
+            setEdgeContextMenu(null);
             setSelectorPanel(null);
             setContextMenu({
               nodeId: node.id,
@@ -873,11 +905,28 @@ function FlowCanvasInner({
           }}
           onEdgeClick={(_, edge) => {
             setContextMenu(null);
+            setEdgeContextMenu(null);
+            onSelectElement({ kind: 'edge', id: edge.id });
+          }}
+          onEdgeContextMenu={(event, edge) => {
+            event.preventDefault();
+            event.stopPropagation();
+            setContextMenu(null);
+            setSelectorPanel(null);
+            setEdgeContextMenu({
+              edgeId: edge.id,
+              about: `${edge.source} → ${edge.target}`,
+              position: clampContextMenuPosition({
+                x: event.clientX,
+                y: event.clientY,
+              }),
+            });
             onSelectElement({ kind: 'edge', id: edge.id });
           }}
           onPaneClick={() => {
             setSelectorPanel(null);
             setContextMenu(null);
+            setEdgeContextMenu(null);
             onSelectElement({ kind: 'document' });
           }}
           onNodeDragStop={flushPendingPositionGraph}
@@ -909,6 +958,16 @@ function FlowCanvasInner({
           readOnly={readOnly}
           onAction={handleNodeMenuAction}
           onClose={() => setContextMenu(null)}
+        />
+      ) : null}
+      {edgeContextMenu ? (
+        <FlowEdgeContextMenu
+          edgeId={edgeContextMenu.edgeId}
+          position={edgeContextMenu.position}
+          about={edgeContextMenu.about}
+          readOnly={readOnly}
+          onAction={handleEdgeMenuAction}
+          onClose={() => setEdgeContextMenu(null)}
         />
       ) : null}
       {selectorPanel ? (

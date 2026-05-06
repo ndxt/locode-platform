@@ -126,14 +126,6 @@ const CAN_IGNORE_OPTIONS = [
   { value: 'F', label: '不可以' },
 ];
 
-const ROUTER_TYPE_OPTIONS = [
-  { value: 'D', label: '条件分支' },
-  { value: 'H', label: '并行分支' },
-  { value: 'G', label: '多实例' },
-  { value: 'E', label: '汇聚' },
-  { value: 'R', label: '游离' },
-];
-
 const CONVERGE_TYPE_OPTIONS = [
   { value: 'A', label: '全部完成' },
   { value: 'R', label: '至少完成 X 条路径' },
@@ -360,11 +352,10 @@ export function FlowConfigPanel({
     const multiInstType =
       typeof properties.multiInstType === 'string' ? properties.multiInstType : '';
     const isRouteNode = ROUTE_NODE_TYPES.has(nodeType);
-    const hasNodeRuntimeConfig = !['start', 'end', 'auto'].includes(nodeType);
-    const shouldShowRoleCode = roleType !== 'EN' && roleType !== 'NO';
+    const hasNodeRuntimeConfig = ['commonly', 'child'].includes(nodeType);
+    const shouldShowRoleCode = !['EN', 'NO'].includes(roleType);
     const shouldShowPowerExp = roleType === 'EN';
-    const shouldShowMessageNotice =
-      nodeType === 'commonly' || nodeType === 'auto' || nodeType === 'child';
+    const shouldShowMessageNotice = ['commonly', 'auto', 'child'].includes(nodeType);
 
     return (
       <ConfigShell
@@ -526,7 +517,7 @@ export function FlowConfigPanel({
         ) : null}
 
         {nodeType === 'synchro' ? (
-          <Section title="同步">
+          <Section title="业务设置">
             <SelectField
               label="同步方式"
               value={properties.nodeSyncType}
@@ -536,7 +527,7 @@ export function FlowConfigPanel({
               onChange={(value) => patchNode({ nodeSyncType: value })}
             />
             <Field
-              label="同步参数"
+              label="操作参数"
               value={properties.optParam}
               disabled={disabled}
               textarea
@@ -546,27 +537,26 @@ export function FlowConfigPanel({
         ) : null}
 
         {nodeType === 'child' ? (
-          <Section title="子流程">
+          <Section title="业务设置">
             <Field
-              label="子流程代码"
+              label="子流程"
               value={properties.subFlowCode}
               disabled={disabled}
               error={fieldError('subFlowCode')}
               onChange={(value) => patchNode({ subFlowCode: value })}
             />
+            <Field
+              label="操作参数"
+              value={properties.optParam}
+              disabled={disabled}
+              textarea
+              onChange={(value) => patchNode({ optParam: value })}
+            />
           </Section>
         ) : null}
 
         {isRouteNode ? (
-          <Section title="路由属性">
-            <SelectField
-              label="路由类型"
-              value={properties.routerType}
-              disabled={disabled}
-              options={ROUTER_TYPE_OPTIONS}
-              error={fieldError('routerType')}
-              onChange={(value) => patchNode({ routerType: value })}
-            />
+          <Section title="业务设置">
             {nodeType === 'converge' ? (
               <>
                 <SelectField
@@ -705,7 +695,7 @@ export function FlowConfigPanel({
         ) : null}
 
         {shouldShowMessageNotice ? (
-          <Section title="消息通知">
+          <Section title="消息设置">
             <SelectField
               label="消息通知"
               value={properties.noticeType}
@@ -765,22 +755,22 @@ export function FlowConfigPanel({
             onChange={(value) => patchEdge({ label: value })}
           />
           <Field
+            label="条件表达式"
+            value={properties.transCondition}
+            disabled={disabled}
+            textarea
+            onChange={(value) => patchEdge({ transCondition: value })}
+          />
+          <Field
             label="描述"
             value={properties.nodeDesc}
             disabled={disabled}
             textarea
             onChange={(value) => patchEdge({ nodeDesc: value })}
           />
-          <Field
-            label="流转条件"
-            value={properties.transCondition}
-            disabled={disabled}
-            textarea
-            onChange={(value) => patchEdge({ transCondition: value })}
-          />
         </Section>
 
-        <Section title="运行限制">
+        <Section title="目标节点时间约束">
           <SelectField
             label="期限类别"
             value={properties.limitType}
@@ -793,6 +783,7 @@ export function FlowConfigPanel({
             value={properties.timeLimit}
             disabled={disabled}
             onChange={(value) => patchEdge({ timeLimit: value })}
+            placeholder="如3D4H30M"
           />
           <SelectField
             label="可以忽略运行"

@@ -505,7 +505,7 @@
 }
 
 .flow-config__textarea {
-  min-height: 80px;
+  min-height: 50px;
   padding: 4px 8px;
   resize: vertical;
 }
@@ -661,7 +661,7 @@
 }
 
 .flow-inspector__textarea {
-  min-height: 80px;
+  min-height: 50px;
   padding: 4px 8px;
   line-height: 1.5;
   resize: vertical;
