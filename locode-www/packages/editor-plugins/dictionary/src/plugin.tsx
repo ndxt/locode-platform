@@ -1,7 +1,10 @@
 import { defineEditorPlugin } from '@shenbi/editor-plugin-api';
 import { BookText, Braces, KeyRound, ListChecks } from 'lucide-react';
+import { DictionaryManagementView } from './components/DictionaryManagementView';
 import { DictionarySidebarPanel } from './components/DictionarySidebarPanel';
 import { DictionaryPlaceholderView } from './components/DictionaryPlaceholderView';
+import { PermissionExpressionsView } from './components/PermissionExpressionsView';
+import { ValidationRulesView } from './components/ValidationRulesView';
 import './styles/dictionary.css';
 
 export const dictionaryPlugin = defineEditorPlugin({
@@ -32,39 +35,21 @@ export const dictionaryPlugin = defineEditorPlugin({
         order: 10,
         label: '数据字典',
         icon: BookText,
-        render: () => (
-          <DictionaryPlaceholderView
-            title="数据字典"
-            description="字典分类、字典项和显示文本将在这里维护。"
-            icon={BookText}
-          />
-        ),
+        render: () => <DictionaryManagementView />,
       },
       {
         id: 'dictionary.validation',
         order: 20,
         label: '校验规则',
         icon: ListChecks,
-        render: () => (
-          <DictionaryPlaceholderView
-            title="校验规则"
-            description="字段格式、必填规则和业务校验将在这里维护。"
-            icon={ListChecks}
-          />
-        ),
+        render: () => <ValidationRulesView />,
       },
       {
         id: 'dictionary.permissionExpression',
         order: 30,
         label: '权限表达式',
         icon: KeyRound,
-        render: () => (
-          <DictionaryPlaceholderView
-            title="权限表达式"
-            description="权限判断表达式和访问控制片段将在这里维护。"
-            icon={KeyRound}
-          />
-        ),
+        render: () => <PermissionExpressionsView />,
       },
       {
         id: 'dictionary.constant',

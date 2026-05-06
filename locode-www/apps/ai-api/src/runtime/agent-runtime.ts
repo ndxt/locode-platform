@@ -26,7 +26,7 @@ import {
   type RunRequest,
 } from '@shenbi/ai-agents';
 import type { AgentEvent, ChatRequest, ChatResponse } from '@shenbi/ai-contracts';
-import { DEFAULT_PAGE_ROOT_CONTAINER_ID, type PageSchema, type SchemaNode } from '@shenbi/schema';
+import type { PageSchema, SchemaNode } from '@shenbi/schema';
 import { LLMError } from '../adapters/errors.ts';
 import {
   writeInvalidJsonDump,
@@ -74,6 +74,7 @@ import type { AgentRuntime } from './types.ts';
 
 const defaultMemory = createInMemoryAgentMemoryStore();
 const env = loadEnv();
+const DEFAULT_PAGE_ROOT_CONTAINER_ID = 'root-container';
 type JsonSalvageStrategy =
   | 'balanced_object'
   | 'trimmed_trailing_noise'

@@ -1,6 +1,7 @@
 import type { PageType } from '@shenbi/ai-agents';
-import { getContractPropEntries, type ComponentContract } from '@shenbi/schema';
+import type { ComponentContract } from '@shenbi/schema';
 import * as schemaContractsModule from '../../../../packages/schema/contracts/index.ts';
+import { getContractPropEntries } from './schema-contract-helpers.ts';
 
 type ComponentGroupName =
   | 'layout-shell'
@@ -437,7 +438,6 @@ const legacyZoneTemplates: Record<LegacyZoneType, ZoneTemplate> = {
 
 const builtinContracts =
   (schemaContractsModule as { builtinContracts?: ComponentContract[] }).builtinContracts
-  ?? (schemaContractsModule as { default?: { builtinContracts?: ComponentContract[] } }).default?.builtinContracts
   ?? [];
 
 const builtinContractMap = Object.fromEntries(
