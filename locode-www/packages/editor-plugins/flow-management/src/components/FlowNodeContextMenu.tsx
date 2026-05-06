@@ -36,7 +36,7 @@ export function FlowNodeContextMenu({
   const isStartNode = nodeType === 'start';
   const changeDisabled = Boolean(readOnly || isStartNode);
   const duplicateDisabled = Boolean(readOnly);
-  const deleteDisabled = Boolean(readOnly || isStartNode);
+  const deleteDisabled = Boolean(readOnly);
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {

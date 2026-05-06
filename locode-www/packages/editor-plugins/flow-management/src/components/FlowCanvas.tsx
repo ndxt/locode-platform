@@ -332,11 +332,7 @@ function FlowCanvasInner({
         return;
       }
       const filteredChanges = changes.filter((change) => {
-        if (change.type !== 'remove') {
-          return true;
-        }
-        const node = nodesRef.current.find((item) => item.id === change.id);
-        return node?.data.nodeType !== 'start';
+        return change.type !== 'remove' || Boolean(nodesRef.current.find((item) => item.id === change.id));
       });
       const nextNodes = applyNodeChanges(filteredChanges, nodesRef.current);
       nodesRef.current = nextNodes;
@@ -465,7 +461,7 @@ function FlowCanvasInner({
         return;
       }
       const targetNode = nodesRef.current.find((node) => node.id === nodeId);
-      if (!targetNode || targetNode.data.nodeType === 'start') {
+      if (!targetNode) {
         return;
       }
       const nextNodes = nodesRef.current.filter((node) => node.id !== nodeId);

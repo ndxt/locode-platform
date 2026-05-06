@@ -220,12 +220,25 @@
   flex: 1;
 }
 
+.flow-node__label-wrap {
+  min-width: 0;
+}
+
 .flow-node__label {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 13px;
   font-weight: 650;
+}
+
+.flow-node__label-secondary {
+  overflow: hidden;
+  margin-top: 2px;
+  color: #64748b;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .flow-node__code {
@@ -393,9 +406,18 @@
 }
 
 .flow-config__meta {
+  min-width: 0;
+  border: 1px solid var(--color-border-ide, #dbe3ef);
+  border-radius: 4px;
+  background: var(--color-bg-canvas, #eef3f9);
+  padding: 4px 8px;
   color: var(--color-text-muted, var(--text-muted, #94a3b8));
-  font-size: 12px;
-  line-height: 1.25;
+  font-size: 11px;
+  line-height: 1.3;
+}
+
+.flow-config__meta span {
+  color: var(--color-text-primary, var(--text-primary, #142033));
 }
 
 .flow-config__issues {
@@ -422,13 +444,6 @@
   margin-top: 1px;
 }
 
-.flow-config__group-title {
-  margin-top: 2px;
-  color: var(--color-text-secondary, var(--text-secondary, #64748b));
-  font-size: 12px;
-  font-weight: 650;
-}
-
 .flow-config__section {
   min-width: 0;
 }
@@ -438,27 +453,31 @@
 }
 
 .flow-config__section-title {
-  margin-bottom: 8px;
+  margin-bottom: 6px;
   color: var(--color-text-secondary, var(--text-secondary, #64748b));
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 650;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
 }
 
 .flow-config__section-body {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
 }
 
 .flow-config__field {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
 }
 
 .flow-config__field-label {
   color: var(--color-text-secondary);
   font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
 }
 
 .flow-config__input,
@@ -466,20 +485,28 @@
 .flow-config__select {
   width: 100%;
   border: 1px solid var(--color-border-ide, #dbe3ef);
-  border-radius: 6px;
+  border-radius: 4px;
   background: var(--color-bg-canvas, #eef3f9);
   color: var(--color-text-primary, var(--text-primary, #142033));
   font: inherit;
-  font-size: 13px;
+  font-size: 12px;
+  line-height: 16px;
   outline: none;
-  padding: 7px 8px;
+  box-sizing: border-box;
   transition:
     border-color 0.14s ease,
     box-shadow 0.14s ease;
 }
 
+.flow-config__input,
+.flow-config__select {
+  height: 24px;
+  padding: 0 8px;
+}
+
 .flow-config__textarea {
-  min-height: 86px;
+  min-height: 80px;
+  padding: 4px 8px;
   resize: vertical;
 }
 
@@ -528,17 +555,17 @@
   align-items: center;
   justify-content: flex-start;
   border-bottom: 1px solid var(--color-border-ide, #dbe3ef);
-  padding: 14px 14px 12px;
+  padding: 12px 12px 10px;
 }
 
 .flow-inspector__icon {
   display: flex;
-  width: 28px;
-  height: 28px;
+  width: 24px;
+  height: 24px;
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;
-  border-radius: 6px;
+  border-radius: 4px;
   background: #334155;
 }
 
@@ -546,8 +573,8 @@
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: 2px;
-  margin-left: 10px;
+  gap: 1px;
+  margin-left: 8px;
   margin-right: auto;
 }
 
@@ -574,36 +601,39 @@
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: 6px;
-  padding: 0 14px;
+  gap: 5px;
+  padding: 0 12px;
 }
 
 .flow-inspector__header + .flow-inspector__section {
-  padding-top: 14px;
+  padding-top: 12px;
 }
 
 .flow-inspector__section + .flow-inspector__section {
-  padding-top: 14px;
-  padding-bottom: 14px;
+  padding-top: 12px;
+  padding-bottom: 12px;
 }
 
 .flow-inspector__section-title {
   color: var(--color-text-secondary, var(--text-secondary, #64748b));
   font-size: 11px;
   font-weight: 700;
-  letter-spacing: 0.4px;
+  letter-spacing: 0.3px;
+  text-transform: uppercase;
 }
 
 .flow-inspector__field {
   display: flex;
   min-width: 0;
   flex-direction: column;
-  gap: 6px;
+  gap: 3px;
 }
 
 .flow-inspector__field-label {
   color: var(--color-text-secondary);
   font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 0.3px;
 }
 
 .flow-inspector__input,
@@ -611,21 +641,28 @@
 .flow-inspector__select {
   width: 100%;
   border: 1px solid var(--color-border-ide, #dbe3ef);
-  border-radius: 6px;
+  border-radius: 4px;
   background: var(--color-bg-canvas);
   color: var(--color-text-primary, var(--text-primary, #142033));
   font: inherit;
   font-size: 12px;
+  line-height: 16px;
   outline: none;
-  padding: 7px 10px;
   box-sizing: border-box;
   transition:
     border-color 0.14s ease,
     box-shadow 0.14s ease;
 }
 
+.flow-inspector__input,
+.flow-inspector__select {
+  height: 24px;
+  padding: 0 8px;
+}
+
 .flow-inspector__textarea {
-  min-height: 120px;
+  min-height: 80px;
+  padding: 4px 8px;
   line-height: 1.5;
   resize: vertical;
 }
@@ -941,8 +978,6 @@
   justify-content: center;
   flex-direction: column;
   gap: 8px;
-  border: 1px dashed var(--color-border-ide, #dbe3ef);
-  border-radius: 8px;
   color: var(--color-text-muted, var(--text-muted, #94a3b8));
   font-size: 12px;
   line-height: 1.5;

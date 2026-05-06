@@ -44,6 +44,12 @@ export function FlowNodeView({ data, selected }: NodeProps<FlowCanvasNode>) {
   const definition = FLOW_NODE_DEFINITION_BY_TYPE[data.nodeType];
   const Icon = NODE_ICONS[data.nodeType];
   const nodeCode = data.properties.nodeCode;
+  const customNodeName =
+    typeof data.properties.nodeName === 'string' && data.properties.nodeName.trim()
+      ? data.properties.nodeName.trim()
+      : '';
+  const originalNodeName = definition.label;
+  const showOriginalNodeName = Boolean(customNodeName && customNodeName !== originalNodeName);
   const issues = validateFlowNodeProperties(data.nodeType, data.properties);
 
   return (
@@ -58,7 +64,12 @@ export function FlowNodeView({ data, selected }: NodeProps<FlowCanvasNode>) {
         <Icon size={18} />
       </div>
       <div className="flow-node__text">
-        <div className="flow-node__label">{data.label}</div>
+        <div className="flow-node__label-wrap">
+          <div className="flow-node__label">{customNodeName || data.label}</div>
+          {showOriginalNodeName ? (
+            <div className="flow-node__label-secondary">{originalNodeName}</div>
+          ) : null}
+        </div>
         {typeof nodeCode === 'string' && nodeCode.trim() ? (
           <div className="flow-node__code">{nodeCode}</div>
         ) : null}
