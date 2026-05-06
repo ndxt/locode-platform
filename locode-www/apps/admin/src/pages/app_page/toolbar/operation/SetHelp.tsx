@@ -34,47 +34,53 @@ export default function SetHelp({ row, parent, treeData = [], onOk }: SetHelpPro
     return false;
   };
 
+  const afterOpen = async (read: () => void): Promise<void> => {
+    const nextOptions = cloneTree(treeData);
+    const nextData: Record<string, unknown> = {
+      topUnit: resolveUserInfo(userInfo).topUnit,
+      applicationId: appInfo.applicationId,
+      appName: appInfo.appName,
+      moduleId: searchParams.get('moduleId') || '',
+    };
+
+    if (row) {
+      const response = await helpApi.get(String(row.docId ?? ''));
+      const payload = response?.data as
+        | { code?: number; data?: Record<string, unknown> }
+        | undefined;
+      if (payload?.code === 0 && payload.data) {
+        Object.assign(nextData, payload.data);
+        const flatOptions = flatTree(nextOptions);
+        disabledSubs(flatOptions, {
+          pid: [payload.data.docId],
+          key: 'docId',
+          parentKey: 'parentDocId',
+          cb: (node) => {
+            if (node.docId === payload.data?.docId) node.disabled = true;
+          },
+        });
+        setOptions(buildTree(flatOptions, { key: 'docId', parentKey: 'parentDocId' }));
+      }
+    } else {
+      Object.assign(nextData, { parentDocId: parent?.docId });
+      setOptions(nextOptions);
+    }
+
+    setFormData(nextData);
+    read();
+  };
+
+  const handleClose = (): void => {
+    formRef.current?.reset();
+  };
+
   return (
     <Modal
       title={`${row ? '修改' : '新建'}文档`}
       width={450}
-      after={async (read) => {
-        const nextOptions = cloneTree(treeData);
-        const nextData: Record<string, unknown> = {
-          topUnit: resolveUserInfo(userInfo).topUnit,
-          applicationId: appInfo.applicationId,
-          appName: appInfo.appName,
-          moduleId: searchParams.get('moduleId') || '',
-        };
-
-        if (row) {
-          const response = await helpApi.get(String(row.docId ?? ''));
-          const payload = response?.data as
-            | { code?: number; data?: Record<string, unknown> }
-            | undefined;
-          if (payload?.code === 0 && payload.data) {
-            Object.assign(nextData, payload.data);
-            const flatOptions = flatTree(nextOptions);
-            disabledSubs(flatOptions, {
-              pid: [payload.data.docId],
-              key: 'docId',
-              parentKey: 'parentDocId',
-              cb: (node) => {
-                if (node.docId === payload.data?.docId) node.disabled = true;
-              },
-            });
-            setOptions(buildTree(flatOptions, { key: 'docId', parentKey: 'parentDocId' }));
-          }
-        } else {
-          Object.assign(nextData, { parentDocId: parent?.docId });
-          setOptions(nextOptions);
-        }
-
-        setFormData(nextData);
-        read();
-      }}
+      after={afterOpen}
       submit={submit}
-      close={() => formRef.current?.reset()}
+      close={handleClose}
     >
       {row ? (
         <EditOutlined key="trigger" className="blue" />

@@ -32,18 +32,22 @@ export default function RemoveApp() {
     }
   };
 
+  const afterOpen = (read: () => void): void => {
+    setFormData({ appNameConf: appInfo.appName });
+    read();
+  };
+
+  const handleClose = (): void => {
+  setLoading(false);
+  formRef.current?.reset();
+  };
+
   return (
     <Modal
       title="删除应用"
       width={400}
-      after={(read) => {
-        setFormData({ appNameConf: appInfo.appName });
-        read();
-      }}
-      close={() => {
-        setLoading(false);
-        formRef.current?.reset();
-      }}
+      after={afterOpen}
+      close={handleClose}
       submit={submit}
     >
       <Button key="trigger" danger>

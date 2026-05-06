@@ -38,22 +38,26 @@ export default function SetPassword({ row, onOk }: SetPasswordProps) {
     }
   };
 
+  const afterOpen = (read: () => void): void => {
+    setFormData({
+      userName: row.userName,
+      loginName: row.loginName,
+      newPassword: getRandomString(),
+    });
+    read();
+  };
+
+  const handleClose = (): void => {
+  setLoading(false);
+  formRef.current?.reset();
+  };
+
   return (
     <Modal
       title="重置密码"
       width={300}
-      after={(read) => {
-        setFormData({
-          userName: row.userName,
-          loginName: row.loginName,
-          newPassword: getRandomString(),
-        });
-        read();
-      }}
-      close={() => {
-        setLoading(false);
-        formRef.current?.reset();
-      }}
+      after={afterOpen}
+      close={handleClose}
       submit={submit}
     >
       <Tooltip key="trigger" title="重置密码" placement="right">

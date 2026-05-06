@@ -66,15 +66,17 @@ export default function SetUnitUser({
     }
   };
 
+  const handleClose = async (): Promise<void> => {
+  setLoading(false);
+  formRef.current?.reset();
+  };
+
   return (
     <Modal
       title={`${row ? '修改' : '新建'}机构用户`}
       before={beforeOpen}
       submit={submit}
-      close={async () => {
-        setLoading(false);
-        formRef.current?.reset();
-      }}
+      close={handleClose}
     >
       {row ? (
         <span key="trigger" style={{ marginRight: 8 }}>

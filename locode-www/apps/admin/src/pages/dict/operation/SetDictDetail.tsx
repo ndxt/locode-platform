@@ -51,15 +51,17 @@ export default function SetDictDetail({
       </span>
     );
 
+  const handleClose = (): void => {
+  formRef.current?.reset();
+  };
+
   return (
     <Modal
       title={`${row ? '修改' : '新建'}字典明细`}
       width={600}
       before={beforeOpen}
       submit={submit}
-      close={() => {
-        formRef.current?.reset();
-      }}
+      close={handleClose}
     >
       {trigger}
       <Form

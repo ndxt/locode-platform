@@ -38,25 +38,29 @@ export default function SetFieldData({ parent, fieldOptions = [], row, onOk }: S
     return false;
   };
 
+  const afterOpen = (read: () => void): void => {
+    const { serviceId, tableId, tableName, tableLabelName } = parent ?? {};
+    setFormData({
+      serviceId,
+      tableId,
+      tableLabel: `${tableName ?? ''}（${tableLabelName ?? ''}）`,
+      ...(row ?? {}),
+    });
+    read();
+  };
+
+  const handleClose = (): void => {
+  formRef.current?.reset();
+  setLoading(false);
+  };
+
   return (
     <Modal
       title={`${row ? '修改' : '新建'}字段数据`}
       width={600}
-      after={(read) => {
-        const { serviceId, tableId, tableName, tableLabelName } = parent ?? {};
-        setFormData({
-          serviceId,
-          tableId,
-          tableLabel: `${tableName ?? ''}（${tableLabelName ?? ''}）`,
-          ...(row ?? {}),
-        });
-        read();
-      }}
+      after={afterOpen}
       submit={submit}
-      close={() => {
-        formRef.current?.reset();
-        setLoading(false);
-      }}
+      close={handleClose}
     >
       {row ? (
         <EditOutlined key="trigger" className="blue" />

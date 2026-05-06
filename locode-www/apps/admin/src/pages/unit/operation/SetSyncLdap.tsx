@@ -52,16 +52,18 @@ export default function SetSyncLdap({ topUnit, row, onOk }: SetSyncLdapProps) {
     }
   };
 
+  const handleClose = async (): Promise<void> => {
+  setLoading(false);
+  formRef.current?.reset();
+  };
+
   return (
     <Modal
       title={`${row ? '修改' : '新建'}同步目录`}
       width={700}
       before={beforeOpen}
       submit={submit}
-      close={async () => {
-        setLoading(false);
-        formRef.current?.reset();
-      }}
+      close={handleClose}
     >
       {row ? (
         <span key="trigger" style={{ marginRight: 8 }}>

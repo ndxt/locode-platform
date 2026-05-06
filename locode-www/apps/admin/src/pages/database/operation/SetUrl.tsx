@@ -43,8 +43,12 @@ export default function SetUrl({ onOk }: SetUrlProps) {
     return true;
   };
 
+  const handleClose = (): void => {
+    formRef.current?.reset();
+  };
+
   return (
-    <Modal title="配置URL" width={400} submit={submit} close={() => formRef.current?.reset()}>
+    <Modal title="配置URL" width={400} submit={submit} close={handleClose}>
       <span key="trigger" className="blue">
         配置URL
       </span>

@@ -20,15 +20,17 @@ export default function SetAppoint({ type, value = [], onOk }: SetAppointProps) 
     return true;
   };
 
+  const handleClose = (): void => {
+  formRef.current?.reset();
+  };
+
   return (
     <Modal
       title={`指定（${appointTitle[type]}）权限表达式`}
       width={600}
       after={afterOpen}
       submit={submit}
-      close={() => {
-        formRef.current?.reset();
-      }}
+      close={handleClose}
     >
       <Button key="trigger" className="blue">
         指定{appointTitle[type]}

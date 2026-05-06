@@ -35,39 +35,45 @@ export default function SetRole({ row, app, onOk }: SetRoleProps) {
     return false;
   };
 
+  const afterOpen = async (read: () => void): Promise<void> => {
+    const response = await appApi.list({ topUnit });
+    const payload = response?.data as
+      | {
+          code?: number;
+          data?: { objList?: Array<{ applicationId: string; appName: string }> };
+        }
+      | undefined;
+    setOptions([
+      { applicationId: 'GD', appName: '租户角色' },
+      ...(payload?.code === 0 ? (payload.data?.objList ?? []) : []),
+    ]);
+    if (row?.roleCode) {
+      const roleResponse = await powerApi.getRole({ topUnit, roleCode: row.roleCode });
+      const rolePayload = roleResponse?.data as { code?: number; data?: RoleRow } | undefined;
+      setFormData(rolePayload?.code === 0 && rolePayload.data ? rolePayload.data : row);
+    } else if (app) {
+      setFormData({
+        topUnit,
+        isValid: 'T',
+        applicationId: String(app.applicationId ?? ''),
+        appName: String(app.appName ?? ''),
+      });
+    } else {
+      setFormData({ topUnit, isValid: 'T', applicationId: 'GD' });
+    }
+    read();
+  };
+
+  const handleClose = (): void => {
+    formRef.current?.reset();
+  };
+
   return (
     <Modal
       title={`${row ? '修改' : '新建'}角色`}
       width={400}
-      after={async (read) => {
-        const response = await appApi.list({ topUnit });
-        const payload = response?.data as
-          | {
-              code?: number;
-              data?: { objList?: Array<{ applicationId: string; appName: string }> };
-            }
-          | undefined;
-        setOptions([
-          { applicationId: 'GD', appName: '租户角色' },
-          ...(payload?.code === 0 ? (payload.data?.objList ?? []) : []),
-        ]);
-        if (row?.roleCode) {
-          const roleResponse = await powerApi.getRole({ topUnit, roleCode: row.roleCode });
-          const rolePayload = roleResponse?.data as { code?: number; data?: RoleRow } | undefined;
-          setFormData(rolePayload?.code === 0 && rolePayload.data ? rolePayload.data : row);
-        } else if (app) {
-          setFormData({
-            topUnit,
-            isValid: 'T',
-            applicationId: String(app.applicationId ?? ''),
-            appName: String(app.appName ?? ''),
-          });
-        } else {
-          setFormData({ topUnit, isValid: 'T', applicationId: 'GD' });
-        }
-        read();
-      }}
-      close={() => formRef.current?.reset()}
+      after={afterOpen}
+      close={handleClose}
       submit={submit}
     >
       {row ? (

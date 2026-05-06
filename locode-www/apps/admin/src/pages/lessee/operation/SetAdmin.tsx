@@ -39,34 +39,42 @@ export default function SetAdmin({ tenant, row, admins, onOk }: SetAdminProps) {
     return false;
   };
 
+  const afterOpen = (read: () => void): void => {
+    if (row) {
+      setFormData({
+        ...row,
+        authParams:
+          typeof row.authParams === 'string' && row.authParams
+            ? row.authParams.split(',')
+            : Array.isArray(row.authParams)
+              ? row.authParams
+              : [],
+      });
+    } else {
+      setFormData({ topUnit: tenant.topUnit, tenantName: tenant.tenantName, authParams: [] });
+    }
+    read();
+  };
+
+  const beforeOpen = (): boolean => {
+    if (!tenant?.topUnit) {
+      message.warning('租户信息不存在');
+      return false;
+    }
+    return true;
+  };
+
+  const handleClose = (): void => {
+    formRef.current?.reset();
+  };
+
   return (
     <Modal
       title={`${isEdit ? '修改' : '新建'}管理员`}
       width={400}
-      before={() => {
-        if (!tenant?.topUnit) {
-          message.warning('租户信息不存在');
-          return false;
-        }
-        return true;
-      }}
-      after={(read) => {
-        if (row) {
-          setFormData({
-            ...row,
-            authParams:
-              typeof row.authParams === 'string' && row.authParams
-                ? row.authParams.split(',')
-                : Array.isArray(row.authParams)
-                  ? row.authParams
-                  : [],
-          });
-        } else {
-          setFormData({ topUnit: tenant.topUnit, tenantName: tenant.tenantName, authParams: [] });
-        }
-        read();
-      }}
-      close={() => formRef.current?.reset()}
+      before={beforeOpen}
+      after={afterOpen}
+      close={handleClose}
       submit={submit}
     >
       {isEdit ? (
@@ -86,3 +94,4 @@ export default function SetAdmin({ tenant, row, admins, onOk }: SetAdminProps) {
     </Modal>
   );
 }
+

@@ -55,6 +55,10 @@ const Modal = forwardRef<ModalRef, SmartModalProps>(function Modal(
     return { body, footerNode, titleNode, trigger };
   }, [children]);
 
+  const read = (): void => {
+    window.setTimeout(() => setReading(true));
+  };
+
   const open = async (): Promise<void> => {
     const passed = (await before?.()) ?? true;
     if (!passed) return;
@@ -63,9 +67,9 @@ const Modal = forwardRef<ModalRef, SmartModalProps>(function Modal(
     setReading(false);
 
     if (after) {
-      await after(() => setReading(true));
+      await after(read);
     } else {
-      setReading(true);
+      read();
     }
   };
 
@@ -154,5 +158,6 @@ const Modal = forwardRef<ModalRef, SmartModalProps>(function Modal(
 });
 
 export default Modal;
+
 
 

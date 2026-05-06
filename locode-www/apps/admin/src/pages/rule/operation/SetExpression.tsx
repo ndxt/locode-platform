@@ -27,15 +27,17 @@ export default function SetExpression({
 
   if (readonly) return <span>{value}</span>;
 
+  const afterOpen = (read: () => void): void => {
+    setFormula(value || '');
+    read();
+  };
+
   return (
     <Modal
       title="规则表达式"
       width={800}
       styles={{ body: { display: 'flex', minHeight: 400, maxHeight: 600 } }}
-      after={(read) => {
-        setFormula(value || '');
-        read();
-      }}
+      after={afterOpen}
       submit={() => {
         onChange?.(formula);
         return true;

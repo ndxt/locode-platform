@@ -35,15 +35,22 @@ export default function SetMobile({ applicationId, onOk }: SetMobileProps) {
     setFormData((prev) => ({ ...prev, apkFileId: String(file.fileId ?? '') }));
   };
 
+  const afterOpen = (read: () => void): void => {
+    setFormData({ applicationId, apkType: 'Android' });
+    read();
+  };
+
+  const handleClose = (): void => {
+  setFormData({ applicationId, apkType: 'Android' });
+  formRef.current?.reset();
+  };
+
   return (
     <Modal
       title="新建版本"
       width={400}
-      after={(read) => {
-        setFormData((prev) => ({ ...prev, applicationId, apkType: prev.apkType || 'Android' }));
-        read();
-      }}
-      close={() => formRef.current?.reset()}
+      after={afterOpen}
+      close={handleClose}
       submit={submit}
     >
       <Button key="trigger" className="green">
@@ -60,3 +67,6 @@ export default function SetMobile({ applicationId, onOk }: SetMobileProps) {
     </Modal>
   );
 }
+
+
+

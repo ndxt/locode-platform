@@ -41,24 +41,28 @@ export default function CheckUser({ row, onOk }: CheckUserProps) {
     }
   };
 
+  const afterOpen = (read: () => void): void => {
+    setFormData({
+      isAccept: true,
+      topUnit,
+      userCode: row.userCode,
+      userName: row.userName,
+      unitCode: row.unitCode,
+    });
+    read();
+  };
+
+  const handleClose = (): void => {
+  setLoading(false);
+  formRef.current?.reset();
+  };
+
   return (
     <Modal
       title="审核用户"
       width={300}
-      after={(read) => {
-        setFormData({
-          isAccept: true,
-          topUnit,
-          userCode: row.userCode,
-          userName: row.userName,
-          unitCode: row.unitCode,
-        });
-        read();
-      }}
-      close={() => {
-        setLoading(false);
-        formRef.current?.reset();
-      }}
+      after={afterOpen}
+      close={handleClose}
       submit={submit}
     >
       <Tooltip key="trigger" title="审核加入" placement="right">

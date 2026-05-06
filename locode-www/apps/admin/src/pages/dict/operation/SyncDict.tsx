@@ -126,20 +126,24 @@ export default function SyncDict({ parent, onOk }: SyncDictProps) {
     }
   };
 
+  const afterOpen = (read: () => void): void => {
+    setFormData({ order: 'asc' });
+    setTableOptions([]);
+    setKeyOptions([]);
+    read();
+  };
+
+  const handleClose = (): void => {
+  formRef.current?.reset();
+  setLoading(false);
+  };
+
   return (
     <Modal
       title="同步数据字典"
-      after={(read) => {
-        setFormData({ order: 'asc' });
-        setTableOptions([]);
-        setKeyOptions([]);
-        read();
-      }}
+      after={afterOpen}
       submit={submit}
-      close={() => {
-        formRef.current?.reset();
-        setLoading(false);
-      }}
+      close={handleClose}
     >
       <Button key="trigger" className="orange">
         同步

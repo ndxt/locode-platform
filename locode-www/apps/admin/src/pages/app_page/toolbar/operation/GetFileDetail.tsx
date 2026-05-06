@@ -17,24 +17,26 @@ export default function GetFileDetail({ row, path = [] }: GetFileDetailProps) {
   const [info, setInfo] = useState<Record<string, unknown>>({});
   const state = fileState[String(info.fileState ?? 'N')] ?? fileState.N!;
 
+  const afterOpen = async (read: () => void): Promise<void> => {
+    const response = await fileApi.get(String(row.fileId ?? ''));
+    const payload = response?.data as
+      | { code?: number; data?: Record<string, unknown> }
+      | undefined;
+    if (payload?.code === 0) {
+      setInfo({
+        ...(payload.data ?? {}),
+        path: path.map((item) => item.folderName).join(' / '),
+      });
+    }
+    read();
+  };
+
   return (
     <Modal
       title="文件详情"
       width={750}
       footer={false}
-      after={async (read) => {
-        const response = await fileApi.get(String(row.fileId ?? ''));
-        const payload = response?.data as
-          | { code?: number; data?: Record<string, unknown> }
-          | undefined;
-        if (payload?.code === 0) {
-          setInfo({
-            ...(payload.data ?? {}),
-            path: path.map((item) => item.folderName).join(' / '),
-          });
-        }
-        read();
-      }}
+      after={afterOpen}
     >
       <span key="trigger">详情</span>
       <Descriptions

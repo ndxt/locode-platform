@@ -33,35 +33,41 @@ export default function SetRollback({ database, onOk }: SetRollbackProps) {
     return false;
   };
 
+  const afterOpen = async (read: () => void): Promise<void> => {
+    setFormData({
+      serviceId: database.serviceId,
+      serviceName: database.serviceName,
+      tableMode: '1',
+      tableType: 'T',
+      tables: [],
+    });
+    const response = await metaApi.queryTable(String(database.serviceId ?? ''));
+    const payload = response?.data as
+      | { code?: number; data?: Array<Record<string, unknown>> }
+      | undefined;
+    if (payload?.code === 0 && payload.data) {
+      setTableOptions(
+        payload.data.map((item) => ({
+          ...item,
+          value: item.tableName,
+          label: `${String(item.tableName ?? '')}（${String(item.tableLabelName ?? '')}）`,
+        })),
+      );
+    }
+    read();
+  };
+
+  const handleClose = (): void => {
+    formRef.current?.reset();
+  };
+
   return (
     <Modal
       title="反向工程"
       width={600}
-      after={async (read) => {
-        setFormData({
-          serviceId: database.serviceId,
-          serviceName: database.serviceName,
-          tableMode: '1',
-          tableType: 'T',
-          tables: [],
-        });
-        const response = await metaApi.queryTable(String(database.serviceId ?? ''));
-        const payload = response?.data as
-          | { code?: number; data?: Array<Record<string, unknown>> }
-          | undefined;
-        if (payload?.code === 0 && payload.data) {
-          setTableOptions(
-            payload.data.map((item) => ({
-              ...item,
-              value: item.tableName,
-              label: `${String(item.tableName ?? '')}（${String(item.tableLabelName ?? '')}）`,
-            })),
-          );
-        }
-        read();
-      }}
+      after={afterOpen}
       submit={submit}
-      close={() => formRef.current?.reset()}
+      close={handleClose}
     >
       <Button key="trigger" className="orange" style={{ marginLeft: 5 }}>
         反向工程

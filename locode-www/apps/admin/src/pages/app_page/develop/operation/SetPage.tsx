@@ -37,36 +37,40 @@ export default function SetPage({ row, onOk }: SetPageProps) {
     }
   };
 
+  const afterOpen = async (read: () => void): Promise<void> => {
+    const base = {
+      topUnit,
+      applicationId: appInfo.applicationId,
+      appName: appInfo.appName,
+      moduleId,
+    };
+    if (row?.pageId) {
+      const response = await pageApi.get(String(row.pageId));
+      const payload = response?.data as
+        | { code?: number; data?: Record<string, unknown> }
+        | undefined;
+      setFormData(
+        payload?.code === 0 && payload.data
+          ? { ...base, ...payload.data }
+          : { ...base, ...row },
+      );
+    } else {
+      setFormData(base);
+    }
+    read();
+  };
+
+  const handleClose = (): void => {
+  setLoading(false);
+  formRef.current?.reset();
+  };
+
   return (
     <Modal
       title={`${row ? '修改' : '新建'}页面`}
       width={450}
-      after={async (read) => {
-        const base = {
-          topUnit,
-          applicationId: appInfo.applicationId,
-          appName: appInfo.appName,
-          moduleId,
-        };
-        if (row?.pageId) {
-          const response = await pageApi.get(String(row.pageId));
-          const payload = response?.data as
-            | { code?: number; data?: Record<string, unknown> }
-            | undefined;
-          setFormData(
-            payload?.code === 0 && payload.data
-              ? { ...base, ...payload.data }
-              : { ...base, ...row },
-          );
-        } else {
-          setFormData(base);
-        }
-        read();
-      }}
-      close={() => {
-        setLoading(false);
-        formRef.current?.reset();
-      }}
+      after={afterOpen}
+      close={handleClose}
       submit={submit}
     >
       {row ? (

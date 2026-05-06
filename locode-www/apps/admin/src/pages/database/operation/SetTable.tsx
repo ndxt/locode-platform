@@ -35,27 +35,31 @@ export default function SetTable({ serviceId = '', row, onOk }: SetTableProps) {
     }
   };
 
+  const afterOpen = async (read: () => void): Promise<void> => {
+    if (row?.tableId) {
+      const response = await tableApi.get(String(row.tableId));
+      const payload = response?.data as
+        | { code?: number; data?: Record<string, unknown> }
+        | undefined;
+      setFormData(payload?.code === 0 && payload.data ? payload.data : row);
+    } else {
+      setFormData({ serviceId });
+    }
+    read();
+  };
+
+  const handleClose = (): void => {
+  resetTableRef.current?.Form?.()?.resetFields();
+  setLoading(false);
+  };
+
   return (
     <Modal
       title={`${row ? '重构' : '新建'}表`}
       wrapClassName="full-modal"
-      after={async (read) => {
-        if (row?.tableId) {
-          const response = await tableApi.get(String(row.tableId));
-          const payload = response?.data as
-            | { code?: number; data?: Record<string, unknown> }
-            | undefined;
-          setFormData(payload?.code === 0 && payload.data ? payload.data : row);
-        } else {
-          setFormData({ serviceId });
-        }
-        read();
-      }}
+      after={afterOpen}
       submit={submit}
-      close={() => {
-        resetTableRef.current?.Form?.()?.resetFields();
-        setLoading(false);
-      }}
+      close={handleClose}
     >
       {row ? (
         <Tooltip key="trigger" title="重构" placement="left">

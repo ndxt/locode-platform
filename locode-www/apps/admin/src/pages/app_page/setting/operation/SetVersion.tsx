@@ -37,18 +37,22 @@ export default function SetVersion({ onOk }: SetVersionProps) {
     }
   };
 
+  const afterOpen = (read: () => void): void => {
+    setFormData({ ...appInfo, versionType: 'D' });
+    read();
+  };
+
+  const handleClose = (): void => {
+  setLoading(false);
+  formRef.current?.reset();
+  };
+
   return (
     <Modal
       title="新建版本"
       width={400}
-      after={(read) => {
-        setFormData({ ...appInfo, versionType: 'D' });
-        read();
-      }}
-      close={() => {
-        setLoading(false);
-        formRef.current?.reset();
-      }}
+      after={afterOpen}
+      close={handleClose}
       submit={submit}
     >
       <Button key="trigger" className="green">

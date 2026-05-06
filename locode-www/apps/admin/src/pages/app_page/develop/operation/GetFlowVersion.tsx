@@ -27,17 +27,19 @@ export default function GetFlowVersion({ row }: GetFlowVersionProps) {
     [dict.FLOW_STATE],
   );
 
+  const afterOpen = (read: () => void): void => {
+    read();
+    window.setTimeout(() => {
+      void tableRef.current?.reload({ flowCode: row.flowCode });
+    });
+  };
+
   return (
     <Modal
       title={`流程（${String(row.flowName ?? '')}）版本`}
       width={700}
       footer={null}
-      after={(read) => {
-        read();
-        window.setTimeout(() => {
-          void tableRef.current?.reload({ flowCode: row.flowCode });
-        });
-      }}
+      after={afterOpen}
     >
       <Tooltip key="trigger" title="版本">
         <ProfileOutlined className="orange" />

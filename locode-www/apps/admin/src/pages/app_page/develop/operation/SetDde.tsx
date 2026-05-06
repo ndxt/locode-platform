@@ -37,39 +37,43 @@ export default function SetDde({ row, onOk }: SetDdeProps) {
     }
   };
 
+  const afterOpen = async (read: () => void): Promise<void> => {
+    const base = {
+      topUnit,
+      applicationId: appInfo.applicationId,
+      appName: appInfo.appName,
+      moduleId,
+      taskType: 'G',
+      logLevel: 3,
+      asyncRun: false,
+    };
+    if (row?.optApiId) {
+      const response = await ddeApi.get(String(row.optApiId));
+      const payload = response?.data as
+        | { code?: number; data?: Record<string, unknown> }
+        | undefined;
+      setFormData(
+        payload?.code === 0 && payload.data
+          ? { ...base, ...payload.data }
+          : { ...base, ...row },
+      );
+    } else {
+      setFormData(base);
+    }
+    read();
+  };
+
+  const handleClose = (): void => {
+  setLoading(false);
+  formRef.current?.reset();
+  };
+
   return (
     <Modal
       title={`${row?.optApiId ? '修改' : '新建'}接口`}
       width={600}
-      after={async (read) => {
-        const base = {
-          topUnit,
-          applicationId: appInfo.applicationId,
-          appName: appInfo.appName,
-          moduleId,
-          taskType: 'G',
-          logLevel: 3,
-          asyncRun: false,
-        };
-        if (row?.optApiId) {
-          const response = await ddeApi.get(String(row.optApiId));
-          const payload = response?.data as
-            | { code?: number; data?: Record<string, unknown> }
-            | undefined;
-          setFormData(
-            payload?.code === 0 && payload.data
-              ? { ...base, ...payload.data }
-              : { ...base, ...row },
-          );
-        } else {
-          setFormData(base);
-        }
-        read();
-      }}
-      close={() => {
-        setLoading(false);
-        formRef.current?.reset();
-      }}
+      after={afterOpen}
+      close={handleClose}
       submit={submit}
     >
       {row?.optApiId ? (

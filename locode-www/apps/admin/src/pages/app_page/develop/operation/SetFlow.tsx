@@ -37,35 +37,39 @@ export default function SetFlow({ row, onOk }: SetFlowProps) {
     }
   };
 
+  const afterOpen = async (read: () => void): Promise<void> => {
+    const base = {
+      applicationId: appInfo.applicationId,
+      appName: appInfo.appName,
+      moduleId,
+    };
+    if (row?.flowCode) {
+      const response = await flowDefineApi.get(String(row.flowCode));
+      const payload = response?.data as
+        | { code?: number; data?: Record<string, unknown> }
+        | undefined;
+      setFormData(
+        payload?.code === 0 && payload.data
+          ? { ...base, ...payload.data }
+          : { ...base, ...row },
+      );
+    } else {
+      setFormData(base);
+    }
+    read();
+  };
+
+  const handleClose = (): void => {
+  setLoading(false);
+  formRef.current?.reset();
+  };
+
   return (
     <Modal
       title={`${row?.flowCode ? '修改' : '新建'}流程`}
       width={450}
-      after={async (read) => {
-        const base = {
-          applicationId: appInfo.applicationId,
-          appName: appInfo.appName,
-          moduleId,
-        };
-        if (row?.flowCode) {
-          const response = await flowDefineApi.get(String(row.flowCode));
-          const payload = response?.data as
-            | { code?: number; data?: Record<string, unknown> }
-            | undefined;
-          setFormData(
-            payload?.code === 0 && payload.data
-              ? { ...base, ...payload.data }
-              : { ...base, ...row },
-          );
-        } else {
-          setFormData(base);
-        }
-        read();
-      }}
-      close={() => {
-        setLoading(false);
-        formRef.current?.reset();
-      }}
+      after={afterOpen}
+      close={handleClose}
       submit={submit}
     >
       {row?.flowCode ? (

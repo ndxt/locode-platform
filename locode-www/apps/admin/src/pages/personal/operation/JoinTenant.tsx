@@ -33,16 +33,22 @@ export default function JoinTenant({ onOk }: JoinTenantProps) {
     }
   };
 
+  const afterOpen = (read: () => void): void => {
+    read();
+    window.setTimeout(() => void reload(), 0);
+  };
+
+  const handleClose = (): void => {
+    formRef.current?.reset();
+  };
+
   return (
     <Modal
       title="搜索并申请加入租户"
       width={600}
       footer={null}
-      after={(read) => {
-        read();
-        window.setTimeout(() => void reload(), 0);
-      }}
-      close={() => formRef.current?.reset()}
+      after={afterOpen}
+      close={handleClose}
     >
       <Button key="trigger" className="green" size="small">
         加入租户

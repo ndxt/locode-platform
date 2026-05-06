@@ -37,20 +37,24 @@ const SetPassword = forwardRef<ModalRef, LoginSetPasswordProps>(function SetPass
     }
   };
 
+  const afterOpen = (read: () => void): void => {
+    setFormData({ username });
+    read();
+  };
+
+  const handleClose = (): void => {
+  formRef.current?.reset();
+  setLoading(false);
+  };
+
   return (
     <Modal
       ref={ref}
       title="修改密码"
       width={300}
-      after={(read) => {
-        setFormData({ username });
-        read();
-      }}
+      after={afterOpen}
       submit={submit}
-      close={() => {
-        formRef.current?.reset();
-        setLoading(false);
-      }}
+      close={handleClose}
     >
       <Form
         ref={formRef}

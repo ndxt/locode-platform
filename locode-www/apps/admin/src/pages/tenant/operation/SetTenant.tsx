@@ -26,15 +26,21 @@ export default function SetTenant({ onOk }: SetTenantProps) {
     return false;
   };
 
+  const afterOpen = (read: () => void): void => {
+    setFormData({});
+    read();
+  };
+
+  const handleClose = (): void => {
+    formRef.current?.reset();
+  };
+
   return (
     <Modal
       title="新建租户"
       width={400}
-      after={(read) => {
-        setFormData({});
-        read();
-      }}
-      close={() => formRef.current?.reset()}
+      after={afterOpen}
+      close={handleClose}
       submit={submit}
     >
       <Button key="trigger" className="green">

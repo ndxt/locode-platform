@@ -41,16 +41,18 @@ export default function SetApp({ onOk }: SetAppProps) {
     }
   };
 
+  const handleClose = (): void => {
+  setLoading(false);
+  formRef.current?.reset();
+  };
+
   return (
     <Modal
       title="新建应用"
       width={400}
       after={afterOpen}
       submit={submit}
-      close={() => {
-        setLoading(false);
-        formRef.current?.reset();
-      }}
+      close={handleClose}
     >
       <Button key="trigger" className="green">
         新建

@@ -29,23 +29,27 @@ export default function EditTable({ row, onOk }: EditTableProps) {
     }
   };
 
+  const afterOpen = async (read: () => void): Promise<void> => {
+    const response = await metaApi.getTable(String(row.tableId ?? ''));
+    const payload = response?.data as
+      | { code?: number; data?: Record<string, unknown> }
+      | undefined;
+    setFormData(payload?.code === 0 && payload.data ? payload.data : row);
+    read();
+  };
+
+  const handleClose = (): void => {
+  updateTableRef.current?.Form?.()?.resetFields();
+  setLoading(false);
+  };
+
   return (
     <Modal
       title="编辑表"
       wrapClassName="full-modal"
-      after={async (read) => {
-        const response = await metaApi.getTable(String(row.tableId ?? ''));
-        const payload = response?.data as
-          | { code?: number; data?: Record<string, unknown> }
-          | undefined;
-        setFormData(payload?.code === 0 && payload.data ? payload.data : row);
-        read();
-      }}
+      after={afterOpen}
       submit={submit}
-      close={() => {
-        updateTableRef.current?.Form?.()?.resetFields();
-        setLoading(false);
-      }}
+      close={handleClose}
     >
       <EditOutlined key="trigger" className="blue" />
       <UpdateTable ref={updateTableRef} loading={loading} formData={formData} />

@@ -37,25 +37,29 @@ export default function SetUser({ row, onOk }: SetUserProps) {
     }
   };
 
+  const afterOpen = async (read: () => void): Promise<void> => {
+    if (row?.userCode) {
+      const response = await userApi.get({ topUnit, userCode: row.userCode });
+      const payload = response?.data as
+        | { code?: number; data?: Record<string, unknown> }
+        | undefined;
+      setFormData(payload?.code === 0 && payload.data ? payload.data : row);
+    } else {
+      setFormData({ topUnit, userStatus: 'T', newPassword: getRandomString() });
+    }
+    read();
+  };
+
+  const handleClose = (): void => {
+  setLoading(false);
+  formRef.current?.reset();
+  };
+
   return (
     <Modal
       title={`${row ? '修改' : '新建'}用户`}
-      after={async (read) => {
-        if (row?.userCode) {
-          const response = await userApi.get({ topUnit, userCode: row.userCode });
-          const payload = response?.data as
-            | { code?: number; data?: Record<string, unknown> }
-            | undefined;
-          setFormData(payload?.code === 0 && payload.data ? payload.data : row);
-        } else {
-          setFormData({ topUnit, userStatus: 'T', newPassword: getRandomString() });
-        }
-        read();
-      }}
-      close={() => {
-        setLoading(false);
-        formRef.current?.reset();
-      }}
+      after={afterOpen}
+      close={handleClose}
       submit={submit}
     >
       {row ? (

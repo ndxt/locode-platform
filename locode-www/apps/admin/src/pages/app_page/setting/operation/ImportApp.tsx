@@ -29,21 +29,27 @@ export default function ImportApp({ onOk }: ImportAppProps) {
     return false;
   };
 
+  const afterOpen = (read: () => void): void => {
+    setFormData({
+      applicationId: appInfo.applicationId,
+      appName: appInfo.appName,
+      versionLabel: '',
+      zipFilePath: '',
+    });
+    read();
+  };
+
+  const handleClose = (): void => {
+    formRef.current?.reset();
+  };
+
   return (
     <Modal
       title="导入应用"
       width={750}
-      after={(read) => {
-        setFormData({
-          applicationId: appInfo.applicationId,
-          appName: appInfo.appName,
-          versionLabel: '',
-          zipFilePath: '',
-        });
-        read();
-      }}
+      after={afterOpen}
       submit={submit}
-      close={() => formRef.current?.reset()}
+      close={handleClose}
     >
       <Button key="trigger" type="primary" className="edit" icon={<ImportOutlined />}>
         导入应用

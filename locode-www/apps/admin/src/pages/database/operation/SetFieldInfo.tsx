@@ -78,30 +78,34 @@ export default function SetFieldInfo({
     return false;
   };
 
+  const afterOpen = (read: () => void): void => {
+    const nextData: MetadataRecord = { serviceId: parent?.serviceId };
+    if (useBatch) {
+      Object.assign(nextData, {
+        filterType: tables.length ? 'select' : 'database',
+        tableIds: tables.map((item) => item.tableId),
+      });
+    }
+    if (row) {
+      Object.assign(nextData, row);
+    }
+    setFormData(nextData);
+    read();
+  };
+
+  const handleClose = (): void => {
+  formRef.current?.reset();
+  setLoading(false);
+  };
+
   return (
     <Modal
       title={`${useBatch ? '批量' : ''}修改表字段`}
       width={700}
       className="metadata_field_info_modal"
-      after={(read) => {
-        const nextData: MetadataRecord = { serviceId: parent?.serviceId };
-        if (useBatch) {
-          Object.assign(nextData, {
-            filterType: tables.length ? 'select' : 'database',
-            tableIds: tables.map((item) => item.tableId),
-          });
-        }
-        if (row) {
-          Object.assign(nextData, row);
-        }
-        setFormData(nextData);
-        read();
-      }}
+      after={afterOpen}
       submit={submit}
-      close={() => {
-        formRef.current?.reset();
-        setLoading(false);
-      }}
+      close={handleClose}
     >
       {useBatch ? (
         <div key="trigger" className="database_modal__menu_action">

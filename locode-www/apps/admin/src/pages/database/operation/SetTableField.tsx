@@ -51,22 +51,28 @@ export default function SetTableField({
     return false;
   };
 
+  const afterOpen = (read: () => void): void => {
+    setFormData({
+      serviceId: database.serviceId,
+      serviceName: database.serviceName,
+      fieldType: 'S',
+      tables,
+    });
+    read();
+  };
+
+  const handleClose = (): void => {
+    formRef.current?.reset();
+  };
+
   return (
     <Modal
       title={`${useBatch ? '批量' : ''}新建表字段`}
       width={620}
       className="database_table_field_modal"
-      after={(read) => {
-        setFormData({
-          serviceId: database.serviceId,
-          serviceName: database.serviceName,
-          fieldType: 'S',
-          tables,
-        });
-        read();
-      }}
+      after={afterOpen}
       submit={submit}
-      close={() => formRef.current?.reset()}
+      close={handleClose}
     >
       <div key="trigger" className="database_modal__menu_action">
         新建表字段

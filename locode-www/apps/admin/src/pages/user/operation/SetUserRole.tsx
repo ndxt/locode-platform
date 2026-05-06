@@ -42,18 +42,22 @@ export default function SetUserRole({ user, onOk }: SetUserRoleProps) {
     }
   };
 
+  const afterOpen = (read: () => void): void => {
+    setFormData({ topUnit, userCode: user.userCode, userName: user.userName });
+    read();
+  };
+
+  const handleClose = (): void => {
+  setLoading(false);
+  formRef.current?.reset();
+  };
+
   return (
     <Modal
       title="新建用户角色"
       width={400}
-      after={(read) => {
-        setFormData({ topUnit, userCode: user.userCode, userName: user.userName });
-        read();
-      }}
-      close={() => {
-        setLoading(false);
-        formRef.current?.reset();
-      }}
+      after={afterOpen}
+      close={handleClose}
       submit={submit}
     >
       <Button key="trigger" className="green">

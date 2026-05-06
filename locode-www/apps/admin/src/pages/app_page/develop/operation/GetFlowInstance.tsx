@@ -79,25 +79,29 @@ export default function GetFlowInstance({ row }: GetFlowInstanceProps) {
     }
   };
 
+  const afterOpen = (read: () => void): void => {
+    const nextParams = { applicationId: appInfo.applicationId };
+    setParams(nextParams);
+    read();
+    window.setTimeout(() => {
+      void reload(nextParams);
+    });
+  };
+
+  const handleClose = (): void => {
+  setParams({});
+  setSelected([]);
+  setUserOptions([]);
+  };
+
   return (
     <Modal
       title={`流程（${String(row.flowName ?? '')}）实例`}
       wrapClassName="full-modal"
       footer={null}
       styles={{ body: { flexDirection: 'column', height: 'calc(100vh - 120px)' } }}
-      after={(read) => {
-        const nextParams = { applicationId: appInfo.applicationId };
-        setParams(nextParams);
-        read();
-        window.setTimeout(() => {
-          void reload(nextParams);
-        });
-      }}
-      close={() => {
-        setParams({});
-        setSelected([]);
-        setUserOptions([]);
-      }}
+      after={afterOpen}
+      close={handleClose}
     >
       <Tooltip key="trigger" title="实例">
         <DeploymentUnitOutlined className="orange" />

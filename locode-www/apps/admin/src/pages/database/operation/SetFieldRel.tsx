@@ -124,39 +124,43 @@ export default function SetFieldRel({ parent, parentFields = [], row, onOk }: Se
     return false;
   };
 
+  const afterOpen = async (read: () => void): Promise<void> => {
+    await loadTables();
+    const nextData = {
+      serviceId: parent?.serviceId,
+      parentTableId: parent?.tableId,
+      parentTable: parent?.tableName,
+      referenceColumns: [],
+      ...(row ?? {}),
+    };
+    const relationDetail = (row?.relationDetail ?? {}) as MetadataRecord;
+    const relationColumns = Object.keys(relationDetail).map((key, index) => ({
+      key: index + 1,
+      index: index + 1,
+      parentColumn: key,
+      childColumn: relationDetail[key],
+    }));
+    setFormData(nextData);
+    setReferenceColumns(relationColumns);
+    if (row?.childTableId) {
+      await changeTable(String(row.childTableId));
+    }
+    read();
+  };
+
+  const handleClose = (): void => {
+  formRef.current?.reset();
+  setChildFieldsOptions([]);
+  setLoading(false);
+  };
+
   return (
     <Modal
       title={`${row ? '修改' : '新建'}引用关系`}
       width={1000}
-      after={async (read) => {
-        await loadTables();
-        const nextData = {
-          serviceId: parent?.serviceId,
-          parentTableId: parent?.tableId,
-          parentTable: parent?.tableName,
-          referenceColumns: [],
-          ...(row ?? {}),
-        };
-        const relationDetail = (row?.relationDetail ?? {}) as MetadataRecord;
-        const relationColumns = Object.keys(relationDetail).map((key, index) => ({
-          key: index + 1,
-          index: index + 1,
-          parentColumn: key,
-          childColumn: relationDetail[key],
-        }));
-        setFormData(nextData);
-        setReferenceColumns(relationColumns);
-        if (row?.childTableId) {
-          await changeTable(String(row.childTableId));
-        }
-        read();
-      }}
+      after={afterOpen}
       submit={submit}
-      close={() => {
-        formRef.current?.reset();
-        setChildFieldsOptions([]);
-        setLoading(false);
-      }}
+      close={handleClose}
     >
       {row ? (
         <EditOutlined key="trigger" className="blue" />

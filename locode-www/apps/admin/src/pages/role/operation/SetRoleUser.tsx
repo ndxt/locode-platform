@@ -35,19 +35,25 @@ export default function SetRoleUser({ role, disabledUser = [], onOk }: SetRoleUs
     return false;
   };
 
+  const afterOpen = (read: () => void): void => {
+    setFormData({
+      topUnit,
+      roleCode: String(role.roleCode ?? ''),
+      roleName: String(role.roleName ?? ''),
+    });
+    read();
+  };
+
+  const handleClose = (): void => {
+    formRef.current?.reset();
+  };
+
   return (
     <Modal
       title="新建角色用户"
       width={400}
-      after={(read) => {
-        setFormData({
-          topUnit,
-          roleCode: String(role.roleCode ?? ''),
-          roleName: String(role.roleName ?? ''),
-        });
-        read();
-      }}
-      close={() => formRef.current?.reset()}
+      after={afterOpen}
+      close={handleClose}
       submit={submit}
     >
       <Button key="trigger" className="green">

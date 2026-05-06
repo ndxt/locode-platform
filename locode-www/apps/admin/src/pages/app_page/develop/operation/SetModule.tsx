@@ -41,16 +41,22 @@ export default function SetModule({ row = {}, onOk }: SetModuleProps) {
     return false;
   };
 
+  const afterOpen = (read: () => void): void => {
+    setFormData(buildModuleFormData(row, appInfo.applicationId));
+    read();
+  };
+
+  const handleClose = (): void => {
+    formRef.current?.reset();
+  };
+
   return (
     <Modal
       title={`${row.moduleId ? '修改' : '新增'}模块`}
       width={450}
-      after={(read) => {
-        setFormData(buildModuleFormData(row, appInfo.applicationId));
-        read();
-      }}
+      after={afterOpen}
       submit={submit}
-      close={() => formRef.current?.reset()}
+      close={handleClose}
     >
       {row.moduleId ? (
         <EditOutlined key="trigger" className="blue" />

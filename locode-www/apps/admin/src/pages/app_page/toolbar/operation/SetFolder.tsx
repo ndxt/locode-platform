@@ -25,24 +25,30 @@ export default function SetFolder({ row, path = [], onOk }: SetFolderProps) {
     return false;
   };
 
+  const afterOpen = (read: () => void): void => {
+    const parent = path[path.length - 1] ?? {};
+    setFormData({
+      libraryId: appInfo.applicationId,
+      appName: appInfo.appName,
+      parentFolder: parent.folderId,
+      path: path.map((item) => item.folderName).join(' / '),
+      readPower: parent.readPower || 'T',
+      writePower: parent.writePower || 'W',
+      ...row,
+    });
+    read();
+  };
+
+  const handleClose = (): void => {
+    formRef.current?.reset();
+  };
+
   return (
     <Modal
       title={`${row ? '修改' : '新建'}文件夹`}
-      after={(read) => {
-        const parent = path[path.length - 1] ?? {};
-        setFormData({
-          libraryId: appInfo.applicationId,
-          appName: appInfo.appName,
-          parentFolder: parent.folderId,
-          path: path.map((item) => item.folderName).join(' / '),
-          readPower: parent.readPower || 'T',
-          writePower: parent.writePower || 'W',
-          ...row,
-        });
-        read();
-      }}
+      after={afterOpen}
       submit={submit}
-      close={() => formRef.current?.reset()}
+      close={handleClose}
     >
       {row ? (
         <span key="trigger">修改</span>

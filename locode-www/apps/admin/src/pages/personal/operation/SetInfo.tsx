@@ -43,22 +43,26 @@ export default function SetInfo({ userInfo, onOk }: PersonalUserProps) {
     }
   };
 
+  const afterOpen = (read: () => void): void => {
+    setFormData({
+      ...userInfo,
+      userBirthday: userInfo.userBirthday
+        ? dayjs(userInfo.userBirthday as string | number | Date)
+        : undefined,
+    });
+    read();
+  };
+
+  const handleClose = (): void => {
+  formRef.current?.reset();
+  setLoading(false);
+  };
+
   return (
     <Modal
       title="修改基本信息"
-      after={(read) => {
-        read();
-        setFormData({
-          ...userInfo,
-          userBirthday: userInfo.userBirthday
-            ? dayjs(userInfo.userBirthday as string | number | Date)
-            : undefined,
-        });
-      }}
-      close={() => {
-        formRef.current?.reset();
-        setLoading(false);
-      }}
+      after={afterOpen}
+      close={handleClose}
       submit={submit}
     >
       <Button key="icon" size="small" style={{ marginLeft: 30 }}>
@@ -76,3 +80,4 @@ export default function SetInfo({ userInfo, onOk }: PersonalUserProps) {
     </Modal>
   );
 }
+

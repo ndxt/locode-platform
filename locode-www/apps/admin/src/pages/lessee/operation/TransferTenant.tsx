@@ -27,19 +27,25 @@ export default function TransferTenant({ row, onOk }: TransferTenantProps) {
     return false;
   };
 
+  const afterOpen = (read: () => void): void => {
+    setFormData({
+      topUnit: row.topUnit,
+      tenantName: row.tenantName,
+      userName: info.userName,
+    });
+    read();
+  };
+
+  const handleClose = (): void => {
+    formRef.current?.reset();
+  };
+
   return (
     <Modal
       title="转让归属人"
       width={400}
-      after={(read) => {
-        setFormData({
-          topUnit: row.topUnit,
-          tenantName: row.tenantName,
-          userName: info.userName,
-        });
-        read();
-      }}
-      close={() => formRef.current?.reset()}
+      after={afterOpen}
+      close={handleClose}
       submit={submit}
     >
       <Button key="trigger" className="orange">

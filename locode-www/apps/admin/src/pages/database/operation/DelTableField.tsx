@@ -29,20 +29,26 @@ export default function DelTableField({ database, tables = [], onOk }: DelTableF
     return false;
   };
 
+  const afterOpen = (read: () => void): void => {
+    setFormData({
+      serviceId: database.serviceId,
+      serviceName: database.serviceName,
+      tables,
+    });
+    read();
+  };
+
+  const handleClose = (): void => {
+    formRef.current?.reset();
+  };
+
   return (
     <Modal
       title="批量删除表字段"
       width={500}
-      after={(read) => {
-        setFormData({
-          serviceId: database.serviceId,
-          serviceName: database.serviceName,
-          tables,
-        });
-        read();
-      }}
+      after={afterOpen}
       submit={submit}
-      close={() => formRef.current?.reset()}
+      close={handleClose}
     >
       <div key="trigger" className="database_modal__menu_action">
         删除表字段

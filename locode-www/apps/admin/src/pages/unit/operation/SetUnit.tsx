@@ -60,16 +60,18 @@ export default function SetUnit({ topUnit, parent, row, onOk }: SetUnitProps) {
     }
   };
 
+  const handleClose = async (): Promise<void> => {
+  setLoading(false);
+  formRef.current?.reset();
+  };
+
   return (
     <Modal
       title={`${row ? '修改' : '新建'}机构`}
       width={600}
       before={beforeOpen}
       submit={submit}
-      close={async () => {
-        setLoading(false);
-        formRef.current?.reset();
-      }}
+      close={handleClose}
     >
       {row ? (
         <span key="trigger" style={{ marginLeft: 8 }}>

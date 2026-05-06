@@ -51,16 +51,18 @@ export default function InviteUser({ topUnit, unitCode, unitName, row, onOk }: I
     }
   };
 
+  const handleClose = async (): Promise<void> => {
+  setLoading(false);
+  formRef.current?.reset();
+  };
+
   return (
     <Modal
       title="邀请用户"
       width={300}
       before={beforeOpen}
       submit={submit}
-      close={async () => {
-        setLoading(false);
-        formRef.current?.reset();
-      }}
+      close={handleClose}
     >
       <span key="trigger" style={{ marginRight: 8 }}>
         <Tooltip title="邀请加入" placement="right">

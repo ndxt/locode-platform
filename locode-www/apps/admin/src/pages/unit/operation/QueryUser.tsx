@@ -27,12 +27,16 @@ export default function QueryUser({ topUnit, unitCode, unitName }: QueryUserProp
     await tableRef.current?.reload(values);
   };
 
+  const handleClose = (): void => {
+    formRef.current?.reset();
+  };
+
   return (
     <Modal
       title="搜索并邀请用户加入"
       width={1000}
       footer={null}
-      close={() => formRef.current?.reset()}
+      close={handleClose}
     >
       <Button key="trigger" className="orange">
         邀请

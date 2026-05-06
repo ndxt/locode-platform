@@ -13,14 +13,16 @@ export default function SetCode({
 }: SetCodeProps) {
   const [code, setCode] = useState(value);
 
+  const afterOpen = (read: () => void): void => {
+    setCode(value);
+    read();
+  };
+
   return (
     <Modal
       title={`编辑${title}`}
       width={1000}
-      after={(read) => {
-        setCode(value);
-        read();
-      }}
+      after={afterOpen}
       submit={() => {
         onOk(code);
         return true;

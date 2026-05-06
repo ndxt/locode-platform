@@ -36,21 +36,26 @@ export default function SetLoginName({ userInfo, onOk }: PersonalUserProps) {
     }
   };
 
+  const afterOpen = (read: () => void): void => {
+    setFormData({
+      userName: userInfo.userName,
+      oldLoginName: userInfo.loginName,
+    });
+    read();
+  };
+
+  const handleClose = (): void => {
+  setFormData({});
+  formRef.current?.reset();
+  setLoading(false);
+  };
+
   return (
     <Modal
       title="修改登录名"
       width={400}
-      after={(read) => {
-        read();
-        setFormData({
-          userName: userInfo.userName,
-          oldLoginName: userInfo.loginName,
-        });
-      }}
-      close={() => {
-        formRef.current?.reset();
-        setLoading(false);
-      }}
+      after={afterOpen}
+      close={handleClose}
       submit={submit}
     >
       <EditOutlined key="icon" className="blue" />
@@ -78,3 +83,5 @@ export default function SetLoginName({ userInfo, onOk }: PersonalUserProps) {
     </Modal>
   );
 }
+
+

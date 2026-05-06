@@ -145,6 +145,12 @@ export default function SetRule({ row, readonly = false, onOk }: SetRuleProps) {
     </Button>
   );
 
+  const handleClose = (): void => {
+  formRef.current?.reset();
+  setFormData({ paramsTemp: [], ruleFormula: '' });
+  setLoading(false);
+  };
+
   return (
     <Modal
       title={titleText}
@@ -154,11 +160,7 @@ export default function SetRule({ row, readonly = false, onOk }: SetRuleProps) {
         readonly ? <Button onClick={() => void modalRef.current?.cancel()}>关闭</Button> : undefined
       }
       after={afterOpen}
-      close={() => {
-        formRef.current?.reset();
-        setFormData({ paramsTemp: [], ruleFormula: '' });
-        setLoading(false);
-      }}
+      close={handleClose}
       {...(readonly ? {} : { submit })}
     >
       {trigger}

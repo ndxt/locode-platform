@@ -76,25 +76,31 @@ export default function SetDatabase({ row, onOk }: SetDatabaseProps) {
     return false;
   };
 
+  const afterOpen = async (read: () => void): Promise<void> => {
+    if (row?.serviceId) {
+      const response = await serviceApi.get(String(row.serviceId));
+      const payload = response?.data as { code?: number; data?: DatabaseRow } | undefined;
+      const detail = payload?.code === 0 && payload.data ? payload.data : row;
+      setFormData({ ...detail, topUnit });
+      const extProps = (detail.extProps ?? {}) as Record<string, string>;
+      setParams(Object.entries(extProps).map(([key, value]) => ({ key, value })));
+    } else {
+      setFormData({ topUnit, serviceType: 'D', extProps: {} });
+      setParams([]);
+    }
+    read();
+  };
+
+  const handleClose = (): void => {
+    formRef.current?.reset();
+  };
+
   return (
     <Modal
       title={`${row ? '修改' : '新建'}资源库`}
       width={700}
-      after={async (read) => {
-        if (row?.serviceId) {
-          const response = await serviceApi.get(String(row.serviceId));
-          const payload = response?.data as { code?: number; data?: DatabaseRow } | undefined;
-          const detail = payload?.code === 0 && payload.data ? payload.data : row;
-          setFormData({ ...detail, topUnit });
-          const extProps = (detail.extProps ?? {}) as Record<string, string>;
-          setParams(Object.entries(extProps).map(([key, value]) => ({ key, value })));
-        } else {
-          setFormData({ topUnit, serviceType: 'D', extProps: {} });
-          setParams([]);
-        }
-        read();
-      }}
-      close={() => formRef.current?.reset()}
+      after={afterOpen}
+      close={handleClose}
       submit={submit}
     >
       {row ? (

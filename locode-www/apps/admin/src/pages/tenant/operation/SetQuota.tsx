@@ -22,22 +22,30 @@ export default function SetQuota({ row, onOk }: SetQuotaProps) {
     return false;
   };
 
+  const afterOpen = (read: () => void): void => {
+    setFormData({ ...row });
+    read();
+  };
+
+  const beforeOpen = (): boolean => {
+    if (!row?.topUnit) {
+      message.warning('请选择租户');
+      return false;
+    }
+    return true;
+  };
+
+  const handleClose = (): void => {
+    formRef.current?.reset();
+  };
+
   return (
     <Modal
       title="设置资源配额"
       width={300}
-      before={() => {
-        if (!row?.topUnit) {
-          message.warning('请选择租户');
-          return false;
-        }
-        return true;
-      }}
-      after={(read) => {
-        setFormData({ ...row });
-        read();
-      }}
-      close={() => formRef.current?.reset()}
+      before={beforeOpen}
+      after={afterOpen}
+      close={handleClose}
       submit={submit}
     >
       <Button key="trigger" className="orange">
@@ -53,3 +61,4 @@ export default function SetQuota({ row, onOk }: SetQuotaProps) {
     </Modal>
   );
 }
+

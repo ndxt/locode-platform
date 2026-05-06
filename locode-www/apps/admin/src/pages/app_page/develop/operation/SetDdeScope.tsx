@@ -35,17 +35,21 @@ export default function SetDdeScope({ row, onOk }: SetDdeScopeProps) {
     }
   };
 
+  const afterOpen = (read: () => void): void => {
+    setFormData(row ? { ...row, moduleId } : { moduleId });
+    read();
+  };
+
+  const handleClose = (): void => {
+  setLoading(false);
+  formRef.current?.reset();
+  };
+
   return (
     <Modal
       title={`${row ? '修改' : '新增'}数据范围`}
-      after={(read) => {
-        setFormData(row ? { ...row, moduleId } : { moduleId });
-        read();
-      }}
-      close={() => {
-        setLoading(false);
-        formRef.current?.reset();
-      }}
+      after={afterOpen}
+      close={handleClose}
       submit={submit}
     >
       {row ? (

@@ -36,20 +36,26 @@ export default function SetTableAttr({ database, tables = [], onOk }: SetTableAt
     return false;
   };
 
+  const afterOpen = (read: () => void): void => {
+    setFormData({
+      serviceId: database.serviceId,
+      serviceName: database.serviceName,
+      tables,
+    });
+    read();
+  };
+
+  const handleClose = (): void => {
+    formRef.current?.reset();
+  };
+
   return (
     <Modal
       title="批量修改表属性"
       width={500}
-      after={(read) => {
-        setFormData({
-          serviceId: database.serviceId,
-          serviceName: database.serviceName,
-          tables,
-        });
-        read();
-      }}
+      after={afterOpen}
       submit={submit}
-      close={() => formRef.current?.reset()}
+      close={handleClose}
     >
       <div key="trigger" className="database_modal__menu_action">
         修改表属性

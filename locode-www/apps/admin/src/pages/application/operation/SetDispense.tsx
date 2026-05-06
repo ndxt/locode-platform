@@ -146,6 +146,11 @@ export default function SetDispense({ app, onOk }: SetDispenseProps) {
     }
   };
 
+  const handleClose = (): void => {
+  formRef.current?.reset();
+  onOk?.();
+  };
+
   return (
     <Modal
       title="资源分配"
@@ -153,10 +158,7 @@ export default function SetDispense({ app, onOk }: SetDispenseProps) {
       footer={false}
       before={beforeOpen}
       after={afterOpen}
-      close={() => {
-        formRef.current?.reset();
-        onOk?.();
-      }}
+      close={handleClose}
     >
       <Tooltip key="trigger" title="资源分配">
         <DatabaseOutlined className="blue" />

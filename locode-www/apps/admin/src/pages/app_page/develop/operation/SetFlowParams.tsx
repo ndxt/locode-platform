@@ -68,18 +68,22 @@ export default function SetFlowParams({ type, row, onOk }: SetFlowParamsProps) {
     }
   };
 
+  const afterOpen = (read: () => void): void => {
+    setFormData({ moduleId, ...(row ?? {}) });
+    read();
+  };
+
+  const handleClose = (): void => {
+  setLoading(false);
+  formRef.current?.reset();
+  };
+
   return (
     <Modal
       title={`${row ? '修改' : '新增'}${currentMode.title}`}
       width={400}
-      after={(read) => {
-        setFormData({ moduleId, ...(row ?? {}) });
-        read();
-      }}
-      close={() => {
-        setLoading(false);
-        formRef.current?.reset();
-      }}
+      after={afterOpen}
+      close={handleClose}
       submit={submit}
     >
       {row ? (

@@ -25,15 +25,21 @@ export default function RemoveTenant({ row }: RemoveTenantProps) {
     return false;
   };
 
+  const afterOpen = (read: () => void): void => {
+    setFormData({ topUnit: row.topUnit, tenantNameConf: row.tenantName });
+    read();
+  };
+
+  const handleClose = (): void => {
+    formRef.current?.reset();
+  };
+
   return (
     <Modal
       title="注销租户"
       width={400}
-      after={(read) => {
-        setFormData({ topUnit: row.topUnit, tenantNameConf: row.tenantName });
-        read();
-      }}
-      close={() => formRef.current?.reset()}
+      after={afterOpen}
+      close={handleClose}
       submit={submit}
     >
       <Button key="trigger" className="red">

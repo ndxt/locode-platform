@@ -185,6 +185,11 @@ export default function SetDict({ row, onOk }: SetDictProps) {
     }
   };
 
+  const handleClose = (): void => {
+  dictFormRef.current?.reset();
+  setLoading(false);
+  };
+
   return (
     <Modal
       title={`${row ? '修改' : '新建'}字典`}
@@ -192,10 +197,7 @@ export default function SetDict({ row, onOk }: SetDictProps) {
       width={1080}
       submit={submit}
       after={afterOpen}
-      close={() => {
-        dictFormRef.current?.reset();
-        setLoading(false);
-      }}
+      close={handleClose}
     >
       {row ? (
         <span key="trigger">

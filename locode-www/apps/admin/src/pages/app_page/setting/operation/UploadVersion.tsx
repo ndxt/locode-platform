@@ -36,21 +36,25 @@ export default function UploadVersion({ onOk }: UploadVersionProps) {
     }
   };
 
+  const afterOpen = (read: () => void): void => {
+    setFormData({
+      ...appInfo,
+      versionLabel: `zip_${dayjs().format('YYYY-MM-DD HH:mm:ss')}`,
+    });
+    read();
+  };
+
+  const handleClose = (): void => {
+  setLoading(false);
+  formRef.current?.reset();
+  };
+
   return (
     <Modal
       title="上传版本"
       width={400}
-      after={(read) => {
-        setFormData({
-          ...appInfo,
-          versionLabel: `zip_${dayjs().format('YYYY-MM-DD HH:mm:ss')}`,
-        });
-        read();
-      }}
-      close={() => {
-        setLoading(false);
-        formRef.current?.reset();
-      }}
+      after={afterOpen}
+      close={handleClose}
       submit={submit}
     >
       <Button key="trigger" className="orange" style={{ marginLeft: 5 }}>

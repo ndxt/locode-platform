@@ -33,25 +33,29 @@ export default function SetUserUnit({ user, row, disabledUnit = [], onOk }: SetU
     }
   };
 
+  const afterOpen = (read: () => void): void => {
+    if (row) {
+      setFormData({ ...row, topUnit });
+    } else {
+      setFormData({
+        topUnit,
+        userCode: user?.userCode,
+        userName: user?.userName,
+      });
+    }
+    read();
+  };
+
+  const handleClose = (): void => {
+  setLoading(false);
+  formRef.current?.reset();
+  };
+
   return (
     <Modal
       title={`${row ? '修改' : '新建'}用户机构`}
-      after={(read) => {
-        if (row) {
-          setFormData({ ...row, topUnit });
-        } else {
-          setFormData({
-            topUnit,
-            userCode: user?.userCode,
-            userName: user?.userName,
-          });
-        }
-        read();
-      }}
-      close={() => {
-        setLoading(false);
-        formRef.current?.reset();
-      }}
+      after={afterOpen}
+      close={handleClose}
       submit={submit}
     >
       {row ? (

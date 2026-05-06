@@ -36,22 +36,27 @@ export default function SetPhone({ userInfo, onOk }: PersonalUserProps) {
     }
   };
 
+  const afterOpen = (read: () => void): void => {
+    setFormData({
+      userName: userInfo.userName,
+      loginName: userInfo.loginName,
+      oldPhone: userInfo.phoneNumber ?? '暂无',
+    });
+    read();
+  };
+
+  const handleClose = (): void => {
+  setFormData({});
+  formRef.current?.reset();
+  setLoading(false);
+  };
+
   return (
     <Modal
       title="修改手机号"
       width={400}
-      after={(read) => {
-        read();
-        setFormData({
-          userName: userInfo.userName,
-          loginName: userInfo.loginName,
-          oldPhone: userInfo.phoneNumber ?? '暂无',
-        });
-      }}
-      close={() => {
-        formRef.current?.reset();
-        setLoading(false);
-      }}
+      after={afterOpen}
+      close={handleClose}
       submit={submit}
     >
       <EditOutlined key="icon" className="blue" style={{ fontSize: 18, marginLeft: 10 }} />
@@ -79,3 +84,5 @@ export default function SetPhone({ userInfo, onOk }: PersonalUserProps) {
     </Modal>
   );
 }
+
+

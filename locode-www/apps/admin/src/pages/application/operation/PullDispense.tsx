@@ -23,12 +23,12 @@ export default function PullDispense({
   const topUnit = String(resolveUserInfo(userInfo).topUnit ?? '');
 
   const afterOpen = async (read: () => void): Promise<void> => {
-    read();
     setFormData({
       applicationId: app.applicationId,
       appName: app.appName,
       resourceType,
     });
+    read();
   };
 
   const submit = async (): Promise<boolean> => {
@@ -55,17 +55,19 @@ export default function PullDispense({
     }
   };
 
+  const handleClose = (): void => {
+  setLoading(false);
+  setFormData({});
+  formRef.current?.reset();
+  };
+
   return (
     <Modal
       title="引入"
       width={400}
       after={afterOpen}
       submit={submit}
-      close={() => {
-        setLoading(false);
-        setFormData({});
-        formRef.current?.reset();
-      }}
+      close={handleClose}
     >
       <Button key="trigger" className="orange">
         引入
@@ -81,3 +83,5 @@ export default function PullDispense({
     </Modal>
   );
 }
+
+

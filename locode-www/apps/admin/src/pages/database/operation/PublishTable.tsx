@@ -20,19 +20,21 @@ export default function PublishTable({ database, row, onOk }: PublishTableProps)
     return false;
   };
 
+  const afterOpen = async (read: () => void): Promise<void> => {
+    const response = await tableApi.sql({
+      tableId: row.tableId,
+      dbtype: database.serviceType,
+    });
+    const payload = response?.data as { code?: number; data?: string } | undefined;
+    setSql(payload?.code === 0 ? (payload.data ?? '') : '');
+    read();
+  };
+
   return (
     <Modal
       title={`发布表 ${String(row.tableName ?? '')}（${String(row.tableLabelName ?? '')}）`}
       width={800}
-      after={async (read) => {
-        const response = await tableApi.sql({
-          tableId: row.tableId,
-          dbtype: database.serviceType,
-        });
-        const payload = response?.data as { code?: number; data?: string } | undefined;
-        setSql(payload?.code === 0 ? (payload.data ?? '') : '');
-        read();
-      }}
+      after={afterOpen}
       submit={submit}
     >
       <Tooltip key="trigger" title="发布" placement="right">

@@ -16,22 +16,28 @@ export default function UploadFile({ path = [], onOk }: UploadFileProps) {
     onOk?.();
   };
 
+  const afterOpen = (read: () => void): void => {
+    const parent = path[path.length - 1] ?? {};
+    setFormData({
+      libraryId: appInfo.applicationId,
+      appName: appInfo.appName,
+      parentFolder: parent.folderName,
+      folderId: parent.folderId,
+      path: path.map((item) => item.folderName).join(' / '),
+    });
+    read();
+  };
+
+  const handleClose = (): void => {
+    formRef.current?.reset();
+  };
+
   return (
     <Modal
       title="上传文件"
       footer={false}
-      after={(read) => {
-        const parent = path[path.length - 1] ?? {};
-        setFormData({
-          libraryId: appInfo.applicationId,
-          appName: appInfo.appName,
-          parentFolder: parent.folderName,
-          folderId: parent.folderId,
-          path: path.map((item) => item.folderName).join(' / '),
-        });
-        read();
-      }}
-      close={() => formRef.current?.reset()}
+      after={afterOpen}
+      close={handleClose}
     >
       <Tooltip key="trigger" title="上传文件">
         <CloudUploadOutlined className="orange" />

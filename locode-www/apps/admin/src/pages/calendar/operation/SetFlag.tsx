@@ -28,19 +28,25 @@ export default function SetFlag({ current, options, onOk }: SetFlagProps) {
     return false;
   };
 
+  const afterOpen = (read: () => void): void => {
+    setFormData({
+      topUnit,
+      dayType: [6, 0].includes(current.day()) ? 'D' : 'C',
+      workDate: current.format('YYYY-MM-DD'),
+    });
+    read();
+  };
+
+  const handleClose = (): void => {
+    formRef.current?.reset();
+  };
+
   return (
     <Modal
       title="新增记录"
       width={400}
-      after={(read) => {
-        setFormData({
-          topUnit,
-          dayType: [6, 0].includes(current.day()) ? 'D' : 'C',
-          workDate: current.format('YYYY-MM-DD'),
-        });
-        read();
-      }}
-      close={() => formRef.current?.reset()}
+      after={afterOpen}
+      close={handleClose}
       submit={submit}
     >
       <span key="trigger" style={{ padding: '5px 10px' }}>

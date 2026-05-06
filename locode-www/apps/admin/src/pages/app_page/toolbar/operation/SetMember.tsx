@@ -36,16 +36,22 @@ export default function SetMember({ disabledOption = [], onOk }: SetMemberProps)
     return false;
   };
 
+  const afterOpen = (read: () => void): void => {
+    setFormData({ appName: appInfo.appName || '', userCode: '' });
+    read();
+  };
+
+  const handleClose = (): void => {
+    formRef.current?.reset();
+  };
+
   return (
     <Modal
       title="添加组员"
       width={400}
-      after={(read) => {
-        setFormData({ appName: appInfo.appName || '', userCode: '' });
-        read();
-      }}
+      after={afterOpen}
       submit={submit}
-      close={() => formRef.current?.reset()}
+      close={handleClose}
     >
       <Tooltip key="trigger" title="邀请成员" className="invite_action">
         <UserAddOutlined className="blue" />

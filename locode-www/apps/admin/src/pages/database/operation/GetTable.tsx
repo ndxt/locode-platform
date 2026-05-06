@@ -63,15 +63,17 @@ export default function GetTable({ database }: GetTableProps) {
     }
   };
 
+  const afterOpen = (read: () => void): void => {
+    read();
+    window.setTimeout(() => void reload(), 0);
+  };
+
   return (
     <Modal
       title={`数据库（${String(database.serviceName ?? '')}）元数据`}
       wrapClassName="full-modal"
       footer={false}
-      after={(read) => {
-        read();
-        window.setTimeout(() => void reload(), 0);
-      }}
+      after={afterOpen}
       styles={{ body: { display: 'flex', flexDirection: 'column', height: 'calc(100vh - 120px)' } }}
     >
       <Tooltip key="trigger" title="元数据">

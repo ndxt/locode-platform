@@ -67,15 +67,17 @@ export default function SyncLdap({ topUnit }: SyncLdapProps) {
     setSyncingId('');
   };
 
+  const afterOpen = (read: () => void): void => {
+    read();
+    void load();
+  };
+
   return (
     <Modal
       title="同步用户和机构"
       width={700}
       footer={null}
-      after={(read) => {
-        read();
-        void load();
-      }}
+      after={afterOpen}
     >
       <Button key="trigger" className="orange">
         同步用户和机构

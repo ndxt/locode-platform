@@ -106,6 +106,10 @@ export default function SetFieldList({ formData }: SetFieldListProps) {
     refresh();
   }, [formData?.tableId]);
 
+  const handleClose = (): void => {
+    setSqlValue('');
+  };
+
   return (
     <>
       <div style={{ marginBottom: 10 }}>
@@ -123,7 +127,7 @@ export default function SetFieldList({ formData }: SetFieldListProps) {
             <Button className="green" size="small" icon={<DownOutlined />} />
           </Dropdown>
         </Space.Compact>
-        <Modal title="从SQL导入字段" width={800} submit={addFromSql} close={() => setSqlValue('')}>
+        <Modal title="从SQL导入字段" width={800} submit={addFromSql} close={handleClose}>
           <Button key="trigger" className="orange" size="small" style={{ marginLeft: 10 }}>
             从SQL导入字段
           </Button>

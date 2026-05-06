@@ -88,18 +88,20 @@ export default function SetFormula({ row, onOk }: SetFormulaProps) {
     }
   };
 
+  const handleClose = (): void => {
+  formRef.current?.reset();
+  setFormData({ topUnit });
+  setAppointMap(defaultAppoint);
+  setLoading(false);
+  };
+
   return (
     <Modal
       title={`${row ? '修改' : '新建'}权限表达式`}
       width={1000}
       after={afterOpen}
       submit={submit}
-      close={() => {
-        formRef.current?.reset();
-        setFormData({ topUnit });
-        setAppointMap(defaultAppoint);
-        setLoading(false);
-      }}
+      close={handleClose}
     >
       {row ? (
         <span key="trigger">

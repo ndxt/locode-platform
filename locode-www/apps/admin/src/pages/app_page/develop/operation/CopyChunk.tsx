@@ -52,30 +52,34 @@ export default function CopyChunk({ type, row, onOk }: CopyChunkProps) {
     }
   };
 
+  const afterOpen = async (read: () => void): Promise<void> => {
+    const id = row[mode.items.code];
+    if (id) {
+      const response = await mode.get(String(id));
+      const payload = response?.data as
+        | { code?: number; data?: Record<string, unknown> }
+        | undefined;
+      if (payload?.code === 0 && payload.data) {
+        setFormData({
+          ...payload.data,
+          [mode.items.name]: `${String(payload.data[mode.items.name] ?? '')}-副本`,
+        });
+      }
+    }
+    read();
+  };
+
+  const handleClose = (): void => {
+  setLoading(false);
+  formRef.current?.reset();
+  };
+
   return (
     <Modal
       title={`复制${mode.items.title}`}
       width={450}
-      after={async (read) => {
-        const id = row[mode.items.code];
-        if (id) {
-          const response = await mode.get(String(id));
-          const payload = response?.data as
-            | { code?: number; data?: Record<string, unknown> }
-            | undefined;
-          if (payload?.code === 0 && payload.data) {
-            setFormData({
-              ...payload.data,
-              [mode.items.name]: `${String(payload.data[mode.items.name] ?? '')}-副本`,
-            });
-          }
-        }
-        read();
-      }}
-      close={() => {
-        setLoading(false);
-        formRef.current?.reset();
-      }}
+      after={afterOpen}
+      close={handleClose}
       submit={submit}
     >
       <Tooltip key="trigger" title="复制">

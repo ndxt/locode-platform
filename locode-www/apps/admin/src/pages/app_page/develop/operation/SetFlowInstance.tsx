@@ -98,20 +98,24 @@ export default function SetFlowInstance({ parent, userOptions = [], onOk }: SetF
     }
   };
 
+  const afterOpen = async (read: () => void): Promise<void> => {
+    setFormData(createFormData(parent));
+    await loadParams();
+    read();
+  };
+
+  const handleClose = (): void => {
+  setLoading(false);
+  setListParams(EMPTY_LISTS);
+  formRef.current?.reset();
+  };
+
   return (
     <Modal
       title="创建流程实例"
       width={800}
-      after={async (read) => {
-        setFormData(createFormData(parent));
-        await loadParams();
-        read();
-      }}
-      close={() => {
-        setLoading(false);
-        setListParams(EMPTY_LISTS);
-        formRef.current?.reset();
-      }}
+      after={afterOpen}
+      close={handleClose}
       submit={submit}
     >
       <Button key="trigger" className="green">

@@ -101,23 +101,27 @@ export default function SetDdePower({ row }: SetDdePowerProps) {
     }
   };
 
+  const afterOpen = async (read: () => void): Promise<void> => {
+    await Promise.all([reloadRoles(), reloadScopes()]);
+    read();
+  };
+
+  const handleClose = (): void => {
+  setRoleData([]);
+  setCheckedKeys([]);
+  setSelectedKeys([]);
+  setPowerMap({});
+  setScopeRows([]);
+  };
+
   return (
     <Modal
       title={`设置（${String(row.optName ?? '')}）权限角色`}
       width={1000}
       footer={null}
       styles={{ body: { display: 'flex', maxHeight: 600 } }}
-      after={async (read) => {
-        await Promise.all([reloadRoles(), reloadScopes()]);
-        read();
-      }}
-      close={() => {
-        setRoleData([]);
-        setCheckedKeys([]);
-        setSelectedKeys([]);
-        setPowerMap({});
-        setScopeRows([]);
-      }}
+      after={afterOpen}
+      close={handleClose}
     >
       <Tooltip key="trigger" title="权限角色">
         <SafetyCertificateOutlined className="orange" />
