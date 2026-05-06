@@ -79,7 +79,6 @@ export interface SanitizationDiagnostic {
 
 const builtinContracts =
   (schemaContractsModule as { builtinContracts?: ComponentContract[] }).builtinContracts
-  ?? (schemaContractsModule as { default?: { builtinContracts?: ComponentContract[] } }).default?.builtinContracts
   ?? [];
 
 const builtinContractMap = Object.fromEntries(
