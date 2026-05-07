@@ -18,6 +18,7 @@ export function FlowEdge({
   style,
   markerEnd,
   selected,
+  label,
 }: FlowEdgeProps) {
   const { onAddNodeFromEdge } = useFlowCanvasCallbacks();
   const [edgePath, labelX, labelY] = getSmoothStepPath({
@@ -29,6 +30,8 @@ export function FlowEdge({
     targetPosition,
     borderRadius: 12,
   });
+
+  const hasLabel = typeof label === 'string' && label.trim();
 
   return (
     <>
@@ -43,40 +46,52 @@ export function FlowEdge({
           transition: 'stroke 0.2s, stroke-width 0.2s',
         }}
       />
-      {onAddNodeFromEdge && source && target ? (
+      {(hasLabel || (onAddNodeFromEdge && source && target)) && (
         <EdgeLabelRenderer>
-          <button
-            type="button"
-            className="flow-edge__add-button nodrag nopan"
+          <div
+            className="flow-edge__label-container nodrag nopan"
             style={{
               left: `${labelX}px`,
               top: `${labelY}px`,
-            }}
-            aria-label="在线路中插入节点"
-            onMouseDown={(event) => {
-              event.preventDefault();
-              event.stopPropagation();
-            }}
-            onClick={(event) => {
-              event.preventDefault();
-              event.stopPropagation();
-              onAddNodeFromEdge({
-                edgeId: id,
-                sourceNodeId: source,
-                targetNodeId: target,
-                position: {
-                  x: event.clientX,
-                  y: event.clientY,
-                },
-              });
+              transform: 'translate(-50%, -50%)',
             }}
           >
-            <span className="flow-edge__add-plus" aria-hidden="true">
-              +
-            </span>
-          </button>
+            {hasLabel && (
+              <div className="flow-edge__label">
+                {label}
+              </div>
+            )}
+            {onAddNodeFromEdge && source && target ? (
+              <button
+                type="button"
+                className="flow-edge__add-button"
+                aria-label="在线路中插入节点"
+                onMouseDown={(event) => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                }}
+                onClick={(event) => {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  onAddNodeFromEdge({
+                    edgeId: id,
+                    sourceNodeId: source,
+                    targetNodeId: target,
+                    position: {
+                      x: event.clientX,
+                      y: event.clientY,
+                    },
+                  });
+                }}
+              >
+                <span className="flow-edge__add-plus" aria-hidden="true">
+                  +
+                </span>
+              </button>
+            ) : null}
+          </div>
         </EdgeLabelRenderer>
-      ) : null}
+      )}
     </>
   );
 }

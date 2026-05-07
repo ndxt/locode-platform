@@ -116,6 +116,21 @@ function canConnect(
   );
 }
 
+function getFlowNodeDisplayName(nodeId: string, nodes: FlowCanvasNode[]): string {
+  const node = nodes.find((candidate) => candidate.id === nodeId);
+  if (!node) {
+    return nodeId;
+  }
+  const label = typeof node.data.label === 'string' ? node.data.label.trim() : '';
+  return label || nodeId;
+}
+
+function formatFlowEdgeAbout(edge: FlowCanvasEdge, nodes: FlowCanvasNode[]): string {
+  const sourceName = getFlowNodeDisplayName(edge.source, nodes);
+  const targetName = getFlowNodeDisplayName(edge.target, nodes);
+  return `${sourceName}（${edge.source}）→ ${targetName}（${edge.target}）`;
+}
+
 function collectDownstreamNodeIds(startNodeId: string, edges: FlowCanvasEdge[]): Set<string> {
   const visited = new Set<string>();
   const queue = [startNodeId];
@@ -915,7 +930,7 @@ function FlowCanvasInner({
             setSelectorPanel(null);
             setEdgeContextMenu({
               edgeId: edge.id,
-              about: `${edge.source} → ${edge.target}`,
+              about: formatFlowEdgeAbout(edge, nodesRef.current),
               position: clampContextMenuPosition({
                 x: event.clientX,
                 y: event.clientY,
