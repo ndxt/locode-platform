@@ -1,6 +1,5 @@
 package net.locode.platform.dde.engine.impl;
 
-import com.centit.support.common.ObjectException;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.DataOptResult;
 import net.locode.platform.dde.po.OptApiInfo;

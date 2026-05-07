@@ -1,6 +1,5 @@
 package net.locode.platform.dde.engine.impl;
 
-import com.alibaba.fastjson2.JSON;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.DataOptResult;
 import net.locode.platform.dde.po.OptApiInfo;
@@ -25,7 +24,7 @@ public class BizOptFlowParameterRelyTest extends BizOptFlowTestBase {
         assertEquals(DataOptResult.RETURN_OPT_DATA, result.getResultType(), "返回类型应该是数据集");
 
         Map<String, Object> bizData = (Map<String, Object>) result.getResultData();
-        System.out.println(JSON.toJSONString(bizData));
+       // System.out.println(JSON.toJSONString(bizData));
         assertNotNull(bizData);
 
         List<?> d1 = (List<?>) bizData.get("d1");
