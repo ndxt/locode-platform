@@ -714,8 +714,35 @@ function FlowCanvasInner({
   const canvasCallbacks = useMemo<FlowCanvasCallbacks>(
     () => ({
       onAddNodeFromEdge: readOnly ? undefined : handleAddNodeFromEdge,
+      onSelectEdge: (edgeId: string) => {
+        onSelectElement({ kind: 'edge', id: edgeId });
+      },
     }),
-    [handleAddNodeFromEdge, readOnly],
+    [handleAddNodeFromEdge, onSelectElement, readOnly],
+  );
+
+  const renderedNodes = useMemo(
+    () =>
+      nodes.map(
+        (node) =>
+          ({
+            ...node,
+            selected: selectedElement.kind === 'node' && selectedElement.id === node.id,
+          }) as FlowCanvasNode,
+      ),
+    [nodes, selectedElement],
+  );
+
+  const renderedEdges = useMemo(
+    () =>
+      edges.map(
+        (edge) =>
+          ({
+            ...edge,
+            selected: selectedElement.kind === 'edge' && selectedElement.id === edge.id,
+          }) as FlowCanvasEdge,
+      ),
+    [edges, selectedElement],
   );
 
   const handleZoomIn = useCallback(() => {
@@ -865,8 +892,8 @@ function FlowCanvasInner({
       <FlowCanvasProvider value={canvasCallbacks}>
         <ReactFlow
           className="flow-canvas__surface"
-          nodes={nodes}
-          edges={edges}
+          nodes={renderedNodes}
+          edges={renderedEdges}
           nodeTypes={FLOW_NODE_TYPES}
           edgeTypes={FLOW_EDGE_TYPES}
           defaultEdgeOptions={DEFAULT_EDGE_OPTIONS}

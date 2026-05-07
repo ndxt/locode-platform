@@ -1,6 +1,7 @@
 import React from 'react';
 import { defineEditorPlugin, type EditorPluginManifest } from '@shenbi/editor-plugin-api';
 import type { CanvasToolMode } from '@shenbi/editor-ui';
+import { useDiagnosticStore } from '@shenbi/editor-ui';
 import { Network } from 'lucide-react';
 import { FlowContextPanel } from './components/FlowContextPanel';
 import { FlowEditor } from './components/FlowEditor';
@@ -11,9 +12,18 @@ import {
 import { FlowManagementPanel } from './components/FlowManagementPanel';
 import { FlowNodePanel } from './components/FlowNodePanel';
 import { FlowOutlinePanel } from './components/FlowOutlinePanel';
+import { flowDiagnosticProvider } from './flow-diagnostics';
 import { isFlowDocumentSchema } from './flow-document';
 import type { FlowDocumentSchema } from './types';
 import './styles/flow.css';
+
+function getFlowOutlineBadgeCount(fileId?: string): number {
+  if (!fileId) {
+    return 0;
+  }
+  const diagnostics = useDiagnosticStore.getState().getFileDiagnostics(fileId);
+  return diagnostics.filter((diagnostic) => diagnostic.level === 'error' && diagnostic.anchors?.nodeId).length;
+}
 
 export function createFlowManagementPlugin(): EditorPluginManifest {
   return defineEditorPlugin({
@@ -52,6 +62,7 @@ export function createFlowManagementPlugin(): EditorPluginManifest {
           label: '大纲',
           fileTypes: ['flow'],
           order: 20,
+          badgeCount: (context) => getFlowOutlineBadgeCount(context.file?.id),
           render: (context) => <FlowOutlinePanel context={context} />,
         },
         {
@@ -63,6 +74,7 @@ export function createFlowManagementPlugin(): EditorPluginManifest {
         },
       ],
       inspectorTabs: [createFlowInspectorPropsTab(), createFlowInspectorLogicTab()],
+      diagnosticProviders: [flowDiagnosticProvider],
       canvasRenderers: [
         {
           id: 'workflow-flow-canvas',

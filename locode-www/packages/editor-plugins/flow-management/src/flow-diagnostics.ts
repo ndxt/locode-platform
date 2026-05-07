@@ -1,0 +1,75 @@
+import type {
+  DiagnosticProviderContext,
+  DiagnosticProviderContribution,
+  EditorDiagnostic,
+  EditorDiagnosticAnchor,
+} from '@shenbi/editor-plugin-api';
+import { isFlowDocumentSchema } from './flow-document';
+import { validateFlowDocumentNode } from './flow-validation';
+
+const FLOW_DIAGNOSTIC_PROVIDER_ID = 'shenbi.flow.validation';
+
+function buildChain(context: DiagnosticProviderContext) {
+  return {
+    reference: context.file.id,
+    scope: 'flow',
+    page: context.file.name ?? context.file.id,
+  };
+}
+
+function createNodeAnchor(fileId: string, nodeId: string, fieldKey?: string): EditorDiagnosticAnchor {
+  return {
+    fileId,
+    nodeId,
+    ...(fieldKey ? { fieldKey } : {}),
+  };
+}
+
+function createDiagnostic(
+  context: DiagnosticProviderContext,
+  code: string,
+  message: string,
+  anchors?: EditorDiagnosticAnchor | undefined,
+): EditorDiagnostic {
+  return {
+    id: [context.file.id, code, anchors?.nodeId ?? anchors?.fieldKey ?? 'file', message].join(':'),
+    level: 'error',
+    code,
+    message,
+    file: context.file,
+    ...(anchors ? { anchors } : {}),
+    chain: buildChain(context),
+  };
+}
+
+export async function collectFlowDiagnostics(
+  context: DiagnosticProviderContext,
+): Promise<EditorDiagnostic[]> {
+  if (context.file.type !== 'flow' || !isFlowDocumentSchema(context.content)) {
+    return [];
+  }
+
+  const diagnostics: EditorDiagnostic[] = [];
+  for (const node of context.content.nodes) {
+    const issues = validateFlowDocumentNode(node);
+    for (const issue of issues) {
+      diagnostics.push(
+        createDiagnostic(
+          context,
+          `FLOW_REQUIRED_${issue.field.toUpperCase()}`,
+          issue.message,
+          createNodeAnchor(context.file.id, node.id, issue.field),
+        ),
+      );
+    }
+  }
+
+  return diagnostics.sort((left, right) => left.id.localeCompare(right.id));
+}
+
+export const flowDiagnosticProvider: DiagnosticProviderContribution = {
+  id: FLOW_DIAGNOSTIC_PROVIDER_ID,
+  order: 20,
+  fileTypes: ['flow'],
+  provide: async (context) => collectFlowDiagnostics(context),
+};

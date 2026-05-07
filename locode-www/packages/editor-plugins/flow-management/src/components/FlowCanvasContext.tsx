@@ -9,6 +9,7 @@ export interface FlowEdgeAddNodePayload {
 
 export interface FlowCanvasCallbacks {
   onAddNodeFromEdge?: ((payload: FlowEdgeAddNodePayload) => void) | undefined;
+  onSelectEdge?: ((edgeId: string) => void) | undefined;
 }
 
 const FlowCanvasContext = createContext<FlowCanvasCallbacks>({});

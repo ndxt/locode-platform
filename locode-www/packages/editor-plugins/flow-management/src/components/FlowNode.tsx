@@ -51,10 +51,11 @@ export function FlowNodeView({ data, selected }: NodeProps<FlowCanvasNode>) {
   const originalNodeName = definition.label;
   const showOriginalNodeName = Boolean(customNodeName && customNodeName !== originalNodeName);
   const issues = validateFlowNodeProperties(data.nodeType, data.properties);
+  const issueCount = issues.length;
 
   return (
     <div
-      className={`flow-node flow-node--${data.nodeType}${selected ? ' flow-node--selected' : ''}`}
+      className={`flow-node flow-node--${data.nodeType}${selected ? ' flow-node--selected' : ''}${issueCount > 0 ? ' flow-node--error' : ''}`}
       style={{ '--flow-node-color': definition.color } as React.CSSProperties}
     >
       {shouldRenderTargetHandle(data.nodeType) ? (
@@ -77,10 +78,10 @@ export function FlowNodeView({ data, selected }: NodeProps<FlowCanvasNode>) {
       {shouldRenderSourceHandle(data.nodeType) ? (
         <Handle type="source" position={Position.Bottom} className="flow-node__handle" />
       ) : null}
-      {issues.length > 0 ? (
-        <div className="flow-node__warning" title={issues[0]?.message}>
-          <CircleAlert size={13} />
-        </div>
+      {issueCount > 0 ? (
+        <span className="flow-node__error-badge" title={issues[0]?.message}>
+          {issueCount > 9 ? '9+' : issueCount}
+        </span>
       ) : null}
     </div>
   );
