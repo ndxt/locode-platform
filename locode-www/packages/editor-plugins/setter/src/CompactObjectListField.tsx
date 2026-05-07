@@ -249,7 +249,7 @@ function resolveControlType(prop: ContractProp, value: unknown): CompactListCont
     setter?.type === 'text' ||
     setter?.type === 'expression' ||
     setter?.type === 'variable' ||
-    setter?.type === 'rightValue'
+    setter?.type === 'leftValue'
   ) {
     return 'input';
   }

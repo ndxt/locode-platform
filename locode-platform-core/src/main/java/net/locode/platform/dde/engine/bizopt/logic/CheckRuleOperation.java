@@ -95,7 +95,7 @@ public class CheckRuleOperation implements BizOperation {
         for (DataCheckRule dataCheckRule : dataCheckRuleList) {
             dataCheckRuleMap.put(dataCheckRule.getRuleId(),dataCheckRule);
         }
-        LeftRightPair<String, Object> targetData = bizOptNode.getRightValue(varTrans, "targetData");
+        LeftRightPair<String, Object> targetData = bizOptNode.getLeftValue(varTrans, "targetData");
         JSONArray errorDataList = new JSONArray();
         appendChekData(targetData.getRight(), checkRules,  dataCheckRuleMap,
                 appendResult, appendMsg, resultFieldName, msgFieldName, errorDataList);

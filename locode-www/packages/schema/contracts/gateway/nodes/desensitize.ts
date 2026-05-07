@@ -1,10 +1,10 @@
 import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
 import type {GatewayNodeContract} from '../shared';
-import {mapTableProp, propEntry, rightValueProp} from '../props';
+import {mapTableProp, propEntry, leftValueProp} from '../props';
 
 export const desensitizeProps: ContractProps = [
   propEntry('targetData',{
-    ...rightValueProp('变量表达式.通常指向一个数据集'),
+    ...leftValueProp('变量表达式.通常指向一个数据集'),
     required: true
   }),
   propEntry(

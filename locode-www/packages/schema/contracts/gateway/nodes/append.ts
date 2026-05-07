@@ -1,10 +1,10 @@
 import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
 import type {GatewayNodeContract} from '../shared';
-import {mapTableProp, propEntry, rightValueProp} from '../props';
+import {mapTableProp, propEntry, leftValueProp} from '../props';
 
 export const appendProps: ContractProps = [
   propEntry('targetData', {
-    ...rightValueProp('目标数据集，指向需要添加派生字段的数据集'),
+    ...leftValueProp('目标数据集，指向需要添加派生字段的数据集'),
     required: true,
   }),
   propEntry('fieldMap', mapTableProp('派生字段映射关系，key 为字段名，value 为计算表达式',

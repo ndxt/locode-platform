@@ -1,6 +1,6 @@
 import {COMPONENT_CONTRACT_V1_VERSION, type ContractProps} from '../../../types/contract';
 import type {GatewayNodeContract} from '../shared';
-import {enumOption, enumProp, propEntry, rightValueProp, typedValueSetter} from '../props';
+import {enumOption, enumProp, propEntry, leftValueProp, typedValueSetter} from '../props';
 
 const assignTypeOptions = [
   enumOption('assign', '直接赋值'),
@@ -12,7 +12,7 @@ const assignTypeOptions = [
 
 export const assignmentProps: ContractProps = [
   propEntry('targetData', {
-    ...rightValueProp('目标数据集，指向需要添加派生字段的数据集'),
+    ...leftValueProp('目标数据集，指向需要添加派生字段的数据集'),
     required: true,
   }),
   propEntry(

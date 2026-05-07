@@ -29,7 +29,7 @@ public class ApiDocumentManagerImpl implements ApiDocumentManager {
     public void updateApiDocument(String optApiId, JSONObject requestParams, Object fakeData) {
         if (StringUtils.isBlank(optApiId)) {
             throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                I18nSupport.getMessage("error.611.opt_api_id_required"));
+                I18nSupport.getMessage("dde.611.opt_api_id_required"));
         }
         String fakeDataStr = normalizeFakeData(fakeData);
         optApiInfoDao.updateApiDocument(optApiId, requestParams, fakeDataStr);
@@ -40,7 +40,7 @@ public class ApiDocumentManagerImpl implements ApiDocumentManager {
     public JSONObject getApiDocument(String optApiId) {
         if (StringUtils.isBlank(optApiId)) {
             throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
-                I18nSupport.getMessage("error.611.opt_api_id_required"));
+                I18nSupport.getMessage("dde.611.opt_api_id_required"));
         }
         return optApiInfoDao.getApiDocument(optApiId);
     }

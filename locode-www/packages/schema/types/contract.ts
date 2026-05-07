@@ -45,7 +45,7 @@ export type ContractPropSetterType =
   | 'typedValue'
   | 'file'
   | 'variable'
-  | 'rightValue'
+  | 'leftValue'
   | 'enum'
   | 'enumList'
   | 'commandEnum'

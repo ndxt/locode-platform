@@ -14,7 +14,7 @@ mapTableProp
 fileProp
 charsetProp
 colorProp
-rightValueProp
+leftValueProp
 variableProp (作为 objectProp 使用)
 expressionStringProp （代替templateProp）
 datetimeProp

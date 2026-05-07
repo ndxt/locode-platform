@@ -3632,7 +3632,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
     expect(lastPatch.rules).toEqual([{ required: true, message: '手机号不能为空' }]);
   });
 
-  it('rightValue setter 使用统一输入框并回写后端字段', () => {
+  it('leftValue setter 使用统一输入框并回写后端字段', () => {
     const onPatchProps = vi.fn();
     const contract: ComponentContract = {
       componentType: 'Gateway.Append',
@@ -3640,15 +3640,15 @@ describe('SetterPanel/Props contract-driven controls', () => {
       props: defineContractProps({
         targetData: {
           type: 'object',
-          default: { __type__: 'rightValue', value: '' },
-          setter: { type: 'rightValue' },
+          default: { __type__: 'leftValue', value: '' },
+          setter: { type: 'leftValue' },
         },
       }),
     };
     const selectedNode: SchemaNode = {
       id: 'gateway-append-1',
       component: 'Gateway.Append',
-      props: { targetData: { __type__: 'rightValue', value: 'ctx.data' } },
+      props: { targetData: { __type__: 'leftValue', value: 'ctx.data' } },
     };
 
     render(
@@ -3665,7 +3665,7 @@ describe('SetterPanel/Props contract-driven controls', () => {
     fireEvent.blur(input);
 
     expect(onPatchProps).toHaveBeenCalledWith({
-      targetData: { __type__: 'rightValue', value: 'orders.rows' },
+      targetData: { __type__: 'leftValue', value: 'orders.rows' },
     });
   });
 

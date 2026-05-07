@@ -585,7 +585,7 @@ function resolveEnumListNextValues(
 
 function shouldUseExpressionEditor(contractProp: ContractProp, currentValue: unknown): boolean {
   const setter = normalizeSetterConfig(contractProp);
-  if (setter?.type === 'expression' || setter?.type === 'rightValue') {
+  if (setter?.type === 'expression' || setter?.type === 'leftValue') {
     return true;
   }
   return Boolean(
@@ -624,7 +624,7 @@ function resolvePropControlType(
     setter?.type === 'text' ||
     setter?.type === 'expression' ||
     setter?.type === 'variable' ||
-    setter?.type === 'rightValue'
+    setter?.type === 'leftValue'
   ) {
     return 'input';
   }
@@ -653,7 +653,7 @@ function isCustomStructuredSetter(contractProp: ContractProp): boolean {
     setterType === 'typedValue' ||
     setterType === 'file' ||
     setterType === 'variable' ||
-    setterType === 'rightValue' ||
+    setterType === 'leftValue' ||
     setterType === 'object' ||
     setterType === 'keyValueList' ||
     setterType === 'objectList' ||
@@ -3735,7 +3735,7 @@ function ContractStructuredField({
     );
   }
 
-  if (setterType === 'variable' || setterType === 'rightValue') {
+  if (setterType === 'variable' || setterType === 'leftValue') {
     return (
       <PropertyField
         label={label}

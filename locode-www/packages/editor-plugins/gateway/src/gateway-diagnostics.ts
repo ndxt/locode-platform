@@ -675,7 +675,7 @@ function collectStructuredReferenceDiagnostics(
         continue;
       }
 
-      if (setterType === 'variable' || setterType === 'rightValue') {
+      if (setterType === 'variable' || setterType === 'leftValue') {
         const reference = unwrapStructuredReference(rawValue);
         if (!reference || !looksLikeReference(reference)) {
           continue;
@@ -742,7 +742,7 @@ function collectStructuredReferenceDiagnostics(
           }
           for (const column of columns) {
             const columnSetter = typeof column.prop.setter === 'string' ? column.prop.setter : column.prop.setter?.type;
-            if (columnSetter !== 'variable' && columnSetter !== 'rightValue' && columnSetter !== 'file') {
+            if (columnSetter !== 'variable' && columnSetter !== 'leftValue' && columnSetter !== 'file') {
               continue;
             }
             if (!isContractPropVisible(column.prop, {

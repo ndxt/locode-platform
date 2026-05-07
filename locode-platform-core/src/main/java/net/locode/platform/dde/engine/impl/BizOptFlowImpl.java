@@ -113,7 +113,7 @@ public class BizOptFlowImpl implements BizOptFlow {
     }
 
     /**
-     * TODO 模块调用，现在是顺序结构，需要修改为 拓扑排序的方式
+     * 模块调用，以前是顺序结构，现在已经修改为 顺序结构和拓扑排序的方式
      * @param bizModel 业务模型
      * @param dataOptStep 步骤
      * @param dataOptContext 上下文

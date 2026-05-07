@@ -130,14 +130,14 @@
 }
 ```
 
-### 8. 赋值目标（`__type__: "rightValue"`）
+### 8. 赋值目标（`__type__: "leftValue"`）
 
-值为变量名，用于指定赋值操作的目标变量。用于 `getRightValue` 方法。以 `__` 开头的变量（调用栈中的数据集）不能作为赋值对象。
+值为变量名，用于指定赋值操作的目标变量。用于 `getLeftValue` 方法。以 `__` 开头的变量（调用栈中的数据集）不能作为赋值对象。
 
 ```json
 {
   "destParam": {
-    "__type__": "rightValue",
+    "__type__": "leftValue",
     "value": "targetDataSet"
   }
 }
@@ -184,5 +184,5 @@
 | `json-string-template` | JSON 模板字符串 | String（含 `${}` 的 JSON） | 解析并模板转换后的 JSON |
 | `list-as-map` | 列表转 Map | Array（key/value/template） | JSONObject（Map） |
 | `fileId` | 文件引用 | String（文件ID 模板） | FileDataSet 文件对象 |
-| `rightValue` | 赋值目标 | String（变量名） | LeftRightPair（变量名, 变量值） |
+| `leftValue` | 赋值目标 | String（变量名） | LeftRightPair（变量名, 变量值） |
 | `raw` 或无 | 原始对象 | JSONObject | 递归处理后的 JSONObject |

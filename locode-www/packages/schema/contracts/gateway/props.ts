@@ -96,17 +96,17 @@ export function variableProp(description: string, options: Partial<ContractProp>
   };
 }
 
-export function rightValueProp(description: string): ContractProp {
+export function leftValueProp(description: string): ContractProp {
   return {
     type: 'object',
     default: {
-      __type__: 'rightValue',
+      __type__: 'leftValue',
       value: '',
     },
     description,
     allowExpression: true,
     setter: {
-      type: 'rightValue',
+      type: 'leftValue',
       placeholder: '数据集名.变量名 或表达式',
     },
   };
