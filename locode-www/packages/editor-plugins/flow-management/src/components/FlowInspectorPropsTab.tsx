@@ -24,22 +24,68 @@ interface FieldProps {
 
 function Field({ label, value, placeholder, textarea, onChange }: FieldProps) {
   const stringValue = typeof value === 'string' || typeof value === 'number' ? String(value) : '';
+  const [draftValue, setDraftValue] = React.useState(stringValue);
+  const isComposingRef = React.useRef(false);
+  const lastCommittedValueRef = React.useRef(stringValue);
+
+  React.useEffect(() => {
+    if (stringValue !== lastCommittedValueRef.current && !isComposingRef.current) {
+      setDraftValue(stringValue);
+      lastCommittedValueRef.current = stringValue;
+    }
+  }, [stringValue]);
+
+  React.useEffect(() => {
+    if (isComposingRef.current || draftValue === lastCommittedValueRef.current) {
+      return undefined;
+    }
+    const timer = window.setTimeout(() => {
+      lastCommittedValueRef.current = draftValue;
+      onChange(draftValue);
+    }, 180);
+    return () => window.clearTimeout(timer);
+  }, [draftValue, onChange]);
+
+  const flushDraft = React.useCallback(() => {
+    if (draftValue === lastCommittedValueRef.current) {
+      return;
+    }
+    lastCommittedValueRef.current = draftValue;
+    onChange(draftValue);
+  }, [draftValue, onChange]);
+
   return (
     <label className="flow-inspector__field">
       <span className="flow-inspector__field-label">{label}</span>
       {textarea ? (
         <textarea
-          value={stringValue}
+          value={draftValue}
           placeholder={placeholder}
           className="flow-inspector__textarea"
-          onChange={(event) => onChange(event.target.value)}
+          onBlur={flushDraft}
+          onChange={(event) => setDraftValue(event.target.value)}
+          onCompositionStart={() => {
+            isComposingRef.current = true;
+          }}
+          onCompositionEnd={(event) => {
+            isComposingRef.current = false;
+            setDraftValue(event.currentTarget.value);
+          }}
         />
       ) : (
         <input
-          value={stringValue}
+          value={draftValue}
           placeholder={placeholder}
           className="flow-inspector__input"
-          onChange={(event) => onChange(event.target.value)}
+          onBlur={flushDraft}
+          onChange={(event) => setDraftValue(event.target.value)}
+          onCompositionStart={() => {
+            isComposingRef.current = true;
+          }}
+          onCompositionEnd={(event) => {
+            isComposingRef.current = false;
+            setDraftValue(event.currentTarget.value);
+          }}
         />
       )}
     </label>
@@ -132,11 +178,6 @@ function FlowInspectorPropsContent() {
       </div>
       <div className="flow-inspector__section">
         <div className="flow-inspector__section-title">基础属性</div>
-        <Field
-          label="流程名称"
-          value={attrs.flowName}
-          onChange={(value) => patchAttrs({ flowName: value })}
-        />
         <Field
           label="标签"
           value={attrs.flowTag}

@@ -20,7 +20,7 @@ export function FlowEdge({
   selected,
   label,
 }: FlowEdgeProps) {
-  const { onAddNodeFromEdge } = useFlowCanvasCallbacks();
+  const { onAddNodeFromEdge, onSelectEdge } = useFlowCanvasCallbacks();
   const [edgePath, labelX, labelY] = getSmoothStepPath({
     sourceX,
     sourceY,
@@ -32,6 +32,12 @@ export function FlowEdge({
   });
 
   const hasLabel = typeof label === 'string' && label.trim();
+
+  const handleLabelClick = (event: React.MouseEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
+    onSelectEdge?.(id);
+  };
 
   return (
     <>
@@ -54,10 +60,15 @@ export function FlowEdge({
               left: `${labelX}px`,
               top: `${labelY}px`,
               transform: 'translate(-50%, -50%)',
+              pointerEvents: 'auto',
             }}
           >
             {hasLabel && (
-              <div className="flow-edge__label">
+              <div
+                className="flow-edge__label"
+                style={{ cursor: 'pointer' }}
+                onClick={handleLabelClick}
+              >
                 {label}
               </div>
             )}

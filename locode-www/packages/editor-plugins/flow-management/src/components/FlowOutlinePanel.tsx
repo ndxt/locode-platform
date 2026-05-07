@@ -70,6 +70,7 @@ export function FlowOutlinePanel({ context }: { context: SidebarTabRenderContext
               : definition.label;
           const isSelected = selection.kind === 'node' && selection.id === node.id;
           const validationIssues = validateFlowDocumentNode(node);
+          const issueCount = validationIssues.length;
           const isOrphan =
             node.type !== 'start' && node.type !== 'end' && !connectedNodeIds.has(node.id);
           const warningText =
@@ -78,7 +79,7 @@ export function FlowOutlinePanel({ context }: { context: SidebarTabRenderContext
             <button
               key={node.id}
               type="button"
-              className={`flow-outline__row${isSelected ? ' flow-outline__row--selected' : ''}${warningText ? ' flow-outline__row--warning' : ''}`}
+              className={`flow-outline__row${isSelected ? ' flow-outline__row--selected' : ''}${issueCount > 0 ? ' flow-outline__row--error' : ''}${isOrphan && issueCount === 0 ? ' flow-outline__row--warning' : ''}`}
               title={warningText ?? label}
               aria-pressed={isSelected}
               onClick={() => requestFlowNodeFocus(fileId, node.id)}
@@ -90,7 +91,9 @@ export function FlowOutlinePanel({ context }: { context: SidebarTabRenderContext
                 <span className="flow-outline__label">{label}</span>
                 <span className="flow-outline__type">{definition.label}</span>
               </span>
-              {warningText ? <CircleAlert className="flow-outline__warning" size={13} /> : null}
+              {issueCount > 0 ? (
+                <span className="flow-outline__badge">{issueCount > 99 ? '99+' : issueCount}</span>
+              ) : warningText ? <CircleAlert className="flow-outline__warning" size={13} /> : null}
             </button>
           );
         })}

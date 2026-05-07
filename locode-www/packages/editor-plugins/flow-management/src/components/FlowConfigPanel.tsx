@@ -141,6 +141,36 @@ const MULTI_INST_TYPE_OPTIONS = [
 
 function Field({ label, value, disabled, placeholder, textarea, error, onChange }: FieldProps) {
   const stringValue = typeof value === 'string' || typeof value === 'number' ? String(value) : '';
+  const [draftValue, setDraftValue] = React.useState(stringValue);
+  const isComposingRef = React.useRef(false);
+  const lastCommittedValueRef = React.useRef(stringValue);
+
+  React.useEffect(() => {
+    if (stringValue !== lastCommittedValueRef.current && !isComposingRef.current) {
+      setDraftValue(stringValue);
+      lastCommittedValueRef.current = stringValue;
+    }
+  }, [stringValue]);
+
+  React.useEffect(() => {
+    if (disabled || isComposingRef.current || draftValue === lastCommittedValueRef.current) {
+      return undefined;
+    }
+    const timer = window.setTimeout(() => {
+      lastCommittedValueRef.current = draftValue;
+      onChange(draftValue);
+    }, 180);
+    return () => window.clearTimeout(timer);
+  }, [disabled, draftValue, onChange]);
+
+  const flushDraft = React.useCallback(() => {
+    if (draftValue === lastCommittedValueRef.current) {
+      return;
+    }
+    lastCommittedValueRef.current = draftValue;
+    onChange(draftValue);
+  }, [draftValue, onChange]);
+
   const controlClassName = `${textarea ? 'flow-config__textarea' : 'flow-config__input'}${error ? ' flow-config__control--invalid' : ''
     }`;
   return (
@@ -148,21 +178,37 @@ function Field({ label, value, disabled, placeholder, textarea, error, onChange 
       <span className="flow-config__field-label">{label}</span>
       {textarea ? (
         <textarea
-          value={stringValue}
+          value={draftValue}
           disabled={disabled}
           placeholder={placeholder}
           className={controlClassName}
           aria-invalid={Boolean(error)}
-          onChange={(event) => onChange(event.target.value)}
+          onBlur={flushDraft}
+          onChange={(event) => setDraftValue(event.target.value)}
+          onCompositionStart={() => {
+            isComposingRef.current = true;
+          }}
+          onCompositionEnd={(event) => {
+            isComposingRef.current = false;
+            setDraftValue(event.currentTarget.value);
+          }}
         />
       ) : (
         <input
-          value={stringValue}
+          value={draftValue}
           disabled={disabled}
           placeholder={placeholder}
           className={controlClassName}
           aria-invalid={Boolean(error)}
-          onChange={(event) => onChange(event.target.value)}
+          onBlur={flushDraft}
+          onChange={(event) => setDraftValue(event.target.value)}
+          onCompositionStart={() => {
+            isComposingRef.current = true;
+          }}
+          onCompositionEnd={(event) => {
+            isComposingRef.current = false;
+            setDraftValue(event.currentTarget.value);
+          }}
         />
       )}
       {error ? <span className="flow-config__field-error">{error}</span> : null}
@@ -300,12 +346,12 @@ function ConfigShell({
       </div>
       <div className="flow-config__body">
         <div className="flow-config__meta">
-          {meta.map((line) => {
+          {meta.map((line, index) => {
             const l = line.split(':')
             return (
-              <div>
-                <label key={l[0]}>{l[0]}：</label>
-                <span key={l[1]}>{l[1]}</span>
+              <div key={index}>
+                <label>{l[0]}：</label>
+                <span>{l[1]}</span>
               </div>
             )
           })}
