@@ -94,16 +94,12 @@ const CONTEXT_SECTIONS: SectionConfig[] = [
     rowKey: 'stageCode',
     columns: [
       { key: 'stageName', title: '名称' },
-      { key: 'stageCode', title: '代码' },
       { key: 'timeLimit', title: '时间限制' },
       {
         key: 'expireOpt',
         title: '超时操作',
         render: (value) => OPTION_LABELS[String(value ?? '')] ?? '',
       },
-      { key: 'stageOrder', title: '顺序', className: 'flow-context__cell--number' },
-      { key: 'expireCallApi', title: '超时 API' },
-      { key: 'warningParam', title: '预警参数' },
     ],
     fields: [
       { key: 'stageCode', label: '代码', required: true, placeholder: '阶段代码' },
@@ -479,7 +475,6 @@ export function FlowContextPanel({ context }: { context: SidebarTabRenderContext
                           })
                         }
                       >
-                        <option value="">未设置</option>
                         {(field.options ?? []).map((option) => (
                           <option key={option.value} value={option.value}>
                             {option.label}

@@ -65,7 +65,6 @@ function SelectField({
         className="flow-inspector__select"
         onChange={(event) => onChange(event.target.value)}
       >
-        <option value="">未设置</option>
         {options.map((option) => (
           <option key={option.value} value={option.value}>
             {option.label}
@@ -90,6 +89,7 @@ function FlowInspectorPropsContent() {
     return (
       <FlowConfigPanel
         selectedNode={inspectorState.selectedNode}
+        document={document}
         readOnly={inspectorState.readOnly}
         onNodePropertiesChange={inspectorState.onNodePropertiesChange}
         onEdgePropertiesChange={inspectorState.onEdgePropertiesChange ?? (() => undefined)}
@@ -102,6 +102,7 @@ function FlowInspectorPropsContent() {
     return (
       <FlowConfigPanel
         selectedEdge={inspectorState.selectedEdge}
+        document={document}
         readOnly={inspectorState.readOnly}
         onNodePropertiesChange={inspectorState.onNodePropertiesChange ?? (() => undefined)}
         onEdgePropertiesChange={inspectorState.onEdgePropertiesChange}
@@ -125,8 +126,8 @@ function FlowInspectorPropsContent() {
           <FileSliders size={14} color="#fff" />
         </div>
         <div className="flow-inspector__title">
-          <span>流程属性</span>
-          <small>{document.name}</small>
+          <span>流程配置</span>
+          <small>WORKFLOW.FLOW</small>
         </div>
       </div>
       <div className="flow-inspector__section">
@@ -150,7 +151,7 @@ function FlowInspectorPropsContent() {
         />
       </div>
       <div className="flow-inspector__section">
-        <div className="flow-inspector__section-title">期限配置</div>
+        <div className="flow-inspector__section-title">时间约束</div>
         <Field
           label="期限设置"
           value={attrs.timeLimit}
