@@ -18,7 +18,9 @@ import type { LocodeShellContext } from './context';
 import { LocodeApiClient } from './client';
 import {
   ensureLocodeFileModule,
+  ensureLocodeFlowModule,
   getLocodeFileModuleId,
+  getLocodeFlowModuleId,
 } from './application';
 import { splitPageSchemaForDraft } from './page-draft-payload';
 import { mergeLocodePageDraftToSchema } from './runtime-api';
@@ -162,6 +164,8 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
   private ensureFileModulePromise: Promise<void> | null = null;
 
   private fileModuleWarningShown = false;
+
+  private flowModuleWarningShown = false;
 
   constructor(private readonly context: LocodeResourceContext) {}
 
@@ -557,7 +561,10 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
   }
 
   private isHiddenFileModule(moduleId: string): boolean {
-    return moduleId === this.getFileModuleId();
+    return (
+      moduleId === this.getFileModuleId() ||
+      moduleId === getLocodeFlowModuleId(this.context.applicationId)
+    );
   }
 
   private notifyFileModuleWarning(error: unknown): void {
@@ -571,19 +578,38 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
     message.warning(description);
   }
 
+  private notifyFlowModuleWarning(error: unknown): void {
+    if (this.flowModuleWarningShown) {
+      return;
+    }
+    this.flowModuleWarningShown = true;
+    const description = error instanceof Error && error.message
+      ? `流程模块初始化失败：${error.message}`
+      : '流程模块初始化失败';
+    message.warning(description);
+  }
+
   private async ensureFileModuleReady(): Promise<void> {
     if (this.ensureFileModulePromise) {
       return this.ensureFileModulePromise;
     }
     this.ensureFileModulePromise = (async () => {
+      const appInfo = await this.ensureApplicationInfo();
       try {
-        const appInfo = await this.ensureApplicationInfo();
         await ensureLocodeFileModule(this.client, {
           applicationId: this.context.applicationId,
           ...(appInfo.topUnit ? { topUnit: appInfo.topUnit } : {}),
         });
       } catch (error) {
         this.notifyFileModuleWarning(error);
+      }
+      try {
+        await ensureLocodeFlowModule(this.client, {
+          applicationId: this.context.applicationId,
+          ...(appInfo.topUnit ? { topUnit: appInfo.topUnit } : {}),
+        });
+      } catch (error) {
+        this.notifyFlowModuleWarning(error);
       }
     })();
     return this.ensureFileModulePromise;

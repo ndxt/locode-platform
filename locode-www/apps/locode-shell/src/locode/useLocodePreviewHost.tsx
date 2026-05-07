@@ -8,6 +8,7 @@ import { useLocodeAuth } from './auth';
 import {
   createAndHydrateLocodeApplication,
   ensureLocodeFileModule,
+  ensureLocodeFlowModule,
   listLocodeApplications,
 } from './application';
 import type { LocodeApplicationListItem } from './application';
@@ -209,20 +210,41 @@ export function useLocodePreviewHost({
       return;
     }
     let cancelled = false;
-    void ensureLocodeFileModule(locodeClient, {
-      applicationId: activeLocodeProjectId,
-      ...(resolvedTopUnit ? { topUnit: resolvedTopUnit } : {}),
-      ...(auth.state.user?.userCode ? { creator: auth.state.user.userCode } : {}),
-      createTime: new Date().toISOString(),
-    }).catch((error) => {
-      if (!cancelled) {
-        notifyWarning(
-          error instanceof Error && error.message
-            ? `文件模块初始化失败：${error.message}`
-            : '文件模块初始化失败',
-        );
+    void (async () => {
+      try {
+        await ensureLocodeFileModule(locodeClient, {
+          applicationId: activeLocodeProjectId,
+          ...(resolvedTopUnit ? { topUnit: resolvedTopUnit } : {}),
+          ...(auth.state.user?.userCode ? { creator: auth.state.user.userCode } : {}),
+          createTime: new Date().toISOString(),
+        });
+      } catch (error) {
+        if (!cancelled) {
+          notifyWarning(
+            error instanceof Error && error.message
+              ? `文件模块初始化失败：${error.message}`
+              : '文件模块初始化失败',
+          );
+        }
       }
-    });
+
+      try {
+        await ensureLocodeFlowModule(locodeClient, {
+          applicationId: activeLocodeProjectId,
+          ...(resolvedTopUnit ? { topUnit: resolvedTopUnit } : {}),
+          ...(auth.state.user?.userCode ? { creator: auth.state.user.userCode } : {}),
+          createTime: new Date().toISOString(),
+        });
+      } catch (error) {
+        if (!cancelled) {
+          notifyWarning(
+            error instanceof Error && error.message
+              ? `流程模块初始化失败：${error.message}`
+              : '流程模块初始化失败',
+          );
+        }
+      }
+    })();
     return () => {
       cancelled = true;
     };
