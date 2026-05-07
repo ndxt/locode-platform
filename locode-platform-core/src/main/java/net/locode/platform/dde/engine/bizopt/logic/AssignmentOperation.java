@@ -138,7 +138,11 @@ public class AssignmentOperation implements BizOperation {
         if(tArr == null) return aArr;
         if(aArr == null) return tArr;
         tArr.addAll(aArr);
-        return JSONArray.from(tArr);
+        return tArr;
+        /*JSONArray resultArr = new JSONArray(tArr.size() + aArr.size());
+        resultArr.addAll(tArr);
+        resultArr.addAll(aArr);
+        return resultArr;*/
     }
 
     private static Object mergeTwoObject(Object targetD, Object appendD){

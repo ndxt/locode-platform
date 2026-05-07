@@ -33,12 +33,20 @@ public class DebugTC202RangeTest extends BizOptFlowTestBase {
             System.out.println("  是否有错误: " + result.hasErrors());
             if (result.hasErrors()) {
                 System.out.println("  错误详情: " + result.getLastError());
+                if (result.getLastError() != null) {
+                    System.out.println("  错误消息: " + result.getLastError().getMessage());
+                }
             }
         } catch (Exception e) {
             System.out.println("\n========== TC-202 Range Loop Exception ==========");
             System.out.println("【异常信息】");
             System.out.println("  异常类型: " + e.getClass().getName());
             System.out.println("  异常消息: " + e.getMessage());
+            System.out.println("  异常原因: " + e.getCause());
+            if (e instanceof com.centit.support.common.ObjectException) {
+                com.centit.support.common.ObjectException oe = (com.centit.support.common.ObjectException) e;
+                System.out.println("  异常代码: " + oe.getExceptionCode());
+            }
             System.out.println("  堆栈跟踪:");
             e.printStackTrace();
         }

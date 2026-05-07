@@ -11,21 +11,6 @@
       "position": {"x": 200, "y": 100}
     },
     {
-      "id": "cycle1",
-      "type": "cycle",
-      "name": "范围循环",
-      "exceptionAsError": true,
-      "logLevel": "info",
-      "callParams": {
-        "cycleType": "range",
-        "setsName": "i",
-        "rangeBegin": "0",
-        "rangeEnd": "5",
-        "rangeStep": "1"
-      },
-      "position": {"x": 200, "y": 220}
-    },
-    {
       "id": "data1",
       "type": "defineData",
       "name": "创建结果集",
@@ -33,6 +18,20 @@
       "logLevel": "info",
       "callParams": {
         "jsonValue": "[]"
+      },
+      "position": {"x": 200, "y": 220}
+    },
+    {
+      "id": "cycle1",
+      "type": "cycle",
+      "name": "范围循环",
+      "exceptionAsError": true,
+      "logLevel": "info",
+      "callParams": {
+        "cycleType": "range",
+        "rangeBegin": "0",
+        "rangeEnd": "5",
+        "rangeStep": "1"
       },
       "position": {"x": 200, "y": 340}
     },
@@ -44,8 +43,11 @@
       "logLevel": "info",
       "callParams": {
         "assignType": "append",
-        "targetData": "${data1}",
-        "data": "{\"index\":${cycle1},\"squared\":${cycle1 * cycle1}}"
+        "targetData": "data1",
+        "data": {
+          "__type__": "template",
+          "value": {"index": "${cycle1}"}
+        }
       },
       "position": {"x": 200, "y": 460}
     },
@@ -74,20 +76,20 @@
     {
       "id": "edge1",
       "sourceNodeId": "start",
-      "targetNodeId": "cycle1",
-      "stepOrder": "1",
-      "edgeType": "T"
-    },
-    {
-      "id": "edge2",
-      "sourceNodeId": "cycle1",
       "targetNodeId": "data1",
       "stepOrder": "1",
       "edgeType": "T"
     },
     {
-      "id": "edge3",
+      "id": "edge2",
       "sourceNodeId": "data1",
+      "targetNodeId": "cycle1",
+      "stepOrder": "1",
+      "edgeType": "P"
+    },
+    {
+      "id": "edge3",
+      "sourceNodeId": "cycle1",
       "targetNodeId": "assign1",
       "stepOrder": "1",
       "edgeType": "T"
