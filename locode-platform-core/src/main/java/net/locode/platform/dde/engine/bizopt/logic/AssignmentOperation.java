@@ -32,7 +32,7 @@ public class AssignmentOperation implements BizOperation {
      * 赋值运算
      * assignType : "assign | append | merge | property | delete"
      * targetData : {
-     *     "__type__": "rightValue",
+     *     "__type__": "leftValue",
      *     "value": "变量表达式.通常指向一个数据集"
      * },
      * property: "property 属性名，assignType 为 property 和 delete 时有效 ",
@@ -52,7 +52,7 @@ public class AssignmentOperation implements BizOperation {
 
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
         //赋值目标
-        LeftRightPair<String, Object> targetData = bizOptNode.getRightValue(varTrans, "targetData");
+        LeftRightPair<String, Object> targetData = bizOptNode.getLeftValue(varTrans, "targetData");
         LeftRightPair<String, String> targetId =  ReflectionOpt.splitLabel(targetData.getLeft());
         if(".".equals(targetId.getLeft())){ // 不能直接对bizModel赋值
             return BizOptUtil.createResponseData(0,1, ObjectException.DATA_NOT_FOUND_EXCEPTION,

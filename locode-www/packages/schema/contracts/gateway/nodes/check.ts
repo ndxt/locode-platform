@@ -4,7 +4,7 @@ import {
   booleanProp,
   objectListProp,
   propEntry,
-  rightValueProp,
+  leftValueProp,
   stringListProp,
   textProp,
   typedValueSetter,
@@ -12,7 +12,7 @@ import {
 
 export const checkProps: ContractProps = [
   propEntry('targetData', {
-    ...rightValueProp('待校验的数据'),
+    ...leftValueProp('待校验的数据'),
     required: true,
   }),
   propEntry('appendResult', booleanProp('是否在源数据中追加校验结果',

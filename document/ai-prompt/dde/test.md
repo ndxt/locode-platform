@@ -8,7 +8,7 @@ locode-platform-core/src/main/java/net/locode/platform/dde/engine/impl/BizOptFlo
 ————————————————
 现在我想做的事如何 编写一个测试用例，来验证 BizOptFlowImpl 中的 run 方法。请分析并形成测试用例生成计划 写入到  document/ai-prompt/dde/test-plan.md 中
 
-# 测试第0阶段开发
+# 测试P0阶段开发
 
 执行 document/ai-prompt/dde/test-plan.md 中 P0阶段开发：
 1. 用 json 文件来 初始化 IOptApiInfo（OptApiInfo）对象， 以便于手动调整
@@ -17,3 +17,8 @@ locode-platform-core/src/main/java/net/locode/platform/dde/engine/impl/BizOptFlo
 # 运行测试用例
 
 我们来分析 | TC-002 | 单个操作节点 | Failure | 返回数据类型验证失败（期望 List，实际 JSONObject） |  告诉我 期望的是什么返回结果？ 实际的返回 结果又是什么？ 
+
+# 测试P1阶段开发前准备
+
+P0阶段的 TC-202 (range 循环) 存在的问题 已经手动修复
+注释：业务流定义中  "targetData": "${data1}",  这样写法是不对的 targetData 作为 leftValue（赋值对象

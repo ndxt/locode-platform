@@ -365,7 +365,7 @@ public class OptNode {
     /**
      * dest1 : "变量表达式. 通常指向一个数据集"
      * dest2 : {
-     *     "__type__": "rightValue",
+     *     "__type__": "leftValue",
      *     "value": "变量表达式. 通常指向一个数据集"
      * }
      * 获取赋值参数，作为赋值目标
@@ -373,7 +373,7 @@ public class OptNode {
      * @param paramName 参数名
      * @return 用于赋值的变量
      */
-    public LeftRightPair<String, Object> getRightValue(JSONTransformDataSupport varTrains, String paramName) {
+    public LeftRightPair<String, Object> getLeftValue(JSONTransformDataSupport varTrains, String paramName) {
         Object obj = callParams.get(paramName);
         if(obj instanceof String str){
             if(StringUtils.isNotBlank(str)) {
@@ -385,7 +385,7 @@ public class OptNode {
         } else if(obj instanceof JSONObject jsonObject){
             if(jsonObject.containsKey("__type__")){
                 String type = jsonObject.getString("__type__");
-                if("rightValue".equals(type)){
+                if("leftValue".equals(type)){
                     String str = jsonObject.getString("value");
                     if(StringUtils.isNotBlank(str)) {
                         if(str.startsWith("__")){ // 调用栈中的数据集不能作为赋值对象

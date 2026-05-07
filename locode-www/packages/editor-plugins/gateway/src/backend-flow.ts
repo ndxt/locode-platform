@@ -255,7 +255,7 @@ function normalizeCurrentGatewayNodeConfig(
 
   if ((kind === 'append' || kind === 'check') && typeof nextConfig.targetData === 'string' && nextConfig.targetData.trim()) {
     nextConfig.targetData = {
-      __type__: 'rightValue',
+      __type__: 'leftValue',
       value: nextConfig.targetData.trim(),
     };
   }

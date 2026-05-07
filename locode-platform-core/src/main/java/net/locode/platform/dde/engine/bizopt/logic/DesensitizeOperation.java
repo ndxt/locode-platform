@@ -21,7 +21,7 @@ public class DesensitizeOperation implements BizOperation {
      * type: desensitize
      * 脱敏 对目标数据进行脱敏
      * targetData : {
-     *     "__type__": "rightValue",
+     *     "__type__": "leftValue",
      *     "value": "变量表达式.通常指向一个数据集"
      * },
      * desensitizeFields : {
@@ -43,7 +43,7 @@ public class DesensitizeOperation implements BizOperation {
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
 
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
-        LeftRightPair<String, Object> targetData = bizOptNode.getRightValue(varTrans, "targetData");
+        LeftRightPair<String, Object> targetData = bizOptNode.getLeftValue(varTrans, "targetData");
         LeftRightPair<String, String> targetId =  ReflectionOpt.splitLabel(targetData.getLeft());
 
         Map<String, String> mapInfo = bizOptNode.getStringMapParam(varTrans, "desensitizeFields");
