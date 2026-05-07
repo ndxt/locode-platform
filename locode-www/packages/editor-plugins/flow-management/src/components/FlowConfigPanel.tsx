@@ -36,6 +36,7 @@ interface FieldProps {
   disabled?: boolean | undefined;
   placeholder?: string | undefined;
   textarea?: boolean | undefined;
+  required?: boolean | undefined;
   error?: string | undefined;
   onChange: (value: string) => void;
 }
@@ -53,14 +54,6 @@ const NODE_ICONS: Record<FlowNodeType, React.ComponentType<{ size?: number; colo
   converge: GitMerge,
   youli: Route,
 };
-
-const ROUTE_NODE_TYPES = new Set<FlowNodeType>([
-  'branch',
-  'parallel',
-  'instance',
-  'converge',
-  'youli',
-]);
 
 const EXPIRE_OPTIONS = [
   { value: 'O', label: '不处理' },
@@ -139,7 +132,7 @@ const MULTI_INST_TYPE_OPTIONS = [
   { value: 'V', label: '按照变量' },
 ];
 
-function Field({ label, value, disabled, placeholder, textarea, error, onChange }: FieldProps) {
+function Field({ label, value, disabled, placeholder, textarea, required, error, onChange }: FieldProps) {
   const stringValue = typeof value === 'string' || typeof value === 'number' ? String(value) : '';
   const [draftValue, setDraftValue] = React.useState(stringValue);
   const isComposingRef = React.useRef(false);
@@ -175,7 +168,10 @@ function Field({ label, value, disabled, placeholder, textarea, error, onChange 
     }`;
   return (
     <label className="flow-config__field">
-      <span className="flow-config__field-label">{label}</span>
+      <span className="flow-config__field-label">
+        {label}
+        {required ? <span className="flow-config__field-required">*</span> : null}
+      </span>
       {textarea ? (
         <textarea
           value={draftValue}
@@ -222,6 +218,7 @@ function SelectField({
   disabled,
   options,
   error,
+  required,
   onChange,
 }: {
   label: string;
@@ -229,11 +226,15 @@ function SelectField({
   disabled?: boolean | undefined;
   options: Array<{ value: string; label: string }>;
   error?: string | undefined;
+  required?: boolean | undefined;
   onChange: (value: string) => void;
 }) {
   return (
     <label className="flow-config__field">
-      <span className="flow-config__field-label">{label}</span>
+      <span className="flow-config__field-label">
+        {label}
+        {required ? <span className="flow-config__field-required">*</span> : null}
+      </span>
       <select
         value={typeof value === 'string' ? value : ''}
         disabled={disabled}
@@ -397,7 +398,6 @@ export function FlowConfigPanel({
     const convergeType = typeof properties.convergeType === 'string' ? properties.convergeType : '';
     const multiInstType =
       typeof properties.multiInstType === 'string' ? properties.multiInstType : '';
-    const isRouteNode = ROUTE_NODE_TYPES.has(nodeType);
     const hasNodeRuntimeConfig = ['commonly', 'child'].includes(nodeType);
     const shouldShowRoleCode = !['EN', 'NO'].includes(roleType);
     const shouldShowPowerExp = roleType === 'EN';
@@ -430,12 +430,6 @@ export function FlowConfigPanel({
             onChange={(value) => patchNode({ nodeCode: value })}
           />
           <Field
-            label="阶段代码"
-            value={properties.stageCode}
-            disabled={disabled}
-            onChange={(value) => patchNode({ stageCode: value })}
-          />
-          <Field
             label="节点描述"
             value={properties.nodeDesc}
             disabled={disabled}
@@ -450,6 +444,7 @@ export function FlowConfigPanel({
               label="业务操作"
               value={properties.optCode}
               disabled={disabled}
+              required
               error={fieldError('optCode')}
               onChange={(value) => patchNode({ optCode: value })}
             />
@@ -478,6 +473,7 @@ export function FlowConfigPanel({
               value={properties.roleType}
               disabled={disabled}
               options={ROLE_TYPE_OPTIONS}
+              required
               error={fieldError('roleType')}
               onChange={(value) => patchNode({ roleType: value })}
             />
@@ -486,6 +482,7 @@ export function FlowConfigPanel({
                 label="角色代码"
                 value={properties.roleCode}
                 disabled={disabled}
+                required
                 error={fieldError('roleCode')}
                 onChange={(value) => patchNode({ roleCode: value })}
               />
@@ -496,10 +493,17 @@ export function FlowConfigPanel({
                 value={properties.powerExp}
                 disabled={disabled}
                 textarea
+                required
                 error={fieldError('powerExp')}
                 onChange={(value) => patchNode({ powerExp: value })}
               />
             ) : null}
+            <Field
+              label="阶段代码"
+              value={properties.stageCode}
+              disabled={disabled}
+              onChange={(value) => patchNode({ stageCode: value })}
+            />
           </Section>
         ) : null}
 
@@ -510,6 +514,7 @@ export function FlowConfigPanel({
               value={properties.autoRunType}
               disabled={disabled}
               options={AUTO_RUN_TYPE_OPTIONS}
+              required
               error={fieldError('autoRunType')}
               onChange={(value) => patchNode({ autoRunType: value })}
             />
@@ -519,6 +524,7 @@ export function FlowConfigPanel({
                 value={properties.optParam}
                 disabled={disabled}
                 textarea
+                required
                 error={fieldError('optParam')}
                 onChange={(value) => patchNode({ optParam: value })}
               />
@@ -528,6 +534,7 @@ export function FlowConfigPanel({
                 label="消息代码"
                 value={properties.messageCode}
                 disabled={disabled}
+                required
                 error={fieldError('messageCode')}
                 onChange={(value) => patchNode({ messageCode: value })}
               />
@@ -537,6 +544,7 @@ export function FlowConfigPanel({
                 label="业务操作"
                 value={properties.optCode}
                 disabled={disabled}
+                required
                 error={fieldError('optCode')}
                 onChange={(value) => patchNode({ optCode: value })}
               />
@@ -546,6 +554,7 @@ export function FlowConfigPanel({
                 label="业务 Bean"
                 value={properties.optBean}
                 disabled={disabled}
+                required
                 error={fieldError('optBean')}
                 onChange={(value) => patchNode({ optBean: value })}
               />
@@ -559,6 +568,12 @@ export function FlowConfigPanel({
                 onChange={(value) => patchNode({ optParam: value })}
               />
             ) : null}
+            <Field
+              label="阶段代码"
+              value={properties.stageCode}
+              disabled={disabled}
+              onChange={(value) => patchNode({ stageCode: value })}
+            />
           </Section>
         ) : null}
 
@@ -569,6 +584,7 @@ export function FlowConfigPanel({
               value={properties.nodeSyncType}
               disabled={disabled}
               options={SYNC_TYPE_OPTIONS}
+              required
               error={fieldError('nodeSyncType')}
               onChange={(value) => patchNode({ nodeSyncType: value })}
             />
@@ -588,6 +604,7 @@ export function FlowConfigPanel({
               label="子流程"
               value={properties.subFlowCode}
               disabled={disabled}
+              required
               error={fieldError('subFlowCode')}
               onChange={(value) => patchNode({ subFlowCode: value })}
             />
@@ -598,10 +615,16 @@ export function FlowConfigPanel({
               textarea
               onChange={(value) => patchNode({ optParam: value })}
             />
+            <Field
+              label="阶段代码"
+              value={properties.stageCode}
+              disabled={disabled}
+              onChange={(value) => patchNode({ stageCode: value })}
+            />
           </Section>
         ) : null}
 
-        {isRouteNode ? (
+        {['converge', 'instance'].includes(nodeType) ? (
           <Section title="业务设置">
             {nodeType === 'converge' ? (
               <>
@@ -617,6 +640,7 @@ export function FlowConfigPanel({
                     label="汇聚参数 X"
                     value={properties.convergeParam}
                     disabled={disabled}
+                    required
                     error={fieldError('convergeParam')}
                     onChange={(value) => patchNode({ convergeParam: value })}
                   />
@@ -630,6 +654,7 @@ export function FlowConfigPanel({
                   value={properties.multiInstType}
                   disabled={disabled}
                   options={MULTI_INST_TYPE_OPTIONS}
+                  required
                   error={fieldError('multiInstType')}
                   onChange={(value) => patchNode({ multiInstType: value })}
                 />
@@ -726,6 +751,7 @@ export function FlowConfigPanel({
                 label="提前预警时间"
                 value={properties.warningParam}
                 disabled={disabled}
+                placeholder="如 3D4H30M"
                 onChange={(value) => patchNode({ warningParam: value })}
               />
             ) : null}

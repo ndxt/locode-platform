@@ -524,6 +524,14 @@
   letter-spacing: 0.3px;
 }
 
+.flow-config__field-required,
+.flow-inspector__field-required,
+.flow-context-modal__field-required {
+  margin-left: 4px;
+  color: var(--color-danger, #ef4444);
+  font-weight: 700;
+}
+
 .flow-config__input,
 .flow-config__textarea,
 .flow-config__select {

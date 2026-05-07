@@ -36,7 +36,7 @@ export const FLOW_NODE_DEFINITIONS: FlowNodeDefinition[] = [
     label: '开始',
     group: 'base',
     nodeType: 'A',
-    color: '#2563eb',
+    color: '#10B981',
   },
   {
     type: 'commonly',
@@ -70,7 +70,7 @@ export const FLOW_NODE_DEFINITIONS: FlowNodeDefinition[] = [
     label: '子流程',
     group: 'base',
     nodeType: 'S',
-    color: '#c2410c',
+    color: '#db2777',
     defaultProperties: {
       noticeType: 'N',
       optRunType: 'S',
@@ -94,7 +94,7 @@ export const FLOW_NODE_DEFINITIONS: FlowNodeDefinition[] = [
     label: '结束',
     group: 'base',
     nodeType: 'F',
-    color: '#475569',
+    color: '#EF4444',
   },
   {
     type: 'branch',
@@ -102,7 +102,7 @@ export const FLOW_NODE_DEFINITIONS: FlowNodeDefinition[] = [
     group: 'route',
     nodeType: 'R',
     routerType: 'D',
-    color: '#db2777',
+    color: '#13C2C2',
     defaultProperties: {
       type: 'branch',
     },
@@ -113,7 +113,7 @@ export const FLOW_NODE_DEFINITIONS: FlowNodeDefinition[] = [
     group: 'route',
     nodeType: 'R',
     routerType: 'H',
-    color: '#16a34a',
+    color: '#1677FF',
     defaultProperties: {
       type: 'parallel',
     },
@@ -124,7 +124,7 @@ export const FLOW_NODE_DEFINITIONS: FlowNodeDefinition[] = [
     group: 'route',
     nodeType: 'R',
     routerType: 'G',
-    color: '#ca8a04',
+    color: '#FA8C16',
     defaultProperties: {
       type: 'instance',
       multiInstType: 'D',
@@ -136,7 +136,7 @@ export const FLOW_NODE_DEFINITIONS: FlowNodeDefinition[] = [
     group: 'route',
     nodeType: 'R',
     routerType: 'E',
-    color: '#9333ea',
+    color: '#a9c729',
     defaultProperties: {
       type: 'converge',
       convergeType: 'A',

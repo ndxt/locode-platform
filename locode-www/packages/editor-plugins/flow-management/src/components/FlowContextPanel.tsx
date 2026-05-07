@@ -458,7 +458,7 @@ export function FlowContextPanel({ context }: { context: SidebarTabRenderContext
                   <label key={field.key} className="flow-context-modal__field">
                     <span>
                       {field.label}
-                      {field.required ? <b>*</b> : null}
+                      {field.required ? <span className="flow-context-modal__field-required">*</span> : null}
                     </span>
                     {field.type === 'select' ? (
                       <select
