@@ -38,8 +38,11 @@
       "logLevel": "info",
       "callParams": {
         "assignType": "assign",
-        "targetData": "${data1}",
-        "data": "{\"score\":${data1.score},\"grade\":\"F\"}"
+        "targetData": "data1",
+        "data": {
+          "__type__": "template",
+          "value": {"score":"${data1.score}","grade":"F"}
+        }
       },
       "position": {"x": 100, "y": 460}
     },
@@ -51,8 +54,11 @@
       "logLevel": "info",
       "callParams": {
         "assignType": "assign",
-        "targetData": "${data1}",
-        "data": "{\"score\":${data1.score},\"grade\":\"B\"}"
+        "targetData": "data1",
+        "data": {
+          "__type__": "template",
+          "value": {"score":"${data1.score}","grade":"B"}
+        }
       },
       "position": {"x": 200, "y": 460}
     },
@@ -64,8 +70,11 @@
       "logLevel": "info",
       "callParams": {
         "assignType": "assign",
-        "targetData": "${data1}",
-        "data": "{\"score\":${data1.score},\"grade\":\"A\"}"
+        "targetData": "data1",
+        "data": {
+          "__type__": "template",
+          "value": {"score":"${data1.score}","grade":"A"}
+        }
       },
       "position": {"x": 300, "y": 460}
     },

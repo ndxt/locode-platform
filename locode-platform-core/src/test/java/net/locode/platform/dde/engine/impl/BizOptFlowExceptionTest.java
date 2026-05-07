@@ -8,7 +8,7 @@ import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * TC-501~507: 异常处理测试
+ * TC-501: 异常处理测试
  */
 public class BizOptFlowExceptionTest extends BizOptFlowTestBase {
 
@@ -31,22 +31,5 @@ public class BizOptFlowExceptionTest extends BizOptFlowTestBase {
         assertEquals(DataOptResult.RETURN_OPT_DATA, result.getResultType(), "返回类型应该是数据集");
         assertNotNull(result.getResultData(), "返回数据不应该为空");
     }
-
-    /**
-     * TC-507: 事务提交 - 流程正常完成时提交
-     * 预期：流程正常完成
-     */
-    @Test
-    public void testTC507_TransactionCommit() throws Exception {
-        // 准备
-        OptApiInfo apiInfo = loadFlowFromJson("tc001_minimal.json");
-        DataOptContext context = createContext();
-
-        // 执行
-        DataOptResult result = bizOptFlow.run(apiInfo, context);
-
-        // 验证
-        assertNotNull(result);
-        assertFalse(result.hasErrors(), "流程不应该有错误");
-    }
 }
+

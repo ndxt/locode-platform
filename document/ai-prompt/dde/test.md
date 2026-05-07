@@ -21,4 +21,26 @@ locode-platform-core/src/main/java/net/locode/platform/dde/engine/impl/BizOptFlo
 # 测试P1阶段开发前准备
 
 P0阶段的 TC-202 (range 循环) 存在的问题 已经手动修复
-注释：业务流定义中  "targetData": "${data1}",  这样写法是不对的 targetData 作为 leftValue（赋值对象
+注释：业务流定义中  "targetData": "${data1}",  这样写法是不对的 targetData 
+作为 leftValue（赋值对象，等号左边的值，前面误写为rightValue已经修复）它本身只能是一个变量，所以应该直接写为 "targetData": "data1", 这个我已经手工修复
+另外 在 测试用例中 的
+"data": "{\"status\":\"success\",\"code\":0,\"message\":\"分支条件为真\"}"
+应该更改为 json格式而不是json格式的字符串
+"data": {"status":"success","code":0,"message":"分支条件为真"}
+这个需要你（ai）修改一下
+
+在开始测试P1阶段开发前再次运行P0阶段的测试用例，将测试结果更新到 document/ai-prompt/dde/P0_TEST_COMPLETION_SUMMARY.md 中
+
+# 测试P1阶段开发
+
+请根据前面document/ai-prompt/dde/P0_TEST_COMPLETION_SUMMARY.md 的信息，扩展 P1 和 P2 阶段的测试：
+- 添加更复杂的循环场景 (嵌套循环、break/continue)
+- 添加模块调用测试
+- 添加更多异常处理场景
+- 添加性能和压力测试
+
+# 切换到opencode进行测试阶段P1开发
+
+请认真阅读 document/ai-prompt/dde/test-plan.md 中的测试计划
+进行 测试阶段P1的开发
+开发的规范和习惯要和P0阶段保持一致
