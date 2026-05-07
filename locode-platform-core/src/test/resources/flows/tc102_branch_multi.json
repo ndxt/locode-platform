@@ -1,0 +1,154 @@
+{
+  "description": "TC-102: 多条件分支 - 第二个条件为真",
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start",
+      "name": "开始",
+      "exceptionAsError": false,
+      "logLevel": "info",
+      "callParams": {},
+      "position": {"x": 200, "y": 100}
+    },
+    {
+      "id": "data1",
+      "type": "defineData",
+      "name": "创建数据",
+      "exceptionAsError": true,
+      "logLevel": "info",
+      "callParams": {
+        "jsonValue": "{\"score\":75}"
+      },
+      "position": {"x": 200, "y": 220}
+    },
+    {
+      "id": "branch1",
+      "type": "branch",
+      "name": "分支判断",
+      "exceptionAsError": false,
+      "logLevel": "info",
+      "callParams": {},
+      "position": {"x": 200, "y": 340}
+    },
+    {
+      "id": "assign_low",
+      "type": "assignment",
+      "name": "低分处理",
+      "exceptionAsError": true,
+      "logLevel": "info",
+      "callParams": {
+        "assignType": "assign",
+        "targetData": "${data1}",
+        "data": "{\"score\":${data1.score},\"grade\":\"F\"}"
+      },
+      "position": {"x": 100, "y": 460}
+    },
+    {
+      "id": "assign_mid",
+      "type": "assignment",
+      "name": "中分处理",
+      "exceptionAsError": true,
+      "logLevel": "info",
+      "callParams": {
+        "assignType": "assign",
+        "targetData": "${data1}",
+        "data": "{\"score\":${data1.score},\"grade\":\"B\"}"
+      },
+      "position": {"x": 200, "y": 460}
+    },
+    {
+      "id": "assign_high",
+      "type": "assignment",
+      "name": "高分处理",
+      "exceptionAsError": true,
+      "logLevel": "info",
+      "callParams": {
+        "assignType": "assign",
+        "targetData": "${data1}",
+        "data": "{\"score\":${data1.score},\"grade\":\"A\"}"
+      },
+      "position": {"x": 300, "y": 460}
+    },
+    {
+      "id": "results",
+      "type": "results",
+      "name": "返回结果",
+      "exceptionAsError": false,
+      "logLevel": "info",
+      "callParams": {
+        "resultType": "model"
+      },
+      "position": {"x": 200, "y": 580}
+    }
+  ],
+  "edges": [
+    {
+      "id": "edge1",
+      "sourceNodeId": "start",
+      "targetNodeId": "data1",
+      "stepOrder": "1",
+      "edgeType": "T"
+    },
+    {
+      "id": "edge2",
+      "sourceNodeId": "data1",
+      "targetNodeId": "branch1",
+      "stepOrder": "1",
+      "edgeType": "T"
+    },
+    {
+      "id": "edge3",
+      "sourceNodeId": "branch1",
+      "targetNodeId": "assign_low",
+      "stepOrder": "1",
+      "edgeType": "T",
+      "expression": "${data1.score < 60}"
+    },
+    {
+      "id": "edge4",
+      "sourceNodeId": "branch1",
+      "targetNodeId": "assign_mid",
+      "stepOrder": "2",
+      "edgeType": "T",
+      "expression": "${data1.score >= 60 && data1.score < 90}"
+    },
+    {
+      "id": "edge5",
+      "sourceNodeId": "branch1",
+      "targetNodeId": "assign_high",
+      "stepOrder": "3",
+      "edgeType": "T",
+      "expression": "${data1.score >= 90}"
+    },
+    {
+      "id": "edge5_else",
+      "sourceNodeId": "branch1",
+      "targetNodeId": "results",
+      "stepOrder": "4",
+      "edgeType": "T",
+      "expression": "else",
+      "description": "else分支"
+    },
+    {
+      "id": "edge6",
+      "sourceNodeId": "assign_low",
+      "targetNodeId": "results",
+      "stepOrder": "1",
+      "edgeType": "T"
+    },
+    {
+      "id": "edge7",
+      "sourceNodeId": "assign_mid",
+      "targetNodeId": "results",
+      "stepOrder": "1",
+      "edgeType": "T"
+    },
+    {
+      "id": "edge8",
+      "sourceNodeId": "assign_high",
+      "targetNodeId": "results",
+      "stepOrder": "1",
+      "edgeType": "T"
+    }
+  ]
+}

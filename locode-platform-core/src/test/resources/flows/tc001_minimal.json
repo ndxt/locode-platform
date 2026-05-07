@@ -1,0 +1,38 @@
+{
+  "description": "TC-001: 最小化流程 - start → results(state)",
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start",
+      "name": "开始",
+      "description": "流程开始节点",
+      "exceptionAsError": false,
+      "logLevel": "info",
+      "callParams": {},
+      "position": {"x": 200, "y": 100}
+    },
+    {
+      "id": "results",
+      "type": "results",
+      "name": "返回结果",
+      "description": "返回状态",
+      "exceptionAsError": false,
+      "logLevel": "info",
+      "callParams": {
+        "resultType": "state"
+      },
+      "position": {"x": 200, "y": 300}
+    }
+  ],
+  "edges": [
+    {
+      "id": "edge1",
+      "sourceNodeId": "start",
+      "targetNodeId": "results",
+      "stepOrder": "1",
+      "edgeType": "T",
+      "expression": "",
+      "description": "从开始到结束"
+    }
+  ]
+}

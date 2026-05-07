@@ -1,0 +1,19 @@
+# 测试计划
+
+locode-platform-core/src/main/java/net/locode/platform/dde/engine/impl/BizOptFlowImpl.java 是一个可视化的业务流程引擎，其中的run方法运行业务流，
+业务流为一个一定义的json结构，参见 locode-ai-support/src/main/resources/template/optNodeSpecification.json 
+示例参见 locode-ai-support/src/main/resources/template/optFlowExample.json
+业务流中的节点 参见 locode-ai-support/src/main/resources/template/optNodeList.json
+每个节点的参数参见 locode-ai-support/src/main/resources/template/nodeCallParams
+————————————————
+现在我想做的事如何 编写一个测试用例，来验证 BizOptFlowImpl 中的 run 方法。请分析并形成测试用例生成计划 写入到  document/ai-prompt/dde/test-plan.md 中
+
+# 测试第0阶段开发
+
+执行 document/ai-prompt/dde/test-plan.md 中 P0阶段开发：
+1. 用 json 文件来 初始化 IOptApiInfo（OptApiInfo）对象， 以便于手动调整
+2. 测试业务量流程中 不要有数据库持久化的节点，这个需要依赖资源的配置， 数据可以通过 defineData 节点创建
+
+# 运行测试用例
+
+我们来分析 | TC-002 | 单个操作节点 | Failure | 返回数据类型验证失败（期望 List，实际 JSONObject） |  告诉我 期望的是什么返回结果？ 实际的返回 结果又是什么？ 

@@ -1,0 +1,86 @@
+{
+  "description": "TC-004: 参数依赖传递 - defineData(P) → map(使用defineData结果)",
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start",
+      "name": "开始",
+      "exceptionAsError": false,
+      "logLevel": "info",
+      "callParams": {},
+      "position": {"x": 200, "y": 100}
+    },
+    {
+      "id": "data1",
+      "type": "defineData",
+      "name": "创建源数据",
+      "exceptionAsError": true,
+      "logLevel": "info",
+      "callParams": {
+        "jsonValue": "[{\"value\":10},{\"value\":20},{\"value\":30}]"
+      },
+      "position": {"x": 200, "y": 220}
+    },
+    {
+      "id": "map1",
+      "type": "map",
+      "name": "计算字段",
+      "exceptionAsError": true,
+      "logLevel": "info",
+      "callParams": {
+        "data": {
+          "__type__": "variable",
+          "value": "data1"
+        },
+        "fieldMap": {
+          "__type__": "list-as-map",
+          "value": [
+            {"key": "value", "value": "${value}"},
+            {"key": "doubled", "value": "${value * 2}"},
+            {"key": "status", "value": "${value > 15 ? 'high' : 'low'}"}
+          ]
+        }
+      },
+      "position": {"x": 200, "y": 340}
+    },
+    {
+      "id": "results",
+      "type": "results",
+      "name": "返回结果",
+      "exceptionAsError": false,
+      "logLevel": "info",
+      "callParams": {
+        "resultType": "raw",
+        "returnData": {
+          "__type__": "variable",
+          "value": "map1"
+        }
+      },
+      "position": {"x": 200, "y": 460}
+    }
+  ],
+  "edges": [
+    {
+      "id": "edge1",
+      "sourceNodeId": "start",
+      "targetNodeId": "data1",
+      "stepOrder": "1",
+      "edgeType": "T"
+    },
+    {
+      "id": "edge2",
+      "sourceNodeId": "data1",
+      "targetNodeId": "map1",
+      "stepOrder": "1",
+      "edgeType": "P",
+      "description": "参数依赖：map1 依赖 data1 的结果"
+    },
+    {
+      "id": "edge3",
+      "sourceNodeId": "map1",
+      "targetNodeId": "results",
+      "stepOrder": "1",
+      "edgeType": "T"
+    }
+  ]
+}

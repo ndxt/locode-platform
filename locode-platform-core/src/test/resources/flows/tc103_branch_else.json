@@ -1,0 +1,117 @@
+{
+  "description": "TC-103: else 分支 - 所有条件为假时执行 else",
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start",
+      "name": "开始",
+      "exceptionAsError": false,
+      "logLevel": "info",
+      "callParams": {},
+      "position": {"x": 200, "y": 100}
+    },
+    {
+      "id": "data1",
+      "type": "defineData",
+      "name": "创建数据",
+      "exceptionAsError": true,
+      "logLevel": "info",
+      "callParams": {
+        "jsonValue": "{\"value\":5}"
+      },
+      "position": {"x": 200, "y": 220}
+    },
+    {
+      "id": "branch1",
+      "type": "branch",
+      "name": "分支判断",
+      "exceptionAsError": false,
+      "logLevel": "info",
+      "callParams": {},
+      "position": {"x": 200, "y": 340}
+    },
+    {
+      "id": "assign_cond",
+      "type": "assignment",
+      "name": "条件分支",
+      "exceptionAsError": true,
+      "logLevel": "info",
+      "callParams": {
+        "assignType": "assign",
+        "targetData": "${data1}",
+        "data": "{\"value\":${data1.value},\"result\":\"condition_matched\"}"
+      },
+      "position": {"x": 100, "y": 460}
+    },
+    {
+      "id": "assign_else",
+      "type": "assignment",
+      "name": "else分支",
+      "exceptionAsError": true,
+      "logLevel": "info",
+      "callParams": {
+        "assignType": "assign",
+        "targetData": "${data1}",
+        "data": "{\"value\":${data1.value},\"result\":\"else_matched\"}"
+      },
+      "position": {"x": 300, "y": 460}
+    },
+    {
+      "id": "results",
+      "type": "results",
+      "name": "返回结果",
+      "exceptionAsError": false,
+      "logLevel": "info",
+      "callParams": {
+        "resultType": "model"
+      },
+      "position": {"x": 200, "y": 580}
+    }
+  ],
+  "edges": [
+    {
+      "id": "edge1",
+      "sourceNodeId": "start",
+      "targetNodeId": "data1",
+      "stepOrder": "1",
+      "edgeType": "T"
+    },
+    {
+      "id": "edge2",
+      "sourceNodeId": "data1",
+      "targetNodeId": "branch1",
+      "stepOrder": "1",
+      "edgeType": "T"
+    },
+    {
+      "id": "edge3",
+      "sourceNodeId": "branch1",
+      "targetNodeId": "assign_cond",
+      "stepOrder": "1",
+      "edgeType": "T",
+      "expression": "${data1.value > 10}"
+    },
+    {
+      "id": "edge4",
+      "sourceNodeId": "branch1",
+      "targetNodeId": "assign_else",
+      "stepOrder": "2",
+      "edgeType": "T",
+      "expression": "else"
+    },
+    {
+      "id": "edge5",
+      "sourceNodeId": "assign_cond",
+      "targetNodeId": "results",
+      "stepOrder": "1",
+      "edgeType": "T"
+    },
+    {
+      "id": "edge6",
+      "sourceNodeId": "assign_else",
+      "targetNodeId": "results",
+      "stepOrder": "1",
+      "edgeType": "T"
+    }
+  ]
+}
