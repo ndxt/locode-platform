@@ -1,0 +1,86 @@
+{
+  "description": "TC-504/505: exitWhenError 测试 - 包含失败节点的流程",
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start",
+      "name": "开始",
+      "exceptionAsError": false,
+      "logLevel": "info",
+      "callParams": {},
+      "position": {"x": 200, "y": 100}
+    },
+    {
+      "id": "data1",
+      "type": "defineData",
+      "name": "创建数据",
+      "exceptionAsError": true,
+      "logLevel": "info",
+      "callParams": {
+        "jsonValue": "{\"value\":1}"
+      },
+      "position": {"x": 200, "y": 220}
+    },
+    {
+      "id": "fail1",
+      "type": "failOp",
+      "name": "会失败的节点",
+      "exceptionAsError": true,
+      "logLevel": "info",
+      "callParams": {},
+      "position": {"x": 200, "y": 340}
+    },
+    {
+      "id": "data2",
+      "type": "defineData",
+      "name": "后续节点",
+      "exceptionAsError": true,
+      "logLevel": "info",
+      "callParams": {
+        "jsonValue": "{\"value\":2}"
+      },
+      "position": {"x": 200, "y": 460}
+    },
+    {
+      "id": "results",
+      "type": "results",
+      "name": "返回结果",
+      "exceptionAsError": false,
+      "logLevel": "info",
+      "callParams": {
+        "resultType": "model"
+      },
+      "position": {"x": 200, "y": 580}
+    }
+  ],
+  "edges": [
+    {
+      "id": "edge1",
+      "sourceNodeId": "start",
+      "targetNodeId": "data1",
+      "stepOrder": "1",
+      "edgeType": "T"
+    },
+    {
+      "id": "edge2",
+      "sourceNodeId": "data1",
+      "targetNodeId": "fail1",
+      "stepOrder": "1",
+      "edgeType": "T"
+    },
+    {
+      "id": "edge3",
+      "sourceNodeId": "fail1",
+      "targetNodeId": "data2",
+      "stepOrder": "1",
+      "edgeType": "T"
+    },
+    {
+      "id": "edge4",
+      "sourceNodeId": "data2",
+      "targetNodeId": "results",
+      "stepOrder": "1",
+      "edgeType": "T"
+    }
+  ]
+}

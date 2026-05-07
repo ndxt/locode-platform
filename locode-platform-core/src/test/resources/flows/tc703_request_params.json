@@ -1,0 +1,52 @@
+{
+  "description": "TC-703: 请求参数传递 - 验证请求参数在多个节点间正确传递",
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start",
+      "name": "开始",
+      "exceptionAsError": false,
+      "logLevel": "info",
+      "callParams": {},
+      "position": {"x": 200, "y": 100}
+    },
+    {
+      "id": "data1",
+      "type": "defineData",
+      "name": "创建数据",
+      "exceptionAsError": true,
+      "logLevel": "info",
+      "callParams": {
+        "jsonValue": "{\"result\":\"from_request\"}"
+      },
+      "position": {"x": 200, "y": 220}
+    },
+    {
+      "id": "results",
+      "type": "results",
+      "name": "返回结果",
+      "exceptionAsError": false,
+      "logLevel": "info",
+      "callParams": {
+        "resultType": "model"
+      },
+      "position": {"x": 200, "y": 340}
+    }
+  ],
+  "edges": [
+    {
+      "id": "edge1",
+      "sourceNodeId": "start",
+      "targetNodeId": "data1",
+      "stepOrder": "1",
+      "edgeType": "T"
+    },
+    {
+      "id": "edge2",
+      "sourceNodeId": "data1",
+      "targetNodeId": "results",
+      "stepOrder": "1",
+      "edgeType": "T"
+    }
+  ]
+}

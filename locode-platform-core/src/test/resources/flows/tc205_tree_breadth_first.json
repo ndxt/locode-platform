@@ -1,0 +1,133 @@
+{
+  "description": "TC-205: 树形遍历(广度优先) - traverseTree breadthFirst",
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start",
+      "name": "开始",
+      "exceptionAsError": false,
+      "logLevel": "info",
+      "callParams": {},
+      "position": {"x": 200, "y": 100}
+    },
+    {
+      "id": "data1",
+      "type": "defineData",
+      "name": "创建树形数据",
+      "exceptionAsError": true,
+      "logLevel": "info",
+      "callParams": {
+        "jsonValue": "[{\"id\":1,\"name\":\"root\",\"children\":[{\"id\":2,\"name\":\"child1\",\"children\":[{\"id\":4,\"name\":\"grandchild1\"}]},{\"id\":3,\"name\":\"child2\"}]}]"
+      },
+      "position": {"x": 200, "y": 220}
+    },
+    {
+      "id": "data2",
+      "type": "defineData",
+      "name": "创建结果集",
+      "exceptionAsError": true,
+      "logLevel": "info",
+      "callParams": {
+        "jsonValue": "[]"
+      },
+      "position": {"x": 200, "y": 320}
+    },
+    {
+      "id": "cycle1",
+      "type": "cycle",
+      "name": "广度优先遍历",
+      "exceptionAsError": true,
+      "logLevel": "info",
+      "callParams": {
+        "cycleType": "traverseTree",
+        "traverseType": "breadthFirst",
+        "childrenField": "children",
+        "loopObject": {
+          "__type__": "variable",
+          "value": "data1"
+        }
+      },
+      "position": {"x": 200, "y": 440}
+    },
+    {
+      "id": "assign1",
+      "type": "assignment",
+      "name": "收集节点名称",
+      "exceptionAsError": true,
+      "logLevel": "info",
+      "callParams": {
+        "assignType": "append",
+        "targetData": "data2",
+        "data": {
+          "__type__": "template",
+          "value": {"id": "=cycle1.id", "name": "=cycle1.name"}
+        }
+      },
+      "position": {"x": 200, "y": 560}
+    },
+    {
+      "id": "finishCycle1",
+      "type": "finishCycle",
+      "name": "结束循环",
+      "exceptionAsError": false,
+      "logLevel": "info",
+      "callParams": {},
+      "position": {"x": 200, "y": 680}
+    },
+    {
+      "id": "results",
+      "type": "results",
+      "name": "返回结果",
+      "exceptionAsError": false,
+      "logLevel": "info",
+      "callParams": {
+        "resultType": "model"
+      },
+      "position": {"x": 200, "y": 800}
+    }
+  ],
+  "edges": [
+    {
+      "id": "edge1",
+      "sourceNodeId": "start",
+      "targetNodeId": "data1",
+      "stepOrder": "1",
+      "edgeType": "T"
+    },
+    {
+      "id": "edge2",
+      "sourceNodeId": "data1",
+      "targetNodeId": "data2",
+      "stepOrder": "1",
+      "edgeType": "T"
+    },
+    {
+      "id": "edge2b",
+      "sourceNodeId": "data2",
+      "targetNodeId": "cycle1",
+      "stepOrder": "1",
+      "edgeType": "P"
+    },
+    {
+      "id": "edge3",
+      "sourceNodeId": "cycle1",
+      "targetNodeId": "assign1",
+      "stepOrder": "1",
+      "edgeType": "T"
+    },
+    {
+      "id": "edge4",
+      "sourceNodeId": "assign1",
+      "targetNodeId": "finishCycle1",
+      "stepOrder": "1",
+      "edgeType": "T"
+    },
+    {
+      "id": "edge5",
+      "sourceNodeId": "finishCycle1",
+      "targetNodeId": "results",
+      "stepOrder": "1",
+      "edgeType": "T"
+    }
+  ]
+}

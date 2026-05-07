@@ -1,0 +1,74 @@
+{
+  "description": "TC-706: 参数依赖(P边)流转测试 - start→d1(P), start→d2(P), d1→join(P), d2→join(P), join→results(T)",
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start",
+      "name": "开始",
+      "exceptionAsError": false,
+      "logLevel": "info",
+      "callParams": {}
+    },
+    {
+      "id": "d1",
+      "type": "defineData",
+      "name": "左表数据",
+      "exceptionAsError": true,
+      "logLevel": "info",
+      "callParams": {
+        "jsonValue": "[{\"id\":1,\"name\":\"Alice\",\"dept\":\"HR\"},{\"id\":2,\"name\":\"Bob\",\"dept\":\"IT\"},{\"id\":3,\"name\":\"Charlie\",\"dept\":\"IT\"}]"
+      }
+    },
+    {
+      "id": "d2",
+      "type": "defineData",
+      "name": "右表数据",
+      "exceptionAsError": true,
+      "logLevel": "info",
+      "callParams": {
+        "jsonValue": "[{\"dept\":\"HR\",\"salary\":8000},{\"dept\":\"IT\",\"salary\":12000},{\"dept\":\"FIN\",\"salary\":9000}]"
+      }
+    },
+    {
+      "id": "join1",
+      "type": "join",
+      "name": "连接",
+      "exceptionAsError": true,
+      "logLevel": "info",
+      "callParams": {
+        "data": {
+          "__type__": "variable",
+          "value": "d1"
+        },
+        "data2": {
+          "__type__": "variable",
+          "value": "d2"
+        },
+        "joinType": "inner",
+        "primaryKeyMap": {
+          "__type__": "list-as-map",
+          "value": [
+            {"key": "dept", "value": "dept"}
+          ]
+        }
+      }
+    },
+    {
+      "id": "results",
+      "type": "results",
+      "name": "返回结果",
+      "exceptionAsError": false,
+      "logLevel": "info",
+      "callParams": {
+        "resultType": "model"
+      }
+    }
+  ],
+  "edges": [
+    {"id": "e1", "sourceNodeId": "start", "targetNodeId": "d1", "stepOrder": "1", "edgeType": "P"},
+    {"id": "e2", "sourceNodeId": "start", "targetNodeId": "d2", "stepOrder": "1", "edgeType": "P"},
+    {"id": "e3", "sourceNodeId": "d1", "targetNodeId": "join1", "stepOrder": "1", "edgeType": "P"},
+    {"id": "e4", "sourceNodeId": "d2", "targetNodeId": "join1", "stepOrder": "1", "edgeType": "P"},
+    {"id": "e5", "sourceNodeId": "join1", "targetNodeId": "results", "stepOrder": "1", "edgeType": "T"}
+  ]
+}

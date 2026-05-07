@@ -1,0 +1,102 @@
+{
+  "description": "TC-704: 数据集覆盖 - 同目标数据集被多次赋值时后执行覆盖前执行",
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start",
+      "name": "开始",
+      "exceptionAsError": false,
+      "logLevel": "info",
+      "callParams": {},
+      "position": {"x": 200, "y": 100}
+    },
+    {
+      "id": "data1",
+      "type": "defineData",
+      "name": "创建数据",
+      "exceptionAsError": true,
+      "logLevel": "info",
+      "callParams": {
+        "jsonValue": "{\"version\":1}"
+      },
+      "position": {"x": 200, "y": 220}
+    },
+    {
+      "id": "assign1",
+      "type": "assignment",
+      "name": "第一次赋值",
+      "exceptionAsError": true,
+      "logLevel": "info",
+      "callParams": {
+        "assignType": "assign",
+        "targetData": "data1",
+        "data": {
+          "__type__": "template",
+          "value": {"version": 2, "source": "assign1"}
+        }
+      },
+      "position": {"x": 200, "y": 340}
+    },
+    {
+      "id": "assign2",
+      "type": "assignment",
+      "name": "第二次赋值（覆盖）",
+      "exceptionAsError": true,
+      "logLevel": "info",
+      "callParams": {
+        "assignType": "assign",
+        "targetData": "data1",
+        "data": {
+          "__type__": "template",
+          "value": {"version": 3, "source": "assign2"}
+        }
+      },
+      "position": {"x": 200, "y": 460}
+    },
+    {
+      "id": "results",
+      "type": "results",
+      "name": "返回结果",
+      "exceptionAsError": false,
+      "logLevel": "info",
+      "callParams": {
+        "resultType": "raw",
+        "returnData": {
+          "__type__": "variable",
+          "value": "data1"
+        }
+      },
+      "position": {"x": 200, "y": 580}
+    }
+  ],
+  "edges": [
+    {
+      "id": "edge1",
+      "sourceNodeId": "start",
+      "targetNodeId": "data1",
+      "stepOrder": "1",
+      "edgeType": "T"
+    },
+    {
+      "id": "edge2",
+      "sourceNodeId": "data1",
+      "targetNodeId": "assign1",
+      "stepOrder": "1",
+      "edgeType": "T"
+    },
+    {
+      "id": "edge3",
+      "sourceNodeId": "assign1",
+      "targetNodeId": "assign2",
+      "stepOrder": "1",
+      "edgeType": "T"
+    },
+    {
+      "id": "edge4",
+      "sourceNodeId": "assign2",
+      "targetNodeId": "results",
+      "stepOrder": "1",
+      "edgeType": "T"
+    }
+  ]
+}

@@ -1,0 +1,148 @@
+{
+  "description": "TC-207: continue 继续循环",
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start",
+      "name": "开始",
+      "exceptionAsError": false,
+      "logLevel": "info",
+      "callParams": {},
+      "position": {"x": 200, "y": 100}
+    },
+    {
+      "id": "data1",
+      "type": "defineData",
+      "name": "创建结果集",
+      "exceptionAsError": true,
+      "logLevel": "info",
+      "callParams": {
+        "jsonValue": "[]"
+      },
+      "position": {"x": 200, "y": 220}
+    },
+    {
+      "id": "cycle1",
+      "type": "cycle",
+      "name": "范围循环0-9",
+      "exceptionAsError": true,
+      "logLevel": "info",
+      "callParams": {
+        "cycleType": "range",
+        "rangeBegin": "0",
+        "rangeEnd": "10",
+        "rangeStep": "1"
+      },
+      "position": {"x": 200, "y": 340}
+    },
+    {
+      "id": "branch1",
+      "type": "branch",
+      "name": "判断是否continue",
+      "exceptionAsError": false,
+      "logLevel": "info",
+      "callParams": {},
+      "position": {"x": 200, "y": 440}
+    },
+    {
+      "id": "jumpCycle1",
+      "type": "jumpCycle",
+      "name": "跳过当前迭代",
+      "exceptionAsError": false,
+      "logLevel": "info",
+      "callParams": {
+        "endType": "continue"
+      },
+      "position": {"x": 100, "y": 540}
+    },
+    {
+      "id": "assign1",
+      "type": "assignment",
+      "name": "追加值",
+      "exceptionAsError": true,
+      "logLevel": "info",
+      "callParams": {
+        "assignType": "append",
+        "targetData": "data1",
+        "data": {
+          "__type__": "template",
+          "value": {"v": "=cycle1"}
+        }
+      },
+      "position": {"x": 300, "y": 540}
+    },
+    {
+      "id": "finishCycle1",
+      "type": "finishCycle",
+      "name": "结束循环",
+      "exceptionAsError": false,
+      "logLevel": "info",
+      "callParams": {},
+      "position": {"x": 300, "y": 660}
+    },
+    {
+      "id": "results",
+      "type": "results",
+      "name": "返回结果",
+      "exceptionAsError": false,
+      "logLevel": "info",
+      "callParams": {
+        "resultType": "model"
+      },
+      "position": {"x": 200, "y": 780}
+    }
+  ],
+  "edges": [
+    {
+      "id": "edge1",
+      "sourceNodeId": "start",
+      "targetNodeId": "data1",
+      "stepOrder": "1",
+      "edgeType": "T"
+    },
+    {
+      "id": "edge2",
+      "sourceNodeId": "data1",
+      "targetNodeId": "cycle1",
+      "stepOrder": "1",
+      "edgeType": "P"
+    },
+    {
+      "id": "edge3",
+      "sourceNodeId": "cycle1",
+      "targetNodeId": "branch1",
+      "stepOrder": "1",
+      "edgeType": "T"
+    },
+    {
+      "id": "edge4",
+      "sourceNodeId": "branch1",
+      "targetNodeId": "jumpCycle1",
+      "stepOrder": "1",
+      "edgeType": "T",
+      "expression": "${__.cycle1} >= 5"
+    },
+    {
+      "id": "edge5",
+      "sourceNodeId": "branch1",
+      "targetNodeId": "assign1",
+      "stepOrder": "2",
+      "edgeType": "T",
+      "expression": "else"
+    },
+    {
+      "id": "edge6",
+      "sourceNodeId": "assign1",
+      "targetNodeId": "finishCycle1",
+      "stepOrder": "1",
+      "edgeType": "T"
+    },
+    {
+      "id": "edge7",
+      "sourceNodeId": "finishCycle1",
+      "targetNodeId": "results",
+      "stepOrder": "1",
+      "edgeType": "T"
+    }
+  ]
+}

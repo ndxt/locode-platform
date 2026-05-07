@@ -23,7 +23,7 @@
       "label": "edge label",
       "sourceNodeId": "VKRRQwV5",
       "targetNodeId": "VKRRQwV5",
-      "edgeType": "P/T 依赖类型； P parameter参数依赖， T time时序依赖",
+      "edgeType": "P/T 依赖类型； P parameter参数依赖， T time时序依赖， 默认为T",
       "expression": "条件表达式，只有在分支（type = branch）节点后面的线（edge）这个属性才有效； else 是默认分支，其他的所有的都为false时执行",
       "stepOrder": "1 边的顺序，这个在分支节点后的多条边时有效，用于计算表达式的顺序， 执行第一个为expression表达式值为true分支",
       "description": "连线的描述，可以为空",
