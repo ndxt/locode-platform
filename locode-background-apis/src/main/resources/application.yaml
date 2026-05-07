@@ -62,6 +62,7 @@ framework:
     file-dir: ${framework.app.home}/files
     file-db-dir: ${framework.app.home}/dbs
     repo-dir: ${framework.app.home}/repo
+    log-dir: ${framework.app.home}/logs
     psw-encrypt-type: Sha1_SALT
     psw-validity-period: 180
   # 幂等性检查配置
