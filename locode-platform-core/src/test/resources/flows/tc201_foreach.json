@@ -29,7 +29,10 @@
       "logLevel": "info",
       "callParams": {
         "cycleType": "forEach",
-        "loopObject": "${data1}"
+        "loopObject": {
+          "__type__": "template",
+          "value": "=data1"
+        }
       },
       "position": {"x": 200, "y": 340}
     },

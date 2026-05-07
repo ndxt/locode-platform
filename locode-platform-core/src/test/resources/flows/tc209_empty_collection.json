@@ -1,0 +1,113 @@
+{
+  "description": "TC-209: 空集合循环 - forEach遍历空列表不执行循环体",
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start",
+      "name": "开始",
+      "exceptionAsError": false,
+      "logLevel": "info",
+      "callParams": {},
+      "position": {"x": 200, "y": 100}
+    },
+    {
+      "id": "data1",
+      "type": "defineData",
+      "name": "创建空列表",
+      "exceptionAsError": true,
+      "logLevel": "info",
+      "callParams": {
+        "jsonValue": "[]"
+      },
+      "position": {"x": 200, "y": 220}
+    },
+    {
+      "id": "cycle1",
+      "type": "cycle",
+      "name": "遍历空列表",
+      "exceptionAsError": true,
+      "logLevel": "info",
+      "callParams": {
+        "cycleType": "forEach",
+        "loopObject": {
+          "__type__": "variable",
+          "value": "data1"
+        }
+      },
+      "position": {"x": 200, "y": 340}
+    },
+    {
+      "id": "assign1",
+      "type": "assignment",
+      "name": "不应执行",
+      "exceptionAsError": true,
+      "logLevel": "info",
+      "callParams": {
+        "assignType": "append",
+        "targetData": "data1",
+        "data": {
+          "__type__": "template",
+          "value": {"processed": true}
+        }
+      },
+      "position": {"x": 200, "y": 460}
+    },
+    {
+      "id": "finishCycle1",
+      "type": "finishCycle",
+      "name": "结束循环",
+      "exceptionAsError": false,
+      "logLevel": "info",
+      "callParams": {},
+      "position": {"x": 200, "y": 580}
+    },
+    {
+      "id": "results",
+      "type": "results",
+      "name": "返回结果",
+      "exceptionAsError": false,
+      "logLevel": "info",
+      "callParams": {
+        "resultType": "model"
+      },
+      "position": {"x": 200, "y": 700}
+    }
+  ],
+  "edges": [
+    {
+      "id": "edge1",
+      "sourceNodeId": "start",
+      "targetNodeId": "data1",
+      "stepOrder": "1",
+      "edgeType": "T"
+    },
+    {
+      "id": "edge2",
+      "sourceNodeId": "data1",
+      "targetNodeId": "cycle1",
+      "stepOrder": "1",
+      "edgeType": "P"
+    },
+    {
+      "id": "edge3",
+      "sourceNodeId": "cycle1",
+      "targetNodeId": "assign1",
+      "stepOrder": "1",
+      "edgeType": "T"
+    },
+    {
+      "id": "edge4",
+      "sourceNodeId": "assign1",
+      "targetNodeId": "finishCycle1",
+      "stepOrder": "1",
+      "edgeType": "T"
+    },
+    {
+      "id": "edge5",
+      "sourceNodeId": "finishCycle1",
+      "targetNodeId": "results",
+      "stepOrder": "1",
+      "edgeType": "T"
+    }
+  ]
+}

@@ -1,0 +1,56 @@
+{
+  "description": "TC-302: 模块调用传递参数 - callModule传递requestParams",
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start",
+      "name": "开始",
+      "exceptionAsError": false,
+      "logLevel": "info",
+      "callParams": {},
+      "position": {"x": 200, "y": 100}
+    },
+    {
+      "id": "callModule1",
+      "type": "callModule",
+      "name": "调用子模块并传参",
+      "exceptionAsError": true,
+      "logLevel": "info",
+      "callParams": {
+        "optApiId": "sub-module-002",
+        "requestParams": {
+          "__type__": "template",
+          "value": {"param1": "value1", "param2": 100}
+        }
+      },
+      "position": {"x": 200, "y": 220}
+    },
+    {
+      "id": "results",
+      "type": "results",
+      "name": "返回结果",
+      "exceptionAsError": false,
+      "logLevel": "info",
+      "callParams": {
+        "resultType": "model"
+      },
+      "position": {"x": 200, "y": 340}
+    }
+  ],
+  "edges": [
+    {
+      "id": "edge1",
+      "sourceNodeId": "start",
+      "targetNodeId": "callModule1",
+      "stepOrder": "1",
+      "edgeType": "T"
+    },
+    {
+      "id": "edge2",
+      "sourceNodeId": "callModule1",
+      "targetNodeId": "results",
+      "stepOrder": "1",
+      "edgeType": "T"
+    }
+  ]
+}

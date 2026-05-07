@@ -44,3 +44,33 @@ P0阶段的 TC-202 (range 循环) 存在的问题 已经手动修复
 请认真阅读 document/ai-prompt/dde/test-plan.md 中的测试计划
 进行 测试阶段P1的开发
 开发的规范和习惯要和P0阶段保持一致
+
+
+请继续完成测试阶段P2的开发，并将测试结果写入到 document/ai-prompt/dde/P2_TEST_COMPLETION_SUMMARY.md
+
+请继续完成测试阶段P3的开发，并将测试结果写入到 document/ai-prompt/dde/P3_TEST_COMPLETION_SUMMARY.md
+
+
+# 添加一个参数依赖流转测试
+
+我们再次阅读 locode-ai-support/src/main/resources/template/optNodeSpecification.json 注意到 26行
+"edgeType": "P/T 依赖类型； P parameter参数依赖， T time时序依赖， 默认为T",
+我们前面测试都是T时序依赖，就是 前面一个节点执行完执行下一个节点， 每个节点后续也只有一个节点。
+但是 参数依赖不一样，比如 我们可以创建两个 defineData 节点，然后调用一个 join 节点 将他们连接起来
+如果用 参数依赖 就是 s -> d1, s -> d2, d1 -> j, d2 ->j, j->r
+其中一共有5个节点
+s 为开始节点 start 
+d1 为第1个 defineData
+d2 为第2个 defineData
+j 为join节点
+r 为result返回节点
+
+请构建这样的一个测试用例 测试 参数依赖业务处理流，并将测试结果写入到 document/ai-prompt/dde/PARAMETER_RELY_TEST_SUMMARY.md
+
+在测试计划document/ai-prompt/dde/test-plan.md中也添加这个测试内容
+
+
+# 测试验证
+
+我用opencode 根据 document/ai-prompt/dde/test-plan.md 完成了所有的测试代码的编写，居然没有发现测试不通的问题，
+请帮我再次检查一下测试用例是否正确，测试结果是否符合预期。请先给出执行计划，并写入到 document/ai-prompt/dde/test-verify-plan.md

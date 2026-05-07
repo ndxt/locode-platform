@@ -1,0 +1,56 @@
+{
+  "description": "TC-406: 返回错误信息 - resultType=error",
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start",
+      "name": "开始",
+      "exceptionAsError": false,
+      "logLevel": "info",
+      "callParams": {},
+      "position": {"x": 200, "y": 100}
+    },
+    {
+      "id": "data1",
+      "type": "defineData",
+      "name": "创建错误响应数据",
+      "exceptionAsError": true,
+      "logLevel": "info",
+      "callParams": {
+        "jsonValue": "{\"code\":500,\"message\":\"Internal Server Error\",\"data\":null}"
+      },
+      "position": {"x": 200, "y": 220}
+    },
+    {
+      "id": "results",
+      "type": "results",
+      "name": "返回错误信息",
+      "exceptionAsError": false,
+      "logLevel": "info",
+      "callParams": {
+        "resultType": "error",
+        "returnData": {
+          "__type__": "variable",
+          "value": "data1"
+        }
+      },
+      "position": {"x": 200, "y": 340}
+    }
+  ],
+  "edges": [
+    {
+      "id": "edge1",
+      "sourceNodeId": "start",
+      "targetNodeId": "data1",
+      "stepOrder": "1",
+      "edgeType": "T"
+    },
+    {
+      "id": "edge2",
+      "sourceNodeId": "data1",
+      "targetNodeId": "results",
+      "stepOrder": "1",
+      "edgeType": "T"
+    }
+  ]
+}

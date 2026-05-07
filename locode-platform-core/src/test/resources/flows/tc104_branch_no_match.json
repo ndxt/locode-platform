@@ -1,0 +1,77 @@
+{
+  "description": "TC-104: 分支无匹配异常 - 所有条件为假且无else分支",
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start",
+      "name": "开始",
+      "exceptionAsError": false,
+      "logLevel": "info",
+      "callParams": {},
+      "position": {"x": 200, "y": 100}
+    },
+    {
+      "id": "data1",
+      "type": "defineData",
+      "name": "创建数据",
+      "exceptionAsError": true,
+      "logLevel": "info",
+      "callParams": {
+        "jsonValue": "{\"value\":5}"
+      },
+      "position": {"x": 200, "y": 220}
+    },
+    {
+      "id": "branch1",
+      "type": "branch",
+      "name": "分支判断",
+      "exceptionAsError": false,
+      "logLevel": "info",
+      "callParams": {},
+      "position": {"x": 200, "y": 340}
+    },
+    {
+      "id": "results",
+      "type": "results",
+      "name": "返回结果",
+      "exceptionAsError": false,
+      "logLevel": "info",
+      "callParams": {
+        "resultType": "model"
+      },
+      "position": {"x": 200, "y": 460}
+    }
+  ],
+  "edges": [
+    {
+      "id": "edge1",
+      "sourceNodeId": "start",
+      "targetNodeId": "data1",
+      "stepOrder": "1",
+      "edgeType": "T"
+    },
+    {
+      "id": "edge2",
+      "sourceNodeId": "data1",
+      "targetNodeId": "branch1",
+      "stepOrder": "1",
+      "edgeType": "T"
+    },
+    {
+      "id": "edge3",
+      "sourceNodeId": "branch1",
+      "targetNodeId": "results",
+      "stepOrder": "1",
+      "edgeType": "T",
+      "expression": "${data1.value > 10}"
+    },
+    {
+      "id": "edge4",
+      "sourceNodeId": "branch1",
+      "targetNodeId": "results",
+      "stepOrder": "2",
+      "edgeType": "T",
+      "expression": "${data1.value < 0}"
+    }
+  ]
+}

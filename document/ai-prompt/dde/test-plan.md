@@ -131,6 +131,7 @@ run()
 | TC-702 | 会话数据传递 | 多个节点 | 会话数据正确传递 | P1 |
 | TC-703 | 请求参数传递 | 多个节点 | 请求参数正确传递 | P1 |
 | TC-704 | 数据集覆盖 | 同ID节点执行两次 | 后执行覆盖前执行 | P1 |
+| TC-706 | 参数依赖(P边)流转 | start→d1(P), start→d2(P), d1→join(P), d2→join(P), join→results(T) | join 节点等待所有参数依赖完成后执行，结果包含左右表字段 | P1 |
 
 ### 2.9 边界条件测试 (Edge Cases)
 | 用例ID | 测试场景 | 输入 | 预期输出 | 优先级 |
@@ -357,8 +358,8 @@ public void testBasicFlow() {
   "edges": [
     {"sourceNodeId": "start", "targetNodeId": "data1", "edgeType": "T"},
     {"sourceNodeId": "data1", "targetNodeId": "branch1", "edgeType": "T"},
-    {"sourceNodeId": "branch1", "targetNodeId": "assign1", "stepOrder": "1", "edgeType": "T", "expression": "${data1.value > 10}"},
-    {"sourceNodeId": "branch1", "targetNodeId": "assign1", "stepOrder": "2", "edgeType": "T", "expression": "${data1.value < 0}"}
+    {"sourceNodeId": "branch1", "targetNodeId": "assign1", "stepOrder": "1", "edgeType": "T", "expression": "data1.value > 10"},
+    {"sourceNodeId": "branch1", "targetNodeId": "assign1", "stepOrder": "2", "edgeType": "T", "expression": "data1.value < 0"}
   ]
 }
 ```

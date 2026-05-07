@@ -1,0 +1,149 @@
+{
+  "description": "TC-210: 嵌套循环 - 外层3次内层2次，共追加6个元素",
+  "nodes": [
+    {
+      "id": "start",
+      "type": "start",
+      "name": "开始",
+      "exceptionAsError": false,
+      "logLevel": "info",
+      "callParams": {},
+      "position": {"x": 200, "y": 100}
+    },
+    {
+      "id": "data1",
+      "type": "defineData",
+      "name": "创建结果集",
+      "exceptionAsError": true,
+      "logLevel": "info",
+      "callParams": {
+        "jsonValue": "[]"
+      },
+      "position": {"x": 200, "y": 200}
+    },
+    {
+      "id": "cycle1",
+      "type": "cycle",
+      "name": "外层循环0-2",
+      "exceptionAsError": true,
+      "logLevel": "info",
+      "callParams": {
+        "cycleType": "range",
+        "rangeBegin": "0",
+        "rangeEnd": "3",
+        "rangeStep": "1"
+      },
+      "position": {"x": 200, "y": 300}
+    },
+    {
+      "id": "cycle2",
+      "type": "cycle",
+      "name": "内层循环0-1",
+      "exceptionAsError": true,
+      "logLevel": "info",
+      "callParams": {
+        "cycleType": "range",
+        "rangeBegin": "0",
+        "rangeEnd": "2",
+        "rangeStep": "1"
+      },
+      "position": {"x": 200, "y": 400}
+    },
+    {
+      "id": "assign1",
+      "type": "assignment",
+      "name": "追加(i,j)",
+      "exceptionAsError": true,
+      "logLevel": "info",
+      "callParams": {
+        "assignType": "append",
+        "targetData": "data1",
+        "data": {
+          "__type__": "template",
+          "value": {"i": "=cycle1", "j": "=cycle2"}
+        }
+      },
+      "position": {"x": 200, "y": 500}
+    },
+    {
+      "id": "finishCycle2",
+      "type": "finishCycle",
+      "name": "结束内层循环",
+      "exceptionAsError": false,
+      "logLevel": "info",
+      "callParams": {},
+      "position": {"x": 200, "y": 600}
+    },
+    {
+      "id": "finishCycle1",
+      "type": "finishCycle",
+      "name": "结束外层循环",
+      "exceptionAsError": false,
+      "logLevel": "info",
+      "callParams": {},
+      "position": {"x": 200, "y": 700}
+    },
+    {
+      "id": "results",
+      "type": "results",
+      "name": "返回结果",
+      "exceptionAsError": false,
+      "logLevel": "info",
+      "callParams": {
+        "resultType": "model"
+      },
+      "position": {"x": 200, "y": 800}
+    }
+  ],
+  "edges": [
+    {
+      "id": "edge1",
+      "sourceNodeId": "start",
+      "targetNodeId": "data1",
+      "stepOrder": "1",
+      "edgeType": "T"
+    },
+    {
+      "id": "edge2",
+      "sourceNodeId": "data1",
+      "targetNodeId": "cycle1",
+      "stepOrder": "1",
+      "edgeType": "P"
+    },
+    {
+      "id": "edge3",
+      "sourceNodeId": "cycle1",
+      "targetNodeId": "cycle2",
+      "stepOrder": "1",
+      "edgeType": "T"
+    },
+    {
+      "id": "edge4",
+      "sourceNodeId": "cycle2",
+      "targetNodeId": "assign1",
+      "stepOrder": "1",
+      "edgeType": "T"
+    },
+    {
+      "id": "edge5",
+      "sourceNodeId": "assign1",
+      "targetNodeId": "finishCycle2",
+      "stepOrder": "1",
+      "edgeType": "T"
+    },
+    {
+      "id": "edge6",
+      "sourceNodeId": "finishCycle2",
+      "targetNodeId": "finishCycle1",
+      "stepOrder": "1",
+      "edgeType": "T"
+    },
+    {
+      "id": "edge7",
+      "sourceNodeId": "finishCycle1",
+      "targetNodeId": "results",
+      "stepOrder": "1",
+      "edgeType": "T"
+    }
+  ]
+}
