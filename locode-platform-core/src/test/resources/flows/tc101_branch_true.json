@@ -38,8 +38,11 @@
       "logLevel": "info",
       "callParams": {
         "assignType": "assign",
-        "targetData": "${data1}",
-        "data": "{\"status\":\"success\",\"code\":0,\"message\":\"分支条件为真\"}"
+        "targetData": "data1",
+        "data": {
+          "__type__": "template",
+          "value": {"status":"success","code":0,"message":"分支条件为真"}
+        }
       },
       "position": {"x": 200, "y": 460}
     },

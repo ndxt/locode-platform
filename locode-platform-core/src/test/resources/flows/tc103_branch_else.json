@@ -38,8 +38,11 @@
       "logLevel": "info",
       "callParams": {
         "assignType": "assign",
-        "targetData": "${data1}",
-        "data": "{\"value\":${data1.value},\"result\":\"condition_matched\"}"
+        "targetData": "data1",
+        "data": {
+          "__type__": "template",
+          "value": {"value":"${data1.value}","result":"condition_matched"}
+        }
       },
       "position": {"x": 100, "y": 460}
     },
@@ -51,8 +54,11 @@
       "logLevel": "info",
       "callParams": {
         "assignType": "assign",
-        "targetData": "${data1}",
-        "data": "{\"value\":${data1.value},\"result\":\"else_matched\"}"
+        "targetData": "data1",
+        "data": {
+          "__type__": "template",
+          "value": {"value":"${data1.value}","result":"else_matched"}
+        }
       },
       "position": {"x": 300, "y": 460}
     },

@@ -21,4 +21,13 @@ locode-platform-core/src/main/java/net/locode/platform/dde/engine/impl/BizOptFlo
 # 测试P1阶段开发前准备
 
 P0阶段的 TC-202 (range 循环) 存在的问题 已经手动修复
-注释：业务流定义中  "targetData": "${data1}",  这样写法是不对的 targetData 作为 leftValue（赋值对象
+注释：业务流定义中  "targetData": "${data1}",  这样写法是不对的 targetData 
+作为 leftValue（赋值对象，等号左边的值，前面误写为rightValue已经修复）它本身只能是一个变量，所以应该直接写为 "targetData": "data1", 这个我已经手工修复
+另外 在 测试用例中 的
+"data": "{\"status\":\"success\",\"code\":0,\"message\":\"分支条件为真\"}"
+应该更改为 json格式而不是json格式的字符串
+"data": {"status":"success","code":0,"message":"分支条件为真"}
+这个需要你（ai）修改一下
+
+# 测试P1阶段开发
+

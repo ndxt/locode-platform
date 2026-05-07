@@ -46,7 +46,7 @@
         "targetData": "data1",
         "data": {
           "__type__": "template",
-          "value": {"index": "${cycle1}"}
+          "value": {"index": "=cycle1"}
         }
       },
       "position": {"x": 200, "y": 460}

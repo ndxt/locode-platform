@@ -41,8 +41,11 @@
       "logLevel": "info",
       "callParams": {
         "assignType": "append",
-        "targetData": "${cycle1}",
-        "data": "{\"processed\":true}"
+        "targetData": "cycle1",
+        "data": {
+          "__type__": "template",
+          "value": {"processed":true}
+        }
       },
       "position": {"x": 200, "y": 460}
     },
