@@ -26,7 +26,20 @@ export default defineConfig({
         text: '指南',
         items: [
           { text: 'IDE 整体操作', link: '/guide/ide-overview' },
-          { text: '页面设计器', link: '/guide/page-designer' },
+          {
+            text: '页面设计器',
+            link: '/guide/page-designer',
+            collapsed: false,
+            items: [
+              { text: '总览', link: '/guide/page-designer' },
+              { text: '组件', link: '/guide/page-designer/components' },
+              { text: '大纲', link: '/guide/page-designer/outline' },
+              { text: '子视图', link: '/guide/page-designer/subviews' },
+              { text: '上下文', link: '/guide/page-designer/context' },
+              { text: '画布操作', link: '/guide/page-designer/canvas' },
+              { text: '右侧栏：属性、事件、样式', link: '/guide/page-designer/inspector' },
+            ],
+          },
           { text: '接口编排', link: '/guide/api-gateway' },
           { text: '数据库与数据模型', link: '/guide/database-modeling' },
           { text: '流程、字典、权限', link: '/guide/admin-tools' },
