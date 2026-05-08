@@ -104,8 +104,16 @@ export { canSchemaNodeAcceptCanvasChildren, resolveCanvasDropPosition };
 type ImportMetaWithOptionalEnv = ImportMeta & {
   env?: {
     DEV?: boolean;
+    VITE_DOCUMENTS_URL?: string;
   };
 };
+
+const DEFAULT_DOCUMENTS_URL = '/documents/';
+
+function resolveDocumentsUrl(): string {
+  const configuredUrl = (import.meta as ImportMetaWithOptionalEnv).env?.VITE_DOCUMENTS_URL?.trim();
+  return configuredUrl || DEFAULT_DOCUMENTS_URL;
+}
 
 function resolveApplicationsRuntimeUrl(): URL {
   const url = new URL(window.location.href);
@@ -155,6 +163,8 @@ export interface PreviewShellAppProps {
   onLogout?: () => void;
   onCreateProject?: ((config: ActiveProjectConfig) => Promise<ActiveProjectConfig>) | undefined;
   backendApplications?: LocodeApplicationListItem[] | undefined;
+  documentsUrl?: string | undefined;
+  onOpenDocuments?: (() => void) | undefined;
   locodeDatabaseHost?:
     | {
         applicationId?: string;
@@ -178,6 +188,8 @@ export function PreviewShellApp({
   onLogout,
   onCreateProject,
   backendApplications = [],
+  documentsUrl,
+  onOpenDocuments,
   locodeDatabaseHost,
 }: PreviewShellAppProps = {}) {
   // If we're inside an OAuth popup (opened by window.open), close it immediately.
@@ -222,6 +234,7 @@ export function PreviewShellApp({
   const [rendererUndoRedoStateByFile, setRendererUndoRedoStateByFile] = useState<
     Record<string, { canUndo: boolean; canRedo: boolean }>
   >({});
+  const resolvedDocumentsUrl = useMemo(() => documentsUrl ?? resolveDocumentsUrl(), [documentsUrl]);
   const activeRendererDispatchRef = useRef<{
     save: () => void;
     undo: () => void;
@@ -983,6 +996,8 @@ export function PreviewShellApp({
         onNewProject={disableProjectChrome ? undefined : handleCreateProject}
         onCloneRepository={disableProjectChrome ? undefined : handleCloneRepository}
         onClearLocalDatabases={handleClearLocalDatabases}
+        documentsUrl={resolvedDocumentsUrl}
+        onOpenDocuments={onOpenDocuments}
         sidebarProps={{
           contracts: builtinContracts,
           treeNodes: canvasState.treeNodes,
@@ -1226,9 +1241,7 @@ function PreviewLocodeHost({ context }: { context: LocodeShellContext }) {
     backendApplications: previewShellProps.backendApplications,
     locodeDatabaseHost: {
       ...(projectBootstrap.projectId ? { applicationId: projectBootstrap.projectId } : {}),
-      ...(previewShellProps.resolvedTopUnit
-        ? { topUnit: previewShellProps.resolvedTopUnit }
-        : {}),
+      ...(previewShellProps.resolvedTopUnit ? { topUnit: previewShellProps.resolvedTopUnit } : {}),
       ...(auth.state.user?.userCode ? { userCode: auth.state.user.userCode } : {}),
     },
   } satisfies PreviewShellAppProps;

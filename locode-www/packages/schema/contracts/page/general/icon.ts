@@ -48,7 +48,7 @@ export const antdIconNameOptions = [
 
 export const iconContract: ComponentContract = {
   componentType: 'Icon',
-  runtimeType: 'Icon',
+  runtimeType: 'antd.Icon',
   category: 'general',
   icon: 'Smile',
   version: COMPONENT_CONTRACT_V1_VERSION,

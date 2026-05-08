@@ -7,6 +7,18 @@ import { parseLocodeShellContext } from './locode/context';
 import { useLocodePreviewHost } from './locode/useLocodePreviewHost';
 
 const LOCODE_SHELL_WORKSPACE_ID = 'shenbi-locode-shell';
+const DEFAULT_DOCUMENTS_URL = '/documents/';
+
+type ImportMetaWithOptionalEnv = ImportMeta & {
+  env?: {
+    VITE_DOCUMENTS_URL?: string;
+  };
+};
+
+function resolveDocumentsUrl(): string {
+  const configuredUrl = (import.meta as ImportMetaWithOptionalEnv).env?.VITE_DOCUMENTS_URL?.trim();
+  return configuredUrl || DEFAULT_DOCUMENTS_URL;
+}
 
 export function App() {
   const context = useMemo(() => parseLocodeShellContext(), []);
@@ -48,6 +60,7 @@ export function App() {
     onLogout: previewShellProps.onLogout,
     onCreateProject: previewShellProps.onCreateProject,
     backendApplications: previewShellProps.backendApplications,
+    documentsUrl: resolveDocumentsUrl(),
   } satisfies React.ComponentProps<typeof PreviewShellApp>;
 
   return (

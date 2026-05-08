@@ -344,6 +344,25 @@ describe('AppShell', () => {
     expect(screen.getByTestId('test-content')).toBeInTheDocument();
   });
 
+  it('opens the documents site from the title bar help button', () => {
+    const openSpy = vi.spyOn(window, 'open').mockImplementation(() => null);
+
+    render(
+      <AppShell documentsUrl="https://docs.example.test/">
+        <div>Content</div>
+      </AppShell>,
+    );
+
+    fireEvent.click(screen.getByTitle('打开文档'));
+
+    expect(openSpy).toHaveBeenCalledWith(
+      'https://docs.example.test/',
+      '_blank',
+      'noopener,noreferrer',
+    );
+    openSpy.mockRestore();
+  });
+
   it('页面文件显示默认检查器 tabs', () => {
     render(
       <AppShell tabs={[createPageTab()]} activeTabId="page-1">

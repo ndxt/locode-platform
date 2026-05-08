@@ -207,6 +207,10 @@ interface AppShellProps {
   projectCategories?: ProjectCategory[] | undefined;
   /** Opens the active page file in the standalone applications runtime. */
   onOpenRuntimePage?: ((file: FileTabState) => void) | undefined;
+  /** URL to open user-facing IDE documents */
+  documentsUrl?: string | undefined;
+  /** Called when user clicks the documents help button */
+  onOpenDocuments?: (() => void) | undefined;
 }
 
 export type ThemeMode = 'light' | 'dark' | 'cursor' | 'webstorm-dark';
@@ -473,6 +477,8 @@ export function AppShell({
   onCreateProject,
   projectCategories,
   onOpenRuntimePage,
+  documentsUrl,
+  onOpenDocuments,
 }: AppShellProps) {
   const rootRef = React.useRef<HTMLDivElement | null>(null);
   const {
@@ -2624,6 +2630,14 @@ export function AppShell({
     },
     [activeAuxiliaryPanelId, auxiliaryPanels, showAssistantPanel],
   );
+  const resolvedDocumentsUrl = documentsUrl ?? '/documents/';
+  const handleOpenDocuments = React.useCallback(() => {
+    if (onOpenDocuments) {
+      onOpenDocuments();
+      return;
+    }
+    window.open(resolvedDocumentsUrl, '_blank', 'noopener,noreferrer');
+  }, [onOpenDocuments, resolvedDocumentsUrl]);
 
   const shouldRenderFileContextPanel =
     Boolean(activeEditorTab) && fileContextTabs.length > 0 && showFileContextPanel;
@@ -2737,6 +2751,8 @@ export function AppShell({
         onNewProject={onNewProject}
         onCloneRepository={onCloneRepository}
         onClearLocalDatabases={onClearLocalDatabases}
+        documentsUrl={resolvedDocumentsUrl}
+        onOpenDocuments={handleOpenDocuments}
       />
 
       {/* Main Container */}
