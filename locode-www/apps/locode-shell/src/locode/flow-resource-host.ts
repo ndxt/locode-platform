@@ -1,0 +1,297 @@
+import type {
+  FlowOrganize,
+  FlowRole,
+  FlowStage,
+  FlowVariable,
+  FlowHostContext,
+} from '@shenbi/editor-plugin-flow-management';
+import { getLocodeFlowModuleId, ensureLocodeFlowModule } from './application';
+import type { LocodeApiClient } from './client';
+import {
+  LocodeFlowModuleApi,
+  type FlowOrganizeCreateInput,
+  type FlowOrganizeUpdateInput,
+  type FlowRoleCreateInput,
+  type FlowRoleUpdateInput,
+  type FlowStageCreateInput,
+  type FlowStageUpdateInput,
+  type FlowVariableCreateInput,
+  type FlowVariableUpdateInput,
+} from './flow-module-resources';
+
+export interface LocodeFlowCommandContext {
+  applicationId?: string;
+  topUnit?: string;
+  userCode?: string;
+}
+
+function requireApplicationId(context: LocodeFlowCommandContext): string {
+  if (!context.applicationId?.trim()) {
+    throw new Error('当前应用未初始化，暂时无法访问流程模块');
+  }
+  return context.applicationId.trim();
+}
+
+function getDisabledReason(context: LocodeFlowCommandContext): string | undefined {
+  if (!context.applicationId?.trim()) {
+    return '当前应用未初始化，暂时无法访问流程模块';
+  }
+  return undefined;
+}
+
+function requireStringValue(value: unknown, fieldName: string): string {
+  if (typeof value === 'string' && value.trim()) {
+    return value.trim();
+  }
+  throw new Error(`${fieldName} 不能为空`);
+}
+
+function optionalStringValue(value: unknown): string | undefined {
+  return typeof value === 'string' && value.trim() ? value.trim() : undefined;
+}
+
+function optionalNumberValue(value: unknown): number | undefined {
+  if (typeof value === 'number' && Number.isFinite(value)) {
+    return value;
+  }
+  if (typeof value === 'string' && value.trim()) {
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : undefined;
+  }
+  return undefined;
+}
+
+function normalizeFlowVariableInput(input: Omit<FlowVariable, 'moduleId'>): FlowVariableCreateInput {
+  const varDesc = optionalStringValue(input.varDesc);
+  const defaultValue = optionalStringValue(input.defaultValue);
+  return {
+    varName: requireStringValue(input.varName, '变量名'),
+    varType: requireStringValue(input.varType, '变量类型'),
+    ...(varDesc ? { varDesc } : {}),
+    ...(defaultValue ? { defaultValue } : {}),
+  };
+}
+
+function normalizeFlowStageInput(input: Omit<FlowStage, 'moduleId'>): FlowStageCreateInput {
+  const stageDesc = optionalStringValue(input.stageDesc);
+  const timeLimit = optionalStringValue(input.timeLimit);
+  const expireOpt = optionalStringValue(input.expireOpt);
+  const stageOrder = optionalNumberValue(input.stageOrder);
+  const expireCallApi = optionalStringValue(input.expireCallApi);
+  const warningParam = optionalStringValue(input.warningParam);
+  return {
+    stageCode: requireStringValue(input.stageCode, '环节编码'),
+    stageName: requireStringValue(input.stageName, '环节名称'),
+    ...(stageDesc ? { stageDesc } : {}),
+    ...(timeLimit ? { timeLimit } : {}),
+    ...(expireOpt ? { expireOpt } : {}),
+    ...(stageOrder !== undefined ? { stageOrder } : {}),
+    ...(expireCallApi ? { expireCallApi } : {}),
+    ...(warningParam ? { warningParam } : {}),
+  };
+}
+
+function normalizeFlowRoleInput(input: Omit<FlowRole, 'moduleId'>): FlowRoleCreateInput {
+  const roleDesc = optionalStringValue(input.roleDesc);
+  const formulaCode = optionalStringValue(input.formulaCode);
+  const roleOrder = optionalNumberValue(input.roleOrder);
+  return {
+    roleCode: requireStringValue(input.roleCode, '角色编码'),
+    roleName: requireStringValue(input.roleName, '角色名称'),
+    ...(roleDesc ? { roleDesc } : {}),
+    ...(formulaCode ? { formulaCode } : {}),
+    ...(roleOrder !== undefined ? { roleOrder } : {}),
+  };
+}
+
+function normalizeFlowOrganizeInput(input: Omit<FlowOrganize, 'moduleId'>): FlowOrganizeCreateInput {
+  const roleDesc = optionalStringValue(input.roleDesc);
+  const roleOrder = optionalNumberValue(input.roleOrder);
+  return {
+    roleCode: requireStringValue(input.roleCode, '组织编码'),
+    roleName: requireStringValue(input.roleName, '组织名称'),
+    ...(roleDesc ? { roleDesc } : {}),
+    ...(roleOrder !== undefined ? { roleOrder } : {}),
+  };
+}
+
+async function ensureFlowModuleId(
+  context: LocodeFlowCommandContext,
+  client: LocodeApiClient,
+): Promise<string> {
+  const applicationId = requireApplicationId(context);
+  await ensureLocodeFlowModule(client, {
+    applicationId,
+    ...(context.topUnit ? { topUnit: context.topUnit } : {}),
+    ...(context.userCode ? { creator: context.userCode } : {}),
+  });
+  return getLocodeFlowModuleId(applicationId);
+}
+
+export function getLocodeFlowModuleContext(
+  context: LocodeFlowCommandContext,
+): FlowHostContext {
+  const applicationId = context.applicationId?.trim();
+  const disabledReason = getDisabledReason(context);
+  return {
+    ...(applicationId ? { applicationId } : {}),
+    ...(applicationId ? { moduleId: getLocodeFlowModuleId(applicationId) } : {}),
+    ...(disabledReason ? { disabledReason } : {}),
+  };
+}
+
+export async function listLocodeFlowVariables(
+  context: LocodeFlowCommandContext,
+  api: LocodeFlowModuleApi,
+  client: LocodeApiClient,
+): Promise<FlowVariable[]> {
+  const moduleId = await ensureFlowModuleId(context, client);
+  return (await api.listVariables(moduleId)).map((item) => ({ ...item }));
+}
+
+export async function createLocodeFlowVariable(
+  context: LocodeFlowCommandContext,
+  api: LocodeFlowModuleApi,
+  client: LocodeApiClient,
+  input: Omit<FlowVariable, 'moduleId'>,
+): Promise<void> {
+  const moduleId = await ensureFlowModuleId(context, client);
+  await api.createVariable(moduleId, normalizeFlowVariableInput(input));
+}
+
+export async function updateLocodeFlowVariable(
+  context: LocodeFlowCommandContext,
+  api: LocodeFlowModuleApi,
+  client: LocodeApiClient,
+  input: Omit<FlowVariable, 'moduleId'>,
+): Promise<void> {
+  const moduleId = await ensureFlowModuleId(context, client);
+  await api.updateVariable(moduleId, normalizeFlowVariableInput(input) as FlowVariableUpdateInput);
+}
+
+export async function deleteLocodeFlowVariable(
+  context: LocodeFlowCommandContext,
+  api: LocodeFlowModuleApi,
+  client: LocodeApiClient,
+  varName: string,
+): Promise<void> {
+  const moduleId = await ensureFlowModuleId(context, client);
+  await api.deleteVariable(moduleId, varName);
+}
+
+export async function listLocodeFlowStages(
+  context: LocodeFlowCommandContext,
+  api: LocodeFlowModuleApi,
+  client: LocodeApiClient,
+): Promise<FlowStage[]> {
+  const moduleId = await ensureFlowModuleId(context, client);
+  return (await api.listStages(moduleId)).map((item) => ({ ...item }));
+}
+
+export async function createLocodeFlowStage(
+  context: LocodeFlowCommandContext,
+  api: LocodeFlowModuleApi,
+  client: LocodeApiClient,
+  input: Omit<FlowStage, 'moduleId'>,
+): Promise<void> {
+  const moduleId = await ensureFlowModuleId(context, client);
+  await api.createStage(moduleId, normalizeFlowStageInput(input));
+}
+
+export async function updateLocodeFlowStage(
+  context: LocodeFlowCommandContext,
+  api: LocodeFlowModuleApi,
+  client: LocodeApiClient,
+  input: Omit<FlowStage, 'moduleId'>,
+): Promise<void> {
+  const moduleId = await ensureFlowModuleId(context, client);
+  await api.updateStage(moduleId, normalizeFlowStageInput(input) as FlowStageUpdateInput);
+}
+
+export async function deleteLocodeFlowStage(
+  context: LocodeFlowCommandContext,
+  api: LocodeFlowModuleApi,
+  client: LocodeApiClient,
+  stageCode: string,
+): Promise<void> {
+  const moduleId = await ensureFlowModuleId(context, client);
+  await api.deleteStage(moduleId, stageCode);
+}
+
+export async function listLocodeFlowRoles(
+  context: LocodeFlowCommandContext,
+  api: LocodeFlowModuleApi,
+  client: LocodeApiClient,
+): Promise<FlowRole[]> {
+  const moduleId = await ensureFlowModuleId(context, client);
+  return (await api.listRoles(moduleId)).map((item) => ({ ...item }));
+}
+
+export async function createLocodeFlowRole(
+  context: LocodeFlowCommandContext,
+  api: LocodeFlowModuleApi,
+  client: LocodeApiClient,
+  input: Omit<FlowRole, 'moduleId'>,
+): Promise<void> {
+  const moduleId = await ensureFlowModuleId(context, client);
+  await api.createRole(moduleId, normalizeFlowRoleInput(input));
+}
+
+export async function updateLocodeFlowRole(
+  context: LocodeFlowCommandContext,
+  api: LocodeFlowModuleApi,
+  client: LocodeApiClient,
+  input: Omit<FlowRole, 'moduleId'>,
+): Promise<void> {
+  const moduleId = await ensureFlowModuleId(context, client);
+  await api.updateRole(moduleId, normalizeFlowRoleInput(input) as FlowRoleUpdateInput);
+}
+
+export async function deleteLocodeFlowRole(
+  context: LocodeFlowCommandContext,
+  api: LocodeFlowModuleApi,
+  client: LocodeApiClient,
+  roleCode: string,
+): Promise<void> {
+  const moduleId = await ensureFlowModuleId(context, client);
+  await api.deleteRole(moduleId, roleCode);
+}
+
+export async function listLocodeFlowOrganizes(
+  context: LocodeFlowCommandContext,
+  api: LocodeFlowModuleApi,
+  client: LocodeApiClient,
+): Promise<FlowOrganize[]> {
+  const moduleId = await ensureFlowModuleId(context, client);
+  return (await api.listOrganizes(moduleId)).map((item) => ({ ...item }));
+}
+
+export async function createLocodeFlowOrganize(
+  context: LocodeFlowCommandContext,
+  api: LocodeFlowModuleApi,
+  client: LocodeApiClient,
+  input: Omit<FlowOrganize, 'moduleId'>,
+): Promise<void> {
+  const moduleId = await ensureFlowModuleId(context, client);
+  await api.createOrganize(moduleId, normalizeFlowOrganizeInput(input));
+}
+
+export async function updateLocodeFlowOrganize(
+  context: LocodeFlowCommandContext,
+  api: LocodeFlowModuleApi,
+  client: LocodeApiClient,
+  input: Omit<FlowOrganize, 'moduleId'>,
+): Promise<void> {
+  const moduleId = await ensureFlowModuleId(context, client);
+  await api.updateOrganize(moduleId, normalizeFlowOrganizeInput(input) as FlowOrganizeUpdateInput);
+}
+
+export async function deleteLocodeFlowOrganize(
+  context: LocodeFlowCommandContext,
+  api: LocodeFlowModuleApi,
+  client: LocodeApiClient,
+  roleCode: string,
+): Promise<void> {
+  const moduleId = await ensureFlowModuleId(context, client);
+  await api.deleteOrganize(moduleId, roleCode);
+}

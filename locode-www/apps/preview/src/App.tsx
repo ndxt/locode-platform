@@ -37,6 +37,10 @@ import type {
   DatabaseResourceUpdateInput,
   DatabaseResourceDraftOpenInput,
 } from '@shenbi/editor-plugin-database-er';
+import {
+  FLOW_HOST_COMMAND_IDS,
+  type FlowHostDeletePayload,
+} from '@shenbi/editor-plugin-flow-management';
 import { PREVIEW_WORKSPACE_ID, getProjectDisplayName } from './constants';
 import type { ActiveProjectConfig } from './constants';
 import { loadProjectList } from './project-registry';
@@ -97,6 +101,27 @@ import {
   updateLocodeDatabaseResource,
   type LocodeDatabaseCommandContext,
 } from '../../locode-shell/src/locode/database-resource-host';
+import {
+  createLocodeFlowOrganize,
+  createLocodeFlowRole,
+  createLocodeFlowStage,
+  createLocodeFlowVariable,
+  deleteLocodeFlowOrganize,
+  deleteLocodeFlowRole,
+  deleteLocodeFlowStage,
+  deleteLocodeFlowVariable,
+  getLocodeFlowModuleContext,
+  listLocodeFlowOrganizes,
+  listLocodeFlowRoles,
+  listLocodeFlowStages,
+  listLocodeFlowVariables,
+  type LocodeFlowCommandContext,
+  updateLocodeFlowOrganize,
+  updateLocodeFlowRole,
+  updateLocodeFlowStage,
+  updateLocodeFlowVariable,
+} from '../../locode-shell/src/locode/flow-resource-host';
+import { LocodeFlowModuleApi } from '../../locode-shell/src/locode/flow-module-resources';
 import { useLocodePreviewHost } from '../../locode-shell/src/locode/useLocodePreviewHost';
 
 export { canSchemaNodeAcceptCanvasChildren, resolveCanvasDropPosition };
@@ -691,6 +716,10 @@ export function PreviewShellApp({
         : undefined,
     [locodeDatabaseApiClient],
   );
+  const locodeFlowApi = useMemo<LocodeFlowModuleApi | undefined>(
+    () => (locodeDatabaseApiClient ? new LocodeFlowModuleApi(locodeDatabaseApiClient) : undefined),
+    [locodeDatabaseApiClient],
+  );
   const locodeDatabaseCommandContext = useMemo<LocodeDatabaseCommandContext | undefined>(
     () =>
       locodeDatabaseHost
@@ -715,6 +744,19 @@ export function PreviewShellApp({
       workspacePersistence,
       workspaceState.filesystemService,
     ],
+  );
+  const locodeFlowCommandContext = useMemo<LocodeFlowCommandContext | undefined>(
+    () =>
+      locodeDatabaseHost
+        ? {
+            ...(locodeDatabaseHost.applicationId
+              ? { applicationId: locodeDatabaseHost.applicationId }
+              : {}),
+            ...(locodeDatabaseHost.topUnit ? { topUnit: locodeDatabaseHost.topUnit } : {}),
+            ...(locodeDatabaseHost.userCode ? { userCode: locodeDatabaseHost.userCode } : {}),
+          }
+        : undefined,
+    [locodeDatabaseHost],
   );
   const locodeDatabaseCommandHandlers = useMemo<
     Record<string, (payload?: unknown) => unknown | Promise<unknown>>
@@ -816,6 +858,118 @@ export function PreviewShellApp({
         : {},
     [locodeDatabaseApi, locodeDatabaseCommandContext],
   );
+  const locodeFlowCommandHandlers = useMemo<
+    Record<string, (payload?: unknown) => unknown | Promise<unknown>>
+  >(
+    () =>
+      locodeFlowApi && locodeFlowCommandContext && locodeDatabaseApiClient
+        ? {
+            [FLOW_HOST_COMMAND_IDS.getModuleContext]: () =>
+              getLocodeFlowModuleContext(locodeFlowCommandContext),
+            [FLOW_HOST_COMMAND_IDS.listVariables]: () =>
+              listLocodeFlowVariables(
+                locodeFlowCommandContext,
+                locodeFlowApi,
+                locodeDatabaseApiClient,
+              ),
+            [FLOW_HOST_COMMAND_IDS.createVariable]: (payload) =>
+              createLocodeFlowVariable(
+                locodeFlowCommandContext,
+                locodeFlowApi,
+                locodeDatabaseApiClient,
+                (payload ?? {}) as Record<string, unknown>,
+              ),
+            [FLOW_HOST_COMMAND_IDS.updateVariable]: (payload) =>
+              updateLocodeFlowVariable(
+                locodeFlowCommandContext,
+                locodeFlowApi,
+                locodeDatabaseApiClient,
+                (payload ?? {}) as Record<string, unknown>,
+              ),
+            [FLOW_HOST_COMMAND_IDS.deleteVariable]: (payload) =>
+              deleteLocodeFlowVariable(
+                locodeFlowCommandContext,
+                locodeFlowApi,
+                locodeDatabaseApiClient,
+                ((payload ?? {}) as FlowHostDeletePayload).code,
+              ),
+            [FLOW_HOST_COMMAND_IDS.listStages]: () =>
+              listLocodeFlowStages(locodeFlowCommandContext, locodeFlowApi, locodeDatabaseApiClient),
+            [FLOW_HOST_COMMAND_IDS.createStage]: (payload) =>
+              createLocodeFlowStage(
+                locodeFlowCommandContext,
+                locodeFlowApi,
+                locodeDatabaseApiClient,
+                (payload ?? {}) as Record<string, unknown>,
+              ),
+            [FLOW_HOST_COMMAND_IDS.updateStage]: (payload) =>
+              updateLocodeFlowStage(
+                locodeFlowCommandContext,
+                locodeFlowApi,
+                locodeDatabaseApiClient,
+                (payload ?? {}) as Record<string, unknown>,
+              ),
+            [FLOW_HOST_COMMAND_IDS.deleteStage]: (payload) =>
+              deleteLocodeFlowStage(
+                locodeFlowCommandContext,
+                locodeFlowApi,
+                locodeDatabaseApiClient,
+                ((payload ?? {}) as FlowHostDeletePayload).code,
+              ),
+            [FLOW_HOST_COMMAND_IDS.listRoles]: () =>
+              listLocodeFlowRoles(locodeFlowCommandContext, locodeFlowApi, locodeDatabaseApiClient),
+            [FLOW_HOST_COMMAND_IDS.createRole]: (payload) =>
+              createLocodeFlowRole(
+                locodeFlowCommandContext,
+                locodeFlowApi,
+                locodeDatabaseApiClient,
+                (payload ?? {}) as Record<string, unknown>,
+              ),
+            [FLOW_HOST_COMMAND_IDS.updateRole]: (payload) =>
+              updateLocodeFlowRole(
+                locodeFlowCommandContext,
+                locodeFlowApi,
+                locodeDatabaseApiClient,
+                (payload ?? {}) as Record<string, unknown>,
+              ),
+            [FLOW_HOST_COMMAND_IDS.deleteRole]: (payload) =>
+              deleteLocodeFlowRole(
+                locodeFlowCommandContext,
+                locodeFlowApi,
+                locodeDatabaseApiClient,
+                ((payload ?? {}) as FlowHostDeletePayload).code,
+              ),
+            [FLOW_HOST_COMMAND_IDS.listOrganizes]: () =>
+              listLocodeFlowOrganizes(
+                locodeFlowCommandContext,
+                locodeFlowApi,
+                locodeDatabaseApiClient,
+              ),
+            [FLOW_HOST_COMMAND_IDS.createOrganize]: (payload) =>
+              createLocodeFlowOrganize(
+                locodeFlowCommandContext,
+                locodeFlowApi,
+                locodeDatabaseApiClient,
+                (payload ?? {}) as Record<string, unknown>,
+              ),
+            [FLOW_HOST_COMMAND_IDS.updateOrganize]: (payload) =>
+              updateLocodeFlowOrganize(
+                locodeFlowCommandContext,
+                locodeFlowApi,
+                locodeDatabaseApiClient,
+                (payload ?? {}) as Record<string, unknown>,
+              ),
+            [FLOW_HOST_COMMAND_IDS.deleteOrganize]: (payload) =>
+              deleteLocodeFlowOrganize(
+                locodeFlowCommandContext,
+                locodeFlowApi,
+                locodeDatabaseApiClient,
+                ((payload ?? {}) as FlowHostDeletePayload).code,
+              ),
+          }
+        : {},
+    [locodeDatabaseApiClient, locodeFlowApi, locodeFlowCommandContext],
+  );
 
   const handleResetWorkspace = useCallback(async () => {
     if (appMode === 'shell') {
@@ -874,6 +1028,7 @@ export function PreviewShellApp({
       'shell.ensureCurrentTab': workspaceState.ensureCurrentShellTab,
       'workspace.resetDocument': handleResetWorkspace,
       ...locodeDatabaseCommandHandlers,
+      ...locodeFlowCommandHandlers,
     },
   });
 

@@ -1,0 +1,117 @@
+import type { PluginContext } from '@shenbi/editor-plugin-api';
+import type { FlowOrganize, FlowRole, FlowStage, FlowVariable } from './types';
+
+export const FLOW_HOST_COMMAND_IDS = {
+  getModuleContext: 'locode.flow.getModuleContext',
+  listVariables: 'locode.flow.listVariables',
+  createVariable: 'locode.flow.createVariable',
+  updateVariable: 'locode.flow.updateVariable',
+  deleteVariable: 'locode.flow.deleteVariable',
+  listStages: 'locode.flow.listStages',
+  createStage: 'locode.flow.createStage',
+  updateStage: 'locode.flow.updateStage',
+  deleteStage: 'locode.flow.deleteStage',
+  listRoles: 'locode.flow.listRoles',
+  createRole: 'locode.flow.createRole',
+  updateRole: 'locode.flow.updateRole',
+  deleteRole: 'locode.flow.deleteRole',
+  listOrganizes: 'locode.flow.listOrganizes',
+  createOrganize: 'locode.flow.createOrganize',
+  updateOrganize: 'locode.flow.updateOrganize',
+  deleteOrganize: 'locode.flow.deleteOrganize',
+} as const;
+
+export interface FlowHostContext {
+  applicationId?: string;
+  moduleId?: string;
+  disabledReason?: string;
+}
+
+export interface FlowHostDeletePayload {
+  code: string;
+}
+
+export type FlowHostCommandMap = {
+  [FLOW_HOST_COMMAND_IDS.getModuleContext]: {
+    payload: undefined;
+    result: FlowHostContext;
+  };
+  [FLOW_HOST_COMMAND_IDS.listVariables]: {
+    payload: undefined;
+    result: FlowVariable[];
+  };
+  [FLOW_HOST_COMMAND_IDS.createVariable]: {
+    payload: Omit<FlowVariable, 'moduleId'>;
+    result: void;
+  };
+  [FLOW_HOST_COMMAND_IDS.updateVariable]: {
+    payload: Omit<FlowVariable, 'moduleId'>;
+    result: void;
+  };
+  [FLOW_HOST_COMMAND_IDS.deleteVariable]: {
+    payload: FlowHostDeletePayload;
+    result: void;
+  };
+  [FLOW_HOST_COMMAND_IDS.listStages]: {
+    payload: undefined;
+    result: FlowStage[];
+  };
+  [FLOW_HOST_COMMAND_IDS.createStage]: {
+    payload: Omit<FlowStage, 'moduleId'>;
+    result: void;
+  };
+  [FLOW_HOST_COMMAND_IDS.updateStage]: {
+    payload: Omit<FlowStage, 'moduleId'>;
+    result: void;
+  };
+  [FLOW_HOST_COMMAND_IDS.deleteStage]: {
+    payload: FlowHostDeletePayload;
+    result: void;
+  };
+  [FLOW_HOST_COMMAND_IDS.listRoles]: {
+    payload: undefined;
+    result: FlowRole[];
+  };
+  [FLOW_HOST_COMMAND_IDS.createRole]: {
+    payload: Omit<FlowRole, 'moduleId'>;
+    result: void;
+  };
+  [FLOW_HOST_COMMAND_IDS.updateRole]: {
+    payload: Omit<FlowRole, 'moduleId'>;
+    result: void;
+  };
+  [FLOW_HOST_COMMAND_IDS.deleteRole]: {
+    payload: FlowHostDeletePayload;
+    result: void;
+  };
+  [FLOW_HOST_COMMAND_IDS.listOrganizes]: {
+    payload: undefined;
+    result: FlowOrganize[];
+  };
+  [FLOW_HOST_COMMAND_IDS.createOrganize]: {
+    payload: Omit<FlowOrganize, 'moduleId'>;
+    result: void;
+  };
+  [FLOW_HOST_COMMAND_IDS.updateOrganize]: {
+    payload: Omit<FlowOrganize, 'moduleId'>;
+    result: void;
+  };
+  [FLOW_HOST_COMMAND_IDS.deleteOrganize]: {
+    payload: FlowHostDeletePayload;
+    result: void;
+  };
+};
+
+export type FlowHostCommandId = keyof FlowHostCommandMap;
+
+export async function executeFlowHostCommand<TCommandId extends FlowHostCommandId>(
+  pluginContext: PluginContext | undefined,
+  commandId: TCommandId,
+  payload: FlowHostCommandMap[TCommandId]['payload'],
+): Promise<FlowHostCommandMap[TCommandId]['result']> {
+  const execute = pluginContext?.commands?.execute;
+  if (!execute) {
+    throw new Error('当前宿主未提供流程管理命令能力');
+  }
+  return await execute(commandId, payload) as FlowHostCommandMap[TCommandId]['result'];
+}

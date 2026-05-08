@@ -310,7 +310,7 @@ function buildFlowStageOptions(document: FlowDocumentSchema | undefined) {
     })
     .filter((option): option is { value: string; label: string } => option !== null);
 
-  return [{ value: '', label: '暂无' }, ...options];
+  return [{ value: '', label: '请选择阶段' }, ...options];
 }
 
 
