@@ -387,6 +387,7 @@ export function FlowEditor({
   const [unitExpressionOptions, setUnitExpressionOptions] = useState<
     Array<{ value: string; label: string }>
   >([]);
+  const [roleTypeOptions, setRoleTypeOptions] = useState<Array<{ value: string; label: string }>>([]);
 
   useEffect(() => {
     let cancelled = false;
@@ -420,6 +421,37 @@ export function FlowEditor({
   }, [pluginContext]);
 
   useEffect(() => {
+    let cancelled = false;
+    if (!pluginContext?.commands?.execute) {
+      setRoleTypeOptions([]);
+      return undefined;
+    }
+
+    void executeFlowHostCommand(pluginContext, FLOW_HOST_COMMAND_IDS.listRoleTypes, undefined)
+      .then((result) => {
+        if (cancelled) {
+          return;
+        }
+        const options = Object.entries(result)
+          .map(([value, label]) => ({
+            value,
+            label: label.trim() || value,
+          }))
+          .sort((left, right) => left.value.localeCompare(right.value));
+        setRoleTypeOptions(options);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setRoleTypeOptions([]);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [pluginContext]);
+
+  useEffect(() => {
     setFlowInspectorState({
       fileId: flowStoreKey,
       document: history.document,
@@ -427,6 +459,7 @@ export function FlowEditor({
       selectedEdge,
       pageOperationOptions,
       unitExpressionOptions,
+      roleTypeOptions,
       readOnly,
       onAttrsChange: handleAttrsChange,
       onNodePropertiesChange: handleNodePropertiesChange,
@@ -443,6 +476,7 @@ export function FlowEditor({
     history.document,
     pageOperationOptions,
     unitExpressionOptions,
+    roleTypeOptions,
     readOnly,
     selectedEdge,
     selectedNode,

@@ -27,6 +27,8 @@ export interface LocodeFlowCommandContext {
 
 const insideUnitExpressionCache = new Map<string, Record<string, string>>();
 const insideUnitExpressionInflight = new Map<string, Promise<Record<string, string>>>();
+const roleTypeCache = new Map<string, Record<string, string>>();
+const roleTypeInflight = new Map<string, Promise<Record<string, string>>>();
 
 function requireApplicationId(context: LocodeFlowCommandContext): string {
   if (!context.applicationId?.trim()) {
@@ -176,6 +178,45 @@ export async function listLocodeFlowInsideUnitExpressions(
   } finally {
     insideUnitExpressionInflight.delete(applicationId);
   }
+}
+
+export async function listLocodeFlowRoleTypes(
+  context: LocodeFlowCommandContext,
+  api: LocodeFlowModuleApi,
+): Promise<Record<string, string>> {
+  const applicationId = requireApplicationId(context);
+  const cached = roleTypeCache.get(applicationId);
+  if (cached) {
+    return { ...cached };
+  }
+
+  const inflight = roleTypeInflight.get(applicationId);
+  if (inflight) {
+    const result = await inflight;
+    return { ...result };
+  }
+
+  const request = api.listRoleTypes(applicationId).then((result) => {
+    roleTypeCache.set(applicationId, { ...result });
+    return result;
+  });
+
+  roleTypeInflight.set(applicationId, request);
+  try {
+    const result = await request;
+    return { ...result };
+  } finally {
+    roleTypeInflight.delete(applicationId);
+  }
+}
+
+export async function listLocodeFlowRolesByType(
+  context: LocodeFlowCommandContext,
+  api: LocodeFlowModuleApi,
+  roleType: string,
+): Promise<Record<string, string>> {
+  const applicationId = requireApplicationId(context);
+  return await api.listRolesByType(applicationId, roleType);
 }
 
 export async function listLocodeFlowVariables(

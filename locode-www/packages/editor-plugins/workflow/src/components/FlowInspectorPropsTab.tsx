@@ -138,6 +138,7 @@ function FlowInspectorPropsContent() {
         document={document}
         pageOperationOptions={inspectorState.pageOperationOptions}
         unitExpressionOptions={inspectorState.unitExpressionOptions}
+        roleTypeOptions={inspectorState.roleTypeOptions}
         readOnly={inspectorState.readOnly}
         onNodePropertiesChange={inspectorState.onNodePropertiesChange}
         onEdgePropertiesChange={inspectorState.onEdgePropertiesChange ?? (() => undefined)}
@@ -153,6 +154,7 @@ function FlowInspectorPropsContent() {
         document={document}
         pageOperationOptions={inspectorState.pageOperationOptions}
         unitExpressionOptions={inspectorState.unitExpressionOptions}
+        roleTypeOptions={inspectorState.roleTypeOptions}
         readOnly={inspectorState.readOnly}
         onNodePropertiesChange={inspectorState.onNodePropertiesChange ?? (() => undefined)}
         onEdgePropertiesChange={inspectorState.onEdgePropertiesChange}

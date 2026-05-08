@@ -154,6 +154,20 @@ export class LocodeFlowModuleApi {
     return extractStringMap(response);
   }
 
+  async listRoleTypes(applicationId: string): Promise<Record<string, string>> {
+    const response = await this.client.request<unknown>('/flow/define/roleTypes', {
+      query: { applicationId },
+    });
+    return extractStringMap(response);
+  }
+
+  async listRolesByType(applicationId: string, roleType: string): Promise<Record<string, string>> {
+    const response = await this.client.request<unknown>(`/flow/define/roles/${encodeURIComponent(roleType)}`, {
+      query: { applicationId },
+    });
+    return extractStringMap(response);
+  }
+
   async listVariablesWithMap(moduleId: string): Promise<FlowVariable[]> {
     const response = await this.client.request<unknown>(`/flow/module/variables/map/${moduleId}`);
     return extractList<FlowVariable>(response);

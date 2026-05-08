@@ -28,6 +28,7 @@ interface FlowConfigPanelProps {
   document?: FlowDocumentSchema | undefined;
   pageOperationOptions?: Array<{ value: string; label: string }> | undefined;
   unitExpressionOptions?: Array<{ value: string; label: string }> | undefined;
+  roleTypeOptions?: Array<{ value: string; label: string }> | undefined;
   readOnly?: boolean | undefined;
   onNodePropertiesChange: (nodeId: string, patch: Record<string, unknown>) => void;
   onEdgePropertiesChange: (edgeId: string, patch: Record<string, unknown>) => void;
@@ -66,16 +67,6 @@ const EXPIRE_OPTIONS = [
   { value: 'C', label: '强制提交' },
   { value: 'E', label: '终止流程' },
   { value: 'A', label: '调用API' },
-];
-
-const ROLE_TYPE_OPTIONS = [
-  { value: 'BJ', label: '办件角色' },
-  { value: 'XZ', label: '行政职位' },
-  { value: 'GW', label: '岗位角色' },
-  { value: 'RO', label: '系统角色' },
-  { value: 'SF', label: '已定义表达式' },
-  { value: 'EN', label: '权限引擎' },
-  { value: 'NO', label: '不设置' },
 ];
 
 const OPT_RUN_TYPE_OPTIONS = [
@@ -431,6 +422,19 @@ function buildFlowStageOptions(document: FlowDocumentSchema | undefined) {
 }
 
 
+function buildRoleTypeOptions(
+  options: Array<{ value: string; label: string }> | undefined,
+  currentValue: unknown,
+) {
+  const normalizedOptions = Array.isArray(options) ? options.filter((option) => option.value) : [];
+  const current = typeof currentValue === 'string' ? currentValue.trim() : '';
+  const merged = new Map(normalizedOptions.map((option) => [option.value, option]));
+  if (current && !merged.has(current)) {
+    merged.set(current, { value: current, label: current });
+  }
+  return Array.from(merged.values());
+}
+
 function buildPageOperationOptions(
   options: Array<{ value: string; label: string }> | undefined,
   currentValue: unknown,
@@ -524,6 +528,7 @@ export function FlowConfigPanel({
   document,
   pageOperationOptions,
   unitExpressionOptions,
+  roleTypeOptions,
   readOnly,
   onNodePropertiesChange,
   onEdgePropertiesChange,
@@ -541,6 +546,7 @@ export function FlowConfigPanel({
     const flowStageOptions = buildFlowStageOptions(document);
     const pageOptions = buildPageOperationOptions(pageOperationOptions, properties.optCode);
     const unitExpOptions = unitExpressionOptions ?? [];
+    const resolvedRoleTypeOptions = buildRoleTypeOptions(roleTypeOptions, properties.roleType);
     const issueMap = buildIssueMap(issues);
     const fieldError = (field: string) => issueMap[field];
     const title =
@@ -635,7 +641,7 @@ export function FlowConfigPanel({
               label="角色类别"
               value={properties.roleType}
               disabled={disabled}
-              options={ROLE_TYPE_OPTIONS}
+              options={resolvedRoleTypeOptions}
               required
               error={fieldError('roleType')}
               onChange={(value) => patchNode({ roleType: value })}
@@ -840,7 +846,7 @@ export function FlowConfigPanel({
                       label="角色类别"
                       value={properties.roleType}
                       disabled={disabled}
-                      options={ROLE_TYPE_OPTIONS}
+                      options={resolvedRoleTypeOptions}
                       onChange={(value) => patchNode({ roleType: value })}
                     />
                     {shouldShowRoleCode ? (

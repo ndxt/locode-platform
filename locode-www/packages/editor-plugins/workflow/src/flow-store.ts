@@ -22,6 +22,8 @@ const store: FlowStoreSnapshot = {
 
 const listeners = new Set<() => void>();
 let focusRequestSeq = 0;
+const EMPTY_SELECTION: FlowSelection = { kind: 'document' };
+const EMPTY_INSPECTOR_STATE: FlowInspectorState = {};
 
 export interface FlowFocusRequest {
   nodeId: string;
@@ -35,6 +37,7 @@ export interface FlowInspectorState {
   selectedEdge?: FlowCanvasEdge | undefined;
   pageOperationOptions?: Array<{ value: string; label: string }> | undefined;
   unitExpressionOptions?: Array<{ value: string; label: string }> | undefined;
+  roleTypeOptions?: Array<{ value: string; label: string }> | undefined;
   readOnly?: boolean | undefined;
   onAttrsChange?: ((patch: Record<string, unknown>) => void) | undefined;
   onNodePropertiesChange?: ((nodeId: string, patch: Record<string, unknown>) => void) | undefined;
@@ -124,8 +127,8 @@ export function usePublishedFlowDocument(
 export function usePublishedFlowSelection(fileId: string | undefined): FlowSelection {
   return useSyncExternalStore(
     subscribe,
-    () => (fileId ? (store.selections.get(fileId) ?? { kind: 'document' }) : { kind: 'document' }),
-    () => ({ kind: 'document' }),
+    () => (fileId ? (store.selections.get(fileId) ?? EMPTY_SELECTION) : EMPTY_SELECTION),
+    () => EMPTY_SELECTION,
   );
 }
 
@@ -141,6 +144,6 @@ export function useFlowInspectorState(): FlowInspectorState {
   return useSyncExternalStore(
     subscribe,
     () => store.inspectorState,
-    () => ({}),
+    () => EMPTY_INSPECTOR_STATE,
   );
 }
