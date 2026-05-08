@@ -22,8 +22,11 @@ const screenshotSpecs = {
   overview: { x: 0, y: 0, width: 1600, height: 1000 },
   topBar: { x: 0, y: 0, width: 1600, height: 120 },
   projectMenu: { x: 0, y: 0, width: 520, height: 480 },
+  activityBar: { x: 0, y: 40, width: 76, height: 760 },
   fileTree: { x: 0, y: 40, width: 390, height: 540 },
+  databaseSidebar: { x: 0, y: 40, width: 320, height: 560 },
   workbenchPanel: { x: 0, y: 40, width: 980, height: 720 },
+  auxiliaryPanel: { x: 1130, y: 40, width: 470, height: 920 },
   consolePanel: { x: 540, y: 650, width: 1060, height: 350 },
   leftPanel: { x: 0, y: 74, width: 760, height: 926 },
   canvasTools: { x: 300, y: 112, width: 1300, height: 888 },
@@ -534,9 +537,73 @@ async function seedProject(page) {
       const flowDocument = {
         id: 'docs-flow-approval',
         name: '考勤审批流程',
-        type: 'flow-management',
-        nodes: [],
-        edges: [],
+        type: 'workflow-flow',
+        attrs: {
+          flowName: '考勤审批流程',
+          flowDesc: '考勤申请提交后的审批流程',
+          expireOpt: 'O',
+        },
+        nodes: [
+          {
+            id: 'start-1',
+            type: 'start',
+            x: 120,
+            y: 180,
+            properties: { nodeName: '开始', nodeType: 'A', label: '开始' },
+          },
+          {
+            id: 'approve-1',
+            type: 'commonly',
+            x: 360,
+            y: 180,
+            properties: {
+              nodeName: '主管审批',
+              nodeType: 'C',
+              label: '交互操作',
+              noticeType: 'N',
+              optRunType: 'A',
+              limitType: 'N',
+              expireOpt: 'O',
+            },
+          },
+          {
+            id: 'end-1',
+            type: 'end',
+            x: 640,
+            y: 180,
+            properties: { nodeName: '结束', nodeType: 'F', label: '结束' },
+          },
+        ],
+        edges: [
+          {
+            id: 'edge-start-approve',
+            sourceNodeId: 'start-1',
+            targetNodeId: 'approve-1',
+            type: 'customLine',
+            properties: {},
+          },
+          {
+            id: 'edge-approve-end',
+            sourceNodeId: 'approve-1',
+            targetNodeId: 'end-1',
+            type: 'customLine',
+            properties: {},
+          },
+        ],
+        variables: [
+          { varName: 'applicantId', varType: 'S', varDesc: '申请人 ID', defaultValue: '' },
+        ],
+        stages: [
+          {
+            stageCode: 'approval',
+            stageName: '主管审批',
+            timeLimit: '2D',
+            expireOpt: 'N',
+            stageOrder: 10,
+          },
+        ],
+        roles: [{ roleCode: 'dept_manager', roleName: '部门主管', roleOrder: 10 }],
+        organizes: [{ roleCode: 'hr', roleName: '人事组织', roleOrder: 20 }],
       };
 
       const backendApplications = [
@@ -753,6 +820,25 @@ async function clickConsoleTab(page, label) {
   await stabilize(page);
 }
 
+async function openFileFromTree(page, folderName, fileName) {
+  await clickActivity(page, '文件');
+  const file = page.getByText(fileName, { exact: true }).first();
+  if (!(await file.isVisible().catch(() => false))) {
+    const folder = page.getByText(folderName, { exact: true }).first();
+    const box = await folder.boundingBox();
+    if (box) {
+      await page.mouse.click(Math.max(4, box.x - 18), box.y + box.height / 2);
+      await stabilize(page);
+    }
+    if (!(await file.isVisible().catch(() => false))) {
+      await folder.click({ timeout: 30_000 });
+      await stabilize(page);
+    }
+  }
+  await file.click({ timeout: 30_000 });
+  await stabilize(page);
+}
+
 async function openProjectMenu(page) {
   await page.getByRole('button', { name: /考勤管理系统|文档截图演示项目/ }).first().click({
     timeout: 30_000,
@@ -824,6 +910,40 @@ async function main() {
       await saveScreenshot(page, 'file-tree', screenshotSpecs.fileTree, 'project-resources');
     });
 
+    await runStep(page, 'activity-bar', async () => {
+      await saveScreenshot(page, 'activity-bar', screenshotSpecs.activityBar, 'ide-shell');
+    });
+
+    await runStep(page, 'api-gateway-panels', async () => {
+      await openFileFromTree(page, '后台接口', '获取用户信息');
+      await clickLeftTab(page, '组件');
+      await saveScreenshot(page, 'components-panel', screenshotSpecs.leftPanel, 'api-gateway');
+      await clickLeftTab(page, '大纲');
+      await saveScreenshot(page, 'outline-panel', screenshotSpecs.leftPanel, 'api-gateway');
+      await clickLeftTab(page, '上下文');
+      await saveScreenshot(page, 'context-panel', screenshotSpecs.leftPanel, 'api-gateway');
+      await saveScreenshot(page, 'canvas', screenshotSpecs.canvasTools, 'api-gateway');
+    });
+
+    await runStep(page, 'flow-management-panels', async () => {
+      await clickActivity(page, '流程管理');
+      await saveScreenshot(page, 'management-panel', screenshotSpecs.workbenchPanel, 'workflow');
+      await openFileFromTree(page, '请假/加班', '考勤审批流程');
+      await clickLeftTab(page, '组件');
+      await saveScreenshot(page, 'components-panel', screenshotSpecs.leftPanel, 'workflow');
+      await clickLeftTab(page, '大纲');
+      await saveScreenshot(page, 'outline-panel', screenshotSpecs.leftPanel, 'workflow');
+      await clickLeftTab(page, '上下文');
+      await saveScreenshot(page, 'context-panel', screenshotSpecs.leftPanel, 'workflow');
+      await saveScreenshot(page, 'canvas', screenshotSpecs.canvasTools, 'workflow');
+    });
+
+    await runStep(page, 'restore-page-designer', async () => {
+      await openFileFromTree(page, '请假/加班', '我的申请');
+      await page.locator('.device-preview-bar').waitFor({ state: 'visible', timeout: 60_000 });
+      await stabilize(page);
+    });
+
     await runStep(page, 'overview', async () => {
       await saveScreenshot(page, 'overview', screenshotSpecs.overview);
     });
@@ -864,6 +984,11 @@ async function main() {
       await saveScreenshot(page, 'inspector-events', screenshotSpecs.inspector);
     });
 
+    await runStep(page, 'inspector-logic', async () => {
+      await clickInspectorTab(page, 2);
+      await saveScreenshot(page, 'inspector-logic', screenshotSpecs.inspector);
+    });
+
     await runStep(page, 'inspector-style', async () => {
       await clickInspectorTab(page, 3);
       await saveScreenshot(page, 'inspector-style', screenshotSpecs.inspector);
@@ -887,6 +1012,22 @@ async function main() {
     await runStep(page, 'permission-center', async () => {
       await clickActivity(page, '权限管理');
       await saveScreenshot(page, 'permission-center', screenshotSpecs.workbenchPanel, 'data-permission');
+    });
+
+    await runStep(page, 'database-sidebar', async () => {
+      await clickActivity(page, '数据库');
+      await saveScreenshot(page, 'database-sidebar', screenshotSpecs.databaseSidebar, 'data-permission');
+    });
+
+    await runStep(page, 'settings-panel', async () => {
+      await clickActivity(page, '设置');
+      await saveScreenshot(page, 'settings-panel', screenshotSpecs.workbenchPanel, 'ide-shell');
+    });
+
+    await runStep(page, 'ai-assistant', async () => {
+      await page.locator('button[aria-label="AI Assistant"]').first().click({ timeout: 30_000 });
+      await stabilize(page);
+      await saveScreenshot(page, 'ai-assistant', screenshotSpecs.auxiliaryPanel, 'ai');
     });
   } finally {
     await browser.close();

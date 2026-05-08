@@ -2,6 +2,8 @@
 
 接口编排使用 Gateway 可视化编辑器维护 `.api.json` 文件。它基于节点和连线表达接口执行流程，并在保存时写回标准接口文档 JSON。
 
+![接口编排画布](/screenshots/api-gateway/canvas.png)
+
 ## 打开接口文件
 
 1. 在文件树中打开接口文件。
@@ -13,6 +15,8 @@
 ## 节点和连线
 
 Gateway 画布使用节点描述接口步骤。
+
+![接口节点组件](/screenshots/api-gateway/components-panel.png)
 
 常见节点包括：
 
@@ -39,6 +43,8 @@ Gateway 画布使用节点描述接口步骤。
 ## 接口上下文
 
 Gateway 文档维护自己的参数和上下文 Schema。
+
+![接口上下文](/screenshots/api-gateway/context-panel.png)
 
 - 接口参数用于描述调用方传入的数据。
 - 节点可以读取前序节点输出、接口参数和上下文变量。
