@@ -1,22 +1,43 @@
 const LOCODE_AUTH_REQUIRED_EVENT = 'locode-auth-required';
-const ACCESS_TOKEN_KEY = 'locode.accessToken';
+const LOCODE_STORE_KEY = 'locode2_store';
 
 function resolveLocodeApiPrefix(): string {
   const isProduction = window.location.hostname !== 'localhost' && window.location.hostname !== '127.0.0.1';
   return isProduction ? '/locode/shenbi/api/locode' : '/apis/locode';
 }
 
-function getAccessToken(): string | undefined {
+function getLocodeStore(): Record<string, unknown> | undefined {
+  if (typeof window === 'undefined') {
+    return undefined;
+  }
+
+  const store = (window as unknown as Record<string, unknown>)[LOCODE_STORE_KEY];
+  if (isRecord(store)) {
+    return store as Record<string, unknown>;
+  }
+
   try {
-    return localStorage.getItem(ACCESS_TOKEN_KEY) ?? undefined;
+    const raw = window.localStorage.getItem(LOCODE_STORE_KEY) || '{}';
+    return JSON.parse(raw) as Record<string, unknown>;
   } catch {
     return undefined;
   }
 }
 
+function getAccessToken(): string | undefined {
+  const store = getLocodeStore();
+  if (store && typeof store.accessToken === 'string' && store.accessToken) {
+    return store.accessToken;
+  }
+  return undefined;
+}
+
 function setAccessToken(token: string): void {
   try {
-    localStorage.setItem(ACCESS_TOKEN_KEY, token);
+    const store = getLocodeStore();
+    if (store) {
+      (store as Record<string, unknown>).accessToken = token;
+    }
   } catch {
     // ignore
   }
@@ -24,7 +45,10 @@ function setAccessToken(token: string): void {
 
 function clearLocodeAuthCache(): void {
   try {
-    localStorage.removeItem(ACCESS_TOKEN_KEY);
+    const store = getLocodeStore();
+    if (store && 'accessToken' in store) {
+      delete (store as Record<string, unknown>).accessToken;
+    }
   } catch {
     // ignore
   }
