@@ -103,6 +103,19 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
+function extractStringMap(value: unknown): Record<string, string> {
+  if (!isRecord(value)) {
+    return {};
+  }
+  const result: Record<string, string> = {};
+  for (const [key, item] of Object.entries(value)) {
+    if (typeof item === 'string') {
+      result[key] = item;
+    }
+  }
+  return result;
+}
+
 function extractList<T>(value: unknown): T[] {
   if (Array.isArray(value)) {
     return value as T[];
@@ -132,6 +145,13 @@ export class LocodeFlowModuleApi {
   async listVariables(moduleId: string): Promise<FlowVariable[]> {
     const response = await this.client.request<unknown>(`/flow/module/variables/${moduleId}`);
     return extractList<FlowVariable>(response);
+  }
+
+  async listInsideUnitExpressions(applicationId: string): Promise<Record<string, string>> {
+    const response = await this.client.request<unknown>('/flow/define/insideUnitExp', {
+      query: { applicationId },
+    });
+    return extractStringMap(response);
   }
 
   async listVariablesWithMap(moduleId: string): Promise<FlowVariable[]> {

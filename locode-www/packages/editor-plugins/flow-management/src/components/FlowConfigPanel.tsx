@@ -1,6 +1,9 @@
 import React from 'react';
+import { Button, Dropdown, Input } from 'antd';
+import type { MenuProps } from 'antd';
 import {
   Bot,
+  ChevronDown,
   Circle,
   CircleAlert,
   GitBranch,
@@ -24,6 +27,7 @@ interface FlowConfigPanelProps {
   selectedEdge?: FlowCanvasEdge | undefined;
   document?: FlowDocumentSchema | undefined;
   pageOperationOptions?: Array<{ value: string; label: string }> | undefined;
+  unitExpressionOptions?: Array<{ value: string; label: string }> | undefined;
   readOnly?: boolean | undefined;
   onNodePropertiesChange: (nodeId: string, patch: Record<string, unknown>) => void;
   onEdgePropertiesChange: (edgeId: string, patch: Record<string, unknown>) => void;
@@ -254,6 +258,118 @@ function SelectField({
   );
 }
 
+function SuggestField({
+  label,
+  value,
+  disabled,
+  placeholder,
+  options,
+  error,
+  required,
+  onChange,
+}: {
+  label: string;
+  value: unknown;
+  disabled?: boolean | undefined;
+  placeholder?: string | undefined;
+  options: Array<{ value: string; label: string }>;
+  error?: string | undefined;
+  required?: boolean | undefined;
+  onChange: (value: string) => void;
+}) {
+  const stringValue = typeof value === 'string' || typeof value === 'number' ? String(value) : '';
+  const [draftValue, setDraftValue] = React.useState(stringValue);
+  const isComposingRef = React.useRef(false);
+  const lastCommittedValueRef = React.useRef(stringValue);
+
+  React.useEffect(() => {
+    if (stringValue !== lastCommittedValueRef.current && !isComposingRef.current) {
+      setDraftValue(stringValue);
+      lastCommittedValueRef.current = stringValue;
+    }
+  }, [stringValue]);
+
+  React.useEffect(() => {
+    if (disabled || isComposingRef.current || draftValue === lastCommittedValueRef.current) {
+      return undefined;
+    }
+    const timer = window.setTimeout(() => {
+      lastCommittedValueRef.current = draftValue;
+      onChange(draftValue);
+    }, 180);
+    return () => window.clearTimeout(timer);
+  }, [disabled, draftValue, onChange]);
+
+  const flushDraft = React.useCallback(() => {
+    if (draftValue === lastCommittedValueRef.current) {
+      return;
+    }
+    lastCommittedValueRef.current = draftValue;
+    onChange(draftValue);
+  }, [draftValue, onChange]);
+
+  const menuItems = React.useMemo<NonNullable<MenuProps['items']>>(
+    () =>
+      options.map((option) => ({
+        key: option.value,
+        label: option.label,
+      })),
+    [options],
+  );
+
+  const handleMenuClick = React.useCallback<NonNullable<MenuProps['onClick']>>(
+    ({ key }) => {
+      const nextValue = String(key);
+      setDraftValue(nextValue);
+      lastCommittedValueRef.current = nextValue;
+      onChange(nextValue);
+    },
+    [onChange],
+  );
+
+  return (
+    <label className="flow-config__field">
+      <span className="flow-config__field-label">
+        {label}
+        {required ? <span className="flow-config__field-required">*</span> : null}
+      </span>
+      <div style={{ display: 'flex', alignItems: 'stretch' }}>
+        <Input
+          value={draftValue}
+          disabled={Boolean(disabled)}
+          placeholder={placeholder}
+          {...(error ? { status: 'error' as const } : {})}
+          style={{ borderTopRightRadius: 0, borderBottomRightRadius: 0 }}
+          aria-invalid={Boolean(error)}
+          onBlur={flushDraft}
+          onChange={(event) => setDraftValue(event.target.value)}
+          onCompositionStart={() => {
+            isComposingRef.current = true;
+          }}
+          onCompositionEnd={(event) => {
+            isComposingRef.current = false;
+            setDraftValue(event.currentTarget.value);
+          }}
+        />
+        <Dropdown
+          menu={{ items: menuItems, onClick: handleMenuClick }}
+          trigger={['click']}
+          disabled={disabled || menuItems.length === 0}
+        >
+          <Button
+            type="default"
+            disabled={Boolean(disabled)}
+            style={{ borderTopLeftRadius: 0, borderBottomLeftRadius: 0, marginInlineStart: -1 }}
+            aria-label="选择内置机构表达式"
+            icon={<ChevronDown size={14} />}
+          />
+        </Dropdown>
+      </div>
+      {error ? <span className="flow-config__field-error">{error}</span> : null}
+    </label>
+  );
+}
+
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="flow-config__section">
@@ -406,6 +522,7 @@ export function FlowConfigPanel({
   selectedEdge,
   document,
   pageOperationOptions,
+  unitExpressionOptions,
   readOnly,
   onNodePropertiesChange,
   onEdgePropertiesChange,
@@ -422,6 +539,7 @@ export function FlowConfigPanel({
     const issues = validateFlowNodeProperties(nodeType, properties);
     const flowStageOptions = buildFlowStageOptions(document);
     const pageOptions = buildPageOperationOptions(pageOperationOptions, properties.optCode);
+    const unitExpOptions = unitExpressionOptions ?? [];
     const issueMap = buildIssueMap(issues);
     const fieldError = (field: string) => issueMap[field];
     const title =
@@ -495,10 +613,12 @@ export function FlowConfigPanel({
               textarea
               onChange={(value) => patchNode({ optParam: value })}
             />
-            <Field
+            <SuggestField
               label="所属机构"
               value={properties.unitExp}
               disabled={disabled}
+              options={unitExpOptions}
+              placeholder="可输入机构表达式，或选择内置表达式"
               onChange={(value) => patchNode({ unitExp: value })}
             />
             <SelectField
@@ -702,10 +822,12 @@ export function FlowConfigPanel({
                   onChange={(value) => patchNode({ multiInstType: value })}
                 />
                 {multiInstType === 'D' || multiInstType === 'U' ? (
-                  <Field
+                  <SuggestField
                     label="所属机构"
                     value={properties.unitExp}
                     disabled={disabled}
+                    options={unitExpOptions}
+                    placeholder="可输入机构表达式，或选择内置表达式"
                     onChange={(value) => patchNode({ unitExp: value })}
                   />
                 ) : null}

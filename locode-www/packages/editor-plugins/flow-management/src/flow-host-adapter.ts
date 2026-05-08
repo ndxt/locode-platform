@@ -3,6 +3,7 @@ import type { FlowOrganize, FlowRole, FlowStage, FlowVariable } from './types';
 
 export const FLOW_HOST_COMMAND_IDS = {
   getModuleContext: 'locode.flow.getModuleContext',
+  listInsideUnitExpressions: 'locode.flow.listInsideUnitExpressions',
   listVariables: 'locode.flow.listVariables',
   createVariable: 'locode.flow.createVariable',
   updateVariable: 'locode.flow.updateVariable',
@@ -35,6 +36,10 @@ export type FlowHostCommandMap = {
   [FLOW_HOST_COMMAND_IDS.getModuleContext]: {
     payload: undefined;
     result: FlowHostContext;
+  };
+  [FLOW_HOST_COMMAND_IDS.listInsideUnitExpressions]: {
+    payload: undefined;
+    result: Record<string, string>;
   };
   [FLOW_HOST_COMMAND_IDS.listVariables]: {
     payload: undefined;
