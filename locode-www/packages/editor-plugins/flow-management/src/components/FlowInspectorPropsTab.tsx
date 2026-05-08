@@ -136,6 +136,7 @@ function FlowInspectorPropsContent() {
       <FlowConfigPanel
         selectedNode={inspectorState.selectedNode}
         document={document}
+        pageOperationOptions={inspectorState.pageOperationOptions}
         readOnly={inspectorState.readOnly}
         onNodePropertiesChange={inspectorState.onNodePropertiesChange}
         onEdgePropertiesChange={inspectorState.onEdgePropertiesChange ?? (() => undefined)}
@@ -149,6 +150,7 @@ function FlowInspectorPropsContent() {
       <FlowConfigPanel
         selectedEdge={inspectorState.selectedEdge}
         document={document}
+        pageOperationOptions={inspectorState.pageOperationOptions}
         readOnly={inspectorState.readOnly}
         onNodePropertiesChange={inspectorState.onNodePropertiesChange ?? (() => undefined)}
         onEdgePropertiesChange={inspectorState.onEdgePropertiesChange}

@@ -33,6 +33,7 @@ export interface FlowInspectorState {
   document?: FlowDocumentSchema | undefined;
   selectedNode?: FlowCanvasNode | undefined;
   selectedEdge?: FlowCanvasEdge | undefined;
+  pageOperationOptions?: Array<{ value: string; label: string }> | undefined;
   readOnly?: boolean | undefined;
   onAttrsChange?: ((patch: Record<string, unknown>) => void) | undefined;
   onNodePropertiesChange?: ((nodeId: string, patch: Record<string, unknown>) => void) | undefined;

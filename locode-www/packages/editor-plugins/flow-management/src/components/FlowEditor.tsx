@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type {
   CanvasRendererDocumentContext,
   CanvasRendererHostRuntime,
+  PluginContext,
 } from '@shenbi/editor-plugin-api';
 import type { CanvasToolMode } from '@shenbi/editor-ui';
 import {
@@ -48,6 +49,7 @@ export interface FlowEditorProps {
   documentSchema?: FlowDocumentSchema | undefined;
   fileId?: string | undefined;
   fileName?: string | undefined;
+  pluginContext?: PluginContext | undefined;
   readOnly?: boolean | undefined;
   activeCanvasTool?: CanvasToolMode | undefined;
   setActiveCanvasTool?: ((mode: CanvasToolMode) => void) | undefined;
@@ -59,6 +61,7 @@ export function FlowEditor({
   documentSchema,
   fileId,
   fileName,
+  pluginContext,
   readOnly,
   activeCanvasTool,
   setActiveCanvasTool,
@@ -355,6 +358,31 @@ export function FlowEditor({
       ? edges.find((edge) => edge.id === selectedElement.id)
       : undefined;
   const flowStoreKey = fileId ?? history.document.id;
+  const pageOperationOptions = useMemo(
+    () =>
+      (pluginContext?.filesystem?.queryFileOptions?.('page') ?? [])
+        .map((option: unknown) => {
+          if (!option || typeof option !== 'object') {
+            return undefined;
+          }
+          const record = option as Record<string, unknown>;
+          const rawValue = record.rawValue ?? record.value ?? record.id ?? record.path;
+          if (typeof rawValue !== 'string' || !rawValue.trim()) {
+            return undefined;
+          }
+          const normalizedValue = rawValue.startsWith('page.') ? rawValue.slice('page.'.length) : rawValue;
+          const rawLabel = record.label ?? record.name ?? normalizedValue;
+          return {
+            value: normalizedValue,
+            label: typeof rawLabel === 'string' && rawLabel.trim() ? rawLabel.trim() : normalizedValue,
+          };
+        })
+        .filter(
+          (option): option is { value: string; label: string } =>
+            Boolean(option?.value) && Boolean(option?.label),
+        ),
+    [pluginContext],
+  );
 
   useEffect(() => {
     setFlowInspectorState({
@@ -362,6 +390,7 @@ export function FlowEditor({
       document: history.document,
       selectedNode,
       selectedEdge,
+      pageOperationOptions,
       readOnly,
       onAttrsChange: handleAttrsChange,
       onNodePropertiesChange: handleNodePropertiesChange,
@@ -376,6 +405,7 @@ export function FlowEditor({
     handleEdgePropertiesChange,
     handleNodePropertiesChange,
     history.document,
+    pageOperationOptions,
     readOnly,
     selectedEdge,
     selectedNode,
