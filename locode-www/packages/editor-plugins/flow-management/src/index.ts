@@ -1,6 +1,17 @@
 export { createFlowManagementPlugin } from './plugin';
+export {
+  executeFlowHostCommand,
+  FLOW_HOST_COMMAND_IDS,
+} from './flow-host-adapter';
+export type {
+  FlowHostCommandId,
+  FlowHostCommandMap,
+  FlowHostContext,
+  FlowHostDeletePayload,
+} from './flow-host-adapter';
 export { FlowEditor } from './components/FlowEditor';
 export { FlowContextPanel } from './components/FlowContextPanel';
+export { useFlowHostAdapter } from './hooks/useFlowHostAdapter';
 export { FlowNodePanel } from './components/FlowNodePanel';
 export { FlowOutlinePanel } from './components/FlowOutlinePanel';
 export {

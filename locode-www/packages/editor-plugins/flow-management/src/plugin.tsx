@@ -89,6 +89,7 @@ export function createFlowManagementPlugin(): EditorPluginManifest {
                 documentSchema={content as FlowDocumentSchema | undefined}
                 fileId={context.file.id}
                 fileName={context.file.name}
+                pluginContext={context.environment.pluginContext}
                 readOnly={context.surface.readOnly}
                 activeCanvasTool={interaction.activeTool as CanvasToolMode | undefined}
                 setActiveCanvasTool={

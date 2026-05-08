@@ -23,6 +23,7 @@ interface FlowConfigPanelProps {
   selectedNode?: FlowCanvasNode | undefined;
   selectedEdge?: FlowCanvasEdge | undefined;
   document?: FlowDocumentSchema | undefined;
+  pageOperationOptions?: Array<{ value: string; label: string }> | undefined;
   readOnly?: boolean | undefined;
   onNodePropertiesChange: (nodeId: string, patch: Record<string, unknown>) => void;
   onEdgePropertiesChange: (edgeId: string, patch: Record<string, unknown>) => void;
@@ -291,6 +292,42 @@ function toComponentName(type: FlowNodeType) {
   return `Workflow.${type.slice(0, 1).toUpperCase()}${type.slice(1)}`;
 }
 
+function buildFlowStageOptions(document: FlowDocumentSchema | undefined) {
+  const stages = Array.isArray(document?.stages) ? document.stages : [];
+  const options = stages
+    .map((stage) => {
+      const value = typeof stage.stageCode === 'string' ? stage.stageCode.trim() : '';
+      if (!value) {
+        return null;
+      }
+
+      const stageName = typeof stage.stageName === 'string' ? stage.stageName.trim() : '';
+
+      return {
+        value,
+        label: stageName ? `${stageName} (${value})` : value,
+      };
+    })
+    .filter((option): option is { value: string; label: string } => option !== null);
+
+  return [{ value: '', label: '请选择阶段' }, ...options];
+}
+
+
+function buildPageOperationOptions(
+  options: Array<{ value: string; label: string }> | undefined,
+  currentValue: unknown,
+) {
+  const normalizedOptions = Array.isArray(options) ? options.filter((option) => option.value) : [];
+  const current = typeof currentValue === 'string' ? currentValue.trim() : '';
+  const defaultOption = { value: '', label: '\u8bf7\u9009\u62e9\u9875\u9762' };
+
+  if (!current || normalizedOptions.some((option) => option.value === current)) {
+    return [defaultOption, ...normalizedOptions];
+  }
+
+  return [defaultOption, { value: current, label: current }, ...normalizedOptions];
+}
 
 function getFlowNodeMetaLabel(
   document: FlowDocumentSchema | undefined,
@@ -368,6 +405,7 @@ export function FlowConfigPanel({
   selectedNode,
   selectedEdge,
   document,
+  pageOperationOptions,
   readOnly,
   onNodePropertiesChange,
   onEdgePropertiesChange,
@@ -382,6 +420,8 @@ export function FlowConfigPanel({
     const Icon = NODE_ICONS[nodeType];
     const properties = selectedNode.data.properties;
     const issues = validateFlowNodeProperties(nodeType, properties);
+    const flowStageOptions = buildFlowStageOptions(document);
+    const pageOptions = buildPageOperationOptions(pageOperationOptions, properties.optCode);
     const issueMap = buildIssueMap(issues);
     const fieldError = (field: string) => issueMap[field];
     const title =
@@ -440,11 +480,11 @@ export function FlowConfigPanel({
 
         {nodeType === 'commonly' ? (
           <Section title="业务设置">
-            <Field
+            <SelectField
               label="业务操作"
               value={properties.optCode}
               disabled={disabled}
-              required
+              options={pageOptions}
               error={fieldError('optCode')}
               onChange={(value) => patchNode({ optCode: value })}
             />
@@ -498,10 +538,11 @@ export function FlowConfigPanel({
                 onChange={(value) => patchNode({ powerExp: value })}
               />
             ) : null}
-            <Field
-              label="阶段代码"
+            <SelectField
+              label="流程阶段"
               value={properties.stageCode}
               disabled={disabled}
+              options={flowStageOptions}
               onChange={(value) => patchNode({ stageCode: value })}
             />
           </Section>
@@ -568,10 +609,11 @@ export function FlowConfigPanel({
                 onChange={(value) => patchNode({ optParam: value })}
               />
             ) : null}
-            <Field
-              label="阶段代码"
+            <SelectField
+              label="流程阶段"
               value={properties.stageCode}
               disabled={disabled}
+              options={flowStageOptions}
               onChange={(value) => patchNode({ stageCode: value })}
             />
           </Section>
@@ -615,10 +657,11 @@ export function FlowConfigPanel({
               textarea
               onChange={(value) => patchNode({ optParam: value })}
             />
-            <Field
-              label="阶段代码"
+            <SelectField
+              label="流程阶段"
               value={properties.stageCode}
               disabled={disabled}
+              options={flowStageOptions}
               onChange={(value) => patchNode({ stageCode: value })}
             />
           </Section>

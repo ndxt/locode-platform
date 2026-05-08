@@ -4,9 +4,28 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const validationExpressionMonacoEditorId = path.resolve(
+  __dirname,
+  'src/test/validation-expression-monaco-editor.mock.tsx',
+);
 
 export default defineConfig({
-  plugins: [react()],
+  plugins: [
+    {
+      name: 'preview-vitest-monaco-editor-mock',
+      enforce: 'pre',
+      resolveId(id, importer) {
+        if (
+          id.endsWith('ValidationExpressionMonacoEditor') &&
+          importer?.includes('packages/editor-plugins/dictionary')
+        ) {
+          return validationExpressionMonacoEditorId;
+        }
+        return null;
+      },
+    },
+    react(),
+  ],
   resolve: {
     alias: {
       '@shenbi/ai-contracts': path.resolve(__dirname, '../../packages/ai-contracts/src/index.ts'),

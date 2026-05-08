@@ -3,7 +3,7 @@ import type { SidebarTabRenderContext } from '@shenbi/editor-plugin-api';
 import { message, Popconfirm } from 'antd';
 import { ChevronDown, ChevronRight, Edit3, Inbox, Loader2, Plus, RefreshCw, Trash2, X } from 'lucide-react';
 import { useFlowInspectorState, usePublishedFlowDocument } from '../flow-store';
-import { useFlowModuleApi } from '../hooks/use-flow-module-api';
+import { useFlowHostAdapter } from '../hooks/useFlowHostAdapter';
 import type { FlowDocumentSchema, FlowOrganize, FlowRole, FlowStage, FlowVariable } from '../types';
 
 type FlowContextKey = 'variables' | 'stages' | 'roles' | 'organizes';
@@ -215,8 +215,10 @@ export function FlowContextPanel({ context }: { context: SidebarTabRenderContext
   const fileId = context.file?.id;
   const document = usePublishedFlowDocument(fileId);
   const inspectorState = useFlowInspectorState();
+  const pluginContext = context.environment.pluginContext;
   const {
     moduleId,
+    disabledReason,
     loadingMap,
     listVariables,
     createVariable,
@@ -234,7 +236,7 @@ export function FlowContextPanel({ context }: { context: SidebarTabRenderContext
     createOrganize,
     updateOrganize,
     deleteOrganize,
-  } = useFlowModuleApi();
+  } = useFlowHostAdapter(pluginContext);
 
   const [expandedKeys, setExpandedKeys] = useState<Set<FlowContextKey>>(
     () => new Set(['variables', 'stages']),
@@ -350,7 +352,7 @@ export function FlowContextPanel({ context }: { context: SidebarTabRenderContext
 
   const commitRows = async (key: FlowContextKey, rows: FlowContextRow[]) => {
     if (!moduleId) {
-      message.warning('未找到模块 ID');
+      message.warning(disabledReason || '未找到流程模块');
       return;
     }
 
