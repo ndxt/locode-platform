@@ -355,7 +355,7 @@ function SuggestField({
           menu={{ items: menuItems, onClick: handleMenuClick }}
           trigger={['click']}
           disabled={disabled || menuItems.length === 0}
-          overlayClassName="flow-config__suggest-dropdown"
+          classNames={{ root: 'flow-config__suggest-dropdown' }}
         >
           <Button
             type="default"
@@ -627,6 +627,8 @@ export function FlowConfigPanel({
               value={properties.optRunType}
               disabled={disabled}
               options={OPT_RUN_TYPE_OPTIONS}
+              required
+              error={fieldError('optRunType')}
               onChange={(value) => patchNode({ optRunType: value })}
             />
             <SelectField
