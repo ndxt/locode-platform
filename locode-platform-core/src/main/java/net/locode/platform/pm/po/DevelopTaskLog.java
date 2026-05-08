@@ -24,6 +24,10 @@ public class DevelopTaskLog {
     @Schema(title = "任务编号", description = "任务编号")
     private String taskId;
 
+    @Column(name = "APPLICATION_ID")
+    @Schema(title = "业务系统id:等同于APPLICATION_ID,对应应用系统，比如工作流引擎workflow、考勤系统id")
+    private String applicationId;
+
     @Column(name = "LOG_CONTENT")
     @Schema(title = "日志内容", description = "日志内容")
     private String logContent;
@@ -45,10 +49,14 @@ public class DevelopTaskLog {
     private String userCode;
 
     @Column(name = "WORKLOAD")
-    @Schema(title = "实际 工作量，小時", description = "实际 工作量，小時")
+    @Schema(title = "自评工作量，小時", description = "实际 工作量，小時")
     private Long workload;
 
-    @Column(name = "APPLICATION_ID")
-    @Schema(title = "业务系统id:等同于APPLICATION_ID,对应应用系统，比如工作流引擎workflow、考勤系统id", description = "业务系统id:等同于APPLICATION_ID,对应应用系统，比如工作流引擎workflow、考勤系统id")
-    private String applicationId;
+    @Column(name = "CALC_WORKLOAD")
+    @Schema(title = "自动计算工作量，小時")
+    private Integer calcWorkload;
+
+    @Column(name = "CONFIRM_WORKLOAD")
+    @Schema(title = "确认工作量")
+    private Integer confirmWorkload;
 }

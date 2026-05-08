@@ -10,7 +10,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 /**
  * @author codefan@sina.com
  */
-@Tag(name = "项目文档", description = "项目帮助文档、操作手册 和 开发指南")
+@Tag(name = "任务管理", description = "项目研发任务管理")
 @Controller
 @RequestMapping("/pm/task")
 public class DevelopTaskController extends BaseController {
@@ -18,7 +18,7 @@ public class DevelopTaskController extends BaseController {
     @Autowired
     private DevelopTaskManager developTaskManager;
 
-    // TODO: 待迁移, 接口包括以下功能
+    // TODO: 待迁移, 接口包括以下功能；
     // 1. 创建任务
     // 2. 修改任务
     // 3. 删除任务
