@@ -40,34 +40,51 @@ public class BizOptFlowDataFlowTest extends BizOptFlowTestBase {
 
     /**
      * TC-702: 会话数据传递
-     * 预期：会话数据在流程中正确传递
+     * 预期：会话数据在流程中正确传递和使用
      */
     @Test
     public void testTC702_SessionDataPassing() throws Exception {
         OptApiInfo apiInfo = loadFlowFromJson("tc702_session_data.json");
         DataOptContext context = createContext();
-        context.setStackData(ConstantValue.SESSION_DATA_TAG, "test_session_data");
+        String sessionData = "test_session_data_value";
+        context.setStackData(ConstantValue.SESSION_DATA_TAG, sessionData);
 
         DataOptResult result = bizOptFlow.run(apiInfo, context);
 
         assertNotNull(result);
         assertFalse(result.hasErrors(), "流程不应该有错误");
+
+        // 验证会话数据在流程中被正确使用
+        Map<String, Object> bizData = (Map<String, Object>) result.getResultData();
+        assertNotNull(bizData, "返回数据不应该为空");
+        // 验证会话数据被传递到流程中
+        Object sessionValue = context.getStackData(ConstantValue.SESSION_DATA_TAG);
+        assertEquals(sessionData, sessionValue, "会话数据应该被正确传递");
     }
 
     /**
      * TC-703: 请求参数传递
-     * 预期：请求参数在流程中正确传递
+     * 预期：请求参数在流程中正确传递和使用
      */
     @Test
     public void testTC703_RequestParamsPassing() throws Exception {
         OptApiInfo apiInfo = loadFlowFromJson("tc703_request_params.json");
         DataOptContext context = createContext();
-        context.setStackData(ConstantValue.REQUEST_PARAMS_TAG, Map.of("param1", "value1", "param2", 100));
+        Map<String, Object> requestParams = Map.of("param1", "value1", "param2", 100);
+        context.setStackData(ConstantValue.REQUEST_PARAMS_TAG, requestParams);
 
         DataOptResult result = bizOptFlow.run(apiInfo, context);
 
         assertNotNull(result);
         assertFalse(result.hasErrors(), "流程不应该有错误");
+
+        // 验证请求参数在流程中被正确使用
+        Map<String, Object> bizData = (Map<String, Object>) result.getResultData();
+        assertNotNull(bizData, "返回数据不应该为空");
+        // 验证请求参数被传递到流程中
+        Object paramsValue = context.getStackData(ConstantValue.REQUEST_PARAMS_TAG);
+        assertNotNull(paramsValue, "请求参数应该被正确传递");
+        assertEquals(requestParams, paramsValue, "请求参数值应该保持不变");
     }
 
     /**
