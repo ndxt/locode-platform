@@ -73,4 +73,5 @@ r 为result返回节点
 # 测试验证
 
 我用opencode 根据 document/ai-prompt/dde/test-plan.md 完成了所有的测试代码的编写，居然没有发现测试不通的问题，
-请帮我再次检查一下测试用例是否正确，测试结果是否符合预期。请先给出执行计划，并写入到 document/ai-prompt/dde/test-verify-plan.md
+请帮我再次检查一下所有测试用例是否正确编写，测试结果是否真的都符合预期。
+请先给出执行计划，并写入到 document/ai-prompt/dde/test-verify-plan.md
