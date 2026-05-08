@@ -8,7 +8,8 @@ const __filename = fileURLToPath(import.meta.url);
 const scriptDir = path.dirname(__filename);
 const documentsDir = path.resolve(scriptDir, '..');
 const repoRoot = path.resolve(documentsDir, '..', '..');
-const outputDir = path.join(documentsDir, 'docs', 'public', 'screenshots', 'page-designer');
+const screenshotsRoot = path.join(documentsDir, 'docs', 'public', 'screenshots');
+const outputDir = path.join(screenshotsRoot, 'page-designer');
 
 const host = process.env.PREVIEW_HOST ?? '127.0.0.1';
 const port = Number(process.env.PREVIEW_PORT ?? '4173');
@@ -19,6 +20,11 @@ const now = 1_778_212_800_000;
 
 const screenshotSpecs = {
   overview: { x: 0, y: 0, width: 1600, height: 1000 },
+  topBar: { x: 0, y: 0, width: 1600, height: 120 },
+  projectMenu: { x: 0, y: 0, width: 520, height: 480 },
+  fileTree: { x: 0, y: 40, width: 390, height: 540 },
+  workbenchPanel: { x: 0, y: 40, width: 980, height: 720 },
+  consolePanel: { x: 540, y: 650, width: 1060, height: 350 },
   leftPanel: { x: 0, y: 74, width: 760, height: 926 },
   canvasTools: { x: 300, y: 112, width: 1300, height: 888 },
   inspector: { x: 1110, y: 74, width: 490, height: 926 },
@@ -402,14 +408,202 @@ async function seedProject(page) {
         });
       }
 
-      const project = {
+      const projects = [
+        {
+          id: seededProjectId,
+          vfsProjectId: seededProjectId,
+          projectName: '考勤管理系统',
+          displayName: '考勤管理系统',
+          applicationId: 'attendance-admin',
+          createdAt: seededNow,
+          lastOpenedAt: seededNow,
+        },
+        {
+          id: 'local-docs-ai-agent',
+          vfsProjectId: 'local-docs-ai-agent',
+          projectName: '测试AI-Agent',
+          displayName: '测试AI-Agent',
+          applicationId: 'ai-agent-demo',
+          createdAt: seededNow - 50_000,
+          lastOpenedAt: seededNow - 50_000,
+        },
+        {
+          id: 'local-docs-database-er',
+          vfsProjectId: 'local-docs-database-er',
+          projectName: '新增 Database ER',
+          displayName: '新增 Database ER',
+          createdAt: seededNow - 100_000,
+          lastOpenedAt: seededNow - 100_000,
+        },
+      ];
+      const project = projects[0];
+
+      const nodes = [
+        {
+          id: 'docs-folder-leave',
+          name: '请假/加班',
+          type: 'directory',
+          parentId: null,
+          path: '/请假/加班',
+          sortOrder: 1000,
+        },
+        {
+          id: seededFileId,
+          name: '我的申请',
+          type: 'file',
+          fileType: 'page',
+          parentId: 'docs-folder-leave',
+          path: '/请假/加班/我的申请.page.json',
+          sortOrder: 1000,
+          size: JSON.stringify(schema).length,
+        },
+        {
+          id: 'docs-folder-hr',
+          name: '人事相关',
+          type: 'directory',
+          parentId: null,
+          path: '/人事相关',
+          sortOrder: 2000,
+        },
+        {
+          id: 'docs-page-monthly-attendance',
+          name: '月度考勤明细统计',
+          type: 'file',
+          fileType: 'page',
+          parentId: 'docs-folder-hr',
+          path: '/人事相关/月度考勤明细统计.page.json',
+          sortOrder: 1000,
+          size: JSON.stringify(schema).length,
+        },
+        {
+          id: 'docs-folder-calendar',
+          name: '我的日历',
+          type: 'directory',
+          parentId: null,
+          path: '/我的日历',
+          sortOrder: 3000,
+        },
+        {
+          id: 'docs-page-calendar-home',
+          name: '日历首页',
+          type: 'file',
+          fileType: 'page',
+          parentId: 'docs-folder-calendar',
+          path: '/我的日历/日历首页.page.json',
+          sortOrder: 1000,
+          size: JSON.stringify(schema).length,
+        },
+        {
+          id: 'docs-folder-api',
+          name: '后台接口',
+          type: 'directory',
+          parentId: null,
+          path: '/后台接口',
+          sortOrder: 4000,
+        },
+        {
+          id: 'docs-api-user-info',
+          name: '获取用户信息',
+          type: 'file',
+          fileType: 'api',
+          parentId: 'docs-folder-api',
+          path: '/后台接口/获取用户信息.api.json',
+          sortOrder: 1000,
+          size: 300,
+        },
+        {
+          id: 'docs-flow-approval',
+          name: '考勤审批流程',
+          type: 'file',
+          fileType: 'flow',
+          parentId: 'docs-folder-leave',
+          path: '/请假/加班/考勤审批流程.flow.json',
+          sortOrder: 2000,
+          size: 300,
+        },
+      ];
+
+      const pageFiles = ['docs-page-monthly-attendance', 'docs-page-calendar-home'];
+      const apiDocument = {
+        id: 'docs-api-user-info',
+        name: '获取用户信息',
+        type: 'api-gateway',
+        nodes: [],
+        edges: [],
+      };
+      const flowDocument = {
+        id: 'docs-flow-approval',
+        name: '考勤审批流程',
+        type: 'flow-management',
+        nodes: [],
+        edges: [],
+      };
+
+      const backendApplications = [
+        {
+          applicationId: 'attendance-admin',
+          appName: '考勤管理系统',
+          appType: '后台应用',
+          appStatus: 'normal',
+          createTime: '2026-05-01 10:00:00',
+          lastUpdateTime: '2026-05-08 09:30:00',
+        },
+        {
+          applicationId: 'ai-agent-demo',
+          appName: '测试AI-Agent',
+          appType: '后台应用',
+          appStatus: 'normal',
+          createTime: '2026-05-02 10:00:00',
+          lastUpdateTime: '2026-05-07 09:30:00',
+        },
+        {
+          applicationId: 'platform-app',
+          appName: '乐扣平台应用',
+          appType: '后台应用',
+          appStatus: 'cloud',
+          createTime: '2026-05-03 10:00:00',
+          lastUpdateTime: '2026-05-06 09:30:00',
+        },
+      ];
+
+      localStorage.setItem(
+        'shenbi-docs-screenshot-backend-applications',
+        JSON.stringify(backendApplications),
+      );
+      localStorage.setItem(
+        'shenbi:workspace:shenbi-docs-screenshots:preferences:workbench',
+        JSON.stringify({ theme: 'light', locale: 'zh-CN' }),
+      );
+
+      project.displayName = '考勤管理系统';
+      project.projectName = '考勤管理系统';
+
+      const activeProject = {
+        ...project,
+        lastOpenedAt: seededNow + 1,
+      };
+
+      const normalizedProjects = projects.map((entry) => ({
+        ...entry,
+        id: entry.id ?? entry.vfsProjectId,
+      }));
+
+      const seededProject = {
+        ...activeProject,
         id: seededProjectId,
         vfsProjectId: seededProjectId,
-        projectName: '文档截图演示项目',
-        displayName: '文档截图演示项目',
-        createdAt: seededNow,
-        lastOpenedAt: seededNow,
       };
+
+      const seedProjectRecord = {
+        ...seededProject,
+        displayName: '考勤管理系统',
+      };
+
+      const projectRecords = normalizedProjects.map((entry) =>
+        entry.id === seededProjectId ? seedProjectRecord : entry,
+      );
+
+      const projectRecord = seedProjectRecord;
 
       const registryDb = await openDatabase('shenbi-project-registry', 1, (db) => {
         if (!db.objectStoreNames.contains('projects')) {
@@ -420,8 +614,12 @@ async function seedProject(page) {
         }
       });
       const registryTx = registryDb.transaction(['projects', 'meta'], 'readwrite');
-      registryTx.objectStore('projects').put(project);
-      registryTx.objectStore('meta').put({ key: 'active_project', value: project });
+      const projectStore = registryTx.objectStore('projects');
+      projectStore.clear();
+      for (const entry of projectRecords) {
+        projectStore.put(entry);
+      }
+      registryTx.objectStore('meta').put({ key: 'active_project', value: projectRecord });
       await completeTransaction(registryTx);
       registryDb.close();
 
@@ -441,31 +639,33 @@ async function seedProject(page) {
       const contentStore = vfsTx.objectStore('fs_content');
       nodeStore.clear();
       contentStore.clear();
-      nodeStore.put({
-        id: 'docs-folder-attendance',
-        name: '考勤管理',
-        type: 'directory',
-        parentId: null,
-        path: '/考勤管理',
-        createdAt: seededNow,
-        updatedAt: seededNow,
-        sortOrder: 1000,
-      });
-      nodeStore.put({
-        id: seededFileId,
-        name: '考勤申请审批列表',
-        type: 'file',
-        fileType: 'page',
-        parentId: 'docs-folder-attendance',
-        path: '/考勤管理/考勤申请审批列表.page.json',
-        createdAt: seededNow,
-        updatedAt: seededNow,
-        sortOrder: 1000,
-        size: JSON.stringify(schema).length,
-      });
+      for (const node of nodes) {
+        nodeStore.put({
+          createdAt: seededNow,
+          updatedAt: seededNow,
+          ...node,
+        });
+      }
       contentStore.put({
         fileId: seededFileId,
         content: schema,
+        updatedAt: seededNow,
+      });
+      for (const pageFileId of pageFiles) {
+        contentStore.put({
+          fileId: pageFileId,
+          content: { ...schema, id: pageFileId },
+          updatedAt: seededNow,
+        });
+      }
+      contentStore.put({
+        fileId: 'docs-api-user-info',
+        content: apiDocument,
+        updatedAt: seededNow,
+      });
+      contentStore.put({
+        fileId: 'docs-flow-approval',
+        content: flowDocument,
         updatedAt: seededNow,
       });
       await completeTransaction(vfsTx);
@@ -543,8 +743,27 @@ async function selectCanvasComponent(page) {
   await stabilize(page);
 }
 
-async function saveScreenshot(page, name, clip) {
-  const target = path.join(outputDir, `${name}.png`);
+async function clickActivity(page, label) {
+  await page.locator(`button[aria-label="${label}"]`).first().click({ timeout: 30_000 });
+  await stabilize(page);
+}
+
+async function clickConsoleTab(page, label) {
+  await page.getByText(label, { exact: true }).last().click({ timeout: 30_000 });
+  await stabilize(page);
+}
+
+async function openProjectMenu(page) {
+  await page.getByRole('button', { name: /考勤管理系统|文档截图演示项目/ }).first().click({
+    timeout: 30_000,
+  });
+  await stabilize(page);
+}
+
+async function saveScreenshot(page, name, clip, group = 'page-designer') {
+  const targetDir = path.join(screenshotsRoot, group);
+  await mkdir(targetDir, { recursive: true });
+  const target = path.join(targetDir, `${name}.png`);
   await page.screenshot({ path: target, clip });
   console.log(`[screenshots] wrote ${path.relative(repoRoot, target)}`);
 }
@@ -583,10 +802,26 @@ async function main() {
       await page.goto(`${baseUrl}/__docs_screenshot__?id=${projectId}`, {
         waitUntil: 'domcontentloaded',
       });
-      await page.getByText('考勤管理', { exact: true }).first().click({ timeout: 60_000 });
-      await page.getByText('考勤申请审批列表', { exact: true }).first().click({ timeout: 60_000 });
+      await page.getByText('请假/加班', { exact: true }).first().click({ timeout: 60_000 });
+      await page.getByText('我的申请', { exact: true }).first().click({ timeout: 60_000 });
       await page.locator('.device-preview-bar').waitFor({ state: 'visible', timeout: 60_000 });
       await stabilize(page);
+    });
+
+    await runStep(page, 'top-bar', async () => {
+      await saveScreenshot(page, 'top-bar', screenshotSpecs.topBar, 'ide-shell');
+    });
+
+    await runStep(page, 'project-menu', async () => {
+      await openProjectMenu(page);
+      await saveScreenshot(page, 'project-menu', screenshotSpecs.projectMenu, 'ide-shell');
+      await page.keyboard.press('Escape');
+      await stabilize(page);
+    });
+
+    await runStep(page, 'file-tree', async () => {
+      await clickActivity(page, '文件');
+      await saveScreenshot(page, 'file-tree', screenshotSpecs.fileTree, 'project-resources');
     });
 
     await runStep(page, 'overview', async () => {
@@ -632,6 +867,26 @@ async function main() {
     await runStep(page, 'inspector-style', async () => {
       await clickInspectorTab(page, 3);
       await saveScreenshot(page, 'inspector-style', screenshotSpecs.inspector);
+    });
+
+    await runStep(page, 'api-logs', async () => {
+      await clickConsoleTab(page, '接口日志');
+      await saveScreenshot(page, 'api-logs', screenshotSpecs.consolePanel, 'runtime-debug');
+    });
+
+    await runStep(page, 'file-resources', async () => {
+      await clickConsoleTab(page, '文件资源');
+      await saveScreenshot(page, 'file-resources', screenshotSpecs.consolePanel, 'project-resources');
+    });
+
+    await runStep(page, 'dictionary-center', async () => {
+      await clickActivity(page, '数据字典');
+      await saveScreenshot(page, 'dictionary-center', screenshotSpecs.workbenchPanel, 'data-permission');
+    });
+
+    await runStep(page, 'permission-center', async () => {
+      await clickActivity(page, '权限管理');
+      await saveScreenshot(page, 'permission-center', screenshotSpecs.workbenchPanel, 'data-permission');
     });
   } finally {
     await browser.close();
