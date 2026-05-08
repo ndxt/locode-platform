@@ -14,7 +14,11 @@ import {
   type GatewayDocumentSchema,
 } from '@shenbi/editor-plugin-gateway';
 import type { PageSchema } from '@shenbi/schema';
-import { ensureLocodeFileModule, getLocodeFileModuleId } from './application';
+import {
+  ensureLocodeFileModule,
+  ensureLocodeFlowModule,
+  getLocodeFileModuleId,
+} from './application';
 import { LocodeApiClient } from './client';
 import { splitPageSchemaForDraft } from './page-draft-payload';
 import {
@@ -342,12 +346,20 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
 
   private async ensureFileModule(): Promise<void> {
     if (!this.ensureFileModulePromise) {
-      this.ensureFileModulePromise = ensureLocodeFileModule(this.client, {
-        applicationId: this.options.applicationId,
-        ...(this.options.getTopUnit?.() ? { topUnit: this.options.getTopUnit?.() } : {}),
-        ...(this.options.getUserCode?.() ? { creator: this.options.getUserCode?.() } : {}),
-        createTime: new Date().toISOString(),
-      }).then(() => undefined);
+      this.ensureFileModulePromise = (async () => {
+        await ensureLocodeFileModule(this.client, {
+          applicationId: this.options.applicationId,
+          ...(this.options.getTopUnit?.() ? { topUnit: this.options.getTopUnit?.() } : {}),
+          ...(this.options.getUserCode?.() ? { creator: this.options.getUserCode?.() } : {}),
+          createTime: new Date().toISOString(),
+        });
+        await ensureLocodeFlowModule(this.client, {
+          applicationId: this.options.applicationId,
+          ...(this.options.getTopUnit?.() ? { topUnit: this.options.getTopUnit?.() } : {}),
+          ...(this.options.getUserCode?.() ? { creator: this.options.getUserCode?.() } : {}),
+          createTime: new Date().toISOString(),
+        });
+      })().then(() => undefined);
     }
     await this.ensureFileModulePromise;
   }

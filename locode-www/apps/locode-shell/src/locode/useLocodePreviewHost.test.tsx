@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   createAndHydrateLocodeApplication: vi.fn(),
   custom: vi.fn(),
   ensureLocodeFileModule: vi.fn(),
+  ensureLocodeFlowModule: vi.fn(),
   ensureLocodeProjectBootstrap: vi.fn(),
   listLocodeApplications: vi.fn(),
   notifyWarning: vi.fn(),
@@ -33,6 +34,7 @@ vi.mock('./application', () => ({
   createAndHydrateLocodeApplication: (...args: unknown[]) =>
     mocks.createAndHydrateLocodeApplication(...args),
   ensureLocodeFileModule: (...args: unknown[]) => mocks.ensureLocodeFileModule(...args),
+  ensureLocodeFlowModule: (...args: unknown[]) => mocks.ensureLocodeFlowModule(...args),
   listLocodeApplications: (...args: unknown[]) => mocks.listLocodeApplications(...args),
 }));
 
@@ -146,6 +148,7 @@ describe('useLocodePreviewHost topUnit resolution', () => {
     mocks.vfsOptions.length = 0;
     mocks.auth = createAuth('user-unit');
     mocks.ensureLocodeFileModule.mockResolvedValue(undefined);
+    mocks.ensureLocodeFlowModule.mockResolvedValue(undefined);
     mocks.listLocodeApplications.mockResolvedValue([]);
     mocks.ensureLocodeProjectBootstrap.mockResolvedValue({
       status: 'ready',

@@ -1,0 +1,275 @@
+import type { LocodeApiClient } from './client';
+
+export interface FlowVariable {
+  varName: string;
+  varType: string;
+  varDesc?: string;
+  defaultValue?: string;
+}
+
+export interface FlowStage {
+  stageCode: string;
+  stageName: string;
+  stageDesc?: string;
+  timeLimit?: string;
+  expireOpt?: string;
+  stageOrder?: number;
+  expireCallApi?: string;
+  warningParam?: string;
+}
+
+export interface FlowRole {
+  roleCode: string;
+  roleName: string;
+  roleDesc?: string;
+  formulaCode?: string;
+  roleOrder?: number;
+}
+
+export interface FlowOrganize {
+  roleCode: string;
+  roleName: string;
+  roleDesc?: string;
+  roleOrder?: number;
+}
+
+export interface FlowVariableCreateInput {
+  varName: string;
+  varType: string;
+  varDesc?: string;
+  defaultValue?: string;
+}
+
+export interface FlowVariableUpdateInput {
+  varName: string;
+  varType: string;
+  varDesc?: string;
+  defaultValue?: string;
+}
+
+export interface FlowStageCreateInput {
+  stageCode: string;
+  stageName: string;
+  stageDesc?: string;
+  timeLimit?: string;
+  expireOpt?: string;
+  stageOrder?: number;
+  expireCallApi?: string;
+  warningParam?: string;
+}
+
+export interface FlowStageUpdateInput {
+  stageCode: string;
+  stageName: string;
+  stageDesc?: string;
+  timeLimit?: string;
+  expireOpt?: string;
+  stageOrder?: number;
+  expireCallApi?: string;
+  warningParam?: string;
+}
+
+export interface FlowRoleCreateInput {
+  roleCode: string;
+  roleName: string;
+  roleDesc?: string;
+  formulaCode?: string;
+  roleOrder?: number;
+}
+
+export interface FlowRoleUpdateInput {
+  roleCode: string;
+  roleName: string;
+  roleDesc?: string;
+  formulaCode?: string;
+  roleOrder?: number;
+}
+
+export interface FlowOrganizeCreateInput {
+  roleCode: string;
+  roleName: string;
+  roleDesc?: string;
+  roleOrder?: number;
+}
+
+export interface FlowOrganizeUpdateInput {
+  roleCode: string;
+  roleName: string;
+  roleDesc?: string;
+  roleOrder?: number;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function extractList<T>(value: unknown): T[] {
+  if (Array.isArray(value)) {
+    return value as T[];
+  }
+  if (!isRecord(value)) {
+    return [];
+  }
+  if (Array.isArray(value.list)) {
+    return value.list as T[];
+  }
+  if (Array.isArray(value.objList)) {
+    return value.objList as T[];
+  }
+  if (Array.isArray(value.records)) {
+    return value.records as T[];
+  }
+  return [];
+}
+
+export class LocodeFlowModuleApi {
+  private client: LocodeApiClient;
+
+  constructor(client: LocodeApiClient) {
+    this.client = client;
+  }
+
+  async listVariables(moduleId: string): Promise<FlowVariable[]> {
+    const response = await this.client.request<unknown>(`/flow/module/variables/${moduleId}`);
+    return extractList<FlowVariable>(response);
+  }
+
+  async listVariablesWithMap(moduleId: string): Promise<FlowVariable[]> {
+    const response = await this.client.request<unknown>(`/flow/module/variables/map/${moduleId}`);
+    return extractList<FlowVariable>(response);
+  }
+
+  async createVariable(moduleId: string, input: FlowVariableCreateInput): Promise<void> {
+    await this.client.request('/flow/module/variable', {
+      method: 'POST',
+      body: {
+        moduleId,
+        ...input,
+      },
+    });
+  }
+
+  async updateVariable(moduleId: string, input: FlowVariableUpdateInput): Promise<void> {
+    await this.client.request('/flow/module/variable', {
+      method: 'PUT',
+      body: {
+        moduleId,
+        ...input,
+      },
+    });
+  }
+
+  async deleteVariable(moduleId: string, varName: string): Promise<void> {
+    await this.client.request(`/flow/module/variable/${moduleId}/${varName}`, {
+      method: 'DELETE',
+    });
+  }
+
+  async listStages(moduleId: string): Promise<FlowStage[]> {
+    const response = await this.client.request<unknown>(`/flow/module/stages/${moduleId}`);
+    return extractList<FlowStage>(response);
+  }
+
+  async listStagesWithMap(moduleId: string): Promise<FlowStage[]> {
+    const response = await this.client.request<unknown>(`/flow/module/stages/map/${moduleId}`);
+    return extractList<FlowStage>(response);
+  }
+
+  async createStage(moduleId: string, input: FlowStageCreateInput): Promise<void> {
+    await this.client.request('/flow/module/stage', {
+      method: 'POST',
+      body: {
+        moduleId,
+        ...input,
+      },
+    });
+  }
+
+  async updateStage(moduleId: string, input: FlowStageUpdateInput): Promise<void> {
+    await this.client.request('/flow/module/stage', {
+      method: 'PUT',
+      body: {
+        moduleId,
+        ...input,
+      },
+    });
+  }
+
+  async deleteStage(moduleId: string, stageCode: string): Promise<void> {
+    await this.client.request(`/flow/module/stage/${moduleId}/${stageCode}`, {
+      method: 'DELETE',
+    });
+  }
+
+  async listRoles(moduleId: string): Promise<FlowRole[]> {
+    const response = await this.client.request<unknown>(`/flow/module/roles/${moduleId}`);
+    return extractList<FlowRole>(response);
+  }
+
+  async listRolesWithMap(moduleId: string): Promise<FlowRole[]> {
+    const response = await this.client.request<unknown>(`/flow/module/roles/map/${moduleId}`);
+    return extractList<FlowRole>(response);
+  }
+
+  async createRole(moduleId: string, input: FlowRoleCreateInput): Promise<void> {
+    await this.client.request('/flow/module/role', {
+      method: 'POST',
+      body: {
+        moduleId,
+        ...input,
+      },
+    });
+  }
+
+  async updateRole(moduleId: string, input: FlowRoleUpdateInput): Promise<void> {
+    await this.client.request('/flow/module/role', {
+      method: 'PUT',
+      body: {
+        moduleId,
+        ...input,
+      },
+    });
+  }
+
+  async deleteRole(moduleId: string, roleCode: string): Promise<void> {
+    await this.client.request(`/flow/module/role/${moduleId}/${roleCode}`, {
+      method: 'DELETE',
+    });
+  }
+
+  async listOrganizes(moduleId: string): Promise<FlowOrganize[]> {
+    const response = await this.client.request<unknown>(`/flow/module/organizes/${moduleId}`);
+    return extractList<FlowOrganize>(response);
+  }
+
+  async listOrganizesWithMap(moduleId: string): Promise<FlowOrganize[]> {
+    const response = await this.client.request<unknown>(`/flow/module/organizes/map/${moduleId}`);
+    return extractList<FlowOrganize>(response);
+  }
+
+  async createOrganize(moduleId: string, input: FlowOrganizeCreateInput): Promise<void> {
+    await this.client.request('/flow/module/organize', {
+      method: 'POST',
+      body: {
+        moduleId,
+        ...input,
+      },
+    });
+  }
+
+  async updateOrganize(moduleId: string, input: FlowOrganizeUpdateInput): Promise<void> {
+    await this.client.request('/flow/module/organize', {
+      method: 'PUT',
+      body: {
+        moduleId,
+        ...input,
+      },
+    });
+  }
+
+  async deleteOrganize(moduleId: string, roleCode: string): Promise<void> {
+    await this.client.request(`/flow/module/organize/${moduleId}/${roleCode}`, {
+      method: 'DELETE',
+    });
+  }
+}

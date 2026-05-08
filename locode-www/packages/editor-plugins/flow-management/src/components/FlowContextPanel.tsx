@@ -1,8 +1,9 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { SidebarTabRenderContext } from '@shenbi/editor-plugin-api';
-import { Popconfirm } from 'antd';
-import { ChevronDown, ChevronRight, Edit3, Inbox, Plus, RefreshCw, Trash2, X } from 'lucide-react';
+import { message, Popconfirm } from 'antd';
+import { ChevronDown, ChevronRight, Edit3, Inbox, Loader2, Plus, RefreshCw, Trash2, X } from 'lucide-react';
 import { useFlowInspectorState, usePublishedFlowDocument } from '../flow-store';
+import { useFlowModuleApi } from '../hooks/use-flow-module-api';
 import type { FlowDocumentSchema, FlowOrganize, FlowRole, FlowStage, FlowVariable } from '../types';
 
 type FlowContextKey = 'variables' | 'stages' | 'roles' | 'organizes';
@@ -214,32 +215,126 @@ export function FlowContextPanel({ context }: { context: SidebarTabRenderContext
   const fileId = context.file?.id;
   const document = usePublishedFlowDocument(fileId);
   const inspectorState = useFlowInspectorState();
+  const {
+    moduleId,
+    loadingMap,
+    listVariables,
+    createVariable,
+    updateVariable,
+    deleteVariable,
+    listStages,
+    createStage,
+    updateStage,
+    deleteStage,
+    listRoles,
+    createRole,
+    updateRole,
+    deleteRole,
+    listOrganizes,
+    createOrganize,
+    updateOrganize,
+    deleteOrganize,
+  } = useFlowModuleApi();
+
   const [expandedKeys, setExpandedKeys] = useState<Set<FlowContextKey>>(
     () => new Set(['variables', 'stages']),
   );
   const [editor, setEditor] = useState<EditorState | null>(null);
-  const [refreshVersion, setRefreshVersion] = useState(0);
-  const canEdit =
+  const [refreshKeys, setRefreshKeys] = useState<Record<FlowContextKey, number>>({
+    variables: 0,
+    stages: 0,
+    roles: 0,
+    organizes: 0,
+  });
+  const [localData, setLocalData] = useState<Record<FlowContextKey, FlowContextRow[]>>({
+    variables: [],
+    stages: [],
+    roles: [],
+    organizes: [],
+  });
+  const loadedRef = useRef(false);
+  const lastRefreshKeysRef = useRef(refreshKeys);
+
+  const canEditDocument =
     Boolean(document) &&
     !inspectorState.readOnly &&
     inspectorState.fileId === fileId &&
     Boolean(inspectorState.onContextChange);
 
+  const canEdit = Boolean(moduleId) && canEditDocument;
+
+  const loadSectionData = useCallback(async (key: FlowContextKey) => {
+    if (!moduleId) {
+      return;
+    }
+
+    try {
+      let rows: FlowContextRow[] = [];
+      switch (key) {
+        case 'variables':
+          rows = await listVariables() as FlowContextRow[];
+          break;
+        case 'stages':
+          rows = await listStages() as FlowContextRow[];
+          break;
+        case 'roles':
+          rows = await listRoles() as FlowContextRow[];
+          break;
+        case 'organizes':
+          rows = await listOrganizes() as FlowContextRow[];
+          break;
+      }
+      setLocalData((prev) => ({ ...prev, [key]: rows }));
+    } catch (error) {
+      message.error(`加载${CONTEXT_SECTIONS.find((s) => s.key === key)?.title}失败`);
+    }
+  }, [moduleId, listVariables, listStages, listRoles, listOrganizes]);
+
+  useEffect(() => {
+    if (!document || !moduleId) {
+      loadedRef.current = false;
+      lastRefreshKeysRef.current = refreshKeys;
+      return;
+    }
+    if (loadedRef.current) {
+      return;
+    }
+    loadedRef.current = true;
+
+    void Promise.all([
+      loadSectionData('variables'),
+      loadSectionData('stages'),
+      loadSectionData('roles'),
+      loadSectionData('organizes'),
+    ]);
+  }, [document, moduleId, loadSectionData, refreshKeys]);
+
+  useEffect(() => {
+    if (!document || !moduleId) {
+      lastRefreshKeysRef.current = refreshKeys;
+      return;
+    }
+
+    const previous = lastRefreshKeysRef.current;
+    if (refreshKeys.variables !== previous.variables) {
+      void loadSectionData('variables');
+    }
+    if (refreshKeys.stages !== previous.stages) {
+      void loadSectionData('stages');
+    }
+    if (refreshKeys.roles !== previous.roles) {
+      void loadSectionData('roles');
+    }
+    if (refreshKeys.organizes !== previous.organizes) {
+      void loadSectionData('organizes');
+    }
+
+    lastRefreshKeysRef.current = refreshKeys;
+  }, [document, moduleId, refreshKeys, loadSectionData]);
+
   const sectionRows = useMemo(() => {
-    void refreshVersion;
-    return CONTEXT_SECTIONS.reduce<Record<FlowContextKey, FlowContextRow[]>>(
-      (record, section) => {
-        record[section.key] = getContextRows(document, section.key);
-        return record;
-      },
-      {
-        variables: [],
-        stages: [],
-        roles: [],
-        organizes: [],
-      },
-    );
-  }, [document, refreshVersion]);
+    return localData;
+  }, [localData]);
 
   const toggleSection = (key: FlowContextKey) => {
     setExpandedKeys((current) => {
@@ -253,10 +348,32 @@ export function FlowContextPanel({ context }: { context: SidebarTabRenderContext
     });
   };
 
-  const commitRows = (key: FlowContextKey, rows: FlowContextRow[]) => {
-    inspectorState.onContextChange?.({
-      [key]: rows,
-    } as Pick<Partial<FlowDocumentSchema>, FlowContextKey>);
+  const commitRows = async (key: FlowContextKey, rows: FlowContextRow[]) => {
+    if (!moduleId) {
+      message.warning('未找到模块 ID');
+      return;
+    }
+
+    try {
+      switch (key) {
+        case 'variables':
+          await Promise.all(rows.map((row) => updateVariable(row as FlowVariable)));
+          break;
+        case 'stages':
+          await Promise.all(rows.map((row) => updateStage(row as FlowStage)));
+          break;
+        case 'roles':
+          await Promise.all(rows.map((row) => updateRole(row as FlowRole)));
+          break;
+        case 'organizes':
+          await Promise.all(rows.map((row) => updateOrganize(row as FlowOrganize)));
+          break;
+      }
+      message.success('保存成功');
+      setLocalData((prev) => ({ ...prev, [key]: rows }));
+    } catch (error) {
+      message.error('保存失败');
+    }
   };
 
   const startAdd = (section: SectionConfig) => {
@@ -275,17 +392,37 @@ export function FlowContextPanel({ context }: { context: SidebarTabRenderContext
     });
   };
 
-  const removeRow = (section: SectionConfig, index: number) => {
-    if (!canEdit) {
+  const removeRow = async (section: SectionConfig, index: number) => {
+    if (!canEdit || !moduleId) {
       return;
     }
     const currentRows = sectionRows[section.key];
-    const rows = currentRows.filter((_, rowIndex) => rowIndex !== index);
-    commitRows(section.key, rows);
+    const rowToRemove = currentRows[index];
+
+    try {
+      switch (section.key) {
+        case 'variables':
+          await deleteVariable((rowToRemove as FlowVariable).varName!);
+          break;
+        case 'stages':
+          await deleteStage((rowToRemove as FlowStage).stageCode!);
+          break;
+        case 'roles':
+          await deleteRole((rowToRemove as FlowRole).roleCode!);
+          break;
+        case 'organizes':
+          await deleteOrganize((rowToRemove as FlowOrganize).roleCode!);
+          break;
+      }
+      message.success('删除成功');
+      setRefreshKeys((prev) => ({ ...prev, [section.key]: prev[section.key] + 1 }));
+    } catch (error) {
+      message.error('删除失败');
+    }
   };
 
-  const submitEditor = () => {
-    if (!editor || !canEdit) {
+  const submitEditor = async () => {
+    if (!editor || !canEdit || !moduleId) {
       return;
     }
     const error = validateDraft(editor.draft, editor.section.fields);
@@ -294,14 +431,46 @@ export function FlowContextPanel({ context }: { context: SidebarTabRenderContext
       return;
     }
     const nextRow = normalizeDraft(editor.draft, editor.section.fields);
-    const rows = [...sectionRows[editor.section.key]];
-    if (typeof editor.index === 'number') {
-      rows[editor.index] = nextRow;
-    } else {
-      rows.push(nextRow);
+
+    try {
+      if (typeof editor.index === 'number') {
+        switch (editor.section.key) {
+          case 'variables':
+            await updateVariable(nextRow as FlowVariable);
+            break;
+          case 'stages':
+            await updateStage(nextRow as FlowStage);
+            break;
+          case 'roles':
+            await updateRole(nextRow as FlowRole);
+            break;
+          case 'organizes':
+            await updateOrganize(nextRow as FlowOrganize);
+            break;
+        }
+        message.success('更新成功');
+      } else {
+        switch (editor.section.key) {
+          case 'variables':
+            await createVariable(nextRow as FlowVariable);
+            break;
+          case 'stages':
+            await createStage(nextRow as FlowStage);
+            break;
+          case 'roles':
+            await createRole(nextRow as FlowRole);
+            break;
+          case 'organizes':
+            await createOrganize(nextRow as FlowOrganize);
+            break;
+        }
+        message.success('新增成功');
+      }
+      setEditor(null);
+      setRefreshKeys((prev) => ({ ...prev, [editor.section.key]: prev[editor.section.key] + 1 }));
+    } catch (error) {
+      message.error(typeof editor.index === 'number' ? '更新失败' : '新增失败');
     }
-    commitRows(editor.section.key, rows);
-    setEditor(null);
   };
 
   if (!document) {
@@ -347,12 +516,13 @@ export function FlowContextPanel({ context }: { context: SidebarTabRenderContext
                   className="flow-context__text-button"
                   title="刷新"
                   aria-label={`刷新${section.title}`}
+                  disabled={loadingMap[section.key]}
                   onClick={(event) => {
                     event.stopPropagation();
-                    setRefreshVersion((version) => version + 1);
+                    setRefreshKeys((prev) => ({ ...prev, [section.key]: prev[section.key] + 1 }));
                   }}
                 >
-                  <RefreshCw size={13} />
+                  {loadingMap[section.key] ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />}
                 </button>
               </div>
             </div>

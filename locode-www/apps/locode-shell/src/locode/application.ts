@@ -154,6 +154,10 @@ export function getLocodeFileModuleId(applicationId: string): string {
   return `${applicationId}_files`;
 }
 
+export function getLocodeFlowModuleId(applicationId: string): string {
+  return `${applicationId}_flow`;
+}
+
 export async function createLocodeApplication(
   client: LocodeApiClient,
   input: LocodeCreateApplicationInput,
@@ -249,6 +253,53 @@ export async function ensureLocodeFileModule(
 
   const createdModule = (await listLocodeModules(client, { applicationId: input.applicationId }))
     .find((module) => module.moduleId === fileModuleId);
+  if (createdModule) {
+    return createdModule;
+  }
+  if (creationError) {
+    throw creationError;
+  }
+  return undefined;
+}
+
+export async function ensureLocodeFlowModule(
+  client: LocodeApiClient,
+  input: {
+    applicationId: string;
+    topUnit?: string | undefined;
+    creator?: string | undefined;
+    createTime?: string | undefined;
+  },
+): Promise<LocodeModuleInfo | undefined> {
+  const flowModuleId = getLocodeFlowModuleId(input.applicationId);
+  const existingModule = (await listLocodeModules(client, { applicationId: input.applicationId }))
+    .find((module) => module.moduleId === flowModuleId);
+  if (existingModule) {
+    return existingModule;
+  }
+
+  let creationError: unknown;
+  try {
+    await client.request('/app/module', {
+      method: 'POST',
+      body: {
+        moduleId: flowModuleId,
+        applicationId: input.applicationId,
+        preModuleId: '',
+        moduleName: '内部流程模块（勿删）',
+        moduleType: 'C',
+        isInToolbar: 'F',
+        ...(input.topUnit ? { topUnit: input.topUnit } : {}),
+        ...(input.creator ? { creator: input.creator } : {}),
+        ...(input.createTime ? { createTime: input.createTime } : {}),
+      },
+    });
+  } catch (error) {
+    creationError = error;
+  }
+
+  const createdModule = (await listLocodeModules(client, { applicationId: input.applicationId }))
+    .find((module) => module.moduleId === flowModuleId);
   if (createdModule) {
     return createdModule;
   }

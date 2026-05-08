@@ -5,11 +5,13 @@ import type { LocodeDraftLink } from './draft-link-store';
 
 const {
   ensureLocodeFileModuleMock,
+  ensureLocodeFlowModuleMock,
   loadLocodeDraftLinkMock,
   saveLocodeDraftLinkMock,
   removeLocodeDraftLinkMock,
 } = vi.hoisted(() => ({
   ensureLocodeFileModuleMock: vi.fn(async (_client: unknown, _input: unknown) => undefined),
+  ensureLocodeFlowModuleMock: vi.fn(async (_client: unknown, _input: unknown) => undefined),
   loadLocodeDraftLinkMock: vi.fn(
     async (_projectId: string, _fileId: string): Promise<LocodeDraftLink | undefined> => undefined,
   ),
@@ -23,6 +25,8 @@ vi.mock('./application', async () => {
     ...actual,
     ensureLocodeFileModule: (...args: Parameters<typeof actual.ensureLocodeFileModule>) =>
       ensureLocodeFileModuleMock(...args),
+    ensureLocodeFlowModule: (...args: Parameters<typeof actual.ensureLocodeFlowModule>) =>
+      ensureLocodeFlowModuleMock(...args),
   };
 });
 
@@ -193,6 +197,8 @@ describe('LocodeSyncedVfsAdapter', () => {
   beforeEach(() => {
     ensureLocodeFileModuleMock.mockClear();
     ensureLocodeFileModuleMock.mockImplementation(async (_client: unknown, _input: unknown) => undefined);
+    ensureLocodeFlowModuleMock.mockClear();
+    ensureLocodeFlowModuleMock.mockImplementation(async (_client: unknown, _input: unknown) => undefined);
     loadLocodeDraftLinkMock.mockReset();
     loadLocodeDraftLinkMock.mockResolvedValue(undefined);
     saveLocodeDraftLinkMock.mockReset();
