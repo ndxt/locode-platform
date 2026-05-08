@@ -240,34 +240,34 @@ function FlowSortDropdown({
 
   return (
     <div
-      className="flow-management-sort-menu"
+      className="workflow-sort-menu"
       style={{ top, left }}
       onClick={(event) => event.stopPropagation()}
       onPointerDown={(event) => event.stopPropagation()}
     >
-      <div className="flow-management-sort-menu__label">文件排序</div>
+      <div className="workflow-sort-menu__label">文件排序</div>
       {sortOptions.map((option) => (
         <button
           key={option.value}
           type="button"
-          className="flow-management-sort-menu__item"
+          className="workflow-sort-menu__item"
           onClick={() => onChangeSortBy(option.value)}
         >
-          <span className="flow-management-sort-menu__check">
+          <span className="workflow-sort-menu__check">
             {sortBy === option.value ? <Check size={13} /> : null}
           </span>
           <span>{option.label}</span>
         </button>
       ))}
-      <div className="flow-management-sort-menu__separator" />
+      <div className="workflow-sort-menu__separator" />
       {orderOptions.map((option) => (
         <button
           key={option.value}
           type="button"
-          className="flow-management-sort-menu__item"
+          className="workflow-sort-menu__item"
           onClick={() => onChangeSortOrder(option.value)}
         >
-          <span className="flow-management-sort-menu__check">
+          <span className="workflow-sort-menu__check">
             {sortOrder === option.value ? <Check size={13} /> : null}
           </span>
           <span>{option.label}</span>
@@ -295,7 +295,7 @@ function FlowInlineCreateInput({
   const [value, setValue] = useState(initialValue);
   const Icon = kind === 'folder' ? Folder : Workflow;
   const iconClassName =
-    kind === 'folder' ? 'flow-management-panel__folder-icon' : 'flow-management-panel__flow-icon';
+    kind === 'folder' ? 'workflow-panel__folder-icon' : 'workflow-panel__flow-icon';
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -318,7 +318,7 @@ function FlowInlineCreateInput({
   };
 
   return (
-    <div className="flow-management-panel__inline-create" style={{ paddingLeft: 22 + depth * 16 }}>
+    <div className="workflow-panel__inline-create" style={{ paddingLeft: 22 + depth * 16 }}>
       <Icon size={16} className={iconClassName} />
       <input
         ref={inputRef}
@@ -1026,9 +1026,9 @@ export function FlowManagementPanel({ context }: { context: SidebarTabRenderCont
           ) : (
             <button
               type="button"
-              className={`flow-management-panel__item flow-management-panel__item--folder ${
-                isDragSource ? 'flow-management-panel__item--dragging' : ''
-              } ${dropZone === 'inside' ? 'flow-management-panel__item--drop-inside' : ''}`}
+              className={`workflow-panel__item workflow-panel__item--folder ${
+                isDragSource ? 'workflow-panel__item--dragging' : ''
+              } ${dropZone === 'inside' ? 'workflow-panel__item--drop-inside' : ''}`}
               style={{ paddingLeft: leftPadding }}
               draggable={canMoveFlowNodes && !creating && !copying && !renamingNodeId}
               onClick={() => toggleFolder(node.id)}
@@ -1040,14 +1040,14 @@ export function FlowManagementPanel({ context }: { context: SidebarTabRenderCont
               onDragEnd={handleDragEnd}
             >
               {dropZone === 'before' ? (
-                <span className="flow-management-panel__drop-line flow-management-panel__drop-line--before" />
+                <span className="workflow-panel__drop-line workflow-panel__drop-line--before" />
               ) : null}
               {dropZone === 'after' ? (
-                <span className="flow-management-panel__drop-line flow-management-panel__drop-line--after" />
+                <span className="workflow-panel__drop-line workflow-panel__drop-line--after" />
               ) : null}
-              <ChevronIcon size={16} className="flow-management-panel__chevron" />
-              <FolderIcon size={16} className="flow-management-panel__folder-icon" />
-              <span className="flow-management-panel__label" title={node.name}>
+              <ChevronIcon size={16} className="workflow-panel__chevron" />
+              <FolderIcon size={16} className="workflow-panel__folder-icon" />
+              <span className="workflow-panel__label" title={node.name}>
                 {node.name}
               </span>
             </button>
@@ -1090,9 +1090,9 @@ export function FlowManagementPanel({ context }: { context: SidebarTabRenderCont
         ) : (
           <button
             type="button"
-            className={`flow-management-panel__item ${
-              isDirty ? 'flow-management-panel__item--dirty' : ''
-            } ${isDragSource ? 'flow-management-panel__item--dragging' : ''}`}
+            className={`workflow-panel__item ${
+              isDirty ? 'workflow-panel__item--dirty' : ''
+            } ${isDragSource ? 'workflow-panel__item--dragging' : ''}`}
             style={{ paddingLeft: leftPadding + 16 }}
             draggable={canMoveFlowNodes && !creating && !copying && !renamingNodeId}
             onClick={() => handleOpenFlow(node.id)}
@@ -1104,23 +1104,23 @@ export function FlowManagementPanel({ context }: { context: SidebarTabRenderCont
             onDragEnd={handleDragEnd}
           >
             {dropZone === 'before' ? (
-              <span className="flow-management-panel__drop-line flow-management-panel__drop-line--before" />
+              <span className="workflow-panel__drop-line workflow-panel__drop-line--before" />
             ) : null}
             {dropZone === 'after' ? (
-              <span className="flow-management-panel__drop-line flow-management-panel__drop-line--after" />
+              <span className="workflow-panel__drop-line workflow-panel__drop-line--after" />
             ) : null}
-            <Workflow size={16} className="flow-management-panel__flow-icon" />
-            <span className="flow-management-panel__label" title={node.name}>
+            <Workflow size={16} className="workflow-panel__flow-icon" />
+            <span className="workflow-panel__label" title={node.name}>
               {node.name}
             </span>
             {isSaving ? (
               <Loader2
                 size={11}
-                className="flow-management-panel__saving-icon"
+                className="workflow-panel__saving-icon"
                 aria-label="保存中"
               />
             ) : isDirty ? (
-              <span className="flow-management-panel__dirty-dot" title="未保存" />
+              <span className="workflow-panel__dirty-dot" title="未保存" />
             ) : null}
           </button>
         )}
@@ -1141,15 +1141,15 @@ export function FlowManagementPanel({ context }: { context: SidebarTabRenderCont
     !hasLoadedFlowTree && sortedFlowTree.length === 0 && !showRootCreateInput;
 
   return (
-    <div className="flow-management-panel" onContextMenu={(event) => handleBlankContextMenu(event)}>
-      <div className="flow-management-panel__toolbar">
+    <div className="workflow-panel" onContextMenu={(event) => handleBlankContextMenu(event)}>
+      <div className="workflow-panel__toolbar">
         <button type="button" title="新建流程" onClick={() => startCreating(null, 'flow')}>
           <FilePlus size={15} />
         </button>
         <button type="button" title="新建文件夹" onClick={() => startCreating(null, 'folder')}>
           <FolderPlus size={15} />
         </button>
-        <span className="flow-management-panel__toolbar-separator" aria-hidden="true" />
+        <span className="workflow-panel__toolbar-separator" aria-hidden="true" />
         <button
           type="button"
           title="排序设置"
@@ -1173,7 +1173,7 @@ export function FlowManagementPanel({ context }: { context: SidebarTabRenderCont
         >
           {sortOrder === 'asc' ? <ArrowUp size={15} /> : <ArrowDown size={15} />}
         </button>
-        <span className="flow-management-panel__toolbar-separator" aria-hidden="true" />
+        <span className="workflow-panel__toolbar-separator" aria-hidden="true" />
         <button type="button" title="刷新" onClick={refreshFlowTree}>
           <RefreshCw size={15} />
         </button>
@@ -1182,12 +1182,12 @@ export function FlowManagementPanel({ context }: { context: SidebarTabRenderCont
         </button>
       </div>
       {showInitialLoadingBlank ? (
-        <div className="flow-management-panel__empty" aria-busy={isLoading} />
+        <div className="workflow-panel__empty" aria-busy={isLoading} />
       ) : sortedFlowTree.length === 0 && !showRootCreateInput ? (
-        <div className="flow-management-panel__empty">暂无流程文件</div>
+        <div className="workflow-panel__empty">暂无流程文件</div>
       ) : (
         <div
-          className="flow-management-panel__list"
+          className="workflow-panel__list"
           onDragOver={handleTreeContainerDragOver}
           onDrop={handleTreeContainerDrop}
         >
@@ -1204,7 +1204,7 @@ export function FlowManagementPanel({ context }: { context: SidebarTabRenderCont
       )}
       {contextMenu.open ? (
         <div
-          className="flow-management-context-menu"
+          className="workflow-context-menu"
           style={{ left: contextMenu.x, top: contextMenu.y }}
           onPointerDown={(event) => event.stopPropagation()}
           onClick={(event) => event.stopPropagation()}
@@ -1214,7 +1214,7 @@ export function FlowManagementPanel({ context }: { context: SidebarTabRenderCont
             <>
               <button
                 type="button"
-                className="flow-management-context-menu__item"
+                className="workflow-context-menu__item"
                 onClick={() => {
                   const { node, parentId } = contextMenu;
                   closeContextMenu();
@@ -1226,7 +1226,7 @@ export function FlowManagementPanel({ context }: { context: SidebarTabRenderCont
               </button>
               <button
                 type="button"
-                className="flow-management-context-menu__item"
+                className="workflow-context-menu__item"
                 onClick={() => {
                   const { node } = contextMenu;
                   closeContextMenu();
@@ -1236,10 +1236,10 @@ export function FlowManagementPanel({ context }: { context: SidebarTabRenderCont
                 <Pencil size={14} />
                 <span>重命名</span>
               </button>
-              <div className="flow-management-context-menu__separator" />
+              <div className="workflow-context-menu__separator" />
               <button
                 type="button"
-                className="flow-management-context-menu__item flow-management-context-menu__item--danger"
+                className="workflow-context-menu__item workflow-context-menu__item--danger"
                 onClick={() => {
                   const { node } = contextMenu;
                   closeContextMenu();
@@ -1254,7 +1254,7 @@ export function FlowManagementPanel({ context }: { context: SidebarTabRenderCont
             <>
               <button
                 type="button"
-                className="flow-management-context-menu__item"
+                className="workflow-context-menu__item"
                 onClick={() => {
                   const { parentId } = contextMenu;
                   closeContextMenu();
@@ -1266,7 +1266,7 @@ export function FlowManagementPanel({ context }: { context: SidebarTabRenderCont
               </button>
               <button
                 type="button"
-                className="flow-management-context-menu__item"
+                className="workflow-context-menu__item"
                 onClick={() => {
                   const { parentId } = contextMenu;
                   closeContextMenu();
@@ -1278,10 +1278,10 @@ export function FlowManagementPanel({ context }: { context: SidebarTabRenderCont
               </button>
               {contextMenu.node ? (
                 <>
-                  <div className="flow-management-context-menu__separator" />
+                  <div className="workflow-context-menu__separator" />
                   <button
                     type="button"
-                    className="flow-management-context-menu__item"
+                    className="workflow-context-menu__item"
                     onClick={() => {
                       const { node } = contextMenu;
                       closeContextMenu();
@@ -1295,7 +1295,7 @@ export function FlowManagementPanel({ context }: { context: SidebarTabRenderCont
                   </button>
                   <button
                     type="button"
-                    className="flow-management-context-menu__item flow-management-context-menu__item--danger"
+                    className="workflow-context-menu__item workflow-context-menu__item--danger"
                     onClick={() => {
                       const { node } = contextMenu;
                       closeContextMenu();

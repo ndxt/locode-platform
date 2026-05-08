@@ -4,7 +4,7 @@ import type {
   FlowStage,
   FlowVariable,
   FlowHostContext,
-} from '@shenbi/editor-plugin-flow-management';
+} from '@shenbi/editor-plugin-workflow';
 import { getLocodeFlowModuleId, ensureLocodeFlowModule } from './application';
 import type { LocodeApiClient } from './client';
 import {
@@ -24,6 +24,9 @@ export interface LocodeFlowCommandContext {
   topUnit?: string;
   userCode?: string;
 }
+
+const insideUnitExpressionCache = new Map<string, Record<string, string>>();
+const insideUnitExpressionInflight = new Map<string, Promise<Record<string, string>>>();
 
 function requireApplicationId(context: LocodeFlowCommandContext): string {
   if (!context.applicationId?.trim()) {
@@ -150,7 +153,29 @@ export async function listLocodeFlowInsideUnitExpressions(
   api: LocodeFlowModuleApi,
 ): Promise<Record<string, string>> {
   const applicationId = requireApplicationId(context);
-  return await api.listInsideUnitExpressions(applicationId);
+  const cached = insideUnitExpressionCache.get(applicationId);
+  if (cached) {
+    return { ...cached };
+  }
+
+  const inflight = insideUnitExpressionInflight.get(applicationId);
+  if (inflight) {
+    const result = await inflight;
+    return { ...result };
+  }
+
+  const request = api.listInsideUnitExpressions(applicationId).then((result) => {
+    insideUnitExpressionCache.set(applicationId, { ...result });
+    return result;
+  });
+
+  insideUnitExpressionInflight.set(applicationId, request);
+  try {
+    const result = await request;
+    return { ...result };
+  } finally {
+    insideUnitExpressionInflight.delete(applicationId);
+  }
 }
 
 export async function listLocodeFlowVariables(

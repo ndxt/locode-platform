@@ -56,9 +56,9 @@ export default defineConfig(({ command }) => ({
         __dirname,
         '../../packages/editor-plugins/files/src/index.ts',
       ),
-      '@shenbi/editor-plugin-flow-management': path.resolve(
+      '@shenbi/editor-plugin-workflow': path.resolve(
         __dirname,
-        '../../packages/editor-plugins/flow-management/src/index.ts',
+        '../../packages/editor-plugins/workflow/src/index.ts',
       ),
       '@shenbi/editor-plugin-gitlab-sync': path.resolve(
         __dirname,

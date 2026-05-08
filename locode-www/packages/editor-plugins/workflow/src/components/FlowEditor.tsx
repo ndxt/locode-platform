@@ -403,7 +403,7 @@ export function FlowEditor({
         const options = Object.entries(result)
           .map(([value, label]) => ({
             value,
-            label: label.trim() ? `${label.trim()} (${value})` : value,
+            label: label.trim() || value,
           }))
           .sort((left, right) => left.value.localeCompare(right.value));
         setUnitExpressionOptions(options);

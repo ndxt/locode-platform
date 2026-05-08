@@ -40,7 +40,7 @@ import type {
 import {
   FLOW_HOST_COMMAND_IDS,
   type FlowHostDeletePayload,
-} from '@shenbi/editor-plugin-flow-management';
+} from '@shenbi/editor-plugin-workflow';
 import { PREVIEW_WORKSPACE_ID, getProjectDisplayName } from './constants';
 import type { ActiveProjectConfig } from './constants';
 import { loadProjectList } from './project-registry';

@@ -27,7 +27,7 @@ function getFlowOutlineBadgeCount(fileId?: string): number {
 
 export function createFlowManagementPlugin(): EditorPluginManifest {
   return defineEditorPlugin({
-    id: 'shenbi.plugin.flow-management',
+    id: 'shenbi.plugin.workflow',
     name: '流程管理',
     contributes: {
       activityBarItems: [

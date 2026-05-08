@@ -333,13 +333,13 @@ function SuggestField({
         {label}
         {required ? <span className="flow-config__field-required">*</span> : null}
       </span>
-      <div style={{ display: 'flex', alignItems: 'stretch' }}>
+      <div className="flow-config__suggest">
         <Input
           value={draftValue}
           disabled={Boolean(disabled)}
           placeholder={placeholder}
           {...(error ? { status: 'error' as const } : {})}
-          style={{ borderTopRightRadius: 0, borderBottomRightRadius: 0 }}
+          className={`flow-config__suggest-input${error ? ' flow-config__control--invalid' : ''}`}
           aria-invalid={Boolean(error)}
           onBlur={flushDraft}
           onChange={(event) => setDraftValue(event.target.value)}
@@ -355,11 +355,12 @@ function SuggestField({
           menu={{ items: menuItems, onClick: handleMenuClick }}
           trigger={['click']}
           disabled={disabled || menuItems.length === 0}
+          overlayClassName="flow-config__suggest-dropdown"
         >
           <Button
             type="default"
             disabled={Boolean(disabled)}
-            style={{ borderTopLeftRadius: 0, borderBottomLeftRadius: 0, marginInlineStart: -1 }}
+            className={`flow-config__suggest-trigger${error ? ' flow-config__control--invalid' : ''}`}
             aria-label="选择内置机构表达式"
             icon={<ChevronDown size={14} />}
           />

@@ -12,7 +12,7 @@ import { createShadowDocsViewerPlugin } from '@shenbi/editor-plugin-shadow-docs-
 import { type CreateFilesPluginOptions } from '@shenbi/editor-plugin-files';
 import { createSetterPlugin } from '@shenbi/editor-plugin-setter';
 import { createGatewayPlugin } from '@shenbi/editor-plugin-gateway';
-import { createFlowManagementPlugin } from '@shenbi/editor-plugin-flow-management';
+import { createFlowManagementPlugin } from '@shenbi/editor-plugin-workflow';
 import { databaseErPlugin } from '@shenbi/editor-plugin-database-er';
 import { createDictionaryPlugin } from '@shenbi/editor-plugin-dictionary';
 import { createPermissionPlugin } from '@shenbi/editor-plugin-permission';
@@ -242,7 +242,7 @@ export const PREVIEW_PLUGIN_REGISTRATIONS: PreviewPluginRegistration[] = [
     create: () => createGatewayPlugin(),
   },
   {
-    id: 'shenbi.plugin.flow-management',
+    id: 'shenbi.plugin.workflow',
     order: 52,
     when: (context) => context.featureFlags.shellMode,
     create: () => createFlowManagementPlugin(),
