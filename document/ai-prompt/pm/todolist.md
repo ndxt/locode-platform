@@ -45,7 +45,7 @@ String topUnit = StringBaseOpt.castObjectToString(map.get("topUnit"));
 
 这个工作分两步进行，第一步在 RecordOperationLog 中添加 topUnit 并在 RecordOperationLogAspect 重构获取 topUnit方法
 完成这个工作后，我人工确认。
-下一步在做有所得 @RecordOperationLog使用这个注解的地方的重构工作，主要是添加topUnit的配置
+下一步在做有所的 @RecordOperationLog使用这个注解的地方的重构工作，主要是添加topUnit的配置
 
 
 现在将 @RecordOperationLog 的  module、 method 和 topUnit() 都设置为必填（去掉 default "") 再次检查 所有的注解是否都填写了对应的内容

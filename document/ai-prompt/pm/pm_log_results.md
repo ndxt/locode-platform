@@ -166,3 +166,29 @@
 
 ## 编译状态
 ✅ `mvn clean compile` 通过
+
+---
+
+## 第二轮：注解属性必填校验
+
+### 变更
+将 `RecordOperationLog` 注解的 `module()`、`method()`、`topUnit()` 去掉 default 值，设为必填。
+
+### 编译发现的缺失及修复
+
+| 文件 | 方法 | 缺失属性 | 修复内容 |
+|------|------|----------|----------|
+| CalendarController.java:46 | deleteWorkDay | topUnit | 添加 `topUnit = "topUnit"` |
+| OptLogController.java:93 | deleteByTime | module, method, topUnit | 添加 `module = "optLog"`, `method = "delete"`, `topUnit = "topUnit"` |
+| RolePowerController.java:146 | saveRolePower | topUnit | 添加 `topUnit = "topUnit"` |
+| TenantController.java:115 | deleteTenantAdmin | topUnit | 添加 `topUnit = "topUnit"` |
+| UserManagerController.java:76 | updateUserInfo | topUnit | 添加 `topUnit = "topUnit"` |
+| UserManagerController.java:96 | changeUserPassword | topUnit | 添加 `topUnit = "topUnit"` |
+| UserManagerController.java:117 | changeUserStatus | topUnit | 添加 `topUnit = "topUnit"` |
+| UserManagerController.java:191 | removeUserFromTenant | topUnit | 添加 `topUnit = "topUnit"` |
+
+### 最终校验结果
+全量搜索 48 个 `@RecordOperationLog` 注解，**全部** 含有 `module`、`method`、`topUnit` 三个必填属性，无遗漏。
+
+### 编译状态
+✅ `mvn clean compile` 通过（必填校验后）

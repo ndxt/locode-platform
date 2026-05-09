@@ -73,7 +73,7 @@ public class UserManagerController extends BaseController {
     @PutMapping("/update")
     @WrapUpResponseBody
     @CertificateFilter(topUnit = "topUnit", groupRole = ConstValueRepo.GROUP_ROLE_ORGANIZE_ADMIN)
-    @RecordOperationLog(content = "修改用户信息：{userInfo.userName}({userInfo.userCode})", module = "user", method = "update")
+    @RecordOperationLog(content = "修改用户信息：{userInfo.userName}({userInfo.userCode})", module = "user", method = "update", topUnit = "topUnit")
     public void updateUserInfo(@RequestBody UserInfo userInfo, String topUnit) {
         if(!SecurityMetadata.isTenantUser(topUnit, userInfo.getUserCode())){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
@@ -93,7 +93,7 @@ public class UserManagerController extends BaseController {
     @PutMapping("/changeUserPassword")
     @WrapUpResponseBody
     @CertificateFilter(topUnit = "topUnit", groupRole = ConstValueRepo.GROUP_ROLE_ORGANIZE_ADMIN)
-    @RecordOperationLog(content = "重置用户密码：{loginDto.userCode}", module = "user", method = "changePassword")
+    @RecordOperationLog(content = "重置用户密码：{loginDto.userCode}", module = "user", method = "changePassword", topUnit = "topUnit")
     public void changeUserPassword(@RequestBody LoginDto loginDto, String topUnit) {
         if(!SecurityMetadata.isTenantUser(topUnit, loginDto.getUserCode())){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
@@ -114,7 +114,7 @@ public class UserManagerController extends BaseController {
     @PutMapping("/changeStatus")
     @WrapUpResponseBody
     @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_ORGANIZE_ADMIN, topUnit = "topUnit")
-    @RecordOperationLog(content = "变更用户状态：{userInfo.userCode}", module = "user", method = "changeStatus")
+    @RecordOperationLog(content = "变更用户状态：{userInfo.userCode}", module = "user", method = "changeStatus", topUnit = "topUnit")
     public void changeUserStatus(@RequestBody UserInfo userInfo, String topUnit) {
         //检查用户类别， 检查用户所在的租户
         userInfoManager.changeUserStatus(userInfo.getUserCode(), userInfo.getUserStatus());
@@ -188,7 +188,7 @@ public class UserManagerController extends BaseController {
     @DeleteMapping(value = "/remove/{topUnit}/{userCode}")
     @WrapUpResponseBody
     @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_TENANT_ADMIN, topUnit = "topUnit")
-    @RecordOperationLog(content = "移出租户用户：{userCode}", module = "user", method = "removeFromTenant")
+    @RecordOperationLog(content = "移出租户用户：{userCode}", module = "user", method = "removeFromTenant", topUnit = "topUnit")
     public void removeUserFromTenant( @PathVariable String topUnit, @PathVariable String userCode) {
         userInfoManager.deleteUser(topUnit, userCode, true);
     }

@@ -143,7 +143,7 @@ public class RolePowerController extends BaseController {
     @WrapUpResponseBody
     @Operation(summary = "添加角色权限")
     @CertificateFilter(topUnit = "topUnit")
-    @RecordOperationLog(content = "添加角色权限：{rolePower.roleCode}", module = "rolePower", method = "addPower")
+    @RecordOperationLog(content = "添加角色权限：{rolePower.roleCode}", module = "rolePower", method = "addPower", topUnit = "topUnit")
     public void saveRolePower(@RequestBody RolePower rolePower, String topUnit, HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         RoleInfo roleInfo = rolePowerManager.getRoleByCode(rolePower.getRoleCode());

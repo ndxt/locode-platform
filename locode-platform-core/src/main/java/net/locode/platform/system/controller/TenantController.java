@@ -112,7 +112,7 @@ public class TenantController extends BaseController {
     @DeleteMapping("/admin/{topUnit}/{userCode}")
     @WrapUpResponseBody
     @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_TENANT_ADMIN, topUnit = "topUnit")
-    @RecordOperationLog(content = "删除租户管理员：{userCode}", module = "tenant", method = "deleteAdmin")
+    @RecordOperationLog(content = "删除租户管理员：{userCode}", module = "tenant", method = "deleteAdmin", topUnit = "topUnit")
     public void deleteTenantAdmin(
             @Parameter(description = "租户机构代码") @PathVariable String topUnit,
             @Parameter(description = "用户代码") @PathVariable String userCode) {

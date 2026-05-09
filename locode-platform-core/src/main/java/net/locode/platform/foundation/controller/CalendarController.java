@@ -43,7 +43,7 @@ public class CalendarController extends BaseController {
     @DeleteMapping("/{topUnit}/{sCurDate}")
     @WrapUpResponseBody
     @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_TENANT_ADMIN, topUnit = "topUnit")
-    @RecordOperationLog(content = "删除工作日标记：{sCurDate}", module = "calendar", method = "delete")
+    @RecordOperationLog(content = "删除工作日标记：{sCurDate}", module = "calendar", method = "delete", topUnit = "topUnit")
     public void deleteWorkDay(
             @Parameter(description = "租户代码", required = true, example = "tenant001")
             @PathVariable String topUnit,
