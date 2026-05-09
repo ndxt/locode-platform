@@ -103,7 +103,6 @@ public class RecordOperationLogAspect {
         }
 
         UserInfo userInfo = SessionDataUtils.getSessionUser(request);
-        //JSONObject userInfo = (userDetails==null)?null:userDetails.getUserInfo();
         if(userInfo!=null) {
             map.put("loginUser", userInfo);
         }
@@ -162,12 +161,12 @@ public class RecordOperationLogAspect {
             oldValue = Pretreatment.mapTemplateString(operationLog.oldValue(), map);
         }
 
+        String topUnit = StringBaseOpt.castObjectToString(map.get("topUnit"));
+
         OperationLogCenter.log(
             OperationLog.create().level(logLevel)
-                .user(userInfo==null? loginIp : userInfo.getUserCode())//.getString("userCode"))
-                //.unit(WebOptUtils.getCurrentUnitCode(request))
-                //.topUnit(WebOptUtils.getCurrentTopUnit(request))
-                //.correlation(WebOptUtils.getCorrelationId(request))
+                .user(userInfo==null? loginIp : userInfo.getUserCode())
+                .topUnit(topUnit)
                 .module(moduleId).tag(optTag).method(optMethod)
                 .application(applicationId)
                 .content(optContent).newObject(newValue)

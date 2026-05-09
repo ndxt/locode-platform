@@ -241,13 +241,13 @@ public class UploadController extends BaseController {
         try(InputStream inputStream = formData.getRight()) {
             long uploadSize = UploadDownloadUtils.uploadRange(tempFilePath, inputStream,
                     fileInfo.getFileMd5(), fileInfo.getFileSize(), request);
-            OperationLogCenter.log(OperationLog.create().module("uploadFile")
+            OperationLogCenter.log(OperationLog.create().module("file")
                     .unit(formData.getLeft().getLibraryId())
                     .topUnit(libraryInfo.getTopUnit())
                     .loginIp(WebOptUtils.getRequestAddr(request))
                     .user(userInfo.getUserCode())
-                    .method("上传").tag(formData.getLeft().getFileId())
-                    .content(formData.getLeft().getFileName())
+                    .method("upload").tag(formData.getLeft().getFileId())
+                    .content("上传文件：" + formData.getLeft().getFileName())
                     .newObject(formData.getLeft()));
 
             if (uploadSize == fileInfo.getFileSize()) {
@@ -318,13 +318,13 @@ public class UploadController extends BaseController {
                     retMsg);
         }
 
-        OperationLogCenter.log(OperationLog.create().module("uploadFile")
+        OperationLogCenter.log(OperationLog.create().module("file")
                 .unit(formData.getLeft().getLibraryId())
                 .topUnit(libraryInfo.getTopUnit())
                 .loginIp(WebOptUtils.getRequestAddr(request))
                 .user(userInfo.getUserCode())
-                .method("上传").tag(formData.getLeft().getFileId())
-                .content(formData.getLeft().getFileName())
+                .method("upload").tag(formData.getLeft().getFileId())
+                .content("上传文件：" + formData.getLeft().getFileName())
                 .newObject(formData.getLeft()));
 
         storeInfo = fileStore.saveFile(fileInfo.getFileMd5(), tempFilePath, false);
