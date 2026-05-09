@@ -4,6 +4,7 @@ import { SetterPanel } from '@shenbi/editor-plugin-setter';
 import type { SchemaNode } from '@shenbi/schema';
 import { FileSliders, Shield } from 'lucide-react';
 import { useFlowInspectorState, usePublishedFlowDocument } from '../flow-store';
+import { Field, SelectField } from './FlowFields';
 import { FlowConfigPanel } from './FlowConfigPanel';
 
 const EXPIRE_OPTIONS = [
@@ -13,113 +14,6 @@ const EXPIRE_OPTIONS = [
   { value: 'E', label: '终止流程' },
   { value: 'A', label: '调用 API' },
 ];
-
-interface FieldProps {
-  label: string;
-  value: unknown;
-  placeholder?: string | undefined;
-  textarea?: boolean | undefined;
-  onChange: (value: string) => void;
-}
-
-function Field({ label, value, placeholder, textarea, onChange }: FieldProps) {
-  const stringValue = typeof value === 'string' || typeof value === 'number' ? String(value) : '';
-  const [draftValue, setDraftValue] = React.useState(stringValue);
-  const isComposingRef = React.useRef(false);
-  const lastCommittedValueRef = React.useRef(stringValue);
-
-  React.useEffect(() => {
-    if (stringValue !== lastCommittedValueRef.current && !isComposingRef.current) {
-      setDraftValue(stringValue);
-      lastCommittedValueRef.current = stringValue;
-    }
-  }, [stringValue]);
-
-  React.useEffect(() => {
-    if (isComposingRef.current || draftValue === lastCommittedValueRef.current) {
-      return undefined;
-    }
-    const timer = window.setTimeout(() => {
-      lastCommittedValueRef.current = draftValue;
-      onChange(draftValue);
-    }, 180);
-    return () => window.clearTimeout(timer);
-  }, [draftValue, onChange]);
-
-  const flushDraft = React.useCallback(() => {
-    if (draftValue === lastCommittedValueRef.current) {
-      return;
-    }
-    lastCommittedValueRef.current = draftValue;
-    onChange(draftValue);
-  }, [draftValue, onChange]);
-
-  return (
-    <label className="flow-inspector__field">
-      <span className="flow-inspector__field-label">{label}</span>
-      {textarea ? (
-        <textarea
-          value={draftValue}
-          placeholder={placeholder}
-          className="flow-inspector__textarea"
-          onBlur={flushDraft}
-          onChange={(event) => setDraftValue(event.target.value)}
-          onCompositionStart={() => {
-            isComposingRef.current = true;
-          }}
-          onCompositionEnd={(event) => {
-            isComposingRef.current = false;
-            setDraftValue(event.currentTarget.value);
-          }}
-        />
-      ) : (
-        <input
-          value={draftValue}
-          placeholder={placeholder}
-          className="flow-inspector__input"
-          onBlur={flushDraft}
-          onChange={(event) => setDraftValue(event.target.value)}
-          onCompositionStart={() => {
-            isComposingRef.current = true;
-          }}
-          onCompositionEnd={(event) => {
-            isComposingRef.current = false;
-            setDraftValue(event.currentTarget.value);
-          }}
-        />
-      )}
-    </label>
-  );
-}
-
-function SelectField({
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  label: string;
-  value: unknown;
-  options: Array<{ value: string; label: string }>;
-  onChange: (value: string) => void;
-}) {
-  return (
-    <label className="flow-inspector__field">
-      <span className="flow-inspector__field-label">{label}</span>
-      <select
-        value={typeof value === 'string' ? value : ''}
-        className="flow-inspector__select"
-        onChange={(event) => onChange(event.target.value)}
-      >
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
-      </select>
-    </label>
-  );
-}
 
 function toComponentName(type: string) {
   return `Workflow.${type.slice(0, 1).toUpperCase()}${type.slice(1)}`;

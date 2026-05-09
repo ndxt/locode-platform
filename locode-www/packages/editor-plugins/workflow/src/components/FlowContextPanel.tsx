@@ -19,7 +19,7 @@ interface ColumnConfig {
 interface FieldConfig {
   key: string;
   label: string;
-  type?: 'text' | 'number' | 'select' | undefined;
+  type?: 'text' | 'number' | 'select';
   required?: boolean | undefined;
   options?: Array<{ value: string; label: string }> | undefined;
   placeholder?: string | undefined;
@@ -239,7 +239,7 @@ export function FlowContextPanel({ context }: { context: SidebarTabRenderContext
   } = useFlowHostAdapter(pluginContext);
 
   const [expandedKeys, setExpandedKeys] = useState<Set<FlowContextKey>>(
-    () => new Set(['variables', 'stages']),
+    () => new Set(['variables', 'stages', 'roles', 'organizes']),
   );
   const [editor, setEditor] = useState<EditorState | null>(null);
   const [refreshKeys, setRefreshKeys] = useState<Record<FlowContextKey, number>>({
