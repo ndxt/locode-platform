@@ -25,6 +25,10 @@ import net.locode.platform.system.po.UserUnit;
 import net.locode.platform.system.service.TenantManager;
 import net.locode.platform.system.service.UserInfoManager;
 import net.locode.platform.system.utils.UserInfoUtil;
+import net.locode.platform.framework.logbook.OperationLog;
+import net.locode.platform.framework.logbook.OperationLogCenter;
+import net.locode.platform.framework.logbook.RecordOperationLog;
+import net.locode.platform.framework.common.WebOptUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
@@ -68,7 +72,8 @@ public class UserManagerController extends BaseController {
     @Operation(summary = "修改用户信息（维护接口，只能维护管理员创建的用户")
     @PutMapping("/update")
     @WrapUpResponseBody
-    @CertificateFilter(topUnit = "topUnit", groupRole = ConstValueRepo.GROUP_ROLE_ORGANIZE_ADMIN) //topUnit 必须有供权限判断
+    @CertificateFilter(topUnit = "topUnit", groupRole = ConstValueRepo.GROUP_ROLE_ORGANIZE_ADMIN)
+    @RecordOperationLog(content = "修改用户信息：{userInfo.userName}({userInfo.userCode})", module = "user", method = "update")
     public void updateUserInfo(@RequestBody UserInfo userInfo, String topUnit) {
         if(!SecurityMetadata.isTenantUser(topUnit, userInfo.getUserCode())){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
@@ -87,7 +92,8 @@ public class UserManagerController extends BaseController {
     @Operation(summary = "后台修改用户登录密码", description = "后台管理员修改用户密码")
     @PutMapping("/changeUserPassword")
     @WrapUpResponseBody
-    @CertificateFilter(topUnit = "topUnit", groupRole = ConstValueRepo.GROUP_ROLE_ORGANIZE_ADMIN) // 需要添加数据范围
+    @CertificateFilter(topUnit = "topUnit", groupRole = ConstValueRepo.GROUP_ROLE_ORGANIZE_ADMIN)
+    @RecordOperationLog(content = "重置用户密码：{loginDto.userCode}", module = "user", method = "changePassword")
     public void changeUserPassword(@RequestBody LoginDto loginDto, String topUnit) {
         if(!SecurityMetadata.isTenantUser(topUnit, loginDto.getUserCode())){
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
@@ -107,8 +113,9 @@ public class UserManagerController extends BaseController {
     @Operation(summary = "修改用户状态")
     @PutMapping("/changeStatus")
     @WrapUpResponseBody
-    @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_ORGANIZE_ADMIN, topUnit = "topUnit") // 需要添加数据范围
-    public void changeUserStatus(@RequestBody UserInfo userInfo, String topUnit) { //topUnit 必须有供上面的权限判断
+    @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_ORGANIZE_ADMIN, topUnit = "topUnit")
+    @RecordOperationLog(content = "变更用户状态：{userInfo.userCode}", module = "user", method = "changeStatus")
+    public void changeUserStatus(@RequestBody UserInfo userInfo, String topUnit) {
         //检查用户类别， 检查用户所在的租户
         userInfoManager.changeUserStatus(userInfo.getUserCode(), userInfo.getUserStatus());
     }
@@ -125,7 +132,14 @@ public class UserManagerController extends BaseController {
         userInfo.setCreateTime(DatetimeOpt.currentUtilDate());
         userUnit.setLastUpdator(currentUser.getUserCode());
         userUnit.setLastUpdateTime(DatetimeOpt.currentUtilDate());
-        return userInfoManager.createUser(userInfo, userUnit);
+        UserInfo createdUser = userInfoManager.createUser(userInfo, userUnit);
+        OperationLogCenter.log(OperationLog.create()
+            .module("user").method("create")
+            .user(currentUser.getUserCode())
+            .topUnit(userUnit.getTopUnit())
+            .loginIp(WebOptUtils.getRequestAddr(request))
+            .content("创建用户：" + userInfo.getUserName() + "(" + userInfo.getUserCode() + ")"));
+        return createdUser;
     }
 
     /**
@@ -174,6 +188,7 @@ public class UserManagerController extends BaseController {
     @DeleteMapping(value = "/remove/{topUnit}/{userCode}")
     @WrapUpResponseBody
     @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_TENANT_ADMIN, topUnit = "topUnit")
+    @RecordOperationLog(content = "移出租户用户：{userCode}", module = "user", method = "removeFromTenant")
     public void removeUserFromTenant( @PathVariable String topUnit, @PathVariable String userCode) {
         userInfoManager.deleteUser(topUnit, userCode, true);
     }

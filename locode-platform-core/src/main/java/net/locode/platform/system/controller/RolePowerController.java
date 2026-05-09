@@ -23,6 +23,10 @@ import net.locode.platform.system.po.RoleInfo;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.po.UserRole;
 import net.locode.platform.system.service.RolePowerManager;
+import net.locode.platform.framework.logbook.OperationLog;
+import net.locode.platform.framework.logbook.OperationLogCenter;
+import net.locode.platform.framework.logbook.RecordOperationLog;
+import net.locode.platform.framework.common.WebOptUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
@@ -62,6 +66,7 @@ public class RolePowerController extends BaseController {
     @PostMapping("/role")
     @WrapUpResponseBody
     @Operation(summary = "新增角色")
+    @RecordOperationLog(content = "创建角色：{roleInfo.roleName}", module = "rolePower", method = "create")
     public void saveRole(@RequestBody RoleInfo roleInfo, HttpServletRequest request) {
         if(StringUtils.isBlank(roleInfo.getTopUnit())){
             throw new ObjectException(ResponseData.ERROR_BAD_REQUEST,
@@ -77,6 +82,7 @@ public class RolePowerController extends BaseController {
     @PutMapping("/role")
     @WrapUpResponseBody
     @Operation(summary = "更新角色")
+    @RecordOperationLog(content = "修改角色：{roleInfo.roleName}", module = "rolePower", method = "update")
     public void updateRole(@RequestBody RoleInfo roleInfo, HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         checkUserEditRolePower(roleInfo.getTopUnit(), roleInfo, currentUser);
@@ -93,6 +99,12 @@ public class RolePowerController extends BaseController {
         RoleInfo roleInfo = rolePowerManager.getRoleByCode(roleCode);
         checkUserEditRolePower(roleInfo.getTopUnit(), roleInfo, currentUser);
         rolePowerManager.deleteRole(roleCode);
+        OperationLogCenter.log(OperationLog.create()
+            .module("rolePower").method("delete")
+            .user(currentUser.getUserCode())
+            .topUnit(roleInfo.getTopUnit())
+            .loginIp(WebOptUtils.getRequestAddr(request))
+            .content("删除角色：" + roleInfo.getRoleName() + "(" + roleCode + ")"));
     }
 
     @GetMapping("/role/{roleCode}")
@@ -131,6 +143,7 @@ public class RolePowerController extends BaseController {
     @WrapUpResponseBody
     @Operation(summary = "添加角色权限")
     @CertificateFilter(topUnit = "topUnit")
+    @RecordOperationLog(content = "添加角色权限：{rolePower.roleCode}", module = "rolePower", method = "addPower")
     public void saveRolePower(@RequestBody RolePower rolePower, String topUnit, HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         RoleInfo roleInfo = rolePowerManager.getRoleByCode(rolePower.getRoleCode());
@@ -159,6 +172,12 @@ public class RolePowerController extends BaseController {
         RoleInfo roleInfo = rolePowerManager.getRoleByCode(roleCode);
         checkUserEditRolePower(roleInfo.getTopUnit(), roleInfo, currentUser);
         rolePowerManager.deleteRolePower(roleCode, optApiId);
+        OperationLogCenter.log(OperationLog.create()
+            .module("rolePower").method("deletePower")
+            .user(currentUser.getUserCode())
+            .topUnit(roleInfo.getTopUnit())
+            .loginIp(WebOptUtils.getRequestAddr(request))
+            .content("删除角色权限：" + roleCode));
     }
 
     @GetMapping("/rolePower/{roleCode}")
@@ -196,6 +215,7 @@ public class RolePowerController extends BaseController {
     @WrapUpResponseBody
     @Operation(summary = "添加用户角色")
     @CertificateFilter(topUnit = "userRole.topUnit", groupRole = ConstValueRepo.GROUP_ROLE_ORGANIZE_ADMIN)
+    @RecordOperationLog(content = "添加用户角色：{userRole.userCode}", module = "rolePower", method = "addUserRole")
     public void saveUserRole(@RequestBody UserRole userRole, HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         userRole.setCreator(currentUser.getUserCode());
@@ -211,6 +231,12 @@ public class RolePowerController extends BaseController {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         SecurityMetadata.assertOrganizeAdmin(userRole.getTopUnit(), currentUser.getUserCode());
         rolePowerManager.deleteUserRole(userCode, roleCode);
+        OperationLogCenter.log(OperationLog.create()
+            .module("rolePower").method("deleteUserRole")
+            .user(currentUser.getUserCode())
+            .topUnit(userRole.getTopUnit())
+            .loginIp(WebOptUtils.getRequestAddr(request))
+            .content("删除用户角色：" + userCode + " - " + roleCode));
     }
 
     @GetMapping("/userRole/{userCode}")

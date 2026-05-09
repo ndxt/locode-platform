@@ -9,8 +9,12 @@ import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.PageQueryResult;
+import net.locode.platform.framework.common.WebOptUtils;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
+import net.locode.platform.framework.logbook.OperationLog;
+import net.locode.platform.framework.logbook.OperationLogCenter;
+import net.locode.platform.framework.logbook.RecordOperationLog;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.im.po.ImGroup;
 import net.locode.platform.im.po.ImGroupMember;
@@ -36,6 +40,7 @@ public class ImGroupController extends BaseController {
     @PostMapping
     @WrapUpResponseBody
     @CertificateFilter(topUnit = "group.topUnit")
+    @RecordOperationLog(content = "创建群组：{group.groupName}", module = "im", method = "create")
     public ImGroup createGroup( @RequestBody ImGroup group, HttpServletRequest request) {
         String currentUser = SessionDataUtils.getSessionUserCode(request);
         group.setCreator(currentUser);
@@ -50,6 +55,7 @@ public class ImGroupController extends BaseController {
     @PutMapping("/{groupId}")
     @WrapUpResponseBody
     @CertificateFilter(topUnit = "group.topUnit")
+    @RecordOperationLog(content = "修改群组：{groupId}", module = "im", method = "update")
     public void updateGroup(@PathVariable String groupId, @RequestBody ImGroup group, HttpServletRequest request) {
         String currentUser = SessionDataUtils.getSessionUserCode(request);
 
@@ -69,6 +75,11 @@ public class ImGroupController extends BaseController {
     @CertificateFilter
     public void deleteGroup(@PathVariable String groupId, HttpServletRequest request) {
         String currentUser = SessionDataUtils.getSessionUserCode(request);
+        OperationLogCenter.log(OperationLog.create()
+            .module("im").method("delete")
+            .user(currentUser)
+            .loginIp(WebOptUtils.getRequestAddr(request))
+            .content("删除群组：" + groupId));
         imGroupManager.deleteGroup(groupId, currentUser);
     }
 
@@ -112,6 +123,7 @@ public class ImGroupController extends BaseController {
     @PostMapping("/{groupId}/members")
     @WrapUpResponseBody
     @CertificateFilter
+    @RecordOperationLog(content = "添加群成员：{groupId}", module = "im", method = "addMember")
     public ImGroupMember addGroupMember(@PathVariable String groupId, @RequestBody JSONObject requestBody,
                                        HttpServletRequest request) {
         String currentUser = SessionDataUtils.getSessionUserCode(request);
@@ -148,8 +160,13 @@ public class ImGroupController extends BaseController {
     @WrapUpResponseBody
     @CertificateFilter
     public void removeGroupMember(@PathVariable String groupId, @PathVariable String userCode,
-                                 HttpServletRequest request) {
+                                  HttpServletRequest request) {
         String currentUser = SessionDataUtils.getSessionUserCode(request);
+        OperationLogCenter.log(OperationLog.create()
+            .module("im").method("removeMember")
+            .user(currentUser)
+            .loginIp(WebOptUtils.getRequestAddr(request))
+            .content("移除群成员：" + userCode + "，群组：" + groupId));
         imGroupManager.removeGroupMember(groupId, userCode, currentUser);
     }
 

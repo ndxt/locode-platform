@@ -14,7 +14,11 @@ import net.locode.platform.dde.po.OptDataScope;
 import net.locode.platform.dde.service.OptDataScopeManager;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.I18nSupport;
+import net.locode.platform.framework.common.WebOptUtils;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
+import net.locode.platform.framework.logbook.OperationLog;
+import net.locode.platform.framework.logbook.OperationLogCenter;
+import net.locode.platform.framework.logbook.RecordOperationLog;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.po.UserInfo;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -53,6 +57,7 @@ public class OptScopeController extends DoApiController {
     @Operation(summary = "新增数据权限范围", description = "创建新的数据权限范围")
     @PostMapping
     @WrapUpResponseBody
+    @RecordOperationLog(content = "创建数据权限范围：{optDataScope.optScopeCode}", module = "dataScope", method = "create")
     public OptDataScope createOptDataScope(
             @Parameter(description = "数据权限范围信息", required = true) @RequestBody OptDataScope optDataScope,
             HttpServletRequest request) {
@@ -65,6 +70,7 @@ public class OptScopeController extends DoApiController {
     @Operation(summary = "修改数据权限范围", description = "更新已有的数据权限范围")
     @PutMapping
     @WrapUpResponseBody
+    @RecordOperationLog(content = "修改数据权限范围：{optDataScope.optScopeCode}", module = "dataScope", method = "update")
     public OptDataScope updateOptDataScope(
             @Parameter(description = "数据权限范围信息", required = true) @RequestBody OptDataScope optDataScope,
             HttpServletRequest request) {
@@ -84,6 +90,11 @@ public class OptScopeController extends DoApiController {
         OptDataScope optDataScope = optDataScopeManager.getOptDataScope(optScopeCode);
         checkOptModulePower(optDataScope.getModuleId(), currentUser);
         optDataScopeManager.deleteOptDataScope(optScopeCode);
+        OperationLogCenter.log(OperationLog.create()
+            .module("dataScope").method("delete")
+            .user(currentUser.getUserCode())
+            .loginIp(WebOptUtils.getRequestAddr(request))
+            .content("删除数据权限范围：" + optScopeCode));
     }
 
     @Operation(summary = "按模块查询数据权限范围", description = "根据模块ID查询数据权限范围列表")

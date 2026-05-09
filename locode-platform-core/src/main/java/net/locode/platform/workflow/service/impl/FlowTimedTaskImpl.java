@@ -82,7 +82,7 @@ public class FlowTimedTaskImpl {
                         nodeInfo.getNodeName() + "(" + nodeInst.getNodeInstId() + ") 节点超时预警，请尽快处理。";
                 NoticeMessage noticeMessage = NoticeMessage.create().topUnit(flowInst.getTopUnit()).subject("节点预报警提示")
                         .content(message)
-                        .module("WF_WARNING").method("NOTIFY").tag(String.valueOf(nodeInst.getNodeInstId()));
+                        .module("workflow").method("warning").tag(String.valueOf(nodeInst.getNodeInstId()));
 
                 notificationCenter.sendMessage("system", nodeInst.getUserCode(), noticeMessage);
 
@@ -127,7 +127,7 @@ public class FlowTimedTaskImpl {
 
                         NoticeMessage noticeMessage = NoticeMessage.create().topUnit(flowInst.getTopUnit()).subject("流程阶段预报警提示")
                                 .content(message + "请尽快处理和您相关业务（" + nodeInst.getNodeInstId() + ")")
-                                .module("WF_WARNING").method("NOTIFY").tag(String.valueOf(nodeInst.getNodeInstId()));
+                                .module("workflow").method("warning").tag(String.valueOf(nodeInst.getNodeInstId()));
 
                         notificationCenter.sendMessage("system", nodeInst.getUserCode(), noticeMessage);
                         users.add(nodeInst.getUserCode());
@@ -172,7 +172,7 @@ public class FlowTimedTaskImpl {
 
                         NoticeMessage noticeMessage = NoticeMessage.create().topUnit(flowInst.getTopUnit()).subject("流程预报警提示")
                                 .content(message + "请尽快处理和您相关业务（" + nodeInst.getNodeInstId()+ ")")
-                                .module("WF_WARNING").method("NOTIFY").tag(String.valueOf(nodeInst.getNodeInstId()));
+                                .module("workflow").method("warning").tag(String.valueOf(nodeInst.getNodeInstId()));
 
                         notificationCenter.sendMessage("system", nodeInst.getUserCode(), noticeMessage);
                         users.add(nodeInst.getUserCode());

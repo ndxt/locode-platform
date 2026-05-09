@@ -13,8 +13,12 @@ import net.locode.platform.file.service.FileManager;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
+import net.locode.platform.framework.common.WebOptUtils;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
+import net.locode.platform.framework.logbook.OperationLog;
+import net.locode.platform.framework.logbook.OperationLogCenter;
+import net.locode.platform.framework.logbook.RecordOperationLog;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
@@ -40,6 +44,7 @@ public class FileController extends BaseController {
     @Operation(summary = "创建文件库")
     @PostMapping("/library")
     @WrapUpResponseBody
+    @RecordOperationLog(content = "创建文件库：{fileLibraryInfo.libraryName}", module = "file", method = "create")
     public FileLibraryInfo createFileLibrary(
             @Parameter(description = "文件库信息", required = true) @RequestBody FileLibraryInfo fileLibraryInfo,
             HttpServletRequest request) {
@@ -65,6 +70,7 @@ public class FileController extends BaseController {
     @Operation(summary = "修改文件库")
     @PutMapping("/library")
     @WrapUpResponseBody
+    @RecordOperationLog(content = "修改文件库：{fileLibraryInfo.libraryName}", module = "file", method = "update")
     public FileLibraryInfo updateFileLibrary(
             @Parameter(description = "文件库信息", required = true) @RequestBody FileLibraryInfo fileLibraryInfo,
             HttpServletRequest request) {
@@ -110,6 +116,12 @@ public class FileController extends BaseController {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         SecurityMetadata.assertTenantAdmin(fileLibraryInfo.getTopUnit(), currentUser.getUserCode());
         fileManager.deleteFileLibrary(libraryId);
+        OperationLogCenter.log(OperationLog.create()
+            .module("file").method("delete")
+            .user(currentUser.getUserCode())
+            .topUnit(fileLibraryInfo.getTopUnit())
+            .loginIp(WebOptUtils.getRequestAddr(request))
+            .content("删除文件库：" + fileLibraryInfo.getLibraryName() + "(" + libraryId + ")"));
         return ResponseData.makeSuccessResponse();
     }
 
@@ -145,6 +157,7 @@ public class FileController extends BaseController {
     @Operation(summary = "新增文件夹")
     @PostMapping("/folder")
     @WrapUpResponseBody
+    @RecordOperationLog(content = "创建文件夹：{fileFolderInfo.folderName}", module = "file", method = "create")
     public FileFolderInfo createFileFolder(
             @Parameter(description = "文件夹信息", required = true) @RequestBody FileFolderInfo fileFolderInfo,
             HttpServletRequest request) {
@@ -181,6 +194,7 @@ public class FileController extends BaseController {
     @Operation(summary = "修改文件夹")
     @PutMapping("/folder")
     @WrapUpResponseBody
+    @RecordOperationLog(content = "修改文件夹：{fileFolderInfo.folderName}", module = "file", method = "update")
     public FileFolderInfo updateFileFolder(
             @Parameter(description = "文件夹信息", required = true) @RequestBody FileFolderInfo fileFolderInfo,
             HttpServletRequest request) {
@@ -227,6 +241,11 @@ public class FileController extends BaseController {
             throw new ObjectException(ResponseData.ERROR_FORBIDDEN, I18nSupport.getMessage("error.403.file_folder_delete_denied"));
         }
         fileManager.deleteFileFolder(folderId);
+        OperationLogCenter.log(OperationLog.create()
+            .module("file").method("delete")
+            .user(currentUser.getUserCode())
+            .loginIp(WebOptUtils.getRequestAddr(request))
+            .content("删除文件夹：" + folderInfo.getFolderName() + "(" + folderId + ")"));
         return ResponseData.makeSuccessResponse();
     }
 
@@ -282,6 +301,7 @@ public class FileController extends BaseController {
     @Operation(summary = "修改文件信息")
     @PutMapping("/file")
     @WrapUpResponseBody
+    @RecordOperationLog(content = "修改文件信息", module = "file", method = "update")
     public FileInfo updateFileInfo(
             @Parameter(description = "文件信息", required = true) @RequestBody FileInfo fileInfo,
             HttpServletRequest request) {
@@ -363,6 +383,11 @@ public class FileController extends BaseController {
             throw new ObjectException(ResponseData.ERROR_FORBIDDEN, I18nSupport.getMessage("error.403.file_delete_denied"));
         }
         fileManager.deleteFile(fileId);
+        OperationLogCenter.log(OperationLog.create()
+            .module("file").method("delete")
+            .user(currentUser.getUserCode())
+            .loginIp(WebOptUtils.getRequestAddr(request))
+            .content("删除文件：" + fileInfo.getFileName() + "(" + fileId + ")"));
         return ResponseData.makeSuccessResponse();
     }
 }

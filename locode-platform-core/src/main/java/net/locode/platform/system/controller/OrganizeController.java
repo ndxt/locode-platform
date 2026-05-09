@@ -23,6 +23,10 @@ import net.locode.platform.system.po.UnitInfo;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.po.UserUnit;
 import net.locode.platform.system.service.OrganizeManager;
+import net.locode.platform.framework.logbook.OperationLog;
+import net.locode.platform.framework.logbook.OperationLogCenter;
+import net.locode.platform.framework.logbook.RecordOperationLog;
+import net.locode.platform.framework.common.WebOptUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
@@ -50,6 +54,7 @@ public class OrganizeController extends BaseController {
     @WrapUpResponseBody
     @Operation(summary = "新建机构")
     @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_ORGANIZE_ADMIN, topUnit = "unitInfo.topUnit")
+    @RecordOperationLog(content = "创建机构：{unitInfo.unitName}", module = "organize", method = "create")
     public void saveUnit(@RequestBody UnitInfo unitInfo, HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         unitInfo.setCreator(currentUser.getUserCode());
@@ -61,6 +66,7 @@ public class OrganizeController extends BaseController {
     @WrapUpResponseBody
     @Operation(summary = "修改机构")
     @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_ORGANIZE_ADMIN, topUnit = "unitInfo.topUnit")
+    @RecordOperationLog(content = "修改机构：{unitInfo.unitName}", module = "organize", method = "update")
     public void updateUnit(@RequestBody UnitInfo unitInfo, HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         unitInfo.setLastUpdator(currentUser.getUserCode());
@@ -74,8 +80,13 @@ public class OrganizeController extends BaseController {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         UnitInfo unitInfo = organizeManager.getUnitByCode(unitCode);
         SecurityMetadata.assertOrganizeAdmin(unitInfo.getTopUnit(), currentUser.getUserCode());
-        // 需要验证权限
         organizeManager.deleteUnit(unitCode);
+        OperationLogCenter.log(OperationLog.create()
+            .module("organize").method("delete")
+            .user(currentUser.getUserCode())
+            .topUnit(unitInfo.getTopUnit())
+            .loginIp(WebOptUtils.getRequestAddr(request))
+            .content("删除机构：" + unitCode));
     }
 
     @GetMapping("/unit/{unitCode}")
@@ -155,6 +166,7 @@ public class OrganizeController extends BaseController {
     @WrapUpResponseBody
     @Operation(summary = "添加用户机构关系")
     @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_ORGANIZE_ADMIN, topUnit = "userUnit.topUnit")
+    @RecordOperationLog(content = "添加用户机构关系：{userUnit.userCode}", module = "organize", method = "addUserUnit")
     public void saveUserUnit(@RequestBody UserUnit userUnit, HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         userUnit.setLastUpdator(currentUser.getUserCode());
@@ -165,6 +177,7 @@ public class OrganizeController extends BaseController {
     @WrapUpResponseBody
     @Operation(summary = "修改用户机构关系")
     @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_ORGANIZE_ADMIN, topUnit = "userUnit.topUnit")
+    @RecordOperationLog(content = "修改用户机构关系：{userUnit.userCode}", module = "organize", method = "updateUserUnit")
     public void updateUserUnit(@RequestBody UserUnit userUnit, HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         userUnit.setLastUpdator(currentUser.getUserCode());
@@ -176,10 +189,15 @@ public class OrganizeController extends BaseController {
     @Operation(summary = "删除用户机构关系")
     public void deleteUserUnit(@PathVariable String userUnitId, HttpServletRequest request) {
         UserUnit userUnit = organizeManager.getUserUnit(userUnitId);
-        // 需要验证权限
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         SecurityMetadata.assertOrganizeAdmin(userUnit.getTopUnit(), currentUser.getUserCode());
         organizeManager.deleteUserUnit(userUnitId);
+        OperationLogCenter.log(OperationLog.create()
+            .module("organize").method("deleteUserUnit")
+            .user(currentUser.getUserCode())
+            .topUnit(userUnit.getTopUnit())
+            .loginIp(WebOptUtils.getRequestAddr(request))
+            .content("删除用户机构关系：" + userUnit.getUserCode()));
     }
 
     @GetMapping("/userUnits/{topUnit}/{userCode}")
@@ -228,6 +246,7 @@ public class OrganizeController extends BaseController {
     @WrapUpResponseBody
     @Operation(summary = "邀请用户加入租户", description = "租户管理员邀请用户加入租户")
     @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_ORGANIZE_ADMIN, topUnit = "tenantMemberApply.topUnit")
+    @RecordOperationLog(content = "邀请用户加入租户：{tenantMemberApply.userCode}", module = "organize", method = "inviteUser")
     public void inviteUserJoinTenant(
             @RequestBody TenantMemberApply tenantMemberApply) {
         if(StringUtils.isBlank(tenantMemberApply.getUserCode())){
@@ -241,6 +260,7 @@ public class OrganizeController extends BaseController {
     @WrapUpResponseBody
     @Operation(summary = "取消邀请", description = "租户管理员取消对用户的邀请")
     @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_ORGANIZE_ADMIN, topUnit = "tenantMemberApply.topUnit")
+    @RecordOperationLog(content = "取消邀请用户：{tenantMemberApply.userCode}", module = "organize", method = "cancelInvite")
     public void cancelInviteUserJoinTenant(@RequestBody TenantMemberApply tenantMemberApply) {
         organizeManager.cancelInviteUserJoinTenant(tenantMemberApply);
     }
@@ -249,6 +269,7 @@ public class OrganizeController extends BaseController {
     @WrapUpResponseBody
     @Operation(summary = "接受用户加入申请", description = "租户管理员接受用户的加入申请")
     @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_ORGANIZE_ADMIN, topUnit = "tenantMemberApply.topUnit")
+    @RecordOperationLog(content = "接受用户加入申请：{tenantMemberApply.userCode}", module = "organize", method = "acceptApply")
     public void acceptUserApplyJoinTenant(@RequestBody TenantMemberApply tenantMemberApply) {
         organizeManager.acceptUserApplyJoinTenant(tenantMemberApply);
     }
@@ -257,6 +278,7 @@ public class OrganizeController extends BaseController {
     @WrapUpResponseBody
     @Operation(summary = "拒绝用户加入申请", description = "租户管理员拒绝用户的加入申请")
     @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_ORGANIZE_ADMIN, topUnit = "tenantMemberApply.topUnit")
+    @RecordOperationLog(content = "拒绝用户加入申请：{tenantMemberApply.userCode}", module = "organize", method = "rejectApply")
     public void rejectUserApplyJoinTenant(@RequestBody TenantMemberApply tenantMemberApply) {
         tenantMemberApply.setApplyState("R");
         organizeManager.rejectUserApplyJoinTenant(tenantMemberApply);

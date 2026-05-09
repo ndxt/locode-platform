@@ -34,6 +34,8 @@ import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.dto.LoginDto;
 import net.locode.platform.system.dto.VerifyCodeDto;
+import net.locode.platform.framework.logbook.OperationLog;
+import net.locode.platform.framework.logbook.OperationLogCenter;
 import net.locode.platform.system.po.LoginInfo;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.service.CodeVerifyManager;
@@ -172,6 +174,11 @@ public class AuthController extends BaseController {
         loginInfo.setUsername(SecurityOptUtils.decodeSecurityString(loginInfo.getUsername()));
         loginInfo.setPassword(SecurityOptUtils.decodeSecurityString(loginInfo.getPassword()));
         UserInfo userInfo = userAuthManager.userLogin(loginInfo, request);
+        OperationLogCenter.log(OperationLog.create()
+            .module("auth").method("login")
+            .user(userInfo.getUserCode())
+            .loginIp(WebOptUtils.getRequestAddr(request))
+            .content("用户登录：" + userInfo.getUserName() + "(" + userInfo.getUserCode() + ")"));
         return UserInfoUtil.toJsonWithoutSensitive(userInfo);
     }
 
@@ -192,8 +199,17 @@ public class AuthController extends BaseController {
     @WrapUpResponseBody
     public void logout(HttpServletRequest request) {
         LoginInfo loginInfo = SessionDataUtils.getSessionLoginInfo(request);
+        UserInfo userInfo = SessionDataUtils.getSessionUser(request);
         if(loginInfo != null) {
             userAuthManager.userLogout(loginInfo);
+        }
+        if(userInfo != null) {
+            OperationLogCenter.log(OperationLog.create()
+                .module("auth").method("logout")
+                .user(userInfo.getUserCode())
+                .topUnit(loginInfo != null ? loginInfo.getTopUnit() : null)
+                .loginIp(WebOptUtils.getRequestAddr(request))
+                .content("用户登出：" + userInfo.getUserName() + "(" + userInfo.getUserCode() + ")"));
         }
         SessionDataUtils.clearSessionData(request);
     }

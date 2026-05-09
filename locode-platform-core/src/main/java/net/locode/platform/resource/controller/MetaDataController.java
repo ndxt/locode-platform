@@ -18,6 +18,7 @@ import net.locode.platform.framework.common.WebOptUtils;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
 import net.locode.platform.framework.dictionary.CodeRepositoryUtil;
+import net.locode.platform.framework.logbook.RecordOperationLog;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.resource.po.DataService;
 import net.locode.platform.resource.po.MetaColumn;
@@ -174,6 +175,7 @@ public class MetaDataController extends BaseController {
                     "- tableNames (String[]): 要同步的表名数组，必填")
     @PostMapping("/syncTables")
     @WrapUpResponseBody
+    @RecordOperationLog(content = "同步数据库表结构", module = "metadata", method = "syncTables")
     public void syncTablesMateData(@RequestBody JSONObject tablesDesc, HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         String databaseId = tablesDesc.getString("databaseId");
@@ -188,6 +190,7 @@ public class MetaDataController extends BaseController {
     @Operation(summary = "反向工程接口，反向工程数据库中所有的表")
     @PostMapping("/syncDatabase/{databaseId}")
     @WrapUpResponseBody
+    @RecordOperationLog(content = "反向工程同步数据库：{databaseId}", module = "metadata", method = "syncDatabase")
     public void syncDatabaseMateData(
             @Parameter(description = "数据库ID", required = true) @PathVariable String databaseId,
             HttpServletRequest request) {
@@ -271,6 +274,7 @@ public class MetaDataController extends BaseController {
     @Operation(summary = "修改表元数据")
     @PutMapping("/table/{tableId}")
     @WrapUpResponseBody
+    @RecordOperationLog(content = "修改表元数据：{tableId}", module = "metadata", method = "update")
     public void updateMetaTable(
             @Parameter(description = "表ID", required = true) @PathVariable String tableId,
             @RequestBody MetaTable metaTable,
@@ -286,6 +290,7 @@ public class MetaDataController extends BaseController {
     @Operation(summary = "修改列元数据")
     @PutMapping("/column/{tableId}/{columnCode}")
     @WrapUpResponseBody
+    @RecordOperationLog(content = "修改列元数据：{tableId}.{columnCode}", module = "metadata", method = "update")
     public void updateMetaColumns(
             @Parameter(description = "表ID", required = true) @PathVariable String tableId,
             @Parameter(description = "字段名", required = true) @PathVariable String columnCode,
@@ -318,6 +323,7 @@ public class MetaDataController extends BaseController {
     @Operation(summary = "新建关联关系元数据")
     @PostMapping("/relation")
     @WrapUpResponseBody
+    @RecordOperationLog(content = "创建关联关系", module = "metadata", method = "create")
     public void createTableRelation(
             @RequestBody MetaRelation metaRelation,
             HttpServletRequest request) {
@@ -329,6 +335,7 @@ public class MetaDataController extends BaseController {
     @Operation(summary = "更新关联关系元数据, 更新子表")
     @PutMapping("/relation")
     @WrapUpResponseBody
+    @RecordOperationLog(content = "更新关联关系", module = "metadata", method = "update")
     public void updateTableRelation(
             @RequestBody MetaRelation metaRelation,
             HttpServletRequest request) {
@@ -340,6 +347,7 @@ public class MetaDataController extends BaseController {
     @Operation(summary = "删除关联关系元数据, 删除子表")
     @DeleteMapping("/relation/{relationId}")
     @WrapUpResponseBody
+    @RecordOperationLog(content = "删除关联关系：{relationId}", module = "metadata", method = "delete")
     public void deleteTableRelation(
             @Parameter(description = "关联关系ID", required = true) @PathVariable String relationId,
             HttpServletRequest request) {

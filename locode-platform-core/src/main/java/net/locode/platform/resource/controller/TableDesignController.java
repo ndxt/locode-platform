@@ -19,9 +19,13 @@ import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.PageQueryResult;
 import net.locode.platform.framework.common.ResponseData;
+import net.locode.platform.framework.common.WebOptUtils;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
+import net.locode.platform.framework.logbook.OperationLog;
+import net.locode.platform.framework.logbook.OperationLogCenter;
+import net.locode.platform.framework.logbook.RecordOperationLog;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.resource.po.TableStruct;
 import net.locode.platform.resource.service.TableStructManager;
@@ -106,12 +110,18 @@ public class TableDesignController extends BaseController {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         applicationResourcesManager.assertResourcePower(tableStruct.getServiceId(), currentUser.getUserCode());
         tableStructManager.deleteTableStruct(tableId);
+        OperationLogCenter.log(OperationLog.create()
+            .module("tableDesign").method("delete")
+            .user(currentUser.getUserCode())
+            .loginIp(WebOptUtils.getRequestAddr(request))
+            .content("删除数据表：" + tableStruct.getTableName() + "(" + tableId + ")"));
         return ResponseData.makeSuccessResponse();
     }
 
     @Operation(summary = "新建表结构数据")
     @PostMapping
     @WrapUpResponseBody
+    @RecordOperationLog(content = "创建数据表：{tableStruct.tableName}", module = "tableDesign", method = "create")
     public TableStruct saveTableStruct(
             @Parameter(description = "表结构信息", required = true) @RequestBody TableStruct tableStruct,
             HttpServletRequest request) {
@@ -126,6 +136,7 @@ public class TableDesignController extends BaseController {
     @Operation(summary = "根据视图SQL更新字段")
     @PostMapping("/updateViewSql")
     @WrapUpResponseBody
+    @RecordOperationLog(content = "更新视图SQL：{tableStruct.tableName}", module = "tableDesign", method = "update")
     public TableStruct updateViewSql(
             @Parameter(description = "表结构信息", required = true) @RequestBody TableStruct tableStruct,
             HttpServletRequest request) {
@@ -137,6 +148,7 @@ public class TableDesignController extends BaseController {
     @Operation(summary = "修改表结构数据")
     @PutMapping
     @WrapUpResponseBody
+    @RecordOperationLog(content = "修改数据表：{tableStruct.tableName}", module = "tableDesign", method = "update")
     public ResponseData updateTableStruct(
             @Parameter(description = "表结构信息", required = true) @RequestBody TableStruct tableStruct,
             HttpServletRequest request) {
@@ -151,6 +163,7 @@ public class TableDesignController extends BaseController {
     @Operation(summary = "根据创建表SQL导入字段")
     @PostMapping("/updateFromSql")
     @WrapUpResponseBody
+    @RecordOperationLog(content = "根据SQL导入字段：{tableStruct.tableName}", module = "tableDesign", method = "update")
     public TableStruct updateFromSql(
             @Parameter(description = "表结构信息", required = true) @RequestBody TableStruct tableStruct,
             HttpServletRequest request) {
@@ -189,6 +202,11 @@ public class TableDesignController extends BaseController {
                     getI18nMessage("error.604.object_not_found", request, "TableStruct", tableId));
         }
         applicationResourcesManager.assertResourcePower(tableStruct.getServiceId(), currentUser.getUserCode());
+        OperationLogCenter.log(OperationLog.create()
+            .module("tableDesign").method("publish")
+            .user(currentUser.getUserCode())
+            .loginIp(WebOptUtils.getRequestAddr(request))
+            .content("发布表结构：" + tableStruct.getTableName() + "(" + tableId + ")"));
         return tableStructManager.publishTable(tableStruct, currentUser);
     }
 
@@ -210,6 +228,12 @@ public class TableDesignController extends BaseController {
                 I18nSupport.getMessage("error.604.application_not_found"));
         }
         SecurityMetadata.assertAdminOrDeveloper(applicationInfo.getTopUnit(), moduleInfo.getApplicationId(), currentUser.getUserCode());
+        OperationLogCenter.log(OperationLog.create()
+            .module("tableDesign").method("publish")
+            .user(currentUser.getUserCode())
+            .topUnit(applicationInfo.getTopUnit())
+            .loginIp(WebOptUtils.getRequestAddr(request))
+            .content("发布模块表结构：" + moduleInfo.getModuleName()));
         return tableStructManager.publishModuleTables(moduleInfo, currentUser);
     }
 
@@ -221,6 +245,11 @@ public class TableDesignController extends BaseController {
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         applicationResourcesManager.assertResourcePower(databaseId, currentUser.getUserCode());
+        OperationLogCenter.log(OperationLog.create()
+            .module("tableDesign").method("publish")
+            .user(currentUser.getUserCode())
+            .loginIp(WebOptUtils.getRequestAddr(request))
+            .content("发布数据库表结构：" + databaseId));
         return tableStructManager.publishDatabaseTables(databaseId, currentUser);
     }
 }

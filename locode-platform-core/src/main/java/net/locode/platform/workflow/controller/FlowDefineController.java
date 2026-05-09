@@ -18,9 +18,13 @@ import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.PageQueryResult;
 import net.locode.platform.framework.common.ResponseData;
+import net.locode.platform.framework.common.WebOptUtils;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
+import net.locode.platform.framework.logbook.OperationLog;
+import net.locode.platform.framework.logbook.OperationLogCenter;
+import net.locode.platform.framework.logbook.RecordOperationLog;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.workflow.po.FlowInfo;
@@ -113,8 +117,7 @@ public class FlowDefineController extends BaseController {
     @Operation(summary = "新增流程定义")
     @PostMapping
     @WrapUpResponseBody
-    /*@CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_PROJECT_DEVELOP,
-            topUnit = "flowInfo.topUnit", projectId = "flowInfo.applicationId")*/
+    @RecordOperationLog(content = "创建流程定义：{flowInfo.flowName}", module = "workflow", method = "create")
     public ResponseData createFlowDefine(@RequestBody FlowInfo flowInfo, HttpServletRequest request) {
         if (StringUtils.isNotBlank(flowInfo.getModuleId())) {
             ModuleInfo moduleInfo = FlowOptAuthUtil.assertModule(
@@ -140,6 +143,7 @@ public class FlowDefineController extends BaseController {
     @WrapUpResponseBody
     @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_PROJECT_DEVELOP,
             topUnit = "flowInfo.topUnit", projectId = "flowInfo.applicationId")
+    @RecordOperationLog(content = "修改流程定义：{flowCode}", module = "workflow", method = "update")
     public ResponseData updateFlowDefine(
             @PathVariable String flowCode, @RequestBody FlowInfo flowInfo, HttpServletRequest request) {
         FlowInfo dbFlow = FlowOptAuthUtil.assertFlow(flowDefine, flowCode, request, true, null);
@@ -181,14 +185,21 @@ public class FlowDefineController extends BaseController {
     @PostMapping("/publish/{flowCode}")
     @WrapUpResponseBody
     public ResponseData publishFlow(@PathVariable String flowCode, HttpServletRequest request) {
-        FlowOptAuthUtil.assertFlow(flowDefine, flowCode, request, true, null);
+        FlowInfo flowInfo = FlowOptAuthUtil.assertFlow(flowDefine, flowCode, request, true, null);
         int version = flowDefine.publishFlowDef(flowCode);
+        OperationLogCenter.log(OperationLog.create()
+            .module("workflow").method("publish")
+            .user(SessionDataUtils.assertGetSessionUser(request).getUserCode())
+            .topUnit(flowInfo.getTopUnit())
+            .loginIp(WebOptUtils.getRequestAddr(request))
+            .content("发布流程定义：" + flowInfo.getFlowName() + "(" + flowCode + ") v" + version));
         return ResponseData.makeResponseData(version);
     }
 
     @Operation(summary = "禁用流程")
     @PutMapping("/disable/{flowCode}")
     @WrapUpResponseBody
+    @RecordOperationLog(content = "禁用流程：{flowCode}", module = "workflow", method = "changeState")
     public ResponseData disableFlow(@PathVariable String flowCode, HttpServletRequest request) {
         FlowOptAuthUtil.assertFlow(flowDefine, flowCode, request, true, null);
         flowDefine.disableFlow(flowCode);
@@ -198,6 +209,7 @@ public class FlowDefineController extends BaseController {
     @Operation(summary = "启用流程")
     @PutMapping("/enable/{flowCode}")
     @WrapUpResponseBody
+    @RecordOperationLog(content = "启用流程：{flowCode}", module = "workflow", method = "changeState")
     public ResponseData enableFlow(@PathVariable String flowCode, HttpServletRequest request) {
         FlowOptAuthUtil.assertFlow(flowDefine, flowCode, request, true, null);
         flowDefine.enableFlow(flowCode);
@@ -224,6 +236,7 @@ public class FlowDefineController extends BaseController {
     @Operation(summary = "移入回收站")
     @PutMapping("/recycle/{flowCode}")
     @WrapUpResponseBody
+    @RecordOperationLog(content = "移动流程到回收站：{flowCode}", module = "workflow", method = "delete")
     public ResponseData moveToRecycleBin(@PathVariable String flowCode, HttpServletRequest request) {
         FlowOptAuthUtil.assertFlow(flowDefine, flowCode, request, true, null);
         flowDefine.moveToRecycleBin(flowCode);
@@ -233,6 +246,7 @@ public class FlowDefineController extends BaseController {
     @Operation(summary = "恢复流程")
     @PutMapping("/recover/{flowCode}")
     @WrapUpResponseBody
+    @RecordOperationLog(content = "从回收站恢复流程：{flowCode}", module = "workflow", method = "update")
     public ResponseData recoverFromRecycleBin(@PathVariable String flowCode, HttpServletRequest request) {
         FlowOptAuthUtil.assertFlow(flowDefine, flowCode, request, true, null);
         flowDefine.recoverFromRecycleBin(flowCode);
@@ -242,6 +256,7 @@ public class FlowDefineController extends BaseController {
     @Operation(summary = "清空回收站")
     @DeleteMapping("/recycle")
     @WrapUpResponseBody
+    @RecordOperationLog(content = "清空流程回收站", module = "workflow", method = "delete")
     public ResponseData deleteFromRecycleBin(@RequestBody JSONObject params, HttpServletRequest request) {
         String applicationId = params.getString("applicationId");
         FlowOptAuthUtil.assertApplication(applicationManager, applicationId, request, true);
@@ -254,6 +269,7 @@ public class FlowDefineController extends BaseController {
     @Operation(summary = "复制流程")
     @PostMapping("/copy")
     @WrapUpResponseBody
+    @RecordOperationLog(content = "复制流程：{flowCode}", module = "workflow", method = "create")
     public ResponseData copyWorkFlow(@RequestBody JSONObject params, HttpServletRequest request) {
         String flowCode = params.getString("flowCode");
         FlowOptAuthUtil.assertFlow(flowDefine, flowCode, request, true, null);

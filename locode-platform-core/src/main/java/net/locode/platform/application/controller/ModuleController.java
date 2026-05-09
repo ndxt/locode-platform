@@ -17,6 +17,10 @@ import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.po.UserInfo;
+import net.locode.platform.framework.logbook.OperationLog;
+import net.locode.platform.framework.logbook.OperationLogCenter;
+import net.locode.platform.framework.logbook.RecordOperationLog;
+import net.locode.platform.framework.common.WebOptUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
@@ -63,6 +67,7 @@ public class ModuleController extends BaseController {
     @Operation(summary = "新建模块", description = "创建模块基础信息")
     @PostMapping
     @WrapUpResponseBody
+    @RecordOperationLog(content = "创建模块：{moduleInfo.moduleName}", module = "appModule", method = "create")
     public ModuleInfo createModule(
             @Parameter(description = "模块信息") @RequestBody ModuleInfo moduleInfo,
             HttpServletRequest request) {
@@ -83,6 +88,11 @@ public class ModuleController extends BaseController {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         ModuleInfo moduleInfo = checkModuleAndPower(moduleId, currentUser, true);
         moduleManager.deleteModule(moduleInfo);
+        OperationLogCenter.log(OperationLog.create()
+            .module("appModule").method("delete")
+            .user(currentUser.getUserCode())
+            .loginIp(WebOptUtils.getRequestAddr(request))
+            .content("删除模块：" + moduleInfo.getModuleName() + "(" + moduleId + ")"));
         return ResponseData.makeSuccessResponse();
     }
 
@@ -105,6 +115,7 @@ public class ModuleController extends BaseController {
     @Operation(summary = "修改模块信息", description = "更新模块的基础信息")
     @PutMapping
     @WrapUpResponseBody
+    @RecordOperationLog(content = "修改模块：{moduleInfo.moduleName}", module = "appModule", method = "update")
     public ResponseData updateModule(
             @Parameter(description = "模块信息") @RequestBody ModuleInfo moduleInfo,
             HttpServletRequest request) {

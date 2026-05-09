@@ -12,9 +12,13 @@ import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.PageQueryResult;
 import net.locode.platform.framework.common.ResponseData;
+import net.locode.platform.framework.common.WebOptUtils;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
+import net.locode.platform.framework.logbook.OperationLog;
+import net.locode.platform.framework.logbook.OperationLogCenter;
+import net.locode.platform.framework.logbook.RecordOperationLog;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.resource.po.DataCheckRule;
 import net.locode.platform.resource.service.DataCheckRuleManager;
@@ -39,6 +43,7 @@ public class CheckRuleController extends BaseController {
     @PostMapping
     @WrapUpResponseBody
     @CertificateFilter(topUnit = "checkRule.topUnit", groupRole = ConstValueRepo.GROUP_ROLE_RESOURCE_ADMIN)
+    @RecordOperationLog(content = "创建校验规则：{checkRule.ruleName}", module = "checkRule", method = "create")
     public DataCheckRule createCheckRule(
             @Parameter(description = "校验规则", required = true) @RequestBody DataCheckRule checkRule,
             HttpServletRequest request) {
@@ -52,6 +57,7 @@ public class CheckRuleController extends BaseController {
     @PutMapping
     @WrapUpResponseBody
     @CertificateFilter(topUnit = "checkRule.topUnit", groupRole = ConstValueRepo.GROUP_ROLE_RESOURCE_ADMIN)
+    @RecordOperationLog(content = "修改校验规则：{checkRule.ruleName}", module = "checkRule", method = "update")
     public ResponseData updateCheckRule(
             @Parameter(description = "校验规则", required = true) @RequestBody DataCheckRule checkRule,
             HttpServletRequest request) {
@@ -80,6 +86,12 @@ public class CheckRuleController extends BaseController {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         SecurityMetadata.assertResourceAdmin(dbRule.getTopUnit(), currentUser.getUserCode());
         dataCheckRuleManager.deleteObjectById(ruleId);
+        OperationLogCenter.log(OperationLog.create()
+            .module("checkRule").method("delete")
+            .user(currentUser.getUserCode())
+            .topUnit(dbRule.getTopUnit())
+            .loginIp(WebOptUtils.getRequestAddr(request))
+            .content("删除校验规则：" + dbRule.getRuleName() + "(" + ruleId + ")"));
         return ResponseData.makeSuccessResponse();
     }
 

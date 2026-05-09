@@ -17,9 +17,13 @@ import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.certification.PasswordEncoder;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.I18nSupport;
+import net.locode.platform.framework.common.WebOptUtils;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
+import net.locode.platform.framework.logbook.OperationLog;
+import net.locode.platform.framework.logbook.OperationLogCenter;
+import net.locode.platform.framework.logbook.RecordOperationLog;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.dto.LoginDto;
 import net.locode.platform.system.dto.UserInfoDto;
@@ -74,6 +78,7 @@ public class PersonalSettingController extends BaseController {
     @Operation(summary = "用户注册", description = "输入用户信息完成注册")
     @PostMapping(value = "/register")
     @WrapUpResponseBody
+    @RecordOperationLog(content = "用户注册：{userInfo.loginName}", module = "user", method = "create")
     public UserInfo registerUser(@RequestBody UserInfoDto userInfo) {
         userInfo.setLoginName(SecurityOptUtils.decodeSecurityString(userInfo.getLoginName()));
         userInfo.setPassword(SecurityOptUtils.decodeSecurityString(userInfo.getPassword()));
@@ -88,6 +93,7 @@ public class PersonalSettingController extends BaseController {
     @PutMapping("/changePassword")
     @WrapUpResponseBody
     @CertificateFilter
+    @RecordOperationLog(content = "修改密码", module = "user", method = "changePassword")
     public void changePassword(@RequestBody LoginDto loginDto, HttpServletRequest request) {
         loginDto.setPassword(SecurityOptUtils.decodeSecurityString(loginDto.getPassword()));
         loginDto.setNewPassword(SecurityOptUtils.decodeSecurityString(loginDto.getNewPassword()));
@@ -169,13 +175,17 @@ public class PersonalSettingController extends BaseController {
         codeVerifyManager.checkVerifyCode(userInfoDto, false);
         LoginDto loginDto = new LoginDto();
         loginDto.setUserCode(userInfo.getUserCode());
-        loginDto.setNewPassword(SecurityOptUtils.decodeSecurityString(userInfoDto.getNewPassword()));
         userInfoManager.changeUserPassword(loginDto, 3);
+        OperationLogCenter.log(OperationLog.create()
+            .module("user").method("changePassword")
+            .user(userInfo.getUserCode())
+            .content("重置密码：" + userInfo.getUserCode()));
     }
 
     @Operation(summary = "用户注销账户")
     @PostMapping("/blankOut")
     @WrapUpResponseBody
+    @RecordOperationLog(content = "用户注销账户", module = "user", method = "delete")
     public void blankOut(@RequestBody UserInfoDto userInfo, HttpServletRequest request) {
         SessionDataUtils.assertCurrentUser(userInfo.getUserCode(), request);
         codeVerifyManager.checkVerifyCode(userInfo, true);
