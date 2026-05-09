@@ -3,6 +3,9 @@ import type { FlowOrganize, FlowRole, FlowStage, FlowVariable } from './types';
 
 export const FLOW_HOST_COMMAND_IDS = {
   getModuleContext: 'locode.flow.getModuleContext',
+  listInsideUnitExpressions: 'locode.flow.listInsideUnitExpressions',
+  listRoleTypes: 'locode.flow.listRoleTypes',
+  listRolesByType: 'locode.flow.listRolesByType',
   listVariables: 'locode.flow.listVariables',
   createVariable: 'locode.flow.createVariable',
   updateVariable: 'locode.flow.updateVariable',
@@ -31,10 +34,26 @@ export interface FlowHostDeletePayload {
   code: string;
 }
 
+export interface FlowHostRoleTypePayload {
+  roleType: string;
+}
+
 export type FlowHostCommandMap = {
   [FLOW_HOST_COMMAND_IDS.getModuleContext]: {
     payload: undefined;
     result: FlowHostContext;
+  };
+  [FLOW_HOST_COMMAND_IDS.listInsideUnitExpressions]: {
+    payload: undefined;
+    result: Record<string, string>;
+  };
+  [FLOW_HOST_COMMAND_IDS.listRoleTypes]: {
+    payload: undefined;
+    result: Record<string, string>;
+  };
+  [FLOW_HOST_COMMAND_IDS.listRolesByType]: {
+    payload: FlowHostRoleTypePayload;
+    result: Record<string, string>;
   };
   [FLOW_HOST_COMMAND_IDS.listVariables]: {
     payload: undefined;

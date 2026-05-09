@@ -40,7 +40,7 @@ import type {
 import {
   FLOW_HOST_COMMAND_IDS,
   type FlowHostDeletePayload,
-} from '@shenbi/editor-plugin-flow-management';
+} from '@shenbi/editor-plugin-workflow';
 import { PREVIEW_WORKSPACE_ID, getProjectDisplayName } from './constants';
 import type { ActiveProjectConfig } from './constants';
 import { loadProjectList } from './project-registry';
@@ -111,8 +111,11 @@ import {
   deleteLocodeFlowStage,
   deleteLocodeFlowVariable,
   getLocodeFlowModuleContext,
+  listLocodeFlowInsideUnitExpressions,
   listLocodeFlowOrganizes,
   listLocodeFlowRoles,
+  listLocodeFlowRolesByType,
+  listLocodeFlowRoleTypes,
   listLocodeFlowStages,
   listLocodeFlowVariables,
   type LocodeFlowCommandContext,
@@ -866,12 +869,18 @@ export function PreviewShellApp({
         ? {
             [FLOW_HOST_COMMAND_IDS.getModuleContext]: () =>
               getLocodeFlowModuleContext(locodeFlowCommandContext),
-            [FLOW_HOST_COMMAND_IDS.listVariables]: () =>
-              listLocodeFlowVariables(
+            [FLOW_HOST_COMMAND_IDS.listInsideUnitExpressions]: () =>
+              listLocodeFlowInsideUnitExpressions(locodeFlowCommandContext, locodeFlowApi),
+            [FLOW_HOST_COMMAND_IDS.listRoleTypes]: () =>
+              listLocodeFlowRoleTypes(locodeFlowCommandContext, locodeFlowApi),
+            [FLOW_HOST_COMMAND_IDS.listRolesByType]: (payload) =>
+              listLocodeFlowRolesByType(
                 locodeFlowCommandContext,
                 locodeFlowApi,
-                locodeDatabaseApiClient,
+                String((payload as { roleType?: string } | undefined)?.roleType ?? ''),
               ),
+            [FLOW_HOST_COMMAND_IDS.listVariables]: () =>
+              listLocodeFlowVariables(locodeFlowCommandContext, locodeFlowApi),
             [FLOW_HOST_COMMAND_IDS.createVariable]: (payload) =>
               createLocodeFlowVariable(
                 locodeFlowCommandContext,
@@ -894,7 +903,7 @@ export function PreviewShellApp({
                 ((payload ?? {}) as FlowHostDeletePayload).code,
               ),
             [FLOW_HOST_COMMAND_IDS.listStages]: () =>
-              listLocodeFlowStages(locodeFlowCommandContext, locodeFlowApi, locodeDatabaseApiClient),
+              listLocodeFlowStages(locodeFlowCommandContext, locodeFlowApi),
             [FLOW_HOST_COMMAND_IDS.createStage]: (payload) =>
               createLocodeFlowStage(
                 locodeFlowCommandContext,
@@ -917,7 +926,7 @@ export function PreviewShellApp({
                 ((payload ?? {}) as FlowHostDeletePayload).code,
               ),
             [FLOW_HOST_COMMAND_IDS.listRoles]: () =>
-              listLocodeFlowRoles(locodeFlowCommandContext, locodeFlowApi, locodeDatabaseApiClient),
+              listLocodeFlowRoles(locodeFlowCommandContext, locodeFlowApi),
             [FLOW_HOST_COMMAND_IDS.createRole]: (payload) =>
               createLocodeFlowRole(
                 locodeFlowCommandContext,
@@ -940,11 +949,7 @@ export function PreviewShellApp({
                 ((payload ?? {}) as FlowHostDeletePayload).code,
               ),
             [FLOW_HOST_COMMAND_IDS.listOrganizes]: () =>
-              listLocodeFlowOrganizes(
-                locodeFlowCommandContext,
-                locodeFlowApi,
-                locodeDatabaseApiClient,
-              ),
+              listLocodeFlowOrganizes(locodeFlowCommandContext, locodeFlowApi),
             [FLOW_HOST_COMMAND_IDS.createOrganize]: (payload) =>
               createLocodeFlowOrganize(
                 locodeFlowCommandContext,

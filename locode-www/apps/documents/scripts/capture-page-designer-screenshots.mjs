@@ -925,7 +925,7 @@ async function main() {
       await saveScreenshot(page, 'canvas', screenshotSpecs.canvasTools, 'api-gateway');
     });
 
-    await runStep(page, 'flow-management-panels', async () => {
+    await runStep(page, 'workflow-panels', async () => {
       await clickActivity(page, '流程管理');
       await saveScreenshot(page, 'management-panel', screenshotSpecs.workbenchPanel, 'workflow');
       await openFileFromTree(page, '请假/加班', '考勤审批流程');

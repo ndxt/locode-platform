@@ -20,6 +20,7 @@ import {
   useFlowFocusRequest,
   type FlowSelection,
 } from '../flow-store';
+import { executeFlowHostCommand, FLOW_HOST_COMMAND_IDS } from '../flow-host-adapter';
 import { useFlowHistory } from '../hooks/useFlowHistory';
 import type { FlowCanvasEdge, FlowCanvasNode, FlowDocumentSchema } from '../types';
 import { FlowCanvas } from './FlowCanvas';
@@ -383,6 +384,72 @@ export function FlowEditor({
         ),
     [pluginContext],
   );
+  const [unitExpressionOptions, setUnitExpressionOptions] = useState<
+    Array<{ value: string; label: string }>
+  >([]);
+  const [roleTypeOptions, setRoleTypeOptions] = useState<Array<{ value: string; label: string }>>([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!pluginContext?.commands?.execute) {
+      setUnitExpressionOptions([]);
+      return undefined;
+    }
+
+    void executeFlowHostCommand(pluginContext, FLOW_HOST_COMMAND_IDS.listInsideUnitExpressions, undefined)
+      .then((result) => {
+        if (cancelled) {
+          return;
+        }
+        const options = Object.entries(result)
+          .map(([value, label]) => ({
+            value,
+            label: label.trim() || value,
+          }))
+          .sort((left, right) => left.value.localeCompare(right.value));
+        setUnitExpressionOptions(options);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setUnitExpressionOptions([]);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [pluginContext]);
+
+  useEffect(() => {
+    let cancelled = false;
+    if (!pluginContext?.commands?.execute) {
+      setRoleTypeOptions([]);
+      return undefined;
+    }
+
+    void executeFlowHostCommand(pluginContext, FLOW_HOST_COMMAND_IDS.listRoleTypes, undefined)
+      .then((result) => {
+        if (cancelled) {
+          return;
+        }
+        const options = Object.entries(result)
+          .map(([value, label]) => ({
+            value,
+            label: label.trim() || value,
+          }))
+          .sort((left, right) => left.value.localeCompare(right.value));
+        setRoleTypeOptions(options);
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setRoleTypeOptions([]);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [pluginContext]);
 
   useEffect(() => {
     setFlowInspectorState({
@@ -391,6 +458,8 @@ export function FlowEditor({
       selectedNode,
       selectedEdge,
       pageOperationOptions,
+      unitExpressionOptions,
+      roleTypeOptions,
       readOnly,
       onAttrsChange: handleAttrsChange,
       onNodePropertiesChange: handleNodePropertiesChange,
@@ -406,6 +475,8 @@ export function FlowEditor({
     handleNodePropertiesChange,
     history.document,
     pageOperationOptions,
+    unitExpressionOptions,
+    roleTypeOptions,
     readOnly,
     selectedEdge,
     selectedNode,

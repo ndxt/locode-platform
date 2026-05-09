@@ -1,5 +1,5 @@
 {
-  "name": "@shenbi/editor-plugin-flow-management",
+  "name": "@shenbi/editor-plugin-workflow",
   "version": "0.1.0",
   "type": "module",
   "main": "./src/index.ts",

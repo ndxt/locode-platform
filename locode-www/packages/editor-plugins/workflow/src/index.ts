@@ -8,6 +8,7 @@ export type {
   FlowHostCommandMap,
   FlowHostContext,
   FlowHostDeletePayload,
+  FlowHostRoleTypePayload,
 } from './flow-host-adapter';
 export { FlowEditor } from './components/FlowEditor';
 export { FlowContextPanel } from './components/FlowContextPanel';

@@ -504,9 +504,9 @@ export const flowDefineApi = {
     http.get(`${flowDefine}/versions/${value(params, 'flowCode')}`, { params }),
   getVersion: (flowCode = '', version = '') =>
     http.get(`${flowDefine}/detail/${flowCode}/${version}`),
-  getRoles: () => http.get(`${flowDefine}/roles`),
-  getRolesByType: (roleType = '') => http.get(`${flowDefine}/roles/${roleType}`),
-  getRoleTypes: () => http.get(`${flowDefine}/roleTypes`),
+  getRoles: (params: ApiParams = {}) => http.get(`${flowDefine}/roles`, { params }),
+  getRolesByType: (params: ApiParams = {}) => http.get(`${flowDefine}/roles/${params.roleType}`, { params }),
+  getRoleTypes: (params: ApiParams = {}) => http.get(`${flowDefine}/roleTypes`, { params }),
   getOptTypes: () => http.get(`${flowDefine}/optTypes`),
   getNodeTypes: () => http.get(`${flowDefine}/nodeTypes`),
   getMap: (moduleId = '') => http.get(`${flowDefine}/module/${moduleId}/map`),

@@ -25,8 +25,8 @@
       "@shenbi/editor-ui": ["packages/editor-ui/src/index.ts"],
       "@shenbi/editor-plugin-api": ["packages/editor-plugins/api/src/index.ts"],
       "@shenbi/editor-plugin-files": ["packages/editor-plugins/files/src/index.ts"],
-      "@shenbi/editor-plugin-flow-management": [
-        "packages/editor-plugins/flow-management/src/index.ts"
+      "@shenbi/editor-plugin-workflow": [
+        "packages/editor-plugins/workflow/src/index.ts"
       ],
       "@shenbi/editor-plugin-gitlab-sync": ["packages/editor-plugins/gitlab-sync/src/index.ts"],
       "@shenbi/editor-plugin-setter": ["packages/editor-plugins/setter/src/index.ts"],

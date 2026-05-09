@@ -1,6 +1,9 @@
 import React from 'react';
+import { Button, Dropdown, Input } from 'antd';
+import type { MenuProps } from 'antd';
 import {
   Bot,
+  ChevronDown,
   Circle,
   CircleAlert,
   GitBranch,
@@ -24,6 +27,8 @@ interface FlowConfigPanelProps {
   selectedEdge?: FlowCanvasEdge | undefined;
   document?: FlowDocumentSchema | undefined;
   pageOperationOptions?: Array<{ value: string; label: string }> | undefined;
+  unitExpressionOptions?: Array<{ value: string; label: string }> | undefined;
+  roleTypeOptions?: Array<{ value: string; label: string }> | undefined;
   readOnly?: boolean | undefined;
   onNodePropertiesChange: (nodeId: string, patch: Record<string, unknown>) => void;
   onEdgePropertiesChange: (edgeId: string, patch: Record<string, unknown>) => void;
@@ -62,16 +67,6 @@ const EXPIRE_OPTIONS = [
   { value: 'C', label: '强制提交' },
   { value: 'E', label: '终止流程' },
   { value: 'A', label: '调用API' },
-];
-
-const ROLE_TYPE_OPTIONS = [
-  { value: 'BJ', label: '办件角色' },
-  { value: 'XZ', label: '行政职位' },
-  { value: 'GW', label: '岗位角色' },
-  { value: 'RO', label: '系统角色' },
-  { value: 'SF', label: '已定义表达式' },
-  { value: 'EN', label: '权限引擎' },
-  { value: 'NO', label: '不设置' },
 ];
 
 const OPT_RUN_TYPE_OPTIONS = [
@@ -254,6 +249,119 @@ function SelectField({
   );
 }
 
+function SuggestField({
+  label,
+  value,
+  disabled,
+  placeholder,
+  options,
+  error,
+  required,
+  onChange,
+}: {
+  label: string;
+  value: unknown;
+  disabled?: boolean | undefined;
+  placeholder?: string | undefined;
+  options: Array<{ value: string; label: string }>;
+  error?: string | undefined;
+  required?: boolean | undefined;
+  onChange: (value: string) => void;
+}) {
+  const stringValue = typeof value === 'string' || typeof value === 'number' ? String(value) : '';
+  const [draftValue, setDraftValue] = React.useState(stringValue);
+  const isComposingRef = React.useRef(false);
+  const lastCommittedValueRef = React.useRef(stringValue);
+
+  React.useEffect(() => {
+    if (stringValue !== lastCommittedValueRef.current && !isComposingRef.current) {
+      setDraftValue(stringValue);
+      lastCommittedValueRef.current = stringValue;
+    }
+  }, [stringValue]);
+
+  React.useEffect(() => {
+    if (disabled || isComposingRef.current || draftValue === lastCommittedValueRef.current) {
+      return undefined;
+    }
+    const timer = window.setTimeout(() => {
+      lastCommittedValueRef.current = draftValue;
+      onChange(draftValue);
+    }, 180);
+    return () => window.clearTimeout(timer);
+  }, [disabled, draftValue, onChange]);
+
+  const flushDraft = React.useCallback(() => {
+    if (draftValue === lastCommittedValueRef.current) {
+      return;
+    }
+    lastCommittedValueRef.current = draftValue;
+    onChange(draftValue);
+  }, [draftValue, onChange]);
+
+  const menuItems = React.useMemo<NonNullable<MenuProps['items']>>(
+    () =>
+      options.map((option) => ({
+        key: option.value,
+        label: option.label,
+      })),
+    [options],
+  );
+
+  const handleMenuClick = React.useCallback<NonNullable<MenuProps['onClick']>>(
+    ({ key }) => {
+      const nextValue = String(key);
+      setDraftValue(nextValue);
+      lastCommittedValueRef.current = nextValue;
+      onChange(nextValue);
+    },
+    [onChange],
+  );
+
+  return (
+    <label className="flow-config__field">
+      <span className="flow-config__field-label">
+        {label}
+        {required ? <span className="flow-config__field-required">*</span> : null}
+      </span>
+      <div className="flow-config__suggest">
+        <Input
+          value={draftValue}
+          disabled={Boolean(disabled)}
+          placeholder={placeholder}
+          {...(error ? { status: 'error' as const } : {})}
+          className={`flow-config__suggest-input${error ? ' flow-config__control--invalid' : ''}`}
+          aria-invalid={Boolean(error)}
+          onBlur={flushDraft}
+          onChange={(event) => setDraftValue(event.target.value)}
+          onCompositionStart={() => {
+            isComposingRef.current = true;
+          }}
+          onCompositionEnd={(event) => {
+            isComposingRef.current = false;
+            setDraftValue(event.currentTarget.value);
+          }}
+        />
+        <Dropdown
+          menu={{ items: menuItems, onClick: handleMenuClick }}
+          trigger={['click']}
+          disabled={disabled || menuItems.length === 0}
+          classNames={{ root: 'flow-config__suggest-dropdown' }}
+        >
+          <Button
+            type="default"
+            disabled={Boolean(disabled)}
+            className={`flow-config__suggest-trigger${error ? ' flow-config__control--invalid' : ''}`}
+            aria-label="选择内置机构表达式"
+            icon={<ChevronDown size={14} />}
+          />
+        </Dropdown>
+      </div>
+      {error ? <span className="flow-config__field-error">{error}</span> : null}
+    </label>
+  );
+}
+
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <section className="flow-config__section">
@@ -313,6 +421,19 @@ function buildFlowStageOptions(document: FlowDocumentSchema | undefined) {
   return [{ value: '', label: '请选择阶段' }, ...options];
 }
 
+
+function buildRoleTypeOptions(
+  options: Array<{ value: string; label: string }> | undefined,
+  currentValue: unknown,
+) {
+  const normalizedOptions = Array.isArray(options) ? options.filter((option) => option.value) : [];
+  const current = typeof currentValue === 'string' ? currentValue.trim() : '';
+  const merged = new Map(normalizedOptions.map((option) => [option.value, option]));
+  if (current && !merged.has(current)) {
+    merged.set(current, { value: current, label: current });
+  }
+  return Array.from(merged.values());
+}
 
 function buildPageOperationOptions(
   options: Array<{ value: string; label: string }> | undefined,
@@ -406,6 +527,8 @@ export function FlowConfigPanel({
   selectedEdge,
   document,
   pageOperationOptions,
+  unitExpressionOptions,
+  roleTypeOptions,
   readOnly,
   onNodePropertiesChange,
   onEdgePropertiesChange,
@@ -422,6 +545,8 @@ export function FlowConfigPanel({
     const issues = validateFlowNodeProperties(nodeType, properties);
     const flowStageOptions = buildFlowStageOptions(document);
     const pageOptions = buildPageOperationOptions(pageOperationOptions, properties.optCode);
+    const unitExpOptions = unitExpressionOptions ?? [];
+    const resolvedRoleTypeOptions = buildRoleTypeOptions(roleTypeOptions, properties.roleType);
     const issueMap = buildIssueMap(issues);
     const fieldError = (field: string) => issueMap[field];
     const title =
@@ -495,10 +620,12 @@ export function FlowConfigPanel({
               textarea
               onChange={(value) => patchNode({ optParam: value })}
             />
-            <Field
+            <SuggestField
               label="所属机构"
               value={properties.unitExp}
               disabled={disabled}
+              options={unitExpOptions}
+              placeholder="可输入机构表达式，或选择内置表达式"
               onChange={(value) => patchNode({ unitExp: value })}
             />
             <SelectField
@@ -506,13 +633,15 @@ export function FlowConfigPanel({
               value={properties.optRunType}
               disabled={disabled}
               options={OPT_RUN_TYPE_OPTIONS}
+              required
+              error={fieldError('optRunType')}
               onChange={(value) => patchNode({ optRunType: value })}
             />
             <SelectField
               label="角色类别"
               value={properties.roleType}
               disabled={disabled}
-              options={ROLE_TYPE_OPTIONS}
+              options={resolvedRoleTypeOptions}
               required
               error={fieldError('roleType')}
               onChange={(value) => patchNode({ roleType: value })}
@@ -702,10 +831,12 @@ export function FlowConfigPanel({
                   onChange={(value) => patchNode({ multiInstType: value })}
                 />
                 {multiInstType === 'D' || multiInstType === 'U' ? (
-                  <Field
+                  <SuggestField
                     label="所属机构"
                     value={properties.unitExp}
                     disabled={disabled}
+                    options={unitExpOptions}
+                    placeholder="可输入机构表达式，或选择内置表达式"
                     onChange={(value) => patchNode({ unitExp: value })}
                   />
                 ) : null}
@@ -715,7 +846,7 @@ export function FlowConfigPanel({
                       label="角色类别"
                       value={properties.roleType}
                       disabled={disabled}
-                      options={ROLE_TYPE_OPTIONS}
+                      options={resolvedRoleTypeOptions}
                       onChange={(value) => patchNode({ roleType: value })}
                     />
                     {shouldShowRoleCode ? (

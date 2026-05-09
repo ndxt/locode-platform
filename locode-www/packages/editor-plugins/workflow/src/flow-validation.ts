@@ -11,8 +11,11 @@ function isBlank(value: unknown): boolean {
 
 function validateCommonlyNode(properties: Record<string, unknown>): FlowValidationIssue[] {
   const issues: FlowValidationIssue[] = [];
+  if (isBlank(properties.optRunType)) {
+    issues.push({ field: 'optRunType', message: '没有指定分配方式' });
+  }
   if (isBlank(properties.optCode)) {
-    issues.push({ field: 'optCode', message: '没有指定业务操作代码' });
+    issues.push({ field: 'optCode', message: '没有指定业务操作' });
   }
   if (isBlank(properties.roleType)) {
     issues.push({ field: 'roleType', message: '没有指定角色类别' });
@@ -40,7 +43,7 @@ function validateAutoNode(properties: Record<string, unknown>): FlowValidationIs
     issues.push({ field: 'messageCode', message: '没有输入消息代码' });
   }
   if (properties.autoRunType === 'C' && isBlank(properties.optCode)) {
-    issues.push({ field: 'optCode', message: '没有指定业务操作代码' });
+    issues.push({ field: 'optCode', message: '没有指定业务操作' });
   }
   if (properties.autoRunType === 'B' && isBlank(properties.optBean)) {
     issues.push({ field: 'optBean', message: '没有运行的 bean' });

@@ -4,7 +4,7 @@ import type {
   FlowStage,
   FlowVariable,
   FlowHostContext,
-} from '@shenbi/editor-plugin-flow-management';
+} from '@shenbi/editor-plugin-workflow';
 import { getLocodeFlowModuleId, ensureLocodeFlowModule } from './application';
 import type { LocodeApiClient } from './client';
 import {
@@ -24,6 +24,11 @@ export interface LocodeFlowCommandContext {
   topUnit?: string;
   userCode?: string;
 }
+
+const insideUnitExpressionCache = new Map<string, Record<string, string>>();
+const insideUnitExpressionInflight = new Map<string, Promise<Record<string, string>>>();
+const roleTypeCache = new Map<string, Record<string, string>>();
+const roleTypeInflight = new Map<string, Promise<Record<string, string>>>();
 
 function requireApplicationId(context: LocodeFlowCommandContext): string {
   if (!context.applicationId?.trim()) {
@@ -128,6 +133,11 @@ async function ensureFlowModuleId(
   return getLocodeFlowModuleId(applicationId);
 }
 
+function resolveFlowModuleId(context: LocodeFlowCommandContext): string {
+  const applicationId = requireApplicationId(context);
+  return getLocodeFlowModuleId(applicationId);
+}
+
 export function getLocodeFlowModuleContext(
   context: LocodeFlowCommandContext,
 ): FlowHostContext {
@@ -140,12 +150,80 @@ export function getLocodeFlowModuleContext(
   };
 }
 
+export async function listLocodeFlowInsideUnitExpressions(
+  context: LocodeFlowCommandContext,
+  api: LocodeFlowModuleApi,
+): Promise<Record<string, string>> {
+  const applicationId = requireApplicationId(context);
+  const cached = insideUnitExpressionCache.get(applicationId);
+  if (cached) {
+    return { ...cached };
+  }
+
+  const inflight = insideUnitExpressionInflight.get(applicationId);
+  if (inflight) {
+    const result = await inflight;
+    return { ...result };
+  }
+
+  const request = api.listInsideUnitExpressions(applicationId).then((result) => {
+    insideUnitExpressionCache.set(applicationId, { ...result });
+    return result;
+  });
+
+  insideUnitExpressionInflight.set(applicationId, request);
+  try {
+    const result = await request;
+    return { ...result };
+  } finally {
+    insideUnitExpressionInflight.delete(applicationId);
+  }
+}
+
+export async function listLocodeFlowRoleTypes(
+  context: LocodeFlowCommandContext,
+  api: LocodeFlowModuleApi,
+): Promise<Record<string, string>> {
+  const applicationId = requireApplicationId(context);
+  const cached = roleTypeCache.get(applicationId);
+  if (cached) {
+    return { ...cached };
+  }
+
+  const inflight = roleTypeInflight.get(applicationId);
+  if (inflight) {
+    const result = await inflight;
+    return { ...result };
+  }
+
+  const request = api.listRoleTypes(applicationId).then((result) => {
+    roleTypeCache.set(applicationId, { ...result });
+    return result;
+  });
+
+  roleTypeInflight.set(applicationId, request);
+  try {
+    const result = await request;
+    return { ...result };
+  } finally {
+    roleTypeInflight.delete(applicationId);
+  }
+}
+
+export async function listLocodeFlowRolesByType(
+  context: LocodeFlowCommandContext,
+  api: LocodeFlowModuleApi,
+  roleType: string,
+): Promise<Record<string, string>> {
+  const applicationId = requireApplicationId(context);
+  return await api.listRolesByType(applicationId, roleType);
+}
+
 export async function listLocodeFlowVariables(
   context: LocodeFlowCommandContext,
   api: LocodeFlowModuleApi,
-  client: LocodeApiClient,
 ): Promise<FlowVariable[]> {
-  const moduleId = await ensureFlowModuleId(context, client);
+  const moduleId = resolveFlowModuleId(context);
   return (await api.listVariables(moduleId)).map((item) => ({ ...item }));
 }
 
@@ -182,9 +260,8 @@ export async function deleteLocodeFlowVariable(
 export async function listLocodeFlowStages(
   context: LocodeFlowCommandContext,
   api: LocodeFlowModuleApi,
-  client: LocodeApiClient,
 ): Promise<FlowStage[]> {
-  const moduleId = await ensureFlowModuleId(context, client);
+  const moduleId = resolveFlowModuleId(context);
   return (await api.listStages(moduleId)).map((item) => ({ ...item }));
 }
 
@@ -221,9 +298,8 @@ export async function deleteLocodeFlowStage(
 export async function listLocodeFlowRoles(
   context: LocodeFlowCommandContext,
   api: LocodeFlowModuleApi,
-  client: LocodeApiClient,
 ): Promise<FlowRole[]> {
-  const moduleId = await ensureFlowModuleId(context, client);
+  const moduleId = resolveFlowModuleId(context);
   return (await api.listRoles(moduleId)).map((item) => ({ ...item }));
 }
 
@@ -260,9 +336,8 @@ export async function deleteLocodeFlowRole(
 export async function listLocodeFlowOrganizes(
   context: LocodeFlowCommandContext,
   api: LocodeFlowModuleApi,
-  client: LocodeApiClient,
 ): Promise<FlowOrganize[]> {
-  const moduleId = await ensureFlowModuleId(context, client);
+  const moduleId = resolveFlowModuleId(context);
   return (await api.listOrganizes(moduleId)).map((item) => ({ ...item }));
 }
 
