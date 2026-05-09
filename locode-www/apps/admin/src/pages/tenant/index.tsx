@@ -60,6 +60,41 @@ export default function TenantPage() {
     setLoading(false);
   };
 
+  const reloadCurrentTenant = async (): Promise<void> => {
+    const topUnit = String(selected.topUnit ?? '');
+    if (!topUnit) {
+      await reload();
+      return;
+    }
+    const response = await tenantApi.list({
+      '(like)tenantName_lk': keyword,
+      pageNo: page.current,
+      pageSize: page.pageSize,
+    });
+    const payload = response?.data as
+      | { code?: number; data?: { objList?: TenantRow[]; pageDesc?: { totalRows?: number } } }
+      | undefined;
+    const list = payload?.code === 0 ? (payload.data?.objList ?? []) : [];
+    const rows = list.map((item) => ({
+      ...item,
+      key: String(item.topUnit ?? ''),
+      label: String(item.tenantName ?? ''),
+    }));
+    setData(rows);
+    setPage((prev) => ({
+      ...prev,
+      total: Number(payload?.data?.pageDesc?.totalRows ?? 0),
+    }));
+    const stillExists = rows.some((item) => String(item.topUnit) === topUnit);
+    if (stillExists) {
+      await loadTenantDetail(topUnit);
+    } else if (rows[0]?.topUnit) {
+      await loadTenantDetail(String(rows[0].topUnit));
+    } else {
+      setSelected({});
+    }
+  };
+
   useEffect(() => {
     void reload();
   }, []);
@@ -76,7 +111,6 @@ export default function TenantPage() {
             onSearch={() => void reload({ ...page, current: 1 })}
           />
           <SetTenant onOk={() => void reload()} />
-          <SetQuota row={selected} onOk={() => void reload()} />
         </div>
         {loading ? (
           <Spin className="center" />
@@ -108,75 +142,81 @@ export default function TenantPage() {
       </div>
       <div className="right">
         {Object.keys(selected).length ? (
-          <Descriptions
-            items={[
-              {
-                key: 'logo',
-                label: 'Logo',
-                children: (
-                  <Avatar
-                    {...(selected.logoFileId
-                      ? { src: fileApi.preview(String(selected.logoFileId)) }
-                      : {})}
-                    icon={<UsergroupAddOutlined />}
-                  />
-                ),
-              },
-              { key: 'topUnit', label: '编码', children: String(selected.topUnit ?? '') },
-              { key: 'tenantName', label: '名称', children: String(selected.tenantName ?? '') },
-              {
-                key: 'ownUser',
-                label: '归属人',
-                children: <UserSelect value={String(selected.ownUser ?? '')} readonly />,
-              },
-              {
-                key: 'tenantStatus',
-                label: '状态',
-                children: (
-                  <Tag variant="filled" color={tenantStatus.color}>
-                    {tenantStatus.text}
-                  </Tag>
-                ),
-              },
-              {
-                key: 'appNumberLimit',
-                label: '应用数量',
-                children: String(selected.appNumberLimit ?? 0),
-              },
-              {
-                key: 'databaseNumberLimit',
-                label: '数据库数量',
-                children: String(selected.databaseNumberLimit ?? 0),
-              },
-              {
-                key: 'userNumberLimit',
-                label: '用户数量',
-                children: String(selected.userNumberLimit ?? 0),
-              },
-              {
-                key: 'unitNumberLimit',
-                label: '机构数量',
-                children: String(selected.unitNumberLimit ?? 0),
-              },
-              {
-                key: 'dataSpaceLimit',
-                label: '数据空间',
-                children: String(selected.dataSpaceLimit ?? 0),
-              },
-              {
-                key: 'fileSpaceLimit',
-                label: '文件空间',
-                span: 2,
-                children: String(selected.fileSpaceLimit ?? 0),
-              },
-              {
-                key: 'tenantDesc',
-                label: '描述',
-                span: 3,
-                children: String(selected.tenantDesc ?? ''),
-              },
-            ]}
-          />
+          <>
+            <Descriptions
+              items={[
+                {
+                  key: 'logo',
+                  label: 'Logo',
+                  children: (
+                    <Avatar
+                      {...(selected.logoFileId
+                        ? { src: fileApi.preview(String(selected.logoFileId)) }
+                        : {})}
+                      icon={<UsergroupAddOutlined />}
+                    />
+                  ),
+                },
+                { key: 'topUnit', label: '编码', children: String(selected.topUnit ?? '') },
+                { key: 'tenantName', label: '名称', children: String(selected.tenantName ?? '') },
+                {
+                  key: 'ownUser',
+                  label: '归属人',
+                  children: <UserSelect value={String(selected.ownUser ?? '')} readonly />,
+                },
+                {
+                  key: 'tenantStatus',
+                  label: '状态',
+                  children: (
+                    <Tag variant="filled" color={tenantStatus.color}>
+                      {tenantStatus.text}
+                    </Tag>
+                  ),
+                },
+                {
+                  key: 'appNumberLimit',
+                  label: '应用数量',
+                  children: String(selected.appNumberLimit ?? 0),
+                },
+                {
+                  key: 'databaseNumberLimit',
+                  label: '数据库数量',
+                  children: String(selected.databaseNumberLimit ?? 0),
+                },
+                {
+                  key: 'userNumberLimit',
+                  label: '用户数量',
+                  children: String(selected.userNumberLimit ?? 0),
+                },
+                {
+                  key: 'unitNumberLimit',
+                  label: '机构数量',
+                  children: String(selected.unitNumberLimit ?? 0),
+                },
+                {
+                  key: 'dataSpaceLimit',
+                  label: '数据空间',
+                  children: String(selected.dataSpaceLimit ?? 0),
+                },
+                {
+                  key: 'fileSpaceLimit',
+                  label: '文件空间',
+                  span: 2,
+                  children: String(selected.fileSpaceLimit ?? 0),
+                },
+                {
+                  key: 'tenantDesc',
+                  label: '描述',
+                  span: 3,
+                  children: String(selected.tenantDesc ?? ''),
+                },
+              ]}
+            />
+            <div className="actions">
+              <SetTenant row={selected} onOk={() => void reloadCurrentTenant()} />
+              <SetQuota row={selected} onOk={() => void reloadCurrentTenant()} />
+            </div>
+          </>
         ) : (
           <Empty className="center" />
         )}

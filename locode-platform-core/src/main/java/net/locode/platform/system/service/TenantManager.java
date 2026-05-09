@@ -81,6 +81,12 @@ public interface TenantManager {
     TenantInfo getTenant(String topUnit);
 
     /**
+     * 修改租户基本信息
+     * @param tenantInfo 租户信息，包括名称、描述、Logo等
+     */
+    void updateTenant(TenantInfo tenantInfo);
+
+    /**
      * 给租户配置资源
      * @param tenantInfo 租户信息，包括资源配置信息
      */

@@ -12,7 +12,8 @@
       display: flex;
 
       .ant-input-search {
-        margin-right: 5px;
+        flex: 1;
+        min-width: 0;
       }
     }
 
@@ -36,5 +37,14 @@
     flex-direction: column;
     margin-left: 20px;
     overflow: hidden;
+
+    .actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+      padding-top: 16px;
+      margin-top: 16px;
+      border-top: 1px solid #f0f0f0;
+    }
   }
 }

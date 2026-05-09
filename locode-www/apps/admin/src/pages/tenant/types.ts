@@ -17,5 +17,6 @@ export type SetQuotaProps = {
 };
 
 export type SetTenantProps = {
+  row?: TenantRow;
   onOk: () => void;
 };

@@ -67,7 +67,7 @@ public class TenantController extends BaseController {
      * 新建租户
      */
     @Operation(summary = "新建租户")
-    @PostMapping("/")
+    @PostMapping
     @WrapUpResponseBody
     @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_TENANT_ADMIN, topUnit = ConstValueRepo.SYSTEM_TENANT_TOP_UNIT)
     @RecordOperationLog(content = "创建租户：{tenantInfo.tenantName}", module = "tenant", method = "create", topUnit = ConstValueRepo.SYSTEM_TENANT_TOP_UNIT)
@@ -76,6 +76,20 @@ public class TenantController extends BaseController {
         tenantInfo.setCreator(currentUser.getUserCode());
         tenantInfo.setTenantStatus(ConstValueRepo.DATA_VALID_STATUS_TRUE);
         tenantManager.createTenant(tenantInfo);
+    }
+
+    /**
+     * 修改租户基本信息
+     */
+    @Operation(summary = "修改租户基本信息")
+    @PutMapping
+    @WrapUpResponseBody
+    @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_TENANT_ADMIN, topUnit = "tenantInfo.topUnit")
+    @RecordOperationLog(content = "修改租户：{tenantInfo.topUnit}", module = "tenant", method = "update", topUnit = "tenantInfo.topUnit")
+    public void updateTenant(@RequestBody TenantInfo tenantInfo, HttpServletRequest request) {
+        UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        tenantInfo.setLastUpdator(currentUser.getUserCode());
+        tenantManager.updateTenant(tenantInfo);
     }
 
     /**

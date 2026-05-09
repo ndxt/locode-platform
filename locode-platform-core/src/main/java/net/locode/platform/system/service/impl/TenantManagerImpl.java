@@ -302,8 +302,29 @@ public class TenantManagerImpl implements TenantManager {
 
     @Override
     public TenantInfo getTenant(String topUnit) {
-        // 查询特定租户信息
         return tenantInfoDao.getObjectById(topUnit);
+    }
+
+    @Override
+    public void updateTenant(TenantInfo tenantInfo) {
+        TenantInfo dbTenant = tenantInfoDao.getObjectById(tenantInfo.getTopUnit());
+        if (dbTenant == null) {
+            throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
+                    "租户不存在：" + tenantInfo.getTopUnit());
+        }
+        tenantInfo.setLastUpdateTime(DatetimeOpt.currentUtilDate());
+        tenantInfoDao.updateObject(new String[]{
+                "tenantName", "tenantDesc", "logoFileId", "lastUpdator", "lastUpdateTime"},
+                tenantInfo);
+        if (StringUtils.isNotBlank(tenantInfo.getTenantName())
+                && !StringUtils.equals(dbTenant.getTenantName(), tenantInfo.getTenantName())) {
+            UnitInfo unitInfo = unitInfoDao.getObjectById(dbTenant.getTopUnit());
+            if (unitInfo != null) {
+                unitInfo.setUnitName(tenantInfo.getTenantName());
+                //unitInfo.setUnitShortName(tenantInfo.getTenantName());
+                unitInfoDao.updateObject(new String[]{"unitName"} ,unitInfo);
+            }
+        }
     }
 
     @Override

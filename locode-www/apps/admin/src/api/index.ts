@@ -93,7 +93,8 @@ export const orgApi = {
 export const tenantApi = {
   list: (params: ApiParams = {}) => http.get(`${tenant}/list`, { params }),
   get: (topUnit = '') => http.get(`${tenant}/${topUnit}`),
-  add: (data: ApiParams = {}) => http.post(`${tenant}/`, data),
+  add: (data: ApiParams = {}) => http.post(tenant, data),
+  update: (data: ApiParams = {}) => http.put(tenant, data),
   remove: (data: ApiParams = {}) => http.post(`${tenant}/blankOut`, data),
   transfer: (data: ApiParams = {}) => http.post(`${tenant}/transferOwner`, data),
   config: (data: ApiParams = {}) => http.post(`${tenant}/configResources`, data),
