@@ -10,3 +10,19 @@ locode-platform-core/src/main/java/net/locode/platform/pm/po/DevelopTaskLog.java
 3. 系统需要更加用户在平台上的操作自动记录工作日志 DevelopTaskLog ；每天下班前开发人员点击总结工作，系统自动收集他当天在平台上的操作日志，并生成一份工作总结，并保存到数据库中
 
 请根据上述目标，分析和设计这个项目任务管理模块，并形成设计方案和研发计划记录在 document/ai-prompt/pm/pm_develop_plan.md 文件中
+
+# 日志记录完善计划
+
+分析 locode-platform-core 模块中的所有代码，现在写日志的方式有两种，
+
+1. 通过注解 locode-platform-core/src/main/java/net/locode/platform/framework/logbook/RecordOperationLogAspect.java，这个比较简单，但是不够灵活，它只能通过方法的参数和session中获得信息
+2. 通过 locode-platform-core/src/main/java/net/locode/platform/framework/logbook/OperationLogCenter.java 中的 log静态方法写日志
+
+现在的问题是，系统中的操作并没有都添加日志记录，现在需要做的是：
+
+1. 分析操作是否需要记录日志，比如一些非关键信息查询和更改并不需要记录日志
+2. 如果需要记录日志用那种方式记录日志，日志内容如何填写能够精准的描述操作的内容或者意图
+3. locode-platform-adaptor/src/main/java/net/locode/platform/framework/logbook/OperationLog.java 这个结构是否能够满足系统的需求，是否需要增强或者优化
+
+请扫描整个项目然后分析上面的问题，并形成设计方案和研发计划记录在 document/ai-prompt/pm/pm_log_plan.md 文件中
+在这个过程中如果发现什么疑问，要先澄清再做计划。
