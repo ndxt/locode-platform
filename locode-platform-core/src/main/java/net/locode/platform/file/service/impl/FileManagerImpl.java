@@ -519,14 +519,14 @@ public class FileManagerImpl implements FileManager {
         //这个不可能为null
         FileLibraryInfo libraryInfo = fileLibraryInfoDao.getObjectById(fileInfo.getLibraryId());
         OperationLogCenter.log(OperationLog.create()
-                .module("downloadFile")
+                .module("file")
                 .user(userInfo.getUserCode())
                 .application(fileInfo.getLibraryId())
                 .unit(fileInfo.getFileUnit())
                 .topUnit(libraryInfo==null?"any":libraryInfo.getTopUnit())
                 .loginIp(WebOptUtils.getRequestAddr(request))
-                .method("下载").tag(fileInfo.getFileId())
-                .content(fileInfo.getFileName()).newObject(fileInfo));
+                .method("download").tag(fileInfo.getFileId())
+                .content("下载文件：" + fileInfo.getFileName()).newObject(fileInfo));
 
     }
 

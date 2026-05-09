@@ -52,7 +52,7 @@ public class OperationLog implements ESDocument {
     /**
      * 系统日志操作
      */
-    public static final String P_OPT_LOG_METHOD = "P_OPT_LOG_METHOD";
+    public static final String P_OPT_LOG_METHOD = "OPT_LOG_METHOD";
     public static final String P_OPT_LOG_METHOD_C = "create";
     public static final String P_OPT_LOG_METHOD_U = "update";
     public static final String P_OPT_LOG_METHOD_D = "delete";
