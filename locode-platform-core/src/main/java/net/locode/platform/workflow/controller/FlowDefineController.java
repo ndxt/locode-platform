@@ -174,7 +174,8 @@ public class FlowDefineController extends BaseController {
     @WrapUpResponseBody
     public ResponseData saveDraftFlowDefJson(
             @PathVariable String flowCode, @RequestBody JSONObject flowDefJson, HttpServletRequest request) {
-        FlowOptAuthUtil.assertFlow(flowDefine, flowCode, request, true, null);
+        FlowOptAuthUtil.assertAndLogFlow(flowDefine, flowCode, request, true, null,
+            "workflow", "update", "保存流程草稿图：" + flowCode);
         flowDefine.saveDraftFlowDefJson(flowCode, flowDefJson);
         return ResponseData.makeSuccessResponse();
     }

@@ -192,3 +192,82 @@
 
 ### 编译状态
 ✅ `mvn clean compile` 通过（必填校验后）
+
+---
+
+## 第三轮：FlowEngineController / FlowManagerController 操作日志
+
+### 变更
+为 FlowEngineController 和 FlowManagerController 的所有写操作方法添加操作日志。
+
+### 新增 FlowOptAuthUtil 辅助方法
+
+| 方法 | 返回类型 | 说明 |
+|------|----------|------|
+| `assertAndLogFlowInstance` | `FlowInstance` | 校验流程实例权限 + 记录日志，返回 FlowInstance |
+| `assertAndLogFlowInstanceByNode` | `FlowInstance` | 通过节点实例ID校验流程实例权限 + 记录日志 |
+| `assertAndLogFlow` | `FlowInfo` | 改为返回 FlowInfo（原为 void） |
+
+### FlowDefineController（1个方法补充）
+| 方法 | topUnit 获取路径 |
+|------|-----------------|
+| saveDraftFlowDefJson | assertAndLogFlow → FlowInfo.topUnit |
+
+### FlowEngineController（20个方法）
+| 方法 | topUnit 获取路径 |
+|------|-----------------|
+| createFlowInstance | assertAndLogFlow → FlowInfo.topUnit |
+| submitOpt | assertAndLogFlowInstanceByNode → FlowInstance.topUnit |
+| rollBackNode | assertAndLogFlowInstanceByNode → FlowInstance.topUnit |
+| reclaimNode | assertAndLogFlowInstanceByNode → FlowInstance.topUnit |
+| createIsolatedNodeInst | assertAndLogFlowInstance → FlowInstance.topUnit |
+| duplicateMultiNodeInst | assertAndLogFlowInstance → FlowInstance.topUnit |
+| createPrepNodeInst | assertAndLogFlowInstance → FlowInstance.topUnit |
+| updateNodeInstanceParam | assertAndLogFlowInstanceByNode → FlowInstance.topUnit |
+| lockNodeTask | assertAndLogFlowInstanceByNode → FlowInstance.topUnit |
+| updateFlowInstParentNode | assertAndLogFlowInstance → FlowInstance.topUnit |
+| disableOtherBranchNodes | assertAndLogFlowInstanceByNode → FlowInstance.topUnit |
+| saveFlowVariable | assertAndLogFlowInstance → FlowInstance.topUnit |
+| saveFlowNodeVariable | assertAndLogFlowInstanceByNode → FlowInstance.topUnit |
+| deleteFlowVariable | assertAndLogFlowInstance → FlowInstance.topUnit |
+| assignFlowWorkTeam | assertAndLogFlowInstance → FlowInstance.topUnit |
+| addFlowWorkTeam | assertAndLogFlowInstance → FlowInstance.topUnit |
+| deleteFlowWorkTeam | assertAndLogFlowInstance → FlowInstance.topUnit |
+| deleteFlowWorkTeamUser | assertAndLogFlowInstance → FlowInstance.topUnit |
+| assignFlowOrganize | assertAndLogFlowInstance → FlowInstance.topUnit |
+| addFlowOrganize | assertAndLogFlowInstance → FlowInstance.topUnit |
+| deleteFlowOrganize | assertAndLogFlowInstance → FlowInstance.topUnit |
+| deleteFlowOrganizeUnit | assertAndLogFlowInstance → FlowInstance.topUnit |
+
+### FlowManagerController（19个方法）
+| 方法 | topUnit 获取路径 |
+|------|-----------------|
+| updateFlowInst | assertAndLogFlowInstance → FlowInstance.topUnit |
+| updateFlowInstUnit | assertAndLogFlowInstance → FlowInstance.topUnit |
+| suspendInstance | assertAndLogFlowInstance → FlowInstance.topUnit |
+| activateInstance | assertAndLogFlowInstance → FlowInstance.topUnit |
+| stopInstance | assertAndLogFlowInstance → FlowInstance.topUnit |
+| updateFlowState (单个) | assertAndLogFlowInstance → FlowInstance.topUnit |
+| updateFlowState (批量) | assertAndLogFlowInstance × N → FlowInstance.topUnit |
+| suspendNodeInstance | assertAndLogFlowInstanceByNode → FlowInstance.topUnit |
+| activateNodeInstance | assertAndLogFlowInstanceByNode → FlowInstance.topUnit |
+| updateNodeState | assertAndLogFlowInstanceByNode → FlowInstance.topUnit |
+| forceCommit | assertAndLogFlowInstanceByNode → FlowInstance.topUnit |
+| reStartFlow | assertAndLogFlowInstance → FlowInstance.topUnit |
+| assignNodeTask | assertAndLogFlowInstanceByNode → FlowInstance.topUnit |
+| deleteFlowInstById | assertAndLogFlowInstance → FlowInstance.topUnit |
+| batchDeleteFlowInst | assertAndLogFlowInstance × N → FlowInstance.topUnit |
+| suspendFlowInstTimer | assertAndLogFlowInstance → FlowInstance.topUnit |
+| activizeFlowInstTimer | assertAndLogFlowInstance → FlowInstance.topUnit |
+| suspendNodeInstTimer | assertAndLogFlowInstanceByNode → FlowInstance.topUnit |
+| activizeNodeInstTimer | assertAndLogFlowInstanceByNode → FlowInstance.topUnit |
+| upgradeFlowVersion | assertFlow + OperationLogCenter.log → FlowInfo.topUnit |
+
+### 修改的文件清单
+- `FlowOptAuthUtil.java` — 新增 assertAndLogFlowInstance / assertAndLogFlowInstanceByNode；assertAndLogFlow 改为返回 FlowInfo
+- `FlowDefineController.java` — saveDraftFlowDefJson 补充日志
+- `FlowEngineController.java` — 20个写方法全部添加操作日志
+- `FlowManagerController.java` — 19个写方法全部添加操作日志
+
+### 编译状态
+✅ `mvn clean compile` 全项目通过

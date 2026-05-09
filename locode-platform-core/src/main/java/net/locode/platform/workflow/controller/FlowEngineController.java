@@ -50,8 +50,9 @@ public class FlowEngineController extends BaseController {
     @PostMapping("/createInstance")
     @WrapUpResponseBody
     public FlowInstance createFlowInstance(@RequestBody CreateFlowOptions options, HttpServletRequest request) {
-        FlowInfo flowInfo = FlowOptAuthUtil.assertFlow(
-            flowDefine, options.getFlowCode(), request, true, "流程定义不存在");
+        FlowInfo flowInfo = FlowOptAuthUtil.assertAndLogFlow(flowDefine, options.getFlowCode(),
+            request, true, "流程定义不存在",
+            "workflow", "create", "创建流程实例：" + options.getFlowCode());
         options.setClientLocale(WebOptUtils.getCurrentLocale(request));
         options.setSessionUser(SessionDataUtils.getSessionUser(request));
         if (StringUtils.isBlank(options.getTopUnit())) {
@@ -68,8 +69,9 @@ public class FlowEngineController extends BaseController {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
                 I18nSupport.getMessage("workflow.611.node_inst_id_required"));
         }
-        FlowInstance flowInst = FlowOptAuthUtil.assertFlowInstanceByNode(
-            flowEngine, options.getNodeInstId(), request, true);
+        FlowInstance flowInst = FlowOptAuthUtil.assertAndLogFlowInstanceByNode(
+            flowEngine, options.getNodeInstId(), request, true,
+            "workflow", "submit", "提交节点：" + options.getNodeInstId());
         options.setClientLocale(WebOptUtils.getCurrentLocale(request));
         options.setSessionUser(SessionDataUtils.getSessionUser(request));
         if (StringUtils.isBlank(options.getTopUnit())) {
@@ -113,7 +115,8 @@ public class FlowEngineController extends BaseController {
     @WrapUpResponseBody
     public String rollBackNode(@RequestBody JSONObject jsonObject, HttpServletRequest request) {
         String nodeInstId = jsonObject.getString("nodeInstId");
-        FlowOptAuthUtil.assertFlowInstanceByNode(flowEngine, nodeInstId, request, true);
+        FlowOptAuthUtil.assertAndLogFlowInstanceByNode(flowEngine, nodeInstId, request, true,
+            "workflow", "rollBack", "回退节点：" + nodeInstId);
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         return flowEngine.rollBackNode(nodeInstId, currentUser);
     }
@@ -130,7 +133,8 @@ public class FlowEngineController extends BaseController {
     @PostMapping("/reclaimNode/{nodeInstId}")
     @WrapUpResponseBody
     public NodeInstance reclaimNode(@PathVariable String nodeInstId, HttpServletRequest request) {
-        FlowOptAuthUtil.assertFlowInstanceByNode(flowEngine, nodeInstId, request, true);
+        FlowOptAuthUtil.assertAndLogFlowInstanceByNode(flowEngine, nodeInstId, request, true,
+            "workflow", "reclaim", "撤回节点：" + nodeInstId);
         String userCode = SessionDataUtils.assertGetSessionUserCode(request);
         return flowEngine.reclaimNode(nodeInstId, userCode);
     }
@@ -152,7 +156,8 @@ public class FlowEngineController extends BaseController {
         String nodeCode = jsonObject.getString("nodeCode");
         String userCode = jsonObject.getString("userCode");
         String unitCode = jsonObject.getString("unitCode");
-        FlowOptAuthUtil.assertFlowInstance(flowEngine, flowInstId, request, true);
+        FlowOptAuthUtil.assertAndLogFlowInstance(flowEngine, flowInstId, request, true,
+            "workflow", "create", "创建游离节点，流程实例：" + flowInstId);
         String createUser = SessionDataUtils.assertGetSessionUserCode(request);
         return flowEngine.createIsolatedNodeInst(flowInstId, curNodeInstId, nodeCode, createUser, userCode, unitCode);
     }
@@ -165,7 +170,8 @@ public class FlowEngineController extends BaseController {
         String nodeCode = jsonObject.getString("nodeCode");
         String userCode = jsonObject.getString("userCode");
         String unitCode = jsonObject.getString("unitCode");
-        FlowOptAuthUtil.assertFlowInstance(flowEngine, flowInstId, request, true);
+        FlowOptAuthUtil.assertAndLogFlowInstance(flowEngine, flowInstId, request, true,
+            "workflow", "create", "复制多实例节点，流程实例：" + flowInstId);
         String createUser = SessionDataUtils.assertGetSessionUserCode(request);
         return flowEngine.duplicateMultiNodeInst(flowInstId, nodeCode, createUser, userCode, unitCode);
     }
@@ -179,7 +185,8 @@ public class FlowEngineController extends BaseController {
         String nodeCode = jsonObject.getString("nodeCode");
         String userCode = jsonObject.getString("userCode");
         String unitCode = jsonObject.getString("unitCode");
-        FlowOptAuthUtil.assertFlowInstance(flowEngine, flowInstId, request, true);
+        FlowOptAuthUtil.assertAndLogFlowInstance(flowEngine, flowInstId, request, true,
+            "workflow", "create", "创建前置节点，流程实例：" + flowInstId);
         String createUser = SessionDataUtils.assertGetSessionUserCode(request);
         return flowEngine.createPrepNodeInst(flowInstId, curNodeInstId, nodeCode, createUser, userCode, unitCode);
     }
@@ -190,7 +197,8 @@ public class FlowEngineController extends BaseController {
     public ResponseData updateNodeInstanceParam(@RequestBody JSONObject jsonObject, HttpServletRequest request) {
         String nodeInstId = jsonObject.getString("nodeInstId");
         String nodeParam = jsonObject.getString("nodeParam");
-        FlowOptAuthUtil.assertFlowInstanceByNode(flowEngine, nodeInstId, request, true);
+        FlowOptAuthUtil.assertAndLogFlowInstanceByNode(flowEngine, nodeInstId, request, true,
+            "workflow", "update", "更新节点参数：" + nodeInstId);
         flowEngine.updateNodeInstanceParam(nodeInstId, nodeParam);
         return ResponseData.makeSuccessResponse();
     }
@@ -201,7 +209,8 @@ public class FlowEngineController extends BaseController {
     public ResponseData lockNodeTask(@RequestBody JSONObject jsonObject, HttpServletRequest request) {
         String nodeInstId = jsonObject.getString("nodeInstId");
         String userCode = jsonObject.getString("userCode");
-        FlowOptAuthUtil.assertFlowInstanceByNode(flowEngine, nodeInstId, request, true);
+        FlowOptAuthUtil.assertAndLogFlowInstanceByNode(flowEngine, nodeInstId, request, true,
+            "workflow", "update", "锁定节点任务：" + nodeInstId);
         flowEngine.lockNodeTask(nodeInstId, userCode);
         return ResponseData.makeSuccessResponse();
     }
@@ -213,7 +222,8 @@ public class FlowEngineController extends BaseController {
         String flowInstId = jsonObject.getString("flowInstId");
         String parentFlowInstId = jsonObject.getString("parentFlowInstId");
         String parentNodeInstId = jsonObject.getString("parentNodeInstId");
-        FlowOptAuthUtil.assertFlowInstance(flowEngine, flowInstId, request, true);
+        FlowOptAuthUtil.assertAndLogFlowInstance(flowEngine, flowInstId, request, true,
+            "workflow", "update", "设置流程父节点，流程实例：" + flowInstId);
         flowEngine.updateFlowInstParentNode(flowInstId, parentFlowInstId, parentNodeInstId);
         return ResponseData.makeSuccessResponse();
     }
@@ -224,7 +234,8 @@ public class FlowEngineController extends BaseController {
     public ResponseData disableOtherBranchNodes(@RequestBody JSONObject jsonObject, HttpServletRequest request) {
         String nodeInstId = jsonObject.getString("nodeInstId");
         String optUserCode = jsonObject.getString("optUserCode");
-        FlowOptAuthUtil.assertFlowInstanceByNode(flowEngine, nodeInstId, request, true);
+        FlowOptAuthUtil.assertAndLogFlowInstanceByNode(flowEngine, nodeInstId, request, true,
+            "workflow", "update", "关闭其他分支节点：" + nodeInstId);
         flowEngine.disableOtherBranchNodes(nodeInstId, optUserCode);
         return ResponseData.makeSuccessResponse();
     }
@@ -252,7 +263,8 @@ public class FlowEngineController extends BaseController {
     @PostMapping("/flowVariable")
     @WrapUpResponseBody
     public ResponseData saveFlowVariable(@RequestBody FlowVariable flowVariable, HttpServletRequest request) {
-        FlowOptAuthUtil.assertFlowInstance(flowEngine, flowVariable.getFlowInstId(), request, true);
+        FlowOptAuthUtil.assertAndLogFlowInstance(flowEngine, flowVariable.getFlowInstId(), request, true,
+            "workflow", "update", "保存流程变量，流程实例：" + flowVariable.getFlowInstId());
         Object value = flowVariable.getVarValue();
         if (FlowVariable.FLOW_VARIABLE_TYPE_COLLECTION.equals(flowVariable.getVarType())
             && StringUtils.isNotBlank(flowVariable.getVarValue())) {
@@ -269,7 +281,8 @@ public class FlowEngineController extends BaseController {
         String nodeInstId = jsonObject.getString("nodeInstId");
         String varName = jsonObject.getString("varName");
         Object varValue = jsonObject.get("varValue");
-        FlowOptAuthUtil.assertFlowInstanceByNode(flowEngine, nodeInstId, request, true);
+        FlowOptAuthUtil.assertAndLogFlowInstanceByNode(flowEngine, nodeInstId, request, true,
+            "workflow", "update", "保存节点变量：" + nodeInstId);
         flowInstManager.saveFlowNodeVariable(nodeInstId, varName, varValue);
         return ResponseData.makeSuccessResponse();
     }
@@ -278,7 +291,8 @@ public class FlowEngineController extends BaseController {
     @DeleteMapping("/flowVariable")
     @WrapUpResponseBody
     public ResponseData deleteFlowVariable(@RequestBody FlowVariable flowVariable, HttpServletRequest request) {
-        FlowOptAuthUtil.assertFlowInstance(flowEngine, flowVariable.getFlowInstId(), request, true);
+        FlowOptAuthUtil.assertAndLogFlowInstance(flowEngine, flowVariable.getFlowInstId(), request, true,
+            "workflow", "delete", "删除流程变量，流程实例：" + flowVariable.getFlowInstId());
         flowInstManager.deleteFlowVariable(flowVariable.getFlowInstId(), flowVariable.getRunToken(), flowVariable.getVarName());
         return ResponseData.makeSuccessResponse();
     }
@@ -325,7 +339,8 @@ public class FlowEngineController extends BaseController {
                 I18nSupport.getMessage("workflow.611.user_codes_required"));
         }
         List<String> userCodes = userCodeArray.toJavaList(String.class);
-        FlowOptAuthUtil.assertFlowInstance(flowEngine, flowInstId, request, true);
+        FlowOptAuthUtil.assertAndLogFlowInstance(flowEngine, flowInstId, request, true,
+            "workflow", "update", "分配办件角色，流程实例：" + flowInstId);
         flowInstManager.assignFlowWorkTeam(flowInstId, roleCode, runToken, userCodes);
         return ResponseData.makeSuccessResponse();
     }
@@ -334,7 +349,8 @@ public class FlowEngineController extends BaseController {
     @PostMapping("/workTeam/single")
     @WrapUpResponseBody
     public ResponseData addFlowWorkTeam(@RequestBody FlowWorkTeam flowWorkTeam, HttpServletRequest request) {
-        FlowOptAuthUtil.assertFlowInstance(flowEngine, flowWorkTeam.getFlowInstId(), request, true);
+        FlowOptAuthUtil.assertAndLogFlowInstance(flowEngine, flowWorkTeam.getFlowInstId(), request, true,
+            "workflow", "create", "新增办件角色成员，流程实例：" + flowWorkTeam.getFlowInstId());
         flowInstManager.assignFlowWorkTeam(flowWorkTeam.getFlowInstId(), flowWorkTeam.getRoleCode(),
             flowWorkTeam.getRunToken(), List.of(flowWorkTeam.getUserCode()));
         return ResponseData.makeSuccessResponse();
@@ -347,7 +363,8 @@ public class FlowEngineController extends BaseController {
             @PathVariable String flowInstId,
             @PathVariable String roleCode,
             HttpServletRequest request) {
-        FlowOptAuthUtil.assertFlowInstance(flowEngine, flowInstId, request, true);
+        FlowOptAuthUtil.assertAndLogFlowInstance(flowEngine, flowInstId, request, true,
+            "workflow", "delete", "删除办件角色，流程实例：" + flowInstId);
         flowInstManager.deleteFlowWorkTeam(flowInstId, roleCode);
         return ResponseData.makeSuccessResponse();
     }
@@ -360,7 +377,8 @@ public class FlowEngineController extends BaseController {
             @PathVariable String roleCode,
             @PathVariable String userCode,
             HttpServletRequest request) {
-        FlowOptAuthUtil.assertFlowInstance(flowEngine, flowInstId, request, true);
+        FlowOptAuthUtil.assertAndLogFlowInstance(flowEngine, flowInstId, request, true,
+            "workflow", "delete", "删除办件角色成员，流程实例：" + flowInstId);
         flowInstManager.deleteFlowWorkTeam(flowInstId, roleCode, userCode);
         return ResponseData.makeSuccessResponse();
     }
@@ -396,7 +414,8 @@ public class FlowEngineController extends BaseController {
                 I18nSupport.getMessage("workflow.611.unit_codes_required"));
         }
         List<String> unitCodes = unitCodeArray.toJavaList(String.class);
-        FlowOptAuthUtil.assertFlowInstance(flowEngine, flowInstId, request, true);
+        FlowOptAuthUtil.assertAndLogFlowInstance(flowEngine, flowInstId, request, true,
+            "workflow", "update", "分配流程机构，流程实例：" + flowInstId);
         flowInstManager.assignFlowOrganize(flowInstId, roleCode, unitCodes);
         return ResponseData.makeSuccessResponse();
     }
@@ -405,7 +424,8 @@ public class FlowEngineController extends BaseController {
     @PostMapping("/organize/single")
     @WrapUpResponseBody
     public ResponseData addFlowOrganize(@RequestBody FlowOrganize organize, HttpServletRequest request) {
-        FlowOptAuthUtil.assertFlowInstance(flowEngine, organize.getFlowInstId(), request, true);
+        FlowOptAuthUtil.assertAndLogFlowInstance(flowEngine, organize.getFlowInstId(), request, true,
+            "workflow", "create", "新增流程机构，流程实例：" + organize.getFlowInstId());
         flowInstManager.assignFlowOrganize(organize.getFlowInstId(), organize.getRoleCode(), organize.getUnitCode());
         return ResponseData.makeSuccessResponse();
     }
@@ -417,7 +437,8 @@ public class FlowEngineController extends BaseController {
             @PathVariable String flowInstId,
             @PathVariable String roleCode,
             HttpServletRequest request) {
-        FlowOptAuthUtil.assertFlowInstance(flowEngine, flowInstId, request, true);
+        FlowOptAuthUtil.assertAndLogFlowInstance(flowEngine, flowInstId, request, true,
+            "workflow", "delete", "删除流程机构，流程实例：" + flowInstId);
         flowInstManager.deleteFlowOrganize(flowInstId, roleCode);
         return ResponseData.makeSuccessResponse();
     }
@@ -430,7 +451,8 @@ public class FlowEngineController extends BaseController {
             @PathVariable String roleCode,
             @PathVariable String unitCode,
             HttpServletRequest request) {
-        FlowOptAuthUtil.assertFlowInstance(flowEngine, flowInstId, request, true);
+        FlowOptAuthUtil.assertAndLogFlowInstance(flowEngine, flowInstId, request, true,
+            "workflow", "delete", "删除流程机构成员，流程实例：" + flowInstId);
         flowInstManager.deleteFlowOrganize(flowInstId, roleCode, unitCode);
         return ResponseData.makeSuccessResponse();
     }

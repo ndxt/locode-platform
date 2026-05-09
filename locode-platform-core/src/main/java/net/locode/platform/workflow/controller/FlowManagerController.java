@@ -13,9 +13,11 @@ import net.locode.platform.application.service.ApplicationManager;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.PageQueryResult;
 import net.locode.platform.framework.common.ResponseData;
+import net.locode.platform.framework.common.WebOptUtils;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
 import net.locode.platform.framework.logbook.OperationLog;
+import net.locode.platform.framework.logbook.OperationLogCenter;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.workflow.dto.UserTask;
@@ -112,7 +114,8 @@ public class FlowManagerController extends BaseController {
         String flowOptTag = jsonObject.getString("flowOptTag");
         String userCode = jsonObject.getString("userCode");
         String unitCode = jsonObject.getString("unitCode");
-        FlowOptAuthUtil.assertFlowInstance(flowEngine, flowInstId, request, true);
+        FlowOptAuthUtil.assertAndLogFlowInstance(flowEngine, flowInstId, request, true,
+            "workflow", "update", "更新流程实例业务信息：" + flowInstId);
         flowInstManager.updateFlowInstModuleInfoAndUser(flowInstId, flowOptName, flowOptTag, userCode, unitCode);
         return ResponseData.makeSuccessResponse();
     }
@@ -124,7 +127,8 @@ public class FlowManagerController extends BaseController {
             @PathVariable String flowInstId,
             @PathVariable String unitCode,
             HttpServletRequest request) {
-        FlowInstance flowInst = FlowOptAuthUtil.assertFlowInstance(flowEngine, flowInstId, request, true);
+        FlowOptAuthUtil.assertAndLogFlowInstance(flowEngine, flowInstId, request, true,
+            "workflow", "update", "更新流程所属机构：" + flowInstId);
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         flowInstManager.updateFlowInstUnit(flowInstId, unitCode, currentUser);
         return ResponseData.makeSuccessResponse();
@@ -134,7 +138,8 @@ public class FlowManagerController extends BaseController {
     @PostMapping("/instance/{flowInstId}/suspend")
     @WrapUpResponseBody
     public ResponseData suspendInstance(@PathVariable String flowInstId, String stopDesc, HttpServletRequest request) {
-        FlowOptAuthUtil.assertFlowInstance(flowEngine, flowInstId, request, true);
+        FlowOptAuthUtil.assertAndLogFlowInstance(flowEngine, flowInstId, request, true,
+            "workflow", "changeState", "暂停流程实例：" + flowInstId);
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         flowInstManager.suspendInstance(flowInstId, currentUser, stopDesc);
         return ResponseData.makeSuccessResponse();
@@ -144,7 +149,8 @@ public class FlowManagerController extends BaseController {
     @PostMapping("/instance/{flowInstId}/activate")
     @WrapUpResponseBody
     public ResponseData activateInstance(@PathVariable String flowInstId, String stopDesc, HttpServletRequest request) {
-        FlowOptAuthUtil.assertFlowInstance(flowEngine, flowInstId, request, true);
+        FlowOptAuthUtil.assertAndLogFlowInstance(flowEngine, flowInstId, request, true,
+            "workflow", "changeState", "激活流程实例：" + flowInstId);
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         flowInstManager.activateInstance(flowInstId, currentUser, stopDesc);
         return ResponseData.makeSuccessResponse();
@@ -154,7 +160,8 @@ public class FlowManagerController extends BaseController {
     @PostMapping("/instance/{flowInstId}/stop")
     @WrapUpResponseBody
     public ResponseData stopInstance(@PathVariable String flowInstId, String desc, HttpServletRequest request) {
-        FlowOptAuthUtil.assertFlowInstance(flowEngine, flowInstId, request, true);
+        FlowOptAuthUtil.assertAndLogFlowInstance(flowEngine, flowInstId, request, true,
+            "workflow", "changeState", "终止流程实例：" + flowInstId);
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         flowInstManager.stopInstance(flowInstId, currentUser, desc);
         return ResponseData.makeSuccessResponse();
@@ -169,7 +176,8 @@ public class FlowManagerController extends BaseController {
         String instState = jsonObject.getString("instState");
         String desc = jsonObject.getString("desc");
         if (StringUtils.isNotBlank(flowInstId)) {
-            FlowInstance flowInst = FlowOptAuthUtil.assertFlowInstance(flowEngine, flowInstId, request, true);
+            FlowInstance flowInst = FlowOptAuthUtil.assertAndLogFlowInstance(flowEngine, flowInstId, request, true,
+                "workflow", "changeState", "强制修改流程状态：" + flowInstId);
             UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
             flowInstManager.updateFlowState(flowInstId, currentUser, instState, desc);
             return ResponseData.makeResponseData(flowInst.getFlowInstId());
@@ -178,7 +186,8 @@ public class FlowManagerController extends BaseController {
             UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
             for (int i = 0; i < flowInstIds.size(); i++) {
                 String instId = flowInstIds.getString(i);
-                FlowOptAuthUtil.assertFlowInstance(flowEngine, instId, request, true);
+                FlowOptAuthUtil.assertAndLogFlowInstance(flowEngine, instId, request, true,
+                    "workflow", "changeState", "强制修改流程状态：" + instId);
                 flowInstManager.updateFlowState(instId, currentUser, instState, desc);
             }
             return ResponseData.makeResponseData(flowInstIds);
@@ -191,7 +200,8 @@ public class FlowManagerController extends BaseController {
     @PostMapping("/node/{nodeInstId}/suspend")
     @WrapUpResponseBody
     public ResponseData suspendNodeInstance(@PathVariable String nodeInstId, HttpServletRequest request) {
-        FlowOptAuthUtil.assertFlowInstanceByNode(flowEngine, nodeInstId, request, true);
+        FlowOptAuthUtil.assertAndLogFlowInstanceByNode(flowEngine, nodeInstId, request, true,
+            "workflow", "changeState", "暂停节点：" + nodeInstId);
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         flowInstManager.suspendNodeInstance(nodeInstId, currentUser);
         return ResponseData.makeSuccessResponse();
@@ -201,7 +211,8 @@ public class FlowManagerController extends BaseController {
     @PostMapping("/node/{nodeInstId}/activate")
     @WrapUpResponseBody
     public ResponseData activateNodeInstance(@PathVariable String nodeInstId, HttpServletRequest request) {
-        FlowOptAuthUtil.assertFlowInstanceByNode(flowEngine, nodeInstId, request, true);
+        FlowOptAuthUtil.assertAndLogFlowInstanceByNode(flowEngine, nodeInstId, request, true,
+            "workflow", "changeState", "激活节点：" + nodeInstId);
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         flowInstManager.activizeNodeInstance(nodeInstId, currentUser);
         return ResponseData.makeSuccessResponse();
@@ -214,7 +225,8 @@ public class FlowManagerController extends BaseController {
             @PathVariable String nodeInstId,
             @PathVariable String newState,
             HttpServletRequest request) {
-        FlowOptAuthUtil.assertFlowInstanceByNode(flowEngine, nodeInstId, request, true);
+        FlowOptAuthUtil.assertAndLogFlowInstanceByNode(flowEngine, nodeInstId, request, true,
+            "workflow", "changeState", "修改节点状态：" + nodeInstId + " → " + newState);
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         flowInstManager.updateNodeState(nodeInstId, newState, currentUser);
         return ResponseData.makeSuccessResponse();
@@ -224,7 +236,8 @@ public class FlowManagerController extends BaseController {
     @PostMapping("/node/{nodeInstId}/forceCommit")
     @WrapUpResponseBody
     public ResponseData forceCommit(@PathVariable String nodeInstId, HttpServletRequest request) {
-        FlowOptAuthUtil.assertFlowInstanceByNode(flowEngine, nodeInstId, request, true);
+        FlowOptAuthUtil.assertAndLogFlowInstanceByNode(flowEngine, nodeInstId, request, true,
+            "workflow", "forceCommit", "强制提交节点：" + nodeInstId);
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         flowEngine.forceCommit(nodeInstId, currentUser);
         return ResponseData.makeSuccessResponse();
@@ -237,7 +250,8 @@ public class FlowManagerController extends BaseController {
             @PathVariable String flowInstId,
             @RequestParam(required = false, defaultValue = "true") Boolean force,
             HttpServletRequest request) {
-        FlowInstance flowInst = FlowOptAuthUtil.assertFlowInstance(flowEngine, flowInstId, request, true);
+        FlowOptAuthUtil.assertAndLogFlowInstance(flowEngine, flowInstId, request, true,
+            "workflow", "restart", "流程重启：" + flowInstId);
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         flowEngine.reStartFlow(flowInstId, currentUser, force);
         return ResponseData.makeSuccessResponse();
@@ -250,7 +264,8 @@ public class FlowManagerController extends BaseController {
             @PathVariable String nodeInstId,
             @RequestBody UserTask userTask,
             HttpServletRequest request) {
-        FlowOptAuthUtil.assertFlowInstanceByNode(flowEngine, nodeInstId, request, true);
+        FlowOptAuthUtil.assertAndLogFlowInstanceByNode(flowEngine, nodeInstId, request, true,
+            "workflow", "update", "分配节点任务：" + nodeInstId);
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         flowInstManager.assignNodeTask(nodeInstId, userTask.getUserCode(), currentUser, userTask.getAuthDesc());
         return ResponseData.makeSuccessResponse();
@@ -331,7 +346,8 @@ public class FlowManagerController extends BaseController {
     @DeleteMapping("/instance/{flowInstId}")
     @WrapUpResponseBody
     public ResponseData deleteFlowInstById(@PathVariable String flowInstId, HttpServletRequest request) {
-        FlowOptAuthUtil.assertFlowInstance(flowEngine, flowInstId, request, true);
+        FlowOptAuthUtil.assertAndLogFlowInstance(flowEngine, flowInstId, request, true,
+            "workflow", "delete", "删除流程实例：" + flowInstId);
         String userCode = SessionDataUtils.assertGetSessionUserCode(request);
         boolean deleted = flowInstManager.deleteFlowInstById(flowInstId, userCode);
         return ResponseData.makeResponseData(deleted);
@@ -347,7 +363,8 @@ public class FlowManagerController extends BaseController {
                 I18nSupport.getMessage("workflow.611.flow_inst_ids_required"));
         }
         for (int i = 0; i < ids.size(); i++) {
-            FlowOptAuthUtil.assertFlowInstance(flowEngine, ids.getString(i), request, true);
+            FlowOptAuthUtil.assertAndLogFlowInstance(flowEngine, ids.getString(i), request, true,
+                "workflow", "delete", "批量删除流程实例：" + ids.getString(i));
         }
         flowInstManager.deleteFlowInstByIds(ids.toJavaList(String.class));
         return ResponseData.makeSuccessResponse();
@@ -357,7 +374,8 @@ public class FlowManagerController extends BaseController {
     @PostMapping("/instance/{flowInstId}/timer/suspend")
     @WrapUpResponseBody
     public ResponseData suspendFlowInstTimer(@PathVariable String flowInstId, HttpServletRequest request) {
-        FlowOptAuthUtil.assertFlowInstance(flowEngine, flowInstId, request, true);
+        FlowOptAuthUtil.assertAndLogFlowInstance(flowEngine, flowInstId, request, true,
+            "workflow", "changeState", "暂停流程计时：" + flowInstId);
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         flowInstManager.suspendFlowInstTimer(flowInstId, currentUser);
         return ResponseData.makeSuccessResponse();
@@ -367,7 +385,8 @@ public class FlowManagerController extends BaseController {
     @PostMapping("/instance/{flowInstId}/timer/activate")
     @WrapUpResponseBody
     public ResponseData activizeFlowInstTimer(@PathVariable String flowInstId, HttpServletRequest request) {
-        FlowOptAuthUtil.assertFlowInstance(flowEngine, flowInstId, request, true);
+        FlowOptAuthUtil.assertAndLogFlowInstance(flowEngine, flowInstId, request, true,
+            "workflow", "changeState", "唤醒流程计时：" + flowInstId);
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         flowInstManager.activizeFlowInstTimer(flowInstId, currentUser);
         return ResponseData.makeSuccessResponse();
@@ -377,7 +396,8 @@ public class FlowManagerController extends BaseController {
     @PostMapping("/node/{nodeInstId}/timer/suspend")
     @WrapUpResponseBody
     public ResponseData suspendNodeInstTimer(@PathVariable String nodeInstId, HttpServletRequest request) {
-        FlowOptAuthUtil.assertFlowInstanceByNode(flowEngine, nodeInstId, request, true);
+        FlowOptAuthUtil.assertAndLogFlowInstanceByNode(flowEngine, nodeInstId, request, true,
+            "workflow", "changeState", "暂停节点计时：" + nodeInstId);
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         flowInstManager.suspendNodeInstTimer(nodeInstId, currentUser);
         return ResponseData.makeSuccessResponse();
@@ -387,7 +407,8 @@ public class FlowManagerController extends BaseController {
     @PostMapping("/node/{nodeInstId}/timer/activate")
     @WrapUpResponseBody
     public ResponseData activizeNodeInstTimer(@PathVariable String nodeInstId, HttpServletRequest request) {
-        FlowOptAuthUtil.assertFlowInstanceByNode(flowEngine, nodeInstId, request, true);
+        FlowOptAuthUtil.assertAndLogFlowInstanceByNode(flowEngine, nodeInstId, request, true,
+            "workflow", "changeState", "唤醒节点计时：" + nodeInstId);
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         flowInstManager.activizeNodeInstTimer(nodeInstId, currentUser);
         return ResponseData.makeSuccessResponse();
@@ -401,6 +422,12 @@ public class FlowManagerController extends BaseController {
             @RequestBody JSONObject versionDesc,
             HttpServletRequest request) {
         FlowInfo flowInfo = FlowOptAuthUtil.assertFlow(flowDefine, flowCode, request, true, "流程定义不存在");
+        OperationLogCenter.log(OperationLog.create()
+            .module("workflow").method("update")
+            .user(SessionDataUtils.getSessionUserCode(request))
+            .topUnit(flowInfo.getTopUnit())
+            .loginIp(WebOptUtils.getRequestAddr(request))
+            .content("迁移流程版本：" + flowCode));
         int newVersion = versionDesc == null ? 0 : versionDesc.getIntValue("newVersion");
         int oldVersion = versionDesc == null ? 0 : versionDesc.getIntValue("oldVersion");
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
