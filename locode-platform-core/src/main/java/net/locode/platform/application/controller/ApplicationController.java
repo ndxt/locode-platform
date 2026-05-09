@@ -55,7 +55,7 @@ public class ApplicationController  extends BaseController {
     @PostMapping
     @WrapUpResponseBody
     @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_TENANT_ADMIN, topUnit = "applicationInfo.topUnit")
-    @RecordOperationLog(content = "创建应用：{applicationInfo.appName}", module = "application", method = "create")
+    @RecordOperationLog(content = "创建应用：{applicationInfo.appName}", module = "application", method = "create", topUnit = "applicationInfo.topUnit")
     public ResponseData createApplication(
             @Parameter(description = "应用信息") @RequestBody ApplicationInfo applicationInfo,
             HttpServletRequest request) {
@@ -70,7 +70,7 @@ public class ApplicationController  extends BaseController {
     @Operation(summary = "修改应用基本信息", description = "更新应用的基本信息")
     @PutMapping
     @WrapUpResponseBody
-    @RecordOperationLog(content = "修改应用：{applicationInfo.appName}", module = "application", method = "update")
+    @RecordOperationLog(content = "修改应用：{applicationInfo.appName}", module = "application", method = "update", topUnit = "applicationInfo.topUnit")
     public ResponseData updateApplication(
             @Parameter(description = "应用信息") @RequestBody ApplicationInfo applicationInfo,
             HttpServletRequest request) {
@@ -161,14 +161,20 @@ public class ApplicationController  extends BaseController {
     @Operation(summary = "修改应用前端配置", description = "更新应用的前端相关配置信息")
     @PutMapping("/config/{applicationId}")
     @WrapUpResponseBody
-    @RecordOperationLog(content = "修改应用前端配置：{applicationId}", module = "application", method = "update")
     public ResponseData updateApplicationFrontendConfig(
             @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
             @Parameter(description = "前端配置信息") @RequestBody String frontendConfig,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
+        ApplicationInfo applicationInfo = applicationManager.getApplicationInfoById(applicationId);
         applicationManager.checkApplicationDeveloper(applicationId, currentUser.getUserCode());
         applicationManager.updateApplicationFrontendConfig(applicationId, frontendConfig, currentUser);
+        OperationLogCenter.log(OperationLog.create()
+            .module("application").method("update")
+            .user(currentUser.getUserCode())
+            .topUnit(applicationInfo != null ? applicationInfo.getTopUnit() : null)
+            .loginIp(WebOptUtils.getRequestAddr(request))
+            .content("修改应用前端配置：" + applicationId));
         return ResponseData.makeSuccessResponse();
     }
 
@@ -178,7 +184,6 @@ public class ApplicationController  extends BaseController {
     @Operation(summary = "更换应用负责人", description = "更换应用的项目经理")
     @PutMapping("/chgPM/{applicationId}")
     @WrapUpResponseBody
-    @RecordOperationLog(content = "更换应用负责人：{applicationId}", module = "application", method = "changePM")
     public ResponseData changeApplicationManager(
             @Parameter(description = "应用ID", required = true) @PathVariable String applicationId,
             @Parameter(description = "新负责人用户ID", required = true) @RequestParam String newManagerId,
@@ -187,6 +192,12 @@ public class ApplicationController  extends BaseController {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         SecurityMetadata.assertTenantAdmin(applicationInfo.getTopUnit(), currentUser.getUserCode());
         applicationManager.changeApplicationManager(applicationId, newManagerId, currentUser);
+        OperationLogCenter.log(OperationLog.create()
+            .module("application").method("changePM")
+            .user(currentUser.getUserCode())
+            .topUnit(applicationInfo.getTopUnit())
+            .loginIp(WebOptUtils.getRequestAddr(request))
+            .content("更换应用负责人：" + applicationId));
         return ResponseData.makeSuccessResponse();
     }
 
@@ -197,7 +208,7 @@ public class ApplicationController  extends BaseController {
     @PostMapping("/resources")
     @WrapUpResponseBody
     @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_RESOURCE_ADMIN, topUnit = "applicationResources.topUnit")
-    @RecordOperationLog(content = "配置项目资源：{applicationResources.applicationId}", module = "application", method = "configResources")
+    @RecordOperationLog(content = "配置项目资源：{applicationResources.applicationId}", module = "application", method = "configResources", topUnit = "applicationResources.topUnit")
     public ResponseData configureApplicationResources(
             @Parameter(description = "资源配置信息") @RequestBody ApplicationResources applicationResources,
             HttpServletRequest request) {

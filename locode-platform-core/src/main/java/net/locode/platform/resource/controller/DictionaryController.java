@@ -114,7 +114,7 @@ public class DictionaryController extends BaseController {
         description = "新增字典类别"
     )
     @RequestMapping(method = {RequestMethod.POST})
-    @RecordOperationLog(content = "创建字典类别：{dataCatalog.catalogCode}", module = "dictionary", method = "create")
+    @RecordOperationLog(content = "创建字典类别：{dataCatalog.catalogCode}", module = "dictionary", method = "create", topUnit = "dataCatalog.topUnit")
     @WrapUpResponseBody
     @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_ANY_TEAM_MEMBER, topUnit = "dataCatalog.topUnit")
     public void createCatalog(@RequestBody DataCatalog dataCatalog, HttpServletRequest request) {
@@ -136,7 +136,7 @@ public class DictionaryController extends BaseController {
         description = "更新字典类别信息"
     )
     @RequestMapping(value = "/{catalogCode}", method = {RequestMethod.PUT})
-    @RecordOperationLog(content = "修改字典类别：{catalogCode}", module = "dictionary", method = "update")
+    @RecordOperationLog(content = "修改字典类别：{catalogCode}", module = "dictionary", method = "update", topUnit = "dataCatalog.topUnit")
     @WrapUpResponseBody
     @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_ANY_TEAM_MEMBER, topUnit = "dataCatalog.topUnit")
     public ResponseData updateCatalog(

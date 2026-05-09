@@ -74,7 +74,7 @@ public class RoleFormulaController extends BaseController {
     @PostMapping
     @WrapUpResponseBody
     @CertificateFilter(topUnit = "roleFormula.topUnit", groupRole = ConstValueRepo.GROUP_ROLE_RESOURCE_ADMIN)
-    @RecordOperationLog(content = "创建权限表达式：{roleFormula.formulaCode}", module = "roleFormula", method = "create")
+    @RecordOperationLog(content = "创建权限表达式：{roleFormula.formulaCode}", module = "roleFormula", method = "create", topUnit = "roleFormula.topUnit")
     public RoleFormula createRoleFormula(
             @Parameter(description = "权限表达式", required = true) @RequestBody RoleFormula roleFormula,
             HttpServletRequest request) {
@@ -94,7 +94,7 @@ public class RoleFormulaController extends BaseController {
     @PutMapping
     @WrapUpResponseBody
     @CertificateFilter(topUnit = "roleFormula.topUnit", groupRole = ConstValueRepo.GROUP_ROLE_RESOURCE_ADMIN)
-    @RecordOperationLog(content = "修改权限表达式：{roleFormula.formulaCode}", module = "roleFormula", method = "update")
+    @RecordOperationLog(content = "修改权限表达式：{roleFormula.formulaCode}", module = "roleFormula", method = "update", topUnit = "roleFormula.topUnit")
     public ResponseData updateRoleFormula(
             @Parameter(description = "权限表达式", required = true) @RequestBody RoleFormula roleFormula,
             HttpServletRequest request) {

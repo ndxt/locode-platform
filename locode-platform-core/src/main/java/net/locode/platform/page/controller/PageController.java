@@ -88,7 +88,7 @@ public class PageController extends ResourceBaseController {
     @WrapUpResponseBody
     @CertificateFilter(topUnit = "pageDraft.topUnit", projectId = "pageDraft.applicationId",
         groupRole = ConstValueRepo.GROUP_ROLE_PROJECT_DEVELOP)
-    @RecordOperationLog(content = "创建页面：{pageDraft.pageName}", module = "page", method = "create")
+    @RecordOperationLog(content = "创建页面：{pageDraft.pageName}", module = "page", method = "create", topUnit = "pageDraft.topUnit")
     public PageDraft createPageDraft(
             @Parameter(description = "页面草稿信息", required = true) @RequestBody PageDraft pageDraft,
             HttpServletRequest request) {

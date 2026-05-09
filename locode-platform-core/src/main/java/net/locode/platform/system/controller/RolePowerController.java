@@ -66,7 +66,7 @@ public class RolePowerController extends BaseController {
     @PostMapping("/role")
     @WrapUpResponseBody
     @Operation(summary = "新增角色")
-    @RecordOperationLog(content = "创建角色：{roleInfo.roleName}", module = "rolePower", method = "create")
+    @RecordOperationLog(content = "创建角色：{roleInfo.roleName}", module = "rolePower", method = "create", topUnit = "roleInfo.topUnit")
     public void saveRole(@RequestBody RoleInfo roleInfo, HttpServletRequest request) {
         if(StringUtils.isBlank(roleInfo.getTopUnit())){
             throw new ObjectException(ResponseData.ERROR_BAD_REQUEST,
@@ -82,7 +82,7 @@ public class RolePowerController extends BaseController {
     @PutMapping("/role")
     @WrapUpResponseBody
     @Operation(summary = "更新角色")
-    @RecordOperationLog(content = "修改角色：{roleInfo.roleName}", module = "rolePower", method = "update")
+    @RecordOperationLog(content = "修改角色：{roleInfo.roleName}", module = "rolePower", method = "update", topUnit = "roleInfo.topUnit")
     public void updateRole(@RequestBody RoleInfo roleInfo, HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         checkUserEditRolePower(roleInfo.getTopUnit(), roleInfo, currentUser);
@@ -215,7 +215,7 @@ public class RolePowerController extends BaseController {
     @WrapUpResponseBody
     @Operation(summary = "添加用户角色")
     @CertificateFilter(topUnit = "userRole.topUnit", groupRole = ConstValueRepo.GROUP_ROLE_ORGANIZE_ADMIN)
-    @RecordOperationLog(content = "添加用户角色：{userRole.userCode}", module = "rolePower", method = "addUserRole")
+    @RecordOperationLog(content = "添加用户角色：{userRole.userCode}", module = "rolePower", method = "addUserRole", topUnit = "userRole.topUnit")
     public void saveUserRole(@RequestBody UserRole userRole, HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         userRole.setCreator(currentUser.getUserCode());

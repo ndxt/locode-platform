@@ -32,8 +32,15 @@ public @interface RecordOperationLog {
      * @return 操作方法
      */
     String method() default "";
+
     /**
-     *
+     * 租户ID表达式，支持点号表达式如 "flowInfo.topUnit"
+     * 为空时自动从方法参数和请求参数中获取 topUnit
+     * @return 租户ID表达式
+     */
+    String topUnit() default "";
+
+    /**
      * @return 操作对象主键 表达式
      */
     String tag() default "";

@@ -43,7 +43,7 @@ public class CheckRuleController extends BaseController {
     @PostMapping
     @WrapUpResponseBody
     @CertificateFilter(topUnit = "checkRule.topUnit", groupRole = ConstValueRepo.GROUP_ROLE_RESOURCE_ADMIN)
-    @RecordOperationLog(content = "创建校验规则：{checkRule.ruleName}", module = "checkRule", method = "create")
+    @RecordOperationLog(content = "创建校验规则：{checkRule.ruleName}", module = "checkRule", method = "create", topUnit = "checkRule.topUnit")
     public DataCheckRule createCheckRule(
             @Parameter(description = "校验规则", required = true) @RequestBody DataCheckRule checkRule,
             HttpServletRequest request) {
@@ -57,7 +57,7 @@ public class CheckRuleController extends BaseController {
     @PutMapping
     @WrapUpResponseBody
     @CertificateFilter(topUnit = "checkRule.topUnit", groupRole = ConstValueRepo.GROUP_ROLE_RESOURCE_ADMIN)
-    @RecordOperationLog(content = "修改校验规则：{checkRule.ruleName}", module = "checkRule", method = "update")
+    @RecordOperationLog(content = "修改校验规则：{checkRule.ruleName}", module = "checkRule", method = "update", topUnit = "checkRule.topUnit")
     public ResponseData updateCheckRule(
             @Parameter(description = "校验规则", required = true) @RequestBody DataCheckRule checkRule,
             HttpServletRequest request) {

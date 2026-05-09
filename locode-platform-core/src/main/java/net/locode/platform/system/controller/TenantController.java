@@ -70,7 +70,7 @@ public class TenantController extends BaseController {
     @PostMapping("/")
     @WrapUpResponseBody
     @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_TENANT_ADMIN, topUnit = ConstValueRepo.SYSTEM_TENANT_TOP_UNIT)
-    @RecordOperationLog(content = "创建租户：{tenantInfo.tenantName}", module = "tenant", method = "create")
+    @RecordOperationLog(content = "创建租户：{tenantInfo.tenantName}", module = "tenant", method = "create", topUnit = ConstValueRepo.SYSTEM_TENANT_TOP_UNIT)
     public void createTenant(@RequestBody TenantInfo tenantInfo, HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         tenantInfo.setCreator(currentUser.getUserCode());
@@ -85,7 +85,7 @@ public class TenantController extends BaseController {
     @PostMapping("/admin")
     @WrapUpResponseBody
     @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_TENANT_ADMIN, topUnit = "workGroup.topUnit")
-    @RecordOperationLog(content = "设置租户管理员：{workGroup.userCode}", module = "tenant", method = "setAdmin")
+    @RecordOperationLog(content = "设置租户管理员：{workGroup.userCode}", module = "tenant", method = "setAdmin", topUnit = "workGroup.topUnit")
     public void setTenantAdmin(@RequestBody WorkGroup workGroup, HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         workGroup.setCreator(currentUser.getUserCode());
@@ -126,7 +126,7 @@ public class TenantController extends BaseController {
     @PostMapping("/transferOwner")
     @WrapUpResponseBody
     @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_TENANT_OWNER, topUnit = "workGroup.topUnit")
-    @RecordOperationLog(content = "转让租户：{workGroup.topUnit}", module = "tenant", method = "transfer")
+    @RecordOperationLog(content = "转让租户：{workGroup.topUnit}", module = "tenant", method = "transfer", topUnit = "workGroup.topUnit")
     public void transferTenant(@RequestBody WorkGroup workGroup, HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         tenantManager.transferTenant(workGroup.getTopUnit(), currentUser.getUserCode(), workGroup.getUserCode());
@@ -138,7 +138,7 @@ public class TenantController extends BaseController {
     @Operation(summary = "注销租户")
     @PostMapping("/blankOut")
     @WrapUpResponseBody
-    @RecordOperationLog(content = "注销租户：{tenantInfo.topUnit}", module = "tenant", method = "deregister")
+    @RecordOperationLog(content = "注销租户：{tenantInfo.topUnit}", module = "tenant", method = "deregister", topUnit = "tenantInfo.topUnit")
     public void deregisterTenant(@RequestBody TenantInfo tenantInfo, HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         TenantInfo dbTenant = tenantManager.getTenant(tenantInfo.getTopUnit());
@@ -168,7 +168,7 @@ public class TenantController extends BaseController {
     @PostMapping("/configResources")
     @WrapUpResponseBody
     @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_TENANT_ADMIN, topUnit = ConstValueRepo.SYSTEM_TENANT_TOP_UNIT)
-    @RecordOperationLog(content = "配置租户资源：{tenantInfo.topUnit}", module = "tenant", method = "configResources")
+    @RecordOperationLog(content = "配置租户资源：{tenantInfo.topUnit}", module = "tenant", method = "configResources", topUnit = "tenantInfo.topUnit")
     public void configureResources(@RequestBody TenantInfo tenantInfo) {
         tenantManager.configureResources(tenantInfo);
     }

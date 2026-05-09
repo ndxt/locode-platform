@@ -57,7 +57,7 @@ public class HelpDocController extends BaseController {
     @WrapUpResponseBody
     @CertificateFilter(topUnit = "helpDoc.topUnit", projectId = "helpDoc.applicationId",
             groupRole = ConstValueRepo.GROUP_ROLE_PROJECT_DEVELOP)
-    @RecordOperationLog(content = "创建项目文档：{helpDoc.docTitle}", module = "helpDoc", method = "create")
+    @RecordOperationLog(content = "创建项目文档：{helpDoc.docTitle}", module = "helpDoc", method = "create", topUnit = "helpDoc.topUnit")
     public void createHelpDoc(
             @Parameter(description = "文档信息", required = true)
             @RequestBody HelpDoc helpDoc,
@@ -72,7 +72,7 @@ public class HelpDocController extends BaseController {
     @WrapUpResponseBody
     @CertificateFilter(topUnit = "helpDoc.topUnit", projectId = "helpDoc.applicationId",
             groupRole = ConstValueRepo.GROUP_ROLE_PROJECT_DEVELOP)
-    @RecordOperationLog(content = "修改项目文档：{helpDoc.docTitle}", module = "helpDoc", method = "update")
+    @RecordOperationLog(content = "修改项目文档：{helpDoc.docTitle}", module = "helpDoc", method = "update", topUnit = "helpDoc.topUnit")
     public void updateHelpDoc(
             @Parameter(description = "文档信息", required = true)
             @RequestBody HelpDoc helpDoc,

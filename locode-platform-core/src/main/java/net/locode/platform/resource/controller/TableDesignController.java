@@ -25,9 +25,10 @@ import net.locode.platform.framework.controller.WrapUpResponseBody;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.logbook.OperationLog;
 import net.locode.platform.framework.logbook.OperationLogCenter;
-import net.locode.platform.framework.logbook.RecordOperationLog;
 import net.locode.platform.framework.session.SessionDataUtils;
+import net.locode.platform.resource.po.DataService;
 import net.locode.platform.resource.po.TableStruct;
+import net.locode.platform.resource.service.MetaDataCache;
 import net.locode.platform.resource.service.TableStructManager;
 import net.locode.platform.resource.service.TranslateColumn;
 import net.locode.platform.system.po.UserInfo;
@@ -57,6 +58,9 @@ public class TableDesignController extends BaseController {
 
     @Autowired
     private ApplicationResourcesManager applicationResourcesManager;
+
+    @Autowired
+    private MetaDataCache metaDataCache;
 
     @Operation(summary = "根据中文名称翻译表名或者字段名", description = "查询所有字典目录列表。")
     @RequestMapping(value = "/translate", method = RequestMethod.GET)
@@ -110,9 +114,11 @@ public class TableDesignController extends BaseController {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         applicationResourcesManager.assertResourcePower(tableStruct.getServiceId(), currentUser.getUserCode());
         tableStructManager.deleteTableStruct(tableId);
+        DataService dataService = metaDataCache.getDataService(tableStruct.getServiceId());
         OperationLogCenter.log(OperationLog.create()
             .module("tableDesign").method("delete")
             .user(currentUser.getUserCode())
+            .topUnit(dataService != null ? dataService.getTopUnit() : null)
             .loginIp(WebOptUtils.getRequestAddr(request))
             .content("删除数据表：" + tableStruct.getTableName() + "(" + tableId + ")"));
         return ResponseData.makeSuccessResponse();
@@ -121,7 +127,6 @@ public class TableDesignController extends BaseController {
     @Operation(summary = "新建表结构数据")
     @PostMapping
     @WrapUpResponseBody
-    @RecordOperationLog(content = "创建数据表：{tableStruct.tableName}", module = "tableDesign", method = "create")
     public TableStruct saveTableStruct(
             @Parameter(description = "表结构信息", required = true) @RequestBody TableStruct tableStruct,
             HttpServletRequest request) {
@@ -130,25 +135,38 @@ public class TableDesignController extends BaseController {
         tableStruct.setLastUpdator(currentUser.getUserCode());
         tableStruct.setLastUpdateTime(DatetimeOpt.currentUtilDate());
         tableStructManager.saveTableStruct(tableStruct);
+        DataService dataService = metaDataCache.getDataService(tableStruct.getServiceId());
+        OperationLogCenter.log(OperationLog.create()
+            .module("tableDesign").method("create")
+            .user(currentUser.getUserCode())
+            .topUnit(dataService != null ? dataService.getTopUnit() : null)
+            .loginIp(WebOptUtils.getRequestAddr(request))
+            .content("创建数据表：" + tableStruct.getTableName()));
         return tableStruct;
     }
 
     @Operation(summary = "根据视图SQL更新字段")
     @PostMapping("/updateViewSql")
     @WrapUpResponseBody
-    @RecordOperationLog(content = "更新视图SQL：{tableStruct.tableName}", module = "tableDesign", method = "update")
     public TableStruct updateViewSql(
             @Parameter(description = "表结构信息", required = true) @RequestBody TableStruct tableStruct,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         applicationResourcesManager.assertResourcePower(tableStruct.getServiceId(), currentUser.getUserCode());
-        return tableStructManager.updateViewSql(tableStruct);
+        TableStruct result = tableStructManager.updateViewSql(tableStruct);
+        DataService dataService = metaDataCache.getDataService(tableStruct.getServiceId());
+        OperationLogCenter.log(OperationLog.create()
+            .module("tableDesign").method("update")
+            .user(currentUser.getUserCode())
+            .topUnit(dataService != null ? dataService.getTopUnit() : null)
+            .loginIp(WebOptUtils.getRequestAddr(request))
+            .content("更新视图SQL：" + tableStruct.getTableName()));
+        return result;
     }
 
     @Operation(summary = "修改表结构数据")
     @PutMapping
     @WrapUpResponseBody
-    @RecordOperationLog(content = "修改数据表：{tableStruct.tableName}", module = "tableDesign", method = "update")
     public ResponseData updateTableStruct(
             @Parameter(description = "表结构信息", required = true) @RequestBody TableStruct tableStruct,
             HttpServletRequest request) {
@@ -157,19 +175,33 @@ public class TableDesignController extends BaseController {
         tableStruct.setLastUpdator(currentUser.getUserCode());
         tableStruct.setLastUpdateTime(DatetimeOpt.currentUtilDate());
         tableStructManager.updateTableStruct(tableStruct);
+        DataService dataService = metaDataCache.getDataService(tableStruct.getServiceId());
+        OperationLogCenter.log(OperationLog.create()
+            .module("tableDesign").method("update")
+            .user(currentUser.getUserCode())
+            .topUnit(dataService != null ? dataService.getTopUnit() : null)
+            .loginIp(WebOptUtils.getRequestAddr(request))
+            .content("修改数据表：" + tableStruct.getTableName()));
         return ResponseData.makeSuccessResponse();
     }
 
     @Operation(summary = "根据创建表SQL导入字段")
     @PostMapping("/updateFromSql")
     @WrapUpResponseBody
-    @RecordOperationLog(content = "根据SQL导入字段：{tableStruct.tableName}", module = "tableDesign", method = "update")
     public TableStruct updateFromSql(
             @Parameter(description = "表结构信息", required = true) @RequestBody TableStruct tableStruct,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         applicationResourcesManager.assertResourcePower(tableStruct.getServiceId(), currentUser.getUserCode());
-        return tableStructManager.updateFromSql(tableStruct);
+        TableStruct result = tableStructManager.updateFromSql(tableStruct);
+        DataService dataService = metaDataCache.getDataService(tableStruct.getServiceId());
+        OperationLogCenter.log(OperationLog.create()
+            .module("tableDesign").method("update")
+            .user(currentUser.getUserCode())
+            .topUnit(dataService != null ? dataService.getTopUnit() : null)
+            .loginIp(WebOptUtils.getRequestAddr(request))
+            .content("根据SQL导入字段：" + tableStruct.getTableName()));
+        return result;
     }
 
     @Operation(summary = "生成创建表结构的脚本", description = "生成创建表结构的脚本")
@@ -202,9 +234,11 @@ public class TableDesignController extends BaseController {
                     getI18nMessage("error.604.object_not_found", request, "TableStruct", tableId));
         }
         applicationResourcesManager.assertResourcePower(tableStruct.getServiceId(), currentUser.getUserCode());
+        DataService dataService = metaDataCache.getDataService(tableStruct.getServiceId());
         OperationLogCenter.log(OperationLog.create()
             .module("tableDesign").method("publish")
             .user(currentUser.getUserCode())
+            .topUnit(dataService != null ? dataService.getTopUnit() : null)
             .loginIp(WebOptUtils.getRequestAddr(request))
             .content("发布表结构：" + tableStruct.getTableName() + "(" + tableId + ")"));
         return tableStructManager.publishTable(tableStruct, currentUser);
@@ -245,9 +279,11 @@ public class TableDesignController extends BaseController {
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         applicationResourcesManager.assertResourcePower(databaseId, currentUser.getUserCode());
+        DataService dataService = metaDataCache.getDataService(databaseId);
         OperationLogCenter.log(OperationLog.create()
             .module("tableDesign").method("publish")
             .user(currentUser.getUserCode())
+            .topUnit(dataService != null ? dataService.getTopUnit() : null)
             .loginIp(WebOptUtils.getRequestAddr(request))
             .content("发布数据库表结构：" + databaseId));
         return tableStructManager.publishDatabaseTables(databaseId, currentUser);

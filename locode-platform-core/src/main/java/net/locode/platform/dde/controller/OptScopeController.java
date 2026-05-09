@@ -18,7 +18,6 @@ import net.locode.platform.framework.common.WebOptUtils;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
 import net.locode.platform.framework.logbook.OperationLog;
 import net.locode.platform.framework.logbook.OperationLogCenter;
-import net.locode.platform.framework.logbook.RecordOperationLog;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.po.UserInfo;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -42,7 +41,7 @@ public class OptScopeController extends DoApiController {
     @Autowired
     private ApplicationManager applicationManager;
 
-    private void checkOptModulePower(String moduleId, UserInfo currentUser) {
+    private String checkOptModulePowerAndGetTopUnit(String moduleId, UserInfo currentUser) {
         ModuleInfo moduleInfo = moduleManager.getModuleById(moduleId);
         if (moduleInfo == null) {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR,
@@ -52,32 +51,43 @@ public class OptScopeController extends DoApiController {
         assert applicationInfo != null;
         SecurityMetadata.assertAdminOrDeveloper(applicationInfo.getTopUnit(),
                 moduleInfo.getApplicationId(), currentUser.getUserCode());
+        return applicationInfo.getTopUnit();
     }
 
     @Operation(summary = "新增数据权限范围", description = "创建新的数据权限范围")
     @PostMapping
     @WrapUpResponseBody
-    @RecordOperationLog(content = "创建数据权限范围：{optDataScope.optScopeCode}", module = "dataScope", method = "create")
     public OptDataScope createOptDataScope(
             @Parameter(description = "数据权限范围信息", required = true) @RequestBody OptDataScope optDataScope,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        checkOptModulePower(optDataScope.getModuleId(), currentUser);
+        String topUnit = checkOptModulePowerAndGetTopUnit(optDataScope.getModuleId(), currentUser);
         optDataScope.setLastUpdator(currentUser.getUserCode());
-        return optDataScopeManager.createOptDataScope(optDataScope);
+        OptDataScope result = optDataScopeManager.createOptDataScope(optDataScope);
+        OperationLogCenter.log(OperationLog.create()
+            .module("dataScope").method("create")
+            .user(currentUser.getUserCode())
+            .topUnit(topUnit).loginIp(WebOptUtils.getRequestAddr(request))
+            .content("创建数据权限范围：" + optDataScope.getOptScopeCode()));
+        return result;
     }
 
     @Operation(summary = "修改数据权限范围", description = "更新已有的数据权限范围")
     @PutMapping
     @WrapUpResponseBody
-    @RecordOperationLog(content = "修改数据权限范围：{optDataScope.optScopeCode}", module = "dataScope", method = "update")
     public OptDataScope updateOptDataScope(
             @Parameter(description = "数据权限范围信息", required = true) @RequestBody OptDataScope optDataScope,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        checkOptModulePower(optDataScope.getModuleId(), currentUser);
+        String topUnit = checkOptModulePowerAndGetTopUnit(optDataScope.getModuleId(), currentUser);
         optDataScope.setLastUpdator(currentUser.getUserCode());
-        return optDataScopeManager.updateOptDataScope(optDataScope);
+        OptDataScope result = optDataScopeManager.updateOptDataScope(optDataScope);
+        OperationLogCenter.log(OperationLog.create()
+            .module("dataScope").method("update")
+            .user(currentUser.getUserCode())
+            .topUnit(topUnit).loginIp(WebOptUtils.getRequestAddr(request))
+            .content("修改数据权限范围：" + optDataScope.getOptScopeCode()));
+        return result;
     }
 
     @Operation(summary = "删除数据权限范围", description = "删除指定的数据权限范围")
@@ -88,11 +98,12 @@ public class OptScopeController extends DoApiController {
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         OptDataScope optDataScope = optDataScopeManager.getOptDataScope(optScopeCode);
-        checkOptModulePower(optDataScope.getModuleId(), currentUser);
+        String topUnit = checkOptModulePowerAndGetTopUnit(optDataScope.getModuleId(), currentUser);
         optDataScopeManager.deleteOptDataScope(optScopeCode);
         OperationLogCenter.log(OperationLog.create()
             .module("dataScope").method("delete")
             .user(currentUser.getUserCode())
+            .topUnit(topUnit)
             .loginIp(WebOptUtils.getRequestAddr(request))
             .content("删除数据权限范围：" + optScopeCode));
     }
@@ -104,7 +115,7 @@ public class OptScopeController extends DoApiController {
             @Parameter(description = "模块ID", required = true) @PathVariable String moduleId,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        checkOptModulePower(moduleId, currentUser);
+        checkOptModulePowerAndGetTopUnit(moduleId, currentUser);
         return optDataScopeManager.listOptDataScopesByModule(moduleId);
     }
 }

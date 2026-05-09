@@ -32,7 +32,7 @@ public class CalendarController extends BaseController {
     @PostMapping("/save")
     @WrapUpResponseBody
     @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_TENANT_ADMIN, topUnit = "workCalendar.topUnit")
-    @RecordOperationLog(content = "保存工作日标记", module = "calendar", method = "update")
+    @RecordOperationLog(content = "保存工作日标记", module = "calendar", method = "update", topUnit = "workCalendar.topUnit")
     public void saveWorkCalendar(
             @Parameter(description = "工作日历信息", required = true)
             @RequestBody WorkCalendar workCalendar) {

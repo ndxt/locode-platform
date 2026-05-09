@@ -44,7 +44,7 @@ public class FileController extends BaseController {
     @Operation(summary = "创建文件库")
     @PostMapping("/library")
     @WrapUpResponseBody
-    @RecordOperationLog(content = "创建文件库：{fileLibraryInfo.libraryName}", module = "file", method = "create")
+    @RecordOperationLog(content = "创建文件库：{fileLibraryInfo.libraryName}", module = "file", method = "create", topUnit = "fileLibraryInfo.topUnit")
     public FileLibraryInfo createFileLibrary(
             @Parameter(description = "文件库信息", required = true) @RequestBody FileLibraryInfo fileLibraryInfo,
             HttpServletRequest request) {
@@ -70,7 +70,7 @@ public class FileController extends BaseController {
     @Operation(summary = "修改文件库")
     @PutMapping("/library")
     @WrapUpResponseBody
-    @RecordOperationLog(content = "修改文件库：{fileLibraryInfo.libraryName}", module = "file", method = "update")
+    @RecordOperationLog(content = "修改文件库：{fileLibraryInfo.libraryName}", module = "file", method = "update", topUnit = "fileLibraryInfo.topUnit")
     public FileLibraryInfo updateFileLibrary(
             @Parameter(description = "文件库信息", required = true) @RequestBody FileLibraryInfo fileLibraryInfo,
             HttpServletRequest request) {
@@ -157,7 +157,6 @@ public class FileController extends BaseController {
     @Operation(summary = "新增文件夹")
     @PostMapping("/folder")
     @WrapUpResponseBody
-    @RecordOperationLog(content = "创建文件夹：{fileFolderInfo.folderName}", module = "file", method = "create")
     public FileFolderInfo createFileFolder(
             @Parameter(description = "文件夹信息", required = true) @RequestBody FileFolderInfo fileFolderInfo,
             HttpServletRequest request) {
@@ -188,13 +187,19 @@ public class FileController extends BaseController {
         fileFolderInfo.setCreator(currentUser.getUserCode());
         fileFolderInfo.setLastUpdator(currentUser.getUserCode());
         fileManager.saveFileFolderInfo(fileFolderInfo);
+        FileLibraryInfo libraryInfo = fileManager.getFileLibraryInfoById(parentFolder.getLibraryId());
+        String topUnit = libraryInfo != null ? libraryInfo.getTopUnit() : null;
+        OperationLogCenter.log(OperationLog.create()
+            .module("file").method("create")
+            .user(currentUser.getUserCode())
+            .topUnit(topUnit).loginIp(WebOptUtils.getRequestAddr(request))
+            .content("创建文件夹：" + fileFolderInfo.getFolderName()));
         return fileFolderInfo;
     }
 
     @Operation(summary = "修改文件夹")
     @PutMapping("/folder")
     @WrapUpResponseBody
-    @RecordOperationLog(content = "修改文件夹：{fileFolderInfo.folderName}", module = "file", method = "update")
     public FileFolderInfo updateFileFolder(
             @Parameter(description = "文件夹信息", required = true) @RequestBody FileFolderInfo fileFolderInfo,
             HttpServletRequest request) {
@@ -220,6 +225,13 @@ public class FileController extends BaseController {
         }
         dbFolder.setLastUpdator(currentUser.getUserCode());
         fileManager.updateFileFolderInfo(dbFolder);
+        FileLibraryInfo libraryInfo = fileManager.getFileLibraryInfoById(dbFolder.getLibraryId());
+        String topUnit = libraryInfo != null ? libraryInfo.getTopUnit() : null;
+        OperationLogCenter.log(OperationLog.create()
+            .module("file").method("update")
+            .user(currentUser.getUserCode())
+            .topUnit(topUnit).loginIp(WebOptUtils.getRequestAddr(request))
+            .content("修改文件夹：" + dbFolder.getFolderName()));
         return dbFolder;
     }
 
@@ -241,9 +253,11 @@ public class FileController extends BaseController {
             throw new ObjectException(ResponseData.ERROR_FORBIDDEN, I18nSupport.getMessage("error.403.file_folder_delete_denied"));
         }
         fileManager.deleteFileFolder(folderId);
+        FileLibraryInfo libraryInfo = fileManager.getFileLibraryInfoById(folderInfo.getLibraryId());
         OperationLogCenter.log(OperationLog.create()
             .module("file").method("delete")
             .user(currentUser.getUserCode())
+            .topUnit(libraryInfo != null ? libraryInfo.getTopUnit() : null)
             .loginIp(WebOptUtils.getRequestAddr(request))
             .content("删除文件夹：" + folderInfo.getFolderName() + "(" + folderId + ")"));
         return ResponseData.makeSuccessResponse();
@@ -301,7 +315,6 @@ public class FileController extends BaseController {
     @Operation(summary = "修改文件信息")
     @PutMapping("/file")
     @WrapUpResponseBody
-    @RecordOperationLog(content = "修改文件信息", module = "file", method = "update")
     public FileInfo updateFileInfo(
             @Parameter(description = "文件信息", required = true) @RequestBody FileInfo fileInfo,
             HttpServletRequest request) {
@@ -361,6 +374,13 @@ public class FileController extends BaseController {
             }
         }
         fileManager.updateFileInfo(dbFileInfo);
+        FileLibraryInfo libraryInfo = fileManager.getFileLibraryInfoById(dbFileInfo.getLibraryId());
+        String topUnit = libraryInfo != null ? libraryInfo.getTopUnit() : null;
+        OperationLogCenter.log(OperationLog.create()
+            .module("file").method("update")
+            .user(currentUser.getUserCode())
+            .topUnit(topUnit).loginIp(WebOptUtils.getRequestAddr(request))
+            .content("修改文件信息：" + dbFileInfo.getFileName()));
         return dbFileInfo;
     }
 
@@ -383,9 +403,11 @@ public class FileController extends BaseController {
             throw new ObjectException(ResponseData.ERROR_FORBIDDEN, I18nSupport.getMessage("error.403.file_delete_denied"));
         }
         fileManager.deleteFile(fileId);
+        FileLibraryInfo libraryInfo = fileManager.getFileLibraryInfoById(folderInfo.getLibraryId());
         OperationLogCenter.log(OperationLog.create()
             .module("file").method("delete")
             .user(currentUser.getUserCode())
+            .topUnit(libraryInfo != null ? libraryInfo.getTopUnit() : null)
             .loginIp(WebOptUtils.getRequestAddr(request))
             .content("删除文件：" + fileInfo.getFileName() + "(" + fileId + ")"));
         return ResponseData.makeSuccessResponse();

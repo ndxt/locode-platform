@@ -78,7 +78,7 @@ public class PersonalSettingController extends BaseController {
     @Operation(summary = "用户注册", description = "输入用户信息完成注册")
     @PostMapping(value = "/register")
     @WrapUpResponseBody
-    @RecordOperationLog(content = "用户注册：{userInfo.loginName}", module = "user", method = "create")
+    @RecordOperationLog(content = "用户注册：{userInfo.loginName}", module = "user", method = "create", topUnit = ConstValueRepo.SYSTEM_TENANT_TOP_UNIT)
     public UserInfo registerUser(@RequestBody UserInfoDto userInfo) {
         userInfo.setLoginName(SecurityOptUtils.decodeSecurityString(userInfo.getLoginName()));
         userInfo.setPassword(SecurityOptUtils.decodeSecurityString(userInfo.getPassword()));
@@ -93,7 +93,7 @@ public class PersonalSettingController extends BaseController {
     @PutMapping("/changePassword")
     @WrapUpResponseBody
     @CertificateFilter
-    @RecordOperationLog(content = "修改密码", module = "user", method = "changePassword")
+    @RecordOperationLog(content = "修改密码", module = "user", method = "changePassword", topUnit = ConstValueRepo.SYSTEM_TENANT_TOP_UNIT)
     public void changePassword(@RequestBody LoginDto loginDto, HttpServletRequest request) {
         loginDto.setPassword(SecurityOptUtils.decodeSecurityString(loginDto.getPassword()));
         loginDto.setNewPassword(SecurityOptUtils.decodeSecurityString(loginDto.getNewPassword()));
@@ -185,7 +185,7 @@ public class PersonalSettingController extends BaseController {
     @Operation(summary = "用户注销账户")
     @PostMapping("/blankOut")
     @WrapUpResponseBody
-    @RecordOperationLog(content = "用户注销账户", module = "user", method = "delete")
+    @RecordOperationLog(content = "用户注销账户", module = "user", method = "delete", topUnit = ConstValueRepo.SYSTEM_TENANT_TOP_UNIT)
     public void blankOut(@RequestBody UserInfoDto userInfo, HttpServletRequest request) {
         SessionDataUtils.assertCurrentUser(userInfo.getUserCode(), request);
         codeVerifyManager.checkVerifyCode(userInfo, true);

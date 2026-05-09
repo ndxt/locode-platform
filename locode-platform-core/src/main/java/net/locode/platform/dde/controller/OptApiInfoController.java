@@ -99,7 +99,7 @@ public class OptApiInfoController extends ResourceBaseController {
     @WrapUpResponseBody
     @CertificateFilter(topUnit = "optApiDraft.topUnit", projectId = "optApiDraft.applicationId",
         groupRole = ConstValueRepo.GROUP_ROLE_PROJECT_DEVELOP)
-    @RecordOperationLog(content = "创建API：{optApiDraft.optName}", module = "optApi", method = "create")
+    @RecordOperationLog(content = "创建API：{optApiDraft.optName}", module = "optApi", method = "create", topUnit = "optApiDraft.topUnit")
     public OptApiDraft createOptApiDraft(
             @Parameter(description = "API草稿信息", required = true) @RequestBody OptApiDraft optApiDraft,
             HttpServletRequest request) {
@@ -114,7 +114,7 @@ public class OptApiInfoController extends ResourceBaseController {
     @WrapUpResponseBody
     @CertificateFilter(topUnit = "optApiDraft.topUnit", projectId = "optApiDraft.applicationId",
         groupRole = ConstValueRepo.GROUP_ROLE_PROJECT_DEVELOP)
-    @RecordOperationLog(content = "修改API：{optApiDraft.optName}", module = "optApi", method = "update")
+    @RecordOperationLog(content = "修改API：{optApiDraft.optName}", module = "optApi", method = "update", topUnit = "optApiDraft.topUnit")
     public OptApiDraft updateOptApiDraft(
             @Parameter(description = "API草稿信息", required = true) @RequestBody OptApiDraft optApiDraft,
             HttpServletRequest request) {

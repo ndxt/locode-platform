@@ -10,6 +10,7 @@ import jakarta.servlet.ServletResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.framework.common.WebOptUtils;
 import net.locode.platform.framework.controller.BaseController;
+import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
@@ -91,7 +92,6 @@ public class RecordOperationLogAspect {
         Map<String, Object> map = getMethodDescription(joinPoint);
         HttpServletRequest request = ((ServletRequestAttributes)
                 Objects.requireNonNull(RequestContextHolder.getRequestAttributes())).getRequest();
-
         Map<String, Object> params = BaseController.collectRequestParameters(request);
         String newValue;
         if(operationLog.appendRequest()){
@@ -101,27 +101,23 @@ public class RecordOperationLogAspect {
             newValue = JSON.toJSONString(map);
             map.putAll(params);
         }
-
         UserInfo userInfo = SessionDataUtils.getSessionUser(request);
         if(userInfo!=null) {
             map.put("loginUser", userInfo);
         }
-
         String remoteHost = request.getRemoteHost();
         String loginIp = WebOptUtils.getRequestAddr(request);
         if(!loginIp.startsWith(remoteHost)){
             loginIp = remoteHost + ":" + loginIp;
         }
-
         map.put("loginIp", loginIp);
         String optContent = Pretreatment.mapTemplateString(operationLog.content(),map);
         String optTag = "";
         if(StringUtils.isNotBlank(operationLog.tag())){
             optTag = Pretreatment.mapTemplateString(operationLog.tag(), map);
         }
-
         Object targetController = joinPoint.getTarget();
-        String applicationId = request.getParameter("applicationId");
+        String applicationId = ConstValueRepo.LOCODE_APPLICATION_ID;//request.getParameter("applicationId");
         String moduleId = operationLog.module();
         if(StringUtils.isBlank(moduleId)){
             moduleId = request.getParameter("moduleId");
@@ -130,39 +126,32 @@ public class RecordOperationLogAspect {
             moduleId = StringBaseOpt.castObjectToString(
                 ReflectionOpt.getFieldValue(targetController,"moduleId"),"UNKNOWN");
         }
-
         String optMethod =StringUtils.isBlank(operationLog.method())?
             joinPoint.getSignature().getName()
             :operationLog.method();
-
         String logLevel = operationLog.level();
         if(e != null){
             logLevel = OperationLog.LEVEL_ERROR;
             optContent += " 执行报错：" + e.getLocalizedMessage();
         }
-
         if(operationLog.timing()){
             Long beforeRun = (Long)request.getAttribute("__before_method_run");
             if(beforeRun != null) {
                 optContent += " 耗时：" + (System.currentTimeMillis() - beforeRun) + "ms";
             }
         }
-
         String oldValue = null;
         if(operationLog.returnValueAsOld() && retObj!=null){
             oldValue = JSON.toJSONString(retObj);
         }
-
         if(StringUtils.isNotBlank(operationLog.newValue())){
             newValue = Pretreatment.mapTemplateString(operationLog.newValue(), map);
         }
-
         if(StringUtils.isNotBlank(operationLog.oldValue())){
             oldValue = Pretreatment.mapTemplateString(operationLog.oldValue(), map);
         }
 
-        String topUnit = StringBaseOpt.castObjectToString(map.get("topUnit"));
-
+        String topUnit = resolveTopUnit(map, operationLog);
         OperationLogCenter.log(
             OperationLog.create().level(logLevel)
                 .user(userInfo==null? loginIp : userInfo.getUserCode())
@@ -171,6 +160,26 @@ public class RecordOperationLogAspect {
                 .application(applicationId)
                 .content(optContent).newObject(newValue)
                 .oldObject(oldValue).loginIp(loginIp));
+    }
+
+    private static String resolveTopUnit(Map<String, Object> paramMap,
+                                            RecordOperationLog operationLog) {
+        String topUnitExpr = operationLog.topUnit();
+        if(ConstValueRepo.SYSTEM_TENANT_TOP_UNIT.equals(topUnitExpr)){ // system 常量，这个是平台管理员
+            return ConstValueRepo.SYSTEM_TENANT_TOP_UNIT;
+        }
+        if (StringUtils.isNotBlank(topUnitExpr)) {
+            String resolved = StringBaseOpt.castObjectToString(
+                ReflectionOpt.attainExpressionValue(paramMap, topUnitExpr));
+            if (StringUtils.isNotBlank(resolved)) {
+                return resolved;
+            }
+        }
+        String topUnit = StringBaseOpt.castObjectToString(paramMap.get("topUnit"));
+        if (StringUtils.isNotBlank(topUnit)) {
+            return topUnit;
+        }
+        return "missing_topUnit";
     }
 
     /**
