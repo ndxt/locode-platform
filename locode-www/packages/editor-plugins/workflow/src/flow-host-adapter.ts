@@ -6,6 +6,7 @@ export const FLOW_HOST_COMMAND_IDS = {
   listInsideUnitExpressions: 'locode.flow.listInsideUnitExpressions',
   listRoleTypes: 'locode.flow.listRoleTypes',
   listRolesByType: 'locode.flow.listRolesByType',
+  listSystemRoles: 'locode.flow.listSystemRoles',
   listVariables: 'locode.flow.listVariables',
   createVariable: 'locode.flow.createVariable',
   updateVariable: 'locode.flow.updateVariable',
@@ -53,6 +54,10 @@ export type FlowHostCommandMap = {
   };
   [FLOW_HOST_COMMAND_IDS.listRolesByType]: {
     payload: FlowHostRoleTypePayload;
+    result: Record<string, string>;
+  };
+  [FLOW_HOST_COMMAND_IDS.listSystemRoles]: {
+    payload: undefined;
     result: Record<string, string>;
   };
   [FLOW_HOST_COMMAND_IDS.listVariables]: {

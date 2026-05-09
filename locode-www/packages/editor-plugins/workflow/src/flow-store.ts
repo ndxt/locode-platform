@@ -38,15 +38,14 @@ export interface FlowInspectorState {
   pageOperationOptions?: Array<{ value: string; label: string }> | undefined;
   unitExpressionOptions?: Array<{ value: string; label: string }> | undefined;
   roleTypeOptions?: Array<{ value: string; label: string }> | undefined;
+  listRoleOptionsByType?:
+    | ((roleType: string) => Promise<Array<{ value: string; label: string }>>)
+    | undefined;
+  listSystemRoleOptions?: (() => Promise<Array<{ value: string; label: string }>>) | undefined;
   readOnly?: boolean | undefined;
   onAttrsChange?: ((patch: Record<string, unknown>) => void) | undefined;
   onNodePropertiesChange?: ((nodeId: string, patch: Record<string, unknown>) => void) | undefined;
   onEdgePropertiesChange?: ((edgeId: string, patch: Record<string, unknown>) => void) | undefined;
-  onContextChange?:
-    | ((
-        patch: Pick<Partial<FlowDocumentSchema>, 'variables' | 'stages' | 'roles' | 'organizes'>,
-      ) => void)
-    | undefined;
 }
 
 function emitChange() {

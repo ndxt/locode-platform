@@ -3,7 +3,7 @@ import { type InspectorTabContribution } from '@shenbi/editor-plugin-api';
 import { SetterPanel } from '@shenbi/editor-plugin-setter';
 import type { SchemaNode } from '@shenbi/schema';
 import { FileSliders, Shield } from 'lucide-react';
-import { useFlowInspectorState } from '../flow-store';
+import { useFlowInspectorState, usePublishedFlowDocument } from '../flow-store';
 import { FlowConfigPanel } from './FlowConfigPanel';
 
 const EXPIRE_OPTIONS = [
@@ -127,7 +127,8 @@ function toComponentName(type: string) {
 
 function FlowInspectorPropsContent() {
   const inspectorState = useFlowInspectorState();
-  const document = inspectorState.document;
+  const publishedDocument = usePublishedFlowDocument(inspectorState.fileId);
+  const document = publishedDocument ?? inspectorState.document;
   const attrs = document?.attrs ?? {};
   const patchAttrs = inspectorState.onAttrsChange;
 
@@ -139,6 +140,8 @@ function FlowInspectorPropsContent() {
         pageOperationOptions={inspectorState.pageOperationOptions}
         unitExpressionOptions={inspectorState.unitExpressionOptions}
         roleTypeOptions={inspectorState.roleTypeOptions}
+        listRoleOptionsByType={inspectorState.listRoleOptionsByType}
+        listSystemRoleOptions={inspectorState.listSystemRoleOptions}
         readOnly={inspectorState.readOnly}
         onNodePropertiesChange={inspectorState.onNodePropertiesChange}
         onEdgePropertiesChange={inspectorState.onEdgePropertiesChange ?? (() => undefined)}
@@ -155,6 +158,8 @@ function FlowInspectorPropsContent() {
         pageOperationOptions={inspectorState.pageOperationOptions}
         unitExpressionOptions={inspectorState.unitExpressionOptions}
         roleTypeOptions={inspectorState.roleTypeOptions}
+        listRoleOptionsByType={inspectorState.listRoleOptionsByType}
+        listSystemRoleOptions={inspectorState.listSystemRoleOptions}
         readOnly={inspectorState.readOnly}
         onNodePropertiesChange={inspectorState.onNodePropertiesChange ?? (() => undefined)}
         onEdgePropertiesChange={inspectorState.onEdgePropertiesChange}

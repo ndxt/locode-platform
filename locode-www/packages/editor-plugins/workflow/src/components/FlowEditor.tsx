@@ -218,19 +218,6 @@ export function FlowEditor({
     [buildDocument, history.document.attrs, persistDocument],
   );
 
-  const handleContextChange = useCallback(
-    (patch: Pick<Partial<FlowDocumentSchema>, 'variables' | 'stages' | 'roles' | 'organizes'>) => {
-      const nextContext = {
-        ...history.document,
-        ...patch,
-      };
-      persistDocument(
-        buildDocument(nodesRef.current, edgesRef.current, history.document.attrs, nextContext),
-      );
-    },
-    [buildDocument, history.document, persistDocument],
-  );
-
   const handleNodePropertiesChange = useCallback(
     (nodeId: string, patch: Record<string, unknown>) => {
       const nextNodes = nodesRef.current.map((node) => {
@@ -388,6 +375,89 @@ export function FlowEditor({
     Array<{ value: string; label: string }>
   >([]);
   const [roleTypeOptions, setRoleTypeOptions] = useState<Array<{ value: string; label: string }>>([]);
+  const roleOptionsByTypeCacheRef = useRef<Map<string, Array<{ value: string; label: string }>>>(
+    new Map(),
+  );
+  const roleOptionsByTypeInflightRef = useRef<
+    Map<string, Promise<Array<{ value: string; label: string }>>>
+  >(new Map());
+  const systemRoleOptionsCacheRef = useRef<Array<{ value: string; label: string }> | null>(null);
+  const systemRoleOptionsInflightRef = useRef<
+    Promise<Array<{ value: string; label: string }>> | null
+  >(null);
+
+  const listRoleOptionsByType = useCallback(
+    async (roleType: string): Promise<Array<{ value: string; label: string }>> => {
+      const normalizedRoleType = roleType.trim();
+      if (!normalizedRoleType || !pluginContext?.commands?.execute) {
+        return [];
+      }
+
+      const cached = roleOptionsByTypeCacheRef.current.get(normalizedRoleType);
+      if (cached) {
+        return cached;
+      }
+
+      const inflight = roleOptionsByTypeInflightRef.current.get(normalizedRoleType);
+      if (inflight) {
+        return await inflight;
+      }
+
+      const request = executeFlowHostCommand(pluginContext, FLOW_HOST_COMMAND_IDS.listRolesByType, {
+        roleType: normalizedRoleType,
+      })
+        .then((result) => {
+          const options = Object.entries(result)
+            .map(([value, label]) => ({
+              value,
+              label: label.trim() || value,
+            }))
+            .sort((left, right) => left.value.localeCompare(right.value));
+
+          roleOptionsByTypeCacheRef.current.set(normalizedRoleType, options);
+          return options;
+        })
+        .finally(() => {
+          roleOptionsByTypeInflightRef.current.delete(normalizedRoleType);
+        });
+
+      roleOptionsByTypeInflightRef.current.set(normalizedRoleType, request);
+      return await request;
+    },
+    [pluginContext],
+  );
+
+  const listSystemRoleOptions = useCallback(async (): Promise<Array<{ value: string; label: string }>> => {
+    if (!pluginContext?.commands?.execute) {
+      return [];
+    }
+
+    if (systemRoleOptionsCacheRef.current) {
+      return systemRoleOptionsCacheRef.current;
+    }
+
+    if (systemRoleOptionsInflightRef.current) {
+      return await systemRoleOptionsInflightRef.current;
+    }
+
+    const request = executeFlowHostCommand(pluginContext, FLOW_HOST_COMMAND_IDS.listSystemRoles, undefined)
+      .then((result) => {
+        const options = Object.entries(result)
+          .map(([value, label]) => ({
+            value,
+            label: label.trim() || value,
+          }))
+          .sort((left, right) => left.value.localeCompare(right.value));
+        systemRoleOptionsCacheRef.current = options;
+        return options;
+      })
+      .finally(() => {
+        systemRoleOptionsInflightRef.current = null;
+      });
+
+    systemRoleOptionsInflightRef.current = request;
+    return await request;
+  }, [pluginContext]);
 
   useEffect(() => {
     let cancelled = false;
@@ -460,23 +530,25 @@ export function FlowEditor({
       pageOperationOptions,
       unitExpressionOptions,
       roleTypeOptions,
+      listRoleOptionsByType,
+      listSystemRoleOptions,
       readOnly,
       onAttrsChange: handleAttrsChange,
       onNodePropertiesChange: handleNodePropertiesChange,
       onEdgePropertiesChange: handleEdgePropertiesChange,
-      onContextChange: handleContextChange,
     });
     return () => clearFlowInspectorState(flowStoreKey);
   }, [
     flowStoreKey,
     handleAttrsChange,
-    handleContextChange,
     handleEdgePropertiesChange,
     handleNodePropertiesChange,
     history.document,
     pageOperationOptions,
     unitExpressionOptions,
     roleTypeOptions,
+    listRoleOptionsByType,
+    listSystemRoleOptions,
     readOnly,
     selectedEdge,
     selectedNode,

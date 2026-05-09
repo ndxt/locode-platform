@@ -116,6 +116,19 @@ function extractStringMap(value: unknown): Record<string, string> {
   return result;
 }
 
+function extractRoleListMap(value: unknown): Record<string, string> {
+  const rows = extractList<Record<string, unknown>>(value);
+  return rows.reduce<Record<string, string>>((record, row) => {
+    const roleCode = typeof row.roleCode === 'string' ? row.roleCode.trim() : '';
+    if (!roleCode) {
+      return record;
+    }
+    const roleName = typeof row.roleName === 'string' ? row.roleName.trim() : '';
+    record[roleCode] = roleName || roleCode;
+    return record;
+  }, {});
+}
+
 function extractList<T>(value: unknown): T[] {
   if (Array.isArray(value)) {
     return value as T[];
@@ -166,6 +179,11 @@ export class LocodeFlowModuleApi {
       query: { applicationId },
     });
     return extractStringMap(response);
+  }
+
+  async listSystemRoles(topUnit: string): Promise<Record<string, string>> {
+    const response = await this.client.request<unknown>(`/apis/sys/power/topUnitRole/${encodeURIComponent(topUnit)}`);
+    return extractRoleListMap(response);
   }
 
   async listVariablesWithMap(moduleId: string): Promise<FlowVariable[]> {

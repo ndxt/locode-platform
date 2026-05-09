@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { SidebarTabRenderContext } from '@shenbi/editor-plugin-api';
 import { message, Popconfirm } from 'antd';
 import { ChevronDown, ChevronRight, Edit3, Inbox, Loader2, Plus, RefreshCw, Trash2, X } from 'lucide-react';
-import { useFlowInspectorState, usePublishedFlowDocument } from '../flow-store';
+import { publishFlowDocument, useFlowInspectorState, usePublishedFlowDocument } from '../flow-store';
 import { useFlowHostAdapter } from '../hooks/useFlowHostAdapter';
 import type { FlowDocumentSchema, FlowOrganize, FlowRole, FlowStage, FlowVariable } from '../types';
 
@@ -260,8 +260,7 @@ export function FlowContextPanel({ context }: { context: SidebarTabRenderContext
   const canEditDocument =
     Boolean(document) &&
     !inspectorState.readOnly &&
-    inspectorState.fileId === fileId &&
-    Boolean(inspectorState.onContextChange);
+    inspectorState.fileId === fileId;
 
   const canEdit = Boolean(moduleId) && canEditDocument;
 
@@ -287,10 +286,24 @@ export function FlowContextPanel({ context }: { context: SidebarTabRenderContext
           break;
       }
       setLocalData((prev) => ({ ...prev, [key]: rows }));
+      if (fileId && document) {
+        publishFlowDocument(fileId, {
+          ...document,
+          [key]: rows,
+        } as FlowDocumentSchema);
+      }
     } catch (error) {
       message.error(`加载${CONTEXT_SECTIONS.find((s) => s.key === key)?.title}失败`);
     }
-  }, [moduleId, listVariables, listStages, listRoles, listOrganizes]);
+  }, [
+    moduleId,
+    listVariables,
+    listStages,
+    listRoles,
+    listOrganizes,
+    fileId,
+    document,
+  ]);
 
   useEffect(() => {
     if (!document || !moduleId) {

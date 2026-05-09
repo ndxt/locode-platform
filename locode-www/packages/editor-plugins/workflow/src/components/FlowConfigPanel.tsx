@@ -1,4 +1,4 @@
-import React from 'react';
+﻿import React from 'react';
 import { Button, Dropdown, Input } from 'antd';
 import type { MenuProps } from 'antd';
 import {
@@ -21,6 +21,7 @@ import {
 import { validateFlowNodeProperties, type FlowValidationIssue } from '../flow-validation';
 import type { FlowCanvasEdge, FlowCanvasNode, FlowDocumentSchema, FlowNodeType } from '../types';
 import { FLOW_NODE_DEFINITION_BY_TYPE } from '../types';
+import { FlowRoleCodeField } from './FlowRoleCodeField';
 
 interface FlowConfigPanelProps {
   selectedNode?: FlowCanvasNode | undefined;
@@ -29,6 +30,8 @@ interface FlowConfigPanelProps {
   pageOperationOptions?: Array<{ value: string; label: string }> | undefined;
   unitExpressionOptions?: Array<{ value: string; label: string }> | undefined;
   roleTypeOptions?: Array<{ value: string; label: string }> | undefined;
+  listRoleOptionsByType?: ((roleType: string) => Promise<Array<{ value: string; label: string }>>) | undefined;
+  listSystemRoleOptions?: (() => Promise<Array<{ value: string; label: string }>>) | undefined;
   readOnly?: boolean | undefined;
   onNodePropertiesChange: (nodeId: string, patch: Record<string, unknown>) => void;
   onEdgePropertiesChange: (edgeId: string, patch: Record<string, unknown>) => void;
@@ -529,6 +532,8 @@ export function FlowConfigPanel({
   pageOperationOptions,
   unitExpressionOptions,
   roleTypeOptions,
+  listRoleOptionsByType,
+  listSystemRoleOptions,
   readOnly,
   onNodePropertiesChange,
   onEdgePropertiesChange,
@@ -564,8 +569,6 @@ export function FlowConfigPanel({
     const multiInstType =
       typeof properties.multiInstType === 'string' ? properties.multiInstType : '';
     const hasNodeRuntimeConfig = ['commonly', 'child'].includes(nodeType);
-    const shouldShowRoleCode = !['EN', 'NO'].includes(roleType);
-    const shouldShowPowerExp = roleType === 'EN';
     const shouldShowMessageNotice = ['commonly', 'auto', 'child'].includes(nodeType);
 
     return (
@@ -625,7 +628,7 @@ export function FlowConfigPanel({
               value={properties.unitExp}
               disabled={disabled}
               options={unitExpOptions}
-              placeholder="可输入机构表达式，或选择内置表达式"
+              placeholder="输入或选择表达式"
               onChange={(value) => patchNode({ unitExp: value })}
             />
             <SelectField
@@ -644,29 +647,24 @@ export function FlowConfigPanel({
               options={resolvedRoleTypeOptions}
               required
               error={fieldError('roleType')}
-              onChange={(value) => patchNode({ roleType: value })}
+              onChange={(value) => patchNode({ roleType: value, roleCode: '', powerExp: '' })}
             />
-            {shouldShowRoleCode ? (
-              <Field
-                label="角色代码"
-                value={properties.roleCode}
-                disabled={disabled}
-                required
-                error={fieldError('roleCode')}
-                onChange={(value) => patchNode({ roleCode: value })}
-              />
-            ) : null}
-            {shouldShowPowerExp ? (
-              <Field
-                label="权限表达式"
-                value={properties.powerExp}
-                disabled={disabled}
-                textarea
-                required
-                error={fieldError('powerExp')}
-                onChange={(value) => patchNode({ powerExp: value })}
-              />
-            ) : null}
+            <FlowRoleCodeField
+              document={document}
+              roleType={roleType}
+              roleCode={properties.roleCode}
+              powerExp={properties.powerExp}
+              roleTypeOptions={resolvedRoleTypeOptions}
+              disabled={disabled}
+              roleCodeRequired
+              powerExpRequired
+              roleCodeError={fieldError('roleCode')}
+              powerExpError={fieldError('powerExp')}
+              listRoleOptionsByType={listRoleOptionsByType}
+              listSystemRoleOptions={listSystemRoleOptions}
+              onRoleCodeChange={(value) => patchNode({ roleCode: value })}
+              onPowerExpChange={(value) => patchNode({ powerExp: value })}
+            />
             <SelectField
               label="流程阶段"
               value={properties.stageCode}
@@ -836,7 +834,7 @@ export function FlowConfigPanel({
                     value={properties.unitExp}
                     disabled={disabled}
                     options={unitExpOptions}
-                    placeholder="可输入机构表达式，或选择内置表达式"
+                    placeholder="输入或选择表达式"
                     onChange={(value) => patchNode({ unitExp: value })}
                   />
                 ) : null}
@@ -847,25 +845,20 @@ export function FlowConfigPanel({
                       value={properties.roleType}
                       disabled={disabled}
                       options={resolvedRoleTypeOptions}
-                      onChange={(value) => patchNode({ roleType: value })}
+                      onChange={(value) => patchNode({ roleType: value, roleCode: '', powerExp: '' })}
                     />
-                    {shouldShowRoleCode ? (
-                      <Field
-                        label="角色代码"
-                        value={properties.roleCode}
-                        disabled={disabled}
-                        onChange={(value) => patchNode({ roleCode: value })}
-                      />
-                    ) : null}
-                    {shouldShowPowerExp ? (
-                      <Field
-                        label="权限表达式"
-                        value={properties.powerExp}
-                        disabled={disabled}
-                        textarea
-                        onChange={(value) => patchNode({ powerExp: value })}
-                      />
-                    ) : null}
+                    <FlowRoleCodeField
+                      document={document}
+                      roleType={roleType}
+                      roleCode={properties.roleCode}
+                      powerExp={properties.powerExp}
+                      roleTypeOptions={resolvedRoleTypeOptions}
+                      disabled={disabled}
+                      listRoleOptionsByType={listRoleOptionsByType}
+                      listSystemRoleOptions={listSystemRoleOptions}
+                      onRoleCodeChange={(value) => patchNode({ roleCode: value })}
+                      onPowerExpChange={(value) => patchNode({ powerExp: value })}
+                    />
                   </>
                 ) : null}
                 {multiInstType === 'V' ? (

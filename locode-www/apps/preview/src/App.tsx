@@ -115,6 +115,7 @@ import {
   listLocodeFlowOrganizes,
   listLocodeFlowRoles,
   listLocodeFlowRolesByType,
+  listLocodeFlowSystemRoles,
   listLocodeFlowRoleTypes,
   listLocodeFlowStages,
   listLocodeFlowVariables,
@@ -879,6 +880,8 @@ export function PreviewShellApp({
                 locodeFlowApi,
                 String((payload as { roleType?: string } | undefined)?.roleType ?? ''),
               ),
+            [FLOW_HOST_COMMAND_IDS.listSystemRoles]: () =>
+              listLocodeFlowSystemRoles(locodeFlowCommandContext, locodeFlowApi),
             [FLOW_HOST_COMMAND_IDS.listVariables]: () =>
               listLocodeFlowVariables(locodeFlowCommandContext, locodeFlowApi),
             [FLOW_HOST_COMMAND_IDS.createVariable]: (payload) =>

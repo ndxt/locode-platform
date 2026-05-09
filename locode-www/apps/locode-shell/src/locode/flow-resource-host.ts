@@ -29,6 +29,8 @@ const insideUnitExpressionCache = new Map<string, Record<string, string>>();
 const insideUnitExpressionInflight = new Map<string, Promise<Record<string, string>>>();
 const roleTypeCache = new Map<string, Record<string, string>>();
 const roleTypeInflight = new Map<string, Promise<Record<string, string>>>();
+const systemRoleCache = new Map<string, Record<string, string>>();
+const systemRoleInflight = new Map<string, Promise<Record<string, string>>>();
 
 function requireApplicationId(context: LocodeFlowCommandContext): string {
   if (!context.applicationId?.trim()) {
@@ -42,6 +44,13 @@ function getDisabledReason(context: LocodeFlowCommandContext): string | undefine
     return '当前应用未初始化，暂时无法访问流程模块';
   }
   return undefined;
+}
+
+function requireTopUnit(context: LocodeFlowCommandContext): string {
+  if (!context.topUnit?.trim()) {
+    throw new Error('当前机构未初始化，暂时无法访问系统角色');
+  }
+  return context.topUnit.trim();
 }
 
 function requireStringValue(value: unknown, fieldName: string): string {
@@ -217,6 +226,36 @@ export async function listLocodeFlowRolesByType(
 ): Promise<Record<string, string>> {
   const applicationId = requireApplicationId(context);
   return await api.listRolesByType(applicationId, roleType);
+}
+
+export async function listLocodeFlowSystemRoles(
+  context: LocodeFlowCommandContext,
+  api: LocodeFlowModuleApi,
+): Promise<Record<string, string>> {
+  const topUnit = requireTopUnit(context);
+  const cached = systemRoleCache.get(topUnit);
+  if (cached) {
+    return { ...cached };
+  }
+
+  const inflight = systemRoleInflight.get(topUnit);
+  if (inflight) {
+    const result = await inflight;
+    return { ...result };
+  }
+
+  const request = api.listSystemRoles(topUnit).then((result) => {
+    systemRoleCache.set(topUnit, { ...result });
+    return result;
+  });
+
+  systemRoleInflight.set(topUnit, request);
+  try {
+    const result = await request;
+    return { ...result };
+  } finally {
+    systemRoleInflight.delete(topUnit);
+  }
 }
 
 export async function listLocodeFlowVariables(
