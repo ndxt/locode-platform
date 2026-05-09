@@ -66,8 +66,8 @@ oldValue       // 更新前旧值
 
 **评估结论：结构基本满足需求，但有以下不足：**
 
-1. **缺少操作类型字段**：无法快速区分 create/update/delete/other，需要从 optMethod 或 optContent 中推断
-2. **缺少操作对象类型**：无法知道操作的是"用户"还是"应用"还是"流程"，需要从 moduleId 推断
+1. **optMethod 取值不统一**：无法快速区分 create/update/delete/other，需要规范化取值
+2. **moduleId 取值不统一**：无法快速定位操作的业务模块，需要规范化取值
 3. **缺少操作结果**：无法知道操作是否成功（虽然 @RecordOperationLog 的 AfterThrowing 会记录错误）
 4. **optContent 格式不统一**：有的是模板字符串，有的是自由文本，不利于 AI 总结
 
@@ -143,91 +143,101 @@ oldValue       // 更新前旧值
 
 ### 3.1 system 模块（系统管理）- 高优先级
 
-| Controller | 方法 | 记录方式 | optType | optContent 模板 |
-|-----------|------|---------|---------|----------------|
-| UserManagerController | createUser | 注解 | C | 创建用户：{userName}({userCode}) |
-| UserManagerController | updateUserInfo | 注解 | U | 修改用户信息：{userName} |
-| UserManagerController | changeUserPassword | 注解 | U | 重置用户密码：{userCode} |
-| UserManagerController | changeUserStatus | 注解 | S | 变更用户状态：{userCode} |
-| UserManagerController | removeUserFromTenant | 注解 | D | 移除租户用户：{userCode} |
-| OrganizeController | createUnit | 注解 | C | 创建机构：{unitName} |
-| OrganizeController | updateUnit | 注解 | U | 修改机构：{unitName} |
-| OrganizeController | deleteUnit | 注解 | D | 删除机构：{unitCode} |
-| OrganizeController | addUserUnit | 注解 | C | 添加用户机构关系 |
-| OrganizeController | updateUserUnit | 注解 | U | 修改用户机构关系 |
-| OrganizeController | deleteUserUnit | 注解 | D | 删除用户机构关系 |
-| OrganizeController | inviteUser | 注解 | C | 邀请用户加入租户 |
-| GroupController | createGroup | 注解 | C | 创建工作组：{groupName} |
-| GroupController | updateGroup | 注解 | U | 修改工作组：{groupName} |
-| GroupController | deleteGroup | 注解 | D | 删除工作组 |
-| GroupController | addGroupMember | 注解 | C | 添加工作组成员 |
-| RolePowerController | createRole | 注解 | C | 创建角色：{roleName} |
-| RolePowerController | updateRole | 注解 | U | 修改角色：{roleName} |
-| RolePowerController | deleteRole | 注解 | D | 删除角色 |
-| RolePowerController | updateRolePower | 注解 | U | 更新角色权限 |
-| TenantController | createTenant | Service层 | C | 创建租户：{tenantName} |
-| TenantController | updateTenant | 注解 | U | 修改租户信息 |
-| AuthController | login | Service层 | X | 用户登录 |
-| AuthController | logout | 注解 | X | 用户登出 |
+| Controller | 方法 | 记录方式 | optMethod | optContent 模板 |
+|-----------|------|---------|-----------|----------------|
+| UserManagerController | createUser | 编程式 | create | 创建用户：{userName}({userCode}) |
+| UserManagerController | updateUserInfo | 注解 | update | 修改用户信息：{userName} |
+| UserManagerController | changeUserPassword | 注解 | changePassword | 重置用户密码：{userCode} |
+| UserManagerController | changeUserStatus | 注解 | changeStatus | 变更用户状态：{userCode} |
+| UserManagerController | removeUserFromTenant | 注解 | removeFromTenant | 移出租户用户：{userCode} |
+| OrganizeController | saveUnit | 注解 | create | 创建机构：{unitInfo.unitName} |
+| OrganizeController | updateUnit | 注解 | update | 修改机构：{unitInfo.unitName} |
+| OrganizeController | deleteUnit | 编程式 | delete | 删除机构：{unitCode} |
+| OrganizeController | saveUserUnit | 注解 | addUserUnit | 添加用户机构关系：{userUnit.userCode} |
+| OrganizeController | updateUserUnit | 注解 | updateUserUnit | 修改用户机构关系：{userUnit.userCode} |
+| OrganizeController | deleteUserUnit | 编程式 | deleteUserUnit | 删除用户机构关系：{userCode} |
+| OrganizeController | inviteUserJoinTenant | 注解 | inviteUser | 邀请用户加入租户：{tenantMemberApply.userCode} |
+| OrganizeController | cancelInviteUserJoinTenant | 注解 | cancelInvite | 取消邀请用户：{tenantMemberApply.userCode} |
+| OrganizeController | acceptUserApplyJoinTenant | 注解 | acceptApply | 接受用户加入申请：{tenantMemberApply.userCode} |
+| OrganizeController | rejectUserApplyJoinTenant | 注解 | rejectApply | 拒绝用户加入申请：{tenantMemberApply.userCode} |
+| GroupController | createGroupMember | 注解 | addMember | 添加工作组成员：{workGroup.userCode} |
+| GroupController | updateGroupMember | 注解 | update | 修改工作组成员：{workGroup.userCode} |
+| GroupController | leaderHandOver | 注解 | handover | 转移工作组组长：{workGroup.userCode} |
+| GroupController | deleteGroupMember | 编程式 | removeMember | 移除工作组成员：{userCode} |
+| RolePowerController | saveRole | 注解 | create | 创建角色：{roleInfo.roleName} |
+| RolePowerController | updateRole | 注解 | update | 修改角色：{roleInfo.roleName} |
+| RolePowerController | deleteRole | 编程式 | delete | 删除角色：{roleName}({roleCode}) |
+| RolePowerController | saveRolePower | 注解 | addPower | 添加角色权限：{rolePower.roleCode} |
+| RolePowerController | deleteRolePower | 编程式 | deletePower | 删除角色权限：{roleCode} |
+| RolePowerController | saveUserRole | 注解 | addUserRole | 添加用户角色：{userRole.userCode} |
+| RolePowerController | deleteUserRole | 编程式 | deleteUserRole | 删除用户角色：{userCode}-{roleCode} |
+| TenantController | createTenant | 注解 | create | 创建租户：{tenantInfo.tenantName} |
+| TenantController | setTenantAdmin | 注解 | setAdmin | 设置租户管理员：{workGroup.userCode} |
+| TenantController | deleteTenantAdmin | 注解 | deleteAdmin | 删除租户管理员：{userCode} |
+| TenantController | transferTenant | 注解 | transfer | 转让租户：{workGroup.topUnit} |
+| TenantController | deregisterTenant | 注解 | deregister | 注销租户：{tenantInfo.topUnit} |
+| TenantController | configureResources | 注解 | configResources | 配置租户资源：{tenantInfo.topUnit} |
+| AuthController | login | 编程式 | login | 用户登录：{userName}({userCode}) |
+| AuthController | logout | 编程式 | logout | 用户登出：{userName}({userCode}) |
 
 ### 3.2 application 模块（应用管理）- 高优先级
 
-| Controller | 方法 | 记录方式 | optType | optContent 模板 |
-|-----------|------|---------|---------|----------------|
-| ApplicationController | createApp | 注解 | C | 创建应用：{appName} |
-| ApplicationController | updateApp | 注解 | U | 修改应用：{appName} |
-| ApplicationController | deleteApp | 注解 | D | 删除应用：{applicationId} |
-| ApplicationController | updateConfig | 注解 | U | 修改应用前端配置：{applicationId} |
-| ApplicationController | changePM | 注解 | U | 更换应用负责人：{applicationId} |
-| ApplicationController | configResources | 注解 | U | 配置项目资源 |
-| ModuleController | createModule | 注解 | C | 创建模块：{moduleName} |
-| ModuleController | updateModule | 注解 | U | 修改模块：{moduleName} |
-| ModuleController | deleteModule | 注解 | D | 删除模块：{moduleId} |
-| ApplicationVersionController | createVersion | 注解 | C | 创建应用版本 |
-| ApplicationVersionController | publishVersion | 注解 | S | 发布应用版本 |
-| GitVersionController | rollback | 注解 | X | 回滚版本：{objectType} |
-| GitVersionController | commit | 注解 | X | 手动提交版本 |
+| Controller | 方法 | 记录方式 | optMethod | optContent 模板 |
+|-----------|------|---------|-----------|----------------|
+| ApplicationController | createApp | 注解 | create | 创建应用：{appName} |
+| ApplicationController | updateApp | 注解 | update | 修改应用：{appName} |
+| ApplicationController | deleteApp | 注解 | delete | 删除应用：{applicationId} |
+| ApplicationController | updateConfig | 注解 | update | 修改应用前端配置：{applicationId} |
+| ApplicationController | changePM | 注解 | changePM | 更换应用负责人：{applicationId} |
+| ApplicationController | configResources | 注解 | configResources | 配置项目资源 |
+| ModuleController | createModule | 注解 | create | 创建模块：{moduleName} |
+| ModuleController | updateModule | 注解 | update | 修改模块：{moduleName} |
+| ModuleController | deleteModule | 注解 | delete | 删除模块：{moduleId} |
+| ApplicationVersionController | createVersion | 注解 | create | 创建应用版本 |
+| ApplicationVersionController | publishVersion | 注解 | publish | 发布应用版本 |
+| GitVersionController | rollback | 注解 | rollback | 回滚版本：{objectType} |
+| GitVersionController | commit | 注解 | commit | 手动提交版本 |
 
 ### 3.3 resource 模块（资源元数据）- 中优先级
 
-| Controller | 方法 | 记录方式 | optType | optContent 模板 |
-|-----------|------|---------|---------|----------------|
-| MetaDataController | updateTable | 注解 | U | 修改表元数据：{tableId} |
-| MetaDataController | updateColumn | 注解 | U | 修改列元数据：{tableId}.{columnCode} |
-| MetaDataController | syncTables | 注解 | X | 同步数据库表结构 |
-| MetaDataController | syncDatabase | 注解 | X | 反向工程同步数据库：{databaseId} |
-| MetaDataController | createRelation | 注解 | C | 创建关联关系 |
-| MetaDataController | deleteRelation | 注解 | D | 删除关联关系：{relationId} |
-| TableDesignController | createTable | Service层 | C | 创建数据表：{tableName} |
-| TableDesignController | deleteTable | Service层 | D | 删除数据表：{tableId} |
-| TableDesignController | syncToDb | 注解 | X | 同步表结构到数据库：{tableId} |
-| DictionaryController | create | 已有注解 | C | （保持现有） |
-| DictionaryController | update | 已有注解 | U | （保持现有） |
-| CheckRuleController | create | 注解 | C | 创建校验规则 |
-| CheckRuleController | update | 注解 | U | 修改校验规则 |
-| CheckRuleController | delete | 注解 | D | 删除校验规则 |
+| Controller | 方法 | 记录方式 | optMethod | optContent 模板 |
+|-----------|------|---------|-----------|----------------|
+| MetaDataController | updateTable | 注解 | update | 修改表元数据：{tableId} |
+| MetaDataController | updateColumn | 注解 | update | 修改列元数据：{tableId}.{columnCode} |
+| MetaDataController | syncTables | 注解 | syncTables | 同步数据库表结构 |
+| MetaDataController | syncDatabase | 注解 | syncDatabase | 反向工程同步数据库：{databaseId} |
+| MetaDataController | createRelation | 注解 | create | 创建关联关系 |
+| MetaDataController | deleteRelation | 注解 | delete | 删除关联关系：{relationId} |
+| TableDesignController | createTable | 编程式 | create | 创建数据表：{tableName} |
+| TableDesignController | deleteTable | 编程式 | delete | 删除数据表：{tableId} |
+| TableDesignController | syncToDb | 注解 | syncToDb | 同步表结构到数据库：{tableId} |
+| DictionaryController | create | 已有注解 | create | （保持现有） |
+| DictionaryController | update | 已有注解 | update | （保持现有） |
+| CheckRuleController | create | 注解 | create | 创建校验规则 |
+| CheckRuleController | update | 注解 | update | 修改校验规则 |
+| CheckRuleController | delete | 注解 | delete | 删除校验规则 |
 
 ### 3.4 page 模块（页面管理）- 中优先级
 
-| Controller | 方法 | 记录方式 | optType | optContent 模板 |
-|-----------|------|---------|---------|----------------|
-| PageController | createPage | 注解 | C | 创建页面：{pageName} |
-| PageController | updatePage | 注解 | U | 修改页面：{pageName} |
-| PageController | deletePage | 注解 | D | 删除页面：{pageId} |
-| PageController | publishPage | 注解 | S | 发布页面：{pageName} |
+| Controller | 方法 | 记录方式 | optMethod | optContent 模板 |
+|-----------|------|---------|-----------|----------------|
+| PageController | createPage | 注解 | create | 创建页面：{pageName} |
+| PageController | updatePage | 注解 | update | 修改页面：{pageName} |
+| PageController | deletePage | 注解 | delete | 删除页面：{pageId} |
+| PageController | publishPage | 注解 | publish | 发布页面：{pageName} |
 | PageController | saveDraft | 不记录 | - | 草稿保存频繁，不记录 |
 
 ### 3.5 dde 模块（数据引擎）- 中优先级
 
-| Controller | 方法 | 记录方式 | optType | optContent 模板 |
-|-----------|------|---------|---------|----------------|
-| OptApiInfoController | createApi | 注解 | C | 创建API：{apiName} |
-| OptApiInfoController | updateApi | 注解 | U | 修改API：{apiName} |
-| OptApiInfoController | deleteApi | 注解 | D | 删除API：{apiId} |
-| OptApiInfoController | publishApi | 注解 | S | 发布API：{apiName} |
-| OptScopeController | createScope | 注解 | C | 创建数据权限范围 |
-| OptScopeController | updateScope | 注解 | U | 修改数据权限范围 |
-| OptScopeController | deleteScope | 注解 | D | 删除数据权限范围 |
+| Controller | 方法 | 记录方式 | optMethod | optContent 模板 |
+|-----------|------|---------|-----------|----------------|
+| OptApiInfoController | createApi | 注解 | create | 创建API：{apiName} |
+| OptApiInfoController | updateApi | 注解 | update | 修改API：{apiName} |
+| OptApiInfoController | deleteApi | 注解 | delete | 删除API：{apiId} |
+| OptApiInfoController | publishApi | 注解 | publish | 发布API：{apiName} |
+| OptScopeController | createScope | 注解 | create | 创建数据权限范围 |
+| OptScopeController | updateScope | 注解 | update | 修改数据权限范围 |
+| OptScopeController | deleteScope | 注解 | delete | 删除数据权限范围 |
 | RunApiController | runApi | 不记录 | - | DDE已有独立的CallApiLog |
 | DebugApiController | * | 不记录 | - | 调试操作不记录 |
 
@@ -235,45 +245,45 @@ oldValue       // 更新前旧值
 
 工作流模块已在 Service 层有 25 处日志记录，覆盖了核心流程操作。需要补充的：
 
-| Controller | 方法 | 记录方式 | optType | optContent 模板 |
-|-----------|------|---------|---------|----------------|
-| FlowDefineController | createFlow | 注解 | C | 创建流程定义：{flowName} |
-| FlowDefineController | updateFlow | 注解 | U | 修改流程定义：{flowName} |
-| FlowDefineController | deleteFlow | 注解 | D | 删除流程定义：{flowCode} |
-| FlowDefineController | publishFlow | 注解 | S | 发布流程定义：{flowName} |
-| FlowModuleController | createModule | 注解 | C | 创建流程模块 |
-| FlowModuleController | updateModule | 注解 | U | 修改流程模块 |
-| FlowModuleController | deleteModule | 注解 | D | 删除流程模块 |
+| Controller | 方法 | 记录方式 | optMethod | optContent 模板 |
+|-----------|------|---------|-----------|----------------|
+| FlowDefineController | createFlow | 注解 | create | 创建流程定义：{flowName} |
+| FlowDefineController | updateFlow | 注解 | update | 修改流程定义：{flowName} |
+| FlowDefineController | deleteFlow | 注解 | delete | 删除流程定义：{flowCode} |
+| FlowDefineController | publishFlow | 注解 | publish | 发布流程定义：{flowName} |
+| FlowModuleController | createModule | 注解 | create | 创建流程模块 |
+| FlowModuleController | updateModule | 注解 | update | 修改流程模块 |
+| FlowModuleController | deleteModule | 注解 | delete | 删除流程模块 |
 
 ### 3.7 file 模块（文件管理）- 已有部分覆盖
 
-| Controller | 方法 | 记录方式 | optType | optContent 模板 |
-|-----------|------|---------|---------|----------------|
-| UploadController | upload | 已有 | C | （保持现有） |
-| FileController | deleteFile | 注解 | D | 删除文件：{fileName} |
-| FileController | moveFile | 注解 | U | 移动文件：{fileName} |
-| FileController | createLibrary | 注解 | C | 创建文件库：{libraryName} |
-| FileController | deleteLibrary | 注解 | D | 删除文件库 |
-| DownloadController | download | 已有(Service层) | X | （保持现有） |
+| Controller | 方法 | 记录方式 | optMethod | optContent 模板 |
+|-----------|------|---------|-----------|----------------|
+| UploadController | upload | 已有 | upload | （保持现有） |
+| FileController | deleteFile | 注解 | delete | 删除文件：{fileName} |
+| FileController | moveFile | 注解 | move | 移动文件：{fileName} |
+| FileController | createLibrary | 注解 | createLibrary | 创建文件库：{libraryName} |
+| FileController | deleteLibrary | 注解 | delete | 删除文件库 |
+| DownloadController | download | 已有(编程式) | download | （保持现有） |
 
 ### 3.8 im 模块（即时通讯）- 低优先级
 
-| Controller | 方法 | 记录方式 | optType | optContent 模板 |
-|-----------|------|---------|---------|----------------|
-| ImGroupController | createGroup | 注解 | C | 创建群组：{groupName} |
-| ImGroupController | deleteGroup | 注解 | D | 删除群组 |
-| ImGroupController | addMember | 注解 | U | 添加群组成员 |
-| ImGroupController | removeMember | 注解 | U | 移除群组成员 |
+| Controller | 方法 | 记录方式 | optMethod | optContent 模板 |
+|-----------|------|---------|-----------|----------------|
+| ImGroupController | createGroup | 注解 | create | 创建群组：{groupName} |
+| ImGroupController | deleteGroup | 注解 | delete | 删除群组 |
+| ImGroupController | addMember | 注解 | addMember | 添加群组成员 |
+| ImGroupController | removeMember | 注解 | removeMember | 移除群组成员 |
 | ImMessageController | sendMessage | 不记录 | - | 消息发送量大，不记录 |
 
 ### 3.9 foundation 模块（基础服务）
 
-| Controller | 方法 | 记录方式 | optType | optContent 模板 |
-|-----------|------|---------|---------|----------------|
-| CalendarController | create | 注解 | C | 创建工作日历 |
-| CalendarController | update | 注解 | U | 修改工作日历 |
+| Controller | 方法 | 记录方式 | optMethod | optContent 模板 |
+|-----------|------|---------|-----------|----------------|
+| CalendarController | create | 注解 | create | 创建工作日历 |
+| CalendarController | update | 注解 | update | 修改工作日历 |
 | NotifyController | send | 不记录 | - | 通知发送不记录 |
-| OptLogController | delete | 已有注解 | D | （保持现有） |
+| OptLogController | delete | 已有注解 | delete | （保持现有） |
 
 ## 四、实施方案
 
@@ -376,14 +386,14 @@ oldValue       // 更新前旧值
 | 4.3 FileController | FileController.java | 5 |
 | 4.4 ImGroupController | ImGroupController.java | 4 |
 | 4.5 统一现有日志格式 | FlowEngineImpl等 | 规范化 optContent |
-| 4.6 补充 optType/objectType | 现有日志代码 | 为已有日志补充新字段 |
+| 4.6 规范化已有日志字段 | 现有日志代码 | 统一 moduleId 和 optMethod 取值 |
 
 ### 阶段五：验证与文档（1天）
 
 | 任务 | 说明 |
 |------|------|
 | 5.1 集成测试 | 验证日志写入 ES 正确性 |
-| 5.2 查询验证 | 验证按 optType/objectType 过滤 |
+| 5.2 查询验证 | 验证按 moduleId 和 optMethod 过滤 |
 | 5.3 工作总结联调 | 验证日志能被工作总结功能正确收集和总结 |
 
 **总计：约 8 个工作日，新增约 80 个方法的日志记录**

@@ -255,13 +255,109 @@ public void updateUserInfo(@RequestBody UserInfo userInfo, String topUnit) { ...
 
 ## 五、记录方式选择
 
-| 场景 | 方式 | 理由 |
+### 5.1 核心原则
+
+**只有方法参数中包含了所有日志所需信息时，才能使用 @RecordOperationLog 注解。** 否则必须使用 `OperationLogCenter.log()`。
+
+@RecordOperationLog 切面只能访问以下信息：
+- 方法参数（通过反射获取参数名和值）
+- 请求参数（query string / form data）
+- Session 中的 UserInfo（通过 `{loginUser.xxx}` 访问）
+- 客户端 IP
+
+如果日志内容需要的信息不在上述范围内（比如需要从数据库查询对象名称、需要对比变更前后的值、需要业务计算结果），则必须使用编程方式。
+
+### 5.2 可以使用 @RecordOperationLog 的场景
+
+| 条件 | 示例 |
+|---|---|
+| @RequestBody 中包含了对象名称等关键信息 | 创建/修改用户，参数中有 userName |
+| @PathVariable 中有对象标识 | 删除操作，路径中有 ID |
+| 请求参数中有足够的上下文 | topUnit、applicationId 等 |
+| 不需要记录变更前的旧值 | 创建操作、删除操作 |
+| 不需要从数据库查询额外信息 | 参数本身就是完整的 |
+
+**典型适用方法：**
+
+```java
+// ✅ 可以用注解：参数中有 applicationInfo，包含 appName
+@RecordOperationLog(content = "创建应用：{applicationInfo.appName}", module = "application", method = "create")
+public void createApp(@RequestBody ApplicationInfo applicationInfo, String topUnit) { ... }
+
+// ✅ 可以用注解：PathVariable 中有 applicationId
+@RecordOperationLog(content = "删除应用：{applicationId}", module = "application", method = "delete")
+public void deleteApp(@PathVariable String applicationId, String topUnit) { ... }
+
+// ✅ 可以用注解：参数中有 userInfo，包含 userName 和 userCode
+@RecordOperationLog(content = "修改用户信息：{userInfo.userName}({userInfo.userCode})", module = "user", method = "update")
+public void updateUserInfo(@RequestBody UserInfo userInfo, String topUnit) { ... }
+```
+
+### 5.3 必须使用 OperationLogCenter.log() 的场景
+
+| 条件 | 示例 | 原因 |
 |---|---|---|
-| Controller 简单 CRUD | @RecordOperationLog | 参数信息足够，代码简洁 |
-| 需要记录变更前后差异 | Service 层 OperationLogCenter.log() | 需要先查旧值再做对比 |
-| 复杂业务流程关键节点 | Service 层 OperationLogCenter.log() | 需要业务上下文 |
-| 批量操作中逐条记录 | Service 层 OperationLogCenter.log() | 循环中记录 |
-| 跨多个 DAO 的事务操作 | Service 层 OperationLogCenter.log() | 需要事务完成后记录 |
+| 需要记录变更前后差异 | 修改应用配置 | 需要先查数据库获取旧值 |
+| 参数中没有对象名称，只有 ID | 变更状态接口只传 taskId + state | 日志需要显示任务标题，需查库 |
+| 操作在 Service 层内部触发 | 工作流引擎自动流转 | 不经过 Controller |
+| 批量操作需要逐条记录 | 批量删除、批量状态变更 | 循环中记录 |
+| 操作结果影响日志内容 | 流程提交后需记录下一节点信息 | 需要执行后才知道结果 |
+| 条件性记录 | 只在特定条件下才记录日志 | 注解无法做条件判断 |
+| 需要记录计算值 | 文件大小、耗时等运行时数据 | 参数中没有这些信息 |
+
+**典型适用方法：**
+
+```java
+// ❌ 不能用注解：参数只有 taskId 和 newState，日志需要显示任务标题
+// 需要先查库获取 taskTitle
+public void changeTaskState(@PathVariable String taskId, String newState, String topUnit) {
+    DevelopTaskInfo task = taskDao.getObjectById(taskId);
+    // ... 业务逻辑 ...
+    OperationLogCenter.log(OperationLog.create()
+        .module("developTask").method("changeState")
+        .topUnit(topUnit).user(currentUser.getUserCode())
+        .tag(taskId)
+        .content("变更任务状态：" + task.getTaskTitle() + " → " + newState));
+}
+
+// ❌ 不能用注解：需要记录变更前后差异
+public void updateAppConfig(String applicationId, JSONObject newConfig, String topUnit) {
+    ApplicationInfo oldApp = appDao.getObjectById(applicationId);
+    // ... 更新逻辑 ...
+    OperationLog log = OperationLog.create()
+        .module("application").method("update")
+        .topUnit(topUnit).user(currentUser.getUserCode())
+        .tag(applicationId)
+        .content("修改应用前端配置：" + oldApp.getAppName());
+    log.makeDifference(oldConfig, newConfig);
+    OperationLogCenter.log(log);
+}
+
+// ❌ 不能用注解：Service 层内部操作，不经过 Controller
+// （工作流引擎中的流程流转）
+public void submitNode(FlowInstance flowInst, NodeInstance nodeInst, ...) {
+    // ... 流转逻辑 ...
+    OperationLogCenter.log(OperationLog.create()
+        .module("workflow").method("submitNode")
+        .topUnit(flowInst.getTopUnit())
+        .application(flowInst.getApplicationId())
+        .user(userCode)
+        .tag(flowInst.getFlowInstId())
+        .content("提交流程节点：" + nodeInst.getNodeName()));
+}
+```
+
+### 5.4 判断流程图
+
+```
+方法参数中是否包含日志所需的全部信息？
+  │
+  ├─ 是 → 是否需要记录变更前的旧值？
+  │         ├─ 否 → ✅ 使用 @RecordOperationLog
+  │         └─ 是 → ❌ 使用 OperationLogCenter.log()
+  │
+  └─ 否 → ❌ 使用 OperationLogCenter.log()
+```
 
 ## 六、前置修复项
 

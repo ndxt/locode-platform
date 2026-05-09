@@ -26,3 +26,8 @@ locode-platform-core/src/main/java/net/locode/platform/pm/po/DevelopTaskLog.java
 
 请扫描整个项目然后分析上面的问题，并形成设计方案和研发计划记录在 document/ai-prompt/pm/pm_log_plan.md 文件中
 在这个过程中如果发现什么疑问，要先澄清再做计划。
+
+
+请在 规范中说明 哪些可以用  @RecordOperationLog 记录日志，哪些需要用 OperationLogCenter.log() ； 原则生只有参数中有说有 日志信息的才能用 @RecordOperationLog ，其他的都需要用 OperationLogCenter.log() 
+
+现在请 根据 document/ai-prompt/pm/log_naming_standard.md 这个规范 完成 document/ai-prompt/pm/pm_log_plan.md 中的阶段二到阶段五的日记记录工作    
