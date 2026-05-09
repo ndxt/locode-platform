@@ -98,7 +98,6 @@ public class TenantManagerImpl implements TenantManager {
         unitInfo.setUnitCode(tenantInfo.getTopUnit());
         unitInfo.setUnitWord(tenantInfo.getTopUnit());
         unitInfo.setUnitName(tenantInfo.getTenantName());
-        unitInfo.setUnitShortName(tenantInfo.getTenantName());
         unitInfo.setUnitOrder(1L);
         unitInfo.setUnitType("A");
         unitInfoDao.saveNewUnitInfo(unitInfo);
@@ -321,7 +320,6 @@ public class TenantManagerImpl implements TenantManager {
             UnitInfo unitInfo = unitInfoDao.getObjectById(dbTenant.getTopUnit());
             if (unitInfo != null) {
                 unitInfo.setUnitName(tenantInfo.getTenantName());
-                //unitInfo.setUnitShortName(tenantInfo.getTenantName());
                 unitInfoDao.updateObject(new String[]{"unitName"} ,unitInfo);
             }
         }
