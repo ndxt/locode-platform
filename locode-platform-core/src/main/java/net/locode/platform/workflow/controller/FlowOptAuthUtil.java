@@ -104,9 +104,9 @@ public abstract class FlowOptAuthUtil {
         return assertFlowInstance(flowEngine, nodeInst.getFlowInstId(), request, requireAdmin);
     }
 
-    public static ApplicationInfo assertAndLogApplication(ApplicationManager applicationManager,
-            String applicationId, HttpServletRequest request, boolean requireAdmin,
-            String logModule, String logMethod, String logContent) {
+    public static void assertAndLogApplication(ApplicationManager applicationManager,
+                                               String applicationId, HttpServletRequest request, boolean requireAdmin,
+                                               String logModule, String logMethod, String logContent) {
         ApplicationInfo applicationInfo = assertApplication(applicationManager, applicationId, request, requireAdmin);
         OperationLogCenter.log(OperationLog.create()
             .module(logModule).method(logMethod)
@@ -114,12 +114,11 @@ public abstract class FlowOptAuthUtil {
             .topUnit(applicationInfo.getTopUnit())
             .loginIp(WebOptUtils.getRequestAddr(request))
             .content(logContent));
-        return applicationInfo;
     }
 
-    public static ModuleInfo assertAndLogModule(ModuleManager moduleManager, ApplicationManager applicationManager,
-            String moduleId, HttpServletRequest request, boolean requireAdmin,
-            String logModule, String logMethod, String logContent) {
+    public static void assertAndLogModule(ModuleManager moduleManager, ApplicationManager applicationManager,
+                                          String moduleId, HttpServletRequest request, boolean requireAdmin,
+                                          String logModule, String logMethod, String logContent) {
         ModuleInfo moduleInfo = assertModule(moduleManager, applicationManager, moduleId, request, requireAdmin);
         ApplicationInfo appInfo = applicationManager.getApplicationInfoById(moduleInfo.getApplicationId());
         String topUnit = appInfo != null ? appInfo.getTopUnit() : null;
@@ -129,12 +128,11 @@ public abstract class FlowOptAuthUtil {
             .topUnit(topUnit)
             .loginIp(WebOptUtils.getRequestAddr(request))
             .content(logContent));
-        return moduleInfo;
     }
 
-    public static FlowInfo assertAndLogFlow(FlowDefine flowDefine, String flowCode,
-            HttpServletRequest request, boolean requireAdmin, String notFoundMessage,
-            String logModule, String logMethod, String logContent) {
+    public static void assertAndLogFlow(FlowDefine flowDefine, String flowCode,
+                                        HttpServletRequest request, boolean requireAdmin, String notFoundMessage,
+                                        String logModule, String logMethod, String logContent) {
         FlowInfo flowInfo = assertFlow(flowDefine, flowCode, request, requireAdmin, notFoundMessage);
         OperationLogCenter.log(OperationLog.create()
             .module(logModule).method(logMethod)
@@ -142,6 +140,5 @@ public abstract class FlowOptAuthUtil {
             .topUnit(flowInfo.getTopUnit())
             .loginIp(WebOptUtils.getRequestAddr(request))
             .content(logContent));
-        return flowInfo;
     }
 }
