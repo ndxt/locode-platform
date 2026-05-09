@@ -90,7 +90,7 @@ public class OptLogController extends BaseController {
      */
     @Operation(summary = "删除某时段之前的系统日志", description = "删除某时段之前的系统日志。")
     @RequestMapping(value = "/delete/{beginDate}", method = {RequestMethod.DELETE})
-    @RecordOperationLog(content = "操作IP地址:{loginIp},用户{loginUser.userName}删除日志")
+    @RecordOperationLog(content = "操作IP地址:{loginIp},用户{loginUser.userName}删除日志", module = "optLog", method = "delete", topUnit = "topUnit")
     @WrapUpResponseBody
     @CertificateFilter(topUnit = "topUnit", groupRole = ConstValueRepo.GROUP_ROLE_TENANT_ADMIN)
     public ResponseData deleteByTime(

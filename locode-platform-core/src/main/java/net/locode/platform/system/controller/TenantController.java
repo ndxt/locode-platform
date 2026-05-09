@@ -20,6 +20,7 @@ import net.locode.platform.system.po.TenantInfo;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.po.WorkGroup;
 import net.locode.platform.system.service.TenantManager;
+import net.locode.platform.framework.logbook.RecordOperationLog;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.web.bind.annotation.*;
@@ -69,6 +70,7 @@ public class TenantController extends BaseController {
     @PostMapping("/")
     @WrapUpResponseBody
     @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_TENANT_ADMIN, topUnit = ConstValueRepo.SYSTEM_TENANT_TOP_UNIT)
+    @RecordOperationLog(content = "创建租户：{tenantInfo.tenantName}", module = "tenant", method = "create", topUnit = ConstValueRepo.SYSTEM_TENANT_TOP_UNIT)
     public void createTenant(@RequestBody TenantInfo tenantInfo, HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         tenantInfo.setCreator(currentUser.getUserCode());
@@ -83,6 +85,7 @@ public class TenantController extends BaseController {
     @PostMapping("/admin")
     @WrapUpResponseBody
     @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_TENANT_ADMIN, topUnit = "workGroup.topUnit")
+    @RecordOperationLog(content = "设置租户管理员：{workGroup.userCode}", module = "tenant", method = "setAdmin", topUnit = "workGroup.topUnit")
     public void setTenantAdmin(@RequestBody WorkGroup workGroup, HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         workGroup.setCreator(currentUser.getUserCode());
@@ -109,6 +112,7 @@ public class TenantController extends BaseController {
     @DeleteMapping("/admin/{topUnit}/{userCode}")
     @WrapUpResponseBody
     @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_TENANT_ADMIN, topUnit = "topUnit")
+    @RecordOperationLog(content = "删除租户管理员：{userCode}", module = "tenant", method = "deleteAdmin", topUnit = "topUnit")
     public void deleteTenantAdmin(
             @Parameter(description = "租户机构代码") @PathVariable String topUnit,
             @Parameter(description = "用户代码") @PathVariable String userCode) {
@@ -122,6 +126,7 @@ public class TenantController extends BaseController {
     @PostMapping("/transferOwner")
     @WrapUpResponseBody
     @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_TENANT_OWNER, topUnit = "workGroup.topUnit")
+    @RecordOperationLog(content = "转让租户：{workGroup.topUnit}", module = "tenant", method = "transfer", topUnit = "workGroup.topUnit")
     public void transferTenant(@RequestBody WorkGroup workGroup, HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         tenantManager.transferTenant(workGroup.getTopUnit(), currentUser.getUserCode(), workGroup.getUserCode());
@@ -133,6 +138,7 @@ public class TenantController extends BaseController {
     @Operation(summary = "注销租户")
     @PostMapping("/blankOut")
     @WrapUpResponseBody
+    @RecordOperationLog(content = "注销租户：{tenantInfo.topUnit}", module = "tenant", method = "deregister", topUnit = "tenantInfo.topUnit")
     public void deregisterTenant(@RequestBody TenantInfo tenantInfo, HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         TenantInfo dbTenant = tenantManager.getTenant(tenantInfo.getTopUnit());
@@ -162,6 +168,7 @@ public class TenantController extends BaseController {
     @PostMapping("/configResources")
     @WrapUpResponseBody
     @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_TENANT_ADMIN, topUnit = ConstValueRepo.SYSTEM_TENANT_TOP_UNIT)
+    @RecordOperationLog(content = "配置租户资源：{tenantInfo.topUnit}", module = "tenant", method = "configResources", topUnit = "tenantInfo.topUnit")
     public void configureResources(@RequestBody TenantInfo tenantInfo) {
         tenantManager.configureResources(tenantInfo);
     }

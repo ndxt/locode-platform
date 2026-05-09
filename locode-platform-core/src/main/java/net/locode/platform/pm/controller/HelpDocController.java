@@ -9,9 +9,13 @@ import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.I18nSupport;
+import net.locode.platform.framework.common.WebOptUtils;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
+import net.locode.platform.framework.logbook.OperationLog;
+import net.locode.platform.framework.logbook.OperationLogCenter;
+import net.locode.platform.framework.logbook.RecordOperationLog;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.pm.po.HelpDoc;
 import net.locode.platform.pm.service.HelpDocManager;
@@ -53,6 +57,7 @@ public class HelpDocController extends BaseController {
     @WrapUpResponseBody
     @CertificateFilter(topUnit = "helpDoc.topUnit", projectId = "helpDoc.applicationId",
             groupRole = ConstValueRepo.GROUP_ROLE_PROJECT_DEVELOP)
+    @RecordOperationLog(content = "创建项目文档：{helpDoc.docTitle}", module = "helpDoc", method = "create", topUnit = "helpDoc.topUnit")
     public void createHelpDoc(
             @Parameter(description = "文档信息", required = true)
             @RequestBody HelpDoc helpDoc,
@@ -67,6 +72,7 @@ public class HelpDocController extends BaseController {
     @WrapUpResponseBody
     @CertificateFilter(topUnit = "helpDoc.topUnit", projectId = "helpDoc.applicationId",
             groupRole = ConstValueRepo.GROUP_ROLE_PROJECT_DEVELOP)
+    @RecordOperationLog(content = "修改项目文档：{helpDoc.docTitle}", module = "helpDoc", method = "update", topUnit = "helpDoc.topUnit")
     public void updateHelpDoc(
             @Parameter(description = "文档信息", required = true)
             @RequestBody HelpDoc helpDoc,
@@ -97,6 +103,12 @@ public class HelpDocController extends BaseController {
         HelpDoc helpDoc = helpDocManager.getHelpDoc(docId);
         assertUserCanEditDoc(helpDoc, request);
         helpDocManager.updateHelpDocContent(docId, docFile);
+        OperationLogCenter.log(OperationLog.create()
+            .module("helpDoc").method("update")
+            .user(SessionDataUtils.assertGetSessionUser(request).getUserCode())
+            .topUnit(helpDoc.getTopUnit())
+            .loginIp(WebOptUtils.getRequestAddr(request))
+            .content("更新文档内容：" + helpDoc.getDocTitle() + "(" + docId + ")"));
     }
 
     @Operation(summary = "删除项目文档", description = "删除指定的项目文档，如果存在子文档则不能删除")
@@ -108,6 +120,12 @@ public class HelpDocController extends BaseController {
         HelpDoc helpDoc = helpDocManager.getHelpDoc(docId);
         assertUserCanEditDoc(helpDoc, request);
         helpDocManager.deleteHelpDoc(helpDoc);
+        OperationLogCenter.log(OperationLog.create()
+            .module("helpDoc").method("delete")
+            .user(SessionDataUtils.assertGetSessionUser(request).getUserCode())
+            .topUnit(helpDoc.getTopUnit())
+            .loginIp(WebOptUtils.getRequestAddr(request))
+            .content("删除项目文档：" + helpDoc.getDocTitle() + "(" + docId + ")"));
     }
 
     @Operation(summary = "移动项目文档", description = "移动文档到新的父文档下，并设置排序")
@@ -123,6 +141,12 @@ public class HelpDocController extends BaseController {
         HelpDoc helpDoc = helpDocManager.getHelpDoc(docId);
         assertUserCanEditDoc(helpDoc, request);
         helpDocManager.moveHelpDoc(helpDoc, newParentDocId, docOrder);
+        OperationLogCenter.log(OperationLog.create()
+            .module("helpDoc").method("update")
+            .user(SessionDataUtils.assertGetSessionUser(request).getUserCode())
+            .topUnit(helpDoc.getTopUnit())
+            .loginIp(WebOptUtils.getRequestAddr(request))
+            .content("移动项目文档：" + helpDoc.getDocTitle() + "(" + docId + ")"));
     }
 
 }

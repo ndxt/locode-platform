@@ -18,6 +18,8 @@ import net.locode.platform.framework.common.WebOptUtils;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
 import net.locode.platform.framework.dictionary.CodeRepositoryUtil;
+import net.locode.platform.framework.logbook.OperationLog;
+import net.locode.platform.framework.logbook.OperationLogCenter;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.resource.po.DataService;
 import net.locode.platform.resource.po.MetaColumn;
@@ -45,13 +47,13 @@ import java.util.Map;
 public class MetaDataController extends BaseController {
 
     @Autowired
-    private MetaDataManager metaDataManager;
+    private ApplicationResourcesManager applicationResourcesManager;
 
     @Autowired
     private MetaDataCache metaDataCache;
 
     @Autowired
-    private ApplicationResourcesManager applicationResourcesManager;
+    private MetaDataManager metaDataManager;
 
     @Operation(summary = "数据库中表分页查询")
     @GetMapping("/tables/{databaseId}")
@@ -182,7 +184,14 @@ public class MetaDataController extends BaseController {
             return;
         }
         applicationResourcesManager.assertResourcePower(databaseId, currentUser.getUserCode());
-        metaDataManager.syncDb(databaseId, currentUser.getUserCode(), tableNames );
+        metaDataManager.syncDb(databaseId, currentUser.getUserCode(), tableNames);
+        DataService dataService = metaDataCache.getDataService(databaseId);
+        OperationLogCenter.log(OperationLog.create()
+            .module("metadata").method("syncTables")
+            .user(currentUser.getUserCode())
+            .topUnit(dataService != null ? dataService.getTopUnit() : null)
+            .loginIp(WebOptUtils.getRequestAddr(request))
+            .content("同步数据库表结构"));
     }
 
     @Operation(summary = "反向工程接口，反向工程数据库中所有的表")
@@ -194,6 +203,13 @@ public class MetaDataController extends BaseController {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         applicationResourcesManager.assertResourcePower(databaseId, currentUser.getUserCode());
         metaDataManager.syncDb(databaseId, currentUser.getUserCode(), null);
+        DataService dataService = metaDataCache.getDataService(databaseId);
+        OperationLogCenter.log(OperationLog.create()
+            .module("metadata").method("syncDatabase")
+            .user(currentUser.getUserCode())
+            .topUnit(dataService != null ? dataService.getTopUnit() : null)
+            .loginIp(WebOptUtils.getRequestAddr(request))
+            .content("反向工程同步数据库：" + databaseId));
     }
 
     @Operation(summary = "获取数据库中指定表的元数据（含字段）")
@@ -281,6 +297,12 @@ public class MetaDataController extends BaseController {
         metaTable.setLastUpdator(currentUser.getUserCode());
         metaTable.setLastUpdateTime(DatetimeOpt.currentUtilDate());
         metaDataManager.updateMetaTable(metaTable);
+        OperationLogCenter.log(OperationLog.create()
+            .module("metadata").method("update")
+            .user(currentUser.getUserCode())
+            .topUnit(getTopUnitByTableId(tableId))
+            .loginIp(WebOptUtils.getRequestAddr(request))
+            .content("修改表元数据：" + tableId));
     }
 
     @Operation(summary = "修改列元数据")
@@ -300,6 +322,12 @@ public class MetaDataController extends BaseController {
                 I18nSupport.getMessage("error.611.auto_increment_pk_only"));
         }
         metaDataManager.updateMetaColumn(metaColumn);
+        OperationLogCenter.log(OperationLog.create()
+            .module("metadata").method("update")
+            .user(currentUser.getUserCode())
+            .topUnit(getTopUnitByTableId(tableId))
+            .loginIp(WebOptUtils.getRequestAddr(request))
+            .content("修改列元数据：" + tableId + "." + columnCode));
     }
 
     @Operation(summary = "查询关联关系元数据")
@@ -324,6 +352,12 @@ public class MetaDataController extends BaseController {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         assertTablePower(metaRelation.getParentTableId(), currentUser);
         metaDataManager.createRelation(metaRelation);
+        OperationLogCenter.log(OperationLog.create()
+            .module("metadata").method("create")
+            .user(currentUser.getUserCode())
+            .topUnit(getTopUnitByTableId(metaRelation.getParentTableId()))
+            .loginIp(WebOptUtils.getRequestAddr(request))
+            .content("创建关联关系"));
     }
 
     @Operation(summary = "更新关联关系元数据, 更新子表")
@@ -335,6 +369,12 @@ public class MetaDataController extends BaseController {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         assertTablePower(metaRelation.getParentTableId(), currentUser);
         metaDataManager.updateRelation(metaRelation);
+        OperationLogCenter.log(OperationLog.create()
+            .module("metadata").method("update")
+            .user(currentUser.getUserCode())
+            .topUnit(getTopUnitByTableId(metaRelation.getParentTableId()))
+            .loginIp(WebOptUtils.getRequestAddr(request))
+            .content("更新关联关系"));
     }
 
     @Operation(summary = "删除关联关系元数据, 删除子表")
@@ -347,6 +387,12 @@ public class MetaDataController extends BaseController {
         MetaRelation metaRelation = metaDataManager.getMetaRelationById(relationId);
         assertTablePower(metaRelation.getParentTableId(), currentUser);
         metaDataManager.deleteRelation(relationId);
+        OperationLogCenter.log(OperationLog.create()
+            .module("metadata").method("delete")
+            .user(currentUser.getUserCode())
+            .topUnit(getTopUnitByTableId(metaRelation.getParentTableId()))
+            .loginIp(WebOptUtils.getRequestAddr(request))
+            .content("删除关联关系：" + relationId));
     }
 
     @Operation(summary = "批量修改表的属性", description = "可修改：fulltextSearch、writeOptLog、deleteTagField、checkVersionField")
@@ -448,6 +494,15 @@ public class MetaDataController extends BaseController {
             }
         }
         return updated;
+    }
+
+    private String getTopUnitByTableId(String tableId) {
+        MetaTable tableInfo = metaDataCache.getTableInfo(tableId);
+        if (tableInfo == null) {
+            return null;
+        }
+        DataService dataService = metaDataCache.getDataService(tableInfo.getServiceId());
+        return dataService != null ? dataService.getTopUnit() : null;
     }
 
     private void assertTablePower(String tableId, UserInfo currentUser) {

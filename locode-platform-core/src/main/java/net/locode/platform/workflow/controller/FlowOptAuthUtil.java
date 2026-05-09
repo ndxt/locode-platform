@@ -8,6 +8,9 @@ import net.locode.platform.application.service.ApplicationManager;
 import net.locode.platform.application.service.ModuleManager;
 import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.I18nSupport;
+import net.locode.platform.framework.common.WebOptUtils;
+import net.locode.platform.framework.logbook.OperationLog;
+import net.locode.platform.framework.logbook.OperationLogCenter;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.workflow.po.FlowInfo;
@@ -99,5 +102,46 @@ public abstract class FlowOptAuthUtil {
                 I18nSupport.getMessage("error.604.node_instance_not_found"));
         }
         return assertFlowInstance(flowEngine, nodeInst.getFlowInstId(), request, requireAdmin);
+    }
+
+    public static ApplicationInfo assertAndLogApplication(ApplicationManager applicationManager,
+            String applicationId, HttpServletRequest request, boolean requireAdmin,
+            String logModule, String logMethod, String logContent) {
+        ApplicationInfo applicationInfo = assertApplication(applicationManager, applicationId, request, requireAdmin);
+        OperationLogCenter.log(OperationLog.create()
+            .module(logModule).method(logMethod)
+            .user(SessionDataUtils.getSessionUserCode(request))
+            .topUnit(applicationInfo.getTopUnit())
+            .loginIp(WebOptUtils.getRequestAddr(request))
+            .content(logContent));
+        return applicationInfo;
+    }
+
+    public static ModuleInfo assertAndLogModule(ModuleManager moduleManager, ApplicationManager applicationManager,
+            String moduleId, HttpServletRequest request, boolean requireAdmin,
+            String logModule, String logMethod, String logContent) {
+        ModuleInfo moduleInfo = assertModule(moduleManager, applicationManager, moduleId, request, requireAdmin);
+        ApplicationInfo appInfo = applicationManager.getApplicationInfoById(moduleInfo.getApplicationId());
+        String topUnit = appInfo != null ? appInfo.getTopUnit() : null;
+        OperationLogCenter.log(OperationLog.create()
+            .module(logModule).method(logMethod)
+            .user(SessionDataUtils.getSessionUserCode(request))
+            .topUnit(topUnit)
+            .loginIp(WebOptUtils.getRequestAddr(request))
+            .content(logContent));
+        return moduleInfo;
+    }
+
+    public static FlowInfo assertAndLogFlow(FlowDefine flowDefine, String flowCode,
+            HttpServletRequest request, boolean requireAdmin, String notFoundMessage,
+            String logModule, String logMethod, String logContent) {
+        FlowInfo flowInfo = assertFlow(flowDefine, flowCode, request, requireAdmin, notFoundMessage);
+        OperationLogCenter.log(OperationLog.create()
+            .module(logModule).method(logMethod)
+            .user(SessionDataUtils.getSessionUserCode(request))
+            .topUnit(flowInfo.getTopUnit())
+            .loginIp(WebOptUtils.getRequestAddr(request))
+            .content(logContent));
+        return flowInfo;
     }
 }

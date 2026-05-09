@@ -20,6 +20,9 @@ import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.ResourceBaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
+import net.locode.platform.framework.logbook.OperationLog;
+import net.locode.platform.framework.logbook.OperationLogCenter;
+import net.locode.platform.framework.logbook.RecordOperationLog;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.page.po.PageDefine;
 import net.locode.platform.page.po.PageDraft;
@@ -85,6 +88,7 @@ public class PageController extends ResourceBaseController {
     @WrapUpResponseBody
     @CertificateFilter(topUnit = "pageDraft.topUnit", projectId = "pageDraft.applicationId",
         groupRole = ConstValueRepo.GROUP_ROLE_PROJECT_DEVELOP)
+    @RecordOperationLog(content = "创建页面：{pageDraft.pageName}", module = "page", method = "create", topUnit = "pageDraft.topUnit")
     public PageDraft createPageDraft(
             @Parameter(description = "页面草稿信息", required = true) @RequestBody PageDraft pageDraft,
             HttpServletRequest request) {
@@ -128,6 +132,12 @@ public class PageController extends ResourceBaseController {
         PageDraft pageDraft = pageDefineManager.getPageDraft(pageId);
         SecurityMetadata.assertAdminOrDeveloper(pageDraft.getTopUnit(),
                 pageDraft.getApplicationId(), currentUser.getUserCode());
+        OperationLogCenter.log(OperationLog.create()
+            .module("page").method("publish")
+            .user(currentUser.getUserCode())
+            .topUnit(pageDraft.getTopUnit())
+            .loginIp(WebOptUtils.getRequestAddr(request))
+            .content("发布页面：" + pageDraft.getPageName() + "(" + pageId + ")"));
         return pageDefineManager.publishPageDraft(pageId, currentUser.getUserCode());
     }
 
@@ -141,6 +151,12 @@ public class PageController extends ResourceBaseController {
         PageDraft pageDraft = pageDefineManager.getPageDraft(pageId);
         SecurityMetadata.assertAdminOrDeveloper(pageDraft.getTopUnit(),
                 pageDraft.getApplicationId(), currentUser.getUserCode());
+        OperationLogCenter.log(OperationLog.create()
+            .module("page").method("delete")
+            .user(currentUser.getUserCode())
+            .topUnit(pageDraft.getTopUnit())
+            .loginIp(WebOptUtils.getRequestAddr(request))
+            .content("移动页面到回收站：" + pageDraft.getPageName() + "(" + pageId + ")"));
         pageDefineManager.moveToRecycleBin(pageId);
     }
 
@@ -170,6 +186,12 @@ public class PageController extends ResourceBaseController {
         PageDraft pageDraft = pageDefineManager.getPageDraft(pageId);
         SecurityMetadata.assertAdminOrDeveloper(pageDraft.getTopUnit(),
                 pageDraft.getApplicationId(), currentUser.getUserCode());
+        OperationLogCenter.log(OperationLog.create()
+            .module("page").method("update")
+            .user(currentUser.getUserCode())
+            .topUnit(pageDraft.getTopUnit())
+            .loginIp(WebOptUtils.getRequestAddr(request))
+            .content("从回收站恢复页面：" + pageDraft.getPageName() + "(" + pageId + ")"));
         pageDefineManager.recoverFromRecycleBin(pageId);
     }
 
@@ -183,6 +205,12 @@ public class PageController extends ResourceBaseController {
         PageDraft pageDraft = pageDefineManager.getPageDraft(pageId);
         SecurityMetadata.assertAdminOrDeveloper(pageDraft.getTopUnit(),
                 pageDraft.getApplicationId(), currentUser.getUserCode());
+        OperationLogCenter.log(OperationLog.create()
+            .module("page").method("delete")
+            .user(currentUser.getUserCode())
+            .topUnit(pageDraft.getTopUnit())
+            .loginIp(WebOptUtils.getRequestAddr(request))
+            .content("永久删除页面：" + pageDraft.getPageName() + "(" + pageId + ")"));
         pageDefineManager.deleteFromRecycleBin(pageDraft.getApplicationId(), pageId);
     }
 

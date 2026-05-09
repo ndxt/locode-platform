@@ -17,6 +17,9 @@ import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.po.UserInfo;
+import net.locode.platform.framework.logbook.OperationLog;
+import net.locode.platform.framework.logbook.OperationLogCenter;
+import net.locode.platform.framework.common.WebOptUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
@@ -68,7 +71,15 @@ public class ModuleController extends BaseController {
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         applicationManager.checkApplicationDeveloper(moduleInfo.getApplicationId(), currentUser.getUserCode());
-        return moduleManager.createModule(moduleInfo, currentUser);
+        ApplicationInfo appInfo = applicationManager.getApplicationInfoById(moduleInfo.getApplicationId());
+        ModuleInfo result = moduleManager.createModule(moduleInfo, currentUser);
+        OperationLogCenter.log(OperationLog.create()
+            .module("appModule").method("create")
+            .user(currentUser.getUserCode())
+            .topUnit(appInfo != null ? appInfo.getTopUnit() : null)
+            .loginIp(WebOptUtils.getRequestAddr(request))
+            .content("创建模块：" + moduleInfo.getModuleName()));
+        return result;
     }
 
     /**
@@ -83,6 +94,11 @@ public class ModuleController extends BaseController {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         ModuleInfo moduleInfo = checkModuleAndPower(moduleId, currentUser, true);
         moduleManager.deleteModule(moduleInfo);
+        OperationLogCenter.log(OperationLog.create()
+            .module("appModule").method("delete")
+            .user(currentUser.getUserCode())
+            .loginIp(WebOptUtils.getRequestAddr(request))
+            .content("删除模块：" + moduleInfo.getModuleName() + "(" + moduleId + ")"));
         return ResponseData.makeSuccessResponse();
     }
 
@@ -111,6 +127,13 @@ public class ModuleController extends BaseController {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         ModuleInfo dbModule = checkModuleAndPower(moduleInfo.getModuleId(), currentUser, true);
         moduleManager.updateModuleInfo(dbModule, moduleInfo, currentUser);
+        ApplicationInfo appInfo = applicationManager.getApplicationInfoById(dbModule.getApplicationId());
+        OperationLogCenter.log(OperationLog.create()
+            .module("appModule").method("update")
+            .user(currentUser.getUserCode())
+            .topUnit(appInfo != null ? appInfo.getTopUnit() : null)
+            .loginIp(WebOptUtils.getRequestAddr(request))
+            .content("修改模块：" + moduleInfo.getModuleName()));
         return ResponseData.makeSuccessResponse();
     }
 

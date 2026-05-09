@@ -18,6 +18,10 @@ import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.po.UserInfo;
 import net.locode.platform.system.po.WorkGroup;
 import net.locode.platform.system.service.WorkGroupManager;
+import net.locode.platform.framework.logbook.OperationLog;
+import net.locode.platform.framework.logbook.OperationLogCenter;
+import net.locode.platform.framework.logbook.RecordOperationLog;
+import net.locode.platform.framework.common.WebOptUtils;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
@@ -70,6 +74,7 @@ public class GroupController extends BaseController {
     @PostMapping
     @Operation(summary = "新增工作组成员")
     @WrapUpResponseBody
+    @RecordOperationLog(content = "添加工作组成员：{workGroup.userCode}", module = "workGroup", method = "addMember", topUnit = "workGroup.topUnit")
     public void createGroupMember(@RequestBody WorkGroup workGroup, HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.getSessionUser(request);
         checkUserCanManageGroup(currentUser.getUserCode(), workGroup.getTopUnit(), workGroup.getGroupId());
@@ -85,6 +90,7 @@ public class GroupController extends BaseController {
     @PutMapping
     @Operation(summary =  "更新单个工作组成员")
     @WrapUpResponseBody
+    @RecordOperationLog(content = "修改工作组成员：{workGroup.userCode}", module = "workGroup", method = "update", topUnit = "workGroup.topUnit")
     public void updateGroupMember(@RequestBody WorkGroup workGroup, HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.getSessionUser(request);
         checkUserCanManageGroup(currentUser.getUserCode(), workGroup.getTopUnit(), workGroup.getGroupId());
@@ -94,6 +100,7 @@ public class GroupController extends BaseController {
     @PostMapping("/handover")
     @Operation(summary = "转移项目组组长/项目经理")
     @WrapUpResponseBody
+    @RecordOperationLog(content = "转移工作组组长：{workGroup.userCode}", module = "workGroup", method = "handover", topUnit = "workGroup.topUnit")
     public void leaderHandOver(@RequestBody WorkGroup workGroup, HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.getSessionUser(request);
         String roleCode = SecurityMetadata.getUserGroupRoleCode(
@@ -124,6 +131,12 @@ public class GroupController extends BaseController {
         }
         checkUserCanManageGroup(currentUser.getUserCode(), workGroup.getTopUnit(), groupId);
         workGroupManager.deleteGroupMember(groupId, userCode);
+        OperationLogCenter.log(OperationLog.create()
+            .module("workGroup").method("removeMember")
+            .user(currentUser.getUserCode())
+            .topUnit(workGroup.getTopUnit())
+            .loginIp(WebOptUtils.getRequestAddr(request))
+            .content("移除工作组成员：" + userCode));
     }
 
 }

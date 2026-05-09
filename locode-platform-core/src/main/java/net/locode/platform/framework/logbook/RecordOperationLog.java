@@ -25,15 +25,22 @@ public @interface RecordOperationLog {
      *
      * @return 业务编码
      */
-    String module() default "";
+    String module();
 
     /**
      *
      * @return 操作方法
      */
-    String method() default "";
+    String method();
+
     /**
-     *
+     * 租户ID表达式，支持点号表达式如 "flowInfo.topUnit"
+     * 或使用常量 ConstValueRepo.SYSTEM_TENANT_TOP_UNIT 表示平台级操作
+     * @return 租户ID表达式
+     */
+    String topUnit();
+
+    /**
      * @return 操作对象主键 表达式
      */
     String tag() default "";

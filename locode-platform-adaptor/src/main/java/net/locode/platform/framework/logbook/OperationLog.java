@@ -9,6 +9,7 @@ import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.StringBaseOpt;
 import lombok.Data;
+import net.locode.platform.framework.dictionary.ConstValueRepo;
 import net.locode.platform.framework.dictionary.DictionaryMap;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -157,6 +158,7 @@ public class OperationLog implements ESDocument {
 
     public OperationLog() {
         this.logLevel = LEVEL_INFO;
+        this.applicationId =  ConstValueRepo.LOCODE_APPLICATION_ID;
         this.optTime = DatetimeOpt.currentUtilDate().getTime();
     }
 

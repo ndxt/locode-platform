@@ -14,9 +14,13 @@ import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.PageQueryResult;
 import net.locode.platform.framework.common.ResponseData;
+import net.locode.platform.framework.common.WebOptUtils;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
+import net.locode.platform.framework.logbook.OperationLog;
+import net.locode.platform.framework.logbook.OperationLogCenter;
+import net.locode.platform.framework.logbook.RecordOperationLog;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.resource.po.RoleFormula;
 import net.locode.platform.resource.service.RoleFormulaManager;
@@ -70,6 +74,7 @@ public class RoleFormulaController extends BaseController {
     @PostMapping
     @WrapUpResponseBody
     @CertificateFilter(topUnit = "roleFormula.topUnit", groupRole = ConstValueRepo.GROUP_ROLE_RESOURCE_ADMIN)
+    @RecordOperationLog(content = "创建权限表达式：{roleFormula.formulaCode}", module = "roleFormula", method = "create", topUnit = "roleFormula.topUnit")
     public RoleFormula createRoleFormula(
             @Parameter(description = "权限表达式", required = true) @RequestBody RoleFormula roleFormula,
             HttpServletRequest request) {
@@ -89,6 +94,7 @@ public class RoleFormulaController extends BaseController {
     @PutMapping
     @WrapUpResponseBody
     @CertificateFilter(topUnit = "roleFormula.topUnit", groupRole = ConstValueRepo.GROUP_ROLE_RESOURCE_ADMIN)
+    @RecordOperationLog(content = "修改权限表达式：{roleFormula.formulaCode}", module = "roleFormula", method = "update", topUnit = "roleFormula.topUnit")
     public ResponseData updateRoleFormula(
             @Parameter(description = "权限表达式", required = true) @RequestBody RoleFormula roleFormula,
             HttpServletRequest request) {
@@ -125,6 +131,12 @@ public class RoleFormulaController extends BaseController {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         SecurityMetadata.assertResourceAdmin(roleFormula.getTopUnit(), currentUser.getUserCode());
         roleFormulaManager.deleteRoleFormulaByCode(formulaCode);
+        OperationLogCenter.log(OperationLog.create()
+            .module("roleFormula").method("delete")
+            .user(currentUser.getUserCode())
+            .topUnit(roleFormula.getTopUnit())
+            .loginIp(WebOptUtils.getRequestAddr(request))
+            .content("删除权限表达式：" + formulaCode));
         return ResponseData.makeSuccessResponse();
     }
 

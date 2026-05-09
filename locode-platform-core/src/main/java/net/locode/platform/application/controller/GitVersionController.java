@@ -11,6 +11,9 @@ import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.po.UserInfo;
+import net.locode.platform.framework.logbook.OperationLog;
+import net.locode.platform.framework.logbook.OperationLogCenter;
+import net.locode.platform.framework.common.WebOptUtils;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.*;
@@ -70,7 +73,15 @@ public class GitVersionController extends BaseController {
         UserInfo user = SessionDataUtils.assertGetSessionUser(request);
         SecurityMetadata.assertAdminOrDeveloper(query.getTopUnit(), query.getApplicationId(), user.getUserCode());
         query.setCreator(user.getUserCode());
-        return gitVersionService.rollbackObjectToVersion(query);
+        GitObjectVersion result = gitVersionService.rollbackObjectToVersion(query);
+        OperationLogCenter.log(OperationLog.create()
+            .module("gitVersion").method("rollback")
+            .user(user.getUserCode())
+            .topUnit(query.getTopUnit())
+            .application(query.getApplicationId())
+            .loginIp(WebOptUtils.getRequestAddr(request))
+            .content("回滚版本：" + query.getObjectType() + "(" + query.getObjectId() + ")"));
+        return result;
     }
 
     @Operation(summary = "手动提交当前版本", description = "将对象当前内容提交到Git（手动保存版本）")
@@ -82,6 +93,14 @@ public class GitVersionController extends BaseController {
         UserInfo user = SessionDataUtils.assertGetSessionUser(request);
         SecurityMetadata.assertAdminOrDeveloper(query.getTopUnit(), query.getApplicationId(), user.getUserCode());
         query.setCreator(user.getUserCode());
-        return gitVersionService.commitObjectVersion(query);
+        GitObjectVersion result = gitVersionService.commitObjectVersion(query);
+        OperationLogCenter.log(OperationLog.create()
+            .module("gitVersion").method("commit")
+            .user(user.getUserCode())
+            .topUnit(query.getTopUnit())
+            .application(query.getApplicationId())
+            .loginIp(WebOptUtils.getRequestAddr(request))
+            .content("手动提交版本：" + query.getObjectType() + "(" + query.getObjectId() + ")"));
+        return result;
     }
 }

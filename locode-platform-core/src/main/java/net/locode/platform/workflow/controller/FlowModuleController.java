@@ -21,9 +21,6 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
-/**
- * 流程模块管理，模块阶段、模块变量、模块机构、模块角色
- */
 @Tag(name = "流程模块管理", description = "模块阶段、模块变量、模块机构、模块角色")
 @Controller
 @RequestMapping("/flow/module")
@@ -68,7 +65,8 @@ public class FlowModuleController extends BaseController {
     @PostMapping("/role")
     @WrapUpResponseBody
     public ResponseData saveFlowRoleDefine(@RequestBody FlowRoleDefine roleDefine, HttpServletRequest request) {
-        FlowOptAuthUtil.assertModule(moduleManager, applicationManager, roleDefine.getModuleId(), request, true);
+        FlowOptAuthUtil.assertAndLogModule(moduleManager, applicationManager, roleDefine.getModuleId(), request, true,
+            "workflow", "create", "创建流程角色定义：" + roleDefine.getRoleCode());
         flowModuleManager.saveFlowRoleDefine(roleDefine);
         return ResponseData.makeSuccessResponse();
     }
@@ -77,7 +75,8 @@ public class FlowModuleController extends BaseController {
     @PutMapping("/role")
     @WrapUpResponseBody
     public ResponseData updateFlowRoleDefine(@RequestBody FlowRoleDefine roleDefine, HttpServletRequest request) {
-        FlowOptAuthUtil.assertModule(moduleManager, applicationManager, roleDefine.getModuleId(), request, true);
+        FlowOptAuthUtil.assertAndLogModule(moduleManager, applicationManager, roleDefine.getModuleId(), request, true,
+            "workflow", "update", "修改流程角色定义：" + roleDefine.getRoleCode());
         flowModuleManager.updateFlowRoleDefine(roleDefine);
         return ResponseData.makeSuccessResponse();
     }
@@ -89,7 +88,8 @@ public class FlowModuleController extends BaseController {
             @PathVariable String moduleId,
             @PathVariable String roleCode,
             HttpServletRequest request) {
-        FlowOptAuthUtil.assertModule(moduleManager, applicationManager, moduleId, request, true);
+        FlowOptAuthUtil.assertAndLogModule(moduleManager, applicationManager, moduleId, request, true,
+            "workflow", "delete", "删除流程角色定义：" + roleCode);
         flowModuleManager.deleteFlowRoleDefine(moduleId, roleCode);
         return ResponseData.makeSuccessResponse();
     }
@@ -124,7 +124,8 @@ public class FlowModuleController extends BaseController {
     @PostMapping("/variable")
     @WrapUpResponseBody
     public ResponseData saveFlowVariableDefine(@RequestBody FlowVariableDefine variableDefine, HttpServletRequest request) {
-        FlowOptAuthUtil.assertModule(moduleManager, applicationManager, variableDefine.getModuleId(), request, true);
+        FlowOptAuthUtil.assertAndLogModule(moduleManager, applicationManager, variableDefine.getModuleId(), request, true,
+            "workflow", "create", "创建流程变量定义：" + variableDefine.getVarName());
         flowModuleManager.saveFlowVariableDefine(variableDefine);
         return ResponseData.makeSuccessResponse();
     }
@@ -133,7 +134,8 @@ public class FlowModuleController extends BaseController {
     @PutMapping("/variable")
     @WrapUpResponseBody
     public ResponseData updateFlowVariableDefine(@RequestBody FlowVariableDefine variableDefine, HttpServletRequest request) {
-        FlowOptAuthUtil.assertModule(moduleManager, applicationManager, variableDefine.getModuleId(), request, true);
+        FlowOptAuthUtil.assertAndLogModule(moduleManager, applicationManager, variableDefine.getModuleId(), request, true,
+            "workflow", "update", "修改流程变量定义：" + variableDefine.getVarName());
         flowModuleManager.updateFlowVariableDefine(variableDefine);
         return ResponseData.makeSuccessResponse();
     }
@@ -145,7 +147,8 @@ public class FlowModuleController extends BaseController {
             @PathVariable String moduleId,
             @PathVariable String varName,
             HttpServletRequest request) {
-        FlowOptAuthUtil.assertModule(moduleManager, applicationManager, moduleId, request, true);
+        FlowOptAuthUtil.assertAndLogModule(moduleManager, applicationManager, moduleId, request, true,
+            "workflow", "delete", "删除流程变量定义：" + varName);
         flowModuleManager.deleteFlowVariableDefine(moduleId, varName);
         return ResponseData.makeSuccessResponse();
     }
@@ -180,7 +183,8 @@ public class FlowModuleController extends BaseController {
     @PostMapping("/stage")
     @WrapUpResponseBody
     public ResponseData saveFlowStageDefine(@RequestBody FlowStageDefine stageDefine, HttpServletRequest request) {
-        FlowOptAuthUtil.assertModule(moduleManager, applicationManager, stageDefine.getModuleId(), request, true);
+        FlowOptAuthUtil.assertAndLogModule(moduleManager, applicationManager, stageDefine.getModuleId(), request, true,
+            "workflow", "create", "创建流程阶段定义：" + stageDefine.getStageCode());
         flowModuleManager.saveFlowStageDefine(stageDefine);
         return ResponseData.makeSuccessResponse();
     }
@@ -189,7 +193,8 @@ public class FlowModuleController extends BaseController {
     @PutMapping("/stage")
     @WrapUpResponseBody
     public ResponseData updateFlowStageDefine(@RequestBody FlowStageDefine stageDefine, HttpServletRequest request) {
-        FlowOptAuthUtil.assertModule(moduleManager, applicationManager, stageDefine.getModuleId(), request, true);
+        FlowOptAuthUtil.assertAndLogModule(moduleManager, applicationManager, stageDefine.getModuleId(), request, true,
+            "workflow", "update", "修改流程阶段定义：" + stageDefine.getStageCode());
         flowModuleManager.updateFlowStageDefine(stageDefine);
         return ResponseData.makeSuccessResponse();
     }
@@ -201,7 +206,8 @@ public class FlowModuleController extends BaseController {
             @PathVariable String moduleId,
             @PathVariable String stageCode,
             HttpServletRequest request) {
-        FlowOptAuthUtil.assertModule(moduleManager, applicationManager, moduleId, request, true);
+        FlowOptAuthUtil.assertAndLogModule(moduleManager, applicationManager, moduleId, request, true,
+            "workflow", "delete", "删除流程阶段定义：" + stageCode);
         flowModuleManager.deleteFlowStageDefineById(moduleId, stageCode);
         return ResponseData.makeSuccessResponse();
     }
@@ -236,7 +242,8 @@ public class FlowModuleController extends BaseController {
     @PostMapping("/organize")
     @WrapUpResponseBody
     public ResponseData saveFlowOrganizeDefine(@RequestBody FlowOrganizeDefine organizeDefine, HttpServletRequest request) {
-        FlowOptAuthUtil.assertModule(moduleManager, applicationManager, organizeDefine.getModuleId(), request, true);
+        FlowOptAuthUtil.assertAndLogModule(moduleManager, applicationManager, organizeDefine.getModuleId(), request, true,
+            "workflow", "create", "创建流程机构定义：" + organizeDefine.getRoleCode());
         flowModuleManager.saveFlowOrganizeDefine(organizeDefine);
         return ResponseData.makeSuccessResponse();
     }
@@ -245,7 +252,8 @@ public class FlowModuleController extends BaseController {
     @PutMapping("/organize")
     @WrapUpResponseBody
     public ResponseData updateFlowOrganizeDefine(@RequestBody FlowOrganizeDefine organizeDefine, HttpServletRequest request) {
-        FlowOptAuthUtil.assertModule(moduleManager, applicationManager, organizeDefine.getModuleId(), request, true);
+        FlowOptAuthUtil.assertAndLogModule(moduleManager, applicationManager, organizeDefine.getModuleId(), request, true,
+            "workflow", "update", "修改流程机构定义：" + organizeDefine.getRoleCode());
         flowModuleManager.updateFlowOrganizeDefine(organizeDefine);
         return ResponseData.makeSuccessResponse();
     }
@@ -257,7 +265,8 @@ public class FlowModuleController extends BaseController {
             @PathVariable String moduleId,
             @PathVariable String roleCode,
             HttpServletRequest request) {
-        FlowOptAuthUtil.assertModule(moduleManager, applicationManager, moduleId, request, true);
+        FlowOptAuthUtil.assertAndLogModule(moduleManager, applicationManager, moduleId, request, true,
+            "workflow", "delete", "删除流程机构定义：" + roleCode);
         flowModuleManager.deleteFlowOrganizeDefineById(moduleId, roleCode);
         return ResponseData.makeSuccessResponse();
     }

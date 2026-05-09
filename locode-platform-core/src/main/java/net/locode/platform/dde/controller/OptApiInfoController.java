@@ -18,10 +18,14 @@ import net.locode.platform.framework.certification.SecurityMetadata;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.PageQueryResult;
 import net.locode.platform.framework.common.ResponseData;
+import net.locode.platform.framework.common.WebOptUtils;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.ResourceBaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
 import net.locode.platform.framework.dictionary.ConstValueRepo;
+import net.locode.platform.framework.logbook.OperationLog;
+import net.locode.platform.framework.logbook.OperationLogCenter;
+import net.locode.platform.framework.logbook.RecordOperationLog;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
@@ -95,6 +99,7 @@ public class OptApiInfoController extends ResourceBaseController {
     @WrapUpResponseBody
     @CertificateFilter(topUnit = "optApiDraft.topUnit", projectId = "optApiDraft.applicationId",
         groupRole = ConstValueRepo.GROUP_ROLE_PROJECT_DEVELOP)
+    @RecordOperationLog(content = "创建API：{optApiDraft.optName}", module = "optApi", method = "create", topUnit = "optApiDraft.topUnit")
     public OptApiDraft createOptApiDraft(
             @Parameter(description = "API草稿信息", required = true) @RequestBody OptApiDraft optApiDraft,
             HttpServletRequest request) {
@@ -109,6 +114,7 @@ public class OptApiInfoController extends ResourceBaseController {
     @WrapUpResponseBody
     @CertificateFilter(topUnit = "optApiDraft.topUnit", projectId = "optApiDraft.applicationId",
         groupRole = ConstValueRepo.GROUP_ROLE_PROJECT_DEVELOP)
+    @RecordOperationLog(content = "修改API：{optApiDraft.optName}", module = "optApi", method = "update", topUnit = "optApiDraft.topUnit")
     public OptApiDraft updateOptApiDraft(
             @Parameter(description = "API草稿信息", required = true) @RequestBody OptApiDraft optApiDraft,
             HttpServletRequest request) {
@@ -139,6 +145,12 @@ public class OptApiInfoController extends ResourceBaseController {
         OptApiDraft optApiDraft = optApiInfoManager.getOptApiDraft(optApiId);
         SecurityMetadata.assertAdminOrDeveloper(optApiDraft.getTopUnit(),
                 optApiDraft.getApplicationId(), currentUser.getUserCode());
+        OperationLogCenter.log(OperationLog.create()
+            .module("optApi").method("publish")
+            .user(currentUser.getUserCode())
+            .topUnit(optApiDraft.getTopUnit())
+            .loginIp(WebOptUtils.getRequestAddr(request))
+            .content("发布API：" + optApiDraft.getOptName() + "(" + optApiId + ")"));
         return optApiInfoManager.publishOptApiDraft(optApiId, currentUser.getUserCode());
     }
 
@@ -168,6 +180,12 @@ public class OptApiInfoController extends ResourceBaseController {
         OptApiDraft optApiDraft = optApiInfoManager.getOptApiDraft(optApiId);
         SecurityMetadata.assertAdminOrDeveloper(optApiDraft.getTopUnit(),
                 optApiDraft.getApplicationId(), currentUser.getUserCode());
+        OperationLogCenter.log(OperationLog.create()
+            .module("optApi").method("delete")
+            .user(currentUser.getUserCode())
+            .topUnit(optApiDraft.getTopUnit())
+            .loginIp(WebOptUtils.getRequestAddr(request))
+            .content("移动API到回收站：" + optApiDraft.getOptName() + "(" + optApiId + ")"));
 
         optApiInfoManager.moveToRecycleBin(optApiId);
     }
@@ -182,6 +200,12 @@ public class OptApiInfoController extends ResourceBaseController {
         OptApiDraft optApiDraft = optApiInfoManager.getOptApiDraft(optApiId);
         SecurityMetadata.assertAdminOrDeveloper(optApiDraft.getTopUnit(),
                 optApiDraft.getApplicationId(), currentUser.getUserCode());
+        OperationLogCenter.log(OperationLog.create()
+            .module("optApi").method("update")
+            .user(currentUser.getUserCode())
+            .topUnit(optApiDraft.getTopUnit())
+            .loginIp(WebOptUtils.getRequestAddr(request))
+            .content("从回收站恢复API：" + optApiDraft.getOptName() + "(" + optApiId + ")"));
 
         optApiInfoManager.recoverFromRecycleBin(optApiId);
     }
@@ -198,6 +222,12 @@ public class OptApiInfoController extends ResourceBaseController {
         OptApiDraft optApiDraft = optApiInfoManager.getOptApiDraft(optApiId);
         SecurityMetadata.assertAdminOrDeveloper(optApiDraft.getTopUnit(),
                 optApiDraft.getApplicationId(), currentUser.getUserCode());
+        OperationLogCenter.log(OperationLog.create()
+            .module("optApi").method("delete")
+            .user(currentUser.getUserCode())
+            .topUnit(optApiDraft.getTopUnit())
+            .loginIp(WebOptUtils.getRequestAddr(request))
+            .content("永久删除API：" + optApiDraft.getOptName() + "(" + optApiId + ")"));
 
         optApiInfoManager.deleteFromRecycleBin(optApiDraft.getApplicationId(), optApiId);
     }

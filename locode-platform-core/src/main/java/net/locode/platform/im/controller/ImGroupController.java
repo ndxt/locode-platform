@@ -9,8 +9,12 @@ import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.framework.certification.CertificateFilter;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.PageQueryResult;
+import net.locode.platform.framework.common.WebOptUtils;
 import net.locode.platform.framework.controller.BaseController;
 import net.locode.platform.framework.controller.WrapUpResponseBody;
+import net.locode.platform.framework.logbook.OperationLog;
+import net.locode.platform.framework.logbook.OperationLogCenter;
+import net.locode.platform.framework.logbook.RecordOperationLog;
 import net.locode.platform.framework.session.SessionDataUtils;
 import net.locode.platform.im.po.ImGroup;
 import net.locode.platform.im.po.ImGroupMember;
@@ -36,6 +40,7 @@ public class ImGroupController extends BaseController {
     @PostMapping
     @WrapUpResponseBody
     @CertificateFilter(topUnit = "group.topUnit")
+    @RecordOperationLog(content = "创建群组：{group.groupName}", module = "im", method = "create", topUnit = "group.topUnit")
     public ImGroup createGroup( @RequestBody ImGroup group, HttpServletRequest request) {
         String currentUser = SessionDataUtils.getSessionUserCode(request);
         group.setCreator(currentUser);
@@ -50,6 +55,7 @@ public class ImGroupController extends BaseController {
     @PutMapping("/{groupId}")
     @WrapUpResponseBody
     @CertificateFilter(topUnit = "group.topUnit")
+    @RecordOperationLog(content = "修改群组：{groupId}", module = "im", method = "update", topUnit = "group.topUnit")
     public void updateGroup(@PathVariable String groupId, @RequestBody ImGroup group, HttpServletRequest request) {
         String currentUser = SessionDataUtils.getSessionUserCode(request);
 
@@ -69,6 +75,13 @@ public class ImGroupController extends BaseController {
     @CertificateFilter
     public void deleteGroup(@PathVariable String groupId, HttpServletRequest request) {
         String currentUser = SessionDataUtils.getSessionUserCode(request);
+        ImGroup group = imGroupManager.getGroupById(groupId);
+        OperationLogCenter.log(OperationLog.create()
+            .module("im").method("delete")
+            .user(currentUser)
+            .topUnit(group != null ? group.getTopUnit() : null)
+            .loginIp(WebOptUtils.getRequestAddr(request))
+            .content("删除群组：" + groupId));
         imGroupManager.deleteGroup(groupId, currentUser);
     }
 
@@ -123,7 +136,15 @@ public class ImGroupController extends BaseController {
             throw new ObjectException(ObjectException.DATA_VALIDATE_ERROR, I18nSupport.getMessage("error.611.im_only_member_can_add"));
         }
 
-        return imGroupManager.addGroupMember(groupId, userCode, currentUser, groupAlias);
+        ImGroupMember result = imGroupManager.addGroupMember(groupId, userCode, currentUser, groupAlias);
+        ImGroup group = imGroupManager.getGroupById(groupId);
+        OperationLogCenter.log(OperationLog.create()
+            .module("im").method("addMember")
+            .user(currentUser)
+            .topUnit(group != null ? group.getTopUnit() : null)
+            .loginIp(WebOptUtils.getRequestAddr(request))
+            .content("添加群成员：" + groupId));
+        return result;
     }
 
     @Operation(summary = "批量添加群成员")
@@ -148,8 +169,15 @@ public class ImGroupController extends BaseController {
     @WrapUpResponseBody
     @CertificateFilter
     public void removeGroupMember(@PathVariable String groupId, @PathVariable String userCode,
-                                 HttpServletRequest request) {
+                                  HttpServletRequest request) {
         String currentUser = SessionDataUtils.getSessionUserCode(request);
+        ImGroup group = imGroupManager.getGroupById(groupId);
+        OperationLogCenter.log(OperationLog.create()
+            .module("im").method("removeMember")
+            .user(currentUser)
+            .topUnit(group != null ? group.getTopUnit() : null)
+            .loginIp(WebOptUtils.getRequestAddr(request))
+            .content("移除群成员：" + userCode + "，群组：" + groupId));
         imGroupManager.removeGroupMember(groupId, userCode, currentUser);
     }
 

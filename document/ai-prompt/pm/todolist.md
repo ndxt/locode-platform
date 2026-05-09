@@ -31,3 +31,22 @@ locode-platform-core/src/main/java/net/locode/platform/pm/po/DevelopTaskLog.java
 请在 规范中说明 哪些可以用  @RecordOperationLog 记录日志，哪些需要用 OperationLogCenter.log() ； 原则生只有参数中有说有 日志信息的才能用 @RecordOperationLog ，其他的都需要用 OperationLogCenter.log() 
 
 现在请 根据 document/ai-prompt/pm/log_naming_standard.md 这个规范 完成 document/ai-prompt/pm/pm_log_plan.md 中的阶段二到阶段五的日记记录工作    
+
+# 日志中topUnit字段的重构
+
+topUnit 是 OperationLog 日志类中一个非常重要的字段，但是在 RecordOperationLogAspect 中的 164行
+String topUnit = StringBaseOpt.castObjectToString(map.get("topUnit")); 
+可能获取不到topUnit，就是参数重没有 topUnit
+所以像重构 locode-platform-core/src/main/java/net/locode/platform/framework/logbook/RecordOperationLog.java 注解
+参照 locode-platform-core/src/main/java/net/locode/platform/framework/certification/CertificateFilter.java 注解 添加 topUnit 属性
+然后 重新检查 document/ai-prompt/pm/pm_log_plan.md 中用 RecordOperationLog注解设置的 日志，并添加 topUnit 属性，
+如果无法直接从参数中获取日志 就转换为用 OperationLogCenter.log() 静态方法 实现
+如果 在代码中也无法获得topUnit也就是用OperationLogCenter.log() 也不行，请添加fixed it 标记，并在结果文件document/ai-prompt/pm/pm_log_results.md中记录
+
+这个工作分两步进行，第一步在 RecordOperationLog 中添加 topUnit 并在 RecordOperationLogAspect 重构获取 topUnit方法
+完成这个工作后，我人工确认。
+下一步在做有所的 @RecordOperationLog使用这个注解的地方的重构工作，主要是添加topUnit的配置
+
+
+现在将 @RecordOperationLog 的  module、 method 和 topUnit() 都设置为必填（去掉 default "") 再次检查 所有的注解是否都填写了对应的内容
+如果有未填写的尝试修复，并将结果合并到 document/ai-prompt/pm/pm_log_results.md中
