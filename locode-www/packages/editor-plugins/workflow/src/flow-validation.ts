@@ -27,6 +27,9 @@ function validateCommonlyNode(properties: Record<string, unknown>): FlowValidati
     issues.push({ field: 'roleType', message: '没有指定角色类别' });
     return issues;
   }
+  if (roleType === 'NO') {
+    return issues;
+  }
   if (roleType === 'EN') {
     if (isBlank(properties.powerExp)) {
       issues.push({ field: 'powerExp', message: '权限表达式为空' });

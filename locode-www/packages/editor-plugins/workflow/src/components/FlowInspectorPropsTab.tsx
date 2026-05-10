@@ -32,6 +32,7 @@ function FlowInspectorPropsContent() {
         selectedNode={inspectorState.selectedNode}
         document={document}
         pageOperationOptions={inspectorState.pageOperationOptions}
+        apiOperationOptions={inspectorState.apiOperationOptions}
         unitExpressionOptions={inspectorState.unitExpressionOptions}
         roleTypeOptions={inspectorState.roleTypeOptions}
         listFlowRoleOptions={inspectorState.listFlowRoleOptions}
@@ -51,6 +52,7 @@ function FlowInspectorPropsContent() {
         selectedEdge={inspectorState.selectedEdge}
         document={document}
         pageOperationOptions={inspectorState.pageOperationOptions}
+        apiOperationOptions={inspectorState.apiOperationOptions}
         unitExpressionOptions={inspectorState.unitExpressionOptions}
         roleTypeOptions={inspectorState.roleTypeOptions}
         listFlowRoleOptions={inspectorState.listFlowRoleOptions}

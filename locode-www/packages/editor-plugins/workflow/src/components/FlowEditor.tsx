@@ -374,6 +374,34 @@ export function FlowEditor({
         ),
     [pluginContext],
   );
+  const apiOperationOptions = useMemo(
+    () =>
+      (pluginContext?.filesystem?.queryFileOptions?.('api') ?? [])
+        .map((option: unknown) => {
+          if (!option || typeof option !== 'object') {
+            return undefined;
+          }
+          const record = option as Record<string, unknown>;
+          const rawValue = record.rawValue ?? record.value ?? record.id ?? record.path;
+          if (typeof rawValue !== 'string' || !rawValue.trim()) {
+            return undefined;
+          }
+          const normalizedValue = rawValue.startsWith('gateway.')
+            ? rawValue.slice('gateway.'.length)
+            : rawValue;
+          const rawLabel = record.label ?? record.name ?? record.fileName ?? normalizedValue;
+          return {
+            value: normalizedValue,
+            label:
+              typeof rawLabel === 'string' && rawLabel.trim() ? rawLabel.trim() : normalizedValue,
+          };
+        })
+        .filter(
+          (option): option is { value: string; label: string } =>
+            Boolean(option?.value) && Boolean(option?.label),
+        ),
+    [pluginContext],
+  );
   const [unitExpressionOptions, setUnitExpressionOptions] = useState<
     Array<{ value: string; label: string }>
   >([]);
@@ -386,7 +414,6 @@ export function FlowEditor({
   const roleOptionsByTypeInflightRef = useRef<
     Map<string, Promise<Array<{ value: string; label: string }>>>
   >(new Map());
-  const flowRoleOptionsCacheRef = useRef<Array<{ value: string; label: string }> | null>(null);
   const flowRoleOptionsInflightRef = useRef<Promise<
     Array<{ value: string; label: string }>
   > | null>(null);
@@ -400,10 +427,6 @@ export function FlowEditor({
   > => {
     if (!pluginContext?.commands?.execute) {
       return [];
-    }
-
-    if (flowRoleOptionsCacheRef.current) {
-      return flowRoleOptionsCacheRef.current;
     }
 
     if (flowRoleOptionsInflightRef.current) {
@@ -431,7 +454,6 @@ export function FlowEditor({
           .filter((option): option is { value: string; label: string } => option !== null)
           .sort((left, right) => left.value.localeCompare(right.value));
 
-        flowRoleOptionsCacheRef.current = options;
         return options;
       })
       .finally(() => {
@@ -594,6 +616,7 @@ export function FlowEditor({
       selectedNode,
       selectedEdge,
       pageOperationOptions,
+      apiOperationOptions,
       unitExpressionOptions,
       roleTypeOptions,
       listFlowRoleOptions,
@@ -611,6 +634,7 @@ export function FlowEditor({
     handleEdgePropertiesChange,
     handleNodePropertiesChange,
     history.document,
+    apiOperationOptions,
     pageOperationOptions,
     unitExpressionOptions,
     roleTypeOptions,

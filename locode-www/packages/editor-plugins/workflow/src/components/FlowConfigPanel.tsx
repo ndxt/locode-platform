@@ -26,6 +26,7 @@ interface FlowConfigPanelProps {
   selectedEdge?: FlowCanvasEdge | undefined;
   document?: FlowDocumentSchema | undefined;
   pageOperationOptions?: Array<{ value: string; label: string }> | undefined;
+  apiOperationOptions?: Array<{ value: string; label: string }> | undefined;
   unitExpressionOptions?: Array<{ value: string; label: string }> | undefined;
   roleTypeOptions?: Array<{ value: string; label: string }> | undefined;
   listFlowRoleOptions?: (() => Promise<Array<{ value: string; label: string }>>) | undefined;
@@ -186,7 +187,14 @@ function buildRoleTypeOptions(
 ) {
   const normalizedOptions = Array.isArray(options) ? options.filter((option) => option.value) : [];
   const current = typeof currentValue === 'string' ? currentValue.trim() : '';
-  const merged = new Map(normalizedOptions.map((option) => [option.value, option]));
+  const merged = new Map<string, { value: string; label: string }>([
+    ['NO', { value: 'NO', label: '不设置' }],
+  ]);
+  for (const option of normalizedOptions) {
+    if (option.value !== 'NO') {
+      merged.set(option.value, option);
+    }
+  }
   if (current && !merged.has(current)) {
     merged.set(current, { value: current, label: current });
   }
@@ -212,6 +220,21 @@ function buildPageOperationOptions(
   const normalizedOptions = Array.isArray(options) ? options.filter((option) => option.value) : [];
   const current = typeof currentValue === 'string' ? currentValue.trim() : '';
   const defaultOption = { value: '', label: '\u8bf7\u9009\u62e9\u9875\u9762' };
+
+  if (!current || normalizedOptions.some((option) => option.value === current)) {
+    return [defaultOption, ...normalizedOptions];
+  }
+
+  return [defaultOption, { value: current, label: current }, ...normalizedOptions];
+}
+
+function buildApiOperationOptions(
+  options: Array<{ value: string; label: string }> | undefined,
+  currentValue: unknown,
+) {
+  const normalizedOptions = Array.isArray(options) ? options.filter((option) => option.value) : [];
+  const current = typeof currentValue === 'string' ? currentValue.trim() : '';
+  const defaultOption = { value: '', label: '请选择接口' };
 
   if (!current || normalizedOptions.some((option) => option.value === current)) {
     return [defaultOption, ...normalizedOptions];
@@ -302,6 +325,7 @@ export function FlowConfigPanel({
   selectedEdge,
   document,
   pageOperationOptions,
+  apiOperationOptions,
   unitExpressionOptions,
   roleTypeOptions,
   listFlowRoleOptions,
@@ -346,6 +370,7 @@ export function FlowConfigPanel({
     const issues = validateFlowNodeProperties(nodeType, properties);
     const flowStageOptions = buildFlowStageOptions(document);
     const pageOptions = buildPageOperationOptions(pageOperationOptions, properties.optCode);
+    const apiOptions = buildApiOperationOptions(apiOperationOptions, properties.optCode);
     const unitExpOptions = unitExpressionOptions ?? [];
     const resolvedRoleTypeOptions = buildRoleTypeOptions(roleTypeOptions, properties.roleType);
     const issueMap = buildIssueMap(issues);
@@ -514,10 +539,11 @@ export function FlowConfigPanel({
               />
             ) : null}
             {autoRunType === 'C' ? (
-              <Field
+              <SelectField
                 label="业务操作"
                 value={properties.optCode}
                 disabled={disabled}
+                options={apiOptions}
                 required
                 error={fieldError('optCode')}
                 onChange={(value) => patchNode({ optCode: value })}

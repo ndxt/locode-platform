@@ -442,6 +442,14 @@ export function FlowContextPanel({ context }: { context: SidebarTabRenderContext
           break;
       }
       message.success('删除成功');
+      const nextRows = currentRows.filter((_, rowIndex) => rowIndex !== index);
+      setLocalData((prev) => ({ ...prev, [section.key]: nextRows }));
+      if (fileId && document) {
+        publishFlowDocument(fileId, {
+          ...(getPublishedFlowDocument(fileId) ?? document),
+          [section.key]: nextRows,
+        } as FlowDocumentSchema);
+      }
       setRefreshKeys((prev) => ({ ...prev, [section.key]: prev[section.key] + 1 }));
     } catch (error) {
       message.error('删除失败');
