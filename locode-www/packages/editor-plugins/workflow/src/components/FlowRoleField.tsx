@@ -1,19 +1,31 @@
 import React from 'react';
+import type { PluginContext } from '@shenbi/editor-plugin-api';
+import { executeFlowHostCommand, FLOW_HOST_COMMAND_IDS } from '../flow-host-adapter';
 import type { FlowDocumentSchema, FlowRole } from '../types';
 import { Field, SelectField } from './FlowFields';
+
+type FlowRoleOption = { value: string; label: string };
+type FlowRoleTypeMode = 'all' | 'post-duty-only';
+
+interface FlowRoleOptionsContextValue {
+  document?: FlowDocumentSchema | undefined;
+  roleTypeOptions: FlowRoleOption[];
+  listFlowRoleOptions: () => Promise<FlowRoleOption[]>;
+  listRoleOptionsByType: (roleType: string) => Promise<FlowRoleOption[]>;
+  listSystemRoleOptions: () => Promise<FlowRoleOption[]>;
+}
+
+export interface FlowRoleOptionsProviderProps {
+  pluginContext?: PluginContext | undefined;
+  document?: FlowDocumentSchema | undefined;
+  children: React.ReactNode;
+}
 
 export interface FlowRoleFieldProps {
   roleType: string;
   roleCode: string;
   powerExp: string;
-  roleTypeOptions: Array<{ value: string; label: string }> | undefined;
-  lockRoleType?: boolean | undefined;
-  document?: FlowDocumentSchema | undefined;
-  listFlowRoleOptions?: (() => Promise<Array<{ value: string; label: string }>>) | undefined;
-  listRoleOptionsByType?:
-    | ((roleType: string) => Promise<Array<{ value: string; label: string }>>)
-    | undefined;
-  listSystemRoleOptions?: (() => Promise<Array<{ value: string; label: string }>>) | undefined;
+  roleTypeMode?: FlowRoleTypeMode | undefined;
   disabled?: boolean | undefined;
   fieldError: (fieldName: string) => string | undefined;
   onChange: (roleType: string, roleCode: string) => void;
@@ -27,10 +39,31 @@ type RoleCodeFieldKind =
   | 'system-role'
   | 'permission-expression';
 
+const EMPTY_ROLE_OPTIONS_CONTEXT: FlowRoleOptionsContextValue = {
+  roleTypeOptions: [],
+  listFlowRoleOptions: async () => [],
+  listRoleOptionsByType: async () => [],
+  listSystemRoleOptions: async () => [],
+};
+
+const FlowRoleOptionsContext = React.createContext<FlowRoleOptionsContextValue>(
+  EMPTY_ROLE_OPTIONS_CONTEXT,
+);
+
+function buildRecordOptions(result: Record<string, string>): FlowRoleOption[] {
+  return Object.entries(result)
+    .map(([value, label]) => ({
+      value,
+      label: label.trim() || value,
+    }))
+    .sort((left, right) => left.value.localeCompare(right.value));
+}
+
 function buildFlowRoleOptions(
   roles: FlowDocumentSchema['roles'],
+  sortOptions = false,
 ): Array<{ value: string; label: string }> {
-  return (Array.isArray(roles) ? roles : [])
+  const options = (Array.isArray(roles) ? roles : [])
     .map((role: FlowRole) => {
       const value = typeof role.roleCode === 'string' ? role.roleCode.trim() : '';
       if (!value) {
@@ -39,10 +72,41 @@ function buildFlowRoleOptions(
       const roleName = typeof role.roleName === 'string' ? role.roleName.trim() : '';
       return {
         value,
-        label: roleName ? `${roleName} (${value})` : value,
+        label: roleName ? roleName + ' (' + value + ')' : value,
       };
     })
     .filter((option): option is { value: string; label: string } => option !== null);
+
+  return sortOptions
+    ? options.sort((left, right) => left.value.localeCompare(right.value))
+    : options;
+}
+
+function buildRoleTypeOptions(options: FlowRoleOption[] | undefined, currentValue: unknown) {
+  const normalizedOptions = Array.isArray(options) ? options.filter((option) => option.value) : [];
+  const current = typeof currentValue === 'string' ? currentValue.trim() : '';
+  const merged = new Map<string, FlowRoleOption>([['NO', { value: 'NO', label: '不设置' }]]);
+  for (const option of normalizedOptions) {
+    if (option.value !== 'NO') {
+      merged.set(option.value, option);
+    }
+  }
+  if (current && !merged.has(current)) {
+    merged.set(current, { value: current, label: current });
+  }
+  return Array.from(merged.values());
+}
+
+function buildStrictRoleTypeOptions(options: FlowRoleOption[] | undefined) {
+  return Array.isArray(options) ? options.filter((option) => option.value) : [];
+}
+
+function isPostDutyRoleTypeOption(option: FlowRoleOption): boolean {
+  return option.label.replace(/\s+/g, '').includes('岗位职责');
+}
+
+function buildDynamicRoleTypeOptions(options: FlowRoleOption[]) {
+  return options.filter(isPostDutyRoleTypeOption);
 }
 
 function includesKeyword(value: string, keyword: string): boolean {
@@ -72,44 +136,210 @@ function resolveRoleCodeFieldKind(roleType: string, roleTypeLabel: string): Role
   return 'hidden';
 }
 
+export function FlowRoleOptionsProvider({
+  pluginContext,
+  document,
+  children,
+}: FlowRoleOptionsProviderProps) {
+  const [roleTypeOptions, setRoleTypeOptions] = React.useState<FlowRoleOption[]>([]);
+  const roleOptionsByTypeCacheRef = React.useRef<Map<string, FlowRoleOption[]>>(new Map());
+  const roleOptionsByTypeInflightRef = React.useRef<Map<string, Promise<FlowRoleOption[]>>>(
+    new Map(),
+  );
+  const flowRoleOptionsInflightRef = React.useRef<Promise<FlowRoleOption[]> | null>(null);
+  const systemRoleOptionsCacheRef = React.useRef<FlowRoleOption[] | null>(null);
+  const systemRoleOptionsInflightRef = React.useRef<Promise<FlowRoleOption[]> | null>(null);
+
+  React.useEffect(() => {
+    roleOptionsByTypeCacheRef.current.clear();
+    roleOptionsByTypeInflightRef.current.clear();
+    flowRoleOptionsInflightRef.current = null;
+    systemRoleOptionsCacheRef.current = null;
+    systemRoleOptionsInflightRef.current = null;
+  }, [pluginContext]);
+
+  React.useEffect(() => {
+    let cancelled = false;
+    if (!pluginContext?.commands?.execute) {
+      setRoleTypeOptions([]);
+      return undefined;
+    }
+
+    void executeFlowHostCommand(pluginContext, FLOW_HOST_COMMAND_IDS.listRoleTypes, undefined)
+      .then((result) => {
+        if (!cancelled) {
+          setRoleTypeOptions(buildRecordOptions(result));
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          setRoleTypeOptions([]);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [pluginContext]);
+
+  const listFlowRoleOptions = React.useCallback(async (): Promise<FlowRoleOption[]> => {
+    if (!pluginContext?.commands?.execute) {
+      return [];
+    }
+
+    if (flowRoleOptionsInflightRef.current) {
+      return await flowRoleOptionsInflightRef.current;
+    }
+
+    const request = executeFlowHostCommand(
+      pluginContext,
+      FLOW_HOST_COMMAND_IDS.listRoles,
+      undefined,
+    )
+      .then((result) => buildFlowRoleOptions(result, true))
+      .finally(() => {
+        flowRoleOptionsInflightRef.current = null;
+      });
+
+    flowRoleOptionsInflightRef.current = request;
+    return await request;
+  }, [pluginContext]);
+
+  const listRoleOptionsByType = React.useCallback(
+    async (roleType: string): Promise<FlowRoleOption[]> => {
+      const normalizedRoleType = roleType.trim();
+      if (!normalizedRoleType || !pluginContext?.commands?.execute) {
+        return [];
+      }
+
+      const cached = roleOptionsByTypeCacheRef.current.get(normalizedRoleType);
+      if (cached) {
+        return cached;
+      }
+
+      const inflight = roleOptionsByTypeInflightRef.current.get(normalizedRoleType);
+      if (inflight) {
+        return await inflight;
+      }
+
+      const request = executeFlowHostCommand(pluginContext, FLOW_HOST_COMMAND_IDS.listRolesByType, {
+        roleType: normalizedRoleType,
+      })
+        .then((result) => {
+          const options = buildRecordOptions(result);
+          roleOptionsByTypeCacheRef.current.set(normalizedRoleType, options);
+          return options;
+        })
+        .finally(() => {
+          roleOptionsByTypeInflightRef.current.delete(normalizedRoleType);
+        });
+
+      roleOptionsByTypeInflightRef.current.set(normalizedRoleType, request);
+      return await request;
+    },
+    [pluginContext],
+  );
+
+  const listSystemRoleOptions = React.useCallback(async (): Promise<FlowRoleOption[]> => {
+    if (!pluginContext?.commands?.execute) {
+      return [];
+    }
+
+    if (systemRoleOptionsCacheRef.current) {
+      return systemRoleOptionsCacheRef.current;
+    }
+
+    if (systemRoleOptionsInflightRef.current) {
+      return await systemRoleOptionsInflightRef.current;
+    }
+
+    const request = executeFlowHostCommand(
+      pluginContext,
+      FLOW_HOST_COMMAND_IDS.listSystemRoles,
+      undefined,
+    )
+      .then((result) => {
+        const options = buildRecordOptions(result);
+        systemRoleOptionsCacheRef.current = options;
+        return options;
+      })
+      .finally(() => {
+        systemRoleOptionsInflightRef.current = null;
+      });
+
+    systemRoleOptionsInflightRef.current = request;
+    return await request;
+  }, [pluginContext]);
+
+  const contextValue = React.useMemo<FlowRoleOptionsContextValue>(
+    () => ({
+      document,
+      roleTypeOptions,
+      listFlowRoleOptions,
+      listRoleOptionsByType,
+      listSystemRoleOptions,
+    }),
+    [document, listFlowRoleOptions, listRoleOptionsByType, listSystemRoleOptions, roleTypeOptions],
+  );
+
+  return (
+    <FlowRoleOptionsContext.Provider value={contextValue}>
+      {children}
+    </FlowRoleOptionsContext.Provider>
+  );
+}
+
 export function FlowRoleField({
   roleType,
   roleCode,
   powerExp,
-  roleTypeOptions,
-  lockRoleType,
-  document,
-  listFlowRoleOptions,
-  listRoleOptionsByType,
-  listSystemRoleOptions,
+  roleTypeMode = 'all',
   disabled,
   fieldError,
   onChange,
   onPowerExpChange,
 }: FlowRoleFieldProps) {
-  const [roleCodeOptions, setRoleCodeOptions] = React.useState<
-    Array<{ value: string; label: string }>
-  >([]);
+  const {
+    document,
+    roleTypeOptions,
+    listFlowRoleOptions,
+    listRoleOptionsByType,
+    listSystemRoleOptions,
+  } = React.useContext(FlowRoleOptionsContext);
+  const [roleCodeOptions, setRoleCodeOptions] = React.useState<FlowRoleOption[]>([]);
+
+  const dynamicRoleTypeOptions = React.useMemo(
+    () => buildDynamicRoleTypeOptions(buildStrictRoleTypeOptions(roleTypeOptions)),
+    [roleTypeOptions],
+  );
+  const dynamicRoleType = dynamicRoleTypeOptions[0]?.value ?? '';
+  const effectiveRoleType = roleTypeMode === 'post-duty-only' ? dynamicRoleType : roleType;
+  const lockRoleType = roleTypeMode === 'post-duty-only' && Boolean(dynamicRoleType);
 
   const resolvedRoleTypeOptions = React.useMemo(() => {
-    const normalizedOptions = Array.isArray(roleTypeOptions)
-      ? roleTypeOptions.filter((option) => option.value)
-      : [];
-    const current = typeof roleType === 'string' ? roleType.trim() : '';
-    const merged = new Map(normalizedOptions.map((option) => [option.value, option]));
-    if (current && !merged.has(current)) {
-      merged.set(current, { value: current, label: current });
+    if (roleTypeMode === 'post-duty-only') {
+      return dynamicRoleTypeOptions;
     }
-    return Array.from(merged.values());
-  }, [roleTypeOptions, roleType]);
+    return buildRoleTypeOptions(roleTypeOptions, roleType);
+  }, [dynamicRoleTypeOptions, roleType, roleTypeMode, roleTypeOptions]);
+
+  React.useEffect(() => {
+    if (roleTypeMode !== 'post-duty-only' || !dynamicRoleType || roleType === dynamicRoleType) {
+      return;
+    }
+    onChange(dynamicRoleType, '');
+  }, [dynamicRoleType, onChange, roleType, roleTypeMode]);
 
   const roleTypeLabel = React.useMemo(() => {
-    return resolvedRoleTypeOptions.find((option) => option.value === roleType)?.label?.trim() ?? '';
-  }, [roleType, resolvedRoleTypeOptions]);
+    return (
+      resolvedRoleTypeOptions.find((option) => option.value === effectiveRoleType)?.label?.trim() ??
+      ''
+    );
+  }, [effectiveRoleType, resolvedRoleTypeOptions]);
 
   const roleCodeFieldKind = React.useMemo(
-    () => resolveRoleCodeFieldKind(roleType, roleTypeLabel),
-    [roleType, roleTypeLabel],
+    () => resolveRoleCodeFieldKind(effectiveRoleType, roleTypeLabel),
+    [effectiveRoleType, roleTypeLabel],
   );
 
   React.useEffect(() => {
@@ -120,7 +350,7 @@ export function FlowRoleField({
 
     if (roleCodeFieldKind === 'flow-role') {
       const documentRoleOptions = buildFlowRoleOptions(document?.roles);
-      if (documentRoleOptions.length > 0 || !listFlowRoleOptions) {
+      if (documentRoleOptions.length > 0) {
         setRoleCodeOptions(documentRoleOptions);
         return;
       }
@@ -143,11 +373,6 @@ export function FlowRoleField({
     }
 
     if (roleCodeFieldKind === 'system-role') {
-      if (!listSystemRoleOptions) {
-        setRoleCodeOptions([]);
-        return;
-      }
-
       let cancelled = false;
       listSystemRoleOptions()
         .then((options) => {
@@ -165,13 +390,8 @@ export function FlowRoleField({
       };
     }
 
-    if (!listRoleOptionsByType) {
-      setRoleCodeOptions([]);
-      return;
-    }
-
     let cancelled = false;
-    listRoleOptionsByType(roleType)
+    listRoleOptionsByType(effectiveRoleType)
       .then((options) => {
         if (!cancelled) {
           setRoleCodeOptions(options);
@@ -186,7 +406,7 @@ export function FlowRoleField({
       cancelled = true;
     };
   }, [
-    roleType,
+    effectiveRoleType,
     roleCodeFieldKind,
     listFlowRoleOptions,
     listRoleOptionsByType,
@@ -213,9 +433,9 @@ export function FlowRoleField({
 
   const handleRoleCodeChange = React.useCallback(
     (value: string) => {
-      onChange(roleType, value);
+      onChange(effectiveRoleType, value);
     },
-    [onChange, roleType],
+    [effectiveRoleType, onChange],
   );
 
   const handlePowerExpChange = React.useCallback(
@@ -229,7 +449,7 @@ export function FlowRoleField({
     <>
       <SelectField
         label="角色类别"
-        value={roleType}
+        value={effectiveRoleType}
         disabled={disabled || lockRoleType}
         options={resolvedRoleTypeOptions}
         required
@@ -242,7 +462,7 @@ export function FlowRoleField({
           <Field
             label="权限表达式"
             value={powerExp}
-            disabled={disabled || !roleType}
+            disabled={disabled || !effectiveRoleType}
             textarea
             required
             error={fieldError('powerExp')}
@@ -252,7 +472,7 @@ export function FlowRoleField({
           <SelectField
             label={roleCodeLabel}
             value={roleCode}
-            disabled={disabled || !roleType}
+            disabled={disabled || !effectiveRoleType}
             options={roleCodeOptions}
             required
             error={fieldError('roleCode')}

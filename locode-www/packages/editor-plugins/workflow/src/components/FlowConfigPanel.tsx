@@ -1,4 +1,4 @@
-import React from 'react';
+﻿import React from 'react';
 import {
   Bot,
   Circle,
@@ -27,12 +27,6 @@ interface FlowConfigPanelProps {
   selectedEdge?: FlowCanvasEdge | undefined;
   document?: FlowDocumentSchema | undefined;
   unitExpressionOptions?: Array<{ value: string; label: string }> | undefined;
-  roleTypeOptions?: Array<{ value: string; label: string }> | undefined;
-  listFlowRoleOptions?: (() => Promise<Array<{ value: string; label: string }>>) | undefined;
-  listRoleOptionsByType?:
-    | ((roleType: string) => Promise<Array<{ value: string; label: string }>>)
-    | undefined;
-  listSystemRoleOptions?: (() => Promise<Array<{ value: string; label: string }>>) | undefined;
   readOnly?: boolean | undefined;
   onNodePropertiesChange: (nodeId: string, patch: Record<string, unknown>) => void;
   onEdgePropertiesChange: (edgeId: string, patch: Record<string, unknown>) => void;
@@ -180,38 +174,6 @@ function buildFlowStageOptions(document: FlowDocumentSchema | undefined) {
   return [{ value: '', label: '请选择阶段' }, ...options];
 }
 
-function buildRoleTypeOptions(
-  options: Array<{ value: string; label: string }> | undefined,
-  currentValue: unknown,
-) {
-  const normalizedOptions = Array.isArray(options) ? options.filter((option) => option.value) : [];
-  const current = typeof currentValue === 'string' ? currentValue.trim() : '';
-  const merged = new Map<string, { value: string; label: string }>([
-    ['NO', { value: 'NO', label: '不设置' }],
-  ]);
-  for (const option of normalizedOptions) {
-    if (option.value !== 'NO') {
-      merged.set(option.value, option);
-    }
-  }
-  if (current && !merged.has(current)) {
-    merged.set(current, { value: current, label: current });
-  }
-  return Array.from(merged.values());
-}
-
-function buildStrictRoleTypeOptions(options: Array<{ value: string; label: string }> | undefined) {
-  return Array.isArray(options) ? options.filter((option) => option.value) : [];
-}
-
-function isPostDutyRoleTypeOption(option: { value: string; label: string }): boolean {
-  return option.label.replace(/\s+/g, '').includes('岗位职责');
-}
-
-function buildDynamicRoleTypeOptions(options: Array<{ value: string; label: string }>) {
-  return options.filter(isPostDutyRoleTypeOption);
-}
-
 function getFlowNodeMetaLabel(
   document: FlowDocumentSchema | undefined,
   nodeId: string | undefined,
@@ -294,10 +256,6 @@ export function FlowConfigPanel({
   selectedEdge,
   document,
   unitExpressionOptions,
-  roleTypeOptions,
-  listFlowRoleOptions,
-  listRoleOptionsByType,
-  listSystemRoleOptions,
   readOnly,
   onNodePropertiesChange,
   onEdgePropertiesChange,
@@ -305,29 +263,6 @@ export function FlowConfigPanel({
   variant = 'floating',
 }: FlowConfigPanelProps) {
   const disabled = Boolean(readOnly);
-
-  React.useEffect(() => {
-    if (!selectedNode || selectedNode.data.nodeType !== 'commonly') {
-      return;
-    }
-    const properties = selectedNode.data.properties;
-    const optRunType = typeof properties.optRunType === 'string' ? properties.optRunType : '';
-    if (optRunType !== 'B') {
-      return;
-    }
-    const dynamicRoleType = buildDynamicRoleTypeOptions(
-      buildStrictRoleTypeOptions(roleTypeOptions),
-    )[0]?.value;
-    const currentRoleType = typeof properties.roleType === 'string' ? properties.roleType : '';
-    if (!dynamicRoleType || currentRoleType === dynamicRoleType) {
-      return;
-    }
-    onNodePropertiesChange(selectedNode.id, {
-      roleType: dynamicRoleType,
-      roleCode: '',
-      powerExp: '',
-    });
-  }, [onNodePropertiesChange, roleTypeOptions, selectedNode]);
 
   if (selectedNode) {
     const nodeType = selectedNode.data.nodeType;
@@ -337,7 +272,6 @@ export function FlowConfigPanel({
     const issues = validateFlowNodeProperties(nodeType, properties);
     const flowStageOptions = buildFlowStageOptions(document);
     const unitExpOptions = unitExpressionOptions ?? [];
-    const resolvedRoleTypeOptions = buildRoleTypeOptions(roleTypeOptions, properties.roleType);
     const issueMap = buildIssueMap(issues);
     const fieldError = (field: string) => issueMap[field];
     const title =
@@ -349,14 +283,6 @@ export function FlowConfigPanel({
     };
     const autoRunType = typeof properties.autoRunType === 'string' ? properties.autoRunType : '';
     const optRunType = typeof properties.optRunType === 'string' ? properties.optRunType : '';
-    const dynamicRoleTypeOptions = buildDynamicRoleTypeOptions(
-      buildStrictRoleTypeOptions(roleTypeOptions),
-    );
-    const dynamicRoleType = dynamicRoleTypeOptions[0]?.value ?? '';
-    const roleTypeOptionsForOptRunType =
-      optRunType === 'B' ? dynamicRoleTypeOptions : resolvedRoleTypeOptions;
-    const roleTypeForOptRunType =
-      optRunType === 'B' ? dynamicRoleType : String(properties.roleType ?? '');
     const expireOpt = typeof properties.expireOpt === 'string' ? properties.expireOpt : '';
     const inheritType = typeof properties.inheritType === 'string' ? properties.inheritType : '';
     const convergeType = typeof properties.convergeType === 'string' ? properties.convergeType : '';
@@ -433,26 +359,19 @@ export function FlowConfigPanel({
               error={fieldError('optRunType')}
               onChange={(value) =>
                 patchNode(
-                  value === 'B' && dynamicRoleType
-                    ? { optRunType: value, roleType: dynamicRoleType, roleCode: '', powerExp: '' }
-                    : value
-                      ? { optRunType: value }
-                      : { optRunType: value, roleType: '', roleCode: '', powerExp: '' },
+                  value
+                    ? { optRunType: value }
+                    : { optRunType: value, roleType: '', roleCode: '', powerExp: '' },
                 )
               }
             />
             {optRunType ? (
               <FlowRoleField
-                roleType={roleTypeForOptRunType}
+                roleType={String(properties.roleType ?? '')}
                 roleCode={String(properties.roleCode ?? '')}
                 powerExp={String(properties.powerExp ?? '')}
                 disabled={disabled}
-                document={document}
-                roleTypeOptions={roleTypeOptionsForOptRunType}
-                lockRoleType={optRunType === 'B' && Boolean(dynamicRoleType)}
-                listFlowRoleOptions={listFlowRoleOptions}
-                listRoleOptionsByType={listRoleOptionsByType}
-                listSystemRoleOptions={listSystemRoleOptions}
+                roleTypeMode={optRunType === 'B' ? 'post-duty-only' : 'all'}
                 fieldError={fieldError}
                 onChange={(newRoleType, newRoleCode) =>
                   patchNode({ roleType: newRoleType, roleCode: newRoleCode, powerExp: '' })
@@ -640,11 +559,6 @@ export function FlowConfigPanel({
                       roleCode={String(properties.roleCode ?? '')}
                       powerExp={String(properties.powerExp ?? '')}
                       disabled={disabled}
-                      document={document}
-                      roleTypeOptions={resolvedRoleTypeOptions}
-                      listFlowRoleOptions={listFlowRoleOptions}
-                      listRoleOptionsByType={listRoleOptionsByType}
-                      listSystemRoleOptions={listSystemRoleOptions}
                       fieldError={fieldError}
                       onChange={(newRoleType, newRoleCode) =>
                         patchNode({ roleType: newRoleType, roleCode: newRoleCode, powerExp: '' })

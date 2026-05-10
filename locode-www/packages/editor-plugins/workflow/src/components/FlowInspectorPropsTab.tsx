@@ -1,5 +1,5 @@
 import React from 'react';
-import { type InspectorTabContribution } from '@shenbi/editor-plugin-api';
+import { type InspectorTabContribution, type PluginContext } from '@shenbi/editor-plugin-api';
 import { SetterPanel } from '@shenbi/editor-plugin-setter';
 import type { SchemaNode } from '@shenbi/schema';
 import { FileSliders, Shield } from 'lucide-react';
@@ -7,6 +7,7 @@ import { useFlowInspectorState, usePublishedFlowDocument } from '../flow-store';
 import { Field, SelectField } from './FlowFields';
 import { FlowBusinessOptionsProvider } from './FlowBusinessField';
 import { FlowConfigPanel } from './FlowConfigPanel';
+import { FlowRoleOptionsProvider } from './FlowRoleField';
 
 const EXPIRE_OPTIONS = [
   { value: 'O', label: '不处理' },
@@ -20,7 +21,11 @@ function toComponentName(type: string) {
   return `Workflow.${type.slice(0, 1).toUpperCase()}${type.slice(1)}`;
 }
 
-function FlowInspectorPropsContent() {
+function FlowInspectorPropsContent({
+  pluginContext,
+}: {
+  pluginContext?: PluginContext | undefined;
+}) {
   const inspectorState = useFlowInspectorState();
   const publishedDocument = usePublishedFlowDocument(inspectorState.fileId);
   const document = publishedDocument ?? inspectorState.document;
@@ -29,37 +34,33 @@ function FlowInspectorPropsContent() {
 
   if (inspectorState.selectedNode && inspectorState.onNodePropertiesChange) {
     return (
-      <FlowConfigPanel
-        selectedNode={inspectorState.selectedNode}
-        document={document}
-        unitExpressionOptions={inspectorState.unitExpressionOptions}
-        roleTypeOptions={inspectorState.roleTypeOptions}
-        listFlowRoleOptions={inspectorState.listFlowRoleOptions}
-        listRoleOptionsByType={inspectorState.listRoleOptionsByType}
-        listSystemRoleOptions={inspectorState.listSystemRoleOptions}
-        readOnly={inspectorState.readOnly}
-        onNodePropertiesChange={inspectorState.onNodePropertiesChange}
-        onEdgePropertiesChange={inspectorState.onEdgePropertiesChange ?? (() => undefined)}
-        variant="inspector"
-      />
+      <FlowRoleOptionsProvider pluginContext={pluginContext} document={document}>
+        <FlowConfigPanel
+          selectedNode={inspectorState.selectedNode}
+          document={document}
+          unitExpressionOptions={inspectorState.unitExpressionOptions}
+          readOnly={inspectorState.readOnly}
+          onNodePropertiesChange={inspectorState.onNodePropertiesChange}
+          onEdgePropertiesChange={inspectorState.onEdgePropertiesChange ?? (() => undefined)}
+          variant="inspector"
+        />
+      </FlowRoleOptionsProvider>
     );
   }
 
   if (inspectorState.selectedEdge && inspectorState.onEdgePropertiesChange) {
     return (
-      <FlowConfigPanel
-        selectedEdge={inspectorState.selectedEdge}
-        document={document}
-        unitExpressionOptions={inspectorState.unitExpressionOptions}
-        roleTypeOptions={inspectorState.roleTypeOptions}
-        listFlowRoleOptions={inspectorState.listFlowRoleOptions}
-        listRoleOptionsByType={inspectorState.listRoleOptionsByType}
-        listSystemRoleOptions={inspectorState.listSystemRoleOptions}
-        readOnly={inspectorState.readOnly}
-        onNodePropertiesChange={inspectorState.onNodePropertiesChange ?? (() => undefined)}
-        onEdgePropertiesChange={inspectorState.onEdgePropertiesChange}
-        variant="inspector"
-      />
+      <FlowRoleOptionsProvider pluginContext={pluginContext} document={document}>
+        <FlowConfigPanel
+          selectedEdge={inspectorState.selectedEdge}
+          document={document}
+          unitExpressionOptions={inspectorState.unitExpressionOptions}
+          readOnly={inspectorState.readOnly}
+          onNodePropertiesChange={inspectorState.onNodePropertiesChange ?? (() => undefined)}
+          onEdgePropertiesChange={inspectorState.onEdgePropertiesChange}
+          variant="inspector"
+        />
+      </FlowRoleOptionsProvider>
     );
   }
 
@@ -165,7 +166,7 @@ export function createFlowInspectorPropsTab(): InspectorTabContribution {
     order: 10,
     render: (context) => (
       <FlowBusinessOptionsProvider pluginContext={context.environment?.pluginContext}>
-        <FlowInspectorPropsContent />
+        <FlowInspectorPropsContent pluginContext={context.environment?.pluginContext} />
       </FlowBusinessOptionsProvider>
     ),
   };

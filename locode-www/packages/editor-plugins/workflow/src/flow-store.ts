@@ -36,12 +36,6 @@ export interface FlowInspectorState {
   selectedNode?: FlowCanvasNode | undefined;
   selectedEdge?: FlowCanvasEdge | undefined;
   unitExpressionOptions?: Array<{ value: string; label: string }> | undefined;
-  roleTypeOptions?: Array<{ value: string; label: string }> | undefined;
-  listFlowRoleOptions?: (() => Promise<Array<{ value: string; label: string }>>) | undefined;
-  listRoleOptionsByType?:
-    | ((roleType: string) => Promise<Array<{ value: string; label: string }>>)
-    | undefined;
-  listSystemRoleOptions?: (() => Promise<Array<{ value: string; label: string }>>) | undefined;
   readOnly?: boolean | undefined;
   onAttrsChange?: ((patch: Record<string, unknown>) => void) | undefined;
   onNodePropertiesChange?: ((nodeId: string, patch: Record<string, unknown>) => void) | undefined;
