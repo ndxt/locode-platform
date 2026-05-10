@@ -34,6 +34,7 @@ function FlowInspectorPropsContent() {
         pageOperationOptions={inspectorState.pageOperationOptions}
         unitExpressionOptions={inspectorState.unitExpressionOptions}
         roleTypeOptions={inspectorState.roleTypeOptions}
+        listFlowRoleOptions={inspectorState.listFlowRoleOptions}
         listRoleOptionsByType={inspectorState.listRoleOptionsByType}
         listSystemRoleOptions={inspectorState.listSystemRoleOptions}
         readOnly={inspectorState.readOnly}
@@ -52,6 +53,7 @@ function FlowInspectorPropsContent() {
         pageOperationOptions={inspectorState.pageOperationOptions}
         unitExpressionOptions={inspectorState.unitExpressionOptions}
         roleTypeOptions={inspectorState.roleTypeOptions}
+        listFlowRoleOptions={inspectorState.listFlowRoleOptions}
         listRoleOptionsByType={inspectorState.listRoleOptionsByType}
         listSystemRoleOptions={inspectorState.listSystemRoleOptions}
         readOnly={inspectorState.readOnly}

@@ -38,6 +38,7 @@ export interface FlowInspectorState {
   pageOperationOptions?: Array<{ value: string; label: string }> | undefined;
   unitExpressionOptions?: Array<{ value: string; label: string }> | undefined;
   roleTypeOptions?: Array<{ value: string; label: string }> | undefined;
+  listFlowRoleOptions?: (() => Promise<Array<{ value: string; label: string }>>) | undefined;
   listRoleOptionsByType?:
     | ((roleType: string) => Promise<Array<{ value: string; label: string }>>)
     | undefined;
@@ -111,6 +112,12 @@ export function clearFlowInspectorState(fileId?: string | undefined): void {
 
 export function getFlowInspectorState(): FlowInspectorState {
   return store.inspectorState;
+}
+
+export function getPublishedFlowDocument(
+  fileId: string | undefined,
+): FlowDocumentSchema | undefined {
+  return fileId ? store.documents.get(fileId) : undefined;
 }
 
 export function usePublishedFlowDocument(

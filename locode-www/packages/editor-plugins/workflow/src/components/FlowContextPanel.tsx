@@ -1,8 +1,23 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { SidebarTabRenderContext } from '@shenbi/editor-plugin-api';
 import { message, Popconfirm } from 'antd';
-import { ChevronDown, ChevronRight, Edit3, Inbox, Loader2, Plus, RefreshCw, Trash2, X } from 'lucide-react';
-import { publishFlowDocument, useFlowInspectorState, usePublishedFlowDocument } from '../flow-store';
+import {
+  ChevronDown,
+  ChevronRight,
+  Edit3,
+  Inbox,
+  Loader2,
+  Plus,
+  RefreshCw,
+  Trash2,
+  X,
+} from 'lucide-react';
+import {
+  getPublishedFlowDocument,
+  publishFlowDocument,
+  useFlowInspectorState,
+  usePublishedFlowDocument,
+} from '../flow-store';
 import { useFlowHostAdapter } from '../hooks/useFlowHostAdapter';
 import type { FlowDocumentSchema, FlowOrganize, FlowRole, FlowStage, FlowVariable } from '../types';
 
@@ -258,52 +273,45 @@ export function FlowContextPanel({ context }: { context: SidebarTabRenderContext
   const lastRefreshKeysRef = useRef(refreshKeys);
 
   const canEditDocument =
-    Boolean(document) &&
-    !inspectorState.readOnly &&
-    inspectorState.fileId === fileId;
+    Boolean(document) && !inspectorState.readOnly && inspectorState.fileId === fileId;
 
   const canEdit = Boolean(moduleId) && canEditDocument;
 
-  const loadSectionData = useCallback(async (key: FlowContextKey) => {
-    if (!moduleId) {
-      return;
-    }
+  const loadSectionData = useCallback(
+    async (key: FlowContextKey) => {
+      if (!moduleId) {
+        return;
+      }
 
-    try {
-      let rows: FlowContextRow[] = [];
-      switch (key) {
-        case 'variables':
-          rows = await listVariables() as FlowContextRow[];
-          break;
-        case 'stages':
-          rows = await listStages() as FlowContextRow[];
-          break;
-        case 'roles':
-          rows = await listRoles() as FlowContextRow[];
-          break;
-        case 'organizes':
-          rows = await listOrganizes() as FlowContextRow[];
-          break;
+      try {
+        let rows: FlowContextRow[] = [];
+        switch (key) {
+          case 'variables':
+            rows = (await listVariables()) as FlowContextRow[];
+            break;
+          case 'stages':
+            rows = (await listStages()) as FlowContextRow[];
+            break;
+          case 'roles':
+            rows = (await listRoles()) as FlowContextRow[];
+            break;
+          case 'organizes':
+            rows = (await listOrganizes()) as FlowContextRow[];
+            break;
+        }
+        setLocalData((prev) => ({ ...prev, [key]: rows }));
+        if (fileId && document) {
+          publishFlowDocument(fileId, {
+            ...(getPublishedFlowDocument(fileId) ?? document),
+            [key]: rows,
+          } as FlowDocumentSchema);
+        }
+      } catch (error) {
+        message.error(`加载${CONTEXT_SECTIONS.find((s) => s.key === key)?.title}失败`);
       }
-      setLocalData((prev) => ({ ...prev, [key]: rows }));
-      if (fileId && document) {
-        publishFlowDocument(fileId, {
-          ...document,
-          [key]: rows,
-        } as FlowDocumentSchema);
-      }
-    } catch (error) {
-      message.error(`加载${CONTEXT_SECTIONS.find((s) => s.key === key)?.title}失败`);
-    }
-  }, [
-    moduleId,
-    listVariables,
-    listStages,
-    listRoles,
-    listOrganizes,
-    fileId,
-    document,
-  ]);
+    },
+    [moduleId, listVariables, listStages, listRoles, listOrganizes, fileId, document],
+  );
 
   useEffect(() => {
     if (!document || !moduleId) {
@@ -503,7 +511,10 @@ export function FlowContextPanel({ context }: { context: SidebarTabRenderContext
         const expanded = expandedKeys.has(section.key);
         return (
           <section key={section.key} className="flow-context__section">
-            <div className="flow-context__section-header" onClick={() => toggleSection(section.key)}>
+            <div
+              className="flow-context__section-header"
+              onClick={() => toggleSection(section.key)}
+            >
               <button
                 type="button"
                 className="flow-context__section-toggle"
@@ -537,7 +548,11 @@ export function FlowContextPanel({ context }: { context: SidebarTabRenderContext
                     setRefreshKeys((prev) => ({ ...prev, [section.key]: prev[section.key] + 1 }));
                   }}
                 >
-                  {loadingMap[section.key] ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />}
+                  {loadingMap[section.key] ? (
+                    <Loader2 size={13} className="animate-spin" />
+                  ) : (
+                    <RefreshCw size={13} />
+                  )}
                 </button>
               </div>
             </div>
@@ -643,7 +658,9 @@ export function FlowContextPanel({ context }: { context: SidebarTabRenderContext
                   <label key={field.key} className="flow-context-modal__field">
                     <span>
                       {field.label}
-                      {field.required ? <span className="flow-context-modal__field-required">*</span> : null}
+                      {field.required ? (
+                        <span className="flow-context-modal__field-required">*</span>
+                      ) : null}
                     </span>
                     {field.type === 'select' ? (
                       <select

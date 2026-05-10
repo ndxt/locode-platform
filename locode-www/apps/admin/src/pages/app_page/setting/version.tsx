@@ -30,10 +30,10 @@ export default function VersionSetting() {
       creator: currentParams.creator,
       '(like)versionLabel_lk': currentParams.versionLabel,
       '(datetime)createTime_gt': createTime[0]
-        ? dayjs(createTime[0] as dayjs.ConfigType).format('YYYY-MM-DD')
+        ? dayjs(createTime[0]).format('YYYY-MM-DD')
         : '',
       '(nextday)createTime_lt': createTime[1]
-        ? dayjs(createTime[1] as dayjs.ConfigType).format('YYYY-MM-DD')
+        ? dayjs(createTime[1]).format('YYYY-MM-DD')
         : '',
     });
   };

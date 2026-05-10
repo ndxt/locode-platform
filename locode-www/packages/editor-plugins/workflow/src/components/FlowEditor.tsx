@@ -358,11 +358,14 @@ export function FlowEditor({
           if (typeof rawValue !== 'string' || !rawValue.trim()) {
             return undefined;
           }
-          const normalizedValue = rawValue.startsWith('page.') ? rawValue.slice('page.'.length) : rawValue;
+          const normalizedValue = rawValue.startsWith('page.')
+            ? rawValue.slice('page.'.length)
+            : rawValue;
           const rawLabel = record.label ?? record.name ?? normalizedValue;
           return {
             value: normalizedValue,
-            label: typeof rawLabel === 'string' && rawLabel.trim() ? rawLabel.trim() : normalizedValue,
+            label:
+              typeof rawLabel === 'string' && rawLabel.trim() ? rawLabel.trim() : normalizedValue,
           };
         })
         .filter(
@@ -374,17 +377,70 @@ export function FlowEditor({
   const [unitExpressionOptions, setUnitExpressionOptions] = useState<
     Array<{ value: string; label: string }>
   >([]);
-  const [roleTypeOptions, setRoleTypeOptions] = useState<Array<{ value: string; label: string }>>([]);
+  const [roleTypeOptions, setRoleTypeOptions] = useState<Array<{ value: string; label: string }>>(
+    [],
+  );
   const roleOptionsByTypeCacheRef = useRef<Map<string, Array<{ value: string; label: string }>>>(
     new Map(),
   );
   const roleOptionsByTypeInflightRef = useRef<
     Map<string, Promise<Array<{ value: string; label: string }>>>
   >(new Map());
+  const flowRoleOptionsCacheRef = useRef<Array<{ value: string; label: string }> | null>(null);
+  const flowRoleOptionsInflightRef = useRef<Promise<
+    Array<{ value: string; label: string }>
+  > | null>(null);
   const systemRoleOptionsCacheRef = useRef<Array<{ value: string; label: string }> | null>(null);
-  const systemRoleOptionsInflightRef = useRef<
-    Promise<Array<{ value: string; label: string }>> | null
-  >(null);
+  const systemRoleOptionsInflightRef = useRef<Promise<
+    Array<{ value: string; label: string }>
+  > | null>(null);
+
+  const listFlowRoleOptions = useCallback(async (): Promise<
+    Array<{ value: string; label: string }>
+  > => {
+    if (!pluginContext?.commands?.execute) {
+      return [];
+    }
+
+    if (flowRoleOptionsCacheRef.current) {
+      return flowRoleOptionsCacheRef.current;
+    }
+
+    if (flowRoleOptionsInflightRef.current) {
+      return await flowRoleOptionsInflightRef.current;
+    }
+
+    const request = executeFlowHostCommand(
+      pluginContext,
+      FLOW_HOST_COMMAND_IDS.listRoles,
+      undefined,
+    )
+      .then((result) => {
+        const options = result
+          .map((role) => {
+            const value = typeof role.roleCode === 'string' ? role.roleCode.trim() : '';
+            if (!value) {
+              return null;
+            }
+            const roleName = typeof role.roleName === 'string' ? role.roleName.trim() : '';
+            return {
+              value,
+              label: roleName ? `${roleName} (${value})` : value,
+            };
+          })
+          .filter((option): option is { value: string; label: string } => option !== null)
+          .sort((left, right) => left.value.localeCompare(right.value));
+
+        flowRoleOptionsCacheRef.current = options;
+        return options;
+      })
+      .finally(() => {
+        flowRoleOptionsInflightRef.current = null;
+      });
+
+    flowRoleOptionsInflightRef.current = request;
+    return await request;
+  }, [pluginContext]);
 
   const listRoleOptionsByType = useCallback(
     async (roleType: string): Promise<Array<{ value: string; label: string }>> => {
@@ -427,7 +483,9 @@ export function FlowEditor({
     [pluginContext],
   );
 
-  const listSystemRoleOptions = useCallback(async (): Promise<Array<{ value: string; label: string }>> => {
+  const listSystemRoleOptions = useCallback(async (): Promise<
+    Array<{ value: string; label: string }>
+  > => {
     if (!pluginContext?.commands?.execute) {
       return [];
     }
@@ -440,7 +498,11 @@ export function FlowEditor({
       return await systemRoleOptionsInflightRef.current;
     }
 
-    const request = executeFlowHostCommand(pluginContext, FLOW_HOST_COMMAND_IDS.listSystemRoles, undefined)
+    const request = executeFlowHostCommand(
+      pluginContext,
+      FLOW_HOST_COMMAND_IDS.listSystemRoles,
+      undefined,
+    )
       .then((result) => {
         const options = Object.entries(result)
           .map(([value, label]) => ({
@@ -466,7 +528,11 @@ export function FlowEditor({
       return undefined;
     }
 
-    void executeFlowHostCommand(pluginContext, FLOW_HOST_COMMAND_IDS.listInsideUnitExpressions, undefined)
+    void executeFlowHostCommand(
+      pluginContext,
+      FLOW_HOST_COMMAND_IDS.listInsideUnitExpressions,
+      undefined,
+    )
       .then((result) => {
         if (cancelled) {
           return;
@@ -530,6 +596,7 @@ export function FlowEditor({
       pageOperationOptions,
       unitExpressionOptions,
       roleTypeOptions,
+      listFlowRoleOptions,
       listRoleOptionsByType,
       listSystemRoleOptions,
       readOnly,
@@ -547,6 +614,7 @@ export function FlowEditor({
     pageOperationOptions,
     unitExpressionOptions,
     roleTypeOptions,
+    listFlowRoleOptions,
     listRoleOptionsByType,
     listSystemRoleOptions,
     readOnly,

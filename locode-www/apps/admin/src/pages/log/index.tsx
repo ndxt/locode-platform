@@ -1,5 +1,5 @@
 import { Alert, Button, DatePicker, Descriptions, Dropdown, Spin, message } from 'antd';
-import dayjs, { type Dayjs } from 'dayjs';
+import dayjs from 'dayjs';
 import { useEffect, useRef, useState } from 'react';
 import { logApi } from '@/api';
 import { type TableRef, Form, Table } from '@/components';
@@ -10,7 +10,7 @@ import './style.less';
 import type { LogLevelProps, LogRow, LogSearchParams, LogTimeProps } from './types';
 
 function formatDay(value: unknown): string {
-  return value ? dayjs(value as dayjs.ConfigType).format('YYYY-MM-DD') : '';
+  return value ? dayjs(value).format('YYYY-MM-DD') : '';
 }
 
 export default function LogPage() {
@@ -20,7 +20,7 @@ export default function LogPage() {
   const topUnit = String(info.topUnit ?? '');
   const isSA = isSystemUser(info) || isAdminUser(info);
   const [open, setOpen] = useState(false);
-  const [date, setDate] = useState<Dayjs | null>(null);
+  const [date, setDate] = useState<null>(null);
   const [sum, setSum] = useState(0);
   const [, forceUpdate] = useState(0);
   const [params, setParams] = useState<LogSearchParams>({
@@ -198,7 +198,7 @@ export default function LogPage() {
 }
 
 function LogTime({ value }: LogTimeProps) {
-  return <>{value ? dayjs(value as dayjs.ConfigType).format('YYYY-MM-DD HH:mm:ss') : ''}</>;
+  return <>{value ? dayjs(value).format('YYYY-MM-DD HH:mm:ss') : ''}</>;
 }
 
 function LogLevel({ value }: LogLevelProps) {

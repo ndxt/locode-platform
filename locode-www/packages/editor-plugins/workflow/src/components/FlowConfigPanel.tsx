@@ -1,7 +1,6 @@
 import React from 'react';
 import {
   Bot,
-  ChevronDown,
   Circle,
   CircleAlert,
   GitBranch,
@@ -20,7 +19,7 @@ import { validateFlowNodeProperties, type FlowValidationIssue } from '../flow-va
 import type { FlowCanvasEdge, FlowCanvasNode, FlowDocumentSchema, FlowNodeType } from '../types';
 import { FLOW_NODE_DEFINITION_BY_TYPE } from '../types';
 import { Field, SelectField, SuggestField } from './FlowFields';
-import { FlowRoleCodeField } from './FlowRoleCodeField';
+import { FlowRoleField } from './FlowRoleField';
 
 interface FlowConfigPanelProps {
   selectedNode?: FlowCanvasNode | undefined;
@@ -29,7 +28,10 @@ interface FlowConfigPanelProps {
   pageOperationOptions?: Array<{ value: string; label: string }> | undefined;
   unitExpressionOptions?: Array<{ value: string; label: string }> | undefined;
   roleTypeOptions?: Array<{ value: string; label: string }> | undefined;
-  listRoleOptionsByType?: ((roleType: string) => Promise<Array<{ value: string; label: string }>>) | undefined;
+  listFlowRoleOptions?: (() => Promise<Array<{ value: string; label: string }>>) | undefined;
+  listRoleOptionsByType?:
+    | ((roleType: string) => Promise<Array<{ value: string; label: string }>>)
+    | undefined;
   listSystemRoleOptions?: (() => Promise<Array<{ value: string; label: string }>>) | undefined;
   readOnly?: boolean | undefined;
   onNodePropertiesChange: (nodeId: string, patch: Record<string, unknown>) => void;
@@ -178,7 +180,6 @@ function buildFlowStageOptions(document: FlowDocumentSchema | undefined) {
   return [{ value: '', label: '请选择阶段' }, ...options];
 }
 
-
 function buildRoleTypeOptions(
   options: Array<{ value: string; label: string }> | undefined,
   currentValue: unknown,
@@ -216,7 +217,12 @@ function getFlowNodeMetaLabel(
   }
   const node = document?.nodes.find((item) => item.id === nodeId);
   const nodeName = node?.properties.nodeName;
-  const label = typeof nodeName === 'string' && nodeName.trim() ? nodeName.trim() : (node ? FLOW_NODE_DEFINITION_BY_TYPE[node.type].label : undefined);
+  const label =
+    typeof nodeName === 'string' && nodeName.trim()
+      ? nodeName.trim()
+      : node
+        ? FLOW_NODE_DEFINITION_BY_TYPE[node.type].label
+        : undefined;
   return label ? `${label}\uFF08${nodeId}\uFF09` : nodeId;
 }
 function ConfigShell({
@@ -263,13 +269,13 @@ function ConfigShell({
       <div className="flow-config__body">
         <div className="flow-config__meta">
           {meta.map((line, index) => {
-            const l = line.split(':')
+            const l = line.split(':');
             return (
               <div key={index}>
                 <label>{l[0]}：</label>
                 <span>{l[1]}</span>
               </div>
-            )
+            );
           })}
         </div>
         <IssueList issues={issues} />
@@ -286,8 +292,8 @@ export function FlowConfigPanel({
   pageOperationOptions,
   unitExpressionOptions,
   roleTypeOptions,
+  listFlowRoleOptions,
   listRoleOptionsByType,
-  listSystemRoleOptions,
   readOnly,
   onNodePropertiesChange,
   onEdgePropertiesChange,
@@ -315,7 +321,6 @@ export function FlowConfigPanel({
     const patchNode = (patch: Record<string, unknown>) => {
       onNodePropertiesChange(selectedNode.id, patch);
     };
-    const roleType = typeof properties.roleType === 'string' ? properties.roleType : '';
     const autoRunType = typeof properties.autoRunType === 'string' ? properties.autoRunType : '';
     const expireOpt = typeof properties.expireOpt === 'string' ? properties.expireOpt : '';
     const inheritType = typeof properties.inheritType === 'string' ? properties.inheritType : '';
@@ -394,30 +399,18 @@ export function FlowConfigPanel({
               error={fieldError('optRunType')}
               onChange={(value) => patchNode({ optRunType: value })}
             />
-            <SelectField
-              label="角色类别"
-              value={properties.roleType}
+            <FlowRoleField
+              roleType={String(properties.roleType ?? '')}
+              roleCode={String(properties.roleCode ?? '')}
               disabled={disabled}
-              options={resolvedRoleTypeOptions}
-              required
-              error={fieldError('roleType')}
-              onChange={(value) => patchNode({ roleType: value, roleCode: '', powerExp: '' })}
-            />
-            <FlowRoleCodeField
               document={document}
-              roleType={roleType}
-              roleCode={properties.roleCode}
-              powerExp={properties.powerExp}
               roleTypeOptions={resolvedRoleTypeOptions}
-              disabled={disabled}
-              roleCodeRequired
-              powerExpRequired
-              roleCodeError={fieldError('roleCode')}
-              powerExpError={fieldError('powerExp')}
+              listFlowRoleOptions={listFlowRoleOptions}
               listRoleOptionsByType={listRoleOptionsByType}
-              listSystemRoleOptions={listSystemRoleOptions}
-              onRoleCodeChange={(value) => patchNode({ roleCode: value })}
-              onPowerExpChange={(value) => patchNode({ powerExp: value })}
+              fieldError={fieldError}
+              onChange={(newRoleType, newRoleCode) =>
+                patchNode({ roleType: newRoleType, roleCode: newRoleCode, powerExp: '' })
+              }
             />
             <SelectField
               label="流程阶段"
@@ -594,24 +587,18 @@ export function FlowConfigPanel({
                 ) : null}
                 {multiInstType === 'U' ? (
                   <>
-                    <SelectField
-                      label="角色类别"
-                      value={properties.roleType}
+                    <FlowRoleField
+                      roleType={String(properties.roleType ?? '')}
+                      roleCode={String(properties.roleCode ?? '')}
                       disabled={disabled}
-                      options={resolvedRoleTypeOptions}
-                      onChange={(value) => patchNode({ roleType: value, roleCode: '', powerExp: '' })}
-                    />
-                    <FlowRoleCodeField
                       document={document}
-                      roleType={roleType}
-                      roleCode={properties.roleCode}
-                      powerExp={properties.powerExp}
                       roleTypeOptions={resolvedRoleTypeOptions}
-                      disabled={disabled}
+                      listFlowRoleOptions={listFlowRoleOptions}
                       listRoleOptionsByType={listRoleOptionsByType}
-                      listSystemRoleOptions={listSystemRoleOptions}
-                      onRoleCodeChange={(value) => patchNode({ roleCode: value })}
-                      onPowerExpChange={(value) => patchNode({ powerExp: value })}
+                      fieldError={fieldError}
+                      onChange={(newRoleType, newRoleCode) =>
+                        patchNode({ roleType: newRoleType, roleCode: newRoleCode, powerExp: '' })
+                      }
                     />
                   </>
                 ) : null}

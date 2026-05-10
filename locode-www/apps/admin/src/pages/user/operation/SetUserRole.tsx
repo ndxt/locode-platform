@@ -14,7 +14,7 @@ export default function SetUserRole({ user, onOk }: SetUserRoleProps) {
   const [loading, setLoading] = useState(false);
   const [formData, setFormData] = useState<Record<string, unknown>>({ topUnit });
   const disabledDate = (current: unknown): boolean =>
-    !!current && dayjs(current as dayjs.ConfigType).isBefore(dayjs().startOf('day'));
+    !!current && dayjs(current).isBefore(dayjs().startOf('day'));
 
   const submit = async (): Promise<boolean> => {
     try {
@@ -26,8 +26,8 @@ export default function SetUserRole({ user, onOk }: SetUserRoleProps) {
         ...formData,
         ...values,
         topUnit,
-        obtainDate: obtainDate ? dayjs(obtainDate as dayjs.ConfigType).format('YYYY-MM-DD') : '',
-        secedeDate: secedeDate ? dayjs(secedeDate as dayjs.ConfigType).format('YYYY-MM-DD') : '',
+        obtainDate: obtainDate ? dayjs(obtainDate).format('YYYY-MM-DD') : '',
+        secedeDate: secedeDate ? dayjs(secedeDate).format('YYYY-MM-DD') : '',
       });
       const result = response?.data as { code?: number; message?: string } | undefined;
       if (result?.code === 0) {
@@ -48,8 +48,8 @@ export default function SetUserRole({ user, onOk }: SetUserRoleProps) {
   };
 
   const handleClose = (): void => {
-  setLoading(false);
-  formRef.current?.reset();
+    setLoading(false);
+    formRef.current?.reset();
   };
 
   return (
