@@ -19,6 +19,7 @@ import { validateFlowNodeProperties, type FlowValidationIssue } from '../flow-va
 import type { FlowCanvasEdge, FlowCanvasNode, FlowDocumentSchema, FlowNodeType } from '../types';
 import { FLOW_NODE_DEFINITION_BY_TYPE } from '../types';
 import { Field, SelectField, SuggestField } from './FlowFields';
+import { FlowBusinessField } from './FlowBusinessField';
 import { FlowRoleField } from './FlowRoleField';
 
 interface FlowConfigPanelProps {
@@ -213,36 +214,6 @@ function buildDynamicRoleTypeOptions(options: Array<{ value: string; label: stri
   return options.filter(isPostDutyRoleTypeOption);
 }
 
-function buildPageOperationOptions(
-  options: Array<{ value: string; label: string }> | undefined,
-  currentValue: unknown,
-) {
-  const normalizedOptions = Array.isArray(options) ? options.filter((option) => option.value) : [];
-  const current = typeof currentValue === 'string' ? currentValue.trim() : '';
-  const defaultOption = { value: '', label: '\u8bf7\u9009\u62e9\u9875\u9762' };
-
-  if (!current || normalizedOptions.some((option) => option.value === current)) {
-    return [defaultOption, ...normalizedOptions];
-  }
-
-  return [defaultOption, { value: current, label: current }, ...normalizedOptions];
-}
-
-function buildApiOperationOptions(
-  options: Array<{ value: string; label: string }> | undefined,
-  currentValue: unknown,
-) {
-  const normalizedOptions = Array.isArray(options) ? options.filter((option) => option.value) : [];
-  const current = typeof currentValue === 'string' ? currentValue.trim() : '';
-  const defaultOption = { value: '', label: '请选择接口' };
-
-  if (!current || normalizedOptions.some((option) => option.value === current)) {
-    return [defaultOption, ...normalizedOptions];
-  }
-
-  return [defaultOption, { value: current, label: current }, ...normalizedOptions];
-}
-
 function getFlowNodeMetaLabel(
   document: FlowDocumentSchema | undefined,
   nodeId: string | undefined,
@@ -369,8 +340,6 @@ export function FlowConfigPanel({
     const properties = selectedNode.data.properties;
     const issues = validateFlowNodeProperties(nodeType, properties);
     const flowStageOptions = buildFlowStageOptions(document);
-    const pageOptions = buildPageOperationOptions(pageOperationOptions, properties.optCode);
-    const apiOptions = buildApiOperationOptions(apiOperationOptions, properties.optCode);
     const unitExpOptions = unitExpressionOptions ?? [];
     const resolvedRoleTypeOptions = buildRoleTypeOptions(roleTypeOptions, properties.roleType);
     const issueMap = buildIssueMap(issues);
@@ -437,11 +406,12 @@ export function FlowConfigPanel({
 
         {nodeType === 'commonly' ? (
           <Section title="业务设置">
-            <SelectField
-              label="业务操作"
+            <FlowBusinessField
+              source="page"
               value={properties.optCode}
               disabled={disabled}
-              options={pageOptions}
+              pageBusinessOptions={pageOperationOptions}
+              apiBusinessOptions={apiOperationOptions}
               error={fieldError('optCode')}
               onChange={(value) => patchNode({ optCode: value })}
             />
@@ -539,11 +509,12 @@ export function FlowConfigPanel({
               />
             ) : null}
             {autoRunType === 'C' ? (
-              <SelectField
-                label="业务操作"
+              <FlowBusinessField
+                source="api"
                 value={properties.optCode}
                 disabled={disabled}
-                options={apiOptions}
+                pageBusinessOptions={pageOperationOptions}
+                apiBusinessOptions={apiOperationOptions}
                 required
                 error={fieldError('optCode')}
                 onChange={(value) => patchNode({ optCode: value })}
@@ -752,10 +723,13 @@ export function FlowConfigPanel({
               />
             ) : null}
             {expireOpt === 'A' ? (
-              <Field
+              <FlowBusinessField
                 label="接口 API"
+                source="api"
                 value={properties.expireCallApi}
                 disabled={disabled}
+                pageBusinessOptions={pageOperationOptions}
+                apiBusinessOptions={apiOperationOptions}
                 onChange={(value) => patchNode({ expireCallApi: value })}
               />
             ) : null}
