@@ -21,6 +21,7 @@ export interface SelectFieldProps {
   options: Array<{ value: string; label: string }>;
   error?: string | undefined;
   required?: boolean | undefined;
+  showRequiredEmptyOption?: boolean | undefined;
   onChange: (value: string) => void;
 }
 
@@ -130,8 +131,16 @@ export function SelectField({
   options,
   error,
   required,
+  showRequiredEmptyOption = true,
   onChange,
 }: SelectFieldProps) {
+  const resolvedOptions = React.useMemo(() => {
+    if (!required || !showRequiredEmptyOption || options.some((option) => option.value === '')) {
+      return options;
+    }
+    return [{ value: '', label: `请选择${label}` }, ...options];
+  }, [label, options, required, showRequiredEmptyOption]);
+
   return (
     <label className="flow-config__field">
       <span className="flow-config__field-label">
@@ -145,7 +154,7 @@ export function SelectField({
         aria-invalid={Boolean(error)}
         onChange={(event) => onChange(event.target.value)}
       >
-        {options.map((option) => (
+        {resolvedOptions.map((option) => (
           <option key={option.value} value={option.value}>
             {option.label}
           </option>

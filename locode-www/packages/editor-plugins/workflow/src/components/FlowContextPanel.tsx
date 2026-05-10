@@ -226,6 +226,10 @@ function validateDraft(draft: FlowContextRow, fields: FieldConfig[]): string | u
   return undefined;
 }
 
+function buildRequiredEmptyLabel(label: string): string {
+  return `请选择${label}`;
+}
+
 export function FlowContextPanel({ context }: { context: SidebarTabRenderContext }) {
   const fileId = context.file?.id;
   const document = usePublishedFlowDocument(fileId);
@@ -677,6 +681,9 @@ export function FlowContextPanel({ context }: { context: SidebarTabRenderContext
                           })
                         }
                       >
+                        {field.required ? (
+                          <option value="">{buildRequiredEmptyLabel(field.label)}</option>
+                        ) : null}
                         {(field.options ?? []).map((option) => (
                           <option key={option.value} value={option.value}>
                             {option.label}

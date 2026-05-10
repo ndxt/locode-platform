@@ -1,11 +1,13 @@
 import React from 'react';
 import type { FlowDocumentSchema, FlowRole } from '../types';
-import { SelectField } from './FlowFields';
+import { Field, SelectField } from './FlowFields';
 
 export interface FlowRoleFieldProps {
   roleType: string;
   roleCode: string;
+  powerExp: string;
   roleTypeOptions: Array<{ value: string; label: string }> | undefined;
+  lockRoleType?: boolean | undefined;
   document?: FlowDocumentSchema | undefined;
   listFlowRoleOptions?: (() => Promise<Array<{ value: string; label: string }>>) | undefined;
   listRoleOptionsByType?:
@@ -15,7 +17,15 @@ export interface FlowRoleFieldProps {
   disabled?: boolean | undefined;
   fieldError: (fieldName: string) => string | undefined;
   onChange: (roleType: string, roleCode: string) => void;
+  onPowerExpChange: (powerExp: string) => void;
 }
+
+type RoleCodeFieldKind =
+  | 'hidden'
+  | 'flow-role'
+  | 'host-role'
+  | 'system-role'
+  | 'permission-expression';
 
 function buildFlowRoleOptions(
   roles: FlowDocumentSchema['roles'],
@@ -39,16 +49,43 @@ function includesKeyword(value: string, keyword: string): boolean {
   return value.replace(/\s+/g, '').includes(keyword.replace(/\s+/g, ''));
 }
 
+function resolveRoleCodeFieldKind(roleType: string, roleTypeLabel: string): RoleCodeFieldKind {
+  if (!roleType || roleType === 'NO') {
+    return 'hidden';
+  }
+  if (roleType === 'EN' || includesKeyword(roleTypeLabel, '权限引擎')) {
+    return 'permission-expression';
+  }
+  if (roleType === 'BJ' || includesKeyword(roleTypeLabel, '办件角色')) {
+    return 'flow-role';
+  }
+  if (includesKeyword(roleTypeLabel, '系统角色')) {
+    return 'system-role';
+  }
+  if (
+    ['岗位职责', '行政职位', '已定义表达式'].some((keyword) =>
+      includesKeyword(roleTypeLabel, keyword),
+    )
+  ) {
+    return 'host-role';
+  }
+  return 'hidden';
+}
+
 export function FlowRoleField({
   roleType,
   roleCode,
+  powerExp,
   roleTypeOptions,
+  lockRoleType,
   document,
   listFlowRoleOptions,
   listRoleOptionsByType,
+  listSystemRoleOptions,
   disabled,
   fieldError,
   onChange,
+  onPowerExpChange,
 }: FlowRoleFieldProps) {
   const [roleCodeOptions, setRoleCodeOptions] = React.useState<
     Array<{ value: string; label: string }>
@@ -70,15 +107,18 @@ export function FlowRoleField({
     return resolvedRoleTypeOptions.find((option) => option.value === roleType)?.label?.trim() ?? '';
   }, [roleType, resolvedRoleTypeOptions]);
 
-  const isFlowRoleType = roleType === 'BJ' || includesKeyword(roleTypeLabel, '办件角色');
+  const roleCodeFieldKind = React.useMemo(
+    () => resolveRoleCodeFieldKind(roleType, roleTypeLabel),
+    [roleType, roleTypeLabel],
+  );
 
   React.useEffect(() => {
-    if (!roleType) {
+    if (roleCodeFieldKind === 'hidden' || roleCodeFieldKind === 'permission-expression') {
       setRoleCodeOptions([]);
       return;
     }
 
-    if (isFlowRoleType) {
+    if (roleCodeFieldKind === 'flow-role') {
       const documentRoleOptions = buildFlowRoleOptions(document?.roles);
       if (documentRoleOptions.length > 0 || !listFlowRoleOptions) {
         setRoleCodeOptions(documentRoleOptions);
@@ -87,6 +127,29 @@ export function FlowRoleField({
 
       let cancelled = false;
       listFlowRoleOptions()
+        .then((options) => {
+          if (!cancelled) {
+            setRoleCodeOptions(options);
+          }
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setRoleCodeOptions([]);
+          }
+        });
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    if (roleCodeFieldKind === 'system-role') {
+      if (!listSystemRoleOptions) {
+        setRoleCodeOptions([]);
+        return;
+      }
+
+      let cancelled = false;
+      listSystemRoleOptions()
         .then((options) => {
           if (!cancelled) {
             setRoleCodeOptions(options);
@@ -122,14 +185,24 @@ export function FlowRoleField({
     return () => {
       cancelled = true;
     };
-  }, [roleType, isFlowRoleType, listFlowRoleOptions, listRoleOptionsByType, document?.roles]);
+  }, [
+    roleType,
+    roleCodeFieldKind,
+    listFlowRoleOptions,
+    listRoleOptionsByType,
+    listSystemRoleOptions,
+    document?.roles,
+  ]);
 
   const roleCodeLabel = React.useMemo(() => {
-    if (!roleType) {
-      return '角色代码';
+    if (roleCodeFieldKind === 'flow-role') {
+      return '办件角色';
     }
-    return roleTypeLabel || '角色代码';
-  }, [roleType, roleTypeLabel]);
+    if (roleCodeFieldKind === 'system-role') {
+      return '系统角色';
+    }
+    return roleTypeLabel;
+  }, [roleCodeFieldKind, roleTypeLabel]);
 
   const handleRoleTypeChange = React.useCallback(
     (value: string) => {
@@ -145,26 +218,48 @@ export function FlowRoleField({
     [onChange, roleType],
   );
 
+  const handlePowerExpChange = React.useCallback(
+    (value: string) => {
+      onPowerExpChange(value);
+    },
+    [onPowerExpChange],
+  );
+
   return (
     <>
       <SelectField
         label="角色类别"
         value={roleType}
-        disabled={disabled}
+        disabled={disabled || lockRoleType}
         options={resolvedRoleTypeOptions}
         required
+        showRequiredEmptyOption={!lockRoleType}
         error={fieldError('roleType')}
         onChange={handleRoleTypeChange}
       />
-      <SelectField
-        label={roleCodeLabel}
-        value={roleCode}
-        disabled={disabled || !roleType}
-        options={roleCodeOptions}
-        required
-        error={fieldError('roleCode')}
-        onChange={handleRoleCodeChange}
-      />
+      {roleCodeFieldKind !== 'hidden' ? (
+        roleCodeFieldKind === 'permission-expression' ? (
+          <Field
+            label="权限表达式"
+            value={powerExp}
+            disabled={disabled || !roleType}
+            textarea
+            required
+            error={fieldError('powerExp')}
+            onChange={handlePowerExpChange}
+          />
+        ) : (
+          <SelectField
+            label={roleCodeLabel}
+            value={roleCode}
+            disabled={disabled || !roleType}
+            options={roleCodeOptions}
+            required
+            error={fieldError('roleCode')}
+            onChange={handleRoleCodeChange}
+          />
+        )
+      ) : null}
     </>
   );
 }

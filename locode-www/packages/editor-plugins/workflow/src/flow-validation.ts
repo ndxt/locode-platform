@@ -9,30 +9,32 @@ function isBlank(value: unknown): boolean {
   return typeof value !== 'string' || value.trim().length === 0;
 }
 
+function normalizeText(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : '';
+}
+
 function validateCommonlyNode(properties: Record<string, unknown>): FlowValidationIssue[] {
   const issues: FlowValidationIssue[] = [];
-  if (isBlank(properties.optRunType)) {
-    issues.push({ field: 'optRunType', message: '没有指定分配方式' });
-  }
   if (isBlank(properties.optCode)) {
     issues.push({ field: 'optCode', message: '没有指定业务操作' });
   }
-  if (isBlank(properties.roleType)) {
+  if (isBlank(properties.optRunType)) {
+    issues.push({ field: 'optRunType', message: '没有指定分配方式' });
+    return issues;
+  }
+  const roleType = normalizeText(properties.roleType);
+  if (!roleType) {
     issues.push({ field: 'roleType', message: '没有指定角色类别' });
+    return issues;
+  }
+  if (roleType === 'EN') {
+    if (isBlank(properties.powerExp)) {
+      issues.push({ field: 'powerExp', message: '权限表达式为空' });
+    }
+    return issues;
   }
   if (isBlank(properties.roleCode)) {
     issues.push({ field: 'roleCode', message: '没有指定角色' });
-  }
-  if (properties.roleType === 'EN' && isBlank(properties.powerExp)) {
-    issues.push({ field: 'powerExp', message: '权限表达式为空' });
-  }
-  if (
-    properties.roleType &&
-    properties.roleType !== 'EN' &&
-    properties.roleType !== 'NO' &&
-    isBlank(properties.roleCode)
-  ) {
-    issues.push({ field: 'roleCode', message: '没有指定角色代码' });
   }
   return issues;
 }

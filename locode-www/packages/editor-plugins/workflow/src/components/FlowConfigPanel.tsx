@@ -193,6 +193,18 @@ function buildRoleTypeOptions(
   return Array.from(merged.values());
 }
 
+function buildStrictRoleTypeOptions(options: Array<{ value: string; label: string }> | undefined) {
+  return Array.isArray(options) ? options.filter((option) => option.value) : [];
+}
+
+function isPostDutyRoleTypeOption(option: { value: string; label: string }): boolean {
+  return option.label.replace(/\s+/g, '').includes('岗位职责');
+}
+
+function buildDynamicRoleTypeOptions(options: Array<{ value: string; label: string }>) {
+  return options.filter(isPostDutyRoleTypeOption);
+}
+
 function buildPageOperationOptions(
   options: Array<{ value: string; label: string }> | undefined,
   currentValue: unknown,
@@ -294,6 +306,7 @@ export function FlowConfigPanel({
   roleTypeOptions,
   listFlowRoleOptions,
   listRoleOptionsByType,
+  listSystemRoleOptions,
   readOnly,
   onNodePropertiesChange,
   onEdgePropertiesChange,
@@ -301,6 +314,29 @@ export function FlowConfigPanel({
   variant = 'floating',
 }: FlowConfigPanelProps) {
   const disabled = Boolean(readOnly);
+
+  React.useEffect(() => {
+    if (!selectedNode || selectedNode.data.nodeType !== 'commonly') {
+      return;
+    }
+    const properties = selectedNode.data.properties;
+    const optRunType = typeof properties.optRunType === 'string' ? properties.optRunType : '';
+    if (optRunType !== 'B') {
+      return;
+    }
+    const dynamicRoleType = buildDynamicRoleTypeOptions(
+      buildStrictRoleTypeOptions(roleTypeOptions),
+    )[0]?.value;
+    const currentRoleType = typeof properties.roleType === 'string' ? properties.roleType : '';
+    if (!dynamicRoleType || currentRoleType === dynamicRoleType) {
+      return;
+    }
+    onNodePropertiesChange(selectedNode.id, {
+      roleType: dynamicRoleType,
+      roleCode: '',
+      powerExp: '',
+    });
+  }, [onNodePropertiesChange, roleTypeOptions, selectedNode]);
 
   if (selectedNode) {
     const nodeType = selectedNode.data.nodeType;
@@ -322,6 +358,15 @@ export function FlowConfigPanel({
       onNodePropertiesChange(selectedNode.id, patch);
     };
     const autoRunType = typeof properties.autoRunType === 'string' ? properties.autoRunType : '';
+    const optRunType = typeof properties.optRunType === 'string' ? properties.optRunType : '';
+    const dynamicRoleTypeOptions = buildDynamicRoleTypeOptions(
+      buildStrictRoleTypeOptions(roleTypeOptions),
+    );
+    const dynamicRoleType = dynamicRoleTypeOptions[0]?.value ?? '';
+    const roleTypeOptionsForOptRunType =
+      optRunType === 'B' ? dynamicRoleTypeOptions : resolvedRoleTypeOptions;
+    const roleTypeForOptRunType =
+      optRunType === 'B' ? dynamicRoleType : String(properties.roleType ?? '');
     const expireOpt = typeof properties.expireOpt === 'string' ? properties.expireOpt : '';
     const inheritType = typeof properties.inheritType === 'string' ? properties.inheritType : '';
     const convergeType = typeof properties.convergeType === 'string' ? properties.convergeType : '';
@@ -397,21 +442,35 @@ export function FlowConfigPanel({
               options={OPT_RUN_TYPE_OPTIONS}
               required
               error={fieldError('optRunType')}
-              onChange={(value) => patchNode({ optRunType: value })}
-            />
-            <FlowRoleField
-              roleType={String(properties.roleType ?? '')}
-              roleCode={String(properties.roleCode ?? '')}
-              disabled={disabled}
-              document={document}
-              roleTypeOptions={resolvedRoleTypeOptions}
-              listFlowRoleOptions={listFlowRoleOptions}
-              listRoleOptionsByType={listRoleOptionsByType}
-              fieldError={fieldError}
-              onChange={(newRoleType, newRoleCode) =>
-                patchNode({ roleType: newRoleType, roleCode: newRoleCode, powerExp: '' })
+              onChange={(value) =>
+                patchNode(
+                  value === 'B' && dynamicRoleType
+                    ? { optRunType: value, roleType: dynamicRoleType, roleCode: '', powerExp: '' }
+                    : value
+                      ? { optRunType: value }
+                      : { optRunType: value, roleType: '', roleCode: '', powerExp: '' },
+                )
               }
             />
+            {optRunType ? (
+              <FlowRoleField
+                roleType={roleTypeForOptRunType}
+                roleCode={String(properties.roleCode ?? '')}
+                powerExp={String(properties.powerExp ?? '')}
+                disabled={disabled}
+                document={document}
+                roleTypeOptions={roleTypeOptionsForOptRunType}
+                lockRoleType={optRunType === 'B' && Boolean(dynamicRoleType)}
+                listFlowRoleOptions={listFlowRoleOptions}
+                listRoleOptionsByType={listRoleOptionsByType}
+                listSystemRoleOptions={listSystemRoleOptions}
+                fieldError={fieldError}
+                onChange={(newRoleType, newRoleCode) =>
+                  patchNode({ roleType: newRoleType, roleCode: newRoleCode, powerExp: '' })
+                }
+                onPowerExpChange={(value) => patchNode({ powerExp: value, roleCode: '' })}
+              />
+            ) : null}
             <SelectField
               label="流程阶段"
               value={properties.stageCode}
@@ -590,15 +649,18 @@ export function FlowConfigPanel({
                     <FlowRoleField
                       roleType={String(properties.roleType ?? '')}
                       roleCode={String(properties.roleCode ?? '')}
+                      powerExp={String(properties.powerExp ?? '')}
                       disabled={disabled}
                       document={document}
                       roleTypeOptions={resolvedRoleTypeOptions}
                       listFlowRoleOptions={listFlowRoleOptions}
                       listRoleOptionsByType={listRoleOptionsByType}
+                      listSystemRoleOptions={listSystemRoleOptions}
                       fieldError={fieldError}
                       onChange={(newRoleType, newRoleCode) =>
                         patchNode({ roleType: newRoleType, roleCode: newRoleCode, powerExp: '' })
                       }
+                      onPowerExpChange={(value) => patchNode({ powerExp: value, roleCode: '' })}
                     />
                   </>
                 ) : null}
