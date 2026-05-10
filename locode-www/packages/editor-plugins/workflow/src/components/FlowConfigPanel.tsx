@@ -26,8 +26,6 @@ interface FlowConfigPanelProps {
   selectedNode?: FlowCanvasNode | undefined;
   selectedEdge?: FlowCanvasEdge | undefined;
   document?: FlowDocumentSchema | undefined;
-  pageOperationOptions?: Array<{ value: string; label: string }> | undefined;
-  apiOperationOptions?: Array<{ value: string; label: string }> | undefined;
   unitExpressionOptions?: Array<{ value: string; label: string }> | undefined;
   roleTypeOptions?: Array<{ value: string; label: string }> | undefined;
   listFlowRoleOptions?: (() => Promise<Array<{ value: string; label: string }>>) | undefined;
@@ -295,8 +293,6 @@ export function FlowConfigPanel({
   selectedNode,
   selectedEdge,
   document,
-  pageOperationOptions,
-  apiOperationOptions,
   unitExpressionOptions,
   roleTypeOptions,
   listFlowRoleOptions,
@@ -410,8 +406,6 @@ export function FlowConfigPanel({
               source="page"
               value={properties.optCode}
               disabled={disabled}
-              pageBusinessOptions={pageOperationOptions}
-              apiBusinessOptions={apiOperationOptions}
               error={fieldError('optCode')}
               onChange={(value) => patchNode({ optCode: value })}
             />
@@ -513,8 +507,6 @@ export function FlowConfigPanel({
                 source="api"
                 value={properties.optCode}
                 disabled={disabled}
-                pageBusinessOptions={pageOperationOptions}
-                apiBusinessOptions={apiOperationOptions}
                 required
                 error={fieldError('optCode')}
                 onChange={(value) => patchNode({ optCode: value })}
@@ -728,8 +720,6 @@ export function FlowConfigPanel({
                 source="api"
                 value={properties.expireCallApi}
                 disabled={disabled}
-                pageBusinessOptions={pageOperationOptions}
-                apiBusinessOptions={apiOperationOptions}
                 onChange={(value) => patchNode({ expireCallApi: value })}
               />
             ) : null}

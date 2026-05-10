@@ -346,62 +346,6 @@ export function FlowEditor({
       ? edges.find((edge) => edge.id === selectedElement.id)
       : undefined;
   const flowStoreKey = fileId ?? history.document.id;
-  const pageOperationOptions = useMemo(
-    () =>
-      (pluginContext?.filesystem?.queryFileOptions?.('page') ?? [])
-        .map((option: unknown) => {
-          if (!option || typeof option !== 'object') {
-            return undefined;
-          }
-          const record = option as Record<string, unknown>;
-          const rawValue = record.rawValue ?? record.value ?? record.id ?? record.path;
-          if (typeof rawValue !== 'string' || !rawValue.trim()) {
-            return undefined;
-          }
-          const normalizedValue = rawValue.startsWith('page.')
-            ? rawValue.slice('page.'.length)
-            : rawValue;
-          const rawLabel = record.label ?? record.name ?? normalizedValue;
-          return {
-            value: normalizedValue,
-            label:
-              typeof rawLabel === 'string' && rawLabel.trim() ? rawLabel.trim() : normalizedValue,
-          };
-        })
-        .filter(
-          (option): option is { value: string; label: string } =>
-            Boolean(option?.value) && Boolean(option?.label),
-        ),
-    [pluginContext],
-  );
-  const apiOperationOptions = useMemo(
-    () =>
-      (pluginContext?.filesystem?.queryFileOptions?.('api') ?? [])
-        .map((option: unknown) => {
-          if (!option || typeof option !== 'object') {
-            return undefined;
-          }
-          const record = option as Record<string, unknown>;
-          const rawValue = record.rawValue ?? record.value ?? record.id ?? record.path;
-          if (typeof rawValue !== 'string' || !rawValue.trim()) {
-            return undefined;
-          }
-          const normalizedValue = rawValue.startsWith('gateway.')
-            ? rawValue.slice('gateway.'.length)
-            : rawValue;
-          const rawLabel = record.label ?? record.name ?? record.fileName ?? normalizedValue;
-          return {
-            value: normalizedValue,
-            label:
-              typeof rawLabel === 'string' && rawLabel.trim() ? rawLabel.trim() : normalizedValue,
-          };
-        })
-        .filter(
-          (option): option is { value: string; label: string } =>
-            Boolean(option?.value) && Boolean(option?.label),
-        ),
-    [pluginContext],
-  );
   const [unitExpressionOptions, setUnitExpressionOptions] = useState<
     Array<{ value: string; label: string }>
   >([]);
@@ -615,8 +559,6 @@ export function FlowEditor({
       document: history.document,
       selectedNode,
       selectedEdge,
-      pageOperationOptions,
-      apiOperationOptions,
       unitExpressionOptions,
       roleTypeOptions,
       listFlowRoleOptions,
@@ -634,8 +576,6 @@ export function FlowEditor({
     handleEdgePropertiesChange,
     handleNodePropertiesChange,
     history.document,
-    apiOperationOptions,
-    pageOperationOptions,
     unitExpressionOptions,
     roleTypeOptions,
     listFlowRoleOptions,

@@ -5,6 +5,7 @@ import type { SchemaNode } from '@shenbi/schema';
 import { FileSliders, Shield } from 'lucide-react';
 import { useFlowInspectorState, usePublishedFlowDocument } from '../flow-store';
 import { Field, SelectField } from './FlowFields';
+import { FlowBusinessOptionsProvider } from './FlowBusinessField';
 import { FlowConfigPanel } from './FlowConfigPanel';
 
 const EXPIRE_OPTIONS = [
@@ -31,8 +32,6 @@ function FlowInspectorPropsContent() {
       <FlowConfigPanel
         selectedNode={inspectorState.selectedNode}
         document={document}
-        pageOperationOptions={inspectorState.pageOperationOptions}
-        apiOperationOptions={inspectorState.apiOperationOptions}
         unitExpressionOptions={inspectorState.unitExpressionOptions}
         roleTypeOptions={inspectorState.roleTypeOptions}
         listFlowRoleOptions={inspectorState.listFlowRoleOptions}
@@ -51,8 +50,6 @@ function FlowInspectorPropsContent() {
       <FlowConfigPanel
         selectedEdge={inspectorState.selectedEdge}
         document={document}
-        pageOperationOptions={inspectorState.pageOperationOptions}
-        apiOperationOptions={inspectorState.apiOperationOptions}
         unitExpressionOptions={inspectorState.unitExpressionOptions}
         roleTypeOptions={inspectorState.roleTypeOptions}
         listFlowRoleOptions={inspectorState.listFlowRoleOptions}
@@ -166,7 +163,11 @@ export function createFlowInspectorPropsTab(): InspectorTabContribution {
     label: '属性',
     fileTypes: ['flow'],
     order: 10,
-    render: () => <FlowInspectorPropsContent />,
+    render: (context) => (
+      <FlowBusinessOptionsProvider pluginContext={context.environment?.pluginContext}>
+        <FlowInspectorPropsContent />
+      </FlowBusinessOptionsProvider>
+    ),
   };
 }
 
