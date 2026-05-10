@@ -2,7 +2,7 @@ import React from 'react';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
 import { SelectField } from './FlowFields';
 
-type FlowBusinessSource = 'page' | 'api';
+type FlowBusinessSource = 'page' | 'api' | 'flow';
 
 type FlowBusinessOption = {
   value: string;
@@ -11,6 +11,8 @@ type FlowBusinessOption = {
 
 interface FlowBusinessOptionsContextValue {
   pluginContext?: PluginContext | undefined;
+  currentFlowId?: string | undefined;
+  currentFlowDocumentId?: string | undefined;
 }
 
 export interface FlowBusinessFieldProps {
@@ -25,6 +27,8 @@ export interface FlowBusinessFieldProps {
 
 export interface FlowBusinessOptionsProviderProps {
   pluginContext?: PluginContext | undefined;
+  currentFlowId?: string | undefined;
+  currentFlowDocumentId?: string | undefined;
   children: React.ReactNode;
 }
 
@@ -33,6 +37,7 @@ const FlowBusinessOptionsContext = React.createContext<FlowBusinessOptionsContex
 const EMPTY_OPTION_LABEL_BY_SOURCE: Record<FlowBusinessSource, string> = {
   page: '请选择页面',
   api: '请选择接口',
+  flow: '请选择流程',
 };
 
 function normalizeBusinessOption(
@@ -50,18 +55,12 @@ function normalizeBusinessOption(
   }
 
   const trimmedValue = rawValue.trim();
-  const normalizedValue =
-    source === 'api'
-      ? trimmedValue.startsWith('gateway.')
-        ? trimmedValue.slice('gateway.'.length)
-        : trimmedValue
-      : trimmedValue.startsWith('page.')
-        ? trimmedValue.slice('page.'.length)
-        : trimmedValue;
-  const rawLabel =
-    source === 'api'
-      ? (record.label ?? record.name ?? record.fileName ?? normalizedValue)
-      : (record.label ?? record.name ?? normalizedValue);
+  const valuePrefix = source === 'api' ? 'gateway' : source;
+  const prefixedValue = valuePrefix + '.';
+  const normalizedValue = trimmedValue.startsWith(prefixedValue)
+    ? trimmedValue.slice(prefixedValue.length)
+    : trimmedValue;
+  const rawLabel = record.label ?? record.name ?? record.fileName ?? normalizedValue;
 
   return {
     value: normalizedValue,
@@ -72,12 +71,21 @@ function normalizeBusinessOption(
 function queryBusinessOptions(
   pluginContext: PluginContext | undefined,
   source: FlowBusinessSource,
+  currentFlowId: string | undefined,
+  currentFlowDocumentId: string | undefined,
 ): FlowBusinessOption[] {
+  const excludedFlowIds = new Set(
+    [currentFlowId, currentFlowDocumentId]
+      .filter((value): value is string => typeof value === 'string' && Boolean(value.trim()))
+      .map((value) => value.trim()),
+  );
+
   return (pluginContext?.filesystem?.queryFileOptions?.(source) ?? [])
     .map((option: unknown) => normalizeBusinessOption(option, source))
     .filter(
       (option): option is FlowBusinessOption => Boolean(option?.value) && Boolean(option?.label),
-    );
+    )
+    .filter((option) => source !== 'flow' || !excludedFlowIds.has(option.value));
 }
 
 function buildBusinessOptions(
@@ -98,11 +106,13 @@ function buildBusinessOptions(
 
 export function FlowBusinessOptionsProvider({
   pluginContext,
+  currentFlowId,
+  currentFlowDocumentId,
   children,
 }: FlowBusinessOptionsProviderProps) {
   const contextValue = React.useMemo<FlowBusinessOptionsContextValue>(
-    () => ({ pluginContext }),
-    [pluginContext],
+    () => ({ pluginContext, currentFlowId, currentFlowDocumentId }),
+    [currentFlowDocumentId, currentFlowId, pluginContext],
   );
 
   return (
@@ -121,9 +131,11 @@ export function FlowBusinessField({
   error,
   onChange,
 }: FlowBusinessFieldProps) {
-  const { pluginContext } = React.useContext(FlowBusinessOptionsContext);
+  const { pluginContext, currentFlowId, currentFlowDocumentId } = React.useContext(
+    FlowBusinessOptionsContext,
+  );
   const businessOptions = buildBusinessOptions(
-    queryBusinessOptions(pluginContext, source),
+    queryBusinessOptions(pluginContext, source, currentFlowId, currentFlowDocumentId),
     value,
     source,
   );

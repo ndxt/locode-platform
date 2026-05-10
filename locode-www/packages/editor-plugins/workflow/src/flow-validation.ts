@@ -62,6 +62,21 @@ function validateAutoNode(properties: Record<string, unknown>): FlowValidationIs
   return issues;
 }
 
+function validateSynchroNode(properties: Record<string, unknown>): FlowValidationIssue[] {
+  const issues: FlowValidationIssue[] = [];
+  if (isBlank(properties.nodeSyncType)) {
+    issues.push({ field: 'nodeSyncType', message: '没有选择同步方式' });
+    return issues;
+  }
+  if (properties.nodeSyncType === 'T' && isBlank(properties.syncTimeDesc)) {
+    issues.push({ field: 'syncTimeDesc', message: '没有输入同步时间' });
+  }
+  if (properties.nodeSyncType === 'M' && isBlank(properties.messageCode)) {
+    issues.push({ field: 'messageCode', message: '没有输入消息代码' });
+  }
+  return issues;
+}
+
 function validateRouteNode(
   type: FlowNodeType,
   properties: Record<string, unknown>,
@@ -94,9 +109,7 @@ export function validateFlowNodeProperties(
     case 'auto':
       return validateAutoNode(properties);
     case 'synchro':
-      return isBlank(properties.nodeSyncType)
-        ? [{ field: 'nodeSyncType', message: '没有选择同步方式' }]
-        : [];
+      return validateSynchroNode(properties);
     case 'child':
       return isBlank(properties.subFlowCode)
         ? [{ field: 'subFlowCode', message: '没有指定流程代码' }]

@@ -165,7 +165,11 @@ export function createFlowInspectorPropsTab(): InspectorTabContribution {
     fileTypes: ['flow'],
     order: 10,
     render: (context) => (
-      <FlowBusinessOptionsProvider pluginContext={context.environment?.pluginContext}>
+      <FlowBusinessOptionsProvider
+        pluginContext={context.environment?.pluginContext}
+        currentFlowId={context.file?.id}
+        currentFlowDocumentId={context.document?.schema?.id}
+      >
         <FlowInspectorPropsContent pluginContext={context.environment?.pluginContext} />
       </FlowBusinessOptionsProvider>
     ),

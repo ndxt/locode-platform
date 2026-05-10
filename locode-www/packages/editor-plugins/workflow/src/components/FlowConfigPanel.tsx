@@ -282,6 +282,7 @@ export function FlowConfigPanel({
       onNodePropertiesChange(selectedNode.id, patch);
     };
     const autoRunType = typeof properties.autoRunType === 'string' ? properties.autoRunType : '';
+    const nodeSyncType = typeof properties.nodeSyncType === 'string' ? properties.nodeSyncType : '';
     const optRunType = typeof properties.optRunType === 'string' ? properties.optRunType : '';
     const expireOpt = typeof properties.expireOpt === 'string' ? properties.expireOpt : '';
     const inheritType = typeof properties.inheritType === 'string' ? properties.inheritType : '';
@@ -471,6 +472,26 @@ export function FlowConfigPanel({
               error={fieldError('nodeSyncType')}
               onChange={(value) => patchNode({ nodeSyncType: value })}
             />
+            {nodeSyncType === 'T' ? (
+              <Field
+                label="同步时间"
+                value={properties.syncTimeDesc}
+                disabled={disabled}
+                required
+                error={fieldError('syncTimeDesc')}
+                onChange={(value) => patchNode({ syncTimeDesc: value })}
+              />
+            ) : null}
+            {nodeSyncType === 'M' ? (
+              <Field
+                label="消息代码"
+                value={properties.messageCode}
+                disabled={disabled}
+                required
+                error={fieldError('messageCode')}
+                onChange={(value) => patchNode({ messageCode: value })}
+              />
+            ) : null}
             <Field
               label="操作参数"
               value={properties.optParam}
@@ -483,8 +504,9 @@ export function FlowConfigPanel({
 
         {nodeType === 'child' ? (
           <Section title="业务设置">
-            <Field
+            <FlowBusinessField
               label="子流程"
+              source="flow"
               value={properties.subFlowCode}
               disabled={disabled}
               required

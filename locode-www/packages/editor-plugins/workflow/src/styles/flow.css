@@ -263,12 +263,8 @@
 
 .flow-node__label {
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
   font-size: 12px;
   font-weight: 600;
-  line-height: 1.35;
-  letter-spacing: 0.3px;
 }
 
 .flow-node__label-secondary {
