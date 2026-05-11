@@ -40,7 +40,7 @@ public class BrowseController extends BaseController {
     @Autowired
     protected FileStore fileStore;
 
-    public static ImmutableTriple<String, List<String>, String> fetchUnitFilePath(String uri) {
+    public static ImmutableTriple<String, List<String>, String> splitFileUri(String uri) {
         String[] uriPieces = uri.split("/");
         int i = 0, n = uriPieces.length;
         while (i < n && !"browse".equals(uriPieces[i])) {
@@ -66,7 +66,7 @@ public class BrowseController extends BaseController {
         // 设置缓存控制头，例如 "Cache-Control: private, max-age=604800" //一周 604800 一个与 3794400 一小时 3600
         response.setHeader("Cache-Control", "private, max-age=3600");
         String uri = request.getRequestURI();
-        ImmutableTriple<String, List<String>, String> t = fetchUnitFilePath(uri);
+        ImmutableTriple<String, List<String>, String> t = splitFileUri(uri);
         if(t == null){
             throw new ObjectException(UploadDownloadUtils.ERROR_FILE_NOT_EXIST, I18nSupport.getMessage("error.604.file_info_not_found"));
         }

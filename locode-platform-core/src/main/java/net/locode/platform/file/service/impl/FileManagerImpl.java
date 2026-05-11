@@ -119,6 +119,13 @@ public class FileManagerImpl implements FileManager {
     }
 
     @Override
+    public InputStream loadFileStream(String fileMd5) throws IOException {
+        FileStoreInfo fileStoreInfo = fileStoreInfoDao.getObjectById(fileMd5);
+        if (fileStoreInfo == null) return null;
+        return fileStore.loadFileStream(fileStoreInfo);
+    }
+
+    @Override
     public InputStream loadFileStream(String topUnit, String fileId) throws IOException {
         FileInfo fileInfo = fileInfoDao.getObjectById(fileId);
         if (fileInfo == null) return null;
@@ -126,9 +133,7 @@ public class FileManagerImpl implements FileManager {
             throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT,
                     "文件ID:" + fileId + " 非本租户文件, 读取文件流失败");
         }
-        FileStoreInfo fileStoreInfo = fileStoreInfoDao.getObjectById(fileInfo.getFileMd5());
-        if (fileStoreInfo == null) return null;
-        return fileStore.loadFileStream(fileStoreInfo);
+        return loadFileStream(fileInfo.getFileMd5());
     }
 
     @Override

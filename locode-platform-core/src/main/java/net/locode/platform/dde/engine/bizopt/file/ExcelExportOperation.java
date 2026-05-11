@@ -92,7 +92,7 @@ public class ExcelExportOperation implements BizOperation {
         String mergeColCell =  OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "mergeCellColumnRange", null);
 
         if ("append".equals(optType)) {
-            FileDataSet fileDataSet = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileManager, "excelFile");
+            FileDataSet fileDataSet = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileManager, dataOptContext.getOptApiInfo().getApplicationId(), "excelFile");
             if (fileDataSet == null) {
                 return BizOptUtil.createResponseData(0, 1,
                         ResponseData.ERROR_USER_CONFIG,
@@ -148,7 +148,7 @@ public class ExcelExportOperation implements BizOperation {
 
         //根据模板生成
         if (StringUtils.equalsAny(optType, "jxls", "template")) {
-            FileDataSet fileDataSet = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileManager, "templateFile");
+            FileDataSet fileDataSet = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileManager, dataOptContext.getOptApiInfo().getApplicationId(), "templateFile");
             if (fileDataSet == null) {
                 return BizOptUtil.createResponseData(0, 1,
                         ResponseData.ERROR_FIELD_INPUT_NOT_VALID,

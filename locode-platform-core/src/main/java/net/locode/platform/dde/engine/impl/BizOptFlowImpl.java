@@ -251,7 +251,7 @@ public class BizOptFlowImpl implements BizOptFlow {
         }
         if (RETURN_RESULT_FILE.equals(resultType)) {
             //返回文件，相比老系统去掉自动压缩的特性，如果返回多个文件请先用zip组件对文件列表进行压缩
-            FileDataSet fileInfo = OptNodeParamUtil.getFileParam(stepNode, varTrains, fileManager, "returnData");
+            FileDataSet fileInfo = OptNodeParamUtil.getFileParam(stepNode, varTrains, fileManager, dataOptContext.getOptApiInfo().getApplicationId(), "returnData");
             if (fileInfo == null) {
                 CallApiLogDetail detailLog = BizOptUtil.createLogDetail(stepNode, dataOptContext);
                 detailLog.setLogInfo(messageSource.getMessage("dde.604.data_source_not_found", null, dataOptContext.getLocale()));

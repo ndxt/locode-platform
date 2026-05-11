@@ -60,7 +60,7 @@ public class FtpUploadOperation extends FtpOperationUtil implements BizOperation
             return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
                     messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"ftpServerId"}, dataOptContext.getLocale()));
         }
-        FileDataSet fileData = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileManager, "file");
+        FileDataSet fileData = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileManager, dataOptContext.getOptApiInfo().getApplicationId(), "file");
         if (fileData == null) {
             return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
                     messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"file"}, dataOptContext.getLocale()));

@@ -222,7 +222,7 @@ public class HttpServiceOperation implements BizOperation {
             case "post":
             case "put":
                 if(ConstantValue.MULTIPART_REQUEST_TYPE.equals(bodyType)){
-                    FileDataSet fileDataSet = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileManager, "file");
+                    FileDataSet fileDataSet = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileManager, dataOptContext.getOptApiInfo().getApplicationId(), "file");
                     Object requestBody = OptNodeParamUtil.getParam(bizOptNode, varTrans, "body");
                     String fieldName = OptNodeParamUtil.getStringParam(bizOptNode, varTrans,  "fileFieldName", "file");
                     MultipartEntityBuilder builder = buildMultiPartEntity(requestBody, Map.of(fieldName, fileDataSet));
@@ -239,7 +239,7 @@ public class HttpServiceOperation implements BizOperation {
                         receiveJson = stringToReceiveJson(HttpExecutor.httpExecute(httpExecutorContext, httpPost), autoUnpack);
                     }
                 } else if (ConstantValue.FILE_REQUEST_TYPE.equals(bodyType)) { // 发送文件（附件）的请求
-                    FileDataSet fileInfo = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileManager, "file");
+                    FileDataSet fileInfo = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileManager, dataOptContext.getOptApiInfo().getApplicationId(), "file");
                     if (fileInfo == null){
                         return BizOptUtil.createResponseData(0, 1,
                                 ObjectException.DATA_NOT_FOUND_EXCEPTION,

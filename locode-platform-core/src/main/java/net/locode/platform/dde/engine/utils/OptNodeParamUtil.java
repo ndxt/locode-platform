@@ -13,11 +13,17 @@ import com.centit.support.json.JSONTransformer;
 import net.locode.platform.dde.model.FileDataSet;
 import net.locode.platform.dde.model.OptNode;
 import net.locode.platform.dde.utils.ConstantValue;
+import net.locode.platform.file.po.FileInfo;
 import net.locode.platform.file.service.FileManager;
+import net.locode.platform.file.utils.UploadDownloadUtils;
 import net.locode.platform.framework.common.I18nAdaptorSupport;
+import net.locode.platform.framework.common.I18nSupport;
 import org.apache.commons.lang3.StringUtils;
+import org.apache.commons.lang3.tuple.ImmutableTriple;
 
 import java.awt.*;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.util.*;
 import java.util.List;
 
@@ -224,7 +230,45 @@ public class OptNodeParamUtil {
         }
     }
 
-    public static FileDataSet fetchFileDataSet(JSONTransformDataSupport varTrains, FileManager fileManager, Object obj, boolean throwException) {
+    public static ImmutableTriple<String, List<String>, String> splitFilePath(String defaultLibraryId,  String filePath) {
+        String libraryId = defaultLibraryId;
+        int libraryIdIndex = filePath.indexOf(':');
+        if(libraryIdIndex>0){
+            libraryId = filePath.substring(0, libraryIdIndex);
+            filePath = filePath.substring(libraryIdIndex+1);
+        }
+        String[] pathPieces = filePath.split("/");
+        int n = pathPieces.length;
+        return new ImmutableTriple<>(libraryId, Arrays.asList(pathPieces).subList(0, n - 1), pathPieces[n - 1]);
+    }
+
+    private static FileDataSet fetchFileDataSetByPath(FileManager fileManager, String defaultLibraryId, String filePath, boolean throwException) {
+        try {
+            ImmutableTriple<String, List<String>, String> t = splitFilePath(defaultLibraryId, filePath);
+            FileInfo fileInfo = fileManager.getLastVersionFileByPath(t.getLeft() ,
+                    t.getMiddle(), t.getRight());
+            if (fileInfo == null) {
+                if (throwException) {
+                    throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, I18nAdaptorSupport.getMessage("adaptor.604.file_object_not_found"));
+                } else {
+                    return null;
+                }
+            }
+            FileDataSet fileDataSet = new FileDataSet();
+            fileDataSet.setFileData(fileManager.loadFileStream(fileInfo.getFileMd5()));
+            fileDataSet.setFileInfo(fileInfo);
+            return fileDataSet;
+        } catch (Exception e) {
+            if (throwException) {
+                throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, I18nAdaptorSupport.getMessage("adaptor.604.file_object_not_found"));
+            } else {
+                return null;
+            }
+        }
+    }
+
+    public static FileDataSet fetchFileDataSet(JSONTransformDataSupport varTrains, FileManager fileManager,
+                                               String applicationId, Object obj, boolean throwException) {
         String topUnit = StringBaseOpt.castObjectToString(varTrains.getVarValue("__topUnit"));
         if (obj instanceof JSONObject jsonObject) {
             if (jsonObject.containsKey("__type__")) {
@@ -235,8 +279,8 @@ public class OptNodeParamUtil {
                 }
                 if ("filePath".equals(jsonObject.getString("__type__"))) {
                     String variable = StringBaseOpt.castObjectToString(jsonObject.get("value"));
-                    String fileId = StringBaseOpt.castObjectToString(JSONTransformer.transformer(variable, varTrains), variable);
-                    return fetchFileDataSetById(fileManager, topUnit, fileId, throwException);
+                    String filePath = StringBaseOpt.castObjectToString(JSONTransformer.transformer(variable, varTrains), variable);
+                    return fetchFileDataSetByPath(fileManager, applicationId, filePath, throwException);
                 }
             }
             if (jsonObject.containsKey(ConstantValue.FILE_CONTENT) && jsonObject.containsKey(ConstantValue.FILE_NAME)) {
@@ -253,17 +297,19 @@ public class OptNodeParamUtil {
         return null;
     }
 
-    public static FileDataSet getFileParam(OptNode node, JSONTransformDataSupport varTrains, FileManager fileManager, String paramName) {
+    public static FileDataSet getFileParam(OptNode node, JSONTransformDataSupport varTrains, FileManager fileManager,
+                                           String applicationId, String paramName) {
         Object obj = getParam(node, varTrains, paramName);
-        return fetchFileDataSet(varTrains, fileManager, obj, true);
+        return fetchFileDataSet(varTrains, fileManager, applicationId,  obj, true);
     }
 
-    public static List<FileDataSet> getFileListParam(OptNode node, JSONTransformDataSupport varTrains, FileManager fileManager, String paramName) {
+    public static List<FileDataSet> getFileListParam(OptNode node, JSONTransformDataSupport varTrains, FileManager fileManager,
+                                                     String applicationId, String paramName) {
         JSONArray objs = getArrayParam(node, varTrains, paramName);
         if(objs==null) return null;
         List<FileDataSet> files = new ArrayList<>();
         for (Object obj : objs) {
-            FileDataSet fileDataSet = fetchFileDataSet(varTrains, fileManager, obj, false);
+            FileDataSet fileDataSet = fetchFileDataSet(varTrains, fileManager, applicationId,  obj, false);
             if (fileDataSet != null) {
                 files.add(fileDataSet);
             }
