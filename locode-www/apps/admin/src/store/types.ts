@@ -19,7 +19,6 @@ export type UserInfo = {
 };
 
 export type AppConfig = {
-  catchCodes: number[];
   auth: string[];
   noAuth: string[];
   uploadSize: number;

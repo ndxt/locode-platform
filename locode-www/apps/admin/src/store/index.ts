@@ -4,7 +4,6 @@ import { create } from 'zustand';
 import type { ApiPayload, AppConfig, AppState, DictOption, UserInfo } from './types';
 
 const DEFAULT_CONFIG: AppConfig = {
-  catchCodes: [404, 500, 622, 627, 611, 601],
   auth: ['deptUnit', 'deptUser', 'role', 'mobile', 'lessee', 'tenant'],
   noAuth: ['/', 'login', 'retrieve', 'register'],
   uploadSize: 120,

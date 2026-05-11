@@ -1,7 +1,6 @@
-import { ExclamationCircleOutlined } from '@ant-design/icons';
 import axios from 'axios';
-import { message, notification, Tag } from 'antd';
-import { createElement as c, type ReactNode } from 'react';
+import { message, Tag } from 'antd';
+import { createElement as c } from 'react';
 import { authApi } from '@/api';
 import { delCache, getCache, setCache } from '@/utils';
 import { useStore } from '@/store';
@@ -130,64 +129,20 @@ function formatRequestValue(value: unknown): string {
   }
 }
 
-function renderPromptLine(label: string, content: ReactNode) {
-  return c('div', { key: label }, [
-    c('label', { key: 'label' }, label),
-    c('div', { key: 'content' }, content),
-  ]);
-}
-
 function promptError(config: any, status: number, detail: string): void {
-  const catchCodes = useStore.getState().config.catchCodes;
   const { method = 'get', url = '', params, data } = config ?? {};
-  const methodColor: Record<string, string> = {
-    get: 'blue',
-    post: 'green',
-    put: 'orange',
-    delete: 'red',
-  };
   const requestMethod = String(method).toLowerCase();
   const requestParams = `${formatRequestValue(params)}${formatRequestValue(data)}`;
 
-  if (catchCodes.includes(status)) {
-    notification.error({
-      style: { width: 600 },
-      icon: c(ExclamationCircleOutlined, { className: 'red' }),
-      title: c('div', { style: { display: 'flex', alignItems: 'center' } }, [
-        c('span', { key: 'title' }, '请求错误'),
-        c(
-          Tag,
-          {
-            key: 'status',
-            color: 'red',
-            variant: 'filled',
-            style: { fontSize: 14, margin: '0 10px' },
-          },
-          status,
-        ),
-        c(
-          Tag,
-          {
-            key: 'method',
-            color: methodColor[requestMethod] ?? 'default',
-            variant: 'filled',
-          },
-          requestMethod.toUpperCase(),
-        ),
-      ]),
-      description: c('div', { className: 'request_prompt' }, [
-        renderPromptLine('地址：', url),
-        renderPromptLine('参数：', requestParams),
-        renderPromptLine('说明：', detail),
-      ]),
-    });
+  if (status >= 500) {
+    console.error(`${status} ------- ${url} ------- ${requestMethod.toUpperCase()} ------- ${requestParams} ------- ${detail}`);
     return;
   }
 
   message.error({
     icon: ' ',
     content: c('div', {}, [
-      c(Tag, { key: 'status', color: 'red', variant: 'filled' }, status),
+      c(Tag, { key: 'status', color: 'red', variant: 'filled', style: { marginRight: 10 } }, status),
       c('span', { key: 'detail' }, detail),
     ]),
   });
