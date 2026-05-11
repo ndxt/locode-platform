@@ -11,7 +11,7 @@ import net.locode.platform.dde.model.FileDataSet;
 import net.locode.platform.dde.model.OptNode;
 import net.locode.platform.dde.utils.BizModelJSONTransform;
 import net.locode.platform.dde.utils.BizOptUtil;
-import net.locode.platform.file.service.FileInfoOpt;
+import net.locode.platform.file.service.FileManager;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
 import org.apache.commons.compress.archivers.zip.ZipArchiveEntry;
@@ -33,7 +33,7 @@ public class ZipUnzipOperation implements BizOperation {
     private static final Logger logger = LoggerFactory.getLogger(ZipUnzipOperation.class);
 
     @Autowired
-    private FileInfoOpt fileInfoOpt;
+    private FileManager fileManager;
 
     /**
      * type: zip
@@ -59,7 +59,7 @@ public class ZipUnzipOperation implements BizOperation {
         //暂时不支持 加密算法
         //String password = BuiltInOperation.getJsonFieldString(bizOptJson, "password", "");
         if("zip".equals(optType)){
-            List<FileDataSet> files = OptNodeParamUtil.getFileListParam(bizOptNode, varTrans, fileInfoOpt, "fileData");
+            List<FileDataSet> files = OptNodeParamUtil.getFileListParam(bizOptNode, varTrans, fileManager, "fileData");
             if(files.isEmpty()){
                 throw new ObjectException(ObjectException.EMPTY_RESULT_EXCEPTION,
                         I18nSupport.getMessage("dde.604.file_data_fetch_failed", dataOptContext.getLocale()));
@@ -72,7 +72,7 @@ public class ZipUnzipOperation implements BizOperation {
             bizModel.putDataSet(bizOptNode.getId(), fileDataSet.getData());
             return BizOptUtil.createResponseSuccessData(1);
         } else { // unzip
-            FileDataSet zipDataset = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileInfoOpt, "fileData");
+            FileDataSet zipDataset = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileManager, "fileData");
             List<Map<String, Object>> filesData = unzipFileDatasetList(zipDataset);
             bizModel.putDataSet(bizOptNode.getId(), filesData);
             return BizOptUtil.createResponseSuccessData(filesData.size());

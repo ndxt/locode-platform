@@ -12,7 +12,7 @@ import net.locode.platform.dde.model.FileDataSet;
 import net.locode.platform.dde.model.OptNode;
 import net.locode.platform.dde.utils.BizModelJSONTransform;
 import net.locode.platform.dde.utils.BizOptUtil;
-import net.locode.platform.file.service.FileInfoOpt;
+import net.locode.platform.file.service.FileManager;
 import net.locode.platform.framework.common.ResponseData;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
@@ -37,7 +37,7 @@ public class ReadObjectFileOperation implements BizOperation {
     private static final Logger logger = LoggerFactory.getLogger(ReadObjectFileOperation.class);
 
     @Autowired
-    private FileInfoOpt fileInfoOpt;
+    private FileManager fileManager;
 
     @Autowired
     private MessageSource messageSource;
@@ -57,7 +57,7 @@ public class ReadObjectFileOperation implements BizOperation {
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
         // 获取文件参数（从 file 参数获取）
-        FileDataSet fileDataSet = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileInfoOpt, "file");
+        FileDataSet fileDataSet = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileManager, "file");
         if (fileDataSet == null) {
             logger.error("File data source not found: file");
             return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,

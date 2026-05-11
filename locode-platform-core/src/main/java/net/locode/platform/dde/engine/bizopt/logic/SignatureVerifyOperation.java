@@ -12,7 +12,7 @@ import net.locode.platform.dde.model.FileDataSet;
 import net.locode.platform.dde.model.OptNode;
 import net.locode.platform.dde.utils.BizModelJSONTransform;
 import net.locode.platform.dde.utils.BizOptUtil;
-import net.locode.platform.file.service.FileInfoOpt;
+import net.locode.platform.file.service.FileManager;
 import net.locode.platform.framework.common.ResponseData;
 import org.apache.commons.codec.binary.Base64;
 import org.apache.commons.lang3.StringUtils;
@@ -27,7 +27,7 @@ import java.io.InputStream;
 public class SignatureVerifyOperation  implements BizOperation {
 
     @Autowired
-    private FileInfoOpt fileInfoOpt;
+    private FileManager fileManager;
 
     @Autowired
     private MessageSource messageSource;
@@ -59,7 +59,7 @@ public class SignatureVerifyOperation  implements BizOperation {
         String dataType = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "dataType", "data");
         Object dataSet;
         if ("file".equalsIgnoreCase(dataType)) {
-            FileDataSet fileDataSet = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileInfoOpt, "file");
+            FileDataSet fileDataSet = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileManager, "file");
             try (InputStream inputStream = fileDataSet.getFileInputStream()) {
                 if (inputStream != null) {
                     byte[] bytes = com.centit.support.file.FileIOOpt.readBytesFromInputStream(inputStream);

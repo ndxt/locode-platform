@@ -19,7 +19,7 @@ import net.locode.platform.dde.model.OptNode;
 import net.locode.platform.dde.utils.BizModelJSONTransform;
 import net.locode.platform.dde.utils.BizOptUtil;
 import net.locode.platform.dde.utils.DataSetOptUtil;
-import net.locode.platform.file.service.FileInfoOpt;
+import net.locode.platform.file.service.FileManager;
 import net.locode.platform.framework.common.ResponseData;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
@@ -45,7 +45,7 @@ public class QrCodeOperation implements BizOperation {
     private static final Logger logger = LoggerFactory.getLogger(QrCodeOperation.class);
 
     @Autowired
-    private FileInfoOpt fileInfoOpt;
+    private FileManager fileManager;
 
     @Autowired
     private MessageSource messageSource;
@@ -198,7 +198,7 @@ public class QrCodeOperation implements BizOperation {
         config.setOnColor(OptNodeParamUtil.getColorParam(bizOptNode, varTrans,"onColor", Color.black).getRGB());
         config.setFrameColor(OptNodeParamUtil.getColorParam(bizOptNode, varTrans,"frameColor", Color.white));
 
-        FileDataSet logoImageFile = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileInfoOpt, "logoImage");
+        FileDataSet logoImageFile = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileManager, "logoImage");
         if(logoImageFile!=null){
             try (InputStream inputStream = logoImageFile.getFileInputStream()) {
                 if (inputStream != null) {

@@ -14,7 +14,7 @@ import net.locode.platform.dde.model.FileDataSet;
 import net.locode.platform.dde.model.OptNode;
 import net.locode.platform.dde.utils.BizModelJSONTransform;
 import net.locode.platform.dde.utils.BizOptUtil;
-import net.locode.platform.file.service.FileInfoOpt;
+import net.locode.platform.file.service.FileManager;
 import net.locode.platform.framework.common.HttpReceiveJSON;
 import net.locode.platform.framework.common.ResponseData;
 import org.slf4j.Logger;
@@ -45,7 +45,7 @@ public class CheckFileOperation implements BizOperation {
     private static final Logger logger = LoggerFactory.getLogger(CheckFileOperation.class);
 
     @Autowired
-    private FileInfoOpt fileInfoOpt;
+    private FileManager fileManager;
 
     @Autowired
     private MessageSource messageSource;
@@ -67,7 +67,7 @@ public class CheckFileOperation implements BizOperation {
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
 
-        FileDataSet fileDataSet = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileInfoOpt, "file");
+        FileDataSet fileDataSet = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileManager, "file");
         if (fileDataSet == null) {
             return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
                     messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"file"}, dataOptContext.getLocale()));
@@ -136,7 +136,7 @@ public class CheckFileOperation implements BizOperation {
 
     private ResponseData checkXMLSchema(OptNode bizOptNode, BizModelJSONTransform varTrans,
                                         FileDataSet fileDataSet, DataOptContext dataOptContext) {
-        FileDataSet schemaFile = OptNodeParamUtil.getFileParam(bizOptNode, varTrans,  fileInfoOpt, "schemaFile");
+        FileDataSet schemaFile = OptNodeParamUtil.getFileParam(bizOptNode, varTrans,  fileManager, "schemaFile");
         if (schemaFile == null) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                     messageSource.getMessage("error.701.field_is_blank", new String[]{"schemaFileId"}, dataOptContext.getLocale()));

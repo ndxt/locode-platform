@@ -21,7 +21,7 @@ import net.locode.platform.dde.model.OptNode;
 import net.locode.platform.dde.utils.BizModelJSONTransform;
 import net.locode.platform.dde.utils.BizOptUtil;
 import net.locode.platform.dde.utils.DataSetOptUtil;
-import net.locode.platform.file.service.FileInfoOpt;
+import net.locode.platform.file.service.FileManager;
 import net.locode.platform.framework.common.ResponseData;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
@@ -55,7 +55,7 @@ public class SqliteImportOperation implements BizOperation {
     private ApplicationProperties applicationProperties;
 
     @Autowired
-    private FileInfoOpt fileInfoOpt;
+    private FileManager fileManager;
 
     @Autowired
     private MessageSource messageSource;
@@ -77,7 +77,7 @@ public class SqliteImportOperation implements BizOperation {
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
-        FileDataSet fileInfo = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileInfoOpt, "file");
+        FileDataSet fileInfo = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileManager, "file");
         if (fileInfo == null) {
             return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
                     messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"file"}, dataOptContext.getLocale()));

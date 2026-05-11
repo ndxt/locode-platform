@@ -18,7 +18,7 @@ import net.locode.platform.dde.model.FileDataSet;
 import net.locode.platform.dde.model.OptNode;
 import net.locode.platform.dde.utils.BizModelJSONTransform;
 import net.locode.platform.dde.utils.BizOptUtil;
-import net.locode.platform.file.service.FileInfoOpt;
+import net.locode.platform.file.service.FileManager;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
@@ -39,7 +39,7 @@ public class MarkAndShadeOperation implements BizOperation {
     //private static final Logger logger = LoggerFactory.getLogger(WaterMarkOperation.class);
 
     @Autowired
-    private FileInfoOpt fileInfoOpt;
+    private FileManager fileManager;
 
     @Autowired
     private MessageSource messageSource;
@@ -89,7 +89,7 @@ public class MarkAndShadeOperation implements BizOperation {
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
-        List<FileDataSet> files = OptNodeParamUtil.getFileListParam(bizOptNode, varTrans, fileInfoOpt, "fileData");
+        List<FileDataSet> files = OptNodeParamUtil.getFileListParam(bizOptNode, varTrans, fileManager, "fileData");
         if (files == null || files.isEmpty()){
             return BizOptUtil.createResponseData(0, 1,
                     ObjectException.DATA_NOT_FOUND_EXCEPTION,
@@ -129,7 +129,7 @@ public class MarkAndShadeOperation implements BizOperation {
         float  w = OptNodeParamUtil.getFloatParam(bizOptNode, varTrans, "width", -1f);
         float  h = OptNodeParamUtil.getFloatParam(bizOptNode, varTrans, "height", -1f);
         float opacity = OptNodeParamUtil.getFloatParam(bizOptNode, varTrans, "opacity", 0.5f);
-        FileDataSet imageFile = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileInfoOpt, "imageFile");
+        FileDataSet imageFile = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileManager, "imageFile");
         if (imageFile == null) {
             throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION,
                     messageSource.getMessage("dde.604.img_file_not_found", null, dataOptContext.getLocale()));

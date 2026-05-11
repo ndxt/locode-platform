@@ -14,7 +14,7 @@ import net.locode.platform.dde.model.OptNode;
 import net.locode.platform.dde.utils.BizModelJSONTransform;
 import net.locode.platform.dde.utils.BizOptUtil;
 import net.locode.platform.dde.utils.DataSetOptUtil;
-import net.locode.platform.file.service.FileInfoOpt;
+import net.locode.platform.file.service.FileManager;
 import net.locode.platform.framework.common.ResponseData;
 import org.apache.commons.lang3.StringUtils;
 import org.apache.poi.xssf.usermodel.XSSFSheet;
@@ -35,7 +35,7 @@ import java.util.Map;
 public class ExcelExportOperation implements BizOperation {
 
     @Autowired
-    private FileInfoOpt fileInfoOpt;
+    private FileManager fileManager;
 
     @Autowired
     private MessageSource messageSource;
@@ -92,7 +92,7 @@ public class ExcelExportOperation implements BizOperation {
         String mergeColCell =  OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "mergeCellColumnRange", null);
 
         if ("append".equals(optType)) {
-            FileDataSet fileDataSet = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileInfoOpt, "excelFile");
+            FileDataSet fileDataSet = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileManager, "excelFile");
             if (fileDataSet == null) {
                 return BizOptUtil.createResponseData(0, 1,
                         ResponseData.ERROR_USER_CONFIG,
@@ -148,7 +148,7 @@ public class ExcelExportOperation implements BizOperation {
 
         //根据模板生成
         if (StringUtils.equalsAny(optType, "jxls", "template")) {
-            FileDataSet fileDataSet = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileInfoOpt, "templateFile");
+            FileDataSet fileDataSet = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileManager, "templateFile");
             if (fileDataSet == null) {
                 return BizOptUtil.createResponseData(0, 1,
                         ResponseData.ERROR_FIELD_INPUT_NOT_VALID,

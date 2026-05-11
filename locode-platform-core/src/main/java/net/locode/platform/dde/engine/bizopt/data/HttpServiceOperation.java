@@ -21,7 +21,7 @@ import net.locode.platform.dde.utils.BizModelJSONTransform;
 import net.locode.platform.dde.utils.BizOptUtil;
 import net.locode.platform.dde.utils.ConstantValue;
 import net.locode.platform.dde.utils.DataSetOptUtil;
-import net.locode.platform.file.service.FileInfoOpt;
+import net.locode.platform.file.service.FileManager;
 import net.locode.platform.framework.common.HttpReceiveJSON;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.resource.po.DataService;
@@ -54,7 +54,7 @@ public class HttpServiceOperation implements BizOperation {
     private MetaDataCache metaDataCache;
 
     @Autowired
-    private FileInfoOpt fileInfoOpt;
+    private FileManager fileManager;
 
     @Autowired
     private MessageSource messageSource;
@@ -222,7 +222,7 @@ public class HttpServiceOperation implements BizOperation {
             case "post":
             case "put":
                 if(ConstantValue.MULTIPART_REQUEST_TYPE.equals(bodyType)){
-                    FileDataSet fileDataSet = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileInfoOpt, "file");
+                    FileDataSet fileDataSet = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileManager, "file");
                     Object requestBody = OptNodeParamUtil.getParam(bizOptNode, varTrans, "body");
                     String fieldName = OptNodeParamUtil.getStringParam(bizOptNode, varTrans,  "fileFieldName", "file");
                     MultipartEntityBuilder builder = buildMultiPartEntity(requestBody, Map.of(fieldName, fileDataSet));
@@ -239,7 +239,7 @@ public class HttpServiceOperation implements BizOperation {
                         receiveJson = stringToReceiveJson(HttpExecutor.httpExecute(httpExecutorContext, httpPost), autoUnpack);
                     }
                 } else if (ConstantValue.FILE_REQUEST_TYPE.equals(bodyType)) { // 发送文件（附件）的请求
-                    FileDataSet fileInfo = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileInfoOpt, "file");
+                    FileDataSet fileInfo = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileManager, "file");
                     if (fileInfo == null){
                         return BizOptUtil.createResponseData(0, 1,
                                 ObjectException.DATA_NOT_FOUND_EXCEPTION,

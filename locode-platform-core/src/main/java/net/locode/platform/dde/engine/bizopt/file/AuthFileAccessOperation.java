@@ -8,7 +8,7 @@ import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
 import net.locode.platform.dde.utils.BizModelJSONTransform;
 import net.locode.platform.dde.utils.BizOptUtil;
-import net.locode.platform.file.service.FileInfoOpt;
+import net.locode.platform.file.service.FileManager;
 import net.locode.platform.framework.common.ResponseData;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.MessageSource;
@@ -21,7 +21,7 @@ public class AuthFileAccessOperation implements BizOperation {
 
     //private static final Logger logger = LoggerFactory.getLogger(AuthFileAccessOperation.class);
     @Autowired
-    private FileInfoOpt fileInfoOpt;
+    private FileManager fileManager;
 
     @Autowired
     private MessageSource messageSource;
@@ -53,7 +53,7 @@ public class AuthFileAccessOperation implements BizOperation {
         String autoDesc = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "autoDesc", "业务端授权");
         for(String user : users){
             for(String fileId : files){
-                fileInfoOpt.authFileAccess(fileId, user, author, autoDesc);
+                fileManager.authFileAccess(fileId, user, author, autoDesc);
             }
         }
         return BizOptUtil.createResponseSuccessData(users.size() * files.size());

@@ -20,7 +20,7 @@ import net.locode.platform.dde.model.OptNode;
 import net.locode.platform.dde.utils.BizModelJSONTransform;
 import net.locode.platform.dde.utils.BizOptUtil;
 import net.locode.platform.dde.utils.DataSetOptUtil;
-import net.locode.platform.file.service.FileInfoOpt;
+import net.locode.platform.file.service.FileManager;
 import net.locode.platform.framework.common.ResponseData;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -34,7 +34,7 @@ import java.util.Map;
 public class DocReportOperation  implements BizOperation {
 
     @Autowired
-    private FileInfoOpt fileInfoOpt;
+    private FileManager fileManager;
 
     @Autowired
     private MessageSource messageSource;
@@ -61,7 +61,7 @@ public class DocReportOperation  implements BizOperation {
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
-        FileDataSet templateFile = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileInfoOpt, "templateFile");
+        FileDataSet templateFile = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileManager, "templateFile");
         if (templateFile == null) {
             return BizOptUtil.createResponseData(0, 1,
                     ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
@@ -115,7 +115,7 @@ public class DocReportOperation  implements BizOperation {
 
     private void addImageMeta(BizModelJSONTransform varTrans, FieldsMetadata metadata, JSONObject docData, Object fileIdOrDataset,
                               String imageName, String placeholder) throws Exception {
-        FileDataSet fileDataSet = OptNodeParamUtil.fetchFileDataSet(varTrans, fileInfoOpt, fileIdOrDataset, false);
+        FileDataSet fileDataSet = OptNodeParamUtil.fetchFileDataSet(varTrans, fileManager, fileIdOrDataset, false);
         if(fileDataSet==null) return;
         metadata.addFieldAsImage(imageName, placeholder);
         //书签，数据集+img_+图片字段

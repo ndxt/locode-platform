@@ -20,7 +20,7 @@ import net.locode.platform.dde.utils.BizModelJSONTransform;
 import net.locode.platform.dde.utils.BizOptUtil;
 import net.locode.platform.dde.utils.ConstantValue;
 import net.locode.platform.dde.utils.DataSetOptUtil;
-import net.locode.platform.file.service.FileInfoOpt;
+import net.locode.platform.file.service.FileManager;
 import net.locode.platform.framework.common.HttpReceiveJSON;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.resource.transaction.AbstractSourceConnectThreadHolder;
@@ -59,7 +59,7 @@ public class BizOptFlowImpl implements BizOptFlow {
     private OptApiInfoDao optApiInfoDao;
 
     @Autowired
-    private FileInfoOpt fileInfoOpt;
+    private FileManager fileManager;
 
     @Autowired
     private MessageSource messageSource;
@@ -77,7 +77,7 @@ public class BizOptFlowImpl implements BizOptFlow {
         DataSetOptUtil.extendFuncs.put("loadFile", (trans,a) -> {
             try {
                 String topUnit = StringBaseOpt.castObjectToString(trans.getVarValue("__topUnit"));
-                InputStream is = fileInfoOpt.loadFileStream(topUnit, StringBaseOpt.castObjectToString(a[0]));
+                InputStream is = fileManager.loadFileStream(topUnit, StringBaseOpt.castObjectToString(a[0]));
                 return FileIOOpt.readBytesFromInputStream(is);
             } catch (IOException e) {
                 return null;
@@ -251,7 +251,7 @@ public class BizOptFlowImpl implements BizOptFlow {
         }
         if (RETURN_RESULT_FILE.equals(resultType)) {
             //返回文件，相比老系统去掉自动压缩的特性，如果返回多个文件请先用zip组件对文件列表进行压缩
-            FileDataSet fileInfo = OptNodeParamUtil.getFileParam(stepNode, varTrains, fileInfoOpt, "returnData");
+            FileDataSet fileInfo = OptNodeParamUtil.getFileParam(stepNode, varTrains, fileManager, "returnData");
             if (fileInfo == null) {
                 CallApiLogDetail detailLog = BizOptUtil.createLogDetail(stepNode, dataOptContext);
                 detailLog.setLogInfo(messageSource.getMessage("dde.604.data_source_not_found", null, dataOptContext.getLocale()));

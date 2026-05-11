@@ -13,7 +13,7 @@ import com.centit.support.json.JSONTransformer;
 import net.locode.platform.dde.model.FileDataSet;
 import net.locode.platform.dde.model.OptNode;
 import net.locode.platform.dde.utils.ConstantValue;
-import net.locode.platform.file.service.FileInfoOpt;
+import net.locode.platform.file.service.FileManager;
 import net.locode.platform.framework.common.I18nAdaptorSupport;
 import org.apache.commons.lang3.StringUtils;
 
@@ -202,9 +202,9 @@ public class OptNodeParamUtil {
         return new DateTimeSpan(StringBaseOpt.castObjectToString(obj));
     }
 
-    private static FileDataSet fetchFileDataSetById(FileInfoOpt fileInfoOpt, String topUnit, String fileId, boolean throwException) {
+    private static FileDataSet fetchFileDataSetById(FileManager fileManager, String topUnit, String fileId, boolean throwException) {
         try {
-            JSONObject fileInfo = fileInfoOpt.loadFileContent(topUnit, fileId);
+            JSONObject fileInfo = fileManager.loadFileContent(topUnit, fileId);
             if (fileInfo == null) {
                 if (throwException) {
                     throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION, I18nAdaptorSupport.getMessage("adaptor.604.file_object_not_found"));
@@ -224,19 +224,19 @@ public class OptNodeParamUtil {
         }
     }
 
-    public static FileDataSet fetchFileDataSet(JSONTransformDataSupport varTrains, FileInfoOpt fileInfoOpt, Object obj, boolean throwException) {
+    public static FileDataSet fetchFileDataSet(JSONTransformDataSupport varTrains, FileManager fileManager, Object obj, boolean throwException) {
         String topUnit = StringBaseOpt.castObjectToString(varTrains.getVarValue("__topUnit"));
         if (obj instanceof JSONObject jsonObject) {
             if (jsonObject.containsKey("__type__")) {
                 if ("fileId".equals(jsonObject.getString("__type__"))) {
                     String variable = StringBaseOpt.castObjectToString(jsonObject.get("value"));
                     String fileId = StringBaseOpt.castObjectToString(JSONTransformer.transformer(variable, varTrains), variable);
-                    return fetchFileDataSetById(fileInfoOpt, topUnit, fileId, throwException);
+                    return fetchFileDataSetById(fileManager, topUnit, fileId, throwException);
                 }
                 if ("filePath".equals(jsonObject.getString("__type__"))) {
                     String variable = StringBaseOpt.castObjectToString(jsonObject.get("value"));
                     String fileId = StringBaseOpt.castObjectToString(JSONTransformer.transformer(variable, varTrains), variable);
-                    return fetchFileDataSetById(fileInfoOpt, topUnit, fileId, throwException);
+                    return fetchFileDataSetById(fileManager, topUnit, fileId, throwException);
                 }
             }
             if (jsonObject.containsKey(ConstantValue.FILE_CONTENT) && jsonObject.containsKey(ConstantValue.FILE_NAME)) {
@@ -244,25 +244,25 @@ public class OptNodeParamUtil {
             }
             if (jsonObject.containsKey("fileId")) {
                 String fileId = StringBaseOpt.castObjectToString(jsonObject.get("fileId"));
-                return fetchFileDataSetById(fileInfoOpt, topUnit, fileId, throwException);
+                return fetchFileDataSetById(fileManager, topUnit, fileId, throwException);
             }
         }
         if (obj instanceof String fileId) {
-            return fetchFileDataSetById(fileInfoOpt, topUnit, fileId, throwException);
+            return fetchFileDataSetById(fileManager, topUnit, fileId, throwException);
         }
         return null;
     }
 
-    public static FileDataSet getFileParam(OptNode node, JSONTransformDataSupport varTrains, FileInfoOpt fileInfoOpt, String paramName) {
+    public static FileDataSet getFileParam(OptNode node, JSONTransformDataSupport varTrains, FileManager fileManager, String paramName) {
         Object obj = getParam(node, varTrains, paramName);
-        return fetchFileDataSet(varTrains, fileInfoOpt, obj, true);
+        return fetchFileDataSet(varTrains, fileManager, obj, true);
     }
 
-    public static List<FileDataSet> getFileListParam(OptNode node, JSONTransformDataSupport varTrains, FileInfoOpt fileInfoOpt, String paramName) {
+    public static List<FileDataSet> getFileListParam(OptNode node, JSONTransformDataSupport varTrains, FileManager fileManager, String paramName) {
         JSONArray objs = getArrayParam(node, varTrains, paramName);
         List<FileDataSet> files = new ArrayList<>();
         for (Object obj : objs) {
-            FileDataSet fileDataSet = fetchFileDataSet(varTrains, fileInfoOpt, obj, false);
+            FileDataSet fileDataSet = fetchFileDataSet(varTrains, fileManager, obj, false);
             if (fileDataSet != null) {
                 files.add(fileDataSet);
             }

@@ -1,5 +1,6 @@
 package net.locode.platform.file.service;
 
+import com.alibaba.fastjson2.JSONObject;
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.file.po.FileFolderInfo;
 import net.locode.platform.file.po.FileInfo;
@@ -8,9 +9,60 @@ import net.locode.platform.file.po.FileStoreInfo;
 import net.locode.platform.system.po.UserInfo;
 
 import java.io.IOException;
+import java.io.InputStream;
 import java.util.List;
 
 public interface FileManager {
+    /**
+     * 根据文件ID加载文件信息，包括文件内容
+     * @param topUnit 租户代码
+     * @param fileId 文件ID
+     * @return 包含文件内容的 JSONObject
+     */
+    JSONObject loadFileContent(String topUnit, String fileId);
+
+    /**
+     * 根据文件ID加载预览文件信息，包括文件内容
+     * @param topUnit 租户代码
+     * @param fileId 文件ID
+     * @return 包含预览文件内容的 JSONObject
+     */
+    JSONObject loadPreviewFileContent(String topUnit, String fileId);
+
+    /**
+     * 获取文件流输入
+     * @param topUnit 租户代码
+     * @param fileId 文件ID
+     * @return InputStream
+     * @throws IOException IOException
+     */
+    InputStream loadFileStream(String topUnit, String fileId) throws IOException;
+
+    /**
+     * 保存文件（含文件内容）
+     * @param fileInfo 文件信息
+     * @param is 文件输入流
+     * @return 文件ID
+     * @throws IOException io异常
+     */
+    String saveFile(FileInfo fileInfo, InputStream is) throws IOException;
+
+    /**
+     * 删除文件（校验所属库）
+     * @param libraryId 文件库ID
+     * @param fileId 文件ID
+     */
+    void deleteFile(String libraryId, String fileId);
+
+    /**
+     * 授予文件访问权限
+     * @param fileId 文件ID
+     * @param userCode 被授权用户
+     * @param author 授权人
+     * @param autoDesc 授权说明
+     */
+    void authFileAccess(String fileId, String userCode, String author, String autoDesc);
+
     /**
      * 根据文件ID获取文件信息
      * @param fileId 文件ID
