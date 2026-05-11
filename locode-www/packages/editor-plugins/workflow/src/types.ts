@@ -23,6 +23,7 @@ export type FlowNodeGroup = 'base' | 'route';
 export interface FlowNodeDefinition {
   type: FlowNodeType;
   label: string;
+  description: string;
   group: FlowNodeGroup;
   nodeType: string;
   routerType?: string | undefined;
@@ -34,6 +35,7 @@ export const FLOW_NODE_DEFINITIONS: FlowNodeDefinition[] = [
   {
     type: 'start',
     label: '开始',
+    description: '流程的起始节点，标识流程的入口点。每个流程有且仅有一个开始节点。',
     group: 'base',
     nodeType: 'A',
     color: '#10B981',
@@ -41,6 +43,7 @@ export const FLOW_NODE_DEFINITIONS: FlowNodeDefinition[] = [
   {
     type: 'commonly',
     label: '交互操作',
+    description: '需要用户参与的流程环节。到达该节点后，会触发对应页面或操作，等待用户处理完成后流程继续流转。',
     group: 'base',
     nodeType: 'C',
     color: '#0f766e',
@@ -54,6 +57,7 @@ export const FLOW_NODE_DEFINITIONS: FlowNodeDefinition[] = [
   {
     type: 'auto',
     label: '自动执行',
+    description: '系统自动执行的业务操作节点。到达该节点后，自动调用指定的接口或执行预定义的操作，无需人工干预。',
     group: 'base',
     nodeType: 'D',
     color: '#7c3aed',
@@ -65,6 +69,7 @@ export const FLOW_NODE_DEFINITIONS: FlowNodeDefinition[] = [
   {
     type: 'child',
     label: '子流程',
+    description: '在当前流程中嵌套执行另一个流程。到达该节点后，挂起当前流程并启动子流程，子流程完成后返回继续执行。',
     group: 'base',
     nodeType: 'S',
     color: '#db2777',
@@ -78,6 +83,7 @@ export const FLOW_NODE_DEFINITIONS: FlowNodeDefinition[] = [
   {
     type: 'synchro',
     label: '同步',
+    description: '等待多个并行分支汇聚的同步点。当所有上游并行路径都到达该节点后，流程才会继续向下流转。',
     group: 'base',
     nodeType: 'E',
     color: '#0891b2',
@@ -88,6 +94,7 @@ export const FLOW_NODE_DEFINITIONS: FlowNodeDefinition[] = [
   {
     type: 'end',
     label: '结束',
+    description: '流程的终止节点。流程到达该节点后正常结束，标志着该流程实例的生命周期完成。',
     group: 'base',
     nodeType: 'F',
     color: '#EF4444',
@@ -95,6 +102,7 @@ export const FLOW_NODE_DEFINITIONS: FlowNodeDefinition[] = [
   {
     type: 'branch',
     label: '分支',
+    description: '根据条件判断将流程分流到不同的路径。可配置多个条件分支和一个默认分支（否则），满足条件的分支将被执行。',
     group: 'route',
     nodeType: 'R',
     routerType: 'D',
@@ -106,6 +114,7 @@ export const FLOW_NODE_DEFINITIONS: FlowNodeDefinition[] = [
   {
     type: 'parallel',
     label: '并行',
+    description: '将流程同时分流到多条路径上并行执行。所有分支路径会同时启动，后续需通过汇聚节点等待所有分支完成。',
     group: 'route',
     nodeType: 'R',
     routerType: 'H',
@@ -117,6 +126,7 @@ export const FLOW_NODE_DEFINITIONS: FlowNodeDefinition[] = [
   {
     type: 'instance',
     label: '多实例',
+    description: '根据数据集合动态创建多个流程实例。集合中的每个数据项会触发一次后续流程操作，适用于批量处理场景。',
     group: 'route',
     nodeType: 'R',
     routerType: 'G',
@@ -128,6 +138,7 @@ export const FLOW_NODE_DEFINITIONS: FlowNodeDefinition[] = [
   {
     type: 'converge',
     label: '汇聚',
+    description: '将并行分支或多实例的多个执行路径汇聚到单一流程。等待所有上游路径完成后，合并为一条继续执行。',
     group: 'route',
     nodeType: 'R',
     routerType: 'E',
@@ -139,6 +150,7 @@ export const FLOW_NODE_DEFINITIONS: FlowNodeDefinition[] = [
   {
     type: 'youli',
     label: '游离',
+    description: '不强制依赖前置路径的灵活路由节点。可从任意上游节点连接到达，适用于灵活编排和动态流程跳转。',
     group: 'route',
     nodeType: 'R',
     routerType: 'R',

@@ -43,6 +43,7 @@ function buildFlowNodePayload(definition: FlowNodeDefinition): FlowNodeDragPaylo
     kind: 'workflow-flow-node',
     type: definition.type,
     label: definition.label,
+    description: definition.description,
     icon: FLOW_NODE_ICON_BY_TYPE[definition.type],
     meta: {
       color: definition.color,
@@ -65,6 +66,7 @@ export function buildFlowPaletteAssets(): PaletteAssetGroup[] {
       id: definition.type,
       type: definition.type,
       name: definition.label,
+      description: definition.description,
       icon: FLOW_NODE_ICON_BY_TYPE[definition.type],
       color: definition.color,
       extra: {
