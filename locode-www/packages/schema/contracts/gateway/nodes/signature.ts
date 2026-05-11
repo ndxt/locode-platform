@@ -28,7 +28,7 @@ export const signatureProps: ContractProps = [
   }),
   propEntry('file', {
     ...fileProp('文件数据，dataType=file时有效', {
-      setter: typedValueSetter({ valueKinds: ['fileId', 'variable'] }),
+      setter: typedValueSetter({ valueKinds: ['fileId', 'filePath', 'variable'] }),
     }),
     dependsOn: { field: 'dataType', value: 'file' },
   }),

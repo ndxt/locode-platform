@@ -10,7 +10,7 @@ export const reportProps: ContractProps = [
     setter: typedValueSetter({ valueKinds: ['template', 'constant'], }),
   })),
   propEntry('templateFile', fileProp('模版文件word模版文件.docx', {
-      setter: typedValueSetter({ valueKinds: ['fileId', 'variable'] }),
+      setter: typedValueSetter({ valueKinds: ['fileId', 'filePath', 'variable'] }),
     })
   ),
   propEntry('toPdf', booleanProp('true | false 文件是否转换为pdf', { default: false })),

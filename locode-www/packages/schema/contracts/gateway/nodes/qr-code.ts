@@ -53,7 +53,7 @@ export const qrCodeProps: ContractProps = [
   propEntry('onColor', colorProp('二维码的色块颜色')),
   propEntry('frameColor', colorProp('二维码边框颜色')),
   propEntry('logoImage', fileProp('二维码中间的logo图片', {
-    setter: typedValueSetter({ valueKinds: ['fileId', 'variable'] }),
+    setter: typedValueSetter({ valueKinds: ['fileId', 'filePath', 'variable'] }),
   })),
 ];
 

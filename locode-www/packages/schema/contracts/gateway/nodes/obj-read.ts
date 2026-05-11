@@ -5,7 +5,7 @@ import {enumOption, enumProp, fileProp, propEntry, typedValueSetter} from '../pr
 export const objReadProps: ContractProps = [
   propEntry('file', fileProp('文件数据源，支持 JSON 和 XML 格式', {
     required: true,
-    setter: typedValueSetter({ valueKinds: ['fileId', 'variable'] }),
+    setter: typedValueSetter({ valueKinds: ['fileId', 'filePath', 'variable'] }),
   })),
   propEntry(
     'fileType',

@@ -5,7 +5,7 @@ import {enumOption, enumProp, fileProp, propEntry, textProp, typedValueSetter} f
 export const fileCheckProps: ContractProps = [
   propEntry('file', fileProp('文件数据源', {
     required: true,
-    setter: typedValueSetter({ valueKinds: ['fileId', 'variable'] }),
+    setter: typedValueSetter({ valueKinds: ['fileId', 'filePath', 'variable'] }),
   })),
   propEntry(
     'checkType', enumProp(
@@ -28,7 +28,7 @@ export const fileCheckProps: ContractProps = [
   })),
   propEntry(
     'schemaFile', fileProp('Schema 文件ID，用于 xmlSchema', {
-      setter: typedValueSetter({ valueKinds: ['fileId', 'variable'] }),
+      setter: typedValueSetter({ valueKinds: ['fileId', 'filePath', 'variable'] }),
       dependsOn: { field: 'checkType', value: 'xmlSchema' },
     }),
   ),
