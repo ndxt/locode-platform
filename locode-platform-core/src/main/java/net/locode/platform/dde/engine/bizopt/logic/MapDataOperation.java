@@ -2,6 +2,7 @@ package net.locode.platform.dde.engine.bizopt.logic;
 
 import com.centit.support.compiler.VariableFormula;
 import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
@@ -42,8 +43,8 @@ public class MapDataOperation implements BizOperation{
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         //String sourDsName = getJsonFieldString(bizOptJson, "source", bizModel.getModelName());
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
-        Map<String, String> mapInfo = bizOptNode.getStringMapParam(varTrans,"fieldMap");
-        Object dataSet = bizOptNode.getParam(varTrans, "data");
+        Map<String, String> mapInfo = OptNodeParamUtil.getStringMapParam(bizOptNode, varTrans,"fieldMap");
+        Object dataSet = OptNodeParamUtil.getParam(bizOptNode, varTrans, "data");
         Object destDs = mapDateSetByFormula(varTrans, dataSet, mapInfo.entrySet());
         bizModel.putDataSet(bizOptNode.getId(), destDs);
         return BizOptUtil.createResponseSuccessData(1);

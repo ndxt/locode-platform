@@ -1,6 +1,7 @@
 package net.locode.platform.dde.engine.bizopt.data;
 
 import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
@@ -38,15 +39,15 @@ public class CommitTransactionOperation implements BizOperation {
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
-        String optType = bizOptNode.getStringParam(varTrans,"optType",  "commit");
-        String databaseType = bizOptNode.getStringParam(varTrans, "databaseType", "list");
+        String optType = OptNodeParamUtil.getStringParam(bizOptNode, varTrans,"optType",  "commit");
+        String databaseType = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "databaseType", "list");
 
         if("rollback".equalsIgnoreCase(optType)){
             if ("all".equals(databaseType)) {//默认提交当前线程所有事物
                 AbstractSourceConnectThreadHolder.rollbackAll();
                 return BizOptUtil.createResponseSuccessData(1);
             }
-            List<String> databaseCodeArr = bizOptNode.getStringListParam(varTrans, "databaseCodes");
+            List<String> databaseCodeArr = OptNodeParamUtil.getStringListParam(bizOptNode, varTrans, "databaseCodes");
             for (String databaseCode : databaseCodeArr) {//回滚选中库的事物
                 DataService sourceInfo = metaDataCache.getDataService(databaseCode);
                 AbstractSourceConnectThreadHolder.rollback(sourceInfo);
@@ -57,7 +58,7 @@ public class CommitTransactionOperation implements BizOperation {
                 AbstractSourceConnectThreadHolder.commitAll();
                 return BizOptUtil.createResponseSuccessData(1);
             }
-            List<String> databaseCodeArr = bizOptNode.getStringListParam(varTrans, "databaseCodes");
+            List<String> databaseCodeArr = OptNodeParamUtil.getStringListParam(bizOptNode, varTrans, "databaseCodes");
             for (String databaseCode : databaseCodeArr) {//回滚选中库的事物
                 DataService sourceInfo = metaDataCache.getDataService(databaseCode);
                 AbstractSourceConnectThreadHolder.commit(sourceInfo);

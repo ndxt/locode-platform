@@ -11,6 +11,7 @@ import com.centit.support.json.JSONTransformer;
 import com.centit.support.office.ImagesToPdf;
 import com.google.zxing.WriterException;
 import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.FileDataSet;
@@ -18,7 +19,7 @@ import net.locode.platform.dde.model.OptNode;
 import net.locode.platform.dde.utils.BizModelJSONTransform;
 import net.locode.platform.dde.utils.BizOptUtil;
 import net.locode.platform.dde.utils.DataSetOptUtil;
-import net.locode.platform.file.service.FileInfoOpt;
+import net.locode.platform.file.service.FileManager;
 import net.locode.platform.framework.common.ResponseData;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
@@ -44,8 +45,8 @@ public class QrCodeOperation implements BizOperation {
     private static final Logger logger = LoggerFactory.getLogger(QrCodeOperation.class);
 
     @Autowired
-    private FileInfoOpt fileInfoOpt;
-    
+    private FileManager fileManager;
+
     @Autowired
     private MessageSource messageSource;
 
@@ -84,20 +85,20 @@ public class QrCodeOperation implements BizOperation {
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
-        Object qrData = bizOptNode.getParam(varTrans, "data");
+        Object qrData = OptNodeParamUtil.getParam(bizOptNode, varTrans, "data");
         if (qrData == null)
             return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
                     messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"data"}, dataOptContext.getLocale()));
 
-        String contentTemplate = bizOptNode.getStringParam(varTrans,"content", null);
+        String contentTemplate = OptNodeParamUtil.getStringParam(bizOptNode, varTrans,"content", null);
         if (StringUtils.isBlank(contentTemplate))
             return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
                     messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"content"}, dataOptContext.getLocale()));
 
-        String fileType = bizOptNode.getStringParam(varTrans, "fileType", "single");
-        String topTextTemplate = bizOptNode.getStringParam(varTrans,"topText", null);
-        String downTextTemplate = bizOptNode.getStringParam(varTrans,"downText", null);
-        String fileNameTemplate = bizOptNode.getStringParam(varTrans,"fileName", null);
+        String fileType = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "fileType", "single");
+        String topTextTemplate = OptNodeParamUtil.getStringParam(bizOptNode, varTrans,"topText", null);
+        String downTextTemplate = OptNodeParamUtil.getStringParam(bizOptNode, varTrans,"downText", null);
+        String fileNameTemplate = OptNodeParamUtil.getStringParam(bizOptNode, varTrans,"fileName", null);
         QrCodeConfig qrCodeConfig = loadQrCodeConfig(varTrans, bizOptNode);
 
         List<LeftRightPair<String, BufferedImage>> imageList = new ArrayList<>();
@@ -161,7 +162,7 @@ public class QrCodeOperation implements BizOperation {
                         ResponseData.ERROR_PROCESS_FAILED, e.getMessage());
             }
         } else { // allInOne 图片合并为一个 大的 jpg 合并时每行几个二维码
-            int qrEachRow = bizOptNode.getIntParam(varTrans, "qrsEachRow", 2);
+            int qrEachRow = OptNodeParamUtil.getIntParam(bizOptNode, varTrans, "qrsEachRow", 2);
             int whiteSpace = qrCodeConfig.getPadding()>0 ? qrCodeConfig.getPadding() * 5 : 10;
             BufferedImage mergeIamge = ImageOpt.mergeImages(
                     CollectionsOpt.mapCollectionToList(imageList, LeftRightPair::getRight), qrEachRow, whiteSpace);
@@ -181,23 +182,23 @@ public class QrCodeOperation implements BizOperation {
     private QrCodeConfig loadQrCodeConfig(BizModelJSONTransform varTrans, OptNode bizOptNode){
         QrCodeConfig config = new QrCodeConfig();
 
-        int	height = bizOptNode.getIntParam(varTrans, "height", 200);
+        int	height = OptNodeParamUtil.getIntParam(bizOptNode, varTrans, "height", 200);
         config.setQrHeight(height);
         config.setQrWidth(height);
-        config.setPadding(bizOptNode.getIntParam(varTrans, "padding", 4));
+        config.setPadding(OptNodeParamUtil.getIntParam(bizOptNode, varTrans, "padding", 4));
         //.setTopText(topText)
-        config.setTopTextFontSize(bizOptNode.getIntParam(varTrans, "topTextFontSize", 14));
-        config.setTopTextFontType(bizOptNode.getStringParam(varTrans, "topTextFontType", "宋体"));
-        config.setTopTextColor(bizOptNode.getColorParam(varTrans, "topTextColor", Color.BLACK));
+        config.setTopTextFontSize(OptNodeParamUtil.getIntParam(bizOptNode, varTrans, "topTextFontSize", 14));
+        config.setTopTextFontType(OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "topTextFontType", "宋体"));
+        config.setTopTextColor(OptNodeParamUtil.getColorParam(bizOptNode, varTrans, "topTextColor", Color.BLACK));
         //.setDownText(downText)
-        config.setDownTextFontSize(bizOptNode.getIntParam(varTrans, "downTextFontSize", 12));
-        config.setDownTextFontType(bizOptNode.getStringParam(varTrans,"downTextFontType","宋体"));
-        config.setDownTextColor(bizOptNode.getColorParam(varTrans, "downTextColor", Color.BLACK));
-        config.setOffColor(bizOptNode.getColorParam(varTrans, "offColor", Color.white).getRGB());
-        config.setOnColor(bizOptNode.getColorParam(varTrans,"onColor", Color.black).getRGB());
-        config.setFrameColor(bizOptNode.getColorParam(varTrans,"frameColor", Color.white));
+        config.setDownTextFontSize(OptNodeParamUtil.getIntParam(bizOptNode, varTrans, "downTextFontSize", 12));
+        config.setDownTextFontType(OptNodeParamUtil.getStringParam(bizOptNode, varTrans,"downTextFontType","宋体"));
+        config.setDownTextColor(OptNodeParamUtil.getColorParam(bizOptNode, varTrans, "downTextColor", Color.BLACK));
+        config.setOffColor(OptNodeParamUtil.getColorParam(bizOptNode, varTrans, "offColor", Color.white).getRGB());
+        config.setOnColor(OptNodeParamUtil.getColorParam(bizOptNode, varTrans,"onColor", Color.black).getRGB());
+        config.setFrameColor(OptNodeParamUtil.getColorParam(bizOptNode, varTrans,"frameColor", Color.white));
 
-        FileDataSet logoImageFile = bizOptNode.getFileParam(varTrans, fileInfoOpt, "logoImage");
+        FileDataSet logoImageFile = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileManager, "logoImage");
         if(logoImageFile!=null){
             try (InputStream inputStream = logoImageFile.getFileInputStream()) {
                 if (inputStream != null) {

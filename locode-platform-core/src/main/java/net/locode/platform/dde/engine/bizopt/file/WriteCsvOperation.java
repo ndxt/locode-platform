@@ -4,6 +4,7 @@ import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.file.CsvFileIO;
 import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.FileDataSet;
@@ -36,7 +37,7 @@ import java.util.Map;
 public class WriteCsvOperation implements BizOperation {
 
     private static final Logger logger = LoggerFactory.getLogger(WriteCsvOperation.class);
-    
+
     @Autowired
     private MessageSource messageSource;
 
@@ -58,7 +59,7 @@ public class WriteCsvOperation implements BizOperation {
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
         // 获取数据源，参数名称从 source 改为 data
-        Object dataSource = bizOptNode.getParam(varTrans, "data");
+        Object dataSource = OptNodeParamUtil.getParam(bizOptNode, varTrans, "data");
         if (dataSource == null) {
             logger.error("Data source not found for parameter 'data'");
             return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
@@ -67,15 +68,15 @@ public class WriteCsvOperation implements BizOperation {
         // 转换为数据列表
         List<Map<String, Object>> dataList = DataSetOptUtil.objectToDataList(dataSource);
         // 生成文件名
-        String fileName = bizOptNode.getStringParam(varTrans, "fileName", null);
+        String fileName = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "fileName", null);
         if (StringUtils.isBlank(fileName)) {
             fileName = DatetimeOpt.convertDateToString(DatetimeOpt.currentUtilDate(), "yyyyMMdd_HHmm") + ".csv";
         } else if (!fileName.endsWith(".csv")) {
             fileName = fileName + ".csv";
         }
-        boolean firstRowAsHeader = bizOptNode.getBooleanParam(varTrans, "firstRowAsHeader", true);
-        String charset = bizOptNode.getStringParam(varTrans, "charset", "UTF-8");
-        List<String> headers = bizOptNode.getStringListParam(varTrans, "header");
+        boolean firstRowAsHeader = OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans, "firstRowAsHeader", true);
+        String charset = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "charset", "UTF-8");
+        List<String> headers = OptNodeParamUtil.getStringListParam(bizOptNode, varTrans, "header");
         try {
             // 创建 CSV 数据流，使用 bizOptNode.getCallParams() 传递配置参数
             ByteArrayOutputStream byteArrayOutputStream = new ByteArrayOutputStream();

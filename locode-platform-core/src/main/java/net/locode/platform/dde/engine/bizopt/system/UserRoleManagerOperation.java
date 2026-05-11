@@ -4,6 +4,7 @@ import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
@@ -61,8 +62,8 @@ public class UserRoleManagerOperation implements BizOperation {
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
-        String optType = bizOptNode.getStringParam(varTrans, "optType", "unknown");
-        JSONObject userRoleJson = bizOptNode.getJsonObjectParam(varTrans, "userRole");
+        String optType = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "optType", "unknown");
+        JSONObject userRoleJson = OptNodeParamUtil.getJsonObjectParam(bizOptNode, varTrans, "userRole");
         if(userRoleJson == null){
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                     messageSource.getMessage("error.701.field_is_blank", new Object[]{"userRole"}, dataOptContext.getLocale()));

@@ -4,13 +4,14 @@ import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.file.FileType;
 import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.FileDataSet;
 import net.locode.platform.dde.model.OptNode;
 import net.locode.platform.dde.utils.BizModelJSONTransform;
 import net.locode.platform.dde.utils.BizOptUtil;
-import net.locode.platform.file.service.FileInfoOpt;
+import net.locode.platform.file.service.FileManager;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
 import org.apache.commons.compress.archivers.zip.ZipArchiveEntry;
@@ -32,7 +33,7 @@ public class ZipUnzipOperation implements BizOperation {
     private static final Logger logger = LoggerFactory.getLogger(ZipUnzipOperation.class);
 
     @Autowired
-    private FileInfoOpt fileInfoOpt;
+    private FileManager fileManager;
 
     /**
      * type: zip
@@ -54,16 +55,16 @@ public class ZipUnzipOperation implements BizOperation {
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
         // zip / unzip
-        String optType = bizOptNode.getStringParam(varTrans, "optType", "zip");
+        String optType = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "optType", "zip");
         //暂时不支持 加密算法
         //String password = BuiltInOperation.getJsonFieldString(bizOptJson, "password", "");
         if("zip".equals(optType)){
-            List<FileDataSet> files = bizOptNode.getFileListParam(varTrans, fileInfoOpt, "fileData");
+            List<FileDataSet> files = OptNodeParamUtil.getFileListParam(bizOptNode, varTrans, fileManager, "fileData");
             if(files.isEmpty()){
                 throw new ObjectException(ObjectException.EMPTY_RESULT_EXCEPTION,
                         I18nSupport.getMessage("dde.604.file_data_fetch_failed", dataOptContext.getLocale()));
             }
-            String fileName = bizOptNode.getStringParam(varTrans, "fileName", null);
+            String fileName = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "fileName", null);
             if(StringUtils.isBlank(fileName)) {
                 fileName = DatetimeOpt.convertDateToString(DatetimeOpt.currentUtilDate(),"yyyyMMDD_HHmm") + ".zip";
             }
@@ -71,7 +72,7 @@ public class ZipUnzipOperation implements BizOperation {
             bizModel.putDataSet(bizOptNode.getId(), fileDataSet.getData());
             return BizOptUtil.createResponseSuccessData(1);
         } else { // unzip
-            FileDataSet zipDataset = bizOptNode.getFileParam(varTrans, fileInfoOpt, "fileData");
+            FileDataSet zipDataset = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileManager, "fileData");
             List<Map<String, Object>> filesData = unzipFileDatasetList(zipDataset);
             bizModel.putDataSet(bizOptNode.getId(), filesData);
             return BizOptUtil.createResponseSuccessData(filesData.size());

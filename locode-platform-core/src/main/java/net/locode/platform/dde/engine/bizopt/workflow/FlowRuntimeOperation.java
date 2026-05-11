@@ -3,6 +3,7 @@ package net.locode.platform.dde.engine.bizopt.workflow;
 
 import com.centit.support.algorithm.StringBaseOpt;
 import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
@@ -67,11 +68,11 @@ public class FlowRuntimeOperation implements BizOperation {
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
-        String setType = bizOptNode.getStringParam(varTrans, "setType", "byFlow");
+        String setType = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "setType", "byFlow");
         String flowInstId;
         String runToken;
         if ("byNode".equalsIgnoreCase(setType)) {
-            String nodeInstId = bizOptNode.getStringParam(varTrans, "nodeInstId", null);
+            String nodeInstId = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "nodeInstId", null);
             if (StringUtils.isBlank(nodeInstId)) {
                 return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                     messageSource.getMessage("error.701.field_is_blank",
@@ -85,7 +86,7 @@ public class FlowRuntimeOperation implements BizOperation {
             flowInstId = nodeInst.getFlowInstId();
             runToken = nodeInst.getRunToken();
         } else {
-            flowInstId = bizOptNode.getStringParam(varTrans, "flowInstId", null);
+            flowInstId = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "flowInstId", null);
             if (StringUtils.isBlank(flowInstId)) {
                 return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                     messageSource.getMessage("error.701.field_is_blank",
@@ -96,7 +97,7 @@ public class FlowRuntimeOperation implements BizOperation {
 
         int optCount = 0;
 
-        Map<String, Object> flowVariable = bizOptNode.getMapParam(varTrans, "flowVariable");
+        Map<String, Object> flowVariable = OptNodeParamUtil.getMapParam(bizOptNode, varTrans, "flowVariable");
         if (flowVariable != null) {
             for (Map.Entry<String, Object> entry : flowVariable.entrySet()) {
                 String varName = StringBaseOpt.objectToString(entry.getKey());
@@ -113,7 +114,7 @@ public class FlowRuntimeOperation implements BizOperation {
             }
         }
 
-        Map<String, Object> flowTeam = bizOptNode.getMapParam(varTrans, "flowTeam");
+        Map<String, Object> flowTeam = OptNodeParamUtil.getMapParam(bizOptNode, varTrans, "flowTeam");
         if (flowTeam != null) {
             for (Map.Entry<String, Object> entry : flowTeam.entrySet()) {
                 String roleCode = StringBaseOpt.objectToString(entry.getKey());
@@ -130,7 +131,7 @@ public class FlowRuntimeOperation implements BizOperation {
             }
         }
 
-        Map<String, Object> flowOrganize = bizOptNode.getMapParam(varTrans, "flowOrganize");
+        Map<String, Object> flowOrganize = OptNodeParamUtil.getMapParam(bizOptNode, varTrans, "flowOrganize");
         if (flowOrganize != null) {
             for (Map.Entry<String, Object> entry : flowOrganize.entrySet()) {
                 String roleCode = StringBaseOpt.objectToString(entry.getKey());

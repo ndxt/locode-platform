@@ -2,12 +2,13 @@ package net.locode.platform.dde.engine.bizopt.file;
 
 import com.centit.support.common.ObjectException;
 import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
 import net.locode.platform.dde.utils.BizModelJSONTransform;
 import net.locode.platform.dde.utils.BizOptUtil;
-import net.locode.platform.file.service.FileInfoOpt;
+import net.locode.platform.file.service.FileManager;
 import net.locode.platform.framework.common.ResponseData;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.MessageSource;
@@ -21,8 +22,8 @@ public class DeleteFileOperation implements BizOperation {
     //private static final Logger logger = LoggerFactory.getLogger(DeleteFileOperation.class);
 
     @Autowired
-    private FileInfoOpt fileInfoOpt;
-    
+    private FileManager fileManager;
+
     @Autowired
     private MessageSource messageSource;
 
@@ -40,7 +41,7 @@ public class DeleteFileOperation implements BizOperation {
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
-        List<String> files = bizOptNode.getStringListParam(varTrans, "fileId");
+        List<String> files = OptNodeParamUtil.getStringListParam(bizOptNode, varTrans, "fileId");
         if(files==null || files.isEmpty()){
             return BizOptUtil.createResponseData(0, 1,
                     ObjectException.DATA_NOT_FOUND_EXCEPTION,
@@ -48,7 +49,7 @@ public class DeleteFileOperation implements BizOperation {
         }
         String libraryId = dataOptContext.getOptApiInfo().getApplicationId();
         for(String fileId : files){
-            fileInfoOpt.deleteFile(libraryId, fileId);
+            fileManager.deleteFile(libraryId, fileId);
         }
         return BizOptUtil.createResponseSuccessData(files.size());
     }

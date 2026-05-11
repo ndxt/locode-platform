@@ -4,6 +4,7 @@ import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.json.JSONTransformer;
 import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
@@ -36,7 +37,7 @@ public class SerialNumberOperation implements BizOperation {
 
     @Autowired
     private OptFlowNoInfoManager optFlowNoInfoManager;
-    
+
     @Autowired
     private MessageSource messageSource;
 
@@ -61,24 +62,24 @@ public class SerialNumberOperation implements BizOperation {
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
 
-        String codeCode = bizOptNode.getStringParam(varTrans, "codeCode", null);
+        String codeCode = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "codeCode", null);
         if (StringUtils.isBlank(codeCode)) {
             return ResponseData.makeErrorMessage(
                 ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                 messageSource.getMessage("error.701.field_is_blank", new Object[]{"codeCode"}, dataOptContext.getLocale()));
         }
 
-        String optTye = bizOptNode.getStringParam(varTrans, "optTye", "new");
-        String baseDateType = bizOptNode.getStringParam(varTrans, "baseDateType", "Y");
-        String lshField = bizOptNode.getStringParam(varTrans, "lshField", "lsh");
+        String optTye = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "optTye", "new");
+        String baseDateType = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "baseDateType", "Y");
+        String lshField = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "lshField", "lsh");
 
-        String owner = bizOptNode.getStringParam(varTrans, "owner", "");
+        String owner = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "owner", "");
         String ownCode = owner + dataOptContext.getOptApiInfo().getApplicationId();
 
-        boolean isBaseDate = bizOptNode.getBooleanParam(varTrans, "isBaseDate", false);
+        boolean isBaseDate = OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans, "isBaseDate", false);
         Date codeBaseDate = null;
         if (isBaseDate) {
-            codeBaseDate = bizOptNode.getDateParam(varTrans, "codeBaseDate",  null);
+            codeBaseDate = OptNodeParamUtil.getDateParam(bizOptNode, varTrans, "codeBaseDate",  null);
         }
         if(codeBaseDate == null){
             codeBaseDate = DatetimeOpt.currentUtilDate();
@@ -110,7 +111,7 @@ public class SerialNumberOperation implements BizOperation {
         data.put("codeCode", codeCode);
         data.put("baseDate", codeBaseDate);
 
-        String template = bizOptNode.getStringParam(varTrans, "template", null);
+        String template = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "template", null);
         if (StringUtils.isNotBlank(template)) {
             Object calculated = JSONTransformer.transformer(template,  new BizModelJSONTransform(bizModel, data));
             if(calculated !=null){

@@ -7,6 +7,7 @@ import com.centit.support.database.utils.QueryAndNamedParams;
 import com.centit.support.database.utils.QueryAndParams;
 import com.centit.support.database.utils.QueryUtils;
 import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
@@ -51,14 +52,14 @@ public class RunSqlOperation implements BizOperation {
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
-        String databaseCode = bizOptNode.getStringParam(varTrans,"databaseId",  null);
-        String runSql = bizOptNode.getStringParam(varTrans, "runSql", null);
+        String databaseCode = OptNodeParamUtil.getStringParam(bizOptNode, varTrans,"databaseId",  null);
+        String runSql = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "runSql", null);
         if(StringUtils.isBlank(databaseCode) || StringUtils.isBlank(runSql)){
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                     messageSource.getMessage("error.701.field_is_blank", new String[]{"databaseId or runSql"}, dataOptContext.getLocale()));
         }
-        if(bizOptNode.getBooleanParam(varTrans, "isBatch", false)) {
-            JSONArray queryParams = bizOptNode.getArrayParam(varTrans, "runParams");
+        if(OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans, "isBatch", false)) {
+            JSONArray queryParams = OptNodeParamUtil.getArrayParam(bizOptNode, varTrans, "runParams");
             if(queryParams==null || queryParams.isEmpty()){
                 return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                         messageSource.getMessage("error.701.field_is_blank", new String[]{"runParams"}, dataOptContext.getLocale()));
@@ -71,8 +72,8 @@ public class RunSqlOperation implements BizOperation {
             bizModel.putDataSet(bizOptNode.getId(), runSql);
             return BizOptUtil.createResponseSuccessData(count);
         } else {
-            Map<String, Object> queryParams = bizOptNode.getMapParam(varTrans, "runParams");
-            if (bizOptNode.getBooleanParam(varTrans, "isAppendRequestParams", false)) {
+            Map<String, Object> queryParams = OptNodeParamUtil.getMapParam(bizOptNode, varTrans, "runParams");
+            if (OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans, "isAppendRequestParams", false)) {
                 Object requestParams = bizModel.getStackData(ConstantValue.REQUEST_PARAMS_TAG);
                 queryParams = CollectionsOpt.unionTwoMap(queryParams, CollectionsOpt.objectToMap(requestParams));
             }

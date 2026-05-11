@@ -3,6 +3,7 @@ package net.locode.platform.dde.engine.bizopt.logic;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.GeneralAlgorithm;
 import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
@@ -46,9 +47,9 @@ public class ObjectCompareOperation implements BizOperation {
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
         //原始数据
-        Object oldDataSet = bizOptNode.getParam(varTrans, "data");
+        Object oldDataSet = OptNodeParamUtil.getParam(bizOptNode, varTrans, "data");
         //新数据
-        Object newDataSet = bizOptNode.getParam(varTrans, "data2");
+        Object newDataSet = OptNodeParamUtil.getParam(bizOptNode, varTrans, "data2");
 
         if(oldDataSet==null || newDataSet==null || DataSetOptUtil.fetchDataSize(oldDataSet) != 1
                 || DataSetOptUtil.fetchDataSize(newDataSet) !=1 ){

@@ -6,6 +6,7 @@ import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.NumberBaseOpt;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
@@ -87,7 +88,7 @@ public class TaskManagerOperation implements BizOperation {
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
-        String taskType = bizOptNode.getStringParam(varTrans, "taskType", null);
+        String taskType = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "taskType", null);
         if (StringUtils.isBlank(taskType)) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                 messageSource.getMessage("error.701.field_is_blank",
@@ -107,8 +108,8 @@ public class TaskManagerOperation implements BizOperation {
 
     private ResponseData handleMoveTask(OptNode bizOptNode, BizModelJSONTransform varTrans,
                                         DataOptContext dataOptContext) {
-        String fromUserCode = bizOptNode.getStringParam(varTrans, "fromUserCode", null);
-        String toUserCode = bizOptNode.getStringParam(varTrans, "toUserCode", null);
+        String fromUserCode = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "fromUserCode", null);
+        String toUserCode = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "toUserCode", null);
         if (StringUtils.isBlank(fromUserCode) || StringUtils.isBlank(toUserCode)) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                 messageSource.getMessage("error.701.field_is_blank",
@@ -122,13 +123,13 @@ public class TaskManagerOperation implements BizOperation {
                     new Object[]{"currentUser"}, dataOptContext.getLocale()));
         }
 
-        boolean isAllApp = bizOptNode.getBooleanParam(varTrans, "isAllApp", false);
-        String unitCode = bizOptNode.getStringParam(varTrans, "unitCode", null);
-        String flowCode = bizOptNode.getStringParam(varTrans, "flowCode", null);
-        String flowOptId = bizOptNode.getStringParam(varTrans, "flowOptId", null);
-        String flowOptTag = bizOptNode.getStringParam(varTrans, "flowOptTag", null);
-        String flowInstId = bizOptNode.getStringParam(varTrans, "flowInstId", null);
-        String applicationId = bizOptNode.getStringParam(varTrans, "applicationId",
+        boolean isAllApp = OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans, "isAllApp", false);
+        String unitCode = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "unitCode", null);
+        String flowCode = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "flowCode", null);
+        String flowOptId = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "flowOptId", null);
+        String flowOptTag = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "flowOptTag", null);
+        String flowInstId = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "flowInstId", null);
+        String applicationId = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "applicationId",
             dataOptContext.getOptApiInfo().getApplicationId());
         String topUnit = dataOptContext.fetchTopUnit();
         if (StringUtils.isBlank(topUnit)) {
@@ -185,8 +186,8 @@ public class TaskManagerOperation implements BizOperation {
 
     private ResponseData handleCreateRelegate(OptNode bizOptNode, BizModelJSONTransform varTrans,
                                               DataOptContext dataOptContext) {
-        String grantor = bizOptNode.getStringParam(varTrans, "grantor", null);
-        String grantee = bizOptNode.getStringParam(varTrans, "grantee", null);
+        String grantor = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "grantor", null);
+        String grantee = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "grantee", null);
         if (StringUtils.isBlank(grantor) || StringUtils.isBlank(grantee)) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                 messageSource.getMessage("error.701.field_is_blank",
@@ -196,14 +197,14 @@ public class TaskManagerOperation implements BizOperation {
         RoleRelegate roleRelegate = new RoleRelegate();
         roleRelegate.setGrantor(grantor);
         roleRelegate.setGrantee(grantee);
-        Date expireTime = DatetimeOpt.castObjectToDate(bizOptNode.getParam(varTrans, "expireTime"));
+        Date expireTime = DatetimeOpt.castObjectToDate(OptNodeParamUtil.getParam(bizOptNode, varTrans, "expireTime"));
         if (expireTime != null) {
             roleRelegate.setExpireTime(expireTime);
         }
-        roleRelegate.setUnitCode(bizOptNode.getStringParam(varTrans, "unitCode", null));
-        roleRelegate.setRoleType(bizOptNode.getStringParam(varTrans, "roleType", null));
-        roleRelegate.setRoleCode(bizOptNode.getStringParam(varTrans, "roleCode", null));
-        roleRelegate.setGrantDesc(bizOptNode.getStringParam(varTrans, "grantDesc", null));
+        roleRelegate.setUnitCode(OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "unitCode", null));
+        roleRelegate.setRoleType(OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "roleType", null));
+        roleRelegate.setRoleCode(OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "roleCode", null));
+        roleRelegate.setGrantDesc(OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "grantDesc", null));
         roleRelegate.setRelegateStatus("T");
         String topUnit = dataOptContext.fetchTopUnit();
         if (StringUtils.isBlank(topUnit)) {
@@ -211,7 +212,7 @@ public class TaskManagerOperation implements BizOperation {
         }
         roleRelegate.setTopUnit(topUnit);
         roleRelegate.setApplicationId(dataOptContext.getOptApiInfo().getApplicationId());
-        String moduleId = bizOptNode.getStringParam(varTrans, "moduleId", dataOptContext.getOptApiInfo().getModuleId());
+        String moduleId = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "moduleId", dataOptContext.getOptApiInfo().getModuleId());
         roleRelegate.setModuleId(moduleId);
         flowTaskManager.saveRelegate(roleRelegate);
         return BizOptUtil.createResponseSuccessData(1);
@@ -220,7 +221,7 @@ public class TaskManagerOperation implements BizOperation {
     private ResponseData handleListRelegate(BizModel bizModel, OptNode bizOptNode,
                                             BizModelJSONTransform varTrans, DataOptContext dataOptContext,
                                             boolean isGrantee) {
-        Map<String, Object> filterMap = bizOptNode.getMapParam(varTrans, "queryParams");
+        Map<String, Object> filterMap = OptNodeParamUtil.getMapParam(bizOptNode, varTrans, "queryParams");
         if (filterMap == null) {
             filterMap = new HashMap<>();
         }
@@ -230,7 +231,7 @@ public class TaskManagerOperation implements BizOperation {
         }
         filterMap.putIfAbsent("topUnit", topUnit);
         if (isGrantee) {
-            String grantee = bizOptNode.getStringParam(varTrans, "grantee", null);
+            String grantee = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "grantee", null);
             if (StringUtils.isBlank(grantee)) {
                 return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                     messageSource.getMessage("error.701.field_is_blank",
@@ -238,7 +239,7 @@ public class TaskManagerOperation implements BizOperation {
             }
             filterMap.put("grantee", grantee);
         } else {
-            String grantor = bizOptNode.getStringParam(varTrans, "grantor", null);
+            String grantor = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "grantor", null);
             if (StringUtils.isBlank(grantor)) {
                 return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                     messageSource.getMessage("error.701.field_is_blank",
@@ -256,14 +257,14 @@ public class TaskManagerOperation implements BizOperation {
 
     private ResponseData handleDeleteRelegate(OptNode bizOptNode, BizModelJSONTransform varTrans,
                                               DataOptContext dataOptContext) {
-        String relegateId = bizOptNode.getStringParam(varTrans, "relegateId", null);
+        String relegateId = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "relegateId", null);
         if (StringUtils.isNotBlank(relegateId)) {
             flowTaskManager.deleteRoleRelegate(relegateId);
             return BizOptUtil.createResponseSuccessData(1);
         }
 
-        String grantor = bizOptNode.getStringParam(varTrans, "grantor", null);
-        String grantee = bizOptNode.getStringParam(varTrans, "grantee", null);
+        String grantor = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "grantor", null);
+        String grantee = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "grantee", null);
         if (StringUtils.isBlank(grantor) || StringUtils.isBlank(grantee)) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                 messageSource.getMessage("error.701.field_is_blank",

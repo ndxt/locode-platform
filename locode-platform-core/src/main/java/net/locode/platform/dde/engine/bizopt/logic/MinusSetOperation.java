@@ -3,6 +3,7 @@ package net.locode.platform.dde.engine.bizopt.logic;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
@@ -37,13 +38,13 @@ public class MinusSetOperation implements BizOperation {
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
-        Map<String, String> primaryKeyMap = bizOptNode.getStringMapParam(varTrans, "primaryKeyMap");
+        Map<String, String> primaryKeyMap = OptNodeParamUtil.getStringMapParam(bizOptNode, varTrans, "primaryKeyMap");
         if(primaryKeyMap == null || primaryKeyMap.isEmpty()){
             throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT,
                     I18nSupport.getMessage("dde.614.pk_field_mapping_required", dataOptContext.getLocale()));
         }
-        Object dataSet = bizOptNode.getParam(varTrans, "data");
-        Object dataSet2 = bizOptNode.getParam(varTrans, "data2");
+        Object dataSet = OptNodeParamUtil.getParam(bizOptNode, varTrans, "data");
+        Object dataSet2 = OptNodeParamUtil.getParam(bizOptNode, varTrans, "data2");
         Object destDs = minusTwoDataSet(dataSet, dataSet2, primaryKeyMap.entrySet());
         if (destDs != null) {
             bizModel.putDataSet(bizOptNode.getId(), destDs);

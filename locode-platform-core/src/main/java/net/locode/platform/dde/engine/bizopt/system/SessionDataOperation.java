@@ -4,6 +4,7 @@ import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.ObjectException;
 import jakarta.servlet.http.HttpServletRequest;
 import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
@@ -69,7 +70,7 @@ public class SessionDataOperation implements BizOperation {
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
 
-        String sessionDataType = bizOptNode.getStringParam(varTrans, "optType", "sessionData");
+        String sessionDataType = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "optType", "sessionData");
         HttpServletRequest request = getCurrentRequest();
         if(request == null && !sessionDataType.equals("sessionData")){
             logger.warn("Cannot perform session operation without HTTP request");
@@ -109,7 +110,7 @@ public class SessionDataOperation implements BizOperation {
 
     private ResponseData handleLogin(OptNode bizOptNode, BizModelJSONTransform varTrans,
                                      HttpServletRequest request, DataOptContext dataOptContext) {
-        String userId = bizOptNode.getStringParam(varTrans, "userId", null);
+        String userId = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "userId", null);
         if (StringUtils.isBlank(userId)) {
             return ResponseData.makeErrorMessage(
                 ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
@@ -140,7 +141,7 @@ public class SessionDataOperation implements BizOperation {
     private ResponseData handleSessionData(BizModel bizModel, OptNode bizOptNode,
                                            BizModelJSONTransform varTrans,
                                            HttpServletRequest request, DataOptContext dataOptContext) {
-        JSONObject sessionJson = bizOptNode.getJsonObjectParam(varTrans, "sessionData");
+        JSONObject sessionJson = OptNodeParamUtil.getJsonObjectParam(bizOptNode, varTrans, "sessionData");
         if (sessionJson == null) {
             return ResponseData.makeErrorMessage(
                 ResponseData.ERROR_FIELD_INPUT_NOT_VALID,

@@ -8,6 +8,7 @@ import com.centit.support.security.SM2Util;
 import com.centit.support.security.SM4Util;
 import com.centit.support.security.SecurityOptUtils;
 import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
@@ -57,18 +58,18 @@ public class EncryptOperation  implements BizOperation {
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
-        Object cipherData = bizOptNode.getParam(varTrans, "data");
+        Object cipherData = OptNodeParamUtil.getParam(bizOptNode, varTrans, "data");
         if (cipherData == null){
             return BizOptUtil.createResponseData(0, 1,
                     ObjectException.DATA_NOT_FOUND_EXCEPTION,
                     messageSource.getMessage("dde.604.data_source_not_found", null, dataOptContext.getLocale()));
         }
         //AES / SM4 / AES_CBC (CBC)  / SM4(EBC) / SM4_CBC(CBC)
-        String algorithm = bizOptNode.getStringParam(varTrans, "algorithm", "AES");
-        String password = bizOptNode.getStringParam(varTrans, "password", "");
-        String encryptObject = bizOptNode.getStringParam(varTrans, "encryptObject", "data");
+        String algorithm = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "algorithm", "AES");
+        String password = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "password", "");
+        String encryptObject = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "encryptObject", "data");
         // raw hex base64
-        String encodeType = bizOptNode.getStringParam(varTrans, "encodeType", "raw");
+        String encodeType = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "encodeType", "raw");
         //解密数据 cipherData ，数据 data
         if("data".equals(encryptObject)) {
             byte[] cipherText = encryptData(JSON.toJSONString(cipherData).getBytes(StandardCharsets.UTF_8), algorithm, password);
@@ -80,8 +81,8 @@ public class EncryptOperation  implements BizOperation {
                 plainField = ConstantValue.FILE_CONTENT;
                 cipherField = ConstantValue.FILE_CONTENT; //文件密文字段
             } else {
-                plainField = bizOptNode.getStringParam(varTrans, "plainField", "");
-                cipherField = bizOptNode.getStringParam(varTrans, "cipherField", "");
+                plainField = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "plainField", "");
+                cipherField = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "cipherField", "");
             }
             if (StringUtils.isBlank(plainField) || StringUtils.isBlank(cipherField)) {
                 return BizOptUtil.createResponseData(0, 1,

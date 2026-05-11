@@ -7,13 +7,14 @@ import com.centit.support.common.ObjectException;
 import com.centit.support.compiler.VariableFormula;
 import com.centit.support.xml.XMLSchemaValidationUtil;
 import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.FileDataSet;
 import net.locode.platform.dde.model.OptNode;
 import net.locode.platform.dde.utils.BizModelJSONTransform;
 import net.locode.platform.dde.utils.BizOptUtil;
-import net.locode.platform.file.service.FileInfoOpt;
+import net.locode.platform.file.service.FileManager;
 import net.locode.platform.framework.common.HttpReceiveJSON;
 import net.locode.platform.framework.common.ResponseData;
 import org.slf4j.Logger;
@@ -44,8 +45,8 @@ public class CheckFileOperation implements BizOperation {
     private static final Logger logger = LoggerFactory.getLogger(CheckFileOperation.class);
 
     @Autowired
-    private FileInfoOpt fileInfoOpt;
-    
+    private FileManager fileManager;
+
     @Autowired
     private MessageSource messageSource;
 
@@ -66,12 +67,12 @@ public class CheckFileOperation implements BizOperation {
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
 
-        FileDataSet fileDataSet = bizOptNode.getFileParam(varTrans, fileInfoOpt, "file");
+        FileDataSet fileDataSet = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileManager, "file");
         if (fileDataSet == null) {
             return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
                     messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"file"}, dataOptContext.getLocale()));
         }
-        String checkType = bizOptNode.getStringParam(varTrans, "checkType", "fileSize");
+        String checkType = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "checkType", "fileSize");
         ResponseData responseData = null;
         try {
             switch (checkType) {
@@ -108,7 +109,7 @@ public class CheckFileOperation implements BizOperation {
 
     private ResponseData checkFileSize(OptNode bizOptNode, BizModelJSONTransform varTrans,
                                          FileDataSet fileDataSet, DataOptContext dataOptContext) {
-        String fileSizeExpr = bizOptNode.getStringParam(varTrans, "ruleExpr", null);
+        String fileSizeExpr = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "ruleExpr", null);
         if (fileSizeExpr == null) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                     "ruleExpr parameter is required for fileSize");
@@ -135,7 +136,7 @@ public class CheckFileOperation implements BizOperation {
 
     private ResponseData checkXMLSchema(OptNode bizOptNode, BizModelJSONTransform varTrans,
                                         FileDataSet fileDataSet, DataOptContext dataOptContext) {
-        FileDataSet schemaFile = bizOptNode.getFileParam(varTrans,  fileInfoOpt, "schemaFile");
+        FileDataSet schemaFile = OptNodeParamUtil.getFileParam(bizOptNode, varTrans,  fileManager, "schemaFile");
         if (schemaFile == null) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                     messageSource.getMessage("error.701.field_is_blank", new String[]{"schemaFileId"}, dataOptContext.getLocale()));
@@ -160,7 +161,7 @@ public class CheckFileOperation implements BizOperation {
 
     private ResponseData checkImageSize(OptNode bizOptNode, BizModelJSONTransform varTrans,
                                          FileDataSet fileDataSet, DataOptContext dataOptContext) {
-        String imageSizeExpr = bizOptNode.getStringParam(varTrans, "ruleExpr", null);
+        String imageSizeExpr = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "ruleExpr", null);
         if (imageSizeExpr == null) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                     "ruleExpr parameter is required for imageSize");

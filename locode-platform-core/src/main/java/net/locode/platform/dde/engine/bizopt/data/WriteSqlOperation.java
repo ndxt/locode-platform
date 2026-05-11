@@ -13,6 +13,7 @@ import com.centit.support.database.utils.QueryLogUtils;
 import com.centit.support.database.utils.QueryUtils;
 import net.locode.platform.dde.engine.BizOperation;
 import net.locode.platform.dde.engine.bizopt.logic.MapDataOperation;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
@@ -89,7 +90,7 @@ public class WriteSqlOperation implements BizOperation {
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
-        String tableId = bizOptNode.getStringParam(varTrans, "tableId", null);
+        String tableId = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "tableId", null);
         MetaTable tableInfo = metaDataCache.getTableInfoWithRelations(tableId);
         if (tableInfo == null) {
             return BizOptUtil.createResponseData(0, 1,
@@ -102,13 +103,13 @@ public class WriteSqlOperation implements BizOperation {
                     ObjectException.DATA_NOT_FOUND_EXCEPTION,
                     messageSource.getMessage("dde.604.database_not_found", new String[]{tableInfo.getServiceId()}, dataOptContext.getLocale()));
         }
-        Object writeData = bizOptNode.getParam(varTrans, "data");
+        Object writeData = OptNodeParamUtil.getParam(bizOptNode, varTrans, "data");
         if (writeData == null) {
             return BizOptUtil.createResponseData(0, 1,
                     ObjectException.DATA_NOT_FOUND_EXCEPTION,
                     messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"data"}, dataOptContext.getLocale()));
         }
-        Map<String, String> fieldMap = bizOptNode.getStringMapParam(varTrans, "fieldMap");
+        Map<String, String> fieldMap = OptNodeParamUtil.getStringMapParam(bizOptNode, varTrans, "fieldMap");
         if (fieldMap == null || fieldMap.isEmpty()) {
             return BizOptUtil.createResponseData(0, 1,
                     ObjectException.PARAMETER_NOT_CORRECT,
@@ -116,8 +117,8 @@ public class WriteSqlOperation implements BizOperation {
         }
 
         List<Map<String, Object>> optData = DataSetOptUtil.objectToDataList(writeData);
-        String writeType = bizOptNode.getStringParam(varTrans, "writeType", "merge");
-        boolean saveAsWhole = bizOptNode.getBooleanParam(varTrans, "saveAsWhole", false);
+        String writeType = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "writeType", "merge");
+        boolean saveAsWhole = OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans, "saveAsWhole", false);
         int dataSize = DataSetOptUtil.fetchDataSize(optData);
         if("insert".equals(writeType)){
             if(saveAsWhole){
@@ -301,8 +302,8 @@ public class WriteSqlOperation implements BizOperation {
     private static LeftRightPair<Integer, String> insertObjectOneByOne(final BizModelJSONTransform varTrans, final OptNode bizOptNode,
                                                                        final DataService databaseInfo, final MetaTable tableInfo,
                                                                        final List<Map<String, Object>> objects, final Map<String, String> fieldMap) throws SQLException {
-        String resultMsgTag = bizOptNode.getStringParam(varTrans, "resultMsgTag", WRITER_RESULT_MSG_TAG);
-        String resultTag = bizOptNode.getStringParam(varTrans,"resultTag", WRITER_RESULT_TAG);
+        String resultMsgTag = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "resultMsgTag", WRITER_RESULT_MSG_TAG);
+        String resultTag = OptNodeParamUtil.getStringParam(bizOptNode, varTrans,"resultTag", WRITER_RESULT_TAG);
         String insertSql = GeneralJsonObjectDao.buildInsertSql(tableInfo, fieldMap.keySet());
         Connection connection = AbstractSourceConnectThreadHolder.fetchConnect(databaseInfo);
         LeftRightPair<String, List<String>> sqlPair = QueryUtils.transNamedParamSqlToParamSql(insertSql);
@@ -389,8 +390,8 @@ public class WriteSqlOperation implements BizOperation {
         sql = GeneralJsonObjectDao.buildInsertSql(tableInfo, fieldMap.keySet());
         LeftRightPair<String, List<String>> insertSqlPair = QueryUtils.transNamedParamSqlToParamSql(sql);
 
-        String resultMsgTag = bizOptNode.getStringParam(varTrans, "resultMsgTag", WRITER_RESULT_MSG_TAG);
-        String resultTag = bizOptNode.getStringParam(varTrans,"resultTag", WRITER_RESULT_TAG);
+        String resultMsgTag = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "resultMsgTag", WRITER_RESULT_MSG_TAG);
+        String resultTag = OptNodeParamUtil.getStringParam(bizOptNode, varTrans,"resultTag", WRITER_RESULT_TAG);
         Connection connection = AbstractSourceConnectThreadHolder.fetchConnect(databaseInfo);
         StringBuilder operateMessage = new StringBuilder(); //保存operateMessage
         int savedCount = 0;
@@ -531,8 +532,8 @@ public class WriteSqlOperation implements BizOperation {
         String sql = GeneralJsonObjectDao.buildUpdateSql(tableInfo, fieldMap.keySet()) +
                 " where " + GeneralJsonObjectDao.buildFilterSqlByPkUseColumnName(tableInfo, null);
         LeftRightPair<String, List<String>> updateSqlPair = QueryUtils.transNamedParamSqlToParamSql(sql);
-        String resultMsgTag = bizOptNode.getStringParam(varTrans, "resultMsgTag", WRITER_RESULT_MSG_TAG);
-        String resultTag = bizOptNode.getStringParam(varTrans,"resultTag", WRITER_RESULT_TAG);
+        String resultMsgTag = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "resultMsgTag", WRITER_RESULT_MSG_TAG);
+        String resultTag = OptNodeParamUtil.getStringParam(bizOptNode, varTrans,"resultTag", WRITER_RESULT_TAG);
         Connection connection = AbstractSourceConnectThreadHolder.fetchConnect(databaseInfo);
         StringBuilder operateMessage = new StringBuilder(); //保存operateMessage
         int savedCount = 0;

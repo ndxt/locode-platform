@@ -3,6 +3,7 @@ package net.locode.platform.dde.engine.bizopt.system;
 import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.UuidOpt;
 import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
@@ -62,21 +63,21 @@ public class NotificationOperation implements BizOperation { //notify
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
 
-        String sendType = bizOptNode.getStringParam(varTrans, "sendType", NotificationCenter.SEND_TYPE_INNER);
-        String userType = bizOptNode.getStringParam(varTrans, "userType", "system");
-        String subject = bizOptNode.getStringParam(varTrans, "subject", null);
+        String sendType = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "sendType", NotificationCenter.SEND_TYPE_INNER);
+        String userType = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "userType", "system");
+        String subject = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "subject", null);
         if (StringUtils.isBlank(subject)) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                     messageSource.getMessage("error.701.field_is_blank", new Object[]{"subject"}, dataOptContext.getLocale()));
         }
 
-        String content = bizOptNode.getStringParam(varTrans, "content", null);
+        String content = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "content", null);
         if (StringUtils.isBlank(content)) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                     messageSource.getMessage("error.701.field_is_blank", new Object[]{"content"}, dataOptContext.getLocale()));
         }
 
-        String msgType = bizOptNode.getStringParam(varTrans, "msgType", NoticeMessage.defaultMsgType);
+        String msgType = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "msgType", NoticeMessage.defaultMsgType);
         String topUnit = dataOptContext.fetchTopUnit();
         String sender = dataOptContext.getCurrentUserCode();
         NoticeMessage message = NoticeMessage.create()
@@ -87,14 +88,14 @@ public class NotificationOperation implements BizOperation { //notify
                 .module(dataOptContext.getOptApiInfo().getModuleId())
                 .application(dataOptContext.getOptApiInfo().getApplicationId())
                 .method(dataOptContext.getOptApiInfo().getOptApiId())
-                .tag(bizOptNode.getStringParam(varTrans, "optTag", null))
-                .extParams(bizOptNode.getStringParam(varTrans, "extraParams", null));
+                .tag(OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "optTag", null))
+                .extParams(OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "extraParams", null));
 
         SystemNotice notify = createSystemNotify(sender,  message);
         int successed = 0, errorCount = 0;
         StringBuilder errorMsg = new StringBuilder();
         if ("system".equals(userType)) {
-            List<String> receivers = bizOptNode.getStringListParam(varTrans, "receivers");
+            List<String> receivers = OptNodeParamUtil.getStringListParam(bizOptNode, varTrans, "receivers");
             if (receivers == null || receivers.isEmpty()) {
                 return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                         messageSource.getMessage("error.701.field_is_blank", new Object[]{"receivers"}, dataOptContext.getLocale()));

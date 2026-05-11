@@ -5,6 +5,7 @@ import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.database.jsonmaptable.GeneralJsonObjectDao;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
@@ -72,7 +73,7 @@ public class TaskListOperation implements BizOperation {
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
-        Map<String, Object> queryParams = bizOptNode.getMapParam(varTrans, "queryParams");
+        Map<String, Object> queryParams = OptNodeParamUtil.getMapParam(bizOptNode, varTrans, "queryParams");
         applySortParams(bizOptNode, varTrans, queryParams);
         PageDesc pageDesc = buildPageDesc(varTrans, bizOptNode);
 
@@ -84,13 +85,13 @@ public class TaskListOperation implements BizOperation {
             queryParams.put("topUnit", topUnit);
         }
 
-        String taskType = bizOptNode.getStringParam(varTrans, "taskType", null);
+        String taskType = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "taskType", null);
         if (StringUtils.isBlank(taskType)) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                 messageSource.getMessage("error.701.field_is_blank", new Object[]{"taskType"},
                     dataOptContext.getLocale()));
         }
-        boolean isReturnPageInfo = bizOptNode.getBooleanParam(varTrans, "isReturnPageInfo", false);
+        boolean isReturnPageInfo = OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans, "isReturnPageInfo", false);
 
         return switch (taskType) {
             case "static" -> handleTaskQuery(bizModel, bizOptNode, topUnit,
@@ -155,17 +156,17 @@ public class TaskListOperation implements BizOperation {
     }
 
     private void applySortParams(OptNode bizOptNode, BizModelJSONTransform varTrans, Map<String, Object> queryParams) {
-        String sortField = bizOptNode.getStringParam(varTrans, GeneralJsonObjectDao.TABLE_SORT_FIELD, null);
+        String sortField = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, GeneralJsonObjectDao.TABLE_SORT_FIELD, null);
         if (StringUtils.isBlank(sortField)) {
-            sortField = bizOptNode.getStringParam(varTrans, "sortField", null);
+            sortField = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "sortField", null);
         }
         if (StringUtils.isNotBlank(sortField)) {
             queryParams.put(GeneralJsonObjectDao.TABLE_SORT_FIELD, sortField);
         }
 
-        String sortOrder = bizOptNode.getStringParam(varTrans, GeneralJsonObjectDao.TABLE_SORT_ORDER, null);
+        String sortOrder = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, GeneralJsonObjectDao.TABLE_SORT_ORDER, null);
         if (StringUtils.isBlank(sortOrder)) {
-            sortOrder = bizOptNode.getStringParam(varTrans, "sortOrder", null);
+            sortOrder = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "sortOrder", null);
         }
         if (StringUtils.isNotBlank(sortOrder)) {
             queryParams.put(GeneralJsonObjectDao.TABLE_SORT_ORDER, sortOrder);
@@ -174,8 +175,8 @@ public class TaskListOperation implements BizOperation {
 
     private PageDesc buildPageDesc(BizModelJSONTransform varTrans, OptNode bizOptNode) {
         PageDesc pageDesc = new PageDesc();
-        Number pageNo = bizOptNode.getNumberParam(varTrans, "pageNo", 1);
-        Number pageSize = bizOptNode.getNumberParam(varTrans, "pageSize", 20);
+        Number pageNo = OptNodeParamUtil.getNumberParam(bizOptNode, varTrans, "pageNo", 1);
+        Number pageSize = OptNodeParamUtil.getNumberParam(bizOptNode, varTrans, "pageSize", 20);
         pageDesc.setPageNo(pageNo.intValue());
         pageDesc.setPageSize(pageSize.intValue());
         return pageDesc;

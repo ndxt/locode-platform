@@ -5,13 +5,14 @@ import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.security.SM2Util;
 import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.FileDataSet;
 import net.locode.platform.dde.model.OptNode;
 import net.locode.platform.dde.utils.BizModelJSONTransform;
 import net.locode.platform.dde.utils.BizOptUtil;
-import net.locode.platform.file.service.FileInfoOpt;
+import net.locode.platform.file.service.FileManager;
 import net.locode.platform.framework.common.ResponseData;
 import org.apache.commons.codec.binary.Base64;
 import org.apache.commons.lang3.StringUtils;
@@ -26,8 +27,8 @@ import java.io.InputStream;
 public class SignatureVerifyOperation  implements BizOperation {
 
     @Autowired
-    private FileInfoOpt fileInfoOpt;
-    
+    private FileManager fileManager;
+
     @Autowired
     private MessageSource messageSource;
 
@@ -55,10 +56,10 @@ public class SignatureVerifyOperation  implements BizOperation {
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         //SM2_WITH_SM3
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
-        String dataType = bizOptNode.getStringParam(varTrans, "dataType", "data");
+        String dataType = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "dataType", "data");
         Object dataSet;
         if ("file".equalsIgnoreCase(dataType)) {
-            FileDataSet fileDataSet = bizOptNode.getFileParam(varTrans, fileInfoOpt, "file");
+            FileDataSet fileDataSet = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileManager, "file");
             try (InputStream inputStream = fileDataSet.getFileInputStream()) {
                 if (inputStream != null) {
                     byte[] bytes = com.centit.support.file.FileIOOpt.readBytesFromInputStream(inputStream);
@@ -68,25 +69,25 @@ public class SignatureVerifyOperation  implements BizOperation {
                 }
             }
         } else {
-            dataSet = bizOptNode.getParam(varTrans, "data");
+            dataSet = OptNodeParamUtil.getParam(bizOptNode, varTrans, "data");
         }
         if (dataSet == null) {
             return BizOptUtil.createResponseData(0, 1,
                     ObjectException.DATA_NOT_FOUND_EXCEPTION,
                     messageSource.getMessage("dde.604.data_source_not_found", null, dataOptContext.getLocale()));
         }
-        String password = bizOptNode.getStringParam(varTrans, "password", "");
+        String password = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "password", "");
         if(StringUtils.isBlank(password)){
             return BizOptUtil.createResponseData(0, 1,
                     ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                     messageSource.getMessage("error.701.field_is_blank", new String[]{"password"}, dataOptContext.getLocale()));
         }
-        String encodeType = bizOptNode.getStringParam(varTrans, "encodeType", "HEX").toUpperCase();
-        String optType = bizOptNode.getStringParam(varTrans, "optType", "sign");
+        String encodeType = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "encodeType", "HEX").toUpperCase();
+        String optType = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "optType", "sign");
         //SM2_WITH_SM3
-        // String signatureType = bizOptNode.getStringParam(varTrans, "signatureType", "SM2_WITH_SM3");
+        // String signatureType = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "signatureType", "SM2_WITH_SM3");
         if("verify".equalsIgnoreCase(optType)){
-            Object signatureValue = bizOptNode.getStringParam(varTrans, "signatureValue", "");
+            Object signatureValue = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "signatureValue", "");
             if(signatureValue == null){
                 return BizOptUtil.createResponseData(0, 1,
                         ResponseData.ERROR_FIELD_INPUT_NOT_VALID,

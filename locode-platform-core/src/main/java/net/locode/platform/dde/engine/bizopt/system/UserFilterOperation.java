@@ -2,6 +2,7 @@ package net.locode.platform.dde.engine.bizopt.system;
 
 import com.alibaba.fastjson2.JSON;
 import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
@@ -77,16 +78,16 @@ public class UserFilterOperation implements BizOperation {
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
         String topUnit = dataOptContext.fetchTopUnit();
-        String filterType = bizOptNode.getStringParam(varTrans, "filterType", "express");
+        String filterType = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "filterType", "express");
         List<UserInfo> userList = null;
         if ("properties".equals(filterType)) {
-            Map<String, Object> propertyFilter = bizOptNode.getMapParam(varTrans, "propertyFilter");
+            Map<String, Object> propertyFilter = OptNodeParamUtil.getMapParam(bizOptNode, varTrans, "propertyFilter");
             propertyFilter.put("topUnit", topUnit);
             userList = userInfoManager.listUsersByProperties(propertyFilter);
         } else if(StringUtils.equalsAny(filterType, "express", "roleFormula")){
             String userFilter = null;
             if("roleFormula".equals(filterType)){
-                String formulaCode = bizOptNode.getStringParam(varTrans, "formulaCode", null);
+                String formulaCode = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "formulaCode", null);
                 if(StringUtils.isBlank(formulaCode)){
                     RoleFormula flowRole =foleFormulaDao.getFormulaByCode(topUnit, formulaCode);
                     if(flowRole!=null){
@@ -94,7 +95,7 @@ public class UserFilterOperation implements BizOperation {
                     }
                 }
             } else {
-                userFilter = bizOptNode.getStringParam(varTrans, "userFilter", null);
+                userFilter = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "userFilter", null);
             }
             if (StringUtils.isBlank(userFilter)) {
                 logger.error("User filter expression is required");
@@ -102,7 +103,7 @@ public class UserFilterOperation implements BizOperation {
                         messageSource.getMessage("error.701.field_is_blank", new Object[]{"userFilter"}, dataOptContext.getLocale()));
             }
 
-            Map<String, Object> calcParams = bizOptNode.getMapParam(varTrans, "calcParams");
+            Map<String, Object> calcParams = OptNodeParamUtil.getMapParam(bizOptNode, varTrans, "calcParams");
             Set<String> userCodes = SysUserFilterEngine.calcSystemOperators(
                     StringEscapeUtils.unescapeHtml4(userFilter),
                     topUnit,

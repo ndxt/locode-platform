@@ -4,6 +4,7 @@ import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONArray;
 import com.centit.support.algorithm.CollectionsOpt;
 import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
@@ -82,14 +83,14 @@ public class UnitFilterOperation implements BizOperation {
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
-        boolean isIncludeSubUnits = bizOptNode.getBooleanParam(varTrans, "includeSubUnits", false);
-        boolean isIncludeUsers = bizOptNode.getBooleanParam(varTrans, "includeUsers", false);
-        boolean isAsTree = bizOptNode.getBooleanParam(varTrans, "asTree", false);
+        boolean isIncludeSubUnits = OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans, "includeSubUnits", false);
+        boolean isIncludeUsers = OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans, "includeUsers", false);
+        boolean isAsTree = OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans, "asTree", false);
         String topUnit = dataOptContext.fetchTopUnit();
-        String filterType = bizOptNode.getStringParam(varTrans, "filterType", "express");
+        String filterType = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "filterType", "express");
         JSONArray unitArray = null;
         if("properties".equals(filterType)) {
-            Map<String, Object> propertyFilter = bizOptNode.getMapParam(varTrans, "propertyFilter");
+            Map<String, Object> propertyFilter = OptNodeParamUtil.getMapParam(bizOptNode, varTrans, "propertyFilter");
             if (propertyFilter == null || propertyFilter.isEmpty()) {
                 return BizOptUtil.createResponseData(0, 1,
                         ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
@@ -108,7 +109,7 @@ public class UnitFilterOperation implements BizOperation {
         } else if(StringUtils.equalsAny(filterType, "express", "roleFormula")){
             String unitFilter = null;
             if("roleFormula".equals(filterType)){
-                String formulaCode = bizOptNode.getStringParam(varTrans, "formulaCode", null);
+                String formulaCode = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "formulaCode", null);
                 if(StringUtils.isBlank(formulaCode)){
                     RoleFormula flowRole =foleFormulaDao.getFormulaByCode(topUnit, formulaCode);
                     if(flowRole!=null){
@@ -116,7 +117,7 @@ public class UnitFilterOperation implements BizOperation {
                     }
                 }
             } else {
-                unitFilter = bizOptNode.getStringParam(varTrans, "unitFilter", null);
+                unitFilter = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "unitFilter", null);
             }
 
             if (StringUtils.isBlank(unitFilter)) {
@@ -124,7 +125,7 @@ public class UnitFilterOperation implements BizOperation {
                         ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                         messageSource.getMessage("error.701.field_is_blank", new Object[]{"unitFilter"}, dataOptContext.getLocale()));
             }
-            Map<String, Object> calcParams = bizOptNode.getMapParam(varTrans, "calcParams");
+            Map<String, Object> calcParams = OptNodeParamUtil.getMapParam(bizOptNode, varTrans, "calcParams");
             Set<String> units = SysUnitFilterEngine.calcSystemUnitsByExp(unitFilter,
                     topUnit, null, new ObjectUserUnitTranslate(calcParams));
             if (units != null && !units.isEmpty()) {

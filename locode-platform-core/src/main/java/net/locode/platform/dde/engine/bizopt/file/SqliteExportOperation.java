@@ -18,6 +18,7 @@ import com.centit.support.file.FileType;
 import com.centit.support.json.JSONTransformer;
 import net.locode.platform.config.ApplicationProperties;
 import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.FileDataSet;
@@ -57,7 +58,7 @@ public class SqliteExportOperation implements BizOperation {
 
     @Autowired
     private ApplicationProperties applicationProperties;
-    
+
     @Autowired
     private MessageSource messageSource;
 
@@ -88,7 +89,7 @@ public class SqliteExportOperation implements BizOperation {
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
         // 获取数据源
-        Object dataSet = bizOptNode.getParam(varTrans, "data");
+        Object dataSet = OptNodeParamUtil.getParam(bizOptNode, varTrans, "data");
         if (dataSet == null) {
             logger.error("Data set '{}' not found in bizModel", "data");
             return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
@@ -98,28 +99,28 @@ public class SqliteExportOperation implements BizOperation {
         String dbFileName = applicationProperties.getApp().getFileDbDir() + File.separatorChar
                 + "SQL" + UuidOpt.randomString(16) + ".db";
         logger.debug("Creating temporary SQLite database: {}", dbFileName);
-        String dataModel = bizOptNode.getStringParam(varTrans, "dataModel", "single");
+        String dataModel = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "dataModel", "single");
         try {
             if ("multiTables".equals(dataModel)) {
                 // 多表模式
-                String defaultKey = bizOptNode.getStringParam(varTrans, "defaultPrimaryKey", "id");
-                Map<String, String> mapInfo = bizOptNode.getStringMapParam(varTrans, "primaryKeyMap");
+                String defaultKey = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "defaultPrimaryKey", "id");
+                Map<String, String> mapInfo = OptNodeParamUtil.getStringMapParam(bizOptNode, varTrans, "primaryKeyMap");
                 writeTablesData2DB(dbFileName, CollectionsOpt.objectToMap(dataSet), mapInfo, defaultKey);
                 logger.info("Exported data to SQLite in multiTables mode with {} table mappings", mapInfo.size());
             } else {
                 // 单表模式（默认）
-                String tableName = bizOptNode.getStringParam(varTrans, "tableName", null);
+                String tableName = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "tableName", null);
                 if (StringUtils.isBlank(tableName)) {
                     logger.error("Table name is required for listAsTable mode");
                     return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                             messageSource.getMessage("error.701.field_is_blank", new String[]{"tableName"}, dataOptContext.getLocale()));
                 }
-                String primaryKey = bizOptNode.getStringParam(varTrans, "primaryKey", "id");
+                String primaryKey = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "primaryKey", "id");
                 writeTableData2DB(dbFileName, DataSetOptUtil.objectToDataList(dataSet), tableName, primaryKey);
                 logger.info("Exported data to SQLite table '{}' with {} rows", tableName, DataSetOptUtil.fetchDataSize(dataSet));
             }
             // 生成文件名
-            String fileName = bizOptNode.getStringParam(varTrans, "fileName", null);
+            String fileName = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "fileName", null);
             if (StringUtils.isNotBlank(fileName)) {
                 fileName = StringBaseOpt.castObjectToString(JSONTransformer.transformer(
                         fileName, new BizModelJSONTransform(bizModel, dataSet)));

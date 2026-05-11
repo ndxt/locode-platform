@@ -5,6 +5,7 @@ import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.xml.XMLObject;
 import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.FileDataSet;
@@ -29,7 +30,7 @@ import org.springframework.stereotype.Service;
 public class WriteObjectFileOperation implements BizOperation {
 
     private static final Logger logger = LoggerFactory.getLogger(WriteObjectFileOperation.class);
-    
+
     @Autowired
     private MessageSource messageSource;
 
@@ -52,20 +53,20 @@ public class WriteObjectFileOperation implements BizOperation {
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
         // 获取数据源
-        Object data = bizOptNode.getParam(varTrans, "data");
+        Object data = OptNodeParamUtil.getParam(bizOptNode, varTrans, "data");
         if (data == null) {
             return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
                     messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"data"}, dataOptContext.getLocale()));
         }
         // 获取文件类型，默认为 json
-        String fileType = bizOptNode.getStringParam(varTrans, "fileType", "json");
+        String fileType = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "fileType", "json");
         byte[] objBytes;
         try {
             if ("xml".equalsIgnoreCase(fileType)) {
                 // XML 格式转换
-                String rootName = bizOptNode.getStringParam(varTrans, "rootName", "object");
-                boolean addTypeAttr = bizOptNode.getBooleanParam(varTrans, "addTypeAttr", false);
-                boolean fieldAsKey = bizOptNode.getBooleanParam(varTrans, "fieldAsKeyAttr", false);
+                String rootName = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "rootName", "object");
+                boolean addTypeAttr = OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans, "addTypeAttr", false);
+                boolean fieldAsKey = OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans, "fieldAsKeyAttr", false);
                 objBytes = XMLObject.objectToXMLString(rootName, data, addTypeAttr, fieldAsKey).getBytes();
             } else {
                 // JSON 格式转换（默认）
@@ -84,7 +85,7 @@ public class WriteObjectFileOperation implements BizOperation {
                     "Failed to convert object to " + fileType + " format: " + e.getMessage());
         }
         // 生成文件名
-        String fileName = bizOptNode.getStringParam(varTrans, "fileName", null);
+        String fileName = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "fileName", null);
         if (StringUtils.isBlank(fileName)) {
             fileName = DatetimeOpt.convertDateToString(DatetimeOpt.currentUtilDate(), "yyyyMMdd_HHmm")
                     + "." + fileType;

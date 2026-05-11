@@ -6,6 +6,7 @@ import com.centit.support.algorithm.NumberBaseOpt;
 import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
@@ -46,7 +47,7 @@ public class StatisticOperation implements BizOperation {
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
         List<Triple<String, String, String>> calcFields = CollectionsOpt.mapCollectionToList(
-                bizOptNode.getArrayParam(varTrans,"calcFields"),
+                OptNodeParamUtil.getArrayParam(bizOptNode, varTrans,"calcFields"),
                 (a) -> Triple.of(
                         ((JSONObject) a).getString("targetField"),
                         ((JSONObject) a).getString("statField"),
@@ -54,9 +55,9 @@ public class StatisticOperation implements BizOperation {
         if(calcFields==null || calcFields.isEmpty()){
             throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT, "calcFields is empty");
         }
-        List<String> groupBy = bizOptNode.getStringListParam(varTrans, "groupBy");
+        List<String> groupBy = OptNodeParamUtil.getStringListParam(bizOptNode, varTrans, "groupBy");
 
-        Object data = bizOptNode.getParam(varTrans, "data");
+        Object data = OptNodeParamUtil.getParam(bizOptNode, varTrans, "data");
         if(data!=null) {
             Object destDs = statDataset(data, groupBy, calcFields);
             bizModel.putDataSet(bizOptNode.getId(), destDs);

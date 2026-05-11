@@ -4,6 +4,7 @@ import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
@@ -70,8 +71,8 @@ public class UserManagerOperation implements BizOperation {
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
-        String optType = bizOptNode.getStringParam(varTrans, "optType", "unknown");
-        JSONObject userInfoJson = bizOptNode.getJsonObjectParam(varTrans, "userInfo");
+        String optType = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "optType", "unknown");
+        JSONObject userInfoJson = OptNodeParamUtil.getJsonObjectParam(bizOptNode, varTrans, "userInfo");
         if(userInfoJson == null){
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                     messageSource.getMessage("error.701.field_is_blank", new String[]{"userInfo"}, dataOptContext.getLocale()));
@@ -80,7 +81,7 @@ public class UserManagerOperation implements BizOperation {
 
         return switch (optType) {
             case "create" -> {
-                JSONObject userUnitJson = bizOptNode.getJsonObjectParam(varTrans, "userUnit");
+                JSONObject userUnitJson = OptNodeParamUtil.getJsonObjectParam(bizOptNode, varTrans, "userUnit");
                 if(userUnitJson == null){
                     throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                             messageSource.getMessage("error.701.field_is_blank", new String[]{"userUnit"}, dataOptContext.getLocale()));
@@ -119,7 +120,7 @@ public class UserManagerOperation implements BizOperation {
                 yield BizOptUtil.createResponseSuccessData(1);
             }
             case "delete" -> {
-                boolean force = bizOptNode.getBooleanParam(varTrans, "force", false);
+                boolean force = OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans, "force", false);
                 String userCode = userInfoJson.getString("userCode");
                 if(StringUtils.isBlank(userCode)){
                     throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,

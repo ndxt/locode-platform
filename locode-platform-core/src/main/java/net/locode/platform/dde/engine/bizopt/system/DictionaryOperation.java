@@ -5,6 +5,7 @@ import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.common.TreeNode;
 import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
@@ -33,7 +34,7 @@ import java.util.List;
 public class DictionaryOperation implements BizOperation {
 
     private static final Logger logger = LoggerFactory.getLogger(DictionaryOperation.class);
-    
+
     @Autowired
     private MessageSource messageSource;
 
@@ -55,14 +56,14 @@ public class DictionaryOperation implements BizOperation {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
 
         // 获取字典类别代码
-        String catalog = bizOptNode.getStringParam(varTrans, "catalog", null);
+        String catalog = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "catalog", null);
         if(StringUtils.isBlank(catalog)){
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                     messageSource.getMessage("error.701.field_is_blank", new Object[]{"catalog"}, dataOptContext.getLocale()));
         }
 
         // 获取是否返回树形结构
-        boolean asTree = bizOptNode.getBooleanParam(varTrans, "asTree", false);
+        boolean asTree = OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans, "asTree", false);
         // 获取字典数据
         List<DataDictionary> dicts = CodeRepositoryUtil.getDictionary(catalog);
         if(dicts == null || dicts.isEmpty()){

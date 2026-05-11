@@ -4,6 +4,7 @@ import com.alibaba.fastjson2.JSON;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
@@ -60,10 +61,10 @@ public class MetadataUpdateOperation implements BizOperation {
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
-        String tableId = bizOptNode.getStringParam(varTrans,"tableId",  null);
-        String updateType = bizOptNode.getStringParam(varTrans,"updateType",  "new");
-        int withChildrenDeep = bizOptNode.getIntParam(varTrans, "withChildrenDeep",1);
-        Object data = bizOptNode.getParam(varTrans, "data");
+        String tableId = OptNodeParamUtil.getStringParam(bizOptNode, varTrans,"tableId",  null);
+        String updateType = OptNodeParamUtil.getStringParam(bizOptNode, varTrans,"updateType",  "new");
+        int withChildrenDeep = OptNodeParamUtil.getIntParam(bizOptNode, varTrans, "withChildrenDeep",1);
+        Object data = OptNodeParamUtil.getParam(bizOptNode, varTrans, "data");
         if(data==null){
             return ResponseData.makeErrorMessage(ObjectException.PARAMETER_NOT_CORRECT,
                     messageSource.getMessage("dde.614.parameter_not_correct",

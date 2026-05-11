@@ -3,6 +3,7 @@ package net.locode.platform.dde.engine.bizopt.file;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.dde.engine.BizOperation;
 import net.locode.platform.dde.engine.IOptApiInfo;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.FileDataSet;
@@ -10,7 +11,7 @@ import net.locode.platform.dde.model.OptNode;
 import net.locode.platform.dde.utils.BizModelJSONTransform;
 import net.locode.platform.dde.utils.BizOptUtil;
 import net.locode.platform.file.po.FileInfo;
-import net.locode.platform.file.service.FileInfoOpt;
+import net.locode.platform.file.service.FileManager;
 import net.locode.platform.framework.common.ResponseData;
 import org.apache.commons.lang3.StringUtils;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -25,8 +26,8 @@ public class SaveFileOperation implements BizOperation {
     //private static final Logger logger = LoggerFactory.getLogger(SaveFileOperation.class);
 
     @Autowired
-    private FileInfoOpt fileInfoOpt;
-    
+    private FileManager fileManager;
+
     @Autowired
     private MessageSource messageSource;
 
@@ -53,7 +54,7 @@ public class SaveFileOperation implements BizOperation {
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
-        FileDataSet fileData = bizOptNode.getFileParam(varTrans, fileInfoOpt, "fileInfo");
+        FileDataSet fileData = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileManager, "fileInfo");
         if (fileData == null) {
             return BizOptUtil.createResponseData(0, 1,
                     ObjectException.DATA_NOT_FOUND_EXCEPTION,
@@ -83,7 +84,7 @@ public class SaveFileOperation implements BizOperation {
         fileInfo.setCreator(dataOptContext.getCurrentUserCode());
         String fileId;
         try (InputStream inputStream = fileData.getFileInputStream()) {
-            fileId = fileInfoOpt.saveFile(fileInfo, inputStream);
+            fileId = fileManager.saveFile(fileInfo, inputStream);
         }
         fileInfo.setFileId(fileId);
         bizModel.putDataSet(bizOptNode.getId(), fileInfo);

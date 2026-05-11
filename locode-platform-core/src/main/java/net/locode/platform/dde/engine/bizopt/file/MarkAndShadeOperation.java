@@ -11,13 +11,14 @@ import com.centit.support.office.PdfUtil;
 import com.centit.support.office.Watermark4Pdf;
 import com.itextpdf.text.Image;
 import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.FileDataSet;
 import net.locode.platform.dde.model.OptNode;
 import net.locode.platform.dde.utils.BizModelJSONTransform;
 import net.locode.platform.dde.utils.BizOptUtil;
-import net.locode.platform.file.service.FileInfoOpt;
+import net.locode.platform.file.service.FileManager;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.system.po.UserInfo;
 import org.apache.commons.lang3.StringUtils;
@@ -38,8 +39,8 @@ public class MarkAndShadeOperation implements BizOperation {
     //private static final Logger logger = LoggerFactory.getLogger(WaterMarkOperation.class);
 
     @Autowired
-    private FileInfoOpt fileInfoOpt;
-    
+    private FileManager fileManager;
+
     @Autowired
     private MessageSource messageSource;
 
@@ -88,14 +89,14 @@ public class MarkAndShadeOperation implements BizOperation {
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
-        List<FileDataSet> files = bizOptNode.getFileListParam(varTrans, fileInfoOpt, "fileData");
+        List<FileDataSet> files = OptNodeParamUtil.getFileListParam(bizOptNode, varTrans, fileManager, "fileData");
         if (files == null || files.isEmpty()){
             return BizOptUtil.createResponseData(0, 1,
                     ObjectException.DATA_NOT_FOUND_EXCEPTION,
                     messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"fileData"}, dataOptContext.getLocale()));
         }
         // imageText / pdfText / pdfImage
-        String optType = bizOptNode.getStringParam(varTrans, "optType", "unknown");
+        String optType = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "optType", "unknown");
         if("imageText".equalsIgnoreCase(optType)){
             return addImageWaterMark(bizModel,varTrans, bizOptNode, files, dataOptContext);
         } else if("pdfText".equalsIgnoreCase(optType)){
@@ -122,13 +123,13 @@ public class MarkAndShadeOperation implements BizOperation {
     private ResponseData addImage2Pdf(BizModel bizModel, BizModelJSONTransform varTrans, OptNode bizOptNode,
                                       List<FileDataSet> files, DataOptContext dataOptContext) throws Exception{
         //获取参数
-        int  page = bizOptNode.getIntParam(varTrans, "page", -1);
-        float  x = bizOptNode.getFloatParam(varTrans, "x", 0.5f);
-        float  y = bizOptNode.getFloatParam(varTrans, "y", 0.5f);
-        float  w = bizOptNode.getFloatParam(varTrans, "width", -1f);
-        float  h = bizOptNode.getFloatParam(varTrans, "height", -1f);
-        float opacity = bizOptNode.getFloatParam(varTrans, "opacity", 0.5f);
-        FileDataSet imageFile = bizOptNode.getFileParam(varTrans, fileInfoOpt, "imageFile");
+        int  page = OptNodeParamUtil.getIntParam(bizOptNode, varTrans, "page", -1);
+        float  x = OptNodeParamUtil.getFloatParam(bizOptNode, varTrans, "x", 0.5f);
+        float  y = OptNodeParamUtil.getFloatParam(bizOptNode, varTrans, "y", 0.5f);
+        float  w = OptNodeParamUtil.getFloatParam(bizOptNode, varTrans, "width", -1f);
+        float  h = OptNodeParamUtil.getFloatParam(bizOptNode, varTrans, "height", -1f);
+        float opacity = OptNodeParamUtil.getFloatParam(bizOptNode, varTrans, "opacity", 0.5f);
+        FileDataSet imageFile = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileManager, "imageFile");
         if (imageFile == null) {
             throw new ObjectException(ObjectException.DATA_NOT_FOUND_EXCEPTION,
                     messageSource.getMessage("dde.604.img_file_not_found", null, dataOptContext.getLocale()));
@@ -160,11 +161,11 @@ public class MarkAndShadeOperation implements BizOperation {
     private ResponseData addImageWaterMark(BizModel bizModel, BizModelJSONTransform varTrans, OptNode bizOptNode,
                                            List<FileDataSet> files, DataOptContext dataOptContext) throws IOException {
         //获取参数 BufferedImage image, String waterMark, String fontType, Color color, int size, float x, float y
-        String fontType = bizOptNode.getStringParam(varTrans,"fontType", "宋体");
-        int fontSize = bizOptNode.getIntParam(varTrans,"fontSize", 14);
+        String fontType = OptNodeParamUtil.getStringParam(bizOptNode, varTrans,"fontType", "宋体");
+        int fontSize = OptNodeParamUtil.getIntParam(bizOptNode, varTrans,"fontSize", 14);
         //文字默认为黑色
-        Color markColor = bizOptNode.getColorParam(varTrans, "color", Color.BLACK);
-        JSONArray textArray = bizOptNode.getArrayParam(varTrans,"textList");
+        Color markColor = OptNodeParamUtil.getColorParam(bizOptNode, varTrans, "color", Color.BLACK);
+        JSONArray textArray = OptNodeParamUtil.getArrayParam(bizOptNode, varTrans,"textList");
         List<ImageOpt.ImageTextInfo> textList = new ArrayList<>();
         if(textArray!=null) {
             for (Object obj : textArray){
@@ -206,11 +207,11 @@ public class MarkAndShadeOperation implements BizOperation {
     private ResponseData addPdfWaterMark(BizModel bizModel, BizModelJSONTransform varTrans, OptNode bizOptNode,
                                          List<FileDataSet> files, DataOptContext dataOptContext) throws IOException {
         //获取参数
-        String waterMark = bizOptNode.getStringParam(varTrans,"text", null);
-        float opacity =  bizOptNode.getFloatParam(varTrans, "opacity", 0.5f);
-        float rotation = bizOptNode.getFloatParam(varTrans, "rotation", -45f);
-        float fontSize = bizOptNode.getFloatParam(varTrans, "fontSize", 14f);
-        boolean isRepeat= bizOptNode.getBooleanParam(varTrans, "isRepeat", false);
+        String waterMark = OptNodeParamUtil.getStringParam(bizOptNode, varTrans,"text", null);
+        float opacity =  OptNodeParamUtil.getFloatParam(bizOptNode, varTrans, "opacity", 0.5f);
+        float rotation = OptNodeParamUtil.getFloatParam(bizOptNode, varTrans, "rotation", -45f);
+        float fontSize = OptNodeParamUtil.getFloatParam(bizOptNode, varTrans, "fontSize", 14f);
+        boolean isRepeat= OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans, "isRepeat", false);
         if (StringUtils.isBlank(waterMark)){
             UserInfo userDetails = dataOptContext.getCurrentUser();
             waterMark = userDetails.getUserCode() + "-" + DatetimeOpt.currentDatetime();
@@ -239,8 +240,8 @@ public class MarkAndShadeOperation implements BizOperation {
     private ResponseData addPdfShade(BizModel bizModel, BizModelJSONTransform varTrans, OptNode bizOptNode,
                                          List<FileDataSet> files, DataOptContext dataOptContext) throws Exception{
         //获取参数
-        List<String> keyWords = bizOptNode.getStringListParam(varTrans,"text");
-        Color shadeColor =  bizOptNode.getColorParam(varTrans, "color", Color.YELLOW);
+        List<String> keyWords = OptNodeParamUtil.getStringListParam(bizOptNode, varTrans,"text");
+        Color shadeColor =  OptNodeParamUtil.getColorParam(bizOptNode, varTrans, "color", Color.YELLOW);
         List<Object> pdfFiles = new ArrayList<>();
         for (FileDataSet fileDataSet : files){
             checkFileType(fileDataSet.getFileType(), new String[]{"pdf"});

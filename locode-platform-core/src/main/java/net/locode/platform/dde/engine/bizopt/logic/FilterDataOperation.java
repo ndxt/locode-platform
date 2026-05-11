@@ -5,6 +5,7 @@ import com.centit.support.algorithm.BooleanBaseOpt;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.compiler.VariableFormula;
 import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
@@ -42,8 +43,8 @@ public class FilterDataOperation implements BizOperation {
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
-        Object data = bizOptNode.getParam(varTrans, "data");
-        List<String> formula = CollectionsOpt.mapCollectionToList(bizOptNode.getArrayParam(varTrans,"filters"),
+        Object data = OptNodeParamUtil.getParam(bizOptNode, varTrans, "data");
+        List<String> formula = CollectionsOpt.mapCollectionToList(OptNodeParamUtil.getArrayParam(bizOptNode, varTrans,"filters"),
                 (a) -> ((JSONObject) a).getString("filter"), true);
         int count = 0;
         if (formula != null && data != null) {

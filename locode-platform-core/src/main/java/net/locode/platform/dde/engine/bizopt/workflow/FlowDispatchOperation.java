@@ -2,6 +2,7 @@ package net.locode.platform.dde.engine.bizopt.workflow;
 
 
 import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
@@ -55,13 +56,13 @@ public class FlowDispatchOperation implements BizOperation {
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
-        String optType = bizOptNode.getStringParam(varTrans, "optType", null);
+        String optType = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "optType", null);
         if (StringUtils.isBlank(optType)) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                 messageSource.getMessage("error.701.field_is_blank",
                     new Object[]{"optType"}, dataOptContext.getLocale()));
         }
-        String nodeInstId = bizOptNode.getStringParam(varTrans, "nodeInstId", null);
+        String nodeInstId = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "nodeInstId", null);
         if (StringUtils.isBlank(nodeInstId)) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                     messageSource.getMessage("error.701.field_is_blank",
@@ -97,9 +98,9 @@ public class FlowDispatchOperation implements BizOperation {
     private ResponseData handleResetNode(OptNode bizOptNode, BizModelJSONTransform varTrans,
                                          String nodeInstId, UserInfo managerUser) {
 
-        String closeNodeType = bizOptNode.getStringParam(varTrans, "closeNodeType", "A");
+        String closeNodeType = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "closeNodeType", "A");
         flowEngine.resetFlowToThisNode(nodeInstId, closeNodeType, managerUser);
-        String userCode = bizOptNode.getStringParam(varTrans, "userCode", null);
+        String userCode = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "userCode", null);
         if (StringUtils.isNotBlank(userCode)) {
             flowInstManager.assignNodeTask(nodeInstId, userCode, managerUser, "重置节点时指定");
         }
@@ -108,9 +109,9 @@ public class FlowDispatchOperation implements BizOperation {
 
     private ResponseData handleAddPreNode(BizModel bizModel, OptNode bizOptNode, BizModelJSONTransform varTrans,
                                           String nodeInstId, UserInfo managerUser, DataOptContext dataOptContext) {
-        String flowInstId = bizOptNode.getStringParam(varTrans, "flowInstId", null);
-        String nodeCode = bizOptNode.getStringParam(varTrans, "nodeCode", null);
-        String userCode = bizOptNode.getStringParam(varTrans, "userCode", null);
+        String flowInstId = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "flowInstId", null);
+        String nodeCode = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "nodeCode", null);
+        String userCode = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "userCode", null);
         if (StringUtils.isBlank(flowInstId) || StringUtils.isBlank(nodeInstId)
             || StringUtils.isBlank(nodeCode) || StringUtils.isBlank(userCode)) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
@@ -118,7 +119,7 @@ public class FlowDispatchOperation implements BizOperation {
                     new Object[]{"flowInstId | nodeInstId | nodeCode | userCode"}, dataOptContext.getLocale()));
         }
 
-        String unitCode = bizOptNode.getStringParam(varTrans, "unitCode", null);
+        String unitCode = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "unitCode", null);
         NodeInstance nodeInst = flowEngine.createPrepNodeInst(flowInstId, nodeInstId, nodeCode,
                 managerUser.getUserCode(), userCode, unitCode);
         if (nodeInst != null) {

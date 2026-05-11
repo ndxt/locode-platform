@@ -11,6 +11,7 @@ import com.centit.support.database.jsonmaptable.GeneralJsonObjectDao;
 import com.centit.support.database.utils.*;
 import com.centit.support.report.ExcelExportUtil;
 import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.FileDataSet;
@@ -101,15 +102,15 @@ public class QuerySqlOperation implements BizOperation {
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
-        String databaseCode = bizOptNode.getStringParam(varTrans,"databaseId",  null);
-        String querySql = bizOptNode.getStringParam(varTrans, "querySql", null);
+        String databaseCode = OptNodeParamUtil.getStringParam(bizOptNode, varTrans,"databaseId",  null);
+        String querySql = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "querySql", null);
         if(StringUtils.isBlank(databaseCode) || StringUtils.isBlank(querySql)){
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                 messageSource.getMessage("error.701.field_is_blank", new String[]{"databaseCode or querySql"}, dataOptContext.getLocale()));
         }
-        boolean isPaging = bizOptNode.getBooleanParam(varTrans, "isPaging", false);
-        Map<String, Object> queryParams = bizOptNode.getMapParam(varTrans, "queryParams");
-        Map<String, Object> extraFilters = bizOptNode.getMapParam(varTrans, "extraFilters");
+        boolean isPaging = OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans, "isPaging", false);
+        Map<String, Object> queryParams = OptNodeParamUtil.getMapParam(bizOptNode, varTrans, "queryParams");
+        Map<String, Object> extraFilters = OptNodeParamUtil.getMapParam(bizOptNode, varTrans, "extraFilters");
 
         if (extraFilters != null && !extraFilters.isEmpty()) {
             String extendSql = " and " + GeneralJsonObjectDao.buildFilterSql(null, null, extraFilters);
@@ -117,19 +118,19 @@ public class QuerySqlOperation implements BizOperation {
             logger.info(querySql);
             queryParams = CollectionsOpt.unionTwoMap(queryParams, extraFilters);
         }
-        if(bizOptNode.getBooleanParam(varTrans, "isAppendRequestParams", false)) {
+        if(OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans, "isAppendRequestParams", false)) {
             Object requestParams = bizModel.getStackData(ConstantValue.REQUEST_PARAMS_TAG);
             queryParams = CollectionsOpt.unionTwoMap(queryParams, CollectionsOpt.objectToMap(requestParams));
         }
-        boolean offlineFile = bizOptNode.getBooleanParam(varTrans, "offlineFile", false);
+        boolean offlineFile = OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans, "offlineFile", false);
         if (offlineFile) {
-            String fileFormat = bizOptNode.getStringParam(varTrans, "offlineFileFormat", "csv");
+            String fileFormat = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "offlineFileFormat", "csv");
             FileDataSet fileDataSet = queryDatabaseToFile(databaseCode, querySql, queryParams, fileFormat, bizOptNode, dataOptContext);
             bizModel.putDataSet(bizOptNode.getId(), fileDataSet.getData());
             return BizOptUtil.createResponseSuccessData(1);
         }
         if(isPaging){
-            boolean isReturnPageInfo = bizOptNode.getBooleanParam(varTrans, "isReturnPageInfo", false);
+            boolean isReturnPageInfo = OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans, "isReturnPageInfo", false);
             LeftRightPair<PageDesc, JSONArray> result =
                         queryDatabase(databaseCode, querySql, queryParams, true, isReturnPageInfo, bizOptNode,dataOptContext);
             if(isReturnPageInfo){
@@ -142,7 +143,7 @@ public class QuerySqlOperation implements BizOperation {
             }
             return BizOptUtil.createResponseSuccessData(DataSetOptUtil.fetchDataSize(result.getRight()));
         }else{
-            boolean firstRowAsObject = bizOptNode.getBooleanParam(varTrans, "firstRowAsObject", false);
+            boolean firstRowAsObject = OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans, "firstRowAsObject", false);
             LeftRightPair<PageDesc, JSONArray> result =
                     queryDatabase(databaseCode, querySql, queryParams, false, false, bizOptNode,dataOptContext);
             if(firstRowAsObject){

@@ -2,6 +2,7 @@ package net.locode.platform.dde.engine.bizopt.logic;
 
 import com.centit.support.common.ObjectException;
 import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
@@ -34,13 +35,13 @@ public class SortDataOperation implements BizOperation {
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
-        List<String> sortBy = bizOptNode.getStringListParam(varTrans, "sortBy");
+        List<String> sortBy = OptNodeParamUtil.getStringListParam(bizOptNode, varTrans, "sortBy");
         if (sortBy == null || sortBy.isEmpty()) {
             throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT,
                     I18nSupport.getMessage("dde.614.sort_field_config_error", dataOptContext.getLocale()));
         }
-        boolean nullAsFist = bizOptNode.getBooleanParam(varTrans, "nullAsFist", true);
-        Object data = bizOptNode.getParam(varTrans, "data");
+        boolean nullAsFist = OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans, "nullAsFist", true);
+        Object data = OptNodeParamUtil.getParam(bizOptNode, varTrans, "data");
         if(data!=null) {
             List<Map<String, Object>> destDs = DataSetOptUtil.objectToDataList(data);
             DataSetOptUtil.sortByFields(destDs, sortBy,nullAsFist);

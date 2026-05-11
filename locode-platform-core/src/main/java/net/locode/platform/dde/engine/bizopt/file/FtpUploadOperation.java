@@ -2,13 +2,14 @@ package net.locode.platform.dde.engine.bizopt.file;
 
 import com.centit.support.common.ObjectException;
 import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.FileDataSet;
 import net.locode.platform.dde.model.OptNode;
 import net.locode.platform.dde.utils.BizModelJSONTransform;
 import net.locode.platform.dde.utils.BizOptUtil;
-import net.locode.platform.file.service.FileInfoOpt;
+import net.locode.platform.file.service.FileManager;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.resource.po.DataService;
 import org.apache.commons.lang3.StringUtils;
@@ -27,7 +28,7 @@ public class FtpUploadOperation extends FtpOperationUtil implements BizOperation
     private static final Logger logger = LoggerFactory.getLogger(FtpUploadOperation.class);
 
     @Autowired
-    private FileInfoOpt fileInfoOpt;
+    private FileManager fileManager;
 
     @Autowired
     private MessageSource messageSource;
@@ -49,7 +50,7 @@ public class FtpUploadOperation extends FtpOperationUtil implements BizOperation
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
 
-        String ftpServiceId = bizOptNode.getStringParam(varTrans, "ftpServerId", null);
+        String ftpServiceId = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "ftpServerId", null);
         if (StringUtils.isBlank(ftpServiceId)) {
             return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
                     messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"ftpServerId"}, dataOptContext.getLocale()));
@@ -59,12 +60,12 @@ public class FtpUploadOperation extends FtpOperationUtil implements BizOperation
             return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
                     messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"ftpServerId"}, dataOptContext.getLocale()));
         }
-        FileDataSet fileData = bizOptNode.getFileParam(varTrans, fileInfoOpt, "file");
+        FileDataSet fileData = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileManager, "file");
         if (fileData == null) {
             return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
                     messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"file"}, dataOptContext.getLocale()));
         }
-        String filePath = bizOptNode.getStringParam(varTrans, "filePath", null);
+        String filePath = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "filePath", null);
         try {
             FTPClient ftpClient = getFtp(ftpService);
             String fullFileName = FtpOperationUtil.mergeFileName(ftpService, filePath, fileData.getFileName());

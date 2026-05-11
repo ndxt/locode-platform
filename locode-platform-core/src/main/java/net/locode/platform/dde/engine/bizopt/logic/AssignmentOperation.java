@@ -7,6 +7,7 @@ import com.centit.support.algorithm.ReflectionOpt;
 import com.centit.support.common.LeftRightPair;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
@@ -52,17 +53,17 @@ public class AssignmentOperation implements BizOperation {
 
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
         //赋值目标
-        LeftRightPair<String, Object> targetData = bizOptNode.getLeftValue(varTrans, "targetData");
+        LeftRightPair<String, Object> targetData = OptNodeParamUtil.getLeftValue(bizOptNode, varTrans, "targetData");
         LeftRightPair<String, String> targetId =  ReflectionOpt.splitLabel(targetData.getLeft());
         if(".".equals(targetId.getLeft())){ // 不能直接对bizModel赋值
             return BizOptUtil.createResponseData(0,1, ObjectException.DATA_NOT_FOUND_EXCEPTION,
                     messageSource.getMessage("dde.604.data_source_not_found2", new String[]{targetId.getLeft()+"，"+targetId.getRight()}, dataOptContext.getLocale()));
         }
         //assignType 赋值类型， assign 直接赋值， property 对属性复制 ， append 追加元素, merge 合并属性
-        String assignType = bizOptNode.getStringParam(varTrans, "assignType", "assign");
+        String assignType = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "assignType", "assign");
         if("delete".equals(assignType)){
             Object deleteData = targetData.getRight();
-            String property = bizOptNode.getStringParam(varTrans, "property", ".");
+            String property = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "property", ".");
             if(".".equals(property)){
                 if(".".equals(targetId.getRight())){
                     bizModel.removeDataSet(targetId.getLeft());
@@ -78,14 +79,14 @@ public class AssignmentOperation implements BizOperation {
             return BizOptUtil.createResponseSuccessData(1);
         }
         //数据来源
-        Object valueData = bizOptNode.getParam(varTrans, "data");
+        Object valueData = OptNodeParamUtil.getParam(bizOptNode, varTrans, "data");
         if(valueData==null){ // 不能直接对bizModel赋值
             return BizOptUtil.createResponseData(0,1, ObjectException.DATA_NOT_FOUND_EXCEPTION,
                     messageSource.getMessage("dde.604.data_source_not_found2", new String[]{targetId.getLeft()+"，"+targetId.getRight()}, dataOptContext.getLocale()));
         }
         if("property".equals(assignType)) { // 对属性赋值
             Object tData = targetData.getRight();
-            String property = bizOptNode.getStringParam(varTrans, "property", ".");
+            String property = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "property", ".");
             if(".".equals(property)){
                 throw new ObjectException(ObjectException.SYSTEM_CONFIG_ERROR,
                         "属性值property: "+property+"没有正确配置, 对属性赋值失败");

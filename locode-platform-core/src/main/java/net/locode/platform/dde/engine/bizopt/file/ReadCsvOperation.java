@@ -3,6 +3,7 @@ package net.locode.platform.dde.engine.bizopt.file;
 import com.centit.support.common.ObjectException;
 import com.centit.support.file.CsvFileIO;
 import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.FileDataSet;
@@ -10,7 +11,7 @@ import net.locode.platform.dde.model.OptNode;
 import net.locode.platform.dde.utils.BizModelJSONTransform;
 import net.locode.platform.dde.utils.BizOptUtil;
 import net.locode.platform.dde.utils.DataSetOptUtil;
-import net.locode.platform.file.service.FileInfoOpt;
+import net.locode.platform.file.service.FileManager;
 import net.locode.platform.framework.common.ResponseData;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -33,8 +34,8 @@ public class ReadCsvOperation implements BizOperation {
     private static final Logger logger = LoggerFactory.getLogger(ReadCsvOperation.class);
 
     @Autowired
-    private FileInfoOpt fileInfoOpt;
-    
+    private FileManager fileManager;
+
     @Autowired
     private MessageSource messageSource;
 
@@ -55,7 +56,7 @@ public class ReadCsvOperation implements BizOperation {
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
 
-        FileDataSet fileDataSet = bizOptNode.getFileParam(varTrans, fileInfoOpt, "file");
+        FileDataSet fileDataSet = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileManager, "file");
         if (fileDataSet == null) {
             logger.error("CSV file not found for parameter 'file'");
             return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
@@ -68,14 +69,14 @@ public class ReadCsvOperation implements BizOperation {
                 return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
                         messageSource.getMessage("dde.604.data_source_not_found2", new String[]{fileDataSet.getFileName()}, dataOptContext.getLocale()));
             }
-            List<String> headers = bizOptNode.getStringListParam(varTrans, "header");
-            boolean firstRowAsHeader = bizOptNode.getBooleanParam(varTrans, "firstRowAsHeader",
+            List<String> headers = OptNodeParamUtil.getStringListParam(bizOptNode, varTrans, "header");
+            boolean firstRowAsHeader = OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans, "firstRowAsHeader",
                     headers==null || headers.isEmpty());
             if(!firstRowAsHeader && (headers==null || headers.isEmpty())){
                 return ResponseData.makeErrorMessage(ObjectException.DATA_VALIDATE_ERROR,
                         messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"header"}, dataOptContext.getLocale()));
             }
-            String charset = bizOptNode.getStringParam(varTrans, "charset", "UTF-8");
+            String charset = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "charset", "UTF-8");
             try {
                 List<Map<String, Object>> resultData = CsvFileIO.readDataFromInputStream(inputStream,
                         firstRowAsHeader, headers,  charset);

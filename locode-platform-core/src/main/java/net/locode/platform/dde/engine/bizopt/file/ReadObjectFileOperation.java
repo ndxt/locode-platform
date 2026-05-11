@@ -5,13 +5,14 @@ import com.centit.support.common.ObjectException;
 import com.centit.support.file.FileIOOpt;
 import com.centit.support.xml.XMLObject;
 import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.FileDataSet;
 import net.locode.platform.dde.model.OptNode;
 import net.locode.platform.dde.utils.BizModelJSONTransform;
 import net.locode.platform.dde.utils.BizOptUtil;
-import net.locode.platform.file.service.FileInfoOpt;
+import net.locode.platform.file.service.FileManager;
 import net.locode.platform.framework.common.ResponseData;
 import org.apache.commons.lang3.StringUtils;
 import org.slf4j.Logger;
@@ -36,8 +37,8 @@ public class ReadObjectFileOperation implements BizOperation {
     private static final Logger logger = LoggerFactory.getLogger(ReadObjectFileOperation.class);
 
     @Autowired
-    private FileInfoOpt fileInfoOpt;
-    
+    private FileManager fileManager;
+
     @Autowired
     private MessageSource messageSource;
 
@@ -56,14 +57,14 @@ public class ReadObjectFileOperation implements BizOperation {
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
         // 获取文件参数（从 file 参数获取）
-        FileDataSet fileDataSet = bizOptNode.getFileParam(varTrans, fileInfoOpt, "file");
+        FileDataSet fileDataSet = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileManager, "file");
         if (fileDataSet == null) {
             logger.error("File data source not found: file");
             return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
                     messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"file"}, dataOptContext.getLocale()));
         }
         // 获取文件类型参数，默认为 json
-        String fileType = bizOptNode.getStringParam(varTrans, "fileType", "json");
+        String fileType = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "fileType", "json");
         try (InputStream inputStream = fileDataSet.getFileInputStream()) {
             if (inputStream == null) {
                 logger.error("File input stream is null for file: {}", fileDataSet.getFileName());

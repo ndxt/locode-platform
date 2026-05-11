@@ -11,6 +11,7 @@ import com.centit.support.json.JSONOpt;
 import com.centit.support.network.*;
 import com.centit.support.xml.XMLObject;
 import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.FileDataSet;
@@ -20,7 +21,7 @@ import net.locode.platform.dde.utils.BizModelJSONTransform;
 import net.locode.platform.dde.utils.BizOptUtil;
 import net.locode.platform.dde.utils.ConstantValue;
 import net.locode.platform.dde.utils.DataSetOptUtil;
-import net.locode.platform.file.service.FileInfoOpt;
+import net.locode.platform.file.service.FileManager;
 import net.locode.platform.framework.common.HttpReceiveJSON;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.resource.po.DataService;
@@ -53,7 +54,7 @@ public class HttpServiceOperation implements BizOperation {
     private MetaDataCache metaDataCache;
 
     @Autowired
-    private FileInfoOpt fileInfoOpt;
+    private FileManager fileManager;
 
     @Autowired
     private MessageSource messageSource;
@@ -113,13 +114,13 @@ public class HttpServiceOperation implements BizOperation {
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
         //请求服务ip地址
-        String serverIpAddressId = bizOptNode.getStringParam(varTrans, "httpServiceId", "");
+        String serverIpAddressId = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "httpServiceId", "");
         if (StringUtils.isBlank(serverIpAddressId))
             return BizOptUtil.createResponseData(0, 1,
                     ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                     messageSource.getMessage("error.701.field_is_blank", new String[]{"http service Id"}, dataOptContext.getLocale()));
         //请求接口
-        String interfaceAddress = bizOptNode.getStringParam(varTrans,  "url", null);
+        String interfaceAddress = OptNodeParamUtil.getStringParam(bizOptNode, varTrans,  "url", null);
         if (StringUtils.isBlank(interfaceAddress))
             return BizOptUtil.createResponseData(0, 1, 500,
                     messageSource.getMessage("dde.611.interface_url_required", null, dataOptContext.getLocale()));
@@ -130,10 +131,10 @@ public class HttpServiceOperation implements BizOperation {
         String transUrl = Pretreatment.mapUrlTemplateAsFormula(interfaceAddress, new BizModelJSONTransform(bizModel));
         //构建请求头数据
         Map<String, String> headers = new HashMap<>();
-        String bodyType = bizOptNode.getStringParam(varTrans,  "bodyType", "");
+        String bodyType = OptNodeParamUtil.getStringParam(bizOptNode, varTrans,  "bodyType", "");
         String soapNameSpace = null;
         HttpExecutorContext httpExecutorContext = getHttpClientContext(sourceInfo);
-        int timeOut = bizOptNode.getIntParam(varTrans,  "timeOut", -1);
+        int timeOut = OptNodeParamUtil.getIntParam(bizOptNode, varTrans,  "timeOut", -1);
         if (sourceInfo.getExtProps() != null) {
             Map<String, String> extProps = CollectionsOpt.objectMapToStringMap(sourceInfo.getExtProps());
             for(Map.Entry<String, String> ent : extProps.entrySet()) {
@@ -153,7 +154,7 @@ public class HttpServiceOperation implements BizOperation {
             }
         }
         httpExecutorContext.timeout(timeOut);
-        boolean inheritHeader = bizOptNode.getBooleanParam(varTrans, "inheritHeader", false);
+        boolean inheritHeader = OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans, "inheritHeader", false);
         if(inheritHeader){
             //noinspection unchecked
             Map<String, String> parentHeaders = (Map<String, String>) dataOptContext.getStackData(ConstantValue.REQUEST_HEADERS_TAG);
@@ -169,7 +170,7 @@ public class HttpServiceOperation implements BizOperation {
                 }
             }
         }
-        Map<String, Object> localHeaders = bizOptNode.getMapParam(varTrans, "headers");
+        Map<String, Object> localHeaders = OptNodeParamUtil.getMapParam(bizOptNode, varTrans, "headers");
         if(!localHeaders.isEmpty()){
             headers.putAll(CollectionsOpt.objectMapToStringMap(localHeaders));
         }
@@ -191,21 +192,21 @@ public class HttpServiceOperation implements BizOperation {
         httpExecutorContext.headers(headers);
         //构建请求cookies
         Map<String, String> cookies = new HashMap<>();
-        boolean inheritCookies = bizOptNode.getBooleanParam(varTrans, "inheritCookie", false);
+        boolean inheritCookies = OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans, "inheritCookie", false);
         if(inheritCookies){
             //noinspection unchecked
             Map<String, String> parentCookies = (Map<String, String>) dataOptContext.getStackData(ConstantValue.REQUEST_COOKIES_TAG);
             if(parentCookies!=null)
                 cookies.putAll(parentCookies);
         }
-        Map<String, Object> localCookies = bizOptNode.getMapParam(varTrans, "cookies");
+        Map<String, Object> localCookies = OptNodeParamUtil.getMapParam(bizOptNode, varTrans, "cookies");
         if(!localCookies.isEmpty()){
             cookies.putAll(CollectionsOpt.objectMapToStringMap(localCookies));
         }
         httpExecutorContext.cookies(cookies);
         //获取请求参数
-        Map<String, Object> requestParams = bizOptNode.getMapParam(varTrans, "parameters");
-        boolean inheritParams = bizOptNode.getBooleanParam(varTrans,"inheritParameter", false);
+        Map<String, Object> requestParams = OptNodeParamUtil.getMapParam(bizOptNode, varTrans, "parameters");
+        boolean inheritParams = OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans,"inheritParameter", false);
         if(inheritParams){
             requestParams = CollectionsOpt.unionTwoMap(requestParams,
                     CollectionsOpt.objectToMap(dataOptContext.getStackData(ConstantValue.REQUEST_PARAMS_TAG)));
@@ -213,17 +214,17 @@ public class HttpServiceOperation implements BizOperation {
         // 添加url中的参数 __request_params
         // requestParams.putAll(CollectionsOpt.objectToMap(bizModel.getStackData(ConstantValue.REQUEST_PARAMS_TAG)));
         //请求方式
-        String method = bizOptNode.getStringParam(varTrans,  "method", "post").toLowerCase();
-        boolean autoUnpack = bizOptNode.getBooleanParam(varTrans,"autoUnpack", false);
-        boolean returnAsFile = bizOptNode.getBooleanParam(varTrans,"returnAsFile", false);
+        String method = OptNodeParamUtil.getStringParam(bizOptNode, varTrans,  "method", "post").toLowerCase();
+        boolean autoUnpack = OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans,"autoUnpack", false);
+        boolean returnAsFile = OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans,"returnAsFile", false);
         HttpReceiveJSON receiveJson = null;
         switch (method) {
             case "post":
             case "put":
                 if(ConstantValue.MULTIPART_REQUEST_TYPE.equals(bodyType)){
-                    FileDataSet fileDataSet = bizOptNode.getFileParam(varTrans, fileInfoOpt, "file");
-                    Object requestBody = bizOptNode.getParam(varTrans, "body");
-                    String fieldName = bizOptNode.getStringParam(varTrans,  "fileFieldName", "file");
+                    FileDataSet fileDataSet = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileManager, "file");
+                    Object requestBody = OptNodeParamUtil.getParam(bizOptNode, varTrans, "body");
+                    String fieldName = OptNodeParamUtil.getStringParam(bizOptNode, varTrans,  "fileFieldName", "file");
                     MultipartEntityBuilder builder = buildMultiPartEntity(requestBody, Map.of(fieldName, fileDataSet));
                     saveDebugLog(bizOptNode, dataOptContext, requestServerAddress, requestParams, fileDataSet);
                     if("put".equals(method)){
@@ -238,7 +239,7 @@ public class HttpServiceOperation implements BizOperation {
                         receiveJson = stringToReceiveJson(HttpExecutor.httpExecute(httpExecutorContext, httpPost), autoUnpack);
                     }
                 } else if (ConstantValue.FILE_REQUEST_TYPE.equals(bodyType)) { // 发送文件（附件）的请求
-                    FileDataSet fileInfo = bizOptNode.getFileParam(varTrans, fileInfoOpt, "file");
+                    FileDataSet fileInfo = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileManager, "file");
                     if (fileInfo == null){
                         return BizOptUtil.createResponseData(0, 1,
                                 ObjectException.DATA_NOT_FOUND_EXCEPTION,
@@ -259,7 +260,7 @@ public class HttpServiceOperation implements BizOperation {
                         }
                     }
                 } else { // json 或者 form
-                    Object requestBody = bizOptNode.getParam(varTrans, "body");
+                    Object requestBody = OptNodeParamUtil.getParam(bizOptNode, varTrans, "body");
                     if("put".equals(method)){
                         if (ConstantValue.FORM_REQUEST_TYPE.equals(bodyType)) {
                             saveDebugLog(bizOptNode, dataOptContext, requestServerAddress, requestParams, requestBody);

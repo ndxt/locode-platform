@@ -11,6 +11,7 @@ import net.locode.platform.dde.dao.OptApiInfoDao;
 import net.locode.platform.dde.engine.BizOperation;
 import net.locode.platform.dde.engine.BizOptFlow;
 import net.locode.platform.dde.engine.IOptApiInfo;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.*;
 import net.locode.platform.dde.po.CallApiLogDetail;
 import net.locode.platform.dde.po.OptApiDraft;
@@ -19,7 +20,7 @@ import net.locode.platform.dde.utils.BizModelJSONTransform;
 import net.locode.platform.dde.utils.BizOptUtil;
 import net.locode.platform.dde.utils.ConstantValue;
 import net.locode.platform.dde.utils.DataSetOptUtil;
-import net.locode.platform.file.service.FileInfoOpt;
+import net.locode.platform.file.service.FileManager;
 import net.locode.platform.framework.common.HttpReceiveJSON;
 import net.locode.platform.framework.common.ResponseData;
 import net.locode.platform.resource.transaction.AbstractSourceConnectThreadHolder;
@@ -58,7 +59,7 @@ public class BizOptFlowImpl implements BizOptFlow {
     private OptApiInfoDao optApiInfoDao;
 
     @Autowired
-    private FileInfoOpt fileInfoOpt;
+    private FileManager fileManager;
 
     @Autowired
     private MessageSource messageSource;
@@ -76,7 +77,7 @@ public class BizOptFlowImpl implements BizOptFlow {
         DataSetOptUtil.extendFuncs.put("loadFile", (trans,a) -> {
             try {
                 String topUnit = StringBaseOpt.castObjectToString(trans.getVarValue("__topUnit"));
-                InputStream is = fileInfoOpt.loadFileStream(topUnit, StringBaseOpt.castObjectToString(a[0]));
+                InputStream is = fileManager.loadFileStream(topUnit, StringBaseOpt.castObjectToString(a[0]));
                 return FileIOOpt.readBytesFromInputStream(is);
             } catch (IOException e) {
                 return null;
@@ -219,7 +220,7 @@ public class BizOptFlowImpl implements BizOptFlow {
     private void returnResult(BizModel bizModel, DataOptStep dataOptStep, DataOptContext dataOptContext) {
         OptNode stepNode = dataOptStep.popCurrentStep();//.getJSONObject("properties");
         BizModelJSONTransform varTrains = new BizModelJSONTransform(bizModel);
-        String resultType = stepNode.getStringParam(varTrains, "resultType", RETURN_RESULT_ALL_DATASET);// BuiltInOperation.getJsonFieldString(stepNode, "resultOptions", RETURN_RESULT_ALL_DATASET);
+        String resultType = OptNodeParamUtil.getStringParam(stepNode, varTrains, "resultType", RETURN_RESULT_ALL_DATASET);// BuiltInOperation.getJsonFieldString(stepNode, "resultOptions", RETURN_RESULT_ALL_DATASET);
 
         //仅仅返回状态
         if (!bizModel.getOptResult().hasErrors() && RETURN_RESULT_STATE.equals(resultType)) {
@@ -228,7 +229,7 @@ public class BizOptFlowImpl implements BizOptFlow {
             return;//bizModel.getOptResult().getLastError();
         }
         if (RETURN_RESULT_DATASET.equals(resultType) || RETURN_RESULT_ORIGIN.equals(resultType)) {
-            Object returnData = stepNode.getParam(varTrains, "returnData");
+            Object returnData = OptNodeParamUtil.getParam(stepNode, varTrains, "returnData");
             //返回session数据 不允许通过这API接口返回，直接调用 平台接口
             if (returnData == null) {
                 bizModel.getOptResult().setStepResponse(stepNode.getId(),
@@ -250,7 +251,7 @@ public class BizOptFlowImpl implements BizOptFlow {
         }
         if (RETURN_RESULT_FILE.equals(resultType)) {
             //返回文件，相比老系统去掉自动压缩的特性，如果返回多个文件请先用zip组件对文件列表进行压缩
-            FileDataSet fileInfo = stepNode.getFileParam(varTrains, fileInfoOpt, "returnData");
+            FileDataSet fileInfo = OptNodeParamUtil.getFileParam(stepNode, varTrains, fileManager, "returnData");
             if (fileInfo == null) {
                 CallApiLogDetail detailLog = BizOptUtil.createLogDetail(stepNode, dataOptContext);
                 detailLog.setLogInfo(messageSource.getMessage("dde.604.data_source_not_found", null, dataOptContext.getLocale()));
@@ -262,7 +263,7 @@ public class BizOptFlowImpl implements BizOptFlow {
         }
         //返回异常信息
         if (RETURN_RESULT_ERROR.equals(resultType)) {
-            Object returnData = stepNode.getParam(varTrains, "returnData");
+            Object returnData = OptNodeParamUtil.getParam(stepNode, varTrains, "returnData");
             HttpReceiveJSON json = HttpReceiveJSON.valueOf(returnData);
             ResponseData response = json.toResponseData();
             if (response.getCode() >= 400 && (ConstantValue.LOGLEVEL_TYPE_DEBUG == dataOptContext.getLogLevel() ||
@@ -353,25 +354,25 @@ public class BizOptFlowImpl implements BizOptFlow {
         List<Object> expendTree;
         //提取出需要操作的数据
         int rangeBegin=0, rangeEnd=1, rangeStep=1;
-        String cycleType = cycleNode.getStringParam(varTrains, "cycleType", ConstantValue.CYCLE_TYPE_FOR_EACH);
+        String cycleType = OptNodeParamUtil.getStringParam(cycleNode, varTrains, "cycleType", ConstantValue.CYCLE_TYPE_FOR_EACH);
         if (ConstantValue.CYCLE_TYPE_RANGE.equals(cycleType)) {
             // 计算 range 的设置值
-            rangeBegin = cycleNode.getIntParam(varTrains, "rangeBegin", 0);
-            rangeEnd = cycleNode.getIntParam(varTrains, "rangeEnd", 0);
-            rangeStep = cycleNode.getIntParam(varTrains, "rangeStep", 1);
+            rangeBegin = OptNodeParamUtil.getIntParam(cycleNode, varTrains, "rangeBegin", 0);
+            rangeEnd = OptNodeParamUtil.getIntParam(cycleNode, varTrains, "rangeEnd", 0);
+            rangeStep = OptNodeParamUtil.getIntParam(cycleNode, varTrains, "rangeStep", 1);
             // rangeStep=0 会导致无限循环，强制修正
             if(rangeStep == 0) rangeStep = (rangeEnd >= rangeBegin) ? 1 : -1;
             if(rangeEnd < rangeBegin && rangeStep>0) rangeStep = -1;
             if(rangeEnd > rangeBegin && rangeStep<0) rangeStep = 1;
             iter = rangeBegin;
         } else {
-            Object refObject = cycleNode.getParam(varTrains, "loopObject");
+            Object refObject = OptNodeParamUtil.getParam(cycleNode, varTrains, "loopObject");
             Collection<?> searchData = CollectionsOpt.objectToList(refObject);
             //CYCLE_TYPE_TRAVERSE_TREE = traverseTree; breadthFirst｜depthFirst ；childrenField ：children
             if (searchData != null) {
                 if (ConstantValue.CYCLE_TYPE_TRAVERSE_TREE.equals(cycleType)) {
-                    boolean breadthFirst = "breadthFirst".equals(cycleNode.getStringParam(varTrains, "traverseType", "depthFirst"));
-                    String childrenField = cycleNode.getStringParam(varTrains,"childrenField", "children");
+                    boolean breadthFirst = "breadthFirst".equals(OptNodeParamUtil.getStringParam(cycleNode, varTrains, "traverseType", "depthFirst"));
+                    String childrenField = OptNodeParamUtil.getStringParam(cycleNode, varTrains,"childrenField", "children");
                     if (StringUtils.isBlank(childrenField)) {
                         iter = searchData.iterator();
                     } else if (!searchData.isEmpty()) {
@@ -388,7 +389,7 @@ public class BizOptFlowImpl implements BizOptFlow {
             }
         }
         OptNode cycleEndNode = null;
-        int maxLoopTimes = cycleNode.getIntParam(varTrains, "maxLoopTimes", 10000);
+        int maxLoopTimes = OptNodeParamUtil.getIntParam(cycleNode, varTrains, "maxLoopTimes", 10000);
         int loopTimes = 0;
         while (iter != null) {
             // 循环计数在迭代开始时递增，确保 maxLoopTimes=N 时最多执行 N 次
@@ -432,7 +433,7 @@ public class BizOptFlowImpl implements BizOptFlow {
                 }
                 if (ConstantValue.OPT_TYPE_JUMP_OUT_CYCLE.equals(stepType)) {
                     // break or continue
-                    String breakType = step.getStringParam(varTrains, "endType", ConstantValue.CYCLE_JUMP_CONTINUE);
+                    String breakType = OptNodeParamUtil.getStringParam(step, varTrains, "endType", ConstantValue.CYCLE_JUMP_CONTINUE);
                     endCycle = ConstantValue.CYCLE_JUMP_BREAK.equals(breakType);
                     dataOptStep.popCurrentStep();
                     break; // break 内循环 继续循环
@@ -533,8 +534,8 @@ public class BizOptFlowImpl implements BizOptFlow {
         OptNode stepNode = dataOptStep.popCurrentStep();//.getJSONObject("properties");
         dataOptStep.completeOptNode(stepNode.getId());
         BizModelJSONTransform varTrains = new BizModelJSONTransform(bizModel);
-        String apiId = stepNode.getStringParam(varTrains, "optApiId",  null);
-        Object callParams = stepNode.getParam(varTrains, "requestParams");
+        String apiId = OptNodeParamUtil.getStringParam(stepNode, varTrains, "optApiId",  null);
+        Object callParams = OptNodeParamUtil.getParam(stepNode, varTrains, "requestParams");
 
         Integer logLevel = dataOptContext.getLogLevel();
         IOptApiInfo subApiInfo;
