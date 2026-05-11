@@ -42,6 +42,28 @@ function validateCommonlyNode(properties: Record<string, unknown>): FlowValidati
   return issues;
 }
 
+function validateRoleAssignmentProperties(properties: Record<string, unknown>): FlowValidationIssue[] {
+  const issues: FlowValidationIssue[] = [];
+  const roleType = normalizeText(properties.roleType);
+  if (!roleType) {
+    issues.push({ field: 'roleType', message: '没有指定角色类别' });
+    return issues;
+  }
+  if (roleType === 'NO') {
+    return issues;
+  }
+  if (roleType === 'EN') {
+    if (isBlank(properties.powerExp)) {
+      issues.push({ field: 'powerExp', message: '权限表达式为空' });
+    }
+    return issues;
+  }
+  if (isBlank(properties.roleCode)) {
+    issues.push({ field: 'roleCode', message: '没有指定角色' });
+  }
+  return issues;
+}
+
 function validateAutoNode(properties: Record<string, unknown>): FlowValidationIssue[] {
   const issues: FlowValidationIssue[] = [];
   if (isBlank(properties.autoRunType)) {
@@ -59,13 +81,20 @@ function validateAutoNode(properties: Record<string, unknown>): FlowValidationIs
   if (properties.autoRunType === 'S' && isBlank(properties.optParam)) {
     issues.push({ field: 'optParam', message: '没有运行的 script' });
   }
+  if (
+    properties.autoRunType !== 'N' &&
+    properties.autoRunType !== 'S' &&
+    (properties.autoRunType !== 'C' || !isBlank(properties.optCode)) &&
+    isBlank(properties.optParam)
+  ) {
+    issues.push({ field: 'optParam', message: '请输入操作参数' });
+  }
   return issues;
 }
-
 function validateSynchroNode(properties: Record<string, unknown>): FlowValidationIssue[] {
   const issues: FlowValidationIssue[] = [];
   if (isBlank(properties.nodeSyncType)) {
-    issues.push({ field: 'nodeSyncType', message: '没有选择同步方式' });
+    issues.push({ field: 'nodeSyncType', message: '请选择同步方式' });
     return issues;
   }
   if (properties.nodeSyncType === 'T' && isBlank(properties.syncTimeDesc)) {
@@ -74,16 +103,20 @@ function validateSynchroNode(properties: Record<string, unknown>): FlowValidatio
   if (properties.nodeSyncType === 'M' && isBlank(properties.messageCode)) {
     issues.push({ field: 'messageCode', message: '没有输入消息代码' });
   }
+  if (isBlank(properties.optParam)) {
+    issues.push({ field: 'optParam', message: '请输入操作参数' });
+  }
   return issues;
 }
 
-function validateRouteNode(
+function validateConvergeNode(
   type: FlowNodeType,
   properties: Record<string, unknown>,
 ): FlowValidationIssue[] {
   const issues: FlowValidationIssue[] = [];
-  if (isBlank(properties.routerType)) {
-    issues.push({ field: 'routerType', message: '没有指定路由类型' });
+
+  if (type === 'converge' && isBlank(properties.convergeType)) {
+    issues.push({ field: 'convergeType', message: '请选择汇聚条件' });
   }
   if (
     type === 'converge' &&
@@ -93,8 +126,55 @@ function validateRouteNode(
   ) {
     issues.push({ field: 'convergeParam', message: '请输入汇聚参数' });
   }
-  if (type === 'instance' && isBlank(properties.multiInstType)) {
+  return issues;
+}
+
+function validateInstanceNode(properties: Record<string, unknown>): FlowValidationIssue[] {
+  const issues: FlowValidationIssue[] = [];
+  if (isBlank(properties.multiInstType)) {
     issues.push({ field: 'multiInstType', message: '请选择多实例类别' });
+    return issues;
+  }
+  if (
+    (properties.multiInstType === 'D' || properties.multiInstType === 'U') &&
+    isBlank(properties.unitExp)
+  ) {
+    issues.push({ field: 'unitExp', message: '请输入所属机构' });
+  }
+  if (properties.multiInstType === 'U') {
+    issues.push(...validateRoleAssignmentProperties(properties));
+  }
+  if (properties.multiInstType === 'V' && isBlank(properties.optParam)) {
+    issues.push({ field: 'optParam', message: '请输入变量输入' });
+  }
+  return issues;
+}
+function validateChildNode(properties: Record<string, unknown>): FlowValidationIssue[] {
+  const issues: FlowValidationIssue[] = [];
+  if (isBlank(properties.subFlowCode)) {
+    issues.push({ field: 'subFlowCode', message: '没有指定流程代码' });
+  }
+  if (!isBlank(properties.subFlowCode) && isBlank(properties.optParam)) {
+    issues.push({ field: 'optParam', message: '请输入操作参数' });
+  }
+  return issues;
+}
+function validateDeadlineProperties(properties: Record<string, unknown>): FlowValidationIssue[] {
+  const issues: FlowValidationIssue[] = [];
+  if (properties.limitType !== 'N' && isBlank(properties.timeLimit)) {
+    issues.push({ field: 'timeLimit', message: '请输入期限设置' });
+  }
+  if (properties.inheritType === '2' && isBlank(properties.inheritNodeCode)) {
+    issues.push({ field: 'inheritNodeCode', message: '请选择继承节点' });
+  }
+  if (!properties.expireOpt || properties.expireOpt === 'O') {
+    return issues;
+  }
+  if (isBlank(properties.warningParam)) {
+    issues.push({ field: 'warningParam', message: '请输入提前预警时间' });
+  }
+  if (properties.expireOpt === 'A' && isBlank(properties.expireCallApi)) {
+    issues.push({ field: 'expireCallApi', message: '请选择接口 API' });
   }
   return issues;
 }
@@ -103,23 +183,25 @@ export function validateFlowNodeProperties(
   type: FlowNodeType,
   properties: Record<string, unknown>,
 ): FlowValidationIssue[] {
+  const deadlineIssues = ['commonly', 'child'].includes(type)
+    ? validateDeadlineProperties(properties)
+    : [];
   switch (type) {
     case 'commonly':
-      return validateCommonlyNode(properties);
+      return [...validateCommonlyNode(properties), ...deadlineIssues];
     case 'auto':
       return validateAutoNode(properties);
     case 'synchro':
       return validateSynchroNode(properties);
     case 'child':
-      return isBlank(properties.subFlowCode)
-        ? [{ field: 'subFlowCode', message: '没有指定流程代码' }]
-        : [];
-    case 'branch':
-    case 'parallel':
+      return [...validateChildNode(properties), ...deadlineIssues];
     case 'instance':
+      return validateInstanceNode(properties);
+    // case 'branch':
+    // case 'parallel':
+    // case 'youli':
     case 'converge':
-    case 'youli':
-      return validateRouteNode(type, properties);
+      return validateConvergeNode(type, properties);
     default:
       return [];
   }

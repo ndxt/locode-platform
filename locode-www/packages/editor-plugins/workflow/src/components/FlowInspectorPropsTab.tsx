@@ -4,18 +4,11 @@ import { SetterPanel } from '@shenbi/editor-plugin-setter';
 import type { SchemaNode } from '@shenbi/schema';
 import { FileSliders, Shield } from 'lucide-react';
 import { useFlowInspectorState, usePublishedFlowDocument } from '../flow-store';
-import { Field, SelectField } from './FlowFields';
+import { Field } from './FlowFields';
 import { FlowBusinessOptionsProvider } from './FlowBusinessField';
 import { FlowConfigPanel } from './FlowConfigPanel';
 import { FlowRoleOptionsProvider } from './FlowRoleField';
-
-const EXPIRE_OPTIONS = [
-  { value: 'O', label: '不处理' },
-  { value: 'N', label: '仅通知' },
-  { value: 'C', label: '强制提交' },
-  { value: 'E', label: '终止流程' },
-  { value: 'A', label: '调用 API' },
-];
+import { FlowDeadlineField } from './FlowDeadlineField';
 
 function toComponentName(type: string) {
   return `Workflow.${type.slice(0, 1).toUpperCase()}${type.slice(1)}`;
@@ -100,23 +93,10 @@ function FlowInspectorPropsContent({
       </div>
       <div className="flow-inspector__section">
         <div className="flow-inspector__section-title">时间约束</div>
-        <Field
-          label="期限设置"
-          value={attrs.timeLimit}
-          placeholder="如 3D4H30M"
-          onChange={(value) => patchAttrs({ timeLimit: value })}
-        />
-        <SelectField
-          label="逾期处理"
-          value={attrs.expireOpt}
-          options={EXPIRE_OPTIONS}
-          onChange={(value) => patchAttrs({ expireOpt: value })}
-        />
-        <Field
-          label="提前预警"
-          value={attrs.warningParam}
-          placeholder="如 1D"
-          onChange={(value) => patchAttrs({ warningParam: value })}
+        <FlowDeadlineField
+          values={attrs}
+          warningVisibility="always"
+          onChange={patchAttrs}
         />
       </div>
     </div>
