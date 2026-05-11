@@ -260,6 +260,7 @@ public class OptNodeParamUtil {
 
     public static List<FileDataSet> getFileListParam(OptNode node, JSONTransformDataSupport varTrains, FileManager fileManager, String paramName) {
         JSONArray objs = getArrayParam(node, varTrains, paramName);
+        if(objs==null) return null;
         List<FileDataSet> files = new ArrayList<>();
         for (Object obj : objs) {
             FileDataSet fileDataSet = fetchFileDataSet(varTrains, fileManager, obj, false);
