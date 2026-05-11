@@ -1,4 +1,4 @@
-import React from 'react';
+﻿import React from 'react';
 import type { PluginContext } from '@shenbi/editor-plugin-api';
 import { SelectField } from './FlowFields';
 
@@ -96,12 +96,17 @@ function buildBusinessOptions(
   const normalizedOptions = Array.isArray(options) ? options.filter((option) => option.value) : [];
   const current = typeof currentValue === 'string' ? currentValue.trim() : '';
   const defaultOption = { value: '', label: EMPTY_OPTION_LABEL_BY_SOURCE[source] };
+  const noOperationOption = { value: 'NO', label: '无操作' };
+  const optionsWithNoOperation =
+    source !== 'page' || normalizedOptions.some((option) => option.value === noOperationOption.value)
+      ? normalizedOptions
+      : [noOperationOption, ...normalizedOptions];
 
-  if (!current || normalizedOptions.some((option) => option.value === current)) {
-    return [defaultOption, ...normalizedOptions];
+  if (!current || optionsWithNoOperation.some((option) => option.value === current)) {
+    return [defaultOption, ...optionsWithNoOperation];
   }
 
-  return [defaultOption, { value: current, label: current }, ...normalizedOptions];
+  return [defaultOption, { value: current, label: current }, ...optionsWithNoOperation];
 }
 
 export function FlowBusinessOptionsProvider({
@@ -152,3 +157,4 @@ export function FlowBusinessField({
     />
   );
 }
+

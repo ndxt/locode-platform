@@ -46,7 +46,6 @@ export const FLOW_NODE_DEFINITIONS: FlowNodeDefinition[] = [
     color: '#0f766e',
     defaultProperties: {
       noticeType: 'N',
-      optRunType: 'A',
       type: 'commonly',
       limitType: 'N',
       expireOpt: 'O',
@@ -60,9 +59,7 @@ export const FLOW_NODE_DEFINITIONS: FlowNodeDefinition[] = [
     color: '#7c3aed',
     defaultProperties: {
       noticeType: 'N',
-      optRunType: 'D',
       type: 'auto',
-      autoRunType: 'N',
     },
   },
   {
@@ -73,7 +70,6 @@ export const FLOW_NODE_DEFINITIONS: FlowNodeDefinition[] = [
     color: '#db2777',
     defaultProperties: {
       noticeType: 'N',
-      optRunType: 'S',
       type: 'child',
       limitType: 'N',
       expireOpt: 'O',
@@ -127,7 +123,6 @@ export const FLOW_NODE_DEFINITIONS: FlowNodeDefinition[] = [
     color: '#FA8C16',
     defaultProperties: {
       type: 'instance',
-      multiInstType: 'D',
     },
   },
   {
@@ -139,7 +134,6 @@ export const FLOW_NODE_DEFINITIONS: FlowNodeDefinition[] = [
     color: '#a9c729',
     defaultProperties: {
       type: 'converge',
-      convergeType: 'A',
     },
   },
   {
