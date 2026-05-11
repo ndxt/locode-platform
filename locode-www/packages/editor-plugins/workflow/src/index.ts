@@ -27,11 +27,13 @@ export {
 export {
   flowDocumentToBackendFormat,
   backendFormatToFlowDocument,
+  extractFlowAttrs,
 } from './flow-backend-format';
 export type {
   BackendFlowDocument,
   BackendFlowNode,
   BackendFlowTrans,
+  BackendFlowAttrs,
 } from './flow-backend-format';
 export { validateFlowDocumentNode, validateFlowNodeProperties } from './flow-validation';
 export type { FlowValidationIssue } from './flow-validation';

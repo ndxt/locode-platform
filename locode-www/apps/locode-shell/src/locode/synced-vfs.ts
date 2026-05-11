@@ -15,6 +15,7 @@ import {
 } from '@shenbi/editor-plugin-gateway';
 import {
   backendFormatToFlowDocument,
+  extractFlowAttrs,
   flowDocumentToBackendFormat,
   isFlowDocumentSchema,
   type FlowDocumentSchema,
@@ -105,6 +106,16 @@ function getDraftDigest(node: FSNodeMetadata, content: FileContent): string {
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+}
+
+function stripUndefined<T extends Record<string, unknown>>(value: T): Partial<T> {
+  const result: Partial<T> = {};
+  for (const key of Object.keys(value) as (keyof T)[]) {
+    if (value[key] !== undefined) {
+      result[key] = value[key];
+    }
+  }
+  return result;
 }
 
 function firstString(record: Record<string, unknown>, keys: string[]): string | undefined {
@@ -549,6 +560,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       moduleId: getLocodeFlowModuleId(this.options.applicationId),
       ...(topUnit ? { topUnit } : {}),
       ...(flowDocument ? { flowJsonDesc: flowDocumentToBackendFormat(flowDocument) } : {}),
+      ...(flowDocument ? stripUndefined(extractFlowAttrs(flowDocument) as Record<string, unknown>) : {}),
       ...(existingLink?.syncStatus === 'synced'
         ? {}
         : {

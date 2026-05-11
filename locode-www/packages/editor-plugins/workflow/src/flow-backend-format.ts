@@ -58,6 +58,15 @@ export interface BackendFlowDocument {
   transList: BackendFlowTrans[];
 }
 
+export interface BackendFlowAttrs {
+  flowName?: string | undefined;
+  flowTag?: string | undefined;
+  flowDesc?: string | undefined;
+  timeLimit?: string | undefined;
+  expireOpt?: string | undefined;
+  warningParam?: string | undefined;
+}
+
 const NODE_TYPE_BY_FRONTEND: Record<FlowNodeType, string> = {
   start: 'A',
   commonly: 'C',
@@ -170,6 +179,18 @@ export function flowDocumentToBackendFormat(document: FlowDocumentSchema): Backe
   return {
     nodeList: document.nodes.map(buildBackendNode),
     transList: document.edges.map(buildBackendTrans),
+  };
+}
+
+export function extractFlowAttrs(document: FlowDocumentSchema): BackendFlowAttrs {
+  const attrs = document.attrs ?? {};
+  return {
+    flowName: typeof attrs.flowName === 'string' ? attrs.flowName : undefined,
+    flowTag: typeof attrs.flowTag === 'string' ? attrs.flowTag : undefined,
+    flowDesc: typeof attrs.flowDesc === 'string' ? attrs.flowDesc : undefined,
+    timeLimit: typeof attrs.timeLimit === 'string' ? attrs.timeLimit : undefined,
+    expireOpt: typeof attrs.expireOpt === 'string' ? attrs.expireOpt : undefined,
+    warningParam: typeof attrs.warningParam === 'string' ? attrs.warningParam : undefined,
   };
 }
 

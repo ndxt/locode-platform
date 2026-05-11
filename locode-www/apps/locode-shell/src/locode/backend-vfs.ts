@@ -8,6 +8,7 @@ import {
 } from '@shenbi/editor-plugin-gateway';
 import {
   backendFormatToFlowDocument,
+  extractFlowAttrs,
   flowDocumentToBackendFormat,
   isFlowDocumentSchema,
   type FlowDocumentSchema,
@@ -251,6 +252,7 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
       });
     } else if (fileType === 'flow') {
       const flowDocument = isFlowDocumentSchema(content) ? content : (content as unknown as FlowDocumentSchema);
+      const attrs = extractFlowAttrs(flowDocument);
       await this.client.request<FlowDraft>('/flow/define', {
         method: 'POST',
         body: {
@@ -259,6 +261,7 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
           flowCode: name,
           flowName: name,
           flowJsonDesc: flowDocumentToBackendFormat(flowDocument),
+          ...attrs,
           topUnit: appInfo.topUnit,
           appName: appInfo.appName,
         },
@@ -360,9 +363,13 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
     if (node.fileType === 'flow') {
       const flow = await this.fetchFlow(fileId);
       const flowDocument = isFlowDocumentSchema(content) ? content : (content as unknown as FlowDocumentSchema);
+      const attrs = extractFlowAttrs(flowDocument);
       await this.client.request(`/flow/define/draftJson/${fileId}`, {
         method: 'PUT',
-        body: flowDocumentToBackendFormat(flowDocument),
+        body: {
+          ...flowDocumentToBackendFormat(flowDocument),
+          ...attrs,
+        },
       });
       await this.loadTree();
       return;
