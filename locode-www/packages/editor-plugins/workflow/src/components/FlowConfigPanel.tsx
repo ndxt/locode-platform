@@ -626,6 +626,9 @@ export function FlowConfigPanel({
     const patchEdge = (patch: Record<string, unknown>) => {
       onEdgePropertiesChange(selectedEdge.id, patch);
     };
+    const sourceNode = document?.nodes.find((node) => node.id === selectedEdge.source);
+    const shouldShowCondition =
+      sourceNode?.type === 'branch' || sourceNode?.type === 'parallel';
 
     return (
       <ConfigShell
@@ -649,13 +652,15 @@ export function FlowConfigPanel({
             disabled={disabled}
             onChange={(value) => patchEdge({ transName: value })}
           />
-          <Field
-            label="条件表达式"
-            value={properties.transCondition}
-            disabled={disabled}
-            textarea
-            onChange={(value) => patchEdge({ transCondition: value })}
-          />
+          {shouldShowCondition ? (
+            <Field
+              label="条件表达式"
+              value={properties.transCondition}
+              disabled={disabled}
+              textarea
+              onChange={(value) => patchEdge({ transCondition: value })}
+            />
+          ) : null}
           <Field
             label="描述"
             value={properties.transDesc}

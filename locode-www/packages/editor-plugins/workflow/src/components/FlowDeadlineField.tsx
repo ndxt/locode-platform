@@ -79,10 +79,10 @@ export function FlowDeadlineField({
     (required && shouldShowTimeLimit && isBlank(values.timeLimit) ? '请输入期限设置' : undefined);
   const warningError =
     fieldError?.('warningParam') ??
-    (required && shouldShowWarning && isBlank(values.warningParam) ? '请输入提前预警时间' : undefined);
+    (shouldShowWarning && isBlank(values.warningParam) ? '请输入提前预警时间' : undefined);
   const expireCallApiError =
     fieldError?.('expireCallApi') ??
-    (required && expireOpt === 'A' && isBlank(values.expireCallApi) ? '请选择接口 API' : undefined);
+    (expireOpt === 'A' && isBlank(values.expireCallApi) ? '请选择接口 API' : undefined);
   const inheritNodeCodeError =
     fieldError?.('inheritNodeCode') ??
     (required && inheritType === '2' && isBlank(values.inheritNodeCode) ? '请选择继承节点' : undefined);
@@ -149,7 +149,7 @@ export function FlowDeadlineField({
               value={values.warningParam}
               disabled={disabled}
               placeholder="如 3D4H30M"
-              required={required}
+              required
               error={warningError}
               onChange={(value) => onChange({ warningParam: value })}
             />
@@ -160,7 +160,7 @@ export function FlowDeadlineField({
               source="api"
               value={values.expireCallApi}
               disabled={disabled}
-              required={required}
+              required
               error={expireCallApiError}
               onChange={(value) => onChange({ expireCallApi: value })}
             />
