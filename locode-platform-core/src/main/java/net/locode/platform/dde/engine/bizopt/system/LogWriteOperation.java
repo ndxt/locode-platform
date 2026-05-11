@@ -2,6 +2,7 @@ package net.locode.platform.dde.engine.bizopt.system;
 
 import net.locode.platform.dde.engine.BizOperation;
 import net.locode.platform.dde.engine.IOptApiInfo;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
@@ -53,26 +54,26 @@ public class LogWriteOperation implements BizOperation {
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
 
-        String logType = bizOptNode.getStringParam(varTrans, "logType", "normal");
-        String logLevel = bizOptNode.getStringParam(varTrans, "logLevel", OperationLog.LEVEL_INFO);
+        String logType = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "logType", "normal");
+        String logLevel = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "logLevel", OperationLog.LEVEL_INFO);
 
-        String optTag = bizOptNode.getStringParam(varTrans, "optTag", null);
-        String optContent = bizOptNode.getStringParam(varTrans, "optContent", null);
+        String optTag = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "optTag", null);
+        String optContent = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "optContent", null);
         if(StringUtils.isBlank(optTag) || StringUtils.isBlank(optContent)){
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                     messageSource.getMessage("error.701.field_is_blank", new Object[]{"optTag or optContent"}, dataOptContext.getLocale()));
         }
         IOptApiInfo optApiInfo = dataOptContext.getOptApiInfo();
-        String optMethod = bizOptNode.getStringParam(varTrans, "optMethod", optApiInfo.getOptApiId());
-        Object newValueObj = bizOptNode.getParam(varTrans, "newValue");
-        Object oldValueObj = bizOptNode.getParam(varTrans, "oldValue");
+        String optMethod = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "optMethod", optApiInfo.getOptApiId());
+        Object newValueObj = OptNodeParamUtil.getParam(bizOptNode, varTrans, "newValue");
+        Object oldValueObj = OptNodeParamUtil.getParam(bizOptNode, varTrans, "oldValue");
         UserInfo userSession = dataOptContext.getCurrentUser();
         OperationLog optLog = OperationLog.create()
                 .application(optApiInfo.getApplicationId())
                 .level(logLevel)
                 .module(optApiInfo.getModuleId())
                 .topUnit(dataOptContext.fetchTopUnit())
-                .unit(bizOptNode.getStringParam(varTrans, "unitCode", null))
+                .unit(OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "unitCode", null))
                 .user(userSession.getUserCode())
                 .loginIp(dataOptContext.getCurrentLoginInfo().getLoginIp())
                 .correlation(dataOptContext.getLogId())

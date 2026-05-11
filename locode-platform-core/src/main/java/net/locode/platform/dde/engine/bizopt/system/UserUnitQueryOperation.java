@@ -2,6 +2,7 @@ package net.locode.platform.dde.engine.bizopt.system;
 
 import com.centit.support.common.ObjectException;
 import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
@@ -53,12 +54,12 @@ public class UserUnitQueryOperation implements BizOperation {
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
-        String queryType = bizOptNode.getStringParam(varTrans, "queryType", "unknown");
+        String queryType = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "queryType", "unknown");
         String topUnit = dataOptContext.fetchTopUnit();
 
         return switch (queryType) {
             case "userUnit" -> {
-                String userCode = bizOptNode.getStringParam(varTrans, "userCode", null);
+                String userCode = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "userCode", null);
                 if(StringUtils.isBlank(userCode)){
                     throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                             messageSource.getMessage("error.701.field_is_blank", new Object[]{"userCode"}, dataOptContext.getLocale()));
@@ -68,7 +69,7 @@ public class UserUnitQueryOperation implements BizOperation {
                 yield BizOptUtil.createResponseSuccessData(userUnits.size());
             }
             case "unitUser" -> {
-                String unitCode = bizOptNode.getStringParam(varTrans, "unitCode", null);
+                String unitCode = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "unitCode", null);
                 if(StringUtils.isBlank(unitCode)){
                     throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                             messageSource.getMessage("error.701.field_is_blank", new Object[]{"unitCode"}, dataOptContext.getLocale()));

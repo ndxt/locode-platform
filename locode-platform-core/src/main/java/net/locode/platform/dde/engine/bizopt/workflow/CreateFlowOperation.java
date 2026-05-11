@@ -2,6 +2,7 @@ package net.locode.platform.dde.engine.bizopt.workflow;
 
 import com.centit.support.algorithm.StringBaseOpt;
 import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
@@ -92,12 +93,12 @@ public class CreateFlowOperation implements BizOperation {
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
-        String flowCode = bizOptNode.getStringParam(varTrans,"flowCode", null);
-        String unitCode = bizOptNode.getStringParam(varTrans,"unitCode", null);
-        String userCode = bizOptNode.getStringParam(varTrans,"userCode", null);
-        String flowOptName = bizOptNode.getStringParam(varTrans,"flowOptName", null);
-        String flowOptId = bizOptNode.getStringParam(varTrans,"flowOptId", null);
-        String flowOptTag = bizOptNode.getStringParam(varTrans,"flowOptTag", null);
+        String flowCode = OptNodeParamUtil.getStringParam(bizOptNode, varTrans,"flowCode", null);
+        String unitCode = OptNodeParamUtil.getStringParam(bizOptNode, varTrans,"unitCode", null);
+        String userCode = OptNodeParamUtil.getStringParam(bizOptNode, varTrans,"userCode", null);
+        String flowOptName = OptNodeParamUtil.getStringParam(bizOptNode, varTrans,"flowOptName", null);
+        String flowOptId = OptNodeParamUtil.getStringParam(bizOptNode, varTrans,"flowOptId", null);
+        String flowOptTag = OptNodeParamUtil.getStringParam(bizOptNode, varTrans,"flowOptTag", null);
 
         if (StringUtils.isBlank(flowCode) || StringUtils.isBlank(flowOptId) || StringUtils.isBlank(userCode)) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
@@ -109,7 +110,7 @@ public class CreateFlowOperation implements BizOperation {
 
         CreateFlowOperation.fillSubmitOptOptions(createFlowOptions, bizOptNode, varTrans, dataOptContext);
         //字段信息
-        Map<String, Object> optParams = bizOptNode.getMapParam(varTrans, "optParams");
+        Map<String, Object> optParams = OptNodeParamUtil.getMapParam(bizOptNode, varTrans, "optParams");
         createFlowOptions.loadFromMap(optParams);
         FlowInstance instance = flowEngine.createInstance(createFlowOptions);
         if (instance != null) {
@@ -124,19 +125,19 @@ public class CreateFlowOperation implements BizOperation {
         optParamOptions.setSessionUser(dataOptContext.getCurrentUser());
         optParamOptions.setLoginInfo(dataOptContext.getCurrentLoginInfo());
 
-        Map<String, Object> flowVariables = bizOptNode.getMapParam(varTrans, "variables");
+        Map<String, Object> flowVariables = OptNodeParamUtil.getMapParam(bizOptNode, varTrans, "variables");
         optParamOptions.setVariables(flowVariables);
-        Map<String, Object> globalVariables = bizOptNode.getMapParam(varTrans, "globalVariables");
+        Map<String, Object> globalVariables = OptNodeParamUtil.getMapParam(bizOptNode, varTrans, "globalVariables");
         optParamOptions.setGlobalVariables(globalVariables);
 
-        Map<String, Object> role = bizOptNode.getMapParam(varTrans, "workTeam");
+        Map<String, Object> role = OptNodeParamUtil.getMapParam(bizOptNode, varTrans, "workTeam");
         Map<String, List<String>> flowRoleUsers = new HashMap<>();
         for(Map.Entry<String, Object> entry : role.entrySet()){
             flowRoleUsers.put(entry.getKey(), StringBaseOpt.objectToStringList(entry.getValue()));
         }
         optParamOptions.setFlowRoleUsers(flowRoleUsers);
 
-        Map<String, Object> flowOrganize = bizOptNode.getMapParam(varTrans, "flowOrganize");
+        Map<String, Object> flowOrganize = OptNodeParamUtil.getMapParam(bizOptNode, varTrans, "flowOrganize");
         Map<String, List<String>> organize = new HashMap<>();
         for(Map.Entry<String, Object> entry : flowOrganize.entrySet()){
             organize.put(entry.getKey(), StringBaseOpt.objectToStringList(entry.getValue()));

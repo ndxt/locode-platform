@@ -5,6 +5,7 @@ import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.compiler.VariableFormula;
 import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
@@ -44,7 +45,7 @@ public class InterLineCalcOperation implements BizOperation {
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
-        Map<String, String> analyse = CollectionsOpt.mapCollectionToMap(bizOptNode.getArrayParam(varTrans, "calcFields"),
+        Map<String, String> analyse = CollectionsOpt.mapCollectionToMap(OptNodeParamUtil.getArrayParam(bizOptNode, varTrans, "calcFields"),
                 ( a) -> ((JSONObject) a).getString("targetField"),
                 ( a)-> ((JSONObject) a).getString("expression"));
 
@@ -52,9 +53,9 @@ public class InterLineCalcOperation implements BizOperation {
             throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT,
                     I18nSupport.getMessage("dde.614.data_or_group_calc_config_error", dataOptContext.getLocale()));
         }
-        List<String> groupBy = bizOptNode.getStringListParam(varTrans, "groupBy");
-        List<String> sortBy = bizOptNode.getStringListParam(varTrans, "sortBy");
-        Object data = bizOptNode.getParam(varTrans, "data");
+        List<String> groupBy = OptNodeParamUtil.getStringListParam(bizOptNode, varTrans, "groupBy");
+        List<String> sortBy = OptNodeParamUtil.getStringListParam(bizOptNode, varTrans, "sortBy");
+        Object data = OptNodeParamUtil.getParam(bizOptNode, varTrans, "data");
         if(data!=null) {
             Object destDs = analyseDataset(varTrans, data, groupBy, sortBy, analyse.entrySet());
             bizModel.putDataSet(bizOptNode.getId(), destDs);

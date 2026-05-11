@@ -13,6 +13,7 @@ import com.centit.support.file.FileIOOpt;
 import com.centit.support.file.FileSystemOpt;
 import net.locode.platform.config.ApplicationProperties;
 import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.FileDataSet;
@@ -55,7 +56,7 @@ public class SqliteImportOperation implements BizOperation {
 
     @Autowired
     private FileInfoOpt fileInfoOpt;
-    
+
     @Autowired
     private MessageSource messageSource;
 
@@ -76,7 +77,7 @@ public class SqliteImportOperation implements BizOperation {
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
-        FileDataSet fileInfo = bizOptNode.getFileParam(varTrans, fileInfoOpt, "file");
+        FileDataSet fileInfo = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileInfoOpt, "file");
         if (fileInfo == null) {
             return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
                     messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"file"}, dataOptContext.getLocale()));
@@ -91,9 +92,9 @@ public class SqliteImportOperation implements BizOperation {
             }
             // 创建数据库文件
             FileIOOpt.writeInputStreamToFile(inputStream, dbFileName);
-            String readType = bizOptNode.getStringParam(varTrans, "readType", "allTables");
+            String readType = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "readType", "allTables");
             if ("singleTable".equals(readType)) {
-                String tableName = bizOptNode.getStringParam(varTrans, "tableName", null);
+                String tableName = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "tableName", null);
                 if (StringUtils.isBlank(tableName)) {
                     return ResponseData.makeErrorMessage(
                             ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
@@ -101,7 +102,7 @@ public class SqliteImportOperation implements BizOperation {
                 }
                 resObj = readDataFormTable(dbFileName, tableName);
             } else if ("sql".equals(readType)) {
-                String querySQL = bizOptNode.getStringParam(varTrans, "querySQL", null);
+                String querySQL = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "querySQL", null);
                 if (StringUtils.isBlank(querySQL)) {
                     return ResponseData.makeErrorMessage(
                             ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
@@ -109,7 +110,7 @@ public class SqliteImportOperation implements BizOperation {
                 }
                 resObj = readDataUsingSql(dbFileName, querySQL);
             } else if ("multiTables".equals(readType)) {
-                String tableNames = bizOptNode.getStringParam(varTrans, "tableNames", null);
+                String tableNames = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "tableNames", null);
                 if (StringUtils.isBlank(tableNames)) {
                     return ResponseData.makeErrorMessage(
                             ResponseData.ERROR_FIELD_INPUT_NOT_VALID,

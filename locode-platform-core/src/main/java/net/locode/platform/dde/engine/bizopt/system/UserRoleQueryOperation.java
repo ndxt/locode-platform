@@ -3,6 +3,7 @@ package net.locode.platform.dde.engine.bizopt.system;
 import com.alibaba.fastjson2.JSONArray;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
@@ -50,9 +51,9 @@ public class UserRoleQueryOperation implements BizOperation {
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
-        String queryType = bizOptNode.getStringParam(varTrans, "queryType", "topUnit");
+        String queryType = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "queryType", "topUnit");
         String topUnit = dataOptContext.fetchTopUnit();
-        String userCode = bizOptNode.getStringParam(varTrans, "userCode", null);
+        String userCode = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "userCode", null);
         if(StringUtils.isBlank(userCode)){
             throw new ObjectException(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                     messageSource.getMessage("error.701.field_is_blank", new Object[]{"userCode"}, dataOptContext.getLocale()));

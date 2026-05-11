@@ -3,6 +3,7 @@ package net.locode.platform.dde.engine.bizopt.system;
 import com.centit.support.algorithm.NumberBaseOpt;
 import com.centit.support.database.utils.PageDesc;
 import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
@@ -56,7 +57,7 @@ public class LogQueryOperation implements BizOperation {
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
         //String moduleId = dataOptContext.getOptApiInfo().getModuleId();
-        Map<String, Object> queryParams = bizOptNode.getMapParam(varTrans, "queryParams");
+        Map<String, Object> queryParams = OptNodeParamUtil.getMapParam(bizOptNode, varTrans, "queryParams");
         if(queryParams == null){
             queryParams = new HashMap<>();
         }

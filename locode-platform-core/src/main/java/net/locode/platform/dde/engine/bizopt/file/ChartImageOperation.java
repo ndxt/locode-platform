@@ -5,6 +5,7 @@ import com.centit.support.common.ObjectException;
 import com.centit.support.image.ImageOpt;
 import com.centit.support.report.ChartImageUtils;
 import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.FileDataSet;
@@ -27,7 +28,7 @@ import java.util.Map;
 public class ChartImageOperation implements BizOperation {
 
     private static final Logger logger = LoggerFactory.getLogger(ChartImageOperation.class);
-    
+
     @Autowired
     private MessageSource messageSource;
 
@@ -54,16 +55,16 @@ public class ChartImageOperation implements BizOperation {
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
 
-        String title = bizOptNode.getStringParam(varTrans, "title", "chart");
-        String chartType = bizOptNode.getStringParam(varTrans, "chartType", "bar");
-        int imageWidth = bizOptNode.getIntParam(varTrans, "width", 400);
-        int imageHeight = bizOptNode.getIntParam(varTrans, "height", 300);
-        JSONObject chartData = bizOptNode.getJsonObjectParam(varTrans, "data");
+        String title = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "title", "chart");
+        String chartType = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "chartType", "bar");
+        int imageWidth = OptNodeParamUtil.getIntParam(bizOptNode, varTrans, "width", 400);
+        int imageHeight = OptNodeParamUtil.getIntParam(bizOptNode, varTrans, "height", 300);
+        JSONObject chartData = OptNodeParamUtil.getJsonObjectParam(bizOptNode, varTrans, "data");
         if (chartData == null)
             return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
                     messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"data"}, dataOptContext.getLocale()));
 
-        Map<String, Object> chartStyle = bizOptNode.getMapParam(varTrans, "style");
+        Map<String, Object> chartStyle = OptNodeParamUtil.getMapParam(bizOptNode, varTrans, "style");
         try {
             BufferedImage image = ChartImageUtils.createChartImage(chartType, title, imageWidth, imageHeight, chartData, chartStyle);
             ByteArrayInputStream imageIS = ImageOpt.imageToInputStream(image);

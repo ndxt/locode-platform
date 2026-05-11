@@ -3,6 +3,7 @@ package net.locode.platform.dde.engine.bizopt.logic;
 import com.centit.support.algorithm.GeneralAlgorithm;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
@@ -43,16 +44,16 @@ public class CrossTableOperation implements BizOperation {
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
-        List<String> rowFields = bizOptNode.getStringListParam(varTrans, "rowFields");
-        List<String> columnFields = bizOptNode.getStringListParam(varTrans, "columnFields");
+        List<String> rowFields = OptNodeParamUtil.getStringListParam(bizOptNode, varTrans, "rowFields");
+        List<String> columnFields = OptNodeParamUtil.getStringListParam(bizOptNode, varTrans, "columnFields");
         if(rowFields==null && columnFields.isEmpty()){
             throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT,
                     I18nSupport.getMessage("dde.614.group_config_empty", dataOptContext.getLocale()));
         }
-        String filedConcatChar = bizOptNode.getStringParam(varTrans, "filedConcatChar", ":");
-        boolean fieldContainColumn = bizOptNode.getBooleanParam(varTrans, "fieldContainColumn", false);
-        int appendStatField = bizOptNode.getIntParam(varTrans, "appendStatField", 0);
-        Object data = bizOptNode.getParam(varTrans, "data");
+        String filedConcatChar = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "filedConcatChar", ":");
+        boolean fieldContainColumn = OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans, "fieldContainColumn", false);
+        int appendStatField = OptNodeParamUtil.getIntParam(bizOptNode, varTrans, "appendStatField", 0);
+        Object data = OptNodeParamUtil.getParam(bizOptNode, varTrans, "data");
         if (data != null) {
             Object destDs = crossTabulation(data, rowFields, columnFields, fieldContainColumn, filedConcatChar, appendStatField);
             bizModel.putDataSet(bizOptNode.getId(), destDs);

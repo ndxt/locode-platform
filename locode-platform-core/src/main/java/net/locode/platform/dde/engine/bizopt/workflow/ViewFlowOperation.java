@@ -2,6 +2,7 @@ package net.locode.platform.dde.engine.bizopt.workflow;
 
 
 import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
@@ -41,8 +42,8 @@ public class ViewFlowOperation implements BizOperation {
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
-        String flowInstId = bizOptNode.getStringParam(varTrans, "flowInstId", null);
-        String viewType = bizOptNode.getStringParam(varTrans, "viewType", null);
+        String flowInstId = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "flowInstId", null);
+        String viewType = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "viewType", null);
         if (StringUtils.isBlank(flowInstId) || StringUtils.isBlank(viewType)) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                 messageSource.getMessage("error.701.field_is_blank",

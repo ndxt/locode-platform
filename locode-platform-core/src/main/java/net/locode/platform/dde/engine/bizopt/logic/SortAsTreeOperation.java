@@ -5,6 +5,7 @@ import com.centit.support.algorithm.GeneralAlgorithm;
 import com.centit.support.common.ObjectException;
 import com.centit.support.compiler.VariableFormula;
 import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
@@ -40,14 +41,14 @@ public class SortAsTreeOperation implements BizOperation {
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
 
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
-        String parentExpress = bizOptNode.getStringParam(varTrans, "parentExpress", null);
-        String childExpress = bizOptNode.getStringParam(varTrans, "childExpress", null);
+        String parentExpress = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "parentExpress", null);
+        String childExpress = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "childExpress", null);
         if (StringUtils.isBlank(parentExpress) || StringUtils.isBlank(childExpress)) {
             throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT,
                     I18nSupport.getMessage("dde.614.parent_child_expr_config_error", dataOptContext.getLocale()));
         }
 
-        Object data = bizOptNode.getParam(varTrans, "data");
+        Object data = OptNodeParamUtil.getParam(bizOptNode, varTrans, "data");
         if(data!=null) {
             List<Map<String, Object>> destDs = DataSetOptUtil.objectToDataList(data);
             CollectionsOpt.sortAsTree(destDs,

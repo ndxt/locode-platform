@@ -3,6 +3,7 @@ package net.locode.platform.dde.engine.bizopt.file;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
@@ -23,7 +24,7 @@ public class LoadFileOperation implements BizOperation {
     //private static final Logger logger = LoggerFactory.getLogger(AuthFileAccessOperation.class);
     @Autowired
     private FileInfoOpt fileInfoOpt;
-    
+
     @Autowired
     private MessageSource messageSource;
 
@@ -41,13 +42,13 @@ public class LoadFileOperation implements BizOperation {
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
-        List<String> files = bizOptNode.getStringListParam(varTrans, "fileId");
+        List<String> files = OptNodeParamUtil.getStringListParam(bizOptNode, varTrans, "fileId");
         if(files==null || files.isEmpty()){
             return BizOptUtil.createResponseData(0, 1,
                     ObjectException.DATA_NOT_FOUND_EXCEPTION,
                     messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"fileId"}, dataOptContext.getLocale()));
         }
-        boolean isPreview = bizOptNode.getBooleanParam(varTrans, "isPreview", false);
+        boolean isPreview = OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans, "isPreview", false);
         List<JSONObject> fileInfos = new ArrayList<>(files.size());
         String topUnit = dataOptContext.fetchTopUnit();
         for(String fileId : files){

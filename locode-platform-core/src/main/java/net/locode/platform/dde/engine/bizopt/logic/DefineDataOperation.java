@@ -3,6 +3,7 @@ package net.locode.platform.dde.engine.bizopt.logic;
 import com.alibaba.fastjson2.JSON;
 import com.centit.support.json.JSONTransformer;
 import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
@@ -33,7 +34,7 @@ public class DefineDataOperation  implements BizOperation {
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
-        Object jsonValue = bizOptNode.getParam(varTrans, "jsonValue");
+        Object jsonValue = OptNodeParamUtil.getParam(bizOptNode, varTrans, "jsonValue");
         if(jsonValue == null) {
             return BizOptUtil.createResponseData(0, 1,
                     ResponseData.ERROR_FIELD_INPUT_NOT_VALID,

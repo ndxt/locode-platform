@@ -7,6 +7,7 @@ import com.centit.support.database.utils.PageDesc;
 import com.centit.support.database.utils.QueryAndNamedParams;
 import com.centit.support.security.DesensitizeOptUtils;
 import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
@@ -72,18 +73,18 @@ public class MetadataQueryOperation implements BizOperation {
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
-        String tableId = bizOptNode.getStringParam(varTrans,"tableId",  null);
-        Map<String, Object> queryParams = bizOptNode.getMapParam(varTrans, "queryParams");
-        if(bizOptNode.getBooleanParam(varTrans, "isAppendRequestParams", false)){
+        String tableId = OptNodeParamUtil.getStringParam(bizOptNode, varTrans,"tableId",  null);
+        Map<String, Object> queryParams = OptNodeParamUtil.getMapParam(bizOptNode, varTrans, "queryParams");
+        if(OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans, "isAppendRequestParams", false)){
             Object requestParams = bizModel.getStackData(ConstantValue.REQUEST_PARAMS_TAG);
             queryParams = CollectionsOpt.unionTwoMap(queryParams, CollectionsOpt.objectToMap(requestParams));
         }
-        String queryType = bizOptNode.getStringParam(varTrans, "queryType", "get");
-        boolean desensitize = bizOptNode.getBooleanParam(varTrans, "desensitize", false);
+        String queryType = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "queryType", "get");
+        boolean desensitize = OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans, "desensitize", false);
         String topUnit = dataOptContext.fetchTopUnit();
         switch (queryType){
             case "list": {//查询列表
-                boolean isReturnPageInfo = bizOptNode.getBooleanParam(varTrans, "isReturnPageInfo",false);
+                boolean isReturnPageInfo = OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans, "isReturnPageInfo",false);
                 UserInfo userDetails = dataOptContext.getCurrentUser();
                 String extFilter = null;
                 if (userDetails != null) {
@@ -133,7 +134,7 @@ public class MetadataQueryOperation implements BizOperation {
             }
             case "get":
             default: {//查看对象，返回一个记录
-                int withChildrenDeep = bizOptNode.getIntParam(varTrans, "withChildrenDeep", 1);
+                int withChildrenDeep = OptNodeParamUtil.getIntParam(bizOptNode, varTrans, "withChildrenDeep", 1);
                 Map<String, Object> data = metaObjectService.getObjectWithChildren(tableId, queryParams, withChildrenDeep);
                 // 添加数据字典映射
                 data = DictionaryMapUtils.mapJsonObject(topUnit, data, metaObjectService.fetchDictionaryMapColumns(tableId));

@@ -1,6 +1,7 @@
 package net.locode.platform.dde.engine.bizopt.workflow;
 
 import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
@@ -90,20 +91,20 @@ public class SubmitFlowOperation implements BizOperation {
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
-        String nodeInstId = bizOptNode.getStringParam(varTrans,"nodeInstId", null);
-        String userCode = bizOptNode.getStringParam(varTrans,"userCode", null);
+        String nodeInstId = OptNodeParamUtil.getStringParam(bizOptNode, varTrans,"nodeInstId", null);
+        String userCode = OptNodeParamUtil.getStringParam(bizOptNode, varTrans,"userCode", null);
 
 
         if (StringUtils.isBlank(nodeInstId) || StringUtils.isBlank(userCode)) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                 messageSource.getMessage("error.701.field_is_blank", new String[]{"nodeInstId ｜ userCode "}, dataOptContext.getLocale()));
         }
-        String unitCode = bizOptNode.getStringParam(varTrans,"unitCode", null);
-        String flowOptName = bizOptNode.getStringParam(varTrans,"flowOptName", null);
-        String flowOptTag = bizOptNode.getStringParam(varTrans,"flowOptTag", null);
-        String grantorUser = bizOptNode.getStringParam(varTrans,"grantorUser", null);
-        String nodeOptTag = bizOptNode.getStringParam(varTrans,"nodeOptTag", null);
-        String nodeOptDesc = bizOptNode.getStringParam(varTrans,"nodeOptDesc", null);
+        String unitCode = OptNodeParamUtil.getStringParam(bizOptNode, varTrans,"unitCode", null);
+        String flowOptName = OptNodeParamUtil.getStringParam(bizOptNode, varTrans,"flowOptName", null);
+        String flowOptTag = OptNodeParamUtil.getStringParam(bizOptNode, varTrans,"flowOptTag", null);
+        String grantorUser = OptNodeParamUtil.getStringParam(bizOptNode, varTrans,"grantorUser", null);
+        String nodeOptTag = OptNodeParamUtil.getStringParam(bizOptNode, varTrans,"nodeOptTag", null);
+        String nodeOptDesc = OptNodeParamUtil.getStringParam(bizOptNode, varTrans,"nodeOptDesc", null);
 
         SubmitOptOptions submitOptOption = SubmitOptOptions.create();
         submitOptOption.nodeInst(nodeInstId).nodeDesc(nodeOptDesc).nodeTag(nodeOptTag).
@@ -112,7 +113,7 @@ public class SubmitFlowOperation implements BizOperation {
 
         CreateFlowOperation.fillSubmitOptOptions(submitOptOption, bizOptNode, varTrans, dataOptContext);
         //字段信息
-        Map<String, Object> optParams = bizOptNode.getMapParam(varTrans, "optParams");
+        Map<String, Object> optParams = OptNodeParamUtil.getMapParam(bizOptNode, varTrans, "optParams");
         submitOptOption.loadFromMap(optParams);
         List<String> nextNodeInstIds = flowEngine.submitOpt(submitOptOption);
         if (nextNodeInstIds != null) {

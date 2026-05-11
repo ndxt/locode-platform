@@ -1,6 +1,7 @@
 package net.locode.platform.dde.engine.bizopt.workflow;
 
 import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
@@ -47,7 +48,7 @@ public class FlowStatusOperation implements BizOperation {
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
-        String optType = bizOptNode.getStringParam(varTrans, "optType", null);
+        String optType = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "optType", null);
         if (StringUtils.isBlank(optType)) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                 messageSource.getMessage("error.701.field_is_blank",
@@ -70,7 +71,7 @@ public class FlowStatusOperation implements BizOperation {
 
     private ResponseData handleFlowInstStatus(OptNode bizOptNode, BizModelJSONTransform varTrans,
                                               DataOptContext dataOptContext, String statusType) {
-        String flowInstId = bizOptNode.getStringParam(varTrans, "flowInstId", null);
+        String flowInstId = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "flowInstId", null);
         if (StringUtils.isBlank(flowInstId)) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                 messageSource.getMessage("error.701.field_is_blank",
@@ -82,7 +83,7 @@ public class FlowStatusOperation implements BizOperation {
                 messageSource.getMessage("error.701.field_is_blank",
                     new Object[]{"currentUser"}, dataOptContext.getLocale()));
         }
-        String adminDesc = bizOptNode.getStringParam(varTrans, "adminDesc", null);
+        String adminDesc = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "adminDesc", null);
         if (StringUtils.isBlank(adminDesc) && dataOptContext.getOptApiInfo() != null) {
             adminDesc = dataOptContext.getOptApiInfo().getOptApiId();
         }
@@ -101,7 +102,7 @@ public class FlowStatusOperation implements BizOperation {
 
     private ResponseData handleSuspendNode(OptNode bizOptNode, BizModelJSONTransform varTrans,
                                            DataOptContext dataOptContext) {
-        String nodeInstId = bizOptNode.getStringParam(varTrans, "nodeInstId", null);
+        String nodeInstId = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "nodeInstId", null);
         if (StringUtils.isBlank(nodeInstId)) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                 messageSource.getMessage("error.701.field_is_blank",
@@ -119,7 +120,7 @@ public class FlowStatusOperation implements BizOperation {
 
     private ResponseData handleActivateNode(OptNode bizOptNode, BizModelJSONTransform varTrans,
                                             DataOptContext dataOptContext) {
-        String nodeInstId = bizOptNode.getStringParam(varTrans, "nodeInstId", null);
+        String nodeInstId = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "nodeInstId", null);
         if (StringUtils.isBlank(nodeInstId)) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                 messageSource.getMessage("error.701.field_is_blank",
@@ -137,13 +138,13 @@ public class FlowStatusOperation implements BizOperation {
 
     private ResponseData handleUpdateNodeState(OptNode bizOptNode, BizModelJSONTransform varTrans,
                                                DataOptContext dataOptContext) {
-        String nodeInstId = bizOptNode.getStringParam(varTrans, "nodeInstId", null);
+        String nodeInstId = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "nodeInstId", null);
         if (StringUtils.isBlank(nodeInstId)) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                 messageSource.getMessage("error.701.field_is_blank",
                     new Object[]{"nodeInstId"}, dataOptContext.getLocale()));
         }
-        String newState = bizOptNode.getStringParam(varTrans, "newState", null);
+        String newState = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "newState", null);
         if (StringUtils.isBlank(newState)) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                 messageSource.getMessage("error.701.field_is_blank",
@@ -161,7 +162,7 @@ public class FlowStatusOperation implements BizOperation {
 
     private ResponseData handleDeleteFlow(OptNode bizOptNode, BizModelJSONTransform varTrans,
                                           DataOptContext dataOptContext) {
-        String flowInstId = bizOptNode.getStringParam(varTrans, "flowInstId", null);
+        String flowInstId = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "flowInstId", null);
         if (StringUtils.isBlank(flowInstId)) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                 messageSource.getMessage("error.701.field_is_blank",

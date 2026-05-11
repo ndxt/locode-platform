@@ -3,6 +3,7 @@ package net.locode.platform.dde.engine.bizopt.logic;
 import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
@@ -49,14 +50,14 @@ public class IntersectSetOperation implements BizOperation {
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
-        Map<String, String> primaryKeyMap = bizOptNode.getStringMapParam(varTrans, "primaryKeyMap");
+        Map<String, String> primaryKeyMap = OptNodeParamUtil.getStringMapParam(bizOptNode, varTrans, "primaryKeyMap");
         if(primaryKeyMap == null || primaryKeyMap.isEmpty()){
             throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT,
                     I18nSupport.getMessage("dde.614.pk_field_mapping_required", dataOptContext.getLocale()));
         }
-        Object mainDataSet = bizOptNode.getParam(varTrans, "data");
-        Object slaveDataSet = bizOptNode.getParam(varTrans, "data2");
-        boolean unionData = bizOptNode.getBooleanParam(varTrans,"unionData" ,false);
+        Object mainDataSet = OptNodeParamUtil.getParam(bizOptNode, varTrans, "data");
+        Object slaveDataSet = OptNodeParamUtil.getParam(bizOptNode, varTrans, "data2");
+        boolean unionData = OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans,"unionData" ,false);
         Object dataSet = intersectTwoDataSet(mainDataSet, slaveDataSet, new ArrayList<>(primaryKeyMap.entrySet()), unionData);
         if(dataSet!=null) {
             bizModel.putDataSet(bizOptNode.getId(), dataSet);

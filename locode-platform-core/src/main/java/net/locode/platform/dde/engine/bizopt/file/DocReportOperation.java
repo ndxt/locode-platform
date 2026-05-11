@@ -12,6 +12,7 @@ import fr.opensagres.xdocreport.template.IContext;
 import fr.opensagres.xdocreport.template.TemplateEngineKind;
 import fr.opensagres.xdocreport.template.formatter.FieldsMetadata;
 import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.FileDataSet;
@@ -34,7 +35,7 @@ public class DocReportOperation  implements BizOperation {
 
     @Autowired
     private FileInfoOpt fileInfoOpt;
-    
+
     @Autowired
     private MessageSource messageSource;
 
@@ -60,14 +61,14 @@ public class DocReportOperation  implements BizOperation {
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
-        FileDataSet templateFile = bizOptNode.getFileParam(varTrans, fileInfoOpt, "templateFile");
+        FileDataSet templateFile = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileInfoOpt, "templateFile");
         if (templateFile == null) {
             return BizOptUtil.createResponseData(0, 1,
                     ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                     messageSource.getMessage("error.701.field_is_blank", new String[]{"template file(docx)"}, dataOptContext.getLocale()));
         }
-        boolean transToPdf = bizOptNode.getBooleanParam(varTrans,"toPdf",false);
-        String fileName = bizOptNode.getStringParam(varTrans, "fileName", null);
+        boolean transToPdf = OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans,"toPdf",false);
+        String fileName = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "fileName", null);
         if(transToPdf){
             if(! StringUtils.endsWithIgnoreCase(fileName, ".pdf")) {
                 fileName = fileName +".pdf";
@@ -77,8 +78,8 @@ public class DocReportOperation  implements BizOperation {
                 fileName = fileName +".docx";
             }
         }
-        Map<String, Object> pictures = bizOptNode.getMapParam(varTrans, "pictures");
-        Object data = bizOptNode.getParam(varTrans, "data");
+        Map<String, Object> pictures = OptNodeParamUtil.getMapParam(bizOptNode, varTrans, "pictures");
+        Object data = OptNodeParamUtil.getParam(bizOptNode, varTrans, "data");
         JSONObject docData = null;
         if(data instanceof JSONObject jsonObject){
             docData = jsonObject;
@@ -114,7 +115,7 @@ public class DocReportOperation  implements BizOperation {
 
     private void addImageMeta(BizModelJSONTransform varTrans, FieldsMetadata metadata, JSONObject docData, Object fileIdOrDataset,
                               String imageName, String placeholder) throws Exception {
-        FileDataSet fileDataSet = OptNode.fetchFileDataSet(varTrans, fileInfoOpt, fileIdOrDataset, false);
+        FileDataSet fileDataSet = OptNodeParamUtil.fetchFileDataSet(varTrans, fileInfoOpt, fileIdOrDataset, false);
         if(fileDataSet==null) return;
         metadata.addFieldAsImage(imageName, placeholder);
         //书签，数据集+img_+图片字段

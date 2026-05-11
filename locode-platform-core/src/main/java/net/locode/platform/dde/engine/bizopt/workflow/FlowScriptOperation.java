@@ -2,6 +2,7 @@ package net.locode.platform.dde.engine.bizopt.workflow;
 
 
 import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
@@ -104,14 +105,14 @@ public class FlowScriptOperation implements BizOperation {
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
-        String script = bizOptNode.getStringParam(varTrans, "script", null);
+        String script = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "script", null);
         if (StringUtils.isBlank(script)) {
             return BizOptUtil.createResponseSuccessData(0);
         }
 
-        String flowInstId = bizOptNode.getStringParam(varTrans, "flowInstId", null);
-        String nodeInstId = bizOptNode.getStringParam(varTrans, "nodeInstId", null);
-        String userCode = bizOptNode.getStringParam(varTrans, "userCode", dataOptContext.getCurrentUserCode());
+        String flowInstId = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "flowInstId", null);
+        String nodeInstId = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "nodeInstId", null);
+        String userCode = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "userCode", dataOptContext.getCurrentUserCode());
         if (StringUtils.isBlank(flowInstId) || StringUtils.isBlank(nodeInstId) || StringUtils.isBlank(userCode)) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                 messageSource.getMessage("error.701.field_is_blank",
@@ -129,7 +130,7 @@ public class FlowScriptOperation implements BizOperation {
                 messageSource.getMessage("error.604.data_not_found", null, dataOptContext.getLocale()));
         }
 
-        String unitCode = bizOptNode.getStringParam(varTrans, "unitCode", null);
+        String unitCode = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "unitCode", null);
         if (StringUtils.isBlank(unitCode)) {
             unitCode = nodeInst.getUnitCode();
         }
@@ -149,7 +150,7 @@ public class FlowScriptOperation implements BizOperation {
         options.optName(flowInst.getFlowOptName());
 
         CreateFlowOperation.fillSubmitOptOptions(options, bizOptNode, varTrans, dataOptContext);
-        Map<String, Object> optParams = bizOptNode.getMapParam(varTrans, "optParams");
+        Map<String, Object> optParams = OptNodeParamUtil.getMapParam(bizOptNode, varTrans, "optParams");
         if (optParams != null && !optParams.isEmpty()) {
             options.loadFromMap(optParams);
         }

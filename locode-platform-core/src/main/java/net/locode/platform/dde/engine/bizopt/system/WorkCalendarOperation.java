@@ -3,6 +3,7 @@ package net.locode.platform.dde.engine.bizopt.system;
 import com.alibaba.fastjson2.JSON;
 import com.centit.support.common.DateTimeSpan;
 import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
@@ -55,7 +56,7 @@ public class WorkCalendarOperation implements BizOperation {
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
 
-        String calcType = bizOptNode.getStringParam(varTrans, "calcType", "unknown");
+        String calcType = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "calcType", "unknown");
         if(!StringUtils.equalsAny(calcType, "isWorkDay", "calcHolidays", "calcWorkDays",
                 "calcWorkingDeadline", "rangeHolidays", "rangeWorkDays")) {
             return ResponseData.makeErrorMessage(
@@ -63,7 +64,7 @@ public class WorkCalendarOperation implements BizOperation {
                 messageSource.getMessage("error.703.invalid_calc_type", new Object[]{calcType}, dataOptContext.getLocale()));
         }
 
-        Date startDate = bizOptNode.getDateParam(varTrans, "startDate", null);
+        Date startDate = OptNodeParamUtil.getDateParam(bizOptNode, varTrans, "startDate", null);
         if(startDate == null) {
             return ResponseData.makeErrorMessage(
                 ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
@@ -101,7 +102,7 @@ public class WorkCalendarOperation implements BizOperation {
                                                     BizModelJSONTransform varTrans,
                                                     String topUnit, Date startDate,
                                                     DataOptContext dataOptContext) {
-        String timeLimit = bizOptNode.getStringParam(varTrans, "timeLimit", null);
+        String timeLimit = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "timeLimit", null);
         if(StringUtils.isBlank(timeLimit)) {
             return ResponseData.makeErrorMessage(
                 ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
@@ -121,7 +122,7 @@ public class WorkCalendarOperation implements BizOperation {
                                             BizModelJSONTransform varTrans,
                                             String topUnit, Date startDate,
                                             DataOptContext dataOptContext) {
-        Date endDate = bizOptNode.getDateParam(varTrans, "endDate", null);
+        Date endDate = OptNodeParamUtil.getDateParam(bizOptNode, varTrans, "endDate", null);
         if(endDate == null) {
             return ResponseData.makeErrorMessage(
                     ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
@@ -140,7 +141,7 @@ public class WorkCalendarOperation implements BizOperation {
                                             BizModelJSONTransform varTrans,
                                             String topUnit, Date startDate,
                                             DataOptContext dataOptContext) {
-        Date endDate = bizOptNode.getDateParam(varTrans, "endDate", null);
+        Date endDate = OptNodeParamUtil.getDateParam(bizOptNode, varTrans, "endDate", null);
         if(endDate == null) {
             return ResponseData.makeErrorMessage(
                     ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
@@ -159,7 +160,7 @@ public class WorkCalendarOperation implements BizOperation {
                                              BizModelJSONTransform varTrans,
                                              String topUnit, Date startDate,
                                              DataOptContext dataOptContext) {
-        Date endDate = bizOptNode.getDateParam(varTrans, "endDate", null);
+        Date endDate = OptNodeParamUtil.getDateParam(bizOptNode, varTrans, "endDate", null);
         if(endDate == null) {
             return ResponseData.makeErrorMessage(
                     ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
@@ -178,7 +179,7 @@ public class WorkCalendarOperation implements BizOperation {
                                              BizModelJSONTransform varTrans,
                                              String topUnit, Date startDate,
                                              DataOptContext dataOptContext) {
-        Date endDate = bizOptNode.getDateParam(varTrans, "endDate", null);
+        Date endDate = OptNodeParamUtil.getDateParam(bizOptNode, varTrans, "endDate", null);
         if(endDate == null) {
             return ResponseData.makeErrorMessage(
                     ResponseData.ERROR_FIELD_INPUT_NOT_VALID,

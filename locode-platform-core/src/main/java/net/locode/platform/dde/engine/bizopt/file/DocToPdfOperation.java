@@ -6,6 +6,7 @@ import com.centit.support.file.FileType;
 import com.centit.support.office.OfdUtil;
 import com.centit.support.office.OfficeToPdf;
 import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.FileDataSet;
@@ -39,7 +40,7 @@ public class DocToPdfOperation implements BizOperation {
 
     @Autowired
     private FileInfoOpt fileInfoOpt;
-    
+
     @Autowired
     private MessageSource messageSource;
 
@@ -58,13 +59,13 @@ public class DocToPdfOperation implements BizOperation {
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
 
-        List<FileDataSet> fileDataList = bizOptNode.getFileListParam(varTrans, fileInfoOpt, "file");
+        List<FileDataSet> fileDataList = OptNodeParamUtil.getFileListParam(bizOptNode, varTrans, fileInfoOpt, "file");
         if (fileDataList == null || fileDataList.isEmpty()) {
             return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
                     messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"file"}, dataOptContext.getLocale()));
         }
 
-        String fileType = bizOptNode.getStringParam(varTrans, "fileType", null);
+        String fileType = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "fileType", null);
         List<Map<String, Object>> pdfFileList = new ArrayList<>();
         for (FileDataSet fileDataSet : fileDataList) {
             if (fileDataSet == null) {

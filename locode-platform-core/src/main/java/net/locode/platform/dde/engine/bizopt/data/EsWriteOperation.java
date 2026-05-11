@@ -14,6 +14,7 @@ import com.centit.search.utils.IndexContentUtil;
 import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
@@ -62,31 +63,31 @@ public class EsWriteOperation implements BizOperation {
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
-        String esDatabaseId = bizOptNode.getStringParam(varTrans,"databaseId",  null);
+        String esDatabaseId = OptNodeParamUtil.getStringParam(bizOptNode, varTrans,"databaseId",  null);
         if (StringUtils.isBlank(esDatabaseId))
             return ResponseData.makeErrorMessage(
                     ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                     messageSource.getMessage("error.701.field_is_blank", new String[]{"databaseId"}, dataOptContext.getLocale()));
 
         DataService esInfo = metaDataCache.getDataService(esDatabaseId);
-        String indexName = bizOptNode.getStringParam(varTrans, "index", null);
+        String indexName = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "index", null);
         if (StringUtils.isBlank(indexName)) return ResponseData.makeErrorMessage(
                 ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                 messageSource.getMessage("error.701.field_is_blank", new String[]{"index"}, dataOptContext.getLocale()));
         ElasticsearchClient esClient = AbstractSourceConnectThreadHolder.fetchESClient(esInfo);
-        String operationType = bizOptNode.getStringParam(varTrans, "optType", "insert");
+        String operationType = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "optType", "insert");
         if ("delete".equals(operationType)) {
-            String documentId = bizOptNode.getStringParam(varTrans, "documentId",null);
+            String documentId = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "documentId",null);
             if (StringUtils.isBlank(documentId))
                 return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                         messageSource.getMessage("error.701.field_is_blank", new String[]{"documentId"}, dataOptContext.getLocale()));
             return deleteCustomDocument(esClient, indexName, documentId);
         }
-        Object writeData = bizOptNode.getParam(varTrans, "data");
+        Object writeData = OptNodeParamUtil.getParam(bizOptNode, varTrans, "data");
         if (writeData == null)
             return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
                     messageSource.getMessage("dde.604.data_source_not_found", null, dataOptContext.getLocale()));
-        String primaryKeyName = bizOptNode.getStringParam(varTrans, "documentId",null);
+        String primaryKeyName = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "documentId",null);
         if (StringUtils.isBlank(primaryKeyName))
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                     messageSource.getMessage("error.701.field_is_blank", new String[]{"keyField"}, dataOptContext.getLocale()));

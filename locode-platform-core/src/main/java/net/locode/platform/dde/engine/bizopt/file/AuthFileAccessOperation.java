@@ -2,6 +2,7 @@ package net.locode.platform.dde.engine.bizopt.file;
 
 import com.centit.support.common.ObjectException;
 import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
@@ -21,7 +22,7 @@ public class AuthFileAccessOperation implements BizOperation {
     //private static final Logger logger = LoggerFactory.getLogger(AuthFileAccessOperation.class);
     @Autowired
     private FileInfoOpt fileInfoOpt;
-    
+
     @Autowired
     private MessageSource messageSource;
 
@@ -41,15 +42,15 @@ public class AuthFileAccessOperation implements BizOperation {
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
-        List<String> users = bizOptNode.getStringListParam(varTrans, "userCode");
-        List<String> files = bizOptNode.getStringListParam(varTrans, "fileId");
+        List<String> users = OptNodeParamUtil.getStringListParam(bizOptNode, varTrans, "userCode");
+        List<String> files = OptNodeParamUtil.getStringListParam(bizOptNode, varTrans, "fileId");
         if(users==null || files==null || users.isEmpty() || files.isEmpty()){
             return BizOptUtil.createResponseData(0, 1,
                     ObjectException.DATA_NOT_FOUND_EXCEPTION,
                     messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"userCode or file"}, dataOptContext.getLocale()));
         }
         String author = dataOptContext.getCurrentUserCode();
-        String autoDesc = bizOptNode.getStringParam(varTrans, "autoDesc", "业务端授权");
+        String autoDesc = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "autoDesc", "业务端授权");
         for(String user : users){
             for(String fileId : files){
                 fileInfoOpt.authFileAccess(fileId, user, author, autoDesc);

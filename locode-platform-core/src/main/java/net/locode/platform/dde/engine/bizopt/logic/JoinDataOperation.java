@@ -5,6 +5,7 @@ import com.centit.support.algorithm.GeneralAlgorithm;
 import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.common.ObjectException;
 import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
@@ -49,14 +50,14 @@ public class JoinDataOperation implements BizOperation {
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
-        Map<String, String> primaryKeyMap = bizOptNode.getStringMapParam(varTrans, "primaryKeyMap");
+        Map<String, String> primaryKeyMap = OptNodeParamUtil.getStringMapParam(bizOptNode, varTrans, "primaryKeyMap");
         if(primaryKeyMap == null || primaryKeyMap.isEmpty()){
             throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT,
                     I18nSupport.getMessage("dde.614.pk_field_mapping_required", dataOptContext.getLocale()));
         }
-        Object dataSet = bizOptNode.getParam(varTrans, "data");
-        Object dataSet2 = bizOptNode.getParam(varTrans, "data2");
-        String joinType = bizOptNode.getStringParam(varTrans,"joinType" ,ConstantValue.DATASET_JOIN_TYPE_INNER);
+        Object dataSet = OptNodeParamUtil.getParam(bizOptNode, varTrans, "data");
+        Object dataSet2 = OptNodeParamUtil.getParam(bizOptNode, varTrans, "data2");
+        String joinType = OptNodeParamUtil.getStringParam(bizOptNode, varTrans,"joinType" ,ConstantValue.DATASET_JOIN_TYPE_INNER);
         Object destDs;
         if(ConstantValue.DATASET_JOIN_TYPE_APPEND.equalsIgnoreCase(joinType)){
             destDs = leftAppendTwoDataSet(dataSet, dataSet2, primaryKeyMap.entrySet());

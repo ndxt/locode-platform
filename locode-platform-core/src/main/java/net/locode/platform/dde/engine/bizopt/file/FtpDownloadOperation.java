@@ -2,6 +2,7 @@ package net.locode.platform.dde.engine.bizopt.file;
 
 import com.centit.support.common.ObjectException;
 import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.FileDataSet;
@@ -46,7 +47,7 @@ public class FtpDownloadOperation extends FtpOperationUtil implements BizOperati
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
 
-        String ftpServiceId = bizOptNode.getStringParam(varTrans, "ftpServerId", null);
+        String ftpServiceId = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "ftpServerId", null);
         if (StringUtils.isBlank(ftpServiceId)) {
             return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
                     messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"ftpServerId"}, dataOptContext.getLocale()));
@@ -56,8 +57,8 @@ public class FtpDownloadOperation extends FtpOperationUtil implements BizOperati
             return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
                     messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"ftpServerId"}, dataOptContext.getLocale()));
         }
-        String filePath = bizOptNode.getStringParam(varTrans, "filePath", null);
-        String fileName = bizOptNode.getStringParam(varTrans, "fileName", null);
+        String filePath = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "filePath", null);
+        String fileName = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "fileName", null);
         if (StringUtils.isBlank(fileName)) {
             return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
                     messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"fileName"}, dataOptContext.getLocale()));

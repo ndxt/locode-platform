@@ -4,6 +4,7 @@ import com.centit.support.extend.AbstractRuntimeContext;
 import com.centit.support.extend.JSRuntimeContext;
 import com.centit.support.extend.PythonRuntimeContext;
 import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
@@ -29,8 +30,8 @@ public class RunScriptOperation  implements BizOperation {
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
-        String scriptType = bizOptNode.getStringParam(varTrans, "scriptType", "js");
-        String scriptText = bizOptNode.getStringParam(varTrans, "scriptText", "");
+        String scriptType = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "scriptType", "js");
+        String scriptText = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "scriptText", "");
         AbstractRuntimeContext runtimeContext;
         if(StringUtils.isBlank(scriptText)){
             return BizOptUtil.createResponseSuccessData(0);

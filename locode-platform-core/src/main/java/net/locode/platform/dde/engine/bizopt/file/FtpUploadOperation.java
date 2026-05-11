@@ -2,6 +2,7 @@ package net.locode.platform.dde.engine.bizopt.file;
 
 import com.centit.support.common.ObjectException;
 import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.FileDataSet;
@@ -49,7 +50,7 @@ public class FtpUploadOperation extends FtpOperationUtil implements BizOperation
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
 
-        String ftpServiceId = bizOptNode.getStringParam(varTrans, "ftpServerId", null);
+        String ftpServiceId = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "ftpServerId", null);
         if (StringUtils.isBlank(ftpServiceId)) {
             return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
                     messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"ftpServerId"}, dataOptContext.getLocale()));
@@ -59,12 +60,12 @@ public class FtpUploadOperation extends FtpOperationUtil implements BizOperation
             return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
                     messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"ftpServerId"}, dataOptContext.getLocale()));
         }
-        FileDataSet fileData = bizOptNode.getFileParam(varTrans, fileInfoOpt, "file");
+        FileDataSet fileData = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileInfoOpt, "file");
         if (fileData == null) {
             return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
                     messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"file"}, dataOptContext.getLocale()));
         }
-        String filePath = bizOptNode.getStringParam(varTrans, "filePath", null);
+        String filePath = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "filePath", null);
         try {
             FTPClient ftpClient = getFtp(ftpService);
             String fullFileName = FtpOperationUtil.mergeFileName(ftpService, filePath, fileData.getFileName());

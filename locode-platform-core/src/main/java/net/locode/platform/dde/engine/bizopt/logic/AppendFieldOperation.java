@@ -3,6 +3,7 @@ package net.locode.platform.dde.engine.bizopt.logic;
 import com.centit.support.algorithm.ReflectionOpt;
 import com.centit.support.common.LeftRightPair;
 import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
@@ -42,8 +43,8 @@ public class AppendFieldOperation implements BizOperation {
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
-        Map<String, String> mapInfo = bizOptNode.getStringMapParam(varTrans,"fieldMap");
-        LeftRightPair<String, Object> targetData = bizOptNode.getLeftValue(varTrans, "targetData");
+        Map<String, String> mapInfo = OptNodeParamUtil.getStringMapParam(bizOptNode, varTrans,"fieldMap");
+        LeftRightPair<String, Object> targetData = OptNodeParamUtil.getLeftValue(bizOptNode, varTrans, "targetData");
         LeftRightPair<String, String> targetId =  ReflectionOpt.splitLabel(targetData.getLeft());
         int count = 0;
         Object data = targetData.getRight();

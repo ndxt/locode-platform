@@ -6,6 +6,7 @@ import com.centit.support.algorithm.CollectionsOpt;
 import com.centit.support.common.LeftRightPair;
 import com.centit.support.compiler.VariableFormula;
 import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
@@ -70,14 +71,14 @@ public class CheckRuleOperation implements BizOperation {
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
-        boolean appendResult = bizOptNode.getBooleanParam(varTrans, "appendResult", false);
-        boolean appendMsg = bizOptNode.getBooleanParam(varTrans, "appendMsg", false);
-        String resultFieldName = bizOptNode.getStringParam(varTrans, "resultFieldName", "__check_rule_result");
-        String msgFieldName = bizOptNode.getStringParam(varTrans, "msgFieldName", "__check_rule_result_msg");
+        boolean appendResult = OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans, "appendResult", false);
+        boolean appendMsg = OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans, "appendMsg", false);
+        String resultFieldName = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "resultFieldName", "__check_rule_result");
+        String msgFieldName = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "msgFieldName", "__check_rule_result_msg");
         //fileName
-        JSONArray checkRules = bizOptNode.getArrayParam(varTrans,"checkRules");
+        JSONArray checkRules = OptNodeParamUtil.getArrayParam(bizOptNode, varTrans,"checkRules");
         //引用的表
-        List<String> refTables = bizOptNode.getStringListParam(varTrans, "ruleRefTableMate");
+        List<String> refTables = OptNodeParamUtil.getStringListParam(bizOptNode, varTrans, "ruleRefTableMate");
         if(refTables!=null){ // 添加引用表的规则
             for(String refTable : refTables){
                 MetaTable tableInfo = metaDataCache.getTableInfo(refTable);
@@ -95,7 +96,7 @@ public class CheckRuleOperation implements BizOperation {
         for (DataCheckRule dataCheckRule : dataCheckRuleList) {
             dataCheckRuleMap.put(dataCheckRule.getRuleId(),dataCheckRule);
         }
-        LeftRightPair<String, Object> targetData = bizOptNode.getLeftValue(varTrans, "targetData");
+        LeftRightPair<String, Object> targetData = OptNodeParamUtil.getLeftValue(bizOptNode, varTrans, "targetData");
         JSONArray errorDataList = new JSONArray();
         appendChekData(targetData.getRight(), checkRules,  dataCheckRuleMap,
                 appendResult, appendMsg, resultFieldName, msgFieldName, errorDataList);

@@ -6,6 +6,7 @@ import com.centit.support.report.ExcelExportUtil;
 import com.centit.support.report.ExcelImportUtil;
 import com.centit.support.report.ExcelReportUtil;
 import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.FileDataSet;
@@ -73,25 +74,25 @@ public class ExcelExportOperation implements BizOperation {
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
-        Object writeData = bizOptNode.getParam(varTrans, "data");
+        Object writeData = OptNodeParamUtil.getParam(bizOptNode, varTrans, "data");
         if (writeData == null)
             return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
                     messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"data"}, dataOptContext.getLocale()));
         /* optType（生成方式） ： blank, append, template, jxls；*/
-        String optType = bizOptNode.getStringParam(varTrans, "optType", "blank");
-        Map<String, String> columnFieldMap = bizOptNode.getStringMapParam(varTrans, "columnFieldMap");
+        String optType = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "optType", "blank");
+        Map<String, String> columnFieldMap = OptNodeParamUtil.getStringMapParam(bizOptNode, varTrans, "columnFieldMap");
         if(!"jxls".equals(optType) && (columnFieldMap == null || columnFieldMap.isEmpty())){
             return BizOptUtil.createResponseData(0, 1,
                     ObjectException.DATA_NOT_FOUND_EXCEPTION,
                     messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"columnDescValue"}, dataOptContext.getLocale()));
         }
-        String sheetName = bizOptNode.getStringParam(varTrans, "sheetName", "Sheet1");
-        boolean transToPdf = bizOptNode.getBooleanParam(varTrans,"toPdf",false);
+        String sheetName = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "sheetName", "Sheet1");
+        boolean transToPdf = OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans,"toPdf",false);
 
-        String mergeColCell =  bizOptNode.getStringParam(varTrans, "mergeCellColumnRange", null);
+        String mergeColCell =  OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "mergeCellColumnRange", null);
 
         if ("append".equals(optType)) {
-            FileDataSet fileDataSet = bizOptNode.getFileParam(varTrans, fileInfoOpt, "excelFile");
+            FileDataSet fileDataSet = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileInfoOpt, "excelFile");
             if (fileDataSet == null) {
                 return BizOptUtil.createResponseData(0, 1,
                         ResponseData.ERROR_USER_CONFIG,
@@ -104,11 +105,11 @@ public class ExcelExportOperation implements BizOperation {
                     sheet = xssfWorkbook.createSheet(sheetName);
                 }
 
-                boolean asTemplate = bizOptNode.getBooleanParam(varTrans,"asTemplate",false);
+                boolean asTemplate = OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans,"asTemplate",false);
                 List<Map<String, Object>> dataAsList = DataSetOptUtil.objectToDataList(writeData);
                 if (asTemplate) {
                     //从第几行开始插入
-                    int beginRow = bizOptNode.getIntParam(varTrans, "beginRow",  0);
+                    int beginRow = OptNodeParamUtil.getIntParam(bizOptNode, varTrans, "beginRow",  0);
                     Map<Integer, String> mapInfo = ExcelImportUtil.mapColumnIndex(columnFieldMap);
                     ExcelExportUtil.saveObjectsToExcelSheet(sheet, dataAsList, mapInfo, beginRow, true, mergeColCell);
                 } else {
@@ -133,7 +134,7 @@ public class ExcelExportOperation implements BizOperation {
             }
         }
 
-        String fileName = bizOptNode.getStringParam(varTrans, "fileName", null);
+        String fileName = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "fileName", null);
         if (StringUtils.isBlank(fileName)) {
             fileName = DatetimeOpt.convertDateToString(DatetimeOpt.currentUtilDate(), "yyyyMMDD_HHmm");
         }
@@ -147,7 +148,7 @@ public class ExcelExportOperation implements BizOperation {
 
         //根据模板生成
         if (StringUtils.equalsAny(optType, "jxls", "template")) {
-            FileDataSet fileDataSet = bizOptNode.getFileParam(varTrans, fileInfoOpt, "templateFile");
+            FileDataSet fileDataSet = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileInfoOpt, "templateFile");
             if (fileDataSet == null) {
                 return BizOptUtil.createResponseData(0, 1,
                         ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
@@ -159,7 +160,7 @@ public class ExcelExportOperation implements BizOperation {
                     ExcelReportUtil.exportExcel(inputStream, byteArrayOutputStream, DataSetOptUtil.fetchFirstRow(writeData));
                 } else {
                     //从第几行开始插入
-                    int beginRow = bizOptNode.getIntParam(varTrans, "beginRow",  0);
+                    int beginRow = OptNodeParamUtil.getIntParam(bizOptNode, varTrans, "beginRow",  0);
                     //指定写入第几个sheet中
                     XSSFWorkbook xssfWorkbook = new XSSFWorkbook(inputStream);
                     XSSFSheet sheet = xssfWorkbook.getSheet(sheetName);

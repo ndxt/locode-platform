@@ -4,6 +4,7 @@ import com.centit.support.algorithm.StringRegularOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.report.ExcelImportUtil;
 import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.FileDataSet;
@@ -27,7 +28,7 @@ public class ExcelImportOperation implements BizOperation {
 
     @Autowired
     private FileInfoOpt fileInfoOpt;
-    
+
     @Autowired
     private MessageSource messageSource;
 
@@ -60,14 +61,14 @@ public class ExcelImportOperation implements BizOperation {
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
-        FileDataSet excelFile = bizOptNode.getFileParam(varTrans, fileInfoOpt,"excelFile");
+        FileDataSet excelFile = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileInfoOpt,"excelFile");
         if (excelFile == null){
             return BizOptUtil.createResponseData(0, 1,
                     ObjectException.DATA_NOT_FOUND_EXCEPTION,
                     messageSource.getMessage("dde.604.data_source_not_found", null, dataOptContext.getLocale()));
         }
 
-        String sheetName = bizOptNode.getStringParam(varTrans, "sheet", null);
+        String sheetName = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "sheet", null);
         int sheetIndex = -1;
         if(StringUtils.isBlank(sheetName)){
             sheetIndex = 0;
@@ -76,16 +77,16 @@ public class ExcelImportOperation implements BizOperation {
         }
 
         try (InputStream inputStream = excelFile.getFileInputStream()) {
-            int beginRow = bizOptNode.getIntParam(varTrans, "beginRow", 0);
-            int endRow = bizOptNode.getIntParam(varTrans, "endRow", 0);
-            boolean mergedCellUserUpper = bizOptNode.getBooleanParam(varTrans,
+            int beginRow = OptNodeParamUtil.getIntParam(bizOptNode, varTrans, "beginRow", 0);
+            int endRow = OptNodeParamUtil.getIntParam(bizOptNode, varTrans, "endRow", 0);
+            boolean mergedCellUserUpper = OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans,
                     "mergedCellUserUpper", false);
-            boolean headerInRow = bizOptNode.getBooleanParam(varTrans, "headerInRow", true);
+            boolean headerInRow = OptNodeParamUtil.getBooleanParam(bizOptNode, varTrans, "headerInRow", true);
             List<Map<String, Object>> datas;
             if(headerInRow){
-                int beginColumn = ExcelImportUtil.mapColumnIndex(bizOptNode.getStringParam(varTrans, "beginColumn", "0"));
-                int endColumn = ExcelImportUtil.mapColumnIndex(bizOptNode.getStringParam(varTrans, "endColumn", "0"));
-                int headerRow =  bizOptNode.getIntParam(varTrans, "headerRow", 0);
+                int beginColumn = ExcelImportUtil.mapColumnIndex(OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "beginColumn", "0"));
+                int endColumn = ExcelImportUtil.mapColumnIndex(OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "endColumn", "0"));
+                int headerRow =  OptNodeParamUtil.getIntParam(bizOptNode, varTrans, "headerRow", 0);
 
                 if(mergedCellUserUpper){
                     datas = sheetIndex == -1?
@@ -98,7 +99,7 @@ public class ExcelImportOperation implements BizOperation {
                 }
 
             } else {
-                Map<String, String> headers = bizOptNode.getStringMapParam(varTrans, "columnFieldMap");
+                Map<String, String> headers = OptNodeParamUtil.getStringMapParam(bizOptNode, varTrans, "columnFieldMap");
                 if(headers ==null || headers.isEmpty()){
                     datas = sheetIndex == -1?
                             ExcelImportUtil.loadMapFromExcelSheetUseIndexAsKey(inputStream, sheetName, beginRow, endRow, mergedCellUserUpper) :

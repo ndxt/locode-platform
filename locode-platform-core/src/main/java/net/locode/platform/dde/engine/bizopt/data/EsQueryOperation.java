@@ -20,6 +20,7 @@ import com.centit.search.service.Impl.ESSearcher;
 import com.centit.search.service.Searcher;
 import com.centit.support.algorithm.BooleanBaseOpt;
 import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
@@ -90,9 +91,9 @@ public class EsQueryOperation implements BizOperation {
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
-        String esDatabaseId = bizOptNode.getStringParam(varTrans,"databaseId",  null);
+        String esDatabaseId = OptNodeParamUtil.getStringParam(bizOptNode, varTrans,"databaseId",  null);
         DataService esInfo = metaDataCache.getDataService(esDatabaseId);
-        String indexName = bizOptNode.getStringParam(varTrans, "index", null);
+        String indexName = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "index", null);
         if (StringUtils.isBlank(indexName)){
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                     messageSource.getMessage("error.701.field_is_blank", new String[]{"index"}, dataOptContext.getLocale()));
@@ -100,7 +101,7 @@ public class EsQueryOperation implements BizOperation {
 
         BoolQuery.Builder boolQueryBuilder = new BoolQuery.Builder();
         //过滤条件 filterColumnName  filterValue
-        Map<String, Object> filterMap = bizOptNode.getMapParam(varTrans, "filterMap");
+        Map<String, Object> filterMap = OptNodeParamUtil.getMapParam(bizOptNode, varTrans, "filterMap");
         if (filterMap != null){
             for (Map.Entry<String, Object> filter : filterMap.entrySet()) {
                 if (filter.getValue() != null) {
@@ -110,7 +111,7 @@ public class EsQueryOperation implements BizOperation {
         }
         List<String> highLightFields = new ArrayList<>();
         //前端页面加个高级选项，选项里面加指定的查询列 查询列默认高亮显示 是个数组 queryColumnName
-        Map<String, Object> queryFields = bizOptNode.getMapParam(varTrans, "queryFields");
+        Map<String, Object> queryFields = OptNodeParamUtil.getMapParam(bizOptNode, varTrans, "queryFields");
         String[] queryColumnList = null;
         if (queryFields != null){
             int i=0;
@@ -125,7 +126,7 @@ public class EsQueryOperation implements BizOperation {
             }
         }
 
-        String queryWord =  bizOptNode.getStringParam(varTrans,"queryWord",  null);
+        String queryWord =  OptNodeParamUtil.getStringParam(bizOptNode, varTrans,"queryWord",  null);
         if (StringUtils.isNotBlank(queryWord)){
             //添加查询关键字
             QueryStringQuery.Builder stringQueryBuilder = new QueryStringQuery.Builder()
@@ -134,7 +135,7 @@ public class EsQueryOperation implements BizOperation {
                 stringQueryBuilder.fields(Arrays.asList(queryColumnList));
             }
             //最小匹配度 百分比
-            int minimumShouldMatch = bizOptNode.getIntParam(varTrans,"minimumShouldMath", 0);
+            int minimumShouldMatch = OptNodeParamUtil.getIntParam(bizOptNode, varTrans,"minimumShouldMath", 0);
             if (minimumShouldMatch>0) {
                 stringQueryBuilder.minimumShouldMatch(minimumShouldMatch+"%");
             }
@@ -144,7 +145,7 @@ public class EsQueryOperation implements BizOperation {
         }
 
         //排序字段 sortColumnName    sortValue
-        Map<String, String> sortFields = bizOptNode.getStringMapParam(varTrans, "sortFields");
+        Map<String, String> sortFields = OptNodeParamUtil.getStringMapParam(bizOptNode, varTrans, "sortFields");
         //设置排序字段
         List<SortOptions> sorts = new ArrayList<>();
         if (sortFields != null){
@@ -159,8 +160,8 @@ public class EsQueryOperation implements BizOperation {
             }
         }
 
-        int pageNo = bizOptNode.getIntParam(varTrans,"pageNo", 1);
-        int pageSize = bizOptNode.getIntParam(varTrans,"pageSize", 20);
+        int pageNo = OptNodeParamUtil.getIntParam(bizOptNode, varTrans,"pageNo", 1);
+        int pageSize = OptNodeParamUtil.getIntParam(bizOptNode, varTrans,"pageSize", 20);
 
         //设置高亮显示字段
         Highlight.Builder highlightBuilder = new Highlight.Builder();
@@ -173,7 +174,7 @@ public class EsQueryOperation implements BizOperation {
                         .numberOfFragments(Searcher.SEARCH_FRAGMENT_NUM)
                 ));
             }
-            Color color = bizOptNode.getColorParam(varTrans, "highlightColor", Color.RED);
+            Color color = OptNodeParamUtil.getColorParam(bizOptNode, varTrans, "highlightColor", Color.RED);
             String colorHex = String.format("#%02x%02x%02x", color.getRed(), color.getGreen(), color.getBlue());
             highlightBuilder.fields(highlightFields)
                     .preTags("<span style='color:"+colorHex+"'>")

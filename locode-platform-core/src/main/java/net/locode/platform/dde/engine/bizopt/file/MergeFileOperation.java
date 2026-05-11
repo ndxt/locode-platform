@@ -4,6 +4,7 @@ import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.office.PdfUtil;
 import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.FileDataSet;
@@ -54,16 +55,16 @@ public class MergeFileOperation implements BizOperation {
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
-        List<FileDataSet> fileDataList = bizOptNode.getFileListParam(varTrans, fileInfoOpt, "file");
+        List<FileDataSet> fileDataList = OptNodeParamUtil.getFileListParam(bizOptNode, varTrans, fileInfoOpt, "file");
         if (fileDataList == null || fileDataList.isEmpty()) {
             return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
                     messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"file"}, dataOptContext.getLocale()));
         }
         // 文件类型 pdf、 txt、 jpeg ; 目前支持 pdf
-        String fileType = bizOptNode.getStringParam(varTrans, "fileType", "pdf");
+        String fileType = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "fileType", "pdf");
         if ("pdf".equals(fileType)) {
             try {
-                String fileName = bizOptNode.getStringParam(varTrans, "fileName", "");
+                String fileName = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "fileName", "");
                 if (StringUtils.isBlank(fileName)) {
                     fileName = DatetimeOpt.convertDateToString(DatetimeOpt.currentUtilDate(), "yyyyMMdd_HHmmss") + ".pdf";
                 }

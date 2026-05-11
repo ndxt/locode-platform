@@ -1,6 +1,7 @@
 package net.locode.platform.dde.engine.bizopt.logic;
 
 import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
@@ -36,8 +37,8 @@ public class UnionSetOperation implements BizOperation {
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
-        Object dataSet = bizOptNode.getParam(varTrans, "data");
-        Object dataSet2 = bizOptNode.getParam(varTrans, "data2");
+        Object dataSet = OptNodeParamUtil.getParam(bizOptNode, varTrans, "data");
+        Object dataSet2 = OptNodeParamUtil.getParam(bizOptNode, varTrans, "data2");
         Object destDs = unionTwoDataSet(dataSet, dataSet2);
         if (destDs != null) {
             bizModel.putDataSet(bizOptNode.getId(), destDs);

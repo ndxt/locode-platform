@@ -5,6 +5,7 @@ import com.centit.support.common.ObjectException;
 import io.lettuce.core.api.StatefulRedisConnection;
 import io.lettuce.core.api.sync.RedisCommands;
 import net.locode.platform.dde.engine.BizOperation;
+import net.locode.platform.dde.engine.utils.OptNodeParamUtil;
 import net.locode.platform.dde.model.BizModel;
 import net.locode.platform.dde.model.DataOptContext;
 import net.locode.platform.dde.model.OptNode;
@@ -47,7 +48,7 @@ public class RedisWriteOperation implements BizOperation {
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
-        String databaseId = bizOptNode.getStringParam(varTrans,"databaseId",  null);
+        String databaseId = OptNodeParamUtil.getStringParam(bizOptNode, varTrans,"databaseId",  null);
         DataService redisInfo = metaDataCache.getDataService(databaseId);
         if (redisInfo == null ) {
             return BizOptUtil.createResponseData(0, 1,
@@ -55,15 +56,15 @@ public class RedisWriteOperation implements BizOperation {
                     messageSource.getMessage("dde.604.redis_db_not_found", new String[]{"databaseId"}, dataOptContext.getLocale()));
         }
 
-        String redisKey = bizOptNode.getStringParam(varTrans, "key", null);
+        String redisKey = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "key", null);
         if (StringUtils.isBlank(redisKey)){
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                     messageSource.getMessage("error.701.field_is_blank", new String[]{"key"}, dataOptContext.getLocale()));
         }
 
-        long expireTime = bizOptNode.getLongParam(varTrans, "expireTime", 30L);
-        String expireTimeUnit = bizOptNode.getStringParam(varTrans, "expireTimeUnit", "D");
-        Object writeData = bizOptNode.getParam(varTrans, "data");
+        long expireTime = OptNodeParamUtil.getLongParam(bizOptNode, varTrans, "expireTime", 30L);
+        String expireTimeUnit = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "expireTimeUnit", "D");
+        Object writeData = OptNodeParamUtil.getParam(bizOptNode, varTrans, "data");
         if (writeData == null)
             return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
                     messageSource.getMessage("dde.604.data_source_not_found", null, dataOptContext.getLocale()));
