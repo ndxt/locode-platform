@@ -27,7 +27,7 @@ import net.locode.platform.file.dao.FileFolderInfoDao;
 import net.locode.platform.file.dao.FileInfoDao;
 import net.locode.platform.file.po.FileFolderInfo;
 import net.locode.platform.file.po.FileInfo;
-import net.locode.platform.file.service.FileInfoOpt;
+import net.locode.platform.file.service.FileManager;
 import net.locode.platform.file.utils.SystemTempFileUtils;
 import net.locode.platform.framework.common.I18nSupport;
 import net.locode.platform.framework.common.ResponseData;
@@ -110,7 +110,7 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
     @Autowired
     private FileFolderInfoDao fileFolderInfoDao;
     @Autowired
-    private FileInfoOpt fileInfoOpt;
+    private FileManager fileManager;
     @Autowired
     private PageDefineManager pageDefineManager;
     @Autowired
@@ -228,7 +228,7 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
                     String fileMd5 = fileDataJson.getString("fileMd5");
                     String targetFilePath = targetDir + File.separator + fileMd5 + ".dat";
                     // 复制文件
-                    try (InputStream file = fileInfoOpt.loadFileStream(applicationInfo.getTopUnit(), fileId);) {
+                    try (InputStream file = fileManager.loadFileStream(applicationInfo.getTopUnit(), fileId);) {
                         Files.copy(file, Path.of(targetFilePath),
                                 StandardCopyOption.REPLACE_EXISTING);
                         log.debug("复制文件: {} -> {}", fileId, targetFilePath);
@@ -292,7 +292,7 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
                     fileInfo.setLibraryId("backup");
                     fileInfo.setFileOwner("system");
                     try (InputStream in = Files.newInputStream(Paths.get(compressedPath))) {
-                        String fileId = fileInfoOpt.saveFile(fileInfo, in);
+                        String fileId = fileManager.saveFile(fileInfo, in);
                         appVersion.setBackupFilePath(fileId);
                     }
                     FileSystemOpt.deleteDirect(repPath);
@@ -1771,8 +1771,8 @@ public class ApplicationVersionManagerImpl implements ApplicationVersionManager 
             // 如果文件内容存在，上传文件
             if (fileContent != null && fileContent.exists()) {
                 try (InputStream inputStream = Files.newInputStream(fileContent.toPath())) {
-                    // 调用 fileInfoOpt 保存文件
-                    String newFileId = fileInfoOpt.saveFile(newFile, inputStream);
+                    // 调用 fileManager 保存文件
+                    String newFileId = fileManager.saveFile(newFile, inputStream);
                     log.info("导入新文件成功: {} -> {} (MD5: {})", oldFileId, newFileId, fileMd5);
                     return newFileId;
                 }

@@ -12,7 +12,7 @@ import net.locode.platform.application.po.ApplicationInfo;
 import net.locode.platform.application.service.GitRepoManager;
 import net.locode.platform.config.ApplicationProperties;
 import net.locode.platform.file.po.FileInfo;
-import net.locode.platform.file.service.FileInfoOpt;
+import net.locode.platform.file.service.FileManager;
 import net.locode.platform.framework.common.I18nSupport;
 import org.eclipse.jgit.api.*;
 import org.eclipse.jgit.api.errors.GitAPIException;
@@ -70,7 +70,7 @@ public class GitRepoManagerImpl implements GitRepoManager {
     private final ApplicationProperties applicationProperties;
     private final Set<String> createdDirectories = ConcurrentHashMap.newKeySet();
     @Autowired
-    private FileInfoOpt fileInfoOpt;
+    private FileManager fileManager;
 
     /**
      * Git配置信息封装类
@@ -641,7 +641,7 @@ public class GitRepoManagerImpl implements GitRepoManager {
             fileInfo.setLibraryId("backup");
             fileInfo.setFileOwner("system");
             try (InputStream in = Files.newInputStream(Paths.get(zipFilePath))) {
-                String fileId = fileInfoOpt.saveFile(fileInfo, in);
+                String fileId = fileManager.saveFile(fileInfo, in);
                 FileSystemOpt.deleteFile(zipFilePath);
                 return fileId;
             }

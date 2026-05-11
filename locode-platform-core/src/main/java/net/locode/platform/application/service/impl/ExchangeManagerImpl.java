@@ -23,7 +23,7 @@ import net.locode.platform.file.dao.FileInfoDao;
 import net.locode.platform.file.dao.FileStoreInfoDao;
 import net.locode.platform.file.po.FileFolderInfo;
 import net.locode.platform.file.po.FileInfo;
-import net.locode.platform.file.service.FileInfoOpt;
+import net.locode.platform.file.service.FileManager;
 import net.locode.platform.framework.dictionary.CodeRepositoryCache;
 import net.locode.platform.page.dao.PageDefineDao;
 import net.locode.platform.page.dao.PageDraftDao;
@@ -101,7 +101,7 @@ public class ExchangeManagerImpl implements ExchangeManager {
     @Autowired
     private FileStoreInfoDao fileStoreInfoDao;
     @Autowired
-    private FileInfoOpt fileInfoOpt;
+    private FileManager fileManager;
 
     /**
      * 导出应用信息
