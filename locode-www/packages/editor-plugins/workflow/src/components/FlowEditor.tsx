@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type {
   CanvasRendererDocumentContext,
   CanvasRendererHostRuntime,
+  CanvasRendererRenderContext,
   PluginContext,
 } from '@shenbi/editor-plugin-api';
 import type { CanvasToolMode } from '@shenbi/editor-ui';
@@ -20,7 +21,7 @@ import {
   useFlowFocusRequest,
   type FlowSelection,
 } from '../flow-store';
-import { executeFlowHostCommand, FLOW_HOST_COMMAND_IDS } from '../flow-host-adapter';
+import { executeFlowHostCommand, FLOW_HOST_COMMAND_IDS, createFlowHostAdapter, type FlowHostAdapter } from '../flow-host-adapter';
 import { useFlowHistory } from '../hooks/useFlowHistory';
 import type { FlowCanvasEdge, FlowCanvasNode, FlowDocumentSchema } from '../types';
 import { FlowCanvas } from './FlowCanvas';
@@ -51,6 +52,7 @@ export interface FlowEditorProps {
   fileId?: string | undefined;
   fileName?: string | undefined;
   pluginContext?: PluginContext | undefined;
+  renderContext?: CanvasRendererRenderContext | undefined;
   readOnly?: boolean | undefined;
   activeCanvasTool?: CanvasToolMode | undefined;
   setActiveCanvasTool?: ((mode: CanvasToolMode) => void) | undefined;
@@ -63,6 +65,7 @@ export function FlowEditor({
   fileId,
   fileName,
   pluginContext,
+  renderContext,
   readOnly,
   activeCanvasTool,
   setActiveCanvasTool,
@@ -91,6 +94,7 @@ export function FlowEditor({
   const history = useFlowHistory(initialDocument, {
     cacheKey: fileId ?? documentSchema?.id,
   });
+  const flowAdapter = renderContext ? createFlowHostAdapter(renderContext) : undefined;
   const initialGraph = useMemo(() => flowDocumentToGraph(history.document), [history.document]);
   const [nodes, setNodes] = useState(initialGraph.nodes);
   const [edges, setEdges] = useState(initialGraph.edges);
@@ -279,7 +283,7 @@ export function FlowEditor({
     if (!documentContext) {
       return undefined;
     }
-    return documentContext.onSaveRequest(() => {
+    return documentContext.onSaveRequest(async () => {
       const nextDocument = buildDocument(
         nodesRef.current,
         edgesRef.current,
@@ -288,8 +292,11 @@ export function FlowEditor({
       documentContext.replaceDocument?.(nextDocument as unknown as Record<string, unknown>);
       history.markSaved();
       publishFlowDocument(fileId ?? nextDocument.id, nextDocument);
+      if (flowAdapter) {
+        await flowAdapter.saveDocument(nextDocument);
+      }
     });
-  }, [buildDocument, documentContext, fileId, history]);
+  }, [buildDocument, documentContext, fileId, flowAdapter, history]);
 
   useEffect(() => {
     if (!documentContext) {
@@ -313,7 +320,7 @@ export function FlowEditor({
     if (documentContext) {
       return undefined;
     }
-    const handleKeyDown = (event: KeyboardEvent) => {
+    const handleKeyDown = async (event: KeyboardEvent) => {
       if (!(event.ctrlKey || event.metaKey) || event.altKey) {
         return;
       }
@@ -331,11 +338,19 @@ export function FlowEditor({
       if (key === 's') {
         event.preventDefault();
         history.markSaved();
+        if (flowAdapter) {
+          const nextDocument = buildDocument(
+            nodesRef.current,
+            edgesRef.current,
+            history.document.attrs,
+          );
+          await flowAdapter.saveDocument(nextDocument);
+        }
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [documentContext, history]);
+  }, [buildDocument, documentContext, flowAdapter, history]);
 
   const selectedNode =
     selectedElement.kind === 'node'

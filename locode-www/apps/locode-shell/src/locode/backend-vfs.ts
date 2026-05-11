@@ -6,6 +6,12 @@ import {
   gatewayDocumentToBackendFlow,
   type GatewayDocumentSchema,
 } from '@shenbi/editor-plugin-gateway';
+import {
+  backendFormatToFlowDocument,
+  flowDocumentToBackendFormat,
+  isFlowDocumentSchema,
+  type FlowDocumentSchema,
+} from '@shenbi/editor-plugin-workflow';
 import { message } from 'antd';
 import type {
   FileContent,
@@ -27,7 +33,7 @@ import { mergeLocodePageDraftToSchema } from './runtime-api';
 
 type LocodeResourceContext = LocodeShellContext & { applicationId: string; projectId: string };
 
-type ResourceType = 'module' | 'page' | 'api';
+type ResourceType = 'module' | 'page' | 'api' | 'flow';
 
 interface ApplicationInfo {
   applicationId: string;
@@ -80,6 +86,21 @@ interface OptApiDraft {
   logLevel?: number;
   apiTag?: string;
   fakeData?: string;
+  topUnit?: string;
+  appName?: string;
+  createTime?: unknown;
+  lastUpdateTime?: unknown;
+}
+
+interface FlowDraft {
+  flowCode: string;
+  flowName: string;
+  applicationId: string;
+  moduleId: string;
+  flowJsonDesc?: unknown;
+  flowState?: string;
+  flowClass?: string;
+  flowVersion?: number;
   topUnit?: string;
   appName?: string;
   createTime?: unknown;
@@ -159,6 +180,8 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
 
   private readonly apiMap = new Map<string, OptApiDraft>();
 
+  private readonly flowMap = new Map<string, FlowDraft>();
+
   private readonly nodeMap = new Map<string, LocodeNodeMetadata>();
 
   private ensureFileModulePromise: Promise<void> | null = null;
@@ -226,6 +249,20 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
           appName: appInfo.appName,
         },
       });
+    } else if (fileType === 'flow') {
+      const flowDocument = isFlowDocumentSchema(content) ? content : (content as unknown as FlowDocumentSchema);
+      await this.client.request<FlowDraft>('/flow/define', {
+        method: 'POST',
+        body: {
+          applicationId: this.context.applicationId,
+          moduleId: getLocodeFlowModuleId(this.context.applicationId),
+          flowCode: name,
+          flowName: name,
+          flowJsonDesc: flowDocumentToBackendFormat(flowDocument),
+          topUnit: appInfo.topUnit,
+          appName: appInfo.appName,
+        },
+      });
     } else {
       throw new Error(`locode-shell 暂不支持创建 ${fileType} 文件`);
     }
@@ -258,6 +295,12 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
       const api = await this.client.request<OptApiDraft>(`/dde/info/draft/${fileId}`);
       this.apiMap.set(fileId, api);
       return this.readApiContent(api) as unknown as FileContent;
+    }
+
+    if (node.fileType === 'flow') {
+      const flow = await this.client.request<FlowDraft>(`/flow/define/draft/${fileId}`);
+      this.flowMap.set(fileId, flow);
+      return this.readFlowContent(flow) as unknown as FileContent;
     }
 
     throw new Error(`locode-shell 暂不支持读取 ${node.fileType ?? 'unknown'} 文件`);
@@ -314,6 +357,17 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
       return;
     }
 
+    if (node.fileType === 'flow') {
+      const flow = await this.fetchFlow(fileId);
+      const flowDocument = isFlowDocumentSchema(content) ? content : (content as unknown as FlowDocumentSchema);
+      await this.client.request(`/flow/define/draftJson/${fileId}`, {
+        method: 'PUT',
+        body: flowDocumentToBackendFormat(flowDocument),
+      });
+      await this.loadTree();
+      return;
+    }
+
     throw new Error(`locode-shell 暂不支持保存 ${node.fileType ?? 'unknown'} 文件`);
   }
 
@@ -328,6 +382,8 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
       await this.client.request(`/page/info/recycle/${fileId}`, { method: 'POST' });
     } else if (node.fileType === 'api') {
       await this.client.request(`/dde/info/recycle/${fileId}`, { method: 'POST' });
+    } else if (node.fileType === 'flow') {
+      await this.client.request(`/flow/define/recycle/${fileId}`, { method: 'PUT' });
     } else {
       throw new Error(`locode-shell 暂不支持删除 ${node.fileType ?? 'unknown'} 文件`);
     }
@@ -424,6 +480,15 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
           optName: newName,
         },
       });
+    } else if (node.fileType === 'flow') {
+      const flow = await this.fetchFlow(nodeId);
+      await this.client.request(`/flow/define/${nodeId}`, {
+        method: 'PUT',
+        body: {
+          ...flow,
+          flowName: newName,
+        },
+      });
     }
 
     await this.loadTree();
@@ -473,6 +538,15 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
         method: 'PUT',
         body: {
           ...api,
+          moduleId: this.resolveModuleId(newParentId),
+        },
+      });
+    } else if (node.fileType === 'flow') {
+      const flow = await this.fetchFlow(nodeId);
+      await this.client.request(`/flow/define/${nodeId}`, {
+        method: 'PUT',
+        body: {
+          ...flow,
           moduleId: this.resolveModuleId(newParentId),
         },
       });
@@ -631,6 +705,21 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
     return api;
   }
 
+  private async fetchFlow(flowCode: string): Promise<FlowDraft> {
+    const flow =
+      this.flowMap.get(flowCode)
+      ?? await this.client.request<FlowDraft>(`/flow/define/draft/${flowCode}`);
+    this.flowMap.set(flowCode, flow);
+    return flow;
+  }
+
+  private readFlowContent(flow: FlowDraft): FlowDocumentSchema {
+    const flowJsonDesc = isRecord(flow.flowJsonDesc)
+      ? flow.flowJsonDesc
+      : {};
+    return backendFormatToFlowDocument(flowJsonDesc, flow.flowCode, flow.flowName);
+  }
+
   private async loadTree(): Promise<void> {
     const appInfo = await this.ensureApplicationInfo();
     await this.ensureFileModuleReady();
@@ -644,6 +733,7 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
     this.moduleMap.clear();
     this.pageMap.clear();
     this.apiMap.clear();
+    this.flowMap.clear();
     this.nodeMap.clear();
 
     for (const module of modules) {
@@ -676,10 +766,13 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
         apis: await this.client.request(`/dde/info/draft/module/${module.moduleId}`, {
           query: { pageNo: 1, pageSize: 500 },
         }),
+        flows: await this.client.request(`/flow/define/draft/module/${module.moduleId}`, {
+          query: { pageNo: 1, pageSize: 500 },
+        }),
       })),
     );
 
-    for (const { module, pages, apis } of moduleResources) {
+    for (const { module, pages, apis, flows } of moduleResources) {
       const modulePath = resolveModulePath(module.moduleId);
       this.nodeMap.set(module.moduleId, {
         id: module.moduleId,
@@ -720,6 +813,21 @@ export class LocodeBackendVfsAdapter implements VirtualFileSystemAdapter {
           createdAt: toTimestamp(api.createTime),
           updatedAt: toTimestamp(api.lastUpdateTime),
           resourceType: 'api',
+        });
+      }
+
+      for (const flow of extractList<FlowDraft>(flows)) {
+        this.flowMap.set(flow.flowCode, flow);
+        this.nodeMap.set(flow.flowCode, {
+          id: flow.flowCode,
+          name: flow.flowName,
+          type: 'file',
+          fileType: 'flow',
+          parentId: module.moduleId,
+          path: `${modulePath}/${flow.flowName}.flow.json`,
+          createdAt: toTimestamp(flow.createTime),
+          updatedAt: toTimestamp(flow.lastUpdateTime),
+          resourceType: 'flow',
         });
       }
     }

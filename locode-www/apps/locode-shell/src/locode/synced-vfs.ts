@@ -13,11 +13,18 @@ import {
   getGatewayRouteUrl,
   type GatewayDocumentSchema,
 } from '@shenbi/editor-plugin-gateway';
+import {
+  backendFormatToFlowDocument,
+  flowDocumentToBackendFormat,
+  isFlowDocumentSchema,
+  type FlowDocumentSchema,
+} from '@shenbi/editor-plugin-workflow';
 import type { PageSchema } from '@shenbi/schema';
 import {
   ensureLocodeFileModule,
   ensureLocodeFlowModule,
   getLocodeFileModuleId,
+  getLocodeFlowModuleId,
 } from './application';
 import { LocodeApiClient } from './client';
 import { splitPageSchemaForDraft } from './page-draft-payload';
@@ -72,6 +79,22 @@ interface OptApiDraftPayload {
   lastUpdateTime?: string;
 }
 
+interface FlowDraftPayload {
+  flowCode?: string;
+  flowName?: string;
+  applicationId?: string;
+  moduleId?: string;
+  topUnit?: string;
+  flowJsonDesc?: unknown;
+  flowState?: string;
+  flowClass?: string;
+  flowVersion?: number;
+  creator?: string;
+  createTime?: string;
+  lastUpdator?: string;
+  lastUpdateTime?: string;
+}
+
 function getDraftDigest(node: FSNodeMetadata, content: FileContent): string {
   return JSON.stringify({
     fileType: node.fileType,
@@ -96,6 +119,10 @@ function firstString(record: Record<string, unknown>, keys: string[]): string | 
 
 function isGatewayDocument(content: unknown): content is GatewayDocumentSchema {
   return isRecord(content) && content.type === 'api-gateway' && Array.isArray(content.nodes);
+}
+
+function isFlowDocument(content: unknown): content is FlowDocumentSchema {
+  return isRecord(content) && content.type === 'workflow-flow' && Array.isArray(content.nodes);
 }
 
 function getNodeName(node: FSNodeMetadata, content: FileContent): string {
@@ -173,7 +200,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     content: FileContent,
   ): Promise<FSNodeMetadata> {
     const node = await this.baseVfs.createFile(projectId, parentId, name, fileType, content);
-    if (fileType === 'page' || fileType === 'api') {
+    if (fileType === 'page' || fileType === 'api' || fileType === 'flow') {
       const lastSyncedDigest = getDraftDigest(node, content);
       const pendingLink: LocodeDraftLink = {
         projectId,
@@ -187,8 +214,10 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       await this.ensureFileModule();
       if (fileType === 'page') {
         await this.syncPageDraft(projectId, node, content, pendingLink);
-      } else {
+      } else if (fileType === 'api') {
         await this.syncApiDraft(projectId, node, content, pendingLink);
+      } else {
+        await this.syncFlowDraft(projectId, node, content, pendingLink);
       }
     }
     return node;
@@ -201,7 +230,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
   async writeFile(projectId: string, fileId: string, content: FileContent): Promise<void> {
     await this.baseVfs.writeFile(projectId, fileId, content);
     const node = await this.baseVfs.getNode(projectId, fileId);
-    if (!node || node.type !== 'file' || (node.fileType !== 'page' && node.fileType !== 'api')) {
+    if (!node || node.type !== 'file' || (node.fileType !== 'page' && node.fileType !== 'api' && node.fileType !== 'flow')) {
       return;
     }
     const existingLink = await loadLocodeDraftLink(projectId, fileId);
@@ -218,7 +247,11 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       await this.syncPageDraft(projectId, node, content, existingLink);
       return;
     }
-    await this.syncApiDraft(projectId, node, content, existingLink);
+    if (node.fileType === 'api') {
+      await this.syncApiDraft(projectId, node, content, existingLink);
+      return;
+    }
+    await this.syncFlowDraft(projectId, node, content, existingLink);
   }
 
   async deleteFile(projectId: string, fileId: string): Promise<void> {
@@ -229,6 +262,8 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
         await this.client.request(`/page/info/recycle/${link.remoteId}`, { method: 'POST' });
       } else if (node.fileType === 'api') {
         await this.client.request(`/dde/info/recycle/${link.remoteId}`, { method: 'POST' });
+      } else if (node.fileType === 'flow') {
+        await this.client.request(`/flow/define/recycle/${link.remoteId}`, { method: 'PUT' });
       }
     }
     await this.baseVfs.deleteFile(projectId, fileId);
@@ -251,7 +286,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     const renamedNode = await this.baseVfs.rename(projectId, nodeId, newName);
     if (
       renamedNode.type !== 'file' ||
-      (renamedNode.fileType !== 'page' && renamedNode.fileType !== 'api')
+      (renamedNode.fileType !== 'page' && renamedNode.fileType !== 'api' && renamedNode.fileType !== 'flow')
     ) {
       return renamedNode;
     }
@@ -261,8 +296,10 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     await this.ensureFileModule();
     if (renamedNode.fileType === 'page') {
       await this.syncPageDraft(projectId, renamedNode, content, existingLink);
-    } else {
+    } else if (renamedNode.fileType === 'api') {
       await this.syncApiDraft(projectId, renamedNode, content, existingLink);
+    } else {
+      await this.syncFlowDraft(projectId, renamedNode, content, existingLink);
     }
     return renamedNode;
   }
@@ -483,6 +520,62 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     };
     await saveLocodeDraftLink(nextLink);
     await this.publishApiDraft(nextRemoteId);
+    await saveLocodeDraftLink({
+      ...nextLink,
+      lastPublishedDigest: nextDigest,
+    });
+  }
+
+  private async publishFlowDraft(flowCode: string): Promise<void> {
+    await this.client.request(`/flow/define/publish/${flowCode}`, { method: 'POST' });
+  }
+
+  private async syncFlowDraft(
+    projectId: string,
+    node: FSNodeMetadata,
+    content: FileContent,
+    existingLink: LocodeDraftLink | undefined,
+  ): Promise<void> {
+    const now = new Date().toISOString();
+    const flowDocument = isFlowDocument(content) ? content : undefined;
+    const remoteId = existingLink?.remoteId ?? node.id;
+    const nextDigest = getDraftDigest(node, content);
+    const topUnit = this.options.getTopUnit?.();
+    const userCode = this.options.getUserCode?.();
+    const body: FlowDraftPayload = {
+      flowCode: remoteId,
+      flowName: getNodeName(node, content),
+      applicationId: this.options.applicationId,
+      moduleId: getLocodeFlowModuleId(this.options.applicationId),
+      ...(topUnit ? { topUnit } : {}),
+      ...(flowDocument ? { flowJsonDesc: flowDocumentToBackendFormat(flowDocument) } : {}),
+      ...(existingLink?.syncStatus === 'synced'
+        ? {}
+        : {
+            ...(userCode ? { creator: userCode } : {}),
+            createTime: existingLink?.createdAt ?? now,
+          }),
+      ...(userCode ? { lastUpdator: userCode } : {}),
+      lastUpdateTime: now,
+    };
+    const response =
+      existingLink?.syncStatus === 'synced'
+        ? await this.client.request<unknown>(`/flow/define/draftJson/${remoteId}`, { method: 'PUT', body })
+        : await this.client.request<unknown>('/flow/define', { method: 'POST', body });
+    const nextRemoteId = getRemoteId(response, ['flowCode']) ?? remoteId;
+    const nextLink: LocodeDraftLink = {
+      projectId,
+      fileId: node.id,
+      fileType: 'flow',
+      remoteId: nextRemoteId,
+      syncStatus: 'synced',
+      lastSyncedDigest: nextDigest,
+      ...(existingLink?.lastPublishedDigest ? { lastPublishedDigest: existingLink.lastPublishedDigest } : {}),
+      createdAt: existingLink?.createdAt ?? now,
+      updatedAt: now,
+    };
+    await saveLocodeDraftLink(nextLink);
+    // await this.publishFlowDraft(nextRemoteId); // 后台有问题
     await saveLocodeDraftLink({
       ...nextLink,
       lastPublishedDigest: nextDigest,

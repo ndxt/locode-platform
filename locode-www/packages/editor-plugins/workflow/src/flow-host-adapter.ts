@@ -1,4 +1,6 @@
-import type { PluginContext } from '@shenbi/editor-plugin-api';
+import type { CanvasRendererRenderContext, PluginContext } from '@shenbi/editor-plugin-api';
+import { getPluginFeedbackAccess, getPluginStorageAccess } from '@shenbi/editor-plugin-api';
+import type { FlowDocumentSchema } from './types';
 import type { FlowOrganize, FlowRole, FlowStage, FlowVariable } from './types';
 
 export const FLOW_HOST_COMMAND_IDS = {
@@ -138,4 +140,50 @@ export async function executeFlowHostCommand<TCommandId extends FlowHostCommandI
     throw new Error('当前宿主未提供流程管理命令能力');
   }
   return await execute(commandId, payload) as FlowHostCommandMap[TCommandId]['result'];
+}
+
+export interface FlowHostAdapter {
+  fileId: string;
+  fileName: string;
+  loadDocument: () => Promise<Record<string, unknown> | undefined>;
+  saveDocument: (document: FlowDocumentSchema) => Promise<void>;
+  notifyError: (message: string) => void;
+}
+
+function stripFlowFileExtension(fileName: string): string {
+  return fileName.replace(/\.flow(\.json)?$/i, '').trim() || fileName;
+}
+
+export function createFlowHostAdapter(
+  context: CanvasRendererRenderContext,
+): FlowHostAdapter | undefined {
+  const pluginContext = context.environment.pluginContext;
+  const filesystem = pluginContext
+    ? getPluginStorageAccess(pluginContext).filesystem
+    : undefined;
+  const fileId = context.file.id;
+  if (!filesystem || !fileId) {
+    return undefined;
+  }
+
+  const notifications = pluginContext
+    ? getPluginFeedbackAccess(pluginContext).notifications
+    : undefined;
+  const fileName = context.file.name
+    ? stripFlowFileExtension(context.file.name)
+    : 'Workflow';
+
+  return {
+    fileId,
+    fileName,
+    loadDocument: async () => {
+      return await filesystem.readFile(fileId);
+    },
+    saveDocument: async (document) => {
+      await filesystem.writeFile(fileId, document as unknown as Record<string, unknown>);
+    },
+    notifyError: (message: string) => {
+      notifications?.error?.(message);
+    },
+  };
 }

@@ -2,6 +2,7 @@ export { createFlowManagementPlugin } from './plugin';
 export {
   executeFlowHostCommand,
   FLOW_HOST_COMMAND_IDS,
+  createFlowHostAdapter,
 } from './flow-host-adapter';
 export type {
   FlowHostCommandId,
@@ -9,6 +10,7 @@ export type {
   FlowHostContext,
   FlowHostDeletePayload,
   FlowHostRoleTypePayload,
+  FlowHostAdapter,
 } from './flow-host-adapter';
 export { FlowEditor } from './components/FlowEditor';
 export { FlowContextPanel } from './components/FlowContextPanel';
@@ -22,6 +24,15 @@ export {
   isFlowDocumentSchema,
   normalizeFlowDocument,
 } from './flow-document';
+export {
+  flowDocumentToBackendFormat,
+  backendFormatToFlowDocument,
+} from './flow-backend-format';
+export type {
+  BackendFlowDocument,
+  BackendFlowNode,
+  BackendFlowTrans,
+} from './flow-backend-format';
 export { validateFlowDocumentNode, validateFlowNodeProperties } from './flow-validation';
 export type { FlowValidationIssue } from './flow-validation';
 export type {

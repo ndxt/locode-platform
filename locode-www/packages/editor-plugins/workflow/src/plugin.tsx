@@ -90,6 +90,7 @@ export function createFlowManagementPlugin(): EditorPluginManifest {
                 fileId={context.file.id}
                 fileName={context.file.name}
                 pluginContext={context.environment.pluginContext}
+                renderContext={context}
                 readOnly={context.surface.readOnly}
                 activeCanvasTool={interaction.activeTool as CanvasToolMode | undefined}
                 setActiveCanvasTool={
