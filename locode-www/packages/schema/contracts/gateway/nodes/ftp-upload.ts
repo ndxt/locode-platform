@@ -16,7 +16,7 @@ export const ftpUploadProps: ContractProps = [
   ),
   propEntry('file', fileProp('文件数据源', {
     required: true,
-    setter: typedValueSetter({ valueKinds: ['fileId', 'variable'] }),
+    setter: typedValueSetter({ valueKinds: ['fileId', 'filePath', 'variable'] }),
   })),
   propEntry('filePath', expressionStringProp('FTP 服务器上的目标路径，默认为根目录 /', { default: '/' })),
 ];

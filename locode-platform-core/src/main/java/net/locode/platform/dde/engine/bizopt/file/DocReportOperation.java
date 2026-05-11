@@ -61,7 +61,7 @@ public class DocReportOperation  implements BizOperation {
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
-        FileDataSet templateFile = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileManager, "templateFile");
+        FileDataSet templateFile = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileManager, dataOptContext.getOptApiInfo().getApplicationId(), "templateFile");
         if (templateFile == null) {
             return BizOptUtil.createResponseData(0, 1,
                     ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
@@ -94,28 +94,28 @@ public class DocReportOperation  implements BizOperation {
                     messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"data"}, dataOptContext.getLocale()));
         }
 
-        ByteArrayInputStream in = generateWord(varTrans, docData, templateFile, pictures);
+        ByteArrayInputStream in = generateWord(varTrans, docData, templateFile, pictures, dataOptContext.getOptApiInfo().getApplicationId());
         FileDataSet dataSet = transToPdf? new FileDataSet(fileName,
                 -1, word2Pdf(in)) : new FileDataSet(fileName, -1, in);
         bizModel.putDataSet(bizOptNode.getId(), dataSet.getData());
         return BizOptUtil.createResponseSuccessData(1);
     }
 
-    private FieldsMetadata getFieldsMetadata(BizModelJSONTransform varTrans, Map<String, Object> pictures, JSONObject docData) throws Exception {
+    private FieldsMetadata getFieldsMetadata(BizModelJSONTransform varTrans, Map<String, Object> pictures, JSONObject docData, String applicationId) throws Exception {
         FieldsMetadata metadata = new FieldsMetadata();
         if (pictures != null) {
             int i = 0;
             for (Map.Entry<String, Object> map : pictures.entrySet()) {
                 i++;
-                addImageMeta(varTrans, metadata, docData, map.getValue(), map.getKey(), "image_" + i);
+                addImageMeta(varTrans, metadata, docData, map.getValue(), map.getKey(), "image_" + i, applicationId);
             }
         }
         return metadata;
     }
 
     private void addImageMeta(BizModelJSONTransform varTrans, FieldsMetadata metadata, JSONObject docData, Object fileIdOrDataset,
-                              String imageName, String placeholder) throws Exception {
-        FileDataSet fileDataSet = OptNodeParamUtil.fetchFileDataSet(varTrans, fileManager, fileIdOrDataset, false);
+                              String imageName, String placeholder, String applicationId) throws Exception {
+        FileDataSet fileDataSet = OptNodeParamUtil.fetchFileDataSet(varTrans, fileManager, applicationId, fileIdOrDataset, false);
         if(fileDataSet==null) return;
         metadata.addFieldAsImage(imageName, placeholder);
         //书签，数据集+img_+图片字段
@@ -125,9 +125,9 @@ public class DocReportOperation  implements BizOperation {
     }
 
     private ByteArrayInputStream generateWord(BizModelJSONTransform varTrans, JSONObject docData,
-                                              FileDataSet templateFile, Map<String, Object> pictures) throws Exception {
+                                              FileDataSet templateFile, Map<String, Object> pictures, String applicationId) throws Exception {
         // 准备图片元数据
-        FieldsMetadata metadata = getFieldsMetadata(varTrans, pictures, docData);
+        FieldsMetadata metadata = getFieldsMetadata(varTrans, pictures, docData, applicationId);
         try (InputStream in = templateFile.getFileInputStream()) {
             // 1) Load ODT file and set Velocity template engine and cache it to the registry
             IXDocReport report = XDocReportRegistry.getRegistry().loadReport(in, TemplateEngineKind.Freemarker, false);

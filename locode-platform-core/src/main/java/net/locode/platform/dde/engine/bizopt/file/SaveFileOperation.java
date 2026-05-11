@@ -54,7 +54,7 @@ public class SaveFileOperation implements BizOperation {
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
-        FileDataSet fileData = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileManager, "fileInfo");
+        FileDataSet fileData = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileManager, dataOptContext.getOptApiInfo().getApplicationId(), "fileInfo");
         if (fileData == null) {
             return BizOptUtil.createResponseData(0, 1,
                     ObjectException.DATA_NOT_FOUND_EXCEPTION,

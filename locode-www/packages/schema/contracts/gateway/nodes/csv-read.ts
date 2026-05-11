@@ -6,7 +6,7 @@ export const csvReadProps: ContractProps = [
   propEntry('file', fileProp('CSV 文件数据源', {
     required: true,
     setter: typedValueSetter({
-      valueKinds: ['fileId', 'variable'],
+      valueKinds: ['fileId', 'filePath', 'variable'],
     }),
   })),
   propEntry('firstRowAsHeader', booleanProp('true | false 是否第一行是标题行', { default: true })),

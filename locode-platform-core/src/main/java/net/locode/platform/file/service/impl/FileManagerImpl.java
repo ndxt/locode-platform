@@ -67,7 +67,7 @@ public class FileManagerImpl implements FileManager {
         if (fileInfo == null) return null;
         if (!StringUtils.equals(topUnit, fileInfo.getTopUnit())) {
             throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT,
-                    "文件ID:" + fileId + " 非本租户文件, 读取文件信息失败");
+                    I18nSupport.getMessage("error.403.file_not_belong_to_tenant", fileId));
         }
         FileStoreInfo fileStoreInfo = fileStoreInfoDao.getObjectById(fileInfo.getFileMd5());
         if (fileStoreInfo == null) return null;
@@ -87,7 +87,7 @@ public class FileManagerImpl implements FileManager {
         if (fileInfo == null) return null;
         if (!StringUtils.equals(topUnit, fileInfo.getTopUnit())) {
             throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT,
-                    "文件ID:" + fileId + " 非本租户文件, 读取文件信息失败");
+                    I18nSupport.getMessage("error.403.file_not_belong_to_tenant", fileId));
         }
         FileStoreInfo fileStoreInfo = null;
         if (AbstractOfficeToPdf.canTransToPdf(fileInfo.getFileType()) &&
@@ -119,16 +119,21 @@ public class FileManagerImpl implements FileManager {
     }
 
     @Override
+    public InputStream loadFileStream(String fileMd5) throws IOException {
+        FileStoreInfo fileStoreInfo = fileStoreInfoDao.getObjectById(fileMd5);
+        if (fileStoreInfo == null) return null;
+        return fileStore.loadFileStream(fileStoreInfo);
+    }
+
+    @Override
     public InputStream loadFileStream(String topUnit, String fileId) throws IOException {
         FileInfo fileInfo = fileInfoDao.getObjectById(fileId);
         if (fileInfo == null) return null;
         if (!StringUtils.equals(topUnit, fileInfo.getTopUnit())) {
             throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT,
-                    "文件ID:" + fileId + " 非本租户文件, 读取文件流失败");
+                    I18nSupport.getMessage("error.403.file_not_belong_to_tenant", fileId));
         }
-        FileStoreInfo fileStoreInfo = fileStoreInfoDao.getObjectById(fileInfo.getFileMd5());
-        if (fileStoreInfo == null) return null;
-        return fileStore.loadFileStream(fileStoreInfo);
+        return loadFileStream(fileInfo.getFileMd5());
     }
 
     @Override
@@ -151,7 +156,7 @@ public class FileManagerImpl implements FileManager {
             deleteFile(fileId);
         } else {
             throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT,
-                    "文件ID:" + fileId + " 非本库文件, 删除失败");
+                    I18nSupport.getMessage("error.403.file_not_belong_to_library", fileId));
         }
     }
 
@@ -164,7 +169,7 @@ public class FileManagerImpl implements FileManager {
         }
         if (!SecurityMetadata.isTenantUser(fileInfo.getTopUnit(), userCode)) {
             throw new ObjectException(ObjectException.PARAMETER_NOT_CORRECT,
-                    "文件ID:" + fileId + " 非本租户文件, 授权失败");
+                    I18nSupport.getMessage("error.403.file_auth_not_belong_to_tenant", fileId));
         }
         net.locode.platform.file.po.FileDownloadAuth auth = new net.locode.platform.file.po.FileDownloadAuth();
         auth.setFileId(fileId);

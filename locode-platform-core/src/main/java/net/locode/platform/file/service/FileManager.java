@@ -31,6 +31,13 @@ public interface FileManager {
 
     /**
      * 获取文件流输入
+     * @param fileMd5 文件Md5
+     * @return InputStream
+     * @throws IOException IOException
+     */
+    InputStream loadFileStream(String fileMd5) throws IOException;
+    /**
+     * 获取文件流输入
      * @param topUnit 租户代码
      * @param fileId 文件ID
      * @return InputStream

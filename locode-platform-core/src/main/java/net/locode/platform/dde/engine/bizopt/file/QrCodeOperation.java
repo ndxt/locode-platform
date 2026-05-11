@@ -99,7 +99,7 @@ public class QrCodeOperation implements BizOperation {
         String topTextTemplate = OptNodeParamUtil.getStringParam(bizOptNode, varTrans,"topText", null);
         String downTextTemplate = OptNodeParamUtil.getStringParam(bizOptNode, varTrans,"downText", null);
         String fileNameTemplate = OptNodeParamUtil.getStringParam(bizOptNode, varTrans,"fileName", null);
-        QrCodeConfig qrCodeConfig = loadQrCodeConfig(varTrans, bizOptNode);
+        QrCodeConfig qrCodeConfig = loadQrCodeConfig(varTrans, bizOptNode, dataOptContext.getOptApiInfo().getApplicationId());
 
         List<LeftRightPair<String, BufferedImage>> imageList = new ArrayList<>();
         for(Map<String, Object> rowData : DataSetOptUtil.objectToDataList(qrData)){
@@ -179,12 +179,12 @@ public class QrCodeOperation implements BizOperation {
     }
 
     //构建生成二维码参数
-    private QrCodeConfig loadQrCodeConfig(BizModelJSONTransform varTrans, OptNode bizOptNode){
+    private QrCodeConfig loadQrCodeConfig(BizModelJSONTransform varTrans, OptNode bizOptNode, String applicationId){
         QrCodeConfig config = new QrCodeConfig();
 
         int	height = OptNodeParamUtil.getIntParam(bizOptNode, varTrans, "height", 200);
         config.setQrHeight(height);
-        config.setQrWidth(height);
+        config.setQrWidth(height);//正方形的二维码
         config.setPadding(OptNodeParamUtil.getIntParam(bizOptNode, varTrans, "padding", 4));
         //.setTopText(topText)
         config.setTopTextFontSize(OptNodeParamUtil.getIntParam(bizOptNode, varTrans, "topTextFontSize", 14));
@@ -198,7 +198,7 @@ public class QrCodeOperation implements BizOperation {
         config.setOnColor(OptNodeParamUtil.getColorParam(bizOptNode, varTrans,"onColor", Color.black).getRGB());
         config.setFrameColor(OptNodeParamUtil.getColorParam(bizOptNode, varTrans,"frameColor", Color.white));
 
-        FileDataSet logoImageFile = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileManager, "logoImage");
+        FileDataSet logoImageFile = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileManager, applicationId, "logoImage");
         if(logoImageFile!=null){
             try (InputStream inputStream = logoImageFile.getFileInputStream()) {
                 if (inputStream != null) {

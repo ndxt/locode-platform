@@ -59,7 +59,7 @@ public class ZipUnzipOperation implements BizOperation {
         //暂时不支持 加密算法
         //String password = BuiltInOperation.getJsonFieldString(bizOptJson, "password", "");
         if("zip".equals(optType)){
-            List<FileDataSet> files = OptNodeParamUtil.getFileListParam(bizOptNode, varTrans, fileManager, "fileData");
+            List<FileDataSet> files = OptNodeParamUtil.getFileListParam(bizOptNode, varTrans, fileManager, dataOptContext.getOptApiInfo().getApplicationId(), "fileData");
             if(files.isEmpty()){
                 throw new ObjectException(ObjectException.EMPTY_RESULT_EXCEPTION,
                         I18nSupport.getMessage("dde.604.file_data_fetch_failed", dataOptContext.getLocale()));
@@ -72,7 +72,7 @@ public class ZipUnzipOperation implements BizOperation {
             bizModel.putDataSet(bizOptNode.getId(), fileDataSet.getData());
             return BizOptUtil.createResponseSuccessData(1);
         } else { // unzip
-            FileDataSet zipDataset = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileManager, "fileData");
+            FileDataSet zipDataset = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileManager, dataOptContext.getOptApiInfo().getApplicationId(), "fileData");
             List<Map<String, Object>> filesData = unzipFileDatasetList(zipDataset);
             bizModel.putDataSet(bizOptNode.getId(), filesData);
             return BizOptUtil.createResponseSuccessData(filesData.size());

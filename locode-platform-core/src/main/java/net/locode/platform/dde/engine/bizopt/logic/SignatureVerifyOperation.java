@@ -59,7 +59,7 @@ public class SignatureVerifyOperation  implements BizOperation {
         String dataType = OptNodeParamUtil.getStringParam(bizOptNode, varTrans, "dataType", "data");
         Object dataSet;
         if ("file".equalsIgnoreCase(dataType)) {
-            FileDataSet fileDataSet = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileManager, "file");
+            FileDataSet fileDataSet = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileManager, dataOptContext.getOptApiInfo().getApplicationId(), "file");
             try (InputStream inputStream = fileDataSet.getFileInputStream()) {
                 if (inputStream != null) {
                     byte[] bytes = com.centit.support.file.FileIOOpt.readBytesFromInputStream(inputStream);

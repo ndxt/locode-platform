@@ -6,7 +6,7 @@ export const excelInProps: ContractProps = [
   propEntry('excelFile', fileProp('excel文件', {
     required: true,
     setter: typedValueSetter({
-      valueKinds: ['fileId', 'variable'],
+      valueKinds: ['fileId', 'filePath', 'variable'],
     }),
   })),
   propEntry('sheet', textProp('sheetName （文字）或者 sheetIndex（数字）', {

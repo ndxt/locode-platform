@@ -61,6 +61,7 @@ export type ContractTypedValueKind =
   | 'template'
   | 'variable'
   | 'fileId'
+  | 'filePath'
   | 'json-string'
   | 'json-string-template'
   | 'list-as-map';

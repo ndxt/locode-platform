@@ -5,7 +5,7 @@ import {fileProp, propEntry, textProp, typedValueSetter, variableProp} from '../
 export const toPdfProps: ContractProps = [
   propEntry('file', fileProp('文件数据源，支持 doc、docx、xls、xlsx、ofd、pdf 等格式，可以是一个或多个文件', {
     required: true,
-    setter: typedValueSetter({ valueKinds: ['fileId', 'variable'] }),
+    setter: typedValueSetter({ valueKinds: ['fileId', 'filePath', 'variable'] }),
   })),
   propEntry(
     'fileType',

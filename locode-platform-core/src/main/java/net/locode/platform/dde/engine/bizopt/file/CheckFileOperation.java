@@ -67,7 +67,7 @@ public class CheckFileOperation implements BizOperation {
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
 
-        FileDataSet fileDataSet = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileManager, "file");
+        FileDataSet fileDataSet = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileManager, dataOptContext.getOptApiInfo().getApplicationId(), "file");
         if (fileDataSet == null) {
             return ResponseData.makeErrorMessage(ObjectException.DATA_NOT_FOUND_EXCEPTION,
                     messageSource.getMessage("dde.604.data_source_not_found2", new String[]{"file"}, dataOptContext.getLocale()));
@@ -136,7 +136,7 @@ public class CheckFileOperation implements BizOperation {
 
     private ResponseData checkXMLSchema(OptNode bizOptNode, BizModelJSONTransform varTrans,
                                         FileDataSet fileDataSet, DataOptContext dataOptContext) {
-        FileDataSet schemaFile = OptNodeParamUtil.getFileParam(bizOptNode, varTrans,  fileManager, "schemaFile");
+        FileDataSet schemaFile = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileManager, dataOptContext.getOptApiInfo().getApplicationId(), "schemaFile");
         if (schemaFile == null) {
             return ResponseData.makeErrorMessage(ResponseData.ERROR_FIELD_INPUT_NOT_VALID,
                     messageSource.getMessage("error.701.field_is_blank", new String[]{"schemaFileId"}, dataOptContext.getLocale()));

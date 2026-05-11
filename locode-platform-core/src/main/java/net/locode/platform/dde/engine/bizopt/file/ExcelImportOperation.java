@@ -61,7 +61,7 @@ public class ExcelImportOperation implements BizOperation {
     @Override
     public ResponseData runOpt(BizModel bizModel, OptNode bizOptNode, DataOptContext dataOptContext) throws Exception {
         BizModelJSONTransform varTrans = new BizModelJSONTransform(bizModel);
-        FileDataSet excelFile = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileManager,"excelFile");
+        FileDataSet excelFile = OptNodeParamUtil.getFileParam(bizOptNode, varTrans, fileManager, dataOptContext.getOptApiInfo().getApplicationId(),"excelFile");
         if (excelFile == null){
             return BizOptUtil.createResponseData(0, 1,
                     ObjectException.DATA_NOT_FOUND_EXCEPTION,

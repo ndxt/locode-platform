@@ -42,7 +42,7 @@ export const excelOutProps: ContractProps = [
     'templateFile', fileProp('模版文件', {
       required: true,
       setter: typedValueSetter({
-        valueKinds: ['fileId', 'variable'],
+        valueKinds: ['fileId', 'filePath', 'variable'],
       }),
       dependsOn: {
         any: [{field: 'optType', value: 'template'},
@@ -53,7 +53,7 @@ export const excelOutProps: ContractProps = [
   propEntry('excelFile',fileProp('现有excel文件', {
     required: true,
     setter: typedValueSetter({
-      valueKinds: ['fileId', 'variable'],
+      valueKinds: ['fileId', 'filePath', 'variable'],
     }),
     dependsOn: { field: 'optType', value: 'append' },
   })),

@@ -5,7 +5,7 @@ import {enumOption, enumProp, fileProp, propEntry, stringListProp, textProp, typ
 export const sqliteInProps: ContractProps = [
   propEntry('file', fileProp('SQLite 数据库文件', {
     required: true,
-    setter: typedValueSetter({ valueKinds: ['fileId', 'variable'] }),
+    setter: typedValueSetter({ valueKinds: ['fileId', 'filePath', 'variable'] }),
   })),
   propEntry(
     'readType',
