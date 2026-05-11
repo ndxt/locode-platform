@@ -36,10 +36,15 @@
   white-space: nowrap;
   overflow-x: auto;
   overflow-y: hidden;
+  scrollbar-width: none;
   min-height: 28px;
   max-height: 28px;
   padding: 4px 8px;
   line-height: 20px;
+}
+
+.expression-editor--single-line .expression-editor__editable::-webkit-scrollbar {
+  display: none;
 }
 
 .expression-editor--single-line .expression-editor__editable p {
