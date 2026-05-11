@@ -207,8 +207,8 @@ export interface FlowDocumentNode {
 
 export interface FlowDocumentEdge {
   id: string;
-  sourceNodeId: string;
-  targetNodeId: string;
+  startNodeId: string;
+  endNodeId: string;
   type?: string | undefined;
   properties: Record<string, unknown>;
 }

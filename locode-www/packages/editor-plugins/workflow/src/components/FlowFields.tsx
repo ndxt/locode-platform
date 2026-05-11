@@ -1,5 +1,5 @@
 import React from 'react';
-import { Button, Dropdown, Input } from 'antd';
+import { Button, Dropdown, Input, Switch } from 'antd';
 import type { MenuProps } from 'antd';
 import { ChevronDown } from 'lucide-react';
 
@@ -34,6 +34,13 @@ export interface SuggestFieldProps {
   error?: string | undefined;
   required?: boolean | undefined;
   onChange: (value: string) => void;
+}
+
+export interface SwitchFieldProps {
+  label: string;
+  value: boolean | undefined;
+  disabled?: boolean | undefined;
+  onChange: (value: boolean) => void;
 }
 
 export function Field({
@@ -120,6 +127,26 @@ export function Field({
         />
       )}
       {error ? <span className="flow-config__field-error">{error}</span> : null}
+    </label>
+  );
+}
+
+export function SwitchField({
+  label,
+  value,
+  disabled,
+  onChange,
+}: SwitchFieldProps) {
+  return (
+    <label className="flow-config__field">
+      <span className="flow-config__field-label">{label}</span>
+      <Switch
+        className="flow-config__field--switch"
+        size="small"
+        checked={value === true}
+        disabled={disabled === true}
+        onChange={(checked) => onChange(checked)}
+      />
     </label>
   );
 }

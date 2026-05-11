@@ -165,17 +165,21 @@ function normalizeDocumentEdge(rawEdge: unknown, index: number): FlowDocumentEdg
     return null;
   }
   const sourceNodeId =
-    typeof rawEdge.sourceNodeId === 'string'
-      ? rawEdge.sourceNodeId
-      : typeof rawEdge.source === 'string'
-        ? rawEdge.source
-        : '';
+    typeof rawEdge.startNodeId === 'string'
+      ? rawEdge.startNodeId
+      : typeof rawEdge.sourceNodeId === 'string'
+        ? rawEdge.sourceNodeId
+        : typeof rawEdge.source === 'string'
+          ? rawEdge.source
+          : '';
   const targetNodeId =
-    typeof rawEdge.targetNodeId === 'string'
-      ? rawEdge.targetNodeId
-      : typeof rawEdge.target === 'string'
-        ? rawEdge.target
-        : '';
+    typeof rawEdge.endNodeId === 'string'
+      ? rawEdge.endNodeId
+      : typeof rawEdge.targetNodeId === 'string'
+        ? rawEdge.targetNodeId
+        : typeof rawEdge.target === 'string'
+          ? rawEdge.target
+          : '';
   if (!sourceNodeId || !targetNodeId) {
     return null;
   }
@@ -187,8 +191,8 @@ function normalizeDocumentEdge(rawEdge: unknown, index: number): FlowDocumentEdg
         : `edge-${index + 1}`;
   return {
     id,
-    sourceNodeId,
-    targetNodeId,
+    startNodeId: sourceNodeId,
+    endNodeId: targetNodeId,
     type: typeof rawEdge.type === 'string' ? rawEdge.type : 'customLine',
     properties: cloneRecord(rawEdge.properties),
   };
@@ -288,9 +292,9 @@ export function flowDocumentToGraph(documentSchema?: FlowDocumentSchema | null):
     edges: document.edges.map((edge) => ({
       id: edge.id,
       type: 'flowEdge',
-      source: edge.sourceNodeId,
-      target: edge.targetNodeId,
-      label: typeof edge.properties.label === 'string' ? edge.properties.label : undefined,
+      source: edge.startNodeId,
+      target: edge.endNodeId,
+      label: typeof edge.properties.transName === 'string' ? edge.properties.transName : undefined,
       data: {
         properties: edge.properties,
       },
@@ -345,13 +349,13 @@ export function flowGraphToDocument({
     })),
     edges: edges.map((edge) => ({
       id: edge.id,
-      sourceNodeId: edge.source,
-      targetNodeId: edge.target,
+      startNodeId: edge.source,
+      endNodeId: edge.target,
       type: 'customLine',
       properties: {
         ...(edge.data?.properties ?? {}),
         ...(typeof edge.label === 'string' && edge.label.trim()
-          ? { label: edge.label.trim() }
+          ? { transName: edge.label.trim() }
           : {}),
       },
     })),

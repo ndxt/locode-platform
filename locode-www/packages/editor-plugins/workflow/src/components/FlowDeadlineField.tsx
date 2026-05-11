@@ -1,5 +1,5 @@
 import React from 'react';
-import { Field, SelectField } from './FlowFields';
+import { Field, SelectField, SwitchField } from './FlowFields';
 import { FlowBusinessField } from './FlowBusinessField';
 
 type FlowTimeConstraintOption = {
@@ -19,13 +19,11 @@ export const FLOW_LIMIT_TYPE_OPTIONS: FlowTimeConstraintOption[] = [
   { value: 'N', label: '无期限' },
   { value: 'F', label: '实例固定期限' },
   { value: 'C', label: '节点固定期限' },
+  { value: 'H', label: '继承其他节点期限' },
 ];
 
-export const FLOW_LINK_LIMIT_TYPE_OPTIONS: FlowTimeConstraintOption[] = [
-  { value: 'I', label: '忽略' },
-  { value: 'N', label: '无期限' },
-  { value: 'F', label: '实例固定期限' },
-  { value: 'C', label: '节点固定期限' },
+export const FLOW_IGNORE_LIMIT_TYPE_OPTION: FlowTimeConstraintOption[] = [
+  { value: 'I', label: '忽略' }
 ];
 
 export const FLOW_INHERIT_TYPE_OPTIONS: FlowTimeConstraintOption[] = [
@@ -46,6 +44,7 @@ export interface FlowDeadlineFieldProps {
   showInherit?: boolean | undefined;
   showExpire?: boolean | undefined;
   showCanIgnore?: boolean | undefined;
+  showIgnoreLimitOption?: boolean | undefined;
   warningVisibility?: 'always' | 'when-expire-active' | undefined;
   fieldError?: ((fieldName: string) => string | undefined) | undefined;
   required?: boolean | undefined;
@@ -63,6 +62,7 @@ export function FlowDeadlineField({
   showInherit = false,
   showExpire = true,
   showCanIgnore = false,
+  showIgnoreLimitOption = false,
   warningVisibility = 'when-expire-active',
   fieldError,
   required = true,
@@ -70,7 +70,8 @@ export function FlowDeadlineField({
 }: FlowDeadlineFieldProps) {
   const inheritType = typeof values.inheritType === 'string' ? values.inheritType : '';
   const expireOpt = typeof values.expireOpt === 'string' ? values.expireOpt : '';
-  const shouldShowTimeLimit = !showLimitType || values.limitType !== 'N';
+  const shouldShowTimeLimit =
+    !showLimitType || (values.limitType !== 'N' && values.limitType !== 'I');
   const shouldShowWarning =
     expireOpt !== 'O' && (warningVisibility === 'always' || Boolean(expireOpt));
   const timeLimitError =
@@ -93,7 +94,11 @@ export function FlowDeadlineField({
           label="期限类别"
           value={values.limitType}
           disabled={disabled}
-          options={FLOW_LIMIT_TYPE_OPTIONS}
+          options={
+            showIgnoreLimitOption
+              ? [...FLOW_IGNORE_LIMIT_TYPE_OPTION, ...FLOW_LIMIT_TYPE_OPTIONS]
+              : FLOW_LIMIT_TYPE_OPTIONS
+          }
           onChange={(value) => onChange({ limitType: value })}
         />
       ) : null}
@@ -163,11 +168,10 @@ export function FlowDeadlineField({
         </>
       ) : null}
       {showCanIgnore ? (
-        <SelectField
+        <SwitchField
           label="可以忽略运行"
-          value={values.canIgnore}
+          value={values.canIgnore === true}
           disabled={disabled}
-          options={FLOW_CAN_IGNORE_OPTIONS}
           onChange={(value) => onChange({ canIgnore: value })}
         />
       ) : null}

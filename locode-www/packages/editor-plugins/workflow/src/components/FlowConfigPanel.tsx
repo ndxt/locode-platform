@@ -1,4 +1,4 @@
-﻿import React from 'react';
+import React from 'react';
 import {
   Bot,
   Circle,
@@ -645,9 +645,9 @@ export function FlowConfigPanel({
         <Section title="基础属性">
           <Field
             label="流转名称"
-            value={properties.label}
+            value={properties.transName}
             disabled={disabled}
-            onChange={(value) => patchEdge({ label: value })}
+            onChange={(value) => patchEdge({ transName: value })}
           />
           <Field
             label="条件表达式"
@@ -658,10 +658,10 @@ export function FlowConfigPanel({
           />
           <Field
             label="描述"
-            value={properties.nodeDesc}
+            value={properties.transDesc}
             disabled={disabled}
             textarea
-            onChange={(value) => patchEdge({ nodeDesc: value })}
+            onChange={(value) => patchEdge({ transDesc: value })}
           />
         </Section>
 
@@ -670,6 +670,7 @@ export function FlowConfigPanel({
             values={properties}
             disabled={disabled}
             showLimitType
+            showIgnoreLimitOption
             showExpire={false}
             showCanIgnore
             onChange={patchEdge}

@@ -262,7 +262,7 @@ export function FlowEditor({
         };
         return {
           ...edge,
-          label: typeof nextProperties.label === 'string' ? nextProperties.label : edge.label,
+          label: typeof nextProperties.transName === 'string' ? nextProperties.transName : edge.label,
           data: {
             properties: nextProperties,
           },

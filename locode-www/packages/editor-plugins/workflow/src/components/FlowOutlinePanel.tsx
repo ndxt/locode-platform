@@ -43,8 +43,8 @@ export function FlowOutlinePanel({ context }: { context: SidebarTabRenderContext
   const connectedNodeIds = useMemo(() => {
     const ids = new Set<string>();
     for (const edge of document?.edges ?? []) {
-      ids.add(edge.sourceNodeId);
-      ids.add(edge.targetNodeId);
+      ids.add(edge.startNodeId);
+      ids.add(edge.endNodeId);
     }
     return ids;
   }, [document?.edges]);
