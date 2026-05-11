@@ -43,6 +43,7 @@ function shouldRenderSourceHandle(type: FlowNodeType): boolean {
 export function FlowNodeView({ data, selected }: NodeProps<FlowCanvasNode>) {
   const definition = FLOW_NODE_DEFINITION_BY_TYPE[data.nodeType];
   const Icon = NODE_ICONS[data.nodeType];
+  const isRouteNode = definition.group === 'route';
   const nodeCode = data.properties.nodeCode;
   const customNodeName =
     typeof data.properties.nodeName === 'string' && data.properties.nodeName.trim()
@@ -55,7 +56,7 @@ export function FlowNodeView({ data, selected }: NodeProps<FlowCanvasNode>) {
 
   return (
     <div
-      className={`flow-node flow-node--${data.nodeType}${selected ? ' flow-node--selected' : ''}${issueCount > 0 ? ' flow-node--error' : ''}`}
+      className={`flow-node flow-node--${data.nodeType}${isRouteNode ? ' flow-node--route' : ''}${selected ? ' flow-node--selected' : ''}${issueCount > 0 ? ' flow-node--error' : ''}`}
       style={{ '--flow-node-color': definition.color } as React.CSSProperties}
     >
       {shouldRenderTargetHandle(data.nodeType) ? (

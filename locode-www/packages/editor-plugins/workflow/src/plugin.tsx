@@ -55,7 +55,7 @@ export function createFlowManagementPlugin(): EditorPluginManifest {
           fileTypes: ['flow'],
           defaultActive: true,
           order: 10,
-          render: () => <FlowNodePanel />,
+          render: (context) => <FlowNodePanel context={context} />,
         },
         {
           id: 'flow.outline',

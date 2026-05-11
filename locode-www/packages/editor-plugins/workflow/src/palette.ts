@@ -67,6 +67,9 @@ export function buildFlowPaletteAssets(): PaletteAssetGroup[] {
       name: definition.label,
       icon: FLOW_NODE_ICON_BY_TYPE[definition.type],
       color: definition.color,
+      extra: {
+        nodeGroup: definition.group,
+      },
       sourceType: 'workflow-flow-node',
       groupId: groupConfig.id,
       groupName: groupConfig.name,

@@ -149,6 +149,18 @@ function collectDownstreamNodeIds(startNodeId: string, edges: FlowCanvasEdge[]):
   return visited;
 }
 
+function hasStartNode(nodes: FlowCanvasNode[], excludeNodeId?: string | undefined): boolean {
+  return nodes.some((node) => node.id !== excludeNodeId && node.data.nodeType === 'start');
+}
+
+function canCreateNodeType(
+  type: FlowNodeType,
+  nodes: FlowCanvasNode[],
+  replaceNodeId?: string | undefined,
+): boolean {
+  return type !== 'start' || !hasStartNode(nodes, replaceNodeId);
+}
+
 function clampSelectorPanelPosition(position: { x: number; y: number }): { x: number; y: number } {
   const margin = 12;
   const maxX =
@@ -425,6 +437,9 @@ function FlowCanvasInner({
       if (!type || !instance) {
         return;
       }
+      if (!canCreateNodeType(type, nodesRef.current)) {
+        return;
+      }
       const position = instance.screenToFlowPosition({
         x: event.clientX,
         y: event.clientY,
@@ -510,6 +525,9 @@ function FlowCanvasInner({
       if (!sourceNode) {
         return;
       }
+      if (!canCreateNodeType(sourceNode.data.nodeType, nodesRef.current)) {
+        return;
+      }
       const properties = cloneProperties(sourceNode.data.properties);
       const sourceName = properties.nodeName;
       if (typeof sourceName === 'string' && sourceName.trim()) {
@@ -544,6 +562,9 @@ function FlowCanvasInner({
       if (!sourceNode || sourceNode.data.nodeType === 'start') {
         return;
       }
+      if (!canCreateNodeType(type, nodesRef.current, nodeId)) {
+        return;
+      }
       const nextNode = createFlowCanvasNode({
         id: sourceNode.id,
         type,
@@ -571,6 +592,10 @@ function FlowCanvasInner({
         return;
       }
       if (!instance) {
+        return;
+      }
+      if (!canCreateNodeType(type, nodesRef.current)) {
+        setSelectorPanel(null);
         return;
       }
       const originalEdge = edgesRef.current.find((edge) => edge.id === panel.edgeId);

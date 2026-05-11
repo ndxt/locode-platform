@@ -219,6 +219,14 @@ function canInsertItem(item: PaletteItem): boolean {
   return item.insertable !== false;
 }
 
+function getPaletteItemTitle(item: PaletteItem): string | undefined {
+  return item.description || item.name;
+}
+
+function isPaletteRouteNode(item: PaletteItem): boolean {
+  return item.extra?.nodeGroup === 'route';
+}
+
 function PalettePopover({
   parent,
   hoveredItem,
@@ -434,6 +442,7 @@ const GridPaletteItem = React.memo(function GridPaletteItem({
 }) {
   const suppressNextClickRef = useRef(false);
   const useNativeDrag = shouldUseNativePaletteDrag(onStartPointerDrag);
+  const isRouteNode = isPaletteRouteNode(item);
 
   return (
     <div
@@ -448,6 +457,7 @@ const GridPaletteItem = React.memo(function GridPaletteItem({
       ) : null}
       <div
         draggable={dragEnabled && item.draggable !== false && useNativeDrag}
+        title={getPaletteItemTitle(item)}
         onDragStart={(event) => {
           if (!dragEnabled || item.draggable === false || !useNativeDrag) {
             event.preventDefault();
@@ -480,14 +490,14 @@ const GridPaletteItem = React.memo(function GridPaletteItem({
         }}
         className={`flex flex-col items-center justify-center h-full min-h-[72px] w-full p-2 rounded-md transition-colors group/card ${
           active ? 'bg-primary/10 text-primary' : 'bg-transparent hover:bg-text-primary/5'
-        } ${canInsertItem(item) ? 'cursor-pointer active:scale-95' : 'cursor-default'}`}
+        } ${canInsertItem(item) ? 'cursor-pointer active:scale-95' : 'cursor-not-allowed opacity-45 grayscale'}`}
       >
         <div
           className={`relative transition-colors mb-2 ${
             active ? 'text-primary' : 'text-text-secondary group-hover/card:text-text-primary'
-          }`}
+          } ${isRouteNode ? 'palette-item__icon--route' : ''}`}
         >
-          {renderPaletteIcon(item.icon)}
+          {renderPaletteIcon(item.icon, isRouteNode ? 15 : 18)}
           {badge ? (
             <span className="pointer-events-none absolute -right-2 -top-2 flex size-4 items-center justify-center rounded-full border border-primary/25 bg-bg-sidebar text-primary shadow-sm">
               {badge}
@@ -544,10 +554,12 @@ const ListPaletteItem = React.memo(function ListPaletteItem({
   const iconBg = getItemColor(item) ?? 'var(--color-primary-bg)';
   const suppressNextClickRef = useRef(false);
   const useNativeDrag = shouldUseNativePaletteDrag(onStartPointerDrag);
+  const isRouteNode = isPaletteRouteNode(item);
 
   return (
     <div
       draggable={dragEnabled && item.draggable !== false && useNativeDrag}
+      title={getPaletteItemTitle(item)}
       onDragStart={(event) => {
         if (!dragEnabled || item.draggable === false || !useNativeDrag) {
           event.preventDefault();
@@ -579,11 +591,13 @@ const ListPaletteItem = React.memo(function ListPaletteItem({
         }
       }}
       className={`flex items-center gap-3 px-3 py-2 rounded-lg transition-colors border border-transparent hover:border-border-ide/50 hover:bg-text-primary/5 ${
-        canInsertItem(item) ? 'cursor-pointer active:scale-[0.99]' : 'cursor-default'
+        canInsertItem(item) ? 'cursor-pointer active:scale-[0.99]' : 'cursor-not-allowed opacity-45 grayscale'
       }`}
     >
       <div
-        className="relative flex items-center justify-center w-9 h-9 rounded-lg shrink-0 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]"
+        className={`relative flex items-center justify-center w-9 h-9 shrink-0 text-white shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] ${
+          isRouteNode ? 'palette-item__icon--route' : 'rounded-lg'
+        }`}
         style={{ backgroundColor: iconBg }}
       >
         {renderPaletteIcon(item.icon, 16)}
@@ -860,6 +874,15 @@ function PalettePanelBase({
         .custom-scrollbar::-webkit-scrollbar-track { background: transparent; }
         .custom-scrollbar::-webkit-scrollbar-thumb { background: var(--border-ide); border-radius: 10px; }
         .custom-scrollbar { scrollbar-width: thin; scrollbar-color: var(--border-ide) transparent; }
+        .palette-item__icon--route {
+          display: inline-flex;
+          align-items: center;
+          justify-content: center;
+          width: 25px;
+          height: 25px;
+          border: 1px solid color-mix(in srgb, currentColor 42%, transparent);
+          border-radius: 999px;
+        }
       `}</style>
     </div>
   );

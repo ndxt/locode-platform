@@ -48,6 +48,7 @@ export interface FlowDeadlineFieldProps {
   showCanIgnore?: boolean | undefined;
   warningVisibility?: 'always' | 'when-expire-active' | undefined;
   fieldError?: ((fieldName: string) => string | undefined) | undefined;
+  required?: boolean | undefined;
   onChange: (patch: Record<string, unknown>) => void;
 }
 
@@ -64,6 +65,7 @@ export function FlowDeadlineField({
   showCanIgnore = false,
   warningVisibility = 'when-expire-active',
   fieldError,
+  required = true,
   onChange,
 }: FlowDeadlineFieldProps) {
   const inheritType = typeof values.inheritType === 'string' ? values.inheritType : '';
@@ -73,16 +75,16 @@ export function FlowDeadlineField({
     expireOpt !== 'O' && (warningVisibility === 'always' || Boolean(expireOpt));
   const timeLimitError =
     fieldError?.('timeLimit') ??
-    (shouldShowTimeLimit && isBlank(values.timeLimit) ? '请输入期限设置' : undefined);
+    (required && shouldShowTimeLimit && isBlank(values.timeLimit) ? '请输入期限设置' : undefined);
   const warningError =
     fieldError?.('warningParam') ??
-    (shouldShowWarning && isBlank(values.warningParam) ? '请输入提前预警时间' : undefined);
+    (required && shouldShowWarning && isBlank(values.warningParam) ? '请输入提前预警时间' : undefined);
   const expireCallApiError =
     fieldError?.('expireCallApi') ??
-    (expireOpt === 'A' && isBlank(values.expireCallApi) ? '请选择接口 API' : undefined);
+    (required && expireOpt === 'A' && isBlank(values.expireCallApi) ? '请选择接口 API' : undefined);
   const inheritNodeCodeError =
     fieldError?.('inheritNodeCode') ??
-    (inheritType === '2' && isBlank(values.inheritNodeCode) ? '请选择继承节点' : undefined);
+    (required && inheritType === '2' && isBlank(values.inheritNodeCode) ? '请选择继承节点' : undefined);
 
   return (
     <>
@@ -101,7 +103,7 @@ export function FlowDeadlineField({
           value={values.timeLimit}
           disabled={disabled}
           placeholder="如 3D4H30M"
-          required
+          required={required}
           error={timeLimitError}
           onChange={(value) => onChange({ timeLimit: value })}
         />
@@ -120,7 +122,7 @@ export function FlowDeadlineField({
               label="继承节点"
               value={values.inheritNodeCode}
               disabled={disabled}
-              required
+              required={required}
               error={inheritNodeCodeError}
               onChange={(value) => onChange({ inheritNodeCode: value })}
             />
@@ -142,7 +144,7 @@ export function FlowDeadlineField({
               value={values.warningParam}
               disabled={disabled}
               placeholder="如 3D4H30M"
-              required
+              required={required}
               error={warningError}
               onChange={(value) => onChange({ warningParam: value })}
             />
@@ -153,7 +155,7 @@ export function FlowDeadlineField({
               source="api"
               value={values.expireCallApi}
               disabled={disabled}
-              required
+              required={required}
               error={expireCallApiError}
               onChange={(value) => onChange({ expireCallApi: value })}
             />

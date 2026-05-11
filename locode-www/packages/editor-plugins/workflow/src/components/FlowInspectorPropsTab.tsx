@@ -95,6 +95,7 @@ function FlowInspectorPropsContent({
         <div className="flow-inspector__section-title">时间约束</div>
         <FlowDeadlineField
           values={attrs}
+          required={false}
           warningVisibility="always"
           onChange={patchAttrs}
         />

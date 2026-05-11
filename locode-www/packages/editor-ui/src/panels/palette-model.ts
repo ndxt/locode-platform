@@ -19,6 +19,7 @@ export interface PaletteItem {
   draggable?: boolean | undefined;
   insertable?: boolean | undefined;
   children?: PaletteItem[] | undefined;
+  extra?: Record<string, unknown> | undefined;
   dragPayload: PaletteDragPayload;
 }
 
@@ -98,6 +99,7 @@ function mapAssetToItem(
     ...(asset.color ? { color: asset.color } : {}),
     ...(asset.draggable !== undefined ? { draggable: asset.draggable } : {}),
     ...(asset.insertable !== undefined ? { insertable: asset.insertable } : {}),
+    ...(asset.extra ? { extra: asset.extra } : {}),
     ...(children && children.length > 0 ? { children } : {}),
     dragPayload: asset.dragPayload,
   };

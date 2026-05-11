@@ -252,6 +252,10 @@
   color: var(--color-text-inverse, #fff);
 }
 
+.flow-node--route .flow-node__icon {
+  border-radius: 50%;
+}
+
 .flow-node__text {
   min-width: 0;
   flex: 1;
