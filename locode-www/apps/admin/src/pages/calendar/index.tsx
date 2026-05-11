@@ -1,11 +1,13 @@
 import { Badge, Calendar, Descriptions, Dropdown, message } from 'antd';
-import dayjs, { type Dayjs } from 'dayjs';
+import dayjs from 'dayjs';
 import { useEffect, useMemo, useState } from 'react';
 import { calendarApi } from '@/api';
 import { isAdminUser, isSystemUser, resolveUserInfo, useStore } from '@/store';
 import SetFlag from './operation/SetFlag';
 import './style.less';
 import type { CalendarFlag, CalendarOption } from './types';
+
+type CalendarDayjs = ReturnType<typeof dayjs>;
 
 const options: CalendarOption[] = [
   { value: 'C', label: '正常上班' },
@@ -14,7 +16,7 @@ const options: CalendarOption[] = [
   { value: 'A', label: '工作日放假' },
 ];
 
-function normalDay(current: Dayjs) {
+function normalDay(current: CalendarDayjs) {
   return [6, 0].includes(current.day())
     ? { status: 'success' as const, dayType: '休' }
     : { status: 'warning' as const, dayType: '班' };
@@ -33,7 +35,7 @@ export default function CalendarPage() {
     [dateData, value],
   );
 
-  const getData = (current: Dayjs): CalendarFlag | undefined =>
+  const getData = (current: CalendarDayjs): CalendarFlag | undefined =>
     dateData.find((item) => item.workDay === current.format('YYYYMMDD'));
 
   const reload = async (target = value): Promise<void> => {
@@ -47,7 +49,7 @@ export default function CalendarPage() {
     setDateData(payload?.code === 0 && Array.isArray(payload.data) ? payload.data : []);
   };
 
-  const remove = async (current: Dayjs): Promise<void> => {
+  const remove = async (current: CalendarDayjs): Promise<void> => {
     const item = getData(current);
     if (!item?.topUnit) return;
     const response = await calendarApi.remove(item.topUnit, current.format('YYYY-MM-DD'));
@@ -60,7 +62,7 @@ export default function CalendarPage() {
     }
   };
 
-  const renderDate = (current: Dayjs) => {
+  const renderDate = (current: CalendarDayjs) => {
     const data = getData(current);
     const day = normalDay(current);
     const menu = data

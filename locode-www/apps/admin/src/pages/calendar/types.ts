@@ -1,4 +1,6 @@
-import type { Dayjs } from 'dayjs';
+import type dayjs from 'dayjs';
+
+type CalendarDayjs = ReturnType<typeof dayjs>;
 
 export type CalendarFlag = {
   key?: string | number;
@@ -15,7 +17,7 @@ export type CalendarOption = {
 };
 
 export type SetFlagProps = {
-  current: Dayjs;
+  current: CalendarDayjs;
   options: CalendarOption[];
   onOk: () => void;
 };

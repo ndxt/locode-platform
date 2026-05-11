@@ -7,6 +7,7 @@
     "dev": "vite --mode production",
     "build": "tsc -p tsconfig.json --noEmit && vite build --mode testline",
     "build:cloud": "tsc -p tsconfig.json --noEmit && vite build --mode cloud",
+    "publish:cloud": "pnpm run build:cloud && pscp -r -pw centit.1 ./dist/* front@192.168.128.71:/nfsdata/pvc-27cefccb-6a40-42a8-ac16-811e20e301af/v2",
     "type-check": "tsc -p tsconfig.json --noEmit",
     "test": "node ./node_modules/vitest/vitest.mjs run --passWithNoTests"
   },
