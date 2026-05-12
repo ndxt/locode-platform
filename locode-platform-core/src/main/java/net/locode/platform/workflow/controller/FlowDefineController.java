@@ -2,7 +2,6 @@ package net.locode.platform.workflow.controller;
 
 import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
-import com.centit.support.algorithm.DatetimeOpt;
 import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.common.ObjectException;
 import com.centit.support.compiler.VariableFormula;
@@ -115,7 +114,7 @@ public class FlowDefineController extends BaseController {
     }
 
     @Operation(summary = "新增流程定义")
-    @PostMapping
+    @PostMapping("/draft")
     @WrapUpResponseBody
     public ResponseData createFlowDefine(@RequestBody FlowInfo flowInfo, HttpServletRequest request) {
         String topUnit;
@@ -145,20 +144,17 @@ public class FlowDefineController extends BaseController {
         return ResponseData.makeSuccessResponse();
     }
 
-    @Operation(summary = "更新流程定义基本信息")
-    @PutMapping("/{flowCode}")
+    @Operation(summary = "更新流程定义(包括流程图)")
+    @PutMapping("/draft")
     @WrapUpResponseBody
     @CertificateFilter(groupRole = ConstValueRepo.GROUP_ROLE_PROJECT_DEVELOP,
             topUnit = "flowInfo.topUnit", projectId = "flowInfo.applicationId")
-    @RecordOperationLog(content = "修改流程定义：{flowCode}", module = "workflow", method = "update", topUnit = "flowInfo.topUnit")
-    public ResponseData updateFlowDefine(
-            @PathVariable String flowCode, @RequestBody FlowInfo flowInfo, HttpServletRequest request) {
-        FlowInfo dbFlow = FlowOptAuthUtil.assertFlow(flowDefine, flowCode, request, true, null);
-        flowInfo.setFlowCode(flowCode);
+    @RecordOperationLog(content = "修改流程定义：{flowInfo.flowCode}", module = "workflow", method = "update", topUnit = "flowInfo.topUnit")
+    public void updateFlowDefine(@RequestBody FlowInfo flowInfo, HttpServletRequest request) {
+        FlowInfo dbFlow = FlowOptAuthUtil.assertFlow(flowDefine, flowInfo.getFlowCode(), request, true, null);
         flowInfo.setFlowVersion(0);
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
         flowInfo.setLastUpdator(currentUser.getUserCode());
-        flowInfo.setLastUpdateTime(DatetimeOpt.currentUtilDate());
         if (StringUtils.isBlank(flowInfo.getApplicationId())) {
             flowInfo.setApplicationId(dbFlow.getApplicationId());
         }
@@ -166,18 +162,6 @@ public class FlowDefineController extends BaseController {
             flowInfo.setTopUnit(dbFlow.getTopUnit());
         }
         flowDefine.updateFlowDefine(flowInfo);
-        return ResponseData.makeSuccessResponse();
-    }
-
-    @Operation(summary = "保存流程草稿图")
-    @PutMapping("/draftJson/{flowCode}")
-    @WrapUpResponseBody
-    public ResponseData saveDraftFlowDefJson(
-            @PathVariable String flowCode, @RequestBody JSONObject flowDefJson, HttpServletRequest request) {
-        FlowOptAuthUtil.assertAndLogFlow(flowDefine, flowCode, request, true, null,
-            "workflow", "update", "保存流程草稿图：" + flowCode);
-        flowDefine.saveDraftFlowDefJson(flowCode, flowDefJson);
-        return ResponseData.makeSuccessResponse();
     }
 
     @Operation(summary = "获取流程图JSON")

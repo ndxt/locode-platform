@@ -160,27 +160,11 @@ public class FlowDefineImpl implements FlowDefine {
 
     @Override
     @Transactional
-    public void updateFlowDefine(FlowInfo wfDef) {
-        wfDef.setFlowVersion(0);
-        flowInfoDao.updateObject(new String[]{
-            "flowName", "flowDesc", "flowClass", "moduleId", "applicationId",
-            "topUnit", "timeLimit", "expireOpt", "expireCallApi", "warningParam",
-            "flowTag", "lastUpdator", "lastUpdateTime"
-        }, wfDef);
-    }
-
-    @Override
-    public void saveDraftFlowDefJson(String flowCode, JSONObject flowDefJson) {
-        FlowInfo flowDef = flowInfoDao.getFlowDefineById(flowCode, 0);
-        if (flowDef == null) {
-            throw new ObjectException(I18nSupport.getMessage("workflow.604.flow_not_found"));
-        }
+    public void updateFlowDefine(FlowInfo flowDef) {
         flowDef.setFlowVersion(0);
         flowDef.setFlowState(FlowInfo.FLOW_STATE_DRAFT);
-        flowDef.setFlowClass(FlowInfo.FLOW_CLASS_REGULAR);
-        // 获取流程信息
-        flowDef.setFlowJsonDesc(flowDefJson);
-        flowInfoDao.updateObject(new String[]{"flowJsonDesc"}, flowDef);
+        flowDef.setLastUpdateTime(DatetimeOpt.currentUtilDate());
+        flowInfoDao.updateObject(flowDef);
     }
 
     private void checkFlowDef(FlowInfo newFlowDef) {
