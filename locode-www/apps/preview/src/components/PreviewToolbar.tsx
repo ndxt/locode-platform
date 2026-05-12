@@ -1,4 +1,5 @@
 import { DatabaseZap, FileDown, FileUp, Loader2, Redo2, Save, Undo2 } from 'lucide-react';
+import { TooltipButton } from '@shenbi/editor-ui';
 import type { ChangeEvent, RefObject } from 'react';
 import type { AppMode, ScenarioKey } from '../preview-types';
 
@@ -46,6 +47,8 @@ export function PreviewToolbar({
   onRedo,
   onClearLocalDatabases,
 }: PreviewToolbarProps) {
+  const saveLabel = isSaving ? previewT('toolbar.saving') : previewT('toolbar.save');
+
   return (
     <div className="flex items-center gap-2">
       {appMode === 'scenarios' ? (
@@ -78,68 +81,57 @@ export function PreviewToolbar({
             style={{ display: 'none' }}
             onChange={onImportJSONFile}
           />
-          <button
-            type="button"
-            aria-label={previewT('toolbar.save')}
+          <TooltipButton
+            label={previewT('toolbar.save')}
+            tooltipLabel={saveLabel}
             aria-busy={isSaving}
             className="p-1.5 rounded text-text-secondary transition-colors hover:bg-bg-activity-bar hover:text-text-primary disabled:cursor-wait disabled:opacity-70"
             disabled={isSaving}
             onClick={() => {
               void onSave();
             }}
-            title={isSaving ? previewT('toolbar.saving') : previewT('toolbar.save')}
           >
             {isSaving ? <Loader2 size={15} className="animate-spin" /> : <Save size={15} />}
-          </button>
-          <button
-            type="button"
-            aria-label={previewT('toolbar.importJSON')}
+          </TooltipButton>
+          <TooltipButton
+            label={previewT('toolbar.importJSON')}
             className="p-1.5 rounded text-text-secondary transition-colors hover:bg-bg-activity-bar hover:text-text-primary"
             onClick={() => fileInputRef.current?.click()}
-            title={previewT('toolbar.importJSON')}
           >
             <FileUp size={15} />
-          </button>
-          <button
-            type="button"
-            aria-label="导出 JSON 文件"
+          </TooltipButton>
+          <TooltipButton
+            label={previewT('toolbar.exportJSON')}
             className="p-1.5 rounded text-text-secondary transition-colors hover:bg-bg-activity-bar hover:text-text-primary"
             onClick={onExportJSON}
-            title="导出 JSON 文件"
           >
             <FileDown size={15} />
-          </button>
-          <button
-            type="button"
-            aria-label={previewT('toolbar.undo')}
+          </TooltipButton>
+          <TooltipButton
+            label={previewT('toolbar.undo')}
             className="p-1.5 rounded text-text-secondary transition-colors hover:bg-bg-activity-bar hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-40"
             disabled={!canUndo || shellGenerationLock}
             onClick={onUndo}
-            title={previewT('toolbar.undo')}
           >
             <Undo2 size={15} />
-          </button>
-          <button
-            type="button"
-            aria-label={previewT('toolbar.redo')}
+          </TooltipButton>
+          <TooltipButton
+            label={previewT('toolbar.redo')}
             className="p-1.5 rounded text-text-secondary transition-colors hover:bg-bg-activity-bar hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-40"
             disabled={!canRedo || shellGenerationLock}
             onClick={onRedo}
-            title={previewT('toolbar.redo')}
           >
             <Redo2 size={15} />
-          </button>
-          <button
-            type="button"
-            aria-label="清除本地数据库"
+          </TooltipButton>
+          <TooltipButton
+            label={previewT('toolbar.clearLocalDatabases')}
             className="p-1.5 rounded text-red-400 transition-colors hover:bg-red-500/12 hover:text-red-300"
             onClick={() => {
               void onClearLocalDatabases?.();
             }}
-            title="清除本地数据库"
           >
             <DatabaseZap size={15} />
-          </button>
+          </TooltipButton>
         </>
       ) : null}
     </div>

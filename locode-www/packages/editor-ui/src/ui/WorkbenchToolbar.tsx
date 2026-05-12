@@ -1,5 +1,7 @@
 import React from 'react';
 import { Play, Square, Code2, ChevronRight, Share2 } from 'lucide-react';
+import { useTranslation } from '@shenbi/i18n';
+import { TooltipButton } from './FloatingTooltip';
 import { ToolbarMenus } from './ToolbarMenus';
 import type { ToolbarMenuItem } from './ToolbarMenus';
 
@@ -30,6 +32,7 @@ export function WorkbenchToolbar({
   runActive = false,
   canOpenRuntimePage = false,
 }: WorkbenchToolbarProps) {
+  const { t } = useTranslation('editorUi');
   const startMenus = React.useMemo(
     () => menus?.filter((menu) => menu.target === 'toolbar-start') ?? [],
     [menus],
@@ -38,6 +41,10 @@ export function WorkbenchToolbar({
     () => menus?.filter((menu) => menu.target !== 'toolbar-start') ?? [],
     [menus],
   );
+  const runLabel = runActive ? t('workbenchToolbar.stopDebug') : t('workbenchToolbar.run');
+  const runtimePageLabel = canOpenRuntimePage
+    ? t('workbenchToolbar.openRuntimePage')
+    : t('workbenchToolbar.onlyPageFilesCanOpenRuntime');
 
   return (
     <div className="h-9 bg-bg-sidebar border-b border-border-ide flex items-center justify-between px-2 shrink-0">
@@ -75,14 +82,13 @@ export function WorkbenchToolbar({
           <ToolbarMenus menus={endMenus} onRunCommand={onRunMenuCommand} />
         ) : null}
         {extra ? <div>{extra}</div> : null}
-        <button
+        <TooltipButton
+          label={runLabel}
           className={`p-1.5 rounded transition-colors ${
             runActive
               ? 'bg-primary/15 text-primary hover:bg-primary/20'
               : 'text-emerald-500 hover:bg-bg-activity-bar'
           }`}
-          title={runActive ? 'Stop Debug' : 'Run'}
-          aria-label={runActive ? 'Stop Debug' : 'Run'}
           onClick={onRun}
         >
           {runActive ? (
@@ -90,13 +96,13 @@ export function WorkbenchToolbar({
           ) : (
             <Play size={14} fill="currentColor" />
           )}
-        </button>
-        <ToolbarButton icon={Code2} onClick={onShowCode} title="View JSON" />
+        </TooltipButton>
+        <ToolbarButton icon={Code2} onClick={onShowCode} label={t('workbenchToolbar.viewJson')} />
         <ToolbarButton
           icon={Share2}
           onClick={canOpenRuntimePage ? onOpenRuntimePage : undefined}
           disabled={!canOpenRuntimePage}
-          title={canOpenRuntimePage ? 'Open runtime page' : 'Only page files can open runtime'}
+          label={runtimePageLabel}
         />
       </div>
     </div>
@@ -107,29 +113,27 @@ function ToolbarButton({
   icon: Icon,
   active = false,
   onClick,
-  title,
+  label,
   disabled = false,
 }: {
   icon: any;
   active?: boolean;
   onClick?: (() => void) | undefined;
-  title?: string | undefined;
+  label: string;
   disabled?: boolean | undefined;
 }) {
   return (
-    <button
-      type="button"
+    <TooltipButton
+      label={label}
       className={`
       p-1.5 rounded transition-colors border-0 bg-transparent
       ${disabled ? 'cursor-not-allowed text-text-muted opacity-50' : 'cursor-pointer'}
       ${active ? 'bg-bg-activity-bar text-primary' : 'text-text-secondary hover:bg-bg-activity-bar hover:text-text-primary'}
     `}
       onClick={disabled ? undefined : onClick}
-      title={title}
-      aria-label={title}
       disabled={disabled}
     >
       <Icon size={16} />
-    </button>
+    </TooltipButton>
   );
 }

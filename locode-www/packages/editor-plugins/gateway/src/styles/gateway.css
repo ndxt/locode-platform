@@ -653,28 +653,27 @@
 .gateway-outline {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
 }
 
 .gateway-outline__branch {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
 }
 
 .gateway-outline__children {
   display: flex;
   flex-direction: column;
-  gap: 4px;
+  gap: 3px;
 }
 
 .gateway-outline__row {
   width: 100%;
-  min-height: 34px;
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 8px 10px;
+  padding: 3px 5px;
   border: 1px solid transparent;
   border-radius: 8px;
   background: transparent;

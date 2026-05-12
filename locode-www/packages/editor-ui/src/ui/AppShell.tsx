@@ -227,7 +227,7 @@ const THEME_CLASSES = [
 
 const EMPTY_WORKSPACE_SHORTCUTS = [
   { id: 'openCommandPalette', keybinding: 'Mod+Shift+P' },
-  { id: 'showSidebar', keybinding: 'Mod+B' },
+  { id: 'toggleSidebar', keybinding: 'Mod+B' },
   { id: 'showConsole', keybinding: 'Mod+J' },
   { id: 'showInspector', keybinding: 'Mod+Shift+I' },
   { id: 'showAssistantPanel', keybinding: 'Mod+Shift+A' },

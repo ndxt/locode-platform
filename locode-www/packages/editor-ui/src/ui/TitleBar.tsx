@@ -26,6 +26,7 @@ import {
 } from 'lucide-react';
 import { type SupportedLocale, useTranslation } from '@shenbi/i18n';
 import { ThemeMode } from './AppShell';
+import { FloatingTooltip, TooltipButton } from './FloatingTooltip';
 import { resolvePublicAssetUrl } from './publicAssetUrl';
 
 type ProjectSyncStatus = 'normal' | 'cloud' | 'deleted';
@@ -232,12 +233,13 @@ export function TitleBar({
   const canUseFileContextPanelToggle = Boolean(
     onToggleFileContextPanel && canToggleFileContextPanel,
   );
-  const fileContextPanelTitle = !canToggleFileContextPanel
-    ? 'No File Context Sidebar'
-    : showFileContextPanel
-      ? 'Hide File Context Sidebar'
-      : 'Show File Context Sidebar';
+  const fileContextPanelLabel = !canToggleFileContextPanel
+    ? t('titleBar.noFileContextSidebar')
+    : t('titleBar.toggleFileContextSidebar');
   const FileContextPanelIcon = showFileContextPanel ? PanelLeftClose : PanelLeftOpen;
+  const maximizeLabel = isMaximized
+    ? t('titleBar.restoreLayout')
+    : t('titleBar.maximizeCenterArea');
   return (
     <div className="h-10 bg-bg-activity-bar border-b border-border-ide flex items-center justify-between pr-4 shrink-0 select-none">
       <div className="flex items-center h-full">
@@ -414,15 +416,24 @@ export function TitleBar({
             </div>
           )}
           {gitlabUrl && (
-            <a
-              href={gitlabUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="text-text-secondary hover:text-text-primary transition-colors"
-              title="在 GitLab 中打开"
-            >
-              <ExternalLink size={12} />
-            </a>
+            <FloatingTooltip label={t('titleBar.openGitLab')}>
+              {(tooltipProps) => (
+                <a
+                  href={gitlabUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  aria-label={t('titleBar.openGitLab')}
+                  aria-describedby={tooltipProps['aria-describedby']}
+                  onFocus={tooltipProps.onFocus}
+                  onBlur={tooltipProps.onBlur}
+                  onMouseEnter={tooltipProps.onMouseEnter}
+                  onMouseLeave={tooltipProps.onMouseLeave}
+                  className="text-text-secondary hover:text-text-primary transition-colors"
+                >
+                  <ExternalLink size={12} />
+                </a>
+              )}
+            </FloatingTooltip>
           )}
         </div>
       </div>
@@ -431,15 +442,16 @@ export function TitleBar({
 
       <div className="flex items-center gap-2 relative">
         <div className="flex items-center gap-1 bg-bg-panel border border-border-ide rounded p-0.5 mr-2">
-          <button
+          <TooltipButton
+            label={t('titleBar.toggleSidebar')}
             onClick={onToggleSidebar}
             className={`p-1 rounded transition-colors ${showSidebar ? 'bg-bg-activity-bar text-primary' : 'text-text-secondary hover:text-text-primary hover:bg-bg-activity-bar'}`}
-            title="Toggle Sidebar"
           >
             <PanelLeft size={14} />
-          </button>
+          </TooltipButton>
           {onToggleFileContextPanel ? (
-            <button
+            <TooltipButton
+              label={fileContextPanelLabel}
               onClick={onToggleFileContextPanel}
               disabled={!canUseFileContextPanelToggle}
               className={`p-1 rounded transition-colors ${
@@ -449,27 +461,25 @@ export function TitleBar({
                     ? 'bg-bg-activity-bar text-primary'
                     : 'text-text-secondary hover:text-text-primary hover:bg-bg-activity-bar'
               }`}
-              title={fileContextPanelTitle}
-              aria-label={fileContextPanelTitle}
               aria-pressed={canToggleFileContextPanel ? showFileContextPanel : undefined}
             >
               <FileContextPanelIcon size={14} />
-            </button>
+            </TooltipButton>
           ) : null}
-          <button
+          <TooltipButton
+            label={t('titleBar.toggleConsole')}
             onClick={onToggleConsole}
             className={`p-1 rounded transition-colors ${showConsole ? 'bg-bg-activity-bar text-primary' : 'text-text-secondary hover:text-text-primary hover:bg-bg-activity-bar'}`}
-            title="Toggle Console"
           >
             <PanelBottom size={14} />
-          </button>
-          <button
+          </TooltipButton>
+          <TooltipButton
+            label={t('titleBar.toggleInspector')}
             onClick={onToggleInspector}
             className={`p-1 rounded transition-colors ${showInspector ? 'bg-bg-activity-bar text-primary' : 'text-text-secondary hover:text-text-primary hover:bg-bg-activity-bar'}`}
-            title="Toggle Inspector"
           >
             <PanelRight size={14} />
-          </button>
+          </TooltipButton>
           {assistantPanelButtons.length > 0 ? (
             <>
               {assistantPanelButtons.map((panel) => {
@@ -480,82 +490,80 @@ export function TitleBar({
                   panel.inactiveColorClassName ??
                   'text-text-secondary hover:text-text-primary hover:bg-bg-activity-bar';
                 const Icon = panel.icon;
+                const panelLabel = panel.title ?? panel.label;
                 return (
-                  <button
+                  <TooltipButton
                     key={panel.id}
+                    label={panelLabel}
                     onClick={() => onToggleAssistantPanel(panel.id)}
                     className={`p-1 rounded transition-colors ${isActive ? activeClasses : inactiveClasses}`}
                     style={isActive ? panel.activeStyle : panel.inactiveStyle}
-                    title={panel.title ?? panel.label}
-                    aria-label={panel.title ?? panel.label}
                   >
                     <Icon size={14} />
-                  </button>
+                  </TooltipButton>
                 );
               })}
             </>
           ) : (
-            <button
+            <TooltipButton
+              label={t('titleBar.toggleAiAssistant')}
               onClick={() => onToggleAssistantPanel('')}
               className={`p-1 rounded transition-colors ${showAssistantPanel ? 'bg-bg-activity-bar text-primary' : 'text-text-secondary hover:text-text-primary hover:bg-bg-activity-bar'}`}
-              title="Toggle AI Assistant"
             >
               <Sparkles size={14} />
-            </button>
+            </TooltipButton>
           )}
           <div className="w-[1px] h-3 bg-border-ide mx-0.5" />
-          <button
+          <TooltipButton
+            label={t('titleBar.openCommandPalette')}
             onClick={onOpenCommandPalette}
             className="p-1 rounded transition-colors text-text-secondary hover:text-text-primary hover:bg-bg-activity-bar"
-            title="Open Command Palette"
           >
             <Search size={14} />
-          </button>
+          </TooltipButton>
         </div>
 
-        <button
+        <TooltipButton
+          label={maximizeLabel}
           onClick={onToggleMaximize}
           className={`p-1.5 rounded transition-colors ${isMaximized ? 'bg-bg-panel text-primary' : 'text-text-secondary hover:text-text-primary hover:bg-bg-panel'}`}
-          title={isMaximized ? 'Restore Layout' : 'Maximize Center Area'}
         >
           {isMaximized ? <Minimize size={16} /> : <Maximize size={16} />}
-        </button>
+        </TooltipButton>
 
         {onOpenDocuments || documentsUrl ? (
-          <button
+          <TooltipButton
+            label={t('titleBar.openDocuments')}
             onClick={handleOpenDocuments}
             className="p-1.5 rounded transition-colors text-text-secondary hover:text-text-primary hover:bg-bg-panel"
-            title="打开文档"
-            aria-label="打开文档"
           >
             <CircleHelp size={16} />
-          </button>
+          </TooltipButton>
         ) : null}
 
         {onClearLocalDatabases ? (
-          <button
+          <TooltipButton
+            label={t('titleBar.clearLocalDatabases')}
             onClick={onClearLocalDatabases}
             className="p-1.5 rounded transition-colors text-red-400 hover:text-red-300 hover:bg-red-500/12"
-            title="清除本地数据库"
-            aria-label="清除本地数据库"
           >
             <DatabaseZap size={16} />
-          </button>
+          </TooltipButton>
         ) : null}
 
         <div className="relative" ref={languageDropdownRef}>
-          <button
+          <TooltipButton
+            label={t('titleBar.changeLanguage')}
+            aria-label={t('statusBar.language')}
             onClick={() => setIsLanguageDropdownOpen(!isLanguageDropdownOpen)}
             className={`flex items-center gap-1.5 p-1.5 rounded transition-colors ${
               isLanguageDropdownOpen
                 ? 'bg-bg-panel text-primary'
                 : 'text-text-secondary hover:text-text-primary hover:bg-bg-panel'
             }`}
-            title={t('titleBar.changeLanguage')}
-            aria-label={t('statusBar.language')}
           >
             <Languages size={16} />
-          </button>
+          </TooltipButton>
 
           {isLanguageDropdownOpen && (
             <div className="absolute top-full right-0 mt-1 w-40 bg-bg-panel border border-border-ide rounded shadow-lg py-1 z-50 !text-[14px]">
@@ -582,13 +590,13 @@ export function TitleBar({
         </div>
 
         <div className="relative" ref={dropdownRef}>
-          <button
+          <TooltipButton
+            label={t('titleBar.changeTheme')}
             onClick={() => setIsDropdownOpen(!isDropdownOpen)}
             className="flex items-center gap-1.5 p-1.5 rounded hover:bg-bg-panel transition-colors text-text-secondary hover:text-text-primary"
-            title={t('titleBar.changeTheme')}
           >
             <Palette size={16} />
-          </button>
+          </TooltipButton>
 
           {isDropdownOpen && (
             <div className="absolute top-full right-0 mt-1 w-48 bg-bg-panel border border-border-ide rounded shadow-lg py-1 z-50 !text-[14px]">
@@ -624,13 +632,13 @@ export function TitleBar({
             )}
             {userName && <span className="text-[11px] text-text-secondary">{userName}</span>}
             {onLogout && (
-              <button
+              <TooltipButton
+                label={t('titleBar.logout')}
                 onClick={onLogout}
                 className="p-1 rounded transition-colors text-text-secondary hover:text-text-primary hover:bg-bg-panel"
-                title="退出登录"
               >
                 <LogOut size={13} />
-              </button>
+              </TooltipButton>
             )}
           </div>
         ) : null}

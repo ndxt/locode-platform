@@ -48,7 +48,9 @@
     "clearPage": "Clear Page",
     "currentFile": "Current File",
     "untitled": "Untitled Page",
-    "importJSON": "Import JSON File"
+    "importJSON": "Import JSON File",
+    "exportJSON": "Export JSON File",
+    "clearLocalDatabases": "Clear Local Databases"
   },
   "import": {
     "invalidJSON": "File content is not valid JSON",

@@ -102,7 +102,7 @@ describe('AppShell persistence', () => {
       expect(firstPanel).toHaveStyle({ width: '400px' });
     });
 
-    fireEvent.click(screen.getByTitle('Toggle Sidebar'));
+    fireEvent.click(screen.getByRole('button', { name: /Toggle Sidebar|切换侧边栏/ }));
     await waitFor(() => {
       expect(document.querySelector('[data-shenbi-shortcut-area="sidebar"]')).toBeNull();
     });
@@ -173,7 +173,7 @@ describe('AppShell persistence', () => {
       </AppShell>,
     );
 
-    fireEvent.click(screen.getByTitle('Plugin AI Agent'));
+    fireEvent.click(screen.getByRole('button', { name: 'Plugin AI Agent' }));
 
     const firstPanel = screen.getByText('Plugin AI Agent Width Panel').closest('div[style]');
     expect(firstPanel).not.toBeNull();
@@ -211,7 +211,7 @@ describe('AppShell persistence', () => {
       </AppShell>,
     );
 
-    fireEvent.click(screen.getByTitle('Toggle Sidebar'));
+    fireEvent.click(screen.getByRole('button', { name: /Toggle Sidebar|切换侧边栏/ }));
     await waitFor(() => {
       expect(document.querySelector('[data-shenbi-shortcut-area="sidebar"]')).toBeNull();
     });
@@ -245,7 +245,7 @@ describe('AppShell persistence', () => {
 
     await waitFor(() => {
       expect(document.documentElement.classList.contains('theme-light')).toBe(true);
-      expect(screen.getByTitle('切换主题')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Change Theme|切换主题/ })).toBeInTheDocument();
     });
   });
 
@@ -266,7 +266,7 @@ describe('AppShell persistence', () => {
 
     await waitFor(() => {
       expect(document.documentElement.classList.contains('theme-light')).toBe(true);
-      expect(screen.getByTitle('切换主题')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Change Theme|切换主题/ })).toBeInTheDocument();
     });
 
     firstRender.unmount();
@@ -279,7 +279,7 @@ describe('AppShell persistence', () => {
 
     await waitFor(() => {
       expect(document.documentElement.classList.contains('theme-dark')).toBe(true);
-      expect(screen.getByTitle(/Change Theme|切换主题/)).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Change Theme|切换主题/ })).toBeInTheDocument();
     });
   });
 
@@ -308,7 +308,7 @@ describe('AppShell persistence', () => {
       expect(document.documentElement.classList.contains('theme-light')).toBe(true);
     });
 
-    fireEvent.click(screen.getByTitle('Toggle Sidebar'));
+    fireEvent.click(screen.getByRole('button', { name: /Toggle Sidebar|切换侧边栏/ }));
 
     await waitFor(() => {
       expect(adapter.setJSON).toHaveBeenCalledWith(
@@ -321,7 +321,7 @@ describe('AppShell persistence', () => {
       );
     });
 
-    fireEvent.click(screen.getByTitle('Change Theme'));
+    fireEvent.click(screen.getByRole('button', { name: /Change Theme|切换主题/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Locode Dark' }));
 
     await waitFor(() => {
@@ -336,7 +336,7 @@ describe('AppShell persistence', () => {
       );
     });
 
-    fireEvent.click(screen.getByTitle('Change Language'));
+    fireEvent.click(screen.getByRole('button', { name: /Language|语言/ }));
     fireEvent.click(screen.getByRole('button', { name: '简体中文' }));
 
     await waitFor(() => {
@@ -348,7 +348,7 @@ describe('AppShell persistence', () => {
           locale: 'zh-CN',
         }),
       );
-      expect(screen.getByTitle('切换主题')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: /Change Theme|切换主题/ })).toBeInTheDocument();
     });
   });
 });

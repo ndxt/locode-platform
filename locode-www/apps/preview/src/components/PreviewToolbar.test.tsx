@@ -67,7 +67,7 @@ describe('PreviewToolbar', () => {
     const saveButton = screen.getByRole('button', { name: '保存 (Ctrl+S)' });
     expect(saveButton).toBeDisabled();
     expect(saveButton).toHaveAttribute('aria-busy', 'true');
-    expect(saveButton).toHaveAttribute('title', '保存中...');
+    expect(saveButton).not.toHaveAttribute('title');
 
     fireEvent.click(saveButton);
 

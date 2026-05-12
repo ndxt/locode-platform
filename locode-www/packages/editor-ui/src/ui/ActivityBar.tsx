@@ -1,5 +1,5 @@
 import React from 'react';
-import { createPortal } from 'react-dom';
+import { FloatingTooltip } from './FloatingTooltip';
 import { resolveActivityBarItems, type ActivityBarItemContribution } from './activitybar-items';
 export type {
   ActivityBarItemContribution,
@@ -15,63 +15,30 @@ interface ActivityItemProps {
 }
 
 const ActivityItem = ({ icon: Icon, active = false, label, onClick }: ActivityItemProps) => {
-  const tooltipId = React.useId();
-  const [tooltipPosition, setTooltipPosition] = React.useState<{
-    left: number;
-    top: number;
-  } | null>(null);
-
-  const showTooltip = React.useCallback((target: HTMLElement) => {
-    const rect = target.getBoundingClientRect();
-    setTooltipPosition({
-      left: rect.right + 8,
-      top: rect.top + rect.height / 2,
-    });
-  }, []);
-
-  const hideTooltip = React.useCallback(() => {
-    setTooltipPosition(null);
-  }, []);
-
   return (
-    <>
-      <button
-        type="button"
-        aria-label={label}
-        aria-describedby={tooltipPosition ? tooltipId : undefined}
-        aria-pressed={active}
-        data-active={active ? 'true' : 'false'}
-        onClick={onClick}
-        onFocus={(event) => showTooltip(event.currentTarget)}
-        onBlur={hideTooltip}
-        onMouseEnter={(event) => showTooltip(event.currentTarget)}
-        onMouseLeave={hideTooltip}
-        className={`
+    <FloatingTooltip label={label} placement="right">
+      {(tooltipProps) => (
+        <button
+          type="button"
+          aria-label={label}
+          aria-describedby={tooltipProps['aria-describedby']}
+          aria-pressed={active}
+          data-active={active ? 'true' : 'false'}
+          onClick={onClick}
+          onFocus={tooltipProps.onFocus}
+          onBlur={tooltipProps.onBlur}
+          onMouseEnter={tooltipProps.onMouseEnter}
+          onMouseLeave={tooltipProps.onMouseLeave}
+          className={`
         w-full h-12 flex items-center justify-center cursor-pointer relative transition-colors
         ${active ? 'bg-primary/10 text-text-primary' : 'text-text-secondary hover:bg-bg-sidebar hover:text-text-primary'}
       `}
-      >
-        {active && <div className="absolute left-0 top-0 bottom-0 w-[2px] bg-primary" />}
-        <Icon size={24} strokeWidth={1.5} />
-      </button>
-      {tooltipPosition
-        ? createPortal(
-            <div
-              id={tooltipId}
-              className="pointer-events-none fixed z-[1200] rounded border border-border-ide bg-bg-panel px-2 py-1 text-[13px] text-text-primary whitespace-nowrap shadow-md"
-              role="tooltip"
-              style={{
-                left: tooltipPosition.left,
-                top: tooltipPosition.top,
-                transform: 'translateY(-50%)',
-              }}
-            >
-              {label}
-            </div>,
-            document.body,
-          )
-        : null}
-    </>
+        >
+          {active && <div className="absolute left-0 top-0 bottom-0 w-[2px] bg-primary" />}
+          <Icon size={24} strokeWidth={1.5} />
+        </button>
+      )}
+    </FloatingTooltip>
   );
 };
 

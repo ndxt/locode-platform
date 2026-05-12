@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+﻿import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { AppShell as RawAppShell } from './AppShell';
 import { SelectionOverlay } from './SelectionOverlay';
 import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest';
@@ -284,7 +284,7 @@ describe('AppShell', () => {
       </AppShell>,
     );
 
-    fireEvent.click(screen.getByTitle('Toggle Sidebar'));
+    fireEvent.click(screen.getByRole('button', { name: /Toggle Sidebar|切换侧边栏/ }));
     firstRender.unmount();
 
     render(
@@ -320,7 +320,7 @@ describe('AppShell', () => {
       expect(document.querySelector('[data-shenbi-shortcut-area="sidebar"]')).toBeNull();
     });
 
-    fireEvent.click(screen.getByTitle('Toggle Sidebar'));
+    fireEvent.click(screen.getByRole('button', { name: /Toggle Sidebar|切换侧边栏/ }));
 
     await waitFor(() => {
       expect(adapter.setJSON).toHaveBeenCalled();
@@ -353,7 +353,7 @@ describe('AppShell', () => {
       </AppShell>,
     );
 
-    fireEvent.click(screen.getByTitle('打开文档'));
+    fireEvent.click(screen.getByRole('button', { name: /Open Documents|打开文档/ }));
 
     expect(openSpy).toHaveBeenCalledWith(
       'https://docs.example.test/',
@@ -463,7 +463,7 @@ describe('AppShell', () => {
       </AppShell>,
     );
 
-    fireEvent.click(screen.getByTitle('Toggle Console'));
+    fireEvent.click(screen.getByRole('button', { name: /Toggle Console|切换控制台/ }));
     expect(screen.queryByText(/Actions Trace|动作轨迹/)).not.toBeInTheDocument();
 
     act(() => {
@@ -1293,7 +1293,7 @@ describe('AppShell', () => {
     expect(screen.getByText('Plugin Debug Panel')).toBeInTheDocument();
 
     expect(screen.getByLabelText('Demo')).toBeInTheDocument();
-    fireEvent.click(screen.getByTitle('Toggle AI Assistant'));
+    fireEvent.click(screen.getByRole('button', { name: /Toggle AI Assistant|切换 AI 助手/ }));
     expect(screen.getByText('Plugin AI Panel')).toBeInTheDocument();
   });
 
@@ -1343,14 +1343,14 @@ describe('AppShell', () => {
       </AppShell>,
     );
 
-    fireEvent.click(screen.getByTitle('Assistant Chat'));
+    fireEvent.click(screen.getByRole('button', { name: 'Assistant Chat' }));
     expect(screen.getByText('Assistant Chat Panel')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByTitle('Assistant Agent'));
+    fireEvent.click(screen.getByRole('button', { name: 'Assistant Agent' }));
     expect(screen.queryByText('Assistant Chat Panel')).not.toBeInTheDocument();
     expect(screen.getByText('Assistant Agent Panel')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByTitle('Assistant Agent'));
+    fireEvent.click(screen.getByRole('button', { name: 'Assistant Agent' }));
     await waitFor(() => {
       expect(screen.queryByText('Assistant Agent Panel')).not.toBeInTheDocument();
     });
@@ -1891,7 +1891,7 @@ describe('AppShell', () => {
       </AppShell>,
     );
 
-    fireEvent.click(screen.getByTitle('Open Command Palette'));
+    fireEvent.click(screen.getByRole('button', { name: /Open Command Palette|打开命令面板/ }));
 
     const searchInput = screen.getByLabelText('Command Palette Search');
     const palette = searchInput.closest('.w-\\[560px\\]');
@@ -1932,7 +1932,7 @@ describe('AppShell', () => {
       </AppShell>,
     );
 
-    fireEvent.click(screen.getByTitle('Open Command Palette'));
+    fireEvent.click(screen.getByRole('button', { name: /Open Command Palette|打开命令面板/ }));
     fireEvent.click(screen.getByRole('option', { name: /Palette Execute/ }));
 
     expect(pluginExecute).toHaveBeenCalledTimes(1);
@@ -1953,7 +1953,7 @@ describe('AppShell', () => {
       </AppShell>,
     );
 
-    fireEvent.click(screen.getByTitle('Open Command Palette'));
+    fireEvent.click(screen.getByRole('button', { name: /Open Command Palette|打开命令面板/ }));
 
     const searchInput = screen.getByLabelText('Command Palette Search');
     const palette = searchInput.closest('.w-\\[560px\\]');
@@ -1966,7 +1966,7 @@ describe('AppShell', () => {
       within(palette as HTMLElement).getByRole('option', { name: /Undo/ }),
     ).toBeInTheDocument();
     expect(
-      within(palette as HTMLElement).getByRole('option', { name: /Hide Sidebar/ }),
+      within(palette as HTMLElement).getByRole('option', { name: /Toggle Sidebar|切换侧边栏/ }),
     ).toBeInTheDocument();
     expect(within(palette as HTMLElement).getByText('Mod+S')).toBeInTheDocument();
     expect(within(palette as HTMLElement).getByText('Mod+Z')).toBeInTheDocument();
@@ -2001,7 +2001,6 @@ describe('AppShell', () => {
 
     expect(screen.queryByRole('button', { name: 'Save File' })).toBeNull();
     expect(screen.queryByRole('button', { name: 'Undo' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Hide Sidebar' })).toBeNull();
   });
 
   it('未聚焦编辑器时 editorFocused 命令不会出现在菜单中', async () => {
@@ -2110,7 +2109,7 @@ describe('AppShell', () => {
     expect(screen.getByRole('menu', { name: 'Canvas Context Menu' })).toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: 'Save File' })).toBeInTheDocument();
     expect(screen.getByRole('menuitem', { name: 'Undo' })).toBeInTheDocument();
-    expect(screen.getByRole('menuitem', { name: 'Open Command Palette' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: /Open Command Palette|打开命令面板/ })).toBeInTheDocument();
   });
 
   it('宿主上下文菜单会按区域切换菜单项', () => {
@@ -2137,7 +2136,7 @@ describe('AppShell', () => {
     expect(activityBarArea).not.toBeNull();
 
     fireEvent.contextMenu(sidebarArea as Element);
-    expect(screen.getByRole('menuitem', { name: 'Hide Sidebar' })).toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: /Toggle Sidebar|切换侧边栏/ })).toBeInTheDocument();
     expect(screen.queryByRole('menuitem', { name: 'Save File' })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('menu'));
@@ -2145,7 +2144,7 @@ describe('AppShell', () => {
     expect(inspectorArea).not.toBeNull();
     fireEvent.contextMenu(inspectorArea as Element);
     expect(screen.getByRole('menuitem', { name: 'Hide Inspector' })).toBeInTheDocument();
-    expect(screen.queryByRole('menuitem', { name: 'Hide Sidebar' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('menuitem', { name: /Toggle Sidebar|切换侧边栏/ })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('menu'));
     fireEvent.contextMenu(activityBarArea as Element);
@@ -2260,7 +2259,7 @@ describe('AppShell', () => {
       </AppShell>,
     );
 
-    fireEvent.click(screen.getByTitle('Open Command Palette'));
+    fireEvent.click(screen.getByRole('button', { name: /Open Command Palette|打开命令面板/ }));
 
     expect(
       screen.queryByRole('option', { name: /Hidden Without Selection/ }),
@@ -2314,7 +2313,7 @@ describe('AppShell', () => {
       </AppShell>,
     );
 
-    fireEvent.click(screen.getByTitle('Open Command Palette'));
+    fireEvent.click(screen.getByRole('button', { name: /Open Command Palette|打开命令面板/ }));
     const disabledPaletteCommand = screen.getByRole('option', {
       name: /Disabled Without Selection/,
     });
@@ -2348,7 +2347,7 @@ describe('AppShell', () => {
       </AppShell>,
     );
 
-    fireEvent.click(screen.getByTitle('Open Command Palette'));
+    fireEvent.click(screen.getByRole('button', { name: /Open Command Palette|打开命令面板/ }));
 
     expect(screen.getByText('Workbench')).toBeInTheDocument();
     expect(screen.getByText('File')).toBeInTheDocument();
@@ -2381,7 +2380,7 @@ describe('AppShell', () => {
       </AppShell>,
     );
 
-    fireEvent.click(screen.getByTitle('Open Command Palette'));
+    fireEvent.click(screen.getByRole('button', { name: /Open Command Palette|打开命令面板/ }));
 
     const searchInput = screen.getByLabelText('Command Palette Search');
     const palette = searchInput.closest('.w-\\[560px\\]');
@@ -2420,7 +2419,7 @@ describe('AppShell', () => {
       </AppShell>,
     );
 
-    fireEvent.click(screen.getByTitle('Open Command Palette'));
+    fireEvent.click(screen.getByRole('button', { name: /Open Command Palette|打开命令面板/ }));
     const searchInput = screen.getByLabelText('Command Palette Search');
 
     fireEvent.change(searchInput, { target: { value: 'save schema' } });
@@ -2467,15 +2466,15 @@ describe('AppShell', () => {
       </AppShell>,
     );
 
-    fireEvent.click(screen.getByTitle('Open Command Palette'));
+    fireEvent.click(screen.getByRole('button', { name: /Open Command Palette|打开命令面板/ }));
     fireEvent.click(screen.getByRole('option', { name: /Recent First/ }));
     expect(firstExecute).toHaveBeenCalledTimes(1);
 
-    fireEvent.click(screen.getByTitle('Open Command Palette'));
+    fireEvent.click(screen.getByRole('button', { name: /Open Command Palette|打开命令面板/ }));
     fireEvent.click(screen.getByRole('option', { name: /Recent Second/ }));
     expect(secondExecute).toHaveBeenCalledTimes(1);
 
-    fireEvent.click(screen.getByTitle('Open Command Palette'));
+    fireEvent.click(screen.getByRole('button', { name: /Open Command Palette|打开命令面板/ }));
 
     const recentHeader = await screen.findByText('Recent');
     const recentGroup = recentHeader.parentElement;
@@ -2519,17 +2518,17 @@ describe('AppShell', () => {
       </AppShell>,
     );
 
-    fireEvent.click(screen.getByTitle('Open Command Palette'));
+    fireEvent.click(screen.getByRole('button', { name: /Open Command Palette|打开命令面板/ }));
     fireEvent.click(screen.getByRole('option', { name: /Dedupe First/ }));
-    fireEvent.click(screen.getByTitle('Open Command Palette'));
+    fireEvent.click(screen.getByRole('button', { name: /Open Command Palette|打开命令面板/ }));
     fireEvent.click(screen.getByRole('option', { name: /Dedupe Second/ }));
-    fireEvent.click(screen.getByTitle('Open Command Palette'));
+    fireEvent.click(screen.getByRole('button', { name: /Open Command Palette|打开命令面板/ }));
     fireEvent.click(screen.getByRole('option', { name: /Dedupe First/ }));
 
     expect(firstExecute).toHaveBeenCalledTimes(2);
     expect(secondExecute).toHaveBeenCalledTimes(1);
 
-    fireEvent.click(screen.getByTitle('Open Command Palette'));
+    fireEvent.click(screen.getByRole('button', { name: /Open Command Palette|打开命令面板/ }));
 
     const recentGroup = (await screen.findByText('Recent')).parentElement;
     expect(recentGroup).not.toBeNull();
@@ -2572,12 +2571,12 @@ describe('AppShell', () => {
       </AppShell>,
     );
 
-    fireEvent.click(screen.getByTitle('Open Command Palette'));
+    fireEvent.click(screen.getByRole('button', { name: /Open Command Palette|打开命令面板/ }));
     fireEvent.click(screen.getByRole('option', { name: /Recent Enter First/ }));
-    fireEvent.click(screen.getByTitle('Open Command Palette'));
+    fireEvent.click(screen.getByRole('button', { name: /Open Command Palette|打开命令面板/ }));
     fireEvent.click(screen.getByRole('option', { name: /Recent Enter Second/ }));
 
-    fireEvent.click(screen.getByTitle('Open Command Palette'));
+    fireEvent.click(screen.getByRole('button', { name: /Open Command Palette|打开命令面板/ }));
     const searchInput = screen.getByLabelText('Command Palette Search');
 
     await waitFor(() => {
@@ -2723,7 +2722,7 @@ describe('AppShell', () => {
       </AppShell>,
     );
 
-    fireEvent.click(screen.getByTitle('Open Command Palette'));
+    fireEvent.click(screen.getByRole('button', { name: /Open Command Palette|打开命令面板/ }));
 
     const searchInput = screen.getByLabelText('Command Palette Search');
     fireEvent.change(searchInput, { target: { value: 'palettenav' } });
@@ -2789,7 +2788,7 @@ describe('AppShell', () => {
       </AppShell>,
     );
 
-    fireEvent.click(screen.getByTitle('Open Command Palette'));
+    fireEvent.click(screen.getByRole('button', { name: /Open Command Palette|打开命令面板/ }));
 
     const searchInput = screen.getByLabelText('Command Palette Search');
     fireEvent.change(searchInput, { target: { value: 'palettedisablednav' } });
@@ -2818,13 +2817,13 @@ describe('AppShell', () => {
       </AppShell>,
     );
 
-    fireEvent.click(screen.getByTitle('Open Command Palette'));
+    fireEvent.click(screen.getByRole('button', { name: /Open Command Palette|打开命令面板/ }));
     const searchInput = screen.getByLabelText('Command Palette Search');
 
     fireEvent.keyDown(searchInput, { key: 'Escape' });
     expect(screen.queryByLabelText('Command Palette Search')).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByTitle('Open Command Palette'));
+    fireEvent.click(screen.getByRole('button', { name: /Open Command Palette|打开命令面板/ }));
     const reopenedSearchInput = screen.getByLabelText('Command Palette Search');
     fireEvent.keyDown(reopenedSearchInput, { key: 'Tab' });
     expect(screen.queryByLabelText('Command Palette Search')).not.toBeInTheDocument();
@@ -2854,7 +2853,7 @@ describe('AppShell', () => {
       </AppShell>,
     );
 
-    fireEvent.click(screen.getByTitle('Open Command Palette'));
+    fireEvent.click(screen.getByRole('button', { name: /Open Command Palette|打开命令面板/ }));
     const searchInput = screen.getByLabelText('Command Palette Search');
     fireEvent.change(searchInput, { target: { value: 'palettea11y' } });
 
@@ -2906,7 +2905,7 @@ describe('AppShell', () => {
         </AppShell>,
       );
 
-      fireEvent.click(screen.getByTitle('Open Command Palette'));
+      fireEvent.click(screen.getByRole('button', { name: /Open Command Palette|打开命令面板/ }));
       const searchInput = screen.getByLabelText('Command Palette Search');
       fireEvent.change(searchInput, { target: { value: 'palettescroll' } });
 
@@ -4301,3 +4300,5 @@ function TestCanvasRenderer({
 
   return <div data-testid="test-canvas-renderer">{fileId}</div>;
 }
+
+

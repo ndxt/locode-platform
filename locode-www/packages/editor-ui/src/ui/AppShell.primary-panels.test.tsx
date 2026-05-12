@@ -1,4 +1,4 @@
-import React from 'react';
+﻿import React from 'react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import { FileText, Rocket } from 'lucide-react';
@@ -114,12 +114,12 @@ describe('AppShell primary panels', () => {
     expect(screen.getByText('Files Primary Panel')).toBeInTheDocument();
     expect(screen.getByPlaceholderText('搜索组件...')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByTitle('Hide File Context Sidebar'));
+    fireEvent.click(screen.getByRole('button', { name: /Toggle Components Sidebar|切换组件侧边栏/ }));
 
     expect(screen.getByText('Files Primary Panel')).toBeInTheDocument();
     expect(screen.queryByPlaceholderText('搜索组件...')).toBeNull();
 
-    fireEvent.click(screen.getByTitle('Show File Context Sidebar'));
+    fireEvent.click(screen.getByRole('button', { name: /Toggle Components Sidebar|切换组件侧边栏/ }));
 
     expect(screen.getByPlaceholderText('搜索组件...')).toBeInTheDocument();
   });
@@ -160,7 +160,7 @@ describe('AppShell primary panels', () => {
     expect(screen.getByText('Flow Canvas')).toBeInTheDocument();
     expect(screen.getByText('Flow Components Panel')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByTitle('Hide File Context Sidebar'));
+    fireEvent.click(screen.getByRole('button', { name: /Toggle Components Sidebar|切换组件侧边栏/ }));
 
     expect(screen.getByText('Flow Canvas')).toBeInTheDocument();
     expect(screen.queryByText('Flow Components Panel')).toBeNull();
@@ -276,3 +276,4 @@ describe('AppShell primary panels', () => {
     expect(screen.queryByPlaceholderText('搜索组件...')).toBeNull();
   });
 });
+

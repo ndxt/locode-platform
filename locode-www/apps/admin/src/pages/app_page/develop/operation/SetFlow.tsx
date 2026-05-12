@@ -81,7 +81,7 @@ export default function SetFlow({ row, onOk }: SetFlowProps) {
       )}
       <Form
         ref={formRef}
-        items={developFlowItems.setFlowItems(appInfo)}
+        items={developFlowItems.setFlowItems(appInfo, Boolean(row?.flowCode))}
         data={formData}
         disabled={loading}
         labelCol={{ span: 5 }}

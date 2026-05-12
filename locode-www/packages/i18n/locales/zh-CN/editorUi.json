@@ -343,6 +343,18 @@
     "language": "语言"
   },
   "titleBar": {
+    "openGitLab": "在 GitLab 中打开",
+    "toggleSidebar": "切换侧边栏",
+    "noFileContextSidebar": "无组件侧边栏",
+    "toggleFileContextSidebar": "切换组件侧边栏",
+    "toggleConsole": "切换控制台",
+    "toggleInspector": "切换检查器",
+    "toggleAiAssistant": "切换 AI 助手",
+    "openCommandPalette": "打开命令面板",
+    "restoreLayout": "恢复布局",
+    "maximizeCenterArea": "最大化中心区域",
+    "openDocuments": "打开文档",
+    "clearLocalDatabases": "清除本地数据库",
     "changeLanguage": "切换语言",
     "selectLanguage": "选择语言",
     "changeTheme": "切换主题",
@@ -353,7 +365,15 @@
       "cursor": "Cursor 深色",
       "webstormDark": "WebStorm 深色"
     },
-    "localProject": "本地项目"
+    "localProject": "本地项目",
+    "logout": "退出登录"
+  },
+  "workbenchToolbar": {
+    "run": "运行",
+    "stopDebug": "停止调试",
+    "viewJson": "查看 JSON",
+    "openRuntimePage": "打开运行页面",
+    "onlyPageFilesCanOpenRuntime": "仅页面文件可打开运行页面"
   },
   "editorTabs": {
     "unsaved": "未保存",
@@ -381,10 +401,8 @@
     "redo": "重做",
     "saveFile": "保存文件",
     "saveAs": "另存为",
-    "showSidebar": "显示侧边栏",
-    "hideSidebar": "隐藏侧边栏",
-    "showFileContextPanel": "显示文件上下文侧栏",
-    "hideFileContextPanel": "隐藏文件上下文侧栏",
+    "toggleSidebar": "切换侧边栏",
+    "toggleFileContextPanel": "切换组件侧边栏",
     "showConsole": "显示控制台",
     "hideConsole": "隐藏控制台",
     "showInspector": "显示检查器",

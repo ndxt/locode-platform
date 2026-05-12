@@ -154,7 +154,7 @@ export function createHostCommandRegistry(options: HostCommandRegistryOptions): 
     ),
     {
       id: 'layout.toggleSidebar',
-      title: options.showSidebar ? t('hostCommands.hideSidebar') : t('hostCommands.showSidebar'),
+      title: t('hostCommands.toggleSidebar'),
       category: t('hostCommands.category.layout'),
       aliases: ['toggle sidebar', 'left panel'],
       keywords: ['sidebar', 'layout', 'navigation'],
@@ -168,9 +168,7 @@ export function createHostCommandRegistry(options: HostCommandRegistryOptions): 
     },
     {
       id: 'layout.toggleFileContextPanel',
-      title: options.showFileContextPanel
-        ? t('hostCommands.hideFileContextPanel')
-        : t('hostCommands.showFileContextPanel'),
+      title: t('hostCommands.toggleFileContextPanel'),
       category: t('hostCommands.category.layout'),
       aliases: ['toggle file context sidebar', 'toggle component panel', 'component sidebar'],
       keywords: ['file context', 'components', 'outline', 'workflow', 'gateway', 'layout'],

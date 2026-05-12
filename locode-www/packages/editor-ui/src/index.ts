@@ -7,6 +7,7 @@ export * from './ui/Console';
 export * from './ui/StatusBar';
 export * from './ui/EditorTabs';
 export * from './ui/WorkbenchToolbar';
+export * from './ui/FloatingTooltip';
 export * from './ui/AIPanel';
 export * from './ui/CommandPalette';
 export * from './ui/SelectionOverlay';

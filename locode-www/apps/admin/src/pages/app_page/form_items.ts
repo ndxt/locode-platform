@@ -52,13 +52,9 @@ export const developDdeItems = {
     },
     buttonItem,
   ],
-  setDdeItems: (appInfo: AppPageRow): FormItemConfig[] => [
+  setDdeItems: (appInfo: AppPageRow, moduleReadonly = false): FormItemConfig[] => [
     {
       key: 'appName', label: '应用名称', readonly: true,
-      attrs: { className: 'full-width', labelCol: { span: 4 } },
-    },
-    {
-      key: 'optName', label: '接口名称', type: 'Input', validate: true,
       attrs: { className: 'full-width', labelCol: { span: 4 } },
     },
     {
@@ -66,7 +62,12 @@ export const developDdeItems = {
       label: '模块名称',
       type: 'ModuleSelect',
       validate: true,
-      property: { appInfo, useAll: true },
+      attrs: { className: 'full-width', labelCol: { span: 4 } },
+      property: { appInfo, useAll: true, readonly: moduleReadonly },
+    },
+    {
+      key: 'optName', label: '接口名称', type: 'Input', validate: true,
+      attrs: { className: 'full-width', labelCol: { span: 4 } },
     },
     {
       key: 'taskType',
@@ -111,14 +112,14 @@ export const developDdeItems = {
 
 export const developFlowItems = {
   reloadFlowItems: [{ key: 'flowName', ...inputItem() } as FormItemConfig, buttonItem],
-  setFlowItems: (appInfo: AppPageRow): FormItemConfig[] => [
+  setFlowItems: (appInfo: AppPageRow, moduleReadonly = false): FormItemConfig[] => [
     { key: 'appName', label: '应用名称', readonly: true },
     {
       key: 'moduleId',
       label: '模块名称',
       type: 'ModuleSelect',
       validate: true,
-      property: { appInfo, useAll: true },
+      property: { appInfo, useAll: true, readonly: moduleReadonly },
     },
     { key: 'flowName', label: '流程名称', type: 'Input', validate: true },
     {

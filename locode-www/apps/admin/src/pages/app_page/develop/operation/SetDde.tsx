@@ -86,7 +86,7 @@ export default function SetDde({ row, onOk }: SetDdeProps) {
       <Form
         ref={formRef}
         className="inline_form"
-        items={developDdeItems.setDdeItems(appInfo)}
+        items={developDdeItems.setDdeItems(appInfo, Boolean(row?.optApiId))}
         data={formData}
         disabled={loading}
         labelCol={{ span: 8 }}

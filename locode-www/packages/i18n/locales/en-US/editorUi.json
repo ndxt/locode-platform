@@ -343,6 +343,18 @@
     "language": "Language"
   },
   "titleBar": {
+    "openGitLab": "Open in GitLab",
+    "toggleSidebar": "Toggle Sidebar",
+    "noFileContextSidebar": "No Components Sidebar",
+    "toggleFileContextSidebar": "Toggle Components Sidebar",
+    "toggleConsole": "Toggle Console",
+    "toggleInspector": "Toggle Inspector",
+    "toggleAiAssistant": "Toggle AI Assistant",
+    "openCommandPalette": "Open Command Palette",
+    "restoreLayout": "Restore Layout",
+    "maximizeCenterArea": "Maximize Center Area",
+    "openDocuments": "Open Documents",
+    "clearLocalDatabases": "Clear Local Databases",
     "changeLanguage": "Change Language",
     "selectLanguage": "Select Language",
     "changeTheme": "Change Theme",
@@ -353,7 +365,15 @@
       "cursor": "Cursor Dark",
       "webstormDark": "WebStorm Dark"
     },
-    "localProject": "Local Project"
+    "localProject": "Local Project",
+    "logout": "Log Out"
+  },
+  "workbenchToolbar": {
+    "run": "Run",
+    "stopDebug": "Stop Debug",
+    "viewJson": "View JSON",
+    "openRuntimePage": "Open runtime page",
+    "onlyPageFilesCanOpenRuntime": "Only page files can open runtime"
   },
   "editorTabs": {
     "unsaved": "Unsaved",
@@ -381,10 +401,8 @@
     "redo": "Redo",
     "saveFile": "Save File",
     "saveAs": "Save As",
-    "showSidebar": "Show Sidebar",
-    "hideSidebar": "Hide Sidebar",
-    "showFileContextPanel": "Show File Context Sidebar",
-    "hideFileContextPanel": "Hide File Context Sidebar",
+    "toggleSidebar": "Toggle Sidebar",
+    "toggleFileContextPanel": "Toggle Components Sidebar",
     "showConsole": "Show Console",
     "hideConsole": "Hide Console",
     "showInspector": "Show Inspector",
