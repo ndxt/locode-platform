@@ -1,5 +1,5 @@
 import { createWriteStream, type WriteStream } from 'node:fs'
-import { mkdir } from 'node:fs/promises'
+import { mkdir, readdir, stat } from 'node:fs/promises'
 import path from 'node:path'
 import process from 'node:process'
 import { createInterface } from 'node:readline/promises'
@@ -14,8 +14,10 @@ import {
   type ClaudeCodeAgentSession,
   type PermissionAdapter,
   type PermissionDecision,
+  type RuntimeAttachment,
   type StorageAdapter,
   type StoredSessionSummary,
+  type UserInput,
 } from '../src/index.ts'
 import { loadExampleProviderConfig } from './providerConfig.ts'
 
@@ -88,6 +90,10 @@ async function main(): Promise<void> {
       defaultModel: providerConfig.model,
       maxTurns: providerConfig.maxTurns,
       thinking: { mode: 'provider-blocks' },
+      attachments: {
+        enabled: true,
+        cacheDir: path.join(providerConfig.runtimeCwd, '.agent-runtime', 'attachments'),
+      },
       adapters: {
         model: createOpenAICompatibleModelAdapter({
           provider: providerConfig.provider,
@@ -151,6 +157,7 @@ async function main(): Promise<void> {
     if (providerConfig.logModelStreamRaw) console.log('model log raw: enabled')
     if (permissionState.allowAll) console.log('permissions: allow all for this process')
     if (providerConfig.debugModelStream) console.log('model debug: enabled')
+    console.log('attachments: enabled, use @filename to attach a workspace file')
     console.log('Type /exit to quit.\n')
 
     try {
@@ -165,12 +172,17 @@ async function main(): Promise<void> {
         if (!input) continue
         if (input === '/exit' || input === '/quit') break
 
+        const preparedInput = await prepareAttachmentInput(input, providerConfig.cwd)
+        for (const message of preparedInput.messages) console.log(message)
+        if (preparedInput.blocked) continue
+
         const turnId = createTurnId()
         const turnStartedAt = Date.now()
         logger?.setTurnId(turnId)
         logger?.write('turn_start', {
           turnId,
           input,
+          attachments: preparedInput.attachments.map(attachment => attachment.metadata),
           startedAt: new Date(turnStartedAt).toISOString(),
         })
         const activity = new TerminalActivityIndicator()
@@ -181,7 +193,7 @@ async function main(): Promise<void> {
         let turnDurationMs = 0
         try {
           activity.start('Waiting for model')
-          for await (const event of session.send(input)) {
+          for await (const event of session.send(preparedInput.input)) {
             if (event.type === 'runtime_error' || (event.type === 'result' && event.isError)) {
               turnStatus = 'error'
             }
@@ -292,6 +304,238 @@ function printSessionList(
       `${session.sessionId} | updated=${session.updatedAt} | messages=${session.messageCount}${provider}${model}${lastPrompt}`,
     )
   }
+}
+
+type PreparedAttachmentInput = {
+  input: string | UserInput
+  attachments: RuntimeAttachment[]
+  messages: string[]
+  blocked: boolean
+}
+
+type AttachmentMention = {
+  raw: string
+  query: string
+}
+
+type AttachmentCandidate = {
+  filePath: string
+  relativePath: string
+  rank: number
+}
+
+const ATTACHMENT_IGNORE_DIRS = new Set([
+  '.agent-runtime',
+  '.git',
+  '.hg',
+  '.svn',
+  '.next',
+  '.turbo',
+  'coverage',
+  'dist',
+  'node_modules',
+  'out',
+])
+const ATTACHMENT_MAX_SCAN_FILES = 5000
+const ATTACHMENT_MAX_DISPLAY_CANDIDATES = 8
+
+async function prepareAttachmentInput(text: string, cwd: string): Promise<PreparedAttachmentInput> {
+  const mentions = parseAttachmentMentions(text)
+  if (mentions.length === 0) return { input: text, attachments: [], messages: [], blocked: false }
+
+  const attachments: RuntimeAttachment[] = []
+  const messages: string[] = []
+  let blocked = false
+  for (const mention of mentions) {
+    const resolved = await resolveAttachmentMention(mention.query, cwd)
+    if (resolved.status === 'matched') {
+      attachments.push({
+        type: attachmentTypeForPath(resolved.candidate.filePath),
+        name: path.basename(resolved.candidate.filePath),
+        uri: resolved.candidate.filePath,
+        metadata: {
+          mention: mention.raw,
+          query: mention.query,
+          path: resolved.candidate.filePath,
+          relativePath: resolved.candidate.relativePath,
+        },
+      })
+      messages.push(`[attach] ${mention.raw} -> ${resolved.candidate.relativePath}`)
+      continue
+    }
+
+    if (resolved.status === 'ambiguous') {
+      blocked = true
+      messages.push(`[attach] ${mention.raw} matched multiple files. Use a more specific name:`)
+      for (const candidate of resolved.candidates.slice(0, ATTACHMENT_MAX_DISPLAY_CANDIDATES)) {
+        messages.push(`  - ${candidate.relativePath}`)
+      }
+      if (resolved.candidates.length > ATTACHMENT_MAX_DISPLAY_CANDIDATES) {
+        messages.push(`  ... ${resolved.candidates.length - ATTACHMENT_MAX_DISPLAY_CANDIDATES} more`)
+      }
+      continue
+    }
+
+    messages.push(`[attach] no workspace file matched ${mention.raw}; sending text only`)
+  }
+
+  if (blocked || attachments.length === 0) {
+    return { input: text, attachments, messages, blocked }
+  }
+
+  return {
+    input: {
+      text,
+      attachments,
+      metadata: {
+        attachmentMentions: attachments.map(attachment => attachment.metadata),
+      },
+    },
+    attachments,
+    messages,
+    blocked: false,
+  }
+}
+
+function parseAttachmentMentions(text: string): AttachmentMention[] {
+  const mentions: AttachmentMention[] = []
+  const pattern = /(^|\s)@(?:"([^"]+)"|'([^']+)'|([^\s]+))/g
+  for (const match of text.matchAll(pattern)) {
+    const quoted = match[2] ?? match[3]
+    const query = quoted ?? stripMentionTrailingPunctuation(match[4] ?? '')
+    const raw = `@${quoted ? quoteMention(quoted) : (match[4] ?? '')}`
+    if (query.trim()) mentions.push({ raw, query: query.trim() })
+  }
+  return mentions
+}
+
+function quoteMention(value: string): string {
+  return value.includes('"') ? `'${value}'` : `"${value}"`
+}
+
+function stripMentionTrailingPunctuation(value: string): string {
+  return value.replace(/[),.;:!?，。；：！？、）】]+$/u, '')
+}
+
+async function resolveAttachmentMention(
+  query: string,
+  cwd: string,
+): Promise<
+  | { status: 'matched'; candidate: AttachmentCandidate }
+  | { status: 'ambiguous'; candidates: AttachmentCandidate[] }
+  | { status: 'missing' }
+> {
+  const direct = await resolveDirectAttachmentPath(query, cwd)
+  if (direct) return { status: 'matched', candidate: direct }
+
+  const candidates = await findAttachmentCandidates(query, cwd)
+  if (candidates.length === 0) return { status: 'missing' }
+  const bestRank = candidates[0]?.rank ?? Number.MAX_SAFE_INTEGER
+  const best = candidates.filter(candidate => candidate.rank === bestRank)
+  if (best.length === 1) return { status: 'matched', candidate: best[0] }
+  return { status: 'ambiguous', candidates: best }
+}
+
+async function resolveDirectAttachmentPath(query: string, cwd: string): Promise<AttachmentCandidate | undefined> {
+  if (!looksLikePath(query)) return undefined
+  const resolved = path.isAbsolute(query) ? path.resolve(query) : path.resolve(cwd, query)
+  if (!isInsidePath(cwd, resolved)) return undefined
+  try {
+    const s = await stat(resolved)
+    if (!s.isFile()) return undefined
+  } catch {
+    return undefined
+  }
+  return {
+    filePath: resolved,
+    relativePath: slashPath(path.relative(cwd, resolved)),
+    rank: 0,
+  }
+}
+
+function looksLikePath(value: string): boolean {
+  return path.isAbsolute(value) || value.includes('/') || value.includes('\\') || value.startsWith('.')
+}
+
+async function findAttachmentCandidates(query: string, cwd: string): Promise<AttachmentCandidate[]> {
+  const normalizedQuery = normalizeMatchText(query)
+  if (!normalizedQuery) return []
+  const candidates: AttachmentCandidate[] = []
+  let scanned = 0
+
+  async function walk(dir: string): Promise<void> {
+    if (scanned >= ATTACHMENT_MAX_SCAN_FILES) return
+    let entries
+    try {
+      entries = await readdir(dir, { withFileTypes: true })
+    } catch {
+      return
+    }
+    entries.sort((a, b) => a.name.localeCompare(b.name))
+    for (const entry of entries) {
+      if (scanned >= ATTACHMENT_MAX_SCAN_FILES) return
+      if (entry.isDirectory()) {
+        if (!ATTACHMENT_IGNORE_DIRS.has(entry.name)) await walk(path.join(dir, entry.name))
+        continue
+      }
+      if (!entry.isFile()) continue
+      scanned += 1
+      const filePath = path.join(dir, entry.name)
+      const relativePath = slashPath(path.relative(cwd, filePath))
+      const rank = rankAttachmentCandidate(query, normalizedQuery, relativePath, entry.name)
+      if (rank !== undefined) candidates.push({ filePath, relativePath, rank })
+    }
+  }
+
+  await walk(cwd)
+  return candidates.sort((a, b) =>
+    a.rank - b.rank ||
+    a.relativePath.split('/').length - b.relativePath.split('/').length ||
+    a.relativePath.length - b.relativePath.length ||
+    a.relativePath.localeCompare(b.relativePath),
+  )
+}
+
+function rankAttachmentCandidate(
+  query: string,
+  normalizedQuery: string,
+  relativePath: string,
+  basename: string,
+): number | undefined {
+  const normalizedRelative = normalizeMatchText(relativePath)
+  const normalizedBase = normalizeMatchText(basename)
+  const normalizedBaseWithoutExt = normalizeMatchText(basename.slice(0, basename.length - path.extname(basename).length))
+  const normalizedQueryPath = normalizeMatchText(slashPath(query))
+
+  if (normalizedRelative === normalizedQueryPath) return 0
+  if (normalizedBase === normalizedQuery) return 1
+  if (normalizedBaseWithoutExt === normalizedQuery) return 2
+  if (normalizedBase.startsWith(normalizedQuery)) return 3
+  if (normalizedBaseWithoutExt.startsWith(normalizedQuery)) return 4
+  if (normalizedRelative.endsWith(`/${normalizedQueryPath}`)) return 5
+  if (normalizedRelative.includes(normalizedQueryPath)) return 6
+  if (normalizedBase.includes(normalizedQuery)) return 7
+  return undefined
+}
+
+function attachmentTypeForPath(filePath: string): RuntimeAttachment['type'] {
+  const ext = path.extname(filePath).toLowerCase()
+  if (['.png', '.jpg', '.jpeg', '.gif', '.webp', '.bmp', '.svg'].includes(ext)) return 'image'
+  if (['.pdf', '.docx', '.doc', '.md', '.markdown', '.txt', '.rtf'].includes(ext)) return 'document'
+  return 'file'
+}
+
+function normalizeMatchText(value: string): string {
+  return slashPath(value).trim().toLowerCase()
+}
+
+function slashPath(value: string): string {
+  return value.replace(/\\/g, '/')
+}
+
+function isInsidePath(root: string, target: string): boolean {
+  const relative = path.relative(path.resolve(root), path.resolve(target))
+  return relative === '' || (!relative.startsWith('..') && !path.isAbsolute(relative))
 }
 
 async function renderEvent(
@@ -487,7 +731,7 @@ function formatPreview(preview: unknown, indent: string): string {
     return preview
       .flatMap(item => {
         if (item && typeof item === 'object' && 'lines' in item && Array.isArray(item.lines)) {
-          return item.lines.map(line => `${indent}${line}`)
+          return item.lines.map((line: unknown) => `${indent}${line}`)
         }
         return `${indent}${JSON.stringify(item)}`
       })
