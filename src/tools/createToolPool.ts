@@ -1,6 +1,11 @@
 import type { RuntimeContainer } from '../runtime/RuntimeContainer.js'
 import type { RuntimeTool } from './types.js'
 import { createAgentTool } from './agent/createAgentTool.js'
+import {
+  createListAttachmentsTool,
+  createReadAttachmentTool,
+  createSearchAttachmentsTool,
+} from './attachments/createAttachmentTools.js'
 import { createEditTool } from './file/createEditTool.js'
 import { createReadTool } from './file/createReadTool.js'
 import { createWriteTool } from './file/createWriteTool.js'
@@ -11,6 +16,7 @@ import { createGlobTool } from './search/createGlobTool.js'
 import { createGrepTool } from './search/createGrepTool.js'
 import { createSkillTool } from './skill/createSkillTool.js'
 import { createTodoWriteTool } from './todo/createTodoWriteTool.js'
+import { createWebFetchTool } from './web/createWebFetchTool.js'
 
 export function createToolPool(container: RuntimeContainer): RuntimeTool[] {
   const tools: RuntimeTool[] = [
@@ -22,8 +28,12 @@ export function createToolPool(container: RuntimeContainer): RuntimeTool[] {
     createTodoWriteTool(),
     createAgentTool(),
   ]
+  if (container.attachments?.enabled) {
+    tools.push(createListAttachmentsTool(), createReadAttachmentTool(), createSearchAttachmentsTool())
+  }
   if (container.adapters.skills) tools.push(createSkillTool())
   if (container.adapters.mcp) tools.push(createListMcpResourcesTool(), createReadMcpResourceTool())
   if (container.adapters.lsp) tools.push(createLspTool())
+  if (container.webFetch?.enabled) tools.push(createWebFetchTool())
   return tools
 }

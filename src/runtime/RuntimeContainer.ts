@@ -1,7 +1,15 @@
 import type { AgentDefinition } from '../protocol/agents.js'
 import type { SkillDefinition } from '../protocol/skills.js'
 import type { RuntimeAdapters, ThinkingRuntimeOptions } from '../adapters/types.js'
-import type { ContextRuntimeOptions } from './types.js'
+import type {
+  AttachmentRuntimeOptions,
+  ContextRuntimeOptions,
+  MemoryRuntimeOptions,
+  WebFetchRuntimeOptions,
+} from './types.js'
+import type { RuntimeAttachmentStore } from './attachments.js'
+import type { RuntimeMemoryLoader } from './memory.js'
+import type { RuntimeWebFetchClient } from './webFetch.js'
 import { FileStateCache } from './fileState.js'
 import { PermissionChannel } from './permissionChannel.js'
 import { RuntimeAppStateStore } from './RuntimeAppState.js'
@@ -20,6 +28,12 @@ export interface RuntimeContainer {
   abortController: AbortController
   thinking?: ThinkingRuntimeOptions
   context?: ContextRuntimeOptions
+  attachments?: AttachmentRuntimeOptions
+  attachmentStore?: RuntimeAttachmentStore
+  memory?: MemoryRuntimeOptions
+  memoryLoader?: RuntimeMemoryLoader
+  webFetch?: WebFetchRuntimeOptions
+  webFetchClient?: RuntimeWebFetchClient
   agents: AgentDefinition[]
   skills: SkillDefinition[]
   metadata?: Record<string, unknown>

@@ -9,7 +9,12 @@ export interface RuntimeAttachment {
   mimeType?: string
   data?: Uint8Array
   uri?: string
+  metadata?: Record<string, unknown>
 }
+
+export type RuntimeContentBlock =
+  | { type: 'text'; text: string }
+  | { type: 'image'; mimeType?: string; data: string; uri?: string }
 
 export type UserInput =
   | string
@@ -25,6 +30,7 @@ export interface RuntimeMessage {
   id: string
   role: RuntimeMessageRole
   content: string
+  contentBlocks?: RuntimeContentBlock[]
   toolCalls?: RuntimeToolCall[]
   toolCallId?: string
   name?: string

@@ -27,6 +27,37 @@ export interface ContextRuntimeOptions {
   toolResultBudget?: ToolResultBudgetOptions
 }
 
+export interface AttachmentRuntimeOptions {
+  enabled?: boolean
+  cacheDir?: string
+  maxSingleBytes?: number
+  maxTotalBytesPerTurn?: number
+  maxModelCharsPerAttachment?: number
+  maxModelCharsTotal?: number
+  inlineImageMaxBytes?: number
+}
+
+export interface MemoryRuntimeOptions {
+  enabled?: boolean
+  includeUser?: boolean
+  includeProject?: boolean
+  includeLocal?: boolean
+  includeRules?: boolean
+  includeExternalIncludes?: boolean
+  maxFileChars?: number
+  maxIncludeDepth?: number
+}
+
+export interface WebFetchRuntimeOptions {
+  enabled?: boolean
+  cacheTtlMs?: number
+  maxCacheBytes?: number
+  maxContentBytes?: number
+  timeoutMs?: number
+  maxMarkdownChars?: number
+  summaryModel?: string
+}
+
 export interface CreateRuntimeOptions {
   adapters: RuntimeAdapters
   thinking?: ThinkingRuntimeOptions
@@ -35,6 +66,9 @@ export interface CreateRuntimeOptions {
   defaultModel?: string
   permissionMode?: PermissionMode
   context?: ContextRuntimeOptions
+  attachments?: AttachmentRuntimeOptions
+  memory?: MemoryRuntimeOptions
+  webFetch?: WebFetchRuntimeOptions
 }
 
 export interface CreateSessionOptions {
