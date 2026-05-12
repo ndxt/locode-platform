@@ -569,6 +569,7 @@ export function AppShell({
   const recentCommandIdsRef = React.useRef<string[]>([]);
   const [previousPanelState, setPreviousPanelState] = React.useState({
     sidebar: true,
+    fileContextPanel: true,
     inspector: true,
     console: true,
     assistantPanel: false,
@@ -787,6 +788,7 @@ export function AppShell({
         // Restore previous panel state
         setPreviousPanelState((prev) => {
           setCurrentSidebarVisible(prev.sidebar);
+          setShowFileContextPanel(prev.fileContextPanel);
           setShowInspector(prev.inspector);
           setShowConsole(prev.console);
           setShowAssistantPanel(prev.assistantPanel);
@@ -798,11 +800,13 @@ export function AppShell({
       setPreviousPanelState((previous) => ({
         ...previous,
         sidebar: effectiveShowSidebar,
+        fileContextPanel: showFileContextPanel,
         inspector: showInspector,
         console: showConsole,
         assistantPanel: showAssistantPanel,
       }));
       setCurrentSidebarVisible(false);
+      setShowFileContextPanel(false);
       setShowInspector(false);
       setShowConsole(false);
       setShowAssistantPanel(false);
@@ -813,6 +817,7 @@ export function AppShell({
     setCurrentSidebarVisible,
     showAssistantPanel,
     showConsole,
+    showFileContextPanel,
     showInspector,
   ]);
   const activeDiagnosticFile = React.useMemo<EditorDiagnosticFileContext | undefined>(() => {
@@ -1027,11 +1032,7 @@ export function AppShell({
     defaultPrimaryPanelId,
     primaryPanels,
   ]);
-  React.useEffect(() => {
-    if (fileContextTabs.length > 0) {
-      setShowFileContextPanel(true);
-    }
-  }, [fileContextTabs.length]);
+  const canToggleFileContextPanel = Boolean(activeEditorTab) && fileContextTabs.length > 0;
   const auxiliaryPanels = React.useMemo(() => {
     const panels = [...pluginContributes.auxiliaryPanels];
     if (aiPanelProps) {
@@ -1084,12 +1085,15 @@ export function AppShell({
       createHostCommandRegistry({
         pluginContext,
         showSidebar: effectiveShowSidebar,
+        showFileContextPanel,
+        hasFileContextPanel: canToggleFileContextPanel,
         showInspector,
         showConsole,
         hasAssistantPanel: auxiliaryPanels.length > 0,
         showAssistantPanel,
         isMaximized,
         setShowSidebar: setCurrentSidebarVisible,
+        setShowFileContextPanel,
         setShowInspector,
         setShowConsole,
         setShowAssistantPanel,
@@ -1112,6 +1116,7 @@ export function AppShell({
     [
       activeCanvasTool,
       canOpenComponentQuickInsert,
+      canToggleFileContextPanel,
       canvasScale,
       auxiliaryPanels.length,
       centerCanvasStage,
@@ -1125,6 +1130,7 @@ export function AppShell({
       setCurrentSidebarVisible,
       showAssistantPanel,
       showConsole,
+      showFileContextPanel,
       showInspector,
       t,
       toggleMaximize,
@@ -1173,6 +1179,8 @@ export function AppShell({
       const contextTarget = eventTarget ?? activeElement;
       const baseContext = getShortcutEventContext(contextTarget, shortcutRoot, {
         sidebarVisible: showSidebar,
+        fileContextPanelVisible: canToggleFileContextPanel && showFileContextPanel,
+        fileContextPanelAvailable: canToggleFileContextPanel,
         inspectorVisible: showInspector,
         hasSelection: Boolean(
           pluginContext?.selection?.getSelectedNodeId?.() ??
@@ -1230,9 +1238,11 @@ export function AppShell({
       canMoveSelectedNodeDown,
       canMoveSelectedNodeUp,
       effectiveCanvasReadOnly,
+      canToggleFileContextPanel,
       pluginContext?.selection,
       selectedNodeSchemaId,
       selectedNodeTreeId,
+      showFileContextPanel,
       showInspector,
       showSidebar,
     ],
@@ -2639,8 +2649,7 @@ export function AppShell({
     window.open(resolvedDocumentsUrl, '_blank', 'noopener,noreferrer');
   }, [onOpenDocuments, resolvedDocumentsUrl]);
 
-  const shouldRenderFileContextPanel =
-    Boolean(activeEditorTab) && fileContextTabs.length > 0 && showFileContextPanel;
+  const shouldRenderFileContextPanel = canToggleFileContextPanel && showFileContextPanel;
 
   const inspectorAvailabilityContext = React.useMemo<InspectorTabRenderContext>(
     () => ({
@@ -2714,6 +2723,15 @@ export function AppShell({
         showSidebar={effectiveShowSidebar}
         onToggleSidebar={() => {
           setCurrentSidebarVisible(!effectiveShowSidebar);
+          setIsMaximized(false);
+        }}
+        showFileContextPanel={shouldRenderFileContextPanel}
+        canToggleFileContextPanel={canToggleFileContextPanel}
+        onToggleFileContextPanel={() => {
+          if (!canToggleFileContextPanel) {
+            return;
+          }
+          setShowFileContextPanel(!showFileContextPanel);
           setIsMaximized(false);
         }}
         showInspector={showInspector}

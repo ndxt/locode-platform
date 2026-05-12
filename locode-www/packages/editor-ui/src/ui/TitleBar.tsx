@@ -3,6 +3,8 @@ import {
   Palette,
   Check,
   PanelLeft,
+  PanelLeftClose,
+  PanelLeftOpen,
   PanelBottom,
   PanelRight,
   Search,
@@ -78,6 +80,9 @@ interface TitleBarProps {
   onChangeLocale: (locale: SupportedLocale) => void;
   showSidebar: boolean;
   onToggleSidebar: () => void;
+  showFileContextPanel?: boolean | undefined;
+  canToggleFileContextPanel?: boolean | undefined;
+  onToggleFileContextPanel?: (() => void) | undefined;
   showInspector: boolean;
   onToggleInspector: () => void;
   showConsole: boolean;
@@ -137,6 +142,9 @@ export function TitleBar({
   onChangeLocale,
   showSidebar,
   onToggleSidebar,
+  showFileContextPanel = false,
+  canToggleFileContextPanel = false,
+  onToggleFileContextPanel,
   showInspector,
   onToggleInspector,
   showConsole,
@@ -221,6 +229,15 @@ export function TitleBar({
       window.open(documentsUrl, '_blank', 'noopener,noreferrer');
     }
   };
+  const canUseFileContextPanelToggle = Boolean(
+    onToggleFileContextPanel && canToggleFileContextPanel,
+  );
+  const fileContextPanelTitle = !canToggleFileContextPanel
+    ? 'No File Context Sidebar'
+    : showFileContextPanel
+      ? 'Hide File Context Sidebar'
+      : 'Show File Context Sidebar';
+  const FileContextPanelIcon = showFileContextPanel ? PanelLeftClose : PanelLeftOpen;
   return (
     <div className="h-10 bg-bg-activity-bar border-b border-border-ide flex items-center justify-between pr-4 shrink-0 select-none">
       <div className="flex items-center h-full">
@@ -421,6 +438,24 @@ export function TitleBar({
           >
             <PanelLeft size={14} />
           </button>
+          {onToggleFileContextPanel ? (
+            <button
+              onClick={onToggleFileContextPanel}
+              disabled={!canUseFileContextPanelToggle}
+              className={`p-1 rounded transition-colors ${
+                !canUseFileContextPanelToggle
+                  ? 'cursor-not-allowed text-text-secondary opacity-40'
+                  : showFileContextPanel
+                    ? 'bg-bg-activity-bar text-primary'
+                    : 'text-text-secondary hover:text-text-primary hover:bg-bg-activity-bar'
+              }`}
+              title={fileContextPanelTitle}
+              aria-label={fileContextPanelTitle}
+              aria-pressed={canToggleFileContextPanel ? showFileContextPanel : undefined}
+            >
+              <FileContextPanelIcon size={14} />
+            </button>
+          ) : null}
           <button
             onClick={onToggleConsole}
             className={`p-1 rounded transition-colors ${showConsole ? 'bg-bg-activity-bar text-primary' : 'text-text-secondary hover:text-text-primary hover:bg-bg-activity-bar'}`}

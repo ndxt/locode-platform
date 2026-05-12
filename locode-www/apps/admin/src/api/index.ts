@@ -488,10 +488,9 @@ export const ddeScopeApi = {
 export const flowDefineApi = {
   query: (params: ApiParams = {}) => http.get(`${flowDefine}/draft/query`, { params }),
   get: (flowCode = '') => http.get(`${flowDefine}/draft/${flowCode}`),
-  add: (data: ApiParams = {}) => http.post(flowDefine, data),
+  add: (data: ApiParams = {}) => http.post(`${flowDefine}/draft`, data),
   set: (data: ApiParams = {}) => http.put(`${flowDefine}/${value(data, 'flowCode')}`, data),
-  save: (data: ApiParams = {}) =>
-    http.put(`${flowDefine}/draftJson/${value(data, 'flowCode')}`, data),
+  save: (data: ApiParams = {}) => http.put(`${flowDefine}/draft`, data),
   copy: (data: ApiParams = {}) => http.post(`${flowDefine}/copy`, data),
   publish: (flowCode = '') => http.post(`${flowDefine}/publish/${flowCode}`),
   disable: (flowCode = '') => http.put(`${flowDefine}/disable/${flowCode}`),

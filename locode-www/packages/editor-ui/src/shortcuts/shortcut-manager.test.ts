@@ -10,9 +10,18 @@ function createContext(overrides: Partial<ShortcutRuntimeContext> = {}): Shortcu
   return {
     editorFocused: true,
     sidebarVisible: true,
+    fileContextPanelVisible: true,
+    fileContextPanelAvailable: true,
     inspectorVisible: true,
     hasSelection: true,
+    hasCanvasSelection: true,
     inputFocused: false,
+    canvasFocused: false,
+    sidebarFocused: false,
+    inspectorFocused: false,
+    activityBarFocused: false,
+    canvasSelectToolActive: true,
+    canvasPanToolActive: false,
     allowInputFocused: true,
     ...overrides,
   };
@@ -84,8 +93,14 @@ describe('getShortcutEventContext', () => {
 
     const context = getShortcutEventContext(input, root, {
       sidebarVisible: true,
+      fileContextPanelVisible: true,
+      fileContextPanelAvailable: true,
       inspectorVisible: true,
       hasSelection: false,
+      hasCanvasSelection: false,
+      canvasSelectToolActive: true,
+      canvasPanToolActive: false,
+      allowInputFocused: true,
     });
 
     expect(context.inputFocused).toBe(true);

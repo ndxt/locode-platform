@@ -75,6 +75,97 @@ describe('AppShell primary panels', () => {
     expect(screen.queryByText('Sidebar plugin loaded')).toBeNull();
   });
 
+  it('toggles the active file context panel from the title bar', () => {
+    render(
+      <AppShell
+        plugins={[
+          defineEditorPlugin({
+            id: 'plugin.files-panel',
+            name: 'Files Panel',
+            contributes: {
+              activityBarItems: [
+                {
+                  id: 'files',
+                  label: 'Files',
+                  icon: FileText,
+                  order: 5,
+                  active: true,
+                  target: { type: 'panel', panelId: 'files' },
+                },
+              ],
+              primaryPanels: [
+                {
+                  id: 'files',
+                  label: 'Files',
+                  order: 5,
+                  render: () => <div>Files Primary Panel</div>,
+                },
+              ],
+            },
+          }),
+        ]}
+        tabs={[createTab('page')]}
+        activeTabId="page-1"
+      >
+        <div>Canvas</div>
+      </AppShell>,
+    );
+
+    expect(screen.getByText('Files Primary Panel')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('搜索组件...')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTitle('Hide File Context Sidebar'));
+
+    expect(screen.getByText('Files Primary Panel')).toBeInTheDocument();
+    expect(screen.queryByPlaceholderText('搜索组件...')).toBeNull();
+
+    fireEvent.click(screen.getByTitle('Show File Context Sidebar'));
+
+    expect(screen.getByPlaceholderText('搜索组件...')).toBeInTheDocument();
+  });
+
+  it('toggles non-page canvas file context panels with the same title bar control', () => {
+    render(
+      <AppShell
+        plugins={[
+          defineEditorPlugin({
+            id: 'plugin.flow-context-toggle-test',
+            name: 'Flow Context Toggle Test',
+            contributes: {
+              canvasRenderers: [
+                {
+                  id: 'flow-canvas-test',
+                  fileTypes: ['flow'],
+                  render: () => <div>Flow Canvas</div>,
+                },
+              ],
+              fileContextPanels: [
+                {
+                  id: 'flow.components.test',
+                  label: 'Flow Components',
+                  fileTypes: ['flow'],
+                  render: () => <div>Flow Components Panel</div>,
+                },
+              ],
+            },
+          }),
+        ]}
+        tabs={[createTab('flow')]}
+        activeTabId="flow-1"
+      >
+        <div>Canvas</div>
+      </AppShell>,
+    );
+
+    expect(screen.getByText('Flow Canvas')).toBeInTheDocument();
+    expect(screen.getByText('Flow Components Panel')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByTitle('Hide File Context Sidebar'));
+
+    expect(screen.getByText('Flow Canvas')).toBeInTheDocument();
+    expect(screen.queryByText('Flow Components Panel')).toBeNull();
+  });
+
   it('adapts legacy sidebarTabs into the page file context panel', () => {
     render(
       <AppShell

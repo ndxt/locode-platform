@@ -572,7 +572,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
     };
     const response =
       existingLink?.syncStatus === 'synced'
-        ? await this.client.request<unknown>(`/flow/define/draftJson/${remoteId}`, { method: 'PUT', body })
+        ? await this.client.request<unknown>(`/flow/define`, { method: 'PUT', body })
         : await this.client.request<unknown>('/flow/define', { method: 'POST', body });
     const nextRemoteId = getRemoteId(response, ['flowCode']) ?? remoteId;
     const nextLink: LocodeDraftLink = {
@@ -587,7 +587,7 @@ export class LocodeSyncedVfsAdapter implements VirtualFileSystemAdapter {
       updatedAt: now,
     };
     await saveLocodeDraftLink(nextLink);
-    // await this.publishFlowDraft(nextRemoteId); // 后台有问题
+    await this.publishFlowDraft(nextRemoteId); // 后台有问题
     await saveLocodeDraftLink({
       ...nextLink,
       lastPublishedDigest: nextDigest,

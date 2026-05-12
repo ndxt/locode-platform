@@ -19,12 +19,15 @@ export interface HostCommandDefinition {
 export interface HostCommandRegistryOptions {
   pluginContext: PluginContext | undefined;
   showSidebar: boolean;
+  showFileContextPanel: boolean;
+  hasFileContextPanel: boolean;
   showInspector: boolean;
   showConsole: boolean;
   hasAssistantPanel: boolean;
   showAssistantPanel: boolean;
   isMaximized: boolean;
   setShowSidebar: (value: boolean) => void;
+  setShowFileContextPanel: (value: boolean) => void;
   setShowInspector: (value: boolean) => void;
   setShowConsole: (value: boolean) => void;
   setShowAssistantPanel: (value: boolean) => void;
@@ -161,6 +164,25 @@ export function createHostCommandRegistry(options: HostCommandRegistryOptions): 
       priority: 10,
       execute: () => {
         options.setShowSidebar(!options.showSidebar);
+      },
+    },
+    {
+      id: 'layout.toggleFileContextPanel',
+      title: options.showFileContextPanel
+        ? t('hostCommands.hideFileContextPanel')
+        : t('hostCommands.showFileContextPanel'),
+      category: t('hostCommands.category.layout'),
+      aliases: ['toggle file context sidebar', 'toggle component panel', 'component sidebar'],
+      keywords: ['file context', 'components', 'outline', 'workflow', 'gateway', 'layout'],
+      description: 'Toggle the visibility of the active file context sidebar.',
+      enabledWhen: 'fileContextPanelAvailable',
+      when: '!inputFocused',
+      priority: 10,
+      execute: () => {
+        if (!options.hasFileContextPanel) {
+          return;
+        }
+        options.setShowFileContextPanel(!options.showFileContextPanel);
       },
     },
     {
@@ -385,6 +407,9 @@ export function hostCommandsToContextMenus(hostCommands: readonly HostCommandDef
           menus.push({ ...base, area: 'canvas' });
           break;
         case 'layout.toggleSidebar':
+          menus.push({ ...base, area: 'sidebar' });
+          break;
+        case 'layout.toggleFileContextPanel':
           menus.push({ ...base, area: 'sidebar' });
           break;
         case 'layout.toggleInspector':

@@ -383,6 +383,8 @@
     "saveAs": "另存为",
     "showSidebar": "显示侧边栏",
     "hideSidebar": "隐藏侧边栏",
+    "showFileContextPanel": "显示文件上下文侧栏",
+    "hideFileContextPanel": "隐藏文件上下文侧栏",
     "showConsole": "显示控制台",
     "hideConsole": "隐藏控制台",
     "showInspector": "显示检查器",
