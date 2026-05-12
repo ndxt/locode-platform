@@ -75,6 +75,12 @@ CENTIT_BLOCK_MODEL=qwq
 CENTIT_MODELS=qwq
 CENTIT_MAX_TOKENS=8192
 
+QWEN_BASE_URL=https://coding.dashscope.aliyuncs.com/v1
+QWEN_API_KEY=replace-me
+QWEN_PLANNER_MODEL=qwen3.6-plus
+QWEN_BLOCK_MODEL=qwen3.6-plus
+QWEN_MODELS=qwen3.6-plus,qwen3.5-plus,glm-5,glm-4.7,kimi-k2.5,MiniMax-M2.5
+
 AGENT_CWD=C:\path\to\workspace
 
 # Optional diagnostics. Prints provider stream summaries to stderr.
@@ -89,6 +95,15 @@ pnpm run example:basic -- --cwd C:\path\to\workspace
 ```
 
 The selected provider is resolved from `AI_PROVIDER`. For `AI_PROVIDER=centit`, the demo reads `CENTIT_BASE_URL`, `CENTIT_API_KEY`, and model values from `CENTIT_BLOCK_MODEL`, `CENTIT_PLANNER_MODEL`, `CENTIT_MODEL`, or the first item in `CENTIT_MODELS`, in that order. Existing shell environment variables take precedence over `.env.local`.
+
+You can switch provider/model from the command line:
+
+```powershell
+pnpm run example:basic -- --provider qwen --model qwen3.6-plus
+pnpm run example:basic -- --model qwen3.5-plus
+```
+
+The selection is saved to `.agent-runtime.local.json`, which is gitignored. Later runs reuse that provider/model unless you pass another `--provider` or `--model`. Use `--no-save-selection` for a one-off run.
 
 The directory where you run the example is only the runtime package directory. The agent reads and writes files under the workspace selected by `--cwd`; if `--cwd` is omitted, it falls back to `AGENT_CWD`, then to `./agent-workspace`. The default `agent-workspace/` directory is gitignored.
 

@@ -42,6 +42,8 @@ async function main(): Promise<void> {
       runtimeCwd: providerConfig.runtimeCwd,
       cwd: providerConfig.cwd,
       model: providerConfig.model,
+      localSelectionFile: providerConfig.localSelectionFile,
+      localSelectionSaved: providerConfig.localSelectionSaved,
       maxTokens: providerConfig.maxTokens,
       maxTokensField: providerConfig.maxTokensField,
       logModelStreamRaw: providerConfig.logModelStreamRaw,
@@ -105,6 +107,8 @@ async function main(): Promise<void> {
     console.log(`runtime dir: ${providerConfig.runtimeCwd}`)
     console.log(`workspace cwd: ${providerConfig.cwd}`)
     console.log(`model: ${providerConfig.model}`)
+    console.log(`selection: ${providerConfig.localSelectionFile}`)
+    if (providerConfig.localSelectionSaved) console.log('selection saved for next run')
     if (providerConfig.maxTokens) {
       console.log(`max tokens: ${providerConfig.maxTokens} (${providerConfig.maxTokensField})`)
     }
@@ -130,6 +134,7 @@ async function main(): Promise<void> {
         logger?.setTurnId(turnId)
         logger?.write('turn_start', { turnId, input })
         const activity = new TerminalActivityIndicator()
+        const thinking = new TerminalThinkingBuffer()
         let sawTextDelta = false
         let turnStatus: 'complete' | 'error' = 'complete'
         try {
@@ -144,6 +149,7 @@ async function main(): Promise<void> {
               rl,
               '',
               activity,
+              thinking,
               permissionState,
               logger,
             )
@@ -156,10 +162,14 @@ async function main(): Promise<void> {
           })
         } catch (error) {
           logger?.write('turn_error', { turnId, error })
+          activity.clear()
+          thinking.flush()
           if (sawTextDelta) process.stdout.write('\n')
           printTurnLog(logger, turnId, 'error')
           throw error
         } finally {
+          activity.clear()
+          thinking.flush()
           activity.stop()
           logger?.setTurnId(undefined)
         }
@@ -183,10 +193,15 @@ async function renderEvent(
   rl: ReturnType<typeof createInterface>,
   indent: string,
   activity: TerminalActivityIndicator,
+  thinking: TerminalThinkingBuffer,
   permissionState: PermissionPromptState,
   logger?: JsonlLogger,
 ): Promise<boolean> {
   logger?.write('event', { indent, event })
+  if (!isThinkingEvent(event)) {
+    activity.clear()
+    thinking.flush()
+  }
   switch (event.type) {
     case 'session_init':
       activity.clear()
@@ -198,12 +213,10 @@ async function renderEvent(
       activity.start('Waiting for model')
       return false
     case 'thinking_delta':
-      activity.update('Thinking', event.text ? `${event.text.length} chars` : undefined)
       if (event.text) {
-        activity.clear()
-        process.stderr.write(`${indent}[thinking] ${event.text}\n`)
-        activity.start('Thinking')
+        thinking.append(event.text, indent)
       }
+      activity.update('Thinking', thinking.size > 0 ? `${thinking.size} chars` : undefined)
       return false
     case 'assistant_text_delta':
       activity.clear()
@@ -293,6 +306,7 @@ async function renderEvent(
         rl,
         `${indent}  `,
         activity,
+        thinking,
         permissionState,
         logger,
       )
@@ -454,6 +468,35 @@ class TerminalActivityIndicator {
   }
 }
 
+class TerminalThinkingBuffer {
+  private buffer = ''
+  private indent = ''
+
+  get size(): number {
+    return this.buffer.length
+  }
+
+  append(text: string, indent: string): void {
+    if (this.buffer && this.indent !== indent) this.flush()
+    this.indent = indent
+    this.buffer += text
+  }
+
+  flush(): void {
+    if (!this.buffer.trim()) {
+      this.buffer = ''
+      return
+    }
+    const normalized = this.buffer.replace(/\r\n/g, '\n')
+    const body = normalized
+      .split('\n')
+      .map(line => `${this.indent}${line}`)
+      .join('\n')
+    process.stderr.write(`${this.indent}[thinking]\n${body}${normalized.endsWith('\n') ? '' : '\n'}`)
+    this.buffer = ''
+  }
+}
+
 function formatDuration(ms: number): string {
   const seconds = Math.max(0, Math.floor(ms / 1000))
   if (seconds < 60) return `${seconds}s`
@@ -530,6 +573,10 @@ function logReplacer(_key: string, value: unknown): unknown {
 
 function assertNever(value: never): never {
   throw new Error(`Unhandled event: ${JSON.stringify(value)}`)
+}
+
+function isThinkingEvent(event: AgentStreamEvent): boolean {
+  return event.type === 'thinking_delta' || (event.type === 'subagent_event' && isThinkingEvent(event.event))
 }
 
 function isClosedReadlineError(error: unknown): boolean {

@@ -1,4 +1,4 @@
-import { mkdir, readFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import process from 'node:process'
 
@@ -10,6 +10,8 @@ export interface ExampleProviderConfig {
   runtimeCwd: string
   cwd: string
   envFile?: string
+  localSelectionFile: string
+  localSelectionSaved: boolean
   logFile?: string
   maxTokens?: number
   maxTokensField?: 'max_tokens' | 'max_completion_tokens'
@@ -20,15 +22,19 @@ export interface ExampleProviderConfig {
 }
 
 const DEFAULT_EXAMPLE_MAX_TOKENS = 8192
+const DEFAULT_LOCAL_SELECTION_FILE = '.agent-runtime.local.json'
 
 export async function loadExampleProviderConfig(): Promise<ExampleProviderConfig> {
+  const runtimeCwd = process.cwd()
   const args = parseArgs(process.argv.slice(2))
   if (args.help) {
     printHelp()
     process.exit(0)
   }
   const envFile = await loadEnvLocal(args.envFile)
-  const provider = env('AI_PROVIDER', 'openai').trim()
+  const localSelectionFile = resolveLocalSelectionFile(args, runtimeCwd)
+  const localSelection = await loadLocalSelection(localSelectionFile)
+  const provider = (args.provider ?? localSelection.provider ?? env('AI_PROVIDER', 'openai')).trim()
   const configuredProviders = parseCsv(process.env.AI_PROVIDERS)
   if (configuredProviders.length > 0 && !configuredProviders.includes(provider)) {
     throw new Error(
@@ -40,6 +46,8 @@ export async function loadExampleProviderConfig(): Promise<ExampleProviderConfig
   const baseURL = env(`${prefix}_BASE_URL`, env('OPENAI_BASE_URL', 'https://api.openai.com/v1'))
   const apiKey = optionalEnv(`${prefix}_API_KEY`) ?? optionalEnv('OPENAI_API_KEY')
   const model =
+    args.model ??
+    localSelection.models?.[provider] ??
     optionalEnv(`${prefix}_BLOCK_MODEL`) ??
     optionalEnv(`${prefix}_PLANNER_MODEL`) ??
     optionalEnv(`${prefix}_MODEL`) ??
@@ -62,7 +70,10 @@ export async function loadExampleProviderConfig(): Promise<ExampleProviderConfig
     )
   }
 
-  const runtimeCwd = process.cwd()
+  const localSelectionSaved =
+    Boolean(args.provider || args.model) && !args.noSaveSelection
+      ? await saveLocalSelection(localSelectionFile, localSelection, provider, model)
+      : false
   const cwd = path.resolve(envFromArgs(args.cwd, 'AGENT_CWD', path.join(runtimeCwd, 'agent-workspace')))
   await mkdir(cwd, { recursive: true })
   const logFile = resolveLogFile(args, runtimeCwd)
@@ -79,6 +90,8 @@ export async function loadExampleProviderConfig(): Promise<ExampleProviderConfig
     runtimeCwd,
     cwd,
     envFile,
+    localSelectionFile,
+    localSelectionSaved,
     logFile,
     maxTokens,
     maxTokensField: parseMaxTokensField(optionalEnv('MODEL_MAX_TOKENS_FIELD')),
@@ -93,8 +106,12 @@ interface ExampleArgs {
   cwd?: string
   envFile?: string
   logFile?: string
+  provider?: string
+  model?: string
+  localSelectionFile?: string
   noLog?: boolean
   allowAll?: boolean
+  noSaveSelection?: boolean
   help?: boolean
 }
 
@@ -140,6 +157,34 @@ function parseArgs(args: string[]): ExampleArgs {
       parsed.envFile = arg.slice('--env-file='.length)
       continue
     }
+    if (arg === '--provider') {
+      parsed.provider = requireValue(args, ++index, arg)
+      continue
+    }
+    if (arg.startsWith('--provider=')) {
+      parsed.provider = arg.slice('--provider='.length)
+      continue
+    }
+    if (arg === '--model' || arg === '-m') {
+      parsed.model = requireValue(args, ++index, arg)
+      continue
+    }
+    if (arg.startsWith('--model=')) {
+      parsed.model = arg.slice('--model='.length)
+      continue
+    }
+    if (arg === '--selection-file') {
+      parsed.localSelectionFile = requireValue(args, ++index, arg)
+      continue
+    }
+    if (arg.startsWith('--selection-file=')) {
+      parsed.localSelectionFile = arg.slice('--selection-file='.length)
+      continue
+    }
+    if (arg === '--no-save-selection') {
+      parsed.noSaveSelection = true
+      continue
+    }
     if (arg === '--log-file') {
       parsed.logFile = requireValue(args, ++index, arg)
       continue
@@ -174,6 +219,12 @@ Options:
   --cwd <path>          Workspace directory the agent can read/write.
   --workspace <path>    Alias for --cwd.
   --env-file <path>     Env file to load. Defaults to .env.local.
+  --provider <name>     Provider key, for example qwen. Saved locally by default.
+  -m, --model <name>    Model id. Saved locally by default.
+  --selection-file <path>
+                        Local provider/model selection file.
+                        Defaults to ./${DEFAULT_LOCAL_SELECTION_FILE}.
+  --no-save-selection   Do not persist --provider or --model.
   --log-file <path>     JSONL event/model log file. Defaults to ./logs/basic-chat-*.jsonl.
   --no-log              Disable the default JSONL log file.
   -y, --yes, --allow-all
@@ -184,10 +235,12 @@ Environment:
   AGENT_CWD             Workspace directory fallback when --cwd is omitted.
                         Defaults to ./agent-workspace.
   AI_PROVIDER           Provider key, for example centit.
+                        Overridden by saved local selection or --provider.
   <PROVIDER>_BASE_URL   OpenAI-compatible base URL.
   <PROVIDER>_API_KEY    Provider API key.
   <PROVIDER>_BLOCK_MODEL or <PROVIDER>_MODELS
-                        Model selection.
+                        Model selection, overridden by saved local selection or --model.
+  AGENT_SELECTION_FILE  Override local provider/model selection file.
   AGENT_LOG_FILE        Override the JSONL log file path.
   AGENT_LOG=0           Disable the default JSONL log file.
   <PROVIDER>_MAX_TOKENS, OPENAI_MAX_TOKENS, or MODEL_MAX_TOKENS
@@ -204,6 +257,68 @@ function resolveLogFile(args: ExampleArgs, runtimeCwd: string): string | undefin
   const configured = args.logFile ?? optionalEnv('AGENT_LOG_FILE')
   if (configured) return path.resolve(configured)
   return path.join(runtimeCwd, 'logs', `basic-chat-${timestampForFile(new Date())}.jsonl`)
+}
+
+interface LocalSelection {
+  provider?: string
+  models?: Record<string, string>
+}
+
+function resolveLocalSelectionFile(args: ExampleArgs, runtimeCwd: string): string {
+  const configured =
+    args.localSelectionFile ?? optionalEnv('AGENT_SELECTION_FILE') ?? DEFAULT_LOCAL_SELECTION_FILE
+  return path.resolve(runtimeCwd, configured)
+}
+
+async function loadLocalSelection(filePath: string): Promise<LocalSelection> {
+  let content: string
+  try {
+    content = await readFile(filePath, 'utf8')
+  } catch {
+    return {}
+  }
+  let parsed: unknown
+  try {
+    parsed = JSON.parse(content)
+  } catch (error) {
+    throw new Error(
+      `Invalid local selection file ${filePath}: ${error instanceof Error ? error.message : String(error)}`,
+    )
+  }
+  if (!parsed || typeof parsed !== 'object') return {}
+  const value = parsed as Record<string, unknown>
+  return {
+    provider: typeof value.provider === 'string' && value.provider ? value.provider : undefined,
+    models: normalizeModelSelection(value.models),
+  }
+}
+
+async function saveLocalSelection(
+  filePath: string,
+  current: LocalSelection,
+  provider: string,
+  model: string,
+): Promise<boolean> {
+  const next: LocalSelection = {
+    ...current,
+    provider,
+    models: {
+      ...(current.models ?? {}),
+      [provider]: model,
+    },
+  }
+  await mkdir(path.dirname(filePath), { recursive: true })
+  await writeFile(filePath, `${JSON.stringify(next, null, 2)}\n`, 'utf8')
+  return true
+}
+
+function normalizeModelSelection(value: unknown): Record<string, string> | undefined {
+  if (!value || typeof value !== 'object') return undefined
+  const out: Record<string, string> = {}
+  for (const [provider, model] of Object.entries(value)) {
+    if (typeof model === 'string' && model) out[provider] = model
+  }
+  return Object.keys(out).length > 0 ? out : undefined
 }
 
 function timestampForFile(date: Date): string {
