@@ -7,12 +7,15 @@ import {
   createClaudeCodeAgentRuntime,
   createFileSystemAgentProvider,
   createFileSystemSkillProvider,
+  createLocalStorageAdapter,
   createNodeWorkspaceAdapter,
   createOpenAICompatibleModelAdapter,
   type AgentStreamEvent,
   type ClaudeCodeAgentSession,
   type PermissionAdapter,
   type PermissionDecision,
+  type StorageAdapter,
+  type StoredSessionSummary,
 } from '../src/index.ts'
 import { loadExampleProviderConfig } from './providerConfig.ts'
 
@@ -36,11 +39,16 @@ async function main(): Promise<void> {
     : undefined
 
   try {
+    const storage = createLocalStorageAdapter({ rootDir: providerConfig.sessionStore })
     logger?.write('run_start', {
       provider: providerConfig.provider,
       baseURL: providerConfig.baseURL,
       runtimeCwd: providerConfig.runtimeCwd,
       cwd: providerConfig.cwd,
+      sessionStore: providerConfig.sessionStore,
+      resumeSessionId: providerConfig.resumeSessionId,
+      resume: providerConfig.resume,
+      listSessions: providerConfig.listSessions,
       model: providerConfig.model,
       localSelectionFile: providerConfig.localSelectionFile,
       localSelectionSaved: providerConfig.localSelectionSaved,
@@ -50,6 +58,15 @@ async function main(): Promise<void> {
       logModelStreamRaw: providerConfig.logModelStreamRaw,
       allowAllPermissions: providerConfig.allowAllPermissions,
     })
+
+    if (providerConfig.listSessions) {
+      const sessions = await storage.listSessions({ cwd: providerConfig.cwd })
+      printSessionList(providerConfig.cwd, providerConfig.sessionStore, sessions)
+      logger?.write('session_list', { cwd: providerConfig.cwd, sessions })
+      return
+    }
+
+    const sessionSelection = await resolveSessionSelection(providerConfig, storage)
     const permissionState: PermissionPromptState = {
       allowAll: providerConfig.allowAllPermissions,
     }
@@ -87,6 +104,7 @@ async function main(): Promise<void> {
         }),
         workspace: createNodeWorkspaceAdapter(providerConfig.cwd),
         permissions: permissionAdapter,
+        storage,
         agents: createFileSystemAgentProvider(),
         skills: createFileSystemSkillProvider(),
       },
@@ -95,6 +113,16 @@ async function main(): Promise<void> {
     const session = await runtime.createSession({
       cwd: providerConfig.cwd,
       permissionMode: 'default',
+      sessionId: sessionSelection.sessionId,
+      resume: sessionSelection.resume,
+      metadata: {
+        provider: providerConfig.provider,
+      },
+    })
+    logger?.write('session_start', {
+      sessionId: session.id,
+      sessionMode: sessionSelection.mode,
+      sessionStore: providerConfig.sessionStore,
     })
 
     const rl = createInterface({
@@ -108,6 +136,9 @@ async function main(): Promise<void> {
     console.log(`baseURL: ${providerConfig.baseURL}`)
     console.log(`runtime dir: ${providerConfig.runtimeCwd}`)
     console.log(`workspace cwd: ${providerConfig.cwd}`)
+    console.log(`session: ${session.id}`)
+    console.log(`session mode: ${sessionSelection.mode}`)
+    console.log(`session store: ${providerConfig.sessionStore}`)
     console.log(`model: ${providerConfig.model}`)
     console.log(`selection: ${providerConfig.localSelectionFile}`)
     if (providerConfig.localSelectionSaved) console.log('selection saved for next run')
@@ -202,6 +233,61 @@ async function main(): Promise<void> {
   } finally {
     logger?.write('run_end', {})
     await logger?.close()
+  }
+}
+
+type ExampleConfig = Awaited<ReturnType<typeof loadExampleProviderConfig>>
+type SessionSelection = {
+  sessionId?: string
+  resume: boolean
+  mode: 'resumed' | 'new'
+}
+
+async function resolveSessionSelection(
+  config: ExampleConfig,
+  storage: StorageAdapter,
+): Promise<SessionSelection> {
+  if (config.resumeSessionId) {
+    const messages = await storage.readTranscript(config.resumeSessionId)
+    if (messages.length === 0) {
+      throw new Error(
+        `Session not found or empty: ${config.resumeSessionId}. Use --list-sessions to inspect available sessions.`,
+      )
+    }
+    return { sessionId: config.resumeSessionId, resume: true, mode: 'resumed' }
+  }
+
+  if (config.resume) {
+    const latest = await storage.getLatestSession?.({ cwd: config.cwd })
+    if (latest) {
+      const messages = await storage.readTranscript(latest.sessionId)
+      if (messages.length > 0) {
+        return { sessionId: latest.sessionId, resume: true, mode: 'resumed' }
+      }
+    }
+  }
+
+  return { resume: false, mode: 'new' }
+}
+
+function printSessionList(
+  cwd: string,
+  sessionStore: string,
+  sessions: StoredSessionSummary[],
+): void {
+  console.log(`workspace cwd: ${cwd}`)
+  console.log(`session store: ${sessionStore}`)
+  if (sessions.length === 0) {
+    console.log('No sessions found for this workspace.')
+    return
+  }
+  for (const session of sessions) {
+    const lastPrompt = session.lastPrompt ? ` | ${session.lastPrompt}` : ''
+    const model = session.model ? ` | model=${session.model}` : ''
+    const provider = session.provider ? ` | provider=${session.provider}` : ''
+    console.log(
+      `${session.sessionId} | updated=${session.updatedAt} | messages=${session.messageCount}${provider}${model}${lastPrompt}`,
+    )
   }
 }
 
@@ -514,14 +600,68 @@ class TerminalThinkingBuffer {
       this.buffer = ''
       return
     }
-    const normalized = this.buffer.replace(/\r\n/g, '\n')
-    const body = normalized
+    const formatted = formatThinkingForTerminal(this.buffer)
+    const body = formatted
       .split('\n')
       .map(line => `${this.indent}${line}`)
       .join('\n')
-    process.stderr.write(`${this.indent}[thinking]\n${body}${normalized.endsWith('\n') ? '' : '\n'}`)
+    process.stderr.write(`${this.indent}[thinking]\n${body}\n`)
     this.buffer = ''
   }
+}
+
+function formatThinkingForTerminal(value: string): string {
+  const lines = value
+    .replace(/\r\n/g, '\n')
+    .replace(/\r/g, '\n')
+    .replace(/<\/?think>/gi, '')
+    .trim()
+    .split('\n')
+    .map(line => line.trim())
+
+  const out: string[] = []
+  for (const line of lines) {
+    if (!line) {
+      if (out.length > 0 && out[out.length - 1] !== '') out.push('')
+      continue
+    }
+
+    const previous = out[out.length - 1]
+    if (previous && shouldJoinThinkingLine(previous, line)) {
+      out[out.length - 1] = joinThinkingLines(previous, line)
+      continue
+    }
+
+    out.push(line)
+  }
+
+  while (out[0] === '') out.shift()
+  while (out[out.length - 1] === '') out.pop()
+  return out.join('\n')
+}
+
+function shouldJoinThinkingLine(previous: string, next: string): boolean {
+  if (isThinkingBlockLine(previous) || isThinkingBlockLine(next)) return false
+  if (/[。！？.!?]$/.test(previous)) return false
+  if (/[:：]$/.test(previous)) return false
+  return true
+}
+
+function isThinkingBlockLine(line: string): boolean {
+  return (
+    /^#{1,6}\s/.test(line) ||
+    /^[-*+]\s/.test(line) ||
+    /^\d+[.)]\s/.test(line) ||
+    /^`{3,}/.test(line) ||
+    /^\|/.test(line) ||
+    /^[-:| ]{3,}$/.test(line)
+  )
+}
+
+function joinThinkingLines(previous: string, next: string): string {
+  if (/^[,.;:!?，。；：！？、）)\]}]/.test(next)) return `${previous}${next}`
+  if (/[(（[{]$/.test(previous)) return `${previous}${next}`
+  return `${previous} ${next}`
 }
 
 function formatDuration(ms: number): string {

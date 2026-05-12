@@ -128,9 +128,40 @@ export interface PermissionAdapter {
   decide(request: ToolPermissionRequest): Promise<PermissionDecision>
 }
 
+export interface TranscriptMetadata {
+  cwd?: string
+  model?: string
+  provider?: string
+  [key: string]: unknown
+}
+
+export interface StoredSessionSummary {
+  sessionId: string
+  cwd?: string
+  createdAt: string
+  updatedAt: string
+  firstPrompt?: string
+  lastPrompt?: string
+  messageCount: number
+  model?: string
+  provider?: string
+  metadata?: TranscriptMetadata
+}
+
+export interface ListSessionsOptions {
+  cwd?: string
+}
+
 export interface StorageAdapter {
+  writeTranscript?(
+    sessionId: string,
+    messages: RuntimeMessage[],
+    metadata?: TranscriptMetadata,
+  ): Promise<void>
   appendTranscript(sessionId: string, messages: RuntimeMessage[]): Promise<void>
   readTranscript(sessionId: string): Promise<RuntimeMessage[]>
+  listSessions?(options?: ListSessionsOptions): Promise<StoredSessionSummary[]>
+  getLatestSession?(options?: ListSessionsOptions): Promise<StoredSessionSummary | undefined>
   appendSidechainTranscript(
     agentId: string,
     messages: RuntimeMessage[],

@@ -45,14 +45,22 @@ export class ClaudeCodeRuntime implements ClaudeCodeAgentRuntime {
   }
 
   async createSession(options: CreateSessionOptions): Promise<ClaudeCodeAgentSession> {
-    const sessionId = options.sessionId ?? `session_${randomUUID()}`
+    let sessionId = options.sessionId
     const permissionMode = options.permissionMode ?? this.defaultPermissionMode
     const agents = await this.loadAgents(options.cwd)
     const skills = await this.loadSkills(options.cwd)
-    const initialMessages =
-      options.resume && this.adapters.storage
-        ? await this.adapters.storage.readTranscript(sessionId)
-        : undefined
+    let initialMessages: Awaited<ReturnType<NonNullable<RuntimeAdapters['storage']>['readTranscript']>> | undefined
+
+    if (options.resume && this.adapters.storage) {
+      if (!sessionId) {
+        sessionId = (await this.adapters.storage.getLatestSession?.({ cwd: options.cwd }))?.sessionId
+      }
+      if (sessionId) {
+        initialMessages = await this.adapters.storage.readTranscript(sessionId)
+      }
+    }
+
+    sessionId ??= `session_${randomUUID()}`
     const container: RuntimeContainer = {
       sessionId,
       cwd: options.cwd,

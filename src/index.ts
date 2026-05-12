@@ -2,7 +2,7 @@ export { createClaudeCodeAgentRuntime } from './runtime/createRuntime.js'
 export { createOpenAICompatibleModelAdapter } from './adapters/model.js'
 export { createNodeWorkspaceAdapter } from './adapters/workspace.js'
 export { createManualPermissionAdapter } from './adapters/permissions.js'
-export { createMemoryStorageAdapter } from './adapters/storage.js'
+export { createLocalStorageAdapter, createMemoryStorageAdapter } from './adapters/storage.js'
 export { createFileSystemAgentProvider } from './providers/fileSystemAgentProvider.js'
 export { createFileSystemSkillProvider } from './providers/fileSystemSkillProvider.js'
 
@@ -26,6 +26,9 @@ export type {
   RuntimeAdapters,
   PermissionAdapter,
   StorageAdapter,
+  StoredSessionSummary,
+  TranscriptMetadata,
+  ListSessionsOptions,
   AgentDefinitionProvider,
   SkillProvider,
   TelemetryAdapter,

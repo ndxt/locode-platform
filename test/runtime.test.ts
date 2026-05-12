@@ -279,4 +279,117 @@ describe('ClaudeCodeAgentRuntime', () => {
       await workspace.cleanup()
     }
   })
+
+  it('resumes the latest session for the same cwd and overwrites transcript snapshots', async () => {
+    const workspace = await createTempWorkspace()
+    try {
+      const storage = createMemoryStorageAdapter()
+      const firstModel = new ScriptedModel(async () =>
+        streamEvents([
+          { type: 'message_start', messageId: 'first_assistant' },
+          { type: 'text_delta', text: 'first done' },
+          { type: 'message_stop', stopReason: 'stop' },
+        ]),
+      )
+      const firstRuntime = await createClaudeCodeAgentRuntime({
+        adapters: {
+          model: firstModel,
+          workspace: createNodeWorkspaceAdapter(workspace.cwd),
+          permissions: autoPermission(),
+          storage,
+        },
+      })
+      const firstSession = await firstRuntime.createSession({
+        cwd: workspace.cwd,
+        sessionId: 'session_resume_latest',
+      })
+      await collect(firstSession.send('first'))
+      await firstRuntime.dispose()
+
+      const secondModel = new ScriptedModel(async request => {
+        expect(request.messages.map(message => message.content)).toEqual([
+          'first',
+          'first done',
+          'second',
+        ])
+        return streamEvents([
+          { type: 'message_start', messageId: 'second_assistant' },
+          { type: 'text_delta', text: 'second done' },
+          { type: 'message_stop', stopReason: 'stop' },
+        ])
+      })
+      const secondRuntime = await createClaudeCodeAgentRuntime({
+        adapters: {
+          model: secondModel,
+          workspace: createNodeWorkspaceAdapter(workspace.cwd),
+          permissions: autoPermission(),
+          storage,
+        },
+      })
+      const resumedSession = await secondRuntime.createSession({ cwd: workspace.cwd, resume: true })
+      expect(resumedSession.id).toBe('session_resume_latest')
+      await collect(resumedSession.send('second'))
+
+      const transcript = await storage.readTranscript('session_resume_latest')
+      expect(transcript.map(message => message.role)).toEqual([
+        'user',
+        'assistant',
+        'user',
+        'assistant',
+      ])
+      expect(secondModel.requests).toHaveLength(1)
+    } finally {
+      await workspace.cleanup()
+    }
+  })
+
+  it('resumes an explicit session id and creates a fresh session when resume is false', async () => {
+    const workspace = await createTempWorkspace()
+    try {
+      const storage = createMemoryStorageAdapter()
+      await storage.writeTranscript?.(
+        'session_chosen',
+        [
+          { id: 'u1', role: 'user', content: 'saved prompt' },
+          { id: 'a1', role: 'assistant', content: 'saved response' },
+        ],
+        { cwd: workspace.cwd },
+      )
+      await storage.writeTranscript?.(
+        'session_other',
+        [{ id: 'u2', role: 'user', content: 'other prompt' }],
+        { cwd: workspace.cwd },
+      )
+      const runtime = await createClaudeCodeAgentRuntime({
+        adapters: {
+          model: new ScriptedModel(async () =>
+            streamEvents([
+              { type: 'message_start', messageId: 'unused' },
+              { type: 'message_stop', stopReason: 'stop' },
+            ]),
+          ),
+          workspace: createNodeWorkspaceAdapter(workspace.cwd),
+          permissions: autoPermission(),
+          storage,
+        },
+      })
+
+      const resumed = await runtime.createSession({
+        cwd: workspace.cwd,
+        sessionId: 'session_chosen',
+        resume: true,
+      })
+      expect(resumed.id).toBe('session_chosen')
+      await expect(resumed.getMessages()).resolves.toHaveLength(2)
+
+      const fresh = await runtime.createSession({
+        cwd: workspace.cwd,
+        sessionId: 'session_chosen',
+        resume: false,
+      })
+      await expect(fresh.getMessages()).resolves.toEqual([])
+    } finally {
+      await workspace.cleanup()
+    }
+  })
 })

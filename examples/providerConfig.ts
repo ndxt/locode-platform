@@ -9,6 +9,10 @@ export interface ExampleProviderConfig {
   model: string
   runtimeCwd: string
   cwd: string
+  sessionStore: string
+  resumeSessionId?: string
+  resume: boolean
+  listSessions: boolean
   envFile?: string
   localSelectionFile: string
   localSelectionSaved: boolean
@@ -32,6 +36,9 @@ export async function loadExampleProviderConfig(): Promise<ExampleProviderConfig
   if (args.help) {
     printHelp()
     process.exit(0)
+  }
+  if (args.newSession && args.resumeSessionId) {
+    throw new Error('--new-session cannot be used with --resume.')
   }
   const envFile = await loadEnvLocal(args.envFile)
   const localSelectionFile = resolveLocalSelectionFile(args, runtimeCwd)
@@ -78,6 +85,9 @@ export async function loadExampleProviderConfig(): Promise<ExampleProviderConfig
       : false
   const cwd = path.resolve(envFromArgs(args.cwd, 'AGENT_CWD', path.join(runtimeCwd, 'agent-workspace')))
   await mkdir(cwd, { recursive: true })
+  const sessionStore = path.resolve(
+    args.sessionStore ?? optionalEnv('AGENT_SESSION_STORE') ?? path.join(runtimeCwd, '.agent-runtime', 'sessions'),
+  )
   const logFile = resolveLogFile(args, runtimeCwd)
   const maxTokens = optionalIntegerEnv(`${prefix}_MAX_TOKENS`)
     ?? optionalIntegerEnv('OPENAI_MAX_TOKENS')
@@ -92,6 +102,10 @@ export async function loadExampleProviderConfig(): Promise<ExampleProviderConfig
     model,
     runtimeCwd,
     cwd,
+    sessionStore,
+    resumeSessionId: args.resumeSessionId,
+    resume: !args.newSession,
+    listSessions: Boolean(args.listSessions),
     envFile,
     localSelectionFile,
     localSelectionSaved,
@@ -110,6 +124,10 @@ interface ExampleArgs {
   cwd?: string
   envFile?: string
   logFile?: string
+  sessionStore?: string
+  resumeSessionId?: string
+  newSession?: boolean
+  listSessions?: boolean
   maxTurns?: number
   provider?: string
   model?: string
@@ -190,6 +208,30 @@ function parseArgs(args: string[]): ExampleArgs {
       parsed.noSaveSelection = true
       continue
     }
+    if (arg === '--session-store') {
+      parsed.sessionStore = requireValue(args, ++index, arg)
+      continue
+    }
+    if (arg.startsWith('--session-store=')) {
+      parsed.sessionStore = arg.slice('--session-store='.length)
+      continue
+    }
+    if (arg === '--new-session') {
+      parsed.newSession = true
+      continue
+    }
+    if (arg === '--resume') {
+      parsed.resumeSessionId = requireValue(args, ++index, arg)
+      continue
+    }
+    if (arg.startsWith('--resume=')) {
+      parsed.resumeSessionId = arg.slice('--resume='.length)
+      continue
+    }
+    if (arg === '--list-sessions') {
+      parsed.listSessions = true
+      continue
+    }
     if (arg === '--log-file') {
       parsed.logFile = requireValue(args, ++index, arg)
       continue
@@ -238,6 +280,12 @@ Options:
                         Local provider/model selection file.
                         Defaults to ./${DEFAULT_LOCAL_SELECTION_FILE}.
   --no-save-selection   Do not persist --provider or --model.
+  --new-session         Start a fresh conversation instead of resuming latest.
+  --resume <sessionId>  Resume a specific session from local storage.
+  --list-sessions       List resumable sessions for the selected workspace and exit.
+  --session-store <path>
+                        Local session storage directory.
+                        Defaults to ./.agent-runtime/sessions.
   --max-turns <count>   Maximum model/tool loop turns per user input.
                         Defaults to ${DEFAULT_EXAMPLE_MAX_TURNS}.
   --log-file <path>     JSONL event/model log file. Defaults to ./logs/basic-chat-*.jsonl.
@@ -256,6 +304,7 @@ Environment:
   <PROVIDER>_BLOCK_MODEL or <PROVIDER>_MODELS
                         Model selection, overridden by saved local selection or --model.
   AGENT_SELECTION_FILE  Override local provider/model selection file.
+  AGENT_SESSION_STORE   Override local session storage directory.
   AGENT_MAX_TURNS       Maximum model/tool loop turns per user input.
                         Defaults to ${DEFAULT_EXAMPLE_MAX_TURNS}.
   AGENT_LOG_FILE        Override the JSONL log file path.

@@ -20,6 +20,7 @@ import {
   createOpenAICompatibleModelAdapter,
   createFileSystemAgentProvider,
   createFileSystemSkillProvider,
+  createLocalStorageAdapter,
 } from '@local/claude-code-agent-runtime'
 
 const runtime = await createClaudeCodeAgentRuntime({
@@ -37,6 +38,9 @@ const runtime = await createClaudeCodeAgentRuntime({
         return { behavior: 'ask', message: 'Confirm workspace change?' }
       },
     },
+    storage: createLocalStorageAdapter({
+      rootDir: '.agent-runtime/sessions',
+    }),
     agents: createFileSystemAgentProvider(),
     skills: createFileSystemSkillProvider(),
   },
@@ -45,6 +49,7 @@ const runtime = await createClaudeCodeAgentRuntime({
 const session = await runtime.createSession({
   cwd: process.cwd(),
   permissionMode: 'default',
+  resume: true,
 })
 
 for await (const event of session.send('Read package.json and summarize it')) {
@@ -108,6 +113,15 @@ pnpm run example:basic -- --max-turns 120
 The selection is saved to `.agent-runtime.local.json`, which is gitignored. Later runs reuse that provider/model unless you pass another `--provider` or `--model`. Use `--no-save-selection` for a one-off run.
 
 The directory where you run the example is only the runtime package directory. The agent reads and writes files under the workspace selected by `--cwd`; if `--cwd` is omitted, it falls back to `AGENT_CWD`, then to `./agent-workspace`. The default `agent-workspace/` directory is gitignored.
+
+The demo stores resumable sessions under `./.agent-runtime/sessions` by default. Re-running `pnpm run example:basic` resumes the latest session for the selected workspace. Use these flags when you need explicit control:
+
+```powershell
+pnpm run example:basic -- --list-sessions
+pnpm run example:basic -- --new-session
+pnpm run example:basic -- --resume session_...
+pnpm run example:basic -- --session-store C:\path\to\sessions
+```
 
 The old `OPENAI_*` variables still work as a fallback:
 
@@ -210,6 +224,10 @@ Advanced host flows can return:
 
 Those are used by `Edit` and `Write` to commit host-modified content instead of the model's original proposal.
 
+### StorageAdapter
+
+`StorageAdapter` stores session transcripts. The built-in `createLocalStorageAdapter({ rootDir })` writes `index.json` plus one JSON file per session. `writeTranscript` stores the full current message snapshot so resumed sessions do not duplicate old messages. `listSessions({ cwd })` and `getLatestSession({ cwd })` let a host build a session picker or resume the latest workspace session.
+
 ## File Editing Semantics
 
 `Edit` keeps Claude Code's model-facing contract:
@@ -255,4 +273,4 @@ Both providers support simple frontmatter for fields such as `name`, `descriptio
 
 ## MVP Boundaries
 
-The runtime currently does not expose Bash, PowerShell, MCP, Web, Git, hooks, resume workflows, background agents, or worktree isolation unless a future adapter and feature flag are added. Unavailable tools are not registered in the model-visible tool list.
+The runtime currently does not expose Bash, PowerShell, MCP, Web, Git, hooks, background agents, or worktree isolation unless a future adapter and feature flag are added. Unavailable tools are not registered in the model-visible tool list.

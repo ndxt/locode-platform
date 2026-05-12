@@ -75,6 +75,7 @@ export class QueryEngine {
       content: text,
       metadata: typeof input === 'string' ? undefined : input.metadata,
     })
+    await this.persistTranscript()
 
     let finalText = ''
     let stopReason: string | null | undefined
@@ -86,6 +87,7 @@ export class QueryEngine {
         const reason = this.container.abortController.signal.reason
         yield runtimeError(`Interrupted${reason ? `: ${String(reason)}` : ''}`, this.agentId)
         yield finalResult(this.container.sessionId, finalText, true, 'interrupted', usage)
+        await this.persistTranscript()
         return finalText
       }
 
@@ -100,6 +102,7 @@ export class QueryEngine {
         yield finalResult(this.container.sessionId, finalText, true, 'error', usage, [
           errorToMessage(error),
         ])
+        await this.persistTranscript()
         return finalText
       }
 
@@ -121,6 +124,7 @@ export class QueryEngine {
             : {}),
         },
       })
+      await this.persistTranscript()
       yield {
         type: 'assistant_message',
         messageId: assistant.messageId,
@@ -147,6 +151,7 @@ export class QueryEngine {
               attempt: outputTokenRecoveries,
             },
           })
+          await this.persistTranscript()
           continue
         }
 
@@ -182,6 +187,7 @@ export class QueryEngine {
           name: toolCall.name,
           metadata: result.data === undefined ? undefined : { data: result.data },
         })
+        await this.persistTranscript()
       }
     }
 
@@ -429,7 +435,20 @@ export class QueryEngine {
   }
 
   private async persistTranscript(): Promise<void> {
-    await this.container.adapters.storage?.appendTranscript(this.container.sessionId, this.getMessages())
+    if (this.agentId) return
+    const storage = this.container.adapters.storage
+    if (!storage) return
+    const messages = this.getMessages()
+    const metadata = {
+      cwd: this.container.cwd,
+      model: this.container.model,
+      ...(this.container.metadata ?? {}),
+    }
+    if (storage.writeTranscript) {
+      await storage.writeTranscript(this.container.sessionId, messages, metadata)
+      return
+    }
+    await storage.appendTranscript(this.container.sessionId, messages)
   }
 }
 
