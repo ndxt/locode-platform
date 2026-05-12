@@ -11,5 +11,9 @@
     "types": [],
     "lib": ["ES2022", "DOM"]
   },
-  "files": ["test/browser-import-smoke.ts"]
+  "files": [
+    "test/browser-import-smoke.ts",
+    "test/browserHarness.ts",
+    "test/browser-runtime-smoke.ts"
+  ]
 }
