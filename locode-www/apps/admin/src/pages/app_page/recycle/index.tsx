@@ -69,30 +69,30 @@ export default function AppRecyclePage() {
   const mode =
     active === 'page'
       ? {
-          formItems: recycleItems.reloadPageItems,
-          columns: recyclePageColumns,
-          query: pageApi.garbage,
-          recover: (row: RecycleRow) => pageApi.recover(String(row.pageId ?? '')),
-          remove: (row: RecycleRow) => pageApi.delete({ pageId: row.pageId }),
-          clear: () => pageApi.clear(),
-        }
+        formItems: recycleItems.reloadPageItems,
+        columns: recyclePageColumns,
+        query: pageApi.garbage,
+        recover: (row: RecycleRow) => pageApi.recover(String(row.pageId ?? '')),
+        remove: (row: RecycleRow) => pageApi.clear([row.pageId]),
+        clear: () => pageApi.clear(selected.map(({ pageId }) => pageId)),
+      }
       : active === 'flow'
         ? {
-            formItems: recycleItems.reloadFlowItems,
-            columns: recycleFlowColumns,
-            query: flowDefineApi.garbage,
-            recover: (row: RecycleRow) => flowDefineApi.recover(String(row.flowCode ?? '')),
-            remove: (row: RecycleRow) => flowDefineApi.delete(String(row.flowCode ?? '')),
-            clear: () => flowDefineApi.clear(),
-          }
+          formItems: recycleItems.reloadFlowItems,
+          columns: recycleFlowColumns,
+          query: flowDefineApi.garbage,
+          recover: (row: RecycleRow) => flowDefineApi.recover(String(row.flowCode ?? '')),
+          remove: (row: RecycleRow) => flowDefineApi.clear([row.flowCode]),
+          clear: () => flowDefineApi.clear(selected.map(({ flowCode }) => flowCode)),
+        }
         : {
-            formItems: recycleItems.reloadDdeItems,
-            columns: recycleDdeColumns,
-            query: ddeApi.garbage,
-            recover: (row: RecycleRow) => ddeApi.recover(String(row.optApiId ?? '')),
-            remove: (row: RecycleRow) => ddeApi.delete(String(row.optApiId ?? '')),
-            clear: () => ddeApi.clear(),
-          };
+          formItems: recycleItems.reloadDdeItems,
+          columns: recycleDdeColumns,
+          query: ddeApi.garbage,
+          recover: (row: RecycleRow) => ddeApi.recover(String(row.optApiId ?? '')),
+          remove: (row: RecycleRow) => ddeApi.clear([row.optApiId]),
+          clear: () => ddeApi.clear(selected.map(({ optApiId }) => optApiId)),
+        };
 
   const reload = async (overrideParams?: Record<string, unknown>): Promise<void> => {
     const currentParams = overrideParams ?? params;
@@ -119,12 +119,8 @@ export default function AppRecyclePage() {
   };
 
   const clear = async (): Promise<void> => {
-    if (selected.length) {
-      await Promise.all(selected.map((row) => mode.remove(row)));
-      message.success('删除成功');
-      await reload();
-      return;
-    }
+    if (!selected.length) return;
+
     const response = await mode.clear();
     const payload = response?.data as { code?: number; message?: string } | undefined;
     if (payload?.code === 0) {
@@ -161,10 +157,13 @@ export default function AppRecyclePage() {
       >
         <Popconfirm
           key="operation"
-          title={`确定${selected.length ? '删除选中项' : '清空回收站'}吗？`}
+          title="确定批量删除选中项吗？"
+          disabled={!selected.length}
           onConfirm={() => void clear()}
         >
-          <Button className="red">{selected.length ? '批量删除' : '清空回收站'}</Button>
+          <Button className="red" disabled={!selected.length}>
+            批量删除
+          </Button>
         </Popconfirm>
       </Form>
       <Table

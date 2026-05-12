@@ -455,8 +455,7 @@ export const pageApi = {
   garbage: (params: ApiParams = {}) => http.get(`${page}/recycle`, { params }),
   recycle: (pageId = '') => http.post(`${page}/recycle/${pageId}`),
   recover: (pageId = '') => http.post(`${page}/recover/${pageId}`),
-  delete: (params: ApiParams = {}) => http.delete(`${page}/recycle`, { params }),
-  clear: () => http.delete(`${page}/recycle`),
+  clear: (data?: ApiParams | unknown[]) => http.post(`${page}/clearRecycle`, data),
 };
 
 export const ddeApi = {
@@ -474,8 +473,7 @@ export const ddeApi = {
   garbage: (params: ApiParams = {}) => http.get(`${dde}/recycle`, { params }),
   recycle: (optApiId = '') => http.post(`${dde}/recycle/${optApiId}`),
   recover: (optApiId = '') => http.post(`${dde}/recover/${optApiId}`),
-  delete: (optApiId = '') => http.delete(`${dde}/recycle/${optApiId}`),
-  clear: () => http.delete(`${dde}/recycle`),
+  clear: (data?: ApiParams | unknown[]) => http.post(`${dde}/clearRecycle`, data),
 };
 
 export const ddeScopeApi = {
@@ -498,12 +496,9 @@ export const flowDefineApi = {
   garbage: (params: ApiParams = {}) => http.get(`${flowDefine}/recycle`, { params }),
   recycle: (flowCode = '') => http.put(`${flowDefine}/recycle/${flowCode}`),
   recover: (flowCode = '') => http.put(`${flowDefine}/recover/${flowCode}`),
-  delete: (flowCode = '') => http.delete(`${flowDefine}/recycle/${flowCode}`),
-  clear: () => http.delete(`${flowDefine}/recycle`),
-  listVersions: (params: ApiParams = {}) =>
-    http.get(`${flowDefine}/versions/${value(params, 'flowCode')}`, { params }),
-  getVersion: (flowCode = '', version = '') =>
-    http.get(`${flowDefine}/detail/${flowCode}/${version}`),
+  clear: (data?: ApiParams | unknown[]) => http.post(`${flowDefine}/clearRecycle`, data),
+  listVersions: (params: ApiParams = {}) => http.get(`${flowDefine}/versions/${value(params, 'flowCode')}`, { params }),
+  getVersion: (flowCode = '', version = '') => http.get(`${flowDefine}/detail/${flowCode}/${version}`),
   getRoles: (params: ApiParams = {}) => http.get(`${flowDefine}/roles`, { params }),
   getRolesByType: (params: ApiParams = {}) => http.get(`${flowDefine}/roles/${params.roleType}`, { params }),
   getRoleTypes: (params: ApiParams = {}) => http.get(`${flowDefine}/roleTypes`, { params }),
