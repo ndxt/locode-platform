@@ -5,6 +5,7 @@ import process from 'node:process'
 type LogRecord = {
   ts?: string
   type?: string
+  turnId?: string
   data?: any
 }
 
@@ -55,6 +56,8 @@ async function main(): Promise<void> {
       `turns=${summary.turns}`,
       `runtimeEvents=${summary.runtimeEvents}`,
       `modelRequests=${summary.modelRequests}`,
+      `modelInputs=${summary.modelInputs}`,
+      `modelOutputs=${summary.modelOutputs}`,
       `modelChunks=${summary.modelChunks}`,
       `contentChunks=${summary.contentChunks}`,
       `toolCallChunks=${summary.toolCallChunks}`,
@@ -196,6 +199,8 @@ function summarize(records: LogRecord[]): {
   turns: number
   runtimeEvents: number
   modelRequests: number
+  modelInputs: number
+  modelOutputs: number
   modelChunks: number
   contentChunks: number
   toolCallChunks: number
@@ -206,11 +211,14 @@ function summarize(records: LogRecord[]): {
   eventTypes: Map<string, number>
   lastResult?: { stopReason?: string; isError?: boolean; textChars: number }
 } {
-  const finishReasons = new Map<string, number>()
+  const outputFinishReasons = new Map<string, number>()
+  const chunkFinishReasons = new Map<string, number>()
   const eventTypes = new Map<string, number>()
   let turns = 0
   let runtimeEvents = 0
   let modelRequests = 0
+  let modelInputs = 0
+  let modelOutputs = 0
   let modelChunks = 0
   let contentChunks = 0
   let toolCallChunks = 0
@@ -223,12 +231,18 @@ function summarize(records: LogRecord[]): {
     if (record.type === 'run_end') runEnded = true
     if (record.type === 'turn_start') turns += 1
     if (record.type === 'model_request') modelRequests += 1
+    if (record.type === 'model_input') modelInputs += 1
+    if (record.type === 'model_output') {
+      modelOutputs += 1
+      const reason = record.data?.payload?.stopReason
+      if (typeof reason === 'string' && reason.length > 0) increment(outputFinishReasons, reason)
+    }
     if (record.type === 'model_chunk') {
       modelChunks += 1
       if (record.data?.payload?.hasContent) contentChunks += 1
       if (Number(record.data?.payload?.toolCallCount ?? 0) > 0) toolCallChunks += 1
       const reason = record.data?.payload?.finishReason
-      if (typeof reason === 'string' && reason.length > 0) increment(finishReasons, reason)
+      if (typeof reason === 'string' && reason.length > 0) increment(chunkFinishReasons, reason)
     }
     if (record.type === 'event') {
       runtimeEvents += 1
@@ -250,13 +264,15 @@ function summarize(records: LogRecord[]): {
     turns,
     runtimeEvents,
     modelRequests,
+    modelInputs,
+    modelOutputs,
     modelChunks,
     contentChunks,
     toolCallChunks,
     assistantChars,
     thinkingChars,
     runEnded,
-    finishReasons,
+    finishReasons: outputFinishReasons.size > 0 ? outputFinishReasons : chunkFinishReasons,
     eventTypes,
     lastResult,
   }
@@ -270,13 +286,17 @@ function formatRecord(record: LogRecord, args: Args): string | undefined {
     case 'run_end':
       return `[${record.ts}] run_end`
     case 'turn_start':
-      return `[${record.ts}] user ${trim(String(record.data?.input ?? ''), 240)}`
+      return `[${record.ts}]${formatTurn(record)} user ${trim(String(record.data?.input ?? ''), 240)}`
     case 'turn_end':
       return `[${record.ts}] turn_end messages=${Array.isArray(record.data?.messages) ? record.data.messages.length : 0}`
     case 'turn_error':
       return `[${record.ts}] turn_error ${trim(JSON.stringify(record.data?.error ?? record.data), 240)}`
     case 'model_request':
       return formatModelRequest(record)
+    case 'model_input':
+      return formatModelInput(record)
+    case 'model_output':
+      return formatModelOutput(record)
     case 'model_chunk':
       return formatModelChunk(record)
     case 'event':
@@ -288,7 +308,24 @@ function formatRecord(record: LogRecord, args: Args): string | undefined {
 
 function formatModelRequest(record: LogRecord): string {
   const payload = record.data?.payload ?? {}
-  return `[${record.ts}] model_request model=${payload.model} messages=${payload.messageCount} tools=${payload.toolCount} toolChoice=${payload.toolChoice} maxTokens=${payload.maxTokens ?? ''}`
+  return `[${record.ts}]${formatTurn(record)} model_request requestId=${payload.requestId ?? ''} model=${payload.model} messages=${payload.messageCount} tools=${payload.toolCount} toolChoice=${payload.toolChoice} maxTokens=${payload.maxTokens ?? ''}`
+}
+
+function formatModelInput(record: LogRecord): string {
+  const payload = record.data?.payload ?? {}
+  const body = payload.body ?? {}
+  const messages = Array.isArray(body.messages) ? body.messages : []
+  const tools = Array.isArray(body.tools) ? body.tools : []
+  const chars = JSON.stringify(body).length
+  return `[${record.ts}]${formatTurn(record)} model_input requestId=${payload.requestId ?? ''} model=${body.model ?? ''} messages=${messages.length} tools=${tools.length} bodyChars=${chars}`
+}
+
+function formatModelOutput(record: LogRecord): string {
+  const payload = record.data?.payload ?? {}
+  const toolCalls = Array.isArray(payload.toolCalls) ? payload.toolCalls : []
+  const names = toolCalls.map((call: any) => call?.name).filter(Boolean)
+  const error = payload.error ? ` error=${trim(JSON.stringify(payload.error), 180)}` : ''
+  return `[${record.ts}]${formatTurn(record)} model_output requestId=${payload.requestId ?? ''} stopReason=${payload.stopReason ?? ''} textChars=${payload.textLength ?? 0} reasoningChars=${payload.reasoningLength ?? 0} toolCalls=${toolCalls.length} toolNames=${JSON.stringify(names)} chunks=${payload.chunks ?? 0}${error}`
 }
 
 function formatModelChunk(record: LogRecord): string | undefined {
@@ -301,7 +338,7 @@ function formatModelChunk(record: LogRecord): string | undefined {
     payload.hasLegacyFunctionCall ||
     toolCallNames.length > 0
   if (!interesting) return undefined
-  return `[${record.ts}] model_chunk finish=${payload.finishReason ?? ''} contentLength=${payload.contentLength ?? 0} toolCallCount=${payload.toolCallCount ?? 0} toolCallNames=${JSON.stringify(toolCallNames)}`
+  return `[${record.ts}]${formatTurn(record)} model_chunk finish=${payload.finishReason ?? ''} contentLength=${payload.contentLength ?? 0} toolCallCount=${payload.toolCallCount ?? 0} toolCallNames=${JSON.stringify(toolCallNames)}`
 }
 
 function formatRuntimeEvent(record: LogRecord): string | undefined {
@@ -366,6 +403,11 @@ function formatMap(map: Map<string, number>): string {
 function trim(value: string, maxLength: number): string {
   const normalized = value.replace(/\s+/g, ' ').trim()
   return normalized.length > maxLength ? `${normalized.slice(0, maxLength - 3)}...` : normalized
+}
+
+function formatTurn(record: LogRecord): string {
+  const turnId = record.turnId ?? record.data?.turnId
+  return typeof turnId === 'string' && turnId.length > 0 ? ` turn=${turnId}` : ''
 }
 
 function parseTypes(value: string): Set<string> {

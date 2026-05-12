@@ -112,6 +112,7 @@ To inspect the latest non-empty example log without writing PowerShell:
 ```powershell
 pnpm run logs
 pnpm run logs -- --text
+pnpm run logs -- --raw --type model_input,model_output
 pnpm run logs -- --file C:\path\to\basic-chat.jsonl
 ```
 

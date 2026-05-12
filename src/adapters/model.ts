@@ -25,8 +25,11 @@ export interface OpenAICompatibleModelAdapterOptions {
 export function createOpenAICompatibleModelAdapter(
   options: OpenAICompatibleModelAdapterOptions,
 ): ModelAdapter {
+  let requestCounter = 0
+
   return {
     async *stream(request: ModelRequest): AsyncIterable<ModelStreamEvent> {
+      const requestId = `model_${Date.now().toString(36)}_${requestCounter++}`
       const controller = new AbortController()
       const abort = () => controller.abort()
       request.signal?.addEventListener('abort', abort, { once: true })
@@ -35,8 +38,29 @@ export function createOpenAICompatibleModelAdapter(
           ? setTimeout(() => controller.abort(), options.timeoutMs)
           : undefined
 
+      const requestBody = {
+        model: request.model ?? options.model,
+        stream: true,
+        messages: toOpenAIMessages(request.system, request.messages),
+        tools: request.tools.map(toOpenAITool),
+        ...(request.tools.length > 0
+          ? { tool_choice: request.toolChoice ?? options.toolChoice ?? 'auto' }
+          : {}),
+        ...(options.maxTokens !== undefined
+          ? { [options.maxTokensField ?? 'max_tokens']: options.maxTokens }
+          : {}),
+      }
+      const modelOutput: AggregatedModelOutput = {
+        requestId,
+        text: '',
+        reasoning: '',
+        toolCalls: new Map(),
+        chunks: 0,
+      }
+
       try {
         debug(options, 'request', {
+          requestId,
           url: `${options.baseURL.replace(/\/$/, '')}/chat/completions`,
           model: request.model ?? options.model,
           messageCount: request.messages.length,
@@ -45,6 +69,11 @@ export function createOpenAICompatibleModelAdapter(
           maxTokens: options.maxTokens,
           maxTokensField: options.maxTokensField ?? 'max_tokens',
         })
+        debug(options, 'input', {
+          requestId,
+          url: `${options.baseURL.replace(/\/$/, '')}/chat/completions`,
+          body: requestBody,
+        })
         const response = await fetch(`${options.baseURL.replace(/\/$/, '')}/chat/completions`, {
           method: 'POST',
           headers: {
@@ -52,31 +81,29 @@ export function createOpenAICompatibleModelAdapter(
             ...(options.apiKey ? { authorization: `Bearer ${options.apiKey}` } : {}),
             ...options.headers,
           },
-          body: JSON.stringify({
-            model: request.model ?? options.model,
-            stream: true,
-            messages: toOpenAIMessages(request.system, request.messages),
-            tools: request.tools.map(toOpenAITool),
-            ...(request.tools.length > 0
-              ? { tool_choice: request.toolChoice ?? options.toolChoice ?? 'auto' }
-              : {}),
-            ...(options.maxTokens !== undefined
-              ? { [options.maxTokensField ?? 'max_tokens']: options.maxTokens }
-              : {}),
-          }),
+          body: JSON.stringify(requestBody),
           signal: controller.signal,
         })
 
         if (!response.ok || !response.body) {
           const body = await response.text().catch(() => '')
+          debug(options, 'output', {
+            ...formatAggregatedModelOutput(modelOutput),
+            error: {
+              status: response.status,
+              body,
+            },
+          })
           yield { type: 'error', error: new Error(`Model request failed: ${response.status} ${body}`) }
           return
         }
 
         const messageId = `msg_${cryptoRandom()}`
+        modelOutput.messageId = messageId
         yield { type: 'message_start', messageId }
         for await (const payload of parseSse(response.body)) {
           if (payload === '[DONE]') break
+          modelOutput.chunks += 1
           let json: any
           try {
             json = JSON.parse(payload)
@@ -88,13 +115,16 @@ export function createOpenAICompatibleModelAdapter(
           const toolCalls = extractToolCalls(json)
           debug(options, 'chunk', summarizeChunk(json, toolCalls))
           const reasoning = delta.reasoning_content ?? delta.reasoning ?? delta.thinking
+          if (typeof reasoning === 'string') modelOutput.reasoning += reasoning
           if (typeof reasoning === 'string' && shouldEmitThinking(request.thinking)) {
             yield { type: 'thinking_delta', text: reasoning, raw: json }
           }
           if (typeof delta.content === 'string') {
+            modelOutput.text += delta.content
             yield { type: 'text_delta', text: delta.content, raw: json }
           }
           for (const toolCall of toolCalls) {
+            addModelOutputToolCall(modelOutput, toolCall)
             yield {
               type: 'tool_use_delta',
               index: toolCall.index,
@@ -105,6 +135,8 @@ export function createOpenAICompatibleModelAdapter(
             }
           }
           if (choice?.finish_reason) {
+            modelOutput.stopReason = choice.finish_reason
+            modelOutput.usage = json.usage
             yield {
               type: 'message_stop',
               stopReason: choice.finish_reason,
@@ -113,7 +145,12 @@ export function createOpenAICompatibleModelAdapter(
             }
           }
         }
+        debug(options, 'output', formatAggregatedModelOutput(modelOutput))
       } catch (error) {
+        debug(options, 'output', {
+          ...formatAggregatedModelOutput(modelOutput),
+          error: normalizeError(error),
+        })
         yield { type: 'error', error }
       } finally {
         if (timeout) clearTimeout(timeout)
@@ -130,6 +167,17 @@ type NormalizedToolCall = {
   inputDelta?: string
 }
 
+type AggregatedModelOutput = {
+  requestId: string
+  messageId?: string
+  text: string
+  reasoning: string
+  toolCalls: Map<string, { index?: number; id?: string; name?: string; arguments: string }>
+  chunks: number
+  stopReason?: string | null
+  usage?: unknown
+}
+
 function debug(
   options: OpenAICompatibleModelAdapterOptions,
   label: string,
@@ -144,6 +192,66 @@ function debug(
   }
   const value = options.debugRaw ? payload : redactDebugPayload(payload)
   if (options.debug || options.debugRaw) console.error(`[model:${label}] ${JSON.stringify(value)}`)
+}
+
+function addModelOutputToolCall(
+  output: AggregatedModelOutput,
+  toolCall: NormalizedToolCall,
+): void {
+  const key = toolCall.index === undefined ? (toolCall.id ?? 'index:0') : `index:${toolCall.index}`
+  const existing =
+    output.toolCalls.get(key) ??
+    ({
+      index: toolCall.index,
+      id: toolCall.id,
+      name: toolCall.name,
+      arguments: '',
+    } satisfies { index?: number; id?: string; name?: string; arguments: string })
+  if (toolCall.index !== undefined) existing.index = toolCall.index
+  if (toolCall.id) existing.id = toolCall.id
+  if (toolCall.name) existing.name = toolCall.name
+  if (toolCall.inputDelta) existing.arguments += toolCall.inputDelta
+  output.toolCalls.set(key, existing)
+}
+
+function formatAggregatedModelOutput(output: AggregatedModelOutput): Record<string, unknown> {
+  return {
+    requestId: output.requestId,
+    messageId: output.messageId,
+    stopReason: output.stopReason,
+    usage: output.usage,
+    chunks: output.chunks,
+    text: output.text,
+    textLength: output.text.length,
+    reasoning: output.reasoning,
+    reasoningLength: output.reasoning.length,
+    toolCalls: [...output.toolCalls.values()]
+      .sort((a, b) => (a.index ?? 0) - (b.index ?? 0))
+      .map(toolCall => ({
+        ...toolCall,
+        parsedArguments: parseJsonObject(toolCall.arguments),
+      })),
+  }
+}
+
+function parseJsonObject(value: string): unknown {
+  if (!value.trim()) return undefined
+  try {
+    return JSON.parse(value)
+  } catch {
+    return undefined
+  }
+}
+
+function normalizeError(error: unknown): Record<string, unknown> {
+  if (error instanceof Error) {
+    return {
+      name: error.name,
+      message: error.message,
+      stack: error.stack,
+    }
+  }
+  return { message: String(error) }
 }
 
 function summarizeChunk(

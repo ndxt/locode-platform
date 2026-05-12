@@ -126,12 +126,18 @@ async function main(): Promise<void> {
         if (!input) continue
         if (input === '/exit' || input === '/quit') break
 
-        logger?.write('turn_start', { input })
+        const turnId = createTurnId()
+        logger?.setTurnId(turnId)
+        logger?.write('turn_start', { turnId, input })
         const activity = new TerminalActivityIndicator()
         let sawTextDelta = false
+        let turnStatus: 'complete' | 'error' = 'complete'
         try {
           activity.start('Waiting for model')
           for await (const event of session.send(input)) {
+            if (event.type === 'runtime_error' || (event.type === 'result' && event.isError)) {
+              turnStatus = 'error'
+            }
             const wroteText = await renderEvent(
               event,
               session,
@@ -144,16 +150,21 @@ async function main(): Promise<void> {
             sawTextDelta ||= wroteText
           }
           logger?.write('turn_end', {
+            turnId,
             sawTextDelta,
             messages: await session.getMessages(),
           })
         } catch (error) {
-          logger?.write('turn_error', { error })
+          logger?.write('turn_error', { turnId, error })
+          if (sawTextDelta) process.stdout.write('\n')
+          printTurnLog(logger, turnId, 'error')
           throw error
         } finally {
           activity.stop()
+          logger?.setTurnId(undefined)
         }
         if (sawTextDelta) process.stdout.write('\n')
+        printTurnLog(logger, turnId, turnStatus)
       }
     } finally {
       rl.close()
@@ -453,12 +464,20 @@ function formatDuration(ms: number): string {
 
 class JsonlLogger {
   private closed = false
+  private turnId: string | undefined
 
-  private constructor(private readonly stream: WriteStream) {}
+  private constructor(
+    readonly filePath: string,
+    private readonly stream: WriteStream,
+  ) {}
 
   static async create(filePath: string): Promise<JsonlLogger> {
     await mkdir(path.dirname(filePath), { recursive: true })
-    return new JsonlLogger(createWriteStream(filePath, { flags: 'a' }))
+    return new JsonlLogger(filePath, createWriteStream(filePath, { flags: 'a' }))
+  }
+
+  setTurnId(turnId: string | undefined): void {
+    this.turnId = turnId
   }
 
   write(type: string, data: Record<string, unknown>): void {
@@ -468,6 +487,7 @@ class JsonlLogger {
         {
           ts: new Date().toISOString(),
           type,
+          ...(this.turnId ? { turnId: this.turnId } : {}),
           data,
         },
         logReplacer,
@@ -483,6 +503,17 @@ class JsonlLogger {
       this.stream.end(() => resolve())
     })
   }
+}
+
+function printTurnLog(logger: JsonlLogger | undefined, turnId: string, status: 'complete' | 'error'): void {
+  if (!logger) return
+  console.log(`[log:${status}] ${logger.filePath} turn=${turnId}`)
+}
+
+function createTurnId(): string {
+  return `turn_${new Date().toISOString().replace(/[:.]/g, '-')}_${Math.random()
+    .toString(36)
+    .slice(2, 8)}`
 }
 
 function logReplacer(_key: string, value: unknown): unknown {
