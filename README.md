@@ -56,6 +56,79 @@ Node 专用能力也可以显式从 `@local/claude-code-agent-runtime/node` 导�
 
 本仓库把这些包放在 `devDependencies` 中用于测试和构建。只使用 `./core` 或 `./browser` 的浏览器宿主不需要安装这些 Node-only 可选依赖。
 
+### 浏览器宿主实现清单
+
+浏览器入口只提供运行时协议和 browser-safe 默认实现，不提供文件系统、网络抓取缓存、附件解析或持久化工作区。宿主需要把这些能力接到自己的应用层。
+
+最小必需项：
+
+- `ModelAdapter`：把模型供应商的流式输出转换为 `ModelStreamEvent`。可使用 `createOpenAICompatibleModelAdapter`，也可以自己实现。浏览器中应由宿主决定 API key 放在前端、后端代理，还是用户本地配置。
+- `WorkspaceAdapter`：唯一的文件读写入口。`Read`、`Write`、`Edit`、`Glob`、`Grep`、计划文件写入都会走它。浏览器宿主可以基于 OPFS、IndexedDB、内存文件表、远程 workspace API 或沙箱文件系统实现。
+- `PermissionAdapter`：决定写入、进入/退出计划模式等敏感操作是立即允许、拒绝，还是返回 `ask` 交给 UI 再调用 `session.resolvePermission(...)`。
+- `cwd` / `currentDirectory`：`createSession({ cwd })` 仍是兼容字段；浏览器宿主可以传虚拟路径，例如 `/workspace`。内部会优先使用 `currentDirectory ?? cwd`。
+
+强烈推荐项：
+
+- `StorageAdapter`：用于恢复会话、列出历史会话和保存 transcript。浏览器可先用 `createMemoryStorageAdapter()`，生产环境可换成 IndexedDB、远程存储或宿主状态管理。
+- `WorkspaceAdapter.writeTextAtomic` 的并发判断：优先支持 `expectedVersion` 或 `expectedContentHash`，这样 `Edit` / `Write` 能可靠拒绝过期提交。`mtimeMs` 在浏览器里不是必需语义。
+- `WorkspaceAdapter.isSamePath`：建议实现，用于计划模式判断“当前写入是否就是计划文件”。如果不实现，运行时只做简单路径规范化比较。
+
+`WorkspaceAdapter` 方法语义：
+
+- `cwd()`：返回宿主的当前虚拟工作区根路径。
+- `resolvePath(path, cwd?)`：解析绝对路径或相对路径。路径规则、大小写敏感性、沙箱边界都由宿主决定。
+- `stat(path)`：返回文件或目录元信息。`mtimeMs`、`mode` 可选；`version` 推荐。
+- `readTextRange(path, { offsetLine, limitLines, maxBytes, signal })`：按行读取，供 `Read` 使用。行号从 1 开始。
+- `readTextWithMetadata(path)`：完整读取文本和元数据，供 `Edit` / `Write` 的过期检查和 diff 生成使用。
+- `writeTextAtomic(path, content, options)`：原子写入或等价的事务写入。需要尊重 `expectedVersion`、`expectedContentHash`、`expectedMtimeMs` 中宿主支持的字段。
+- `listDir(path)`：列目录。当前默认工具较少直接使用，但这是 workspace 协议的一部分。
+- `glob(pattern, options)`：返回匹配文件路径，供 `Glob` 使用。
+- `grep(pattern, options)`：返回 `{ path, line, text }`，供 `Grep` 使用。
+- `deleteFile(path)`：可选。当前默认工具不依赖删除能力。
+
+可选扩展 adapter/provider：
+
+- `AgentDefinitionProvider`：提供项目或宿主内置 agents。配置后 `Agent` 工具可以按 agent 定义筛选工具、模型和提示词。
+- `SkillProvider`：配置后会注册 `Skill` 工具，用于按名称加载宿主提供的技能内容。
+- `McpAdapter`：配置后会注册 `ListMcpResources` / `ReadMcpResource`。
+- `LspAdapter`：配置后会注册 `LSP` 诊断和符号查询。
+- `TelemetryAdapter`：接收运行时 debug/error/event。不是功能必需项。
+
+可选 service factories：
+
+- `RuntimeAttachmentService`：如果浏览器宿主要支持上传附件，应通过 `services.createAttachmentService` 注入自己的附件索引、文本提取和搜索实现。默认浏览器入口不会解析 PDF/DOC/DOCX。
+- `RuntimeMemoryService`：如果需要 CLAUDE.md、项目规则或用户 memory，应通过 `services.createMemoryService` 注入。浏览器入口不会读取本地文件系统。
+- `RuntimeWebFetchService`：如果要在浏览器中启用 `WebFetch`，应通过 `services.createWebFetchService` 提供 fetch、HTML 转 markdown、缓存和模型摘要逻辑。默认浏览器入口不会注册 WebFetch。
+
+默认工具与启用条件：
+
+- 默认 browser-safe 工具：`Read`、`Edit`、`Write`、`Glob`、`Grep`、`TodoWrite`、`Agent`。
+- 计划模式默认启用时还会注册：`EnterPlanMode`、`ExitPlanMode`，并支持聊天输入 `/plan`、`/plan <prompt>`、`/plan off`。
+- `Skill` 只有配置 `adapters.skills` 才注册。
+- `ListMcpResources` / `ReadMcpResource` 只有配置 `adapters.mcp` 才注册。
+- `LSP` 只有配置 `adapters.lsp` 才注册。
+- `ListAttachments` / `ReadAttachment` / `SearchAttachments` 只有 `attachments.enabled=true` 且提供附件 service 才注册。
+- `WebFetch` 只有 `webFetch.enabled=true` 且提供 WebFetch service 才注册。
+
+浏览器 UI 需要处理的关键事件：
+
+- `session_init`：展示当前模型、权限模式、工具、agents、skills。
+- `assistant_text_delta` / `thinking_delta`：渲染助手正文和可选推理内容。
+- `tool_use_start` / `tool_result`：展示工具调用过程和结果。
+- `file_read`、`file_edit_preview`、`file_edit_applied`、`file_write_applied`：展示文件读取、diff 预览和写入完成状态。
+- `permission_request`：暂停等待用户确认。宿主应展示 `message`、`input`、`preview`；之后调用 `session.resolvePermission(requestId, decision)`。
+- `permission_resolved`：展示确认结果。
+- `subagent_start` / `subagent_event` / `subagent_result`：展示子 agent 进度。
+- `runtime_error`：展示可恢复错误。
+- `result`：一次 `session.send(...)` 的最终状态。
+
+计划模式的浏览器要求：
+
+- 计划文件默认位于 `.agent-runtime/plans/<sessionId>.md`，但这是虚拟 workspace 路径，必须由 `WorkspaceAdapter` 解析和写入。
+- 计划模式下普通源码文件的 `Write` / `Edit` 会被运行时拒绝；计划文件写入会跳过普通写入审批。
+- `ExitPlanMode` 会发出 `permission_request`，`preview` 包含 `{ planFilePath, plan }`。浏览器 UI 应把计划内容展示给用户再允许退出。
+- 如果宿主提供自己的 `plansDirectory`，应保证 `isSamePath` 或路径规范化能稳定识别该计划文件。
+
 ### 最小浏览器宿主骨架
 
 浏览器环境不内置 OPFS、IndexedDB 或远程文件系统适配器。宿主必须实现自己的 `WorkspaceAdapter`，运行时只通过该协议读写文件和计划文件：
