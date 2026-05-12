@@ -224,6 +224,9 @@ function validateUrl(url: string): string {
 
 function upgradeHttp(url: string): string {
   const parsed = new URL(url)
+  if (parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1' || parsed.hostname === '::1') {
+    return url
+  }
   if (parsed.protocol === 'http:') {
     parsed.protocol = 'https:'
     return parsed.toString()
