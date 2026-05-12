@@ -24,11 +24,9 @@ import java.io.IOException;
 @Controller
 @RequestMapping("/dde/debug")
 public class DebugApiController extends DoApiController {
-    /**
-     * 草稿-----------请求方法
-     */
+
     @GetMapping(value = "/{optApiId}")
-    @Operation(summary = "草稿：立即执行任务GET")
+    @Operation(summary = "草稿(debug)：执行GET方法")
     public void runGetDraftTaskExchange(@PathVariable String optApiId, HttpServletRequest request,
                                         HttpServletResponse response) throws IOException {
         returnObject(optApiId, ConstantValue.RUN_TYPE_DEBUG, ConstantValue.TASK_TYPE_GET,
@@ -36,7 +34,7 @@ public class DebugApiController extends DoApiController {
     }
 
     @PostMapping(value = "/{optApiId}")
-    @Operation(summary = "草稿：立即执行任务POST")
+    @Operation(summary = "草稿(debug)：执行POST方法")
     public void runPostDraftTaskExchange(@PathVariable String optApiId, HttpServletRequest request,
                                          HttpServletResponse response) throws IOException {
         returnObject(optApiId, ConstantValue.RUN_TYPE_DEBUG, ConstantValue.TASK_TYPE_POST,
@@ -44,7 +42,7 @@ public class DebugApiController extends DoApiController {
     }
 
     @PutMapping(value = "/{optApiId}")
-    @Operation(summary = "草稿：立即执行任务PUT")
+    @Operation(summary = "草稿(debug)：执行PUT方法")
     public void runPutDraftTaskExchange(@PathVariable String optApiId, HttpServletRequest request,
                                         HttpServletResponse response) throws IOException {
         returnObject(optApiId, ConstantValue.RUN_TYPE_DEBUG, ConstantValue.TASK_TYPE_PUT,
@@ -52,7 +50,7 @@ public class DebugApiController extends DoApiController {
     }
 
     @DeleteMapping(value = "/{optApiId}")
-    @Operation(summary = "草稿：立即执行任务DELETE")
+    @Operation(summary = "草稿(debug)：执行DELETE方法")
     public void runDelDraftTaskExchange(@PathVariable String optApiId, HttpServletRequest request,
                                         HttpServletResponse response) throws IOException {
         returnObject(optApiId, ConstantValue.RUN_TYPE_DEBUG, ConstantValue.TASK_TYPE_DELETE,

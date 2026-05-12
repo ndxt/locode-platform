@@ -7,7 +7,6 @@ import net.locode.platform.workflow.po.FlowInfo;
 
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /**
  * 流程定义接口
@@ -89,7 +88,7 @@ public interface FlowDefine {
     /**
      * 清空回收站， 永久删除应用下的流程
      */
-    void deleteFromRecycleBin(String applicationId, Set<String> flowCodes);
+    void deleteFromRecycleBin(String applicationId, List<String> flowCodes);
     /**
      * 例举所有节点操作类别
      */

@@ -42,9 +42,9 @@ public interface PageDefineManager {
     /**
      * 清空回收站，永久删除应用下的流程
      * @param applicationId 应用ID
-     * @param pageId 页面ID
+     * @param pageIds 页面ID
      */
-    void deleteFromRecycleBin(String applicationId, String  pageId);
+    void deleteFromRecycleBin(String applicationId, List<String> pageIds);
 
     /**
      * 发布草稿（将PageDraft转换为PageDefine）

@@ -56,9 +56,9 @@ public class PageDefineManagerImpl implements PageDefineManager {
     }
 
     @Override
-    public void deleteFromRecycleBin(String applicationId, String pageId) {
+    public void deleteFromRecycleBin(String applicationId, List<String> pageIds) {
         Map<String, Object> idMap = CollectionsOpt.createHashMap(
-                "applicationId", applicationId, "deleted", "T", "pageId", pageId);
+                "applicationId", applicationId, "deleted", "T", "pageId_in", pageIds);
         pageDraftDao.deleteObjectsByProperties(idMap);
         pageDefineDao.deleteObjectsByProperties(idMap);
     }

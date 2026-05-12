@@ -1,5 +1,6 @@
 package net.locode.platform.page.controller;
 
+import com.alibaba.fastjson2.JSONArray;
 import com.alibaba.fastjson2.JSONObject;
 import com.centit.support.algorithm.StringBaseOpt;
 import com.centit.support.common.ObjectException;
@@ -196,22 +197,26 @@ public class PageController extends ResourceBaseController {
     }
 
     @Operation(summary = "从回收站删除页面", description = "永久删除回收站中的页面")
-    @DeleteMapping("/recycle")
+    @PostMapping("/clearRecycle")
     @WrapUpResponseBody
-    public void deletePageFromRecycleBin(
-            @Parameter(description = "页面ID", required = true) @RequestParam String pageId,
+    public void deletePageFromRecycleBin(@RequestBody JSONArray pageIds,
             HttpServletRequest request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        PageDraft pageDraft = pageDefineManager.getPageDraft(pageId);
+        List<String> pageIdList = pageIds.toJavaList(String.class);
+        if(pageIdList.isEmpty()) return;
+        PageDraft pageDraft = pageDefineManager.getPageDraft(pageIdList.get(0));
+        if(pageDraft == null) return ;
         SecurityMetadata.assertAdminOrDeveloper(pageDraft.getTopUnit(),
                 pageDraft.getApplicationId(), currentUser.getUserCode());
+
+        pageDefineManager.deleteFromRecycleBin(pageDraft.getApplicationId(), pageIdList);
+
         OperationLogCenter.log(OperationLog.create()
-            .module("page").method("delete")
-            .user(currentUser.getUserCode())
-            .topUnit(pageDraft.getTopUnit())
-            .loginIp(WebOptUtils.getRequestAddr(request))
-            .content("永久删除页面：" + pageDraft.getPageName() + "(" + pageId + ")"));
-        pageDefineManager.deleteFromRecycleBin(pageDraft.getApplicationId(), pageId);
+                .module("page").method("delete")
+                .user(currentUser.getUserCode())
+                .topUnit(pageDraft.getTopUnit())
+                .loginIp(WebOptUtils.getRequestAddr(request))
+                .content("永久删除页面：" + pageIds.toJSONString()));
     }
 
     @Operation(summary = "获取页面定义JSON", description = "根据页面ID获取页面定义的JSON内容，自动根据设备类型返回PC端或移动端页面")

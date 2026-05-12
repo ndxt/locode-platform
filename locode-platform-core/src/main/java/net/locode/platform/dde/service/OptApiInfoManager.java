@@ -56,9 +56,9 @@ public interface OptApiInfoManager {
     /**
      * 清空回收站，永久删除应用下的流程
      * @param applicationId 应用ID
-     * @param optApiId API ID
+     * @param optApiIds API ID
      */
-    void deleteFromRecycleBin(String applicationId, String optApiId);
+    void deleteFromRecycleBin(String applicationId, List<String> optApiIds);
 
     /**
      * 发布草稿（将OptApiDraft转换为OptApiInfo）
