@@ -27,6 +27,10 @@ type TurnResult = {
   usage?: unknown
 }
 
+type RunModelTurnOptions = {
+  toolChoice?: unknown
+}
+
 export interface QueryEngineOptions {
   container: RuntimeContainer
   tools: RuntimeTool[]
@@ -85,6 +89,9 @@ export class QueryEngine {
       let assistant: TurnResult
       try {
         assistant = yield* this.runModelTurn()
+        if (this.needsRequiredToolChoiceRetry(assistant)) {
+          assistant = yield* this.runModelTurn({ toolChoice: 'required' })
+        }
       } catch (error) {
         yield runtimeError(errorToMessage(error), this.agentId, error)
         yield finalResult(this.container.sessionId, finalText, true, 'error', usage, [
@@ -111,6 +118,15 @@ export class QueryEngine {
           ? [{ type: 'text', text: assistant.text }, ...assistant.toolCalls]
           : [{ type: 'text', text: assistant.text }],
         agentId: this.agentId,
+      }
+
+      if (assistant.toolCalls.length === 0 && isToolStopReason(assistant.stopReason)) {
+        const message =
+          'Model finished with tool_calls but did not include a parseable tool call payload, even after retrying once with tool_choice=required. Enable MODEL_DEBUG=1 to inspect provider stream chunks, or use a model/provider that supports OpenAI function calling.'
+        yield runtimeError(message, this.agentId)
+        yield finalResult(this.container.sessionId, assistant.text, true, stopReason, usage, [message])
+        await this.persistTranscript()
+        return assistant.text
       }
 
       if (assistant.toolCalls.length === 0) {
@@ -140,7 +156,9 @@ export class QueryEngine {
     return finalText
   }
 
-  private async *runModelTurn(): AsyncGenerator<AgentStreamEvent, TurnResult> {
+  private async *runModelTurn(
+    options: RunModelTurnOptions = {},
+  ): AsyncGenerator<AgentStreamEvent, TurnResult> {
     const tools = this.visibleTools()
     const system = buildSystemPrompt({
       cwd: this.container.cwd,
@@ -164,6 +182,7 @@ export class QueryEngine {
         description: tool.description,
         inputSchema: tool.inputSchema,
       })),
+      toolChoice: options.toolChoice,
       thinking: this.container.thinking,
       signal: this.container.abortController.signal,
       metadata: this.container.metadata,
@@ -364,6 +383,10 @@ export class QueryEngine {
     return this.tools.filter(tool => toolAllowedForAgent(tool.name, definition))
   }
 
+  private needsRequiredToolChoiceRetry(assistant: TurnResult): boolean {
+    return assistant.toolCalls.length === 0 && isToolStopReason(assistant.stopReason)
+  }
+
   private findAgent(name: string): AgentDefinition | undefined {
     return this.container.agents.find(agent => agent.name === name)
   }
@@ -405,7 +428,7 @@ function parseToolCalls(accumulators: Map<string, ToolAccumulator>): RuntimeTool
 }
 
 function toolKey(event: Extract<ModelStreamEvent, { type: 'tool_use_delta' }>): string {
-  return event.toolUseId ?? `index:${event.index ?? 0}`
+  return event.index === undefined ? (event.toolUseId ?? 'index:0') : `index:${event.index}`
 }
 
 function createMessageId(prefix: string): string {
@@ -442,6 +465,10 @@ function runtimeError(message: string, agentId?: string, error?: unknown): Agent
 
 function errorToMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error)
+}
+
+function isToolStopReason(stopReason?: string | null): boolean {
+  return stopReason === 'tool_calls' || stopReason === 'function_call'
 }
 
 function toolAllowedForAgent(toolName: string, definition?: AgentDefinition): boolean {

@@ -13,6 +13,9 @@ export interface OpenAICompatibleModelAdapterOptions {
   model: string
   headers?: Record<string, string>
   timeoutMs?: number
+  debug?: boolean
+  debugRaw?: boolean
+  toolChoice?: unknown
 }
 
 export function createOpenAICompatibleModelAdapter(
@@ -29,6 +32,13 @@ export function createOpenAICompatibleModelAdapter(
           : undefined
 
       try {
+        debug(options, 'request', {
+          url: `${options.baseURL.replace(/\/$/, '')}/chat/completions`,
+          model: request.model ?? options.model,
+          messageCount: request.messages.length,
+          toolCount: request.tools.length,
+          toolChoice: request.toolChoice ?? options.toolChoice ?? 'auto',
+        })
         const response = await fetch(`${options.baseURL.replace(/\/$/, '')}/chat/completions`, {
           method: 'POST',
           headers: {
@@ -41,6 +51,9 @@ export function createOpenAICompatibleModelAdapter(
             stream: true,
             messages: toOpenAIMessages(request.system, request.messages),
             tools: request.tools.map(toOpenAITool),
+            ...(request.tools.length > 0
+              ? { tool_choice: request.toolChoice ?? options.toolChoice ?? 'auto' }
+              : {}),
           }),
           signal: controller.signal,
         })
@@ -63,6 +76,8 @@ export function createOpenAICompatibleModelAdapter(
           }
           const choice = json.choices?.[0]
           const delta = choice?.delta ?? {}
+          const toolCalls = extractToolCalls(json)
+          debug(options, 'chunk', summarizeChunk(json, toolCalls))
           const reasoning = delta.reasoning_content ?? delta.reasoning ?? delta.thinking
           if (typeof reasoning === 'string' && shouldEmitThinking(request.thinking)) {
             yield { type: 'thinking_delta', text: reasoning, raw: json }
@@ -70,13 +85,13 @@ export function createOpenAICompatibleModelAdapter(
           if (typeof delta.content === 'string') {
             yield { type: 'text_delta', text: delta.content, raw: json }
           }
-          for (const toolCall of delta.tool_calls ?? []) {
+          for (const toolCall of toolCalls) {
             yield {
               type: 'tool_use_delta',
               index: toolCall.index,
               toolUseId: toolCall.id,
-              name: toolCall.function?.name,
-              inputDelta: toolCall.function?.arguments ?? '',
+              name: toolCall.name,
+              inputDelta: toolCall.inputDelta,
               raw: json,
             }
           }
@@ -99,8 +114,109 @@ export function createOpenAICompatibleModelAdapter(
   }
 }
 
+type NormalizedToolCall = {
+  index?: number
+  id?: string
+  name?: string
+  inputDelta?: string
+}
+
+function debug(
+  options: OpenAICompatibleModelAdapterOptions,
+  label: string,
+  payload: Record<string, unknown>,
+): void {
+  if (!options.debug && !options.debugRaw) return
+  const value = options.debugRaw ? payload : redactDebugPayload(payload)
+  console.error(`[model:${label}] ${JSON.stringify(value)}`)
+}
+
+function summarizeChunk(
+  json: any,
+  toolCalls = extractToolCalls(json),
+): Record<string, unknown> {
+  const choice = json.choices?.[0]
+  const delta = choice?.delta ?? {}
+  return {
+    id: json.id,
+    finishReason: choice?.finish_reason,
+    hasContent: typeof delta.content === 'string' && delta.content.length > 0,
+    contentLength: typeof delta.content === 'string' ? delta.content.length : 0,
+    hasReasoning:
+      typeof delta.reasoning_content === 'string' ||
+      typeof delta.reasoning === 'string' ||
+      typeof delta.thinking === 'string',
+    hasMessageToolCalls: Array.isArray(choice?.message?.tool_calls),
+    hasLegacyFunctionCall: Boolean(delta.function_call ?? choice?.message?.function_call),
+    toolCallCount: toolCalls.length,
+    toolCallNames: toolCalls.map(toolCall => toolCall.name).filter(Boolean),
+    raw: json,
+  }
+}
+
+function redactDebugPayload(payload: Record<string, unknown>): Record<string, unknown> {
+  const { raw: _raw, ...rest } = payload
+  return rest
+}
+
 function shouldEmitThinking(options?: ThinkingRuntimeOptions): boolean {
   return options?.mode === 'provider-blocks'
+}
+
+function extractToolCalls(json: any): NormalizedToolCall[] {
+  const choice = json.choices?.[0]
+  const delta = choice?.delta ?? {}
+  const message = choice?.message ?? {}
+  const out: NormalizedToolCall[] = []
+
+  for (const toolCall of arrays(delta.tool_calls, message.tool_calls, json.tool_calls).flat()) {
+    const normalized = normalizeToolCall(toolCall, out.length)
+    if (normalized) out.push(normalized)
+  }
+
+  const legacyFunctionCall = delta.function_call ?? message.function_call ?? json.function_call
+  if (legacyFunctionCall) {
+    const normalized = normalizeFunctionCall(legacyFunctionCall, out.length)
+    if (normalized) out.push(normalized)
+  }
+
+  return out
+}
+
+function arrays(...values: unknown[]): unknown[][] {
+  return values.filter(Array.isArray) as unknown[][]
+}
+
+function normalizeToolCall(value: any, indexFallback: number): NormalizedToolCall | undefined {
+  if (!value || typeof value !== 'object') return undefined
+  const fn = value.function && typeof value.function === 'object' ? value.function : value
+  const input = fn.arguments ?? value.arguments ?? value.input ?? value.parameters ?? ''
+  return {
+    index: typeof value.index === 'number' ? value.index : indexFallback,
+    id: stringValue(value.id ?? value.call_id ?? value.tool_call_id),
+    name: stringValue(fn.name ?? value.name),
+    inputDelta: serializeToolInput(input),
+  }
+}
+
+function normalizeFunctionCall(value: any, index: number): NormalizedToolCall | undefined {
+  if (!value || typeof value !== 'object') return undefined
+  return {
+    index,
+    id: stringValue(value.id ?? value.call_id ?? value.tool_call_id),
+    name: stringValue(value.name),
+    inputDelta: serializeToolInput(value.arguments ?? value.input ?? value.parameters ?? ''),
+  }
+}
+
+function serializeToolInput(input: unknown): string {
+  if (typeof input === 'string') return input
+  if (input === undefined || input === null) return ''
+  return JSON.stringify(input)
+}
+
+function stringValue(value: unknown): string | undefined {
+  return typeof value === 'string' && value.length > 0 ? value : undefined
 }
 
 function toOpenAITool(tool: RuntimeToolSchema): unknown {

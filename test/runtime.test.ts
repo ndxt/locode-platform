@@ -26,7 +26,12 @@ describe('ClaudeCodeAgentRuntime', () => {
             index: 0,
             toolUseId: 'tool_read',
             name: 'Read',
-            inputDelta: '{"file_path":"note.txt","offset":2,"limit":1}',
+            inputDelta: '{"file_',
+          },
+          {
+            type: 'tool_use_delta',
+            index: 0,
+            inputDelta: 'path":"note.txt","offset":2,"limit":1}',
           },
           { type: 'message_stop', stopReason: 'tool_calls' },
         ])
@@ -144,6 +149,58 @@ describe('ClaudeCodeAgentRuntime', () => {
       expect(events.some(event => event.type === 'permission_request' && event.toolName === 'Write')).toBe(true)
       expect(events.some(event => event.type === 'file_write_applied')).toBe(true)
       await expect(readFile(path.join(workspace.cwd, 'created.txt'), 'utf8')).resolves.toBe('hello')
+    } finally {
+      await workspace.cleanup()
+    }
+  })
+
+  it('retries once with required tool_choice when provider returns empty tool_calls stop', async () => {
+    const workspace = await createTempWorkspace({ 'note.txt': 'fallback\n' })
+    try {
+      const model = new ScriptedModel(async request => {
+        if (request.messages.some(message => message.role === 'tool')) {
+          return streamEvents([
+            { type: 'message_start', messageId: 'final' },
+            { type: 'text_delta', text: 'done' },
+            { type: 'message_stop', stopReason: 'stop' },
+          ])
+        }
+        if (request.toolChoice === 'required') {
+          return streamEvents([
+            { type: 'message_start', messageId: 'required_tool' },
+            {
+              type: 'tool_use_delta',
+              index: 0,
+              toolUseId: 'tool_required_read',
+              name: 'Read',
+              inputDelta: '{"file_path":"note.txt"}',
+            },
+            { type: 'message_stop', stopReason: 'tool_calls' },
+          ])
+        }
+        return streamEvents([
+          { type: 'message_start', messageId: 'empty_tool_stop' },
+          { type: 'text_delta', text: 'I will inspect files.' },
+          { type: 'message_stop', stopReason: 'tool_calls' },
+        ])
+      })
+      const runtime = await createClaudeCodeAgentRuntime({
+        adapters: {
+          model,
+          workspace: createNodeWorkspaceAdapter(workspace.cwd),
+          permissions: autoPermission(),
+        },
+      })
+      const session = await runtime.createSession({ cwd: workspace.cwd })
+      const events = await collect(session.send('inspect'))
+
+      expect(model.requests.map(request => request.toolChoice)).toEqual([
+        undefined,
+        'required',
+        undefined,
+      ])
+      expect(events.some(event => event.type === 'tool_use_start' && event.toolName === 'Read')).toBe(true)
+      expect(events.at(-1)).toMatchObject({ type: 'result', text: 'done', isError: false })
     } finally {
       await workspace.cleanup()
     }

@@ -23,6 +23,7 @@ export interface ModelRequest {
   system: string
   messages: RuntimeMessage[]
   tools: RuntimeToolSchema[]
+  toolChoice?: unknown
   thinking?: ThinkingRuntimeOptions
   signal?: AbortSignal
   metadata?: Record<string, unknown>

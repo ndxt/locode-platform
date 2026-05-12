@@ -75,15 +75,21 @@ CENTIT_BLOCK_MODEL=qwq
 CENTIT_MODELS=qwq
 
 AGENT_CWD=C:\path\to\workspace
+
+# Optional diagnostics. Prints provider stream summaries to stderr.
+# MODEL_DEBUG=1
+# MODEL_DEBUG_RAW=1
 ```
 
 Then run:
 
 ```powershell
-npm run example:basic
+pnpm run example:basic -- --cwd C:\path\to\workspace
 ```
 
 The selected provider is resolved from `AI_PROVIDER`. For `AI_PROVIDER=centit`, the demo reads `CENTIT_BASE_URL`, `CENTIT_API_KEY`, and model values from `CENTIT_BLOCK_MODEL`, `CENTIT_PLANNER_MODEL`, `CENTIT_MODEL`, or the first item in `CENTIT_MODELS`, in that order. Existing shell environment variables take precedence over `.env.local`.
+
+The directory where you run the example is only the runtime package directory. The agent reads and writes files under the workspace selected by `--cwd`; if `--cwd` is omitted, it falls back to `AGENT_CWD`, then to `./agent-workspace`. The default `agent-workspace/` directory is gitignored.
 
 The old `OPENAI_*` variables still work as a fallback:
 
@@ -92,12 +98,14 @@ $env:OPENAI_BASE_URL="https://api.openai.com/v1"
 $env:OPENAI_API_KEY="sk-..."
 $env:OPENAI_MODEL="your-model"
 $env:AGENT_CWD="C:\path\to\workspace"
-npm run example:basic
+pnpm run example:basic
 ```
 
 `OPENAI_BASE_URL` defaults to `https://api.openai.com/v1`. A provider-specific model or `OPENAI_MODEL` is required. API keys may be omitted for local providers that do not require auth.
 
 During `Edit` and `Write`, the CLI prints the structured patch preview and prompts for approval. This mirrors the intended host integration: render `permission_request.preview`, then call `session.resolvePermission(...)`.
+
+If the assistant says it will inspect files but no `[tool]` line appears, the provider did not return OpenAI `tool_calls`. Set `MODEL_DEBUG=1` in `.env.local` and rerun the example; the debug output prints `toolCallCount` and `finishReason` for each streamed chunk. A real agent loop requires a model/provider combination that supports Chat Completions function calling.
 
 ## Stream Events For Chat UI
 

@@ -74,6 +74,9 @@ describe('OpenAI-compatible model adapter', () => {
       'https://example.test/v1/chat/completions',
       expect.objectContaining({ method: 'POST' }),
     )
+    expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toMatchObject({
+      tool_choice: 'auto',
+    })
     expect(events.some(event => event.type === 'thinking_delta' && event.text === 'thinking ')).toBe(true)
     expect(events.some(event => event.type === 'text_delta' && event.text === 'hello ')).toBe(true)
     expect(events.filter(event => event.type === 'tool_use_delta')).toHaveLength(2)

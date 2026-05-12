@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises'
+import { mkdir, readFile } from 'node:fs/promises'
 import path from 'node:path'
 import process from 'node:process'
 
@@ -7,12 +7,20 @@ export interface ExampleProviderConfig {
   baseURL: string
   apiKey?: string
   model: string
+  runtimeCwd: string
   cwd: string
   envFile?: string
+  debugModelStream: boolean
+  debugModelStreamRaw: boolean
 }
 
 export async function loadExampleProviderConfig(): Promise<ExampleProviderConfig> {
-  const envFile = await loadEnvLocal()
+  const args = parseArgs(process.argv.slice(2))
+  if (args.help) {
+    printHelp()
+    process.exit(0)
+  }
+  const envFile = await loadEnvLocal(args.envFile)
   const provider = env('AI_PROVIDER', 'openai').trim()
   const configuredProviders = parseCsv(process.env.AI_PROVIDERS)
   if (configuredProviders.length > 0 && !configuredProviders.includes(provider)) {
@@ -47,18 +55,31 @@ export async function loadExampleProviderConfig(): Promise<ExampleProviderConfig
     )
   }
 
+  const runtimeCwd = process.cwd()
+  const cwd = path.resolve(envFromArgs(args.cwd, 'AGENT_CWD', path.join(runtimeCwd, 'agent-workspace')))
+  await mkdir(cwd, { recursive: true })
+
   return {
     provider,
     baseURL,
     apiKey,
     model,
-    cwd: env('AGENT_CWD', process.cwd()),
+    runtimeCwd,
+    cwd,
     envFile,
+    debugModelStream: booleanEnv('MODEL_DEBUG') || booleanEnv('DEBUG_MODEL_STREAM'),
+    debugModelStreamRaw: booleanEnv('MODEL_DEBUG_RAW') || booleanEnv('DEBUG_MODEL_STREAM_RAW'),
   }
 }
 
-async function loadEnvLocal(): Promise<string | undefined> {
-  const envFile = path.resolve(process.cwd(), env('ENV_FILE', '.env.local'))
+interface ExampleArgs {
+  cwd?: string
+  envFile?: string
+  help?: boolean
+}
+
+async function loadEnvLocal(envFileArg?: string): Promise<string | undefined> {
+  const envFile = path.resolve(process.cwd(), envFileArg ?? env('ENV_FILE', '.env.local'))
   let content: string
   try {
     content = await readFile(envFile, 'utf8')
@@ -69,6 +90,65 @@ async function loadEnvLocal(): Promise<string | undefined> {
     if (process.env[key] === undefined) process.env[key] = value
   }
   return envFile
+}
+
+function parseArgs(args: string[]): ExampleArgs {
+  const parsed: ExampleArgs = {}
+  for (let index = 0; index < args.length; index++) {
+    const arg = args[index]
+    if (arg === '--help' || arg === '-h') {
+      parsed.help = true
+      continue
+    }
+    if (arg === '--cwd' || arg === '--workspace') {
+      parsed.cwd = requireValue(args, ++index, arg)
+      continue
+    }
+    if (arg.startsWith('--cwd=')) {
+      parsed.cwd = arg.slice('--cwd='.length)
+      continue
+    }
+    if (arg.startsWith('--workspace=')) {
+      parsed.cwd = arg.slice('--workspace='.length)
+      continue
+    }
+    if (arg === '--env-file') {
+      parsed.envFile = requireValue(args, ++index, arg)
+      continue
+    }
+    if (arg.startsWith('--env-file=')) {
+      parsed.envFile = arg.slice('--env-file='.length)
+      continue
+    }
+    throw new Error(`Unknown argument: ${arg}`)
+  }
+  return parsed
+}
+
+function requireValue(args: string[], index: number, flag: string): string {
+  const value = args[index]
+  if (!value || value.startsWith('--')) throw new Error(`Missing value for ${flag}`)
+  return value
+}
+
+function printHelp(): void {
+  console.log(`Usage: pnpm run example:basic -- [options]
+
+Options:
+  --cwd <path>          Workspace directory the agent can read/write.
+  --workspace <path>    Alias for --cwd.
+  --env-file <path>     Env file to load. Defaults to .env.local.
+  -h, --help            Show this help.
+
+Environment:
+  AGENT_CWD             Workspace directory fallback when --cwd is omitted.
+                        Defaults to ./agent-workspace.
+  AI_PROVIDER           Provider key, for example centit.
+  <PROVIDER>_BASE_URL   OpenAI-compatible base URL.
+  <PROVIDER>_API_KEY    Provider API key.
+  <PROVIDER>_BLOCK_MODEL or <PROVIDER>_MODELS
+                        Model selection.
+`)
 }
 
 function parseEnv(content: string): Array<[string, string]> {
@@ -124,9 +204,18 @@ function env(name: string, fallback: string): string {
   return optionalEnv(name) ?? fallback
 }
 
+function envFromArgs(value: string | undefined, name: string, fallback: string): string {
+  return value ?? env(name, fallback)
+}
+
 function optionalEnv(name: string): string | undefined {
   const value = process.env[name]
   return value && value.length > 0 ? value : undefined
+}
+
+function booleanEnv(name: string): boolean {
+  const value = optionalEnv(name)?.toLowerCase()
+  return value === '1' || value === 'true' || value === 'yes' || value === 'on'
 }
 
 function parseCsv(value: string | undefined): string[] {

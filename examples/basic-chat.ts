@@ -23,7 +23,7 @@ try {
   console.error('  CENTIT_BASE_URL=https://cloud.centit.com/locode/api/llvm')
   console.error('  CENTIT_API_KEY=replace-me')
   console.error('  CENTIT_BLOCK_MODEL=qwq')
-  console.error('  npm run example:basic')
+  console.error('  pnpm run example:basic -- --cwd C:\\path\\to\\workspace')
   process.exit(1)
 }
 
@@ -48,6 +48,8 @@ const runtime = await createClaudeCodeAgentRuntime({
       baseURL: providerConfig.baseURL,
       apiKey: providerConfig.apiKey,
       model: providerConfig.model,
+      debug: providerConfig.debugModelStream,
+      debugRaw: providerConfig.debugModelStreamRaw,
     }),
     workspace: createNodeWorkspaceAdapter(providerConfig.cwd),
     permissions: permissionAdapter,
@@ -70,13 +72,21 @@ console.log('Claude Code Agent Runtime basic chat')
 if (providerConfig.envFile) console.log(`env: ${providerConfig.envFile}`)
 console.log(`provider: ${providerConfig.provider}`)
 console.log(`baseURL: ${providerConfig.baseURL}`)
-console.log(`cwd: ${providerConfig.cwd}`)
+console.log(`runtime dir: ${providerConfig.runtimeCwd}`)
+console.log(`workspace cwd: ${providerConfig.cwd}`)
 console.log(`model: ${providerConfig.model}`)
+if (providerConfig.debugModelStream) console.log('model debug: enabled')
 console.log('Type /exit to quit.\n')
 
 try {
   while (true) {
-    const input = (await rl.question('you> ')).trim()
+    let input: string
+    try {
+      input = (await rl.question('you> ')).trim()
+    } catch (error) {
+      if (isClosedReadlineError(error)) break
+      throw error
+    }
     if (!input) continue
     if (input === '/exit' || input === '/quit') break
 
@@ -164,6 +174,7 @@ async function renderEvent(
       return false
     case 'result':
       if (event.isError) console.error(`${indent}[result:error] ${event.text}`)
+      else console.log(`${indent}[done] stopReason=${event.stopReason ?? 'unknown'}`)
       return false
     case 'tool_progress':
     case 'tool_preview':
@@ -204,4 +215,8 @@ function formatPreview(preview: unknown, indent: string): string {
 
 function assertNever(value: never): never {
   throw new Error(`Unhandled event: ${JSON.stringify(value)}`)
+}
+
+function isClosedReadlineError(error: unknown): boolean {
+  return error instanceof Error && 'code' in error && error.code === 'ERR_USE_AFTER_CLOSE'
 }
