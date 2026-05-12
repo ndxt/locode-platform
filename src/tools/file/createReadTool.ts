@@ -27,18 +27,19 @@ export function createReadTool(): RuntimeTool {
     async *execute(input, context) {
       const parsed = input as ReadInput
       if (!parsed.file_path) return toolError('Read failed: file_path is required.')
-      const fullPath = await context.container.adapters.workspace.resolvePath(
+      const fullPath = await context.services.workspace.resolvePath(
         parsed.file_path,
-        context.container.cwd,
+        context.services.currentDirectory,
       )
-      const range = await context.container.adapters.workspace.readTextRange(fullPath, {
+      const range = await context.services.workspace.readTextRange(fullPath, {
         offsetLine: parsed.offset ?? 1,
         limitLines: parsed.limit,
-        signal: context.container.abortController.signal,
+        signal: context.services.abortSignal,
       })
-      context.container.fileState.set(fullPath, {
+      context.services.fileState.set(fullPath, {
         content: range.content,
         timestamp: range.mtimeMs,
+        version: range.version,
         offset: range.startLine,
         limit: parsed.limit,
       })

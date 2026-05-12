@@ -8,9 +8,12 @@ import type {
   ResolvedPlanModeRuntimeOptions,
   WebFetchRuntimeOptions,
 } from './types.js'
-import type { RuntimeAttachmentStore } from './attachments.js'
-import type { RuntimeMemoryLoader } from './memory.js'
-import type { RuntimeWebFetchClient } from './webFetch.js'
+import type {
+  RuntimeAttachmentService,
+  RuntimeMemoryService,
+  RuntimeWebFetchService,
+} from './services.js'
+import type { RuntimeTool } from '../tools/types.js'
 import { FileStateCache } from './fileState.js'
 import { PermissionChannel } from './permissionChannel.js'
 import { RuntimeAppStateStore } from './RuntimeAppState.js'
@@ -19,6 +22,7 @@ import { RuntimeEventBus } from './RuntimeEventBus.js'
 export interface RuntimeContainer {
   sessionId: string
   cwd: string
+  currentDirectory: string
   model?: string
   maxTurns: number
   adapters: RuntimeAdapters
@@ -30,13 +34,14 @@ export interface RuntimeContainer {
   thinking?: ThinkingRuntimeOptions
   context?: ContextRuntimeOptions
   attachments?: AttachmentRuntimeOptions
-  attachmentStore?: RuntimeAttachmentStore
+  attachmentStore?: RuntimeAttachmentService
   memory?: MemoryRuntimeOptions
-  memoryLoader?: RuntimeMemoryLoader
+  memoryLoader?: RuntimeMemoryService
   webFetch?: WebFetchRuntimeOptions
-  webFetchClient?: RuntimeWebFetchClient
+  webFetchClient?: RuntimeWebFetchService
   planMode: ResolvedPlanModeRuntimeOptions
   agents: AgentDefinition[]
   skills: SkillDefinition[]
+  createToolsForSession: (container: RuntimeContainer) => RuntimeTool[]
   metadata?: Record<string, unknown>
 }

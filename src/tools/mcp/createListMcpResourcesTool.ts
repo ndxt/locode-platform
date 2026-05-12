@@ -13,7 +13,7 @@ export function createListMcpResourcesTool(): RuntimeTool {
       additionalProperties: false,
     },
     async *execute(input, context) {
-      const adapter = context.container.adapters.mcp
+      const adapter = context.services.mcp
       if (!adapter) return toolError('MCP adapter is not configured.')
       const parsed = input as { server?: string }
       const resources = await adapter.listResources({ server: parsed.server })

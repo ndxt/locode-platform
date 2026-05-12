@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { randomUUID } from '../../runtime/ids.js'
 import { enterPlanModeState } from '../../runtime/planMode.js'
 import type { RuntimeTool } from '../types.js'
 import { toolError, toolResult } from '../types.js'
@@ -15,21 +15,21 @@ export function createEnterPlanModeTool(): RuntimeTool {
       additionalProperties: false,
     },
     async *execute(_input, context) {
-      if (!context.container.planMode.enabled) {
+      if (!context.services.planMode.enabled) {
         return toolError('Plan mode is not enabled for this session.')
       }
       if (context.agentId) {
         return toolError('EnterPlanMode cannot be used inside a sub-agent.')
       }
-      const currentMode = context.container.appState.get().permissionMode
+      const currentMode = context.services.appState.get().permissionMode
       if (currentMode === 'plan') {
         return toolResult(
-          `Already in plan mode. Write or update the plan file at ${context.container.planMode.planFilePath}, then call ExitPlanMode when ready.`,
-          { planFilePath: context.container.planMode.planFilePath },
+          `Already in plan mode. Write or update the plan file at ${context.services.planMode.planFilePath}, then call ExitPlanMode when ready.`,
+          { planFilePath: context.services.planMode.planFilePath },
         )
       }
 
-      const decision = yield* context.container.permissionChannel.request({
+      const decision = yield* context.services.permissionChannel.request({
         requestId: randomUUID(),
         toolUseId: context.toolUseId,
         toolName: 'EnterPlanMode',
@@ -41,15 +41,15 @@ export function createEnterPlanModeTool(): RuntimeTool {
         return toolError(decision.message ?? 'User rejected entering plan mode.')
       }
 
-      context.container.appState.set(enterPlanModeState)
+      context.services.appState.set(enterPlanModeState)
 
       return toolResult(
         [
           'Entered plan mode.',
-          `Plan file: ${context.container.planMode.planFilePath}`,
+          `Plan file: ${context.services.planMode.planFilePath}`,
           'Explore the codebase with read-only tools, write the plan file, then call ExitPlanMode for approval.',
         ].join('\n'),
-        { planFilePath: context.container.planMode.planFilePath },
+        { planFilePath: context.services.planMode.planFilePath },
       )
     },
   }

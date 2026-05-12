@@ -1,4 +1,4 @@
-import { formatWebFetchResult } from '../../runtime/webFetch.js'
+import { formatWebFetchResult } from '../../runtime/webFetchFormat.js'
 import type { RuntimeTool } from '../types.js'
 import { toolError, toolResult } from '../types.js'
 
@@ -28,9 +28,9 @@ export function createWebFetchTool(): RuntimeTool {
       const parsed = input as WebFetchInput
       if (!parsed.url) return toolError('WebFetch failed: url is required.')
       if (!parsed.prompt) return toolError('WebFetch failed: prompt is required.')
-      if (!context.container.webFetch?.enabled) return toolError('WebFetch is not enabled.')
+      if (!context.services.webFetch?.enabled) return toolError('WebFetch is not enabled.')
 
-      const client = context.container.webFetchClient
+      const client = context.services.webFetchClient
       if (!client) return toolError('WebFetch client is not configured.')
       try {
         const fetched = await client.fetch(parsed.url)
@@ -41,7 +41,7 @@ export function createWebFetchTool(): RuntimeTool {
         const processed = await client.applyPrompt(
           parsed.prompt,
           fetched.markdown,
-          context.container.abortController.signal,
+          context.services.abortSignal,
         )
         const result = formatWebFetchResult(fetched, parsed.prompt, processed)
         return toolResult(result, {

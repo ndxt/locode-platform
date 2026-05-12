@@ -25,7 +25,7 @@ export function createTodoWriteTool(): RuntimeTool {
     },
     async *execute(input, context) {
       const parsed = input as { todos?: Array<{ content: string; status: string }> }
-      context.container.appState.set(prev => ({
+      context.services.appState.set(prev => ({
         ...prev,
         todos: parsed.todos ?? [],
       }))

@@ -33,12 +33,12 @@ export function createToolPool(container: RuntimeContainer): RuntimeTool[] {
   if (container.planMode.enabled) {
     tools.push(createEnterPlanModeTool(), createExitPlanModeTool())
   }
-  if (container.attachments?.enabled) {
+  if (container.attachments?.enabled && container.attachmentStore) {
     tools.push(createListAttachmentsTool(), createReadAttachmentTool(), createSearchAttachmentsTool())
   }
   if (container.adapters.skills) tools.push(createSkillTool())
   if (container.adapters.mcp) tools.push(createListMcpResourcesTool(), createReadMcpResourceTool())
   if (container.adapters.lsp) tools.push(createLspTool())
-  if (container.webFetch?.enabled) tools.push(createWebFetchTool())
+  if (container.webFetch?.enabled && container.webFetchClient) tools.push(createWebFetchTool())
   return tools
 }

@@ -22,13 +22,13 @@ export function createLspTool(): RuntimeTool {
       additionalProperties: false,
     },
     async *execute(input, context) {
-      const adapter = context.container.adapters.lsp
+      const adapter = context.services.lsp
       if (!adapter) return toolError('LSP adapter is not configured.')
       const parsed = input as LspInput
       const filePath = parsed.file_path
-        ? await context.container.adapters.workspace.resolvePath(
+        ? await context.services.workspace.resolvePath(
             parsed.file_path,
-            context.container.cwd,
+            context.services.currentDirectory,
           )
         : undefined
 

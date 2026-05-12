@@ -21,10 +21,10 @@ export function createGlobTool(): RuntimeTool {
       const parsed = input as { pattern?: string; path?: string; limit?: number }
       if (!parsed.pattern) return toolError('Glob failed: pattern is required.')
       const limit = normalizeLimit(parsed.limit)
-      const matches = await context.container.adapters.workspace.glob(parsed.pattern, {
-        cwd: parsed.path ?? context.container.cwd,
+      const matches = await context.services.workspace.glob(parsed.pattern, {
+        cwd: parsed.path ?? context.services.currentDirectory,
         maxResults: limit,
-        signal: context.container.abortController.signal,
+        signal: context.services.abortSignal,
       })
       const text = matches.join('\n') || 'No files found.'
       const suffix =

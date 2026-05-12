@@ -17,6 +17,7 @@ import type {
   GrepMatch,
   WorkspaceAdapter,
   WorkspaceTextFile,
+  WorkspaceTextEncoding,
   WorkspaceTextRange,
 } from './types.js'
 
@@ -60,7 +61,7 @@ export function createNodeWorkspaceAdapter(
     try {
       const bytes = await readFile(resolved)
       const s = await fsStat(resolved)
-      const encoding: BufferEncoding =
+      const encoding: WorkspaceTextEncoding =
         bytes.length >= 2 && bytes[0] === 0xff && bytes[1] === 0xfe ? 'utf16le' : 'utf8'
       const raw = bytes.toString(encoding)
       const lineEndings = raw.includes('\r\n') ? 'CRLF' : 'LF'
@@ -107,6 +108,9 @@ export function createNodeWorkspaceAdapter(
   return {
     cwd: () => root,
     resolvePath,
+    isSamePath(a, b) {
+      return path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase()
+    },
     async stat(input: string): Promise<FileStat> {
       const resolved = await resolvePath(input)
       try {
@@ -161,7 +165,15 @@ export function createNodeWorkspaceAdapter(
           throw new Error('File has changed since it was read.')
         }
         if (
+          options.expectedVersion &&
+          existing.version &&
+          options.expectedVersion !== existing.version
+        ) {
+          throw new Error('File has changed since it was read.')
+        }
+        if (
           options.expectedMtimeMs !== undefined &&
+          existing.mtimeMs !== undefined &&
           existing.mtimeMs > options.expectedMtimeMs &&
           !options.expectedContentHash
         ) {

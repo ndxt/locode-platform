@@ -1,7 +1,7 @@
-import { randomUUID } from 'node:crypto'
 import type { PermissionDecision } from '../../protocol/permissions.js'
 import type { FileEdit } from '../../protocol/tools.js'
 import { isPlanFilePath, isPlanModeActive } from '../../runtime/planMode.js'
+import { randomUUID } from '../../runtime/ids.js'
 import type { RuntimeTool } from '../types.js'
 import { toolError, toolResult } from '../types.js'
 import {
@@ -40,22 +40,22 @@ export function createEditTool(): RuntimeTool {
       if (parsed.old_string === parsed.new_string) {
         return toolError('No changes to make: old_string and new_string are exactly the same.')
       }
-      const workspace = context.container.adapters.workspace
-      const fullPath = await workspace.resolvePath(parsed.file_path, context.container.cwd)
-      const isPlanFileEdit = isPlanModeActive(context.container) && isPlanFilePath(context.container, fullPath)
-      if (isPlanModeActive(context.container) && !isPlanFileEdit) {
+      const workspace = context.services.workspace
+      const fullPath = await workspace.resolvePath(parsed.file_path, context.services.currentDirectory)
+      const isPlanFileEdit = isPlanModeActive(context.services) && isPlanFilePath(context.services, fullPath)
+      if (isPlanModeActive(context.services) && !isPlanFileEdit) {
         return toolError(
-          `Plan mode is active. Edit is only allowed for the plan file: ${context.container.planMode.planFilePath}`,
+          `Plan mode is active. Edit is only allowed for the plan file: ${context.services.planMode.planFilePath}`,
         )
       }
-      const priorRead = context.container.fileState.get(fullPath)
+      const priorRead = context.services.fileState.get(fullPath)
       if (!priorRead || priorRead.isPartialView) {
         return toolError('File has not been read yet. Read it first before writing to it.')
       }
 
       const current = await workspace.readTextWithMetadata(fullPath)
       if (!current.exists) return toolError('File does not exist.')
-      if (current.mtimeMs > priorRead.timestamp && current.contentHash !== priorRead.contentHash) {
+      if (fileChangedSinceRead(current, priorRead)) {
         return toolError('File has been modified since read. Read it again before editing.')
       }
       const actualOldString = findActualString(current.content, parsed.old_string)
@@ -87,7 +87,7 @@ export function createEditTool(): RuntimeTool {
       if (isPlanFileEdit) {
         decision = { behavior: 'allow' }
       } else {
-        decision = yield* context.container.permissionChannel.request({
+        decision = yield* context.services.permissionChannel.request({
           requestId: randomUUID(),
           toolUseId: context.toolUseId,
           toolName: 'Edit',
@@ -108,9 +108,7 @@ export function createEditTool(): RuntimeTool {
       })
       const beforeCommit = await workspace.readTextWithMetadata(fullPath)
       if (
-        beforeCommit.exists &&
-        beforeCommit.mtimeMs > current.mtimeMs &&
-        beforeCommit.contentHash !== current.contentHash
+        fileChangedSinceCommit(beforeCommit, current)
       ) {
         return toolError('File changed while waiting for permission. Read it again before editing.')
       }
@@ -119,12 +117,14 @@ export function createEditTool(): RuntimeTool {
         lineEndings: beforeCommit.lineEndings,
         expectedMtimeMs: beforeCommit.mtimeMs,
         expectedContentHash: beforeCommit.contentHash,
+        expectedVersion: beforeCommit.version,
         createDirs: true,
       })
-      context.container.fileState.set(fullPath, {
+      context.services.fileState.set(fullPath, {
         content: commit.content,
         timestamp: result.mtimeMs,
         contentHash: result.contentHash,
+        version: result.version,
       })
       yield {
         type: 'file_edit_applied',
@@ -140,6 +140,33 @@ export function createEditTool(): RuntimeTool {
       })
     },
   }
+}
+
+function fileChangedSinceRead(
+  current: { mtimeMs?: number; contentHash?: string; version?: string },
+  priorRead: { timestamp?: number; contentHash?: string; version?: string },
+): boolean {
+  if (current.version && priorRead.version) return current.version !== priorRead.version
+  if (current.contentHash && priorRead.contentHash) return current.contentHash !== priorRead.contentHash
+  return (
+    current.mtimeMs !== undefined &&
+    priorRead.timestamp !== undefined &&
+    current.mtimeMs > priorRead.timestamp
+  )
+}
+
+function fileChangedSinceCommit(
+  beforeCommit: { exists: boolean; mtimeMs?: number; contentHash?: string; version?: string },
+  current: { mtimeMs?: number; contentHash?: string; version?: string },
+): boolean {
+  if (!beforeCommit.exists) return false
+  if (current.version && beforeCommit.version) return beforeCommit.version !== current.version
+  if (current.contentHash && beforeCommit.contentHash) return beforeCommit.contentHash !== current.contentHash
+  return (
+    current.mtimeMs !== undefined &&
+    beforeCommit.mtimeMs !== undefined &&
+    beforeCommit.mtimeMs > current.mtimeMs
+  )
 }
 
 async function resolveEditedContent(

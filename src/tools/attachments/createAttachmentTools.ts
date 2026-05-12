@@ -22,7 +22,7 @@ export function createListAttachmentsTool(): RuntimeTool {
       additionalProperties: false,
     },
     async *execute(_input, context) {
-      const store = context.container.attachmentStore
+      const store = context.services.attachmentStore
       if (!store) return toolError('Attachments are not enabled.')
       const records = await store.list()
       if (records.length === 0) return toolResult('No attachments are available.')
@@ -60,7 +60,7 @@ export function createReadAttachmentTool(): RuntimeTool {
       additionalProperties: false,
     },
     async *execute(input, context) {
-      const store = context.container.attachmentStore
+      const store = context.services.attachmentStore
       if (!store) return toolError('Attachments are not enabled.')
       const parsed = input as ReadAttachmentInput
       if (!parsed.id) return toolError('ReadAttachment failed: id is required.')
@@ -105,7 +105,7 @@ export function createSearchAttachmentsTool(): RuntimeTool {
       additionalProperties: false,
     },
     async *execute(input, context) {
-      const store = context.container.attachmentStore
+      const store = context.services.attachmentStore
       if (!store) return toolError('Attachments are not enabled.')
       const parsed = input as SearchAttachmentsInput
       if (!parsed.query) return toolError('SearchAttachments failed: query is required.')

@@ -15,7 +15,7 @@ export function createReadMcpResourceTool(): RuntimeTool {
       additionalProperties: false,
     },
     async *execute(input, context) {
-      const adapter = context.container.adapters.mcp
+      const adapter = context.services.mcp
       if (!adapter) return toolError('MCP adapter is not configured.')
       const parsed = input as { uri?: string; server?: string }
       if (!parsed.uri) return toolError('ReadMcpResource failed: uri is required.')

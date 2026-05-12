@@ -18,7 +18,7 @@ export function createSkillTool(): RuntimeTool {
       const parsed = input as { name?: string; skill?: string; arguments?: string }
       const name = parsed.name ?? parsed.skill
       if (!name) return toolError('Skill failed: name is required.')
-      const provider = context.container.adapters.skills
+      const provider = context.services.skillsProvider
       if (!provider) return toolError('No SkillProvider configured.')
       yield {
         type: 'skill_start',
@@ -27,9 +27,9 @@ export function createSkillTool(): RuntimeTool {
         agentId: context.agentId,
       }
       const skill = await provider.loadSkill(name, {
-        cwd: context.container.cwd,
+        cwd: context.services.currentDirectory,
         args: parsed.arguments,
-        workspace: context.container.adapters.workspace,
+        workspace: context.services.workspace,
       })
       if (!skill) {
         yield {

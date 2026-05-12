@@ -62,8 +62,9 @@ export interface FileStat {
   isFile: boolean
   isDirectory: boolean
   size: number
-  mtimeMs: number
+  mtimeMs?: number
   mode?: number
+  version?: string
 }
 
 export interface WorkspaceTextRange {
@@ -73,18 +74,22 @@ export interface WorkspaceTextRange {
   totalLines: number
   totalBytes: number
   readBytes: number
-  mtimeMs: number
+  mtimeMs?: number
+  version?: string
   truncated?: boolean
 }
+
+export type WorkspaceTextEncoding = 'utf8' | 'utf16le'
 
 export interface WorkspaceTextFile {
   exists: boolean
   content: string
-  encoding: BufferEncoding
+  encoding: WorkspaceTextEncoding
   lineEndings: 'LF' | 'CRLF'
-  mtimeMs: number
+  mtimeMs?: number
   mode?: number
   contentHash?: string
+  version?: string
 }
 
 export interface DirEntry {
@@ -103,6 +108,7 @@ export interface GrepMatch {
 export interface WorkspaceAdapter {
   cwd(): string
   resolvePath(path: string, cwd?: string): Promise<string>
+  isSamePath?(a: string, b: string): boolean
   stat(path: string): Promise<FileStat>
   readTextRange(
     path: string,
@@ -118,14 +124,15 @@ export interface WorkspaceAdapter {
     path: string,
     content: string,
     options: {
-      encoding?: BufferEncoding
+      encoding?: WorkspaceTextEncoding
       lineEndings?: 'LF' | 'CRLF'
       preserveMode?: boolean
       expectedMtimeMs?: number
       expectedContentHash?: string
+      expectedVersion?: string
       createDirs?: boolean
     },
-  ): Promise<{ mtimeMs: number; contentHash?: string }>
+  ): Promise<{ mtimeMs?: number; contentHash?: string; version?: string }>
   listDir(path: string): Promise<DirEntry[]>
   glob(pattern: string, options?: { cwd?: string; maxResults?: number; signal?: AbortSignal }): Promise<string[]>
   grep(

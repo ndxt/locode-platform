@@ -1,8 +1,7 @@
-import { randomUUID } from 'node:crypto'
 import type { AgentDefinition, AgentDefinitionView, PermissionMode } from '../protocol/agents.js'
 import type { PermissionDecision } from '../protocol/permissions.js'
 import type { SkillDefinition, SkillDefinitionView } from '../protocol/skills.js'
-import { createMemoryStorageAdapter } from '../adapters/storage.js'
+import { createMemoryStorageAdapter } from '../adapters/memoryStorage.js'
 import { createManualPermissionAdapter } from '../adapters/permissions.js'
 import { noopTelemetry } from '../adapters/defaults.js'
 import type { RuntimeAdapters } from '../adapters/types.js'
@@ -14,9 +13,7 @@ import { RuntimeAppStateStore } from './RuntimeAppState.js'
 import type { RuntimeContainer } from './RuntimeContainer.js'
 import { RuntimeEventBus } from './RuntimeEventBus.js'
 import { ClaudeCodeSession } from './ClaudeCodeSession.js'
-import { RuntimeAttachmentStore } from './attachments.js'
-import { RuntimeMemoryLoader } from './memory.js'
-import { RuntimeWebFetchClient } from './webFetch.js'
+import { randomUUID } from './ids.js'
 import { resolvePlanModeOptions } from './planMode.js'
 import type {
   ClaudeCodeAgentRuntime,
@@ -24,6 +21,8 @@ import type {
   CreateRuntimeOptions,
   CreateSessionOptions,
 } from './types.js'
+import type { RuntimeServiceFactories } from './services.js'
+import type { ToolRegistry } from '../tools/types.js'
 
 export class ClaudeCodeRuntime implements ClaudeCodeAgentRuntime {
   private readonly adapters: RuntimeAdapters
@@ -38,6 +37,8 @@ export class ClaudeCodeRuntime implements ClaudeCodeAgentRuntime {
   private readonly memory: CreateRuntimeOptions['memory']
   private readonly webFetch: CreateRuntimeOptions['webFetch']
   private readonly planMode: CreateRuntimeOptions['planMode']
+  private readonly serviceFactories: RuntimeServiceFactories
+  private readonly toolRegistry: ToolRegistry
 
   constructor(options: CreateRuntimeOptions) {
     this.adapters = {
@@ -56,18 +57,21 @@ export class ClaudeCodeRuntime implements ClaudeCodeAgentRuntime {
     this.memory = options.memory
     this.webFetch = options.webFetch
     this.planMode = options.planMode
+    this.serviceFactories = options.services ?? {}
+    this.toolRegistry = options.toolRegistry ?? { createTools: createToolPool }
   }
 
   async createSession(options: CreateSessionOptions): Promise<ClaudeCodeAgentSession> {
     let sessionId = options.sessionId
+    const currentDirectory = options.currentDirectory ?? options.cwd
     const permissionMode = options.permissionMode ?? this.defaultPermissionMode
-    const agents = await this.loadAgents(options.cwd)
-    const skills = await this.loadSkills(options.cwd)
+    const agents = await this.loadAgents(currentDirectory)
+    const skills = await this.loadSkills(currentDirectory)
     let initialMessages: Awaited<ReturnType<NonNullable<RuntimeAdapters['storage']>['readTranscript']>> | undefined
 
     if (options.resume && this.adapters.storage) {
       if (!sessionId) {
-        sessionId = (await this.adapters.storage.getLatestSession?.({ cwd: options.cwd }))?.sessionId
+        sessionId = (await this.adapters.storage.getLatestSession?.({ cwd: currentDirectory }))?.sessionId
       }
       if (sessionId) {
         initialMessages = await this.adapters.storage.readTranscript(sessionId)
@@ -75,8 +79,9 @@ export class ClaudeCodeRuntime implements ClaudeCodeAgentRuntime {
     }
 
     sessionId ??= `session_${randomUUID()}`
-    const planMode = resolvePlanModeOptions({
-      cwd: options.cwd,
+    const planMode = await resolvePlanModeOptions({
+      currentDirectory,
+      workspace: this.adapters.workspace,
       sessionId,
       permissionMode,
       runtime: this.planMode,
@@ -85,6 +90,7 @@ export class ClaudeCodeRuntime implements ClaudeCodeAgentRuntime {
     const container: RuntimeContainer = {
       sessionId,
       cwd: options.cwd,
+      currentDirectory,
       model: options.model ?? this.defaultModel,
       maxTurns: options.maxTurns ?? this.defaultMaxTurns,
       adapters: this.adapters,
@@ -99,27 +105,30 @@ export class ClaudeCodeRuntime implements ClaudeCodeAgentRuntime {
       planMode,
       agents,
       skills,
+      createToolsForSession: container => this.toolRegistry.createTools(container),
       metadata: options.metadata,
     }
-    if (this.attachments?.enabled) {
-      container.attachmentStore = new RuntimeAttachmentStore({
+    if (this.attachments?.enabled && this.serviceFactories.createAttachmentService) {
+      container.attachmentStore = this.serviceFactories.createAttachmentService({
         sessionId,
-        cwd: options.cwd,
+        cwd: currentDirectory,
+        currentDirectory,
         workspace: this.adapters.workspace,
         options: this.attachments,
       })
     }
-    if (this.memory?.enabled) {
+    if (this.memory?.enabled && this.serviceFactories.createMemoryService) {
       container.memory = this.memory
-      container.memoryLoader = new RuntimeMemoryLoader({
-        cwd: options.cwd,
+      container.memoryLoader = this.serviceFactories.createMemoryService({
+        cwd: currentDirectory,
+        currentDirectory,
         workspace: this.adapters.workspace,
         options: this.memory,
       })
     }
-    if (this.webFetch?.enabled) {
+    if (this.webFetch?.enabled && this.serviceFactories.createWebFetchService) {
       container.webFetch = this.webFetch
-      container.webFetchClient = new RuntimeWebFetchClient({
+      container.webFetchClient = this.serviceFactories.createWebFetchService({
         model: options.model ?? this.defaultModel,
         modelAdapter: this.adapters.model,
         options: this.webFetch,
@@ -127,7 +136,7 @@ export class ClaudeCodeRuntime implements ClaudeCodeAgentRuntime {
     }
     const session = new ClaudeCodeSession({
       container,
-      tools: createToolPool(container),
+      tools: container.createToolsForSession(container),
       includePartialMessages: this.includePartialMessages,
       initialMessages,
     })

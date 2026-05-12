@@ -22,11 +22,11 @@ export function createGrepTool(): RuntimeTool {
       const parsed = input as { pattern?: string; path?: string; include?: string; limit?: number }
       if (!parsed.pattern) return toolError('Grep failed: pattern is required.')
       const limit = normalizeLimit(parsed.limit)
-      const matches = await context.container.adapters.workspace.grep(parsed.pattern, {
-        cwd: parsed.path ?? context.container.cwd,
+      const matches = await context.services.workspace.grep(parsed.pattern, {
+        cwd: parsed.path ?? context.services.currentDirectory,
         include: parsed.include,
         maxMatches: limit,
-        signal: context.container.abortController.signal,
+        signal: context.services.abortSignal,
       })
       const text =
         matches.map(match => `${match.path}:${match.line}: ${match.text}`).join('\n') ||

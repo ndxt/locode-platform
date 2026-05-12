@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto'
+import { randomUUID } from '../../runtime/ids.js'
 import { exitPlanModeState, readPlanFile } from '../../runtime/planMode.js'
 import type { RuntimeTool } from '../types.js'
 import { toolError, toolResult } from '../types.js'
@@ -15,25 +15,25 @@ export function createExitPlanModeTool(): RuntimeTool {
       additionalProperties: false,
     },
     async *execute(_input, context) {
-      if (!context.container.planMode.enabled) {
+      if (!context.services.planMode.enabled) {
         return toolError('Plan mode is not enabled for this session.')
       }
       if (context.agentId) {
         return toolError('ExitPlanMode cannot be used inside a sub-agent.')
       }
-      const appState = context.container.appState.get()
+      const appState = context.services.appState.get()
       if (appState.permissionMode !== 'plan') {
         return toolError(
           'You are not in plan mode. Continue implementing normally, or call EnterPlanMode first.',
         )
       }
 
-      const plan = await readPlanFile(context.container)
+      const plan = await readPlanFile(context.services)
       const preview = {
-        planFilePath: context.container.planMode.planFilePath,
+        planFilePath: context.services.planMode.planFilePath,
         plan: plan ?? '',
       }
-      const decision = yield* context.container.permissionChannel.request({
+      const decision = yield* context.services.permissionChannel.request({
         requestId: randomUUID(),
         toolUseId: context.toolUseId,
         toolName: 'ExitPlanMode',
@@ -47,9 +47,9 @@ export function createExitPlanModeTool(): RuntimeTool {
       }
 
       const planExists = plan !== null
-      context.container.appState.set(prev =>
+      context.services.appState.set(prev =>
         exitPlanModeState(prev, {
-          planFilePath: context.container.planMode.planFilePath,
+          planFilePath: context.services.planMode.planFilePath,
           planExists,
         }),
       )
@@ -58,14 +58,14 @@ export function createExitPlanModeTool(): RuntimeTool {
       return toolResult(
         [
           'User approved the plan. You have exited plan mode and can now implement.',
-          `Plan file: ${context.container.planMode.planFilePath}`,
+          `Plan file: ${context.services.planMode.planFilePath}`,
           planText ? `\nApproved Plan:\n${plan}` : '',
         ]
           .filter(Boolean)
           .join('\n'),
         {
           plan,
-          filePath: context.container.planMode.planFilePath,
+          filePath: context.services.planMode.planFilePath,
         },
       )
     },

@@ -3,6 +3,8 @@ import type { AgentStreamEvent, RuntimeMessage, UserInput } from '../protocol/ev
 import type { PermissionDecision } from '../protocol/permissions.js'
 import type { SkillDefinitionView } from '../protocol/skills.js'
 import type { RuntimeAdapters, ThinkingRuntimeOptions } from '../adapters/types.js'
+import type { RuntimeServiceFactories } from './services.js'
+import type { ToolRegistry } from '../tools/types.js'
 
 export type ContextBudgetMode = 'observe' | 'compact' | 'block'
 
@@ -71,6 +73,8 @@ export interface ResolvedPlanModeRuntimeOptions {
 
 export interface CreateRuntimeOptions {
   adapters: RuntimeAdapters
+  services?: RuntimeServiceFactories
+  toolRegistry?: ToolRegistry
   thinking?: ThinkingRuntimeOptions
   maxTurns?: number
   includePartialMessages?: boolean
@@ -86,6 +90,7 @@ export interface CreateRuntimeOptions {
 export interface CreateSessionOptions {
   sessionId?: string
   cwd: string
+  currentDirectory?: string
   maxTurns?: number
   model?: string
   permissionMode?: PermissionMode

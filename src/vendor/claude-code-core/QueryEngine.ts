@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto'
 import type { ModelStreamEvent } from '../../adapters/types.js'
 import type { AgentDefinition } from '../../protocol/agents.js'
 import type { AgentStreamEvent, RuntimeMessage, UserInput } from '../../protocol/events.js'
@@ -17,9 +16,14 @@ import {
 import { RuntimeAppStateStore } from '../../runtime/RuntimeAppState.js'
 import { RuntimeEventBus } from '../../runtime/RuntimeEventBus.js'
 import { FileStateCache } from '../../runtime/fileState.js'
+import { randomUUID } from '../../runtime/ids.js'
 import type { CompactSessionOptions } from '../../runtime/types.js'
-import { createToolPool } from '../../tools/createToolPool.js'
-import type { RuntimeTool, ToolExecutionContext, ToolExecutionResult } from '../../tools/types.js'
+import type {
+  RuntimeTool,
+  ToolExecutionContext,
+  ToolExecutionResult,
+  ToolServices,
+} from '../../tools/types.js'
 import { toolError } from '../../tools/types.js'
 import { buildSystemPrompt } from './systemPrompt.js'
 
@@ -246,7 +250,7 @@ export class QueryEngine {
     const memory = await this.container.memoryLoader?.loadSystemPromptBlock()
     const appState = this.container.appState.get()
     const system = buildSystemPrompt({
-      cwd: this.container.cwd,
+      cwd: this.container.currentDirectory,
       tools,
       agents: this.container.agents,
       skills: this.container.skills,
@@ -409,7 +413,7 @@ export class QueryEngine {
     }
 
     const context: ToolExecutionContext = {
-      container: this.container,
+      services: createToolServices(this.container),
       toolUseId: toolCall.id,
       agentId: this.agentId,
       runSubagent: input => this.runSubagent(input),
@@ -480,7 +484,7 @@ export class QueryEngine {
         agentType: input.agentType,
       },
     }
-    const childTools = createToolPool(childContainer).filter(tool =>
+    const childTools = childContainer.createToolsForSession(childContainer).filter(tool =>
       toolAllowedForAgent(tool.name, definition),
     )
     const childEngine = new QueryEngine({
@@ -572,7 +576,10 @@ export class QueryEngine {
     if (appState.permissionMode !== 'plan') {
       return 'Plan mode is not active.'
     }
-    const plan = await readPlanFile(this.container)
+    const plan = await readPlanFile({
+      workspace: this.container.adapters.workspace,
+      planMode: this.container.planMode,
+    })
     this.container.appState.set(prev =>
       exitPlanModeState(prev, {
         planFilePath: this.container.planMode.planFilePath,
@@ -583,7 +590,10 @@ export class QueryEngine {
   }
 
   private async formatCurrentPlanForCommand(): Promise<string> {
-    const plan = await readPlanFile(this.container)
+    const plan = await readPlanFile({
+      workspace: this.container.adapters.workspace,
+      planMode: this.container.planMode,
+    })
     if (!plan) {
       return `Already in plan mode. No plan written yet.\nPlan file: ${this.container.planMode.planFilePath}`
     }
@@ -600,7 +610,7 @@ export class QueryEngine {
     if (!storage) return
     const messages = this.getMessages()
     const metadata = {
-      cwd: this.container.cwd,
+      cwd: this.container.currentDirectory,
       model: this.container.model,
       ...(this.container.metadata ?? {}),
     }
@@ -817,6 +827,26 @@ function outputTokenRecoveryMessage(attempt: number, limit: number): string {
     'If the user requested workspace changes, stop writing long prose and make smaller tool calls now.',
     'Break remaining work into smaller steps and continue from the exact point where the previous response was cut off.',
   ].join(' ')
+}
+
+function createToolServices(container: RuntimeContainer): ToolServices {
+  return {
+    sessionId: container.sessionId,
+    cwd: container.cwd,
+    currentDirectory: container.currentDirectory,
+    workspace: container.adapters.workspace,
+    permissionChannel: container.permissionChannel,
+    appState: container.appState,
+    fileState: container.fileState,
+    abortSignal: container.abortController.signal,
+    planMode: container.planMode,
+    attachmentStore: container.attachmentStore,
+    webFetch: container.webFetch,
+    webFetchClient: container.webFetchClient,
+    skillsProvider: container.adapters.skills,
+    mcp: container.adapters.mcp,
+    lsp: container.adapters.lsp,
+  }
 }
 
 function parsePlanSlashCommand(

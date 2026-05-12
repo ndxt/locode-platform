@@ -7,9 +7,30 @@
 ```powershell
 npm install
 npm run check
+npm run check:browser
 npm test
 npm run build
 ```
+
+## 入口拆分
+
+根入口保持 Node 兼容，继续导出本地文件系统相关默认实现：
+
+```ts
+import { createClaudeCodeAgentRuntime, createNodeWorkspaceAdapter } from '@local/claude-code-agent-runtime'
+```
+
+浏览器或其他非 Node 宿主应从 core/browser 入口导入，只提供协议、运行时和 browser-safe 默认实现；workspace、持久化、附件、WebFetch 等能力由宿主通过 adapter/service 注入：
+
+```ts
+import {
+  createClaudeCodeAgentRuntime,
+  createMemoryStorageAdapter,
+  type WorkspaceAdapter,
+} from '@local/claude-code-agent-runtime/browser'
+```
+
+Node 专用能力也可以显式从 `@local/claude-code-agent-runtime/node` 导入。`npm run check:browser` 会验证 `core` / `browser` 入口在无 Node types 的 TypeScript 配置下可导入。
 
 ## 最小聊天集成
 

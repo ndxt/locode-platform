@@ -8,51 +8,7 @@ import type {
   TranscriptMetadata,
 } from './types.js'
 
-export function createMemoryStorageAdapter(): StorageAdapter {
-  const transcripts = new Map<string, RuntimeMessage[]>()
-  const sidechains = new Map<string, RuntimeMessage[]>()
-  const metadata = new Map<string, Record<string, unknown>>()
-  const summaries = new Map<string, StoredSessionSummary>()
-
-  async function writeTranscript(
-    sessionId: string,
-    messages: RuntimeMessage[],
-    value: TranscriptMetadata = {},
-  ): Promise<void> {
-    const nextMessages = cloneMessages(messages)
-    transcripts.set(sessionId, nextMessages)
-    summaries.set(sessionId, buildSessionSummary(sessionId, nextMessages, value, summaries.get(sessionId)))
-  }
-
-  return {
-    writeTranscript,
-    async appendTranscript(sessionId, messages) {
-      await writeTranscript(sessionId, [...(transcripts.get(sessionId) ?? []), ...messages])
-    },
-    async readTranscript(sessionId) {
-      return cloneMessages(transcripts.get(sessionId) ?? [])
-    },
-    async listSessions(options = {}) {
-      return filterAndSortSessions([...summaries.values()], options)
-    },
-    async getLatestSession(options = {}) {
-      return filterAndSortSessions([...summaries.values()], options)[0]
-    },
-    async appendSidechainTranscript(agentId, messages) {
-      sidechains.set(agentId, [...(sidechains.get(agentId) ?? []), ...cloneMessages(messages)])
-    },
-    async readSidechainTranscript(agentId) {
-      return cloneMessages(sidechains.get(agentId) ?? [])
-    },
-    async writeAgentMetadata(agentId, value) {
-      metadata.set(agentId, { ...value })
-    },
-    async readAgentMetadata(agentId) {
-      const value = metadata.get(agentId)
-      return value ? { ...value } : undefined
-    },
-  }
-}
+export { createMemoryStorageAdapter } from './memoryStorage.js'
 
 export interface LocalStorageAdapterOptions {
   rootDir: string

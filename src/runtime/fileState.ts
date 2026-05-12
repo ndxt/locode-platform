@@ -1,10 +1,11 @@
 export interface ReadFileStateEntry {
   content: string
-  timestamp: number
+  timestamp?: number
   offset?: number
   limit?: number
   isPartialView?: boolean
   contentHash?: string
+  version?: string
   etag?: string
 }
 
