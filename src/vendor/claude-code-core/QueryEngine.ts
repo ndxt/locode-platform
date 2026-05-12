@@ -28,6 +28,7 @@ type ToolAccumulator = {
 type TurnResult = {
   messageId: string
   text: string
+  reasoning?: string
   toolCalls: RuntimeToolCall[]
   stopReason?: string | null
   usage?: unknown
@@ -131,6 +132,7 @@ export class QueryEngine {
         metadata: {
           stopReason: assistant.stopReason,
           usage: assistant.usage,
+          ...(assistant.reasoning ? { reasoningContent: assistant.reasoning } : {}),
           ...(outputLimitHit && assistant.toolCalls.length > 0
             ? { droppedToolCallsDueToOutputLimit: assistant.toolCalls.length }
             : {}),
@@ -225,6 +227,7 @@ export class QueryEngine {
     const toolAccumulators = new Map<string, ToolAccumulator>()
     let messageId = createMessageId('assistant')
     let text = ''
+    let reasoning = ''
     let stopReason: string | null | undefined
     let usage: unknown
     const modelTools = tools.map(tool => ({
@@ -297,6 +300,7 @@ export class QueryEngine {
         continue
       }
       if (event.type === 'thinking_delta') {
+        if (event.text) reasoning += event.text
         yield {
           type: 'thinking_delta',
           messageId,
@@ -326,6 +330,7 @@ export class QueryEngine {
       if (event.type === 'message_stop') {
         stopReason = event.stopReason
         usage = event.usage
+        if (event.reasoning !== undefined) reasoning = event.reasoning
         continue
       }
       if (event.type === 'error') {
@@ -337,6 +342,7 @@ export class QueryEngine {
     return {
       messageId,
       text,
+      reasoning,
       stopReason,
       usage,
       toolCalls: parseToolCalls(toolAccumulators),

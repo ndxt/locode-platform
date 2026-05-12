@@ -81,7 +81,101 @@ describe('OpenAI-compatible model adapter', () => {
     expect(events.some(event => event.type === 'thinking_delta' && event.text === 'thinking ')).toBe(true)
     expect(events.some(event => event.type === 'text_delta' && event.text === 'hello ')).toBe(true)
     expect(events.filter(event => event.type === 'tool_use_delta')).toHaveLength(2)
-    expect(events.at(-1)).toMatchObject({ type: 'message_stop', stopReason: 'tool_calls' })
+    expect(events.at(-1)).toMatchObject({
+      type: 'message_stop',
+      stopReason: 'tool_calls',
+      reasoning: 'thinking ',
+    })
+
+    vi.unstubAllGlobals()
+  })
+
+  it('replays assistant reasoning_content for DeepSeek-compatible requests', async () => {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        const encoder = new TextEncoder()
+        controller.enqueue(encoder.encode('data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}\n\n'))
+        controller.enqueue(encoder.encode('data: [DONE]\n\n'))
+        controller.close()
+      },
+    })
+    const fetchMock = vi.fn(async () => new Response(body, { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const adapter = createOpenAICompatibleModelAdapter({
+      provider: 'deepseek',
+      baseURL: 'https://api.deepseek.com',
+      model: 'deepseek-v4-pro',
+    })
+    for await (const _event of adapter.stream({
+      system: 'system',
+      messages: [
+        { id: 'u1', role: 'user', content: 'hello' },
+        {
+          id: 'a1',
+          role: 'assistant',
+          content: 'I will read.',
+          toolCalls: [{ id: 'call_1', name: 'Read', input: { file_path: 'a.txt' } }],
+          metadata: { reasoningContent: 'need to inspect file' },
+        },
+        {
+          id: 't1',
+          role: 'tool',
+          content: 'file result',
+          toolCallId: 'call_1',
+          name: 'Read',
+        },
+      ],
+      tools: [],
+      metadata: { provider: 'deepseek' },
+    })) {
+      // drain stream
+    }
+
+    const requestBody = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))
+    expect(requestBody.messages[2]).toMatchObject({
+      role: 'assistant',
+      reasoning_content: 'need to inspect file',
+    })
+
+    vi.unstubAllGlobals()
+  })
+
+  it('does not replay reasoning_content for Qwen-compatible profile', async () => {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        const encoder = new TextEncoder()
+        controller.enqueue(encoder.encode('data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}\n\n'))
+        controller.enqueue(encoder.encode('data: [DONE]\n\n'))
+        controller.close()
+      },
+    })
+    const fetchMock = vi.fn(async () => new Response(body, { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const adapter = createOpenAICompatibleModelAdapter({
+      provider: 'qwen',
+      baseURL: 'https://coding.dashscope.aliyuncs.com/v1',
+      model: 'qwen3.6-plus',
+    })
+    for await (const _event of adapter.stream({
+      system: 'system',
+      messages: [
+        {
+          id: 'a1',
+          role: 'assistant',
+          content: 'I will read.',
+          toolCalls: [{ id: 'call_1', name: 'Read', input: { file_path: 'a.txt' } }],
+          metadata: { reasoningContent: 'provider reasoning' },
+        },
+      ],
+      tools: [],
+    })) {
+      // drain stream
+    }
+
+    const requestBody = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))
+    expect(requestBody.messages[1]).not.toHaveProperty('reasoning_content')
 
     vi.unstubAllGlobals()
   })

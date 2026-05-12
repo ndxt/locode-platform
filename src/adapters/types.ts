@@ -43,7 +43,13 @@ export type ModelStreamEvent =
       inputDelta?: string
       raw?: unknown
     }
-  | { type: 'message_stop'; stopReason?: string | null; usage?: unknown; raw?: unknown }
+  | {
+      type: 'message_stop'
+      stopReason?: string | null
+      usage?: unknown
+      reasoning?: string
+      raw?: unknown
+    }
   | { type: 'error'; error: unknown }
 
 export interface ModelAdapter {

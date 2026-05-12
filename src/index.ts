@@ -1,5 +1,6 @@
 export { createClaudeCodeAgentRuntime } from './runtime/createRuntime.js'
 export { createOpenAICompatibleModelAdapter } from './adapters/model.js'
+export { resolveModelProviderProfile } from './adapters/modelProfiles/registry.js'
 export { createNodeWorkspaceAdapter } from './adapters/workspace.js'
 export { createManualPermissionAdapter } from './adapters/permissions.js'
 export { createLocalStorageAdapter, createMemoryStorageAdapter } from './adapters/storage.js'
@@ -43,6 +44,13 @@ export type {
   LspSymbol,
   TelemetryAdapter,
 } from './adapters/types.js'
+
+export type {
+  ModelProviderProfile,
+  ModelProviderProfileInput,
+  MaxTokensField,
+  ReasoningReplayMode,
+} from './adapters/modelProfiles/types.js'
 
 export type {
   PermissionDecision,

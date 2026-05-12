@@ -514,6 +514,35 @@ describe('ClaudeCodeAgentRuntime', () => {
     }
   })
 
+  it('persists provider reasoning content on assistant messages for replay-capable adapters', async () => {
+    const workspace = await createTempWorkspace()
+    try {
+      const model = new ScriptedModel(async () =>
+        streamEvents([
+          { type: 'message_start', messageId: 'assistant_reasoning' },
+          { type: 'thinking_delta', text: '先分析。' },
+          { type: 'text_delta', text: '完成' },
+          { type: 'message_stop', stopReason: 'stop', reasoning: '先分析。' },
+        ]),
+      )
+      const runtime = await createClaudeCodeAgentRuntime({
+        adapters: {
+          model,
+          workspace: createNodeWorkspaceAdapter(workspace.cwd),
+          permissions: autoPermission(),
+          storage: createMemoryStorageAdapter(),
+        },
+      })
+      const session = await runtime.createSession({ cwd: workspace.cwd })
+      await collect(session.send('测试'))
+
+      const messages = await session.getMessages()
+      expect(messages[1]?.metadata).toMatchObject({ reasoningContent: '先分析。' })
+    } finally {
+      await workspace.cleanup()
+    }
+  })
+
   it('resumes the latest session for the same cwd and overwrites transcript snapshots', async () => {
     const workspace = await createTempWorkspace()
     try {

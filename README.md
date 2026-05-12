@@ -187,6 +187,19 @@ The MVP event protocol is intentionally UI-friendly:
 - Aggregates `delta.tool_calls[*].function.arguments` into runtime tool calls.
 - Emits `thinking_delta` only for explicit provider fields such as `reasoning_content`, `reasoning`, or `thinking` when `thinking.mode` is `provider-blocks`.
 
+Provider/model compatibility rules live in `src/adapters/modelProfiles`. Pass `provider` when creating the adapter so the runtime can select the right profile:
+
+```ts
+createOpenAICompatibleModelAdapter({
+  provider: 'deepseek',
+  baseURL,
+  apiKey,
+  model,
+})
+```
+
+Profiles centralize request and stream differences such as `stream_options`, `max_tokens` field names, reasoning field names, and whether prior `reasoning_content` must be replayed. DeepSeek uses this to replay assistant `reasoning_content` for tool-call history; Qwen keeps reasoning display-only and does not replay it.
+
 If your provider has incompatible stream chunks, implement `ModelAdapter` directly and yield `ModelStreamEvent`.
 
 ### WorkspaceAdapter

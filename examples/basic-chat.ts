@@ -90,6 +90,7 @@ async function main(): Promise<void> {
       thinking: { mode: 'provider-blocks' },
       adapters: {
         model: createOpenAICompatibleModelAdapter({
+          provider: providerConfig.provider,
           baseURL: providerConfig.baseURL,
           apiKey: providerConfig.apiKey,
           model: providerConfig.model,

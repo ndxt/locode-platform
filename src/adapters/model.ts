@@ -4,10 +4,14 @@ import type {
   ModelStreamEvent,
   ThinkingRuntimeOptions,
 } from './types.js'
+import { resolveModelProviderProfile } from './modelProfiles/registry.js'
+import type { ModelProviderProfile } from './modelProfiles/types.js'
 import type { RuntimeMessage } from '../protocol/events.js'
 import type { RuntimeToolSchema } from '../protocol/tools.js'
 
 export interface OpenAICompatibleModelAdapterOptions {
+  provider?: string
+  profile?: string | ModelProviderProfile
   baseURL: string
   apiKey?: string
   model: string
@@ -26,6 +30,7 @@ export interface OpenAICompatibleModelAdapterOptions {
   retryMaxDelayMs?: number
   retryStatusCodes?: number[]
   fallbackModel?: string
+  replayReasoningContent?: boolean
 }
 
 export function createOpenAICompatibleModelAdapter(
@@ -52,9 +57,18 @@ export function createOpenAICompatibleModelAdapter(
         chunks: 0,
       }
       const url = `${options.baseURL.replace(/\/$/, '')}/chat/completions`
-      const messages = toOpenAIMessages(request.system, request.messages)
-      const tools = request.tools.map(toOpenAITool)
       let activeModel = request.model ?? options.model
+      const profile = resolveModelProviderProfile({
+        provider: stringValue(options.provider) ?? stringValue(request.metadata?.provider),
+        profile: options.profile,
+        baseURL: options.baseURL,
+        model: activeModel,
+      })
+      const messages = toOpenAIMessages(request.system, request.messages, {
+        profile,
+        replayReasoningContent: options.replayReasoningContent,
+      })
+      const tools = request.tools.map(toOpenAITool)
 
       try {
         const response = await fetchModelResponse({
@@ -62,6 +76,7 @@ export function createOpenAICompatibleModelAdapter(
           request,
           requestId,
           url,
+          profile,
           messages,
           tools,
           signal: controller.signal,
@@ -97,7 +112,7 @@ export function createOpenAICompatibleModelAdapter(
           const usage = json.usage
           if (usage !== undefined && usage !== null) modelOutput.usage = usage
           debug(options, 'chunk', summarizeChunk(json, toolCalls))
-          const reasoning = delta.reasoning_content ?? delta.reasoning ?? delta.thinking
+          const reasoning = extractReasoning(json, profile)
           if (typeof reasoning === 'string') modelOutput.reasoning += reasoning
           if (typeof reasoning === 'string' && shouldEmitThinking(request.thinking)) {
             yield { type: 'thinking_delta', text: reasoning, raw: json }
@@ -123,6 +138,7 @@ export function createOpenAICompatibleModelAdapter(
               type: 'message_stop',
               stopReason: choice.finish_reason,
               usage: modelOutput.usage,
+              reasoning: modelOutput.reasoning || undefined,
               raw: json,
             }
           } else if (usage !== undefined && usage !== null) {
@@ -130,6 +146,7 @@ export function createOpenAICompatibleModelAdapter(
               type: 'message_stop',
               stopReason: modelOutput.stopReason,
               usage,
+              reasoning: modelOutput.reasoning || undefined,
               raw: json,
             }
           }
@@ -188,6 +205,7 @@ async function fetchModelResponse(input: {
   request: ModelRequest
   requestId: string
   url: string
+  profile: ModelProviderProfile
   messages: unknown[]
   tools: unknown[]
   signal: AbortSignal
@@ -195,23 +213,33 @@ async function fetchModelResponse(input: {
   setModel(model: string): void
 }): Promise<{ type: 'ok'; response: Response } | { type: 'error'; error: Error }> {
   const maxRetries = Math.max(0, input.options.maxRetries ?? 0)
-  const retryStatusCodes = new Set(input.options.retryStatusCodes ?? [429, 500, 502, 503, 504, 529])
+  const retryStatusCodes = new Set(
+    input.options.retryStatusCodes ?? input.profile.request?.retryStatusCodes ?? [429, 500, 502, 503, 504, 529],
+  )
   let model = input.model
   let usingFallback = false
   let attempt = 0
 
   while (true) {
-    const requestBody = buildRequestBody(input.options, input.request, model, input.messages, input.tools)
+    const requestBody = buildRequestBody(
+      input.options,
+      input.profile,
+      input.request,
+      model,
+      input.messages,
+      input.tools,
+    )
     debug(input.options, 'request', {
       requestId: input.requestId,
       url: input.url,
       model,
+      profile: input.profile.id,
       attempt,
       messageCount: input.request.messages.length,
       toolCount: input.request.tools.length,
-      toolChoice: input.request.toolChoice ?? input.options.toolChoice ?? 'auto',
+      toolChoice: resolveToolChoice(input.options, input.profile, input.request),
       maxTokens: input.options.maxTokens,
-      maxTokensField: input.options.maxTokensField ?? 'max_tokens',
+      maxTokensField: resolveMaxTokensField(input.options, input.profile),
     })
     debug(input.options, 'input', {
       requestId: input.requestId,
@@ -271,6 +299,7 @@ async function fetchModelResponse(input: {
 
 function buildRequestBody(
   options: OpenAICompatibleModelAdapterOptions,
+  profile: ModelProviderProfile,
   request: ModelRequest,
   model: string,
   messages: unknown[],
@@ -279,18 +308,40 @@ function buildRequestBody(
   return {
     model,
     stream: true,
-    ...(options.includeUsage === false
+    ...(resolveIncludeUsage(options, profile) === false
       ? {}
       : { stream_options: { include_usage: true } }),
     messages,
     tools,
     ...(request.tools.length > 0
-      ? { tool_choice: request.toolChoice ?? options.toolChoice ?? 'auto' }
+      ? { tool_choice: resolveToolChoice(options, profile, request) }
       : {}),
     ...(options.maxTokens !== undefined
-      ? { [options.maxTokensField ?? 'max_tokens']: options.maxTokens }
+      ? { [resolveMaxTokensField(options, profile)]: options.maxTokens }
       : {}),
   }
+}
+
+function resolveIncludeUsage(
+  options: OpenAICompatibleModelAdapterOptions,
+  profile: ModelProviderProfile,
+): boolean {
+  return options.includeUsage ?? profile.request?.includeUsage ?? true
+}
+
+function resolveMaxTokensField(
+  options: OpenAICompatibleModelAdapterOptions,
+  profile: ModelProviderProfile,
+): 'max_tokens' | 'max_completion_tokens' {
+  return options.maxTokensField ?? profile.request?.maxTokensField ?? 'max_tokens'
+}
+
+function resolveToolChoice(
+  options: OpenAICompatibleModelAdapterOptions,
+  profile: ModelProviderProfile,
+  request: ModelRequest,
+): unknown {
+  return request.toolChoice ?? options.toolChoice ?? profile.request?.toolChoice ?? 'auto'
 }
 
 function modelRequestError(status: number, body: string): Error {
@@ -429,6 +480,16 @@ function extractToolCalls(json: any): NormalizedToolCall[] {
   return out
 }
 
+function extractReasoning(json: any, profile: ModelProviderProfile): string | undefined {
+  const fields = profile.reasoning?.outputFields ?? ['reasoning_content', 'reasoning', 'thinking']
+  const delta = json.choices?.[0]?.delta ?? {}
+  for (const field of fields) {
+    const value = delta[field] ?? json[field]
+    if (typeof value === 'string') return value
+  }
+  return undefined
+}
+
 function arrays(...values: unknown[]): unknown[][] {
   return values.filter(Array.isArray) as unknown[][]
 }
@@ -476,14 +537,26 @@ function toOpenAITool(tool: RuntimeToolSchema): unknown {
   }
 }
 
-function toOpenAIMessages(system: string, messages: RuntimeMessage[]): unknown[] {
+function toOpenAIMessages(
+  system: string,
+  messages: RuntimeMessage[],
+  options: {
+    profile: ModelProviderProfile
+    replayReasoningContent?: boolean
+  },
+): unknown[] {
   return [
     { role: 'system', content: system },
     ...messages.map(message => {
       if (message.role === 'assistant') {
+        const reasoningContent = reasoningContentFromMessage(message)
+        const replayField = reasoningReplayField(message, options.profile, options.replayReasoningContent)
         return {
           role: 'assistant',
           content: message.content || null,
+          ...(replayField && reasoningContent
+            ? { [replayField]: reasoningContent }
+            : {}),
           ...(message.toolCalls?.length
             ? {
                 tool_calls: message.toolCalls.map(call => ({
@@ -511,6 +584,27 @@ function toOpenAIMessages(system: string, messages: RuntimeMessage[]): unknown[]
       }
     }),
   ]
+}
+
+function reasoningReplayField(
+  message: RuntimeMessage,
+  profile: ModelProviderProfile,
+  override?: boolean,
+): string | undefined {
+  const replay =
+    override === true
+      ? 'always'
+      : override === false
+        ? 'never'
+        : profile.reasoning?.replay ?? 'never'
+  if (replay === 'never') return undefined
+  if (replay === 'assistant_tool_calls' && !message.toolCalls?.length) return undefined
+  return profile.reasoning?.replayField ?? 'reasoning_content'
+}
+
+function reasoningContentFromMessage(message: RuntimeMessage): string | undefined {
+  const value = message.metadata?.reasoningContent
+  return typeof value === 'string' && value.length > 0 ? value : undefined
 }
 
 async function* parseSse(body: ReadableStream<Uint8Array>): AsyncIterable<string> {
