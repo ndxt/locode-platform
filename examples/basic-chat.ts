@@ -376,7 +376,8 @@ async function prepareAttachmentInput(text: string, cwd: string): Promise<Prepar
       continue
     }
 
-    messages.push(`[attach] no workspace file matched ${mention.raw}; sending text only`)
+    blocked = true
+    messages.push(`[attach] no workspace file matched ${mention.raw}. Check the file name or use a more specific path.`)
   }
 
   if (blocked || attachments.length === 0) {
@@ -399,12 +400,15 @@ async function prepareAttachmentInput(text: string, cwd: string): Promise<Prepar
 
 function parseAttachmentMentions(text: string): AttachmentMention[] {
   const mentions: AttachmentMention[] = []
-  const pattern = /(^|\s)@(?:"([^"]+)"|'([^']+)'|([^\s]+))/g
+  const pattern = /(^|\s)@(?:"([^"]+)"|'([^']+)'|\(([^)\r\n]+)\)|（([^）\r\n]+)）|([^\s,，;；：!?！？。)、）]+))/g
   for (const match of text.matchAll(pattern)) {
     const quoted = match[2] ?? match[3]
-    const query = quoted ?? stripMentionTrailingPunctuation(match[4] ?? '')
-    const raw = `@${quoted ? quoteMention(quoted) : (match[4] ?? '')}`
-    if (query.trim()) mentions.push({ raw, query: query.trim() })
+    const parenthesized = match[4] ?? match[5]
+    const unquoted = match[6]
+    const rawValue = quoted ?? parenthesized ?? unquoted ?? ''
+    const query = normalizeMentionQuery(rawValue)
+    const raw = `@${quoted ? quoteMention(quoted) : parenthesized ? `(${parenthesized})` : rawValue}`
+    if (query) mentions.push({ raw, query })
   }
   return mentions
 }
@@ -413,8 +417,13 @@ function quoteMention(value: string): string {
   return value.includes('"') ? `'${value}'` : `"${value}"`
 }
 
-function stripMentionTrailingPunctuation(value: string): string {
-  return value.replace(/[),.;:!?，。；：！？、）】]+$/u, '')
+function normalizeMentionQuery(value: string): string {
+  let out = value.trim()
+  while (/^[([{（【]/u.test(out)) out = out.slice(1).trimStart()
+  while (/[)\]}）】]+$/u.test(out)) out = out.slice(0, -1).trimEnd()
+  const separator = out.search(/[，,；;：。!?！？、]/u)
+  if (separator >= 0) out = out.slice(0, separator)
+  return out.trim()
 }
 
 async function resolveAttachmentMention(
