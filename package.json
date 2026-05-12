@@ -34,6 +34,7 @@
     "lru-cache": "^11.3.6",
     "mammoth": "^1.12.0",
     "pdf-parse": "^2.4.5",
-    "turndown": "^7.2.4"
+    "turndown": "^7.2.4",
+    "word-extractor": "^1.0.4"
   }
 }

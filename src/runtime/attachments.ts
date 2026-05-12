@@ -320,6 +320,24 @@ async function extractAttachmentText(
       const result = await mammoth.extractRawText({ buffer: bytes })
       return { text: result.value, extracted: true }
     }
+    if (ext === '.doc' || mimeType === 'application/msword') {
+      const { default: WordExtractor } = await import('word-extractor')
+      const extractor = new WordExtractor()
+      const document = await extractor.extract(bytes)
+      const text = [
+        document.getBody(),
+        document.getFootnotes(),
+        document.getEndnotes(),
+        document.getHeaders({ includeFooters: false }),
+        document.getFooters(),
+        document.getAnnotations(),
+        document.getTextboxes(),
+      ]
+        .map(part => part.trim())
+        .filter(Boolean)
+        .join('\n\n')
+      return { text, extracted: true }
+    }
     if (ext === '.pdf' || mimeType === 'application/pdf') {
       const { PDFParse } = await import('pdf-parse')
       const parser = new PDFParse({ data: bytes })
@@ -368,6 +386,7 @@ function summarizeAttachmentText(text: string, error?: string): string {
 function inferMimeType(name: string, type: RuntimeAttachment['type']): string | undefined {
   const ext = path.extname(name).toLowerCase()
   if (ext === '.pdf') return 'application/pdf'
+  if (ext === '.doc') return 'application/msword'
   if (ext === '.docx') return 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
   if (ext === '.png') return 'image/png'
   if (ext === '.jpg' || ext === '.jpeg') return 'image/jpeg'
