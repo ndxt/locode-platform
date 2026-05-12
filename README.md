@@ -100,6 +100,14 @@ Then run:
 pnpm run example:basic -- --cwd C:\path\to\workspace
 ```
 
+After the CLI starts, enter a project creation prompt in the chat window. For example:
+
+```text
+请阅读 @"油料仓库管理系统软件需求说明书.docx"，并基于 Vue 3、Element Plus、Node.js 和 SQLite 创建项目。
+```
+
+This tells the agent to read the referenced requirements document first, then scaffold and implement the project according to the selected frontend, backend, and database stack.
+
 The selected provider is resolved from `AI_PROVIDER`. For `AI_PROVIDER=centit`, the demo reads `CENTIT_BASE_URL`, `CENTIT_API_KEY`, and model values from `CENTIT_BLOCK_MODEL`, `CENTIT_PLANNER_MODEL`, `CENTIT_MODEL`, or the first item in `CENTIT_MODELS`, in that order. Existing shell environment variables take precedence over `.env.local`.
 
 You can switch provider/model from the command line:
