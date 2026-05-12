@@ -256,6 +256,7 @@ public class FlowDefineImpl implements FlowDefine {
         //复制相关节点信息
         //newFlowDef.getWfFlowStages()
         //修复数据遗漏的bug
+        newFlowDef.setTopUnit(flowDef.getTopUnit());
         newFlowDef.setApplicationId(flowDef.getApplicationId());
 
         flowInfoDao.saveNewObject(newFlowDef);
