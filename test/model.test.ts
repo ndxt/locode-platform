@@ -77,6 +77,8 @@ describe('OpenAI-compatible model adapter', () => {
     expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toMatchObject({
       tool_choice: 'auto',
       stream_options: { include_usage: true },
+      temperature: 0.3,
+      top_p: 0.95,
     })
     expect(events.some(event => event.type === 'thinking_delta' && event.text === 'thinking ')).toBe(true)
     expect(events.some(event => event.type === 'text_delta' && event.text === 'hello ')).toBe(true)
@@ -85,6 +87,40 @@ describe('OpenAI-compatible model adapter', () => {
       type: 'message_stop',
       stopReason: 'tool_calls',
       reasoning: 'thinking ',
+    })
+
+    vi.unstubAllGlobals()
+  })
+
+  it('allows sampling parameters to override the default task settings', async () => {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        const encoder = new TextEncoder()
+        controller.enqueue(encoder.encode('data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}\n\n'))
+        controller.enqueue(encoder.encode('data: [DONE]\n\n'))
+        controller.close()
+      },
+    })
+    const fetchMock = vi.fn(async () => new Response(body, { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const adapter = createOpenAICompatibleModelAdapter({
+      baseURL: 'https://example.test/v1',
+      model: 'model-a',
+      temperature: 0.1,
+      topP: 0.8,
+    })
+    for await (const _event of adapter.stream({
+      system: 'system',
+      messages: [],
+      tools: [],
+    })) {
+      // drain stream
+    }
+
+    expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toMatchObject({
+      temperature: 0.1,
+      top_p: 0.8,
     })
 
     vi.unstubAllGlobals()
