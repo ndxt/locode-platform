@@ -90,7 +90,7 @@ public class ApiFakeController extends DoApiController {
     }
 
     @GetMapping(value = "/**")
-    @Operation(summary = "桩数据：立即执行任务GET")
+    @Operation(summary = "桩数据：立即返回测试数据")
     public void runGetFakeData(HttpServletRequest request,
                                         HttpServletResponse response) throws IOException {
         Pair<String, List<String>> apiInfo = routeMetadata.mapUrlToApiId(request.getRequestURI(),
@@ -104,7 +104,7 @@ public class ApiFakeController extends DoApiController {
     }
 
     @PostMapping(value = "/**")
-    @Operation(summary = "桩数据：立即执行任务POST")
+    @Operation(summary = "桩数据：立即返回测试数据")
     public void runPostFakeData(HttpServletRequest request,
                                          HttpServletResponse response) throws IOException {
         Pair<String, List<String>> apiInfo = routeMetadata.mapUrlToApiId(request.getRequestURI(),
@@ -118,7 +118,7 @@ public class ApiFakeController extends DoApiController {
     }
 
     @PutMapping(value = "/**")
-    @Operation(summary = "桩数据：立即执行任务PUT")
+    @Operation(summary = "桩数据：立即返回测试数据")
     public void runPutFakeData(HttpServletRequest request,
                                         HttpServletResponse response) throws IOException {
         Pair<String, List<String>> apiInfo = routeMetadata.mapUrlToApiId(request.getRequestURI(),
@@ -132,7 +132,7 @@ public class ApiFakeController extends DoApiController {
     }
 
     @DeleteMapping(value = "/**")
-    @Operation(summary = "桩数据：立即执行任务DELETE")
+    @Operation(summary = "桩数据：立即返回测试数据")
     public void runDelFakeData(HttpServletRequest request,
                                         HttpServletResponse response) throws IOException {
         Pair<String, List<String>> apiInfo = routeMetadata.mapUrlToApiId(request.getRequestURI(),

@@ -45,7 +45,7 @@ public class ApiRouteController extends DoApiController {
     }
 
     @PostMapping(value = "/**")
-    @Operation(summary = "发布：立即执行任务POST")
+    @Operation(summary = "执行POST方法")
     public void runPostTaskExchange(HttpServletRequest request,
                                     HttpServletResponse response) throws IOException {
         Pair<String, List<String>> apiInfo = routeMetadata.mapUrlToApiId(request.getRequestURI(),
@@ -59,7 +59,7 @@ public class ApiRouteController extends DoApiController {
     }
 
     @PutMapping(value = "/**")
-    @Operation(summary = "发布：立即执行任务PUT")
+    @Operation(summary = "执行PUT方法")
     public void runPutTaskExchange(HttpServletRequest request,
                                    HttpServletResponse response) throws IOException {
         Pair<String, List<String>> apiInfo = routeMetadata.mapUrlToApiId(request.getRequestURI(),
@@ -73,7 +73,7 @@ public class ApiRouteController extends DoApiController {
     }
 
     @DeleteMapping(value = "/**")
-    @Operation(summary = "发布：立即执行任务DELETE")
+    @Operation(summary = "执行DELETE方法")
     public void runDelTaskExchange(HttpServletRequest request,
                                    HttpServletResponse response) throws IOException {
         Pair<String, List<String>> apiInfo = routeMetadata.mapUrlToApiId(request.getRequestURI(),

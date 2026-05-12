@@ -18,11 +18,8 @@ import java.io.IOException;
 @RequestMapping(value = "/dde/run")
 public class RunApiController extends DoApiController {
 
-    /**
-     * 发布-------请求方法
-     */
     @GetMapping(value = "/{optApiId}")
-    @Operation(summary = "发布：立即执行任务GET")
+    @Operation(summary = "正式运行：立即执行任务GET")
     public void runGetTaskExchange(@PathVariable String optApiId, HttpServletRequest request,
                                    HttpServletResponse response) throws IOException {
         returnObject(optApiId, ConstantValue.RUN_TYPE_NORMAL, ConstantValue.TASK_TYPE_GET,
@@ -30,7 +27,7 @@ public class RunApiController extends DoApiController {
     }
 
     @PostMapping(value = "/{optApiId}")
-    @Operation(summary = "发布：立即执行任务POST")
+    @Operation(summary = "正式运行：立即执行任务POST")
     public void runPostTaskExchange(@PathVariable String optApiId, HttpServletRequest request,
                                     HttpServletResponse response) throws IOException {
         returnObject(optApiId, ConstantValue.RUN_TYPE_NORMAL, ConstantValue.TASK_TYPE_POST,
@@ -38,7 +35,7 @@ public class RunApiController extends DoApiController {
     }
 
     @PutMapping(value = "/{optApiId}")
-    @Operation(summary = "发布：立即执行任务PUT")
+    @Operation(summary = "正式运行：立即执行任务PUT")
     public void runPutTaskExchange(@PathVariable String optApiId, HttpServletRequest request,
                                    HttpServletResponse response) throws IOException {
         returnObject(optApiId, ConstantValue.RUN_TYPE_NORMAL, ConstantValue.TASK_TYPE_PUT,
@@ -46,7 +43,7 @@ public class RunApiController extends DoApiController {
     }
 
     @DeleteMapping(value = "/{optApiId}")
-    @Operation(summary = "发布：立即执行任务DELETE")
+    @Operation(summary = "正式运行：立即执行任务DELETE")
     public void runDelTaskExchange(@PathVariable String optApiId, HttpServletRequest request,
                                    HttpServletResponse response) throws IOException {
         returnObject(optApiId, ConstantValue.RUN_TYPE_NORMAL, ConstantValue.TASK_TYPE_DELETE,

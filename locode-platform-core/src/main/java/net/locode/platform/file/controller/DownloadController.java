@@ -58,7 +58,7 @@ public class DownloadController extends BaseController {
     protected FileStore fileStore;
 
     @RequestMapping(value = "/file/{fileId}", method = RequestMethod.GET)
-    @Operation(summary = "根据权限下载文件，可以传入authCode分享码")
+    @Operation(summary = "根据文件ID下载文件")
     public void downloadFile(@PathVariable("fileId") String fileId, HttpServletRequest request,
                                          HttpServletResponse response) throws IOException {
         FileInfo fileInfo = fileManager.getFileInfoById(fileId);
@@ -169,7 +169,7 @@ public class DownloadController extends BaseController {
     }
 
     @RequestMapping(value = "/preview/{fileId}", method = RequestMethod.GET)
-    @Operation(summary = "根据权限预览文件，可以传入authCode分享码")
+    @Operation(summary = "根据文件ID预览文件")
     public void previewFile(@PathVariable("fileId") String fileId, HttpServletRequest request,
                             HttpServletResponse response){
         // 设置缓存控制头，例如 "Cache-Control: public, max-age=604800" //一周 604800 一个与 3794400
@@ -183,7 +183,7 @@ public class DownloadController extends BaseController {
     }
 
     @RequestMapping(value = "/preview/{folderId}/{fileName}", method = RequestMethod.GET)
-    @Operation(summary = "根据权限预览文件，可以传入authCode分享码")
+    @Operation(summary = "根据文件名预览文件的最新版本")
     public void previewLastVersionFileByName(@PathVariable("folderId") String folderId,
                                   @PathVariable("fileName") String fileName,
                                   HttpServletRequest request,
