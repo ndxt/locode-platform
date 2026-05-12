@@ -1,0 +1,47 @@
+import type { AgentDefinition } from '../../protocol/agents.js'
+import type { SkillDefinition } from '../../protocol/skills.js'
+import type { RuntimeTool } from '../../tools/types.js'
+
+export function buildSystemPrompt(input: {
+  cwd: string
+  tools: RuntimeTool[]
+  agents: AgentDefinition[]
+  skills: SkillDefinition[]
+  agentPrompt?: string
+}): string {
+  const toolNames = input.tools.map(tool => tool.name).join(', ')
+  const agents =
+    input.agents.length === 0
+      ? 'No sub-agents are configured.'
+      : input.agents
+          .map(agent => `- ${agent.name}: ${agent.description}`)
+          .join('\n')
+  const skills =
+    input.skills.length === 0
+      ? 'No skills are configured.'
+      : input.skills
+          .filter(skill => !skill.hidden)
+          .map(skill => `- ${skill.name}: ${skill.description}`)
+          .join('\n')
+
+  return [
+    input.agentPrompt ?? 'You are an embeddable Claude Code-style coding agent runtime.',
+    '',
+    `Current working directory: ${input.cwd}`,
+    `Available tools: ${toolNames || 'none'}`,
+    '',
+    'Tool rules:',
+    '- Use Read before Edit or overwriting an existing file with Write.',
+    '- Read supports file_path plus optional 1-based offset and limit for partial file reads.',
+    '- Edit uses exact old_string to new_string replacement. It is not a unified diff protocol.',
+    '- Diff and structured patches are only used for previews and results.',
+    '- Do not claim a write happened until the corresponding tool reports success.',
+    '- Prefer the smallest sufficient tool call for the task.',
+    '',
+    'Available sub-agents:',
+    agents,
+    '',
+    'Available skills:',
+    skills,
+  ].join('\n')
+}

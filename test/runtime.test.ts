@@ -1,0 +1,151 @@
+import { describe, expect, it } from 'vitest'
+import { readFile } from 'node:fs/promises'
+import path from 'node:path'
+import { createClaudeCodeAgentRuntime } from '../src/index.js'
+import { createNodeWorkspaceAdapter } from '../src/adapters/workspace.js'
+import { createMemoryStorageAdapter } from '../src/adapters/storage.js'
+import { autoPermission, collect, createTempWorkspace, ScriptedModel, streamEvents } from './helpers.js'
+
+describe('ClaudeCodeAgentRuntime', () => {
+  it('creates a session, streams tool events, and keeps multi-turn history', async () => {
+    const workspace = await createTempWorkspace({ 'note.txt': 'alpha\nbeta\n' })
+    try {
+      const model = new ScriptedModel(async request => {
+        const hasToolResult = request.messages.some(message => message.role === 'tool')
+        if (hasToolResult) {
+          return streamEvents([
+            { type: 'message_start', messageId: 'msg_final' },
+            { type: 'text_delta', text: 'Read complete.' },
+            { type: 'message_stop', stopReason: 'stop' },
+          ])
+        }
+        return streamEvents([
+          { type: 'message_start', messageId: 'msg_tool' },
+          {
+            type: 'tool_use_delta',
+            index: 0,
+            toolUseId: 'tool_read',
+            name: 'Read',
+            inputDelta: '{"file_path":"note.txt","offset":2,"limit":1}',
+          },
+          { type: 'message_stop', stopReason: 'tool_calls' },
+        ])
+      })
+      const runtime = await createClaudeCodeAgentRuntime({
+        adapters: {
+          model,
+          workspace: createNodeWorkspaceAdapter(workspace.cwd),
+          permissions: autoPermission(),
+          storage: createMemoryStorageAdapter(),
+        },
+      })
+      const session = await runtime.createSession({ cwd: workspace.cwd, sessionId: 's1' })
+      const events = await collect(session.send('read note'))
+
+      expect(events[0]?.type).toBe('session_init')
+      expect(events.some(event => event.type === 'tool_use_start' && event.toolName === 'Read')).toBe(true)
+      expect(events.some(event => event.type === 'file_read')).toBe(true)
+      expect(events.some(event => event.type === 'assistant_text_delta' && event.text === 'Read complete.')).toBe(true)
+      expect(events.at(-1)).toMatchObject({ type: 'result', text: 'Read complete.', isError: false })
+
+      const messages = await session.getMessages()
+      expect(messages.map(message => message.role)).toEqual(['user', 'assistant', 'tool', 'assistant'])
+      expect(model.requests).toHaveLength(2)
+    } finally {
+      await workspace.cleanup()
+    }
+  })
+
+  it('runs synchronous sub-agents and wraps child events', async () => {
+    const workspace = await createTempWorkspace()
+    try {
+      const model = new ScriptedModel(async request => {
+        if (request.metadata?.agentType === 'general-purpose') {
+          return streamEvents([
+            { type: 'message_start', messageId: 'child_msg' },
+            { type: 'text_delta', text: 'child done' },
+            { type: 'message_stop', stopReason: 'stop' },
+          ])
+        }
+        const hasToolResult = request.messages.some(message => message.role === 'tool')
+        if (hasToolResult) {
+          return streamEvents([
+            { type: 'message_start', messageId: 'parent_final' },
+            { type: 'text_delta', text: 'parent done' },
+            { type: 'message_stop', stopReason: 'stop' },
+          ])
+        }
+        return streamEvents([
+          { type: 'message_start', messageId: 'parent_tool' },
+          {
+            type: 'tool_use_delta',
+            index: 0,
+            toolUseId: 'tool_agent',
+            name: 'Agent',
+            inputDelta:
+              '{"subagent_type":"general-purpose","description":"delegate","prompt":"do child work"}',
+          },
+          { type: 'message_stop', stopReason: 'tool_calls' },
+        ])
+      })
+      const runtime = await createClaudeCodeAgentRuntime({
+        adapters: {
+          model,
+          workspace: createNodeWorkspaceAdapter(workspace.cwd),
+          permissions: autoPermission(),
+        },
+      })
+      const session = await runtime.createSession({ cwd: workspace.cwd })
+      const events = await collect(session.send('delegate'))
+
+      expect(events.some(event => event.type === 'subagent_start')).toBe(true)
+      expect(events.some(event => event.type === 'subagent_event')).toBe(true)
+      expect(events.some(event => event.type === 'subagent_result' && event.result === 'child done')).toBe(true)
+      expect(events.at(-1)).toMatchObject({ type: 'result', text: 'parent done', isError: false })
+    } finally {
+      await workspace.cleanup()
+    }
+  })
+
+  it('writes through model tool calls after permission approval', async () => {
+    const workspace = await createTempWorkspace()
+    try {
+      const model = new ScriptedModel(async request => {
+        const hasToolResult = request.messages.some(message => message.role === 'tool')
+        if (hasToolResult) {
+          return streamEvents([
+            { type: 'message_start', messageId: 'done' },
+            { type: 'text_delta', text: 'created' },
+            { type: 'message_stop', stopReason: 'stop' },
+          ])
+        }
+        return streamEvents([
+          { type: 'message_start', messageId: 'write' },
+          {
+            type: 'tool_use_delta',
+            index: 0,
+            toolUseId: 'tool_write',
+            name: 'Write',
+            inputDelta: '{"file_path":"created.txt","content":"hello"}',
+          },
+          { type: 'message_stop', stopReason: 'tool_calls' },
+        ])
+      })
+      const runtime = await createClaudeCodeAgentRuntime({
+        adapters: {
+          model,
+          workspace: createNodeWorkspaceAdapter(workspace.cwd),
+          permissions: autoPermission(),
+        },
+      })
+      const session = await runtime.createSession({ cwd: workspace.cwd })
+      const events = await collect(session.send('create file'))
+
+      expect(events.some(event => event.type === 'permission_request' && event.toolName === 'Write')).toBe(true)
+      expect(events.some(event => event.type === 'file_write_applied')).toBe(true)
+      await expect(readFile(path.join(workspace.cwd, 'created.txt'), 'utf8')).resolves.toBe('hello')
+    } finally {
+      await workspace.cleanup()
+    }
+  })
+})

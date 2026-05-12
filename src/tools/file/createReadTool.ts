@@ -1,0 +1,63 @@
+import { addLineNumbers } from '../../utils/lineNumbers.js'
+import type { RuntimeTool } from '../types.js'
+import { toolError, toolResult } from '../types.js'
+
+type ReadInput = {
+  file_path?: string
+  offset?: number
+  limit?: number
+  pages?: string
+}
+
+export function createReadTool(): RuntimeTool {
+  return {
+    name: 'Read',
+    description: 'Reads a file from the local workspace. Supports offset and limit for line ranges.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        file_path: { type: 'string', description: 'Absolute or workspace-relative path to read' },
+        offset: { type: 'number', description: '1-based line number to start reading from' },
+        limit: { type: 'number', description: 'Number of lines to read' },
+        pages: { type: 'string', description: 'Reserved for PDF page ranges' },
+      },
+      required: ['file_path'],
+      additionalProperties: false,
+    },
+    async *execute(input, context) {
+      const parsed = input as ReadInput
+      if (!parsed.file_path) return toolError('Read failed: file_path is required.')
+      const fullPath = await context.container.adapters.workspace.resolvePath(
+        parsed.file_path,
+        context.container.cwd,
+      )
+      const range = await context.container.adapters.workspace.readTextRange(fullPath, {
+        offsetLine: parsed.offset ?? 1,
+        limitLines: parsed.limit,
+        signal: context.container.abortController.signal,
+      })
+      context.container.fileState.set(fullPath, {
+        content: range.content,
+        timestamp: range.mtimeMs,
+        offset: range.startLine,
+        limit: parsed.limit,
+      })
+      yield {
+        type: 'file_read',
+        toolUseId: context.toolUseId,
+        filePath: fullPath,
+        startLine: range.startLine,
+        numLines: range.numLines,
+        totalLines: range.totalLines,
+        truncated: range.truncated,
+      }
+      const content = addLineNumbers(range.content, range.startLine)
+      return toolResult(content, {
+        filePath: fullPath,
+        startLine: range.startLine,
+        numLines: range.numLines,
+        totalLines: range.totalLines,
+      })
+    },
+  }
+}

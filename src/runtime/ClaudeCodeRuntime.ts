@@ -1,0 +1,147 @@
+import { randomUUID } from 'node:crypto'
+import type { AgentDefinition, AgentDefinitionView, PermissionMode } from '../protocol/agents.js'
+import type { PermissionDecision } from '../protocol/permissions.js'
+import type { SkillDefinition, SkillDefinitionView } from '../protocol/skills.js'
+import { createMemoryStorageAdapter } from '../adapters/storage.js'
+import { createManualPermissionAdapter } from '../adapters/permissions.js'
+import { noopTelemetry } from '../adapters/defaults.js'
+import type { RuntimeAdapters } from '../adapters/types.js'
+import { createToolPool } from '../tools/createToolPool.js'
+import { createBuiltInAgentDefinitions } from '../providers/builtInAgents.js'
+import { FileStateCache } from './fileState.js'
+import { PermissionChannel } from './permissionChannel.js'
+import { RuntimeAppStateStore } from './RuntimeAppState.js'
+import type { RuntimeContainer } from './RuntimeContainer.js'
+import { RuntimeEventBus } from './RuntimeEventBus.js'
+import { ClaudeCodeSession } from './ClaudeCodeSession.js'
+import type {
+  ClaudeCodeAgentRuntime,
+  ClaudeCodeAgentSession,
+  CreateRuntimeOptions,
+  CreateSessionOptions,
+} from './types.js'
+
+export class ClaudeCodeRuntime implements ClaudeCodeAgentRuntime {
+  private readonly adapters: RuntimeAdapters
+  private readonly sessions = new Map<string, ClaudeCodeSession>()
+  private readonly defaultMaxTurns: number
+  private readonly includePartialMessages: boolean
+  private readonly defaultModel?: string
+  private readonly defaultPermissionMode: PermissionMode
+  private readonly thinking: CreateRuntimeOptions['thinking']
+
+  constructor(options: CreateRuntimeOptions) {
+    this.adapters = {
+      ...options.adapters,
+      permissions: options.adapters.permissions ?? createManualPermissionAdapter(),
+      storage: options.adapters.storage ?? createMemoryStorageAdapter(),
+      telemetry: options.adapters.telemetry ?? noopTelemetry,
+    }
+    this.defaultMaxTurns = options.maxTurns ?? 20
+    this.includePartialMessages = options.includePartialMessages ?? true
+    this.defaultModel = options.defaultModel
+    this.defaultPermissionMode = options.permissionMode ?? 'default'
+    this.thinking = options.thinking
+  }
+
+  async createSession(options: CreateSessionOptions): Promise<ClaudeCodeAgentSession> {
+    const sessionId = options.sessionId ?? `session_${randomUUID()}`
+    const permissionMode = options.permissionMode ?? this.defaultPermissionMode
+    const agents = await this.loadAgents(options.cwd)
+    const skills = await this.loadSkills(options.cwd)
+    const initialMessages =
+      options.resume && this.adapters.storage
+        ? await this.adapters.storage.readTranscript(sessionId)
+        : undefined
+    const container: RuntimeContainer = {
+      sessionId,
+      cwd: options.cwd,
+      model: options.model ?? this.defaultModel,
+      maxTurns: options.maxTurns ?? this.defaultMaxTurns,
+      adapters: this.adapters,
+      appState: new RuntimeAppStateStore({ permissionMode, todos: [] }),
+      eventBus: new RuntimeEventBus(),
+      permissionChannel: new PermissionChannel(this.adapters.permissions, sessionId),
+      fileState: new FileStateCache(),
+      abortController: new AbortController(),
+      thinking: this.thinking,
+      agents,
+      skills,
+      metadata: options.metadata,
+    }
+    const session = new ClaudeCodeSession({
+      container,
+      tools: createToolPool(container),
+      includePartialMessages: this.includePartialMessages,
+      initialMessages,
+    })
+    this.sessions.set(sessionId, session)
+    return session
+  }
+
+  async listAgents(cwd = this.adapters.workspace.cwd()): Promise<AgentDefinitionView[]> {
+    const agents = await this.loadAgents(cwd)
+    return agents.map(agent => ({
+      name: agent.name,
+      description: agent.description,
+      source: agent.source,
+      tools: agent.tools,
+    }))
+  }
+
+  async listSkills(cwd = this.adapters.workspace.cwd()): Promise<SkillDefinitionView[]> {
+    const skills = await this.loadSkills(cwd)
+    return skills
+      .filter(skill => !skill.hidden)
+      .map(skill => ({
+        name: skill.name,
+        description: skill.description,
+        source: skill.source,
+        userInvocable: skill.userInvocable,
+      }))
+  }
+
+  async resolvePermission(requestId: string, decision: PermissionDecision): Promise<void> {
+    let lastError: unknown
+    for (const session of this.sessions.values()) {
+      try {
+        await session.resolvePermission(requestId, decision)
+        return
+      } catch (error) {
+        lastError = error
+      }
+    }
+    throw lastError instanceof Error ? lastError : new Error(`No pending permission request: ${requestId}`)
+  }
+
+  async dispose(): Promise<void> {
+    for (const session of this.sessions.values()) {
+      await session.dispose()
+    }
+    this.sessions.clear()
+  }
+
+  private async loadAgents(cwd: string): Promise<AgentDefinition[]> {
+    const builtIns = createBuiltInAgentDefinitions()
+    const projectAgents =
+      (await this.adapters.agents?.listAgents({ cwd, workspace: this.adapters.workspace })) ?? []
+    return dedupeByName([...projectAgents, ...builtIns])
+  }
+
+  private async loadSkills(cwd: string): Promise<SkillDefinition[]> {
+    return (
+      (await this.adapters.skills?.listSkills({ cwd, workspace: this.adapters.workspace })) ?? []
+    )
+  }
+}
+
+function dedupeByName<T extends { name: string }>(items: T[]): T[] {
+  const seen = new Set<string>()
+  const out: T[] = []
+  for (const item of items) {
+    if (seen.has(item.name)) continue
+    seen.add(item.name)
+    out.push(item)
+  }
+  return out
+}

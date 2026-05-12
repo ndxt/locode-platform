@@ -1,0 +1,84 @@
+import { describe, expect, it, vi } from 'vitest'
+import { createOpenAICompatibleModelAdapter } from '../src/adapters/model.js'
+
+describe('OpenAI-compatible model adapter', () => {
+  it('maps text, reasoning, and chunked tool_calls deltas', async () => {
+    const frames = [
+      {
+        choices: [
+          {
+            delta: { reasoning_content: 'thinking ', content: 'hello ' },
+          },
+        ],
+      },
+      {
+        choices: [
+          {
+            delta: {
+              tool_calls: [
+                { index: 0, id: 'call_1', function: { name: 'Read', arguments: '{"file_' } },
+              ],
+            },
+          },
+        ],
+      },
+      {
+        choices: [
+          {
+            delta: {
+              tool_calls: [
+                { index: 0, function: { arguments: 'path":"a.txt"}' } },
+              ],
+            },
+            finish_reason: 'tool_calls',
+          },
+        ],
+      },
+    ]
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        const encoder = new TextEncoder()
+        for (const frame of frames) {
+          controller.enqueue(encoder.encode(`data: ${JSON.stringify(frame)}\n\n`))
+        }
+        controller.enqueue(encoder.encode('data: [DONE]\n\n'))
+        controller.close()
+      },
+    })
+    const fetchMock = vi.fn(async () => new Response(body, { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const adapter = createOpenAICompatibleModelAdapter({
+      baseURL: 'https://example.test/v1',
+      apiKey: 'key',
+      model: 'model-a',
+    })
+    const events = []
+    for await (const event of adapter.stream({
+      model: 'model-b',
+      system: 'system',
+      messages: [],
+      tools: [
+        {
+          name: 'Read',
+          description: 'read',
+          inputSchema: { type: 'object', properties: {}, additionalProperties: false },
+        },
+      ],
+      thinking: { mode: 'provider-blocks' },
+    })) {
+      events.push(event)
+    }
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      'https://example.test/v1/chat/completions',
+      expect.objectContaining({ method: 'POST' }),
+    )
+    expect(events.some(event => event.type === 'thinking_delta' && event.text === 'thinking ')).toBe(true)
+    expect(events.some(event => event.type === 'text_delta' && event.text === 'hello ')).toBe(true)
+    expect(events.filter(event => event.type === 'tool_use_delta')).toHaveLength(2)
+    expect(events.at(-1)).toMatchObject({ type: 'message_stop', stopReason: 'tool_calls' })
+
+    vi.unstubAllGlobals()
+  })
+})

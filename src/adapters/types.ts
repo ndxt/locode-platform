@@ -1,0 +1,159 @@
+import type { AgentDefinition } from '../protocol/agents.js'
+import type { RuntimeMessage } from '../protocol/events.js'
+import type { ToolPermissionRequest, PermissionDecision } from '../protocol/permissions.js'
+import type { LoadedSkill, SkillDefinition } from '../protocol/skills.js'
+import type { RuntimeToolSchema } from '../protocol/tools.js'
+
+export interface RuntimeAdapters {
+  model: ModelAdapter
+  workspace: WorkspaceAdapter
+  permissions: PermissionAdapter
+  storage?: StorageAdapter
+  agents?: AgentDefinitionProvider
+  skills?: SkillProvider
+  telemetry?: TelemetryAdapter
+}
+
+export interface ThinkingRuntimeOptions {
+  mode?: 'none' | 'status' | 'provider-blocks'
+}
+
+export interface ModelRequest {
+  model?: string
+  system: string
+  messages: RuntimeMessage[]
+  tools: RuntimeToolSchema[]
+  thinking?: ThinkingRuntimeOptions
+  signal?: AbortSignal
+  metadata?: Record<string, unknown>
+}
+
+export type ModelStreamEvent =
+  | { type: 'message_start'; messageId: string; raw?: unknown }
+  | { type: 'text_delta'; text: string; raw?: unknown }
+  | { type: 'thinking_delta'; text?: string; redacted?: boolean; raw?: unknown }
+  | {
+      type: 'tool_use_delta'
+      index?: number
+      toolUseId?: string
+      name?: string
+      inputDelta?: string
+      raw?: unknown
+    }
+  | { type: 'message_stop'; stopReason?: string | null; usage?: unknown; raw?: unknown }
+  | { type: 'error'; error: unknown }
+
+export interface ModelAdapter {
+  stream(request: ModelRequest): AsyncIterable<ModelStreamEvent>
+  countTokens?(request: { text: string; model?: string }): Promise<number>
+}
+
+export interface FileStat {
+  exists: boolean
+  isFile: boolean
+  isDirectory: boolean
+  size: number
+  mtimeMs: number
+  mode?: number
+}
+
+export interface WorkspaceTextRange {
+  content: string
+  startLine: number
+  numLines: number
+  totalLines: number
+  totalBytes: number
+  readBytes: number
+  mtimeMs: number
+  truncated?: boolean
+}
+
+export interface WorkspaceTextFile {
+  exists: boolean
+  content: string
+  encoding: BufferEncoding
+  lineEndings: 'LF' | 'CRLF'
+  mtimeMs: number
+  mode?: number
+  contentHash?: string
+}
+
+export interface DirEntry {
+  name: string
+  path: string
+  isFile: boolean
+  isDirectory: boolean
+}
+
+export interface GrepMatch {
+  path: string
+  line: number
+  text: string
+}
+
+export interface WorkspaceAdapter {
+  cwd(): string
+  resolvePath(path: string, cwd?: string): Promise<string>
+  stat(path: string): Promise<FileStat>
+  readTextRange(
+    path: string,
+    options: {
+      offsetLine?: number
+      limitLines?: number
+      maxBytes?: number
+      signal?: AbortSignal
+    },
+  ): Promise<WorkspaceTextRange>
+  readTextWithMetadata(path: string): Promise<WorkspaceTextFile>
+  writeTextAtomic(
+    path: string,
+    content: string,
+    options: {
+      encoding?: BufferEncoding
+      lineEndings?: 'LF' | 'CRLF'
+      preserveMode?: boolean
+      expectedMtimeMs?: number
+      expectedContentHash?: string
+      createDirs?: boolean
+    },
+  ): Promise<{ mtimeMs: number; contentHash?: string }>
+  listDir(path: string): Promise<DirEntry[]>
+  glob(pattern: string, options?: { cwd?: string }): Promise<string[]>
+  grep(pattern: string, options?: { cwd?: string; include?: string }): Promise<GrepMatch[]>
+  deleteFile?(path: string): Promise<void>
+}
+
+export interface PermissionAdapter {
+  decide(request: ToolPermissionRequest): Promise<PermissionDecision>
+}
+
+export interface StorageAdapter {
+  appendTranscript(sessionId: string, messages: RuntimeMessage[]): Promise<void>
+  readTranscript(sessionId: string): Promise<RuntimeMessage[]>
+  appendSidechainTranscript(
+    agentId: string,
+    messages: RuntimeMessage[],
+    parentUuid?: string | null,
+  ): Promise<void>
+  readSidechainTranscript(agentId: string): Promise<RuntimeMessage[]>
+  writeAgentMetadata(agentId: string, metadata: Record<string, unknown>): Promise<void>
+  readAgentMetadata(agentId: string): Promise<Record<string, unknown> | undefined>
+}
+
+export interface AgentDefinitionProvider {
+  listAgents(context: { cwd: string; workspace: WorkspaceAdapter }): Promise<AgentDefinition[]>
+}
+
+export interface SkillProvider {
+  listSkills(context: { cwd: string; workspace: WorkspaceAdapter }): Promise<SkillDefinition[]>
+  loadSkill(
+    name: string,
+    context: { cwd: string; args?: string; workspace: WorkspaceAdapter },
+  ): Promise<LoadedSkill | undefined>
+}
+
+export interface TelemetryAdapter {
+  event(name: string, data?: Record<string, unknown>): void
+  error(error: unknown, data?: Record<string, unknown>): void
+  debug(message: string, data?: Record<string, unknown>): void
+}

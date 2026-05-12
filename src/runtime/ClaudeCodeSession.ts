@@ -1,0 +1,100 @@
+import type { AgentStreamEvent, RuntimeMessage, UserInput } from '../protocol/events.js'
+import type { PermissionDecision } from '../protocol/permissions.js'
+import type { RuntimeTool } from '../tools/types.js'
+import { QueryEngine } from '../vendor/claude-code-core/QueryEngine.js'
+import type { RuntimeContainer } from './RuntimeContainer.js'
+import type { ClaudeCodeAgentSession } from './types.js'
+
+export class ClaudeCodeSession implements ClaudeCodeAgentSession {
+  readonly id: string
+  private readonly container: RuntimeContainer
+  private readonly tools: RuntimeTool[]
+  private readonly engine: QueryEngine
+  private readonly includePartialMessages: boolean
+  private disposed = false
+  private sending = false
+
+  constructor(input: {
+    container: RuntimeContainer
+    tools: RuntimeTool[]
+    includePartialMessages: boolean
+    initialMessages?: RuntimeMessage[]
+  }) {
+    this.id = input.container.sessionId
+    this.container = input.container
+    this.tools = input.tools
+    this.includePartialMessages = input.includePartialMessages
+    this.engine = new QueryEngine({
+      container: input.container,
+      tools: input.tools,
+      messages: input.initialMessages,
+    })
+  }
+
+  async *send(input: string | UserInput): AsyncIterable<AgentStreamEvent> {
+    this.assertActive()
+    if (this.sending) {
+      throw new Error('Session already has an active send() stream.')
+    }
+    this.sending = true
+    this.container.abortController = new AbortController()
+    try {
+      yield {
+        type: 'session_init',
+        sessionId: this.id,
+        model: this.container.model,
+        tools: this.tools.map(tool => tool.name),
+        agents: this.container.agents.map(agent => ({
+          name: agent.name,
+          description: agent.description,
+          source: agent.source,
+          tools: agent.tools,
+        })),
+        skills: this.container.skills
+          .filter(skill => !skill.hidden)
+          .map(skill => ({
+            name: skill.name,
+            description: skill.description,
+            source: skill.source,
+            userInvocable: skill.userInvocable,
+          })),
+        permissionMode: this.container.appState.get().permissionMode,
+      }
+
+      for await (const event of this.engine.submitMessage(input)) {
+        if (this.includePartialMessages || event.type === 'assistant_message' || event.type === 'result') {
+          yield event
+        }
+      }
+    } finally {
+      this.sending = false
+    }
+  }
+
+  interrupt(reason?: string): void {
+    if (!this.container.abortController.signal.aborted) {
+      this.container.abortController.abort(reason ?? 'interrupted')
+    }
+    this.container.permissionChannel.rejectAll(new Error(reason ?? 'Session interrupted.'))
+  }
+
+  async getMessages(): Promise<RuntimeMessage[]> {
+    this.assertActive()
+    return this.engine.getMessages()
+  }
+
+  async resolvePermission(requestId: string, decision: PermissionDecision): Promise<void> {
+    this.assertActive()
+    await this.container.permissionChannel.resolve(requestId, decision)
+  }
+
+  async dispose(): Promise<void> {
+    if (this.disposed) return
+    this.disposed = true
+    this.interrupt('Session disposed.')
+  }
+
+  private assertActive(): void {
+    if (this.disposed) throw new Error(`Session is disposed: ${this.id}`)
+  }
+}
