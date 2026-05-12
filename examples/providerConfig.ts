@@ -13,6 +13,7 @@ export interface ExampleProviderConfig {
   localSelectionFile: string
   localSelectionSaved: boolean
   logFile?: string
+  maxTurns: number
   maxTokens?: number
   maxTokensField?: 'max_tokens' | 'max_completion_tokens'
   logModelStreamRaw: boolean
@@ -22,6 +23,7 @@ export interface ExampleProviderConfig {
 }
 
 const DEFAULT_EXAMPLE_MAX_TOKENS = 8192
+const DEFAULT_EXAMPLE_MAX_TURNS = 80
 const DEFAULT_LOCAL_SELECTION_FILE = '.agent-runtime.local.json'
 
 export async function loadExampleProviderConfig(): Promise<ExampleProviderConfig> {
@@ -81,6 +83,7 @@ export async function loadExampleProviderConfig(): Promise<ExampleProviderConfig
     ?? optionalIntegerEnv('OPENAI_MAX_TOKENS')
     ?? optionalIntegerEnv('MODEL_MAX_TOKENS')
     ?? DEFAULT_EXAMPLE_MAX_TOKENS
+  const maxTurns = args.maxTurns ?? optionalIntegerEnv('AGENT_MAX_TURNS') ?? DEFAULT_EXAMPLE_MAX_TURNS
 
   return {
     provider,
@@ -93,6 +96,7 @@ export async function loadExampleProviderConfig(): Promise<ExampleProviderConfig
     localSelectionFile,
     localSelectionSaved,
     logFile,
+    maxTurns,
     maxTokens,
     maxTokensField: parseMaxTokensField(optionalEnv('MODEL_MAX_TOKENS_FIELD')),
     logModelStreamRaw: booleanEnv('MODEL_LOG_RAW') || booleanEnv('DEBUG_MODEL_LOG_RAW'),
@@ -106,6 +110,7 @@ interface ExampleArgs {
   cwd?: string
   envFile?: string
   logFile?: string
+  maxTurns?: number
   provider?: string
   model?: string
   localSelectionFile?: string
@@ -193,6 +198,14 @@ function parseArgs(args: string[]): ExampleArgs {
       parsed.logFile = arg.slice('--log-file='.length)
       continue
     }
+    if (arg === '--max-turns') {
+      parsed.maxTurns = parsePositiveInteger(requireValue(args, ++index, arg), arg)
+      continue
+    }
+    if (arg.startsWith('--max-turns=')) {
+      parsed.maxTurns = parsePositiveInteger(arg.slice('--max-turns='.length), '--max-turns')
+      continue
+    }
     if (arg === '--no-log') {
       parsed.noLog = true
       continue
@@ -225,6 +238,8 @@ Options:
                         Local provider/model selection file.
                         Defaults to ./${DEFAULT_LOCAL_SELECTION_FILE}.
   --no-save-selection   Do not persist --provider or --model.
+  --max-turns <count>   Maximum model/tool loop turns per user input.
+                        Defaults to ${DEFAULT_EXAMPLE_MAX_TURNS}.
   --log-file <path>     JSONL event/model log file. Defaults to ./logs/basic-chat-*.jsonl.
   --no-log              Disable the default JSONL log file.
   -y, --yes, --allow-all
@@ -241,6 +256,8 @@ Environment:
   <PROVIDER>_BLOCK_MODEL or <PROVIDER>_MODELS
                         Model selection, overridden by saved local selection or --model.
   AGENT_SELECTION_FILE  Override local provider/model selection file.
+  AGENT_MAX_TURNS       Maximum model/tool loop turns per user input.
+                        Defaults to ${DEFAULT_EXAMPLE_MAX_TURNS}.
   AGENT_LOG_FILE        Override the JSONL log file path.
   AGENT_LOG=0           Disable the default JSONL log file.
   <PROVIDER>_MAX_TOKENS, OPENAI_MAX_TOKENS, or MODEL_MAX_TOKENS
@@ -400,9 +417,13 @@ function falseEnv(name: string): boolean {
 function optionalIntegerEnv(name: string): number | undefined {
   const value = optionalEnv(name)
   if (!value) return undefined
+  return parsePositiveInteger(value, name)
+}
+
+function parsePositiveInteger(value: string, label: string): number {
   const parsed = Number(value)
   if (!Number.isInteger(parsed) || parsed <= 0) {
-    throw new Error(`${name} must be a positive integer.`)
+    throw new Error(`${label} must be a positive integer.`)
   }
   return parsed
 }

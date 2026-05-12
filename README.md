@@ -82,6 +82,7 @@ QWEN_BLOCK_MODEL=qwen3.6-plus
 QWEN_MODELS=qwen3.6-plus,qwen3.5-plus,glm-5,glm-4.7,kimi-k2.5,MiniMax-M2.5
 
 AGENT_CWD=C:\path\to\workspace
+AGENT_MAX_TURNS=80
 
 # Optional diagnostics. Prints provider stream summaries to stderr.
 # MODEL_DEBUG=1
@@ -101,6 +102,7 @@ You can switch provider/model from the command line:
 ```powershell
 pnpm run example:basic -- --provider qwen --model qwen3.6-plus
 pnpm run example:basic -- --model qwen3.5-plus
+pnpm run example:basic -- --max-turns 120
 ```
 
 The selection is saved to `.agent-runtime.local.json`, which is gitignored. Later runs reuse that provider/model unless you pass another `--provider` or `--model`. Use `--no-save-selection` for a one-off run.
@@ -121,6 +123,8 @@ pnpm run example:basic
 
 The basic example sends a model output token limit on every request. It defaults to `8192` when no provider-specific value is set. Override it with `<PROVIDER>_MAX_TOKENS`, `OPENAI_MAX_TOKENS`, or `MODEL_MAX_TOKENS`; set `MODEL_MAX_TOKENS_FIELD=max_completion_tokens` if your OpenAI-compatible provider expects that field instead of `max_tokens`.
 
+The basic example also raises the agent loop limit to `80` turns by default because some OpenAI-compatible models emit only one tool call per model response. For large file-generation tasks, increase it with `--max-turns 120` or `AGENT_MAX_TURNS=120`.
+
 During `Edit` and `Write`, the CLI prints the structured patch preview and prompts for approval. Enter `a` / `all` / `always` to allow the current change and all later permission requests in this process. You can also start the example with `pnpm run example:basic -- --allow-all` or set `AGENT_ALLOW_ALL=1`. This mirrors the intended host integration: render `permission_request.preview`, then call `session.resolvePermission(...)`.
 
 If the assistant says it will inspect files but no `[tool]` line appears, the provider did not return OpenAI `tool_calls`. Set `MODEL_DEBUG=1` in `.env.local` and rerun the example; the debug output prints `toolCallCount` and `finishReason` for each streamed chunk. A real agent loop requires a model/provider combination that supports Chat Completions function calling.
@@ -135,6 +139,8 @@ pnpm run logs -- --text
 pnpm run logs -- --raw --type model_input,model_output
 pnpm run logs -- --file C:\path\to\basic-chat.jsonl
 ```
+
+Each user turn records `durationMs` in `turn_end` / `turn_error`. The CLI prints it on the final `[log:complete]` or `[log:error]` line, and `pnpm run logs` shows it as `elapsed=...`.
 
 ## Stream Events For Chat UI
 

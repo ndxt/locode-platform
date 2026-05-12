@@ -44,6 +44,7 @@ async function main(): Promise<void> {
       model: providerConfig.model,
       localSelectionFile: providerConfig.localSelectionFile,
       localSelectionSaved: providerConfig.localSelectionSaved,
+      maxTurns: providerConfig.maxTurns,
       maxTokens: providerConfig.maxTokens,
       maxTokensField: providerConfig.maxTokensField,
       logModelStreamRaw: providerConfig.logModelStreamRaw,
@@ -68,6 +69,7 @@ async function main(): Promise<void> {
 
     const runtime = await createClaudeCodeAgentRuntime({
       defaultModel: providerConfig.model,
+      maxTurns: providerConfig.maxTurns,
       thinking: { mode: 'provider-blocks' },
       adapters: {
         model: createOpenAICompatibleModelAdapter({
@@ -109,6 +111,7 @@ async function main(): Promise<void> {
     console.log(`model: ${providerConfig.model}`)
     console.log(`selection: ${providerConfig.localSelectionFile}`)
     if (providerConfig.localSelectionSaved) console.log('selection saved for next run')
+    console.log(`max turns: ${providerConfig.maxTurns}`)
     if (providerConfig.maxTokens) {
       console.log(`max tokens: ${providerConfig.maxTokens} (${providerConfig.maxTokensField})`)
     }
@@ -131,12 +134,18 @@ async function main(): Promise<void> {
         if (input === '/exit' || input === '/quit') break
 
         const turnId = createTurnId()
+        const turnStartedAt = Date.now()
         logger?.setTurnId(turnId)
-        logger?.write('turn_start', { turnId, input })
+        logger?.write('turn_start', {
+          turnId,
+          input,
+          startedAt: new Date(turnStartedAt).toISOString(),
+        })
         const activity = new TerminalActivityIndicator()
         const thinking = new TerminalThinkingBuffer()
         let sawTextDelta = false
         let turnStatus: 'complete' | 'error' = 'complete'
+        let turnDurationMs = 0
         try {
           activity.start('Waiting for model')
           for await (const event of session.send(input)) {
@@ -155,17 +164,26 @@ async function main(): Promise<void> {
             )
             sawTextDelta ||= wroteText
           }
+          turnDurationMs = Date.now() - turnStartedAt
           logger?.write('turn_end', {
             turnId,
             sawTextDelta,
+            durationMs: turnDurationMs,
+            duration: formatDuration(turnDurationMs),
             messages: await session.getMessages(),
           })
         } catch (error) {
-          logger?.write('turn_error', { turnId, error })
+          turnDurationMs = Date.now() - turnStartedAt
+          logger?.write('turn_error', {
+            turnId,
+            durationMs: turnDurationMs,
+            duration: formatDuration(turnDurationMs),
+            error,
+          })
           activity.clear()
           thinking.flush()
           if (sawTextDelta) process.stdout.write('\n')
-          printTurnLog(logger, turnId, 'error')
+          printTurnLog(logger, turnId, 'error', turnDurationMs)
           throw error
         } finally {
           activity.clear()
@@ -174,7 +192,7 @@ async function main(): Promise<void> {
           logger?.setTurnId(undefined)
         }
         if (sawTextDelta) process.stdout.write('\n')
-        printTurnLog(logger, turnId, turnStatus)
+        printTurnLog(logger, turnId, turnStatus, turnDurationMs)
       }
     } finally {
       rl.close()
@@ -321,7 +339,7 @@ async function renderEvent(
       return false
     case 'result':
       activity.stop()
-      if (event.isError) console.error(`${indent}[result:error] ${event.text}`)
+      if (event.isError) console.error(`${indent}[result:error] ${formatResultError(event)}`)
       else console.log(`${indent}[done] stopReason=${event.stopReason ?? 'unknown'}`)
       return false
     case 'tool_progress':
@@ -396,6 +414,15 @@ function trimForConsole(value: string): string {
 function summarizeActivityDetail(value: unknown): string | undefined {
   const summary = trimForConsole(JSON.stringify(value))
   return summary || undefined
+}
+
+function formatResultError(event: Extract<AgentStreamEvent, { type: 'result' }>): string {
+  const details = [
+    `stopReason=${event.stopReason ?? 'unknown'}`,
+    event.text.trim(),
+    ...(event.errors ?? []),
+  ].filter(Boolean)
+  return details.length > 0 ? details.join(' | ') : 'unknown error'
 }
 
 class TerminalActivityIndicator {
@@ -548,9 +575,18 @@ class JsonlLogger {
   }
 }
 
-function printTurnLog(logger: JsonlLogger | undefined, turnId: string, status: 'complete' | 'error'): void {
-  if (!logger) return
-  console.log(`[log:${status}] ${logger.filePath} turn=${turnId}`)
+function printTurnLog(
+  logger: JsonlLogger | undefined,
+  turnId: string,
+  status: 'complete' | 'error',
+  durationMs: number,
+): void {
+  const elapsed = `elapsed=${formatDuration(durationMs)}`
+  if (!logger) {
+    console.log(`[turn:${status}] turn=${turnId} ${elapsed}`)
+    return
+  }
+  console.log(`[log:${status}] ${logger.filePath} turn=${turnId} ${elapsed}`)
 }
 
 function createTurnId(): string {

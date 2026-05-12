@@ -288,9 +288,9 @@ function formatRecord(record: LogRecord, args: Args): string | undefined {
     case 'turn_start':
       return `[${record.ts}]${formatTurn(record)} user ${trim(String(record.data?.input ?? ''), 240)}`
     case 'turn_end':
-      return `[${record.ts}] turn_end messages=${Array.isArray(record.data?.messages) ? record.data.messages.length : 0}`
+      return `[${record.ts}]${formatTurn(record)} turn_end elapsed=${formatDurationMs(record.data?.durationMs)} messages=${Array.isArray(record.data?.messages) ? record.data.messages.length : 0}`
     case 'turn_error':
-      return `[${record.ts}] turn_error ${trim(JSON.stringify(record.data?.error ?? record.data), 240)}`
+      return `[${record.ts}]${formatTurn(record)} turn_error elapsed=${formatDurationMs(record.data?.durationMs)} ${trim(JSON.stringify(record.data?.error ?? record.data), 240)}`
     case 'model_request':
       return formatModelRequest(record)
     case 'model_input':
@@ -403,6 +403,16 @@ function formatMap(map: Map<string, number>): string {
 function trim(value: string, maxLength: number): string {
   const normalized = value.replace(/\s+/g, ' ').trim()
   return normalized.length > maxLength ? `${normalized.slice(0, maxLength - 3)}...` : normalized
+}
+
+function formatDurationMs(value: unknown): string {
+  const ms = typeof value === 'number' && Number.isFinite(value) ? value : undefined
+  if (ms === undefined) return 'unknown'
+  const seconds = Math.max(0, Math.floor(ms / 1000))
+  if (seconds < 60) return `${seconds}s`
+  const minutes = Math.floor(seconds / 60)
+  const remainder = seconds % 60
+  return `${minutes}m${remainder.toString().padStart(2, '0')}s`
 }
 
 function formatTurn(record: LogRecord): string {
