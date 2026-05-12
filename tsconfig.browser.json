@@ -13,6 +13,7 @@
   },
   "files": [
     "test/browser-import-smoke.ts",
+    "test/browser-public-api-smoke.ts",
     "test/browserHarness.ts",
     "test/browser-runtime-smoke.ts"
   ]

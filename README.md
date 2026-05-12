@@ -32,6 +32,21 @@ import {
 
 Node 专用能力也可以显式从 `@local/claude-code-agent-runtime/node` 导入。`package.json` 的 exports 为根入口提供了 `browser` condition，浏览器 bundler 误用根入口时会优先落到 browser-safe 产物；但浏览器宿主仍应显式导入 `@local/claude-code-agent-runtime/browser` 或 `@local/claude-code-agent-runtime/core`，不要从根入口依赖 Node 默认实现。`npm run check:browser` 会验证 `core` / `browser` 入口在无 Node types 的 TypeScript 配置下可导入并运行最小 smoke。
 
+### API 稳定性
+
+推荐稳定入口：
+
+- `@local/claude-code-agent-runtime/browser`：浏览器宿主首选入口。只导出 browser-safe 的运行时、协议类型、模型/权限/内存存储适配器、workspace 协议和工具扩展类型，不导出 Node workspace、本地存储或文件系统 provider。
+- `@local/claude-code-agent-runtime/core`：与 browser 入口同属 browser-safe 层，适合非浏览器但也不希望绑定 Node 文件系统的宿主。
+- `@local/claude-code-agent-runtime/node`：Node convenience layer，包含 `createNodeWorkspaceAdapter`、`createLocalStorageAdapter`、文件系统 Agents/Skills provider，以及按需加载的附件、memory、WebFetch Node 实现。
+- 根入口 `@local/claude-code-agent-runtime`：保持 Node 兼容，等价于 Node convenience layer；浏览器代码不要依赖根入口。
+
+高级扩展点：
+
+- `ToolRegistry`、`RuntimeTool`、`ToolExecutionContext`、`ToolServices` 和 `createToolPool` 用于宿主插入或替换工具装配逻辑。它们是公开的 advanced API，但比基础 runtime/adapters 更靠近内部执行协议；升级时宿主需要关注 changelog。
+- `RuntimeServiceFactories`、`RuntimeAttachmentService`、`RuntimeMemoryService` 和 `RuntimeWebFetchService` 用于替换附件、memory、WebFetch 实现。浏览器宿主可以用这些接口接入自己的服务，但本库不会在浏览器入口内置 OPFS/IndexedDB/远程 workspace 实现。
+- 未从 `./browser` / `./core` / `./node` 显式导出的源码文件都视为内部实现，不应直接 import。
+
 ### 可选 Node 能力依赖
 
 核心运行时没有必需的第三方 runtime dependencies。以下 Node-only 能力依赖声明为 optional peer dependencies，并且只在功能启用或处理对应文件类型时加载：
