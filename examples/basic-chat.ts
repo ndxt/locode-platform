@@ -174,6 +174,7 @@ async function main(): Promise<void> {
         })
         const activity = new TerminalActivityIndicator()
         const thinking = new TerminalThinkingBuffer()
+        const output = new TerminalOutputState()
         let sawTextDelta = false
         let turnStatus: 'complete' | 'error' = 'complete'
         let turnDurationMs = 0
@@ -190,6 +191,7 @@ async function main(): Promise<void> {
               '',
               activity,
               thinking,
+              output,
               permissionState,
               logger,
             )
@@ -213,7 +215,7 @@ async function main(): Promise<void> {
           })
           activity.clear()
           thinking.flush()
-          if (sawTextDelta) process.stdout.write('\n')
+          output.ensureNewline()
           printTurnLog(logger, turnId, 'error', turnDurationMs)
           throw error
         } finally {
@@ -222,7 +224,7 @@ async function main(): Promise<void> {
           activity.stop()
           logger?.setTurnId(undefined)
         }
-        if (sawTextDelta) process.stdout.write('\n')
+        output.ensureNewline()
         printTurnLog(logger, turnId, turnStatus, turnDurationMs)
       }
     } finally {
@@ -298,6 +300,7 @@ async function renderEvent(
   indent: string,
   activity: TerminalActivityIndicator,
   thinking: TerminalThinkingBuffer,
+  output: TerminalOutputState,
   permissionState: PermissionPromptState,
   logger?: JsonlLogger,
 ): Promise<boolean> {
@@ -329,8 +332,8 @@ async function renderEvent(
       activity.update('Thinking', thinking.size > 0 ? `${thinking.size} chars` : undefined)
       return false
     case 'assistant_text_delta':
-      activity.clear()
-      process.stdout.write(event.text)
+      activity.stop()
+      output.write(event.text)
       return true
     case 'assistant_message':
       return false
@@ -417,6 +420,7 @@ async function renderEvent(
         `${indent}  `,
         activity,
         thinking,
+        output,
         permissionState,
         logger,
       )
@@ -432,10 +436,12 @@ async function renderEvent(
       return false
     case 'runtime_error':
       activity.stop()
+      output.ensureNewline()
       console.error(`${indent}[error] ${event.message}`)
       return false
     case 'result':
       activity.stop()
+      output.ensureNewline()
       if (event.isError) console.error(`${indent}[result:error] ${formatResultError(event)}`)
       else console.log(`${indent}[done] stopReason=${event.stopReason ?? 'unknown'}`)
       return false
@@ -520,6 +526,24 @@ function formatResultError(event: Extract<AgentStreamEvent, { type: 'result' }>)
     ...(event.errors ?? []),
   ].filter(Boolean)
   return details.length > 0 ? details.join(' | ') : 'unknown error'
+}
+
+class TerminalOutputState {
+  private hasAssistantText = false
+  private textEndedWithNewline = true
+
+  write(text: string): void {
+    if (!text) return
+    process.stdout.write(text)
+    this.hasAssistantText = true
+    this.textEndedWithNewline = /(?:\r\n|\r|\n)$/.test(text)
+  }
+
+  ensureNewline(): void {
+    if (!this.hasAssistantText || this.textEndedWithNewline) return
+    process.stdout.write('\n')
+    this.textEndedWithNewline = true
+  }
 }
 
 class TerminalActivityIndicator {
