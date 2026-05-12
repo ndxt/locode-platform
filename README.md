@@ -1,8 +1,8 @@
 # Claude Code Agent Runtime Lib
 
-Embeddable TypeScript runtime for a Claude Code-style agent loop. The host app provides model, workspace, permission, storage, agent, and skill adapters; the runtime exposes a session-oriented streaming API that can be wired into any chat UI.
+用于 Claude Code 风格 Agent 循环的可嵌入 TypeScript 运行时。宿主应用提供模型、工作区、权限、存储、Agent 和 Skill 适配器；运行时则暴露面向会话的流式 API，可接入任意聊天 UI。
 
-## Install And Build
+## 安装与构建
 
 ```powershell
 npm install
@@ -11,7 +11,7 @@ npm test
 npm run build
 ```
 
-## Minimal Chat Integration
+## 最小聊天集成
 
 ```ts
 import {
@@ -63,11 +63,11 @@ for await (const event of session.send('Read package.json and summarize it')) {
 }
 ```
 
-## Run The Basic CLI Demo
+## 运行基础 CLI 示例
 
-The demo uses a real OpenAI-compatible Chat Completions streaming endpoint and prints runtime events to the terminal.
+该示例使用真实的 OpenAI 兼容 Chat Completions 流式接口，并将运行时事件打印到终端。
 
-Create `.env.local` in the project root:
+在项目根目录创建 `.env.local`：
 
 ```dotenv
 AI_PROVIDERS=centit,deepseek,qwen,ofox,tencent,n1n
@@ -89,28 +89,28 @@ QWEN_MODELS=qwen3.6-plus,qwen3.5-plus,glm-5,glm-4.7,kimi-k2.5,MiniMax-M2.5
 AGENT_CWD=C:\path\to\workspace
 AGENT_MAX_TURNS=80
 
-# Optional diagnostics. Prints provider stream summaries to stderr.
+# 可选诊断。将供应商流式摘要打印到 stderr。
 # MODEL_DEBUG=1
 # MODEL_DEBUG_RAW=1
 ```
 
-Then run:
+然后运行：
 
 ```powershell
 pnpm run example:basic -- --cwd C:\path\to\workspace
 ```
 
-After the CLI starts, enter a project creation prompt in the chat window. For example:
+CLI 启动后，在聊天窗口输入创建项目的提示词。例如：
 
 ```text
 请阅读 @"油料仓库管理系统软件需求说明书.docx"，并基于 Vue 3、Element Plus、Node.js 和 SQLite 创建项目。
 ```
 
-This tells the agent to read the referenced requirements document first, then scaffold and implement the project according to the selected frontend, backend, and database stack.
+这会让 Agent 先阅读引用的需求说明书，然后根据指定的前端、后端和数据库技术栈搭建并实现项目。
 
-The selected provider is resolved from `AI_PROVIDER`. For `AI_PROVIDER=centit`, the demo reads `CENTIT_BASE_URL`, `CENTIT_API_KEY`, and model values from `CENTIT_BLOCK_MODEL`, `CENTIT_PLANNER_MODEL`, `CENTIT_MODEL`, or the first item in `CENTIT_MODELS`, in that order. Existing shell environment variables take precedence over `.env.local`.
+所选供应商由 `AI_PROVIDER` 决定。当 `AI_PROVIDER=centit` 时，示例会读取 `CENTIT_BASE_URL`、`CENTIT_API_KEY`，并按顺序从 `CENTIT_BLOCK_MODEL`、`CENTIT_PLANNER_MODEL`、`CENTIT_MODEL` 或 `CENTIT_MODELS` 的第一项中解析模型值。已有的 Shell 环境变量优先级高于 `.env.local`。
 
-You can switch provider/model from the command line:
+也可以通过命令行切换供应商或模型：
 
 ```powershell
 pnpm run example:basic -- --provider qwen --model qwen3.6-plus
@@ -118,11 +118,11 @@ pnpm run example:basic -- --model qwen3.5-plus
 pnpm run example:basic -- --max-turns 120
 ```
 
-The selection is saved to `.agent-runtime.local.json`, which is gitignored. Later runs reuse that provider/model unless you pass another `--provider` or `--model`. Use `--no-save-selection` for a one-off run.
+选择结果会保存到 `.agent-runtime.local.json`，该文件已被 git 忽略。后续运行会复用该供应商和模型，除非再次传入其他 `--provider` 或 `--model`。如果只想临时运行一次，可使用 `--no-save-selection`。
 
-The directory where you run the example is only the runtime package directory. The agent reads and writes files under the workspace selected by `--cwd`; if `--cwd` is omitted, it falls back to `AGENT_CWD`, then to `./agent-workspace`. The default `agent-workspace/` directory is gitignored.
+运行示例所在的目录只是运行时包目录。Agent 会在 `--cwd` 选定的工作区中读取和写入文件；如果省略 `--cwd`，则依次回退到 `AGENT_CWD` 和 `./agent-workspace`。默认的 `agent-workspace/` 目录已被 git 忽略。
 
-The demo stores resumable sessions under `./.agent-runtime/sessions` by default. Re-running `pnpm run example:basic` resumes the latest session for the selected workspace. Use these flags when you need explicit control:
+示例默认将可恢复会话存储在 `./.agent-runtime/sessions` 下。再次运行 `pnpm run example:basic` 时，会恢复所选工作区的最新会话。如需显式控制，可使用以下参数：
 
 ```powershell
 pnpm run example:basic -- --list-sessions
@@ -131,7 +131,7 @@ pnpm run example:basic -- --resume session_...
 pnpm run example:basic -- --session-store C:\path\to\sessions
 ```
 
-The old `OPENAI_*` variables still work as a fallback:
+旧版 `OPENAI_*` 变量仍可作为回退配置：
 
 ```powershell
 $env:OPENAI_BASE_URL="https://api.openai.com/v1"
@@ -141,19 +141,19 @@ $env:AGENT_CWD="C:\path\to\workspace"
 pnpm run example:basic
 ```
 
-`OPENAI_BASE_URL` defaults to `https://api.openai.com/v1`. A provider-specific model or `OPENAI_MODEL` is required. API keys may be omitted for local providers that do not require auth.
+`OPENAI_BASE_URL` 默认值为 `https://api.openai.com/v1`。必须提供供应商专用模型或 `OPENAI_MODEL`。对于不需要认证的本地供应商，可以省略 API key。
 
-The basic example sends a model output token limit on every request. It defaults to `8192` when no provider-specific value is set. Override it with `<PROVIDER>_MAX_TOKENS`, `OPENAI_MAX_TOKENS`, or `MODEL_MAX_TOKENS`; set `MODEL_MAX_TOKENS_FIELD=max_completion_tokens` if your OpenAI-compatible provider expects that field instead of `max_tokens`.
+基础示例会在每次请求中发送模型输出 token 上限。如果未设置供应商专用值，则默认使用 `8192`。可通过 `<PROVIDER>_MAX_TOKENS`、`OPENAI_MAX_TOKENS` 或 `MODEL_MAX_TOKENS` 覆盖；如果你的 OpenAI 兼容供应商要求使用 `max_completion_tokens` 而不是 `max_tokens`，请设置 `MODEL_MAX_TOKENS_FIELD=max_completion_tokens`。
 
-The basic example also raises the agent loop limit to `80` turns by default because some OpenAI-compatible models emit only one tool call per model response. For large file-generation tasks, increase it with `--max-turns 120` or `AGENT_MAX_TURNS=120`.
+基础示例还默认将 Agent 循环上限提高到 `80` 轮，因为部分 OpenAI 兼容模型每次模型响应只会发出一个工具调用。对于大型文件生成任务，可通过 `--max-turns 120` 或 `AGENT_MAX_TURNS=120` 提高上限。
 
-During `Edit` and `Write`, the CLI prints the structured patch preview and prompts for approval. Enter `a` / `all` / `always` to allow the current change and all later permission requests in this process. You can also start the example with `pnpm run example:basic -- --allow-all` or set `AGENT_ALLOW_ALL=1`. This mirrors the intended host integration: render `permission_request.preview`, then call `session.resolvePermission(...)`.
+执行 `Edit` 和 `Write` 时，CLI 会打印结构化补丁预览并请求确认。输入 `a` / `all` / `always` 可允许当前变更以及本进程后续的所有权限请求。也可以使用 `pnpm run example:basic -- --allow-all` 启动示例，或设置 `AGENT_ALLOW_ALL=1`。这对应宿主集成的预期流程：先渲染 `permission_request.preview`，再调用 `session.resolvePermission(...)`。
 
-If the assistant says it will inspect files but no `[tool]` line appears, the provider did not return OpenAI `tool_calls`. Set `MODEL_DEBUG=1` in `.env.local` and rerun the example; the debug output prints `toolCallCount` and `finishReason` for each streamed chunk. A real agent loop requires a model/provider combination that supports Chat Completions function calling.
+如果助手表示将检查文件，但没有出现 `[tool]` 行，说明供应商没有返回 OpenAI `tool_calls`。请在 `.env.local` 中设置 `MODEL_DEBUG=1` 并重新运行示例；调试输出会为每个流式片段打印 `toolCallCount` 和 `finishReason`。真正的 Agent 循环需要支持 Chat Completions 函数调用的模型/供应商组合。
 
-If the provider ends a response with `finish_reason=length`, the runtime no longer treats that as success. It appends a Claude Code-style recovery message and retries up to three times. If the model still cannot finish, the turn emits `runtime_error` and the final `result` has `isError=true`, so the log is marked `[log:error]`.
+如果供应商以 `finish_reason=length` 结束响应，运行时不会再将其视为成功。它会追加一条 Claude Code 风格的恢复消息，并最多重试三次。如果模型仍无法完成，本轮会发出 `runtime_error`，最终 `result` 的 `isError=true`，日志也会标记为 `[log:error]`。
 
-To inspect the latest non-empty example log without writing PowerShell:
+如果不想编写 PowerShell，可用以下命令查看最新的非空示例日志：
 
 ```powershell
 pnpm run logs
@@ -162,40 +162,40 @@ pnpm run logs -- --raw --type model_input,model_output
 pnpm run logs -- --file C:\path\to\basic-chat.jsonl
 ```
 
-Each user turn records `durationMs` in `turn_end` / `turn_error`. The CLI prints it on the final `[log:complete]` or `[log:error]` line, and `pnpm run logs` shows it as `elapsed=...`.
+每个用户回合都会在 `turn_end` / `turn_error` 中记录 `durationMs`。CLI 会在最终的 `[log:complete]` 或 `[log:error]` 行打印该值，`pnpm run logs` 会将其显示为 `elapsed=...`。
 
-## Stream Events For Chat UI
+## 面向聊天 UI 的流式事件
 
-The MVP event protocol is intentionally UI-friendly:
+MVP 事件协议刻意设计为便于 UI 集成：
 
-- `session_init`: session metadata, visible tools, agents, and skills.
-- `assistant_text_delta`: append to the visible assistant bubble.
-- `thinking_delta`: render provider-supplied reasoning blocks when the model exposes them.
-- `tool_use_start`: show a tool invocation row.
-- `tool_result`: complete the tool invocation row.
-- `permission_request`: pause for host confirmation.
-- `permission_resolved`: show the chosen permission result.
-- `file_read`: show file read metadata.
-- `file_edit_preview`: show a diff/patch preview before approval.
-- `file_edit_applied`: mark an edit as committed.
-- `file_write_applied`: mark a full-file write as committed.
-- `skill_start` / `skill_result`: show skill loading or forked skill results.
-- `subagent_start` / `subagent_event` / `subagent_result`: show delegated agent progress.
-- `runtime_error`: render a recoverable runtime error.
-- `result`: final response status for the `send()` call.
+- `session_init`：会话元数据、可见工具、Agents 和 Skills。
+- `assistant_text_delta`：追加到可见的助手消息气泡中。
+- `thinking_delta`：当模型暴露推理内容时，渲染供应商提供的推理块。
+- `tool_use_start`：显示一行工具调用。
+- `tool_result`：完成该工具调用行。
+- `permission_request`：暂停并等待宿主确认。
+- `permission_resolved`：显示已选择的权限处理结果。
+- `file_read`：显示文件读取元数据。
+- `file_edit_preview`：在批准前显示 diff/patch 预览。
+- `file_edit_applied`：将一次编辑标记为已提交。
+- `file_write_applied`：将一次完整文件写入标记为已提交。
+- `skill_start` / `skill_result`：显示 Skill 加载或分叉 Skill 的结果。
+- `subagent_start` / `subagent_event` / `subagent_result`：显示委派 Agent 的进度。
+- `runtime_error`：渲染可恢复的运行时错误。
+- `result`：`send()` 调用的最终响应状态。
 
-## Host Adapter Responsibilities
+## 宿主适配器职责
 
 ### ModelAdapter
 
-`createOpenAICompatibleModelAdapter` targets Chat Completions streaming:
+`createOpenAICompatibleModelAdapter` 面向 Chat Completions 流式接口：
 
-- Converts runtime tools to `tools: [{ type: "function" }]`.
-- Streams `delta.content` as `assistant_text_delta`.
-- Aggregates `delta.tool_calls[*].function.arguments` into runtime tool calls.
-- Emits `thinking_delta` only for explicit provider fields such as `reasoning_content`, `reasoning`, or `thinking` when `thinking.mode` is `provider-blocks`.
+- 将运行时工具转换为 `tools: [{ type: "function" }]`。
+- 将 `delta.content` 作为 `assistant_text_delta` 流式输出。
+- 将 `delta.tool_calls[*].function.arguments` 聚合为运行时工具调用。
+- 当 `thinking.mode` 为 `provider-blocks` 时，仅针对 `reasoning_content`、`reasoning` 或 `thinking` 等明确的供应商字段发出 `thinking_delta`。
 
-Provider/model compatibility rules live in `src/adapters/modelProfiles`. Pass `provider` when creating the adapter so the runtime can select the right profile:
+供应商/模型兼容规则位于 `src/adapters/modelProfiles`。创建适配器时传入 `provider`，运行时即可选择正确的 profile：
 
 ```ts
 createOpenAICompatibleModelAdapter({
@@ -206,15 +206,15 @@ createOpenAICompatibleModelAdapter({
 })
 ```
 
-Profiles centralize request and stream differences such as `stream_options`, `max_tokens` field names, reasoning field names, and whether prior `reasoning_content` must be replayed. DeepSeek uses this to replay assistant `reasoning_content` for tool-call history; Qwen keeps reasoning display-only and does not replay it.
+Profiles 集中处理请求和流式响应差异，例如 `stream_options`、`max_tokens` 字段名、推理字段名，以及是否必须重放先前的 `reasoning_content`。DeepSeek 会借此为工具调用历史重放助手的 `reasoning_content`；Qwen 则仅将推理内容用于显示，不会重放。
 
-If your provider has incompatible stream chunks, implement `ModelAdapter` directly and yield `ModelStreamEvent`.
+如果你的供应商返回不兼容的流式片段，请直接实现 `ModelAdapter` 并产出 `ModelStreamEvent`。
 
 ### WorkspaceAdapter
 
-The host owns file access. The built-in Node adapter is for local development. A production host can replace it with a sandbox, remote workspace, browser-backed FS, or permissioned API.
+文件访问由宿主负责。内置 Node 适配器用于本地开发。生产宿主可以将其替换为沙箱、远程工作区、浏览器支持的文件系统或带权限控制的 API。
 
-Required capabilities:
+必需能力：
 
 - `resolvePath`
 - `stat`
@@ -225,73 +225,73 @@ Required capabilities:
 - `glob`
 - `grep`
 
-`Read(offset, limit)` uses 1-based line offsets and stores per-session read state. Session state is not global.
+`Read(offset, limit)` 使用从 1 开始的行偏移，并按会话存储读取状态。会话状态不是全局状态。
 
 ### PermissionAdapter
 
-Write-like tools call the permission channel before committing. The adapter can immediately allow/deny or return `ask`.
+写入类工具会在提交前调用权限通道。适配器可以立即允许/拒绝，也可以返回 `ask`。
 
-When it returns `ask`, the runtime yields `permission_request` and waits for:
+当返回 `ask` 时，运行时会产出 `permission_request` 并等待：
 
 ```ts
 await session.resolvePermission(requestId, { behavior: 'allow' })
 await session.resolvePermission(requestId, { behavior: 'deny', message: 'No' })
 ```
 
-Advanced host flows can return:
+高级宿主流程可以返回：
 
 - `allow_with_modified_content`
 - `allow_with_modified_edits`
 
-Those are used by `Edit` and `Write` to commit host-modified content instead of the model's original proposal.
+这些结果供 `Edit` 和 `Write` 使用，用于提交宿主修改后的内容，而不是模型最初提出的内容。
 
 ### StorageAdapter
 
-`StorageAdapter` stores session transcripts. The built-in `createLocalStorageAdapter({ rootDir })` writes `index.json` plus one JSON file per session. `writeTranscript` stores the full current message snapshot so resumed sessions do not duplicate old messages. `listSessions({ cwd })` and `getLatestSession({ cwd })` let a host build a session picker or resume the latest workspace session.
+`StorageAdapter` 用于存储会话记录。内置的 `createLocalStorageAdapter({ rootDir })` 会写入 `index.json`，并为每个会话写入一个 JSON 文件。`writeTranscript` 会存储当前完整消息快照，因此恢复会话时不会重复旧消息。`listSessions({ cwd })` 和 `getLatestSession({ cwd })` 可帮助宿主构建会话选择器，或恢复最新的工作区会话。
 
-## File Editing Semantics
+## 文件编辑语义
 
-`Edit` keeps Claude Code's model-facing contract:
+`Edit` 保持 Claude Code 面向模型的契约：
 
-- Input is `file_path`, `old_string`, `new_string`, and optional `replace_all`.
-- It is exact string replacement, not a unified diff protocol.
-- The file must be explicitly read first.
-- Partial reads are tracked as session file state; before commit, the tool reads the full file again.
-- It rejects stale files, missing `old_string`, and ambiguous multiple matches unless `replace_all` is true.
-- It emits a structured patch preview for UI display.
-- It rechecks staleness after permission approval.
-- It commits through `WorkspaceAdapter.writeTextAtomic`.
+- 输入为 `file_path`、`old_string`、`new_string`，以及可选的 `replace_all`。
+- 它执行精确字符串替换，不是 unified diff 协议。
+- 文件必须先被显式读取。
+- 部分读取会作为会话文件状态被跟踪；提交前，工具会再次读取完整文件。
+- 除非 `replace_all` 为 true，否则会拒绝过期文件、缺失的 `old_string` 以及有歧义的多处匹配。
+- 它会发出结构化补丁预览，供 UI 展示。
+- 权限批准后会再次检查文件是否过期。
+- 通过 `WorkspaceAdapter.writeTextAtomic` 提交。
 
-Diffs are presentation and audit artifacts only; they are not the edit protocol sent to the model.
+Diff 仅作为展示和审计产物，并不是发送给模型的编辑协议。
 
-`Write` creates new files directly. Overwriting an existing file requires a prior `Read` and also goes through preview plus permission.
+`Write` 会直接创建新文件。覆盖已有文件需要先执行 `Read`，并且同样要经过预览和权限确认。
 
-## Agents And Skills
+## Agents 与 Skills
 
-`Agent` runs synchronously in the MVP. It creates a child query loop with isolated file read state and streams child progress through `subagent_event`.
+在 MVP 中，`Agent` 同步运行。它会创建一个子查询循环，拥有隔离的文件读取状态，并通过 `subagent_event` 流式输出子任务进度。
 
-Disabled for MVP:
+MVP 中暂不启用：
 
-- background agents
+- 后台 Agents
 - `TaskOutput`
 - `TaskStop`
-- worktree isolation
+- worktree 隔离
 
-Project agents can be loaded from:
+项目 Agents 可从以下位置加载：
 
 ```text
 .claude/agents/*.md
 ```
 
-Project skills can be loaded from:
+项目 Skills 可从以下位置加载：
 
 ```text
 .claude/skills/*.md
 .claude/skills/*/SKILL.md
 ```
 
-Both providers support simple frontmatter for fields such as `name`, `description`, `tools`, `model`, `context`, and `agent`.
+两类 provider 都支持简单 frontmatter，可填写 `name`、`description`、`tools`、`model`、`context` 和 `agent` 等字段。
 
-## MVP Boundaries
+## MVP 边界
 
-The runtime currently does not expose Bash, PowerShell, MCP, Web, Git, hooks, background agents, or worktree isolation unless a future adapter and feature flag are added. Unavailable tools are not registered in the model-visible tool list.
+当前运行时不会暴露 Bash、PowerShell、MCP、Web、Git、hooks、后台 Agents 或 worktree 隔离，除非后续添加相应适配器和功能开关。不可用工具不会注册到模型可见的工具列表中。
