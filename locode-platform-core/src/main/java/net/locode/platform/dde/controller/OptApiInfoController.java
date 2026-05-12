@@ -211,25 +211,26 @@ public class OptApiInfoController extends ResourceBaseController {
     }
 
     @Operation(summary = "从回收站删除API", description = "永久删除回收站中的API")
-    @DeleteMapping("/recycle/{optApiId}")
+    @PostMapping("/clearRecycle")
     @WrapUpResponseBody
-    @CertificateFilter(topUnit = "topUnit", projectId = "applicationId",
-        groupRole = ConstValueRepo.GROUP_ROLE_PROJECT_DEVELOP)
-    public void deleteOptApiFromRecycleBin(
-            @Parameter(description = "API ID", required = true) @PathVariable String optApiId,
+    public void deleteOptApiFromRecycleBin(@RequestBody JSONArray optApiIds,
             HttpServletRequest  request) {
         UserInfo currentUser = SessionDataUtils.assertGetSessionUser(request);
-        OptApiDraft optApiDraft = optApiInfoManager.getOptApiDraft(optApiId);
+        List<String> optApiIdList = optApiIds.toJavaList(String.class);
+        if(optApiIdList.isEmpty()) return;
+        OptApiDraft optApiDraft = optApiInfoManager.getOptApiDraft(optApiIdList.get(0));
+        if(optApiDraft==null) return;
         SecurityMetadata.assertAdminOrDeveloper(optApiDraft.getTopUnit(),
                 optApiDraft.getApplicationId(), currentUser.getUserCode());
+
+        optApiInfoManager.deleteFromRecycleBin(optApiDraft.getApplicationId(), optApiIdList);
+
         OperationLogCenter.log(OperationLog.create()
             .module("optApi").method("delete")
             .user(currentUser.getUserCode())
             .topUnit(optApiDraft.getTopUnit())
             .loginIp(WebOptUtils.getRequestAddr(request))
-            .content("永久删除API：" + optApiDraft.getOptName() + "(" + optApiId + ")"));
-
-        optApiInfoManager.deleteFromRecycleBin(optApiDraft.getApplicationId(), optApiId);
+            .content("永久删除API： "+ optApiIds.toJSONString()));
     }
 
 }

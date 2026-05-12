@@ -354,7 +354,7 @@ public class FlowDefineImpl implements FlowDefine {
     }
 
     @Override
-    public void deleteFromRecycleBin(String applicationId, Set<String> flowCodes) {
+    public void deleteFromRecycleBin(String applicationId, List<String> flowCodes) {
         if(flowCodes != null && !flowCodes.isEmpty()){
             for(String flowCode : flowCodes){
                 this.flowInfoDao.deleteFlowByCode(applicationId, flowCode);

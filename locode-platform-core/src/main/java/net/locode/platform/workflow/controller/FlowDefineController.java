@@ -245,17 +245,17 @@ public class FlowDefineController extends BaseController {
         return ResponseData.makeSuccessResponse();
     }
 
-    @Operation(summary = "清空回收站")
-    @DeleteMapping("/recycle")
+    @Operation(summary = "从回收站删除流程", description = "永久删除回收站中的流程")
+    @PostMapping("/clearRecycle")
     @WrapUpResponseBody
-    public ResponseData deleteFromRecycleBin(@RequestBody JSONObject params, HttpServletRequest request) {
-        String applicationId = params.getString("applicationId");
-        FlowOptAuthUtil.assertAndLogApplication(applicationManager, applicationId, request, true,
-            "workflow", "delete", "清空流程回收站");
-        JSONArray flowCodeArray = params.getJSONArray("flowCodes");
-        Set<String> flowCodes = flowCodeArray == null ? Set.of() : Set.copyOf(flowCodeArray.toJavaList(String.class));
-        flowDefine.deleteFromRecycleBin(applicationId, flowCodes);
-        return ResponseData.makeSuccessResponse();
+    public void deleteFromRecycleBin(@RequestBody JSONArray flowCodes, HttpServletRequest request) {
+        List<String> flowCodeList = flowCodes.toJavaList(String.class);
+        if(flowCodeList.isEmpty()) return;
+        FlowInfo dbFlow = flowDefine.getFlowInfo(flowCodeList.get(0), 0);
+        if(dbFlow==null) return;
+        FlowOptAuthUtil.assertAndLogApplication(applicationManager, dbFlow.getApplicationId(), request, true,
+            "workflow", "delete", "永久删除页面：" + flowCodes.toJSONString());
+        flowDefine.deleteFromRecycleBin(dbFlow.getApplicationId(), flowCodeList);
     }
 
     @Operation(summary = "复制流程")
