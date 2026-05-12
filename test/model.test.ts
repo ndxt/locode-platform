@@ -141,6 +141,86 @@ describe('OpenAI-compatible model adapter', () => {
     vi.unstubAllGlobals()
   })
 
+  it('skips invalid empty assistant history entries and orphan tool results', async () => {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        const encoder = new TextEncoder()
+        controller.enqueue(encoder.encode('data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}\n\n'))
+        controller.enqueue(encoder.encode('data: [DONE]\n\n'))
+        controller.close()
+      },
+    })
+    const fetchMock = vi.fn(async () => new Response(body, { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const adapter = createOpenAICompatibleModelAdapter({
+      baseURL: 'https://example.test/v1',
+      model: 'model-a',
+    })
+    for await (const _event of adapter.stream({
+      system: 'system',
+      messages: [
+        { id: 'u1', role: 'user', content: 'hello' },
+        {
+          id: 'a-empty',
+          role: 'assistant',
+          content: '',
+          metadata: { reasoningContent: 'hidden reasoning only' },
+        },
+        {
+          id: 't-orphan',
+          role: 'tool',
+          content: 'orphan result',
+          toolCallId: 'missing_call',
+          name: 'Read',
+        },
+        {
+          id: 'a-tool',
+          role: 'assistant',
+          content: '',
+          toolCalls: [{ id: 'call_1', name: 'Read', input: { file_path: 'a.txt' } }],
+        },
+        {
+          id: 't1',
+          role: 'tool',
+          content: 'file result',
+          toolCallId: 'call_1',
+          name: 'Read',
+        },
+      ],
+      tools: [],
+    })) {
+      // drain stream
+    }
+
+    const requestBody = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))
+    const requestMessages = requestBody.messages as any[]
+    expect(requestMessages.map(message => message.role)).toEqual([
+      'system',
+      'user',
+      'assistant',
+      'tool',
+    ])
+    expect(requestMessages[2]).toMatchObject({
+      role: 'assistant',
+      content: null,
+      tool_calls: [
+        {
+          id: 'call_1',
+          type: 'function',
+          function: { name: 'Read', arguments: '{"file_path":"a.txt"}' },
+        },
+      ],
+    })
+    expect(requestMessages[3]).toMatchObject({
+      role: 'tool',
+      tool_call_id: 'call_1',
+      content: 'file result',
+    })
+
+    vi.unstubAllGlobals()
+  })
+
   it('does not replay reasoning_content for Qwen-compatible profile', async () => {
     const body = new ReadableStream<Uint8Array>({
       start(controller) {

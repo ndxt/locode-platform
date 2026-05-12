@@ -545,47 +545,58 @@ function toOpenAIMessages(
     replayReasoningContent?: boolean
   },
 ): unknown[] {
-  return [
-    { role: 'system', content: system },
-    ...messages.map(message => {
-      if (message.role === 'assistant') {
-        const reasoningContent = reasoningContentFromMessage(message)
-        const replayField = reasoningReplayField(message, options.profile, options.replayReasoningContent)
-        return {
-          role: 'assistant',
-          content: message.content || null,
-          ...(replayField && reasoningContent
-            ? { [replayField]: reasoningContent }
-            : {}),
-          ...(message.toolCalls?.length
-            ? {
-                tool_calls: message.toolCalls.map(call => ({
-                  id: call.id,
-                  type: 'function',
-                  function: {
-                    name: call.name,
-                    arguments: JSON.stringify(call.input ?? {}),
-                  },
-                })),
-              }
-            : {}),
-        }
+  const out: unknown[] = [{ role: 'system', content: system }]
+  const activeToolCallIds = new Set<string>()
+
+  for (const message of messages) {
+    if (message.role === 'assistant') {
+      const toolCalls = (message.toolCalls ?? []).filter(call => call.id && call.name)
+      const hasText = typeof message.content === 'string' && message.content.length > 0
+      if (!hasText && toolCalls.length === 0) continue
+
+      const reasoningContent = reasoningContentFromMessage(message)
+      const replayField = reasoningReplayField(message, options.profile, options.replayReasoningContent)
+      const openAIMessage: Record<string, unknown> = {
+        role: 'assistant',
+        content: hasText ? message.content : null,
       }
-      if (message.role === 'tool') {
-        return {
-          role: 'tool',
-          tool_call_id: message.toolCallId,
-          content: message.content,
-        }
+      if (replayField && reasoningContent) openAIMessage[replayField] = reasoningContent
+      if (toolCalls.length > 0) {
+        openAIMessage.tool_calls = toolCalls.map(call => {
+          activeToolCallIds.add(call.id)
+          return {
+            id: call.id,
+            type: 'function',
+            function: {
+              name: call.name,
+              arguments: JSON.stringify(call.input ?? {}),
+            },
+          }
+        })
       }
-      return {
-        role: message.role,
-        content: message.contentBlocks?.length
-          ? toOpenAIContentBlocks(message.contentBlocks)
-          : message.content,
-      }
-    }),
-  ]
+      out.push(openAIMessage)
+      continue
+    }
+
+    if (message.role === 'tool') {
+      if (!message.toolCallId || !activeToolCallIds.has(message.toolCallId)) continue
+      out.push({
+        role: 'tool',
+        tool_call_id: message.toolCallId,
+        content: message.content,
+      })
+      continue
+    }
+
+    out.push({
+      role: message.role,
+      content: message.contentBlocks?.length
+        ? toOpenAIContentBlocks(message.contentBlocks)
+        : message.content,
+    })
+  }
+
+  return out
 }
 
 function toOpenAIContentBlocks(blocks: RuntimeContentBlock[]): unknown[] {

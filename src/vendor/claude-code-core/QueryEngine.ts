@@ -137,29 +137,31 @@ export class QueryEngine {
       usage = assistant.usage
       const outputLimitHit = isOutputTokenLimitStopReason(assistant.stopReason)
       const assistantToolCalls = outputLimitHit ? [] : assistant.toolCalls
-      this.messages.push({
-        id: assistant.messageId,
-        role: 'assistant',
-        content: assistant.text,
-        toolCalls: assistantToolCalls,
-        metadata: {
-          stopReason: assistant.stopReason,
-          usage: assistant.usage,
-          ...(assistant.reasoning ? { reasoningContent: assistant.reasoning } : {}),
-          ...(outputLimitHit && assistant.toolCalls.length > 0
-            ? { droppedToolCallsDueToOutputLimit: assistant.toolCalls.length }
-            : {}),
-        },
-      })
-      await this.persistTranscript()
-      yield {
-        type: 'assistant_message',
-        messageId: assistant.messageId,
-        text: assistant.text,
-        content: assistantToolCalls.length
-          ? [{ type: 'text', text: assistant.text }, ...assistantToolCalls]
-          : [{ type: 'text', text: assistant.text }],
-        agentId: this.agentId,
+      if (assistant.text.length > 0 || assistantToolCalls.length > 0) {
+        this.messages.push({
+          id: assistant.messageId,
+          role: 'assistant',
+          content: assistant.text,
+          toolCalls: assistantToolCalls,
+          metadata: {
+            stopReason: assistant.stopReason,
+            usage: assistant.usage,
+            ...(assistant.reasoning ? { reasoningContent: assistant.reasoning } : {}),
+            ...(outputLimitHit && assistant.toolCalls.length > 0
+              ? { droppedToolCallsDueToOutputLimit: assistant.toolCalls.length }
+              : {}),
+          },
+        })
+        await this.persistTranscript()
+        yield {
+          type: 'assistant_message',
+          messageId: assistant.messageId,
+          text: assistant.text,
+          content: assistantToolCalls.length
+            ? [{ type: 'text', text: assistant.text }, ...assistantToolCalls]
+            : [{ type: 'text', text: assistant.text }],
+          agentId: this.agentId,
+        }
       }
 
       if (outputLimitHit) {

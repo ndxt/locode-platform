@@ -98,6 +98,38 @@ describe('ClaudeCodeAgentRuntime', () => {
     }
   })
 
+  it('does not persist assistant messages without visible content or tool calls', async () => {
+    const workspace = await createTempWorkspace()
+    try {
+      const model = new ScriptedModel(async () =>
+        streamEvents([
+          { type: 'message_start', messageId: 'reasoning_only' },
+          { type: 'thinking_delta', text: 'internal reasoning' },
+          { type: 'message_stop', stopReason: 'stop', reasoning: 'internal reasoning' },
+        ]),
+      )
+      const runtime = await createClaudeCodeAgentRuntime({
+        adapters: {
+          model,
+          workspace: createNodeWorkspaceAdapter(workspace.cwd),
+          permissions: autoPermission(),
+          storage: createMemoryStorageAdapter(),
+        },
+      })
+      const session = await runtime.createSession({ cwd: workspace.cwd })
+      const events = await collect(session.send('think only'))
+
+      expect(events.some(event => event.type === 'thinking_delta')).toBe(true)
+      expect(events.some(event => event.type === 'assistant_message')).toBe(false)
+      expect(events.at(-1)).toMatchObject({ type: 'result', text: '', isError: false })
+
+      const messages = await session.getMessages()
+      expect(messages.map(message => message.role)).toEqual(['user'])
+    } finally {
+      await workspace.cleanup()
+    }
+  })
+
   it('manually compacts older messages and can continue the session', async () => {
     const workspace = await createTempWorkspace()
     try {
