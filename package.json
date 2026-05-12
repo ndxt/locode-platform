@@ -6,20 +6,49 @@
   "private": true,
   "exports": {
     ".": {
+      "browser": {
+        "types": "./dist/browser.d.ts",
+        "import": "./dist/browser.js",
+        "default": "./dist/browser.js"
+      },
+      "node": {
+        "types": "./dist/index.d.ts",
+        "import": "./dist/index.js",
+        "default": "./dist/index.js"
+      },
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.js"
+      "import": "./dist/index.js",
+      "default": "./dist/index.js"
     },
     "./core": {
+      "browser": {
+        "types": "./dist/core.d.ts",
+        "import": "./dist/core.js",
+        "default": "./dist/core.js"
+      },
       "types": "./dist/core.d.ts",
-      "import": "./dist/core.js"
+      "import": "./dist/core.js",
+      "default": "./dist/core.js"
     },
     "./browser": {
+      "browser": {
+        "types": "./dist/browser.d.ts",
+        "import": "./dist/browser.js",
+        "default": "./dist/browser.js"
+      },
       "types": "./dist/browser.d.ts",
-      "import": "./dist/browser.js"
+      "import": "./dist/browser.js",
+      "default": "./dist/browser.js"
     },
     "./node": {
+      "node": {
+        "types": "./dist/node.d.ts",
+        "import": "./dist/node.js",
+        "default": "./dist/node.js"
+      },
       "types": "./dist/node.d.ts",
-      "import": "./dist/node.js"
+      "import": "./dist/node.js",
+      "default": "./dist/node.js"
     }
   },
   "scripts": {
@@ -35,19 +64,41 @@
   },
   "devDependencies": {
     "@types/node": "^22.10.0",
-    "tsx": "^4.21.0",
-    "typescript": "^5.7.2",
-    "vitest": "^2.1.8"
-  },
-  "engines": {
-    "node": ">=18.0.0"
-  },
-  "dependencies": {
     "@types/turndown": "^5.0.6",
     "lru-cache": "^11.3.6",
     "mammoth": "^1.12.0",
     "pdf-parse": "^2.4.5",
     "turndown": "^7.2.4",
+    "tsx": "^4.21.0",
+    "typescript": "^5.7.2",
+    "vitest": "^2.1.8",
     "word-extractor": "^1.0.4"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "peerDependencies": {
+    "lru-cache": "^11.3.6",
+    "mammoth": "^1.12.0",
+    "pdf-parse": "^2.4.5",
+    "turndown": "^7.2.4",
+    "word-extractor": "^1.0.4"
+  },
+  "peerDependenciesMeta": {
+    "lru-cache": {
+      "optional": true
+    },
+    "mammoth": {
+      "optional": true
+    },
+    "pdf-parse": {
+      "optional": true
+    },
+    "turndown": {
+      "optional": true
+    },
+    "word-extractor": {
+      "optional": true
+    }
   }
 }

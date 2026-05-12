@@ -7,7 +7,10 @@ settings:
 importers:
 
   .:
-    dependencies:
+    devDependencies:
+      '@types/node':
+        specifier: ^22.10.0
+        version: 22.19.19
       '@types/turndown':
         specifier: ^5.0.6
         version: 5.0.6
@@ -20,25 +23,21 @@ importers:
       pdf-parse:
         specifier: ^2.4.5
         version: 2.4.5
-      turndown:
-        specifier: ^7.2.4
-        version: 7.2.4
-      word-extractor:
-        specifier: ^1.0.4
-        version: 1.0.4
-    devDependencies:
-      '@types/node':
-        specifier: ^22.10.0
-        version: 22.19.19
       tsx:
         specifier: ^4.21.0
         version: 4.21.0
+      turndown:
+        specifier: ^7.2.4
+        version: 7.2.4
       typescript:
         specifier: ^5.7.2
         version: 5.9.3
       vitest:
         specifier: ^2.1.8
         version: 2.1.9(@types/node@22.19.19)
+      word-extractor:
+        specifier: ^1.0.4
+        version: 1.0.4
 
 packages:
 

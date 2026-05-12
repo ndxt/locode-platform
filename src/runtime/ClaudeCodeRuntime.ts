@@ -109,7 +109,7 @@ export class ClaudeCodeRuntime implements ClaudeCodeAgentRuntime {
       metadata: options.metadata,
     }
     if (this.attachments?.enabled && this.serviceFactories.createAttachmentService) {
-      container.attachmentStore = this.serviceFactories.createAttachmentService({
+      container.attachmentStore = await this.serviceFactories.createAttachmentService({
         sessionId,
         cwd: currentDirectory,
         currentDirectory,
@@ -119,7 +119,7 @@ export class ClaudeCodeRuntime implements ClaudeCodeAgentRuntime {
     }
     if (this.memory?.enabled && this.serviceFactories.createMemoryService) {
       container.memory = this.memory
-      container.memoryLoader = this.serviceFactories.createMemoryService({
+      container.memoryLoader = await this.serviceFactories.createMemoryService({
         cwd: currentDirectory,
         currentDirectory,
         workspace: this.adapters.workspace,
@@ -128,7 +128,7 @@ export class ClaudeCodeRuntime implements ClaudeCodeAgentRuntime {
     }
     if (this.webFetch?.enabled && this.serviceFactories.createWebFetchService) {
       container.webFetch = this.webFetch
-      container.webFetchClient = this.serviceFactories.createWebFetchService({
+      container.webFetchClient = await this.serviceFactories.createWebFetchService({
         model: options.model ?? this.defaultModel,
         modelAdapter: this.adapters.model,
         options: this.webFetch,

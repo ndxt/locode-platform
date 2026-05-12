@@ -10,6 +10,8 @@ import type {
 } from './types.js'
 import type { WorkspaceAdapter } from '../adapters/types.js'
 
+export type MaybePromise<T> = T | Promise<T>
+
 export interface PreparedRuntimeAttachments {
   text: string
   contentBlocks?: RuntimeContentBlock[]
@@ -102,16 +104,16 @@ export interface RuntimeServiceFactories {
     currentDirectory: string
     workspace: WorkspaceAdapter
     options?: AttachmentRuntimeOptions
-  }): RuntimeAttachmentService
+  }): MaybePromise<RuntimeAttachmentService>
   createMemoryService?(input: {
     cwd: string
     currentDirectory: string
     workspace: WorkspaceAdapter
     options?: MemoryRuntimeOptions
-  }): RuntimeMemoryService
+  }): MaybePromise<RuntimeMemoryService>
   createWebFetchService?(input: {
     model?: string
     modelAdapter: ModelAdapter
     options?: WebFetchRuntimeOptions
-  }): RuntimeWebFetchService
+  }): MaybePromise<RuntimeWebFetchService>
 }

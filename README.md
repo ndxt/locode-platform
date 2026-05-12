@@ -30,7 +30,93 @@ import {
 } from '@local/claude-code-agent-runtime/browser'
 ```
 
-Node 专用能力也可以显式从 `@local/claude-code-agent-runtime/node` 导入。`npm run check:browser` 会验证 `core` / `browser` 入口在无 Node types 的 TypeScript 配置下可导入。
+Node 专用能力也可以显式从 `@local/claude-code-agent-runtime/node` 导入。`package.json` 的 exports 为根入口提供了 `browser` condition，浏览器 bundler 误用根入口时会优先落到 browser-safe 产物；但浏览器宿主仍应显式导入 `@local/claude-code-agent-runtime/browser` 或 `@local/claude-code-agent-runtime/core`，不要从根入口依赖 Node 默认实现。`npm run check:browser` 会验证 `core` / `browser` 入口在无 Node types 的 TypeScript 配置下可导入并运行最小 smoke。
+
+### 可选 Node 能力依赖
+
+核心运行时没有必需的第三方 runtime dependencies。以下 Node-only 能力依赖声明为 optional peer dependencies，并且只在功能启用或处理对应文件类型时加载：
+
+- `webFetch.enabled=true`：需要安装 `lru-cache` 和 `turndown`。
+- 附件文档文本提取：`.docx` 需要 `mammoth`，`.doc` 需要 `word-extractor`，`.pdf` 需要 `pdf-parse`。
+
+本仓库把这些包放在 `devDependencies` 中用于测试和构建。只使用 `./core` 或 `./browser` 的浏览器宿主不需要安装这些 Node-only 可选依赖。
+
+### 最小浏览器宿主骨架
+
+浏览器环境不内置 OPFS、IndexedDB 或远程文件系统适配器。宿主必须实现自己的 `WorkspaceAdapter`，运行时只通过该协议读写文件和计划文件：
+
+```ts
+import {
+  createClaudeCodeAgentRuntime,
+  createMemoryStorageAdapter,
+  type ModelAdapter,
+  type PermissionAdapter,
+  type WorkspaceAdapter,
+} from '@local/claude-code-agent-runtime/browser'
+
+const workspace: WorkspaceAdapter = {
+  cwd: () => '/workspace',
+  async resolvePath(path, cwd = '/workspace') {
+    return path.startsWith('/') ? path : `${cwd}/${path}`
+  },
+  async stat(path) {
+    // 查询宿主的文件索引、OPFS、远程 workspace 或内存文件表。
+    return { exists: false, isFile: false, isDirectory: false, size: 0 }
+  },
+  async readTextRange(path, options) {
+    // 返回指定行范围，并带上 version/contentHash 更利于并发写入判断。
+    throw new Error('Implement readTextRange in the host app.')
+  },
+  async readTextWithMetadata(path) {
+    return { exists: false, content: '', encoding: 'utf8', lineEndings: 'LF' }
+  },
+  async writeTextAtomic(path, content, options) {
+    // 只在宿主确认 expectedVersion/expectedContentHash 后提交。
+    return { version: crypto.randomUUID() }
+  },
+  async listDir(path) {
+    return []
+  },
+  async glob(pattern, options) {
+    return []
+  },
+  async grep(pattern, options) {
+    return []
+  },
+}
+
+const model: ModelAdapter = yourBrowserModelAdapter
+const permissions: PermissionAdapter = {
+  async decide(request) {
+    return request.toolName === 'Write'
+      ? { behavior: 'ask', message: 'Confirm workspace change?' }
+      : { behavior: 'allow' }
+  },
+}
+
+const runtime = await createClaudeCodeAgentRuntime({
+  adapters: {
+    model,
+    workspace,
+    permissions,
+    storage: createMemoryStorageAdapter(),
+  },
+})
+
+const session = await runtime.createSession({
+  cwd: workspace.cwd(),
+  permissionMode: 'default',
+})
+
+for await (const event of session.send('/plan 先阅读代码并制定修改计划')) {
+  if (event.type === 'permission_request') {
+    // 对 ExitPlanMode，event.preview 会包含 { planFilePath, plan }。
+    await session.resolvePermission(event.requestId, { behavior: 'allow' })
+  }
+}
+```
+
+`/plan` 使用的计划文件也会走同一个 `WorkspaceAdapter.writeTextAtomic`，默认路径为 `.agent-runtime/plans/<sessionId>.md`。测试夹具 [test/browserHarness.ts](D:/Code/agents/claude-lib/test/browserHarness.ts) 提供了一个完整的内存 workspace 示例，可作为浏览器宿主实现的参考。
 
 ## 最小聊天集成
 
