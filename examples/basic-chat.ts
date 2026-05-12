@@ -11,18 +11,18 @@ import {
   type PermissionAdapter,
   type PermissionDecision,
 } from '../src/index.ts'
+import { loadExampleProviderConfig } from './providerConfig.ts'
 
-const baseURL = env('OPENAI_BASE_URL', 'https://api.openai.com/v1')
-const apiKey = process.env.OPENAI_API_KEY
-const model = process.env.OPENAI_MODEL
-const cwd = env('AGENT_CWD', process.cwd())
-
-if (!model) {
-  console.error('Missing OPENAI_MODEL.')
-  console.error('Example:')
-  console.error('  $env:OPENAI_BASE_URL="https://api.openai.com/v1"')
-  console.error('  $env:OPENAI_API_KEY="sk-..."')
-  console.error('  $env:OPENAI_MODEL="your-model"')
+let providerConfig
+try {
+  providerConfig = await loadExampleProviderConfig()
+} catch (error) {
+  console.error(error instanceof Error ? error.message : String(error))
+  console.error('Example .env.local:')
+  console.error('  AI_PROVIDER=centit')
+  console.error('  CENTIT_BASE_URL=https://cloud.centit.com/locode/api/llvm')
+  console.error('  CENTIT_API_KEY=replace-me')
+  console.error('  CENTIT_BLOCK_MODEL=qwq')
   console.error('  npm run example:basic')
   process.exit(1)
 }
@@ -41,15 +41,15 @@ const permissionAdapter: PermissionAdapter = {
 }
 
 const runtime = await createClaudeCodeAgentRuntime({
-  defaultModel: model,
+  defaultModel: providerConfig.model,
   thinking: { mode: 'provider-blocks' },
   adapters: {
     model: createOpenAICompatibleModelAdapter({
-      baseURL,
-      apiKey,
-      model,
+      baseURL: providerConfig.baseURL,
+      apiKey: providerConfig.apiKey,
+      model: providerConfig.model,
     }),
-    workspace: createNodeWorkspaceAdapter(cwd),
+    workspace: createNodeWorkspaceAdapter(providerConfig.cwd),
     permissions: permissionAdapter,
     agents: createFileSystemAgentProvider(),
     skills: createFileSystemSkillProvider(),
@@ -57,7 +57,7 @@ const runtime = await createClaudeCodeAgentRuntime({
 })
 
 const session = await runtime.createSession({
-  cwd,
+  cwd: providerConfig.cwd,
   permissionMode: 'default',
 })
 
@@ -67,8 +67,11 @@ const rl = createInterface({
 })
 
 console.log('Claude Code Agent Runtime basic chat')
-console.log(`cwd: ${cwd}`)
-console.log(`model: ${model}`)
+if (providerConfig.envFile) console.log(`env: ${providerConfig.envFile}`)
+console.log(`provider: ${providerConfig.provider}`)
+console.log(`baseURL: ${providerConfig.baseURL}`)
+console.log(`cwd: ${providerConfig.cwd}`)
+console.log(`model: ${providerConfig.model}`)
 console.log('Type /exit to quit.\n')
 
 try {
@@ -197,11 +200,6 @@ function formatPreview(preview: unknown, indent: string): string {
       .join('\n')
   }
   return `${indent}${JSON.stringify(preview, null, 2)}`
-}
-
-function env(name: string, fallback: string): string {
-  const value = process.env[name]
-  return value && value.length > 0 ? value : fallback
 }
 
 function assertNever(value: never): never {

@@ -62,6 +62,31 @@ for await (const event of session.send('Read package.json and summarize it')) {
 
 The demo uses a real OpenAI-compatible Chat Completions streaming endpoint and prints runtime events to the terminal.
 
+Create `.env.local` in the project root:
+
+```dotenv
+AI_PROVIDERS=centit,deepseek,qwen,ofox,tencent,n1n
+AI_PROVIDER=centit
+
+CENTIT_BASE_URL=https://cloud.centit.com/locode/api/llvm
+CENTIT_API_KEY=replace-me
+CENTIT_PLANNER_MODEL=qwq
+CENTIT_BLOCK_MODEL=qwq
+CENTIT_MODELS=qwq
+
+AGENT_CWD=C:\path\to\workspace
+```
+
+Then run:
+
+```powershell
+npm run example:basic
+```
+
+The selected provider is resolved from `AI_PROVIDER`. For `AI_PROVIDER=centit`, the demo reads `CENTIT_BASE_URL`, `CENTIT_API_KEY`, and model values from `CENTIT_BLOCK_MODEL`, `CENTIT_PLANNER_MODEL`, `CENTIT_MODEL`, or the first item in `CENTIT_MODELS`, in that order. Existing shell environment variables take precedence over `.env.local`.
+
+The old `OPENAI_*` variables still work as a fallback:
+
 ```powershell
 $env:OPENAI_BASE_URL="https://api.openai.com/v1"
 $env:OPENAI_API_KEY="sk-..."
@@ -70,7 +95,7 @@ $env:AGENT_CWD="C:\path\to\workspace"
 npm run example:basic
 ```
 
-`OPENAI_BASE_URL` defaults to `https://api.openai.com/v1`. `OPENAI_MODEL` is required. `OPENAI_API_KEY` may be omitted for local providers that do not require auth.
+`OPENAI_BASE_URL` defaults to `https://api.openai.com/v1`. A provider-specific model or `OPENAI_MODEL` is required. API keys may be omitted for local providers that do not require auth.
 
 During `Edit` and `Write`, the CLI prints the structured patch preview and prompts for approval. This mirrors the intended host integration: render `permission_request.preview`, then call `session.resolvePermission(...)`.
 
