@@ -21,6 +21,11 @@ export interface OpenAICompatibleModelAdapterOptions {
   debugSinkRaw?: boolean
   toolChoice?: unknown
   includeUsage?: boolean
+  maxRetries?: number
+  retryBaseDelayMs?: number
+  retryMaxDelayMs?: number
+  retryStatusCodes?: number[]
+  fallbackModel?: string
 }
 
 export function createOpenAICompatibleModelAdapter(
@@ -39,21 +44,6 @@ export function createOpenAICompatibleModelAdapter(
           ? setTimeout(() => controller.abort(), options.timeoutMs)
           : undefined
 
-      const requestBody = {
-        model: request.model ?? options.model,
-        stream: true,
-        ...(options.includeUsage === false
-          ? {}
-          : { stream_options: { include_usage: true } }),
-        messages: toOpenAIMessages(request.system, request.messages),
-        tools: request.tools.map(toOpenAITool),
-        ...(request.tools.length > 0
-          ? { tool_choice: request.toolChoice ?? options.toolChoice ?? 'auto' }
-          : {}),
-        ...(options.maxTokens !== undefined
-          ? { [options.maxTokensField ?? 'max_tokens']: options.maxTokens }
-          : {}),
-      }
       const modelOutput: AggregatedModelOutput = {
         requestId,
         text: '',
@@ -61,51 +51,38 @@ export function createOpenAICompatibleModelAdapter(
         toolCalls: new Map(),
         chunks: 0,
       }
+      const url = `${options.baseURL.replace(/\/$/, '')}/chat/completions`
+      const messages = toOpenAIMessages(request.system, request.messages)
+      const tools = request.tools.map(toOpenAITool)
+      let activeModel = request.model ?? options.model
 
       try {
-        debug(options, 'request', {
+        const response = await fetchModelResponse({
+          options,
+          request,
           requestId,
-          url: `${options.baseURL.replace(/\/$/, '')}/chat/completions`,
-          model: request.model ?? options.model,
-          messageCount: request.messages.length,
-          toolCount: request.tools.length,
-          toolChoice: request.toolChoice ?? options.toolChoice ?? 'auto',
-          maxTokens: options.maxTokens,
-          maxTokensField: options.maxTokensField ?? 'max_tokens',
-        })
-        debug(options, 'input', {
-          requestId,
-          url: `${options.baseURL.replace(/\/$/, '')}/chat/completions`,
-          body: requestBody,
-        })
-        const response = await fetch(`${options.baseURL.replace(/\/$/, '')}/chat/completions`, {
-          method: 'POST',
-          headers: {
-            'content-type': 'application/json',
-            ...(options.apiKey ? { authorization: `Bearer ${options.apiKey}` } : {}),
-            ...options.headers,
-          },
-          body: JSON.stringify(requestBody),
+          url,
+          messages,
+          tools,
           signal: controller.signal,
+          model: activeModel,
+          setModel: model => {
+            activeModel = model
+          },
         })
-
-        if (!response.ok || !response.body) {
-          const body = await response.text().catch(() => '')
+        if (response.type === 'error') {
           debug(options, 'output', {
             ...formatAggregatedModelOutput(modelOutput),
-            error: {
-              status: response.status,
-              body,
-            },
+            error: normalizeError(response.error),
           })
-          yield { type: 'error', error: new Error(`Model request failed: ${response.status} ${body}`) }
+          yield { type: 'error', error: response.error }
           return
         }
 
         const messageId = `msg_${cryptoRandom()}`
         modelOutput.messageId = messageId
         yield { type: 'message_start', messageId }
-        for await (const payload of parseSse(response.body)) {
+        for await (const payload of parseSse(response.response.body as ReadableStream<Uint8Array>)) {
           if (payload === '[DONE]') break
           modelOutput.chunks += 1
           let json: any
@@ -204,6 +181,139 @@ function debug(
   }
   const value = options.debugRaw ? payload : redactDebugPayload(payload)
   if (options.debug || options.debugRaw) console.error(`[model:${label}] ${JSON.stringify(value)}`)
+}
+
+async function fetchModelResponse(input: {
+  options: OpenAICompatibleModelAdapterOptions
+  request: ModelRequest
+  requestId: string
+  url: string
+  messages: unknown[]
+  tools: unknown[]
+  signal: AbortSignal
+  model: string
+  setModel(model: string): void
+}): Promise<{ type: 'ok'; response: Response } | { type: 'error'; error: Error }> {
+  const maxRetries = Math.max(0, input.options.maxRetries ?? 0)
+  const retryStatusCodes = new Set(input.options.retryStatusCodes ?? [429, 500, 502, 503, 504, 529])
+  let model = input.model
+  let usingFallback = false
+  let attempt = 0
+
+  while (true) {
+    const requestBody = buildRequestBody(input.options, input.request, model, input.messages, input.tools)
+    debug(input.options, 'request', {
+      requestId: input.requestId,
+      url: input.url,
+      model,
+      attempt,
+      messageCount: input.request.messages.length,
+      toolCount: input.request.tools.length,
+      toolChoice: input.request.toolChoice ?? input.options.toolChoice ?? 'auto',
+      maxTokens: input.options.maxTokens,
+      maxTokensField: input.options.maxTokensField ?? 'max_tokens',
+    })
+    debug(input.options, 'input', {
+      requestId: input.requestId,
+      url: input.url,
+      body: requestBody,
+    })
+
+    try {
+      const response = await fetch(input.url, {
+        method: 'POST',
+        headers: {
+          'content-type': 'application/json',
+          ...(input.options.apiKey ? { authorization: `Bearer ${input.options.apiKey}` } : {}),
+          ...input.options.headers,
+        },
+        body: JSON.stringify(requestBody),
+        signal: input.signal,
+      })
+      if (response.ok && response.body) {
+        input.setModel(model)
+        return { type: 'ok', response }
+      }
+
+      const body = await response.text().catch(() => '')
+      const error = modelRequestError(response.status, body)
+      if (attempt < maxRetries && retryStatusCodes.has(response.status)) {
+        await delayForRetry(input.options, attempt)
+        attempt += 1
+        continue
+      }
+      if (input.options.fallbackModel && !usingFallback) {
+        usingFallback = true
+        model = input.options.fallbackModel
+        attempt = 0
+        continue
+      }
+      return { type: 'error', error }
+    } catch (error) {
+      if (input.signal.aborted) {
+        return { type: 'error', error: error instanceof Error ? error : new Error(String(error)) }
+      }
+      if (attempt < maxRetries && isRetryableNetworkError(error)) {
+        await delayForRetry(input.options, attempt)
+        attempt += 1
+        continue
+      }
+      if (input.options.fallbackModel && !usingFallback) {
+        usingFallback = true
+        model = input.options.fallbackModel
+        attempt = 0
+        continue
+      }
+      return { type: 'error', error: error instanceof Error ? error : new Error(String(error)) }
+    }
+  }
+}
+
+function buildRequestBody(
+  options: OpenAICompatibleModelAdapterOptions,
+  request: ModelRequest,
+  model: string,
+  messages: unknown[],
+  tools: unknown[],
+): Record<string, unknown> {
+  return {
+    model,
+    stream: true,
+    ...(options.includeUsage === false
+      ? {}
+      : { stream_options: { include_usage: true } }),
+    messages,
+    tools,
+    ...(request.tools.length > 0
+      ? { tool_choice: request.toolChoice ?? options.toolChoice ?? 'auto' }
+      : {}),
+    ...(options.maxTokens !== undefined
+      ? { [options.maxTokensField ?? 'max_tokens']: options.maxTokens }
+      : {}),
+  }
+}
+
+function modelRequestError(status: number, body: string): Error {
+  const normalized = body.toLowerCase()
+  const code =
+    normalized.includes('prompt') && (normalized.includes('too long') || normalized.includes('maximum context'))
+      ? 'prompt_too_long'
+      : `http_${status}`
+  const error = new Error(`Model request failed (${code}): ${status} ${body}`)
+  error.name = code
+  return error
+}
+
+function isRetryableNetworkError(error: unknown): boolean {
+  if (!(error instanceof Error)) return true
+  return error.name !== 'AbortError'
+}
+
+async function delayForRetry(options: OpenAICompatibleModelAdapterOptions, attempt: number): Promise<void> {
+  const base = options.retryBaseDelayMs ?? 500
+  const max = options.retryMaxDelayMs ?? 8000
+  const delay = Math.min(max, base * 2 ** attempt)
+  await new Promise(resolve => setTimeout(resolve, delay))
 }
 
 function addModelOutputToolCall(

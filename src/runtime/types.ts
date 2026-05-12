@@ -4,6 +4,29 @@ import type { PermissionDecision } from '../protocol/permissions.js'
 import type { SkillDefinitionView } from '../protocol/skills.js'
 import type { RuntimeAdapters, ThinkingRuntimeOptions } from '../adapters/types.js'
 
+export type ContextBudgetMode = 'observe' | 'compact' | 'block'
+
+export interface ToolResultBudgetOptions {
+  maxModelChars?: number
+  preserveFullResult?: boolean
+}
+
+export interface CompactSessionOptions {
+  reason?: 'manual' | 'auto'
+  keepLastMessages?: number
+  summaryMaxChars?: number
+}
+
+export interface ContextRuntimeOptions {
+  maxInputTokens?: number
+  warnAt?: number
+  compactAt?: number
+  blockAt?: number
+  mode?: ContextBudgetMode
+  compact?: Omit<CompactSessionOptions, 'reason'>
+  toolResultBudget?: ToolResultBudgetOptions
+}
+
 export interface CreateRuntimeOptions {
   adapters: RuntimeAdapters
   thinking?: ThinkingRuntimeOptions
@@ -11,6 +34,7 @@ export interface CreateRuntimeOptions {
   includePartialMessages?: boolean
   defaultModel?: string
   permissionMode?: PermissionMode
+  context?: ContextRuntimeOptions
 }
 
 export interface CreateSessionOptions {
@@ -34,6 +58,7 @@ export interface ClaudeCodeAgentRuntime {
 export interface ClaudeCodeAgentSession {
   id: string
   send(input: string | UserInput): AsyncIterable<AgentStreamEvent>
+  compact(options?: CompactSessionOptions): Promise<AgentStreamEvent>
   interrupt(reason?: string): void
   getMessages(): Promise<RuntimeMessage[]>
   resolvePermission(requestId: string, decision: PermissionDecision): Promise<void>

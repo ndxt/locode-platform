@@ -29,6 +29,7 @@ export class ClaudeCodeRuntime implements ClaudeCodeAgentRuntime {
   private readonly defaultModel?: string
   private readonly defaultPermissionMode: PermissionMode
   private readonly thinking: CreateRuntimeOptions['thinking']
+  private readonly context: CreateRuntimeOptions['context']
 
   constructor(options: CreateRuntimeOptions) {
     this.adapters = {
@@ -42,6 +43,7 @@ export class ClaudeCodeRuntime implements ClaudeCodeAgentRuntime {
     this.defaultModel = options.defaultModel
     this.defaultPermissionMode = options.permissionMode ?? 'default'
     this.thinking = options.thinking
+    this.context = options.context
   }
 
   async createSession(options: CreateSessionOptions): Promise<ClaudeCodeAgentSession> {
@@ -73,6 +75,7 @@ export class ClaudeCodeRuntime implements ClaudeCodeAgentRuntime {
       fileState: new FileStateCache(),
       abortController: new AbortController(),
       thinking: this.thinking,
+      context: this.context,
       agents,
       skills,
       metadata: options.metadata,

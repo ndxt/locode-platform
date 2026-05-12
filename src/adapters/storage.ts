@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { appendFile, mkdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import type { RuntimeMessage } from '../protocol/events.js'
 import type {
@@ -56,6 +56,8 @@ export function createMemoryStorageAdapter(): StorageAdapter {
 
 export interface LocalStorageAdapterOptions {
   rootDir: string
+  jsonl?: boolean
+  snapshotEveryMessages?: number
 }
 
 export type LocalStorageAdapter = StorageAdapter &
@@ -79,6 +81,9 @@ export function createLocalStorageAdapter(options: LocalStorageAdapterOptions): 
   const indexPath = path.join(rootDir, 'index.json')
   const sidechainDir = path.join(rootDir, 'sidechains')
   const metadataDir = path.join(rootDir, 'agent-metadata')
+  const jsonlDir = path.join(rootDir, 'jsonl')
+  const writeJsonl = options.jsonl !== false
+  const snapshotEveryMessages = Math.max(1, options.snapshotEveryMessages ?? 50)
 
   async function writeTranscript(
     sessionId: string,
@@ -87,6 +92,7 @@ export function createLocalStorageAdapter(options: LocalStorageAdapterOptions): 
   ): Promise<void> {
     const index = await readIndex(indexPath)
     const existing = index.sessions.find(session => session.sessionId === sessionId)
+    const existingTranscript = await readTranscriptFile(sessionFilePath(rootDir, sessionId))
     const nextMessages = cloneMessages(messages)
     const summary = buildSessionSummary(sessionId, nextMessages, metadata, existing)
     const sessionFile: LocalTranscriptFile = {
@@ -98,6 +104,16 @@ export function createLocalStorageAdapter(options: LocalStorageAdapterOptions): 
 
     await mkdir(rootDir, { recursive: true })
     await writeJsonFile(sessionFilePath(rootDir, sessionId), sessionFile)
+    if (writeJsonl) {
+      await appendTranscriptJsonl({
+        filePath: transcriptLogPath(jsonlDir, sessionId),
+        sessionId,
+        messages: nextMessages,
+        previousMessages: existingTranscript?.messages ?? [],
+        metadata: summary,
+        snapshotEveryMessages,
+      })
+    }
 
     const nextSessions = [
       summary,
@@ -232,6 +248,10 @@ function sessionFilePath(rootDir: string, sessionId: string): string {
   return path.join(rootDir, `${safeFileName(sessionId)}.json`)
 }
 
+function transcriptLogPath(rootDir: string, sessionId: string): string {
+  return path.join(rootDir, `${safeFileName(sessionId)}.jsonl`)
+}
+
 function safeFileName(value: string): string {
   return value.replace(/[^A-Za-z0-9_.-]/g, '_')
 }
@@ -288,6 +308,52 @@ async function readJsonFile(filePath: string): Promise<unknown> {
 async function writeJsonFile(filePath: string, value: unknown): Promise<void> {
   await mkdir(path.dirname(filePath), { recursive: true })
   await writeFile(filePath, `${JSON.stringify(value, null, 2)}\n`, 'utf8')
+}
+
+async function appendTranscriptJsonl(input: {
+  filePath: string
+  sessionId: string
+  messages: RuntimeMessage[]
+  previousMessages: RuntimeMessage[]
+  metadata: StoredSessionSummary
+  snapshotEveryMessages: number
+}): Promise<void> {
+  const records: unknown[] = []
+  const previous = input.previousMessages
+  const shouldSnapshot =
+    previous.length === 0 ||
+    input.messages.length < previous.length ||
+    !isPrefixByMessageId(previous, input.messages) ||
+    input.messages.length % input.snapshotEveryMessages === 0
+  if (shouldSnapshot) {
+    records.push({
+      type: 'snapshot',
+      sessionId: input.sessionId,
+      ts: new Date().toISOString(),
+      metadata: input.metadata,
+      messages: input.messages,
+    })
+  } else if (input.messages.length > previous.length) {
+    for (const message of input.messages.slice(previous.length)) {
+      records.push({
+        type: 'message',
+        sessionId: input.sessionId,
+        ts: new Date().toISOString(),
+        message,
+      })
+    }
+  }
+  if (records.length === 0) return
+  await mkdir(path.dirname(input.filePath), { recursive: true })
+  await appendFile(
+    input.filePath,
+    records.map(record => JSON.stringify(record)).join('\n') + '\n',
+    'utf8',
+  )
+}
+
+function isPrefixByMessageId(previous: RuntimeMessage[], next: RuntimeMessage[]): boolean {
+  return previous.every((message, index) => next[index]?.id === message.id)
 }
 
 function isRuntimeMessage(value: unknown): value is RuntimeMessage {

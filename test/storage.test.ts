@@ -39,6 +39,10 @@ describe('createLocalStorageAdapter', () => {
         sessionId: 'session_one',
         messageCount: 2,
       })
+      const jsonl = await readFile(path.join(rootDir, 'jsonl', 'session_one.jsonl'), 'utf8')
+      const records = jsonl.trim().split(/\r?\n/).map(line => JSON.parse(line))
+      expect(records.map(record => record.type)).toEqual(['snapshot', 'message'])
+      expect(records[1].message).toMatchObject({ id: 'a1', role: 'assistant' })
     } finally {
       await workspace.cleanup()
     }

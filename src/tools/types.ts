@@ -6,6 +6,8 @@ export interface ToolExecutionResult {
   content: string
   isError?: boolean
   data?: unknown
+  modelVisibleContent?: string
+  fullResult?: unknown
 }
 
 export interface ToolExecutionContext {

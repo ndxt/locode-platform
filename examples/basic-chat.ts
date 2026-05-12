@@ -316,6 +316,12 @@ async function renderEvent(
       )
       activity.start('Waiting for model')
       return false
+    case 'context_usage':
+      activity.update(
+        'Context',
+        `~${event.inputTokensEstimate} tokens, ${event.messageCount} messages, ${event.status}`,
+      )
+      return false
     case 'thinking_delta':
       if (event.text) {
         thinking.append(event.text, indent)
@@ -417,6 +423,11 @@ async function renderEvent(
     case 'subagent_result':
       activity.clear()
       console.log(`${indent}[subagent_result] ${String(event.result)}`)
+      activity.start('Waiting for model')
+      return false
+    case 'compact_boundary':
+      activity.clear()
+      console.log(`${indent}[compact] ${trimForConsole(JSON.stringify(event.metadata))}`)
       activity.start('Waiting for model')
       return false
     case 'runtime_error':

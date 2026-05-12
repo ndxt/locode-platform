@@ -11,10 +11,15 @@ export type {
   ClaudeCodeAgentSession,
   CreateRuntimeOptions,
   CreateSessionOptions,
+  CompactSessionOptions,
+  ContextBudgetMode,
+  ContextRuntimeOptions,
+  ToolResultBudgetOptions,
 } from './runtime/types.js'
 
 export type {
   AgentStreamEvent,
+  ContextUsageEvent,
   RuntimeMessage,
   UserInput,
   RuntimeAttachment,
@@ -31,6 +36,11 @@ export type {
   ListSessionsOptions,
   AgentDefinitionProvider,
   SkillProvider,
+  McpAdapter,
+  McpResource,
+  LspAdapter,
+  LspDiagnostic,
+  LspSymbol,
   TelemetryAdapter,
 } from './adapters/types.js'
 

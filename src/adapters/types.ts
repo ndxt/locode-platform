@@ -11,6 +11,8 @@ export interface RuntimeAdapters {
   storage?: StorageAdapter
   agents?: AgentDefinitionProvider
   skills?: SkillProvider
+  mcp?: McpAdapter
+  lsp?: LspAdapter
   telemetry?: TelemetryAdapter
 }
 
@@ -119,8 +121,11 @@ export interface WorkspaceAdapter {
     },
   ): Promise<{ mtimeMs: number; contentHash?: string }>
   listDir(path: string): Promise<DirEntry[]>
-  glob(pattern: string, options?: { cwd?: string }): Promise<string[]>
-  grep(pattern: string, options?: { cwd?: string; include?: string }): Promise<GrepMatch[]>
+  glob(pattern: string, options?: { cwd?: string; maxResults?: number; signal?: AbortSignal }): Promise<string[]>
+  grep(
+    pattern: string,
+    options?: { cwd?: string; include?: string; maxMatches?: number; signal?: AbortSignal },
+  ): Promise<GrepMatch[]>
   deleteFile?(path: string): Promise<void>
 }
 
@@ -182,6 +187,42 @@ export interface SkillProvider {
     name: string,
     context: { cwd: string; args?: string; workspace: WorkspaceAdapter },
   ): Promise<LoadedSkill | undefined>
+}
+
+export interface McpResource {
+  uri: string
+  name?: string
+  description?: string
+  mimeType?: string
+  server?: string
+}
+
+export interface McpAdapter {
+  listResources(options?: { server?: string }): Promise<McpResource[]>
+  readResource(uri: string, options?: { server?: string }): Promise<unknown>
+}
+
+export interface LspDiagnostic {
+  filePath: string
+  line: number
+  column?: number
+  severity?: 'error' | 'warning' | 'information' | 'hint'
+  message: string
+  source?: string
+}
+
+export interface LspSymbol {
+  name: string
+  kind?: string
+  filePath: string
+  line: number
+  column?: number
+  containerName?: string
+}
+
+export interface LspAdapter {
+  diagnostics(options?: { filePath?: string }): Promise<LspDiagnostic[]>
+  symbols(options?: { query?: string; filePath?: string }): Promise<LspSymbol[]>
 }
 
 export interface TelemetryAdapter {

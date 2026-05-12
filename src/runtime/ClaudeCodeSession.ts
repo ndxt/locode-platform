@@ -3,6 +3,7 @@ import type { PermissionDecision } from '../protocol/permissions.js'
 import type { RuntimeTool } from '../tools/types.js'
 import { QueryEngine } from '../vendor/claude-code-core/QueryEngine.js'
 import type { RuntimeContainer } from './RuntimeContainer.js'
+import type { CompactSessionOptions } from './types.js'
 import type { ClaudeCodeAgentSession } from './types.js'
 
 export class ClaudeCodeSession implements ClaudeCodeAgentSession {
@@ -69,6 +70,12 @@ export class ClaudeCodeSession implements ClaudeCodeAgentSession {
     } finally {
       this.sending = false
     }
+  }
+
+  async compact(options: CompactSessionOptions = {}): Promise<AgentStreamEvent> {
+    this.assertActive()
+    if (this.sending) throw new Error('Cannot compact while send() stream is active.')
+    return this.engine.compact({ reason: 'manual', ...options })
   }
 
   interrupt(reason?: string): void {

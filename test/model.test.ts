@@ -129,4 +129,78 @@ describe('OpenAI-compatible model adapter', () => {
 
     vi.unstubAllGlobals()
   })
+
+  it('retries retryable HTTP failures', async () => {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        const encoder = new TextEncoder()
+        controller.enqueue(encoder.encode('data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}\n\n'))
+        controller.enqueue(encoder.encode('data: [DONE]\n\n'))
+        controller.close()
+      },
+    })
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response('busy', { status: 429 }))
+      .mockResolvedValueOnce(new Response(body, { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const adapter = createOpenAICompatibleModelAdapter({
+      baseURL: 'https://example.test/v1',
+      model: 'model-a',
+      maxRetries: 1,
+      retryBaseDelayMs: 0,
+    })
+    const events = []
+    for await (const event of adapter.stream({
+      system: 'system',
+      messages: [],
+      tools: [],
+    })) {
+      events.push(event)
+    }
+
+    expect(fetchMock).toHaveBeenCalledTimes(2)
+    expect(events.some(event => event.type === 'text_delta' && event.text === 'ok')).toBe(true)
+
+    vi.unstubAllGlobals()
+  })
+
+  it('falls back to the configured fallback model after a failed request', async () => {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        const encoder = new TextEncoder()
+        controller.enqueue(encoder.encode('data: {"choices":[{"delta":{"content":"fallback"},"finish_reason":"stop"}]}\n\n'))
+        controller.enqueue(encoder.encode('data: [DONE]\n\n'))
+        controller.close()
+      },
+    })
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response('bad gateway', { status: 502 }))
+      .mockResolvedValueOnce(new Response(body, { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const adapter = createOpenAICompatibleModelAdapter({
+      baseURL: 'https://example.test/v1',
+      model: 'primary-model',
+      fallbackModel: 'fallback-model',
+    })
+    const events = []
+    for await (const event of adapter.stream({
+      system: 'system',
+      messages: [],
+      tools: [],
+    })) {
+      events.push(event)
+    }
+    const firstBody = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))
+    const secondBody = JSON.parse(String(fetchMock.mock.calls[1]?.[1]?.body))
+
+    expect(firstBody.model).toBe('primary-model')
+    expect(secondBody.model).toBe('fallback-model')
+    expect(events.some(event => event.type === 'text_delta' && event.text === 'fallback')).toBe(true)
+
+    vi.unstubAllGlobals()
+  })
 })

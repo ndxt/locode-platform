@@ -62,6 +62,240 @@ describe('ClaudeCodeAgentRuntime', () => {
     }
   })
 
+  it('emits context usage in observe mode without changing model input', async () => {
+    const workspace = await createTempWorkspace()
+    try {
+      const model = new ScriptedModel(async () =>
+        streamEvents([
+          { type: 'message_start', messageId: 'done' },
+          { type: 'text_delta', text: 'ok' },
+          { type: 'message_stop', stopReason: 'stop' },
+        ]),
+      )
+      model.countTokens = async () => 950
+      const runtime = await createClaudeCodeAgentRuntime({
+        context: { maxInputTokens: 1000, warnAt: 900, compactAt: 980, mode: 'observe' },
+        adapters: {
+          model,
+          workspace: createNodeWorkspaceAdapter(workspace.cwd),
+          permissions: autoPermission(),
+        },
+      })
+      const session = await runtime.createSession({ cwd: workspace.cwd })
+      const events = await collect(session.send('hello'))
+      const usage = events.find(event => event.type === 'context_usage')
+
+      expect(usage).toMatchObject({
+        type: 'context_usage',
+        status: 'warning',
+        mode: 'observe',
+        inputTokensEstimate: 950,
+      })
+      expect(events.at(-1)).toMatchObject({ type: 'result', text: 'ok', isError: false })
+      expect(model.requests).toHaveLength(1)
+    } finally {
+      await workspace.cleanup()
+    }
+  })
+
+  it('manually compacts older messages and can continue the session', async () => {
+    const workspace = await createTempWorkspace()
+    try {
+      const model = new ScriptedModel(async () =>
+        streamEvents([
+          { type: 'message_start', messageId: 'done' },
+          { type: 'text_delta', text: 'continued' },
+          { type: 'message_stop', stopReason: 'stop' },
+        ]),
+      )
+      const runtime = await createClaudeCodeAgentRuntime({
+        adapters: {
+          model,
+          workspace: createNodeWorkspaceAdapter(workspace.cwd),
+          permissions: autoPermission(),
+        },
+      })
+      const session = await runtime.createSession({ cwd: workspace.cwd })
+      await collect(session.send('one'))
+      await collect(session.send('two'))
+      await collect(session.send('three'))
+
+      const event = await session.compact({ keepLastMessages: 2 })
+      expect(event).toMatchObject({ type: 'compact_boundary' })
+      const messages = await session.getMessages()
+      expect(messages[0]?.metadata).toMatchObject({ runtime: 'compact_summary' })
+      expect(messages.length).toBeLessThan(6)
+
+      await collect(session.send('after compact'))
+      expect(model.requests.at(-1)?.messages[0]?.metadata).toMatchObject({
+        runtime: 'compact_summary',
+      })
+    } finally {
+      await workspace.cleanup()
+    }
+  })
+
+  it('auto-compacts when context budget mode is compact', async () => {
+    const workspace = await createTempWorkspace()
+    try {
+      const model = new ScriptedModel(async () =>
+        streamEvents([
+          { type: 'message_start', messageId: 'done' },
+          { type: 'text_delta', text: 'ok' },
+          { type: 'message_stop', stopReason: 'stop' },
+        ]),
+      )
+      model.countTokens = async request =>
+        request.text.includes('compact_summary') ? 100 : 950
+      const storage = createMemoryStorageAdapter()
+      await storage.writeTranscript?.(
+        'auto_compact_session',
+        Array.from({ length: 20 }, (_, index) => ({
+          id: `m${index}`,
+          role: index % 2 === 0 ? 'user' : 'assistant',
+          content: `old message ${index}`,
+        })),
+        { cwd: workspace.cwd },
+      )
+      const runtime = await createClaudeCodeAgentRuntime({
+        context: {
+          maxInputTokens: 1000,
+          compactAt: 900,
+          mode: 'compact',
+          compact: { keepLastMessages: 4 },
+        },
+        adapters: {
+          model,
+          workspace: createNodeWorkspaceAdapter(workspace.cwd),
+          permissions: autoPermission(),
+          storage,
+        },
+      })
+      const session = await runtime.createSession({
+        cwd: workspace.cwd,
+        sessionId: 'auto_compact_session',
+        resume: true,
+      })
+      const events = await collect(session.send('new'))
+
+      expect(events.some(event => event.type === 'compact_boundary')).toBe(true)
+      expect(events.find(event => event.type === 'context_usage')).toMatchObject({
+        status: 'ok',
+        compacted: true,
+      })
+      expect(model.requests[0]?.messages[0]?.metadata).toMatchObject({
+        runtime: 'compact_summary',
+      })
+    } finally {
+      await workspace.cleanup()
+    }
+  })
+
+  it('budgets large tool results for model context while preserving full data', async () => {
+    const workspace = await createTempWorkspace({ 'big.txt': `${'x'.repeat(2000)}\n` })
+    try {
+      const model = new ScriptedModel(async request => {
+        const toolMessage = request.messages.find(message => message.role === 'tool')
+        if (toolMessage) {
+          expect(toolMessage.content.length).toBeLessThan(800)
+          expect(toolMessage.content).toContain('Tool result truncated for model context')
+          return streamEvents([
+            { type: 'message_start', messageId: 'done' },
+            { type: 'text_delta', text: 'done' },
+            { type: 'message_stop', stopReason: 'stop' },
+          ])
+        }
+        return streamEvents([
+          { type: 'message_start', messageId: 'read' },
+          {
+            type: 'tool_use_delta',
+            index: 0,
+            toolUseId: 'read_big',
+            name: 'Read',
+            inputDelta: '{"file_path":"big.txt"}',
+          },
+          { type: 'message_stop', stopReason: 'tool_calls' },
+        ])
+      })
+      const runtime = await createClaudeCodeAgentRuntime({
+        context: { toolResultBudget: { maxModelChars: 500 } },
+        adapters: {
+          model,
+          workspace: createNodeWorkspaceAdapter(workspace.cwd),
+          permissions: autoPermission(),
+        },
+      })
+      const session = await runtime.createSession({ cwd: workspace.cwd })
+      const events = await collect(session.send('read big'))
+      const toolResult = events.find(event => event.type === 'tool_result')
+
+      expect(toolResult?.type === 'tool_result' && String(toolResult.result).length).toBeGreaterThan(1500)
+      expect(events.at(-1)).toMatchObject({ type: 'result', text: 'done', isError: false })
+    } finally {
+      await workspace.cleanup()
+    }
+  })
+
+  it('exposes MCP and LSP tools when adapters are configured', async () => {
+    const workspace = await createTempWorkspace()
+    try {
+      const model = new ScriptedModel(async request => {
+        if (request.messages.some(message => message.role === 'tool')) {
+          return streamEvents([
+            { type: 'message_start', messageId: 'done' },
+            { type: 'text_delta', text: 'tools done' },
+            { type: 'message_stop', stopReason: 'stop' },
+          ])
+        }
+        return streamEvents([
+          { type: 'message_start', messageId: 'use_mcp' },
+          {
+            type: 'tool_use_delta',
+            index: 0,
+            toolUseId: 'mcp_list',
+            name: 'ListMcpResources',
+            inputDelta: '{}',
+          },
+          { type: 'message_stop', stopReason: 'tool_calls' },
+        ])
+      })
+      const runtime = await createClaudeCodeAgentRuntime({
+        adapters: {
+          model,
+          workspace: createNodeWorkspaceAdapter(workspace.cwd),
+          permissions: autoPermission(),
+          mcp: {
+            async listResources() {
+              return [{ uri: 'app://demo', name: 'Demo' }]
+            },
+            async readResource(uri) {
+              return { uri, text: 'demo' }
+            },
+          },
+          lsp: {
+            async diagnostics() {
+              return [{ filePath: 'a.ts', line: 1, severity: 'warning', message: 'check' }]
+            },
+            async symbols() {
+              return [{ filePath: 'a.ts', line: 1, kind: 'function', name: 'main' }]
+            },
+          },
+        },
+      })
+      const session = await runtime.createSession({ cwd: workspace.cwd })
+      const events = await collect(session.send('list resources'))
+
+      expect(events[0]).toMatchObject({
+        type: 'session_init',
+        tools: expect.arrayContaining(['ListMcpResources', 'ReadMcpResource', 'LSP']),
+      })
+      expect(events.some(event => event.type === 'tool_use_start' && event.toolName === 'ListMcpResources')).toBe(true)
+      expect(events.at(-1)).toMatchObject({ type: 'result', text: 'tools done', isError: false })
+    } finally {
+      await workspace.cleanup()
+    }
+  })
+
   it('runs synchronous sub-agents and wraps child events', async () => {
     const workspace = await createTempWorkspace()
     try {

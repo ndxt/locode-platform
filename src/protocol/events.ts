@@ -33,6 +33,7 @@ export interface RuntimeMessage {
 
 export type AgentStreamEvent =
   | SessionInitEvent
+  | ContextUsageEvent
   | AssistantTextDeltaEvent
   | AssistantMessageEvent
   | ThinkingDeltaEvent
@@ -64,6 +65,23 @@ export interface SessionInitEvent {
   agents: AgentDefinitionView[]
   skills: SkillDefinitionView[]
   permissionMode: PermissionMode
+}
+
+export interface ContextUsageEvent {
+  type: 'context_usage'
+  sessionId: string
+  messageCount: number
+  bodyChars: number
+  toolResultChars: number
+  inputTokensEstimate: number
+  maxInputTokens?: number
+  warnAt?: number
+  compactAt?: number
+  blockAt?: number
+  status: 'ok' | 'warning' | 'compact' | 'blocked'
+  mode: 'observe' | 'compact' | 'block'
+  compacted?: boolean
+  agentId?: string
 }
 
 export interface AssistantTextDeltaEvent {

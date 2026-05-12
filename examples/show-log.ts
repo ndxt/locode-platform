@@ -347,6 +347,8 @@ function formatRuntimeEvent(record: LogRecord): string | undefined {
   switch (event.type) {
     case 'session_init':
       return `[${record.ts}] ${indent}session tools=${Array.isArray(event.tools) ? event.tools.join(',') : ''}`
+    case 'context_usage':
+      return `[${record.ts}] ${indent}context_usage status=${event.status} mode=${event.mode} tokens~=${event.inputTokensEstimate ?? 0} bodyChars=${event.bodyChars ?? 0} messages=${event.messageCount ?? 0} toolChars=${event.toolResultChars ?? 0}`
     case 'assistant_text_delta':
       return undefined
     case 'thinking_delta':

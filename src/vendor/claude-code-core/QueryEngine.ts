@@ -4,9 +4,15 @@ import type { AgentDefinition } from '../../protocol/agents.js'
 import type { AgentStreamEvent, RuntimeMessage, UserInput } from '../../protocol/events.js'
 import type { RuntimeToolCall } from '../../protocol/tools.js'
 import type { RuntimeContainer } from '../../runtime/RuntimeContainer.js'
+import {
+  analyzeContextUsage,
+  shouldAutoCompact,
+  shouldBlockContext,
+} from '../../runtime/contextBudget.js'
 import { RuntimeAppStateStore } from '../../runtime/RuntimeAppState.js'
 import { RuntimeEventBus } from '../../runtime/RuntimeEventBus.js'
 import { FileStateCache } from '../../runtime/fileState.js'
+import type { CompactSessionOptions } from '../../runtime/types.js'
 import { createToolPool } from '../../tools/createToolPool.js'
 import type { RuntimeTool, ToolExecutionContext, ToolExecutionResult } from '../../tools/types.js'
 import { toolError } from '../../tools/types.js'
@@ -65,6 +71,12 @@ export class QueryEngine {
       toolCalls: message.toolCalls?.map(call => ({ ...call })),
       metadata: message.metadata ? { ...message.metadata } : undefined,
     }))
+  }
+
+  async compact(options: CompactSessionOptions = {}): Promise<AgentStreamEvent> {
+    const event = this.compactMessages(options)
+    await this.persistTranscript()
+    return event
   }
 
   async *submitMessage(input: string | UserInput): AsyncGenerator<AgentStreamEvent, string> {
@@ -185,7 +197,7 @@ export class QueryEngine {
           content: result.content,
           toolCallId: toolCall.id,
           name: toolCall.name,
-          metadata: result.data === undefined ? undefined : { data: result.data },
+          metadata: toolResultMetadata(result),
         })
         await this.persistTranscript()
       }
@@ -215,16 +227,55 @@ export class QueryEngine {
     let text = ''
     let stopReason: string | null | undefined
     let usage: unknown
+    const modelTools = tools.map(tool => ({
+      name: tool.name,
+      description: tool.description,
+      inputSchema: tool.inputSchema,
+    }))
+    let contextUsage = await analyzeContextUsage({
+      adapter: this.container.adapters.model,
+      context: this.container.context,
+      request: {
+        sessionId: this.container.sessionId,
+        model: this.container.model,
+        system,
+        messages: this.messages,
+        tools: modelTools,
+        agentId: this.agentId,
+      },
+    })
+    if (shouldAutoCompact(contextUsage)) {
+      yield this.compactMessages({
+        reason: 'auto',
+        ...this.container.context?.compact,
+      })
+      await this.persistTranscript()
+      contextUsage = await analyzeContextUsage({
+        adapter: this.container.adapters.model,
+        context: this.container.context,
+        request: {
+          sessionId: this.container.sessionId,
+          model: this.container.model,
+          system,
+          messages: this.messages,
+          tools: modelTools,
+          agentId: this.agentId,
+        },
+        compacted: true,
+      })
+    }
+    yield contextUsage
+    if (shouldBlockContext(contextUsage)) {
+      throw new Error(
+        `Context budget exceeded: estimated ${contextUsage.inputTokensEstimate} input tokens, blockAt=${contextUsage.blockAt}.`,
+      )
+    }
 
     for await (const event of this.container.adapters.model.stream({
       model: this.container.model,
       system,
       messages: this.messages,
-      tools: tools.map(tool => ({
-        name: tool.name,
-        description: tool.description,
-        inputSchema: tool.inputSchema,
-      })),
+      tools: modelTools,
       toolChoice: options.toolChoice,
       thinking: this.container.thinking,
       signal: this.container.abortController.signal,
@@ -330,16 +381,22 @@ export class QueryEngine {
     } catch (error) {
       result = toolError(errorToMessage(error), error)
     }
+    const modelContent = applyToolResultBudget(result, this.container.context?.toolResultBudget)
 
     yield {
       type: 'tool_result',
       toolUseId: toolCall.id,
       toolName: toolCall.name,
-      result: result.data ?? result.content,
+      result: modelContent.truncated ? result.content : result.data ?? result.content,
       isError: result.isError,
       agentId: this.agentId,
     }
-    return result
+    return {
+      ...result,
+      content: modelContent.content,
+      modelVisibleContent: modelContent.content,
+      fullResult: modelContent.truncated ? result.content : result.fullResult,
+    }
   }
 
   private async *runSubagent(input: {
@@ -450,6 +507,120 @@ export class QueryEngine {
     }
     await storage.appendTranscript(this.container.sessionId, messages)
   }
+
+  private compactMessages(options: CompactSessionOptions): AgentStreamEvent {
+    const keepLastMessages = Math.max(2, options.keepLastMessages ?? 12)
+    const summaryMaxChars = Math.max(1000, options.summaryMaxChars ?? 8000)
+    if (this.messages.length <= keepLastMessages) {
+      return {
+        type: 'compact_boundary',
+        metadata: {
+          reason: options.reason ?? 'manual',
+          compacted: false,
+          messageCountBefore: this.messages.length,
+          messageCountAfter: this.messages.length,
+        },
+      }
+    }
+
+    const before = this.messages.length
+    const retained = this.messages.slice(-keepLastMessages)
+    const summarized = this.messages.slice(0, -keepLastMessages)
+    while (
+      retained.length > 0 &&
+      retained[0]?.role === 'tool' &&
+      summarized.length > 0
+    ) {
+      retained.unshift(summarized.pop() as RuntimeMessage)
+    }
+    const summary = buildCompactSummary({
+      messages: summarized,
+      reason: options.reason ?? 'manual',
+      summaryMaxChars,
+      agents: this.container.agents.map(agent => agent.name),
+      skills: this.container.skills.filter(skill => !skill.hidden).map(skill => skill.name),
+    })
+    const summaryMessage: RuntimeMessage = {
+      id: createMessageId('compact'),
+      role: 'user',
+      content: summary,
+      metadata: {
+        runtime: 'compact_summary',
+        reason: options.reason ?? 'manual',
+        summarizedMessages: summarized.length,
+      },
+    }
+    this.messages.splice(0, this.messages.length, summaryMessage, ...retained)
+    return {
+      type: 'compact_boundary',
+      metadata: {
+        reason: options.reason ?? 'manual',
+        compacted: true,
+        messageCountBefore: before,
+        messageCountAfter: this.messages.length,
+        summarizedMessages: summarized.length,
+        retainedMessages: retained.length,
+      },
+    }
+  }
+}
+
+function applyToolResultBudget(
+  result: ToolExecutionResult,
+  budget?: { maxModelChars?: number; preserveFullResult?: boolean },
+): { content: string; truncated: boolean } {
+  const configured = budget?.maxModelChars
+  if (!configured || configured <= 0 || result.content.length <= configured) {
+    return { content: result.modelVisibleContent ?? result.content, truncated: false }
+  }
+  const head = Math.max(0, Math.floor(configured * 0.65))
+  const tail = Math.max(0, configured - head)
+  const content = [
+    result.content.slice(0, head),
+    `\n\n[Tool result truncated for model context: ${result.content.length} chars total, ${configured} chars shown. Narrow the request or use offsets/includes for more detail.]\n\n`,
+    result.content.slice(result.content.length - tail),
+  ].join('')
+  return { content, truncated: true }
+}
+
+function toolResultMetadata(result: ToolExecutionResult): Record<string, unknown> | undefined {
+  const metadata: Record<string, unknown> = {}
+  if (result.data !== undefined) metadata.data = result.data
+  if (result.fullResult !== undefined) metadata.fullResult = result.fullResult
+  if (result.modelVisibleContent !== undefined && result.modelVisibleContent !== result.content) {
+    metadata.modelVisibleContent = result.modelVisibleContent
+  }
+  return Object.keys(metadata).length > 0 ? metadata : undefined
+}
+
+function buildCompactSummary(input: {
+  messages: RuntimeMessage[]
+  reason: 'manual' | 'auto'
+  summaryMaxChars: number
+  agents: string[]
+  skills: string[]
+}): string {
+  const lines = [
+    `[Conversation compacted: reason=${input.reason}, summarizedMessages=${input.messages.length}]`,
+    '',
+    'The earlier conversation has been summarized to keep future model requests within context budget.',
+    'Preserve the user intent, completed decisions, tool outcomes, and constraints below.',
+    '',
+    `Available agents at compaction time: ${input.agents.join(', ') || 'none'}`,
+    `Available skills at compaction time: ${input.skills.join(', ') || 'none'}`,
+    '',
+    'Summary of compacted messages:',
+  ]
+  for (const message of input.messages) {
+    const prefix = message.role === 'tool' && message.name ? `tool:${message.name}` : message.role
+    const content = message.content.replace(/\s+/g, ' ').trim()
+    if (!content) continue
+    lines.push(`- ${prefix}: ${content.slice(0, 700)}`)
+  }
+  const summary = lines.join('\n')
+  return summary.length <= input.summaryMaxChars
+    ? summary
+    : `${summary.slice(0, input.summaryMaxChars)}\n\n[Compact summary truncated to ${input.summaryMaxChars} chars.]`
 }
 
 async function* drainTool(
