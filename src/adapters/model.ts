@@ -118,9 +118,11 @@ export function createOpenAICompatibleModelAdapter(
           if (usage !== undefined && usage !== null) modelOutput.usage = usage
           debug(options, 'chunk', summarizeChunk(json, toolCalls))
           const reasoning = extractReasoning(json, profile)
-          if (typeof reasoning === 'string') modelOutput.reasoning += reasoning
-          if (typeof reasoning === 'string' && shouldEmitThinking(request.thinking)) {
-            yield { type: 'thinking_delta', text: reasoning, raw: json }
+          if (reasoning) {
+            const reasoningDelta = mergeReasoning(modelOutput, reasoning)
+            if (reasoningDelta && shouldEmitThinking(request.thinking)) {
+              yield { type: 'thinking_delta', text: reasoningDelta, raw: json }
+            }
           }
           if (typeof delta.content === 'string') {
             modelOutput.text += delta.content
@@ -176,6 +178,11 @@ type NormalizedToolCall = {
   id?: string
   name?: string
   inputDelta?: string
+}
+
+type ExtractedReasoning = {
+  text: string
+  source: 'delta' | 'message' | 'root'
 }
 
 type AggregatedModelOutput = {
@@ -458,7 +465,10 @@ function summarizeChunk(
     hasReasoning:
       typeof delta.reasoning_content === 'string' ||
       typeof delta.reasoning === 'string' ||
-      typeof delta.thinking === 'string',
+      typeof delta.thinking === 'string' ||
+      typeof choice?.message?.reasoning_content === 'string' ||
+      typeof choice?.message?.reasoning === 'string' ||
+      typeof choice?.message?.thinking === 'string',
     hasMessageToolCalls: Array.isArray(choice?.message?.tool_calls),
     hasLegacyFunctionCall: Boolean(delta.function_call ?? choice?.message?.function_call),
     toolCallCount: toolCalls.length,
@@ -497,14 +507,36 @@ function extractToolCalls(json: any): NormalizedToolCall[] {
   return out
 }
 
-function extractReasoning(json: any, profile: ModelProviderProfile): string | undefined {
+function extractReasoning(json: any, profile: ModelProviderProfile): ExtractedReasoning | undefined {
   const fields = profile.reasoning?.outputFields ?? ['reasoning_content', 'reasoning', 'thinking']
-  const delta = json.choices?.[0]?.delta ?? {}
+  const choice = json.choices?.[0]
+  const delta = choice?.delta ?? {}
+  const message = choice?.message ?? {}
   for (const field of fields) {
-    const value = delta[field] ?? json[field]
-    if (typeof value === 'string') return value
+    const value = delta[field]
+    if (typeof value === 'string') return { text: value, source: 'delta' }
+  }
+  for (const field of fields) {
+    const value = message[field]
+    if (typeof value === 'string') return { text: value, source: 'message' }
+  }
+  for (const field of fields) {
+    const value = json[field]
+    if (typeof value === 'string') return { text: value, source: 'root' }
   }
   return undefined
+}
+
+function mergeReasoning(output: AggregatedModelOutput, reasoning: ExtractedReasoning): string {
+  if (reasoning.source === 'delta') {
+    output.reasoning += reasoning.text
+    return reasoning.text
+  }
+  const previous = output.reasoning
+  output.reasoning = reasoning.text
+  if (!previous) return reasoning.text
+  if (reasoning.text.startsWith(previous)) return reasoning.text.slice(previous.length)
+  return reasoning.text === previous ? '' : reasoning.text
 }
 
 function arrays(...values: unknown[]): unknown[][] {
@@ -577,7 +609,13 @@ function toOpenAIMessages(
         role: 'assistant',
         content: hasText ? message.content : null,
       }
-      if (replayField && reasoningContent) openAIMessage[replayField] = reasoningContent
+      if (
+        replayField &&
+        (reasoningContent !== undefined ||
+          shouldReplayEmptyToolCallReasoning(message, options.profile))
+      ) {
+        openAIMessage[replayField] = reasoningContent ?? ''
+      }
       if (toolCalls.length > 0) {
         openAIMessage.tool_calls = toolCalls.map(call => {
           activeToolCallIds.add(call.id)
@@ -646,7 +684,17 @@ function reasoningReplayField(
 
 function reasoningContentFromMessage(message: RuntimeMessage): string | undefined {
   const value = message.metadata?.reasoningContent
-  return typeof value === 'string' && value.length > 0 ? value : undefined
+  return typeof value === 'string' ? value : undefined
+}
+
+function shouldReplayEmptyToolCallReasoning(
+  message: RuntimeMessage,
+  profile: ModelProviderProfile,
+): boolean {
+  return Boolean(
+    message.toolCalls?.length &&
+      profile.reasoning?.replayEmptyToolCallReasoning === true,
+  )
 }
 
 async function* parseSse(body: ReadableStream<Uint8Array>): AsyncIterable<string> {

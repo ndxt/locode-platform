@@ -177,6 +177,91 @@ describe('OpenAI-compatible model adapter', () => {
     vi.unstubAllGlobals()
   })
 
+  it('replays empty reasoning_content for MiMo tool-call history in thinking mode', async () => {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        const encoder = new TextEncoder()
+        controller.enqueue(encoder.encode('data: {"choices":[{"delta":{"content":"ok"},"finish_reason":"stop"}]}\n\n'))
+        controller.enqueue(encoder.encode('data: [DONE]\n\n'))
+        controller.close()
+      },
+    })
+    const fetchMock = vi.fn(async () => new Response(body, { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const adapter = createOpenAICompatibleModelAdapter({
+      provider: 'mi',
+      baseURL: 'https://api.xiaomimimo.com/v1',
+      model: 'mimo-v2-flash',
+    })
+    for await (const _event of adapter.stream({
+      system: 'system',
+      messages: [
+        { id: 'u1', role: 'user', content: 'read attachment' },
+        {
+          id: 'a1',
+          role: 'assistant',
+          content: 'I will read.',
+          toolCalls: [{ id: 'call_1', name: 'ReadAttachment', input: { id: 'att_1' } }],
+        },
+        {
+          id: 't1',
+          role: 'tool',
+          content: 'attachment result',
+          toolCallId: 'call_1',
+          name: 'ReadAttachment',
+        },
+      ],
+      tools: [],
+    })) {
+      // drain stream
+    }
+
+    const requestBody = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))
+    expect(requestBody.messages[2]).toMatchObject({
+      role: 'assistant',
+      reasoning_content: '',
+    })
+
+    vi.unstubAllGlobals()
+  })
+
+  it('captures message-level reasoning_content snapshots from streaming payloads', async () => {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        const encoder = new TextEncoder()
+        controller.enqueue(encoder.encode(
+          'data: {"choices":[{"message":{"reasoning_content":"snapshot reasoning"},"finish_reason":"stop"}]}\n\n',
+        ))
+        controller.enqueue(encoder.encode('data: [DONE]\n\n'))
+        controller.close()
+      },
+    })
+    const fetchMock = vi.fn(async () => new Response(body, { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const adapter = createOpenAICompatibleModelAdapter({
+      provider: 'mi',
+      baseURL: 'https://api.xiaomimimo.com/v1',
+      model: 'mimo-v2-flash',
+    })
+    const events = []
+    for await (const event of adapter.stream({
+      system: 'system',
+      messages: [],
+      tools: [],
+    })) {
+      events.push(event)
+    }
+
+    expect(events.at(-1)).toMatchObject({
+      type: 'message_stop',
+      reasoning: 'snapshot reasoning',
+    })
+
+    vi.unstubAllGlobals()
+  })
+
   it('skips invalid empty assistant history entries and orphan tool results', async () => {
     const body = new ReadableStream<Uint8Array>({
       start(controller) {
@@ -248,6 +333,7 @@ describe('OpenAI-compatible model adapter', () => {
         },
       ],
     })
+    expect(requestMessages[2]).not.toHaveProperty('reasoning_content')
     expect(requestMessages[3]).toMatchObject({
       role: 'tool',
       tool_call_id: 'call_1',

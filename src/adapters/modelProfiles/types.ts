@@ -19,6 +19,7 @@ export interface ModelProviderProfile {
     outputFields?: string[]
     replayField?: string
     replay?: ReasoningReplayMode
+    replayEmptyToolCallReasoning?: boolean
   }
 }
 
