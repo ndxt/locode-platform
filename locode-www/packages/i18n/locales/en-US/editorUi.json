@@ -383,6 +383,8 @@
     "saveAs": "Save As",
     "showSidebar": "Show Sidebar",
     "hideSidebar": "Hide Sidebar",
+    "showFileContextPanel": "Show File Context Sidebar",
+    "hideFileContextPanel": "Hide File Context Sidebar",
     "showConsole": "Show Console",
     "hideConsole": "Hide Console",
     "showInspector": "Show Inspector",

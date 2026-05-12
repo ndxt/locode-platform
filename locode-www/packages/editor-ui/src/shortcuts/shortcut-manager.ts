@@ -3,6 +3,8 @@ import type { PluginShortcutContribution } from '@shenbi/editor-plugin-api';
 export interface ShortcutRuntimeContext {
   editorFocused: boolean;
   sidebarVisible: boolean;
+  fileContextPanelVisible: boolean;
+  fileContextPanelAvailable: boolean;
   inspectorVisible: boolean;
   hasSelection: boolean;
   hasCanvasSelection: boolean;
