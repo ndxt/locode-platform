@@ -208,6 +208,7 @@ function transcriptMetadataFromSummary(summary: StoredSessionSummary): Transcrip
 function cloneMessages(messages: RuntimeMessage[]): RuntimeMessage[] {
   return messages.map(message => ({
     ...message,
+    contentBlocks: message.contentBlocks?.map(block => ({ ...block })),
     toolCalls: message.toolCalls?.map(call => ({ ...call })),
     metadata: message.metadata ? { ...message.metadata } : undefined,
   }))

@@ -69,6 +69,7 @@ export class QueryEngine {
   getMessages(): RuntimeMessage[] {
     return this.messages.map(message => ({
       ...message,
+      contentBlocks: message.contentBlocks?.map(block => ({ ...block })),
       toolCalls: message.toolCalls?.map(call => ({ ...call })),
       metadata: message.metadata ? { ...message.metadata } : undefined,
     }))
@@ -82,11 +83,23 @@ export class QueryEngine {
 
   async *submitMessage(input: string | UserInput): AsyncGenerator<AgentStreamEvent, string> {
     const text = typeof input === 'string' ? input : input.text
+    const prepared = await this.container.attachmentStore?.prepare(
+      text,
+      typeof input === 'string' ? undefined : input.attachments,
+    )
+    const content = prepared?.text ?? text
     this.messages.push({
       id: createMessageId('user'),
       role: 'user',
-      content: text,
-      metadata: typeof input === 'string' ? undefined : input.metadata,
+      content,
+      contentBlocks: prepared?.contentBlocks,
+      metadata:
+        typeof input === 'string'
+          ? undefined
+          : {
+              ...input.metadata,
+              ...(prepared?.records?.length ? { attachments: prepared.records } : {}),
+            },
     })
     await this.persistTranscript()
 
@@ -217,12 +230,14 @@ export class QueryEngine {
     options: RunModelTurnOptions = {},
   ): AsyncGenerator<AgentStreamEvent, TurnResult> {
     const tools = this.visibleTools()
+    const memory = await this.container.memoryLoader?.loadSystemPromptBlock()
     const system = buildSystemPrompt({
       cwd: this.container.cwd,
       tools,
       agents: this.container.agents,
       skills: this.container.skills,
       agentPrompt: this.agentPrompt,
+      memory,
     })
     const toolAccumulators = new Map<string, ToolAccumulator>()
     let messageId = createMessageId('assistant')

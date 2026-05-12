@@ -8,6 +8,7 @@ export function buildSystemPrompt(input: {
   agents: AgentDefinition[]
   skills: SkillDefinition[]
   agentPrompt?: string
+  memory?: string
 }): string {
   const toolNames = input.tools.map(tool => tool.name).join(', ')
   const agents =
@@ -50,5 +51,6 @@ export function buildSystemPrompt(input: {
     '',
     'Available skills:',
     skills,
+    ...(input.memory ? ['', 'Memory and project instructions:', input.memory] : []),
   ].join('\n')
 }

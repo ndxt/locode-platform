@@ -14,6 +14,9 @@ import { RuntimeAppStateStore } from './RuntimeAppState.js'
 import type { RuntimeContainer } from './RuntimeContainer.js'
 import { RuntimeEventBus } from './RuntimeEventBus.js'
 import { ClaudeCodeSession } from './ClaudeCodeSession.js'
+import { RuntimeAttachmentStore } from './attachments.js'
+import { RuntimeMemoryLoader } from './memory.js'
+import { RuntimeWebFetchClient } from './webFetch.js'
 import type {
   ClaudeCodeAgentRuntime,
   ClaudeCodeAgentSession,
@@ -30,6 +33,9 @@ export class ClaudeCodeRuntime implements ClaudeCodeAgentRuntime {
   private readonly defaultPermissionMode: PermissionMode
   private readonly thinking: CreateRuntimeOptions['thinking']
   private readonly context: CreateRuntimeOptions['context']
+  private readonly attachments: CreateRuntimeOptions['attachments']
+  private readonly memory: CreateRuntimeOptions['memory']
+  private readonly webFetch: CreateRuntimeOptions['webFetch']
 
   constructor(options: CreateRuntimeOptions) {
     this.adapters = {
@@ -44,6 +50,9 @@ export class ClaudeCodeRuntime implements ClaudeCodeAgentRuntime {
     this.defaultPermissionMode = options.permissionMode ?? 'default'
     this.thinking = options.thinking
     this.context = options.context
+    this.attachments = options.attachments
+    this.memory = options.memory
+    this.webFetch = options.webFetch
   }
 
   async createSession(options: CreateSessionOptions): Promise<ClaudeCodeAgentSession> {
@@ -76,9 +85,34 @@ export class ClaudeCodeRuntime implements ClaudeCodeAgentRuntime {
       abortController: new AbortController(),
       thinking: this.thinking,
       context: this.context,
+      attachments: this.attachments,
       agents,
       skills,
       metadata: options.metadata,
+    }
+    if (this.attachments?.enabled) {
+      container.attachmentStore = new RuntimeAttachmentStore({
+        sessionId,
+        cwd: options.cwd,
+        workspace: this.adapters.workspace,
+        options: this.attachments,
+      })
+    }
+    if (this.memory?.enabled) {
+      container.memory = this.memory
+      container.memoryLoader = new RuntimeMemoryLoader({
+        cwd: options.cwd,
+        workspace: this.adapters.workspace,
+        options: this.memory,
+      })
+    }
+    if (this.webFetch?.enabled) {
+      container.webFetch = this.webFetch
+      container.webFetchClient = new RuntimeWebFetchClient({
+        model: options.model ?? this.defaultModel,
+        modelAdapter: this.adapters.model,
+        options: this.webFetch,
+      })
     }
     const session = new ClaudeCodeSession({
       container,

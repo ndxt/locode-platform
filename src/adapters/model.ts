@@ -6,7 +6,7 @@ import type {
 } from './types.js'
 import { resolveModelProviderProfile } from './modelProfiles/registry.js'
 import type { ModelProviderProfile } from './modelProfiles/types.js'
-import type { RuntimeMessage } from '../protocol/events.js'
+import type { RuntimeContentBlock, RuntimeMessage } from '../protocol/events.js'
 import type { RuntimeToolSchema } from '../protocol/tools.js'
 
 export interface OpenAICompatibleModelAdapterOptions {
@@ -580,10 +580,24 @@ function toOpenAIMessages(
       }
       return {
         role: message.role,
-        content: message.content,
+        content: message.contentBlocks?.length
+          ? toOpenAIContentBlocks(message.contentBlocks)
+          : message.content,
       }
     }),
   ]
+}
+
+function toOpenAIContentBlocks(blocks: RuntimeContentBlock[]): unknown[] {
+  return blocks.map(block => {
+    if (block.type === 'text') return { type: 'text', text: block.text }
+    return {
+      type: 'image_url',
+      image_url: {
+        url: block.uri ?? `data:${block.mimeType ?? 'image/png'};base64,${block.data}`,
+      },
+    }
+  })
 }
 
 function reasoningReplayField(

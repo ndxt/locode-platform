@@ -1,4 +1,4 @@
-import { formatWebFetchResult, RuntimeWebFetchClient } from '../../runtime/webFetch.js'
+import { formatWebFetchResult } from '../../runtime/webFetch.js'
 import type { RuntimeTool } from '../types.js'
 import { toolError, toolResult } from '../types.js'
 
@@ -30,11 +30,8 @@ export function createWebFetchTool(): RuntimeTool {
       if (!parsed.prompt) return toolError('WebFetch failed: prompt is required.')
       if (!context.container.webFetch?.enabled) return toolError('WebFetch is not enabled.')
 
-      const client = new RuntimeWebFetchClient({
-        model: context.container.model,
-        modelAdapter: context.container.adapters.model,
-        options: context.container.webFetch,
-      })
+      const client = context.container.webFetchClient
+      if (!client) return toolError('WebFetch client is not configured.')
       try {
         const fetched = await client.fetch(parsed.url)
         if (fetched.type === 'redirect') {
