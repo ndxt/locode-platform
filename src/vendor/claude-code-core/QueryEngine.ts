@@ -9,6 +9,11 @@ import {
   shouldAutoCompact,
   shouldBlockContext,
 } from '../../runtime/contextBudget.js'
+import {
+  enterPlanModeState,
+  exitPlanModeState,
+  readPlanFile,
+} from '../../runtime/planMode.js'
 import { RuntimeAppStateStore } from '../../runtime/RuntimeAppState.js'
 import { RuntimeEventBus } from '../../runtime/RuntimeEventBus.js'
 import { FileStateCache } from '../../runtime/fileState.js'
@@ -82,10 +87,16 @@ export class QueryEngine {
   }
 
   async *submitMessage(input: string | UserInput): AsyncGenerator<AgentStreamEvent, string> {
-    const text = typeof input === 'string' ? input : input.text
+    const planCommand = await this.handlePlanSlashCommand(input)
+    if (planCommand.type === 'result') {
+      yield finalResult(this.container.sessionId, planCommand.text, false, 'command')
+      return planCommand.text
+    }
+    const submittedInput = planCommand.input
+    const text = typeof submittedInput === 'string' ? submittedInput : submittedInput.text
     const prepared = await this.container.attachmentStore?.prepare(
       text,
-      typeof input === 'string' ? undefined : input.attachments,
+      typeof submittedInput === 'string' ? undefined : submittedInput.attachments,
     )
     const content = prepared?.text ?? text
     this.messages.push({
@@ -94,10 +105,10 @@ export class QueryEngine {
       content,
       contentBlocks: prepared?.contentBlocks,
       metadata:
-        typeof input === 'string'
+        typeof submittedInput === 'string'
           ? undefined
           : {
-              ...input.metadata,
+              ...submittedInput.metadata,
               ...(prepared?.records?.length ? { attachments: prepared.records } : {}),
             },
     })
@@ -233,6 +244,7 @@ export class QueryEngine {
   ): AsyncGenerator<AgentStreamEvent, TurnResult> {
     const tools = this.visibleTools()
     const memory = await this.container.memoryLoader?.loadSystemPromptBlock()
+    const appState = this.container.appState.get()
     const system = buildSystemPrompt({
       cwd: this.container.cwd,
       tools,
@@ -240,7 +252,12 @@ export class QueryEngine {
       skills: this.container.skills,
       agentPrompt: this.agentPrompt,
       memory,
+      appState,
+      planMode: this.container.planMode,
     })
+    if (appState.planModeExitNotice) {
+      this.container.appState.set(prev => ({ ...prev, planModeExitNotice: undefined }))
+    }
     const toolAccumulators = new Map<string, ToolAccumulator>()
     let messageId = createMessageId('assistant')
     let text = ''
@@ -441,6 +458,7 @@ export class QueryEngine {
       parentToolUseId: input.parentToolUseId,
     }
 
+    const parentMode = this.container.appState.get().permissionMode
     const childContainer: RuntimeContainer = {
       ...this.container,
       sessionId: this.container.sessionId,
@@ -449,7 +467,7 @@ export class QueryEngine {
         (definition?.model && definition.model !== 'inherit' ? definition.model : this.container.model),
       maxTurns: input.maxTurns ?? definition?.maxTurns ?? this.container.maxTurns,
       appState: new RuntimeAppStateStore({
-        permissionMode: definition?.permissionMode ?? this.container.appState.get().permissionMode,
+        permissionMode: parentMode === 'plan' ? 'plan' : definition?.permissionMode ?? parentMode,
         todos: [],
       }),
       eventBus: new RuntimeEventBus(),
@@ -508,6 +526,68 @@ export class QueryEngine {
 
   private needsRequiredToolChoiceRetry(assistant: TurnResult): boolean {
     return assistant.toolCalls.length === 0 && isToolStopReason(assistant.stopReason)
+  }
+
+  private async handlePlanSlashCommand(
+    input: string | UserInput,
+  ): Promise<{ type: 'continue'; input: string | UserInput } | { type: 'result'; text: string }> {
+    const text = typeof input === 'string' ? input : input.text
+    const parsed = parsePlanSlashCommand(text)
+    if (!parsed) return { type: 'continue', input }
+    if (!this.container.planMode.enabled) {
+      return { type: 'result', text: 'Plan mode is disabled for this session.' }
+    }
+
+    if (parsed.action === 'exit') {
+      return { type: 'result', text: await this.exitPlanModeFromCommand() }
+    }
+
+    const mode = this.container.appState.get().permissionMode
+    if (mode !== 'plan') {
+      this.container.appState.set(enterPlanModeState)
+      if (!parsed.prompt) {
+        return {
+          type: 'result',
+          text: `Enabled plan mode.\nPlan file: ${this.container.planMode.planFilePath}`,
+        }
+      }
+      return {
+        type: 'continue',
+        input: replaceInputText(input, parsed.prompt),
+      }
+    }
+
+    if (!parsed.prompt || parsed.action === 'show') {
+      return { type: 'result', text: await this.formatCurrentPlanForCommand() }
+    }
+
+    return {
+      type: 'continue',
+      input: replaceInputText(input, parsed.prompt),
+    }
+  }
+
+  private async exitPlanModeFromCommand(): Promise<string> {
+    const appState = this.container.appState.get()
+    if (appState.permissionMode !== 'plan') {
+      return 'Plan mode is not active.'
+    }
+    const plan = await readPlanFile(this.container)
+    this.container.appState.set(prev =>
+      exitPlanModeState(prev, {
+        planFilePath: this.container.planMode.planFilePath,
+        planExists: plan !== null,
+      }),
+    )
+    return `Exited plan mode.\nPlan file: ${this.container.planMode.planFilePath}`
+  }
+
+  private async formatCurrentPlanForCommand(): Promise<string> {
+    const plan = await readPlanFile(this.container)
+    if (!plan) {
+      return `Already in plan mode. No plan written yet.\nPlan file: ${this.container.planMode.planFilePath}`
+    }
+    return `Current Plan\n${this.container.planMode.planFilePath}\n\n${plan}`
   }
 
   private findAgent(name: string): AgentDefinition | undefined {
@@ -737,6 +817,36 @@ function outputTokenRecoveryMessage(attempt: number, limit: number): string {
     'If the user requested workspace changes, stop writing long prose and make smaller tool calls now.',
     'Break remaining work into smaller steps and continue from the exact point where the previous response was cut off.',
   ].join(' ')
+}
+
+function parsePlanSlashCommand(
+  text: string,
+): { action: 'enter' | 'exit' | 'show'; prompt?: string } | undefined {
+  const trimmed = text.trim()
+  if (trimmed === '/exit-plan') return { action: 'exit' }
+  if (trimmed.startsWith('/exit-plan ')) return { action: 'exit' }
+  if (trimmed !== '/plan' && !trimmed.startsWith('/plan ')) return undefined
+
+  const rest = trimmed.slice('/plan'.length).trim()
+  if (!rest || rest === 'status' || rest === 'show' || rest === 'open') {
+    return { action: 'show' }
+  }
+  if (rest === 'off' || rest === 'exit' || rest === 'disable') {
+    return { action: 'exit' }
+  }
+  return { action: 'enter', prompt: rest }
+}
+
+function replaceInputText(input: string | UserInput, text: string): string | UserInput {
+  if (typeof input === 'string') return text
+  return {
+    ...input,
+    text,
+    metadata: {
+      ...input.metadata,
+      runtimeCommand: 'plan',
+    },
+  }
 }
 
 function toolAllowedForAgent(toolName: string, definition?: AgentDefinition): boolean {

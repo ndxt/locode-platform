@@ -16,6 +16,7 @@ export type {
   ContextBudgetMode,
   ContextRuntimeOptions,
   ToolResultBudgetOptions,
+  PlanModeRuntimeOptions,
 } from './runtime/types.js'
 
 export type {

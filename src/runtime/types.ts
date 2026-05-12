@@ -58,6 +58,17 @@ export interface WebFetchRuntimeOptions {
   summaryModel?: string
 }
 
+export interface PlanModeRuntimeOptions {
+  enabled?: boolean
+  plansDirectory?: string
+}
+
+export interface ResolvedPlanModeRuntimeOptions {
+  enabled: boolean
+  plansDirectory: string
+  planFilePath: string
+}
+
 export interface CreateRuntimeOptions {
   adapters: RuntimeAdapters
   thinking?: ThinkingRuntimeOptions
@@ -69,6 +80,7 @@ export interface CreateRuntimeOptions {
   attachments?: AttachmentRuntimeOptions
   memory?: MemoryRuntimeOptions
   webFetch?: WebFetchRuntimeOptions
+  planMode?: PlanModeRuntimeOptions
 }
 
 export interface CreateSessionOptions {
@@ -79,6 +91,7 @@ export interface CreateSessionOptions {
   permissionMode?: PermissionMode
   metadata?: Record<string, unknown>
   resume?: boolean
+  planMode?: PlanModeRuntimeOptions
 }
 
 export interface ClaudeCodeAgentRuntime {

@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type { PermissionDecision } from '../../protocol/permissions.js'
 import type { FileEdit } from '../../protocol/tools.js'
+import { isPlanFilePath, isPlanModeActive } from '../../runtime/planMode.js'
 import type { RuntimeTool } from '../types.js'
 import { toolError, toolResult } from '../types.js'
 import {
@@ -41,6 +42,12 @@ export function createEditTool(): RuntimeTool {
       }
       const workspace = context.container.adapters.workspace
       const fullPath = await workspace.resolvePath(parsed.file_path, context.container.cwd)
+      const isPlanFileEdit = isPlanModeActive(context.container) && isPlanFilePath(context.container, fullPath)
+      if (isPlanModeActive(context.container) && !isPlanFileEdit) {
+        return toolError(
+          `Plan mode is active. Edit is only allowed for the plan file: ${context.container.planMode.planFilePath}`,
+        )
+      }
       const priorRead = context.container.fileState.get(fullPath)
       if (!priorRead || priorRead.isPartialView) {
         return toolError('File has not been read yet. Read it first before writing to it.')
@@ -76,15 +83,20 @@ export function createEditTool(): RuntimeTool {
         replaceAll: parsed.replace_all ?? false,
         structuredPatch: patch,
       }
-      const decision = yield* context.container.permissionChannel.request({
-        requestId: randomUUID(),
-        toolUseId: context.toolUseId,
-        toolName: 'Edit',
-        input: parsed,
-        message: `Edit ${fullPath}`,
-        preview: patch,
-        agentId: context.agentId,
-      })
+      let decision: PermissionDecision
+      if (isPlanFileEdit) {
+        decision = { behavior: 'allow' }
+      } else {
+        decision = yield* context.container.permissionChannel.request({
+          requestId: randomUUID(),
+          toolUseId: context.toolUseId,
+          toolName: 'Edit',
+          input: parsed,
+          message: `Edit ${fullPath}`,
+          preview: patch,
+          agentId: context.agentId,
+        })
+      }
       if (decision.behavior === 'deny') {
         return toolError(decision.message ?? 'User rejected edit.')
       }

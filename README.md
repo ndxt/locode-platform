@@ -245,6 +245,47 @@ await session.resolvePermission(requestId, { behavior: 'deny', message: 'No' })
 
 这些结果供 `Edit` 和 `Write` 使用，用于提交宿主修改后的内容，而不是模型最初提出的内容。
 
+## 计划模式
+
+计划模式默认可在聊天中按需切换，行为接近 Claude Code 的 `/plan` 命令和 `EnterPlanMode` / `ExitPlanMode` 工具组合。宿主不需要在启动聊天时把会话固定成计划模式：
+
+```ts
+const runtime = await createClaudeCodeAgentRuntime({
+  planMode: {
+    // 默认 true；设为 false 会同时禁用 /plan 和计划工具
+    enabled: true,
+    // 默认是 <cwd>/.agent-runtime/plans
+    plansDirectory: '.agent-runtime/plans',
+  },
+  adapters,
+})
+
+const session = await runtime.createSession({
+  cwd: process.cwd(),
+  permissionMode: 'default',
+})
+```
+
+聊天中可直接输入：
+
+- `/plan`：进入计划模式，不触发模型调用；下一条普通消息会继续计划。
+- `/plan <你的需求>`：进入计划模式，并把 `<你的需求>` 作为本轮消息发送给模型。
+- 已在计划模式时输入 `/plan`：显示当前会话计划文件内容。
+- `/plan off` 或 `/exit-plan`：本地退出计划模式。
+
+会话也仍可用 `permissionMode: 'plan'` 直接启动在计划模式。进入计划模式后，系统提示会要求模型只做只读探索，并且只能写当前会话的计划文件。计划文件路径稳定为 `<plansDirectory>/<sessionId>.md`。写入该计划文件不会触发普通 `Write` / `Edit` 审批；其他文件写入会被运行时拒绝。
+
+`ExitPlanMode` 会发出 `permission_request`，其中 `preview` 包含：
+
+```ts
+{
+  planFilePath: string,
+  plan: string,
+}
+```
+
+宿主 UI 应把该 preview 展示给用户。批准后运行时恢复到进入计划模式前的权限模式；拒绝后仍保持计划模式。默认计划目录位于 `.agent-runtime/plans`，本仓库已通过 `.gitignore` 忽略 `.agent-runtime/`。
+
 ### StorageAdapter
 
 `StorageAdapter` 用于存储会话记录。内置的 `createLocalStorageAdapter({ rootDir })` 会写入 `index.json`，并为每个会话写入一个 JSON 文件。`writeTranscript` 会存储当前完整消息快照，因此恢复会话时不会重复旧消息。`listSessions({ cwd })` 和 `getLatestSession({ cwd })` 可帮助宿主构建会话选择器，或恢复最新的工作区会话。

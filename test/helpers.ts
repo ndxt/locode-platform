@@ -9,6 +9,7 @@ import type { AgentStreamEvent } from '../src/protocol/events.js'
 import type { RuntimeContainer } from '../src/runtime/RuntimeContainer.js'
 import { FileStateCache } from '../src/runtime/fileState.js'
 import { PermissionChannel } from '../src/runtime/permissionChannel.js'
+import { resolvePlanModeOptions } from '../src/runtime/planMode.js'
 import { RuntimeAppStateStore } from '../src/runtime/RuntimeAppState.js'
 import { RuntimeEventBus } from '../src/runtime/RuntimeEventBus.js'
 import type { RuntimeTool, ToolExecutionContext, ToolExecutionResult } from '../src/tools/types.js'
@@ -81,6 +82,11 @@ export function createTestContainer(input: {
     permissionChannel: new PermissionChannel(permissions, 'session_test'),
     fileState: new FileStateCache(),
     abortController: new AbortController(),
+    planMode: resolvePlanModeOptions({
+      cwd: input.cwd,
+      sessionId: 'session_test',
+      permissionMode: 'default',
+    }),
     agents: [],
     skills: [],
   }

@@ -17,6 +17,7 @@ import { ClaudeCodeSession } from './ClaudeCodeSession.js'
 import { RuntimeAttachmentStore } from './attachments.js'
 import { RuntimeMemoryLoader } from './memory.js'
 import { RuntimeWebFetchClient } from './webFetch.js'
+import { resolvePlanModeOptions } from './planMode.js'
 import type {
   ClaudeCodeAgentRuntime,
   ClaudeCodeAgentSession,
@@ -36,6 +37,7 @@ export class ClaudeCodeRuntime implements ClaudeCodeAgentRuntime {
   private readonly attachments: CreateRuntimeOptions['attachments']
   private readonly memory: CreateRuntimeOptions['memory']
   private readonly webFetch: CreateRuntimeOptions['webFetch']
+  private readonly planMode: CreateRuntimeOptions['planMode']
 
   constructor(options: CreateRuntimeOptions) {
     this.adapters = {
@@ -53,6 +55,7 @@ export class ClaudeCodeRuntime implements ClaudeCodeAgentRuntime {
     this.attachments = options.attachments
     this.memory = options.memory
     this.webFetch = options.webFetch
+    this.planMode = options.planMode
   }
 
   async createSession(options: CreateSessionOptions): Promise<ClaudeCodeAgentSession> {
@@ -72,6 +75,13 @@ export class ClaudeCodeRuntime implements ClaudeCodeAgentRuntime {
     }
 
     sessionId ??= `session_${randomUUID()}`
+    const planMode = resolvePlanModeOptions({
+      cwd: options.cwd,
+      sessionId,
+      permissionMode,
+      runtime: this.planMode,
+      session: options.planMode,
+    })
     const container: RuntimeContainer = {
       sessionId,
       cwd: options.cwd,
@@ -86,6 +96,7 @@ export class ClaudeCodeRuntime implements ClaudeCodeAgentRuntime {
       thinking: this.thinking,
       context: this.context,
       attachments: this.attachments,
+      planMode,
       agents,
       skills,
       metadata: options.metadata,

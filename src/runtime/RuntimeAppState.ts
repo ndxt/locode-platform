@@ -2,6 +2,11 @@ import type { PermissionMode } from '../protocol/agents.js'
 
 export interface RuntimeAppState {
   permissionMode: PermissionMode
+  prePlanMode?: PermissionMode
+  planModeExitNotice?: {
+    planFilePath: string
+    planExists: boolean
+  }
   todos: Array<{ content: string; status: string }>
 }
 

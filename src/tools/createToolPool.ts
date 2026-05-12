@@ -17,6 +17,8 @@ import { createGrepTool } from './search/createGrepTool.js'
 import { createSkillTool } from './skill/createSkillTool.js'
 import { createTodoWriteTool } from './todo/createTodoWriteTool.js'
 import { createWebFetchTool } from './web/createWebFetchTool.js'
+import { createEnterPlanModeTool } from './plan/createEnterPlanModeTool.js'
+import { createExitPlanModeTool } from './plan/createExitPlanModeTool.js'
 
 export function createToolPool(container: RuntimeContainer): RuntimeTool[] {
   const tools: RuntimeTool[] = [
@@ -28,6 +30,9 @@ export function createToolPool(container: RuntimeContainer): RuntimeTool[] {
     createTodoWriteTool(),
     createAgentTool(),
   ]
+  if (container.planMode.enabled) {
+    tools.push(createEnterPlanModeTool(), createExitPlanModeTool())
+  }
   if (container.attachments?.enabled) {
     tools.push(createListAttachmentsTool(), createReadAttachmentTool(), createSearchAttachmentsTool())
   }

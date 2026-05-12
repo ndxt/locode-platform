@@ -5,6 +5,7 @@ import type {
   AttachmentRuntimeOptions,
   ContextRuntimeOptions,
   MemoryRuntimeOptions,
+  ResolvedPlanModeRuntimeOptions,
   WebFetchRuntimeOptions,
 } from './types.js'
 import type { RuntimeAttachmentStore } from './attachments.js'
@@ -34,6 +35,7 @@ export interface RuntimeContainer {
   memoryLoader?: RuntimeMemoryLoader
   webFetch?: WebFetchRuntimeOptions
   webFetchClient?: RuntimeWebFetchClient
+  planMode: ResolvedPlanModeRuntimeOptions
   agents: AgentDefinition[]
   skills: SkillDefinition[]
   metadata?: Record<string, unknown>

@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto'
+import type { PermissionDecision } from '../../protocol/permissions.js'
+import { isPlanFilePath, isPlanModeActive } from '../../runtime/planMode.js'
 import type { RuntimeTool } from '../types.js'
 import { toolError, toolResult } from '../types.js'
 import { structuredPatch } from './diff.js'
@@ -28,21 +30,32 @@ export function createWriteTool(): RuntimeTool {
       }
       const workspace = context.container.adapters.workspace
       const fullPath = await workspace.resolvePath(parsed.file_path, context.container.cwd)
+      const isPlanFileWrite = isPlanModeActive(context.container) && isPlanFilePath(context.container, fullPath)
+      if (isPlanModeActive(context.container) && !isPlanFileWrite) {
+        return toolError(
+          `Plan mode is active. Write is only allowed for the plan file: ${context.container.planMode.planFilePath}`,
+        )
+      }
       const current = await workspace.readTextWithMetadata(fullPath)
       if (current.exists && !context.container.fileState.get(fullPath)) {
         return toolError('File exists and has not been read yet. Read it before overwriting.')
       }
       const patch = structuredPatch(current.content, parsed.content)
       const mode = current.exists ? 'update' : 'create'
-      const decision = yield* context.container.permissionChannel.request({
-        requestId: randomUUID(),
-        toolUseId: context.toolUseId,
-        toolName: 'Write',
-        input: parsed,
-        message: `${mode === 'create' ? 'Create' : 'Overwrite'} ${fullPath}`,
-        preview: patch,
-        agentId: context.agentId,
-      })
+      let decision: PermissionDecision
+      if (isPlanFileWrite) {
+        decision = { behavior: 'allow' }
+      } else {
+        decision = yield* context.container.permissionChannel.request({
+          requestId: randomUUID(),
+          toolUseId: context.toolUseId,
+          toolName: 'Write',
+          input: parsed,
+          message: `${mode === 'create' ? 'Create' : 'Overwrite'} ${fullPath}`,
+          preview: patch,
+          agentId: context.agentId,
+        })
+      }
       if (decision.behavior === 'deny') {
         return toolError(decision.message ?? 'User rejected write.')
       }

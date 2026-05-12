@@ -1,6 +1,8 @@
 import type { AgentDefinition } from '../../protocol/agents.js'
 import type { SkillDefinition } from '../../protocol/skills.js'
 import type { RuntimeTool } from '../../tools/types.js'
+import type { RuntimeAppState } from '../../runtime/RuntimeAppState.js'
+import type { ResolvedPlanModeRuntimeOptions } from '../../runtime/types.js'
 
 export function buildSystemPrompt(input: {
   cwd: string
@@ -9,6 +11,8 @@ export function buildSystemPrompt(input: {
   skills: SkillDefinition[]
   agentPrompt?: string
   memory?: string
+  appState?: RuntimeAppState
+  planMode?: ResolvedPlanModeRuntimeOptions
 }): string {
   const toolNames = input.tools.map(tool => tool.name).join(', ')
   const agents =
@@ -51,6 +55,31 @@ export function buildSystemPrompt(input: {
     '',
     'Available skills:',
     skills,
+    ...planModePrompt(input),
     ...(input.memory ? ['', 'Memory and project instructions:', input.memory] : []),
   ].join('\n')
+}
+
+function planModePrompt(input: {
+  appState?: RuntimeAppState
+  planMode?: ResolvedPlanModeRuntimeOptions
+}): string[] {
+  const notice = input.appState?.planModeExitNotice
+  if (notice) {
+    return [
+      '',
+      'Plan mode status:',
+      `You have exited plan mode. You can now make edits and take implementation actions. The approved plan file is ${notice.planFilePath}${notice.planExists ? '.' : ', but it was empty or missing at approval time.'}`,
+    ]
+  }
+  if (input.appState?.permissionMode !== 'plan' || !input.planMode?.enabled) return []
+  return [
+    '',
+    'Plan mode:',
+    'Plan mode is active. The user does not want implementation yet.',
+    `The only file you may create or edit is the plan file: ${input.planMode.planFilePath}`,
+    'You may use read-only tools such as Read, Glob, and Grep to understand the codebase. You may update TodoWrite for planning state.',
+    'Do not edit source files, change configuration, run destructive actions, or claim implementation is complete while in plan mode.',
+    'Write or update the plan file with the proposed approach and verification steps. When the plan is ready for user approval, call ExitPlanMode.',
+  ]
 }
