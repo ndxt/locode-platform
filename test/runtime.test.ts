@@ -56,6 +56,7 @@ describe('ClaudeCodeAgentRuntime', () => {
       const messages = await session.getMessages()
       expect(messages.map(message => message.role)).toEqual(['user', 'assistant', 'tool', 'assistant'])
       expect(model.requests).toHaveLength(2)
+      expect(model.requests[0]?.system).toContain('For Chinese user input, think in Chinese.')
     } finally {
       await workspace.cleanup()
     }
