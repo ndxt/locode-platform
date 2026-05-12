@@ -13,11 +13,12 @@
   "scripts": {
     "build": "tsc -p tsconfig.json",
     "test": "vitest run",
-    "check": "tsc -p tsconfig.json --noEmit"
+    "check": "tsc -p tsconfig.json --noEmit",
+    "example:basic": "tsx examples/basic-chat.ts"
   },
-  "dependencies": {},
   "devDependencies": {
     "@types/node": "^22.10.0",
+    "tsx": "^4.21.0",
     "typescript": "^5.7.2",
     "vitest": "^2.1.8"
   },

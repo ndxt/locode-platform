@@ -378,7 +378,7 @@ async function* drainTool(
 ): AsyncGenerator<AgentStreamEvent, ToolExecutionResult> {
   while (true) {
     const step = await generator.next()
-    if (step.done) return step.value
+    if (step.done === true) return step.value
     yield step.value
   }
 }
