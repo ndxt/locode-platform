@@ -205,4 +205,77 @@ describe('ClaudeCodeAgentRuntime', () => {
       await workspace.cleanup()
     }
   })
+
+  it('recovers from output token length stop by asking the model to continue', async () => {
+    const workspace = await createTempWorkspace()
+    try {
+      const model = new ScriptedModel(async request => {
+        const hasRecoveryPrompt = request.messages.some(
+          message =>
+            message.role === 'user' &&
+            message.content.includes('Output token limit hit during the previous assistant message'),
+        )
+        if (hasRecoveryPrompt) {
+          return streamEvents([
+            { type: 'message_start', messageId: 'continued' },
+            { type: 'text_delta', text: 'continued' },
+            { type: 'message_stop', stopReason: 'stop' },
+          ])
+        }
+        return streamEvents([
+          { type: 'message_start', messageId: 'truncated' },
+          { type: 'text_delta', text: 'partial' },
+          { type: 'message_stop', stopReason: 'length' },
+        ])
+      })
+      const runtime = await createClaudeCodeAgentRuntime({
+        adapters: {
+          model,
+          workspace: createNodeWorkspaceAdapter(workspace.cwd),
+          permissions: autoPermission(),
+        },
+      })
+      const session = await runtime.createSession({ cwd: workspace.cwd })
+      const events = await collect(session.send('long answer'))
+
+      expect(model.requests).toHaveLength(2)
+      expect(events.some(event => event.type === 'assistant_text_delta' && event.text === 'partial')).toBe(true)
+      expect(events.some(event => event.type === 'assistant_text_delta' && event.text === 'continued')).toBe(true)
+      expect(events.at(-1)).toMatchObject({ type: 'result', text: 'continued', isError: false })
+
+      const messages = await session.getMessages()
+      expect(messages.map(message => message.role)).toEqual(['user', 'assistant', 'user', 'assistant'])
+      expect(messages[2]?.metadata).toMatchObject({ runtime: 'max_output_tokens_recovery' })
+    } finally {
+      await workspace.cleanup()
+    }
+  })
+
+  it('reports an error when repeated output token length stops cannot recover', async () => {
+    const workspace = await createTempWorkspace()
+    try {
+      const model = new ScriptedModel(async () =>
+        streamEvents([
+          { type: 'message_start', messageId: 'truncated' },
+          { type: 'message_stop', stopReason: 'length' },
+        ]),
+      )
+      const runtime = await createClaudeCodeAgentRuntime({
+        maxTurns: 10,
+        adapters: {
+          model,
+          workspace: createNodeWorkspaceAdapter(workspace.cwd),
+          permissions: autoPermission(),
+        },
+      })
+      const session = await runtime.createSession({ cwd: workspace.cwd })
+      const events = await collect(session.send('long answer'))
+
+      expect(model.requests).toHaveLength(4)
+      expect(events.some(event => event.type === 'runtime_error')).toBe(true)
+      expect(events.at(-1)).toMatchObject({ type: 'result', stopReason: 'length', isError: true })
+    } finally {
+      await workspace.cleanup()
+    }
+  })
 })

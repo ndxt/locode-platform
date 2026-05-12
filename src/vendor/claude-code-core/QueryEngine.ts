@@ -31,6 +31,8 @@ type RunModelTurnOptions = {
   toolChoice?: unknown
 }
 
+const MAX_OUTPUT_TOKENS_RECOVERY_LIMIT = 3
+
 export interface QueryEngineOptions {
   container: RuntimeContainer
   tools: RuntimeTool[]
@@ -77,6 +79,7 @@ export class QueryEngine {
     let finalText = ''
     let stopReason: string | null | undefined
     let usage: unknown
+    let outputTokenRecoveries = 0
 
     for (let turn = 0; turn < this.container.maxTurns; turn++) {
       if (this.container.abortController.signal.aborted) {
@@ -103,24 +106,58 @@ export class QueryEngine {
       finalText = assistant.text
       stopReason = assistant.stopReason
       usage = assistant.usage
+      const outputLimitHit = isOutputTokenLimitStopReason(assistant.stopReason)
+      const assistantToolCalls = outputLimitHit ? [] : assistant.toolCalls
       this.messages.push({
         id: assistant.messageId,
         role: 'assistant',
         content: assistant.text,
-        toolCalls: assistant.toolCalls,
-        metadata: { stopReason: assistant.stopReason, usage: assistant.usage },
+        toolCalls: assistantToolCalls,
+        metadata: {
+          stopReason: assistant.stopReason,
+          usage: assistant.usage,
+          ...(outputLimitHit && assistant.toolCalls.length > 0
+            ? { droppedToolCallsDueToOutputLimit: assistant.toolCalls.length }
+            : {}),
+        },
       })
       yield {
         type: 'assistant_message',
         messageId: assistant.messageId,
         text: assistant.text,
-        content: assistant.toolCalls.length
-          ? [{ type: 'text', text: assistant.text }, ...assistant.toolCalls]
+        content: assistantToolCalls.length
+          ? [{ type: 'text', text: assistant.text }, ...assistantToolCalls]
           : [{ type: 'text', text: assistant.text }],
         agentId: this.agentId,
       }
 
-      if (assistant.toolCalls.length === 0 && isToolStopReason(assistant.stopReason)) {
+      if (outputLimitHit) {
+        if (outputTokenRecoveries < MAX_OUTPUT_TOKENS_RECOVERY_LIMIT) {
+          outputTokenRecoveries += 1
+          this.messages.push({
+            id: createMessageId('user'),
+            role: 'user',
+            content: outputTokenRecoveryMessage(
+              outputTokenRecoveries,
+              MAX_OUTPUT_TOKENS_RECOVERY_LIMIT,
+            ),
+            metadata: {
+              runtime: 'max_output_tokens_recovery',
+              stopReason: assistant.stopReason,
+              attempt: outputTokenRecoveries,
+            },
+          })
+          continue
+        }
+
+        const message = `Model hit the output token limit ${MAX_OUTPUT_TOKENS_RECOVERY_LIMIT} times and did not finish the turn.`
+        yield runtimeError(message, this.agentId)
+        yield finalResult(this.container.sessionId, assistant.text, true, stopReason, usage, [message])
+        await this.persistTranscript()
+        return assistant.text
+      }
+
+      if (assistantToolCalls.length === 0 && isToolStopReason(assistant.stopReason)) {
         const message =
           'Model finished with tool_calls but did not include a parseable tool call payload, even after retrying once with tool_choice=required. Enable MODEL_DEBUG=1 to inspect provider stream chunks, or use a model/provider that supports OpenAI function calling.'
         yield runtimeError(message, this.agentId)
@@ -129,13 +166,13 @@ export class QueryEngine {
         return assistant.text
       }
 
-      if (assistant.toolCalls.length === 0) {
+      if (assistantToolCalls.length === 0) {
         yield finalResult(this.container.sessionId, assistant.text, false, stopReason, usage)
         await this.persistTranscript()
         return assistant.text
       }
 
-      for (const toolCall of assistant.toolCalls) {
+      for (const toolCall of assistantToolCalls) {
         const result = yield* this.executeToolCall(toolCall)
         this.messages.push({
           id: createMessageId('tool'),
@@ -469,6 +506,24 @@ function errorToMessage(error: unknown): string {
 
 function isToolStopReason(stopReason?: string | null): boolean {
   return stopReason === 'tool_calls' || stopReason === 'function_call'
+}
+
+function isOutputTokenLimitStopReason(stopReason?: string | null): boolean {
+  return (
+    stopReason === 'length' ||
+    stopReason === 'max_tokens' ||
+    stopReason === 'max_output_tokens' ||
+    stopReason === 'model_context_window_exceeded'
+  )
+}
+
+function outputTokenRecoveryMessage(attempt: number, limit: number): string {
+  return [
+    `Output token limit hit during the previous assistant message. Recovery attempt ${attempt}/${limit}.`,
+    'Resume directly with no apology and no recap.',
+    'If the user requested workspace changes, stop writing long prose and make smaller tool calls now.',
+    'Break remaining work into smaller steps and continue from the exact point where the previous response was cut off.',
+  ].join(' ')
 }
 
 function toolAllowedForAgent(toolName: string, definition?: AgentDefinition): boolean {

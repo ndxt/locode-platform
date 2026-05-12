@@ -19,6 +19,8 @@ export interface ExampleProviderConfig {
   debugModelStreamRaw: boolean
 }
 
+const DEFAULT_EXAMPLE_MAX_TOKENS = 8192
+
 export async function loadExampleProviderConfig(): Promise<ExampleProviderConfig> {
   const args = parseArgs(process.argv.slice(2))
   if (args.help) {
@@ -67,6 +69,7 @@ export async function loadExampleProviderConfig(): Promise<ExampleProviderConfig
   const maxTokens = optionalIntegerEnv(`${prefix}_MAX_TOKENS`)
     ?? optionalIntegerEnv('OPENAI_MAX_TOKENS')
     ?? optionalIntegerEnv('MODEL_MAX_TOKENS')
+    ?? DEFAULT_EXAMPLE_MAX_TOKENS
 
   return {
     provider,
@@ -188,7 +191,7 @@ Environment:
   AGENT_LOG_FILE        Override the JSONL log file path.
   AGENT_LOG=0           Disable the default JSONL log file.
   <PROVIDER>_MAX_TOKENS, OPENAI_MAX_TOKENS, or MODEL_MAX_TOKENS
-                        Optional model output token limit.
+                        Model output token limit. Defaults to ${DEFAULT_EXAMPLE_MAX_TOKENS}.
   MODEL_MAX_TOKENS_FIELD
                         max_tokens or max_completion_tokens. Defaults to max_tokens.
   MODEL_LOG_RAW=1       Include raw provider stream chunks in the JSONL log file.
