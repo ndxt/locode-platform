@@ -15,6 +15,7 @@
     "test": "vitest run",
     "check": "tsc -p tsconfig.json --noEmit",
     "example:basic": "tsx examples/basic-chat.ts",
+    "bench:model": "tsx examples/benchmark-model.ts",
     "logs": "tsx examples/show-log.ts",
     "logs:latest": "tsx examples/show-log.ts --latest"
   },
