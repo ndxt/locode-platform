@@ -76,11 +76,56 @@ describe('OpenAI-compatible model adapter', () => {
     )
     expect(JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body))).toMatchObject({
       tool_choice: 'auto',
+      stream_options: { include_usage: true },
     })
     expect(events.some(event => event.type === 'thinking_delta' && event.text === 'thinking ')).toBe(true)
     expect(events.some(event => event.type === 'text_delta' && event.text === 'hello ')).toBe(true)
     expect(events.filter(event => event.type === 'tool_use_delta')).toHaveLength(2)
     expect(events.at(-1)).toMatchObject({ type: 'message_stop', stopReason: 'tool_calls' })
+
+    vi.unstubAllGlobals()
+  })
+
+  it('captures usage from the final streaming usage chunk', async () => {
+    const usage = { prompt_tokens: 11, completion_tokens: 7, total_tokens: 18 }
+    const frames = [
+      {
+        choices: [{ delta: { content: 'done' }, finish_reason: 'stop' }],
+        usage: null,
+      },
+      {
+        choices: [],
+        usage,
+      },
+    ]
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        const encoder = new TextEncoder()
+        for (const frame of frames) {
+          controller.enqueue(encoder.encode(`data: ${JSON.stringify(frame)}\n\n`))
+        }
+        controller.enqueue(encoder.encode('data: [DONE]\n\n'))
+        controller.close()
+      },
+    })
+    const fetchMock = vi.fn(async () => new Response(body, { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const adapter = createOpenAICompatibleModelAdapter({
+      baseURL: 'https://example.test/v1',
+      model: 'model-a',
+    })
+    const events = []
+    for await (const event of adapter.stream({
+      system: 'system',
+      messages: [],
+      tools: [],
+    })) {
+      events.push(event)
+    }
+
+    expect(events.filter(event => event.type === 'message_stop')).toHaveLength(2)
+    expect(events.at(-1)).toMatchObject({ type: 'message_stop', stopReason: 'stop', usage })
 
     vi.unstubAllGlobals()
   })

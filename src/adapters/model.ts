@@ -20,6 +20,7 @@ export interface OpenAICompatibleModelAdapterOptions {
   debugSink?: (label: string, payload: Record<string, unknown>) => void
   debugSinkRaw?: boolean
   toolChoice?: unknown
+  includeUsage?: boolean
 }
 
 export function createOpenAICompatibleModelAdapter(
@@ -41,6 +42,9 @@ export function createOpenAICompatibleModelAdapter(
       const requestBody = {
         model: request.model ?? options.model,
         stream: true,
+        ...(options.includeUsage === false
+          ? {}
+          : { stream_options: { include_usage: true } }),
         messages: toOpenAIMessages(request.system, request.messages),
         tools: request.tools.map(toOpenAITool),
         ...(request.tools.length > 0
@@ -113,6 +117,8 @@ export function createOpenAICompatibleModelAdapter(
           const choice = json.choices?.[0]
           const delta = choice?.delta ?? {}
           const toolCalls = extractToolCalls(json)
+          const usage = json.usage
+          if (usage !== undefined && usage !== null) modelOutput.usage = usage
           debug(options, 'chunk', summarizeChunk(json, toolCalls))
           const reasoning = delta.reasoning_content ?? delta.reasoning ?? delta.thinking
           if (typeof reasoning === 'string') modelOutput.reasoning += reasoning
@@ -136,11 +142,17 @@ export function createOpenAICompatibleModelAdapter(
           }
           if (choice?.finish_reason) {
             modelOutput.stopReason = choice.finish_reason
-            modelOutput.usage = json.usage
             yield {
               type: 'message_stop',
               stopReason: choice.finish_reason,
-              usage: json.usage,
+              usage: modelOutput.usage,
+              raw: json,
+            }
+          } else if (usage !== undefined && usage !== null) {
+            yield {
+              type: 'message_stop',
+              stopReason: modelOutput.stopReason,
+              usage,
               raw: json,
             }
           }
@@ -273,6 +285,7 @@ function summarizeChunk(
     hasLegacyFunctionCall: Boolean(delta.function_call ?? choice?.message?.function_call),
     toolCallCount: toolCalls.length,
     toolCallNames: toolCalls.map(toolCall => toolCall.name).filter(Boolean),
+    usage: json.usage ?? undefined,
     raw: json,
   }
 }

@@ -325,7 +325,7 @@ function formatModelOutput(record: LogRecord): string {
   const toolCalls = Array.isArray(payload.toolCalls) ? payload.toolCalls : []
   const names = toolCalls.map((call: any) => call?.name).filter(Boolean)
   const error = payload.error ? ` error=${trim(JSON.stringify(payload.error), 180)}` : ''
-  return `[${record.ts}]${formatTurn(record)} model_output requestId=${payload.requestId ?? ''} stopReason=${payload.stopReason ?? ''} textChars=${payload.textLength ?? 0} reasoningChars=${payload.reasoningLength ?? 0} toolCalls=${toolCalls.length} toolNames=${JSON.stringify(names)} chunks=${payload.chunks ?? 0}${error}`
+  return `[${record.ts}]${formatTurn(record)} model_output requestId=${payload.requestId ?? ''} stopReason=${payload.stopReason ?? ''} usage=${formatUsage(payload.usage)} textChars=${payload.textLength ?? 0} reasoningChars=${payload.reasoningLength ?? 0} toolCalls=${toolCalls.length} toolNames=${JSON.stringify(names)} chunks=${payload.chunks ?? 0}${error}`
 }
 
 function formatModelChunk(record: LogRecord): string | undefined {
@@ -374,7 +374,7 @@ function formatRuntimeEvent(record: LogRecord): string | undefined {
     case 'runtime_error':
       return `[${record.ts}] ${indent}runtime_error ${trim(String(event.message ?? ''), 240)}`
     case 'result':
-      return `[${record.ts}] ${indent}result stopReason=${event.stopReason ?? 'unknown'} isError=${event.isError} textChars=${String(event.text ?? '').length}`
+      return `[${record.ts}] ${indent}result stopReason=${event.stopReason ?? 'unknown'} usage=${formatUsage(event.usage)} isError=${event.isError} textChars=${String(event.text ?? '').length}`
     default:
       return `[${record.ts}] ${indent}${event.type ?? 'event'} ${trim(JSON.stringify(event), 240)}`
   }
@@ -398,6 +398,11 @@ function formatMap(map: Map<string, number>): string {
     .sort((a, b) => b[1] - a[1])
     .map(([key, value]) => `${key}=${value}`)
     .join(', ')
+}
+
+function formatUsage(usage: unknown): string {
+  if (!usage || typeof usage !== 'object') return 'n/a'
+  return trim(JSON.stringify(usage), 180)
 }
 
 function trim(value: string, maxLength: number): string {
