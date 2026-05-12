@@ -10,7 +10,7 @@ import { createBuiltInAgentDefinitions } from '../providers/builtInAgents.js'
 import { FileStateCache } from './fileState.js'
 import { PermissionChannel } from './permissionChannel.js'
 import { RuntimeAppStateStore } from './RuntimeAppState.js'
-import type { RuntimeContainer } from './RuntimeContainer.js'
+import { createToolRegistryContext, type RuntimeContainer } from './RuntimeContainer.js'
 import { RuntimeEventBus } from './RuntimeEventBus.js'
 import { ClaudeCodeSession } from './ClaudeCodeSession.js'
 import { randomUUID } from './ids.js'
@@ -105,7 +105,7 @@ export class ClaudeCodeRuntime implements ClaudeCodeAgentRuntime {
       planMode,
       agents,
       skills,
-      createToolsForSession: container => this.toolRegistry.createTools(container),
+      createToolsForSession: context => this.toolRegistry.createTools(context),
       metadata: options.metadata,
     }
     if (this.attachments?.enabled && this.serviceFactories.createAttachmentService) {
@@ -136,7 +136,7 @@ export class ClaudeCodeRuntime implements ClaudeCodeAgentRuntime {
     }
     const session = new ClaudeCodeSession({
       container,
-      tools: container.createToolsForSession(container),
+      tools: container.createToolsForSession(createToolRegistryContext(container)),
       includePartialMessages: this.includePartialMessages,
       initialMessages,
     })

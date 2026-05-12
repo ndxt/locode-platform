@@ -1,16 +1,19 @@
 import type { AgentStreamEvent } from '../protocol/events.js'
 import type { RuntimeToolSchema } from '../protocol/tools.js'
-import type { RuntimeContainer } from '../runtime/RuntimeContainer.js'
 import type {
   LspAdapter,
   McpAdapter,
   SkillProvider,
   WorkspaceAdapter,
 } from '../adapters/types.js'
-import type { PermissionChannel } from '../runtime/permissionChannel.js'
-import type { RuntimeAppStateStore } from '../runtime/RuntimeAppState.js'
-import type { FileStateCache } from '../runtime/fileState.js'
-import type { ResolvedPlanModeRuntimeOptions, WebFetchRuntimeOptions } from '../runtime/types.js'
+import type { RuntimeAppState } from '../runtime/RuntimeAppState.js'
+import type { ReadFileStateEntry } from '../runtime/fileState.js'
+import type { PermissionDecision, ToolPermissionRequest } from '../protocol/permissions.js'
+import type {
+  AttachmentRuntimeOptions,
+  ResolvedPlanModeRuntimeOptions,
+  WebFetchRuntimeOptions,
+} from '../runtime/types.js'
 import type {
   RuntimeAttachmentService,
   RuntimeWebFetchService,
@@ -38,16 +41,45 @@ export interface ToolExecutionContext {
   }): AsyncGenerator<AgentStreamEvent, string>
 }
 
+export interface ToolPermissionService {
+  request(
+    request: Omit<ToolPermissionRequest, 'sessionId'>,
+  ): AsyncGenerator<AgentStreamEvent, PermissionDecision>
+}
+
+export interface ToolStateStore<TState> {
+  get(): TState
+  set(updater: TState | ((prev: TState) => TState)): void
+}
+
+export interface ToolFileStateStore {
+  get(path: string): ReadFileStateEntry | undefined
+  set(path: string, state: ReadFileStateEntry): void
+  delete(path: string): void
+  clear(): void
+}
+
 export interface ToolServices {
   sessionId: string
   cwd: string
   currentDirectory: string
   workspace: WorkspaceAdapter
-  permissionChannel: PermissionChannel
-  appState: RuntimeAppStateStore
-  fileState: FileStateCache
+  permissionChannel: ToolPermissionService
+  appState: ToolStateStore<RuntimeAppState>
+  fileState: ToolFileStateStore
   abortSignal: AbortSignal
   planMode: ResolvedPlanModeRuntimeOptions
+  attachmentStore?: RuntimeAttachmentService
+  webFetch?: WebFetchRuntimeOptions
+  webFetchClient?: RuntimeWebFetchService
+  skillsProvider?: SkillProvider
+  mcp?: McpAdapter
+  lsp?: LspAdapter
+}
+
+export interface ToolRegistryContext {
+  planMode: ResolvedPlanModeRuntimeOptions
+  attachments?: AttachmentRuntimeOptions
   attachmentStore?: RuntimeAttachmentService
   webFetch?: WebFetchRuntimeOptions
   webFetchClient?: RuntimeWebFetchService
@@ -64,7 +96,7 @@ export interface RuntimeTool extends RuntimeToolSchema {
 }
 
 export interface ToolRegistry {
-  createTools(container: RuntimeContainer): RuntimeTool[]
+  createTools(context: ToolRegistryContext): RuntimeTool[]
 }
 
 export function toolResult(content: string, data?: unknown): ToolExecutionResult {

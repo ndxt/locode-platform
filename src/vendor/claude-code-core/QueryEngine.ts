@@ -2,7 +2,7 @@ import type { ModelStreamEvent } from '../../adapters/types.js'
 import type { AgentDefinition } from '../../protocol/agents.js'
 import type { AgentStreamEvent, RuntimeMessage, UserInput } from '../../protocol/events.js'
 import type { RuntimeToolCall } from '../../protocol/tools.js'
-import type { RuntimeContainer } from '../../runtime/RuntimeContainer.js'
+import { createToolRegistryContext, type RuntimeContainer } from '../../runtime/RuntimeContainer.js'
 import {
   analyzeContextUsage,
   shouldAutoCompact,
@@ -484,9 +484,9 @@ export class QueryEngine {
         agentType: input.agentType,
       },
     }
-    const childTools = childContainer.createToolsForSession(childContainer).filter(tool =>
-      toolAllowedForAgent(tool.name, definition),
-    )
+    const childTools = childContainer
+      .createToolsForSession(createToolRegistryContext(childContainer))
+      .filter(tool => toolAllowedForAgent(tool.name, definition))
     const childEngine = new QueryEngine({
       container: childContainer,
       tools: childTools,

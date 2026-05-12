@@ -13,7 +13,7 @@ import type {
   RuntimeMemoryService,
   RuntimeWebFetchService,
 } from './services.js'
-import type { RuntimeTool } from '../tools/types.js'
+import type { RuntimeTool, ToolRegistryContext } from '../tools/types.js'
 import { FileStateCache } from './fileState.js'
 import { PermissionChannel } from './permissionChannel.js'
 import { RuntimeAppStateStore } from './RuntimeAppState.js'
@@ -42,6 +42,19 @@ export interface RuntimeContainer {
   planMode: ResolvedPlanModeRuntimeOptions
   agents: AgentDefinition[]
   skills: SkillDefinition[]
-  createToolsForSession: (container: RuntimeContainer) => RuntimeTool[]
+  createToolsForSession: (context: ToolRegistryContext) => RuntimeTool[]
   metadata?: Record<string, unknown>
+}
+
+export function createToolRegistryContext(container: RuntimeContainer): ToolRegistryContext {
+  return {
+    planMode: container.planMode,
+    attachments: container.attachments,
+    attachmentStore: container.attachmentStore,
+    webFetch: container.webFetch,
+    webFetchClient: container.webFetchClient,
+    skillsProvider: container.adapters.skills,
+    mcp: container.adapters.mcp,
+    lsp: container.adapters.lsp,
+  }
 }

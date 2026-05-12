@@ -1,5 +1,6 @@
-import type { RuntimeContainer } from '../runtime/RuntimeContainer.js'
+import type { LspAdapter, McpAdapter, SkillProvider } from '../adapters/types.js'
 import type { RuntimeTool } from './types.js'
+import type { ToolRegistryContext } from './types.js'
 import { createAgentTool } from './agent/createAgentTool.js'
 import {
   createListAttachmentsTool,
@@ -20,7 +21,15 @@ import { createWebFetchTool } from './web/createWebFetchTool.js'
 import { createEnterPlanModeTool } from './plan/createEnterPlanModeTool.js'
 import { createExitPlanModeTool } from './plan/createExitPlanModeTool.js'
 
-export function createToolPool(container: RuntimeContainer): RuntimeTool[] {
+type ToolPoolContext = ToolRegistryContext & {
+  adapters?: {
+    skills?: SkillProvider
+    mcp?: McpAdapter
+    lsp?: LspAdapter
+  }
+}
+
+export function createToolPool(context: ToolPoolContext): RuntimeTool[] {
   const tools: RuntimeTool[] = [
     createReadTool(),
     createEditTool(),
@@ -30,15 +39,18 @@ export function createToolPool(container: RuntimeContainer): RuntimeTool[] {
     createTodoWriteTool(),
     createAgentTool(),
   ]
-  if (container.planMode.enabled) {
+  if (context.planMode.enabled) {
     tools.push(createEnterPlanModeTool(), createExitPlanModeTool())
   }
-  if (container.attachments?.enabled && container.attachmentStore) {
+  if (context.attachments?.enabled && context.attachmentStore) {
     tools.push(createListAttachmentsTool(), createReadAttachmentTool(), createSearchAttachmentsTool())
   }
-  if (container.adapters.skills) tools.push(createSkillTool())
-  if (container.adapters.mcp) tools.push(createListMcpResourcesTool(), createReadMcpResourceTool())
-  if (container.adapters.lsp) tools.push(createLspTool())
-  if (container.webFetch?.enabled && container.webFetchClient) tools.push(createWebFetchTool())
+  const skillsProvider = context.skillsProvider ?? context.adapters?.skills
+  const mcp = context.mcp ?? context.adapters?.mcp
+  const lsp = context.lsp ?? context.adapters?.lsp
+  if (skillsProvider) tools.push(createSkillTool())
+  if (mcp) tools.push(createListMcpResourcesTool(), createReadMcpResourceTool())
+  if (lsp) tools.push(createLspTool())
+  if (context.webFetch?.enabled && context.webFetchClient) tools.push(createWebFetchTool())
   return tools
 }

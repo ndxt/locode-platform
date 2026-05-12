@@ -328,6 +328,46 @@ describe('ClaudeCodeAgentRuntime', () => {
     }
   })
 
+  it('passes a minimal context to custom tool registries', async () => {
+    const workspace = await createTempWorkspace()
+    const registryContexts: unknown[] = []
+    try {
+      const runtime = await createClaudeCodeAgentRuntime({
+        toolRegistry: {
+          createTools(context) {
+            registryContexts.push(context)
+            expect('adapters' in context).toBe(false)
+            expect('workspace' in context).toBe(false)
+            expect('permissionChannel' in context).toBe(false)
+            return []
+          },
+        },
+        adapters: {
+          model: new ScriptedModel(async () =>
+            streamEvents([
+              { type: 'message_start', messageId: 'done' },
+              { type: 'text_delta', text: 'ok' },
+              { type: 'message_stop', stopReason: 'stop' },
+            ]),
+          ),
+          workspace: createNodeWorkspaceAdapter(workspace.cwd),
+          permissions: autoPermission(),
+        },
+      })
+      await runtime.createSession({ cwd: workspace.cwd })
+
+      expect(registryContexts).toHaveLength(1)
+      expect(registryContexts[0]).toMatchObject({
+        planMode: {
+          enabled: true,
+          planFilePath: expect.any(String),
+        },
+      })
+    } finally {
+      await workspace.cleanup()
+    }
+  })
+
   it('runs synchronous sub-agents and wraps child events', async () => {
     const workspace = await createTempWorkspace()
     try {

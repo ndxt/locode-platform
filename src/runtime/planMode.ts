@@ -1,11 +1,10 @@
 import type { PermissionMode } from '../protocol/agents.js'
 import type { WorkspaceAdapter } from '../adapters/types.js'
 import type { RuntimeAppState } from './RuntimeAppState.js'
-import type { RuntimeAppStateStore } from './RuntimeAppState.js'
 import type { PlanModeRuntimeOptions, ResolvedPlanModeRuntimeOptions } from './types.js'
 
 type PlanModeContext = {
-  appState: RuntimeAppStateStore
+  appState: { get(): RuntimeAppState }
   planMode: ResolvedPlanModeRuntimeOptions
   workspace: WorkspaceAdapter
 }
