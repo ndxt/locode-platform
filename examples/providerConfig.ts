@@ -14,6 +14,7 @@ export interface ExampleProviderConfig {
   maxTokens?: number
   maxTokensField?: 'max_tokens' | 'max_completion_tokens'
   logModelStreamRaw: boolean
+  allowAllPermissions: boolean
   debugModelStream: boolean
   debugModelStreamRaw: boolean
 }
@@ -79,6 +80,7 @@ export async function loadExampleProviderConfig(): Promise<ExampleProviderConfig
     maxTokens,
     maxTokensField: parseMaxTokensField(optionalEnv('MODEL_MAX_TOKENS_FIELD')),
     logModelStreamRaw: booleanEnv('MODEL_LOG_RAW') || booleanEnv('DEBUG_MODEL_LOG_RAW'),
+    allowAllPermissions: Boolean(args.allowAll) || booleanEnv('AGENT_ALLOW_ALL'),
     debugModelStream: booleanEnv('MODEL_DEBUG') || booleanEnv('DEBUG_MODEL_STREAM'),
     debugModelStreamRaw: booleanEnv('MODEL_DEBUG_RAW') || booleanEnv('DEBUG_MODEL_STREAM_RAW'),
   }
@@ -89,6 +91,7 @@ interface ExampleArgs {
   envFile?: string
   logFile?: string
   noLog?: boolean
+  allowAll?: boolean
   help?: boolean
 }
 
@@ -146,6 +149,10 @@ function parseArgs(args: string[]): ExampleArgs {
       parsed.noLog = true
       continue
     }
+    if (arg === '--allow-all' || arg === '--yes' || arg === '-y') {
+      parsed.allowAll = true
+      continue
+    }
     throw new Error(`Unknown argument: ${arg}`)
   }
   return parsed
@@ -166,6 +173,8 @@ Options:
   --env-file <path>     Env file to load. Defaults to .env.local.
   --log-file <path>     JSONL event/model log file. Defaults to ./logs/basic-chat-*.jsonl.
   --no-log              Disable the default JSONL log file.
+  -y, --yes, --allow-all
+                        Allow all permission requests for this process.
   -h, --help            Show this help.
 
 Environment:
@@ -183,6 +192,7 @@ Environment:
   MODEL_MAX_TOKENS_FIELD
                         max_tokens or max_completion_tokens. Defaults to max_tokens.
   MODEL_LOG_RAW=1       Include raw provider stream chunks in the JSONL log file.
+  AGENT_ALLOW_ALL=1     Allow all permission requests for this process.
 `)
 }
 

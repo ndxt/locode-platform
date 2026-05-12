@@ -103,9 +103,17 @@ pnpm run example:basic
 
 `OPENAI_BASE_URL` defaults to `https://api.openai.com/v1`. A provider-specific model or `OPENAI_MODEL` is required. API keys may be omitted for local providers that do not require auth.
 
-During `Edit` and `Write`, the CLI prints the structured patch preview and prompts for approval. This mirrors the intended host integration: render `permission_request.preview`, then call `session.resolvePermission(...)`.
+During `Edit` and `Write`, the CLI prints the structured patch preview and prompts for approval. Enter `a` / `all` / `always` to allow the current change and all later permission requests in this process. You can also start the example with `pnpm run example:basic -- --allow-all` or set `AGENT_ALLOW_ALL=1`. This mirrors the intended host integration: render `permission_request.preview`, then call `session.resolvePermission(...)`.
 
 If the assistant says it will inspect files but no `[tool]` line appears, the provider did not return OpenAI `tool_calls`. Set `MODEL_DEBUG=1` in `.env.local` and rerun the example; the debug output prints `toolCallCount` and `finishReason` for each streamed chunk. A real agent loop requires a model/provider combination that supports Chat Completions function calling.
+
+To inspect the latest non-empty example log without writing PowerShell:
+
+```powershell
+pnpm run logs
+pnpm run logs -- --text
+pnpm run logs -- --file C:\path\to\basic-chat.jsonl
+```
 
 ## Stream Events For Chat UI
 

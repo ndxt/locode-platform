@@ -14,7 +14,9 @@
     "build": "tsc -p tsconfig.json",
     "test": "vitest run",
     "check": "tsc -p tsconfig.json --noEmit",
-    "example:basic": "tsx examples/basic-chat.ts"
+    "example:basic": "tsx examples/basic-chat.ts",
+    "logs": "tsx examples/show-log.ts",
+    "logs:latest": "tsx examples/show-log.ts --latest"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

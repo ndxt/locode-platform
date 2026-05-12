@@ -45,7 +45,11 @@ async function main(): Promise<void> {
       maxTokens: providerConfig.maxTokens,
       maxTokensField: providerConfig.maxTokensField,
       logModelStreamRaw: providerConfig.logModelStreamRaw,
+      allowAllPermissions: providerConfig.allowAllPermissions,
     })
+    const permissionState: PermissionPromptState = {
+      allowAll: providerConfig.allowAllPermissions,
+    }
 
     const permissionAdapter: PermissionAdapter = {
       async decide() {
@@ -106,6 +110,7 @@ async function main(): Promise<void> {
     }
     if (providerConfig.logFile) console.log(`log: ${providerConfig.logFile}`)
     if (providerConfig.logModelStreamRaw) console.log('model log raw: enabled')
+    if (permissionState.allowAll) console.log('permissions: allow all for this process')
     if (providerConfig.debugModelStream) console.log('model debug: enabled')
     console.log('Type /exit to quit.\n')
 
@@ -127,7 +132,15 @@ async function main(): Promise<void> {
         try {
           activity.start('Waiting for model')
           for await (const event of session.send(input)) {
-            const wroteText = await renderEvent(event, session, rl, '', activity, logger)
+            const wroteText = await renderEvent(
+              event,
+              session,
+              rl,
+              '',
+              activity,
+              permissionState,
+              logger,
+            )
             sawTextDelta ||= wroteText
           }
           logger?.write('turn_end', {
@@ -159,6 +172,7 @@ async function renderEvent(
   rl: ReturnType<typeof createInterface>,
   indent: string,
   activity: TerminalActivityIndicator,
+  permissionState: PermissionPromptState,
   logger?: JsonlLogger,
 ): Promise<boolean> {
   logger?.write('event', { indent, event })
@@ -218,7 +232,20 @@ async function renderEvent(
       activity.stop()
       console.log(`\n${indent}[permission] ${event.message}`)
       if (event.preview) console.log(formatPreview(event.preview, indent))
-      await session.resolvePermission(event.requestId, await askPermissionDecision(rl))
+      if (permissionState.allowAll) {
+        console.log(`${indent}[permission] auto-allow`)
+        logger?.write('permission_auto_allow', {
+          requestId: event.requestId,
+          toolName: event.toolName,
+          input: event.input,
+        })
+        await session.resolvePermission(event.requestId, { behavior: 'allow' })
+      } else {
+        await session.resolvePermission(
+          event.requestId,
+          await askPermissionDecision(rl, permissionState),
+        )
+      }
       return false
     case 'permission_resolved':
       activity.clear()
@@ -249,7 +276,15 @@ async function renderEvent(
       return false
     case 'subagent_event':
       activity.update('Subagent running')
-      return await renderEvent(event.event, session, rl, `${indent}  `, activity, logger)
+      return await renderEvent(
+        event.event,
+        session,
+        rl,
+        `${indent}  `,
+        activity,
+        permissionState,
+        logger,
+      )
     case 'subagent_result':
       activity.clear()
       console.log(`${indent}[subagent_result] ${String(event.result)}`)
@@ -277,15 +312,26 @@ async function renderEvent(
   }
 }
 
+type PermissionPromptState = {
+  allowAll: boolean
+}
+
 async function askPermissionDecision(
   rl: ReturnType<typeof createInterface>,
+  state: PermissionPromptState,
 ): Promise<PermissionDecision> {
   while (true) {
-    const answer = (await rl.question('Allow this change? [y/N] ')).trim().toLowerCase()
+    const answer = (await rl.question('Allow this change? [y/N/a] ')).trim().toLowerCase()
     if (answer === 'y' || answer === 'yes' || answer === 'allow') return { behavior: 'allow' }
+    if (answer === 'a' || answer === 'all' || answer === 'always') {
+      state.allowAll = true
+      console.log('Future permission requests will be allowed for this process.')
+      return { behavior: 'allow' }
+    }
     if (!answer || answer === 'n' || answer === 'no' || answer === 'deny') {
       return { behavior: 'deny', message: 'Denied by CLI user.' }
     }
+    console.log('Enter y to allow, n to deny, or a to allow all future requests.')
   }
 }
 
