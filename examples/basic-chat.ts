@@ -1,3 +1,6 @@
+import { createWriteStream, type WriteStream } from 'node:fs'
+import { mkdir } from 'node:fs/promises'
+import path from 'node:path'
 import process from 'node:process'
 import { createInterface } from 'node:readline/promises'
 import {
@@ -28,86 +31,125 @@ async function main(): Promise<void> {
     process.exit(1)
   }
 
-  const permissionAdapter: PermissionAdapter = {
-    async decide() {
-      return {
-        behavior: 'ask',
-        message: 'Approve this workspace change?',
-        suggestions: [
-          { label: 'Allow', decision: { behavior: 'allow' } },
-          { label: 'Deny', decision: { behavior: 'deny', message: 'Denied by CLI user.' } },
-        ],
-      }
-    },
-  }
-
-  const runtime = await createClaudeCodeAgentRuntime({
-    defaultModel: providerConfig.model,
-    thinking: { mode: 'provider-blocks' },
-    adapters: {
-      model: createOpenAICompatibleModelAdapter({
-        baseURL: providerConfig.baseURL,
-        apiKey: providerConfig.apiKey,
-        model: providerConfig.model,
-        debug: providerConfig.debugModelStream,
-        debugRaw: providerConfig.debugModelStreamRaw,
-      }),
-      workspace: createNodeWorkspaceAdapter(providerConfig.cwd),
-      permissions: permissionAdapter,
-      agents: createFileSystemAgentProvider(),
-      skills: createFileSystemSkillProvider(),
-    },
-  })
-
-  const session = await runtime.createSession({
-    cwd: providerConfig.cwd,
-    permissionMode: 'default',
-  })
-
-  const rl = createInterface({
-    input: process.stdin,
-    output: process.stdout,
-  })
-
-  console.log('Claude Code Agent Runtime basic chat')
-  if (providerConfig.envFile) console.log(`env: ${providerConfig.envFile}`)
-  console.log(`provider: ${providerConfig.provider}`)
-  console.log(`baseURL: ${providerConfig.baseURL}`)
-  console.log(`runtime dir: ${providerConfig.runtimeCwd}`)
-  console.log(`workspace cwd: ${providerConfig.cwd}`)
-  console.log(`model: ${providerConfig.model}`)
-  if (providerConfig.debugModelStream) console.log('model debug: enabled')
-  console.log('Type /exit to quit.\n')
+  const logger = providerConfig.logFile
+    ? await JsonlLogger.create(providerConfig.logFile)
+    : undefined
 
   try {
-    while (true) {
-      let input: string
-      try {
-        input = (await rl.question('you> ')).trim()
-      } catch (error) {
-        if (isClosedReadlineError(error)) break
-        throw error
-      }
-      if (!input) continue
-      if (input === '/exit' || input === '/quit') break
+    logger?.write('run_start', {
+      provider: providerConfig.provider,
+      baseURL: providerConfig.baseURL,
+      runtimeCwd: providerConfig.runtimeCwd,
+      cwd: providerConfig.cwd,
+      model: providerConfig.model,
+      maxTokens: providerConfig.maxTokens,
+      maxTokensField: providerConfig.maxTokensField,
+      logModelStreamRaw: providerConfig.logModelStreamRaw,
+    })
 
-      const activity = new TerminalActivityIndicator()
-      let sawTextDelta = false
-      try {
-        activity.start('Waiting for model')
-        for await (const event of session.send(input)) {
-          const wroteText = await renderEvent(event, session, rl, '', activity)
-          sawTextDelta ||= wroteText
+    const permissionAdapter: PermissionAdapter = {
+      async decide() {
+        return {
+          behavior: 'ask',
+          message: 'Approve this workspace change?',
+          suggestions: [
+            { label: 'Allow', decision: { behavior: 'allow' } },
+            { label: 'Deny', decision: { behavior: 'deny', message: 'Denied by CLI user.' } },
+          ],
         }
-      } finally {
-        activity.stop()
+      },
+    }
+
+    const runtime = await createClaudeCodeAgentRuntime({
+      defaultModel: providerConfig.model,
+      thinking: { mode: 'provider-blocks' },
+      adapters: {
+        model: createOpenAICompatibleModelAdapter({
+          baseURL: providerConfig.baseURL,
+          apiKey: providerConfig.apiKey,
+          model: providerConfig.model,
+          maxTokens: providerConfig.maxTokens,
+          maxTokensField: providerConfig.maxTokensField,
+          debug: providerConfig.debugModelStream,
+          debugRaw: providerConfig.debugModelStreamRaw,
+          debugSinkRaw: providerConfig.logModelStreamRaw,
+          debugSink: logger
+            ? (label, payload) => logger.write(`model_${label}`, { payload })
+            : undefined,
+        }),
+        workspace: createNodeWorkspaceAdapter(providerConfig.cwd),
+        permissions: permissionAdapter,
+        agents: createFileSystemAgentProvider(),
+        skills: createFileSystemSkillProvider(),
+      },
+    })
+
+    const session = await runtime.createSession({
+      cwd: providerConfig.cwd,
+      permissionMode: 'default',
+    })
+
+    const rl = createInterface({
+      input: process.stdin,
+      output: process.stdout,
+    })
+
+    console.log('Claude Code Agent Runtime basic chat')
+    if (providerConfig.envFile) console.log(`env: ${providerConfig.envFile}`)
+    console.log(`provider: ${providerConfig.provider}`)
+    console.log(`baseURL: ${providerConfig.baseURL}`)
+    console.log(`runtime dir: ${providerConfig.runtimeCwd}`)
+    console.log(`workspace cwd: ${providerConfig.cwd}`)
+    console.log(`model: ${providerConfig.model}`)
+    if (providerConfig.maxTokens) {
+      console.log(`max tokens: ${providerConfig.maxTokens} (${providerConfig.maxTokensField})`)
+    }
+    if (providerConfig.logFile) console.log(`log: ${providerConfig.logFile}`)
+    if (providerConfig.logModelStreamRaw) console.log('model log raw: enabled')
+    if (providerConfig.debugModelStream) console.log('model debug: enabled')
+    console.log('Type /exit to quit.\n')
+
+    try {
+      while (true) {
+        let input: string
+        try {
+          input = (await rl.question('you> ')).trim()
+        } catch (error) {
+          if (isClosedReadlineError(error)) break
+          throw error
+        }
+        if (!input) continue
+        if (input === '/exit' || input === '/quit') break
+
+        logger?.write('turn_start', { input })
+        const activity = new TerminalActivityIndicator()
+        let sawTextDelta = false
+        try {
+          activity.start('Waiting for model')
+          for await (const event of session.send(input)) {
+            const wroteText = await renderEvent(event, session, rl, '', activity, logger)
+            sawTextDelta ||= wroteText
+          }
+          logger?.write('turn_end', {
+            sawTextDelta,
+            messages: await session.getMessages(),
+          })
+        } catch (error) {
+          logger?.write('turn_error', { error })
+          throw error
+        } finally {
+          activity.stop()
+        }
+        if (sawTextDelta) process.stdout.write('\n')
       }
-      if (sawTextDelta) process.stdout.write('\n')
+    } finally {
+      rl.close()
+      await session.dispose()
+      await runtime.dispose()
     }
   } finally {
-    rl.close()
-    await session.dispose()
-    await runtime.dispose()
+    logger?.write('run_end', {})
+    await logger?.close()
   }
 }
 
@@ -117,7 +159,9 @@ async function renderEvent(
   rl: ReturnType<typeof createInterface>,
   indent: string,
   activity: TerminalActivityIndicator,
+  logger?: JsonlLogger,
 ): Promise<boolean> {
+  logger?.write('event', { indent, event })
   switch (event.type) {
     case 'session_init':
       activity.clear()
@@ -205,7 +249,7 @@ async function renderEvent(
       return false
     case 'subagent_event':
       activity.update('Subagent running')
-      return await renderEvent(event.event, session, rl, `${indent}  `, activity)
+      return await renderEvent(event.event, session, rl, `${indent}  `, activity, logger)
     case 'subagent_result':
       activity.clear()
       console.log(`${indent}[subagent_result] ${String(event.result)}`)
@@ -359,6 +403,52 @@ function formatDuration(ms: number): string {
   const minutes = Math.floor(seconds / 60)
   const remainder = seconds % 60
   return `${minutes}m${remainder.toString().padStart(2, '0')}s`
+}
+
+class JsonlLogger {
+  private closed = false
+
+  private constructor(private readonly stream: WriteStream) {}
+
+  static async create(filePath: string): Promise<JsonlLogger> {
+    await mkdir(path.dirname(filePath), { recursive: true })
+    return new JsonlLogger(createWriteStream(filePath, { flags: 'a' }))
+  }
+
+  write(type: string, data: Record<string, unknown>): void {
+    if (this.closed) return
+    this.stream.write(
+      `${JSON.stringify(
+        {
+          ts: new Date().toISOString(),
+          type,
+          data,
+        },
+        logReplacer,
+      )}\n`,
+    )
+  }
+
+  async close(): Promise<void> {
+    if (this.closed) return
+    this.closed = true
+    await new Promise<void>((resolve, reject) => {
+      this.stream.once('error', reject)
+      this.stream.end(() => resolve())
+    })
+  }
+}
+
+function logReplacer(_key: string, value: unknown): unknown {
+  if (value instanceof Error) {
+    return {
+      name: value.name,
+      message: value.message,
+      stack: value.stack,
+    }
+  }
+  if (typeof value === 'bigint') return value.toString()
+  return value
 }
 
 function assertNever(value: never): never {

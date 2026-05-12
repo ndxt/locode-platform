@@ -13,8 +13,12 @@ export interface OpenAICompatibleModelAdapterOptions {
   model: string
   headers?: Record<string, string>
   timeoutMs?: number
+  maxTokens?: number
+  maxTokensField?: 'max_tokens' | 'max_completion_tokens'
   debug?: boolean
   debugRaw?: boolean
+  debugSink?: (label: string, payload: Record<string, unknown>) => void
+  debugSinkRaw?: boolean
   toolChoice?: unknown
 }
 
@@ -38,6 +42,8 @@ export function createOpenAICompatibleModelAdapter(
           messageCount: request.messages.length,
           toolCount: request.tools.length,
           toolChoice: request.toolChoice ?? options.toolChoice ?? 'auto',
+          maxTokens: options.maxTokens,
+          maxTokensField: options.maxTokensField ?? 'max_tokens',
         })
         const response = await fetch(`${options.baseURL.replace(/\/$/, '')}/chat/completions`, {
           method: 'POST',
@@ -53,6 +59,9 @@ export function createOpenAICompatibleModelAdapter(
             tools: request.tools.map(toOpenAITool),
             ...(request.tools.length > 0
               ? { tool_choice: request.toolChoice ?? options.toolChoice ?? 'auto' }
+              : {}),
+            ...(options.maxTokens !== undefined
+              ? { [options.maxTokensField ?? 'max_tokens']: options.maxTokens }
               : {}),
           }),
           signal: controller.signal,
@@ -126,9 +135,15 @@ function debug(
   label: string,
   payload: Record<string, unknown>,
 ): void {
-  if (!options.debug && !options.debugRaw) return
+  if (!options.debug && !options.debugRaw && !options.debugSink) return
+  const sinkValue = options.debugSinkRaw ? payload : redactDebugPayload(payload)
+  try {
+    options.debugSink?.(label, sinkValue)
+  } catch {
+    // Debug sinks must never affect model streaming.
+  }
   const value = options.debugRaw ? payload : redactDebugPayload(payload)
-  console.error(`[model:${label}] ${JSON.stringify(value)}`)
+  if (options.debug || options.debugRaw) console.error(`[model:${label}] ${JSON.stringify(value)}`)
 }
 
 function summarizeChunk(

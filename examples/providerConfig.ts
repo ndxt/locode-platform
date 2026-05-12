@@ -10,6 +10,10 @@ export interface ExampleProviderConfig {
   runtimeCwd: string
   cwd: string
   envFile?: string
+  logFile?: string
+  maxTokens?: number
+  maxTokensField?: 'max_tokens' | 'max_completion_tokens'
+  logModelStreamRaw: boolean
   debugModelStream: boolean
   debugModelStreamRaw: boolean
 }
@@ -58,6 +62,10 @@ export async function loadExampleProviderConfig(): Promise<ExampleProviderConfig
   const runtimeCwd = process.cwd()
   const cwd = path.resolve(envFromArgs(args.cwd, 'AGENT_CWD', path.join(runtimeCwd, 'agent-workspace')))
   await mkdir(cwd, { recursive: true })
+  const logFile = resolveLogFile(args, runtimeCwd)
+  const maxTokens = optionalIntegerEnv(`${prefix}_MAX_TOKENS`)
+    ?? optionalIntegerEnv('OPENAI_MAX_TOKENS')
+    ?? optionalIntegerEnv('MODEL_MAX_TOKENS')
 
   return {
     provider,
@@ -67,6 +75,10 @@ export async function loadExampleProviderConfig(): Promise<ExampleProviderConfig
     runtimeCwd,
     cwd,
     envFile,
+    logFile,
+    maxTokens,
+    maxTokensField: parseMaxTokensField(optionalEnv('MODEL_MAX_TOKENS_FIELD')),
+    logModelStreamRaw: booleanEnv('MODEL_LOG_RAW') || booleanEnv('DEBUG_MODEL_LOG_RAW'),
     debugModelStream: booleanEnv('MODEL_DEBUG') || booleanEnv('DEBUG_MODEL_STREAM'),
     debugModelStreamRaw: booleanEnv('MODEL_DEBUG_RAW') || booleanEnv('DEBUG_MODEL_STREAM_RAW'),
   }
@@ -75,6 +87,8 @@ export async function loadExampleProviderConfig(): Promise<ExampleProviderConfig
 interface ExampleArgs {
   cwd?: string
   envFile?: string
+  logFile?: string
+  noLog?: boolean
   help?: boolean
 }
 
@@ -120,6 +134,18 @@ function parseArgs(args: string[]): ExampleArgs {
       parsed.envFile = arg.slice('--env-file='.length)
       continue
     }
+    if (arg === '--log-file') {
+      parsed.logFile = requireValue(args, ++index, arg)
+      continue
+    }
+    if (arg.startsWith('--log-file=')) {
+      parsed.logFile = arg.slice('--log-file='.length)
+      continue
+    }
+    if (arg === '--no-log') {
+      parsed.noLog = true
+      continue
+    }
     throw new Error(`Unknown argument: ${arg}`)
   }
   return parsed
@@ -138,6 +164,8 @@ Options:
   --cwd <path>          Workspace directory the agent can read/write.
   --workspace <path>    Alias for --cwd.
   --env-file <path>     Env file to load. Defaults to .env.local.
+  --log-file <path>     JSONL event/model log file. Defaults to ./logs/basic-chat-*.jsonl.
+  --no-log              Disable the default JSONL log file.
   -h, --help            Show this help.
 
 Environment:
@@ -148,7 +176,25 @@ Environment:
   <PROVIDER>_API_KEY    Provider API key.
   <PROVIDER>_BLOCK_MODEL or <PROVIDER>_MODELS
                         Model selection.
+  AGENT_LOG_FILE        Override the JSONL log file path.
+  AGENT_LOG=0           Disable the default JSONL log file.
+  <PROVIDER>_MAX_TOKENS, OPENAI_MAX_TOKENS, or MODEL_MAX_TOKENS
+                        Optional model output token limit.
+  MODEL_MAX_TOKENS_FIELD
+                        max_tokens or max_completion_tokens. Defaults to max_tokens.
+  MODEL_LOG_RAW=1       Include raw provider stream chunks in the JSONL log file.
 `)
+}
+
+function resolveLogFile(args: ExampleArgs, runtimeCwd: string): string | undefined {
+  if (args.noLog || falseEnv('AGENT_LOG')) return undefined
+  const configured = args.logFile ?? optionalEnv('AGENT_LOG_FILE')
+  if (configured) return path.resolve(configured)
+  return path.join(runtimeCwd, 'logs', `basic-chat-${timestampForFile(new Date())}.jsonl`)
+}
+
+function timestampForFile(date: Date): string {
+  return date.toISOString().replace(/[:.]/g, '-')
 }
 
 function parseEnv(content: string): Array<[string, string]> {
@@ -216,6 +262,27 @@ function optionalEnv(name: string): string | undefined {
 function booleanEnv(name: string): boolean {
   const value = optionalEnv(name)?.toLowerCase()
   return value === '1' || value === 'true' || value === 'yes' || value === 'on'
+}
+
+function falseEnv(name: string): boolean {
+  const value = optionalEnv(name)?.toLowerCase()
+  return value === '0' || value === 'false' || value === 'no' || value === 'off'
+}
+
+function optionalIntegerEnv(name: string): number | undefined {
+  const value = optionalEnv(name)
+  if (!value) return undefined
+  const parsed = Number(value)
+  if (!Number.isInteger(parsed) || parsed <= 0) {
+    throw new Error(`${name} must be a positive integer.`)
+  }
+  return parsed
+}
+
+function parseMaxTokensField(value: string | undefined): 'max_tokens' | 'max_completion_tokens' {
+  if (!value) return 'max_tokens'
+  if (value === 'max_tokens' || value === 'max_completion_tokens') return value
+  throw new Error('MODEL_MAX_TOKENS_FIELD must be max_tokens or max_completion_tokens.')
 }
 
 function parseCsv(value: string | undefined): string[] {

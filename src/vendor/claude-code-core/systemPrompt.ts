@@ -31,6 +31,8 @@ export function buildSystemPrompt(input: {
     `Available tools: ${toolNames || 'none'}`,
     '',
     'Tool rules:',
+    '- When the user asks you to create or modify files, use Write/Edit tool calls to make the changes. Do not stop after describing a plan.',
+    '- When creating a multi-file project, write files incrementally with tools instead of printing full file contents in chat.',
     '- Use Read before Edit or overwriting an existing file with Write.',
     '- Read supports file_path plus optional 1-based offset and limit for partial file reads.',
     '- Edit uses exact old_string to new_string replacement. It is not a unified diff protocol.',
