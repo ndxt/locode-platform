@@ -1,4 +1,4 @@
-import { Paperclip, Play, X } from 'lucide-react'
+import { AtSign, Play, Plus, Slash, X } from 'lucide-react'
 import type { RuntimeAttachment } from '@local/claude-code-agent-runtime/browser'
 import { useEffect, useRef, useState } from 'react'
 import type { AtMentionMatch, AtSuggestion } from './atSuggestions.js'
@@ -113,68 +113,89 @@ export function Composer({
           ))}
         </div>
       )}
-      <textarea
-        ref={textareaRef}
-        value={prompt}
-        onChange={event => {
-          onPromptChange(event.target.value)
-          syncMenus(event.target.value)
-        }}
-        onClick={() => syncMenus()}
-        onKeyUp={() => syncMenus()}
-        onKeyDown={event => {
-          if (atMenuOpen || commandMenuOpen) {
-            if (event.key === 'ArrowDown') {
+      <div className="composer-box">
+        <textarea
+          ref={textareaRef}
+          value={prompt}
+          onChange={event => {
+            onPromptChange(event.target.value)
+            syncMenus(event.target.value)
+          }}
+          onClick={() => syncMenus()}
+          onKeyUp={() => syncMenus()}
+          onKeyDown={event => {
+            if (atMenuOpen || commandMenuOpen) {
+              if (event.key === 'ArrowDown') {
+                event.preventDefault()
+                setActiveIndex(index => Math.min(index + 1, Math.max(0, menuSuggestions.length - 1)))
+                return
+              }
+              if (event.key === 'ArrowUp') {
+                event.preventDefault()
+                setActiveIndex(index => Math.max(0, index - 1))
+                return
+              }
+              if (event.key === 'Escape') {
+                event.preventDefault()
+                latestAtMatchRef.current = undefined
+                latestCommandMatchRef.current = undefined
+                onAtQueryChange(undefined)
+                onCommandQueryChange(undefined)
+                return
+              }
+              if (event.key === 'Enter' && atMenuOpen && atSuggestions[activeIndex]) {
+                event.preventDefault()
+                selectAtSuggestion(atSuggestions[activeIndex])
+                return
+              }
+              if (event.key === 'Enter' && commandMenuOpen && commandSuggestions[activeIndex]) {
+                event.preventDefault()
+                selectCommandSuggestion(commandSuggestions[activeIndex])
+                return
+              }
+              if (event.key === 'Tab' && commandMenuOpen) {
+                event.preventDefault()
+                const suggestion = commandSuggestions[activeIndex]
+                if (suggestion) selectCommandSuggestion(suggestion)
+                else onCompleteCommand()
+                return
+              }
+            }
+            if (event.key === 'Tab' && commandCompletion) {
               event.preventDefault()
-              setActiveIndex(index => Math.min(index + 1, Math.max(0, menuSuggestions.length - 1)))
+              onCompleteCommand()
               return
             }
-            if (event.key === 'ArrowUp') {
-              event.preventDefault()
-              setActiveIndex(index => Math.max(0, index - 1))
-              return
-            }
-            if (event.key === 'Escape') {
-              event.preventDefault()
-              latestAtMatchRef.current = undefined
-              latestCommandMatchRef.current = undefined
-              onAtQueryChange(undefined)
-              onCommandQueryChange(undefined)
-              return
-            }
-            if (event.key === 'Enter' && atMenuOpen && atSuggestions[activeIndex]) {
-              event.preventDefault()
-              selectAtSuggestion(atSuggestions[activeIndex])
-              return
-            }
-            if (event.key === 'Enter' && commandMenuOpen && commandSuggestions[activeIndex]) {
-              event.preventDefault()
-              selectCommandSuggestion(commandSuggestions[activeIndex])
-              return
-            }
-            if (event.key === 'Tab' && commandMenuOpen) {
-              event.preventDefault()
-              const suggestion = commandSuggestions[activeIndex]
-              if (suggestion) selectCommandSuggestion(suggestion)
-              else onCompleteCommand()
-              return
-            }
-          }
-          if (event.key === 'Tab' && commandCompletion) {
+            if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) onSend()
+          }}
+          onPaste={event => {
+            const files = filesFromClipboard(event.clipboardData)
+            if (files.length === 0) return
             event.preventDefault()
-            onCompleteCommand()
-            return
-          }
-          if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) onSend()
-        }}
-        onPaste={event => {
-          const files = filesFromClipboard(event.clipboardData)
-          if (files.length === 0) return
-          event.preventDefault()
-          onAttachFiles(files, 'pasted')
-        }}
-        placeholder={running ? 'Agent is running; /context is available' : 'Message'}
-      />
+            onAttachFiles(files, 'pasted')
+          }}
+          placeholder={running ? 'Agent is running; /context is available' : 'Message Claude...'}
+        />
+        <div className="composer-actions">
+          <div className="composer-tools">
+            <input ref={attachInputRef} hidden type="file" multiple onChange={event => onAttachFiles(event.target.files, 'uploaded')} />
+            <button className="icon-button" onClick={() => attachInputRef.current?.click()} title="Attach files">
+              <Plus size={16} />
+            </button>
+            <button className="icon-button" onClick={() => textareaRef.current?.focus()} title="@ files">
+              <AtSign size={16} />
+            </button>
+            <button className="icon-button" onClick={() => textareaRef.current?.focus()} title="/ commands">
+              <Slash size={16} />
+            </button>
+          </div>
+          <span className="composer-hint">{statusItems.join(' · ')}</span>
+          {commandArgumentHint && <span className="command-arg-hint">{commandArgumentHint}</span>}
+          <button className="primary-button send-button" disabled={!canSend} onClick={onSend}>
+            <Play size={17} />
+          </button>
+        </div>
+      </div>
       {commandCompletion && !commandMenuOpen && (
         <div className="command-ghost">Tab to complete {commandCompletion}</div>
       )}
@@ -230,18 +251,6 @@ export function Composer({
           ))}
         </div>
       )}
-      <div className="composer-actions">
-        <span className="composer-hint">{statusItems.join(' · ')}</span>
-        {commandArgumentHint && <span className="command-arg-hint">{commandArgumentHint}</span>}
-        <input ref={attachInputRef} hidden type="file" multiple onChange={event => onAttachFiles(event.target.files, 'uploaded')} />
-        <button className="icon-button" onClick={() => attachInputRef.current?.click()} title="Attach files">
-          <Paperclip size={16} />
-        </button>
-        <button className="primary-button" disabled={!canSend} onClick={onSend}>
-          <Play size={16} />
-          Send
-        </button>
-      </div>
     </div>
   )
 }

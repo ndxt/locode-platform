@@ -78,20 +78,24 @@ export function ChatPane({
   return (
     <aside className="chat-pane">
       <div className="chat-header">
-        <div>
-          <strong>Conversation</strong>
+        <div className="chat-title-row">
+          <div>
+            <strong>Conversation</strong>
+          </div>
+          <button className="icon-button subtle-button" onClick={() => setDebugOpen(true)} title="Show raw events">
+            <Bug size={16} />
+          </button>
+        </div>
+        <div className="chat-model-row">
+          <ModelSelector
+            disabled={running || hostStatus === 'loading'}
+            options={modelOptions}
+            selection={modelSelection}
+            focusToken={modelSelectorFocusToken}
+            onApply={onModelSelectionChange}
+          />
           <span>{hostStatus === 'ready' ? `${rawEvents.length} events` : hostStatus}</span>
         </div>
-        <ModelSelector
-          disabled={running || hostStatus === 'loading'}
-          options={modelOptions}
-          selection={modelSelection}
-          focusToken={modelSelectorFocusToken}
-          onApply={onModelSelectionChange}
-        />
-        <button className="icon-button" onClick={() => setDebugOpen(true)} title="Show raw events">
-          <Bug size={16} />
-        </button>
       </div>
       <ChatTimeline
         items={items}

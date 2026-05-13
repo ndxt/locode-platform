@@ -1,16 +1,17 @@
 import type { CSSProperties, PointerEvent as ReactPointerEvent } from 'react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  ChevronRight,
+  Bot,
+  ChevronDown,
   FileCode2,
-  Folder,
-  FolderOpen,
+  GitBranch,
+  HelpCircle,
+  Play,
   Plus,
-  RefreshCw,
   Save,
-  Search,
-  Trash2,
-  Upload,
+  Settings,
+  UserCircle,
+  X,
 } from 'lucide-react'
 import type {
   DirEntry,
@@ -39,7 +40,7 @@ import {
   type ModelOptions,
   type ModelSelection,
 } from './chat/modelOptions.js'
-import { CodeEditor } from './CodeEditor.js'
+import { CodeEditor, type CodeEditorStatus } from './CodeEditor.js'
 import {
   createRuntimeHost,
   listRuntimeAttachmentHistory,
@@ -47,18 +48,33 @@ import {
   type RuntimeHost,
 } from './runtimeHost.js'
 import { useAppStore } from './store.js'
+import { FileSidebar, type FileNode } from './workspace/FileSidebar.js'
+import {
+  createEditorTab,
+  nextActivePathAfterClose,
+  parseTabPaths,
+  serializeTabPaths,
+  upsertEditorTab,
+  type EditorTab,
+} from './workspace/editorTabs.js'
+import { fileBadge, fileLanguage, fileNameFromPath } from './workspace/fileMeta.js'
 
-interface FileNode extends DirEntry {
-  children?: FileNode[]
+interface EditorBuffer {
+  content: string
+  savedContent: string
+  lineEndings: 'LF' | 'CRLF'
 }
 
 const SIDEBAR_WIDTH_KEY = 'claude-web:layout:sidebar-width'
 const CHAT_WIDTH_KEY = 'claude-web:layout:chat-width'
-const SIDEBAR_MIN_WIDTH = 180
-const SIDEBAR_MAX_WIDTH = 520
-const CHAT_MIN_WIDTH = 320
-const CHAT_MAX_WIDTH = 760
-const EDITOR_MIN_WIDTH = 360
+const OPEN_TABS_KEY = 'claude-web:layout:open-tabs'
+const ACTIVE_TAB_KEY = 'claude-web:layout:active-tab'
+const SIDEBAR_MIN_WIDTH = 220
+const SIDEBAR_MAX_WIDTH = 560
+const CHAT_MIN_WIDTH = 420
+const CHAT_MAX_WIDTH = 780
+const EDITOR_MIN_WIDTH = 420
+const ACTIVITY_RAIL_WIDTH = 64
 const RESIZE_HANDLE_TOTAL_WIDTH = 12
 
 function readStoredNumber(key: string, fallback: number, min: number, max: number): number {
@@ -76,9 +92,15 @@ export function App() {
   const [tree, setTree] = useState<FileNode[]>([])
   const [workspaceFiles, setWorkspaceFiles] = useState<DirEntry[]>([])
   const [attachmentHistory, setAttachmentHistory] = useState<WebAttachmentRecord[]>([])
-  const [selectedFile, setSelectedFile] = useState<string>()
-  const [editorText, setEditorText] = useState('')
-  const [savedText, setSavedText] = useState('')
+  const [openTabs, setOpenTabs] = useState<EditorTab[]>(() => readStoredTabs())
+  const [activeTabPath, setActiveTabPath] = useState<string | undefined>(() => readStoredActivePath())
+  const [editorBuffers, setEditorBuffers] = useState<Record<string, EditorBuffer>>({})
+  const [editorStatus, setEditorStatus] = useState<CodeEditorStatus>({
+    line: 1,
+    column: 1,
+    language: 'Plain Text',
+    lineEndings: 'LF',
+  })
   const [prompt, setPrompt] = useState('')
   const [attachments, setAttachments] = useState<RuntimeAttachment[]>([])
   const [atMatch, setAtMatch] = useState<AtMentionMatch>()
@@ -100,19 +122,25 @@ export function App() {
   const [loading, setLoading] = useState(true)
   const [modelSelectorFocusToken, setModelSelectorFocusToken] = useState(0)
   const [sidebarWidth, setSidebarWidth] = useState(() =>
-    readStoredNumber(SIDEBAR_WIDTH_KEY, 280, SIDEBAR_MIN_WIDTH, SIDEBAR_MAX_WIDTH),
+    readStoredNumber(SIDEBAR_WIDTH_KEY, 340, SIDEBAR_MIN_WIDTH, SIDEBAR_MAX_WIDTH),
   )
   const [chatWidth, setChatWidth] = useState(() =>
-    readStoredNumber(CHAT_WIDTH_KEY, 420, CHAT_MIN_WIDTH, CHAT_MAX_WIDTH),
+    readStoredNumber(CHAT_WIDTH_KEY, 460, CHAT_MIN_WIDTH, CHAT_MAX_WIDTH),
   )
   const [resizingPane, setResizingPane] = useState<'sidebar' | 'chat'>()
   const fileInputRef = useRef<HTMLInputElement | null>(null)
+  const folderInputRef = useRef<HTMLInputElement | null>(null)
   const layoutRef = useRef<HTMLElement | null>(null)
   const timelineItems = useAppStore(state => state.timelineItems)
   const rawEvents = useAppStore(state => state.rawEvents)
   const pendingPermission = useAppStore(state => state.pendingPermission)
   const running = useAppStore(state => state.running)
-  const dirty = editorText !== savedText
+  const activeBuffer = activeTabPath ? editorBuffers[activeTabPath] : undefined
+  const selectedFile = activeTabPath
+  const editorText = activeBuffer?.content ?? ''
+  const savedText = activeBuffer?.savedContent ?? ''
+  const dirty = activeBuffer ? editorText !== savedText : false
+  const visibleTree = useMemo(() => filterTree(tree, filter.trim().toLowerCase()), [tree, filter])
   const atSuggestions: AtSuggestion[] = useMemo(() => atMatch
     ? buildAtSuggestions({
         files: workspaceFiles,
@@ -152,14 +180,36 @@ export function App() {
     setAttachmentHistory(await listRuntimeAttachmentHistory(nextHost))
   }, [host])
 
-  const openFile = useCallback(async (path: string, nextHost = host) => {
-    if (!nextHost) return
-    const file = await nextHost.workspace.readTextWithMetadata(path)
-    if (!file.exists) return
-    setSelectedFile(path)
-    setEditorText(file.content)
-    setSavedText(file.content)
+  const openFile = useCallback(async (
+    path: string,
+    nextHost = host,
+    options: { reload?: boolean; activate?: boolean } = {},
+  ): Promise<boolean> => {
+    if (!nextHost) return false
+    const loaded = await loadEditorFile(nextHost, path)
+    if (!loaded) return false
+    setOpenTabs(prev => upsertEditorTab(prev, loaded.path))
+    setEditorBuffers(prev => {
+      const existing = prev[loaded.path]
+      if (existing && !options.reload) return prev
+      return {
+        ...prev,
+        [loaded.path]: {
+          content: loaded.content,
+          savedContent: loaded.content,
+          lineEndings: loaded.lineEndings,
+        },
+      }
+    })
+    if (options.activate !== false) setActiveTabPath(loaded.path)
+    return true
   }, [host])
+
+  useEffect(() => {
+    localStorage.setItem(OPEN_TABS_KEY, serializeTabPaths(openTabs))
+    if (activeTabPath) localStorage.setItem(ACTIVE_TAB_KEY, activeTabPath)
+    else localStorage.removeItem(ACTIVE_TAB_KEY)
+  }, [activeTabPath, openTabs])
 
   useEffect(() => {
     let disposed = false
@@ -197,7 +247,8 @@ export function App() {
       setLoading(false)
       await refreshTree(nextHost)
       await refreshAttachmentHistory(nextHost)
-      await openFile('/workspace/README.md', nextHost)
+      const restored = await restoreTabs(nextHost)
+      if (!restored) await openFile('/workspace/README.md', nextHost, { reload: true })
     }).catch(error => {
       console.error('Failed to create runtime host', error)
       if (!disposed) {
@@ -212,12 +263,44 @@ export function App() {
     }
   }, [modelSelection.provider, modelSelection.model])
 
-  const visibleTree = useMemo(() => filterTree(tree, filter.trim().toLowerCase()), [tree, filter])
+  async function restoreTabs(nextHost: RuntimeHost): Promise<boolean> {
+    const paths = parseTabPaths(localStorage.getItem(OPEN_TABS_KEY))
+    if (paths.length === 0) return false
+    const activePath = localStorage.getItem(ACTIVE_TAB_KEY)
+    const restoredTabs: EditorTab[] = []
+    const restoredBuffers: Record<string, EditorBuffer> = {}
+    for (const path of paths) {
+      const loaded = await loadEditorFile(nextHost, path)
+      if (!loaded) continue
+      restoredTabs.push(createEditorTab(loaded.path))
+      restoredBuffers[loaded.path] = {
+        content: loaded.content,
+        savedContent: loaded.content,
+        lineEndings: loaded.lineEndings,
+      }
+    }
+    setOpenTabs(restoredTabs)
+    setEditorBuffers(restoredBuffers)
+    const nextActive = restoredTabs.some(tab => tab.path === activePath)
+      ? activePath ?? restoredTabs[0]?.path
+      : restoredTabs[0]?.path
+    setActiveTabPath(nextActive)
+    return restoredTabs.length > 0
+  }
 
   async function saveFile() {
-    if (!host || !selectedFile) return
-    await host.workspace.writeTextAtomic(selectedFile, editorText, { createDirs: true })
-    setSavedText(editorText)
+    if (!host || !activeTabPath || !activeBuffer) return
+    await host.workspace.writeTextAtomic(activeTabPath, activeBuffer.content, {
+      createDirs: true,
+      lineEndings: activeBuffer.lineEndings,
+    })
+    setEditorBuffers(prev => ({
+      ...prev,
+      [activeTabPath]: {
+        ...activeBuffer,
+        savedContent: activeBuffer.content,
+      },
+    }))
     await refreshTree()
   }
 
@@ -228,7 +311,7 @@ export function App() {
     const path = await host.workspace.resolvePath(name, host.workspace.cwd())
     await host.workspace.writeTextAtomic(path, '', { createDirs: true })
     await refreshTree()
-    await openFile(path)
+    await openFile(path, host, { reload: true })
   }
 
   async function importFiles(files: FileList | null) {
@@ -241,6 +324,7 @@ export function App() {
     await refreshTree()
     await refreshMentionSources()
     if (fileInputRef.current) fileInputRef.current.value = ''
+    if (folderInputRef.current) folderInputRef.current.value = ''
   }
 
   async function clearWorkspace() {
@@ -251,13 +335,23 @@ export function App() {
     )
     if (!confirmed) return
     await host.workspace.clear()
-    setSelectedFile(undefined)
-    setEditorText('')
-    setSavedText('')
+    setOpenTabs([])
+    setEditorBuffers({})
+    setActiveTabPath(undefined)
+    setEditorStatus({ line: 1, column: 1, language: 'Plain Text', lineEndings: 'LF' })
     setFilter('')
     await refreshTree()
     await refreshMentionSources()
     useAppStore.getState().addLocalSystemMessage('Workspace cleared', 'All workspace files were removed from IndexedDB.')
+  }
+
+  async function deleteFile(path: string) {
+    if (!host || !host.workspace.deleteFile) return
+    if (!window.confirm(`Delete ${path} from the browser workspace? This cannot be undone.`)) return
+    await host.workspace.deleteFile(path)
+    removeTab(path)
+    await refreshTree()
+    await refreshMentionSources()
   }
 
   async function attachFiles(files: FileList | File[] | null, source: 'uploaded' | 'pasted' = 'uploaded') {
@@ -275,6 +369,35 @@ export function App() {
 
   function clearAttachment(index: number) {
     setAttachments(prev => prev.filter((_, itemIndex) => itemIndex !== index))
+  }
+
+  function updateActiveEditorText(value: string) {
+    if (!activeTabPath) return
+    setEditorBuffers(prev => ({
+      ...prev,
+      [activeTabPath]: {
+        ...(prev[activeTabPath] ?? { savedContent: '', lineEndings: 'LF' as const }),
+        content: value,
+      },
+    }))
+  }
+
+  function closeTab(path: string) {
+    const buffer = editorBuffers[path]
+    if (buffer && buffer.content !== buffer.savedContent && !window.confirm(`Close ${fileNameFromPath(path)} with unsaved changes?`)) {
+      return
+    }
+    removeTab(path)
+  }
+
+  function removeTab(path: string) {
+    const nextActive = nextActivePathAfterClose(openTabs, path, activeTabPath)
+    setOpenTabs(prev => prev.filter(tab => tab.path !== path))
+    setEditorBuffers(prev => {
+      const { [path]: _removed, ...rest } = prev
+      return rest
+    })
+    setActiveTabPath(nextActive)
   }
 
   function selectAtSuggestion(suggestion: AtSuggestion, match: AtMentionMatch) {
@@ -332,7 +455,7 @@ export function App() {
         if (event.type === 'file_read') await openFile(event.filePath)
         if (event.type === 'file_edit_applied' || event.type === 'file_write_applied') {
           await refreshTree()
-          if (selectedFile === event.filePath) await openFile(event.filePath)
+          await openFile(event.filePath, host, { reload: true })
         }
       }
     } finally {
@@ -371,7 +494,9 @@ export function App() {
         },
         applyModelSelection,
         openModelSelector: () => setModelSelectorFocusToken(token => token + 1),
-        openFile,
+        openFile: async path => {
+          await openFile(path)
+        },
       },
     }
   }
@@ -425,6 +550,11 @@ export function App() {
     useAppStore.getState().clearPermission(decision)
   }
 
+  function startFolderImport() {
+    folderInputRef.current?.setAttribute('webkitdirectory', '')
+    folderInputRef.current?.click()
+  }
+
   function startResize(pane: 'sidebar' | 'chat', event: ReactPointerEvent<HTMLDivElement>) {
     if (event.button !== 0) return
     event.preventDefault()
@@ -435,13 +565,19 @@ export function App() {
 
     const move = (moveEvent: PointerEvent) => {
       if (pane === 'sidebar') {
-        const max = Math.min(SIDEBAR_MAX_WIDTH, rect.width - chatWidth - EDITOR_MIN_WIDTH - RESIZE_HANDLE_TOTAL_WIDTH)
-        const width = clamp(moveEvent.clientX - rect.left, SIDEBAR_MIN_WIDTH, Math.max(SIDEBAR_MIN_WIDTH, max))
+        const max = Math.min(
+          SIDEBAR_MAX_WIDTH,
+          rect.width - ACTIVITY_RAIL_WIDTH - chatWidth - EDITOR_MIN_WIDTH - RESIZE_HANDLE_TOTAL_WIDTH,
+        )
+        const width = clamp(moveEvent.clientX - rect.left - ACTIVITY_RAIL_WIDTH, SIDEBAR_MIN_WIDTH, Math.max(SIDEBAR_MIN_WIDTH, max))
         setSidebarWidth(width)
         localStorage.setItem(SIDEBAR_WIDTH_KEY, String(width))
         return
       }
-      const max = Math.min(CHAT_MAX_WIDTH, rect.width - sidebarWidth - EDITOR_MIN_WIDTH - RESIZE_HANDLE_TOTAL_WIDTH)
+      const max = Math.min(
+        CHAT_MAX_WIDTH,
+        rect.width - ACTIVITY_RAIL_WIDTH - sidebarWidth - EDITOR_MIN_WIDTH - RESIZE_HANDLE_TOTAL_WIDTH,
+      )
       const width = clamp(rect.right - moveEvent.clientX, CHAT_MIN_WIDTH, Math.max(CHAT_MIN_WIDTH, max))
       setChatWidth(width)
       localStorage.setItem(CHAT_WIDTH_KEY, String(width))
@@ -467,6 +603,16 @@ export function App() {
             <span>{host?.session.id ?? hostStatus}</span>
           </div>
         </div>
+        <div className="topbar-actions">
+          <button className="icon-button subtle-button" title="Settings">
+            <Settings size={17} />
+          </button>
+          <button className="profile-button" title="Workspace profile">
+            <UserCircle size={24} />
+            <span>CW</span>
+            <ChevronDown size={14} />
+          </button>
+        </div>
       </header>
 
       <main
@@ -474,40 +620,23 @@ export function App() {
         className={resizingPane ? 'workspace-layout resizing' : 'workspace-layout'}
         style={layoutStyle}
       >
-        <aside className="sidebar">
-          <div className="pane-header">
-            <strong>Files</strong>
-            <div className="header-actions">
-              <button className="icon-button" onClick={() => void refreshTree()} title="Refresh">
-                <RefreshCw size={16} />
-              </button>
-              <button className="icon-button" onClick={createFile} title="New file">
-                <Plus size={16} />
-              </button>
-              <button className="icon-button" onClick={() => fileInputRef.current?.click()} title="Import files">
-                <Upload size={16} />
-              </button>
-              <button className="icon-button danger-button" disabled={!host || workspaceFiles.length === 0} onClick={() => void clearWorkspace()} title="Clear workspace">
-                <Trash2 size={16} />
-              </button>
-            </div>
-          </div>
-          <label className="search-box">
-            <Search size={15} />
-            <input value={filter} onChange={event => setFilter(event.target.value)} placeholder="Filter" />
-          </label>
-          <input ref={fileInputRef} hidden type="file" multiple onChange={event => void importFiles(event.target.files)} />
-          <div className="file-tree">
-            {loading ? <div className="muted">Loading</div> : visibleTree.map(node => (
-              <FileTreeNode
-                key={node.path}
-                node={node}
-                selectedFile={selectedFile}
-                onOpen={path => void openFile(path)}
-              />
-            ))}
-          </div>
-        </aside>
+        <ActivityRail />
+        <FileSidebar
+          tree={visibleTree}
+          filter={filter}
+          loading={loading}
+          selectedFile={selectedFile}
+          canClear={Boolean(host && workspaceFiles.length > 0)}
+          onFilterChange={setFilter}
+          onCreateFile={() => void createFile()}
+          onImportFiles={() => fileInputRef.current?.click()}
+          onImportFolder={startFolderImport}
+          onClearWorkspace={() => void clearWorkspace()}
+          onOpenFile={path => void openFile(path)}
+          onDeleteFile={path => void deleteFile(path)}
+        />
+        <input ref={fileInputRef} hidden type="file" multiple onChange={event => void importFiles(event.target.files)} />
+        <input ref={folderInputRef} hidden type="file" multiple onChange={event => void importFiles(event.target.files)} />
 
         <div
           aria-label="Resize files sidebar"
@@ -518,18 +647,79 @@ export function App() {
         />
 
         <section className="editor-pane">
-          <div className="pane-header">
+          <div className="editor-tabs">
+            {openTabs.map(tab => {
+              const tabBuffer = editorBuffers[tab.path]
+              const tabDirty = tabBuffer ? tabBuffer.content !== tabBuffer.savedContent : false
+              return (
+                <button
+                  className={tab.path === activeTabPath ? 'editor-tab active' : 'editor-tab'}
+                  key={tab.path}
+                  onClick={() => setActiveTabPath(tab.path)}
+                  title={tab.path}
+                >
+                  <span className="file-badge">{fileBadge(tab.path)}</span>
+                  <span>{tab.name}</span>
+                  {tabDirty && <span className="dirty-dot mini" />}
+                  <span
+                    className="tab-close"
+                    role="button"
+                    tabIndex={0}
+                    onClick={event => {
+                      event.stopPropagation()
+                      closeTab(tab.path)
+                    }}
+                    onKeyDown={event => {
+                      if (event.key !== 'Enter' && event.key !== ' ') return
+                      event.preventDefault()
+                      event.stopPropagation()
+                      closeTab(tab.path)
+                    }}
+                  >
+                    <X size={13} />
+                  </span>
+                </button>
+              )
+            })}
+            <button className="editor-tab add-tab" onClick={() => void createFile()} title="New file">
+              <Plus size={16} />
+            </button>
+          </div>
+
+          <div className="editor-toolbar">
             <div className="file-title">
               <FileCode2 size={17} />
-              <strong>{selectedFile ?? 'No file selected'}</strong>
-              {dirty && <span className="dirty-dot" />}
+              <strong>{activeTabPath ?? 'No file selected'}</strong>
             </div>
-            <button className="primary-button" disabled={!selectedFile || !dirty} onClick={saveFile}>
+            <button className="primary-button save-button" disabled={!activeTabPath || !dirty} onClick={() => void saveFile()}>
               <Save size={16} />
               Save
             </button>
           </div>
-          <CodeEditor path={selectedFile} value={editorText} onChange={setEditorText} />
+
+          {activeTabPath && activeBuffer ? (
+            <CodeEditor
+              path={activeTabPath}
+              value={activeBuffer.content}
+              lineEndings={activeBuffer.lineEndings}
+              onChange={updateActiveEditorText}
+              onStatusChange={setEditorStatus}
+            />
+          ) : (
+            <div className="empty-editor">
+              <FileCode2 size={26} />
+              <span>Select or create a file</span>
+            </div>
+          )}
+
+          <div className="editor-statusbar">
+            <span>Ln {editorStatus.line}, Col {editorStatus.column}</span>
+            <span>Spaces: 2</span>
+            <span>UTF-8</span>
+            <span>{activeBuffer?.lineEndings ?? editorStatus.lineEndings}</span>
+            <span>{activeTabPath ? fileLanguage(activeTabPath) : editorStatus.language}</span>
+            <span className="status-ok">No errors</span>
+          </div>
         </section>
 
         <div
@@ -578,40 +768,30 @@ export function App() {
   )
 }
 
-function FileTreeNode({
-  node,
-  selectedFile,
-  onOpen,
-}: {
-  node: FileNode
-  selectedFile?: string
-  onOpen(path: string): void
-}) {
-  const [open, setOpen] = useState(true)
-  if (node.isDirectory) {
-    return (
-      <div className="tree-group">
-        <button className="tree-row" onClick={() => setOpen(prev => !prev)}>
-          <ChevronRight className={open ? 'chevron open' : 'chevron'} size={14} />
-          {open ? <FolderOpen size={15} /> : <Folder size={15} />}
-          <span>{node.name}</span>
-        </button>
-        {open && <div className="tree-children">
-          {(node.children ?? []).map(child => (
-            <FileTreeNode key={child.path} node={child} selectedFile={selectedFile} onOpen={onOpen} />
-          ))}
-        </div>}
-      </div>
-    )
-  }
+function ActivityRail() {
   return (
-    <button
-      className={selectedFile === node.path ? 'tree-row selected' : 'tree-row'}
-      onClick={() => onOpen(node.path)}
-    >
-      <FileCode2 size={15} />
-      <span>{node.name}</span>
-    </button>
+    <nav className="activity-rail" aria-label="Workspace navigation">
+      <div className="rail-group">
+        <button className="rail-button active" title="Files">
+          <FileCode2 size={20} />
+        </button>
+        <button className="rail-button" title="Source control">
+          <GitBranch size={20} />
+        </button>
+        <button className="rail-button" title="Run">
+          <Play size={20} />
+        </button>
+        <button className="rail-button" title="Agents">
+          <Bot size={20} />
+        </button>
+        <button className="rail-button" title="Help">
+          <HelpCircle size={20} />
+        </button>
+      </div>
+      <button className="rail-button" title="Status">
+        <UserCircle size={20} />
+      </button>
+    </nav>
   )
 }
 
@@ -624,6 +804,21 @@ async function loadTree(workspace: RuntimeHost['workspace'], path: string): Prom
       : entry)
   }
   return nodes
+}
+
+async function loadEditorFile(host: RuntimeHost, path: string): Promise<{
+  path: string
+  content: string
+  lineEndings: 'LF' | 'CRLF'
+} | undefined> {
+  const fullPath = await host.workspace.resolvePath(path, host.workspace.cwd())
+  const file = await host.workspace.readTextWithMetadata(fullPath)
+  if (!file.exists) return undefined
+  return {
+    path: fullPath,
+    content: file.content,
+    lineEndings: file.lineEndings ?? 'LF',
+  }
 }
 
 function filterTree(nodes: FileNode[], needle: string): FileNode[] {
@@ -674,4 +869,12 @@ function buildComposerStatusItems({
 function persistModelSelection(selection: ModelSelection) {
   localStorage.setItem('claude-web:provider', selection.provider)
   localStorage.setItem('claude-web:model', selection.model)
+}
+
+function readStoredTabs(): EditorTab[] {
+  return parseTabPaths(localStorage.getItem(OPEN_TABS_KEY)).map(createEditorTab)
+}
+
+function readStoredActivePath(): string | undefined {
+  return localStorage.getItem(ACTIVE_TAB_KEY) ?? undefined
 }
